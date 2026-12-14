@@ -3,7 +3,7 @@
 // Dialog: the native <dialog> opened with showModal(). The browser gives the
 // modal behaviour: the rest of the page is inert, Tab stays inside, Escape
 // closes (→ the "close" event → onClose), and focus goes back to the element
-// that opened it. Square and flat (C3: no radius, no shadow).
+// that opened it. Direction C (13/12): the kit's card, rounded on a soft shadow.
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 

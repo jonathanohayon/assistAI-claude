@@ -6,7 +6,10 @@ import assert from "node:assert/strict";
 
 import { anonymousDemoInstructions } from "../../lib/demo-instructions";
 import { REALTIME_INSTRUCTIONS } from "../../lib/realtime";
-import { ADMIN_ONLY_MARKERS, hits, INSTRUCTION_MARKERS, inBase64Run, inBase64UrlRun } from "../tenant-bundle-match.mjs";
+import { ADMIN_ONLY_MARKERS, hits, INSTRUCTION_MARKERS, inBase64Run, inBase64UrlRun, inlinePayload, inlinePayloadHits, payloadVoiceNamesExempt, rscHits, SUPPLIER_VOICE_NAMES, VOICE_NAME_EXEMPTIONS, exemptionProblems } from "../tenant-bundle-match.mjs";
+import { VOICE_CATALOGUE } from "../../lib/voice/catalogue";
+import { VOICE_IDS } from "../../lib/voice/stored-voice-names";
+import SUPPLIER_VOICES from "../../lib/voice/supplier-voices.json";
 
 const found = (text: string) => [...(hits(text) as Map<string, string[]>).keys()];
 
@@ -73,6 +76,106 @@ assert.deepEqual(found("/_next/static/chunks/app/openai-abc123DEF456ghi789.js"),
   for (const real of ["provider: xai", "XAI_API_KEY", "process.env.XAI_API_KEY", "/api/xai/v1", "grok via xAI", "x_xai_realtime_provider_config_value_for_the_agent_2024"]) {
     assert.ok(hits(real).size > 0, `still caught: ${real}`);
   }
+}
+
+// Supplier VOICE names (the catalogue's one list): only as an exact JS string
+// literal in a chunk, never loose in prose (many are ordinary words).
+{
+  assert.deepEqual([...SUPPLIER_VOICE_NAMES].sort(), VOICE_CATALOGUE.map((v) => v.name).sort(), "the scan lists exactly the catalogue's 71 voice names (read, not typed)");
+  assert.deepEqual(SUPPLIER_VOICES.openai.map((r) => r[0]), VOICE_IDS, "the list's OpenAI block == lib/voice/public.ts VOICE_GENDER (the tenant-safe table)");
+  for (const engine of ["openai", "gemini", "xai"] as const) {
+    const names = VOICE_CATALOGUE.filter((v) => v.engine === engine).map((v) => v.name);
+    for (const n of names) {
+      for (const q of ['"', "'", "`"]) assert.ok(hits(`var a=${q}${n}${q};`).has(`voice name ${q}${n}${q}`), `${engine}: ${q}${n}${q} in a chunk → a hit`);
+      assert.equal(hits(`a ${n} breeze over the ${n}s`).size, 0, `${engine}: « ${n} » loose in prose → no hit`);
+    }
+  }
+  assert.equal(hits('{"voice":"marin"}').size, 1, "a planted chunk with \"marin\" → a hit");
+  assert.equal(hits("a marin breeze").size, 0, "the same word in prose → no hit");
+  assert.equal(hits('"Marin"').size, 0, "exact case only");
+  assert.equal(hits('"marina"').size, 0, "the whole literal only");
+  assert.equal(hits('"/api/voice/samples/marin/warm/fr"').size, 0, "LIMIT: a name inside a longer literal (a URL path) is not caught by this rule");
+}
+
+// THE CAN'T-GROW TEST: the temporary voice-name exemptions of issue #666 are
+// gone (the slugs landed end to end); the list is pinned at ZERO.
+{
+  const PINNED = { chunk: 0, payload: 0 };
+  const count = (k: string) => VOICE_NAME_EXEMPTIONS.filter((e) => e.kind === k).length;
+  assert.deepEqual({ chunk: count("chunk"), payload: count("payload") }, PINNED, "the exemption list is pinned at zero (issue #666 closed it): it can't grow");
+  assert.equal(VOICE_NAME_EXEMPTIONS.length, 0);
+  assert.deepEqual(exemptionProblems(VOICE_NAME_EXEMPTIONS), []);
+  // The three snippets that were exempt are RED now, and every other voice-name literal too.
+  for (const planted of ['a=["marin","cedar","coral","ballad","sage","ash"]', 'b={version:1,voiceId:"marin",style:"warm"}', 'c={name:"",agentName:"Sarah",voice:"marin",language:"fr"}', 'x=["alloy"]', 'y={voice:"verse"}', 'v={voiceId:"marin"}']) {
+    assert.ok([...hits(planted).keys()].some((k) => k.startsWith("voice name")), `RED on ${planted}`);
+  }
+  // And in a page's server payload: no voice name is let through any more.
+  assert.equal(payloadVoiceNamesExempt(), false, "no payload entry: a voice name in the payload is a hit");
+  const page = `<script>self.__next_f.push([1,${JSON.stringify('5:{"profile":{"voiceId":"marin"}}')}])</script>`;
+  assert.deepEqual([...hits(page).keys()], ['payload voice name "marin"'], "the stored voiceId in a page payload: RED");
+  // Mutants on the list itself (what an entry would have to be): without #666, widened to a bare name, no reason → RED.
+  const base = [...VOICE_NAME_EXEMPTIONS];
+  assert.equal(exemptionProblems([...base, { kind: "chunk", source: "x", literal: 'voice:"alloy"', reason: "planted", issue: "later" }]).length, 1, "RED: an extra entry without #666");
+  assert.equal(exemptionProblems([...base, { kind: "chunk", source: "x", literal: '"marin"', reason: "planted", issue: "#666" }]).length, 1, "RED: widened to a bare quoted name");
+  assert.equal(exemptionProblems([...base, { kind: "chunk", source: "x", literal: "marin", reason: "planted", issue: "#666" }]).length, 1, "RED: widened to a bare word");
+  assert.equal(exemptionProblems([...base, { kind: "chunk", source: "x", literal: "", reason: "", issue: "#666" }]).length, 2, "RED: no reason, no voice literal");
+  assert.equal(exemptionProblems([...base, { kind: "payload", source: "x", literal: '"marin"', reason: "planted", issue: "#666" }]).length, 1, "RED: a payload entry that exempts something");
+  assert.equal(exemptionProblems([...base, { kind: "payload", source: "x", at: "marin", reason: "planted", issue: "#666" }]).length, 1, "RED: a location widened to a bare name");
+  assert.equal(exemptionProblems([...base, { kind: "payload", source: "x", at: '"voice":"marin"', reason: "planted", issue: "#666" }]).length, 1, "RED: a location that holds a name");
+  // A grown list fails the pin.
+  const grown = [...base, { kind: "chunk", source: "x", literal: 'voice:"alloy"', reason: "planted", issue: "#666" }];
+  assert.notDeepEqual({ chunk: grown.filter((e) => e.kind === "chunk").length, payload: 0 }, PINNED, "presence: one more entry breaks the pin");
+}
+
+// THE PAGE'S RSC PAYLOAD (issue #666): the inline payload pushes are JS
+// string literals, every quote escaped; the scan decodes them before matching.
+{
+  const keys = (m: Map<string, string[]>) => [...m.keys()];
+  // Built as a real page writes it: the payload line JSON-encoded into the push.
+  const push = (line: string) => `<script>self.__next_f.push([1,${JSON.stringify(line)}])</script>`;
+  const planted = push('5:["$","div",null,{"voice":"marin"}]\n');
+  assert.ok(planted.includes('\\"marin\\"'), "the planted name sits escaped in the HTML, as Next writes it");
+  // The literal rule alone (no decoding) is blind to it: this is what the decoding is for.
+  assert.equal(keys(hits(planted.replace("__next_f", "__other_f"))).length, 0, "presence control: undecoded, the escaped literal is NOT seen");
+  assert.equal(inlinePayload(planted), '5:["$","div",null,{"voice":"marin"}]\n', "decoded: the payload line exactly");
+  assert.deepEqual(keys(inlinePayloadHits(planted, { exempt: false })), ['payload voice name "marin"'], "decoded: the voice-name literal is a hit");
+  // A word spelled with an escape (e = "e") is only seen once decoded.
+  const spelled = '<script>self.__next_f.push([1,"9:{\\"w\\":\\"de\\u0065pgram\\"}"])</script>';
+  assert.ok(!spelled.includes("deepgram"), "the raw HTML does not spell it");
+  assert.deepEqual(keys(hits(spelled)), ["payload deepgram"], "hits() on a page reads its decoded payload");
+  // Several pushes, other push kinds and clean copy.
+  const page = `<script>self.__next_f.push([0])</script>${push("1:I[123,[],\"\"]\n")}${push('2:{"title":"Votre réceptionniste"}\n')}`;
+  assert.equal(inlinePayload(page), '1:I[123,[],""]\n\n2:{"title":"Votre réceptionniste"}\n');
+  assert.equal(hits(page).size, 0, "clean payload: no hit");
+  assert.equal(inlinePayload("<p>no payload</p>"), "");
+  // Supplier words in the payload are never exempt; voice names only while a payload entry of #666 remains.
+  assert.deepEqual(keys(inlinePayloadHits(push('3:{"m":"gpt-4o"}'), { exempt: true })), ["payload gpt-4"]);
+  assert.deepEqual(keys(inlinePayloadHits(planted, { exempt: true })), [], "temporarily exempt: a voice name in the payload");
+  assert.equal(payloadVoiceNamesExempt([]), false, "no payload entry: voice names in the payload are hits");
+  assert.equal(payloadVoiceNamesExempt([{ kind: "payload" }] as unknown as typeof VOICE_NAME_EXEMPTIONS), true);
+  assert.equal(payloadVoiceNamesExempt(), false, "the default reads the list (empty: not exempt)");
+  // A fetched RSC payload (text/x-component) is plain JSON lines: matched as is.
+  assert.deepEqual(keys(rscHits('0:["$","p",null,{"voice":"cedar","x":"twilio"}]', { exempt: false })), ['rsc voice name "cedar"', "rsc twilio"]);
+  assert.deepEqual(keys(rscHits('0:["$","p",null,{"voice":"cedar"}]', { exempt: true })), []);
+  assert.equal(rscHits('0:["$","p",null,{"voice":"liat"}]', { exempt: false }).size, 0, "a slug is not a supplier name");
+}
+
+// A supplier voice name used as an OBJECT KEY (#666: a client table keyed by supplier names).
+{
+  const keys = (t: string) => [...hits(t).keys()];
+  assert.deepEqual(keys('var t={marin:"f",cedar:"m"};'), ["voice name key marin", "voice name key cedar"], "a planted {marin:\"f\"} chunk → hit");
+  assert.deepEqual(keys('e={a:1, ash :2}'), ["voice name key ash"], "after a comma, spaces allowed");
+  assert.deepEqual(keys('{"marin":"f"}'), ['voice name "marin"'], "a quoted key: the literal rule");
+  // Presence control the other way: prose, other case, a longer word → no hit.
+  assert.deepEqual(keys("<p>marin: a breeze</p>"), [], "prose in an HTML text node: no hit");
+  assert.deepEqual(keys('{Marin:1,marina:2,"liat":3}'), [], "exact case, the whole name; a slug is not a supplier name");
+  // The colour exception (VP 14/12): d3-color's named-colour table (recharts → victory-vendor/d3-color) is not a voice table.
+  assert.deepEqual(keys("var n={chocolate:0xd2691e,coral:0xff7f50,cornflowerblue:0x6495ed}"), [], "a 0x colour value: no hit (the measured false positive)");
+  assert.deepEqual(keys('t={coral:"f",cedar:"m"}'), ["voice name key coral", "voice name key cedar"], "presence control: a real voice table is still caught");
+  assert.deepEqual(keys("t={coral:1,ash:true}"), ["voice name key coral", "voice name key ash"], "any non-0x value: still a hit");
+  // The table that used to ship (lib/voice/public.ts VOICE_GENDER, now server-only) would be RED.
+  const formerTable = `x={${VOICE_IDS.map((n) => `${n}:"f"`).join(",")}}`;
+  assert.equal(keys(formerTable).length, VOICE_IDS.length, "every key of the former client table is a hit");
 }
 
 console.log("ALL TENANT-BUNDLE-MATCH TESTS PASSED");

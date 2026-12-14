@@ -29,12 +29,13 @@ import { ToastProvider } from "../../components/vox/Toast";
 import { runVoiceSave, type VoiceStyleIO } from "../../components/vox/voice-style-client";
 import { changeLanguage } from "../../components/vox/voice-style-draft";
 import { bodyFor, micProfileFor, shownView, saveVoiceStyle, stateAfterSave, stateDirty, stateForView, VoiceStyleBlock, VoiceStyleBlockView, withEngine, type VoiceStyleState } from "../../components/vox/VoiceStyleBlock";
+import { SAVED_MIC_PROFILE } from "../../components/vox/VoiceStyleWithMic";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import type { ConnectorsPageView, ConnectorView } from "../../lib/connectors/types";
 import { SITE_HEADER } from "../../lib/site-from-headers";
 import { toBrowserView, type BrowserVoiceView, type ConnectorVoiceView } from "../../lib/voice/connector-voice-view";
 import { ENGINE_DISPLAY_COMPONENT, hits, outsideEngineSelect, payloadHits } from "../tenant-bundle-match.mjs";
-import { MOCK_BY_OPTION, MOCK_ENGINE_CHOICE, MOCK_LEGACY_CHOICE, OPT_A, OPT_B } from "./fixtures/engine-choice-mock";
+import { MOCK_BY_OPTION, MOCK_ENGINE_CHOICE, MOCK_LEGACY_CHOICE, MOCK_SERVER_BY_OPTION, OPT_A, OPT_B } from "./fixtures/engine-choice-mock";
 
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
 const ROUTER = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} };
@@ -55,9 +56,9 @@ const LANGS = (codes: ("fr" | "en" | "he")[]) => codes.map((code) => ({ code, is
 const strip = <T extends object>(m: T) => Object.fromEntries(Object.entries(m).map(([l, e]) => [l, (({ served: _s, ...rest }) => (void _s, rest))(e as { served?: unknown })])) as T;
 function fullView(on: boolean, legacy = false): ConnectorVoiceView {
   const base: ConnectorVoiceView = legacy
-    ? { profile: { voiceId: "eve", engine: "xai", model: "grok-voice-3.0", language: { preferred: "he" } }, engine: "xai", model: "grok-voice-3.0", ifMatch: "fedcba9876543210", display: { controls: [], languages: LANGS(["fr", "en"]) }, byLanguage: strip(MOCK_BY_OPTION[OPT_B].byLanguage) }
-    : { profile: { voiceId: "marin", engine: "xai", model: "grok-voice-3.0" }, engine: "xai", model: "grok-voice-3.0", ifMatch: "0123456789abcdef", display: { controls: [], languages: LANGS(["fr", "en", "he"]) }, byLanguage: strip(MOCK_BY_OPTION.auto.byLanguage) };
-  return on ? { ...base, engineChoice: legacy ? MOCK_LEGACY_CHOICE : MOCK_ENGINE_CHOICE, byOption: MOCK_BY_OPTION } : base;
+    ? { profile: { voiceId: "eve", engine: "xai", model: "grok-voice-3.0", language: { preferred: "he" } }, engine: "xai", model: "grok-voice-3.0", ifMatch: "fedcba9876543210", display: { controls: [], languages: LANGS(["fr", "en"]) }, byLanguage: strip(MOCK_SERVER_BY_OPTION[OPT_B].byLanguage) }
+    : { profile: { voiceId: "marin", engine: "xai", model: "grok-voice-3.0" }, engine: "xai", model: "grok-voice-3.0", ifMatch: "0123456789abcdef", display: { controls: [], languages: LANGS(["fr", "en", "he"]) }, byLanguage: strip(MOCK_SERVER_BY_OPTION.auto.byLanguage) };
+  return on ? { ...base, engineChoice: legacy ? MOCK_LEGACY_CHOICE : MOCK_ENGINE_CHOICE, byOption: MOCK_SERVER_BY_OPTION } : base;
 }
 const connector: ConnectorView = { id: "00000000-0000-4000-8000-0000000000e1", name: "agent-a", numberE164: "+33100000009", numberLabel: "LABEL-MOCK", mode: "lead", enabled: true, derived: false, state: "online", lastCallAt: null, lastTestAt: null, lastTestOk: null, secretSet: true, deletable: true };
 const page: ConnectorsPageView = { connectors: [connector], limits: { max: 5, used: 1, inTrial: false }, canAdd: { ok: true, price: { monthly: 23, currency: "EUR" } }, legacyConversion: { willConvert: false, numberE164: null } };
@@ -106,7 +107,7 @@ async function main() {
       assert.ok(!("engineInVoiceStyle" in editor.props), "AgentEditor: today's props");
       const html = wrap("fr", tree);
       assert.ok(!html.includes("data-vx-engine-select") && !html.includes("data-engine-select"), "no engine row");
-      assert.match(html, /<dt>Moteur vocal<small>réglage du compte ; peut changer selon la langue de l&#x27;appel<\/small><\/dt><dd><span class="vx-editor__value" data-account-fact="engine">moteur vocal temps réel, de voix à voix<\/span><\/dd>/, "the Réglages engine row exactly as today");
+      assert.match(html, /<dt>Moteur vocal<small>réglage du compte ; peut changer selon la langue de l&#x27;appel<\/small><\/dt><dd><span class="vx-editor__value" data-account-fact="engine">moteur vocal temps réel, de voix à voix quand Tamara mène<\/span><\/dd>/, "the Réglages engine row exactly as today");
       if (!viewOn) {
         assert.deepEqual(words(payloadHits(json(els.map((e) => e.props)))), [], "no name in any prop");
         assert.deepEqual(words(hits(html)), [], "no name in the markup");
@@ -155,19 +156,19 @@ async function main() {
 
   // ── The block's state (switch on) ──
   const on = toBrowserView(fullView(true), "vox");
-  const st = (v: BrowserVoiceView = on, pick = "voice-309") => stateForView(v, pick, true);
+  const st = (v: BrowserVoiceView = on, pick = "ella") => stateForView(v, pick, true);
 
   await test("decisions 6 / 7 + the PATCH body with engineOption, through the block's state", async () => {
     // 7: a Grok account « Comme le compte » → OpenAI: the equivalent voice + the engine line.
     const s = withEngine(st(), OPT_A);
     assert.equal(s.engine!.option, OPT_A);
-    assert.equal(s.draft.pick, "voice-101");
+    assert.equal(s.draft.pick, "liat");
     assert.equal(s.draft.voiceNote, "closestEngine");
     assert.equal(stateDirty(s), true);
     const sent: unknown[] = [];
     const io: VoiceStyleIO = { saveVoice: async (_id, body) => (sent.push(body), { status: 200, body: on }), fetchVoiceView: async () => assert.fail("no GET") };
     await saveVoiceStyle(s, { io, connectorId: connector.id, stopPlayback() {} });
-    assert.deepEqual(sent[0], { profile: { voiceId: "voice-101" }, engineTag: "tag-a1", ifMatch: on.ifMatch, engineOption: OPT_A });
+    assert.deepEqual(sent[0], { profile: { voiceId: "liat" }, engineTag: "tag-a1", ifMatch: on.ifMatch, engineOption: OPT_A });
     // 6: « Hébreu » on « Comme le compte », then xAI: the language cleared, nothing savable.
     const he = { ...st(), draft: changeLanguage(on, st().draft, "he") };
     const d = withEngine(he, OPT_B);
@@ -188,7 +189,7 @@ async function main() {
     assert.match(block, /disabled=""[^>]*data-voice-save|data-voice-save="true"[^>]*disabled/);
     assert.ok(!block.includes("data-unsaved"), "no unsaved marker at load");
     const legacy = toBrowserView(fullView(true, true), "vox");
-    const s = stateForView(legacy, "voice-309", true);
+    const s = stateForView(legacy, "ella", true);
     assert.equal(stateDirty(s), false);
     assert.deepEqual(bodyFor({ ...s, draft: changeLanguage(legacy, s.draft, "fr") }), { profile: { language: { preferred: "fr" } }, engineTag: "tag-b1", ifMatch: legacy.ifMatch });
     assert.equal((bodyFor(withEngine(s, "auto")) as { engineOption?: string }).engineOption, "auto");
@@ -261,7 +262,7 @@ async function main() {
     const tagless = wrap("fr", await renderAgentPage("fr", connector.id, deps(true, fullView(true))));
     assert.ok(!tagless.includes("data-engine-admin-only"), "no tag when the selected option is not an admin's");
     const v = toBrowserView(pinned, "vox");
-    const s = stateForView(v, "voice-309", true);
+    const s = stateForView(v, "ella", true);
     assert.equal(s.engine!.option, OPT_B);
     assert.equal(stateDirty(s), false, "the pin as loaded: nothing unsaved");
     // Re-saving with another edit keeps the pin: no engineOption in the body (unchanged).
@@ -271,18 +272,19 @@ async function main() {
     assert.deepEqual(body.profile, { language: { preferred: "en" } });
   });
 
-  await test("the MIC: switch on → the DRAFT engineOption, sent as the save sends it; switch off → exactly today's profile", () => {
+  await test("micProfileFor: switch on → the DRAFT engineOption, as the save sends it; switch off → today's profile; the header's mic uses the SAVED voice", () => {
     const changed = withEngine(st(), OPT_A);
-    assert.deepEqual(micProfileFor(changed), { voiceId: "voice-101", engineOption: OPT_A }, "on: the chosen engine rides with the profile");
+    assert.deepEqual(micProfileFor(changed), { voiceId: "liat", engineOption: OPT_A }, "on: the chosen engine rides with the profile");
     assert.equal((bodyFor(changed) as { engineOption?: string }).engineOption, OPT_A, "the same value the save sends");
     assert.ok(!("engineOption" in micProfileFor(st())), "on, unchanged: no engineOption (as the save)");
-    const off = stateForView(on, "voice-309", false);
+    const off = stateForView(on, "ella", false);
     const offEdited = { ...off, draft: changeLanguage(on, off.draft, "en") };
     assert.deepEqual(micProfileFor(offEdited), { language: { preferred: "en" } }, "off: today's edited profile, no engineOption");
-    // The block hands the slot that profile.
-    const seen: unknown[] = [];
-    wrap("fr", h(VoiceStyleBlockView, { state: changed, voiceChoice: null, samples: {}, playing: null, onListen() {}, write: true, busy: false, onDraft() {}, onSave() {}, micTest: (prof: unknown) => (seen.push(prof), null) }));
-    assert.deepEqual(seen, [{ voiceId: "voice-101", engineOption: OPT_A }]);
+    // VP 14/12 (PR 4b): the mic lives in the page's header and speaks with the SAVED voice ({}): the block
+    // draws no mic and hands it no draft (an unsaved engine choice is never heard before it is saved).
+    assert.deepEqual(SAVED_MIC_PROFILE, {}, "the header's mic: the saved voice and style");
+    const html = wrap("fr", h(VoiceStyleBlockView, { state: changed, voiceChoice: null, samples: {}, playing: null, onListen() {}, write: true, busy: false, onDraft() {}, onSave() {}, micTest: true }));
+    assert.ok(!/data-vx-mic|vx-acct-mic/.test(html), "no mic inside « Voix et style »");
   });
 
   await test("a 409 language_unsupported_by_engine renders ITS returned view (the saved values reloaded)", async () => {
@@ -315,8 +317,8 @@ async function main() {
     assert.ok(calls.includes("openai:fr:6"), `OpenAI's voices in fr (${calls.join(" ")})`);
     assert.deepEqual(words(payloadHits(samples)), [], "no supplier word in the map");
     // Grok → OpenAI: each OpenAI voice has its sample in the draft language; the « Écoutez-la » form.
-    const s = withEngine(stateForView(toBrowserView(full, "vox"), "voice-309", true), OPT_A);
-    for (const v of MOCK_BY_OPTION[OPT_A].byLanguage.fr!.voices) assert.ok(samples[v.id]?.fr, `${v.id}: a sample in fr`);
+    const s = withEngine(stateForView(toBrowserView(full, "vox"), "ella", true), OPT_A);
+    for (const v of MOCK_BY_OPTION[OPT_A].byLanguage.fr!.voices) assert.ok(samples[v.slug]?.fr, `${v.slug}: a sample in fr`);
     const html = wrap("fr", h(VoiceStyleBlockView, { state: s, voiceChoice: null, samples, playing: null, onListen() {}, write: true, busy: false, onDraft() {}, onSave() {} }));
     assert.ok(text(html).includes("Voix équivalente pour ce moteur. Écoutez-la, ou choisissez-en une autre.") && !text(html).includes("Vous pouvez en choisir une autre."));
     assert.equal((html.match(/data-listen=/g) ?? []).length, 6, "« Écouter » on every OpenAI voice");
@@ -324,8 +326,8 @@ async function main() {
 
   await test("legacy: NO voice list and no scales until a language is picked; « Français » → the voices appear", async () => {
     const legacy = toBrowserView(fullView(true, true), "vox");
-    const choice = { current: "voice-101", options: ["voice-101", "voice-102"].map((id, i) => ({ id, number: i + 1, gender: i ? ("m" as const) : ("f" as const), recommended: true })) };
-    const s = stateForView(legacy, "voice-309", true);
+    const choice = { current: "liat", options: [["liat", "Liat"], ["noam", "Noam"]].map(([slug, label], i) => ({ slug, label, gender: i ? ("m" as const) : ("f" as const), recommended: true })) };
+    const s = stateForView(legacy, "ella", true);
     const view = (st: VoiceStyleState) => wrap("fr", h(VoiceStyleBlockView, { state: st, voiceChoice: choice, samples: {}, playing: null, onListen() {}, write: true, busy: false, onDraft() {}, onSave() {} }));
     const before = view(s);
     assert.ok(!before.includes('class="vx-voices"') && !before.includes("data-scale="), "no voice rows, no scales at load");

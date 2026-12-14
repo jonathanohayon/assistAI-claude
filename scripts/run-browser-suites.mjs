@@ -25,12 +25,26 @@
 //       in there too); suites read it as BROWSER_MAIN_BASE_URL to measure
 //       main's behaviour before the fix in the same run (suite 91 section 0).
 //       Local only; with --base-url only.
+//       --mic-off-base-url <url>: a SECOND already-started app of the SAME
+//       build started with prod's switches but VOX_MIC_TEST UNSET (the only
+//       difference), on the same --database-url; suites read it as
+//       BROWSER_MIC_OFF_BASE_URL. Used by suite 93's --captures only (the vox
+//       home with the mic card off); the default run never reads it. Local
+//       only; with --base-url only.
 //   --only <name>      one flow suite (the presence controls always run first)
 //   --engine webkit    run on WebKit instead of Chromium (the default), from
 //                      the cache only (never downloaded); a suite reads
 //                      BROWSER_ENGINE and may run a subset there.
 //   --captures <dir>   save captures there (outside the repo, or git-ignored);
 //                      never committed. Default: no captures.
+//   --numbers-dry      OPT-IN, standalone only, outside the ceiling (like
+//                      --captures): after the run, ONE more server start with
+//                      CONNECTOR_NUMBERS=dry (not prod's value) runs suite 93's
+//                      number-list section alone, as a customer
+//                      (scripts/lib/numbers-dry.mjs). Default: not run (the
+//                      default run, prod's CONNECTOR_NUMBERS=on since 14/12,
+//                      already runs the routed list; this adds the empty /
+//                      error / refused states and their captures).
 //   --list             print the suites
 //
 // The app's AUTH_SECRET reaches the suites only inside the mode-600 accounts
@@ -63,6 +77,7 @@ import { headlessShellStatus, missingBrowserSentence, webkitStatus } from "./lib
 import { secretLeaks } from "./lib/browser-secret-scan.mjs";
 import { FLOWS, flowListProblems, suiteVerdict } from "./lib/browser-verdict.mjs";
 import { discoverBrowserSuites } from "./lib/test-discovery.mjs";
+import { NUMBERS_DRY_BANNER, NUMBERS_DRY_FLAG, numbersDrySuiteEnv, numbersDrySuites, withNumbersDry } from "./lib/numbers-dry.mjs";
 import { withProdSwitches } from "./lib/prod-switches.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -90,12 +105,12 @@ const secs = (ms) => `${(ms / 1000).toFixed(1)}s`;
 function usage(msg) {
   if (msg) console.error(msg);
   console.error(
-    "usage: run-browser-suites.mjs [--list] [--only <name>] [--captures <dir>]\n" +
-      "         (--base-url <url> --database-url <url> [--auth-secret-file <path>] [--main-base-url <url>]) | (--port <web> --pg-port <pg> [--skip-build])",
+    "usage: run-browser-suites.mjs [--list] [--only <name>] [--captures <dir>] [--numbers-dry]\n" +
+      "         (--base-url <url> --database-url <url> [--auth-secret-file <path>] [--main-base-url <url>] [--mic-off-base-url <url>]) | (--port <web> --pg-port <pg> [--skip-build])",
   );
   process.exit(1);
 }
-const opts = { list: false, only: "", baseUrl: "", mainBaseUrl: "", databaseUrl: "", authSecretFile: "", port: 0, pgPort: 0, skipBuild: false, captures: "", engine: "chromium" };
+const opts = { list: false, only: "", baseUrl: "", mainBaseUrl: "", micOffBaseUrl: "", databaseUrl: "", authSecretFile: "", port: 0, pgPort: 0, skipBuild: false, captures: "", engine: "chromium", numbersDry: false };
 {
   const a = process.argv.slice(2);
   for (let i = 0; i < a.length; i++) {
@@ -105,6 +120,7 @@ const opts = { list: false, only: "", baseUrl: "", mainBaseUrl: "", databaseUrl:
       case "--only": opts.only = v(); break;
       case "--base-url": opts.baseUrl = v(); break;
       case "--main-base-url": opts.mainBaseUrl = v(); break;
+      case "--mic-off-base-url": opts.micOffBaseUrl = v(); break;
       case "--database-url": opts.databaseUrl = v(); break;
       case "--auth-secret-file": opts.authSecretFile = path.resolve(v()); break;
       case "--port": opts.port = Number(v()); break;
@@ -112,6 +128,7 @@ const opts = { list: false, only: "", baseUrl: "", mainBaseUrl: "", databaseUrl:
       case "--skip-build": opts.skipBuild = true; break;
       case "--engine": opts.engine = v(); break;
       case "--captures": opts.captures = path.resolve(v()); break;
+      case NUMBERS_DRY_FLAG: opts.numbersDry = true; break;
       default: usage(`unknown argument: ${a[i]}`);
     }
   }
@@ -141,11 +158,13 @@ if (standalone) {
   if (opts.databaseUrl) usage("--database-url goes with --base-url (standalone mode makes its own database)");
   if (opts.authSecretFile) usage("--auth-secret-file goes with --base-url (standalone mode generates its own AUTH_SECRET)");
   if (opts.mainBaseUrl) usage("--main-base-url goes with --base-url (main's app must share the run's database)");
+  if (opts.micOffBaseUrl) usage("--mic-off-base-url goes with --base-url (the mic-off app must share the run's database)");
   for (const [k, p] of [["--port", opts.port], ["--pg-port", opts.pgPort]]) {
     if (!Number.isInteger(p) || p < 1024 || p > 65535) usage(`standalone mode needs ${k} <port> from your range`);
   }
 } else {
   if (opts.port || opts.pgPort || opts.skipBuild) usage("--port / --pg-port / --skip-build are for standalone mode, not with --base-url");
+  if (opts.numbersDry) usage(`${NUMBERS_DRY_FLAG} is for standalone mode: the run restarts ITS server with CONNECTOR_NUMBERS=dry (a --base-url app's env is not the runner's)`);
   if (!opts.databaseUrl) usage("--base-url needs --database-url (the started app's throwaway database, for the mock accounts)");
   let u, d;
   try {
@@ -164,6 +183,15 @@ if (standalone) {
       usage("--main-base-url must be a URL");
     }
     if (!isLocalHost(m.hostname)) usage(`refusing: --main-base-url must be local (localhost / 127.0.0.1), got ${m.hostname}`);
+  }
+  if (opts.micOffBaseUrl) {
+    let m;
+    try {
+      m = new URL(opts.micOffBaseUrl);
+    } catch {
+      usage("--mic-off-base-url must be a URL");
+    }
+    if (!isLocalHost(m.hostname)) usage(`refusing: --mic-off-base-url must be local (localhost / 127.0.0.1), got ${m.hostname}`);
   }
 }
 if (opts.captures && opts.captures.startsWith(ROOT + path.sep)) {
@@ -288,10 +316,54 @@ async function serverAnswers(base) {
   }
 }
 
+/** The standalone app's own env (the switches are added by the caller: prod's block, or the dry pass's). */
+function appEnv(base, databaseUrl) {
+  return {
+    NODE_ENV: "production",
+    DATABASE_URL: databaseUrl,
+    AUTH_SECRET: authSecret,
+    AUTH_TRUST_HOST: "true",
+    AUTH_URL: base,
+    // The vox site on its local host, so suite 92 reaches the vox public
+    // pages (http://vox.localhost:<port>/fr…). localhost itself is not
+    // listed: it stays reception, as without SITE_HOSTS.
+    SITE_HOSTS: VOX_LOCAL_SITE_HOSTS,
+  };
+}
+/** `next start` on opts.port with that env, waited for until it answers. */
+async function startServer(base, { env }) {
+  const next = require.resolve("next/dist/bin/next", { paths: [ROOT] });
+  const out = openSync(path.join(RUN_DIR, "server.log"), "a");
+  state.server = spawn("node", [next, "start", "-p", String(opts.port)], { cwd: ROOT, detached: true, stdio: ["ignore", out, out], env });
+  console.log(`server: next start on ${base} (PID ${state.server.pid})`);
+  let exited = null;
+  state.server.once("exit", (code) => (exited = code ?? "signal"));
+  await until(`next start (PID ${state.server.pid}) to answer 200 on ${base}/fr/login`, async () => {
+    if (exited !== null) throw new Error(`next start exited (${exited}) before answering; see the server log`);
+    return serverAnswers(base);
+  }, { timeoutMs: 120_000 });
+}
+/** Stops the server this run started (its exact PID group) and waits for it to exit. */
+async function stopServer() {
+  if (!state.server || !pidAlive(state.server.pid)) return (state.server = null);
+  const pid = state.server.pid;
+  stopPidGroup(pid, "next start");
+  try {
+    await until(`next start (PID ${pid}) to exit after SIGTERM`, () => !pidAlive(pid), { timeoutMs: 20_000, intervalMs: 200 });
+  } catch (e) {
+    console.error(`${e.message}; sending SIGKILL to PID ${pid}`);
+    try {
+      process.kill(-pid, "SIGKILL");
+    } catch {}
+  }
+  state.server = null;
+}
+
 let failed = 0;
 const verdicts = [];
 const blockedByHost = new Map();
 let flowsMs = 0;
+let numbersDryMs = 0;
 
 try {
   // ── 2. The lock: one browser run per machine ───────────────────────────
@@ -339,31 +411,8 @@ try {
       console.log(`build: ok (${secs(Date.now() - tb)})`);
     }
     base = `http://localhost:${opts.port}`;
-    const out = openSync(path.join(RUN_DIR, "server.log"), "a");
-    state.server = spawn("node", [next, "start", "-p", String(opts.port)], {
-      cwd: ROOT,
-      detached: true,
-      stdio: ["ignore", out, out],
-      // Prod's switches (scripts/lib/prod-switches.mjs, the ONE block).
-      env: cleanEnv(withProdSwitches({
-        NODE_ENV: "production",
-        DATABASE_URL: databaseUrl,
-        AUTH_SECRET: authSecret,
-        AUTH_TRUST_HOST: "true",
-        AUTH_URL: base,
-        // The vox site on its local host, so suite 92 reaches the vox public
-        // pages (http://vox.localhost:<port>/fr…). localhost itself is not
-        // listed: it stays reception, as without SITE_HOSTS.
-        SITE_HOSTS: VOX_LOCAL_SITE_HOSTS,
-      })),
-    });
-    console.log(`server: next start on ${base} (PID ${state.server.pid})`);
-    let exited = null;
-    state.server.once("exit", (code) => (exited = code ?? "signal"));
-    await until(`next start (PID ${state.server.pid}) to answer 200 on ${base}/fr/login`, async () => {
-      if (exited !== null) throw new Error(`next start exited (${exited}) before answering; see the server log`);
-      return serverAnswers(base);
-    }, { timeoutMs: 120_000 });
+    // Prod's switches (scripts/lib/prod-switches.mjs, the ONE block).
+    await startServer(base, { env: cleanEnv(withProdSwitches(appEnv(base, databaseUrl))) });
   } else {
     await until(`the started app to answer 200 on ${base}/fr/login`, () => serverAnswers(base), { timeoutMs: 30_000 });
     console.log(`server: already started at ${base} (no build, no extra Postgres)`);
@@ -400,52 +449,72 @@ try {
   state.browserPid = server.process().pid ?? 0;
 
   // ── 6. The suites: the presence controls first, then the flows in order ─
-  const chosen = suites.filter((s) => s.control || !opts.only || s.name === opts.only);
   const tsx = path.join(ROOT, "node_modules", ".bin", "tsx");
-  for (const s of chosen) {
-    const report = path.join(RUN_DIR, `${s.name}.report.json`);
-    console.log(`\n› ${s.file}`);
-    const ts = Date.now();
-    // Async, never spawnSync: the browser server lives in THIS process and
-    // must keep answering the suite's connection while the suite runs.
-    const r = await runSuite(s, tsx, {
-      cwd: ROOT,
-      env: {
-        PATH: process.env.PATH,
-        HOME: process.env.HOME,
-        LANG: "en_US.UTF-8",
-        BROWSER_SUITE: s.name,
-        BROWSER_ENGINE: opts.engine,
-        BROWSER_BASE_URL: base,
-        ...(opts.mainBaseUrl ? { BROWSER_MAIN_BASE_URL: opts.mainBaseUrl.replace(/\/$/, "") } : {}),
-        BROWSER_WS_ENDPOINT: server.wsEndpoint(),
-        BROWSER_ACCOUNTS_FILE: accountsFile,
-        // The throwaway database (local, checked above): the scan limiter
-        // probe reads its ledger there (helpers.ts scanLimiterState).
-        BROWSER_DATABASE_URL: databaseUrl,
-        BROWSER_REPORT_FILE: report,
-        ...(opts.captures ? { BROWSER_CAPTURES_DIR: opts.captures } : {}),
-      },
-    });
-    const ms = Date.now() - ts;
-    if (!s.control) flowsMs += ms;
-    let rep = null;
-    try {
-      rep = JSON.parse(readFileSync(report, "utf8"));
-    } catch {}
-    for (const [h, n] of Object.entries(rep?.blocked ?? {})) blockedByHost.set(h, (blockedByHost.get(h) ?? 0) + n);
-    const v = suiteVerdict(r.status, rep);
-    if (v.passed) {
-      verdicts.push(`passed   ${s.name} (${secs(ms)}, ${v.why})`);
-    } else {
-      verdicts.push(`FAILED   ${s.name} (${secs(ms)}): ${v.why}`);
-      failed++;
-      // A failed control means every sensor after it is unproven: stop.
-      if (s.control) {
-        console.error(`the presence control ${s.name} failed: the flows are not run (their sensors are unproven)`);
-        break;
+  /** Runs these suites against `base`; dryPass = the --numbers-dry pass (its own reports, verdicts tagged, its time outside the flows'). */
+  const runSuites = async (list, dryPass) => {
+    for (const s of list) {
+      const report = path.join(RUN_DIR, `${s.name}${dryPass ? ".numbers-dry" : ""}.report.json`);
+      console.log(`\n› ${s.file}${dryPass ? ` [${NUMBERS_DRY_BANNER}]` : ""}`);
+      const ts = Date.now();
+      // Async, never spawnSync: the browser server lives in THIS process and
+      // must keep answering the suite's connection while the suite runs.
+      const r = await runSuite(s, tsx, {
+        cwd: ROOT,
+        env: {
+          PATH: process.env.PATH,
+          HOME: process.env.HOME,
+          LANG: "en_US.UTF-8",
+          BROWSER_SUITE: s.name,
+          BROWSER_ENGINE: opts.engine,
+          BROWSER_BASE_URL: base,
+          ...(opts.mainBaseUrl ? { BROWSER_MAIN_BASE_URL: opts.mainBaseUrl.replace(/\/$/, "") } : {}),
+          ...(opts.micOffBaseUrl ? { BROWSER_MIC_OFF_BASE_URL: opts.micOffBaseUrl.replace(/\/$/, "") } : {}),
+          BROWSER_WS_ENDPOINT: server.wsEndpoint(),
+          BROWSER_ACCOUNTS_FILE: accountsFile,
+          // The throwaway database (local, checked above): the scan limiter
+          // probe reads its ledger there (helpers.ts scanLimiterState).
+          BROWSER_DATABASE_URL: databaseUrl,
+          BROWSER_REPORT_FILE: report,
+          ...(opts.captures ? { BROWSER_CAPTURES_DIR: opts.captures } : {}),
+          // The dry pass only: suite 93 runs its number-list section alone.
+          ...numbersDrySuiteEnv(dryPass),
+        },
+      });
+      const ms = Date.now() - ts;
+      if (!s.control && !dryPass) flowsMs += ms;
+      if (dryPass) numbersDryMs += ms;
+      let rep = null;
+      try {
+        rep = JSON.parse(readFileSync(report, "utf8"));
+      } catch {}
+      for (const [h, n] of Object.entries(rep?.blocked ?? {})) blockedByHost.set(h, (blockedByHost.get(h) ?? 0) + n);
+      const v = suiteVerdict(r.status, rep);
+      const tag = dryPass ? ` [${NUMBERS_DRY_BANNER}]` : "";
+      if (v.passed) {
+        verdicts.push(`passed   ${s.name}${tag} (${secs(ms)}, ${v.why})`);
+      } else {
+        verdicts.push(`FAILED   ${s.name}${tag} (${secs(ms)}): ${v.why}`);
+        failed++;
+        // A failed control means every sensor after it is unproven: stop.
+        if (s.control) {
+          console.error(`the presence control ${s.name} failed: the flows are not run (their sensors are unproven)`);
+          return false;
+        }
       }
     }
+    return true;
+  };
+  const chosen = suites.filter((s) => s.control || !opts.only || s.name === opts.only);
+  const controlsHeld = await runSuites(chosen, false);
+
+  // ── 7. --numbers-dry (opt-in, standalone only): ONE more server start with
+  // CONNECTOR_NUMBERS=dry, suite 93's number-list section alone. Never in the
+  // default run; its time is not the flows' (the ceiling is unaffected).
+  if (opts.numbersDry && standalone && controlsHeld) {
+    console.log(`\n${NUMBERS_DRY_BANNER}: restarting the server with CONNECTOR_NUMBERS=dry for suite 93's number list`);
+    await stopServer();
+    await startServer(base, { env: cleanEnv(withNumbersDry(withProdSwitches(appEnv(base, databaseUrl)))) });
+    await runSuites(numbersDrySuites(suites), true);
   }
   await server.close();
   state.browserPid = 0;
@@ -464,19 +533,7 @@ if (state.browserPid) {
   stopPidGroup(state.browserPid, "Chromium");
   state.browserPid = 0;
 }
-if (state.server && pidAlive(state.server.pid)) {
-  const pid = state.server.pid;
-  stopPidGroup(pid, "next start");
-  try {
-    await until(`next start (PID ${pid}) to exit after SIGTERM`, () => !pidAlive(pid), { timeoutMs: 20_000, intervalMs: 200 });
-  } catch (e) {
-    console.error(`${e.message}; sending SIGKILL to PID ${pid}`);
-    try {
-      process.kill(-pid, "SIGKILL");
-    } catch {}
-  }
-  state.server = null;
-}
+await stopServer();
 stopPostgres();
 
 // The AUTH_SECRET never appears in the run's output: this process's own
@@ -504,6 +561,7 @@ console.log("\nBrowser suites:");
 for (const v of verdicts) console.log(`  ${v}`);
 for (const f of FLOWS.filter((x) => x.deferred)) console.log(`  DEFERRED ${f.name}: ${f.deferred}`);
 if (opts.only) console.log(`  (--only ${opts.only}: the other flows were not selected; this is not a full browser run)`);
+if (opts.numbersDry) console.log(`  (${NUMBERS_DRY_FLAG}: suite 93's number list ran on a second server, ${NUMBERS_DRY_BANNER}, ${secs(numbersDryMs)}, NOT in the flows' time)`);
 const hosts = [...blockedByHost.entries()].sort((a, b) => b[1] - a[1]);
 console.log(
   `Blocked requests to non-local hosts: ${hosts.reduce((n, [, c]) => n + c, 0)}` +

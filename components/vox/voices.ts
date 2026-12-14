@@ -1,27 +1,35 @@
 // V6: the voices a vox customer may pick for ONE agent, ALWAYS the server's
 // voiceChoice (#483: GET …/connectors/voice-choice for the wizard, the
-// connector's own in GET …/connectors/[id]): our ids, "Voix N" numbers and
-// genders, on the engine the calls really run on, never an engine or an
-// engine voice name. Pure and client-safe (type import only).
+// connector's own in GET …/connectors/[id]), on the engine the calls really run on.
+// The page receives each voice by its NAME SLUG (« liat ») and its name
+// (« Liat »), never our catalogue id (voice-1xx/2xx/3xx: its block names the
+// engine) nor an engine voice name (issue #666); a save sends the slug and the
+// server maps it back (lib/voice/voice-slugs.ts). Pure and client-safe.
 //   - voxVoiceChoiceView: the explicit projection the server hands the page
-//     (field by field: nothing else of the server's object travels);
+//     (field by field: nothing else of the server's object travels), the
+//     options already in today's display order (voiceDisplayRank, by id, on
+//     the server: the page has no id to sort by);
 //   - voxPickableVoices: the ONE decision of what the picker lists (the
-//     recommended options only), by number ascending, each keeping its number;
+//     recommended options only), in the order received;
 //   - "Écouter" plays ONLY the option's own sampleUrl (a recording of that
 //     engine's voice, same-origin): never another key, never another engine.
 import type { TenantVoiceChoice } from "@/lib/voice/choice";
+import { voiceDisplayRank, voiceName, voiceSlug } from "@/lib/voice/voice-label";
 
-export type VoxVoiceOption = { id: string; number: number; gender: "f" | "m"; recommended: boolean; sampleUrl?: string };
+/** A voice as the page receives it: slug (« liat »), name (« Liat »; "" = none), gender, recommended, its own sample. */
+export type VoxVoiceOption = { slug: string; label: string; gender: "f" | "m"; recommended: boolean; sampleUrl?: string };
+/** `current`: the SLUG of the voice the calls use now (null = not in the catalogue). */
 export type VoxVoiceChoice = { current: string | null; options: VoxVoiceOption[] };
 
-/** Server side: the voiceChoice as the page may receive it. null stays null (no picker). */
+/** Server side: the voiceChoice as the page may receive it (slugs, in display order). null stays null (no picker). */
 export function voxVoiceChoiceView(choice: TenantVoiceChoice | null | undefined): VoxVoiceChoice | null {
   if (!choice) return null;
+  const sorted = [...choice.options].sort((a, b) => voiceDisplayRank(a.id) - voiceDisplayRank(b.id));
   return {
-    current: choice.current,
-    options: choice.options.map((o) => ({
-      id: o.id,
-      number: o.number,
+    current: choice.current ? voiceSlug(choice.current) : null,
+    options: sorted.map((o) => ({
+      slug: voiceSlug(o.id),
+      label: voiceName(o.id) ?? "",
       gender: o.gender === "m" ? "m" : "f",
       recommended: o.recommended,
       // Only a same-origin path: the vox CSP allows nothing else.
@@ -32,18 +40,18 @@ export function voxVoiceChoiceView(choice: TenantVoiceChoice | null | undefined)
 
 /**
  * The options the picker lists: ONLY the server's recommended ones (VP: the
- * six), sorted by their number, ascending (1, 2, 3, 4, 7, 11). No
+ * six), in today's display order (lib/voice/public.ts voiceDisplayRank). No
  * recommendation signal is shown. A current voice that isn't recommended is
  * never listed (the agent page names it in one line instead: voxCurrentOutsideList).
  */
 export function voxPickableVoices(choice: VoxVoiceChoice | null): readonly VoxVoiceOption[] {
   if (!choice) return [];
-  return choice.options.filter((o) => o.recommended).sort((a, b) => a.number - b.number);
+  return choice.options.filter((o) => o.recommended);
 }
 
 /** The agent's current voice when the picker doesn't list it (e.g. set by an admin), else null. */
 export function voxCurrentOutsideList(choice: VoxVoiceChoice | null): VoxVoiceOption | null {
   if (!choice?.current) return null;
-  if (voxPickableVoices(choice).some((o) => o.id === choice.current)) return null;
-  return choice.options.find((o) => o.id === choice.current) ?? null;
+  if (voxPickableVoices(choice).some((o) => o.slug === choice.current)) return null;
+  return choice.options.find((o) => o.slug === choice.current) ?? null;
 }

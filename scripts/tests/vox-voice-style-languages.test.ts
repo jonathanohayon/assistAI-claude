@@ -38,7 +38,8 @@ import type { ConnectorsPageView, ConnectorView } from "../../lib/connectors/typ
 import type { RealtimeProvider } from "../../lib/realtime-provider";
 import { SITE_HEADER } from "../../lib/site-from-headers";
 import { catalogueVoice, equivalentVoice } from "../../lib/voice/catalogue";
-import { voiceNumber } from "../../lib/voice/choice";
+import { voiceDisplayName } from "../../lib/voice/display-names";
+import { voiceSlug } from "../../lib/voice/voice-label";
 import { connectorVoiceSamples, type VoiceSampleUrls } from "../../lib/voice/connector-voice-samples";
 import { defaultEngineLanguages } from "../../lib/engine-languages";
 import { engineTagFor, toBrowserView, type ConnectorVoiceView, type VoiceLanguageEntry, type VoiceViewControl } from "../../lib/voice/connector-voice-view";
@@ -64,8 +65,11 @@ const MODEL: Record<RealtimeProvider, string> = { xai: "mock-model-x", openai: "
 const TAG = (e: RealtimeProvider) => engineTagFor(e, MODEL[e]);
 const opt = (id: string) => {
   const v = catalogueVoice(id)!;
-  return { id, number: voiceNumber(v), gender: v.gender, recommended: true };
+  return { id, gender: v.gender, recommended: true };
 };
+/** The browser's form of a voice (issue #666): its slug and name, never our id. */
+const SLUG = (id: string) => voiceSlug(id);
+const browserOpt = (id: string) => ({ slug: SLUG(id), label: voiceDisplayName(id) ?? "", gender: catalogueVoice(id)!.gender, recommended: true });
 const SPEED = (stop: number): VoiceViewControl => ({ key: "speed", inTest: false, stop, isDefault: stop === 2, fromPreset: false });
 function entry(engine: RealtimeProvider, ids: string[], controls: VoiceViewControl[], nulls: string[] = []): VoiceLanguageEntry {
   const live = new Set(ids);
@@ -93,8 +97,8 @@ function grokFull(nulls: string[] = []): ConnectorVoiceView {
 function hebrewFull(): ConnectorVoiceView {
   return { ...grokFull(), profile: { voiceId: "marin", engine: "openai", model: null, language: { preferred: "he" } }, engine: "openai", model: MODEL.openai, display: { controls: [SPEED(3)], languages: LANGS("fr") }, byLanguage: { fr: entry("xai", XAI, []), en: entry("xai", XAI, []), he: entry("openai", OAI, [SPEED(3)]) } };
 }
-const GROK_CHOICE: VoxVoiceChoice = { current: "voice-309", options: XAI.map(opt) };
-const HE_CHOICE: VoxVoiceChoice = { current: "voice-101", options: OAI.map(opt) };
+const GROK_CHOICE: VoxVoiceChoice = { current: SLUG("voice-309"), options: XAI.map(browserOpt) };
+const HE_CHOICE: VoxVoiceChoice = { current: SLUG("voice-101"), options: OAI.map(browserOpt) };
 
 const render = (locale: VoxLocale, state: VoiceStyleState, choice: VoxVoiceChoice, samples: VoiceSampleUrls = {}) =>
   wrap(locale, h(VoiceStyleBlockView, { state, voiceChoice: choice, samples, playing: null, onListen() {}, write: true, busy: false, onDraft() {}, onSave() {} }));
@@ -111,16 +115,17 @@ async function main() {
     const he = changeLanguage(grok, d0, "he");
     assert.deepEqual(he.scales.map((s) => s.key), ["speed"], "he on OpenAI: its speed");
     const choice = voiceChoiceFor(grok, he, GROK_CHOICE)!;
-    assert.deepEqual(choice.options.map((o) => o.id), OAI, "the OpenAI voices");
+    assert.deepEqual(choice.options.map((o) => o.slug).sort(), OAI.map(SLUG).sort(), "the OpenAI voices (by slug)");
     assert.equal(choice.current, null, "no « current » outside the saved language");
     assert.equal(saveBody(grok, he)!.engineTag, TAG("openai"));
     const html = render("fr", { view: grok, draft: he, status: null }, GROK_CHOICE);
     assert.ok(html.includes('data-scale=') && text(html).includes("Débit"), "the speed scale shows");
-    assert.ok(text(html).includes("Voix 1, féminine") && !text(html).includes("Voix 9,"), "the OpenAI list, not Grok's");
+    // VP 14/12: each voice reads its name (lib/voice/display-names.ts): voice-101 « Liat », Grok's voice-309 « Ella ».
+    assert.ok(text(html).includes("Liat, voix féminine") && !text(html).includes("Ella,"), "the OpenAI list, not Grok's");
   });
 
   await test("1b. a moved stop on a control the new engine doesn't show is DROPPED (never sent)", () => {
-    const he = changeLanguage(grok, draftFromView(grok, "voice-309"), "he");
+    const he = changeLanguage(grok, draftFromView(grok, "ella"), "he");
     const moved = editDraftScale(grok, he, "speed", 4);
     assert.deepEqual(saveBody(grok, moved)!.profile.style, { speed: 4 }, "on he: the moved speed is sent");
     const fr = changeLanguage(grok, moved, "fr");
@@ -129,12 +134,12 @@ async function main() {
     assert.ok(!body || !("style" in body.profile), "back on Grok: no style in the body");
     // A control visible on both engines keeps its moved stop.
     const two = toBrowserView({ ...grokFull(), byLanguage: { ...grokFull().byLanguage, fr: entry("xai", XAI, [SPEED(2)]) }, display: { controls: [SPEED(2)], languages: LANGS("fr") } });
-    const kept = changeLanguage(two, editDraftScale(two, draftFromView(two, "voice-309"), "speed", 0), "he");
+    const kept = changeLanguage(two, editDraftScale(two, draftFromView(two, "ella"), "speed", 0), "he");
     assert.equal(kept.scales[0].stop, 0, "a control shown on both engines keeps the moved stop");
   });
 
   await test("the order (VP): « Langue de l'appel » first, then « Voix », then the scales; the one-language row too", () => {
-    const he = changeLanguage(grok, draftFromView(grok, "voice-309"), "he");
+    const he = changeLanguage(grok, draftFromView(grok, "ella"), "he");
     for (const l of ["fr", "en"] as const) {
       const html = render(l, { view: grok, draft: he, status: null }, GROK_CHOICE);
       const at = (needle: string) => html.indexOf(needle);
@@ -144,21 +149,21 @@ async function main() {
       assert.ok(lang > 0 && voice > lang && scale > voice, `${l}: language < voice < scales (${lang}, ${voice}, ${scale})`);
     }
     const one = toBrowserView({ ...grokFull(), display: { controls: [], languages: [{ code: "fr", isDefault: true }] }, byLanguage: { fr: entry("xai", XAI, []) } });
-    const html = render("fr", { view: one, draft: draftFromView(one, "voice-309"), status: null }, GROK_CHOICE);
+    const html = render("fr", { view: one, draft: draftFromView(one, "ella"), status: null }, GROK_CHOICE);
     assert.ok(html.indexOf("data-language-text") > 0 && html.indexOf("data-language-text") < html.indexOf('class="vx-voices"'), "the one-language row first too");
   });
 
   await test("2. the picked voice is kept when the new language offers it", () => {
-    const en = changeLanguage(grok, draftFromView(grok, "voice-309"), "en");
-    assert.equal(en.pick, "voice-309");
+    const en = changeLanguage(grok, draftFromView(grok, "ella"), "en");
+    assert.equal(en.pick, "ella");
     assert.equal(en.voiceNote, null);
-    const unsaved = changeLanguage(grok, pickVoice(draftFromView(grok, "voice-309"), "voice-322"), "en");
-    assert.equal(unsaved.pick, "voice-322", "an unsaved pick is kept too");
+    const unsaved = changeLanguage(grok, pickVoice(draftFromView(grok, "ella"), "nils"), "en");
+    assert.equal(unsaved.pick, "nils", "an unsaved pick is kept too");
   });
 
   await test("3. the anti-loop path: Grok account → « Hébreu » → the OpenAI equivalent pre-selected → ONE save body", () => {
     const he = changeLanguage(grok, draftFromView(grok, initialPick(GROK_CHOICE)), "he");
-    const eq = equivalentVoice("voice-309", "openai")!.id;
+    const eq = SLUG(equivalentVoice("voice-309", "openai")!.id);
     assert.equal(he.pick, eq, "the equivalent of the saved voice");
     assert.equal(he.voiceNote, "closest");
     assert.deepEqual(saveBody(grok, he), { profile: { voiceId: eq, language: { preferred: "he" } }, engineTag: TAG("openai"), ifMatch: grok.ifMatch });
@@ -176,17 +181,17 @@ async function main() {
       const otherLang = text(render(l, { view: grok, draft: he, status: null }, GROK_CHOICE, { [eq]: { fr: "/api/voice/samples/marin/warm/fr?v=1.1" } }));
       assert.ok(otherLang.includes(noSample), `${l}: a sample in ANOTHER language does not count`);
       assert.match(html, /data-voice-save="true"(?![^>]*disabled)/, `${l}: « Enregistrer la voix » enabled`);
-      assert.match(html, new RegExp(`value="${opt(eq).number}"[^>]*checked=""|checked=""[^>]*value="${opt(eq).number}"`), `${l}: the equivalent is checked`);
+      assert.match(html, new RegExp(`checked=""[^>]*/><span>${voiceDisplayName(equivalentVoice("voice-309", "openai")!.id)},`), `${l}: the equivalent is checked (by its name)`);
     }
     // A user pick replaces it, the line goes.
-    const mine = pickVoice(he, "voice-102");
+    const mine = pickVoice(he, "noam");
     assert.equal(mine.voiceNote, null);
-    assert.equal(saveBody(grok, mine)!.profile.voiceId, "voice-102");
+    assert.equal(saveBody(grok, mine)!.profile.voiceId, "noam");
   });
 
   await test("4. no equivalent → the voice cleared, « choose », the save DISABLED until a voice is picked", () => {
     const g = toBrowserView(grokFull(["voice-309"]));
-    const he = changeLanguage(g, draftFromView(g, "voice-309"), "he");
+    const he = changeLanguage(g, draftFromView(g, "ella"), "he");
     assert.equal(he.pick, "");
     assert.equal(he.voiceNote, "choose");
     assert.equal(needsVoice(he), true);
@@ -196,26 +201,26 @@ async function main() {
       assert.ok(text(html).includes(line), `${l}: the choose line`);
       assert.match(html, /disabled=""[^>]*data-voice-save|data-voice-save="true"[^>]*disabled/, `${l}: the save is disabled`);
       const list = html.slice(html.indexOf('class="vx-voices"'), html.indexOf("</dd>", html.indexOf('class="vx-voices"')));
-      assert.ok((list.includes("Voix 1,") || list.includes("Voice 1,")) && !/checked/.test(list), `${l}: no voice checked`);
+      assert.ok((list.includes("Liat, voix féminine") || list.includes("Liat, female voice")) && !/checked/.test(list), `${l}: no voice checked`);
     }
-    const picked = pickVoice(he, "voice-101");
-    assert.deepEqual(saveBody(g, picked)!.profile, { voiceId: "voice-101", language: { preferred: "he" } }, "a pick makes it savable");
+    const picked = pickVoice(he, "liat");
+    assert.deepEqual(saveBody(g, picked)!.profile, { voiceId: "liat", language: { preferred: "he" } }, "a pick makes it savable");
   });
 
   await test("6. back to the saved language with nothing else edited → clean (no unsaved marker)", () => {
-    const d0 = draftFromView(grok, "voice-309");
+    const d0 = draftFromView(grok, "ella");
     const back = changeLanguage(grok, changeLanguage(grok, d0, "he"), "fr");
-    assert.equal(back.pick, "voice-309");
+    assert.equal(back.pick, "ella");
     assert.equal(back.voiceNote, null);
     assert.equal(draftDirty(grok, back), false);
     assert.equal(saveBody(grok, back), null);
     assert.ok(!render("fr", { view: grok, draft: back, status: null }, GROK_CHOICE).includes("data-unsaved"));
     // Through « choose » too.
     const g = toBrowserView(grokFull(["voice-309"]));
-    const back2 = changeLanguage(g, changeLanguage(g, draftFromView(g, "voice-309"), "he"), "fr");
+    const back2 = changeLanguage(g, changeLanguage(g, draftFromView(g, "ella"), "he"), "fr");
     assert.equal(draftDirty(g, back2), false);
     // A real edit is kept: the user's own pick on he, then back to fr → still an edit.
-    const own = changeLanguage(grok, pickVoice(changeLanguage(grok, d0, "he"), "voice-102"), "fr");
+    const own = changeLanguage(grok, pickVoice(changeLanguage(grok, d0, "he"), "noam"), "fr");
     assert.equal(draftDirty(grok, own), true, "a pick the customer made is not undone");
   });
 
@@ -226,7 +231,7 @@ async function main() {
     assert.deepEqual(d0.scales.map((s) => [s.key, s.stop]), [["speed", 3]]);
     const moved = editDraftScale(hv, d0, "speed", 4);
     const fr = changeLanguage(hv, moved, "fr");
-    const eq = equivalentVoice("voice-101", "xai")!.id;
+    const eq = SLUG(equivalentVoice("voice-101", "xai")!.id);
     assert.equal(fr.pick, eq);
     assert.deepEqual(saveBody(hv, fr), { profile: { voiceId: eq, language: { preferred: "fr" } }, engineTag: TAG("xai"), ifMatch: hv.ifMatch }, "no style (dropped), Grok's tag");
   });
@@ -245,20 +250,20 @@ async function main() {
       calls.push(`${engine}:${langs.join(",")}`);
       return connectorVoiceSamples(engine, ids, langs, isAdmin, { keys: async () => keys, table: async () => table });
     };
-    const samples = await voiceSamplesForView(grokFull(), GROK_CHOICE, false, load);
+    const samples = await voiceSamplesForView(grokFull(), { options: XAI.map(opt) }, false, load);
     assert.ok(calls.includes("openai:he") && calls.includes("xai:fr"), `per language on its engine (${calls.join(" ")})`);
-    assert.match(listenUrl(samples, "voice-309", "fr")!, /\/voice-309\/warm\/fr\?/, "Grok voice in fr");
-    assert.match(listenUrl(samples, "voice-101", "he")!, /\/marin\/warm\/he\?/, "the OpenAI voice in he (its own sample)");
-    assert.equal(listenUrl(samples, "voice-101", "fr"), null, "no fr sample for an OpenAI voice: fr is served on Grok");
+    assert.match(listenUrl(samples, "ella", "fr")!, /\/ella\/warm\/fr\?/, "Grok voice in fr (its slug in the URL)");
+    assert.match(listenUrl(samples, "liat", "he")!, /\/liat\/warm\/he\?/, "the OpenAI voice in he (its own sample, by slug)");
+    assert.equal(listenUrl(samples, "liat", "fr"), null, "no fr sample for an OpenAI voice: fr is served on Grok");
     assert.deepEqual([...JSON.stringify(samples).matchAll(INTERNAL_WORDS)].map((m) => m[0]), [], "URLs only, no supplier word");
     // The block plays the selected language's sample: after « Hébreu », voice 1 (marin) has « Écouter ».
-    const he = changeLanguage(grok, draftFromView(grok, "voice-309"), "he");
+    const he = changeLanguage(grok, draftFromView(grok, "ella"), "he");
     const html = wrap("fr", h(VoiceStyleBlockView, { state: { view: grok, draft: he, status: null }, voiceChoice: GROK_CHOICE, samples, playing: null, onListen() {}, write: true, busy: false, onDraft() {}, onSave() {} }));
-    assert.ok(html.includes('data-listen="1"'), "« Écouter » on the OpenAI voice in he");
+    assert.ok(html.includes('data-listen="liat"'), "« Écouter » on the OpenAI voice in he");
   });
 
   await test("7. a 409 engine_changed: the returned view in place + its sentence", async () => {
-    const d = changeLanguage(grok, draftFromView(grok, "voice-309"), "he");
+    const d = changeLanguage(grok, draftFromView(grok, "ella"), "he");
     const fresh = toBrowserView(hebrewFull());
     const out = await runVoiceSave({ saveVoice: async () => ({ status: 409, body: { error: "engine_changed", view: fresh } }), fetchVoiceView: async () => assert.fail("no GET") }, "x", saveBody(grok, d)!);
     const next = stateAfterSave({ view: grok, draft: d, status: null }, out);
@@ -284,7 +289,7 @@ async function main() {
       // « Moteur vocal » (VP, #598): the value without « le même pour tous les agents », the hint names the language.
       const pageHtml = wrap("fr", tree);
       const fact = pageHtml.slice(pageHtml.lastIndexOf("<dt>", pageHtml.indexOf(`data-account-fact="engine"`)), pageHtml.indexOf("</dd>", pageHtml.indexOf(`data-account-fact="engine"`)));
-      assert.ok(text(fact).includes("moteur vocal temps réel, de voix à voix") && !text(fact).includes("le même pour tous"), "the engine value");
+      assert.ok(text(fact).includes("moteur vocal temps réel, de voix à voix quand Tamara mène") && !text(fact).includes("le même pour tous"), "the engine value");
       assert.ok(text(fact).includes("réglage du compte\u202f; peut changer selon la langue de l'appel"), "the engine hint");
       const seen = new Set<unknown>();
       const props: unknown[] = [];

@@ -123,6 +123,17 @@ export function wizardTestDone(s: Pick<WizardState, "lastTest">): boolean {
   return storedTestPassed(s.lastTest);
 }
 
+/**
+ * A SUCCESSFUL test for step 2's button hierarchy (VP 14/12): this session's
+ * test answered "ok", or the server stored a pass for this agent. A failure,
+ * a refusal, a test in flight with no stored pass, or a mode saved after the
+ * test (both cleared) → false.
+ */
+export function wizardTestSucceeded(s: Pick<WizardState, "test" | "lastTest">): boolean {
+  const t = s.test;
+  return (t !== null && typeof t === "object" && t.kind === "ok") || storedTestPassed(s.lastTest);
+}
+
 export type WizardInput = {
   writable: boolean;
   numbersOpen: boolean;
@@ -141,6 +152,15 @@ export type WizardInput = {
   /** `url`: B7's saved address, shown in the field (absent = kept, not read). */
   /** `lastTestAt` / `lastTestOk`: the agent's stored last test (absent = none). */
   resume?: WizardResume;
+  /**
+   * VP 14/12: the claim gate's refusal, computed on the SERVER at page load
+   * (lib/connectors/number-cost.ts numberClaimGate): step 3 starts BLOCKED
+   * with that refusal's own claim sentence, and no proposal is ever sent. A
+   * courtesy only: the claim's 409 stays the authority (an entitled account
+   * whose state changes is still blocked by the claim's answer, as before).
+   * null / absent = not known to be refused.
+   */
+  numberRefusal?: ClaimRefusal | null;
 };
 
 export type WizardResume = { id: string; name: string; mode: ConnectorMode; url?: string; lastTestAt?: string | null; lastTestOk?: boolean | null };
@@ -226,7 +246,7 @@ export function createWizard(input: WizardInput) {
     urlKept: !!resume && !resume.url,
     test: null,
     lastTest: { lastTestAt: resume?.lastTestAt ?? null, lastTestOk: resume?.lastTestOk ?? null },
-    number: freshNumber(),
+    number: input.numberRefusal ? { ...freshNumber(), blocked: true, claimError: input.numberRefusal } : freshNumber(),
   };
   const listeners = new Set<() => void>();
   const set = (patch: Partial<WizardState>) => {

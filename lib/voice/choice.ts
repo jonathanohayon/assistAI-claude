@@ -15,7 +15,8 @@
 import type { RealtimeProvider } from "@/lib/realtime-provider";
 import { catalogueIdFor, catalogueVoice, engineVoices, equivalentVoice, voiceSpeakableLive } from "@/lib/voice/catalogue";
 import type { Voice } from "@/lib/voice/contract";
-import { VOICE_GENDER, VOICE_ORDER, type VoiceGender } from "@/lib/voice/public";
+import { VOICE_GENDER } from "@/lib/voice/stored-voice-names";
+import type { VoiceGender, VoicePace } from "@/lib/voice/public";
 
 /**
  * `next` = the merged voice; `engine` = the account's engine. A voice is
@@ -75,8 +76,6 @@ export function effectiveEngineVoiceName(voice: Voice, engine: RealtimeProvider)
 
 export interface VoiceOption {
   id: string;
-  /** Customer-facing "Voice N": OpenAI = today's VOICE_ORDER position (names unchanged); others = stable per engine. */
-  number: number;
   gender: VoiceGender;
   recommended: boolean;
   /** Only when the sample IS the voice the calls use (a recording of this engine's real voice). */
@@ -88,6 +87,18 @@ export interface TenantVoiceChoice {
   current: string | null;
   /** The usable voices of the account's engine. */
   options: VoiceOption[];
+  /**
+   * The « Écouter » playback rate, so the sample plays at the call's tempo
+   * (receptionist, OpenAI-served calls only: lib/voice/choice-load.ts
+   * receptionistListenRate). `stored`: the account as saved; `pace`: once a
+   * pace is picked on screen (the custom speed cleared). Absent = 1.
+   */
+  listenRate?: ListenRate;
+}
+
+export interface ListenRate {
+  stored: number;
+  pace: Record<VoicePace, number>;
 }
 
 /**
@@ -97,11 +108,6 @@ export interface TenantVoiceChoice {
  */
 export type SampleLookup = (voice: { id: string; name: string; engine: RealtimeProvider }) => string | null;
 
-export function voiceNumber(v: { engine: RealtimeProvider; name: string; id: string }): number {
-  if (v.engine === "openai") return (VOICE_ORDER as readonly string[]).indexOf(v.name) + 1;
-  return Number(v.id.slice("voice-".length)) - (v.engine === "gemini" ? 200 : 300);
-}
-
 export function tenantVoiceChoice(voice: Voice, engine: RealtimeProvider, sample: SampleLookup = () => null): TenantVoiceChoice {
   return {
     current: catalogueIdFor(engine, effectiveEngineVoiceName(voice, engine)),
@@ -109,7 +115,7 @@ export function tenantVoiceChoice(voice: Voice, engine: RealtimeProvider, sample
       .filter((v) => voiceSpeakableLive(v.id, engine))
       .map((v) => {
         const url = sample(v);
-        return { id: v.id, number: voiceNumber(v), gender: v.gender, recommended: v.recommendedRank !== null, ...(url ? { sampleUrl: url } : {}) };
+        return { id: v.id, gender: v.gender, recommended: v.recommendedRank !== null, ...(url ? { sampleUrl: url } : {}) };
       }),
   };
 }

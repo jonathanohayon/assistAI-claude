@@ -78,7 +78,7 @@ async function main() {
   const { sql } = await import("drizzle-orm");
   const { db } = await import("../../lib/db");
   const { DEFAULT_VOICE } = await import("../../lib/voice/contract");
-  const { DEFAULT_VOICE_ID } = await import("../../lib/voice/public");
+  const { DEFAULT_VOICE_ID } = await import("../../lib/voice/stored-defaults");
   const { readStoredVoice, voiceModule } = await import("../../lib/voice/read");
   const { personaFromInbound } = await import("../../lib/persona/adapters");
   const { VOICE_COUNT_KEYS, VOICE_COUNTS_RESPONSE_KEYS } = await import("../../lib/admin/voice-counts-policy");

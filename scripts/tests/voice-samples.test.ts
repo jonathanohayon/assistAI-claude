@@ -59,7 +59,10 @@ for (const k of plan) {
   const json = JSON.stringify({ ...k, url: sampleUrl(k) });
   assert.doesNotMatch(json, /openai|gpt|gemini|google|grok|xai|elevenlabs/i, json);
 }
-assert.equal(sampleUrl({ voiceId: "cedar", style: "warm", language: "he" }), "/api/voice/samples/cedar/warm/he");
+// The URL names the voice's SLUG (#666), never the store key: cedar = voice-102 « Noam »; our ids too.
+assert.equal(sampleUrl({ voiceId: "cedar", style: "warm", language: "he" }), "/api/voice/samples/noam/warm/he");
+assert.equal(sampleUrl({ voiceId: "voice-309", style: "warm", language: "fr" }), "/api/voice/samples/ella/warm/fr");
+for (const k of plan) assert.doesNotMatch(sampleUrl(k), /\/(?:marin|cedar|coral|ballad|sage|ash)\/|voice-\d/, `${sampleUrl(k)}: no store key in the URL`);
 
 // tenants hear warm only until the styles are heard (V6 gate); admins all
 assert.equal(sampleVisible({ style: "warm" }, false), true);
@@ -96,7 +99,7 @@ assert.match(sql, /CREATE TABLE IF NOT EXISTS "voice_samples"/);
 assert.match(sql, /UNIQUE\("voice_id","style","language","version"\)/);
 
 // tenant-safe modules: no supplier word, and no import of the full contract
-for (const f of ["../../lib/voice/public.ts", "../../lib/voice/samples.ts"]) {
+for (const f of ["../../lib/voice/public.ts", "../../lib/voice/samples.ts", "../../lib/voice/voice-label.ts", "../../lib/voice/reception-voice-label.ts"]) {
   const src = readFileSync(new URL(f, import.meta.url), "utf8");
   assert.doesNotMatch(src, /openai|gemini|grok|xai|gpt-|google|elevenlabs/i, `${f} must stay supplier-free`);
   assert.doesNotMatch(src, /from "@\/lib\/voice\/(contract|engine|adapters|store|serve)"/, `${f} must not import the full contract`);

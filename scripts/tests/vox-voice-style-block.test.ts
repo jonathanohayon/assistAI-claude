@@ -43,7 +43,7 @@ import type { VoxLocale } from "../../components/vox/locales";
 import { ToastProvider } from "../../components/vox/Toast";
 import { runVoiceSave, voiceRoutePath, voiceStyleIO, type VoiceAnswer, type VoiceStyleIO } from "../../components/vox/voice-style-client";
 import { draftDirty, draftFromView, draftProfile, editDraftScale, saveBody, shownScales } from "../../components/vox/voice-style-draft";
-import { initialPick, listenUrl, saveVoiceStyle, stateAfterSave, VoiceStyleBlockView, type VoiceStyleState } from "../../components/vox/VoiceStyleBlock";
+import { initialPick, listenUrl, micProfileFor, saveVoiceStyle, stateAfterSave, VoiceStyleBlockView, type VoiceStyleState } from "../../components/vox/VoiceStyleBlock";
 import { createListenSession, createSamplePlayer } from "../../components/vox/sample-player";
 import { connectorVoiceSamples, type VoiceSampleUrls } from "../../lib/voice/connector-voice-samples";
 import { defaultEngineLanguages } from "../../lib/engine-languages";
@@ -98,17 +98,17 @@ function fullViewOf(voice: unknown, engine: RealtimeProvider | null, viewer: Sty
 /** The BROWSER view (what the block receives and the route answers). */
 const viewOf = (...a: Parameters<typeof fullViewOf>): BrowserVoiceView => toBrowserView(fullViewOf(...a));
 const GROK_CHOICE: VoxVoiceChoice = {
-  current: "voice-309",
+  current: "ella",
   options: [
-    { id: "voice-309", number: 9, gender: "f", recommended: true },
-    { id: "voice-322", number: 22, gender: "m", recommended: true },
+    { slug: "ella", label: "Ella", gender: "f", recommended: true },
+    { slug: "nils", label: "Nils", gender: "m", recommended: true },
   ],
 };
 const OPENAI_CHOICE: VoxVoiceChoice = {
-  current: "voice-101",
+  current: "liat",
   options: [
-    { id: "voice-101", number: 1, gender: "f", recommended: true },
-    { id: "voice-102", number: 2, gender: "m", recommended: true },
+    { slug: "liat", label: "Liat", gender: "f", recommended: true },
+    { slug: "noam", label: "Noam", gender: "m", recommended: true },
   ],
 };
 
@@ -169,7 +169,7 @@ async function main() {
     const v = viewOf(OPENAI_STORED, null, "tenant");
     const html = render("fr", stateOf(v));
     assert.ok(!html.includes("data-scale") && !html.includes("data-language-select") && !html.includes("data-language-text"));
-    assert.equal(saveBody(v, { ...draftFromView(v, "voice-101"), pick: "voice-102" }), null, "no engineTag → nothing is sent (the route needs one)");
+    assert.equal(saveBody(v, { ...draftFromView(v, "liat"), pick: "noam" }), null, "no engineTag → nothing is sent (the route needs one)");
   });
 
   await test("languages: 1 → a row INSIDE the panel, the language as plain text; 0 → nothing", () => {
@@ -197,9 +197,9 @@ async function main() {
   await test("PATCH body: exactly { profile, engineTag, ifMatch }; ONLY the edited keys; no engine / model; hidden keys never", () => {
     const g = viewOf(GROK_STORED, "xai", "tenant");
     assert.equal(g.profile?.style?.warmth, 4, "the view's profile holds the stored warmth");
-    assert.equal(saveBody(g, draftFromView(g, "voice-309")), null, "nothing edited → nothing to send (the button stays disabled)");
-    assert.equal(draftDirty(g, draftFromView(g, "voice-309")), false);
-    const gb = saveBody(g, { ...draftFromView(g, "voice-309"), language: "en" })!;
+    assert.equal(saveBody(g, draftFromView(g, "ella")), null, "nothing edited → nothing to send (the button stays disabled)");
+    assert.equal(draftDirty(g, draftFromView(g, "ella")), false);
+    const gb = saveBody(g, { ...draftFromView(g, "ella"), language: "en" })!;
     assert.deepEqual(Object.keys(gb).sort(), ["engineTag", "ifMatch", "profile"]);
     assert.equal(gb.engineTag, engineTagFor("xai", MODEL), "the opaque tag of the resolved (engine, model)");
     assert.ok(!("engine" in gb.profile) && !("model" in gb.profile), "the profile names no engine, no model (omitted = kept)");
@@ -210,14 +210,14 @@ async function main() {
     assert.deepEqual(gb.profile, { language: { preferred: "en" } }, "a changed language only: no voiceId, no style");
 
     const o = viewOf(OPENAI_STORED, "openai", "tenant");
-    assert.equal(o.profile?.voiceId, "marin", "the view holds the stored OpenAI voice NAME");
-    const moved = saveBody(o, editDraftScale(o, draftFromView(o, "voice-101"), "speed", 1))!;
+    assert.equal(o.profile?.voiceId, "liat", "the browser's view holds the stored voice's SLUG, never the OpenAI voice name (#666)");
+    const moved = saveBody(o, editDraftScale(o, draftFromView(o, "liat"), "speed", 1))!;
     assert.deepEqual(moved.profile, { style: { speed: 1 } }, "a moved scale only: no voiceId (unchanged voice), no language");
-    const picked = saveBody(o, { ...draftFromView(o, "voice-101"), pick: "voice-102" })!;
-    assert.deepEqual(picked.profile, { voiceId: "voice-102" }, "a picked voice → its CATALOGUE id");
-    const back = editDraftScale(o, editDraftScale(o, draftFromView(o, "voice-101"), "speed", 1), "speed", 3);
+    const picked = saveBody(o, { ...draftFromView(o, "liat"), pick: "noam" })!;
+    assert.deepEqual(picked.profile, { voiceId: "noam" }, "a picked voice → its SLUG (the server maps it to our id)");
+    const back = editDraftScale(o, editDraftScale(o, draftFromView(o, "liat"), "speed", 1), "speed", 3);
     assert.equal(saveBody(o, back), null, "a scale moved back → nothing edited");
-    for (const d of [draftFromView(o, "voice-101"), { ...draftFromView(o, "voice-101"), pick: "voice-102" }, { ...draftFromView(o, ""), language: "he" as const }, editDraftScale(o, draftFromView(o, "voice-101"), "speed", 0)]) {
+    for (const d of [draftFromView(o, "liat"), { ...draftFromView(o, "liat"), pick: "noam" }, { ...draftFromView(o, ""), language: "he" as const }, editDraftScale(o, draftFromView(o, "liat"), "speed", 0)]) {
       assert.ok(!JSON.stringify(saveBody(o, d) ?? {}).includes("marin"), "the stored OpenAI voice name never reaches the body");
     }
 
@@ -228,12 +228,12 @@ async function main() {
 
   await test("the body sent: the edited profile, through the injected client, ≤ 4 KB", async () => {
     const o = viewOf(OPENAI_STORED, "openai", "tenant");
-    const d = editDraftScale(o, draftFromView(o, "voice-101"), "speed", 4);
+    const d = editDraftScale(o, draftFromView(o, "liat"), "speed", 4);
     const sent: { id: string; body: unknown }[] = [];
     const io: VoiceStyleIO = { saveVoice: async (id, body) => (sent.push({ id, body }), { status: 200, body: o }), fetchVoiceView: async () => assert.fail("no GET") };
     await runVoiceSave(io, "11111111-2222-4333-8444-555555555555", saveBody(o, d)!);
     assert.deepEqual(sent[0].body, { profile: { style: { speed: 4 } }, engineTag: o.engineTag, ifMatch: o.ifMatch });
-    assert.deepEqual(draftProfile(o, d), { voiceId: "marin", style: { speed: 4 }, language: { preferred: "fr" } }, "draftProfile: the whole shown profile (the mic sends the EDITED keys: vox-mic-test-mount)");
+    assert.deepEqual(draftProfile(o, d), { voiceId: "liat", style: { speed: 4 }, language: { preferred: "fr" } }, "draftProfile: the whole shown profile (the mic sends the EDITED keys: vox-mic-test-mount)");
     const big = saveBody(o, d)!;
     const out = await runVoiceSave(io, "x", { ...big, profile: { ...big.profile, voiceId: "v".repeat(5000) } });
     assert.equal(sent.length, 1, "an oversized body is never sent");
@@ -404,7 +404,7 @@ async function main() {
 
   await test("dirty: an edit makes the draft differ; moving back clears it", () => {
     const o = viewOf(OPENAI_STORED, "openai", "tenant");
-    const d0 = draftFromView(o, "voice-101");
+    const d0 = draftFromView(o, "liat");
     assert.equal(draftDirty(o, d0), false);
     const d1 = editDraftScale(o, d0, "speed", 1);
     assert.equal(draftDirty(o, d1), true);
@@ -456,7 +456,7 @@ async function main() {
       const clean = render(l, stateOf(o));
       assert.ok(clean.includes(`>${save}</button>`), `${l}: ${save}`);
       assert.ok(!clean.includes("data-unsaved"), `${l}: clean → no marker`);
-      const dirty = render(l, { view: o, draft: editDraftScale(o, draftFromView(o, "voice-101"), "speed", 0), status: null });
+      const dirty = render(l, { view: o, draft: editDraftScale(o, draftFromView(o, "liat"), "speed", 0), status: null });
       assert.ok(text(dirty).includes(unsaved) && dirty.includes("data-unsaved"), `${l}: dirty → the marker beside its button`);
       const m = voxMessages(l) as unknown as { Vox: { account: { agent: { save: string; unsaved: string } } } };
       assert.equal(m.Vox.account.agent.save, l === "fr" ? "Enregistrer les réglages" : "Save settings");
@@ -485,7 +485,7 @@ async function main() {
     const o = await connectorVoiceSamples("openai", ["voice-101", "voice-102", "voice-309"], ["fr", "en", "he"], false, sdeps);
     assert.deepEqual(Object.keys(o).sort(), ["voice-101", "voice-102"], "OpenAI: only OpenAI options (a Grok id never carries an OpenAI sample)");
     assert.deepEqual(Object.keys(o["voice-101"]!).sort(), ["en", "fr"], "marin: fr + en (the he one is another style)");
-    assert.match(o["voice-101"]!.fr!, /^\/api\/voice\/samples\/marin\/warm\/fr\?v=1\.\d+$/);
+    assert.match(o["voice-101"]!.fr!, /^\/api\/voice\/samples\/liat\/warm\/fr\?v=1\.\d+$/, "the URL names the voice's slug, never the store key (#666)");
     const g = await connectorVoiceSamples("xai", ["voice-309", "voice-101"], ["fr", "en", "he"], false, sdeps);
     assert.deepEqual(Object.keys(g), ["voice-309"]);
     assert.deepEqual(Object.keys(g["voice-309"]!), ["fr"], "Grok he: refused by the engine language table (default xai = fr / en)");
@@ -496,17 +496,17 @@ async function main() {
 
   await test("« Écouter »: the selected language's URL; no sample → no button; the hint only with a sample", () => {
     const o = viewOf(OPENAI_STORED, "openai", "tenant");
-    const samples: VoiceSampleUrls = { "voice-101": { fr: "/api/voice/samples/marin/warm/fr?v=1.1", en: "/api/voice/samples/marin/warm/en?v=1.1" } };
-    assert.equal(listenUrl(samples, "voice-101", "en"), "/api/voice/samples/marin/warm/en?v=1.1");
-    assert.equal(listenUrl(samples, "voice-101", "he"), null);
-    assert.equal(listenUrl(samples, "voice-102", "fr"), null);
+    const samples: VoiceSampleUrls = { "liat": { fr: "/api/voice/samples/marin/warm/fr?v=1.1", en: "/api/voice/samples/marin/warm/en?v=1.1" } };
+    assert.equal(listenUrl(samples, "liat", "en"), "/api/voice/samples/marin/warm/en?v=1.1");
+    assert.equal(listenUrl(samples, "liat", "he"), null);
+    assert.equal(listenUrl(samples, "noam", "fr"), null);
     const fr = render("fr", stateOf(o), { samples });
     assert.equal((fr.match(/data-listen=/g) ?? []).length, 1, "one « Écouter » (voice 1 only)");
     assert.ok(text(fr).includes(`«${NB}Écouter${NB}» fait entendre la voix seule.`), "the hint");
     assert.ok(text(render("en", stateOf(o), { samples })).includes("“Listen” plays the voice on its own."));
-    const he = render("fr", { ...stateOf(o), draft: { ...draftFromView(o, "voice-101"), language: "he" } }, { samples });
+    const he = render("fr", { ...stateOf(o), draft: { ...draftFromView(o, "liat"), language: "he" } }, { samples });
     assert.ok(!he.includes("data-listen=") && !text(he).includes("fait entendre"), "no sample in the selected language → no button, no hint");
-    assert.match(render("fr", stateOf(o), { samples, playing: "voice-101" }), /aria-pressed="true"[^>]*data-listen="1" data-playing="true"/, "the playing voice is pressed");
+    assert.match(render("fr", stateOf(o), { samples, playing: "liat" }), /aria-pressed="true"[^>]*data-listen="liat" data-playing="true"/, "the playing voice is pressed");
   });
 
   await test("the player: one at a time, a second click stops, another voice stops the first", () => {
@@ -521,31 +521,32 @@ async function main() {
       },
       (k) => (playing = k),
     );
-    player.toggle("voice-101", "/a");
-    assert.equal(playing, "voice-101");
-    player.toggle("voice-102", "/b");
-    assert.equal(playing, "voice-102");
+    player.toggle("liat", "/a");
+    assert.equal(playing, "liat");
+    player.toggle("noam", "/b");
+    assert.equal(playing, "noam");
     assert.ok(made[0].paused, "the first stopped");
-    player.toggle("voice-102", "/b");
+    player.toggle("noam", "/b");
     assert.equal(playing, null, "a second click stops");
     assert.ok(made[1].paused);
     assert.equal(made.length, 2, "the stop click plays nothing");
-    player.toggle("voice-101", "/a");
+    player.toggle("liat", "/a");
     made[2].onended!(new Event("ended"));
     assert.equal(playing, null, "the end of the sample clears it");
     assert.deepEqual(log, ["play /a", "pause /a", "play /b", "pause /b", "play /a"]);
   });
 
-  await test("numbering: the catalogue numbers are kept (one voice, one name across screens)", () => {
+  await test("names: each catalogue voice keeps its own name (one voice, one name across screens; VP 14/12)", () => {
     const html = render("fr", stateOf(viewOf(GROK_STORED, "xai", "tenant"), GROK_CHOICE), { choice: GROK_CHOICE });
-    assert.ok(text(html).includes("Voix 9, féminine") && text(html).includes("Voix 22, masculine"), "not renumbered 1…n");
-    assert.ok(!text(html).includes("Voix 1,"));
+    // voice-309 « Ella », voice-322 « Nils » (lib/voice/display-names.ts), never a renumbered « Voix 1 ».
+    assert.ok(text(html).includes("Ella, voix féminine") && text(html).includes("Nils, voix masculine"), "the catalogue ids' names");
+    assert.ok(!/Voix \d/.test(text(html)), "no « Voix N » for a named voice");
   });
 
   // ── Answers ──────────────────────────────────────────────────────────────
   const before = viewOf(OPENAI_STORED, "openai", "tenant");
   const savedView = viewOf(stored({ engine: "openai", style: { speed: 0 } }), "openai", "tenant");
-  const draftEdited = editDraftScale(before, draftFromView(before, "voice-101"), "speed", 1);
+  const draftEdited = editDraftScale(before, draftFromView(before, "liat"), "speed", 1);
   const prev: VoiceStyleState = { view: before, draft: draftEdited, status: null };
   const ioOf = (save: VoiceAnswer | Error, get?: VoiceAnswer) => {
     const calls = { save: 0, get: 0 };
@@ -695,7 +696,7 @@ async function main() {
     userId: async () => "user-mock",
     isAdmin: async () => admin,
     loadPage: async () => pageOf(c),
-    loadVoiceChoice: async () => ({ current: "voice-101", options: [{ id: "voice-101", number: 1, gender: "f", recommended: true }, { id: "voice-102", number: 2, gender: "m", recommended: true }] }),
+    loadVoiceChoice: async () => ({ current: "voice-101", options: [{ id: "voice-101", gender: "f", recommended: true }, { id: "voice-102", gender: "m", recommended: true }] }),
     loadVoiceView: async (_u, _id, viewer) => (viewers.push(viewer), v),
     loadVoiceSamples: (engine, ids, langs, isAdmin) => connectorVoiceSamples(engine, ids, langs, isAdmin, sdeps),
     env: { CLIENT_AGENT: "all", CONNECTORS_WRITE: "on" },
@@ -739,13 +740,20 @@ async function main() {
       assert.ok(!hasMic(html) && !text(html).includes("Tester au micro"), `switch ${JSON.stringify(env)}: no mic markup`);
       assert.ok(text(html).includes(SHORT) && !text(html).includes(FULL), "the short hint");
     }
-    // On: the panel (idle), its lines, the full hint.
+    // On: the mic (idle) in the ultramarine HEADER (VP 14/12), not in « Voix et style »; its lines, the full hint.
     const on = await page({ VOX_MIC_TEST: "on" });
-    assert.ok(on.includes('data-vx-mic="idle"'), "the mic panel, idle");
-    for (const s of ["Tester au micro", "Un test s'arrête seul après 2 minutes.", "Tamara enverra vos questions à votre agent.", FULL]) assert.ok(text(on).includes(s), `on: « ${s} »`);
+    assert.ok(on.includes('data-vx-mic="idle"'), "the mic, idle");
+    const headAt = on.indexOf("data-agent-head");
+    const micAt = on.indexOf("data-vx-mic");
+    assert.ok(headAt >= 0 && micAt > headAt && micAt < on.indexOf("data-voice-style"), "the mic sits in the header, above the voice block");
+    assert.equal((on.match(/data-vx-mic=/g) ?? []).length, 1, "one mic on the page");
+    const RELAY_VOICE = "Chaque phrase que vous dites part vers votre agent\u202f; Tamara dit sa réponse.";
+    const RELAY_LEAD = "Tamara répond, et interroge votre agent quand il le faut.";
+    for (const s of ["Tester au micro", "Avec la voix et le style enregistrés, sans passer par le numéro.", "2 minutes maximum, décomptées de vos minutes d'appel.", RELAY_VOICE, FULL]) assert.ok(text(on).includes(s), `on: « ${s} »`);
     assert.ok(!text(on).includes(SHORT), "the full hint replaces the short one");
-    // The relay line only when Tamara lends her voice.
-    assert.ok(!text(await page({ VOX_MIC_TEST: "on" }, { mode: "lead" })).includes("Tamara enverra vos questions"), "lead: no relay line");
+    // One relay line per role.
+    const lead = text(await page({ VOX_MIC_TEST: "on" }, { mode: "lead" }));
+    assert.ok(lead.includes(RELAY_LEAD) && !lead.includes(RELAY_VOICE), "lead: its own relay line");
     // An admin viewing a tenant, switch ON: the PLAIN block (VP 08/12: the mic is tenant-only).
     for (const env of [{ VOX_MIC_TEST: "on" }, {}] as Record<string, string>[]) {
       const admin = await page(env, { admin: true });
@@ -757,22 +765,18 @@ async function main() {
     assert.deepEqual([...on.matchAll(INTERNAL_WORDS)].map((m) => m[0]), [], "no supplier / model word with the mic");
   });
 
-  await test("the mic slot gets what « Enregistrer la voix » would send: the edited keys only ({} = the saved voice)", () => {
+  await test("the mic is the header's (VP 14/12): the block draws none, its hint only says the style is heard there; micProfileFor stays the save's profile", () => {
     const o = viewOf(OPENAI_STORED, "openai", "tenant");
-    const seen: unknown[] = [];
-    const slot = (profile: unknown) => (seen.push(profile), h("p", null, "MIC-SLOT"));
-    const renderWith = (state: VoiceStyleState) =>
-      wrap("fr", h(VoiceStyleBlockView, { state, voiceChoice: OPENAI_CHOICE, samples: {}, playing: null, onListen() {}, write: true, busy: false, micTest: slot, onDraft() {}, onSave() {} }));
-    assert.ok(renderWith(stateOf(o)).includes("MIC-SLOT"));
-    assert.deepEqual(seen.pop(), {}, "nothing edited → {} (the saved voice)");
-    const edited = { ...stateOf(o), draft: editDraftScale(o, draftFromView(o, "voice-101"), "speed", 4) };
-    renderWith(edited);
-    const sent = seen.pop();
-    assert.deepEqual(sent, saveBody(o, edited.draft)!.profile, "the mic's profile = the save's profile");
-    assert.deepEqual(sent, { style: { speed: 4 } });
-    assert.ok(!JSON.stringify(sent).includes("engine") && !JSON.stringify(sent).includes(MODEL), "no engine / model");
-    // Without the slot: nothing drawn for it.
-    assert.ok(!render("fr", stateOf(o)).includes("MIC-SLOT"));
+    const renderWith = (state: VoiceStyleState, micTest?: true) =>
+      wrap("fr", h(VoiceStyleBlockView, { state, voiceChoice: OPENAI_CHOICE, samples: {}, playing: null, onListen() {}, write: true, busy: false, ...(micTest ? { micTest } : {}), onDraft() {}, onSave() {} }));
+    for (const st of [stateOf(o), { ...stateOf(o), draft: editDraftScale(o, draftFromView(o, "liat"), "speed", 4) }]) {
+      assert.ok(!/data-vx-mic|vx-acct-mic/.test(renderWith(st, true)), "no mic inside the block (on)");
+      assert.ok(!/data-vx-mic|vx-acct-mic/.test(renderWith(st)), "no mic inside the block (off)");
+    }
+    const edited = { ...stateOf(o), draft: editDraftScale(o, draftFromView(o, "liat"), "speed", 4) };
+    assert.deepEqual(micProfileFor(stateOf(o)), {}, "nothing edited → {} (the saved voice)");
+    assert.deepEqual(micProfileFor(edited), saveBody(o, edited.draft)!.profile, "micProfileFor = the save's profile (the one rule)");
+    assert.ok(!JSON.stringify(micProfileFor(edited)).includes("engine") && !JSON.stringify(micProfileFor(edited)).includes(MODEL), "no engine / model");
   });
 
   await test("the agent page: « Écouter » from the server's selection; no internal word in the block's HTML", async () => {
@@ -780,8 +784,8 @@ async function main() {
     const v = fullViewOf(OPENAI_STORED, "openai", "tenant");
     const html = wrap("fr", await renderAgentPage("fr", c.id, pageDeps(c, false, [], v)));
     const block = html.slice(html.indexOf("data-voice-style"));
-    assert.ok(block.includes('data-listen="1"'), "voice 1 has « Écouter » (marin, fr)");
-    assert.ok(block.includes('data-listen="2"'), "voice 2 has « Écouter » (cedar, fr)");
+    assert.ok(block.includes('data-listen="liat"'), "voice 1 has « Écouter » (marin, fr)");
+    assert.ok(block.includes('data-listen="noam"'), "voice 2 has « Écouter » (cedar, fr)");
     assert.deepEqual([...block.matchAll(INTERNAL_WORDS)].map((m) => m[0]), [], "no supplier / model word in the block's HTML");
   });
 
@@ -830,12 +834,12 @@ async function main() {
 
   await test("« Arrêter » while playing, aria-pressed per state, both labels in one cell (same width)", () => {
     const o = viewOf(OPENAI_STORED, "openai", "tenant");
-    const samples: VoiceSampleUrls = { "voice-101": { fr: "/api/voice/samples/marin/warm/fr?v=1.1" } };
+    const samples: VoiceSampleUrls = { "liat": { fr: "/api/voice/samples/marin/warm/fr?v=1.1" } };
     for (const [l, listen, stop] of [["fr", "Écouter", "Arrêter"], ["en", "Listen", "Stop"]] as const) {
       const idle = render(l, stateOf(o), { samples });
-      assert.match(idle, new RegExp(`aria-pressed="false"[^>]*data-listen="1"[^>]*><span class="vx-acct-listen"><span data-shown="">${listen}</span><span aria-hidden="true">${stop}</span></span>`), `${l}: idle reads ${listen}`);
-      const on = render(l, stateOf(o), { samples, playing: "voice-101" });
-      assert.match(on, new RegExp(`aria-pressed="true"[^>]*data-listen="1" data-playing="true"><span class="vx-acct-listen"><span aria-hidden="true">${listen}</span><span data-shown="">${stop}</span></span>`), `${l}: playing reads ${stop}`);
+      assert.match(idle, new RegExp(`aria-pressed="false"[^>]*data-listen="liat"[^>]*><span class="vx-acct-listen"><span data-shown="">${listen}</span><span aria-hidden="true">${stop}</span></span>`), `${l}: idle reads ${listen}`);
+      const on = render(l, stateOf(o), { samples, playing: "liat" });
+      assert.match(on, new RegExp(`aria-pressed="true"[^>]*data-listen="liat" data-playing="true"><span class="vx-acct-listen"><span aria-hidden="true">${listen}</span><span data-shown="">${stop}</span></span>`), `${l}: playing reads ${stop}`);
     }
     const css = readFileSync(path.join(ROOT, "app/vox-site/vox.css"), "utf8");
     assert.match(css, /\.vx-acct-listen > span \{\s*grid-area: 1 \/ 1;/, "one grid cell for both labels");
@@ -844,18 +848,20 @@ async function main() {
 
   await test("sample URL = the voice × the resolved engine × the SELECTED language; no fallback to another language", async () => {
     const o = viewOf(OPENAI_STORED, "openai", "tenant");
-    const samples = await connectorVoiceSamples("openai", ["voice-101", "voice-102"], ["fr", "en", "he"], false, sdeps);
+    const byId = await connectorVoiceSamples("openai", ["voice-101", "voice-102"], ["fr", "en", "he"], false, sdeps);
+    // The page hands the block the map keyed by SLUG (render.tsx voiceSamplesForView, #666).
+    const samples: VoiceSampleUrls = { liat: byId["voice-101"], noam: byId["voice-102"] };
     // marin: fr + en; cedar: fr only (KEYS above).
-    const rows = (language: "fr" | "en" | "he") => ["voice-101", "voice-102"].map((id) => listenUrl(samples, id, language));
-    assert.deepEqual(rows("fr"), [samples["voice-101"]!.fr, samples["voice-102"]!.fr]);
-    assert.match(rows("fr")[0]!, /\/marin\/warm\/fr\?/);
-    assert.deepEqual(rows("en"), [samples["voice-101"]!.en, null], "en: cedar has none → hidden, no fr fallback");
-    assert.match(rows("en")[0]!, /\/marin\/warm\/en\?/, "changing the language changes the row's URL");
+    const rows = (language: "fr" | "en" | "he") => ["liat", "noam"].map((slug) => listenUrl(samples, slug, language));
+    assert.deepEqual(rows("fr"), [samples.liat!.fr, samples.noam!.fr]);
+    assert.match(rows("fr")[0]!, /\/liat\/warm\/fr\?/);
+    assert.deepEqual(rows("en"), [samples.liat!.en, null], "en: cedar has none → hidden, no fr fallback");
+    assert.match(rows("en")[0]!, /\/liat\/warm\/en\?/, "changing the language changes the row's URL");
     assert.deepEqual(rows("he"), [null, null]);
-    const at = (language: "fr" | "en" | "he") => render("fr", { ...stateOf(o), draft: { ...draftFromView(o, "voice-101"), language } }, { samples });
+    const at = (language: "fr" | "en" | "he") => render("fr", { ...stateOf(o), draft: { ...draftFromView(o, "liat"), language } }, { samples });
     assert.equal((at("fr").match(/data-listen=/g) ?? []).length, 2);
     assert.equal((at("en").match(/data-listen=/g) ?? []).length, 1, "en: only marin's button");
-    assert.ok(at("en").includes('data-listen="1"') && !at("en").includes('data-listen="2"'));
+    assert.ok(at("en").includes('data-listen="liat"') && !at("en").includes('data-listen="noam"'));
     assert.equal((at("he").match(/data-listen=/g) ?? []).length, 0, "he: no button at all");
     // Another engine's id never gets a sample.
     assert.deepEqual(Object.keys(await connectorVoiceSamples("openai", ["voice-309"], ["fr"], false, sdeps)), []);
@@ -882,17 +888,17 @@ async function main() {
       return { session, audios, listeners, get playing() { return playing; } };
     };
     const a = mk();
-    a.session.toggle("voice-101", "/a");
-    assert.equal(a.playing, "voice-101");
+    a.session.toggle("liat", "/a");
+    assert.equal(a.playing, "liat");
     a.listeners.pagehide.forEach((f) => f());
     assert.ok(a.audios[0].paused && a.playing === null, "pagehide stops it (back to « Écouter »)");
     const b = mk();
-    b.session.toggle("voice-101", "/a");
+    b.session.toggle("liat", "/a");
     b.session.dispose();
     assert.ok(b.audios[0].paused && b.playing === null, "unmount stops it");
     assert.equal(b.listeners.pagehide.length, 0, "and removes its pagehide listener");
     const c = mk();
-    c.session.toggle("voice-101", "/a");
+    c.session.toggle("liat", "/a");
     const order: string[] = [];
     const io: VoiceStyleIO = { saveVoice: async () => (order.push(`save(playing=${c.playing})`), { status: 200, body: savedView }), fetchVoiceView: async () => assert.fail("no GET") };
     const next = await saveVoiceStyle(prev, { io, connectorId: "x", stopPlayback: () => (order.push("stop"), c.session.stop()) });

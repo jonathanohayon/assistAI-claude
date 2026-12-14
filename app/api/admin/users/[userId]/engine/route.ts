@@ -10,8 +10,8 @@ import { languageGuard } from "@/lib/engine-language-guard";
 import { fallbackOpenaiDefault } from "@/lib/engine-language-voice";
 import { getEngineLanguages } from "@/lib/engine-languages-storage";
 import { honouredOptions } from "@/lib/engine-resolve";
-import { perMinuteUsdFor } from "@/lib/finance/rates";
-import { getCostRates } from "@/lib/finance/rates-storage";
+import { perMinuteDisplay, perMinuteUsdFor, type PerMinuteDisplay } from "@/lib/finance/rates";
+import { getCostRates, getStoredPerMinuteUsd } from "@/lib/finance/rates-storage";
 import { accountProducts } from "@/lib/products";
 import { entryOf, type Product, type ProductEntry } from "@/lib/product-values";
 import { outboundModel } from "@/lib/voice/serve";
@@ -24,13 +24,15 @@ import { LEGACY_DEFAULT_OPENAI_MODEL, servedModelOn, servedOpenaiModel } from "@
 // so the screen and the call can't disagree. Read-only: no alert is raised
 // here (the call path raises it). Explicit column picks only.
 //
-// Response: { userId, salesOverride, products: [{ entry, product, language, resolved, ignored?, costPerMinUsd, byLanguage? }] }
+// Response: { userId, salesOverride, products: [{ entry, product, language, resolved, ignored?, costPerMinUsd, cost, byLanguage? }] }
 //   resolved  { engine, model, source: "client" | "product" | "default" } | null (connect: not resolved here)
 //   ignored   { reason: "language" | "not_honoured", wanted: { source, engine, model } } — the override skipped,
 //             or (reason "language") the decided engine that does not speak the language: `resolved` is then the
 //             language fallback the call runs on (lib/engine-language-guard.ts)
 //   languageFallback  "applied" (resolved = the fallback engine) | "none" (no engine of the order speaks it: today's kept)
 //   costPerMinUsd  the per-minute rate card value for the resolved engine/model, null = unknown
+//   cost           what the banner SHOWS: { usdPerMinute, source: "stored" } | { usdPerMinute, source: "code", kind: "published" | "floor" } | null
+//                  (lib/finance/rates.ts perMinuteDisplay; never the flat OpenAI placeholder)
 //   byLanguage     sales only, when the account's outbound agents speak several languages: one row per language
 //   salesOverride  { engine, model } | null — users.sales_engine_override (ranked above the sales
 //                  product override; the sales entry's source is "client" when it applies)
@@ -47,6 +49,8 @@ type Row = {
   ignored?: EngineForCall["ignored"] | { reason: "language"; wanted: { source: string; engine: string; model: string } };
   languageFallback?: "applied" | "none";
   costPerMinUsd: number | null;
+  /** What the admin banner SHOWS: stored, else the code's published / floor figure, else null (lib/finance/rates.ts perMinuteDisplay). */
+  cost: PerMinuteDisplay | null;
 };
 
 export async function GET(_req: Request, { params }: { params: Promise<{ userId: string }> }) {
@@ -58,7 +62,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ userId:
 
   const ent = await accountProducts(userId);
   const products: Product[] = ent.base ? [ent.base, ...ent.addons] : [...ent.addons];
-  const rates = await getCostRates();
+  const [rates, storedPerMinute] = await Promise.all([getCostRates(), getStoredPerMinuteUsd()]);
   const languages = await getEngineLanguages();
   // ENGINE × LANGUAGE: the SAME pure guard as the call. The decided engine
   // doesn't speak the language → the fallback engine is shown, with
@@ -83,10 +87,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ userId:
           ? { ignored: d.ignored }
           : {}),
       costPerMinUsd: perMinuteUsdFor(rates, engine, model),
+      cost: perMinuteDisplay(storedPerMinute, engine, model),
     };
   };
 
-  const out: Array<{ entry: ProductEntry; product: Product } & (Row | { resolved: null; costPerMinUsd: null }) & { byLanguage?: Row[] }> = [];
+  const out: Array<{ entry: ProductEntry; product: Product } & (Row | { resolved: null; costPerMinUsd: null; cost: null }) & { byLanguage?: Row[] }> = [];
   for (const product of products) {
     const entry = entryOf(product);
     if (product === "reception" || product === "reception_multi") {
@@ -114,7 +119,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ userId:
       out.push({ entry, product, ...rows[0]!, ...(rows.length > 1 ? { byLanguage: rows } : {}) });
     } else {
       // connect: the client's own agent answers; no engine override applies.
-      out.push({ entry, product, resolved: null, costPerMinUsd: null });
+      out.push({ entry, product, resolved: null, costPerMinUsd: null, cost: null });
     }
   }
   return NextResponse.json({ userId, salesOverride: await getClientSalesOverride(userId), products: out });

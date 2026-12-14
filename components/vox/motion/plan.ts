@@ -48,6 +48,11 @@ export const MOTION_TOKENS = {
   ease: "--vx-motion-ease",
   easeInOut: "--vx-motion-ease-in-out",
   rise: "--vx-motion-rise",
+  // Direction C home (14/12): the hero conversation's whole loop, a status
+  // dot's pulse ring (one beat), and how far a card rises into place.
+  convo: "--vx-motion-convo",
+  pulse: "--vx-motion-pulse",
+  riseCard: "--vx-motion-rise-card",
 } as const;
 
 export type MotionTokens = {
@@ -61,12 +66,15 @@ export type MotionTokens = {
   bar: number;
   type: number;
   pop: number;
+  convo: number;
+  pulse: number;
   ease: string;
   easeInOut: string;
   rise: string;
+  riseCard: string;
 };
 
-const DURATIONS = ["reveal", "stagger", "draw", "step", "rest", "sweep", "turn", "bar", "type", "pop"] as const;
+const DURATIONS = ["reveal", "stagger", "draw", "step", "rest", "sweep", "turn", "bar", "type", "pop", "convo", "pulse"] as const;
 
 /** "560ms" / "0.56s" → 560; anything else → null. */
 export function parseMs(v: string): number | null {
@@ -84,13 +92,62 @@ export function readMotionTokens(get: (name: string) => string): MotionTokens | 
     if (ms === null || !(ms > 0)) return null;
     out[k] = ms;
   }
-  for (const k of ["ease", "easeInOut", "rise"] as const) {
+  for (const k of ["ease", "easeInOut", "rise", "riseCard"] as const) {
     const v = (get(MOTION_TOKENS[k]) ?? "").trim();
     if (!v) return null;
     out[k] = v;
   }
   return out as MotionTokens;
 }
+
+// ── Direction C (13/12): hover lifts and the drawn check ────────────────────
+/**
+ * The lift tokens, read APART from MOTION_TOKENS: a missing one drops the
+ * hover lifts only, never the J2 motion. Durations through parseMs (the
+ * shipped CSS is minified), distances as written ("2px").
+ */
+export const LIFT_TOKENS = {
+  hover: "--vx-motion-hover",
+  sm: "--vx-lift-sm",
+  card: "--vx-lift-card",
+  ease: "--vx-motion-ease",
+} as const;
+
+export type LiftTokens = { hover: number; sm: string; card: string; ease: string };
+
+export function readLiftTokens(get: (name: string) => string): LiftTokens | null {
+  const hover = parseMs(get(LIFT_TOKENS.hover) ?? "");
+  if (hover === null || !(hover > 0)) return null;
+  const sm = (get(LIFT_TOKENS.sm) ?? "").trim();
+  const card = (get(LIFT_TOKENS.card) ?? "").trim();
+  const ease = (get(LIFT_TOKENS.ease) ?? "").trim();
+  if (!sm || !card || !ease) return null;
+  return { hover, sm, card, ease };
+}
+
+/**
+ * What lifts on hover, and by which token. Attribute selectors over the
+ * kit's classes (no markup hook to add): the first list wins, so a button
+ * inside a lifting card lifts alone. The ghost button (a text link) and
+ * panels (they hold forms) never lift.
+ */
+export const LIFT_TARGETS: readonly { sel: string; size: "sm" | "card" }[] = [
+  {
+    sel: '[class~="vx-btn--primary"],[class~="vx-btn--secondary"],[class~="vx-btn--signal"],[class~="vx-btn--danger"],[class~="vx-voices__row"]',
+    size: "sm",
+  },
+  { sel: '[class~="vx-agent"]', size: "card" },
+];
+
+/** A hover lift by `d` (a length token's value), up or back down. */
+export function liftFrames(d: string, way: "up" | "down"): Frame[] {
+  const lifted = { transform: `translateY(calc(-1 * ${d}))` };
+  const rest = { transform: "translateY(0)" };
+  return way === "up" ? [rest, lifted] : [lifted, rest];
+}
+
+/** A check glyph drawing itself (its path has pathLength 1). */
+export const CHECK_DRAW: Frame[] = [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }];
 
 // ── Entry reveals (headings line by line, blocks, hairlines, code lines) ────
 export type RevealStep = { index: number; delay: number; duration: number };
@@ -286,6 +343,49 @@ export function wavePitch(barW: string, gapW: string): { bar: number; pitch: num
   const gap = parseFloat(gapW);
   return bar > 0 && gap >= 0 ? { bar, pitch: bar + gap } : { bar: 0, pitch: 0 };
 }
+
+// ── Direction C home (14/12): the hero conversation, the status dot ───────
+/**
+ * The hero conversation as ONE loop of `convo` ms: bubble i rises into place
+ * one `turn` after the previous one, all of them hold together, then fade
+ * out and the loop starts again. Offsets of one shared cycle (so they stay
+ * in step when paused / resumed). The static render (server, reduced
+ * motion) shows every bubble: it is the held frame.
+ */
+export const CONVO_HOLD_END = 0.82;
+export const CONVO_FADE_END = 0.9;
+
+export function convoPlan(n: number, t: Pick<MotionTokens, "convo" | "turn" | "reveal">): { cycle: number; starts: number[]; inShare: number; holdFrom: number } {
+  const cycle = t.convo;
+  const inShare = round(Math.min(t.reveal / cycle, 0.1));
+  // The last bubble must be in place before the hold ends: the turns shrink to fit.
+  const room = Math.max(0, CONVO_HOLD_END - inShare - 0.05);
+  const gap = n > 1 ? Math.min(t.turn / cycle, room / (n - 1)) : 0;
+  const starts = Array.from({ length: n }, (_, i) => round(0.02 + i * gap));
+  // The hold: from the last bubble in place to the fade (the loop's starting point).
+  const holdFrom = round(Math.min(CONVO_HOLD_END, (starts[n - 1] ?? 0) + inShare));
+  return { cycle, starts, inShare, holdFrom };
+}
+
+/** One bubble's frames: hidden (risen) → in place at its start → held → faded. Transform / opacity only. */
+export function bubbleFrames(start: number, inShare: number, rise: string): Frame[] {
+  const hidden = { opacity: 0, transform: `translateY(${rise})` };
+  const shown = { opacity: 1, transform: "translateY(0)" };
+  return [
+    { offset: 0, ...hidden },
+    { offset: start, ...hidden },
+    { offset: round(start + inShare), ...shown },
+    { offset: CONVO_HOLD_END, ...shown },
+    { offset: CONVO_FADE_END, opacity: 0, transform: "translateY(0)" },
+    { offset: 1, opacity: 0, transform: "translateY(0)" },
+  ];
+}
+
+/** A status dot's slow pulse ring (its ::after): grows and fades, one beat per `pulse`. */
+export const PULSE_RING: Frame[] = [
+  { opacity: 0.6, transform: "scale(1)" },
+  { opacity: 0, transform: "scale(2.6)" },
+];
 
 // ── Scroll-linked rules ─────────────────────────────────────────────────────
 /** The page's scroll progress (0…1). */

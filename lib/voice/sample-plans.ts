@@ -16,8 +16,7 @@
 import type { EngineLanguages } from "@/lib/engine-languages";
 import { speaksOn } from "@/lib/engine-language-guard";
 import { REALTIME_PROVIDER_MODEL, type RealtimeProvider } from "@/lib/realtime-provider";
-import { SAMPLE_LANGUAGES, type SampleLanguage } from "@/lib/voice/public";
-import { samplePlan, type SampleKey } from "@/lib/voice/samples";
+import { RECOMMENDED_VOICE_SLUGS, SAMPLE_LANGUAGES, VOICE_STYLES, type SampleLanguage } from "@/lib/voice/public";
 
 type EnvEngine = Exclude<RealtimeProvider, "openai">;
 
@@ -42,7 +41,12 @@ export function sampleLanguagesFor(engine: RealtimeProvider, table: EngineLangua
   return SAMPLE_LANGUAGES.filter((l) => speaksOn(engine, model, l, table));
 }
 
-/** The default engine's plan: recommended voices × styles × the languages the table allows on `openaiModel`. */
-export function defaultEngineSamplePlan(table: EngineLanguages, openaiModel: string): SampleKey[] {
-  return samplePlan(sampleLanguagesFor("openai", table, openaiModel));
+/**
+ * How many samples the default engine's plan holds (recommended voices ×
+ * styles × the languages the table allows on `openaiModel`), WITHOUT the plan:
+ * the plan's keys are the stored voice names (server-only,
+ * lib/voice/default-sample-plan.ts, #666); the admin screen needs the count.
+ */
+export function defaultEngineSampleCount(table: EngineLanguages, openaiModel: string): number {
+  return RECOMMENDED_VOICE_SLUGS.length * VOICE_STYLES.length * sampleLanguagesFor("openai", table, openaiModel).length;
 }

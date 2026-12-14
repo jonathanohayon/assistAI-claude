@@ -74,7 +74,14 @@ runs only its presence controls, cold loads and one-write checks there: WebKit,
 like Safari / iOS, has no scroll anchoring, but desktop WebKit is NOT an
 iPhone), `--only <name>` (one flow; the presence controls always run
 first), `--captures <dir>` (screenshots, outside the repo or git-ignored;
-never committed; default: none), `--list`.
+never committed; default: none), `--numbers-dry` (OPT-IN, standalone
+only, outside the ceiling: after the run, ONE more server start with
+`CONNECTOR_NUMBERS=dry`, NOT prod's value, runs suite 93's number list alone
+as a customer; banner « numbers: dry (not prod's value) »; the create,
+propose and claim stay routed in-page; with `--captures` too, the list
+captures; since 14/12 prod's `CONNECTOR_NUMBERS` is `on`, so the default run
+already runs suite 93's routed number list (fr, 1280) as a customer; the dry
+pass keeps the empty / error / refused states and the captures), `--list`.
 
 The run prints each suite's verdict and time, the **blocked requests by
 host**, and the flows' duration (target ≤ 3 min). Suites 90 and 91 also
@@ -96,6 +103,8 @@ per combo (720 reads over 3 runs before, all at the same place); suite 90's
 (c) reads ONE load per tile × CSS variant and asserts EQUAL landings; its
 pages that never stand still are measured after 5 s, not 15 s; its VP
 context captures run only with `--captures`.
+
+`--mic-off-base-url http://localhost:<port3>` (with `--base-url` only, opt-in): a SECOND already-started app of the SAME build, started with prod's switches but `VOX_MIC_TEST` unset, on the same `--database-url`. Suites read it as `BROWSER_MIC_OFF_BASE_URL`; suite 93 uses it for `--captures` only (the vox home with the mic card off, fr × 1280 + 390). The default run never reads it.
 
 `--main-base-url http://localhost:<port2>` (with `--base-url` only): a SECOND already-started app built from `origin/main` (its own worktree, `next build` + `next start`), on the SAME `--database-url` (the run seeds the mock accounts there, so they sign in on both). Suites read it as `BROWSER_MAIN_BASE_URL`; suite 91 measures main's behaviour there before judging the branch (section 0). Without it suite 91 prints "main: not measured".
 
@@ -156,7 +165,7 @@ context captures run only with `--captures`.
 |---|---|
 | `00-request-block` | presence control of the request block (always run) |
 | `01-helpers` | presence control of every helper's sensor (always run) |
-| `10-no-accidental-save` | a pending edit + « Scanner mon site » / the X → 0 PUT, still unsaved (fr × 1280) |
+| `10-no-accidental-save` | a pending edit + « Scanner mon site » / the X → 0 PUT, still unsaved (fr × 1280). Then the « Écouter » rate (one load per account, `ACCOUNTS["listen-rate"]`, mock silent samples planted for the run and removed after): an OpenAI account with pace « fast » → the played element's `playbackRate` = the server helper's value (≠ 1, printed) and `preservesPitch` true; a Grok account with pace « fast » → 1. Presence: the rate forced to 1 in-page on the OpenAI account → RED |
 | `20-silent-save-block` | invalid Learn address + an edit → saved; invalid sheet e-mail → the dock says why + focus |
 | `30-scan-x` | the X on top at its centre, a real click closes (fr/en/he × 1280/390) |
 | `40-save-bar-390` | « Scanner mon site » + its note not covered by the dock; the dock's Save clickable (fr/en/he × 390) |

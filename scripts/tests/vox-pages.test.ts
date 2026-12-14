@@ -67,6 +67,15 @@ function flatValues(o: unknown): string[] {
   if (typeof o !== "object" || o === null) return [];
   return Object.values(o).flatMap(flatValues);
 }
+/** The h1–h3 texts of a page that appear more than once (VP 14/12: no two headings alike on one vox page). */
+function duplicateHeadings(html: string): string[] {
+  const seen = new Map<string, number>();
+  for (const m of html.matchAll(/<h([1-3])\b[^>]*>([\s\S]*?)<\/h\1>/g)) {
+    const t = textOf(m[2]).trim().toLowerCase();
+    if (t) seen.set(t, (seen.get(t) ?? 0) + 1);
+  }
+  return [...seen].filter(([, n]) => n > 1).map(([t]) => t);
+}
 /** Visible text of a page: tags out, entities decoded, code blocks out (they are the contract's sample). */
 function textOf(html: string): string {
   return html
@@ -176,7 +185,7 @@ async function main() {
     for (const v of [S.hold, S.holdValue, S.holdNote, VOX_MESSAGES[l].Vox.limits.hold, VOX_MESSAGES[l].Vox.help.limits.body]) assert.doesNotMatch(v, EDITABLE, `${l}: the holding line is not editable: ${v}`);
     const holdRow = inIntl(l, h(SettingsSection, { locale: l, n: 1, tabl: 1 })).match(/<tr><td class="vx-spec__ref">R5<\/td>[\s\S]*?<\/tr>/)?.[0] ?? "";
     assert.ok(holdRow.includes(S.hold.replace(/'/g, "&#x27;")), `${l}: R5 is the holding line`);
-    assert.match(holdRow, new RegExp(`<td class="vx-spec__m vx-spec__fixed">${S.fixed}</td></tr>$`), `${l}: R5 reads fixed`);
+    assert.match(holdRow, new RegExp(`<td class="vx-spec__m"><span class="vx-tag" data-fixed-tag="">${S.fixed}</span></td></tr>$`), `${l}: R5 reads fixed (the kit's neutral tag)`);
   }
   // Mutants: the old copy is caught.
   for (const bad of ["votre texte", "your text", "le texte est modifiable", "réglable : le texte"]) assert.match(bad, EDITABLE, `editable mutant caught: ${bad}`);
@@ -280,6 +289,7 @@ async function main() {
       const html = await renderPage(page, locale);
       const text = textOf(html);
       assert.equal((html.match(/<h1[\s>]/g) ?? []).length, 1, `${name} ${locale}: one h1`);
+      assert.deepEqual(duplicateHeadings(html), [], `${name} ${locale}: no two headings (h1–h3) with the same text`);
       assert.match(html, new RegExp(`^<html lang="${locale}" dir="ltr" data-site="vox"`), `${name} ${locale}: vox root`);
       assert.doesNotMatch(html, /MISSING_MESSAGE|Vox\.[a-z]+\.[a-zA-Z.]+/, `${name} ${locale}: no missing message`);
       assert.ok(!namesOtherSites(name, locale, html), `${name} ${locale}: never names the other sites (legal pages: the publisher only)`);
@@ -300,6 +310,16 @@ async function main() {
     }
   }
   assert.equal(titles.size, PAGES.length * VOX_LOCALES.length, "every page has its own title per locale");
+  // Mutants: a planted duplicate heading, and the old contract section title (= the /fonctionnement h1), are RED.
+  {
+    const how = await renderPage(HowPage, "fr");
+    const h1 = textOf(/<h1\b[^>]*>([\s\S]*?)<\/h1>/.exec(how)![1]).trim();
+    assert.equal(h1, "Un POST signé, un JSON en retour", "the /fonctionnement h1 stays (VP 14/12)");
+    assert.deepEqual(duplicateHeadings(how.replace("</main>", "<h3>Le contrat</h3></main>")), ["le contrat"], "mutant: a planted duplicate h3");
+    const oldTitle = how.replace(/(<h2 [^>]*>)\s*Le contrat\s*(<\/h2>)/, `$1${h1}$2`);
+    assert.notEqual(oldTitle, how, "the contract section's h2 is found");
+    assert.deepEqual(duplicateHeadings(oldTitle), [h1.toLowerCase()], "mutant: the contract section titled like the h1");
+  }
   // The terms ROUTE reads the /tarifs price source: a mock catalogue with OTHER prices (59 € / 23 €)
   // and a mock trial (9 days / 37 minutes) → its § 3 / § 4 show those; the source failing → /tarifs' sentence, no amount.
   {
@@ -332,20 +352,26 @@ async function main() {
     const mutant = textOf(inIntl("fr", h(LegalContent, { locale: "fr", page: "terms", content: voxLegalContent(VOX_LEGAL_CONFIG, typed, null) })));
     assert.equal(amountsWithoutSource(mutant).length, 1, "mutant caught: a typed 49 € on the terms");
   }
-  // Landing (J1, F4): promise first, then the meeting and the steps; the
-  // developer material lower, each section SHORT (the full ones live on the sub-pages).
+  // Landing (direction C, 14/12): the hero (try card + photo), the feature
+  // grid, the three steps (VP 14/12); the developer material lower, each
+  // section SHORT (the full ones live on the sub-pages).
   const home = await renderPage(HomePage, "fr");
   const ids = [...home.matchAll(/<section[^>]*\bid="([a-z]+)"/g)].map((x) => x[1]);
-  assert.deepEqual(ids, ["reunion", "fonctionnement", "technologie", "contrat", "tarifs"], "landing sections");
+  assert.deepEqual(ids, ["inclus", "fonctionnement", "technologie", "contrat", "tarifs"], "landing sections");
   assert.match(
     home,
-    /<h1 id="vx-hero-title" class="vx-hero__h1"><span class="vx-line" data-vx-line="0">Appelez vos agents IA\.<\/span> <span class="vx-line" data-vx-line="1">Ils vous répondent<\/span> <span class="vx-line" data-vx-line="2">de vive voix\.<\/span><\/h1>/,
+    /<h1 id="vx-hero-title" class="vx-hero__h1"><span class="vx-line" data-vx-line="0">Appelez vos agents IA\.<\/span> <span class="vx-line" data-vx-line="1">Ils vous répondent<\/span> <span class="vx-line vx-hero-c__accent" data-vx-line="2">de vive voix\.<\/span><\/h1>/,
   );
   assert.match(home, /<p class="vx-sec__n"><b>§ 3<\/b>Pour les développeurs<\/p>/, "the developer material sits under « Pour les développeurs »");
   assert.ok(home.includes('href="#technologie"'), "the hero links down to the developer material");
   assert.ok(home.indexOf("vx-hero") < home.indexOf('id="technologie"') && home.indexOf('id="tarifs"') < home.indexOf("vx-end"), "hero first, end band last");
   assert.ok(home.includes('href="/fr/fonctionnement#contrat"') && home.includes('href="/fr/tarifs"') && home.includes('href="/fr/fonctionnement"'), "landing links to the full sections");
-  assert.doesNotMatch(home, /<pre/, "the landing carries no contract sample (it is on /fonctionnement)");
+  // The feature grid's POST / JSON card is a two-line picture, not the sample:
+  // it carries neither the signature header nor the example address.
+  const featCode = home.match(/<pre class="vx-feat__ill vx-feat__code"[\s\S]*?<\/pre>/)?.[0] ?? "";
+  assert.ok(featCode, "the feature grid's code picture");
+  assert.ok(!featCode.includes(VOX_CONTRACT.header) && !featCode.includes(VOX_CONTRACT.exampleUrl), "the picture is not the contract sample");
+  assert.doesNotMatch(home.replace(featCode, ""), /<pre/, "the landing carries no contract sample (it is on /fonctionnement)");
   const how = await renderPage(HowPage, "en");
   assert.deepEqual([...how.matchAll(/<section[^>]*\bid="([a-z]+)"/g)].map((x) => x[1]), ["reglages", "roles", "contrat", "delais"]);
   const pricing = await renderPage(PricingPage, "en");

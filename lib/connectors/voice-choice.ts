@@ -10,7 +10,7 @@
 //     throwing → today's (connectorVoiceForCall on the account's engine);
 //   - a connector without one (voice_config NULL), the "legacy" card, and
 //     the wizard before a connector exists: the account's own choice
-//     (voiceChoiceFor, exactly the receptionist's).
+//     (accountVoiceChoiceWithoutRate: the receptionist's, without its « Écouter » rate).
 // null = the account has no agent config.
 
 import { and, eq, isNull } from "drizzle-orm";
@@ -20,7 +20,7 @@ import { agentConfigs, connectors } from "@/lib/db/schema";
 import { effectiveRealtimeProvider, type RealtimeProvider } from "@/lib/realtime-provider";
 import type { TenantVoiceChoice } from "@/lib/voice/choice";
 import { voiceEngineOf } from "@/lib/voice/choice";
-import { callVoiceForChoice, voiceChoiceFor, voiceChoiceOn } from "@/lib/voice/choice-load";
+import { accountVoiceChoiceWithoutRate, callVoiceForChoice, voiceChoiceOn } from "@/lib/voice/choice-load";
 import type { ChoiceAccountRow } from "@/lib/voice/choice-load";
 import type { Voice } from "@/lib/voice/contract";
 import { inboundCallLanguage } from "@/lib/voice/inbound-call-voice";
@@ -37,7 +37,7 @@ export async function accountConfig(userId: string) {
 /** The account's choice on the account's engine: what a NEW connector starts from (the wizard). */
 export async function accountVoiceChoice(userId: string, isAdmin: boolean): Promise<TenantVoiceChoice | null> {
   const cfg = await accountConfig(userId);
-  return cfg ? voiceChoiceFor(cfg, isAdmin) : null;
+  return cfg ? accountVoiceChoiceWithoutRate(cfg, isAdmin) : null;
 }
 
 /** A LIVE connector row of this account (its stored voice_config only); null = no such live row. */
@@ -116,10 +116,10 @@ export async function connectorCallVoice(
 export async function connectorVoiceChoice(userId: string, connectorId: string | null, isAdmin: boolean): Promise<TenantVoiceChoice | null> {
   const cfg = await accountConfig(userId);
   if (!cfg) return null;
-  if (!connectorId) return voiceChoiceFor(cfg, isAdmin);
+  if (!connectorId) return accountVoiceChoiceWithoutRate(cfg, isAdmin);
   const row = await liveConnectorVoiceConfig(userId, connectorId);
   const served = await connectorServedVoice(cfg, connectorId, row?.voiceConfig);
-  if (!served) return voiceChoiceFor(cfg, isAdmin);
+  if (!served) return accountVoiceChoiceWithoutRate(cfg, isAdmin);
   // The agent's stored language is the call's (the engine guard + the samples' language).
   const agentV2 = connectorOwnVoice(row?.voiceConfig, { id: connectorId, userId })?.v2 ?? null;
   return voiceChoiceOn(served, voiceEngineOf(served), inboundCallLanguage(cfg, agentV2), isAdmin);

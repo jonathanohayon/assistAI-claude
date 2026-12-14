@@ -253,7 +253,27 @@ async function main() {
       assert.ok(c.includes(`data-state="${look}"`) && c.includes(`${esc(word)}</span>`), `${l}: ${name} pill ${look} in words`);
       assert.equal((c.match(/<a\b/g) ?? []).length, 1, `${l}: ${name}: one link per card`);
     }
-    assert.ok(card("faq-n8n").includes(esc(A.agents.unreachable)), `${l}: unreachable line`);
+    // M10 (VP 14/12): the unreachable line follows the card's role (faq-n8n is a "lead" agent).
+    assert.ok(card("faq-n8n").includes(esc(A.agents.unreachableByRole.lead)), `${l}: unreachable line (lead)`);
+    {
+      const byRole = (mode: "lead" | "voice") => conn({ name: `injoignable-${mode}`, numberE164: "+33100000002", state: "unreachable", mode });
+      const roles = await list(l, deps(pageOf([byRole("lead"), byRole("voice")]), WRITE_ON));
+      const roleCard = (mode: string) => roles.split('<li class="vx-agent"').find((c) => c.includes(`>injoignable-${mode}</a>`))!.split("</li>")[0];
+      /** The unreachable line a card must carry for its role, and the other role's line it must not. */
+      const roleLineOffenders = (html: string, mode: "lead" | "voice"): string[] => {
+        const other = mode === "lead" ? "voice" : "lead";
+        const out: string[] = [];
+        if (!html.includes(`<p class="vx-agent__warn">${esc(A.agents.unreachableByRole[mode])}</p>`)) out.push(`${mode}: its own line missing`);
+        if (html.includes(esc(A.agents.unreachableByRole[other]))) out.push(`${mode}: the ${other} line shown`);
+        return out;
+      };
+      assert.deepEqual(roleLineOffenders(roleCard("lead"), "lead"), [], `${l}: the lead card's unreachable line`);
+      assert.deepEqual(roleLineOffenders(roleCard("voice"), "voice"), [], `${l}: the voice card's unreachable line`);
+      assert.doesNotMatch(text(roleCard("voice")), /répond seule|on her own/, `${l}: a voice card never says Tamara answers alone`);
+      // Mutant: both cards reading ONE key (the lead line on the voice card) is caught.
+      const oneKey = roleCard("voice").replace(esc(A.agents.unreachableByRole.voice), esc(A.agents.unreachableByRole.lead));
+      assert.ok(roleLineOffenders(oneKey, "voice").length === 2, `${l}: mutant (one key for both roles) caught`);
+    }
     assert.ok(card("agent-client-demo").includes(esc(A.agents.setup.no_secret)), `${l}: setup line by issue`);
     assert.ok(card("agent-client-demo").includes(formatPhone("+33100000004")), `${l}: its number, whatever its setup line`);
     assert.ok(card("agent-futur").includes(esc(A.agents.setup.generic)), `${l}: unknown state → generic line`);
@@ -362,40 +382,40 @@ async function main() {
     // ── 7b. V6: saved address, voice picker, OFF legacy card ─────────────
     {
       const URL_SAVED = "https://agent.example.test/voix";
-      const choice = { current: "voice-mock-2", options: [
-        { id: "voice-mock-1", number: 1, gender: "f" as const, recommended: true, sampleUrl: "/api/voice/samples/voice-mock-1/warm/fr?v=mock" },
-        { id: "voice-mock-2", number: 2, gender: "m" as const, recommended: true },
+      const choice = { current: "voice-102", options: [
+        { id: "voice-101", gender: "f" as const, recommended: true, sampleUrl: "/api/voice/samples/voice-mock-1/warm/fr?v=mock" },
+        { id: "voice-102", gender: "m" as const, recommended: true },
       ] };
       const page = await agentPage(l, first.id, { ...deps(pageFour, WRITE_ON), loadDetail: async () => ({ ...first, url: URL_SAVED, voiceConfig: null }), loadVoiceChoice: async () => choice });
       const on = editorHtml(page);
       assert.ok(on.includes(`value="${URL_SAVED}"`), `${l}: the saved address in the field`);
       assert.ok(!/laiss|left empty/i.test(on), `${l}: no "left empty" help`);
       assert.equal((on.match(/<input type="radio"/g) ?? []).length, 2, `${l}: the voice picker`);
-      assert.ok(on.includes('checked="" value="2"'), `${l}: the agent's current voice checked`);
+      assert.ok([...on.matchAll(/<input type="radio"[^>]*>/g)].map((m) => m[0].includes('checked=""')).join() === "false,true", `${l}: the agent's current voice (the 2nd row) checked`);
       assert.equal((on.match(/data-listen=/g) ?? []).length, 1, `${l}: Écouter only where a sample exists`);
       const offPage = editorHtml(await agentPage(l, first.id, { ...deps(pageFour, PROD), loadDetail: async () => ({ ...first, url: URL_SAVED, voiceConfig: null }), loadVoiceChoice: async () => choice }));
       assert.ok(offPage.includes(`data-saved-url="true">${URL_SAVED}</span>`), `${l}: write off → the saved address as text`);
       assert.ok(offPage.includes("data-voice-current") && !offPage.includes('type="radio"'), `${l}: write off → the voice as text`);
-      // PATCH the picked voice's id, only when it changed.
+      // PATCH the picked voice (its slug, #666: the route maps it to our id), only when it changed.
       const r = recorder(() => ({ status: 200, body: { connector: first, page: null } }));
-      const ed = createConnectorEditor({ connector: voxAgentOf(first), writable: true, fetchImpl: r.fetchImpl, saved: { url: URL_SAVED, voiceId: "voice-mock-2" } });
-      ed.setVoice("voice-mock-2");
+      const ed = createConnectorEditor({ connector: voxAgentOf(first), writable: true, fetchImpl: r.fetchImpl, saved: { url: URL_SAVED, voiceId: "noam" } });
+      ed.setVoice("noam");
       assert.equal(ed.get().dirty, false, "same voice → nothing to save");
-      ed.setVoice("voice-mock-1");
+      ed.setVoice("liat");
       await ed.save();
-      assert.deepEqual(r.calls[0].body, { voiceConfig: { voiceId: "voice-mock-1" } }, "PATCH voiceConfig.voiceId");
+      assert.deepEqual(r.calls[0].body, { voiceConfig: { voiceId: "liat" } }, "PATCH voiceConfig.voiceId");
       // A current voice outside the list (e.g. set by an admin): one plain line, not an option; no radio checked;
       // saving without a pick sends no voice, a pick replaces it.
       {
-        const admin = { current: "voice-mock-9", options: [...choice.options, { id: "voice-mock-9", number: 9, gender: "f" as const, recommended: false }] };
+        const admin = { current: "voice-mock-9", options: [...choice.options, { id: "voice-mock-9", gender: "f" as const, recommended: false }] };
         const html = editorHtml(await agentPage(l, first.id, { ...deps(pageFour, WRITE_ON), loadDetail: async () => ({ ...first, url: URL_SAVED, voiceConfig: null }), loadVoiceChoice: async () => admin }));
-        assert.ok(html.includes(`<p class="vx-editor__value" data-voice-outside="true">${esc(A.agent.voiceCurrent.replace("{n}", "9"))}</p>`), `${l}: "Voix actuelle : Voix 9"`);
+        assert.ok(html.includes(`<p class="vx-editor__value" data-voice-outside="true">${esc(A.agent.voiceCurrentNamed.replace("{name}", A.voiceName.unnamed.f))}</p>`), `${l}: "Voix actuelle : Voix féminine" (an id without a name: never a number)`);
         assert.ok(!html.includes('value="9"') && !/checked=""[^>]*type="radio"|type="radio"[^>]*checked=""/.test(html), `${l}: not an option, nothing checked`);
         const outsideRow = (h2: string) => h2.slice(h2.indexOf("data-voice-outside-row"), h2.indexOf('class="vx-voices"'));
         assert.ok(!outsideRow(html).includes("data-listen"), `${l}: no sample for the current voice → no Écouter beside it`);
         const withSample = { ...admin, options: admin.options.map((o) => (o.id === "voice-mock-9" ? { ...o, sampleUrl: "/api/voice/samples/voice-mock-9/warm/fr?v=mock" } : o)) };
         const html2 = editorHtml(await agentPage(l, first.id, { ...deps(pageFour, WRITE_ON), loadDetail: async () => ({ ...first, url: URL_SAVED, voiceConfig: null }), loadVoiceChoice: async () => withSample }));
-        assert.match(outsideRow(html2), /data-listen="9">/, `${l}: its own sample → Écouter beside the line`);
+        assert.match(outsideRow(html2), /data-listen="unnamed">/, `${l}: its own sample → Écouter beside the line`);
         const otherHost = { ...admin, options: admin.options.map((o) => (o.id === "voice-mock-9" ? { ...o, sampleUrl: "https://elsewhere.example.test/9.wav" } : o)) };
         const html3 = editorHtml(await agentPage(l, first.id, { ...deps(pageFour, WRITE_ON), loadDetail: async () => ({ ...first, url: URL_SAVED, voiceConfig: null }), loadVoiceChoice: async () => otherHost }));
         assert.ok(!outsideRow(html3).includes("data-listen"), `${l}: another host's sample → nothing`);
@@ -404,9 +424,9 @@ async function main() {
         ed2.setName("devis-atelier-2");
         await ed2.save();
         assert.deepEqual(r2.calls[0].body, { name: "devis-atelier-2" }, "saving without a pick sends no voice");
-        ed2.setVoice("voice-mock-1");
+        ed2.setVoice("liat");
         await ed2.save();
-        assert.deepEqual(r2.calls[1].body, { voiceConfig: { voiceId: "voice-mock-1" } }, "a pick replaces it");
+        assert.deepEqual(r2.calls[1].body, { voiceConfig: { voiceId: "liat" } }, "a pick replaces it");
       }
       // The OFF legacy card: no switch, no Tester (its writes 404).
       const legacyOff = editor({ id: "legacy", derived: true, enabled: false, state: "off", deletable: false });

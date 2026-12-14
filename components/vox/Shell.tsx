@@ -10,6 +10,7 @@ import { Button } from "./Button";
 import { voxT } from "./i18n";
 import { LanguageSwitch } from "./LanguageSwitch";
 import type { VoxLocale } from "./locales";
+import { NavHowLink } from "./NavHowLink";
 import { voxHref } from "./routes";
 import { Wordmark } from "./skin";
 
@@ -46,7 +47,8 @@ export function VoxHeader({
       <div className="vx-wrap vx-top__in">
         <Wordmark locale={locale} />
         <nav className="vx-nav" aria-label={t("shell.navLabel")}>
-          <Link href={voxHref(locale, "how")}>{t("shell.nav.how")}</Link>
+          {/* VP 14/12: from the home, « Fonctionnement » lands on its three steps (home-nav.ts) */}
+          <NavHowLink locale={locale} label={t("shell.nav.how")} />
           <Link href={voxHref(locale, "pricing")}>{t("shell.nav.pricing")}</Link>
           <Link href={voxHref(locale, "help")}>{t("shell.nav.help")}</Link>
           {account ? (

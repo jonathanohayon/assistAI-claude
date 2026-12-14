@@ -12,6 +12,10 @@
 //     « Second chemin » once it is on.
 //   « Le test échoue ? »: only each line's first words are the link (the
 //     message's <t> tag), the rest is plain text.
+//   Path 1's mic step (« {micLabel} » : parlez-lui) renders ONLY with the
+//     account's mic test on (`micTest`: the page reads lib/live-test/
+//     voice-test.ts voxMicTestEnabled, the switch's one reader); the <ol>
+//     renumbers itself.
 //   The number sentence (Path 1 step 4, Path 2 step 6): the wizard's own rule
 //     (lib/connectors/numbers-switch.ts connectorNumbersOpen), read by the page
 //     for a signed-out visitor.
@@ -108,10 +112,13 @@ export function StartGuide({
   sampleAgent,
   firstN,
   facts = voxHelpFacts,
+  micTest = false,
 }: {
   locale: VoxLocale;
   numbersOpen: boolean;
   sampleAgent: boolean;
+  /** The account's mic test is on (VOX_MIC_TEST, read by the page): Path 1's mic step and Path 2 step 6's mic clause show. */
+  micTest?: boolean;
   /** The § number of the first section drawn here. */
   firstN: number;
   facts?: VoxHelpFacts;
@@ -132,7 +139,7 @@ export function StartGuide({
             <ol className={LIST}>
               <li className={ITEM}>{t("start.guide.path1.s1", { urlLabel: ui.urlLabel, sampleLabel: ui.sampleLabel })}</li>
               <li className={ITEM}>{t("start.guide.path1.s2", { testLabel: ui.testLabel })}</li>
-              <li className={ITEM}>{t("start.guide.path1.s3", { micLabel: ui.micLabel })}</li>
+              {micTest ? <li className={ITEM}>{t("start.guide.path1.s3", { micLabel: ui.micLabel })}</li> : null}
               <li className={ITEM} data-numbers={numbersOpen ? "open" : "closed"}>
                 {numbers}
               </li>
@@ -150,7 +157,7 @@ export function StartGuide({
               { text: t("start.guide.path2.s3") },
               { text: t("start.guide.path2.s4", { secretEnv: SAMPLE_SECRET_ENV }), note: t("start.guide.path2.s4Note") },
               { text: t("start.guide.path2.s5", { testLabel: ui.testLabel, okLabel: ui.okLabel }) },
-              { text: `${t("start.guide.path2.s6")} ${numbers}`, attrs: { "data-numbers": numbersOpen ? "open" : "closed" } },
+              { text: `${t(micTest ? "start.guide.path2.s6Mic" : "start.guide.path2.s6")} ${numbers}`, attrs: { "data-numbers": numbersOpen ? "open" : "closed" } },
             ]}
           />
           <div id={START_SAMPLES_ID} className="vx:scroll-mt-6" aria-label={t("start.guide.path2.samplesLabel")} role="group">

@@ -15,6 +15,9 @@
 //   - no style is written: WAAPI effects only (cancel = the CSS again).
 import {
   barMotion,
+  bubbleFrames,
+  CHECK_DRAW,
+  convoPlan,
   clamp01,
   cursorAt,
   cursorFrames,
@@ -23,12 +26,18 @@ import {
   ENGINE_CSS_TOKENS,
   FADE_IN,
   holdFrames,
+  LIFT_TARGETS,
+  liftFrames,
   limitPlan,
+  MOTION_TOKENS,
+  parseMs,
   pathPlan,
+  PULSE_RING,
   PULSE_W,
   pulseFrames,
   pulseShare,
   railProgress,
+  readLiftTokens,
   readMotionTokens,
   revealPlan,
   riseFrames,
@@ -197,6 +206,11 @@ function runSession(win: MotionWindow): (() => void) | null {
   for (const [g, lines] of lineGroups) addEntry(g, () => staggered(lines, revealPlan(lines.length, t), riseFrames(t.rise)));
   // headings and blocks
   for (const el of all("[data-vx-reveal]")) addEntry(el, () => staggered([el], revealPlan(1, t), riseFrames(t.rise)));
+  // direction C: a group's cards rise into place one stagger apart, once
+  for (const group of all("[data-vx-cards]")) {
+    const cards = all("[data-vx-card]", group);
+    if (cards.length) addEntry(group, () => staggered(cards, revealPlan(cards.length, t), riseFrames(t.riseCard)));
+  }
   // self-drawing hairlines (the rule is the element's ::before)
   for (const el of all("[data-vx-hair]")) {
     addEntry(el, () => [vxAnimate(el, DRAW_X, { duration: t.draw, easing: t.ease, fill: "backwards", pseudoElement: "::before" })]);
@@ -233,8 +247,24 @@ function runSession(win: MotionWindow): (() => void) | null {
     return !bars.closest("[data-vx-speaker]");
   };
   all("[data-vx-bars]").forEach((bars, k) => {
+    // "driven": a component plays them while something is live (voiceBarsLoop below).
+    if (bars.getAttribute("data-vx-bars") === "driven") return;
     if (speaking(bars)) addPart(animParts(bars, barAnims(bars, k + 1)));
   });
+
+  // ── direction C: the hero conversation, one loop (bubbles in, hold, out) ──
+  for (const convo of all("[data-vx-convo]")) {
+    const bubbles = all("[data-vx-bubble]", convo);
+    if (!bubbles.length) continue;
+    const plan = convoPlan(bubbles.length, t);
+    // It starts INSIDE the hold (every bubble shown, as the server rendered them): no blank first frame.
+    const opts = { duration: plan.cycle, delay: -Math.round(plan.holdFrom * plan.cycle), iterations: Infinity, easing: "linear" } as const;
+    addPart(animParts(convo, bubbles.map((b, i) => vxAnimate(b, bubbleFrames(plan.starts[i], plan.inShare, t.riseCard), opts))));
+  }
+  // ── direction C: a status dot's slow pulse ring (its ::after) ─────────────
+  for (const dot of all("[data-vx-dot]")) {
+    addPart(animParts(dot, [vxAnimate(dot, PULSE_RING, { duration: t.pulse, iterations: Infinity, easing: t.ease, pseudoElement: "::after" })]));
+  }
 
   // ── the meeting: the agents take turns (the static render = one speaker on) ──
   for (const scene of all('[data-vx-scene="meeting"]')) {
@@ -443,4 +473,188 @@ function waveDrawer(win: MotionWindow, canvas: HTMLCanvasElement, holdFrom: numb
   };
 }
 
+// ── Direction C (13/12): hover lifts on every vox page ─────────────────────
+/** The window the hover lifts run on (the browser's, or a test's fake). */
+export type HoverWindow = Pick<Window, "document" | "matchMedia" | "getComputedStyle">;
+
+/**
+ * Starts the hover lifts for `win`'s document; returns stop(). Buttons and
+ * choice rows rise by --vx-lift-sm, a card that is a link by --vx-lift-card,
+ * over --vx-motion-hover (WAAPI, transform only); pressing one brings it back
+ * down. The CSS only deepens the shadow on :hover. Same guarantees as the J2
+ * motion: reduced motion → no listener, no animation (a live change cancels
+ * everything); a missing token → nothing; touch never lifts; no style write.
+ */
+export function startVoxHover(win: HoverWindow): () => void {
+  const mq = win.matchMedia(REDUCED_MOTION);
+  let stopLifts: (() => void) | null = null;
+  const apply = () => {
+    stopLifts?.();
+    stopLifts = mq.matches ? null : runLifts(win);
+  };
+  apply();
+  mq.addEventListener?.("change", apply);
+  return () => {
+    mq.removeEventListener?.("change", apply);
+    stopLifts?.();
+    stopLifts = null;
+  };
+}
+
+function runLifts(win: HoverWindow): (() => void) | null {
+  const doc = win.document;
+  const rootStyle = win.getComputedStyle(doc.documentElement);
+  const t = readLiftTokens((n) => rootStyle.getPropertyValue(n));
+  if (!t || typeof doc.documentElement.animate !== "function") return null;
+
+  const up = new Map<Element, Animation>();
+  const settling = new Set<Animation>();
+  const find = (target: EventTarget | null): { el: Element; d: string } | null => {
+    const node = target as Element | null;
+    if (!node || typeof node.closest !== "function") return null;
+    for (const x of LIFT_TARGETS) {
+      const el = node.closest(x.sel);
+      if (el) return { el, d: x.size === "card" ? t.card : t.sm };
+    }
+    return null;
+  };
+  // A disabled control never lifts; a selected choice row is already lifted by its CSS.
+  const still = (el: Element) =>
+    el.hasAttribute("disabled") || el.getAttribute("aria-disabled") === "true" || (el.querySelector("input") as HTMLInputElement | null)?.checked === true;
+  const lower = (el: Element, d: string) => {
+    const a = up.get(el);
+    if (!a) return;
+    up.delete(el);
+    a.cancel();
+    if (still(el)) return; // e.g. just selected: its CSS holds it where the lift left it
+    const back = vxAnimate(el, liftFrames(d, "down"), { duration: t.hover, easing: t.ease });
+    settling.add(back);
+    back.finished.then(
+      () => {
+        settling.delete(back);
+        back.cancel(); // back to the CSS
+      },
+      () => settling.delete(back),
+    );
+  };
+  const onOver = (e: Event) => {
+    if ((e as PointerEvent).pointerType === "touch") return;
+    const hit = find(e.target);
+    if (!hit || up.has(hit.el) || still(hit.el)) return;
+    up.set(hit.el, vxAnimate(hit.el, liftFrames(hit.d, "up"), { duration: t.hover, easing: t.ease, fill: "forwards" }));
+  };
+  const onOut = (e: Event) => {
+    const hit = find(e.target);
+    if (!hit) return;
+    const into = (e as PointerEvent).relatedTarget as Node | null;
+    if (into && typeof hit.el.contains === "function" && hit.el.contains(into)) return;
+    lower(hit.el, hit.d);
+  };
+  // Active returns: pressing brings it back down.
+  const onDown = (e: Event) => {
+    const hit = find(e.target);
+    if (hit) lower(hit.el, hit.d);
+  };
+  doc.addEventListener("pointerover", onOver);
+  doc.addEventListener("pointerout", onOut);
+  doc.addEventListener("pointerdown", onDown);
+  return () => {
+    doc.removeEventListener("pointerover", onOver);
+    doc.removeEventListener("pointerout", onOut);
+    doc.removeEventListener("pointerdown", onDown);
+    up.forEach((a) => a.cancel());
+    up.clear();
+    settling.forEach((a) => a.cancel());
+    settling.clear();
+  };
+}
+
+/**
+ * A check glyph's path draws itself (stroke-dashoffset 1 → 0) over
+ * --vx-motion-draw, then hands back to the CSS (drawn in full). Reduced
+ * motion or a missing token → nothing (the glyph stays drawn). Returns cancel.
+ */
+export function drawCheck(win: HoverWindow, path: Element): (() => void) | null {
+  if (win.matchMedia(REDUCED_MOTION).matches) return null;
+  const style = win.getComputedStyle(win.document.documentElement);
+  const duration = parseMs(style.getPropertyValue(MOTION_TOKENS.draw) ?? "");
+  const easing = (style.getPropertyValue(MOTION_TOKENS.ease) ?? "").trim();
+  if (!duration || !easing || typeof path.animate !== "function") return null;
+  const a = vxAnimate(path, CHECK_DRAW, { duration, easing, fill: "backwards" });
+  a.finished.then(
+    () => a.cancel(),
+    () => undefined,
+  );
+  return () => a.cancel();
+}
+
+/**
+ * Voice bars a component DRIVES (data-vx-bars="driven": the session leaves
+ * them alone): a scaleY loop while something is live, started and stopped by
+ * that component. At rest they are the CSS's low, still bars. Same rules as
+ * the session: reduced motion → nothing; a live switch to reduce cancels the
+ * loop, a switch back restarts it; a missing token → nothing. Returns stop().
+ */
+export function voiceBarsLoop(win: HoverWindow, bars: Element, seed = 5): () => void {
+  const mq = win.matchMedia(REDUCED_MOTION);
+  let anims: Animation[] = [];
+  const cancel = () => {
+    anims.forEach((a) => a.cancel());
+    anims = [];
+  };
+  const apply = () => {
+    cancel();
+    if (mq.matches) return;
+    const style = win.getComputedStyle(win.document.documentElement);
+    const t = readMotionTokens((n) => style.getPropertyValue(n));
+    if (!t || typeof (bars as Element & { animate?: unknown }).animate !== "function") return;
+    anims = Array.from(bars.children).map((bar, i) => {
+      const m = barMotion(seed, i);
+      return vxAnimate(bar, [{ transform: `scaleY(${m.low})` }, { transform: `scaleY(${m.high})` }], {
+        duration: t.bar,
+        delay: -m.phase * t.bar,
+        iterations: Infinity,
+        direction: "alternate",
+        easing: t.easeInOut,
+      });
+    });
+  };
+  apply();
+  mq.addEventListener?.("change", apply);
+  return () => {
+    mq.removeEventListener?.("change", apply);
+    cancel();
+  };
+}
+
 export type { MotionTokens };
+
+/**
+ * A status dot a component DRIVES (the agent page's header, VP 14/12): its
+ * ::after pulse ring loops while the component says so (an online agent with
+ * a success), the same beat as the page session's [data-vx-dot]. Same rules
+ * as voiceBarsLoop: reduced motion → nothing; a live switch to reduce cancels
+ * it, a switch back restarts it; a missing token → nothing. Returns stop().
+ */
+export function dotPulse(win: HoverWindow, dot: Element): () => void {
+  const mq = win.matchMedia(REDUCED_MOTION);
+  let anim: Animation | null = null;
+  const cancel = () => {
+    anim?.cancel();
+    anim = null;
+  };
+  const apply = () => {
+    cancel();
+    if (mq.matches) return;
+    const style = win.getComputedStyle(win.document.documentElement);
+    const t = readMotionTokens((n) => style.getPropertyValue(n));
+    if (!t || typeof (dot as Element & { animate?: unknown }).animate !== "function") return;
+    anim = vxAnimate(dot, PULSE_RING, { duration: t.pulse, iterations: Infinity, easing: t.ease, pseudoElement: "::after" });
+  };
+  apply();
+  mq.addEventListener?.("change", apply);
+  return () => {
+    mq.removeEventListener?.("change", apply);
+    cancel();
+  };
+}

@@ -1,16 +1,22 @@
 // The vox docs discoverability item (VP, from Jonathan's « il manque une doc
 // pour créer l'adresse… un contrat d'API… une icône info au survol »):
-//   1. InfoTip placement (pure): always BELOW the « i », inside a 390 px
-//      viewport with its gutter, width + height capped (an upward-flip
-//      mutant is RED);
+//   1. InfoTip placement (pure, VP 14/12): an open note always shows at
+//      least min(160 px, its height) inside the viewport; below with room;
+//      keyboard / tap → a scroll amount for the WHOLE note (MIN the
+//      floor when the page can't), then below; hover with
+//      no room → up; end of page → up; both sides short → the larger side,
+//      max-height > 0; inside 390 with its gutter, width capped; the old
+//      below-only `Math.max(0, …)` mutant and a scrolling-hover mutant are RED;
 //   2. InfoTip open / close rules (pure): opens on focus AND click AND hover
 //      (never hover-only), a click pins, Escape / outside close; a hover-only
-//      mutant is RED;
+//      mutant is RED; hover-out closes unless focus holds it; Escape with two
+//      open notes moves focus only for the tip holding it (an unconditional-
+//      focus mutant is RED);
 //   3. InfoTip markup: a real <button type="button">, aria-expanded,
 //      aria-controls → the note's id, the note hidden while closed;
 //   4. the notes' text is BUILT from the contract facts: every fact shows,
 //      a changed fact changes the text, and the copy types none of them;
-//      the sample-agent line (Task C) is OFF by default, on → VP's words;
+//      the sample-agent line (Task C) follows its option, the live flag turns it on → VP's words;
 //   5. wiring: the wizard's step 1 carries the address + role « i » and the
 //      « Besoin d'aide » link; the editor carries them only where it can
 //      write (write off → zero controls, unchanged); AccountNav's
@@ -48,8 +54,9 @@ import { START_FAILURES, START_SAMPLES_ID, helpOutcomeAnchor } from "../../app/v
 import { SAMPLE_SECRET_ENV, voxServerPythonText, voxServerText } from "../../app/vox-site/[locale]/aide/help-contract";
 import { TEST_OUTCOMES, testOutcomeId } from "../../components/vox/test-result";
 import { connectorNumbersOpen } from "../../lib/connectors/numbers-switch";
-import { INFO_TIP_GUTTER, placeInfoTip } from "../../components/vox/info-tip-place";
+import { INFO_TIP_GAP, INFO_TIP_GUTTER, INFO_TIP_MIN_VISIBLE, infoTipMin, infoTipVisible, placeInfoTip, type InfoTipSource } from "../../components/vox/info-tip-place";
 import { INFO_TIP_CLOSED, infoTipNext, type InfoTipEvent, type InfoTipState } from "../../components/vox/info-tip-state";
+import { infoTipEscape, type InfoTipEscapeTarget } from "../../components/vox/info-tip-escape";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { voxHref } from "../../components/vox/routes";
 import { ToastProvider } from "../../components/vox/Toast";
@@ -88,46 +95,133 @@ const allText = (c: InfoTipContent) => [c.title, c.buttonLabel, ...c.lines, c.sa
 const tipsText = (t: VoxAgentTips) => [t.address, t.role, t.secret].map(allText).join("\n");
 
 async function main() {
-  // ── 1. Placement: always below, inside 390, width + height capped ────────
+  // ── 1. Placement: the visible minimum, whatever opened it (VP 14/12) ───────
   {
     const vp = { width: 390, height: 844 };
     const pop = { width: 352, height: 300 };
+    const A = (y: number, x = 40) => ({ x, y, width: 28, height: 28 });
+    const G = INFO_TIP_GUTTER;
+    const SOURCES: InfoTipSource[] = ["hover", "focus", "click"];
     type Place = typeof placeInfoTip;
-    // The rule, as one check run on the real placement AND on the old upward-flip mutant.
-    const checkPlacement = (place: Place) => {
-      for (const x of [0, 16, 120, 300, 362]) {
-        for (const y of [100, 200, 500, 760, 800]) {
-          const a = { x, y, width: 28, height: 28 };
-          const p = place(a, pop, vp);
-          assert.ok(p.x >= INFO_TIP_GUTTER && p.x + Math.min(pop.width, p.maxWidth) <= vp.width - INFO_TIP_GUTTER, `button at x=${x}: the note stays inside 390 (x=${p.x})`);
-          assert.ok(p.y >= a.y + a.height, `button at y=${y}: the note opens BELOW the « i » (note.y=${p.y})`);
-          assert.equal(p.maxHeight, Math.max(0, vp.height - p.y - INFO_TIP_GUTTER), `button at y=${y}: max-height = viewport bottom − top − gutter`);
-          assert.ok(p.y + Math.min(pop.height, p.maxHeight) <= vp.height - INFO_TIP_GUTTER || p.maxHeight === 0, `button at y=${y}: the shown note ends inside the viewport`);
-        }
-      }
+
+    // Below with room: no scroll, below, max-height = viewport bottom − top − gutter.
+    for (const source of SOURCES) {
+      const p = placeInfoTip(A(100), pop, vp, { source, scrollRoom: 2000 });
+      assert.deepEqual([p.side, p.scrollBy], ["below", 0], `${source}, room below: below, no scroll`);
+      assert.equal(p.y, 100 + 28 + INFO_TIP_GAP, `${source}: a gap under the « i »`);
+      assert.equal(p.maxHeight, vp.height - p.y - G, `${source}: max-height = viewport bottom − top − gutter`);
+    }
+    // Keyboard / tap at the bottom edge (the measured defect: maxHeight 0): scroll to show the WHOLE note
+    // (VP's second decision), then below.
+    const bottomY = vp.height - 28 - 2; // the « i » Tab brought into view at the bottom edge
+    const roomAt = (y: number) => vp.height - (y + 28 + INFO_TIP_GAP) - G;
+    for (const source of ["focus", "click"] as const) {
+      const p = placeInfoTip(A(bottomY), pop, vp, { source, scrollRoom: 2000 });
+      assert.equal(p.side, "below", `${source}, no room below: below (after a scroll)`);
+      assert.equal(p.scrollBy, Math.ceil(pop.height - roomAt(bottomY)), `${source}: scrolls exactly enough for the whole note (${p.scrollBy} px)`);
+      assert.equal(p.y, bottomY - p.scrollBy + 28 + INFO_TIP_GAP, `${source}: placed from the « i »'s box after the scroll`);
+      assert.ok(p.maxHeight >= pop.height, `${source}: the whole note fits below after the scroll (${p.maxHeight} ≥ ${pop.height})`);
+    }
+    // Room for MIN but not the whole note: a keyboard / tap open still scrolls for the whole note; a hover does not.
+    {
+      const y = 600; // room below 194: ≥ MIN, < 300
+      assert.ok(roomAt(y) >= INFO_TIP_MIN_VISIBLE && roomAt(y) < pop.height, "control: room for MIN, not for the whole note");
+      const k = placeInfoTip(A(y), pop, vp, { source: "focus", scrollRoom: 2000 });
+      assert.deepEqual([k.side, k.scrollBy], ["below", Math.ceil(pop.height - roomAt(y))], "focus: scrolls for the whole note");
+      const hv = placeInfoTip(A(y), pop, vp, { source: "hover", scrollRoom: 2000 });
+      assert.deepEqual([hv.side, hv.scrollBy, hv.maxHeight], ["below", 0, roomAt(y)], "hover: below as is, no scroll (scrolls inside)");
+    }
+    // A note taller than the viewport allows: the target is capped so the « i » stays on screen (its top at the gutter).
+    {
+      const tall = { width: 352, height: 2000 };
+      const p = placeInfoTip(A(bottomY), tall, vp, { source: "focus", scrollRoom: 5000 });
+      assert.equal(bottomY - p.scrollBy, G, "a too-tall note: the « i » ends at the top gutter, still on screen");
+      assert.equal(p.maxHeight, vp.height - 2 * G - 28 - INFO_TIP_GAP, "a too-tall note: all the room below the « i » (it scrolls inside)");
+    }
+    // The page can scroll only part of the way: MIN is the floor (below if the partial scroll gives MIN, else up).
+    {
+      const part = placeInfoTip(A(bottomY), pop, vp, { source: "focus", scrollRoom: 200 });
+      assert.deepEqual([part.side, part.scrollBy, part.maxHeight], ["below", 200, roomAt(bottomY - 200)], "partial scroll room 200: all of it, below, ≥ MIN");
+      assert.ok(part.maxHeight >= INFO_TIP_MIN_VISIBLE && part.maxHeight < pop.height, "partial: MIN holds, the note scrolls inside");
+    }
+    // Hover at the bottom edge: never scrolls, flips UP (its bottom a gap above the « i »).
+    {
+      const p = placeInfoTip(A(bottomY), pop, vp, { source: "hover", scrollRoom: 2000 });
+      assert.deepEqual([p.side, p.scrollBy], ["above", 0], "hover, no room below: up, no scroll");
+      assert.equal(p.maxHeight, bottomY - INFO_TIP_GAP - G, "up: max-height = the room above (anchor top − gap − gutter)");
+      assert.equal(p.y + pop.height, bottomY - INFO_TIP_GAP, "up: the note ends a gap above the « i »");
+    }
+    // End of the page (cannot scroll, or not far enough): up, last resort.
+    for (const scrollRoom of [0, 20]) {
+      const p = placeInfoTip(A(bottomY), pop, vp, { source: "focus", scrollRoom });
+      assert.deepEqual([p.side, p.scrollBy], ["above", 0], `focus, end of page (scroll room ${scrollRoom}): up, no scroll`);
+    }
+    // Both sides short (a 300 px tall viewport): the LARGER side, max-height > 0, the note scrolls inside.
+    {
+      const short = { width: 390, height: 300 };
+      const lowSide = placeInfoTip(A(150), pop, short, { source: "hover", scrollRoom: 0 }); // above 128, below 100
+      assert.deepEqual([lowSide.side, lowSide.maxHeight], ["above", 150 - INFO_TIP_GAP - G], "both short, more room above: up");
+      const highSide = placeInfoTip(A(120), pop, short, { source: "hover", scrollRoom: 0 }); // above 98, below 130
+      assert.deepEqual([highSide.side, highSide.maxHeight], ["below", short.height - (120 + 28 + INFO_TIP_GAP) - G], "both short, more room below: below");
+      for (const p of [lowSide, highSide]) assert.ok(p.maxHeight > 0 && p.maxHeight < pop.height, `both short: ${p.side}, max-height ${p.maxHeight} > 0 (scrolls inside)`);
+    }
+
+    // THE INVARIANT over a grid: anchor positions × sources × scroll room × note heights × 2 viewports.
+    // An open note shows ≥ MIN = min(160, its height) inside the viewport, never over its « i », inside
+    // the gutters; a hover never scrolls.
+    const checkInvariant = (place: Place) => {
+      for (const v of [vp, { width: 1280, height: 800 }])
+        for (const h of [80, 300, 900])
+          for (const y of Array.from({ length: Math.floor((v.height - 28) / 7) + 1 }, (_, i) => i * 7))
+            for (const x of [0, 120, v.width - 28])
+              for (const source of SOURCES)
+                for (const scrollRoom of [0, 50, 2000]) {
+                  const a = A(y, x);
+                  const p = place(a, { width: 352, height: h }, v, { source, scrollRoom });
+                  const at = `${v.width}×${v.height}, note ${h}, « i » at (${x}, ${y}), ${source}, scroll room ${scrollRoom}`;
+                  const min = infoTipMin(h);
+                  const shown = Math.min(h, p.maxHeight);
+                  assert.ok(infoTipVisible(p, h, v.height) >= min, `${at}: visible ${infoTipVisible(p, h, v.height).toFixed(0)} ≥ MIN ${min} (${p.side}, max-height ${p.maxHeight})`);
+                  assert.ok(p.scrollBy >= 0 && p.scrollBy <= scrollRoom, `${at}: scrolls within the page (${p.scrollBy})`);
+                  if (source === "hover") assert.equal(p.scrollBy, 0, `${at}: a hover never scrolls`);
+                  // Keyboard / tap with the page's room: the WHOLE note (capped so the « i » stays on screen) shows.
+                  const whole = Math.min(h, v.height - 2 * G - a.height - INFO_TIP_GAP);
+                  if (source !== "hover" && scrollRoom === 2000 && y >= G) assert.ok(p.side === "below" && infoTipVisible(p, h, v.height) >= whole, `${at}: the whole note shows (${infoTipVisible(p, h, v.height).toFixed(0)} ≥ ${whole}, ${p.side})`);
+                  const top = a.y - p.scrollBy;
+                  if (p.side === "below") assert.ok(p.y >= top + a.height, `${at}: below, not over the « i »`);
+                  else assert.ok(p.y + shown <= top, `${at}: above, not over the « i »`);
+                  assert.ok(p.y >= G - 0.5 && p.y + shown <= v.height - G + 0.5, `${at}: inside the gutters (${p.y} → ${p.y + shown})`);
+                  assert.ok(p.x >= G && p.x + Math.min(352, p.maxWidth) <= v.width - G, `${at}: inside the width with its gutter (x=${p.x})`);
+                }
     };
-    checkPlacement(placeInfoTip);
-    const wide = placeInfoTip({ x: 300, y: 100, width: 28, height: 28 }, { width: 600, height: 200 }, vp);
-    assert.equal(wide.maxWidth, vp.width - 2 * INFO_TIP_GUTTER, "width capped to the viewport minus both gutters");
-    assert.equal(wide.x, INFO_TIP_GUTTER, "a capped note starts at the gutter");
-    const low = placeInfoTip({ x: 40, y: 600, width: 28, height: 28 }, pop, vp);
-    assert.ok(low.maxHeight < pop.height, "control: near the bottom the note is taller than the room left (it scrolls inside)");
-    // Presence: a placement without the clamp would overflow at 390 (the check is not vacuous).
-    assert.ok(300 + pop.width > vp.width - INFO_TIP_GUTTER, "control: an unclamped note at x=300 WOULD overflow");
-    // Mutant: the old rule (flips above when it does not fit below) → RED.
-    const upwardFlip: Place = (anchor, p, v, gutter = INFO_TIP_GUTTER) => {
-      const r = placeInfoTip(anchor, p, v, gutter);
-      const spaceBelow = v.height - gutter - r.y;
-      const spaceAbove = anchor.y - 6 - gutter;
-      if (p.height > spaceBelow && spaceAbove > spaceBelow) {
-        const y = Math.max(gutter, anchor.y - 6 - p.height);
-        return { ...r, y, maxHeight: Math.max(0, v.height - y - gutter) };
-      }
-      return r;
+    checkInvariant(placeInfoTip);
+    const wide = placeInfoTip(A(100, 300), { width: 600, height: 200 }, vp, { source: "focus", scrollRoom: 0 });
+    assert.equal(wide.maxWidth, vp.width - 2 * G, "width capped to the viewport minus both gutters");
+    assert.equal(wide.x, G, "a capped note starts at the gutter");
+    // Presence: a placement without the clamp would overflow at 390 (the width check is not vacuous).
+    assert.ok(300 + pop.width > vp.width - G, "control: an unclamped note at x=300 WOULD overflow");
+    // MUTANT: the old rule (below only, max-height floored at 0) → RED (the bottom-edge note is invisible).
+    const belowOnly: Place = (anchor, p, v) => {
+      const r = placeInfoTip(anchor, p, v, { source: "hover", scrollRoom: 0 });
+      const y = anchor.y + anchor.height + INFO_TIP_GAP;
+      return { ...r, y, maxHeight: Math.max(0, v.height - y - G), side: "below", scrollBy: 0 };
     };
-    assert.throws(() => checkPlacement(upwardFlip), assert.AssertionError, "mutant: the old upward flip is caught");
+    assert.equal(infoTipVisible(belowOnly(A(bottomY), pop, vp, { source: "focus", scrollRoom: 0 }), pop.height, vp.height), 0, "control: the old rule shows 0 px at the bottom edge");
+    assert.throws(() => checkInvariant(belowOnly), assert.AssertionError, "mutant: the old below-only Math.max(0, …) rule is caught");
+    // MUTANT: a keyboard / tap open that scrolls only to MIN while the page has room for the whole note → RED.
+    const onlyToMin: Place = (anchor, p, v, o) => {
+      const r = placeInfoTip(anchor, p, v, o);
+      if (r.side !== "below" || r.scrollBy === 0) return r;
+      const room = v.height - (anchor.y + anchor.height + INFO_TIP_GAP) - G;
+      const s = Math.max(0, Math.ceil(infoTipMin(p.height) - room));
+      return { ...r, scrollBy: s, y: anchor.y - s + anchor.height + INFO_TIP_GAP, maxHeight: room + s };
+    };
+    assert.throws(() => checkInvariant(onlyToMin), assert.AssertionError, "mutant: scrolling only to MIN when the whole note fits is caught");
+    // MUTANT: a hover that scrolls like a keyboard open → RED.
+    const hoverScrolls: Place = (anchor, p, v, o) => placeInfoTip(anchor, p, v, { ...o, source: o.source === "hover" ? "focus" : o.source });
+    assert.throws(() => checkInvariant(hoverScrolls), assert.AssertionError, "mutant: a hover that scrolls the page is caught");
   }
-  console.log("  ✓ placement: always below the « i », inside 390 with its gutter, width + height capped; upward-flip mutant RED");
+  console.log("  ✓ placement: ≥ min(160, height) visible on every grid point; below / scroll-then-below / up / larger side; inside 390; below-only + only-to-MIN + hover-scroll mutants RED; keyboard / tap show the whole note");
 
   // ── 2. Open / close rules: never hover-only ──────────────────────────────
   {
@@ -145,11 +239,96 @@ async function main() {
     assert.ok(!run(["click", "escape"]).open && !run(["click", "escape"]).pinned, "Escape closes and unpins");
     assert.ok(!run(["click", "outside"]).open, "a press outside closes");
     assert.ok(run(["click", "focus-out"]).open, "pinned: focus leaving keeps it open (until outside / Escape)");
+    // How it opened reaches the placement: `via` = the event that OPENED it, kept while open, null when closed.
+    assert.equal(run(["focus-in"]).via, "focus", "via: a Tab focus open");
+    assert.equal(run(["click"]).via, "click", "via: a tap / click open");
+    assert.equal(run(["hover-in"]).via, "hover", "via: a hover open");
+    assert.equal(run(["hover-in", "click"]).via, "hover", "via: kept while open (a click pinning a hover-opened note)");
+    assert.equal(run(["focus-in", "click"]).via, "focus", "via: a mouse click (focus first) is the focus open");
+    assert.equal(run(["click", "escape"]).via, null, "via: null once closed");
+    assert.equal(run(["hover-in", "hover-out", "focus-in"]).via, "focus", "via: a new open sets it again");
     // Presence: a hover-only variant (focus and click do nothing) is RED.
     const hoverOnly: typeof infoTipNext = (s, e) => (e === "hover-in" ? { ...s, open: true } : e === "hover-out" ? { ...s, open: false } : s);
     assert.ok(!opensOnFocusAndClick(hoverOnly), "mutant: a hover-only tip fails the focus + click rule");
   }
   console.log("  ✓ open rules: hover + focus + click, click pins, Escape / outside close; hover-only mutant RED");
+
+  // ── 2b. Hover-out: leaving the « i » AND its note closes; focus holds it ──
+  // The note is inside the root (InfoTip.tsx: onPointerLeave on the root), so moving « i » → note fires
+  // no hover-out; crossing the gap fires one whose HOVER_OUT_MS timer the re-entry cancels (hover-in
+  // again). A FOCUS-opened note (keyboard user) never closes on hover-out.
+  {
+    const run = (events: InfoTipEvent[], next = infoTipNext) => events.reduce(next, INFO_TIP_CLOSED);
+    const focusHolds = (next: typeof infoTipNext) => run(["focus-in", "hover-in", "hover-out"], next).open && run(["focus-in", "hover-out"], next).open;
+    assert.ok(!run(["hover-in", "hover-out"]).open, "hover-opened: the pointer leaving the « i » and its note closes it");
+    assert.ok(run(["hover-in", "hover-in"]).open, "hover-opened: the pointer re-entering (gap → note) keeps it open");
+    assert.ok(focusHolds(infoTipNext), "focus-opened: the pointer leaving keeps it open");
+    assert.ok(!run(["focus-in", "hover-in", "hover-out", "focus-out"]).open, "focus-opened then hovered: focus leaving after the pointer left closes it");
+    // Presence: a hover-out that always closes is RED.
+    const hoverOutCloses: typeof infoTipNext = (s, e) => (e === "hover-out" ? { ...s, hovered: false, open: false } : infoTipNext(s, e));
+    assert.ok(!focusHolds(hoverOutCloses), "mutant: a hover-out that closes a focus-opened note fails");
+  }
+  console.log("  ✓ hover-out: leaving the « i » + note closes, re-entry keeps it, a focus-opened note stays open; always-close mutant RED");
+
+  // ── 2c. Escape with TWO open notes (one by hover, one by keyboard focus) ─
+  // Two tips over a fake focus: focus() moves the active element and sends focus-out / focus-in to
+  // the tips whose root it leaves / enters (the root's onBlur / onFocus), like the browser. Escape runs
+  // every OPEN tip's document keydown handler (both registration orders). Expected: both closed, focus
+  // on the focus-opened tip's « i », the hover-opened tip's focus() never called. Mutant: the pre-14/12
+  // handler (close, then focus() unconditionally) is RED in both orders.
+  {
+    type Tip = { name: string; state: InfoTipState; nodes: Set<object>; button: { focus(): void }; focusCalls: number };
+    type EscapeImpl = (t: InfoTipEscapeTarget, active: unknown) => void;
+    const world = (impl: EscapeImpl, order: ("hover" | "focus")[]) => {
+      let active: object | null = null;
+      const tips: Tip[] = [];
+      const focusTo = (el: object) => {
+        const prev = active;
+        if (prev === el) return;
+        active = el;
+        for (const t of tips) {
+          const was = !!prev && t.nodes.has(prev);
+          const is = t.nodes.has(el);
+          if (was && !is) t.state = infoTipNext(t.state, "focus-out");
+          if (!was && is) t.state = infoTipNext(t.state, "focus-in");
+        }
+      };
+      const mk = (name: string): Tip => {
+        const btn = { name: `${name}-i` };
+        const t: Tip = { name, state: INFO_TIP_CLOSED, nodes: new Set<object>([btn, { name: `${name}-link` }]), focusCalls: 0, button: { focus: () => (t.focusCalls++, focusTo(btn)) } };
+        Object.assign(t, { btnNode: btn });
+        tips.push(t);
+        return t;
+      };
+      const hover = mk("role");
+      const focus = mk("address");
+      hover.state = infoTipNext(hover.state, "hover-in");
+      focusTo((focus as unknown as { btnNode: object }).btnNode);
+      assert.ok(hover.state.open && focus.state.open, "setup: both notes open (one by hover, one by focus)");
+      // The keydown: the handlers of the tips open when it starts (each registered while open).
+      const byName = { hover, focus };
+      const open = order.map((k) => byName[k]).filter((t) => t.state.open);
+      for (const t of open) impl({ root: { contains: (n) => t.nodes.has(n as object) }, button: t.button, close: () => (t.state = infoTipNext(t.state, "escape")) }, active);
+      const focusBtn = (focus as unknown as { btnNode: object }).btnNode;
+      return { hoverOpen: hover.state.open, focusOpen: focus.state.open, focusBack: active === focusBtn, hoverFocusCalls: hover.focusCalls };
+    };
+    const good = (r: ReturnType<typeof world>) => !r.hoverOpen && !r.focusOpen && r.focusBack && r.hoverFocusCalls === 0;
+    const unconditional: EscapeImpl = (t) => {
+      t.close();
+      t.button?.focus();
+    };
+    for (const order of [["hover", "focus"], ["focus", "hover"]] as ("hover" | "focus")[][]) {
+      const r = world(infoTipEscape, order);
+      assert.ok(good(r), `Escape (${order.join(" → ")}): both closed, focus on the focused tip's « i », the hovered tip never focuses (${JSON.stringify(r)})`);
+      const m = world(unconditional, order);
+      assert.ok(!good(m), `mutant: the unconditional focus() is RED (${order.join(" → ")}: ${JSON.stringify(m)})`);
+    }
+    // The component runs this helper (and no other focus() call) in its Escape handler.
+    const src = readFileSync(path.join(ROOT, "components/vox/InfoTip.tsx"), "utf8");
+    const onKey = src.slice(src.indexOf("const onKey"), src.indexOf("document.addEventListener(\"pointerdown\""));
+    assert.ok(onKey.includes("infoTipEscape(") && !onKey.includes(".focus("), "InfoTip's onKey calls infoTipEscape and no focus() of its own");
+  }
+  console.log("  ✓ Escape with a hover-open + a focus-open note: both close, focus stays on the focused « i », the hovered « i » never focuses; unconditional-focus mutant RED (both orders)");
 
   // ── 3. Markup ────────────────────────────────────────────────────────────
   {
@@ -176,9 +355,22 @@ async function main() {
     assert.match(tipCss, /\.vx-infotip__close \{\s*display: none;\s*\}/, "the close button is display: none by default (fine pointer, wide)");
     const touch = tipCss.slice(tipCss.indexOf("@media (pointer: coarse), (width < 40rem)"));
     assert.ok(touch.startsWith("@media (pointer: coarse), (width < 40rem)"), "touch widths: a coarse pointer OR narrower than 640 px");
+    // « Fermer »'s word sits at the note's own inline inset (VP 13/12: it touched the edge at 390): its end
+    // margin cancels only its own padding (--vx-space-3), never the note's (--vx-space-4).
+    assert.match(touch, /\.vx-infotip__close \{[^}]*margin-inline: var\(--vx-space-2\) calc\(-1 \* var\(--vx-space-3\)\);/, "« Fermer » keeps the note's inline inset");
+    assert.doesNotMatch(touch, /\.vx-infotip__close \{[^}]*margin-inline:[^;]*-1 \* var\(--vx-space-4\)/, "« Fermer » never pulled to the note's edge");
     const closeTouch = touch.slice(0, touch.indexOf("}"));
     for (const d of ["display: inline-flex", "min-width: var(--vx-hit)", "min-height: var(--vx-hit)", "float: inline-end"]) assert.ok(closeTouch.includes(d), `touch close button: ${d}`);
     assert.match(css, /--vx-hit: 44px;/, "the hit token is 44 px");
+    // Direction C skin: an ink panel (the inverse ground, so the base focus rule swaps its pair),
+    // borderless, the card radius (the spec's 20 is off the scale) and the card's soft shadow.
+    assert.match(html, /class="vx-infotip__note" hidden=""[^>]*data-ground="inverse"/, "the note is an inverse (ink) ground");
+    for (const d of ["background: var(--vx-ground)", "color: var(--vx-on-ground)", "border: 0", "border-radius: var(--vx-radius-card)", "box-shadow: var(--vx-shadow-card)"]) assert.ok(block(".vx-infotip__note").includes(d), `the ink note: ${d}`);
+    assert.ok(!/surface-raised|--vx-accent\b/.test(block(".vx-infotip__note")), "no white panel / accent rule left on the note");
+    for (const d of ["color: var(--vx-on-ground)", "border-radius: var(--vx-radius-row)", "background: transparent"]) assert.ok(block(".vx-infotip__sample").includes(d), `the code sample on ink: ${d}`);
+    assert.ok(closeTouch.includes("background: var(--vx-ground)") && closeTouch.includes("color: var(--vx-on-ground)"), "« Fermer » on ink: the ground's pair (never accent on ink)");
+    const btnTouch = touch.slice(touch.indexOf(".vx-infotip__btn {"), touch.indexOf("}", touch.indexOf(".vx-infotip__btn {")));
+    assert.ok(btnTouch.includes("width: var(--vx-hit)") && btnTouch.includes("height: var(--vx-hit)"), "the « i » button: a 44 px target on touch");
     for (const l of VOX_LOCALES) assert.equal(voxAgentTips(l).address.closeLabel, VOX_MESSAGES[l].Vox.kit.close, `${l}: the close label is the kit's « ${VOX_MESSAGES[l].Vox.kit.close} »`);
   }
   console.log("  ✓ markup: button, aria-expanded, aria-controls → hidden note; no CSS motion; base focus sign; touch « Fermer » button (44 px, coarse OR < 640 px)");
@@ -195,6 +387,15 @@ async function main() {
     assert.equal(on!.frames[0].transform, `translateY(${token(INFO_TIP_MOTION_TOKENS.rise)})`, "the rise is the token");
     assert.equal(on!.options.easing, token(INFO_TIP_MOTION_TOKENS.ease), "the easing is the token");
     assert.ok(Number(on!.options.duration) > 0 && Number(on!.options.duration) <= 250, `a short duration from --vx-motion-pop (${on!.options.duration} ms)`);
+    // A FLIPPED-UP note: the same fade, a translate toward its resting place from below, 8–18 px (a token).
+    const up = infoTipOpenMotion(false, token, "above");
+    assert.ok(up, "motion for a flipped-up note");
+    assert.equal(up!.frames[0].opacity, 0, "up: the same fade");
+    assert.equal(up!.frames[0].transform, `translateY(${token(INFO_TIP_MOTION_TOKENS.flipRise)})`, "up: the flip rise is the token");
+    const flipPx = Number(token(INFO_TIP_MOTION_TOKENS.flipRise).replace(/px$/, ""));
+    assert.ok(flipPx >= 8 && flipPx <= 18 && flipPx > 0, `up: starts ${flipPx} px BELOW its place (positive translateY: rises into place), 8–18 px`);
+    assert.equal(up!.frames[1].transform, "translateY(0)", "up: ends at its place");
+    assert.equal(infoTipOpenMotion(true, token, "above"), null, "reduced motion → no flip animation either");
     assert.equal(infoTipOpenMotion(true, token), null, "reduced motion → no animation at all");
     assert.equal(infoTipOpenMotion(false, (n) => (n === INFO_TIP_MOTION_TOKENS.duration ? "" : token(n))), null, "a missing token → no animation");
     const src = readFileSync(path.join(ROOT, "components/vox/InfoTip.tsx"), "utf8");
@@ -220,10 +421,11 @@ async function main() {
       assert.equal(tips.role.lines.length, voxHelpFacts.modes.length, `${l}: one line per mode`);
       assert.ok(allText(tips.secret).includes(voxHelpFacts.header), `${l}: the signature header`);
       assert.deepEqual(tips.secret.links.map((x) => x.href), [`${voxHref(l, "help")}#${AGENT_TIP_ANCHORS.signature}`], `${l}: secret → the signature section`);
-      // Task C: the sample-agent line, OFF by default; on → VP's words.
+      // Task C: the sample-agent line follows its option (absent = off); the pages pass the live flag (on).
       const line = VOX_MESSAGES[l].Vox.agentTips.address.sampleAgent;
-      assert.ok(!tips.address.lines.includes(line), `${l}: sample-agent line off by default`);
+      assert.ok(!tips.address.lines.includes(line), `${l}: sample-agent line off without the option`);
       assert.ok(voxAgentTips(l, { sampleAgent: true }).address.lines.includes(line), `${l}: sample-agent line on with the flag`);
+      assert.ok(voxAgentTips(l, { sampleAgent: VOX_SAMPLE_AGENT_LIVE }).address.lines.includes(line), `${l}: the live flag → the sample-agent line shows`);
       // The copy types no fact: no figure, no header, no field, no method, no port.
       // Mutant: the field typed as a field in a note is still caught (the English-word exemption is narrow).
       {
@@ -239,8 +441,8 @@ async function main() {
         }
       }
     }
-    assert.equal(VOX_MESSAGES.fr.Vox.agentTips.address.sampleAgent, "l'agent d'exemple ne vérifie pas la signature ; le vôtre doit le faire", "fr: VP's words verbatim");
-    assert.equal(VOX_MESSAGES.en.Vox.agentTips.address.sampleAgent, "the sample agent doesn't verify the signature; yours must", "en: VP's words verbatim");
+    assert.equal(VOX_MESSAGES.fr.Vox.agentTips.address.sampleAgent, "L'agent d'exemple ne vérifie pas la signature ; le vôtre doit le faire.", "fr: VP's words verbatim");
+    assert.equal(VOX_MESSAGES.en.Vox.agentTips.address.sampleAgent, "The sample agent doesn't verify the signature; yours must.", "en: VP's words verbatim");
     // Change a fact → the text changes (and the old value is gone).
     const mutated: AgentTipFacts = {
       ...agentTipFacts,
@@ -261,7 +463,7 @@ async function main() {
     }
     assert.ok(!after.includes(voxHelpFacts.header) && !agentTipFacts.ports.some((p) => new RegExp(`(?<!\\d)${p}(?!\\d)`).test(after)), "the old header and ports are gone");
   }
-  console.log("  ✓ notes: every fact shows, a changed fact changes the text, the copy types none; sample-agent line off by default");
+  console.log("  ✓ notes: every fact shows, a changed fact changes the text, the copy types none; sample-agent line on with the live flag");
 
   // ── 5. Wiring ────────────────────────────────────────────────────────────
   {
@@ -272,9 +474,9 @@ async function main() {
       assert.ok(wizard.includes('data-infotip-button="address"') && wizard.includes('data-infotip-button="role"'), `${l}: step 1 carries the address + role « i »`);
       const help = wizard.match(/<p class="vx-wizard__intro" data-wizard-help="true">[\s\S]*?<\/p>/)?.[0] ?? "";
       assert.ok(help.includes(esc(W.helpQuestion)) && help.includes(`href="${voxHref(l, "start")}"`) && help.includes(esc(W.helpLink)), `${l}: « Besoin d'aide » + the start link under the intro`);
-      assert.ok(!wizard.includes("data-sample-agent-slot"), `${l}: no sample-agent control yet (Task C)`);
-      const withSlot = wrap(l, h(AgentWizard, { locale: l, numbersOpen: false, allowedPorts: voxHelpFacts.ports, resume: null, supportEmail: null, supportUrl: null, voiceChoice: null, tips, sampleAgent: h("span", null, "mock") }));
-      assert.ok(withSlot.includes('data-sample-agent-slot="true"'), `${l}: Task C's slot renders what it is given`);
+      assert.ok(!wizard.includes("data-sample-agent-slot"), `${l}: no sampleAgent prop → no sample-agent control`);
+      const withSlot = wrap(l, h(AgentWizard, { locale: l, numbersOpen: false, allowedPorts: voxHelpFacts.ports, resume: null, supportEmail: null, supportUrl: null, voiceChoice: null, tips, sampleAgent: VOX_SAMPLE_AGENT_LIVE }));
+      assert.ok(withSlot.includes('data-sample-agent-slot="true"') && withSlot.includes(`>${esc(W.sampleAgentUse)}</button>`), `${l}: the live flag → the sample button in Task C's slot`);
       const without = wrap(l, h(AgentWizard, { locale: l, numbersOpen: false, allowedPorts: voxHelpFacts.ports, resume: null, supportEmail: null, supportUrl: null, voiceChoice: null }));
       assert.ok(!without.includes("data-infotip"), `${l}: no tips prop → no « i » (control)`);
 
@@ -282,6 +484,7 @@ async function main() {
       const docs = nav.match(/<a[^>]*data-docs="true"[^>]*>[^<]*<\/a>/)?.[0] ?? "";
       assert.ok(docs.includes(`href="${voxHref(l, "help")}"`) && docs.includes(`>${esc(VOX_MESSAGES[l].Vox.account.nav.docs)}</a>`), `${l}: « Documentation » → /aide`);
       assert.doesNotMatch(docs, /aria-current/, `${l}: never the current section`);
+      assert.doesNotMatch(docs, /class=/, `${l}: « Documentation » carries no class of its own: styled as any non-current row`);
 
       const aide = wrap(l, h(HelpContent, { locale: l, supportEmail: null, supportUrl: null }));
       assert.match(aide, /<h3 id="modes"/, `${l}: /aide has the #modes anchor the role note links to`);
@@ -289,13 +492,17 @@ async function main() {
       const dl = aide.match(/<a[^>]*data-contract-download="true"[^>]*>[^<]*<\/a>/)?.[0] ?? "";
       assert.ok(dl.includes(`href="${voxHref(l, "help")}/${HELP_CONTRACT_SEGMENT}"`) && dl.includes(`download="${HELP_CONTRACT_FILENAME}"`), `${l}: « Télécharger le contrat » → the OpenAPI route`);
     }
+    {
+      const css = readFileSync(path.join(ROOT, "app/vox-site/vox.css"), "utf8");
+      assert.ok(!css.includes(".vx-accnav__docs a {"), "no colour override on the Documentation row (it reads as the other rows)");
+    }
     const render = readFileSync(path.join(ROOT, "app/vox-site/[locale]/compte/render.tsx"), "utf8");
     assert.equal(render.match(/tips=\{voxAgentTips\(l, \{ sampleAgent: VOX_SAMPLE_AGENT_LIVE \}\)\}/g)?.length, 2, "render.tsx hands the notes (sample line = the code constant) to the wizard AND the editor");
     const editor = readFileSync(path.join(ROOT, "components/vox/AgentEditor.tsx"), "utf8");
     assert.match(editor, /const tip = canWrite \? tips : undefined;/, "the editor's « i » only where it can write (write off → zero controls)");
     for (const k of ["address", "role", "secret"]) assert.ok(editor.includes(`<InfoTip content={tip.${k}} topic="${k}" />`), `the editor carries the ${k} note`);
   }
-  console.log("  ✓ wiring: wizard step 1 + help link + Task C slot, editor (write only), AccountNav « Documentation », /aide anchors + download");
+  console.log("  ✓ wiring: wizard step 1 + help link + Task C button, editor (write only), AccountNav « Documentation », /aide anchors + download");
 
   // ── 6. The OpenAPI document and its route ────────────────────────────────
   {
@@ -317,6 +524,9 @@ async function main() {
       assert.deepEqual(doc.servers.map((s) => Number(new URL(s.url).port || 443)), [...f.ports], "one server per allowed port");
       assert.equal(doc["x-tamara-user-agent"], f.userAgent, "the User-Agent");
       assert.deepEqual(doc["x-tamara-modes"], [...f.modes], "the modes");
+      // M1 (VP 14/12): the holding line is the voice role's only, and a subset of the modes.
+      assert.deepEqual(doc["x-tamara-hold-modes"], [...f.holdModes], "the holding line's modes");
+      assert.ok(doc["x-tamara-hold-modes"].every((m) => (doc["x-tamara-modes"] as readonly string[]).includes(m)), "the hold modes are modes");
       return doc;
     };
     const today = pin(voxHelpFacts, REQUEST_METHOD);
@@ -332,6 +542,9 @@ async function main() {
     assert.match(res.headers.get("content-type") ?? "", /^application\/json/, "JSON");
     assert.equal(res.headers.get("content-disposition"), `attachment; filename="${HELP_CONTRACT_FILENAME}"`, "downloaded as openapi.json");
     assert.deepEqual(JSON.parse(await res.text()), JSON.parse(JSON.stringify(voxOpenApi())), "the body is the facts' document");
+    // M7 (VP 14/12): the route serves the locale's words: /en's `language` description is the English one.
+    const en = await contractRoute(new Request("http://vox.localhost/en/aide/contrat"), { params: Promise.resolve({ locale: "en" }) });
+    assert.deepEqual(JSON.parse(await en.text()), JSON.parse(JSON.stringify(voxOpenApi(undefined, undefined, "en"))), "/en: the English document");
     const he = await contractRoute(new Request("http://vox.localhost/he/aide/contrat"), { params: Promise.resolve({ locale: "he" }) });
     assert.equal(he.status, 404, "vox has no he → 404");
     setRequestHeaders({ [SITE_HEADER]: "reception" });
@@ -342,7 +555,7 @@ async function main() {
 
   // ── 7. /aide/demarrer: Path 2 + failures now, Path 1 behind the constant, numbers per state ──
   {
-    assert.equal(VOX_SAMPLE_AGENT_LIVE, false, "the sample agent is not live yet (Task C flips the constant)");
+    assert.equal(VOX_SAMPLE_AGENT_LIVE, true, "the sample agent is live (Task C's wizard button flipped the constant)");
     const page = readFileSync(path.join(ROOT, "app/vox-site/[locale]/aide/demarrer/page.tsx"), "utf8");
     assert.match(page, /const sampleAgent = VOX_SAMPLE_AGENT_LIVE;/, "the page reads the code constant (no env)");
     assert.match(page, /connectorNumbersOpen\(false\)/, "the page reads the wizard's number rule, signed out (not an admin)");
@@ -351,19 +564,34 @@ async function main() {
     }
     for (const l of VOX_LOCALES) {
       const G = VOX_MESSAGES[l].Vox.start.guide;
-      const render = (o: { numbersOpen: boolean; sampleAgent: boolean; facts?: typeof voxHelpFacts }) => wrap(l, h(StartGuide, { locale: l, firstN: 2, ...o }));
+      // micTest: the page's VOX_MIC_TEST reading; "on" as prod unless a render says otherwise (C7).
+      const render = (o: { numbersOpen: boolean; sampleAgent: boolean; facts?: typeof voxHelpFacts; micTest?: boolean }) => wrap(l, h(StartGuide, { locale: l, firstN: 2, micTest: true, ...o }));
       const off = render({ numbersOpen: false, sampleAgent: false });
       assert.ok(!off.includes('data-start-path="1"') && !off.includes(esc(G.path1.note)), `${l}: Path 1 absent while the constant is off`);
       assert.ok(off.includes('data-start-path="2"') && off.includes("data-start-fail"), `${l}: Path 2 + the failure block ship now`);
       const on = render({ numbersOpen: false, sampleAgent: true });
       assert.ok(on.includes('data-start-path="1"') && on.includes(esc(G.path1.note)), `${l}: Path 1 renders with the constant on`);
+      const live = render({ numbersOpen: false, sampleAgent: VOX_SAMPLE_AGENT_LIVE });
+      assert.ok(live.includes('data-start-path="1"') && live.includes(`>${esc(G.path1.label)}<`) && live.includes(`>${esc(G.path2.label)}<`), `${l}: today's constant → Path 1 + « ${G.path1.label} » / « ${G.path2.label} »`);
+      assert.equal(startGuideLede(l, VOX_SAMPLE_AGENT_LIVE), G.lede, `${l}: today's constant → the two-path lede`);
       // Numbers: closed / open, in BOTH paths.
       const open = render({ numbersOpen: true, sampleAgent: true });
       assert.equal((on.match(new RegExp(esc(G.numbers.closed).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")) ?? []).length, 2, `${l}: numbers closed → the closed sentence in both paths`);
       assert.ok(!on.includes(esc(G.numbers.open)), `${l}: closed → never « take a number »`);
       assert.equal((open.match(new RegExp(esc(G.numbers.open).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")) ?? []).length, 2, `${l}: numbers open → the open sentence in both paths`);
       assert.ok(!open.includes(esc(G.numbers.closed)), `${l}: open → never « open soon »`);
-      assert.ok(off.includes(esc(`${G.path2.s6} ${G.numbers.closed}`)), `${l}: Path 2 step 6 = the voice + mic sentence, then the number sentence`);
+      assert.ok(off.includes(esc(`${G.path2.s6Mic} ${G.numbers.closed}`)), `${l}: mic on → Path 2 step 6 = the voice + mic sentence, then the number sentence`);
+      // C7 (VP 14/12): Path 1's mic step only with the mic test on; the <ol> renumbers (3 items, the number last).
+      const path1 = (html: string) => /data-start-path="1"[\s\S]*?<\/ol>/.exec(html)?.[0] ?? "";
+      const path1Items = (html: string) => (path1(html).match(/<li\b/g) ?? []).length;
+      const micLabel = VOX_MESSAGES[l].Vox.account.voiceStyle.mic.idle;
+      const micOff = render({ numbersOpen: false, sampleAgent: true, micTest: false });
+      assert.ok(micOff.includes(esc(`${G.path2.s6} ${G.numbers.closed}`)) && !micOff.includes(esc(G.path2.s6Mic)), `${l}: mic off → Path 2 step 6 = the voice sentence alone (no mic clause), then the number sentence`);
+      assert.equal(path1Items(on), 4, `${l}: mic on → Path 1 has its four steps`);
+      assert.ok(path1(on).includes(esc(micLabel)), `${l}: mic on → the mic step`);
+      assert.equal(path1Items(micOff), 3, `${l}: mic unset → three steps, no gap in the list`);
+      assert.ok(path1(micOff) !== "" && !path1(micOff).includes(esc(micLabel)), `${l}: mic unset → the mic button's label is nowhere on Path 1`);
+      assert.match(readFileSync(path.join(ROOT, "app/vox-site/[locale]/aide/demarrer/page.tsx"), "utf8"), /micTest=\{voxMicTestEnabled\(\)\}/, "the page reads the mic route's own reader");
       // Quoted UI labels = the UI's own strings.
       const ui = startUiLabels(l);
       const V = VOX_MESSAGES[l].Vox;

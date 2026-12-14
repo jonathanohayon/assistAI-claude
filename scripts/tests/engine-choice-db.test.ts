@@ -91,7 +91,8 @@ const e164 = (n: number) => `+1555${(8100000 + n).toString()}`;
 const HOOK = "https://bot.example.com/hook";
 
 type Display = { supplier: string; name: string; version: string; known: boolean; raw: string };
-type Entry = { engineTag: string; voices: Array<{ id: string }>; equivalentOf: Record<string, string | null>; served?: Display };
+// #666: the browser's view names every voice by its SLUG (voices, equivalentOf keys / values, profile.voiceId).
+type Entry = { engineTag: string; voices: Array<{ slug: string; label: string }>; equivalentOf: Record<string, string | null>; served?: Display };
 type View = {
   profile: { voiceId: string; language?: { preferred: string } } | null;
   engineTag: string | null;
@@ -117,7 +118,11 @@ async function main() {
   const { getConnectorVoice, voxConnectorVoice, SAVE_LIMIT } = await import("../../lib/voice/connector-voice-save");
   const { optionKeyFor } = await import("../../lib/voice/engine-choice");
   const { resetUnknownModelMemo, UNKNOWN_MODEL_EVENT } = await import("../../lib/voice/unknown-model-event");
-  const { catalogueIdFor, catalogueVoice } = await import("../../lib/voice/catalogue");
+  const { catalogueIdFor, catalogueVoice: catalogueVoiceById } = await import("../../lib/voice/catalogue");
+  const { catalogueIdOfSlug, voiceSlug } = await import("../../lib/voice/voice-label");
+  // The browser sends and receives slugs (#666): the catalogue is read here by the slug's id.
+  const idOf = (slug: string) => catalogueIdOfSlug(slug) ?? slug;
+  const catalogueVoice = (slugOrId: string) => catalogueVoiceById(idOf(slugOrId));
   const { workerSpeaks } = await import("./fixtures/connector-voice-engine/worker-oracle");
   const { DEFAULT_GROK_VOICE_MODEL, MODEL_DISPLAY, offeredModels } = await import("tamara-voice/catalogue");
   const { REALTIME_PROVIDER_MODEL } = await import("../../lib/realtime-provider");
@@ -339,7 +344,8 @@ async function main() {
   // ── C. engineOption xai + fr + a Grok voice → xai; then auto ───────────
   let v = on.o1;
   const xFr = v.byOption![XAI_KEY].byLanguage.fr;
-  const storedId = catalogueIdFor("openai", "marin")!;
+  // The stored voice as the browser's view keys it: its slug (« liat »).
+  const storedId = voiceSlug(catalogueIdFor("openai", "marin")!);
   const grokPick = xFr.equivalentOf[storedId]!;
   assert.ok(grokPick && catalogueVoice(grokPick)!.engine === "xai", "the screen's pre-selection: the equivalent Grok voice");
   let r = await patch(O, K.o1, { profile: { voiceId: grokPick, language: { preferred: "fr" } }, engineTag: xFr.engineTag, ifMatch: v.ifMatch, engineOption: XAI_KEY });
@@ -487,8 +493,9 @@ async function main() {
     const rowBefore = JSON.stringify(await stored(K.o2));
     const res = await handleVoiceTestSession(micReq({ voiceId: pick, language: { preferred: "fr" }, engineOption: XAI_KEY }), micDeps as never);
     assert.equal(res.status, 200, `mic token (${await res.clone().text()})`);
-    assert.deepEqual(minted.pop(), { voiceId: pick, language: { preferred: "fr" }, engineOption: XAI_KEY }, "the marker: the draft option, never engine / model");
-    const ms = await session({ connectorId: K.o2, profile: { voiceId: pick, language: { preferred: "fr" }, engineOption: XAI_KEY } });
+    // The mic route maps the slug to our id (#666): the marker carries our id.
+    assert.deepEqual(minted.pop(), { voiceId: idOf(pick), language: { preferred: "fr" }, engineOption: XAI_KEY }, "the marker: the draft option, never engine / model");
+    const ms = await session({ connectorId: K.o2, profile: { voiceId: idOf(pick), language: { preferred: "fr" }, engineOption: XAI_KEY } });
     assert.deepEqual([workerSpeaks(ms).engine, workerSpeaks(ms).voice], ["xai", catalogueVoice(pick)!.name], "the mic session runs on xai with that voice");
     // Draft "auto" → today's (an auto agent on an OpenAI account).
     const today = await session({ connectorId: K.o2, profile: { language: { preferred: "fr" } } });

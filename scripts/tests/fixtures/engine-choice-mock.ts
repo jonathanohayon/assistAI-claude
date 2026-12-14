@@ -1,7 +1,8 @@
 // M3 TEST FIXTURE (mock data, never shipped): an engine choice in the view's shape
 // (lib/voice/connector-voice-view.ts EngineChoiceView / byOption), with
 // tamara-voice v0.4.3's display names. Opaque keys as the server makes them.
-import type { ByOption, EngineChoice, EngineName, OptionLanguageEntry } from "../../../components/vox/engine-choice";
+import type { ByOption, EngineChoice, EngineName } from "../../../components/vox/engine-choice";
+import { slugEntry, type ConnectorVoiceView, type VoiceLanguageEntry } from "../../../lib/voice/connector-voice-view";
 
 export const OPT_A = "oa1a1a1a1a1a1";
 export const OPT_B = "ob1b1b1b1b1b1";
@@ -21,28 +22,29 @@ export const MOCK_ENGINE_CHOICE: EngineChoice = {
   ],
 };
 
-// Per option, today's byLanguage shape (our catalogue ids, opaque tags). Group A's voices carry a speed scale;
+// Per option, the SERVER's byLanguage shape (our catalogue ids, opaque tags); the browser's
+// (MOCK_BY_OPTION) is the same through the view's own slug projection (issue #666). Group A's voices carry a speed scale;
 // group B's carry none and speak fr / en only. equivalentOf pairs the two lists rank for rank.
 const A_VOICES = [
-  { id: "voice-101", number: 1, gender: "f" as const },
-  { id: "voice-102", number: 2, gender: "m" as const },
-  { id: "voice-104", number: 4, gender: "f" as const },
-  { id: "voice-103", number: 3, gender: "m" as const },
-  { id: "voice-112", number: 12, gender: "f" as const },
-  { id: "voice-113", number: 13, gender: "m" as const },
+  { id: "voice-101", gender: "f" as const },
+  { id: "voice-102", gender: "m" as const },
+  { id: "voice-104", gender: "f" as const },
+  { id: "voice-103", gender: "m" as const },
+  { id: "voice-112", gender: "f" as const },
+  { id: "voice-113", gender: "m" as const },
 ];
 const B_VOICES = [
-  { id: "voice-309", number: 9, gender: "f" as const },
-  { id: "voice-322", number: 22, gender: "m" as const },
-  { id: "voice-317", number: 17, gender: "f" as const },
-  { id: "voice-314", number: 14, gender: "m" as const },
-  { id: "voice-302", number: 2, gender: "f" as const },
-  { id: "voice-320", number: 20, gender: "m" as const },
+  { id: "voice-309", gender: "f" as const },
+  { id: "voice-322", gender: "m" as const },
+  { id: "voice-317", gender: "f" as const },
+  { id: "voice-314", gender: "m" as const },
+  { id: "voice-302", gender: "f" as const },
+  { id: "voice-320", gender: "m" as const },
 ];
 const pairs = A_VOICES.map((a, i) => [a.id, B_VOICES[i].id] as const);
 const SERVED_A: EngineName = { supplier: "OpenAI", name: "GPT Realtime", version: "2", known: true, raw: "gpt-realtime-2" };
 const SERVED_B: EngineName = { supplier: "xAI", name: "Grok Voice", version: "3.0", known: true, raw: "grok-voice-3.0" };
-function mockEntry(tag: string, list: typeof A_VOICES, withSpeed: boolean, toA: boolean, served: EngineName): OptionLanguageEntry {
+function mockEntry(tag: string, list: typeof A_VOICES, withSpeed: boolean, toA: boolean, served: EngineName): VoiceLanguageEntry {
   const equivalentOf: Record<string, string | null> = {};
   for (const [a, b] of pairs) {
     equivalentOf[a] = toA ? a : b;
@@ -58,12 +60,16 @@ function mockEntry(tag: string, list: typeof A_VOICES, withSpeed: boolean, toA: 
 }
 const A = () => mockEntry("tag-a1", A_VOICES, true, true, SERVED_A);
 const B = () => mockEntry("tag-b1", B_VOICES, false, false, SERVED_B);
-export const MOCK_BY_OPTION: ByOption = {
+export const MOCK_SERVER_BY_OPTION: NonNullable<ConnectorVoiceView["byOption"]> = {
   // « Comme le compte » on a Grok account: fr / en on xAI, he on OpenAI (the ENGINE × LANGUAGE fallback): the hint changes with the language.
   auto: { byLanguage: { fr: B(), en: B(), he: A() } },
   [OPT_A]: { byLanguage: { fr: A(), en: A(), he: A() } },
   [OPT_B]: { byLanguage: { fr: B(), en: B() } },
 };
+/** The browser's byOption: voices by slug (A: liat, noam, shani, adam, dana, david; B: ella, nils, romy, ilan, zoe, arthur). */
+export const MOCK_BY_OPTION: ByOption = Object.fromEntries(
+  Object.entries(MOCK_SERVER_BY_OPTION).map(([k, o]) => [k, { byLanguage: Object.fromEntries(Object.entries(o.byLanguage).map(([l, e]) => [l, slugEntry(e!)])) }]),
+);
 
 /** The legacy case: an explicit option (opt-b1) with a stored « he » it can't speak; calls fall back to SERVED_A today. */
 export const MOCK_LEGACY_CHOICE: EngineChoice = { ...MOCK_ENGINE_CHOICE, current: OPT_B, storedMismatch: { language: "he" as const, served: SERVED_A } };

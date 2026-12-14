@@ -33,7 +33,7 @@ export function ClaimNotice({
   const claimLine = claiming ? t("account.wizard.number.taking") : claimError ? t(`account.wizard.number.claim.${claimError}`) : "";
   return (
     <>
-      <p className={claimError ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-claim-error={claimError ?? ""}>
+      <p className={claimNoticeClass(claimError)} role="status" data-claim-error={claimError ?? ""}>
         {claimLine}
       </p>
       {claimError === "number_wrong_site" ? (
@@ -48,6 +48,17 @@ export function ClaimNotice({
       ) : null}
     </>
   );
+}
+
+/**
+ * The claim line's look (VP 14/12): a PLAN LIMIT (claimSeesPlan: no number on
+ * this plan / trial, no active plan) is a plan fact, said in ink, whether the
+ * server refused up front or the claim answered 409; every other refusal (a
+ * failed purchase, a taken number, …) keeps the error style.
+ */
+export function claimNoticeClass(claimError: ClaimRefusal | null): string {
+  if (!claimError) return "vx-editor__status";
+  return claimSeesPlan(claimError) ? "vx-editor__status vx-editor__status--plan" : "vx-editor__status vx-editor__status--error";
 }
 
 function WrongSiteWrite({ t, email, waUrl }: { t: ReturnType<typeof useTranslations<"Vox">>; email: string | null; waUrl: string | null }) {

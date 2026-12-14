@@ -78,12 +78,13 @@ async function main() {
   const { createConnector, patchConnector } = await import("../../lib/connectors/write");
   const { buildInboundConfig, DRY_INBOUND_EFFECTS } = await import("../../lib/agent/session-config/inbound");
   const { catalogueIdFor, catalogueVoice, engineVoices, equivalentVoice } = await import("../../lib/voice/catalogue");
+  const { catalogueIdOfSlug } = await import("../../lib/voice/voice-label");
   const { VOICE_SAMPLE_VERSION } = await import("../../lib/voice/samples");
   const { DEFAULT_ENGINE_LANGUAGES, engineSpeaks } = await import("../../lib/engine-languages");
   const { REALTIME_PROVIDER_MODEL, effectiveRealtimeProvider } = await import("../../lib/realtime-provider");
   const { noEngineOverrides } = await import("../../lib/engine-override");
   const { decideInboundEngine, NO_ENGINE_ALERT } = await import("../../lib/engine-override-load");
-  const { choiceEngineDeps, voiceChoiceFor, voiceChoiceOn, voiceChoiceEngineFailedAlertKey } = await import("../../lib/voice/choice-load");
+  const { choiceEngineDeps, receptionistListenRate, voiceChoiceFor, voiceChoiceOn, voiceChoiceEngineFailedAlertKey } = await import("../../lib/voice/choice-load");
   const { currentInboundVoice } = await import("../../lib/voice/store");
   const { getSetting } = await import("../../lib/settings");
   const { parseVoiceV2, voiceV1ToV2 } = await import("tamara-voice");
@@ -145,7 +146,9 @@ async function main() {
       }
       const m = /^\/api\/voice\/samples\/([^/]+)\/warm\/([a-z]+)\?v=/.exec(o.sampleUrl ?? "");
       assert.ok(m, `${label}: ${o.id} has a sample`);
-      const sampled = engine === "openai" ? catalogueIdFor("openai", m![1]) : catalogueVoice(m![1])?.id;
+      // The URL names the voice's SLUG (#666), never the store key.
+      assert.ok(!/^voice-/.test(m![1]) && !catalogueIdFor("openai", m![1]), `${label}: ${o.id}'s sample URL names the slug (${m![1]})`);
+      const sampled = catalogueIdOfSlug(m![1]);
       assert.equal(sampled, o.id, `${label}: ${o.id}'s sample is its own voice`);
       assert.equal(catalogueVoice(sampled!)!.engine, engine, `${label}: the sample's engine = the served engine`);
       assert.equal(m![2], lang, `${label}: the account's language`);
@@ -256,8 +259,13 @@ async function main() {
           // On the account's own engine the choice is today's, byte for byte.
           if (rule === accEngine && engine !== "openai+override") {
             const cfg = (await cfgOf(uid))!;
-            const today = await voiceChoiceOn(currentInboundVoice(cfg.voiceConfig, cfg), effectiveRealtimeProvider(cfg.realtimeProvider), cfg.primaryLanguage, false);
-            assert.equal(JSON.stringify(choice), JSON.stringify(today), `${label}: today's choice, byte-identical`);
+            const voice = currentInboundVoice(cfg.voiceConfig, cfg);
+            const accountEngine = effectiveRealtimeProvider(cfg.realtimeProvider);
+            const today = await voiceChoiceOn(voice, accountEngine, cfg.primaryLanguage, false);
+            // The receptionist's « Écouter » rate is the one addition (OpenAI-served only; absent elsewhere).
+            const { listenRate, ...rest } = choice as typeof choice & { listenRate?: unknown };
+            assert.equal(JSON.stringify(rest), JSON.stringify(today), `${label}: today's choice, byte-identical (but its « Écouter » rate)`);
+            assert.deepEqual(listenRate ?? null, receptionistListenRate(cfg, voice, accountEngine, false), `${label}: the « Écouter » rate = receptionistListenRate`);
           }
         }
         const ok = choiceEngine === spoken.engine && choiceEngine === rule && current && (wizard === "-" || wizard === choiceEngine);

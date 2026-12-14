@@ -21,6 +21,9 @@ import {
   type ExampleWords,
 } from "@/lib/tools/client-agent-help";
 
+import { voxT } from "./i18n";
+import type { VoxLocale } from "./locales";
+
 /**
  * When Tamara says the holding line if the agent has not answered yet: the
  * worker's src/stall-gate.ts:9 STALL_AFTER_MS = 1500 (used by
@@ -28,7 +31,7 @@ import {
  * lib/tools/client-agent-help.ts WORKER_STALL_MS. The test pins it to 1500.
  * The phrase's TEXT is fixed per call language (worker
  * src/agent-webhook.ts:44-46 STALL, main f347e59): it is not a setting. In
- * "lead" the line is skipped with no TTS engine (worker agent.ts:1758).
+ * "lead" the line is never played (VOX_HOLD_MODES below).
  */
 export const VOX_HOLD_MS = WORKER_STALL_MS;
 
@@ -44,6 +47,31 @@ export const VOX_HOLD_LINES = WORKER_HOLD_LINES;
  * lib/tools/client-agent-help.ts WORKER_APOLOGY_LINES, the worker's mirror.
  */
 export const VOX_APOLOGY_LINES = WORKER_APOLOGY_LINES;
+
+/**
+ * The holding line plays only when Tamara lends her voice (VP 14/12, M1): in
+ * "lead" the worker skips it (src/holding-line.ts holdingLineMode
+ * ("realtime") → "skip"; agent.ts:1870-1871). Published in the OpenAPI
+ * document as x-tamara-hold-modes.
+ */
+export const VOX_HOLD_MODES = ["voice"] as const;
+
+/**
+ * The language a Hebrew-speaking caller's requests carry; any other caller
+ * gets the account's primary language (worker src/caller-turn.ts:44-46
+ * callerLanguageOf, the one source for lead and voice). One of the request's
+ * languages (test-pinned).
+ */
+export const CALLER_HEBREW_LANGUAGE = "he";
+
+/**
+ * M7 (VP 14/12): the request's `language` field, in words. ONE source, read
+ * by /fonctionnement's contract table (sections.tsx) AND the OpenAPI
+ * document's language.description (aide/openapi.ts); a test pins both.
+ */
+export function voxLanguageFieldText(locale: VoxLocale): string {
+  return voxT(locale)("contract.fields.language.text", { hebrew: CALLER_HEBREW_LANGUAGE });
+}
 
 export const VOX_LIMITS = {
   /** Tamara says the holding line when the agent has not answered yet. */

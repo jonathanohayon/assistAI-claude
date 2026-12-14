@@ -31,7 +31,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
 import { DEFAULT_VOICE, type Voice } from "../../lib/voice/contract";
-import { DEFAULT_VOICE_ID } from "../../lib/voice/public";
+import { DEFAULT_VOICE_ID } from "../../lib/voice/stored-defaults";
 import {
   readStoredVoice,
   readStoredVoiceCore,

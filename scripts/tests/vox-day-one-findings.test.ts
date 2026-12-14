@@ -181,6 +181,8 @@ async function main() {
       const failed = conn({ name: "echoue", numberE164: null, lastTestAt: AT, lastTestOk: false });
       const page = pageOf([untested, passed, failed], { ok: false, reason: "trial_limit" }, true);
       const html = async (id: string) => wrap(l, await renderWizardPage(l, accountDeps(page), id));
+      // Direction C (13/12): the done marker is the drawn check glyph (DrawnCheck), no longer a "✓" character.
+      const CHECK = "data-vx-check";
       for (const [agent, done] of [
         [untested, false],
         [failed, false],
@@ -188,13 +190,13 @@ async function main() {
       ] as const) {
         const items = stepItems(await html(agent.id));
         const [details, test, number] = items;
-        assert.ok(details.includes("✓") && details.includes("data-done"), `${l}: « ${W.steps.details} » is done`);
+        assert.ok(details.includes(CHECK) && details.includes("data-done"), `${l}: « ${W.steps.details} » is done`);
         assert.ok(number.includes('aria-current="step"'), `${l}: the number step is current`);
         if (done) {
-          assert.ok(test.includes("✓") && test.includes("data-done") && text(test).includes(W.stepDone), `${l}: a stored pass → « ${W.steps.test} » done`);
+          assert.ok(test.includes(CHECK) && test.includes("data-done") && text(test).includes(W.stepDone), `${l}: a stored pass → « ${W.steps.test} » done`);
           assert.ok(!text(test).includes(W.stepNotDone), `${l}: a stored pass → no "not done"`);
         } else {
-          assert.ok(!test.includes("✓") && !test.includes("data-done"), `${l}: ${agent.name}: no false check on « ${W.steps.test} »`);
+          assert.ok(!test.includes(CHECK) && !test.includes("data-done"), `${l}: ${agent.name}: no false check on « ${W.steps.test} »`);
           assert.ok(text(test).includes(`${W.steps.test} (${W.stepNotDone})`), `${l}: ${agent.name}: « ${W.steps.test} (${W.stepNotDone}) »`);
           assert.ok(!text(test).includes(`(${W.stepDone})`), `${l}: ${agent.name}: never read as done`);
         }
@@ -396,8 +398,9 @@ async function main() {
       const line = numberCountryLine(l, countries, prefixes);
       return line ? (l === "fr" ? fr : en)(line.key, line.values) : null;
     };
-    assert.equal(say("fr"), "Un numéro israélien (+972) vous sera attribué.");
-    assert.equal(say("en"), "An Israeli number (+972) will be assigned to you.");
+    // VP 14/12: the sentence invites a pick from the list (said only where the list is shown, numbers open).
+    assert.equal(say("fr"), "Choisissez un numéro israélien (+972) parmi ceux proposés.");
+    assert.equal(say("en"), "Pick an Israeli number (+972) from the ones offered.");
     // Several countries: all of them, named per locale.
     assert.equal(say("fr", ["IL", "FR"], { IL: "+972", FR: "+33" }), "Votre numéro sera pris dans l'un de ces pays : Israël (+972) ou France (+33).");
     assert.equal(say("en", ["IL", "FR"], { IL: "+972", FR: "+33" }), "Your number will be taken in one of these countries: Israel (+972) or France (+33).");
@@ -411,7 +414,9 @@ async function main() {
       const sentence = say(l)!;
       const at = text(open).indexOf(sentence);
       assert.ok(at >= 0 && open.includes("data-number-country"), `${l}: « ${sentence} » on the number step`);
-      assert.ok(at < text(open).indexOf(VOX_MESSAGES[l].Vox.account.wizard.number.offer), `${l}: said before the offer`);
+      // No number proposed yet in this static render: the list's label is hidden (VP 14/12), so the order is read against the list panel.
+      const split = open.indexOf('data-wizard-split="number"');
+      assert.ok(split > 0 && open.indexOf("data-number-country") < split, `${l}: said before the offer (the list panel)`);
       const closed = wrap(l, h(AgentWizard, { ...props, numbersOpen: false }));
       assert.ok(!closed.includes("data-number-country"), `${l}: numbers closed → no country sentence`);
     }

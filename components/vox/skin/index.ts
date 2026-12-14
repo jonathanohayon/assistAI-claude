@@ -11,8 +11,9 @@
 // A replacement keeps the props and the accessible content of the current
 // one (its tests pin them) and stays a server component unless it needs
 // motion; motion honours prefers-reduced-motion.
-// J1: the promise-first hero (F4). The V2 hero stays in ../Hero (swap back = this line).
-export { Hero } from "../PromiseHero";
+// Direction C (13/12, board « Accueil C »): the try-first hero. J1's promise
+// hero stays in ../PromiseHero, V2's in ../Hero (swap back = this line).
+export { Hero } from "../HomeHero";
 export { LimitRule } from "../LimitRule";
 export { SignalPath } from "../SignalPath";
 export { Wordmark } from "../Wordmark";

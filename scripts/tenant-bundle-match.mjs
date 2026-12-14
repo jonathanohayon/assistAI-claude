@@ -7,6 +7,7 @@
 //     prompt, which the server sets on the session (lib/demo-session.ts).
 // Also run on the public pages by scripts/check-public-bundle.mjs.
 // Pure, so scripts/tests/tenant-bundle-match.test.ts can probe it.
+import SUPPLIER_VOICES from "../lib/voice/supplier-voices.json" with { type: "json" };
 
 // Every company behind the product (package.json dependencies, env var
 // prefixes in lib/): voice engines, telephony, media, hosting, scraping.
@@ -75,6 +76,65 @@ export const ADMIN_ONLY_MARKERS = [
   "ouvert aux clients",
   "Dernier changement",
 ];
+// The engines' REAL voice names (OpenAI / Gemini / Grok), read from the
+// catalogue's one list (lib/voice/supplier-voices.json), not typed: a page that
+// ships "marin" ships the supplier. Many are ordinary words (echo, sage, verse,
+// ash, eve, leo, rex, sal…), so they match ONLY as a JS STRING LITERAL, exact
+// case, the whole literal: "marin" / 'marin' / `marin` — never loose in prose.
+// Applies to every scan that uses hits(): tenant, public and vox.
+export const SUPPLIER_VOICE_NAMES = [...new Set(Object.entries(SUPPLIER_VOICES).filter(([k]) => !k.startsWith("_")).flatMap(([, rows]) => rows.map((r) => r[0])))];
+// NAMED exemptions to the voice-name rule: NONE. The temporary ones of issue
+// #666 (https://github.com/jonathanohayon/assistAI-claude/issues/666: three
+// minified chunk snippets, four server-payload spots) are gone: the browser
+// gets every voice by its name slug, end to end. PINNED at zero: the list
+// can't grow (scripts/tests/tenant-bundle-match.test.ts counts it, and its
+// mutants check what an entry would have to be). Kinds, should one ever be
+// argued for again:
+//   - "chunk": a minified JS chunk carries EXACTLY `literal` (the whole
+//     snippet, its context included, never a bare name); a voice-name hit
+//     strictly inside that snippet is not reported. Any other literal of the
+//     same name still is.
+//   - "payload": a supplier voice name in a page's server payload (inline or
+//     fetched); while one is listed, voice names there are let through
+//     (payloadVoiceNamesExempt). No `literal`.
+/** @type {Array<{ kind: string; source: string; literal?: string; at?: string; reason: string; issue: string }>} */
+export const VOICE_NAME_EXEMPTIONS = [];
+
+/**
+ * An exemption list's problems (empty = fine): each entry has a reason and
+ * names #666; a "chunk" entry's literal is a snippet WITH context (never a
+ * bare quoted name) that holds at least one supplier voice literal; a
+ * "payload" entry exempts nothing (no literal).
+ */
+export function exemptionProblems(list, names = SUPPLIER_VOICE_NAMES) {
+  const out = [];
+  const voiceLit = new RegExp(`(["'\`])(?:${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})\\1`);
+  for (const [i, e] of list.entries()) {
+    const at = `entry ${i} (${e.source ?? "?"})`;
+    if (!e.reason || !String(e.reason).trim()) out.push(`${at}: no reason`);
+    if (!/#666\b/.test(String(e.issue ?? ""))) out.push(`${at}: does not name #666`);
+    if (e.kind === "chunk") {
+      const lit = String(e.literal ?? "");
+      if (/^\s*(["'`])[^"'`]*\1\s*$/.test(lit) || /^[A-Za-z]+$/.test(lit)) out.push(`${at}: widened to a bare name (${lit})`);
+      else if (!voiceLit.test(lit)) out.push(`${at}: its literal holds no supplier voice name`);
+    } else if (e.kind === "payload") {
+      if ("literal" in e) out.push(`${at}: a payload entry exempts nothing (no literal)`);
+      if ("at" in e && (!/[{:]/.test(String(e.at)) || voiceLit.test(String(e.at)) || new RegExp(`\\b(?:${names.join("|")})\\b`).test(String(e.at)))) out.push(`${at}: its location is not a JSON key path (${e.at})`);
+    } else out.push(`${at}: unknown kind ${e.kind}`);
+  }
+  return out;
+}
+
+/** Whether [index, index + length) sits inside an occurrence of an exempted chunk literal. */
+const exempted = (text, index, length) =>
+  VOICE_NAME_EXEMPTIONS.some((e) => {
+    if (e.kind !== "chunk") return false;
+    for (let p = text.indexOf(e.literal); p >= 0; p = text.indexOf(e.literal, p + 1)) {
+      if (p <= index && index + length <= p + e.literal.length) return true;
+    }
+    return false;
+  });
+
 // Supplier names that are the start of an ordinary word get a guard:
 // recharts ships "cartesian" in every chart chunk.
 export const SUPPLIER_GUARDS = { cartesia: "(?!n)" };
@@ -125,8 +185,91 @@ export const inBase64UrlRun = (text, index, length) => {
     (run.match(/[0-9]/g) ?? []).length >= 3
   );
 };
-export const hits = (text) => {
+const VOICE_LITERAL = new RegExp(`(["'\`])(${SUPPLIER_VOICE_NAMES.map(escapeRe).join("|")})\\1`, "g");
+
+// ── The page's RSC payload (issue #666) ───────────────────────────────────
+// A page's HTML carries its server payload INLINE, as JS string literals:
+// self.__next_f.push([1,"…"]). Inside them every quote is escaped (\"marin\")
+// and any character may be (\u0065), so a match on the raw HTML misses a
+// voice-name literal, or a word spelled with an escape. inlinePayload()
+// decodes those strings (JSON.parse of each literal) and hits() also matches
+// the decoded text, reported under "payload <key>". A client navigation
+// fetches the same payload as text/x-component (a request with the RSC
+// header): the scans fetch it once per page and match it with rscHits().
+const PUSH = /self\.__next_f\.push\(\[\s*\d+\s*,\s*("(?:[^"\\]|\\.)*")\s*\]\)/g;
+/** The decoded strings of every inline payload push in `html`, joined by "\n" ("" when none). */
+export function inlinePayload(html) {
+  if (!html.includes("__next_f")) return "";
+  const out = [];
+  for (const m of html.matchAll(PUSH)) {
+    try {
+      out.push(JSON.parse(m[1]));
+    } catch {
+      // A literal JSON cannot read: kept raw, so its words are still matched.
+      out.push(m[1]);
+    }
+  }
+  return out.join("\n");
+}
+/**
+ * Whether a supplier VOICE NAME inside a server payload (inline or fetched)
+ * is let through: only while VOICE_NAME_EXEMPTIONS still holds a "payload"
+ * entry (issue #666, temporary). Every other rule (supplier words, model ids,
+ * tool names, instruction markers) always applies to the payload. With no
+ * payload entry left, a voice name there is a hit like anywhere else.
+ */
+export const payloadVoiceNamesExempt = (list = VOICE_NAME_EXEMPTIONS) => list.some((e) => e.kind === "payload");
+const payloadOnly = (h, prefix, exempt) => {
   const out = new Map();
+  for (const [k, ctx] of h) {
+    if (exempt && k.startsWith("voice name ")) continue;
+    out.set(`${prefix}${k}`, ctx);
+  }
+  return out;
+};
+/** hits() of a fetched RSC payload (text/x-component), keys prefixed "rsc "; voice names per payloadVoiceNamesExempt. */
+export const rscHits = (text, { exempt = payloadVoiceNamesExempt() } = {}) => payloadOnly(baseHits(text), "rsc ", exempt);
+/** hits() of the decoded inline payload of `html`, keys prefixed "payload ". */
+export const inlinePayloadHits = (html, { exempt = payloadVoiceNamesExempt() } = {}) => {
+  const decoded = inlinePayload(html);
+  return decoded ? payloadOnly(baseHits(decoded), "payload ", exempt) : new Map();
+};
+
+/**
+ * Every match in `text`; a page's HTML is ALSO matched through its decoded
+ * inline payload (inlinePayloadHits), so every scan that calls hits() on a
+ * page (tenant, public, the gate's public-pages-check) reads it.
+ */
+export const hits = (text) => {
+  const out = baseHits(text);
+  for (const [k, ctx] of inlinePayloadHits(text)) out.set(k, ctx);
+  return out;
+};
+// The same names used as an OBJECT KEY (issue #666: a client table keyed by
+// supplier voice names, `{marin:"f",cedar:"m"}`, minifies to unquoted keys the
+// literal rule never sees): exact case, the whole name, right after `{` or `,`
+// and right before `:`. A quoted key ("marin":) is the literal rule's. Prose
+// ("marin: a breeze") has neither `{` nor `,` before it: never a hit.
+// One exception (VP 14/12): a key whose VALUE is a 0x hex literal is a COLOUR, not a voice table:
+// d3-color's CSS named-colour table (node_modules/d3-color/src/color.js `named`, shipped through
+// recharts → victory-vendor/d3-color: `…chocolate:0xd2691e,coral:0xff7f50,cornflowerblue:…`).
+// A voice table's values are never 0x literals ({coral:"f"} stays a hit).
+const VOICE_KEY = new RegExp(`[{,]\\s*(${SUPPLIER_VOICE_NAMES.map(escapeRe).join("|")})\\s*:(?!\\s*0x[0-9a-fA-F]+\\b)`, "g");
+const baseHits = (text) => {
+  const out = new Map();
+  for (const m of text.matchAll(VOICE_KEY)) {
+    const ctx = text.slice(Math.max(0, m.index - 30), m.index + m[0].length + 30).replace(/\s+/g, " ");
+    const key = `voice name key ${m[1]}`;
+    if (!out.has(key)) out.set(key, []);
+    if (out.get(key).length < 3) out.get(key).push(ctx);
+  }
+  for (const m of text.matchAll(VOICE_LITERAL)) {
+    if (exempted(text, m.index, m[0].length)) continue;
+    const ctx = text.slice(Math.max(0, m.index - 30), m.index + m[0].length + 30).replace(/\s+/g, " ");
+    const key = `voice name ${m[0]}`;
+    if (!out.has(key)) out.set(key, []);
+    if (out.get(key).length < 3) out.get(key).push(ctx);
+  }
   for (const m of text.matchAll(PATTERN)) {
     if (inBase64Run(text, m.index, m[0].length)) continue;
     if (inBase64UrlRun(text, m.index, m[0].length)) continue;

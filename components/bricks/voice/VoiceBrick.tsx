@@ -28,10 +28,10 @@ import { useVoiceSample } from "./use-voice-samples";
 import { markSampleMissing } from "./voice-samples-store";
 import { AdminBadge } from "@/app/[locale]/dashboard/config/shared-ui";
 import { useVoiceLabel } from "@/lib/use-voice-label";
+import { voiceSlug } from "@/lib/voice/voice-label";
 import {
   STYLE_SELECTOR_TENANT_VISIBLE,
-  VOICE_GENDER,
-  VOICE_IDS,
+  VOICE_SLUGS,
   VOICE_PACES as PACES,
   VOICE_STYLES,
   mergeClientVoice,
@@ -49,9 +49,11 @@ import {
   patienceToScreen,
   choiceVoices,
   hasDescriptor,
+  listenPlaybackRate,
   paceFill,
   paceNotch,
   paceResettable,
+  genderOf,
   pickerVoices,
   screenToPatience,
   selectedChoice,
@@ -87,7 +89,7 @@ export interface VoiceBrickProps {
   isAdmin: boolean;
   /** Admin acting on a tenant: that tenant's developer mode. */
   asUserId?: string | null;
-  /** Voices offered (default: all). */
+  /** Voices offered, by slug (default: all). */
   availableVoices?: readonly string[];
   /**
    * A quiet link to the screen's Live Test panel, for layouts where it isn't
@@ -127,7 +129,7 @@ export function VoiceBrick({
   onChange,
   isAdmin,
   asUserId,
-  availableVoices = VOICE_IDS,
+  availableVoices = VOICE_SLUGS,
   liveTestLink,
   sampleUrl,
   primaryLanguage,
@@ -155,17 +157,20 @@ export function VoiceBrick({
 
   const styleVisible = isAdmin || STYLE_SELECTOR_TENANT_VISIBLE;
 
-  // Choice mode: the voice name as served, to send back when the customer
+  // Choice mode: the voice as served (its slug), to send back when the customer
   // re-picks the voice the calls already use (no change, nothing to save).
+  // The page knows every voice by its slug (#666); the server maps it back.
   const servedName = useRef(value.voiceId);
   useEffect(() => {
-    if (choice && !choice.options.some((o) => o.id === value.voiceId)) servedName.current = value.voiceId;
+    if (choice && !choice.options.some((o) => voiceSlug(o.id) === value.voiceId)) servedName.current = value.voiceId;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when a new choice is served
   }, [choice]);
   const chosen = choice ? selectedChoice(choice, value.voiceId) : null;
   const sample = choice
     ? (choice.options.find((o) => o.id === chosen)?.sampleUrl ?? null)
     : sampleFor(value.voiceId, value.style);
+  // The call's tempo for the pace on screen (server-computed; 1 when the call has no numeric speed or no choice).
+  const rate = listenPlaybackRate(choice, value);
 
   return (
     <div className="flex flex-col gap-5">
@@ -174,7 +179,7 @@ export function VoiceBrick({
         <ChoicePicker
           choice={choice}
           value={chosen}
-          onPick={(id) => apply({ voiceId: id === choice.current ? servedName.current : id })}
+          onPick={(id) => apply({ voiceId: id === choice.current ? servedName.current : voiceSlug(id) })}
         />
       ) : (
         <VoicePicker
@@ -198,7 +203,7 @@ export function VoiceBrick({
       {/* Pace (V9b): level 1, the same on every engine. */}
       {showPace && <PaceSlider value={value} onPace={(pace) => apply({ pace })} />}
 
-      <TestActions sample={sample} liveTestLink={liveTestLink} />
+      <TestActions sample={sample} rate={rate} liveTestLink={liveTestLink} />
 
       {error && (
         <p role="alert" className="text-xs font-semibold text-[#b91c1c]">
@@ -291,14 +296,16 @@ export function VoiceBrick({
 
 interface PickerItem {
   id: string;
+  /** The card's stable data-id: the voice's name slug (lib/voice/voice-label.ts voiceSlug), never an id or a supplier name. */
+  slug: string;
   gender: "f" | "m";
-  /** First line: the descriptor, or "Voice N" when there is none. */
+  /** First line: the descriptor, or the voice's name when there is none. */
   title: string;
-  /** Second line: "Voice N · gender", or the gender alone. */
+  /** Second line: "Liat · female", or the gender alone. */
   sub: string;
 }
 
-/** Today's list (outbound agents, previews): voices by name. */
+/** Today's list (outbound agents, previews): voices by slug, each shown by its name. */
 function VoicePicker({
   value,
   available,
@@ -312,7 +319,7 @@ function VoicePicker({
   const voiceLabel = useVoiceLabel();
   const item = (v: string): PickerItem => {
     const desc = t.has(`desc.${v}`) ? t(`desc.${v}`) : null;
-    return { id: v, gender: VOICE_GENDER[v] === "m" ? "m" : "f", title: desc ?? voiceLabel(v), sub: voiceLabel(v) };
+    return { id: v, slug: v, gender: genderOf(v), title: desc ?? voiceLabel(v), sub: voiceLabel(v) };
   };
   return (
     <PickerGrid
@@ -325,7 +332,7 @@ function VoicePicker({
   );
 }
 
-/** Receptionist (V8c): the server's choice, our ids, the server's numbers. */
+/** Receptionist (V8c): the server's choice, our ids, each voice by its NAME (lib/voice/voice-label.ts). */
 function ChoicePicker({
   choice,
   value,
@@ -336,13 +343,13 @@ function ChoicePicker({
   onPick: (id: string) => void;
 }) {
   const t = useTranslations("VoiceBrick");
-  const tv = useTranslations("Voices");
+  const voiceLabel = useVoiceLabel();
   const item = (o: ServedVoiceChoice["options"][number]): PickerItem => {
-    // Descriptors are written for one voice family only; elsewhere number + gender.
+    // Descriptors are written for one voice family only; elsewhere name + gender.
     const desc = hasDescriptor(o.id) && t.has(`voiceDesc.${o.id}`) ? t(`voiceDesc.${o.id}`) : null;
     return desc
-      ? { id: o.id, gender: o.gender, title: desc, sub: tv("display", { n: o.number, gender: o.gender }) }
-      : { id: o.id, gender: o.gender, title: tv("display", { n: o.number, gender: "other" }), sub: o.gender === "m" ? t("genderM") : t("genderF") };
+      ? { id: o.id, slug: voiceSlug(o.id), gender: o.gender, title: desc, sub: voiceLabel(o.id, o.gender) }
+      : { id: o.id, slug: voiceSlug(o.id), gender: o.gender, title: voiceLabel(o.id), sub: o.gender === "m" ? t("genderM") : t("genderF") };
   };
   return (
     <PickerGrid
@@ -398,7 +405,15 @@ function PickerGrid({
       <div
         role="radiogroup"
         aria-labelledby={labelId}
-        onKeyDown={radioKeys(ids, focusId ?? "", onPick)}
+        // The keys move by slug (the cards' data-id); a pick goes back to the in-memory id.
+        onKeyDown={radioKeys(
+          items.map((i) => i.slug),
+          items.find((i) => i.id === focusId)?.slug ?? "",
+          (slug) => {
+            const hit = items.find((i) => i.slug === slug);
+            if (hit) onPick(hit.id);
+          },
+        )}
         className="mt-3 grid grid-cols-2 gap-2"
       >
         {items.map((v) => {
@@ -411,7 +426,7 @@ function PickerGrid({
               role="radio"
               aria-checked={active}
               aria-label={`${v.title}, ${v.sub}`}
-              data-id={v.id}
+              data-id={v.slug}
               tabIndex={v.id === focusId ? 0 : -1}
               onClick={() => onPick(v.id)}
               className={`flex min-h-12 cursor-pointer items-center gap-2 rounded-xl border border-s-4 px-3 py-2 text-start text-[#18181b] transition-shadow duration-150 ${FOCUS} ${tone.card} ${
@@ -449,9 +464,12 @@ function PickerGrid({
 
 function TestActions({
   sample,
+  rate,
   liveTestLink,
 }: {
   sample: string | null;
+  /** The playback rate (listenPlaybackRate): the sample at the call's tempo. */
+  rate: number;
   liveTestLink?: VoiceBrickProps["liveTestLink"];
 }) {
   const t = useTranslations("VoiceBrick");
@@ -466,6 +484,10 @@ function TestActions({
     audio.current?.pause();
     audio.current = null;
   }, [sample]);
+  // The pace moved while it plays: the playing sample follows.
+  useEffect(() => {
+    if (audio.current) applyRate(audio.current, rate);
+  }, [rate]);
 
   if (!sample && !liveTestLink) return null;
 
@@ -477,6 +499,7 @@ function TestActions({
       return;
     }
     const a = new Audio(sample);
+    applyRate(a, rate);
     a.onended = () => setPlayingSample(null);
     a.onerror = () => {
       setPlayingSample(null);
@@ -527,6 +550,15 @@ function TestActions({
   );
 }
 
+
+/** The tempo change keeps the voice's pitch (explicit: never a chipmunk / slowed-down voice). */
+function applyRate(a: HTMLAudioElement, rate: number): void {
+  a.preservesPitch = true;
+  (a as HTMLAudioElement & { webkitPreservesPitch?: boolean }).webkitPreservesPitch = true;
+  // The default too: a media load resets playbackRate to defaultPlaybackRate.
+  a.defaultPlaybackRate = rate;
+  a.playbackRate = rate;
+}
 
 /** The pace thumb (the native track is transparent; ours is drawn behind it). */
 const PACE_THUMB = [

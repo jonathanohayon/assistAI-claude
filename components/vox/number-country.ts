@@ -1,17 +1,18 @@
 // The wizard's number step says WHERE the number comes from BEFORE the
 // purchase: built from the configured countries (lib/connectors/numbers-switch.ts
 // CONNECTOR_NUMBER_COUNTRIES + COUNTRY_E164_PREFIX, zero-import), never typed
-// in the component. One country with its phrase below → « Un numéro israélien
-// (+972) vous sera attribué. »; several countries, or one without a phrase →
+// in the component. One country with its phrase below → « Choisissez un numéro
+// israélien (+972) parmi ceux proposés. » (VP 14/12: said where the list is
+// shown, numbers open); several countries, or one without a phrase →
 // the list, each named by Intl.DisplayNames in the page's language.
 // Pure and client-safe.
 import { CONNECTOR_NUMBER_COUNTRIES, COUNTRY_E164_PREFIX } from "@/lib/connectors/numbers-switch";
 
 import type { VoxLocale } from "./locales";
 
-/** The sentence's opening per country and language (the adjective agrees with « numéro »). */
+/** The sentence's object per country and language, mid-sentence (lower case; the adjective agrees with « numéro »). */
 export const NUMBER_COUNTRY_PHRASE: Readonly<Record<string, Readonly<Record<VoxLocale, string>>>> = {
-  IL: { fr: "Un numéro israélien", en: "An Israeli number" },
+  IL: { fr: "un numéro israélien", en: "an Israeli number" },
 };
 
 export type NumberCountryLine =

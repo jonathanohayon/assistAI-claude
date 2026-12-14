@@ -19,6 +19,7 @@ import { voxAgentsView, type VoxAccess, type VoxAgentsView } from "@/components/
 import type { VoxLocale } from "@/components/vox/locales";
 import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
 import { connectorsWriteAllowed, connectorsWriteMode } from "@/lib/connectors/write-switch";
+import type { NumberStanding } from "@/lib/connectors/number-cost-kind";
 import type { ConnectorDetail, ConnectorsPageView } from "@/lib/connectors/types";
 import type { TrialState } from "@/lib/trial-history";
 import type { TenantVoiceChoice } from "@/lib/voice/choice";
@@ -68,6 +69,13 @@ export type VoxAccountDeps = {
   loadNumberReleasedAtPause?: (userId: string) => Promise<boolean>;
   /** F4: the account's display zone (lib/display-timezone-load.ts loadDisplayTimeZone, "vox"). Absent → the vox site default. */
   loadTimeZone?: (userId: string) => Promise<string>;
+  /**
+   * VP 14/12: the wizard's cost line under « Prendre ce numéro » and the
+   * claim gate's refusal at page load (lib/connectors/number-cost.ts
+   * loadNumberStanding: the claim's own facts). Absent or a read error →
+   * neither (no line; the claim's 409 still refuses).
+   */
+  loadNumberStanding?: (userId: string) => Promise<NumberStanding>;
   env: Env;
 };
 
@@ -100,6 +108,7 @@ export async function defaultVoxAccountDeps(): Promise<VoxAccountDeps> {
     loadTrialState: trialStateFor,
     loadNumberReleasedAtPause: numberReleasedAtPause,
     loadTimeZone: (userId) => loadVoxDisplayZone(userId),
+    loadNumberStanding: async (userId) => (await import("@/lib/connectors/number-cost")).loadNumberStanding(userId),
     env: process.env,
   };
 }

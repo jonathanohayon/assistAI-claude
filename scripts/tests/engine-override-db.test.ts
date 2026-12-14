@@ -116,20 +116,42 @@ async function main() {
     assert.deepEqual(r.body.engineOptions.sales.honoured, { openai: { engine: true, models: "any" }, gemini: { engine: false, models: [] }, xai: { engine: false, models: [] } });
     assert.deepEqual(r.body.engineOptions.reception.honoured.xai, { engine: true, models: [REALTIME_PROVIDER_MODEL.xai] });
     const xaiDefault = r.body.engineOptions.reception.options.find((o: { engine: string; model: string | null }) => o.engine === "xai" && o.model === null);
-    assert.deepEqual(xaiDefault, { engine: "xai", model: null, honoured: true, languages: ["fr", "en"], costPerMinUsd: 0.08 }, "language coverage + cost per option");
-    // Additive: the options minus costPerMinUsd are the pre-change output, byte for byte.
+    assert.deepEqual(
+      xaiDefault,
+      { engine: "xai", model: null, honoured: true, languages: ["fr", "en"], costPerMinUsd: 0.08, cost: { usdPerMinute: 0.08, source: "code", kind: "published" } },
+      "language coverage + cost per option",
+    );
+    // Additive: the options minus costPerMinUsd and the displayed `cost` are the pre-change output, byte for byte.
     const { engineOptionCoverage } = await import("../../lib/engine-override");
     const { honouredOptions } = await import("../../lib/engine-resolve");
     const { getEngineLanguages } = await import("../../lib/engine-languages-storage");
     const langs = await getEngineLanguages();
     const strip = (x: Record<string, { honoured: unknown; options: Array<Record<string, unknown>> }>) =>
-      Object.fromEntries(Object.entries(x).map(([p, v]) => [p, { honoured: v.honoured, options: v.options.map(({ costPerMinUsd: _c, ...rest }) => rest) }]));
+      Object.fromEntries(Object.entries(x).map(([p, v]) => [p, { honoured: v.honoured, options: v.options.map(({ costPerMinUsd: _c, cost: _d, ...rest }) => rest) }]));
     const old = Object.fromEntries(Object.keys(r.body.engineOptions).map((p) => [p, { honoured: honouredOptions(p as never), options: engineOptionCoverage(p as never, langs) }]));
     assert.equal(JSON.stringify(strip(r.body.engineOptions)), JSON.stringify(old), "engineOptions minus costPerMinUsd = the old output");
     const { DEFAULT_COST_RATES } = await import("../../lib/finance/rates");
     const opts = r.body.engineOptions.reception.options as Array<{ engine: string; model: string | null; costPerMinUsd: number | null }>;
     assert.ok(opts.filter((o) => o.engine === "openai").every((o) => o.costPerMinUsd === DEFAULT_COST_RATES.openaiUsdPerMinute), "openai: flat placeholder");
     assert.ok(opts.filter((o) => o.engine === "gemini").every((o) => o.costPerMinUsd === null), "gemini: null");
+    // The DISPLAYED cost (no stored rate card row in this database): the code figures, never the flat placeholder.
+    const shown = r.body.engineOptions.reception.options as Array<{ engine: string; model: string | null; cost: unknown }>;
+    const shownFor = (engine: string, model: string | null) => shown.find((o) => o.engine === engine && o.model === model)!.cost;
+    assert.deepEqual(shownFor("openai", null), { usdPerMinute: 0.048, source: "code", kind: "floor" }, "openai default (2.1): the floor");
+    assert.deepEqual(shownFor("gemini", null), { usdPerMinute: 0.014, source: "code", kind: "floor" }, "gemini: the floor");
+    assert.ok(!shown.some((o) => JSON.stringify(o.cost).includes(String(DEFAULT_COST_RATES.openaiUsdPerMinute))), "the flat placeholder is never shown");
+    // A STORED rate card row (provoked by SQL, mock figures) wins per key; the keys it lacks keep the code figures.
+    {
+      const stored = { ...DEFAULT_COST_RATES, perMinuteUsd: { openai: { "gpt-realtime-2.1": 0.07 }, gemini: {}, xai: { "*": 0.08 } } };
+      await db.execute(sql`INSERT INTO app_settings (key, value) VALUES (${SETTING_KEYS.COST_RATES}, ${JSON.stringify(stored)})
+        ON CONFLICT (key) DO UPDATE SET value = excluded.value`);
+      const s2 = (await cat(ADMIN, "GET")).body.engineOptions.reception.options as Array<{ engine: string; model: string | null; cost: unknown; costPerMinUsd: number | null }>;
+      const at = (engine: string, model: string | null) => s2.find((o) => o.engine === engine && o.model === model)!;
+      assert.deepEqual(at("openai", null).cost, { usdPerMinute: 0.07, source: "stored" }, "a stored key wins");
+      assert.deepEqual(at("xai", null).cost, { usdPerMinute: 0.08, source: "stored" }, "a stored '*' wins");
+      assert.deepEqual(at("gemini", null).cost, { usdPerMinute: 0.014, source: "code", kind: "floor" }, "a key the stored row lacks → the code floor");
+      await db.execute(sql`DELETE FROM app_settings WHERE key = ${SETTING_KEYS.COST_RATES}`);
+    }
     assert.ok(r.body.engineOptions.connect.options.every((o: { honoured: boolean }) => !o.honoured));
   }
   // Admin sets the reception override.

@@ -174,9 +174,9 @@ export function changeLanguage(view: BrowserVoiceView, draft: VoiceStyleDraft, l
  * cleared (« choose », nothing savable until a pick). `onSaved`: the list is
  * the saved one (the saved voice pre-selected again reads clean).
  */
-export function mapVoiceTo(entry: { voices: readonly { id: string }[]; equivalentOf: Record<string, string | null> } | null, draft: VoiceStyleDraft, onSaved: boolean): VoiceStyleDraft {
+export function mapVoiceTo(entry: { voices: readonly { slug: string }[]; equivalentOf: Record<string, string | null> } | null, draft: VoiceStyleDraft, onSaved: boolean): VoiceStyleDraft {
   if (!entry) return draft;
-  const offered = new Set(entry.voices.map((v) => v.id));
+  const offered = new Set(entry.voices.map((v) => v.slug));
   if (draft.pick && offered.has(draft.pick)) return draft;
   const from = draft.pick || draft.savedPick;
   const eq = from ? (entry.equivalentOf[from] ?? null) : null;

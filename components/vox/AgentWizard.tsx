@@ -13,29 +13,42 @@
 //   2 Testez: the result in words; a pass says this try's time (V10, built
 //     client-side from the route's ms, never in the server HTML); a mode
 //     saved after a test says "run it again". Continuing without a pass
-//     shows why it matters.
-//   3 Son numéro: the number the API offers, "Prendre ce numéro" (the
-//     store's one idempotency key per attempt), then the number big in mono
-//     and "Appelez-le" (tel:). Numbers closed → one neutral line.
+//     shows why it matters. VP 14/12: before a successful test « Tester » is
+//     the primary button and « Continuer vers le numéro » the secondary;
+//     after one (wizardTestSucceeded) they swap.
+//   3 Son numéro: the numbers the API offers (up to five, the kit's choice
+//     rows: NumberList), « Voir d'autres numéros », a summary card with the
+//     picked one and "Prendre ce numéro" (the store's one idempotency key per
+//     attempt, the proposal's offer token sent untouched) with ONE cost line
+//     from the account's real state (numberCost, chosen on the server), then the number
+//     big in mono and "Appelez-le" (tel:). Numbers closed → one neutral line.
+//   Step 1's form sits beside two code blocks (what Tamara sends, what the
+//   agent answers) when the line is wide enough; every panel is the kit card
+//   (.vx-panel).
 // Every refusal is one sentence from the copy, by kind: never a raw code.
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef } from "react";
 import { useTranslations } from "next-intl";
 
 import { createSeesPlan } from "@/lib/connectors/client/claim-see-plan";
 import { useWizard } from "@/lib/connectors/client/use-wizard";
-import { WIZARD_STEPS, wizardTestDone, type DetailsProblem, type WizardResume, type WizardStep } from "@/lib/connectors/client/wizard-store";
+import { WIZARD_STEPS, wizardTestDone, wizardTestSucceeded, type DetailsProblem, type WizardResume, type WizardStep } from "@/lib/connectors/client/wizard-store";
+import type { NumberCostKind, NumberGateRefusal } from "@/lib/connectors/number-cost-kind";
 import type { ConnectorMode } from "@/lib/connectors/types";
 import { CONNECTOR_NAME_MAX } from "@/lib/connectors/validate";
 import { formatPhone } from "@/lib/format-phone";
 
 import { Button, TextLink } from "./Button";
 import { ClaimNotice } from "./ClaimNotice";
+import { CodeBlock } from "./CodeBlock";
+import { DrawnCheck } from "./DrawnCheck";
 import { InfoTip, type VoxAgentTips } from "./InfoTip";
 import { Input, Select } from "./Field";
 import type { VoxLocale } from "./locales";
 import { numberCountryLine } from "./number-country";
 import { NumberCopy } from "./NumberCopy";
-import { Panel, PanelRow } from "./Panel";
+import { fillSampleAgent } from "./sample-agent";
+import { NumberList, NumberSummary, numberListLook } from "./NumberList";
+import { Card, LabelTip, Panel, PanelRow } from "./Panel";
 import { voxAgentHref, voxHref } from "./routes";
 import { SecretField } from "./SecretField";
 import { testStateMessage } from "./test-result";
@@ -62,11 +75,38 @@ export type AgentWizardProps = {
   /** The « i » notes (address, role, secret), built on the server from the contract facts (compte/agent-tips.ts); absent = none. */
   tips?: VoxAgentTips;
   /**
-   * Task C's slot: the future « Pas encore d'agent ? Utiliser l'agent d'exemple »
-   * control, drawn under the address field. Absent (today) = nothing drawn.
+   * Task C: the « Pas encore d'agent ? Utiliser l'agent d'exemple » control,
+   * drawn under the address field (VOX_SAMPLE_AGENT_LIVE, read by the page).
+   * It fills the address with SAMPLE_AGENT_URL through the store's setter.
+   * false / absent = nothing drawn.
    */
-  sampleAgent?: ReactNode;
+  sampleAgent?: boolean;
+  /** Step 1's code blocks beside the form (what Tamara sends, what the agent answers), built on the server from the contract facts (compte/agent-tips.ts voxWizardContract); absent = the form alone. */
+  contract?: VoxWizardContract;
+  /**
+   * The cost line under « Prendre ce numéro » (VP 14/12), the account's real
+   * state read on the server (lib/connectors/number-cost.ts numberCostKind):
+   * "trial" / "plan"; null / absent = no line (unclear, or the claim would be refused).
+   */
+  numberCost?: NumberCostKind | null;
+  /**
+   * VP 14/12: the claim gate's refusal, decided on the server at page load
+   * (wizard-source.ts numberRefusal). Set → step 3 starts BLOCKED with that
+   * refusal's claim sentence (no proposal, no list, no « Prendre ce
+   * numéro »), and the same sentence is said above the stepper. A courtesy:
+   * the claim's 409 stays the authority. null / absent = not known refused.
+   */
+  numberRefusal?: NumberGateRefusal | null;
 };
+
+/** The step-2 buttons' variants: « Tester » leads until a successful test, then « Continuer vers le numéro » does (VP 14/12). */
+export function testStepVariants(succeeded: boolean): { run: "primary" | "secondary"; next: "primary" | "secondary" } {
+  return succeeded ? { run: "secondary", next: "primary" } : { run: "primary", next: "secondary" };
+}
+
+/** One contract code block: its title and its code sample (finished strings: no figure is typed in the copy). */
+export type VoxWizardContractCard = { title: string; code: string };
+export type VoxWizardContract = { sends: VoxWizardContractCard; replies: VoxWizardContractCard };
 
 const MODES: readonly ConnectorMode[] = ["lead", "voice"];
 
@@ -74,12 +114,12 @@ function problemKey(p: DetailsProblem | null, field: DetailsProblem["field"]): s
   return p && p.field === field ? `account.wizard.details.problem.${p.field}.${p.reason}` : null;
 }
 
-export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, supportEmail, supportUrl, voiceChoice, engineChoice = false, tips, sampleAgent }: AgentWizardProps) {
+export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, supportEmail, supportUrl, voiceChoice, engineChoice = false, tips, sampleAgent, contract, numberCost = null, numberRefusal = null }: AgentWizardProps) {
   const t = useTranslations("Vox");
   const ids = useId();
   // The voices offered: the server's voiceChoice, through ONE function (components/vox/voices.ts).
-  const voiceIds = voxPickableVoices(voiceChoice).map((v) => v.id);
-  const w = useWizard({ writable: true, numbersOpen, allowedPorts, voiceIds, initialVoiceId: voiceChoice?.current ?? null, resume: resume ?? undefined });
+  const voiceIds = voxPickableVoices(voiceChoice).map((v) => v.slug);
+  const w = useWizard({ writable: true, numbersOpen, allowedPorts, voiceIds, initialVoiceId: voiceChoice?.current ?? null, resume: resume ?? undefined, numberRefusal });
   const heading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
   // A resumed agent: the first proposal on arrival.
@@ -95,6 +135,13 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
     }
     heading.current?.focus();
   }, [w.step]);
+  // Direction C: a check that appears AFTER the first paint draws itself
+  // (DrawnCheck); the ones in the server HTML stay still. Child effects run
+  // first, so on the first commit the checks see `settled` still off.
+  const settled = useRef(false);
+  useEffect(() => {
+    settled.current = true;
+  }, []);
 
   const ports = t("account.wizard.details.ports", { first: String(allowedPorts[0]), second: String(allowedPorts[1] ?? allowedPorts[0]) });
   const index = WIZARD_STEPS.indexOf(w.step);
@@ -120,6 +167,8 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
           {t("account.wizard.details.helpQuestion")}{" "}
           <TextLink href={voxHref(locale, "start")}>{t("account.wizard.details.helpLink")}</TextLink>
         </p>
+        <div className={contract ? "vx-wizard__split" : undefined} data-wizard-split={contract ? "details" : undefined}>
+        <div className="vx-wizard__main">
         <Panel title={stepTitle("details")}>
           <PanelRow label={<label htmlFor={`${ids}-name`}>{t("account.wizard.details.name")}</label>}>
             <Input
@@ -143,10 +192,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
           </PanelRow>
           <PanelRow
             label={
-              <>
-                <label htmlFor={`${ids}-url`}>{t("account.wizard.details.url")}</label>
-                {tips ? <InfoTip content={tips.address} topic="address" /> : null}
-              </>
+              <LabelTip label={<label htmlFor={`${ids}-url`}>{t("account.wizard.details.url")}</label>} tip={tips ? <InfoTip content={tips.address} topic="address" /> : null} />
             }
           >
             <Input
@@ -173,16 +219,16 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
             ) : null}
             {sampleAgent ? (
               <div className="vx-wizard__sample-agent" data-sample-agent-slot>
-                {sampleAgent}
+                <span className="vx-wizard__sample-question">{t("account.wizard.details.sampleAgentQuestion")}</span>{" "}
+                <Button variant="secondary" size="sm" disabled={locked} onClick={() => fillSampleAgent(w.setUrl)} data-sample-agent-use>
+                  {t("account.wizard.details.sampleAgentUse")}
+                </Button>
               </div>
             ) : null}
           </PanelRow>
           <PanelRow
             label={
-              <>
-                <label htmlFor={`${ids}-mode`}>{t("account.wizard.details.role")}</label>
-                {tips ? <InfoTip content={tips.role} topic="role" /> : null}
-              </>
+              <LabelTip label={<label htmlFor={`${ids}-mode`}>{t("account.wizard.details.role")}</label>} tip={tips ? <InfoTip content={tips.role} topic="role" /> : null} />
             }
           >
             <Select
@@ -225,10 +271,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
           {w.secret ? (
             <PanelRow
               label={
-                <>
-                  {t("account.wizard.details.secret")}
-                  {tips ? <InfoTip content={tips.secret} topic="secret" /> : null}
-                </>
+                <LabelTip label={t("account.wizard.details.secret")} tip={tips ? <InfoTip content={tips.secret} topic="secret" /> : null} />
               }
             >
               <p className="vx-wizard__note" data-created>
@@ -253,6 +296,15 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
           </Button>
           <TextLink href={voxHref(locale, "agents")}>{t("account.wizard.back")}</TextLink>
         </div>
+        </div>
+        {contract ? (
+          // Beside the form: what Tamara sends, what the agent answers (the contract facts, built on the server), as the kit's code blocks.
+          <div className="vx-wizard__aside" data-wizard-contract="">
+            <CodeBlock label={contract.sends.title}>{contract.sends.code}</CodeBlock>
+            <CodeBlock label={contract.replies.title}>{contract.replies.code}</CodeBlock>
+          </div>
+        ) : null}
+        </div>
       </>
     );
   };
@@ -266,13 +318,14 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
     const done = w.test !== null && typeof w.test === "object" ? w.test : null;
     const passed = done?.kind === "ok";
     const failed = done !== null && done.kind !== "ok";
+    const lead = testStepVariants(wizardTestSucceeded(w));
     return (
       <>
         <p className="vx-wizard__intro">{t("account.wizard.test.intro")}</p>
         <Panel title={stepTitle("test")}>
           <PanelRow label={t("account.wizard.test.label")}>
             <div className="vx-editor__line">
-              <Button variant="secondary" size="sm" onClick={() => void w.runTest(locale)} disabled={w.test === "running"} data-run-test>
+              <Button variant={lead.run} size="sm" onClick={() => void w.runTest(locale)} disabled={w.test === "running"} data-run-test>
                 {w.test === null ? t("account.wizard.test.run") : t("account.wizard.test.again")}
               </Button>
             </div>
@@ -291,7 +344,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
           </p>
         ) : null}
         <div className="vx-editor__actions">
-          <Button onClick={() => void w.toNumber()} disabled={w.test === "running"} data-next="test">
+          <Button variant={lead.next} onClick={() => void w.toNumber()} disabled={w.test === "running"} data-next="test">
             {t("account.wizard.test.next")}
           </Button>
           <Button variant="secondary" onClick={w.back}>
@@ -307,8 +360,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
     if (n.claimed) {
       const id = w.connector?.id;
       return (
-        <div className="vx-wizard__done" data-claimed>
-          <p className="vx-wizard__intro">{t("account.wizard.number.claimed")}</p>
+        <Card title={t("account.wizard.number.claimed")} className="vx-wizard__done" data-claimed="">
           <div className="vx-wizard__num">
             <NumberCopy e164={n.claimed} big />
           </div>
@@ -320,18 +372,27 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
             {id ? <TextLink href={voxAgentHref(locale, id)}>{t("account.wizard.number.toAgent")}</TextLink> : null}
             <TextLink href={voxHref(locale, "agents")}>{t("account.wizard.number.toList")}</TextLink>
           </div>
-        </div>
+        </Card>
       );
     }
-    const proposeLine = n.offerState === "loading" ? t("account.wizard.number.loading") : n.offerState === "none" ? t("account.wizard.number.none") : n.proposeError ? t(`account.wizard.number.propose.${n.proposeError}`) : "";
+    // VP 14/12: the « Numéros proposés » label only above drawn rows (the empty and error states have none);
+    // the status sentence BEFORE the button; after a failed search the button says « Réessayer », the
+    // empty state keeps « Voir d'autres numéros » (numberListLook).
+    const look = numberListLook(n);
+    const proposeLine = look.statusKey ? t(`account.wizard.number.${look.statusKey}`) : "";
     const canClaim = numbersOpen && !n.blocked && n.offerState === "ready" && !!n.offer;
     const countryLine = numberCountryLine(locale);
     const canPropose = numbersOpen && !n.blocked && n.proposeError !== "numbers_off" && n.proposeError !== "write_off";
+    const proposeStatus = (
+      <p className="vx-editor__status" role="status" data-propose={n.proposeError ?? n.offerState}>
+        {proposeLine}
+      </p>
+    );
     return (
       <>
         {resume ? <p className="vx-note vx-account__readonly">{t("account.wizard.number.resumed")}</p> : null}
         <p className="vx-wizard__intro">{t("account.wizard.number.intro")}</p>
-        {numbersOpen && countryLine ? (
+        {numbersOpen && countryLine && !n.blocked ? (
           // Where the number comes from, said BEFORE the purchase (the configured countries).
           <p className="vx-wizard__intro" data-number-country>
             {t(countryLine.key, countryLine.values)}
@@ -342,33 +403,33 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
             {t("account.wizard.number.off")}
           </p>
         ) : (
-          <Panel title={stepTitle("number")}>
-            <PanelRow label={t("account.wizard.number.offer")}>
-              {n.offer ? (
-                <span className="vx-agent__num vx-agent__num--big" dir="ltr" data-offer>
-                  {formatPhone(n.offer)}
-                </span>
-              ) : null}
-              <p className="vx-editor__status" role="status" data-propose={n.proposeError ?? n.offerState}>
-                {proposeLine}
-              </p>
-              {canClaim || canPropose ? (
-                <div className="vx-editor__line">
-                  {canClaim ? (
-                    <Button onClick={() => void w.claim()} disabled={n.claiming} data-claim>
-                      {t("account.wizard.number.take")}
-                    </Button>
-                  ) : null}
-                  {canPropose ? (
-                    <Button variant="secondary" size="sm" onClick={() => void w.propose()} disabled={n.claiming || n.offerState === "loading"} data-another>
-                      {t("account.wizard.number.another")}
-                    </Button>
-                  ) : null}
-                </div>
-              ) : null}
-              <ClaimNotice locale={locale} claiming={n.claiming} claimError={n.claimError} supportEmail={supportEmail} supportUrl={supportUrl} />
-            </PanelRow>
-          </Panel>
+          <div className="vx-wizard__split" data-wizard-split="number">
+            <div className="vx-wizard__main">
+              <Panel title={stepTitle("number")}>
+                <PanelRow label={look.labelShown ? <span id={`${ids}-numbers-label`}>{t("account.wizard.number.offer")}</span> : null} data-unlabelled={look.labelShown ? undefined : ""}>
+                  <NumberList
+                    name={`${ids}-number`}
+                    labelledBy={`${ids}-numbers-label`}
+                    offers={n.offers}
+                    value={n.offer}
+                    disabled={n.claiming || n.blocked}
+                    onChoose={w.chooseOffer}
+                    canMore={canPropose}
+                    moreBusy={n.claiming || n.offerState === "loading"}
+                    onMore={() => void w.propose()}
+                    moreLabel={t(`account.wizard.number.${look.moreKey}`)}
+                    status={proposeStatus}
+                  />
+                  <ClaimNotice locale={locale} claiming={n.claiming} claimError={n.claimError} supportEmail={supportEmail} supportUrl={supportUrl} />
+                </PanelRow>
+              </Panel>
+            </div>
+            {n.offer ? (
+              <div className="vx-wizard__aside">
+                <NumberSummary title={t("account.wizard.number.picked")} e164={n.offer} canTake={canClaim} taking={n.claiming} onTake={() => void w.claim()} takeLabel={t("account.wizard.number.take")} costLine={numberCost ? t(`account.wizard.number.cost.${numberCost}`) : null} />
+              </div>
+            ) : null}
+          </div>
         )}
         <div className="vx-editor__actions">
           {resume ? null : (
@@ -384,6 +445,12 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
 
   return (
     <div className="vx-editor vx-wizard" data-step={w.step}>
+      {numberRefusal && w.step !== "number" ? (
+        // Said up front on steps 1 and 2 only (VP 14/12: the early warning); step 3 says it once, inside its card.
+        <p className="vx-note vx-account__readonly" data-number-refusal-intro={numberRefusal}>
+          {t(`account.wizard.number.claim.${numberRefusal}`)}
+        </p>
+      ) : null}
       <nav aria-label={t("account.wizard.stepsLabel")}>
         <ol className="vx-wizard__steps">
           {WIZARD_STEPS.map((s, i) => {
@@ -394,9 +461,9 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
             const pending = behind && !done;
             return (
               <li key={s} aria-current={i === index ? "step" : undefined} data-done={done ? "" : undefined} data-pending={pending ? "" : undefined}>
-                {/* A done step: the check glyph (success = ultramarine + a check, never green). */}
+                {/* A done step: the drawn check glyph (success = ultramarine + a check, never green). */}
                 <span className="vx-wizard__k" aria-hidden="true">
-                  {done ? "✓" : i + 1}
+                  {done ? <DrawnCheck armed={settled} /> : i + 1}
                 </span>
                 <span>
                   {stepTitle(s)}

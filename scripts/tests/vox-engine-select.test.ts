@@ -52,7 +52,7 @@ function test(name: string, fn: () => void) {
 }
 
 const BASE: BrowserVoiceView = {
-  profile: { voiceId: "marin" },
+  profile: { voiceId: "liat" },
   engineTag: "tag-a1",
   ifMatch: "0123456789abcdef",
   display: { controls: [{ key: "speed", inTest: false, stop: 2, isDefault: true, fromPreset: false }], languages: (["fr", "en", "he"] as const).map((code) => ({ code, isDefault: code === "fr" })) },
@@ -60,7 +60,7 @@ const BASE: BrowserVoiceView = {
   byLanguage: MOCK_BY_OPTION[OPT_A].byLanguage as BrowserVoiceView["byLanguage"],
 };
 const start = (language: "fr" | "he" = "fr"): EngineState => {
-  const d = draftFromView(BASE, "voice-101");
+  const d = draftFromView(BASE, "liat");
   return { option: "auto", savedOption: "auto", draft: language === "fr" ? d : changeLanguage(BASE, d, language) };
 };
 const select = (locale: VoxLocale, choice: EngineChoice, value = "auto", served: EngineName | null = servedNow(MOCK_BY_OPTION, "fr"), mismatchOpen = false) =>
@@ -126,7 +126,7 @@ test("the order: « Moteur vocal » FIRST inside « Voix et style », then langu
 
 test("decision 7 through the block's OWN rule: the equivalent pre-selected, the controls swap, the languages update", () => {
   const s = changeEngine(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, start("fr"), OPT_B);
-  assert.equal(s.draft.pick, "voice-309");
+  assert.equal(s.draft.pick, "ella");
   assert.deepEqual(s.draft.scales, []);
   const view = viewForOption(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, OPT_B, "auto");
   assert.deepEqual(view.display.languages.map((l) => l.code), ["fr", "en"]);
@@ -134,9 +134,9 @@ test("decision 7 through the block's OWN rule: the equivalent pre-selected, the 
   assert.deepEqual([direct.pick, direct.voiceNote], [s.draft.pick, s.draft.voiceNote]);
   assert.match(readFileSync(path.join(ROOT, "components/vox/engine-change.ts"), "utf8"), /mapVoiceTo\(to\.byLanguage\?\.\[lang\] \?\? null, next, onSaved\)/);
   assert.match(readFileSync(path.join(ROOT, "components/vox/voice-style-draft.ts"), "utf8"), /return mapVoiceTo\(languageEntry\(view, lang\), next, saved\);/);
-  assert.deepEqual(engineSaveBody(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, s), { profile: { voiceId: "voice-309" }, engineTag: "tag-b1", ifMatch: BASE.ifMatch, engineOption: OPT_B });
+  assert.deepEqual(engineSaveBody(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, s), { profile: { voiceId: "ella" }, engineTag: "tag-b1", ifMatch: BASE.ifMatch, engineOption: OPT_B });
   const back = changeEngine(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, s, "auto");
-  assert.equal(back.draft.pick, "voice-101");
+  assert.equal(back.draft.pick, "liat");
   assert.equal(engineSaveBody(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, back), null);
   assert.equal(draftDirty(BASE, back.draft), false);
 });
@@ -145,17 +145,17 @@ test("the line follows its cause: engine → « …pour ce moteur… »; languag
   const eng = changeEngine(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, start("fr"), OPT_B);
   assert.equal(eng.draft.voiceNote, "closestEngine");
   const engView = viewForOption(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, OPT_B, "auto");
-  const withS = wrap("fr", h(VoiceStyleBlockView, { state: { view: engView, draft: eng.draft, status: null }, voiceChoice: null, samples: SAMPLES_HE("voice-309"), playing: null, onListen() {}, write: true, busy: false, onDraft() {}, onSave() {} }));
+  const withS = wrap("fr", h(VoiceStyleBlockView, { state: { view: engView, draft: eng.draft, status: null }, voiceChoice: null, samples: SAMPLES_HE("ella"), playing: null, onListen() {}, write: true, busy: false, onDraft() {}, onSave() {} }));
   assert.ok(text(withS).includes("Voix équivalente pour ce moteur. Écoutez-la, ou choisissez-en une autre."), "engine, with a sample");
   assert.ok(text(block("fr", engView, eng.draft)).includes("Voix équivalente pour ce moteur. Vous pouvez en choisir une autre."), "engine, no sample");
   assert.ok(text(block("en", engView, eng.draft)).includes("Equivalent voice for this engine. You can choose another."));
   // A language change (no engine change): the language form.
   const twoLang: BrowserVoiceView = { ...BASE, byLanguage: { ...BASE.byLanguage, he: MOCK_BY_OPTION[OPT_B].byLanguage.fr as never } };
-  const lang = changeLanguage(twoLang, draftFromView(twoLang, "voice-101"), "he");
+  const lang = changeLanguage(twoLang, draftFromView(twoLang, "liat"), "he");
   assert.equal(lang.voiceNote, "closest");
   assert.ok(text(block("fr", twoLang, lang)).includes("Voix équivalente pour cette langue."), "language form");
   // Both in the same draft: the engine form.
-  const both = changeLanguage(engView, { ...eng.draft, pick: "voice-101", pickAuto: false }, "en");
+  const both = changeLanguage(engView, { ...eng.draft, pick: "liat", pickAuto: false }, "en");
   assert.equal(both.voiceNote, "closestEngine", "engine changed earlier in this draft → the engine form");
 });
 
@@ -172,8 +172,8 @@ test("NO language fallback on an explicit option: the select offers only its lan
   assert.ok(text(dh).includes("Choisissez une langue pour ce moteur.") && !dh.includes('value="he"'));
   assert.match(dh, /disabled=""[^>]*data-voice-save|data-voice-save="true"[^>]*disabled/);
   const picked = { ...d, draft: changeLanguage(view, d.draft, "fr") };
-  assert.equal(picked.draft.pick, "voice-309");
-  assert.deepEqual(engineSaveBody(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, picked), { profile: { voiceId: "voice-309" }, engineTag: "tag-b1", ifMatch: BASE.ifMatch, engineOption: OPT_B });
+  assert.equal(picked.draft.pick, "ella");
+  assert.deepEqual(engineSaveBody(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, picked), { profile: { voiceId: "ella" }, engineTag: "tag-b1", ifMatch: BASE.ifMatch, engineOption: OPT_B });
 });
 
 test("a moved stop on a control the new engine hides is dropped", () => {
@@ -185,7 +185,7 @@ test("a moved stop on a control the new engine hides is dropped", () => {
 
 // ── The LEGACY state (storedMismatch) ──
 const LEGACY_BASE: BrowserVoiceView = {
-  profile: { voiceId: "eve", language: { preferred: "he" } },
+  profile: { voiceId: "ella", language: { preferred: "he" } },
   engineTag: "tag-b1",
   ifMatch: "fedcba9876543210",
   display: { controls: [], languages: (["fr", "en"] as const).map((code) => ({ code, isDefault: code === "fr" })) },
@@ -193,7 +193,7 @@ const LEGACY_BASE: BrowserVoiceView = {
 };
 
 test("legacy: loads with the option selected, the language EMPTY, ONE line, the save disabled, no draft", () => {
-  const s = initialEngineState(LEGACY_BASE, MOCK_LEGACY_CHOICE, "voice-309");
+  const s = initialEngineState(LEGACY_BASE, MOCK_LEGACY_CHOICE, "ella");
   assert.equal(s.option, OPT_B);
   assert.equal(s.draft.language, null);
   assert.equal(s.draft.languageNote, "mismatch");
@@ -217,7 +217,7 @@ test("legacy: loads with the option selected, the language EMPTY, ONE line, the 
 });
 
 test("legacy: « Français » makes the pair consistent (savable, language sent); « Comme le compte » too (the fallback applies again)", () => {
-  const s = initialEngineState(LEGACY_BASE, MOCK_LEGACY_CHOICE, "voice-309");
+  const s = initialEngineState(LEGACY_BASE, MOCK_LEGACY_CHOICE, "ella");
   const fr = { ...s, draft: changeLanguage(LEGACY_BASE, s.draft, "fr") };
   assert.equal(fr.draft.languageNote, null);
   assert.deepEqual(engineSaveBody(LEGACY_BASE, MOCK_LEGACY_CHOICE, MOCK_BY_OPTION, fr), { profile: { language: { preferred: "fr" } }, engineTag: "tag-b1", ifMatch: LEGACY_BASE.ifMatch });

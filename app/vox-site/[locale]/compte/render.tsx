@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 
 import { AccountNav } from "@/components/vox/AccountNav";
 import { AgentEditor } from "@/components/vox/AgentEditor";
-import { AddLine, AgentList, agentName, voxDate } from "@/components/vox/AgentList";
+import { AddLine, AgentList, voxDate } from "@/components/vox/AgentList";
 import { AgentWizard } from "@/components/vox/AgentWizard";
 import { Button, TextLink } from "@/components/vox/Button";
 import { voxT } from "@/components/vox/i18n";
@@ -12,8 +12,9 @@ import { voxHref } from "@/components/vox/routes";
 import { voxTrialReused } from "@/components/vox/trial-reused";
 import { TrialReusedLine } from "@/components/vox/TrialReusedLine";
 import { VoiceStyleBlock } from "@/components/vox/VoiceStyleBlock";
-import { VoiceStyleWithMic } from "@/components/vox/VoiceStyleWithMic";
-import { voxVoiceChoiceView, type VoxVoiceChoice } from "@/components/vox/voices";
+import { AgentMicTest } from "@/components/vox/VoiceStyleWithMic";
+import { voxVoiceChoiceView } from "@/components/vox/voices";
+import { voiceSlug } from "@/lib/voice/voice-label";
 import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
 import { toBrowserView, type ConnectorVoiceView } from "@/lib/voice/connector-voice-view";
 import { PageHead } from "@/components/vox/Section";
@@ -25,7 +26,7 @@ import { supportWhatsappUrl } from "@/lib/support-contact";
 import { voxSupportEmail } from "@/lib/vox-support-email";
 
 import { requireVox } from "../guard";
-import { voxAgentTips } from "./agent-tips";
+import { voxAgentDocLinks, voxAgentTips, voxWizardContract } from "./agent-tips";
 import { VOX_SAMPLE_AGENT_LIVE } from "@/components/vox/sample-agent";
 import { loadVoxAccount, type VoxAccountDeps } from "./account-source";
 import { loadVoxWizard } from "./wizard-source";
@@ -116,7 +117,7 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
       {head}
       <div className="vx-wrap vx-account__wrap">
         {reused ? <TrialReusedLine t={t} locale={l} /> : null}
-        <AgentWizard locale={l} numbersOpen={w.numbersOpen} allowedPorts={w.allowedPorts} resume={w.resume} supportEmail={voxSupportEmail(deps.env)} supportUrl={supportWhatsappUrl("vox", l, deps.env)} voiceChoice={w.voiceChoice} engineChoice={voxEngineChoiceEnabled(deps.env)} tips={voxAgentTips(l, { sampleAgent: VOX_SAMPLE_AGENT_LIVE })} />
+        <AgentWizard locale={l} numbersOpen={w.numbersOpen} allowedPorts={w.allowedPorts} resume={w.resume} supportEmail={voxSupportEmail(deps.env)} supportUrl={supportWhatsappUrl("vox", l, deps.env)} voiceChoice={w.voiceChoice} engineChoice={voxEngineChoiceEnabled(deps.env)} tips={voxAgentTips(l, { sampleAgent: VOX_SAMPLE_AGENT_LIVE })} sampleAgent={VOX_SAMPLE_AGENT_LIVE} contract={voxWizardContract(l)} numberCost={w.numberCost} numberRefusal={w.numberRefusal} />
       </div>
     </>
   );
@@ -127,11 +128,13 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
  * the view, that language's offered voices on the engine a call in it is
  * served on; M3, the same for every engine option (byOption); plus, as
  * before, the server voiceChoice's voices on the current engine. Merged
- * voiceId → language → url. A failed read → none (no button).
+ * voice → language → url, keyed by the voice's SLUG (issue #666: the page
+ * never gets our ids; the server's voiceChoice, by id, is read here only).
+ * A failed read → none (no button).
  */
 export async function voiceSamplesForView(
   view: ConnectorVoiceView,
-  voiceChoice: VoxVoiceChoice | null,
+  voiceChoice: { options: readonly { id: string }[] } | null,
   isAdmin: boolean,
   load: NonNullable<VoxAccountDeps["loadVoiceSamples"]>,
 ): Promise<VoiceSampleUrls> {
@@ -152,7 +155,10 @@ export async function voiceSamplesForView(
   }
   const out: VoiceSampleUrls = {};
   for (const r of await Promise.all(reads.map((p) => p.catch(() => ({}) as VoiceSampleUrls)))) {
-    for (const [id, urls] of Object.entries(r)) out[id] = { ...out[id], ...urls };
+    for (const [id, urls] of Object.entries(r)) {
+      const slug = voiceSlug(id);
+      out[slug] = { ...out[slug], ...urls };
+    }
   }
   return out;
 }
@@ -161,6 +167,8 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
   const l = await requireVox(locale);
   const t = voxT(l);
   const { view, access, userId, timeZone, isAdmin } = await loadVoxAccount(l, deps);
+  // The calls card's no-number line: CONNECTOR_NUMBERS with the wizard's own rule (as the agents page).
+  const numbersOpen = connectorNumbersOpen(isAdmin, deps.env);
   const agent = view.agents.find((a) => a.id === id);
   if (!agent) notFound();
   // B7 + #483, read on the server: the saved address and this agent's voice choice.
@@ -177,11 +185,12 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
   // « Écouter »: the listed voices' samples, per offered call language, on the engine a call in THAT language
   // is served on (#598: view.byLanguage[lang].voices on view.served[lang]); URLs only. The full view
   // (engines, models) stays HERE: the block receives toBrowserView(view) only.
-  const samples = block && deps.loadVoiceSamples ? await voiceSamplesForView(block, voiceChoice, isAdmin, deps.loadVoiceSamples) : {};
+  const samples = block && deps.loadVoiceSamples ? await voiceSamplesForView(block, choice, isAdmin, deps.loadVoiceSamples) : {};
   const canWrite = access.write && !(agent.derived && !agent.enabled);
   // « Tester au micro » (the mic route, POST /api/vox/mic-session): ONLY behind the server switch
   // VOX_MIC_TEST=on (the route's own reader: ONE source), for the tenant's own session that may write (the route serves the session's own
-  // connectors; an admin viewing a tenant has no mic route). Switch unset → the plain block, as before.
+  // connectors; an admin viewing a tenant has no mic route). VP 14/12: it is the HEADER's one action, with the saved
+  // voice and style; « Voix et style » keeps the voice choice. Switch unset → no mic anywhere on the page.
   const mic = block && voxMicTestEnabled(deps.env) && !isAdmin && canWrite;
   // M3: the « Moteur vocal » row mounts as the FIRST row of « Voix et style » ONLY with VOX_ENGINE_CHOICE=on (the ONE
   // reader) AND a view carrying the engine choice; off, the props are exactly today's (no engineChoiceOn key).
@@ -203,7 +212,8 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
       <div className="vx-wrap vx-account__back">
         <TextLink href={voxHref(l, "agents")}>{t("account.agent.back")}</TextLink>
       </div>
-      <PageHead label={t("account.rail")} title={agentName(agent, t)} />
+      {/* VP 14/12: the agent's name is the h1 of the editor's ultramarine header card. */}
+      <PageHead label={t("account.rail")} />
       <div className="vx-wrap vx-account__wrap">
         <AgentEditor
           locale={l}
@@ -216,7 +226,10 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
           voiceChoice={block ? null : voiceChoice}
           {...(engineRow ? { engineInVoiceStyle: true } : {})}
           tips={voxAgentTips(l, { sampleAgent: VOX_SAMPLE_AGENT_LIVE })}
-          voiceStyle={blockProps ? mic ? <VoiceStyleWithMic {...blockProps} mode={agent.mode} /> : <VoiceStyleBlock {...blockProps} /> : undefined}
+          voiceStyle={blockProps ? <VoiceStyleBlock {...blockProps} {...(mic ? { micTest: true } : {})} /> : undefined}
+          micTest={mic ? <AgentMicTest connectorId={agent.id} mode={agent.mode} /> : undefined}
+          docLinks={voxAgentDocLinks(l)}
+          numbersOpen={numbersOpen}
         />
         {/* F4: the zone of the last call / last test, named once. */}
         {agent.lastCallAt || agent.lastTestAt ? <ZoneLine zone={timeZone} t={t} /> : null}

@@ -1,5 +1,8 @@
-// Anchors shared by /aide and /aide/demarrer (import-free: both pages and
-// the tests read them).
+// Anchors shared by /aide, /aide/demarrer and the agent page (import-free:
+// the pages and the tests read them).
+
+/** /aide's contract as a whole (its contents and its sections): the agent page's « Contrat complet » lands here. */
+export const HELP_CONTRACT_ANCHOR = "contrat";
 
 /** /aide/demarrer's sample servers block (/aide § 6 points here). */
 export const START_SAMPLES_ID = "serveurs";

@@ -26,6 +26,9 @@ import { REALTIME_PROVIDERS, type RealtimeProvider } from "../realtime-provider"
  *                   there is no per-minute fallback anywhere: absent, and
  *                   perMinuteUsdFor() returns null (unknown).
  * The admin may add any entry through PUT /api/admin/cost-rates.
+ * These defaults are what the normaliser fills in (and an admin save writes);
+ * the admin DISPLAY reads the STORED table + PER_MINUTE_CODE_FIGURES instead
+ * (perMinuteDisplay, below).
  */
 export type PerMinuteUsd = Record<RealtimeProvider, Record<string, number>>;
 
@@ -195,6 +198,100 @@ export function costRatesWrite(stored: CostRates, body: unknown): CostRatesWrite
   }
   if (bad.length) return { ok: false, error: "invalid_cost_rates", fields: bad };
   return { ok: true, value: next, changed: JSON.stringify(next) !== JSON.stringify(stored) };
+}
+
+// ── The admin DISPLAY of a per-minute cost (engine dropdowns, banner) ───
+// NOT read by admin Finance (it reads openaiUsdPerMinute and the token rates:
+// lib/finance/openai-cost.ts, by-engine.ts). Two sources, per engine / model:
+//   - "stored": the admin rate card's perMinuteUsd row (the admin's own
+//     number) WINS for every key it defines;
+//   - "code": PER_MINUTE_CODE_FIGURES below fills the keys it doesn't define.
+// The flat openaiUsdPerMinute placeholder is never shown here.
+
+/** "published" = the supplier's own per-minute price; "floor" = derived from token prices: a LOWER bound, never a plain price. */
+export type PerMinuteKind = "published" | "floor";
+
+export type PerMinuteCodeFigure = {
+  usd: number;
+  kind: PerMinuteKind;
+  /** The supplier's own page the figure comes from. */
+  source: string;
+  /** The day it was read (YYYY-MM-DD). */
+  readOn: string;
+  /** How a « floor » was derived (empty for a published price). */
+  assumption: string;
+};
+
+/**
+ * The code's per-minute figures, keyed by the model the call actually runs
+ * (lib/engine-override.ts runningModel: OpenAI = the served model; Gemini /
+ * Grok = REALTIME_PROVIDER_MODEL). Nothing invented: an engine / model absent
+ * here and from the stored table is « prix inconnu » (null).
+ */
+export const PER_MINUTE_CODE_FIGURES: Readonly<Record<RealtimeProvider, Readonly<Record<string, PerMinuteCodeFigure>>>> = {
+  openai: {
+    // OpenAI: « Audio tokens in user messages are 1 token per 100 ms of audio,
+    // while audio tokens in assistant messages are 1 token per 50ms of audio »
+    // (voice-latency-cost guide) → 600 in / 1,200 out tokens per minute of
+    // audio, at $32 / $64 per 1M (the model page).
+    "gpt-realtime-2.1": {
+      usd: 0.048,
+      kind: "floor",
+      source: "https://developers.openai.com/api/docs/guides/voice-latency-cost.md?api=realtime + https://developers.openai.com/api/docs/models/gpt-realtime-2.1",
+      readOn: "2026-12-14",
+      assumption:
+        "audio only: the caller speaks half the minute (300 in tokens × $32/1M) and the agent half (600 out tokens × $64/1M) = $0.0096 + $0.0384; EXCLUDES the instructions + conversation context re-billed as input on every response, so the real cost is higher",
+    },
+  },
+  gemini: {
+    // The model we run (lib/realtime-provider.ts REALTIME_PROVIDER_MODEL.gemini).
+    // Google calls 3.8 Live « previous-generation … we recommend updating to
+    // Gemini 4 Live » (same audio prices).
+    "gemini-3.8-live": {
+      usd: 0.014,
+      kind: "floor",
+      source: "https://aistudio.google.com/docs/models/gemini-3.8-live",
+      readOn: "2026-12-14",
+      assumption:
+        "audio only, Google's own per-minute audio prices: input « $0.005/min » for the whole minute (the microphone streams continuously) + output « $0.018/min » for half of it = $0.005 + $0.009; EXCLUDES text / instructions tokens and any context billing (not stated by Google)",
+    },
+  },
+  xai: {
+    "grok-voice-3.0": {
+      usd: 0.08,
+      kind: "published",
+      source: "https://docs.grok.com/developers/models",
+      readOn: "2026-12-14",
+      assumption: "",
+    },
+  },
+};
+
+export type PerMinuteDisplay =
+  | { usdPerMinute: number; source: "stored" }
+  | { usdPerMinute: number; source: "code"; kind: PerMinuteKind };
+
+const has = (o: Record<string, unknown> | undefined, k: string): boolean => !!o && Object.prototype.hasOwnProperty.call(o, k);
+
+/**
+ * The per-minute figure the admin display shows for an engine / model:
+ * the STORED rate card row first (model key, else "*"), then the code figure
+ * (model key, else "*"), else null (« prix inconnu »). `stored` = the
+ * rate card's perMinuteUsd as STORED (null when the row has none): never the
+ * defaults the normaliser fills in. Pure.
+ */
+export function perMinuteDisplay(
+  stored: PerMinuteUsd | null,
+  engine: RealtimeProvider,
+  model: string | null | undefined,
+  code: Readonly<Record<RealtimeProvider, Readonly<Record<string, PerMinuteCodeFigure>>>> = PER_MINUTE_CODE_FIGURES,
+): PerMinuteDisplay | null {
+  const s = stored?.[engine];
+  if (model && has(s, model)) return { usdPerMinute: s![model]!, source: "stored" };
+  if (has(s, "*")) return { usdPerMinute: s!["*"]!, source: "stored" };
+  const c = code[engine];
+  const fig = model && has(c as Record<string, unknown>, model) ? c[model] : has(c as Record<string, unknown>, "*") ? c["*"] : undefined;
+  return fig ? { usdPerMinute: fig.usd, source: "code", kind: fig.kind } : null;
 }
 
 /**

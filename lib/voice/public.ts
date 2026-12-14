@@ -6,46 +6,35 @@
 
 export type VoiceGender = "f" | "m";
 
-/** Gender of each voice — the ONE table (lib/voice-tuning re-exports it). */
-export const VOICE_GENDER: Record<string, VoiceGender> = {
-  marin: "f",
-  cedar: "m",
-  ballad: "m",
-  sage: "f",
-  verse: "m",
-  alloy: "m",
-  shimmer: "f",
-  echo: "m",
-  fable: "m",
-  onyx: "m",
-  nova: "f",
-  coral: "f",
-  ash: "m",
+// The first block's voices by their SUPPLIER names (VOICE_GENDER, VOICE_IDS) are
+// server-only: lib/voice/stored-voice-names.ts (issue #666). This file ships to
+// browsers and names voices by slug only.
+
+// ── The same voices as a BROWSER knows them (issue #666) ────────────────
+// By name SLUG (lib/voice/voice-label.ts voiceSlug), never by a supplier
+// voice name: the stored forms (DEFAULT_VOICE_ID, RECOMMENDED_VOICE_IDS) are
+// server-only (lib/voice/stored-defaults.ts). scripts/tests/voice-slugs.test.ts
+// pins these tables to lib/voice/stored-voice-names.ts / the catalogue.
+
+/** The first block's voices by slug, in the catalogue's order (voice-101…), with their gender. */
+export const VOICE_SLUG_GENDER: Readonly<Record<string, VoiceGender>> = {
+  liat: "f",
+  noam: "m",
+  adam: "m",
+  shani: "f",
+  hugo: "m",
+  louis: "m",
+  gali: "f",
+  paul: "m",
+  tom: "m",
+  eli: "m",
+  judith: "f",
+  dana: "f",
+  david: "m",
 };
-
-export const VOICE_IDS = Object.keys(VOICE_GENDER);
-
-/**
- * Customer-facing voice numbers ("Voice 1"…): each voice's position here.
- * Supplier voice ids never reach the UI. APPEND ONLY — reordering would
- * rename every customer's voice. (Moved from lib/use-voice-label.ts.)
- */
-export const VOICE_ORDER = [
-  "marin",
-  "cedar",
-  "coral",
-  "sage",
-  "shimmer",
-  "nova",
-  "ballad",
-  "verse",
-  "alloy",
-  "echo",
-  "ash",
-  "fable",
-  "onyx",
-] as const;
-export const DEFAULT_VOICE_ID = "marin";
+export const VOICE_SLUGS: readonly string[] = Object.keys(VOICE_SLUG_GENDER);
+/** The default voice's slug (the stored default, by slug). */
+export const DEFAULT_VOICE_SLUG = "liat";
 
 // ── Pace (V9a): 5 notches ───────────────────────────────────────────────
 
@@ -71,7 +60,7 @@ export const STYLE_SELECTOR_TENANT_VISIBLE = false;
 
 // ── Samples (V7) ────────────────────────────────────────────────────────
 
-/** Recommended voices, 3 female + 3 male, interleaved (picker and samples). */
-export const RECOMMENDED_VOICE_IDS = ["marin", "cedar", "coral", "ballad", "sage", "ash"] as const;
+/** Recommended voices, 3 female + 3 male, interleaved (the picker), by slug (the stored list: lib/voice/stored-defaults.ts). */
+export const RECOMMENDED_VOICE_SLUGS = ["liat", "noam", "dana", "adam", "shani", "david"] as const;
 export const SAMPLE_LANGUAGES = ["fr", "he", "en"] as const;
 export type SampleLanguage = (typeof SAMPLE_LANGUAGES)[number];

@@ -74,6 +74,7 @@ async function main() {
   const { createConnector, patchConnector } = await import("../../lib/connectors/write");
   const { buildInboundConfig, DRY_INBOUND_EFFECTS } = await import("../../lib/agent/session-config/inbound");
   const { catalogueIdFor, equivalentVoice } = await import("../../lib/voice/catalogue");
+  const { catalogueIdOfSlug } = await import("../../lib/voice/voice-label");
   const adminConfig = await import("../../app/api/admin/configs/[userId]/route");
 
   const rows = async <T>(q: ReturnType<typeof sql>) => {
@@ -235,7 +236,9 @@ async function main() {
       }
       const m = /^\/api\/voice\/samples\/([^/]+)\/warm\/([a-z]+)\?v=/.exec(o.sampleUrl ?? "");
       assert.ok(m, `${label}: ${o.id} has a sample`);
-      const sampleVoice = callEngine === "openai" ? catalogueIdFor("openai", m![1]) : catalogueVoice(m![1])?.id;
+      // The URL names the voice's SLUG (#666), never the store key.
+      assert.ok(!/^voice-/.test(m![1]) && !catalogueIdFor("openai", m![1]), `${label}: ${o.id}'s sample URL names the slug (${m![1]})`);
+      const sampleVoice = catalogueIdOfSlug(m![1]);
       assert.equal(sampleVoice, o.id, `${label}: ${o.id}'s sample is its own voice`);
       assert.equal(catalogueVoice(sampleVoice!)!.engine, callEngine, `${label}: the sample's engine = the call's engine`);
       assert.equal(m![2], lang, `${label}: the account's language`);

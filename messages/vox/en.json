@@ -172,8 +172,8 @@
         "title": "How it works · Vox Tamara",
         "description": "How Vox Tamara connects your AI agent to the phone: three settings, two roles, a signed POST and a JSON reply.",
         "rail": "How it works",
-        "h1": "One signed POST per turn, a voice on the phone",
-        "lede": "Vox Tamara does not replace your agent. She picks up, listens and speaks; your agent receives every turn over HTTPS and sends back its answer."
+        "h1": "A signed POST, a JSON in return",
+        "lede": "Vox Tamara does not replace your agent. She picks up, listens and speaks; your agent receives her requests over HTTPS and sends back its answer."
       },
       "pricing": {
         "title": "Pricing · Vox Tamara",
@@ -190,7 +190,7 @@
       "contract": "Read the HTTP contract",
       "limitLabel": "What we do not control:",
       "limit": "your agent's time. How long a turn takes depends on it first.",
-      "figCaption": "The marks of one turn, from the moment the POST is sent. These are the limits set by the contract, not measured times."
+      "figCaption": "The marks of one request, from the moment the POST is sent. These are the limits set by the contract, not measured times."
     },
     "promise": {
       "l1": "Call your AI agents.",
@@ -201,11 +201,78 @@
       "developers": "For developers",
       "models": "Tamara runs on the latest generation of real-time voice models: {engines}."
     },
+    "home": {
+      "badge": "Free trial, no card",
+      "media": {
+        "label": "Sample conversation with an agent",
+        "mode": "hands-free",
+        "you": "You",
+        "speaker": "{who}: ",
+        "bubbles": {
+          "q1": "Where is the Martin file at?",
+          "a1": "One ticket is still open, I'll close it today.",
+          "q2": "And the invoice?"
+        }
+      },
+      "features": {
+        "rail": "All included",
+        "title": "What it takes for an agent to pick up",
+        "intro": "Your agent stays where it is. Tamara brings it the phone, the listening and the voice.",
+        "numbers": {
+          "title": "One number per agent",
+          "text": "Saved in your contacts, like a colleague.",
+          "label": "Your agents, each with its number"
+        },
+        "contract": {
+          "title": "A signed POST, a JSON back",
+          "text": "You don't rewrite your agent.",
+          "label": "A question from Tamara, your agent's answer",
+          "target": "your-agent",
+          "question": "And the invoice?",
+          "answer": "It goes out tomorrow."
+        },
+        "mic": {
+          "title": "Test at the microphone, before the number",
+          "text": "Test at the mic from your account: your agent's voice, before you take a number."
+        },
+        "meeting": {
+          "badge": "Coming soon",
+          "title": "One call, all your agents around the table",
+          "text": "You ask a question, each agent answers in turn."
+        },
+        "languages": {
+          "title": "Three languages on the call",
+          "text": "Three call languages: French, English, Hebrew. When Tamara leads, a caller who speaks Hebrew is answered in Hebrew; when she lends her voice, your agent picks the language of its answers.",
+          "label": "The call's languages",
+          "fr": "Français",
+          "en": "English",
+          "he": "עברית"
+        }
+      }
+    },
     "tryAgent": {
       "label": "Paste your agent's address",
       "placeholder": "https://agent.example.com/voice",
-      "submit": "Test",
-      "note": "Tamara will send a test request to this address.",
+      "title": "Try it now, no account needed",
+      "sample": "Sample agent: a hair salon",
+      "own": "Your agent (paste its address)",
+      "start": "Test the agent",
+      "status": "A written question goes to the agent; you read here whether it answers, and how fast.",
+      "sampleStatus": "Pick a question: the sample agent answers here, in writing.",
+      "hear": "To hear it: <link>create an account</link>, then \"{micLabel}\".",
+      "sampleAnswered": {
+        "ok": "The sample agent answered.",
+        "fitsBoth": "The sample agent answered in {seconds} on this try: it suits both modes.",
+        "fitsLead": "The sample agent answered in {seconds} on this try: it suits only the mode where Tamara leads the conversation."
+      },
+      "ask": "Pick a question",
+      "convo": {
+        "label": "The question and the sample agent's answer",
+        "you": "You",
+        "agent": "Sample agent",
+        "speaker": "{who}: "
+      },
+      "sampleLimited": "You've tried the sample agent a lot: try again in a few minutes, or <link>create an account</link> to hear it.",
       "empty": "Paste your agent's address first.",
       "refused": {
         "invalid_body": "This address could not be read. Check it and try again.",
@@ -273,7 +340,7 @@
     "limits": {
       "start": "POST sent to your agent",
       "zero": "start",
-      "hold": "holding line, if your agent has not answered yet",
+      "hold": "holding line when Tamara only lends her voice, if your agent has not answered yet",
       "holdValue": "1.5 s",
       "voice": "response limit when Tamara only lends her voice",
       "voiceValue": "2 s",
@@ -283,7 +350,7 @@
     "tech": {
       "rail": "Technology",
       "title": "The path of the signal, from ear to voice",
-      "intro": "The real-time voice engine works voice to voice. There is no transcription, text and then synthesis chain to go through on every turn. The voice is chosen agent by agent.",
+      "intro": "When Tamara leads, the real-time voice engine works voice to voice: no transcription, text and synthesis chain. When she lends her voice, the caller is transcribed, your agent answers in text and Tamara speaks its answer. The voice is chosen agent by agent.",
       "pathLabel": "Path of the signal for one turn",
       "stages": {
         "caller": {
@@ -303,8 +370,8 @@
         },
         "engine": {
           "name": "Real-time voice engine",
-          "sub": "voice to voice",
-          "text": "No separate transcription step: it listens to the caller and answers in the agent's voice."
+          "sub": "voice to voice when Tamara leads",
+          "text": "When Tamara leads, no separate transcription step: it listens to the caller and answers. When she lends her voice, the caller is transcribed, your agent answers in text and Tamara speaks its answer."
         },
         "agent": {
           "name": "Your agent",
@@ -314,7 +381,7 @@
         "voice": {
           "name": "Voice",
           "sub": "fr, he, en",
-          "text": "French, Hebrew or English. Tamara follows the caller's language."
+          "text": "Three call languages: French, English, Hebrew. When Tamara leads, a caller who speaks Hebrew is answered in Hebrew; when she lends her voice, your agent picks the language of its answers."
         }
       },
       "caption": "Path of the signal for one turn: from the caller to your agent, then from Tamara's voice back to the caller.",
@@ -372,14 +439,14 @@
       "voice": "Voice",
       "voiceValue": "a voice from the catalogue",
       "language": "Language",
-      "languageNote": "then Tamara follows the caller's",
+      "languageNote": "Three call languages: French, English, Hebrew. When Tamara leads, a caller who speaks Hebrew is answered in Hebrew; when she lends her voice, your agent picks the language of its answers.",
       "engine": "Voice engine",
-      "engineValue": "real-time voice engine, voice to voice",
+      "engineValue": "real-time voice engine, voice to voice when Tamara leads",
       "engineNote": "the same for every agent of the account",
       "engineNoteChoice": "The voice engine is chosen per agent, in 'Voice and style'. By default, an agent follows the account's engine.",
       "hold": "Holding line",
-      "holdValue": "said by Tamara in the call's language",
-      "holdNote": "if your agent has not answered after 1.5 s",
+      "holdValue": "said by Tamara when she lends her voice",
+      "holdNote": "if your agent has not answered after 1.5 s; when Tamara leads, no holding line",
       "limit": "Response limit",
       "limitLead": "when Tamara leads,",
       "limitVoice": "when she lends her voice",
@@ -421,8 +488,8 @@
     },
     "contract": {
       "rail": "The contract",
-      "title": "A signed POST, a JSON in return",
-      "request": "request, on every turn",
+      "title": "The contract",
+      "request": "request",
       "requestMeta": "POST",
       "response": "expected response",
       "responseMeta": "HTTP {status}, within 2.5 s (2 s voice only)",
@@ -438,7 +505,7 @@
       "fields": {
         "call_id": {
           "type": "string, {hex} hex",
-          "text": "The call's identifier, the same on every turn."
+          "text": "The call's identifier, the same on all its requests."
         },
         "turn_id": {
           "type": "integer",
@@ -446,7 +513,7 @@
         },
         "language": {
           "type": "fr | en | he",
-          "text": "Language the caller speaks on this turn."
+          "text": "\"{hebrew}\" if the caller speaks Hebrew, otherwise the account's main language."
         },
         "question": {
           "type": "string",
@@ -517,21 +584,21 @@
     },
     "contractShort": {
       "rail": "The contract",
-      "title": "A signed POST, a JSON in return",
-      "text": "On every turn, Tamara sends your agent a POST request signed with HMAC-SHA256, with the question and the call's recent history. Your agent replies with a JSON holding the answer field, within the contract's limit.",
+      "title": "The contract",
+      "text": "When Tamara lends her voice, she sends your agent a POST request signed with HMAC-SHA256 on every caller turn; when she leads, each time she decides to ask it. The request carries the question and the call's recent history. Your agent replies with a JSON holding the answer field, within the contract's limit.",
       "link": "Read the full HTTP contract"
     },
     "timing": {
       "rail": "Time limits",
       "title": "What Tamara does while she waits",
-      "label": "The time limits of one turn",
+      "label": "The time limits of one request",
       "head": {
         "key": "mark",
         "value": "time since the POST",
         "meta": "what happens"
       },
-      "hold": "Holding line",
-      "holdWhat": "Tamara says a short holding line in the call's language; your agent can still answer.",
+      "hold": "Holding line, Tamara lends her voice",
+      "holdWhat": "Tamara says a short holding line; your agent can still answer. When Tamara leads, no holding line.",
       "voice": "Limit, Tamara lends her voice",
       "voiceWhat": "With no answer from your agent, Tamara asks the caller to repeat.",
       "lead": "Limit, Tamara leads",
@@ -635,15 +702,15 @@
         "legacy": "The legacy <c>{legacy}</c> field is still accepted if <c>{field}</c> is absent."
       },
       "limits": {
-        "body": "With no answer after {hold}, Tamara says a short hold phrase: always the same in a given language, never on two turns in a row (when Tamara leads, only if a voice engine is configured). The request is dropped after {voice} when Tamara only lends her voice, and after {lead} when she leads the conversation. The {voice} and {lead} limits start when the request is sent and include the network. When Tamara leads, the hold phrase's {hold} start when she decides to ask your agent. No limit can be changed.",
+        "body": "When Tamara lends her voice and your agent has not answered after {hold}, she says a short holding line: always the same in a given language, never on two turns in a row. When Tamara leads, there is no holding line: the caller hears a short silence, then the answer. If your agent does not answer in time when she leads, she says in one sentence that she can't check right now. The request is dropped after {voice} when Tamara only lends her voice, and after {lead} when she leads the conversation. The {voice} and {lead} limits start when the request is sent and include the network. No limit can be changed.",
         "note": "These are the contract's limits, not measured times: measure your agent's response time before giving it a number.",
         "link": "How a turn unfolds, on How it works",
         "holdTitle": "The holding line",
-        "holdBody": "If your agent has not answered after {hold}, in the cases above, Tamara says this line in the call's language, then keeps waiting for the answer. The words are fixed: neither your agent nor your account changes them.",
-        "holdLabel": "Holding line, by call language",
+        "holdBody": "When Tamara lends her voice and your agent has not answered after {hold}, she says this line, then keeps waiting for the answer. The words are fixed: neither your agent nor your account changes them.",
+        "holdLabel": "Holding line text, by the caller's language",
         "holdHead": {
           "language": "language",
-          "line": "what Tamara says"
+          "line": "text"
         }
       },
       "signature": {
@@ -755,7 +822,10 @@
         "noNumber": "No number yet",
         "numberReleased": "Number released",
         "paused": "Paused",
-        "unreachable": "Tamara answers on her own in the meantime.",
+        "unreachableByRole": {
+          "lead": "Tamara answers on her own in the meantime.",
+          "voice": "Tamara apologises to the caller in the meantime."
+        },
         "setup": {
           "no_secret": "Generate a secret so your agent can answer.",
           "secret_unreadable": "Regenerate your agent's secret: the old one can no longer be used.",
@@ -790,13 +860,15 @@
       "agent": {
         "back": "My agents",
         "settings": "Settings",
-        "switch": "Agent online",
+        "switch": "Agent enabled",
         "switchOn": "On",
         "switchOff": "Off",
         "name": "Name",
         "url": "Agent address",
         "urlPlaceholder": "https://",
         "urlKept": "Saved",
+        "sampleAgent": "Sample agent: a hair salon",
+        "sampleAgentReplace": "Replace with your address",
         "secret": "Signing secret",
         "noSecret": "No secret",
         "generate": "Generate a secret",
@@ -810,11 +882,10 @@
         "mainNumber": "your main number",
         "voice": "Voice",
         "voiceAccount": "Your account's voice",
-        "voiceCurrent": "Current voice: Voice {n}",
         "engineNote": "account setting; may change with the call language",
         "lastTest": "Last test",
-        "lastTestOk": "passed, {when}",
-        "lastTestFailed": "failed, {when}",
+        "lastTestOk": "Last test passed: {when}",
+        "lastTestFailed": "Last test failed: {when}",
         "noTest": "Not tested yet",
         "test": "Test",
         "lastCall": "Last call",
@@ -841,7 +912,21 @@
         "kept": "The number {number} stays on your account.",
         "released": "The number {number} will be released: it can't be recovered.",
         "deleteConfirm": "Delete",
-        "unsaved": "Unsaved changes"
+        "unsaved": "Unsaved changes",
+        "runTest": "Run the test",
+        "way": {
+          "off": "This agent is off: turn it back on in its settings so it can answer.",
+          "unreachable": "Your agent did not answer the last test or the last call. Check its address and its secret, then run the test again."
+        },
+        "callsEmpty": {
+          "withNumber": "Dial the agent's number: the call will show in “<calls>{callsLabel}</calls>”.",
+          "later": "Its calls will show in “<calls>{callsLabel}</calls>”.",
+          "noNumberOpen": "Take a number for this agent: its calls will show in “<calls>{callsLabel}</calls>”.",
+          "noNumberClosed": "Numbers open soon: you'll give this agent its number from My agents.",
+          "seen": "Its calls are in “<calls>{callsLabel}</calls>”."
+        },
+        "voiceCurrentNamed": "Current voice: {name}",
+        "rerunTest": "Run the test again"
       },
       "wizard": {
         "meta": {
@@ -876,13 +961,7 @@
           "voiceHelp": "Each agent has its own voice. The voice engine stays your account's.",
           "voiceHelpChoice": "You can choose this agent's voice engine on its page once the agent is created. By default, it follows the account's.",
           "voiceLater": "You can change the voice later on the agent's page.",
-          "voiceOption": "Voice {n}, {gender}",
-          "gender": {
-            "f": "female",
-            "m": "male"
-          },
           "listen": "Listen",
-          "listenLabel": "Listen to voice {n}",
           "continue": "Continue",
           "creating": "Creating the agent…",
           "saving": "Saving…",
@@ -925,7 +1004,10 @@
           },
           "helpQuestion": "Need help creating the address?",
           "helpLink": "Get started in five minutes",
-          "sampleAgentUse": "Use the sample agent"
+          "sampleAgentQuestion": "No agent yet?",
+          "sampleAgentUse": "Use the sample agent",
+          "sendsTitle": "What Tamara sends",
+          "repliesTitle": "What your agent replies"
         },
         "test": {
           "intro": "Tamara sends a test question to your agent and checks that it answers as expected.",
@@ -937,11 +1019,17 @@
         },
         "number": {
           "intro": "Your agent gets its own number. Your callers dial it to talk to it.",
-          "country": "{phrase} ({prefix}) will be assigned to you.",
+          "country": "Pick {phrase} ({prefix}) from the ones offered.",
           "countries": "{count, plural, one {Your number will be taken in this country: {list}.} other {Your number will be taken in one of these countries: {list}.}}",
-          "offer": "Number offered",
-          "another": "See another one",
+          "offer": "Numbers offered",
+          "picked": "Number picked",
+          "another": "See other numbers",
+          "retry": "Try again",
           "take": "Take this number",
+          "cost": {
+            "trial": "Included in your trial: nothing is charged. The number is released if the trial ends without a subscription.",
+            "plan": "Included in your plan."
+          },
           "taking": "Assigning the number…",
           "loading": "Looking for a number…",
           "none": "No number is available right now. Try again later.",
@@ -1172,7 +1260,6 @@
         "chooseVoice": "Choose a voice for this language.",
         "voiceHintMic": "“Listen” plays the voice on its own; the style is heard at the microphone.",
         "listenStop": "Stop",
-        "listenStopLabel": "Stop voice {n}",
         "stop": "{label}: {n} of {total}",
         "speed": "Pace",
         "speedLow": "steady",
@@ -1206,15 +1293,11 @@
           "failed": "Saving didn't go through. Try again in a moment."
         },
         "mic": {
-          "title": "Test with your microphone",
-          "rowLabel": "Before you save",
-          "rowHint": "With the settings above, no number needed.",
-          "lede": "Talk to your agent from this browser and hear it as your callers will.",
+          "rowHint": "With the saved voice and style, without going through the number.",
           "lines": {
-            "autoStop": "A test stops by itself after {minutes, plural, one {# minute} other {# minutes}}.",
-            "counted": "Test minutes count toward your call minutes.",
-            "relay": "Tamara will send your questions to your agent.",
-            "notRecorded": "The test is not recorded and does not appear in your calls."
+            "relay": "Everything you say goes to your agent; Tamara speaks its answer.",
+            "notRecorded": "The test is not recorded and does not appear in your calls.",
+            "relayLead": "Tamara answers, and asks your agent when needed."
           },
           "idle": "Test with your microphone",
           "asking": "Allow the microphone in your browser's prompt.",
@@ -1237,8 +1320,15 @@
             "refused": "The microphone is blocked for this site. Allow it in the browser's settings (the icon next to the address), then try again.",
             "noMicrophone": "No microphone was found. Plug one in, then try again.",
             "connectionLost": "The connection dropped. Only the elapsed time is counted. Try again.",
-            "connectorOff": "This agent is off. Switch it on to test it by microphone.",
+            "connectorOff": "This agent is off: turn it back on in its settings to test it with your microphone.",
             "startFailed": "The test couldn't start. Try again in a moment."
+          },
+          "unsavedVoice": "Some changes are not saved: the test uses the saved voice.",
+          "callsEmpty": "Meanwhile, talk to it with your microphone, at the top of the page.",
+          "limitCost": "{minutes, plural, one {# minute at most, counted in your call minutes.} other {# minutes at most, counted in your call minutes.}}",
+          "tip": {
+            "title": "During the test",
+            "button": "Help: the microphone test"
           }
         }
       },
@@ -1248,6 +1338,16 @@
         "chooseLanguage": "Choose a language for this engine.",
         "storedMismatch": "The saved language ({language}) is not spoken by this engine: calls currently use <engine>{name}</engine>. Choose a language, or “As the account”.",
         "adminOnly": "(admin setting)"
+      },
+      "voiceName": {
+        "f": "{name}, female voice",
+        "m": "{name}, male voice",
+        "listen": "Listen to {name}",
+        "listenStop": "Stop {name}",
+        "unnamed": {
+          "f": "Female voice",
+          "m": "Male voice"
+        }
       }
     },
     "testResult": {
@@ -1325,8 +1425,8 @@
       "caller": {
         "label": "On the phone",
         "title": "What your callers hear",
-        "voice": "Tamara's voice, in the call's language, saying your agent's answers.",
-        "hold": "A short holding line (“{holdLine}”) if your agent takes longer than {hold}: always the same in a given language, never on two turns in a row (when Tamara leads, only if a voice engine is configured).",
+        "voice": "Tamara's voice, saying your agent's answers.",
+        "hold": "When Tamara lends her voice: a short holding line (“{holdLine}”) if your agent takes longer than {hold}, always the same in a given language, never on two turns in a row. When Tamara leads, there is no holding line: the caller hears a short silence, then the answer.",
         "late": "If your agent does not answer in time: when Tamara leads the conversation, she tells the caller, in one sentence, that she can't check right now and that she is noting the request; you find it in the call log (<calls>Calls</calls>), with the summary and the transcript. When she only lends her voice, she says: “{apology}”"
       },
       "ask": {
@@ -1349,7 +1449,7 @@
           "s1": "Create an agent. In \"{urlLabel}\", click \"{sampleLabel}\".",
           "s2": "Click \"{testLabel}\". The sample agent answers right away.",
           "s3": "Pick a voice, then \"{micLabel}\": talk to it.",
-          "note": "The sample agent plays a fictional shop. It doesn't verify the signature; yours must. Replace it with your own address whenever you like, without recreating the agent."
+          "note": "The sample agent plays a fictional hair salon. It doesn't verify the signature; yours must. Replace it with your own address whenever you like, without recreating the agent."
         },
         "path2": {
           "label": "Second path",
@@ -1361,7 +1461,8 @@
           "s4": "Copy the secret shown on the agent's page. Put it in your server's {secretEnv} variable, then restart it.",
           "s4Note": "The sample server won't start without a secret: for the very first launch, set a temporary value; you'll replace it at this step.",
           "s5": "Click \"{testLabel}\". \"{okLabel}\": you're connected.",
-          "s6": "Pick the voice, test with the mic.",
+          "s6": "Pick the voice.",
+          "s6Mic": "Pick the voice, test with the mic.",
           "samplesLabel": "The sample servers"
         },
         "numbers": {
@@ -1404,7 +1505,7 @@
         "body": "Your HTTPS endpoint: for each question, Tamara sends it a signed {method}; your agent answers {shape}.",
         "ports": "Allowed ports: {ports}.",
         "time": "Response time: {voice} when Tamara lends her voice, {lead} when she leads the conversation.",
-        "sampleAgent": "the sample agent doesn't verify the signature; yours must",
+        "sampleAgent": "The sample agent doesn't verify the signature; yours must.",
         "start": "Get started in five minutes",
         "contract": "Full contract"
       },

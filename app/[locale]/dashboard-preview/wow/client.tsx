@@ -7,22 +7,13 @@ import { VoiceBrick } from "@/components/bricks/voice/VoiceBrick";
 import { PersonaBrick } from "@/components/bricks/persona/PersonaBrick";
 import { DEFAULT_PERSONA, type Persona } from "@/lib/persona/contract";
 import { CLIENT_DEFAULT_VOICE, type ClientVoice } from "@/components/bricks/voice/voice-client";
+import { catalogueIdOfSlug, voiceName } from "@/lib/voice/voice-label";
 
-type Gender = "f" | "m";
-
-const VOICES: ReadonlyArray<{
-  id: string;
-  name: string;
-  desc: string;
-  gender: Gender;
-}> = [
-  { id: "marin", name: "Marin", desc: "Chaleureuse, médium", gender: "f" },
-  { id: "ballad", name: "Ballad", desc: "Posée, grave", gender: "m" },
-  { id: "sage", name: "Sage", desc: "Calme, conseil", gender: "f" },
-  { id: "verse", name: "Verse", desc: "Énergique, claire", gender: "m" },
-  { id: "alloy", name: "Alloy", desc: "Neutre, pro", gender: "m" },
-  { id: "shimmer", name: "Shimmer", desc: "Douce, lumineuse", gender: "f" },
-];
+// The voice on screen is its slug (« liat », issue #666), shown by its NAME (lib/voice/voice-label.ts), never a supplier voice name.
+const voiceShown = (slug: string): string => {
+  const id = catalogueIdOfSlug(slug);
+  return (id ? voiceName(id) : null) ?? "—";
+};
 
 
 const LANGUAGES = [
@@ -67,7 +58,7 @@ export function WowDashboard() {
       id: "voice",
       label: "Voix",
       tagline: "Le timbre, le rythme, l'âme.",
-      summary: VOICES.find((v) => v.id === voice)?.name ?? "—",
+      summary: voiceShown(voice),
       accent: "from-[#06b6d4] to-[#0e7490]",
       icon: (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
@@ -434,7 +425,7 @@ export function WowDashboard() {
             </div>
 
             <div className="relative space-y-3">
-              <Meta label="Voix" value={VOICES.find((v) => v.id === voice)?.name ?? "—"} />
+              <Meta label="Voix" value={voiceShown(voice)} />
               <Meta label="Langue" value={LANGUAGES.find((l) => l.id === lang)?.name ?? "—"} />
             </div>
           </div>

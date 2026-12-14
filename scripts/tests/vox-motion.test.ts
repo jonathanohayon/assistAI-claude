@@ -34,6 +34,8 @@ import HomePage from "../../app/vox-site/[locale]/page";
 import { VOX_CONTRACT, VOX_LIMITS, voxRequestExample } from "../../components/vox/contract-facts";
 import { VOX_MESSAGES } from "../../components/vox/i18n";
 import { startVoxMotion, type MotionWindow } from "../../components/vox/motion/engine";
+import { PhoneScene } from "../../components/vox/PhoneScene";
+import { HowSection, MeetingSection } from "../../components/vox/sections";
 import {
   barMotion,
   cursorAt,
@@ -266,6 +268,22 @@ async function main() {
   setRequestHeaders({ [SITE_HEADER]: "vox" });
   const homeHtml = await renderPage(HomePage as Page, "fr");
   const howHtml = await renderPage(HowPage as Page, "fr");
+  // Direction C (14/12) moved J1's phone scene, meeting and steps off the
+  // landing (they stay in the code: the skin slot's swap back). The engine
+  // still drives them, so the on-screen / below-the-fold checks run on the
+  // landing WITH those J1 blocks put back into its <main> (the server markup
+  // of each, as the old landing rendered them). The new home's own loops:
+  // scripts/tests/vox-home-c.test.ts.
+  const j1Blocks = renderToStaticMarkup(
+    createElement(
+      "div",
+      null,
+      createElement(PhoneScene, { locale: "fr", fig: 1 }),
+      createElement(MeetingSection, { locale: "fr", n: 7 }),
+      createElement(HowSection, { locale: "fr", n: 8 }),
+    ),
+  );
+  const j1Html = homeHtml.replace("</main>", `${j1Blocks}</main>`);
   const body = (html: string) => html.slice(html.indexOf("<body"), html.indexOf("</body>") + 7);
   type Env = ReturnType<typeof fakeWindow>;
   const session = (html: string, reduced: boolean, layout?: (dom: MiniDom) => void) => {
@@ -292,7 +310,7 @@ async function main() {
 
   // the landing, everything on screen at start: final frame kept, loops paused until seen
   {
-    const { dom, env, stop } = session(homeHtml, false);
+    const { dom, env, stop } = session(j1Html, false);
     assert.ok(dom.animations.length > 0, "motion allowed: the loops are built");
     assert.ok(dom.animations.every(isLoop), "on screen at start: no entry animation (the server frame stays)");
     assert.ok(allKeyframesOk(dom.animations), "every keyframe: transform / opacity only");
@@ -344,7 +362,7 @@ async function main() {
 
   // below the fold: start state only when about to enter, then plays, then back to the CSS
   {
-    const { dom, env, stop } = session(homeHtml, false, (d) => d.all("*").forEach((e) => (e.rectTop = 5000)));
+    const { dom, env, stop } = session(j1Html, false, (d) => d.all("*").forEach((e) => (e.rectTop = 5000)));
     const entries = () => dom.animations.filter((a) => !isLoop(a));
     assert.equal(entries().length, 0, "nothing applied while far below");
     const [, inView, near] = FakeIO.all;
@@ -448,9 +466,10 @@ async function main() {
   assert.equal((homeHtml.match(/<canvas/g) ?? []).length, 0, "no canvas on the landing");
   assert.equal((howHtml.match(/<canvas/g) ?? []).length, 1);
   // the hooks the engine reads are in the static markup
-  for (const hook of ["data-vx-line", "data-vx-reveal", "data-vx-hair", "data-vx-contact", "data-vx-speaker", "data-vx-turn", "data-vx-path", "data-vx-pulse", "data-vx-rail"]) {
+  for (const hook of ["data-vx-line", "data-vx-reveal", "data-vx-hair", "data-vx-path", "data-vx-pulse", "data-vx-cards", "data-vx-card", "data-vx-convo", "data-vx-bubble", "data-vx-dot"]) {
     assert.ok(homeHtml.includes(`${hook}=`), `landing: ${hook}`);
   }
+  for (const hook of ["data-vx-contact", "data-vx-speaker", "data-vx-turn", "data-vx-rail"]) assert.ok(j1Blocks.includes(`${hook}=`), `J1 blocks: ${hook}`);
   for (const hook of ["data-vx-limits", "data-vx-cursor", "data-vx-wave", "data-vx-code", "data-vx-code-line"]) assert.ok(howHtml.includes(`${hook}=`), `how: ${hook}`);
   // CLS: every moving piece is laid over a box the CSS reserves
   for (const sel of [".vx-rule__wave", ".vx-rule__cur", ".vx-path__wire", ".vx-path__pulse", ".vx-steps__rail", ".vx-progress"]) {

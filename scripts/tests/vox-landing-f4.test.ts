@@ -5,7 +5,8 @@
 //   - every <img> of the landing: same-origin /vox/ path, width + height,
 //     a meaningful alt (the copy's), lazy except the hero's one;
 //   - the phone scene: three agents, mock numbers, a DISABLED "Réunir mes
-//     agents" that says "bientôt"; the meeting says "en construction";
+//     agents" that says "bientôt"; the meeting says "en construction" (both
+//     off the landing since direction C, checked as rendered alone);
 //   - the engine line names only default / available engines (providerStatus);
 //   - J3's flagged blocks render NOTHING (the seam renders them when given);
 //   - the J2 hooks are in the static markup.
@@ -26,9 +27,10 @@ import { voxEngineList, voxEngineNames } from "../../components/vox/engines";
 import { VOX_MESSAGES } from "../../components/vox/i18n";
 import { VOX_LOCALES } from "../../components/vox/locales";
 import { MOCK_NUMBERS } from "../../components/vox/mock";
-import { PHONE_CONTACTS } from "../../components/vox/PhoneScene";
+import { PHONE_CONTACTS, PhoneScene } from "../../components/vox/PhoneScene";
 import { VOX_PHOTOS, voxPhotoFiles, type VoxPhotoName } from "../../components/vox/photos";
 import { Hero } from "../../components/vox/PromiseHero";
+import { HowSection, MeetingSection } from "../../components/vox/sections";
 import { PUBLIC_FILES } from "../../lib/public-files";
 import { ADMIN_ENGINE_OPTIONS, providerStatus, REALTIME_PROVIDERS } from "../../lib/realtime-provider";
 import { SITE_HEADER } from "../../lib/site-from-headers";
@@ -63,15 +65,24 @@ async function main() {
   setRequestHeaders({ [SITE_HEADER]: "vox" });
   for (const l of VOX_LOCALES) {
     const V = VOX_MESSAGES[l].Vox;
-    const html = renderToStaticMarkup((await VoxRootLayout({ children: (await HomePage({ params: params(l) })) as ReactElement, params: params(l) })) as ReactElement);
+    // VOX_MIC_TEST=on for this render (prod's value, scripts/lib/prod-switches.mjs): the mic card is on the home (C7).
+    const savedMic = process.env.VOX_MIC_TEST;
+    process.env.VOX_MIC_TEST = "on";
+    let html: string;
+    try {
+      html = renderToStaticMarkup((await VoxRootLayout({ children: (await HomePage({ params: params(l) })) as ReactElement, params: params(l) })) as ReactElement);
+    } finally {
+      if (savedMic === undefined) delete process.env.VOX_MIC_TEST;
+      else process.env.VOX_MIC_TEST = savedMic;
+    }
     const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
     const text = dec(main.replace(/<[^>]+>/g, " ").replace(/\s+/g, " "));
 
-    // images
+    // images (direction C, 14/12: the hero's hands-free photo, the grid's meeting card, the end band's walk)
     const imgs = [...main.matchAll(/<img\b[^>]*>/g)].map((m) => m[0]);
-    assert.equal(imgs.length, 4, `${l}: four photos`);
+    assert.equal(imgs.length, 3, `${l}: three photos`);
     const alts = imgs.map((i) => dec(attr(i, "alt") ?? ""));
-    assert.deepEqual(alts.sort(), Object.values(V.photos).sort(), `${l}: each photo's alt is the copy's`);
+    assert.deepEqual(alts.sort(), [V.photos.handsfree, V.photos.meeting, V.photos.walking].sort(), `${l}: each photo's alt is the copy's`);
     for (const i of imgs) {
       assert.match(attr(i, "src") ?? "", /^\/vox\/[a-z]+-\d+\.jpg$/, `${l}: same-origin src`);
       assert.ok(Number(attr(i, "width")) > 0 && Number(attr(i, "height")) > 0, `${l}: width + height (no layout shift)`);
@@ -79,15 +90,18 @@ async function main() {
     }
     const eager = imgs.filter((i) => attr(i, "loading") !== "lazy");
     assert.equal(eager.length, 1, `${l}: only the hero's photo is not lazy`);
-    assert.match(eager[0], /src="\/vox\/phone-600\.jpg"/);
+    assert.match(eager[0], /src="\/vox\/handsfree-1280\.jpg"/);
     assert.match(eager[0], /fetchPriority="high"/);
     const sets = [...main.matchAll(/srcSet="([^"]*)"/g)].flatMap((m) => m[1].split(", ").map((x) => x.split(" ")[0]));
     for (const s of sets) assert.ok(voxPhotoFiles().includes(s), `${l}: ${s} exists`);
-    assert.equal((main.match(/<source type="image\/avif"/g) ?? []).length, 4, `${l}: AVIF first`);
-    assert.equal((main.match(/<source type="image\/webp"/g) ?? []).length, 4, `${l}: then WebP`);
+    assert.equal((main.match(/<source type="image\/avif"/g) ?? []).length, 3, `${l}: AVIF first`);
+    assert.equal((main.match(/<source type="image\/webp"/g) ?? []).length, 3, `${l}: then WebP`);
 
+    // J1's phone scene, steps and meeting left the landing (direction C) but
+    // stay in the code behind the skin slot: their markup is checked as rendered alone.
+    const j1 = renderToStaticMarkup(h("div", null, h(PhoneScene, { locale: l, fig: 1 }), h(HowSection, { locale: l, n: 1 }), h(MeetingSection, { locale: l, n: 2 })));
     // the phone scene
-    const phone = main.slice(main.indexOf('data-vx-scene="phone"'), main.indexOf("</figure>", main.indexOf('data-vx-scene="phone"')));
+    const phone = j1.slice(j1.indexOf('data-vx-scene="phone"'), j1.indexOf("</figure>", j1.indexOf('data-vx-scene="phone"')));
     assert.deepEqual([...phone.matchAll(/data-vx-contact="([a-z]+)"/g)].map((m) => m[1]), [...PHONE_CONTACTS]);
     for (const [i, c] of PHONE_CONTACTS.entries()) {
       assert.ok(phone.includes(V.phone.agents[c]) && phone.includes(MOCK_NUMBERS[i]), `${l}: ${c} with its mock number`);
@@ -97,23 +111,26 @@ async function main() {
     assert.match(gather, /^<button type="button" class="vx-phone__b" disabled=""/, `${l}: "Réunir mes agents" is disabled`);
     assert.ok(dec(gather).includes(V.phone.gather) && dec(gather).includes(V.phone.soon), `${l}: it says it is coming`);
     assert.match(html, /data-vx-scene="hero"/);
-    assert.match(main, /<div class="vx-phone__f" dir="ltr">/, `${l}: the photo's geometry is physical`);
+    assert.match(j1, /<div class="vx-phone__f" dir="ltr">/, `${l}: the photo's geometry is physical`);
 
     // step 2's still result carries its "exemple" label, on the same line
     const esc = (s: string) => s.replace(/'/g, "&#x27;").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     assert.match(
-      main,
+      j1,
       new RegExp(`<span class="vx-specimen-result"><span>${esc(V.how.test.result)}</span><small class="vx-specimen-result__note">${esc(V.how.test.example)}</small></span>`),
       `${l}: "${V.how.test.result}" sits with "${V.how.test.example}"`,
     );
     assert.equal(V.how.test.example, l === "fr" ? "exemple" : "example");
-    // the hero is one grid: h1, then the phone, then the text (the order a phone reads)
-    const heroB = main.slice(main.indexOf('class="vx-grid vx-hero__b"'), main.indexOf('class="vx-models"'));
+    // the hero (direction C): the text column first (badge, h1, lede, actions), then the photo frame
+    const heroB = main.slice(main.indexOf('class="vx-hero-c"'), main.indexOf('class="vx-models"'));
     const at = (s: string) => heroB.indexOf(s);
-    assert.ok(at('id="vx-hero-title"') > 0 && at('id="vx-hero-title"') < at('data-vx-scene="phone"') && at('data-vx-scene="phone"') < at('class="vx-hero__txt"'), `${l}: hero grid order h1 → phone → text`);
+    assert.ok(
+      at("vx-hero-c__badge") > 0 && at("vx-hero-c__badge") < at('id="vx-hero-title"') && at('id="vx-hero-title"') < at("vx-hero__lede") && at("vx-hero__lede") < at('class="vx-acts"') && at('class="vx-acts"') < at('class="vx-media"'),
+      `${l}: hero order badge → h1 → lede → actions → photo frame`,
+    );
 
     // the meeting
-    const meet = main.slice(main.indexOf('id="reunion"'), main.indexOf('id="fonctionnement"'));
+    const meet = j1.slice(j1.indexOf('id="reunion"'));
     assert.ok(dec(meet).includes(`>${V.meeting.status}<`), `${l}: the meeting says "${V.meeting.status}"`);
     assert.equal((meet.match(/data-vx-speaker=/g) ?? []).length, 4, `${l}: four tiles`);
     assert.equal((meet.match(/<li class="vx-meet__tile"[^>]*data-vx-on=""/g) ?? []).length, 1, `${l}: one speaker on`);
@@ -135,9 +152,10 @@ async function main() {
     assert.doesNotMatch(html, /whatsapp/i, `${l}: no WhatsApp`);
 
     // J2 hooks
-    assert.deepEqual([...new Set([...main.matchAll(/data-vx-scene="([a-z]+)"/g)].map((m) => m[1]))].sort(), ["handsfree", "hero", "meeting", "phone", "walking"]);
+    assert.deepEqual([...new Set([...main.matchAll(/data-vx-scene="([a-z]+)"/g)].map((m) => m[1]))].sort(), ["handsfree", "hero", "walking"]);
     assert.equal((main.match(/data-vx-line="\d"/g) ?? []).length, 3, `${l}: the h1's three lines`);
-    assert.ok((main.match(/data-vx-bars=""/g) ?? []).length >= 6, `${l}: the voice bars`);
+    assert.equal((main.match(/data-vx-bars=""/g) ?? []).length, 2, `${l}: the voice bars (the hero's agent, the microphone card)`);
+    assert.ok((j1.match(/data-vx-bars=""/g) ?? []).length >= 6, `${l}: J1's voice bars`);
   }
 
   // ── 3. The engine list follows the catalogue's option statuses ───────────

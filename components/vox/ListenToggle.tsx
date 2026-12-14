@@ -10,10 +10,12 @@
 import { useTranslations } from "next-intl";
 
 import { Button } from "./Button";
+import { voxListenLabel, voxVoiceSlug } from "./voice-label";
+import type { VoxVoiceOption } from "./voices";
 
 export type ListenControl = { url: string | null; playing: boolean; onListen: (url: string) => void };
 
-export function ListenToggle({ number, control }: { number: number; control: ListenControl }) {
+export function ListenToggle({ voice, control }: { voice: Pick<VoxVoiceOption, "slug" | "label" | "gender">; control: ListenControl }) {
   const t = useTranslations("Vox");
   const url = control.url;
   if (!url) return null;
@@ -21,10 +23,10 @@ export function ListenToggle({ number, control }: { number: number; control: Lis
     <Button
       variant="secondary"
       size="sm"
-      aria-label={control.playing ? t("account.voiceStyle.listenStopLabel", { n: number }) : t("account.wizard.details.listenLabel", { n: number })}
+      aria-label={voxListenLabel(t, voice, control.playing)}
       aria-pressed={control.playing}
       onClick={() => control.onListen(url)}
-      data-listen={number}
+      data-listen={voxVoiceSlug(voice)}
       data-playing={control.playing ? "true" : undefined}
     >
       <span className="vx-acct-listen">

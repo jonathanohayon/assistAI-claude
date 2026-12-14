@@ -145,7 +145,7 @@
     "kit": {
       "pill": {
         "online": "En ligne",
-        "off": "Éteint",
+        "off": "Désactivé",
         "unreachable": "Agent injoignable",
         "setup_incomplete": "À terminer",
         "check": "À vérifier"
@@ -172,8 +172,8 @@
         "title": "Fonctionnement · Vox Tamara",
         "description": "Comment Vox Tamara relie votre agent IA au téléphone : trois réglages, deux rôles, un POST signé et un JSON en retour.",
         "rail": "Fonctionnement",
-        "h1": "Un POST signé par tour, une voix au téléphone",
-        "lede": "Vox Tamara ne remplace pas votre agent. Elle décroche, écoute et parle ; votre agent reçoit chaque tour en HTTPS et renvoie sa réponse."
+        "h1": "Un POST signé, un JSON en retour",
+        "lede": "Vox Tamara ne remplace pas votre agent. Elle décroche, écoute et parle ; votre agent reçoit ses requêtes en HTTPS et renvoie sa réponse."
       },
       "pricing": {
         "title": "Tarifs · Vox Tamara",
@@ -190,7 +190,7 @@
       "contract": "Lire le contrat HTTP",
       "limitLabel": "Ce que nous ne maîtrisons pas :",
       "limit": "le temps de votre agent. Le délai d'un tour dépend d'abord de lui.",
-      "figCaption": "Les repères d'un tour, depuis l'envoi du POST. Ce sont les limites fixées par le contrat, pas des temps mesurés."
+      "figCaption": "Les repères d'une requête, depuis l'envoi du POST. Ce sont les limites fixées par le contrat, pas des temps mesurés."
     },
     "promise": {
       "l1": "Appelez vos agents IA.",
@@ -201,11 +201,78 @@
       "developers": "Pour les développeurs",
       "models": "Tamara s'appuie sur des modèles vocaux temps réel de dernière génération : {engines}."
     },
+    "home": {
+      "badge": "Essai gratuit, sans carte",
+      "media": {
+        "label": "Exemple de conversation avec un agent",
+        "mode": "mains libres",
+        "you": "Vous",
+        "speaker": "{who} : ",
+        "bubbles": {
+          "q1": "Où en est le dossier Martin ?",
+          "a1": "Un ticket reste ouvert, je le clos aujourd'hui.",
+          "q2": "Et la facture ?"
+        }
+      },
+      "features": {
+        "rail": "Tout est inclus",
+        "title": "Ce qu'il faut pour qu'un agent décroche",
+        "intro": "Votre agent reste où il est. Tamara lui apporte le téléphone, l'écoute et la voix.",
+        "numbers": {
+          "title": "Un numéro par agent",
+          "text": "Rangé dans vos contacts, comme un collègue.",
+          "label": "Vos agents, chacun avec son numéro"
+        },
+        "contract": {
+          "title": "Un POST signé, un JSON en retour",
+          "text": "Vous ne réécrivez pas votre agent.",
+          "label": "Une question de Tamara, la réponse de votre agent",
+          "target": "votre-agent",
+          "question": "Et la facture ?",
+          "answer": "Elle part demain."
+        },
+        "mic": {
+          "title": "Testez au micro, avant le numéro",
+          "text": "Testez au micro depuis votre compte : la voix de votre agent, avant de prendre un numéro."
+        },
+        "meeting": {
+          "badge": "Bientôt",
+          "title": "Un seul appel, tous vos agents autour de la table",
+          "text": "Vous posez une question, chaque agent répond à son tour."
+        },
+        "languages": {
+          "title": "Trois langues à l'appel",
+          "text": "Trois langues d'appel : français, anglais, hébreu. Quand Tamara mène, un appelant qui parle hébreu est servi en hébreu ; quand elle prête sa voix, votre agent choisit la langue de ses réponses.",
+          "label": "Les langues de l'appel",
+          "fr": "Français",
+          "en": "English",
+          "he": "עברית"
+        }
+      }
+    },
     "tryAgent": {
       "label": "Collez l'adresse de votre agent",
       "placeholder": "https://agent.exemple.fr/voix",
-      "submit": "Tester",
-      "note": "Tamara enverra une requête d'essai à cette adresse.",
+      "title": "Essayez tout de suite, sans compte",
+      "sample": "Agent d'exemple : un salon de coiffure",
+      "own": "Votre agent (collez son adresse)",
+      "start": "Tester l'agent",
+      "status": "Une question écrite part vers l'agent ; vous lisez ici s'il répond, et en combien de temps.",
+      "sampleStatus": "Choisissez une question : l'agent d'exemple vous répond ici, par écrit.",
+      "hear": "Pour l'entendre : <link>créez un compte</link>, puis « {micLabel} ».",
+      "sampleAnswered": {
+        "ok": "L'agent d'exemple a répondu.",
+        "fitsBoth": "L'agent d'exemple a répondu en {seconds} sur cet essai : il convient aux deux modes.",
+        "fitsLead": "L'agent d'exemple a répondu en {seconds} sur cet essai : il convient seulement quand Tamara mène la conversation."
+      },
+      "ask": "Choisissez une question",
+      "convo": {
+        "label": "La question et la réponse de l'agent d'exemple",
+        "you": "Vous",
+        "agent": "Agent d'exemple",
+        "speaker": "{who} : "
+      },
+      "sampleLimited": "Vous avez beaucoup testé l'agent d'exemple : réessayez dans quelques minutes, ou <link>créez un compte</link> pour l'entendre.",
       "empty": "Collez d'abord l'adresse de votre agent.",
       "refused": {
         "invalid_body": "Cette adresse n'a pas pu être lue. Vérifiez-la et réessayez.",
@@ -273,7 +340,7 @@
     "limits": {
       "start": "POST envoyé à votre agent",
       "zero": "départ",
-      "hold": "phrase d'attente, si votre agent n'a pas encore répondu",
+      "hold": "phrase d'attente si Tamara prête seulement sa voix, quand votre agent n'a pas encore répondu",
       "holdValue": "1,5 s",
       "voice": "limite de réponse si Tamara prête seulement sa voix",
       "voiceValue": "2 s",
@@ -283,7 +350,7 @@
     "tech": {
       "rail": "Technologie",
       "title": "Le trajet du signal, de l'oreille à la voix",
-      "intro": "Le moteur vocal temps réel travaille de voix à voix. Il n'y a pas de chaîne transcription, texte puis synthèse à traverser à chaque tour. La voix se choisit agent par agent.",
+      "intro": "Quand Tamara mène, le moteur vocal temps réel travaille de voix à voix : pas de chaîne transcription, texte puis synthèse. Quand elle prête sa voix, l'appelant est transcrit, votre agent répond par écrit et Tamara dit sa réponse. La voix se choisit agent par agent.",
       "pathLabel": "Trajet du signal pour un tour",
       "stages": {
         "caller": {
@@ -303,8 +370,8 @@
         },
         "engine": {
           "name": "Moteur vocal temps réel",
-          "sub": "de voix à voix",
-          "text": "Sans étape de transcription séparée : il écoute l'appelant et répond avec la voix de l'agent."
+          "sub": "de voix à voix quand Tamara mène",
+          "text": "Quand Tamara mène, sans étape de transcription séparée : il écoute l'appelant et lui répond. Quand elle prête sa voix, l'appelant est transcrit, votre agent répond par écrit et Tamara dit sa réponse."
         },
         "agent": {
           "name": "Votre agent",
@@ -314,7 +381,7 @@
         "voice": {
           "name": "Voix",
           "sub": "fr, he, en",
-          "text": "Français, hébreu ou anglais. Tamara suit la langue de l'appelant."
+          "text": "Trois langues d'appel : français, anglais, hébreu. Quand Tamara mène, un appelant qui parle hébreu est servi en hébreu ; quand elle prête sa voix, votre agent choisit la langue de ses réponses."
         }
       },
       "caption": "Trajet du signal pour un tour : de l'appelant jusqu'à votre agent, puis de la voix de Tamara jusqu'à l'appelant.",
@@ -372,14 +439,14 @@
       "voice": "Voix",
       "voiceValue": "une voix du catalogue",
       "language": "Langue",
-      "languageNote": "puis Tamara suit celle de l'appelant",
+      "languageNote": "Trois langues d'appel : français, anglais, hébreu. Quand Tamara mène, un appelant qui parle hébreu est servi en hébreu ; quand elle prête sa voix, votre agent choisit la langue de ses réponses.",
       "engine": "Moteur vocal",
-      "engineValue": "moteur vocal temps réel, de voix à voix",
+      "engineValue": "moteur vocal temps réel, de voix à voix quand Tamara mène",
       "engineNote": "le même pour tous les agents du compte",
       "engineNoteChoice": "Le moteur vocal se choisit pour chaque agent, dans « Voix et style ». Par défaut, un agent suit le moteur du compte.",
       "hold": "Phrase d'attente",
-      "holdValue": "dite par Tamara dans la langue de l'appel",
-      "holdNote": "si votre agent n'a pas encore répondu après 1,5 s",
+      "holdValue": "dite par Tamara quand elle prête sa voix",
+      "holdNote": "si votre agent n'a pas encore répondu après 1,5 s ; quand Tamara mène, pas de phrase d'attente",
       "limit": "Limite de réponse",
       "limitLead": "si Tamara mène,",
       "limitVoice": "si elle prête sa voix",
@@ -421,8 +488,8 @@
     },
     "contract": {
       "rail": "Le contrat",
-      "title": "Un POST signé, un JSON en retour",
-      "request": "requête, à chaque tour",
+      "title": "Le contrat",
+      "request": "requête",
       "requestMeta": "POST",
       "response": "réponse attendue",
       "responseMeta": "HTTP {status}, sous 2,5 s (2 s en voix seule)",
@@ -438,7 +505,7 @@
       "fields": {
         "call_id": {
           "type": "chaîne, {hex} hex",
-          "text": "Identifiant de l'appel, le même à chaque tour."
+          "text": "Identifiant de l'appel, le même sur toutes ses requêtes."
         },
         "turn_id": {
           "type": "entier",
@@ -446,7 +513,7 @@
         },
         "language": {
           "type": "fr | en | he",
-          "text": "Langue parlée par l'appelant à ce tour."
+          "text": "\"{hebrew}\" si l'appelant parle hébreu, sinon la langue principale du compte."
         },
         "question": {
           "type": "chaîne",
@@ -517,21 +584,21 @@
     },
     "contractShort": {
       "rail": "Le contrat",
-      "title": "Un POST signé, un JSON en retour",
-      "text": "À chaque tour, Tamara envoie à votre agent une requête POST signée HMAC-SHA256 avec la question et l'historique récent de l'appel. Votre agent répond par un JSON qui contient le champ answer, dans la limite du contrat.",
+      "title": "Le contrat",
+      "text": "Quand Tamara prête sa voix, elle envoie à votre agent une requête POST signée HMAC-SHA256 à chaque tour de l'appelant ; quand elle mène, chaque fois qu'elle décide de l'interroger. La requête porte la question et l'historique récent de l'appel. Votre agent répond par un JSON qui contient le champ answer, dans la limite du contrat.",
       "link": "Lire le contrat HTTP complet"
     },
     "timing": {
       "rail": "Les délais",
       "title": "Ce que Tamara fait pendant l'attente",
-      "label": "Les délais d'un tour",
+      "label": "Les délais d'une requête",
       "head": {
         "key": "repère",
         "value": "délai depuis le POST",
         "meta": "ce qui se passe"
       },
-      "hold": "Phrase d'attente",
-      "holdWhat": "Tamara dit une courte phrase d'attente dans la langue de l'appel ; votre agent peut encore répondre.",
+      "hold": "Phrase d'attente, Tamara prête sa voix",
+      "holdWhat": "Tamara dit une courte phrase d'attente ; votre agent peut encore répondre. Quand Tamara mène, pas de phrase d'attente.",
       "voice": "Limite, Tamara prête sa voix",
       "voiceWhat": "Sans réponse de votre agent, Tamara demande à l'appelant de répéter.",
       "lead": "Limite, Tamara mène",
@@ -635,15 +702,15 @@
         "legacy": "Le champ historique <c>{legacy}</c> est encore accepté si <c>{field}</c> est absent."
       },
       "limits": {
-        "body": "Sans réponse après {hold}, Tamara dit une courte phrase d'attente : toujours la même dans une langue donnée, jamais deux tours de suite (quand Tamara mène, seulement si un moteur de voix est configuré). La requête est abandonnée après {voice} quand Tamara prête seulement sa voix, et après {lead} quand elle mène. Les limites de {voice} et {lead} partent de l'envoi de la requête et comprennent le réseau. Quand Tamara mène, les {hold} de la phrase d'attente partent du moment où elle décide d'interroger votre agent. Aucun délai ne se règle.",
+        "body": "Quand Tamara prête sa voix et que votre agent n'a pas répondu après {hold}, elle dit une courte phrase d'attente : toujours la même dans une langue donnée, jamais deux tours de suite. Quand Tamara mène, pas de phrase d'attente : l'appelant entend un court silence, puis la réponse. Si votre agent ne répond pas à temps quand elle mène, elle dit en une phrase qu'elle ne peut pas vérifier pour l'instant. La requête est abandonnée après {voice} quand Tamara prête seulement sa voix, et après {lead} quand elle mène. Les limites de {voice} et {lead} partent de l'envoi de la requête et comprennent le réseau. Aucun délai ne se règle.",
         "note": "Ce sont les limites du contrat, pas des temps mesurés : mesurez le temps de réponse de votre agent avant de lui donner un numéro.",
         "link": "Le déroulé d'un tour, sur Fonctionnement",
         "holdTitle": "La phrase d'attente",
-        "holdBody": "Si votre agent n'a pas encore répondu après {hold}, dans les cas ci-dessus, Tamara dit cette phrase dans la langue de l'appel, puis continue d'attendre la réponse. Les mots sont fixes : ni votre agent ni votre compte ne les changent.",
-        "holdLabel": "Phrase d'attente, par langue d'appel",
+        "holdBody": "Quand Tamara prête sa voix et que votre agent n'a pas encore répondu après {hold}, elle dit cette phrase, puis continue d'attendre la réponse. Les mots sont fixes : ni votre agent ni votre compte ne les changent.",
+        "holdLabel": "Texte de la phrase d'attente, selon la langue de l'appelant",
         "holdHead": {
           "language": "langue",
-          "line": "ce que dit Tamara"
+          "line": "texte"
         }
       },
       "signature": {
@@ -755,7 +822,10 @@
         "noNumber": "Pas encore de numéro",
         "numberReleased": "Numéro libéré",
         "paused": "En pause",
-        "unreachable": "Tamara répond seule en attendant.",
+        "unreachableByRole": {
+          "lead": "Tamara répond seule en attendant.",
+          "voice": "Tamara s'excuse auprès de l'appelant en attendant."
+        },
         "setup": {
           "no_secret": "Générez un secret pour que votre agent réponde.",
           "secret_unreadable": "Régénérez le secret de votre agent : l'ancien n'est plus utilisable.",
@@ -790,13 +860,15 @@
       "agent": {
         "back": "Mes agents",
         "settings": "Réglages",
-        "switch": "Agent en ligne",
-        "switchOn": "Allumé",
-        "switchOff": "Éteint",
+        "switch": "Agent activé",
+        "switchOn": "Activé",
+        "switchOff": "Désactivé",
         "name": "Nom",
         "url": "Adresse de l'agent",
         "urlPlaceholder": "https://",
         "urlKept": "Enregistrée",
+        "sampleAgent": "Agent d'exemple : un salon de coiffure",
+        "sampleAgentReplace": "Remplacer par votre adresse",
         "secret": "Secret de signature",
         "noSecret": "Aucun secret",
         "generate": "Générer un secret",
@@ -810,11 +882,10 @@
         "mainNumber": "votre numéro principal",
         "voice": "Voix",
         "voiceAccount": "La voix de votre compte",
-        "voiceCurrent": "Voix actuelle : Voix {n}",
         "engineNote": "réglage du compte ; peut changer selon la langue de l'appel",
         "lastTest": "Dernier test",
-        "lastTestOk": "réussi, {when}",
-        "lastTestFailed": "échoué, {when}",
+        "lastTestOk": "Dernier test réussi : {when}",
+        "lastTestFailed": "Dernier test échoué : {when}",
         "noTest": "Pas encore testé",
         "test": "Tester",
         "lastCall": "Dernier appel",
@@ -841,7 +912,21 @@
         "kept": "Le numéro {number} reste sur votre compte.",
         "released": "Le numéro {number} sera libéré : il ne pourra pas être récupéré.",
         "deleteConfirm": "Supprimer",
-        "unsaved": "Modifications non enregistrées"
+        "unsaved": "Modifications non enregistrées",
+        "runTest": "Lancer le test",
+        "way": {
+          "off": "Cet agent est désactivé : réactivez-le dans ses réglages pour qu'il réponde.",
+          "unreachable": "Votre agent n'a pas répondu au dernier test ou au dernier appel. Vérifiez son adresse et son secret, puis relancez le test."
+        },
+        "callsEmpty": {
+          "withNumber": "Composez le numéro de l'agent : l'appel apparaîtra dans « <calls>{callsLabel}</calls> ».",
+          "later": "Ses appels apparaîtront dans « <calls>{callsLabel}</calls> ».",
+          "noNumberOpen": "Prenez un numéro pour cet agent : ses appels apparaîtront dans « <calls>{callsLabel}</calls> ».",
+          "noNumberClosed": "Les numéros ouvrent bientôt : vous attribuerez le sien à cet agent depuis Mes agents.",
+          "seen": "Ses appels sont dans « <calls>{callsLabel}</calls> »."
+        },
+        "voiceCurrentNamed": "Voix actuelle : {name}",
+        "rerunTest": "Relancer le test"
       },
       "wizard": {
         "meta": {
@@ -876,13 +961,7 @@
           "voiceHelp": "Chaque agent a sa voix. Le moteur vocal reste celui de votre compte.",
           "voiceHelpChoice": "Vous pourrez choisir le moteur vocal de cet agent sur sa page, une fois l'agent créé. Par défaut, il suit celui du compte.",
           "voiceLater": "Vous pourrez changer de voix plus tard, sur la page de l'agent.",
-          "voiceOption": "Voix {n}, {gender}",
-          "gender": {
-            "f": "féminine",
-            "m": "masculine"
-          },
           "listen": "Écouter",
-          "listenLabel": "Écouter la voix {n}",
           "continue": "Continuer",
           "creating": "Création de l'agent…",
           "saving": "Enregistrement…",
@@ -925,7 +1004,10 @@
           },
           "helpQuestion": "Besoin d'aide pour créer l'adresse ?",
           "helpLink": "Démarrer en cinq minutes",
-          "sampleAgentUse": "Utiliser l'agent d'exemple"
+          "sampleAgentQuestion": "Pas encore d'agent ?",
+          "sampleAgentUse": "Utiliser l'agent d'exemple",
+          "sendsTitle": "Ce que Tamara envoie",
+          "repliesTitle": "Ce que votre agent répond"
         },
         "test": {
           "intro": "Tamara envoie une question d'essai à votre agent et vérifie qu'il répond comme prévu.",
@@ -937,11 +1019,17 @@
         },
         "number": {
           "intro": "Votre agent reçoit son propre numéro. Vos appelants le composent pour lui parler.",
-          "country": "{phrase} ({prefix}) vous sera attribué.",
+          "country": "Choisissez {phrase} ({prefix}) parmi ceux proposés.",
           "countries": "{count, plural, one {Votre numéro sera pris dans ce pays : {list}.} other {Votre numéro sera pris dans l'un de ces pays : {list}.}}",
-          "offer": "Numéro proposé",
-          "another": "En voir un autre",
+          "offer": "Numéros proposés",
+          "picked": "Numéro choisi",
+          "another": "Voir d'autres numéros",
+          "retry": "Réessayer",
           "take": "Prendre ce numéro",
+          "cost": {
+            "trial": "Inclus dans votre essai : rien n'est facturé. Le numéro est libéré si l'essai se termine sans abonnement.",
+            "plan": "Inclus dans votre offre."
+          },
           "taking": "Attribution du numéro…",
           "loading": "Recherche d'un numéro…",
           "none": "Aucun numéro n'est disponible pour l'instant. Réessayez plus tard.",
@@ -1172,7 +1260,6 @@
         "chooseVoice": "Choisissez une voix pour cette langue.",
         "voiceHintMic": "« Écouter » fait entendre la voix seule ; le style s'entend au micro.",
         "listenStop": "Arrêter",
-        "listenStopLabel": "Arrêter la voix {n}",
         "stop": "{label} : {n} sur {total}",
         "speed": "Débit",
         "speedLow": "posé",
@@ -1206,15 +1293,11 @@
           "failed": "L'enregistrement n'a pas abouti. Réessayez dans un instant."
         },
         "mic": {
-          "title": "Tester au micro",
-          "rowLabel": "Avant d'enregistrer",
-          "rowHint": "Avec les réglages ci‑dessus, sans numéro.",
-          "lede": "Parlez à votre agent depuis ce navigateur et entendez-le tel que l'entendront vos appelants.",
+          "rowHint": "Avec la voix et le style enregistrés, sans passer par le numéro.",
           "lines": {
-            "autoStop": "Un test s'arrête seul après {minutes, plural, one {# minute} other {# minutes}}.",
-            "counted": "Les minutes de test comptent dans vos minutes d'appel.",
-            "relay": "Tamara enverra vos questions à votre agent.",
-            "notRecorded": "Le test n'est pas enregistré et n'apparaît pas dans vos appels."
+            "relay": "Chaque phrase que vous dites part vers votre agent ; Tamara dit sa réponse.",
+            "notRecorded": "Le test n'est pas enregistré et n'apparaît pas dans vos appels.",
+            "relayLead": "Tamara répond, et interroge votre agent quand il le faut."
           },
           "idle": "Tester au micro",
           "asking": "Autorisez le micro dans la fenêtre de votre navigateur.",
@@ -1237,8 +1320,15 @@
             "refused": "Le micro est bloqué pour ce site. Autorisez-le dans les réglages du navigateur (l'icône à gauche de l'adresse), puis réessayez.",
             "noMicrophone": "Aucun micro n'a été trouvé. Branchez-en un, puis réessayez.",
             "connectionLost": "La connexion s'est interrompue. Seul le temps écoulé est compté. Réessayez.",
-            "connectorOff": "Cet agent est éteint. Allumez-le pour le tester au micro.",
+            "connectorOff": "Cet agent est désactivé : réactivez-le dans ses réglages pour le tester au micro.",
             "startFailed": "Le test n'a pas pu démarrer. Réessayez dans un instant."
+          },
+          "unsavedVoice": "Des changements ne sont pas enregistrés : le test utilise la voix enregistrée.",
+          "callsEmpty": "En attendant, parlez-lui au micro, en haut de la page.",
+          "limitCost": "{minutes, plural, one {# minute maximum, décomptée de vos minutes d'appel.} other {# minutes maximum, décomptées de vos minutes d'appel.}}",
+          "tip": {
+            "title": "Pendant le test",
+            "button": "Aide : le test au micro"
           }
         }
       },
@@ -1248,6 +1338,16 @@
         "chooseLanguage": "Choisissez une langue pour ce moteur.",
         "storedMismatch": "La langue enregistrée ({language}) n'est pas parlée par ce moteur : les appels utilisent actuellement <engine>{name}</engine>. Choisissez une langue, ou « Comme le compte ».",
         "adminOnly": "(réglage administrateur)"
+      },
+      "voiceName": {
+        "f": "{name}, voix féminine",
+        "m": "{name}, voix masculine",
+        "listen": "Écouter {name}",
+        "listenStop": "Arrêter {name}",
+        "unnamed": {
+          "f": "Voix féminine",
+          "m": "Voix masculine"
+        }
       }
     },
     "testResult": {
@@ -1325,8 +1425,8 @@
       "caller": {
         "label": "Au téléphone",
         "title": "Ce qu'entendent vos appelants",
-        "voice": "La voix de Tamara, dans la langue de l'appel, qui dit les réponses de votre agent.",
-        "hold": "Une courte phrase d'attente (« {holdLine} ») si votre agent tarde plus de {hold} : toujours la même dans une langue donnée, jamais deux tours de suite (quand Tamara mène, seulement si un moteur de voix est configuré).",
+        "voice": "La voix de Tamara, qui dit les réponses de votre agent.",
+        "hold": "Quand Tamara prête sa voix : une courte phrase d'attente (« {holdLine} ») si votre agent tarde plus de {hold}, toujours la même dans une langue donnée, jamais deux tours de suite. Quand Tamara mène, pas de phrase d'attente : l'appelant entend un court silence, puis la réponse.",
         "late": "Si votre agent ne répond pas à temps : quand Tamara mène la conversation, elle dit à l'appelant, en une phrase, qu'elle ne peut pas vérifier pour l'instant et qu'elle note sa demande ; vous la retrouvez dans le journal d'appels (<calls>Appels</calls>), avec le résumé et la transcription. Quand elle prête seulement sa voix, elle dit : « {apology} »"
       },
       "ask": {
@@ -1349,7 +1449,7 @@
           "s1": "Créez un agent. Dans « {urlLabel} », cliquez « {sampleLabel} ».",
           "s2": "Cliquez « {testLabel} ». L'agent d'exemple répond tout de suite.",
           "s3": "Choisissez une voix, puis « {micLabel} » : parlez-lui.",
-          "note": "L'agent d'exemple joue une boutique fictive. Il ne vérifie pas la signature ; le vôtre doit le faire. Vous le remplacerez par votre adresse quand vous voudrez, sans recréer l'agent."
+          "note": "L'agent d'exemple joue un salon de coiffure fictif. Il ne vérifie pas la signature ; le vôtre doit le faire. Vous le remplacerez par votre adresse quand vous voudrez, sans recréer l'agent."
         },
         "path2": {
           "label": "Second chemin",
@@ -1361,7 +1461,8 @@
           "s4": "Copiez le secret affiché sur la page de l'agent. Placez-le dans la variable {secretEnv} de votre serveur, puis redémarrez-le.",
           "s4Note": "Le serveur d'exemple refuse de démarrer sans secret : pour le tout premier lancement, mettez une valeur provisoire, vous la remplacerez à cette étape.",
           "s5": "Cliquez « {testLabel} ». « {okLabel} » : c'est branché.",
-          "s6": "Choisissez la voix, testez au micro.",
+          "s6": "Choisissez la voix.",
+          "s6Mic": "Choisissez la voix, testez au micro.",
           "samplesLabel": "Les serveurs d'exemple"
         },
         "numbers": {
@@ -1404,7 +1505,7 @@
         "body": "Votre point d'accès HTTPS : pour chaque question, Tamara y envoie un {method} signé ; votre agent répond {shape}.",
         "ports": "Ports acceptés : {ports}.",
         "time": "Temps de réponse : {voice} quand Tamara prête sa voix, {lead} quand elle mène.",
-        "sampleAgent": "l'agent d'exemple ne vérifie pas la signature ; le vôtre doit le faire",
+        "sampleAgent": "L'agent d'exemple ne vérifie pas la signature ; le vôtre doit le faire.",
         "start": "Démarrer en cinq minutes",
         "contract": "Contrat complet"
       },

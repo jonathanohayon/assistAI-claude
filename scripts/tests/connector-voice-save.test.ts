@@ -359,6 +359,24 @@ async function main() {
   assert.equal(state.openedReads, 1, "the opened styles read ONCE on the server");
   assert.deepEqual([...new Set(state.viewers)], ["tenant"], "the vox route is the tenant viewer");
 
+  // #666: the browser sends the voice's SLUG; the route maps it to our id. The same bytes as the id (an old tab's,
+  // still taken for one release); an unknown slug is refused like an unknown id (400 invalid_profile), nothing written.
+  {
+    reset();
+    assert.equal((await patch(ok({ voiceId: "noam" }))).status, 200, "a slug is saved");
+    const bySlug = stored();
+    reset();
+    assert.equal((await patch(ok({ voiceId: "voice-102" }))).status, 200, "the old id is still saved (one release)");
+    assert.equal(stored(), bySlug, "slug and id: byte-identical stored voice");
+    assert.ok(!bySlug.includes('"noam"'), "the slug itself is never stored");
+    reset();
+    const unknown = await patch(ok({ voiceId: "nobody" }));
+    assert.equal(unknown.status, 400);
+    assert.equal(((await unknown.json()) as { error: string }).error, "invalid_profile", "an unknown slug: 400, as an unknown id");
+    assert.equal(state.writes, 0, "nothing written");
+    reset();
+  }
+
   // Nothing written on any refusal: one helper.
   const refused = async (label: string, r: Response, status: number, error: string | null) => {
     assert.equal(r.status, status, `${label}: status`);

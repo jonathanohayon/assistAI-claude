@@ -8,10 +8,12 @@
 // the client components receive the finished strings.
 import { VOX_CONTRACT } from "@/components/vox/contract-facts";
 import { voxT } from "@/components/vox/i18n";
+import type { VoxWizardContract } from "@/components/vox/AgentWizard";
 import type { InfoTipContent, VoxAgentTips } from "@/components/vox/InfoTip";
 import type { VoxLocale } from "@/components/vox/locales";
 import { voxHref } from "@/components/vox/routes";
 
+import { HELP_CONTRACT_ANCHOR } from "../aide/start-anchors";
 import { formatSeconds, REQUEST_METHOD, voxHelpFacts } from "../aide/help-contract";
 
 export type AgentTipFacts = {
@@ -50,9 +52,35 @@ export type AgentTipOptions = {
   sampleAgent?: boolean;
 };
 
+type SampleWords = { question: string; answer: string };
+
+/** The request half of the sample: method + address, then the question (the body's other fields elided). */
+function sampleRequest(f: AgentTipFacts, words: SampleWords): string {
+  return [`${f.method} ${f.exampleUrl}`, `${JSON.stringify({ question: words.question }).slice(0, -1)}, …}`].join("\n");
+}
+
+/** The response half: the status, then the answer field. */
+function sampleResponse(f: AgentTipFacts, words: SampleWords): string {
+  return `${f.okStatus} ${JSON.stringify({ [f.responseField]: words.answer })}`;
+}
+
 /** The 3-line request / response sample: method + address, the question, the answer. */
-export function agentTipSample(f: AgentTipFacts, words: { question: string; answer: string }): string {
-  return [`${f.method} ${f.exampleUrl}`, `${JSON.stringify({ question: words.question }).slice(0, -1)}, …}`, `${f.okStatus} ${JSON.stringify({ [f.responseField]: words.answer })}`].join("\n");
+export function agentTipSample(f: AgentTipFacts, words: SampleWords): string {
+  return [sampleRequest(f, words), sampleResponse(f, words)].join("\n");
+}
+
+/**
+ * The wizard's step-1 cards beside the form: what Tamara sends, what the
+ * agent answers. The same two halves as the address note's sample (one
+ * builder, the same facts and words), each under its own title.
+ */
+export function voxWizardContract(locale: VoxLocale, f: AgentTipFacts = agentTipFacts): VoxWizardContract {
+  const t = voxT(locale);
+  const words = { question: t("contract.example.question"), answer: t("contract.example.answer") };
+  return {
+    sends: { title: t("account.wizard.details.sendsTitle"), code: sampleRequest(f, words) },
+    replies: { title: t("account.wizard.details.repliesTitle"), code: sampleResponse(f, words) },
+  };
 }
 
 export function voxAgentTips(locale: VoxLocale, opts: AgentTipOptions = {}, f: AgentTipFacts = agentTipFacts): VoxAgentTips {
@@ -88,4 +116,22 @@ export function voxAgentTips(locale: VoxLocale, opts: AgentTipOptions = {}, f: A
     links: [{ href: help(AGENT_TIP_ANCHORS.signature), text: t("agentTips.secret.link") }],
   });
   return { address, role, secret };
+}
+
+/** One link of the agent page's documentation card. */
+export type AgentDocLink = { href: string; text: string };
+
+/**
+ * The agent page's documentation card (VP 14/12): the THREE existing pages,
+ * with their existing words: the five-minute start, the full contract (the
+ * contract's own anchor on /aide), the signature section.
+ */
+export function voxAgentDocLinks(locale: VoxLocale): AgentDocLink[] {
+  const t = voxT(locale);
+  const help = (anchor: string) => `${voxHref(locale, "help")}#${anchor}`;
+  return [
+    { href: voxHref(locale, "start"), text: t("agentTips.address.start") },
+    { href: help(HELP_CONTRACT_ANCHOR), text: t("agentTips.address.contract") },
+    { href: help(AGENT_TIP_ANCHORS.signature), text: t("help.toc.signature") },
+  ];
 }

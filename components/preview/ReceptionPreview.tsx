@@ -13,6 +13,7 @@ import { useLocale, useTranslations } from "next-intl";
 
 import { CONFIG_FORM_CSS } from "@/app/[locale]/dashboard/config/config-form-css";
 import { HeroSection } from "@/app/[locale]/dashboard/config/hero-section";
+import { useVoiceLabel } from "@/lib/use-voice-label";
 import { PREVIEW_PLAN_LABEL, PREVIEW_RECEPTION_STATS, PREVIEW_VOICE, previewLang, previewNumber } from "@/lib/preview-samples";
 
 import { LiveTestPreview } from "./LiveTestPreview";
@@ -22,6 +23,7 @@ export function ReceptionPreview() {
   const t = useTranslations("DashboardConfig");
   const locale = useLocale();
   const lang = previewLang(locale);
+  const voiceLabel = useVoiceLabel();
   const langLabel = t(lang === "he" ? "langHe" : lang === "en" ? "langEn" : "langFr");
 
   return (
@@ -35,7 +37,7 @@ export function ReceptionPreview() {
           stats={PREVIEW_RECEPTION_STATS}
           lastUpdatedLabel=""
           planLabel={PREVIEW_PLAN_LABEL[lang]}
-          voice={PREVIEW_VOICE}
+          voiceLabel={voiceLabel(PREVIEW_VOICE)}
           currentLangLabel={langLabel}
           adminView
           supportUrl={null}

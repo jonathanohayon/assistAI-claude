@@ -4,7 +4,11 @@ import { requireAdmin } from "@/lib/api/auth-guards";
 import { getEngineLanguages } from "@/lib/engine-languages-storage";
 import { VOICE_STYLES, type VoiceStyle } from "@/lib/voice/public";
 import { sampleKeyStatus } from "@/lib/voice/sample-engines";
-import { generateMissingEngineSamples, generateMissingSamples } from "@/lib/voice/samples-store";
+import { generateMissingEngineSamples, generateMissingSamples, type GenerateResult } from "@/lib/voice/samples-store";
+import { failuresForBrowser } from "@/lib/voice/voice-slugs";
+
+// #666: the failures go to the browser by slug + OUR name (failuresForBrowser), never the stored key.
+const forBrowser = (r: GenerateResult) => ({ ...r, failed: failuresForBrowser(r.failed) });
 
 export const maxDuration = 300;
 
@@ -35,6 +39,6 @@ export async function POST(req: NextRequest) {
   const key = sampleKeyStatus(engine ?? "openai");
   if (!key.keySet) return NextResponse.json({ error: "missing_key", env: key.env }, { status: 400 });
   const scope = { table: await getEngineLanguages(), styles };
-  if (engine === "gemini" || engine === "xai") return NextResponse.json(await generateMissingEngineSamples(engine, limit, scope));
-  return NextResponse.json(await generateMissingSamples(limit, scope));
+  if (engine === "gemini" || engine === "xai") return NextResponse.json(forBrowser(await generateMissingEngineSamples(engine, limit, scope)));
+  return NextResponse.json(forBrowser(await generateMissingSamples(limit, scope)));
 }
