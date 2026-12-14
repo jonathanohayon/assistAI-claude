@@ -105,16 +105,13 @@ const EXPECT: Record<VoxLocale, Record<string, string[]>> = {
 };
 const LINES: Record<VoxLocale, { stated: string[]; relay: string; relayLead: string }> = {
   fr: {
-    stated: [
-      "Un test s'arrête seul après 2 minutes.",
-      "Les minutes de test comptent dans vos minutes d'appel.",
-      "Le test n'est pas enregistré et n'apparaît pas dans vos appels.",
-    ],
+    // VP 14/12: ONE limit + cost line under the button; « not recorded » (and the relay line) in the « i ».
+    stated: ["2 minutes maximum, décomptées de vos minutes d'appel.", "Le test n'est pas enregistré et n'apparaît pas dans vos appels."],
     relay: `Chaque phrase que vous dites part vers votre agent${N}; Tamara dit sa réponse.`,
     relayLead: "Tamara répond, et interroge votre agent quand il le faut.",
   },
   en: {
-    stated: ["A test stops by itself after 2 minutes.", "Test minutes count toward your call minutes.", "The test is not recorded and does not appear in your calls."],
+    stated: ["2 minutes at most, counted in your call minutes.", "The test is not recorded and does not appear in your calls."],
     relay: "Everything you say goes to your agent; Tamara speaks its answer.",
     relayLead: "Tamara answers, and asks your agent when needed.",
   },
@@ -132,6 +129,14 @@ function checkLimit(html: string, agent429: string) {
   assert.ok(!/\d/.test(alertsOf(html)[0]), "the 429 sentence carries no minutes figure");
 }
 
+/** The voice bars at rest: none (VP 14/12: a still, tall, uneven meter reads as a frozen live one). */
+function idleMeterOffenders(html: string, live: boolean): string[] {
+  const bars = /<span class="vx-bars vx-acct-mic__bars"[^>]*>/.test(html);
+  if (live) return bars ? [] : ["live: no bars"];
+  return bars ? ["at rest: voice bars drawn (a frozen live meter)"] : [];
+}
+assert.deepEqual(idleMeterOffenders('<div><span class="vx-bars vx-acct-mic__bars" data-vx-bars="driven" aria-hidden="true"><i></i><i></i></span></div>', false).length, 1, "mutant: bars at rest (the uneven still meter) are RED");
+
 // ── 1. Every state's sentence, fr and en ────────────────────────────────────
 for (const locale of ["fr", "en"] as const) {
   for (const [name, state] of Object.entries(STATES)) {
@@ -147,12 +152,22 @@ for (const locale of ["fr", "en"] as const) {
   assert.ok(!text(view(locale, STATES.idle, "voice")).includes(LINES[locale].relayLead), `${locale}: voice → not the lead line`);
   assert.ok(text(view(locale, STATES.idle, "lead")).includes(LINES[locale].relayLead), `${locale}: lead → its own line`);
   assert.ok(!text(view(locale, STATES.idle, "lead")).includes(LINES[locale].relay), `${locale}: lead → not the voice line`);
-  // The header's one action is the yellow pill (on the ultramarine header); the bars are still at rest.
+  // The header's one action is the yellow pill (on the ultramarine header); the « i » beside it holds the relay
+  // and « not recorded » lines; under it, only the hint and the ONE limit + cost line.
   for (const [name, st] of Object.entries(STATES)) {
     const html = view(locale, st);
-    for (const b of html.match(/<button[^>]*>/g) ?? []) assert.match(b, /vx-btn--signal/, `${locale} ${name}: a yellow pill: ${b}`);
-    assert.match(html, /<span class="vx-bars vx-acct-mic__bars" data-vx-bars="driven" aria-hidden="true">/, `${locale} ${name}: the header's bars, driven only while live`);
+    for (const b of html.match(/<button class="vx-btn[^>]*>|<button type="button" class="vx-btn[^>]*>/g) ?? []) assert.match(b, /vx-btn--signal/, `${locale} ${name}: a yellow pill: ${b}`);
+    assert.match(html, /data-infotip="mic"/, `${locale} ${name}: the « i » beside the button`);
+    const note = /<div[^>]*data-infotip-note="mic"[\s\S]*?<\/div>/.exec(html)?.[0] ?? "";
+    assert.ok(text(note).includes(LINES[locale].relay) && text(note).includes(LINES[locale].stated[1]), `${locale} ${name}: relay + « not recorded » in the note`);
+    const under = html.slice(html.indexOf("vx-acct-mic__hint"));
+    assert.equal((under.match(/<p /g) ?? []).length, 1, `${locale} ${name}: under the button, the hint + one line only`);
+    // VP 14/12: no bars at rest (a frozen tall meter reads as live); bars only while a session is live.
+    assert.deepEqual(idleMeterOffenders(html, name === "live"), [], `${locale} ${name}: bars only while live`);
   }
+  // The plural: a 1-minute limit reads in the singular.
+  const one = text(view(locale, { ...STATES.idle, limitMs: 60_000 } as MicState));
+  assert.ok(one.includes(locale === "fr" ? "1 minute maximum, décomptée de vos minutes d'appel." : "1 minute at most, counted in your call minutes."), `${locale}: the singular`);
   // The meter: half the bars lit at level 0.5, an accessible meter + timer.
   const live = view(locale, STATES.live);
   assert.equal((live.match(/<i data-on=""><\/i>/g) ?? []).length, 4, "level 0.5 → 4 of 7 bars");

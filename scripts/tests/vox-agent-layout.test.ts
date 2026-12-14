@@ -151,8 +151,13 @@ const attr = (html: string, name: string) => new RegExp(`${name}="([^"]*)"`).exe
     const way = (seed: Partial<VoxAgent>) => text(head(editor(l, seed))).trim();
     assert.ok(way(SEEDS.off).includes(at(m, "account.agent.way.off")), `${l}: off's line`);
     assert.ok(way(SEEDS.setup).includes(at(m, "account.agents.setup.no_secret")), `${l}: setup's line, per issue`);
-    const unreachable = at(m, "account.agent.way.unreachable").replace("{testLabel}", at(m, "account.agent.test"));
+    const unreachable = at(m, "account.agent.way.unreachable");
     assert.ok(way(SEEDS.unreachable).includes(unreachable), `${l}: unreachable's line`);
+    // VP 14/12: it ends « puis relancez le test. », then the jump to the test card (as « Lancer le test »).
+    assert.match(unreachable, l === "fr" ? /puis relancez le test\.$/ : /then run the test again\.$/, `${l}: the line's end`);
+    const unreachableHead = head(editor(l, SEEDS.unreachable));
+    assert.ok(text(unreachableHead).includes(at(m, "account.agent.rerunTest")), `${l}: « ${at(m, "account.agent.rerunTest")} »`);
+    assert.match(unreachableHead, new RegExp(`href="#${AGENT_TEST_ANCHOR}"`), `${l}: the jump points at the test card`);
     assert.match(unreachable, l === "fr" ? /adresse[\s\S]*secret/ : /address[\s\S]*secret/, `${l}: it names the address AND the secret`);
     assert.equal(at(m, "kit.pill.unreachable"), l === "fr" ? "Agent injoignable" : "Agent unreachable", `${l}: « Agent injoignable », never the short form`);
     const untested = head(editor(l, SEEDS.onlineNoSignal));
@@ -396,6 +401,10 @@ const attr = (html: string, name: string) => new RegExp(`${name}="([^"]*)"`).exe
   assert.deepEqual(bareOffenders(noComments), [], "the bare head: the eyebrow right above the card");
   assert.ok(bareOffenders(noComments.replace(/\.vx-pagehead\.vx-pagehead--bare \{[^}]*\}/, "")).length > 0, "mutant: the bare rule removed");
   assert.ok(bareOffenders(noComments.replace(/(\.vx-pagehead\.vx-pagehead--bare \{\s*padding-block: )var\(--vx-space-\d+\) var\(--vx-space-\d+\)/, "$1var(--vx-space-12) var(--vx-space-11)")).length > 0, "mutant: a tall bare head");
+  // VP 14/12: at 900 px and up the mic block sits on the vertical centre of the name + number block.
+  const centre = (sheet: string) => /@media \(min-width: 56\.25rem\) \{\s*\.vx-agent-head \{[^}]*align-items: center;/.test(sheet);
+  assert.ok(centre(noComments), "the mic block, vertically centred from 900 px");
+  assert.ok(!centre(noComments.replace(/(\.vx-agent-head \{[^}]*?)align-items: center;/, "$1")), "mutant: not centred is seen");
   ok("the header's number: nowrap + a column-relative clamp that fits the longest number (mutants seen); the PageHead without a title: no h1, no tall band (mutants seen)");
 }
 

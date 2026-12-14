@@ -293,6 +293,12 @@ assert.match(css, /\.vx-btn--primary:hover \{\s*background: var\(--vx-accent-hov
   assert.match(headRule('.vx-agent-head__dot[data-look="unreachable"]'), /background: var\(--vx-on-accent-alert\);/);
   assert.match(headRule(".vx-agent-head__dot"), /background: var\(--vx-on-accent-number\);/);
   assert.match(headRule(".vx-btn--signal"), /background: var\(--vx-signal\);/, "the header's action is the kit's yellow pill");
+  // The « i » on ultramarine (the mic's note, VP 14/12): its ring and glyph are the ground's white (≥ 3 as a
+  // control boundary, ≥ 4.5 as the glyph), and open it inverts on the same pair.
+  assert.match(css, /\[data-ground="accent"\] \.vx-infotip__btn \{\s*color: var\(--vx-on-ground\);/, "the « i » on ultramarine reads the ground's white");
+  assert.match(css, /\[data-ground="accent"\] \.vx-infotip__btn\[aria-expanded="true"\] > span \{\s*background: var\(--vx-on-ground\);\s*color: var\(--vx-ground\);/, "open: the white disc, ultramarine glyph");
+  assert.ok(contrast(col("on-accent"), A) >= 4.5, "the « i » ring + glyph on ultramarine (10.40)");
+  assert.ok(contrast(root["--vx-accent"], root["--vx-accent"]) < 3, "mutant: the kit's ultramarine « i » on ultramarine is caught (1.00)");
   // Mutants: an ink number, a red unreachable dot (the danger colour on ultramarine) fail.
   assert.ok(contrast(root["--vx-on-surface"], A) < 4.5, "mutant: ink on ultramarine is caught (1.63)");
   assert.ok(contrast(root["--vx-danger"], A) < 3, "mutant: the danger red as a mark on ultramarine is caught (1.93)");

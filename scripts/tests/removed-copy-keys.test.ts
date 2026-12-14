@@ -89,7 +89,8 @@ const REMOVED: Array<[namespace: string, key: string]> = [
 // account.agents.unreachable: M10 (VP 14/12) split it by role (account.agents.unreachableByRole.{lead,voice}).
 // account.voiceStyle.mic.{title,rowLabel,lede}: PR 4b (VP 14/12) moved « Tester au micro » from its own panel
 // in « Voix et style » to the agent page's header (the button is its own title; the hint stays).
-const VOX_REMOVED = ["tryAgent.note", "tryAgent.noteSample", "account.agents.unreachable", "account.voiceStyle.mic.title", "account.voiceStyle.mic.rowLabel", "account.voiceStyle.mic.lede"];
+// account.voiceStyle.mic.lines.{autoStop,counted}: VP 14/12 merged them into ONE line (mic.limitCost).
+const VOX_REMOVED = ["tryAgent.note", "tryAgent.noteSample", "account.agents.unreachable", "account.voiceStyle.mic.title", "account.voiceStyle.mic.rowLabel", "account.voiceStyle.mic.lede", "account.voiceStyle.mic.lines.autoStop", "account.voiceStyle.mic.lines.counted"];
 // Whole namespaces removed: no translator may be bound to them.
 const REMOVED_NAMESPACES = ["HowItWorks", "AgentBrain"];
 const at = (m: Record<string, unknown>, path: string) =>
