@@ -183,7 +183,8 @@ const ownFrame = (body: string): string[] => {
     const out: string[] = [];
     if (!body.includes("background: var(--vx-surface-inset);")) out.push("not the inset tint");
     if (!body.includes("border-radius: var(--vx-radius-row);")) out.push("not the row radius");
-    if (/(?:^|[\s;{])border(?:-[a-z-]+)?\s*:/.test(body)) out.push("a rule of its own");
+    // a border or a side border is "a rule of its own"; the kit's border-radius is not
+    if (/(?:^|[\s;{])border(?!-radius)(?:-[a-z-]+)?\s*:/.test(body)) out.push("a rule of its own");
     return out;
   };
   for (const sel of [".vx-settings__side", ".vx-calls__nodata"]) assert.deepEqual(note(first(css, sel)), [], `${sel} is the inset note`);
