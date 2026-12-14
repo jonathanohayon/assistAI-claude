@@ -1187,11 +1187,11 @@
     }
   }
 
-  /* spec table (C3 .sheet; reflows under 900) */
+  /* spec table (C3 .sheet; reflows under 900). Direction C: no heavy top
+     rule; the head's field rule opens the table. */
   .vx-spec {
     width: 100%;
     border-collapse: collapse;
-    border-block-start: var(--vx-border-heavy);
     font-variant-numeric: tabular-nums;
   }
   .vx-spec th,
@@ -2017,8 +2017,12 @@
     color: var(--vx-on-surface-muted);
     padding-inline: 0.5em;
   }
+  /* the side note: the kit's inset note (tint + row radius), no rule */
   .vx-settings__side {
-    margin-block-start: 20px;
+    margin-block-start: var(--vx-space-5);
+    padding: var(--vx-space-3) var(--vx-space-4);
+    border-radius: var(--vx-radius-row);
+    background: var(--vx-surface-inset);
   }
   @media (min-width: 56.25rem) {
     .vx-settings__table {
@@ -2027,16 +2031,21 @@
     .vx-settings__side {
       grid-column: 1 / 3;
       grid-row: 1;
+      align-self: start;
       margin-block-start: 0;
-      padding-block-start: 12px;
-      border-block-start: var(--vx-border-heavy);
     }
   }
 
   /* modes (C3 .mode / .mode.b) and script (.script) */
+  /* direction C: each role is a card (radius card, shadow card, no rule);
+     the lead role on white, the voice role keeps its yellow ground (Band) */
   .vx-mode {
-    padding-block-start: 22px;
-    border-block-start: var(--vx-border-heavy);
+    padding: var(--vx-space-6);
+    border-radius: var(--vx-radius-card);
+    box-shadow: var(--vx-shadow-card);
+  }
+  .vx-mode--lead {
+    background: var(--vx-surface-raised);
   }
   .vx-mode h3 {
     margin: 0;
@@ -2054,10 +2063,7 @@
     font-size: var(--vx-text-data);
   }
   .vx-mode--voice {
-    margin-block-start: 40px;
-    margin-inline: calc(var(--vx-gutter) * -1);
-    padding: 26px var(--vx-gutter) 28px;
-    border-block-start: 0;
+    margin-block-start: var(--vx-space-6);
   }
   .vx-script {
     margin: 22px 0 0;
@@ -2126,8 +2132,8 @@
     }
     .vx-mode--voice {
       grid-column: 8 / 13;
-      margin: 56px 0 0;
-      padding: 28px 28px 30px;
+      margin: 0;
+      padding: var(--vx-space-7);
     }
   }
 
@@ -2177,9 +2183,12 @@
   .vx-pricing {
     align-items: start;
   }
+  /* direction C: the yellow block is a card (radius card, shadow card),
+     inside the gutter at every width */
   .vx-price {
-    margin-inline: calc(var(--vx-gutter) * -1);
-    padding: 26px var(--vx-gutter) 28px;
+    padding: var(--vx-space-6) var(--vx-space-5) var(--vx-space-7);
+    border-radius: var(--vx-radius-card);
+    box-shadow: var(--vx-shadow-card);
   }
   .vx-price__big {
     margin: 0;
@@ -2250,8 +2259,7 @@
       grid-column: 1 / 6;
     }
     .vx-price {
-      margin: 0;
-      padding: 34px 32px;
+      padding: var(--vx-space-9) var(--vx-space-8);
     }
     .vx-pricing__r {
       grid-column: 7 / 13;
