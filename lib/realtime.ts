@@ -3,9 +3,10 @@
 //
 // Required: OPENAI_API_KEY (or REALTIME_API_KEY) for OpenAI models
 //           XAI_API_KEY for Grok models
-// Optional: REALTIME_MODEL (default gpt-realtime-mini)
+// Optional: REALTIME_MODEL (default: the latest offered OpenAI model,
+//           lib/openai-latest-model.ts envOrDefaultOpenaiModel)
 //           REALTIME_VOICE (default marin)
-//           REALTIME_TRANSCRIPTION_MODEL (default whisper-1)
+//           REALTIME_TRANSCRIPTION_MODEL (default gpt-realtime-whisper)
 
 export type Provider = "openai" | "xai";
 
@@ -63,7 +64,6 @@ export const REALTIME_MODELS: readonly ModelEntry[] = [
   // /v1/models via /api/realtime/catalog. Update only if OpenAI is down at
   // boot AND the fallback ships with stale info.
   { id: "gpt-realtime-1.5", provider: "openai" },
-  { id: "gpt-realtime", provider: "openai" },
   { id: "gpt-realtime-mini", provider: "openai" },
   { id: "gpt-4o-realtime-preview", provider: "openai" },
   { id: "gpt-4o-mini-realtime-preview", provider: "openai" },
@@ -77,9 +77,6 @@ export const REALTIME_MODELS: readonly ModelEntry[] = [
   // xAI
   { id: "grok-voice-think-fast-1.0", provider: "xai" },
 ] as const;
-
-export const DEFAULT_REALTIME_MODEL: string =
-  process.env.REALTIME_MODEL ?? "gpt-realtime";
 
 export function providerFor(modelId: string): Provider {
   return REALTIME_MODELS.find((m) => m.id === modelId)?.provider ?? "openai";
@@ -101,13 +98,9 @@ export function transportFor(modelId: string): Transport {
   return configFor(modelId).transport;
 }
 
-export const DEFAULT_REALTIME_VOICE: string = defaultVoiceFor(
-  DEFAULT_REALTIME_MODEL,
-);
-
-// Back-compat aliases.
-export const REALTIME_MODEL = DEFAULT_REALTIME_MODEL;
-export const REALTIME_VOICE = DEFAULT_REALTIME_VOICE;
+// Back-compat aliases. (The default MODEL is not here: it is server-side,
+// lib/openai-latest-model.ts envOrDefaultOpenaiModel; this file stays free of
+// the catalogue.)
 export const REALTIME_API_KEY = PROVIDERS.openai.apiKey;
 export const REALTIME_API_BASE = PROVIDERS.openai.baseUrl;
 // gpt-realtime-whisper : modèle de transcription dédié au Realtime

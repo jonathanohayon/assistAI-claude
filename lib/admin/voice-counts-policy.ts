@@ -42,10 +42,46 @@ export const STALE_NUMBERS_KEY = "staleNumbers";
  */
 export const RETIRING_MODEL_KEY = "retiringModel";
 
-/** The ONLY keys the response body carries: the four voice counts + the fifth + the sixth. */
-export const VOICE_COUNTS_RESPONSE_KEYS = [...VOICE_COUNT_KEYS, STALE_NUMBERS_KEY, RETIRING_MODEL_KEY] as const;
+/**
+ * The SEVENTH value: how many times the worker fell back to its neutral config
+ * (event `config_fallback_used`, inbound and outbound) in the last
+ * CONFIG_FALLBACKS_WINDOW_DAYS days (lib/admin/voice-counts.ts
+ * countConfigFallbacks). On that path the worker serves its OWN default model.
+ */
+export const CONFIG_FALLBACKS_KEY = "configFallbacks30d";
+export const CONFIG_FALLBACKS_WINDOW_DAYS = 30;
 
-export type VoiceCountsResponse = VoiceCounts & { staleNumbers: number | null; retiringModel: number };
+/**
+ * The EIGHTH value: rows of the stored engine language table that drop a
+ * default language (lib/engine-languages.ts rowsDroppingDefaultLanguages),
+ * e.g. an OpenAI model row without "he": { state: "ok", n }, expected n = 0.
+ * A stored table that fails the strict parse is its OWN state
+ * ({ state: "invalid" }: the defaults are in force), never a silent 0.
+ */
+export const LANGUAGE_ROWS_KEY = "languageRows";
+
+export type LanguageRowsValue = { state: "ok"; n: number } | { state: "invalid" };
+
+/** Exactly { state: "ok", n: a non-negative integer } or { state: "invalid" }. */
+export function isLanguageRowsValue(v: unknown): v is LanguageRowsValue {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+  const o = v as Record<string, unknown>;
+  const keys = Object.keys(o).sort().join();
+  if (o.state === "invalid") return keys === "state";
+  return o.state === "ok" && keys === "n,state" && typeof o.n === "number" && Number.isInteger(o.n) && o.n >= 0;
+}
+
+export type LanguageRowsCopy = { languageRows: string; languageRowsInvalid: string };
+
+/** The ONLY keys the response body carries: the four voice counts + the fifth to the eighth. */
+export const VOICE_COUNTS_RESPONSE_KEYS = [...VOICE_COUNT_KEYS, STALE_NUMBERS_KEY, RETIRING_MODEL_KEY, CONFIG_FALLBACKS_KEY, LANGUAGE_ROWS_KEY] as const;
+
+export type VoiceCountsResponse = VoiceCounts & {
+  staleNumbers: number | null;
+  retiringModel: number;
+  configFallbacks30d: number;
+  languageRows: LanguageRowsValue;
+};
 
 export type StaleNumbersCopy = { numbers: string; numbersNotChecked: string };
 
@@ -55,16 +91,20 @@ export function formatStaleNumbersLine(copy: StaleNumbersCopy, n: number | null)
 }
 
 /**
- * A response body is exactly the six keys: four non-negative integers +
- * staleNumbers (an integer or null) + retiringModel (a non-negative integer).
+ * A response body is exactly the eight keys: four non-negative integers +
+ * staleNumbers (an integer or null) + retiringModel and configFallbacks30d
+ * (non-negative integers) + languageRows (isLanguageRowsValue).
  */
 export function isVoiceCountsResponse(v: unknown): v is VoiceCountsResponse {
   if (!v || typeof v !== "object" || Array.isArray(v)) return false;
   const keys = Object.keys(v).sort();
   if (keys.join() !== [...VOICE_COUNTS_RESPONSE_KEYS].sort().join()) return false;
-  const { staleNumbers, retiringModel, ...four } = v as Record<string, unknown>;
+  const { staleNumbers, retiringModel, configFallbacks30d, languageRows, ...four } = v as Record<string, unknown>;
   if (!(staleNumbers === null || (typeof staleNumbers === "number" && Number.isInteger(staleNumbers) && staleNumbers >= 0))) return false;
-  if (!(typeof retiringModel === "number" && Number.isInteger(retiringModel) && retiringModel >= 0)) return false;
+  if (!isLanguageRowsValue(languageRows)) return false;
+  for (const n of [retiringModel, configFallbacks30d]) {
+    if (!(typeof n === "number" && Number.isInteger(n) && n >= 0)) return false;
+  }
   return isVoiceCounts(four);
 }
 
