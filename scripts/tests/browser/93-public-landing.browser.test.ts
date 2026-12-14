@@ -2229,13 +2229,14 @@ void runSuite(async () => {
     timing("task A review captures");
   }
 
-  // ── issue #670, ONLY with --captures: the « Moteur vocal » select, FR × 390 + 1280, two files with
-  // matching names (-tenant / -admin). Read-only: page loads and a disclosure click, no write.
-  //   tenant  browser-29 (ACCOUNTS.vox[1]) on its own vox agent page: the vox EngineSelect, no price, no line.
-  //   admin   NO page renders the vox EngineSelect for an admin viewing ANOTHER account: the vox page's
-  //           admin viewer is the session's OWN account (render.tsx), and the admin twin route
-  //           (/api/admin/users/[userId]/connectors/[id]/voice) has no admin page. The closest admin
-  //           screen with an engine select: the seeded admin (browser-23, ACCOUNTS.admin) on
+  // ── issue #670, ONLY with --captures: the « Moteur vocal » selects, FR × 390 + 1280. Read-only: page
+  // loads and a disclosure click, no write.
+  //   vox-engine-select-tenant  browser-29 (ACCOUNTS.vox[1]) on its own vox agent page: the vox
+  //           EngineSelect, no price, no line.
+  //   reception-engine-select-admin  the vox EngineSelect has NO admin page today, only the API route
+  //           (/api/admin/users/[userId]/connectors/[id]/voice); the vox page's admin viewer is the
+  //           session's OWN account (render.tsx). So the admin shot is the RECEPTION select: the seeded
+  //           admin (browser-23, ACCOUNTS.admin) on
   //           /admin/users/<browser-29's id>/my-agent?tile=voice, « Réglages développeur » → the
   //           « Moteur vocal » select (VoiceAdminFields, each option « name — its cost » + the line).
   // Each select is shown as a list (size = its option count): a DOM attribute only, no change event.
@@ -2252,7 +2253,7 @@ void runSuite(async () => {
     try {
       tenantId = psql("select id from users where email = :'email';", { email: accountEmail(ACCOUNTS.vox[1]) }).trim();
     } catch (e) {
-      console.log(`capture missing: vox-engine-select-admin: browser-29's id: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+      console.log(`capture missing: reception-engine-select-admin: browser-29's id: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
     }
     for (const w of [390, 1280] as Width[]) {
       // Tenant: browser-29 on its own agent page.
@@ -2287,9 +2288,9 @@ void runSuite(async () => {
         const select = a.page.locator("select").filter({ has: a.page.locator('option[value="openai-default"]') }).first();
         await select.waitFor({ timeout: 15_000 });
         await networkQuiet(a.page, `admin fr ${w} the catalogue costs (#670)`, 500, 20_000);
-        await shot(select.locator("../.."), select, `vp${w}-fr-vox-engine-select-admin`);
+        await shot(select.locator("../.."), select, `vp${w}-fr-reception-engine-select-admin`);
       } catch (e) {
-        console.log(`capture missing: vp${w}-fr-vox-engine-select-admin: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+        console.log(`capture missing: vp${w}-fr-reception-engine-select-admin: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
       } finally {
         await a.context.close();
       }
