@@ -45,3 +45,12 @@ export function connectorState(input: ConnectorStateInput): { state: ConnectorSt
 export function lastTestOutcome(at: Date | null, ok: boolean | null): ConnectorOutcome {
   return at && ok !== null ? { at, ok } : null;
 }
+
+/**
+ * A success exists: a passed test, or a call on which the client agent
+ * answered. The vox agent page pulses its status dot only for an "online"
+ * agent with one (an online agent with no signal yet stays still).
+ */
+export function connectorSuccessSeen(c: { lastTestOk: boolean | null; lastCallReached?: boolean }): boolean {
+  return c.lastTestOk === true || c.lastCallReached === true;
+}

@@ -145,6 +145,8 @@ export function connectorRowView(row: ConnectorRowPick, calls: ConnectorCallSumm
     lastCallAt: lastCallAt ? lastCallAt.toISOString() : null,
     lastTestAt: row.lastTestAt ? row.lastTestAt.toISOString() : null,
     lastTestOk: row.lastTestOk,
+    // Only when a call recorded the outcome (absent otherwise: older payloads unchanged).
+    ...(calls?.lastOutcome ? { lastCallReached: calls.lastOutcome.ok } : {}),
     secretSet: row.secretSet,
     deleteReleasesNumber: row.deleteReleasesNumber,
   };

@@ -51,6 +51,8 @@ export type VoxAgent = {
   lastCallAt: string | null;
   lastTestAt: string | null;
   lastTestOk: boolean | null;
+  /** The newest call that recorded it reached the client agent (absent = no such call). */
+  lastCallReached?: boolean;
 };
 
 export function voxAgentOf(c: ConnectorView): VoxAgent {
@@ -82,6 +84,7 @@ export function voxAgentOf(c: ConnectorView): VoxAgent {
     lastCallAt: c.lastCallAt,
     lastTestAt: c.lastTestAt,
     lastTestOk: c.lastTestOk,
+    ...(c.lastCallReached !== undefined ? { lastCallReached: c.lastCallReached } : {}),
   };
 }
 

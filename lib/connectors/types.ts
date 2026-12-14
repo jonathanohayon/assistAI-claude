@@ -39,6 +39,11 @@ export type ConnectorView = {
   /** ISO timestamp of the last "Test" run, or null. */
   lastTestAt: string | null;
   lastTestOk: boolean | null;
+  /**
+   * Whether the client agent answered on the newest call that recorded it
+   * (calls.client_agent_reached). Present only when such a call exists.
+   */
+  lastCallReached?: boolean;
   /** Whether a secret is stored. The secret itself is NEVER sent. */
   secretSet: boolean;
   /**
