@@ -23,6 +23,7 @@
 //      labels trip the detector.
 // Mock data only, no network, no DB.
 // Run with:  npx tsx scripts/tests/admin-engine-prices.test.ts
+import type { PerMinuteDisplay } from "../../lib/finance/rates";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -994,3 +995,9 @@ fetchChecks.then(
     process.exit(1);
   },
 );
+
+
+// COMPILE-TIME, no drift: the FE's EngineCost must accept every value of tamaraVlad's server type
+// (#680, lib/finance/rates.ts PerMinuteDisplay). If his type gains a shape ours can't read, tsc fails here.
+const _everyServerCostIsReadable = (c: PerMinuteDisplay): EngineCost => c;
+void _everyServerCostIsReadable;
