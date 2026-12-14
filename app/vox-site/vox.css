@@ -2364,13 +2364,14 @@
   /* The account's own copies of two public styles (the space rule: the
      account names no public class): the figure frame (.vx-fig, V2) and the
      password form's grid (.vx-auth__form, V4). */
+  /* direction C: the figure frame is the kit card's look (white, radius
+     card, shadow card, no rule) */
   .vx-acct-fig {
     margin: 0;
-    border-block-start: var(--vx-border-heavy);
-    padding-block-start: 14px;
-  }
-  [data-ground="accent"] .vx-acct-fig {
-    border-block-start-color: var(--vx-on-accent);
+    padding: var(--vx-space-4) var(--vx-space-5);
+    border-radius: var(--vx-radius-card);
+    background: var(--vx-surface-raised);
+    box-shadow: var(--vx-shadow-card);
   }
   .vx-acct-form {
     display: grid;
@@ -2583,8 +2584,9 @@
     display: inline-flex;
     align-items: center;
     min-height: var(--vx-hit);
-    padding-inline: 14px;
+    padding-inline: var(--vx-space-4);
     border: var(--vx-border-field);
+    border-radius: var(--vx-radius-pill);
     background: var(--vx-surface-raised);
     color: var(--vx-accent);
     font-family: var(--vx-font-mono);
@@ -2752,12 +2754,13 @@
     gap: 12px;
     margin-block-start: 24px;
   }
+  /* the kit's inset note (tint + row radius), no rule */
   .vx-calls__nodata {
     display: grid;
     gap: 6px;
-    padding: 14px;
-    background: var(--vx-surface-raised);
-    border-inline-start: var(--vx-border-heavy);
+    padding: var(--vx-space-3) var(--vx-space-4);
+    border-radius: var(--vx-radius-row);
+    background: var(--vx-surface-inset);
   }
   .vx-calls__text {
     margin: 0;
@@ -2768,7 +2771,6 @@
     margin: 0;
     padding: 0;
     list-style: none;
-    border-block-start: var(--vx-border-heavy);
     max-width: 56rem;
   }
   .vx-calls__transcript li {
@@ -2880,7 +2882,7 @@
     align-items: baseline;
     gap: 4px 16px;
     padding-block-end: 10px;
-    border-block-end: var(--vx-border-heavy);
+    border-block-end: var(--vx-border-hair);
   }
   .vx-account__title {
     margin: 0;
@@ -4741,9 +4743,6 @@
     display: grid;
     gap: var(--vx-space-4);
     max-width: 56rem;
-  }
-.vx-acct-settings .vx-panel {
-    background: var(--vx-surface-raised);
   }
   .vx-acct-settings__stack {
     display: grid;
