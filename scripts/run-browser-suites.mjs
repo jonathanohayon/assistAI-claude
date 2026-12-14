@@ -41,7 +41,10 @@
 //                      --captures): after the run, ONE more server start with
 //                      CONNECTOR_NUMBERS=dry (not prod's value) runs suite 93's
 //                      number-list section alone, as a customer
-//                      (scripts/lib/numbers-dry.mjs). Default: not run.
+//                      (scripts/lib/numbers-dry.mjs). Default: not run (the
+//                      default run, prod's CONNECTOR_NUMBERS=on since 14/12,
+//                      already runs the routed list; this adds the empty /
+//                      error / refused states and their captures).
 //   --list             print the suites
 //
 // The app's AUTH_SECRET reaches the suites only inside the mode-600 accounts
