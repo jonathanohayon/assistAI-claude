@@ -2866,10 +2866,13 @@
     color: var(--vx-on-surface-muted);
     font-variant-numeric: tabular-nums;
   }
+  /* a read-only / standing note (agent page, list, wizard): the kit's inset
+     tint and row radius, no rule of its own (direction C: no heavy edges) */
   .vx-account__readonly {
-    padding: 10px 14px;
-    border-inline-start: var(--vx-border-heavy);
-    background: var(--vx-surface-raised);
+    padding: var(--vx-space-3) var(--vx-space-4);
+    border-radius: var(--vx-radius-row);
+    background: var(--vx-surface-inset);
+    color: var(--vx-on-surface);
     max-width: 40rem;
   }
   .vx-account__add {
@@ -2962,9 +2965,6 @@
     gap: 16px;
     max-width: 56rem;
   }
-  .vx-editor .vx-panel {
-    background: var(--vx-surface-raised);
-  }
   .vx-editor .vx-panel__row dt label {
     cursor: pointer;
   }
@@ -2988,11 +2988,21 @@
     align-content: center;
     line-height: var(--vx-lh-body-sm);
   }
-  .vx-editor__fixed {
+  /* NEUTRAL TAG (the kit's, as the home's language chips): a fact, never an
+     alert. No fill beyond the inset tint, ink text, not focusable, no pointer,
+     no lift (not a LIFT_TARGETS class). */
+  .vx-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: var(--vx-space-1) var(--vx-space-2);
+    border-radius: var(--vx-radius-row);
+    background: var(--vx-surface-inset);
+    color: var(--vx-on-surface);
     font-family: var(--vx-font-mono);
     font-size: var(--vx-text-data);
-    color: var(--vx-danger);
-    font-weight: var(--vx-weight-semibold);
+    font-weight: var(--vx-weight-medium);
+    line-height: var(--vx-lh-ui);
+    cursor: default;
   }
   .vx-editor__status {
     margin: 0;
@@ -3035,7 +3045,6 @@
     margin: 0;
     padding: 0;
     list-style: none;
-    border-block-start: var(--vx-border-heavy);
   }
   .vx-wizard__steps li {
     display: flex;
@@ -3284,6 +3293,10 @@
   @media (min-width: 56.25rem) {
     /* a key column wide enough for a label and its « i » on one line */
     .vx-wizard .vx-panel__row {
+      grid-template-columns: 216px minmax(0, 1fr);
+    }
+    /* the agent page: the same key column (label + « i » on one line) */
+    .vx-editor[data-agent-page] .vx-panel__row {
       grid-template-columns: 216px minmax(0, 1fr);
     }
     .vx-wizard__steps {
