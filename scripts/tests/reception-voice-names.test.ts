@@ -1,0 +1,199 @@
+// The voices' NAMES on every site (VP 14/12, the reception PR after #665):
+//   1. SCAN: no « Voix {n} » / "Voice {n}" / « קול {n} » (a placeholder or a
+//      figure) in any messages file, any site, any locale; and no import or
+//      call of the old numberings (VOICE_ORDER, voiceNumber, an option's
+//      `.number` read as a voice number) anywhere in app / components / lib /
+//      scripts. Mutants: a planted « Voix 3 » → RED; a planted voiceNumber
+//      call → RED.
+//   2. ONE helper: the reception wording « {name} · féminine » (fr / en / he)
+//      from lib/voice/voice-label.ts, the name from the ONE map.
+//   3. HEBREW: the name stays Latin, isolated left-to-right (U+2066 … U+2069),
+//      FIRST in reading order, the « · » after the isolate; asserted on the he
+//      render (the hook, the hero). Mutant: the name without isolation → RED.
+//   4. THEY-DIFFERED: for every engine and every stored voice, the status card
+//      (hero) and the « Voix » tile show the SAME label (config-form passes the
+//      tile's summary to the hero). Presence: the OLD hero rule (the stored
+//      OpenAI voice's own label) disagrees with the tile on some engine → the
+//      comparison sees it.
+// Source + render only, no DB, no network. Mock data only.
+// Run with:  npx tsx scripts/tests/reception-voice-names.test.ts
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+
+import { createTranslator, NextIntlClientProvider } from "next-intl";
+import { createElement, type ComponentType, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { HeroSection } from "../../app/[locale]/dashboard/config/hero-section";
+import { useVoiceLabel } from "../../lib/use-voice-label";
+import { engineVoices } from "../../lib/voice/catalogue";
+import { tenantVoiceChoice } from "../../lib/voice/choice";
+import { VOICE_DISPLAY_NAMES } from "../../lib/voice/display-names";
+import { VOICE_GENDER, VOICE_IDS } from "../../lib/voice/public";
+import { currentInboundVoice } from "../../lib/voice/store";
+import { LRI, PDI, receptionVoiceSummary, voiceLabel, voiceName } from "../../lib/voice/voice-label";
+
+const ROOT = new URL("../../", import.meta.url).pathname;
+const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
+const LOCALES = ["fr", "en", "he"] as const;
+type Locale = (typeof LOCALES)[number];
+const messagesFor = (l: Locale) => JSON.parse(read(`messages/${l}.json`));
+type T = (key: string, values?: Record<string, string | number>) => string;
+const tVoices = (l: Locale): T => createTranslator({ locale: l, messages: messagesFor(l), namespace: "Voices" as never }) as unknown as T;
+
+let passed = 0;
+const ok = (what: string) => {
+  passed++;
+  console.log(`  ✓ ${what}`);
+};
+
+function walk(dir: string, keep: (p: string) => boolean, out: string[] = []): string[] {
+  for (const e of readdirSync(dir)) {
+    if (e === "node_modules" || e === ".next" || e.startsWith(".")) continue;
+    const p = join(dir, e);
+    if (statSync(p).isDirectory()) walk(p, keep, out);
+    else if (keep(p)) out.push(p);
+  }
+  return out;
+}
+
+// ── 1. The scan ────────────────────────────────────────────────────────
+/** A voice shown by a number: « Voix {n} », "Voice 3", « קול {n} » (not "Grok Voice 3.0", an engine's name). */
+const VOICE_NUMBER = /(?<![\p{L}])(?:voix|voice|קול)\s+(?:\{[a-z]+\}|\d+)(?![.\d])/iu;
+
+/** Every string of a messages tree that names a voice by a number: "<file> <key>: <value>". */
+export function numberedVoiceStrings(file: string, tree: unknown, at: string[] = []): string[] {
+  if (typeof tree === "string") return VOICE_NUMBER.test(tree) ? [`${file} ${at.join(".")}: ${tree}`] : [];
+  if (tree && typeof tree === "object") return Object.entries(tree).flatMap(([k, v]) => numberedVoiceStrings(file, v, [...at, k]));
+  return [];
+}
+
+/** The old numberings: their names, imported or called (word-bounded), or a voice option's `.number`. */
+const OLD_NUMBERING = /\b(?:VOICE_ORDER|voiceNumber)\b|\b(?:chosenVoice|o|v|opt\(\w+\))\.number\b(?!E164)/;
+export function numberingOffenders(files: { path: string; text: string }[]): string[] {
+  return files.filter((f) => OLD_NUMBERING.test(f.text)).map((f) => `${f.path}: ${f.text.match(OLD_NUMBERING)![0]}`);
+}
+
+{
+  const messageFiles = walk(join(ROOT, "messages"), (p) => p.endsWith(".json"));
+  assert.ok(messageFiles.length >= 5, `the messages files are read (${messageFiles.length})`);
+  const found = messageFiles.flatMap((p) => numberedVoiceStrings(relative(ROOT, p), JSON.parse(readFileSync(p, "utf8"))));
+  assert.deepEqual(found, [], "no voice shown by a number in any messages file");
+  // Mutant: a planted « Voix 3 » (and its placeholder forms) → RED; the engine's "Grok Voice 3.0" stays legal.
+  for (const planted of ["Voix 3", "Voix {n} · féminine", "Voice {n}, {gender}", "Écouter la voix {n}", "קול 2 · נשי"]) {
+    assert.equal(numberedVoiceStrings("mutant.json", { Voices: { display: planted } }).length, 1, `RED on « ${planted} »`);
+  }
+  assert.deepEqual(numberedVoiceStrings("ok.json", { a: "Grok Voice 3.0 (no Hebrew)", b: "{name} · féminine", c: "Voix premium" }), []);
+  ok(`scan: ${messageFiles.length} messages files (every site, every locale), no « Voix {n} » / "Voice {n}" / « קול {n} »; a planted « Voix 3 » is RED, "Grok Voice 3.0" is not`);
+}
+
+{
+  const SELF = "scripts/tests/reception-voice-names.test.ts";
+  const code = ["app", "components", "lib", "scripts"]
+    .flatMap((d) => walk(join(ROOT, d), (p) => /\.(?:ts|tsx|mjs|js)$/.test(p)))
+    .map((p) => ({ path: relative(ROOT, p), text: readFileSync(p, "utf8") }))
+    .filter((f) => f.path !== SELF);
+  assert.ok(code.length > 500, `the code is read (${code.length} files)`);
+  assert.deepEqual(numberingOffenders(code), [], "no import / call of the old numberings");
+  // Mutants: a planted voiceNumber call, a VOICE_ORDER import, an option's number → RED.
+  assert.equal(numberingOffenders([{ path: "mutant.ts", text: "const n = voiceNumber(v);" }]).length, 1, "RED on a voiceNumber call");
+  assert.equal(numberingOffenders([{ path: "mutant.ts", text: 'import { VOICE_ORDER } from "@/lib/voice/public";' }]).length, 1, "RED on a VOICE_ORDER import");
+  assert.equal(numberingOffenders([{ path: "mutant.ts", text: 'tv("display", { n: o.number, gender: o.gender })' }]).length, 1, "RED on an option's number");
+  assert.deepEqual(numberingOffenders([{ path: "ok.ts", text: "const e = c.numberE164; voiceName(o.id);" }]), []);
+  ok(`scan: ${code.length} source files, no VOICE_ORDER / voiceNumber / option .number; a planted voiceNumber call is RED`);
+}
+
+// ── 2. One helper, the reception wording ─────────────────────────────────
+{
+  const want: Record<Locale, [string, string]> = {
+    fr: ["Liat · féminine", "Noam · masculine"],
+    en: ["Liat · female", "Noam · male"],
+    he: [`${LRI}Liat${PDI} · נשי`, `${LRI}Noam${PDI} · גברי`],
+  };
+  for (const l of LOCALES) {
+    const t = tVoices(l);
+    const rtl = l === "he";
+    // A stored OpenAI voice (legacy columns) and our catalogue id name the same voice.
+    assert.deepEqual([voiceLabel(t, "marin", "f", rtl), voiceLabel(t, "cedar", "m", rtl)], want[l], `${l}: stored names`);
+    assert.deepEqual([voiceLabel(t, "voice-101", "f", rtl), voiceLabel(t, "voice-102", "m", rtl)], want[l], `${l}: our ids`);
+    assert.equal(voiceLabel(t, "voice-999", "f", rtl), messagesFor(l).Voices.custom, `${l}: an id we cannot name → « custom », never a number`);
+    for (const id of Object.keys(VOICE_DISPLAY_NAMES)) assert.doesNotMatch(voiceLabel(t, id, "f", rtl), /\d/, `${l} ${id}: no figure`);
+  }
+  // Every OpenAI voice name and our id agree (the ONE OpenAI order).
+  for (const v of engineVoices("openai")) assert.equal(voiceName(v.name), voiceName(v.id), v.name);
+  ok("one helper: « Liat · féminine » / « Liat · female » / « Liat · נשי », the same for a stored OpenAI voice and our id; an unnamed id → « custom »");
+}
+
+// ── 3. Hebrew: the name isolated left-to-right, first ────────────────────
+const Intl = NextIntlClientProvider as unknown as ComponentType<{ locale: string; messages: unknown; timeZone?: string; children?: ReactNode }>;
+const wrap = (l: Locale, el: ReactNode) => renderToStaticMarkup(createElement(Intl, { locale: l, messages: messagesFor(l), timeZone: "UTC" }, el));
+
+/** The label's problem in a right-to-left page, or null: the name must sit, first, inside one LRI … PDI, the « · » after it. */
+export function rtlProblem(label: string, name: string): string | null {
+  if (!label.startsWith(`${LRI}${name}${PDI}`)) return `the name is not first and isolated: ${JSON.stringify(label)}`;
+  const sep = label.indexOf("·");
+  if (sep >= 0 && sep < label.indexOf(PDI)) return "the separator sits inside the isolate";
+  return null;
+}
+
+{
+  function Probe({ id }: { id: string }) {
+    return createElement("span", { "data-probe": "" }, useVoiceLabel()(id));
+  }
+  const he = wrap("he", createElement(Probe, { id: "marin" }));
+  const shown = he.match(/<span data-probe="">([^<]*)<\/span>/)![1];
+  assert.equal(rtlProblem(shown, "Liat"), null, "he: the hook's label isolates the name, first");
+  assert.equal(shown, `${LRI}Liat${PDI} · נשי`, "he: the Latin name, the Hebrew gender word");
+  for (const l of ["fr", "en"] as const) {
+    const s = wrap(l, createElement(Probe, { id: "marin" }));
+    assert.ok(!s.includes(LRI) && !s.includes(PDI), `${l}: no isolate marks left-to-right`);
+  }
+  // The he hero (status card) carries the same isolated label.
+  const hero = wrap("he", createElement(HeroSection, { supportUrl: null, primaryPhone: null, lastUpdatedLabel: "", planLabel: "Pro", voiceLabel: shown, currentLangLabel: "—" }));
+  assert.ok(hero.includes(`${LRI}Liat${PDI} · נשי`), "he: the status card shows the isolated name");
+  // Mutant: the name without isolation (or with the separator inside) → RED.
+  assert.ok(rtlProblem("Liat · נשי", "Liat"), "RED: no isolation");
+  assert.ok(rtlProblem(`נשי · ${LRI}Liat${PDI}`, "Liat"), "RED: the name not first");
+  assert.ok(rtlProblem(`${LRI}Liat · ${PDI}נשי`, "Liat"), "RED: the separator inside the isolate");
+  // The home's mock: the name in <bdi dir="ltr">.
+  assert.match(read("components/marketing/FeatureBento.tsx"), /<bdi dir="ltr">\{voiceName\(DEFAULT_VOICE_ID\)\}<\/bdi>/, "home mock: the name isolated");
+  ok("he: « Liat · נשי » (LRI … PDI, the plain-text <bdi dir=ltr>): name first, Latin, the « · » outside; fr / en carry no marks; the he hero shows it; mutants RED");
+}
+
+// ── 4. They can't differ: the status card == the tile, every engine ──────
+{
+  const row = (engine: "openai" | "gemini" | "xai", voice: string) => ({
+    voice, model: "gpt-realtime-2", speed: 1, realtimeProvider: engine, voiceProfile: null, noiseReductionLevel: 8, voiceConfig: null,
+  });
+  const form = read("app/[locale]/dashboard/config-form.tsx");
+  assert.match(form, /const voiceSummary = receptionVoiceSummary\(tVoices, locale === "he", voiceChoice, voice\.voiceId\);/, "the tile's summary: the helper");
+  assert.match(form, /summary: voiceSummary,/, "the tile shows it");
+  assert.match(form, /voiceLabel=\{voiceSummary\}/, "the hero shows the SAME value");
+  assert.doesNotMatch(read("app/[locale]/dashboard/config/hero-section.tsx"), /useVoiceLabel\(|from "@\/lib\/(?:use-voice-label|voice\/voice-label)"/, "the hero computes no label of its own");
+  let compared = 0;
+  let oldDisagreed = 0;
+  for (const l of LOCALES) {
+    const t = tVoices(l);
+    const rtl = l === "he";
+    for (const engine of ["openai", "gemini", "xai"] as const) {
+      for (const stored of VOICE_IDS) {
+        const voice = currentInboundVoice(null, row(engine, stored));
+        const choice = tenantVoiceChoice(voice, engine);
+        const tile = receptionVoiceSummary(t, rtl, choice, voice.voiceId);
+        // The hero renders what config-form hands it: the tile's summary.
+        const hero = wrap(l, createElement(HeroSection, { supportUrl: null, primaryPhone: null, lastUpdatedLabel: "", planLabel: "Pro", voiceLabel: tile, currentLangLabel: "—" }));
+        assert.ok(hero.includes(tile.replace(/&/g, "&amp;")), `${l} ${engine} ${stored}: the hero shows the tile's label « ${tile} »`);
+        assert.doesNotMatch(tile, /\d/, `${l} ${engine} ${stored}: a name, never a number`);
+        compared++;
+        // Presence: the OLD hero rule (the stored OpenAI voice's own label).
+        const oldHero = voiceLabel(t, voice.voiceId, VOICE_GENDER[voice.voiceId] ?? "other", rtl);
+        if (oldHero !== tile) oldDisagreed++;
+      }
+    }
+  }
+  assert.ok(oldDisagreed > 0, "presence: the old hero rule disagrees with the tile somewhere (the sensor can see a difference)");
+  ok(`they can't differ: ${compared} cases (3 locales × 3 engines × ${VOICE_IDS.length} stored voices), the hero == the tile; the old hero rule differed in ${oldDisagreed}`);
+}
+
+console.log(`reception-voice-names: all assertions passed (${passed} groups)`);
