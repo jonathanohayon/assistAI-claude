@@ -1094,6 +1094,38 @@ async function receptionVoiceCaptures(): Promise<void> {
               ok(`#684 390: the compact list fits (no row wider than its container); presence: a planted over-wide row is seen (${planted.join("; ")})`);
             });
           }
+          // #691 (VP 15/12): ONE measured row beside a floor row. MOCK usage only: 10 calls of 180 s at $0.12
+          // (OpenAI's served model, 30 min → $0.04 / min) on this test tenant, marked, inserted just before this
+          // close-up and deleted in the finally (no other suite / capture reads them).
+          const seedMarker = "mock-691-measured-capture";
+          try {
+            psql(
+              `insert into events (user_id, source, event, message, metadata, created_at)
+               select :'u', 'agent', 'openai_usage', :'m',
+                      jsonb_build_object('callId', :'m' || '-' || g, 'provider', 'openai', 'model', 'gpt-realtime-2.1', 'durationSeconds', 180, 'costUsd', 0.12),
+                      now() - interval '1 day'
+               from generate_series(1, 10) g;`,
+              { u: tenantId, m: seedMarker },
+            );
+            await admin.page.reload();
+            await networkQuiet(admin.page, `${l} ${w} admin ?tile=voice (measured)`);
+            await voiceCloseUp(admin.page, `vp${w}-fr-admin-measured-and-floor-voice-select`, async () => {
+              const block = await adminVoiceEngineSelectOpen(admin.page, L);
+              await admin.page.locator("[data-engine-price-list]").first().waitFor({ timeout: 15_000 });
+              return block;
+            });
+            await step(admin.page, `#691 ${w}: a measured row and a floor row, the line explains both`, async () => {
+              const note = (await admin.page.locator("[data-prices-note]").first().innerText()).replace(/\s+/g, " ");
+              const list = (await admin.page.locator("[data-engine-price-list]").first().innerText()).replace(/\s+/g, " ");
+              assert.match(list, /≈ 0,04/, `the measured row is on screen (${list})`);
+              assert.match(list, /dès ≈/, `a floor row is on screen (${list})`);
+              assert.match(note, /"dès ≈" = audio seul/, note);
+              assert.match(note, /"mesuré" = vos appels réels des 30 derniers jours/, note);
+              ok(`#691 ${w}: measured (≈ 0,04 $US / min) and floor rows side by side; the line explains both: « ${note} »`);
+            });
+          } finally {
+            psql("delete from events where event = 'openai_usage' and message = :'m';", { m: seedMarker });
+          }
         }
       }
       const open = () => admin.page.getByRole("button", { name: CAMP.openCta, exact: true }).first();
