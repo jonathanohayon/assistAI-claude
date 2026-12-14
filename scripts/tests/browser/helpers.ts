@@ -268,6 +268,9 @@ export const ACCOUNTS = {
   // The « Écouter » rate check (suite 10, after its flow): 29 = an OpenAI
   // account with pace « fast », 30 = a Grok account with pace « fast » (seed).
   "listen-rate": [30, 31],
+  // A vox account whose trial number is already used (seed: one released
+  // claim row): suite 93's --numbers-dry pass captures its BLOCKED step 3.
+  "vox-number-refused": [32],
 } as const;
 
 /**

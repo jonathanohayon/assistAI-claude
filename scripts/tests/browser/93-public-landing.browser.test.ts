@@ -123,7 +123,9 @@
 //     Presence: planted stylesheet rules (2 frames) are each RED. (h') captures
 //     (+ step 2 after the routed pass). --numbers-dry adds the list's EMPTY /
 //     ERROR states (no label, the sentence above the button, « Réessayer »
-//     after a failure) fr + en, and the 390 summary card with its cost line.
+//     after a failure) fr + en, the 390 summary card with its cost line, and
+//     a REFUSED account (browser-32, seeded trial number used) whose step 3
+//     starts blocked with no propose request, fr + en × 390 + 1280 (captured).
 // Captures (only with --captures; task C adds the wizard's sample-agent
 // button and the editor's sample marker): the landing at 390 fr + he, hero and
 // scrolled; the he 390 + 320 footer; the wizard at 390 fr with the address
@@ -728,6 +730,9 @@ async function numbersDryPass(VOX: string): Promise<void> {
     await load(page, `${VOX}/fr/compte/agents/nouveau`, "numbers-dry: vox wizard 1280");
     await wizardTo(page, "number", "numbers-dry: vox wizard 1280");
     assert.equal(await page.locator('[data-numbers="off"]').count(), 0, "numbers-dry: the dry server opens numbers for a CUSTOMER session (no closed sentence)");
+    // browser-24's seeded state: trialing, trial running, no claim row → ENTITLED (the list, no up-front block).
+    assert.equal(await page.locator("[data-number-refusal-intro], [data-claim-error]:not([data-claim-error=''])").count(), 0, "numbers-dry: the entitled account is not blocked up front");
+    ok("numbers-dry: ACCOUNTS.vox[0] (browser-24) is entitled (a running trial, no claim row): the list path");
     ok("numbers-dry: CONNECTOR_NUMBERS=dry opens numbers for the customer session (the list path, not the closed sentence)");
     await numberListChecks(page, seen, copyOf("fr"), "numbers-dry: vox wizard 1280");
     await context.close();
@@ -742,6 +747,21 @@ async function numbersDryPass(VOX: string): Promise<void> {
       await load(page, `${VOX}/${l}/compte/agents/nouveau`, `numbers-dry: vox wizard ${l} 1280 (${kind})`);
       await wizardTo(page, "number", `numbers-dry: vox wizard ${l} 1280 (${kind})`);
       await emptyErrorChecks(page, kind, copyOf(l), `numbers-dry: vox wizard ${l} 1280`);
+      await context.close();
+    }
+  // VP 14/12: a REFUSED account (browser-32, seeded with its trial number already used) starts step 3 BLOCKED:
+  // the claim's own sentence above the stepper and on step 3, « Voir votre offre », no list, no take button,
+  // and NO propose request. fr + en × 390 + 1280; captured with --captures.
+  for (const l of ["fr", "en"] as Locale[])
+    for (const w of [390, 1280] as Width[]) {
+      const { context, page } = await newSession(l, w);
+      await signInVox(page, l, ACCOUNTS["vox-number-refused"][0], VOX);
+      await networkQuiet(page, `numbers-dry: vox ${l} ${w} « Mes agents » (refused)`, 500, 20_000);
+      const seen = await routeWizard(page);
+      await load(page, `${VOX}/${l}/compte/agents/nouveau`, `numbers-dry: vox wizard ${l} ${w} (refused)`);
+      await wizardTo(page, "number", `numbers-dry: vox wizard ${l} ${w} (refused)`);
+      await blockedStepChecks(page, seen, copyOf(l), `numbers-dry: vox wizard ${l} ${w} (refused)`);
+      if (process.env.BROWSER_CAPTURES_DIR) await captureForReview(page, `vp${w}-${l}-vox-wizard-numbers-blocked`, { fullPage: true });
       await context.close();
     }
   // With --captures: the list open, after « Voir d'autres », and the purchase_failed state; fr + en × 390 + 1280.
@@ -861,6 +881,22 @@ async function emptyErrorChecks(page: Page, kind: "empty" | "error", copy: VoxWi
   assert.equal(order.said, kind === "empty" ? copy.number.none : copy.number.propose.search_failed, `${what}: the ${kind} sentence`);
   assert.equal(order.button, kind === "empty" ? copy.number.another : copy.number.retry, `${what}: the ${kind} button's words`);
   ok(`${what} ${kind}: no row, no label; « ${order.said} » above « ${order.button} »`);
+}
+
+/** Step 3 BLOCKED from the page load (VP 14/12): the trial-used sentence (intro + step 3), the way on, no list / take button, no propose. */
+async function blockedStepChecks(page: Page, seen: WizardRoutes, copy: VoxWizardCopy, what: string): Promise<void> {
+  const code = "number_entitlement_trial_used";
+  const said = copy.number.claim[code];
+  await networkQuiet(page, `${what}: step 3`, 500, 20_000);
+  assert.equal((await page.locator(`[data-claim-error="${code}"]`).innerText()).trim(), said, `${what}: step 3 says the claim's own sentence`);
+  assert.equal((await page.locator(`[data-number-refusal-intro="${code}"]`).innerText()).trim(), said, `${what}: the same sentence above the stepper`);
+  assert.equal(await page.locator("[data-see-plan]").count(), 1, `${what}: « Voir votre offre »`);
+  assert.equal(await page.locator("[data-number-row], [data-another], [data-claim], [data-number-summary]").count(), 0, `${what}: no list, no « Voir d'autres », no « Prendre ce numéro »`);
+  assert.equal(seen.proposals.length, 0, `${what}: NO propose request`);
+  // Presence: the sensor sees a propose when one is sent (a fetch from the page, routed: the count moves).
+  await page.evaluate(() => fetch("/api/dashboard/connectors/numbers/propose?country=IL&connectorId=presence-mock").then(() => null));
+  assert.equal(seen.proposals.length, 1, `${what}: presence: a propose sent from the page is counted`);
+  ok(`${what}: blocked from the load (« ${said} » above the stepper and on step 3, « Voir votre offre »), no list / take button, 0 propose (the counter sees a planted one)`);
 }
 
 void runSuite(async () => {
