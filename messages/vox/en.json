@@ -172,8 +172,8 @@
         "title": "How it works · Vox Tamara",
         "description": "How Vox Tamara connects your AI agent to the phone: three settings, two roles, a signed POST and a JSON reply.",
         "rail": "How it works",
-        "h1": "One signed POST per turn, a voice on the phone",
-        "lede": "Vox Tamara does not replace your agent. She picks up, listens and speaks; your agent receives every turn over HTTPS and sends back its answer."
+        "h1": "A signed POST, a JSON in return",
+        "lede": "Vox Tamara does not replace your agent. She picks up, listens and speaks; your agent receives her requests over HTTPS and sends back its answer."
       },
       "pricing": {
         "title": "Pricing · Vox Tamara",
@@ -190,7 +190,7 @@
       "contract": "Read the HTTP contract",
       "limitLabel": "What we do not control:",
       "limit": "your agent's time. How long a turn takes depends on it first.",
-      "figCaption": "The marks of one turn, from the moment the POST is sent. These are the limits set by the contract, not measured times."
+      "figCaption": "The marks of one request, from the moment the POST is sent. These are the limits set by the contract, not measured times."
     },
     "promise": {
       "l1": "Call your AI agents.",
@@ -242,7 +242,7 @@
         },
         "languages": {
           "title": "Three languages on the call",
-          "text": "Three call languages: French, English, Hebrew. Your agent picks its own; a caller who speaks Hebrew is answered in Hebrew.",
+          "text": "Three call languages: French, English, Hebrew. When Tamara leads, a caller who speaks Hebrew is answered in Hebrew; when she lends her voice, your agent picks the language of its answers.",
           "label": "The call's languages",
           "fr": "Français",
           "en": "English",
@@ -340,7 +340,7 @@
     "limits": {
       "start": "POST sent to your agent",
       "zero": "start",
-      "hold": "holding line, if your agent has not answered yet",
+      "hold": "holding line when Tamara only lends her voice, if your agent has not answered yet",
       "holdValue": "1.5 s",
       "voice": "response limit when Tamara only lends her voice",
       "voiceValue": "2 s",
@@ -350,7 +350,7 @@
     "tech": {
       "rail": "Technology",
       "title": "The path of the signal, from ear to voice",
-      "intro": "The real-time voice engine works voice to voice. There is no transcription, text and then synthesis chain to go through on every turn. The voice is chosen agent by agent.",
+      "intro": "When Tamara leads, the real-time voice engine works voice to voice: no transcription, text and synthesis chain. When she lends her voice, the caller is transcribed, your agent answers in text and Tamara speaks its answer. The voice is chosen agent by agent.",
       "pathLabel": "Path of the signal for one turn",
       "stages": {
         "caller": {
@@ -370,8 +370,8 @@
         },
         "engine": {
           "name": "Real-time voice engine",
-          "sub": "voice to voice",
-          "text": "No separate transcription step: it listens to the caller and answers in the agent's voice."
+          "sub": "voice to voice when Tamara leads",
+          "text": "When Tamara leads, no separate transcription step: it listens to the caller and answers. When she lends her voice, the caller is transcribed, your agent answers in text and Tamara speaks its answer."
         },
         "agent": {
           "name": "Your agent",
@@ -381,7 +381,7 @@
         "voice": {
           "name": "Voice",
           "sub": "fr, he, en",
-          "text": "French, English or Hebrew. Your agent picks its own; a caller who speaks Hebrew is answered in Hebrew."
+          "text": "Three call languages: French, English, Hebrew. When Tamara leads, a caller who speaks Hebrew is answered in Hebrew; when she lends her voice, your agent picks the language of its answers."
         }
       },
       "caption": "Path of the signal for one turn: from the caller to your agent, then from Tamara's voice back to the caller.",
@@ -439,14 +439,14 @@
       "voice": "Voice",
       "voiceValue": "a voice from the catalogue",
       "language": "Language",
-      "languageNote": "your agent picks its own; a caller who speaks Hebrew is answered in Hebrew",
+      "languageNote": "Three call languages: French, English, Hebrew. When Tamara leads, a caller who speaks Hebrew is answered in Hebrew; when she lends her voice, your agent picks the language of its answers.",
       "engine": "Voice engine",
-      "engineValue": "real-time voice engine, voice to voice",
+      "engineValue": "real-time voice engine, voice to voice when Tamara leads",
       "engineNote": "the same for every agent of the account",
       "engineNoteChoice": "The voice engine is chosen per agent, in 'Voice and style'. By default, an agent follows the account's engine.",
       "hold": "Holding line",
-      "holdValue": "said by Tamara in the call's language",
-      "holdNote": "if your agent has not answered after 1.5 s",
+      "holdValue": "said by Tamara when she lends her voice",
+      "holdNote": "if your agent has not answered after 1.5 s; when Tamara leads, no holding line",
       "limit": "Response limit",
       "limitLead": "when Tamara leads,",
       "limitVoice": "when she lends her voice",
@@ -488,8 +488,8 @@
     },
     "contract": {
       "rail": "The contract",
-      "title": "A signed POST, a JSON in return",
-      "request": "request, on every turn",
+      "title": "The contract",
+      "request": "request",
       "requestMeta": "POST",
       "response": "expected response",
       "responseMeta": "HTTP {status}, within 2.5 s (2 s voice only)",
@@ -505,7 +505,7 @@
       "fields": {
         "call_id": {
           "type": "string, {hex} hex",
-          "text": "The call's identifier, the same on every turn."
+          "text": "The call's identifier, the same on all its requests."
         },
         "turn_id": {
           "type": "integer",
@@ -513,7 +513,7 @@
         },
         "language": {
           "type": "fr | en | he",
-          "text": "Language the caller speaks on this turn."
+          "text": "\"{hebrew}\" if the caller speaks Hebrew, otherwise the account's main language."
         },
         "question": {
           "type": "string",
@@ -584,21 +584,21 @@
     },
     "contractShort": {
       "rail": "The contract",
-      "title": "A signed POST, a JSON in return",
-      "text": "On every turn, Tamara sends your agent a POST request signed with HMAC-SHA256, with the question and the call's recent history. Your agent replies with a JSON holding the answer field, within the contract's limit.",
+      "title": "The contract",
+      "text": "When Tamara lends her voice, she sends your agent a POST request signed with HMAC-SHA256 on every caller turn; when she leads, each time she decides to ask it. The request carries the question and the call's recent history. Your agent replies with a JSON holding the answer field, within the contract's limit.",
       "link": "Read the full HTTP contract"
     },
     "timing": {
       "rail": "Time limits",
       "title": "What Tamara does while she waits",
-      "label": "The time limits of one turn",
+      "label": "The time limits of one request",
       "head": {
         "key": "mark",
         "value": "time since the POST",
         "meta": "what happens"
       },
-      "hold": "Holding line",
-      "holdWhat": "Tamara says a short holding line in the call's language; your agent can still answer.",
+      "hold": "Holding line, Tamara lends her voice",
+      "holdWhat": "Tamara says a short holding line; your agent can still answer. When Tamara leads, no holding line.",
       "voice": "Limit, Tamara lends her voice",
       "voiceWhat": "With no answer from your agent, Tamara asks the caller to repeat.",
       "lead": "Limit, Tamara leads",
@@ -702,15 +702,15 @@
         "legacy": "The legacy <c>{legacy}</c> field is still accepted if <c>{field}</c> is absent."
       },
       "limits": {
-        "body": "With no answer after {hold}, Tamara says a short hold phrase: always the same in a given language, never on two turns in a row (when Tamara leads, only if a voice engine is configured). The request is dropped after {voice} when Tamara only lends her voice, and after {lead} when she leads the conversation. The {voice} and {lead} limits start when the request is sent and include the network. When Tamara leads, the hold phrase's {hold} start when she decides to ask your agent. No limit can be changed.",
+        "body": "When Tamara lends her voice and your agent has not answered after {hold}, she says a short holding line: always the same in a given language, never on two turns in a row. When Tamara leads, there is no holding line: the caller hears a short silence, then the answer. If your agent does not answer in time when she leads, she says in one sentence that she can't check right now. The request is dropped after {voice} when Tamara only lends her voice, and after {lead} when she leads the conversation. The {voice} and {lead} limits start when the request is sent and include the network. No limit can be changed.",
         "note": "These are the contract's limits, not measured times: measure your agent's response time before giving it a number.",
         "link": "How a turn unfolds, on How it works",
         "holdTitle": "The holding line",
-        "holdBody": "If your agent has not answered after {hold}, in the cases above, Tamara says this line in the call's language, then keeps waiting for the answer. The words are fixed: neither your agent nor your account changes them.",
-        "holdLabel": "Holding line, by call language",
+        "holdBody": "When Tamara lends her voice and your agent has not answered after {hold}, she says this line, then keeps waiting for the answer. The words are fixed: neither your agent nor your account changes them.",
+        "holdLabel": "Holding line text, by the caller's language",
         "holdHead": {
           "language": "language",
-          "line": "what Tamara says"
+          "line": "text"
         }
       },
       "signature": {
@@ -822,7 +822,10 @@
         "noNumber": "No number yet",
         "numberReleased": "Number released",
         "paused": "Paused",
-        "unreachable": "Tamara answers on her own in the meantime.",
+        "unreachableByRole": {
+          "lead": "Tamara answers on her own in the meantime.",
+          "voice": "Tamara apologises to the caller in the meantime."
+        },
         "setup": {
           "no_secret": "Generate a secret so your agent can answer.",
           "secret_unreadable": "Regenerate your agent's secret: the old one can no longer be used.",
@@ -1403,8 +1406,8 @@
       "caller": {
         "label": "On the phone",
         "title": "What your callers hear",
-        "voice": "Tamara's voice, in the call's language, saying your agent's answers.",
-        "hold": "A short holding line (“{holdLine}”) if your agent takes longer than {hold}: always the same in a given language, never on two turns in a row (when Tamara leads, only if a voice engine is configured).",
+        "voice": "Tamara's voice, saying your agent's answers.",
+        "hold": "When Tamara lends her voice: a short holding line (“{holdLine}”) if your agent takes longer than {hold}, always the same in a given language, never on two turns in a row. When Tamara leads, there is no holding line: the caller hears a short silence, then the answer.",
         "late": "If your agent does not answer in time: when Tamara leads the conversation, she tells the caller, in one sentence, that she can't check right now and that she is noting the request; you find it in the call log (<calls>Calls</calls>), with the summary and the transcript. When she only lends her voice, she says: “{apology}”"
       },
       "ask": {
@@ -1439,7 +1442,8 @@
           "s4": "Copy the secret shown on the agent's page. Put it in your server's {secretEnv} variable, then restart it.",
           "s4Note": "The sample server won't start without a secret: for the very first launch, set a temporary value; you'll replace it at this step.",
           "s5": "Click \"{testLabel}\". \"{okLabel}\": you're connected.",
-          "s6": "Pick the voice, test with the mic.",
+          "s6": "Pick the voice.",
+          "s6Mic": "Pick the voice, test with the mic.",
           "samplesLabel": "The sample servers"
         },
         "numbers": {

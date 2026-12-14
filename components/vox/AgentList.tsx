@@ -81,7 +81,9 @@ function AgentCard({
         </h3>
         {paused ? <Pill state="off" label={t("account.agents.paused")} /> : <Pill state={agent.state} />}
       </div>
-      {agent.unreachable ? <p className="vx-agent__warn">{t("account.agents.unreachable")}</p> : null}
+      {/* M10 (VP 14/12): what the caller gets while the agent is unreachable depends on the role: in "lead"
+          Tamara goes on alone (worker src/client-agent.ts:158-161), in "voice" she apologises (brain-mode.ts:299). */}
+      {agent.unreachable ? <p className="vx-agent__warn">{t(`account.agents.unreachableByRole.${agent.mode}`)}</p> : null}
       {agent.setupLine && !paused ? <p className="vx-agent__warn">{t(`account.agents.setup.${agent.setupLine}`)}</p> : null}
       {agent.numberLine === "own" && agent.number ? (
         <NumberCopy e164={agent.number} />

@@ -34,7 +34,8 @@
 //      nothing on the home says the SITE is in Hebrew (planted claims RED);
 //      no vox copy (fr + en, help, contract, calls) says Tamara follows the
 //      caller's language (VP 14/12: false; planted variants RED).
-// Provoked states (declared): process.env PUBLIC_AGENT_TEST is set to "on"
+// Provoked states (declared): process.env VOX_MIC_TEST is "on" (prod's value) for every home render
+// but the C7 pair's "unset" one, and restored; process.env PUBLIC_AGENT_TEST is set to "on"
 // for one render and restored; the router's pathname is provided ("/fr",
 // "/fr/tarifs") through PathnameContext for the nav renders; globalThis.fetch is replaced by a recorder
 // (never the network). Source + mini DOM only: no browser, no DB. Mock data only.
@@ -187,15 +188,21 @@ async function main() {
   const renderPublic = (l: VoxLocale, node: ReactNode) =>
     renderToStaticMarkup(h(AppRouterContext.Provider, { value: ROUTER }, h(VoxIntlProvider, { locale: l, messages: voxClientMessages(l, "public") }, node)));
   setRequestHeaders({ [SITE_HEADER]: "vox" });
-  const landing = async (l: VoxLocale, tester: boolean) => {
+  // VOX_MIC_TEST (C7): "on" by default, as prod (scripts/lib/prod-switches.mjs); `mic: false` = unset.
+  const landing = async (l: VoxLocale, tester: boolean, mic = true) => {
     const saved = process.env.PUBLIC_AGENT_TEST;
+    const savedMic = process.env.VOX_MIC_TEST;
     if (tester) process.env.PUBLIC_AGENT_TEST = "on";
     else delete process.env.PUBLIC_AGENT_TEST;
+    if (mic) process.env.VOX_MIC_TEST = "on";
+    else delete process.env.VOX_MIC_TEST;
     try {
       return renderToStaticMarkup((await VoxRootLayout({ children: (await HomePage({ params: params(l) })) as ReactElement, params: params(l) })) as ReactElement);
     } finally {
       if (saved === undefined) delete process.env.PUBLIC_AGENT_TEST;
       else process.env.PUBLIC_AGENT_TEST = saved;
+      if (savedMic === undefined) delete process.env.VOX_MIC_TEST;
+      else process.env.VOX_MIC_TEST = savedMic;
     }
   };
 
@@ -299,7 +306,7 @@ async function main() {
     }
     // the page reads the CODE constant (live since #658) and passes the way to the real voice
     const page = read("app/vox-site/[locale]/page.tsx");
-    assert.match(page, /<AgentTester locale=\{locale\} sampleAgent=\{VOX_SAMPLE_AGENT_LIVE\} voiceWay=\{\{ signupHref: signUpPath\("vox", locale\), micLabel: t\("account\.voiceStyle\.mic\.idle"\) \}\} \/>/, "the page passes the code constant + the sign-up page and the mic button's real label");
+    assert.match(page, /<AgentTester locale=\{locale\} sampleAgent=\{VOX_SAMPLE_AGENT_LIVE\} voiceWay=\{micTest \? \{ signupHref: signUpPath\("vox", locale\), micLabel: t\("account\.voiceStyle\.mic\.idle"\) \} : undefined\} \/>/, "the page passes the code constant + (mic test on) the sign-up page and the mic button's real label");
     for (const l of VOX_LOCALES) {
       const html = await landing(l, true);
       const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
@@ -345,7 +352,7 @@ async function main() {
     assert.deepEqual(FEATURE_CARDS.filter((c) => c.span === 2).map((c) => c.key), ["meeting"], "the meeting photo spans two");
     for (const l of VOX_LOCALES) {
       const F = VOX_MESSAGES[l].Vox.home.features;
-      const html = renderToStaticMarkup(h(FeatureGrid, { locale: l, n: 1 }));
+      const html = renderToStaticMarkup(h(FeatureGrid, { locale: l, n: 1, micTest: true }));
       const cards = [...html.matchAll(/<li class="(vx-feat__card[^"]*)" data-vx-card="" data-vx-feat="([a-z]+)">/g)].map((m) => [m[2], m[1]]);
       assert.deepEqual(cards.map((c) => c[0]), FEATURE_CARDS.map((c) => c.key), `${l}: five cards, in order`);
       assert.deepEqual(Object.fromEntries(cards), {
@@ -389,6 +396,28 @@ async function main() {
     assert.match(wide, /grid-auto-rows: 300px;/, "900+: 300 px rows");
     assert.match(ruleOf(rules, ".vx-feat__card--photo", BP), /grid-column: span 2;/, "the photo card spans two columns");
     assert.doesNotMatch(ruleOf(rules, ".vx-feat__card--photo"), /grid-column/, "390: it spans one");
+    // C7: the mic card off → the contract card spans two from 900 px (no hole); not under 900 px.
+    const NO_MIC = '.vx-feat:not(:has(> [data-vx-feat="mic"])) > [data-vx-feat="contract"]';
+    assert.match(ruleOf(rules, NO_MIC, BP), /grid-column: span 2;/, "900+, mic card off: the contract card spans two");
+    assert.equal(ruleOf(rules, NO_MIC), "", "390: no such rule (one column)");
+    // The packing, as the browser fills a 3-column grid row by row (no dense flow): no empty cell, either way.
+    const holes = (spans: number[]) => {
+      let col = 0;
+      let empty = 0;
+      for (const w of spans) {
+        if (col + w > 3) {
+          empty += 3 - col;
+          col = 0;
+        }
+        col = (col + w) % 3;
+      }
+      return empty + (col ? 3 - col : 0);
+    };
+    const spansOf = (mic: boolean) =>
+      FEATURE_CARDS.filter((c) => mic || c.key !== "mic").map((c) => (c.key === "contract" && !mic ? 2 : c.span));
+    assert.equal(holes(spansOf(true)), 0, "mic on: five cards, six cells, no hole");
+    assert.equal(holes(spansOf(false)), 0, "mic off: four cards, six cells, no hole");
+    assert.equal(holes(FEATURE_CARDS.filter((c) => c.key !== "mic").map((c) => c.span)), 1, "mutant: without the rule, one hole");
     // VP 14/12 (A): the meeting card's title is white on the ink scrim (like its line), never the global ultramarine h3;
     // the ultramarine card's title is white too (the browser suite 93 (g) measures both)
     assert.match(ruleOf(rules, ".vx-feat__card--photo .vx-feat__t"), /color: var\(--vx-on-inverse\);/, "the meeting title: white on the scrim");
@@ -400,6 +429,27 @@ async function main() {
     assert.doesNotMatch(card, /border:/, "no border");
     assert.match(ruleOf(rules, ".vx-media"), /border-radius: var\(--vx-radius-media\);/, "the hero photo frame: radius 28 (token)");
     assert.equal(TOKENS["--vx-radius-media"], "28px");
+    // C7 (VP 14/12): the mic card follows the account's mic test (voxMicTestEnabled, the mic route's reader):
+    // on → the card; unset → no card (the four others stay, in order). Rendered home and the grid alone.
+    for (const l of VOX_LOCALES) {
+      const micCard = (html: string) => (html.match(/data-vx-feat="mic"/g) ?? []).length;
+      const F = VOX_MESSAGES[l].Vox.home.features;
+      const on = await landing(l, true, true);
+      const off = await landing(l, true, false);
+      assert.equal(micCard(on), 1, `${l}: VOX_MIC_TEST=on → the mic card`);
+      assert.ok(textOf(on).includes(F.mic.text), `${l}: on → its words`);
+      assert.equal(micCard(off), 0, `${l}: VOX_MIC_TEST unset → no mic card`);
+      assert.ok(!textOf(off).includes(F.mic.text) && !textOf(off).includes(F.mic.title), `${l}: unset → none of its words`);
+      const offCards = [...off.matchAll(/data-vx-feat="([a-z]+)"/g)].map((m) => m[1]);
+      assert.deepEqual(offCards, ["numbers", "contract", "meeting", "languages"], `${l}: unset → the four other cards, in order`);
+      assert.equal(micCard(renderToStaticMarkup(h(FeatureGrid, { locale: l, n: 1 }))), 0, `${l}: the grid without the prop → no mic card`);
+      // the try card's invitation to the mic test (tryAgent.hear) follows the same switch
+      assert.equal((on.match(/data-vx-try-hear=""/g) ?? []).length, 1, `${l}: on → the try card's mic invitation`);
+      assert.equal((off.match(/data-vx-try-hear=""/g) ?? []).length, 0, `${l}: unset → no mic invitation on the try card`);
+    }
+    assert.match(read("app/vox-site/[locale]/page.tsx"), /const micTest = voxMicTestEnabled\(\);/, "the home reads the mic route's own reader once");
+    assert.match(read("app/vox-site/[locale]/page.tsx"), /<FeatureGrid locale=\{locale\} n=\{1\} micTest=\{micTest\} \/>/, "the grid gets it");
+    assert.match(read("app/vox-site/[locale]/page.tsx"), /import \{ voxMicTestEnabled \} from "@\/lib\/live-test\/voice-test";/, "imported from the one reader");
     console.log("  ✓ 2. feature grid: five cards = six cells (the meeting spans two), 3 × 2 from 900 px (300 px rows, 20 px gap), one column under; mock numbers, the contract's field / status, no figure, no logo");
   }
 
@@ -764,11 +814,12 @@ async function main() {
     const TRUE = {
       fr: {
         mic: "Testez au micro depuis votre compte : la voix de votre agent, avant de prendre un numéro.",
-        languages: "Trois langues d'appel : français, anglais, hébreu. Votre agent choisit la sienne ; un appelant qui parle hébreu est servi en hébreu.",
+        // VP 14/12 (C1): Hebrew service is the LEAD role's; in "voice" the agent picks its answers' language.
+        languages: "Trois langues d'appel : français, anglais, hébreu. Quand Tamara mène, un appelant qui parle hébreu est servi en hébreu ; quand elle prête sa voix, votre agent choisit la langue de ses réponses.",
       },
       en: {
         mic: "Test at the mic from your account: your agent's voice, before you take a number.",
-        languages: "Three call languages: French, English, Hebrew. Your agent picks its own; a caller who speaks Hebrew is answered in Hebrew.",
+        languages: "Three call languages: French, English, Hebrew. When Tamara leads, a caller who speaks Hebrew is answered in Hebrew; when she lends her voice, your agent picks the language of its answers.",
       },
     } as const;
     assert.deepEqual([...FEATURE_LANGUAGES].sort(), [...CALL_START_LANGUAGES].sort(), "the card's chips = the call-start languages");
@@ -818,8 +869,9 @@ async function main() {
     for (const l of VOX_LOCALES) {
       const V = VOX_MESSAGES[l].Vox;
       const TRUTH = {
-        fr: ["Français, anglais ou hébreu. Votre agent choisit la sienne ; un appelant qui parle hébreu est servi en hébreu.", "votre agent choisit la sienne ; un appelant qui parle hébreu est servi en hébreu"],
-        en: ["French, English or Hebrew. Your agent picks its own; a caller who speaks Hebrew is answered in Hebrew.", "your agent picks its own; a caller who speaks Hebrew is answered in Hebrew"],
+        // VP 14/12 (C1): the same sentence as the home's languages card.
+        fr: ["Trois langues d'appel : français, anglais, hébreu. Quand Tamara mène, un appelant qui parle hébreu est servi en hébreu ; quand elle prête sa voix, votre agent choisit la langue de ses réponses.", "Trois langues d'appel : français, anglais, hébreu. Quand Tamara mène, un appelant qui parle hébreu est servi en hébreu ; quand elle prête sa voix, votre agent choisit la langue de ses réponses."],
+        en: ["Three call languages: French, English, Hebrew. When Tamara leads, a caller who speaks Hebrew is answered in Hebrew; when she lends her voice, your agent picks the language of its answers.", "Three call languages: French, English, Hebrew. When Tamara leads, a caller who speaks Hebrew is answered in Hebrew; when she lends her voice, your agent picks the language of its answers."],
       }[l];
       assert.deepEqual([V.tech.stages.voice.text, V.settings.languageNote], TRUTH, `${l}: the signal path's « Voix » step and the settings' language note say the truth`);
     }

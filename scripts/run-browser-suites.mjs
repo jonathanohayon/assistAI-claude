@@ -25,6 +25,12 @@
 //       in there too); suites read it as BROWSER_MAIN_BASE_URL to measure
 //       main's behaviour before the fix in the same run (suite 91 section 0).
 //       Local only; with --base-url only.
+//       --mic-off-base-url <url>: a SECOND already-started app of the SAME
+//       build started with prod's switches but VOX_MIC_TEST UNSET (the only
+//       difference), on the same --database-url; suites read it as
+//       BROWSER_MIC_OFF_BASE_URL. Used by suite 93's --captures only (the vox
+//       home with the mic card off); the default run never reads it. Local
+//       only; with --base-url only.
 //   --only <name>      one flow suite (the presence controls always run first)
 //   --engine webkit    run on WebKit instead of Chromium (the default), from
 //                      the cache only (never downloaded); a suite reads
@@ -97,11 +103,11 @@ function usage(msg) {
   if (msg) console.error(msg);
   console.error(
     "usage: run-browser-suites.mjs [--list] [--only <name>] [--captures <dir>] [--numbers-dry]\n" +
-      "         (--base-url <url> --database-url <url> [--auth-secret-file <path>] [--main-base-url <url>]) | (--port <web> --pg-port <pg> [--skip-build])",
+      "         (--base-url <url> --database-url <url> [--auth-secret-file <path>] [--main-base-url <url>] [--mic-off-base-url <url>]) | (--port <web> --pg-port <pg> [--skip-build])",
   );
   process.exit(1);
 }
-const opts = { list: false, only: "", baseUrl: "", mainBaseUrl: "", databaseUrl: "", authSecretFile: "", port: 0, pgPort: 0, skipBuild: false, captures: "", engine: "chromium", numbersDry: false };
+const opts = { list: false, only: "", baseUrl: "", mainBaseUrl: "", micOffBaseUrl: "", databaseUrl: "", authSecretFile: "", port: 0, pgPort: 0, skipBuild: false, captures: "", engine: "chromium", numbersDry: false };
 {
   const a = process.argv.slice(2);
   for (let i = 0; i < a.length; i++) {
@@ -111,6 +117,7 @@ const opts = { list: false, only: "", baseUrl: "", mainBaseUrl: "", databaseUrl:
       case "--only": opts.only = v(); break;
       case "--base-url": opts.baseUrl = v(); break;
       case "--main-base-url": opts.mainBaseUrl = v(); break;
+      case "--mic-off-base-url": opts.micOffBaseUrl = v(); break;
       case "--database-url": opts.databaseUrl = v(); break;
       case "--auth-secret-file": opts.authSecretFile = path.resolve(v()); break;
       case "--port": opts.port = Number(v()); break;
@@ -148,6 +155,7 @@ if (standalone) {
   if (opts.databaseUrl) usage("--database-url goes with --base-url (standalone mode makes its own database)");
   if (opts.authSecretFile) usage("--auth-secret-file goes with --base-url (standalone mode generates its own AUTH_SECRET)");
   if (opts.mainBaseUrl) usage("--main-base-url goes with --base-url (main's app must share the run's database)");
+  if (opts.micOffBaseUrl) usage("--mic-off-base-url goes with --base-url (the mic-off app must share the run's database)");
   for (const [k, p] of [["--port", opts.port], ["--pg-port", opts.pgPort]]) {
     if (!Number.isInteger(p) || p < 1024 || p > 65535) usage(`standalone mode needs ${k} <port> from your range`);
   }
@@ -172,6 +180,15 @@ if (standalone) {
       usage("--main-base-url must be a URL");
     }
     if (!isLocalHost(m.hostname)) usage(`refusing: --main-base-url must be local (localhost / 127.0.0.1), got ${m.hostname}`);
+  }
+  if (opts.micOffBaseUrl) {
+    let m;
+    try {
+      m = new URL(opts.micOffBaseUrl);
+    } catch {
+      usage("--mic-off-base-url must be a URL");
+    }
+    if (!isLocalHost(m.hostname)) usage(`refusing: --mic-off-base-url must be local (localhost / 127.0.0.1), got ${m.hostname}`);
   }
 }
 if (opts.captures && opts.captures.startsWith(ROOT + path.sep)) {
@@ -448,6 +465,7 @@ try {
           BROWSER_ENGINE: opts.engine,
           BROWSER_BASE_URL: base,
           ...(opts.mainBaseUrl ? { BROWSER_MAIN_BASE_URL: opts.mainBaseUrl.replace(/\/$/, "") } : {}),
+          ...(opts.micOffBaseUrl ? { BROWSER_MIC_OFF_BASE_URL: opts.micOffBaseUrl.replace(/\/$/, "") } : {}),
           BROWSER_WS_ENDPOINT: server.wsEndpoint(),
           BROWSER_ACCOUNTS_FILE: accountsFile,
           // The throwaway database (local, checked above): the scan limiter

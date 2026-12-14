@@ -102,6 +102,8 @@ per combo (720 reads over 3 runs before, all at the same place); suite 90's
 pages that never stand still are measured after 5 s, not 15 s; its VP
 context captures run only with `--captures`.
 
+`--mic-off-base-url http://localhost:<port3>` (with `--base-url` only, opt-in): a SECOND already-started app of the SAME build, started with prod's switches but `VOX_MIC_TEST` unset, on the same `--database-url`. Suites read it as `BROWSER_MIC_OFF_BASE_URL`; suite 93 uses it for `--captures` only (the vox home with the mic card off, fr × 1280 + 390). The default run never reads it.
+
 `--main-base-url http://localhost:<port2>` (with `--base-url` only): a SECOND already-started app built from `origin/main` (its own worktree, `next build` + `next start`), on the SAME `--database-url` (the run seeds the mock accounts there, so they sign in on both). Suites read it as `BROWSER_MAIN_BASE_URL`; suite 91 measures main's behaviour there before judging the branch (section 0). Without it suite 91 prints "main: not measured".
 
 ## Rules
