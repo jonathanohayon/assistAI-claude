@@ -115,7 +115,7 @@ import type { Locator, Page } from "playwright-core";
 import { VOX_PATHS } from "../../../components/vox/routes";
 import { PUBLIC_AGENT_TEST_PATH } from "../../../components/vox/public-agent-test";
 import { TRY_QUESTION_IDS } from "../../../components/vox/sample-agent";
-import { SAMPLE_AGENT_URL, SAMPLE_QUESTIONS } from "../../../lib/sample-agent";
+import { SAMPLE_AGENT_URL, SAMPLE_QUESTIONS, SAMPLE_SCRIPT } from "../../../lib/sample-agent";
 
 import { installSrgb } from "./focus-measure";
 import { fmt, wordmarkContrast } from "./wordmark-measure";
@@ -1657,7 +1657,7 @@ void runSuite(async () => {
         await shoot("sample-idle");
         // 2. a chip pressed: the two bubbles (the chip keeps focus)
         await page.route(`**${PUBLIC_AGENT_TEST_PATH}`, (route) =>
-          route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, ms: 0, fitsVoice: true, sample: { question: SAMPLE_QUESTIONS[l].prices, answer: `Mock answer (prices).` } }) }),
+          route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, ms: 0, fitsVoice: true, sample: { question: SAMPLE_QUESTIONS[l].prices, answer: SAMPLE_SCRIPT[l].prices } }) }), // the sample's REAL scripted answer, for VP's eye
         );
         await card.locator('[data-vx-try-question="prices"]').click();
         await waitUntil(`captures ${l} ${w}: the sample answered`, () => card.locator(".vx-try__convo .vx-bubble--agent").textContent().then((t) => (t ?? "").includes("(prices)")));
