@@ -1929,6 +1929,19 @@ void runSuite(async () => {
     for (const p of step1.panels) assert.ok(kitOk(p, step1.kit), `vox wizard 1280: ${p.what} has the kit card's radius / shadow (${p.radius} / ${p.shadow} vs ${step1.kit.radius} / ${step1.kit.shadow})`);
     assert.equal(await page.locator("[data-wizard-contract] pre.vx-code").count(), 2, "vox wizard 1280 step 1: the two contract code blocks beside the form");
     ok(`vox wizard 1280 step 1: the panel has radius ${step1.kit.radius} + the kit card's shadow; the two contract code blocks are there`);
+    // The two contract samples WRAP in the narrow aside: no line runs past the block's edge (VP's eye on
+    // the captures: a scrolling two-line sample read as cut off). Presence: the kit's own rule back
+    // (white-space: pre) by a planted stylesheet → the overflow is seen.
+    const codeOverflow = () =>
+      page.locator("[data-wizard-contract] pre.vx-code").evaluateAll((els) => els.map((e) => e.scrollWidth - e.clientWidth));
+    const over = await codeOverflow();
+    assert.ok(over.every((d) => d <= 1), `vox wizard 1280 step 1: the contract samples wrap (overflow px ${JSON.stringify(over)})`);
+    const plant = await page.addStyleTag({ content: ".vx-wizard__aside .vx-code { white-space: pre !important; overflow-wrap: normal !important; }" });
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))));
+    const planted = await codeOverflow();
+    assert.ok(planted.some((d) => d > 1), `presence: unwrapped samples overflow (${JSON.stringify(planted)}): the sensor sees a cut line`);
+    await plant.evaluate((el) => (el as Element).remove());
+    ok(`vox wizard 1280 step 1: the contract samples wrap (overflow ${JSON.stringify(over)}; planted unwrapped → ${JSON.stringify(planted)})`);
     await plantRule(page, "planted-panel-gone", ".vx-wizard .vx-panel { display: none !important; }");
     assert.equal((await wizardPanels(page)).panels.length, 0, "presence: a planted display:none on the panel drops the panel count");
     await unplant(page, "planted-panel-gone");

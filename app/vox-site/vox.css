@@ -3218,6 +3218,12 @@
     min-width: 0;
     flex: 1 1 18rem;
   }
+  /* step 1's contract samples in the narrow aside: the lines WRAP, so nothing reads as cut off at
+     the block's edge (the kit's scrolling code block is right for long code, not for two lines) */
+  .vx-wizard__aside .vx-code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
   /* the number list: the kit's choice rows (.vx-voices__row), each number LTR in mono */
   .vx-numbers__num {
     font-family: var(--vx-font-mono);
