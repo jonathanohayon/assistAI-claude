@@ -158,7 +158,7 @@ const ok = (what: string) => {
     const html = renderToStaticMarkup(h(VoxIntlProvider, { locale: l, messages: voxMessages(l) }, h(VoicePicker, { idPrefix: "p", choice, value: "voice-101", onChange() {}, labelledBy: "x" })));
     const labels = [...html.matchAll(/<input type="radio"[^>]*\/><span>([^<]*)<\/span>/g)].map((m) => m[1].replace(/&#x27;/g, "'"));
     assert.deepEqual(labels, want[l], `${l}: the labels`);
-    assert.match(html, /checked="" value="1"/, `${l}: the radio's value is the row's place, the id stays in memory`);
+    assert.match(html, /checked="" value="liat"/, `${l}: the radio's value is the name slug, the id stays in memory`);
     assert.doesNotMatch(html, /voice-10\d|voice-mock/, `${l}: no id in the page`);
     assert.match(html, new RegExp(`aria-label="${l === "fr" ? "Écouter Liat" : "Listen to Liat"}"`), `${l}: « Écouter » names the voice`);
   }

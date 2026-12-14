@@ -255,7 +255,7 @@ async function main() {
     // The block plays the selected language's sample: after « Hébreu », voice 1 (marin) has « Écouter ».
     const he = changeLanguage(grok, draftFromView(grok, "voice-309"), "he");
     const html = wrap("fr", h(VoiceStyleBlockView, { state: { view: grok, draft: he, status: null }, voiceChoice: GROK_CHOICE, samples, playing: null, onListen() {}, write: true, busy: false, onDraft() {}, onSave() {} }));
-    assert.ok(html.includes('data-listen="1"'), "« Écouter » on the OpenAI voice in he");
+    assert.ok(html.includes('data-listen="liat"'), "« Écouter » on the OpenAI voice in he");
   });
 
   await test("7. a 409 engine_changed: the returned view in place + its sentence", async () => {

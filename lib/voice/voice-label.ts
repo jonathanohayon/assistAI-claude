@@ -51,6 +51,21 @@ export function voiceName(catalogueId: string): string | null {
   return voiceDisplayName(catalogueId);
 }
 
+/**
+ * A picker's stable VALUE for a voice (the radio's value, data-voice,
+ * data-listen, data-id): its name's slug, « liat » (lower-case ASCII). Stable
+ * (a name is never reused), unique (no two names alike), and it carries no
+ * engine: never our id (its block says the engine) nor a supplier voice name,
+ * nor a row's place. An id without a name: "unnamed" (none today). The save
+ * still uses the in-memory id.
+ */
+export const UNNAMED_SLUG = "unnamed";
+export function voiceSlug(catalogueId: string | null): string {
+  const name = catalogueId ? voiceName(catalogueId) : null;
+  if (!name) return UNNAMED_SLUG;
+  return name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z]/g, "");
+}
+
 /** The name as it sits in a sentence: isolated left-to-right on a right-to-left page. */
 export function isolatedName(name: string, rtl: boolean): string {
   return rtl ? `${LRI}${name}${PDI}` : name;

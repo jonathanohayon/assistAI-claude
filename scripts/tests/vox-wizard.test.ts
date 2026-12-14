@@ -247,7 +247,7 @@ async function main() {
     assert.equal((on.match(/<select\b/g) ?? []).length, 1, `${l}: the role`);
     assert.equal((on.match(/<input type="radio"/g) ?? []).length, 3, `${l}: only the server's recommended voices`);
     assert.ok(!on.includes('value="8"') && !on.includes('value="9"'), `${l}: a non-recommended voice is never listed`);
-    assert.ok(on.includes('checked="" value="1"'), `${l}: the account's voice isn't listed → the first recommended one is preselected`);
+    assert.ok([...on.matchAll(/<input type="radio"[^>]*>/g)].map((m) => m[0].includes('checked=""')).join() === "true,false,false", `${l}: the account's voice isn't listed → the first recommended one is preselected`);
     assert.ok(on.includes(esc(A.wizard.details.voiceLater)), `${l}: "you can change the voice later"`);
     assert.ok(on.includes(`data-next="details"`) && !on.includes("data-claim") && !on.includes("tel:"), `${l}: nothing to claim on step 1`);
     assert.ok(on.includes(esc(A.wizard.details.urlHelp.replace("{ports}", A.wizard.details.ports.replace("{first}", "443").replace("{second}", "8443")))), `${l}: the server's ports in the help`);
@@ -1004,13 +1004,14 @@ async function main() {
     }
     const html = wrap(l, h(AgentWizard, { locale: l, numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, supportUrl: null, voiceChoice: CHOICE }));
     assert.doesNotMatch(html, /\b(?:marin|cedar|coral|ballad|sage|ash|openai|gemini|grok|xai)\b/i, `${l}: no supplier or engine name in the page`);
+    const rows = html.split('class="vx-voices__row"').slice(1);
     for (const [i, v] of voxPickableVoices(CHOICE).entries()) {
-      // A mock id has no name: the unnamed words, never a number.
+      // A mock id has no name: the unnamed words and the "unnamed" slug, never a number.
       const label = VOX_MESSAGES[l].Vox.account.voiceName.unnamed[v.gender];
-      const row = html.split(`data-voice="${i + 1}"`)[1]?.split('class="vx-voices__row"')[0] ?? "";
-      assert.ok(row.includes(`<span>${esc(label)}</span>`) && row.includes(`value="${i + 1}"`), `${l}: voice row ${i + 1} ${label}`);
+      assert.ok(rows[i].includes(`<span>${esc(label)}</span>`) && rows[i].includes('value="unnamed"') && rows[i].startsWith(' data-voice="unnamed"'), `${l}: voice row ${i + 1} ${label}`);
     }
-    assert.ok(!html.includes("voice-mock"), `${l}: the ids stay in memory (the radio's value is the row's place)`);
+    // The slug rule (VP 14/12): the value is the voice's name slug; our ids stay in memory.
+    assert.ok(!html.includes("voice-mock"), `${l}: the ids stay in memory (the radio's value is the name slug)`);
   }
   // voxVoiceChoiceView: field by field; a sample only as a same-origin path.
   assert.deepEqual(Object.keys(CHOICE.options[0]).sort(), ["gender", "id", "recommended", "sampleUrl"]);
@@ -1036,7 +1037,7 @@ async function main() {
     const html = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, supportUrl: null, voiceChoice: shuffled }));
     const names = [...html.matchAll(/<input type="radio"[^>]*\/><span>([^<,]*),/g)].map((m) => m[1]);
     assert.deepEqual(names, ["Liat", "Noam", "Shani", "Gali", "Judith", "Adam"], "the page draws them in that order, by name");
-    assert.ok(html.includes('checked="" value="4"'), "the current voice stays selected where it lands");
+    assert.ok(html.includes('checked="" value="gali"'), "the current voice stays selected where it lands");
     assert.ok(!html.includes("Hugo"), "a non-recommended voice is never listed");
     assert.doesNotMatch(html, /recommand|recommended/i, "no recommendation signal");
   }
@@ -1047,7 +1048,7 @@ async function main() {
     const html = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, supportUrl: null, voiceChoice: CHOICE }));
     // Écouter ONLY where the option carries its own sampleUrl: never a lookup by id, never another engine's.
     assert.equal((html.match(/data-listen=/g) ?? []).length, 1, "one sample → one Écouter");
-    assert.ok(html.includes('data-listen="1"'), "on the voice that has it");
+    assert.ok(html.includes('data-listen="unnamed"'), "on the voice that has it (a mock id: the unnamed slug)");
     for (const f of ["components/vox/VoicePicker.tsx", "components/vox/ListenButton.tsx", "components/vox/AgentEditor.tsx"]) {
       assert.doesNotMatch(code(f), /sampleFor|samples-client|\/api\/voice\/samples/, `${f}: no fallback lookup`);
     }

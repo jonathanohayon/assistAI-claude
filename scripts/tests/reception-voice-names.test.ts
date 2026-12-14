@@ -34,7 +34,13 @@ import { VOICE_GENDER, VOICE_IDS } from "../../lib/voice/public";
 import { currentInboundVoice } from "../../lib/voice/store";
 import { receptionVoiceSummary, storedVoiceLabel, voiceCatalogueId } from "../../lib/voice/reception-voice-label";
 import { DEFAULT_VOICE_CATALOGUE_ID, LRI, PDI, VOICE_DISPLAY_ORDER, voiceLabel, voiceName } from "../../lib/voice/voice-label";
-import { choiceVoices } from "../../components/bricks/voice/voice-ui";
+import { choiceVoices, hydrateVoice } from "../../components/bricks/voice/voice-ui";
+import { VoiceBrick } from "../../components/bricks/voice/VoiceBrick";
+import { VoicePicker } from "../../components/vox/VoicePicker";
+import { voxMessages } from "../../components/vox/i18n";
+import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
+import { VOICE_CATALOGUE } from "../../lib/voice/catalogue";
+import { voiceSlug } from "../../lib/voice/voice-label";
 import { voxPickableVoices, voxVoiceChoiceView } from "../../components/vox/voices";
 import { catalogueVoice } from "../../lib/voice/catalogue";
 import { DEFAULT_VOICE } from "../../lib/voice/contract";
@@ -265,6 +271,64 @@ export function rtlProblem(label: string, name: string): string | null {
   }
   assert.ok(oldDisagreed > 0, "presence: the old hero rule disagrees with the tile somewhere (the sensor can see a difference)");
   ok(`they can't differ: ${compared} cases (3 locales × 3 engines × ${VOICE_IDS.length} stored voices), the hero == the tile; the old hero rule differed in ${oldDisagreed}`);
+}
+
+// ── 5. The pickers' stable value: the voice's NAME SLUG (« liat »), no engine ──
+const SUPPLIER_NAMES = VOICE_CATALOGUE.map((v) => v.name);
+/** A rendered picker's problems: every value / data-voice / data-listen / data-id must be a known slug; no our-id, no supplier name, anywhere. */
+export function pickerProblems(html: string, slugs: ReadonlySet<string>): string[] {
+  const out: string[] = [];
+  for (const m of html.matchAll(/\b(value|data-voice|data-listen|data-id)="([^"]*)"/g)) {
+    if (m[1] === "value" && !/type="radio"/.test(html.slice(Math.max(0, m.index - 120), m.index))) continue;
+    if (!slugs.has(m[2])) out.push(`${m[1]}="${m[2]}" is not a voice's name slug`);
+  }
+  const ids = html.match(/voice-[123]\d\d/g);
+  if (ids) out.push(`our ids in the page: ${[...new Set(ids)].join(", ")}`);
+  for (const n of SUPPLIER_NAMES) if (new RegExp(`(?<![\\p{L}-])${n}(?![\\p{L}-])`, "u").test(html.replace(/<[^>]*\bclass="[^"]*"/g, ""))) out.push(`supplier voice name « ${n} »`);
+  return out;
+}
+{
+  const slugSet = new Set(VOICE_CATALOGUE.map((v) => voiceSlug(v.id)));
+  assert.equal(slugSet.size, VOICE_CATALOGUE.length, "one slug per voice, none alike");
+  for (const v of VOICE_CATALOGUE) assert.match(voiceSlug(v.id), /^[a-z]+$/, `${v.id}: lower-case ASCII`);
+  assert.equal(voiceSlug("voice-101"), "liat");
+  let pickers = 0;
+  const GENDER_FILTER = new Set(["all", "f", "m"]);
+  const receptionSet = new Set([...slugSet, ...GENDER_FILTER]);
+  for (const engine of ["openai", "gemini", "xai"] as const) {
+    const served = tenantVoiceChoice(DEFAULT_VOICE, engine);
+    // vox (fr / en): the wizard's and the agent page's picker.
+    for (const l of ["fr", "en"] as const) {
+      const choice = voxVoiceChoiceView(served)!;
+      const html = renderToStaticMarkup(createElement(VoxIntlProvider as unknown as ComponentType<{ locale: string; messages: unknown; children?: ReactNode }>, { locale: l, messages: voxMessages(l) }, createElement(VoicePicker, { idPrefix: "p", choice, value: choice.options[0].id, onChange() {}, labelledBy: "x" })));
+      const values = [...html.matchAll(/<input type="radio"[^>]*value="([^"]*)"/g)].map((m) => m[1]);
+      assert.deepEqual(values, voxPickableVoices(choice).map((o) => voiceSlug(o.id)), `vox ${engine} ${l}: each radio's value == its voice's slug`);
+      assert.deepEqual([...html.matchAll(/data-voice="([^"]*)"/g)].map((m) => m[1]), values, `vox ${engine} ${l}: data-voice == the slug`);
+      assert.deepEqual(pickerProblems(html, slugSet), [], `vox ${engine} ${l}`);
+      pickers++;
+    }
+    // reception (fr / en / he): the receptionist's picker, every voice shown.
+    for (const l of LOCALES) {
+      const html = wrap(l, createElement(VoiceBrick, { value: hydrateVoice(null), onChange() {}, isAdmin: false, choice: served }));
+      // The voice cards (the gender filter's own radios, all / f / m, are not voices).
+      const cards = [...html.matchAll(/role="radio"[^>]*data-id="([^"]*)"/g)].map((m) => m[1]).filter((x) => !GENDER_FILTER.has(x));
+      assert.deepEqual(cards, choiceVoices(served, { gender: "all", showAll: false, selected: null }).map((o) => voiceSlug(o.id)), `reception ${engine} ${l}: each card's data-id == its voice's slug`);
+      assert.deepEqual(pickerProblems(html, receptionSet), [], `reception ${engine} ${l}`);
+      pickers++;
+    }
+  }
+  // The outbound list (VoiceBrick without a choice: stored OpenAI voices): the slug, never the supplier name.
+  const outbound = wrap("fr", createElement(VoiceBrick, { value: hydrateVoice(null), onChange() {}, isAdmin: false }));
+  assert.ok(/data-id="liat"/.test(outbound), "outbound: « marin » is drawn as data-id=\"liat\"");
+  assert.deepEqual(pickerProblems(outbound, receptionSet), [], "outbound");
+  // Mutants: the index, our id, a supplier name → RED.
+  const good = '<input type="radio" name="p" value="liat"/><div data-voice="liat"></div>';
+  assert.deepEqual(pickerProblems(good, slugSet), []);
+  assert.ok(pickerProblems(good.replace('value="liat"', 'value="1"'), slugSet).length > 0, "RED: the row's index");
+  assert.ok(pickerProblems(good.replace('data-voice="liat"', 'data-voice="voice-101"'), slugSet).length > 0, "RED: our id");
+  assert.ok(pickerProblems(good.replace('value="liat"', 'value="marin"'), slugSet).length > 0, "RED: a supplier name");
+  assert.ok(pickerProblems(`${good}<span>Kore</span>`, slugSet).length > 0, "RED: a supplier name in the text");
+  ok(`picker values: ${pickers} rendered pickers (vox fr/en, reception fr/en/he, 3 engines) + the outbound list: value / data-voice / data-id == the voice's slug; no our-id, no supplier name; mutants (index, our id, supplier name) RED`);
 }
 
 console.log(`reception-voice-names: all assertions passed (${passed} groups)`);

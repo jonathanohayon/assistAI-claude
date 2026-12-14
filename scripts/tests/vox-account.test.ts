@@ -391,7 +391,7 @@ async function main() {
       assert.ok(on.includes(`value="${URL_SAVED}"`), `${l}: the saved address in the field`);
       assert.ok(!/laiss|left empty/i.test(on), `${l}: no "left empty" help`);
       assert.equal((on.match(/<input type="radio"/g) ?? []).length, 2, `${l}: the voice picker`);
-      assert.ok(on.includes('checked="" value="2"'), `${l}: the agent's current voice checked`);
+      assert.ok([...on.matchAll(/<input type="radio"[^>]*>/g)].map((m) => m[0].includes('checked=""')).join() === "false,true", `${l}: the agent's current voice (the 2nd row) checked`);
       assert.equal((on.match(/data-listen=/g) ?? []).length, 1, `${l}: Écouter only where a sample exists`);
       const offPage = editorHtml(await agentPage(l, first.id, { ...deps(pageFour, PROD), loadDetail: async () => ({ ...first, url: URL_SAVED, voiceConfig: null }), loadVoiceChoice: async () => choice }));
       assert.ok(offPage.includes(`data-saved-url="true">${URL_SAVED}</span>`), `${l}: write off → the saved address as text`);
@@ -415,7 +415,7 @@ async function main() {
         assert.ok(!outsideRow(html).includes("data-listen"), `${l}: no sample for the current voice → no Écouter beside it`);
         const withSample = { ...admin, options: admin.options.map((o) => (o.id === "voice-mock-9" ? { ...o, sampleUrl: "/api/voice/samples/voice-mock-9/warm/fr?v=mock" } : o)) };
         const html2 = editorHtml(await agentPage(l, first.id, { ...deps(pageFour, WRITE_ON), loadDetail: async () => ({ ...first, url: URL_SAVED, voiceConfig: null }), loadVoiceChoice: async () => withSample }));
-        assert.match(outsideRow(html2), /data-listen="">/, `${l}: its own sample → Écouter beside the line`);
+        assert.match(outsideRow(html2), /data-listen="unnamed">/, `${l}: its own sample → Écouter beside the line`);
         const otherHost = { ...admin, options: admin.options.map((o) => (o.id === "voice-mock-9" ? { ...o, sampleUrl: "https://elsewhere.example.test/9.wav" } : o)) };
         const html3 = editorHtml(await agentPage(l, first.id, { ...deps(pageFour, WRITE_ON), loadDetail: async () => ({ ...first, url: URL_SAVED, voiceConfig: null }), loadVoiceChoice: async () => otherHost }));
         assert.ok(!outsideRow(html3).includes("data-listen"), `${l}: another host's sample → nothing`);

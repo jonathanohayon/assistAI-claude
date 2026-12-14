@@ -8,11 +8,10 @@
 import { useTranslations } from "next-intl";
 
 import { Button } from "./Button";
-import { voxListenLabel } from "./voice-label";
+import { voxListenLabel, voxVoiceSlug } from "./voice-label";
 import type { VoxVoiceOption } from "./voices";
 
-/** `slot`: the row's place in the picker (data-listen); absent = a voice outside the list. */
-export function ListenButton({ voice, slot }: { voice: Pick<VoxVoiceOption, "id" | "gender" | "sampleUrl">; slot?: number }) {
+export function ListenButton({ voice }: { voice: Pick<VoxVoiceOption, "id" | "gender" | "sampleUrl"> }) {
   const t = useTranslations("Vox");
   if (!voice.sampleUrl) return null;
   const url = voice.sampleUrl;
@@ -24,7 +23,7 @@ export function ListenButton({ voice, slot }: { voice: Pick<VoxVoiceOption, "id"
       onClick={() => {
         void new Audio(url).play().catch(() => undefined);
       }}
-      data-listen={slot ?? ""}
+      data-listen={voxVoiceSlug(voice)}
     >
       {t("account.wizard.details.listen")}
     </Button>

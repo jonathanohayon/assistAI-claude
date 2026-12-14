@@ -4,7 +4,7 @@
 // Never a number: an id the map cannot name (none today: every catalogue id
 // has one) reads « Voix féminine ». Display only: the stored choice is the
 // catalogue id. Client-safe.
-import { voiceName } from "@/lib/voice/voice-label";
+import { voiceName, voiceSlug } from "@/lib/voice/voice-label";
 
 import type { VoxVoiceOption } from "./voices";
 
@@ -26,4 +26,9 @@ export function voxVoiceCurrent(t: T, v: Voice): string {
 export function voxListenLabel(t: T, v: Voice, playing = false): string {
   const name = voiceName(v.id) ?? t(`account.voiceName.unnamed.${v.gender}`);
   return t(playing ? "account.voiceName.listenStop" : "account.voiceName.listen", { name });
+}
+
+/** The voice's stable picker value (radio value, data-voice, data-listen): its name slug « liat », never our id. */
+export function voxVoiceSlug(v: Pick<VoxVoiceOption, "id">): string {
+  return voiceSlug(v.id);
 }

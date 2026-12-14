@@ -506,7 +506,7 @@ async function main() {
     assert.ok(text(render("en", stateOf(o), { samples })).includes("“Listen” plays the voice on its own."));
     const he = render("fr", { ...stateOf(o), draft: { ...draftFromView(o, "voice-101"), language: "he" } }, { samples });
     assert.ok(!he.includes("data-listen=") && !text(he).includes("fait entendre"), "no sample in the selected language → no button, no hint");
-    assert.match(render("fr", stateOf(o), { samples, playing: "voice-101" }), /aria-pressed="true"[^>]*data-listen="1" data-playing="true"/, "the playing voice is pressed");
+    assert.match(render("fr", stateOf(o), { samples, playing: "voice-101" }), /aria-pressed="true"[^>]*data-listen="liat" data-playing="true"/, "the playing voice is pressed");
   });
 
   await test("the player: one at a time, a second click stops, another voice stops the first", () => {
@@ -784,8 +784,8 @@ async function main() {
     const v = fullViewOf(OPENAI_STORED, "openai", "tenant");
     const html = wrap("fr", await renderAgentPage("fr", c.id, pageDeps(c, false, [], v)));
     const block = html.slice(html.indexOf("data-voice-style"));
-    assert.ok(block.includes('data-listen="1"'), "voice 1 has « Écouter » (marin, fr)");
-    assert.ok(block.includes('data-listen="2"'), "voice 2 has « Écouter » (cedar, fr)");
+    assert.ok(block.includes('data-listen="liat"'), "voice 1 has « Écouter » (marin, fr)");
+    assert.ok(block.includes('data-listen="noam"'), "voice 2 has « Écouter » (cedar, fr)");
     assert.deepEqual([...block.matchAll(INTERNAL_WORDS)].map((m) => m[0]), [], "no supplier / model word in the block's HTML");
   });
 
@@ -837,9 +837,9 @@ async function main() {
     const samples: VoiceSampleUrls = { "voice-101": { fr: "/api/voice/samples/marin/warm/fr?v=1.1" } };
     for (const [l, listen, stop] of [["fr", "Écouter", "Arrêter"], ["en", "Listen", "Stop"]] as const) {
       const idle = render(l, stateOf(o), { samples });
-      assert.match(idle, new RegExp(`aria-pressed="false"[^>]*data-listen="1"[^>]*><span class="vx-acct-listen"><span data-shown="">${listen}</span><span aria-hidden="true">${stop}</span></span>`), `${l}: idle reads ${listen}`);
+      assert.match(idle, new RegExp(`aria-pressed="false"[^>]*data-listen="liat"[^>]*><span class="vx-acct-listen"><span data-shown="">${listen}</span><span aria-hidden="true">${stop}</span></span>`), `${l}: idle reads ${listen}`);
       const on = render(l, stateOf(o), { samples, playing: "voice-101" });
-      assert.match(on, new RegExp(`aria-pressed="true"[^>]*data-listen="1" data-playing="true"><span class="vx-acct-listen"><span aria-hidden="true">${listen}</span><span data-shown="">${stop}</span></span>`), `${l}: playing reads ${stop}`);
+      assert.match(on, new RegExp(`aria-pressed="true"[^>]*data-listen="liat" data-playing="true"><span class="vx-acct-listen"><span aria-hidden="true">${listen}</span><span data-shown="">${stop}</span></span>`), `${l}: playing reads ${stop}`);
     }
     const css = readFileSync(path.join(ROOT, "app/vox-site/vox.css"), "utf8");
     assert.match(css, /\.vx-acct-listen > span \{\s*grid-area: 1 \/ 1;/, "one grid cell for both labels");
@@ -859,7 +859,7 @@ async function main() {
     const at = (language: "fr" | "en" | "he") => render("fr", { ...stateOf(o), draft: { ...draftFromView(o, "voice-101"), language } }, { samples });
     assert.equal((at("fr").match(/data-listen=/g) ?? []).length, 2);
     assert.equal((at("en").match(/data-listen=/g) ?? []).length, 1, "en: only marin's button");
-    assert.ok(at("en").includes('data-listen="1"') && !at("en").includes('data-listen="2"'));
+    assert.ok(at("en").includes('data-listen="liat"') && !at("en").includes('data-listen="noam"'));
     assert.equal((at("he").match(/data-listen=/g) ?? []).length, 0, "he: no button at all");
     // Another engine's id never gets a sample.
     assert.deepEqual(Object.keys(await connectorVoiceSamples("openai", ["voice-309"], ["fr"], false, sdeps)), []);
