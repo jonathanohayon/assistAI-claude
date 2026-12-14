@@ -21,7 +21,8 @@ const rowsOf = (r: Rows): unknown[] => (Array.isArray(r) ? r : r.rows);
 export const connectorVoiceDbDeps: ConnectorVoiceDeps = {
   // Switched-off rows included (a save on an off agent is allowed); deleted ones never.
   connector: (userId, connectorId) => liveConnectorVoiceConfig(userId, connectorId),
-  view: (userId, connectorId, viewer, opened) => loadConnectorVoiceView(userId, connectorId, viewer, { ...connectorVoiceViewDeps, opened: () => opened }),
+  view: (userId, connectorId, viewer, opened, opts) =>
+    loadConnectorVoiceView(userId, connectorId, viewer, { ...connectorVoiceViewDeps, opened: () => opened, ...(opts?.withCost ? { withCost: true } : {}) }),
   accountVoice: async (userId) => {
     const [cfg] = await db
       .select({

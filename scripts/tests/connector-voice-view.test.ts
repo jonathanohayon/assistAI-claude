@@ -550,6 +550,44 @@ async function main() {
     console.log("ok: 14. the « Moteur vocal » options carry `cost` in the ADMIN response only (stored wins; the tenant response has none)");
   }
 
+  // ── 15. The TENANT vox route (a signed-in user's own agent page): `cost` ONLY when the session is an ADMIN ──
+  // Through the REAL vox entry (voxConnectorVoice GET), the role read server-side (isAdmin).
+  {
+    reset();
+    const { voxConnectorVoice } = await import("../../lib/voice/connector-voice-save");
+    const stored = { openai: {}, gemini: {}, xai: {} };
+    const run = async (isAdmin: (() => Promise<boolean>) | undefined) => {
+      const res = await voxConnectorVoice(new Request("https://example.test/api/vox/connectors/x/voice"), "GET", C_OWN, {
+        session: async () => ({ userId: USER }),
+        accountSite: async () => "vox",
+        ...(isAdmin ? { isAdmin: async () => isAdmin() } : {}),
+        view: (u: string, c: string, v: "tenant" | "admin", op: Awaited<ReturnType<ConnectorVoiceViewDeps["opened"]>>, opts?: { withCost?: boolean }) =>
+          loadConnectorVoiceView(u, c, v, { ...deps, opened: () => op, engineChoiceOn: () => true, storedPerMinute: async () => stored, ...(opts?.withCost ? { withCost: true } : {}) }),
+        opened: async () => ({}),
+        logError: async () => {},
+      } as unknown as Parameters<typeof voxConnectorVoice>[3]);
+      assert.equal(res.status, 200);
+      return await res.text();
+    };
+    // Presence control: an ADMIN session → every option carries `cost` (the code figures here).
+    const admin = JSON.parse(await run(async () => true)) as { engineChoice?: { options: Array<{ cost?: unknown }> } };
+    assert.ok(admin.engineChoice && admin.engineChoice.options.length >= 1, "sensor: engine options");
+    assert.ok(admin.engineChoice.options.every((o) => "cost" in o), "admin session on the tenant route: cost present on every option");
+    assert.ok(admin.engineChoice.options.some((o) => JSON.stringify(o.cost) === JSON.stringify({ usdPerMinute: 0.048, source: "code", kind: "floor" })), "the OpenAI floor");
+    // A NON-admin session → the field is ABSENT (not null), and nothing price-like anywhere.
+    for (const [label, isAdmin] of [
+      ["tenant", async () => false],
+      ["role read throws", async () => { throw new Error("mock db down"); }],
+      ["no role reader", undefined],
+    ] as const) {
+      const text = await run(isAdmin);
+      const t = JSON.parse(text) as { engineChoice?: { options: unknown[] } };
+      assert.ok(t.engineChoice && t.engineChoice.options.length >= 1, `${label}: sensor`);
+      assert.doesNotMatch(text, /"cost"|usdPerMinute/, `${label}: no cost field at all`);
+    }
+    console.log("ok: 15. the tenant vox route: `cost` for an ADMIN session only; a tenant / a failed role read → the field is absent");
+  }
+
   console.log("ALL CONNECTOR-VOICE-VIEW TESTS PASSED");
 }
 
