@@ -179,8 +179,6 @@ export function VoiceStyleBlock({ connectorId, target, view: initialView, voiceC
   const dirty = write && stateDirty(state);
 
   useLeaveWarning(dirty);
-  // The header's mic test speaks with the SAVED voice: it says so while this block has unsaved changes.
-  useReportVoiceDirty(dirty);
 
   // « Écouter »: one sample at a time; stopped when the language changes, on a
   // save, when the page is left (pagehide) or the block goes away.
@@ -266,6 +264,9 @@ export function VoiceStyleBlockView({ state, voiceChoice: serverChoice, samples,
   // VP: the voices (and the scales) stay hidden until a language is picked (the legacy state, decision 6).
   const awaitingLanguage = languages.length > 0 && !draft.language && !!draft.languageNote;
   const dirty = write && stateDirty(state);
+  // The header's mic test speaks with the SAVED voice: it says so while this block has unsaved changes
+  // (reported from the view, so the line follows exactly what the screen shows).
+  useReportVoiceDirty(dirty);
   // « Enregistrer la voix »: only with something to send (a language changed with no voice picked: disabled).
   const canSave = write && bodyFor(state) !== null;
   // M3: the « Moteur vocal » row, first (the state carries the engine option only when the server switch is on).
