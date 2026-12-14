@@ -2749,7 +2749,8 @@ void runSuite(async () => {
   //   nothing is clicked after a swap. An ended face with remaining 0 is added (the last try).
   const voiceTryBase = (process.env.BROWSER_VOICE_TRY_BASE_URL ?? "").replace(/\/$/, "");
   if (process.env.BROWSER_CAPTURES_DIR && voiceTryBase) {
-    const { VOICE_TRY_PATH } = await import("../../../components/vox/voice-try");
+    const { VOICE_TRY_PATH, voiceTrySignupLink } = await import("../../../components/vox/voice-try");
+    const { VOICE_TRY_FACES } = await import("../fixtures/voice-try-faces");
     const { voiceTryFaceHtml } = await import("./voice-try-face-html");
     const on = new URL(voiceTryBase);
     on.hostname = "vox.localhost";
@@ -2792,6 +2793,7 @@ void runSuite(async () => {
       ["lost", "lost"],
       ["startFailed", "startFailed"],
     ] as const;
+    let presenceDone = false;
     for (const l of ["fr", "en"] as Locale[])
       for (const w of [390, 1280] as Width[]) {
         const { context, page } = await newSession(l, w);
@@ -2841,6 +2843,25 @@ void runSuite(async () => {
           await fresh(name);
           const html = voiceTryFaceHtml(l as "fr" | "en", face, `/${l}/inscription`);
           await row.evaluate((e, markup) => void (e.outerHTML = markup), html);
+          // The swap replaces the row only: the card's « Pour entendre » line keeps the page's idle state.
+          // Set it FROM THE PRODUCT'S RULE (AgentTester hides it when the row carries the sign-up link:
+          // voice-try.ts voiceTrySignupLink), never from a hand-written list.
+          const f = VOICE_TRY_FACES[face];
+          const hideHear = voiceTrySignupLink(f.face, f.remaining ?? null);
+          const card = page.locator("[data-vx-try]");
+          const hear = card.locator("[data-vx-try-hear]");
+          if ((await hear.count()) === 1) await hear.evaluate((e, hide) => void ((e as HTMLElement).hidden = hide), hideHear);
+          console.log(`capture ${l} ${w} voice try ${name}: hear line: ${hideHear ? "hidden by the product's rule" : "shown"}`);
+          const visibleSignups = () =>
+            card.evaluate((c, href) => [...c.querySelectorAll(`a[href="${href}"]`)].filter((a) => (a as HTMLElement).checkVisibility()).length, `/${l}/inscription`);
+          assert.equal(await visibleSignups(), 1, `captures ${l} ${w} ${name}: ONE visible sign-up link in the card`);
+          if (hideHear && !presenceDone) {
+            // presence control (once): the hear line forced visible → the sensor counts 2
+            await hear.evaluate((e) => void ((e as HTMLElement).hidden = false));
+            assert.equal(await visibleSignups(), 2, "presence: a second visible sign-up link is counted");
+            await hear.evaluate((e) => void ((e as HTMLElement).hidden = true));
+            presenceDone = true;
+          }
           await shoot(`${name}-rendered-face`);
           console.log(`capture ${l} ${w} voice try ${name}: rendered face, not a live session (VoiceTryView's server render swapped in)`);
         }
