@@ -100,3 +100,31 @@ export function parseSampleAgentBody(body: unknown): SampleAgentRequest | null {
   const q = typeof b.question === "string" ? b.question : typeof b.caller_said === "string" ? b.caller_said : "";
   return { question: q.slice(0, 500), language: sampleLanguage(b.language) };
 }
+
+/**
+ * The public test's preset questions for the SAMPLE (the vox page's chips):
+ * an id per topic, its text per language. Only for the sample's exact URL; a
+ * visitor's own agent always gets the fixed test question.
+ */
+export const SAMPLE_QUESTION_IDS = ["hours", "prices", "address", "booking"] as const;
+export type SampleQuestionId = (typeof SAMPLE_QUESTION_IDS)[number];
+export const SAMPLE_QUESTIONS: Record<SampleAgentLanguage, Record<SampleQuestionId, string>> = {
+  fr: {
+    hours: "Quels sont vos horaires d'ouverture ?",
+    prices: "Combien coûte une coupe ?",
+    address: "Quelle est votre adresse ?",
+    booking: "Je voudrais prendre rendez-vous.",
+  },
+  en: {
+    hours: "What are your opening hours?",
+    prices: "How much is a haircut?",
+    address: "Where are you located?",
+    booking: "I'd like to book an appointment.",
+  },
+  he: {
+    hours: "מה שעות הפתיחה שלכם?",
+    prices: "כמה עולה תספורת?",
+    address: "איפה אתם נמצאים?",
+    booking: "אפשר לקבוע תור?",
+  },
+};
