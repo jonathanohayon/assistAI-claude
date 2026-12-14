@@ -67,6 +67,15 @@ function flatValues(o: unknown): string[] {
   if (typeof o !== "object" || o === null) return [];
   return Object.values(o).flatMap(flatValues);
 }
+/** The h1–h3 texts of a page that appear more than once (VP 14/12: no two headings alike on one vox page). */
+function duplicateHeadings(html: string): string[] {
+  const seen = new Map<string, number>();
+  for (const m of html.matchAll(/<h([1-3])\b[^>]*>([\s\S]*?)<\/h\1>/g)) {
+    const t = textOf(m[2]).trim().toLowerCase();
+    if (t) seen.set(t, (seen.get(t) ?? 0) + 1);
+  }
+  return [...seen].filter(([, n]) => n > 1).map(([t]) => t);
+}
 /** Visible text of a page: tags out, entities decoded, code blocks out (they are the contract's sample). */
 function textOf(html: string): string {
   return html
@@ -280,6 +289,7 @@ async function main() {
       const html = await renderPage(page, locale);
       const text = textOf(html);
       assert.equal((html.match(/<h1[\s>]/g) ?? []).length, 1, `${name} ${locale}: one h1`);
+      assert.deepEqual(duplicateHeadings(html), [], `${name} ${locale}: no two headings (h1–h3) with the same text`);
       assert.match(html, new RegExp(`^<html lang="${locale}" dir="ltr" data-site="vox"`), `${name} ${locale}: vox root`);
       assert.doesNotMatch(html, /MISSING_MESSAGE|Vox\.[a-z]+\.[a-zA-Z.]+/, `${name} ${locale}: no missing message`);
       assert.ok(!namesOtherSites(name, locale, html), `${name} ${locale}: never names the other sites (legal pages: the publisher only)`);
@@ -300,6 +310,16 @@ async function main() {
     }
   }
   assert.equal(titles.size, PAGES.length * VOX_LOCALES.length, "every page has its own title per locale");
+  // Mutants: a planted duplicate heading, and the old contract section title (= the /fonctionnement h1), are RED.
+  {
+    const how = await renderPage(HowPage, "fr");
+    const h1 = textOf(/<h1\b[^>]*>([\s\S]*?)<\/h1>/.exec(how)![1]).trim();
+    assert.equal(h1, "Un POST signé, un JSON en retour", "the /fonctionnement h1 stays (VP 14/12)");
+    assert.deepEqual(duplicateHeadings(how.replace("</main>", "<h3>Le contrat</h3></main>")), ["le contrat"], "mutant: a planted duplicate h3");
+    const oldTitle = how.replace(/(<h2 [^>]*>)\s*Le contrat\s*(<\/h2>)/, `$1${h1}$2`);
+    assert.notEqual(oldTitle, how, "the contract section's h2 is found");
+    assert.deepEqual(duplicateHeadings(oldTitle), [h1.toLowerCase()], "mutant: the contract section titled like the h1");
+  }
   // The terms ROUTE reads the /tarifs price source: a mock catalogue with OTHER prices (59 € / 23 €)
   // and a mock trial (9 days / 37 minutes) → its § 3 / § 4 show those; the source failing → /tarifs' sentence, no amount.
   {

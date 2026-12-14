@@ -167,9 +167,10 @@ for (const l of VOX_LOCALES) {
   check(`${l}: M8 no unqualified per-turn POST; the h1 and the contract titles`, () => {
     assert.deepEqual(perTurnOffenders(V(l)), []);
     const m = V(l);
-    assert.equal(at(m, "Vox.pages.how.h1"), at(m, "Vox.contract.title"), "the h1 = « Un POST signé, un JSON en retour »");
-    assert.equal(at(m, "Vox.contractShort.title"), at(m, "Vox.contract.title"), "the short contract's title unchanged");
-    if (l === "fr") assert.equal(at(m, "Vox.pages.how.h1"), "Un POST signé, un JSON en retour");
+    // VP 14/12: the h1 has no « par tour »; the contract SECTION (full and short) is « Le contrat ».
+    assert.equal(at(m, "Vox.pages.how.h1"), l === "fr" ? "Un POST signé, un JSON en retour" : "A signed POST, a JSON in return");
+    assert.equal(at(m, "Vox.contract.title"), l === "fr" ? "Le contrat" : "The contract");
+    assert.equal(at(m, "Vox.contractShort.title"), at(m, "Vox.contract.title"), "the short contract's title = the full one's");
     const short = at(m, "Vox.contractShort.text");
     assert.ok(VOICE.test(short) && LEAD.test(short), "the short contract names both roles");
   });

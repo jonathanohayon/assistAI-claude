@@ -488,7 +488,7 @@
     },
     "contract": {
       "rail": "The contract",
-      "title": "A signed POST, a JSON in return",
+      "title": "The contract",
       "request": "request",
       "requestMeta": "POST",
       "response": "expected response",
@@ -584,7 +584,7 @@
     },
     "contractShort": {
       "rail": "The contract",
-      "title": "A signed POST, a JSON in return",
+      "title": "The contract",
       "text": "When Tamara lends her voice, she sends your agent a POST request signed with HMAC-SHA256 on every caller turn; when she leads, each time she decides to ask it. The request carries the question and the call's recent history. Your agent replies with a JSON holding the answer field, within the contract's limit.",
       "link": "Read the full HTTP contract"
     },
