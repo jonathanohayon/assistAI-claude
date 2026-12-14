@@ -145,7 +145,7 @@
     "kit": {
       "pill": {
         "online": "En ligne",
-        "off": "Éteint",
+        "off": "Désactivé",
         "unreachable": "Agent injoignable",
         "setup_incomplete": "À terminer",
         "check": "À vérifier"
@@ -860,9 +860,9 @@
       "agent": {
         "back": "Mes agents",
         "settings": "Réglages",
-        "switch": "Agent en ligne",
-        "switchOn": "Allumé",
-        "switchOff": "Éteint",
+        "switch": "Agent activé",
+        "switchOn": "Activé",
+        "switchOff": "Désactivé",
         "name": "Nom",
         "url": "Adresse de l'agent",
         "urlPlaceholder": "https://",
@@ -885,8 +885,8 @@
         "voiceCurrent": "Voix actuelle : Voix {n}",
         "engineNote": "réglage du compte ; peut changer selon la langue de l'appel",
         "lastTest": "Dernier test",
-        "lastTestOk": "réussi, {when}",
-        "lastTestFailed": "échoué, {when}",
+        "lastTestOk": "Dernier test réussi : {when}",
+        "lastTestFailed": "Dernier test échoué : {when}",
         "noTest": "Pas encore testé",
         "test": "Tester",
         "lastCall": "Dernier appel",
@@ -913,7 +913,21 @@
         "kept": "Le numéro {number} reste sur votre compte.",
         "released": "Le numéro {number} sera libéré : il ne pourra pas être récupéré.",
         "deleteConfirm": "Supprimer",
-        "unsaved": "Modifications non enregistrées"
+        "unsaved": "Modifications non enregistrées",
+        "runTest": "Lancer le test",
+        "way": {
+          "off": "Cet agent est désactivé : réactivez-le dans ses réglages pour qu'il réponde.",
+          "unreachable": "Votre agent n'a pas répondu au dernier test ou au dernier appel. Vérifiez son adresse et son secret, puis relancez le test."
+        },
+        "callsEmpty": {
+          "withNumber": "Composez le numéro de l'agent : l'appel apparaîtra dans « <calls>{callsLabel}</calls> ».",
+          "later": "Ses appels apparaîtront dans « <calls>{callsLabel}</calls> ».",
+          "noNumberOpen": "Prenez un numéro pour cet agent : ses appels apparaîtront dans « <calls>{callsLabel}</calls> ».",
+          "noNumberClosed": "Les numéros ouvrent bientôt : vous attribuerez le sien à cet agent depuis Mes agents.",
+          "seen": "Ses appels sont dans « <calls>{callsLabel}</calls> »."
+        },
+        "voiceCurrentNamed": "Voix actuelle : {name}",
+        "rerunTest": "Relancer le test"
       },
       "wizard": {
         "meta": {
@@ -1287,15 +1301,11 @@
           "failed": "L'enregistrement n'a pas abouti. Réessayez dans un instant."
         },
         "mic": {
-          "title": "Tester au micro",
-          "rowLabel": "Avant d'enregistrer",
-          "rowHint": "Avec les réglages ci‑dessus, sans numéro.",
-          "lede": "Parlez à votre agent depuis ce navigateur et entendez-le tel que l'entendront vos appelants.",
+          "rowHint": "Avec la voix et le style enregistrés, sans numéro.",
           "lines": {
-            "autoStop": "Un test s'arrête seul après {minutes, plural, one {# minute} other {# minutes}}.",
-            "counted": "Les minutes de test comptent dans vos minutes d'appel.",
-            "relay": "Tamara enverra vos questions à votre agent.",
-            "notRecorded": "Le test n'est pas enregistré et n'apparaît pas dans vos appels."
+            "relay": "Chaque phrase que vous dites part vers votre agent ; Tamara dit sa réponse.",
+            "notRecorded": "Le test n'est pas enregistré et n'apparaît pas dans vos appels.",
+            "relayLead": "Tamara répond, et interroge votre agent quand il le faut."
           },
           "idle": "Tester au micro",
           "asking": "Autorisez le micro dans la fenêtre de votre navigateur.",
@@ -1318,8 +1328,15 @@
             "refused": "Le micro est bloqué pour ce site. Autorisez-le dans les réglages du navigateur (l'icône à gauche de l'adresse), puis réessayez.",
             "noMicrophone": "Aucun micro n'a été trouvé. Branchez-en un, puis réessayez.",
             "connectionLost": "La connexion s'est interrompue. Seul le temps écoulé est compté. Réessayez.",
-            "connectorOff": "Cet agent est éteint. Allumez-le pour le tester au micro.",
+            "connectorOff": "Cet agent est désactivé : réactivez-le dans ses réglages pour le tester au micro.",
             "startFailed": "Le test n'a pas pu démarrer. Réessayez dans un instant."
+          },
+          "unsavedVoice": "Des changements ne sont pas enregistrés : le test utilise la voix enregistrée.",
+          "callsEmpty": "En attendant, parlez-lui au micro, en haut de la page.",
+          "limitCost": "{minutes, plural, one {# minute maximum, décomptée de vos minutes d'appel.} other {# minutes maximum, décomptées de vos minutes d'appel.}}",
+          "tip": {
+            "title": "Pendant le test",
+            "button": "Aide : le test au micro"
           }
         }
       },
@@ -1329,6 +1346,12 @@
         "chooseLanguage": "Choisissez une langue pour ce moteur.",
         "storedMismatch": "La langue enregistrée ({language}) n'est pas parlée par ce moteur : les appels utilisent actuellement <engine>{name}</engine>. Choisissez une langue, ou « Comme le compte ».",
         "adminOnly": "(réglage administrateur)"
+      },
+      "voiceName": {
+        "f": "{name}, voix féminine",
+        "m": "{name}, voix masculine",
+        "listen": "Écouter {name}",
+        "listenStop": "Arrêter {name}"
       }
     },
     "testResult": {

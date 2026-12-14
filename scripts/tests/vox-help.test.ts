@@ -886,11 +886,17 @@ async function main() {
   // l'essai. Écrivez-nous pour poursuivre. » ← « Un nouveau numéro vous sera
   // attribué quand vous activerez votre offre. »).
   const ACTIVATE_ALLOWED: readonly string[] = [];
+  // NARROW EXEMPTION (VP 14/12, PR 4b): the AGENT's own settings switch, not a plan. « Réactivez-le dans ses
+  // réglages » turns an agent back on with the switch on its page (« Agent activé »), something the site does
+  // today; the billing reason above does not apply. By exact key path only, and only for a sentence that names
+  // the settings (« réglages ») and no offer / plan: « Réactivez votre offre » in these keys is still RED.
+  const ACTIVATE_AGENT_SWITCH: readonly string[] = ["account.agent.way.off", "account.voiceStyle.mic.error.connectorOff"];
+  const agentSwitchSentence = (k: string, v: string) => ACTIVATE_AGENT_SWITCH.includes(k) && /\bréglages\b/i.test(v) && !/\boffre\b|\bplan\b/i.test(v);
   const ACTIVATE_FR = /(?<!\bvous\s)\b(?:r[ée])?activez\b/i;
   const ACTIVATE_EN = /(?:^|[.!?:;]\s+|\bplease\s+)(?:re)?activate\b/i;
   const activateOrders = (v: string) => ACTIVATE_FR.test(v) || ACTIVATE_EN.test(v);
   const activateOffenders = (messages: Record<VoxLocale, unknown>) =>
-    VOX_LOCALES.flatMap((l) => flat(messages[l]).filter(([k, v]) => activateOrders(v) && !ACTIVATE_ALLOWED.includes(k)).map(([k]) => `${l}:${k}`));
+    VOX_LOCALES.flatMap((l) => flat(messages[l]).filter(([k, v]) => activateOrders(v) && !ACTIVATE_ALLOWED.includes(k) && !agentSwitchSentence(k, v)).map(([k]) => `${l}:${k}`));
   await test("guard: no vox message tells the customer to activate / pay (imperative forms, both directions)", () => {
     const all = Object.fromEntries(VOX_LOCALES.map((l) => [l, VOX_MESSAGES[l].Vox])) as Record<VoxLocale, unknown>;
     assert.deepEqual(activateOffenders(all), [], "a message orders an activation / payment");
@@ -906,6 +912,19 @@ async function main() {
     const fr = JSON.parse(JSON.stringify(VOX_MESSAGES.fr.Vox)) as { account: { agents: { trial: string } } };
     fr.account.agents.trial = "{max, plural, one {# agent} other {# agents}} pendant l'essai. Activez votre offre pour en ajouter.";
     assert.deepEqual(activateOffenders({ ...all, fr }), ["fr:account.agents.trial"], "the mutant is named by its key");
+    const keyAt = (o: unknown, key: string) => key.split(".").reduce<unknown>((x, k) => (x as Record<string, unknown>)[k], o) as string;
+    // The agent-switch exemption: the shipped sentences pass (presence: the sensor still reads them as orders) ...
+    for (const k of ACTIVATE_AGENT_SWITCH) assert.ok(activateOrders(keyAt(VOX_MESSAGES.fr.Vox, k)), `fr:${k} is an order the exemption covers`);
+    // ... and a PLAN sentence planted in an exempted key is still RED (with or without « réglages »).
+    for (const planted of ["Réactivez votre offre.", "Réactivez votre offre dans vos réglages."]) {
+      const m = JSON.parse(JSON.stringify(VOX_MESSAGES.fr.Vox)) as { account: { agent: { way: { off: string } } } };
+      m.account.agent.way.off = planted;
+      assert.deepEqual(activateOffenders({ ...all, fr: m }), ["fr:account.agent.way.off"], `planted « ${planted} » in an exempted key is RED`);
+    }
+    // ... and the agent sentence in a key that is NOT exempted is RED (exact key path).
+    const moved = JSON.parse(JSON.stringify(VOX_MESSAGES.fr.Vox)) as { account: { agents: { trial: string } } };
+    moved.account.agents.trial = keyAt(VOX_MESSAGES.fr.Vox, "account.agent.way.off");
+    assert.deepEqual(activateOffenders({ ...all, fr: moved }), ["fr:account.agents.trial"], "the exemption is by key path");
   });
   // The rule, pure over the flattened messages so a mutant can prove it.
   const VARIANT_KEYS = VOX_WRITE_TO_US_KEYS.flatMap((k) => VOX_WRITE_TO_US_VARIANTS.map((v) => ({ key: `${k}${v.suffix}`, mail: v.mail, wa: v.wa })));

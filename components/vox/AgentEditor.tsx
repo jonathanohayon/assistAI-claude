@@ -19,26 +19,37 @@
 // A test says whether the agent answered and, on a pass, this try's time
 // (V10, built client-side from the route's ms: the server HTML holds none);
 // a mode saved after a test says "run it again" and drops the old time.
-import { useId, type ReactNode } from "react";
+//
+// PR 4b layout (VP 14/12): an ULTRAMARINE header card first (the status dot,
+// the name as the page's h1, the number in yellow, the state's word and its
+// ONE way-forward line, and « Tester au micro », the header's one action, when
+// the server mounts it), then the settings, « Voix et style », the last test,
+// the documentation links and the calls. The dot pulses only for an online
+// agent with a success (connectorSuccessSeen: a passed test or a reached call);
+// online with no signal yet, it stays still and says « Pas encore testé ».
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 
 import { deleteNumberLine } from "@/lib/connectors/delete-number-line";
 import { useConnectorEditor, type EditorStatus } from "@/lib/connectors/client/use-connector-editor";
+import { connectorSuccessSeen } from "@/lib/connectors/state";
 import type { ConnectorMode } from "@/lib/connectors/types";
 import { CONNECTOR_NAME_MAX } from "@/lib/connectors/validate";
 import { formatPhone } from "@/lib/format-phone";
 
-import { voxDeleteNumberKept, type VoxAgent } from "./agents";
+import { voxDeleteNumberKept, voxSetupLineOf, type VoxAgent } from "./agents";
 import { useLeaveWarning } from "./leave-warning";
-import { Button } from "./Button";
+import { Button, TextLink } from "./Button";
 import { Dialog } from "./Dialog";
+import { DrawnCheck } from "./DrawnCheck";
 import { Input, Select } from "./Field";
 import { InfoTip, type VoxAgentTips } from "./InfoTip";
 import type { VoxLocale } from "./locales";
-import { LabelTip, Panel, PanelRow } from "./Panel";
+import { dotPulse } from "./motion/engine";
+import { Card, LabelTip, Panel, PanelRow } from "./Panel";
 import { NumberCopy } from "./NumberCopy";
-import { Pill } from "./Pill";
+import { pillLook, type PillLook } from "./Pill";
 import { voxAgentHref, voxHref } from "./routes";
 import { SecretField } from "./SecretField";
 import { Switch } from "./Switch";
@@ -46,6 +57,8 @@ import { testStateMessage } from "./test-result";
 import { ListenButton } from "./ListenButton";
 import { isSampleAgentUrl } from "./sample-agent";
 import { VoicePicker } from "./VoicePicker";
+import { VoiceDirtyReport } from "./voice-dirty";
+import { voxVoiceCurrent, voxVoiceLabel } from "./voice-label";
 import { voxCurrentOutsideList, voxPickableVoices, type VoxVoiceChoice } from "./voices";
 import { useToast } from "./Toast";
 import { voxDate } from "./vox-date";
@@ -70,7 +83,43 @@ export type AgentEditorProps = {
   engineInVoiceStyle?: boolean;
   /** The « i » notes (address, role, secret), built on the server from the contract facts (compte/agent-tips.ts); absent = none. */
   tips?: VoxAgentTips;
+  /** « Tester au micro » (the server's mount, VOX_MIC_TEST=on, the tenant's own session): the header's one action. Absent = no mic anywhere. */
+  micTest?: ReactNode;
+  /** The documentation card's three links (compte/agent-tips.ts voxAgentDocLinks); absent / empty = no card. */
+  docLinks?: readonly { href: string; text: string }[];
+  /** CONNECTOR_NUMBERS open for this session (the calls card's no-number line). */
+  numbersOpen?: boolean;
 };
+
+/** The anchor of the last-test card (the header's « Lancer le test » points at its « Tester »). */
+export const AGENT_TEST_ANCHOR = "vx-agent-test";
+
+/** What the header says under the name for a state: its way forward, or « Pas encore testé » (online, no signal). */
+export type HeadLine = { kind: "way"; key: string; values?: Record<string, string> } | { kind: "untested" } | null;
+
+/**
+ * The header's line (VP 14/12): off / setup_incomplete / unreachable (and an
+ * unknown state) → the state's ONE way forward; online with no success and no
+ * stored test → « Pas encore testé »; otherwise nothing.
+ */
+export function headLine(look: PillLook, a: { setupLine: string | null; setupIssue?: unknown; lastTestAt: string | null; success: boolean }): HeadLine {
+  if (look === "off") return { kind: "way", key: "account.agent.way.off" };
+  if (look === "setup_incomplete") return { kind: "way", key: `account.agents.setup.${a.setupLine ?? voxSetupLineOf(a.setupIssue)}` };
+  if (look === "unreachable") return { kind: "way", key: "account.agent.way.unreachable" };
+  if (look === "check") return { kind: "way", key: "account.agents.setup.generic" };
+  return !a.success && !a.lastTestAt ? { kind: "untested" } : null;
+}
+
+/**
+ * The calls card's line when no call was made (VP 14/12; « Composez le numéro »
+ * ONLY for an agent that can answer: online or unreachable, never off or
+ * setup_incomplete). No « résumé » promise: a reached call can have none
+ * (lib/calls/summary-slot.ts: unavailable / missing).
+ */
+export function callsEmptyKey(look: PillLook, hasNumber: boolean, numbersOpen: boolean): string {
+  if (!hasNumber) return numbersOpen ? "account.agent.callsEmpty.noNumberOpen" : "account.agent.callsEmpty.noNumberClosed";
+  return look === "online" || look === "unreachable" ? "account.agent.callsEmpty.withNumber" : "account.agent.callsEmpty.later";
+}
 
 const MODES: readonly ConnectorMode[] = ["lead", "voice"];
 
@@ -89,7 +138,7 @@ function statusKey(s: EditorStatus): string | null {
   return s.kind === "saved" ? "saved" : `refused.${s.refused}`;
 }
 
-export function AgentEditor({ locale, timeZone, agent, write, lastCallText, lastTestText, savedUrl, voiceChoice, voiceStyle, engineInVoiceStyle = false, tips }: AgentEditorProps) {
+export function AgentEditor({ locale, timeZone, agent, write, lastCallText, lastTestText, savedUrl, voiceChoice, voiceStyle, engineInVoiceStyle = false, tips, micTest, docLinks = [], numbersOpen = false }: AgentEditorProps) {
   const t = useTranslations("Vox");
   const router = useRouter();
   const toast = useToast();
@@ -132,6 +181,20 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
   const number = agent.number ?? agent.mainNumber;
   const isolated = (n: string) => `⁦${formatPhone(n)}⁩`;
 
+  // The header: the state on screen (the editor's, so the switch moves it), its dot and its line.
+  const look = pillLook(c.state);
+  const success = connectorSuccessSeen({ lastTestOk: c.lastTestOk, lastCallReached: agent.lastCallReached });
+  const pulse = look === "online" && success;
+  // The way forward is an instruction: only where the page can act on it (write off → the state's word alone).
+  const line = canWrite ? headLine(look, { setupLine: agent.setupLine, setupIssue: c.setupIssue, lastTestAt: c.lastTestAt, success }) : null;
+  const dot = useRef<HTMLElement>(null);
+  useEffect(() => (pulse && dot.current ? dotPulse(window, dot.current) : undefined), [pulse]);
+  // « Voix et style » reports its unsaved changes: the mic test says it uses the saved voice.
+  const [voiceDirty, setVoiceDirty] = useState(false);
+  // The success check draws itself once, as it appears (none under reduced motion: DrawnCheck → drawCheck).
+  const drawCheck = useRef(true);
+  const passed = !!lastTestShown && c.lastTestOk === true;
+
   const secretRow = () => {
     if (e.revealed) return <SecretField state="revealed" label={t("account.agent.secret")} value={e.revealed} labelHidden />;
     if (c.secretSet) {
@@ -159,174 +222,255 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
     return m === null ? null : t(m.key, m.values);
   };
 
-  return (
-    <div className="vx-editor" data-agent-page="" data-write={write ? "on" : "off"}>
-      {!write ? (
-        <p className="vx-note vx-account__readonly" data-readonly>
-          {t("account.agent.readOnly")}
+  const head = (
+    <div className="vx-agent-head" data-ground="accent" data-agent-head="" data-state={look} data-pulse={pulse ? "on" : "off"}>
+      <div className="vx-agent-head__id">
+        <p className="vx-agent-head__status" data-agent-status={look}>
+          <i ref={dot} className="vx-agent-head__dot" data-look={look} aria-hidden="true" />
+          <span>{t(`kit.pill.${look}`)}</span>
         </p>
-      ) : null}
-      {canWrite && c.derived ? (
-        <p className="vx-note" data-legacy-notice>
-          {agent.mainNumber ? t("account.agent.legacy", { number: isolated(agent.mainNumber) }) : t("account.agent.legacyNoNumber")}
-        </p>
-      ) : null}
-      <Panel
-        title={t("account.agent.settings")}
-        meta={<Pill state={c.state} />}
-        actions={
-          canWrite ? (
-            <Switch
-              label={t("account.agent.switch")}
-              checked={c.enabled}
-              disabled={e.busy}
-              onCheckedChange={(v) => void e.setEnabled(v)}
-              stateLabels={{ on: t("account.agent.switchOn"), off: t("account.agent.switchOff") }}
-            />
-          ) : undefined
-        }
-      >
-        <PanelRow label={canWrite ? <label htmlFor={`${ids}-name`}>{t("account.agent.name")}</label> : t("account.agent.name")}>
-          {canWrite ? (
-            <Input
-              id={`${ids}-name`}
-              value={e.draft.name}
-              placeholder={c.derived ? t("account.agents.defaultName") : undefined}
-              maxLength={CONNECTOR_NAME_MAX}
-              onChange={(ev) => e.setName(ev.target.value)}
-              aria-invalid={e.status?.kind === "refused" && e.status.refused === "name" ? true : undefined}
-            />
-          ) : (
-            <span className="vx-editor__value">{name}</span>
-          )}
-        </PanelRow>
-        <PanelRow
-          label={<LabelTip label={canWrite ? <label htmlFor={`${ids}-url`}>{t("account.agent.url")}</label> : t("account.agent.url")} tip={tip ? <InfoTip content={tip.address} topic="address" /> : null} />}
-        >
-          {canWrite ? (
-            <>
-              <Input
-                id={`${ids}-url`}
-                mono
-                type="url"
-                inputMode="url"
-                autoComplete="off"
-                spellCheck={false}
-                value={e.draft.url}
-                placeholder={t("account.agent.urlPlaceholder")}
-                aria-invalid={e.status?.kind === "refused" && e.status.refused === "unsafe_url" ? true : undefined}
-                onChange={(ev) => e.setUrl(ev.target.value)}
-              />
-            </>
-          ) : savedUrl ? (
-            <span className="vx-editor__value vx-editor__url" dir="ltr" data-saved-url>
-              {savedUrl}
-            </span>
-          ) : (
-            <span className="vx-editor__value">{t("account.agent.urlKept")}</span>
-          )}
-          {sample ? (
-            // Task C: this agent still points at the sample agent. The action only focuses + selects
-            // the field (no auto-clear): the user types their own address and saves as usual.
-            <p className="vx-editor__sample" data-sample-agent-marker>
-              <span>{t("account.agent.sampleAgent")}</span>
-              {canWrite ? (
-                <>
-                  {" "}
-                  <Button variant="secondary" size="sm" onClick={replaceSampleUrl} data-sample-agent-replace>
-                    {t("account.agent.sampleAgentReplace")}
-                  </Button>
-                </>
-              ) : null}
+        <h1 className="vx-agent-head__name">{name}</h1>
+        {number ? (
+          <p className="vx-agent-head__number" dir="ltr" data-agent-number="">
+            {formatPhone(number)}
+          </p>
+        ) : (
+          <p className="vx-agent-head__nonumber">{t("account.agents.noNumber")}</p>
+        )}
+        {line?.kind === "way" ? (
+          <p className="vx-agent-head__line" data-agent-way={look}>
+            {t(line.key)}
+            {/* VP 14/12: unreachable ends « puis relancez le test. », then the same jump as untested, to the test card. */}
+            {look === "unreachable" ? (
+              <>
+                {" "}
+                <a className="vx-lnk vx-agent-head__run" href={`#${AGENT_TEST_ANCHOR}`} data-agent-run-test="">
+                  {t("account.agent.rerunTest")}
+                </a>
+              </>
+            ) : null}
+          </p>
+        ) : line?.kind === "untested" ? (
+          <p className="vx-agent-head__line" data-agent-way="untested">
+            {t("account.agent.noTest")}
+            {canWrite ? (
+              <>
+                {" "}
+                <a className="vx-lnk vx-agent-head__run" href={`#${AGENT_TEST_ANCHOR}`} data-agent-run-test="">
+                  {t("account.agent.runTest")}
+                </a>
+              </>
+            ) : null}
+          </p>
+        ) : null}
+      </div>
+      {micTest ? (
+        <div className="vx-agent-head__mic" data-agent-mic="">
+          {micTest}
+          {voiceDirty ? (
+            <p className="vx-agent-head__unsaved" data-mic-unsaved="">
+              {t("account.voiceStyle.mic.unsavedVoice")}
             </p>
           ) : null}
-        </PanelRow>
-        <PanelRow
-          label={<LabelTip label={t("account.agent.secret")} tip={tip ? <InfoTip content={tip.secret} topic="secret" /> : null} />}
-        >
-          {secretRow()}
-        </PanelRow>
-        <PanelRow
-          label={<LabelTip label={canWrite ? <label htmlFor={`${ids}-mode`}>{t("account.agent.role")}</label> : t("account.agent.role")} tip={tip ? <InfoTip content={tip.role} topic="role" /> : null} />}
-        >
-          {canWrite ? (
-            <Select
-              id={`${ids}-mode`}
-              value={e.draft.mode}
-              onChange={(ev) => e.setMode(ev.target.value as ConnectorMode)}
-              options={MODES.map((m) => ({ value: m, label: t(`roles.${m}`) }))}
-            />
-          ) : (
-            <span className="vx-editor__value">{t(`roles.${c.mode}`)}</span>
-          )}
-        </PanelRow>
-        <PanelRow label={t("account.agent.number")} hint={agent.number ? t("account.agent.numberNote") : undefined}>
-          {agent.number ? (
-            <NumberCopy e164={agent.number} big />
-          ) : agent.numberLine === "main" ? (
-            <span className="vx-editor__value">
-              {agent.mainNumber ? <NumberCopy e164={agent.mainNumber} /> : null}
-              {t("account.agent.mainNumber")}
-            </span>
-          ) : (
-            <span className="vx-editor__value">{t("account.agents.noNumber")}</span>
-          )}
-        </PanelRow>
-        {voices.length ? (
-          <PanelRow label={<span id={`${ids}-voice-label`}>{t("account.agent.voice")}</span>}>
-            {outside ? (
-              <div className="vx-editor__line" data-voice-outside-row>
-                <p className="vx-editor__value" data-voice-outside>
-                  {t("account.agent.voiceCurrent", { n: outside.number })}
-                </p>
-                {/* Only that voice's own sample on the call engine; otherwise nothing. */}
-                <ListenButton voice={outside} />
-              </div>
-            ) : null}
-            {canWrite ? (
-              <VoicePicker
-                idPrefix={ids}
-                choice={voiceChoice!}
-                value={e.draft.voiceId}
-                onChange={e.setVoice}
+        </div>
+      ) : null}
+    </div>
+  );
+
+  const callsLink = (chunks: ReactNode) => <TextLink href={voxHref(locale, "calls")}>{chunks}</TextLink>;
+  const callsLabel = t("account.nav.calls");
+
+  return (
+    <VoiceDirtyReport.Provider value={setVoiceDirty}>
+      <div className="vx-editor" data-agent-page="" data-write={write ? "on" : "off"}>
+        {!write ? (
+          <p className="vx-note vx-account__readonly" data-readonly>
+            {t("account.agent.readOnly")}
+          </p>
+        ) : null}
+        {canWrite && c.derived ? (
+          <p className="vx-note" data-legacy-notice>
+            {agent.mainNumber ? t("account.agent.legacy", { number: isolated(agent.mainNumber) }) : t("account.agent.legacyNoNumber")}
+          </p>
+        ) : null}
+        {head}
+        <Panel
+          title={t("account.agent.settings")}
+          actions={
+            canWrite ? (
+              <Switch
+                label={t("account.agent.switch")}
+                checked={c.enabled}
                 disabled={e.busy}
-                labelledBy={`${ids}-voice-label`}
+                onCheckedChange={(v) => void e.setEnabled(v)}
+                stateLabels={{ on: t("account.agent.switchOn"), off: t("account.agent.switchOff") }}
+              />
+            ) : undefined
+          }
+        >
+          <PanelRow label={canWrite ? <label htmlFor={`${ids}-name`}>{t("account.agent.name")}</label> : t("account.agent.name")}>
+            {canWrite ? (
+              <Input
+                id={`${ids}-name`}
+                value={e.draft.name}
+                placeholder={c.derived ? t("account.agents.defaultName") : undefined}
+                maxLength={CONNECTOR_NAME_MAX}
+                onChange={(ev) => e.setName(ev.target.value)}
+                aria-invalid={e.status?.kind === "refused" && e.status.refused === "name" ? true : undefined}
               />
             ) : (
-              <span className="vx-editor__value" data-voice-current>
-                {(() => {
-                  const v = voices.find((o) => o.id === currentVoice);
-                  return v ? t("account.wizard.details.voiceOption", { n: v.number, gender: t(`account.wizard.details.gender.${v.gender}`) }) : outside ? null : t("account.agent.voiceAccount");
-                })()}
-              </span>
+              <span className="vx-editor__value">{name}</span>
             )}
           </PanelRow>
-        ) : null}
-        {engineInVoiceStyle ? null : (
-          <PanelRow label={t("settings.engine")} hint={t("account.agent.engineNote")}>
-            <span className="vx-editor__value" data-account-fact="engine">
-              {t("settings.engineValue")}
+          <PanelRow
+            label={<LabelTip label={canWrite ? <label htmlFor={`${ids}-url`}>{t("account.agent.url")}</label> : t("account.agent.url")} tip={tip ? <InfoTip content={tip.address} topic="address" /> : null} />}
+          >
+            {canWrite ? (
+              <>
+                <Input
+                  id={`${ids}-url`}
+                  mono
+                  type="url"
+                  inputMode="url"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={e.draft.url}
+                  placeholder={t("account.agent.urlPlaceholder")}
+                  aria-invalid={e.status?.kind === "refused" && e.status.refused === "unsafe_url" ? true : undefined}
+                  onChange={(ev) => e.setUrl(ev.target.value)}
+                />
+              </>
+            ) : savedUrl ? (
+              <span className="vx-editor__value vx-editor__url" dir="ltr" data-saved-url>
+                {savedUrl}
+              </span>
+            ) : (
+              <span className="vx-editor__value">{t("account.agent.urlKept")}</span>
+            )}
+            {sample ? (
+              // Task C: this agent still points at the sample agent. The action only focuses + selects
+              // the field (no auto-clear): the user types their own address and saves as usual.
+              <p className="vx-editor__sample" data-sample-agent-marker>
+                <span>{t("account.agent.sampleAgent")}</span>
+                {canWrite ? (
+                  <>
+                    {" "}
+                    <Button variant="secondary" size="sm" onClick={replaceSampleUrl} data-sample-agent-replace>
+                      {t("account.agent.sampleAgentReplace")}
+                    </Button>
+                  </>
+                ) : null}
+              </p>
+            ) : null}
+          </PanelRow>
+          <PanelRow
+            label={<LabelTip label={t("account.agent.secret")} tip={tip ? <InfoTip content={tip.secret} topic="secret" /> : null} />}
+          >
+            {secretRow()}
+          </PanelRow>
+          <PanelRow
+            label={<LabelTip label={canWrite ? <label htmlFor={`${ids}-mode`}>{t("account.agent.role")}</label> : t("account.agent.role")} tip={tip ? <InfoTip content={tip.role} topic="role" /> : null} />}
+          >
+            {canWrite ? (
+              <Select
+                id={`${ids}-mode`}
+                value={e.draft.mode}
+                onChange={(ev) => e.setMode(ev.target.value as ConnectorMode)}
+                options={MODES.map((m) => ({ value: m, label: t(`roles.${m}`) }))}
+              />
+            ) : (
+              <span className="vx-editor__value">{t(`roles.${c.mode}`)}</span>
+            )}
+          </PanelRow>
+          <PanelRow label={t("account.agent.number")} hint={agent.number ? t("account.agent.numberNote") : undefined}>
+            {agent.number ? (
+              <NumberCopy e164={agent.number} big />
+            ) : agent.numberLine === "main" ? (
+              <span className="vx-editor__value">
+                {agent.mainNumber ? <NumberCopy e164={agent.mainNumber} /> : null}
+                {t("account.agent.mainNumber")}
+              </span>
+            ) : (
+              <span className="vx-editor__value">{t("account.agents.noNumber")}</span>
+            )}
+          </PanelRow>
+          {voices.length ? (
+            <PanelRow label={<span id={`${ids}-voice-label`}>{t("account.agent.voice")}</span>}>
+              {outside ? (
+                <div className="vx-editor__line" data-voice-outside-row>
+                  <p className="vx-editor__value" data-voice-outside>
+                    {voxVoiceCurrent(t, outside)}
+                  </p>
+                  {/* Only that voice's own sample on the call engine; otherwise nothing. */}
+                  <ListenButton voice={outside} />
+                </div>
+              ) : null}
+              {canWrite ? (
+                <VoicePicker
+                  idPrefix={ids}
+                  choice={voiceChoice!}
+                  value={e.draft.voiceId}
+                  onChange={e.setVoice}
+                  disabled={e.busy}
+                  labelledBy={`${ids}-voice-label`}
+                />
+              ) : (
+                <span className="vx-editor__value" data-voice-current>
+                  {(() => {
+                    const v = voices.find((o) => o.id === currentVoice);
+                    return v ? voxVoiceLabel(t, v) : outside ? null : t("account.agent.voiceAccount");
+                  })()}
+                </span>
+              )}
+            </PanelRow>
+          ) : null}
+          {engineInVoiceStyle ? null : (
+            <PanelRow label={t("settings.engine")} hint={t("account.agent.engineNote")}>
+              <span className="vx-editor__value" data-account-fact="engine">
+                {t("settings.engineValue")}
+              </span>
+            </PanelRow>
+          )}
+          <PanelRow label={t("settings.hold")} hint={t("settings.holdNote")}>
+            <span className="vx-editor__value" data-fixed="hold">
+              {t("settings.holdValue")} <span className="vx-tag" data-fixed-tag="">{t("settings.fixed")}</span>
             </span>
           </PanelRow>
-        )}
-        <PanelRow label={t("settings.hold")} hint={t("settings.holdNote")}>
-          <span className="vx-editor__value" data-fixed="hold">
-            {t("settings.holdValue")} <span className="vx-tag" data-fixed-tag="">{t("settings.fixed")}</span>
-          </span>
-        </PanelRow>
-        <PanelRow label={t("settings.limit")}>
-          <span className="vx-editor__value" data-fixed="limit">
-            {t("limits.leadValue")} {t("settings.limitLead")} {t("limits.voiceValue")} {t("settings.limitVoice")}{" "}
-            <span className="vx-tag" data-fixed-tag="">{t("settings.fixed")}</span>
-          </span>
-        </PanelRow>
-        <PanelRow label={t("account.agent.lastTest")}>
+          <PanelRow label={t("settings.limit")}>
+            <span className="vx-editor__value" data-fixed="limit">
+              {t("limits.leadValue")} {t("settings.limitLead")} {t("limits.voiceValue")} {t("settings.limitVoice")}{" "}
+              <span className="vx-tag" data-fixed-tag="">{t("settings.fixed")}</span>
+            </span>
+          </PanelRow>
+        </Panel>
+
+        {canWrite ? (
+          <div className="vx-editor__actions">
+            <Button onClick={() => void e.save()} disabled={!e.dirty || e.busy}>
+              {e.busy ? t("account.agent.saving") : t("account.agent.save")}
+            </Button>
+            {e.dirty && !e.busy ? (
+              <span className="vx-note" data-unsaved>
+                {t("account.agent.unsaved")}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+        <p className={e.status?.kind === "refused" ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-status={st ?? ""}>
+          {st ? t(`account.agent.${st}`) : ""}
+        </p>
+
+        {voiceStyle ?? null}
+
+        {/* The last test: « Dernier test réussi » only with a stored pass (its check draws itself once). */}
+        <Card title={t("account.agent.lastTest")} className="vx-agent-test" id={AGENT_TEST_ANCHOR} data-agent-test="">
           <div className="vx-editor__line">
-            <span className="vx-editor__value">
+            <p className="vx-editor__value vx-agent-test__line" data-last-test={lastTestShown && c.lastTestOk !== null ? (c.lastTestOk ? "ok" : "failed") : "none"}>
+              {passed ? <DrawnCheck key={lastTestShown} armed={drawCheck} /> : null}
               {lastTestShown && c.lastTestOk !== null
                 ? t(c.lastTestOk ? "account.agent.lastTestOk" : "account.agent.lastTestFailed", { when: lastTestShown })
                 : t("account.agent.noTest")}
-            </span>
+            </p>
             {canWrite ? (
               <Button variant="secondary" size="sm" onClick={() => void e.runTest(locale)} disabled={e.test === "running"}>
                 {t("account.agent.test")}
@@ -337,82 +481,91 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
           <p className={testFailed ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-test-failed={testFailed ? "true" : "false"} data-test={e.test === null ? "" : typeof e.test === "string" ? e.test : e.test.kind}>
             {testLine()}
           </p>
-        </PanelRow>
-        <PanelRow label={t("account.agent.lastCall")}>
-          <span className="vx-editor__value">{lastCallText ?? t("account.agents.noCall")}</span>
-        </PanelRow>
-      </Panel>
+        </Card>
 
-      {canWrite ? (
-        <div className="vx-editor__actions">
-          <Button onClick={() => void e.save()} disabled={!e.dirty || e.busy}>
-            {e.busy ? t("account.agent.saving") : t("account.agent.save")}
-          </Button>
-          {e.dirty && !e.busy ? (
-            <span className="vx-note" data-unsaved>
-              {t("account.agent.unsaved")}
-            </span>
-          ) : null}
-        </div>
-      ) : null}
-      <p className={e.status?.kind === "refused" ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-status={st ?? ""}>
-        {st ? t(`account.agent.${st}`) : ""}
-      </p>
+        {docLinks.length ? (
+          <Card title={t("account.nav.docs")} className="vx-agent-docs" data-agent-docs="">
+            <ul className="vx-agent-docs__list">
+              {docLinks.map((d) => (
+                <li key={d.href}>
+                  <TextLink href={d.href}>{d.text}</TextLink>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        ) : null}
 
-      {voiceStyle ?? null}
+        {/* The calls: the last call's date, or the empty state (where a call will show: « Appels »). */}
+        <Card title={callsLabel} className="vx-agent-calls" data-agent-calls={lastCallText ? "some" : "none"}>
+          {lastCallText ? (
+            <>
+              <p className="vx-editor__value">{t("account.agents.lastCall", { when: lastCallText })}</p>
+              <p className="vx-note">{t.rich("account.agent.callsEmpty.seen", { callsLabel, calls: callsLink })}</p>
+            </>
+          ) : (
+            <>
+              <p className="vx-editor__value vx-agent-calls__title">{t("account.agents.noCall")}</p>
+              <p className="vx-note" data-calls-empty={callsEmptyKey(look, !!number, numbersOpen).split(".").pop()}>
+                {t.rich(callsEmptyKey(look, !!number, numbersOpen), { callsLabel, calls: callsLink })}
+              </p>
+              {!number && micTest ? <p className="vx-note" data-calls-mic="">{t("account.voiceStyle.mic.callsEmpty")}</p> : null}
+            </>
+          )}
+        </Card>
 
-      {/* Deleting sits apart, at the bottom, as a red text action (VP, V5 review); it opens the same Dialog. */}
-      {canWrite && agent.deletable ? (
-        <div className="vx-editor__danger">
-          <button type="button" className="vx-acct-textaction vx-acct-textaction--danger" onClick={e.askDelete} disabled={e.busy} data-delete>
-            {t("account.agent.delete")}
-          </button>
-        </div>
-      ) : null}
+        {/* Deleting sits apart, at the bottom, as a red text action (VP, V5 review); it opens the same Dialog. */}
+        {canWrite && agent.deletable ? (
+          <div className="vx-editor__danger">
+            <button type="button" className="vx-acct-textaction vx-acct-textaction--danger" onClick={e.askDelete} disabled={e.busy} data-delete>
+              {t("account.agent.delete")}
+            </button>
+          </div>
+        ) : null}
 
-      {canWrite ? (
-        <>
-          <Dialog
-            open={e.confirmingRegenerate}
-            onClose={e.cancelRegenerate}
-            title={t("account.agent.regenerateTitle")}
-            actions={
-              <>
-                <Button variant="secondary" onClick={e.cancelRegenerate} autoFocus>
-                  {t("account.agent.cancel")}
-                </Button>
-                <Button onClick={() => void e.confirmRegenerate()} data-regenerate-confirm>
-                  {t("account.agent.regenerateConfirm")}
-                </Button>
-              </>
-            }
-          >
-            <p data-regenerate-warning>{t("account.agent.regenerateBody")}</p>
-          </Dialog>
-          {agent.deletable ? (
+        {canWrite ? (
+          <>
             <Dialog
-              open={e.confirmingDelete}
-              onClose={e.cancelDelete}
-              title={t("account.agent.deleteTitle", { name })}
+              open={e.confirmingRegenerate}
+              onClose={e.cancelRegenerate}
+              title={t("account.agent.regenerateTitle")}
               actions={
                 <>
-                  <Button variant="secondary" onClick={e.cancelDelete} autoFocus>
+                  <Button variant="secondary" onClick={e.cancelRegenerate} autoFocus>
                     {t("account.agent.cancel")}
                   </Button>
-                  {/* Destructive and unrecoverable: the red variant; Annuler keeps the default focus. */}
-                  <Button variant="danger" onClick={() => void e.confirmDelete()} data-delete-confirm>
-                    {t("account.agent.deleteConfirm")}
+                  <Button onClick={() => void e.confirmRegenerate()} data-regenerate-confirm>
+                    {t("account.agent.regenerateConfirm")}
                   </Button>
                 </>
               }
             >
-              {number ? (
-                <p data-delete-number={deleteNumberLine(voxDeleteNumberKept(agent))}>{t(`account.agent.${deleteNumberLine(voxDeleteNumberKept(agent))}`, { number: isolated(number) })}</p>
-              ) : null}
+              <p data-regenerate-warning>{t("account.agent.regenerateBody")}</p>
             </Dialog>
-          ) : null}
-        </>
-      ) : null}
-    </div>
+            {agent.deletable ? (
+              <Dialog
+                open={e.confirmingDelete}
+                onClose={e.cancelDelete}
+                title={t("account.agent.deleteTitle", { name })}
+                actions={
+                  <>
+                    <Button variant="secondary" onClick={e.cancelDelete} autoFocus>
+                      {t("account.agent.cancel")}
+                    </Button>
+                    {/* Destructive and unrecoverable: the red variant; Annuler keeps the default focus. */}
+                    <Button variant="danger" onClick={() => void e.confirmDelete()} data-delete-confirm>
+                      {t("account.agent.deleteConfirm")}
+                    </Button>
+                  </>
+                }
+              >
+                {number ? (
+                  <p data-delete-number={deleteNumberLine(voxDeleteNumberKept(agent))}>{t(`account.agent.${deleteNumberLine(voxDeleteNumberKept(agent))}`, { number: isolated(number) })}</p>
+                ) : null}
+              </Dialog>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+    </VoiceDirtyReport.Provider>
   );
 }
