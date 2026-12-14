@@ -51,7 +51,7 @@ function side(tree, name) {
 
 let added = false;
 let cleaned = false;
-/** Removes the node_modules link, the worktree (and git's record of it) and the temp folder. Idempotent. */
+/** Removes the node_modules link, THIS run's worktree (`worktree remove` drops its record too; no repo-wide prune: the worktree list is shared) and the temp folder. Idempotent. */
 function cleanup() {
   if (cleaned) return;
   cleaned = true;
@@ -65,9 +65,6 @@ function cleanup() {
       execFileSync("git", ["worktree", "remove", "--force", dir], { cwd: ROOT, stdio: "ignore" });
     } catch {}
   }
-  try {
-    execFileSync("git", ["worktree", "prune"], { cwd: ROOT, stdio: "ignore" });
-  } catch {}
   if (scratch) rmSync(scratch, { recursive: true, force: true });
 }
 for (const sig of ["SIGINT", "SIGTERM"]) {
