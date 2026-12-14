@@ -2329,6 +2329,13 @@ void runSuite(async () => {
           agentSql("last_test_at = now(), last_test_ok = true");
           await reloadAgent("online, a passed test");
           await head("online");
+          // VP 14/12: the mic's « i » OPEN (the relay line + « not recorded »), on ultramarine.
+          if ((await page.locator('[data-infotip-button="mic"]').count()) > 0) {
+            await page.locator('[data-infotip-button="mic"]').click();
+            await page.locator('[data-infotip-note="mic"]').waitFor({ state: "visible", timeout: 5_000 });
+            await captureForReview(page, `vp${w}-${l}-vox-agent-head-mic-tip-open`);
+            await page.keyboard.press("Escape");
+          } else console.log(`captures ${l} ${w}: no mic « i » (VOX_MIC_TEST is not on for this app)`);
           await near("[data-agent-test]", "vox-agent-last-test-passed");
           // unreachable (the last test failed).
           agentSql("last_test_at = now(), last_test_ok = false");
