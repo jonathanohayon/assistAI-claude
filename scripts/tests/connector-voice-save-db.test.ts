@@ -1043,6 +1043,44 @@ async function main() {
     console.log("ok: 23. a non-default stored voice on openai / gemini / xai, saved without touching it: voice bytes identical; the engine-blind slug is RED");
   }
 
+  // ── 24. #666 (VP): the LANGUAGE FALLBACK: a Hebrew agent pinned to Grok (Grok can't speak Hebrew: its
+  // calls are SERVED on OpenAI). The browser value is the voice on the engine the account CHOSE (Grok),
+  // never the resolved engine's (the mutant); a save that does not touch the voice (a style stop, as the
+  // screen sends it: the edited keys only) keeps the stored voice bytes identical.
+  {
+    const { parseVoiceV2, applyTenantVoiceEdit, DEFAULT_VOICE_V2 } = await import("tamara-voice");
+    const { catalogueIdFor } = await import("../../lib/voice/catalogue");
+    const { effectiveEngineVoiceName } = await import("../../lib/voice/choice");
+    const { DEFAULT_VOICE } = await import("../../lib/voice/contract");
+    const { voiceSlug } = await import("../../lib/voice/voice-label");
+    const unlimit = () => db.execute(sql`DELETE FROM app_settings WHERE key = ${`rate_limit:${SAVE_LIMIT.bucket}`}`);
+    const base = applyTenantVoiceEdit(DEFAULT_VOICE_V2, {});
+    assert.ok(base.ok);
+    const pinned = parseVoiceV2({ ...base.value, voiceId: "coral", engine: "xai", language: { preferred: "he" } });
+    assert.ok(pinned.ok);
+    const F = id(0xb7);
+    const KF = id(0x4007);
+    await user(F, "vox", "xai");
+    await connector(KF, F);
+    // PROVOKED DB STATE: the pin #491 now refuses, stored before it (as section 16).
+    await db.execute(sql`UPDATE connectors SET voice_config = ${JSON.stringify(pinned.value)}::jsonb WHERE id = ${KF}`);
+    await unlimit();
+    const full = await fullView(F, KF);
+    assert.equal(full.engine, "openai", "the calls are SERVED on OpenAI (the fallback)");
+    const chosen = voiceSlug(catalogueIdFor("xai", effectiveEngineVoiceName({ ...DEFAULT_VOICE, voiceId: "coral" }, "xai"))!);
+    const resolved = voiceSlug(catalogueIdFor("openai", "coral")!);
+    assert.notEqual(chosen, resolved, "the two engines name different voices");
+    const shown = await view(F, KF);
+    assert.equal(shown.profile?.voiceId, chosen, `the browser value: the CHOSEN engine's voice (${shown.profile?.voiceId})`);
+    assert.notEqual(shown.profile?.voiceId, resolved, "mutant: never the RESOLVED engine's voice");
+    const before = JSON.stringify(((await stored(KF))! as { voiceId: string; engine: string; advanced: { voiceOverrides?: unknown } }) && [((await stored(KF))! as { voiceId: string }).voiceId, ((await stored(KF))! as { engine: string }).engine, ((await stored(KF))! as { advanced: { voiceOverrides?: unknown } }).advanced.voiceOverrides ?? {}]);
+    const r = await patchAs(F, KF, await fromScreen(F, KF, { style: { speed: 3 } }));
+    assert.equal(r.status, 200, `saved without the voice (${await r.clone().text()})`);
+    const after = await stored(KF);
+    assert.equal(JSON.stringify([(after as { voiceId: string }).voiceId, (after as { engine: string }).engine, (after as { advanced: { voiceOverrides?: unknown } }).advanced.voiceOverrides ?? {}]), before, "the stored voice bytes identical (never rewritten to the fallback engine's voice)");
+    console.log("ok: 24. the language fallback (pinned Grok + he, served on OpenAI): the browser value = the chosen engine's voice, not the resolved one; an untouched save keeps the stored voice bytes");
+  }
+
   console.log("ALL CONNECTOR-VOICE-SAVE DB TESTS PASSED");
   process.exit(0);
 }
