@@ -44,7 +44,7 @@ import { createHmac, hkdfSync } from "node:crypto";
 
 import { checkAgentUrlShape, safeFetch, type Resolver, type Transport } from "@/lib/net/safe-url";
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
-import { SAMPLE_AGENT_URL } from "@/lib/sample-agent";
+import { SAMPLE_AGENT_URL, SAMPLE_ANSWER_MAX_CHARS, SAMPLE_QUESTION_IDS, SAMPLE_QUESTIONS, type SampleQuestionId } from "@/lib/sample-agent";
 import { isRelayed, relayedClientIp, resolveSite, siteHostMap, type SiteEnv } from "@/lib/site-resolve";
 import { siteOrigin } from "@/lib/sites";
 import { CLIENT_AGENT_BUDGET_MS } from "@/lib/tools/client-agent-budgets";
@@ -129,7 +129,7 @@ const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =
 const rateLimited = (retryAfterSec: number) =>
   json({ error: "rate_limited" }, 429, { "Retry-After": String(Math.max(1, retryAfterSec)) });
 
-async function readBody(req: Request): Promise<{ url: string; language: PublicAgentTestLanguage } | null> {
+async function readBody(req: Request): Promise<{ url: string; language: PublicAgentTestLanguage; question: SampleQuestionId | null } | null> {
   const declared = Number(req.headers.get("content-length") ?? "0");
   if (Number.isFinite(declared) && declared > PUBLIC_AGENT_TEST_MAX_BODY_BYTES) return null;
   let text: string;
@@ -149,7 +149,14 @@ async function readBody(req: Request): Promise<{ url: string; language: PublicAg
   const b = v as Record<string, unknown>;
   if (typeof b.url !== "string" || !b.url.trim() || b.url.length > PUBLIC_AGENT_TEST_MAX_URL_LENGTH) return null;
   if (b.language !== undefined && !PUBLIC_AGENT_TEST_LANGUAGES.includes(b.language as PublicAgentTestLanguage)) return null;
-  return { url: b.url.trim(), language: (b.language as PublicAgentTestLanguage | undefined) ?? "fr" };
+  // Optional: one of the sample's preset question ids (the page's chips). Used
+  // ONLY for the sample agent's exact URL; any other value is refused.
+  if (b.question !== undefined && !SAMPLE_QUESTION_IDS.includes(b.question as SampleQuestionId)) return null;
+  return {
+    url: b.url.trim(),
+    language: (b.language as PublicAgentTestLanguage | undefined) ?? "fr",
+    question: (b.question as SampleQuestionId | undefined) ?? null,
+  };
 }
 
 /** The sample agent's exact URL (lib/sample-agent.ts), compared after URL normalisation. */
@@ -181,6 +188,8 @@ export async function handlePublicAgentTest(req: Request, deps: PublicAgentTestD
   const consume = async (limit: (typeof PUBLIC_AGENT_TEST_LIMITS)[keyof typeof PUBLIC_AGENT_TEST_LIMITS], accountId: string) =>
     deps.consume({ bucket: limit.bucket, accountId, windowMs: limit.windowMs, perAccount: limit.perAccount, global: limit.global });
 
+  // The sample agent's exact URL (lib/sample-agent.ts), after URL normalisation.
+  let sample = false;
   try {
     const perIp = await consume(PUBLIC_AGENT_TEST_LIMITS.ip, limiterKey(key, "ip", ip));
     if (!perIp.ok) return rateLimited(perIp.retryAfterSec);
@@ -192,7 +201,8 @@ export async function handlePublicAgentTest(req: Request, deps: PublicAgentTestD
     // The vox SAMPLE agent's exact URL is not counted per host: every visitor
     // trying the sample would otherwise share its one host bucket (10 / hour).
     // The per-IP and global buckets still apply. Exact URL only, never its host.
-    if (!isSampleAgentUrl(shape.url)) {
+    sample = isSampleAgentUrl(shape.url);
+    if (!sample) {
       const perHost = await consume(PUBLIC_AGENT_TEST_LIMITS.host, limiterKey(key, "host", shape.hostname));
       if (!perHost.ok) return rateLimited(perHost.retryAfterSec);
     }
@@ -210,9 +220,16 @@ export async function handlePublicAgentTest(req: Request, deps: PublicAgentTestD
 
   const fetch: TestFetch = (url, init, opts) =>
     safeFetch(url, init, { ...opts, resolver: deps.resolver, transport: deps.transport });
-  const result = await runPublicAgentTest({ url: body.url, language: body.language }, { fetch, now: deps.now });
-  // Rebuilt field by field: nothing else from the run can reach the response.
-  return json(
-    result.ok ? { ok: true, ms: result.ms, fitsVoice: result.ms <= CLIENT_AGENT_BUDGET_MS.voice } : { ok: false, reason: result.reason },
+  // ONLY the sample agent's exact URL gets its preset question and its ANSWER
+  // TEXT back: a visitor's own agent is never echoed onto our page (the fixed
+  // test question, no text, exactly as before).
+  const question = sample ? SAMPLE_QUESTIONS[body.language][body.question ?? "hours"] : undefined;
+  const result = await runPublicAgentTest(
+    sample ? { url: body.url, language: body.language, question, answerMaxChars: SAMPLE_ANSWER_MAX_CHARS } : { url: body.url, language: body.language },
+    { fetch, now: deps.now },
   );
+  // Rebuilt field by field: nothing else from the run can reach the response.
+  if (!result.ok) return json({ ok: false, reason: result.reason });
+  const base = { ok: true, ms: result.ms, fitsVoice: result.ms <= CLIENT_AGENT_BUDGET_MS.voice };
+  return json(sample && question && result.answer ? { ...base, sample: { question, answer: result.answer } } : base);
 }

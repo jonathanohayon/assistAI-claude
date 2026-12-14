@@ -21,7 +21,7 @@ import {
   type ConsumeArgs,
   type PublicAgentTestDeps,
 } from "../../lib/public-agent-test/handler";
-import { SAMPLE_AGENT_URL } from "../../lib/sample-agent";
+import { SAMPLE_AGENT_URL, SAMPLE_ANSWER_MAX_CHARS, SAMPLE_QUESTION_IDS, SAMPLE_QUESTIONS } from "../../lib/sample-agent";
 import { decideRateLimit, type RateLimitLedger } from "../../lib/rate-limit-db-core";
 import { CLIENT_AGENT_TEST_QUESTIONS, CLIENT_AGENT_USER_AGENT, clientAgentTestBody } from "../../lib/tools/client-agent-test";
 
@@ -445,6 +445,71 @@ async function main() {
     assert.ok(!r.text.includes("93.184"), "the error text is not echoed");
   });
 
+  // ── Task F: the sample agent's answer text (its EXACT URL only) ──────
+  const anyHost: Resolver = async () => [v(PUBLIC4)];
+  const sampleRun = async (body: Record<string, unknown>, answer = '{"answer":"Le salon est ouvert du mardi au samedi."}', status = 200) => {
+    const sent: Sent[] = [];
+    const { d } = deps({ resolver: anyHost, transport: transportOf(status, [answer], sent) }, sent);
+    const r = await call(relayed(body), d);
+    return { r, sent, question: sent[0] ? (JSON.parse(sent[0].body) as { question: string }).question : undefined };
+  };
+  await run("F presence: the sample's exact URL → its preset question + the answer text", async () => {
+    const { r, question } = await sampleRun({ url: SAMPLE_AGENT_URL });
+    assert.equal(r.status, 200);
+    assert.deepEqual(Object.keys(r.json!).sort(), ["fitsVoice", "ms", "ok", "sample"]);
+    assert.deepEqual(r.json!.sample, { question: SAMPLE_QUESTIONS.fr.hours, answer: "Le salon est ouvert du mardi au samedi." });
+    assert.equal(question, SAMPLE_QUESTIONS.fr.hours, "the default chip is « hours »");
+    for (const l of ["fr", "en"] as const) {
+      for (const id of SAMPLE_QUESTION_IDS) {
+        const x = await sampleRun({ url: SAMPLE_AGENT_URL, language: l, question: id });
+        assert.equal(x.question, SAMPLE_QUESTIONS[l][id], `${l} ${id}: the chip's text is what we send`);
+        assert.equal((x.r.json!.sample as { question: string }).question, SAMPLE_QUESTIONS[l][id]);
+      }
+    }
+  });
+  await run("F: the answer text is plain (tags removed) and length-capped", async () => {
+    const html = await sampleRun({ url: SAMPLE_AGENT_URL }, JSON.stringify({ answer: '<img src=x onerror=alert(1)><b>Open</b>   at <a href="https://x">9</a>' }));
+    assert.equal((html.r.json!.sample as { answer: string }).answer, "Open at 9");
+    assert.doesNotMatch(html.r.text, /<|onerror|href/);
+    const long = await sampleRun({ url: SAMPLE_AGENT_URL }, JSON.stringify({ answer: "a".repeat(2000) }));
+    const a = (long.r.json!.sample as { answer: string }).answer;
+    assert.equal(a.length, SAMPLE_ANSWER_MAX_CHARS);
+    assert.ok(a.endsWith("…"));
+  });
+  await run("F: near-miss URLs and other agents → NO text, the fixed question (absence, beside the presence above)", async () => {
+    const host = new URL(SAMPLE_AGENT_URL).hostname;
+    for (const url of [
+      `${SAMPLE_AGENT_URL}?x=1`,
+      `${SAMPLE_AGENT_URL}/more`,
+      `${SAMPLE_AGENT_URL}#frag`.replace("#frag", "/"),
+      SAMPLE_AGENT_URL.replace(host, `www.${host}`),
+      SAMPLE_AGENT_URL.replace(host, "agent.example.com"),
+      SAMPLE_AGENT_URL.replace("/sample-agent", "/agent-test"),
+      AGENT,
+    ]) {
+      const { r, question } = await sampleRun({ url, question: "prices" });
+      assert.equal(r.status, 200, url);
+      assert.deepEqual(Object.keys(r.json!).sort(), ["fitsVoice", "ms", "ok"], `${url}: no sample field`);
+      assert.doesNotMatch(r.text, /Le salon est ouvert/, `${url}: the page content is never echoed`);
+      assert.equal(question, CLIENT_AGENT_TEST_QUESTIONS.fr, `${url}: the fixed test question, the chip ignored`);
+    }
+  });
+  await run("F: the sample's URL answering a redirect / an error / no answer → NO text", async () => {
+    for (const [status, body] of [[302, ""], [500, '{"answer":"x"}'], [200, '{"nope":1}']] as const) {
+      const { r } = await sampleRun({ url: SAMPLE_AGENT_URL }, body, status);
+      assert.equal(r.json!.ok, false, `${status}`);
+      assert.equal("sample" in r.json!, false, `${status}: no text`);
+    }
+  });
+  await run("F: an unknown question id is refused (400), the same limits apply", async () => {
+    const { r } = await sampleRun({ url: SAMPLE_AGENT_URL, question: "anything" });
+    assert.equal(r.status, 400);
+    assert.deepEqual(r.json, { error: "invalid_body" });
+    // The per-IP limit counts sample tests like any other.
+    const { d } = deps({ resolver: anyHost, transport: transportOf(200, ['{"answer":"ok"}']) });
+    for (let i = 0; i < 5; i++) assert.equal((await call(relayed({ url: SAMPLE_AGENT_URL }), d)).status, 200);
+    assert.equal((await call(relayed({ url: SAMPLE_AGENT_URL }), d)).status, 429, "the 6th from one IP");
+  });
   // ── The limits ──────────────────────────────────────────────────────
   await run("limits one IP to 5 tests per 10 minutes", async () => {
     const { d, limiter } = deps();
