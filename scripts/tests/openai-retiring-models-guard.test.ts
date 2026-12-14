@@ -90,12 +90,6 @@ const ALLOWED: ReadonlyArray<{ file: string; id: string; count: number; reason: 
   ...IDS.map((id) => ({ file: "lib/openai-retiring-models.ts", id, count: 1, reason: "the table itself" })),
   { file: "lib/db/schema.ts", id: MARKER, count: 1, reason: "agent_configs.model column default = the default marker" },
   { file: "lib/realtime-provider.ts", id: MARKER, count: 1, reason: "REALTIME_PROVIDER_MODEL.openai, the marker for display (client-reachable)" },
-  // DATED exceptions (2026-12-13), removed by E0b: these literals are served in
-  // the NORMAL path (sales / outbound-test model; browser sessions naming no
-  // model), so replacing them changes a served model and ships on its own.
-  { file: "lib/voice/serve.ts", id: "gpt-realtime", count: 1, line: 13, reason: "2026-12-13, removed by E0b: outboundModel()'s default" },
-  { file: "lib/realtime.ts", id: "gpt-realtime", count: 1, line: 66, reason: "2026-12-13, removed by E0b: browser fallback catalogue entry (keeps DEFAULT_REALTIME_VOICE as is)" },
-  { file: "lib/realtime.ts", id: "gpt-realtime", count: 1, line: 82, reason: "2026-12-13, removed by E0b: DEFAULT_REALTIME_MODEL (/api/session, no model named)" },
 ];
 const scan = scanSources(["lib", "app", "components"], { ext: /\.(ts|tsx|js|jsx|mjs)$/ });
 assertScanRead(scan, "retiring-models guard", {

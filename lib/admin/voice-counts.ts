@@ -28,6 +28,8 @@
 import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
+import { engineLanguagesFromStored, rowsDroppingDefaultLanguages } from "@/lib/engine-languages";
+import { getSetting, SETTING_KEYS } from "@/lib/settings";
 import { LEGACY_DEFAULT_OPENAI_MODEL } from "@/lib/openai-latest-model";
 import { retiringOpenaiModelIds } from "@/lib/openai-retiring-models";
 import { personaFromInbound, type InboundPersonaColumns } from "@/lib/persona/adapters";
@@ -36,7 +38,7 @@ import { parsePersona } from "@/lib/persona/contract";
 import { DEFAULT_VOICE_STYLE } from "@/lib/voice/public";
 import { DEFAULT_VOICE_ID } from "@/lib/voice/stored-defaults";
 import { readStoredVoiceCore } from "@/lib/voice/read";
-import type { VoiceCounts } from "@/lib/admin/voice-counts-policy";
+import { CONFIG_FALLBACKS_WINDOW_DAYS, type LanguageRowsValue, type VoiceCounts } from "@/lib/admin/voice-counts-policy";
 import { notTryAccount } from "@/lib/voice-try/predicate";
 
 /** The voice id the call uses from the column ('' / NULL → the default). */
@@ -119,4 +121,34 @@ export async function countRetiringModelAccounts(): Promise<number> {
         WHERE model IN (${sql.join(ids.map((id) => sql`${id}`), sql`, `)}) AND ${notTryAccount(sql`user_id`)}`,
   )) as unknown as Array<{ n: number }>;
   return Number(Array.from(rows)[0]?.n ?? 0);
+}
+
+/**
+ * The `config_fallback_used` events (the worker could not use the web config:
+ * inbound calls ran on the neutral fallback, outbound calls were dropped) in
+ * the CONFIG_FALLBACKS_WINDOW_DAYS days up to `now`. One SELECT, read-only, a
+ * count only. `now` is a parameter so tests pin the instant.
+ */
+export async function countConfigFallbacks(now: Date = new Date()): Promise<number> {
+  const since = new Date(now.getTime() - CONFIG_FALLBACKS_WINDOW_DAYS * 24 * 3600_000);
+  const rows = (await db.execute(
+    sql`SELECT count(*)::int AS n FROM events
+        WHERE event = 'config_fallback_used'
+          AND created_at >= ${since.toISOString()} AND created_at <= ${now.toISOString()}`,
+  )) as unknown as Array<{ n: number }>;
+  return Number(Array.from(rows)[0]?.n ?? 0);
+}
+
+/**
+ * The engine language table's rows that drop a default language
+ * (lib/engine-languages.ts rowsDroppingDefaultLanguages): { state: "ok", n }
+ * for the table in force (none stored → the defaults → 0), or
+ * { state: "invalid" } when the stored table fails the strict parse (the
+ * defaults are in force; never reported as a 0). Read-only: one setting read,
+ * through the pure parser, without the call path's alert.
+ */
+export async function languageRowsDroppingDefault(): Promise<LanguageRowsValue> {
+  const r = engineLanguagesFromStored(await getSetting(SETTING_KEYS.ENGINE_LANGUAGES));
+  if (r.source === "invalid") return { state: "invalid" };
+  return { state: "ok", n: rowsDroppingDefaultLanguages(r.languages) };
 }

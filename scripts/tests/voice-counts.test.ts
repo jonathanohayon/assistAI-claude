@@ -43,14 +43,17 @@ import { columnVoiceId, countVoices, personaDiffers, type VoiceCountRow } from "
 import { personaFromInbound, type InboundPersonaColumns } from "../../lib/persona/adapters";
 import type { Persona } from "../../lib/persona/contract";
 import {
+  CONFIG_FALLBACKS_WINDOW_DAYS,
   formatStaleNumbersLine,
   formatVoiceCountsLine,
   isVoiceCounts,
+  isLanguageRowsValue,
   isVoiceCountsResponse,
   VOICE_COUNT_KEYS,
   VOICE_COUNTS_RESPONSE_KEYS,
 } from "../../lib/admin/voice-counts-policy";
-import { formatRetiringModelLine } from "../../lib/admin/retiring-model-line";
+import { formatConfigFallbacksLine, formatLanguageRowsLine, formatRetiringModelLine } from "../../lib/admin/retiring-model-line";
+import { defaultEngineLanguages, rowsDroppingDefaultLanguages } from "../../lib/engine-languages";
 import { ADMIN_ONLY_NAMESPACES } from "../../i18n/public-namespaces";
 
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -212,7 +215,7 @@ const msgs = Object.fromEntries(
 assert.equal(msgs.fr!.AdminVoiceCounts!.line, FR_LINE, "FR copy verbatim");
 for (const l of ["fr", "en", "he"]) {
   const ns = msgs[l]!.AdminVoiceCounts!;
-  assert.deepEqual(Object.keys(ns).sort(), ["error", "line", "loading", "numbers", "numbersNotChecked", "retiringModel"], `${l} keys`);
+  assert.deepEqual(Object.keys(ns).sort(), ["configFallbacks", "error", "languageRows", "languageRowsInvalid", "line", "loading", "numbers", "numbersNotChecked", "retiringModel"], `${l} keys`);
   assert.deepEqual(ns.numbers!.match(/\{[a-z]+\}/g), ["{n}"], `${l} numbers placeholder`);
   assert.equal(ns.numbersNotChecked!.match(/\{/g), null, `${l}: the not-checked sentence carries no number`);
   assert.ok(!/COPY PENDING/i.test(JSON.stringify(ns)), `${l}: no pending copy`);
@@ -278,24 +281,106 @@ assert.equal(
   "Modèles : 2 comptes avec un modèle enregistré qu’OpenAI va retirer",
   "the admin console's default locale is fr",
 );
-// The body: 4 voice counts + the fifth + the sixth, exactly six keys.
-assert.deepEqual([...VOICE_COUNTS_RESPONSE_KEYS], [...VOICE_COUNT_KEYS, "staleNumbers", "retiringModel"]);
-assert.ok(isVoiceCountsResponse({ ...counts, staleNumbers: 2, retiringModel: 0 }));
-assert.ok(isVoiceCountsResponse({ ...counts, staleNumbers: null, retiringModel: 3 }));
+// The SEVENTH value: the fallback-config uses in the last 30 days, an ICU plural.
+const FALLBACKS = {
+  fr: [
+    [0, "Configuration de secours : 0 utilisation sur les 30 derniers jours"],
+    [1, "Configuration de secours : 1 utilisation sur les 30 derniers jours"],
+    [4, "Configuration de secours : 4 utilisations sur les 30 derniers jours"],
+  ],
+  en: [
+    [0, "Fallback config: 0 uses in the last 30 days"],
+    [1, "Fallback config: 1 use in the last 30 days"],
+    [4, "Fallback config: 4 uses in the last 30 days"],
+  ],
+  he: [
+    [1, "תצורת גיבוי: שימוש אחד ב-30 הימים האחרונים"],
+    [2, "תצורת גיבוי: שני שימושים ב-30 הימים האחרונים"],
+    [4, "תצורת גיבוי: 4 שימושים ב-30 הימים האחרונים"],
+  ],
+} as const;
+for (const [l, rows] of Object.entries(FALLBACKS)) {
+  const template = msgs[l]!.AdminVoiceCounts!.configFallbacks!;
+  assert.match(template, /\{n, plural,/, `${l}: an ICU plural on {n}`);
+  for (const [n, want] of rows) assert.equal(formatConfigFallbacksLine(template, n, l), want, `${l} n=${n}`);
+}
+assert.equal(CONFIG_FALLBACKS_WINDOW_DAYS, 30, "the window the copy names");
+// The EIGHTH value: stored language rows dropping a default language (expected 0).
+{
+  const d = defaultEngineLanguages();
+  assert.equal(rowsDroppingDefaultLanguages(d), 0, "the defaults drop nothing");
+  assert.equal(rowsDroppingDefaultLanguages({ ...d, openai: { ...d.openai, "mock-model": ["fr", "en"] } }), 1, "an OpenAI model row without he → 1 (sensor)");
+  assert.equal(rowsDroppingDefaultLanguages({ ...d, openai: { ...d.openai, "mock-model": ["fr", "en", "he", "es"] } }), 0, "a row ADDING a language drops nothing");
+  assert.equal(rowsDroppingDefaultLanguages({ ...d, openai: { "*": ["fr", "en"] } }), 1, "the engine's own * without he → 1");
+  assert.equal(rowsDroppingDefaultLanguages({ ...d, xai: { ...d.xai, "mock-grok": ["en"] } }), 1, "a Grok row without fr → 1");
+  assert.equal(rowsDroppingDefaultLanguages({ ...d, xai: { ...d.xai, "mock-grok": ["fr", "en"] } }), 0, "a Grok row without he: he is no Grok default");
+  assert.equal(
+    rowsDroppingDefaultLanguages({ openai: { "*": ["fr", "en", "he"], a: ["fr"], b: ["he"] }, gemini: d.gemini, xai: d.xai }),
+    2,
+    "one per row",
+  );
+}
+const LANG_ROWS = {
+  fr: [
+    [0, "Langues : 0 ligne enregistrée retire une langue par défaut (attendu : 0)"],
+    [2, "Langues : 2 lignes enregistrées retirent une langue par défaut (attendu : 0)"],
+  ],
+  en: [
+    [0, "Languages: 0 stored rows drop a default language (expected 0)"],
+    [1, "Languages: 1 stored row drops a default language (expected 0)"],
+  ],
+  he: [
+    [1, "שפות: שורה שמורה אחת משמיטה שפת ברירת מחדל (צפוי: 0)"],
+    [2, "שפות: שתי שורות שמורות משמיטות שפת ברירת מחדל (צפוי: 0)"],
+    [3, "שפות: 3 שורות שמורות משמיטות שפת ברירת מחדל (צפוי: 0)"],
+  ],
+} as const;
+const LANG_INVALID = {
+  fr: "Langues : la table enregistrée est invalide, valeurs par défaut en vigueur",
+  en: "Languages: the stored table is invalid, defaults in force",
+  he: "שפות: הטבלה השמורה אינה תקינה, ברירות המחדל בתוקף",
+} as const;
+for (const [l, rows] of Object.entries(LANG_ROWS)) {
+  const ns = msgs[l]!.AdminVoiceCounts! as { languageRows: string; languageRowsInvalid: string };
+  assert.match(ns.languageRows, /\{n, plural,/, `${l}: an ICU plural on {n}`);
+  for (const [n, want] of rows) assert.equal(formatLanguageRowsLine(ns, { state: "ok", n }, l), want, `${l} n=${n}`);
+  // The invalid table: its own sentence, verbatim, with NO digit (never a 0).
+  const inv = formatLanguageRowsLine(ns, { state: "invalid" }, l);
+  assert.equal(inv, LANG_INVALID[l as keyof typeof LANG_INVALID], `${l}: the invalid state verbatim`);
+  assert.ok(!/\d/.test(inv), `${l}: the invalid state carries no number`);
+}
+assert.ok(isLanguageRowsValue({ state: "ok", n: 0 }) && isLanguageRowsValue({ state: "ok", n: 2 }) && isLanguageRowsValue({ state: "invalid" }));
+for (const bad of [0, null, {}, { state: "ok" }, { state: "ok", n: -1 }, { state: "ok", n: 1.5 }, { state: "ok", n: "1" }, { state: "invalid", n: 0 }, { state: "other" }, { state: "ok", n: 0, rows: [] }]) {
+  assert.equal(isLanguageRowsValue(bad), false, JSON.stringify(bad));
+}
+// The body: 4 voice counts + the fifth to the eighth, exactly eight keys.
+assert.deepEqual([...VOICE_COUNTS_RESPONSE_KEYS], [...VOICE_COUNT_KEYS, "staleNumbers", "retiringModel", "configFallbacks30d", "languageRows"]);
+assert.ok(isVoiceCountsResponse({ ...counts, staleNumbers: 2, retiringModel: 0, configFallbacks30d: 0, languageRows: { state: "ok", n: 0 } }));
+assert.ok(isVoiceCountsResponse({ ...counts, staleNumbers: null, retiringModel: 3, configFallbacks30d: 5, languageRows: { state: "invalid" } }));
+const full = { staleNumbers: 2, retiringModel: 0, configFallbacks30d: 0, languageRows: { state: "ok", n: 0 } };
 for (const bad of [
   counts, // the 4-key body alone
   { ...counts, staleNumbers: 2 }, // the five-key body (no sixth value)
-  { ...counts, staleNumbers: -1, retiringModel: 0 },
-  { ...counts, staleNumbers: 1.5, retiringModel: 0 },
-  { ...counts, staleNumbers: "2", retiringModel: 0 },
-  { ...counts, staleNumbers: [], retiringModel: 0 },
-  { ...counts, staleNumbers: 2, retiringModel: 0, numbers: ["+15550000001"] },
-  { ...counts, staleNumbers: 2, retiringModel: -1 },
-  { ...counts, staleNumbers: 2, retiringModel: 1.5 },
-  { ...counts, staleNumbers: 2, retiringModel: null },
-  { ...counts, staleNumbers: 2, retiringModel: "1" },
-  { ...counts, staleNumbers: 2, retiringModel: 1, models: ["mock-model"] },
-  { nonWarmStyle: 1, noStoredVoice: 2, voiceIdDrift: 3, staleNumbers: 0, retiringModel: 0 },
+  { ...counts, staleNumbers: 2, retiringModel: 0 }, // the six-key body (no seventh value)
+  { ...counts, staleNumbers: 2, retiringModel: 0, configFallbacks30d: 0 }, // the seven-key body (no eighth value)
+  { ...counts, ...full, languageRows: 0 }, // a bare number: the invalid state could not be told apart
+  { ...counts, ...full, languageRows: { state: "ok", n: -1 } },
+  { ...counts, ...full, languageRows: { state: "invalid", n: 0 } },
+  { ...counts, ...full, staleNumbers: -1 },
+  { ...counts, ...full, staleNumbers: 1.5 },
+  { ...counts, ...full, staleNumbers: "2" },
+  { ...counts, ...full, staleNumbers: [] },
+  { ...counts, ...full, numbers: ["+15550000001"] },
+  { ...counts, ...full, retiringModel: -1 },
+  { ...counts, ...full, retiringModel: 1.5 },
+  { ...counts, ...full, retiringModel: null },
+  { ...counts, ...full, retiringModel: "1" },
+  { ...counts, ...full, models: ["mock-model"] },
+  { ...counts, ...full, configFallbacks30d: -1 },
+  { ...counts, ...full, configFallbacks30d: 0.5 },
+  { ...counts, ...full, configFallbacks30d: null },
+  { ...counts, ...full, configFallbacks30d: "3" },
+  { nonWarmStyle: 1, noStoredVoice: 2, voiceIdDrift: 3, ...full },
 ]) assert.equal(isVoiceCountsResponse(bad), false, JSON.stringify(bad));
 console.log("ok: FR line verbatim, EN/HE same placeholders, formatter, response shape (4 counts + the fifth: a count or « not checked »)");
 

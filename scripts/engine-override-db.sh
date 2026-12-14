@@ -172,8 +172,10 @@ node -e '
   }' "$TMP/absent.json" "$TMP/c-multi-xai.json" "$MODELS"
 # reception (a product none of them has) → nothing moves.
 check reception-unowned '{"reception":{"engine":"openai","model":"gpt-realtime-2.1"}}' ""
-# sales → OpenAI gpt-realtime-2.1: every campaign / outbound test changes its
+# sales → OpenAI gpt-realtime-mini: every campaign / outbound test changes its
 # model only; no realtimeProvider appears; inbound and previews don't move.
+# (Was 2.1: 2.1 is now today's sales model, lib/voice/serve.ts outboundModel,
+# so a 2.1 override moves nothing; mini keeps the check meaningful.)
 SALES=""
 for c in "campaign d1" "campaign d2" "campaign d3" "campaign d4" "campaign d5" "campaign d6" "campaign d7" "campaign d8" "campaign d9" \
          "otest c1" "otest c2" "otest c3" \
@@ -181,7 +183,7 @@ for c in "campaign d1" "campaign d2" "campaign d3" "campaign d4" "campaign d5" "
          "session outbound_test c1" "session outbound_test c2" "session outbound_test c3"; do
   SALES+="${c}${T}model"$'\n'"${c}${T}voiceConfig.advanced.model"$'\n'
 done
-check sales-openai '{"sales":{"engine":"openai","model":"gpt-realtime-2.1"}}' "$(printf '%s' "$SALES" | LC_ALL=C sort)"
+check sales-openai '{"sales":{"engine":"openai","model":"gpt-realtime-mini"}}' "$(printf '%s' "$SALES" | LC_ALL=C sort)"
 reset
 
 # (d) E2b: the client sales override on ONE account (b: agent c2, campaigns
@@ -190,7 +192,7 @@ reset
 [ "$(sq -c 'SELECT count(*) FROM users WHERE sales_engine_override IS NOT NULL')" = "0" ]
 snapshot d-null.json
 cmp -s "$TMP/absent.json" "$TMP/d-null.json" || { echo "(d) a NULL client sales override changed a payload" >&2; node "$DIFF" "$TMP/absent.json" "$TMP/d-null.json" >&2; exit 1; }
-sq -c "UPDATE users SET sales_engine_override = '{\"engine\":\"openai\",\"model\":\"gpt-realtime-2.1\"}'::jsonb WHERE id = '00000000-0000-0000-0000-00000000000b'"
+sq -c "UPDATE users SET sales_engine_override = '{\"engine\":\"openai\",\"model\":\"gpt-realtime-mini\"}'::jsonb WHERE id = '00000000-0000-0000-0000-00000000000b'"
 snapshot d-set.json
 node "$DIFF" "$TMP/d-null.json" "$TMP/d-set.json" > "$TMP/d.diff"
 DWANT=""

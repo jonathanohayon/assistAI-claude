@@ -18,7 +18,9 @@
 #      (b) the branch on a MOCK latest: only `model` leaves differ, on exactly
 #          the cases SERVED on OpenAI with the default model (OpenAI default,
 #          empty column, the Grok + he fallback); served on Grok (Grok + fr),
-#          explicit models, sales (env model): byte-identical (VP).
+#          explicit models: byte-identical (VP); sales (campaign, outbound
+#          test): only `model` leaves, main's literal env default → the latest
+#          (E0, no retired model as a default).
 # Never uses DATABASE_URL from your shell; clean env (no provider key).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -72,11 +74,16 @@ LATEST="$(printf '%s\n' "$MODELS" | sed -n 2p)"
 [ -n "$TODAY" ] && [ -n "$LATEST" ] || { echo "could not read the models: $MODELS" >&2; exit 1; }
 # Served on OpenAI with the default model (the Grok + he cases fall back to OpenAI); Grok + fr is served on Grok: byte-identical.
 DEFAULT_CASES="web default,phone default,call_me default,web empty-model,web grok-he,phone grok-he"
+# E0: the sales model (lib/voice/serve.ts outboundModel) was main's literal env
+# default; it is now the latest offered (envOrDefaultOpenaiModel). Main's value
+# is the pinned tree's literal, typed here as history (never runtime code).
+SALES_TODAY="gpt-realtime"
+SALES_CASES="campaign default,session campaign default,otest default,otest grok-he account"
 echo "main ${MAIN_SHA:0:8} vs branch $(git rev-parse --short HEAD) (+ working tree); catalogue latest = ${LATEST}"
 if [ "$LATEST" = "$TODAY" ]; then
-  node "$CMP" identical "$TMP/main.json" "$TMP/real.json"
+  node "$CMP" model-only "$TMP/main.json" "$TMP/real.json" "$TODAY" "$LATEST" "" "$SALES_TODAY" "$SALES_CASES"
 else
-  node "$CMP" model-only "$TMP/main.json" "$TMP/real.json" "$TODAY" "$LATEST" "$DEFAULT_CASES"
+  node "$CMP" model-only "$TMP/main.json" "$TMP/real.json" "$TODAY" "$LATEST" "$DEFAULT_CASES" "$SALES_TODAY" "$SALES_CASES"
 fi
-node "$CMP" model-only "$TMP/main.json" "$TMP/mock.json" "$TODAY" gpt-mock-latest "$DEFAULT_CASES"
+node "$CMP" model-only "$TMP/main.json" "$TMP/mock.json" "$TODAY" gpt-mock-latest "$DEFAULT_CASES" "$SALES_TODAY" "$SALES_CASES"
 echo "OPENAI-LATEST-MODEL DB SUITE PASSED"

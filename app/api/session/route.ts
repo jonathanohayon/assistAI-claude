@@ -14,11 +14,10 @@ import {
   demoSessionVoice,
 } from "@/lib/demo-session";
 import { clamp } from "@/lib/numbers";
-import { isDefaultOpenaiModel, servedOpenaiModelOr } from "@/lib/openai-latest-model";
+import { envOrDefaultOpenaiModel, isDefaultOpenaiModel, servedOpenaiModelOr } from "@/lib/openai-latest-model";
 import { clientIp } from "@/lib/rate-limit";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
 import {
-  DEFAULT_REALTIME_MODEL,
   PROVIDERS,
   REALTIME_INSTRUCTIONS,
   REALTIME_TOOLS,
@@ -112,14 +111,16 @@ export async function POST(req: NextRequest) {
 
   // Trust the model id from the client — it was picked from the live OpenAI
   // catalog (/api/realtime/catalog). The previous hardcoded REALTIME_MODELS
-  // allowlist silently rewrote unknown ids to DEFAULT, which broke gpt-realtime-2
+  // allowlist silently rewrote unknown ids to the default, which broke gpt-realtime-2
   // and any new alias OpenAI ships. If OpenAI rejects, the resilient fetch
   // below surfaces the error to the client triage panel.
   // Demo sessions are pinned to the demo account's model.
   const requestedModel = isDemo
     ? (demo?.model ?? "").trim()
     : (body.model ?? "").trim();
-  const todayModel = requestedModel || DEFAULT_REALTIME_MODEL;
+  // Nothing requested: REALTIME_MODEL, else the latest offered OpenAI model
+  // (lib/openai-latest-model.ts), never a typed id.
+  const todayModel = requestedModel || envOrDefaultOpenaiModel();
   // The demo follows the call rule (lib/openai-latest-model.ts, tamara-voice's
   // isDefaultOpenaiModel): a demo account model that means "OpenAI's default"
   // (null, blank, the legacy column default, or no demo account at all) runs

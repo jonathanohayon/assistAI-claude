@@ -165,16 +165,27 @@ async function main() {
     return STORED.find((s) => s.key === c)?.isDefault ?? false;
   };
   const isDemoKey = (key: string) => !key.startsWith("dashboard:");
+  // E0 (no retired model as a default): the sessions where NOTHING names a
+  // model (an empty / blank demo model, no demo account, the dashboard with no
+  // body model) used main's env default, the literal "gpt-realtime"; they now
+  // take lib/openai-latest-model.ts envOrDefaultOpenaiModel: the latest, or,
+  // when the resolver throws, the legacy column default (+ the same ONE alert).
+  const isEnvDefaultKey = (key: string): boolean => {
+    if (key === "dashboard:none") return true;
+    const [c] = key.split(":");
+    return c === "empty" || c === "blank" || c === "no-demo-account";
+  };
 
-  // `latest` = null: byte-identical everywhere. Otherwise the default demo
-  // cases differ ONLY in session.model (and the SDP URL's model query).
-  const compare = (label: string, now: Snapshot, latest: string | null): number => {
+  // `expect(key)` = null: byte-identical to main. Otherwise the case differs
+  // ONLY in session.model (= that value) and the SDP URL's model query.
+  const compare = (label: string, now: Snapshot, expect: (key: string) => string | null): number => {
     assert.deepEqual(Object.keys(now), Object.keys(base), `${label}: case list`);
     let moved = 0;
     for (const key of Object.keys(base)) {
       const was = base[key]!;
       const is = now[key]!;
-      if (latest === null || !isDemoKey(key) || !isDefaultKey(key)) {
+      const latest = expect(key);
+      if (latest === null) {
         assert.equal(JSON.stringify(is.sent), JSON.stringify(was.sent), `${label} ${key}: body must be byte-identical to main`);
         assert.equal(JSON.stringify(is.response), JSON.stringify(was.response), `${label} ${key}: response must be identical to main`);
         continue;
@@ -186,10 +197,13 @@ async function main() {
       // The ONLY difference: model (same key order, so the bytes compare).
       const put = { ...sent, session: { ...sent.session, model: wasSent.session.model } };
       assert.equal(JSON.stringify(put), JSON.stringify(was.sent), `${label} ${key}: a field other than model moved`);
-      const resp = is.response as { webrtc_url: string };
-      const wasResp = was.response as { webrtc_url: string };
+      const resp = is.response as { webrtc_url: string; model?: unknown };
+      const wasResp = was.response as { webrtc_url: string; model?: unknown };
       const putResp = {
         ...resp,
+        // The response names the session's model too (the dashboard with no
+        // model): the same one leaf, put back to main's value.
+        ...(resp.model === latest ? { model: wasResp.model } : {}),
         webrtc_url: resp.webrtc_url.replace(
           `?model=${encodeURIComponent(latest)}`,
           `?model=${encodeURIComponent(String(wasSent.session.model))}`,
@@ -201,21 +215,24 @@ async function main() {
     return moved;
   };
 
-  const defaultKeys = Object.keys(base).filter((k) => isDemoKey(k) && isDefaultKey(k)).length;
+  // The real / mock passes: every default demo case and the dashboard with no model → the latest.
+  const toLatest = (latest: string) => (key: string) =>
+    (isDemoKey(key) && isDefaultKey(key)) || isEnvDefaultKey(key) ? latest : null;
+  const defaultKeys = Object.keys(base).filter((k) => (isDemoKey(k) && isDefaultKey(k)) || isEnvDefaultKey(k)).length;
   // Sanity: main's demo ran the legacy column default / the env default on these.
   assert.equal((base["column-default:fr"]!.sent as { session: { model: string } }).session.model, "gpt-realtime-2");
 
   // 1. The real catalogue.
   const latest = offeredModels("openai")[0];
   assert.ok(latest, "tamara-voice offers an OpenAI model");
-  const realMoved = compare("real", await pass(), latest);
+  const realMoved = compare("real", await pass(), toLatest(latest));
   assert.equal(realMoved, defaultKeys);
 
   // 2. A mock latest: the rule, whatever the catalogue holds.
   {
     const restore = setOpenaiCatalogueForTests({ resolve: mockLatestResolver("gpt-mock-latest"), alert: async () => undefined });
     try {
-      assert.equal(compare("mock", await pass(), "gpt-mock-latest"), defaultKeys);
+      assert.equal(compare("mock", await pass(), toLatest("gpt-mock-latest")), defaultKeys);
     } finally {
       restore();
     }
@@ -233,7 +250,10 @@ async function main() {
       },
     });
     try {
-      compare("throw", await pass(), null);
+      // Today's value everywhere, except the sessions that named no model: main's
+      // literal env default is gone, they get the legacy column default.
+      const { LEGACY_DEFAULT_OPENAI_MODEL } = await import("../../lib/openai-latest-model");
+      compare("throw", await pass(), (key) => (isEnvDefaultKey(key) ? LEGACY_DEFAULT_OPENAI_MODEL : null));
     } finally {
       restore();
     }

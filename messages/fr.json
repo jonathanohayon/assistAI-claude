@@ -2246,7 +2246,10 @@
     "error": "Voix : comptes indisponibles",
     "numbers": "Numéros : {n} enregistrés chez nous que l'opérateur ne liste plus",
     "numbersNotChecked": "Numéros : vérification non faite au dernier passage",
-    "retiringModel": "Modèles : {n, plural, one {# compte} other {# comptes}} avec un modèle enregistré qu’OpenAI va retirer"
+    "retiringModel": "Modèles : {n, plural, one {# compte} other {# comptes}} avec un modèle enregistré qu’OpenAI va retirer",
+    "configFallbacks": "Configuration de secours : {n, plural, one {# utilisation} other {# utilisations}} sur les 30 derniers jours",
+    "languageRows": "Langues : {n, plural, one {# ligne enregistrée retire} other {# lignes enregistrées retirent}} une langue par défaut (attendu : 0)",
+    "languageRowsInvalid": "Langues : la table enregistrée est invalide, valeurs par défaut en vigueur"
   },
   "AdminVoiceProfile": {
     "title": "Profil vocal",

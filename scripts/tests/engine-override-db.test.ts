@@ -221,7 +221,8 @@ async function main() {
     assert.equal(r.status, 200);
     assert.deepEqual(r.body.products.map((p: { product: string }) => p.product), ["reception_multi", "sales"]);
     assert.deepEqual(r.body.products[0].resolved, { engine: "xai", model: REALTIME_PROVIDER_MODEL.xai, source: "client" });
-    assert.deepEqual(r.body.products[1].resolved, { engine: "openai", model: "gpt-realtime", source: "default" });
+    // Sales with no override: OpenAI's latest offered (lib/voice/serve.ts outboundModel; was the retiring literal).
+    assert.deepEqual(r.body.products[1].resolved, { engine: "openai", model: (await import("../../lib/openai-latest-model")).latestOpenaiModel(), source: "default" });
     assert.equal(typeof r.body.products[1].costPerMinUsd, "number");
   }
   await cat(ADMIN, "PUT", { catalogue: { reception: { engineOverride: { engine: "xai", model: null } }, sales: { engineOverride: { engine: "openai", model: "gpt-realtime-2.1" } } } });
@@ -244,7 +245,10 @@ async function main() {
     assert.equal(aSales.costPerMinUsd, salesOpt.costPerMinUsd, "sales openai 2.1: banner = catalogue");
     const a = (await banner(ADMIN, A)).body.products;
     assert.deepEqual(a[0].resolved.source, "client", "reception_multi: client set, no override for it anyway");
-    assert.deepEqual(a[1].resolved, { engine: "openai", model: "gpt-realtime-2.1", source: "product" });
+    // Sales already runs on the latest offered (lib/voice/serve.ts outboundModel), so a 2.1
+    // override equals today: no change, today's path (lib/engine-override.ts engineForCall).
+    // An override that DOES apply on sales (gpt-realtime-mini, source product) is in section 6.
+    assert.deepEqual(a[1].resolved, { engine: "openai", model: "gpt-realtime-2.1", source: "default" });
     assert.deepEqual(a[1].byLanguage?.map((x: { language: string }) => x.language) ?? [a[1].language], ["fr"]);
   }
   console.log("ok: banner endpoint (gates, today, product, ignored)");
@@ -306,7 +310,8 @@ async function main() {
     const base = { inbound: await run.inbound(), campaign: await run.campaign(), outbound_test: await run.outbound_test() };
     for (const k of Object.keys(base) as Array<keyof typeof base>) assert.match(base[k], /"voiceConfig"/, `${k}: a real payload`);
     // Both products overridden: without a failure every path's payload changes.
-    await cat(ADMIN, "PUT", { catalogue: { reception: { engineOverride: { engine: "xai", model: null } }, sales: { engineOverride: { engine: "openai", model: "gpt-realtime-2.1" } } } });
+    // (Sales: mini, not 2.1: 2.1 is now today's sales model, so a 2.1 override moves nothing.)
+    await cat(ADMIN, "PUT", { catalogue: { reception: { engineOverride: { engine: "xai", model: null } }, sales: { engineOverride: { engine: "openai", model: "gpt-realtime-mini" } } } });
     for (const k of Object.keys(base) as Array<keyof typeof base>) assert.notEqual(await run[k](), base[k], `${k}: the override applies when nothing fails`);
     await db.execute(sql`DELETE FROM app_settings WHERE key = ${LEDGER_SETTING}`);
     await db.execute(sql`DELETE FROM events WHERE event = 'admin_alert_sent' AND metadata->>'key' LIKE 'engine_override_decision_failed:%'`);
@@ -326,7 +331,7 @@ async function main() {
     }
     // E2b: ONLY the client sales override set (no catalogue row) and its read throws → today's bytes.
     await db.execute(sql`DELETE FROM app_settings WHERE key = ${KEY}`);
-    await db.execute(sql`UPDATE users SET sales_engine_override = '{"engine":"openai","model":"gpt-realtime-2.1"}'::jsonb WHERE id IN (${A}, ${B})`);
+    await db.execute(sql`UPDATE users SET sales_engine_override = '{"engine":"openai","model":"gpt-realtime-mini"}'::jsonb WHERE id IN (${A}, ${B})`);
     for (const k of ["campaign", "outbound_test"] as const) {
       assert.notEqual(await run[k](), base[k], `${k}: the client sales override applies when nothing fails`);
       const deps: Deps = { clientSalesOverride: async () => { throw new ClientSalesReadError("mock"); } };
@@ -351,7 +356,7 @@ async function main() {
       const sinkOnly = async (deps?: Deps) => mask(await (await buildInboundConfig(new URLSearchParams(`userId=${B}`), { ...LIVE_INBOUND_EFFECTS, engineDeps: deps, alertAdmins: throwingSink })).text());
       await clear();
       const baseB = await sinkOnly();
-      await cat(ADMIN, "PUT", { catalogue: { reception: { engineOverride: { engine: "xai", model: null } }, sales: { engineOverride: { engine: "openai", model: "gpt-realtime-2.1" } } } });
+      await cat(ADMIN, "PUT", { catalogue: { reception: { engineOverride: { engine: "xai", model: null } }, sales: { engineOverride: { engine: "openai", model: "gpt-realtime-mini" } } } });
       assert.equal(await sinkOnly(), baseB, "alert sink throwing on the ignored alert (inbound) → identical");
       const noFr: Deps = { languages: async () => ({ openai: { "*": ["en"] }, gemini: { "*": ["fr", "en"] }, xai: { "*": ["fr", "en"] } }) };
       assert.equal(await run.campaign(noFr, throwingSink), base.campaign, "alert sink throwing on the ignored alert (campaign) → identical");
@@ -377,7 +382,9 @@ async function main() {
     const [r] = (await db.execute(sql`SELECT sales_engine_override AS v, sales_engine_override IS NULL AS isnull, xmin::text AS x FROM users WHERE id = ${userId}`)) as unknown as Raw[];
     return r;
   };
-  const SET21 = { salesOverride: { engine: "openai", model: "gpt-realtime-2.1" } };
+  // The client override: gpt-realtime-1.5 (not 2.1, today's sales model: a 2.1 override moves
+  // nothing; not mini, the product override below: "client beats product" needs two models).
+  const SET21 = { salesOverride: { engine: "openai", model: "gpt-realtime-1.5" } };
   await clear();
   assert.equal((await rawOf(A)).isnull, true, "NULL by default");
   const campaignA = async () => mask(await viaSession(`origin=campaign&campaignId=${sid("d1")}&contactId=${sid("e1")}`));
@@ -419,7 +426,7 @@ async function main() {
     const r = await banner(ADMIN, A);
     assert.deepEqual(r.body.salesOverride, SET21.salesOverride);
     const sales = r.body.products.find((p: { product: string }) => p.product === "sales");
-    assert.deepEqual(sales.resolved, { engine: "openai", model: "gpt-realtime-2.1", source: "client" });
+    assert.deepEqual(sales.resolved, { engine: "openai", model: "gpt-realtime-1.5", source: "client" });
     assert.equal(sales.ignored, undefined);
     assert.equal(r.body.products[0].resolved.source, "client", "reception_multi: its own (inbound) client setting, unchanged");
     assert.equal((await banner(ADMIN, B)).body.salesOverride, null);
@@ -429,9 +436,10 @@ async function main() {
   {
     const t = await campaignA();
     assert.notEqual(t, todayCampaignA);
-    assert.match(t, /"model":"gpt-realtime-2\.1"/, "client beats product");
+    assert.match(t, /"model":"gpt-realtime-1\.5"/, "client beats product");
     assert.doesNotMatch(t, /gpt-realtime-mini|salesOverride|sales_engine_override|engineOverride/, "never served: only the resolved model");
-    assert.equal(t.replaceAll("gpt-realtime-2.1", "gpt-realtime"), todayCampaignA, "only the model leaves move");
+    const todaySales = (await import("../../lib/openai-latest-model")).latestOpenaiModel();
+    assert.equal(t.replaceAll("gpt-realtime-1.5", todaySales), todayCampaignA, "only the model leaves move");
   }
   // An ignored client override (hand-written gemini, language unsupported) falls through to the product override, alerting once.
   await db.execute(sql`UPDATE users SET sales_engine_override = '{"engine":"gemini","model":null}'::jsonb WHERE id = ${A}`);
