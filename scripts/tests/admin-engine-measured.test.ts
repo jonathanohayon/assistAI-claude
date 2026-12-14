@@ -28,6 +28,8 @@ import {
   engineCostLabel,
   formatUsdPerMinute,
   measuredDetail,
+  pricesNote,
+  PRICES_NOTE,
   type AdminLocale,
   type EngineCost,
   type EngineOption,
@@ -166,8 +168,56 @@ ok("detail: plural, the locale's decimal separator (fr « 41,5 »); null for eve
   const chosenFloor = render({ "openai-default": FLOOR, "openai-2.1": MEASURED, gemini: FLOOR, xai: PUBLISHED });
   const note2 = chosenFloor.slice(chosenFloor.indexOf("data-prices-note"), chosenFloor.indexOf("</p>", chosenFloor.indexOf("data-prices-note")));
   assert.ok(note2.length > 0, "presence: the line rendered");
-  assert.doesNotMatch(note2, /data-measured-detail|appels/, "the CHOSEN option is not measured: no detail, even if another is");
+  // « \d+ appels »: the sample; the line's own « vos appels réels » sentence (#691) is not one.
+  assert.doesNotMatch(note2, /data-measured-detail|\d+ appels?,/, "the CHOSEN option is not measured: no detail, even if another is");
   ok("« Moteur vocal »: the line ends with the chosen option's sample; the compact list shows the price only");
+}
+
+// ── 4. The line under the selects explains only the labels on screen (#691, VP 15/12) ──
+{
+  const MEASURED_FR = (d: number) => `"mesuré" = vos appels réels des ${d} derniers jours, consignes comprises, aux tarifs publics.`;
+  const join = (n: { before: string; finance: string | null; after: string }) => `${n.before}${n.finance ?? ""}${n.after}`;
+  for (const l of ["fr", "en", "he"] as const) {
+    // floor only: TODAY's line, byte for byte (no measured row → nothing added).
+    assert.deepEqual(pricesNote([FLOOR, PUBLISHED, STORED, null], l), PRICES_NOTE[l], `${l}: floor only = today's line`);
+    // neither: the head only, no Finance part, no « dès ≈ », no « mesuré ».
+    const neither = pricesNote([PUBLISHED, STORED, null, undefined], l);
+    assert.equal(neither.finance, null, `${l}: neither → no Finance part`);
+    assert.doesNotMatch(join(neither), /≈|mesuré|measured|נמדד/, `${l}: neither explains nothing absent`);
+    // measured only: the head + the measured sentence; the floor part DROPPED.
+    const mOnly = pricesNote([MEASURED, PUBLISHED], l);
+    assert.equal(mOnly.finance, null);
+    assert.doesNotMatch(join(mOnly), /≈/, `${l}: no floor row → no « dès ≈ » part`);
+    assert.match(join(mOnly), /mesuré|measured|נמדד/);
+    // both: today's floor line, then the measured sentence.
+    const both = pricesNote([FLOOR, MEASURED], l);
+    assert.equal(both.before, PRICES_NOTE[l].before);
+    assert.equal(both.finance, PRICES_NOTE[l].finance);
+    assert.match(both.after, /mesuré|measured|נמדד/);
+  }
+  assert.equal(join(pricesNote([MEASURED, PUBLISHED], "fr")), `Prix du moteur seul, hors téléphonie. ${MEASURED_FR(30)}`);
+  assert.equal(pricesNote([FLOOR, MEASURED], "fr").after, ` ; ${MEASURED_FR(30)}`);
+  assert.equal(join(pricesNote([PUBLISHED], "fr")), "Prix du moteur seul, hors téléphonie.");
+  assert.match(join(pricesNote([{ ...MEASURED, windowDays: 7 }], "fr")), /des 7 derniers jours/, "the days from the payload");
+  // A malformed measured cost is « prix inconnu », not « mesuré »: no sentence for it.
+  assert.doesNotMatch(join(pricesNote([{ ...MEASURED, calls: 0 }, PUBLISHED], "fr")), /mesuré/);
+  ok("the line: floor only = today's (byte for byte) / measured only (no « dès ≈ ») / both / neither (head only); days from the payload");
+
+  // Rendered: the « Moteur vocal » line with ONE measured row and ONE floor row (the VP's capture case), and with no floor.
+  const Intl2 = NextIntlClientProvider as unknown as ComponentType<{ locale: string; messages: unknown; timeZone?: string; children?: ReactNode }>;
+  const noteOf = (engineCosts: Record<string, EngineCost | null>) => {
+    const html = unescape(
+      renderToStaticMarkup(h(Intl2, { locale: "fr", messages: messagesFor("fr"), timeZone: "UTC" }, h(VoiceAdminFields, { value: DEFAULT_VOICE, onPatch() {}, primaryLanguage: "fr", engineCosts }))),
+    );
+    const i = html.indexOf("data-prices-note");
+    return html.slice(i, html.indexOf("</p>", i)).replace(/<[^>]+>/g, "");
+  };
+  const mixed = noteOf({ "openai-default": MEASURED, "openai-2.1": MEASURED, gemini: FLOOR, xai: PUBLISHED });
+  assert.ok(mixed.includes('"dès ≈" = audio seul') && mixed.includes(MEASURED_FR(30)), "measured + floor on screen: both parts");
+  const noFloor = noteOf({ "openai-default": MEASURED, "openai-2.1": MEASURED, gemini: PUBLISHED, xai: PUBLISHED });
+  assert.ok(!noFloor.includes("dès ≈") && noFloor.includes(MEASURED_FR(30)), "no floor on screen: the « dès ≈ » part dropped");
+  assert.ok(!noFloor.includes("Finance"), "…and its Finance part with it");
+  ok("rendered « Moteur vocal » line: measured + floor → both parts; no floor → the measured part only");
 }
 
 console.log(`admin-engine-measured: all assertions passed (${passed} groups)`);

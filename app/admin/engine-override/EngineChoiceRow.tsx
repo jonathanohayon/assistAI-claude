@@ -16,7 +16,7 @@ import {
   ENGINES,
   NONE_LABEL,
   NOT_HONOURED_LINE,
-  PRICES_NOTE,
+  pricesNote,
   anyCostKey,
   engineCostLabel,
   measuredDetail,
@@ -66,6 +66,8 @@ export function EngineChoiceRow({
   // #675: a measured figure's sample (« 12 appels, 41,5 min »); null for every other cost.
   const selectedDetail = choice ? measuredDetail(findOption(options, choice)?.cost) : null;
   const priced = anyCostKey(options);
+  // #691: the line under the selects explains only the labels on screen (VP 15/12).
+  const pricesLine = pricesNote(options.map((o) => o.cost));
   return (
     <div data-engine-row={label} className="py-3">
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
@@ -135,15 +137,16 @@ export function EngineChoiceRow({
       <div className="mt-1 space-y-1 sm:pl-[11.75rem]">
         {priced && (
           <p data-prices-note className="text-xs text-[var(--color-muted-foreground)]">
-            {PRICES_NOTE.fr.before}
-            {financeHref ? (
-              <Link href={financeHref} className="underline">
-                {PRICES_NOTE.fr.finance}
-              </Link>
-            ) : (
-              PRICES_NOTE.fr.finance
-            )}
-            {PRICES_NOTE.fr.after}
+            {pricesLine.before}
+            {pricesLine.finance !== null &&
+              (financeHref ? (
+                <Link href={financeHref} className="underline">
+                  {pricesLine.finance}
+                </Link>
+              ) : (
+                pricesLine.finance
+              ))}
+            {pricesLine.after}
           </p>
         )}
         {disabled.length > 0 && (

@@ -181,3 +181,34 @@ export const PRICES_NOTE: Record<AdminLocale, { before: string; finance: string;
   },
 };
 
+/** #691 (VP 15/12): the line's sentence explaining a MEASURED price, with the payload's window in days. */
+const MEASURED_NOTE: Record<AdminLocale, (days: number) => string> = {
+  fr: (d) => `"mesuré" = vos appels réels des ${d} derniers jours, consignes comprises, aux tarifs publics.`,
+  en: (d) => `"measured" = your real calls of the last ${d} days, instructions included, at public prices.`,
+  he: (d) => `"נמדד" = השיחות האמיתיות שלכם ב-${d} הימים האחרונים, כולל ההנחיות, לפי מחירים ציבוריים.`,
+};
+const NOTE_HEAD: Record<AdminLocale, string> = {
+  fr: "Prix du moteur seul, hors téléphonie.",
+  en: "Engine price only, telephony excluded.",
+  he: "מחיר המנוע בלבד, ללא טלפוניה.",
+};
+
+/**
+ * The line under the engine select, for the costs ON SCREEN (VP 15/12): it
+ * explains only the labels shown.
+ *   a floor row shown    → today's « "dès ≈" = audio seul … Finance. » (byte-identical to PRICES_NOTE);
+ *   a measured row shown → « "mesuré" = vos appels réels des N derniers jours … » (N = its windowDays),
+ *                          after « Finance » with « ; » when a floor row shows too;
+ *   neither              → the head only, no Finance part (`finance: null`).
+ */
+export function pricesNote(costs: readonly unknown[], locale: AdminLocale = "fr"): { before: string; finance: string | null; after: string } {
+  const floor = costs.some((c) => costKind(c).kind === "floor");
+  const measured = costs.map((c) => (costKind(c).kind === "measured" ? measuredOf(c) : null)).find((m) => m !== null);
+  const m = measured ? MEASURED_NOTE[locale](measured.windowDays) : null;
+  if (floor) {
+    const base = PRICES_NOTE[locale];
+    return m ? { ...base, after: `${locale === "fr" ? " ; " : "; "}${m}` } : base;
+  }
+  return { before: m ? `${NOTE_HEAD[locale]} ${m}` : NOTE_HEAD[locale], finance: null, after: "" };
+}
+

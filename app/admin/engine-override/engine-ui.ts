@@ -113,6 +113,7 @@ export function engineChoiceLabel(engine: RealtimeProvider, model: string | null
 export {
   PRICES_NOTE,
   anyCostKey,
+  pricesNote,
   costKind,
   engineCostLabel,
   formatUsdPerMinute,

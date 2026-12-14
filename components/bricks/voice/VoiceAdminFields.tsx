@@ -28,7 +28,7 @@ import { useRealtimeCatalog } from "@/lib/use-realtime-catalog";
 import type { ClientVoice } from "./voice-client";
 
 import { ADMIN_ENGINE_OPTIONS, engineOptionOf, engineOptionPatch } from "./voice-admin";
-import { PRICES_NOTE, anyCostKey, engineCostLabel, measuredDetail, withCostLabel, type AdminLocale, type EngineCost } from "@/lib/admin-engine-cost";
+import { anyCostKey, pricesNote, engineCostLabel, measuredDetail, withCostLabel, type AdminLocale, type EngineCost } from "@/lib/admin-engine-cost";
 import { ENGINE_SHORT_NAME, loadReceptionEngineCosts } from "./reception-engine-costs";
 import { generateAllSamples, type GenerateProgress, type GenerateResponse } from "./generate-samples";
 import { getSamples, loadSamples, subscribeSamples } from "./voice-samples-store";
@@ -78,7 +78,6 @@ export function VoiceAdminFields({
   const tP = useTranslations("AdminVoiceProfile");
   const appLocale = useLocale();
   const costLocale: AdminLocale = appLocale === "en" || appLocale === "he" ? appLocale : "fr";
-  const note = PRICES_NOTE[costLocale];
   // Admin-only component (VoiceBrick renders it for isAdmin only): the costs fetch lives here, never in shared code.
   const [fetchedCosts, setFetchedCosts] = useState<Partial<Record<string, EngineCost | null>> | null>(null);
   useEffect(() => {
@@ -101,6 +100,8 @@ export function VoiceAdminFields({
   ];
   // #675: the CHOSEN option's measured sample (« 12 appels, 41,5 min ») at the end of the line; null for every other cost.
   const chosenDetail = measuredDetail(engineOptions.find((o) => o.id === option)?.cost, costLocale);
+  // #691: the line under the select explains only the labels on screen (VP 15/12).
+  const note = pricesNote(engineOptions.map((o) => (o as { cost?: unknown }).cost), costLocale);
   const adv = (patch: Partial<Voice["advanced"]>) => onPatch({ advanced: patch });
   const onOpenai = value.engine === "auto" || value.engine === "openai";
 
@@ -138,13 +139,14 @@ export function VoiceAdminFields({
       {anyCostKey(engineOptions) && (
         <p data-prices-note className="-mt-2 text-xs text-[#475569]">
           {note.before}
-          {asUserId ? (
-            <Link href={`/admin/users/${encodeURIComponent(asUserId)}/finance`} className="font-semibold text-[#0e7490] underline underline-offset-2">
-              {note.finance}
-            </Link>
-          ) : (
-            note.finance
-          )}
+          {note.finance !== null &&
+            (asUserId ? (
+              <Link href={`/admin/users/${encodeURIComponent(asUserId)}/finance`} className="font-semibold text-[#0e7490] underline underline-offset-2">
+                {note.finance}
+              </Link>
+            ) : (
+              note.finance
+            ))}
           {note.after}
           {chosenDetail !== null && <span data-measured-detail> · {chosenDetail}</span>}
         </p>
