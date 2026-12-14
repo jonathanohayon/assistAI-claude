@@ -9,13 +9,16 @@
 // VP 14/12 (PR 4b): it lives in the agent page's ultramarine HEADER only (the
 // header's one action, a yellow pill), mounted by ./VoiceStyleWithMic behind
 // the server switch VOX_MIC_TEST=on, on the live transport, with the SAVED
-// voice and style. Its voice bars move ONLY during a live session (still
-// otherwise, nothing under reduced motion: engine.ts voiceBarsLoop).
+// voice and style. Its voice bars exist ONLY during a live session (none at
+// rest, VP 14/12; nothing moves under reduced motion: engine.ts voiceBarsLoop).
+// Under the button: the hint and ONE limit + cost line; the relay line and
+// « not recorded » are in an « i » beside it.
 import { useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { micClock, micMessage, type MicState } from "tamara-voice/ui-core";
 
 import { Button } from "./Button";
+import { InfoTip, type InfoTipContent } from "./InfoTip";
 import type { MicTransport } from "./mic-transport";
 import { voiceBarsLoop } from "./motion/engine";
 import { useMicTest, type MicClock, type MicStartFailure } from "./use-mic-test";
@@ -66,25 +69,32 @@ export function MicTestView({
   onStop: () => void;
 }) {
   const t = useTranslations("Vox.account.voiceStyle");
+  const tKit = useTranslations("Vox.kit");
+  // The limit is the machine's (ui-core MIC_SESSION_LIMIT_MS through state.limitMs), never typed; ICU plural (1 minute).
   const limitMinutes = Math.floor(state.limitMs / 60_000);
   const live = state.phase === "live";
   const bars = useRef<HTMLSpanElement>(null);
-  // The bars move only while the session is live; at rest they are the CSS's still bars.
+  // VP 14/12: voice bars ONLY while a session is live (none at rest: no frozen meter); they move then.
   useEffect(() => (live && bars.current ? voiceBarsLoop(window, bars.current) : undefined), [live]);
+  // The relay line (per role) and « not recorded » sit in an « i » beside the button (VP 14/12: a light header).
+  const tip: InfoTipContent = {
+    title: t("mic.tip.title"),
+    buttonLabel: t("mic.tip.button"),
+    closeLabel: tKit("close"),
+    lines: [t(mode === "voice" ? "mic.lines.relay" : "mic.lines.relayLead"), t("mic.lines.notRecorded")],
+    links: [],
+  };
   return (
     <div className="vx-acct-mic vx-acct-mic--head" data-vx-mic={state.phase}>
       <div className="vx-acct-mic__stage">
         <MicStage state={state} startFailure={startFailure} onStart={onStart} onStop={onStop} />
-        <VoiceBars ref={bars} n={MIC_HEAD_BARS} className="vx-acct-mic__bars" driven />
+        {live ? <VoiceBars ref={bars} n={MIC_HEAD_BARS} className="vx-acct-mic__bars" driven /> : null}
+        <InfoTip content={tip} topic="mic" />
       </div>
       <p className="vx-acct-mic__hint">{t("mic.rowHint")}</p>
-      <ul className="vx-acct-mic__lines">
-        <li>{t("mic.lines.autoStop", { minutes: limitMinutes })}</li>
-        <li>{t("mic.lines.counted")}</li>
-        {/* One relay line per role (VP 14/12): what happens to what you say. */}
-        <li>{t(mode === "voice" ? "mic.lines.relay" : "mic.lines.relayLead")}</li>
-        <li>{t("mic.lines.notRecorded")}</li>
-      </ul>
+      {/* One line, limit + cost. True: a mic session is a calls row with is_test, and every MINUTES / COST
+          reader INCLUDES tests (lib/calls/is-test.ts:9-11; lib/live-test/policy.ts:54). */}
+      <p className="vx-acct-mic__limit">{t("mic.limitCost", { minutes: limitMinutes })}</p>
     </div>
   );
 }
