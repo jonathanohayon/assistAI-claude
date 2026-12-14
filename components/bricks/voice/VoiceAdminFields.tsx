@@ -30,8 +30,8 @@ import { ADMIN_ENGINE_OPTIONS, engineOptionOf, engineOptionPatch } from "./voice
 import { generateAllSamples, type GenerateProgress, type GenerateResponse } from "./generate-samples";
 import { getSamples, loadSamples, subscribeSamples } from "./voice-samples-store";
 import { ANY_MODEL, DEFAULT_ENGINE_LANGUAGES } from "@/lib/engine-languages";
-import { defaultEngineSamplePlan } from "@/lib/voice/sample-plans";
-import { useVoiceLabel } from "@/lib/use-voice-label";
+import { defaultEngineSampleCount } from "@/lib/voice/sample-plans";
+import { catalogueIdOfSlug } from "@/lib/voice/voice-label";
 
 const OPTION_KEY: Record<string, string> = {
   "openai-default": "optionOpenaiDefault",
@@ -248,10 +248,13 @@ const SAMPLE_ENGINES: readonly SampleEngine[] = ["openai", "gemini", "xai"];
  * (V8c): the six recommended voices, "warm" only, fr/en (12 each) — mirror
  * of lib/voice/engine-samples.ts (server-only), pinned by a test.
  */
-export const SAMPLE_TOTALS: Record<SampleEngine, number> = { openai: defaultEngineSamplePlan(DEFAULT_ENGINE_LANGUAGES, ANY_MODEL).length, gemini: 12, xai: 12 };
+export const SAMPLE_TOTALS: Record<SampleEngine, number> = { openai: defaultEngineSampleCount(DEFAULT_ENGINE_LANGUAGES, ANY_MODEL), gemini: 12, xai: 12 };
 /** Which engine a listed sample belongs to: our ids 2xx = Gemini, 3xx = Grok; OpenAI keys are voice names. */
-export const sampleEngineOf = (voiceId: string): SampleEngine =>
-  voiceId.startsWith("voice-2") ? "gemini" : voiceId.startsWith("voice-3") ? "xai" : "openai";
+export const sampleEngineOf = (voiceId: string): SampleEngine => {
+  // The listed samples name a voice by SLUG (#666): its block, through the name map (no supplier name).
+  const id = /^voice-\d+$/.test(voiceId) ? voiceId : (catalogueIdOfSlug(voiceId) ?? "");
+  return id.startsWith("voice-2") ? "gemini" : id.startsWith("voice-3") ? "xai" : "openai";
+};
 const engineOf = (e: string | undefined): SampleEngine => (e === "gemini" || e === "xai" ? e : "openai");
 
 /** GET /api/voice/samples, admin response: per engine, whether its key is set and which variable to set (never a value). */
@@ -305,7 +308,7 @@ function GenerateSamples({
   setBusy: (e: SampleEngine | null) => void;
 }) {
   const tP = useTranslations("AdminVoiceProfile");
-  const voiceLabel = useVoiceLabel();
+  const tVoices = useTranslations("Voices");
   const samples = useSyncExternalStore(subscribeSamples, getSamples, getSamples);
   const [progress, setProgress] = useState<GenerateProgress | null>(null);
   // The generate route's own "missing_key" answer (the key went missing after the page loaded).
@@ -379,7 +382,8 @@ function GenerateSamples({
         <ul className="mt-2 space-y-1 text-xs text-[#b91c1c]" role="status">
           {progress.failed.map((f) => (
             <li key={`${f.voiceId}/${f.style}/${f.language}`}>
-              {engine === "openai" ? voiceLabel(f.voiceId) : f.voiceId} · {f.style} · {f.language.toUpperCase()} — {f.error}
+              {/* The server's label (OUR name, #666); « Voix personnalisée » only for a value no catalogue voice matches. */}
+              <span data-sample-failure-voice>{f.label ?? tVoices("custom")}</span> · {f.style} · {f.language.toUpperCase()} — {f.error}
             </li>
           ))}
         </ul>

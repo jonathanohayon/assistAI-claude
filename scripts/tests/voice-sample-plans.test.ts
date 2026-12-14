@@ -14,7 +14,8 @@ import { LEGACY_DEFAULT_OPENAI_MODEL, latestOpenaiModel } from "../../lib/openai
 import { REALTIME_PROVIDER_MODEL } from "../../lib/realtime-provider";
 import { recommendedVoices } from "../../lib/voice/catalogue";
 import { SAMPLE_TTS_LANGUAGES } from "../../lib/voice/engine-samples";
-import { RECOMMENDED_VOICE_IDS, SAMPLE_LANGUAGES, VOICE_STYLES } from "../../lib/voice/public";
+import { SAMPLE_LANGUAGES, VOICE_STYLES } from "../../lib/voice/public";
+import { RECOMMENDED_VOICE_IDS } from "../../lib/voice/stored-defaults";
 import { enginePlan, SAMPLE_RENDER_ENGINES, sampleEngineStatus, sampleKeyEngine, servableSamples } from "../../lib/voice/sample-engines";
 import { sampleLanguagesFor } from "../../lib/voice/sample-plans";
 

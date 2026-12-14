@@ -110,12 +110,16 @@
 //     invitation line (visible, then display:none by a stylesheet rule) is RED.
 // --numbers-dry (opt-in, outside the ceiling; scripts/lib/numbers-dry.mjs): the
 //     runner restarts the server with CONNECTOR_NUMBERS=dry and this suite runs
-//     ONLY numbersDryPass (h's number list as a customer, + its captures).
+//     ONLY numbersDryPass (h's number list as a customer, + its captures). Since
+//     14/12 prod's CONNECTOR_NUMBERS is "on": the default run already runs (h) 3's
+//     list as a customer; the dry pass keeps the EMPTY / ERROR / REFUSED states
+//     and the captures out of the ceiling.
 // (h) the vox WIZARD on the kit (PR 3), at 1280, its writes routed in-page:
 //     each label and its « i » on one line; every page-level panel has the kit
 //     card's computed radius / shadow; step 3's number list (5 LTR rows, « Voir
 //     d'autres numéros », the token unchanged, purchase_failed = its OWN
-//     sentence, the number dropped) when numbers are open, else the closed sentence + a NOT RUN line.
+//     sentence, the number dropped) when numbers are open (prod's "on" since 14/12: the default run), else
+//     the closed sentence + a NOT RUN line (a --base-url app without "on", or a rollback to "admin").
 //     VP 14/12: the stepper's left / right edges equal (1 px) on steps 1, 2, 3
 //     (presence: a planted narrower step 2 is RED); step 2 before a test
 //     « Tester » is the primary, after a ROUTED pass (the test POST mocked
@@ -152,6 +156,10 @@ import { TRY_QUESTION_IDS } from "../../../components/vox/sample-agent";
 import { SAMPLE_AGENT_URL, SAMPLE_QUESTIONS, SAMPLE_SCRIPT } from "../../../lib/sample-agent";
 import { NUMBERS_DRY_BANNER, NUMBERS_DRY_ENV } from "../../lib/numbers-dry.mjs";
 
+import { catalogueIdFor } from "../../../lib/voice/catalogue";
+import { effectiveEngineVoiceName } from "../../../lib/voice/choice";
+import { DEFAULT_VOICE } from "../../../lib/voice/contract";
+import { voiceSlug } from "../../../lib/voice/voice-label";
 import { installSrgb } from "./focus-measure";
 import { fmt, wordmarkContrast } from "./wordmark-measure";
 import { ACCOUNTS, BASE, accountEmail, assert, blocked, captureForReview, networkQuiet, newSession, ok, psql, runSuite, signInVox, until, waitUntil, type Locale, type Width } from "./helpers";
@@ -2048,8 +2056,11 @@ void runSuite(async () => {
   //      numéros » swaps them (the second propose excludes the five shown), a pick + « Prendre ce numéro »
   //      sends the routed token B unchanged, and the routed purchase_failed shows ITS OWN sentence
   //      (copy.number.claim.purchase_failed, never number_taken's) with the claimed number gone from the list. Presence: a planted display:none on one row is RED
-  //      on the row sensor. Under prod's switches (CONNECTOR_NUMBERS=admin, a CUSTOMER here) numbers are
-  //      closed: the closed sentence is asserted instead and the list checks are reported as NOT RUN
+  //      on the row sensor. Under prod's switches (CONNECTOR_NUMBERS=on since 14/12) numbers are OPEN for
+  //      this CUSTOMER, so the list checks RUN here; propose / claim stay routed in-page (routeWizard: the
+  //      route counts each one and fulfils it, so the server's provider path is never reached: no search,
+  //      no purchase, no call). If the server closed numbers (a --base-url app without "on", or a rollback
+  //      to "admin"), the closed sentence is asserted instead and the list checks are reported as NOT RUN
   //      (a loud line, never a silent pass).
   {
     const { context, page } = await newSession("fr", 1280);
@@ -2134,7 +2145,7 @@ void runSuite(async () => {
       assert.equal(await page.locator("[data-number-row], [data-another], [data-claim]").count(), 0, "numbers closed: no list, no control");
       assert.equal(seen.proposals.length, 0, "numbers closed: no propose request");
       ok("vox wizard 1280 step 3: numbers closed for this session → the closed sentence, no list, no request");
-      console.log("NOT RUN: (h) 3 the number list (5 rows, « Voir d'autres », token, purchase_failed): numbers are closed for this CUSTOMER session (prod's CONNECTOR_NUMBERS=admin); they run in the opt-in pass `npm run test:browser -- --numbers-dry` (CONNECTOR_NUMBERS=dry, outside the ceiling)");
+      console.log("NOT RUN: (h) 3 the number list (5 rows, « Voir d'autres », token, purchase_failed): numbers are closed for this CUSTOMER session (this server's CONNECTOR_NUMBERS is not prod's \"on\": a --base-url app, or a rollback to \"admin\"); they run in the opt-in pass `npm run test:browser -- --numbers-dry` (CONNECTOR_NUMBERS=dry, outside the ceiling)");
     } else {
       await numberListChecks(page, seen, copy, "vox wizard 1280");
     }
@@ -2352,6 +2363,117 @@ void runSuite(async () => {
       }
     ok("captures: the agent page on the kit × fr + en × 390 + 1280 (whole page, the « fixe » tag close-up, the read-only note when shown; PR 4b: the header off / setup / online-untested / online / unreachable, the mic idle, the calls card with and without a number, the voice list, the passed last test)");
     timing("vox agent page captures");
+  }
+
+  // ── (f'''') #666: the vox stored voice survives a save that does not touch it (--captures only, writes) ──
+  // VP 14/12: fr × 390 + 1280 on ACCOUNTS.vox[1]'s seeded agent (it follows the ACCOUNT's voice:
+  // connectors.voice_config NULL). The account's stored voice is set to a NON-default one
+  // (coral = « Dana ») → « Voix et style » shows THAT voice selected → a save that does not touch
+  // the voice (one speed stop) → the agent's first own voice names the SAME stored voice (never the
+  // default) → a reload still shows it. Then an OLD / UNKNOWN stored value: the page opens, and a save
+  // never writes the default. The page gets the voice by SLUG from SERVER-built props (render.tsx:
+  // toBrowserView / voxVoiceChoiceView); no client module maps a stored name. Put back in the finally.
+  if (process.env.BROWSER_CAPTURES_DIR) {
+    const email = accountEmail(ACCOUNTS.vox[1]);
+    // EXACTLY what is there now, read before any change (no assumed seed state): the account's
+    // voice column and every live connector's voice_config, NULL kept as NULL (a sentinel).
+    const NULL_MARK = "<<NULL>>";
+    const accountVoiceBefore = psql("select coalesce(voice, :'n') from agent_configs where user_id = (select id from users where email = :'email');", { email, n: NULL_MARK });
+    const providerBefore = psql("select coalesce(realtime_provider, :'n') from agent_configs where user_id = (select id from users where email = :'email');", { email, n: NULL_MARK });
+    const connectorsBefore = psql("select id::text || E'\\t' || coalesce(voice_config::text, :'n') from connectors where user_id = (select id from users where email = :'email') and deleted_at is null order by id;", { email, n: NULL_MARK })
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => line.split("\t") as [string, string]);
+    // The agent's FULL stored voice (voice_config), NULL kept as NULL.
+    const agentVoice = () => psql("select coalesce(voice_config::text, :'n') from connectors where user_id = (select id from users where email = :'email') and deleted_at is null;", { email, n: NULL_MARK });
+    const reset = (voice: string) => {
+      psql("update agent_configs set voice = :'v' where user_id = (select id from users where email = :'email');", { email, v: voice });
+      psql("update connectors set voice_config = null where user_id = (select id from users where email = :'email') and deleted_at is null;", { email });
+    };
+    try {
+      for (const w of [390, 1280] as Width[]) {
+        reset("coral");
+        const { context, page } = await newSession("fr", w);
+        await signInVox(page, "fr", ACCOUNTS.vox[1], VOX);
+        await networkQuiet(page, `#666 vox ${w} « Mes agents »`, 500, 20_000);
+        const href = await page.evaluate(() => [...document.querySelectorAll<HTMLAnchorElement>('a[href*="/compte/agents/"]')].map((a) => a.getAttribute("href") ?? "").find((h) => /\/compte\/agents\/[^/?#]+$/.test(h) && !/\/nouveau$/.test(h)) ?? null);
+        assert.ok(href, `#666 vox ${w}: the seeded agent`);
+        const block = page.locator("[data-voice-style]");
+        const picked = (slug: string) => block.locator(`input[type="radio"][value="${slug}"]:checked`);
+        const unchecked = () => block.locator('[data-scale] input[type="radio"]:not(:checked)').first();
+        const saveBtn = () => block.locator("[data-voice-save]");
+        /**
+         * A save that does not touch the voice: one style stop, when the engine shows one; then « Enregistrer »
+         * ONLY when the block enables it (no change → disabled: asserted, and nothing saved). true = saved.
+         */
+        const saveWithoutVoice = async (what: string): Promise<boolean> => {
+          if ((await block.locator('[data-scale] input[type="radio"]:not(:checked)').count()) > 0) await unchecked().check({ force: true });
+          if (await saveBtn().isDisabled()) {
+            assert.ok(await saveBtn().isDisabled(), `${what}: nothing to save → the button stays disabled`);
+            return false;
+          }
+          await saveBtn().click();
+          await until(`${what}: saved`, block.locator('[data-voice-status="saved"]').waitFor());
+          return true;
+        };
+        await load(page, `${VOX}${href}`, `#666 vox ${w} agent page`);
+        assert.equal(await block.count(), 1, `#666 vox ${w}: « Voix et style » is on the page`);
+        await until(`#666 vox ${w}: the stored voice « dana » selected`, picked("dana").waitFor({ state: "attached" }));
+        await block.locator(".vx-voices").scrollIntoViewIfNeeded();
+        await captureForReview(page, `vp${w}-fr-666-vox-picker`);
+        // A save that does not touch the voice: one speed stop (the agent's FIRST own voice = the account's + the edit,
+        // exactly as main stores it: scripts/voice-save-differential.mjs « vox openai | own voice NULL | a style edit only »).
+        const before = agentVoice();
+        assert.ok(await saveWithoutVoice(`#666 vox ${w}`), `#666 vox ${w}: OpenAI shows a speed stop to save`);
+        const own = agentVoice();
+        assert.equal((JSON.parse(own) as { voiceId: string }).voiceId, "coral", `#666 vox ${w}: the agent's first own voice names the stored voice, never the default (${own})`);
+        await load(page, `${VOX}${href}`, `#666 vox ${w} reload`);
+        await until(`#666 vox ${w}: after the reload, still « dana »`, picked("dana").waitFor({ state: "attached" }));
+        ok(`#666 vox fr ${w}: « dana » selected → a save without the voice → reload still « dana »; before ${before} → after ${own}`);
+        // The same on a GEMINI and an xAI account (VP): the stored « coral » is SPOKEN there as that engine's voice;
+        // the picker selects THAT slug (never the OpenAI block's), a save without the voice keeps « coral ».
+        for (const engine of ["gemini", "xai"] as const) {
+          psql("update agent_configs set realtime_provider = :'p' where user_id = (select id from users where email = :'email');", { email, p: engine });
+          reset("coral");
+          const want = voiceSlug(catalogueIdFor(engine, effectiveEngineVoiceName({ ...DEFAULT_VOICE, voiceId: "coral" }, engine))!);
+          assert.notEqual(want, "dana", `#666 vox ${engine}: the spoken voice is not the OpenAI block's`);
+          await load(page, `${VOX}${href}`, `#666 vox ${engine} ${w}`);
+          await until(`#666 vox ${engine} ${w}: « ${want} » selected`, picked(want).waitFor({ state: "attached" }));
+          const eBefore = agentVoice();
+          if (await saveWithoutVoice(`#666 vox ${engine} ${w}`)) {
+            const eAfter = agentVoice();
+            assert.equal((JSON.parse(eAfter) as { voiceId: string }).voiceId, "coral", `#666 vox ${engine} ${w}: the stored voice names « coral », never the default (${eAfter})`);
+            await load(page, `${VOX}${href}`, `#666 vox ${engine} ${w} reload`);
+            await until(`#666 vox ${engine} ${w}: after the reload, still « ${want} »`, picked(want).waitFor({ state: "attached" }));
+            ok(`#666 vox ${engine} fr ${w}: « ${want} » selected → a save without the voice → reload still « ${want} »; before ${eBefore} → after ${eAfter}`);
+          } else {
+            assert.equal(agentVoice(), eBefore, `#666 vox ${engine} ${w}: nothing saved, nothing written`);
+            ok(`#666 vox ${engine} fr ${w}: « ${want} » selected; no tenant control on this engine: the save stays disabled, nothing written (before = after = ${eBefore})`);
+          }
+        }
+        psql("update agent_configs set realtime_provider = nullif(:'p', :'n') where user_id = (select id from users where email = :'email');", { email, p: providerBefore, n: NULL_MARK });
+        // An OLD / UNKNOWN stored value: the page opens; a save never writes the default.
+        reset("retired-mock-voice");
+        await load(page, `${VOX}${href}`, `#666 vox ${w} unknown voice`);
+        assert.equal(await block.count(), 1, `#666 vox ${w}: the page opens with an unknown stored voice`);
+        const oddBefore = agentVoice();
+        const oddSaved = await saveWithoutVoice(`#666 vox ${w} unknown voice`);
+        const odd = agentVoice();
+        if (oddSaved) assert.equal((JSON.parse(odd) as { voiceId: string }).voiceId, "retired-mock-voice", `#666 vox ${w}: an unknown stored voice is never rewritten to the default (${odd})`);
+        else assert.equal(odd, oddBefore, `#666 vox ${w}: the save stays disabled, nothing written`);
+        ok(`#666 vox fr ${w}: an unknown stored voice opens; ${oddSaved ? "saved" : "the save stays disabled"}; before ${oddBefore} → after ${odd}`);
+        await context.close();
+      }
+    } finally {
+      psql("update agent_configs set voice = nullif(:'v', :'n'), realtime_provider = nullif(:'p', :'n') where user_id = (select id from users where email = :'email');", { email, v: accountVoiceBefore, p: providerBefore, n: NULL_MARK });
+      for (const [id, config] of connectorsBefore) psql("update connectors set voice_config = nullif(:'c', :'n')::jsonb where id = :'id';", { id, c: config, n: NULL_MARK });
+      // The restore itself is checked: the rows are byte-for-byte what was read.
+      const after = psql("select id::text || E'\\t' || coalesce(voice_config::text, :'n') from connectors where user_id = (select id from users where email = :'email') and deleted_at is null order by id;", { email, n: NULL_MARK });
+      assert.equal(after, connectorsBefore.map((r) => r.join("\t")).join("\n"), "#666 vox: the connectors' voice_config restored exactly");
+      assert.equal(psql("select coalesce(voice, :'n') from agent_configs where user_id = (select id from users where email = :'email');", { email, n: NULL_MARK }), accountVoiceBefore, "#666 vox: the account's voice restored exactly");
+      assert.equal(psql("select coalesce(realtime_provider, :'n') from agent_configs where user_id = (select id from users where email = :'email');", { email, n: NULL_MARK }), providerBefore, "#666 vox: the account's engine restored exactly");
+    }
+    timing("#666 vox slug proof");
   }
 
   // ── (f''') the remaining pages on the kit (PR 5): ONLY with --captures (never in a ceiling run) ─────

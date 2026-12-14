@@ -23,7 +23,7 @@ import type { VoiceStyle } from "@/lib/voice/public";
 import { engineSamplePlan, renderEngineSample, type SampleEngine } from "@/lib/voice/engine-samples";
 import { sampleIsStale } from "@/lib/voice/sample-engines";
 import { sampleRenderModel } from "@/lib/voice/sample-model";
-import { defaultEngineSamplePlan } from "@/lib/voice/sample-plans";
+import { defaultEngineSamplePlan } from "@/lib/voice/default-sample-plan";
 import { SAMPLE_TEXT, VOICE_SAMPLE_VERSION, type SampleKey } from "@/lib/voice/samples";
 
 /** How the default engine is asked to read a sample: the style's own tuning. */

@@ -7,6 +7,7 @@ import { sessionIsAdmin } from "@/lib/api/auth-guards";
 import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { outboundVoiceConfigAfterLegacy, outboundVoiceConfigUpdates } from "@/lib/voice/route-writes";
 import { currentOutboundVoice, voiceForViewer } from "@/lib/voice/store";
+import { browserOutboundAgent } from "@/lib/voice/voice-slugs";
 import { currentOutboundPersona, outboundPersonaAfterLegacy, outboundPersonaUpdates } from "@/lib/persona/store";
 import { db } from "@/lib/db";
 import { campaigns, outboundAgents } from "@/lib/db/schema";
@@ -47,7 +48,8 @@ export async function GET(req: NextRequest) {
 
   const isAdmin = await sessionIsAdmin();
   return NextResponse.json({
-    agents: rows.map((a) => ({
+    // #666: the voice by its slug (browserOutboundAgent); a save maps it back (lib/voice/route-writes.ts).
+    agents: rows.map((a) => browserOutboundAgent({
       ...withoutMissionStore(withoutToolsStore(a)),
       voiceConfig: voiceForViewer(currentOutboundVoice(a.voiceConfig, a), isAdmin),
       personaConfig: currentOutboundPersona(a.personaConfig, a),
@@ -124,12 +126,12 @@ export async function POST(req: NextRequest) {
   const isAdmin = await sessionIsAdmin();
   return NextResponse.json(
     {
-      agent: {
+      agent: browserOutboundAgent({
         ...withoutMissionStore(withoutToolsStore(created)),
         voiceConfig: voiceForViewer(currentOutboundVoice(created.voiceConfig, created), isAdmin),
         personaConfig: currentOutboundPersona(created.personaConfig, created),
         campaignCount: 0,
-      },
+      }),
     },
     { status: 201 },
   );

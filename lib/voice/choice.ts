@@ -15,7 +15,8 @@
 import type { RealtimeProvider } from "@/lib/realtime-provider";
 import { catalogueIdFor, catalogueVoice, engineVoices, equivalentVoice, voiceSpeakableLive } from "@/lib/voice/catalogue";
 import type { Voice } from "@/lib/voice/contract";
-import { VOICE_GENDER, type VoiceGender, type VoicePace } from "@/lib/voice/public";
+import { VOICE_GENDER } from "@/lib/voice/stored-voice-names";
+import type { VoiceGender, VoicePace } from "@/lib/voice/public";
 
 /**
  * `next` = the merged voice; `engine` = the account's engine. A voice is

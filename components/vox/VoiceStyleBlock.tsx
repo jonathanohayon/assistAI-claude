@@ -56,7 +56,7 @@ export type VoiceStyleBlockProps = {
   view: BrowserVoiceView;
   /** The voices the picker lists (the server's voiceChoice); null = no voice row. */
   voiceChoice: VoxVoiceChoice | null;
-  /** « Écouter »: per listed voice, per call language, its sample URL (the server's selection). */
+  /** « Écouter »: per listed voice (by SLUG), per call language, its sample URL (the server's selection). */
   samples: VoiceSampleUrls;
   /** The session may write (the agent editor's own rule); false = values only, no control. */
   write: boolean;
@@ -148,7 +148,7 @@ export function stateAfterSave(prev: VoiceStyleState, out: VoiceSaveOutcome): Vo
 /** The picker's value for a view: the server's current voice when the picker lists it, else "" (none). */
 export function initialPick(choice: VoxVoiceChoice | null): string {
   const listed = voxPickableVoices(choice);
-  return choice?.current && listed.some((v) => v.id === choice.current) ? choice.current : "";
+  return choice?.current && listed.some((v) => v.slug === choice.current) ? choice.current : "";
 }
 
 /**
@@ -166,8 +166,8 @@ export async function saveVoiceStyle(
 }
 
 /** The URL « Écouter » plays for a voice: its sample in the selected call language, else none. */
-export function listenUrl(samples: VoiceSampleUrls, voiceId: string, language: string | null): string | null {
-  return language ? (samples[voiceId]?.[language] ?? null) : null;
+export function listenUrl(samples: VoiceSampleUrls, slug: string, language: string | null): string | null {
+  return language ? (samples[slug]?.[language] ?? null) : null;
 }
 
 export function VoiceStyleBlock({ connectorId, target, view: initialView, voiceChoice, samples, write, io, micTest, engineChoiceOn }: VoiceStyleBlockProps) {
@@ -289,12 +289,12 @@ export function VoiceStyleBlockView({ state, voiceChoice: serverChoice, samples,
   const langId = `${ids}-lang`;
   // The admin-only line shows ONCE, under the panel title, when a scale is « en test ».
   const anyInTest = scales.some((s) => s.inTest);
-  const control = (v: { id: string }): ListenControl => ({
-    url: listenUrl(samples, v.id, draft.language),
-    playing: playing === v.id,
-    onListen: (url) => onListen(v.id, url),
+  const control = (v: { slug: string }): ListenControl => ({
+    url: listenUrl(samples, v.slug, draft.language),
+    playing: playing === v.slug,
+    onListen: (url) => onListen(v.slug, url),
   });
-  const anySample = voices.some((v) => listenUrl(samples, v.id, draft.language)) || (outside ? listenUrl(samples, outside.id, draft.language) !== null : false);
+  const anySample = voices.some((v) => listenUrl(samples, v.slug, draft.language)) || (outside ? listenUrl(samples, outside.slug, draft.language) !== null : false);
 
   return (
     <div className="vx-acct-voice" data-voice-style>
@@ -369,7 +369,7 @@ export function VoiceStyleBlockView({ state, voiceChoice: serverChoice, samples,
               ) : (
                 <span className="vx-editor__value" data-voice-current>
                   {(() => {
-                    const v = voices.find((o) => o.id === draft.pick);
+                    const v = voices.find((o) => o.slug === draft.pick);
                     return v ? voxVoiceLabel(t, v) : outside ? null : t("account.agent.voiceAccount");
                   })()}
                 </span>

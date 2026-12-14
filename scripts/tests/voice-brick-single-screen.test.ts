@@ -85,7 +85,8 @@ assert.deepEqual([...LEGACY_OUTBOUND_VOICE_FIELDS], [...store.LEGACY_OUTBOUND_VO
 // 6. Pages hand the client the voice as SERVED (tenants: supplier fields
 //    removed); the browser fills defaults, so a tenant page never carries them.
 for (const f of ["app/[locale]/dashboard/config/config-page.tsx", "app/admin/users/[userId]/admin-config-page.tsx"]) {
-  assert.match(read(f), /voiceConfig: voiceForViewer\(currentInboundVoice\(/, `${f} serves voiceForViewer(...)`);
+  // #666: the voice by its slug (browserVoice) over the served voice.
+  assert.match(read(f), /voiceConfig: browserVoice\(voiceForViewer\(currentInboundVoice\(/, `${f} serves browserVoice(voiceForViewer(...))`);
 }
 assert.match(read("app/[locale]/dashboard/config/config-page.tsx"), /voiceForViewer\(currentInboundVoice\(config\.voiceConfig, config\), isAdmin\)/);
 

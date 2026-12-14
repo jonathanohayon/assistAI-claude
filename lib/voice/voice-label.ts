@@ -12,7 +12,7 @@
 // Hebrew. On a right-to-left page the name is ISOLATED (U+2066 LEFT-TO-RIGHT
 // ISOLATE … U+2069 POP DIRECTIONAL ISOLATE, the plain-text form of
 // <bdi dir="ltr">), so it reads first and the « · » never jumps sides.
-import { voiceDisplayName } from "./display-names";
+import { VOICE_DISPLAY_NAMES, voiceDisplayName } from "./display-names";
 
 /** U+2066 LEFT-TO-RIGHT ISOLATE / U+2069 POP DIRECTIONAL ISOLATE. */
 export const LRI = "⁦";
@@ -64,6 +64,12 @@ export function voiceSlug(catalogueId: string | null): string {
   const name = catalogueId ? voiceName(catalogueId) : null;
   if (!name) return UNNAMED_SLUG;
   return name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z]/g, "");
+}
+
+/** Our catalogue id of a slug (the inverse of voiceSlug over the name map), or null. Client-safe: names only. */
+export function catalogueIdOfSlug(slug: string): string | null {
+  for (const id of Object.keys(VOICE_DISPLAY_NAMES)) if (voiceSlug(id) === slug) return id;
+  return null;
 }
 
 /** The name as it sits in a sentence: isolated left-to-right on a right-to-left page. */

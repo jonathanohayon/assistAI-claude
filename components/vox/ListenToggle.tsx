@@ -15,7 +15,7 @@ import type { VoxVoiceOption } from "./voices";
 
 export type ListenControl = { url: string | null; playing: boolean; onListen: (url: string) => void };
 
-export function ListenToggle({ voice, control }: { voice: Pick<VoxVoiceOption, "id" | "gender">; control: ListenControl }) {
+export function ListenToggle({ voice, control }: { voice: Pick<VoxVoiceOption, "slug" | "label" | "gender">; control: ListenControl }) {
   const t = useTranslations("Vox");
   const url = control.url;
   if (!url) return null;

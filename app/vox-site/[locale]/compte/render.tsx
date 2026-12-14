@@ -13,7 +13,8 @@ import { voxTrialReused } from "@/components/vox/trial-reused";
 import { TrialReusedLine } from "@/components/vox/TrialReusedLine";
 import { VoiceStyleBlock } from "@/components/vox/VoiceStyleBlock";
 import { AgentMicTest } from "@/components/vox/VoiceStyleWithMic";
-import { voxVoiceChoiceView, type VoxVoiceChoice } from "@/components/vox/voices";
+import { voxVoiceChoiceView } from "@/components/vox/voices";
+import { voiceSlug } from "@/lib/voice/voice-label";
 import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
 import { toBrowserView, type ConnectorVoiceView } from "@/lib/voice/connector-voice-view";
 import { PageHead } from "@/components/vox/Section";
@@ -127,11 +128,13 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
  * the view, that language's offered voices on the engine a call in it is
  * served on; M3, the same for every engine option (byOption); plus, as
  * before, the server voiceChoice's voices on the current engine. Merged
- * voiceId → language → url. A failed read → none (no button).
+ * voice → language → url, keyed by the voice's SLUG (issue #666: the page
+ * never gets our ids; the server's voiceChoice, by id, is read here only).
+ * A failed read → none (no button).
  */
 export async function voiceSamplesForView(
   view: ConnectorVoiceView,
-  voiceChoice: VoxVoiceChoice | null,
+  voiceChoice: { options: readonly { id: string }[] } | null,
   isAdmin: boolean,
   load: NonNullable<VoxAccountDeps["loadVoiceSamples"]>,
 ): Promise<VoiceSampleUrls> {
@@ -152,7 +155,10 @@ export async function voiceSamplesForView(
   }
   const out: VoiceSampleUrls = {};
   for (const r of await Promise.all(reads.map((p) => p.catch(() => ({}) as VoiceSampleUrls)))) {
-    for (const [id, urls] of Object.entries(r)) out[id] = { ...out[id], ...urls };
+    for (const [id, urls] of Object.entries(r)) {
+      const slug = voiceSlug(id);
+      out[slug] = { ...out[slug], ...urls };
+    }
   }
   return out;
 }
@@ -179,7 +185,7 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
   // « Écouter »: the listed voices' samples, per offered call language, on the engine a call in THAT language
   // is served on (#598: view.byLanguage[lang].voices on view.served[lang]); URLs only. The full view
   // (engines, models) stays HERE: the block receives toBrowserView(view) only.
-  const samples = block && deps.loadVoiceSamples ? await voiceSamplesForView(block, voiceChoice, isAdmin, deps.loadVoiceSamples) : {};
+  const samples = block && deps.loadVoiceSamples ? await voiceSamplesForView(block, choice, isAdmin, deps.loadVoiceSamples) : {};
   const canWrite = access.write && !(agent.derived && !agent.enabled);
   // « Tester au micro » (the mic route, POST /api/vox/mic-session): ONLY behind the server switch
   // VOX_MIC_TEST=on (the route's own reader: ONE source), for the tenant's own session that may write (the route serves the session's own

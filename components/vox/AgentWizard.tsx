@@ -118,7 +118,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
   const t = useTranslations("Vox");
   const ids = useId();
   // The voices offered: the server's voiceChoice, through ONE function (components/vox/voices.ts).
-  const voiceIds = voxPickableVoices(voiceChoice).map((v) => v.id);
+  const voiceIds = voxPickableVoices(voiceChoice).map((v) => v.slug);
   const w = useWizard({ writable: true, numbersOpen, allowedPorts, voiceIds, initialVoiceId: voiceChoice?.current ?? null, resume: resume ?? undefined, numberRefusal });
   const heading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);

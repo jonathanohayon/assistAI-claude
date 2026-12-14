@@ -4,7 +4,11 @@
 // (lib/connectors/numbers-switch.ts: a fake provider, +1555 mock numbers,
 // nothing bought) and runs ONLY suite 93's number-list section, signed in as
 // a CUSTOMER. The default run never reaches any of this: without the flag no
-// second server starts and suite 93 prints that section as NOT RUN.
+// second server starts. Since 14/12 prod's CONNECTOR_NUMBERS is "on", so the
+// default run already runs that section's LIST checks (fr, 1280, routed); this
+// pass is kept for what the default run does not cover (outside the ceiling):
+// the routed EMPTY / ERROR states (fr + en), the REFUSED account (trial number
+// used) and, with --captures, the list / cost / purchase_failed captures.
 // Standalone mode only (a --base-url app's env is not the runner's to change).
 // Pinned by scripts/tests/browser-numbers-dry.test.ts.
 

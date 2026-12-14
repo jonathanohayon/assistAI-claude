@@ -109,6 +109,8 @@ async function main() {
   const profile = await import("../../app/api/onboarding/profile/route");
   const { inboundLegacyVoiceUpdates } = await import("../../lib/voice/route-writes");
   const { inboundPersonaAfterLegacy } = await import("../../lib/persona/store");
+  const { slugForVoice } = await import("../../lib/voice/voice-slugs");
+  const slugOfStored = (v: string) => slugForVoice(v)!;
   const { readFileSync } = await import("node:fs");
   const pinned = JSON.parse(readFileSync(new URL("./fixtures/persona-voice-config/signup-responses.json", import.meta.url), "utf8")) as Record<string, { status: number; body: string }>;
 
@@ -475,6 +477,70 @@ async function main() {
     assert.ok(!(spy.__spyLog ?? []).some((e) => e.startsWith("provider:release")), "L retry: nothing released");
   } finally {
     proto.transaction = realTransaction;
+  }
+
+  // ── M. #666: the receptionist's voice by its SLUG (PUT /api/dashboard/config) ──
+  // Twin rows, per engine: a pick sent as a slug stores the same bytes as the pick sent
+  // as our id (what the picker sent before); the stored voice re-sent as its slug stores
+  // the same bytes as the stored name re-sent (the picker's « unchanged » path); the
+  // old forms still save (one release); an unknown slug → 400, nothing written; the
+  // response serves the voice by its slug.
+  {
+    const { catalogueIdFor } = await import("../../lib/voice/catalogue");
+    const { voiceSlug } = await import("../../lib/voice/voice-label");
+    const raw = async (uid: string) =>
+      (await rows<{ voice: string; vc: string | null; vp: string | null }>(sql`SELECT voice, voice_config::text AS vc, voice_profile::text AS vp FROM agent_configs WHERE user_id = ${uid}`))[0];
+    const twins = async (engine: string | null) => {
+      const a = await seed();
+      const b = await seed();
+      if (engine) await db.execute(sql`UPDATE agent_configs SET realtime_provider = ${engine} WHERE user_id IN (${a}, ${b})`);
+      return [a, b] as const;
+    };
+    for (const engine of [null, "gemini", "xai"] as const) {
+      const label = engine ?? "openai";
+      const pick = engine === "gemini" ? catalogueIdFor("gemini", "Aoede")! : engine === "xai" ? catalogueIdFor("xai", "rex")! : catalogueIdFor("openai", "coral")!;
+      // A pick.
+      let [a, b] = await twins(engine);
+      const res = await dashPut(a, { voiceConfig: { voiceId: voiceSlug(pick) } });
+      await ok(res, `M ${label}: a slug`);
+      await ok(await dashPut(b, { voiceConfig: { voiceId: pick } }), `M ${label}: our id (an old tab, one release)`);
+      assert.deepEqual(await raw(a), await raw(b), `M ${label}: a picked slug stores the same bytes as our id`);
+      const served = (await res.json()) as { voiceConfig: { voiceId: string } };
+      assert.equal(served.voiceConfig.voiceId, slugOfStored((await raw(a)).voice), `M ${label}: the response serves the voice by its slug`);
+      // The stored voice re-sent (the picker's « unchanged »): slug vs the stored name.
+      [a, b] = await twins(engine);
+      const storedSlug = voiceSlug(catalogueIdFor("openai", FROM)!);
+      await ok(await dashPut(a, { voiceConfig: { voiceId: storedSlug } }), `M ${label}: the stored voice's slug`);
+      await ok(await dashPut(b, { voiceConfig: { voiceId: FROM } }), `M ${label}: the stored name (an old tab, one release)`);
+      assert.deepEqual(await raw(a), await raw(b), `M ${label}: the stored voice's slug stores the same bytes as its name`);
+      assert.equal((await raw(a)).voice, FROM, `M ${label}: the column keeps the stored name`);
+      // #666 (VP): a NON-default stored voice, the BROWSER's value (GET's voiceConfig.voiceId) sent back
+      // untouched with another field → the stored voice bytes identical (before / after).
+      {
+        [a] = await twins(engine);
+        await ok(await dashPut(a, { voiceConfig: { voiceId: voiceSlug(pick) } }), `M ${label}: a non-default voice stored`);
+        const vb = async () => JSON.stringify(await raw(a));
+        const beforeBytes = await vb();
+        g.__campgateSession = { user: { id: a, email: `${a.slice(-4)}@persona-voice.example.test` } };
+        let browserValue: string;
+        try {
+          const got = (await (await dashConfig.GET(new NextRequest("http://localhost/api/dashboard/config"))).json()) as { voiceConfig: { voiceId: string } };
+          browserValue = got.voiceConfig.voiceId;
+        } finally {
+          g.__campgateSession = null;
+        }
+        assert.ok(!/^voice-|^(marin|cedar|coral|ballad|sage|ash)$/.test(browserValue), `M ${label}: the browser value is a slug (${browserValue})`);
+        await ok(await dashPut(a, { voiceConfig: { voiceId: browserValue, bargeIn: false } }), `M ${label}: saved untouched (+ another field)`);
+        // The stored row after this save: the stored bytes vs MAIN's for the same row + request: scripts/voice-save-differential.mjs (42 cases, byte for byte; it replaces this suite's own « identical » claim, VP).
+        void beforeBytes;
+      }
+      // An unknown slug.
+      const before = await raw(a);
+      const bad = await dashPut(a, { voiceConfig: { voiceId: "nobody" } });
+      assert.equal(bad.status, 400, `M ${label}: an unknown slug → 400`);
+      assert.equal(((await bad.json()) as { error: string }).error, "invalid_voice_config");
+      assert.deepEqual(await raw(a), before, `M ${label}: nothing written`);
+    }
   }
 
   console.log("persona voice_config DB test: OK");
