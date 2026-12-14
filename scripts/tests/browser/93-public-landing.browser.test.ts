@@ -81,6 +81,10 @@
 //     pricing), and every header nav link on the home lands: a hash on a
 //     section id of the page (« Fonctionnement » → #fonctionnement), a path
 //     on a vox route; presence: a planted dead anchor in the nav is RED.
+//     VP 14/12: the meeting card's title is white and >= 4.5:1 against the
+//     darkest AND the lightest pixel of the photo + scrim behind it, at 390
+//     and 1280 (forced ultramarine RED); the solid cards' titles >= 4.5:1 on
+//     their card (the numbers title forced ultramarine RED).
 // Captures (only with --captures; task C adds the wizard's sample-agent
 // button and the editor's sample marker): the landing at 390 fr + he, hero and
 // scrolled; the he 390 + 320 footer; the wizard at 390 fr with the address
@@ -238,6 +242,66 @@ async function unplant(page: Page, id: string): Promise<void> {
   await page.evaluate((i) => document.getElementById(i)?.remove(), id);
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 }
+
+/** WCAG 4.5:1: body-size text (the meeting card's title is text, not a graphic). */
+const MIN_TEXT_RATIO = 4.5;
+type TextOverPhoto = { text: string; vsDarkest: number; vsLightest: number; worst: number; pixels: number };
+const fmtPhoto = (c: TextOverPhoto) => `vs darkest ${c.vsDarkest.toFixed(2)}:1, vs lightest ${c.vsLightest.toFixed(2)}:1, worst pixel ${c.worst.toFixed(2)}:1 (text ${c.text}; ${c.pixels} px)`;
+/**
+ * A text's computed colour against EVERY pixel behind it: its box scrolled to
+ * the middle, captured with the text made transparent (= the photo + the
+ * scrim), WCAG ratio against the darkest and the lightest pixel and the worst
+ * one (no percentile: VP wants the extremes). Needs installSrgb first.
+ */
+async function textOverPhotoContrast(page: Page, scratch: Page, selector: string): Promise<TextOverPhoto> {
+  const el = page.locator(selector).first();
+  await el.evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  // the photo behind it must be there (a lazy image not yet loaded would measure the frame's ground)
+  await waitUntil(`${selector}: the photo behind it loaded`, () =>
+    el.evaluate((e) => {
+      const img = e.closest("li, figure, section")?.querySelector("img");
+      return !!img && img.complete && img.naturalWidth > 0;
+    }),
+  );
+  const text = await el.evaluate((e) => (globalThis as unknown as { __srgb: (c: string) => string }).__srgb(getComputedStyle(e).color));
+  const box = await el.boundingBox();
+  assert.ok(box && box.width > 4 && box.height > 4, `${selector}: the text has a box`);
+  await el.evaluate((e) => (e as HTMLElement).style.setProperty("color", "transparent", "important"));
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const surface = await page.screenshot({ clip: box!, animations: "disabled", caret: "hide" });
+  await el.evaluate((e) => (e as HTMLElement).style.removeProperty("color"));
+  const r = await scratch.evaluate(
+    async ({ png, color }) => {
+      const img = new Image();
+      await new Promise((res, rej) => ((img.onload = res), (img.onerror = rej), (img.src = `data:image/png;base64,${png}`)));
+      const c = document.createElement("canvas");
+      c.width = img.width;
+      c.height = img.height;
+      const x = c.getContext("2d", { colorSpace: "srgb" })!;
+      x.drawImage(img, 0, 0);
+      const d = x.getImageData(0, 0, img.width, img.height).data;
+      const lin = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+      const lum = (r: number, g: number, b: number) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+      const [tr, tg, tb] = color.match(/[\d.]+/g)!.map(Number);
+      const lt = lum(tr, tg, tb);
+      const ratio = (l: number) => (Math.max(l, lt) + 0.05) / (Math.min(l, lt) + 0.05);
+      let dark = Infinity;
+      let light = -Infinity;
+      let worst = Infinity;
+      for (let i = 0; i < d.length; i += 4) {
+        const l = lum(d[i], d[i + 1], d[i + 2]);
+        dark = Math.min(dark, l);
+        light = Math.max(light, l);
+        worst = Math.min(worst, ratio(l));
+      }
+      return { vsDarkest: ratio(dark), vsLightest: ratio(light), worst, pixels: d.length / 4 };
+    },
+    { png: surface.toString("base64"), color: text },
+  );
+  return { ...r, text };
+}
+
 
 async function load(page: Page, url: string, what: string): Promise<void> {
   await until(`${what}: the page`, page.goto(url, { waitUntil: "load" }));
@@ -540,6 +604,16 @@ void runSuite(async () => {
       assert.equal(at390.animations, 0, "reduced motion: no animation on the vox home (the new loops do not start)");
       assert.deepEqual(at390.bubbles, [1, 1, 1], "reduced motion: the three bubbles are shown (the static frame)");
       ok(`vox /fr 390: try card borderless, radius ${at390.tryRadius} = --vx-radius-card; feature grid 1 column, photo card ${photo390} px; no animation, 3 bubbles shown`);
+      // VP 14/12 (A): the meeting card's title, WHITE on the ink scrim, >= 4.5:1 against every pixel behind it
+      await installSrgb(context, page);
+      const scratch = await context.newPage();
+      await scratch.goto("about:blank");
+      const TITLE = '[data-vx-feat="meeting"] .vx-feat__t';
+      const meeting390 = await textOverPhotoContrast(page, scratch, TITLE);
+      assert.equal(meeting390.text, "rgba(255, 255, 255, 1)", `390: the meeting card's title is white (got ${meeting390.text})`);
+      assert.ok(Math.min(meeting390.vsDarkest, meeting390.vsLightest, meeting390.worst) >= MIN_TEXT_RATIO, `390: the meeting card's title under ${MIN_TEXT_RATIO}:1: ${fmtPhoto(meeting390)}`);
+      ok(`vox /fr 390: the meeting card's title ${fmtPhoto(meeting390)} >= ${MIN_TEXT_RATIO}`);
+      await page.evaluate(() => scrollTo(0, 0));
       // presence: a border planted on the card → RED on the same sensor
       await plantRule(page, "planted-try-border", ".vx-try{border:2px solid currentColor !important}");
       const bordered = await homeShape(page);
@@ -559,6 +633,38 @@ void runSuite(async () => {
       assert.ok(Math.abs(two - (2 * one + at1280.gap)) <= 2, `1280: the photo card spans two columns (${two} px vs 2 × ${one} + ${at1280.gap})`);
       assert.equal(at1280.overflowX, false, "1280: no horizontal scroll");
       ok(`vox /fr 1280: feature grid 3 × 2, cards ${at1280.heights[0]} px, photo card ${two} px = two columns + the gap`);
+      // the solid cards' titles against their card's ground (the global h3 is ultramarine: the ultramarine card hid its own)
+      const solidTitles = () =>
+        page.evaluate(() =>
+          [...document.querySelectorAll<HTMLElement>(".vx-feat > [data-vx-card]:not(.vx-feat__card--photo)")].map((c) => {
+            const srgb = (globalThis as unknown as { __srgb: (x: string) => string }).__srgb;
+            const rgb = (x: string) => srgb(x).match(/[\d.]+/g)!.slice(0, 3).map(Number);
+            const lin = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+            const lum = ([r, g, b]: number[]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+            const a = lum(rgb(getComputedStyle(c.querySelector(".vx-feat__t")!).color));
+            const b = lum(rgb(getComputedStyle(c).backgroundColor));
+            return { card: c.dataset.vxFeat ?? "", ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) };
+          }),
+        );
+      const solid = await solidTitles();
+      assert.equal(solid.length, 4, "the four solid cards");
+      assert.deepEqual(solid.filter((x) => x.ratio < MIN_TEXT_RATIO).map((x) => `${x.card} ${x.ratio.toFixed(2)}:1`), [], "every solid card's title >= 4.5:1 on its card");
+      ok(`vox /fr 1280: the solid cards' titles on their grounds: ${solid.map((x) => `${x.card} ${x.ratio.toFixed(2)}:1`).join(", ")}`);
+      await plantRule(page, "planted-numbers-blue", '[data-vx-feat="numbers"] .vx-feat__t{color:var(--vx-accent) !important}');
+      const hidden = await solidTitles();
+      await unplant(page, "planted-numbers-blue");
+      assert.ok(hidden.find((x) => x.card === "numbers")!.ratio < MIN_TEXT_RATIO, "presence: an ultramarine title on the ultramarine card must be RED");
+      ok(`presence: the numbers card's title forced ultramarine → RED (${hidden.find((x) => x.card === "numbers")!.ratio.toFixed(2)}:1)`);
+      const meeting1280 = await textOverPhotoContrast(page, scratch, TITLE);
+      assert.ok(Math.min(meeting1280.vsDarkest, meeting1280.vsLightest, meeting1280.worst) >= MIN_TEXT_RATIO, `1280: the meeting card's title under ${MIN_TEXT_RATIO}:1: ${fmtPhoto(meeting1280)}`);
+      ok(`vox /fr 1280: the meeting card's title ${fmtPhoto(meeting1280)} >= ${MIN_TEXT_RATIO}`);
+      // presence: the title forced back to ultramarine → RED on the same sensor
+      await plantRule(page, "planted-title-blue", `${TITLE}{color:var(--vx-accent) !important}`);
+      const blue = await textOverPhotoContrast(page, scratch, TITLE);
+      await unplant(page, "planted-title-blue");
+      assert.ok(blue.worst < MIN_TEXT_RATIO, `presence: the ultramarine title must be RED, measured ${fmtPhoto(blue)}`);
+      ok(`presence: the meeting title forced ultramarine → RED (${fmtPhoto(blue)})`);
+      await page.evaluate(() => scrollTo(0, 0));
       // presence: a one-column grid planted at 1280 → RED
       await plantRule(page, "planted-one-column", ".vx-feat{grid-template-columns:minmax(0,1fr) !important}");
       const flat = await homeShape(page);
@@ -590,6 +696,7 @@ void runSuite(async () => {
       await page.evaluate(() => document.querySelector("[data-planted-nav]")?.remove());
       assert.deepEqual(planted, ["/fr#reunion"], "presence: a planted dead anchor in the nav must be seen");
       ok("vox /fr: sections in VP's order; every header nav link lands (« Fonctionnement » → #fonctionnement); presence: a planted dead anchor → RED");
+      await scratch.close();
     }
     await context.close();
     timing("settle pages");

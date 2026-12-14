@@ -4444,12 +4444,20 @@
     line-height: var(--vx-lh-body-sm);
     color: var(--vx-on-surface-muted);
   }
+  /* the ultramarine card's title: the global h3 is ultramarine (invisible on it) */
+  .vx-feat__card--accent .vx-feat__t {
+    color: var(--vx-on-accent);
+  }
   .vx-feat__card--accent .vx-feat__p {
     color: var(--vx-on-accent-muted);
   }
   .vx-feat__card--signal .vx-feat__p {
     color: var(--vx-on-signal);
   }
+  /* the meeting card: the title in white on the ink scrim, like the line
+     under it (VP 14/12: ultramarine on the dark photo failed contrast; the
+     browser suite 93 (g) measures it against the photo + scrim) */
+  .vx-feat__card--photo .vx-feat__t,
   .vx-feat__card--photo .vx-feat__p {
     color: var(--vx-on-inverse);
   }

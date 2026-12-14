@@ -384,6 +384,11 @@ async function main() {
     assert.match(wide, /grid-auto-rows: 300px;/, "900+: 300 px rows");
     assert.match(ruleOf(rules, ".vx-feat__card--photo", BP), /grid-column: span 2;/, "the photo card spans two columns");
     assert.doesNotMatch(ruleOf(rules, ".vx-feat__card--photo"), /grid-column/, "390: it spans one");
+    // VP 14/12 (A): the meeting card's title is white on the ink scrim (like its line), never the global ultramarine h3;
+    // the ultramarine card's title is white too (the browser suite 93 (g) measures both)
+    assert.match(ruleOf(rules, ".vx-feat__card--photo .vx-feat__t"), /color: var\(--vx-on-inverse\);/, "the meeting title: white on the scrim");
+    assert.match(ruleOf(rules, ".vx-feat__card--accent .vx-feat__t"), /color: var\(--vx-on-accent\);/, "the numbers title: white on ultramarine");
+    assert.equal(TOKENS["--vx-on-inverse"], "#ffffff");
     const card = ruleOf(rules, ".vx-feat__card");
     assert.match(card, /border-radius: var\(--vx-radius-media\);/, "feature cards: radius 28 (token)");
     assert.match(card, /box-shadow: var\(--vx-shadow-card\);/);
