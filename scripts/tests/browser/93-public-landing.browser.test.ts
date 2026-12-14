@@ -613,7 +613,7 @@ void runSuite(async () => {
     // Sensor: clear the address in-page (the native setter + an input event, as typing does), click,
     // read the field. Presence: a planted button that fills ANOTHER field (the name) is RED.
     {
-      const URL_FIELD = '[data-wizard] input[type="url"]';
+      const URL_FIELD = 'input[type="url"][id$="-url"]'; // the wizard's address field (the page's only URL input)
       const fillsSampleUrl = async (sel: string) => {
         await page.evaluate((f) => {
           const el = document.querySelector<HTMLInputElement>(f)!;
@@ -623,7 +623,12 @@ void runSuite(async () => {
         await page.locator(sel).click();
         return page.locator(URL_FIELD).inputValue();
       };
-      assert.equal(await page.locator(URL_FIELD).count(), 1, "vox wizard: one address field");
+      const urlFields = await page.evaluate(() => ({
+        wizards: document.querySelectorAll("[data-wizard]").length,
+        inWizard: document.querySelectorAll('[data-wizard] input[type="url"]').length,
+        anywhere: [...document.querySelectorAll('input[type="url"]')].map((e) => `${e.id}|${e.closest("[data-wizard]") ? "in" : "out"}`),
+      }));
+      assert.equal(await page.locator(URL_FIELD).count(), 1, `vox wizard: one address field (${JSON.stringify(urlFields)})`);
       const real = await fillsSampleUrl("[data-sample-agent-use]");
       assert.equal(real, SAMPLE_AGENT_URL, `« Utiliser l'agent d'exemple » must fill the address with SAMPLE_AGENT_URL, got « ${real} »`);
       ok("vox wizard 390: « Utiliser l'agent d'exemple » fills the address with SAMPLE_AGENT_URL");
