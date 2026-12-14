@@ -147,4 +147,75 @@ assert.equal(slotBypass(F(`import { Wordmark, SkipLink } from "./Shell";`)).leng
 assert.throws(() => assert.ok(contrast("#8c8eb6", "#f1f1ec") >= 4.5), "contrast check fails a weak pair");
 assert.ok(Math.abs(contrast("#ffffff", "#000000") - 21) < 1e-9);
 
+// ── 6. Direction C (VP 13/12): control boundaries and the primary hover ────
+// WCAG 1.4.11: a control's RESTING boundary is ≥ 3:1 against every ground it
+// sits on (a white card, the #f6f6f2 page, the #f1f1ec inset), computed from
+// the :root tokens (composite tokens followed: --vx-border-field → its colour).
+/** A token's colour (#hex or rgba()), following var() and composite tokens to their last colour. */
+function tokenColour(name: string, seen = new Set<string>()): string | null {
+  const v = root[name];
+  if (!v || seen.has(name)) return null;
+  seen.add(name);
+  if (/^#[0-9a-f]{6}$/i.test(v) || /^rgba?\(/.test(v)) return v;
+  for (const m of [...v.matchAll(/var\((--vx-[a-z0-9-]+)\)/g)].reverse()) {
+    const c = tokenColour(m[1], seen);
+    if (c) return c;
+  }
+  return null;
+}
+/** The colour a rule's boundary declaration is drawn in (box-shadow: its first layer). */
+function boundaryColour(sheet: string, sel: string, prop: "border" | "box-shadow"): string | null {
+  const src = sheet.replace(/\/\*[\s\S]*?\*\//g, "");
+  const at = src.search(new RegExp(`(^|[\\s}])${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+")} \\{`));
+  if (at < 0) return null;
+  const body = src.slice(src.indexOf("{", at) + 1, src.indexOf("}", at));
+  const decl = body.match(new RegExp(`(?:^|[;\\s])${prop}:\\s*([^;]+);`));
+  if (!decl) return null;
+  const layer = prop === "box-shadow" ? decl[1].split(",")[0] : decl[1];
+  for (const m of [...layer.matchAll(/var\((--vx-[a-z0-9-]+)\)/g)].reverse()) {
+    const c = tokenColour(m[1]);
+    if (c) return c;
+  }
+  return null;
+}
+const CONTROLS: [string, string, "border" | "box-shadow"][] = [
+  ["field / select", ".vx-input, .vx-select select", "border"],
+  ["secondary (white) pill button", ".vx-btn--secondary", "box-shadow"],
+  ["choice row", ".vx-voices__row", "border"],
+  ["switch track", ".vx-switch__track", "box-shadow"],
+  ["copy value", ".vx-copy__value", "border"],
+  ["style scale stop", ".vx-acct-scale__dot", "border"],
+];
+const GROUNDS = ["--vx-surface-raised", "--vx-surface", "--vx-surface-inset"];
+assert.equal(root["--vx-surface-inset"], "#f1f1ec", "the inset tint");
+function boundaryOffenders(sheet: string): string[] {
+  const out: string[] = [];
+  for (const [name, sel, prop] of CONTROLS) {
+    const c = boundaryColour(sheet, sel, prop);
+    if (!c) {
+      out.push(`${name}: no boundary colour found`);
+      continue;
+    }
+    for (const g of GROUNDS) {
+      const r = contrast(c, root[g]);
+      if (r < 3) out.push(`${name}: ${c} on ${g} = ${r.toFixed(2)}`);
+    }
+  }
+  return out;
+}
+assert.deepEqual(boundaryOffenders(css), [], "every control's resting boundary ≥ 3:1 on white, page and inset");
+for (const [from, to] of [
+  ["border: var(--vx-border-mark) solid var(--vx-line-strong);\n    border-radius: var(--vx-radius-row);", "border: var(--vx-border-mark) solid var(--vx-line);\n    border-radius: var(--vx-radius-row);"],
+  ["box-shadow:\n      var(--vx-ring-mark) var(--vx-line-strong),\n      var(--vx-shadow-rest);", "box-shadow:\n      var(--vx-ring-mark) var(--vx-line),\n      var(--vx-shadow-rest);"],
+]) {
+  assert.ok(css.includes(from), "the mutant applies");
+  assert.ok(boundaryOffenders(css.replace(from, to)).length > 0, `boundary mutant caught: ${to.split("\n")[0]}`);
+}
+// The primary button's hover: a darker ultramarine, white text kept ≥ 4.5 (12.59).
+assert.equal(root["--vx-accent-hover"], "#1418a0");
+assert.notEqual(root["--vx-accent-hover"], root["--vx-accent"], "a visible change on hover");
+assert.ok(contrast(root["--vx-on-accent"], root["--vx-accent-hover"]) >= 4.5, "white on the hover ultramarine ≥ 4.5");
+assert.equal(contrast(root["--vx-on-accent"], root["--vx-accent-hover"]).toFixed(2), "12.59");
+assert.match(css, /\.vx-btn--primary:hover \{\s*background: var\(--vx-accent-hover\);\s*box-shadow: var\(--vx-shadow-primary-hover\);/);
+
 console.log("vox-tokens: all assertions passed");

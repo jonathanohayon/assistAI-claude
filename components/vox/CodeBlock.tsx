@@ -1,5 +1,5 @@
 // CodeBlock (C3 .code-h + .code): a mono header (label, meta at the inline
-// end) over an ultramarine block. Code never wraps: it scrolls inside its own
+// end, drawn as a pill) over a rounded ultramarine block (direction C). Code never wraps: it scrolls inside its own
 // box (focusable, so the keyboard can scroll it too) and is always LTR.
 // CodeToken colours a span: comment = lilac, string = signal (both pass on
 // ultramarine: 7.62 and 7.37).

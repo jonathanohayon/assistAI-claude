@@ -92,6 +92,55 @@ export function readMotionTokens(get: (name: string) => string): MotionTokens | 
   return out as MotionTokens;
 }
 
+// ── Direction C (13/12): hover lifts and the drawn check ────────────────────
+/**
+ * The lift tokens, read APART from MOTION_TOKENS: a missing one drops the
+ * hover lifts only, never the J2 motion. Durations through parseMs (the
+ * shipped CSS is minified), distances as written ("2px").
+ */
+export const LIFT_TOKENS = {
+  hover: "--vx-motion-hover",
+  sm: "--vx-lift-sm",
+  card: "--vx-lift-card",
+  ease: "--vx-motion-ease",
+} as const;
+
+export type LiftTokens = { hover: number; sm: string; card: string; ease: string };
+
+export function readLiftTokens(get: (name: string) => string): LiftTokens | null {
+  const hover = parseMs(get(LIFT_TOKENS.hover) ?? "");
+  if (hover === null || !(hover > 0)) return null;
+  const sm = (get(LIFT_TOKENS.sm) ?? "").trim();
+  const card = (get(LIFT_TOKENS.card) ?? "").trim();
+  const ease = (get(LIFT_TOKENS.ease) ?? "").trim();
+  if (!sm || !card || !ease) return null;
+  return { hover, sm, card, ease };
+}
+
+/**
+ * What lifts on hover, and by which token. Attribute selectors over the
+ * kit's classes (no markup hook to add): the first list wins, so a button
+ * inside a lifting card lifts alone. The ghost button (a text link) and
+ * panels (they hold forms) never lift.
+ */
+export const LIFT_TARGETS: readonly { sel: string; size: "sm" | "card" }[] = [
+  {
+    sel: '[class~="vx-btn--primary"],[class~="vx-btn--secondary"],[class~="vx-btn--signal"],[class~="vx-btn--danger"],[class~="vx-voices__row"]',
+    size: "sm",
+  },
+  { sel: '[class~="vx-agent"]', size: "card" },
+];
+
+/** A hover lift by `d` (a length token's value), up or back down. */
+export function liftFrames(d: string, way: "up" | "down"): Frame[] {
+  const lifted = { transform: `translateY(calc(-1 * ${d}))` };
+  const rest = { transform: "translateY(0)" };
+  return way === "up" ? [rest, lifted] : [lifted, rest];
+}
+
+/** A check glyph drawing itself (its path has pathLength 1). */
+export const CHECK_DRAW: Frame[] = [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }];
+
 // ── Entry reveals (headings line by line, blocks, hairlines, code lines) ────
 export type RevealStep = { index: number; delay: number; duration: number };
 

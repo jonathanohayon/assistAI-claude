@@ -30,6 +30,7 @@ import { formatPhone } from "@/lib/format-phone";
 
 import { Button, TextLink } from "./Button";
 import { ClaimNotice } from "./ClaimNotice";
+import { DrawnCheck } from "./DrawnCheck";
 import { InfoTip, type VoxAgentTips } from "./InfoTip";
 import { Input, Select } from "./Field";
 import type { VoxLocale } from "./locales";
@@ -95,6 +96,13 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
     }
     heading.current?.focus();
   }, [w.step]);
+  // Direction C: a check that appears AFTER the first paint draws itself
+  // (DrawnCheck); the ones in the server HTML stay still. Child effects run
+  // first, so on the first commit the checks see `settled` still off.
+  const settled = useRef(false);
+  useEffect(() => {
+    settled.current = true;
+  }, []);
 
   const ports = t("account.wizard.details.ports", { first: String(allowedPorts[0]), second: String(allowedPorts[1] ?? allowedPorts[0]) });
   const index = WIZARD_STEPS.indexOf(w.step);
@@ -394,9 +402,9 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
             const pending = behind && !done;
             return (
               <li key={s} aria-current={i === index ? "step" : undefined} data-done={done ? "" : undefined} data-pending={pending ? "" : undefined}>
-                {/* A done step: the check glyph (success = ultramarine + a check, never green). */}
+                {/* A done step: the drawn check glyph (success = ultramarine + a check, never green). */}
                 <span className="vx-wizard__k" aria-hidden="true">
-                  {done ? "✓" : i + 1}
+                  {done ? <DrawnCheck armed={settled} /> : i + 1}
                 </span>
                 <span>
                   {stepTitle(s)}

@@ -66,7 +66,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import type { Page } from "playwright-core";
+import type { Locator, Page } from "playwright-core";
 
 import { installSrgb } from "./focus-measure";
 import { fmt, wordmarkContrast } from "./wordmark-measure";
@@ -310,6 +310,26 @@ async function tabScrollTrace(page: Page, what: string) {
   const r = await stopHeaderTrace(page);
   assert.ok(r.firstScrolledT !== null, `${what}: the Tab walk never scrolled the page`);
   return { ...r, presses };
+}
+
+
+/** Keyboard focus on `target` (Shift+Tab, Tab; else Tab, Shift+Tab), so it matches :focus-visible; centred for the capture. */
+async function focusByKeyboard(page: Page, target: Locator, what: string): Promise<void> {
+  await target.scrollIntoViewIfNeeded();
+  const isVisible = () => target.evaluate((e) => document.activeElement === e && e.matches(":focus-visible"));
+  await target.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  // The element BEFORE may be an « i » whose note opens on focus (Tab then enters the note): come back the other way.
+  if (!(await isVisible())) {
+    await page.keyboard.press("Escape");
+    await target.focus();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+  }
+  const ok = await isVisible();
+  assert.ok(ok, `${what}: keyboard focus (:focus-visible) for the capture`);
+  await target.evaluate((e) => e.scrollIntoView({ block: "center" }));
 }
 
 void runSuite(async () => {
@@ -904,6 +924,10 @@ void runSuite(async () => {
         await load(page, `${VOX}/${l}/compte/agents/nouveau`, `vox wizard ${l} ${w}`);
         await page.locator('[data-infotip-button="address"]').click();
         await captureForReview(page, `vp${w}-${l}-vox-wizard-address-note`);
+        // VP: the focus ring over the NEW pill shadows. Keyboard focus (Shift+Tab, Tab) so :focus-visible holds.
+        await page.keyboard.press("Escape");
+        await focusByKeyboard(page, page.locator(".vx-btn--primary[data-next=\"details\"]"), `vox wizard ${l} ${w}: the primary pill`);
+        await captureForReview(page, `vp${w}-${l}-vox-focus-primary-pill`);
         await load(page, `${VOX}/${l}/aide/demarrer`, `vox /aide/demarrer ${l} ${w}`);
         await captureForReview(page, `vp${w}-${l}-vox-demarrer`, { fullPage: true }); // the whole page: both paths + « Le test échoue ? »
         await context.close();
@@ -918,9 +942,11 @@ void runSuite(async () => {
         assert.ok(firstAgent, `captures ${l} ${w}: the seeded vox account lists its mock agent (fixtures/seed.sql browser-29)`);
         await load(ed.page, `${VOX}${firstAgent}`, `vox editor ${l} ${w}`);
         await captureForReview(ed.page, `vp${w}-${l}-vox-editor`);
+        await focusByKeyboard(ed.page, ed.page.getByRole("button", { name: /^(Générer un secret|Generate a secret)$/ }).first(), `vox editor ${l} ${w}: « Générer un secret »`);
+        await captureForReview(ed.page, `vp${w}-${l}-vox-focus-secondary-pill`);
         await ed.context.close();
       }
-    ok("captures: task A's review set (wizard note open, editor, /aide/demarrer) × fr + en × 390 + 1280");
+    ok("captures: task A's review set (wizard note open, editor, /aide/demarrer) + the focus ring on the primary and secondary pills × fr + en × 390 + 1280");
     timing("task A review captures");
   }
 });

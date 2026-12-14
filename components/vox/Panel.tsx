@@ -1,5 +1,5 @@
-// Panel (C2 .panel structure, C3 look): a paper panel, 3 px ultramarine top
-// rule, 1 px ultramarine sides; a head (title, meta, actions at the inline
+// Panel (C2 .panel structure): the kit's card (direction C, 13/12): white,
+// radius 24, a soft shadow, no border; a head (title, meta, actions at the inline
 // end) and key/value rows (stacked under 900 px, 168 px key column above).
 import { useId, type ReactNode } from "react";
 

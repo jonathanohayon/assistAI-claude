@@ -28,13 +28,15 @@
    v1 hex values are kept, so this sheet renders exactly as v1. */
 :root {
   /* 1.1 surfaces and the text set on them */
-  --vx-surface: #f1f1ec; /* v1 paper: the page */
+  --vx-surface: #f6f6f2; /* the page (direction C, 13/12; v1 paper #f1f1ec is now the inset tint) */
   --vx-surface-raised: #ffffff; /* v1 white: fields, cards, dialogs, menus */
+  --vx-surface-inset: #f1f1ec; /* v1 paper: a read-only value inside a card */
   --vx-on-surface: #0c0f5c; /* v1 ink: text on surface and raised */
   --vx-on-surface-muted: #3a3d8a; /* v1 ink-2 */
   --vx-on-surface-disabled: #8c8eb6;
   /* 1.2 accent (headings, links, primary action, rules) */
   --vx-accent: #1a1fc2; /* v1 ultramarine */
+  --vx-accent-hover: #1418a0; /* a darker ultramarine: the primary button's hover (white on it 12.59) */
   --vx-on-accent: #ffffff;
   --vx-on-accent-muted: #d8daff; /* v1 lilac */
   /* 1.3 inverse ground (dark band, hover of a filled button, switch on) */
@@ -151,9 +153,15 @@
   --vx-gutter: 16px;
   --vx-gap: 16px;
   --vx-content-max: 1232px;
-  /* 4 radii, rules, rings, shadows */
-  --vx-radius: 0;
-  --vx-radius-dot: 50%;
+  /* 4 radii, rules, rings, shadows. Direction C (Jonathan, 13/12): rounded
+     shapes and soft shadows; every border-radius and box-shadow of the vox
+     CSS goes through these (test-enforced, scripts/tests/vox-kit.test.ts). */
+  --vx-radius-field: 14px; /* inputs, selects, read-only values */
+  --vx-radius-row: 16px; /* choice rows, chips, the current account tab, code inside a card */
+  --vx-radius-card: 24px; /* cards, panels, dialogs, code blocks */
+  --vx-radius-media: 28px; /* hero media, feature cards */
+  --vx-radius-pill: 999px; /* buttons, badges, switch tracks */
+  --vx-radius-dot: 50%; /* dots, knobs, step markers */
   --vx-border-hair-w: 1px;
   --vx-border-mark: 1.5px;
   --vx-border-heavy-w: 3px;
@@ -166,8 +174,21 @@
   --vx-ring-hair: inset 0 0 0 var(--vx-border-hair-w);
   --vx-ring-dot-gap: inset 0 0 0 2.5px; /* the radio specimen's dot inside its ring */
   --vx-halo-hair: 0 0 0 var(--vx-border-hair-w);
+  --vx-halo-step: 0 0 0 4px; /* the current wizard step's ring, completed by a colour */
   --vx-caret: 5px; /* the select caret (a border triangle) */
-  --vx-shadow: none;
+  /* soft shadows (ink or ultramarine, low alpha): rest, then the deeper hover */
+  --vx-shadow-rest: 0 6px 16px rgba(12, 15, 92, 0.08);
+  --vx-shadow-rest-hover: 0 12px 24px rgba(12, 15, 92, 0.12);
+  --vx-shadow-card: 0 24px 60px rgba(12, 15, 92, 0.1);
+  --vx-shadow-card-hover: 0 32px 70px rgba(12, 15, 92, 0.16);
+  --vx-shadow-primary: 0 10px 24px rgba(26, 31, 194, 0.28);
+  --vx-shadow-primary-hover: 0 16px 32px rgba(26, 31, 194, 0.36);
+  --vx-shadow-primary-active: 0 6px 14px rgba(26, 31, 194, 0.28);
+  --vx-shadow-on-accent: 0 10px 24px rgba(12, 15, 92, 0.3);
+  --vx-shadow-on-accent-hover: 0 16px 32px rgba(12, 15, 92, 0.38);
+  --vx-shadow-row-hover: 0 10px 24px rgba(12, 15, 92, 0.1);
+  --vx-shadow-row-on: 0 12px 28px rgba(12, 15, 92, 0.18);
+  --vx-shadow-field-hover: 0 0 0 4px rgba(26, 31, 194, 0.08); /* the soft ring: :hover only, never focus */
   /* 4.1 component-owned: LimitRule (components/vox/LimitRule.tsx) */
   --vx-rule-mark-w: 2px;
   /* 4.2 component-owned: the landing's photos (J1, components/vox/Photo.tsx,
@@ -201,6 +222,11 @@
   --vx-motion-ease: cubic-bezier(0.2, 0, 0, 1);
   --vx-motion-ease-in-out: cubic-bezier(0.5, 0, 0.2, 1);
   --vx-motion-rise: 0.5em; /* how far a revealed line rises */
+  /* direction C hover lifts (components/vox/motion/engine.ts startVoxHover):
+     read apart from the J2 set, so a missing one only drops the lifts */
+  --vx-motion-hover: 200ms; /* a hover lift, one way */
+  --vx-lift-sm: 2px; /* buttons, choice rows */
+  --vx-lift-card: 4px; /* a card that is a link */
   --vx-motion-pop: 160ms; /* a small note opening (InfoTip): short, it answers a press */
   --vx-progress-h: 3px; /* the scroll progress rule */
   /* the signal path's pulse (J2, VP note: visible on a phone): a short bright
@@ -621,16 +647,18 @@
     text-underline-offset: var(--vx-underline-offset);
   }
 
-  /* button (C3 .btn, .btn.sm raised to 44, .btn.y) */
+  /* button (C3 .btn, .btn.sm raised to 44, .btn.y). Direction C: a pill on a
+     soft shadow; the hover lift (2 px) is the motion engine's
+     (startVoxHover), the CSS only deepens the shadow. */
   .vx-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
     min-height: 48px;
-    padding: 12px 22px;
+    padding: 12px 24px;
     border: 0;
-    border-radius: var(--vx-radius);
+    border-radius: var(--vx-radius-pill);
     font: var(--vx-weight-semibold) var(--vx-text-ui)/var(--vx-lh-ui) var(--vx-font-text);
     text-decoration: none;
     cursor: pointer;
@@ -638,36 +666,53 @@
   }
   .vx-btn--sm {
     min-height: var(--vx-hit);
-    padding: 9px 16px;
+    padding: 9px 18px;
     font-size: var(--vx-text-body-sm);
   }
   .vx-btn--primary {
     background: var(--vx-accent);
     color: var(--vx-on-accent);
+    box-shadow: var(--vx-shadow-primary);
   }
   .vx-btn--primary:hover {
-    background: var(--vx-inverse);
+    background: var(--vx-accent-hover);
+    box-shadow: var(--vx-shadow-primary-hover);
+  }
+  .vx-btn--primary:active {
+    box-shadow: var(--vx-shadow-primary-active);
   }
   /* V6: destructive confirm only (white on red 5.38, sheet 1.4). */
   .vx-btn--danger {
     background: var(--vx-danger);
     color: var(--vx-on-danger);
+    box-shadow: var(--vx-shadow-rest);
   }
   .vx-btn--danger:hover {
-    background: var(--vx-inverse);
+    box-shadow: var(--vx-shadow-rest-hover);
   }
+  /* a white pill, an ultramarine edge (WCAG 1.4.11: a control's resting
+     boundary is >= 3:1 on its ground; drawn as a ring: no layout shift) */
   .vx-btn--secondary {
-    background: transparent;
+    background: var(--vx-surface-raised);
     color: var(--vx-accent);
-    box-shadow: var(--vx-ring-mark) var(--vx-accent);
+    box-shadow:
+      var(--vx-ring-mark) var(--vx-line-strong),
+      var(--vx-shadow-rest);
   }
   .vx-btn--secondary:hover {
-    background: var(--vx-surface-raised);
-    color: var(--vx-on-surface);
+    box-shadow:
+      var(--vx-ring-mark) var(--vx-line-strong),
+      var(--vx-shadow-rest-hover);
+  }
+  /* The kit's buttons carry a shadow at rest, and this layer outranks the
+     base :focus-visible rule: the same focus ring (sheet 1.5) is set again
+     here, unchanged, per ground. */
+  .vx-btn:focus-visible {
+    box-shadow: 0 0 0 var(--vx-focus-w) var(--vx-focus-ring);
   }
   .vx-btn--secondary:focus-visible {
     box-shadow:
-      var(--vx-ring-mark) var(--vx-accent),
+      var(--vx-ring-mark) var(--vx-line-strong),
       0 0 0 var(--vx-focus-w) var(--vx-focus-ring);
   }
   .vx-btn--ghost {
@@ -685,15 +730,18 @@
   [data-ground="inverse"] .vx-btn--ghost:hover {
     text-decoration-color: var(--vx-signal);
   }
+  /* on ultramarine (or ink): the yellow pill */
   .vx-btn--signal {
     background: var(--vx-signal);
     color: var(--vx-on-signal);
+    box-shadow: var(--vx-shadow-on-accent);
   }
   .vx-btn--signal:hover {
-    background: var(--vx-surface-raised);
+    box-shadow: var(--vx-shadow-on-accent-hover);
   }
   [data-ground="accent"] .vx-btn--secondary,
   [data-ground="inverse"] .vx-btn--secondary {
+    background: transparent;
     color: var(--vx-on-ground);
     box-shadow: var(--vx-ring-mark) var(--vx-on-ground);
   }
@@ -701,6 +749,13 @@
   [data-ground="inverse"] .vx-btn--secondary:hover {
     background: var(--vx-surface-raised);
     color: var(--vx-on-surface);
+  }
+  [data-ground="accent"] .vx-btn:focus-visible,
+  [data-ground="inverse"] .vx-btn:focus-visible {
+    box-shadow: 0 0 0 var(--vx-focus-w) var(--vx-focus-outline);
+  }
+  [data-ground="signal"] .vx-btn:focus-visible {
+    box-shadow: none;
   }
   .vx-btn:disabled,
   .vx-btn[aria-disabled="true"] {
@@ -759,8 +814,16 @@
     background: var(--vx-surface-raised);
     color: var(--vx-on-surface);
     border: var(--vx-border-field);
-    border-radius: var(--vx-radius);
+    border-radius: var(--vx-radius-field);
     font: var(--vx-weight-regular) var(--vx-text-body)/var(--vx-lh-snug) var(--vx-font-text);
+  }
+  /* Direction C: hover = the ultramarine border + a soft 4 px ring. Focus is
+     the base :focus-visible ring ALONE (sheet 1.5, unchanged): the soft ring
+     never shows on a focused field. */
+  .vx-input:hover:not(:focus-visible):not(:disabled):not([aria-invalid="true"]),
+  .vx-select select:hover:not(:focus-visible):not(:disabled):not([aria-invalid="true"]) {
+    border-color: var(--vx-accent);
+    box-shadow: var(--vx-shadow-field-hover);
   }
   .vx-input--mono {
     font-family: var(--vx-font-mono);
@@ -906,7 +969,7 @@
   }
 
   /* [space: kit] */
-  /* switch (C2 .switch: square track, round knob) */
+  /* switch (C2 .switch; direction C: a pill track, round knob) */
   .vx-switch {
     display: inline-flex;
     align-items: center;
@@ -925,7 +988,7 @@
     flex: none;
     width: 38px;
     height: 22px;
-    border-radius: var(--vx-radius);
+    border-radius: var(--vx-radius-pill);
     background: transparent;
     box-shadow: var(--vx-ring-mark) var(--vx-on-surface-muted);
   }
@@ -966,7 +1029,7 @@
     background: var(--vx-on-surface-disabled);
   }
 
-  /* pill (sheet 1.6; square, round dot, shape per state) */
+  /* pill (sheet 1.6; direction C: a rounded badge, round dot, shape per state) */
   .vx-pill {
     display: inline-flex;
     align-items: center;
@@ -974,7 +1037,7 @@
     height: 24px;
     padding: 0 9px;
     border: var(--vx-border-mark) solid var(--vx-on-surface);
-    border-radius: var(--vx-radius);
+    border-radius: var(--vx-radius-pill);
     font: var(--vx-weight-medium) var(--vx-text-meta)/var(--vx-lh-tight) var(--vx-font-mono);
     white-space: nowrap;
     color: var(--vx-on-surface);
@@ -1017,20 +1080,21 @@
     color: var(--vx-on-surface-muted);
   }
 
-  /* panel (v1 decision 11: paper panel, white fields) */
+  /* panel = the kit's card (direction C, 13/12): white, rounded, a soft
+     shadow, no border (the shadow carries the edge). A panel holds a form,
+     never one action: it does not lift on hover. */
   .vx-panel {
-    background: var(--vx-surface);
-    border-block-start: var(--vx-border-heavy);
-    border-inline: var(--vx-border-field);
-    border-block-end: var(--vx-border-field);
+    background: var(--vx-surface-raised);
+    border-radius: var(--vx-radius-card);
+    box-shadow: var(--vx-shadow-card);
   }
   .vx-panel__head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px 14px;
-    padding: 11px 14px;
-    border-block-end: var(--vx-border-field);
+    padding: 14px 18px;
+    border-block-end: var(--vx-border-hair);
     font-family: var(--vx-font-mono);
     font-size: var(--vx-text-data);
     color: var(--vx-on-surface-muted);
@@ -1051,7 +1115,7 @@
   .vx-panel__row {
     display: grid;
     gap: 6px;
-    padding: 11px 14px;
+    padding: 12px 18px;
   }
   .vx-panel__row + .vx-panel__row {
     border-block-start: var(--vx-border-hair);
@@ -1076,7 +1140,7 @@
     .vx-panel__row {
       grid-template-columns: 168px minmax(0, 1fr);
       gap: 18px;
-      padding-inline: 18px;
+      padding-inline: 24px;
     }
   }
 
@@ -1233,10 +1297,20 @@
     font-size: var(--vx-text-meta);
     color: var(--vx-on-surface-muted);
     padding-block: 8px;
-    border-block-start: var(--vx-border-heavy);
   }
+  /* the method / status beside the label (POST, HTTP 200…): a pill */
+  .vx-code-h > span + span {
+    padding: 2px 10px;
+    border-radius: var(--vx-radius-pill);
+    background: var(--vx-surface-raised);
+    color: var(--vx-accent);
+    font-weight: var(--vx-weight-semibold);
+    box-shadow: var(--vx-ring-hair) var(--vx-line);
+  }
+  /* direction C: radius 24; 16 inside a card (panel) */
   .vx-code {
     margin: 0;
+    border-radius: var(--vx-radius-card);
     background: var(--vx-accent);
     color: var(--vx-on-accent);
     padding: 14px 14px 16px;
@@ -1255,6 +1329,9 @@
   }
   .vx-code__s {
     color: var(--vx-signal);
+  }
+  .vx-panel .vx-code {
+    border-radius: var(--vx-radius-row);
   }
   @media (min-width: 56.25rem) {
     .vx-code {
@@ -1276,8 +1353,9 @@
     align-items: center;
     min-height: var(--vx-hit);
     padding: 9px 12px;
-    background: var(--vx-surface-raised);
+    background: var(--vx-surface-inset);
     border: var(--vx-border-field);
+    border-radius: var(--vx-radius-field);
     font-family: var(--vx-font-mono);
     font-size: var(--vx-text-data);
     white-space: nowrap;
@@ -1290,15 +1368,15 @@
     min-height: 1.4em;
   }
 
-  /* dialog (native <dialog>; square, flat) */
+  /* dialog (native <dialog>; direction C: the kit's card, raised on its shadow) */
   .vx-dialog {
     width: min(34rem, calc(100vw - 2 * var(--vx-gutter)));
     max-height: calc(100vh - 2 * var(--vx-gutter));
     margin: auto;
     padding: 0;
-    border: var(--vx-border-field);
-    border-block-start: var(--vx-border-heavy);
-    border-radius: var(--vx-radius);
+    border: 0;
+    border-radius: var(--vx-radius-card);
+    box-shadow: var(--vx-shadow-card);
     background: var(--vx-surface-raised);
     color: var(--vx-on-surface);
   }
@@ -2249,23 +2327,25 @@
   .vx-accnav {
     margin-block-end: 24px;
   }
+  /* Direction C: no heavy rule; the current tab is a white rounded row on a
+     soft shadow (shape + weight, never colour alone). */
   .vx-accnav ul {
     display: flex;
     flex-wrap: wrap;
-    gap: 0 24px;
+    gap: 4px 8px;
     margin: 0;
     padding: 0;
     list-style: none;
-    border-block-end: var(--vx-border-hair);
   }
   .vx-accnav a {
     display: inline-flex;
     align-items: center;
     min-height: var(--vx-hit);
+    padding-inline: 14px;
+    border-radius: var(--vx-radius-row);
     font-weight: var(--vx-weight-semibold);
     color: var(--vx-on-surface-muted);
     text-decoration: none;
-    border-block-end: var(--vx-border-heavy-w) solid transparent;
   }
   .vx-accnav a:hover {
     color: var(--vx-on-surface);
@@ -2274,8 +2354,13 @@
     text-underline-offset: var(--vx-underline-offset);
   }
   .vx-accnav a[aria-current="page"] {
-    color: var(--vx-on-surface);
-    border-block-end-color: var(--vx-accent);
+    color: var(--vx-accent);
+    font-weight: var(--vx-weight-bold);
+    background: var(--vx-surface-raised);
+    box-shadow: var(--vx-shadow-rest);
+  }
+  .vx-accnav a[aria-current="page"]:hover {
+    text-decoration: none;
   }
   /* V9: four tabs on a phone (390 px wrapped « Paramètres » to a 2nd line):
      a 2×2 grid under 28rem, every tab a full 44 px target, the rule kept. */
@@ -2283,18 +2368,17 @@
     .vx-accnav ul {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 0 16px;
+      gap: 4px 8px;
     }
   }
-  /* Documentation: the account nav's link to the help, after the sections
-     (never aria-current: it leaves the customer space). */
-  .vx-accnav__docs a {
-    color: var(--vx-accent);
-  }
+  /* Documentation: the account nav's link to the help, after the sections,
+     styled as any non-current row (direction C) and never aria-current: it
+     leaves the customer space. */
   /* InfoTip (components/vox/InfoTip.tsx): an « i » button beside a label and
      its note (position: fixed, placed in JS inside the viewport). No
      animation, no transform: reduced-motion safe by construction. The focus
-     sign is the base :focus-visible (nothing overridden here). */
+     sign is the base :focus-visible (nothing overridden here); the note is a
+     data-ground="inverse" ground, so the base rule swaps the pair on ink. */
   .vx-infotip {
     display: inline-block;
     vertical-align: middle;
@@ -2336,10 +2420,14 @@
     box-sizing: border-box;
     width: 22rem;
     padding: var(--vx-space-3) var(--vx-space-4);
-    background: var(--vx-surface-raised);
-    color: var(--vx-on-surface);
-    border: var(--vx-border-hair);
-    border-block-start: var(--vx-border-heavy-w) solid var(--vx-accent);
+    /* Direction C: an ink panel (data-ground="inverse": white on ink, 16.96:1),
+       borderless, radius 24 (the spec's 20 is off the scale: the card step,
+       as a floating panel), the card's soft shadow. */
+    background: var(--vx-ground);
+    color: var(--vx-on-ground);
+    border: 0;
+    border-radius: var(--vx-radius-card);
+    box-shadow: var(--vx-shadow-card);
     font-family: var(--vx-font-text);
     font-size: var(--vx-text-body-sm);
     font-weight: var(--vx-weight-regular);
@@ -2370,14 +2458,21 @@
       min-width: var(--vx-hit);
       min-height: var(--vx-hit);
       margin-block: calc(-1 * var(--vx-space-3)) 0;
-      margin-inline: var(--vx-space-2) calc(-1 * var(--vx-space-4));
+      /* Its WORD sits at the note's own inline inset (the title's, --vx-space-4): only the button's
+         own padding (--vx-space-3) reaches past it, so the 44 px target never touches the edge (VP 13/12). */
+      margin-inline: var(--vx-space-2) calc(-1 * var(--vx-space-3));
       padding: 0 var(--vx-space-3);
       border: 0;
-      background: var(--vx-surface-raised);
-      color: var(--vx-accent);
+      background: var(--vx-ground);
+      color: var(--vx-on-ground);
       font: inherit;
       font-weight: var(--vx-weight-semibold);
       cursor: pointer;
+    }
+    /* The « i » button: a full 44 px target on touch (28 px with a fine pointer). */
+    .vx-infotip__btn {
+      width: var(--vx-hit);
+      height: var(--vx-hit);
     }
   }
   .vx-infotip__title {
@@ -2391,8 +2486,12 @@
     margin: var(--vx-space-3) 0 0;
     padding: var(--vx-space-2) var(--vx-space-3);
     overflow-x: auto;
-    background: var(--vx-surface);
-    border: var(--vx-border-hair);
+    /* on the ink note: the note's white text (16.96:1), a decorative light hairline, the
+       code-inside-a-card radius */
+    background: transparent;
+    color: var(--vx-on-ground);
+    border: var(--vx-border-hair-w) solid var(--vx-line-on-accent);
+    border-radius: var(--vx-radius-row);
     font-family: var(--vx-font-mono);
     font-size: var(--vx-text-meta);
     line-height: var(--vx-lh-code);
@@ -2755,18 +2854,24 @@
     padding: 0;
     list-style: none;
   }
+  /* an agent = the kit's card (direction C): white, radius 24, soft shadow, no
+     border; it leads to the agent's page, so it lifts on hover (4 px, the
+     motion engine's startVoxHover). An unfinished setup keeps its own shape:
+     a dashed edge (never colour alone). */
   .vx-agent {
     display: grid;
     align-content: start;
     gap: 6px;
-    padding: 14px;
+    padding: 18px 20px;
     background: var(--vx-surface-raised);
-    border: var(--vx-border-field);
-    border-block-start: var(--vx-border-heavy);
+    border-radius: var(--vx-radius-card);
+    box-shadow: var(--vx-shadow-card);
+  }
+  .vx-agent:hover {
+    box-shadow: var(--vx-shadow-card-hover);
   }
   .vx-agent[data-pill="setup_incomplete"] {
-    border-style: dashed;
-    border-block-start-style: solid;
+    border: var(--vx-border-mark) dashed var(--vx-line-strong);
   }
   .vx-agent__head {
     display: flex;
@@ -2911,22 +3016,46 @@
     color: var(--vx-on-surface);
     font-weight: var(--vx-weight-bold);
   }
+  /* Direction C: round markers; the current one ultramarine in a yellow
+     ring; a done one holds the drawn check (DrawnCheck). */
   .vx-wizard__k {
     display: inline-grid;
     place-items: center;
-    inline-size: 1.75rem;
-    block-size: 1.75rem;
+    inline-size: 1.875rem;
+    block-size: 1.875rem;
     flex: none;
-    border: var(--vx-border-field);
+    border: var(--vx-border-mark) solid var(--vx-on-surface-muted);
+    border-radius: var(--vx-radius-dot);
     font-family: var(--vx-font-mono);
     font-size: var(--vx-text-label);
     font-weight: var(--vx-weight-semibold);
-    color: var(--vx-accent);
+    color: var(--vx-on-surface-muted);
     background: var(--vx-surface-raised);
   }
   .vx-wizard__steps li[aria-current="step"] .vx-wizard__k {
+    border-color: var(--vx-accent);
     background: var(--vx-accent);
     color: var(--vx-on-accent);
+    box-shadow: var(--vx-halo-step) var(--vx-signal);
+  }
+  .vx-wizard__steps li[data-done] .vx-wizard__k {
+    border-color: var(--vx-accent);
+    color: var(--vx-accent);
+  }
+  /* the check glyph: one stroke (pathLength 1), drawn in full at rest; the
+     engine's drawCheck runs its stroke-dashoffset from 1 to 0 when it appears */
+  .vx-check {
+    inline-size: 1rem;
+    block-size: 1rem;
+  }
+  .vx-check path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: var(--vx-check-w);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 0;
   }
   .vx-wizard__of {
     display: block;
@@ -2951,12 +3080,14 @@
     overflow-wrap: anywhere;
     unicode-bidi: isolate;
   }
-  /* The voice list: one row per voice (a radio, its "Écouter" when a sample exists). */
+  /* The voice list: one row per voice (a radio, its "Écouter" when a sample exists).
+     Direction C choice rows: radius 16, an ultramarine edge at rest (WCAG
+     1.4.11, >= 3:1); hover = a soft shadow (the 2 px lift is the motion engine's);
+     selected = a yellow fill, an ink edge, a soft shadow, lifted 2 px. */
   .vx-voices {
     display: grid;
+    gap: 8px;
     max-width: 34rem;
-    border: var(--vx-border-field);
-    background: var(--vx-surface-raised);
   }
   .vx-voices__row {
     display: flex;
@@ -2964,11 +3095,21 @@
     align-items: center;
     justify-content: space-between;
     gap: 4px 12px;
-    padding-inline: 12px 6px;
-    border-block-start: var(--vx-border-hair);
+    padding-inline: 14px 8px;
+    background: var(--vx-surface-raised);
+    border: var(--vx-border-mark) solid var(--vx-line-strong);
+    border-radius: var(--vx-radius-row);
   }
-  .vx-voices__row:first-child {
-    border-block-start: 0;
+  .vx-voices__row:hover {
+    border-color: var(--vx-accent);
+    box-shadow: var(--vx-shadow-row-hover);
+  }
+  .vx-voices__row:has(input:checked) {
+    background: var(--vx-signal);
+    color: var(--vx-on-signal);
+    border-color: var(--vx-on-signal);
+    box-shadow: var(--vx-shadow-row-on);
+    transform: translateY(calc(-1 * var(--vx-lift-sm)));
   }
   .vx-voices__choice {
     display: inline-flex;
