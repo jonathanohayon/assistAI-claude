@@ -33,7 +33,7 @@ import {
   type VoxHelpFacts,
 } from "./help-contract";
 import { HELP_CONTRACT_FILENAME, HELP_CONTRACT_SEGMENT } from "./openapi";
-import { START_SAMPLES_ID, helpOutcomeAnchor } from "./start-anchors";
+import { HELP_CONTRACT_ANCHOR, START_SAMPLES_ID, helpOutcomeAnchor } from "./start-anchors";
 
 /** The page's sections, in order: the table of contents and the anchors. */
 export const HELP_SECTIONS = ["address", "request", "response", "limits", "signature", "server", "errors", "test"] as const;
@@ -129,7 +129,8 @@ export function HelpContent({
         </p>
       </header>
 
-      <div className="vx-grid vx:mt-11 vx:gap-y-9 vx:items-start">
+      {/* The contract's own anchor (its contents + every section): the agent page's « Contrat complet » lands here. */}
+      <div id={HELP_CONTRACT_ANCHOR} className="vx-grid vx:mt-11 vx:gap-y-9 vx:items-start vx:scroll-mt-6">
         <nav aria-labelledby="vx-help-toc" className="vx:wide:col-start-1 vx:wide:col-end-4 vx:wide:sticky vx:wide:top-6">
           <p id="vx-help-toc" className="vx:m-0 vx:font-mono vx:text-meta vx:text-on-surface-muted vx:pb-2 vx:border-b-(length:--vx-border-heavy-w) vx:border-line-strong vx:border-solid">
             {t("help.tocLabel")}

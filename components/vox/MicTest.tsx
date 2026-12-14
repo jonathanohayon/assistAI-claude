@@ -6,17 +6,22 @@
 // voiceStyle.mic.*): a transport's or a browser's own text never reaches the
 // screen. Errors are calm role="alert" lines. Nothing runs at load: the
 // microphone is asked at the click.
-// Mounted into « Voix et style » by ./VoiceStyleWithMic (the agent page,
-// behind the server switch VOX_MIC_TEST=on), on the live transport.
+// VP 14/12 (PR 4b): it lives in the agent page's ultramarine HEADER only (the
+// header's one action, a yellow pill), mounted by ./VoiceStyleWithMic behind
+// the server switch VOX_MIC_TEST=on, on the live transport, with the SAVED
+// voice and style. Its voice bars move ONLY during a live session (still
+// otherwise, nothing under reduced motion: engine.ts voiceBarsLoop).
+import { useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { micClock, micMessage, type MicState } from "tamara-voice/ui-core";
 
 import { Button } from "./Button";
 import type { MicTransport } from "./mic-transport";
-import { Panel, PanelRow } from "./Panel";
+import { voiceBarsLoop } from "./motion/engine";
 import { useMicTest, type MicClock, type MicStartFailure } from "./use-mic-test";
+import { VoiceBars } from "./VoiceBars";
 
-/** "voice": Tamara lends her voice to the customer's agent (the relay line shows). */
+/** "voice": Tamara lends her voice to the customer's agent; "lead": Tamara leads (each role has its relay line). */
 export type MicTestMode = "voice" | "lead";
 
 /** The rate limit (429), with or without Retry-After: the agent test's own
@@ -25,6 +30,9 @@ export const AGENT_TEST_429 = "agent.refused.rate_limited";
 
 /** The level meter's bars. */
 export const MIC_METER_BARS = 7;
+
+/** The header's decorative voice bars (still at rest). */
+export const MIC_HEAD_BARS = 9;
 
 export function MicTest<P>({
   transport,
@@ -59,23 +67,25 @@ export function MicTestView({
 }) {
   const t = useTranslations("Vox.account.voiceStyle");
   const limitMinutes = Math.floor(state.limitMs / 60_000);
+  const live = state.phase === "live";
+  const bars = useRef<HTMLSpanElement>(null);
+  // The bars move only while the session is live; at rest they are the CSS's still bars.
+  useEffect(() => (live && bars.current ? voiceBarsLoop(window, bars.current) : undefined), [live]);
   return (
-    <Panel title={t("mic.title")}>
-      <PanelRow label={t("mic.rowLabel")} hint={t("mic.rowHint")}>
-        <div className="vx-acct-mic">
-          <p className="vx-acct-mic__lede">{t("mic.lede")}</p>
-          <ul className="vx-acct-mic__lines">
-            <li>{t("mic.lines.autoStop", { minutes: limitMinutes })}</li>
-            <li>{t("mic.lines.counted")}</li>
-            {mode === "voice" ? <li>{t("mic.lines.relay")}</li> : null}
-            <li>{t("mic.lines.notRecorded")}</li>
-          </ul>
-          <div className="vx-acct-mic__stage" data-vx-mic={state.phase}>
-            <MicStage state={state} startFailure={startFailure} onStart={onStart} onStop={onStop} />
-          </div>
-        </div>
-      </PanelRow>
-    </Panel>
+    <div className="vx-acct-mic vx-acct-mic--head" data-vx-mic={state.phase}>
+      <div className="vx-acct-mic__stage">
+        <MicStage state={state} startFailure={startFailure} onStart={onStart} onStop={onStop} />
+        <VoiceBars ref={bars} n={MIC_HEAD_BARS} className="vx-acct-mic__bars" driven />
+      </div>
+      <p className="vx-acct-mic__hint">{t("mic.rowHint")}</p>
+      <ul className="vx-acct-mic__lines">
+        <li>{t("mic.lines.autoStop", { minutes: limitMinutes })}</li>
+        <li>{t("mic.lines.counted")}</li>
+        {/* One relay line per role (VP 14/12): what happens to what you say. */}
+        <li>{t(mode === "voice" ? "mic.lines.relay" : "mic.lines.relayLead")}</li>
+        <li>{t("mic.lines.notRecorded")}</li>
+      </ul>
+    </div>
   );
 }
 
@@ -98,7 +108,11 @@ function MicStage({ state, startFailure, onStart, onStop }: { state: MicState; s
     minutes === 0 ? t("mic.duration.seconds", { seconds }) : seconds === 0 ? t("mic.duration.minutes", { minutes }) : t("mic.duration.both", { minutes, seconds });
   switch (state.phase) {
     case "idle":
-      return <Button onClick={onStart}>{t(msg.key)}</Button>;
+      return (
+        <Button variant="signal" ground="accent" onClick={onStart}>
+          {t(msg.key)}
+        </Button>
+      );
     case "asking":
     case "connecting":
       return (
@@ -128,7 +142,7 @@ function MicStage({ state, startFailure, onStart, onStop }: { state: MicState; s
             </span>
           </div>
           <p className="vx-acct-mic__line">{t(msg.key)}</p>
-          <Button variant="secondary" size="sm" onClick={onStop}>
+          <Button variant="signal" ground="accent" size="sm" onClick={onStop}>
             {t("mic.stop")}
           </Button>
         </>
@@ -140,7 +154,7 @@ function MicStage({ state, startFailure, onStart, onStop }: { state: MicState; s
           <p className="vx-acct-mic__line" role="status">
             {t(msg.key, { duration })}
           </p>
-          <Button variant="secondary" size="sm" onClick={onStart}>
+          <Button variant="signal" ground="accent" size="sm" onClick={onStart}>
             {t("mic.again")}
           </Button>
         </>
@@ -152,7 +166,7 @@ function MicStage({ state, startFailure, onStart, onStop }: { state: MicState; s
           <p className="vx-acct-mic__line vx-acct-mic__line--err" role="alert">
             {line.ns === "account" ? tAccount(line.key) : t(line.key)}
           </p>
-          <Button variant="secondary" size="sm" onClick={onStart}>
+          <Button variant="signal" ground="accent" size="sm" onClick={onStart}>
             {t("mic.again")}
           </Button>
         </>

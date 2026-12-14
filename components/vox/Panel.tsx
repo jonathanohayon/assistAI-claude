@@ -46,10 +46,10 @@ export function PanelRow({ label, hint, children, ...data }: { label: ReactNode;
  * with a head and a free body (no key/value rows): the wizard's number
  * summary and its claimed number.
  */
-export function Card({ title, children, className, ...data }: { title: ReactNode; children: ReactNode; className?: string } & { [k: `data-${string}`]: string | boolean | undefined }) {
+export function Card({ title, children, className, id: anchor, ...data }: { title: ReactNode; children: ReactNode; className?: string; id?: string } & { [k: `data-${string}`]: string | boolean | undefined }) {
   const id = useId();
   return (
-    <section className={className ? `vx-panel ${className}` : "vx-panel"} aria-labelledby={id} {...data}>
+    <section className={className ? `vx-panel ${className}` : "vx-panel"} id={anchor} aria-labelledby={id} {...data}>
       <div className="vx-panel__head">
         <span className="vx-panel__title" id={id}>
           {title}

@@ -18,11 +18,13 @@
 // re-renders from the answer's view, never from the draft. While the draft
 // differs from the saved view, the browser's own leave warning is on.
 //
-// The microphone test mounts through `micTest` (./VoiceStyleWithMic, behind the
-// server switch VOX_MIC_TEST=on): it gets the profile the save would send (the
-// EDITED keys only, never engine / model) and the voice hint takes its full
-// form. Without it, no slot is drawn and the hint stays short.
-// This file imports no mic code.
+// The microphone test (VP 14/12, PR 4b) lives in the page's header, with the
+// SAVED voice (./VoiceStyleWithMic, behind the server switch VOX_MIC_TEST=on);
+// `micTest` only tells this block it is on, so the voice hint takes its full
+// form. The block reports its unsaved state to the header (./voice-dirty.ts),
+// which then says the test uses the saved voice. Off: the hint stays short.
+// micProfileFor stays the one rule for "the profile the save would send" (the
+// EDITED keys only, never engine / model). This file imports no mic code.
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 
@@ -32,6 +34,7 @@ import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
 import { Button } from "./Button";
 import { Select } from "./Field";
 import { useLeaveWarning } from "./leave-warning";
+import { useReportVoiceDirty } from "./voice-dirty";
 import { ListenToggle, type ListenControl } from "./ListenToggle";
 import { Panel, PanelRow } from "./Panel";
 import { changeEngine, engineSaveBody, initialEngineState, viewForOption, type EngineSaveBody } from "./engine-change";
@@ -40,6 +43,7 @@ import { EngineSelect } from "./EngineSelect";
 import { createListenSession, type ListenSession } from "./sample-player";
 import { StyleScale } from "./StyleScale";
 import { VoicePicker } from "./VoicePicker";
+import { voxVoiceCurrent, voxVoiceLabel } from "./voice-label";
 import { runVoiceSave, sentenceKey, voiceStyleIO, type VoiceRouteTarget, type VoiceSaveOutcome, type VoiceStyleIO, type VoiceStyleSentence } from "./voice-style-client";
 import { changeLanguage, draftDirty, draftFromView, editDraftScale, editedProfile, effectiveLanguage, languageEntry, pickVoice, saveBody, shownScales, type StyleStop, type VoiceEditProfile, type VoiceSaveBody, type VoiceStyleDraft } from "./voice-style-draft";
 import { voxCurrentOutsideList, voxPickableVoices, type VoxVoiceChoice } from "./voices";
@@ -58,9 +62,8 @@ export type VoiceStyleBlockProps = {
   write: boolean;
   /** The I/O (tests inject fakes); default: same-origin fetch. */
   io?: VoiceStyleIO;
-  /** The microphone test's mount point: given the profile « Enregistrer la voix » would send
-   *  (the edited keys; {} = the saved voice). Absent = nothing. */
-  micTest?: (profile: MicProfile) => ReactNode;
+  /** The microphone test is on for this page (it lives in the header): the full voice hint. Absent = off. */
+  micTest?: boolean;
   /**
    * M3: the server says VOX_ENGINE_CHOICE=on and the view carries the engine
    * choice: the « Moteur vocal » row is the FIRST row (engine → language →
@@ -176,6 +179,8 @@ export function VoiceStyleBlock({ connectorId, target, view: initialView, voiceC
   const dirty = write && stateDirty(state);
 
   useLeaveWarning(dirty);
+  // The header's mic test speaks with the SAVED voice: it says so while this block has unsaved changes.
+  useReportVoiceDirty(dirty);
 
   // « Écouter »: one sample at a time; stopped when the language changes, on a
   // save, when the page is left (pagehide) or the block goes away.
@@ -344,9 +349,9 @@ export function VoiceStyleBlockView({ state, voiceChoice: serverChoice, samples,
               {outside ? (
                 <div className="vx-editor__line" data-voice-outside-row>
                   <p className="vx-editor__value" data-voice-outside>
-                    {t("account.agent.voiceCurrent", { n: outside.number })}
+                    {voxVoiceCurrent(t, outside)}
                   </p>
-                  <ListenToggle number={outside.number} control={control(outside)} />
+                  <ListenToggle voice={outside} control={control(outside)} />
                 </div>
               ) : null}
               {draft.voiceNote ? (
@@ -364,7 +369,7 @@ export function VoiceStyleBlockView({ state, voiceChoice: serverChoice, samples,
                 <span className="vx-editor__value" data-voice-current>
                   {(() => {
                     const v = voices.find((o) => o.id === draft.pick);
-                    return v ? t("account.wizard.details.voiceOption", { n: v.number, gender: t(`account.wizard.details.gender.${v.gender}`) }) : outside ? null : t("account.agent.voiceAccount");
+                    return v ? voxVoiceLabel(t, v) : outside ? null : t("account.agent.voiceAccount");
                   })()}
                 </span>
               )}
@@ -397,7 +402,6 @@ export function VoiceStyleBlockView({ state, voiceChoice: serverChoice, samples,
           );
         })}
       </Panel>
-      {micTest ? micTest(micProfileFor(state)) : null}
       {write ? (
         <div className="vx-editor__actions">
           <Button onClick={save} disabled={!canSave || busy} data-voice-save>

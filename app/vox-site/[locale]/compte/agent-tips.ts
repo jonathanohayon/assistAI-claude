@@ -13,6 +13,7 @@ import type { InfoTipContent, VoxAgentTips } from "@/components/vox/InfoTip";
 import type { VoxLocale } from "@/components/vox/locales";
 import { voxHref } from "@/components/vox/routes";
 
+import { HELP_CONTRACT_ANCHOR } from "../aide/start-anchors";
 import { formatSeconds, REQUEST_METHOD, voxHelpFacts } from "../aide/help-contract";
 
 export type AgentTipFacts = {
@@ -115,4 +116,22 @@ export function voxAgentTips(locale: VoxLocale, opts: AgentTipOptions = {}, f: A
     links: [{ href: help(AGENT_TIP_ANCHORS.signature), text: t("agentTips.secret.link") }],
   });
   return { address, role, secret };
+}
+
+/** One link of the agent page's documentation card. */
+export type AgentDocLink = { href: string; text: string };
+
+/**
+ * The agent page's documentation card (VP 14/12): the THREE existing pages,
+ * with their existing words: the five-minute start, the full contract (the
+ * contract's own anchor on /aide), the signature section.
+ */
+export function voxAgentDocLinks(locale: VoxLocale): AgentDocLink[] {
+  const t = voxT(locale);
+  const help = (anchor: string) => `${voxHref(locale, "help")}#${anchor}`;
+  return [
+    { href: voxHref(locale, "start"), text: t("agentTips.address.start") },
+    { href: help(HELP_CONTRACT_ANCHOR), text: t("agentTips.address.contract") },
+    { href: help(AGENT_TIP_ANCHORS.signature), text: t("help.toc.signature") },
+  ];
 }
