@@ -6,6 +6,10 @@
 // header, response field, ports, size and time limits from the facts. No value
 // typed twice: the test pins each one to its fact. Served by ./contrat/route.ts
 // as openapi.json. SERVER-ONLY by import (help-contract uses node:crypto).
+// The `language` field's description is /fonctionnement's own words
+// (contract-facts.ts voxLanguageFieldText, M7), in the document's locale.
+import { voxLanguageFieldText } from "@/components/vox/contract-facts";
+import type { VoxLocale } from "@/components/vox/locales";
 import { exampleRequestBody } from "@/lib/tools/client-agent-help";
 
 import { REQUEST_METHOD, voxHelpFacts, type VoxHelpFacts } from "./help-contract";
@@ -29,8 +33,11 @@ function schemaOf(v: unknown): Schema {
   return { type: typeof v };
 }
 
-export function voxOpenApi(f: VoxHelpFacts = voxHelpFacts, method: string = REQUEST_METHOD) {
+export function voxOpenApi(f: VoxHelpFacts = voxHelpFacts, method: string = REQUEST_METHOD, locale: VoxLocale = "fr") {
   const example = exampleRequestBody("fr", { question: "…", callerSaid: "…", prevUser: "…", prevAgent: "…", answer: "…" });
+  const requestSchema = schemaOf(example);
+  const properties = requestSchema.properties as Record<string, Schema>;
+  if (properties.language) properties.language = { ...properties.language, description: voxLanguageFieldText(locale) };
   const url = new URL(f.exampleUrl);
   const op = {
     operationId: "askAgent",
@@ -48,7 +55,7 @@ export function voxOpenApi(f: VoxHelpFacts = voxHelpFacts, method: string = REQU
       required: true,
       content: {
         "application/json": {
-          schema: { ...schemaOf(example), required: [...f.fields] },
+          schema: { ...requestSchema, required: [...f.fields] },
           example,
         },
       },
@@ -77,6 +84,8 @@ export function voxOpenApi(f: VoxHelpFacts = voxHelpFacts, method: string = REQU
     servers: f.ports.map((port) => ({ url: `${url.protocol}//${url.hostname}:${port}`, description: "Your agent's HTTPS address (allowed ports only)." })),
     "x-tamara-user-agent": f.userAgent,
     "x-tamara-modes": [...f.modes],
+    // The modes in which Tamara says the holding line (x-tamara-limits.holdMs): "voice" only (M1).
+    "x-tamara-hold-modes": [...f.holdModes],
     paths: { [url.pathname]: { [method.toLowerCase()]: op } },
   };
 }

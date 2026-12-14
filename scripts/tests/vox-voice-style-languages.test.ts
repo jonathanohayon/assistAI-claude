@@ -284,7 +284,7 @@ async function main() {
       // « Moteur vocal » (VP, #598): the value without « le même pour tous les agents », the hint names the language.
       const pageHtml = wrap("fr", tree);
       const fact = pageHtml.slice(pageHtml.lastIndexOf("<dt>", pageHtml.indexOf(`data-account-fact="engine"`)), pageHtml.indexOf("</dd>", pageHtml.indexOf(`data-account-fact="engine"`)));
-      assert.ok(text(fact).includes("moteur vocal temps réel, de voix à voix") && !text(fact).includes("le même pour tous"), "the engine value");
+      assert.ok(text(fact).includes("moteur vocal temps réel, de voix à voix quand Tamara mène") && !text(fact).includes("le même pour tous"), "the engine value");
       assert.ok(text(fact).includes("réglage du compte\u202f; peut changer selon la langue de l'appel"), "the engine hint");
       const seen = new Set<unknown>();
       const props: unknown[] = [];

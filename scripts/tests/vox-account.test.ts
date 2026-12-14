@@ -253,7 +253,27 @@ async function main() {
       assert.ok(c.includes(`data-state="${look}"`) && c.includes(`${esc(word)}</span>`), `${l}: ${name} pill ${look} in words`);
       assert.equal((c.match(/<a\b/g) ?? []).length, 1, `${l}: ${name}: one link per card`);
     }
-    assert.ok(card("faq-n8n").includes(esc(A.agents.unreachable)), `${l}: unreachable line`);
+    // M10 (VP 14/12): the unreachable line follows the card's role (faq-n8n is a "lead" agent).
+    assert.ok(card("faq-n8n").includes(esc(A.agents.unreachableByRole.lead)), `${l}: unreachable line (lead)`);
+    {
+      const byRole = (mode: "lead" | "voice") => conn({ name: `injoignable-${mode}`, numberE164: "+33100000002", state: "unreachable", mode });
+      const roles = await list(l, deps(pageOf([byRole("lead"), byRole("voice")]), WRITE_ON));
+      const roleCard = (mode: string) => roles.split('<li class="vx-agent"').find((c) => c.includes(`>injoignable-${mode}</a>`))!.split("</li>")[0];
+      /** The unreachable line a card must carry for its role, and the other role's line it must not. */
+      const roleLineOffenders = (html: string, mode: "lead" | "voice"): string[] => {
+        const other = mode === "lead" ? "voice" : "lead";
+        const out: string[] = [];
+        if (!html.includes(`<p class="vx-agent__warn">${esc(A.agents.unreachableByRole[mode])}</p>`)) out.push(`${mode}: its own line missing`);
+        if (html.includes(esc(A.agents.unreachableByRole[other]))) out.push(`${mode}: the ${other} line shown`);
+        return out;
+      };
+      assert.deepEqual(roleLineOffenders(roleCard("lead"), "lead"), [], `${l}: the lead card's unreachable line`);
+      assert.deepEqual(roleLineOffenders(roleCard("voice"), "voice"), [], `${l}: the voice card's unreachable line`);
+      assert.doesNotMatch(text(roleCard("voice")), /répond seule|on her own/, `${l}: a voice card never says Tamara answers alone`);
+      // Mutant: both cards reading ONE key (the lead line on the voice card) is caught.
+      const oneKey = roleCard("voice").replace(esc(A.agents.unreachableByRole.voice), esc(A.agents.unreachableByRole.lead));
+      assert.ok(roleLineOffenders(oneKey, "voice").length === 2, `${l}: mutant (one key for both roles) caught`);
+    }
     assert.ok(card("agent-client-demo").includes(esc(A.agents.setup.no_secret)), `${l}: setup line by issue`);
     assert.ok(card("agent-client-demo").includes(formatPhone("+33100000004")), `${l}: its number, whatever its setup line`);
     assert.ok(card("agent-futur").includes(esc(A.agents.setup.generic)), `${l}: unknown state → generic line`);

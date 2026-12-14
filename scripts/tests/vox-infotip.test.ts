@@ -524,6 +524,9 @@ async function main() {
       assert.deepEqual(doc.servers.map((s) => Number(new URL(s.url).port || 443)), [...f.ports], "one server per allowed port");
       assert.equal(doc["x-tamara-user-agent"], f.userAgent, "the User-Agent");
       assert.deepEqual(doc["x-tamara-modes"], [...f.modes], "the modes");
+      // M1 (VP 14/12): the holding line is the voice role's only, and a subset of the modes.
+      assert.deepEqual(doc["x-tamara-hold-modes"], [...f.holdModes], "the holding line's modes");
+      assert.ok(doc["x-tamara-hold-modes"].every((m) => (doc["x-tamara-modes"] as readonly string[]).includes(m)), "the hold modes are modes");
       return doc;
     };
     const today = pin(voxHelpFacts, REQUEST_METHOD);
@@ -539,6 +542,9 @@ async function main() {
     assert.match(res.headers.get("content-type") ?? "", /^application\/json/, "JSON");
     assert.equal(res.headers.get("content-disposition"), `attachment; filename="${HELP_CONTRACT_FILENAME}"`, "downloaded as openapi.json");
     assert.deepEqual(JSON.parse(await res.text()), JSON.parse(JSON.stringify(voxOpenApi())), "the body is the facts' document");
+    // M7 (VP 14/12): the route serves the locale's words: /en's `language` description is the English one.
+    const en = await contractRoute(new Request("http://vox.localhost/en/aide/contrat"), { params: Promise.resolve({ locale: "en" }) });
+    assert.deepEqual(JSON.parse(await en.text()), JSON.parse(JSON.stringify(voxOpenApi(undefined, undefined, "en"))), "/en: the English document");
     const he = await contractRoute(new Request("http://vox.localhost/he/aide/contrat"), { params: Promise.resolve({ locale: "he" }) });
     assert.equal(he.status, 404, "vox has no he → 404");
     setRequestHeaders({ [SITE_HEADER]: "reception" });
@@ -558,7 +564,8 @@ async function main() {
     }
     for (const l of VOX_LOCALES) {
       const G = VOX_MESSAGES[l].Vox.start.guide;
-      const render = (o: { numbersOpen: boolean; sampleAgent: boolean; facts?: typeof voxHelpFacts }) => wrap(l, h(StartGuide, { locale: l, firstN: 2, ...o }));
+      // micTest: the page's VOX_MIC_TEST reading; "on" as prod unless a render says otherwise (C7).
+      const render = (o: { numbersOpen: boolean; sampleAgent: boolean; facts?: typeof voxHelpFacts; micTest?: boolean }) => wrap(l, h(StartGuide, { locale: l, firstN: 2, micTest: true, ...o }));
       const off = render({ numbersOpen: false, sampleAgent: false });
       assert.ok(!off.includes('data-start-path="1"') && !off.includes(esc(G.path1.note)), `${l}: Path 1 absent while the constant is off`);
       assert.ok(off.includes('data-start-path="2"') && off.includes("data-start-fail"), `${l}: Path 2 + the failure block ship now`);
@@ -573,7 +580,18 @@ async function main() {
       assert.ok(!on.includes(esc(G.numbers.open)), `${l}: closed → never « take a number »`);
       assert.equal((open.match(new RegExp(esc(G.numbers.open).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")) ?? []).length, 2, `${l}: numbers open → the open sentence in both paths`);
       assert.ok(!open.includes(esc(G.numbers.closed)), `${l}: open → never « open soon »`);
-      assert.ok(off.includes(esc(`${G.path2.s6} ${G.numbers.closed}`)), `${l}: Path 2 step 6 = the voice + mic sentence, then the number sentence`);
+      assert.ok(off.includes(esc(`${G.path2.s6Mic} ${G.numbers.closed}`)), `${l}: mic on → Path 2 step 6 = the voice + mic sentence, then the number sentence`);
+      // C7 (VP 14/12): Path 1's mic step only with the mic test on; the <ol> renumbers (3 items, the number last).
+      const path1 = (html: string) => /data-start-path="1"[\s\S]*?<\/ol>/.exec(html)?.[0] ?? "";
+      const path1Items = (html: string) => (path1(html).match(/<li\b/g) ?? []).length;
+      const micLabel = VOX_MESSAGES[l].Vox.account.voiceStyle.mic.idle;
+      const micOff = render({ numbersOpen: false, sampleAgent: true, micTest: false });
+      assert.ok(micOff.includes(esc(`${G.path2.s6} ${G.numbers.closed}`)) && !micOff.includes(esc(G.path2.s6Mic)), `${l}: mic off → Path 2 step 6 = the voice sentence alone (no mic clause), then the number sentence`);
+      assert.equal(path1Items(on), 4, `${l}: mic on → Path 1 has its four steps`);
+      assert.ok(path1(on).includes(esc(micLabel)), `${l}: mic on → the mic step`);
+      assert.equal(path1Items(micOff), 3, `${l}: mic unset → three steps, no gap in the list`);
+      assert.ok(path1(micOff) !== "" && !path1(micOff).includes(esc(micLabel)), `${l}: mic unset → the mic button's label is nowhere on Path 1`);
+      assert.match(readFileSync(path.join(ROOT, "app/vox-site/[locale]/aide/demarrer/page.tsx"), "utf8"), /micTest=\{voxMicTestEnabled\(\)\}/, "the page reads the mic route's own reader");
       // Quoted UI labels = the UI's own strings.
       const ui = startUiLabels(l);
       const V = VOX_MESSAGES[l].Vox;

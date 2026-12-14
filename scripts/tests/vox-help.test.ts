@@ -611,8 +611,14 @@ async function main() {
   const squash = (x: string) => x.replace(/\s+/g, "");
   // The waiting-phrase clause, the SAME on /aide and /aide/demarrer.
   const HOLD_CLAUSE: Record<VoxLocale, string> = {
-    fr: "toujours la même dans une langue donnée, jamais deux tours de suite (quand Tamara mène, seulement si un moteur de voix est configuré)",
-    en: "always the same in a given language, never on two turns in a row (when Tamara leads, only if a voice engine is configured)",
+    fr: "toujours la même dans une langue donnée, jamais deux tours de suite",
+    en: "always the same in a given language, never on two turns in a row",
+  };
+  // VP 14/12 (M1/M2): the holding line plays only when Tamara lends her voice; in "lead" there is
+  // none (worker src/holding-line.ts:39-43 → "skip"). The lead sentence, the SAME on both pages.
+  const LEAD_NO_HOLD: Record<VoxLocale, string> = {
+    fr: "Quand Tamara mène, pas de phrase d'attente : l'appelant entend un court silence, puis la réponse.",
+    en: "When Tamara leads, there is no holding line: the caller hears a short silence, then the answer.",
   };
   const MUST: Record<VoxLocale, Record<string, string>> = {
     fr: {
@@ -644,7 +650,8 @@ async function main() {
     // 4 + 8: the limits.
     const limits = factText(html, "limits");
     need("limits: from the send", limits.includes(l === "fr" ? `Les limites de ${voice} et ${lead} partent de l'envoi de la requête et comprennent le réseau.` : `The ${voice} and ${lead} limits start when the request is sent and include the network.`));
-    need("limits: lead hold start", limits.includes(l === "fr" ? `Quand Tamara mène, les ${hold} de la phrase d'attente partent du moment où elle décide d'interroger votre agent.` : `When Tamara leads, the hold phrase's ${hold} start when she decides to ask your agent.`));
+    need("limits: no holding line in lead", limits.includes(LEAD_NO_HOLD[l]));
+    need("limits: the holding line is the voice role's", limits.includes(l === "fr" ? `Quand Tamara prête sa voix et que votre agent n'a pas répondu après ${hold}, elle dit une courte phrase d'attente` : `When Tamara lends her voice and your agent has not answered after ${hold}, she says a short holding line`));
     need("limits: none settable", limits.includes(l === "fr" ? "Aucun délai ne se règle." : "No limit can be changed."));
     need("limits: hold clause", limits.includes(HOLD_CLAUSE[l]));
     // 5: the language field.
@@ -671,6 +678,7 @@ async function main() {
       const V = VOX_MESSAGES[l].Vox as unknown as { help: { limits: { body: string } }; start: { caller: { hold: string }; steps: { number: { text: string } } } };
       assert.ok(V.help.limits.body.includes(HOLD_CLAUSE[l]), "/aide");
       assert.ok(V.start.caller.hold.includes(HOLD_CLAUSE[l]), "/aide/demarrer");
+      assert.ok(V.help.limits.body.includes(LEAD_NO_HOLD[l]) && V.start.caller.hold.includes(LEAD_NO_HOLD[l]), "the lead sentence on both pages");
       assert.ok(V.start.caller.hold.includes("{holdLine}"), "the quoted line stays (VOX_HOLD_LINES)");
       // 1: a passed test is advised, not required (wizard-store.ts toNumber; AgentWizard "why" + next).
       assert.equal(
@@ -689,8 +697,8 @@ async function main() {
     try {
       const mutants: [string, (h: string) => string][] = [
         ["account language", (h) => h.replace("dans la langue de la page d'où vous lancez le test", "dans la langue du compte")],
-        ["lead hold start lost", (h) => h.replace("partent du moment où elle décide d'interroger votre agent", "partent de l'envoi")],
-        ["hold clause without the engine condition", (h) => h.replace(" (quand Tamara mène, seulement si un moteur de voix est configuré)", "")],
+        ["a holding line in lead", (h) => h.replace("Quand Tamara mène, pas de phrase d'attente", "Quand Tamara mène, la même phrase d'attente")],
+        ["the holding line for every role", (h) => h.replace("Quand Tamara prête sa voix et que votre agent n'a pas répondu après", "Si votre agent n'a pas répondu après")],
         ["verbatim always", (h) => h.replace("mot pour mot quand un moteur de voix est configuré", "mot pour mot")],
         ["idempotency line lost", (h) => h.replace(/data-fact="idempotent"/, 'data-fact="x"')],
         ["signature line lost", (h) => h.replace("n'est envoyée que si un secret est défini", "est toujours envoyée")],
@@ -744,8 +752,8 @@ async function main() {
     assert.deepEqual(verbatimOffenders(mutant), ["Vox.modes.voiceText"]);
   });
 
-  await test("the engine condition is not read as an editable holding line; an editable one still is", () => {
-    for (const l of VOX_LOCALES) assert.doesNotMatch(HOLD_CLAUSE[l], EDITABLE_HOLD, l);
+  await test("the holding-line clauses are not read as an editable holding line; an editable one still is", () => {
+    for (const l of VOX_LOCALES) for (const v of [HOLD_CLAUSE[l], LEAD_NO_HOLD[l]]) assert.doesNotMatch(v, EDITABLE_HOLD, l);
     for (const v of ["la phrase d'attente est configurable", "a configurable hold phrase", "texte personnalisable"]) assert.match(v, EDITABLE_HOLD, v);
   });
 

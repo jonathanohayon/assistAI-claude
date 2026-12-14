@@ -5,7 +5,7 @@
 // adds only what the developer reference needs on top (User-Agent, size limit,
 // ports, the test's shape and rate limit) and the code samples.
 // SERVER-ONLY by import (lib/tools/client-agent-test.ts uses node:crypto).
-import { VOX_CONTRACT, VOX_HOLD_LINES, VOX_HOLD_MS } from "@/components/vox/contract-facts";
+import { CALLER_HEBREW_LANGUAGE, VOX_CONTRACT, VOX_HOLD_LINES, VOX_HOLD_MODES, VOX_HOLD_MS } from "@/components/vox/contract-facts";
 import type { VoxLocale } from "@/components/vox/locales";
 import { ALLOWED_PORTS } from "@/lib/net/safe-url";
 import { EXAMPLE_AGENT_URL, exampleRequestBody, exampleRequestText, type ExampleWords } from "@/lib/tools/client-agent-help";
@@ -29,12 +29,8 @@ export const RESPONSE_FIELD = "answer";
  */
 export const LEGACY_RESPONSE_FIELD = "reply";
 
-/**
- * The language a Hebrew-speaking caller's requests carry; any other caller
- * gets the account's primary language (worker src/caller-turn.ts:44-46
- * callerLanguageOf, f347e59). One of the request's languages (test-pinned).
- */
-export const CALLER_HEBREW_LANGUAGE = "he";
+/** Owned by components/vox/contract-facts.ts (M7: one source with the `language` field's words). */
+export { CALLER_HEBREW_LANGUAGE };
 
 /** The statuses that count as an answer (pinned against runClientAgentTest: 200..299). */
 export const OK_STATUS_CLASS = "2xx";
@@ -82,6 +78,7 @@ export const voxHelpFacts = {
   callIdLength: VOX_CONTRACT.callIdHex,
   historyTurns: VOX_CONTRACT.historyTurns,
   holdMs: VOX_HOLD_MS,
+  holdModes: VOX_HOLD_MODES as readonly string[],
   holdLines: VOX_HOLD_LINES as Readonly<Record<string, string>>,
   // Per mode, the ONE web copy (lib/tools/client-agent-budgets.ts, pinned to
   // the worker): the connector test uses the agent's mode's budget (#528).

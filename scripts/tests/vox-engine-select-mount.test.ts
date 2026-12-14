@@ -106,7 +106,7 @@ async function main() {
       assert.ok(!("engineInVoiceStyle" in editor.props), "AgentEditor: today's props");
       const html = wrap("fr", tree);
       assert.ok(!html.includes("data-vx-engine-select") && !html.includes("data-engine-select"), "no engine row");
-      assert.match(html, /<dt>Moteur vocal<small>réglage du compte ; peut changer selon la langue de l&#x27;appel<\/small><\/dt><dd><span class="vx-editor__value" data-account-fact="engine">moteur vocal temps réel, de voix à voix<\/span><\/dd>/, "the Réglages engine row exactly as today");
+      assert.match(html, /<dt>Moteur vocal<small>réglage du compte ; peut changer selon la langue de l&#x27;appel<\/small><\/dt><dd><span class="vx-editor__value" data-account-fact="engine">moteur vocal temps réel, de voix à voix quand Tamara mène<\/span><\/dd>/, "the Réglages engine row exactly as today");
       if (!viewOn) {
         assert.deepEqual(words(payloadHits(json(els.map((e) => e.props)))), [], "no name in any prop");
         assert.deepEqual(words(hits(html)), [], "no name in the markup");

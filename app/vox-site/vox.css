@@ -4481,6 +4481,11 @@
     .vx-feat__card--photo {
       grid-column: span 2;
     }
+    /* C7: without the mic card (the mic test off) the contract card spans two, so the four cards
+       fill the 3 × 2 grid with no hole: numbers + contract (2), then the photo (2) + languages. */
+    .vx-feat:not(:has(> [data-vx-feat="mic"])) > [data-vx-feat="contract"] {
+      grid-column: span 2;
+    }
   }
   .vx-feat__ill {
     flex: 1;

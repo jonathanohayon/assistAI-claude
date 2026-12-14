@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { signUpPath } from "@/lib/auth/sign-in-path";
+import { voxMicTestEnabled } from "@/lib/live-test/voice-test";
 
 import { AgentTester } from "@/components/vox/AgentTester";
 import { DemoCall } from "@/components/vox/DemoCall";
@@ -51,11 +52,13 @@ export default async function VoxHome({ params }: { params: Promise<{ locale: st
   // and passed through Hero's `extras`; a flag off = the extra is absent =
   // nothing rendered (the Hero renders no wrapper for an absent extra).
   const flags = voxHeroFlags();
+  // C7 (VP 14/12): every mic-test promise on the home follows the mic route's own reader.
+  const micTest = voxMicTestEnabled();
   const extras = {
     // The try card's sample option: the code constant (Task C), never an env switch.
     // The way to the real voice: the sign-up page + the mic button's REAL label (the account's messages).
     tryField: flags.tester ? (
-      <AgentTester locale={locale} sampleAgent={VOX_SAMPLE_AGENT_LIVE} voiceWay={{ signupHref: signUpPath("vox", locale), micLabel: t("account.voiceStyle.mic.idle") }} />
+      <AgentTester locale={locale} sampleAgent={VOX_SAMPLE_AGENT_LIVE} voiceWay={micTest ? { signupHref: signUpPath("vox", locale), micLabel: t("account.voiceStyle.mic.idle") } : undefined} />
     ) : undefined,
     listen: flags.listen ? <ListenPlayer src={flags.listen} /> : undefined,
     demo: flags.demo ? <DemoCall locale={locale} e164={flags.demo} /> : undefined,
@@ -63,7 +66,7 @@ export default async function VoxHome({ params }: { params: Promise<{ locale: st
   return (
     <>
       <Hero locale={locale} pricing={pricing} extras={extras} />
-      <FeatureGrid locale={locale} n={1} />
+      <FeatureGrid locale={locale} n={1} micTest={micTest} />
       <HowStepsSection locale={locale} n={2} />
       <TechSection locale={locale} n={3} fig={1} label={t("promise.developers")} />
       <ContractShortSection locale={locale} n={4} flush={false} />

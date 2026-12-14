@@ -116,11 +116,15 @@
 // 390 + 1280, the test POST routed IN-PAGE to a mock (never an agent): the
 // sample idle, a chip pressed with the two bubbles, the sample's limit
 // sentence (sample_rate_limited); then the own URL card idle and answered.
+// (h') the claims copy (VP 14/12), fr + en × 390: /aide's holding-line table,
+// /fonctionnement's timing and settings tables; with --mic-off-base-url, the
+// vox home with the mic card off (fr × 1280 + 390).
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import type { Locator, Page } from "playwright-core";
 
+import { VOX_ANCHORS } from "../../../components/vox/anchors";
 import { VOX_PATHS } from "../../../components/vox/routes";
 import { PUBLIC_AGENT_TEST_PATH } from "../../../components/vox/public-agent-test";
 import { TRY_QUESTION_IDS } from "../../../components/vox/sample-agent";
@@ -1809,5 +1813,45 @@ void runSuite(async () => {
       }
     ok("captures: task F's try card × fr + en × 390 + 1280: sample idle, a chip pressed with the two bubbles, the sample's limit sentence, the own URL card idle + answered (the test POST routed to a mock)");
     timing("vox home captures");
+  }
+
+  // ── (h') the vox claims copy (VP 14/12): ONLY with --captures (never in a ceiling run) ─────
+  // The tables whose words changed: /aide's holding-line table (its label names the TEXT), and
+  // /fonctionnement's timing table + settings table (the lead / voice wording), fr + en × 390.
+  // Captures only: no assertion beyond "the page loaded" and the section being there.
+  if (process.env.BROWSER_CAPTURES_DIR) {
+    const shootAt = async (page: Page, selector: string, name: string) => {
+      assert.equal(await page.locator(selector).count(), 1, `captures: ${selector} on the page`);
+      await page.evaluate((sel) => document.querySelector(sel)?.scrollIntoView({ block: "start", behavior: "instant" }), selector);
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      await captureForReview(page, name);
+    };
+    for (const l of ["fr", "en"] as Locale[]) {
+      const { context, page } = await newSession(l, 390);
+      await load(page, `${VOX}/${l}${VOX_PATHS.help}`, `vox /aide ${l} 390`);
+      await shootAt(page, '[data-fact="hold-lines"]', `vp390-${l}-vox-aide-hold-table`);
+      await load(page, `${VOX}/${l}${VOX_PATHS.how}`, `vox /fonctionnement ${l} 390`);
+      await shootAt(page, `#${VOX_ANCHORS.timing}`, `vp390-${l}-vox-how-timing`);
+      await shootAt(page, `#${VOX_ANCHORS.settings}`, `vp390-${l}-vox-how-settings`);
+      await context.close();
+    }
+    ok("captures: the claims copy's tables × fr + en × 390: /aide's holding-line table, /fonctionnement's timing and settings tables");
+    // The vox home with the mic card OFF (VOX_MIC_TEST unset): only on the opt-in second app
+    // (runner --mic-off-base-url, BROWSER_MIC_OFF_BASE_URL); this run's own server mirrors prod (on).
+    const micOffBase = (process.env.BROWSER_MIC_OFF_BASE_URL ?? "").replace(/\/$/, "");
+    if (micOffBase) {
+      const off = new URL(micOffBase);
+      off.hostname = "vox.localhost";
+      for (const w of [1280, 390] as Width[]) {
+        const { context, page } = await newSession("fr", w);
+        await load(page, `${off.origin}/fr`, `vox home fr ${w} (mic test off)`);
+        assert.equal(await page.locator('[data-vx-feat="mic"]').count(), 0, `captures: the mic-off app shows no mic card (is VOX_MIC_TEST unset there?)`);
+        assert.equal(await page.locator("[data-vx-feat]").count(), 4, "captures: the four other cards");
+        await shootAt(page, `#${VOX_ANCHORS.features}`, `vp${w}-fr-vox-home-mic-off`);
+        await context.close();
+      }
+      ok("captures: the vox home with the mic card off (fr × 1280 + 390, the --mic-off-base-url app)");
+    } else console.log("capture skipped: the mic-off home (no --mic-off-base-url)");
+    timing("vox claims captures");
   }
 });

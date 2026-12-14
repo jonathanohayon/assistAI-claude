@@ -65,7 +65,16 @@ async function main() {
   setRequestHeaders({ [SITE_HEADER]: "vox" });
   for (const l of VOX_LOCALES) {
     const V = VOX_MESSAGES[l].Vox;
-    const html = renderToStaticMarkup((await VoxRootLayout({ children: (await HomePage({ params: params(l) })) as ReactElement, params: params(l) })) as ReactElement);
+    // VOX_MIC_TEST=on for this render (prod's value, scripts/lib/prod-switches.mjs): the mic card is on the home (C7).
+    const savedMic = process.env.VOX_MIC_TEST;
+    process.env.VOX_MIC_TEST = "on";
+    let html: string;
+    try {
+      html = renderToStaticMarkup((await VoxRootLayout({ children: (await HomePage({ params: params(l) })) as ReactElement, params: params(l) })) as ReactElement);
+    } finally {
+      if (savedMic === undefined) delete process.env.VOX_MIC_TEST;
+      else process.env.VOX_MIC_TEST = savedMic;
+    }
     const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
     const text = dec(main.replace(/<[^>]+>/g, " ").replace(/\s+/g, " "));
 

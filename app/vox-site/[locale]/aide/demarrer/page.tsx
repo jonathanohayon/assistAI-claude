@@ -8,6 +8,7 @@ import { PageHead, Section } from "@/components/vox/Section";
 import { VOX_SAMPLE_AGENT_LIVE } from "@/components/vox/sample-agent";
 import { StartAskUs } from "@/components/vox/SupportSentence";
 import { connectorNumbersOpen } from "@/lib/connectors/numbers-switch";
+import { voxMicTestEnabled } from "@/lib/live-test/voice-test";
 import { supportWhatsappUrl } from "@/lib/support-contact";
 import { voxSupportEmail } from "@/lib/vox-support-email";
 
@@ -49,7 +50,7 @@ export default async function VoxStartPage({ params }: { params: Promise<{ local
           <p className="vx-intro">{t("start.what.kept")}</p>
         </div>
       </Section>
-      <StartGuide locale={locale} numbersOpen={numbersOpen} sampleAgent={sampleAgent} firstN={2} />
+      <StartGuide locale={locale} numbersOpen={numbersOpen} sampleAgent={sampleAgent} firstN={2} micTest={voxMicTestEnabled()} />
       <Section id="appelants" n={after} label={t("start.caller.label")} title={t("start.caller.title")} flush>
         <div className="vx-grid">
           <p className="vx-intro">{t("start.caller.voice")}</p>
