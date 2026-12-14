@@ -1,7 +1,7 @@
 "use client";
 
 // V6: the agent's voice, one radio per option the server's voiceChoice lists
-// (components/vox/voices.ts voxPickableVoices), « Léa, voix féminine »
+// (components/vox/voices.ts voxPickableVoices), « Liat, voix féminine »
 // (VP 14/12: the voice's name, ./voice-label.ts; « Voix N » without one), and "Écouter" ONLY when that option carries its own sampleUrl
 // (the call engine's recording, same-origin). Shared by the wizard's step 1
 // and the agent page. No engine, no engine voice name: the radio's value is

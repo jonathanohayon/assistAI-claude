@@ -1,4 +1,4 @@
-// The customer-facing NAME of each catalogue voice (vox, VP 14/12): « Léa,
+// The customer-facing NAME of each catalogue voice (vox, VP 14/12): « Liat,
 // voix féminine » instead of « Voix 1 », the same name on every engine page.
 // DISPLAY ONLY: the stored choice stays the catalogue id (lib/voice/catalogue.ts);
 // this map is keyed by that id, so removing a voice can never rename another.
@@ -9,10 +9,10 @@
 // goes to VOICE_NAMES_RETIRED and is never given again.
 
 export const VOICE_DISPLAY_NAMES: Readonly<Record<string, string>> = {
-  "voice-101": "Léa",
+  "voice-101": "Liat",
   "voice-102": "Noam",
   "voice-103": "Adam",
-  "voice-104": "Lina",
+  "voice-104": "Shani",
   "voice-105": "Hugo",
   "voice-106": "Louis",
   "voice-107": "Gali",
@@ -54,7 +54,7 @@ export const VOICE_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   "voice-230": "Uri",
   "voice-301": "Max",
   "voice-302": "Zoe",
-  "voice-303": "Felix",
+  "voice-303": "Oren",
   "voice-304": "Naomi",
   "voice-305": "Shira",
   "voice-306": "Oscar",
@@ -66,7 +66,7 @@ export const VOICE_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   "voice-312": "Margot",
   "voice-313": "Ronen",
   "voice-314": "Ilan",
-  "voice-315": "Nora",
+  "voice-315": "Keren",
   "voice-316": "Robin",
   "voice-317": "Romy",
   "voice-318": "Sacha",
