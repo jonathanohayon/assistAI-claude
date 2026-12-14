@@ -201,11 +201,64 @@
       "developers": "For developers",
       "models": "Tamara runs on the latest generation of real-time voice models: {engines}."
     },
+    "home": {
+      "badge": "Free trial, no card",
+      "media": {
+        "label": "Sample conversation with an agent",
+        "mode": "hands-free",
+        "you": "You",
+        "speaker": "{who}: ",
+        "bubbles": {
+          "q1": "Where is the Martin file at?",
+          "a1": "One ticket is still open, I'll close it today.",
+          "q2": "And the invoice?"
+        }
+      },
+      "features": {
+        "rail": "All included",
+        "title": "What it takes for an agent to pick up",
+        "intro": "Your agent stays where it is. Tamara brings it the phone, the listening and the voice.",
+        "numbers": {
+          "title": "One number per agent",
+          "text": "Saved in your contacts, like a colleague.",
+          "label": "Your agents, each with its number"
+        },
+        "contract": {
+          "title": "A signed POST, a JSON back",
+          "text": "You don't rewrite your agent.",
+          "label": "A question from Tamara, your agent's answer",
+          "target": "your-agent",
+          "question": "And the invoice?",
+          "answer": "It goes out tomorrow."
+        },
+        "mic": {
+          "title": "Test at the microphone, before the number",
+          "text": "Pick the voice, listen, adjust."
+        },
+        "meeting": {
+          "badge": "Coming soon",
+          "title": "One call, all your agents around the table",
+          "text": "You ask a question, each agent answers in turn."
+        },
+        "languages": {
+          "title": "Three languages on the call",
+          "text": "Tamara follows the caller's language.",
+          "label": "The call's languages",
+          "fr": "Français",
+          "en": "English",
+          "he": "עברית"
+        }
+      }
+    },
     "tryAgent": {
       "label": "Paste your agent's address",
       "placeholder": "https://agent.example.com/voice",
-      "submit": "Test",
       "note": "Tamara will send a test request to this address.",
+      "title": "Try it now, no account needed",
+      "sample": "Sample agent: a hair salon",
+      "own": "Your agent (paste its address)",
+      "start": "Start the call",
+      "noteSample": "Tamara will send a test request to the sample agent.",
       "empty": "Paste your agent's address first.",
       "refused": {
         "invalid_body": "This address could not be read. Check it and try again.",

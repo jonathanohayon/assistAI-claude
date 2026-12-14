@@ -1,36 +1,63 @@
 "use client";
 
-// J3, the landing's tester (F4 .try): "Collez l'adresse de votre agent" +
-// "Tester", and beside it what will happen ("Tamara enverra une requête
-// d'essai à cette adresse."). The page renders it ONLY when the server read
-// PUBLIC_AGENT_TEST=on (hero-flags.ts); this file reads no environment.
-// The result line exists only after the visitor's own test: the server HTML
-// holds no time. The sentences come from the shared mapping
-// (test-result.ts); a 404 (the test is off) hides the whole block.
-import { useId, useState, type FormEvent } from "react";
+// J3, the landing's tester; direction C (14/12): the hero's TRY CARD. A
+// white kit card (radius, soft shadow, no border) with « Essayez tout de
+// suite, sans compte »: a select (the sample agent / your agent), the
+// address field when it is your agent, « Démarrer l'appel », and a status
+// line with voice bars (live while the test runs; low and still otherwise).
+// The click runs the existing PUBLIC agent test (one POST /api/public/
+// agent-test, public-agent-test.ts): the sample option sends SAMPLE_AGENT_URL
+// (imported, never typed), which the route already knows.
+// The page renders it ONLY when the server read PUBLIC_AGENT_TEST=on
+// (hero-flags.ts); the sample option shows ONLY when the page passes
+// `sampleAgent` (the code constant VOX_SAMPLE_AGENT_LIVE, read by the page).
+// This file reads no environment. No microphone and no room SDK here: the
+// test is a request. The result line exists only after the visitor's own
+// test: the server HTML holds no time. The sentences come from the shared
+// mapping (test-result.ts); a 404 (the test is off) hides the whole block.
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "./Button";
-import { Input } from "./Field";
+import { Input, Select } from "./Field";
 import type { VoxLocale } from "./locales";
+import { voiceBarsLoop } from "./motion/engine";
 import { runPublicAgentTest } from "./public-agent-test";
+import { SAMPLE_AGENT_URL } from "./sample-agent";
 import { publicTesterMessage, type PublicTesterState as TesterState } from "./test-result";
+import { VoiceBars } from "./VoiceBars";
 
-export function AgentTester({ locale }: { locale: VoxLocale }) {
+/** The select's two choices: the sample agent, or the visitor's own address. */
+export type TryChoice = "sample" | "own";
+
+/** The bars of the status line. */
+export const TRY_BARS = 7;
+
+/** The address a test sends for a choice (the sample = SAMPLE_AGENT_URL; own = what was typed, trimmed). */
+export function tryTarget(choice: TryChoice, typed: string, sampleAgent: boolean): string {
+  return choice === "sample" && sampleAgent ? SAMPLE_AGENT_URL : typed.trim();
+}
+
+export function AgentTester({ locale, sampleAgent = false }: { locale: VoxLocale; sampleAgent?: boolean }) {
   const [url, setUrl] = useState("");
+  const [choice, setChoice] = useState<TryChoice>(sampleAgent ? "sample" : "own");
   const [state, setState] = useState<TesterState>(null);
   const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (state === "running") return;
-    const typed = url.trim();
-    if (!typed) {
+    const target = tryTarget(choice, url, sampleAgent);
+    if (!target) {
       setState("empty");
       return;
     }
     setState("running");
-    setState(await runPublicAgentTest(typed, locale));
+    setState(await runPublicAgentTest(target, locale));
   };
-  return <AgentTesterView locale={locale} url={url} state={state} onUrl={setUrl} onSubmit={onSubmit} />;
+  const onChoice = (c: TryChoice) => {
+    setChoice(c);
+    setState(null);
+  };
+  return <AgentTesterView locale={locale} url={url} state={state} onUrl={setUrl} onSubmit={onSubmit} sampleAgent={sampleAgent} choice={choice} onChoice={onChoice} />;
 }
 
 export function AgentTesterView({
@@ -39,47 +66,87 @@ export function AgentTesterView({
   state,
   onUrl,
   onSubmit,
+  sampleAgent = false,
+  choice = "own",
+  onChoice = () => undefined,
 }: {
   locale: VoxLocale;
   url: string;
   state: TesterState;
   onUrl: (v: string) => void;
   onSubmit: (e: FormEvent<HTMLFormElement>) => void;
+  sampleAgent?: boolean;
+  choice?: TryChoice;
+  onChoice?: (c: TryChoice) => void;
 }) {
   const t = useTranslations("Vox");
   const id = useId();
+  const bars = useRef<HTMLSpanElement>(null);
+  const running = state === "running";
+  // The bars play while the test runs (the engine's loop: reduced motion → still).
+  useEffect(() => {
+    const el = bars.current;
+    return running && el ? voiceBarsLoop(window, el) : undefined;
+  }, [running]);
   // 404: the public test is off → the block disappears (no empty container).
   if (state !== null && typeof state === "object" && state.kind === "off") return null;
   const line = publicTesterMessage(state, locale);
   const settled = state !== null && typeof state === "object";
+  const sample = sampleAgent && choice === "sample";
   return (
     <form className="vx-try" onSubmit={onSubmit} noValidate data-vx-try="">
-      <label className="vx-try__label" htmlFor={id}>
-        {t("tryAgent.label")}
-      </label>
+      {sampleAgent ? (
+        <>
+          <label className="vx-try__title" htmlFor={`${id}-choice`}>
+            {t("tryAgent.title")}
+          </label>
+          <Select
+            id={`${id}-choice`}
+            className="vx-try__choice"
+            value={choice}
+            onChange={(e) => onChoice(e.target.value === "sample" ? "sample" : "own")}
+            options={[
+              { value: "sample", label: t("tryAgent.sample") },
+              { value: "own", label: t("tryAgent.own") },
+            ]}
+          />
+        </>
+      ) : (
+        <p className="vx-try__title">{t("tryAgent.title")}</p>
+      )}
+      {sample ? null : (
+        <>
+          <label className="vx-try__label" htmlFor={id}>
+            {t("tryAgent.label")}
+          </label>
+          <Input
+            mono
+            id={id}
+            type="url"
+            inputMode="url"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={t("tryAgent.placeholder")}
+            value={url}
+            onChange={(e) => onUrl(e.target.value)}
+            aria-describedby={`${id}-note ${id}-res`}
+          />
+        </>
+      )}
       <div className="vx-try__row">
-        <Input
-          mono
-          id={id}
-          type="url"
-          inputMode="url"
-          autoComplete="off"
-          spellCheck={false}
-          placeholder={t("tryAgent.placeholder")}
-          value={url}
-          onChange={(e) => onUrl(e.target.value)}
-          aria-describedby={`${id}-note ${id}-res`}
-        />
-        <Button type="submit" size="sm" aria-busy={state === "running" || undefined}>
-          {t("tryAgent.submit")}
+        <Button type="submit" aria-busy={running || undefined}>
+          {t("tryAgent.start")}
         </Button>
+        <p className="vx-try__note" id={`${id}-note`}>
+          {sample ? t("tryAgent.noteSample") : t("tryAgent.note")}
+        </p>
       </div>
-      <p className="vx-try__note" id={`${id}-note`}>
-        {t("tryAgent.note")}
-      </p>
-      <p className={settled && state.kind === "ok" ? "vx-try__res vx-try__res--ok" : "vx-try__res"} id={`${id}-res`} role="status">
-        {line ? t(line.key, line.values) : null}
-      </p>
+      <div className="vx-try__status" data-vx-state={running ? "live" : "idle"}>
+        <VoiceBars ref={bars} n={TRY_BARS} className="vx-try__bars" driven />
+        <p className={settled && state.kind === "ok" ? "vx-try__res vx-try__res--ok" : "vx-try__res"} id={`${id}-res`} role="status">
+          {line ? t(line.key, line.values) : null}
+        </p>
+      </div>
     </form>
   );
 }

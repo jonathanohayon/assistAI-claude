@@ -124,6 +124,10 @@ export const UNROUTED_KIT: readonly string[] = [
   // J1: the V2 hero stays behind the Hero skin slot (swap back = one line in
   // components/vox/skin/index.ts).
   "components/vox/Hero.tsx",
+  // Direction C (14/12): J1's promise hero and its phone scene stay behind
+  // the same slot (swap back = the same line).
+  "components/vox/PromiseHero.tsx",
+  "components/vox/PhoneScene.tsx",
 ];
 
 /** Account components no route renders yet (reviewed list): they count as

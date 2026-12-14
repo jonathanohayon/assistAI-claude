@@ -201,11 +201,64 @@
       "developers": "Pour les développeurs",
       "models": "Tamara s'appuie sur des modèles vocaux temps réel de dernière génération : {engines}."
     },
+    "home": {
+      "badge": "Essai gratuit, sans carte",
+      "media": {
+        "label": "Exemple de conversation avec un agent",
+        "mode": "mains libres",
+        "you": "Vous",
+        "speaker": "{who} : ",
+        "bubbles": {
+          "q1": "Où en est le dossier Martin ?",
+          "a1": "Un ticket reste ouvert, je le clos aujourd'hui.",
+          "q2": "Et la facture ?"
+        }
+      },
+      "features": {
+        "rail": "Tout est inclus",
+        "title": "Ce qu'il faut pour qu'un agent décroche",
+        "intro": "Votre agent reste où il est. Tamara lui apporte le téléphone, l'écoute et la voix.",
+        "numbers": {
+          "title": "Un numéro par agent",
+          "text": "Rangé dans vos contacts, comme un collègue.",
+          "label": "Vos agents, chacun avec son numéro"
+        },
+        "contract": {
+          "title": "Un POST signé, un JSON en retour",
+          "text": "Vous ne réécrivez pas votre agent.",
+          "label": "Une question de Tamara, la réponse de votre agent",
+          "target": "votre-agent",
+          "question": "Et la facture ?",
+          "answer": "Elle part demain."
+        },
+        "mic": {
+          "title": "Testez au micro, avant le numéro",
+          "text": "Choisissez la voix, écoutez, ajustez."
+        },
+        "meeting": {
+          "badge": "Bientôt",
+          "title": "Un seul appel, tous vos agents autour de la table",
+          "text": "Vous posez une question, chaque agent répond à son tour."
+        },
+        "languages": {
+          "title": "Trois langues à l'appel",
+          "text": "Tamara suit la langue de l'appelant.",
+          "label": "Les langues de l'appel",
+          "fr": "Français",
+          "en": "English",
+          "he": "עברית"
+        }
+      }
+    },
     "tryAgent": {
       "label": "Collez l'adresse de votre agent",
       "placeholder": "https://agent.exemple.fr/voix",
-      "submit": "Tester",
       "note": "Tamara enverra une requête d'essai à cette adresse.",
+      "title": "Essayez tout de suite, sans compte",
+      "sample": "Agent d'exemple : un salon de coiffure",
+      "own": "Votre agent (collez son adresse)",
+      "start": "Démarrer l'appel",
+      "noteSample": "Tamara enverra une requête d'essai à l'agent d'exemple.",
       "empty": "Collez d'abord l'adresse de votre agent.",
       "refused": {
         "invalid_body": "Cette adresse n'a pas pu être lue. Vérifiez-la et réessayez.",

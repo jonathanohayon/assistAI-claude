@@ -194,11 +194,11 @@ async function main() {
     const tester = await landing(l, { PUBLIC_AGENT_TEST: "on" });
     assert.deepEqual(blocks(tester), { tester: true, listen: false, demo: false, side: false }, `${l}: tester only`);
     const t = textOf(heroOf(tester));
-    assert.ok(t.includes(V.tryAgent.label) && t.includes(V.tryAgent.submit) && t.includes(V.tryAgent.note), `${l}: label, button, note`);
+    assert.ok(t.includes(V.tryAgent.title) && t.includes(V.tryAgent.label) && t.includes(V.tryAgent.start) && t.includes(V.tryAgent.note), `${l}: title, label, button, note`);
     assert.match(heroOf(tester), /<input[^>]*type="url"/, `${l}: a URL field`);
-    // the tester sits in the text column, before the sign-up action
+    // the tester sits in the text column, after the two actions (direction C: the try card closes the column)
     const hero = heroOf(tester);
-    assert.ok(hero.indexOf("data-vx-try") > hero.indexOf("vx-hero__lede") && hero.indexOf("data-vx-try") < hero.indexOf("vx-acts"), `${l}: lede → tester → actions`);
+    assert.ok(hero.indexOf("data-vx-try") > hero.indexOf("vx-hero__lede") && hero.indexOf("data-vx-try") > hero.indexOf("vx-acts") && hero.indexOf("data-vx-try") < hero.indexOf('class="vx-media"'), `${l}: lede → actions → try card, before the photo`);
     const listenUnserved = await landing(l, { VOX_LISTEN_SAMPLE_URL: SAMPLE });
     assert.deepEqual(blocks(listenUnserved), { tester: false, listen: false, demo: false, side: false }, `${l}: listen set but the file is absent → nothing`);
     const listen = await landing(l, { VOX_LISTEN_SAMPLE_URL: SAMPLE }, true);

@@ -4,7 +4,9 @@ import { AgentTester } from "@/components/vox/AgentTester";
 import { DemoCall } from "@/components/vox/DemoCall";
 import { voxT } from "@/components/vox/i18n";
 import { ListenPlayer } from "@/components/vox/ListenPlayer";
-import { ContractShortSection, EndBand, HowSection, MeetingSection, PricingShortSection, TechSection } from "@/components/vox/sections";
+import { FeatureGrid } from "@/components/vox/FeatureGrid";
+import { VOX_SAMPLE_AGENT_LIVE } from "@/components/vox/sample-agent";
+import { ContractShortSection, EndBand, PricingShortSection, TechSection } from "@/components/vox/sections";
 import { VoxMotion } from "@/components/vox/motion/VoxMotion";
 import { Hero } from "@/components/vox/skin";
 
@@ -14,9 +16,12 @@ import { loadVoxPricing } from "./pricing-source";
 import { withVoxAlternates } from "./indexed-metadata";
 import { voxPublicPageMetadata } from "./page-metadata";
 
-// J1: the vox landing in the F4 look (mockup vox-F4.html). Promise first:
-// the hero (the phone scene), § La réunion (being built, said so), § the
-// three steps; then the developer material LOWER, "Pour les développeurs":
+// The vox landing, direction C (Jonathan 13/12, board « Accueil C »): the
+// hero (try card + the hands-free photo with its conversation), the feature
+// grid (a number per agent, the POST / JSON pair, the microphone, the meeting
+// « Bientôt », three languages); then the developer material LOWER, "Pour
+// les développeurs" (J1's meeting section and three steps left the landing:
+// the grid's meeting card and the hero's photo carry them now):
 // V2's sections, each in its SHORT version with a link (the full contract
 // and time limits live on /fonctionnement, the full pricing on /tarifs: no
 // section body on two pages). Static, server-rendered, complete without JS.
@@ -38,21 +43,21 @@ export default async function VoxHome({ params }: { params: Promise<{ locale: st
   const t = voxT(locale);
   // J3: the three flagged hero blocks, each read on the SERVER (hero-flags.ts)
   // and passed through Hero's `extras`; a flag off = the extra is absent =
-  // nothing rendered (PromiseHero renders no wrapper for an absent extra).
+  // nothing rendered (the Hero renders no wrapper for an absent extra).
   const flags = voxHeroFlags();
   const extras = {
-    tryField: flags.tester ? <AgentTester locale={locale} /> : undefined,
+    // The try card's sample option: the code constant (Task C), never an env switch.
+    tryField: flags.tester ? <AgentTester locale={locale} sampleAgent={VOX_SAMPLE_AGENT_LIVE} /> : undefined,
     listen: flags.listen ? <ListenPlayer src={flags.listen} /> : undefined,
     demo: flags.demo ? <DemoCall locale={locale} e164={flags.demo} /> : undefined,
   };
   return (
     <>
       <Hero locale={locale} pricing={pricing} extras={extras} />
-      <MeetingSection locale={locale} n={1} />
-      <HowSection locale={locale} n={2} />
-      <TechSection locale={locale} n={3} fig={2} label={t("promise.developers")} />
-      <ContractShortSection locale={locale} n={4} flush={false} />
-      <PricingShortSection locale={locale} n={5} pricing={pricing} />
+      <FeatureGrid locale={locale} n={1} />
+      <TechSection locale={locale} n={2} fig={1} label={t("promise.developers")} />
+      <ContractShortSection locale={locale} n={3} flush={false} />
+      <PricingShortSection locale={locale} n={4} pricing={pricing} />
       <EndBand locale={locale} />
       {/* J2: the motion layer (renders nothing on the server; reduced motion = this static page). */}
       <VoxMotion />

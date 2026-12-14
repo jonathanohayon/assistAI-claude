@@ -15,7 +15,9 @@
 //   - no style is written: WAAPI effects only (cancel = the CSS again).
 import {
   barMotion,
+  bubbleFrames,
   CHECK_DRAW,
+  convoPlan,
   clamp01,
   cursorAt,
   cursorFrames,
@@ -30,6 +32,7 @@ import {
   MOTION_TOKENS,
   parseMs,
   pathPlan,
+  PULSE_RING,
   PULSE_W,
   pulseFrames,
   pulseShare,
@@ -203,6 +206,11 @@ function runSession(win: MotionWindow): (() => void) | null {
   for (const [g, lines] of lineGroups) addEntry(g, () => staggered(lines, revealPlan(lines.length, t), riseFrames(t.rise)));
   // headings and blocks
   for (const el of all("[data-vx-reveal]")) addEntry(el, () => staggered([el], revealPlan(1, t), riseFrames(t.rise)));
+  // direction C: a group's cards rise into place one stagger apart, once
+  for (const group of all("[data-vx-cards]")) {
+    const cards = all("[data-vx-card]", group);
+    if (cards.length) addEntry(group, () => staggered(cards, revealPlan(cards.length, t), riseFrames(t.riseCard)));
+  }
   // self-drawing hairlines (the rule is the element's ::before)
   for (const el of all("[data-vx-hair]")) {
     addEntry(el, () => [vxAnimate(el, DRAW_X, { duration: t.draw, easing: t.ease, fill: "backwards", pseudoElement: "::before" })]);
@@ -239,8 +247,24 @@ function runSession(win: MotionWindow): (() => void) | null {
     return !bars.closest("[data-vx-speaker]");
   };
   all("[data-vx-bars]").forEach((bars, k) => {
+    // "driven": a component plays them while something is live (voiceBarsLoop below).
+    if (bars.getAttribute("data-vx-bars") === "driven") return;
     if (speaking(bars)) addPart(animParts(bars, barAnims(bars, k + 1)));
   });
+
+  // ── direction C: the hero conversation, one loop (bubbles in, hold, out) ──
+  for (const convo of all("[data-vx-convo]")) {
+    const bubbles = all("[data-vx-bubble]", convo);
+    if (!bubbles.length) continue;
+    const plan = convoPlan(bubbles.length, t);
+    // It starts INSIDE the hold (every bubble shown, as the server rendered them): no blank first frame.
+    const opts = { duration: plan.cycle, delay: -Math.round(plan.holdFrom * plan.cycle), iterations: Infinity, easing: "linear" } as const;
+    addPart(animParts(convo, bubbles.map((b, i) => vxAnimate(b, bubbleFrames(plan.starts[i], plan.inShare, t.riseCard), opts))));
+  }
+  // ── direction C: a status dot's slow pulse ring (its ::after) ─────────────
+  for (const dot of all("[data-vx-dot]")) {
+    addPart(animParts(dot, [vxAnimate(dot, PULSE_RING, { duration: t.pulse, iterations: Infinity, easing: t.ease, pseudoElement: "::after" })]));
+  }
 
   // ── the meeting: the agents take turns (the static render = one speaker on) ──
   for (const scene of all('[data-vx-scene="meeting"]')) {
@@ -562,6 +586,45 @@ export function drawCheck(win: HoverWindow, path: Element): (() => void) | null 
     () => undefined,
   );
   return () => a.cancel();
+}
+
+/**
+ * Voice bars a component DRIVES (data-vx-bars="driven": the session leaves
+ * them alone): a scaleY loop while something is live, started and stopped by
+ * that component. At rest they are the CSS's low, still bars. Same rules as
+ * the session: reduced motion → nothing; a live switch to reduce cancels the
+ * loop, a switch back restarts it; a missing token → nothing. Returns stop().
+ */
+export function voiceBarsLoop(win: HoverWindow, bars: Element, seed = 5): () => void {
+  const mq = win.matchMedia(REDUCED_MOTION);
+  let anims: Animation[] = [];
+  const cancel = () => {
+    anims.forEach((a) => a.cancel());
+    anims = [];
+  };
+  const apply = () => {
+    cancel();
+    if (mq.matches) return;
+    const style = win.getComputedStyle(win.document.documentElement);
+    const t = readMotionTokens((n) => style.getPropertyValue(n));
+    if (!t || typeof (bars as Element & { animate?: unknown }).animate !== "function") return;
+    anims = Array.from(bars.children).map((bar, i) => {
+      const m = barMotion(seed, i);
+      return vxAnimate(bar, [{ transform: `scaleY(${m.low})` }, { transform: `scaleY(${m.high})` }], {
+        duration: t.bar,
+        delay: -m.phase * t.bar,
+        iterations: Infinity,
+        direction: "alternate",
+        easing: t.easeInOut,
+      });
+    });
+  };
+  apply();
+  mq.addEventListener?.("change", apply);
+  return () => {
+    mq.removeEventListener?.("change", apply);
+    cancel();
+  };
 }
 
 export type { MotionTokens };

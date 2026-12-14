@@ -1,0 +1,537 @@
+// Direction C (Jonathan 13/12, board « Accueil C »), PR 2: the vox HOME.
+//   1. the try card (components/vox/AgentTester.tsx): a kit card (radius
+//      token, card shadow, no border, no heavy rule); the select's sample
+//      option exists ONLY when the page passes the flag (VOX_SAMPLE_AGENT_LIVE,
+//      a code constant), its words are the board's corrected ones (a hair
+//      salon, never a shop), choosing it sends SAMPLE_AGENT_URL (imported,
+//      never typed, never in the server HTML); with the flag off the card is
+//      the address field alone; the home's static import graph reaches no
+//      room SDK (the microphone SDK stays a click-time import elsewhere);
+//   2. the feature grid: five cards = six cells (the meeting photo spans
+//      two), 3 × 2 from 900 px with 300 px rows and a 20 px gap, one column
+//      under it (the photo keeping the row height); mock numbers only, the
+//      contract's field / status, the languages in words;
+//   3. motion: the hero conversation, the status dot, the card entrances and
+//      the try card's bars go through the engine (plan.ts / engine.ts) only:
+//      reduced motion → nothing; a live switch to reduce cancels; loops paused
+//      until seen; transform / opacity only; a loop planted outside the
+//      engine is caught by the source guard;
+//   4. the public header's heavy rule is softened to the hairline token;
+//   5. the new copy: no figure, no other site, no supplier, no shop.
+// Provoked states (declared): process.env PUBLIC_AGENT_TEST is set to "on"
+// for one render and restored; globalThis.fetch is replaced by a recorder
+// (never the network). Source + mini DOM only: no browser, no DB. Mock data only.
+// Run with:  npx tsx scripts/tests/vox-home-c.test.ts   (and under TZ=UTC)
+import "./lib/site-render-harness";
+
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import Module from "node:module";
+import path from "node:path";
+
+import { createElement, type ReactElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+// "react" as AgentTester sees it (the hook driver), as in vox-landing-j3.
+const DRIVER = path.join(__dirname, "lib", "react-hook-driver.ts");
+const M = Module as unknown as { _resolveFilename: (req: string, ...rest: unknown[]) => string };
+const resolveNext = M._resolveFilename;
+M._resolveFilename = function (req: string, ...rest: unknown[]) {
+  const parent = rest[0] as { filename?: string } | undefined;
+  if (req === "react" && parent?.filename?.endsWith(path.join("components", "vox", "AgentTester.tsx"))) return DRIVER;
+  return resolveNext.call(this, req, ...rest);
+};
+
+const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
+const ROOT = path.resolve(__dirname, "..", "..");
+const read = (rel: string) => readFileSync(path.join(ROOT, rel), "utf8");
+const params = (locale: string) => Promise.resolve({ locale });
+const dec = (s: string) => s.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&nbsp;/g, " ");
+const textOf = (html: string) => dec(html.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ");
+const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'\\])\/\/.*$/gm, "$1");
+const SUPPLIERS = /openai|grok|xai\b|twilio|livekit|elevenlabs|deepgram|cartesia|gemini|google|anthropic|claude|whatsapp|vapi|retell/i;
+const OTHER_SITES = /aitamara|leads\.|\bleads site|réception|reception|centre d'appels|call cent(?:er|re)|outbound|appels sortants/i;
+const SHOP = /boutique|\bshop\b|magasin|\bstore\b/i;
+
+/** Every rule (selector → body) of a stylesheet, comments stripped; @media bodies flattened with their query. */
+function cssRules(src: string): { sel: string; body: string; media: string | null }[] {
+  const out: { sel: string; body: string; media: string | null }[] = [];
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, "");
+  const walk = (s: string, media: string | null) => {
+    let i = 0;
+    while (i < s.length) {
+      const open = s.indexOf("{", i);
+      if (open < 0) break;
+      const head = s.slice(i, open).trim();
+      let depth = 1;
+      let j = open + 1;
+      while (j < s.length && depth > 0) {
+        if (s[j] === "{") depth++;
+        else if (s[j] === "}") depth--;
+        j++;
+      }
+      const inner = s.slice(open + 1, j - 1);
+      if (head.startsWith("@media")) walk(inner, head);
+      else if (head.startsWith("@")) walk(inner, media);
+      else out.push({ sel: head.replace(/\s+/g, " "), body: inner, media });
+      i = j;
+    }
+  };
+  walk(code, null);
+  return out;
+}
+const ruleOf = (rules: ReturnType<typeof cssRules>, sel: string, media: string | null = null) => rules.filter((r) => r.sel.split(",").map((x) => x.trim()).includes(sel) && r.media === media).map((r) => r.body).join("\n");
+
+/**
+ * A looping or self-animating motion outside the engine (components/vox/motion):
+ * element.animate, an infinite WAAPI / motion loop, a requestAnimationFrame
+ * loop or a style write in a vox component, or CSS motion in vox.css. The
+ * engine owns reduced motion, so anything else would move under reduce.
+ */
+export function loopOutsideEngine(files: readonly { file: string; src: string }[]): string[] {
+  const out: string[] = [];
+  for (const { file, src } of files) {
+    if (/components\/vox\/motion\//.test(file)) continue;
+    const code = strip(src);
+    if (/\.css$/.test(file)) {
+      if (/@keyframes|animation\s*:|transition\s*:/.test(code)) out.push(`${file}: CSS motion`);
+      continue;
+    }
+    if (!/\.(tsx?|mjs)$/.test(file)) continue;
+    if (/\.animate\(|iterations\s*:\s*Infinity|repeat\s*:\s*(?:Infinity|Number\.POSITIVE_INFINITY)|requestAnimationFrame\(/.test(code)) out.push(`${file}: a loop outside the engine`);
+  }
+  return out;
+}
+
+/** Static (non-dynamic) imports of a source file, resolved inside the repo; bare packages returned as is. */
+function staticImports(file: string): string[] {
+  const src = strip(readFileSync(file, "utf8"));
+  const specs = [...src.matchAll(/^\s*(?:import|export)\s+(?:type\s+)?(?:[^"';]*?\sfrom\s+)?["']([^"']+)["']/gm)].filter((m) => !/^\s*import\s+type\b|^\s*export\s+type\b/.test(m[0])).map((m) => m[1]);
+  const out: string[] = [];
+  for (const s of specs) {
+    const base = s.startsWith("@/") ? path.join(ROOT, s.slice(2)) : s.startsWith(".") ? path.resolve(path.dirname(file), s) : null;
+    if (!base) {
+      out.push(s);
+      continue;
+    }
+    const hit = [base, `${base}.ts`, `${base}.tsx`, path.join(base, "index.ts"), path.join(base, "index.tsx")].find((p) => existsSync(p) && !p.endsWith(path.sep) && /\.(tsx?)$/.test(p));
+    if (hit) out.push(hit);
+  }
+  return out;
+}
+/** Every package the home page's STATIC import graph pulls in (dynamic import() is a click-time chunk). */
+function homeGraphPackages(entries: readonly string[]): { packages: Set<string>; files: Set<string> } {
+  const files = new Set<string>();
+  const packages = new Set<string>();
+  const stack = entries.map((e) => path.join(ROOT, e));
+  while (stack.length) {
+    const f = stack.pop()!;
+    if (files.has(f)) continue;
+    files.add(f);
+    for (const dep of staticImports(f)) {
+      if (dep.startsWith(ROOT)) stack.push(dep);
+      else packages.add(dep);
+    }
+  }
+  return { packages, files };
+}
+
+async function main() {
+  const { VOX_MESSAGES } = await import("../../components/vox/i18n");
+  const { VOX_LOCALES } = await import("../../components/vox/locales");
+  type VoxLocale = (typeof VOX_LOCALES)[number];
+  const { voxClientMessages } = await import("../../components/vox/client-messages");
+  const { VoxIntlProvider } = await import("../../components/vox/VoxIntlProvider");
+  const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
+  const { default: VoxRootLayout } = await import("../../app/vox-site/[locale]/layout");
+  const { default: HomePage } = await import("../../app/vox-site/[locale]/page");
+  const { AgentTester, AgentTesterView, tryTarget, TRY_BARS } = await import("../../components/vox/AgentTester");
+  const { SAMPLE_AGENT_URL, VOX_SAMPLE_AGENT_LIVE } = await import("../../components/vox/sample-agent");
+  const { FEATURE_CARDS, FeatureGrid } = await import("../../components/vox/FeatureGrid");
+  const { HERO_BUBBLES } = await import("../../components/vox/HomeHero");
+  const { MOCK_NUMBERS } = await import("../../components/vox/mock");
+  const { VOX_CONTRACT, voxResponseExample } = await import("../../components/vox/contract-facts");
+  const { startVoxMotion, voiceBarsLoop } = await import("../../components/vox/motion/engine");
+  type MotionWindow = Parameters<typeof startVoxMotion>[0];
+  type HoverWindow = Parameters<typeof voiceBarsLoop>[0];
+  const P = await import("../../components/vox/motion/plan");
+  const { FakeIO, fakeWindow, MiniDom } = await import("./lib/vox-mini-dom");
+  type FakeAnimation = InstanceType<typeof import("./lib/vox-mini-dom").FakeAnimation>;
+  const { copyFigureOffenders, tokenBlock } = await import("./lib/vox-source-rules");
+  const { voxSources } = await import("./lib/vox-import-guard");
+  const { driver } = await import("./lib/react-hook-driver-state");
+  const { SITE_HEADER } = await import("../../lib/site-from-headers");
+  const { setRequestHeaders } = await import("./lib/site-render-harness");
+
+  const css = read("app/vox-site/vox.css");
+  const TOKENS = tokenBlock(css, ":root");
+  const rules = cssRules(css);
+  const ROUTER = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} };
+  const renderPublic = (l: VoxLocale, node: ReactNode) =>
+    renderToStaticMarkup(h(AppRouterContext.Provider, { value: ROUTER }, h(VoxIntlProvider, { locale: l, messages: voxClientMessages(l, "public") }, node)));
+  setRequestHeaders({ [SITE_HEADER]: "vox" });
+  const landing = async (l: VoxLocale, tester: boolean) => {
+    const saved = process.env.PUBLIC_AGENT_TEST;
+    if (tester) process.env.PUBLIC_AGENT_TEST = "on";
+    else delete process.env.PUBLIC_AGENT_TEST;
+    try {
+      return renderToStaticMarkup((await VoxRootLayout({ children: (await HomePage({ params: params(l) })) as ReactElement, params: params(l) })) as ReactElement);
+    } finally {
+      if (saved === undefined) delete process.env.PUBLIC_AGENT_TEST;
+      else process.env.PUBLIC_AGENT_TEST = saved;
+    }
+  };
+
+  // ── 1. The try card ─────────────────────────────────────────────────────────
+  {
+    const WORDS = {
+      fr: { sample: "Agent d'exemple : un salon de coiffure", own: "Votre agent (collez son adresse)", start: "Démarrer l'appel", title: "Essayez tout de suite, sans compte" },
+      en: { sample: "Sample agent: a hair salon", own: "Your agent (paste its address)", start: "Start the call", title: "Try it now, no account needed" },
+    } as const;
+    const view = (l: VoxLocale, sampleAgent: boolean, choice: "sample" | "own") =>
+      renderPublic(l, h(AgentTesterView, { locale: l, url: "", state: null, onUrl() {}, onSubmit() {}, sampleAgent, choice, onChoice() {} }));
+    for (const l of VOX_LOCALES) {
+      const W = WORDS[l];
+      const V = VOX_MESSAGES[l].Vox.tryAgent;
+      assert.deepEqual({ sample: V.sample, own: V.own, start: V.start, title: V.title }, W, `${l}: the board's words (corrected 14/12: a hair salon)`);
+      // flag ON: the select, the sample chosen by default, no address field
+      const on = view(l, true, "sample");
+      const opts = [...on.matchAll(/<option value="([a-z]+)"[^>]*>([^<]*)<\/option>/g)].map((m) => [m[1], dec(m[2])]);
+      assert.deepEqual(opts, [["sample", W.sample], ["own", W.own]], `${l}: the two options`);
+      assert.match(on, /<label class="vx-try__title" for="[^"]+-choice">/, `${l}: the select is labelled by the card's title`);
+      assert.doesNotMatch(on, /<input/, `${l}: the sample needs no address field`);
+      assert.ok(textOf(on).includes(W.start) && textOf(on).includes(V.noteSample), `${l}: « ${W.start} » + the sample's note`);
+      // flag ON, own agent: the address field comes back
+      const own = view(l, true, "own");
+      assert.match(own, /<input[^>]*type="url"/, `${l}: own agent → the address field`);
+      // flag OFF: no select, no sample option, the title + the address field
+      const off = view(l, false, "own");
+      assert.doesNotMatch(off, /<select|<option|value="sample"/, `${l}: flag off → no select, no sample option`);
+      assert.ok(!textOf(off).includes(W.sample), `${l}: flag off → no sample words`);
+      assert.match(off, /<p class="vx-try__title">/, `${l}: flag off → the title alone`);
+      assert.match(off, /<input[^>]*type="url"/);
+      // even if a stale "sample" choice reached a flag-off view, nothing of the sample shows
+      assert.doesNotMatch(view(l, false, "sample"), /<select|value="sample"/);
+      for (const html of [on, own, off]) {
+        assert.ok(!html.includes(SAMPLE_AGENT_URL) && !OTHER_SITES.test(html), `${l}: the sample's address is never in the HTML`);
+        assert.doesNotMatch(textOf(html), SHOP, `${l}: never a shop`);
+        // the status line: the bars are DRIVEN (the page's session leaves them), idle at rest
+        assert.match(html, new RegExp(`<div class="vx-try__status" data-vx-state="idle"><span class="vx-bars vx-try__bars" data-vx-bars="driven" aria-hidden="true">(?:<i></i>){${TRY_BARS}}</span><p class="vx-try__res" id="[^"]+" role="status"></p></div>`), `${l}: idle status line, empty live region`);
+      }
+      const running = renderPublic(l, h(AgentTesterView, { locale: l, url: "", state: "running", onUrl() {}, onSubmit() {}, sampleAgent: true, choice: "sample", onChoice() {} }));
+      assert.match(running, /data-vx-state="live"/, `${l}: running → live`);
+      assert.ok(textOf(running).includes(VOX_MESSAGES[l].Vox.testResult.testing), `${l}: running → the shared "testing" words`);
+    }
+    // the address a test sends
+    assert.equal(tryTarget("sample", "", true), SAMPLE_AGENT_URL, "sample + flag → SAMPLE_AGENT_URL");
+    assert.equal(tryTarget("sample", "  https://agent.example.test/v ", false), "https://agent.example.test/v", "flag off → never the sample");
+    assert.equal(tryTarget("own", "  https://agent.example.test/v ", true), "https://agent.example.test/v", "own → the trimmed address");
+    assert.equal(tryTarget("own", "   ", true), "", "own, empty → nothing to send");
+    assert.notEqual(tryTarget("sample", "", false), SAMPLE_AGENT_URL, "mutant guard: the flag gates the sample");
+    // driven: flag on, the default choice is the sample, one click sends SAMPLE_AGENT_URL
+    const realFetch = globalThis.fetch;
+    for (const l of VOX_LOCALES) {
+      const sent: unknown[] = [];
+      globalThis.fetch = (async (_u: string, init?: RequestInit) => {
+        sent.push(JSON.parse(String(init?.body)));
+        return new Response(JSON.stringify({ ok: true, fitsVoice: true }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }) as typeof fetch;
+      driver.store = [];
+      let el: ReactElement | null = null;
+      const Probe = () => {
+        driver.cursor = 0;
+        el = AgentTester({ locale: l, sampleAgent: true }) as ReactElement;
+        return el;
+      };
+      try {
+        renderPublic(l, h(Probe));
+        const props = () => (el as unknown as ReactElement).props as { onSubmit: (e: unknown) => Promise<void>; onChoice: (c: "sample" | "own") => void; choice: string };
+        assert.equal(props().choice, "sample", `${l}: flag on → the sample is the default choice`);
+        await props().onSubmit({ preventDefault() {} });
+        assert.deepEqual(sent, [{ url: SAMPLE_AGENT_URL, language: l }], `${l}: the sample's address, once, through the public test`);
+        // switching to « Votre agent » with no address sends nothing
+        props().onChoice("own");
+        renderPublic(l, h(Probe));
+        await props().onSubmit({ preventDefault() {} });
+        assert.equal(sent.length, 1, `${l}: own agent, empty → no request`);
+        // flag OFF: the default is the visitor's own agent
+        driver.store = [];
+        const Off = () => {
+          driver.cursor = 0;
+          el = AgentTester({ locale: l }) as ReactElement;
+          return el;
+        };
+        renderPublic(l, h(Off));
+        assert.equal(props().choice, "own", `${l}: flag off → own agent`);
+        await props().onSubmit({ preventDefault() {} });
+        assert.equal(sent.length, 1, `${l}: flag off, empty → nothing sent (never the sample)`);
+      } finally {
+        driver.store = null;
+        globalThis.fetch = realFetch;
+      }
+    }
+    // the page reads the CODE constant; today it is off, so the landing has no select
+    const page = read("app/vox-site/[locale]/page.tsx");
+    assert.match(page, /<AgentTester locale=\{locale\} sampleAgent=\{VOX_SAMPLE_AGENT_LIVE\} \/>/, "the page passes the code constant");
+    for (const l of VOX_LOCALES) {
+      const html = await landing(l, true);
+      const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
+      assert.match(main, /data-vx-try=""/, `${l}: tester on → the try card`);
+      if (VOX_SAMPLE_AGENT_LIVE) assert.match(main, /<option value="sample"/, `${l}: the flag is live → the sample option`);
+      else assert.doesNotMatch(main, /<select|value="sample"/, `${l}: the flag is off (until #658) → no sample option`);
+      assert.ok(!main.includes(SAMPLE_AGENT_URL), `${l}: the sample's address is not in the server HTML`);
+      // the card closes the text column, before the photo frame
+      assert.ok(main.indexOf('class="vx-acts"') < main.indexOf("data-vx-try") && main.indexOf("data-vx-try") < main.indexOf('class="vx-media"'), `${l}: actions → try card → photo`);
+    }
+    // the source never types the address, reads no env, opens no microphone
+    const src = strip(read("components/vox/AgentTester.tsx"));
+    assert.doesNotMatch(src, /https?:\/\/|aitamara|process\.env|getUserMedia|mic-room|mic-transport|livekit/i, "AgentTester: no typed address, no env, no microphone");
+    assert.match(src, /import \{ SAMPLE_AGENT_URL \} from "\.\/sample-agent";/, "the address is imported");
+    // the home's static import graph reaches no room SDK (dynamic import() = a click-time chunk)
+    const graph = homeGraphPackages(["app/vox-site/[locale]/page.tsx", "app/vox-site/[locale]/layout.tsx"]);
+    assert.ok(graph.files.has(path.join(ROOT, "components/vox/AgentTester.tsx")) && graph.files.has(path.join(ROOT, "components/vox/motion/engine.ts")), "the walk reaches the try card and the engine");
+    assert.deepEqual([...graph.packages].filter((p) => /livekit|@livekit/.test(p)), [], "no room SDK in the home's static graph");
+    assert.ok(![...graph.files].some((f) => /components\/vox\/mic-room\.ts$/.test(f)), "mic-room is never a static import of the home");
+    assert.match(read("components/vox/mic-transport.ts"), /loadRoom: \(\) => import\("\.\/mic-room"\)/, "the room step stays a dynamic import");
+    // CSS: the kit card (radius token, card shadow, no border, no heavy rule)
+    const tryCss = ruleOf(rules, ".vx-try");
+    assert.match(tryCss, /border-radius: var\(--vx-radius-card\);/, "radius 24 from the token");
+    assert.match(tryCss, /box-shadow: var\(--vx-shadow-card\);/, "the card shadow");
+    assert.match(tryCss, /background: var\(--vx-surface-raised\);/, "white");
+    assert.doesNotMatch(tryCss, /border(?!-radius)/, "no border, no heavy rule");
+    assert.ok(rules.filter((r) => /(?:^|[\s,])\.vx-try(?:[\s,:]|$)/.test(r.sel)).every((r) => !/border(?!-radius)/.test(r.body)), "no rule gives the card a border back");
+    assert.equal(TOKENS["--vx-radius-card"], "24px");
+    console.log("  ✓ 1. try card: the kit card; sample option only with the flag (hair salon, never a shop), sends SAMPLE_AGENT_URL (imported, never in the HTML); flag off → the address field alone; no room SDK in the home's static graph");
+  }
+
+  // ── 2. The feature grid ─────────────────────────────────────────────────────
+  {
+    assert.deepEqual(FEATURE_CARDS.map((c) => c.key), ["numbers", "contract", "mic", "meeting", "languages"]);
+    assert.equal(FEATURE_CARDS.reduce((n, c) => n + c.span, 0), 6, "six cells: 3 × 2");
+    assert.deepEqual(FEATURE_CARDS.filter((c) => c.span === 2).map((c) => c.key), ["meeting"], "the meeting photo spans two");
+    for (const l of VOX_LOCALES) {
+      const F = VOX_MESSAGES[l].Vox.home.features;
+      const html = renderToStaticMarkup(h(FeatureGrid, { locale: l, n: 1 }));
+      const cards = [...html.matchAll(/<li class="(vx-feat__card[^"]*)" data-vx-card="" data-vx-feat="([a-z]+)">/g)].map((m) => [m[2], m[1]]);
+      assert.deepEqual(cards.map((c) => c[0]), FEATURE_CARDS.map((c) => c.key), `${l}: five cards, in order`);
+      assert.deepEqual(Object.fromEntries(cards), {
+        numbers: "vx-feat__card vx-feat__card--accent",
+        contract: "vx-feat__card",
+        mic: "vx-feat__card vx-feat__card--signal",
+        meeting: "vx-feat__card vx-feat__card--photo",
+        languages: "vx-feat__card",
+      }, `${l}: ultramarine, white, yellow, photo, white`);
+      assert.match(html, /<ul class="vx-feat" data-vx-cards="">/, `${l}: the cards rise as one group`);
+      // numbers: the three mock numbers, nothing else
+      const nums = [...html.matchAll(/<span dir="ltr">([^<]+)<\/span>/g)].map((m) => m[1]);
+      assert.deepEqual(nums, MOCK_NUMBERS.slice(0, 3), `${l}: the site's mock numbers, exactly`);
+      for (const n of nums) assert.match(n, /^\+33 1 00 00 00 0\d$/);
+      // the code picture: the contract's request field and answer key, its OK status
+      assert.ok(VOX_CONTRACT.fields.includes("question"), "the request field shown is the contract's");
+      assert.match(voxResponseExample({ question: "", callerSaid: "", prevUser: "", prevAgent: "", answer: "x" }), /"answer": "x"/, "the answer key shown is the contract's");
+      const code = dec(html.match(/<pre class="vx-feat__ill vx-feat__code" dir="ltr"[^>]*><code>([\s\S]*?)<\/code><\/pre>/)?.[1] ?? "").replace(/<[^>]+>/g, "");
+      assert.equal(code, `POST ${F.contract.target}\n${JSON.stringify({ question: F.contract.question })}\n\n${VOX_CONTRACT.okStatus}\n${JSON.stringify({ answer: F.contract.answer })}`, `${l}: the POST / JSON pair`);
+      // the meeting: the photo, badged « Bientôt »; the languages in their own names
+      const meeting = html.slice(html.indexOf('data-vx-feat="meeting"'), html.indexOf('data-vx-feat="languages"'));
+      assert.match(meeting, /<img [^>]*src="\/vox\/meeting-1280\.jpg"[^>]*loading="lazy"/, `${l}: the meeting photo, lazy`);
+      assert.match(meeting, new RegExp(`<span class="vx-feat__badge">${F.meeting.badge}</span>`), `${l}: badged`);
+      assert.equal(F.meeting.badge, l === "fr" ? "Bientôt" : "Coming soon");
+      assert.match(html, /<li lang="he" dir="rtl" class="vx-feat__lang">עברית<\/li>/, `${l}: Hebrew in its own name and direction`);
+      assert.match(F.languages.title, l === "fr" ? /^Trois langues/ : /^Three languages/, `${l}: « trois langues » in words`);
+      // no figure in the visible text but the mock numbers; no logo
+      // (the § number of the rail is generated by Section, not copy)
+      const visible = textOf(html.replace(/<pre[\s\S]*?<\/pre>/g, "").replace(/<p class="vx-sec__n"><b>§ \d+<\/b>/, "")).replace(/\+33 1 00 00 00 0\d/g, "");
+      assert.doesNotMatch(visible, /\d/, `${l}: no figure`);
+      assert.doesNotMatch(html, /logo/i, `${l}: no customer logo`);
+    }
+    // the grid: one column, then 3 × 2 from 900 px; 300 px rows, 20 px gap
+    const BP = "@media (min-width: 56.25rem)";
+    const base = ruleOf(rules, ".vx-feat");
+    assert.match(base, /grid-template-columns: minmax\(0, 1fr\);/, "390: one column");
+    assert.match(base, /grid-auto-rows: minmax\(300px, auto\);/, "390: every card at least the row height (the photo keeps it)");
+    assert.match(base, /gap: 20px;/, "20 px gap");
+    const wide = ruleOf(rules, ".vx-feat", BP);
+    assert.match(wide, /grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/, "900+: three columns");
+    assert.match(wide, /grid-auto-rows: 300px;/, "900+: 300 px rows");
+    assert.match(ruleOf(rules, ".vx-feat__card--photo", BP), /grid-column: span 2;/, "the photo card spans two columns");
+    assert.doesNotMatch(ruleOf(rules, ".vx-feat__card--photo"), /grid-column/, "390: it spans one");
+    const card = ruleOf(rules, ".vx-feat__card");
+    assert.match(card, /border-radius: var\(--vx-radius-media\);/, "feature cards: radius 28 (token)");
+    assert.match(card, /box-shadow: var\(--vx-shadow-card\);/);
+    assert.doesNotMatch(card, /border:/, "no border");
+    assert.match(ruleOf(rules, ".vx-media"), /border-radius: var\(--vx-radius-media\);/, "the hero photo frame: radius 28 (token)");
+    assert.equal(TOKENS["--vx-radius-media"], "28px");
+    console.log("  ✓ 2. feature grid: five cards = six cells (the meeting spans two), 3 × 2 from 900 px (300 px rows, 20 px gap), one column under; mock numbers, the contract's field / status, no figure, no logo");
+  }
+
+  // ── 3. Motion: through the engine only ─────────────────────────────────────
+  {
+    const T = P.readMotionTokens((n) => TOKENS[n] ?? "")!;
+    assert.ok(T, "every motion token, the new ones included, is defined");
+    assert.equal(T.convo, 12000, "the conversation loops in about 12 s");
+    assert.equal(TOKENS["--vx-motion-rise-card"], "18px", "cards rise 18 px");
+    assert.ok(T.stagger >= 80 && T.stagger <= 120, `staggered 80–120 ms (${T.stagger})`);
+    for (const k of ["convo", "pulse", "riseCard"] as const) assert.equal(P.readMotionTokens((n) => (n === P.MOTION_TOKENS[k] ? "" : (TOKENS[n] ?? ""))), null, `missing ${P.MOTION_TOKENS[k]} → no motion`);
+    // the plan: bubbles one by one, all in place before the hold ends, then the fade
+    const plan = P.convoPlan(HERO_BUBBLES.length, T);
+    assert.equal(plan.cycle, T.convo);
+    assert.ok(plan.starts.every((s, i) => i === 0 || s > plan.starts[i - 1]), "one by one");
+    assert.ok(plan.starts.at(-1)! + plan.inShare < P.CONVO_HOLD_END, "all in place before the hold ends");
+    assert.ok(plan.holdFrom > plan.starts.at(-1)! && plan.holdFrom <= P.CONVO_HOLD_END, "the loop starts in the hold");
+    for (const s of plan.starts) {
+      const fr = P.bubbleFrames(s, plan.inShare, "18px");
+      assert.deepEqual(P.frameOffenders(fr), [], "transform / opacity only");
+      assert.ok(fr.every((f, i) => i === 0 || (f.offset ?? 0) >= (fr[i - 1].offset ?? 0)), "offsets in order");
+      assert.deepEqual(fr.find((f) => f.offset === P.CONVO_HOLD_END), { offset: P.CONVO_HOLD_END, opacity: 1, transform: "translateY(0)" }, "held");
+    }
+    assert.deepEqual(P.frameOffenders(P.PULSE_RING), []);
+
+    // the engine on the real home markup (tester on: the try card is in it)
+    const home = await landing("fr", true);
+    const body = home.slice(home.indexOf("<body"), home.indexOf("</body>") + 7);
+    type Env = ReturnType<typeof fakeWindow>;
+    const session = (reduced: boolean, below = false) => {
+      const dom = new MiniDom(body);
+      if (below) dom.all("*").forEach((e) => (e.rectTop = 5000));
+      const env: Env = fakeWindow(dom, { reduced, tokens: TOKENS });
+      const stop = startVoxMotion(env.win as unknown as MotionWindow);
+      return { dom, env, stop };
+    };
+    const isLoop = (a: FakeAnimation) => a.call.options.iterations === Infinity;
+    {
+      const { dom, env, stop } = session(true);
+      assert.equal(dom.animations.length, 0, "reduced motion: zero animations on the home");
+      assert.equal(FakeIO.all.length, 0, "reduced motion: zero observers");
+      stop();
+      assert.equal(env.listenerCount(), 0);
+    }
+    {
+      const { dom, env, stop } = session(false);
+      const convo = dom.all("[data-vx-convo]")[0];
+      const bubbles = dom.all("[data-vx-bubble]");
+      assert.equal(bubbles.length, 3, "three bubbles");
+      const bubbleAnims = dom.animations.filter((a) => a.call.el.hasAttribute("data-vx-bubble"));
+      assert.equal(bubbleAnims.length, 3, "one loop per bubble");
+      for (const [i, a] of bubbleAnims.entries()) {
+        assert.ok(isLoop(a), "a loop");
+        assert.equal(a.call.options.duration, T.convo, "one shared ~12 s cycle");
+        assert.equal(a.call.options.delay, -Math.round(plan.holdFrom * T.convo), "it starts in the hold (every bubble shown)");
+        assert.deepEqual(a.call.frames, P.bubbleFrames(plan.starts[i], plan.inShare, TOKENS["--vx-motion-rise-card"]));
+        assert.equal(a.playState, "paused", "paused until seen");
+      }
+      const dotAnim = dom.animations.find((a) => a.call.el.hasAttribute("data-vx-dot"))!;
+      assert.ok(dotAnim && isLoop(dotAnim), "the status dot pulses");
+      assert.equal(dotAnim.call.options.pseudoElement, "::after", "its ring");
+      assert.equal(dotAnim.call.options.duration, T.pulse);
+      // the try card's bars are DRIVEN: the session never animates them
+      const tryBars = dom.all('[data-vx-bars="driven"]');
+      assert.equal(tryBars.length, 1, "the try card's bars");
+      assert.ok(!dom.animations.some((a) => a.call.el.parentElement === tryBars[0]), "the session leaves the try card's bars idle");
+      // the hero agent's bars and the microphone card's bars loop
+      const looped = new Set(dom.animations.filter((a) => a.call.el.parentElement?.hasAttribute("data-vx-bars")).map((a) => a.call.el.parentElement));
+      assert.equal(looped.size, 2, "two sets of bars loop (the hero's agent, the microphone card)");
+      assert.ok(dom.animations.every((a) => P.frameOffenders(a.call.frames).length === 0), "transform / opacity only");
+      assert.ok(dom.animations.every(isLoop), "on screen at start: no entry (the server frame stays)");
+      // seen → plays; off screen → paused
+      const loopIO = FakeIO.all[0];
+      loopIO.fire([convo], true);
+      assert.ok(bubbleAnims.every((a) => a.playState === "running"), "seen → plays");
+      loopIO.fire([convo], false);
+      assert.ok(bubbleAnims.every((a) => a.playState === "paused"), "off screen → paused");
+      // a live switch to reduce cancels everything
+      env.mq.set(true);
+      assert.ok(dom.animations.every((a) => a.cancelled), "reduce, live → every loop cancelled");
+      stop();
+      assert.equal(env.listenerCount(), 0, "stop(): no listener left");
+    }
+    {
+      // below the fold: the cards rise one stagger apart, once
+      const { dom, stop } = session(false, true);
+      const [, , near] = FakeIO.all;
+      const group = dom.all("[data-vx-cards]")[0];
+      assert.ok(near.targets.has(group), "the grid is armed");
+      near.fire([group], true);
+      const entries = dom.animations.filter((a) => a.call.el.hasAttribute("data-vx-card"));
+      assert.equal(entries.length, 5, "five cards");
+      assert.deepEqual(entries.map((a) => a.call.options.delay), [0, 1, 2, 3, 4].map((k) => k * T.stagger), "staggered");
+      assert.ok(entries.every((a) => !isLoop(a) && a.call.options.fill === "backwards"), "once, then back to the CSS");
+      assert.deepEqual(entries[0].call.frames, P.riseFrames("18px"), "rise 18 px + fade");
+      stop();
+    }
+    // voiceBarsLoop: the try card's bars while its test runs
+    {
+      const dom = new MiniDom('<body><span data-vx-bars="driven"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></body>');
+      const bars = dom.all("[data-vx-bars]")[0] as unknown as Element;
+      const reduced = fakeWindow(dom, { reduced: true, tokens: TOKENS });
+      const stopR = voiceBarsLoop(reduced.win as unknown as HoverWindow, bars);
+      assert.equal(dom.animations.length, 0, "reduced motion: the bars stay still");
+      stopR();
+      assert.equal(reduced.listenerCount(), 0);
+      const env = fakeWindow(dom, { reduced: false, tokens: TOKENS });
+      const stop = voiceBarsLoop(env.win as unknown as HoverWindow, bars);
+      assert.equal(dom.animations.length, 7, "one loop per bar");
+      assert.ok(dom.animations.every((a) => isLoop(a) && a.call.options.duration === T.bar && P.frameOffenders(a.call.frames).length === 0), "scaleY loops on --vx-motion-bar");
+      env.mq.set(true);
+      assert.ok(dom.animations.every((a) => a.cancelled), "reduce, live → cancelled");
+      env.mq.set(false);
+      assert.equal(dom.animations.filter((a) => !a.cancelled).length, 7, "back → plays again");
+      stop();
+      assert.ok(dom.animations.every((a) => a.cancelled), "stop() cancels");
+      assert.equal(env.listenerCount(), 0, "stop() removes the media listener");
+      const noTok = fakeWindow(dom, { reduced: false, tokens: { ...TOKENS, "--vx-motion-bar": "" } });
+      const n = dom.animations.length;
+      voiceBarsLoop(noTok.win as unknown as HoverWindow, bars)();
+      assert.equal(dom.animations.length, n, "a missing token → still");
+    }
+    // the source guard: every loop lives in the engine
+    const sources = voxSources(ROOT);
+    assert.deepEqual(loopOutsideEngine(sources), [], "no loop, element.animate or CSS motion outside components/vox/motion");
+    const tester = sources.find((s) => s.file.endsWith(path.join("components", "vox", "AgentTester.tsx")))!;
+    const hero = sources.find((s) => s.file.endsWith(path.join("components", "vox", "HomeHero.tsx")))!;
+    for (const [what, planted] of [
+      ["a WAAPI loop in the try card", { ...tester, src: `${tester.src}\nel.animate([{ opacity: 0 }], { duration: 9, iterations: Infinity });` }],
+      ["a motion repeat in the hero", { ...hero, src: `${hero.src}\nconst t = { repeat: Infinity };` }],
+      ["a rAF loop in the hero", { ...hero, src: `${hero.src}\nrequestAnimationFrame(step);` }],
+      ["CSS keyframes", { file: path.join(ROOT, "app/vox-site/vox.css"), src: `${css}\n@keyframes x { to { opacity: 0; } }` }],
+    ] as const) {
+      assert.ok(loopOutsideEngine([planted]).length > 0, `mutant caught: ${what}`);
+    }
+    console.log("  ✓ 3. motion: conversation loop (~12 s, starts in the hold), dot pulse, card entrances (18 px, staggered, once), driven try bars — engine only; reduce → nothing, live reduce cancels; a loop outside the engine is caught");
+  }
+
+  // ── 4. The public header's rule, softened ───────────────────────────────────
+  {
+    const top = ruleOf(rules, ".vx-top");
+    assert.match(top, /border-block-end: var\(--vx-border-hair\);/, "the header: the hairline token");
+    assert.doesNotMatch(top, /heavy|box-shadow/, "no heavy rule, no shadow");
+    assert.match(TOKENS["--vx-border-hair"], /^var\(--vx-border-hair-w\) solid var\(--vx-line\)$/, "the hairline = 1 px of the soft line colour");
+    const softened = (src: string) => /border-block-end: var\(--vx-border-hair\);/.test(ruleOf(cssRules(src), ".vx-top")) && !/heavy/.test(ruleOf(cssRules(src), ".vx-top"));
+    assert.equal(softened(css.replace("border-block-end: var(--vx-border-hair);\n  }\n  .vx-top__in", "border-block-end: var(--vx-border-heavy);\n  }\n  .vx-top__in")), false, "mutant caught: the heavy rule back");
+    console.log("  ✓ 4. header: the heavy ultramarine rule is now the hairline token");
+  }
+
+  // ── 5. The new copy ─────────────────────────────────────────────────────────
+  for (const l of VOX_LOCALES) {
+    const V = VOX_MESSAGES[l].Vox;
+    const leaves = (o: unknown): string[] => (typeof o === "string" ? [o] : o && typeof o === "object" ? Object.values(o).flatMap(leaves) : []);
+    const copy = [...leaves(V.home), ...leaves(V.tryAgent)];
+    assert.deepEqual(copyFigureOffenders(l, copy), [], `${l}: no figure in the new copy`);
+    for (const s of copy) {
+      assert.doesNotMatch(s, OTHER_SITES, `${l}: "${s}" names no other site`);
+      assert.doesNotMatch(s, SUPPLIERS, `${l}: "${s}" names no supplier`);
+      assert.doesNotMatch(s, SHOP, `${l}: "${s}" is never a shop`);
+    }
+    assert.equal(V.home.badge, l === "fr" ? "Essai gratuit, sans carte" : "Free trial, no card");
+    // the try card's words ship to the client (the public scope)
+    assert.ok(JSON.stringify(voxClientMessages(l, "public")).includes(JSON.stringify(V.tryAgent.sample).slice(1, -1)), `${l}: the try card's words are in the public client messages`);
+  }
+  assert.ok(SHOP.test("Agent d'exemple : une boutique"), "mutant caught: the superseded shop line");
+  console.log("  ✓ 5. copy: no figure, no other site, no supplier, never a shop");
+
+  console.log("vox-home-c: all assertions passed");
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

@@ -21,7 +21,7 @@ import path from "node:path";
 import { ENGINE_CSS_TOKENS, LIFT_TOKENS, MOTION_TOKENS, parseMs, pulseShare, readMotionTokens, wavePitch } from "../../components/vox/motion/plan";
 
 const ROOT = path.resolve(__dirname, "..", "..");
-const DURATION_KEYS = ["reveal", "stagger", "draw", "step", "rest", "sweep", "turn", "bar", "type", "pop"] as const;
+const DURATION_KEYS = ["reveal", "stagger", "draw", "step", "rest", "sweep", "turn", "bar", "type", "pop", "convo", "pulse"] as const;
 // The motion tokens the engine reads: MOTION_TOKENS, plus the hover-lift set read APART (LIFT_TOKENS).
 const KNOWN_MOTION = new Set<string>([...Object.values(MOTION_TOKENS), ...Object.values(LIFT_TOKENS)]);
 
@@ -56,7 +56,7 @@ export function builtCssOffenders(css: string): string[] {
       if (ms === null || !(ms > 0)) out.push(`${name}: "${v}" refused by parseMs`);
     }
   }
-  for (const k of ["ease", "easeInOut", "rise"] as const) {
+  for (const k of ["ease", "easeInOut", "rise", "riseCard"] as const) {
     const values = tokens.get(MOTION_TOKENS[k]);
     if (!values || values.some((v) => !v)) out.push(`${MOTION_TOKENS[k]}: missing or empty`);
   }
@@ -92,7 +92,7 @@ function loudSkip(why: string): never {
 // ── 1. Mutation proofs (always run, build or not) ───────────────────────────
 const SHIPPED_LIKE =
   ":root{--vx-on-signal:#0c0f5c;--vx-border-hair-w:1px;--vx-bar-w:3px;--vx-motion-reveal:.56s;--vx-motion-stagger:90ms;--vx-motion-draw:.7s;--vx-motion-step:.9s;" +
-  "--vx-motion-rest:1.4s;--vx-motion-sweep:3.2s;--vx-motion-turn:2.6s;--vx-motion-bar:.52s;--vx-motion-type:70ms;--vx-motion-pop:.16s;--vx-motion-ease:cubic-bezier(.2,0,0,1);" +
+  "--vx-motion-rest:1.4s;--vx-motion-sweep:3.2s;--vx-motion-turn:2.6s;--vx-motion-bar:.52s;--vx-motion-type:70ms;--vx-motion-pop:.16s;--vx-motion-convo:12s;--vx-motion-pulse:2.4s;--vx-motion-rise-card:18px;--vx-motion-ease:cubic-bezier(.2,0,0,1);" +
   "--vx-motion-ease-in-out:cubic-bezier(.5,0,.2,1);--vx-motion-rise:.5em;--vx-pulse-w:40%}:root:dir(rtl){--vx-origin-start:right}";
 assert.deepEqual(builtCssOffenders(SHIPPED_LIKE), [], "a minified sheet like the shipped one parses");
 assert.deepEqual(cssTokens(SHIPPED_LIKE).get("--vx-motion-ease"), ["cubic-bezier(.2,0,0,1)"], "values with parentheses are whole");
@@ -105,6 +105,8 @@ for (const [from, to, why] of [
   ["--vx-pulse-w:40%", "--vx-pulse-w:12px", "a pulse width that is not a share"],
   ["--vx-bar-w:3px", "--vx-bar-w:thin", "a bar width wavePitch refuses"],
   ["--vx-motion-rise:.5em;", "", "a missing token"],
+  ["--vx-motion-convo:12s;", "", "a missing home loop token (direction C)"],
+  ["--vx-motion-rise-card:18px;", "--vx-motion-rise-card:;", "an empty card rise (direction C)"],
   ["--vx-motion-rest:1.4s;", "--vx-motion-rest:1.4s;--vx-motion-wobble:1s;", "a motion token the engine does not read"],
 ] as const) {
   const mutant = SHIPPED_LIKE.replace(from, to);
