@@ -76,3 +76,11 @@ update agent_configs set voice = 'marin', speed = 1, voice_profile = '{"pace": "
  where user_id = (select id from users where email = 'browser-30@example.com');
 update agent_configs set voice = 'marin', speed = 1, realtime_provider = 'xai', voice_profile = '{"pace": "fast"}'::jsonb, primary_language = 'fr'
  where user_id = (select id from users where email = 'browser-31@example.com');
+
+-- browser-23 (the admin mock account): ONE mock outbound agent, for suite 91's
+-- --captures of the outbound places' voice label (the agents list and the
+-- agent editor; outbound is admin-only since the 2026-11 grid, and its API
+-- scopes to the session user). No flow writes it; no phone number.
+insert into outbound_agents (user_id, name, agent_name, voice, language)
+select id, 'Agent exemple', 'Agent exemple', 'cedar', 'fr'
+from users where email = 'browser-23@example.com';
