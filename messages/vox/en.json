@@ -917,7 +917,7 @@
         "runTest": "Run the test",
         "way": {
           "off": "This agent is off: turn it back on in its settings so it can answer.",
-          "unreachable": "Your agent did not answer the last test or the last call. Check its address and its secret, then run “{testLabel}” again."
+          "unreachable": "Your agent did not answer the last test or the last call. Check its address and its secret, then run the test again."
         },
         "callsEmpty": {
           "withNumber": "Dial the agent's number: the call will show in “<calls>{callsLabel}</calls>”.",
@@ -926,7 +926,8 @@
           "noNumberClosed": "Numbers open soon: you'll give this agent its number from My agents.",
           "seen": "Its calls are in “<calls>{callsLabel}</calls>”."
         },
-        "voiceCurrentNamed": "Current voice: {name}"
+        "voiceCurrentNamed": "Current voice: {name}",
+        "rerunTest": "Run the test again"
       },
       "wizard": {
         "meta": {
@@ -1302,8 +1303,6 @@
         "mic": {
           "rowHint": "With the saved voice and style, no number needed.",
           "lines": {
-            "autoStop": "A test stops by itself after {minutes, plural, one {# minute} other {# minutes}}.",
-            "counted": "Test minutes count toward your call minutes.",
             "relay": "Everything you say goes to your agent; Tamara speaks its answer.",
             "notRecorded": "The test is not recorded and does not appear in your calls.",
             "relayLead": "Tamara answers, and asks your agent when needed."
@@ -1333,7 +1332,12 @@
             "startFailed": "The test couldn't start. Try again in a moment."
           },
           "unsavedVoice": "Some changes are not saved: the test uses the saved voice.",
-          "callsEmpty": "Meanwhile, talk to it with your microphone, at the top of the page."
+          "callsEmpty": "Meanwhile, talk to it with your microphone, at the top of the page.",
+          "limitCost": "{minutes, plural, one {# minute at most, counted in your call minutes.} other {# minutes at most, counted in your call minutes.}}",
+          "tip": {
+            "title": "During the test",
+            "button": "Help: the microphone test"
+          }
         }
       },
       "engineSelect": {

@@ -5139,6 +5139,8 @@
   @media (min-width: 56.25rem) {
     .vx-agent-head {
       grid-template-columns: minmax(0, 1fr) minmax(0, 24rem);
+      /* VP 14/12: the mic block on the vertical centre of the name + number block */
+      align-items: center;
       padding: var(--vx-space-8);
     }
   }
@@ -5157,9 +5159,23 @@
     font-size: var(--vx-text-body-sm);
     color: var(--vx-on-ground);
   }
-  .vx-acct-mic--head .vx-acct-mic__lines,
   .vx-acct-mic--head .vx-acct-mic__max {
     color: var(--vx-on-accent-muted);
+  }
+  /* the one limit + cost line under the hint */
+  .vx-acct-mic__limit {
+    margin: 0;
+    font-size: var(--vx-text-body-sm);
+    color: var(--vx-on-accent-muted);
+  }
+  /* the « i » on ultramarine (the mic's note): the ground's own white, ring and glyph
+     (10.40 on ultramarine, vox-tokens § 7); open = the white disc, ultramarine glyph */
+  [data-ground="accent"] .vx-infotip__btn {
+    color: var(--vx-on-ground);
+  }
+  [data-ground="accent"] .vx-infotip__btn[aria-expanded="true"] > span {
+    background: var(--vx-on-ground);
+    color: var(--vx-ground);
   }
   .vx-acct-mic--head .vx-acct-mic__meter i {
     background: var(--vx-line-on-accent);

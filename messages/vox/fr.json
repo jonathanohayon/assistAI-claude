@@ -917,7 +917,7 @@
         "runTest": "Lancer le test",
         "way": {
           "off": "Cet agent est désactivé : réactivez-le dans ses réglages pour qu'il réponde.",
-          "unreachable": "Votre agent n'a pas répondu au dernier test ou au dernier appel. Vérifiez son adresse et son secret, puis relancez « {testLabel} »."
+          "unreachable": "Votre agent n'a pas répondu au dernier test ou au dernier appel. Vérifiez son adresse et son secret, puis relancez le test."
         },
         "callsEmpty": {
           "withNumber": "Composez le numéro de l'agent : l'appel apparaîtra dans « <calls>{callsLabel}</calls> ».",
@@ -926,7 +926,8 @@
           "noNumberClosed": "Les numéros ouvrent bientôt : vous attribuerez le sien à cet agent depuis Mes agents.",
           "seen": "Ses appels sont dans « <calls>{callsLabel}</calls> »."
         },
-        "voiceCurrentNamed": "Voix actuelle : {name}"
+        "voiceCurrentNamed": "Voix actuelle : {name}",
+        "rerunTest": "Relancer le test"
       },
       "wizard": {
         "meta": {
@@ -1302,8 +1303,6 @@
         "mic": {
           "rowHint": "Avec la voix et le style enregistrés, sans numéro.",
           "lines": {
-            "autoStop": "Un test s'arrête seul après {minutes, plural, one {# minute} other {# minutes}}.",
-            "counted": "Les minutes de test comptent dans vos minutes d'appel.",
             "relay": "Chaque phrase que vous dites part vers votre agent ; Tamara dit sa réponse.",
             "notRecorded": "Le test n'est pas enregistré et n'apparaît pas dans vos appels.",
             "relayLead": "Tamara répond, et interroge votre agent quand il le faut."
@@ -1333,7 +1332,12 @@
             "startFailed": "Le test n'a pas pu démarrer. Réessayez dans un instant."
           },
           "unsavedVoice": "Des changements ne sont pas enregistrés : le test utilise la voix enregistrée.",
-          "callsEmpty": "En attendant, parlez-lui au micro, en haut de la page."
+          "callsEmpty": "En attendant, parlez-lui au micro, en haut de la page.",
+          "limitCost": "{minutes, plural, one {# minute maximum, décomptée de vos minutes d'appel.} other {# minutes maximum, décomptées de vos minutes d'appel.}}",
+          "tip": {
+            "title": "Pendant le test",
+            "button": "Aide : le test au micro"
+          }
         }
       },
       "engineSelect": {
