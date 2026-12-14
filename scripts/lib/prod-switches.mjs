@@ -10,7 +10,9 @@
 // (lib/campaigns/dispatch-mode.ts), and no cron runs in a browser run;
 // CALL_ME / CONNECTOR_NUMBERS / VOX_MIC_TEST / PUBLIC_AGENT_TEST and the
 // e-mail switches need provider keys the server does not have. The browser's
-// request block is unchanged (no exemption).
+// request block is unchanged (no exemption). CONNECTOR_NUMBERS=on opens the
+// number routes for a CUSTOMER session too: suite 93 routes its propose /
+// claim in-page (routeWizard), so the server's provider path is never reached.
 
 /** SET in prod: passed to the standalone server exactly. */
 export const PROD_SWITCHES = Object.freeze({
@@ -18,7 +20,8 @@ export const PROD_SWITCHES = Object.freeze({
   CLIENT_AGENT: "all",
   VOX_MIC_TEST: "on",
   BOOKING_HOURS: "on",
-  CONNECTOR_NUMBERS: "admin",
+  // 14/12: prod's value is "on" (every account; decided 14/12). Rollback: "admin".
+  CONNECTOR_NUMBERS: "on",
   CAMPAIGN_DISPATCH: "dry",
   SITES_LIVE: "vox",
   VOX_ENGINE_CHOICE: "on",

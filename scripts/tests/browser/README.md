@@ -79,7 +79,9 @@ only, outside the ceiling: after the run, ONE more server start with
 `CONNECTOR_NUMBERS=dry`, NOT prod's value, runs suite 93's number list alone
 as a customer; banner « numbers: dry (not prod's value) »; the create,
 propose and claim stay routed in-page; with `--captures` too, the list
-captures), `--list`.
+captures; since 14/12 prod's `CONNECTOR_NUMBERS` is `on`, so the default run
+already runs suite 93's routed number list (fr, 1280) as a customer; the dry
+pass keeps the empty / error / refused states and the captures), `--list`.
 
 The run prints each suite's verdict and time, the **blocked requests by
 host**, and the flows' duration (target ≤ 3 min). Suites 90 and 91 also
