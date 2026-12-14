@@ -3921,10 +3921,11 @@
   .vx-try__choice {
     inline-size: 100%;
   }
-  /* narrow screens (VP 14/12): the select spans the card's full width with a
-     smaller inline padding (card and field), so the sample option's words
-     « Agent d'exemple : un salon de coiffure » are never cut at 390 */
-  @media (max-width: 29.999rem) {
+  /* under the 900 px breakpoint (VP 14/12): the select spans the card's full
+     width with a smaller inline padding (card and field), so the sample
+     option's words « Agent d'exemple : un salon de coiffure » are never cut
+     at 390 (the kit's own breakpoint: the 28rem query is the account menu's) */
+  @media (max-width: 56.249rem) {
     .vx-try {
       padding-inline: var(--vx-space-3);
     }

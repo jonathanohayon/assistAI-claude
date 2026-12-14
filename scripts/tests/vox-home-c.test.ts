@@ -323,8 +323,8 @@ async function main() {
     assert.doesNotMatch(tryCss, /border(?!-radius)/, "no border, no heavy rule");
     assert.ok(rules.filter((r) => /(?:^|[\s,])\.vx-try(?:[\s,:]|$)/.test(r.sel)).every((r) => !/border(?!-radius)/.test(r.body)), "no rule gives the card a border back");
     assert.equal(TOKENS["--vx-radius-card"], "24px");
-    // narrow screens (VP 14/12): the select spans the card, smaller inline padding, tokens only
-    const NARROW = "@media (max-width: 29.999rem)";
+    // under 900 px (VP 14/12): the select spans the card, smaller inline padding, tokens only (the kit's breakpoint)
+    const NARROW = "@media (max-width: 56.249rem)";
     assert.match(ruleOf(rules, ".vx-try__choice"), /inline-size: 100%;/, "the select's wrapper spans the card");
     assert.match(ruleOf(rules, ".vx-try", NARROW), /^\s*padding-inline: var\(--vx-space-3\);\s*$/, "390: the card's inline padding from a token");
     assert.match(ruleOf(rules, ".vx-try__choice select", NARROW), /padding-inline-start: var\(--vx-space-2\);\s*padding-inline-end: var\(--vx-space-7\);/, "390: the select's inline padding from tokens");
