@@ -43,7 +43,7 @@ import type { VoxLocale } from "../../components/vox/locales";
 import { ToastProvider } from "../../components/vox/Toast";
 import { runVoiceSave, voiceRoutePath, voiceStyleIO, type VoiceAnswer, type VoiceStyleIO } from "../../components/vox/voice-style-client";
 import { draftDirty, draftFromView, draftProfile, editDraftScale, saveBody, shownScales } from "../../components/vox/voice-style-draft";
-import { initialPick, listenUrl, saveVoiceStyle, stateAfterSave, VoiceStyleBlockView, type VoiceStyleState } from "../../components/vox/VoiceStyleBlock";
+import { initialPick, listenUrl, micProfileFor, saveVoiceStyle, stateAfterSave, VoiceStyleBlockView, type VoiceStyleState } from "../../components/vox/VoiceStyleBlock";
 import { createListenSession, createSamplePlayer } from "../../components/vox/sample-player";
 import { connectorVoiceSamples, type VoiceSampleUrls } from "../../lib/voice/connector-voice-samples";
 import { defaultEngineLanguages } from "../../lib/engine-languages";
@@ -536,10 +536,11 @@ async function main() {
     assert.deepEqual(log, ["play /a", "pause /a", "play /b", "pause /b", "play /a"]);
   });
 
-  await test("numbering: the catalogue numbers are kept (one voice, one name across screens)", () => {
+  await test("names: each catalogue voice keeps its own name (one voice, one name across screens; VP 14/12)", () => {
     const html = render("fr", stateOf(viewOf(GROK_STORED, "xai", "tenant"), GROK_CHOICE), { choice: GROK_CHOICE });
-    assert.ok(text(html).includes("Voix 9, féminine") && text(html).includes("Voix 22, masculine"), "not renumbered 1…n");
-    assert.ok(!text(html).includes("Voix 1,"));
+    // voice-309 « Ella », voice-322 « Nils » (lib/voice/display-names.ts), never a renumbered « Voix 1 ».
+    assert.ok(text(html).includes("Ella, voix féminine") && text(html).includes("Nils, voix masculine"), "the catalogue ids' names");
+    assert.ok(!/Voix \d/.test(text(html)), "no « Voix N » for a named voice");
   });
 
   // ── Answers ──────────────────────────────────────────────────────────────
@@ -739,13 +740,20 @@ async function main() {
       assert.ok(!hasMic(html) && !text(html).includes("Tester au micro"), `switch ${JSON.stringify(env)}: no mic markup`);
       assert.ok(text(html).includes(SHORT) && !text(html).includes(FULL), "the short hint");
     }
-    // On: the panel (idle), its lines, the full hint.
+    // On: the mic (idle) in the ultramarine HEADER (VP 14/12), not in « Voix et style »; its lines, the full hint.
     const on = await page({ VOX_MIC_TEST: "on" });
-    assert.ok(on.includes('data-vx-mic="idle"'), "the mic panel, idle");
-    for (const s of ["Tester au micro", "Un test s'arrête seul après 2 minutes.", "Tamara enverra vos questions à votre agent.", FULL]) assert.ok(text(on).includes(s), `on: « ${s} »`);
+    assert.ok(on.includes('data-vx-mic="idle"'), "the mic, idle");
+    const headAt = on.indexOf("data-agent-head");
+    const micAt = on.indexOf("data-vx-mic");
+    assert.ok(headAt >= 0 && micAt > headAt && micAt < on.indexOf("data-voice-style"), "the mic sits in the header, above the voice block");
+    assert.equal((on.match(/data-vx-mic=/g) ?? []).length, 1, "one mic on the page");
+    const RELAY_VOICE = "Chaque phrase que vous dites part vers votre agent\u202f; Tamara dit sa réponse.";
+    const RELAY_LEAD = "Tamara répond, et interroge votre agent quand il le faut.";
+    for (const s of ["Tester au micro", "Avec la voix et le style enregistrés, sans numéro.", "Un test s'arrête seul après 2 minutes.", RELAY_VOICE, FULL]) assert.ok(text(on).includes(s), `on: « ${s} »`);
     assert.ok(!text(on).includes(SHORT), "the full hint replaces the short one");
-    // The relay line only when Tamara lends her voice.
-    assert.ok(!text(await page({ VOX_MIC_TEST: "on" }, { mode: "lead" })).includes("Tamara enverra vos questions"), "lead: no relay line");
+    // One relay line per role.
+    const lead = text(await page({ VOX_MIC_TEST: "on" }, { mode: "lead" }));
+    assert.ok(lead.includes(RELAY_LEAD) && !lead.includes(RELAY_VOICE), "lead: its own relay line");
     // An admin viewing a tenant, switch ON: the PLAIN block (VP 08/12: the mic is tenant-only).
     for (const env of [{ VOX_MIC_TEST: "on" }, {}] as Record<string, string>[]) {
       const admin = await page(env, { admin: true });
@@ -757,22 +765,18 @@ async function main() {
     assert.deepEqual([...on.matchAll(INTERNAL_WORDS)].map((m) => m[0]), [], "no supplier / model word with the mic");
   });
 
-  await test("the mic slot gets what « Enregistrer la voix » would send: the edited keys only ({} = the saved voice)", () => {
+  await test("the mic is the header's (VP 14/12): the block draws none, its hint only says the style is heard there; micProfileFor stays the save's profile", () => {
     const o = viewOf(OPENAI_STORED, "openai", "tenant");
-    const seen: unknown[] = [];
-    const slot = (profile: unknown) => (seen.push(profile), h("p", null, "MIC-SLOT"));
-    const renderWith = (state: VoiceStyleState) =>
-      wrap("fr", h(VoiceStyleBlockView, { state, voiceChoice: OPENAI_CHOICE, samples: {}, playing: null, onListen() {}, write: true, busy: false, micTest: slot, onDraft() {}, onSave() {} }));
-    assert.ok(renderWith(stateOf(o)).includes("MIC-SLOT"));
-    assert.deepEqual(seen.pop(), {}, "nothing edited → {} (the saved voice)");
+    const renderWith = (state: VoiceStyleState, micTest?: true) =>
+      wrap("fr", h(VoiceStyleBlockView, { state, voiceChoice: OPENAI_CHOICE, samples: {}, playing: null, onListen() {}, write: true, busy: false, ...(micTest ? { micTest } : {}), onDraft() {}, onSave() {} }));
+    for (const st of [stateOf(o), { ...stateOf(o), draft: editDraftScale(o, draftFromView(o, "voice-101"), "speed", 4) }]) {
+      assert.ok(!/data-vx-mic|vx-acct-mic/.test(renderWith(st, true)), "no mic inside the block (on)");
+      assert.ok(!/data-vx-mic|vx-acct-mic/.test(renderWith(st)), "no mic inside the block (off)");
+    }
     const edited = { ...stateOf(o), draft: editDraftScale(o, draftFromView(o, "voice-101"), "speed", 4) };
-    renderWith(edited);
-    const sent = seen.pop();
-    assert.deepEqual(sent, saveBody(o, edited.draft)!.profile, "the mic's profile = the save's profile");
-    assert.deepEqual(sent, { style: { speed: 4 } });
-    assert.ok(!JSON.stringify(sent).includes("engine") && !JSON.stringify(sent).includes(MODEL), "no engine / model");
-    // Without the slot: nothing drawn for it.
-    assert.ok(!render("fr", stateOf(o)).includes("MIC-SLOT"));
+    assert.deepEqual(micProfileFor(stateOf(o)), {}, "nothing edited → {} (the saved voice)");
+    assert.deepEqual(micProfileFor(edited), saveBody(o, edited.draft)!.profile, "micProfileFor = the save's profile (the one rule)");
+    assert.ok(!JSON.stringify(micProfileFor(edited)).includes("engine") && !JSON.stringify(micProfileFor(edited)).includes(MODEL), "no engine / model");
   });
 
   await test("the agent page: « Écouter » from the server's selection; no internal word in the block's HTML", async () => {

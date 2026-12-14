@@ -249,4 +249,53 @@ assert.ok(contrast(root["--vx-on-accent"], root["--vx-accent-hover"]) >= 4.5, "w
 assert.equal(contrast(root["--vx-on-accent"], root["--vx-accent-hover"]).toFixed(2), "12.59");
 assert.match(css, /\.vx-btn--primary:hover \{\s*background: var\(--vx-accent-hover\);\s*box-shadow: var\(--vx-shadow-primary-hover\);/);
 
+// ── 7. PR 4b (VP 14/12): the agent page's ultramarine header ──────────────
+// Flat ultramarine (no gradient), white text, the number in yellow display
+// type, the status marks and « Tester au micro », the yellow pill. Each
+// on-ultramarine variant is a kit token, measured here on --vx-accent:
+// text ≥ 4.5, every control boundary / state mark ≥ 3.
+{
+  const A = root["--vx-accent"];
+  const col = (k: string) => tokenColour(`--vx-${k}`)!;
+  const headRule = (sel: string) => {
+    const src = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    const i = src.indexOf(`${sel} {`);
+    assert.ok(i >= 0, `rule ${sel}`);
+    return src.slice(src.indexOf("{", i) + 1, src.indexOf("}", i));
+  };
+  // The header's ground is the accent role pair (flat), never a gradient.
+  assert.match(css, /\.vx-agent-head \{[^}]*border-radius: var\(--vx-radius-card\);/, "the header is a kit card");
+  assert.doesNotMatch(headRule(".vx-agent-head"), /gradient|background:/, "no gradient, no ground of its own (data-ground=\"accent\")");
+  const TEXT_ON_ACCENT: [string, string][] = [
+    ["white text (name, word, lines)", "on-accent"],
+    ["the lines and the mic's notes", "on-accent-muted"],
+    ["the number, yellow display type", "on-accent-number"],
+  ];
+  const MARKS_ON_ACCENT: [string, string][] = [
+    ["the yellow pill (« Tester au micro »)", "signal"],
+    ["the online dot", "on-accent-number"],
+    ["the off / setup dot's ring", "on-accent-muted"],
+    ["the unreachable dot", "on-accent-alert"],
+  ];
+  for (const [what, k] of TEXT_ON_ACCENT) {
+    const r = contrast(col(k), A);
+    assert.ok(r >= 4.5, `${what}: --vx-${k} on ultramarine = ${r.toFixed(2)} (AA 4.5)`);
+  }
+  for (const [what, k] of MARKS_ON_ACCENT) {
+    const r = contrast(col(k), A);
+    assert.ok(r >= 3, `${what}: --vx-${k} on ultramarine = ${r.toFixed(2)} (≥ 3)`);
+  }
+  assert.ok(contrast(col("on-signal"), col("signal")) >= 4.5, "the pill's ink on yellow (and the unsaved note)");
+  assert.equal(contrast(col("on-accent-number"), A).toFixed(2), "7.37");
+  assert.equal(contrast(col("on-accent-alert"), A).toFixed(2), "7.60");
+  // The CSS reads the tokens (no literal), where they are drawn.
+  assert.match(headRule(".vx-agent-head__number"), /color: var\(--vx-on-accent-number\);/);
+  assert.match(headRule('.vx-agent-head__dot[data-look="unreachable"]'), /background: var\(--vx-on-accent-alert\);/);
+  assert.match(headRule(".vx-agent-head__dot"), /background: var\(--vx-on-accent-number\);/);
+  assert.match(headRule(".vx-btn--signal"), /background: var\(--vx-signal\);/, "the header's action is the kit's yellow pill");
+  // Mutants: an ink number, a red unreachable dot (the danger colour on ultramarine) fail.
+  assert.ok(contrast(root["--vx-on-surface"], A) < 4.5, "mutant: ink on ultramarine is caught (1.63)");
+  assert.ok(contrast(root["--vx-danger"], A) < 3, "mutant: the danger red as a mark on ultramarine is caught (1.93)");
+}
+
 console.log("vox-tokens: all assertions passed");

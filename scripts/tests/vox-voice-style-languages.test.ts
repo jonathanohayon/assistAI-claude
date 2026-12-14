@@ -116,7 +116,8 @@ async function main() {
     assert.equal(saveBody(grok, he)!.engineTag, TAG("openai"));
     const html = render("fr", { view: grok, draft: he, status: null }, GROK_CHOICE);
     assert.ok(html.includes('data-scale=') && text(html).includes("Débit"), "the speed scale shows");
-    assert.ok(text(html).includes("Voix 1, féminine") && !text(html).includes("Voix 9,"), "the OpenAI list, not Grok's");
+    // VP 14/12: each voice reads its name (lib/voice/display-names.ts): voice-101 « Léa », Grok's voice-309 « Ella ».
+    assert.ok(text(html).includes("Léa, voix féminine") && !text(html).includes("Ella,"), "the OpenAI list, not Grok's");
   });
 
   await test("1b. a moved stop on a control the new engine doesn't show is DROPPED (never sent)", () => {
@@ -196,7 +197,7 @@ async function main() {
       assert.ok(text(html).includes(line), `${l}: the choose line`);
       assert.match(html, /disabled=""[^>]*data-voice-save|data-voice-save="true"[^>]*disabled/, `${l}: the save is disabled`);
       const list = html.slice(html.indexOf('class="vx-voices"'), html.indexOf("</dd>", html.indexOf('class="vx-voices"')));
-      assert.ok((list.includes("Voix 1,") || list.includes("Voice 1,")) && !/checked/.test(list), `${l}: no voice checked`);
+      assert.ok((list.includes("Léa, voix féminine") || list.includes("Léa, female voice")) && !/checked/.test(list), `${l}: no voice checked`);
     }
     const picked = pickVoice(he, "voice-101");
     assert.deepEqual(saveBody(g, picked)!.profile, { voiceId: "voice-101", language: { preferred: "he" } }, "a pick makes it savable");

@@ -323,7 +323,7 @@ for (const junk of ["unknown", "", "ONLINE", "Online", " online", "__proto__", "
 }
 const pill = (state: string | null) => render("fr", h(Pill, { state }));
 assert.equal(pill("online"), '<span class="vx-pill vx-pill--online" data-state="online"><span class="vx-pill__dot" aria-hidden="true"></span>En ligne</span>');
-assert.equal(pill("off"), '<span class="vx-pill vx-pill--off" data-state="off"><span class="vx-pill__dot" aria-hidden="true"></span>Éteint</span>');
+assert.equal(pill("off"), '<span class="vx-pill vx-pill--off" data-state="off"><span class="vx-pill__dot" aria-hidden="true"></span>Désactivé</span>'); // VP 14/12: the switch's word (« Éteint » retired from vox)
 assert.equal(pill("unreachable"), '<span class="vx-pill vx-pill--unreachable" data-state="unreachable"><span class="vx-pill__dot" aria-hidden="true"></span>Agent injoignable</span>');
 assert.equal(pill("setup_incomplete"), '<span class="vx-pill vx-pill--setup_incomplete" data-state="setup_incomplete">À terminer</span>');
 for (const unknown of ["unknown", "degraded", null]) {

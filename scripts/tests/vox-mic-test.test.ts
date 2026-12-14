@@ -1,8 +1,8 @@
 // B4: « Tester au micro » (components/vox/MicTest.tsx + use-mic-test.ts), on
 // the MOCK transport (components/vox/mic-transport-mock.ts), fr and en:
 //   1. each of the nine states renders its approved sentence (errors as calm
-//      role="alert" lines), the four stated lines (the relay line only when
-//      Tamara lends her voice), French typography (U+202F), and the limit's
+//      role="alert" lines), the four stated lines (one relay line per
+//      role, VP 14/12), the yellow pill and the still bars of the header, French typography (U+202F), and the limit's
 //      sentence = the agent test's 429 sentence (one budget, one sentence);
 //   2. the REAL hook (driven by the no-DOM hook runtime) with the mock:
 //      idle → asking → connecting → live → ended, and every error; nothing is
@@ -87,7 +87,7 @@ const EXPECT: Record<VoxLocale, Record<string, string[]>> = {
     connectionLost: ["La connexion s'est interrompue. Seul le temps écoulé est compté. Réessayez."],
     limit: ["Trop de tests d'affilée. Réessayez dans quelques minutes."],
     startFailed: ["Le test n'a pas pu démarrer. Réessayez dans un instant."],
-    connectorOff: ["Cet agent est éteint. Allumez-le pour le tester au micro."],
+    connectorOff: [`Cet agent est désactivé. Mettez «${N}Agent activé${N}» sur «${N}Activé${N}» pour le tester au micro.`],
   },
   en: {
     idle: ["Test with your microphone"],
@@ -100,21 +100,23 @@ const EXPECT: Record<VoxLocale, Record<string, string[]>> = {
     connectionLost: ["The connection dropped. Only the elapsed time is counted. Try again."],
     limit: ["Too many tests in a row. Try again in a few minutes."],
     startFailed: ["The test couldn't start. Try again in a moment."],
-    connectorOff: ["This agent is off. Switch it on to test it by microphone."],
+    connectorOff: ["This agent is off. Turn it on to test it with your microphone."],
   },
 };
-const LINES: Record<VoxLocale, { stated: string[]; relay: string }> = {
+const LINES: Record<VoxLocale, { stated: string[]; relay: string; relayLead: string }> = {
   fr: {
     stated: [
       "Un test s'arrête seul après 2 minutes.",
       "Les minutes de test comptent dans vos minutes d'appel.",
       "Le test n'est pas enregistré et n'apparaît pas dans vos appels.",
     ],
-    relay: "Tamara enverra vos questions à votre agent.",
+    relay: `Chaque phrase que vous dites part vers votre agent${N}; Tamara dit sa réponse.`,
+    relayLead: "Tamara répond, et interroge votre agent quand il le faut.",
   },
   en: {
     stated: ["A test stops by itself after 2 minutes.", "Test minutes count toward your call minutes.", "The test is not recorded and does not appear in your calls."],
-    relay: "Tamara will send your questions to your agent.",
+    relay: "Everything you say goes to your agent; Tamara speaks its answer.",
+    relayLead: "Tamara answers, and asks your agent when needed.",
   },
 };
 const ERRORS = new Set(["refused", "noMicrophone", "connectionLost", "limit"]);
@@ -140,9 +142,17 @@ for (const locale of ["fr", "en"] as const) {
     if (ERRORS.has(name)) checkError(html, EXPECT[locale][name][0]);
     else assert.deepEqual(alertsOf(html), [], `${locale} ${name}: no alert`);
   }
-  // The relay line only when Tamara lends her voice.
+  // VP 14/12: one relay line PER ROLE (voice: each sentence goes to the agent; lead: Tamara asks it when needed).
   assert.ok(text(view(locale, STATES.idle, "voice")).includes(LINES[locale].relay));
-  assert.ok(!text(view(locale, STATES.idle, "lead")).includes(LINES[locale].relay), `${locale}: no relay line when Tamara leads`);
+  assert.ok(!text(view(locale, STATES.idle, "voice")).includes(LINES[locale].relayLead), `${locale}: voice → not the lead line`);
+  assert.ok(text(view(locale, STATES.idle, "lead")).includes(LINES[locale].relayLead), `${locale}: lead → its own line`);
+  assert.ok(!text(view(locale, STATES.idle, "lead")).includes(LINES[locale].relay), `${locale}: lead → not the voice line`);
+  // The header's one action is the yellow pill (on the ultramarine header); the bars are still at rest.
+  for (const [name, st] of Object.entries(STATES)) {
+    const html = view(locale, st);
+    for (const b of html.match(/<button[^>]*>/g) ?? []) assert.match(b, /vx-btn--signal/, `${locale} ${name}: a yellow pill: ${b}`);
+    assert.match(html, /<span class="vx-bars vx-acct-mic__bars" data-vx-bars="driven" aria-hidden="true">/, `${locale} ${name}: the header's bars, driven only while live`);
+  }
   // The meter: half the bars lit at level 0.5, an accessible meter + timer.
   const live = view(locale, STATES.live);
   assert.equal((live.match(/<i data-on=""><\/i>/g) ?? []).length, 4, "level 0.5 → 4 of 7 bars");
@@ -177,11 +187,11 @@ const leaves = (o: unknown): string[] => (typeof o === "string" ? [o] : typeof o
 const frMic = leaves((VOX_MESSAGES.fr.Vox.account as unknown as { voiceStyle: unknown }).voiceStyle);
 assert.ok(frMic.length > 20);
 assert.deepEqual(typographyOffenders(frMic), [], "fr: U+202F before ; : ? ! and inside « »");
-// VP 07/12: « ci‑dessus » holds a NON-BREAKING HYPHEN (U+2011), never U+002D, so it never breaks.
-const frHint = (VOX_MESSAGES.fr.Vox.account as unknown as { voiceStyle: { mic: { rowHint: string } } }).voiceStyle.mic.rowHint;
-const hyphenOk = (s: string) => s.includes("ci\u2011dessus") && !s.includes("ci-dessus");
-assert.ok(hyphenOk(frHint), "fr: « ci‑dessus » uses U+2011");
-assert.ok(!hyphenOk("Avec les réglages ci-dessus, sans numéro."), "mutant: a plain hyphen is caught");
+// VP 14/12: the header's test uses the SAVED voice and style; the hint says so (never « ci‑dessus » / « plus bas »).
+for (const l of ["fr", "en"] as const) {
+  const hint = (VOX_MESSAGES[l].Vox.account as unknown as { voiceStyle: { mic: { rowHint: string } } }).voiceStyle.mic.rowHint;
+  assert.equal(hint, l === "fr" ? "Avec la voix et le style enregistrés, sans numéro." : "With the saved voice and style, no number needed.", `${l}: the hint`);
+}
 assert.deepEqual(typographyOffenders(["Parlez : votre agent", "Parlez: votre agent", "« micro »"]).length, 3, "mutant: the typography check catches a plain space, none, and bare guillemets");
 console.log("✓ view: the nine states' sentences (fr, en), the stated lines, calm alerts, the 429 sentence, typography");
 

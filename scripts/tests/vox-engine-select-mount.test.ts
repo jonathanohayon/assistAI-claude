@@ -29,6 +29,7 @@ import { ToastProvider } from "../../components/vox/Toast";
 import { runVoiceSave, type VoiceStyleIO } from "../../components/vox/voice-style-client";
 import { changeLanguage } from "../../components/vox/voice-style-draft";
 import { bodyFor, micProfileFor, shownView, saveVoiceStyle, stateAfterSave, stateDirty, stateForView, VoiceStyleBlock, VoiceStyleBlockView, withEngine, type VoiceStyleState } from "../../components/vox/VoiceStyleBlock";
+import { SAVED_MIC_PROFILE } from "../../components/vox/VoiceStyleWithMic";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import type { ConnectorsPageView, ConnectorView } from "../../lib/connectors/types";
 import { SITE_HEADER } from "../../lib/site-from-headers";
@@ -271,7 +272,7 @@ async function main() {
     assert.deepEqual(body.profile, { language: { preferred: "en" } });
   });
 
-  await test("the MIC: switch on → the DRAFT engineOption, sent as the save sends it; switch off → exactly today's profile", () => {
+  await test("micProfileFor: switch on → the DRAFT engineOption, as the save sends it; switch off → today's profile; the header's mic uses the SAVED voice", () => {
     const changed = withEngine(st(), OPT_A);
     assert.deepEqual(micProfileFor(changed), { voiceId: "voice-101", engineOption: OPT_A }, "on: the chosen engine rides with the profile");
     assert.equal((bodyFor(changed) as { engineOption?: string }).engineOption, OPT_A, "the same value the save sends");
@@ -279,10 +280,11 @@ async function main() {
     const off = stateForView(on, "voice-309", false);
     const offEdited = { ...off, draft: changeLanguage(on, off.draft, "en") };
     assert.deepEqual(micProfileFor(offEdited), { language: { preferred: "en" } }, "off: today's edited profile, no engineOption");
-    // The block hands the slot that profile.
-    const seen: unknown[] = [];
-    wrap("fr", h(VoiceStyleBlockView, { state: changed, voiceChoice: null, samples: {}, playing: null, onListen() {}, write: true, busy: false, onDraft() {}, onSave() {}, micTest: (prof: unknown) => (seen.push(prof), null) }));
-    assert.deepEqual(seen, [{ voiceId: "voice-101", engineOption: OPT_A }]);
+    // VP 14/12 (PR 4b): the mic lives in the page's header and speaks with the SAVED voice ({}): the block
+    // draws no mic and hands it no draft (an unsaved engine choice is never heard before it is saved).
+    assert.deepEqual(SAVED_MIC_PROFILE, {}, "the header's mic: the saved voice and style");
+    const html = wrap("fr", h(VoiceStyleBlockView, { state: changed, voiceChoice: null, samples: {}, playing: null, onListen() {}, write: true, busy: false, onDraft() {}, onSave() {}, micTest: true }));
+    assert.ok(!/data-vx-mic|vx-acct-mic/.test(html), "no mic inside « Voix et style »");
   });
 
   await test("a 409 language_unsupported_by_engine renders ITS returned view (the saved values reloaded)", async () => {
