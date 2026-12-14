@@ -165,7 +165,8 @@ function tipOffenders(html: string): string[] {
   const note = rule(css, "  .vx-account__readonly");
   const noteOffenders = (body: string): string[] => {
     const out: string[] = [];
-    if (/border/.test(body)) out.push("a rule of its own");
+    // a rule of its own = a border (or a side border), never the radius the kit asks for
+    if (/(?:^|[\s;{])border(?:-(?:top|right|bottom|left|block|inline)(?:-[a-z]+)?)?\s*:/.test(body)) out.push("a rule of its own");
     if (!/background: var\(--vx-surface-inset\);/.test(body)) out.push("not the inset tint");
     if (!/border-radius: var\(--vx-radius-row\);/.test(body)) out.push("not the row radius");
     if (!/padding: var\(--vx-space-\d+\) var\(--vx-space-\d+\);/.test(body)) out.push("padding off the space tokens");
