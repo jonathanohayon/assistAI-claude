@@ -356,6 +356,18 @@ async function main() {
     // GET: every agent's voice by its slug.
     const listedAgents = (await read(R.agents.GET(req("/api/dashboard/outbound-agents", "GET")))).body as { agents: Array<{ voice: string; voiceConfig: { voiceId: string } }> };
     assert.ok(listedAgents.agents.length >= 2 && listedAgents.agents.every((a) => !/^(marin|cedar|coral|ballad|sage|ash)$/.test(a.voice) && a.voice === a.voiceConfig.voiceId), "GET: the voice by its slug");
+    // #666 (VP): a NON-default stored voice (« coral »), the BROWSER's value (the GET's slug) sent back untouched
+    // with another field → the stored voice bytes identical. Outbound is OpenAI-only by rule (its columns hold
+    // OpenAI voice names; outboundVoiceFromWire refuses another engine's voice), so this is its one engine.
+    {
+      const bytes = async () => JSON.stringify(await agentRow(aSlug.id));
+      const before = await bytes();
+      const got = ((await read(R.agent.GET(req(`/api/dashboard/outbound-agents/${aSlug.id}`, "GET"), ctx(aSlug.id)))).body as { agent: { voiceConfig: { voiceId: string } } }).agent;
+      assert.equal(got.voiceConfig.voiceId, "dana", "the browser value: the stored voice's slug");
+      const untouched = await read(R.agent.PATCH(req(`/api/dashboard/outbound-agents/${aSlug.id}`, "PATCH", { agentName: "Mock Untouched", voiceConfig: { voiceId: got.voiceConfig.voiceId } }), ctx(aSlug.id)));
+      assert.equal(untouched.status, 200);
+      assert.equal(await bytes(), before, "outbound (openai): saved untouched → the stored voice bytes identical");
+    }
     // VP: only a NEW invalid voice is refused. PROVOKED DB STATE (SQL): a stored voice the list
     // no longer offers; an UNCHANGED save keeps it (written back as stored) while other fields change.
     await exec(sql`UPDATE outbound_agents SET voice = 'retired-mock-voice', voice_config = NULL WHERE id = ${aName.id}`);

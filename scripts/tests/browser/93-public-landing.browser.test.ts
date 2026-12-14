@@ -152,6 +152,10 @@ import { TRY_QUESTION_IDS } from "../../../components/vox/sample-agent";
 import { SAMPLE_AGENT_URL, SAMPLE_QUESTIONS, SAMPLE_SCRIPT } from "../../../lib/sample-agent";
 import { NUMBERS_DRY_BANNER, NUMBERS_DRY_ENV } from "../../lib/numbers-dry.mjs";
 
+import { catalogueIdFor } from "../../../lib/voice/catalogue";
+import { effectiveEngineVoiceName } from "../../../lib/voice/choice";
+import { DEFAULT_VOICE } from "../../../lib/voice/contract";
+import { voiceSlug } from "../../../lib/voice/voice-label";
 import { installSrgb } from "./focus-measure";
 import { fmt, wordmarkContrast } from "./wordmark-measure";
 import { ACCOUNTS, BASE, accountEmail, assert, blocked, captureForReview, networkQuiet, newSession, ok, psql, runSuite, signInVox, until, waitUntil, type Locale, type Width } from "./helpers";
@@ -2368,6 +2372,7 @@ void runSuite(async () => {
     // voice column and every live connector's voice_config, NULL kept as NULL (a sentinel).
     const NULL_MARK = "<<NULL>>";
     const accountVoiceBefore = psql("select coalesce(voice, :'n') from agent_configs where user_id = (select id from users where email = :'email');", { email, n: NULL_MARK });
+    const providerBefore = psql("select coalesce(realtime_provider, :'n') from agent_configs where user_id = (select id from users where email = :'email');", { email, n: NULL_MARK });
     const connectorsBefore = psql("select id::text || E'\\t' || coalesce(voice_config::text, :'n') from connectors where user_id = (select id from users where email = :'email') and deleted_at is null order by id;", { email, n: NULL_MARK })
       .split("\n")
       .filter(Boolean)
@@ -2402,6 +2407,26 @@ void runSuite(async () => {
         await load(page, `${VOX}${href}`, `#666 vox ${w} reload`);
         await until(`#666 vox ${w}: after the reload, still « dana »`, picked("dana").waitFor({ state: "attached" }));
         ok(`#666 vox fr ${w}: « dana » selected → a save without the voice → stored « coral » (not the default) → reload still « dana »`);
+        // The same on a GEMINI and an xAI account (VP): the stored « coral » is SPOKEN there as that engine's voice;
+        // the picker selects THAT slug (never the OpenAI block's), a save without the voice keeps « coral ».
+        for (const engine of ["gemini", "xai"] as const) {
+          psql("update agent_configs set realtime_provider = :'p' where user_id = (select id from users where email = :'email');", { email, p: engine });
+          reset("coral");
+          const want = voiceSlug(catalogueIdFor(engine, effectiveEngineVoiceName({ ...DEFAULT_VOICE, voiceId: "coral" }, engine))!);
+          assert.notEqual(want, "dana", `#666 vox ${engine}: the spoken voice is not the OpenAI block's`);
+          await load(page, `${VOX}${href}`, `#666 vox ${engine} ${w}`);
+          await until(`#666 vox ${engine} ${w}: « ${want} » selected`, picked(want).waitFor({ state: "attached" }));
+          if ((await block.locator('[data-scale] input[type="radio"]:not(:checked)').count()) > 0) {
+            await unchecked().check({ force: true });
+            await block.locator("[data-voice-save]").click();
+            await until(`#666 vox ${engine} ${w}: saved`, block.locator('[data-voice-status="saved"]').waitFor());
+            assert.equal(agentVoice(), "coral", `#666 vox ${engine} ${w}: the stored voice unchanged (never the default)`);
+            await load(page, `${VOX}${href}`, `#666 vox ${engine} ${w} reload`);
+            await until(`#666 vox ${engine} ${w}: after the reload, still « ${want} »`, picked(want).waitFor({ state: "attached" }));
+            ok(`#666 vox ${engine} fr ${w}: « ${want} » selected → a save without the voice → stored « coral » → reload still « ${want} »`);
+          } else ok(`#666 vox ${engine} fr ${w}: « ${want} » selected (no tenant control on this engine: nothing to save without the voice)`);
+        }
+        psql("update agent_configs set realtime_provider = nullif(:'p', :'n') where user_id = (select id from users where email = :'email');", { email, p: providerBefore, n: NULL_MARK });
         // An OLD / UNKNOWN stored value: the page opens; a save never writes the default.
         reset("retired-mock-voice");
         await load(page, `${VOX}${href}`, `#666 vox ${w} unknown voice`);
@@ -2417,12 +2442,13 @@ void runSuite(async () => {
         await context.close();
       }
     } finally {
-      psql("update agent_configs set voice = nullif(:'v', :'n') where user_id = (select id from users where email = :'email');", { email, v: accountVoiceBefore, n: NULL_MARK });
+      psql("update agent_configs set voice = nullif(:'v', :'n'), realtime_provider = nullif(:'p', :'n') where user_id = (select id from users where email = :'email');", { email, v: accountVoiceBefore, p: providerBefore, n: NULL_MARK });
       for (const [id, config] of connectorsBefore) psql("update connectors set voice_config = nullif(:'c', :'n')::jsonb where id = :'id';", { id, c: config, n: NULL_MARK });
       // The restore itself is checked: the rows are byte-for-byte what was read.
       const after = psql("select id::text || E'\\t' || coalesce(voice_config::text, :'n') from connectors where user_id = (select id from users where email = :'email') and deleted_at is null order by id;", { email, n: NULL_MARK });
       assert.equal(after, connectorsBefore.map((r) => r.join("\t")).join("\n"), "#666 vox: the connectors' voice_config restored exactly");
       assert.equal(psql("select coalesce(voice, :'n') from agent_configs where user_id = (select id from users where email = :'email');", { email, n: NULL_MARK }), accountVoiceBefore, "#666 vox: the account's voice restored exactly");
+      assert.equal(psql("select coalesce(realtime_provider, :'n') from agent_configs where user_id = (select id from users where email = :'email');", { email, n: NULL_MARK }), providerBefore, "#666 vox: the account's engine restored exactly");
     }
     timing("#666 vox slug proof");
   }

@@ -92,6 +92,10 @@ import {
 } from "./helpers";
 import { mkdirSync, readFileSync } from "node:fs";
 import { failuresForBrowser } from "../../../lib/voice/voice-slugs";
+import { catalogueIdFor } from "../../../lib/voice/catalogue";
+import { effectiveEngineVoiceName } from "../../../lib/voice/choice";
+import { DEFAULT_VOICE } from "../../../lib/voice/contract";
+import { voiceSlug } from "../../../lib/voice/voice-label";
 import path from "node:path";
 
 import type { BrowserContext, Locator, Page } from "playwright-core";
@@ -1058,12 +1062,12 @@ async function voiceSlugProof(): Promise<void> {
   // outbound: the seeded agent's voice and voice_config.
   const NULL_MARK = "<<NULL>>";
   const readReception = () =>
-    psql("select concat_ws(E'\\t', coalesce(a.voice, :'n'), coalesce(a.voice_config::text, :'n'), coalesce(u.company_sheet::text, :'n')) from agent_configs a join users u on u.id = a.user_id where u.email = :'email';", { email, n: NULL_MARK });
+    psql("select concat_ws(E'\\t', coalesce(a.voice, :'n'), coalesce(a.voice_config::text, :'n'), coalesce(u.company_sheet::text, :'n'), coalesce(a.realtime_provider, :'n')) from agent_configs a join users u on u.id = a.user_id where u.email = :'email';", { email, n: NULL_MARK });
   const readOutbound = () =>
     psql("select concat_ws(E'\\t', coalesce(o.voice, :'n'), coalesce(o.voice_config::text, :'n')) from outbound_agents o join users u on u.id = o.user_id where u.email = :'email' and o.name = 'Agent exemple';", { email: adminEmail, n: NULL_MARK });
   const receptionBefore = readReception();
   const outboundBefore = readOutbound();
-  const [savedVoice, savedConfig, savedSheet] = receptionBefore.split("\t");
+  const [savedVoice, savedConfig, savedSheet, savedProvider] = receptionBefore.split("\t");
   const [savedOutVoice, savedOutConfig] = outboundBefore.split("\t");
   const checked = (page: Page, slug: string) => page.locator(`[data-tile-panel="voice"] [role="radio"][data-id="${slug}"][aria-checked="true"]`);
   try {
@@ -1091,6 +1095,30 @@ async function voiceSlugProof(): Promise<void> {
       await networkQuiet(page, `#666 reception ${w} reload`);
       await until("reception: after the reload, still « dana »", checked(page, "dana").waitFor());
       ok(`#666 reception fr ${w}: « dana » selected → a save without the voice → stored voice unchanged (${before} → ${after}) → reload still « dana »`);
+      // The same on a GEMINI and an xAI account (VP): the stored « coral » is SPOKEN there as that engine's voice
+      // (the server's own resolution), and the picker selects THAT voice's slug, never the OpenAI block's.
+      for (const engine of ["gemini", "xai"] as const) {
+        psql("update agent_configs set voice = 'coral', voice_config = null, realtime_provider = :'p' where user_id = (select id from users where email = :'email');", { email, p: engine });
+        const want = voiceSlug(catalogueIdFor(engine, effectiveEngineVoiceName({ ...DEFAULT_VOICE, voiceId: "coral" }, engine))!);
+        assert.notEqual(want, "dana", `${engine}: the spoken voice is not the OpenAI block's`);
+        const eBefore = receptionVoice();
+        await page.goto(`${BASE()}/fr/dashboard/my-agent?tile=voice`);
+        await networkQuiet(page, `#666 reception ${engine} ${w} ?tile=voice`);
+        await until(`reception ${engine}: « ${want} » selected`, checked(page, want).waitFor());
+        await openBusinessTile(page, L);
+        await dirtyForm(page, L, `Atelier ${engine}`);
+        await saveButton(page).click();
+        await until(`reception ${engine}: the save dock to clear`, saveDock(page).getByText(L.DC.unsavedChanges, { exact: true }).waitFor({ state: "detached" }));
+        await networkQuiet(page, `#666 reception ${engine} ${w} saved`);
+        const eAfter = receptionVoice();
+        assert.equal(eAfter.split("|")[0], "coral", `reception ${engine} ${w}: the column keeps the stored voice (${eBefore} → ${eAfter})`);
+        assert.equal(eAfter.split("|")[2], eBefore.split("|")[2], `reception ${engine} ${w}: the per-engine overrides unchanged`);
+        await page.goto(`${BASE()}/fr/dashboard/my-agent?tile=voice`);
+        await networkQuiet(page, `#666 reception ${engine} ${w} reload`);
+        await until(`reception ${engine}: after the reload, still « ${want} »`, checked(page, want).waitFor());
+        ok(`#666 reception ${engine} fr ${w}: « ${want} » selected → a save without the voice → stored voice unchanged → reload still « ${want} »`);
+      }
+      psql("update agent_configs set realtime_provider = nullif(:'p', :'n') where user_id = (select id from users where email = :'email');", { email, p: savedProvider, n: NULL_MARK });
       // An OLD / UNKNOWN stored value: the page opens, a save never rewrites it to the default.
       psql("update agent_configs set voice = 'retired-mock-voice', voice_config = null where user_id = (select id from users where email = :'email');", { email });
       await page.goto(`${BASE()}/fr/dashboard/my-agent?tile=voice`);
@@ -1139,8 +1167,8 @@ async function voiceSlugProof(): Promise<void> {
     }
   } finally {
     psql(
-      "update agent_configs set voice = nullif(:'v', :'n'), voice_config = nullif(:'c', :'n')::jsonb where user_id = (select id from users where email = :'email'); update users set company_sheet = nullif(:'s', :'n')::jsonb where email = :'email';",
-      { email, v: savedVoice, c: savedConfig, s: savedSheet, n: NULL_MARK },
+      "update agent_configs set voice = nullif(:'v', :'n'), voice_config = nullif(:'c', :'n')::jsonb, realtime_provider = nullif(:'p', :'n') where user_id = (select id from users where email = :'email'); update users set company_sheet = nullif(:'s', :'n')::jsonb where email = :'email';",
+      { email, v: savedVoice, c: savedConfig, s: savedSheet, p: savedProvider, n: NULL_MARK },
     );
     psql("update outbound_agents set voice = nullif(:'v', :'n'), voice_config = nullif(:'c', :'n')::jsonb where name = 'Agent exemple' and user_id = (select id from users where email = :'email');", { email: adminEmail, v: savedOutVoice, c: savedOutConfig, n: NULL_MARK });
     // The restore itself is checked: byte-for-byte what was read.

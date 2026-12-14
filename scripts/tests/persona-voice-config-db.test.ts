@@ -514,6 +514,30 @@ async function main() {
       await ok(await dashPut(b, { voiceConfig: { voiceId: FROM } }), `M ${label}: the stored name (an old tab, one release)`);
       assert.deepEqual(await raw(a), await raw(b), `M ${label}: the stored voice's slug stores the same bytes as its name`);
       assert.equal((await raw(a)).voice, FROM, `M ${label}: the column keeps the stored name`);
+      // #666 (VP): a NON-default stored voice, the BROWSER's value (GET's voiceConfig.voiceId) sent back
+      // untouched with another field → the stored voice bytes identical (before / after).
+      {
+        [a] = await twins(engine);
+        await ok(await dashPut(a, { voiceConfig: { voiceId: voiceSlug(pick) } }), `M ${label}: a non-default voice stored`);
+        const vb = async () => JSON.stringify(await raw(a));
+        const beforeBytes = await vb();
+        g.__campgateSession = { user: { id: a, email: `${a.slice(-4)}@persona-voice.example.test` } };
+        let browserValue: string;
+        try {
+          const got = (await (await dashConfig.GET(new NextRequest("http://localhost/api/dashboard/config"))).json()) as { voiceConfig: { voiceId: string } };
+          browserValue = got.voiceConfig.voiceId;
+        } finally {
+          g.__campgateSession = null;
+        }
+        assert.ok(!/^voice-|^(marin|cedar|coral|ballad|sage|ash)$/.test(browserValue), `M ${label}: the browser value is a slug (${browserValue})`);
+        await ok(await dashPut(a, { voiceConfig: { voiceId: browserValue, bargeIn: false } }), `M ${label}: saved untouched (+ another field)`);
+        const after = JSON.parse(await vb()) as { voice: string; vc: string | null; vp: string | null };
+        const was = JSON.parse(beforeBytes) as typeof after;
+        const overrides = (t: string | null) => JSON.stringify((t ? (JSON.parse(t) as { voiceOverrides?: unknown }).voiceOverrides : null) ?? null);
+        assert.equal(after.voice, was.voice, `M ${label}: the voice column identical`);
+        assert.equal(overrides(after.vp), overrides(was.vp), `M ${label}: the per-engine overrides identical`);
+        assert.equal(after.vc && (JSON.parse(after.vc) as { voiceId: string }).voiceId, was.vc && (JSON.parse(was.vc) as { voiceId: string }).voiceId, `M ${label}: the stored contract's voiceId identical`);
+      }
       // An unknown slug.
       const before = await raw(a);
       const bad = await dashPut(a, { voiceConfig: { voiceId: "nobody" } });
