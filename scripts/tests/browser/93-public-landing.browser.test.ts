@@ -137,6 +137,9 @@
 // (h') the claims copy (VP 14/12), fr + en × 390: /aide's holding-line table,
 // /fonctionnement's timing and settings tables; with --mic-off-base-url, the
 // vox home with the mic card off (fr × 1280 + 390).
+// (f''') PR 5's remaining pages on the kit, fr + en × 390 + 1280, whole pages:
+// sign-in, sign-up, forgotten password, /fonctionnement, /tarifs, /aide, then
+// signed in « Mes agents », calls, billing, settings (--captures only).
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -2419,6 +2422,88 @@ void runSuite(async () => {
       }
     ok("captures: the agent page on the kit × fr + en × 390 + 1280 (whole page, the « fixe » tag close-up, the read-only note when shown; PR 4b: the header off / setup / online-untested / online / unreachable, the mic idle, the calls card with and without a number, the voice list, the passed last test)");
     timing("vox agent page captures");
+  }
+
+  // ── (f''') the remaining pages on the kit (PR 5): ONLY with --captures (never in a ceiling run) ─────
+  // fr + en × 390 + 1280, whole pages: the auth card (sign-in, sign-up, forgotten password),
+  // /fonctionnement (the neutral « fixe » tag, the side note, the two role cards), /tarifs (the
+  // rounded price block), /aide (the role cards); then ACCOUNTS.vox[1] signed in: « Mes agents »,
+  // the calls log, billing, settings. VP 14/12, MEASURED here (captures runs only): at 390 the auth
+  // card, the price block and the two role cards sit inside the 16 px gutter (left edge 16 ± 1; a
+  // planted edge-to-edge bleed is seen); every calls period pill is ≥ 44 px tall at 390 + 1280 (a
+  // planted `min-height: 0; padding: 0` is seen below 44). Captured: the pills row (one selected,
+  // whether it wraps logged), the gutters at 390, the home pricing teaser fr × 390 + 1280.
+  if (process.env.BROWSER_CAPTURES_DIR) {
+    const twoFrames = (page: Page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))));
+    // 390 only: the card's left edge = the 16 px gutter, with a presence control (a planted bleed).
+    const GUTTER_CARDS: Partial<Record<string, readonly string[]>> = { login: [".vx-auth__panel"], pricing: [".vx-price"], how: [".vx-mode--lead", ".vx-mode--voice"] };
+    const gutterCheck = async (page: Page, l: Locale, p: string, sel: string) => {
+      const box = page.locator(sel).first();
+      await box.evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
+      const left = await box.evaluate((e) => e.getBoundingClientRect().left);
+      assert.ok(Math.abs(left - 16) <= 1, `vox ${p} ${l} 390: ${sel} sits inside the 16 px gutter (left ${left.toFixed(1)})`);
+      const plant = await page.addStyleTag({ content: `${sel} { margin-inline: -16px !important; }` });
+      await twoFrames(page);
+      const planted = await box.evaluate((e) => e.getBoundingClientRect().left);
+      assert.ok(Math.abs(planted - 16) > 1, `presence: a bleeding ${sel} is seen (left ${planted.toFixed(1)})`);
+      await plant.evaluate((e) => (e as Element).remove());
+      await twoFrames(page);
+      await captureForReview(page, `vp390-${l}-vox-pr5-${p}-gutter${GUTTER_CARDS[p]!.length > 1 ? `-${sel.replace(/^\./, "")}` : ""}`);
+      ok(`vox ${p} ${l} 390: ${sel} left edge ${left.toFixed(1)} (gutter 16 ± 1); planted bleed → ${planted.toFixed(1)}`);
+    };
+    // Every period pill ≥ 44 px tall, with a presence control (a planted `min-height: 0; padding: 0`).
+    const pillHeights = (page: Page) => page.locator(".vx-calls__period a").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+    const PUBLIC_PR5 = ["login", "signup", "forgot", "how", "pricing", "help"] as const;
+    const ACCOUNT_PR5 = ["agents", "calls", "billing", "settings"] as const;
+    for (const l of ["fr", "en"] as Locale[])
+      for (const w of [390, 1280] as Width[]) {
+        const { context, page } = await newSession(l, w);
+        for (const p of PUBLIC_PR5) {
+          await load(page, `${VOX}/${l}${VOX_PATHS[p]}`, `vox ${p} ${l} ${w}`);
+          await page.mouse.move(0, 0);
+          if (p === "login" || p === "signup" || p === "forgot") assert.equal(await page.locator(".vx-panel.vx-auth__panel").count(), 1, `captures ${l} ${w} ${p}: the auth card is the kit card`);
+          if (p === "how") assert.ok((await page.locator("[data-fixed-tag]").count()) >= 1, `captures ${l} ${w}: /fonctionnement's « fixe » tag`);
+          await captureForReview(page, `vp${w}-${l}-vox-pr5-${p}`, { fullPage: true });
+          if (w === 390) for (const sel of GUTTER_CARDS[p] ?? []) await gutterCheck(page, l, p, sel);
+        }
+        // The home pricing teaser (VP 14/12): fr × 390 + 1280.
+        if (l === "fr") {
+          await load(page, `${VOX}/${l}`, `vox home ${l} ${w} (pricing teaser)`);
+          await page.evaluate((id) => document.getElementById(id)?.scrollIntoView({ block: "start", behavior: "instant" }), VOX_ANCHORS.pricing);
+          await page.mouse.move(0, 0);
+          await twoFrames(page);
+          await captureForReview(page, `vp${w}-${l}-vox-pr5-home-pricing`);
+        }
+        await signInVox(page, l, ACCOUNTS.vox[1], VOX);
+        await networkQuiet(page, `vox ${l} ${w} « Mes agents » (PR 5 captures)`, 500, 20_000);
+        for (const p of ACCOUNT_PR5) {
+          await load(page, `${VOX}/${l}${VOX_PATHS[p]}`, `vox ${p} ${l} ${w}`);
+          await page.mouse.move(0, 0);
+          await captureForReview(page, `vp${w}-${l}-vox-pr5-${p}`, { fullPage: true });
+          if (p !== "calls") continue;
+          // The period pills: one selected (aria-current), the others not; 44 px each; the row's wrap logged.
+          const pills = page.locator(".vx-calls__period a");
+          assert.equal(await pills.count(), 3, `captures ${l} ${w}: three period pills`);
+          assert.equal(await page.locator('.vx-calls__period a[aria-current="page"]').count(), 1, `captures ${l} ${w}: one selected pill`);
+          const heights = await pillHeights(page);
+          assert.ok(heights.every((x) => x >= 44), `vox calls ${l} ${w}: every period pill ≥ 44 px (${heights.map((x) => x.toFixed(1)).join(", ")})`);
+          const plant = await page.addStyleTag({ content: ".vx-calls__period a { min-height: 0 !important; padding: 0 !important; }" });
+          await twoFrames(page);
+          const planted = await pillHeights(page);
+          assert.ok(planted.some((x) => x < 44), `presence: a squashed pill is seen below 44 px (${planted.map((x) => x.toFixed(1)).join(", ")})`);
+          await plant.evaluate((e) => (e as Element).remove());
+          await twoFrames(page);
+          const rows = new Set(await pills.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)))).size;
+          console.log(`captures ${l} ${w}: the period pills ${rows > 1 ? `WRAP onto ${rows} rows` : "fit on one row (no wrap with the real labels)"}`);
+          await page.locator(".vx-calls__period").evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
+          await page.mouse.move(0, 0);
+          await captureForReview(page, `vp${w}-${l}-vox-pr5-calls-period${rows > 1 ? "-wrapped" : ""}`);
+          ok(`vox calls ${l} ${w}: pills ${heights.map((x) => x.toFixed(1)).join(" / ")} px (≥ 44), planted → ${Math.min(...planted).toFixed(1)}; ${rows} row(s)`);
+        }
+        await context.close();
+      }
+    ok("captures: PR 5's remaining pages on the kit × fr + en × 390 + 1280 (sign-in, sign-up, forgotten password, /fonctionnement, /tarifs, /aide; « Mes agents », calls + its period pills, billing, settings), the 390 gutters measured, the home pricing teaser fr");
+    timing("vox PR 5 pages captures");
   }
 
   // ── (g') task F's review set (VP 14/12): ONLY with --captures (never in a ceiling run) ─────

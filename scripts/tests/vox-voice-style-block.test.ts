@@ -749,7 +749,7 @@ async function main() {
     assert.equal((on.match(/data-vx-mic=/g) ?? []).length, 1, "one mic on the page");
     const RELAY_VOICE = "Chaque phrase que vous dites part vers votre agent\u202f; Tamara dit sa réponse.";
     const RELAY_LEAD = "Tamara répond, et interroge votre agent quand il le faut.";
-    for (const s of ["Tester au micro", "Avec la voix et le style enregistrés, sans numéro.", "2 minutes maximum, décomptées de vos minutes d'appel.", RELAY_VOICE, FULL]) assert.ok(text(on).includes(s), `on: « ${s} »`);
+    for (const s of ["Tester au micro", "Avec la voix et le style enregistrés, sans passer par le numéro.", "2 minutes maximum, décomptées de vos minutes d'appel.", RELAY_VOICE, FULL]) assert.ok(text(on).includes(s), `on: « ${s} »`);
     assert.ok(!text(on).includes(SHORT), "the full hint replaces the short one");
     // One relay line per role.
     const lead = text(await page({ VOX_MIC_TEST: "on" }, { mode: "lead" }));

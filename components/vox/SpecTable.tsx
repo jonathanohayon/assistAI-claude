@@ -1,7 +1,8 @@
 // SpecTable: C3's spec sheet (.sheet). Optional reference column (R1, R2…),
 // a row heading, the admitted values in mono (tabular-nums), an optional
-// meta column ("par agent", or "fixe" in red 600). Reflows into grid rows
-// under 900 px; the head stays for screen readers.
+// meta column ("par agent", or "fixe" as the kit's neutral .vx-tag: a fact,
+// never an alert). Reflows into grid rows under 900 px; the head stays for
+// screen readers.
 import type { ReactNode } from "react";
 
 export type SpecRow = {
@@ -9,7 +10,7 @@ export type SpecRow = {
   key: ReactNode;
   value: ReactNode;
   meta?: ReactNode;
-  /** The meta reads as a fixed limit (C3 .fx: red 600 on paper/white). */
+  /** The meta reads as a fixed limit: the kit's neutral tag (.vx-tag), never red. */
   fixed?: boolean;
   /** The row's own anchor (e.g. /aide's outcome rows, linked from /aide/demarrer). */
   id?: string;
@@ -53,7 +54,17 @@ export function SpecTable({
             {withRef ? <td className="vx-spec__ref">{r.ref}</td> : null}
             <th scope="row">{r.key}</th>
             <td className="vx-spec__v">{r.value}</td>
-            {withMeta ? <td className={r.fixed ? `${metaClass} vx-spec__fixed` : metaClass}>{r.meta}</td> : null}
+            {withMeta ? (
+              <td className={metaClass}>
+                {r.fixed ? (
+                  <span className="vx-tag" data-fixed-tag="">
+                    {r.meta}
+                  </span>
+                ) : (
+                  r.meta
+                )}
+              </td>
+            ) : null}
           </tr>
         ))}
       </tbody>

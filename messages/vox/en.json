@@ -1293,7 +1293,7 @@
           "failed": "Saving didn't go through. Try again in a moment."
         },
         "mic": {
-          "rowHint": "With the saved voice and style, no number needed.",
+          "rowHint": "With the saved voice and style, without going through the number.",
           "lines": {
             "relay": "Everything you say goes to your agent; Tamara speaks its answer.",
             "notRecorded": "The test is not recorded and does not appear in your calls.",

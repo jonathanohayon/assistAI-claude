@@ -29,6 +29,13 @@ export const RETIRING_OPENAI_MODELS: readonly RetiringOpenaiModel[] = Object.fre
   { id: "gpt-4o-mini-transcribe", shutdown: "2027-02-26" },
   { id: "gpt-4o-mini-transcribe-2025-12-15", shutdown: "2027-02-26" },
   { id: "gpt-4o-transcribe-diarize", shutdown: "2027-02-26" },
+  // Text-to-speech (/v1/audio/speech): shutdown Jan 6, 2027 (notice Oct 1,
+  // 2026). The web has no TTS literal; the worker's fallback TTS does.
+  { id: "tts-1", shutdown: "2027-01-06" },
+  { id: "tts-1-hd", shutdown: "2027-01-06" },
+  { id: "gpt-4o-mini-tts", shutdown: "2027-01-06" },
+  { id: "gpt-4o-mini-tts-2025-03-20", shutdown: "2027-01-06" },
+  { id: "gpt-4o-mini-tts-2025-12-15", shutdown: "2027-01-06" },
 ]);
 
 /** The listed ids (a new array). */
