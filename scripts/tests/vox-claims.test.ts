@@ -295,7 +295,17 @@ const MIC = /tes(?:te[zr]?|ting) au micro|\bau micro\b|(?:at|with) (?:the|your) 
 // Rendered only with the account's mic test on (lib/live-test/voice-test.ts voxMicTestEnabled):
 // the home's card (FeatureGrid `micTest`) and the try card's invitation (voiceWay only when on), Path 1's
 // mic step and Path 2 step 6's mic clause (s6Mic) on /aide/demarrer (StartGuide `micTest`), the agent page's « Tester au micro » block and its hint.
-const MIC_GATED = ["Vox.home.features.mic.", "Vox.tryAgent.hear", "Vox.start.guide.path1.s3", "Vox.start.guide.path2.s6Mic", "Vox.account.voiceStyle.mic.", "Vox.account.voiceStyle.voiceHintMic"];
+// #669: the try card's voice row (Vox.tryAgent.voice.*), rendered only when the home's server read
+// PUBLIC_AGENT_TEST + the sample + VOICE_TRY all on (the source check below).
+const MIC_GATED = [
+  "Vox.home.features.mic.",
+  "Vox.tryAgent.hear",
+  "Vox.tryAgent.voice.",
+  "Vox.start.guide.path1.s3",
+  "Vox.start.guide.path2.s6Mic",
+  "Vox.account.voiceStyle.mic.",
+  "Vox.account.voiceStyle.voiceHintMic",
+];
 const micOffenders = (tree: unknown): string[] =>
   flat(tree)
     .filter(([k, v]) => MIC.test(v) && !MIC_GATED.some((g) => k === g || k.startsWith(g)))
@@ -304,6 +314,7 @@ for (const l of VOX_LOCALES) {
   check(`${l}: C7 no vox copy promises the mic test outside the switch-gated places`, () => {
     assert.deepEqual(micOffenders(V(l)), []);
     assert.ok(MIC.test(at(V(l), "Vox.home.features.mic.text")), "presence: the sensor reads the home card");
+    assert.ok(MIC.test(at(V(l), "Vox.tryAgent.voice.limit")), "presence: the sensor reads the voice row's limit line (#669)");
   });
 }
 // VP 14/12: Path 2 step 6 keeps the step and « six étapes »; only its mic CLAUSE follows the switch.
@@ -354,6 +365,31 @@ check("C7: the gated places read the switch; mutant: a new promise is RED", () =
   const fr = structuredClone(VOX_MESSAGES.fr) as unknown as { Vox: Record<string, unknown> };
   fr.Vox.planted = "Testez au micro dès l'inscription.";
   assert.deepEqual(micOffenders(fr), ["Vox.planted"]);
+});
+// #669: the voice row is switch-gated on the SERVER: the home reads the route's one reader
+// (lib/voice-try/handler.ts voiceTryEnabled) with the card's flag and the sample, and passes
+// `voiceTry` only under it; AgentTester renders the row only with that prop (and the sample chosen).
+const VOICE_TRY_GATE = /const voiceTry = flags\.tester && VOX_SAMPLE_AGENT_LIVE && voiceTryEnabled\(\) && \(VOICE_TRY_LOCALES as readonly string\[\]\)\.includes\(locale\);/;
+const VOICE_TRY_PROP = /voiceTry=\{voiceTry \? \{ signupHref: signUpPath\("vox", locale\) \} : undefined\}/;
+const voiceTryGateOk = (home: string, tester: string) =>
+  VOICE_TRY_GATE.test(home) &&
+  /import \{ voiceTryEnabled \} from "@\/lib\/voice-try\/handler";/.test(home) &&
+  (home.match(/voiceTry=/g) ?? []).length === 1 &&
+  VOICE_TRY_PROP.test(home) &&
+  /const voice = sample && voiceTry \? voiceTry : null;/.test(tester) &&
+  (tester.match(/<VoiceTry(?:View)? /g) ?? []).length === 2 &&
+  /\{voice \? \(/.test(tester);
+check("C7 (#669): the voice row is read on the server from every switch; mutants: an ungated prop, a missing switch, an ungated render are RED", () => {
+  const home = read("app/vox-site/[locale]/page.tsx");
+  const tester = read("components/vox/AgentTester.tsx");
+  assert.ok(voiceTryGateOk(home, tester), "the home reads voiceTryEnabled() with the card's flag + the sample, and passes the row only under it");
+  assert.equal(voiceTryGateOk(home.replace(VOICE_TRY_PROP, 'voiceTry={{ signupHref: signUpPath("vox", locale) }}'), tester), false, "mutant: the prop passed ungated");
+  assert.equal(voiceTryGateOk(home.replace("&& voiceTryEnabled() ", ""), tester), false, "mutant: the VOICE_TRY switch dropped");
+  assert.equal(voiceTryGateOk(home.replace("flags.tester && ", ""), tester), false, "mutant: PUBLIC_AGENT_TEST dropped");
+  assert.equal(voiceTryGateOk(home, tester.replace("const voice = sample && voiceTry ? voiceTry : null;", "const voice = voiceTry ?? null;")), false, "mutant: the row without the sample chosen");
+  // AgentTester reads no environment (the page does).
+  assert.doesNotMatch(tester, /process\.env/, "AgentTester reads no environment");
+  assert.doesNotMatch(read("components/vox/VoiceTry.tsx"), /process\.env/, "VoiceTry reads no environment");
 });
 
 console.log(`vox-claims: ${passed} checks passed`);
