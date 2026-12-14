@@ -2861,12 +2861,15 @@ void runSuite(async () => {
             assert.equal(await visibleSignups(), 2, "presence: a second visible sign-up link is counted");
             await hear.evaluate((e) => void ((e as HTMLElement).hidden = true));
             presenceDone = true;
+            ok(`presence (${l} ${w} ${name}): the « Pour entendre » line forced visible → 2 visible sign-up links counted (the 1-link sensor sees a second link)`);
           }
           await shoot(`${name}-rendered-face`);
           console.log(`capture ${l} ${w} voice try ${name}: rendered face, not a live session (VoiceTryView's server render swapped in)`);
         }
         await context.close();
       }
+    // Silence ≠ pass: the 1-link sensor's presence control must have run at least once.
+    assert.equal(presenceDone, true, "captures: the 1-link presence control never ran (no rendered face hides the « Pour entendre » line)");
     ok("captures: #669 the voice row × fr + en × 390 + 1280: idle, asking, connecting, capped visitor / active / global, off, mic refused (real flows: fake prompt, routed POST); live, live in the last seconds, ended user / time limit, connection lost, start failed (RENDERED FACES, not a live session: files *-rendered-face)");
     timing("vox voice try captures");
   } else if (process.env.BROWSER_CAPTURES_DIR) console.log("capture skipped: the voice row (no --voice-try-base-url)");
