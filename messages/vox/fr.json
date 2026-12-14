@@ -1434,7 +1434,8 @@
           "s4": "Copiez le secret affiché sur la page de l'agent. Placez-le dans la variable {secretEnv} de votre serveur, puis redémarrez-le.",
           "s4Note": "Le serveur d'exemple refuse de démarrer sans secret : pour le tout premier lancement, mettez une valeur provisoire, vous la remplacerez à cette étape.",
           "s5": "Cliquez « {testLabel} ». « {okLabel} » : c'est branché.",
-          "s6": "Choisissez la voix, testez au micro.",
+          "s6": "Choisissez la voix.",
+          "s6Mic": "Choisissez la voix, testez au micro.",
           "samplesLabel": "Les serveurs d'exemple"
         },
         "numbers": {

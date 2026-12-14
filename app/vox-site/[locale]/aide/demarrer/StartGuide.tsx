@@ -117,7 +117,7 @@ export function StartGuide({
   locale: VoxLocale;
   numbersOpen: boolean;
   sampleAgent: boolean;
-  /** The account's mic test is on (VOX_MIC_TEST, read by the page): Path 1's mic step shows. */
+  /** The account's mic test is on (VOX_MIC_TEST, read by the page): Path 1's mic step and Path 2 step 6's mic clause show. */
   micTest?: boolean;
   /** The § number of the first section drawn here. */
   firstN: number;
@@ -157,7 +157,7 @@ export function StartGuide({
               { text: t("start.guide.path2.s3") },
               { text: t("start.guide.path2.s4", { secretEnv: SAMPLE_SECRET_ENV }), note: t("start.guide.path2.s4Note") },
               { text: t("start.guide.path2.s5", { testLabel: ui.testLabel, okLabel: ui.okLabel }) },
-              { text: `${t("start.guide.path2.s6")} ${numbers}`, attrs: { "data-numbers": numbersOpen ? "open" : "closed" } },
+              { text: `${t(micTest ? "start.guide.path2.s6Mic" : "start.guide.path2.s6")} ${numbers}`, attrs: { "data-numbers": numbersOpen ? "open" : "closed" } },
             ]}
           />
           <div id={START_SAMPLES_ID} className="vx:scroll-mt-6" aria-label={t("start.guide.path2.samplesLabel")} role="group">

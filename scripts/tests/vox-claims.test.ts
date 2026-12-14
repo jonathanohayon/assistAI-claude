@@ -21,6 +21,7 @@
 // Run with:  npx tsx scripts/tests/vox-claims.test.ts
 import "./lib/site-render-harness";
 
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -28,12 +29,14 @@ import path from "node:path";
 import { createElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { StartGuide } from "../../app/vox-site/[locale]/aide/demarrer/StartGuide";
 import { CALLER_HEBREW_LANGUAGE as HELP_HEBREW, REQUEST_METHOD, voxHelpFacts } from "../../app/vox-site/[locale]/aide/help-contract";
 import { voxOpenApi } from "../../app/vox-site/[locale]/aide/openapi";
 import { CALLER_HEBREW_LANGUAGE, VOX_HOLD_MODES, voxLanguageFieldText } from "../../components/vox/contract-facts";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { ContractSection } from "../../components/vox/sections";
+import { ToastProvider } from "../../components/vox/Toast";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import { CLIENT_AGENT_MODES } from "../../lib/tools/contract";
 
@@ -291,14 +294,11 @@ check("U1 mutants: our hosting said a second time, a new place, the source rewor
 const MIC = /tes(?:te[zr]?|ting) au micro|\bau micro\b|(?:at|with) (?:the|your) mic(?:rophone)?\b|\{micLabel\}|microphone/i;
 // Rendered only with the account's mic test on (lib/live-test/voice-test.ts voxMicTestEnabled):
 // the home's card (FeatureGrid `micTest`) and the try card's invitation (voiceWay only when on), Path 1's
-// mic step on /aide/demarrer (StartGuide `micTest`), the agent page's « Tester au micro » block and its hint.
-const MIC_GATED = ["Vox.home.features.mic.", "Vox.tryAgent.hear", "Vox.start.guide.path1.s3", "Vox.account.voiceStyle.mic.", "Vox.account.voiceStyle.voiceHintMic"];
-// NOT gated (14/12, stopped and flagged): Path 2's step 6 also carries the number sentence, and the
-// one-path lede counts « six étapes » / "six steps" in the copy: dropping the step needs a copy decision.
-const MIC_UNGATED_KNOWN = ["Vox.start.guide.path2.s6"];
+// mic step and Path 2 step 6's mic clause (s6Mic) on /aide/demarrer (StartGuide `micTest`), the agent page's « Tester au micro » block and its hint.
+const MIC_GATED = ["Vox.home.features.mic.", "Vox.tryAgent.hear", "Vox.start.guide.path1.s3", "Vox.start.guide.path2.s6Mic", "Vox.account.voiceStyle.mic.", "Vox.account.voiceStyle.voiceHintMic"];
 const micOffenders = (tree: unknown): string[] =>
   flat(tree)
-    .filter(([k, v]) => MIC.test(v) && !MIC_GATED.some((g) => k === g || k.startsWith(g)) && !MIC_UNGATED_KNOWN.includes(k))
+    .filter(([k, v]) => MIC.test(v) && !MIC_GATED.some((g) => k === g || k.startsWith(g)))
     .map(([k]) => k);
 for (const l of VOX_LOCALES) {
   check(`${l}: C7 no vox copy promises the mic test outside the switch-gated places`, () => {
@@ -306,6 +306,41 @@ for (const l of VOX_LOCALES) {
     assert.ok(MIC.test(at(V(l), "Vox.home.features.mic.text")), "presence: the sensor reads the home card");
   });
 }
+// VP 14/12: Path 2 step 6 keeps the step and « six étapes »; only its mic CLAUSE follows the switch.
+// Rendered ON and OFF (fr + en): the step reads as a WHOLE sentence either way (never ends on a
+// dangling connector), and the mic words show only when on.
+const DANGLING = /(?:,|;|:|\bpuis|\bet|\bthen|\band|\bor|\bou)\s*$/i;
+const ROUTER = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} };
+const step6 = (l: VoxLocale, micTest: boolean): string => {
+  const html = renderToStaticMarkup(
+    h(AppRouterContext.Provider, { value: ROUTER }, h(VoxIntlProvider, { locale: l, messages: voxMessages(l) }, h(ToastProvider, null, h(StartGuide, { locale: l, firstN: 2, numbersOpen: false, sampleAgent: true, micTest })))),
+  );
+  const items = [...html.matchAll(/<li[^>]*data-numbers="(?:open|closed)"[^>]*>([\s\S]*?)<\/li>/g)].map((m) => m[1].replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'").replace(/&nbsp;|\u00a0/g, " ").trim());
+  assert.equal(items.length, 1, `${l} micTest=${micTest}: Path 2 step 6 rendered once`);
+  return items[0];
+};
+for (const l of VOX_LOCALES) {
+  check(`${l}: Path 2 step 6 reads as a whole sentence with the mic test ON and OFF; the mic clause only when on`, () => {
+    const on = step6(l, true);
+    const off = step6(l, false);
+    const clause = (s: string) => s.split(/(?<=[.!?])\s+/)[0];
+    for (const [state, text] of [["on", on], ["off", off]] as const) {
+      assert.doesNotMatch(clause(text), DANGLING, `${l} ${state}: step 6's first sentence ends on a connector: « ${clause(text)} »`);
+      assert.match(clause(text), /[.!?]$/, `${l} ${state}: step 6's first sentence is closed: « ${clause(text)} »`);
+    }
+    assert.match(on, MIC, `${l} on: the mic clause shows`);
+    assert.doesNotMatch(off, MIC, `${l} off: no mic promise`);
+  });
+}
+check("Path 2 step 6 mutants: a dangling connector and an ungated clause are RED", () => {
+  assert.match("Choisissez la voix, puis", DANGLING);
+  assert.match("Choisissez la voix et", DANGLING);
+  assert.match("Pick the voice:", DANGLING);
+  assert.doesNotMatch("Choisissez la voix.", DANGLING);
+  const planted = structuredClone(VOX_MESSAGES.fr) as unknown as { Vox: { start: { guide: { path2: Record<string, string> } } } };
+  planted.Vox.start.guide.path2.s6 = "Choisissez la voix, testez au micro.";
+  assert.deepEqual(micOffenders(planted), ["Vox.start.guide.path2.s6"], "the mic clause back in the ungated key is RED");
+});
 check("C7: the gated places read the switch; mutant: a new promise is RED", () => {
   const grid = read("components/vox/FeatureGrid.tsx");
   assert.ok(grid.indexOf("{micTest ? (") >= 0 && grid.indexOf("{micTest ? (") < grid.indexOf('data-vx-feat="mic"'), "FeatureGrid: the mic card only under micTest");

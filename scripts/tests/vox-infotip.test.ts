@@ -580,12 +580,13 @@ async function main() {
       assert.ok(!on.includes(esc(G.numbers.open)), `${l}: closed → never « take a number »`);
       assert.equal((open.match(new RegExp(esc(G.numbers.open).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")) ?? []).length, 2, `${l}: numbers open → the open sentence in both paths`);
       assert.ok(!open.includes(esc(G.numbers.closed)), `${l}: open → never « open soon »`);
-      assert.ok(off.includes(esc(`${G.path2.s6} ${G.numbers.closed}`)), `${l}: Path 2 step 6 = the voice + mic sentence, then the number sentence`);
+      assert.ok(off.includes(esc(`${G.path2.s6Mic} ${G.numbers.closed}`)), `${l}: mic on → Path 2 step 6 = the voice + mic sentence, then the number sentence`);
       // C7 (VP 14/12): Path 1's mic step only with the mic test on; the <ol> renumbers (3 items, the number last).
       const path1 = (html: string) => /data-start-path="1"[\s\S]*?<\/ol>/.exec(html)?.[0] ?? "";
       const path1Items = (html: string) => (path1(html).match(/<li\b/g) ?? []).length;
       const micLabel = VOX_MESSAGES[l].Vox.account.voiceStyle.mic.idle;
       const micOff = render({ numbersOpen: false, sampleAgent: true, micTest: false });
+      assert.ok(micOff.includes(esc(`${G.path2.s6} ${G.numbers.closed}`)) && !micOff.includes(esc(G.path2.s6Mic)), `${l}: mic off → Path 2 step 6 = the voice sentence alone (no mic clause), then the number sentence`);
       assert.equal(path1Items(on), 4, `${l}: mic on → Path 1 has its four steps`);
       assert.ok(path1(on).includes(esc(micLabel)), `${l}: mic on → the mic step`);
       assert.equal(path1Items(micOff), 3, `${l}: mic unset → three steps, no gap in the list`);

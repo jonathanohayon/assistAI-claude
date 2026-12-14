@@ -1434,7 +1434,8 @@
           "s4": "Copy the secret shown on the agent's page. Put it in your server's {secretEnv} variable, then restart it.",
           "s4Note": "The sample server won't start without a secret: for the very first launch, set a temporary value; you'll replace it at this step.",
           "s5": "Click \"{testLabel}\". \"{okLabel}\": you're connected.",
-          "s6": "Pick the voice, test with the mic.",
+          "s6": "Pick the voice.",
+          "s6Mic": "Pick the voice, test with the mic.",
           "samplesLabel": "The sample servers"
         },
         "numbers": {
