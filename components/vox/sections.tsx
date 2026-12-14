@@ -169,6 +169,44 @@ export function HowSection({ locale, n, flush }: Props) {
 }
 
 
+// ── § Fonctionnement, direction C (VP 14/12): the home's three steps ───────
+// The only place the home explains how it works, and the header nav's
+// « Fonctionnement » lands on its anchor (VOX_ANCHORS.how) from the home.
+// The same three steps as J1's HowSection, restyled in the kit: one white
+// card per step (radius / shadow tokens, no border), the wizard's ROUND
+// marker (ultramarine, the yellow ring), then the specimen. No photo: the
+// hero's frame carries the hands-free scene now.
+export const HOME_STEPS = ["address", "test", "call"] as const;
+
+export function HowStepsSection({ locale, n }: Props) {
+  const t = voxT(locale);
+  const specimen = {
+    address: <SpecimenField label={t("how.address.field")} value={MOCK_AGENT_URL} />,
+    test: <SpecimenResult note={t("how.test.example")}>{t("how.test.result")}</SpecimenResult>,
+    call: <SpecimenNumber>{MOCK_NUMBERS[0]}</SpecimenNumber>,
+  } as const;
+  return (
+    <Section id={VOX_ANCHORS.how} n={n} label={t("how.rail")} title={t("how.title")}>
+      <ol className="vx-hsteps" data-vx-cards="">
+        {HOME_STEPS.map((k, i) => (
+          <li key={k} className="vx-hsteps__card" data-vx-card="" data-vx-step={k}>
+            <span className="vx-hsteps__k" aria-hidden="true">
+              {i + 1}
+            </span>
+            <h3 className="vx-hsteps__t">{t(`how.${k}.title`)}</h3>
+            <p className="vx-hsteps__p">{t(`how.${k}.text`)}</p>
+            <div className="vx-hsteps__in">{specimen[k]}</div>
+          </li>
+        ))}
+      </ol>
+      <div className="vx-acts">
+        <TextLink href={voxHref(locale, "how")}>{t("how.more")}</TextLink>
+      </div>
+    </Section>
+  );
+}
+
+
 // ── § Réglages par agent ────────────────────────────────────────────────────
 export function SettingsSection({ locale, n, tabl, flush = true, enginePerAgent = voxEnginePerAgent() }: Props & { tabl: number; enginePerAgent?: boolean }) {
   const t = voxT(locale);

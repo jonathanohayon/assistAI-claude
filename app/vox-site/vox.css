@@ -189,6 +189,13 @@
   --vx-shadow-row-hover: 0 10px 24px rgba(12, 15, 92, 0.1);
   --vx-shadow-row-on: 0 12px 28px rgba(12, 15, 92, 0.18);
   --vx-shadow-field-hover: 0 0 0 4px rgba(26, 31, 194, 0.08); /* the soft ring: :hover only, never focus */
+  /* direction C home (14/12): the hero conversation over its photo, the
+     feature cards' chips and photo shade (colours only; shapes are the scales) */
+  --vx-bubble-you: rgba(255, 255, 255, 0.92); /* ink text on it */
+  --vx-bubble-agent: rgba(26, 31, 194, 0.92); /* white text on it */
+  --vx-chip-on-accent: rgba(255, 255, 255, 0.14); /* a quiet chip on ultramarine, white text */
+  --vx-media-shade: linear-gradient(to bottom, rgba(12, 15, 92, 0) 45%, rgba(12, 15, 92, 0.72) 100%);
+  --vx-feat-shade: linear-gradient(to bottom, rgba(12, 15, 92, 0.2) 0%, rgba(12, 15, 92, 0.86) 100%);
   /* 4.1 component-owned: LimitRule (components/vox/LimitRule.tsx) */
   --vx-rule-mark-w: 2px;
   /* 4.2 component-owned: the landing's photos (J1, components/vox/Photo.tsx,
@@ -228,6 +235,10 @@
   --vx-lift-sm: 2px; /* buttons, choice rows */
   --vx-lift-card: 4px; /* a card that is a link */
   --vx-motion-pop: 160ms; /* a small note opening (InfoTip): short, it answers a press */
+  /* direction C home (14/12): read in the J2 set (MOTION_TOKENS) */
+  --vx-motion-convo: 12000ms; /* the hero conversation: bubbles in one by one, hold, fade, loop */
+  --vx-motion-pulse: 2400ms; /* a status dot's pulse ring, one slow beat */
+  --vx-motion-rise-card: 18px; /* how far a card rises into place (entrances, the bubbles) */
   --vx-progress-h: 3px; /* the scroll progress rule */
   /* the signal path's pulse (J2, VP note: visible on a phone): a short bright
      head with a soft tail, as wide as --vx-pulse-w of its wire (the engine
@@ -521,8 +532,12 @@
   }
 
   /* header (C3 .top) */
+  /* direction C (VP's note, 14/12): the heavy ultramarine rule is SOFTENED
+     to the hairline of the page's other dividers (--vx-border-hair). Not the
+     soft shadow: the header is not sticky and holds no card, so a shadow
+     would read as a raised panel over the hero's own card shadows. */
   .vx-top {
-    border-block-end: var(--vx-border-heavy);
+    border-block-end: var(--vx-border-hair);
   }
   .vx-top__in {
     display: flex;
@@ -3715,8 +3730,10 @@
   .vx-end__ph {
     margin: 48px 0 0;
   }
+  /* VP 14/12: radius media like the hero photo, NO hairline border; no shadow on the blue ground
+     (the card shadow's ink tint doesn't read on ultramarine). */
   .vx-end__ph .vx-shot__f {
-    border: var(--vx-border-mark) solid var(--vx-on-accent);
+    border-radius: var(--vx-radius-media);
   }
 
   @media (min-width: 56.25rem) {
@@ -3880,16 +3897,84 @@
      .demo), each rendered only when its server flag is on
      (app/vox-site/[locale]/hero-flags.ts). New here: .vx-try*, .vx-listen*,
      .vx-demo*. Tokens only; 44 px targets; logical properties. ─────────── */
+  /* direction C (14/12): the hero's TRY card = the kit's card (white,
+     radius 24, the card shadow, no border, no heavy rule) */
   .vx-try {
-    margin-block-start: 26px;
-    max-width: 30rem;
-    padding: 14px 14px 12px;
-    border: var(--vx-border-mark) solid var(--vx-line-strong);
-    border-block-start-width: var(--vx-border-heavy-w);
+    display: grid;
+    gap: 10px;
+    margin-block-start: 28px;
+    max-width: 32rem;
+    padding: 18px;
+    background: var(--vx-surface-raised);
+    border-radius: var(--vx-radius-card);
+    box-shadow: var(--vx-shadow-card);
+  }
+  .vx-try__title {
+    margin: 0;
+    font-size: var(--vx-text-ui);
+    font-weight: var(--vx-weight-bold);
+    line-height: var(--vx-lh-ui);
+    color: var(--vx-on-surface);
+  }
+  .vx-try__choice select,
+  .vx-try .vx-input {
+    width: 100%;
+  }
+  .vx-try__choice {
+    inline-size: 100%;
+  }
+  /* under the 900 px breakpoint (VP 14/12): the select spans the card's full
+     width with a smaller inline padding (card and field), so the sample
+     option's words « Agent d'exemple : un salon de coiffure » are never cut
+     at 390 (the kit's own breakpoint: the 28rem query is the account menu's) */
+  @media (max-width: 56.249rem) {
+    .vx-try {
+      padding-inline: var(--vx-space-3);
+    }
+    .vx-try__choice select {
+      padding-inline-start: var(--vx-space-2);
+      padding-inline-end: var(--vx-space-7);
+    }
+    .vx-try__choice::after {
+      inset-inline-end: var(--vx-space-3);
+    }
+  }
+  .vx-try__status {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--vx-accent);
+  }
+  .vx-try__status .vx-try__res {
+    flex: 1;
+    margin: 0;
+  }
+  /* the bars exist only while the test runs (VP 14/12); their resting frame */
+  .vx-try__bars i,
+  .vx-try__bars i:nth-child(n) {
+    transform: scaleY(0.25);
+  }
+  /* idle: the empty live region gives its line to the hint */
+  .vx-try__status[data-vx-state="idle"] .vx-try__res:empty {
+    min-height: 0;
+    margin: 0;
+  }
+  /* what happens (idle), and the way to the real voice (always) */
+  .vx-try__hint,
+  .vx-try__hear {
+    margin: 0;
+    font-size: var(--vx-text-label);
+    line-height: var(--vx-lh-body-sm);
+    color: var(--vx-on-surface-muted);
+  }
+  .vx-try__hear a {
+    color: var(--vx-accent);
+    font-weight: var(--vx-weight-semibold);
+    text-decoration: underline;
+    text-underline-offset: var(--vx-underline-offset);
   }
   .vx-try__label {
     display: block;
-    margin-block-end: 10px;
     font-size: var(--vx-text-ui);
     font-weight: var(--vx-weight-bold);
     line-height: var(--vx-lh-ui);
@@ -3897,21 +3982,12 @@
   }
   .vx-try__row {
     display: flex;
-    gap: 8px;
-    align-items: stretch;
-  }
-  .vx-try__row .vx-input {
-    flex: 1;
-    min-width: 0;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    align-items: center;
   }
   .vx-try__row .vx-btn {
     flex: none;
-  }
-  .vx-try__note {
-    margin: 10px 0 0;
-    font-size: var(--vx-text-label);
-    line-height: var(--vx-lh-body-sm);
-    color: var(--vx-on-surface-muted);
   }
   /* the live region keeps its line, so a result never shifts the layout */
   .vx-try__res {
@@ -4062,6 +4138,409 @@
     font-size: var(--vx-text-body-sm);
     line-height: var(--vx-lh-snug);
     color: var(--vx-on-signal);
+  }
+
+  /* ── Direction C home (14/12, board « Accueil C »): the hero
+     (components/vox/HomeHero.tsx) and the feature grid (FeatureGrid.tsx).
+     New here: .vx-hero-c*, .vx-media*, .vx-bubble*, .vx-dot, .vx-feat*.
+     Static: the server render is the final frame (every bubble shown); the
+     motion layer adds the entrances and loops (nothing under reduced
+     motion). Tokens only; logical properties. ─────────────────────────── */
+  .vx-hero-c {
+    display: grid;
+    gap: 40px;
+    align-items: center;
+  }
+  .vx-hero-c__txt {
+    display: grid;
+    gap: 20px;
+    justify-items: start;
+    min-width: 0;
+  }
+  .vx-hero-c__txt > * {
+    margin: 0;
+  }
+  .vx-hero--c .vx-hero__h1 {
+    font-size: var(--vx-text-h2);
+    line-height: var(--vx-lh-h1);
+    max-width: none;
+    text-wrap: balance;
+  }
+  .vx-hero-c__accent {
+    color: var(--vx-accent);
+  }
+  .vx-hero--c .vx-acts,
+  .vx-hero--c .vx-try {
+    margin-block-start: 0;
+  }
+  .vx-hero--c .vx-try {
+    justify-self: stretch;
+  }
+  .vx-hero-c__badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 32px;
+    padding-inline: 14px;
+    border-radius: var(--vx-radius-pill);
+    background: var(--vx-surface-raised);
+    box-shadow: var(--vx-shadow-rest);
+    font-size: var(--vx-text-label);
+    font-weight: var(--vx-weight-bold);
+    color: var(--vx-on-surface);
+  }
+  .vx-hero-c__badge i {
+    width: 8px;
+    height: 8px;
+    border-radius: var(--vx-radius-dot);
+    background: var(--vx-signal);
+    box-shadow: var(--vx-halo-hair) var(--vx-on-surface);
+  }
+
+  /* the photo frame: radius 28, the card shadow; the photo fills it */
+  .vx-media {
+    position: relative;
+    margin: 0;
+    min-height: 26rem;
+    overflow: hidden;
+    border-radius: var(--vx-radius-media);
+    box-shadow: var(--vx-shadow-card);
+    background: var(--vx-inverse);
+    color: var(--vx-on-inverse);
+  }
+  .vx-media .vx-photo,
+  .vx-feat__card--photo .vx-photo {
+    position: absolute;
+    inset: 0;
+  }
+  .vx-media .vx-photo__img,
+  .vx-feat__card--photo .vx-photo__img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .vx-media::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--vx-media-shade);
+    pointer-events: none;
+  }
+  .vx-media__convo {
+    position: absolute;
+    inset-inline: 20px;
+    inset-block-start: 22%;
+    z-index: 1;
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .vx-bubble {
+    max-width: min(18rem, 85%);
+    padding: 10px 16px;
+    border-radius: var(--vx-radius-row);
+    font-size: var(--vx-text-body-sm);
+    line-height: var(--vx-lh-body-sm);
+  }
+  .vx-bubble--you {
+    justify-self: end;
+    background: var(--vx-bubble-you);
+    color: var(--vx-on-surface);
+  }
+  .vx-bubble--agent {
+    justify-self: start;
+    background: var(--vx-bubble-agent);
+    color: var(--vx-on-accent);
+  }
+  .vx-media__bar {
+    position: absolute;
+    inset-inline: 20px;
+    inset-block-end: 20px;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .vx-media__ic {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 48px;
+    height: 48px;
+    border-radius: var(--vx-radius-dot);
+    background: var(--vx-signal);
+    color: var(--vx-on-signal);
+  }
+  .vx-media__bars {
+    height: 18px;
+  }
+  .vx-media__who {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+  }
+  .vx-media__who strong {
+    font-size: var(--vx-text-ui);
+  }
+  .vx-media__num {
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-text-data);
+    color: var(--vx-on-accent-muted);
+  }
+  /* a status dot; its ring (::after) is what the motion layer pulses */
+  .vx-dot {
+    position: relative;
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: var(--vx-radius-dot);
+    background: var(--vx-signal);
+  }
+  .vx-dot::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: var(--vx-radius-dot);
+    background: var(--vx-signal);
+    opacity: 0;
+  }
+
+  /* the home's three steps (VP 14/12): one kit card per step (white, radius
+     24, the card shadow, no border), the wizard's round marker (ultramarine,
+     the yellow ring); one column, three from 900 px */
+  .vx-hsteps {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    margin: 28px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .vx-hsteps__card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    padding: 26px;
+    border-radius: var(--vx-radius-card);
+    box-shadow: var(--vx-shadow-card);
+    background: var(--vx-surface-raised);
+    color: var(--vx-on-surface);
+  }
+  .vx-hsteps__k {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+    flex: none;
+    margin-block-end: 6px;
+    border-radius: var(--vx-radius-dot);
+    background: var(--vx-accent);
+    color: var(--vx-on-accent);
+    box-shadow: var(--vx-halo-step) var(--vx-signal);
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-text-ui);
+    font-weight: var(--vx-weight-semibold);
+  }
+  .vx-hsteps__t {
+    margin: 0;
+    font-size: var(--vx-text-h3);
+    line-height: var(--vx-lh-ui);
+  }
+  .vx-hsteps__p {
+    margin: 0;
+    font-size: var(--vx-text-body-sm);
+    line-height: var(--vx-lh-body-sm);
+    color: var(--vx-on-surface-muted);
+  }
+  .vx-hsteps__in {
+    margin-block-start: auto;
+    padding-block-start: 8px;
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-text-data);
+  }
+  /* the address specimen inside a rounded step card: the field radius (VP 14/12) */
+  .vx-hsteps__in .vx-specimen-field {
+    border-radius: var(--vx-radius-field);
+  }
+  @media (min-width: 56.25rem) {
+    .vx-hsteps {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  /* the feature grid: 1 column, then 3 × 2 from 900 px (cards 300 px, 20 px gap) */
+  .vx-feat {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: minmax(300px, auto);
+    gap: 20px;
+    margin: 28px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .vx-feat__card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    padding: 26px;
+    overflow: hidden;
+    border-radius: var(--vx-radius-media);
+    box-shadow: var(--vx-shadow-card);
+    background: var(--vx-surface-raised);
+    color: var(--vx-on-surface);
+  }
+  .vx-feat__card--accent {
+    background: var(--vx-accent);
+    color: var(--vx-on-accent);
+  }
+  .vx-feat__card--signal {
+    background: var(--vx-signal);
+    color: var(--vx-on-signal);
+  }
+  .vx-feat__card--photo {
+    justify-content: flex-end;
+    background: var(--vx-inverse);
+    color: var(--vx-on-inverse);
+  }
+  .vx-feat__card--photo::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--vx-feat-shade);
+    pointer-events: none;
+  }
+  @media (min-width: 56.25rem) {
+    .vx-hero-c {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+      gap: 48px;
+    }
+    .vx-media {
+      min-height: 35rem;
+    }
+    .vx-feat {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-auto-rows: 300px;
+    }
+    .vx-feat__card--photo {
+      grid-column: span 2;
+    }
+  }
+  .vx-feat__ill {
+    flex: 1;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .vx-feat__t {
+    margin: 0;
+    font-size: var(--vx-text-h3);
+    line-height: var(--vx-lh-ui);
+  }
+  .vx-feat__p {
+    margin: 0;
+    font-size: var(--vx-text-body-sm);
+    line-height: var(--vx-lh-body-sm);
+    color: var(--vx-on-surface-muted);
+  }
+  /* the ultramarine card's title: the global h3 is ultramarine (invisible on it) */
+  .vx-feat__card--accent .vx-feat__t {
+    color: var(--vx-on-accent);
+  }
+  .vx-feat__card--accent .vx-feat__p {
+    color: var(--vx-on-accent-muted);
+  }
+  .vx-feat__card--signal .vx-feat__p {
+    color: var(--vx-on-signal);
+  }
+  /* the meeting card: the title in white on the ink scrim, like the line
+     under it (VP 14/12: ultramarine on the dark photo failed contrast; the
+     browser suite 93 (g) measures it against the photo + scrim) */
+  .vx-feat__card--photo .vx-feat__t,
+  .vx-feat__card--photo .vx-feat__p {
+    color: var(--vx-on-inverse);
+  }
+  .vx-feat__nums {
+    display: grid;
+    align-content: start;
+    justify-items: start;
+    gap: 8px;
+  }
+  .vx-feat__num {
+    padding: 8px 14px;
+    border-radius: var(--vx-radius-row);
+    background: var(--vx-chip-on-accent);
+    font-size: var(--vx-text-body-sm);
+  }
+  .vx-feat__num span {
+    font-family: var(--vx-font-mono);
+  }
+  .vx-feat__num--on {
+    background: var(--vx-signal);
+    color: var(--vx-on-signal);
+    font-weight: var(--vx-weight-bold);
+  }
+  .vx-feat__code {
+    padding: 14px 16px;
+    border-radius: var(--vx-radius-row);
+    background: var(--vx-inverse);
+    color: var(--vx-on-inverse);
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-text-data);
+    line-height: var(--vx-lh-body);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .vx-feat__code b {
+    color: var(--vx-signal);
+  }
+  .vx-feat__mic {
+    display: grid;
+    place-items: center;
+  }
+  .vx-feat__bars {
+    gap: 8px;
+    height: 84px;
+  }
+  .vx-feat__bars i {
+    width: 8px;
+    border-radius: var(--vx-radius-pill);
+  }
+  .vx-feat__over {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    justify-items: start;
+    gap: 10px;
+    max-width: 24rem;
+  }
+  .vx-feat__badge {
+    padding: 4px 12px;
+    border-radius: var(--vx-radius-pill);
+    background: var(--vx-signal);
+    color: var(--vx-on-signal);
+    font-size: var(--vx-text-label);
+    font-weight: var(--vx-weight-bold);
+  }
+  .vx-feat__langs {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: center;
+    gap: 10px;
+  }
+  /* NEUTRAL TAGS (VP 14/12): the call languages, not a site-language switch. None filled, not
+     focusable, no pointer, no lift (not a LIFT_TARGETS class), the chip radius, ink on the inset tint. */
+  .vx-feat__lang {
+    padding: var(--vx-space-2) var(--vx-space-3);
+    border-radius: var(--vx-radius-row);
+    background: var(--vx-surface-inset);
+    color: var(--vx-on-surface);
+    font-weight: var(--vx-weight-medium);
+    cursor: default;
   }
 
   /* [space: account] */

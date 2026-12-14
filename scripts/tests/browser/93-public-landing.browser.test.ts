@@ -67,16 +67,43 @@
 //     the Origin's port dropped, like prod's port-less origin), so this suite does
 //     NOT prove the action-origin check; (f)'s negative case proves it is still
 //     alive (a FOREIGN Origin on the same action → 500).
+// (g) the vox HOME in direction C (14/12), on the vox /fr page (a) already
+//     loaded (no extra load: the 300-s ceiling), under reduced motion: the
+//     try card is there, has NO border and its radius IS --vx-radius-card;
+//     the feature grid is ONE column at 390 (the meeting photo card keeping
+//     the 300 px row height) and, the same page resized, 3 columns × 2 rows
+//     at 1280 (five cards, 300 px tall, the photo card two columns + the gap
+//     wide); no horizontal scroll; under reduce no animation exists and the
+//     three conversation bubbles are shown (the static frame). Presence: a
+//     border planted on the card and a one-column grid planted at 1280 (a
+//     stylesheet rule, 2 frames) are each RED on the same sensor. VP 14/12:
+//     the sections in order (grid → three steps → signal path → contract →
+//     pricing), and every header nav link on the home lands: a hash on a
+//     section id of the page (« Fonctionnement » → #fonctionnement), a path
+//     on a vox route; presence: a planted dead anchor in the nav is RED.
+//     VP 14/12: at 390 the try card's select spans the card and the sample's
+//     words fit in it (a planted wide padding RED); the meeting card's title
+//     is white and >= 4.5:1 against the darkest AND the lightest pixel of the
+//     photo + scrim behind it, at 390 and 1280 (forced ultramarine RED); the
+//     solid cards' titles >= 4.5:1 on their card (numbers forced blue RED).
+//     Every <img> / <picture> / photo frame on the home holds a loaded image
+//     once scrolled into view (a planted empty frame RED).
 // Captures (only with --captures; task C adds the wizard's sample-agent
 // button and the editor's sample marker): the landing at 390 fr + he, hero and
 // scrolled; the he 390 + 320 footer; the wizard at 390 fr with the address
 // note open; the bottom-edge note at 390 after the keyboard scroll and the
-// hover flip-up.
+// hover flip-up. The home (g'): full page, then the try card in its four
+// states, the test POST routed IN-PAGE to a mock (never an agent): idle,
+// in flight (the request held), answered (a mock 200), error (a mock 429).
+// The full page is shot after a scroll through it (its lazy photos loaded);
+// then the meeting card and the closing band, each scrolled into view.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import type { Locator, Page } from "playwright-core";
 
+import { VOX_PATHS } from "../../../components/vox/routes";
+import { PUBLIC_AGENT_TEST_PATH } from "../../../components/vox/public-agent-test";
 import { SAMPLE_AGENT_URL } from "../../../lib/sample-agent";
 
 import { installSrgb } from "./focus-measure";
@@ -158,6 +185,173 @@ async function settleOf(page: Page, limitMs = SETTLE_MS): Promise<Settle> {
       }),
     { limit: limitMs, quiet: QUIET_MS },
   );
+}
+
+// ── (g) The vox home's shape: the try card and the feature grid ─────────
+type HomeShape = {
+  tryCard: boolean;
+  tryBorder: number[];
+  tryRadius: string;
+  radiusToken: string;
+  tryShadow: string;
+  columns: number;
+  cards: string[];
+  rows: number;
+  heights: number[];
+  widths: number[];
+  gap: number;
+  overflowX: boolean;
+  animations: number;
+  bubbles: number[];
+};
+async function homeShape(page: Page): Promise<HomeShape> {
+  return page.evaluate(() => {
+    const root = getComputedStyle(document.documentElement);
+    const card = document.querySelector<HTMLElement>("[data-vx-try]");
+    const cs = card ? getComputedStyle(card) : null;
+    const grid = document.querySelector<HTMLElement>(".vx-feat");
+    const gcs = grid ? getComputedStyle(grid) : null;
+    const cells = [...document.querySelectorAll<HTMLElement>(".vx-feat > [data-vx-card]")];
+    const rects = cells.map((c) => c.getBoundingClientRect());
+    return {
+      tryCard: !!card,
+      tryBorder: cs ? [cs.borderTopWidth, cs.borderRightWidth, cs.borderBottomWidth, cs.borderLeftWidth].map(parseFloat) : [],
+      tryRadius: cs?.borderTopLeftRadius ?? "",
+      radiusToken: root.getPropertyValue("--vx-radius-card").trim(),
+      tryShadow: cs?.boxShadow ?? "",
+      columns: gcs ? gcs.gridTemplateColumns.split(" ").filter(Boolean).length : 0,
+      cards: cells.map((c) => c.dataset.vxFeat ?? ""),
+      rows: new Set(rects.map((r) => Math.round(r.top + scrollY))).size,
+      heights: rects.map((r) => Math.round(r.height)),
+      widths: rects.map((r) => Math.round(r.width)),
+      gap: gcs ? parseFloat(gcs.columnGap) : 0,
+      overflowX: document.documentElement.scrollWidth > innerWidth,
+      animations: document.getAnimations().length,
+      bubbles: [...document.querySelectorAll<HTMLElement>("[data-vx-bubble]")].map((b) => Number(getComputedStyle(b).opacity)),
+    };
+  });
+}
+/** Plants a stylesheet rule (presence controls), then waits two frames. */
+async function plantRule(page: Page, id: string, rule: string): Promise<void> {
+  await page.evaluate(
+    ([i, r]) => {
+      const st = document.head.appendChild(document.createElement("style"));
+      st.id = i;
+      st.textContent = r;
+    },
+    [id, rule] as const,
+  );
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+}
+async function unplant(page: Page, id: string): Promise<void> {
+  await page.evaluate((i) => document.getElementById(i)?.remove(), id);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+}
+
+/** WCAG 4.5:1: body-size text (the meeting card's title is text, not a graphic). */
+const MIN_TEXT_RATIO = 4.5;
+type TextOverPhoto = { text: string; vsDarkest: number; vsLightest: number; worst: number; pixels: number };
+const fmtPhoto = (c: TextOverPhoto) => `vs darkest ${c.vsDarkest.toFixed(2)}:1, vs lightest ${c.vsLightest.toFixed(2)}:1, worst pixel ${c.worst.toFixed(2)}:1 (text ${c.text}; ${c.pixels} px)`;
+/**
+ * A text's computed colour against EVERY pixel behind it: its box scrolled to
+ * the middle, captured with the text made transparent (= the photo + the
+ * scrim), WCAG ratio against the darkest and the lightest pixel and the worst
+ * one (no percentile: VP wants the extremes). Needs installSrgb first.
+ */
+async function textOverPhotoContrast(page: Page, scratch: Page, selector: string): Promise<TextOverPhoto> {
+  const el = page.locator(selector).first();
+  await el.evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  // the photo behind it must be there (a lazy image not yet loaded would measure the frame's ground)
+  await waitUntil(`${selector}: the photo behind it loaded`, () =>
+    el.evaluate((e) => {
+      const img = e.closest("li, figure, section")?.querySelector("img");
+      return !!img && img.complete && img.naturalWidth > 0;
+    }),
+  );
+  const text = await el.evaluate((e) => (globalThis as unknown as { __srgb: (c: string) => string }).__srgb(getComputedStyle(e).color));
+  const box = await el.boundingBox();
+  assert.ok(box && box.width > 4 && box.height > 4, `${selector}: the text has a box`);
+  await el.evaluate((e) => (e as HTMLElement).style.setProperty("color", "transparent", "important"));
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const surface = await page.screenshot({ clip: box!, animations: "disabled", caret: "hide" });
+  await el.evaluate((e) => (e as HTMLElement).style.removeProperty("color"));
+  const r = await scratch.evaluate(
+    async ({ png, color }) => {
+      const img = new Image();
+      await new Promise((res, rej) => ((img.onload = res), (img.onerror = rej), (img.src = `data:image/png;base64,${png}`)));
+      const c = document.createElement("canvas");
+      c.width = img.width;
+      c.height = img.height;
+      const x = c.getContext("2d", { colorSpace: "srgb" })!;
+      x.drawImage(img, 0, 0);
+      const d = x.getImageData(0, 0, img.width, img.height).data;
+      const lin = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+      const lum = (r: number, g: number, b: number) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+      const [tr, tg, tb] = color.match(/[\d.]+/g)!.map(Number);
+      const lt = lum(tr, tg, tb);
+      const ratio = (l: number) => (Math.max(l, lt) + 0.05) / (Math.min(l, lt) + 0.05);
+      let dark = Infinity;
+      let light = -Infinity;
+      let worst = Infinity;
+      for (let i = 0; i < d.length; i += 4) {
+        const l = lum(d[i], d[i + 1], d[i + 2]);
+        dark = Math.min(dark, l);
+        light = Math.max(light, l);
+        worst = Math.min(worst, ratio(l));
+      }
+      return { vsDarkest: ratio(dark), vsLightest: ratio(light), worst, pixels: d.length / 4 };
+    },
+    { png: surface.toString("base64"), color: text },
+  );
+  return { ...r, text };
+}
+
+/** The sample option's words against the room the select gives them (its content box), in the select's own font. */
+async function selectFit(page: Page): Promise<{ label: string; textW: number; roomW: number; selectW: number; cardInnerW: number }> {
+  return page.evaluate(() => {
+    const s = document.querySelector<HTMLSelectElement>(".vx-try__choice select")!;
+    const card = s.closest<HTMLElement>("[data-vx-try]")!;
+    const cs = getComputedStyle(s);
+    const ccs = getComputedStyle(card);
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const label = s.options[s.selectedIndex]?.text ?? "";
+    return {
+      label,
+      textW: Math.ceil(ctx.measureText(label).width),
+      roomW: s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
+      selectW: s.getBoundingClientRect().width,
+      cardInnerW: card.clientWidth - parseFloat(ccs.paddingLeft) - parseFloat(ccs.paddingRight),
+    };
+  });
+}
+
+/**
+ * Every photo on the page (each <img>, each <picture>, each photo frame: the
+ * hero media, the meeting card, a .vx-shot__f) scrolled into view in turn,
+ * then: does it hold a LOADED image (complete, naturalWidth > 0)? A frame
+ * without an <img> is never loaded: an empty frame is RED.
+ */
+async function photoFrames(page: Page): Promise<{ what: string; loaded: boolean; src: string | null }[]> {
+  return page.evaluate(async () => {
+    const frames = [...document.querySelectorAll<HTMLElement>("body img, body picture, .vx-media, .vx-feat__card--photo, .vx-shot__f")];
+    const out: { what: string; loaded: boolean; src: string | null }[] = [];
+    for (const f of frames) {
+      f.scrollIntoView({ block: "center", behavior: "instant" });
+      const img = f instanceof HTMLImageElement ? f : f.querySelector("img");
+      if (img && !(img.complete && img.naturalWidth > 0))
+        await new Promise<void>((r) => {
+          const t = setTimeout(r, 8_000);
+          const done = () => (clearTimeout(t), r());
+          img.addEventListener("load", done, { once: true });
+          img.addEventListener("error", done, { once: true });
+        });
+      out.push({ what: `${f.tagName.toLowerCase()}.${[...f.classList].join(".")}`, loaded: !!img && img.complete && img.naturalWidth > 0, src: img ? img.currentSrc || img.src : null });
+    }
+    scrollTo(0, 0);
+    return out;
+  });
 }
 
 async function load(page: Page, url: string, what: string): Promise<void> {
@@ -444,6 +638,144 @@ void runSuite(async () => {
       const s = await settleOf(page);
       assert.ok(s.settled, `${what}: never settled within ${SETTLE_MS / 1000}s under reduced motion; still moving: ${s.moving.join("; ") || "(none named)"}`);
       ok(`${what}: settled under reduced motion in ${(s.ms / 1000).toFixed(1)}s (no animation, no script style write for ${QUIET_MS} ms)`);
+    }
+    // ── (g) the vox home, direction C: the page above IS vox /fr (the loop's last), 390, reduced motion ──
+    {
+      const at390 = await homeShape(page);
+      assert.ok(at390.tryCard, "vox /fr: the try card is on the home (PUBLIC_AGENT_TEST=on, scripts/lib/prod-switches.mjs)");
+      assert.deepEqual(at390.tryBorder, [0, 0, 0, 0], `vox /fr: the try card has no border (got ${at390.tryBorder.join(" / ")})`);
+      assert.equal(at390.radiusToken, "24px", "the card radius token");
+      assert.equal(at390.tryRadius, at390.radiusToken, `vox /fr: the try card's radius is --vx-radius-card (got ${at390.tryRadius})`);
+      assert.notEqual(at390.tryShadow, "none", "vox /fr: the try card carries the card shadow");
+      assert.deepEqual(at390.cards, ["numbers", "contract", "mic", "meeting", "languages"], "vox /fr: the five feature cards");
+      assert.equal(at390.columns, 1, `390: the feature grid is one column (got ${at390.columns})`);
+      const photo390 = at390.heights[at390.cards.indexOf("meeting")];
+      assert.ok(photo390 >= 299, `390: the meeting photo card keeps the row height (${photo390} px)`);
+      assert.equal(at390.overflowX, false, "390: no horizontal scroll");
+      assert.equal(at390.animations, 0, "reduced motion: no animation on the vox home (the new loops do not start)");
+      assert.deepEqual(at390.bubbles, [1, 1, 1], "reduced motion: the three bubbles are shown (the static frame)");
+      ok(`vox /fr 390: try card borderless, radius ${at390.tryRadius} = --vx-radius-card; feature grid 1 column, photo card ${photo390} px; no animation, 3 bubbles shown`);
+      // VP 14/12: the select spans the card and the sample's words fit at 390 (not cut)
+      const fit = await selectFit(page);
+      assert.equal(fit.label, "Agent d'exemple : un salon de coiffure", "390: the sample option is the default choice");
+      assert.ok(Math.abs(fit.selectW - fit.cardInnerW) <= 1, `390: the select takes the card's full width (${fit.selectW} px vs ${fit.cardInnerW} px)`);
+      assert.ok(fit.textW <= fit.roomW, `390: « ${fit.label} » fits in the select (${fit.textW} px text, ${fit.roomW} px room)`);
+      ok(`vox /fr 390: the select spans the card (${fit.selectW} px) and « ${fit.label} » fits (${fit.textW} px in ${fit.roomW} px)`);
+      await plantRule(page, "planted-select-pad", ".vx-try__choice select{padding-inline-start:120px !important}");
+      const cut = await selectFit(page);
+      await unplant(page, "planted-select-pad");
+      assert.ok(cut.textW > cut.roomW, `presence: a planted wide padding must cut the words (${cut.textW} px in ${cut.roomW} px)`);
+      ok(`presence: a planted 120 px padding → the words cut → RED (${cut.textW} px in ${cut.roomW} px)`);
+      // VP 14/12 (A): the meeting card's title, WHITE on the ink scrim, >= 4.5:1 against every pixel behind it
+      await installSrgb(context, page);
+      const scratch = await context.newPage();
+      await scratch.goto("about:blank");
+      const TITLE = '[data-vx-feat="meeting"] .vx-feat__t';
+      const meeting390 = await textOverPhotoContrast(page, scratch, TITLE);
+      assert.equal(meeting390.text, "rgba(255, 255, 255, 1)", `390: the meeting card's title is white (got ${meeting390.text})`);
+      assert.ok(Math.min(meeting390.vsDarkest, meeting390.vsLightest, meeting390.worst) >= MIN_TEXT_RATIO, `390: the meeting card's title under ${MIN_TEXT_RATIO}:1: ${fmtPhoto(meeting390)}`);
+      ok(`vox /fr 390: the meeting card's title ${fmtPhoto(meeting390)} >= ${MIN_TEXT_RATIO}`);
+      await page.evaluate(() => scrollTo(0, 0));
+      // presence: a border planted on the card → RED on the same sensor
+      await plantRule(page, "planted-try-border", ".vx-try{border:2px solid currentColor !important}");
+      const bordered = await homeShape(page);
+      assert.ok(bordered.tryBorder.some((b) => b > 0), "presence: a planted border must be seen");
+      await unplant(page, "planted-try-border");
+      ok(`presence: a planted border on the try card → RED (${bordered.tryBorder.join(" / ")})`);
+      // the same page resized to 1280: 3 columns × 2 rows, 300 px cards, the photo two columns wide
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const at1280 = await homeShape(page);
+      assert.equal(at1280.columns, 3, `1280: three columns (got ${at1280.columns})`);
+      assert.equal(at1280.rows, 2, `1280: two rows (got ${at1280.rows})`);
+      assert.ok(at1280.heights.every((x) => x === 300), `1280: every card 300 px tall (${at1280.heights.join(", ")})`);
+      assert.equal(at1280.gap, 20, "1280: a 20 px gap");
+      const one = at1280.widths[at1280.cards.indexOf("numbers")];
+      const two = at1280.widths[at1280.cards.indexOf("meeting")];
+      assert.ok(Math.abs(two - (2 * one + at1280.gap)) <= 2, `1280: the photo card spans two columns (${two} px vs 2 × ${one} + ${at1280.gap})`);
+      assert.equal(at1280.overflowX, false, "1280: no horizontal scroll");
+      ok(`vox /fr 1280: feature grid 3 × 2, cards ${at1280.heights[0]} px, photo card ${two} px = two columns + the gap`);
+      // the solid cards' titles against their card's ground (the global h3 is ultramarine: the ultramarine card hid its own)
+      const solidTitles = () =>
+        page.evaluate(() =>
+          [...document.querySelectorAll<HTMLElement>(".vx-feat > [data-vx-card]:not(.vx-feat__card--photo)")].map((c) => {
+            const srgb = (globalThis as unknown as { __srgb: (x: string) => string }).__srgb;
+            const rgb = (x: string) => srgb(x).match(/[\d.]+/g)!.slice(0, 3).map(Number);
+            const lin = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+            const lum = ([r, g, b]: number[]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+            const a = lum(rgb(getComputedStyle(c.querySelector(".vx-feat__t")!).color));
+            const b = lum(rgb(getComputedStyle(c).backgroundColor));
+            return { card: c.dataset.vxFeat ?? "", ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) };
+          }),
+        );
+      const solid = await solidTitles();
+      assert.equal(solid.length, 4, "the four solid cards");
+      assert.deepEqual(solid.filter((x) => x.ratio < MIN_TEXT_RATIO).map((x) => `${x.card} ${x.ratio.toFixed(2)}:1`), [], "every solid card's title >= 4.5:1 on its card");
+      ok(`vox /fr 1280: the solid cards' titles on their grounds: ${solid.map((x) => `${x.card} ${x.ratio.toFixed(2)}:1`).join(", ")}`);
+      await plantRule(page, "planted-numbers-blue", '[data-vx-feat="numbers"] .vx-feat__t{color:var(--vx-accent) !important}');
+      const hidden = await solidTitles();
+      await unplant(page, "planted-numbers-blue");
+      assert.ok(hidden.find((x) => x.card === "numbers")!.ratio < MIN_TEXT_RATIO, "presence: an ultramarine title on the ultramarine card must be RED");
+      ok(`presence: the numbers card's title forced ultramarine → RED (${hidden.find((x) => x.card === "numbers")!.ratio.toFixed(2)}:1)`);
+      const meeting1280 = await textOverPhotoContrast(page, scratch, TITLE);
+      assert.ok(Math.min(meeting1280.vsDarkest, meeting1280.vsLightest, meeting1280.worst) >= MIN_TEXT_RATIO, `1280: the meeting card's title under ${MIN_TEXT_RATIO}:1: ${fmtPhoto(meeting1280)}`);
+      ok(`vox /fr 1280: the meeting card's title ${fmtPhoto(meeting1280)} >= ${MIN_TEXT_RATIO}`);
+      // presence: the title forced back to ultramarine → RED on the same sensor
+      await plantRule(page, "planted-title-blue", `${TITLE}{color:var(--vx-accent) !important}`);
+      const blue = await textOverPhotoContrast(page, scratch, TITLE);
+      await unplant(page, "planted-title-blue");
+      assert.ok(blue.worst < MIN_TEXT_RATIO, `presence: the ultramarine title must be RED, measured ${fmtPhoto(blue)}`);
+      ok(`presence: the meeting title forced ultramarine → RED (${fmtPhoto(blue)})`);
+      await page.evaluate(() => scrollTo(0, 0));
+      // presence: a one-column grid planted at 1280 → RED
+      await plantRule(page, "planted-one-column", ".vx-feat{grid-template-columns:minmax(0,1fr) !important}");
+      const flat = await homeShape(page);
+      assert.notEqual(flat.columns, 3, "presence: a planted one-column grid must be seen");
+      await unplant(page, "planted-one-column");
+      ok(`presence: a planted one-column grid at 1280 → RED (${flat.columns} column)`);
+      // VP 14/12: the order, and every header nav link lands (hash → a section of this page, path → a route)
+      const ids = await page.evaluate(() => [...document.querySelectorAll("main section[id]")].map((e) => e.id));
+      assert.deepEqual(ids, ["inclus", "fonctionnement", "technologie", "contrat", "tarifs"], `vox /fr: the sections in VP's order (got ${ids.join(", ")})`);
+      const routes = Object.values(VOX_PATHS).map((p) => `/fr${p}`);
+      const deadNav = () =>
+        page.evaluate((routes) => {
+          return [...document.querySelectorAll<HTMLAnchorElement>("header .vx-nav a[href]")]
+            .map((a) => new URL(a.getAttribute("href") ?? "", location.href))
+            .filter((u) => (u.hash ? !(u.pathname === location.pathname && document.getElementById(decodeURIComponent(u.hash.slice(1)))) : !routes.includes(u.pathname)))
+            .map((u) => u.pathname + u.hash);
+        }, routes);
+      assert.deepEqual(await deadNav(), [], "vox /fr: every header nav link lands");
+      const how = await page.evaluate(() => document.querySelector<HTMLAnchorElement>("header .vx-nav a[href$='#fonctionnement']")?.getAttribute("href") ?? null);
+      assert.equal(how, "/fr#fonctionnement", "vox /fr: « Fonctionnement » lands on the three steps");
+      await page.evaluate(() => {
+        const a = document.createElement("a");
+        a.href = "/fr#reunion";
+        a.textContent = "planted";
+        a.setAttribute("data-planted-nav", "");
+        document.querySelector("header .vx-nav")?.append(a);
+      });
+      const planted = await deadNav();
+      await page.evaluate(() => document.querySelector("[data-planted-nav]")?.remove());
+      assert.deepEqual(planted, ["/fr#reunion"], "presence: a planted dead anchor in the nav must be seen");
+      ok("vox /fr: sections in VP's order; every header nav link lands (« Fonctionnement » → #fonctionnement); presence: a planted dead anchor → RED");
+      // VP 14/12 (C): every photo on the home holds a loaded image once scrolled into view (no empty frame ships)
+      const frames = await photoFrames(page);
+      assert.ok(frames.some((f) => /vx-shot__f/.test(f.what) && /walking/.test(f.src ?? "")), "the closing band's walking photo frame is checked");
+      assert.ok(frames.length >= 6, `the photos and frames are found (${frames.length})`);
+      assert.deepEqual(frames.filter((f) => !f.loaded).map((f) => f.what), [], "every photo frame on the home has a loaded image");
+      ok(`vox /fr 1280: ${frames.length} photos / frames, each with a loaded image once scrolled into view (${[...new Set(frames.map((f) => f.src?.replace(/^.*\//, "") ?? ""))].join(", ")})`);
+      // presence: a planted empty frame → RED
+      await page.evaluate(() => {
+        const f = document.createElement("div");
+        f.className = "vx-shot__f";
+        f.setAttribute("data-planted-frame", "");
+        document.querySelector("main")?.append(f);
+      });
+      const empty = await photoFrames(page);
+      await page.evaluate(() => document.querySelector("[data-planted-frame]")?.remove());
+      assert.deepEqual(empty.filter((f) => !f.loaded).map((f) => f.what), ["div.vx-shot__f"], "presence: a planted empty frame must be seen");
+      ok("presence: a planted empty photo frame → RED");
+      await scratch.close();
     }
     await context.close();
     timing("settle pages");
@@ -1173,5 +1505,60 @@ void runSuite(async () => {
       }
     ok("captures: task A's review set (wizard note open, editor, /aide/demarrer) + the focus ring on the primary and secondary pills × fr + en × 390 + 1280");
     timing("task A review captures");
+  }
+
+  // ── (g') the direction C home: ONLY with --captures (never in a ceiling run) ─────
+  if (process.env.BROWSER_CAPTURES_DIR) {
+    for (const l of ["fr", "en"] as Locale[])
+      for (const w of [390, 1280] as Width[]) {
+        const { context, page } = await newSession(l, w);
+        await load(page, `${VOX}/${l}`, `vox home ${l} ${w}`);
+        // the closing photo is lazy: a full-page shot taken before any scroll shows its frame's ground
+        const before = await page.evaluate(() => {
+          const i = document.querySelector<HTMLImageElement>(".vx-end__ph img");
+          return i ? { loading: i.loading, loaded: i.complete && i.naturalWidth > 0 } : null;
+        });
+        console.log(`captures ${l} ${w}: the closing photo before any scroll: ${JSON.stringify(before)}`);
+        const frames = await photoFrames(page);
+        assert.deepEqual(frames.filter((f) => !f.loaded).map((f) => f.what), [], `captures ${l} ${w}: every photo loaded once scrolled into view`);
+        await captureForReview(page, `vp${w}-${l}-vox-home`, { fullPage: true });
+        for (const [sel, name] of [
+          ['[data-vx-feat="meeting"]', "meeting"],
+          [".vx-end", "closing"],
+        ] as const) {
+          await page.locator(sel).evaluate((e, block) => e.scrollIntoView({ block, behavior: "instant" }), name === "closing" ? ("end" as const) : ("center" as const));
+          await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+          await captureForReview(page, `vp${w}-${l}-vox-home-${name}`);
+        }
+        await page.evaluate(() => scrollTo(0, 0));
+        // The try card in its four states. The test POST is routed IN-PAGE to a mock (mock data only:
+        // nothing reaches any agent; the non-local request block stays as it is).
+        const card = page.locator("[data-vx-try]");
+        await card.evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
+        await captureForReview(page, `vp${w}-${l}-vox-home-try-idle`);
+        let release: () => void = () => undefined;
+        const held = new Promise<void>((r) => (release = r));
+        await page.route(`**${PUBLIC_AGENT_TEST_PATH}`, async (route) => {
+          await held;
+          await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, ms: 840, fitsVoice: true }) });
+        });
+        await card.locator('button[type="submit"]').click();
+        await waitUntil(`captures ${l} ${w}: the try card in flight`, () => card.locator('[data-vx-state="live"] .vx-try__bars').count().then((n) => n === 1));
+        await captureForReview(page, `vp${w}-${l}-vox-home-try-inflight`);
+        release();
+        await waitUntil(`captures ${l} ${w}: the try card answered`, () => card.locator(".vx-try__res--ok").count().then((n) => n === 1));
+        await captureForReview(page, `vp${w}-${l}-vox-home-try-answered`);
+        await page.unroute(`**${PUBLIC_AGENT_TEST_PATH}`);
+        await page.route(`**${PUBLIC_AGENT_TEST_PATH}`, (route) => route.fulfill({ status: 429, contentType: "application/json", body: "{}" }));
+        await card.locator('button[type="submit"]').click();
+        await waitUntil(`captures ${l} ${w}: the try card refused`, () =>
+          card.evaluate((e) => e.querySelector('[data-vx-state="idle"]') !== null && (e.querySelector('[role="status"]')?.textContent ?? "").length > 0 && !e.querySelector(".vx-try__res--ok")),
+        );
+        await captureForReview(page, `vp${w}-${l}-vox-home-try-error`);
+        await page.unroute(`**${PUBLIC_AGENT_TEST_PATH}`);
+        await context.close();
+      }
+    ok("captures: the direction C home × fr + en × 390 + 1280 (full page) + the try card idle / in flight / answered / error (the test POST routed to a mock)");
+    timing("vox home captures");
   }
 });

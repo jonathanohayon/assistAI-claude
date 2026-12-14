@@ -201,11 +201,69 @@
       "developers": "For developers",
       "models": "Tamara runs on the latest generation of real-time voice models: {engines}."
     },
+    "home": {
+      "badge": "Free trial, no card",
+      "media": {
+        "label": "Sample conversation with an agent",
+        "mode": "hands-free",
+        "you": "You",
+        "speaker": "{who}: ",
+        "bubbles": {
+          "q1": "Where is the Martin file at?",
+          "a1": "One ticket is still open, I'll close it today.",
+          "q2": "And the invoice?"
+        }
+      },
+      "features": {
+        "rail": "All included",
+        "title": "What it takes for an agent to pick up",
+        "intro": "Your agent stays where it is. Tamara brings it the phone, the listening and the voice.",
+        "numbers": {
+          "title": "One number per agent",
+          "text": "Saved in your contacts, like a colleague.",
+          "label": "Your agents, each with its number"
+        },
+        "contract": {
+          "title": "A signed POST, a JSON back",
+          "text": "You don't rewrite your agent.",
+          "label": "A question from Tamara, your agent's answer",
+          "target": "your-agent",
+          "question": "And the invoice?",
+          "answer": "It goes out tomorrow."
+        },
+        "mic": {
+          "title": "Test at the microphone, before the number",
+          "text": "Test at the mic from your account: your agent's voice, before you take a number."
+        },
+        "meeting": {
+          "badge": "Coming soon",
+          "title": "One call, all your agents around the table",
+          "text": "You ask a question, each agent answers in turn."
+        },
+        "languages": {
+          "title": "Three languages on the call",
+          "text": "Three call languages: French, English, Hebrew. Your agent picks its own; a caller who speaks Hebrew is answered in Hebrew.",
+          "label": "The call's languages",
+          "fr": "Français",
+          "en": "English",
+          "he": "עברית"
+        }
+      }
+    },
     "tryAgent": {
       "label": "Paste your agent's address",
       "placeholder": "https://agent.example.com/voice",
-      "submit": "Test",
-      "note": "Tamara will send a test request to this address.",
+      "title": "Try it now, no account needed",
+      "sample": "Sample agent: a hair salon",
+      "own": "Your agent (paste its address)",
+      "start": "Test the agent",
+      "status": "A written question goes to the agent; you read here whether it answers, and how fast.",
+      "hear": "To hear it: <link>create an account</link>, then \"{micLabel}\".",
+      "sampleAnswered": {
+        "ok": "The sample agent answered.",
+        "fitsBoth": "The sample agent answered in {seconds} on this try: it suits both modes.",
+        "fitsLead": "The sample agent answered in {seconds} on this try: it suits only the mode where Tamara leads the conversation."
+      },
       "empty": "Paste your agent's address first.",
       "refused": {
         "invalid_body": "This address could not be read. Check it and try again.",
@@ -314,7 +372,7 @@
         "voice": {
           "name": "Voice",
           "sub": "fr, he, en",
-          "text": "French, Hebrew or English. Tamara follows the caller's language."
+          "text": "French, English or Hebrew. Your agent picks its own; a caller who speaks Hebrew is answered in Hebrew."
         }
       },
       "caption": "Path of the signal for one turn: from the caller to your agent, then from Tamara's voice back to the caller.",
@@ -372,7 +430,7 @@
       "voice": "Voice",
       "voiceValue": "a voice from the catalogue",
       "language": "Language",
-      "languageNote": "then Tamara follows the caller's",
+      "languageNote": "your agent picks its own; a caller who speaks Hebrew is answered in Hebrew",
       "engine": "Voice engine",
       "engineValue": "real-time voice engine, voice to voice",
       "engineNote": "the same for every agent of the account",

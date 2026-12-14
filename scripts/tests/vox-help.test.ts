@@ -596,7 +596,7 @@ async function main() {
     assert.doesNotMatch(read("app/vox-site/[locale]/aide/HelpContent.tsx"), /\btestResult\.[a-zA-Z_]|account\.agent\.refused/, "the help imports the mapping");
     // J3: the landing's public tester goes through the same file (publicTesterMessage).
     const tester = read("components/vox/AgentTester.tsx");
-    assert.match(tester, /publicTesterMessage\(state, locale\)/, "the tester: the shared mapping");
+    assert.match(tester, /publicTesterMessage\(state, locale, sample\)/, "the tester: the shared mapping");
     assert.doesNotMatch(tester, /\btestResult\.[a-zA-Z_]|tryAgent\.refused\./, "the tester: no retyped mapping");
   });
 

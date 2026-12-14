@@ -332,20 +332,26 @@ async function main() {
     const mutant = textOf(inIntl("fr", h(LegalContent, { locale: "fr", page: "terms", content: voxLegalContent(VOX_LEGAL_CONFIG, typed, null) })));
     assert.equal(amountsWithoutSource(mutant).length, 1, "mutant caught: a typed 49 € on the terms");
   }
-  // Landing (J1, F4): promise first, then the meeting and the steps; the
-  // developer material lower, each section SHORT (the full ones live on the sub-pages).
+  // Landing (direction C, 14/12): the hero (try card + photo), the feature
+  // grid, the three steps (VP 14/12); the developer material lower, each
+  // section SHORT (the full ones live on the sub-pages).
   const home = await renderPage(HomePage, "fr");
   const ids = [...home.matchAll(/<section[^>]*\bid="([a-z]+)"/g)].map((x) => x[1]);
-  assert.deepEqual(ids, ["reunion", "fonctionnement", "technologie", "contrat", "tarifs"], "landing sections");
+  assert.deepEqual(ids, ["inclus", "fonctionnement", "technologie", "contrat", "tarifs"], "landing sections");
   assert.match(
     home,
-    /<h1 id="vx-hero-title" class="vx-hero__h1"><span class="vx-line" data-vx-line="0">Appelez vos agents IA\.<\/span> <span class="vx-line" data-vx-line="1">Ils vous répondent<\/span> <span class="vx-line" data-vx-line="2">de vive voix\.<\/span><\/h1>/,
+    /<h1 id="vx-hero-title" class="vx-hero__h1"><span class="vx-line" data-vx-line="0">Appelez vos agents IA\.<\/span> <span class="vx-line" data-vx-line="1">Ils vous répondent<\/span> <span class="vx-line vx-hero-c__accent" data-vx-line="2">de vive voix\.<\/span><\/h1>/,
   );
   assert.match(home, /<p class="vx-sec__n"><b>§ 3<\/b>Pour les développeurs<\/p>/, "the developer material sits under « Pour les développeurs »");
   assert.ok(home.includes('href="#technologie"'), "the hero links down to the developer material");
   assert.ok(home.indexOf("vx-hero") < home.indexOf('id="technologie"') && home.indexOf('id="tarifs"') < home.indexOf("vx-end"), "hero first, end band last");
   assert.ok(home.includes('href="/fr/fonctionnement#contrat"') && home.includes('href="/fr/tarifs"') && home.includes('href="/fr/fonctionnement"'), "landing links to the full sections");
-  assert.doesNotMatch(home, /<pre/, "the landing carries no contract sample (it is on /fonctionnement)");
+  // The feature grid's POST / JSON card is a two-line picture, not the sample:
+  // it carries neither the signature header nor the example address.
+  const featCode = home.match(/<pre class="vx-feat__ill vx-feat__code"[\s\S]*?<\/pre>/)?.[0] ?? "";
+  assert.ok(featCode, "the feature grid's code picture");
+  assert.ok(!featCode.includes(VOX_CONTRACT.header) && !featCode.includes(VOX_CONTRACT.exampleUrl), "the picture is not the contract sample");
+  assert.doesNotMatch(home.replace(featCode, ""), /<pre/, "the landing carries no contract sample (it is on /fonctionnement)");
   const how = await renderPage(HowPage, "en");
   assert.deepEqual([...how.matchAll(/<section[^>]*\bid="([a-z]+)"/g)].map((x) => x[1]), ["reglages", "roles", "contrat", "delais"]);
   const pricing = await renderPage(PricingPage, "en");
