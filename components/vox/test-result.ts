@@ -45,6 +45,8 @@ export function formatTestSeconds(ms: unknown, locale: VoxLocale): string | null
 export type TestMessage = {
   key: TestResultKey | "testResult.testing" | "testResult.modeChanged" | PublicTestKey;
   values?: { seconds: string };
+  /** The sentence holds a <link> chunk: the sign-up page (the sample's own rate limit only). */
+  signupLink?: true;
 };
 
 export function testResultMessage(o: TestOutcome, locale: VoxLocale): TestMessage {
@@ -87,7 +89,11 @@ export function testOutcomeId(o: TestOutcome): string {
 // ── J3: the landing's PUBLIC test (POST /api/public/agent-test, #525) ───────
 // Its answers (lib/public-agent-test/handler.ts):
 //   200 { ok: true, ms, fitsVoice } | 200 { ok: false, reason }
-//   400 invalid_body · 403 (empty) · 404 (empty: the test is off) · 429 · 503
+//   200 { ok: true, ms: 0, fitsVoice: true, sample: { question, answer } }
+//       (the SAMPLE agent's exact URL only, #660: its preset question and the
+//       scripted answer, plain text, shown as two bubbles, never as HTML)
+//   400 invalid_body · 403 (empty) · 404 (empty: the test is off) · 503
+//   429 { error: "rate_limited" } | 429 { error: "sample_rate_limited" } (the sample's own bucket)
 // A failed reason goes through testResultKey above (one mapping); a refusal
 // is a calm sentence, never its code; a 404 hides the block.
 
@@ -97,10 +103,18 @@ export type PublicTestReason = (typeof PUBLIC_TEST_REASONS)[number];
 export const PUBLIC_TEST_REFUSALS = ["invalid_body", "forbidden", "rate_limited", "unavailable"] as const;
 export type PublicTestRefusal = (typeof PUBLIC_TEST_REFUSALS)[number];
 
+/** The sample agent's exchange (#660): the question asked and its scripted answer, both plain text. */
+export type SampleExchange = { question: string; answer: string };
+
+/** The sample's own 429 (its per-IP bucket): a sentence of its own, with the sign-up link. */
+export type PublicTesterRefusal = PublicTestRefusal | "sample_rate_limited";
+
 export type PublicTestOutcome =
-  | { kind: "ok"; ms: number | null; fitsVoice: boolean }
+  | { kind: "ok"; ms: number | null; fitsVoice: boolean; sample?: SampleExchange }
   | { kind: "failed"; reason: PublicTestReason | "generic" }
   | { kind: "refused"; refused: PublicTestRefusal }
+  /** The sample's own 429: the chips stay aria-disabled for `retryAfterS` seconds (its Retry-After header). */
+  | { kind: "refused"; refused: "sample_rate_limited"; retryAfterS: number }
   /** 404: the switch is off (or the request did not come through the vox site): hide the block. */
   | { kind: "off" };
 
@@ -108,6 +122,7 @@ export type PublicTestKey =
   | "testResult.fitsBoth"
   | "testResult.fitsLead"
   | "tryAgent.empty"
+  | "tryAgent.sampleLimited"
   | `tryAgent.refused.${PublicTestRefusal}`
   | `tryAgent.sampleAnswered.${SampleAnsweredKey}`;
 
@@ -117,12 +132,51 @@ type SampleAnsweredKey = (typeof SAMPLE_ANSWERED)[keyof typeof SAMPLE_ANSWERED];
 
 const PUBLIC_STATUS: Readonly<Record<number, PublicTestRefusal>> = { 400: "invalid_body", 403: "forbidden", 429: "rate_limited", 503: "unavailable" };
 
-/** The route's status + JSON body → the outcome. Nothing it sent becomes words. */
-export function publicTestOutcome(status: number, body: unknown): PublicTestOutcome {
+/** A body's `sample` when it is the exact shape (two strings); anything else → none. */
+function sampleExchange(v: unknown): SampleExchange | null {
+  if (!v || typeof v !== "object") return null;
+  const s = v as { question?: unknown; answer?: unknown };
+  return typeof s.question === "string" && typeof s.answer === "string" ? { question: s.question, answer: s.answer } : null;
+}
+
+/** The sample's lock when its 429 sends no readable Retry-After (seconds). */
+export const SAMPLE_RETRY_DEFAULT_S = 60;
+/** The longest lock a Retry-After can set (one day; a timer beyond ~24.8 days would fire at once). */
+export const SAMPLE_RETRY_MAX_S = 86_400;
+
+/**
+ * A Retry-After header → whole seconds (delta-seconds only: digits, at most
+ * SAMPLE_RETRY_MAX_S). Absent, an HTTP date, a fraction, a sign, anything
+ * else → SAMPLE_RETRY_DEFAULT_S.
+ */
+export function retryAfterSeconds(header: string | null | undefined): number {
+  const v = (header ?? "").trim();
+  if (!/^\d{1,6}$/.test(v)) return SAMPLE_RETRY_DEFAULT_S;
+  const n = Number(v);
+  return n <= SAMPLE_RETRY_MAX_S ? n : SAMPLE_RETRY_DEFAULT_S;
+}
+
+/** The sample's own 429 (its lock), else null. */
+export function sampleLimitOf(state: PublicTesterState): { retryAfterS: number } | null {
+  return state !== null && typeof state === "object" && state.kind === "refused" && state.refused === "sample_rate_limited" ? { retryAfterS: state.retryAfterS } : null;
+}
+
+/**
+ * The route's status + JSON body → the outcome. Nothing it sent becomes words,
+ * except the SAMPLE's exchange (our own scripted text), kept as data for the
+ * bubbles (rendered as text). A 429's body tells the sample's own limit apart;
+ * that one carries its Retry-After (`retryAfter`, the header) as seconds.
+ */
+export function publicTestOutcome(status: number, body: unknown, retryAfter: string | null = null): PublicTestOutcome {
   if (status === 404) return { kind: "off" };
+  const b = (body && typeof body === "object" ? body : {}) as { ok?: unknown; ms?: unknown; fitsVoice?: unknown; reason?: unknown; error?: unknown; sample?: unknown };
+  if (status === 429 && b.error === "sample_rate_limited") return { kind: "refused", refused: "sample_rate_limited", retryAfterS: retryAfterSeconds(retryAfter) };
   if (status !== 200) return Object.hasOwn(PUBLIC_STATUS, status) ? { kind: "refused", refused: PUBLIC_STATUS[status] } : { kind: "failed", reason: "generic" };
-  const b = (body && typeof body === "object" ? body : {}) as { ok?: unknown; ms?: unknown; fitsVoice?: unknown; reason?: unknown };
-  if (b.ok === true) return { kind: "ok", ms: typeof b.ms === "number" ? b.ms : null, fitsVoice: b.fitsVoice === true };
+  if (b.ok === true) {
+    const ok = { kind: "ok" as const, ms: typeof b.ms === "number" ? b.ms : null, fitsVoice: b.fitsVoice === true };
+    const sample = sampleExchange(b.sample);
+    return sample ? { ...ok, sample } : ok;
+  }
   const reason = PUBLIC_TEST_REASONS.find((r) => r === b.reason);
   return { kind: "failed", reason: reason ?? "generic" };
 }
@@ -134,7 +188,10 @@ export function publicTestOutcome(status: number, body: unknown): PublicTestOutc
  */
 export function publicTestMessage(o: PublicTestOutcome, locale: VoxLocale): TestMessage | null {
   if (o.kind === "off") return null;
-  if (o.kind === "refused") return { key: `tryAgent.refused.${o.refused}` };
+  if (o.kind === "refused") {
+    const r = o.refused;
+    return r === "sample_rate_limited" ? { key: "tryAgent.sampleLimited", signupLink: true } : { key: `tryAgent.refused.${r}` };
+  }
   if (o.kind === "failed") return { key: testResultKey(o) };
   const seconds = formatTestSeconds(o.ms, locale);
   if (seconds === null) return { key: "testResult.ok" };
@@ -149,12 +206,20 @@ export type PublicTesterState = null | "empty" | "running" | PublicTestOutcome;
  * "off": the block hides). `sample` (the sample agent was tested): an answered
  * line says « L'agent d'exemple a répondu… » instead of « Votre agent … »; a
  * visitor's own address keeps « Votre agent ».
+ * Task F: a sample answer that carries its exchange has NO line (the two
+ * bubbles say it answered; its ms is always 0, so a time would be false): null.
  */
 export function publicTesterMessage(state: PublicTesterState, locale: VoxLocale, sample = false): TestMessage | null {
   if (state === null) return null;
   if (state === "empty") return { key: "tryAgent.empty" };
   if (state === "running") return { key: "testResult.testing" };
+  if (sample && sampleOf(state)) return null;
   const m = publicTestMessage(state, locale);
   if (!m || !sample || !Object.hasOwn(SAMPLE_ANSWERED, m.key)) return m;
   return { ...m, key: `tryAgent.sampleAnswered.${SAMPLE_ANSWERED[m.key as keyof typeof SAMPLE_ANSWERED]}` };
+}
+
+/** The sample's exchange of a tester state (an answered sample test), else null. */
+export function sampleOf(state: PublicTesterState): SampleExchange | null {
+  return state !== null && typeof state === "object" && state.kind === "ok" && state.sample ? state.sample : null;
 }
