@@ -3,12 +3,11 @@
 // ADMIN-ONLY "Catalogue des produits": the "Moteur imposé" line per product
 // (GET/PUT /api/admin/product-catalogue, engineOverrides + engineOptions).
 // Resolution on every call: client > product (this screen) > account's choice.
-// Costs: the rate card (GET /api/admin/cost-rates) through the server's own
-// perMinuteUsdFor. Never imported by a tenant page.
+// Costs: each option's `cost`, computed by the server (issue #670); nothing
+// is computed here. Never imported by a tenant page.
 
 import { useEffect, useState, useTransition } from "react";
 
-import { perMinuteUsdFor, type CostRates } from "@/lib/finance/rates";
 import type { ProductEntry, ProductNames } from "@/lib/product-values";
 
 import { EngineChoiceRow } from "./EngineChoiceRow";
@@ -26,8 +25,6 @@ import {
   type EngineOverride,
 } from "./engine-ui";
 
-type Rates = Pick<CostRates, "perMinuteUsd" | "openaiUsdPerMinute">;
-
 const initialChoices = (d: CatalogueEngineData): Record<ProductEntry, EngineOverride | null> => ({
   reception: d.engineOverrides.reception ?? null,
   sales: d.engineOverrides.sales ?? null,
@@ -37,14 +34,11 @@ const initialChoices = (d: CatalogueEngineData): Record<ProductEntry, EngineOver
 export function ProductCatalogueForm({
   initial,
   names,
-  rates,
   fetchFn,
 }: {
   initial: CatalogueEngineData;
   /** The products' names (DashboardNav.<entry>, French: lib/product-names.ts). */
   names: ProductNames;
-  /** null = the rate card didn't load: every cost shows "—". */
-  rates: Rates | null;
   fetchFn?: typeof fetch;
 }) {
   const [data, setData] = useState(initial);
@@ -106,7 +100,6 @@ export function ProductCatalogueForm({
                 options={options}
                 choice={choice}
                 onChange={(c) => setChoices((s) => ({ ...s, [line.entry]: c }))}
-                costPerMinUsd={choice && rates ? perMinuteUsdFor(rates, choice.engine, choice.model) : null}
                 warning={languageWarning(missingLanguages(options, choice, PRODUCT_LANGUAGES), "product")}
                 errors={errors.byEntry[line.entry]}
                 note={
@@ -145,19 +138,15 @@ export function ProductCatalogueForm({
   );
 }
 
-/** The admin tile: loads the catalogue and the rate card, then the form. */
+/** The admin tile: loads the catalogue (its options carry the server's `cost`), then the form. */
 export function ProductCatalogueAdmin({ names }: { names: ProductNames }) {
-  const [state, setState] = useState<{ data: CatalogueEngineData; rates: Rates | null } | "error" | null>(null);
+  const [state, setState] = useState<{ data: CatalogueEngineData } | "error" | null>(null);
   useEffect(() => {
     let live = true;
-    Promise.all([
-      fetch("/api/admin/product-catalogue", { cache: "no-store" }).then((r) => (r.ok ? r.json() : Promise.reject(r.status))),
-      fetch("/api/admin/cost-rates", { cache: "no-store" })
-        .then((r) => (r.ok ? r.json() : null))
-        .catch(() => null),
-    ])
-      .then(([cat, rates]) => {
-        if (live) setState({ data: cat as CatalogueEngineData, rates: (rates as { rates?: Rates } | null)?.rates ?? null });
+    fetch("/api/admin/product-catalogue", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((cat) => {
+        if (live) setState({ data: cat as CatalogueEngineData });
       })
       .catch(() => live && setState("error"));
     return () => {
@@ -166,5 +155,5 @@ export function ProductCatalogueAdmin({ names }: { names: ProductNames }) {
   }, []);
   if (state === null) return <p className="text-sm text-[var(--color-muted-foreground)]">Chargement…</p>;
   if (state === "error") return <p className="text-sm text-red-600">Le catalogue n&apos;a pas pu être chargé.</p>;
-  return <ProductCatalogueForm initial={state.data} names={names} rates={state.rates} />;
+  return <ProductCatalogueForm initial={state.data} names={names} />;
 }
