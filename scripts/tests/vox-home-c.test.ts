@@ -306,7 +306,7 @@ async function main() {
     }
     // the page reads the CODE constant (live since #658) and passes the way to the real voice
     const page = read("app/vox-site/[locale]/page.tsx");
-    assert.match(page, /<AgentTester locale=\{locale\} sampleAgent=\{VOX_SAMPLE_AGENT_LIVE\} voiceWay=\{\{ signupHref: signUpPath\("vox", locale\), micLabel: t\("account\.voiceStyle\.mic\.idle"\) \}\} \/>/, "the page passes the code constant + the sign-up page and the mic button's real label");
+    assert.match(page, /<AgentTester locale=\{locale\} sampleAgent=\{VOX_SAMPLE_AGENT_LIVE\} voiceWay=\{micTest \? \{ signupHref: signUpPath\("vox", locale\), micLabel: t\("account\.voiceStyle\.mic\.idle"\) \} : undefined\} \/>/, "the page passes the code constant + (mic test on) the sign-up page and the mic button's real label");
     for (const l of VOX_LOCALES) {
       const html = await landing(l, true);
       const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
@@ -421,8 +421,12 @@ async function main() {
       const offCards = [...off.matchAll(/data-vx-feat="([a-z]+)"/g)].map((m) => m[1]);
       assert.deepEqual(offCards, ["numbers", "contract", "meeting", "languages"], `${l}: unset → the four other cards, in order`);
       assert.equal(micCard(renderToStaticMarkup(h(FeatureGrid, { locale: l, n: 1 }))), 0, `${l}: the grid without the prop → no mic card`);
+      // the try card's invitation to the mic test (tryAgent.hear) follows the same switch
+      assert.equal((on.match(/data-vx-try-hear=""/g) ?? []).length, 1, `${l}: on → the try card's mic invitation`);
+      assert.equal((off.match(/data-vx-try-hear=""/g) ?? []).length, 0, `${l}: unset → no mic invitation on the try card`);
     }
-    assert.match(read("app/vox-site/[locale]/page.tsx"), /<FeatureGrid locale=\{locale\} n=\{1\} micTest=\{voxMicTestEnabled\(\)\} \/>/, "the home passes the mic route's own reader");
+    assert.match(read("app/vox-site/[locale]/page.tsx"), /const micTest = voxMicTestEnabled\(\);/, "the home reads the mic route's own reader once");
+    assert.match(read("app/vox-site/[locale]/page.tsx"), /<FeatureGrid locale=\{locale\} n=\{1\} micTest=\{micTest\} \/>/, "the grid gets it");
     assert.match(read("app/vox-site/[locale]/page.tsx"), /import \{ voxMicTestEnabled \} from "@\/lib\/live-test\/voice-test";/, "imported from the one reader");
     console.log("  ✓ 2. feature grid: five cards = six cells (the meeting spans two), 3 × 2 from 900 px (300 px rows, 20 px gap), one column under; mock numbers, the contract's field / status, no figure, no logo");
   }

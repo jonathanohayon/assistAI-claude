@@ -564,7 +564,8 @@ async function main() {
     }
     for (const l of VOX_LOCALES) {
       const G = VOX_MESSAGES[l].Vox.start.guide;
-      const render = (o: { numbersOpen: boolean; sampleAgent: boolean; facts?: typeof voxHelpFacts }) => wrap(l, h(StartGuide, { locale: l, firstN: 2, ...o }));
+      // micTest: the page's VOX_MIC_TEST reading; "on" as prod unless a render says otherwise (C7).
+      const render = (o: { numbersOpen: boolean; sampleAgent: boolean; facts?: typeof voxHelpFacts; micTest?: boolean }) => wrap(l, h(StartGuide, { locale: l, firstN: 2, micTest: true, ...o }));
       const off = render({ numbersOpen: false, sampleAgent: false });
       assert.ok(!off.includes('data-start-path="1"') && !off.includes(esc(G.path1.note)), `${l}: Path 1 absent while the constant is off`);
       assert.ok(off.includes('data-start-path="2"') && off.includes("data-start-fail"), `${l}: Path 2 + the failure block ship now`);
@@ -580,6 +581,16 @@ async function main() {
       assert.equal((open.match(new RegExp(esc(G.numbers.open).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")) ?? []).length, 2, `${l}: numbers open → the open sentence in both paths`);
       assert.ok(!open.includes(esc(G.numbers.closed)), `${l}: open → never « open soon »`);
       assert.ok(off.includes(esc(`${G.path2.s6} ${G.numbers.closed}`)), `${l}: Path 2 step 6 = the voice + mic sentence, then the number sentence`);
+      // C7 (VP 14/12): Path 1's mic step only with the mic test on; the <ol> renumbers (3 items, the number last).
+      const path1 = (html: string) => /data-start-path="1"[\s\S]*?<\/ol>/.exec(html)?.[0] ?? "";
+      const path1Items = (html: string) => (path1(html).match(/<li\b/g) ?? []).length;
+      const micLabel = VOX_MESSAGES[l].Vox.account.voiceStyle.mic.idle;
+      const micOff = render({ numbersOpen: false, sampleAgent: true, micTest: false });
+      assert.equal(path1Items(on), 4, `${l}: mic on → Path 1 has its four steps`);
+      assert.ok(path1(on).includes(esc(micLabel)), `${l}: mic on → the mic step`);
+      assert.equal(path1Items(micOff), 3, `${l}: mic unset → three steps, no gap in the list`);
+      assert.ok(path1(micOff) !== "" && !path1(micOff).includes(esc(micLabel)), `${l}: mic unset → the mic button's label is nowhere on Path 1`);
+      assert.match(readFileSync(path.join(ROOT, "app/vox-site/[locale]/aide/demarrer/page.tsx"), "utf8"), /micTest=\{voxMicTestEnabled\(\)\}/, "the page reads the mic route's own reader");
       // Quoted UI labels = the UI's own strings.
       const ui = startUiLabels(l);
       const V = VOX_MESSAGES[l].Vox;

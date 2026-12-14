@@ -262,11 +262,12 @@ check("U1 mutant: a second hosting claim is RED", () => {
 // ── C7: the mic test is promised only where the switch gates it ──────────────
 const MIC = /tes(?:te[zr]?|ting) au micro|\bau micro\b|(?:at|with) (?:the|your) mic(?:rophone)?\b|\{micLabel\}|microphone/i;
 // Rendered only with the account's mic test on (lib/live-test/voice-test.ts voxMicTestEnabled):
-// the home's card (FeatureGrid `micTest`, C7), the agent page's « Tester au micro » block and its hint.
-const MIC_GATED = ["Vox.home.features.mic.", "Vox.account.voiceStyle.mic.", "Vox.account.voiceStyle.voiceHintMic"];
-// NOT gated by the switch today (found while applying C7, flagged to the TL 14/12): the try card's
-// invitation and /aide/demarrer's two steps. Listed so that any NEW promise is RED.
-const MIC_UNGATED_KNOWN = ["Vox.tryAgent.hear", "Vox.start.guide.path1.s3", "Vox.start.guide.path2.s6"];
+// the home's card (FeatureGrid `micTest`) and the try card's invitation (voiceWay only when on), Path 1's
+// mic step on /aide/demarrer (StartGuide `micTest`), the agent page's « Tester au micro » block and its hint.
+const MIC_GATED = ["Vox.home.features.mic.", "Vox.tryAgent.hear", "Vox.start.guide.path1.s3", "Vox.account.voiceStyle.mic.", "Vox.account.voiceStyle.voiceHintMic"];
+// NOT gated (14/12, stopped and flagged): Path 2's step 6 also carries the number sentence, and the
+// one-path lede counts « six étapes » / "six steps" in the copy: dropping the step needs a copy decision.
+const MIC_UNGATED_KNOWN = ["Vox.start.guide.path2.s6"];
 const micOffenders = (tree: unknown): string[] =>
   flat(tree)
     .filter(([k, v]) => MIC.test(v) && !MIC_GATED.some((g) => k === g || k.startsWith(g)) && !MIC_UNGATED_KNOWN.includes(k))
@@ -281,6 +282,11 @@ check("C7: the gated places read the switch; mutant: a new promise is RED", () =
   const grid = read("components/vox/FeatureGrid.tsx");
   assert.ok(grid.indexOf("{micTest ? (") >= 0 && grid.indexOf("{micTest ? (") < grid.indexOf('data-vx-feat="mic"'), "FeatureGrid: the mic card only under micTest");
   assert.match(read("components/vox/VoiceStyleBlock.tsx"), /t\(micTest \? "account\.voiceStyle\.voiceHintMic"/, "the hint only with the mic test");
+  const home = read("app/vox-site/[locale]/page.tsx");
+  assert.match(home, /const micTest = voxMicTestEnabled\(\);/, "the home reads the one reader");
+  assert.match(home, /voiceWay=\{micTest \? \{/, "the try card's invitation only with the mic test (AgentTester renders tryAgent.hear only with voiceWay)");
+  assert.match(read("app/vox-site/[locale]/aide/demarrer/StartGuide.tsx"), /\{micTest \? <li className=\{ITEM\}>\{t\("start\.guide\.path1\.s3"/, "Path 1's mic step only with the mic test");
+  assert.match(read("app/vox-site/[locale]/aide/demarrer/page.tsx"), /micTest=\{voxMicTestEnabled\(\)\}/, "/aide/demarrer reads the one reader");
   const fr = structuredClone(VOX_MESSAGES.fr) as unknown as { Vox: Record<string, unknown> };
   fr.Vox.planted = "Testez au micro dès l'inscription.";
   assert.deepEqual(micOffenders(fr), ["Vox.planted"]);
