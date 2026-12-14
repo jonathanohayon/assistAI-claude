@@ -572,7 +572,7 @@
       "l1": "Give the address.",
       "l2": "Test it.",
       "l3": "Get its number.",
-      "text": "Your agent keeps its code and its hosting. Vox Tamara adds a voice and a number.",
+      "text": "Your agent keeps its code. Vox Tamara adds a voice and a number. Our servers and our database are hosted in Europe (the Netherlands).",
       "cta": "Create an account",
       "docs": "Read the documentation",
       "photoLabel": "On the move",
@@ -1456,7 +1456,7 @@
       "pages": {
         "legal": {
           "title": "Legal notice · Vox Tamara",
-          "description": "The legal notice of Vox Tamara: who publishes the service and where it is hosted.",
+          "description": "The legal notice of Vox Tamara: who publishes the service. Our servers and our database are hosted in Europe (the Netherlands).",
           "h1": "Legal notice"
         },
         "privacy": {

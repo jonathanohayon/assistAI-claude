@@ -572,7 +572,7 @@
       "l1": "Donnez l'adresse.",
       "l2": "Testez-le.",
       "l3": "Recevez son numéro.",
-      "text": "Votre agent garde son code et son hébergement. Vox Tamara lui ajoute une voix et un numéro.",
+      "text": "Votre agent garde son code. Vox Tamara lui ajoute une voix et un numéro. Nos serveurs et notre base de données sont hébergés en Europe (Pays-Bas).",
       "cta": "Créer un compte",
       "docs": "Lire la documentation",
       "photoLabel": "En marchant",
@@ -1456,7 +1456,7 @@
       "pages": {
         "legal": {
           "title": "Mentions légales · Vox Tamara",
-          "description": "Les mentions légales de Vox Tamara : l'éditeur du service et son hébergement.",
+          "description": "Les mentions légales de Vox Tamara : l'éditeur du service. Nos serveurs et notre base de données sont hébergés en Europe (Pays-Bas).",
           "h1": "Mentions légales"
         },
         "privacy": {
