@@ -33,7 +33,7 @@ select format('browser-%s@example.com', lpad(n::text, 2, '0')),
        'trialing',
        now() + interval '10 days',
        'Europe/Paris'
-from generate_series(1, 32) as n;
+from generate_series(1, 33) as n;
 
 -- browser-23: the admin mock account (helpers.ts ACCOUNTS.admin).
 update users set role = 'admin' where email = 'browser-23@example.com';
@@ -64,6 +64,17 @@ update users set site = 'vox' where email = 'browser-32@example.com';
 insert into connector_number_claims (user_id, site, idempotency_key, e164, country_code, provider, status, created_at, updated_at, released_at)
 select id, 'vox', 'browser-seed-32', '+33199000932', 'FR', 'dry', 'released', now() - interval '30 days', now() - interval '30 days', now() - interval '30 days'
 from users where email = 'browser-32@example.com';
+
+-- browser-33: the VOX ADMIN mock account (helpers.ts ACCOUNTS["vox-admin"]):
+-- site 'vox' + role 'admin', and its OWN ONE mock agent (the same columns as
+-- browser-29's: an example.com address, no secret, no number), so suite 93's
+-- --captures draw the vox engine select as an ADMIN session on its own agent
+-- (issue #670: the price lines). Its own account: browser-23 is a reception
+-- account (accounts are per site), and no suite counts browser-23's agents.
+update users set site = 'vox', role = 'admin' where email = 'browser-33@example.com';
+insert into connectors (user_id, name, url, mode)
+select id, 'Agent exemple', 'https://agent.example.com/vox', 'voice'
+from users where email = 'browser-33@example.com';
 
 insert into agent_configs (user_id, instructions, greeting_instructions)
 select id, '', '' from users where email like 'browser-%@example.com';

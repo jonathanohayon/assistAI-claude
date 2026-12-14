@@ -271,6 +271,9 @@ export const ACCOUNTS = {
   // A vox account whose trial number is already used (seed: one released
   // claim row): suite 93's --numbers-dry pass captures its BLOCKED step 3.
   "vox-number-refused": [32],
+  // site "vox" + role "admin" in the seed, with its OWN one mock agent: suite
+  // 93's --captures draw the vox engine select as an ADMIN session (issue #670).
+  "vox-admin": [33],
 } as const;
 
 /**
