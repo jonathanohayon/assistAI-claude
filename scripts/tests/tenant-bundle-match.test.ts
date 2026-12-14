@@ -97,40 +97,34 @@ assert.deepEqual(found("/_next/static/chunks/app/openai-abc123DEF456ghi789.js"),
   assert.equal(hits('"/api/voice/samples/marin/warm/fr"').size, 0, "LIMIT: a name inside a longer literal (a URL path) is not caught by this rule");
 }
 
-// THE CAN'T-GROW TEST: the temporary voice-name exemptions (issue #666) are
-// exactly the VP's measured spots, pinned; each named, reasoned, narrow.
+// THE CAN'T-GROW TEST: the temporary voice-name exemptions of issue #666 are
+// gone (the slugs landed end to end); the list is pinned at ZERO.
 {
-  const PINNED = { chunk: 3, payload: 4 };
+  const PINNED = { chunk: 0, payload: 0 };
   const count = (k: string) => VOICE_NAME_EXEMPTIONS.filter((e) => e.kind === k).length;
-  assert.deepEqual({ chunk: count("chunk"), payload: count("payload") }, PINNED, "the exemption list is pinned at 3 chunk + 4 payload entries (issue #666): it can't grow");
-  assert.equal(VOICE_NAME_EXEMPTIONS.length, 7);
-  assert.deepEqual(exemptionProblems(VOICE_NAME_EXEMPTIONS), [], "every entry: a reason, #666, a narrow literal");
-  assert.deepEqual(
-    VOICE_NAME_EXEMPTIONS.filter((e) => e.kind === "chunk").map((e) => e.literal),
-    ['["marin","cedar","coral","ballad","sage","ash"]', 'version:1,voiceId:"marin"', 'agentName:"Sarah",voice:"marin"'],
-    "the chunk entries are the measured snippets, exactly",
-  );
-  // Each exempted snippet is quiet; the same names anywhere else are not.
-  const exemptedChunk = 'a=["marin","cedar","coral","ballad","sage","ash"];b={version:1,voiceId:"marin",style:"warm"};c={name:"",agentName:"Sarah",voice:"marin",language:"fr"}';
-  assert.equal([...hits(exemptedChunk).keys()].filter((k) => k.startsWith("voice name")).length, 0, "the three measured snippets: no hit");
-  // Mutants: a NEW supplier-name literal outside the list → RED.
-  for (const planted of ['x=["alloy"]', 'y={voice:"verse"}', 'z=["marin","cedar"]', 'w={version:2,voiceId:"marin"}', 'v={voiceId:"marin"}']) {
+  assert.deepEqual({ chunk: count("chunk"), payload: count("payload") }, PINNED, "the exemption list is pinned at zero (issue #666 closed it): it can't grow");
+  assert.equal(VOICE_NAME_EXEMPTIONS.length, 0);
+  assert.deepEqual(exemptionProblems(VOICE_NAME_EXEMPTIONS), []);
+  // The three snippets that were exempt are RED now, and every other voice-name literal too.
+  for (const planted of ['a=["marin","cedar","coral","ballad","sage","ash"]', 'b={version:1,voiceId:"marin",style:"warm"}', 'c={name:"",agentName:"Sarah",voice:"marin",language:"fr"}', 'x=["alloy"]', 'y={voice:"verse"}', 'v={voiceId:"marin"}']) {
     assert.ok([...hits(planted).keys()].some((k) => k.startsWith("voice name")), `RED on ${planted}`);
   }
-  // Mutants on the list itself: an entry without #666, an entry widened to a bare name → RED.
+  // And in a page's server payload: no voice name is let through any more.
+  assert.equal(payloadVoiceNamesExempt(), false, "no payload entry: a voice name in the payload is a hit");
+  const page = `<script>self.__next_f.push([1,${JSON.stringify('5:{"profile":{"voiceId":"marin"}}')}])</script>`;
+  assert.deepEqual([...hits(page).keys()], ['payload voice name "marin"'], "the stored voiceId in a page payload: RED");
+  // Mutants on the list itself (what an entry would have to be): without #666, widened to a bare name, no reason → RED.
   const base = [...VOICE_NAME_EXEMPTIONS];
   assert.equal(exemptionProblems([...base, { kind: "chunk", source: "x", literal: 'voice:"alloy"', reason: "planted", issue: "later" }]).length, 1, "RED: an extra entry without #666");
   assert.equal(exemptionProblems([...base, { kind: "chunk", source: "x", literal: '"marin"', reason: "planted", issue: "#666" }]).length, 1, "RED: widened to a bare quoted name");
   assert.equal(exemptionProblems([...base, { kind: "chunk", source: "x", literal: "marin", reason: "planted", issue: "#666" }]).length, 1, "RED: widened to a bare word");
   assert.equal(exemptionProblems([...base, { kind: "chunk", source: "x", literal: "", reason: "", issue: "#666" }]).length, 2, "RED: no reason, no voice literal");
   assert.equal(exemptionProblems([...base, { kind: "payload", source: "x", literal: '"marin"', reason: "planted", issue: "#666" }]).length, 1, "RED: a payload entry that exempts something");
-  // The ONE located payload entry (the stored voiceId, #666): exactly that key path, never widened.
-  const located = VOICE_NAME_EXEMPTIONS.filter((e) => e.kind === "payload" && "at" in e).map((e) => (e as { at: string }).at);
-  assert.deepEqual(located, ['"profile":{"voiceId":'], "one located payload entry: the profile's voiceId");
   assert.equal(exemptionProblems([...base, { kind: "payload", source: "x", at: "marin", reason: "planted", issue: "#666" }]).length, 1, "RED: a location widened to a bare name");
   assert.equal(exemptionProblems([...base, { kind: "payload", source: "x", at: '"voice":"marin"', reason: "planted", issue: "#666" }]).length, 1, "RED: a location that holds a name");
   // A grown list fails the pin.
-  assert.notEqual([...base, base[0]].length, 7, "presence: one more entry breaks the pinned count");
+  const grown = [...base, { kind: "chunk", source: "x", literal: 'voice:"alloy"', reason: "planted", issue: "#666" }];
+  assert.notDeepEqual({ chunk: grown.filter((e) => e.kind === "chunk").length, payload: 0 }, PINNED, "presence: one more entry breaks the pin");
 }
 
 // THE PAGE'S RSC PAYLOAD (issue #666): the inline payload pushes are JS
@@ -159,7 +153,7 @@ assert.deepEqual(found("/_next/static/chunks/app/openai-abc123DEF456ghi789.js"),
   assert.deepEqual(keys(inlinePayloadHits(planted, { exempt: true })), [], "temporarily exempt: a voice name in the payload");
   assert.equal(payloadVoiceNamesExempt([]), false, "no payload entry: voice names in the payload are hits");
   assert.equal(payloadVoiceNamesExempt([{ kind: "payload" }] as unknown as typeof VOICE_NAME_EXEMPTIONS), true);
-  assert.equal(payloadVoiceNamesExempt(), VOICE_NAME_EXEMPTIONS.some((e) => e.kind === "payload"), "the default reads the list");
+  assert.equal(payloadVoiceNamesExempt(), false, "the default reads the list (empty: not exempt)");
   // A fetched RSC payload (text/x-component) is plain JSON lines: matched as is.
   assert.deepEqual(keys(rscHits('0:["$","p",null,{"voice":"cedar","x":"twilio"}]', { exempt: false })), ['rsc voice name "cedar"', "rsc twilio"]);
   assert.deepEqual(keys(rscHits('0:["$","p",null,{"voice":"cedar"}]', { exempt: true })), []);

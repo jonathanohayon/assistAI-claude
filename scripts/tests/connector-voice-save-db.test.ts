@@ -459,21 +459,16 @@ async function main() {
 
   // ── 10. No supplier word in anything the browser received ─────────────
   {
-    const { hits, maskPayloadExemption, VOICE_NAME_EXEMPTIONS } = await import("../tenant-bundle-match.mjs");
-    // TEMPORARY (issue #666, slugs end to end): the stored voiceId is still a
-    // supplier voice name for an OpenAI profile. ONLY a voice name located at
-    // the documented payload entry's place (`"profile":{"voiceId":"<name>"`,
-    // read from the matcher's exemption list, not re-typed) is masked; every
-    // other hit, in any other field, stays RED.
-    const stored = VOICE_NAME_EXEMPTIONS.filter((e) => e.kind === "payload" && "at" in e);
-    assert.equal(stored.length, 1, "one located payload entry (#666)");
-    assert.match(String(stored[0].issue), /#666/);
-    const browserHits = (t: string) => [...hits(maskPayloadExemption(t, stored[0])).entries()];
-    // Mutants: a supplier voice name in ANOTHER field of the same body, or an engine word → RED; the stored place alone → quiet.
-    assert.deepEqual(browserHits('{"profile":{"voiceId":"marin"},"ok":true}'), [], "the stored voiceId alone: masked (#666)");
-    assert.ok(browserHits('{"profile":{"voiceId":"marin","fallback":"cedar"}}').length > 0, "RED: a voice name in another field");
-    assert.ok(browserHits('{"profile":{"voiceId":"marin"},"note":"xai"}').length > 0, "RED: an engine word");
-    assert.ok(browserHits('{"voiceId":"marin"}').length > 0, "RED: the name outside the profile's voiceId");
+    const { hits, VOICE_NAME_EXEMPTIONS } = await import("../tenant-bundle-match.mjs");
+    // No mask (issue #666 closed): the stored voiceId reaches the browser as its slug, so
+    // any supplier voice name, in ANY field, is RED; the matcher has no exemption left.
+    assert.equal(VOICE_NAME_EXEMPTIONS.length, 0, "no exemption (#666)");
+    const browserHits = (t: string) => [...hits(t).entries()];
+    // Presence controls: the stored name where the slug now sits, another field, an engine word → RED; the slug → quiet.
+    assert.ok(browserHits('{"profile":{"voiceId":"marin"},"ok":true}').length > 0, "RED: a stored voice name in the profile");
+    assert.ok(browserHits('{"profile":{"voiceId":"liat","fallback":"cedar"}}').length > 0, "RED: a voice name in another field");
+    assert.ok(browserHits('{"profile":{"voiceId":"liat"},"note":"xai"}').length > 0, "RED: an engine word");
+    assert.deepEqual(browserHits('{"profile":{"voiceId":"liat"},"ok":true}'), [], "the slug: quiet");
     assert.ok(served.length > 100, `${served.length} bodies scanned`);
     assert.ok(served.some((t) => t.includes('"error":"engine_changed"')) && served.some((t) => t.includes('"error":"stale"')), "409 bodies included");
     for (const t of served) assert.deepEqual(browserHits(t), [], `no engine / model / supplier word in: ${t.slice(0, 300)}`);
@@ -902,14 +897,8 @@ async function main() {
     // No supplier word in anything the browser received here.
     const bodies = served.slice(scanFrom);
     assert.ok(bodies.length > 10);
-    {
-      // TEMPORARY (issue #666): the same located payload entry as section 10 (the stored voiceId
-      // of an OpenAI profile), read from the matcher's exemption list; every other hit stays RED.
-      const { maskPayloadExemption, VOICE_NAME_EXEMPTIONS } = await import("../tenant-bundle-match.mjs");
-      const located = VOICE_NAME_EXEMPTIONS.filter((e) => e.kind === "payload" && "at" in e);
-      assert.equal(located.length, 1, "one located payload entry (#666)");
-      for (const t of bodies) assert.deepEqual([...hits(maskPayloadExemption(t, located[0])).entries()], [], `no engine / model / supplier word in: ${t.slice(0, 300)}`);
-    }
+    // No mask (issue #666 closed): every hit is RED.
+    for (const t of bodies) assert.deepEqual([...hits(t).entries()], [], `no engine / model / supplier word in: ${t.slice(0, 300)}`);
     await unlimit();
     console.log(`ok: 20. OpenAI's language list unchanged; ${bodies.length} browser bodies, no supplier word`);
 

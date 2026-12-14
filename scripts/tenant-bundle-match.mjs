@@ -83,74 +83,22 @@ export const ADMIN_ONLY_MARKERS = [
 // case, the whole literal: "marin" / 'marin' / `marin` — never loose in prose.
 // Applies to every scan that uses hits(): tenant, public and vox.
 export const SUPPLIER_VOICE_NAMES = [...new Set(Object.entries(SUPPLIER_VOICES).filter(([k]) => !k.startsWith("_")).flatMap(([, rows]) => rows.map((r) => r[0])))];
-// TEMPORARY, NAMED exemptions to the voice-name rule (VP 14/12: the
-// reception names PR stays a DISPLAY rename; the stored voice values become
-// slugs end to end in issue #666,
-// https://github.com/jonathanohayon/assistAI-claude/issues/666). PINNED: the
-// list can't grow (scripts/tests/tenant-bundle-match.test.ts counts it and
-// checks every entry). Two kinds:
+// NAMED exemptions to the voice-name rule: NONE. The temporary ones of issue
+// #666 (https://github.com/jonathanohayon/assistAI-claude/issues/666: three
+// minified chunk snippets, four server-payload spots) are gone: the browser
+// gets every voice by its name slug, end to end. PINNED at zero: the list
+// can't grow (scripts/tests/tenant-bundle-match.test.ts counts it, and its
+// mutants check what an entry would have to be). Kinds, should one ever be
+// argued for again:
 //   - "chunk": a minified JS chunk carries EXACTLY `literal` (the whole
 //     snippet, its context included, never a bare name); a voice-name hit
 //     strictly inside that snippet is not reported. Any other literal of the
 //     same name still is.
-//   - "payload": a supplier voice name / our catalogue id that travels in a
-//     page's server payload (RSC props). The scan does NOT read it as a
-//     match: in the page HTML the payload is a JSON-escaped string (\"marin\"),
-//     which the literal rule (an unescaped quote on each side) does not
-//     match, and a client navigation's RSC fetch is not scanned. Documented
-//     here so it is not forgotten; no `literal`, it exempts nothing.
-const ISSUE_666 = "issue #666 (slugs end to end): https://github.com/jonathanohayon/assistAI-claude/issues/666";
-export const VOICE_NAME_EXEMPTIONS = [
-  {
-    kind: "chunk",
-    source: "lib/voice/public.ts RECOMMENDED_VOICE_IDS (the samples' and the picker's recommended OpenAI voices)",
-    literal: '["marin","cedar","coral","ballad","sage","ash"]',
-    reason: "the stored OpenAI voice values the tenant dashboard compares against; a slug list replaces it",
-    issue: ISSUE_666,
-  },
-  {
-    kind: "chunk",
-    source: "components/bricks/voice/voice-client.ts CLIENT_DEFAULT_VOICE (version 1 profile; lib/voice/public.ts DEFAULT_VOICE_ID)",
-    literal: 'version:1,voiceId:"marin"',
-    reason: "the default voice profile's stored value (an OpenAI voice), sent back on save",
-    issue: ISSUE_666,
-  },
-  {
-    kind: "chunk",
-    source: "lib/outbound-agents/types.ts emptyAgentDraft (the new outbound agent's default)",
-    literal: 'agentName:"Sarah",voice:"marin"',
-    reason: "the outbound agent's stored default voice (an OpenAI voice), saved as is",
-    issue: ISSUE_666,
-  },
-  {
-    kind: "payload",
-    source: "the reception dashboard's props: the stored voice id (config voice.voiceId, the outbound agents' voice)",
-    reason: "the stored value is an OpenAI voice name until the slugs land",
-    issue: ISSUE_666,
-  },
-  {
-    kind: "payload",
-    source: "the vox pages' props: voiceChoice options' catalogue ids (app/vox-site/[locale]/compte/render.tsx:119 / :220)",
-    reason: "our ids (voice-1xx/2xx/3xx) name the engine family; the pickers' HTML carries the name slug only (scripts/tests/reception-voice-names.test.ts)",
-    issue: ISSUE_666,
-  },
-  {
-    kind: "payload",
-    source: "the vox pages' props and the voice-save API bodies: the stored voiceId in the voice profile",
-    // Where the stored name sits in a JSON body: a server-side test of what
-    // the browser receives (scripts/tests/connector-voice-save-db.test.ts
-    // section 10) may mask a voice name found EXACTLY here (maskPayloadExemption).
-    at: '"profile":{"voiceId":',
-    reason: "an OpenAI account's stored value is the OpenAI voice name",
-    issue: ISSUE_666,
-  },
-  {
-    kind: "payload",
-    source: "lib/voice/samples.ts:54 sample URLs, OpenAI keyed by the voice name (/api/voice/samples/marin/…)",
-    reason: "exempt by source, not by a measured hit: a name inside a longer literal is not matched",
-    issue: ISSUE_666,
-  },
-];
+//   - "payload": a supplier voice name in a page's server payload (inline or
+//     fetched); while one is listed, voice names there are let through
+//     (payloadVoiceNamesExempt). No `literal`.
+/** @type {Array<{ kind: string; source: string; literal?: string; at?: string; reason: string; issue: string }>} */
+export const VOICE_NAME_EXEMPTIONS = [];
 
 /**
  * An exemption list's problems (empty = fine): each entry has a reason and
@@ -175,18 +123,6 @@ export function exemptionProblems(list, names = SUPPLIER_VOICE_NAMES) {
     } else out.push(`${at}: unknown kind ${e.kind}`);
   }
   return out;
-}
-
-/**
- * A body with the supplier voice name masked ONLY where a payload entry's
- * `at` location holds it (`<at>"<name>"` → `<at>"(#666)"`): every other
- * voice-name literal, and every other supplier word, stays for hits().
- */
-export function maskPayloadExemption(text, entry) {
-  if (entry?.kind !== "payload" || !entry.at) throw new Error("maskPayloadExemption: a payload entry with a location");
-  const names = SUPPLIER_VOICE_NAMES.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
-  const at = entry.at.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return text.replace(new RegExp(`${at}"(?:${names})"`, "g"), `${entry.at}"(#666)"`);
 }
 
 /** Whether [index, index + length) sits inside an occurrence of an exempted chunk literal. */
