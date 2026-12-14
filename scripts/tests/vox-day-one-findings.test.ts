@@ -181,6 +181,8 @@ async function main() {
       const failed = conn({ name: "echoue", numberE164: null, lastTestAt: AT, lastTestOk: false });
       const page = pageOf([untested, passed, failed], { ok: false, reason: "trial_limit" }, true);
       const html = async (id: string) => wrap(l, await renderWizardPage(l, accountDeps(page), id));
+      // Direction C (13/12): the done marker is the drawn check glyph (DrawnCheck), no longer a "✓" character.
+      const CHECK = "data-vx-check";
       for (const [agent, done] of [
         [untested, false],
         [failed, false],
@@ -188,13 +190,13 @@ async function main() {
       ] as const) {
         const items = stepItems(await html(agent.id));
         const [details, test, number] = items;
-        assert.ok(details.includes("✓") && details.includes("data-done"), `${l}: « ${W.steps.details} » is done`);
+        assert.ok(details.includes(CHECK) && details.includes("data-done"), `${l}: « ${W.steps.details} » is done`);
         assert.ok(number.includes('aria-current="step"'), `${l}: the number step is current`);
         if (done) {
-          assert.ok(test.includes("✓") && test.includes("data-done") && text(test).includes(W.stepDone), `${l}: a stored pass → « ${W.steps.test} » done`);
+          assert.ok(test.includes(CHECK) && test.includes("data-done") && text(test).includes(W.stepDone), `${l}: a stored pass → « ${W.steps.test} » done`);
           assert.ok(!text(test).includes(W.stepNotDone), `${l}: a stored pass → no "not done"`);
         } else {
-          assert.ok(!test.includes("✓") && !test.includes("data-done"), `${l}: ${agent.name}: no false check on « ${W.steps.test} »`);
+          assert.ok(!test.includes(CHECK) && !test.includes("data-done"), `${l}: ${agent.name}: no false check on « ${W.steps.test} »`);
           assert.ok(text(test).includes(`${W.steps.test} (${W.stepNotDone})`), `${l}: ${agent.name}: « ${W.steps.test} (${W.stepNotDone}) »`);
           assert.ok(!text(test).includes(`(${W.stepDone})`), `${l}: ${agent.name}: never read as done`);
         }
