@@ -169,7 +169,7 @@ function main() {
   {
     const files = execFileSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8" })
       .split("\n")
-      .filter((f) => /\.(ts|tsx|js|mjs|json|md|css)$/.test(f));
+      .filter((f) => /\.(ts|tsx|js|mjs|json|md|css|sql|sh|yml|yaml|html)$/.test(f)); // incl. .sql: a seed once typed it (14/12)
     const offenders = (list: { f: string; text: string }[]) => list.filter((x) => x.f !== "lib/sample-agent.ts" && x.text.includes(SAMPLE_AGENT_URL)).map((x) => x.f);
     const tracked = files.map((f) => {
       try {

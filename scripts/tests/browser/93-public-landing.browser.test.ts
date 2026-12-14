@@ -81,7 +81,7 @@ import { SAMPLE_AGENT_URL } from "../../../lib/sample-agent";
 
 import { installSrgb } from "./focus-measure";
 import { fmt, wordmarkContrast } from "./wordmark-measure";
-import { ACCOUNTS, BASE, assert, blocked, captureForReview, networkQuiet, newSession, ok, runSuite, signInVox, until, waitUntil, type Locale, type Width } from "./helpers";
+import { ACCOUNTS, BASE, accountEmail, assert, blocked, captureForReview, networkQuiet, newSession, ok, psql, runSuite, signInVox, until, waitUntil, type Locale, type Width } from "./helpers";
 
 /** A page must settle within this (the measured pages settle in ~1–2 s). */
 const SETTLE_MS = 6_000;
@@ -1147,6 +1147,11 @@ void runSuite(async () => {
         await captureForReview(page, `vp${w}-${l}-vox-demarrer`, { fullPage: true }); // the whole page: both paths + « Le test échoue ? »
         await context.close();
         // The editor: the second vox account's seeded agent (its card's own link, never the wizard's).
+        // For the task C marker, its address is pointed at the SAMPLE agent at run time (from the constant,
+        // as a psql variable: no product URL typed in the fixtures), and put back after the captures.
+        const setSeededAgentUrl = (url: string) =>
+          psql("update connectors set url = :'url' where user_id = (select id from users where email = :'email');", { url, email: accountEmail(ACCOUNTS.vox[1]) });
+        setSeededAgentUrl(SAMPLE_AGENT_URL);
         const ed = await newSession(l, w);
         await signInVox(ed.page, l, ACCOUNTS.vox[1], VOX);
         await networkQuiet(ed.page, `vox ${l} ${w} « Mes agents » (the seeded agent)`, 500, 20_000);
@@ -1157,13 +1162,14 @@ void runSuite(async () => {
         assert.ok(firstAgent, `captures ${l} ${w}: the seeded vox account lists its mock agent (fixtures/seed.sql browser-29)`);
         await load(ed.page, `${VOX}${firstAgent}`, `vox editor ${l} ${w}`);
         await captureForReview(ed.page, `vp${w}-${l}-vox-editor`);
-        // Task C: the editor's « Agent d'exemple : un salon de coiffure » marker (the seeded agent points at the sample).
+        // Task C: the editor's « Agent d'exemple : un salon de coiffure » marker (the agent now points at the sample).
         await ed.page.evaluate(() => document.querySelector("[data-sample-agent-marker]")?.scrollIntoView({ block: "center", behavior: "instant" }));
-        assert.equal(await ed.page.locator("[data-sample-agent-marker]").count(), 1, `captures ${l} ${w}: the editor's sample-agent marker (seed browser-29 = SAMPLE_AGENT_URL)`);
+        assert.equal(await ed.page.locator("[data-sample-agent-marker]").count(), 1, `captures ${l} ${w}: the editor's sample-agent marker (browser-29's agent pointed at SAMPLE_AGENT_URL)`);
         await captureForReview(ed.page, `vp${w}-${l}-vox-editor-sample-marker`);
         await focusByKeyboard(ed.page, ed.page.getByRole("button", { name: /^(Générer un secret|Generate a secret)$/ }).first(), `vox editor ${l} ${w}: « Générer un secret »`);
         await captureForReview(ed.page, `vp${w}-${l}-vox-focus-secondary-pill`);
         await ed.context.close();
+        setSeededAgentUrl("https://agent.example.com/vox");
       }
     ok("captures: task A's review set (wizard note open, editor, /aide/demarrer) + the focus ring on the primary and secondary pills × fr + en × 390 + 1280");
     timing("task A review captures");
