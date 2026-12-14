@@ -249,6 +249,51 @@ async function main() {
     assert.equal((await post("198.51.100.55")).status, 200);
   });
 
+  const { voiceTryKey, voiceTryVisitorKey } = await import("../../lib/voice-try/handler");
+  const visitorCount = async (bucket: string, ip: string) => {
+    const r = await one(sql`SELECT value FROM app_settings WHERE key = ${`rate_limit:${bucket}`}`);
+    if (!r) return 0;
+    const v = JSON.parse(String(r.value)) as Record<string, number[]>;
+    return (v[visitorTryKey(ip)] ?? []).length;
+  };
+  const visitorTryKey = (ip: string) => voiceTryVisitorKey(voiceTryKey(process.env)!, ip);
+  const globalCount = async () => {
+    const r = await one(sql`SELECT value FROM app_settings WHERE key = 'rate_limit:voice_try_global'`);
+    return r ? ((JSON.parse(String(r.value)) as Record<string, number[]>).all ?? []).length : 0;
+  };
+
+  await test("#678 on the real limiter: a global cap hit leaves the visitor's count unchanged (no active / visitor entry written)", async () => {
+    await clearLedgers();
+    process.env.VOICE_TRY_DAILY_CAP = "1";
+    try {
+      assert.equal((await post("198.51.100.70")).status, 200, "presence: a minted try is counted");
+      assert.equal(await visitorCount(VOICE_TRY_BUCKETS.visitor, "198.51.100.70"), 1);
+      const r = await post("198.51.100.71");
+      assert.equal(r.status, 429);
+      assert.equal(r.json!.scope, "global");
+      assert.equal(await visitorCount(VOICE_TRY_BUCKETS.visitor, "198.51.100.71"), 0);
+      assert.equal(await visitorCount(VOICE_TRY_BUCKETS.active, "198.51.100.71"), 0);
+      assert.equal(await globalCount(), 1);
+    } finally {
+      delete process.env.VOICE_TRY_DAILY_CAP;
+    }
+  });
+
+  await test("#678 on the real limiter: a failed mint spends NO try (every bucket refunded); presence: the next real try is the visitor's 1st", async () => {
+    await clearLedgers();
+    const ip = "198.51.100.72";
+    const failing = { ...voiceTryDeps(), mint: async () => Promise.reject(new Error("sign failed")) };
+    const res = await handleVoiceTry(voxReq(ip), failing);
+    assert.equal(res.status, 503);
+    assert.equal(await visitorCount(VOICE_TRY_BUCKETS.visitor, ip), 0);
+    assert.equal(await visitorCount(VOICE_TRY_BUCKETS.active, ip), 0);
+    assert.equal(await globalCount(), 0);
+    const ok = await post(ip);
+    assert.equal(ok.status, 200);
+    assert.equal(ok.json!.remaining, 1);
+    assert.equal(await globalCount(), 1);
+  });
+
   await test("FAIL CLOSED on the real storage: the ledger table gone → 503, no token; back → 200", async () => {
     await clearLedgers();
     await db.execute(sql`ALTER TABLE app_settings RENAME TO app_settings_gone`);

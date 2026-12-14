@@ -2,7 +2,7 @@
 // SERVER-ONLY. Tests never import this file: they inject fakes.
 import { mintVoiceTryToken } from "@/lib/live-test/mint";
 import { logEvent } from "@/lib/logger";
-import { consumeRateLimit } from "@/lib/rate-limit-db";
+import { consumeRateLimit, refundRateLimit } from "@/lib/rate-limit-db";
 import { ensureTryAccount } from "@/lib/voice-try/account";
 import type { VoiceTryDeps, VoiceTryEvent } from "@/lib/voice-try/handler";
 import { VOICE_TRY_BUCKETS } from "@/lib/voice-try/policy";
@@ -65,6 +65,7 @@ export async function reportVoiceTryOnce(e: VoiceTryEvent, now = Date.now()): Pr
 export const voiceTryDeps = (): VoiceTryDeps => ({
   env: process.env,
   consume: (args) => consumeRateLimit(args),
+  refund: (args) => refundRateLimit(args),
   ensureAccount: ensureTryAccount,
   configured: () => creds() !== null,
   mint: async (input) => {

@@ -36,14 +36,18 @@
 //   5. the body                                                        → 400
 //   6. the signer configured (LIVEKIT_*)                               → 503
 //   7. the caps, in this order, ALL FAIL CLOSED (a throw → 503):
-//      a. "active": one running try per visitor. Bucket voice_try_active, 1
+//      a. global: VOICE_TRY_DAILY_CAP (default 30) per rolling 24 h,
+//         bucket voice_try_global (one account id, "all")          → 429 global
+//      b. "active": one running try per visitor. Bucket voice_try_active, 1
 //         per (maxSeconds + 15 s) window per keyed IP hash: the entry IS the
 //         "active until" (it leaves the window at now + 75 s)      → 429 active
-//      b. per visitor: 2 per rolling 24 h, bucket voice_try_ip      → 429 visitor
-//      c. global: VOICE_TRY_DAILY_CAP (default 30) per rolling 24 h,
-//         bucket voice_try_global (one account id, "all")          → 429 global
-//      A refusal at b or c leaves the earlier steps counted (as the public
-//      agent test): a visitor refused by the global cap has used one try.
+//      c. per visitor: 2 per rolling 24 h, bucket voice_try_ip      → 429 visitor
+//      A TRY IS SPENT ONLY WHEN A SESSION IS MINTED. Each step is an atomic
+//      consume (no check-then-write race: the caps can't be overshot) that
+//      records its timestamp; a refusal at a later step, a limiter error, an
+//      ensure / drift / mint failure gives back EXACTLY the earlier counts
+//      (refundRateLimit: that one entry, under the same row lock). A refund
+//      that itself fails leaves that one count spent (fail closed).
 //   8. ensureTryAccount(): created on first use; a drift → 503 (fail closed)
 //   9. the mint (lib/live-test/mint.ts mintVoiceTryToken)               → 200
 //
@@ -130,6 +134,14 @@ export interface VoiceTryConsumeArgs {
   perAccount: number;
   global: number;
   withCount?: boolean;
+  withAt?: boolean;
+}
+
+/** One accepted count to give back (refundRateLimit, lib/rate-limit-db.ts). */
+export interface VoiceTryRefundArgs {
+  bucket: string;
+  accountId: string;
+  at: number;
 }
 
 export type VoiceTryEvent =
@@ -142,6 +154,8 @@ export interface VoiceTryDeps {
   env: SiteEnv;
   /** consumeRateLimit (lib/rate-limit-db.ts). */
   consume(args: VoiceTryConsumeArgs): Promise<RateLimitResult>;
+  /** refundRateLimit (lib/rate-limit-db.ts): removes exactly that one recorded attempt. */
+  refund(args: VoiceTryRefundArgs): Promise<unknown>;
   /** ensureTryAccount (lib/voice-try/account.ts). */
   ensureAccount(): Promise<EnsureTryAccountResult>;
   /** The LiveKit signer is configured. */
@@ -242,16 +256,43 @@ export async function handleVoiceTry(req: Request, deps: VoiceTryDeps): Promise<
 
   const visitor = voiceTryVisitorKey(key, ip);
   const limits = voiceTryLimits(env);
+  // Every accepted count so far: given back EXACTLY (refund) unless a session is minted.
+  const spent: VoiceTryRefundArgs[] = [];
+  const refundAll = async () => {
+    for (const r of spent.splice(0).reverse()) {
+      // Best effort: a refund that fails leaves that one count spent (never more).
+      await deps.refund(r).catch(() => undefined);
+    }
+  };
+  const take = async (limit: Omit<VoiceTryConsumeArgs, "accountId">, accountId: string, withCount = false) => {
+    const r = await deps.consume({ ...limit, accountId, withAt: true, ...(withCount ? { withCount: true } : {}) });
+    if (r.ok) {
+      // `at` is asked for (withAt): its absence would be a limiter bug → fail closed.
+      if (typeof r.at !== "number") throw new Error("voice-try: no recorded attempt");
+      spent.push({ bucket: limit.bucket, accountId, at: r.at });
+    }
+    return r;
+  };
   let remaining: number;
   try {
-    const active = await deps.consume({ ...limits.active, accountId: visitor });
+    // 1. global: refused → nothing else is written.
+    const global = await take(limits.global, VOICE_TRY_GLOBAL_KEY);
+    if (!global.ok) {
+      report(deps, { event: "voice_try_cap_hit", metadata: { scope: "global" } });
+      return fail("try_rate_limited", 429, { scope: "global" }, global.retryAfterSec);
+    }
+    // 2. active: refused → the global count given back, no visitor entry.
+    const active = await take(limits.active, visitor);
     if (!active.ok) {
+      await refundAll();
       const scope: VoiceTryScope = active.scope === "account" ? "active" : "global";
       report(deps, { event: "voice_try_cap_hit", metadata: { scope } });
       return fail("try_rate_limited", 429, { scope }, active.retryAfterSec);
     }
-    const perVisitor = await deps.consume({ ...limits.visitor, accountId: visitor, withCount: true });
+    // 3. per visitor: refused → the global and active counts given back.
+    const perVisitor = await take(limits.visitor, visitor, true);
     if (!perVisitor.ok) {
+      await refundAll();
       report(deps, { event: "voice_try_cap_hit", metadata: { scope: perVisitor.scope === "account" ? "visitor" : "global" } });
       return perVisitor.scope === "account"
         ? fail("try_rate_limited", 429, { scope: "visitor", remaining: 0 }, perVisitor.retryAfterSec)
@@ -260,12 +301,8 @@ export async function handleVoiceTry(req: Request, deps: VoiceTryDeps): Promise<
     // `used` is asked for (withCount): its absence would be a limiter bug → fail closed.
     if (typeof perVisitor.used !== "number") throw new Error("voice-try: no visitor count");
     remaining = Math.max(0, VOICE_TRY_VISITOR_LIMIT - perVisitor.used);
-    const global = await deps.consume({ ...limits.global, accountId: VOICE_TRY_GLOBAL_KEY });
-    if (!global.ok) {
-      report(deps, { event: "voice_try_cap_hit", metadata: { scope: "global" } });
-      return fail("try_rate_limited", 429, { scope: "global" }, global.retryAfterSec);
-    }
   } catch {
+    await refundAll();
     report(deps, { event: "voice_try_unavailable", metadata: { reason: "limiter" } });
     return fail("unavailable", 503);
   }
@@ -274,10 +311,12 @@ export async function handleVoiceTry(req: Request, deps: VoiceTryDeps): Promise<
   try {
     ensured = await deps.ensureAccount();
   } catch {
+    await refundAll();
     report(deps, { event: "voice_try_unavailable", metadata: { reason: "account" } });
     return fail("unavailable", 503);
   }
   if (!ensured.ok) {
+    await refundAll();
     report(deps, { event: "voice_try_account_drift", metadata: { tables: [...ensured.drift] } });
     return fail("unavailable", 503);
   }
@@ -286,6 +325,7 @@ export async function handleVoiceTry(req: Request, deps: VoiceTryDeps): Promise<
   try {
     minted = await deps.mint({ locale: body.locale });
   } catch {
+    await refundAll();
     report(deps, { event: "voice_try_unavailable", metadata: { reason: "mint" } });
     return fail("unavailable", 503);
   }

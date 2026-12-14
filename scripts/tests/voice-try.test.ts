@@ -18,7 +18,7 @@ import { credentialsAuthorize, type CredentialsAuthorizeDeps } from "../../lib/a
 import { mintVoiceTryToken, WORKER_AGENT_NAME } from "../../lib/live-test/mint";
 import { voiceTestVoiceSafely, type VoiceTestCallDeps } from "../../lib/live-test/voice-test-call";
 import { testVoiceEdit } from "../../lib/live-test/voice-test-profile";
-import { decideRateLimit, type RateLimitLedger } from "../../lib/rate-limit-db-core";
+import { decideRateLimit, refundRateLimitEntry, type RateLimitLedger } from "../../lib/rate-limit-db-core";
 import { SAMPLE_AGENT_URL } from "../../lib/sample-agent";
 import { users } from "../../lib/db/schema";
 import { effectiveCallLanguage } from "../../lib/voice/engine";
@@ -53,7 +53,7 @@ import {
   VOICE_TRY_VISITOR_WINDOW_HOURS,
 } from "../../lib/voice-try/policy";
 import { notTryAccount } from "../../lib/voice-try/predicate";
-import { pruneLedger, runVoiceTryCleanup } from "../../lib/voice-try/purge";
+import { pruneLedger, runVoiceTryCleanup, VOICE_TRY_HISTORY_HOUR_UTC, VOICE_TRY_PURGE_BATCH } from "../../lib/voice-try/purge";
 
 for (const k of Object.keys(process.env)) assert.ok(!k.startsWith("LIVEKIT"), "run without any signer env");
 
@@ -95,15 +95,26 @@ function world(over: { env?: Record<string, string | undefined>; consume?: Voice
   const minted: { locale: string }[] = [];
   const reports: VoiceTryEvent[] = [];
   let ensured = 0;
+  const refunds: { bucket: string; accountId: string; at: number }[] = [];
+  // Same decision and refund as lib/rate-limit-db.ts, in memory, one ledger per bucket.
   const consume = async (a: VoiceTryConsumeArgs) => {
     consumed.push(a);
-    const d = decideRateLimit(ledgers[a.bucket] ?? {}, a.accountId, clock, a, a.withCount ? { withCount: true } : {});
+    const d = decideRateLimit(ledgers[a.bucket] ?? {}, a.accountId, clock, a, { withCount: a.withCount, withAt: a.withAt });
     ledgers[a.bucket] = d.next;
     return d.result;
   };
+  const refund = async (r: { bucket: string; accountId: string; at: number }) => {
+    refunds.push(r);
+    const d = refundRateLimitEntry(ledgers[r.bucket] ?? {}, r.accountId, r.at);
+    ledgers[r.bucket] = d.next;
+    return d.refunded;
+  };
+  /** How many entries a bucket holds now (every account). */
+  const count = (bucket: string) => Object.values(ledgers[bucket] ?? {}).reduce((n, l) => n + l.length, 0);
   const deps: VoiceTryDeps = {
     env: over.env ?? ENV,
     consume: over.consume ?? consume,
+    refund,
     ensureAccount: async () => {
       ensured++;
       return over.ensure ? over.ensure() : { ok: true };
@@ -124,7 +135,7 @@ function world(over: { env?: Record<string, string | undefined>; consume?: Voice
     await new Promise((r) => setImmediate(r));
     return { status: res.status, text, json: text ? (JSON.parse(text) as Record<string, unknown>) : null, headers: res.headers };
   };
-  return { call, consumed, minted, reports, ledgers, get ensured() { return ensured; }, advance: (ms: number) => (clock += ms) };
+  return { call, consumed, minted, reports, ledgers, refunds, count, get ensured() { return ensured; }, advance: (ms: number) => (clock += ms) };
 }
 
 let passed = 0;
@@ -292,17 +303,17 @@ async function main() {
     for (const ip of ["198.51.100.1", "198.51.100.2", "198.51.100.3"]) assert.equal((await d.call(relayed({ locale: "fr" }, { clientIp: ip }))).status, 200, ip);
   });
 
-  await test("the caps are consumed in order active → visitor → global, keyed by the HMAC of the relayed IP (never the raw IP)", async () => {
+  await test("the caps are consumed in order global → active → visitor, keyed by the HMAC of the relayed IP (never the raw IP)", async () => {
     const w = world();
     await w.call(relayed({ locale: "fr" }));
-    assert.deepEqual(w.consumed.map((c) => c.bucket), [VOICE_TRY_BUCKETS.active, VOICE_TRY_BUCKETS.visitor, VOICE_TRY_BUCKETS.global]);
+    assert.deepEqual(w.consumed.map((c) => c.bucket), [VOICE_TRY_BUCKETS.global, VOICE_TRY_BUCKETS.active, VOICE_TRY_BUCKETS.visitor]);
     const expected = createHmac("sha256", Buffer.from(hkdfSync("sha256", AUTH_SECRET, Buffer.alloc(0), "tamara-voice-try-v1", 32)))
       .update(`ip:${IP_A}`, "utf8")
       .digest("base64url");
     assert.equal(voiceTryVisitorKey(voiceTryKey(ENV)!, IP_A), expected);
-    assert.equal(w.consumed[0].accountId, expected);
+    assert.equal(w.consumed[0].accountId, "all");
     assert.equal(w.consumed[1].accountId, expected);
-    assert.equal(w.consumed[2].accountId, "all");
+    assert.equal(w.consumed[2].accountId, expected);
     assert.ok(!JSON.stringify(w.ledgers).includes(IP_A), "the raw IP is stored nowhere");
   });
 
@@ -313,7 +324,7 @@ async function main() {
       const w = world({
         consume: async (a) => {
           if (a.bucket === failing) throw new Error("db down");
-          return a.withCount ? { ok: true, used: 1 } : { ok: true };
+          return { ok: true, ...(a.withCount ? { used: 1 } : {}), ...(a.withAt ? { at: 1 } : {}) };
         },
       });
       const r = await w.call(relayed({ locale: "fr" }));
@@ -326,10 +337,102 @@ async function main() {
     }
   });
 
-  await test("FAIL CLOSED: a limiter that omits the asked-for count → 503", async () => {
+  await test("FAIL CLOSED: a limiter that omits the asked-for count or timestamp → 503", async () => {
     const w = world({ consume: async () => ({ ok: true }) });
     assert.equal((await w.call(relayed({ locale: "fr" }))).status, 503);
     assert.equal(w.minted.length, 0);
+    const w2 = world({ consume: async (a) => ({ ok: true, ...(a.withAt ? { at: 1 } : {}) }) });
+    assert.equal((await w2.call(relayed({ locale: "fr" }))).status, 503, "no `used` on the visitor step");
+  });
+
+  // ── A try is spent ONLY when a session is minted (#678) ─────────────────
+  const B = VOICE_TRY_BUCKETS;
+  await test("presence control: a minted try IS counted once in each bucket", async () => {
+    const w = world();
+    assert.equal((await w.call(relayed({ locale: "fr" }))).status, 200);
+    assert.deepEqual([w.count(B.global), w.count(B.active), w.count(B.visitor)], [1, 1, 1]);
+    assert.equal(w.refunds.length, 0);
+  });
+
+  await test("global refused → NO active / visitor entry is written", async () => {
+    const w = world({ env: { ...ENV, VOICE_TRY_DAILY_CAP: "1" } });
+    assert.equal((await w.call(relayed({ locale: "fr" }, { clientIp: IP_B }))).status, 200);
+    const r = await w.call(relayed({ locale: "fr" }));
+    assert.equal(r.status, 429);
+    assert.equal(r.json!.scope, "global");
+    const visitorA = voiceTryVisitorKey(voiceTryKey(ENV)!, IP_A);
+    assert.equal(w.ledgers[B.active]?.[visitorA], undefined);
+    assert.equal(w.ledgers[B.visitor]?.[visitorA], undefined);
+    assert.deepEqual([w.count(B.global), w.count(B.active), w.count(B.visitor)], [1, 1, 1], "only B's try");
+  });
+
+  await test("active refused → no visitor entry, the global count refunded", async () => {
+    const w = world();
+    assert.equal((await w.call(relayed({ locale: "fr" }))).status, 200);
+    const busy = await w.call(relayed({ locale: "fr" }));
+    assert.equal(busy.status, 429);
+    assert.equal(busy.json!.scope, "active");
+    assert.deepEqual([w.count(B.global), w.count(B.active), w.count(B.visitor)], [1, 1, 1], "unchanged by the refusal");
+    assert.deepEqual(w.refunds.map((r) => r.bucket), [B.global]);
+  });
+
+  await test("visitor refused → the global and active counts refunded", async () => {
+    const w = world();
+    for (let i = 0; i < 2; i++) {
+      assert.equal((await w.call(relayed({ locale: "fr" }))).status, 200);
+      w.advance(ACTIVE_MS);
+    }
+    const before = [w.count(B.global), w.count(B.visitor)];
+    const r = await w.call(relayed({ locale: "fr" }));
+    assert.equal(r.status, 429);
+    assert.equal(r.json!.scope, "visitor");
+    assert.deepEqual([w.count(B.global), w.count(B.visitor)], before);
+    assert.equal(w.count(B.active), 0, "the active marker of the refused try given back (the earlier ones left the window)");
+    assert.deepEqual(w.refunds.map((x) => x.bucket).sort(), [B.active, B.global].sort());
+  });
+
+  for (const [label, over] of [
+    ["the mint fails", { mint: async () => Promise.reject(new Error("sign failed")) }],
+    ["the ensure throws", { ensure: async () => Promise.reject(new Error("db down")) }],
+    ["a drift", { ensure: async () => ({ ok: false as const, drift: ["users" as const] }) }],
+  ] as const) {
+    await test(`${label} → 503 and EVERY bucket refunded (the visitor keeps both tries)`, async () => {
+      const w = world(over as never);
+      const r = await w.call(relayed({ locale: "fr" }));
+      assert.equal(r.status, 503);
+      assert.deepEqual([w.count(B.global), w.count(B.active), w.count(B.visitor)], [0, 0, 0]);
+      assert.equal(w.refunds.length, 3);
+    });
+  }
+
+  await test("the signer not configured → nothing consumed, nothing to refund", async () => {
+    const w = world({ configured: false });
+    assert.equal((await w.call(relayed({ locale: "fr" }))).status, 503);
+    assert.equal(w.consumed.length + w.refunds.length, 0);
+  });
+
+  await test("a limiter throw after earlier counts → those counts refunded (and only those)", async () => {
+    const ledgers: Record<string, RateLimitLedger> = {};
+    const w = world({
+      consume: async (a) => {
+        if (a.bucket === B.visitor) throw new Error("db down");
+        const d = decideRateLimit(ledgers[a.bucket] ?? {}, a.accountId, 1, a, { withCount: a.withCount, withAt: a.withAt });
+        ledgers[a.bucket] = d.next;
+        return d.result;
+      },
+    });
+    const r = await w.call(relayed({ locale: "fr" }));
+    assert.equal(r.status, 503);
+    assert.deepEqual(w.refunds.map((x) => x.bucket), [B.active, B.global], "the later count first");
+    assert.deepEqual(w.refunds.map((x) => x.at), [1, 1], "the recorded instants exactly");
+  });
+
+  await test("refundRateLimitEntry removes exactly ONE entry of that account at that instant", () => {
+    const l = { a: [5, 7, 7], b: [7] };
+    assert.deepEqual(refundRateLimitEntry(l, "a", 7), { next: { a: [5, 7], b: [7] }, refunded: true });
+    assert.deepEqual(refundRateLimitEntry({ a: [7] }, "a", 7), { next: {}, refunded: true });
+    assert.deepEqual(refundRateLimitEntry(l, "a", 6), { next: l, refunded: false });
+    assert.deepEqual(refundRateLimitEntry(l, "c", 7), { next: l, refunded: false });
   });
 
   await test("FAIL CLOSED: the signer not configured → 503 before anything is counted", async () => {
@@ -493,6 +596,9 @@ async function main() {
     assert.equal(JSON.stringify(b.result), '{"ok":true}');
     const c = decideRateLimit({ x: [0] }, "x", 1, rule, { withCount: true });
     assert.deepEqual(c.result, { ok: true, used: 2 });
+    assert.deepEqual(decideRateLimit({}, "x", 9, rule, { withAt: true }).result, { ok: true, at: 9 });
+    assert.deepEqual(decideRateLimit({}, "x", 9, rule, { withAt: true, withCount: true }).result, { ok: true, used: 1, at: 9 });
+    assert.equal(JSON.stringify(decideRateLimit({}, "x", 9, rule, { withAt: false, withCount: false }).result), '{"ok":true}');
     assert.deepEqual(c.next, decideRateLimit({ x: [0] }, "x", 1, rule).next, "the ledger is the same either way");
     const refused = decideRateLimit({ x: [0, 1] }, "x", 2, rule, { withCount: true });
     assert.equal(refused.result.ok, false, "a refusal is unchanged");
@@ -573,9 +679,10 @@ async function main() {
   });
 
   await test("runVoiceTryCleanup: a failing step is reported (step + error class) and never throws; the other step still runs; presence control: no failure → no report", async () => {
+    const AT_3 = new Date(Date.UTC(2027, 0, 15, VOICE_TRY_HISTORY_HOUR_UTC, 5));
     const reports: { step: string; e: unknown }[] = [];
     let ledgersRan = false;
-    const out = await runVoiceTryCleanup(new Date(0), {
+    const out = await runVoiceTryCleanup(AT_3, {
       history: async () => Promise.reject(new TypeError("boom")),
       ledgers: async () => {
         ledgersRan = true;
@@ -589,7 +696,7 @@ async function main() {
     assert.deepEqual(out, { calls: 0, events: 0, ledgerEntries: 3, failed: 1 });
     assert.deepEqual(reports.map((r) => r.step), ["history"]);
     const ok: { step: string }[] = [];
-    const out2 = await runVoiceTryCleanup(new Date(0), {
+    const out2 = await runVoiceTryCleanup(AT_3, {
       history: async () => ({ calls: 1, events: 2 }),
       ledgers: async () => 0,
       report: async (step) => {
@@ -598,6 +705,25 @@ async function main() {
     });
     assert.deepEqual(out2, { calls: 1, events: 2, ledgerEntries: 0, failed: 0 });
     assert.equal(ok.length, 0);
+  });
+
+  await test("the hourly cron: the ledgers every run, the history step in its ONE UTC hour only", async () => {
+    const ran: string[] = [];
+    const deps = {
+      history: async () => {
+        ran.push("history");
+        return { calls: 0, events: 0 };
+      },
+      ledgers: async () => {
+        ran.push("ledgers");
+        return 0;
+      },
+      report: async () => undefined,
+    };
+    for (let h = 0; h < 24; h++) await runVoiceTryCleanup(new Date(Date.UTC(2027, 0, 15, h, 0)), deps);
+    assert.equal(ran.filter((r) => r === "ledgers").length, 24);
+    assert.equal(ran.filter((r) => r === "history").length, 1);
+    assert.equal(VOICE_TRY_PURGE_BATCH, 5000);
   });
 
   console.log(`voice-try: ${passed} ok`);
