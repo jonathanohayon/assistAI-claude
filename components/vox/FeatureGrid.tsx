@@ -3,7 +3,10 @@
 // one column under it), each with a small illustration:
 //   numbers    ultramarine: three agents, each with its mock number
 //   contract   white: the signed POST and the JSON back, as a code block
-//   mic        yellow: large voice bars (the motion layer plays them)
+//   mic        yellow: large voice bars (the motion layer plays them); ONLY
+//              when the account's mic test is on (`micTest`: the page reads
+//              lib/live-test/voice-test.ts voxMicTestEnabled, the one reader
+//              of the switch); absent otherwise (C7, VP 14/12)
 //   meeting    the meeting photo, TWO columns wide, badged « Bientôt »
 //   languages  white: the three call languages, each in its own name
 // No customer logo, no figure: the numbers are the mock ones (mock.ts), the
@@ -33,7 +36,7 @@ const AGENTS = ["sales", "support", "finance"] as const;
 /** The languages card's chips: the call-start languages (tamara-voice CALL_START_LANGUAGES, test-tied in vox-home-c). */
 export const FEATURE_LANGUAGES = ["fr", "en", "he"] as const;
 
-export function FeatureGrid({ locale, n }: { locale: VoxLocale; n: number }) {
+export function FeatureGrid({ locale, n, micTest = false }: { locale: VoxLocale; n: number; micTest?: boolean }) {
   const t = voxT(locale);
   const card = (key: (typeof FEATURE_CARDS)[number]["key"]) => (
     <>
@@ -69,12 +72,14 @@ export function FeatureGrid({ locale, n }: { locale: VoxLocale; n: number }) {
           </pre>
           {card("contract")}
         </li>
-        <li className="vx-feat__card vx-feat__card--signal" data-vx-card="" data-vx-feat="mic">
-          <div className="vx-feat__ill vx-feat__mic">
-            <VoiceBars n={9} className="vx-feat__bars" />
-          </div>
-          {card("mic")}
-        </li>
+        {micTest ? (
+          <li className="vx-feat__card vx-feat__card--signal" data-vx-card="" data-vx-feat="mic">
+            <div className="vx-feat__ill vx-feat__mic">
+              <VoiceBars n={9} className="vx-feat__bars" />
+            </div>
+            {card("mic")}
+          </li>
+        ) : null}
         <li className="vx-feat__card vx-feat__card--photo" data-vx-card="" data-vx-feat="meeting">
           <Photo name="meeting" alt={t("photos.meeting")} sizes="(min-width: 56.25rem) 50rem, 100vw" />
           <div className="vx-feat__over">

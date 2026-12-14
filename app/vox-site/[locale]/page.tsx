@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { signUpPath } from "@/lib/auth/sign-in-path";
+import { voxMicTestEnabled } from "@/lib/live-test/voice-test";
 
 import { AgentTester } from "@/components/vox/AgentTester";
 import { DemoCall } from "@/components/vox/DemoCall";
@@ -63,7 +64,8 @@ export default async function VoxHome({ params }: { params: Promise<{ locale: st
   return (
     <>
       <Hero locale={locale} pricing={pricing} extras={extras} />
-      <FeatureGrid locale={locale} n={1} />
+      {/* C7 (VP 14/12): the mic card follows the account's mic test switch (the mic route's own reader). */}
+      <FeatureGrid locale={locale} n={1} micTest={voxMicTestEnabled()} />
       <HowStepsSection locale={locale} n={2} />
       <TechSection locale={locale} n={3} fig={1} label={t("promise.developers")} />
       <ContractShortSection locale={locale} n={4} flush={false} />

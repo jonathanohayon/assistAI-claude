@@ -34,7 +34,8 @@
 //      nothing on the home says the SITE is in Hebrew (planted claims RED);
 //      no vox copy (fr + en, help, contract, calls) says Tamara follows the
 //      caller's language (VP 14/12: false; planted variants RED).
-// Provoked states (declared): process.env PUBLIC_AGENT_TEST is set to "on"
+// Provoked states (declared): process.env VOX_MIC_TEST is "on" (prod's value) for every home render
+// but the C7 pair's "unset" one, and restored; process.env PUBLIC_AGENT_TEST is set to "on"
 // for one render and restored; the router's pathname is provided ("/fr",
 // "/fr/tarifs") through PathnameContext for the nav renders; globalThis.fetch is replaced by a recorder
 // (never the network). Source + mini DOM only: no browser, no DB. Mock data only.
@@ -187,15 +188,21 @@ async function main() {
   const renderPublic = (l: VoxLocale, node: ReactNode) =>
     renderToStaticMarkup(h(AppRouterContext.Provider, { value: ROUTER }, h(VoxIntlProvider, { locale: l, messages: voxClientMessages(l, "public") }, node)));
   setRequestHeaders({ [SITE_HEADER]: "vox" });
-  const landing = async (l: VoxLocale, tester: boolean) => {
+  // VOX_MIC_TEST (C7): "on" by default, as prod (scripts/lib/prod-switches.mjs); `mic: false` = unset.
+  const landing = async (l: VoxLocale, tester: boolean, mic = true) => {
     const saved = process.env.PUBLIC_AGENT_TEST;
+    const savedMic = process.env.VOX_MIC_TEST;
     if (tester) process.env.PUBLIC_AGENT_TEST = "on";
     else delete process.env.PUBLIC_AGENT_TEST;
+    if (mic) process.env.VOX_MIC_TEST = "on";
+    else delete process.env.VOX_MIC_TEST;
     try {
       return renderToStaticMarkup((await VoxRootLayout({ children: (await HomePage({ params: params(l) })) as ReactElement, params: params(l) })) as ReactElement);
     } finally {
       if (saved === undefined) delete process.env.PUBLIC_AGENT_TEST;
       else process.env.PUBLIC_AGENT_TEST = saved;
+      if (savedMic === undefined) delete process.env.VOX_MIC_TEST;
+      else process.env.VOX_MIC_TEST = savedMic;
     }
   };
 
@@ -345,7 +352,7 @@ async function main() {
     assert.deepEqual(FEATURE_CARDS.filter((c) => c.span === 2).map((c) => c.key), ["meeting"], "the meeting photo spans two");
     for (const l of VOX_LOCALES) {
       const F = VOX_MESSAGES[l].Vox.home.features;
-      const html = renderToStaticMarkup(h(FeatureGrid, { locale: l, n: 1 }));
+      const html = renderToStaticMarkup(h(FeatureGrid, { locale: l, n: 1, micTest: true }));
       const cards = [...html.matchAll(/<li class="(vx-feat__card[^"]*)" data-vx-card="" data-vx-feat="([a-z]+)">/g)].map((m) => [m[2], m[1]]);
       assert.deepEqual(cards.map((c) => c[0]), FEATURE_CARDS.map((c) => c.key), `${l}: five cards, in order`);
       assert.deepEqual(Object.fromEntries(cards), {
@@ -400,6 +407,23 @@ async function main() {
     assert.doesNotMatch(card, /border:/, "no border");
     assert.match(ruleOf(rules, ".vx-media"), /border-radius: var\(--vx-radius-media\);/, "the hero photo frame: radius 28 (token)");
     assert.equal(TOKENS["--vx-radius-media"], "28px");
+    // C7 (VP 14/12): the mic card follows the account's mic test (voxMicTestEnabled, the mic route's reader):
+    // on → the card; unset → no card (the four others stay, in order). Rendered home and the grid alone.
+    for (const l of VOX_LOCALES) {
+      const micCard = (html: string) => (html.match(/data-vx-feat="mic"/g) ?? []).length;
+      const F = VOX_MESSAGES[l].Vox.home.features;
+      const on = await landing(l, true, true);
+      const off = await landing(l, true, false);
+      assert.equal(micCard(on), 1, `${l}: VOX_MIC_TEST=on → the mic card`);
+      assert.ok(textOf(on).includes(F.mic.text), `${l}: on → its words`);
+      assert.equal(micCard(off), 0, `${l}: VOX_MIC_TEST unset → no mic card`);
+      assert.ok(!textOf(off).includes(F.mic.text) && !textOf(off).includes(F.mic.title), `${l}: unset → none of its words`);
+      const offCards = [...off.matchAll(/data-vx-feat="([a-z]+)"/g)].map((m) => m[1]);
+      assert.deepEqual(offCards, ["numbers", "contract", "meeting", "languages"], `${l}: unset → the four other cards, in order`);
+      assert.equal(micCard(renderToStaticMarkup(h(FeatureGrid, { locale: l, n: 1 }))), 0, `${l}: the grid without the prop → no mic card`);
+    }
+    assert.match(read("app/vox-site/[locale]/page.tsx"), /<FeatureGrid locale=\{locale\} n=\{1\} micTest=\{voxMicTestEnabled\(\)\} \/>/, "the home passes the mic route's own reader");
+    assert.match(read("app/vox-site/[locale]/page.tsx"), /import \{ voxMicTestEnabled \} from "@\/lib\/live-test\/voice-test";/, "imported from the one reader");
     console.log("  ✓ 2. feature grid: five cards = six cells (the meeting spans two), 3 × 2 from 900 px (300 px rows, 20 px gap), one column under; mock numbers, the contract's field / status, no figure, no logo");
   }
 
