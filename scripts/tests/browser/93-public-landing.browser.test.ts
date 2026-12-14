@@ -630,7 +630,7 @@ type WizardRoutes = { proposals: string[]; claims: { e164: unknown; offerToken: 
  * (a mock agent + a mock secret), propose (five reserved numbers + token A,
  * then five others + token B) and claim (502 purchase_failed, its body kept).
  */
-async function routeWizard(page: Page): Promise<WizardRoutes> {
+async function routeWizard(page: Page, propose: "list" | "empty" | "error" = "list"): Promise<WizardRoutes> {
   const seen: WizardRoutes = { proposals: [], claims: [] };
   await page.route("**/api/dashboard/connectors**", async (route) => {
     const req = route.request();
@@ -640,7 +640,9 @@ async function routeWizard(page: Page): Promise<WizardRoutes> {
       return json(201, { connector: { id: MOCK_CONNECTOR_ID, name: "agent-mock", mode: "lead", numberLabel: null }, generatedSecret: "whsec_mock_browser_only", page: {} });
     if (p === "/api/dashboard/connectors/numbers/propose") {
       const i = seen.proposals.push(req.url()) - 1;
-      const list = MOCK_OFFERS[i] ?? [];
+      // VP's capture list: the list's EMPTY state (no number offered) and its ERROR state (502 search_failed).
+      if (propose === "error") return json(502, { error: "search_failed" });
+      const list = propose === "empty" ? [] : (MOCK_OFFERS[i] ?? []);
       return json(200, { numbers: list.map((e164) => ({ e164 })), number: list[0] ? { e164: list[0] } : null, offerToken: list.length ? MOCK_TOKENS[i] : null });
     }
     if (p === "/api/dashboard/connectors/numbers/claim") {
@@ -737,8 +739,22 @@ async function numbersDryPass(VOX: string): Promise<void> {
         await waitUntil(`numbers-dry ${l} ${w}: purchase_failed`, () => page.locator('[data-claim-error="purchase_failed"]').count().then((n) => n === 1));
         await captureForReview(page, `vp${w}-${l}-vox-wizard-numbers-purchase-failed`, { fullPage: true });
         await context.close();
+        // The list's EMPTY and ERROR states (VP's capture list), each on its own session.
+        for (const kind of ["empty", "error"] as const) {
+          const s2 = await newSession(l, w);
+          await signInVox(s2.page, l, ACCOUNTS.vox[0], VOX);
+          await networkQuiet(s2.page, `numbers-dry: vox ${l} ${w} « Mes agents » (${kind})`, 500, 20_000);
+          await routeWizard(s2.page, kind);
+          await load(s2.page, `${VOX}/${l}/compte/agents/nouveau`, `numbers-dry: vox wizard ${l} ${w} (${kind})`);
+          await wizardTo(s2.page, "number", `numbers-dry: vox wizard ${l} ${w} (${kind})`);
+          const want = kind === "empty" ? "none" : "search_failed";
+          await waitUntil(`numbers-dry ${l} ${w}: the ${kind} state`, () => s2.page.locator(`[data-propose="${want}"]`).count().then((n) => n === 1));
+          assert.equal((await numberRows(s2.page)).values.length, 0, `numbers-dry ${l} ${w}: no row in the ${kind} state`);
+          await captureForReview(s2.page, `vp${w}-${l}-vox-wizard-numbers-${kind}`, { fullPage: true });
+          await s2.context.close();
+        }
       }
-    ok("numbers-dry captures: the list, after « Voir d'autres numéros », the purchase_failed state × fr + en × 390 + 1280");
+    ok("numbers-dry captures: the list (one picked + the summary card), after « Voir d'autres numéros », purchase_failed, the empty and the error states × fr + en × 390 + 1280");
   }
 }
 /** A label and its « i »: the label's lines, and the label's / the « i »'s vertical middles. */
