@@ -13,7 +13,11 @@
 //      price block, /aide's role cards and contents label, the calls figure
 //      frame, no-data note, transcript and the account bar; the cards are on
 //      the radius / shadow tokens, the notes on the inset tint + row radius,
-//      the period links are pills; no account rule repaints the kit card.
+//      the period links are pills; no account rule repaints the kit card;
+//   5. the calls period pills (VP 14/12): the selected one carries
+//      aria-current="page" (one, the current period) and a NON-colour cue
+//      (the kit's selected state: an inset ink ring, semibold, a check glyph
+//      with empty alt text); every pill keeps the 44 px tap height.
 // Each sensor is shown to fail on a mutant. Mock data only; no DB, no network.
 // Run with:  npx tsx scripts/tests/vox-pages-visual.test.ts
 import "./lib/site-render-harness";
@@ -30,6 +34,7 @@ import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { SettingsSection } from "../../components/vox/sections";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
+import { item, voxList } from "./lib/call-outcome-render";
 import { contrast, tokenBlock } from "./lib/vox-source-rules";
 
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
@@ -209,6 +214,41 @@ const ownFrame = (body: string): string[] => {
   assert.match(help, /<li key=\{m\} data-mode=\{m\} className="vx-panel vx:p-6">/, "/aide: each role is the kit card");
   assert.match(`${help} vx:border-t-(length:--vx-border-heavy-w)`, /--vx-border-heavy-w/, "mutant: a heavy utility is seen");
   ok("remaining pages: no heavy rule on the frames; roles / price / figure are cards on tokens; side note + no-data note inset; period pills; /aide roles on the kit card");
+}
+
+// ── 5. the calls period pills: selected not by colour alone, 44 px tall ──────
+{
+  for (const l of VOX_LOCALES) {
+    const html = voxList(l, [item()]);
+    const nav = html.match(/<nav class="vx-calls__period"[\s\S]*?<\/nav>/)?.[0] ?? "";
+    const links = nav.match(/<a [^>]*>/g) ?? [];
+    assert.equal(links.length, 3, `${l}: three period pills`);
+    const current = links.filter((a) => /aria-current="page"/.test(a));
+    assert.equal(current.length, 1, `${l}: exactly one selected pill`);
+    assert.match(current[0], /\?jours=30"/, `${l}: the selected pill is the current period (30 days)`);
+    // Mutant: no aria on the selected pill → nothing is named selected.
+    assert.equal((nav.replace(/ aria-current="page"/g, "").match(/aria-current="page"/g) ?? []).length, 0, `${l}: mutant: a missing aria-current is seen`);
+  }
+  const on = first(css, '.vx-calls__period a[aria-current="page"]');
+  const glyph = first(css, '.vx-calls__period a[aria-current="page"]::before');
+  const cues = (sel: string, before: string): string[] => {
+    const out: string[] = [];
+    if (!/box-shadow: var\(--vx-ring-mark\) var\(--vx-on-signal\);/.test(sel)) out.push("no inset ring");
+    if (!/font-weight: var\(--vx-weight-semibold\);/.test(sel)) out.push("no weight");
+    if (!/content: "\\2713" \/ "";/.test(before)) out.push("no check glyph (with empty alt text)");
+    return out;
+  };
+  assert.deepEqual(cues(on, glyph), [], "the selected pill: ring + weight + check");
+  assert.ok(cues(on.replace(/box-shadow:[^;]*;/, ""), glyph.replace(/content:[^;]*;/, "")).length >= 2, "mutant: a colour-only selected state is seen");
+  const root = tokenBlock(css, ":root");
+  assert.ok(contrast(root["--vx-on-signal"], root["--vx-signal"]) >= 4.5, "ink on yellow: AA");
+  assert.ok(contrast(root["--vx-on-signal"], root["--vx-surface-raised"]) >= 3, "the ink edge on white: ≥ 3:1");
+  // 44 px tap height: the kit's hit token, never lowered by the selected state.
+  const pill = first(css, ".vx-calls__period a");
+  assert.match(pill, /min-height: var\(--vx-hit\);/, "the pill: min-height = the hit token");
+  assert.equal(parseFloat(root["--vx-hit"]), 44, "the hit token is 44 px");
+  assert.doesNotMatch(on, /min-height|height:|padding-block/, "the selected state keeps the tap height");
+  ok("calls period pills: one aria-current=\"page\" (fr + en); selected = ring + semibold + check (not colour alone); 44 px tap height; mutants seen");
 }
 
 console.log(`vox-pages-visual: all assertions passed (${passed} groups)`);

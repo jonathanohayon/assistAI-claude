@@ -2594,10 +2594,20 @@
     font-weight: var(--vx-weight-medium);
     text-decoration: none;
   }
+  /* the selected period: the kit's SELECTED state (as the choice rows and the
+     try chips): a yellow fill, ink text, an ink edge doubled by an inset ink
+     ring, semibold, and a check glyph before the label (decorative: empty alt
+     text; aria-current="page" names the state). Never colour alone. */
   .vx-calls__period a[aria-current="page"] {
-    background: var(--vx-accent);
-    color: var(--vx-on-accent);
+    gap: var(--vx-space-1);
+    background: var(--vx-signal);
+    color: var(--vx-on-signal);
+    border-color: var(--vx-on-signal);
+    box-shadow: var(--vx-ring-mark) var(--vx-on-signal);
     font-weight: var(--vx-weight-semibold);
+  }
+  .vx-calls__period a[aria-current="page"]::before {
+    content: "\2713" / "";
   }
   .vx-calls__figure {
     overflow-wrap: anywhere;
