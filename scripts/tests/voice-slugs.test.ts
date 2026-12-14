@@ -22,6 +22,7 @@ import {
   browserVoice,
   byDisplayOrder,
   catalogueIdForSlug,
+  failuresForBrowser,
   catalogueIdOfStored,
   outboundVoiceFromWire,
   sampleStoreKeyForSlug,
@@ -227,6 +228,28 @@ assert.equal(outboundVoiceFromWire("nobody"), null);
   // Presence control: from a server module the same walker DOES reach them.
   const server = graph(["lib/voice/connector-voice-save.ts"]);
   assert.ok(server.has("lib/voice/voice-slugs.ts") && server.has("lib/voice/stored-voice-names.ts"), "presence: the walker sees a real import chain");
+}
+
+// The admin's sample-failure line (VP): the SERVER sends OUR name; « Voix personnalisée » only for a value no catalogue voice matches.
+{
+  const f = (voiceId: string) => ({ voiceId, style: "warm", language: "fr", error: "mock render error" });
+  const out = failuresForBrowser([f("cedar"), f("voice-206"), f("retired-mock-voice")]);
+  assert.deepEqual(out.map((x) => [x.voiceId, x.label]), [["noam", "Noam"], ["mila", "Mila"], ["unnamed", null]]);
+  const problem = (rows: { voiceId: string; label: string | null }[]) => {
+    const body = JSON.stringify(rows);
+    return /voice-\d{3}|"(?:marin|cedar|coral|ballad|sage|ash|retired-mock-voice)"/.test(body) ? `a store key in the browser body: ${body}` : null;
+  };
+  assert.equal(problem(out), null, "no store key reaches the browser");
+  // Mutants: a pass-through label (the key itself) and a pass-through voiceId → RED.
+  assert.ok(problem(out.map((x, i) => (i === 0 ? { ...x, label: "cedar" } : x))), "RED: the key as the label");
+  assert.ok(problem(out.map((x, i) => (i === 0 ? { ...x, voiceId: "cedar" } : x))), "RED: the key as the id");
+  assert.notEqual(failuresForBrowser([f("retired-mock-voice")])[0].label, "Noam", "an unmapped value never borrows a name");
+  // The route sends THESE, and the line shows the server's label, else the copy « Voix personnalisée ».
+  const route = readFileSync(path.resolve(__dirname, "..", "..", "app/api/admin/voice-samples/generate/route.ts"), "utf8");
+  assert.equal((route.match(/NextResponse\.json\(forBrowser\(await generateMissing(?:Engine)?Samples\(/g) ?? []).length, 2, "both engine paths go through failuresForBrowser");
+  const admin = readFileSync(path.resolve(__dirname, "..", "..", "components/bricks/voice/VoiceAdminFields.tsx"), "utf8");
+  assert.match(admin, /<span data-sample-failure-voice>\{f\.label \?\? tVoices\("custom"\)\}<\/span>/, "the line: the server's label, else « Voix personnalisée »");
+  assert.doesNotMatch(admin, /voiceLabel\(f\.voiceId\)|useVoiceLabel/, "mutant: no client-side labelling of a key");
 }
 
 console.log("ALL VOICE-SLUGS TESTS PASSED");

@@ -69,7 +69,7 @@ async function main() {
         for (const k of batch) {
           const id = keyOf(k);
           if (alwaysFail.has(id) || failOnce.delete(id)) {
-            body.failed.push({ ...k, error: "mock render error" });
+            body.failed.push({ ...k, label: null, error: "mock render error" });
             body.remaining++;
           } else {
             have.add(id);

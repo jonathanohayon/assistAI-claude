@@ -112,3 +112,20 @@ export function browserOutboundAgent<T extends { voice?: unknown; voiceConfig?: 
   const voice = typeof agent.voice === "string" ? (slugForVoice(agent.voice) ?? agent.voice) : agent.voice;
   return { ...agent, voice, ...("voiceConfig" in agent ? { voiceConfig: browserVoice(agent.voiceConfig) } : {}) };
 }
+
+/** A failed sample as the admin's browser gets it: the voice by slug + OUR name (null = no catalogue voice), never the store key. */
+export type BrowserSampleFailure = { voiceId: string; label: string | null; style: string; language: string; error: string };
+
+/**
+ * The generate route's failures for the browser (VP, #666): each stored key (an
+ * OpenAI voice name, or our id) → its slug and OUR name (« Noam »); a key that
+ * maps to no catalogue voice → UNNAMED_SLUG and label null (the screen then
+ * reads « Voix personnalisée »). Built HERE, on the server: the client never
+ * holds a store key nor the map.
+ */
+export function failuresForBrowser(failed: ReadonlyArray<{ voiceId: string; style: string; language: string; error: string }>): BrowserSampleFailure[] {
+  return failed.map((f) => {
+    const id = catalogueIdOfStored(f.voiceId);
+    return { voiceId: id ? voiceSlug(id) : UNNAMED_SLUG, label: id ? voiceName(id) : null, style: f.style, language: f.language, error: f.error };
+  });
+}

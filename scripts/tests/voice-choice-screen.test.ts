@@ -95,6 +95,8 @@ const choice: ServedVoiceChoice = {
   assert.deepEqual(SAMPLE_TOTALS, { openai: defaultEngineSamplePlan(T, ANY_MODEL).length, gemini: engineSamplePlan("gemini", T).length, xai: engineSamplePlan("xai", T).length });
   for (const e of ["gemini", "xai"] as const) for (const k of engineSamplePlan(e, T)) assert.equal(sampleEngineOf(k.voiceId), e);
   for (const k of defaultEngineSamplePlan(T, ANY_MODEL)) assert.equal(sampleEngineOf(k.voiceId), "openai");
+  // The listed samples name a voice by SLUG (#666): the block is read through the name map.
+  assert.deepEqual(["liat", "alma", "ella", "unnamed"].map(sampleEngineOf), ["openai", "gemini", "xai", "openai"]);
   const src = read("components/bricks/voice/VoiceAdminFields.tsx");
   assert.match(src, /engine === "openai" \? "" : `&engine=\$\{engine\}`/, "OpenAI = the endpoint's default");
   assert.match(src, /order\.map\(\(e\) => \(\s*<GenerateSamples key=\{e\} engine=\{e\}/, "one button per engine");

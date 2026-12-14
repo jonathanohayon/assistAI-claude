@@ -90,7 +90,8 @@ import {
   type Locale,
   type Width,
 } from "./helpers";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
+import { failuresForBrowser } from "../../../lib/voice/voice-slugs";
 import path from "node:path";
 
 import type { BrowserContext, Locator, Page } from "playwright-core";
@@ -750,6 +751,8 @@ void runSuite(async () => {
     // ── 6. --captures only: the #666 slug proof (reception + outbound), with writes ──
     await voiceSlugProof();
     timing("tile-open · 6. #666 voice slug proof (--captures only)");
+    await adminSampleFailureCapture();
+    timing("tile-open · 6b. #666 admin sample-failure line (--captures only)");
   }
 
   // The ONE final verdict: every recorded failure, listed.
@@ -1143,5 +1146,49 @@ async function voiceSlugProof(): Promise<void> {
     // The restore itself is checked: byte-for-byte what was read.
     assert.equal(readReception(), receptionBefore, "#666: the reception columns restored exactly");
     assert.equal(readOutbound(), outboundBefore, "#666: the outbound agent restored exactly");
+  }
+}
+
+// ── 6b. #666: the admin's sample-failure line names the voice by OUR name (--captures only, fr 1280) ──
+// VP: the SERVER builds the label (lib/voice/voice-slugs.ts failuresForBrowser, called by
+// POST /api/admin/voice-samples/generate). A failure is never stored (only the generate answer
+// carries it), and a real run needs a provider key: the generate answer is routed IN-PAGE to a
+// mock whose body IS failuresForBrowser's output for a known OpenAI store key (« cedar » → « Noam »)
+// and an unmapped one (→ « Voix personnalisée »). Mock data only, nothing reaches a provider. The
+// admin's view of ACCOUNTS["tile-open"][1] with its developer mode on (read before, restored exactly).
+async function adminSampleFailureCapture(): Promise<void> {
+  const L = locale("fr");
+  const fr = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "..", "messages/fr.json"), "utf8")) as { AdminVoiceProfile: { samplesGenerate: string }; Voices: { custom: string } };
+  const email = accountEmail(ACCOUNTS["tile-open"][1]);
+  const devBefore = psql("select developer_mode::text from users where email = :'email';", { email });
+  const tenantId = psql("select id from users where email = :'email';", { email });
+  const failed = failuresForBrowser([
+    { voiceId: "cedar", style: "warm", language: "fr", error: "mock render error" },
+    { voiceId: "retired-mock-voice", style: "warm", language: "fr", error: "mock render error" },
+  ]);
+  const engines = Object.fromEntries(["openai", "gemini", "xai"].map((e) => [e, { keySet: true, env: "MOCK_KEY", ready: 0, total: 72, orphaned: 0, unrenderable: [], stale: 0 }]));
+  const admin = await newSession("fr", 1280);
+  try {
+    psql("update users set developer_mode = true where email = :'email';", { email });
+    await admin.page.route("**/api/voice/samples", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ samples: [], admin: { engines } }) }));
+    await admin.page.route("**/api/admin/voice-samples/generate**", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generated: 0, failed, remaining: failed.length }) }),
+    );
+    await signIn(admin.page, "fr", ACCOUNTS.admin[0]);
+    await admin.page.goto(`${BASE()}/admin/users/${tenantId}/my-agent?tile=voice`);
+    await admin.page.locator('[data-tile-panel="voice"]').waitFor();
+    await networkQuiet(admin.page, "#666 admin voice tile");
+    await admin.page.getByRole("button", { name: L.BR.developerSettings, exact: true }).first().click();
+    await admin.page.getByRole("button", { name: fr.AdminVoiceProfile.samplesGenerate, exact: true }).first().click();
+    const voices = admin.page.locator("[data-sample-failure-voice]");
+    await until("#666 admin: the failure line", voices.first().waitFor());
+    const shown = await voices.allTextContents();
+    assert.deepEqual(shown, ["Noam", fr.Voices.custom], `#666 admin: the server's label, « ${fr.Voices.custom} » only for an unmapped value (${shown.join(", ")})`);
+    await voiceCloseUp(admin.page, "vp1280-fr-666-admin-sample-failure", async () => voices.first().locator("xpath=ancestor::ul[1]"));
+    ok(`#666 admin fr 1280: the sample-failure line reads « ${shown.join(" », « ")} » (server-built labels)`);
+  } finally {
+    await admin.context.close();
+    psql("update users set developer_mode = :'v'::boolean where email = :'email';", { email, v: devBefore });
+    assert.equal(psql("select developer_mode::text from users where email = :'email';", { email }), devBefore, "#666: developer mode restored exactly");
   }
 }
