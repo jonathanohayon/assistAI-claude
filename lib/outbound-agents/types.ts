@@ -1,5 +1,8 @@
 // DTOs partagés entre les composants client (workspace Appels sortants) et les
-// routes API des agents sortants réutilisables. CLIENT-SAFE.
+// routes API des agents sortants réutilisables. CLIENT-SAFE. The voice travels
+// as its SLUG (« liat », issue #666): the routes map it to the stored OpenAI
+// voice name and back (lib/voice/voice-slugs.ts).
+import { DEFAULT_VOICE_SLUG } from "@/lib/voice/public";
 
 export type AgentNotifications = { whatsapp?: string; email?: string };
 export type AgentChannels = { phone?: boolean; whatsappVoice?: boolean };
@@ -54,7 +57,7 @@ export function emptyAgentDraft(language: string, name = ""): OutboundAgentDraft
   return {
     name,
     agentName: "Sarah",
-    voice: "marin",
+    voice: DEFAULT_VOICE_SLUG,
     language: language || "fr",
     instructions: "",
     greeting: "",

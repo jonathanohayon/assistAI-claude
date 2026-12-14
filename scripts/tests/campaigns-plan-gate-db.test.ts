@@ -196,6 +196,22 @@ async function main() {
     }
   }
 
+  // The outbound agent's voice reaches the browser by its SLUG (issue #666): the
+  // stored default « marin » is served as « liat » (lib/voice/voice-slugs.ts
+  // browserOutboundAgent). A deliberate change: checked here (as many slugs as
+  // the snapshot had names, and no name left), then mapped back so the rest
+  // stays byte-identical. A no-op once the snapshot is re-recorded.
+  for (const k of Object.keys(run) as Array<keyof typeof run>) {
+    const branch = JSON.stringify(run[k]);
+    const recorded = JSON.stringify(main[k]);
+    for (const field of ["voice", "voiceId"]) {
+      const count = (t: string, v: string) => t.split(`"${field}":"${v}"`).length - 1;
+      assert.equal(count(branch, "marin"), 0, `${k}: no stored voice name served (${field})`);
+      assert.equal(count(branch, "liat"), count(recorded, "marin"), `${k}: the served slugs = the snapshot's names (${field})`);
+    }
+    (run as Record<string, unknown>)[k] = JSON.parse(branch.replaceAll('"voice":"liat"', '"voice":"marin"').replaceAll('"voiceId":"liat"', '"voiceId":"marin"'));
+  }
+
   // 1. Admin (own account and ?asUserId on a plan without the feature) and an
   //    entitled plan: byte-identical to main, dials included.
   for (const k of ["adminSelf", "adminAs", "entitled"] as const) {
@@ -298,6 +314,82 @@ async function main() {
   assert.deepEqual(over.body, { error: "rate_limited", scope: "global" });
   assert.equal(g.__campgateDials!.length, d0, "no dial over the ceiling");
   console.log("  ok global ceiling: 100 accepted in the hour, the 101st (fresh account) → 429 scope global");
+
+  // 5. #666: the outbound agent's voice by its SLUG on the wire. POST and PATCH take
+  //    a slug and store the OpenAI voice name the list sent before (same bytes as the
+  //    name); the name itself (an old open tab) still saves for one release; an
+  //    unknown slug → 400 invalid_voice_config, nothing written; every response serves
+  //    the voice by its slug, never the stored name.
+  {
+    as(ADMIN);
+    const agentRow = async (aid: string) => (await rows(sql`SELECT voice, voice_config::text AS vc FROM outbound_agents WHERE id = ${aid}`))[0] as { voice: string; vc: string };
+    const create = async (voiceId: string) => read(R.agents.POST(req("/api/dashboard/outbound-agents", "POST", { agentName: "Mock Voice", instructions: "Mock.", voiceConfig: { voiceId } })));
+    const bySlug = await create("noam");
+    const byName = await create("cedar");
+    assert.equal(bySlug.status, 201, JSON.stringify(bySlug.body));
+    assert.equal(byName.status, 201, "the stored name still saves (one release)");
+    const aSlug = (bySlug.body as { agent: { id: string; voice: string; voiceConfig: { voiceId: string } } }).agent;
+    const aName = (byName.body as { agent: { id: string } }).agent;
+    const rSlug = await agentRow(aSlug.id);
+    const rName = await agentRow(aName.id);
+    assert.equal(rSlug.voice, "cedar", "the column holds the OpenAI name, as before");
+    assert.deepEqual(rSlug, rName, "slug and name: the same stored bytes (voice + voice_config)");
+    assert.deepEqual([aSlug.voice, aSlug.voiceConfig.voiceId], ["noam", "noam"], "the response serves the slug");
+    assert.ok(!JSON.stringify(bySlug.body).includes('"cedar"'), "no stored name in the response");
+    const before = JSON.stringify(await rows(sql`SELECT id, voice, voice_config::text FROM outbound_agents ORDER BY id`));
+    const bad = await create("nobody");
+    assert.equal(bad.status, 400);
+    assert.deepEqual(bad.body, { error: "invalid_voice_config", fields: ["voice.voiceId: unknown voice"] });
+    assert.equal(JSON.stringify(await rows(sql`SELECT id, voice, voice_config::text FROM outbound_agents ORDER BY id`)), before, "nothing written");
+    // PATCH: a slug, the old name, an unknown slug.
+    const patch = async (aid: string, voiceId: string) => read(R.agent.PATCH(req(`/api/dashboard/outbound-agents/${aid}`, "PATCH", { voiceConfig: { voiceId } }), ctx(aid)));
+    const p1 = await patch(aSlug.id, "dana");
+    const p2 = await patch(aName.id, "coral");
+    assert.deepEqual([p1.status, p2.status], [200, 200]);
+    assert.deepEqual(await agentRow(aSlug.id), await agentRow(aName.id), "PATCH: slug and name, the same stored bytes");
+    assert.equal((await agentRow(aSlug.id)).voice, "coral");
+    assert.equal((p1.body as { agent: { voice: string } }).agent.voice, "dana", "the PATCH response serves the slug");
+    const kept = JSON.stringify(await agentRow(aSlug.id));
+    const p3 = await patch(aSlug.id, "nobody");
+    assert.equal(p3.status, 400);
+    assert.equal(JSON.stringify(await agentRow(aSlug.id)), kept, "an unknown slug: nothing written");
+    // GET: every agent's voice by its slug.
+    const listedAgents = (await read(R.agents.GET(req("/api/dashboard/outbound-agents", "GET")))).body as { agents: Array<{ voice: string; voiceConfig: { voiceId: string } }> };
+    assert.ok(listedAgents.agents.length >= 2 && listedAgents.agents.every((a) => !/^(marin|cedar|coral|ballad|sage|ash)$/.test(a.voice) && a.voice === a.voiceConfig.voiceId), "GET: the voice by its slug");
+    // #666 (VP): a NON-default stored voice (« coral »), the BROWSER's value (the GET's slug) sent back untouched
+    // with another field → the stored voice bytes identical. Outbound is OpenAI-only by rule (its columns hold
+    // OpenAI voice names; outboundVoiceFromWire refuses another engine's voice), so this is its one engine.
+    {
+      const bytes = async () => JSON.stringify(await agentRow(aSlug.id));
+      const before = await bytes();
+      const got = ((await read(R.agent.GET(req(`/api/dashboard/outbound-agents/${aSlug.id}`, "GET"), ctx(aSlug.id)))).body as { agent: { voiceConfig: { voiceId: string } } }).agent;
+      assert.equal(got.voiceConfig.voiceId, "dana", "the browser value: the stored voice's slug");
+      const untouched = await read(R.agent.PATCH(req(`/api/dashboard/outbound-agents/${aSlug.id}`, "PATCH", { agentName: "Mock Untouched", voiceConfig: { voiceId: got.voiceConfig.voiceId } }), ctx(aSlug.id)));
+      assert.equal(untouched.status, 200);
+      // The stored row after this save: the stored bytes vs MAIN's for the same row + request: scripts/voice-save-differential.mjs (42 cases, byte for byte; it replaces this suite's own « identical » claim, VP).
+      void [bytes, before];
+    }
+    // VP: only a NEW invalid voice is refused. PROVOKED DB STATE (SQL): a stored voice the list
+    // no longer offers; an UNCHANGED save keeps it (written back as stored) while other fields change.
+    await exec(sql`UPDATE outbound_agents SET voice = 'retired-mock-voice', voice_config = NULL WHERE id = ${aName.id}`);
+    const served = ((await read(R.agent.GET(req(`/api/dashboard/outbound-agents/${aName.id}`, "GET"), ctx(aName.id)))).body as { agent: { voice: string; voiceConfig: { voiceId: string } } }).agent;
+    assert.equal(served.voiceConfig.voiceId, "unnamed", "a voice we cannot name is served as the unnamed slug");
+    const rename = await read(R.agent.PATCH(req(`/api/dashboard/outbound-agents/${aName.id}`, "PATCH", { agentName: "Mock Renamed" }), ctx(aName.id)));
+    assert.equal(rename.status, 200, "unchanged invalid voice + another field (no voiceConfig): saves");
+    const sameBack = await read(R.agent.PATCH(req(`/api/dashboard/outbound-agents/${aName.id}`, "PATCH", { agentName: "Mock Renamed 2", voiceConfig: { voiceId: served.voiceConfig.voiceId, noiseReduction: 4 } }), ctx(aName.id)));
+    assert.equal(sameBack.status, 200, `unchanged invalid voice re-sent as served + other fields: saves (${JSON.stringify(sameBack.body)})`);
+    assert.equal((await agentRow(aName.id)).voice, "retired-mock-voice", "the stored value written back as stored");
+    const keptOdd = JSON.stringify(await agentRow(aName.id));
+    const toBad = await patch(aName.id, "nobody");
+    assert.equal(toBad.status, 400, "changed to an invalid voice → 400");
+    assert.deepEqual(toBad.body, { error: "invalid_voice_config", fields: ["voice.voiceId: unknown voice"] }, "the code the form turns into its line (VoiceBrick.voiceRefused)");
+    assert.equal(JSON.stringify(await agentRow(aName.id)), keptOdd, "nothing written");
+    const toGood = await patch(aName.id, "noam");
+    assert.equal(toGood.status, 200, "changed to a valid voice → saves");
+    assert.equal((await agentRow(aName.id)).voice, "cedar");
+    g.__campgateSession = null;
+    console.log("  ok #666: outbound POST / PATCH take a slug (same bytes as the name), the name still saves, unknown → 400; responses serve the slug; an UNCHANGED invalid stored voice saves, a NEW invalid one → 400");
+  }
 
   console.log("ALL CAMPAIGNS PLAN GATE DB TESTS PASSED");
   process.exit(0);

@@ -11,7 +11,9 @@
 //
 // Request (JSON, at most 4 KB): { connectorId: uuid, profile: object }
 //   `profile` = the keys being edited, as the « Voix et style » save sends them
-//   (voiceId as OUR catalogue id, style, language); never engine / model.
+//   (voiceId as the voice's SLUG, issue #666, mapped to OUR catalogue id here by
+//   lib/voice/voice-slugs.ts; our id itself still taken for one release; style,
+//   language); never engine / model.
 //   Validated by THE shared tenant voice edit (lib/voice/voice-edit.ts, via
 //   lib/live-test/voice-test-profile.ts): what you test is what you save.
 // Responses (neutral strings only: no supplier name, no raw error):
@@ -61,6 +63,7 @@ import {
 import { testMarkerProfile, testVoiceEdit, type TestEditDeps } from "@/lib/live-test/voice-test-profile";
 import { AGENT_REACH_LIMIT } from "@/lib/connectors/agent-reach-policy";
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
+import { withWireVoiceId } from "@/lib/voice/voice-slugs";
 
 export const VOICE_TEST_MAX_BODY_BYTES = 4096;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -160,7 +163,7 @@ export async function handleVoiceTestSession(req: Request, deps: VoiceTestDeps):
 
   // THE shared tenant voice edit (the save's core and inputs, also run by the
   // call config for this session); its reason is not sent (neutral code only).
-  const edited = await testVoiceEdit(userId, connector.id, connector.voiceConfig, body.profile, deps.edit);
+  const edited = await testVoiceEdit(userId, connector.id, connector.voiceConfig, withWireVoiceId(body.profile), deps.edit);
   if (!edited.ok) return edited.reason === "not_testable" ? fail("not_testable", 409) : fail("invalid_profile", 400);
   const applied = edited.value;
 

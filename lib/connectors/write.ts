@@ -43,6 +43,7 @@ import { newResourceRefused } from "@/lib/sites-live";
 import { DEFAULT_VOICE, type Voice } from "@/lib/voice/contract";
 import { readStoredVoice, storedVoiceRow, type StoredVoiceRow, type VoiceV2 } from "@/lib/voice/read";
 import { voiceSpeakableLive } from "@/lib/voice/catalogue";
+import { withWireVoiceId } from "@/lib/voice/voice-slugs";
 import { resolveVoiceChoice } from "@/lib/voice/choice";
 import { planVoiceWrite, v1WriteOverStored, VOICE_V2_STORED_ERROR } from "@/lib/voice/store";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
@@ -481,7 +482,11 @@ export async function createConnector(a: ConnectorActor, input: ConnectorCreate,
 
       if (legacy) converted = { id: await insertLegacy(tx, a.userId, legacy.row), phoneNumberId: legacy.row.phoneNumberId };
       const engineOfAccount = await accountEngine(tx, a.userId);
-      const step = input.voiceConfig === undefined ? null : voiceStep(null, input.voiceConfig, a.sessionIsAdmin, undefined, engineOfAccount);
+      // #666: voiceConfig.voiceId arrives as the voice's SLUG: our catalogue id from here on, exactly
+      // what the picker sent before (lib/voice/voice-slugs.ts; our id itself still taken for one
+      // release; an unknown slug stays as sent and is refused below, 400 invalid_voice_config).
+      const wireVoice = withWireVoiceId(input.voiceConfig);
+      const step = wireVoice === undefined ? null : voiceStep(null, wireVoice, a.sessionIsAdmin, undefined, engineOfAccount);
       // A create has no stored voice: never KEEP_STORED.
       const voice = !step || step.store === KEEP_STORED ? null : step.store;
       await refusePinnedEngineLanguage(tx, a.userId, null, voice);
@@ -589,7 +594,9 @@ export async function patchConnector(a: ConnectorActor, id: string, patch: Conne
       if (patch.voiceConfig !== undefined) {
         const voiceRow = storedVoiceRow("connector", row, { userId: a.userId });
         const engineOfAccount = await accountEngine(tx, a.userId);
-        const step = voiceStep(row!.voiceConfig, patch.voiceConfig, a.sessionIsAdmin, voiceRow, engineOfAccount);
+        // #666: the voice by its slug, as createConnector.
+        const wireVoice = withWireVoiceId(patch.voiceConfig);
+        const step = voiceStep(row!.voiceConfig, wireVoice, a.sessionIsAdmin, voiceRow, engineOfAccount);
         const voice = step.store;
         if (voice !== KEEP_STORED) {
           await refusePinnedEngineLanguage(tx, a.userId, row!.voiceConfig, voice, voiceRow);

@@ -21,7 +21,8 @@
 import type { EngineLanguages } from "@/lib/engine-languages";
 import { catalogueVoice } from "@/lib/voice/catalogue";
 import { engineSampleLanguages, engineSamplePlan } from "@/lib/voice/engine-samples";
-import { defaultEngineSamplePlan, sampleAllowed } from "@/lib/voice/sample-plans";
+import { defaultEngineSamplePlan } from "@/lib/voice/default-sample-plan";
+import { sampleAllowed } from "@/lib/voice/sample-plans";
 import { sampleRenderModel } from "@/lib/voice/sample-model";
 import type { SampleKey, SampleLanguage } from "@/lib/voice/samples";
 

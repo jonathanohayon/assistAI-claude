@@ -12,7 +12,7 @@
 // storedMismatch.served: scripts/tenant-bundle-match.mjs admits them for
 // components/vox/EngineSelect.tsx (its root carries data-vx-engine-select) and
 // those field paths only.
-import type { BrowserVoiceView, EngineChoiceView, EngineOptionView, VoiceLanguageEntry } from "@/lib/voice/connector-voice-view";
+import type { BrowserLanguageEntry, BrowserVoiceView, EngineChoiceView, EngineOptionView } from "@/lib/voice/connector-voice-view";
 import type { ServedDisplay } from "@/lib/voice/engine-choice";
 
 /** Opaque: one engine + model ("o" + 12 hex). */
@@ -25,7 +25,7 @@ export type EngineName = ServedDisplay;
 export type EngineOption = EngineOptionView;
 export type EngineChoice = EngineChoiceView;
 /** One language entry of an option (its `served` is set under byOption). */
-export type OptionLanguageEntry = VoiceLanguageEntry;
+export type OptionLanguageEntry = BrowserLanguageEntry;
 export type ByOption = NonNullable<BrowserVoiceView["byOption"]>;
 
 /** What an engine name reads as: « {supplier} · {name} {version} », or `raw` as is when unknown. */

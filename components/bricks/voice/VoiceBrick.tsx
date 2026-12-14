@@ -28,12 +28,10 @@ import { useVoiceSample } from "./use-voice-samples";
 import { markSampleMissing } from "./voice-samples-store";
 import { AdminBadge } from "@/app/[locale]/dashboard/config/shared-ui";
 import { useVoiceLabel } from "@/lib/use-voice-label";
-import { voiceCatalogueId } from "@/lib/voice/reception-voice-label";
 import { voiceSlug } from "@/lib/voice/voice-label";
 import {
   STYLE_SELECTOR_TENANT_VISIBLE,
-  VOICE_GENDER,
-  VOICE_IDS,
+  VOICE_SLUGS,
   VOICE_PACES as PACES,
   VOICE_STYLES,
   mergeClientVoice,
@@ -55,6 +53,7 @@ import {
   paceFill,
   paceNotch,
   paceResettable,
+  genderOf,
   pickerVoices,
   screenToPatience,
   selectedChoice,
@@ -90,7 +89,7 @@ export interface VoiceBrickProps {
   isAdmin: boolean;
   /** Admin acting on a tenant: that tenant's developer mode. */
   asUserId?: string | null;
-  /** Voices offered (default: all). */
+  /** Voices offered, by slug (default: all). */
   availableVoices?: readonly string[];
   /**
    * A quiet link to the screen's Live Test panel, for layouts where it isn't
@@ -130,7 +129,7 @@ export function VoiceBrick({
   onChange,
   isAdmin,
   asUserId,
-  availableVoices = VOICE_IDS,
+  availableVoices = VOICE_SLUGS,
   liveTestLink,
   sampleUrl,
   primaryLanguage,
@@ -158,11 +157,12 @@ export function VoiceBrick({
 
   const styleVisible = isAdmin || STYLE_SELECTOR_TENANT_VISIBLE;
 
-  // Choice mode: the voice name as served, to send back when the customer
+  // Choice mode: the voice as served (its slug), to send back when the customer
   // re-picks the voice the calls already use (no change, nothing to save).
+  // The page knows every voice by its slug (#666); the server maps it back.
   const servedName = useRef(value.voiceId);
   useEffect(() => {
-    if (choice && !choice.options.some((o) => o.id === value.voiceId)) servedName.current = value.voiceId;
+    if (choice && !choice.options.some((o) => voiceSlug(o.id) === value.voiceId)) servedName.current = value.voiceId;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when a new choice is served
   }, [choice]);
   const chosen = choice ? selectedChoice(choice, value.voiceId) : null;
@@ -179,7 +179,7 @@ export function VoiceBrick({
         <ChoicePicker
           choice={choice}
           value={chosen}
-          onPick={(id) => apply({ voiceId: id === choice.current ? servedName.current : id })}
+          onPick={(id) => apply({ voiceId: id === choice.current ? servedName.current : voiceSlug(id) })}
         />
       ) : (
         <VoicePicker
@@ -305,7 +305,7 @@ interface PickerItem {
   sub: string;
 }
 
-/** Today's list (outbound agents, previews): voices by name. */
+/** Today's list (outbound agents, previews): voices by slug, each shown by its name. */
 function VoicePicker({
   value,
   available,
@@ -319,7 +319,7 @@ function VoicePicker({
   const voiceLabel = useVoiceLabel();
   const item = (v: string): PickerItem => {
     const desc = t.has(`desc.${v}`) ? t(`desc.${v}`) : null;
-    return { id: v, slug: voiceSlug(voiceCatalogueId(v)), gender: VOICE_GENDER[v] === "m" ? "m" : "f", title: desc ?? voiceLabel(v), sub: voiceLabel(v) };
+    return { id: v, slug: v, gender: genderOf(v), title: desc ?? voiceLabel(v), sub: voiceLabel(v) };
   };
   return (
     <PickerGrid

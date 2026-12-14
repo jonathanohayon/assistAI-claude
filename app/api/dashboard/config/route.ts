@@ -8,6 +8,7 @@ import { agentConfigs, users } from "@/lib/db/schema";
 import { warmGreetingAudioForUser } from "@/lib/greeting-warm";
 import { inboundLegacyVoiceUpdates, inboundVoiceConfigUpdates } from "@/lib/voice/route-writes";
 import { currentInboundVoice, voiceForViewer } from "@/lib/voice/store";
+import { browserVoice } from "@/lib/voice/voice-slugs";
 import { currentInboundPersona, inboundPersonaAfterLegacy, inboundPersonaUpdates } from "@/lib/persona/store";
 import { sheetAfterBusinessWrite } from "@/lib/knowledge/store";
 import { planConfigBusinessWrite } from "@/lib/locations-cap";
@@ -54,7 +55,7 @@ export async function GET(req: Request) {
   return NextResponse.json({
     // N1: the confirmation record is never returned (N2 adds its own view).
     ...withoutContactConfirmations(withoutToolsStore(config)),
-    voiceConfig: voiceForViewer(currentInboundVoice(row.config.voiceConfig, row.config), row.role === "admin"),
+    voiceConfig: browserVoice(voiceForViewer(currentInboundVoice(row.config.voiceConfig, row.config), row.role === "admin")),
     // V8b: the voice choice as OUR ids for the engine the calls run on (the
     // account's, or the language fallback's; no engine name, no engine voice
     // name) — what the picker sends back as voiceId.
@@ -345,7 +346,7 @@ export async function PUT(req: NextRequest) {
 
   return NextResponse.json({
     ...withoutContactConfirmations(withoutToolsStore(updated)),
-    voiceConfig: voiceForViewer(currentInboundVoice(updated.voiceConfig, updated), isAdmin),
+    voiceConfig: browserVoice(voiceForViewer(currentInboundVoice(updated.voiceConfig, updated), isAdmin)),
     // V8c: recomputed after the write — which of OUR ids is now selected.
     voiceChoice: await voiceChoiceFor(updated, isAdmin),
     personaConfig: currentInboundPersona(updated.personaConfig, updated),

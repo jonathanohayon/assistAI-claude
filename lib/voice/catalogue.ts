@@ -24,7 +24,8 @@
 
 import { PROVIDERS } from "@/lib/realtime";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
-import { VOICE_GENDER, VOICE_IDS, type VoiceGender } from "@/lib/voice/public";
+import { VOICE_GENDER, VOICE_IDS } from "@/lib/voice/stored-voice-names";
+import type { VoiceGender } from "@/lib/voice/public";
 // The engines' real voice names: ONE list, also read by the built-output scan
 // (scripts/tenant-bundle-match.mjs). Server / admin only, like this file.
 import SUPPLIER_VOICES from "@/lib/voice/supplier-voices.json";
@@ -48,7 +49,7 @@ export interface CatalogueVoice {
   available: boolean;
 }
 
-/** The OpenAI block's order: VOICE_GENDER's (the ONE list; lib/voice/reception-voice-label.ts legacyVoiceCatalogueId reads the same). */
+/** The OpenAI block's order: VOICE_GENDER's (the ONE list; lib/voice/stored-voice-names.ts legacyVoiceCatalogueId reads the same). */
 const OPENAI_ORDER = VOICE_IDS;
 /** Recommended, per gender, in rank order (aligned across engines: rank r ↔ rank r). */
 const OPENAI_REC: Record<VoiceGender, string[]> = { f: ["marin", "coral", "sage"], m: ["cedar", "ballad", "ash"] };

@@ -33,7 +33,8 @@ import { retiringOpenaiModelIds } from "@/lib/openai-retiring-models";
 import { personaFromInbound, type InboundPersonaColumns } from "@/lib/persona/adapters";
 import { personaToInboundColumns } from "@/lib/persona/columns";
 import { parsePersona } from "@/lib/persona/contract";
-import { DEFAULT_VOICE_ID, DEFAULT_VOICE_STYLE } from "@/lib/voice/public";
+import { DEFAULT_VOICE_STYLE } from "@/lib/voice/public";
+import { DEFAULT_VOICE_ID } from "@/lib/voice/stored-defaults";
 import { readStoredVoiceCore } from "@/lib/voice/read";
 import type { VoiceCounts } from "@/lib/admin/voice-counts-policy";
 

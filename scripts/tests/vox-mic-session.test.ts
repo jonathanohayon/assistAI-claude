@@ -26,6 +26,7 @@ import { DEFAULT_VOICE } from "../../lib/voice/contract";
 import { planVoiceWrite } from "../../lib/voice/store";
 import { applyConnectorVoiceEdit } from "../../lib/voice/voice-edit";
 import { WORKER_AGENT_NAME, mintVoiceTestToken } from "../../lib/live-test/mint";
+import { voiceSlug } from "../../lib/voice/voice-label";
 import {
   VOICE_TEST_ERRORS,
   VOICE_TEST_MAX_SECONDS,
@@ -312,6 +313,58 @@ async function main() {
       assert.deepEqual(result.value.v1.advanced.voiceOverrides, stored.advanced.voiceOverrides, `${engine}: the engine override the PATCH stores`);
       assert.deepEqual(w.minted[0].profile, { voiceId: id }, "our id is what is signed (re-resolved by the call config)");
     }
+  });
+
+  // #666 MERGE BLOCKER: the token's profile.voiceId is forwarded opaque by the worker to the session
+  // config; it must be OUR id (the stored form of a connector voice), never the browser's slug.
+  const signedVoiceProblem = async (token: string, want: string) => {
+    const claims = await verify(token);
+    const meta = JSON.parse(String(claims.metadata)) as { profile: { voiceId?: unknown } };
+    const dispatch = (claims.roomConfig as unknown as { agents: { metadata: string }[] }).agents.map((x) => (JSON.parse(x.metadata) as { profile: { voiceId?: unknown } }).profile.voiceId);
+    if (meta.profile.voiceId !== want) return `token profile.voiceId ${String(meta.profile.voiceId)} ≠ ${want}`;
+    if (dispatch.some((v) => v !== want)) return `dispatch profile.voiceId ${dispatch.join(",")} ≠ ${want}`;
+    return null;
+  };
+  await test("#666: a SLUG from the browser → the DECODED token (participant + dispatch) carries OUR id, never the slug; mutant RED", async () => {
+    for (const [engine, id] of [
+      ["openai", "voice-112"],
+      ["gemini", "voice-206"],
+      ["xai", "voice-322"],
+    ] as const) {
+      assert.notEqual(id, "voice-101", "a NON-default voice");
+      const slug = voiceSlug(id);
+      const w = makeWorld({ engine });
+      const r = await w.post({ connectorId: VOICE_CONN, profile: { voiceId: slug } });
+      assert.equal(r.status, 200, `${engine} ${slug}: ${r.text}`);
+      assert.equal(await signedVoiceProblem(String(r.json.token), id), null, `${engine}: the signed voice is our id`);
+      assert.ok(!JSON.stringify(w.minted).includes(`"${slug}"`), `${engine}: the slug never reaches the mint`);
+      // An unknown slug: 400, no token.
+      const bad = makeWorld({ engine });
+      const rb = await bad.post({ connectorId: VOICE_CONN, profile: { voiceId: "nobody" } });
+      assert.equal(rb.status, 400);
+      assert.equal(bad.minted.length, 0, "no token for an unknown slug");
+      // Mutant: a slug passed through to the mint → the sensor is RED.
+      const passThrough = await mintVoiceTestToken(DUMMY, { userId: TENANT, email: null, connectorId: VOICE_CONN, profile: { voiceId: slug } });
+      assert.ok(await signedVoiceProblem(passThrough.token, id), `${engine}: a pass-through slug is caught`);
+    }
+  });
+
+  await test("#666: the call config side MAPS a slug arriving in a marker (never forwarded); an unknown one → the saved voice (null); mutant: the core refuses a raw slug", async () => {
+    const core = spyCore();
+    const deps: VoiceTestCallDeps = {
+      connector: async (u, c) => (u === TENANT && c === VOICE_CONN ? { voiceConfig: DEFAULT_VOICE_V2 } : null),
+      view: async () => ({ engine: "openai", model: "mock-model" }),
+      accountVoice: async () => ACCOUNT_VOICE,
+      opened: async () => ({}),
+      edit: core.edit,
+    };
+    const got = await voiceTestVoiceSafely({ marker: { connectorId: VOICE_CONN, profile: { voiceId: "noam" } }, userId: TENANT, routedConnectorId: VOICE_CONN, deps });
+    assert.ok(got, "a slug in the marker is mapped and applied");
+    assert.deepEqual(core.calls[0].args[1], { voiceId: "voice-102" }, "the core gets OUR id, never the slug");
+    assert.equal(got.v1.voiceId, "cedar", "the call speaks that voice (its stored form)");
+    assert.equal(await voiceTestVoiceSafely({ marker: { connectorId: VOICE_CONN, profile: { voiceId: "nobody" } }, userId: TENANT, routedConnectorId: VOICE_CONN, deps }), null, "unknown → the saved voice, never a default");
+    // Mutant (no mapping): the shared core refuses a raw slug, so it could never be forwarded either.
+    assert.equal((await applyConnectorVoiceEdit(DEFAULT_VOICE_V2, { voiceId: "noam" }, "openai", "tenant", {})).ok, false, "the core refuses a raw slug");
   });
 
   await test("by ear: an admin's gate-hidden warmth / emotion are KEPT under the tenant's edit; setting them → 400", async () => {

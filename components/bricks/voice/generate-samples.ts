@@ -4,7 +4,8 @@
 
 export interface GenerateResponse {
   generated: number;
-  failed: Array<{ voiceId: string; style: string; language: string; error: string }>;
+  /** voiceId = the voice's SLUG (the listed samples' key); label = OUR name from the server, null = no catalogue voice (#666). */
+  failed: Array<{ voiceId: string; label: string | null; style: string; language: string; error: string }>;
   remaining: number;
 }
 

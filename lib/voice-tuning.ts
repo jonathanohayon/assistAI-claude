@@ -3,9 +3,10 @@
 // pour que les agents sortants se règlent EXACTEMENT comme l'agent entrant.
 // CLIENT-SAFE (pas d'I/O).
 
-// The voice-gender table lives in the Voice contract (one table only).
-// Tenant-safe source (no supplier names): use-voice-label ships to tenants.
-export { VOICE_GENDER, type VoiceGender as Gender } from "@/lib/voice/public";
+// The voice-gender table: the ONE table, server-only (lib/voice/stored-voice-names.ts,
+// issue #666). This module is imported by server code only.
+export { VOICE_GENDER } from "@/lib/voice/stored-voice-names";
+export type { VoiceGender as Gender } from "@/lib/voice/public";
 
 // UI 1-10 ↔ API. Speed 0.5..1.5 (5 = 1.0×). Temperature 0..1.5.
 export const speedFromUI = (ui: number) => 0.5 + ((ui - 1) / 9) * 1.0;

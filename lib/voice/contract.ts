@@ -34,20 +34,19 @@ export const VOICE_CONTRACT_VERSION = 1 as const;
 
 // Voices, styles and the tenant gate live in lib/voice/public.ts (tenant-safe,
 // no supplier words) and are re-exported here.
+export { DEFAULT_VOICE_ID } from "@/lib/voice/stored-defaults";
+export { VOICE_GENDER, VOICE_IDS } from "@/lib/voice/stored-voice-names";
 export {
-  DEFAULT_VOICE_ID,
   DEFAULT_VOICE_STYLE,
   STYLE_SELECTOR_TENANT_VISIBLE,
-  VOICE_GENDER,
-  VOICE_IDS,
   VOICE_STYLES,
   type VoiceGender,
   type VoiceStyle,
 } from "@/lib/voice/public";
+import { DEFAULT_VOICE_ID } from "@/lib/voice/stored-defaults";
+import { VOICE_GENDER } from "@/lib/voice/stored-voice-names";
 import {
-  DEFAULT_VOICE_ID,
   DEFAULT_VOICE_STYLE,
-  VOICE_GENDER,
   VOICE_STYLES,
   type VoiceStyle,
 } from "@/lib/voice/public";

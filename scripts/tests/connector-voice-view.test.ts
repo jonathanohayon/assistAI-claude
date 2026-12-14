@@ -30,6 +30,10 @@ import { choiceEngineDeps, type ChoiceAccountRow } from "../../lib/voice/choice-
 import { setVoiceContractFallbackSink } from "../../lib/voice/read";
 import { DEFAULT_VOICE, type Voice } from "../../lib/voice/contract";
 import { PATTERN } from "../tenant-bundle-match.mjs";
+import { catalogueIdFor, catalogueVoice, VOICE_CATALOGUE } from "../../lib/voice/catalogue";
+import { effectiveEngineVoiceName } from "../../lib/voice/choice";
+import { slugForVoice } from "../../lib/voice/voice-slugs";
+import { voiceDisplayRank, voiceSlug } from "../../lib/voice/voice-label";
 import {
   connectorVoiceViewDeps,
   engineTagFor,
@@ -397,7 +401,14 @@ async function main() {
     assert.deepEqual(Object.keys(b.byLanguage), b.display.languages.map((l) => l.code), `${e}: one entry per offered language`);
     assert.equal(b.byLanguage.fr?.engineTag, b.engineTag, `${e}: the call's own language (fr) → today's tag`);
     assert.equal(b.engineTag, engineTagFor(e, server.model!));
-    assert.deepEqual(b.profile, { voiceId: "marin" }, `${e}: no profile.engine / model`);
+    // Here the engine comes from an ENGINE DECISION (an override: choiceEngineDeps.decide → e) over an OpenAI
+    // account: the browser names the stored voice on the engine the account CHOSE (OpenAI: marin = « liat »),
+    // never the overriding engine's voice (Grok eve « ella », Gemini Sulafat « rose »: the mutant).
+    assert.deepEqual(b.profile, { voiceId: "liat" }, `${e}: no profile.engine / model; the CHOSEN engine's voice as its SLUG (#666)`);
+    if (e !== "openai") assert.notEqual(voiceSlug(catalogueIdFor(e, effectiveEngineVoiceName(DEFAULT_VOICE, e))!), "liat", `${e}: mutant (the resolved engine's voice) → another slug`);
+    assert.equal(server.profile?.voiceId, "marin", `${e}: the server view keeps the stored value`);
+    assert.ok(!/voice-\d{3}/.test(JSON.stringify(b)), `${e}: no id of ours in the browser view (#666)`);
+    for (const entry of Object.values(b.byLanguage)) for (const v of entry!.voices) assert.deepEqual(Object.keys(v).sort(), ["gender", "label", "recommended", "slug"], `${e}: a browser voice = slug, label, gender, recommended`);
     assert.deepEqual(b.display, server.display);
     assert.equal(b.ifMatch, server.ifMatch);
     assert.equal(leaks(b), null, `${e}: no supplier / internal word in the browser view`);
@@ -437,6 +448,10 @@ async function main() {
     const { CALL_START_LANGUAGES } = await import("tamara-voice/catalogue");
     const start = new Set<string>(CALL_START_LANGUAGES);
     let n = 0;
+    let orderChecks = 0;
+    const catalogueOrder = (id: string) => VOICE_CATALOGUE.findIndex((v) => v.id === id);
+    let engineBlindWrong = 0;
+    let fallbackCases = 0;
     for (const e of ["openai", "gemini", "xai"] as const) {
       for (const mode of ["default", "pinned"] as const) {
         for (const lang of [null, "fr", "he", "en", "es", "ar", "ru"] as const) {
@@ -452,6 +467,29 @@ async function main() {
           const body = JSON.stringify(b);
           assert.ok(!("served" in b) && !body.includes('"served"'), `${what}: served never in a browser body`);
           assert.deepEqual(Object.keys(server.served ?? {}).filter((k) => k !== "auto" && !start.has(k)), [], `${what}: the server's served map has no es / ar / ru key`);
+          // #666: the browser names the stored voice by its slug ON THE ENGINE THE ACCOUNT CHOSE (pinned: e; default:
+          // the account's, e), never the RESOLVED engine (a language fallback serves another) nor the OpenAI-column name.
+          if (server.engine && server.profile) {
+            assert.ok(server.profileVoice, `${what}: the chosen engine's voice id`);
+            assert.equal(catalogueVoice(server.profileVoice!)!.engine, e, `${what}: the voice of the CHOSEN engine's block`);
+            assert.equal(b.profile!.voiceId, voiceSlug(server.profileVoice!), `${what}: the browser's slug = the chosen engine's voice`);
+            if (voiceSlug(server.profileVoice!) !== slugForVoice(server.profile.voiceId)) engineBlindWrong++;
+            if (server.engine !== e) {
+              // A fallback serves another engine: the mutant (the RESOLVED engine's voice) would name another voice.
+              const resolvedVoice = catalogueIdFor(server.engine, effectiveEngineVoiceName(voice(mode === "pinned" ? { engine: e } : {}), server.engine));
+              assert.notEqual(voiceSlug(resolvedVoice!), b.profile!.voiceId, `${what}: mutant (the resolved engine ${server.engine}) → another voice`);
+              fallbackCases++;
+            }
+          }
+          // Each list keeps main's order where main served it: the SERVER list in catalogue order (as main's
+          // tenantVoiceChoice); the BROWSER list in the pickers' display order (main's client sort, now done
+          // in the server's projection: the page has no id to sort by). Each language, he included.
+          for (const [l, entry] of Object.entries(server.byLanguage ?? {})) {
+            const ids = entry!.voices.map((x) => x.id);
+            assert.deepEqual(ids, [...ids].sort((x, y) => catalogueOrder(x) - catalogueOrder(y)), `${what} ${l}: the server list in catalogue order (main's)`);
+            assert.deepEqual(b.byLanguage[l as keyof typeof b.byLanguage]!.voices.map((x) => x.slug), [...ids].sort((x, y) => voiceDisplayRank(x) - voiceDisplayRank(y)).map((x) => voiceSlug(x)), `${what} ${l}: the browser list in display order`);
+            orderChecks++;
+          }
           n++;
         }
       }
@@ -462,7 +500,13 @@ async function main() {
       cfg = account(e === "openai" ? null : e);
       assert.deepEqual(toBrowserView((await view(C_OWN))!).display.languages.map((l) => l.code), want, `a default ${e} account`);
     }
-    console.log(`ok: 11. ${n} engine × pin × stored-language cases: call-start languages only, byLanguage keys = them, served server-side only, no es / ar / ru`);
+    // The display order is not the catalogue order (mutant: the catalogue order would pass a weaker check).
+    const cat = ["voice-101", "voice-102", "voice-103", "voice-104", "voice-112"];
+    assert.notDeepEqual(cat, [...cat].sort((x, y) => voiceDisplayRank(x) - voiceDisplayRank(y)), "presence: catalogue order ≠ display order (the two checks above can tell them apart)");
+    assert.ok(orderChecks > 100, `${orderChecks} served lists checked`);
+    assert.ok(fallbackCases > 0, `presence: ${fallbackCases} fallback cases (resolved ≠ chosen) were checked`);
+    assert.ok(engineBlindWrong > 0, `mutant: an engine-blind slug (of the stored OpenAI-column name) is WRONG in ${engineBlindWrong} Gemini / Grok cases`);
+    console.log(`ok: 11. ${n} engine × pin × stored-language cases: call-start languages only, byLanguage keys = them, served server-side only, no es / ar / ru; ${orderChecks} served lists: server in catalogue order, browser in display order`);
   }
 
   // ── 12. An OpenAI-served DEFAULT agent: the view names the model the call sends = the latest ──

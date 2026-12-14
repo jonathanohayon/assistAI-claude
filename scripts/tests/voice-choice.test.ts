@@ -6,8 +6,8 @@ import assert from "node:assert/strict";
 import { voicesFor } from "../../lib/realtime";
 import { catalogueIdFor, engineVoices, equivalentVoice, recommendedVoices } from "../../lib/voice/catalogue";
 import { effectiveEngineVoiceName, tenantVoiceChoice } from "../../lib/voice/choice";
-import { VOICE_IDS } from "../../lib/voice/public";
-import { legacyVoiceCatalogueId as openaiCatalogueId } from "../../lib/voice/reception-voice-label";
+import { VOICE_IDS } from "../../lib/voice/stored-voice-names";
+import { legacyVoiceCatalogueId as openaiCatalogueId } from "../../lib/voice/stored-voice-names";
 import { inboundVoiceConfigUpdates } from "../../lib/voice/route-writes";
 import { currentInboundVoice } from "../../lib/voice/store";
 

@@ -76,6 +76,8 @@ import {
   assert,
   capture,
   captureForReview as reviewCapture,
+  saveButton,
+  saveDock,
   locale,
   networkQuiet,
   newSession,
@@ -87,7 +89,12 @@ import {
   type Locale,
   type Width,
 } from "./helpers";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
+import { failuresForBrowser } from "../../../lib/voice/voice-slugs";
+import { catalogueIdFor } from "../../../lib/voice/catalogue";
+import { effectiveEngineVoiceName } from "../../../lib/voice/choice";
+import { DEFAULT_VOICE } from "../../../lib/voice/contract";
+import { voiceSlug } from "../../../lib/voice/voice-label";
 import path from "node:path";
 
 import type { BrowserContext, Locator, Page } from "playwright-core";
@@ -754,6 +761,11 @@ void runSuite(async () => {
   if (process.env.BROWSER_CAPTURES_DIR && !WEBKIT) {
     await receptionVoiceCaptures();
     timing("tile-open · 5. reception voice captures (--captures only)");
+    // ── 6. --captures only: the #666 slug proof (reception + outbound), with writes ──
+    await voiceSlugProof();
+    timing("tile-open · 6. #666 voice slug proof (--captures only)");
+    await adminSampleFailureCapture();
+    timing("tile-open · 6b. #666 admin sample-failure line (--captures only)");
   }
 
   // The ONE final verdict: every recorded failure, listed.
@@ -1103,5 +1115,230 @@ async function receptionVoiceCaptures(): Promise<void> {
       );
       await admin.context.close();
     }
+  }
+}
+
+// ── 6. #666: the stored voice survives a save that does not touch it (--captures only) ──
+// VP 14/12: reception (OpenAI, Gemini, xAI accounts) AND outbound (OpenAI only, by rule), fr ×
+// 390 + 1280. A NON-default stored voice → the picker shows THAT voice selected → saves that do
+// not touch the voice (a persona-name edit on reception, the editor's plain save on outbound) →
+// the FULL stored voice tuple compared byte for byte → a reload still shows it. Then an OLD /
+// UNKNOWN stored value: the page opens and a save never rewrites it to the default.
+// VP's rule: #666 stores EXACTLY what main stores for the same row and request (proven case by case,
+// 42 cases, by scripts/voice-save-differential.mjs against origin/main). Main's intended write
+// (the voice brick's write-alongside, v1WriteOverStored; persona-voice-config-db C): the first save
+// of ANY field writes a NULL voice_config from the columns ({ voiceId: the column's voice }). So
+// here, the FULL tuple: save 1 = before, except a NULL contract filled from the columns (the column,
+// the overrides and the engine identical; the filled contract names the column's voice); save 2 =
+// save 1, byte for byte (tupleProblem; its mutant: one other field changed → RED).
+// The page gets the voice by SLUG from SERVER-built props.
+// Writes: ACCOUNTS["tile-open"][1]'s receptionist (voice columns, engine, its name / persona) and
+// the admin's seeded outbound agent; everything read before and restored exactly in the finally.
+// Captures: the two pickers only (the OpenAI accounts).
+async function voiceSlugProof(): Promise<void> {
+  const tenant = ACCOUNTS["tile-open"][1];
+  const email = accountEmail(tenant);
+  const adminEmail = accountEmail(ACCOUNTS.admin[0]);
+  const NULL_MARK = "<<NULL>>";
+  // The FULL stored voice tuple (every voice field the calls read), NULL kept as NULL.
+  const receptionVoice = () =>
+    psql(
+      "select concat_ws(' | ', coalesce(a.voice, :'n'), coalesce(a.voice_config::text, :'n'), coalesce(a.voice_profile::text, :'n'), coalesce(a.realtime_provider, :'n')) from agent_configs a join users u on u.id = a.user_id where u.email = :'email';",
+      { email, n: NULL_MARK },
+    );
+  const outboundVoice = () =>
+    psql("select concat_ws(' | ', coalesce(o.voice, :'n'), coalesce(o.voice_config::text, :'n'), coalesce(o.personality::text, :'n'), coalesce(o.noise_reduction_level::text, :'n')) from outbound_agents o join users u on u.id = o.user_id where u.email = :'email' and o.name = 'Agent exemple';", { email: adminEmail, n: NULL_MARK });
+  // Everything this block writes, read before any change (no assumed seed state).
+  const readReception = () =>
+    psql("select concat_ws(E'\\t', coalesce(a.voice, :'n'), coalesce(a.voice_config::text, :'n'), coalesce(a.voice_profile::text, :'n'), coalesce(a.realtime_provider, :'n'), coalesce(a.agent_name, :'n'), coalesce(a.persona_config::text, :'n')) from agent_configs a join users u on u.id = a.user_id where u.email = :'email';", { email, n: NULL_MARK });
+  const readOutbound = () =>
+    psql("select concat_ws(E'\\t', coalesce(o.voice, :'n'), coalesce(o.voice_config::text, :'n'), coalesce(o.agent_name, :'n'), coalesce(o.persona_config::text, :'n'), o.updated_at::text) from outbound_agents o join users u on u.id = o.user_id where u.email = :'email' and o.name = 'Agent exemple';", { email: adminEmail, n: NULL_MARK });
+  const receptionBefore = readReception();
+  const outboundBefore = readOutbound();
+  const [savedVoice, savedConfig, savedProfile, savedProvider, savedName, savedPersona] = receptionBefore.split("\t");
+  const [savedOutVoice, savedOutConfig, savedOutName, savedOutPersona] = outboundBefore.split("\t");
+  const field = (tuple: string, i: number) => tuple.split(" | ")[i];
+  /** null = the WHOLE tuple identical, byte for byte; else which field moved (named). */
+  const tupleProblem = (before: string, after: string): string | null => {
+    if (after === before) return null;
+    const moved = before.split(" | ").map((b, i) => (b === field(after, i) ? null : `field ${i}: ${b} → ${field(after, i)}`)).filter(Boolean);
+    return `the stored voice changed (${moved.join("; ")})`;
+  };
+  // Mutant (the sensor sees a fill): a NULL contract filled, or any one field changed → RED.
+  {
+    const sample = `coral | ${NULL_MARK} | ${NULL_MARK} | ${NULL_MARK}`;
+    assert.ok(tupleProblem(sample, sample.replace(` | ${NULL_MARK} | `, ' | {"voiceId": "coral"} | ')), "presence: a filled contract is RED");
+    assert.ok(tupleProblem(sample, sample.replace("coral", "marin")), "presence: another voice is RED");
+    assert.equal(tupleProblem(sample, sample), null);
+  }
+  /** Main's write of save 1: a NULL contract filled from the columns, nothing else; else identical. */
+  const mainWrite = (before: string, after: string): string | null => {
+    if (field(before, 1) !== NULL_MARK || field(after, 1) === NULL_MARK) return tupleProblem(before, after);
+    const others = [0, 2, 3].filter((i) => field(after, i) !== field(before, i));
+    if (others.length) return `fields ${others.join(", ")} moved (${before} → ${after})`;
+    const voiceId = (JSON.parse(field(after, 1)) as { voiceId?: string }).voiceId;
+    return voiceId === field(before, 0) ? null : `the filled contract names ${voiceId}, not the column's ${field(before, 0)}`;
+  };
+  {
+    const sample = `coral | ${NULL_MARK} | ${NULL_MARK} | ${NULL_MARK}`;
+    assert.equal(mainWrite(sample, sample.replace(` | ${NULL_MARK} | `, ' | {"voiceId": "coral"} | ')), null, "main's fill from the columns");
+    assert.ok(mainWrite(sample, sample.replace(` | ${NULL_MARK} | `, ' | {"voiceId": "marin"} | ')), "presence: a fill naming another voice is RED");
+    assert.ok(mainWrite(sample, `coral | {"voiceId": "coral"} | {"x":1} | ${NULL_MARK}`), "presence: a fill + one more field is RED");
+  }
+  const sameVoice = (before: string, after1: string, after2: string, what: string) => {
+    assert.equal(mainWrite(before, after1), null, `${what}: save 1 (before ${before} → after ${after1})`);
+    assert.equal(tupleProblem(after1, after2), null, `${what}: save 2 (before ${after1} → after ${after2})`);
+  };
+  const checked = (page: Page, slug: string) => page.locator(`[data-tile-panel="voice"] [role="radio"][data-id="${slug}"][aria-checked="true"]`);
+  /** A save that does not touch the voice, possible on every engine: the persona's name (the persona tile). */
+  const saveWithoutVoice = async (page: Page, name: string, what: string) => {
+    const L = locale("fr");
+    await page.goto(`${BASE()}/fr/dashboard/my-agent?tile=persona`);
+    const input = page.locator('[data-tile-panel="persona"] input').first();
+    await until(`${what}: the persona's name field`, input.waitFor());
+    await input.fill(name);
+    await until(`${what}: « ${L.DC.unsavedChanges} » in the dock`, saveDock(page).getByText(L.DC.unsavedChanges, { exact: true }).waitFor());
+    await saveButton(page).click();
+    await until(`${what}: the save dock to clear`, saveDock(page).getByText(L.DC.unsavedChanges, { exact: true }).waitFor({ state: "detached" }));
+    await networkQuiet(page, `${what}: saved`);
+  };
+  const openVoice = async (page: Page, what: string) => {
+    await page.goto(`${BASE()}/fr/dashboard/my-agent?tile=voice`);
+    await networkQuiet(page, `${what}: ?tile=voice`);
+  };
+  try {
+    for (const w of WIDTHS) {
+      const { context, page } = await newSession("fr", w);
+      await signIn(page, "fr", tenant);
+      // ── Reception: a NON-default stored voice (coral), its stored contract NULL, on each engine.
+      for (const engine of [null, "gemini", "xai"] as const) {
+        const label = engine ?? "openai";
+        psql("update agent_configs set voice = 'coral', voice_config = null, realtime_provider = :'p' where user_id = (select id from users where email = :'email');", { email, p: engine ?? "" });
+        if (!engine) psql("update agent_configs set realtime_provider = null where user_id = (select id from users where email = :'email');", { email });
+        // The voice the picker selects: the stored voice on the account's engine (the server's choice).
+        const want = voiceSlug(catalogueIdFor(engine ?? "openai", effectiveEngineVoiceName({ ...DEFAULT_VOICE, voiceId: "coral" }, engine ?? "openai"))!);
+        const what = `#666 reception ${label} ${w}`;
+        const before = receptionVoice();
+        await openVoice(page, what);
+        await until(`${what}: « ${want} » selected`, checked(page, want).waitFor());
+        if (!engine) await reviewCapture(page, `vp${w}-fr-666-reception-picker`, { fullPage: true });
+        await saveWithoutVoice(page, `Mock ${label} 1`, what);
+        const after1 = receptionVoice();
+        await saveWithoutVoice(page, `Mock ${label} 2`, what);
+        const after2 = receptionVoice();
+        sameVoice(before, after1, after2, what);
+        await openVoice(page, `${what} reload`);
+        await until(`${what}: after the reload, still « ${want} »`, checked(page, want).waitFor());
+        ok(`${what}: « ${want} » selected → 2 saves without the voice → reload still « ${want} »; before ${before} → save 1 ${after1} → save 2 ${after2}`);
+      }
+      // An OLD / UNKNOWN stored value: the page opens, a save never rewrites it to the default.
+      psql("update agent_configs set voice = 'retired-mock-voice', voice_config = null, realtime_provider = null where user_id = (select id from users where email = :'email');", { email });
+      const oddBefore = receptionVoice();
+      await openVoice(page, `#666 reception unknown ${w}`);
+      await until("reception: the voice panel opens with an unknown stored voice", page.locator('[data-tile-panel="voice"]').waitFor());
+      await saveWithoutVoice(page, "Mock unknown", `#666 reception unknown ${w}`);
+      const odd = receptionVoice();
+      assert.equal(mainWrite(oddBefore, odd), null, `reception ${w}: an unknown stored voice: main's write only (before ${oddBefore} → after ${odd})`);
+      assert.ok(!odd.includes('"marin"'), `reception ${w}: no default voice written anywhere (${odd})`);
+      ok(`#666 reception unknown fr ${w}: opens and survives a save; before ${oddBefore} → after ${odd}`);
+      await context.close();
+
+      // ── Outbound (OpenAI only, by rule): the admin's seeded agent, stored « cedar » (= « Noam »).
+      psql("update outbound_agents set voice = 'cedar', voice_config = null where name = 'Agent exemple' and user_id = (select id from users where email = :'email');", { email: adminEmail });
+      const admin = await newSession("fr", w);
+      await signIn(admin.page, "fr", ACCOUNTS.admin[0]);
+      const L = locale("fr");
+      const openEditor = async () => {
+        await admin.page.goto(`${BASE()}/fr/dashboard/sales`);
+        await networkQuiet(admin.page, `#666 outbound ${w} sales`);
+        await admin.page.locator("button").filter({ hasText: L.CAMP.agentsBoxTitle }).first().click();
+        await admin.page.getByRole("button", { name: L.CAMP.openCta, exact: true }).first().click();
+        await networkQuiet(admin.page, `#666 outbound ${w} editor`);
+      };
+      const save = async () => {
+        await admin.page.getByRole("button", { name: L.CAMP.saveCta, exact: true }).first().click();
+        await networkQuiet(admin.page, `#666 outbound ${w} saved`);
+      };
+      const oChecked = () => admin.page.locator('[role="radio"][data-id="noam"][aria-checked="true"]');
+      const oBefore = outboundVoice();
+      await openEditor();
+      await until("outbound: the stored voice « noam » selected", oChecked().first().waitFor());
+      await reviewCapture(admin.page, `vp${w}-fr-666-outbound-picker`, { fullPage: true });
+      await save();
+      const oAfter1 = outboundVoice();
+      await openEditor();
+      await save();
+      const oAfter2 = outboundVoice();
+      sameVoice(oBefore, oAfter1, oAfter2, `#666 outbound ${w}`);
+      await openEditor();
+      await until("outbound: after the reload, still « noam »", oChecked().first().waitFor());
+      ok(`#666 outbound openai fr ${w}: « noam » selected → 2 saves without the voice → reload still « noam »; before ${oBefore} → save 1 ${oAfter1} → save 2 ${oAfter2}`);
+      // An unknown stored value: the editor opens, the unchanged save keeps it (VP: only a NEW invalid voice is refused).
+      psql("update outbound_agents set voice = 'retired-mock-voice', voice_config = null where name = 'Agent exemple' and user_id = (select id from users where email = :'email');", { email: adminEmail });
+      const oOddBefore = outboundVoice();
+      await openEditor();
+      await save();
+      const oOdd = outboundVoice();
+      assert.equal(mainWrite(oOddBefore, oOdd), null, `outbound ${w}: an unknown stored voice: main's write only (before ${oOddBefore} → after ${oOdd})`);
+      ok(`#666 outbound unknown fr ${w}: opens and survives a save; before ${oOddBefore} → after ${oOdd}`);
+      await admin.context.close();
+    }
+  } finally {
+    psql(
+      "update agent_configs set voice = nullif(:'v', :'n'), voice_config = nullif(:'c', :'n')::jsonb, voice_profile = nullif(:'vp', :'n')::jsonb, realtime_provider = nullif(:'p', :'n'), agent_name = nullif(:'an', :'n'), persona_config = nullif(:'pc', :'n')::jsonb where user_id = (select id from users where email = :'email');",
+      { email, v: savedVoice, c: savedConfig, vp: savedProfile, p: savedProvider, an: savedName, pc: savedPersona, n: NULL_MARK },
+    );
+    psql(
+      "update outbound_agents set voice = nullif(:'v', :'n'), voice_config = nullif(:'c', :'n')::jsonb, agent_name = nullif(:'an', :'n'), persona_config = nullif(:'pc', :'n')::jsonb where name = 'Agent exemple' and user_id = (select id from users where email = :'email');",
+      { email: adminEmail, v: savedOutVoice, c: savedOutConfig, an: savedOutName, pc: savedOutPersona, n: NULL_MARK },
+    );
+    // The restore itself is checked: byte-for-byte what was read (updated_at excepted: a write moves it).
+    assert.equal(readReception(), receptionBefore, "#666: the reception columns restored exactly");
+    const strip = (t: string) => t.split("\t").slice(0, 4).join("\t");
+    assert.equal(strip(readOutbound()), strip(outboundBefore), "#666: the outbound agent restored exactly");
+  }
+}
+
+// ── 6b. #666: the admin's sample-failure line names the voice by OUR name (--captures only, fr 1280) ──
+// VP: the SERVER builds the label (lib/voice/voice-slugs.ts failuresForBrowser, called by
+// POST /api/admin/voice-samples/generate). A failure is never stored (only the generate answer
+// carries it), and a real run needs a provider key: the generate answer is routed IN-PAGE to a
+// mock whose body IS failuresForBrowser's output for a known OpenAI store key (« cedar » → « Noam »)
+// and an unmapped one (→ « Voix personnalisée »). Mock data only, nothing reaches a provider. The
+// admin's view of ACCOUNTS["tile-open"][1] with its developer mode on (read before, restored exactly).
+async function adminSampleFailureCapture(): Promise<void> {
+  const L = locale("fr");
+  const fr = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "..", "messages/fr.json"), "utf8")) as { AdminVoiceProfile: { samplesGenerate: string }; Voices: { custom: string } };
+  const email = accountEmail(ACCOUNTS["tile-open"][1]);
+  const devBefore = psql("select developer_mode::text from users where email = :'email';", { email });
+  const tenantId = psql("select id from users where email = :'email';", { email });
+  const failed = failuresForBrowser([
+    { voiceId: "cedar", style: "warm", language: "fr", error: "mock render error" },
+    { voiceId: "retired-mock-voice", style: "warm", language: "fr", error: "mock render error" },
+  ]);
+  const engines = Object.fromEntries(["openai", "gemini", "xai"].map((e) => [e, { keySet: true, env: "MOCK_KEY", ready: 0, total: 72, orphaned: 0, unrenderable: [], stale: 0 }]));
+  const admin = await newSession("fr", 1280);
+  try {
+    psql("update users set developer_mode = true where email = :'email';", { email });
+    await admin.page.route("**/api/voice/samples", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ samples: [], admin: { engines } }) }));
+    await admin.page.route("**/api/admin/voice-samples/generate**", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generated: 0, failed, remaining: failed.length }) }),
+    );
+    await signIn(admin.page, "fr", ACCOUNTS.admin[0]);
+    await admin.page.goto(`${BASE()}/admin/users/${tenantId}/my-agent?tile=voice`);
+    await admin.page.locator('[data-tile-panel="voice"]').waitFor();
+    await networkQuiet(admin.page, "#666 admin voice tile");
+    await admin.page.getByRole("button", { name: L.BR.developerSettings, exact: true }).first().click();
+    await admin.page.getByRole("button", { name: fr.AdminVoiceProfile.samplesGenerate, exact: true }).first().click();
+    const voices = admin.page.locator("[data-sample-failure-voice]");
+    await until("#666 admin: the failure line", voices.first().waitFor());
+    const shown = await voices.allTextContents();
+    assert.deepEqual(shown, ["Noam", fr.Voices.custom], `#666 admin: the server's label, « ${fr.Voices.custom} » only for an unmapped value (${shown.join(", ")})`);
+    await voiceCloseUp(admin.page, "vp1280-fr-666-admin-sample-failure", async () => voices.first().locator("xpath=ancestor::ul[1]"));
+    ok(`#666 admin fr 1280: the sample-failure line reads « ${shown.join(" », « ")} » (server-built labels)`);
+  } finally {
+    await admin.context.close();
+    psql("update users set developer_mode = :'v'::boolean where email = :'email';", { email, v: devBefore });
+    assert.equal(psql("select developer_mode::text from users where email = :'email';", { email }), devBefore, "#666: developer mode restored exactly");
   }
 }

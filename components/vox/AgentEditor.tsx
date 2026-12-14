@@ -151,7 +151,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
   const voices = voxPickableVoices(voiceChoice);
   // Picked = the current voice when listed; a current voice outside the list
   // is named in one line, and no radio is checked (saving without a pick sends nothing).
-  const currentVoice = voiceChoice?.current && voices.some((v) => v.id === voiceChoice.current) ? voiceChoice.current : "";
+  const currentVoice = voiceChoice?.current && voices.some((v) => v.slug === voiceChoice.current) ? voiceChoice.current : "";
   const outside = voxCurrentOutsideList(voiceChoice);
   const e = useConnectorEditor({
     connector: agent,
@@ -417,7 +417,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
               ) : (
                 <span className="vx-editor__value" data-voice-current>
                   {(() => {
-                    const v = voices.find((o) => o.id === currentVoice);
+                    const v = voices.find((o) => o.slug === currentVoice);
                     return v ? voxVoiceLabel(t, v) : outside ? null : t("account.agent.voiceAccount");
                   })()}
                 </span>
