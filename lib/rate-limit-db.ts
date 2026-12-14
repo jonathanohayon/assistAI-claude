@@ -39,6 +39,7 @@ export async function consumeRateLimit(opts: {
   windowMs: number; // rolling window
   perAccount: number; // max attempts per account per window
   global: number; // max attempts across all accounts per window
+  withCount?: boolean; // opt-in: an ok result also carries `used` (lib/rate-limit-db-core.ts)
 }): Promise<RateLimitResult> {
   const { bucket, accountId, windowMs, perAccount, global } = opts;
   assertRateLimitInput(bucket, accountId, { windowMs, perAccount, global });
@@ -59,7 +60,7 @@ export async function consumeRateLimit(opts: {
       windowMs,
       perAccount,
       global,
-    });
+    }, opts.withCount ? { withCount: true } : {});
     await tx.execute(sql`
       UPDATE app_settings SET value = ${JSON.stringify(next)}, updated_at = now() WHERE key = ${key}
     `);

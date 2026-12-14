@@ -319,6 +319,11 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   voice_contract_unknown_model: "admin", // web
   voice_test_global_cap: "admin", // web; W2 admin: platform-wide cap
   voice_test_rate_limit_failed: "admin", // web; W2 admin: our rate limiter failing (infra)
+  voice_try_account_drift: "admin", // web; NEW admin: #669 the try account's rows differ from the code (table names only)
+  voice_try_cap_hit: "admin", // web; NEW admin: #669 a cap refused a vox try (scope only)
+  voice_try_off_requested: "admin", // web; NEW admin: #669 a vox try requested while switched off
+  voice_try_purge_failed: "admin", // web; NEW admin: #669 the trial-cleanup step pruning the try's ledgers failed (error class only)
+  voice_try_unavailable: "admin", // web; NEW admin: #669 a vox try refused fail-closed (reason only)
   webhook_agent_turn_failed: "tenant", // worker
   website_scan_agent_failed: "admin", // web; NEW admin: #611 scan-hints: an extraction agent's internal detail
   website_scan_failed: "admin", // web; NEW admin: #611 scan-hints: the scan's internal detail

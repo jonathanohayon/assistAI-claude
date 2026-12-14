@@ -6,7 +6,12 @@
 // attempts are written, so a bucket never holds more than `global` entries.
 
 export type RateLimitScope = "account" | "global";
-export type RateLimitResult = { ok: true } | { ok: false; scope: RateLimitScope; retryAfterSec: number };
+export type RateLimitResult =
+  // `used` (this account's accepted attempts in the window, this one included)
+  // is present ONLY when the caller asked for it (DecideOptions.withCount):
+  // every other caller gets exactly { ok: true }, as before.
+  | { ok: true; used?: number }
+  | { ok: false; scope: RateLimitScope; retryAfterSec: number };
 export type RateLimitLedger = Record<string, number[]>;
 export interface RateLimitRule {
   windowMs: number;
@@ -42,6 +47,12 @@ export function parseRateLimitLedger(raw: string | null | undefined): RateLimitL
   return out;
 }
 
+/** Opt-in extras of a decision. Omitted = the historical result, byte for byte. */
+export interface DecideOptions {
+  /** Add `used` to an ok result (the account's attempts in the window, this one included). */
+  withCount?: boolean;
+}
+
 const retryAfter = (oldest: number, now: number, windowMs: number) =>
   Math.max(1, Math.ceil((oldest + windowMs - now) / 1000));
 
@@ -55,6 +66,7 @@ export function decideRateLimit(
   accountId: string,
   now: number,
   rule: RateLimitRule,
+  opts: DecideOptions = {},
 ): { result: RateLimitResult; next: RateLimitLedger } {
   const next: RateLimitLedger = {};
   const all: number[] = [];
@@ -77,5 +89,5 @@ export function decideRateLimit(
     return { result: { ok: false, scope: "global", retryAfterSec: retryAfter(t, now, rule.windowMs) }, next };
   }
   next[accountId] = [...mine, now];
-  return { result: { ok: true }, next };
+  return { result: opts.withCount ? { ok: true, used: mine.length + 1 } : { ok: true }, next };
 }

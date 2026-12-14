@@ -200,6 +200,7 @@ async function main() {
       "lib/auth/session-jwt.ts": "reader",
       "lib/auth/password-fingerprint.ts": "reader",
       "lib/db/schema.ts": "reader",
+      "lib/voice-try/account.ts": "writer", // #669: INSERTS the try account with a NON-hash literal (no login possible), ON CONFLICT DO NOTHING; never updates it
       "app/[locale]/dashboard/settings/page.tsx": "reader",
     };
     const found: string[] = [];

@@ -1,0 +1,120 @@
+// The vox real-voice try's cleanup (issue #669), run by the EXISTING daily
+// trial-cleanup cron (app/api/cron/trial-cleanup/route.ts), no cron of its
+// own. SERVER-ONLY. Two steps, each FAIL-SAFE (never throws into the cron: a
+// failure is one admin event `voice_try_purge_failed`, ids / error class only):
+//
+//   1. the try account's history: its TEST calls rows and its events older
+//      than VOICE_TRY_HISTORY_DAYS (30). The predicate is the FIXED account id
+//      (+ is_test for calls): never another account's row.
+//   2. the try's limiter ledgers (app_settings "rate_limit:voice_try_ip",
+//      "rate_limit:voice_try_active", "rate_limit:voice_try_global"): every
+//      entry older than its bucket's window is dropped, as the limiter itself
+//      does at its next write (lib/rate-limit-db-core.ts decideRateLimit). So
+//      a visitor's keyed hash never outlives the window + one cron period
+//      (VOICE_TRY_IP_HASH_MAX_HOURS) even if nobody tries again. Other
+//      buckets are never read.
+
+import { and, eq, lt, sql } from "drizzle-orm";
+
+import { db } from "@/lib/db";
+import { calls, events } from "@/lib/db/schema";
+import { logEvent } from "@/lib/logger";
+import { parseRateLimitLedger, type RateLimitLedger } from "@/lib/rate-limit-db-core";
+import { TRY_ACCOUNT_ID } from "@/lib/voice-try/ids";
+import { voiceTryLimits } from "@/lib/voice-try/handler";
+
+/** How long the try account's test calls and events are kept. */
+export const VOICE_TRY_HISTORY_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+type Rows = unknown[] | { rows: unknown[] };
+const rowsOf = (r: Rows): unknown[] => (Array.isArray(r) ? r : r.rows);
+
+/** The ledger without the entries older than `windowMs` at `nowMs` (pure). */
+export function pruneLedger(ledger: RateLimitLedger, nowMs: number, windowMs: number): RateLimitLedger {
+  const next: RateLimitLedger = {};
+  for (const [k, list] of Object.entries(ledger)) {
+    const kept = list.filter((t) => nowMs - t < windowMs);
+    if (kept.length) next[k] = kept;
+  }
+  return next;
+}
+
+/** Step 1. Returns the deleted counts. Throws on a DB error (the caller reports it). */
+export async function purgeTryHistory(now: Date): Promise<{ calls: number; events: number }> {
+  const before = new Date(now.getTime() - VOICE_TRY_HISTORY_DAYS * DAY_MS);
+  const c = await db
+    .delete(calls)
+    .where(and(eq(calls.userId, TRY_ACCOUNT_ID), eq(calls.isTest, true), lt(calls.createdAt, before)))
+    .returning({ id: calls.id });
+  const e = await db
+    .delete(events)
+    .where(and(eq(events.userId, TRY_ACCOUNT_ID), lt(events.createdAt, before)))
+    .returning({ id: events.id });
+  return { calls: c.length, events: e.length };
+}
+
+/** Step 2. Returns the number of entries dropped. Throws on a DB error (the caller reports it). */
+export async function pruneTryLedgers(now: Date, env: Record<string, string | undefined> = process.env): Promise<number> {
+  const limits = voiceTryLimits(env);
+  let dropped = 0;
+  for (const limit of [limits.visitor, limits.active, limits.global]) {
+    const key = `rate_limit:${limit.bucket}`;
+    dropped += await db.transaction(async (tx) => {
+      const [row] = rowsOf((await tx.execute(sql`SELECT value FROM app_settings WHERE key = ${key} FOR UPDATE`)) as Rows) as { value: string }[];
+      if (!row) return 0;
+      const ledger = parseRateLimitLedger(row.value);
+      const next = pruneLedger(ledger, now.getTime(), limit.windowMs);
+      const count = (l: RateLimitLedger) => Object.values(l).reduce((n, list) => n + list.length, 0);
+      const gone = count(ledger) - count(next);
+      if (gone > 0) await tx.execute(sql`UPDATE app_settings SET value = ${JSON.stringify(next)}, updated_at = now() WHERE key = ${key}`);
+      return gone;
+    });
+  }
+  return dropped;
+}
+
+export interface VoiceTryCleanupDeps {
+  history(now: Date): Promise<{ calls: number; events: number }>;
+  ledgers(now: Date): Promise<number>;
+  report(step: "history" | "ledgers", e: unknown): Promise<void>;
+}
+
+const errorClass = (e: unknown) => (e instanceof Error && /^[A-Za-z]{1,64}$/.test(e.name) ? e.name : "unknown");
+
+export const VOICE_TRY_CLEANUP_DEPS: VoiceTryCleanupDeps = {
+  history: purgeTryHistory,
+  ledgers: (now) => pruneTryLedgers(now),
+  report: (step, e) =>
+    logEvent({
+      source: "web",
+      level: "error",
+      event: "voice_try_purge_failed",
+      message: "Voice try: the cleanup step failed",
+      // The step and the error class only: no data, no message text.
+      metadata: { step, errorClass: errorClass(e) },
+    }),
+};
+
+/** Both steps, each fail-safe. Never throws. */
+export async function runVoiceTryCleanup(
+  now: Date,
+  deps: VoiceTryCleanupDeps = VOICE_TRY_CLEANUP_DEPS,
+): Promise<{ calls: number; events: number; ledgerEntries: number; failed: number }> {
+  const out = { calls: 0, events: 0, ledgerEntries: 0, failed: 0 };
+  try {
+    const h = await deps.history(now);
+    out.calls = h.calls;
+    out.events = h.events;
+  } catch (e) {
+    out.failed++;
+    await deps.report("history", e).catch(() => {});
+  }
+  try {
+    out.ledgerEntries = await deps.ledgers(now);
+  } catch (e) {
+    out.failed++;
+    await deps.report("ledgers", e).catch(() => {});
+  }
+  return out;
+}
