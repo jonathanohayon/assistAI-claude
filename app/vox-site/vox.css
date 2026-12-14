@@ -2409,9 +2409,14 @@
     align-items: center;
     min-height: var(--vx-hit);
   }
-  /* Task C's slot: the « Pas encore d'agent ? » button lands here, beside the address field. */
-  .vx-wizard__sample-agent {
-    margin-block-start: var(--vx-space-2);
+  /* Task C: « Pas encore d'agent ? » + the sample button, under the address field (wizard); the editor's sample marker. */
+  .vx-wizard__sample-agent,
+  .vx-editor__sample {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--vx-space-2);
+    margin-block: var(--vx-space-2) 0;
   }
   .vx-calls__period ul {
     display: flex;

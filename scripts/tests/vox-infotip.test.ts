@@ -12,7 +12,7 @@
 //      aria-controls → the note's id, the note hidden while closed;
 //   4. the notes' text is BUILT from the contract facts: every fact shows,
 //      a changed fact changes the text, and the copy types none of them;
-//      the sample-agent line (Task C) is OFF by default, on → VP's words;
+//      the sample-agent line (Task C) follows its option, the live flag turns it on → VP's words;
 //   5. wiring: the wizard's step 1 carries the address + role « i » and the
 //      « Besoin d'aide » link; the editor carries them only where it can
 //      write (write off → zero controls, unchanged); AccountNav's
@@ -300,10 +300,11 @@ async function main() {
       assert.equal(tips.role.lines.length, voxHelpFacts.modes.length, `${l}: one line per mode`);
       assert.ok(allText(tips.secret).includes(voxHelpFacts.header), `${l}: the signature header`);
       assert.deepEqual(tips.secret.links.map((x) => x.href), [`${voxHref(l, "help")}#${AGENT_TIP_ANCHORS.signature}`], `${l}: secret → the signature section`);
-      // Task C: the sample-agent line, OFF by default; on → VP's words.
+      // Task C: the sample-agent line follows its option (absent = off); the pages pass the live flag (on).
       const line = VOX_MESSAGES[l].Vox.agentTips.address.sampleAgent;
-      assert.ok(!tips.address.lines.includes(line), `${l}: sample-agent line off by default`);
+      assert.ok(!tips.address.lines.includes(line), `${l}: sample-agent line off without the option`);
       assert.ok(voxAgentTips(l, { sampleAgent: true }).address.lines.includes(line), `${l}: sample-agent line on with the flag`);
+      assert.ok(voxAgentTips(l, { sampleAgent: VOX_SAMPLE_AGENT_LIVE }).address.lines.includes(line), `${l}: the live flag → the sample-agent line shows`);
       // The copy types no fact: no figure, no header, no field, no method, no port.
       // Mutant: the field typed as a field in a note is still caught (the English-word exemption is narrow).
       {
@@ -341,7 +342,7 @@ async function main() {
     }
     assert.ok(!after.includes(voxHelpFacts.header) && !agentTipFacts.ports.some((p) => new RegExp(`(?<!\\d)${p}(?!\\d)`).test(after)), "the old header and ports are gone");
   }
-  console.log("  ✓ notes: every fact shows, a changed fact changes the text, the copy types none; sample-agent line off by default");
+  console.log("  ✓ notes: every fact shows, a changed fact changes the text, the copy types none; sample-agent line on with the live flag");
 
   // ── 5. Wiring ────────────────────────────────────────────────────────────
   {
@@ -352,9 +353,9 @@ async function main() {
       assert.ok(wizard.includes('data-infotip-button="address"') && wizard.includes('data-infotip-button="role"'), `${l}: step 1 carries the address + role « i »`);
       const help = wizard.match(/<p class="vx-wizard__intro" data-wizard-help="true">[\s\S]*?<\/p>/)?.[0] ?? "";
       assert.ok(help.includes(esc(W.helpQuestion)) && help.includes(`href="${voxHref(l, "start")}"`) && help.includes(esc(W.helpLink)), `${l}: « Besoin d'aide » + the start link under the intro`);
-      assert.ok(!wizard.includes("data-sample-agent-slot"), `${l}: no sample-agent control yet (Task C)`);
-      const withSlot = wrap(l, h(AgentWizard, { locale: l, numbersOpen: false, allowedPorts: voxHelpFacts.ports, resume: null, supportEmail: null, supportUrl: null, voiceChoice: null, tips, sampleAgent: h("span", null, "mock") }));
-      assert.ok(withSlot.includes('data-sample-agent-slot="true"'), `${l}: Task C's slot renders what it is given`);
+      assert.ok(!wizard.includes("data-sample-agent-slot"), `${l}: no sampleAgent prop → no sample-agent control`);
+      const withSlot = wrap(l, h(AgentWizard, { locale: l, numbersOpen: false, allowedPorts: voxHelpFacts.ports, resume: null, supportEmail: null, supportUrl: null, voiceChoice: null, tips, sampleAgent: VOX_SAMPLE_AGENT_LIVE }));
+      assert.ok(withSlot.includes('data-sample-agent-slot="true"') && withSlot.includes(`>${esc(W.sampleAgentUse)}</button>`), `${l}: the live flag → the sample button in Task C's slot`);
       const without = wrap(l, h(AgentWizard, { locale: l, numbersOpen: false, allowedPorts: voxHelpFacts.ports, resume: null, supportEmail: null, supportUrl: null, voiceChoice: null }));
       assert.ok(!without.includes("data-infotip"), `${l}: no tips prop → no « i » (control)`);
 
@@ -375,7 +376,7 @@ async function main() {
     assert.match(editor, /const tip = canWrite \? tips : undefined;/, "the editor's « i » only where it can write (write off → zero controls)");
     for (const k of ["address", "role", "secret"]) assert.ok(editor.includes(`<InfoTip content={tip.${k}} topic="${k}" />`), `the editor carries the ${k} note`);
   }
-  console.log("  ✓ wiring: wizard step 1 + help link + Task C slot, editor (write only), AccountNav « Documentation », /aide anchors + download");
+  console.log("  ✓ wiring: wizard step 1 + help link + Task C button, editor (write only), AccountNav « Documentation », /aide anchors + download");
 
   // ── 6. The OpenAPI document and its route ────────────────────────────────
   {
@@ -422,7 +423,7 @@ async function main() {
 
   // ── 7. /aide/demarrer: Path 2 + failures now, Path 1 behind the constant, numbers per state ──
   {
-    assert.equal(VOX_SAMPLE_AGENT_LIVE, false, "the sample agent is not live yet (Task C flips the constant)");
+    assert.equal(VOX_SAMPLE_AGENT_LIVE, true, "the sample agent is live (Task C's wizard button flipped the constant)");
     const page = readFileSync(path.join(ROOT, "app/vox-site/[locale]/aide/demarrer/page.tsx"), "utf8");
     assert.match(page, /const sampleAgent = VOX_SAMPLE_AGENT_LIVE;/, "the page reads the code constant (no env)");
     assert.match(page, /connectorNumbersOpen\(false\)/, "the page reads the wizard's number rule, signed out (not an admin)");
@@ -437,6 +438,9 @@ async function main() {
       assert.ok(off.includes('data-start-path="2"') && off.includes("data-start-fail"), `${l}: Path 2 + the failure block ship now`);
       const on = render({ numbersOpen: false, sampleAgent: true });
       assert.ok(on.includes('data-start-path="1"') && on.includes(esc(G.path1.note)), `${l}: Path 1 renders with the constant on`);
+      const live = render({ numbersOpen: false, sampleAgent: VOX_SAMPLE_AGENT_LIVE });
+      assert.ok(live.includes('data-start-path="1"') && live.includes(`>${esc(G.path1.label)}<`) && live.includes(`>${esc(G.path2.label)}<`), `${l}: today's constant → Path 1 + « ${G.path1.label} » / « ${G.path2.label} »`);
+      assert.equal(startGuideLede(l, VOX_SAMPLE_AGENT_LIVE), G.lede, `${l}: today's constant → the two-path lede`);
       // Numbers: closed / open, in BOTH paths.
       const open = render({ numbersOpen: true, sampleAgent: true });
       assert.equal((on.match(new RegExp(esc(G.numbers.closed).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")) ?? []).length, 2, `${l}: numbers closed → the closed sentence in both paths`);

@@ -797,6 +797,8 @@
         "url": "Adresse de l'agent",
         "urlPlaceholder": "https://",
         "urlKept": "Enregistrée",
+        "sampleAgent": "Agent d'exemple : un salon de coiffure",
+        "sampleAgentReplace": "Remplacer par votre adresse",
         "secret": "Secret de signature",
         "noSecret": "Aucun secret",
         "generate": "Générer un secret",
@@ -925,6 +927,7 @@
           },
           "helpQuestion": "Besoin d'aide pour créer l'adresse ?",
           "helpLink": "Démarrer en cinq minutes",
+          "sampleAgentQuestion": "Pas encore d'agent ?",
           "sampleAgentUse": "Utiliser l'agent d'exemple"
         },
         "test": {

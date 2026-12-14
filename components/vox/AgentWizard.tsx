@@ -18,7 +18,7 @@
 //     store's one idempotency key per attempt), then the number big in mono
 //     and "Appelez-le" (tel:). Numbers closed → one neutral line.
 // Every refusal is one sentence from the copy, by kind: never a raw code.
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef } from "react";
 import { useTranslations } from "next-intl";
 
 import { createSeesPlan } from "@/lib/connectors/client/claim-see-plan";
@@ -35,6 +35,7 @@ import { Input, Select } from "./Field";
 import type { VoxLocale } from "./locales";
 import { numberCountryLine } from "./number-country";
 import { NumberCopy } from "./NumberCopy";
+import { fillSampleAgent } from "./sample-agent";
 import { Panel, PanelRow } from "./Panel";
 import { voxAgentHref, voxHref } from "./routes";
 import { SecretField } from "./SecretField";
@@ -62,10 +63,12 @@ export type AgentWizardProps = {
   /** The « i » notes (address, role, secret), built on the server from the contract facts (compte/agent-tips.ts); absent = none. */
   tips?: VoxAgentTips;
   /**
-   * Task C's slot: the future « Pas encore d'agent ? Utiliser l'agent d'exemple »
-   * control, drawn under the address field. Absent (today) = nothing drawn.
+   * Task C: the « Pas encore d'agent ? Utiliser l'agent d'exemple » control,
+   * drawn under the address field (VOX_SAMPLE_AGENT_LIVE, read by the page).
+   * It fills the address with SAMPLE_AGENT_URL through the store's setter.
+   * false / absent = nothing drawn.
    */
-  sampleAgent?: ReactNode;
+  sampleAgent?: boolean;
 };
 
 const MODES: readonly ConnectorMode[] = ["lead", "voice"];
@@ -173,7 +176,10 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
             ) : null}
             {sampleAgent ? (
               <div className="vx-wizard__sample-agent" data-sample-agent-slot>
-                {sampleAgent}
+                <span className="vx-wizard__sample-question">{t("account.wizard.details.sampleAgentQuestion")}</span>{" "}
+                <Button variant="secondary" size="sm" disabled={locked} onClick={() => fillSampleAgent(w.setUrl)} data-sample-agent-use>
+                  {t("account.wizard.details.sampleAgentUse")}
+                </Button>
               </div>
             ) : null}
           </PanelRow>

@@ -56,6 +56,8 @@
 //     the wizard is writable under prod's switches (CONNECTORS_WRITE=on +
 //     CLIENT_AGENT=all, scripts/lib/prod-switches.mjs); an app started without
 //     them fails (f) with a sentence.
+//     Task C: « Utiliser l'agent d'exemple » (one click) fills the address with
+//     SAMPLE_AGENT_URL; presence: a planted button filling another field is RED.
 //     LIMIT: vox server actions run with mirrorProdPortlessOrigin (helpers.ts:
 //     the Origin's port dropped, like prod's port-less origin), so this suite does
 //     NOT prove the action-origin check; (f)'s negative case proves it is still
@@ -67,6 +69,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import type { Page } from "playwright-core";
+
+import { SAMPLE_AGENT_URL } from "../../../lib/sample-agent";
 
 import { installSrgb } from "./focus-measure";
 import { fmt, wordmarkContrast } from "./wordmark-measure";
@@ -584,6 +588,43 @@ void runSuite(async () => {
     const help = page.locator("[data-wizard-help] a");
     assert.equal(await help.getAttribute("href"), "/fr/aide/demarrer", "« Besoin d'aide » → /fr/aide/demarrer");
     ok("vox wizard 390: « Besoin d'aide pour créer l'adresse ? » → /fr/aide/demarrer");
+
+    // Task C: « Utiliser l'agent d'exemple » fills the address with SAMPLE_AGENT_URL (one click, no load).
+    // Sensor: clear the address in-page (the native setter + an input event, as typing does), click,
+    // read the field. Presence: a planted button that fills ANOTHER field (the name) is RED.
+    {
+      const URL_FIELD = '[data-wizard] input[type="url"]';
+      const fillsSampleUrl = async (sel: string) => {
+        await page.evaluate((f) => {
+          const el = document.querySelector<HTMLInputElement>(f)!;
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, "");
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+        }, URL_FIELD);
+        await page.locator(sel).click();
+        return page.locator(URL_FIELD).inputValue();
+      };
+      assert.equal(await page.locator(URL_FIELD).count(), 1, "vox wizard: one address field");
+      const real = await fillsSampleUrl("[data-sample-agent-use]");
+      assert.equal(real, SAMPLE_AGENT_URL, `« Utiliser l'agent d'exemple » must fill the address with SAMPLE_AGENT_URL, got « ${real} »`);
+      ok("vox wizard 390: « Utiliser l'agent d'exemple » fills the address with SAMPLE_AGENT_URL");
+      await page.evaluate((u) => {
+        const slot = document.querySelector("[data-sample-agent-slot]")!;
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = "planted";
+        b.setAttribute("data-sample-agent-use", "planted-other-field");
+        b.addEventListener("click", () => {
+          const name = document.querySelector<HTMLInputElement>('[data-wizard] input:not([type="url"])')!;
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, u);
+          name.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        slot.appendChild(b);
+      }, SAMPLE_AGENT_URL);
+      const planted = await fillsSampleUrl('[data-sample-agent-use="planted-other-field"]');
+      assert.notEqual(planted, SAMPLE_AGENT_URL, "presence: a planted button filling another field must FAIL the sensor");
+      ok(`presence: a planted button that fills another field → RED (address « ${planted} »)`);
+      await page.evaluate(() => document.querySelector('[data-sample-agent-use="planted-other-field"]')?.remove());
+    }
 
     // Focus by real Tab presses opens it; Escape closes it and focus is back on the « i ».
     // A log of what happens around the open and the Escape (focus moves, aria-expanded flips, the Escape
