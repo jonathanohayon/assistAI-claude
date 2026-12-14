@@ -250,7 +250,66 @@ export const inBase64UrlRun = (text, index, length) => {
   );
 };
 const VOICE_LITERAL = new RegExp(`(["'\`])(${SUPPLIER_VOICE_NAMES.map(escapeRe).join("|")})\\1`, "g");
+
+// ── The page's RSC payload (issue #666) ───────────────────────────────────
+// A page's HTML carries its server payload INLINE, as JS string literals:
+// self.__next_f.push([1,"…"]). Inside them every quote is escaped (\"marin\")
+// and any character may be (\u0065), so a match on the raw HTML misses a
+// voice-name literal, or a word spelled with an escape. inlinePayload()
+// decodes those strings (JSON.parse of each literal) and hits() also matches
+// the decoded text, reported under "payload <key>". A client navigation
+// fetches the same payload as text/x-component (a request with the RSC
+// header): the scans fetch it once per page and match it with rscHits().
+const PUSH = /self\.__next_f\.push\(\[\s*\d+\s*,\s*("(?:[^"\\]|\\.)*")\s*\]\)/g;
+/** The decoded strings of every inline payload push in `html`, joined by "\n" ("" when none). */
+export function inlinePayload(html) {
+  if (!html.includes("__next_f")) return "";
+  const out = [];
+  for (const m of html.matchAll(PUSH)) {
+    try {
+      out.push(JSON.parse(m[1]));
+    } catch {
+      // A literal JSON cannot read: kept raw, so its words are still matched.
+      out.push(m[1]);
+    }
+  }
+  return out.join("\n");
+}
+/**
+ * Whether a supplier VOICE NAME inside a server payload (inline or fetched)
+ * is let through: only while VOICE_NAME_EXEMPTIONS still holds a "payload"
+ * entry (issue #666, temporary). Every other rule (supplier words, model ids,
+ * tool names, instruction markers) always applies to the payload. With no
+ * payload entry left, a voice name there is a hit like anywhere else.
+ */
+export const payloadVoiceNamesExempt = (list = VOICE_NAME_EXEMPTIONS) => list.some((e) => e.kind === "payload");
+const payloadOnly = (h, prefix, exempt) => {
+  const out = new Map();
+  for (const [k, ctx] of h) {
+    if (exempt && k.startsWith("voice name ")) continue;
+    out.set(`${prefix}${k}`, ctx);
+  }
+  return out;
+};
+/** hits() of a fetched RSC payload (text/x-component), keys prefixed "rsc "; voice names per payloadVoiceNamesExempt. */
+export const rscHits = (text, { exempt = payloadVoiceNamesExempt() } = {}) => payloadOnly(baseHits(text), "rsc ", exempt);
+/** hits() of the decoded inline payload of `html`, keys prefixed "payload ". */
+export const inlinePayloadHits = (html, { exempt = payloadVoiceNamesExempt() } = {}) => {
+  const decoded = inlinePayload(html);
+  return decoded ? payloadOnly(baseHits(decoded), "payload ", exempt) : new Map();
+};
+
+/**
+ * Every match in `text`; a page's HTML is ALSO matched through its decoded
+ * inline payload (inlinePayloadHits), so every scan that calls hits() on a
+ * page (tenant, public, the gate's public-pages-check) reads it.
+ */
 export const hits = (text) => {
+  const out = baseHits(text);
+  for (const [k, ctx] of inlinePayloadHits(text)) out.set(k, ctx);
+  return out;
+};
+const baseHits = (text) => {
   const out = new Map();
   for (const m of text.matchAll(VOICE_LITERAL)) {
     if (exempted(text, m.index, m[0].length)) continue;

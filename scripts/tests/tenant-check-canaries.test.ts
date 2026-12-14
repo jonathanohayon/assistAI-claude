@@ -12,7 +12,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 
 import * as bundle from "../check-tenant-bundle.mjs";
 import * as words from "../check-tenant-words.mjs";
-import { SUPPLIERS } from "../tenant-bundle-match.mjs";
+import { hits, SUPPLIERS } from "../tenant-bundle-match.mjs";
 
 const blind = () => new Map();
 
@@ -21,16 +21,26 @@ async function main() {
   // ── bundle check ──────────────────────────────────────────────────────────
   {
     const c = await bundle.runCanary();
-    assert.deepEqual(c, { seen: true, htmlSeen: true, chunkSeen: true }, "bundle canary: both planted words seen");
+    const all = { seen: true, htmlSeen: true, chunkSeen: true, payloadSeen: true, rscSeen: true };
+    assert.deepEqual(c, all, "bundle canary: the four planted words seen");
     // The planted words are real entries of the matcher's supplier list.
     for (const w of Object.values(bundle.CANARY_WORDS)) assert.ok((SUPPLIERS as string[]).includes(w), w);
 
     assert.equal((await bundle.runCanary({ match: blind })).seen, false, "bundle canary: blinded matcher fails");
-    const noWords = await bundle.runCanary({ words: { html: "plain", chunk: "plain" } });
-    assert.deepEqual(noWords, { seen: false, htmlSeen: false, chunkSeen: false }, "bundle canary: nothing planted fails");
+    const plain = { html: "plain", chunk: "plain", payload: "plain", rsc: "plain" };
+    const noWords = await bundle.runCanary({ words: plain });
+    assert.deepEqual(noWords, { seen: false, htmlSeen: false, chunkSeen: false, payloadSeen: false, rscSeen: false }, "bundle canary: nothing planted fails");
     // Each place on its own: a sensor that only reads the HTML misses the chunk.
-    const htmlOnly = await bundle.runCanary({ words: { html: bundle.CANARY_WORDS.html, chunk: "plain" } });
-    assert.deepEqual(htmlOnly, { seen: false, htmlSeen: true, chunkSeen: false });
+    const htmlOnly = await bundle.runCanary({ words: { ...plain, html: bundle.CANARY_WORDS.html } });
+    assert.deepEqual(htmlOnly, { seen: false, htmlSeen: true, chunkSeen: false, payloadSeen: false, rscSeen: false });
+    // The inline payload (issue #666): its word is planted escaped, so a matcher
+    // that does not DECODE the push strings misses it (and the raw page never spells it).
+    assert.equal(bundle.escapedSpelling("deepgram"), "d\\u0065epgram");
+    const undecoded = (t: string) => hits(t.replaceAll("__next_f", "__undecoded_f"));
+    assert.deepEqual(await bundle.runCanary({ match: undecoded }), { ...all, seen: false, payloadSeen: false }, "bundle canary: a non-decoding sensor fails");
+    // The fetched RSC payload: a blind RSC matcher, or nothing planted there, fails.
+    assert.deepEqual(await bundle.runCanary({ matchRsc: blind }), { ...all, seen: false, rscSeen: false }, "bundle canary: a blind RSC sensor fails");
+    assert.deepEqual(await bundle.runCanary({ words: { ...bundle.CANARY_WORDS, rsc: "plain" } }), { ...all, seen: false, rscSeen: false });
   }
 
   // ── words check ───────────────────────────────────────────────────────────
@@ -65,7 +75,7 @@ async function main() {
   for (const [name, m] of [["bundle", bundle.main], ["words", words.main]] as const) {
     const ok = await run(m, ["--canary-only"]);
     assert.equal(ok.code, 0, `${name}: --canary-only passes`);
-    assert.match(ok.lines[0], /SEEN.*SEEN/, `${name}: canary line`);
+    assert.match(ok.lines[0], name === "bundle" ? /SEEN.*SEEN.*SEEN.*SEEN/ : /SEEN.*SEEN/, `${name}: canary line`);
     assert.match(ok.last, /^PASS: canary seen/, `${name}: last line`);
     // The canary is not seen: FAIL before any page, even with --canary-only.
     for (const argv of [["--canary-only"], ["http://127.0.0.1:1", "tenant@example.test", "mock"]]) {
@@ -76,8 +86,10 @@ async function main() {
   }
 
   // A mock app: sign-in sets a session cookie; `pages` (path -> HTML) are 200,
-  // every other path 404; `/_next/static/...` serves a clean chunk.
-  async function mockApp(pages: Record<string, string>) {
+  // every other path 404; `/_next/static/...` serves a clean chunk. A page
+  // asked with `RSC: 1` answers like Next: a 307 to `?_rsc=…`, then a clean
+  // text/x-component payload (`rsc`: what it answers instead, per path).
+  async function mockApp(pages: Record<string, string>, rsc: Record<string, { type: string; body: string }> = {}) {
     const server = createServer((req: IncomingMessage, res: ServerResponse) => {
       const url = req.url ?? "";
       if (url.endsWith("/csrf")) {
@@ -91,6 +103,16 @@ async function main() {
       if (url.startsWith("/_next/static/")) {
         res.writeHead(200, { "content-type": "application/javascript" });
         return void res.end("self.x=function(){return 1};");
+      }
+      const path = url.split("?")[0];
+      if (pages[path] !== undefined && req.headers.rsc === "1") {
+        if (!url.includes("_rsc=")) {
+          res.writeHead(307, { location: `${path}?_rsc=mock` });
+          return void res.end();
+        }
+        const r = rsc[path] ?? { type: "text/x-component", body: '0:["$","p",null,{"children":"Votre réceptionniste"}]\n' };
+        res.writeHead(200, { "content-type": r.type });
+        return void res.end(r.body);
       }
       if (pages[url] !== undefined) {
         res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
@@ -116,19 +138,39 @@ async function main() {
     const r = await run(bundle.main, args(empty.base));
     await empty.close();
     assert.equal(r.code, 1);
-    assert.equal(r.last, "FAIL: nothing to prove on (canary seen; 0 pages, 0 chunks scanned)");
+    assert.equal(r.last, "FAIL: nothing to prove on (canary seen; 0 pages, 0 RSC payloads, 0 chunks scanned)");
 
     const noChunk = await mockApp({ "/fr/dashboard": `<html><body>${copy}</body></html>` });
     const n = await run(bundle.main, args(noChunk.base));
     await noChunk.close();
     assert.equal(n.code, 1, "pages but no chunk loaded: nothing proven on the chunks");
-    assert.equal(n.last, "FAIL: nothing to prove on (canary seen; 1 pages, 0 chunks scanned)");
+    assert.equal(n.last, "FAIL: nothing to prove on (canary seen; 1 pages, 1 RSC payloads, 0 chunks scanned)");
 
     const one = await mockApp({ "/fr/dashboard": `<html><body>${copy}<script src="/_next/static/chunks/a.js"></script></body></html>` });
     const p = await run(bundle.main, args(one.base));
     await one.close();
     assert.equal(p.code, 0);
-    assert.equal(p.last, "PASS: 0 matches in tenant HTML and loaded chunks (canary seen; 1 pages, 1 chunks scanned)");
+    assert.equal(p.last, "PASS: 0 matches in tenant HTML, payloads and loaded chunks (canary seen; 1 pages, 1 RSC payloads, 1 chunks scanned)");
+
+    // The fetched payload carries a supplier word → FAIL; an HTML answer to the RSC request → FAIL (read nothing).
+    const html = `<html><body>${copy}<script src="/_next/static/chunks/a.js"></script></body></html>`;
+    for (const [label, r] of [
+      ["a supplier word in the RSC payload", { type: "text/x-component", body: '0:{"engine":"twilio"}\n' }],
+      ["an HTML answer to the RSC request", { type: "text/html", body: html }],
+    ] as const) {
+      const app = await mockApp({ "/fr/dashboard": html }, { "/fr/dashboard": r });
+      const f = await run(bundle.main, args(app.base));
+      await app.close();
+      assert.equal(f.code, 1, label);
+      assert.match(f.last, /^FAIL: supplier or tool names reach a tenant page/, label);
+      assert.ok(f.lines.some((l) => l.includes("/fr/dashboard RSC")), `${label}: named`);
+    }
+    // A supplier word only in the page's ESCAPED inline payload → FAIL.
+    const inline = await mockApp({ "/fr/dashboard": `${html}<script>self.__next_f.push([1,"5:{\\"w\\":\\"${bundle.escapedSpelling("twilio")}\\"}"])</script>` });
+    const i = await run(bundle.main, args(inline.base));
+    await inline.close();
+    assert.equal(i.code, 1, "an escaped word in the inline payload");
+    assert.ok(i.lines.some((l) => l.includes('"payload twilio"')), i.lines.join("\n"));
   }
 
   // Words: one public + one tenant page → PASS with the counts; no tenant page → FAIL.
