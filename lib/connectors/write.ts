@@ -485,7 +485,8 @@ export async function createConnector(a: ConnectorActor, input: ConnectorCreate,
       // #666: voiceConfig.voiceId arrives as the voice's SLUG: our catalogue id from here on, exactly
       // what the picker sent before (lib/voice/voice-slugs.ts; our id itself still taken for one
       // release; an unknown slug stays as sent and is refused below, 400 invalid_voice_config).
-      const step = input.voiceConfig === undefined ? null : voiceStep(null, withWireVoiceId(input.voiceConfig), a.sessionIsAdmin, undefined, engineOfAccount);
+      const wireVoice = withWireVoiceId(input.voiceConfig);
+      const step = wireVoice === undefined ? null : voiceStep(null, wireVoice, a.sessionIsAdmin, undefined, engineOfAccount);
       // A create has no stored voice: never KEEP_STORED.
       const voice = !step || step.store === KEEP_STORED ? null : step.store;
       await refusePinnedEngineLanguage(tx, a.userId, null, voice);
@@ -594,7 +595,8 @@ export async function patchConnector(a: ConnectorActor, id: string, patch: Conne
         const voiceRow = storedVoiceRow("connector", row, { userId: a.userId });
         const engineOfAccount = await accountEngine(tx, a.userId);
         // #666: the voice by its slug, as createConnector.
-        const step = voiceStep(row!.voiceConfig, withWireVoiceId(patch.voiceConfig), a.sessionIsAdmin, voiceRow, engineOfAccount);
+        const wireVoice = withWireVoiceId(patch.voiceConfig);
+        const step = voiceStep(row!.voiceConfig, wireVoice, a.sessionIsAdmin, voiceRow, engineOfAccount);
         const voice = step.store;
         if (voice !== KEEP_STORED) {
           await refusePinnedEngineLanguage(tx, a.userId, row!.voiceConfig, voice, voiceRow);
