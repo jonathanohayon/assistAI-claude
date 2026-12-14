@@ -885,8 +885,8 @@ function inPlaceProblem(r: OpenRead, want: string): string | null {
 //   tile      /<l>/dashboard/my-agent: the voice tile's summary (config-form.tsx)
 //   picker    /<l>/dashboard/my-agent?tile=voice: the picker's cards (VoiceBrick.tsx), full page
 //   admin     /admin/users/<id>/my-agent?tile=voice: the admin's view of the same account, full page
-//   admin-engine-prices  … its « Developer settings » « Moteur vocal » select OPEN, each
-//             option with our cost per minute (issue #670), a close-up, every locale × width
+//   admin-engine-prices  … the banner's engine select OPEN, each option with its
+//             per-minute cost (issue #670) + the line under it, a close-up, every locale × width
 //   outbound-list    /<l>/dashboard/sales → Agents: the seeded agent's « name · FR » line (admin-only product)
 //   outbound-editor  … → Ouvrir: the agent editor (its voice summary / picker), full page
 // plus he 390 CLOSE-UPS (the bidi check: the Latin name first, the « · »
@@ -924,25 +924,26 @@ async function voiceCloseUp(page: Page, name: string, target: () => Promise<Loca
 }
 
 /**
- * Issue #670 (--captures only): on the admin's view of an account, opens
- * « Developer settings » and shows the « Moteur vocal » select OPEN (the
- * options with their per-minute cost from GET /api/admin/engine-prices). A
- * native select's popup is not drawn in a screenshot, so the select is shown
- * as a list (size = its option count) for the shot: a DOM attribute only, no
- * change event, no save. Returns the select's field (label + select).
+ * Issue #670 (--captures only): on the admin's view of an account, opens the
+ * banner's « Moteur vocal par produit (admin) » and shows its engine select
+ * OPEN (each option « name — its cost », the server's `cost` field, and the
+ * line under the selects). A native select's popup is not drawn in a
+ * screenshot, so the select is shown as a list (size = its option count)
+ * for the shot: a DOM attribute only, no change event, no save. The admin
+ * screens are French whatever the locale. Returns the whole engine row.
  */
-async function adminEnginePickerOpen(page: Page, L: ReturnType<typeof locale>): Promise<Locator> {
-  const dev = page.getByRole("button", { name: L.BR.developerSettings, exact: true }).first();
-  if ((await dev.getAttribute("aria-expanded")) !== "true") await dev.click();
-  const select = page.locator("select").filter({ has: page.locator('option[value="openai-default"]') }).first();
+async function adminEnginePickerOpen(page: Page): Promise<Locator> {
+  const details = page.locator("details").filter({ hasText: "Moteur vocal par produit (admin)" }).first();
+  await details.waitFor();
+  if ((await details.getAttribute("open")) === null) await details.locator("summary").click();
+  const row = details.locator("[data-engine-row]").first();
+  const select = row.locator('select[data-field="engine"]');
   await select.waitFor();
-  // The prices arrive after mount: wait for the Grok option's « name — price ».
-  await select.locator('option[value="xai"]').filter({ hasText: "—" }).waitFor({ state: "attached", timeout: 15_000 });
   await select.evaluate((el) => {
     const s = el as HTMLSelectElement;
     s.size = s.options.length;
   });
-  return select.locator("..");
+  return row;
 }
 
 async function receptionVoiceCaptures(): Promise<void> {
@@ -1022,7 +1023,7 @@ async function receptionVoiceCaptures(): Promise<void> {
           true,
         );
         // Issue #670: the ADMIN engine picker OPEN, each option with our cost per minute.
-        await voiceCloseUp(admin.page, `vp${w}-${l}-admin-engine-prices`, async () => adminEnginePickerOpen(admin.page, L));
+        await voiceCloseUp(admin.page, `vp${w}-${l}-admin-engine-prices`, async () => adminEnginePickerOpen(admin.page));
       }
       const open = () => admin.page.getByRole("button", { name: CAMP.openCta, exact: true }).first();
       await voiceShot(admin.page, shot("outbound-list"), async () => {
