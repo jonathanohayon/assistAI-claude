@@ -1017,7 +1017,7 @@
           "retry": "Réessayer",
           "take": "Prendre ce numéro",
           "cost": {
-            "trial": "Inclus dans votre essai : rien n'est facturé.",
+            "trial": "Inclus dans votre essai : rien n'est facturé. Le numéro est libéré si l'essai se termine sans abonnement.",
             "plan": "Inclus dans votre offre."
           },
           "taking": "Attribution du numéro…",

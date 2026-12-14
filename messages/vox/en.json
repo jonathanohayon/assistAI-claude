@@ -1017,7 +1017,7 @@
           "retry": "Try again",
           "take": "Take this number",
           "cost": {
-            "trial": "Included in your trial: nothing is charged.",
+            "trial": "Included in your trial: nothing is charged. The number is released if the trial ends without a subscription.",
             "plan": "Included in your plan."
           },
           "taking": "Assigning the number…",
