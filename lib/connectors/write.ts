@@ -456,11 +456,7 @@ async function pageAnd(a: ConnectorActor, id: string | null): Promise<{ page: Co
 
 // ── POST /api/dashboard/connectors ──────────────────────────────────────
 
-export async function createConnector(a: ConnectorActor, rawInput: ConnectorCreate, check?: CheckOptions): Promise<WriteOutcome> {
-  // #666: voiceConfig.voiceId arrives as the voice's SLUG: our catalogue id from here on, exactly
-  // what the picker sent before (lib/voice/voice-slugs.ts; our id itself still taken for one
-  // release; an unknown slug stays as sent and is refused below, 400 invalid_voice_config).
-  const input = rawInput.voiceConfig ? { ...rawInput, voiceConfig: withWireVoiceId(rawInput.voiceConfig) } : rawInput;
+export async function createConnector(a: ConnectorActor, input: ConnectorCreate, check?: CheckOptions): Promise<WriteOutcome> {
   const wrongSite = await siteRefusal(a.userId, null);
   if (wrongSite) return wrongSite;
   // Before the URL check (no DNS for an account without connect).
@@ -486,7 +482,10 @@ export async function createConnector(a: ConnectorActor, rawInput: ConnectorCrea
 
       if (legacy) converted = { id: await insertLegacy(tx, a.userId, legacy.row), phoneNumberId: legacy.row.phoneNumberId };
       const engineOfAccount = await accountEngine(tx, a.userId);
-      const step = input.voiceConfig === undefined ? null : voiceStep(null, input.voiceConfig, a.sessionIsAdmin, undefined, engineOfAccount);
+      // #666: voiceConfig.voiceId arrives as the voice's SLUG: our catalogue id from here on, exactly
+      // what the picker sent before (lib/voice/voice-slugs.ts; our id itself still taken for one
+      // release; an unknown slug stays as sent and is refused below, 400 invalid_voice_config).
+      const step = input.voiceConfig === undefined ? null : voiceStep(null, withWireVoiceId(input.voiceConfig), a.sessionIsAdmin, undefined, engineOfAccount);
       // A create has no stored voice: never KEEP_STORED.
       const voice = !step || step.store === KEEP_STORED ? null : step.store;
       await refusePinnedEngineLanguage(tx, a.userId, null, voice);
@@ -550,9 +549,7 @@ async function siteRefusal(userId: string, id: string | null): Promise<WriteOutc
 
 // ── PATCH /api/dashboard/connectors/[id] ────────────────────────────────
 
-export async function patchConnector(a: ConnectorActor, id: string, rawPatch: ConnectorPatch, check?: CheckOptions): Promise<WriteOutcome> {
-  // #666: the voice by its slug, as createConnector.
-  const patch = rawPatch.voiceConfig ? { ...rawPatch, voiceConfig: withWireVoiceId(rawPatch.voiceConfig) } : rawPatch;
+export async function patchConnector(a: ConnectorActor, id: string, patch: ConnectorPatch, check?: CheckOptions): Promise<WriteOutcome> {
   if (id !== LEGACY_CONNECTOR_ID && !isConnectorUuid(id)) return { ok: false, status: 404, body: { error: "not_found" } };
   const legacyGone = await siteRefusal(a.userId, id);
   if (legacyGone) return legacyGone;
@@ -596,7 +593,8 @@ export async function patchConnector(a: ConnectorActor, id: string, rawPatch: Co
       if (patch.voiceConfig !== undefined) {
         const voiceRow = storedVoiceRow("connector", row, { userId: a.userId });
         const engineOfAccount = await accountEngine(tx, a.userId);
-        const step = voiceStep(row!.voiceConfig, patch.voiceConfig, a.sessionIsAdmin, voiceRow, engineOfAccount);
+        // #666: the voice by its slug, as createConnector.
+        const step = voiceStep(row!.voiceConfig, withWireVoiceId(patch.voiceConfig), a.sessionIsAdmin, voiceRow, engineOfAccount);
         const voice = step.store;
         if (voice !== KEEP_STORED) {
           await refusePinnedEngineLanguage(tx, a.userId, row!.voiceConfig, voice, voiceRow);
