@@ -2301,6 +2301,25 @@ void runSuite(async () => {
           agentSql("last_test_at = null, last_test_ok = null");
           await reloadAgent("online, no signal yet");
           await head("online-untested");
+          // MEASURED (Albert 14/12; captures runs only, not the default / ceiling run): the header number
+          // never wraps or overflows: its box is ONE line (height <= 1.5 × its line-height) and nothing is
+          // clipped (scrollWidth <= clientWidth). Presence: white-space:normal + a narrow column planted by a
+          // stylesheet rule (2 frames) → the same sensor sees two lines.
+          const numberBox = () =>
+            page.locator(".vx-agent-head__number").first().evaluate((el) => {
+              const cs = getComputedStyle(el);
+              const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2;
+              return { h: el.getBoundingClientRect().height, lh, sw: el.scrollWidth, cw: el.clientWidth };
+            });
+          const nb = await numberBox();
+          assert.ok(nb.h <= nb.lh * 1.5 && nb.sw <= nb.cw + 1, `vox agent ${l} ${w}: the header number is one line, not clipped (${JSON.stringify(nb)})`);
+          const plantNum = await page.addStyleTag({ content: ".vx-agent-head__number { white-space: normal !important; max-width: 6ch !important; }" });
+          await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))));
+          const planted = await numberBox();
+          assert.ok(planted.h > planted.lh * 1.5, `presence: a wrapped number is seen (${JSON.stringify(planted)})`);
+          await plantNum.evaluate((el) => (el as Element).remove());
+          await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))));
+          ok(`vox agent ${l} ${w}: the header number on one line (h ${nb.h.toFixed(1)} / lh ${nb.lh.toFixed(1)}, sw ${nb.sw} ≤ cw ${nb.cw}); planted wrap → h ${planted.h.toFixed(1)}`);
           await near("[data-agent-calls]", "vox-agent-calls-number");
           if ((await page.locator("[data-agent-mic]").count()) > 0) await near("[data-agent-mic]", "vox-agent-head-mic-idle");
           else console.log(`captures ${l} ${w}: no mic in the header (VOX_MIC_TEST is not on for this app)`);
