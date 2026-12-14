@@ -239,7 +239,16 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
         )}
         {line?.kind === "way" ? (
           <p className="vx-agent-head__line" data-agent-way={look}>
-            {t(line.key, look === "unreachable" ? { testLabel: t("account.agent.test") } : undefined)}
+            {t(line.key)}
+            {/* VP 14/12: unreachable ends « puis relancez le test. », then the same jump as untested, to the test card. */}
+            {look === "unreachable" ? (
+              <>
+                {" "}
+                <a className="vx-lnk vx-agent-head__run" href={`#${AGENT_TEST_ANCHOR}`} data-agent-run-test="">
+                  {t("account.agent.rerunTest")}
+                </a>
+              </>
+            ) : null}
           </p>
         ) : line?.kind === "untested" ? (
           <p className="vx-agent-head__line" data-agent-way="untested">
