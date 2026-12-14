@@ -22,7 +22,10 @@ import { LEGACY_DEFAULT_OPENAI_MODEL } from "@/lib/openai-latest-model";
 import { resolveVoiceChoice, voiceAfterEngineSwitch, voiceEngineOf } from "@/lib/voice/choice";
 import type { Voice } from "@/lib/voice/contract";
 import type { AgentPersonality } from "@/lib/voice-tuning";
-import { outboundVoiceFromWire, withWireVoiceId } from "@/lib/voice/voice-slugs";
+import { outboundVoiceFromWire, slugForVoice, withWireVoiceId } from "@/lib/voice/voice-slugs";
+
+/** The outbound save's refusal of a NEW voice it can't store (the screen shows outboundVoiceRefusedKey's line). */
+export const OUTBOUND_VOICE_REFUSED = { error: "invalid_voice_config", fields: ["voice.voiceId: unknown voice"] };
 
 export type RouteVoiceError = { status: 400 | 403 | 409; body: { error: string; fields?: string[] } };
 
@@ -142,15 +145,19 @@ export function outboundVoiceConfigUpdates(
   if (conflict.length) return { error: { status: 400, body: { error: "voice_config_conflict", fields: conflict } } };
   // #666: the browser names the voice by its SLUG; the outbound columns store
   // the OpenAI voice name (as the list sent before). The stored name itself
-  // (an old tab) is taken for one release; anything else → 400.
+  // (an old tab) is taken for one release. VP: only a NEW invalid voice is
+  // refused (400 OUTBOUND_VOICE_REFUSED): the UNCHANGED stored value (sent as
+  // stored, or as the slug the browser was served for it) always saves, even
+  // one that would be refused today; it is written back as stored.
+  const current = currentOutboundVoice(row.voiceConfig, row);
   let body = rawBody;
   const wire = (rawBody.voiceConfig as { voiceId?: unknown } | null)?.voiceId;
   if (typeof wire === "string") {
-    const stored = outboundVoiceFromWire(wire);
-    if (stored === null) return { error: { status: 400, body: { error: "invalid_voice_config", fields: ["voice.voiceId: unknown voice"] } } };
+    const unchanged = wire === current.voiceId || wire === slugForVoice(current.voiceId);
+    const stored = unchanged ? current.voiceId : outboundVoiceFromWire(wire);
+    if (stored === null) return { error: { status: 400, body: OUTBOUND_VOICE_REFUSED } };
     body = { ...rawBody, voiceConfig: { ...(rawBody.voiceConfig as Record<string, unknown>), voiceId: stored } };
   }
-  const current = currentOutboundVoice(row.voiceConfig, row);
   const plan = planVoiceWrite(current, body.voiceConfig, isAdmin);
   if (!plan.ok) return { error: { status: plan.status, body: { error: plan.error, fields: plan.fields } } };
   // The agent's speed (the 1–10 "vitesse" slider) is written ONLY by an

@@ -356,8 +356,26 @@ async function main() {
     // GET: every agent's voice by its slug.
     const listedAgents = (await read(R.agents.GET(req("/api/dashboard/outbound-agents", "GET")))).body as { agents: Array<{ voice: string; voiceConfig: { voiceId: string } }> };
     assert.ok(listedAgents.agents.length >= 2 && listedAgents.agents.every((a) => !/^(marin|cedar|coral|ballad|sage|ash)$/.test(a.voice) && a.voice === a.voiceConfig.voiceId), "GET: the voice by its slug");
+    // VP: only a NEW invalid voice is refused. PROVOKED DB STATE (SQL): a stored voice the list
+    // no longer offers; an UNCHANGED save keeps it (written back as stored) while other fields change.
+    await exec(sql`UPDATE outbound_agents SET voice = 'retired-mock-voice', voice_config = NULL WHERE id = ${aName.id}`);
+    const served = ((await read(R.agent.GET(req(`/api/dashboard/outbound-agents/${aName.id}`, "GET"), ctx(aName.id)))).body as { agent: { voice: string; voiceConfig: { voiceId: string } } }).agent;
+    assert.equal(served.voiceConfig.voiceId, "unnamed", "a voice we cannot name is served as the unnamed slug");
+    const rename = await read(R.agent.PATCH(req(`/api/dashboard/outbound-agents/${aName.id}`, "PATCH", { agentName: "Mock Renamed" }), ctx(aName.id)));
+    assert.equal(rename.status, 200, "unchanged invalid voice + another field (no voiceConfig): saves");
+    const sameBack = await read(R.agent.PATCH(req(`/api/dashboard/outbound-agents/${aName.id}`, "PATCH", { agentName: "Mock Renamed 2", voiceConfig: { voiceId: served.voiceConfig.voiceId, noiseReduction: 4 } }), ctx(aName.id)));
+    assert.equal(sameBack.status, 200, `unchanged invalid voice re-sent as served + other fields: saves (${JSON.stringify(sameBack.body)})`);
+    assert.equal((await agentRow(aName.id)).voice, "retired-mock-voice", "the stored value written back as stored");
+    const keptOdd = JSON.stringify(await agentRow(aName.id));
+    const toBad = await patch(aName.id, "nobody");
+    assert.equal(toBad.status, 400, "changed to an invalid voice → 400");
+    assert.deepEqual(toBad.body, { error: "invalid_voice_config", fields: ["voice.voiceId: unknown voice"] }, "the code the form turns into its line (VoiceBrick.voiceRefused)");
+    assert.equal(JSON.stringify(await agentRow(aName.id)), keptOdd, "nothing written");
+    const toGood = await patch(aName.id, "noam");
+    assert.equal(toGood.status, 200, "changed to a valid voice → saves");
+    assert.equal((await agentRow(aName.id)).voice, "cedar");
     g.__campgateSession = null;
-    console.log("  ok #666: outbound POST / PATCH take a slug (same bytes as the name), the name still saves, unknown → 400; responses serve the slug");
+    console.log("  ok #666: outbound POST / PATCH take a slug (same bytes as the name), the name still saves, unknown → 400; responses serve the slug; an UNCHANGED invalid stored voice saves, a NEW invalid one → 400");
   }
 
   console.log("ALL CAMPAIGNS PLAN GATE DB TESTS PASSED");

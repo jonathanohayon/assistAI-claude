@@ -2565,6 +2565,7 @@
       "s": "s",
       "min": "min"
     },
+    "voiceRefused": "This voice can't be used for this agent. Choose another one from the list.",
     "desc": {
       "liat": "Warm and steady",
       "noam": "Deep, reassuring",

@@ -2565,6 +2565,7 @@
       "s": "s",
       "min": "min"
     },
+    "voiceRefused": "Cette voix ne peut pas être utilisée pour cet agent. Choisissez-en une autre dans la liste.",
     "desc": {
       "liat": "Souriante, posée",
       "noam": "Grave, apaisante",

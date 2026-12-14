@@ -13,7 +13,8 @@ import path from "node:path";
 import { voicesFor } from "../../lib/realtime";
 import { catalogueIdFor, VOICE_CATALOGUE } from "../../lib/voice/catalogue";
 import { DEFAULT_VOICE_SLUG, RECOMMENDED_VOICE_SLUGS, VOICE_SLUG_GENDER, VOICE_SLUGS } from "../../lib/voice/public";
-import { inboundVoiceConfigUpdates, outboundVoiceConfigUpdates } from "../../lib/voice/route-writes";
+import { inboundVoiceConfigUpdates, OUTBOUND_VOICE_REFUSED, outboundVoiceConfigUpdates } from "../../lib/voice/route-writes";
+import { outboundVoiceRefused } from "../../components/bricks/voice/voice-ui";
 import { DEFAULT_VOICE_ID, RECOMMENDED_VOICE_IDS } from "../../lib/voice/stored-defaults";
 import { UNNAMED_SLUG, voiceSlug } from "../../lib/voice/voice-label";
 import {
@@ -137,6 +138,42 @@ assert.equal(outboundVoiceFromWire("nobody"), null);
     assert.ok(r && "error" in r && r.error.status === 400 && r.error.body.error === "invalid_voice_config", `outbound ${bad} → 400`);
   }
   assert.ok(outbound({ noiseReduction: 5 }) && "updates" in outbound({ noiseReduction: 5 })!, "outbound: no voiceId → untouched path");
+  // VP: only a NEW invalid voice is refused; the UNCHANGED stored value always saves, written back as stored.
+  const oddRow = { voice: "retired-mock-voice", personality: null, noiseReductionLevel: 8, voiceConfig: null };
+  const odd = (voiceConfig: unknown) => outboundVoiceConfigUpdates({ voiceConfig }, oddRow, false);
+  for (const sent of ["retired-mock-voice", "unnamed"]) {
+    const r = odd({ voiceId: sent, noiseReduction: 4 });
+    assert.ok(r && "updates" in r, `unchanged invalid (${sent}) + another field → saves (${JSON.stringify(r)})`);
+    assert.equal(r.updates.voice, "retired-mock-voice", `unchanged invalid (${sent}): written back as stored`);
+  }
+  assert.ok(odd({ noiseReduction: 4 }) && "updates" in odd({ noiseReduction: 4 })!, "no voiceId: saves");
+  const toBad = odd({ voiceId: "nobody" });
+  assert.ok(toBad && "error" in toBad && toBad.error.status === 400, "changed to an invalid voice → 400");
+  const toGood = odd({ voiceId: "noam" });
+  assert.ok(toGood && "updates" in toGood && toGood.updates.voice === "cedar", "changed to a valid voice → saves");
+  // The same rule on a valid stored voice: unchanged (slug or name) saves; a new invalid one → 400.
+  assert.ok("updates" in outbound({ voiceId: "liat" })!, "the stored voice's slug: saves");
+  // Mutant: a rule that refuses every invalid value (stored included) would refuse the unchanged one.
+  const strict = (sent: string) => (outboundVoiceFromWire(sent) === null ? 400 : 200);
+  assert.equal(strict("retired-mock-voice"), 400, "presence: the strict rule WOULD refuse it");
+}
+
+// The 400 reaches the outbound form as READABLE copy (fr / en / he), never silent nor the generic line.
+{
+  assert.equal(outboundVoiceRefused(400, OUTBOUND_VOICE_REFUSED), true, "the server's refusal is recognised");
+  assert.equal(outboundVoiceRefused(400, { error: "invalid_voice_config", fields: ["voice.style: bad"] }), false);
+  assert.equal(outboundVoiceRefused(500, OUTBOUND_VOICE_REFUSED), false);
+  assert.equal(outboundVoiceRefused(400, null), false);
+  const ws = readFileSync(path.resolve(__dirname, "..", "..", "app/[locale]/dashboard/campaigns/agents/agents-workspace.tsx"), "utf8");
+  assert.match(ws, /if \(outboundVoiceRefused\(res\.status, refusal\)\) \{\s*setError\(tVoice\("voiceRefused"\)\);\s*return;/, "the form shows the voice line (setError → the editor's error line)");
+  assert.ok(ws.indexOf("outboundVoiceRefused(res.status") < ws.indexOf('throw new Error("save")'), "before the generic failure");
+  for (const l of ["fr", "en", "he"]) {
+    const m = JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", `messages/${l}.json`), "utf8")) as { VoiceBrick: { voiceRefused?: string }; DashboardCampaigns: { createAgentError: string } };
+    assert.ok(m.VoiceBrick.voiceRefused && m.VoiceBrick.voiceRefused.length > 20, `${l}: VoiceBrick.voiceRefused`);
+    assert.notEqual(m.VoiceBrick.voiceRefused, m.DashboardCampaigns.createAgentError, `${l}: not the generic line`);
+  }
+}
+{
 }
 
 console.log("ALL VOICE-SLUGS TESTS PASSED");

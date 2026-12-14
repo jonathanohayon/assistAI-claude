@@ -208,6 +208,18 @@ export function radioKeyTarget(
   }
 }
 
+/**
+ * An outbound save refused for its voice (400 invalid_voice_config on
+ * voice.voiceId, lib/voice/route-writes.ts OUTBOUND_VOICE_REFUSED: a NEW voice
+ * the agent can't use): the screen says so in words (VoiceBrick.voiceRefused),
+ * never a silent or generic failure.
+ */
+export function outboundVoiceRefused(status: number, body: unknown): boolean {
+  if (status !== 400 || !body || typeof body !== "object") return false;
+  const b = body as { error?: unknown; fields?: unknown };
+  return b.error === "invalid_voice_config" && Array.isArray(b.fields) && b.fields.some((f) => typeof f === "string" && f.startsWith("voice.voiceId"));
+}
+
 /** A voiceConfig as the API serves it (tenants: our fields only). */
 export type ServedVoice = ClientVoice;
 
