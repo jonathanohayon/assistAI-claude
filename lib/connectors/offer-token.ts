@@ -36,8 +36,8 @@ export const OFFER_KEY_LABEL = "connector-number-offer-v1";
 export const OFFER_TOKEN_VERSION = 1;
 /** An offer is valid for 10 minutes. */
 export const OFFER_TTL_MS = 10 * 60_000;
-/** The most numbers one proposal shows (and one token names). */
-export const OFFER_MAX_NUMBERS = 5;
+/** The most numbers one proposal shows (and one token names): ./offer-limits.ts, client-safe, shared with the wizard. */
+export { OFFER_MAX_NUMBERS } from "./offer-limits";
 /** A token longer than this is refused before any parsing. */
 const MAX_TOKEN_LENGTH = 2048;
 

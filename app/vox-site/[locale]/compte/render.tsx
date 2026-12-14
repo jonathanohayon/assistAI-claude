@@ -25,7 +25,7 @@ import { supportWhatsappUrl } from "@/lib/support-contact";
 import { voxSupportEmail } from "@/lib/vox-support-email";
 
 import { requireVox } from "../guard";
-import { voxAgentTips } from "./agent-tips";
+import { voxAgentTips, voxWizardContract } from "./agent-tips";
 import { VOX_SAMPLE_AGENT_LIVE } from "@/components/vox/sample-agent";
 import { loadVoxAccount, type VoxAccountDeps } from "./account-source";
 import { loadVoxWizard } from "./wizard-source";
@@ -116,7 +116,7 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
       {head}
       <div className="vx-wrap vx-account__wrap">
         {reused ? <TrialReusedLine t={t} locale={l} /> : null}
-        <AgentWizard locale={l} numbersOpen={w.numbersOpen} allowedPorts={w.allowedPorts} resume={w.resume} supportEmail={voxSupportEmail(deps.env)} supportUrl={supportWhatsappUrl("vox", l, deps.env)} voiceChoice={w.voiceChoice} engineChoice={voxEngineChoiceEnabled(deps.env)} tips={voxAgentTips(l, { sampleAgent: VOX_SAMPLE_AGENT_LIVE })} sampleAgent={VOX_SAMPLE_AGENT_LIVE} />
+        <AgentWizard locale={l} numbersOpen={w.numbersOpen} allowedPorts={w.allowedPorts} resume={w.resume} supportEmail={voxSupportEmail(deps.env)} supportUrl={supportWhatsappUrl("vox", l, deps.env)} voiceChoice={w.voiceChoice} engineChoice={voxEngineChoiceEnabled(deps.env)} tips={voxAgentTips(l, { sampleAgent: VOX_SAMPLE_AGENT_LIVE })} sampleAgent={VOX_SAMPLE_AGENT_LIVE} contract={voxWizardContract(l)} numberCost={w.numberCost} numberRefusal={w.numberRefusal} />
       </div>
     </>
   );

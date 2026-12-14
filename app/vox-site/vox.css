@@ -1127,6 +1127,12 @@
   .vx-panel__rows {
     margin: 0;
   }
+  /* a card's free body (Panel.tsx Card): the rows' padding, no key column */
+  .vx-panel__body {
+    display: grid;
+    gap: 12px;
+    padding: 14px 18px 18px;
+  }
   .vx-panel__row {
     display: grid;
     gap: 6px;
@@ -1155,6 +1161,9 @@
     .vx-panel__row {
       grid-template-columns: 168px minmax(0, 1fr);
       gap: 18px;
+      padding-inline: 24px;
+    }
+    .vx-panel__body {
       padding-inline: 24px;
     }
   }
@@ -2994,6 +3003,10 @@
   .vx-editor__status:empty {
     min-height: 0;
   }
+  /* a plan limit (VP 14/12): a fact about the plan, in ink, never error red */
+  .vx-editor__status--plan {
+    color: var(--vx-on-surface);
+  }
   .vx-editor__status--error {
     color: var(--vx-danger);
     font-weight: var(--vx-weight-semibold);
@@ -3091,6 +3104,18 @@
   .vx-wizard .vx-editor__actions {
     align-items: center;
   }
+  /* from 900 px the wizard spans the content width on EVERY step, so the
+     stepper keeps one width and its markers never move sideways (VP 14/12);
+     the split itself wraps by width. Step 2 (no aside) keeps its content at the
+     editor's measure UNDER the full-width stepper. */
+  @media (min-width: 56.25rem) {
+    .vx-editor.vx-wizard {
+      max-width: none;
+    }
+    .vx-editor.vx-wizard[data-step="test"] > :not(nav) {
+      max-width: 56rem;
+    }
+  }
   .vx-wizard .vx-editor__actions .vx-lnk {
     display: inline-flex;
     align-items: center;
@@ -3163,13 +3188,91 @@
   .vx-wizard__why {
     max-width: 40rem;
   }
+  /* the claimed number: the kit card (Panel.tsx Card), its body a column */
   .vx-wizard__done {
+    max-width: 40rem;
+  }
+  /* A row's label and its « i » (Panel.tsx LabelTip): one inline row; the
+     label's words wrap inside their own box, the « i » never alone. */
+  .vx-labeltip {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    vertical-align: middle;
+  }
+  .vx-labeltip__text {
+    min-width: 0;
+  }
+  .vx-labeltip .vx-infotip {
+    flex: none;
+  }
+  /* Step 1: the form beside the contract code blocks; step 3: the list beside the
+     summary card. No breakpoint: the aside wraps under the form as soon as
+     the form would get less than 60 % of the line (every phone). */
+  .vx-wizard__split {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 24px;
+  }
+  .vx-wizard__main {
     display: grid;
-    gap: 12px;
-    padding: 18px;
-    background: var(--vx-surface-raised);
-    border: var(--vx-border-field);
-    border-block-start: var(--vx-border-heavy);
+    gap: 16px;
+    flex: 999 1 0;
+    min-inline-size: 60%; /* also its min-content floor: no overflow from a long field */
+  }
+  .vx-wizard__aside {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+    flex: 1 1 18rem;
+  }
+  /* step 1's contract samples in the narrow aside: the lines WRAP, so nothing reads as cut off at
+     the block's edge (the kit's scrolling code block is right for long code, not for two lines) */
+  .vx-wizard__aside .vx-code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  /* the number list: the kit's choice rows (.vx-voices__row), each number LTR in mono */
+  .vx-numbers__num {
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-text-data);
+    font-weight: var(--vx-weight-semibold);
+    unicode-bidi: isolate;
+  }
+  /* the number step's row with no number drawn (empty / error): no « Numéros
+     proposés » label, so no key column either (VP 14/12) */
+  .vx-wizard .vx-panel__row[data-unlabelled] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vx-wizard .vx-panel__row[data-unlabelled] > dt {
+    display: none;
+  }
+  /* the summary card's one cost line under « Prendre ce numéro » */
+  .vx-numsum__cost {
+    margin: 0;
+    font-size: var(--vx-text-body-sm);
+    line-height: var(--vx-lh-body-sm);
+    color: var(--vx-on-surface-muted);
+  }
+  /* the summary card: still bars (nothing live) beside the picked number */
+  .vx-numsum__line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    color: var(--vx-accent);
+  }
+  .vx-numsum__bars i,
+  .vx-numsum__bars i:nth-child(n) {
+    transform: scaleY(0.25);
+  }
+  .vx-numsum__num {
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-text-data-lg);
+    font-weight: var(--vx-weight-semibold);
+    unicode-bidi: isolate;
+    overflow-wrap: anywhere;
   }
   /* The claimed number: V5's NumberCopy, its number set larger. */
   .vx-wizard__num .vx-agent__num--big {
@@ -3179,6 +3282,10 @@
     overflow-wrap: anywhere;
   }
   @media (min-width: 56.25rem) {
+    /* a key column wide enough for a label and its « i » on one line */
+    .vx-wizard .vx-panel__row {
+      grid-template-columns: 216px minmax(0, 1fr);
+    }
     .vx-wizard__steps {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }

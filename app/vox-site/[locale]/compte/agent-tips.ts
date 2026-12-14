@@ -8,6 +8,7 @@
 // the client components receive the finished strings.
 import { VOX_CONTRACT } from "@/components/vox/contract-facts";
 import { voxT } from "@/components/vox/i18n";
+import type { VoxWizardContract } from "@/components/vox/AgentWizard";
 import type { InfoTipContent, VoxAgentTips } from "@/components/vox/InfoTip";
 import type { VoxLocale } from "@/components/vox/locales";
 import { voxHref } from "@/components/vox/routes";
@@ -50,9 +51,35 @@ export type AgentTipOptions = {
   sampleAgent?: boolean;
 };
 
+type SampleWords = { question: string; answer: string };
+
+/** The request half of the sample: method + address, then the question (the body's other fields elided). */
+function sampleRequest(f: AgentTipFacts, words: SampleWords): string {
+  return [`${f.method} ${f.exampleUrl}`, `${JSON.stringify({ question: words.question }).slice(0, -1)}, …}`].join("\n");
+}
+
+/** The response half: the status, then the answer field. */
+function sampleResponse(f: AgentTipFacts, words: SampleWords): string {
+  return `${f.okStatus} ${JSON.stringify({ [f.responseField]: words.answer })}`;
+}
+
 /** The 3-line request / response sample: method + address, the question, the answer. */
-export function agentTipSample(f: AgentTipFacts, words: { question: string; answer: string }): string {
-  return [`${f.method} ${f.exampleUrl}`, `${JSON.stringify({ question: words.question }).slice(0, -1)}, …}`, `${f.okStatus} ${JSON.stringify({ [f.responseField]: words.answer })}`].join("\n");
+export function agentTipSample(f: AgentTipFacts, words: SampleWords): string {
+  return [sampleRequest(f, words), sampleResponse(f, words)].join("\n");
+}
+
+/**
+ * The wizard's step-1 cards beside the form: what Tamara sends, what the
+ * agent answers. The same two halves as the address note's sample (one
+ * builder, the same facts and words), each under its own title.
+ */
+export function voxWizardContract(locale: VoxLocale, f: AgentTipFacts = agentTipFacts): VoxWizardContract {
+  const t = voxT(locale);
+  const words = { question: t("contract.example.question"), answer: t("contract.example.answer") };
+  return {
+    sends: { title: t("account.wizard.details.sendsTitle"), code: sampleRequest(f, words) },
+    replies: { title: t("account.wizard.details.repliesTitle"), code: sampleResponse(f, words) },
+  };
 }
 
 export function voxAgentTips(locale: VoxLocale, opts: AgentTipOptions = {}, f: AgentTipFacts = agentTipFacts): VoxAgentTips {

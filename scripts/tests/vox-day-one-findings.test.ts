@@ -398,8 +398,9 @@ async function main() {
       const line = numberCountryLine(l, countries, prefixes);
       return line ? (l === "fr" ? fr : en)(line.key, line.values) : null;
     };
-    assert.equal(say("fr"), "Un numéro israélien (+972) vous sera attribué.");
-    assert.equal(say("en"), "An Israeli number (+972) will be assigned to you.");
+    // VP 14/12: the sentence invites a pick from the list (said only where the list is shown, numbers open).
+    assert.equal(say("fr"), "Choisissez un numéro israélien (+972) parmi ceux proposés.");
+    assert.equal(say("en"), "Pick an Israeli number (+972) from the ones offered.");
     // Several countries: all of them, named per locale.
     assert.equal(say("fr", ["IL", "FR"], { IL: "+972", FR: "+33" }), "Votre numéro sera pris dans l'un de ces pays : Israël (+972) ou France (+33).");
     assert.equal(say("en", ["IL", "FR"], { IL: "+972", FR: "+33" }), "Your number will be taken in one of these countries: Israel (+972) or France (+33).");
@@ -413,7 +414,9 @@ async function main() {
       const sentence = say(l)!;
       const at = text(open).indexOf(sentence);
       assert.ok(at >= 0 && open.includes("data-number-country"), `${l}: « ${sentence} » on the number step`);
-      assert.ok(at < text(open).indexOf(VOX_MESSAGES[l].Vox.account.wizard.number.offer), `${l}: said before the offer`);
+      // No number proposed yet in this static render: the list's label is hidden (VP 14/12), so the order is read against the list panel.
+      const split = open.indexOf('data-wizard-split="number"');
+      assert.ok(split > 0 && open.indexOf("data-number-country") < split, `${l}: said before the offer (the list panel)`);
       const closed = wrap(l, h(AgentWizard, { ...props, numbersOpen: false }));
       assert.ok(!closed.includes("data-number-country"), `${l}: numbers closed → no country sentence`);
     }

@@ -108,6 +108,24 @@
 //     line not rendered, no chip pressed, the chips aria-disabled (a click
 //     sends nothing) and enabled again after 2 s. Presence: a planted
 //     invitation line (visible, then display:none by a stylesheet rule) is RED.
+// --numbers-dry (opt-in, outside the ceiling; scripts/lib/numbers-dry.mjs): the
+//     runner restarts the server with CONNECTOR_NUMBERS=dry and this suite runs
+//     ONLY numbersDryPass (h's number list as a customer, + its captures).
+// (h) the vox WIZARD on the kit (PR 3), at 1280, its writes routed in-page:
+//     each label and its « i » on one line; every page-level panel has the kit
+//     card's computed radius / shadow; step 3's number list (5 LTR rows, « Voir
+//     d'autres numéros », the token unchanged, purchase_failed = its OWN
+//     sentence, the number dropped) when numbers are open, else the closed sentence + a NOT RUN line.
+//     VP 14/12: the stepper's left / right edges equal (1 px) on steps 1, 2, 3
+//     (presence: a planted narrower step 2 is RED); step 2 before a test
+//     « Tester » is the primary, after a ROUTED pass (the test POST mocked
+//     in-page, never an agent) « Continuer vers le numéro » is.
+//     Presence: planted stylesheet rules (2 frames) are each RED. (h') captures
+//     (+ step 2 after the routed pass). --numbers-dry adds the list's EMPTY /
+//     ERROR states (no label, the sentence above the button, « Réessayer »
+//     after a failure) fr + en, the 390 summary card with its cost line, and
+//     a REFUSED account (browser-32, seeded trial number used) whose step 3
+//     starts blocked with no propose request, fr + en × 390 + 1280 (captured).
 // Captures (only with --captures; task C adds the wizard's sample-agent
 // button and the editor's sample marker): the landing at 390 fr + he, hero and
 // scrolled; the he 390 + 320 footer; the wizard at 390 fr with the address
@@ -129,6 +147,7 @@ import { VOX_PATHS } from "../../../components/vox/routes";
 import { PUBLIC_AGENT_TEST_PATH } from "../../../components/vox/public-agent-test";
 import { TRY_QUESTION_IDS } from "../../../components/vox/sample-agent";
 import { SAMPLE_AGENT_URL, SAMPLE_QUESTIONS, SAMPLE_SCRIPT } from "../../../lib/sample-agent";
+import { NUMBERS_DRY_BANNER, NUMBERS_DRY_ENV } from "../../lib/numbers-dry.mjs";
 
 import { installSrgb } from "./focus-measure";
 import { fmt, wordmarkContrast } from "./wordmark-measure";
@@ -609,10 +628,318 @@ async function focusByKeyboard(page: Page, target: Locator, what: string): Promi
   await target.evaluate((e) => e.scrollIntoView({ block: "center" }));
 }
 
+// ── (h) The wizard on the kit (direction C, PR 3) ─────────────────────────
+/** The vox copy of a locale, read from the messages (never typed here). */
+type VoxWizardCopy = { number: { off: string; another: string; retry: string; offer: string; none: string; propose: Record<string, string>; claim: Record<string, string> } };
+const voxWizardCopy = (l: Locale): VoxWizardCopy =>
+  (JSON.parse(readFileSync(path.join(__dirname, "..", "..", "..", "messages", "vox", `${l}.json`), "utf8")) as { Vox: { account: { wizard: VoxWizardCopy } } }).Vox.account.wizard;
+/** Reserved mock numbers (the fixtures guard's +33 1 99 00 range), built at run time: never a real line. */
+const MOCK_OFFERS = [0, 1].map((p) => Array.from({ length: 5 }, (_, k) => `+3319900${String(100 + p * 10 + k).padStart(4, "0")}`));
+const MOCK_TOKENS = ["mock-offer-A.c2ln_-~", "mock-offer-B.b3RoZXI="];
+const MOCK_CONNECTOR_ID = "11111111-1111-4111-8111-111111111111";
+type WizardRoutes = { proposals: string[]; claims: { e164: unknown; offerToken: unknown }[]; tests: number };
+/**
+ * Routes the wizard's writes IN-PAGE (no DB write, no provider): the create
+ * (a mock agent + a mock secret), propose (five reserved numbers + token A,
+ * then five others + token B), claim (502 purchase_failed, its body kept) and
+ * the agent test (a routed PASS: never a real agent).
+ */
+async function routeWizard(page: Page, propose: "list" | "empty" | "error" = "list"): Promise<WizardRoutes> {
+  const seen: WizardRoutes = { proposals: [], claims: [], tests: 0 };
+  await page.route("**/api/dashboard/connectors**", async (route) => {
+    const req = route.request();
+    const p = new URL(req.url()).pathname;
+    const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    if (p === "/api/dashboard/connectors" && req.method() === "POST")
+      return json(201, { connector: { id: MOCK_CONNECTOR_ID, name: "agent-mock", mode: "lead", numberLabel: null }, generatedSecret: "whsec_mock_browser_only", page: {} });
+    if (p === "/api/dashboard/connectors/numbers/propose") {
+      const i = seen.proposals.push(req.url()) - 1;
+      // VP's capture list: the list's EMPTY state (no number offered) and its ERROR state (502 search_failed).
+      if (propose === "error") return json(502, { error: "search_failed" });
+      const list = propose === "empty" ? [] : (MOCK_OFFERS[i] ?? []);
+      return json(200, { numbers: list.map((e164) => ({ e164 })), number: list[0] ? { e164: list[0] } : null, offerToken: list.length ? MOCK_TOKENS[i] : null });
+    }
+    // The step-2 test: a routed pass (the route's shape: ok, ms, mode, budgetMs, lastTestAt); the agent is never reached.
+    if (p === `/api/dashboard/connectors/${MOCK_CONNECTOR_ID}/test` && req.method() === "POST") {
+      seen.tests++;
+      return json(200, { ok: true, ms: 420, mode: "lead", budgetMs: 4000, lastTestAt: new Date().toISOString() });
+    }
+    if (p === "/api/dashboard/connectors/numbers/claim") {
+      const b = JSON.parse(req.postData() ?? "{}") as { e164?: unknown; offerToken?: unknown };
+      seen.claims.push({ e164: b.e164, offerToken: b.offerToken });
+      return json(502, { error: "purchase_failed" });
+    }
+    return route.continue();
+  });
+  return seen;
+}
+/** Step 1 filled → the create (routed) → the secret → step 2 → step 3. */
+async function wizardTo(page: Page, step: "test" | "number", what: string): Promise<void> {
+  await page.locator('input[id$="-name"]').fill("agent-mock");
+  await page.locator('input[type="url"][id$="-url"]').fill("https://agent.example.com/vox");
+  await page.locator('[data-next="details"]').click();
+  await waitUntil(`${what}: the routed create shows the secret`, () => page.locator("[data-created]").count().then((n) => n === 1));
+  await page.locator('[data-next="details"]').click();
+  await waitUntil(`${what}: step 2`, () => page.locator('.vx-wizard[data-step="test"]').count().then((n) => n === 1));
+  if (step === "test") return;
+  await page.locator('[data-next="test"]').click();
+  await waitUntil(`${what}: step 3`, () => page.locator('.vx-wizard[data-step="number"]').count().then((n) => n === 1));
+}
+/**
+ * Step 3's number list, the wizard already at step 3 with numbers OPEN and the writes routed (routeWizard):
+ * five LTR rows (presence: a planted hidden row is RED), « Voir d'autres numéros » swaps them (the second
+ * propose excludes the five shown), a pick + « Prendre ce numéro » sends token B unchanged, and the ROUTED
+ * 502 purchase_failed shows its own sentence (never number_taken's) with the number dropped from the list.
+ */
+async function numberListChecks(page: Page, seen: WizardRoutes, copy: VoxWizardCopy, what: string): Promise<void> {
+  await waitUntil(`${what}: five routed numbers`, () => numberRows(page).then((r) => r.values.length === 5));
+  const first = await numberRows(page);
+  assert.deepEqual(first.values, MOCK_OFFERS[0], "the five routed numbers, in the API's order");
+  assert.ok(first.ltr, "every number LTR");
+  await plantRule(page, "planted-row-gone", "[data-number-row]:nth-child(5) { display: none !important; }");
+  assert.equal((await numberRows(page)).values.length, 4, "presence: a planted display:none on a row is RED on the row sensor");
+  await unplant(page, "planted-row-gone");
+  await page.locator("[data-another]").click();
+  await waitUntil(`${what}: « Voir d'autres numéros » swaps the rows`, () => numberRows(page).then((r) => r.values[0] === MOCK_OFFERS[1][0]));
+  assert.deepEqual((await numberRows(page)).values, MOCK_OFFERS[1], "the next offer's five rows");
+  assert.equal(new URL(seen.proposals[1]).searchParams.get("exclude"), MOCK_OFFERS[0].join(","), "the second propose excludes the five shown");
+  ok(`${what} step 3: five LTR rows; « Voir d'autres numéros » swaps them (the shown ones excluded); presence: a hidden row → RED`);
+  const pick = MOCK_OFFERS[1][2];
+  await page.locator(`[data-number-row="${pick}"] input[type="radio"]`).check();
+  await page.locator("[data-claim]").click();
+  await waitUntil(`${what}: the routed purchase_failed`, () => page.locator('[data-claim-error="purchase_failed"]').count().then((n) => n === 1));
+  assert.deepEqual(seen.claims, [{ e164: pick, offerToken: MOCK_TOKENS[1] }], "the claim: the picked number + the offer token, unchanged");
+  const said = (await page.locator('[data-claim-error="purchase_failed"]').innerText()).trim();
+  assert.equal(said, copy.number.claim.purchase_failed, `purchase_failed shows its own sentence, got « ${said} »`);
+  assert.notEqual(said, copy.number.claim.number_taken, "purchase_failed never shows number_taken's sentence");
+  const left = await numberRows(page);
+  assert.deepEqual(left.values, MOCK_OFFERS[1].filter((e) => e !== pick), "the failed number is gone from the list (as a taken one)");
+  ok(`${what} step 3: the claim carries token B unchanged; purchase_failed → its own sentence (not number_taken's), the number dropped`);
+}
+/**
+ * The opt-in --numbers-dry pass (scripts/lib/numbers-dry.mjs): the runner restarted the server with
+ * CONNECTOR_NUMBERS=dry and set BROWSER_NUMBERS_DRY=1, so this suite runs ONLY this. REAL dry: the
+ * server's decision to open numbers for a CUSTOMER session (the page renders the list path, not the
+ * closed sentence). ROUTED in-page (routeWizard): the create, propose and claim (the 502 purchase_failed),
+ * so the checks never depend on dry's internals and nothing is written.
+ */
+async function numbersDryPass(VOX: string): Promise<void> {
+  console.log(NUMBERS_DRY_BANNER);
+  const copyOf = voxWizardCopy;
+  {
+    const { context, page } = await newSession("fr", 1280);
+    await signInVox(page, "fr", ACCOUNTS.vox[0], VOX);
+    await networkQuiet(page, "numbers-dry: vox 1280 « Mes agents »", 500, 20_000);
+    const seen = await routeWizard(page);
+    await load(page, `${VOX}/fr/compte/agents/nouveau`, "numbers-dry: vox wizard 1280");
+    await wizardTo(page, "number", "numbers-dry: vox wizard 1280");
+    assert.equal(await page.locator('[data-numbers="off"]').count(), 0, "numbers-dry: the dry server opens numbers for a CUSTOMER session (no closed sentence)");
+    // browser-24's seeded state: trialing, trial running, no claim row → ENTITLED (the list, no up-front block).
+    assert.equal(await page.locator("[data-number-refusal-intro], [data-claim-error]:not([data-claim-error=''])").count(), 0, "numbers-dry: the entitled account is not blocked up front");
+    ok("numbers-dry: ACCOUNTS.vox[0] (browser-24) is entitled (a running trial, no claim row): the list path");
+    ok("numbers-dry: CONNECTOR_NUMBERS=dry opens numbers for the customer session (the list path, not the closed sentence)");
+    await numberListChecks(page, seen, copyOf("fr"), "numbers-dry: vox wizard 1280");
+    await context.close();
+  }
+  // VP 14/12: the EMPTY and ERROR states (no label, the sentence before the button, « Réessayer » after a failure), fr + en at 1280.
+  for (const l of ["fr", "en"] as Locale[])
+    for (const kind of ["empty", "error"] as const) {
+      const { context, page } = await newSession(l, 1280);
+      await signInVox(page, l, ACCOUNTS.vox[0], VOX);
+      await networkQuiet(page, `numbers-dry: vox ${l} 1280 « Mes agents » (${kind})`, 500, 20_000);
+      await routeWizard(page, kind);
+      await load(page, `${VOX}/${l}/compte/agents/nouveau`, `numbers-dry: vox wizard ${l} 1280 (${kind})`);
+      await wizardTo(page, "number", `numbers-dry: vox wizard ${l} 1280 (${kind})`);
+      await emptyErrorChecks(page, kind, copyOf(l), `numbers-dry: vox wizard ${l} 1280`);
+      await context.close();
+    }
+  // VP 14/12: a REFUSED account (browser-32, seeded with its trial number already used) starts step 3 BLOCKED:
+  // the claim's own sentence above the stepper and on step 3, « Voir votre offre », no list, no take button,
+  // and NO propose request. fr + en × 390 + 1280; captured with --captures.
+  for (const l of ["fr", "en"] as Locale[])
+    for (const w of [390, 1280] as Width[]) {
+      const { context, page } = await newSession(l, w);
+      await signInVox(page, l, ACCOUNTS["vox-number-refused"][0], VOX);
+      await networkQuiet(page, `numbers-dry: vox ${l} ${w} « Mes agents » (refused)`, 500, 20_000);
+      const seen = await routeWizard(page);
+      await load(page, `${VOX}/${l}/compte/agents/nouveau`, `numbers-dry: vox wizard ${l} ${w} (refused)`);
+      // Step 1: the early warning, once, above the stepper.
+      const early = copyOf(l).number.claim.number_entitlement_trial_used;
+      assert.equal((await page.locator('[data-number-refusal-intro="number_entitlement_trial_used"]').innerText()).trim(), early, `numbers-dry ${l} ${w} (refused): step 1's intro note`);
+      await wizardTo(page, "number", `numbers-dry: vox wizard ${l} ${w} (refused)`);
+      await blockedStepChecks(page, seen, copyOf(l), `numbers-dry: vox wizard ${l} ${w} (refused)`);
+      if (process.env.BROWSER_CAPTURES_DIR) await captureForReview(page, `vp${w}-${l}-vox-wizard-numbers-blocked`, { fullPage: true });
+      await context.close();
+    }
+  // With --captures: the list open, after « Voir d'autres », and the purchase_failed state; fr + en × 390 + 1280.
+  if (process.env.BROWSER_CAPTURES_DIR) {
+    for (const l of ["fr", "en"] as Locale[])
+      for (const w of [390, 1280] as Width[]) {
+        const { context, page } = await newSession(l, w);
+        await signInVox(page, l, ACCOUNTS.vox[0], VOX);
+        await networkQuiet(page, `numbers-dry: vox ${l} ${w} « Mes agents »`, 500, 20_000);
+        await routeWizard(page);
+        await load(page, `${VOX}/${l}/compte/agents/nouveau`, `numbers-dry: vox wizard ${l} ${w}`);
+        await wizardTo(page, "number", `numbers-dry: vox wizard ${l} ${w}`);
+        await waitUntil(`numbers-dry ${l} ${w}: five rows`, () => numberRows(page).then((r) => r.values.length === 5));
+        await captureForReview(page, `vp${w}-${l}-vox-wizard-numbers-list`, { fullPage: true });
+        // VP 14/12: the summary card with its cost line (its kind is the account's real state: reported, never assumed).
+        if (w === 390) {
+          await page.locator("[data-number-summary]").evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
+          const cost = await page.locator("[data-number-cost]").allInnerTexts();
+          console.log(`numbers-dry ${l} 390: the cost line under « Prendre ce numéro »: ${cost.length ? `« ${cost.join(" | ")} »` : "none (the account's state has no line)"}`);
+          await captureForReview(page, `vp${w}-${l}-vox-wizard-numbers-cost`);
+        }
+        await page.locator("[data-another]").click();
+        await waitUntil(`numbers-dry ${l} ${w}: the next five`, () => numberRows(page).then((r) => r.values[0] === MOCK_OFFERS[1][0]));
+        await captureForReview(page, `vp${w}-${l}-vox-wizard-numbers-other`, { fullPage: true });
+        await page.locator('[data-number-row] input[type="radio"]').nth(1).check();
+        await page.locator("[data-claim]").click();
+        await waitUntil(`numbers-dry ${l} ${w}: purchase_failed`, () => page.locator('[data-claim-error="purchase_failed"]').count().then((n) => n === 1));
+        await captureForReview(page, `vp${w}-${l}-vox-wizard-numbers-purchase-failed`, { fullPage: true });
+        await context.close();
+        // The list's EMPTY and ERROR states (VP's capture list), each on its own session.
+        for (const kind of ["empty", "error"] as const) {
+          const s2 = await newSession(l, w);
+          await signInVox(s2.page, l, ACCOUNTS.vox[0], VOX);
+          await networkQuiet(s2.page, `numbers-dry: vox ${l} ${w} « Mes agents » (${kind})`, 500, 20_000);
+          await routeWizard(s2.page, kind);
+          await load(s2.page, `${VOX}/${l}/compte/agents/nouveau`, `numbers-dry: vox wizard ${l} ${w} (${kind})`);
+          await wizardTo(s2.page, "number", `numbers-dry: vox wizard ${l} ${w} (${kind})`);
+          await emptyErrorChecks(s2.page, kind, copyOf(l), `numbers-dry: vox wizard ${l} ${w}`);
+          await captureForReview(s2.page, `vp${w}-${l}-vox-wizard-numbers-${kind}`, { fullPage: true });
+          await s2.context.close();
+        }
+      }
+    ok("numbers-dry captures: the list (one picked + the summary card), after « Voir d'autres numéros », purchase_failed, the empty and the error states × fr + en × 390 + 1280");
+  }
+}
+/** A label and its « i »: the label's lines, and the label's / the « i »'s vertical middles. */
+async function labelTipRow(page: Page, topic: string): Promise<{ lines: number; labelMid: number; tipMid: number; labelTop: number; tipTop: number } | null> {
+  return page.evaluate((t) => {
+    const btn = document.querySelector(`[data-infotip-button="${t}"]`);
+    const text = btn?.closest(".vx-labeltip")?.querySelector(".vx-labeltip__text");
+    if (!btn || !text) return null;
+    const r = document.createRange();
+    r.selectNodeContents(text);
+    const lines = new Set([...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top))).size;
+    const lb = r.getBoundingClientRect();
+    const bb = btn.getBoundingClientRect();
+    return { lines, labelMid: (lb.top + lb.bottom) / 2, tipMid: (bb.top + bb.bottom) / 2, labelTop: lb.top, tipTop: bb.top };
+  }, topic);
+}
+/** Every page-level panel of the wizard, visible ones only: its computed radius / shadow, and the kit card's (a probe .vx-panel outside the wizard). */
+async function wizardPanels(page: Page): Promise<{ kit: { radius: string; shadow: string; token: string }; panels: { what: string; radius: string; shadow: string }[] }> {
+  return page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement("section"));
+    probe.className = "vx-panel";
+    const pc = getComputedStyle(probe);
+    const kit = { radius: pc.borderRadius, shadow: pc.boxShadow, token: getComputedStyle(document.documentElement).getPropertyValue("--vx-radius-card").trim() };
+    probe.remove();
+    const panels = [...document.querySelectorAll<HTMLElement>(".vx-wizard .vx-panel")]
+      .filter((e) => e.getClientRects().length > 0)
+      .map((e) => {
+        const cs = getComputedStyle(e);
+        return { what: e.className, radius: cs.borderRadius, shadow: cs.boxShadow };
+      });
+    return { kit, panels };
+  });
+}
+/** The number rows drawn and visible: their numbers (the radios' values) and whether each number is LTR. */
+async function numberRows(page: Page): Promise<{ values: string[]; ltr: boolean }> {
+  return page.evaluate(() => {
+    const rows = [...document.querySelectorAll<HTMLElement>("[data-number-row]")].filter((e) => e.getClientRects().length > 0);
+    return {
+      values: rows.map((r) => r.querySelector<HTMLInputElement>('input[type="radio"]')?.value ?? ""),
+      ltr: rows.every((r) => getComputedStyle(r.querySelector(".vx-numbers__num")!).direction === "ltr"),
+    };
+  });
+}
+
+/** The stepper's left / right edges (px, the page's coordinates). */
+async function stepperEdges(page: Page): Promise<{ left: number; right: number }> {
+  return page.locator(".vx-wizard__steps").evaluate((e) => {
+    const r = e.getBoundingClientRect();
+    return { left: r.left, right: r.right };
+  });
+}
+/** Step 2's two buttons: is each the kit's primary? */
+async function testStepPrimaries(page: Page): Promise<{ run: boolean; next: boolean }> {
+  const primary = (sel: string) => page.locator(sel).evaluate((e) => e.classList.contains("vx-btn--primary"));
+  return { run: await primary("[data-run-test]"), next: await primary('[data-next="test"]') };
+}
+/**
+ * The number list's EMPTY or ERROR state (VP 14/12), the wizard at step 3 with the propose routed that way:
+ * no row and no « Numéros proposés » label, the status sentence BEFORE the button (DOM order and y), and
+ * the button's words: « Réessayer » after the failed search, « Voir d'autres numéros » when none is offered.
+ */
+async function emptyErrorChecks(page: Page, kind: "empty" | "error", copy: VoxWizardCopy, what: string): Promise<void> {
+  const want = kind === "empty" ? "none" : "search_failed";
+  await waitUntil(`${what}: the ${kind} state`, () => page.locator(`[data-propose="${want}"]`).count().then((n) => n === 1));
+  assert.equal((await numberRows(page)).values.length, 0, `${what}: no row in the ${kind} state`);
+  const label = await page.locator('[data-wizard-split="number"] [id$="-numbers-label"]').count();
+  assert.equal(label, 0, `${what}: no « ${copy.number.offer} » label in the ${kind} state`);
+  const order = await page.evaluate((w) => {
+    const st = document.querySelector<HTMLElement>(`[data-propose="${w}"]`)!;
+    const btn = document.querySelector<HTMLElement>("[data-another]")!;
+    return { before: !!(st.compareDocumentPosition(btn) & Node.DOCUMENT_POSITION_FOLLOWING), stBottom: st.getBoundingClientRect().bottom, btnTop: btn.getBoundingClientRect().top, said: st.innerText.trim(), button: btn.innerText.trim() };
+  }, want);
+  assert.ok(order.before && order.stBottom <= order.btnTop + 1, `${what}: the sentence before the button (${JSON.stringify(order)})`);
+  assert.equal(order.said, kind === "empty" ? copy.number.none : copy.number.propose.search_failed, `${what}: the ${kind} sentence`);
+  assert.equal(order.button, kind === "empty" ? copy.number.another : copy.number.retry, `${what}: the ${kind} button's words`);
+  ok(`${what} ${kind}: no row, no label; « ${order.said} » above « ${order.button} »`);
+}
+
+/** Step 3 BLOCKED from the page load (VP 14/12): the trial-used sentence (intro + step 3), the way on, no list / take button, no propose. */
+async function blockedStepChecks(page: Page, seen: WizardRoutes, copy: VoxWizardCopy, what: string): Promise<void> {
+  const code = "number_entitlement_trial_used";
+  const said = copy.number.claim[code];
+  await networkQuiet(page, `${what}: step 3`, 500, 20_000);
+  assert.equal((await page.locator(`[data-claim-error="${code}"]`).innerText()).trim(), said, `${what}: step 3 says the claim's own sentence`);
+  // VP 14/12: ONCE on step 3 (inside the card, no intro note), in INK (a plan fact), « Voir votre offre » right under it.
+  assert.equal(await page.locator("[data-number-refusal-intro]").count(), 0, `${what}: no intro note on step 3`);
+  const look = await page.evaluate((s) => {
+    const shown = [...document.querySelectorAll<HTMLElement>("p")].filter((e) => e.getClientRects().length > 0 && e.innerText.trim() === s);
+    const probe = (v: string) => {
+      const p = document.body.appendChild(document.createElement("span"));
+      p.style.color = `var(${v})`;
+      const c = getComputedStyle(p).color;
+      p.remove();
+      return c;
+    };
+    const line = shown[0];
+    const card = line?.closest(".vx-panel");
+    const next = line?.nextElementSibling as HTMLElement | null;
+    return { count: shown.length, inCard: !!card && !!line?.closest('[data-wizard-split="number"]'), color: line ? getComputedStyle(line).color : "", ink: probe("--vx-on-surface"), danger: probe("--vx-danger"), planNext: !!next?.matches("[data-see-plan]") };
+  }, said);
+  assert.equal(look.count, 1, `${what}: the sentence once on step 3 (${look.count})`);
+  assert.ok(look.inCard, `${what}: inside step 3's card`);
+  assert.equal(look.color, look.ink, `${what}: the sentence in the ink token (${look.color} vs ink ${look.ink})`);
+  assert.notEqual(look.color, look.danger, `${what}: not the error token`);
+  assert.ok(look.planNext, `${what}: « Voir votre offre » right under it`);
+  // Presence: the error class planted on the line → the colour sensor sees the error token.
+  await page.locator(`[data-claim-error="${code}"]`).evaluate((e) => e.classList.add("vx-editor__status--error"));
+  const red = await page.locator(`[data-claim-error="${code}"]`).evaluate((e) => getComputedStyle(e).color);
+  assert.equal(red, look.danger, `${what}: presence: a planted error class reads as the error token (${red})`);
+  await page.locator(`[data-claim-error="${code}"]`).evaluate((e) => e.classList.remove("vx-editor__status--error"));
+  assert.equal(await page.locator("[data-number-row], [data-another], [data-claim], [data-number-summary]").count(), 0, `${what}: no list, no « Voir d'autres », no « Prendre ce numéro »`);
+  assert.equal(seen.proposals.length, 0, `${what}: NO propose request`);
+  // Presence: the sensor sees a propose when one is sent (a fetch from the page, routed: the count moves).
+  await page.evaluate(() => fetch("/api/dashboard/connectors/numbers/propose?country=IL&connectorId=presence-mock").then(() => null));
+  assert.equal(seen.proposals.length, 1, `${what}: presence: a propose sent from the page is counted`);
+  ok(`${what}: blocked from the load (« ${said} » once on step 3, inside the card, ink ${look.color}, « Voir votre offre » under it; a planted error class reads ${red}), no list / take button, 0 propose (the counter sees a planted one)`);
+}
+
 void runSuite(async () => {
   const vox = new URL(BASE());
   vox.hostname = "vox.localhost";
   const VOX = vox.origin;
+
+  // The opt-in --numbers-dry pass runs ONLY the number list (never set by the default run).
+  if (process.env[NUMBERS_DRY_ENV] === "1") {
+    await numbersDryPass(VOX);
+    return;
+  }
 
   // ── (a) Settle under reduced motion ─────────────────────────────────────
   {
@@ -1702,6 +2029,151 @@ void runSuite(async () => {
     await context.close();
   }
   timing("vox wizard « i »");
+
+  // ── (h) The wizard on the kit (direction C, PR 3), at 1280 ─────────────────
+  // ACCOUNTS.vox[0] (no agent: the wizard is open). The create, propose and claim are routed IN-PAGE
+  // (routeWizard: a mock agent, reserved mock numbers, a 502 purchase_failed): no DB write, no provider.
+  //   1. step 1: each label and its « i » (address, role) on ONE line: the label's text is one line and the
+  //      « i »'s middle is within 2 px of the label's (the « i » is a 28 px target, taller than the text,
+  //      so the middles are compared, not the tops). Presence: a planted rule dropping the « i » under its
+  //      label (display:block, a stylesheet rule, 2 frames) is RED on the same sensor.
+  //   2. every visible page-level panel (step 1's panel; step 3's list panel + summary card) has the kit
+  //      card's computed radius and shadow (a probe .vx-panel outside the wizard) and that radius is
+  //      --vx-radius-card; step 1's two contract code blocks are there. Presence: a planted display:none on
+  //      the step's panel drops the count; a planted radius 0 on it is RED.
+  //   3. step 3: when the server opened numbers for this session, five rows (LTR), « Voir d'autres
+  //      numéros » swaps them (the second propose excludes the five shown), a pick + « Prendre ce numéro »
+  //      sends the routed token B unchanged, and the routed purchase_failed shows ITS OWN sentence
+  //      (copy.number.claim.purchase_failed, never number_taken's) with the claimed number gone from the list. Presence: a planted display:none on one row is RED
+  //      on the row sensor. Under prod's switches (CONNECTOR_NUMBERS=admin, a CUSTOMER here) numbers are
+  //      closed: the closed sentence is asserted instead and the list checks are reported as NOT RUN
+  //      (a loud line, never a silent pass).
+  {
+    const { context, page } = await newSession("fr", 1280);
+    const copy = voxWizardCopy("fr");
+    await signInVox(page, "fr", ACCOUNTS.vox[0], VOX);
+    await networkQuiet(page, "vox 1280 « Mes agents »", 500, 20_000);
+    const seen = await routeWizard(page);
+    await load(page, `${VOX}/fr/compte/agents/nouveau`, "vox wizard 1280");
+    // 1. label + « i » on one line.
+    for (const topic of ["address", "role"]) {
+      const row = await labelTipRow(page, topic);
+      assert.ok(row, `vox wizard 1280: the ${topic} label and its « i » in one .vx-labeltip row`);
+      assert.equal(row.lines, 1, `vox wizard 1280: the ${topic} label on ONE line (${JSON.stringify(row)})`);
+      assert.ok(Math.abs(row.labelMid - row.tipMid) <= 2, `vox wizard 1280: the ${topic} « i » on its label's line (middles ${row.labelMid.toFixed(1)} / ${row.tipMid.toFixed(1)})`);
+      ok(`vox wizard 1280: ${topic} label + « i » on one line (middles ${row.labelMid.toFixed(1)} / ${row.tipMid.toFixed(1)}, tops ${row.labelTop.toFixed(1)} / ${row.tipTop.toFixed(1)})`);
+    }
+    await plantRule(page, "planted-tip-drop", ".vx-labeltip { display: block !important; } .vx-labeltip .vx-infotip { display: block !important; margin: 0 !important; }");
+    const dropped = await labelTipRow(page, "address");
+    assert.ok(dropped && Math.abs(dropped.labelMid - dropped.tipMid) > 2, `presence: a planted « i » under its label must be RED (${JSON.stringify(dropped)})`);
+    ok(`presence: a planted « i » dropped under its label → RED (middles ${dropped.labelMid.toFixed(1)} / ${dropped.tipMid.toFixed(1)})`);
+    await unplant(page, "planted-tip-drop");
+    // 2. panels = the kit card.
+    const kitOk = (p: { radius: string; shadow: string }, kit: { radius: string; shadow: string }) => p.radius === kit.radius && p.shadow === kit.shadow;
+    const step1 = await wizardPanels(page);
+    assert.equal(step1.kit.radius, step1.kit.token, `the kit card's radius is --vx-radius-card (${step1.kit.radius} vs ${step1.kit.token})`);
+    assert.equal(step1.panels.length, 1, `vox wizard 1280 step 1: the step's panel (${JSON.stringify(step1.panels)})`);
+    for (const p of step1.panels) assert.ok(kitOk(p, step1.kit), `vox wizard 1280: ${p.what} has the kit card's radius / shadow (${p.radius} / ${p.shadow} vs ${step1.kit.radius} / ${step1.kit.shadow})`);
+    assert.equal(await page.locator("[data-wizard-contract] pre.vx-code").count(), 2, "vox wizard 1280 step 1: the two contract code blocks beside the form");
+    ok(`vox wizard 1280 step 1: the panel has radius ${step1.kit.radius} + the kit card's shadow; the two contract code blocks are there`);
+    // The two contract samples WRAP in the narrow aside: no line runs past the block's edge (VP's eye on
+    // the captures: a scrolling two-line sample read as cut off). Presence: the kit's own rule back
+    // (white-space: pre) by a planted stylesheet → the overflow is seen.
+    const codeOverflow = () =>
+      page.locator("[data-wizard-contract] pre.vx-code").evaluateAll((els) => els.map((e) => e.scrollWidth - e.clientWidth));
+    const over = await codeOverflow();
+    assert.ok(over.every((d) => d <= 1), `vox wizard 1280 step 1: the contract samples wrap (overflow px ${JSON.stringify(over)})`);
+    const plant = await page.addStyleTag({ content: ".vx-wizard__aside .vx-code { white-space: pre !important; overflow-wrap: normal !important; }" });
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))));
+    const planted = await codeOverflow();
+    assert.ok(planted.some((d) => d > 1), `presence: unwrapped samples overflow (${JSON.stringify(planted)}): the sensor sees a cut line`);
+    await plant.evaluate((el) => (el as Element).remove());
+    ok(`vox wizard 1280 step 1: the contract samples wrap (overflow ${JSON.stringify(over)}; planted unwrapped → ${JSON.stringify(planted)})`);
+    await plantRule(page, "planted-panel-gone", ".vx-wizard .vx-panel { display: none !important; }");
+    assert.equal((await wizardPanels(page)).panels.length, 0, "presence: a planted display:none on the panel drops the panel count");
+    await unplant(page, "planted-panel-gone");
+    await plantRule(page, "planted-panel-square", ".vx-wizard .vx-panel { border-radius: 0 !important; }");
+    const squared = await wizardPanels(page);
+    assert.ok(squared.panels.some((p) => !kitOk(p, squared.kit)), "presence: a planted square panel must be RED");
+    await unplant(page, "planted-panel-square");
+    ok("presence: a hidden panel drops the count; a planted square panel → RED");
+    // 4. ONE stepper width on every step (VP 14/12: the markers never move sideways) and step 2's hierarchy.
+    const edges1 = await stepperEdges(page);
+    await wizardTo(page, "test", "vox wizard 1280");
+    const edges2 = await stepperEdges(page);
+    const same = (a: { left: number; right: number }, b: { left: number; right: number }) => Math.abs(a.left - b.left) <= 1 && Math.abs(a.right - b.right) <= 1;
+    assert.ok(same(edges1, edges2), `vox wizard 1280: the stepper's edges on step 2 = step 1's (${JSON.stringify(edges1)} / ${JSON.stringify(edges2)})`);
+    // Presence: a planted narrower step-2 wizard (the old rule's effect) moves the edges → RED.
+    await plantRule(page, "planted-step2-narrow", '.vx-editor.vx-wizard[data-step="test"] { max-width: 56rem !important; }');
+    const narrowed = await stepperEdges(page);
+    assert.ok(!same(edges1, narrowed), `presence: a planted narrower step 2 must move the stepper (${JSON.stringify(edges1)} / ${JSON.stringify(narrowed)})`);
+    await unplant(page, "planted-step2-narrow");
+    ok(`vox wizard 1280 step 2: stepper edges ${edges2.left.toFixed(1)}–${edges2.right.toFixed(1)} = step 1's; presence: a planted narrower step 2 → ${narrowed.left.toFixed(1)}–${narrowed.right.toFixed(1)} RED`);
+    const before = await testStepPrimaries(page);
+    assert.deepEqual(before, { run: true, next: false }, "vox wizard 1280 step 2 before a test: « Tester » primary, « Continuer vers le numéro » not");
+    await page.locator("[data-run-test]").click();
+    await waitUntil("vox wizard 1280: the routed test passes", () => page.locator('[data-test="ok"]').count().then((n) => n === 1));
+    assert.equal(seen.tests, 1, "the test POST was routed (never a real agent)");
+    const after = await testStepPrimaries(page);
+    assert.deepEqual(after, { run: false, next: true }, "vox wizard 1280 step 2 after a routed pass: « Continuer vers le numéro » primary, « Tester » not");
+    ok("vox wizard 1280 step 2: « Tester » primary before a test; after a routed pass « Continuer vers le numéro » primary");
+    // 3. the number step.
+    await page.locator('[data-next="test"]').click();
+    await waitUntil("vox wizard 1280: step 3", () => page.locator('.vx-wizard[data-step="number"]').count().then((n) => n === 1));
+    const edges3 = await stepperEdges(page);
+    assert.ok(same(edges1, edges3), `vox wizard 1280: the stepper's edges on step 3 = step 1's (${JSON.stringify(edges1)} / ${JSON.stringify(edges3)})`);
+    ok(`vox wizard 1280 step 3: stepper edges ${edges3.left.toFixed(1)}–${edges3.right.toFixed(1)} = steps 1 and 2's`);
+    const step3 = await wizardPanels(page);
+    for (const p of step3.panels) assert.ok(kitOk(p, step3.kit), `vox wizard 1280 step 3: ${p.what} has the kit card's radius / shadow`);
+    if ((await page.locator('[data-numbers="off"]').count()) === 1) {
+      const line = (await page.locator('[data-numbers="off"]').innerText()).trim();
+      assert.equal(line, copy.number.off, "numbers closed: the closed sentence");
+      assert.equal(await page.locator("[data-number-row], [data-another], [data-claim]").count(), 0, "numbers closed: no list, no control");
+      assert.equal(seen.proposals.length, 0, "numbers closed: no propose request");
+      ok("vox wizard 1280 step 3: numbers closed for this session → the closed sentence, no list, no request");
+      console.log("NOT RUN: (h) 3 the number list (5 rows, « Voir d'autres », token, purchase_failed): numbers are closed for this CUSTOMER session (prod's CONNECTOR_NUMBERS=admin); they run in the opt-in pass `npm run test:browser -- --numbers-dry` (CONNECTOR_NUMBERS=dry, outside the ceiling)");
+    } else {
+      await numberListChecks(page, seen, copy, "vox wizard 1280");
+    }
+    await context.close();
+  }
+  timing("vox wizard on the kit (1280)");
+
+  // ── (h') the wizard's captures: ONLY with --captures (never in a ceiling run) ─────
+  // fr + en × 390 + 1280: step 1 (top, then the contract code blocks), step 2, step 3 (the list, or the closed
+  // sentence), and, when the list is there, the purchase_failed state. The writes routed as in (h).
+  if (process.env.BROWSER_CAPTURES_DIR) {
+    for (const l of ["fr", "en"] as Locale[])
+      for (const w of [390, 1280] as Width[]) {
+        const { context, page } = await newSession(l, w);
+        await signInVox(page, l, ACCOUNTS.vox[0], VOX);
+        await networkQuiet(page, `vox ${l} ${w} « Mes agents »`, 500, 20_000);
+        await routeWizard(page);
+        await load(page, `${VOX}/${l}/compte/agents/nouveau`, `vox wizard ${l} ${w}`);
+        await captureForReview(page, `vp${w}-${l}-vox-wizard-step1`, { fullPage: true });
+        await page.evaluate(() => document.querySelector("[data-wizard-contract]")?.scrollIntoView({ block: "center", behavior: "instant" }));
+        await captureForReview(page, `vp${w}-${l}-vox-wizard-step1-contract`);
+        await wizardTo(page, "test", `vox wizard ${l} ${w}`);
+        await captureForReview(page, `vp${w}-${l}-vox-wizard-step2`, { fullPage: true });
+        // VP 14/12: step 2 after a (routed) successful test: « Continuer vers le numéro » now the primary.
+        await page.locator("[data-run-test]").click();
+        await waitUntil(`vox wizard ${l} ${w}: the routed test passes`, () => page.locator('[data-test="ok"]').count().then((n) => n === 1));
+        await captureForReview(page, `vp${w}-${l}-vox-wizard-step2-tested`, { fullPage: true });
+        await page.locator('[data-next="test"]').click();
+        await waitUntil(`vox wizard ${l} ${w}: step 3`, () => page.locator('.vx-wizard[data-step="number"]').count().then((n) => n === 1));
+        await networkQuiet(page, `vox wizard ${l} ${w} step 3`, 500, 20_000);
+        await captureForReview(page, `vp${w}-${l}-vox-wizard-step3`, { fullPage: true });
+        if ((await page.locator("[data-number-row]").count()) > 0) {
+          await page.locator("[data-number-row] input[type=\"radio\"]").nth(1).check();
+          await page.locator("[data-claim]").click();
+          await waitUntil(`vox wizard ${l} ${w}: purchase_failed`, () => page.locator('[data-claim-error="purchase_failed"]').count().then((n) => n === 1));
+          await captureForReview(page, `vp${w}-${l}-vox-wizard-step3-purchase-failed`, { fullPage: true });
+        } else console.log(`captures ${l} ${w}: numbers closed for this session: the step-3 capture shows the closed sentence; no list / purchase_failed capture`);
+        await context.close();
+      }
+    ok("captures: the wizard on the kit × fr + en × 390 + 1280 (step 1 + its contract code blocks, step 2, step 3; the purchase_failed state when the list is open)");
+    timing("vox wizard captures");
+  }
 
   // ── (f') VP's review captures of task A: ONLY with --captures (never in a ceiling run) ─────
   // fr + en × 390 + 1280: the wizard with the address note OPEN (ACCOUNTS.vox[0], no agent: the
