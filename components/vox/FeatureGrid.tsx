@@ -84,8 +84,8 @@ export function FeatureGrid({ locale, n }: { locale: VoxLocale; n: number }) {
         </li>
         <li className="vx-feat__card" data-vx-card="" data-vx-feat="languages">
           <ul className="vx-feat__ill vx-feat__langs" aria-label={t("home.features.languages.label")}>
-            {FEATURE_LANGUAGES.map((l, i) => (
-              <li key={l} lang={l} dir={l === "he" ? "rtl" : "ltr"} className={i === 0 ? "vx-feat__lang vx-feat__lang--on" : "vx-feat__lang"}>
+            {FEATURE_LANGUAGES.map((l) => (
+              <li key={l} lang={l} dir={l === "he" ? "rtl" : "ltr"} className="vx-feat__lang">
                 {t(`home.features.languages.${l}`)}
               </li>
             ))}
