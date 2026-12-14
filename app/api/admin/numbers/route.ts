@@ -7,6 +7,7 @@ import { parseJsonBody } from "@/lib/api/request-parsing";
 import { db } from "@/lib/db";
 import { connectorNumberClaims, phoneNumbers, users } from "@/lib/db/schema";
 import { normalizeE164 } from "@/lib/phone-utils";
+import { notTryAccount } from "@/lib/voice-try/predicate";
 
 /** DELETE's refusal for a number bought through a connector claim (delete the agent instead). */
 const CLAIMED_NUMBER_DELETE_REFUSED = "number_claimed_by_agent";
@@ -50,7 +51,8 @@ export async function POST(req: NextRequest) {
   const [target] = await db
     .select({ id: users.id, site: users.site })
     .from(users)
-    .where(eq(users.id, body.userId))
+    // The vox try account (#669) never gets a number: read as absent.
+    .where(and(eq(users.id, body.userId), notTryAccount(users.id)))
     .limit(1);
   if (!target) {
     return NextResponse.json({ error: "tenant introuvable" }, { status: 404 });

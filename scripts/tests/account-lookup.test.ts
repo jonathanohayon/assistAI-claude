@@ -14,6 +14,7 @@ import { PgDialect } from "drizzle-orm/pg-core";
 process.env.AUTH_SECRET = "unit-test-secret-not-a-real-one";
 
 import { currentSite, internalSiteParam, siteEmailMatch, userIdOnSite } from "../../lib/auth/account-lookup";
+import { TRY_ACCOUNT_ID } from "../../lib/voice-try/ids";
 import { sessionJwt, type SessionJwtDeps } from "../../lib/auth/session-jwt";
 import { SITES } from "../../lib/sites";
 import { addressLimiterKey, limiterKey } from "../../lib/verification-limits/policy";
@@ -24,10 +25,11 @@ async function main() {
 
   // ── siteEmailMatch: site + lower(email), the users_site_email_unique shape ─
   const q = new PgDialect().sqlToQuery(siteEmailMatch("vox", "Owner@Example.COM"));
-  assert.equal(q.sql, `("users"."site" = $1 and lower("users"."email") = $2)`);
-  assert.deepEqual(q.params, ["vox", "owner@example.com"], "the site, then the lowercased e-mail");
+  // #669: the vox try account is never matched ("users"."id" IS DISTINCT FROM the fixed id).
+  assert.equal(q.sql, `("users"."site" = $1 and lower("users"."email") = $2 and "users"."id" IS DISTINCT FROM $3::uuid)`);
+  assert.deepEqual(q.params, ["vox", "owner@example.com", TRY_ACCOUNT_ID], "the site, then the lowercased e-mail, then the try account's id");
   for (const site of SITES) {
-    assert.deepEqual(new PgDialect().sqlToQuery(siteEmailMatch(site, "a@example.com")).params, [site, "a@example.com"]);
+    assert.deepEqual(new PgDialect().sqlToQuery(siteEmailMatch(site, "a@example.com")).params, [site, "a@example.com", TRY_ACCOUNT_ID]);
   }
 
   // ── internalSiteParam: the ops routes' optional site ──────────────────────
@@ -59,8 +61,8 @@ async function main() {
   assert.notEqual(addressLimiterKey("reception", "vox:owner@example.com"), addressLimiterKey("vox", "owner@example.com"));
 
   const idq = new PgDialect().sqlToQuery(userIdOnSite("leads", "u1"));
-  assert.equal(idq.sql, `("users"."id" = $1 and "users"."site" = $2)`);
-  assert.deepEqual(idq.params, ["u1", "leads"]);
+  assert.equal(idq.sql, `("users"."id" = $1 and "users"."site" = $2 and "users"."id" IS DISTINCT FROM $3::uuid)`);
+  assert.deepEqual(idq.params, ["u1", "leads", TRY_ACCOUNT_ID]);
 
   // ── sessionJwt: every read is within the request's site ───────────────────
   // One "users table" holding the same e-mail on reception and vox.

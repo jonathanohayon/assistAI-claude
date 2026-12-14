@@ -29,6 +29,7 @@ import {
   type SignInLimitKeys,
 } from "@/lib/auth/sign-in-limit";
 import type { Site } from "@/lib/sites";
+import { isTryAccount } from "@/lib/voice-try/ids";
 
 export interface SignInLimitDeps {
   /** The counters' HMAC key (signInLimitKey); null → every attempt refused. */
@@ -98,7 +99,9 @@ export async function credentialsAuthorize(
   // stranger's. It is refused exactly like a wrong password: the same
   // compare (against the dummy hash), the same null.
   const verified = !!user && user.emailVerified === true;
-  const usable = !!user && verified && typeof user.passwordHash === "string" && user.passwordHash !== "";
+  // The vox try account (#669) never signs in: the lookup already excludes it
+  // (lib/auth/account-lookup.ts siteEmailMatch); this is the second lock.
+  const usable = !!user && verified && !isTryAccount(user.id) && typeof user.passwordHash === "string" && user.passwordHash !== "";
   let ok = false;
   try {
     ok = await deps.compare(password, usable ? (user.passwordHash as string) : SIGN_IN_DUMMY_HASH);

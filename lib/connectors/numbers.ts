@@ -89,6 +89,7 @@ import { isDryNumber } from "@/lib/phone/dry-provider";
 import { boundedTrunkCall, provisionNumber, TRUNK_ADD_TIMEOUT_MS, TRUNK_REMOVE_TIMEOUT_MS } from "@/lib/phone/provision";
 import { getCatalogueRow } from "@/lib/products";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
+import { notTryAccount } from "@/lib/voice-try/predicate";
 
 import { claimConnectorId, claimForConnectorWhere, claimKeyWhere } from "./claim-connector";
 import { canAddConnector, connectorsInTrial } from "./entitlement";
@@ -176,7 +177,8 @@ export async function proposeNumber(
       .filter((s) => E164_RE.test(s))
       .slice(0, MAX_EXCLUDE),
   );
-  const [account] = await db.select({ id: users.id }).from(users).where(eq(users.id, a.userId)).limit(1);
+  // The vox try account (#669) never gets a number: read as absent.
+  const [account] = await db.select({ id: users.id }).from(users).where(and(eq(users.id, a.userId), notTryAccount(users.id))).limit(1);
   if (!account) return no(404, { error: "not_found" });
   const target = await claimTarget(db, connectorId);
   if (!target || target.userId !== a.userId || target.deletedAt !== null) return no(404, { error: "not_found" });
@@ -335,7 +337,8 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
       const [account] = await tx
         .select({ subscriptionStatus: users.subscriptionStatus, role: users.role, site: users.site, trialEndsAt: users.trialEndsAt, products: users.products, trialRestartedAt: users.trialRestartedAt })
         .from(users)
-        .where(eq(users.id, a.userId))
+        // The vox try account (#669) never gets a number: read as absent.
+        .where(and(eq(users.id, a.userId), notTryAccount(users.id)))
         .for("update");
       if (!account) throw new Stop(no(404, { error: "not_found" }));
       // SITE10: a leads account never gets a number (an inbound route), before anything else is read.

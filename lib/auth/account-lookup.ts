@@ -22,6 +22,7 @@ import { users } from "@/lib/db/schema";
 import { noteRelayRefused, RelayClaimRefusedError } from "@/lib/relay-refusal";
 import { relayClaimInvalid, resolveSite, type HeaderBag } from "@/lib/site-resolve";
 import { isSite, type Site } from "@/lib/sites";
+import { notTryAccount } from "@/lib/voice-try/predicate";
 
 /**
  * The site of the current request (lib/site-resolve.ts resolveSite).
@@ -52,9 +53,14 @@ export function siteOfHeaders(h: HeaderBag): Site {
   return resolveSite(h).site;
 }
 
-/** The WHERE predicate of an e-mail lookup within one site (index users_site_email_unique). */
+/**
+ * The WHERE predicate of an e-mail lookup within one site (index
+ * users_site_email_unique). Never the vox try account (#669,
+ * lib/voice-try/account.ts): it is not an account anyone signs in to, resets
+ * or verifies, so every e-mail lookup reads it as unknown.
+ */
 export function siteEmailMatch(site: Site, email: string): SQL {
-  return and(eq(users.site, site), sql`lower(${users.email}) = ${email.toLowerCase()}`) as SQL;
+  return and(eq(users.site, site), sql`lower(${users.email}) = ${email.toLowerCase()}`, notTryAccount(users.id)) as SQL;
 }
 
 /**
@@ -62,7 +68,8 @@ export function siteEmailMatch(site: Site, email: string): SQL {
  * callback's per-request read): an account of another site matches nothing.
  */
 export function userIdOnSite(site: Site, userId: string): SQL {
-  return and(eq(users.id, userId), eq(users.site, site)) as SQL;
+  // Never the vox try account (#669): no session of it can ever be valid.
+  return and(eq(users.id, userId), eq(users.site, site), notTryAccount(users.id)) as SQL;
 }
 
 /** The account holding `email` on `site`, or null. Never matches another site's account. */

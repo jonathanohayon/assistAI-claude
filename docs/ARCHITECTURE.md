@@ -220,6 +220,9 @@ via `POST /api/agent/usage`).
 
 Tous protégés par `requireInternalSecret`.
 
+Schedules (read in prod; not stored in this repo):
+- trial-cleanup: Railway cron service, `0 * * * *` (hourly), read in prod 2026-12-14.
+
 ## Conventions du repo
 
 - **Commentaires en français**, orientés « pourquoi » (le « comment » doit se

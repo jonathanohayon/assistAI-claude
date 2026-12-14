@@ -1,0 +1,546 @@
+// The vox real-voice try (#669) against a THROWAWAY Postgres:
+//   1. the try account's ensure: idempotent (a second run writes nothing:
+//      every row's xmin unchanged), and a DRIFT (an edited row, a second
+//      connector) is reported, never overwritten, and the route refuses (503
+//      + one voice_try_account_drift event);
+//   2. the caps on the REAL limiter (consumeRateLimit, app_settings): 1
+//      active, 2 per visitor, the global cap; each both ways; fail closed (the
+//      ledger table gone → 503, no token); the windows rolled by AGEING the
+//      stored timestamps, never by a wait;
+//   3. INERT, each place as a behavioural case with a presence control (a
+//      normal seeded account IS found / listed / counted / processed, the try
+//      account is not): sign-in reads, the session guard, trial-cleanup,
+//      billing expiry, usage warnings, renewal reminders, minutes admin
+//      alerts, number propose and the admin number assign, the checkout,
+//      internal-tenants-status, voice counts, the daily digest's figures, the
+//      owner digest, admin Finance (its own line);
+//   4. the cleanup at FIXED instants: a try test row at 31 d purged, at 29 d
+//      kept, a CUSTOMER's 31-d test row kept; the try ledgers pruned to their
+//      window (49 h and 47 h gone after a run, 1 h kept), another bucket
+//      untouched; a failing step raises voice_try_purge_failed.
+// Provoked DB states (declared): the try account's rows edited then restored
+// (drift, trialing / paid-period variants to prove each predicate is what
+// excludes it), a second connector on it, app_settings ledgers with planted
+// timestamps, app_settings renamed then renamed back (fail closed).
+// Mock data only (example.com, +1555; documentation IPs). The session is a
+// module double. Run with:  bash scripts/voice-try-db.sh
+
+import assert from "node:assert/strict";
+
+const url = process.env.VOICE_TRY_DB_TEST_URL;
+if (!url) {
+  console.log("skip: voice-try DB suite (no VOICE_TRY_DB_TEST_URL — see scripts/voice-try-db.sh)");
+  process.exit(0);
+}
+const host = new URL(url).hostname;
+if (host !== "127.0.0.1" && host !== "localhost") throw new Error(`refusing non-local database host ${host}`);
+if (!(globalThis as { __voiceTryHooks?: boolean }).__voiceTryHooks) throw new Error("module hooks missing: run through scripts/voice-try-db.sh");
+process.env.DATABASE_URL = url;
+for (const k of Object.keys(process.env)) {
+  if (/^(RESEND|TWILIO|WHATSAPP|ADMIN_ALERT|OPENAI|SECRETS_KEY)/.test(k)) delete process.env[k];
+}
+globalThis.fetch = (async (input: unknown) => {
+  throw new Error(`network disabled in voice-try-db: ${String(input)}`);
+}) as typeof fetch;
+
+const HOSTS = "reception=aitamara.example.com;leads=leads.aitamara.example.com;vox=vox.aitamara.example.com";
+const PROXY_SECRET = "vt-db-mock-proxy-secret";
+const AUTH_SECRET = "vt-db-mock-auth-secret";
+const VOX_ORIGIN = "https://vox.aitamara.example.com";
+Object.assign(process.env, {
+  SITE_HOSTS: HOSTS,
+  SITE_PROXY_SECRET: PROXY_SECRET,
+  AUTH_SECRET,
+  VOICE_TRY: "on",
+  INTERNAL_SECRET: "mock-internal-secret",
+  // DUMMY signer: the token is signed locally, nothing is sent anywhere.
+  LIVEKIT_URL: "wss://mock.invalid",
+  LIVEKIT_API_KEY: "mock_key",
+  LIVEKIT_API_SECRET: "mock_secret_0123456789abcdef0123456789",
+});
+
+const g = globalThis as { __campgateSession?: { user: { id: string; email?: string } } | null };
+const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+const ADMIN = id(0x9a0);
+const NORMAL_VOX = id(0x9a1); // a paying vox customer (active, paid period, connect)
+const NORMAL_TRIAL = id(0x9a2); // a vox trial, ended (the cron pauses it)
+const NORMAL_REC = id(0x9a3); // a reception customer
+const NORMAL_CONN = id(0x9b1);
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+let passed = 0;
+async function test(name: string, fn: () => Promise<void>) {
+  await fn();
+  passed++;
+  console.log(`  ok - ${name}`);
+}
+
+async function main() {
+  const { sql } = await import("drizzle-orm");
+  const { NextRequest } = await import("next/server");
+  const { db } = await import("../../lib/db");
+  const { ensureTryAccount, TRY_ACCOUNT_ID, TRY_CONNECTOR_ID, TRY_AGENT_CONFIG_ID, TRY_ACCOUNT_EMAIL } = await import("../../lib/voice-try/account");
+  const { handleVoiceTry } = await import("../../lib/voice-try/handler");
+  const { SAMPLE_AGENT_URL } = await import("../../lib/sample-agent");
+  const { voiceTryDeps } = await import("../../lib/voice-try/deps");
+  const { purgeTryHistory, pruneTryLedgers, runVoiceTryCleanup, VOICE_TRY_CLEANUP_DEPS } = await import("../../lib/voice-try/purge");
+  const { VOICE_TRY_BUCKETS } = await import("../../lib/voice-try/policy");
+
+  type Row = Record<string, unknown>;
+  const rows = async (q: ReturnType<typeof sql>) => Array.from((await db.execute(q)) as unknown as Row[]);
+  const one = async (q: ReturnType<typeof sql>) => (await rows(q))[0];
+  const iso = (ms: number) => new Date(ms).toISOString();
+
+  // ── Seed: one admin, three customers, each with a config ───────────────
+  const T = Date.now();
+  async function seedUser(uid: string, o: { email: string; site: string; status: string; paidUntil?: number | null; trialEndsAt?: number | null; role?: string; products?: unknown; verified?: boolean }) {
+    await db.execute(sql`
+      INSERT INTO users (id, email, password_hash, role, subscription_status, site, email_verified, paid_until, trial_ends_at, products, locale, created_at)
+      VALUES (${uid}, ${o.email}, '$2a$04$mockmockmockmockmockmuQ1y0oZJ8cE4kqV0Xx1xYwz9nB2c3d4e', ${o.role ?? "user"}, ${o.status}, ${o.site},
+              ${o.verified ?? true}, ${o.paidUntil == null ? null : iso(o.paidUntil)}::timestamptz,
+              ${o.trialEndsAt == null ? null : iso(o.trialEndsAt)}::timestamptz,
+              ${o.products === undefined ? null : JSON.stringify(o.products)}::jsonb, 'fr', ${iso(T - 40 * DAY)}::timestamptz)`);
+    await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions) VALUES (${uid}, 'mock', 'mock')`);
+  }
+  await seedUser(ADMIN, { email: "admin-vt@example.com", site: "reception", status: "active", role: "admin" });
+  await seedUser(NORMAL_VOX, { email: "vox-vt@example.com", site: "vox", status: "active", paidUntil: T + 2 * DAY, products: { base: "connect", addons: [] } });
+  await seedUser(NORMAL_TRIAL, { email: "trial-vt@example.com", site: "vox", status: "trialing", trialEndsAt: T - HOUR, products: { base: "connect", addons: [] } });
+  await seedUser(NORMAL_REC, { email: "rec-vt@example.com", site: "reception", status: "active" });
+  await db.execute(sql`INSERT INTO connectors (id, user_id, name, url, mode, secret) VALUES (${NORMAL_CONN}, ${NORMAL_VOX}, 'Mock', 'https://agent.example.com/ask', 'voice', 'mock-secret')`);
+
+  const xmins = async () =>
+    rows(sql`
+      SELECT 'users' AS t, xmin::text AS x FROM users WHERE id = ${TRY_ACCOUNT_ID}
+      UNION ALL SELECT 'agent_configs', xmin::text FROM agent_configs WHERE user_id = ${TRY_ACCOUNT_ID}
+      UNION ALL SELECT 'connectors', xmin::text FROM connectors WHERE user_id = ${TRY_ACCOUNT_ID}
+      ORDER BY 1`);
+
+  // ── 1. The ensure ───────────────────────────────────────────────────────
+  await test("ensure: the first run creates exactly the three rows as specified", async () => {
+    assert.equal((await rows(sql`SELECT 1 FROM users WHERE id = ${TRY_ACCOUNT_ID}`)).length, 0, "absent before");
+    assert.deepEqual(await ensureTryAccount(), { ok: true });
+    const u = await one(sql`SELECT email, password_hash, role, site, subscription_status, trial_ends_at, paid_until, email_verified, auto_renew, products FROM users WHERE id = ${TRY_ACCOUNT_ID}`);
+    assert.equal(u.email, TRY_ACCOUNT_EMAIL);
+    assert.ok(!String(u.password_hash).startsWith("$2"), "not a bcrypt hash");
+    assert.deepEqual([u.role, u.site, u.subscription_status, u.trial_ends_at, u.paid_until, u.email_verified, u.auto_renew], ["user", "vox", "active", null, null, false, false]);
+    assert.deepEqual(u.products, { base: "connect", addons: [] });
+    const cfg = await rows(sql`SELECT id FROM agent_configs WHERE user_id = ${TRY_ACCOUNT_ID}`);
+    assert.deepEqual(cfg.map((r) => r.id), [TRY_AGENT_CONFIG_ID]);
+    const c = await rows(sql`SELECT id, url, mode, enabled, secret, deleted_at, phone_number_id FROM connectors WHERE user_id = ${TRY_ACCOUNT_ID}`);
+    assert.equal(c.length, 1);
+    assert.equal(c[0].id, TRY_CONNECTOR_ID);
+    assert.equal(c[0].url, SAMPLE_AGENT_URL);
+    assert.equal(c[0].mode, "voice");
+    assert.equal(c[0].enabled, true);
+    assert.ok(typeof c[0].secret === "string" && c[0].secret !== "", "a secret: a connector without one is never served");
+  });
+
+  await test("ensure is IDEMPOTENT: a second and third run write nothing (xmin unchanged); presence control: an UPDATE does change xmin", async () => {
+    const before = await xmins();
+    assert.equal(before.length, 3);
+    assert.deepEqual(await ensureTryAccount(), { ok: true });
+    assert.deepEqual(await ensureTryAccount(), { ok: true });
+    assert.deepEqual(await xmins(), before);
+    // The sensor sees a write.
+    await db.execute(sql`UPDATE users SET display_name = display_name WHERE id = ${TRY_ACCOUNT_ID}`);
+    assert.notDeepEqual(await xmins(), before);
+  });
+
+  const voxReq = (ip: string, body: unknown = { locale: "fr" }) =>
+    new Request("https://aitamara.example.com/api/public/voice-try", {
+      method: "POST",
+      headers: {
+        host: "aitamara.example.com",
+        "content-type": "application/json",
+        origin: VOX_ORIGIN,
+        "x-tamara-site-host": "vox.aitamara.example.com",
+        "x-tamara-site-proxy-secret": PROXY_SECRET,
+        "x-tamara-client-ip": ip,
+      },
+      body: JSON.stringify(body),
+    });
+  const post = async (ip: string) => {
+    const res = await handleVoiceTry(voxReq(ip), voiceTryDeps());
+    const text = await res.text();
+    await new Promise((r) => setTimeout(r, 50)); // the fire-and-forget report
+    return { status: res.status, json: text ? (JSON.parse(text) as Row) : null };
+  };
+  const clearLedgers = async () => db.execute(sql`DELETE FROM app_settings WHERE key LIKE 'rate_limit:voice_try_%'`);
+  /** Moves every timestamp of a bucket back by `ms` (what the database sees `ms` later). */
+  const ageBucket = async (bucket: string, ms: number) => {
+    const r = await one(sql`SELECT value FROM app_settings WHERE key = ${`rate_limit:${bucket}`}`);
+    if (!r) return;
+    const v = JSON.parse(String(r.value)) as Record<string, number[]>;
+    for (const k of Object.keys(v)) v[k] = v[k].map((t) => t - ms);
+    await db.execute(sql`UPDATE app_settings SET value = ${JSON.stringify(v)} WHERE key = ${`rate_limit:${bucket}`}`);
+  };
+
+  await test("DRIFT: an edited users row / connector / a second connector → reported, NOT overwritten; the route answers 503 + one voice_try_account_drift event; restored → 200", async () => {
+    await clearLedgers();
+    await db.execute(sql`UPDATE users SET email_verified = true WHERE id = ${TRY_ACCOUNT_ID}`);
+    assert.deepEqual(await ensureTryAccount(), { ok: false, drift: ["users"] });
+    assert.equal((await one(sql`SELECT email_verified FROM users WHERE id = ${TRY_ACCOUNT_ID}`)).email_verified, true, "never overwritten");
+    const r = await post("198.51.100.20");
+    assert.equal(r.status, 503);
+    assert.deepEqual(r.json, { error: "unavailable" });
+    const ev = await rows(sql`SELECT user_id, metadata FROM events WHERE event = 'voice_try_account_drift'`);
+    assert.equal(ev.length, 1);
+    assert.deepEqual([ev[0].user_id, ev[0].metadata], [null, { tables: ["users"] }]);
+    await db.execute(sql`UPDATE users SET email_verified = false WHERE id = ${TRY_ACCOUNT_ID}`);
+
+    await db.execute(sql`UPDATE connectors SET url = 'https://agent.example.com/other' WHERE id = ${TRY_CONNECTOR_ID}`);
+    assert.deepEqual(await ensureTryAccount(), { ok: false, drift: ["connectors"] });
+    assert.equal((await one(sql`SELECT url FROM connectors WHERE id = ${TRY_CONNECTOR_ID}`)).url, "https://agent.example.com/other");
+    await db.execute(sql`UPDATE connectors SET url = ${SAMPLE_AGENT_URL} WHERE id = ${TRY_CONNECTOR_ID}`);
+
+    const second = id(0x9b9);
+    await db.execute(sql`INSERT INTO connectors (id, user_id, name, url, mode, secret) VALUES (${second}, ${TRY_ACCOUNT_ID}, 'Extra', 'https://agent.example.com/x', 'lead', 'x')`);
+    assert.deepEqual(await ensureTryAccount(), { ok: false, drift: ["connectors"] });
+    await db.execute(sql`DELETE FROM connectors WHERE id = ${second}`);
+
+    assert.deepEqual(await ensureTryAccount(), { ok: true });
+    await clearLedgers();
+    assert.equal((await post("198.51.100.21")).status, 200, "presence: restored rows mint again");
+  });
+
+  // ── 2. The caps on the real limiter ─────────────────────────────────────
+  const ACTIVE_MS = (60 + 15) * 1000;
+  await test("per visitor on the real limiter: 2 tries, the 3rd 429 visitor (remaining 0); another visitor passes; after 24 h it passes again", async () => {
+    await clearLedgers();
+    const ip = "198.51.100.30";
+    const a = await post(ip);
+    assert.equal(a.status, 200);
+    assert.equal(a.json!.remaining, 1);
+    await ageBucket(VOICE_TRY_BUCKETS.active, ACTIVE_MS);
+    const b = await post(ip);
+    assert.equal(b.status, 200);
+    assert.equal(b.json!.remaining, 0);
+    await ageBucket(VOICE_TRY_BUCKETS.active, ACTIVE_MS);
+    const c = await post(ip);
+    assert.equal(c.status, 429);
+    assert.deepEqual(c.json, { error: "try_rate_limited", scope: "visitor", remaining: 0 });
+    assert.equal((await post("198.51.100.31")).status, 200, "presence: another visitor");
+    await ageBucket(VOICE_TRY_BUCKETS.visitor, DAY);
+    await ageBucket(VOICE_TRY_BUCKETS.active, ACTIVE_MS);
+    assert.equal((await post(ip)).status, 200, "the window rolled");
+    const raw = JSON.stringify(await rows(sql`SELECT value FROM app_settings WHERE key LIKE 'rate_limit:voice_try_%'`));
+    assert.ok(!raw.includes(ip), "the raw IP is stored nowhere");
+  });
+
+  await test("1 active on the real limiter: an immediate second try → 429 active; once the 75 s have passed → 200", async () => {
+    await clearLedgers();
+    const ip = "198.51.100.40";
+    assert.equal((await post(ip)).status, 200);
+    const busy = await post(ip);
+    assert.equal(busy.status, 429);
+    assert.deepEqual(busy.json, { error: "try_rate_limited", scope: "active" });
+    await ageBucket(VOICE_TRY_BUCKETS.active, ACTIVE_MS);
+    assert.equal((await post(ip)).status, 200);
+  });
+
+  await test("global on the real limiter: VOICE_TRY_DAILY_CAP=3 → the 4th visitor 429 global; presence control: the default lets it through", async () => {
+    await clearLedgers();
+    process.env.VOICE_TRY_DAILY_CAP = "3";
+    for (const ip of ["198.51.100.51", "198.51.100.52", "198.51.100.53"]) assert.equal((await post(ip)).status, 200, ip);
+    const fourth = await post("198.51.100.54");
+    assert.equal(fourth.status, 429);
+    assert.deepEqual(fourth.json, { error: "try_rate_limited", scope: "global" });
+    delete process.env.VOICE_TRY_DAILY_CAP;
+    assert.equal((await post("198.51.100.55")).status, 200);
+  });
+
+  const { voiceTryKey, voiceTryVisitorKey } = await import("../../lib/voice-try/handler");
+  const visitorCount = async (bucket: string, ip: string) => {
+    const r = await one(sql`SELECT value FROM app_settings WHERE key = ${`rate_limit:${bucket}`}`);
+    if (!r) return 0;
+    const v = JSON.parse(String(r.value)) as Record<string, number[]>;
+    return (v[visitorTryKey(ip)] ?? []).length;
+  };
+  const visitorTryKey = (ip: string) => voiceTryVisitorKey(voiceTryKey(process.env)!, ip);
+  const globalCount = async () => {
+    const r = await one(sql`SELECT value FROM app_settings WHERE key = 'rate_limit:voice_try_global'`);
+    return r ? ((JSON.parse(String(r.value)) as Record<string, number[]>).all ?? []).length : 0;
+  };
+
+  await test("#678 on the real limiter: a global cap hit leaves the visitor's count unchanged (no active / visitor entry written)", async () => {
+    await clearLedgers();
+    process.env.VOICE_TRY_DAILY_CAP = "1";
+    try {
+      assert.equal((await post("198.51.100.70")).status, 200, "presence: a minted try is counted");
+      assert.equal(await visitorCount(VOICE_TRY_BUCKETS.visitor, "198.51.100.70"), 1);
+      const r = await post("198.51.100.71");
+      assert.equal(r.status, 429);
+      assert.equal(r.json!.scope, "global");
+      assert.equal(await visitorCount(VOICE_TRY_BUCKETS.visitor, "198.51.100.71"), 0);
+      assert.equal(await visitorCount(VOICE_TRY_BUCKETS.active, "198.51.100.71"), 0);
+      assert.equal(await globalCount(), 1);
+    } finally {
+      delete process.env.VOICE_TRY_DAILY_CAP;
+    }
+  });
+
+  await test("#678 on the real limiter: a failed mint spends NO try (every bucket refunded); presence: the next real try is the visitor's 1st", async () => {
+    await clearLedgers();
+    const ip = "198.51.100.72";
+    const failing = { ...voiceTryDeps(), mint: async () => Promise.reject(new Error("sign failed")) };
+    const res = await handleVoiceTry(voxReq(ip), failing);
+    assert.equal(res.status, 503);
+    assert.equal(await visitorCount(VOICE_TRY_BUCKETS.visitor, ip), 0);
+    assert.equal(await visitorCount(VOICE_TRY_BUCKETS.active, ip), 0);
+    assert.equal(await globalCount(), 0);
+    const ok = await post(ip);
+    assert.equal(ok.status, 200);
+    assert.equal(ok.json!.remaining, 1);
+    assert.equal(await globalCount(), 1);
+  });
+
+  await test("FAIL CLOSED on the real storage: the ledger table gone → 503, no token; back → 200", async () => {
+    await clearLedgers();
+    await db.execute(sql`ALTER TABLE app_settings RENAME TO app_settings_gone`);
+    try {
+      const r = await post("198.51.100.60");
+      assert.equal(r.status, 503);
+      assert.deepEqual(r.json, { error: "unavailable" });
+    } finally {
+      await db.execute(sql`ALTER TABLE app_settings_gone RENAME TO app_settings`);
+    }
+    assert.equal((await post("198.51.100.61")).status, 200);
+  });
+
+  // ── 3. Inert ───────────────────────────────────────────────────────────
+  await test("sign-in reads: the credentials lookup, the session read and the e-mail lookups never find the try account (even made verified); presence: a customer is found", async () => {
+    const { credentialsDeps } = await import("../../lib/auth/credentials-deps");
+    const { sessionJwtDeps } = await import("../../lib/auth/session-jwt-deps");
+    const { findUserBySiteEmail } = await import("../../lib/auth/account-lookup");
+    const { issueSignupSessionToken, consumeSignupSessionToken } = await import("../../lib/auth/signup-session");
+    // Make the try account look sign-in-able: only the predicate can then refuse it.
+    await db.execute(sql`UPDATE users SET email_verified = true, password_hash = '$2a$04$mockmockmockmockmockmuQ1y0oZJ8cE4kqV0Xx1xYwz9nB2c3d4e' WHERE id = ${TRY_ACCOUNT_ID}`);
+    try {
+      assert.equal(await credentialsDeps.findUser(TRY_ACCOUNT_EMAIL, "vox"), undefined);
+      assert.equal((await credentialsDeps.findUser("vox-vt@example.com", "vox"))?.id, NORMAL_VOX);
+      assert.equal(await sessionJwtDeps.findPasswordHash(TRY_ACCOUNT_ID, "vox"), undefined);
+      assert.equal(typeof (await sessionJwtDeps.findPasswordHash(NORMAL_VOX, "vox")), "string");
+      assert.equal(await sessionJwtDeps.findByEmail(TRY_ACCOUNT_EMAIL, "vox"), undefined);
+      assert.equal(await findUserBySiteEmail("vox", TRY_ACCOUNT_EMAIL), null);
+      assert.equal((await findUserBySiteEmail("vox", "vox-vt@example.com"))?.id, NORMAL_VOX);
+      assert.equal(await consumeSignupSessionToken(await issueSignupSessionToken(TRY_ACCOUNT_ID, "vox"), "vox"), null);
+      assert.equal((await consumeSignupSessionToken(await issueSignupSessionToken(NORMAL_VOX, "vox"), "vox"))?.id, NORMAL_VOX);
+    } finally {
+      await db.execute(sql`UPDATE users SET email_verified = false, password_hash = '!voice-try:no-login' WHERE id = ${TRY_ACCOUNT_ID}`);
+    }
+    assert.deepEqual(await ensureTryAccount(), { ok: true }, "restored exactly");
+  });
+
+  await test("the session guard: a token claiming the try account → 401; presence: a customer passes", async () => {
+    const { requireSession } = await import("../../lib/api/auth-guards");
+    g.__campgateSession = { user: { id: TRY_ACCOUNT_ID } };
+    const r = await requireSession(new Request("https://x.example.com/api/dashboard/me", { method: "GET" }));
+    assert.equal(r.ok, false);
+    if (!r.ok) assert.equal(r.response.status, 401);
+    g.__campgateSession = { user: { id: NORMAL_VOX } };
+    assert.equal((await requireSession(new Request("https://x.example.com/api/dashboard/me", { method: "GET" }))).ok, true);
+    g.__campgateSession = null;
+  });
+
+  await test("checkout (POST /api/dashboard/hyp/create-payment): the try account → 401, nothing created; presence: a customer gets past the session (not 401)", async () => {
+    const { POST } = await import("../../app/api/dashboard/hyp/create-payment/route");
+    const call = async (who: string) => {
+      g.__campgateSession = { user: { id: who } };
+      const res = await POST(new NextRequest("https://x.example.com/api/dashboard/hyp/create-payment", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }));
+      g.__campgateSession = null;
+      return res.status;
+    };
+    assert.equal(await call(TRY_ACCOUNT_ID), 401);
+    assert.notEqual(await call(NORMAL_VOX), 401);
+    assert.equal((await rows(sql`SELECT 1 FROM payment_orders WHERE user_id = ${TRY_ACCOUNT_ID}`)).length, 0);
+  });
+
+  await test("trial-cleanup: the try account made trialing + ended is NOT paused (xmin unchanged); presence: an ended customer trial IS paused", async () => {
+    const { trialCleanupDeps } = await import("../../lib/trial-cleanup-deps");
+    trialCleanupDeps.sendWarning = async () => ({ ok: true, id: "mock" }) as never;
+    trialCleanupDeps.sendPaused = async () => ({ ok: true, id: "mock" }) as never;
+    trialCleanupDeps.releaseNumbers = async () => ({ releasedCount: 0, failedCount: 0, errors: [] }) as never;
+    const { GET } = await import("../../app/api/cron/trial-cleanup/route");
+    await db.execute(sql`UPDATE users SET subscription_status = 'trialing', trial_ends_at = ${iso(T - HOUR)}::timestamptz WHERE id = ${TRY_ACCOUNT_ID}`);
+    const before = await one(sql`SELECT xmin::text AS x FROM users WHERE id = ${TRY_ACCOUNT_ID}`);
+    try {
+      const res = await GET(new NextRequest("http://localhost/api/cron/trial-cleanup", { headers: { "x-internal-secret": "mock-internal-secret" } }));
+      assert.equal(res.status, 200);
+      assert.equal((await one(sql`SELECT subscription_status FROM users WHERE id = ${NORMAL_TRIAL}`)).subscription_status, "trial_paused", "presence");
+      assert.deepEqual(await one(sql`SELECT xmin::text AS x FROM users WHERE id = ${TRY_ACCOUNT_ID}`), before, "the try row untouched");
+      assert.equal((await rows(sql`SELECT 1 FROM events WHERE user_id = ${TRY_ACCOUNT_ID} AND event LIKE 'trial_%'`)).length, 0);
+    } finally {
+      await db.execute(sql`UPDATE users SET subscription_status = 'active', trial_ends_at = NULL WHERE id = ${TRY_ACCOUNT_ID}`);
+    }
+  });
+
+  await test("billing expiry (cron billing): the try account with an ended paid period is NOT expired; presence: a customer IS", async () => {
+    const { GET } = await import("../../app/api/cron/billing/route");
+    const LAPSED = id(0x9a4);
+    await seedUser(LAPSED, { email: "lapsed-vt@example.com", site: "reception", status: "active", paidUntil: T - HOUR });
+    await db.execute(sql`UPDATE users SET paid_until = ${iso(T - HOUR)}::timestamptz WHERE id = ${TRY_ACCOUNT_ID}`);
+    try {
+      const res = await GET(new NextRequest("http://localhost/api/cron/billing", { headers: { "x-internal-secret": "mock-internal-secret" } }));
+      assert.equal(res.status, 200);
+      assert.equal((await one(sql`SELECT subscription_status FROM users WHERE id = ${LAPSED}`)).subscription_status, "expired", "presence");
+      assert.equal((await one(sql`SELECT subscription_status FROM users WHERE id = ${TRY_ACCOUNT_ID}`)).subscription_status, "active");
+    } finally {
+      await db.execute(sql`UPDATE users SET paid_until = NULL, subscription_status = 'active' WHERE id = ${TRY_ACCOUNT_ID}`);
+    }
+  });
+
+  await test("usage warnings / renewal reminders / minutes admin alerts: the try account (given a paid period) is never listed; presence: the vox customer is", async () => {
+    const { listWarnableAccounts } = await import("../../lib/usage-warnings-deps");
+    const { renewalReminderDeps } = await import("../../lib/renewal-reminder-deps");
+    const { listMinutesAccounts } = await import("../../lib/minutes-admin-alerts-deps");
+    await db.execute(sql`UPDATE users SET paid_until = ${iso(T + 2 * DAY)}::timestamptz WHERE id = ${TRY_ACCOUNT_ID}`);
+    try {
+      const warn = (await listWarnableAccounts()).map((a) => a.id);
+      assert.ok(warn.includes(NORMAL_VOX) && !warn.includes(TRY_ACCOUNT_ID), "usage warnings");
+      const renew = (await renewalReminderDeps.listCandidates(new Date(T))).map((a) => a.id);
+      assert.ok(renew.includes(NORMAL_VOX) && !renew.includes(TRY_ACCOUNT_ID), "renewal reminders");
+      assert.equal(await renewalReminderDeps.reread(TRY_ACCOUNT_ID), null);
+      assert.equal((await renewalReminderDeps.reread(NORMAL_VOX))?.id, NORMAL_VOX);
+      const minutes = (await listMinutesAccounts()).map((a) => a.id);
+      assert.ok(minutes.includes(NORMAL_VOX) && !minutes.includes(TRY_ACCOUNT_ID), "minutes admin alerts");
+    } finally {
+      await db.execute(sql`UPDATE users SET paid_until = NULL WHERE id = ${TRY_ACCOUNT_ID}`);
+    }
+  });
+
+  await test("numbers: propose for the try account → 404 before anything; presence: a customer gets past the account (503 offer_unavailable, no key)", async () => {
+    const { proposeNumber } = await import("../../lib/connectors/numbers");
+    const t = await proposeNumber({ userId: TRY_ACCOUNT_ID, sessionIsAdmin: false, viaAsUserId: false }, "dry", { country: "IL", exclude: null, connectorId: TRY_CONNECTOR_ID });
+    assert.equal(t.status, 404);
+    const n = await proposeNumber({ userId: NORMAL_VOX, sessionIsAdmin: false, viaAsUserId: false }, "dry", { country: "IL", exclude: null, connectorId: NORMAL_CONN });
+    assert.notEqual(n.status, 404, JSON.stringify(n));
+  });
+
+  await test("admin number assign: the try account reads as absent (404), nothing written; presence: a reception customer gets a number", async () => {
+    const { POST } = await import("../../app/api/admin/numbers/route");
+    g.__campgateSession = { user: { id: ADMIN } };
+    const assign = async (userId: string, phoneNumber: string) =>
+      (await POST(new NextRequest("https://x.example.com/api/admin/numbers", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ userId, phoneNumber }) }))).status;
+    assert.equal(await assign(TRY_ACCOUNT_ID, "+15550001001"), 404);
+    assert.ok([200, 201].includes(await assign(NORMAL_REC, "+15550001002")));
+    g.__campgateSession = null;
+    assert.equal((await rows(sql`SELECT 1 FROM phone_numbers WHERE user_id = ${TRY_ACCOUNT_ID}`)).length, 0);
+  });
+
+  await test("internal-tenants-status: the try account is not listed; presence: every customer is", async () => {
+    const { GET } = await import("../../app/api/admin/internal-tenants-status/route");
+    const res = await GET(new NextRequest("http://localhost/api/admin/internal-tenants-status", { headers: { "x-internal-secret": "mock-internal-secret" } }));
+    const text = await res.text();
+    assert.ok(!text.includes(TRY_ACCOUNT_ID) && !text.includes(TRY_ACCOUNT_EMAIL));
+    for (const u of [NORMAL_VOX, NORMAL_TRIAL, NORMAL_REC]) assert.ok(text.includes(u), u);
+  });
+
+  await test("voice counts: the try account (NULL voice_config) is not counted; presence: the customers' NULL voices are", async () => {
+    const { getVoiceCounts } = await import("../../lib/admin/voice-counts");
+    const nullVoices = Number((await one(sql`SELECT count(*)::int AS n FROM agent_configs WHERE voice_config IS NULL AND user_id <> ${TRY_ACCOUNT_ID}`)).n);
+    assert.ok(nullVoices >= 3, "presence: customers with no stored voice exist");
+    assert.equal((await getVoiceCounts()).noStoredVoice, nullVoices);
+  });
+
+  // Calls for the digest / Finance cases: the try account's test session (600 s) and a customer's call (120 s), yesterday.
+  const YESTERDAY = T - DAY + HOUR;
+  await db.execute(sql`INSERT INTO calls (user_id, duration_seconds, is_test, created_at) VALUES (${TRY_ACCOUNT_ID}, 600, true, ${iso(YESTERDAY)}::timestamptz)`);
+  await db.execute(sql`INSERT INTO calls (user_id, duration_seconds, created_at) VALUES (${NORMAL_VOX}, 120, ${iso(YESTERDAY)}::timestamptz)`);
+
+  await test("daily digest figures: the try account's minutes are not counted; presence: the customer's are", async () => {
+    const { digestCallFigures } = await import("../../lib/monitoring");
+    const f = await digestCallFigures(new Date(T - 2 * DAY));
+    assert.deepEqual(f, { n: 1, secs: 120 });
+  });
+
+  await test("owner digest: the try account (given an owner number) is not a digest tenant; presence: a customer with one is", async () => {
+    const { runOwnerDigests } = await import("../../lib/owner-digest-run");
+    await db.execute(sql`UPDATE agent_configs SET owner_whatsapp = '+15550002001' WHERE user_id IN (${TRY_ACCOUNT_ID}, ${NORMAL_REC})`);
+    try {
+      const r = await runOwnerDigests(new Date(T));
+      assert.equal(r.tenants, 1);
+    } finally {
+      await db.execute(sql`UPDATE agent_configs SET owner_whatsapp = '' WHERE user_id IN (${TRY_ACCOUNT_ID}, ${NORMAL_REC})`);
+    }
+  });
+
+  await test("admin Finance: the try account's minutes are ONLY on its labelled line, never in the global figures or the tenants; scoped to it, it reads as any account", async () => {
+    const { computeFinanceStats } = await import("../../lib/finance/cost");
+    const { DEFAULT_COST_RATES } = await import("../../lib/finance/rates");
+    const range = { rates: DEFAULT_COST_RATES, from: new Date(T - 3 * DAY), to: new Date(T + DAY), granularity: "month" as const };
+    const global = await computeFinanceStats({ ...range, userId: null });
+    assert.equal(global.usage.inboundMinutes, 2, "presence: the customer's 120 s, not the try's 600 s");
+    assert.ok(global.tenants.some((t) => t.userId === NORMAL_VOX));
+    assert.ok(!global.tenants.some((t) => t.userId === TRY_ACCOUNT_ID));
+    assert.deepEqual([global.voiceTry?.label, global.voiceTry?.minutes], ["Essai voix (site vox)", 10]);
+    assert.ok((global.voiceTry?.cost.total ?? 0) > 0);
+    const scoped = await computeFinanceStats({ ...range, userId: TRY_ACCOUNT_ID });
+    assert.equal(scoped.usage.inboundMinutes, 10);
+    assert.equal(scoped.voiceTry, undefined);
+  });
+
+  // ── 4. The cleanup at fixed instants ────────────────────────────────────
+  await test("history purge at a FIXED instant: a try test row / event at 31 d gone, at 29 d kept; a CUSTOMER's 31-d test row kept (present before and after)", async () => {
+    const NOW = Date.UTC(2027, 0, 15, 12, 0, 0);
+    await db.execute(sql`DELETE FROM calls`);
+    const ins = (uid: string, daysAgo: number, tag: number) =>
+      db.execute(sql`INSERT INTO calls (user_id, duration_seconds, is_test, created_at) VALUES (${uid}, ${tag}, true, ${iso(NOW - daysAgo * DAY)}::timestamptz)`);
+    await ins(TRY_ACCOUNT_ID, 31, 31);
+    await ins(TRY_ACCOUNT_ID, 29, 29);
+    await ins(NORMAL_VOX, 31, 731);
+    await db.execute(sql`INSERT INTO events (user_id, source, event, message, created_at) VALUES
+      (${TRY_ACCOUNT_ID}, 'agent', 'call_metrics', 'old', ${iso(NOW - 31 * DAY)}::timestamptz),
+      (${TRY_ACCOUNT_ID}, 'agent', 'call_metrics', 'recent', ${iso(NOW - 29 * DAY)}::timestamptz),
+      (${NORMAL_VOX}, 'agent', 'call_metrics', 'customer-old', ${iso(NOW - 31 * DAY)}::timestamptz)`);
+    assert.equal((await rows(sql`SELECT 1 FROM calls WHERE user_id = ${NORMAL_VOX} AND duration_seconds = 731`)).length, 1, "presence before");
+    const r = await purgeTryHistory(new Date(NOW));
+    assert.deepEqual(r, { calls: 1, events: 1 });
+    const left = await rows(sql`SELECT user_id, duration_seconds FROM calls ORDER BY duration_seconds`);
+    assert.deepEqual(left.map((x) => [x.user_id, x.duration_seconds]), [[TRY_ACCOUNT_ID, 29], [NORMAL_VOX, 731]]);
+    const ev = await rows(sql`SELECT message FROM events WHERE event = 'call_metrics' ORDER BY message`);
+    assert.deepEqual(ev.map((e) => e.message), ["customer-old", "recent"]);
+  });
+
+  await test("ledger prune at a FIXED instant: before it the 47-h and 49-h entries exist; after the run they are gone, the 1-h one kept; public_agent_test_ip untouched", async () => {
+    const NOW = Date.UTC(2027, 0, 15, 12, 0, 0);
+    const planted = { old49: [NOW - 49 * HOUR], old47: [NOW - 47 * HOUR], fresh: [NOW - HOUR] };
+    const other = { someone: [NOW - 49 * HOUR] };
+    await clearLedgers();
+    await db.execute(sql`INSERT INTO app_settings (key, value, updated_at) VALUES
+      ('rate_limit:voice_try_ip', ${JSON.stringify(planted)}, now()),
+      ('rate_limit:voice_try_global', ${JSON.stringify({ all: [NOW - 49 * HOUR, NOW - HOUR] })}, now()),
+      ('rate_limit:voice_try_active', ${JSON.stringify({ old49: [NOW - 49 * HOUR] })}, now())
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`);
+    await db.execute(sql`INSERT INTO app_settings (key, value, updated_at) VALUES ('rate_limit:public_agent_test_ip', ${JSON.stringify(other)}, now())
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`);
+    const ledger = async (k: string) => JSON.parse(String((await one(sql`SELECT value FROM app_settings WHERE key = ${k}`)).value));
+    assert.deepEqual(Object.keys(await ledger("rate_limit:voice_try_ip")).sort(), ["fresh", "old47", "old49"], "present before the purge");
+    const dropped = await pruneTryLedgers(new Date(NOW));
+    assert.equal(dropped, 4);
+    assert.deepEqual(await ledger("rate_limit:voice_try_ip"), { fresh: [NOW - HOUR] });
+    assert.deepEqual(await ledger("rate_limit:voice_try_global"), { all: [NOW - HOUR] });
+    assert.deepEqual(await ledger("rate_limit:voice_try_active"), {});
+    assert.deepEqual(await ledger("rate_limit:public_agent_test_ip"), other, "another bucket untouched");
+  });
+
+  await test("a failing cleanup step raises ONE voice_try_purge_failed (step + error class, no data) and never throws; presence control: a passing run raises none", async () => {
+    await db.execute(sql`DELETE FROM events WHERE event = 'voice_try_purge_failed'`);
+    const ok = await runVoiceTryCleanup(new Date(T));
+    assert.equal(ok.failed, 0);
+    assert.equal((await rows(sql`SELECT 1 FROM events WHERE event = 'voice_try_purge_failed'`)).length, 0);
+    const out = await runVoiceTryCleanup(new Date(T), { ...VOICE_TRY_CLEANUP_DEPS, ledgers: async () => Promise.reject(new RangeError("planted")) });
+    assert.equal(out.failed, 1);
+    const ev = await rows(sql`SELECT user_id, metadata FROM events WHERE event = 'voice_try_purge_failed'`);
+    assert.equal(ev.length, 1);
+    assert.deepEqual([ev[0].user_id, ev[0].metadata], [null, { step: "ledgers", errorClass: "RangeError" }]);
+  });
+
+  console.log(`voice-try-db: ${passed} ok`);
+  process.exit(0);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

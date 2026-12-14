@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { db } from "@/lib/db";
 import { agentConfigs, phoneNumbers, users } from "@/lib/db/schema";
+import { notTryAccount } from "@/lib/voice-try/predicate";
 
 // Internal-only diag : un tour d'horizon de TOUS les tenants pour vérifier
 // la santé du routing/whatsapp/google sans avoir à itérer email par email.
@@ -22,10 +23,13 @@ export async function GET(req: NextRequest) {
   // Named fields only: the refresh token is read to say "connected", never sent.
   const allUsers = await db
     .select({ id: users.id, email: users.email, site: users.site, role: users.role, googleRefreshToken: users.googleRefreshToken })
-    .from(users);
+    .from(users)
+    // Never the vox try account (#669): not a tenant.
+    .where(notTryAccount(users.id));
   const allConfigs = await db
     .select({ userId: agentConfigs.userId, ownerWhatsapp: agentConfigs.ownerWhatsapp })
-    .from(agentConfigs);
+    .from(agentConfigs)
+    .where(notTryAccount(agentConfigs.userId));
   const allPhones = await db.select().from(phoneNumbers);
 
   const configByUser = new Map<string, (typeof allConfigs)[number]>();

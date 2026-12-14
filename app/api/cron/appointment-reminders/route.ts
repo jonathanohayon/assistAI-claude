@@ -18,6 +18,7 @@ import {
 } from "@/lib/appointment-reminders-run";
 import { JERUSALEM_TZ, jerusalemDateOffset, jerusalemToUTCISO } from "@/lib/tz";
 import { sendWhatsApp } from "@/lib/whatsapp";
+import { notTryAccount } from "@/lib/voice-try/predicate";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -54,6 +55,8 @@ export async function GET(req: NextRequest) {
       and(
         eq(agentConfigs.reminderEnabled, true),
         isNotNull(users.googleRefreshToken),
+        // Never the vox try account (#669).
+        notTryAccount(users.id),
       ),
     );
 

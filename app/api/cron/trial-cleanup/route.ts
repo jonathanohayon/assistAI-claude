@@ -19,6 +19,8 @@ import {
   trialExhaustionCause,
 } from "@/lib/trial";
 import { trialCleanupDeps } from "@/lib/trial-cleanup-deps";
+import { notTryAccount } from "@/lib/voice-try/predicate";
+import { voiceTryCleanupSafely } from "@/lib/voice-try/purge";
 import { recordTrialHistory } from "@/lib/trial-history";
 import {
   parseTrialEndEmailSwitch,
@@ -54,6 +56,14 @@ import {
 //   3) Number release: 30 days after trial_ends_at (= the pause: the end of
 //      the 14 days, or the minutes pause, which moves trial_ends_at to it)
 //      -> Twilio number(s) released and unmapped; the account stays.
+//   4) The vox real-voice try (#669, lib/voice-try/purge.ts): the try's
+//      limiter ledgers pruned to their windows (every run), and the try
+//      account's test calls and events older than 30 days (once a day, at
+//      03 UTC, bounded). Fail-safe: a failure is one admin event
+//      (voice_try_purge_failed), never a failed cron.
+//
+// Schedule (ops fact, not in any config file of this repo): a Railway cron
+// service, `0 * * * *` (hourly), read in prod 2026-12-14.
 // Admins and tenants with a HYP payment in progress are skipped. No trial
 // e-mail (warning or paused) ever goes to an account with a PAID payment
 // order: excluded in the selection and re-checked right before the send.
@@ -346,6 +356,12 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  // ─── Phase 4 : the vox try's cleanup (#669) ──────────────────────────
+  // Never throws, whatever happens inside (voiceTryCleanupSafely catches and
+  // reports voice_try_purge_failed): this HOURLY run always answers. The try
+  // account is never touched by Phases 1-3 (accountTrialSite excludes it).
+  const voiceTry = await voiceTryCleanupSafely(now);
+
   return NextResponse.json({
     ok: true,
     warnedCount: warned.length,
@@ -359,6 +375,8 @@ export async function GET(req: NextRequest) {
     ...(connectorNumbersReleased + connectorNumbersReleaseFailed > 0 ? { connectorNumbersReleased, connectorNumbersReleaseFailed } : {}),
     // Only with the switch on, so the off response is the previous one.
     ...(trialEndEmail === "on" ? { pausedForMinutesCount, pausedEmailedCount: pausedEmailed.length } : {}),
+    // Only when the try's cleanup did something, so the response is otherwise the previous one.
+    ...(voiceTry.calls + voiceTry.events + voiceTry.ledgerEntries + voiceTry.failed > 0 ? { voiceTry } : {}),
   });
 }
 
@@ -368,9 +386,11 @@ export async function GET(req: NextRequest) {
  * SITE10: only accounts the ACCOUNT trial applies to (lib/trial.ts
  * SITE_TRIAL_RULES): a leads account's one trial is its sales trial (the
  * dispatcher's cap), so this cron never warns, pauses or releases it.
- * Reception and vox: every row, as before.
+ * Reception and vox: every row, as before, EXCEPT the vox try account
+ * (#669, lib/voice-try/account.ts): it has no trial, never e-mailed, paused
+ * or released.
  */
-const accountTrialSite = notInArray(users.site, [...SITES_WITHOUT_ACCOUNT_TRIAL]);
+const accountTrialSite = and(notInArray(users.site, [...SITES_WITHOUT_ACCOUNT_TRIAL]), notTryAccount(users.id));
 
 /** SQL: this users row has a PAID payment order (any kind, legacy or multi-line). */
 const hasPaidOrderSql = sql`exists (select 1 from ${paymentOrders} where ${paymentOrders.userId} = ${users.id} and ${paymentOrders.status} = 'paid')`;

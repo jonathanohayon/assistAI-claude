@@ -31,6 +31,7 @@ import { users } from "@/lib/db/schema";
 import { resolveScopeUserId } from "@/lib/admin-impersonate";
 import { loadEmailVerified } from "@/lib/api/verified-lookup";
 import { unverifiedRefusal, isWriteMethod } from "@/lib/api/verified-gate";
+import { isTryAccount } from "@/lib/voice-try/ids";
 
 // What requireAdmin hands the route: identity only, never a secret column.
 type UserRow = Pick<typeof users.$inferSelect, "id" | "email" | "role">;
@@ -44,7 +45,10 @@ export async function requireSession(req: Request): Promise<
   { ok: true; userId: string } | { ok: false; response: NextResponse }
 > {
   const session = await auth();
-  if (!session?.user?.id) {
+  // The vox try account (#669, lib/voice-try/account.ts) never holds a
+  // session (sign-in and the session read exclude it); a token claiming it
+  // anyway is no session: nothing is bought, claimed or changed for it.
+  if (!session?.user?.id || isTryAccount(session.user.id)) {
     return {
       ok: false,
       response: NextResponse.json({ error: "unauthorized" }, { status: 401 }),

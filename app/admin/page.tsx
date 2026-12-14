@@ -1,3 +1,4 @@
+import { and } from "drizzle-orm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -32,6 +33,7 @@ import {
 
 import { AdminShell } from "./admin-shell";
 import { requireAdminPage } from "@/lib/auth/require-admin-page";
+import { notTryAccount } from "@/lib/voice-try/predicate";
 
 export default async function AdminPage({
   searchParams,
@@ -44,12 +46,14 @@ export default async function AdminPage({
   // (lib/admin/users-list.ts); every site's accounts are listed otherwise.
   const sp = await searchParams;
   const listQuery = parseAdminUsersQuery(sp);
+  // Never the vox try account (#669): not a customer (list, tiles, site counts).
   const allUsers = await db
     .select()
     .from(users)
+    .where(notTryAccount(users.id))
     .orderBy(users.createdAt);
   const listedUsers = adminUsersFiltered(listQuery)
-    ? await db.select().from(users).where(adminUsersWhere(listQuery)).orderBy(users.createdAt)
+    ? await db.select().from(users).where(and(adminUsersWhere(listQuery), notTryAccount(users.id))).orderBy(users.createdAt)
     : allUsers;
   const allNumbers = await db.select().from(phoneNumbers);
   const [

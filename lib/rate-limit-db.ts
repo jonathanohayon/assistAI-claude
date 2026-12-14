@@ -25,6 +25,7 @@ import {
   assertRateLimitInput,
   decideRateLimit,
   parseRateLimitLedger,
+  refundRateLimitEntry,
   type RateLimitResult,
 } from "@/lib/rate-limit-db-core";
 
@@ -39,6 +40,8 @@ export async function consumeRateLimit(opts: {
   windowMs: number; // rolling window
   perAccount: number; // max attempts per account per window
   global: number; // max attempts across all accounts per window
+  withCount?: boolean; // opt-in: an ok result also carries `used` (lib/rate-limit-db-core.ts)
+  withAt?: boolean; // opt-in: an ok result also carries `at`, the recorded timestamp (for refundRateLimit)
 }): Promise<RateLimitResult> {
   const { bucket, accountId, windowMs, perAccount, global } = opts;
   assertRateLimitInput(bucket, accountId, { windowMs, perAccount, global });
@@ -59,10 +62,32 @@ export async function consumeRateLimit(opts: {
       windowMs,
       perAccount,
       global,
-    });
+    }, { ...(opts.withCount ? { withCount: true } : {}), ...(opts.withAt ? { withAt: true } : {}) });
     await tx.execute(sql`
       UPDATE app_settings SET value = ${JSON.stringify(next)}, updated_at = now() WHERE key = ${key}
     `);
     return result;
+  });
+}
+
+/**
+ * Gives back ONE accepted attempt (the `at` an opt-in withAt consume
+ * returned) of `accountId` in `bucket`: an action that was counted but did
+ * not happen. Same row lock as consumeRateLimit, so a refund never races a
+ * consume. Returns whether the entry was still there (it may have left the
+ * window, or the bucket row may be gone). Throws on a database error.
+ */
+export async function refundRateLimit(opts: { bucket: string; accountId: string; at: number }): Promise<boolean> {
+  const { bucket, accountId, at } = opts;
+  if (!/^[a-z0-9_]{1,64}$/.test(bucket)) throw new Error(`rate-limit-db: invalid bucket "${bucket}"`);
+  const key = `rate_limit:${bucket}`;
+  return db.transaction(async (tx) => {
+    const [row] = rowsOf(
+      (await tx.execute(sql`SELECT value FROM app_settings WHERE key = ${key} FOR UPDATE`)) as Rows,
+    ) as { value: string }[];
+    if (!row) return false;
+    const { next, refunded } = refundRateLimitEntry(parseRateLimitLedger(row.value), accountId, at);
+    if (refunded) await tx.execute(sql`UPDATE app_settings SET value = ${JSON.stringify(next)}, updated_at = now() WHERE key = ${key}`);
+    return refunded;
   });
 }
