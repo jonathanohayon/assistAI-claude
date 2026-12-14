@@ -39,6 +39,7 @@ import { DEFAULT_VOICE_STYLE } from "@/lib/voice/public";
 import { DEFAULT_VOICE_ID } from "@/lib/voice/stored-defaults";
 import { readStoredVoiceCore } from "@/lib/voice/read";
 import { CONFIG_FALLBACKS_WINDOW_DAYS, type LanguageRowsValue, type VoiceCounts } from "@/lib/admin/voice-counts-policy";
+import { notTryAccount } from "@/lib/voice-try/predicate";
 
 /** The voice id the call uses from the column ('' / NULL → the default). */
 export function columnVoiceId(voice: string | null): string {
@@ -90,7 +91,8 @@ export async function getVoiceCounts(): Promise<VoiceCounts> {
                agent_name AS "agentName", primary_language AS "primaryLanguage",
                greeting_instructions AS "greetingInstructions",
                ai_disclosure_enabled AS "aiDisclosureEnabled", ai_disclosure_text AS "aiDisclosureText"
-        FROM agent_configs`,
+        FROM agent_configs
+        WHERE ${notTryAccount(sql`user_id`)}`,
   )) as unknown as VoiceCountRow[];
   return countVoices(Array.from(rows));
 }
@@ -116,7 +118,7 @@ export async function countRetiringModelAccounts(): Promise<number> {
   if (ids.length === 0) return 0;
   const rows = (await db.execute(
     sql`SELECT count(DISTINCT user_id)::int AS n FROM agent_configs
-        WHERE model IN (${sql.join(ids.map((id) => sql`${id}`), sql`, `)})`,
+        WHERE model IN (${sql.join(ids.map((id) => sql`${id}`), sql`, `)}) AND ${notTryAccount(sql`user_id`)}`,
   )) as unknown as Array<{ n: number }>;
   return Number(Array.from(rows)[0]?.n ?? 0);
 }

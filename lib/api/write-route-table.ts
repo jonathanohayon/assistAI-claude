@@ -157,5 +157,6 @@ export const ALLOW_LISTED: readonly AllowListedRoute[] = [
   { path: "/api/public/sample-agent", methods: ["POST"], reason: "the vox sample agent: a scripted fictional business, no account read or written, nothing stored, per-IP rate-limited" },
   { path: "/api/demo/tools/[tool]", methods: ["POST"], reason: "the public home demo's canned tools: no account read or written, rate-limited" },
   { path: "/api/public/agent-test", methods: ["POST"], reason: "public agent test form, no session, rate-limited" },
+  { path: "/api/public/voice-try", methods: ["POST"], reason: "the vox home's real-voice try: no session, vox relay + Origin only, per-visitor / active / global caps (fail closed); mints a token for the one try account, nothing from the browser but the page language" },
   { path: "/api/session", methods: ["POST"], reason: "the home demo's session: an unverified signed-in account is served exactly as an anonymous visitor (the demo agent only, per-IP limit); proven in the test" },
 ];

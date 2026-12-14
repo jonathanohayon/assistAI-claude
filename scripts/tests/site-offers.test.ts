@@ -277,6 +277,8 @@ async function main() {
     // ONE TRIAL PER VERIFIED E-MAIL: the admin fresh trial restarts the SAME
     // sign-up trials (signupTrialProducts → siteAllows): no new offer.
     "lib/trial-override.ts": "the admin fresh trial re-applies the sign-up trials (signupTrialProducts → siteAllows)",
+    // #669: the vox try account (a fixed id, never a customer, never signs in) is created once with the vox sign-up products: no offer to anyone.
+    "lib/voice-try/account.ts": "creates the vox try account (fixed id) with the vox sign-up products; not a customer grant",
     "lib/product-trials-start.ts": "the insert itself; startProductTrial asks trialStartDecision (listed)",
     "lib/order-activation.ts": "activates an order already paid (created through the listed create paths)",
     "app/api/dashboard/hyp/callback/route.ts": "activates an order already paid (never strand a paying customer)",

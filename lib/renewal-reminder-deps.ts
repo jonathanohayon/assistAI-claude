@@ -11,6 +11,7 @@ import { sendRenewalReminderEmail } from "@/lib/email";
 import { logEvent } from "@/lib/logger";
 import { paidOrderLines } from "@/lib/order-create";
 import { REMINDER_DAYS_BEFORE, publicAppOrigin, type ReminderAccount, type RenewalReminderDeps } from "@/lib/renewal-reminder";
+import { notTryAccount } from "@/lib/voice-try/predicate";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -33,6 +34,8 @@ async function listCandidates(now: Date): Promise<ReminderAccount[]> {
       and(
         eq(users.subscriptionStatus, "active"),
         ne(users.role, "admin"),
+        // Never the vox try account (#669): no customer to remind.
+        notTryAccount(users.id),
         gt(users.paidUntil, now),
         lte(users.paidUntil, new Date(now.getTime() + REMINDER_DAYS_BEFORE * DAY_MS)),
       ),
@@ -40,7 +43,7 @@ async function listCandidates(now: Date): Promise<ReminderAccount[]> {
 }
 
 async function reread(userId: string): Promise<ReminderAccount | null> {
-  const [row] = await db.select(accountColumns).from(users).where(eq(users.id, userId)).limit(1);
+  const [row] = await db.select(accountColumns).from(users).where(and(eq(users.id, userId), notTryAccount(users.id))).limit(1);
   return row ?? null;
 }
 

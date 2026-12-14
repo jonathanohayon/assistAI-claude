@@ -15,6 +15,7 @@ import type { MinutesAccount, MinutesAdminAlertDeps } from "@/lib/minutes-admin-
 import { signupTrialGateApplies, TRIAL_MINUTES_INCLUDED, TRIAL_PAUSED_STATUS } from "@/lib/trial";
 import { warnableAccount } from "@/lib/usage-warnings";
 import { usageWarningDeps } from "@/lib/usage-warnings-deps";
+import { notTryAccount } from "@/lib/voice-try/predicate";
 
 type Row = {
   id: string;
@@ -51,6 +52,8 @@ export async function listMinutesAccounts(): Promise<Account[]> {
     .where(
       and(
         eq(users.site, "vox"),
+        // Never the vox try account (#669): its test minutes are not a customer's.
+        notTryAccount(users.id),
         or(
           and(eq(users.subscriptionStatus, "active"), isNotNull(users.paidUntil), isNotNull(users.products)),
           and(inArray(users.subscriptionStatus, ["trialing", TRIAL_PAUSED_STATUS]), ne(users.role, "admin")),

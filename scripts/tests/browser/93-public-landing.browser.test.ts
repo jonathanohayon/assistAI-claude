@@ -162,7 +162,7 @@ import { DEFAULT_VOICE } from "../../../lib/voice/contract";
 import { voiceSlug } from "../../../lib/voice/voice-label";
 import { installSrgb } from "./focus-measure";
 import { fmt, wordmarkContrast } from "./wordmark-measure";
-import { ACCOUNTS, BASE, accountEmail, assert, blocked, captureForReview, networkQuiet, newSession, ok, psql, runSuite, signInVox, until, waitUntil, type Locale, type Width } from "./helpers";
+import { ACCOUNTS, BASE, accountEmail, assert, blocked, captureForReview, networkQuiet, newSession, ok, psql, runSuite, signIn, signInVox, until, waitUntil, type Locale, type Width } from "./helpers";
 
 /** A page must settle within this (the measured pages settle in ~1–2 s). */
 const SETTLE_MS = 6_000;
@@ -2241,6 +2241,76 @@ void runSuite(async () => {
       }
     ok("captures: task A's review set (wizard note open, editor, /aide/demarrer) + the focus ring on the primary and secondary pills × fr + en × 390 + 1280");
     timing("task A review captures");
+  }
+
+  // ── issue #670, ONLY with --captures: the « Moteur vocal » selects, FR × 390 + 1280. Read-only: page
+  // loads and a disclosure click, no write.
+  //   vox-engine-select-tenant  the CONTROL: browser-29 (ACCOUNTS.vox[1], a customer) on its own vox
+  //           agent page: the vox EngineSelect, price-free (no price, no line).
+  //   reception-engine-select-admin  the RECEPTION select (prices on admin places only): the seeded
+  //           admin (browser-23, ACCOUNTS.admin) on
+  //           /admin/users/<browser-29's id>/my-agent?tile=voice, « Réglages développeur » → the
+  //           « Moteur vocal » select (VoiceAdminFields, each option « name — its cost » + the line).
+  // Each select is shown as a list (size = its option count): a DOM attribute only, no change event.
+  if (process.env.BROWSER_CAPTURES_DIR) {
+    const shot = async (root: Locator, select: Locator, name: string): Promise<void> => {
+      await select.evaluate((el) => {
+        const sel = el as HTMLSelectElement;
+        sel.size = sel.options.length;
+      });
+      await root.scrollIntoViewIfNeeded();
+      await root.screenshot({ path: path.join(process.env.BROWSER_CAPTURES_DIR!, `${process.env.BROWSER_SUITE ?? "public-landing"}-${name}.png`) });
+    };
+    /** A vox customer on its OWN agent page, the vox engine select open (the price-free control). */
+    const voxEngineSelect = async (account: number, w: Width, name: string): Promise<void> => {
+      const t = await newSession("fr", w);
+      try {
+        await signInVox(t.page, "fr", account, VOX);
+        await networkQuiet(t.page, `vox fr ${w} « Mes agents » (#670 ${name})`, 500, 20_000);
+        const href = await t.page.evaluate(() => {
+          const a = [...document.querySelectorAll<HTMLAnchorElement>('a[href*="/compte/agents/"]')].find((e) => /\/compte\/agents\/[^/?#]+$/.test(e.getAttribute("href") ?? "") && !/\/nouveau$/.test(e.getAttribute("href") ?? ""));
+          return a?.getAttribute("href") ?? null;
+        });
+        if (!href) throw new Error("no agent listed");
+        await load(t.page, `${VOX}${href}`, `vox agent page fr ${w} (#670 ${name})`);
+        const root = t.page.locator("[data-vx-engine-select]").first();
+        await root.waitFor({ timeout: 15_000 });
+        await shot(root, root.locator("select[data-engine-select]"), name);
+      } catch (e) {
+        console.log(`capture missing: ${name}: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+      } finally {
+        await t.context.close();
+      }
+    };
+    let tenantId = "";
+    try {
+      tenantId = psql("select id from users where email = :'email';", { email: accountEmail(ACCOUNTS.vox[1]) }).trim();
+    } catch (e) {
+      console.log(`capture missing: reception-engine-select-admin: browser-29's id: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+    }
+    for (const w of [390, 1280] as Width[]) {
+      await voxEngineSelect(ACCOUNTS.vox[1], w, `vp${w}-fr-vox-engine-select-tenant`);
+      // The reception select: browser-23 on the admin view of browser-29's account.
+      if (!tenantId) continue;
+      const a = await newSession("fr", w);
+      try {
+        await signIn(a.page, "fr", ACCOUNTS.admin[0]);
+        await a.page.goto(`${BASE()}/admin/users/${tenantId}/my-agent?tile=voice`);
+        await a.page.locator('[data-tile-panel="voice"]').waitFor({ timeout: 15_000 });
+        await networkQuiet(a.page, `admin fr ${w} browser-29 ?tile=voice (#670)`, 500, 20_000);
+        const dev = a.page.getByRole("button", { name: "Réglages développeur", exact: true }).first();
+        if ((await dev.getAttribute("aria-expanded")) !== "true") await dev.click();
+        const select = a.page.locator("select").filter({ has: a.page.locator('option[value="openai-default"]') }).first();
+        await select.waitFor({ timeout: 15_000 });
+        await networkQuiet(a.page, `admin fr ${w} the catalogue costs (#670)`, 500, 20_000);
+        await shot(select.locator("../.."), select, `vp${w}-fr-reception-engine-select-admin`);
+      } catch (e) {
+        console.log(`capture missing: vp${w}-fr-reception-engine-select-admin: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+      } finally {
+        await a.context.close();
+      }
+    }
+    timing("#670 engine select captures (tenant / admin)");
   }
 
   // ── (f'') the agent page on the kit (PR 4): ONLY with --captures (never in a ceiling run) ─────

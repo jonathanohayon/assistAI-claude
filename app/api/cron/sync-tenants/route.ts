@@ -1,4 +1,4 @@
-import { isNotNull } from "drizzle-orm";
+import { and, isNotNull } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { requireInternalSecret } from "@/lib/api/auth-guards";
@@ -8,6 +8,7 @@ import { classifyGoogleFailure } from "@/lib/google-failure";
 import { logEvent } from "@/lib/logger";
 import { syncTenantCalendarToSheet } from "@/lib/sync-tenant";
 import { syncClientVisits } from "@/lib/loyalty-sync";
+import { notTryAccount } from "@/lib/voice-try/predicate";
 
 // Cron endpoint : itère TOUS les tenants avec Google connecté et déclenche
 // le sync Calendar → Sheet (Clients) pour chacun. Best-effort par tenant :
@@ -30,7 +31,8 @@ export async function GET(req: NextRequest) {
   const allTenants = await db
     .select({ id: users.id, email: users.email })
     .from(users)
-    .where(isNotNull(users.googleRefreshToken));
+    // Never the vox try account (#669).
+    .where(and(isNotNull(users.googleRefreshToken), notTryAccount(users.id)));
 
   const results: Array<{
     userId: string;

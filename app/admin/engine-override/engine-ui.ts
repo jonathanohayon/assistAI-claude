@@ -8,11 +8,11 @@
 //   - an option the worker doesn't honour today is DISABLED with one line
 //     (NOT_HONOURED_LINE), never selectable-and-ignored;
 //   - languages come from the server's option data; UNKNOWN = NOT SUPPORTED;
-//   - every cost figure is a rate-card ESTIMATION (lib/finance/rates.ts: the
-//     whole rate card is estimated, nothing is measured yet) → "estimation"
-//     next to it; no figure → "—". Never an invented number.
+//   - every cost shown is the server's `cost` field (issue #670), never a
+//     figure computed here: see EngineCost / engineCostLabel below.
 
 import type { Product, ProductEntry } from "@/lib/product-values";
+import type { EngineCost } from "@/lib/admin-engine-cost";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
 
 export const ENGINES: readonly RealtimeProvider[] = ["openai", "gemini", "xai"];
@@ -46,7 +46,14 @@ export const languageName = (l: string) => LANGUAGE_NAME[l] ?? l;
 // ── Server shapes ──────────────────────────────────────────────────────────
 
 export type EngineOverride = { engine: RealtimeProvider; model: string | null };
-export type EngineOption = { engine: RealtimeProvider; model: string | null; honoured: boolean; languages: string[] };
+export type EngineOption = {
+  engine: RealtimeProvider;
+  model: string | null;
+  honoured: boolean;
+  languages: string[];
+  /** The server's displayed per-minute cost (EngineCost); absent / null = unknown. */
+  cost?: EngineCost | null;
+};
 export type ProductEngineOptions = { honoured?: unknown; options: EngineOption[] };
 /** GET /api/admin/product-catalogue (the parts these screens read). */
 export type CatalogueEngineData = {
@@ -76,6 +83,8 @@ export type ResolvedRow = {
   /** ENGINE × LANGUAGE: the decided engine doesn't speak the language ("applied" = resolved is the fallback). */
   languageFallback?: "applied" | "none";
   costPerMinUsd: number | null;
+  /** The server's displayed per-minute cost (EngineCost); absent / null = unknown. NOT costPerMinUsd. */
+  cost?: EngineCost | null;
 };
 export type BannerProduct =
   | ({ entry: ProductEntry; product: Product; byLanguage?: ResolvedRow[] } & ResolvedRow)
@@ -99,15 +108,19 @@ export function engineChoiceLabel(engine: RealtimeProvider, model: string | null
   return `${ENGINE_LABEL[engine]} · ${modelLabel(model)}`;
 }
 
-/**
- * The cost label of a rate-card figure: null → "—"; else the USD/min figure
- * with "estimation" (the rate card holds no measured figure today).
- */
-export function costLabel(costPerMinUsd: number | null | undefined): string {
-  if (costPerMinUsd === null || costPerMinUsd === undefined || !Number.isFinite(costPerMinUsd)) return "—";
-  const n = costPerMinUsd.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
-  return `${n} $/min · estimation`;
-}
+// ── Per-minute cost labels: lib/admin-engine-cost.ts (shared with the
+// « Moteur vocal » select, components/bricks/voice/VoiceAdminFields.tsx) ──
+export {
+  PRICES_NOTE,
+  anyCostKey,
+  costKind,
+  engineCostLabel,
+  formatUsdPerMinute,
+  withCostLabel,
+  type AdminLocale,
+  type CostLabelKind,
+  type EngineCost,
+} from "@/lib/admin-engine-cost";
 
 // ── Option rows ────────────────────────────────────────────────────────────
 

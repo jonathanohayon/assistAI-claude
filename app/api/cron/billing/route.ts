@@ -13,6 +13,7 @@ import { runRenewalReminders } from "@/lib/renewal-reminder";
 import { renewalReminderDeps } from "@/lib/renewal-reminder-deps";
 import { runUsageWarnings } from "@/lib/usage-warnings";
 import { usageWarningDeps } from "@/lib/usage-warnings-deps";
+import { notTryAccount } from "@/lib/voice-try/predicate";
 
 // Cron billing : gère le cycle de vie des abonnements payants (hors trial,
 // qui reste dans /api/cron/trial-cleanup). Deux phases idempotentes par tick :
@@ -75,6 +76,8 @@ export async function GET(req: NextRequest) {
         isNotNull(users.scheduledPlan),
         isNotNull(users.scheduledPlanAt),
         lte(users.scheduledPlanAt, now),
+        // The vox try account (#669) has no subscription to change.
+        notTryAccount(users.id),
       ),
     );
 
@@ -119,6 +122,8 @@ export async function GET(req: NextRequest) {
         eq(users.subscriptionStatus, "active"),
         isNotNull(users.paidUntil),
         lt(users.paidUntil, now),
+        // The vox try account (#669) is "active" without a paid period: never expired.
+        notTryAccount(users.id),
       ),
     );
 

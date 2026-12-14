@@ -1,10 +1,12 @@
 "use client";
 
-// ADMIN-ONLY: one "Moteur imposé" line (engine + model selects, cost, the
-// one "why" line for disabled options, the language warning, inline 400
-// errors). Presentational: the caller owns the state. Shared by the
+// ADMIN-ONLY: one "Moteur imposé" line (engine + model selects, each option
+// with its per-minute cost from the server's `cost` field (issue #670), the
+// line under the selects, the one "why" line for disabled options, the
+// language warning, inline 400 errors). Presentational: the caller owns the state. Shared by the
 // catalogue screen and the tenant banner; never imported by a tenant page.
 
+import Link from "next/link";
 import { useId } from "react";
 
 import type { RealtimeProvider } from "@/lib/realtime-provider";
@@ -14,7 +16,11 @@ import {
   ENGINES,
   NONE_LABEL,
   NOT_HONOURED_LINE,
-  costLabel,
+  PRICES_NOTE,
+  anyCostKey,
+  engineCostLabel,
+  findOption,
+  withCostLabel,
   disabledChoices,
   engineSelectable,
   modelLabel,
@@ -34,7 +40,7 @@ export function EngineChoiceRow({
   options,
   choice,
   onChange,
-  costPerMinUsd,
+  financeHref = null,
   warning,
   errors = {},
   noneLabel = NONE_LABEL,
@@ -44,8 +50,8 @@ export function EngineChoiceRow({
   options: readonly EngineOption[];
   choice: EngineOverride | null;
   onChange: (c: EngineOverride | null) => void;
-  /** The rate card's figure for the selection (null = none; no selection = not shown). */
-  costPerMinUsd: number | null;
+  /** « Finance » in the line under the selects links here (the account's Finance page); null = plain text. */
+  financeHref?: string | null;
   warning: string | null;
   errors?: Partial<Record<FieldSlot, string>>;
   noneLabel?: string;
@@ -54,6 +60,9 @@ export function EngineChoiceRow({
   const id = useId();
   const disabled = disabledChoices(options, choice?.engine ?? null);
   const models = choice ? modelsOf(options, choice.engine) : [];
+  // Absent `cost` → nothing; null → « prix inconnu » (lib/admin-engine-cost.ts).
+  const selectedCost = choice ? engineCostLabel(findOption(options, choice)?.cost) : null;
+  const priced = anyCostKey(options);
   return (
     <div data-engine-row={label} className="py-3">
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
@@ -73,7 +82,8 @@ export function EngineChoiceRow({
             <option value="">{noneLabel}</option>
             {ENGINES.filter((e) => options.some((o) => o.engine === e)).map((e) => (
               <option key={e} value={e} disabled={!engineSelectable(options, e)}>
-                {ENGINE_LABEL[e]}
+                {/* The engine's option = what picking it selects (its first honoured option): that option's cost. */}
+                {withCostLabel(ENGINE_LABEL[e], engineSelectable(options, e) ? findOption(options, pickEngine(options, e))?.cost : modelsOf(options, e)[0]?.cost)}
               </option>
             ))}
           </select>
@@ -101,7 +111,7 @@ export function EngineChoiceRow({
             >
               {models.map((o) => (
                 <option key={o.model ?? ""} value={o.model ?? ""} disabled={!o.honoured}>
-                  {modelLabel(o.model)}
+                  {withCostLabel(modelLabel(o.model), o.cost)}
                 </option>
               ))}
             </select>
@@ -112,13 +122,26 @@ export function EngineChoiceRow({
             )}
           </div>
         )}
-        {choice && (
+        {selectedCost !== null && (
           <p data-cost className="pt-1.5 text-xs text-[var(--color-muted-foreground)]">
-            {costLabel(costPerMinUsd)}
+            {selectedCost}
           </p>
         )}
       </div>
       <div className="mt-1 space-y-1 sm:pl-[11.75rem]">
+        {priced && (
+          <p data-prices-note className="text-xs text-[var(--color-muted-foreground)]">
+            {PRICES_NOTE.fr.before}
+            {financeHref ? (
+              <Link href={financeHref} className="underline">
+                {PRICES_NOTE.fr.finance}
+              </Link>
+            ) : (
+              PRICES_NOTE.fr.finance
+            )}
+            {PRICES_NOTE.fr.after}
+          </p>
+        )}
         {disabled.length > 0 && (
           <p data-not-honoured className="text-xs text-[var(--color-muted-foreground)]">
             Grisé ({disabled.join(", ")}) : {NOT_HONOURED_LINE}

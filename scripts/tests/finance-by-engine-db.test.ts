@@ -104,9 +104,12 @@ async function main() {
   const additive = async (text: string, userId: string | null) => {
     const base = await computeFinanceStatsBase({ rates, from, to, granularity: "month", userId });
     const baseText = JSON.stringify(base);
-    const { byEngine, ...rest } = JSON.parse(text);
-    assert.equal(JSON.stringify(rest), baseText, "response minus byEngine == computeFinanceStatsBase");
-    assert.equal(text, `${baseText.slice(0, -1)},"byEngine":${JSON.stringify(byEngine)}}`, "byEngine appended last, nothing else moved");
+    // #669: the GLOBAL view also appends the vox try account's own line (voiceTry), after byEngine.
+    const { byEngine, voiceTry, ...rest } = JSON.parse(text);
+    assert.equal(JSON.stringify(rest), baseText, "response minus byEngine (and voiceTry) == computeFinanceStatsBase");
+    const tail = userId ? "" : `,"voiceTry":${JSON.stringify(voiceTry)}`;
+    if (userId) assert.equal(voiceTry, undefined, "a tenant scope has no voiceTry line");
+    assert.equal(text, `${baseText.slice(0, -1)},"byEngine":${JSON.stringify(byEngine)}${tail}}`, "byEngine (then voiceTry) appended last, nothing else moved");
     return { base, baseText };
   };
   const { baseText } = await additive(text, null);

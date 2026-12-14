@@ -23,6 +23,7 @@ import { deliverPendingRecoveries } from "@/lib/provider-refused-alert";
 import { deliverStyleOpenedPendingRecovery } from "@/lib/voice/style-opened";
 import { getSetting, setSetting } from "@/lib/settings";
 import { checkTrialEmailKey } from "@/lib/trial-history";
+import { notTryAccount } from "@/lib/voice-try/predicate";
 
 const HEARTBEAT_SETTING = "worker_heartbeat";
 const HOUR = 3600_000;
@@ -150,7 +151,8 @@ export async function digestCallFigures(since: Date): Promise<{ n: number; secs:
       secs: sql<number>`coalesce(sum(${calls.durationSeconds}),0)::int`,
     })
     .from(calls)
-    .where(gte(calls.createdAt, since));
+    // The vox try account's test sessions (#669) are not customers' minutes.
+    .where(and(gte(calls.createdAt, since), notTryAccount(calls.userId)));
   return c;
 }
 

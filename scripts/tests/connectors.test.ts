@@ -396,6 +396,8 @@ const allowed = new Set([
   "lib/connectors/alert-name.ts",
   // M4: the vox microphone test finds the account's own live connector (id, mode, enabled, voice_config only).
   "lib/live-test/voice-test-deps.ts",
+  // #669: the vox try account's idempotent ensure writes and checks its ONE connector (never served from here).
+  "lib/voice-try/account.ts",
 ]);
 assert.doesNotMatch(src("lib/live-test/voice-test-deps.ts"), /connectors\.(secret|url|name|phoneNumberId)\b|\.select\(\)/, "the microphone test: id, mode, enabled and voice only");
 assert.doesNotMatch(src("lib/connectors/pinned-engines.ts"), /connectors\.(secret|url|name|mode|phoneNumberId)\b|\.select\(\)/, "the pinned engines: id and voice only");

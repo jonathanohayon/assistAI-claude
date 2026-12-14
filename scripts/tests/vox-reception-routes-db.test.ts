@@ -24,8 +24,9 @@
 // 3. users.site is never NULL on a new account: the column is NOT NULL with
 //    the default 'reception' (a NULL insert is refused); the only inserts
 //    into users in app / lib / scripts are lib/auth/provision-tenant.ts
-//    (site: input.site, a required Site) and lib/db/seed.ts (site:
-//    "reception"); the e-mail sign-up and the Google sign-up write the site
+//    (site: input.site, a required Site), lib/db/seed.ts (site:
+//    "reception") and lib/voice-try/account.ts (the vox voice try's fixed
+//    account, site: "vox"); the e-mail sign-up and the Google sign-up write the site
 //    they run on: vox, reception, and leads when SITES_LIVE names it (leads
 //    closed → refused, no row).
 // Test data the suite PROVOKES (declared): every account / config / number is
@@ -356,7 +357,9 @@ async function main() {
       .filter((f) => !f.includes("node_modules") && !f.startsWith("scripts/tests/"));
   const SOURCES = [...walk("app"), ...walk("lib"), ...walk("scripts"), "auth.ts"];
   const inserters = SOURCES.filter((f) => /\.insert\(\s*(?:schema\.)?users\s*\)|insert\s+into\s+"?users"?[\s(]/i.test(readFileSync(join(ROOT, f), "utf8"))).sort();
-  assert.deepEqual(inserters, ["lib/auth/provision-tenant.ts", "lib/db/seed.ts", "scripts/migrate.mjs"], "the only inserts into users");
+  assert.deepEqual(inserters, ["lib/auth/provision-tenant.ts", "lib/db/seed.ts", "lib/voice-try/account.ts", "scripts/migrate.mjs"], "the only inserts into users");
+  // The vox voice try's fixed account (#669): it writes site "vox" explicitly, never the column default.
+  assert.match(readFileSync(join(ROOT, "lib/voice-try/account.ts"), "utf8"), /site: "vox"/, "the try account's insert writes site vox");
   // scripts/migrate.mjs creates the ADMIN_EMAIL admin on reception: its insert
   // omits site, so it takes the column default 'reception' (never NULL), the
   // site its lookup reads.

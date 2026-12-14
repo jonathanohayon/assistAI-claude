@@ -17,6 +17,7 @@ import { coveragesOf, paidOrders } from "@/lib/order-create";
 import { termsAt } from "@/lib/order-terms";
 import { currentPeriodWindow } from "@/lib/subscription";
 import type { UsageWarningDeps, WarnAccount } from "@/lib/usage-warnings";
+import { notTryAccount } from "@/lib/voice-try/predicate";
 
 /**
  * Candidates: paid (active, with a paid_until: a fixed period), WITH a
@@ -40,7 +41,8 @@ export async function listWarnableAccounts(): Promise<WarnRow[]> {
       products: users.products,
     })
     .from(users)
-    .where(and(eq(users.subscriptionStatus, "active"), isNotNull(users.paidUntil), isNotNull(users.products)));
+    // Never the vox try account (#669): no customer to warn.
+    .where(and(eq(users.subscriptionStatus, "active"), isNotNull(users.paidUntil), isNotNull(users.products), notTryAccount(users.id)));
 }
 
 export const usageWarningDeps = (over: Partial<UsageWarningDeps> = {}): UsageWarningDeps => ({

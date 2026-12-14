@@ -908,6 +908,9 @@ function inPlaceProblem(r: OpenRead, want: string): string | null {
 //   tile      /<l>/dashboard/my-agent: the voice tile's summary (config-form.tsx)
 //   picker    /<l>/dashboard/my-agent?tile=voice: the picker's cards (VoiceBrick.tsx), full page
 //   admin     /admin/users/<id>/my-agent?tile=voice: the admin's view of the same account, full page
+//   admin-engine-prices-voice-select  (#670 / #684, fr only, 390 + 1280) … the « Moteur vocal »
+//             select OPEN (short « name — cost » options), its compact price list and the line
+//             under it, a close-up; at 390 the list is MEASURED to fit (presence control)
 //   outbound-list    /<l>/dashboard/sales → Agents: the seeded agent's « name · FR » line (admin-only product)
 //   outbound-editor  … → Ouvrir: the agent editor (its voice summary / picker), full page
 // plus he 390 CLOSE-UPS (the bidi check: the Latin name first, the « · »
@@ -942,6 +945,59 @@ async function voiceCloseUp(page: Page, name: string, target: () => Promise<Loca
   } catch (e) {
     console.log(`capture missing: ${name}: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
   }
+}
+
+/**
+ * Issue #670 (--captures only, FR only: the admin screens are French). A
+ * native select's popup is not drawn in a screenshot, so each select is shown
+ * as a list (size = its option count) for the shot: a DOM attribute only, no
+ * change event, no save.
+ */
+async function showSelectOpen(select: Locator): Promise<void> {
+  await select.waitFor();
+  await select.evaluate((el) => {
+    const s = el as HTMLSelectElement;
+    s.size = s.options.length;
+  });
+}
+
+/** The « Moteur vocal » select (VoiceAdminFields, « Developer settings ») OPEN, each option « name — cost »; returns its block (select + the line under it). */
+async function adminVoiceEngineSelectOpen(page: Page, L: ReturnType<typeof locale>): Promise<Locator> {
+  const dev = page.getByRole("button", { name: L.BR.developerSettings, exact: true }).first();
+  if ((await dev.getAttribute("aria-expanded")) !== "true") await dev.click();
+  const select = page.locator("select").filter({ has: page.locator('option[value="openai-default"]') }).first();
+  await showSelectOpen(select);
+  return select.locator("../..");
+}
+
+/**
+ * #684: the rows of the reception select's compact price list that overflow
+ * their row (scrollWidth > clientWidth), and whether the list overflows its
+ * container. `plant` adds one row with an unbreakable over-wide price first
+ * (the presence control), removed after the measure. null = no list (the
+ * response carries no `cost` key).
+ */
+async function priceListOverflow(page: Page, plant: boolean): Promise<string[] | null> {
+  return page.evaluate((plantRow) => {
+    const list = document.querySelector<HTMLElement>("[data-engine-price-list]");
+    if (!list) return null;
+    let planted: HTMLElement | null = null;
+    if (plantRow) {
+      planted = list.querySelector<HTMLElement>("li")!.cloneNode(true) as HTMLElement;
+      planted.setAttribute("data-engine-price", "planted");
+      const price = planted.querySelectorAll("span")[1] as HTMLElement;
+      price.style.whiteSpace = "nowrap";
+      price.textContent = "dès ≈ 0,0000000000000000000000000000000000000000000000000000000000000001 $US / min";
+      list.appendChild(planted);
+    }
+    const out: string[] = [];
+    for (const li of list.querySelectorAll<HTMLElement>("li")) {
+      if (li.scrollWidth > li.clientWidth) out.push(`${li.dataset.enginePrice}: ${li.scrollWidth} > ${li.clientWidth}`);
+    }
+    if (list.scrollWidth > list.clientWidth) out.push(`list: ${list.scrollWidth} > ${list.clientWidth}`);
+    planted?.remove();
+    return out;
+  }, plant);
 }
 
 async function receptionVoiceCaptures(): Promise<void> {
@@ -1020,6 +1076,25 @@ async function receptionVoiceCaptures(): Promise<void> {
           },
           true,
         );
+        // #670 / #684 (fr only: the admin is French): the « Moteur vocal » select open, its compact
+        // price list and the line under it; at 390, the list must fit (measured, with a presence control).
+        if (l === "fr") {
+          await voiceCloseUp(admin.page, `vp${w}-fr-admin-engine-prices-voice-select`, async () => {
+            const block = await adminVoiceEngineSelectOpen(admin.page, L);
+            await admin.page.locator("[data-engine-price-list]").first().waitFor({ timeout: 15_000 }).catch(() => console.log(`#684 ${w}: no compact list (the response carries no cost key)`));
+            return block;
+          });
+          if (w === 390) {
+            await step(admin.page, "#684 the compact price list fits at 390", async () => {
+              const planted = await priceListOverflow(admin.page, true);
+              if (planted === null) return console.log("#684 390: no compact list (no cost key): not measured");
+              assert.ok(planted.some((x) => x.startsWith("planted")), `presence control: the planted over-wide row is not seen (${planted.join("; ")})`);
+              const real = await priceListOverflow(admin.page, false);
+              assert.deepEqual(real, [], "a compact list row overflows at 390");
+              ok(`#684 390: the compact list fits (no row wider than its container); presence: a planted over-wide row is seen (${planted.join("; ")})`);
+            });
+          }
+        }
       }
       const open = () => admin.page.getByRole("button", { name: CAMP.openCta, exact: true }).first();
       await voiceShot(admin.page, shot("outbound-list"), async () => {

@@ -57,7 +57,7 @@ assertScanRead(scan, "neutral-seed importers", {
   absent: ["scripts/tests"],
 });
 const importers = scan.files.filter((f) => f !== "lib/neutral-seed.ts" && IMPORT_RE.test(scan.text.get(f)!));
-assert.deepEqual(importers, ["app/api/admin/internal-apply-default-prompt/route.ts", "lib/auth/provision-tenant.ts", "lib/persona-reset-rules.ts"]);
+assert.deepEqual(importers, ["app/api/admin/internal-apply-default-prompt/route.ts", "lib/auth/provision-tenant.ts", "lib/persona-reset-rules.ts", "lib/voice-try/account.ts"]);
 // The search catches every import form (probe on strings, not files).
 for (const line of [`import { x } from "@/lib/neutral-seed";`, `import { x } from "../neutral-seed";`, `import { x } from '../../lib/neutral-seed';`, `await import("../neutral-seed")`])
   assert.match(line, IMPORT_RE, line);

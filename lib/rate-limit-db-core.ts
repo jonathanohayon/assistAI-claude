@@ -6,7 +6,14 @@
 // attempts are written, so a bucket never holds more than `global` entries.
 
 export type RateLimitScope = "account" | "global";
-export type RateLimitResult = { ok: true } | { ok: false; scope: RateLimitScope; retryAfterSec: number };
+export type RateLimitResult =
+  // `used` (this account's accepted attempts in the window, this one included)
+  // and `at` (the timestamp recorded for this attempt, the key of an exact
+  // refund) are present ONLY when the caller asked for them
+  // (DecideOptions.withCount / withAt): every other caller gets exactly
+  // { ok: true }, as before.
+  | { ok: true; used?: number; at?: number }
+  | { ok: false; scope: RateLimitScope; retryAfterSec: number };
 export type RateLimitLedger = Record<string, number[]>;
 export interface RateLimitRule {
   windowMs: number;
@@ -42,6 +49,14 @@ export function parseRateLimitLedger(raw: string | null | undefined): RateLimitL
   return out;
 }
 
+/** Opt-in extras of a decision. Omitted = the historical result, byte for byte. */
+export interface DecideOptions {
+  /** Add `used` to an ok result (the account's attempts in the window, this one included). */
+  withCount?: boolean;
+  /** Add `at` to an ok result: the recorded timestamp, for refundRateLimit (lib/rate-limit-db.ts). */
+  withAt?: boolean;
+}
+
 const retryAfter = (oldest: number, now: number, windowMs: number) =>
   Math.max(1, Math.ceil((oldest + windowMs - now) / 1000));
 
@@ -55,6 +70,7 @@ export function decideRateLimit(
   accountId: string,
   now: number,
   rule: RateLimitRule,
+  opts: DecideOptions = {},
 ): { result: RateLimitResult; next: RateLimitLedger } {
   const next: RateLimitLedger = {};
   const all: number[] = [];
@@ -77,5 +93,29 @@ export function decideRateLimit(
     return { result: { ok: false, scope: "global", retryAfterSec: retryAfter(t, now, rule.windowMs) }, next };
   }
   next[accountId] = [...mine, now];
-  return { result: { ok: true }, next };
+  if (!opts.withCount && !opts.withAt) return { result: { ok: true }, next };
+  return {
+    result: { ok: true, ...(opts.withCount ? { used: mine.length + 1 } : {}), ...(opts.withAt ? { at: now } : {}) },
+    next,
+  };
+}
+
+/**
+ * The ledger with ONE recorded attempt of `accountId` at `at` removed (an
+ * exact refund of an attempt that was accepted but not used). Nothing else
+ * changes; no such entry → the same ledger. Returns whether one was removed.
+ */
+export function refundRateLimitEntry(
+  ledger: RateLimitLedger,
+  accountId: string,
+  at: number,
+): { next: RateLimitLedger; refunded: boolean } {
+  const list = ledger[accountId];
+  const i = list ? list.indexOf(at) : -1;
+  if (!list || i < 0) return { next: ledger, refunded: false };
+  const kept = [...list.slice(0, i), ...list.slice(i + 1)];
+  const next: RateLimitLedger = { ...ledger };
+  if (kept.length) next[accountId] = kept;
+  else delete next[accountId];
+  return { next, refunded: true };
 }
