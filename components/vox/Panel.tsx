@@ -43,8 +43,8 @@ export function PanelRow({ label, hint, children, ...data }: { label: ReactNode;
 
 /**
  * The kit's card (the same .vx-panel: radius card, shadow card, no border)
- * with a head and a free body (no key/value rows): the wizard's contract
- * pair, its number summary, its claimed number.
+ * with a head and a free body (no key/value rows): the wizard's number
+ * summary and its claimed number.
  */
 export function Card({ title, children, className, ...data }: { title: ReactNode; children: ReactNode; className?: string } & { [k: `data-${string}`]: string | boolean | undefined }) {
   const id = useId();

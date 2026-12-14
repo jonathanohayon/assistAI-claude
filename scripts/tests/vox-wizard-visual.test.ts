@@ -9,8 +9,8 @@
 //   2. a label and its « i » on ONE inline row (LabelTip), a key column wide
 //      enough for it from 900 px, the « i » never a flex item that may wrap;
 //   3. every page-level panel of the wizard is the kit card (.vx-panel),
-//      the claimed number included, and step 1's contract cards come from
-//      the contract facts (a changed fact changes the text).
+//      the claimed number included, and step 1's contract code blocks come
+//      from the contract facts (a changed fact changes the text).
 // Mock data only (+33 1 00 00 00 0x placeholders, agent.example.test), no
 // DB, no network.
 // Run with:  npx tsx scripts/tests/vox-wizard-visual.test.ts
@@ -307,13 +307,13 @@ async function main() {
     for (const l of VOX_LOCALES) {
       const contract = voxWizardContract(l);
       const html = decode(wrap(l, h(AgentWizard, { locale: l, numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, supportUrl: null, voiceChoice: null, tips: voxAgentTips(l), contract })));
-      // The page-level boxes: the step's panel + the two contract cards, every one a .vx-panel section.
+      // The page-level box: the step's panel, the kit card; beside it, the kit's two code blocks (no box of their own).
       const sections = html.match(/<section class="[^"]*"/g) ?? [];
-      assert.equal(sections.length, 3, `${l}: step 1 holds three panels (${sections.join(" | ")})`);
+      assert.equal(sections.length, 1, `${l}: step 1 holds one panel (${sections.join(" | ")})`);
       for (const s of sections) assert.match(s, /class="vx-panel(?: [a-z_-]+)?"/, `${l}: ${s} is the kit card`);
-      assert.match(html, /data-contract-card="sends"/);
-      assert.match(html, /data-contract-card="replies"/);
-      assert.ok(html.includes(W(l).details.sendsTitle) && html.includes(W(l).details.repliesTitle), `${l}: the two titles`);
+      const aside = html.slice(html.indexOf("data-wizard-contract"));
+      for (const title of [W(l).details.sendsTitle, W(l).details.repliesTitle])
+        assert.ok(aside.includes(`<pre class="vx-code" dir="ltr" tabindex="0" role="region" aria-label="${title}">`), `${l}: the code block « ${title} »`);
       assert.ok(html.includes(contract.sends.code) && html.includes(contract.replies.code), `${l}: the two samples`);
       // Without the contract (another caller): the form alone, no split.
       const alone = wrap(l, h(AgentWizard, { locale: l, numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, supportUrl: null, voiceChoice: null }));
@@ -339,7 +339,7 @@ async function main() {
       assert.doesNotMatch(body, /border|box-shadow|background/, `${sel}: no border / radius / shadow / ground of its own`);
     }
     assert.match(css, /\.vx-panel \{[^}]*border-radius: var\(--vx-radius-card\);[^}]*box-shadow: var\(--vx-shadow-card\);/, "the kit card");
-    ok("panels: step 1 = the panel + two contract cards, all .vx-panel (fr + en); the samples follow the facts; the claimed number is a Card; no wizard box draws its own edge");
+    ok("panels: step 1's panel is .vx-panel, beside it the kit's two code blocks (fr + en); the samples follow the facts; the claimed number is a Card; no wizard box draws its own edge");
   }
 
   console.log(`vox-wizard-visual: all assertions passed (${passed} groups)`);

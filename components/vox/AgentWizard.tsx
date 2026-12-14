@@ -19,8 +19,9 @@
 //     picked one and "Prendre ce numéro" (the store's one idempotency key per
 //     attempt, the proposal's offer token sent untouched), then the number
 //     big in mono and "Appelez-le" (tel:). Numbers closed → one neutral line.
-//   Step 1's form sits beside two contract cards (what Tamara sends, what the
-//   agent answers) from 1200 px; every panel is the kit card (.vx-panel).
+//   Step 1's form sits beside two code blocks (what Tamara sends, what the
+//   agent answers) when the line is wide enough; every panel is the kit card
+//   (.vx-panel).
 // Every refusal is one sentence from the copy, by kind: never a raw code.
 import { useEffect, useId, useRef } from "react";
 import { useTranslations } from "next-intl";
@@ -34,6 +35,7 @@ import { formatPhone } from "@/lib/format-phone";
 
 import { Button, TextLink } from "./Button";
 import { ClaimNotice } from "./ClaimNotice";
+import { CodeBlock } from "./CodeBlock";
 import { DrawnCheck } from "./DrawnCheck";
 import { InfoTip, type VoxAgentTips } from "./InfoTip";
 import { Input, Select } from "./Field";
@@ -75,11 +77,11 @@ export type AgentWizardProps = {
    * false / absent = nothing drawn.
    */
   sampleAgent?: boolean;
-  /** Step 1's cards beside the form (what Tamara sends, what the agent answers), built on the server from the contract facts (compte/agent-tips.ts voxWizardContract); absent = the form alone. */
+  /** Step 1's code blocks beside the form (what Tamara sends, what the agent answers), built on the server from the contract facts (compte/agent-tips.ts voxWizardContract); absent = the form alone. */
   contract?: VoxWizardContract;
 };
 
-/** One contract card: its title and its code sample (finished strings: no figure is typed in the copy). */
+/** One contract code block: its title and its code sample (finished strings: no figure is typed in the copy). */
 export type VoxWizardContractCard = { title: string; code: string };
 export type VoxWizardContract = { sends: VoxWizardContractCard; replies: VoxWizardContractCard };
 
@@ -273,18 +275,10 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
         </div>
         </div>
         {contract ? (
-          // Beside the form: what Tamara sends, what the agent answers (the contract facts, built on the server).
+          // Beside the form: what Tamara sends, what the agent answers (the contract facts, built on the server), as the kit's code blocks.
           <div className="vx-wizard__aside" data-wizard-contract="">
-            <Card title={contract.sends.title} data-contract-card="sends">
-              <pre className="vx-code" dir="ltr" tabIndex={0} role="region" aria-label={contract.sends.title}>
-                <code>{contract.sends.code}</code>
-              </pre>
-            </Card>
-            <Card title={contract.replies.title} data-contract-card="replies">
-              <pre className="vx-code" dir="ltr" tabIndex={0} role="region" aria-label={contract.replies.title}>
-                <code>{contract.replies.code}</code>
-              </pre>
-            </Card>
+            <CodeBlock label={contract.sends.title}>{contract.sends.code}</CodeBlock>
+            <CodeBlock label={contract.replies.title}>{contract.replies.code}</CodeBlock>
           </div>
         ) : null}
         </div>

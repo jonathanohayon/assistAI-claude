@@ -3100,7 +3100,7 @@
   .vx-wizard .vx-editor__actions {
     align-items: center;
   }
-  /* from 900 px a step with an aside (step 1's contract cards, step 3's
+  /* from 900 px a step with an aside (step 1's contract code blocks, step 3's
      summary) spans the content width; the split itself wraps by width */
   @media (min-width: 56.25rem) {
     .vx-editor.vx-wizard:has(> .vx-wizard__split > .vx-wizard__aside) {
@@ -3197,7 +3197,7 @@
   .vx-labeltip .vx-infotip {
     flex: none;
   }
-  /* Step 1: the form beside the contract cards; step 3: the list beside the
+  /* Step 1: the form beside the contract code blocks; step 3: the list beside the
      summary card. No breakpoint: the aside wraps under the form as soon as
      the form would get less than 60 % of the line (every phone). */
   .vx-wizard__split {
@@ -3206,17 +3206,16 @@
     align-items: flex-start;
     gap: 24px;
   }
-  .vx-wizard__main,
+  .vx-wizard__main {
+    display: grid;
+    gap: 16px;
+    flex: 999 1 0;
+    min-inline-size: 60%; /* also its min-content floor: no overflow from a long field */
+  }
   .vx-wizard__aside {
     display: grid;
     gap: 16px;
     min-width: 0;
-  }
-  .vx-wizard__main {
-    flex: 999 1 0;
-    min-inline-size: 60%;
-  }
-  .vx-wizard__aside {
     flex: 1 1 18rem;
   }
   /* the number list: the kit's choice rows (.vx-voices__row), each number LTR in mono */

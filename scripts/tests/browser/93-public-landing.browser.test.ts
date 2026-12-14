@@ -662,7 +662,7 @@ async function wizardPanels(page: Page): Promise<{ kit: { radius: string; shadow
       .filter((e) => e.getClientRects().length > 0)
       .map((e) => {
         const cs = getComputedStyle(e);
-        return { what: e.getAttribute("data-contract-card") ?? e.getAttribute("data-claimed") ?? e.className, radius: cs.borderRadius, shadow: cs.boxShadow };
+        return { what: e.className, radius: cs.borderRadius, shadow: cs.boxShadow };
       });
     return { kit, panels };
   });
@@ -1557,10 +1557,10 @@ void runSuite(async () => {
   //      « i »'s middle is within 2 px of the label's (the « i » is a 28 px target, taller than the text,
   //      so the middles are compared, not the tops). Presence: a planted rule dropping the « i » under its
   //      label (display:block, a stylesheet rule, 2 frames) is RED on the same sensor.
-  //   2. every visible page-level panel (the step's panel + the two contract cards) has the kit card's
-  //      computed radius and shadow (a probe .vx-panel outside the wizard) and that radius is --vx-radius-card.
-  //      Presence: a planted display:none on one contract card drops the count; a planted radius 0 on the
-  //      other is RED.
+  //   2. every visible page-level panel (step 1's panel; step 3's list panel + summary card) has the kit
+  //      card's computed radius and shadow (a probe .vx-panel outside the wizard) and that radius is
+  //      --vx-radius-card; step 1's two contract code blocks are there. Presence: a planted display:none on
+  //      the step's panel drops the count; a planted radius 0 on it is RED.
   //   3. step 3: when the server opened numbers for this session, five rows (LTR), « Voir d'autres
   //      numéros » swaps them (the second propose excludes the five shown), a pick + « Prendre ce numéro »
   //      sends the routed token B unchanged, and the routed purchase_failed shows number_taken's sentence
@@ -1592,17 +1592,18 @@ void runSuite(async () => {
     const kitOk = (p: { radius: string; shadow: string }, kit: { radius: string; shadow: string }) => p.radius === kit.radius && p.shadow === kit.shadow;
     const step1 = await wizardPanels(page);
     assert.equal(step1.kit.radius, step1.kit.token, `the kit card's radius is --vx-radius-card (${step1.kit.radius} vs ${step1.kit.token})`);
-    assert.equal(step1.panels.length, 3, `vox wizard 1280 step 1: the panel + two contract cards (${JSON.stringify(step1.panels)})`);
+    assert.equal(step1.panels.length, 1, `vox wizard 1280 step 1: the step's panel (${JSON.stringify(step1.panels)})`);
     for (const p of step1.panels) assert.ok(kitOk(p, step1.kit), `vox wizard 1280: ${p.what} has the kit card's radius / shadow (${p.radius} / ${p.shadow} vs ${step1.kit.radius} / ${step1.kit.shadow})`);
-    ok(`vox wizard 1280 step 1: 3 panels, each radius ${step1.kit.radius} + the kit card's shadow`);
-    await plantRule(page, "planted-card-gone", '[data-contract-card="sends"] { display: none !important; }');
-    assert.equal((await wizardPanels(page)).panels.length, 2, "presence: a planted display:none on a contract card drops the panel count");
-    await unplant(page, "planted-card-gone");
-    await plantRule(page, "planted-card-square", '.vx-wizard [data-contract-card="replies"] { border-radius: 0 !important; }');
+    assert.equal(await page.locator("[data-wizard-contract] pre.vx-code").count(), 2, "vox wizard 1280 step 1: the two contract code blocks beside the form");
+    ok(`vox wizard 1280 step 1: the panel has radius ${step1.kit.radius} + the kit card's shadow; the two contract code blocks are there`);
+    await plantRule(page, "planted-panel-gone", ".vx-wizard .vx-panel { display: none !important; }");
+    assert.equal((await wizardPanels(page)).panels.length, 0, "presence: a planted display:none on the panel drops the panel count");
+    await unplant(page, "planted-panel-gone");
+    await plantRule(page, "planted-panel-square", ".vx-wizard .vx-panel { border-radius: 0 !important; }");
     const squared = await wizardPanels(page);
-    assert.ok(squared.panels.some((p) => !kitOk(p, squared.kit)), "presence: a planted square contract card must be RED");
-    await unplant(page, "planted-card-square");
-    ok("presence: a hidden contract card drops the count; a planted square card → RED");
+    assert.ok(squared.panels.some((p) => !kitOk(p, squared.kit)), "presence: a planted square panel must be RED");
+    await unplant(page, "planted-panel-square");
+    ok("presence: a hidden panel drops the count; a planted square panel → RED");
     // 3. the number step.
     await wizardTo(page, "number", "vox wizard 1280");
     const step3 = await wizardPanels(page);
@@ -1643,7 +1644,7 @@ void runSuite(async () => {
   timing("vox wizard on the kit (1280)");
 
   // ── (h') the wizard's captures: ONLY with --captures (never in a ceiling run) ─────
-  // fr + en × 390 + 1280: step 1 (top, then the contract cards), step 2, step 3 (the list, or the closed
+  // fr + en × 390 + 1280: step 1 (top, then the contract code blocks), step 2, step 3 (the list, or the closed
   // sentence), and, when the list is there, the purchase_failed state. The writes routed as in (h).
   if (process.env.BROWSER_CAPTURES_DIR) {
     for (const l of ["fr", "en"] as Locale[])
@@ -1670,7 +1671,7 @@ void runSuite(async () => {
         } else console.log(`captures ${l} ${w}: numbers closed for this session: the step-3 capture shows the closed sentence; no list / purchase_failed capture`);
         await context.close();
       }
-    ok("captures: the wizard on the kit × fr + en × 390 + 1280 (step 1 + its contract cards, step 2, step 3; the purchase_failed state when the list is open)");
+    ok("captures: the wizard on the kit × fr + en × 390 + 1280 (step 1 + its contract code blocks, step 2, step 3; the purchase_failed state when the list is open)");
     timing("vox wizard captures");
   }
 
