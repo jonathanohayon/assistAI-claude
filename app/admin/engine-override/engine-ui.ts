@@ -12,6 +12,7 @@
 //     figure computed here: see EngineCost / engineCostLabel below.
 
 import type { Product, ProductEntry } from "@/lib/product-values";
+import type { EngineCost } from "@/lib/admin-engine-cost";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
 
 export const ENGINES: readonly RealtimeProvider[] = ["openai", "gemini", "xai"];
@@ -45,19 +46,6 @@ export const languageName = (l: string) => LANGUAGE_NAME[l] ?? l;
 // ── Server shapes ──────────────────────────────────────────────────────────
 
 export type EngineOverride = { engine: RealtimeProvider; model: string | null };
-/**
- * What an admin engine dropdown SHOWS as a per-minute cost, computed by the
- * SERVER: mirrors tamaraVlad's PerMinuteDisplay (lib/finance/rates.ts
- * perMinuteDisplay on branch feat/per-minute-estimates @ a513fdd8, not
- * merged as of 14/12), sent as `cost` by GET /api/admin/product-catalogue
- * (engineOptions[product].options[i].cost) and GET
- * /api/admin/users/[userId]/engine (products[i].cost, byLanguage[j].cost).
- * OPTIONAL: absent (main before his PR) or null → « prix inconnu ».
- */
-export type EngineCost =
-  | { usdPerMinute: number; source: "stored" }
-  | { usdPerMinute: number; source: "code"; kind: "published" | "floor" };
-
 export type EngineOption = {
   engine: RealtimeProvider;
   model: string | null;
@@ -120,89 +108,18 @@ export function engineChoiceLabel(engine: RealtimeProvider, model: string | null
   return `${ENGINE_LABEL[engine]} · ${modelLabel(model)}`;
 }
 
-// ── Per-minute cost labels (issue #670, VP 14/12) ───────────────────────
-// Read ONLY from the server's `cost` (EngineCost), never from costPerMinUsd
-// nor a rate computed here. Precedence:
-//   stored           « 0,08 $US / min · réglé dans la grille de coûts »
-//   code, published  « 0,08 $US / min »
-//   code, floor      « dès ≈ 0,05 $US / min · audio seul, hors contexte » (NEVER plain)
-//   absent / null / malformed → « prix inconnu » (never a number)
-// The admin screens are French today; en / he are ready for when they're not.
-
-export type AdminLocale = "fr" | "en" | "he";
-export type CostLabelKind = "stored" | "published" | "floor" | "unknown";
-
-const COST_COPY: Record<AdminLocale, Record<Exclude<CostLabelKind, "unknown">, (x: string) => string> & { unknown: string }> = {
-  fr: {
-    stored: (x) => `${x} / min · réglé dans la grille de coûts`,
-    published: (x) => `${x} / min`,
-    floor: (x) => `dès ≈ ${x} / min · audio seul, hors contexte`,
-    unknown: "prix inconnu",
-  },
-  en: {
-    stored: (x) => `${x} / min · set in the cost grid`,
-    published: (x) => `${x} / min`,
-    floor: (x) => `from ≈ ${x} / min · audio only, no context`,
-    unknown: "price unknown",
-  },
-  he: {
-    stored: (x) => `${x} לדקה · נקבע בטבלת העלויות`,
-    published: (x) => `${x} לדקה`,
-    floor: (x) => `החל מ-≈ ${x} לדקה · אודיו בלבד, ללא הקשר`,
-    unknown: "מחיר לא ידוע",
-  },
-};
-
-/** The kind of a server `cost`, read defensively (anything unexpected → unknown). */
-export function costKind(cost: unknown): { kind: CostLabelKind; usd: number | null } {
-  if (!cost || typeof cost !== "object") return { kind: "unknown", usd: null };
-  const c = cost as { usdPerMinute?: unknown; source?: unknown; kind?: unknown };
-  if (typeof c.usdPerMinute !== "number" || !Number.isFinite(c.usdPerMinute) || c.usdPerMinute < 0) return { kind: "unknown", usd: null };
-  if (c.source === "stored") return { kind: "stored", usd: c.usdPerMinute };
-  if (c.source === "code" && (c.kind === "published" || c.kind === "floor")) return { kind: c.kind, usd: c.usdPerMinute };
-  return { kind: "unknown", usd: null };
-}
-
-/** USD in the admin's locale: 2 decimals (0.048 → 0,05), 3 under 0.02 so a small floor keeps its figure (0.014 → 0,014). */
-export function formatUsdPerMinute(usd: number, locale: AdminLocale = "fr"): string {
-  const digits = usd > 0 && usd < 0.02 ? 3 : 2;
-  return new Intl.NumberFormat(locale, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: digits }).format(usd);
-}
-
-/** The label of a server `cost` (see the precedence above). */
-export function engineCostLabel(cost: unknown, locale: AdminLocale = "fr"): string {
-  const { kind, usd } = costKind(cost);
-  const copy = COST_COPY[locale];
-  return kind === "unknown" || usd === null ? copy.unknown : copy[kind](formatUsdPerMinute(usd, locale));
-}
-
-/** An option's text in a dropdown: « name — its cost label ». */
-export function withCostLabel(name: string, cost: unknown, locale: AdminLocale = "fr"): string {
-  return `${name} — ${engineCostLabel(cost, locale)}`;
-}
-
-/**
- * The line under the engine select (VP 14/12), in three parts so « Finance »
- * can be a link (the account's /admin/users/<id>/finance; the global Finance
- * tile has no URL → plain). he: flagged for review.
- */
-export const PRICES_NOTE: Record<AdminLocale, { before: string; finance: string; after: string }> = {
-  fr: {
-    before: "Prix du moteur seul, hors téléphonie. \"dès ≈\" = audio seul : le coût réel dépend de la longueur des consignes et se lit dans ",
-    finance: "Finance",
-    after: ".",
-  },
-  en: {
-    before: "Engine price only, telephony excluded. \"from ≈\" = audio only: the real cost depends on the instructions' length and is in ",
-    finance: "Finance",
-    after: ".",
-  },
-  he: {
-    before: "מחיר המנוע בלבד, ללא טלפוניה. \"החל מ-≈\" = אודיו בלבד: העלות בפועל תלויה באורך ההנחיות ומופיעה ב-",
-    finance: "Finance",
-    after: ".",
-  },
-};
+// ── Per-minute cost labels: lib/admin-engine-cost.ts (shared with the
+// « Moteur vocal » select, components/bricks/voice/VoiceAdminFields.tsx) ──
+export {
+  PRICES_NOTE,
+  costKind,
+  engineCostLabel,
+  formatUsdPerMinute,
+  withCostLabel,
+  type AdminLocale,
+  type CostLabelKind,
+  type EngineCost,
+} from "@/lib/admin-engine-cost";
 
 // ── Option rows ────────────────────────────────────────────────────────────
 
