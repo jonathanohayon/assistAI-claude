@@ -190,17 +190,18 @@ async function main() {
     const off = await landing(l, {});
     assert.deepEqual(blocks(off), { tester: false, listen: false, demo: false, side: false }, `${l}: all off → nothing, not even the side column`);
     assert.doesNotMatch(heroOf(off), /<form|<input|<audio|tel:/, `${l}: no J3 element`);
-    for (const s of [V.tryAgent.label, V.tryAgent.note, V.listen.title, V.demo.title]) assert.ok(!textOf(off).includes(s), `${l}: no J3 copy off`);
+    for (const s of [V.tryAgent.label, V.tryAgent.title, V.listen.title, V.demo.title]) assert.ok(!textOf(off).includes(s), `${l}: no J3 copy off`);
     // each flag alone
     const tester = await landing(l, { PUBLIC_AGENT_TEST: "on" });
     assert.deepEqual(blocks(tester), { tester: true, listen: false, demo: false, side: false }, `${l}: tester only`);
     const t = textOf(heroOf(tester));
-    // the sample option live (#658): the sample is the default choice (its note, no address field); off: the address field
+    // the sample option live (#658): the sample is the default choice (no address field); off: the address field.
+    // VP 14/12: no « Tamara enverra une requête d'essai… » line any more: the status line alone says what happens
     if (VOX_SAMPLE_AGENT_LIVE) {
-      assert.ok(t.includes(V.tryAgent.title) && t.includes(V.tryAgent.start) && t.includes(V.tryAgent.noteSample), `${l}: title, button, the sample's note`);
+      assert.ok(t.includes(V.tryAgent.title) && t.includes(V.tryAgent.start) && t.includes(V.tryAgent.status), `${l}: title, button, the status line`);
       assert.match(heroOf(tester), /<option value="sample"/, `${l}: the sample option`);
     } else {
-      assert.ok(t.includes(V.tryAgent.title) && t.includes(V.tryAgent.label) && t.includes(V.tryAgent.start) && t.includes(V.tryAgent.note), `${l}: title, label, button, note`);
+      assert.ok(t.includes(V.tryAgent.title) && t.includes(V.tryAgent.label) && t.includes(V.tryAgent.start) && t.includes(V.tryAgent.status), `${l}: title, label, button, the status line`);
       assert.match(heroOf(tester), /<input[^>]*type="url"/, `${l}: a URL field`);
     }
     // the tester sits in the text column, after the two actions (direction C: the try card closes the column)

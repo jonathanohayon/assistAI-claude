@@ -253,12 +253,10 @@
     "tryAgent": {
       "label": "Paste your agent's address",
       "placeholder": "https://agent.example.com/voice",
-      "note": "Tamara will send a test request to this address.",
       "title": "Try it now, no account needed",
       "sample": "Sample agent: a hair salon",
       "own": "Your agent (paste its address)",
       "start": "Test the agent",
-      "noteSample": "Tamara will send a test request to the sample agent.",
       "status": "A written question goes to the agent; you read here whether it answers, and how fast.",
       "hear": "To hear it: <link>create an account</link>, then \"{micLabel}\".",
       "sampleAnswered": {

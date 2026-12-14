@@ -140,7 +140,7 @@ export function AgentTesterView({
             placeholder={t("tryAgent.placeholder")}
             value={url}
             onChange={(e) => onUrl(e.target.value)}
-            aria-describedby={`${id}-note ${id}-res`}
+            aria-describedby={`${id}-res`}
           />
         </>
       )}
@@ -148,9 +148,6 @@ export function AgentTesterView({
         <Button type="submit" aria-busy={running || undefined}>
           {t("tryAgent.start")}
         </Button>
-        <p className="vx-try__note" id={`${id}-note`}>
-          {sample ? t("tryAgent.noteSample") : t("tryAgent.note")}
-        </p>
       </div>
       <div className="vx-try__status" data-vx-state={running ? "live" : "idle"}>
         {running ? <VoiceBars ref={bars} n={TRY_BARS} className="vx-try__bars" driven /> : null}

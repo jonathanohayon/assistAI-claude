@@ -3986,13 +3986,6 @@
   .vx-try__row .vx-btn {
     flex: none;
   }
-  .vx-try__note {
-    flex: 1 1 12rem;
-    margin: 0;
-    font-size: var(--vx-text-label);
-    line-height: var(--vx-lh-body-sm);
-    color: var(--vx-on-surface-muted);
-  }
   /* the live region keeps its line, so a result never shifts the layout */
   .vx-try__res {
     min-height: 2.9em;

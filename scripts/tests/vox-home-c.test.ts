@@ -214,7 +214,12 @@ async function main() {
       assert.deepEqual(opts, [["sample", W.sample], ["own", W.own]], `${l}: the two options`);
       assert.match(on, /<label class="vx-try__title" for="[^"]+-choice">/, `${l}: the select is labelled by the card's title`);
       assert.doesNotMatch(on, /<input/, `${l}: the sample needs no address field`);
-      assert.ok(textOf(on).includes(W.start) && textOf(on).includes(V.noteSample), `${l}: « ${W.start} » + the sample's note`);
+      assert.ok(textOf(on).includes(W.start) && textOf(on).includes(V.status), `${l}: « ${W.start} » + the status line`);
+      // VP 14/12: the « Tamara enverra une requête d'essai… » line is gone (the status line alone says what happens)
+      for (const html of [on, view(l, true, "own"), view(l, false, "own")]) {
+        assert.doesNotMatch(textOf(html), /requête d'essai|test request/i, `${l}: no « requête d'essai » line on the card`);
+        assert.doesNotMatch(html, /vx-try__note/, `${l}: no note paragraph`);
+      }
       // flag ON, own agent: the address field comes back
       const own = view(l, true, "own");
       assert.match(own, /<input[^>]*type="url"/, `${l}: own agent → the address field`);

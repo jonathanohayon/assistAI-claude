@@ -41,6 +41,10 @@
 // Trust strip (07/12, VP): only present facts. Security.badges.rgpd / hds /
 // e2e / audit / eu / soc2 are gone (SOC 2, HDS, TLS 1.3, Paris + Francfort);
 // the strip reads hosting / passwords / https / noAds.
+// Vox try card (14/12, VP): Vox.tryAgent.note / noteSample (« Tamara enverra
+// une requête d'essai… »). The card keeps only the approved status line
+// (Vox.tryAgent.status). Vox keys live in messages/vox/{fr,en}.json and are
+// read under the "Vox" namespace as t("tryAgent.note").
 // Run with:  npx tsx scripts/tests/removed-copy-keys.test.ts
 
 import assert from "node:assert/strict";
@@ -81,6 +85,8 @@ const REMOVED: Array<[namespace: string, key: string]> = [
   ["Security", "badges.eu"],
   ["Security", "badges.soc2"],
 ];
+// Vox keys removed (messages/vox/<l>.json, namespace "Vox"; key relative to it).
+const VOX_REMOVED = ["tryAgent.note", "tryAgent.noteSample"];
 // Whole namespaces removed: no translator may be bound to them.
 const REMOVED_NAMESPACES = ["HowItWorks", "AgentBrain"];
 const at = (m: Record<string, unknown>, path: string) =>
@@ -91,6 +97,17 @@ for (const l of ["fr", "en", "he"]) {
   const m = JSON.parse(readFileSync(join(ROOT, `messages/${l}.json`), "utf8"));
   for (const [ns, key] of REMOVED) assert.equal(at(m, `${ns}.${key}`), undefined, `${l}: ${ns}.${key} removed`);
   for (const ns of REMOVED_NAMESPACES) assert.equal(m[ns], undefined, `${l}: namespace ${ns} removed`);
+}
+
+for (const l of ["fr", "en"]) {
+  const m = JSON.parse(readFileSync(join(ROOT, `messages/vox/${l}.json`), "utf8"));
+  assert.ok(at(m, "Vox.tryAgent.status"), `vox ${l}: the probe reads the vox messages (Vox.tryAgent.status is there)`);
+  for (const key of VOX_REMOVED) assert.equal(at(m, `Vox.${key}`), undefined, `vox ${l}: Vox.${key} removed`);
+}
+/** A vox source reading a removed key: the quoted key (t("tryAgent.note")) or the Vox-qualified one. */
+const voxKeyRead = (src: string, key: string) => new RegExp(`["'\`](?:Vox\\.)?${escapeKey(key)}["'\`]`).test(src);
+function escapeKey(s: string) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 // 2. No source file reads them. A key is read either as a dotted literal
@@ -126,6 +143,7 @@ for (const dir of ["app", "components", "lib", "hooks", "i18n"]) {
         if (new RegExp(`\\b${escape(t)}\\(\\s*["'\`]${escape(key)}["'\`]`).test(src)) offenders.push(`${relative(ROOT, file)}: ${t}("${key}") on ${ns}`);
       }
     }
+    for (const key of VOX_REMOVED) if (voxKeyRead(src, key)) offenders.push(`${relative(ROOT, file)}: reads Vox.${key}`);
     for (const ns of REMOVED_NAMESPACES) {
       if (new RegExp(`["'\`]${ns}(?:\\.\\w|["'\`])`).test(src)) offenders.push(`${relative(ROOT, file)}: reads namespace ${ns}`);
     }
@@ -153,6 +171,14 @@ assert.deepEqual(offenders, [], `removed keys still read:\n${offenders.join("\n"
   // The old voice card's template read is caught too.
   const mock = 'const tv = useTranslations("VoiceStudio");\nreturn <span>{tv(`sliders.${slider.key}`)}</span>;';
   assert.match(mock, new RegExp(`\\btv\\(\\s*["'\`]sliders\\.`));
+}
+
+{
+  // The vox probe catches a read, and not a longer key that merely starts the same.
+  assert.ok(voxKeyRead('{sample ? t("tryAgent.noteSample") : t("tryAgent.title")}', "tryAgent.noteSample"));
+  assert.ok(voxKeyRead("t('tryAgent.note')", "tryAgent.note"));
+  assert.ok(!voxKeyRead('t("tryAgent.noteSample")', "tryAgent.note"), "tryAgent.note is not read by tryAgent.noteSample");
+  assert.ok(!voxKeyRead('t("tryAgent.status")', "tryAgent.note"));
 }
 
 console.log("removed-copy-keys: ok");
