@@ -279,6 +279,45 @@
         "forbidden": "The test could not start from this page. Reload it and try again.",
         "rate_limited": "Many tests in a short time. Try again in a few minutes.",
         "unavailable": "Testing is unavailable right now. Try again later."
+      },
+      "voice": {
+        "or": "or",
+        "start": "Talk to the sample agent",
+        "limit": "A voice try of {seconds} s at most, with your browser's microphone.",
+        "tip": {
+          "title": "During the try",
+          "button": "Help: the voice try",
+          "relay": "You speak, the sample agent answers, and Tamara speaks its answer.",
+          "kept": "To apply the try limit, we keep a one-way fingerprint of your connection address, never the address itself, for at most {hours} hours."
+        },
+        "asking": "Allow the microphone in your browser's prompt.",
+        "connecting": "Connecting to the sample agent…",
+        "live": "Speak: the sample agent is listening.",
+        "stop": "End the try",
+        "levelLabel": "Microphone level",
+        "timerLabel": "Try length",
+        "warn": "{seconds} seconds left",
+        "ended": {
+          "user": "Try ended: {seconds} s.",
+          "timeLimit": "Try ended: the {seconds} s limit was reached.",
+          "next": "To hear your own agent: <link>create an account</link>."
+        },
+        "again": "Talk again",
+        "remainingOne": "You have one try left.",
+        "capped": {
+          "visitor": "You've used your voice tries for now. Ask a written question above, or <link>create an account</link> to hear your agent.",
+          "active": "A try is already in progress. You can talk as soon as it ends.",
+          "global": "Voice tries are full for now. Ask a written question above, or <link>create an account</link> to hear your agent."
+        },
+        "unavailable": "The voice try is unavailable right now: the written questions above are still here.",
+        "error": {
+          "refused": "The microphone is blocked for this site. Allow it in the browser's settings (the icon next to the address), then try again.",
+          "noMicrophone": "No microphone was found. Plug one in, then try again.",
+          "startFailed": "The try couldn't start. Try again in a moment.",
+          "lost": "The connection dropped. Try again."
+        },
+        "retry": "Try again",
+        "hear": "To hear your own agent: <link>create an account</link>, then \"{micLabel}\"."
       }
     },
     "listen": {

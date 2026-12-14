@@ -4198,6 +4198,143 @@
     margin: 0;
   }
 
+  /* #669 (VP 14/12): the try card's VOICE ROW (components/vox/VoiceTry.tsx),
+     under the chips with « ou ». ONE yellow button on the white card: the
+     chips' SELECTED look (yellow fill, ink text, an ink edge drawn as a ring:
+     ink on yellow and the ink edge on white are the pairs already checked,
+     vox-tokens); the kit's aria-disabled look wins (.vx-btn[aria-disabled]).
+     The live meter (its bars follow the level, also under reduced motion:
+     information, not motion) and the timer, whose last seconds are bold +
+     accent (weight and colour, never motion). Tokens only; no transition. */
+  .vx-try-voice {
+    display: grid;
+    gap: var(--vx-space-2);
+  }
+  .vx-try-voice__or {
+    display: flex;
+    align-items: center;
+    gap: var(--vx-space-2);
+    margin: 0;
+    font-size: var(--vx-text-label);
+    line-height: var(--vx-lh-body-sm);
+    color: var(--vx-on-surface-muted);
+  }
+  .vx-try-voice__or::before,
+  .vx-try-voice__or::after {
+    content: "";
+    flex: 1;
+    border-block-start: var(--vx-border-hair);
+  }
+  .vx-try-voice__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--vx-space-2);
+  }
+  .vx-try-voice__go {
+    background: var(--vx-signal);
+    color: var(--vx-on-signal);
+    box-shadow:
+      var(--vx-ring-mark) var(--vx-on-signal),
+      var(--vx-shadow-rest);
+  }
+  .vx-try-voice__go:hover {
+    box-shadow:
+      var(--vx-ring-mark) var(--vx-on-signal),
+      var(--vx-shadow-rest-hover);
+  }
+  .vx-try-voice__go:focus-visible {
+    box-shadow:
+      var(--vx-ring-mark) var(--vx-on-signal),
+      0 0 0 var(--vx-focus-w) var(--vx-focus-ring);
+  }
+  .vx-try-voice__limit,
+  .vx-try-voice__next {
+    margin: 0;
+    font-size: var(--vx-text-label);
+    line-height: var(--vx-lh-body-sm);
+    color: var(--vx-on-surface-muted);
+  }
+  .vx-try-voice__next a,
+  .vx-try-voice__line a {
+    color: var(--vx-accent);
+    font-weight: var(--vx-weight-semibold);
+    text-decoration: underline;
+    text-underline-offset: var(--vx-underline-offset);
+  }
+  .vx-try-voice__line {
+    margin: 0;
+    font-size: var(--vx-text-label);
+    line-height: var(--vx-lh-body-sm);
+    color: var(--vx-on-surface);
+  }
+  .vx-try-voice__line:empty {
+    display: none;
+  }
+  .vx-try-voice__line--err {
+    padding: var(--vx-space-2) var(--vx-space-3);
+    color: var(--vx-danger);
+    background: var(--vx-danger-tint);
+    border-radius: var(--vx-radius-row);
+  }
+  .vx-try-voice__live {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--vx-space-3);
+    min-height: var(--vx-hit);
+    color: var(--vx-accent);
+  }
+  .vx-try-voice__meter {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--vx-space-1);
+    block-size: 28px;
+  }
+  .vx-try-voice__meter i {
+    inline-size: 5px;
+    block-size: 30%;
+    background: var(--vx-line);
+  }
+  .vx-try-voice__meter i:nth-child(2) {
+    block-size: 42%;
+  }
+  .vx-try-voice__meter i:nth-child(3) {
+    block-size: 54%;
+  }
+  .vx-try-voice__meter i:nth-child(4) {
+    block-size: 66%;
+  }
+  .vx-try-voice__meter i:nth-child(5) {
+    block-size: 78%;
+  }
+  .vx-try-voice__meter i:nth-child(6) {
+    block-size: 90%;
+  }
+  .vx-try-voice__meter i:nth-child(7) {
+    block-size: 100%;
+  }
+  .vx-try-voice__meter i[data-on] {
+    background: var(--vx-accent);
+  }
+  .vx-try-voice__timer {
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-text-data);
+    font-variant-numeric: tabular-nums;
+    color: var(--vx-on-surface);
+  }
+  .vx-try-voice__timer[data-vx-warn] {
+    font-weight: var(--vx-weight-bold);
+    color: var(--vx-accent);
+  }
+  .vx-try-voice__max {
+    color: var(--vx-on-surface-muted);
+  }
+  .vx-try-voice__bars i,
+  .vx-try-voice__bars i:nth-child(n) {
+    transform: scaleY(0.25);
+  }
+
   /* "Écouter un appel": play button, title, position, drawn waveform */
   .vx-listen {
     border: var(--vx-border-mark) solid var(--vx-line-strong);
