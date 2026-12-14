@@ -764,11 +764,12 @@ async function main() {
     const TRUE = {
       fr: {
         mic: "Testez au micro depuis votre compte : la voix de votre agent, avant de prendre un numéro.",
-        languages: "Trois langues d'appel : français, anglais, hébreu. Votre agent choisit la sienne ; un appelant qui parle hébreu est servi en hébreu.",
+        // VP 14/12 (C1): Hebrew service is the LEAD role's; in "voice" the agent picks its answers' language.
+        languages: "Trois langues d'appel : français, anglais, hébreu. Quand Tamara mène, un appelant qui parle hébreu est servi en hébreu ; quand elle prête sa voix, votre agent choisit la langue de ses réponses.",
       },
       en: {
         mic: "Test at the mic from your account: your agent's voice, before you take a number.",
-        languages: "Three call languages: French, English, Hebrew. Your agent picks its own; a caller who speaks Hebrew is answered in Hebrew.",
+        languages: "Three call languages: French, English, Hebrew. When Tamara leads, a caller who speaks Hebrew is answered in Hebrew; when she lends her voice, your agent picks the language of its answers.",
       },
     } as const;
     assert.deepEqual([...FEATURE_LANGUAGES].sort(), [...CALL_START_LANGUAGES].sort(), "the card's chips = the call-start languages");
@@ -818,8 +819,9 @@ async function main() {
     for (const l of VOX_LOCALES) {
       const V = VOX_MESSAGES[l].Vox;
       const TRUTH = {
-        fr: ["Français, anglais ou hébreu. Votre agent choisit la sienne ; un appelant qui parle hébreu est servi en hébreu.", "votre agent choisit la sienne ; un appelant qui parle hébreu est servi en hébreu"],
-        en: ["French, English or Hebrew. Your agent picks its own; a caller who speaks Hebrew is answered in Hebrew.", "your agent picks its own; a caller who speaks Hebrew is answered in Hebrew"],
+        // VP 14/12 (C1): the same sentence as the home's languages card.
+        fr: ["Trois langues d'appel : français, anglais, hébreu. Quand Tamara mène, un appelant qui parle hébreu est servi en hébreu ; quand elle prête sa voix, votre agent choisit la langue de ses réponses.", "Trois langues d'appel : français, anglais, hébreu. Quand Tamara mène, un appelant qui parle hébreu est servi en hébreu ; quand elle prête sa voix, votre agent choisit la langue de ses réponses."],
+        en: ["Three call languages: French, English, Hebrew. When Tamara leads, a caller who speaks Hebrew is answered in Hebrew; when she lends her voice, your agent picks the language of its answers.", "Three call languages: French, English, Hebrew. When Tamara leads, a caller who speaks Hebrew is answered in Hebrew; when she lends her voice, your agent picks the language of its answers."],
       }[l];
       assert.deepEqual([V.tech.stages.voice.text, V.settings.languageNote], TRUTH, `${l}: the signal path's « Voix » step and the settings' language note say the truth`);
     }

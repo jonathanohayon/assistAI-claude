@@ -172,8 +172,8 @@
         "title": "Fonctionnement · Vox Tamara",
         "description": "Comment Vox Tamara relie votre agent IA au téléphone : trois réglages, deux rôles, un POST signé et un JSON en retour.",
         "rail": "Fonctionnement",
-        "h1": "Un POST signé par tour, une voix au téléphone",
-        "lede": "Vox Tamara ne remplace pas votre agent. Elle décroche, écoute et parle ; votre agent reçoit chaque tour en HTTPS et renvoie sa réponse."
+        "h1": "Un POST signé, un JSON en retour",
+        "lede": "Vox Tamara ne remplace pas votre agent. Elle décroche, écoute et parle ; votre agent reçoit ses requêtes en HTTPS et renvoie sa réponse."
       },
       "pricing": {
         "title": "Tarifs · Vox Tamara",
@@ -190,7 +190,7 @@
       "contract": "Lire le contrat HTTP",
       "limitLabel": "Ce que nous ne maîtrisons pas :",
       "limit": "le temps de votre agent. Le délai d'un tour dépend d'abord de lui.",
-      "figCaption": "Les repères d'un tour, depuis l'envoi du POST. Ce sont les limites fixées par le contrat, pas des temps mesurés."
+      "figCaption": "Les repères d'une requête, depuis l'envoi du POST. Ce sont les limites fixées par le contrat, pas des temps mesurés."
     },
     "promise": {
       "l1": "Appelez vos agents IA.",
@@ -242,7 +242,7 @@
         },
         "languages": {
           "title": "Trois langues à l'appel",
-          "text": "Trois langues d'appel : français, anglais, hébreu. Votre agent choisit la sienne ; un appelant qui parle hébreu est servi en hébreu.",
+          "text": "Trois langues d'appel : français, anglais, hébreu. Quand Tamara mène, un appelant qui parle hébreu est servi en hébreu ; quand elle prête sa voix, votre agent choisit la langue de ses réponses.",
           "label": "Les langues de l'appel",
           "fr": "Français",
           "en": "English",
@@ -340,7 +340,7 @@
     "limits": {
       "start": "POST envoyé à votre agent",
       "zero": "départ",
-      "hold": "phrase d'attente, si votre agent n'a pas encore répondu",
+      "hold": "phrase d'attente si Tamara prête seulement sa voix, quand votre agent n'a pas encore répondu",
       "holdValue": "1,5 s",
       "voice": "limite de réponse si Tamara prête seulement sa voix",
       "voiceValue": "2 s",
@@ -350,7 +350,7 @@
     "tech": {
       "rail": "Technologie",
       "title": "Le trajet du signal, de l'oreille à la voix",
-      "intro": "Le moteur vocal temps réel travaille de voix à voix. Il n'y a pas de chaîne transcription, texte puis synthèse à traverser à chaque tour. La voix se choisit agent par agent.",
+      "intro": "Quand Tamara mène, le moteur vocal temps réel travaille de voix à voix : pas de chaîne transcription, texte puis synthèse. Quand elle prête sa voix, l'appelant est transcrit, votre agent répond par écrit et Tamara dit sa réponse. La voix se choisit agent par agent.",
       "pathLabel": "Trajet du signal pour un tour",
       "stages": {
         "caller": {
@@ -370,8 +370,8 @@
         },
         "engine": {
           "name": "Moteur vocal temps réel",
-          "sub": "de voix à voix",
-          "text": "Sans étape de transcription séparée : il écoute l'appelant et répond avec la voix de l'agent."
+          "sub": "de voix à voix quand Tamara mène",
+          "text": "Quand Tamara mène, sans étape de transcription séparée : il écoute l'appelant et lui répond. Quand elle prête sa voix, l'appelant est transcrit, votre agent répond par écrit et Tamara dit sa réponse."
         },
         "agent": {
           "name": "Votre agent",
@@ -381,7 +381,7 @@
         "voice": {
           "name": "Voix",
           "sub": "fr, he, en",
-          "text": "Français, anglais ou hébreu. Votre agent choisit la sienne ; un appelant qui parle hébreu est servi en hébreu."
+          "text": "Trois langues d'appel : français, anglais, hébreu. Quand Tamara mène, un appelant qui parle hébreu est servi en hébreu ; quand elle prête sa voix, votre agent choisit la langue de ses réponses."
         }
       },
       "caption": "Trajet du signal pour un tour : de l'appelant jusqu'à votre agent, puis de la voix de Tamara jusqu'à l'appelant.",
@@ -439,14 +439,14 @@
       "voice": "Voix",
       "voiceValue": "une voix du catalogue",
       "language": "Langue",
-      "languageNote": "votre agent choisit la sienne ; un appelant qui parle hébreu est servi en hébreu",
+      "languageNote": "Trois langues d'appel : français, anglais, hébreu. Quand Tamara mène, un appelant qui parle hébreu est servi en hébreu ; quand elle prête sa voix, votre agent choisit la langue de ses réponses.",
       "engine": "Moteur vocal",
-      "engineValue": "moteur vocal temps réel, de voix à voix",
+      "engineValue": "moteur vocal temps réel, de voix à voix quand Tamara mène",
       "engineNote": "le même pour tous les agents du compte",
       "engineNoteChoice": "Le moteur vocal se choisit pour chaque agent, dans « Voix et style ». Par défaut, un agent suit le moteur du compte.",
       "hold": "Phrase d'attente",
-      "holdValue": "dite par Tamara dans la langue de l'appel",
-      "holdNote": "si votre agent n'a pas encore répondu après 1,5 s",
+      "holdValue": "dite par Tamara quand elle prête sa voix",
+      "holdNote": "si votre agent n'a pas encore répondu après 1,5 s ; quand Tamara mène, pas de phrase d'attente",
       "limit": "Limite de réponse",
       "limitLead": "si Tamara mène,",
       "limitVoice": "si elle prête sa voix",
@@ -489,7 +489,7 @@
     "contract": {
       "rail": "Le contrat",
       "title": "Un POST signé, un JSON en retour",
-      "request": "requête, à chaque tour",
+      "request": "requête",
       "requestMeta": "POST",
       "response": "réponse attendue",
       "responseMeta": "HTTP {status}, sous 2,5 s (2 s en voix seule)",
@@ -505,7 +505,7 @@
       "fields": {
         "call_id": {
           "type": "chaîne, {hex} hex",
-          "text": "Identifiant de l'appel, le même à chaque tour."
+          "text": "Identifiant de l'appel, le même sur toutes ses requêtes."
         },
         "turn_id": {
           "type": "entier",
@@ -585,20 +585,20 @@
     "contractShort": {
       "rail": "Le contrat",
       "title": "Un POST signé, un JSON en retour",
-      "text": "À chaque tour, Tamara envoie à votre agent une requête POST signée HMAC-SHA256 avec la question et l'historique récent de l'appel. Votre agent répond par un JSON qui contient le champ answer, dans la limite du contrat.",
+      "text": "Quand Tamara prête sa voix, elle envoie à votre agent une requête POST signée HMAC-SHA256 à chaque tour de l'appelant ; quand elle mène, chaque fois qu'elle décide de l'interroger. La requête porte la question et l'historique récent de l'appel. Votre agent répond par un JSON qui contient le champ answer, dans la limite du contrat.",
       "link": "Lire le contrat HTTP complet"
     },
     "timing": {
       "rail": "Les délais",
       "title": "Ce que Tamara fait pendant l'attente",
-      "label": "Les délais d'un tour",
+      "label": "Les délais d'une requête",
       "head": {
         "key": "repère",
         "value": "délai depuis le POST",
         "meta": "ce qui se passe"
       },
-      "hold": "Phrase d'attente",
-      "holdWhat": "Tamara dit une courte phrase d'attente dans la langue de l'appel ; votre agent peut encore répondre.",
+      "hold": "Phrase d'attente, Tamara prête sa voix",
+      "holdWhat": "Tamara dit une courte phrase d'attente ; votre agent peut encore répondre. Quand Tamara mène, pas de phrase d'attente.",
       "voice": "Limite, Tamara prête sa voix",
       "voiceWhat": "Sans réponse de votre agent, Tamara demande à l'appelant de répéter.",
       "lead": "Limite, Tamara mène",
@@ -702,15 +702,15 @@
         "legacy": "Le champ historique <c>{legacy}</c> est encore accepté si <c>{field}</c> est absent."
       },
       "limits": {
-        "body": "Sans réponse après {hold}, Tamara dit une courte phrase d'attente : toujours la même dans une langue donnée, jamais deux tours de suite (quand Tamara mène, seulement si un moteur de voix est configuré). La requête est abandonnée après {voice} quand Tamara prête seulement sa voix, et après {lead} quand elle mène. Les limites de {voice} et {lead} partent de l'envoi de la requête et comprennent le réseau. Quand Tamara mène, les {hold} de la phrase d'attente partent du moment où elle décide d'interroger votre agent. Aucun délai ne se règle.",
+        "body": "Quand Tamara prête sa voix et que votre agent n'a pas répondu après {hold}, elle dit une courte phrase d'attente : toujours la même dans une langue donnée, jamais deux tours de suite. Quand Tamara mène, pas de phrase d'attente : l'appelant entend un court silence, puis la réponse. Si votre agent ne répond pas à temps quand elle mène, elle dit en une phrase qu'elle ne peut pas vérifier pour l'instant. La requête est abandonnée après {voice} quand Tamara prête seulement sa voix, et après {lead} quand elle mène. Les limites de {voice} et {lead} partent de l'envoi de la requête et comprennent le réseau. Aucun délai ne se règle.",
         "note": "Ce sont les limites du contrat, pas des temps mesurés : mesurez le temps de réponse de votre agent avant de lui donner un numéro.",
         "link": "Le déroulé d'un tour, sur Fonctionnement",
         "holdTitle": "La phrase d'attente",
-        "holdBody": "Si votre agent n'a pas encore répondu après {hold}, dans les cas ci-dessus, Tamara dit cette phrase dans la langue de l'appel, puis continue d'attendre la réponse. Les mots sont fixes : ni votre agent ni votre compte ne les changent.",
-        "holdLabel": "Phrase d'attente, par langue d'appel",
+        "holdBody": "Quand Tamara prête sa voix et que votre agent n'a pas encore répondu après {hold}, elle dit cette phrase, puis continue d'attendre la réponse. Les mots sont fixes : ni votre agent ni votre compte ne les changent.",
+        "holdLabel": "Texte de la phrase d'attente, selon la langue de l'appelant",
         "holdHead": {
           "language": "langue",
-          "line": "ce que dit Tamara"
+          "line": "texte"
         }
       },
       "signature": {
@@ -1395,8 +1395,8 @@
       "caller": {
         "label": "Au téléphone",
         "title": "Ce qu'entendent vos appelants",
-        "voice": "La voix de Tamara, dans la langue de l'appel, qui dit les réponses de votre agent.",
-        "hold": "Une courte phrase d'attente (« {holdLine} ») si votre agent tarde plus de {hold} : toujours la même dans une langue donnée, jamais deux tours de suite (quand Tamara mène, seulement si un moteur de voix est configuré).",
+        "voice": "La voix de Tamara, qui dit les réponses de votre agent.",
+        "hold": "Quand Tamara prête sa voix : une courte phrase d'attente (« {holdLine} ») si votre agent tarde plus de {hold}, toujours la même dans une langue donnée, jamais deux tours de suite. Quand Tamara mène, pas de phrase d'attente : l'appelant entend un court silence, puis la réponse.",
         "late": "Si votre agent ne répond pas à temps : quand Tamara mène la conversation, elle dit à l'appelant, en une phrase, qu'elle ne peut pas vérifier pour l'instant et qu'elle note sa demande ; vous la retrouvez dans le journal d'appels (<calls>Appels</calls>), avec le résumé et la transcription. Quand elle prête seulement sa voix, elle dit : « {apology} »"
       },
       "ask": {
