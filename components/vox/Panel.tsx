@@ -40,3 +40,37 @@ export function PanelRow({ label, hint, children, ...data }: { label: ReactNode;
     </div>
   );
 }
+
+/**
+ * The kit's card (the same .vx-panel: radius card, shadow card, no border)
+ * with a head and a free body (no key/value rows): the wizard's contract
+ * pair, its number summary, its claimed number.
+ */
+export function Card({ title, children, className, ...data }: { title: ReactNode; children: ReactNode; className?: string } & { [k: `data-${string}`]: string | boolean | undefined }) {
+  const id = useId();
+  return (
+    <section className={className ? `vx-panel ${className}` : "vx-panel"} aria-labelledby={id} {...data}>
+      <div className="vx-panel__head">
+        <span className="vx-panel__title" id={id}>
+          {title}
+        </span>
+      </div>
+      <div className="vx-panel__body">{children}</div>
+    </section>
+  );
+}
+
+/**
+ * A row's label and its « i » on ONE inline row: the label's words wrap
+ * inside their own box, the « i » stays beside them (never alone on a
+ * line). No tip → the label alone.
+ */
+export function LabelTip({ label, tip }: { label: ReactNode; tip?: ReactNode }) {
+  if (!tip) return <>{label}</>;
+  return (
+    <span className="vx-labeltip" data-labeltip="">
+      <span className="vx-labeltip__text">{label}</span>
+      {tip}
+    </span>
+  );
+}
