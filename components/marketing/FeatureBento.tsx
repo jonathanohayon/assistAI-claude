@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState, type ReactNode } from "react";
 import { Reveal, EASE } from "./Reveal";
 import type { FeatureMockLabels, MockSwitch } from "./feature-mock-settings";
+import { DEFAULT_VOICE_CATALOGUE_ID, voiceName } from "@/lib/voice/voice-label";
 
 /* -------------------------------------------------------------------------- */
 /*  Inline icons (SVG, stroke 1.5–2 — jamais d'emoji)                          */
@@ -347,10 +348,11 @@ function VoiceStudioPanel({ reduce, mock }: { reduce: boolean; mock: FeatureMock
         >
           <span className="flex items-center gap-1.5">
             <MicIcon className="h-3.5 w-3.5 text-[#0e7490]" />
-            {/* The dashboard's own label ("Voix 1 · féminine", Voices.display):
-                never a supplier's voice name (public words guard). */}
+            {/* The dashboard's own label (« Liat · féminine », Voices.display):
+                the default voice's NAME from the one map (lib/voice/voice-label.ts),
+                isolated left-to-right (Latin in Hebrew too), never a supplier's voice name. */}
             <span className="text-xs font-semibold text-[#18181b]">
-              {tv("panel.voiceName")}
+              <bdi dir="ltr">{voiceName(DEFAULT_VOICE_CATALOGUE_ID)}</bdi>
             </span>
             <span aria-hidden className="text-[10px] text-[#64748b]">·</span>
             <span className="text-[10px] text-[#475569]">
@@ -606,7 +608,7 @@ type TileProps = {
   delay?: number;
   title: string;
   desc: string;
-  accent?: "magenta" | "cyan" | "coral" | "teal";
+  accent?: "magenta" | "cyan" | "salmon" | "teal";
   children: ReactNode;
 };
 
@@ -622,7 +624,7 @@ const ACCENT_STYLES: Record<
     title: "text-[#0e7490]",
     glow: "hover:shadow-[0_24px_60px_-20px_rgba(34,211,238,0.30)]",
   },
-  coral: {
+  salmon: {
     title: "text-[#be185d]",
     glow: "hover:shadow-[0_24px_60px_-20px_rgba(244,114,182,0.30)]",
   },
@@ -727,7 +729,7 @@ export function FeatureBento({ mock }: { mock: FeatureMockLabels }) {
           <Tile
             className="lg:col-span-2 lg:row-span-1"
             delay={0.12}
-            accent="coral"
+            accent="salmon"
             title={t("list.crm.title")}
             desc={t("list.crm.desc")}
           >

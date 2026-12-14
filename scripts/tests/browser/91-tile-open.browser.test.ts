@@ -63,22 +63,33 @@
 //    must show the 20 px shift ("main: Δ N px"; else "the cause is
 //    elsewhere", fail-fast); the branch's read prints "branch: Δ N px".
 //    "timing: tile-open · grid holds still …" = the time of all its checks.
+// 5. --captures ONLY (never in the default run, no extra navigation there):
+//    the voice labels (reception, admin, outbound), fr / en / he × 390 /
+//    1280 + he 390 close-ups, read-only, for the VP's review: on a main build
+//    = before, on this branch = after (receptionVoiceCaptures, end of file).
 import {
   ACCOUNTS,
   BASE,
   ENGINE,
+  accountEmail,
   assert,
   capture,
+  captureForReview as reviewCapture,
+  locale,
   networkQuiet,
   newSession,
   ok,
+  psql,
   runSuite,
   signIn,
   until,
   type Locale,
   type Width,
 } from "./helpers";
-import type { BrowserContext, Page } from "playwright-core";
+import { mkdirSync } from "node:fs";
+import path from "node:path";
+
+import type { BrowserContext, Locator, Page } from "playwright-core";
 
 import { FailureList } from "./failure-list";
 import { LANDING_CEILING_MS, settleVerdict } from "./settle-verdict";
@@ -728,6 +739,12 @@ void runSuite(async () => {
 
   console.log(`timing: tile-open · grid holds still (section 4, all its checks) ${(gridMs / 1000).toFixed(1)}s`);
 
+  // ── 5. --captures only: TODAY's reception voice labels, for review ────
+  if (process.env.BROWSER_CAPTURES_DIR && !WEBKIT) {
+    await receptionVoiceCaptures();
+    timing("tile-open · 5. reception voice captures (--captures only)");
+  }
+
   // The ONE final verdict: every recorded failure, listed.
   failures.throwIfAny();
 });
@@ -855,4 +872,150 @@ function inPlaceProblem(r: OpenRead, want: string): string | null {
   const last = lastTop(r);
   if (!(last >= r.header - 0.5 && last <= r.header + BAND)) return `the heading is not in place (${last}px, header ${r.header}px)`;
   return null;
+}
+
+// ── 5. Reception voice captures (--captures only, never in the default run) ──
+// The voice labels on the RECEPTION site, for the VP's review: run on a main
+// build before the names = the BEFORE set (« Voix 1 · féminine »); run on
+// this branch = the AFTER set (« Liat · féminine »), SAME file names.
+// Read-only: page loads, scrolls and navigation clicks, no click on a voice,
+// no save. fr / en / he × 390 / 1280, one place each:
+//   home      the public landing's #features mock
+//   hero      /<l>/dashboard/reception: the status card's « Voix » meta (hero-section.tsx)
+//   tile      /<l>/dashboard/my-agent: the voice tile's summary (config-form.tsx)
+//   picker    /<l>/dashboard/my-agent?tile=voice: the picker's cards (VoiceBrick.tsx), full page
+//   admin     /admin/users/<id>/my-agent?tile=voice: the admin's view of the same account, full page
+//   outbound-list    /<l>/dashboard/sales → Agents: the seeded agent's « name · FR » line (admin-only product)
+//   outbound-editor  … → Ouvrir: the agent editor (its voice summary / picker), full page
+// plus he 390 CLOSE-UPS (the bidi check: the Latin name first, the « · »
+// where it belongs): tile-close (the voice tile), hero-close (the status card's voice line).
+// Not captured: the campaign setup step's agent list (reaching it creates a
+// campaign draft: a write) and the admin sample-failure line (only after a
+// failed sample generation).
+// Accounts: this suite's own first account (no flow here ever saves it), and
+// the seed's admin account (ACCOUNTS.admin, its ONE mock outbound agent from
+// fixtures/seed.sql) for the admin and outbound views, read-only.
+// A failed capture prints « capture missing » and never fails the suite.
+const VOICE_CAPTURE_LOCALES: Locale[] = ["fr", "en", "he"];
+
+async function voiceShot(page: Page, name: string, load: () => Promise<void>, fullPage = false): Promise<void> {
+  try {
+    await load();
+    await reviewCapture(page, name, { fullPage });
+  } catch (e) {
+    console.log(`capture missing: ${name}: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+  }
+}
+
+/** A close-up of ONE element (the captures folder only, never committed); never fails the suite. */
+async function voiceCloseUp(page: Page, name: string, target: () => Promise<Locator>): Promise<void> {
+  const dir = process.env.BROWSER_CAPTURES_DIR;
+  if (!dir) return;
+  try {
+    const el = await target();
+    await el.scrollIntoViewIfNeeded();
+    mkdirSync(dir, { recursive: true });
+    await el.screenshot({ path: path.join(dir, `${process.env.BROWSER_SUITE ?? "tile-open"}-${name}.png`) });
+  } catch (e) {
+    console.log(`capture missing: ${name}: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+  }
+}
+
+async function receptionVoiceCaptures(): Promise<void> {
+  const tenant = ACCOUNTS["tile-open"][0];
+  let tenantId = "";
+  try {
+    tenantId = psql("select id from users where email = :'e';", { e: accountEmail(tenant) });
+  } catch (e) {
+    console.log(`capture missing: the admin views: ${accountEmail(tenant)}'s id: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+  }
+  for (const l of VOICE_CAPTURE_LOCALES) {
+    const L = locale(l);
+    const CAMP = L.CAMP;
+    for (const w of WIDTHS) {
+      const shot = (place: string) => `vp${w}-${l}-reception-voice-${place}`;
+      const closeUps = l === "he" && w === 390;
+      // Signed out first: the public landing.
+      const { context, page } = await newSession(l, w);
+      await voiceShot(page, shot("home"), async () => {
+        await page.goto(`${BASE()}/${l}`);
+        const features = page.locator("#features");
+        await features.waitFor();
+        await features.scrollIntoViewIfNeeded();
+        await networkQuiet(page, `${l} ${w} home #features`);
+      });
+      try {
+        await signIn(page, l, tenant);
+      } catch (e) {
+        console.log(`capture missing: ${shot("hero/tile/picker")}: sign-in: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+        await context.close();
+        continue;
+      }
+      const heroVoice = () => page.getByText(L.DC.heroVoiceLabel, { exact: true }).first();
+      await voiceShot(page, shot("hero"), async () => {
+        await page.goto(`${BASE()}/${l}/dashboard/reception`);
+        await networkQuiet(page, `${l} ${w} reception`);
+        await heroVoice().waitFor();
+        await heroVoice().scrollIntoViewIfNeeded();
+      });
+      // The voice line of the status card: the label's own row (its parent).
+      if (closeUps) await voiceCloseUp(page, shot("hero-close"), async () => heroVoice().locator(".."));
+      await voiceShot(page, shot("tile"), async () => {
+        await myAgentReady(page, l, `${l} ${w} voice captures`);
+        await tile(page, "voice").scrollIntoViewIfNeeded();
+      });
+      if (closeUps) await voiceCloseUp(page, shot("tile-close"), async () => tile(page, "voice"));
+      await voiceShot(
+        page,
+        shot("picker"),
+        async () => {
+          await page.goto(`${BASE()}/${l}/dashboard/my-agent?tile=voice`);
+          await page.locator('[data-tile-panel="voice"]').waitFor();
+          await networkQuiet(page, `${l} ${w} ?tile=voice`);
+        },
+        true,
+      );
+      await context.close();
+      // The admin: the tenant's view (the same form, scoped), then its OWN
+      // outbound call centre (admin-only) with the seeded mock agent.
+      const admin = await newSession(l, w);
+      try {
+        await signIn(admin.page, l, ACCOUNTS.admin[0]);
+      } catch (e) {
+        console.log(`capture missing: ${shot("admin/outbound")}: sign-in: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+        await admin.context.close();
+        continue;
+      }
+      if (tenantId) {
+        await voiceShot(
+          admin.page,
+          shot("admin"),
+          async () => {
+            await admin.page.goto(`${BASE()}/admin/users/${tenantId}/my-agent?tile=voice`);
+            await admin.page.locator('[data-tile-panel="voice"]').waitFor();
+            await networkQuiet(admin.page, `${l} ${w} admin ?tile=voice`);
+          },
+          true,
+        );
+      }
+      const open = () => admin.page.getByRole("button", { name: CAMP.openCta, exact: true }).first();
+      await voiceShot(admin.page, shot("outbound-list"), async () => {
+        await admin.page.goto(`${BASE()}/${l}/dashboard/sales`);
+        await networkQuiet(admin.page, `${l} ${w} sales`);
+        await admin.page.locator("button").filter({ hasText: CAMP.agentsBoxTitle }).first().click();
+        await open().waitFor();
+        await networkQuiet(admin.page, `${l} ${w} outbound agents`);
+      });
+      await voiceShot(
+        admin.page,
+        shot("outbound-editor"),
+        async () => {
+          await open().click();
+          await networkQuiet(admin.page, `${l} ${w} outbound agent editor`);
+        },
+        true,
+      );
+      await admin.context.close();
+    }
+  }
 }

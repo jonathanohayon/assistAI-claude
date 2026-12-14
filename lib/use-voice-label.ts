@@ -1,24 +1,19 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useCallback } from "react";
 
-import { VOICE_ORDER } from "@/lib/voice/public";
-import { VOICE_GENDER } from "@/lib/voice-tuning";
+import { storedVoiceLabel } from "@/lib/voice/reception-voice-label";
+import type { VoiceGender } from "@/lib/voice/public";
 
-// Customer-facing voice names: the stable numbers live in lib/voice/public.ts
-// (VOICE_ORDER, append only), shared with the server's voice choice (V8c).
-export { VOICE_ORDER } from "@/lib/voice/public";
-
-/** Returns `(voiceId) => "Voice 1 · female"` in the active locale. */
+/**
+ * Returns `(voiceId, gender?) => "Liat · female"` in the active locale: the
+ * reception wording around the ONE name (lib/voice/voice-label.ts). `voiceId`:
+ * an OpenAI voice (legacy columns) or one of our catalogue ids; the gender
+ * defaults to the OpenAI table (none for a catalogue id: pass the option's).
+ */
 export function useVoiceLabel() {
   const t = useTranslations("Voices");
-  return useCallback(
-    (id: string) => {
-      const n = (VOICE_ORDER as readonly string[]).indexOf(id) + 1;
-      if (n === 0) return t("custom");
-      return t("display", { n, gender: VOICE_GENDER[id] ?? "other" });
-    },
-    [t],
-  );
+  const rtl = useLocale() === "he";
+  return useCallback((id: string, gender?: VoiceGender) => storedVoiceLabel(t, id, gender, rtl), [t, rtl]);
 }

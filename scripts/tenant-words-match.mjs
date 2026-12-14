@@ -44,7 +44,7 @@ export function wordRules(locale) {
 }
 
 // Supplier voice names (Voice brick rule: a voice is shown as the dashboard
-// shows it, "Voix 1 · féminine", never by its supplier's name). The home's
+// shows it, by its name « Liat · féminine », never by its supplier's name). The home's
 // voice-studio mock showed "Coral" until 16/11.
 // Sources (this file is plain .mjs, so the lists are copied; the public words
 // test checks they still match):

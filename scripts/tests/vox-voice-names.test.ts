@@ -10,8 +10,8 @@
 //   4. a retired id's name is never given again (VOICE_NAMES_RETIRED, empty
 //      today, checked);
 //   5. the map is client-safe (no import) and the vox pickers read it: «
-//      {name}, voix féminine / masculine » / "{name}, female / male voice", the
-//      old « Voix N » only for an id without a name;
+//      {name}, voix féminine / masculine » / "{name}, female / male voice";
+//      an id without a name reads « Voix féminine », never a number;
 //   6. each rule fails on a mutant.
 // Source + render only, no DB, no network. Mock data only.
 // Run with:  npx tsx scripts/tests/vox-voice-names.test.ts
@@ -145,30 +145,33 @@ const ok = (what: string) => {
   const choice = {
     current: "voice-101",
     options: [
-      { id: "voice-101", number: 1, gender: "f" as const, recommended: true, sampleUrl: "/samples/mock-1.mp3" },
-      { id: "voice-102", number: 2, gender: "m" as const, recommended: true },
-      { id: "voice-mock-7", number: 7, gender: "f" as const, recommended: true },
+      { id: "voice-101", gender: "f" as const, recommended: true, sampleUrl: "/samples/mock-1.mp3" },
+      { id: "voice-102", gender: "m" as const, recommended: true },
+      { id: "voice-mock-7", gender: "f" as const, recommended: true },
     ],
   };
   const want: Record<VoxLocale, string[]> = {
-    fr: ["Liat, voix féminine", "Noam, voix masculine", "Voix 7, féminine"],
-    en: ["Liat, female voice", "Noam, male voice", "Voice 7, female"],
+    fr: ["Liat, voix féminine", "Noam, voix masculine", "Voix féminine"],
+    en: ["Liat, female voice", "Noam, male voice", "Female voice"],
   };
   for (const l of VOX_LOCALES) {
     const html = renderToStaticMarkup(h(VoxIntlProvider, { locale: l, messages: voxMessages(l) }, h(VoicePicker, { idPrefix: "p", choice, value: "voice-101", onChange() {}, labelledBy: "x" })));
     const labels = [...html.matchAll(/<input type="radio"[^>]*\/><span>([^<]*)<\/span>/g)].map((m) => m[1].replace(/&#x27;/g, "'"));
     assert.deepEqual(labels, want[l], `${l}: the labels`);
-    assert.match(html, /checked="" value="1"/, `${l}: the radio's value is unchanged (the number), the id stays in memory`);
+    assert.match(html, /checked="" value="liat"/, `${l}: the radio's value is the name slug, the id stays in memory`);
+    assert.doesNotMatch(html, /voice-10\d|voice-mock/, `${l}: no id in the page`);
     assert.match(html, new RegExp(`aria-label="${l === "fr" ? "Écouter Liat" : "Listen to Liat"}"`), `${l}: « Écouter » names the voice`);
   }
-  // The vox surfaces read the names through ONE helper; the reception dashboard is not touched (a later PR).
+  // The vox surfaces read the names through ONE helper (lib/voice/voice-label.ts), like the reception dashboard.
   for (const f of ["components/vox/VoicePicker.tsx", "components/vox/VoiceStyleBlock.tsx", "components/vox/AgentEditor.tsx"]) {
     const code = readFileSync(path.join(ROOT, f), "utf8");
     assert.match(code, /voxVoice(?:Label|Current)\(t, /, `${f}: the name helper`);
     assert.doesNotMatch(code, /account\.wizard\.details\.voiceOption/, `${f}: no « Voix N » of its own`);
   }
-  assert.doesNotMatch(readFileSync(path.join(ROOT, "lib/use-voice-label.ts"), "utf8"), /display-names/, "the reception label is unchanged (later PR)");
-  ok("client-safe map; VoicePicker reads « {name}, voix féminine » / \"{name}, female voice\" (fr + en), « Voix N » only without a name; the reception label untouched");
+  assert.match(readFileSync(path.join(ROOT, "components/vox/voice-label.ts"), "utf8"), /from "@\/lib\/voice\/voice-label"/, "vox reads the name through the shared helper");
+  assert.match(readFileSync(path.join(ROOT, "lib/use-voice-label.ts"), "utf8"), /from "@\/lib\/voice\/reception-voice-label"/, "the reception label: the reception side…");
+  assert.match(readFileSync(path.join(ROOT, "lib/voice/reception-voice-label.ts"), "utf8"), /from "\.\/voice-label"/, "…of the same helper");
+  ok("client-safe map; VoicePicker reads « {name}, voix féminine » / \"{name}, female voice\" (fr + en), « Voix féminine » without a name, never a number; vox and reception read ONE helper");
 }
 
 console.log(`vox-voice-names: all assertions passed (${passed} groups)`);

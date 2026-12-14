@@ -30,7 +30,7 @@ export const VOICE_CONTRACT_VERSION = 1 as const;
 
 // ── Voices ──────────────────────────────────────────────────────────────
 // Voices are identified by their OpenAI id; the worker maps them to Gemini
-// and Grok voices by gender. Shown to customers as "Voice 1, Voice 2…".
+// and Grok voices by gender. Shown to customers by NAME ("Liat · female": lib/voice/voice-label.ts).
 
 // Voices, styles and the tenant gate live in lib/voice/public.ts (tenant-safe,
 // no supplier words) and are re-exported here.

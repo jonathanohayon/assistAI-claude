@@ -882,7 +882,6 @@
         "mainNumber": "votre numéro principal",
         "voice": "Voix",
         "voiceAccount": "La voix de votre compte",
-        "voiceCurrent": "Voix actuelle : Voix {n}",
         "engineNote": "réglage du compte ; peut changer selon la langue de l'appel",
         "lastTest": "Dernier test",
         "lastTestOk": "Dernier test réussi : {when}",
@@ -962,13 +961,7 @@
           "voiceHelp": "Chaque agent a sa voix. Le moteur vocal reste celui de votre compte.",
           "voiceHelpChoice": "Vous pourrez choisir le moteur vocal de cet agent sur sa page, une fois l'agent créé. Par défaut, il suit celui du compte.",
           "voiceLater": "Vous pourrez changer de voix plus tard, sur la page de l'agent.",
-          "voiceOption": "Voix {n}, {gender}",
-          "gender": {
-            "f": "féminine",
-            "m": "masculine"
-          },
           "listen": "Écouter",
-          "listenLabel": "Écouter la voix {n}",
           "continue": "Continuer",
           "creating": "Création de l'agent…",
           "saving": "Enregistrement…",
@@ -1267,7 +1260,6 @@
         "chooseVoice": "Choisissez une voix pour cette langue.",
         "voiceHintMic": "« Écouter » fait entendre la voix seule ; le style s'entend au micro.",
         "listenStop": "Arrêter",
-        "listenStopLabel": "Arrêter la voix {n}",
         "stop": "{label} : {n} sur {total}",
         "speed": "Débit",
         "speedLow": "posé",
@@ -1351,7 +1343,11 @@
         "f": "{name}, voix féminine",
         "m": "{name}, voix masculine",
         "listen": "Écouter {name}",
-        "listenStop": "Arrêter {name}"
+        "listenStop": "Arrêter {name}",
+        "unnamed": {
+          "f": "Voix féminine",
+          "m": "Voix masculine"
+        }
       }
     },
     "testResult": {

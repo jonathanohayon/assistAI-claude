@@ -74,7 +74,7 @@ function render(locale: string, primaryPhone: string | null, agentState?: unknow
         stats,
         lastUpdatedLabel: "",
         planLabel: "Mock plan",
-        voice: "mock-voice",
+        voiceLabel: "Mock · féminine",
         currentLangLabel: "Mock",
         adminView,
         supportUrl: supportUrl === undefined ? supportUrlFor(locale) : supportUrl,

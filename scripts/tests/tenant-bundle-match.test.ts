@@ -6,7 +6,10 @@ import assert from "node:assert/strict";
 
 import { anonymousDemoInstructions } from "../../lib/demo-instructions";
 import { REALTIME_INSTRUCTIONS } from "../../lib/realtime";
-import { ADMIN_ONLY_MARKERS, hits, INSTRUCTION_MARKERS, inBase64Run, inBase64UrlRun } from "../tenant-bundle-match.mjs";
+import { ADMIN_ONLY_MARKERS, hits, INSTRUCTION_MARKERS, inBase64Run, inBase64UrlRun, SUPPLIER_VOICE_NAMES, VOICE_NAME_EXEMPTIONS, exemptionProblems } from "../tenant-bundle-match.mjs";
+import { VOICE_CATALOGUE } from "../../lib/voice/catalogue";
+import { VOICE_IDS } from "../../lib/voice/public";
+import SUPPLIER_VOICES from "../../lib/voice/supplier-voices.json";
 
 const found = (text: string) => [...(hits(text) as Map<string, string[]>).keys()];
 
@@ -73,6 +76,61 @@ assert.deepEqual(found("/_next/static/chunks/app/openai-abc123DEF456ghi789.js"),
   for (const real of ["provider: xai", "XAI_API_KEY", "process.env.XAI_API_KEY", "/api/xai/v1", "grok via xAI", "x_xai_realtime_provider_config_value_for_the_agent_2024"]) {
     assert.ok(hits(real).size > 0, `still caught: ${real}`);
   }
+}
+
+// Supplier VOICE names (the catalogue's one list): only as an exact JS string
+// literal in a chunk, never loose in prose (many are ordinary words).
+{
+  assert.deepEqual([...SUPPLIER_VOICE_NAMES].sort(), VOICE_CATALOGUE.map((v) => v.name).sort(), "the scan lists exactly the catalogue's 71 voice names (read, not typed)");
+  assert.deepEqual(SUPPLIER_VOICES.openai.map((r) => r[0]), VOICE_IDS, "the list's OpenAI block == lib/voice/public.ts VOICE_GENDER (the tenant-safe table)");
+  for (const engine of ["openai", "gemini", "xai"] as const) {
+    const names = VOICE_CATALOGUE.filter((v) => v.engine === engine).map((v) => v.name);
+    for (const n of names) {
+      for (const q of ['"', "'", "`"]) assert.ok(hits(`var a=${q}${n}${q};`).has(`voice name ${q}${n}${q}`), `${engine}: ${q}${n}${q} in a chunk → a hit`);
+      assert.equal(hits(`a ${n} breeze over the ${n}s`).size, 0, `${engine}: « ${n} » loose in prose → no hit`);
+    }
+  }
+  assert.equal(hits('{"voice":"marin"}').size, 1, "a planted chunk with \"marin\" → a hit");
+  assert.equal(hits("a marin breeze").size, 0, "the same word in prose → no hit");
+  assert.equal(hits('"Marin"').size, 0, "exact case only");
+  assert.equal(hits('"marina"').size, 0, "the whole literal only");
+  assert.equal(hits('"/api/voice/samples/marin/warm/fr"').size, 0, "LIMIT: a name inside a longer literal (a URL path) is not caught by this rule");
+}
+
+// THE CAN'T-GROW TEST: the temporary voice-name exemptions (issue #666) are
+// exactly the VP's measured spots, pinned; each named, reasoned, narrow.
+{
+  const PINNED = { chunk: 3, payload: 4 };
+  const count = (k: string) => VOICE_NAME_EXEMPTIONS.filter((e) => e.kind === k).length;
+  assert.deepEqual({ chunk: count("chunk"), payload: count("payload") }, PINNED, "the exemption list is pinned at 3 chunk + 4 payload entries (issue #666): it can't grow");
+  assert.equal(VOICE_NAME_EXEMPTIONS.length, 7);
+  assert.deepEqual(exemptionProblems(VOICE_NAME_EXEMPTIONS), [], "every entry: a reason, #666, a narrow literal");
+  assert.deepEqual(
+    VOICE_NAME_EXEMPTIONS.filter((e) => e.kind === "chunk").map((e) => e.literal),
+    ['["marin","cedar","coral","ballad","sage","ash"]', 'version:1,voiceId:"marin"', 'agentName:"Sarah",voice:"marin"'],
+    "the chunk entries are the measured snippets, exactly",
+  );
+  // Each exempted snippet is quiet; the same names anywhere else are not.
+  const exemptedChunk = 'a=["marin","cedar","coral","ballad","sage","ash"];b={version:1,voiceId:"marin",style:"warm"};c={name:"",agentName:"Sarah",voice:"marin",language:"fr"}';
+  assert.equal([...hits(exemptedChunk).keys()].filter((k) => k.startsWith("voice name")).length, 0, "the three measured snippets: no hit");
+  // Mutants: a NEW supplier-name literal outside the list → RED.
+  for (const planted of ['x=["alloy"]', 'y={voice:"verse"}', 'z=["marin","cedar"]', 'w={version:2,voiceId:"marin"}', 'v={voiceId:"marin"}']) {
+    assert.ok([...hits(planted).keys()].some((k) => k.startsWith("voice name")), `RED on ${planted}`);
+  }
+  // Mutants on the list itself: an entry without #666, an entry widened to a bare name → RED.
+  const base = [...VOICE_NAME_EXEMPTIONS];
+  assert.equal(exemptionProblems([...base, { kind: "chunk", source: "x", literal: 'voice:"alloy"', reason: "planted", issue: "later" }]).length, 1, "RED: an extra entry without #666");
+  assert.equal(exemptionProblems([...base, { kind: "chunk", source: "x", literal: '"marin"', reason: "planted", issue: "#666" }]).length, 1, "RED: widened to a bare quoted name");
+  assert.equal(exemptionProblems([...base, { kind: "chunk", source: "x", literal: "marin", reason: "planted", issue: "#666" }]).length, 1, "RED: widened to a bare word");
+  assert.equal(exemptionProblems([...base, { kind: "chunk", source: "x", literal: "", reason: "", issue: "#666" }]).length, 2, "RED: no reason, no voice literal");
+  assert.equal(exemptionProblems([...base, { kind: "payload", source: "x", literal: '"marin"', reason: "planted", issue: "#666" }]).length, 1, "RED: a payload entry that exempts something");
+  // The ONE located payload entry (the stored voiceId, #666): exactly that key path, never widened.
+  const located = VOICE_NAME_EXEMPTIONS.filter((e) => e.kind === "payload" && "at" in e).map((e) => (e as { at: string }).at);
+  assert.deepEqual(located, ['"profile":{"voiceId":'], "one located payload entry: the profile's voiceId");
+  assert.equal(exemptionProblems([...base, { kind: "payload", source: "x", at: "marin", reason: "planted", issue: "#666" }]).length, 1, "RED: a location widened to a bare name");
+  assert.equal(exemptionProblems([...base, { kind: "payload", source: "x", at: '"voice":"marin"', reason: "planted", issue: "#666" }]).length, 1, "RED: a location that holds a name");
+  // A grown list fails the pin.
+  assert.notEqual([...base, base[0]].length, 7, "presence: one more entry breaks the pinned count");
 }
 
 console.log("ALL TENANT-BUNDLE-MATCH TESTS PASSED");

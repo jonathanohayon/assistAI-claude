@@ -28,6 +28,8 @@ import { useVoiceSample } from "./use-voice-samples";
 import { markSampleMissing } from "./voice-samples-store";
 import { AdminBadge } from "@/app/[locale]/dashboard/config/shared-ui";
 import { useVoiceLabel } from "@/lib/use-voice-label";
+import { voiceCatalogueId } from "@/lib/voice/reception-voice-label";
+import { voiceSlug } from "@/lib/voice/voice-label";
 import {
   STYLE_SELECTOR_TENANT_VISIBLE,
   VOICE_GENDER,
@@ -294,10 +296,12 @@ export function VoiceBrick({
 
 interface PickerItem {
   id: string;
+  /** The card's stable data-id: the voice's name slug (lib/voice/voice-label.ts voiceSlug), never an id or a supplier name. */
+  slug: string;
   gender: "f" | "m";
-  /** First line: the descriptor, or "Voice N" when there is none. */
+  /** First line: the descriptor, or the voice's name when there is none. */
   title: string;
-  /** Second line: "Voice N · gender", or the gender alone. */
+  /** Second line: "Liat · female", or the gender alone. */
   sub: string;
 }
 
@@ -315,7 +319,7 @@ function VoicePicker({
   const voiceLabel = useVoiceLabel();
   const item = (v: string): PickerItem => {
     const desc = t.has(`desc.${v}`) ? t(`desc.${v}`) : null;
-    return { id: v, gender: VOICE_GENDER[v] === "m" ? "m" : "f", title: desc ?? voiceLabel(v), sub: voiceLabel(v) };
+    return { id: v, slug: voiceSlug(voiceCatalogueId(v)), gender: VOICE_GENDER[v] === "m" ? "m" : "f", title: desc ?? voiceLabel(v), sub: voiceLabel(v) };
   };
   return (
     <PickerGrid
@@ -328,7 +332,7 @@ function VoicePicker({
   );
 }
 
-/** Receptionist (V8c): the server's choice, our ids, the server's numbers. */
+/** Receptionist (V8c): the server's choice, our ids, each voice by its NAME (lib/voice/voice-label.ts). */
 function ChoicePicker({
   choice,
   value,
@@ -339,13 +343,13 @@ function ChoicePicker({
   onPick: (id: string) => void;
 }) {
   const t = useTranslations("VoiceBrick");
-  const tv = useTranslations("Voices");
+  const voiceLabel = useVoiceLabel();
   const item = (o: ServedVoiceChoice["options"][number]): PickerItem => {
-    // Descriptors are written for one voice family only; elsewhere number + gender.
+    // Descriptors are written for one voice family only; elsewhere name + gender.
     const desc = hasDescriptor(o.id) && t.has(`voiceDesc.${o.id}`) ? t(`voiceDesc.${o.id}`) : null;
     return desc
-      ? { id: o.id, gender: o.gender, title: desc, sub: tv("display", { n: o.number, gender: o.gender }) }
-      : { id: o.id, gender: o.gender, title: tv("display", { n: o.number, gender: "other" }), sub: o.gender === "m" ? t("genderM") : t("genderF") };
+      ? { id: o.id, slug: voiceSlug(o.id), gender: o.gender, title: desc, sub: voiceLabel(o.id, o.gender) }
+      : { id: o.id, slug: voiceSlug(o.id), gender: o.gender, title: voiceLabel(o.id), sub: o.gender === "m" ? t("genderM") : t("genderF") };
   };
   return (
     <PickerGrid
@@ -401,7 +405,15 @@ function PickerGrid({
       <div
         role="radiogroup"
         aria-labelledby={labelId}
-        onKeyDown={radioKeys(ids, focusId ?? "", onPick)}
+        // The keys move by slug (the cards' data-id); a pick goes back to the in-memory id.
+        onKeyDown={radioKeys(
+          items.map((i) => i.slug),
+          items.find((i) => i.id === focusId)?.slug ?? "",
+          (slug) => {
+            const hit = items.find((i) => i.slug === slug);
+            if (hit) onPick(hit.id);
+          },
+        )}
         className="mt-3 grid grid-cols-2 gap-2"
       >
         {items.map((v) => {
@@ -414,7 +426,7 @@ function PickerGrid({
               role="radio"
               aria-checked={active}
               aria-label={`${v.title}, ${v.sub}`}
-              data-id={v.id}
+              data-id={v.slug}
               tabIndex={v.id === focusId ? 0 : -1}
               onClick={() => onPick(v.id)}
               className={`flex min-h-12 cursor-pointer items-center gap-2 rounded-xl border border-s-4 px-3 py-2 text-start text-[#18181b] transition-shadow duration-150 ${FOCUS} ${tone.card} ${

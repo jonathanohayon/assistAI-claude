@@ -14,6 +14,7 @@ import { createTranslator } from "next-intl";
 
 import { VOICE_CATALOGUE } from "../../lib/voice/catalogue";
 import { VOICE_IDS } from "../../lib/voice/public";
+import { DEFAULT_VOICE_CATALOGUE_ID, voiceName } from "../../lib/voice/voice-label";
 import {
   GEMINI_VOICE_NAMES,
   GROK_VOICE_NAMES,
@@ -138,7 +139,7 @@ assert.equal(at(fr, "PricingComparison.rowCrm"), "Contacts dans Google Sheets");
 assert.equal(at(fr, "Plans.global.features.2"), "Calendrier connecté & contacts");
 
 // The home's voice-studio mock says what the dashboard says: its voice label
-// is the dashboard's Voice 1, female (Voices.display), its language label the
+// is the dashboard's default voice by its NAME, female (Voices.display), its language label the
 // Agent brick's "Langue par défaut" (PersonaBrick.languageLabel).
 for (const l of LOCALES) {
   const m = messages(l);
@@ -146,8 +147,10 @@ for (const l of LOCALES) {
     key: string,
     values: Record<string, string | number>,
   ) => string;
-  const shown = `${at(m, "VoiceStudio.panel.voiceName")} · ${at(m, "VoiceStudio.panel.voiceGenderF")}`;
-  assert.equal(shown, t("display", { n: 1, gender: "f" }), `${l}: mock voice label`);
+  const name = voiceName(DEFAULT_VOICE_CATALOGUE_ID) ?? "";
+  assert.equal(name, "Liat", "the mock's voice is the default voice's name");
+  const shown = `${name} · ${at(m, "VoiceStudio.panel.voiceGenderF")}`;
+  assert.equal(shown, t("display", { name, gender: "f" }), `${l}: mock voice label`);
   assert.equal(at(m, "VoiceStudio.panel.defaultLanguage"), at(m, "PersonaBrick.languageLabel"), `${l}: mock language label`);
 }
 

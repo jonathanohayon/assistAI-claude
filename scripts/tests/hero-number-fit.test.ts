@@ -37,7 +37,7 @@ function render(locale: string, primaryPhone: string) {
         primaryPhone,
         lastUpdatedLabel: "",
         planLabel: "Mock plan",
-        voice: "mock-voice",
+        voiceLabel: "Mock · féminine",
         currentLangLabel: "Mock",
       }),
     ),

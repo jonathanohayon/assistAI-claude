@@ -15,7 +15,7 @@
 import type { RealtimeProvider } from "@/lib/realtime-provider";
 import { catalogueIdFor, catalogueVoice, engineVoices, equivalentVoice, voiceSpeakableLive } from "@/lib/voice/catalogue";
 import type { Voice } from "@/lib/voice/contract";
-import { VOICE_GENDER, VOICE_ORDER, type VoiceGender, type VoicePace } from "@/lib/voice/public";
+import { VOICE_GENDER, type VoiceGender, type VoicePace } from "@/lib/voice/public";
 
 /**
  * `next` = the merged voice; `engine` = the account's engine. A voice is
@@ -75,8 +75,6 @@ export function effectiveEngineVoiceName(voice: Voice, engine: RealtimeProvider)
 
 export interface VoiceOption {
   id: string;
-  /** Customer-facing "Voice N": OpenAI = today's VOICE_ORDER position (names unchanged); others = stable per engine. */
-  number: number;
   gender: VoiceGender;
   recommended: boolean;
   /** Only when the sample IS the voice the calls use (a recording of this engine's real voice). */
@@ -109,11 +107,6 @@ export interface ListenRate {
  */
 export type SampleLookup = (voice: { id: string; name: string; engine: RealtimeProvider }) => string | null;
 
-export function voiceNumber(v: { engine: RealtimeProvider; name: string; id: string }): number {
-  if (v.engine === "openai") return (VOICE_ORDER as readonly string[]).indexOf(v.name) + 1;
-  return Number(v.id.slice("voice-".length)) - (v.engine === "gemini" ? 200 : 300);
-}
-
 export function tenantVoiceChoice(voice: Voice, engine: RealtimeProvider, sample: SampleLookup = () => null): TenantVoiceChoice {
   return {
     current: catalogueIdFor(engine, effectiveEngineVoiceName(voice, engine)),
@@ -121,7 +114,7 @@ export function tenantVoiceChoice(voice: Voice, engine: RealtimeProvider, sample
       .filter((v) => voiceSpeakableLive(v.id, engine))
       .map((v) => {
         const url = sample(v);
-        return { id: v.id, number: voiceNumber(v), gender: v.gender, recommended: v.recommendedRank !== null, ...(url ? { sampleUrl: url } : {}) };
+        return { id: v.id, gender: v.gender, recommended: v.recommendedRank !== null, ...(url ? { sampleUrl: url } : {}) };
       }),
   };
 }

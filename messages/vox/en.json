@@ -882,7 +882,6 @@
         "mainNumber": "your main number",
         "voice": "Voice",
         "voiceAccount": "Your account's voice",
-        "voiceCurrent": "Current voice: Voice {n}",
         "engineNote": "account setting; may change with the call language",
         "lastTest": "Last test",
         "lastTestOk": "Last test passed: {when}",
@@ -962,13 +961,7 @@
           "voiceHelp": "Each agent has its own voice. The voice engine stays your account's.",
           "voiceHelpChoice": "You can choose this agent's voice engine on its page once the agent is created. By default, it follows the account's.",
           "voiceLater": "You can change the voice later on the agent's page.",
-          "voiceOption": "Voice {n}, {gender}",
-          "gender": {
-            "f": "female",
-            "m": "male"
-          },
           "listen": "Listen",
-          "listenLabel": "Listen to voice {n}",
           "continue": "Continue",
           "creating": "Creating the agent…",
           "saving": "Saving…",
@@ -1267,7 +1260,6 @@
         "chooseVoice": "Choose a voice for this language.",
         "voiceHintMic": "“Listen” plays the voice on its own; the style is heard at the microphone.",
         "listenStop": "Stop",
-        "listenStopLabel": "Stop voice {n}",
         "stop": "{label}: {n} of {total}",
         "speed": "Pace",
         "speedLow": "steady",
@@ -1351,7 +1343,11 @@
         "f": "{name}, female voice",
         "m": "{name}, male voice",
         "listen": "Listen to {name}",
-        "listenStop": "Stop {name}"
+        "listenStop": "Stop {name}",
+        "unnamed": {
+          "f": "Female voice",
+          "m": "Male voice"
+        }
       }
     },
     "testResult": {

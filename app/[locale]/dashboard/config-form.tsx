@@ -25,7 +25,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 
 import { LiveTestPanelLK } from "@/components/LiveTestPanelLK";
 import { WHATSAPP_VOICE_AVAILABLE } from "@/lib/channels/contract";
-import { useVoiceLabel } from "@/lib/use-voice-label";
+import { receptionVoiceSummary } from "@/lib/voice/reception-voice-label";
 import type { PromptBlock } from "@/lib/agent-prompt-preview";
 
 import { PromptPreview } from "./prompt-preview";
@@ -85,7 +85,7 @@ import {
 } from "@/components/bricks/persona/persona-ui";
 import { personaFromInbound } from "@/lib/persona/adapters";
 import { GREETING_VARIABLES, type Persona } from "@/lib/persona/contract";
-import { hydrateVoice, selectedChoice, voicePatch, type ServedVoiceChoice } from "@/components/bricks/voice/voice-ui";
+import { hydrateVoice, voicePatch, type ServedVoiceChoice } from "@/components/bricks/voice/voice-ui";
 import { withVoiceConfig } from "@/components/bricks/voice/legacy-fields";
 import type { ClientVoice } from "@/components/bricks/voice/voice-client";
 import { KnowledgeBrick } from "@/components/bricks/knowledge/KnowledgeBrick";
@@ -172,7 +172,6 @@ export function ConfigForm({
   const tPersona = useTranslations("PersonaBrick");
   const tKnowledge = useTranslations("KnowledgeBrick");
   const tTools = useTranslations("ToolsBrick");
-  const voiceLabel = useVoiceLabel();
   const tVoices = useTranslations("Voices");
   const tPlans = useTranslations("Plans");
   const locale = useLocale();
@@ -742,9 +741,9 @@ export function ConfigForm({
   };
 
   // ─── TILES — métadata + summary dynamiques ───────────────────────────
-  // V8c: the receptionist's voice as the picker shows it (the server's number).
-  const chosenVoice = voiceChoice ? voiceChoice.options.find((o) => o.id === selectedChoice(voiceChoice, voice.voiceId)) : undefined;
-  const voiceSummary = chosenVoice ? tVoices("display", { n: chosenVoice.number, gender: chosenVoice.gender }) : voiceLabel(voice.voiceId);
+  // The receptionist's voice by its NAME, as the picker shows it; the hero's
+  // status card shows this SAME label (one helper: they cannot disagree).
+  const voiceSummary = receptionVoiceSummary(tVoices, locale === "he", voiceChoice, voice.voiceId);
   const ALL_TILES = [
     {
       id: "voice",
@@ -941,7 +940,7 @@ export function ConfigForm({
           stats={stats}
           lastUpdatedLabel={lastUpdatedLabel}
           planLabel={planLabel}
-          voice={voice.voiceId}
+          voiceLabel={voiceSummary}
           currentLangLabel={currentLangLabel}
           adminView={Boolean(asUserId)}
           supportUrl={supportUrl}

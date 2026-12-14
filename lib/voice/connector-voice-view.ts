@@ -73,7 +73,7 @@ export type VoiceViewControl = {
 export type VoiceViewLanguage = { code: CallLanguage; isDefault: boolean };
 
 /** A voice the picker offers (VoxVoiceOption's shape without a sample: our catalogue id, never a supplier name). */
-export type LanguageVoiceOption = { id: string; number: number; gender: "f" | "m"; recommended: boolean };
+export type LanguageVoiceOption = { id: string; gender: "f" | "m"; recommended: boolean };
 
 /**
  * What the screen shows for ONE call language, on the engine a call in that
@@ -388,7 +388,7 @@ export async function loadConnectorVoiceView(
     const lists = new Map<CallLanguage, { s: Served; voices: LanguageVoiceOption[] }>();
     for (const l of offered) {
       const s = served[l]!;
-      const voices = tenantVoiceChoice(s.voice, s.engine).options.map((o) => ({ id: o.id, number: o.number, gender: o.gender, recommended: o.recommended }));
+      const voices = tenantVoiceChoice(s.voice, s.engine).options.map((o) => ({ id: o.id, gender: o.gender, recommended: o.recommended }));
       lists.set(l, { s, voices });
     }
     const keys = [...new Set([...[...lists.values()].flatMap((x) => x.voices.map((v) => v.id)), ...(storedId ? [storedId] : [])])];

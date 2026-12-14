@@ -17,7 +17,7 @@ import { SAMPLE_TOTALS, sampleEngineOf } from "../../components/bricks/voice/Voi
 const ROOT = new URL("../../", import.meta.url).pathname;
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
 
-const opt = (id: string, number: number, gender: "f" | "m", recommended: boolean) => ({ id, number, gender, recommended });
+const opt = (id: string, _n: number, gender: "f" | "m", recommended: boolean) => ({ id, gender, recommended });
 const choice: ServedVoiceChoice = {
   current: "voice-205",
   options: [
@@ -46,16 +46,13 @@ const choice: ServedVoiceChoice = {
   assert.equal(selectedChoice({ ...choice, current: null }, "marin"), null);
 }
 
-// 3. "Voice N" is the server's number, never a list position (OpenAI names unchanged)
+// 3. A voice is shown by its NAME (lib/voice/voice-label.ts), never a number: the served options carry none
 {
   const served = tenantVoiceChoice(DEFAULT_VOICE, "openai");
-  const n = (id: string) => served.options.find((o) => o.id === id)!.number;
-  // voice-103 is the catalogue's 3rd OpenAI voice but has been "Voix 7" for customers.
-  assert.equal(n("voice-101"), 1);
-  assert.equal(n("voice-103"), 7);
+  for (const o of served.options) assert.equal("number" in o, false, `${o.id}: no number served`);
   const brick = read("components/bricks/voice/VoiceBrick.tsx");
-  assert.match(brick, /n: o\.number/, "the label reads the option's number");
-  assert.doesNotMatch(brick.slice(brick.indexOf("function ChoicePicker")), /indexOf\(|n: i\b|i \+ 1/, "no index-based numbering");
+  assert.match(brick.slice(brick.indexOf("function ChoicePicker")), /voiceLabel\(o\.id, o\.gender\)/, "the card reads the option's name");
+  assert.doesNotMatch(brick.slice(brick.indexOf("function ChoicePicker")), /indexOf\(|n: i\b|i \+ 1|\.number\b/, "no numbering");
 }
 
 // 4. Descriptors: our copy, keyed by our id, only for the 1xx family; same words as before
@@ -75,9 +72,10 @@ const choice: ServedVoiceChoice = {
   assert.doesNotMatch(brick + read("components/bricks/voice/voice-ui.ts"), /from "@\/lib\/voice\/(choice|catalogue|choice-load)"/);
   assert.match(read("app/[locale]/dashboard/config-form.tsx"), /choice=\{voiceChoice\}/);
   assert.match(read("app/[locale]/dashboard/config-form.tsx"), /setVoiceChoice\(saved\.voiceChoice\)/, "a save refreshes the choice");
-  // The tile summary says the same "Voice N" as the picker (not the OpenAI equivalent's number).
+  // The tile summary names the same voice as the picker (one helper), and the hero shows that SAME label.
   assert.match(read("app/[locale]/dashboard/config-form.tsx"), /summary: voiceSummary/);
-  assert.match(read("app/[locale]/dashboard/config-form.tsx"), /n: chosenVoice\.number/);
+  assert.match(read("app/[locale]/dashboard/config-form.tsx"), /receptionVoiceSummary\(tVoices, locale === "he", voiceChoice, voice\.voiceId\)/);
+  assert.match(read("app/[locale]/dashboard/config-form.tsx"), /voiceLabel=\{voiceSummary\}/);
   assert.doesNotMatch(read("app/[locale]/dashboard/campaigns/agents/agent-editor.tsx"), /choice=/, "outbound keeps today's list");
   for (const p of ["app/[locale]/dashboard/config/config-page.tsx", "app/admin/users/[userId]/admin-config-page.tsx"]) assert.match(read(p), /voiceChoice: await voiceChoiceFor\(config,/, p);
 }

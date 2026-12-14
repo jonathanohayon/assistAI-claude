@@ -8,10 +8,10 @@
 import { useTranslations } from "next-intl";
 
 import { Button } from "./Button";
-import { voxListenLabel } from "./voice-label";
+import { voxListenLabel, voxVoiceSlug } from "./voice-label";
 import type { VoxVoiceOption } from "./voices";
 
-export function ListenButton({ voice }: { voice: Pick<VoxVoiceOption, "id" | "number" | "gender" | "sampleUrl"> }) {
+export function ListenButton({ voice }: { voice: Pick<VoxVoiceOption, "id" | "gender" | "sampleUrl"> }) {
   const t = useTranslations("Vox");
   if (!voice.sampleUrl) return null;
   const url = voice.sampleUrl;
@@ -23,7 +23,7 @@ export function ListenButton({ voice }: { voice: Pick<VoxVoiceOption, "id" | "nu
       onClick={() => {
         void new Audio(url).play().catch(() => undefined);
       }}
-      data-listen={voice.number}
+      data-listen={voxVoiceSlug(voice)}
     >
       {t("account.wizard.details.listen")}
     </Button>
