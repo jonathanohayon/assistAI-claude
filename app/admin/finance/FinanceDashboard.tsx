@@ -9,6 +9,7 @@ import {
   CostOverTimeChart,
 } from "./charts";
 import EngineCostTable from "./EngineCostTable";
+import { fmtUsd } from "./format";
 import KpiCards from "./KpiCards";
 import RateCardForm from "./RateCardForm";
 import RealCostSection from "./RealCostSection";
@@ -293,6 +294,18 @@ export default function FinanceDashboard({ userId }: { userId?: string }) {
                   openaiTotal={stats.totals.openai}
                 />
               </div>
+
+              {/* L'essai voix du site vox (#669) : sa propre ligne, hors des totaux clients (global uniquement) */}
+              {isGlobal && stats.voiceTry ? (
+                <div>
+                  <h3 className="mb-2 font-display text-sm font-semibold text-[var(--color-foreground)]">
+                    {stats.voiceTry.label}
+                  </h3>
+                  <p className="text-sm text-[var(--color-muted-foreground)]">
+                    {stats.voiceTry.minutes.toFixed(1)} min · {fmtUsd(stats.voiceTry.cost.total)} (hors totaux clients)
+                  </p>
+                </div>
+              ) : null}
 
               {/* Coût réel par minute, 30 jours (global uniquement) */}
               {isGlobal ? <RealCostSection /> : null}

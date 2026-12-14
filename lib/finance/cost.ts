@@ -26,6 +26,8 @@ import { openaiCostUsd } from "@/lib/finance/openai-cost";
 import { type CostRates } from "@/lib/finance/rates";
 import { accountSite } from "@/lib/site-url";
 import type { Site } from "@/lib/sites";
+import { notTryAccount } from "@/lib/voice-try/predicate";
+import { TRY_ACCOUNT_ID } from "@/lib/voice-try/ids";
 
 export type Granularity = "day" | "month" | "year";
 
@@ -106,9 +108,22 @@ export interface FinanceStatsBase {
   usage: UsageTotals;
 }
 
-/** The admin finance response: the historic keys + the per-engine breakdown (E3). */
+/** The vox real-voice try's own line (#669): never in the customer totals. */
+export const VOICE_TRY_FINANCE_LABEL = "Essai voix (site vox)";
+export interface VoiceTryFinanceLine {
+  label: typeof VOICE_TRY_FINANCE_LABEL;
+  minutes: number;
+  cost: CategoryCost;
+}
+
+/**
+ * The admin finance response: the historic keys + the per-engine breakdown
+ * (E3) + (GLOBAL scope only) the vox try account's own line (#669), whose
+ * minutes and cost are kept OUT of every other figure of the global view.
+ */
 export interface FinanceStats extends FinanceStatsBase {
   byEngine: EngineCost[];
+  voiceTry?: VoiceTryFinanceLine;
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────
@@ -249,13 +264,21 @@ interface FinanceArgs {
  */
 export async function computeFinanceStats(args: FinanceArgs): Promise<FinanceStats> {
   let buckets: RawUsage[] = [];
-  const [base, groups] = await Promise.all([
+  const [base, groups, voiceTry] = await Promise.all([
     computeFinanceStatsBase(args, (m) => {
       buckets = [...m.values()];
     }),
     loadEngineUsage(args),
+    args.userId ? Promise.resolve(null) : computeVoiceTryLine(args),
   ]);
-  return { ...base, byEngine: engineBreakdown(groups, buckets, args.rates) };
+  const out: FinanceStats = { ...base, byEngine: engineBreakdown(groups, buckets, args.rates) };
+  return voiceTry ? { ...out, voiceTry } : out;
+}
+
+/** The try account's own line: the same computation, scoped to it (#669). */
+async function computeVoiceTryLine(args: FinanceArgs): Promise<VoiceTryFinanceLine> {
+  const t = await computeFinanceStatsBase({ ...args, userId: TRY_ACCOUNT_ID });
+  return { label: VOICE_TRY_FINANCE_LABEL, minutes: t.usage.inboundMinutes, cost: t.totals };
 }
 
 /**
@@ -273,8 +296,11 @@ export async function computeFinanceStatsBase(
   const truncExpr = (col: AnyColumn) =>
     sql<string>`to_char(date_trunc(${granularity}, ${col}), 'YYYY-MM-DD')`;
 
+  // The GLOBAL view never counts the vox try account (#669): its own line
+  // (computeFinanceStats voiceTry). A scope ON it (userId) reads it as any account.
   const callConds = [gte(calls.createdAt, from), lt(calls.createdAt, to)];
   if (userId) callConds.push(eq(calls.userId, userId));
+  else callConds.push(notTryAccount(calls.userId));
   const ccConds = [
     gte(campaignCalls.createdAt, from),
     lt(campaignCalls.createdAt, to),
@@ -286,12 +312,14 @@ export async function computeFinanceStatsBase(
     inArray(events.event, [...WHATSAPP_SENT_EVENTS]),
   ];
   if (userId) waConds.push(eq(events.userId, userId));
+  else waConds.push(notTryAccount(events.userId));
   const usageConds = [
     gte(events.createdAt, from),
     lt(events.createdAt, to),
     eq(events.event, OPENAI_USAGE_EVENT),
   ];
   if (userId) usageConds.push(eq(events.userId, userId));
+  else usageConds.push(notTryAccount(events.userId));
 
   // Requêtes groupées par bucket (parallèles).
   const [
@@ -375,7 +403,7 @@ export async function computeFinanceStatsBase(
           gte(events.createdAt, from),
           lt(events.createdAt, to),
           TRANSFER_OK,
-          ...(userId ? [eq(events.userId, userId)] : []),
+          ...(userId ? [eq(events.userId, userId)] : [notTryAccount(events.userId)]),
         ),
       )
       .groupBy(sql`1`),
@@ -572,7 +600,9 @@ async function computeTenantBreakdown(args: {
         displayName: users.displayName,
         plan: users.subscriptionPlan,
       })
-      .from(users),
+      .from(users)
+      // The vox try account (#669) is not a tenant: its own line instead.
+      .where(notTryAccount(users.id)),
     db
       .select({
         userId: calls.userId,
@@ -737,6 +767,8 @@ async function loadEngineUsage(args: FinanceArgs): Promise<EngineUsageRow[]> {
     eq(events.event, OPENAI_USAGE_EVENT),
   ];
   if (args.userId) conds.push(eq(events.userId, args.userId));
+  // Global: never the vox try account (#669), as the totals (Σ byEngine == totals.openai).
+  else conds.push(notTryAccount(events.userId));
   const rows = await db
     .select({
       openaiRow: sql<boolean>`${OPENAI_ROW}`,

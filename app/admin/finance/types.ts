@@ -62,6 +62,8 @@ export interface FinanceStats {
   usage: UsageTotals;
   /** Cost per engine / model, most expensive first; Σ costUsd == totals.openai. */
   byEngine: EngineCost[];
+  /** Global scope only: the vox real-voice try's own line (#669), outside every other figure. */
+  voiceTry?: { label: string; minutes: number; cost: CategoryCost };
 }
 
 export interface CostRates {

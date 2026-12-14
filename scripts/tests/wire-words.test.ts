@@ -835,7 +835,12 @@ async function child() {
       ["API disabled in our project (403 accessNotConfigured)", googleError(403, "accessNotConfigured", "PERMISSION_DENIED"), "unknown", false],
     ] as const) {
       as(null);
-      installFakeDb((op) => (op.kind === "select" && op.table === "users" && op.where.length === 0 ? [{ id: TENANT, email: "tenant@example.test" }] : undefined));
+      // The cron's list: its only string param is the vox try account's id (#669, notTryAccount).
+      installFakeDb((op) =>
+        op.kind === "select" && op.table === "users" && op.where.length === 1 && op.where[0] === "a2b4859d-a560-4d05-a9c4-d543b61f4f65"
+          ? [{ id: TENANT, email: "tenant@example.test" }]
+          : undefined,
+      );
       fakeFetch = ff;
       const res = await withEnv({ INTERNAL_SECRET: "mock-internal-secret" }, () => cron(req("/api/cron/sync-tenants", { headers: { "x-internal-secret": "mock-internal-secret" } })));
       assert.equal(res.status, 200, `cron sync-tenants (${label})`);

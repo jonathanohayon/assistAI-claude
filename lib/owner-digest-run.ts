@@ -19,6 +19,7 @@ import {
 import { accountHomePath } from "@/lib/site-paths";
 import { accountSite, siteAppUrl } from "@/lib/site-url";
 import { sendWhatsApp } from "@/lib/whatsapp";
+import { notTryAccount } from "@/lib/voice-try/predicate";
 
 export interface OwnerDigestRunResult {
   day: string;
@@ -97,7 +98,8 @@ export async function runOwnerDigests(now = new Date()): Promise<OwnerDigestRunR
     })
     .from(agentConfigs)
     .innerJoin(users, eq(users.id, agentConfigs.userId))
-    .where(and(eq(agentConfigs.ownerDigestEnabled, true), ne(agentConfigs.ownerWhatsapp, "")));
+    // Never the vox try account (#669): it has no owner.
+    .where(and(eq(agentConfigs.ownerDigestEnabled, true), ne(agentConfigs.ownerWhatsapp, ""), notTryAccount(users.id)));
 
   const result: OwnerDigestRunResult = {
     day,

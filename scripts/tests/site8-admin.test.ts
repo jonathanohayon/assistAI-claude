@@ -127,7 +127,8 @@ const dialect = new PgDialect();
   assert.match(table, /name="q"/);
   const page = strip(read("app/admin/page.tsx"));
   assert.match(page, /site: accountSite\(u\.site\)/);
-  assert.match(page, /\.where\(adminUsersWhere\(listQuery\)\)/, "filtered on the server");
+  // #669: the filter is AND-ed with the vox try account's exclusion (notTryAccount).
+  assert.match(page, /\.where\(and\(adminUsersWhere\(listQuery\), notTryAccount\(users\.id\)\)\)/, "filtered on the server");
 
   // Admin payloads that describe an account carry its site.
   assert.match(strip(read("app/api/admin/users/[userId]/route.ts")), /user: \{ \.\.\.updated, site: accountSite\(target\.site\) \}/);
