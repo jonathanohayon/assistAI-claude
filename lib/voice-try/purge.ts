@@ -1,11 +1,16 @@
-// The vox real-voice try's cleanup (issue #669), run by the EXISTING daily
-// trial-cleanup cron (app/api/cron/trial-cleanup/route.ts), no cron of its
-// own. SERVER-ONLY. Two steps, each FAIL-SAFE (never throws into the cron: a
-// failure is one admin event `voice_try_purge_failed`, ids / error class only):
+// The vox real-voice try's cleanup (issue #669), run by the EXISTING
+// trial-cleanup cron (app/api/cron/trial-cleanup/route.ts; prod: an HOURLY
+// Railway cron, `0 * * * *`), no cron of its own. SERVER-ONLY. CHEAP: one
+// bounded statement per table / ledger row, never a scan of every account.
+// Two steps, each FAIL-SAFE (never throws into the cron: a failure is one
+// admin event `voice_try_purge_failed`, ids / error class only):
 //
 //   1. the try account's history: its TEST calls rows and its events older
 //      than VOICE_TRY_HISTORY_DAYS (30). The predicate is the FIXED account id
-//      (+ is_test for calls): never another account's row.
+//      (+ is_test for calls): never another account's row. Each DELETE is
+//      bounded (VOICE_TRY_PURGE_BATCH rows). calls has NO index on user_id,
+//      so this step runs in ONE hour of the day only (VOICE_TRY_HISTORY_HOUR_UTC):
+//      one bounded pass a day, not 24; a 30-day retention does not need more.
 //   2. the try's limiter ledgers (app_settings "rate_limit:voice_try_ip",
 //      "rate_limit:voice_try_active", "rate_limit:voice_try_global"): every
 //      entry older than its bucket's window is dropped, as the limiter itself
@@ -14,7 +19,7 @@
 //      (VOICE_TRY_IP_HASH_MAX_HOURS) even if nobody tries again. Other
 //      buckets are never read.
 
-import { and, eq, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, lt, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { calls, events } from "@/lib/db/schema";
@@ -25,6 +30,10 @@ import { voiceTryLimits } from "@/lib/voice-try/handler";
 
 /** How long the try account's test calls and events are kept. */
 export const VOICE_TRY_HISTORY_DAYS = 30;
+/** At most this many rows per table per run (a backlog drains over the next days). */
+export const VOICE_TRY_PURGE_BATCH = 5000;
+/** The one UTC hour of the day the history step runs in (the hourly cron runs it once a day). */
+export const VOICE_TRY_HISTORY_HOUR_UTC = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 type Rows = unknown[] | { rows: unknown[] };
@@ -43,13 +52,33 @@ export function pruneLedger(ledger: RateLimitLedger, nowMs: number, windowMs: nu
 /** Step 1. Returns the deleted counts. Throws on a DB error (the caller reports it). */
 export async function purgeTryHistory(now: Date): Promise<{ calls: number; events: number }> {
   const before = new Date(now.getTime() - VOICE_TRY_HISTORY_DAYS * DAY_MS);
+  // Bounded: at most VOICE_TRY_PURGE_BATCH rows per statement.
   const c = await db
     .delete(calls)
-    .where(and(eq(calls.userId, TRY_ACCOUNT_ID), eq(calls.isTest, true), lt(calls.createdAt, before)))
+    .where(
+      inArray(
+        calls.id,
+        db
+          .select({ id: calls.id })
+          .from(calls)
+          .where(and(eq(calls.userId, TRY_ACCOUNT_ID), eq(calls.isTest, true), lt(calls.createdAt, before)))
+          .limit(VOICE_TRY_PURGE_BATCH),
+      ),
+    )
     .returning({ id: calls.id });
+  // events (user_id, event, created_at) is indexed: the account's rows only.
   const e = await db
     .delete(events)
-    .where(and(eq(events.userId, TRY_ACCOUNT_ID), lt(events.createdAt, before)))
+    .where(
+      inArray(
+        events.id,
+        db
+          .select({ id: events.id })
+          .from(events)
+          .where(and(eq(events.userId, TRY_ACCOUNT_ID), lt(events.createdAt, before)))
+          .limit(VOICE_TRY_PURGE_BATCH),
+      ),
+    )
     .returning({ id: events.id });
   return { calls: c.length, events: e.length };
 }
@@ -77,7 +106,7 @@ export async function pruneTryLedgers(now: Date, env: Record<string, string | un
 export interface VoiceTryCleanupDeps {
   history(now: Date): Promise<{ calls: number; events: number }>;
   ledgers(now: Date): Promise<number>;
-  report(step: "history" | "ledgers", e: unknown): Promise<void>;
+  report(step: "history" | "ledgers" | "run", e: unknown): Promise<void>;
 }
 
 const errorClass = (e: unknown) => (e instanceof Error && /^[A-Za-z]{1,64}$/.test(e.name) ? e.name : "unknown");
@@ -96,19 +125,20 @@ export const VOICE_TRY_CLEANUP_DEPS: VoiceTryCleanupDeps = {
     }),
 };
 
-/** Both steps, each fail-safe. Never throws. */
-export async function runVoiceTryCleanup(
-  now: Date,
-  deps: VoiceTryCleanupDeps = VOICE_TRY_CLEANUP_DEPS,
-): Promise<{ calls: number; events: number; ledgerEntries: number; failed: number }> {
+export type VoiceTryCleanupResult = { calls: number; events: number; ledgerEntries: number; failed: number };
+
+/** Both steps, each fail-safe (the history step in its hour only). Never throws. */
+export async function runVoiceTryCleanup(now: Date, deps: VoiceTryCleanupDeps = VOICE_TRY_CLEANUP_DEPS): Promise<VoiceTryCleanupResult> {
   const out = { calls: 0, events: 0, ledgerEntries: 0, failed: 0 };
-  try {
-    const h = await deps.history(now);
-    out.calls = h.calls;
-    out.events = h.events;
-  } catch (e) {
-    out.failed++;
-    await deps.report("history", e).catch(() => {});
+  if (now.getUTCHours() === VOICE_TRY_HISTORY_HOUR_UTC) {
+    try {
+      const h = await deps.history(now);
+      out.calls = h.calls;
+      out.events = h.events;
+    } catch (e) {
+      out.failed++;
+      await deps.report("history", e).catch(() => {});
+    }
   }
   try {
     out.ledgerEntries = await deps.ledgers(now);
@@ -117,4 +147,21 @@ export async function runVoiceTryCleanup(
     await deps.report("ledgers", e).catch(() => {});
   }
   return out;
+}
+
+/**
+ * What trial-cleanup calls (Phase 4). `run` is the one seam (a test swaps it
+ * to prove the cron survives anything); the wrapper catches even a throw of
+ * the run itself, reports it and answers a result: the hourly cron never
+ * fails because of the try's cleanup.
+ */
+export const voiceTryCleanupHook: { run: (now: Date) => Promise<VoiceTryCleanupResult> } = { run: (now) => runVoiceTryCleanup(now) };
+
+export async function voiceTryCleanupSafely(now: Date): Promise<VoiceTryCleanupResult> {
+  try {
+    return await voiceTryCleanupHook.run(now);
+  } catch (e) {
+    await VOICE_TRY_CLEANUP_DEPS.report("run", e).catch(() => {});
+    return { calls: 0, events: 0, ledgerEntries: 0, failed: 1 };
+  }
 }

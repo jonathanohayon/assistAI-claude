@@ -20,7 +20,7 @@ import {
 } from "@/lib/trial";
 import { trialCleanupDeps } from "@/lib/trial-cleanup-deps";
 import { notTryAccount } from "@/lib/voice-try/predicate";
-import { runVoiceTryCleanup } from "@/lib/voice-try/purge";
+import { voiceTryCleanupSafely } from "@/lib/voice-try/purge";
 import { recordTrialHistory } from "@/lib/trial-history";
 import {
   parseTrialEndEmailSwitch,
@@ -56,10 +56,14 @@ import {
 //   3) Number release: 30 days after trial_ends_at (= the pause: the end of
 //      the 14 days, or the minutes pause, which moves trial_ends_at to it)
 //      -> Twilio number(s) released and unmapped; the account stays.
-//   4) The vox real-voice try (#669, lib/voice-try/purge.ts): the try
-//      account's test calls and events older than 30 days, and the try's
-//      limiter ledgers pruned to their windows. Fail-safe: a failure is one
-//      admin event (voice_try_purge_failed), never a failed cron.
+//   4) The vox real-voice try (#669, lib/voice-try/purge.ts): the try's
+//      limiter ledgers pruned to their windows (every run), and the try
+//      account's test calls and events older than 30 days (once a day, at
+//      03 UTC, bounded). Fail-safe: a failure is one admin event
+//      (voice_try_purge_failed), never a failed cron.
+//
+// Schedule (ops fact, not in any config file of this repo): a Railway cron
+// service, `0 * * * *` (hourly), read in prod 2026-12-14.
 // Admins and tenants with a HYP payment in progress are skipped. No trial
 // e-mail (warning or paused) ever goes to an account with a PAID payment
 // order: excluded in the selection and re-checked right before the send.
@@ -353,9 +357,10 @@ export async function GET(req: NextRequest) {
   }
 
   // ─── Phase 4 : the vox try's cleanup (#669) ──────────────────────────
-  // Never throws (each step reports its own failure); the try account is
-  // never touched by Phases 1-3 (accountTrialSite excludes it).
-  const voiceTry = await runVoiceTryCleanup(now);
+  // Never throws, whatever happens inside (voiceTryCleanupSafely catches and
+  // reports voice_try_purge_failed): this HOURLY run always answers. The try
+  // account is never touched by Phases 1-3 (accountTrialSite excludes it).
+  const voiceTry = await voiceTryCleanupSafely(now);
 
   return NextResponse.json({
     ok: true,
