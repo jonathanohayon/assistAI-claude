@@ -3,6 +3,7 @@ import { PaletteSwitcher } from "./palette-switcher";
 import type { ServedVoice } from "@/components/bricks/voice/voice-ui";
 import { DEFAULT_VOICE } from "@/lib/voice/contract";
 import { voiceForViewer } from "@/lib/voice/store";
+import { browserVoice } from "@/lib/voice/voice-slugs";
 import { requireAdminOr404 } from "@/lib/auth/require-admin-page";
 
 /**
@@ -58,7 +59,7 @@ export default async function DashboardPreviewPage(props: {
       <ConfigForm
         initial={{
           // Mock tenant view: default voice, supplier fields removed.
-          voiceConfig: voiceForViewer(DEFAULT_VOICE, false) as ServedVoice,
+          voiceConfig: browserVoice(voiceForViewer(DEFAULT_VOICE, false)) as ServedVoice,
           instructions: mockInstructions,
           greetingInstructions:
             "Bonjour, c'est Sarah du salon du centre-ville. Comment puis-je vous aider ?",

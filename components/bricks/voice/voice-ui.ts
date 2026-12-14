@@ -4,18 +4,21 @@
 
 import { PACE_SPEED } from "@/lib/voice/public";
 
-import { CLIENT_DEFAULT_VOICE, RECOMMENDED_VOICE_IDS, VOICE_GENDER, VOICE_PACES, type ClientVoice, type VoiceGender } from "./voice-client";
+import { voiceSlug } from "@/lib/voice/voice-label";
+
+import { CLIENT_DEFAULT_VOICE, RECOMMENDED_VOICE_SLUGS, VOICE_SLUG_GENDER, VOICE_PACES, type ClientVoice, type VoiceGender } from "./voice-client";
 
 /**
  * Six recommended voices shown first, three female and three male,
  * interleaved so the two-column grid reads female | male on every row.
- * Same list as the voice samples (lib/voice/public).
+ * The voice samples' list, by SLUG (lib/voice/public.ts; issue #666).
  */
-export const RECOMMENDED_VOICES: readonly string[] = RECOMMENDED_VOICE_IDS;
+export const RECOMMENDED_VOICES: readonly string[] = RECOMMENDED_VOICE_SLUGS;
 
 export type GenderFilter = VoiceGender | "all";
 
-export const genderOf = (voiceId: string): VoiceGender => VOICE_GENDER[voiceId] ?? "m";
+/** A voice's gender, by its slug. */
+export const genderOf = (slug: string): VoiceGender => VOICE_SLUG_GENDER[slug] ?? "m";
 
 /** Recommended first, the rest only with "all voices"; the selected one always shows. */
 export function pickerVoices(
@@ -71,9 +74,9 @@ export function listenPlaybackRate(choice: ServedVoiceChoice | null | undefined,
 /** Our ids 101–199 are the voices with a descriptor in our copy; others show their name + gender only. */
 export const hasDescriptor = (id: string): boolean => /^voice-1\d\d$/.test(id);
 
-/** The selected option: the unsaved pick if it is one of ours, else what the calls use now. */
-export function selectedChoice(choice: ServedVoiceChoice, voiceId: string): string | null {
-  return choice.options.some((o) => o.id === voiceId) ? voiceId : choice.current;
+/** The selected option (our id): the unsaved pick (a slug on screen) if it is one of the options, else what the calls use now. */
+export function selectedChoice(choice: ServedVoiceChoice, voiceSlugOnScreen: string): string | null {
+  return choice.options.find((o) => voiceSlug(o.id) === voiceSlugOnScreen)?.id ?? choice.current;
 }
 
 /**

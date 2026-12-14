@@ -282,10 +282,11 @@ export async function saveConnectorVoice(req: Request, t: ConnectorVoiceTarget, 
 
     const view = await current();
     if (!view) return notFound();
-    // The browser names the voice by its slug (#666): our catalogue id from here on (the stored
-    // value itself when the slug names the stored voice). An unknown slug stays as sent: the
-    // shared edit refuses it (400 invalid_profile), as it refuses an unknown id.
-    body = { ...body, profile: withWireVoiceId(body.profile, view.profile?.voiceId ?? null) };
+    // The browser names the voice by its slug (#666): our catalogue id from here on, exactly
+    // what the picker sent before (this save takes our ids only, never a stored engine voice
+    // name). An unknown slug stays as sent: the shared edit refuses it (400 invalid_profile),
+    // as it refuses an unknown id.
+    body = { ...body, profile: withWireVoiceId(body.profile) };
     // A stored own voice the reader cannot read (garbage, a future version, a
     // v2 that fails its contract): never overwritten (VP 07/12). The reader
     // reports it (the deduped admin-only voice_contract_fallback event).

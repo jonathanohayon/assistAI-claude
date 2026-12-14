@@ -743,9 +743,28 @@ async function main() {
     const { catalogueIdFor, catalogueVoice, equivalentVoice } = await import("../../lib/voice/catalogue");
     const { effectiveEngineVoiceName, voiceAfterEngineSwitch } = await import("../../lib/voice/choice");
     const { DEFAULT_VOICE } = await import("../../lib/voice/contract");
-    type Entry = { engineTag: string; voices: Array<{ id: string; number: number; gender: string; recommended: boolean }>; controls: Array<{ key: string }>; equivalentOf: Record<string, string | null> };
+    const { catalogueIdOfSlug, voiceSlug } = await import("../../lib/voice/voice-label");
+    type Entry = { engineTag: string; voices: Array<{ id: string; gender: string; recommended: boolean }>; controls: Array<{ key: string }>; equivalentOf: Record<string, string | null> };
     type LView = View & { byLanguage: Record<string, Entry>; display: View["display"] & { languages: Array<{ code: string; isDefault: boolean }> } };
-    const lview = async (uid: string, cid: string) => (await view(uid, cid)) as LView;
+    // #666: the browser's view names every voice by its SLUG. These sections check the server's
+    // mappings by our ids, so the view is read back to ids HERE (the test only); every save
+    // below sends the slug, as the screen does.
+    type BrowserEntry = Omit<Entry, "voices"> & { voices: Array<{ slug: string; label: string; gender: string; recommended: boolean }> };
+    const idOf = (slug: string) => catalogueIdOfSlug(slug) ?? assert.fail(`not a slug: ${slug}`);
+    const lview = async (uid: string, cid: string): Promise<LView> => {
+      const raw = (await view(uid, cid)) as View & { byLanguage: Record<string, BrowserEntry> };
+      assert.ok(!/voice-\d{3}/.test(JSON.stringify(raw)), "the browser's view carries no id of ours (#666)");
+      const byLanguage: Record<string, Entry> = {};
+      for (const [l, e] of Object.entries(raw.byLanguage)) {
+        for (const v of e.voices) assert.deepEqual(Object.keys(v).sort(), ["gender", "label", "recommended", "slug"], `${l}: a voice = slug, label, gender, recommended`);
+        byLanguage[l] = {
+          ...e,
+          voices: e.voices.map(({ slug, label: _label, ...rest }) => (void _label, { id: idOf(slug), ...rest })),
+          equivalentOf: Object.fromEntries(Object.entries(e.equivalentOf).map(([k, x]) => [idOf(k), x === null ? null : idOf(x)])),
+        };
+      }
+      return { ...raw, byLanguage } as LView;
+    };
     const scanFrom = served.length;
     const unlimit = () => db.execute(sql`DELETE FROM app_settings WHERE key = ${`rate_limit:${SAVE_LIMIT.bucket}`}`);
     const engineOf = (voiceId: string) => catalogueVoice(voiceId)!.engine;
@@ -781,7 +800,7 @@ async function main() {
     const currentVoice = h1.byLanguage.he.voices.find((v) => v.recommended)!.id;
     assert.equal(engineOf(currentVoice), "openai");
     let before = await snapshot();
-    const loop = await patchAs(H2, KH2, { profile: { language: { preferred: "fr" }, voiceId: currentVoice }, engineTag: h1.engineTag, ifMatch: h1.ifMatch });
+    const loop = await patchAs(H2, KH2, { profile: { language: { preferred: "fr" }, voiceId: voiceSlug(currentVoice) }, engineTag: h1.engineTag, ifMatch: h1.ifMatch });
     assert.equal(loop.status, 409, "fr + a voice of the CURRENT engine + the current tag");
     const loopBody = (await loop.json()) as { error: string; view: unknown };
     assert.equal(loopBody.error, "engine_changed");
@@ -789,7 +808,7 @@ async function main() {
     assert.equal(await snapshot(), before, "NOTHING written");
     const frVoice = h1.byLanguage.fr.voices.find((v) => v.recommended && v.gender === "m")!.id;
     assert.equal(engineOf(frVoice), "xai");
-    r = await patchAs(H2, KH2, { profile: { language: { preferred: "fr" }, voiceId: frVoice }, engineTag: h1.byLanguage.fr.engineTag, ifMatch: h1.ifMatch });
+    r = await patchAs(H2, KH2, { profile: { language: { preferred: "fr" }, voiceId: voiceSlug(frVoice) }, engineTag: h1.byLanguage.fr.engineTag, ifMatch: h1.ifMatch });
     assert.equal(r.status, 200, "fr + a voice of byLanguage.fr + its tag: saved in one go");
     assert.equal((await stored(KH2))!.language && ((await stored(KH2))!.language as { preferred: string }).preferred, "fr");
     const callFr = workerSpeaks(await payload(phoneH2));
@@ -798,7 +817,7 @@ async function main() {
     await unlimit();
     const h2 = await lview(H2, KH2);
     before = await snapshot();
-    await nothing("he + a Grok voice + he's tag", await patchAs(H2, KH2, { profile: { language: { preferred: "he" }, voiceId: frVoice }, engineTag: h2.byLanguage.he.engineTag, ifMatch: h2.ifMatch }), 400, "invalid_profile", before);
+    await nothing("he + a Grok voice + he's tag", await patchAs(H2, KH2, { profile: { language: { preferred: "he" }, voiceId: voiceSlug(frVoice) }, engineTag: h2.byLanguage.he.engineTag, ifMatch: h2.ifMatch }), 400, "invalid_profile", before);
     console.log("ok: 17. anti-loop: fr + the current engine's voice → 409 nothing written; fr + byLanguage.fr's voice and tag → 200, spoken on Grok");
 
     // 18. A default GROK account: fr, en AND he (he served on OpenAI).
@@ -837,12 +856,12 @@ async function main() {
       const back = g0.byLanguage.fr.equivalentOf[v.id];
       assert.ok(back && engineOf(back) === "xai", `fr maps OpenAI ${v.id} back to Grok`);
     }
-    // The stored voice's id (the picker's current) is a key.
+    // The stored voice (the picker's current) is a key (by its slug in the browser's view).
     const current = (await connectorVoiceChoice(G, KG, false))!.current!;
     assert.ok(current in g0.byLanguage.he.equivalentOf, "the stored voice's id is a key");
     // he + the stored voice's equivalent + he's tag → 200, the call (OpenAI, Hebrew) speaks it.
     const heVoice = g0.byLanguage.he.equivalentOf[current]!;
-    r = await patchAs(G, KG, { profile: { language: { preferred: "he" }, voiceId: heVoice }, engineTag: g0.byLanguage.he.engineTag, ifMatch: g0.ifMatch });
+    r = await patchAs(G, KG, { profile: { language: { preferred: "he" }, voiceId: voiceSlug(heVoice) }, engineTag: g0.byLanguage.he.engineTag, ifMatch: g0.ifMatch });
     assert.equal(r.status, 200, "he + equivalentOf[stored] + he's tag: saved");
     let call = await payload(phoneG);
     assert.deepEqual([workerSpeaks(call).engine, workerSpeaks(call).voice], ["openai", catalogueVoice(heVoice)!.name], "the call on OpenAI speaks it");
@@ -852,7 +871,7 @@ async function main() {
     await unlimit();
     const g1 = await lview(G, KG);
     const grok = g1.byLanguage.fr.voices.find((v) => v.recommended && v.gender === "f")!.id;
-    r = await patchAs(G, KG, { profile: { language: { preferred: "fr" }, voiceId: grok }, engineTag: g1.byLanguage.fr.engineTag, ifMatch: g1.ifMatch });
+    r = await patchAs(G, KG, { profile: { language: { preferred: "fr" }, voiceId: voiceSlug(grok) }, engineTag: g1.byLanguage.fr.engineTag, ifMatch: g1.ifMatch });
     assert.equal(r.status, 200, "back to fr + a Grok voice: one save");
     call = await payload(phoneG);
     assert.deepEqual([workerSpeaks(call).engine, workerSpeaks(call).voice], ["xai", catalogueVoice(grok)!.name], "the call on Grok speaks it");
@@ -904,7 +923,9 @@ async function main() {
       assert.equal(res.status, 200);
       return (await res.json()) as WorkerPayload & { primaryLanguage: string; voiceProfile: { speakingStyle: string }; voiceTestVoice?: { language?: { preferred?: string } } };
     };
-    // (b) A default Grok account (fr): draft « he » + the pre-selected OpenAI voice.
+    // (b) A default Grok account (fr): draft « he » + the pre-selected OpenAI voice. The marker
+    // is built here as the mic ROUTE builds it (lib/live-test/voice-test.ts: the slug already
+    // mapped to our id), so it carries our id.
     const G2 = id(0xaf); // 0xad is ADMIN
     const KG2 = id(0x4005);
     await user(G2, "vox", "xai");
@@ -939,6 +960,53 @@ async function main() {
     assert.ok(/Start the call in French/.test(mc.voiceProfile.speakingStyle), "the French start sentence");
     assert.equal(await storedText(KH3), rowBefore, "a test writes nothing");
     console.log("ok: 21. the mic before saving: Grok account + draft he + equivalentOf → OpenAI in Hebrew; Hebrew agent + draft fr + a Grok voice → Grok in French");
+  }
+
+  // ── 22. #666: the voice by its SLUG on the wire (vox save + the connector PATCH) ──
+  // Each engine, twin connectors from the same stored own voice: a SLUG save and the
+  // legacy-id save (an old open tab, one release) store the SAME bytes, the id form as
+  // before (never the slug); an unknown slug → 400 with nothing written; the browser's
+  // view names the stored voice by its slug. The connector PATCH (the vox editor's voice
+  // row) the same.
+  {
+    const { DEFAULT_VOICE } = await import("../../lib/voice/contract");
+    const { VOICE_CATALOGUE } = await import("../../lib/voice/catalogue");
+    const { voiceSlug } = await import("../../lib/voice/voice-label");
+    const unlimit = () => db.execute(sql`DELETE FROM app_settings WHERE key = ${`rate_limit:${SAVE_LIMIT.bucket}`}`);
+    const actor = (uid: string) => ({ userId: uid, sessionIsAdmin: false, viaAsUserId: false });
+    const cpatch = (uid: string, cid: string, voiceId: string) =>
+      patchConnector(actor(uid), cid, { rotateSecret: false, acknowledgeLegacyConversion: false, voiceConfig: { voiceId } } as Parameters<typeof patchConnector>[2]);
+    for (const e of ENGINES) {
+      const pick = VOICE_CATALOGUE.find((v) => v.engine === e && v.recommendedRank === 3)!.id;
+      const slug = voiceSlug(pick);
+      assert.ok(!/^voice-/.test(slug) && slug !== VOICE_CATALOGUE.find((v) => v.id === pick)!.name, `${e}: the slug is neither our id nor the supplier name`);
+      // The vox « Voix et style » save.
+      await unlimit();
+      await db.execute(sql`UPDATE connectors SET voice_config = ${JSON.stringify(DEFAULT_VOICE)}::jsonb WHERE id IN (${KE(e, 4)}, ${KE(e, 5)})`);
+      let r = await patchAs(E[e], KE(e, 4), await fromScreen(E[e], KE(e, 4), { voiceId: slug }));
+      assert.equal(r.status, 200, `${e}: a slug saves`);
+      r = await patchAs(E[e], KE(e, 5), await fromScreen(E[e], KE(e, 5), { voiceId: pick }));
+      assert.equal(r.status, 200, `${e}: the legacy id still saves (one release)`);
+      const bySlug = await storedText(KE(e, 4));
+      assert.equal(bySlug, await storedText(KE(e, 5)), `${e}: slug and id store the same bytes`);
+      assert.ok(!bySlug!.includes(`"${slug}"`), `${e}: the slug itself is never stored`);
+      const shown = await view(E[e], KE(e, 4));
+      assert.equal(shown.profile?.voiceId, slug, `${e}: the browser's view names the stored voice by its slug`);
+      let before = await snapshot();
+      await nothing(`${e}: an unknown slug`, await patchAs(E[e], KE(e, 4), await fromScreen(E[e], KE(e, 4), { voiceId: "nobody" })), 400, "invalid_profile", before);
+      // The connector PATCH (the editor's voice row): the same, on the same twins.
+      await db.execute(sql`UPDATE connectors SET voice_config = ${JSON.stringify(DEFAULT_VOICE)}::jsonb WHERE id IN (${KE(e, 4)}, ${KE(e, 5)})`);
+      assert.equal((await cpatch(E[e], KE(e, 4), slug)).status, 200, `${e}: connector PATCH with a slug`);
+      assert.equal((await cpatch(E[e], KE(e, 5), pick)).status, 200, `${e}: connector PATCH with the legacy id`);
+      assert.equal(await storedText(KE(e, 4)), await storedText(KE(e, 5)), `${e}: connector PATCH, slug and id: the same bytes`);
+      before = await snapshot();
+      const bad = await cpatch(E[e], KE(e, 4), "nobody");
+      assert.equal(bad.status, 400, `${e}: connector PATCH, an unknown slug → 400`);
+      const unknownId = await cpatch(E[e], KE(e, 4), "voice-999");
+      assert.deepEqual([bad.status, bad.body], [unknownId.status, unknownId.body], `${e}: the same answer as an unknown id`);
+      assert.equal(await snapshot(), before, `${e}: connector PATCH, an unknown slug: nothing written`);
+    }
+    console.log("ok: 22. a slug saves the same bytes as our id (vox save + connector PATCH, 3 engines); the legacy id still saves; an unknown slug → 400, nothing written; the view names the stored voice by slug");
   }
 
   console.log("ALL CONNECTOR-VOICE-SAVE DB TESTS PASSED");

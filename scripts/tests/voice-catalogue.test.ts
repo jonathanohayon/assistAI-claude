@@ -13,7 +13,8 @@ import {
   recommendedVoices,
   VOICE_CATALOGUE,
 } from "../../lib/voice/catalogue";
-import { RECOMMENDED_VOICE_IDS, VOICE_IDS } from "../../lib/voice/public";
+import { VOICE_IDS } from "../../lib/voice/public";
+import { RECOMMENDED_VOICE_IDS } from "../../lib/voice/stored-defaults";
 
 const name = (id: string) => catalogueVoice(id)!.name;
 

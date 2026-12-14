@@ -43,6 +43,7 @@ import { newResourceRefused } from "@/lib/sites-live";
 import { DEFAULT_VOICE, type Voice } from "@/lib/voice/contract";
 import { readStoredVoice, storedVoiceRow, type StoredVoiceRow, type VoiceV2 } from "@/lib/voice/read";
 import { voiceSpeakableLive } from "@/lib/voice/catalogue";
+import { withWireVoiceId } from "@/lib/voice/voice-slugs";
 import { resolveVoiceChoice } from "@/lib/voice/choice";
 import { planVoiceWrite, v1WriteOverStored, VOICE_V2_STORED_ERROR } from "@/lib/voice/store";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
@@ -455,7 +456,11 @@ async function pageAnd(a: ConnectorActor, id: string | null): Promise<{ page: Co
 
 // ── POST /api/dashboard/connectors ──────────────────────────────────────
 
-export async function createConnector(a: ConnectorActor, input: ConnectorCreate, check?: CheckOptions): Promise<WriteOutcome> {
+export async function createConnector(a: ConnectorActor, rawInput: ConnectorCreate, check?: CheckOptions): Promise<WriteOutcome> {
+  // #666: voiceConfig.voiceId arrives as the voice's SLUG: our catalogue id from here on, exactly
+  // what the picker sent before (lib/voice/voice-slugs.ts; our id itself still taken for one
+  // release; an unknown slug stays as sent and is refused below, 400 invalid_voice_config).
+  const input = rawInput.voiceConfig ? { ...rawInput, voiceConfig: withWireVoiceId(rawInput.voiceConfig) } : rawInput;
   const wrongSite = await siteRefusal(a.userId, null);
   if (wrongSite) return wrongSite;
   // Before the URL check (no DNS for an account without connect).
@@ -545,7 +550,9 @@ async function siteRefusal(userId: string, id: string | null): Promise<WriteOutc
 
 // ── PATCH /api/dashboard/connectors/[id] ────────────────────────────────
 
-export async function patchConnector(a: ConnectorActor, id: string, patch: ConnectorPatch, check?: CheckOptions): Promise<WriteOutcome> {
+export async function patchConnector(a: ConnectorActor, id: string, rawPatch: ConnectorPatch, check?: CheckOptions): Promise<WriteOutcome> {
+  // #666: the voice by its slug, as createConnector.
+  const patch = rawPatch.voiceConfig ? { ...rawPatch, voiceConfig: withWireVoiceId(rawPatch.voiceConfig) } : rawPatch;
   if (id !== LEGACY_CONNECTOR_ID && !isConnectorUuid(id)) return { ok: false, status: 404, body: { error: "not_found" } };
   const legacyGone = await siteRefusal(a.userId, id);
   if (legacyGone) return legacyGone;

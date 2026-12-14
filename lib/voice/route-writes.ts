@@ -22,6 +22,7 @@ import { LEGACY_DEFAULT_OPENAI_MODEL } from "@/lib/openai-latest-model";
 import { resolveVoiceChoice, voiceAfterEngineSwitch, voiceEngineOf } from "@/lib/voice/choice";
 import type { Voice } from "@/lib/voice/contract";
 import type { AgentPersonality } from "@/lib/voice-tuning";
+import { outboundVoiceFromWire, withWireVoiceId } from "@/lib/voice/voice-slugs";
 
 export type RouteVoiceError = { status: 400 | 403 | 409; body: { error: string; fields?: string[] } };
 
@@ -42,17 +43,22 @@ function overStoredV2(stored: unknown, where: string, next: Voice, row: StoredVo
  * `null` when the body has no voiceConfig (the route's legacy path runs).
  */
 export function inboundVoiceConfigUpdates(
-  body: Record<string, unknown>,
+  rawBody: Record<string, unknown>,
   row: InboundVoiceColumns & { voiceConfig: unknown; model: string },
   isAdmin: boolean,
   allowedVoices: (model: string) => readonly string[],
 ): { error: RouteVoiceError } | { updates: Record<string, unknown>; voice: Voice } | null {
   // V8b: a voice CHOSEN by our catalogue id is resolved here, after the
   // admin gate saw the caller's own patch (lib/voice/choice.ts).
-  if (!("voiceConfig" in body)) return null;
-  const conflict = conflictingFields(body, LEGACY_INBOUND_VOICE_FIELDS);
+  if (!("voiceConfig" in rawBody)) return null;
+  const conflict = conflictingFields(rawBody, LEGACY_INBOUND_VOICE_FIELDS);
   if (conflict.length) return { error: { status: 400, body: { error: "voice_config_conflict", fields: conflict } } };
   const current = currentInboundVoice(row.voiceConfig, row);
+  // #666: the browser names the voice by its SLUG: from here on, what it sent
+  // before (the stored voice itself when the slug names it, else our id). An
+  // old tab's id / name is taken as is (one release); an unknown value stays
+  // as sent and is refused below (400 invalid_voice_config), as before.
+  const body = { ...rawBody, voiceConfig: withWireVoiceId(rawBody.voiceConfig, current.voiceId) };
   const plan = planVoiceWrite(current, body.voiceConfig, isAdmin);
   if (!plan.ok) return { error: { status: plan.status, body: { error: plan.error, fields: plan.fields } } };
   // V8e: an engine switch (admin-only, gated above) carries the voice to its
@@ -127,13 +133,23 @@ export function inboundLegacyVoiceUpdates(
 
 /** Outbound: a `voiceConfig` patch → legacy columns + voiceConfig; null if absent. */
 export function outboundVoiceConfigUpdates(
-  body: Record<string, unknown>,
+  rawBody: Record<string, unknown>,
   row: OutboundVoiceColumns & { voiceConfig: unknown },
   isAdmin: boolean,
 ): { error: RouteVoiceError } | { updates: Record<string, unknown>; voice: Voice } | null {
-  if (!("voiceConfig" in body)) return null;
-  const conflict = conflictingFields(body, LEGACY_OUTBOUND_VOICE_FIELDS);
+  if (!("voiceConfig" in rawBody)) return null;
+  const conflict = conflictingFields(rawBody, LEGACY_OUTBOUND_VOICE_FIELDS);
   if (conflict.length) return { error: { status: 400, body: { error: "voice_config_conflict", fields: conflict } } };
+  // #666: the browser names the voice by its SLUG; the outbound columns store
+  // the OpenAI voice name (as the list sent before). The stored name itself
+  // (an old tab) is taken for one release; anything else → 400.
+  let body = rawBody;
+  const wire = (rawBody.voiceConfig as { voiceId?: unknown } | null)?.voiceId;
+  if (typeof wire === "string") {
+    const stored = outboundVoiceFromWire(wire);
+    if (stored === null) return { error: { status: 400, body: { error: "invalid_voice_config", fields: ["voice.voiceId: unknown voice"] } } };
+    body = { ...rawBody, voiceConfig: { ...(rawBody.voiceConfig as Record<string, unknown>), voiceId: stored } };
+  }
   const current = currentOutboundVoice(row.voiceConfig, row);
   const plan = planVoiceWrite(current, body.voiceConfig, isAdmin);
   if (!plan.ok) return { error: { status: plan.status, body: { error: plan.error, fields: plan.fields } } };

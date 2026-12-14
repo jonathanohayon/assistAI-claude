@@ -17,7 +17,7 @@ import type { Page } from "playwright-core";
 
 import { receptionistListenRate } from "../../../lib/voice/choice-load";
 import { engineVoices } from "../../../lib/voice/catalogue";
-import { RECOMMENDED_VOICE_IDS } from "../../../lib/voice/public";
+import { RECOMMENDED_VOICE_IDS } from "../../../lib/voice/stored-defaults";
 import { VOICE_SAMPLE_VERSION } from "../../../lib/voice/samples";
 import { currentInboundVoice } from "../../../lib/voice/store";
 

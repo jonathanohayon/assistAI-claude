@@ -3,8 +3,8 @@
 // catalogue id, and the one summary the « Voix » tile AND the status card
 // show. Tenant code only (it reads the legacy voice table, lib/voice/public.ts):
 // never imported by a vox or public page.
-import { VOICE_GENDER, VOICE_IDS, type VoiceGender } from "./public";
-import { voiceLabel } from "./voice-label";
+import { VOICE_GENDER, VOICE_IDS, VOICE_SLUG_GENDER, type VoiceGender } from "./public";
+import { catalogueIdOfSlug, voiceLabel, voiceSlug } from "./voice-label";
 
 type T = (key: string, values?: Record<string, string | number>) => string;
 
@@ -20,15 +20,15 @@ export function legacyVoiceCatalogueId(name: string): string | null {
   return i < 0 ? null : `voice-${101 + i}`;
 }
 
-/** Our catalogue id for a stored voice: a catalogue id as is, a legacy voice mapped; else null. */
+/** Our catalogue id for a voice: a catalogue id as is, a slug (what a browser holds, #666) or a legacy voice mapped; else null. */
 export function voiceCatalogueId(id: string): string | null {
   if (/^voice-\d+$/.test(id)) return id;
-  return legacyVoiceCatalogueId(id);
+  return catalogueIdOfSlug(id) ?? legacyVoiceCatalogueId(id);
 }
 
-/** « Liat · féminine » for a stored voice or one of our ids; the gender defaults to the legacy voice table (none for our ids). */
+/** « Liat · féminine » for a voice (a slug, a stored voice or one of our ids); the gender defaults to the first block's table (none for the other engines' ids). */
 export function storedVoiceLabel(t: T, id: string, gender: VoiceGender | undefined, rtl: boolean): string {
-  return voiceLabel(t, voiceCatalogueId(id), gender ?? VOICE_GENDER[id] ?? "other", rtl);
+  return voiceLabel(t, voiceCatalogueId(id), gender ?? VOICE_SLUG_GENDER[id] ?? VOICE_GENDER[id] ?? "other", rtl);
 }
 
 type ChoiceLike = { current: string | null; options: readonly { id: string; gender: VoiceGender }[] };
@@ -42,7 +42,8 @@ type ChoiceLike = { current: string | null; options: readonly { id: string; gend
  */
 export function receptionVoiceSummary(t: T, rtl: boolean, choice: ChoiceLike | null | undefined, voiceId: string): string {
   if (choice) {
-    const id = choice.options.some((o) => o.id === voiceId) ? voiceId : choice.current;
+    // voiceId: the voice on screen (a slug; an id or a stored name from an older caller).
+    const id = choice.options.find((o) => o.id === voiceId || voiceSlug(o.id) === voiceId)?.id ?? choice.current;
     const chosen = choice.options.find((o) => o.id === id);
     if (chosen) return voiceLabel(t, chosen.id, chosen.gender, rtl);
   }

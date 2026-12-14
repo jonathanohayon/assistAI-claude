@@ -10,12 +10,19 @@ import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { VOICE_CATALOGUE } from "../../lib/voice/catalogue";
+import { voicesFor } from "../../lib/realtime";
+import { catalogueIdFor, VOICE_CATALOGUE } from "../../lib/voice/catalogue";
+import { DEFAULT_VOICE_SLUG, RECOMMENDED_VOICE_SLUGS, VOICE_SLUG_GENDER, VOICE_SLUGS } from "../../lib/voice/public";
+import { inboundVoiceConfigUpdates, outboundVoiceConfigUpdates } from "../../lib/voice/route-writes";
+import { DEFAULT_VOICE_ID, RECOMMENDED_VOICE_IDS } from "../../lib/voice/stored-defaults";
 import { UNNAMED_SLUG, voiceSlug } from "../../lib/voice/voice-label";
 import {
+  browserOutboundAgent,
+  browserVoice,
   byDisplayOrder,
   catalogueIdForSlug,
   catalogueIdOfStored,
+  outboundVoiceFromWire,
   sampleStoreKeyForSlug,
   slugForSampleKey,
   slugForVoice,
@@ -79,11 +86,57 @@ assert.equal(slugForSampleKey("voice-309"), "ella");
 }
 // Server-only: no page or client module imports the mapping (it reads the catalogue's supplier names).
 {
-  const users = execSync(`git grep -lE 'from "(@/lib/voice|\\.)/voice-slugs"' -- components 'app/**/*.tsx' lib/connectors/client || true`, { cwd: path.resolve(__dirname, "..", "..") }).toString().trim();
-  assert.equal(users, "", `no client import of lib/voice/voice-slugs.ts (${users})`);
+  const users = execSync(`git grep -lE 'from "(@/lib/voice|\\.)/voice-slugs"' -- components app lib/connectors/client lib/outbound-agents lib/use-voice-label.ts || true`, { cwd: path.resolve(__dirname, "..", "..") }).toString().trim();
+  // Server pages (RSC) may import it; a "use client" module never does.
+  const clientUsers = users.split("\n").filter((f) => f && (f.startsWith("components/") || f.startsWith("lib/connectors/client") || /^\s*["']use client["']/.test(readFileSync(path.resolve(__dirname, "..", "..", f), "utf8"))));
+  assert.deepEqual(clientUsers, [], `no client import of lib/voice/voice-slugs.ts (${clientUsers.join(", ")})`);
   // Presence control: the same grep sees the server's own imports.
   const server = execSync(`git grep -lE 'from "(@/lib/voice|\\.)/voice-slugs"' -- lib/voice || true`, { cwd: path.resolve(__dirname, "..", "..") }).toString();
   assert.match(server, /lib\/voice\/connector-voice-save\.ts/, "the grep sees a real import");
+}
+
+// The browser's constants (lib/voice/public.ts) = the stored ones (server-only), by slug.
+assert.equal(DEFAULT_VOICE_SLUG, slugForVoice(DEFAULT_VOICE_ID));
+assert.deepEqual([...RECOMMENDED_VOICE_SLUGS], RECOMMENDED_VOICE_IDS.map((n) => slugForVoice(n)));
+assert.deepEqual([...VOICE_SLUGS], VOICE_CATALOGUE.filter((v) => v.engine === "openai").map((v) => voiceSlug(v.id)));
+for (const v of VOICE_CATALOGUE.filter((x) => x.engine === "openai")) assert.equal(VOICE_SLUG_GENDER[voiceSlug(v.id)], v.gender, v.id);
+
+// What a browser gets: the served voice and the outbound agent's voice by slug; nothing else changes.
+assert.deepEqual(browserVoice({ voiceId: "coral", style: "warm" }), { voiceId: "dana", style: "warm" });
+assert.deepEqual(browserVoice({ voiceId: "voice-216" }), { voiceId: "alma" });
+assert.deepEqual(browserOutboundAgent({ id: "a", voice: "cedar", voiceConfig: { voiceId: "cedar" } }), { id: "a", voice: "noam", voiceConfig: { voiceId: "noam" } });
+
+// Outbound: a slug → the stored OpenAI name; the name itself (an old tab) as is; anything else → null (400).
+assert.equal(outboundVoiceFromWire("noam"), "cedar");
+assert.equal(outboundVoiceFromWire("cedar"), "cedar");
+assert.equal(outboundVoiceFromWire("ella"), null, "another engine's voice: the outbound columns hold OpenAI voices only");
+assert.equal(outboundVoiceFromWire("nobody"), null);
+
+// THE SAVE PATHS (pure, the routes' own functions): a slug writes the same bytes as what the browser sent before.
+{
+  type Engine = "openai" | "gemini" | "xai";
+  const inRow = (engine: Engine | null, voice = "marin") => ({ voice, model: "gpt-realtime-2", speed: 1, realtimeProvider: engine, voiceProfile: null, noiseReductionLevel: 8, voiceConfig: null });
+  const inbound = (engine: Engine | null, voiceConfig: unknown) => inboundVoiceConfigUpdates({ voiceConfig }, inRow(engine), false, voicesFor);
+  const same = (a: unknown, b: unknown, what: string) => assert.equal(JSON.stringify(a), JSON.stringify(b), what);
+  for (const engine of ["openai", "gemini", "xai", null] as const) {
+    // A pick of another voice: before, the browser sent our id; now its slug.
+    const id = engine === "gemini" ? catalogueIdFor("gemini", "Aoede")! : engine === "xai" ? catalogueIdFor("xai", "rex")! : "voice-102";
+    same(inbound(engine, { voiceId: voiceSlug(id) }), inbound(engine, { voiceId: id }), `${engine}: a picked slug == its id (same updates)`);
+    // The stored voice re-sent: before, the browser sent the stored name; now its slug.
+    same(inbound(engine, { voiceId: "liat" }), inbound(engine, { voiceId: "marin" }), `${engine}: the stored voice's slug == the stored name`);
+    const unknown = inbound(engine, { voiceId: "nobody" });
+    assert.ok(unknown && "error" in unknown && unknown.error.status === 400, `${engine}: an unknown slug → 400 (${JSON.stringify(unknown)})`);
+  }
+  const outRow = { voice: "marin", personality: null, noiseReductionLevel: 8, voiceConfig: null };
+  const outbound = (voiceConfig: unknown) => outboundVoiceConfigUpdates({ voiceConfig }, outRow, false);
+  same(outbound({ voiceId: "noam" }), outbound({ voiceId: "cedar" }), "outbound: a slug == the OpenAI name the list sent before");
+  const ok = outbound({ voiceId: "noam" });
+  assert.ok(ok && "updates" in ok && ok.updates.voice === "cedar", "outbound: the column holds the OpenAI name, as before");
+  for (const bad of ["nobody", "ella"]) {
+    const r = outbound({ voiceId: bad });
+    assert.ok(r && "error" in r && r.error.status === 400 && r.error.body.error === "invalid_voice_config", `outbound ${bad} → 400`);
+  }
+  assert.ok(outbound({ noiseReduction: 5 }) && "updates" in outbound({ noiseReduction: 5 })!, "outbound: no voiceId → untouched path");
 }
 
 console.log("ALL VOICE-SLUGS TESTS PASSED");

@@ -49,8 +49,8 @@ for (const l of ["fr", "en", "he"]) assert.ok(JSON.parse(read(`messages/${l}.jso
 {
   const tones = brick.slice(brick.indexOf("const GENDER_TONE"), brick.indexOf("} as const;", brick.indexOf("const GENDER_TONE")));
   assert.doesNotMatch(tones, /from-|to-|gradient/, "no gradient between the gender colours");
-  // Each card's tint follows its gender (by name today, by the server's gender in choice mode).
-  assert.match(brick, /gender: VOICE_GENDER\[v\] === "m" \? "m" : "f"/);
+  // Each card's tint follows its gender (by slug in the list, #666; by the server's gender in choice mode).
+  assert.match(brick, /gender: genderOf\(v\)/);
   assert.match(brick, /const tone = GENDER_TONE\[v\.gender\];/);
   // The gender words stay on every card (never colour alone): the second line.
   assert.match(brick, /\{v\.sub\}<\/span>/);

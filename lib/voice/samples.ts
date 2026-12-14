@@ -6,12 +6,11 @@
 // neutral voice names already used by the contract, styles and languages
 // are ours.
 
-// TENANT-SAFE: imports only lib/voice/public.ts (no supplier words; a test
-// greps this file). The style-tuned rendering is server-only
-// (lib/voice/samples-store.ts).
+// No supplier word in this file (a test greps it); the stored voice keys
+// (the engines' voice names) come from lib/voice/stored-defaults.ts. Imported by server
+// code only. The style-tuned rendering is server-only (lib/voice/samples-store.ts).
 
 import {
-  RECOMMENDED_VOICE_IDS,
   SAMPLE_LANGUAGES,
   STYLE_SELECTOR_TENANT_VISIBLE,
   VOICE_STYLES,
@@ -19,6 +18,7 @@ import {
   type VoiceStyle,
 } from "@/lib/voice/public";
 import { legacyVoiceCatalogueId } from "@/lib/voice/reception-voice-label";
+import { RECOMMENDED_VOICE_IDS } from "@/lib/voice/stored-defaults";
 import { voiceSlug } from "@/lib/voice/voice-label";
 
 export { RECOMMENDED_VOICE_IDS, SAMPLE_LANGUAGES, type SampleLanguage };

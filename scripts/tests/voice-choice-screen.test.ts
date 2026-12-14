@@ -41,8 +41,9 @@ const choice: ServedVoiceChoice = {
 
 // 2. Selection: the unsaved pick if it is one of ours, else what the calls use now
 {
-  assert.equal(selectedChoice(choice, "marin"), "voice-205", "the served name → the server's current");
-  assert.equal(selectedChoice(choice, "voice-202"), "voice-202");
+  // The screen holds a voice by its slug (#666): voice-202 = « daniel »; the served voice's slug off the list → the server's current.
+  assert.equal(selectedChoice(choice, "liat"), "voice-205", "the served voice → the server's current");
+  assert.equal(selectedChoice(choice, "daniel"), "voice-202");
   assert.equal(selectedChoice({ ...choice, current: null }, "marin"), null);
 }
 

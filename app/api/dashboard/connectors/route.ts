@@ -5,7 +5,6 @@ import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { loadConnectorsPage } from "@/lib/connectors/page";
 import { connectorsWriteGate, jsonBody, respond } from "@/lib/connectors/route-gate";
 import { parseConnectorCreate } from "@/lib/connectors/validate";
-import { withWireVoiceId } from "@/lib/voice/voice-slugs";
 import { createConnector } from "@/lib/connectors/write";
 import { siteOnlyRefusal } from "@/lib/api/site-guard";
 
@@ -47,8 +46,5 @@ export async function POST(req: NextRequest) {
   if (siteRefusal) return siteRefusal;
   const parsed = parseConnectorCreate(await jsonBody(req));
   if (!parsed.ok) return NextResponse.json({ error: parsed.error, fields: parsed.fields }, { status: 400 });
-  // voiceConfig.voiceId arrives as the voice's SLUG (issue #666): our catalogue id from here on
-  // (lib/voice/voice-slugs.ts; our id itself still taken for one release; an unknown slug stays as
-  // sent and is refused like an unknown id, 400 invalid_voice_config).
-  return respond(await createConnector(gate.actor, { ...parsed.value, ...(parsed.value.voiceConfig ? { voiceConfig: withWireVoiceId(parsed.value.voiceConfig) } : {}) }));
+  return respond(await createConnector(gate.actor, parsed.value));
 }

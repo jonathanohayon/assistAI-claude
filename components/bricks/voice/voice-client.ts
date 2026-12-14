@@ -22,24 +22,27 @@ export type ClientVoice = Omit<Voice, "engine" | "advanced"> & {
     Pick<Voice["advanced"], "speed" | "minInterruptionMs" | "idleHangupSec" | "maxDurationMin">;
 };
 
-// Voices and styles: the tenant-safe public subset of the contract.
+// Voices and styles: the tenant-safe public subset of the contract. A voice
+// is known here by its name SLUG (« liat », issue #666): the stored forms
+// (supplier voice names) never reach the browser; the server maps a slug back
+// (lib/voice/voice-slugs.ts).
 export {
-  RECOMMENDED_VOICE_IDS,
+  RECOMMENDED_VOICE_SLUGS,
   STYLE_SELECTOR_TENANT_VISIBLE,
-  VOICE_GENDER,
-  VOICE_IDS,
+  VOICE_SLUG_GENDER,
+  VOICE_SLUGS,
   VOICE_STYLES,
   type VoiceGender,
 } from "@/lib/voice/public";
-import { VOICE_PACES, VOICE_STYLES } from "@/lib/voice/public";
+import { DEFAULT_VOICE_SLUG, VOICE_PACES, VOICE_STYLES } from "@/lib/voice/public";
 
 // The 5 paces (V9a), from the one tenant-safe source.
 export { VOICE_PACES } from "@/lib/voice/public";
 
-/** Tenant-visible defaults (= today's behaviour). */
+/** Tenant-visible defaults (= today's behaviour; the default voice by its slug). */
 export const CLIENT_DEFAULT_VOICE: ClientVoice = {
   version: 1,
-  voiceId: "marin",
+  voiceId: DEFAULT_VOICE_SLUG,
   style: "warm",
   pace: "normal",
   patience: 3,

@@ -6,26 +6,25 @@
 //
 //   - outward: slugForVoice(stored) — a stored voice (our catalogue id, or a
 //     supplier voice name a legacy column / an engine voice holds) → its slug;
-//   - inward:  voiceIdFromWire(wire, stored) — what a save / a test / a sample
+//   - inward:  voiceIdFromWire(wire, stored?) — what a save / a test / a sample
 //     URL received → what the server code took before #666: a known slug →
-//     its catalogue id, or the STORED value itself when the slug names the
-//     stored voice (the stored bytes keep their form); anything else is
+//     its catalogue id; with `stored` (the receptionist's save, whose picker
+//     sent the stored voice back unchanged), the STORED value itself when the
+//     slug names it (the stored bytes keep their form); anything else is
 //     returned unchanged, so the server's own checks refuse an unknown value
-//     exactly as they refused an unknown id (400).
+//     exactly as they refused an unknown id (400). The outbound agents' save
+//     maps a slug to the OpenAI name their list sent (outboundVoiceFromWire).
 //
 // COMPATIBILITY (one release, issue #666): a wire value that is not a slug
 // (an old open tab sending our id or a stored voice name) is still taken as
 // before. Remove that path (and say so in #666) once the release is out.
 import { catalogueIdFor, catalogueVoice } from "./catalogue";
-import { VOICE_DISPLAY_NAMES } from "./display-names";
 import { legacyVoiceCatalogueId } from "./reception-voice-label";
-import { UNNAMED_SLUG, voiceDisplayRank, voiceName, voiceSlug } from "./voice-label";
-
-const BY_SLUG: ReadonlyMap<string, string> = new Map(Object.keys(VOICE_DISPLAY_NAMES).map((id) => [voiceSlug(id), id]));
+import { catalogueIdOfSlug, UNNAMED_SLUG, voiceDisplayRank, voiceName, voiceSlug } from "./voice-label";
 
 /** Our catalogue id of a slug, or null (not a slug of ours). */
 export function catalogueIdForSlug(slug: unknown): string | null {
-  return typeof slug === "string" ? (BY_SLUG.get(slug) ?? null) : null;
+  return typeof slug === "string" ? catalogueIdOfSlug(slug) : null;
 }
 
 /** Our catalogue id of a STORED voice: a catalogue id, or a supplier voice name of any engine; else null. */
@@ -86,4 +85,30 @@ export function sampleStoreKeyForSlug(slug: string): string | null {
 export function slugForSampleKey(key: string): string | null {
   const id = catalogueIdOfStored(key);
   return id ? voiceSlug(id) : null;
+}
+
+/**
+ * The OUTBOUND agents' stored form (the legacy `voice` column: an OpenAI voice
+ * name) of what the browser sent: a slug of the first block → that name; the
+ * stored name itself (an old tab, one release) → unchanged; anything else →
+ * null (the routes answer 400 invalid_voice_config).
+ */
+export function outboundVoiceFromWire(wire: string): string | null {
+  const id = catalogueIdForSlug(wire);
+  const v = id ? catalogueVoice(id) : null;
+  if (v) return v.engine === "openai" ? v.name : null;
+  return legacyVoiceCatalogueId(wire) ? wire : null;
+}
+
+/** A served voice (the brick's ClientVoice) as a browser gets it: voiceId as its slug. Other keys untouched. */
+export function browserVoice<T>(served: T): T {
+  if (!served || typeof served !== "object") return served;
+  const v = (served as Record<string, unknown>).voiceId;
+  return typeof v === "string" ? ({ ...(served as Record<string, unknown>), voiceId: slugForVoice(v) ?? v } as T) : served;
+}
+
+/** An outbound agent as a browser gets it: the legacy `voice` column and voiceConfig.voiceId as slugs. */
+export function browserOutboundAgent<T extends { voice?: unknown; voiceConfig?: unknown }>(agent: T): T {
+  const voice = typeof agent.voice === "string" ? (slugForVoice(agent.voice) ?? agent.voice) : agent.voice;
+  return { ...agent, voice, ...("voiceConfig" in agent ? { voiceConfig: browserVoice(agent.voiceConfig) } : {}) };
 }

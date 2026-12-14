@@ -2566,19 +2566,19 @@
       "min": "min"
     },
     "desc": {
-      "marin": "Souriante, posée",
-      "cedar": "Grave, apaisante",
-      "coral": "Chaude et douce",
-      "ballad": "Posée et grave",
-      "sage": "Calme, conseil",
-      "ash": "Calme, réfléchie",
-      "shimmer": "Douce, lumineuse",
-      "nova": "Vive, lumineuse",
-      "verse": "Énergique, nette",
-      "alloy": "Neutre et pro",
-      "echo": "Pro et neutre",
-      "fable": "Conteuse",
-      "onyx": "Grave et ferme"
+      "liat": "Souriante, posée",
+      "noam": "Grave, apaisante",
+      "dana": "Chaude et douce",
+      "adam": "Posée et grave",
+      "shani": "Calme, conseil",
+      "david": "Calme, réfléchie",
+      "gali": "Douce, lumineuse",
+      "judith": "Vive, lumineuse",
+      "hugo": "Énergique, nette",
+      "louis": "Neutre et pro",
+      "paul": "Pro et neutre",
+      "tom": "Conteuse",
+      "eli": "Grave et ferme"
     },
     "voiceDesc": {
       "voice-101": "Souriante, posée",
