@@ -708,6 +708,9 @@ async function main() {
     assert.match(card, /border-radius: var\(--vx-radius-card\);/);
     assert.match(card, /box-shadow: var\(--vx-shadow-card\);/);
     assert.doesNotMatch(card, /border(?!-radius)/, "no border");
+    // the step 1 address specimen: a rounded field inside the rounded card (VP 14/12), never a square box
+    assert.match(ruleOf(rules, ".vx-hsteps__in .vx-specimen-field"), /border-radius: var\(--vx-radius-field\);/, "the address specimen takes the field radius");
+    assert.equal(TOKENS["--vx-radius-field"], "14px");
     const k = ruleOf(rules, ".vx-hsteps__k");
     assert.match(k, /border-radius: var\(--vx-radius-dot\);/, "round");
     assert.match(k, /background: var\(--vx-accent\);/);

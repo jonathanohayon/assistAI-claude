@@ -4358,6 +4358,10 @@
     font-family: var(--vx-font-mono);
     font-size: var(--vx-text-data);
   }
+  /* the address specimen inside a rounded step card: the field radius (VP 14/12) */
+  .vx-hsteps__in .vx-specimen-field {
+    border-radius: var(--vx-radius-field);
+  }
   @media (min-width: 56.25rem) {
     .vx-hsteps {
       grid-template-columns: repeat(3, minmax(0, 1fr));
