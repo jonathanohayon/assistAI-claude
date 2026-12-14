@@ -13,10 +13,10 @@
 //   - The VP line under it, always visible; the price from the server's
 //     `cost` (the shared formatter), never a typed figure.
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 
-import { engineCostLabel, type GptLiveBanner } from "@/app/admin/engine-override/engine-ui";
-import { GPT_LIVE_ADMIN_LINE, GPT_LIVE_ANCHOR, GPT_LIVE_COPY } from "@/lib/gpt-live-copy";
+import type { GptLiveBanner } from "@/app/admin/engine-override/engine-ui";
+import { GPT_LIVE_ADMIN_LINE, GPT_LIVE_ANCHOR, GPT_LIVE_COPY, gptLivePriceLabel } from "@/lib/gpt-live-copy";
 
 type SaveError = keyof Omit<typeof GPT_LIVE_COPY.saveError, "generic"> | { status: number };
 
@@ -62,8 +62,17 @@ export function GptLiveSwitch({
   const [error, setError] = useState<string | null>(initialError);
   const [isPending, startTransition] = useTransition();
   const disabled = isPending || (!state.servable && !state.on);
-  const price = engineCostLabel(state.cost, "fr", "compact");
+  const price = gptLivePriceLabel(state.cost, "fr");
   const reasonId = `${GPT_LIVE_ANCHOR}-reason`;
+  // The reception block's pointer links to #gpt-live: once the switch EXISTS (its state can arrive after the
+  // panel mounted), open its panel and bring it into view. Once per mount.
+  useEffect(() => {
+    if (window.location.hash !== `#${GPT_LIVE_ANCHOR}`) return;
+    const el = document.getElementById(GPT_LIVE_ANCHOR);
+    const panel = el?.closest("details");
+    if (panel) panel.open = true;
+    el?.scrollIntoView({ block: "center" });
+  }, []);
 
   const toggle = () => {
     setError(null);
@@ -89,11 +98,9 @@ export function GptLiveSwitch({
           className="h-4 w-4 shrink-0"
         />
         <span className="min-w-0 font-medium">{GPT_LIVE_COPY.switchLabel}</span>
-        {price !== null && (
-          <span data-gpt-live-price className="min-w-0 text-[#475569]">
-            · {price} {GPT_LIVE_COPY.priceSuffix}
-          </span>
-        )}
+        <span data-gpt-live-price className="min-w-0 text-[#475569]">
+          · {price}
+        </span>
       </label>
       {!state.servable && state.reason && (
         <p id={reasonId} data-gpt-live-reason className="mt-1 font-semibold text-[#b45309]">

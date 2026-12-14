@@ -30,7 +30,7 @@ import type { ClientVoice } from "./voice-client";
 import { ADMIN_ENGINE_OPTIONS, engineOptionOf, engineOptionPatch } from "./voice-admin";
 import { PRICES_NOTE, anyCostKey, engineCostLabel, withCostLabel, type AdminLocale, type EngineCost } from "@/lib/admin-engine-cost";
 import { ENGINE_SHORT_NAME, loadReceptionEngineCosts, loadReceptionGptLive } from "./reception-engine-costs";
-import { GPT_LIVE_ANCHOR, GPT_LIVE_COPY, type GptLiveBanner } from "@/lib/gpt-live-copy";
+import { GPT_LIVE_ANCHOR, GPT_LIVE_COPY, gptLivePriceLabel, gptLiveUnderSelect, type GptLiveBanner } from "@/lib/gpt-live-copy";
 import { generateAllSamples, type GenerateProgress, type GenerateResponse } from "./generate-samples";
 import { getSamples, loadSamples, subscribeSamples } from "./voice-samples-store";
 import { ANY_MODEL, DEFAULT_ENGINE_LANGUAGES } from "@/lib/engine-languages";
@@ -54,8 +54,11 @@ export function VoiceAdminFields({
   asUserId = null,
   engineCosts: givenCosts,
   gptLive: givenGptLive,
+  savedValue,
   fetchFn,
 }: {
+  /** #671: the voice as last SAVED (VoiceBrick `savedValue`): the GPT-Live state is re-read after each save. */
+  savedValue?: ClientVoice;
   /**
    * #671: the viewed account's GPT-Live state (switched on the account page).
    * Given (tests / captures) → used as is; else fetched HERE for `asUserId`
@@ -111,12 +114,15 @@ export function VoiceAdminFields({
     return () => {
       live = false;
     };
-  }, [givenGptLive, asUserId, fetchFn]);
+    // savedValue: a new object after each save → re-read (the save may have left GPT-Live).
+  }, [givenGptLive, asUserId, fetchFn, savedValue]);
   const gptLive = givenGptLive !== undefined ? givenGptLive : fetchedLive;
   const a = value.advanced;
   const option = engineOptionOf(value);
-  // #671: the option as served when this form opened; a change on a GPT-Live account = leaving it on save.
+  // #671: the SAVED option (the last save, else the one the form opened with); the select differing = leaving GPT-Live on save.
   const [openedOption] = useState(option);
+  const savedOption = savedValue ? engineOptionOf(savedValue as Voice) : openedOption;
+  const liveLine = gptLiveUnderSelect({ gptLive, asUserId, option, savedOption });
   const costOf = (id: string) => (Object.prototype.hasOwnProperty.call(engineCosts, id) ? { cost: engineCosts[id] } : {});
   const engineOptions = [
     ...ADMIN_ENGINE_OPTIONS.map((o) => ({ id: o.id, label: tE.has(OPTION_KEY[o.id]) ? tE(OPTION_KEY[o.id]) : o.label, ...costOf(o.id) })),
@@ -158,7 +164,7 @@ export function VoiceAdminFields({
             <li key="openai-live" data-engine-price="openai-live" className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
               <span className="min-w-0 font-medium">{GPT_LIVE_COPY.name}</span>
               <span className="min-w-0 text-[#475569]">
-                {engineCostLabel(gptLive.cost, costLocale, "compact")} {GPT_LIVE_COPY.priceSuffix}
+                {gptLivePriceLabel(gptLive.cost, costLocale)}
               </span>
             </li>
           )}
@@ -180,16 +186,16 @@ export function VoiceAdminFields({
       )}
       {/* #671: ONE GPT-Live line, admin only: off → the pointer to the account page's switch; on → the notice;
           on + the select changed → leaving it on save, said at that moment (polite live region). */}
-      {gptLive && asUserId && (
+      {liveLine && asUserId && (
         <p data-gpt-live-under-select aria-live="polite" className="-mt-2 text-xs text-[#475569]">
-          {!gptLive.on ? (
+          {liveLine === "pointer" ? (
             <>
               {GPT_LIVE_COPY.pointer}{" "}
               <Link href={`/admin/users/${encodeURIComponent(asUserId)}#${GPT_LIVE_ANCHOR}`} className="font-semibold text-[#0e7490] underline underline-offset-2">
                 {GPT_LIVE_COPY.pointerLink}
               </Link>
             </>
-          ) : option !== openedOption ? (
+          ) : liveLine === "leaving" ? (
             <span data-gpt-live-leaving className="font-semibold text-[#b45309]">
               {GPT_LIVE_COPY.leaving}
             </span>

@@ -26,7 +26,7 @@ import { VoiceAdminFields } from "../../components/bricks/voice/VoiceAdminFields
 import { VoiceBrick } from "../../components/bricks/voice/VoiceBrick";
 import { receptionGptLive } from "../../components/bricks/voice/reception-engine-costs";
 import { hydrateVoice } from "../../components/bricks/voice/voice-ui";
-import { GPT_LIVE_ADMIN_LINE, GPT_LIVE_COPY, type GptLiveBanner } from "../../lib/gpt-live-copy";
+import { GPT_LIVE_ADMIN_LINE, GPT_LIVE_COPY, gptLivePriceLabel, gptLiveUnderSelect, type GptLiveBanner } from "../../lib/gpt-live-copy";
 import { tenantVoiceChoice } from "../../lib/voice/choice";
 import { DEFAULT_VOICE } from "../../lib/voice/contract";
 
@@ -110,6 +110,12 @@ const block = (gptLive: GptLiveBanner | null, value = DEFAULT_VOICE, asUserId: s
       h(Intl_, { locale: "fr", messages: messagesFor("fr"), timeZone: "UTC" }, h(VoiceAdminFields, { value, onPatch() {}, primaryLanguage: "fr", asUserId, engineCosts: costs, gptLive })),
     ),
   );
+const blockSaved = (gptLive: GptLiveBanner | null, value: typeof DEFAULT_VOICE, savedValue: typeof DEFAULT_VOICE) =>
+  unescape(
+    renderToStaticMarkup(
+      h(Intl_, { locale: "fr", messages: messagesFor("fr"), timeZone: "UTC" }, h(VoiceAdminFields, { value, savedValue, onPatch() {}, primaryLanguage: "fr", asUserId: "u1", engineCosts: costs, gptLive })),
+    ),
+  );
 const under = (html: string) => {
   const i = html.indexOf("data-gpt-live-under-select");
   return i < 0 ? "" : html.slice(i, html.indexOf("</p>", i));
@@ -128,13 +134,50 @@ const under = (html: string) => {
   ok("under the select: off → pointer (link to #gpt-live); on → notice; one line; nothing without a state / an account");
 }
 {
-  // The leaving line: the select changed AFTER the form opened. A client state change can't be driven in a static
-  // render, so the rule is pinned on its inputs: the opened option vs the current one (the source holds the comparison).
-  const src = read("components/bricks/voice/VoiceAdminFields.tsx");
-  assert.match(src, /const \[openedOption\] = useState\(option\)/);
-  assert.match(src, /option !== openedOption \? \(\s*<span data-gpt-live-leaving/);
-  assert.ok(GPT_LIVE_COPY.leaving.includes("quitte GPT-Live"));
-  ok("leaving line: shown when the select differs from the option the form opened with (on accounts on GPT-Live)");
+  // The ONE line, as a pure decision: every input combination (+ the mutants it rules out).
+  const st = (on: boolean): GptLiveBanner => ({ ...ON, on });
+  const cases: Array<[GptLiveBanner | null, string | null, string, string, ReturnType<typeof gptLiveUnderSelect>]> = [
+    [null, "u1", "gemini", "gemini", null],
+    [st(true), null, "gemini", "xai", null],
+    [st(true), "", "gemini", "xai", null],
+    [st(false), "u1", "openai-default", "openai-default", "pointer"],
+    [st(false), "u1", "gemini", "openai-default", "pointer"], // off: never « leaving », whatever the select
+    [st(true), "u1", "openai-default", "openai-default", "notice"],
+    [st(true), "u1", "gemini", "openai-default", "leaving"],
+    [st(true), "u1", "openai-2.1", "openai-default", "leaving"],
+  ];
+  for (const [gptLive, asUserId, option, savedOption, want] of cases)
+    assert.equal(gptLiveUnderSelect({ gptLive, asUserId, option, savedOption }), want, JSON.stringify({ on: gptLive?.on, asUserId, option, savedOption }));
+  // After a save that LEFT GPT-Live: the state is re-read as off and the saved option is the new one → the pointer.
+  assert.equal(gptLiveUnderSelect({ gptLive: st(false), asUserId: "u1", option: "gemini", savedOption: "gemini" }), "pointer");
+  // …then picking back the old option: still off → the pointer, never « Les appels utilisent GPT-Live ».
+  assert.equal(gptLiveUnderSelect({ gptLive: st(false), asUserId: "u1", option: "openai-default", savedOption: "gemini" }), "pointer");
+  ok("under-select decision: every combination; after a save that left GPT-Live → the pointer, never a stale « leaving » / notice");
+
+  // The render follows it, driven by the SAVED voice (VoiceBrick savedValue): the select ≠ the saved engine → « leaving ».
+  const gemini = { ...DEFAULT_VOICE, engine: "gemini" as const, advanced: { ...DEFAULT_VOICE.advanced, model: null } };
+  const leaving = under(blockSaved(ON, gemini, DEFAULT_VOICE));
+  assert.ok(leaving.includes(GPT_LIVE_COPY.leaving), "on + the select changed since the save → leaving");
+  assert.ok(!leaving.includes(GPT_LIVE_COPY.notice) && !leaving.includes(GPT_LIVE_COPY.pointer), "one line");
+  assert.ok(under(blockSaved(ON, gemini, gemini)).includes(GPT_LIVE_COPY.notice), "saved = shown → the notice");
+  assert.ok(under(blockSaved(OFF, gemini, gemini)).includes(GPT_LIVE_COPY.pointer), "after the save left it (state off) → the pointer");
+  // The effect re-reads the state on every save (savedValue in its deps).
+  assert.match(read("components/bricks/voice/VoiceAdminFields.tsx"), /\[givenGptLive, asUserId, fetchFn, savedValue\]/);
+  assert.match(read("app/[locale]/dashboard/config-form.tsx"), /savedValue=\{voiceBase\}/);
+  ok("render: leaving / notice / pointer from the SAVED voice; the state re-read after each save");
+}
+{
+  assert.equal(gptLivePriceLabel({ usdPerMinute: 0.05, source: "code", kind: "published" }).replace(/\s+/g, " "), `${PRICE} ${GPT_LIVE_COPY.priceSuffix}`);
+  for (const bad of [null, undefined, { usdPerMinute: -1, source: "code", kind: "published" }, { source: "x" }]) assert.equal(gptLivePriceLabel(bad), "prix inconnu", JSON.stringify(bad));
+  assert.ok(text(sw({ ...ON, cost: null })).includes("· prix inconnu"));
+  assert.ok(!text(sw({ ...ON, cost: null })).includes(GPT_LIVE_COPY.priceSuffix), "switch: « prix inconnu » ALONE");
+  const row = (() => {
+    const html = block({ ...ON, cost: null });
+    const i = html.indexOf('data-engine-price="openai-live"');
+    return text(html.slice(i, html.indexOf("</li>", i)));
+  })();
+  assert.ok(row.includes("prix inconnu") && !row.includes(GPT_LIVE_COPY.priceSuffix), "compact row: « prix inconnu » ALONE");
+  ok("price: figure + « + modèle de fond à part »; unknown → « prix inconnu » alone (switch and row)");
 }
 {
   const html = block(ON);
@@ -180,7 +223,6 @@ const under = (html: string) => {
   for (const d of ["app", "components", "lib"]) walk(join(ROOT, d));
   assert.deepEqual(importers.sort(), [
     "app/admin/engine-override/engine-ui.ts",
-    "app/admin/users/[userId]/EngineOverrideLine.tsx",
     "app/admin/users/[userId]/GptLiveSwitch.tsx",
     "components/bricks/voice/VoiceAdminFields.tsx",
     "components/bricks/voice/reception-engine-costs.ts",

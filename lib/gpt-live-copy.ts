@@ -1,8 +1,11 @@
-// #671 OpenAI GPT-Live: the ADMIN screens' copy (VP 15/12). Browser-safe (no
-// import): the account page's switch and the reception « Moteur vocal »
-// block read it; lib/gpt-live.ts re-exports the line for the server.
+// #671 OpenAI GPT-Live: the ADMIN screens' copy and their two pure display
+// rules (VP 15/12). Browser-safe (imports only the shared cost formatter):
+// the account page's switch and the reception « Moteur vocal » block read it;
+// lib/gpt-live.ts re-exports the line for the server.
 // ADMIN SCREENS ONLY: no tenant page imports this file
 // (scripts/tests/gpt-live-ui.test.ts). No supplier voice name anywhere.
+
+import { costKind, engineCostLabel, type AdminLocale } from "@/lib/admin-engine-cost";
 
 /** The line under the switch, always visible (VP 15/12). */
 export const GPT_LIVE_ADMIN_LINE: Record<"fr" | "en" | "he", string> = {
@@ -43,3 +46,36 @@ export const GPT_LIVE_COPY = {
   notice: "Les appels de ce compte utilisent GPT-Live (réglé sur la page du compte).",
   leaving: "En enregistrant, ce compte quitte GPT-Live.",
 } as const;
+
+/**
+ * GPT-Live's price on the admin screens: the server's `cost` through the
+ * shared formatter ("compact"), then « + modèle de fond à part ». An unknown
+ * figure (null / malformed) → « prix inconnu » ALONE (no suffix after it).
+ */
+export function gptLivePriceLabel(cost: unknown, locale: AdminLocale = "fr"): string {
+  const label = engineCostLabel(cost ?? null, locale, "compact")!;
+  return costKind(cost).kind === "unknown" ? label : `${label} ${GPT_LIVE_COPY.priceSuffix}`;
+}
+
+export type GptLiveUnderSelect = "pointer" | "notice" | "leaving";
+
+/**
+ * The ONE GPT-Live line under the reception « Moteur vocal » select (admin only):
+ *   no state / no account viewed → none;
+ *   GPT-Live off → the pointer to the account page's switch;
+ *   on, the select = the SAVED option → the notice;
+ *   on, the select changed since the last save → « leaving » (said at that moment).
+ * `savedOption` = the option of the voice as last saved (re-read after each
+ * save, with `gptLive`): after a save that left GPT-Live the state reads off
+ * → the pointer, never a stale « leaving ».
+ */
+export function gptLiveUnderSelect(i: {
+  gptLive: GptLiveBanner | null | undefined;
+  asUserId: string | null | undefined;
+  option: string;
+  savedOption: string;
+}): GptLiveUnderSelect | null {
+  if (!i.gptLive || !i.asUserId) return null;
+  if (!i.gptLive.on) return "pointer";
+  return i.option === i.savedOption ? "notice" : "leaving";
+}

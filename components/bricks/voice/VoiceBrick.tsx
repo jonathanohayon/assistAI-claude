@@ -122,6 +122,12 @@ export interface VoiceBrickProps {
    * and asUserId are set too; the tenant's own pages never pass it.
    */
   hasOwnVoiceAgents?: boolean;
+  /**
+   * #671 (admin only): the voice as last SAVED, a new object after each save.
+   * The admin block re-reads the account's GPT-Live state then, and compares
+   * the select with the SAVED engine. Absent: the value the form opened with.
+   */
+  savedValue?: ClientVoice;
 }
 
 export function VoiceBrick({
@@ -136,6 +142,7 @@ export function VoiceBrick({
   choice,
   showPace = false,
   hasOwnVoiceAgents = false,
+  savedValue,
 }: VoiceBrickProps) {
   const t = useTranslations("VoiceBrick");
   const dev = useDeveloperMode(asUserId);
@@ -262,7 +269,7 @@ export function VoiceBrick({
               in developer mode sees), 4. voice samples (maintenance). */}
           {isAdmin && (
             <div className="border-b border-[#e2e8f0] pb-5">
-              <VoiceAdminFields value={value} onPatch={apply} primaryLanguage={primaryLanguage ?? null} asUserId={asUserId ?? null} />
+              <VoiceAdminFields value={value} savedValue={savedValue} onPatch={apply} primaryLanguage={primaryLanguage ?? null} asUserId={asUserId ?? null} />
             </div>
           )}
           <p className={HINT}>{t("developerHint")}</p>

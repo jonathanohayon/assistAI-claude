@@ -11,7 +11,7 @@
 // Never imported by a tenant page.
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 
 import { EngineChoiceRow } from "@/app/admin/engine-override/EngineChoiceRow";
 import {
@@ -35,8 +35,6 @@ import {
   type ResolvedRow,
 } from "@/app/admin/engine-override/engine-ui";
 import type { ProductNames } from "@/lib/product-values";
-
-import { GPT_LIVE_ANCHOR } from "@/lib/gpt-live-copy";
 
 import { GptLiveSwitch } from "./GptLiveSwitch";
 
@@ -168,16 +166,8 @@ export function EngineOverridePanel({
     });
   };
 
-  // #671: the reception block's pointer links to #gpt-live: open the panel and bring the switch into view.
-  const panelRef = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
-    if (window.location.hash !== `#${GPT_LIVE_ANCHOR}` || !panelRef.current) return;
-    panelRef.current.open = true;
-    document.getElementById(GPT_LIVE_ANCHOR)?.scrollIntoView({ block: "center" });
-  }, []);
-
   return (
-    <details ref={panelRef} open={defaultOpen} className="w-full border-t border-[#fde68a] pt-2">
+    <details open={defaultOpen} className="w-full border-t border-[#fde68a] pt-2">
       <summary className="cursor-pointer select-none font-medium">Moteur vocal par produit (admin)</summary>
       <ul className="mt-2 space-y-1">
         {products.length === 0 && <li>Aucun produit souscrit.</li>}
