@@ -28,7 +28,7 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import { createElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { wizardNumberCost } from "../../app/vox-site/[locale]/compte/wizard-source";
+import { wizardNumberStanding } from "../../app/vox-site/[locale]/compte/wizard-source";
 import { AgentWizard, testStepVariants, type AgentWizardProps } from "../../components/vox/AgentWizard";
 import { buttonClass } from "../../components/vox/Button";
 import { voxMessages } from "../../components/vox/i18n";
@@ -37,9 +37,9 @@ import { NumberList, NumberSummary, numberListLook, type NumberListProps } from 
 import { ToastProvider } from "../../components/vox/Toast";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import { createWizard, wizardTestSucceeded, type NumberState, type WizardInput } from "../../lib/connectors/client/wizard-store";
-import { numberCostKind } from "../../lib/connectors/number-cost";
-import { NUMBER_COST_KINDS, type NumberCostKind } from "../../lib/connectors/number-cost-kind";
-import { numberEntitlementRefusal, type NumberEntitlementAccount } from "../../lib/connectors/number-entitlement";
+import { numberClaimGate, numberCostKind, numberStanding } from "../../lib/connectors/number-cost";
+import { NUMBER_COST_KINDS, NUMBER_GATE_REFUSALS, type NumberCostKind, type NumberGateRefusal, type NumberStanding } from "../../lib/connectors/number-cost-kind";
+import { CONNECT_PLAN_INCLUDED_NUMBERS, numberEntitlementRefusal, type NumberEntitlementAccount } from "../../lib/connectors/number-entitlement";
 import { COUNTRY_E164_PREFIX } from "../../lib/connectors/numbers-switch";
 import { ALLOWED_PORTS } from "../../lib/net/safe-url";
 
@@ -297,22 +297,25 @@ async function main() {
     assert.ok(offenders((a) => (a.subscriptionStatus === "trialing" ? "trial" : null)).length >= 3, "a trial line ignoring the gate is caught");
     assert.ok(offenders((a, c, n) => (a.subscriptionStatus === "active" ? "plan" : numberCostKind(a, c, n))).length >= 2, "a plan line for any active account is caught");
 
-    // The server's read: only with numbers open; fail-closed.
+    // The server's read: only with numbers open; an unknown value or a read error → neither (no line, no up-front block).
     let calls = 0;
-    const deps = (k: () => Promise<unknown>) => ({ loadNumberCost: () => (calls++, k()) as Promise<NumberCostKind | null> });
-    assert.equal(await wizardNumberCost("u-mock", false, deps(async () => "trial")), null, "numbers closed → no line");
+    const deps = (k: () => Promise<unknown>) => ({ loadNumberStanding: () => (calls++, k()) as Promise<NumberStanding> });
+    const NONE = { cost: null, refusal: null };
+    assert.deepEqual(await wizardNumberStanding("u-mock", false, deps(async () => ({ cost: "trial", refusal: null }))), NONE, "numbers closed → nothing");
     assert.equal(calls, 0, "numbers closed → not even read");
-    assert.equal(await wizardNumberCost("u-mock", true, deps(async () => "trial")), "trial");
-    assert.equal(await wizardNumberCost("u-mock", true, deps(async () => "plan")), "plan");
-    assert.equal(await wizardNumberCost("u-mock", true, deps(async () => null)), null);
-    assert.equal(await wizardNumberCost("u-mock", true, deps(async () => "free-mock")), null, "an unknown kind → no line");
-    assert.equal(await wizardNumberCost("u-mock", true, deps(async () => Promise.reject(new Error("db down (mock)")))), null, "a read error → no line");
-    assert.equal(await wizardNumberCost("u-mock", true, {}), null, "no loader → no line");
+    assert.deepEqual(await wizardNumberStanding("u-mock", true, deps(async () => ({ cost: "trial", refusal: null }))), { cost: "trial", refusal: null });
+    assert.deepEqual(await wizardNumberStanding("u-mock", true, deps(async () => ({ cost: "plan", refusal: null }))), { cost: "plan", refusal: null });
+    assert.deepEqual(await wizardNumberStanding("u-mock", true, deps(async () => ({ cost: null, refusal: "number_entitlement_trial_used" }))), { cost: null, refusal: "number_entitlement_trial_used" });
+    assert.deepEqual(await wizardNumberStanding("u-mock", true, deps(async () => ({ cost: "trial", refusal: "account_inactive" }))), { cost: null, refusal: "account_inactive" }, "a refusal drops the line");
+    assert.deepEqual(await wizardNumberStanding("u-mock", true, deps(async () => ({ cost: "free-mock", refusal: "nope-mock" }))), NONE, "unknown values → nothing");
+    assert.deepEqual(await wizardNumberStanding("u-mock", true, deps(async () => null)), NONE);
+    assert.deepEqual(await wizardNumberStanding("u-mock", true, deps(async () => Promise.reject(new Error("db down (mock)")))), NONE, "a read error → nothing");
+    assert.deepEqual(await wizardNumberStanding("u-mock", true, {}), NONE, "no loader → nothing");
 
     // The words: one sentence per kind, no figure.
     const WANT: Record<VoxLocale, Record<NumberCostKind, string>> = {
-      fr: { trial: "Inclus dans votre essai : rien n'est facturé.", plan: "Inclus dans votre offre." },
-      en: { trial: "Included in your trial: nothing is charged.", plan: "Included in your plan." },
+      fr: { trial: "Inclus dans votre essai : rien n'est facturé. Le numéro est libéré si l'essai se termine sans abonnement.", plan: "Inclus dans votre offre." },
+      en: { trial: "Included in your trial: nothing is charged. The number is released if the trial ends without a subscription.", plan: "Included in your plan." },
     } as Record<VoxLocale, Record<NumberCostKind, string>>;
     for (const l of VOX_LOCALES) {
       const cost = (W(l).number as unknown as { cost: Record<string, string> }).cost;
@@ -336,6 +339,131 @@ async function main() {
     // The kind is never decided on the client: no entitlement module in the client files.
     for (const f of ["components/vox/AgentWizard.tsx", "components/vox/NumberList.tsx"]) assert.doesNotMatch(read(f), /number-entitlement|lib\/connectors\/number-cost"/, `${f}: no server module`);
     ok("E: trial (running, never bought) / plan (active connect, room left) lines, none elsewhere (admin, used, full, inactive, reception); fail-closed read; one line under the button; mutants caught");
+  }
+
+  // ── E'. the line and the claim gate can NEVER disagree (generated states) ─
+  {
+    const NOW = new Date("2026-12-14T12:00:00Z");
+    const RUNNING = new Date("2026-12-20T12:00:00Z");
+    const ENDED = new Date("2026-12-10T12:00:00Z");
+    const N = CONNECT_PLAN_INCLUDED_NUMBERS;
+    const states: { a: NumberEntitlementAccount; c: { lifetime: number; held: number } }[] = [];
+    for (const role of ["user", "admin", null])
+      for (const subscriptionStatus of ["trialing", "active", "trial_paused", "canceled", "past_due"])
+        for (const trialEndsAt of [RUNNING, ENDED, null])
+          for (const products of [null, { base: "connect", addons: [] }, { base: "reception", addons: ["connect"] }])
+            for (const lifetime of [0, 1, N])
+              for (const held of [0, 1, N]) states.push({ a: { role, subscriptionStatus, trialEndsAt, products }, c: { lifetime, held } });
+    /** The disagreements: a line ⇔ (the gate lets the claim buy AND not admin). */
+    const disagree = (kind: typeof numberCostKind): string[] =>
+      states.flatMap(({ a, c }) => {
+        const line = kind(a, c, NOW) !== null;
+        const buys = numberEntitlementRefusal(a, c, NOW) === null && a.role !== "admin";
+        return line === buys ? [] : [`${JSON.stringify(a)} ${JSON.stringify(c)}: line ${line}, gate buys ${buys}`];
+      });
+    assert.ok(states.length >= 1000, `a generated set (${states.length} states)`);
+    assert.deepEqual(disagree(numberCostKind), [], "the line and the gate agree on every generated state");
+    // Mutant: a kind that ignores the refusal (any running trial / any active connect plan gets its line) → caught.
+    const ignoresGate = (a: NumberEntitlementAccount, _c: unknown, now: Date = NOW): NumberCostKind | null =>
+      a.role === "admin" ? null : a.subscriptionStatus === "active" && (a.products as { base?: string } | null)?.base === "connect" ? "plan" : a.subscriptionStatus === "trialing" && (a.trialEndsAt === null || a.trialEndsAt > now) ? "trial" : null;
+    assert.ok(disagree(ignoresGate).length > 0, `a kind ignoring the refusal is caught (${disagree(ignoresGate).length} disagreements)`);
+    // The page-load gate = the claim's two account checks, and never a line beside a refusal.
+    for (const { a, c } of states) {
+      const g = numberClaimGate(a, c, NOW);
+      const want = a.role === "admin" ? null : !["active", "trialing"].includes(a.subscriptionStatus) ? "account_inactive" : numberEntitlementRefusal(a, c, NOW);
+      assert.equal(g, want, `gate ${JSON.stringify(a)} ${JSON.stringify(c)}`);
+      const st = numberStanding(a, c, NOW);
+      assert.ok(!(st.cost && st.refusal), "never a line and a refusal");
+      if (g) assert.ok((NUMBER_GATE_REFUSALS as readonly string[]).includes(g), `${g}: a known gate refusal`);
+    }
+    ok(`E': over ${states.length} generated states the cost line ⇔ the gate buys (non-admin); a kind ignoring the refusal is caught; the page-load gate = the claim's checks`);
+  }
+
+  // ── F. the dead end: a refused account starts step 3 BLOCKED ──────────────
+  {
+    /** A counting fake server: propose (a list) and claim (scripted). */
+    const counting = (claim: Answer = { status: 201, body: { e164: FIVE[0] } }) => {
+      const n = { propose: 0, claim: 0 };
+      const fetchImpl = async (url: string) => {
+        const isPropose = url.startsWith("/api/dashboard/connectors/numbers/propose");
+        if (isPropose) n.propose++;
+        else if (url === "/api/dashboard/connectors/numbers/claim") n.claim++;
+        const a = isPropose ? LIST : url.endsWith("/claim") ? claim : { status: 500, body: {} };
+        return new Response(JSON.stringify(a.body), { status: a.status, headers: { "Content-Type": "application/json" } });
+      };
+      return { n, fetchImpl };
+    };
+    /** Every action a customer can take on step 3, and around it. */
+    const everyAction = async (w: ReturnType<typeof createWizard>) => {
+      await w.propose();
+      w.chooseOffer(FIVE[1]);
+      await w.claim();
+      w.back();
+      await w.toNumber();
+      await w.propose();
+    };
+    const blockedRun = async (refusal: NumberGateRefusal | null) => {
+      const f = counting();
+      const w = createWizard(input(f.fetchImpl, { numberRefusal: refusal }));
+      const first = w.get().number;
+      await everyAction(w);
+      return { first, n: f.n, last: w.get().number };
+    };
+    for (const r of NUMBER_GATE_REFUSALS) {
+      const { first, n, last } = await blockedRun(r);
+      assert.deepEqual([first.blocked, first.claimError, first.offers, first.offerState], [true, r, [], "idle"], `${r}: blocked from the first state`);
+      assert.deepEqual(n, { propose: 0, claim: 0 }, `${r}: no propose, no claim, through every step-3 action`);
+      assert.deepEqual([last.blocked, last.claimError, last.offers], [true, r, []], `${r}: still blocked`);
+    }
+    // Mutant: a store that proposes anyway (the refusal ignored) → the count is RED.
+    const ignored = await blockedRun(null);
+    assert.ok(ignored.n.propose > 0, `a store ignoring the refusal proposes (${ignored.n.propose}): caught`);
+
+    // The page: blocked from the first render, the claim's own sentence + its way on, no list, no take button.
+    const draw = (l: VoxLocale, numberRefusal: NumberGateRefusal | null) =>
+      decode(wrap(l, h(AgentWizard, { locale: l, numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: CONNECTOR, supportEmail: null, supportUrl: null, voiceChoice: null, numberCost: "trial", numberRefusal })));
+    const blockedOffenders = (html: string, l: VoxLocale, r: NumberGateRefusal): string[] => {
+      const out: string[] = [];
+      const said = W(l).number.claim[r as keyof ReturnType<typeof W>["number"]["claim"]];
+      if (!html.includes(`data-claim-error="${r}">${said}</p>`)) out.push("the claim sentence");
+      if (!html.includes(`data-number-refusal-intro="${r}">${said}</p>`)) out.push("the sentence above the stepper");
+      if (html.indexOf("data-number-refusal-intro") > html.indexOf("vx-wizard__steps")) out.push("the intro sentence after the stepper");
+      if (!html.includes("data-see-plan")) out.push("the way on (« Voir votre offre »)");
+      if (/data-another|data-number-list|data-number-row|data-claim=|data-number-summary|data-number-cost/.test(html)) out.push("a list / « Voir d'autres » / « Prendre ce numéro » / a cost line");
+      if (html.includes("data-number-country")) out.push("the « Choisissez… » sentence");
+      return out;
+    };
+    for (const l of VOX_LOCALES) {
+      for (const r of NUMBER_GATE_REFUSALS) {
+        assert.ok(W(l).number.claim[r as keyof ReturnType<typeof W>["number"]["claim"]], `${l} ${r}: an existing claim sentence`);
+        assert.deepEqual(blockedOffenders(draw(l, r), l, r), [], `${l} ${r}`);
+        // Mutant: the prop ignored (the page drawn as an entitled one) → caught.
+        assert.ok(blockedOffenders(draw(l, null), l, r).length >= 3, `${l} ${r}: the prop ignored is caught`);
+      }
+      // Presence / absence: an entitled account → the list path (« Voir d'autres »), no claim refusal, no intro sentence.
+      const entitled = draw(l, null);
+      assert.match(entitled, /data-another/, `${l}: entitled → « Voir d'autres numéros »`);
+      assert.match(entitled, /data-claim-error=""/, `${l}: entitled → no refusal`);
+      assert.doesNotMatch(entitled, /data-number-refusal-intro/, `${l}: entitled → no intro sentence`);
+    }
+
+    // The claim stays the authority: entitled at page load, refused by the claim (state changed in between) → its sentence, blocked, as before.
+    {
+      const f = counting({ status: 409, body: { error: "number_entitlement_trial_used" } });
+      const w = createWizard(input(f.fetchImpl));
+      await w.propose();
+      assert.deepEqual([w.get().number.blocked, w.get().number.offers.length], [false, 5], "entitled at load: the list, not blocked");
+      await w.claim();
+      const s = w.get().number;
+      assert.deepEqual([s.blocked, s.claimError, f.n.claim], [true, "number_entitlement_trial_used", 1], "the claim's 409 → blocked with its refusal");
+      const before = f.n.propose;
+      await w.propose();
+      assert.equal(f.n.propose, before, "blocked by the claim → no further proposal");
+    }
+    // Wiring: the server prop reaches the store; the page passes the server's value.
+    assert.match(read("components/vox/AgentWizard.tsx"), /useWizard\(\{[^}]*numberRefusal \}\)/);
+    assert.match(read("app/vox-site/[locale]/compte/render.tsx"), /numberRefusal=\{w\.numberRefusal\}/);
+    ok("F: each gate refusal → blocked from the first state (its claim sentence above the stepper and on step 3, « Voir votre offre », no list / take / cost line), 0 propose / 0 claim through every action; mutants caught; an entitled account gets the list; the claim's 409 still blocks");
   }
 
   console.log(`vox-wizard-review: all assertions passed (${passed} groups)`);
