@@ -517,6 +517,39 @@ async function main() {
   }
   console.log("ok: 13. the vox admin view offers exactly openai (latest offered), gemini, xai");
 
+  // ── 14. The admin « Moteur vocal » select's per-option cost: ADMIN RESPONSE ONLY ──
+  // Through the REAL GET handler (getConnectorVoice → toBrowserView), switch on, a vox site.
+  {
+    reset();
+    const { getConnectorVoice } = await import("../../lib/voice/connector-voice-save");
+    const stored = { openai: { [latestOpenaiModel()]: 0.07 }, gemini: {}, xai: {} };
+    const get = async (viewer: "tenant" | "admin") => {
+      const res = await getConnectorVoice({ userId: USER, connectorId: C_OWN, viewer, site: "vox" }, {
+        view: (u: string, c: string, v: "tenant" | "admin", op: Awaited<ReturnType<ConnectorVoiceViewDeps["opened"]>>) =>
+          loadConnectorVoiceView(u, c, v, { ...deps, opened: () => op, engineChoiceOn: () => true, storedPerMinute: async () => stored }),
+        opened: async () => ({}),
+        logError: async () => {},
+      } as unknown as Parameters<typeof getConnectorVoice>[1]);
+      assert.equal(res.status, 200, viewer);
+      return { text: await res.text() };
+    };
+    const admin = await get("admin");
+    const a = JSON.parse(admin.text) as { engineChoice?: { options: Array<{ key: string; group: string; cost?: unknown }> } };
+    // Presence control: the admin response carries a cost on EVERY option.
+    assert.ok(a.engineChoice && a.engineChoice.options.length >= 3, "sensor: the admin response has the engine options");
+    assert.ok(a.engineChoice.options.every((o) => "cost" in o), "admin: every option carries `cost`");
+    const costs = a.engineChoice.options.map((o) => o.cost);
+    assert.ok(costs.some((c) => JSON.stringify(c) === JSON.stringify({ usdPerMinute: 0.07, source: "stored" })), "a stored key wins (shown as stored)");
+    assert.ok(costs.some((c) => JSON.stringify(c) === JSON.stringify({ usdPerMinute: 0.014, source: "code", kind: "floor" })), "gemini: the code floor");
+    assert.ok(costs.some((c) => JSON.stringify(c) === JSON.stringify({ usdPerMinute: 0.08, source: "code", kind: "published" })), "grok: published");
+    // The TENANT response: the same view, NO cost anywhere (the response, not only the render).
+    const tenant = await get("tenant");
+    const t = JSON.parse(tenant.text) as { engineChoice?: { options: unknown[] } };
+    assert.ok(t.engineChoice && t.engineChoice.options.length >= 1, "sensor: the tenant response has engine options too");
+    assert.doesNotMatch(tenant.text, /"cost"|usdPerMinute|"floor"|"published"/, "tenant: no cost field in the response at all");
+    console.log("ok: 14. the « Moteur vocal » options carry `cost` in the ADMIN response only (stored wins; the tenant response has none)");
+  }
+
   console.log("ALL CONNECTOR-VOICE-VIEW TESTS PASSED");
 }
 
