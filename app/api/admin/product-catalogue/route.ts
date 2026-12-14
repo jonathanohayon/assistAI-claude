@@ -5,7 +5,7 @@ import { engineOptionCoverage, withOptionCosts } from "@/lib/engine-override";
 import { honouredOptions } from "@/lib/engine-resolve";
 import { getEngineLanguages } from "@/lib/engine-languages-storage";
 import { countLanguageFallbacks } from "@/lib/engine-language-fallback-count";
-import { getCostRates } from "@/lib/finance/rates-storage";
+import { getCostRates, getStoredPerMinuteUsd } from "@/lib/finance/rates-storage";
 import { logEvent } from "@/lib/logger";
 import { defaultOpenaiModel } from "@/lib/openai-latest-model";
 import { catalogueRowWrite } from "@/lib/product-catalogue-row";
@@ -27,9 +27,12 @@ import { getCatalogueRow, setProductCatalogue } from "@/lib/products";
  * withOptionCosts → perMinuteUsdFor).
  */
 async function engineOptions() {
-  const [languages, rates] = await Promise.all([getEngineLanguages(), getCostRates()]);
+  const [languages, rates, storedPerMinute] = await Promise.all([getEngineLanguages(), getCostRates(), getStoredPerMinuteUsd()]);
   return Object.fromEntries(
-    PRODUCTS.map((p) => [p, { honoured: honouredOptions(p), options: withOptionCosts(engineOptionCoverage(p, languages), rates, defaultOpenaiModel()) }]),
+    PRODUCTS.map((p) => [
+      p,
+      { honoured: honouredOptions(p), options: withOptionCosts(engineOptionCoverage(p, languages), rates, defaultOpenaiModel(), storedPerMinute) },
+    ]),
   );
 }
 
