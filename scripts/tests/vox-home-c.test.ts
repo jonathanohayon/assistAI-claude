@@ -308,7 +308,7 @@ async function main() {
     // the source never types the address, reads no env, opens no microphone
     const src = strip(read("components/vox/AgentTester.tsx"));
     assert.doesNotMatch(src, /https?:\/\/|aitamara|process\.env|getUserMedia|mic-room|mic-transport|livekit/i, "AgentTester: no typed address, no env, no microphone");
-    assert.match(src, /import \{ SAMPLE_AGENT_URL \} from "\.\/sample-agent";/, "the address is imported");
+    assert.match(src, /import \{ SAMPLE_AGENT_URL\b[^}]*\} from "\.\/sample-agent";/, "the address is imported");
     // the home's static import graph reaches no room SDK (dynamic import() = a click-time chunk)
     const graph = homeGraphPackages(["app/vox-site/[locale]/page.tsx", "app/vox-site/[locale]/layout.tsx"]);
     assert.ok(graph.files.has(path.join(ROOT, "components/vox/AgentTester.tsx")) && graph.files.has(path.join(ROOT, "components/vox/motion/engine.ts")), "the walk reaches the try card and the engine");
@@ -564,6 +564,7 @@ async function main() {
   {
     const { signUpPath } = await import("../../lib/auth/sign-in-path");
     const { PUBLIC_TEST_REASONS, PUBLIC_TEST_REFUSALS } = await import("../../components/vox/test-result");
+    const { SAMPLE_QUESTIONS, SAMPLE_SCRIPT } = await import("../../lib/sample-agent");
     type TesterState = Parameters<typeof AgentTesterView>[0]["state"];
     const CALL_WORD = /\bappel|\bcall/i;
     const TRUE = {
@@ -590,6 +591,9 @@ async function main() {
         ...PUBLIC_TEST_REFUSALS.map((refused) => ({ kind: "refused" as const, refused })),
         ...PUBLIC_TEST_REASONS.map((reason) => ({ kind: "failed" as const, reason })),
         { kind: "failed", reason: "generic" },
+        // task F: the sample's own 429, and the sample answered (each chip, the scripted answer) as bubbles
+        { kind: "refused", refused: "sample_rate_limited" },
+        ...(["hours", "prices", "booking"] as const).map((q) => ({ kind: "ok" as const, ms: 0, fitsVoice: true, sample: { question: SAMPLE_QUESTIONS[l][q], answer: SAMPLE_SCRIPT[l][q] } })),
       ];
       for (const sampleAgent of [true, false]) {
         for (const choice of ["sample", "own"] as const) {

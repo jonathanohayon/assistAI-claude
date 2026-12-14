@@ -21,6 +21,12 @@
 // test is a request. The result line exists only after the visitor's own
 // test: the server HTML holds no time. The sentences come from the shared
 // mapping (test-result.ts); a 404 (the test is off) hides the whole block.
+// Task F (VP, BE #660): with the SAMPLE chosen, three preset question chips
+// (hours / prices / booking, words from SAMPLE_QUESTIONS) each run the test
+// with that `question`; the sample's answer shows as TWO BUBBLES in the
+// hero's bubble style (the question, then the answer, both as text) with no
+// time line (its ms is always 0); its own 429 has the VP's sentence with the
+// sign-up link. A visitor's own address: the card exactly as before.
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 
@@ -28,9 +34,11 @@ import { Button } from "./Button";
 import { Input, Select } from "./Field";
 import type { VoxLocale } from "./locales";
 import { voiceBarsLoop } from "./motion/engine";
+import { signUpPath } from "@/lib/auth/sign-in-path";
+
 import { runPublicAgentTest } from "./public-agent-test";
-import { SAMPLE_AGENT_URL } from "./sample-agent";
-import { publicTesterMessage, type PublicTesterState as TesterState } from "./test-result";
+import { SAMPLE_AGENT_URL, SAMPLE_QUESTIONS, TRY_QUESTION_IDS, type SampleQuestionId } from "./sample-agent";
+import { publicTesterMessage, sampleOf, type PublicTesterState as TesterState } from "./test-result";
 import { VoiceBars } from "./VoiceBars";
 
 /** The select's two choices: the sample agent, or the visitor's own address. */
@@ -51,22 +59,44 @@ export function AgentTester({ locale, sampleAgent = false, voiceWay }: { locale:
   const [url, setUrl] = useState("");
   const [choice, setChoice] = useState<TryChoice>(sampleAgent ? "sample" : "own");
   const [state, setState] = useState<TesterState>(null);
-  const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const [question, setQuestion] = useState<SampleQuestionId | null>(null);
+  // One test: the plain button sends no question (the route's default, hours); a chip sends its id (sample only).
+  const run = async (q: SampleQuestionId | null) => {
     if (state === "running") return;
     const target = tryTarget(choice, url, sampleAgent);
     if (!target) {
       setState("empty");
       return;
     }
+    const isSample = target === SAMPLE_AGENT_URL;
+    setQuestion(isSample ? q : null);
     setState("running");
-    setState(await runPublicAgentTest(target, locale));
+    setState(await runPublicAgentTest(target, locale, undefined, isSample && q ? q : undefined));
+  };
+  const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    await run(null);
   };
   const onChoice = (c: TryChoice) => {
     setChoice(c);
     setState(null);
+    setQuestion(null);
   };
-  return <AgentTesterView locale={locale} url={url} state={state} onUrl={setUrl} onSubmit={onSubmit} sampleAgent={sampleAgent} choice={choice} onChoice={onChoice} voiceWay={voiceWay} />;
+  return (
+    <AgentTesterView
+      locale={locale}
+      url={url}
+      state={state}
+      onUrl={setUrl}
+      onSubmit={onSubmit}
+      sampleAgent={sampleAgent}
+      choice={choice}
+      onChoice={onChoice}
+      voiceWay={voiceWay}
+      question={question}
+      onQuestion={(q) => run(q)}
+    />
+  );
 }
 
 export function AgentTesterView({
@@ -79,6 +109,8 @@ export function AgentTesterView({
   choice = "own",
   onChoice = () => undefined,
   voiceWay,
+  question = null,
+  onQuestion = () => undefined,
 }: {
   locale: VoxLocale;
   url: string;
@@ -89,6 +121,9 @@ export function AgentTesterView({
   choice?: TryChoice;
   onChoice?: (c: TryChoice) => void;
   voiceWay?: TryVoiceWay;
+  /** The chip of the last sample test (aria-pressed); null = the plain button or none yet. */
+  question?: SampleQuestionId | null;
+  onQuestion?: (q: SampleQuestionId) => void;
 }) {
   const t = useTranslations("Vox");
   const id = useId();
@@ -104,6 +139,10 @@ export function AgentTesterView({
   const sample = sampleAgent && choice === "sample";
   const line = publicTesterMessage(state, locale, sample);
   const settled = state !== null && typeof state === "object";
+  // The sample's exchange, only with the sample chosen (a visitor's own address never shows bubbles).
+  const exchange = sample ? sampleOf(state) : null;
+  const signupHref = voiceWay?.signupHref ?? signUpPath("vox", locale);
+  const agentName = t("tryAgent.convo.agent");
   return (
     <form className="vx-try" onSubmit={onSubmit} noValidate data-vx-try="">
       {sampleAgent ? (
@@ -144,6 +183,20 @@ export function AgentTesterView({
           />
         </>
       )}
+      {sample ? (
+        <div className="vx-try__ask" role="group" aria-labelledby={`${id}-ask`} data-vx-try-ask="">
+          <p className="vx-try__ask-label" id={`${id}-ask`}>
+            {t("tryAgent.ask")}
+          </p>
+          <div className="vx-try__chips">
+            {TRY_QUESTION_IDS.map((q) => (
+              <Button key={q} variant="secondary" size="sm" aria-pressed={question === q} onClick={() => onQuestion(q)} data-vx-try-question={q}>
+                {SAMPLE_QUESTIONS[locale][q]}
+              </Button>
+            ))}
+          </div>
+        </div>
+      ) : null}
       <div className="vx-try__row">
         <Button type="submit" aria-busy={running || undefined}>
           {t("tryAgent.start")}
@@ -151,10 +204,33 @@ export function AgentTesterView({
       </div>
       <div className="vx-try__status" data-vx-state={running ? "live" : "idle"}>
         {running ? <VoiceBars ref={bars} n={TRY_BARS} className="vx-try__bars" driven /> : null}
-        <p className={settled && state.kind === "ok" ? "vx-try__res vx-try__res--ok" : "vx-try__res"} id={`${id}-res`} role="status">
-          {line ? t(line.key, line.values) : null}
+        <p className={exchange ? "vx-try__res vx-try__res--sample" : settled && state.kind === "ok" ? "vx-try__res vx-try__res--ok" : "vx-try__res"} id={`${id}-res`} role="status">
+          {exchange ? (
+            // the live region announces the answer; the bubbles below show it (no time line for the sample)
+            <span className="vx-sr">
+              {t("tryAgent.convo.speaker", { who: agentName })}
+              {exchange.answer}
+            </span>
+          ) : line?.signupLink ? (
+            t.rich(line.key, { link: (chunks) => <a href={signupHref}>{chunks}</a> })
+          ) : line ? (
+            t(line.key, line.values)
+          ) : null}
         </p>
       </div>
+      {exchange ? (
+        // the hero's bubbles (.vx-bubble), static: no motion here; question and answer are TEXT nodes
+        <ol className="vx-try__convo" aria-label={t("tryAgent.convo.label")} data-vx-try-convo="">
+          <li className="vx-bubble vx-bubble--you" data-vx-try-bubble="you">
+            <span className="vx-sr">{t("tryAgent.convo.speaker", { who: t("tryAgent.convo.you") })}</span>
+            {exchange.question}
+          </li>
+          <li className="vx-bubble vx-bubble--agent" data-vx-try-bubble="agent">
+            <span className="vx-sr">{t("tryAgent.convo.speaker", { who: agentName })}</span>
+            {exchange.answer}
+          </li>
+        </ol>
+      ) : null}
       {state === null ? <p className="vx-try__hint">{t("tryAgent.status")}</p> : null}
       {voiceWay ? (
         <p className="vx-try__hear" data-vx-try-hear="">

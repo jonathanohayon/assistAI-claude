@@ -88,6 +88,12 @@
 //     solid cards' titles >= 4.5:1 on their card (numbers forced blue RED).
 //     Every <img> / <picture> / photo frame on the home holds a loaded image
 //     once scrolled into view (a planted empty frame RED).
+//     Task F (BE #660): the try card's sample chips, the test POST routed
+//     IN-PAGE to a mock (no agent reached, no extra load): a chip click sends
+//     its id as `question`, two bubbles show the mock answer AS TEXT (its
+//     "<b>x</b>" literal), no time line; a mock 429 sample_rate_limited shows
+//     the VP's sentence with the sign-up link. Presence: an answer planted as
+//     HTML in the agent bubble is RED.
 // Captures (only with --captures; task C adds the wizard's sample-agent
 // button and the editor's sample marker): the landing at 390 fr + he, hero and
 // scrolled; the he 390 + 320 footer; the wizard at 390 fr with the address
@@ -95,6 +101,8 @@
 // hover flip-up. The home (g'): full page, then the try card in its four
 // states, the test POST routed IN-PAGE to a mock (never an agent): idle,
 // in flight (the request held), answered (a mock 200), error (a mock 429).
+// Task F: the sample answered for each of the three chips (390 fr only), and
+// the sample's own 429 (fr + en × 390 + 1280), the POST routed to a mock.
 // The full page is shot after a scroll through it (its lazy photos loaded);
 // then the meeting card and the closing band, each scrolled into view.
 import { readFileSync } from "node:fs";
@@ -104,7 +112,8 @@ import type { Locator, Page } from "playwright-core";
 
 import { VOX_PATHS } from "../../../components/vox/routes";
 import { PUBLIC_AGENT_TEST_PATH } from "../../../components/vox/public-agent-test";
-import { SAMPLE_AGENT_URL } from "../../../lib/sample-agent";
+import { TRY_QUESTION_IDS } from "../../../components/vox/sample-agent";
+import { SAMPLE_AGENT_URL, SAMPLE_QUESTIONS } from "../../../lib/sample-agent";
 
 import { installSrgb } from "./focus-measure";
 import { fmt, wordmarkContrast } from "./wordmark-measure";
@@ -775,6 +784,65 @@ void runSuite(async () => {
       await page.evaluate(() => document.querySelector("[data-planted-frame]")?.remove());
       assert.deepEqual(empty.filter((f) => !f.loaded).map((f) => f.what), ["div.vx-shot__f"], "presence: a planted empty frame must be seen");
       ok("presence: a planted empty photo frame → RED");
+      // Task F: the sample's chips and bubbles, the test POST routed IN-PAGE to a mock (mock data only: no agent reached)
+      {
+        const card = page.locator("[data-vx-try]");
+        await card.evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
+        const MOCK_ANSWER = "Mock answer <b>x</b>";
+        const bodies: Record<string, unknown>[] = [];
+        await page.route(`**${PUBLIC_AGENT_TEST_PATH}`, async (route) => {
+          const b = route.request().postDataJSON() as Record<string, unknown>;
+          bodies.push(b);
+          const q = (b.question as (typeof TRY_QUESTION_IDS)[number] | undefined) ?? "hours";
+          await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, ms: 0, fitsVoice: true, sample: { question: SAMPLE_QUESTIONS.fr[q], answer: MOCK_ANSWER } }) });
+        });
+        const chips = await card.evaluate((e) => [...e.querySelectorAll<HTMLButtonElement>("[data-vx-try-question]")].map((b) => ({ id: b.dataset.vxTryQuestion, text: b.textContent, type: b.type })));
+        assert.deepEqual(chips, TRY_QUESTION_IDS.map((id) => ({ id, text: SAMPLE_QUESTIONS.fr[id], type: "button" })), "vox /fr: the three sample chips (hours / prices / booking), words from SAMPLE_QUESTIONS, real buttons");
+        await card.locator('[data-vx-try-question="prices"]').click();
+        await waitUntil("vox /fr: the sample's two bubbles", () => card.locator(".vx-try__convo .vx-bubble").count().then((n) => n === 2));
+        await page.unroute(`**${PUBLIC_AGENT_TEST_PATH}`);
+        assert.deepEqual(bodies, [{ url: SAMPLE_AGENT_URL, language: "fr", question: "prices" }], "vox /fr: the chip's id is sent as question");
+        /** The card after a sample answer: the bubbles, whether the answer bubble holds an ELEMENT (HTML rendered), the pressed chip, a time figure. */
+        const answeredCard = () =>
+          card.evaluate((e) => {
+            const bubbles = [...e.querySelectorAll<HTMLElement>(".vx-try__convo .vx-bubble")];
+            const agent = e.querySelector<HTMLElement>(".vx-try__convo .vx-bubble--agent");
+            return {
+              who: bubbles.map((b) => (b.classList.contains("vx-bubble--you") ? "you" : b.classList.contains("vx-bubble--agent") ? "agent" : "?")),
+              texts: bubbles.map((b) => b.textContent ?? ""),
+              answerHtml: !!agent && [...agent.children].some((c) => !c.classList.contains("vx-sr")),
+              pressed: [...e.querySelectorAll<HTMLElement>('[data-vx-try-question][aria-pressed="true"]')].map((b) => b.dataset.vxTryQuestion),
+              figure: /\d+[,.]\d\s?s\b/.test(e.textContent ?? ""),
+            };
+          });
+        const got = await answeredCard();
+        assert.deepEqual(got.who, ["you", "agent"], "vox /fr: two bubbles, the question then the answer");
+        assert.ok(got.texts[0].includes(SAMPLE_QUESTIONS.fr.prices), `vox /fr: the caller's bubble holds the question (got « ${got.texts[0]} »)`);
+        assert.ok(got.texts[1].includes(MOCK_ANSWER), `vox /fr: the agent's bubble holds the mock answer as TEXT (got « ${got.texts[1]} »)`);
+        assert.equal(got.answerHtml, false, "vox /fr: the answer is never rendered as HTML");
+        assert.deepEqual(got.pressed, ["prices"], "vox /fr: the chosen chip is aria-pressed");
+        assert.equal(got.figure, false, "vox /fr: no time line for the sample");
+        ok(`vox /fr: chip « prices » → question "prices" sent; two bubbles, the answer as text (« ${MOCK_ANSWER} » literal); aria-pressed; no time`);
+        // presence: an answer planted as HTML in the agent bubble → RED on the same sensor
+        await card.evaluate((e, a) => {
+          const agent = e.querySelector<HTMLElement>(".vx-try__convo .vx-bubble--agent");
+          if (agent) agent.innerHTML = a;
+        }, MOCK_ANSWER);
+        assert.equal((await answeredCard()).answerHtml, true, "presence: an answer rendered as HTML must be seen");
+        ok("presence: an answer planted as HTML in the agent bubble → RED");
+        // the sample's own 429: the VP's sentence and the sign-up link
+        await page.route(`**${PUBLIC_AGENT_TEST_PATH}`, (route) =>
+          route.fulfill({ status: 429, contentType: "application/json", headers: { "Retry-After": "60" }, body: JSON.stringify({ error: "sample_rate_limited" }) }),
+        );
+        await card.locator('[data-vx-try-question="booking"]').click();
+        const VP_429 = "Vous avez beaucoup testé l'agent d'exemple : réessayez dans quelques minutes, ou créez un compte pour l'entendre.";
+        await waitUntil("vox /fr: the sample's 429 sentence", () => card.locator('[role="status"]').textContent().then((t) => (t ?? "").trim() === VP_429));
+        await page.unroute(`**${PUBLIC_AGENT_TEST_PATH}`);
+        const link = await card.locator('[role="status"] a').evaluate((a) => ({ href: a.getAttribute("href"), text: a.textContent }));
+        assert.deepEqual(link, { href: "/fr/inscription", text: "créez un compte" }, "vox /fr: « créez un compte » = the sign-up page");
+        assert.equal(await card.locator(".vx-try__convo").count(), 0, "vox /fr: the 429 shows no bubbles");
+        ok("vox /fr: a mock 429 sample_rate_limited → the VP sentence + « créez un compte » → /fr/inscription");
+      }
       await scratch.close();
     }
     await context.close();
@@ -1556,9 +1624,27 @@ void runSuite(async () => {
         );
         await captureForReview(page, `vp${w}-${l}-vox-home-try-error`);
         await page.unroute(`**${PUBLIC_AGENT_TEST_PATH}`);
+        // Task F: the sample answered, one capture per chip (390 fr), then the sample's own 429 (every locale × width)
+        const sampleChips = l === "fr" && w === 390 ? TRY_QUESTION_IDS : [];
+        for (const q of sampleChips) {
+          await page.route(`**${PUBLIC_AGENT_TEST_PATH}`, (route) =>
+            route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, ms: 0, fitsVoice: true, sample: { question: SAMPLE_QUESTIONS[l][q], answer: `Mock answer (${q}).` } }) }),
+          );
+          await card.locator(`[data-vx-try-question="${q}"]`).click();
+          await waitUntil(`captures ${l} ${w}: the sample answered (${q})`, () => card.locator(`.vx-try__convo .vx-bubble--agent`).textContent().then((t) => (t ?? "").includes(`(${q})`)));
+          await captureForReview(page, `vp${w}-${l}-vox-home-try-sample-${q}`);
+          await page.unroute(`**${PUBLIC_AGENT_TEST_PATH}`);
+        }
+        await page.route(`**${PUBLIC_AGENT_TEST_PATH}`, (route) =>
+          route.fulfill({ status: 429, contentType: "application/json", headers: { "Retry-After": "60" }, body: JSON.stringify({ error: "sample_rate_limited" }) }),
+        );
+        await card.locator('[data-vx-try-question="hours"]').click();
+        await waitUntil(`captures ${l} ${w}: the sample's 429`, () => card.locator('[role="status"] a').count().then((n) => n === 1));
+        await captureForReview(page, `vp${w}-${l}-vox-home-try-sample-limited`);
+        await page.unroute(`**${PUBLIC_AGENT_TEST_PATH}`);
         await context.close();
       }
-    ok("captures: the direction C home × fr + en × 390 + 1280 (full page) + the try card idle / in flight / answered / error (the test POST routed to a mock)");
+    ok("captures: the direction C home × fr + en × 390 + 1280 (full page) + the try card idle / in flight / answered / error + the sample's 429, and the sample answered per chip at 390 fr (the test POST routed to a mock)");
     timing("vox home captures");
   }
 });

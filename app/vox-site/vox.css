@@ -4001,6 +4001,47 @@
     font-family: var(--vx-font-mono);
     font-size: var(--vx-text-data);
   }
+  /* task F: the sample's preset question chips (the kit's secondary sm
+     buttons), and its answer as the hero's two bubbles (.vx-bubble), static.
+     On the white card the caller's bubble takes the inset paper (the hero's
+     translucent white is for the photo). Tokens only. */
+  .vx-try__ask {
+    display: grid;
+    gap: var(--vx-space-2);
+  }
+  .vx-try__ask-label {
+    margin: 0;
+    font-size: var(--vx-text-label);
+    line-height: var(--vx-lh-body-sm);
+    color: var(--vx-on-surface-muted);
+  }
+  .vx-try__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--vx-space-2);
+  }
+  /* the chosen chip: the inset paper and an accent ring (two cues, not colour alone); focus keeps its ring */
+  .vx-try__chips .vx-btn[aria-pressed="true"]:not(:focus-visible) {
+    background: var(--vx-surface-inset);
+    box-shadow:
+      var(--vx-ring-mark) var(--vx-accent),
+      var(--vx-shadow-rest);
+  }
+  .vx-try__convo {
+    display: grid;
+    gap: var(--vx-space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .vx-try__convo .vx-bubble--you {
+    background: var(--vx-surface-inset);
+  }
+  /* the sample answered: the live region holds only the screen-reader line */
+  .vx-try__res--sample {
+    min-height: 0;
+    margin: 0;
+  }
 
   /* "Écouter un appel": play button, title, position, drawn waveform */
   .vx-listen {

@@ -264,6 +264,14 @@
         "fitsBoth": "L'agent d'exemple a répondu en {seconds} sur cet essai : il convient aux deux modes.",
         "fitsLead": "L'agent d'exemple a répondu en {seconds} sur cet essai : il convient seulement quand Tamara mène la conversation."
       },
+      "ask": "Choisissez une question",
+      "convo": {
+        "label": "La question et la réponse de l'agent d'exemple",
+        "you": "Vous",
+        "agent": "Agent d'exemple",
+        "speaker": "{who} : "
+      },
+      "sampleLimited": "Vous avez beaucoup testé l'agent d'exemple : réessayez dans quelques minutes, ou <link>créez un compte</link> pour l'entendre.",
       "empty": "Collez d'abord l'adresse de votre agent.",
       "refused": {
         "invalid_body": "Cette adresse n'a pas pu être lue. Vérifiez-la et réessayez.",
