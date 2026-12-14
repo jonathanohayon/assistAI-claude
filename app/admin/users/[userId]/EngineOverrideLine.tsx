@@ -52,10 +52,17 @@ export function salesLanguages(products: readonly BannerProduct[]): string[] {
 
 function ResolvedText({ row }: { row: ResolvedRow }) {
   const r = row.resolved;
+  // Absent `cost` → nothing; null → « prix inconnu » (lib/admin-engine-cost.ts).
+  const cost = engineCostLabel(row.cost);
   return (
     <>
-      <strong className="font-semibold">{engineChoiceLabel(r.engine, r.model)}</strong> · <span data-source>{SOURCE_LABEL[r.source]}</span> ·{" "}
-      <span data-cost>{engineCostLabel(row.cost)}</span>
+      <strong className="font-semibold">{engineChoiceLabel(r.engine, r.model)}</strong> · <span data-source>{SOURCE_LABEL[r.source]}</span>
+      {cost !== null && (
+        <>
+          {" "}
+          · <span data-cost>{cost}</span>
+        </>
+      )}
     </>
   );
 }

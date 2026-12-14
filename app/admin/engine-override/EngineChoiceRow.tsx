@@ -17,6 +17,7 @@ import {
   NONE_LABEL,
   NOT_HONOURED_LINE,
   PRICES_NOTE,
+  anyCostKey,
   engineCostLabel,
   findOption,
   withCostLabel,
@@ -59,6 +60,9 @@ export function EngineChoiceRow({
   const id = useId();
   const disabled = disabledChoices(options, choice?.engine ?? null);
   const models = choice ? modelsOf(options, choice.engine) : [];
+  // Absent `cost` → nothing; null → « prix inconnu » (lib/admin-engine-cost.ts).
+  const selectedCost = choice ? engineCostLabel(findOption(options, choice)?.cost) : null;
+  const priced = anyCostKey(options);
   return (
     <div data-engine-row={label} className="py-3">
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
@@ -118,24 +122,26 @@ export function EngineChoiceRow({
             )}
           </div>
         )}
-        {choice && (
+        {selectedCost !== null && (
           <p data-cost className="pt-1.5 text-xs text-[var(--color-muted-foreground)]">
-            {engineCostLabel(findOption(options, choice)?.cost)}
+            {selectedCost}
           </p>
         )}
       </div>
       <div className="mt-1 space-y-1 sm:pl-[11.75rem]">
-        <p data-prices-note className="text-xs text-[var(--color-muted-foreground)]">
-          {PRICES_NOTE.fr.before}
-          {financeHref ? (
-            <Link href={financeHref} className="underline">
-              {PRICES_NOTE.fr.finance}
-            </Link>
-          ) : (
-            PRICES_NOTE.fr.finance
-          )}
-          {PRICES_NOTE.fr.after}
-        </p>
+        {priced && (
+          <p data-prices-note className="text-xs text-[var(--color-muted-foreground)]">
+            {PRICES_NOTE.fr.before}
+            {financeHref ? (
+              <Link href={financeHref} className="underline">
+                {PRICES_NOTE.fr.finance}
+              </Link>
+            ) : (
+              PRICES_NOTE.fr.finance
+            )}
+            {PRICES_NOTE.fr.after}
+          </p>
+        )}
         {disabled.length > 0 && (
           <p data-not-honoured className="text-xs text-[var(--color-muted-foreground)]">
             Grisé ({disabled.join(", ")}) : {NOT_HONOURED_LINE}

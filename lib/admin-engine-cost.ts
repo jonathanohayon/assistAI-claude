@@ -29,7 +29,7 @@ export type EngineCost =
 //   stored           « 0,08 $US / min · réglé dans la grille de coûts » (even a floor-kind row)
 //   code, published  « 0,08 $US / min »
 //   code, floor      « dès ≈ 0,05 $US / min · audio seul, hors contexte » (never plain)
-//   absent / null / malformed → « prix inconnu » (never a number)
+//   null / malformed → « prix inconnu » (never a number); ABSENT → nothing (below)
 // The admin screens are French today; en / he are ready for when they're not.
 
 export type AdminLocale = "fr" | "en" | "he";
@@ -73,16 +73,29 @@ export function formatUsdPerMinute(usd: number, locale: AdminLocale = "fr"): str
   return new Intl.NumberFormat(locale, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: digits }).format(usd);
 }
 
-/** The label of a server `cost` (see the precedence above). */
-export function engineCostLabel(cost: unknown, locale: AdminLocale = "fr"): string {
+/**
+ * THE ABSENT / NULL RULE (VP 14/12), for every caller:
+ *   `cost` ABSENT (undefined: a tenant response, or a server without the
+ *     field) → NOTHING: no price, no « prix inconnu », no line;
+ *   `cost: null` (an ADMIN response, no figure) → « prix inconnu »;
+ *   a figure → its label (precedence above; a malformed one → « prix inconnu »).
+ */
+export function engineCostLabel(cost: unknown, locale: AdminLocale = "fr"): string | null {
+  if (cost === undefined) return null;
   const { kind, usd } = costKind(cost);
   const copy = COST_COPY[locale];
   return kind === "unknown" || usd === null ? copy.unknown : copy[kind](formatUsdPerMinute(usd, locale));
 }
 
-/** An option's text in a dropdown: « name — its cost label ». */
+/** An option's text in a dropdown: « name — its cost label », or the name alone when `cost` is absent. */
 export function withCostLabel(name: string, cost: unknown, locale: AdminLocale = "fr"): string {
-  return `${name} — ${engineCostLabel(cost, locale)}`;
+  const label = engineCostLabel(cost, locale);
+  return label === null ? name : `${name} — ${label}`;
+}
+
+/** Whether a response is priced (an admin one): at least one option carries a `cost` key (null counts). The line under the select shows only then. */
+export function anyCostKey(options: ReadonlyArray<object>): boolean {
+  return options.some((o) => Object.prototype.hasOwnProperty.call(o, "cost") && (o as { cost?: unknown }).cost !== undefined);
 }
 
 /**
