@@ -32,7 +32,7 @@ import { useTranslations } from "next-intl";
 import { createSeesPlan } from "@/lib/connectors/client/claim-see-plan";
 import { useWizard } from "@/lib/connectors/client/use-wizard";
 import { WIZARD_STEPS, wizardTestDone, wizardTestSucceeded, type DetailsProblem, type WizardResume, type WizardStep } from "@/lib/connectors/client/wizard-store";
-import type { NumberCostKind } from "@/lib/connectors/number-cost-kind";
+import type { NumberCostKind, NumberGateRefusal } from "@/lib/connectors/number-cost-kind";
 import type { ConnectorMode } from "@/lib/connectors/types";
 import { CONNECTOR_NAME_MAX } from "@/lib/connectors/validate";
 import { formatPhone } from "@/lib/format-phone";
@@ -89,6 +89,14 @@ export type AgentWizardProps = {
    * "trial" / "plan"; null / absent = no line (unclear, or the claim would be refused).
    */
   numberCost?: NumberCostKind | null;
+  /**
+   * VP 14/12: the claim gate's refusal, decided on the server at page load
+   * (wizard-source.ts numberRefusal). Set → step 3 starts BLOCKED with that
+   * refusal's claim sentence (no proposal, no list, no « Prendre ce
+   * numéro »), and the same sentence is said above the stepper. A courtesy:
+   * the claim's 409 stays the authority. null / absent = not known refused.
+   */
+  numberRefusal?: NumberGateRefusal | null;
 };
 
 /** The step-2 buttons' variants: « Tester » leads until a successful test, then « Continuer vers le numéro » does (VP 14/12). */
@@ -106,12 +114,12 @@ function problemKey(p: DetailsProblem | null, field: DetailsProblem["field"]): s
   return p && p.field === field ? `account.wizard.details.problem.${p.field}.${p.reason}` : null;
 }
 
-export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, supportEmail, supportUrl, voiceChoice, engineChoice = false, tips, sampleAgent, contract, numberCost = null }: AgentWizardProps) {
+export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, supportEmail, supportUrl, voiceChoice, engineChoice = false, tips, sampleAgent, contract, numberCost = null, numberRefusal = null }: AgentWizardProps) {
   const t = useTranslations("Vox");
   const ids = useId();
   // The voices offered: the server's voiceChoice, through ONE function (components/vox/voices.ts).
   const voiceIds = voxPickableVoices(voiceChoice).map((v) => v.id);
-  const w = useWizard({ writable: true, numbersOpen, allowedPorts, voiceIds, initialVoiceId: voiceChoice?.current ?? null, resume: resume ?? undefined });
+  const w = useWizard({ writable: true, numbersOpen, allowedPorts, voiceIds, initialVoiceId: voiceChoice?.current ?? null, resume: resume ?? undefined, numberRefusal });
   const heading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
   // A resumed agent: the first proposal on arrival.
@@ -384,7 +392,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
       <>
         {resume ? <p className="vx-note vx-account__readonly">{t("account.wizard.number.resumed")}</p> : null}
         <p className="vx-wizard__intro">{t("account.wizard.number.intro")}</p>
-        {numbersOpen && countryLine ? (
+        {numbersOpen && countryLine && !n.blocked ? (
           // Where the number comes from, said BEFORE the purchase (the configured countries).
           <p className="vx-wizard__intro" data-number-country>
             {t(countryLine.key, countryLine.values)}
@@ -437,6 +445,12 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
 
   return (
     <div className="vx-editor vx-wizard" data-step={w.step}>
+      {numberRefusal ? (
+        // Said up front (VP 14/12): this account can't take a number now, so step 3 is no surprise.
+        <p className="vx-note vx-account__readonly" data-number-refusal-intro={numberRefusal}>
+          {t(`account.wizard.number.claim.${numberRefusal}`)}
+        </p>
+      ) : null}
       <nav aria-label={t("account.wizard.stepsLabel")}>
         <ol className="vx-wizard__steps">
           {WIZARD_STEPS.map((s, i) => {

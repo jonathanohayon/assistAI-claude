@@ -20,6 +20,10 @@
 //   numberCost = VP 14/12: the cost line under « Prendre ce numéro », the
 //               account's real state (lib/connectors/number-cost.ts), read
 //               only when numbers are open; a read error → null (no line).
+//   numberRefusal = the claim gate's refusal from the same facts: step 3
+//               starts blocked with that refusal's sentence, no proposal
+//               (a courtesy: the claim's 409 stays the authority; a read
+//               error → null, the claim still refuses).
 // The allowed ports are read from lib/net/safe-url.ts (server-only) and
 // handed over, so the client's check never retypes them.
 import { notFound, redirect } from "next/navigation";
@@ -28,7 +32,7 @@ import type { VoxAddView, VoxAgentsView } from "@/components/vox/agents";
 import type { VoxLocale } from "@/components/vox/locales";
 import { voxAgentHref, voxResumeHref } from "@/components/vox/routes";
 import { voxVoiceChoiceView, type VoxVoiceChoice } from "@/components/vox/voices";
-import { NUMBER_COST_KINDS, type NumberCostKind } from "@/lib/connectors/number-cost-kind";
+import { NUMBER_COST_KINDS, NUMBER_GATE_REFUSALS, type NumberStanding } from "@/lib/connectors/number-cost-kind";
 import { connectorNumbersOpen } from "@/lib/connectors/numbers-switch";
 import type { WizardResume } from "@/lib/connectors/client/wizard-store";
 import { ALLOWED_PORTS } from "@/lib/net/safe-url";
@@ -53,7 +57,9 @@ export type VoxWizardView =
       /** The server's voiceChoice (#483), projected: the account's, or the resumed agent's own. null = no picker. */
       voiceChoice: VoxVoiceChoice | null;
       /** The cost line's kind (VP 14/12); null = no line. */
-      numberCost: NumberCostKind | null;
+      numberCost: NumberStanding["cost"];
+      /** The claim gate's refusal at page load (VP 14/12); null = not refused (or unknown). */
+      numberRefusal: NumberStanding["refusal"];
     };
 
 /**
@@ -94,6 +100,7 @@ export function voxWizardView(
     resume,
     voiceChoice: null,
     numberCost: null,
+    numberRefusal: null,
   };
 }
 
@@ -106,23 +113,31 @@ export async function loadVoxWizard(locale: VoxLocale, deps: VoxAccountDeps, res
   if (w.kind !== "wizard") return { ...w, trialReused };
   // The voice choice is read on the server (the same reader as GET
   // …/connectors/voice-choice, or the resumed agent's own as GET [id]).
-  const [choice, detail, numberCost] = await Promise.all([
+  const [choice, detail, standing] = await Promise.all([
     deps.loadVoiceChoice ? deps.loadVoiceChoice(userId, w.resume?.id ?? null) : null,
     // B7: a resumed agent's saved address, shown in its field.
     w.resume && deps.loadDetail ? deps.loadDetail(userId, w.resume.id) : null,
-    wizardNumberCost(userId, w.numbersOpen, deps),
+    wizardNumberStanding(userId, w.numbersOpen, deps),
   ]);
   const resume = w.resume && detail?.url ? { ...w.resume, url: detail.url } : w.resume;
-  return { ...w, resume, voiceChoice: voxVoiceChoiceView(choice), trialReused, numberCost };
+  return { ...w, resume, voiceChoice: voxVoiceChoiceView(choice), trialReused, numberCost: standing.cost, numberRefusal: standing.refusal };
 }
 
-/** The cost line's kind, only when numbers are open; fail-closed: no loader, a rejection or an unknown value → null (no line). */
-export async function wizardNumberCost(userId: string, numbersOpen: boolean, deps: Pick<VoxAccountDeps, "loadNumberCost">): Promise<NumberCostKind | null> {
-  if (!numbersOpen || !deps.loadNumberCost) return null;
+const NO_STANDING: NumberStanding = { cost: null, refusal: null };
+
+/**
+ * The cost line's kind and the gate's refusal, only when numbers are open.
+ * No loader, a rejection or an unknown value → neither (no line, no up-front
+ * block: the claim's 409 still refuses). Never both: a refusal drops the line.
+ */
+export async function wizardNumberStanding(userId: string, numbersOpen: boolean, deps: Pick<VoxAccountDeps, "loadNumberStanding">): Promise<NumberStanding> {
+  if (!numbersOpen || !deps.loadNumberStanding) return NO_STANDING;
   try {
-    const k = await deps.loadNumberCost(userId);
-    return NUMBER_COST_KINDS.find((x) => x === k) ?? null;
+    const s = await deps.loadNumberStanding(userId);
+    const refusal = NUMBER_GATE_REFUSALS.find((x) => x === s?.refusal) ?? null;
+    const cost = refusal ? null : (NUMBER_COST_KINDS.find((x) => x === s?.cost) ?? null);
+    return { cost, refusal };
   } catch {
-    return null;
+    return NO_STANDING;
   }
 }
