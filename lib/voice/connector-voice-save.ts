@@ -109,15 +109,13 @@ export type ConnectorVoiceTarget = {
    * `engineOption` is accepted on "vox" only (toBrowserView). Absent = not vox.
    */
   site?: string | null;
-  /** true = the response's engine options carry `cost` (a signed-in admin, decided server-side). Absent = no cost field. */
-  withCost?: boolean;
 };
 
 export interface ConnectorVoiceDeps {
   /** A connector of `userId`, NOT deleted (switched off included): its stored voice_config; null = none. */
   connector(userId: string, connectorId: string): Promise<{ voiceConfig: unknown } | null>;
   /** loadConnectorVoiceView with these opened styles; null = not a live connector of the account. */
-  view(userId: string, connectorId: string, viewer: StyleViewer, opened: OpenedStyles, opts?: { withCost?: boolean }): Promise<ConnectorVoiceView | null>;
+  view(userId: string, connectorId: string, viewer: StyleViewer, opened: OpenedStyles): Promise<ConnectorVoiceView | null>;
   /** The account's saved voice (what an agent without its own speaks), or null without agent settings. */
   accountVoice(userId: string): Promise<unknown | null>;
   /** The style controls opened to tenants (getStyleOpened: fail-closed, never throws). */
@@ -248,7 +246,7 @@ export { followingAccount };
 export async function getConnectorVoice(t: ConnectorVoiceTarget, deps: ConnectorVoiceDeps): Promise<Response> {
   if (!UUID.test(t.userId) || !UUID.test(t.connectorId)) return notFound();
   try {
-    const view = await deps.view(t.userId, t.connectorId, t.viewer, await deps.opened(), t.withCost ? { withCost: true } : undefined);
+    const view = await deps.view(t.userId, t.connectorId, t.viewer, await deps.opened());
     return view ? json(toBrowserView(view, t.site)) : notFound();
   } catch (e) {
     await deps.logError(t.userId, e).catch(() => {});
@@ -325,8 +323,6 @@ export interface VoxConnectorVoiceDeps extends ConnectorVoiceDeps {
   session(): Promise<{ userId: string } | null>;
   /** users.site of the account, or null. */
   accountSite(userId: string): Promise<string | null>;
-  /** users.role === "admin" for that user (the same read as requireAdmin). Optional: absent = never an admin. */
-  isAdmin?(userId: string): Promise<boolean>;
 }
 
 /** The vox entry: a session (401), a vox account (else 404), viewer "tenant" (never from the client). */
@@ -342,11 +338,5 @@ export async function voxConnectorVoice(req: Request, method: "GET" | "PATCH", c
     return unavailable();
   }
   const t: ConnectorVoiceTarget = { userId, connectorId: connectorId.toLowerCase(), viewer: "tenant", site: "vox" };
-  if (method === "GET") {
-    // A signed-in ADMIN (users.role, read here, never from the client) also gets each engine
-    // option's `cost`. A failed role read → no cost field (never a price shown by mistake).
-    const admin = deps.isAdmin ? await deps.isAdmin(userId).catch(() => false) : false;
-    return getConnectorVoice(admin ? { ...t, withCost: true } : t, deps);
-  }
-  return saveConnectorVoice(req, t, deps);
+  return method === "GET" ? getConnectorVoice(t, deps) : saveConnectorVoice(req, t, deps);
 }

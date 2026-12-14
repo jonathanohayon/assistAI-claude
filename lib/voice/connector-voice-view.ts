@@ -110,8 +110,7 @@ export type EngineOptionView = { key: string; group: string } & ServedDisplay & 
   /** Present (true) only on a pair a tenant is NOT offered: an admin pin, or listed to an admin viewer. */
   adminOnly?: true;
   /**
-   * ADMIN ONLY (the admin viewer, or a signed-in admin on the tenant route;
-   * ABSENT for anyone else): the per-minute figure the admin
+   * ADMIN VIEWER ONLY (absent for a tenant): the per-minute figure the admin
    * « Moteur vocal » select shows (lib/finance/rates.ts perMinuteDisplay: the
    * stored rate card's figure, else the code's published / floor one, else null).
    */
@@ -183,11 +182,6 @@ export type ConnectorVoiceViewDeps = {
   engineChoiceOn?: () => boolean;
   /** The rate card's perMinuteUsd AS STORED, for the admin viewer's option costs (default: getStoredPerMinuteUsd). */
   storedPerMinute?: () => Promise<PerMinuteUsd | null>;
-  /**
-   * true = also give each option its `cost` (a signed-in ADMIN on the tenant
-   * route, decided server-side by the caller). The admin viewer always gets it.
-   */
-  withCost?: boolean;
 };
 
 /** Each engine's catalogue voice list (tamara-voice): the voice names a call on that engine can speak. */
@@ -469,8 +463,8 @@ export async function loadConnectorVoiceView(
   servedByOption.auto = servedOut(autoBuild.served);
   const options: EngineOptionView[] = [];
   // The admin viewer's option costs: the stored rate card first (display only; a read failure → the code figures).
-  const withCost = viewer === "admin" || deps.withCost === true;
-  const storedRates = withCost ? await (deps.storedPerMinute ?? getStoredPerMinuteUsd)().catch(() => null) : null;
+  const storedRates =
+    viewer === "admin" ? await (deps.storedPerMinute ?? getStoredPerMinuteUsd)().catch(() => null) : null;
   for (const p of pairs) {
     const speaks = (l: string) => speaksOn(p.engine, p.model, l, table);
     const b = await buildLanguages(withEngine(base, p.engine, p.model), speaks, true);
@@ -481,7 +475,7 @@ export async function loadConnectorVoiceView(
       ...servedDisplay(p.model),
       languages: b.offered,
       ...(isOfferedPair(p) ? {} : { adminOnly: true as const }),
-      ...(withCost ? { cost: perMinuteDisplay(storedRates, p.engine, p.model) } : {}),
+      ...(viewer === "admin" ? { cost: perMinuteDisplay(storedRates, p.engine, p.model) } : {}),
     });
     byOption[key] = { byLanguage: b.byLanguage };
     // Server-side: the served pair per saved language the option speaks ("auto" = the account's language).
