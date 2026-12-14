@@ -18,7 +18,7 @@ import {
   PRODUCT_LANGUAGES,
   catalogueFieldErrors,
   cataloguePutBody,
-  costLabel,
+  engineCostLabel,
   missingLanguages,
   putJson,
   salesFieldErrors,
@@ -30,7 +30,6 @@ import {
 import { EngineOverridePanel, salesLanguages, type EngineLineData } from "../../app/admin/users/[userId]/EngineOverrideLine";
 import { DEFAULT_ENGINE_LANGUAGES, type EngineLanguages } from "../../lib/engine-languages";
 import { engineOptionCoverage, noEngineOverrides } from "../../lib/engine-override";
-import { DEFAULT_COST_RATES } from "../../lib/finance/rates";
 import { PRODUCTS, type ProductNames } from "../../lib/product-values";
 import { REPO_ROOT, assertScanRead, scanSources } from "./helpers/source-scan";
 
@@ -44,8 +43,19 @@ const catalogue = (over: Partial<CatalogueEngineData["engineOverrides"]> = {}, l
   engineOverrides: { ...noEngineOverrides(), ...over },
   engineOptions: optionsFor(languages),
 });
-const rates = { perMinuteUsd: DEFAULT_COST_RATES.perMinuteUsd, openaiUsdPerMinute: DEFAULT_COST_RATES.openaiUsdPerMinute };
-const renderCatalogue = (d: CatalogueEngineData, r: typeof rates | null = rates) => html(createElement(ProductCatalogueForm, { initial: d, names: NAMES, rates: r }));
+const renderCatalogue = (d: CatalogueEngineData) => html(createElement(ProductCatalogueForm, { initial: d, names: NAMES }));
+/** The server's `cost` per option (issue #670, tamaraVlad's shape), mock values. */
+const COSTS: Record<string, EngineOption["cost"]> = {
+  "openai|gpt-realtime-2.1": { usdPerMinute: 0.048, source: "code", kind: "floor" },
+  "gemini|": { usdPerMinute: 0.014, source: "code", kind: "floor" },
+  "xai|": { usdPerMinute: 0.08, source: "code", kind: "published" },
+};
+const withCosts = (d: CatalogueEngineData): CatalogueEngineData => ({
+  ...d,
+  engineOptions: Object.fromEntries(
+    Object.entries(d.engineOptions).map(([p, v]) => [p, { ...v, options: v.options.map((o) => ({ ...o, cost: COSTS[`${o.engine}|${o.model ?? ""}`] ?? null })) }]),
+  ) as CatalogueEngineData["engineOptions"],
+});
 
 /** The HTML of one data-engine-row (up to the next one). */
 function rowOf(h: string, label: string): string {
@@ -56,7 +66,8 @@ function rowOf(h: string, label: string): string {
 }
 const optionTags = (h: string) => [...h.matchAll(/<option([^>]*)>([^<]*)<\/option>/g)].map((m) => ({ attrs: m[1]!, label: m[2]! }));
 const isDisabled = (h: string, label: string) => {
-  const o = optionTags(h).find((x) => x.label === label);
+  // An option's text is « name — its cost label » (issue #670): matched on the name.
+  const o = optionTags(h).find((x) => x.label === label || x.label.startsWith(`${label} — `));
   assert.ok(o, `option ${label} rendered`);
   return /\bdisabled=""/.test(o.attrs);
 };
@@ -100,7 +111,7 @@ const pending: Promise<void>[] = [];
     { engine: "gemini", model: "gemini-other", honoured: false, languages: ["fr", "en"] },
   ];
   const h = html(
-    createElement(EngineChoiceRow, { label: "R", options: opts, choice: { engine: "gemini", model: null }, onChange: () => {}, costPerMinUsd: null, warning: null }),
+    createElement(EngineChoiceRow, { label: "R", options: opts, choice: { engine: "gemini", model: null }, onChange: () => {}, warning: null }),
   );
   assert.equal(isDisabled(h, "gemini-other"), true);
   assert.equal(isDisabled(h, "modèle par défaut du moteur"), false);
@@ -127,23 +138,25 @@ const pending: Promise<void>[] = [];
   assert.deepEqual(missingLanguages([], null, PRODUCT_LANGUAGES), []);
 }
 
-// ── 3. Cost: "estimation" next to every figure, "—" when none ──────────────
+// ── 3. Cost: the server's `cost` only (issue #670) ────────────────────────
 {
-  assert.equal(costLabel(null), "—");
-  assert.equal(costLabel(undefined), "—");
-  assert.match(costLabel(0.08), /^0,08 \$\/min · estimation$/);
-  const h = renderCatalogue(
-    catalogue({ reception: { engine: "gemini", model: null }, sales: { engine: "openai", model: null } }),
-  );
-  // Gemini: no per-minute figure anywhere → "—", never a number.
-  assert.match(rowOf(h, "Réception"), /data-cost[^>]*>—</);
-  // OpenAI: the rate card's per-minute fallback, an estimation.
-  assert.match(rowOf(h, SALES), new RegExp(`data-cost[^>]*>0,${String(DEFAULT_COST_RATES.openaiUsdPerMinute).split(".")[1]}0? \\$/min · estimation<`));
-  // Grok: 0.08 from the rate card defaults.
-  const x = rowOf(renderCatalogue(catalogue({ reception: { engine: "xai", model: null } })), "Réception");
-  assert.match(x, /data-cost[^>]*>0,08 \$\/min · estimation</);
-  // Rate card unavailable → "—".
-  assert.match(rowOf(renderCatalogue(catalogue({ sales: { engine: "openai", model: null } }), null), SALES), /data-cost[^>]*>—</);
+  assert.equal(engineCostLabel(null), "prix inconnu");
+  assert.equal(engineCostLabel(undefined), null, "absent → nothing (the absent / null rule)");
+  const h = renderCatalogue(withCosts(catalogue({ reception: { engine: "gemini", model: null }, sales: { engine: "openai", model: null } })));
+  // Gemini: the server's floor.
+  assert.match(rowOf(h, "Réception"), /data-cost[^>]*>dès ≈ 0,014\s\$US \/ min · audio seul, hors contexte</);
+  // OpenAI's default: no `cost` from the server → « prix inconnu », never the flat 0.30.
+  assert.match(rowOf(h, SALES), /data-cost[^>]*>prix inconnu</);
+  assert.doesNotMatch(h, /0,30|0,3\s/, "the flat OpenAI placeholder is never shown");
+  // Grok: published, plain.
+  const x = rowOf(renderCatalogue(withCosts(catalogue({ reception: { engine: "xai", model: null } }))), "Réception");
+  assert.match(x, /data-cost[^>]*>0,08\s\$US \/ min</);
+  // Main before the server field: no `cost` key at all → nothing: no price, no « prix inconnu », no line.
+  const bare = rowOf(renderCatalogue(catalogue({ reception: { engine: "xai", model: null } })), "Réception");
+  assert.doesNotMatch(bare, /data-cost|data-prices-note|prix inconnu/);
+  // The dropdown options carry their cost; the line under the selects, « Finance » plain on the catalogue.
+  assert.ok(optionTags(rowOf(h, "Réception")).some((o) => /^Grok \(xAI\) — 0,08\s\$US \/ min$/.test(o.label)), "the Grok option shows its price");
+  assert.match(h, /data-prices-note[^>]*>Prix du moteur seul, hors téléphonie\. "dès ≈" = audio seul : le coût réel dépend de la longueur des consignes et se lit dans Finance\.</);
 }
 
 // ── 4. Catalogue PUT payloads (set / clear / omitted) ──────────────────────
@@ -167,20 +180,29 @@ const banner = (over: Partial<BannerEngineData> = {}, languages?: EngineLanguage
     salesOverride: null,
     products: [
       { entry: "reception", product: "reception", language: "he", resolved: { engine: "openai", model: "gpt-realtime-2", source: "default" }, costPerMinUsd: 0.3, ignored: { reason: "language", wanted: { source: "product", engine: "gemini", model: null } } },
-      { entry: "sales", product: "sales", language: "fr", resolved: { engine: "openai", model: "gpt-realtime-2.1", source: "product" }, costPerMinUsd: null },
+      { entry: "sales", product: "sales", language: "fr", resolved: { engine: "openai", model: "gpt-realtime-2.1", source: "product" }, costPerMinUsd: null, cost: { usdPerMinute: 0.048, source: "code", kind: "floor" } },
       { entry: "connect", product: "connect", resolved: null, costPerMinUsd: null },
     ],
     ...over,
   },
   options: { reception: engineOptionCoverage("reception", languages ?? DEFAULT_ENGINE_LANGUAGES), sales: engineOptionCoverage("sales", languages ?? DEFAULT_ENGINE_LANGUAGES) },
-  rates,
 });
 const renderBanner = (d: EngineLineData, extra: Record<string, unknown> = {}) =>
   html(createElement(EngineOverridePanel, { userId: "u1", names: NAMES, data: d, defaultOpen: true, ...extra }));
 {
   const h = renderBanner(banner());
-  assert.match(h, /Réception<\/span> : <span[^>]*><strong[^>]*>OpenAI · gpt-realtime-2<\/strong> · <span data-source="true">choix du compte<\/span> · <span data-cost="true">0,30 \$\/min · estimation/);
-  assert.match(h, /OpenAI · gpt-realtime-2\.1<\/strong> · <span data-source="true">imposé pour le produit<\/span> · <span data-cost="true">—</);
+  assert.match(h, /Réception<\/span> : <span[^>]*><strong[^>]*>OpenAI · gpt-realtime-2<\/strong> · <span data-source="true">choix du compte<\/span>(?! · <span data-cost)/, "no `cost` key on the row → no price");
+  assert.match(h, /OpenAI · gpt-realtime-2\.1<\/strong> · <span data-source="true">imposé pour le produit<\/span> · <span data-cost="true">dès ≈ 0,05\s\$US \/ min · audio seul, hors contexte</);
+  // costPerMinUsd (0.3 on the first row) is never the label.
+  assert.doesNotMatch(h, /0,30|0,3\s/);
+  // « Finance » links to the account's Finance page.
+  {
+    // An admin response (the sales options carry the `cost` key): the line under the select, « Finance » linked.
+    const b = banner();
+    const priced = renderBanner({ ...b, options: { ...b.options, sales: b.options.sales.map((o) => ({ ...o, cost: null })) } });
+    assert.match(priced, /data-prices-note[^>]*>[^<]*<a [^>]*href="\/admin\/users\/u1\/finance"[^>]*>Finance<\/a>\.</);
+    assert.doesNotMatch(h, /data-prices-note/, "no `cost` key → no line");
+  }
   assert.match(h, /Connecter vos agents<\/span> : l'agent du client répond, aucun moteur imposé\./);
   // The server's ignored flag, in French.
   assert.match(h, /data-ignored[^>]*>Moteur imposé ignoré \(Gemini · modèle par défaut du moteur\) : il ne parle pas hébreu\. Une alerte admin est levée à l'appel\./);
@@ -225,7 +247,7 @@ const renderBanner = (d: EngineLineData, extra: Record<string, unknown> = {}) =>
   assert.deepEqual(salesLanguages(he.engine.products), ["fr", "he"]);
   const w = rowOf(renderBanner(he, { initialSalesChoice: { engine: "openai", model: "gpt-realtime-2.1" } }), `${SALES} : imposé pour ce client`);
   assert.match(w, /data-language-warning[^>]*>Ce moteur ne parle pas : hébreu \(langue inconnue = non prise en charge\)\. Pour ce compte, le moteur imposé sera ignoré et une alerte admin sera levée\./);
-  assert.match(w, /data-cost[^>]*>0,30 \$\/min · estimation</);
+  assert.doesNotMatch(w, /data-cost|prix inconnu|0,30/, "no `cost` key on these options → no price, never 0.30");
   const ok = rowOf(renderBanner(he, { initialSalesChoice: { engine: "openai", model: null } }), `${SALES} : imposé pour ce client`);
   // OpenAI's default (model null: the latest offered model; gpt-realtime-2 is no longer a pin) speaks it.
   assert.doesNotMatch(ok, /data-language-warning/);

@@ -262,7 +262,7 @@ export function VoiceBrick({
               in developer mode sees), 4. voice samples (maintenance). */}
           {isAdmin && (
             <div className="border-b border-[#e2e8f0] pb-5">
-              <VoiceAdminFields value={value} onPatch={apply} primaryLanguage={primaryLanguage ?? null} />
+              <VoiceAdminFields value={value} onPatch={apply} primaryLanguage={primaryLanguage ?? null} asUserId={asUserId ?? null} />
             </div>
           )}
           <p className={HINT}>{t("developerHint")}</p>
