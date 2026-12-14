@@ -916,7 +916,7 @@
         "unsaved": "Unsaved changes",
         "runTest": "Run the test",
         "way": {
-          "off": "Turn the agent on in its settings so it can answer.",
+          "off": "This agent is off: turn it back on in its settings so it can answer.",
           "unreachable": "Your agent did not answer the last test or the last call. Check its address and its secret, then run “{testLabel}” again."
         },
         "callsEmpty": {
@@ -1329,7 +1329,7 @@
             "refused": "The microphone is blocked for this site. Allow it in the browser's settings (the icon next to the address), then try again.",
             "noMicrophone": "No microphone was found. Plug one in, then try again.",
             "connectionLost": "The connection dropped. Only the elapsed time is counted. Try again.",
-            "connectorOff": "This agent is off. Turn it on to test it with your microphone.",
+            "connectorOff": "This agent is off: turn it back on in its settings to test it with your microphone.",
             "startFailed": "The test couldn't start. Try again in a moment."
           },
           "unsavedVoice": "Some changes are not saved: the test uses the saved voice.",

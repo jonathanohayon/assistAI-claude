@@ -87,7 +87,7 @@ const EXPECT: Record<VoxLocale, Record<string, string[]>> = {
     connectionLost: ["La connexion s'est interrompue. Seul le temps écoulé est compté. Réessayez."],
     limit: ["Trop de tests d'affilée. Réessayez dans quelques minutes."],
     startFailed: ["Le test n'a pas pu démarrer. Réessayez dans un instant."],
-    connectorOff: [`Cet agent est désactivé. Mettez «${N}Agent activé${N}» sur «${N}Activé${N}» pour le tester au micro.`],
+    connectorOff: [`Cet agent est désactivé${N}: réactivez-le dans ses réglages pour le tester au micro.`],
   },
   en: {
     idle: ["Test with your microphone"],
@@ -100,7 +100,7 @@ const EXPECT: Record<VoxLocale, Record<string, string[]>> = {
     connectionLost: ["The connection dropped. Only the elapsed time is counted. Try again."],
     limit: ["Too many tests in a row. Try again in a few minutes."],
     startFailed: ["The test couldn't start. Try again in a moment."],
-    connectorOff: ["This agent is off. Turn it on to test it with your microphone."],
+    connectorOff: ["This agent is off: turn it back on in its settings to test it with your microphone."],
   },
 };
 const LINES: Record<VoxLocale, { stated: string[]; relay: string; relayLead: string }> = {
