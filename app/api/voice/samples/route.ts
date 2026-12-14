@@ -6,8 +6,11 @@ import { sampleVisible, versionedSampleUrl } from "@/lib/voice/samples";
 import { sampleEngineStatus, sampleIsStale, servableSamples } from "@/lib/voice/sample-engines";
 import { sampleRenderModel } from "@/lib/voice/sample-model";
 import { availableSampleKeys } from "@/lib/voice/samples-store";
+import { slugForSampleKey } from "@/lib/voice/voice-slugs";
 
 // GET /api/voice/samples → { samples: [{ voiceId, style, language, url }] }
+// `voiceId` is the voice's SLUG (« liat », issue #666), as the screen knows it;
+// never the store key (an OpenAI voice name, our id).
 // `url` is versioned (?v=…) so a re-rendered sample bypasses the 24 h cache.
 // Only samples that exist (the Listen button renders only for those) AND
 // whose (engine, language) pair OUR engine language table allows: a sample
@@ -29,7 +32,7 @@ export async function GET(req: Request) {
   const samples = servableSamples(all, table, model)
     .filter((k) => sampleVisible(k, isAdmin))
     .map((k) => ({
-      voiceId: k.voiceId,
+      voiceId: slugForSampleKey(k.voiceId) ?? k.voiceId,
       style: k.style,
       language: k.language,
       url: versionedSampleUrl(k, k.createdAt),

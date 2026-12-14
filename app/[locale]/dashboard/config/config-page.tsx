@@ -40,6 +40,7 @@ import { connectStepView, productStepView } from "@/components/dashboard/setup-c
 import type { ServedVoice } from "@/components/bricks/voice/voice-ui";
 import { voiceChoiceFor } from "@/lib/voice/choice-load";
 import { currentInboundVoice, voiceForViewer } from "@/lib/voice/store";
+import { browserVoice } from "@/lib/voice/voice-slugs";
 import { currentCompanySheet } from "@/lib/knowledge/store";
 import { currentInboundPersona } from "@/lib/persona/store";
 import { ConfigForm, DEFAULT_BUSINESS } from "../config-form";
@@ -293,7 +294,8 @@ export async function TenantConfigPage({
           personaConfig: currentInboundPersona(config.personaConfig, config),
           // The account's company sheet (S4), else built from the business JSON.
           companySheet: currentCompanySheet(me?.companySheet, config.business),
-          voiceConfig: voiceForViewer(currentInboundVoice(config.voiceConfig, config), isAdmin) as ServedVoice,
+          // #666: the voice by its slug (the save maps it back, lib/voice/route-writes.ts).
+          voiceConfig: browserVoice(voiceForViewer(currentInboundVoice(config.voiceConfig, config), isAdmin)) as ServedVoice,
           // V8c: our ids only (tenant-safe), same as GET /api/dashboard/config.
           voiceChoice: await voiceChoiceFor(config, isAdmin),
           instructions: config.instructions,

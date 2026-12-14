@@ -53,6 +53,7 @@ import { perMinuteDisplay, type PerMinuteDisplay, type PerMinuteUsd } from "@/li
 import { getStoredPerMinuteUsd } from "@/lib/finance/rates-storage";
 import { readStoredVoice, storedVoiceRow } from "@/lib/voice/read";
 import { currentInboundVoice } from "@/lib/voice/store";
+import { byDisplayOrder, slugForVoice, slugOption } from "@/lib/voice/voice-slugs";
 
 /** The tenant keys of a stored voice (tamara-voice TENANT_VOICE_KEYS: voiceId, style, language, engine, model). */
 export type TenantVoiceProfile = {
@@ -157,6 +158,15 @@ export type ConnectorVoiceView = {
   servedByOption?: Record<string, Partial<Record<CallLanguage | "auto", ServedOnLanguage>>>;
   /** M3, SERVER-ONLY: option key → its (engine, model). */
   optionPairs?: Record<string, EnginePair>;
+  /**
+   * SERVER-ONLY (#666): our catalogue id of the stored voice on the engine the
+   * account CHOSE to configure (chosenEngineVoiceId: the stored engine, "auto"
+   * = the account's), never on the resolved engine (a language fallback or an
+   * engine override, an admin-only fact). profile.voiceId is the stored
+   * OpenAI-column name; on Gemini / Grok the voice is the override, so the
+   * browser's slug is built from THIS (toBrowserView), never from that column.
+   */
+  profileVoice?: string;
 };
 
 export type ConnectorVoiceViewDeps = {
@@ -250,6 +260,24 @@ function engineModel(engine: RealtimeProvider, cfg: ChoiceAccountRow, served: Vo
  * The engine the connector's calls run on and the voice served there,
  * through the shared resolution. null = not resolvable.
  */
+/**
+ * The engine the account CHOSE to configure for this stored voice: the stored
+ * engine when it names one, else ("auto") the account's own engine column.
+ * Never the resolved engine (lib/connectors/voice-choice.ts connectorServedVoice:
+ * the ENGINE × LANGUAGE fallback, an admin engine override).
+ */
+export function chosenEngineOf(stored: Pick<VoiceV2, "engine">, accountEngine: string | null | undefined): RealtimeProvider {
+  return (REALTIME_PROVIDERS as readonly string[]).includes(stored.engine) ? (stored.engine as RealtimeProvider) : effectiveRealtimeProvider(accountEngine);
+}
+
+/** Our catalogue id of the stored voice ON the chosen engine (its override there, the mapping, its gender default); null = none. */
+export function chosenEngineVoiceId(stored: VoiceV2, cfg: Pick<ChoiceAccountRow, "realtimeProvider">): string | null {
+  const v1 = parseVoice(toVoiceV1(stored));
+  if (!v1.ok) return null;
+  const chosen = chosenEngineOf(stored, cfg.realtimeProvider);
+  return catalogueIdFor(chosen, effectiveEngineVoiceName(v1.value, chosen));
+}
+
 async function resolveEngine(cfg: ChoiceAccountRow | null, connectorId: string, voiceConfig: unknown): Promise<{ engine: RealtimeProvider; voice: Voice } | null> {
   if (!cfg) return null;
   try {
@@ -361,6 +389,10 @@ export async function loadConnectorVoiceView(
   };
   const spoken = effectiveEngineVoiceName(resolved.voice, engine);
   const storedId = catalogueIdFor(engine, spoken);
+  // #666: the voice of the engine the account CHOSE to configure (the stored voice's own engine; "auto" =
+  // the account's), NEVER the resolved one (a language fallback or an engine override serves another
+  // engine: an admin-only fact). The browser's profile.voiceId is built from THIS (toBrowserView).
+  const chosenVoice = chosenEngineVoiceId(stored, cfg);
   const choiceOn = (deps.engineChoiceOn ?? voxEngineChoiceEnabled)();
 
   type Served = { engine: RealtimeProvider; model: string; voice: Voice };
@@ -433,7 +465,7 @@ export async function loadConnectorVoiceView(
     return out;
   };
 
-  const view: ConnectorVoiceView = { profile, engine, model, ifMatch, display: { controls, languages }, byLanguage, served: servedOut(served) };
+  const view: ConnectorVoiceView = { profile, engine, model, ifMatch, display: { controls, languages }, byLanguage, served: servedOut(served), ...(chosenVoice ? { profileVoice: chosenVoice } : {}) };
   if (!choiceOn) return view;
 
   // ── M3 (switch on): the engine choice ────────────────────────────────
@@ -518,19 +550,49 @@ export function engineTagFor(engine: RealtimeProvider, model: string): string {
 /** The browser's profile: the tenant keys minus the engine and the model. */
 export type BrowserVoiceProfile = Omit<TenantVoiceProfile, "engine" | "model">;
 
+/**
+ * A voice as a browser receives it (issue #666): its name SLUG (« liat ») and
+ * its name (« Liat »), never our catalogue id nor a supplier voice name.
+ */
+export type BrowserVoiceOption = { slug: string; label: string; gender: "f" | "m"; recommended: boolean };
+
+/** A language entry as a browser receives it: voices by slug, equivalentOf keyed (and valued) by slug. */
+export type BrowserLanguageEntry = Omit<VoiceLanguageEntry, "voices" | "equivalentOf"> & {
+  /** In the pickers' display order (the browser has no id to sort by). */
+  voices: BrowserVoiceOption[];
+  equivalentOf: Record<string, string | null>;
+};
+
 /** The view a browser may receive: no engine, no model; the pair as an opaque tag (null = unresolved). */
 export type BrowserVoiceView = {
+  /** profile.voiceId is the stored voice's SLUG (lib/voice/voice-slugs.ts slugForVoice); a save maps it back. */
   profile: BrowserVoiceProfile | null;
   engineTag: string | null;
   ifMatch: string;
   display: ConnectorVoiceView["display"];
-  /** Per display.languages code: what the screen shows for that language (catalogue ids and opaque tags only). */
-  byLanguage: Partial<Record<CallLanguage, VoiceLanguageEntry>>;
+  /** Per display.languages code: what the screen shows for that language (slugs and opaque tags only). */
+  byLanguage: Partial<Record<CallLanguage, BrowserLanguageEntry>>;
   /** M3, vox only (switch on): the engine choice; absent on reception / leads and when off. */
   engineChoice?: EngineChoiceView;
   /** M3, vox only (switch on): per option key and "auto", the per-language entries. */
-  byOption?: Record<string, { byLanguage: Partial<Record<CallLanguage, VoiceLanguageEntry>> }>;
+  byOption?: Record<string, { byLanguage: Partial<Record<CallLanguage, BrowserLanguageEntry>> }>;
 };
+
+/** One entry with its voices as slugs (issue #666): the ids stay on the server. */
+export function slugEntry(e: VoiceLanguageEntry): BrowserLanguageEntry {
+  const equivalentOf: Record<string, string | null> = {};
+  for (const [k, v] of Object.entries(e.equivalentOf)) equivalentOf[slugForVoice(k)!] = v === null ? null : slugForVoice(v);
+  return {
+    ...e,
+    voices: byDisplayOrder(e.voices).map((v) => ({ ...slugOption(v.id), gender: v.gender, recommended: v.recommended })),
+    equivalentOf,
+  };
+}
+function slugEntries(m: Partial<Record<CallLanguage, VoiceLanguageEntry>>): Partial<Record<CallLanguage, BrowserLanguageEntry>> {
+  const out: Partial<Record<CallLanguage, BrowserLanguageEntry>> = {};
+  for (const [l, e] of Object.entries(m)) if (e) out[l as CallLanguage] = slugEntry(e);
+  return out;
+}
 
 /** A byLanguage map without the M3 `served` display (the same objects when none carries one). */
 function withoutServed(m: Partial<Record<CallLanguage, VoiceLanguageEntry>>): Partial<Record<CallLanguage, VoiceLanguageEntry>> {
@@ -556,15 +618,16 @@ export function toBrowserView(view: ConnectorVoiceView, site?: string | null): B
     const { engine: _engine, model: _model, ...rest } = view.profile;
     void _engine;
     void _model;
-    profile = rest;
+    // The voice the calls speak on the resolved engine (profileVoice), else the stored id itself.
+    profile = { ...rest, voiceId: slugForVoice(view.profileVoice ?? rest.voiceId) ?? rest.voiceId };
   }
   const engineTag = view.engine && view.model ? engineTagFor(view.engine, view.model) : null;
   const vox = site === "vox";
-  const byLanguage = vox ? (view.byLanguage ?? {}) : withoutServed(view.byLanguage ?? {});
+  const byLanguage = slugEntries(vox ? (view.byLanguage ?? {}) : withoutServed(view.byLanguage ?? {}));
   const out: BrowserVoiceView = { profile, engineTag, ifMatch: view.ifMatch, display: view.display, byLanguage };
   if (vox && view.engineChoice && view.byOption) {
     out.engineChoice = view.engineChoice;
-    out.byOption = view.byOption;
+    out.byOption = Object.fromEntries(Object.entries(view.byOption).map(([k, o]) => [k, { byLanguage: slugEntries(o.byLanguage) }]));
   }
   return out;
 }

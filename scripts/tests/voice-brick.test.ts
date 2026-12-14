@@ -7,6 +7,8 @@ import { readFileSync } from "node:fs";
 import { DEFAULT_VOICE, VOICE_GENDER, VOICE_IDS, mergeVoice } from "../../lib/voice/contract";
 import { PACES } from "../../lib/voice-profile";
 import { voiceForViewer } from "../../lib/voice/store";
+import { VOICE_SLUG_GENDER, VOICE_SLUGS } from "../../lib/voice/public";
+import { browserVoice, slugForVoice } from "../../lib/voice/voice-slugs";
 import {
   CLIENT_DEFAULT_VOICE,
   VOICE_PACES,
@@ -30,16 +32,19 @@ import { engineOptionOf, engineOptionPatch } from "../../components/bricks/voice
 
 const read = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
 
-// recommended: 6 known voices, 3 + 3, interleaved female | male
+// recommended: 6 known voices, 3 + 3, interleaved female | male; the browser knows them by SLUG (#666)
 assert.equal(RECOMMENDED_VOICES.length, 6);
-for (const v of RECOMMENDED_VOICES) assert.ok(VOICE_IDS.includes(v), `${v} is a contract voice`);
+for (const v of RECOMMENDED_VOICES) assert.ok(VOICE_SLUGS.includes(v), `${v} is a voice of the first block (by slug)`);
 assert.deepEqual(RECOMMENDED_VOICES.map(genderOf), ["f", "m", "f", "m", "f", "m"]);
+// The slug tables = the stored tables, voice for voice (the same order, the same genders).
+assert.deepEqual(VOICE_IDS.map((n) => slugForVoice(n)), [...VOICE_SLUGS]);
+assert.deepEqual(VOICE_IDS.map((n) => VOICE_GENDER[n]), VOICE_SLUGS.map((s) => VOICE_SLUG_GENDER[s]));
 
 // picker: recommended first, rest with "all", gender filter, selected always shown
-assert.deepEqual(pickerVoices(VOICE_IDS, { gender: "all", showAll: false, selected: "marin" }), [...RECOMMENDED_VOICES]);
-assert.equal(pickerVoices(VOICE_IDS, { gender: "all", showAll: true, selected: "marin" }).length, VOICE_IDS.length);
-assert.ok(pickerVoices(VOICE_IDS, { gender: "f", showAll: true, selected: "marin" }).every((v) => VOICE_GENDER[v] === "f"));
-assert.ok(pickerVoices(VOICE_IDS, { gender: "all", showAll: false, selected: "onyx" }).includes("onyx"));
+assert.deepEqual(pickerVoices(VOICE_SLUGS, { gender: "all", showAll: false, selected: "liat" }), [...RECOMMENDED_VOICES]);
+assert.equal(pickerVoices(VOICE_SLUGS, { gender: "all", showAll: true, selected: "liat" }).length, VOICE_SLUGS.length);
+assert.ok(pickerVoices(VOICE_SLUGS, { gender: "f", showAll: true, selected: "liat" }).every((v) => VOICE_SLUG_GENDER[v] === "f"));
+assert.ok(pickerVoices(VOICE_SLUGS, { gender: "all", showAll: false, selected: "eli" }).includes("eli"));
 
 // patience shown flipped, round trip
 for (let p = 1; p <= 5; p++) assert.equal(screenToPatience(patienceToScreen(p)), p);
@@ -103,7 +108,8 @@ for (const l of ["en", "fr", "he"]) {
 // every voice has a short descriptor (fits a phone card without truncation)
 for (const l of ["en", "fr", "he"]) {
   const d = copy(l).desc as Record<string, string>;
-  for (const v of VOICE_IDS) {
+  // Keyed by SLUG (#666): the copy ships to the browser, so it names no supplier voice.
+  for (const v of VOICE_SLUGS) {
     assert.ok(d[v], `${l}: VoiceBrick.desc.${v}`);
     assert.ok(d[v].length <= 16, `${l}: desc.${v} "${d[v]}" is over 16 characters`);
   }
@@ -131,9 +137,9 @@ for (const l of ["en", "fr", "he"]) {
 
 // hydrate a tenant's served voiceConfig; patch = only what changed
 {
-  const tenantServed = voiceForViewer({ ...DEFAULT_VOICE, voiceId: "coral", advanced: { ...DEFAULT_VOICE.advanced, idleHangupSec: 45 } }, false) as ClientVoice;
+  const tenantServed = browserVoice(voiceForViewer({ ...DEFAULT_VOICE, voiceId: "coral", advanced: { ...DEFAULT_VOICE.advanced, idleHangupSec: 45 } }, false)) as ClientVoice;
   const v = hydrateVoice(tenantServed);
-  assert.equal(v.voiceId, "coral");
+  assert.equal(v.voiceId, "dana", "the served voice by its slug (#666)");
   assert.equal(v.advanced.idleHangupSec, 45);
   assert.ok(!("engine" in v), "a tenant's screen value has no engine");
   assert.deepEqual(hydrateVoice(null), CLIENT_DEFAULT_VOICE);
@@ -155,10 +161,10 @@ for (const l of ["en", "fr", "he"]) {
 // the browser subset = the contract: same tenant defaults, same paces, and
 // the same merge result as the server for every tenant write the screen makes
 {
-  assert.deepEqual(CLIENT_DEFAULT_VOICE, voiceForViewer(DEFAULT_VOICE, false), "CLIENT_DEFAULT_VOICE = tenant view of DEFAULT_VOICE");
+  assert.deepEqual(CLIENT_DEFAULT_VOICE, browserVoice(voiceForViewer(DEFAULT_VOICE, false)), "CLIENT_DEFAULT_VOICE = tenant view of DEFAULT_VOICE (its voice by slug)");
   assert.deepEqual([...VOICE_PACES], [...PACES]);
   const full = { ...DEFAULT_VOICE, advanced: { ...DEFAULT_VOICE.advanced, speed: 1.13 } };
-  const tenant = voiceForViewer(full, false) as ClientVoice;
+  const tenant = browserVoice(voiceForViewer(full, false)) as ClientVoice;
   const writes: Array<Record<string, unknown>> = [
     { voiceId: "cedar" },
     { pace: "fast" },
@@ -172,9 +178,10 @@ for (const l of ["en", "fr", "he"]) {
   ];
   for (const w of writes) {
     const server = mergeVoice(full, w);
-    const client = mergeClientVoice(tenant, w);
+    // The browser writes the voice by its slug (#666); the server stores the name.
+    const client = mergeClientVoice(tenant, typeof w.voiceId === "string" ? { ...w, voiceId: slugForVoice(w.voiceId) } : w);
     assert.ok(server.ok && client.ok, JSON.stringify(w));
-    assert.deepEqual(client.ok && client.value, server.ok && voiceForViewer(server.value, false), `same merge for ${JSON.stringify(w)}`);
+    assert.deepEqual(client.ok && client.value, server.ok && browserVoice(voiceForViewer(server.value, false)), `same merge for ${JSON.stringify(w)}`);
   }
   // and the same refusals for out-of-range values
   for (const w of [{ patience: 9 }, { noiseReduction: 0 }, { advanced: { idleHangupSec: 5 } }, { keyTerms: ["x".repeat(41)] }, { pace: "turbo" }]) {

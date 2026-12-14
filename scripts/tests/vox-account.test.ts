@@ -382,9 +382,9 @@ async function main() {
     // ── 7b. V6: saved address, voice picker, OFF legacy card ─────────────
     {
       const URL_SAVED = "https://agent.example.test/voix";
-      const choice = { current: "voice-mock-2", options: [
-        { id: "voice-mock-1", gender: "f" as const, recommended: true, sampleUrl: "/api/voice/samples/voice-mock-1/warm/fr?v=mock" },
-        { id: "voice-mock-2", gender: "m" as const, recommended: true },
+      const choice = { current: "voice-102", options: [
+        { id: "voice-101", gender: "f" as const, recommended: true, sampleUrl: "/api/voice/samples/voice-mock-1/warm/fr?v=mock" },
+        { id: "voice-102", gender: "m" as const, recommended: true },
       ] };
       const page = await agentPage(l, first.id, { ...deps(pageFour, WRITE_ON), loadDetail: async () => ({ ...first, url: URL_SAVED, voiceConfig: null }), loadVoiceChoice: async () => choice });
       const on = editorHtml(page);
@@ -396,14 +396,14 @@ async function main() {
       const offPage = editorHtml(await agentPage(l, first.id, { ...deps(pageFour, PROD), loadDetail: async () => ({ ...first, url: URL_SAVED, voiceConfig: null }), loadVoiceChoice: async () => choice }));
       assert.ok(offPage.includes(`data-saved-url="true">${URL_SAVED}</span>`), `${l}: write off → the saved address as text`);
       assert.ok(offPage.includes("data-voice-current") && !offPage.includes('type="radio"'), `${l}: write off → the voice as text`);
-      // PATCH the picked voice's id, only when it changed.
+      // PATCH the picked voice (its slug, #666: the route maps it to our id), only when it changed.
       const r = recorder(() => ({ status: 200, body: { connector: first, page: null } }));
-      const ed = createConnectorEditor({ connector: voxAgentOf(first), writable: true, fetchImpl: r.fetchImpl, saved: { url: URL_SAVED, voiceId: "voice-mock-2" } });
-      ed.setVoice("voice-mock-2");
+      const ed = createConnectorEditor({ connector: voxAgentOf(first), writable: true, fetchImpl: r.fetchImpl, saved: { url: URL_SAVED, voiceId: "noam" } });
+      ed.setVoice("noam");
       assert.equal(ed.get().dirty, false, "same voice → nothing to save");
-      ed.setVoice("voice-mock-1");
+      ed.setVoice("liat");
       await ed.save();
-      assert.deepEqual(r.calls[0].body, { voiceConfig: { voiceId: "voice-mock-1" } }, "PATCH voiceConfig.voiceId");
+      assert.deepEqual(r.calls[0].body, { voiceConfig: { voiceId: "liat" } }, "PATCH voiceConfig.voiceId");
       // A current voice outside the list (e.g. set by an admin): one plain line, not an option; no radio checked;
       // saving without a pick sends no voice, a pick replaces it.
       {
@@ -424,9 +424,9 @@ async function main() {
         ed2.setName("devis-atelier-2");
         await ed2.save();
         assert.deepEqual(r2.calls[0].body, { name: "devis-atelier-2" }, "saving without a pick sends no voice");
-        ed2.setVoice("voice-mock-1");
+        ed2.setVoice("liat");
         await ed2.save();
-        assert.deepEqual(r2.calls[1].body, { voiceConfig: { voiceId: "voice-mock-1" } }, "a pick replaces it");
+        assert.deepEqual(r2.calls[1].body, { voiceConfig: { voiceId: "liat" } }, "a pick replaces it");
       }
       // The OFF legacy card: no switch, no Tester (its writes 404).
       const legacyOff = editor({ id: "legacy", derived: true, enabled: false, state: "off", deletable: false });

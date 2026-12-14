@@ -29,7 +29,7 @@ import { catalogueIdFor, equivalentVoice, recommendedVoices } from "../../lib/vo
 import { resolveVoiceChoice, voiceAfterEngineSwitch } from "../../lib/voice/choice";
 import { DEFAULT_VOICE, type Voice } from "../../lib/voice/contract";
 import { toEngineSettings } from "../../lib/voice/engine";
-import { RECOMMENDED_VOICE_IDS } from "../../lib/voice/public";
+import { RECOMMENDED_VOICE_IDS } from "../../lib/voice/stored-defaults";
 import { planVoiceWrite } from "../../lib/voice/store";
 
 import { workerSpeaks, type WorkerPayload } from "./fixtures/connector-voice-engine/worker-oracle";

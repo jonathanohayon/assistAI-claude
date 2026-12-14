@@ -6,6 +6,7 @@
 // null = serve the SAVED voice unchanged.
 
 import { testVoiceEdit, type AppliedTestProfile, type TestEditDeps, type VoiceTestMarker } from "@/lib/live-test/voice-test-profile";
+import { withWireVoiceId } from "@/lib/voice/voice-slugs";
 
 /** The reads, injected (production: lib/live-test/voice-test-edit-deps.ts). */
 export type VoiceTestCallDeps = TestEditDeps & {
@@ -32,7 +33,11 @@ export async function voiceTestVoiceSafely(args: {
     const deps = args.deps ?? (await loadLiveDeps());
     const row = await deps.connector(args.userId, marker.connectorId);
     if (!row) return null;
-    const r = await testVoiceEdit(args.userId, marker.connectorId, row.voiceConfig, marker.profile, deps);
+    // The token route signs our id (it maps the browser's slug, lib/live-test/voice-test.ts);
+    // a SLUG arriving here anyway (an old token, a stray path) is MAPPED to our id the same
+    // way, never forwarded as is; an unknown value is refused by the shared edit (→ null:
+    // the SAVED voice is served, never a silent engine default). Issue #666.
+    const r = await testVoiceEdit(args.userId, marker.connectorId, row.voiceConfig, withWireVoiceId(marker.profile), deps);
     return r.ok ? r.value : null;
   } catch {
     return null;

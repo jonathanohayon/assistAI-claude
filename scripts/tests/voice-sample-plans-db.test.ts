@@ -112,15 +112,29 @@ async function main() {
     return { status: res.status, body: (await res.json()) as { generated: number; remaining: number; failed: unknown[]; error?: string } };
   };
   type Status = { keySet: boolean; env: string; ready: number; total: number; orphaned: number; unrenderable: string[]; stale: number };
+  // #666: the list and the audio URLs name a voice by its SLUG. This suite reasons in store keys
+  // (an OpenAI name, our id): the list is read back to them here, after checking every row (and
+  // its URL) carries the slug; « play » requests the slug URL, as the screen does.
+  const { sampleStoreKeyForSlug, slugForSampleKey } = await import("../../lib/voice/voice-slugs");
   const listed = async () => {
     const res = await list.GET(new Request("http://test.local/api/voice/samples"));
     assert.equal(res.status, 200);
-    return (await res.json()) as { samples: Array<Key & { url: string; stale?: boolean }>; admin?: { engines: Record<string, Status> } };
+    const body = (await res.json()) as { samples: Array<Key & { url: string; stale?: boolean }>; admin?: { engines: Record<string, Status> } };
+    for (const s of body.samples) {
+      const key = sampleStoreKeyForSlug(s.voiceId);
+      assert.ok(key, `listed by slug, never a store key: ${s.voiceId}`);
+      assert.ok(s.url.startsWith(`/api/voice/samples/${s.voiceId}/`), `its URL names the slug: ${s.url}`);
+    }
+    return { ...body, samples: body.samples.map((s) => ({ ...s, voiceId: sampleStoreKeyForSlug(s.voiceId)! })) };
   };
   const play = async (k: Key) => {
-    const res = await audio.GET(new NextRequest(`http://localhost/api/voice/samples/${k.voiceId}/${k.style}/${k.language}`), { params: Promise.resolve(k) });
+    const slug = slugForSampleKey(k.voiceId)!;
+    const res = await audio.GET(new NextRequest(`http://localhost/api/voice/samples/${slug}/${k.style}/${k.language}`), { params: Promise.resolve({ ...k, voiceId: slug }) });
     return res.status;
   };
+  // COMPATIBILITY (one release, #666): an old URL naming the store key still plays.
+  const playOld = async (k: Key) =>
+    (await audio.GET(new NextRequest(`http://localhost/api/voice/samples/${k.voiceId}/${k.style}/${k.language}`), { params: Promise.resolve(k) })).status;
 
   // A tenant cannot generate.
   as(TENANT);
@@ -155,6 +169,8 @@ async function main() {
     assert.ok(l.samples.some((s) => keyOf(s) === keyOf(fr)), `${who}: an allowed sample is listed`);
     assert.equal(await play(he), 404, `${who}: the orphan is not played`);
     assert.equal(await play(fr), 200);
+    assert.equal(await playOld(fr), 200, `${who}: the old URL (our id) still plays (one release, #666)`);
+    assert.equal(await playOld(he), 404, `${who}: the old URL of the orphan: not played either`);
   }
   as(ADMIN);
   {
@@ -265,6 +281,7 @@ async function main() {
       assert.ok(t.samples.some((s) => keyOf(s) === keyOf(marinFr)), "tenant: a stale sample is still listed");
       assert.ok(t.samples.every((s) => !("stale" in s)), "tenant: no stale flag");
       assert.equal(await play(marinFr), 200, "tenant: a stale sample still plays");
+      assert.equal(await playOld(marinFr), 200, "tenant: the old URL (the OpenAI name) still plays (one release, #666)");
       assert.equal(await play(cedarFr), 200);
       assert.ok((await voiceChoiceOn(DEFAULT_VOICE, "openai", "fr", false)).options.some((o) => o.sampleUrl), "picker: still offered");
       const urls = await connectorVoiceSamples("openai", recommendedVoices("openai").map((v) => v.id), ["fr"], false);

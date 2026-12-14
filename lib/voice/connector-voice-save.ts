@@ -16,7 +16,9 @@
 // (engineTagFor: sha256 of the resolved engine + model, not a secret).
 //
 // PATCH body EXACTLY { profile, engineTag, ifMatch } (JSON, at most 4 KB):
-//   profile    the tenant keys being edited: voiceId (our catalogue id), style,
+//   profile    the tenant keys being edited: voiceId (the voice's SLUG, « liat »,
+//              issue #666; mapped here to our catalogue id, lib/voice/voice-slugs.ts
+//              voiceIdFromWire; our id itself is still taken for one release), style,
 //              language; NEVER engine / model (present → 400 invalid_body;
 //              omitted = the stored values kept)
 //   engineTag  the view's `engineTag` (the engine + model the screen showed)
@@ -82,6 +84,7 @@ import {
 import { isStoredV2, readStoredVoice, storedVersion, storedVoiceRow } from "@/lib/voice/read";
 import { voxEngineChoiceEnabled } from "@/lib/voice/engine-choice-switch";
 import { applyConnectorVoiceEdit, engineForEdit } from "@/lib/voice/voice-edit";
+import { withWireVoiceId } from "@/lib/voice/voice-slugs";
 
 export const CONNECTOR_VOICE_MAX_BODY_BYTES = 4096;
 
@@ -257,8 +260,9 @@ export async function getConnectorVoice(t: ConnectorVoiceTarget, deps: Connector
 /** PATCH: the save (see the header). */
 export async function saveConnectorVoice(req: Request, t: ConnectorVoiceTarget, deps: ConnectorVoiceDeps): Promise<Response> {
   const choiceOn = (deps.engineChoiceOn ?? voxEngineChoiceEnabled)();
-  const body = await readVoiceSaveBody(req, choiceOn && t.site === "vox");
-  if (!body) return json({ error: "invalid_body" }, 400);
+  const read0 = await readVoiceSaveBody(req, choiceOn && t.site === "vox");
+  if (!read0) return json({ error: "invalid_body" }, 400);
+  let body = read0;
   if (!UUID.test(t.userId) || !UUID.test(t.connectorId)) return notFound();
   try {
     const row = await deps.connector(t.userId, t.connectorId);
@@ -278,6 +282,11 @@ export async function saveConnectorVoice(req: Request, t: ConnectorVoiceTarget, 
 
     const view = await current();
     if (!view) return notFound();
+    // The browser names the voice by its slug (#666): our catalogue id from here on, exactly
+    // what the picker sent before (this save takes our ids only, never a stored engine voice
+    // name). An unknown slug stays as sent: the shared edit refuses it (400 invalid_profile),
+    // as it refuses an unknown id.
+    body = { ...body, profile: withWireVoiceId(body.profile) };
     // A stored own voice the reader cannot read (garbage, a future version, a
     // v2 that fails its contract): never overwritten (VP 07/12). The reader
     // reports it (the deduped admin-only voice_contract_fallback event).

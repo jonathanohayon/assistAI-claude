@@ -1,6 +1,7 @@
 import { sessionIsAdmin } from "@/lib/api/auth-guards";
 import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { currentOutboundVoice, voiceForViewer } from "@/lib/voice/store";
+import { browserOutboundAgent } from "@/lib/voice/voice-slugs";
 import { currentOutboundPersona } from "@/lib/persona/store";
 import { and, eq, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
@@ -52,7 +53,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
 
   return NextResponse.json({
-    agent: {
+    agent: browserOutboundAgent({
       ...withoutMissionStore(withoutToolsStore(agent)),
       voiceConfig: voiceForViewer(currentOutboundVoice(agent.voiceConfig, agent), await sessionIsAdmin()),
       personaConfig: currentOutboundPersona(agent.personaConfig, agent),
@@ -60,7 +61,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
       // PATCH below return it; every other route strips it.
       mission: currentAgentMission(agent.mission),
       campaignCount: await countCampaigns(agent.id),
-    },
+    }),
   });
 }
 
@@ -102,14 +103,14 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
     .returning();
 
   return NextResponse.json({
-    agent: {
+    agent: browserOutboundAgent({
       ...withoutMissionStore(withoutToolsStore(updated)),
       voiceConfig: voiceForViewer(currentOutboundVoice(updated.voiceConfig, updated), isAdmin),
       personaConfig: currentOutboundPersona(updated.personaConfig, updated),
       // Same key and shape as the GET, so the screen re-reads the stored mission after a save.
       mission: currentAgentMission(updated.mission),
       campaignCount: await countCampaigns(agent.id),
-    },
+    }),
   });
 }
 

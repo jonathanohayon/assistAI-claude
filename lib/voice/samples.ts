@@ -6,18 +6,20 @@
 // neutral voice names already used by the contract, styles and languages
 // are ours.
 
-// TENANT-SAFE: imports only lib/voice/public.ts (no supplier words; a test
-// greps this file). The style-tuned rendering is server-only
-// (lib/voice/samples-store.ts).
+// No supplier word in this file (a test greps it); the stored voice keys
+// (the engines' voice names) come from lib/voice/stored-defaults.ts. Imported by server
+// code only. The style-tuned rendering is server-only (lib/voice/samples-store.ts).
 
 import {
-  RECOMMENDED_VOICE_IDS,
   SAMPLE_LANGUAGES,
   STYLE_SELECTOR_TENANT_VISIBLE,
   VOICE_STYLES,
   type SampleLanguage,
   type VoiceStyle,
 } from "@/lib/voice/public";
+import { legacyVoiceCatalogueId } from "@/lib/voice/stored-voice-names";
+import { RECOMMENDED_VOICE_IDS } from "@/lib/voice/stored-defaults";
+import { voiceSlug } from "@/lib/voice/voice-label";
 
 export { RECOMMENDED_VOICE_IDS, SAMPLE_LANGUAGES, type SampleLanguage };
 
@@ -50,8 +52,18 @@ export function samplePlan(languages: readonly SampleLanguage[]): SampleKey[] {
   return out;
 }
 
+/**
+ * The voice's part of a sample URL: its name SLUG (« liat », issue #666),
+ * never the store key (a legacy voice name, our id). The audio route maps the
+ * slug back to the stored sample (app/api/voice/samples/[voiceId]/…).
+ */
+export function sampleUrlVoice(storeKey: string): string {
+  const id = /^voice-\d+$/.test(storeKey) ? storeKey : legacyVoiceCatalogueId(storeKey);
+  return id ? voiceSlug(id) : storeKey;
+}
+
 export function sampleUrl(k: SampleKey): string {
-  return `/api/voice/samples/${k.voiceId}/${k.style}/${k.language}`;
+  return `/api/voice/samples/${sampleUrlVoice(k.voiceId)}/${k.style}/${k.language}`;
 }
 
 /**

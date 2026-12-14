@@ -105,19 +105,21 @@ const pageOf = (connectors: ConnectorView[], canAdd: ConnectorsPageView["canAdd"
   canAdd,
   legacyConversion: { willConvert: false, numberE164: null },
 });
-const SAMPLE = "/api/voice/samples/voice-mock-1/warm/fr?v=mock";
+const SAMPLE = "/api/voice/samples/liat/warm/fr?v=mock";
+// The server's choice (our catalogue ids); the page gets it by SLUG (issue #666):
+// voice-101 « Liat », voice-102 « Noam », voice-104 « Shani », voice-105 « Hugo », voice-107 « Gali ».
 const TENANT_CHOICE: TenantVoiceChoice = {
-  current: "voice-mock-9",
+  current: "voice-107",
   options: [
-    { id: "voice-mock-1", gender: "f", recommended: true, sampleUrl: SAMPLE },
-    { id: "voice-mock-2", gender: "m", recommended: true },
-    { id: "voice-mock-3", gender: "f", recommended: true, sampleUrl: "https://elsewhere.example.test/a.wav" },
-    { id: "voice-mock-8", gender: "m", recommended: false },
-    { id: "voice-mock-9", gender: "f", recommended: false },
+    { id: "voice-101", gender: "f", recommended: true, sampleUrl: SAMPLE },
+    { id: "voice-102", gender: "m", recommended: true },
+    { id: "voice-104", gender: "f", recommended: true, sampleUrl: "https://elsewhere.example.test/a.wav" },
+    { id: "voice-105", gender: "m", recommended: false },
+    { id: "voice-107", gender: "f", recommended: false },
   ],
 };
 const CHOICE: VoxVoiceChoice = voxVoiceChoiceView(TENANT_CHOICE)!;
-const VOICE_IDS = voxPickableVoices(CHOICE).map((v) => v.id);
+const VOICE_IDS = voxPickableVoices(CHOICE).map((v) => v.slug);
 function deps(page: ConnectorsPageView | null, env: Record<string, string | undefined>, o: { userId?: string | null; admin?: boolean; choice?: TenantVoiceChoice | null } = {}): VoxAccountDeps {
   return {
     userId: async () => (o.userId === undefined ? "user-mock" : o.userId),
@@ -448,7 +450,7 @@ async function main() {
   assert.equal(detailsProblem({ ...base, voiceId: "" }, opts), null, "no pick = the account's voice");
   assert.deepEqual(detailsProblem({ ...base, name: " " }, opts), { field: "name", reason: "empty" });
   assert.deepEqual(detailsProblem({ ...base, name: "x".repeat(81) }, opts), { field: "name", reason: "too_long" });
-  assert.deepEqual(detailsProblem({ ...base, voiceId: "voice-mock-8" }, opts), { field: "voice", reason: "invalid" }, "a voice the picker doesn't list");
+  assert.deepEqual(detailsProblem({ ...base, voiceId: "hugo" }, opts), { field: "voice", reason: "invalid" }, "a voice the picker doesn't list");
   assert.deepEqual(detailsProblem({ ...base, url: "" }, { ...opts, urlKept: true }), null, "a resumed agent keeps its address");
 
   // 3b. Step 1: nothing sent on a bad field; the create carries NO number; the secret once.
@@ -462,11 +464,11 @@ async function main() {
     assert.equal(f.calls.length, 0, "a client-side problem sends nothing");
     w.setUrl("https://agent.example.test/tamara");
     w.setMode("voice");
-    w.setVoice("voice-mock-2");
+    w.setVoice("noam");
     // A double click on Continuer: ONE create.
     await Promise.all([w.submitDetails(), w.submitDetails()]);
     assert.equal(f.of("create").length, 1, "double click → one create");
-    assert.deepEqual(f.of("create")[0].body, { name: "agent-commandes", url: "https://agent.example.test/tamara", mode: "voice", voiceConfig: { voiceId: "voice-mock-2" } });
+    assert.deepEqual(f.of("create")[0].body, { name: "agent-commandes", url: "https://agent.example.test/tamara", mode: "voice", voiceConfig: { voiceId: "noam" } });
     assert.ok(!("phoneNumberId" in f.of("create")[0].body!), "the create carries no number (VP: test before the number)");
     assert.equal(w.get().step, "details", "the secret holds step 1");
     assert.equal(w.get().secret, SECRET, "the secret, once");
@@ -489,8 +491,8 @@ async function main() {
   // 3b'. The voice. The account's current voice listed → preselected, and unchanged → NO voiceConfig.
   {
     const f = fakeServer({ create: () => CREATED() });
-    const w = createWizard(input(f, { initialVoiceId: "voice-mock-2" }));
-    assert.equal(w.get().draft.voiceId, "voice-mock-2", "starts on the account's current voice");
+    const w = createWizard(input(f, { initialVoiceId: "noam" }));
+    assert.equal(w.get().draft.voiceId, "noam", "starts on the account's current voice");
     w.setName("a");
     w.setUrl("https://agent.example.test");
     await w.submitDetails();
@@ -500,11 +502,11 @@ async function main() {
   {
     const f = fakeServer({ create: () => CREATED() });
     const w = createWizard(input(f));
-    assert.equal(w.get().draft.voiceId, "voice-mock-1", "the first recommended one");
+    assert.equal(w.get().draft.voiceId, "liat", "the first recommended one");
     w.setName("a");
     w.setUrl("https://agent.example.test");
     await w.submitDetails();
-    assert.deepEqual(f.of("create")[0].body!.voiceConfig, { voiceId: "voice-mock-1" }, "the shown pick is the one saved");
+    assert.deepEqual(f.of("create")[0].body!.voiceConfig, { voiceId: "liat" }, "the shown pick is the one saved (its slug: the server maps it to our id)");
   }
   // 3c. The secret renders as SecretField "revealed" with the kit's one-time line (rendered from the kit).
   {
@@ -1006,25 +1008,30 @@ async function main() {
     assert.doesNotMatch(html, /\b(?:marin|cedar|coral|ballad|sage|ash|openai|gemini|grok|xai)\b/i, `${l}: no supplier or engine name in the page`);
     const rows = html.split('class="vx-voices__row"').slice(1);
     for (const [i, v] of voxPickableVoices(CHOICE).entries()) {
-      // A mock id has no name: the unnamed words and the "unnamed" slug, never a number.
-      const label = VOX_MESSAGES[l].Vox.account.voiceName.unnamed[v.gender];
-      assert.ok(rows[i].includes(`<span>${esc(label)}</span>`) && rows[i].includes('value="unnamed"') && rows[i].startsWith(' data-voice="unnamed"'), `${l}: voice row ${i + 1} ${label}`);
+      // Each voice by its name (the server's label) and its slug, never a number.
+      const label = VOX_MESSAGES[l].Vox.account.voiceName[v.gender].replace("{name}", v.label);
+      assert.ok(rows[i].includes(`<span>${esc(label)}</span>`) && rows[i].includes(`value="${v.slug}"`) && rows[i].startsWith(` data-voice="${v.slug}"`), `${l}: voice row ${i + 1} ${label}`);
     }
-    // The slug rule (VP 14/12): the value is the voice's name slug; our ids stay in memory.
-    assert.ok(!html.includes("voice-mock"), `${l}: the ids stay in memory (the radio's value is the name slug)`);
+    // The slug rule (VP 14/12, #666): the page knows a voice by its name slug only; our ids never reach it.
+    assert.ok(!/voice-\d{3}/.test(html), `${l}: no id of ours in the page (the radio's value is the name slug)`);
   }
   // voxVoiceChoiceView: field by field; a sample only as a same-origin path.
-  assert.deepEqual(Object.keys(CHOICE.options[0]).sort(), ["gender", "id", "recommended", "sampleUrl"]);
+  assert.deepEqual(Object.keys(CHOICE.options[0]).sort(), ["gender", "label", "recommended", "sampleUrl", "slug"]);
+  assert.ok(!/voice-\d{3}/.test(JSON.stringify(CHOICE)), "no id of ours in the page's choice (#666)");
+  assert.equal(CHOICE.current, "gali", "current: the slug");
+  // An id the name map does not know (none today): the unnamed slug and no label (the page then reads « Voix féminine »).
+  assert.deepEqual(voxVoiceChoiceView({ current: null, options: [{ id: "voice-mock-1", gender: "f", recommended: true }] })!.options[0], { slug: "unnamed", label: "", gender: "f", recommended: true });
   assert.equal(CHOICE.options[0].sampleUrl, SAMPLE, "the call engine's own sample, as the server gave it");
   assert.equal(CHOICE.options[2].sampleUrl, undefined, "another host's sample is dropped (the CSP allows none)");
   assert.equal(voxVoiceChoiceView(null), null);
   // voxPickableVoices: the server's options ALWAYS; recommended only, in the catalogue's order.
-  assert.deepEqual(voxPickableVoices(CHOICE).map((v) => v.id), ["voice-mock-1", "voice-mock-2", "voice-mock-3"]);
+  assert.deepEqual(voxPickableVoices(CHOICE).map((v) => v.slug), ["liat", "noam", "shani"]);
   assert.ok(voxPickableVoices(CHOICE).every((o) => o.recommended), "every option shown is recommended");
-  assert.equal(voxCurrentOutsideList(CHOICE)?.id, "voice-mock-9", "the current voice outside the list is named apart");
-  // In today's display order (lib/voice/voice-label.ts voiceDisplayRank: main's order, no number), whatever order the server sends; the selection is by id, so it stays.
+  assert.equal(voxCurrentOutsideList(CHOICE)?.slug, "gali", "the current voice outside the list is named apart");
+  // In today's display order (lib/voice/voice-label.ts voiceDisplayRank: main's order, no number), whatever order the server's
+  // choice comes in: voxVoiceChoiceView sorts on the server (the page has no id to sort by); the selection is by slug, so it stays.
   {
-    const shuffled: VoxVoiceChoice = { current: "voice-107", options: [
+    const shuffled: VoxVoiceChoice = voxVoiceChoiceView({ current: "voice-107", options: [
       { id: "voice-105", gender: "m", recommended: false },
       { id: "voice-111", gender: "f", recommended: true },
       { id: "voice-104", gender: "f", recommended: true },
@@ -1032,8 +1039,8 @@ async function main() {
       { id: "voice-107", gender: "f", recommended: true },
       { id: "voice-103", gender: "m", recommended: true },
       { id: "voice-102", gender: "m", recommended: true },
-    ] };
-    assert.deepEqual(voxPickableVoices(shuffled).map((v) => v.id), ["voice-101", "voice-102", "voice-104", "voice-107", "voice-111", "voice-103"], "today's display order");
+    ] })!;
+    assert.deepEqual(voxPickableVoices(shuffled).map((v) => v.slug), ["liat", "noam", "shani", "gali", "judith", "adam"], "today's display order");
     const html = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, supportUrl: null, voiceChoice: shuffled }));
     const names = [...html.matchAll(/<input type="radio"[^>]*\/><span>([^<,]*),/g)].map((m) => m[1]);
     assert.deepEqual(names, ["Liat", "Noam", "Shani", "Gali", "Judith", "Adam"], "the page draws them in that order, by name");
@@ -1043,12 +1050,12 @@ async function main() {
   }
   assert.deepEqual(voxPickableVoices(null), [], "no choice → no picker");
   assert.deepEqual(voxPickableVoices({ current: null, options: [] }), [], "no options → no picker");
-  assert.equal(voxPickableVoices({ current: null, options: [{ id: "x", gender: "m", recommended: false }] }).length, 0, "none recommended → no picker");
+  assert.equal(voxPickableVoices({ current: null, options: [{ slug: "x", label: "", gender: "m", recommended: false }] }).length, 0, "none recommended → no picker");
   {
     const html = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, supportUrl: null, voiceChoice: CHOICE }));
     // Écouter ONLY where the option carries its own sampleUrl: never a lookup by id, never another engine's.
     assert.equal((html.match(/data-listen=/g) ?? []).length, 1, "one sample → one Écouter");
-    assert.ok(html.includes('data-listen="unnamed"'), "on the voice that has it (a mock id: the unnamed slug)");
+    assert.ok(html.includes('data-listen="liat"'), "on the voice that has it (by its slug)");
     for (const f of ["components/vox/VoicePicker.tsx", "components/vox/ListenButton.tsx", "components/vox/AgentEditor.tsx"]) {
       assert.doesNotMatch(code(f), /sampleFor|samples-client|\/api\/voice\/samples/, `${f}: no fallback lookup`);
     }

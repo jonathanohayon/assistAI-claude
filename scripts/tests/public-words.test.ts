@@ -13,7 +13,7 @@ import { sixModules } from "../../lib/marketing/landings/modules";
 import { createTranslator } from "next-intl";
 
 import { VOICE_CATALOGUE } from "../../lib/voice/catalogue";
-import { VOICE_IDS } from "../../lib/voice/public";
+import { VOICE_IDS } from "../../lib/voice/stored-voice-names";
 import { DEFAULT_VOICE_CATALOGUE_ID, voiceName } from "../../lib/voice/voice-label";
 import {
   GEMINI_VOICE_NAMES,

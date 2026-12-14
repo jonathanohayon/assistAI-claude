@@ -11,7 +11,7 @@ import {
 } from "@/lib/outbound-agents/types";
 
 import { AgentEditor } from "./agent-editor";
-import { hydrateVoice, voicePatch, type ServedVoice } from "@/components/bricks/voice/voice-ui";
+import { hydrateVoice, outboundVoiceRefused, voicePatch, type ServedVoice } from "@/components/bricks/voice/voice-ui";
 import { LEGACY_OUTBOUND_VOICE_FIELDS, withVoiceConfig } from "@/components/bricks/voice/legacy-fields";
 import type { ClientVoice } from "@/components/bricks/voice/voice-client";
 import {
@@ -54,6 +54,7 @@ export function AgentsWorkspace({
   const tPersona = useTranslations("PersonaBrick");
   const tKnowledge = useTranslations("KnowledgeBrick");
   const tMission = useTranslations("MissionBrick");
+  const tVoice = useTranslations("VoiceBrick");
   const locale = useLocale();
   const qs = asUserId ? `?asUserId=${encodeURIComponent(asUserId)}` : "";
 
@@ -284,9 +285,15 @@ export function AgentsWorkspace({
         },
       );
       if (!res.ok) {
+        const refusal = await res.json().catch(() => null);
         // A refused mission: one line in our words, never the reasons.
-        if (missionRefused(res.status, await res.json().catch(() => null))) {
+        if (missionRefused(res.status, refusal)) {
           setError(tMission("saveRefused"));
+          return;
+        }
+        // A refused NEW voice (#666): its own line, the pick kept on screen (unsaved).
+        if (outboundVoiceRefused(res.status, refusal)) {
+          setError(tVoice("voiceRefused"));
           return;
         }
         throw new Error("save");
