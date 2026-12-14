@@ -128,6 +128,3 @@ export const SAMPLE_QUESTIONS: Record<SampleAgentLanguage, Record<SampleQuestion
     booking: "אפשר לקבוע תור?",
   },
 };
-
-/** The longest answer text the public test shows (the sample's are far shorter). */
-export const SAMPLE_ANSWER_MAX_CHARS = 300;

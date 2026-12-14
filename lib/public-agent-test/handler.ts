@@ -6,16 +6,23 @@
 //
 // Ships INERT: PUBLIC_AGENT_TEST unset → 404 on every site.
 //
-// Request (JSON, at most 4 KB):  { url: string, language?: "fr" | "en" }
+// Request (JSON, at most 4 KB):  { url: string, language?: "fr" | "en",
+//                                  question?: "hours" | "prices" | "address" | "booking" }
+//   (`question`: a preset chip, honoured for the sample agent's exact URL only)
 // Responses (no-store):
 //   200 { ok: true, ms, fitsVoice }          the visitor's agent answered (ms = ITS time) within
 //                                            the LEAD budget (2.5 s); fitsVoice = ms <= the voice
 //                                            budget (2 s, lib/tools/client-agent-budgets.ts)
 //   200 { ok: false, reason }                ClientAgentTestReason, never more
+//   200 { ok: true, ms: 0, fitsVoice: true, sample: { question, answer } }
+//                                            the vox SAMPLE agent's exact URL ONLY: its script,
+//                                            run IN-PROCESS (no fetch); any other URL never
+//                                            gets text back
 //   400 { error: "invalid_body" }
 //   403 (empty body)                         Origin missing or not the vox site's own
 //   404 (empty body)                         switch off, not vox, not via the relay
 //   429 { error: "rate_limited" } + Retry-After
+//   429 { error: "sample_rate_limited" } + Retry-After   the sample's own bucket (20 / 10 min / IP)
 //   503 { error: "unavailable" }             the limiter is down (fails closed)
 // NEVER the remote body, headers, status text or resolved address.
 //
@@ -29,13 +36,15 @@
 //   4. the hash key (HKDF of AUTH_SECRET) and the relayed client IP
 //      (relayedClientIp ONLY, never a visitor header) → 404 when missing
 //   5. the body                                     → 400
+//   5b. the vox SAMPLE agent's exact URL (lib/sample-agent.ts): its own per-IP
+//      bucket 20 / 10 min (→ 429 sample_rate_limited), then its script
+//      in-process; no host / global count, no fetch, no alert. Steps 6-10
+//      are for every other URL.
 //   6. per hashed IP 5 / 10 min (VP (b): the key is an HMAC of the IP, the
 //      raw IP is never stored nor logged)           → 429
 //   7. the URL's static shape (no DNS): a refused shape answers
 //      { ok: false, reason: "blocked_address" } without counting the host
 //   8. per target host 10 / hour (the host's HMAC is the key)  → 429
-//      (not for the vox sample agent's exact URL, lib/sample-agent.ts: its
-//      visitors would share one host bucket; per IP + global still apply)
 //   9. global 200 / hour; hitting it raises ONE admin alert per day → 429
 //  10. the test: checkAgentUrl + safeFetch (connect-time re-resolution, no
 //      redirects, 2.5 s, 64 KB), labelled body (VP (d)).
@@ -44,7 +53,7 @@ import { createHmac, hkdfSync } from "node:crypto";
 
 import { checkAgentUrlShape, safeFetch, type Resolver, type Transport } from "@/lib/net/safe-url";
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
-import { SAMPLE_AGENT_URL, SAMPLE_ANSWER_MAX_CHARS, SAMPLE_QUESTION_IDS, SAMPLE_QUESTIONS, type SampleQuestionId } from "@/lib/sample-agent";
+import { SAMPLE_AGENT_URL, SAMPLE_QUESTION_IDS, SAMPLE_QUESTIONS, sampleAnswer, type SampleQuestionId } from "@/lib/sample-agent";
 import { isRelayed, relayedClientIp, resolveSite, siteHostMap, type SiteEnv } from "@/lib/site-resolve";
 import { siteOrigin } from "@/lib/sites";
 import { CLIENT_AGENT_BUDGET_MS } from "@/lib/tools/client-agent-budgets";
@@ -69,6 +78,10 @@ export const PUBLIC_AGENT_TEST_LIMITS = {
   ip: { bucket: "public_agent_test_ip", windowMs: 10 * MIN, perAccount: 5, global: 1000 },
   host: { bucket: "public_agent_test_host", windowMs: HOUR, perAccount: 10, global: 1000 },
   global: { bucket: "public_agent_test_global", windowMs: HOUR, perAccount: 200, global: 200 },
+  // The vox SAMPLE agent's exact URL only: its own per-IP bucket, and NO host
+  // or global count (the global ceiling and its alert guard fetches to
+  // third-party hosts; a sample test fetches nothing, see below).
+  sampleIp: { bucket: "public_agent_test_sample_ip", windowMs: 10 * MIN, perAccount: 20, global: 1000 },
 } as const;
 /** The one account id of the global bucket. */
 export const GLOBAL_KEY = "all";
@@ -188,24 +201,33 @@ export async function handlePublicAgentTest(req: Request, deps: PublicAgentTestD
   const consume = async (limit: (typeof PUBLIC_AGENT_TEST_LIMITS)[keyof typeof PUBLIC_AGENT_TEST_LIMITS], accountId: string) =>
     deps.consume({ bucket: limit.bucket, accountId, windowMs: limit.windowMs, perAccount: limit.perAccount, global: limit.global });
 
-  // The sample agent's exact URL (lib/sample-agent.ts), after URL normalisation.
-  let sample = false;
+  // The vox SAMPLE agent's exact URL (lib/sample-agent.ts, after URL
+  // normalisation) is answered IN-PROCESS: the same script its public route
+  // serves, with NO HTTP hop. So a demo test never reaches that route, never
+  // shares its per-IP limit with a real call's turns (the worker's egress IP),
+  // and fetches nothing from anyone. Its own per-IP bucket; no host / global.
+  const shape = checkAgentUrlShape(body.url);
+  if (shape.ok && isSampleAgentUrl(shape.url)) {
+    try {
+      const perIp = await consume(PUBLIC_AGENT_TEST_LIMITS.sampleIp, limiterKey(key, "ip", ip));
+      // Its own code: the card shows a plain sentence for it, not an error.
+      if (!perIp.ok) return json({ error: "sample_rate_limited" }, 429, { "Retry-After": String(Math.max(1, perIp.retryAfterSec)) });
+    } catch {
+      return json({ error: "unavailable" }, 503);
+    }
+    const question = SAMPLE_QUESTIONS[body.language][body.question ?? "hours"];
+    return json({ ok: true, ms: 0, fitsVoice: true, sample: { question, answer: sampleAnswer(question, body.language) } });
+  }
+
   try {
     const perIp = await consume(PUBLIC_AGENT_TEST_LIMITS.ip, limiterKey(key, "ip", ip));
     if (!perIp.ok) return rateLimited(perIp.retryAfterSec);
 
     // Static shape only (no DNS): a refused URL is answered, not counted per host.
-    const shape = checkAgentUrlShape(body.url);
     if (!shape.ok) return json({ ok: false, reason: "blocked_address" } satisfies ClientAgentTestResult);
 
-    // The vox SAMPLE agent's exact URL is not counted per host: every visitor
-    // trying the sample would otherwise share its one host bucket (10 / hour).
-    // The per-IP and global buckets still apply. Exact URL only, never its host.
-    sample = isSampleAgentUrl(shape.url);
-    if (!sample) {
-      const perHost = await consume(PUBLIC_AGENT_TEST_LIMITS.host, limiterKey(key, "host", shape.hostname));
-      if (!perHost.ok) return rateLimited(perHost.retryAfterSec);
-    }
+    const perHost = await consume(PUBLIC_AGENT_TEST_LIMITS.host, limiterKey(key, "host", shape.hostname));
+    if (!perHost.ok) return rateLimited(perHost.retryAfterSec);
 
     const global = await consume(PUBLIC_AGENT_TEST_LIMITS.global, GLOBAL_KEY);
     if (!global.ok) {
@@ -220,16 +242,11 @@ export async function handlePublicAgentTest(req: Request, deps: PublicAgentTestD
 
   const fetch: TestFetch = (url, init, opts) =>
     safeFetch(url, init, { ...opts, resolver: deps.resolver, transport: deps.transport });
-  // ONLY the sample agent's exact URL gets its preset question and its ANSWER
-  // TEXT back: a visitor's own agent is never echoed onto our page (the fixed
-  // test question, no text, exactly as before).
-  const question = sample ? SAMPLE_QUESTIONS[body.language][body.question ?? "hours"] : undefined;
-  const result = await runPublicAgentTest(
-    sample ? { url: body.url, language: body.language, question, answerMaxChars: SAMPLE_ANSWER_MAX_CHARS } : { url: body.url, language: body.language },
-    { fetch, now: deps.now },
+  // Any other agent: the fixed test question, NO text back (a visitor's agent
+  // is never echoed onto our page). Rebuilt field by field: nothing else from
+  // the run can reach the response.
+  const result = await runPublicAgentTest({ url: body.url, language: body.language }, { fetch, now: deps.now });
+  return json(
+    result.ok ? { ok: true, ms: result.ms, fitsVoice: result.ms <= CLIENT_AGENT_BUDGET_MS.voice } : { ok: false, reason: result.reason },
   );
-  // Rebuilt field by field: nothing else from the run can reach the response.
-  if (!result.ok) return json({ ok: false, reason: result.reason });
-  const base = { ok: true, ms: result.ms, fitsVoice: result.ms <= CLIENT_AGENT_BUDGET_MS.voice };
-  return json(sample && question && result.answer ? { ...base, sample: { question, answer: result.answer } } : base);
 }

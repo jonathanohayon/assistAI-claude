@@ -63,7 +63,7 @@ export type ConnectorAgentTestResult =
   | { ok: true; ms: number; mode: ClientAgentBudgetMode; budgetMs: number }
   | { ok: false; reason: ClientAgentTestReason; ms?: number; mode: ClientAgentBudgetMode; budgetMs: number };
 
-type ProbeResult = { ok: true; ms: number; answer?: string } | { ok: false; reason: ClientAgentTestReason; ms?: number };
+type ProbeResult = { ok: true; ms: number } | { ok: false; reason: ClientAgentTestReason; ms?: number };
 
 export type TestFetch = (url: string, init: SafeFetchInit, opts: SafeFetchOptions) => Promise<SafeResponse>;
 
@@ -97,16 +97,12 @@ export function clientAgentTestBody(language: string, callId = testCallId()): st
 export const PUBLIC_AGENT_TEST_USER_AGENT = "Tamara-Voice/1.0 (test)";
 export const PUBLIC_AGENT_TEST_CALL_ID_PREFIX = "test_";
 
-export function publicAgentTestBody(
-  language: string,
-  callId = `${PUBLIC_AGENT_TEST_CALL_ID_PREFIX}${testCallId()}`,
-  question: string = clientAgentTestQuestion(language),
-): string {
+export function publicAgentTestBody(language: string, callId = `${PUBLIC_AGENT_TEST_CALL_ID_PREFIX}${testCallId()}`): string {
   return JSON.stringify({
     call_id: callId,
     turn_id: 0,
     language,
-    question,
+    question: clientAgentTestQuestion(language),
     caller_said: "",
     history: [],
     test: true,
@@ -121,24 +117,6 @@ export function signBody(body: string, secret: string): string {
  * `answer` is the contract field; `reply` (the previous contract) is
  * accepted for one release (decision (a)), like the worker.
  */
-/**
- * The answer as PLAIN TEXT for display: the `answer` (else `reply`) string,
- * tags removed, whitespace collapsed, capped at `maxChars`. null when absent.
- * Used ONLY for the sample agent's exact URL (lib/public-agent-test/handler.ts).
- */
-export function answerText(body: Buffer, maxChars: number): string | null {
-  try {
-    const parsed = JSON.parse(body.toString("utf8")) as { answer?: unknown; reply?: unknown };
-    const raw = typeof parsed?.answer === "string" ? parsed.answer : parsed?.reply;
-    if (typeof raw !== "string") return null;
-    const text = raw.replace(/<[^>]*>/g, " ").replace(/[<>]/g, " ").replace(/\s+/g, " ").trim();
-    if (!text) return null;
-    return text.length > maxChars ? `${text.slice(0, maxChars - 1).trimEnd()}…` : text;
-  } catch {
-    return null;
-  }
-}
-
 export function hasAnswer(body: Buffer): boolean {
   try {
     const parsed = JSON.parse(body.toString("utf8")) as { answer?: unknown; reply?: unknown };
@@ -173,14 +151,13 @@ export async function runClientAgentTest(
  * answer check as the connector test; the same { ok, ms } | { ok, reason }.
  */
 export async function runPublicAgentTest(
-  args: { url: string; language: string; question?: string; answerMaxChars?: number },
+  args: { url: string; language: string },
   deps: { fetch?: TestFetch; now?: () => number } = {},
-): Promise<ClientAgentTestResult & { answer?: string }> {
+): Promise<ClientAgentTestResult> {
   if (!args.url) return { ok: false, reason: "no_agent_url" };
   const headers: Record<string, string> = { "Content-Type": "application/json", "User-Agent": PUBLIC_AGENT_TEST_USER_AGENT };
-  const body = publicAgentTestBody(args.language, undefined, args.question ?? clientAgentTestQuestion(args.language));
-  const r = await probeAgent(args.url, headers, body, CLIENT_AGENT_TEST_BUDGET_MS, deps, args.answerMaxChars);
-  // Its shape is unchanged: no `ms` on a failure; the answer text only when asked for.
+  const r = await probeAgent(args.url, headers, publicAgentTestBody(args.language), CLIENT_AGENT_TEST_BUDGET_MS, deps);
+  // Its shape is unchanged: no `ms` on a failure.
   return r.ok ? r : { ok: false, reason: r.reason };
 }
 
@@ -190,7 +167,6 @@ async function probeAgent(
   body: string,
   budgetMs: number,
   deps: { fetch?: TestFetch; now?: () => number },
-  answerMaxChars?: number,
 ): Promise<ProbeResult> {
   const now = deps.now ?? Date.now;
   const startedAt = now();
@@ -211,9 +187,7 @@ async function probeAgent(
   const ms = elapsed(now, startedAt);
   if (res.status < 200 || res.status >= 300) return { ok: false, reason: "http_status", ms };
   if (!hasAnswer(res.body)) return { ok: false, reason: "bad_shape", ms };
-  if (answerMaxChars === undefined) return { ok: true, ms };
-  const answer = answerText(res.body, answerMaxChars);
-  return answer === null ? { ok: true, ms } : { ok: true, ms, answer };
+  return { ok: true, ms };
 }
 
 function elapsed(now: () => number, startedAt: number): number {

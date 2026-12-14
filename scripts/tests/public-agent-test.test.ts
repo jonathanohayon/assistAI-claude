@@ -21,7 +21,7 @@ import {
   type ConsumeArgs,
   type PublicAgentTestDeps,
 } from "../../lib/public-agent-test/handler";
-import { SAMPLE_AGENT_URL, SAMPLE_ANSWER_MAX_CHARS, SAMPLE_QUESTION_IDS, SAMPLE_QUESTIONS } from "../../lib/sample-agent";
+import { SAMPLE_AGENT_URL, SAMPLE_QUESTION_IDS, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, sampleAnswer } from "../../lib/sample-agent";
 import { decideRateLimit, type RateLimitLedger } from "../../lib/rate-limit-db-core";
 import { CLIENT_AGENT_TEST_QUESTIONS, CLIENT_AGENT_USER_AGENT, clientAgentTestBody } from "../../lib/tools/client-agent-test";
 
@@ -445,70 +445,95 @@ async function main() {
     assert.ok(!r.text.includes("93.184"), "the error text is not echoed");
   });
 
-  // ── Task F: the sample agent's answer text (its EXACT URL only) ──────
+  // ── Task F: the sample agent's answer (its EXACT URL only, in-process) ──
   const anyHost: Resolver = async () => [v(PUBLIC4)];
-  const sampleRun = async (body: Record<string, unknown>, answer = '{"answer":"Le salon est ouvert du mardi au samedi."}', status = 200) => {
+  const sampleRun = async (body: Record<string, unknown>, answer = '{"answer":"Page content from the network."}', status = 200) => {
     const sent: Sent[] = [];
-    const { d } = deps({ resolver: anyHost, transport: transportOf(status, [answer], sent) }, sent);
+    const { d, limiter } = deps({ resolver: anyHost, transport: transportOf(status, [answer], sent) }, sent);
     const r = await call(relayed(body), d);
-    return { r, sent, question: sent[0] ? (JSON.parse(sent[0].body) as { question: string }).question : undefined };
+    return { r, sent, limiter, question: sent[0] ? (JSON.parse(sent[0].body) as { question: string }).question : undefined };
   };
-  await run("F presence: the sample's exact URL → its preset question + the answer text", async () => {
-    const { r, question } = await sampleRun({ url: SAMPLE_AGENT_URL });
+  await run("F presence: the sample's exact URL → its preset question + the script's answer, in-process (nothing fetched)", async () => {
+    const { r, sent } = await sampleRun({ url: SAMPLE_AGENT_URL });
     assert.equal(r.status, 200);
-    assert.deepEqual(Object.keys(r.json!).sort(), ["fitsVoice", "ms", "ok", "sample"]);
-    assert.deepEqual(r.json!.sample, { question: SAMPLE_QUESTIONS.fr.hours, answer: "Le salon est ouvert du mardi au samedi." });
-    assert.equal(question, SAMPLE_QUESTIONS.fr.hours, "the default chip is « hours »");
+    assert.deepEqual(r.json, { ok: true, ms: 0, fitsVoice: true, sample: { question: SAMPLE_QUESTIONS.fr.hours, answer: SAMPLE_SCRIPT.fr.hours } });
+    assert.equal(sent.length, 0, "no HTTP hop: the sample route (and its per-IP limit) is never reached by a demo test");
     for (const l of ["fr", "en"] as const) {
       for (const id of SAMPLE_QUESTION_IDS) {
         const x = await sampleRun({ url: SAMPLE_AGENT_URL, language: l, question: id });
-        assert.equal(x.question, SAMPLE_QUESTIONS[l][id], `${l} ${id}: the chip's text is what we send`);
-        assert.equal((x.r.json!.sample as { question: string }).question, SAMPLE_QUESTIONS[l][id]);
+        const sample = x.r.json!.sample as { question: string; answer: string };
+        assert.equal(sample.question, SAMPLE_QUESTIONS[l][id], `${l} ${id}: the chip's text`);
+        assert.equal(sample.answer, sampleAnswer(SAMPLE_QUESTIONS[l][id], l), `${l} ${id}: the script's answer to it`);
+        assert.equal(sample.answer, SAMPLE_SCRIPT[l][id], `${l} ${id}: the matching topic`);
       }
     }
+    // Case-normalised host = the same URL.
+    const up = await sampleRun({ url: SAMPLE_AGENT_URL.replace("aitamara.com", "AITAMARA.COM") });
+    assert.ok(up.r.json!.sample, "a case-normalised host is the exact URL");
   });
-  await run("F: the answer text is plain (tags removed) and length-capped", async () => {
-    const html = await sampleRun({ url: SAMPLE_AGENT_URL }, JSON.stringify({ answer: '<img src=x onerror=alert(1)><b>Open</b>   at <a href="https://x">9</a>' }));
-    assert.equal((html.r.json!.sample as { answer: string }).answer, "Open at 9");
-    assert.doesNotMatch(html.r.text, /<|onerror|href/);
-    const long = await sampleRun({ url: SAMPLE_AGENT_URL }, JSON.stringify({ answer: "a".repeat(2000) }));
-    const a = (long.r.json!.sample as { answer: string }).answer;
-    assert.equal(a.length, SAMPLE_ANSWER_MAX_CHARS);
-    assert.ok(a.endsWith("…"));
-  });
-  await run("F: near-miss URLs and other agents → NO text, the fixed question (absence, beside the presence above)", async () => {
+  await run("F absence: near-miss URLs and other agents → fetched as today, NO text, the fixed question", async () => {
     const host = new URL(SAMPLE_AGENT_URL).hostname;
     for (const url of [
       `${SAMPLE_AGENT_URL}?x=1`,
       `${SAMPLE_AGENT_URL}/more`,
-      `${SAMPLE_AGENT_URL}#frag`.replace("#frag", "/"),
+      `${SAMPLE_AGENT_URL}/`,
       SAMPLE_AGENT_URL.replace(host, `www.${host}`),
       SAMPLE_AGENT_URL.replace(host, "agent.example.com"),
       SAMPLE_AGENT_URL.replace("/sample-agent", "/agent-test"),
       AGENT,
     ]) {
-      const { r, question } = await sampleRun({ url, question: "prices" });
+      assert.equal(isSampleAgentUrl(new URL(url)), false, `${url}: not the exact URL`);
+      const { r, question, sent } = await sampleRun({ url, question: "prices" });
       assert.equal(r.status, 200, url);
       assert.deepEqual(Object.keys(r.json!).sort(), ["fitsVoice", "ms", "ok"], `${url}: no sample field`);
-      assert.doesNotMatch(r.text, /Le salon est ouvert/, `${url}: the page content is never echoed`);
+      assert.doesNotMatch(r.text, /Page content|Salon|Example/, `${url}: nothing echoed`);
+      assert.equal(sent.length, 1, `${url}: fetched, as today`);
       assert.equal(question, CLIENT_AGENT_TEST_QUESTIONS.fr, `${url}: the fixed test question, the chip ignored`);
     }
+    // A redirect from a near miss: no text either.
+    const redir = await sampleRun({ url: `${SAMPLE_AGENT_URL}?go=1` }, "", 302);
+    assert.equal(redir.r.json!.ok, false);
+    assert.equal("sample" in redir.r.json!, false);
   });
-  await run("F: the sample's URL answering a redirect / an error / no answer → NO text", async () => {
-    for (const [status, body] of [[302, ""], [500, '{"answer":"x"}'], [200, '{"nope":1}']] as const) {
-      const { r } = await sampleRun({ url: SAMPLE_AGENT_URL }, body, status);
-      assert.equal(r.json!.ok, false, `${status}`);
-      assert.equal("sample" in r.json!, false, `${status}: no text`);
+  await run("F: an unknown question id is refused (400) for any URL", async () => {
+    for (const url of [SAMPLE_AGENT_URL, AGENT]) {
+      const { r } = await sampleRun({ url, question: "anything" });
+      assert.equal(r.status, 400, url);
+      assert.deepEqual(r.json, { error: "invalid_body" });
     }
   });
-  await run("F: an unknown question id is refused (400), the same limits apply", async () => {
-    const { r } = await sampleRun({ url: SAMPLE_AGENT_URL, question: "anything" });
-    assert.equal(r.status, 400);
-    assert.deepEqual(r.json, { error: "invalid_body" });
-    // The per-IP limit counts sample tests like any other.
-    const { d } = deps({ resolver: anyHost, transport: transportOf(200, ['{"answer":"ok"}']) });
-    for (let i = 0; i < 5; i++) assert.equal((await call(relayed({ url: SAMPLE_AGENT_URL }), d)).status, 200);
-    assert.equal((await call(relayed({ url: SAMPLE_AGENT_URL }), d)).status, 429, "the 6th from one IP");
+  await run("F limits: the sample has its OWN per-IP bucket (20 / 10 min), no host / global count; others unchanged (both ways)", async () => {
+    const { d, limiter } = deps({ resolver: anyHost });
+    const count = (bucket: string) => limiter.calls.filter((c) => c.bucket === bucket).length;
+    for (let i = 0; i < 20; i++) assert.equal((await call(relayed({ url: SAMPLE_AGENT_URL }), d)).status, 200, `sample click ${i + 1}`);
+    const r21 = await call(relayed({ url: SAMPLE_AGENT_URL }), d);
+    assert.equal(r21.status, 429, "the 21st click");
+    assert.deepEqual(r21.json, { error: "sample_rate_limited" }, "its own code: the card shows its plain sentence");
+    assert.ok(Number(r21.headers.get("retry-after")) > 0);
+    assert.equal(count(PUBLIC_AGENT_TEST_LIMITS.sampleIp.bucket), 21);
+    for (const b of [PUBLIC_AGENT_TEST_LIMITS.ip.bucket, PUBLIC_AGENT_TEST_LIMITS.host.bucket, PUBLIC_AGENT_TEST_LIMITS.global.bucket]) {
+      assert.equal(count(b), 0, `${b}: the sample never counts there`);
+    }
+    // The same visitor's own-agent tests keep their full 5 (and count as today: ip + host + global).
+    for (let i = 0; i < 5; i++) assert.equal((await call(relayed({ url: AGENT }), d)).status, 200, `own agent ${i + 1}`);
+    const r6 = await call(relayed({ url: AGENT }), d);
+    assert.equal(r6.status, 429);
+    assert.deepEqual(r6.json, { error: "rate_limited" }, "the ordinary code for ordinary tests");
+    assert.equal(count(PUBLIC_AGENT_TEST_LIMITS.host.bucket), 5, "own agent: counted per host");
+    assert.equal(count(PUBLIC_AGENT_TEST_LIMITS.global.bucket), 5, "own agent: counted globally");
+    // And the other way: exhausting the ordinary bucket leaves the sample's.
+    const other = deps({ resolver: anyHost });
+    for (let i = 0; i < 6; i++) await call(relayed({ url: AGENT }), other.d);
+    assert.equal((await call(relayed({ url: SAMPLE_AGENT_URL }), other.d)).status, 200, "the sample still answers");
+    assert.equal(PUBLIC_AGENT_TEST_LIMITS.sampleIp.perAccount, 20);
+    assert.equal(PUBLIC_AGENT_TEST_LIMITS.sampleIp.windowMs, 10 * 60_000);
+  });
+  await run("F: the sample's limiter down → 503 (fails closed, like the others), nothing fetched", async () => {
+    const sent: Sent[] = [];
+    const { d } = deps({ consume: async () => { throw new Error("db down"); }, transport: transportOf(200, ['{"answer":"x"}'], sent) }, sent);
+    const r = await call(relayed({ url: SAMPLE_AGENT_URL }), d);
+    assert.equal(r.status, 503);
+    assert.equal(sent.length, 0);
   });
   // ── The limits ──────────────────────────────────────────────────────
   await run("limits one IP to 5 tests per 10 minutes", async () => {
@@ -543,28 +568,6 @@ async function main() {
     assert.equal((await call(relayed({ url: "https://other.example.com/ask" }, { clientIp: "198.51.100.98" }), d)).status, 200);
     limiter.clock.now += 60 * 60_000;
     assert.equal((await call(relayed({ url: AGENT }, { clientIp: "198.51.100.97" }), d)).status, 200);
-  });
-  await run("the sample agent's EXACT URL is not counted per host; its host otherwise is (both ways)", async () => {
-    const { d, limiter } = deps();
-    d.resolver = async () => [v(PUBLIC4)];
-    const hostBucket = () => limiter.calls.filter((c) => c.bucket === PUBLIC_AGENT_TEST_LIMITS.host.bucket).length;
-    // 12 visitors (> the 10 / hour host limit) test the sample URL: all 200, no host count.
-    for (let i = 0; i < 12; i++) {
-      const r = await call(relayed({ url: SAMPLE_AGENT_URL }, { clientIp: `198.51.100.${120 + i}` }), d);
-      assert.equal(r.status, 200, `sample test ${i + 1}`);
-    }
-    assert.equal(hostBucket(), 0, "the sample URL never touches the host bucket");
-    assert.equal(limiter.calls.filter((c) => c.bucket === PUBLIC_AGENT_TEST_LIMITS.ip.bucket).length, 12, "the per-IP bucket still counts it");
-    assert.equal(limiter.calls.filter((c) => c.bucket === PUBLIC_AGENT_TEST_LIMITS.global.bucket).length, 12, "the global bucket still counts it");
-    // The SAME host on another path IS counted (an exact-URL exemption, never a host one).
-    const other = SAMPLE_AGENT_URL.replace("/sample-agent", "/other-path");
-    assert.equal(new URL(other).hostname, new URL(SAMPLE_AGENT_URL).hostname);
-    assert.equal((await call(relayed({ url: other }, { clientIp: "198.51.100.150" }), d)).status, 200);
-    assert.equal(hostBucket(), 1, "another URL on the sample's host is counted per host");
-    for (const u of [`${SAMPLE_AGENT_URL}?x=1`, `${SAMPLE_AGENT_URL}/`, SAMPLE_AGENT_URL.replace("https://", "https://www.")]) {
-      assert.equal(isSampleAgentUrl(new URL(u)), false, `${u}: not the exact URL`);
-    }
-    assert.equal(isSampleAgentUrl(new URL(SAMPLE_AGENT_URL.replace("aitamara.com", "AITAMARA.COM"))), true, "case-normalised host = the same URL");
   });
   await run("limits everyone together to 200 tests per hour, with one admin alert", async () => {
     const { d, alerts, limiter } = deps();
