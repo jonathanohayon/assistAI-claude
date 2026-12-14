@@ -4,7 +4,7 @@
 // path (reception config, outbound agent, vox connector), every engine, incl. the voice_config NULL
 // seed. #666 renames what the browser sees; it changes nothing in what gets stored.
 //
-//   node scripts/voice-save-differential.mjs [--ref origin/main]
+//   node scripts/voice-save-differential.mjs --ref <full SHA of main>   (required)
 //
 // Builds a throwaway DETACHED checkout of <ref> in a fresh mkdtemp folder ($TMPDIR/voice-save-differential-XXXXXX/tree), links this tree's node_modules into it (no install),
 // copies the side runner (scripts/tests/fixtures/voice-save-differential/runner.ts) into both
@@ -18,7 +18,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
-const ref = process.argv.includes("--ref") ? process.argv[process.argv.indexOf("--ref") + 1] : "origin/main";
+// REQUIRED, no default (pinned-baselines: never a moving ref): pass a full SHA, e.g. `git rev-parse origin/main`.
+const ref = process.argv.includes("--ref") ? process.argv[process.argv.indexOf("--ref") + 1] : "";
 // The throwaway checkout ALWAYS lives in a FRESH, UNIQUE temp folder (mkdtemp), never a configurable
 // path: it can never land on a shared worktree (e.g. a reviewer's checkout). Its `tree` subfolder must
 // not exist (refused otherwise). One idempotent cleanup runs on success, error, SIGINT and SIGTERM.
@@ -75,6 +76,10 @@ for (const sig of ["SIGINT", "SIGTERM"]) {
 }
 
 function main() {
+  if (!/^[0-9a-f]{40}$/.test(ref)) {
+    console.log("usage: node scripts/voice-save-differential.mjs --ref <full 40-char SHA> (required: never a moving ref)");
+    return 2;
+  }
   scratch = mkdtempSync(path.join(tmpdir(), "voice-save-differential-"));
   dir = path.join(scratch, "tree");
   if (existsSync(dir)) {
