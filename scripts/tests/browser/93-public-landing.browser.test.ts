@@ -50,7 +50,8 @@
 //     a press outside closes it, the open note stays inside 390 (and the page
 //     gains no horizontal scroll); VP 14/12: an OPEN note shows at least
 //     min(160 px, its height) inside the viewport (its box clipped to it), not
-//     over its « i », with the « i » at the BOTTOM EDGE opened by Tab, by a tap,
+//     over its « i » (Tab / tap: the WHOLE note when the page can scroll that
+//     far), with the « i » at the BOTTOM EDGE opened by Tab, by a tap,
 //     by a hover (a real pointer move: never scrolls, flips up) and at the END
 //     of the page, at 390 × 844 and the same page resized to 1280 × 800
 //     (presence: a planted max-height 0 is RED); the note's « Fermer » button (touch widths) is visible, 44 px,
@@ -66,7 +67,8 @@
 //     the Origin's port dropped, like prod's port-less origin), so this suite does
 //     NOT prove the action-origin check; (f)'s negative case proves it is still
 //     alive (a FOREIGN Origin on the same action → 500).
-// Captures (only with --captures): the landing at 390 fr + he, hero and
+// Captures (only with --captures; task C adds the wizard's sample-agent
+// button and the editor's sample marker): the landing at 390 fr + he, hero and
 // scrolled; the he 390 + 320 footer; the wizard at 390 fr with the address
 // note open; the bottom-edge note at 390 after the keyboard scroll and the
 // hover flip-up.
@@ -207,7 +209,7 @@ async function tabTo(page: Page, selector: string, max = 60): Promise<boolean> {
 }
 
 // ── (f) The visible minimum (VP 14/12): an OPEN note shows ≥ MIN = min(160 px, its natural height) ──
-type NoteView = { visible: number; min: number; side: string | null; top: number; bottom: number; btnTop: number; btnBottom: number; scrollY: number; maxScroll: number; vh: number };
+type NoteView = { visible: number; natural: number; min: number; side: string | null; top: number; bottom: number; btnTop: number; btnBottom: number; scrollY: number; maxScroll: number; vh: number };
 
 /** The open note of the « i » `selector`: its VISIBLE height (its box clipped to the viewport), MIN, its side. */
 async function noteView(page: Page, selector: string): Promise<NoteView> {
@@ -222,6 +224,7 @@ async function noteView(page: Page, selector: string): Promise<NoteView> {
       visible: shown ? Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0)) : 0,
       // MIN from the CONTENT's height (scrollHeight): a capped / planted max-height never lowers it.
       min: Math.min(160, n.scrollHeight),
+      natural: n.scrollHeight,
       side: n.dataset.side ?? null,
       top: r.top,
       bottom: r.bottom,
@@ -1058,7 +1061,12 @@ void runSuite(async () => {
           assertVisibleMin(v, `${w}, ${o.how}`);
           const scrolled = v.scrollY - o.before;
           if (name === "hover") assert.equal(scrolled, 0, `${w}, hover: the page never scrolls (${scrolled} px)`);
-          said.push(`${w} ${name}: ${v.side}${scrolled ? ` after a ${scrolled.toFixed(0)} px scroll` : ""}, visible ${v.visible.toFixed(0)} ≥ ${v.min}`);
+          // VP's second decision: a Tab / tap open scrolls for the WHOLE note when the page has the room
+          // (it did not stop at the page's end): its rect entirely inside the viewport.
+          const roomLeft = v.scrollY < v.maxScroll - 1;
+          if ((name === "Tab" || name === "tap") && roomLeft)
+            assert.ok(v.top >= 0 && v.bottom <= v.vh && v.visible >= v.natural - 0.5, `${w}, ${o.how}: the WHOLE note shows (visible ${v.visible.toFixed(1)} of ${v.natural}, rect ${v.top.toFixed(1)} → ${v.bottom.toFixed(1)}, viewport ${v.vh})`);
+          said.push(`${w} ${name}: ${v.side}${scrolled ? ` after a ${scrolled.toFixed(0)} px scroll` : ""}, visible ${v.visible.toFixed(0)} of natural ${v.natural} (MIN ${v.min})${roomLeft ? "" : ", page end"}`);
           await page.evaluate(() => document.getElementById("end-of-page-fixture")?.remove());
           if (w === 390 && name === "Tab") await captureForReview(page, "vp390-fr-vox-infotip-bottom-edge-tab");
           if (w === 390 && name === "hover") await captureForReview(page, "vp390-fr-vox-infotip-hover-flip-up");
@@ -1125,6 +1133,10 @@ void runSuite(async () => {
         await signInVox(page, l, ACCOUNTS.vox[0], VOX);
         await networkQuiet(page, `vox ${l} ${w} « Mes agents »`, 500, 20_000);
         await load(page, `${VOX}/${l}/compte/agents/nouveau`, `vox wizard ${l} ${w}`);
+        // Task C: the wizard's « Pas encore d'agent ? Utiliser l'agent d'exemple » row, in view, no note open.
+        await page.evaluate(() => document.querySelector("[data-sample-agent-slot]")?.scrollIntoView({ block: "center", behavior: "instant" }));
+        assert.equal(await page.locator("[data-sample-agent-use]").count(), 1, `captures ${l} ${w}: the wizard's sample-agent button`);
+        await captureForReview(page, `vp${w}-${l}-vox-wizard-sample-button`);
         await page.locator('[data-infotip-button="address"]').click();
         await captureForReview(page, `vp${w}-${l}-vox-wizard-address-note`);
         // VP: the focus ring over the NEW pill shadows. Keyboard focus (Shift+Tab, Tab) so :focus-visible holds.
@@ -1145,6 +1157,10 @@ void runSuite(async () => {
         assert.ok(firstAgent, `captures ${l} ${w}: the seeded vox account lists its mock agent (fixtures/seed.sql browser-29)`);
         await load(ed.page, `${VOX}${firstAgent}`, `vox editor ${l} ${w}`);
         await captureForReview(ed.page, `vp${w}-${l}-vox-editor`);
+        // Task C: the editor's « Agent d'exemple : un salon de coiffure » marker (the seeded agent points at the sample).
+        await ed.page.evaluate(() => document.querySelector("[data-sample-agent-marker]")?.scrollIntoView({ block: "center", behavior: "instant" }));
+        assert.equal(await ed.page.locator("[data-sample-agent-marker]").count(), 1, `captures ${l} ${w}: the editor's sample-agent marker (seed browser-29 = SAMPLE_AGENT_URL)`);
+        await captureForReview(ed.page, `vp${w}-${l}-vox-editor-sample-marker`);
         await focusByKeyboard(ed.page, ed.page.getByRole("button", { name: /^(Générer un secret|Generate a secret)$/ }).first(), `vox editor ${l} ${w}: « Générer un secret »`);
         await captureForReview(ed.page, `vp${w}-${l}-vox-focus-secondary-pill`);
         await ed.context.close();
