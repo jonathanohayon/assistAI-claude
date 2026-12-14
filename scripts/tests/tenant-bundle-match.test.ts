@@ -124,6 +124,11 @@ assert.deepEqual(found("/_next/static/chunks/app/openai-abc123DEF456ghi789.js"),
   assert.equal(exemptionProblems([...base, { kind: "chunk", source: "x", literal: "marin", reason: "planted", issue: "#666" }]).length, 1, "RED: widened to a bare word");
   assert.equal(exemptionProblems([...base, { kind: "chunk", source: "x", literal: "", reason: "", issue: "#666" }]).length, 2, "RED: no reason, no voice literal");
   assert.equal(exemptionProblems([...base, { kind: "payload", source: "x", literal: '"marin"', reason: "planted", issue: "#666" }]).length, 1, "RED: a payload entry that exempts something");
+  // The ONE located payload entry (the stored voiceId, #666): exactly that key path, never widened.
+  const located = VOICE_NAME_EXEMPTIONS.filter((e) => e.kind === "payload" && "at" in e).map((e) => (e as { at: string }).at);
+  assert.deepEqual(located, ['"profile":{"voiceId":'], "one located payload entry: the profile's voiceId");
+  assert.equal(exemptionProblems([...base, { kind: "payload", source: "x", at: "marin", reason: "planted", issue: "#666" }]).length, 1, "RED: a location widened to a bare name");
+  assert.equal(exemptionProblems([...base, { kind: "payload", source: "x", at: '"voice":"marin"', reason: "planted", issue: "#666" }]).length, 1, "RED: a location that holds a name");
   // A grown list fails the pin.
   assert.notEqual([...base, base[0]].length, 7, "presence: one more entry breaks the pinned count");
 }

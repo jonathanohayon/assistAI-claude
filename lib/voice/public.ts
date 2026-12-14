@@ -25,17 +25,6 @@ export const VOICE_GENDER: Record<string, VoiceGender> = {
 
 export const VOICE_IDS = Object.keys(VOICE_GENDER);
 
-/**
- * Our catalogue id of an OpenAI voice (what the legacy columns hold): voice-101
- * + its place in VOICE_GENDER, which IS the catalogue's OpenAI order
- * (lib/voice/catalogue.ts builds its OpenAI block from VOICE_IDS). null for
- * anything else. Customers never see a number: the name comes from
- * lib/voice/display-names.ts (lib/voice/voice-label.ts).
- */
-export function openaiCatalogueId(name: string): string | null {
-  const i = VOICE_IDS.indexOf(name);
-  return i < 0 ? null : `voice-${101 + i}`;
-}
 export const DEFAULT_VOICE_ID = "marin";
 
 // ── Pace (V9a): 5 notches ───────────────────────────────────────────────

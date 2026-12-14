@@ -48,7 +48,7 @@ export interface CatalogueVoice {
   available: boolean;
 }
 
-/** The OpenAI block's order: VOICE_GENDER's (the ONE list; lib/voice/public.ts openaiCatalogueId reads the same). */
+/** The OpenAI block's order: VOICE_GENDER's (the ONE list; lib/voice/reception-voice-label.ts legacyVoiceCatalogueId reads the same). */
 const OPENAI_ORDER = VOICE_IDS;
 /** Recommended, per gender, in rank order (aligned across engines: rank r ↔ rank r). */
 const OPENAI_REC: Record<VoiceGender, string[]> = { f: ["marin", "coral", "sage"], m: ["cedar", "ballad", "ash"] };

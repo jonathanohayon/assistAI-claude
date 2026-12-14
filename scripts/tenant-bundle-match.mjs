@@ -136,7 +136,11 @@ export const VOICE_NAME_EXEMPTIONS = [
   },
   {
     kind: "payload",
-    source: "the vox pages' props: the stored voiceId in the voice profile",
+    source: "the vox pages' props and the voice-save API bodies: the stored voiceId in the voice profile",
+    // Where the stored name sits in a JSON body: a server-side test of what
+    // the browser receives (scripts/tests/connector-voice-save-db.test.ts
+    // section 10) may mask a voice name found EXACTLY here (maskPayloadExemption).
+    at: '"profile":{"voiceId":',
     reason: "an OpenAI account's stored value is the OpenAI voice name",
     issue: ISSUE_666,
   },
@@ -167,9 +171,22 @@ export function exemptionProblems(list, names = SUPPLIER_VOICE_NAMES) {
       else if (!voiceLit.test(lit)) out.push(`${at}: its literal holds no supplier voice name`);
     } else if (e.kind === "payload") {
       if ("literal" in e) out.push(`${at}: a payload entry exempts nothing (no literal)`);
+      if ("at" in e && (!/[{:]/.test(String(e.at)) || voiceLit.test(String(e.at)) || new RegExp(`\\b(?:${names.join("|")})\\b`).test(String(e.at)))) out.push(`${at}: its location is not a JSON key path (${e.at})`);
     } else out.push(`${at}: unknown kind ${e.kind}`);
   }
   return out;
+}
+
+/**
+ * A body with the supplier voice name masked ONLY where a payload entry's
+ * `at` location holds it (`<at>"<name>"` → `<at>"(#666)"`): every other
+ * voice-name literal, and every other supplier word, stays for hits().
+ */
+export function maskPayloadExemption(text, entry) {
+  if (entry?.kind !== "payload" || !entry.at) throw new Error("maskPayloadExemption: a payload entry with a location");
+  const names = SUPPLIER_VOICE_NAMES.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  const at = entry.at.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return text.replace(new RegExp(`${at}"(?:${names})"`, "g"), `${entry.at}"(#666)"`);
 }
 
 /** Whether [index, index + length) sits inside an occurrence of an exempted chunk literal. */

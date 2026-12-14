@@ -3,7 +3,7 @@
 // site keeps its own wording around the name (reception « Liat · féminine »,
 // namespace Voices; vox « Liat, voix féminine », components/vox/voice-label.ts),
 // but both read the name here. Keyed by OUR catalogue id (voice-1xx/2xx/3xx);
-// a stored OpenAI voice is mapped first (lib/voice/reception-voice-label.ts).
+// a stored legacy voice is mapped first (lib/voice/reception-voice-label.ts).
 // Client-safe and SUPPLIER-FREE: it imports the name map only, so the vox
 // and public bundles never carry a supplier voice name through it
 // (scripts/tests/reception-voice-names.test.ts checks the import).
@@ -22,7 +22,7 @@ export const PDI = "⁩";
 export const DEFAULT_VOICE_CATALOGUE_ID = "voice-101";
 
 /**
- * The ORDER the pickers list OpenAI voices in: today's order, kept when the
+ * The ORDER the pickers list the first block (voice-1xx) in: today's order, kept when the
  * « Voix N » numbers went (VP 14/12). An ORDERING ONLY, by our ids: never
  * turned into a figure shown to anyone (the scan in
  * scripts/tests/reception-voice-names.test.ts: a label built from a place in
@@ -34,7 +34,7 @@ export const VOICE_DISPLAY_ORDER = [
 ] as const;
 
 /**
- * A SORT KEY (ascending), never shown: OpenAI voices by VOICE_DISPLAY_ORDER,
+ * A SORT KEY (ascending), never shown: the first block (voice-1xx) by VOICE_DISPLAY_ORDER,
  * the other engines by their id (their catalogue order), each engine's block
  * apart; anything else sorts last.
  */

@@ -96,7 +96,7 @@ assert.match(sql, /CREATE TABLE IF NOT EXISTS "voice_samples"/);
 assert.match(sql, /UNIQUE\("voice_id","style","language","version"\)/);
 
 // tenant-safe modules: no supplier word, and no import of the full contract
-for (const f of ["../../lib/voice/public.ts", "../../lib/voice/samples.ts"]) {
+for (const f of ["../../lib/voice/public.ts", "../../lib/voice/samples.ts", "../../lib/voice/voice-label.ts", "../../lib/voice/reception-voice-label.ts"]) {
   const src = readFileSync(new URL(f, import.meta.url), "utf8");
   assert.doesNotMatch(src, /openai|gemini|grok|xai|gpt-|google|elevenlabs/i, `${f} must stay supplier-free`);
   assert.doesNotMatch(src, /from "@\/lib\/voice\/(contract|engine|adapters|store|serve)"/, `${f} must not import the full contract`);

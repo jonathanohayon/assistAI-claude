@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import { voicesFor } from "../../lib/realtime";
 import { catalogueIdFor, engineVoices, equivalentVoice, recommendedVoices } from "../../lib/voice/catalogue";
 import { effectiveEngineVoiceName, tenantVoiceChoice } from "../../lib/voice/choice";
-import { openaiCatalogueId, VOICE_IDS } from "../../lib/voice/public";
+import { VOICE_IDS } from "../../lib/voice/public";
+import { legacyVoiceCatalogueId as openaiCatalogueId } from "../../lib/voice/reception-voice-label";
 import { inboundVoiceConfigUpdates } from "../../lib/voice/route-writes";
 import { currentInboundVoice } from "../../lib/voice/store";
 
@@ -99,7 +100,7 @@ console.log("ALL VOICE-CHOICE TESTS PASSED");
 
 // ── V8c: ids and samples in the tenant view (no number: names, lib/voice/voice-label.ts) ──
 {
-  // The client-safe OpenAI id map (lib/voice/public.ts openaiCatalogueId) IS the catalogue's.
+  // The client-safe OpenAI id map (lib/voice/reception-voice-label.ts legacyVoiceCatalogueId) IS the catalogue's.
   for (const name of VOICE_IDS) assert.equal(openaiCatalogueId(name), catalogueIdFor("openai", name), name);
   assert.equal(openaiCatalogueId("voice-101"), null);
   // Ids are unique within the options shown, and no option carries a number.

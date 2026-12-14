@@ -44,7 +44,8 @@ import { voiceSlug } from "../../lib/voice/voice-label";
 import { voxPickableVoices, voxVoiceChoiceView } from "../../components/vox/voices";
 import { catalogueVoice } from "../../lib/voice/catalogue";
 import { DEFAULT_VOICE } from "../../lib/voice/contract";
-import { DEFAULT_VOICE_ID, openaiCatalogueId } from "../../lib/voice/public";
+import { DEFAULT_VOICE_ID } from "../../lib/voice/public";
+import { legacyVoiceCatalogueId as openaiCatalogueId } from "../../lib/voice/reception-voice-label";
 
 const ROOT = new URL("../../", import.meta.url).pathname;
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
