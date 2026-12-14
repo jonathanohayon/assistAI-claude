@@ -36,7 +36,7 @@ import { CALL_START_LANGUAGES, GEMINI_VOICES, GROK_VOICES, isCallStartLanguage }
 // OpenedStyles is exported by ui-core/voice-style only (0.4.1's "tamara-voice/ui-core" index exports the mic).
 import { callLanguages, scaleState, styleControls, type OpenedStyles, type StyleKey, type StyleViewer, type VoiceLanguageCatalogue } from "tamara-voice/ui-core/voice-style";
 
-import { accountConfig, connectorCallVoice, connectorServedVoice, liveConnectorVoiceConfig } from "@/lib/connectors/voice-choice";
+import { accountConfig, connectorCallVoice, connectorServedVoice, inDisplayOrder, liveConnectorVoiceConfig } from "@/lib/connectors/voice-choice";
 import { speaksOn } from "@/lib/engine-language-guard";
 import { engineLanguagesFor, type EngineLanguages } from "@/lib/engine-languages";
 import { effectiveRealtimeProvider, REALTIME_PROVIDER_MODEL, REALTIME_PROVIDERS, type RealtimeProvider } from "@/lib/realtime-provider";
@@ -389,7 +389,8 @@ export async function loadConnectorVoiceView(
     const lists = new Map<CallLanguage, { s: Served; voices: LanguageVoiceOption[] }>();
     for (const l of offered) {
       const s = served[l]!;
-      const voices = tenantVoiceChoice(s.voice, s.engine).options.map((o) => ({ id: o.id, gender: o.gender, recommended: o.recommended }));
+      // In the pickers' display order at the source (inDisplayOrder: the same order as the agent's choice).
+      const voices = inDisplayOrder(tenantVoiceChoice(s.voice, s.engine)).options.map((o) => ({ id: o.id, gender: o.gender, recommended: o.recommended }));
       lists.set(l, { s, voices });
     }
     const keys = [...new Set([...[...lists.values()].flatMap((x) => x.voices.map((v) => v.id)), ...(storedId ? [storedId] : [])])];

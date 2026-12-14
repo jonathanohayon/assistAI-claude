@@ -30,6 +30,8 @@ import { choiceEngineDeps, type ChoiceAccountRow } from "../../lib/voice/choice-
 import { setVoiceContractFallbackSink } from "../../lib/voice/read";
 import { DEFAULT_VOICE, type Voice } from "../../lib/voice/contract";
 import { PATTERN } from "../tenant-bundle-match.mjs";
+import { inDisplayOrder } from "../../lib/connectors/voice-choice";
+import { voiceDisplayRank, voiceSlug } from "../../lib/voice/voice-label";
 import {
   connectorVoiceViewDeps,
   engineTagFor,
@@ -440,6 +442,7 @@ async function main() {
     const { CALL_START_LANGUAGES } = await import("tamara-voice/catalogue");
     const start = new Set<string>(CALL_START_LANGUAGES);
     let n = 0;
+    let orderChecks = 0;
     for (const e of ["openai", "gemini", "xai"] as const) {
       for (const mode of ["default", "pinned"] as const) {
         for (const lang of [null, "fr", "he", "en", "es", "ar", "ru"] as const) {
@@ -455,6 +458,13 @@ async function main() {
           const body = JSON.stringify(b);
           assert.ok(!("served" in b) && !body.includes('"served"'), `${what}: served never in a browser body`);
           assert.deepEqual(Object.keys(server.served ?? {}).filter((k) => k !== "auto" && !start.has(k)), [], `${what}: the server's served map has no es / ar / ru key`);
+          // Every served option list (each language, he included) in the pickers' DISPLAY order, AT THE SOURCE (the server view).
+          for (const [l, entry] of Object.entries(server.byLanguage ?? {})) {
+            const ids = entry!.voices.map((x) => x.id);
+            assert.deepEqual(ids, [...ids].sort((x, y) => voiceDisplayRank(x) - voiceDisplayRank(y)), `${what} ${l}: the server list in display order`);
+            assert.deepEqual(b.byLanguage[l as keyof typeof b.byLanguage]!.voices.map((x) => x.slug), ids.map((x) => voiceSlug(x)), `${what} ${l}: the browser list = the server list, same order`);
+            orderChecks++;
+          }
           n++;
         }
       }
@@ -465,7 +475,12 @@ async function main() {
       cfg = account(e === "openai" ? null : e);
       assert.deepEqual(toBrowserView((await view(C_OWN))!).display.languages.map((l) => l.code), want, `a default ${e} account`);
     }
-    console.log(`ok: 11. ${n} engine × pin × stored-language cases: call-start languages only, byLanguage keys = them, served server-side only, no es / ar / ru`);
+    // The display order is not the catalogue order (mutant: the catalogue order would pass a weaker check).
+    const cat = ["voice-101", "voice-102", "voice-103", "voice-104", "voice-112"];
+    assert.notDeepEqual(cat, [...cat].sort((x, y) => voiceDisplayRank(x) - voiceDisplayRank(y)), "presence: catalogue order ≠ display order");
+    assert.deepEqual(inDisplayOrder({ options: cat.map((id) => ({ id })) }).options.map((o) => o.id), ["voice-101", "voice-102", "voice-112", "voice-104", "voice-103"]);
+    assert.ok(orderChecks > 100, `${orderChecks} served lists checked`);
+    console.log(`ok: 11. ${n} engine × pin × stored-language cases: call-start languages only, byLanguage keys = them, served server-side only, no es / ar / ru; ${orderChecks} served lists in display order`);
   }
 
   // ── 12. An OpenAI-served DEFAULT agent: the view names the model the call sends = the latest ──
