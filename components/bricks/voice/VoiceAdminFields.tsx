@@ -10,7 +10,8 @@
  */
 
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
-import { useTranslations } from "next-intl";
+import Link from "next/link";
+import { useLocale, useTranslations } from "next-intl";
 
 import { AdminBadge } from "@/app/[locale]/dashboard/config/shared-ui";
 import {
@@ -27,6 +28,7 @@ import { useRealtimeCatalog } from "@/lib/use-realtime-catalog";
 import type { ClientVoice } from "./voice-client";
 
 import { ADMIN_ENGINE_OPTIONS, engineOptionOf, engineOptionPatch } from "./voice-admin";
+import { PRICES_NOTE, withCostLabel, type AdminLocale, type EngineCost } from "@/lib/admin-engine-cost";
 import { generateAllSamples, type GenerateProgress, type GenerateResponse } from "./generate-samples";
 import { getSamples, loadSamples, subscribeSamples } from "./voice-samples-store";
 import { ANY_MODEL, DEFAULT_ENGINE_LANGUAGES } from "@/lib/engine-languages";
@@ -47,7 +49,19 @@ export function VoiceAdminFields({
   value: served,
   onPatch,
   primaryLanguage,
+  asUserId = null,
+  engineCosts = {},
 }: {
+  /** The account an admin is viewing (/admin/users/<id>/…): « Finance » under the select links to its Finance page. */
+  asUserId?: string | null;
+  /**
+   * Issue #670: each engine option's per-minute cost, the server's `cost`
+   * (EngineCost, lib/admin-engine-cost.ts), keyed by option id. PENDING:
+   * tamaraVlad is adding `cost` to this select's endpoint (admin branch
+   * only; the field's place is not known yet). Until it is wired, absent →
+   * every option « prix inconnu ».
+   */
+  engineCosts?: Partial<Record<string, EngineCost | null>>;
   /** Admins are served the full voice (voiceForViewer). */
   value: ClientVoice;
   onPatch: (patch: Record<string, unknown>) => void;
@@ -58,6 +72,9 @@ export function VoiceAdminFields({
   const catalogModels = useRealtimeCatalog().models;
   const tE = useTranslations("AdminEngine");
   const tP = useTranslations("AdminVoiceProfile");
+  const appLocale = useLocale();
+  const costLocale: AdminLocale = appLocale === "en" || appLocale === "he" ? appLocale : "fr";
+  const note = PRICES_NOTE[costLocale];
   const a = value.advanced;
   const option = engineOptionOf(value);
   const adv = (patch: Partial<Voice["advanced"]>) => onPatch({ advanced: patch });
@@ -76,11 +93,24 @@ export function VoiceAdminFields({
         onChange={(id) => {
           if (id !== "custom") onPatch(engineOptionPatch(id as (typeof ADMIN_ENGINE_OPTIONS)[number]["id"]));
         }}
+        priced={costLocale}
         options={[
-          ...ADMIN_ENGINE_OPTIONS.map((o) => ({ id: o.id, label: tE.has(OPTION_KEY[o.id]) ? tE(OPTION_KEY[o.id]) : o.label })),
-          ...(option === "custom" ? [{ id: "custom", label: tE("optionCustom", { model: a.model ?? "" }) }] : []),
+          ...ADMIN_ENGINE_OPTIONS.map((o) => ({ id: o.id, label: tE.has(OPTION_KEY[o.id]) ? tE(OPTION_KEY[o.id]) : o.label, cost: engineCosts[o.id] })),
+          ...(option === "custom" ? [{ id: "custom", label: tE("optionCustom", { model: a.model ?? "" }), cost: engineCosts.custom }] : []),
         ]}
       />
+      {/* #670: the line under the select (engine only, "dès ≈" = audio only, the real cost in Finance). */}
+      <p data-prices-note className="-mt-2 text-xs text-[#475569]">
+        {note.before}
+        {asUserId ? (
+          <Link href={`/admin/users/${encodeURIComponent(asUserId)}/finance`} className="font-semibold text-[#0e7490] underline underline-offset-2">
+            {note.finance}
+          </Link>
+        ) : (
+          note.finance
+        )}
+        {note.after}
+      </p>
       {/* V8e: an engine change moves the account's voice to its closest equivalent. */}
       <p className="-mt-2 text-xs text-[#475569]">{tE("changesVoice")}</p>
       {value.engine === "xai" && primaryLanguage === "he" && (
@@ -184,11 +214,15 @@ function Select({
   value,
   onChange,
   options,
+  priced,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
-  options: Array<{ id: string; label: string }>;
+  /** An option's optional server `cost` (EngineCost): shown only on a priced select. */
+  options: Array<{ id: string; label: string; cost?: EngineCost | null }>;
+  /** Set (the admin's locale) → each option reads « name — its cost » (absent cost → « prix inconnu »). */
+  priced?: AdminLocale;
 }) {
   const id = useId();
   return (
@@ -199,7 +233,7 @@ function Select({
       <select id={id} value={value} onChange={(e) => onChange(e.target.value)} className={`mt-1 ${SELECT}`}>
         {options.map((o) => (
           <option key={o.id} value={o.id}>
-            {o.label}
+            {priced ? withCostLabel(o.label, o.cost, priced) : o.label}
           </option>
         ))}
       </select>
