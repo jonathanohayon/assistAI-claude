@@ -41,7 +41,7 @@ export type ConnectorView = {
   lastTestOk: boolean | null;
   /**
    * Whether the client agent answered on the newest call that recorded it
-   * (calls.client_agent_reached). Present only when such a call exists.
+   * (the loader's last call outcome). Present only when such a call exists.
    */
   lastCallReached?: boolean;
   /** Whether a secret is stored. The secret itself is NEVER sent. */
