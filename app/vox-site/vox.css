@@ -3918,6 +3918,24 @@
   .vx-try .vx-input {
     width: 100%;
   }
+  .vx-try__choice {
+    inline-size: 100%;
+  }
+  /* narrow screens (VP 14/12): the select spans the card's full width with a
+     smaller inline padding (card and field), so the sample option's words
+     « Agent d'exemple : un salon de coiffure » are never cut at 390 */
+  @media (max-width: 29.999rem) {
+    .vx-try {
+      padding-inline: var(--vx-space-3);
+    }
+    .vx-try__choice select {
+      padding-inline-start: var(--vx-space-2);
+      padding-inline-end: var(--vx-space-7);
+    }
+    .vx-try__choice::after {
+      inset-inline-end: var(--vx-space-3);
+    }
+  }
   .vx-try__status {
     display: flex;
     align-items: center;
