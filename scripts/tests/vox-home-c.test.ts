@@ -396,6 +396,28 @@ async function main() {
     assert.match(wide, /grid-auto-rows: 300px;/, "900+: 300 px rows");
     assert.match(ruleOf(rules, ".vx-feat__card--photo", BP), /grid-column: span 2;/, "the photo card spans two columns");
     assert.doesNotMatch(ruleOf(rules, ".vx-feat__card--photo"), /grid-column/, "390: it spans one");
+    // C7: the mic card off → the contract card spans two from 900 px (no hole); not under 900 px.
+    const NO_MIC = '.vx-feat:not(:has(> [data-vx-feat="mic"])) > [data-vx-feat="contract"]';
+    assert.match(ruleOf(rules, NO_MIC, BP), /grid-column: span 2;/, "900+, mic card off: the contract card spans two");
+    assert.equal(ruleOf(rules, NO_MIC), "", "390: no such rule (one column)");
+    // The packing, as the browser fills a 3-column grid row by row (no dense flow): no empty cell, either way.
+    const holes = (spans: number[]) => {
+      let col = 0;
+      let empty = 0;
+      for (const w of spans) {
+        if (col + w > 3) {
+          empty += 3 - col;
+          col = 0;
+        }
+        col = (col + w) % 3;
+      }
+      return empty + (col ? 3 - col : 0);
+    };
+    const spansOf = (mic: boolean) =>
+      FEATURE_CARDS.filter((c) => mic || c.key !== "mic").map((c) => (c.key === "contract" && !mic ? 2 : c.span));
+    assert.equal(holes(spansOf(true)), 0, "mic on: five cards, six cells, no hole");
+    assert.equal(holes(spansOf(false)), 0, "mic off: four cards, six cells, no hole");
+    assert.equal(holes(FEATURE_CARDS.filter((c) => c.key !== "mic").map((c) => c.span)), 1, "mutant: without the rule, one hole");
     // VP 14/12 (A): the meeting card's title is white on the ink scrim (like its line), never the global ultramarine h3;
     // the ultramarine card's title is white too (the browser suite 93 (g) measures both)
     assert.match(ruleOf(rules, ".vx-feat__card--photo .vx-feat__t"), /color: var\(--vx-on-inverse\);/, "the meeting title: white on the scrim");
