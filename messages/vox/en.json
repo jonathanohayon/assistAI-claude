@@ -372,7 +372,7 @@
         "voice": {
           "name": "Voice",
           "sub": "fr, he, en",
-          "text": "French, Hebrew or English. Tamara follows the caller's language."
+          "text": "French, English or Hebrew. Your agent picks its own; a caller who speaks Hebrew is answered in Hebrew."
         }
       },
       "caption": "Path of the signal for one turn: from the caller to your agent, then from Tamara's voice back to the caller.",
@@ -430,7 +430,7 @@
       "voice": "Voice",
       "voiceValue": "a voice from the catalogue",
       "language": "Language",
-      "languageNote": "then Tamara follows the caller's",
+      "languageNote": "your agent picks its own; a caller who speaks Hebrew is answered in Hebrew",
       "engine": "Voice engine",
       "engineValue": "real-time voice engine, voice to voice",
       "engineNote": "the same for every agent of the account",

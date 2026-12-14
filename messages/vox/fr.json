@@ -372,7 +372,7 @@
         "voice": {
           "name": "Voix",
           "sub": "fr, he, en",
-          "text": "Français, hébreu ou anglais. Tamara suit la langue de l'appelant."
+          "text": "Français, anglais ou hébreu. Votre agent choisit la sienne ; un appelant qui parle hébreu est servi en hébreu."
         }
       },
       "caption": "Trajet du signal pour un tour : de l'appelant jusqu'à votre agent, puis de la voix de Tamara jusqu'à l'appelant.",
@@ -430,7 +430,7 @@
       "voice": "Voix",
       "voiceValue": "une voix du catalogue",
       "language": "Langue",
-      "languageNote": "puis Tamara suit celle de l'appelant",
+      "languageNote": "votre agent choisit la sienne ; un appelant qui parle hébreu est servi en hébreu",
       "engine": "Moteur vocal",
       "engineValue": "moteur vocal temps réel, de voix à voix",
       "engineNote": "le même pour tous les agents du compte",

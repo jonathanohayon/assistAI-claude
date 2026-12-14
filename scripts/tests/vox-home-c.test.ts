@@ -30,7 +30,9 @@
 //      a planted dead anchor / route is RED;
 //   8. the true words: the mic and languages cards pinned; the languages
 //      card tied to tamara-voice CALL_START_LANGUAGES (a mutant list is RED);
-//      nothing on the home says the SITE is in Hebrew (planted claims RED).
+//      nothing on the home says the SITE is in Hebrew (planted claims RED);
+//      no vox copy (fr + en, help, contract, calls) says Tamara follows the
+//      caller's language (VP 14/12: false; planted variants RED).
 // Provoked states (declared): process.env PUBLIC_AGENT_TEST is set to "on"
 // for one render and restored; the router's pathname is provided ("/fr",
 // "/fr/tarifs") through PathnameContext for the nav renders; globalThis.fetch is replaced by a recorder
@@ -39,7 +41,7 @@
 import "./lib/site-render-harness";
 
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import Module from "node:module";
 import path from "node:path";
 
@@ -774,6 +776,39 @@ async function main() {
       const claim = l === "fr" ? "<p>Ce site existe aussi en hébreu.</p>" : "<p>This site is also in Hebrew.</p>";
       assert.deepEqual(siteHebrewOffenders(body.replace("</main>", `${claim}</main>`)), ["a site-language claim"], `${l}: mutant caught: a site-in-Hebrew sentence`);
     }
+    // VP 14/12 (B): « Tamara suit la langue de l'appelant » was FALSE (the agent picks its own language;
+    // a caller who speaks Hebrew is answered in Hebrew). No vox copy may say it again, anywhere:
+    // the home, the help pages, the contract page, the calls messages.
+    const FOLLOWS_CALLER = /\bsui(?:t|vra|vre|vent)\s+(?:la\s+langue|celle\s+de\s+l['’]appelant)|\bfollow(?:s|ing)?\s+the\s+(?:caller['’]s|language\b)/i;
+    const followsOffenders = (file: string, m: unknown, at = ""): string[] =>
+      typeof m === "string"
+        ? FOLLOWS_CALLER.test(m) ? [`${file}: ${at} = ${m}`] : []
+        : m && typeof m === "object"
+          ? Object.entries(m).flatMap(([k, v]) => followsOffenders(file, v, at ? `${at}.${k}` : k))
+          : [];
+    const voxCopy = ["messages/vox/fr.json", "messages/vox/en.json", ...readdirSync(path.join(ROOT, "messages/vox/calls")).map((f) => `messages/vox/calls/${f}`)];
+    assert.ok(voxCopy.length >= 4, "the scan reads fr + en and the calls messages");
+    assert.deepEqual(voxCopy.flatMap((f) => followsOffenders(f, JSON.parse(read(f)))), [], "no vox copy says Tamara follows the caller's language");
+    for (const l of VOX_LOCALES) {
+      const V = VOX_MESSAGES[l].Vox;
+      const TRUTH = {
+        fr: ["Français, anglais ou hébreu. Votre agent choisit la sienne ; un appelant qui parle hébreu est servi en hébreu.", "votre agent choisit la sienne ; un appelant qui parle hébreu est servi en hébreu"],
+        en: ["French, English or Hebrew. Your agent picks its own; a caller who speaks Hebrew is answered in Hebrew.", "your agent picks its own; a caller who speaks Hebrew is answered in Hebrew"],
+      }[l];
+      assert.deepEqual([V.tech.stages.voice.text, V.settings.languageNote], TRUTH, `${l}: the signal path's « Voix » step and the settings' language note say the truth`);
+    }
+    // presence: the old sentences and close variants are RED; the true ones and "follows the account's engine" are not
+    for (const bad of [
+      "Français, hébreu ou anglais. Tamara suit la langue de l'appelant.",
+      "puis Tamara suit celle de l'appelant",
+      "Tamara suivra la langue de votre client.",
+      "French, Hebrew or English. Tamara follows the caller's language.",
+      "then Tamara follows the caller's",
+      "Tamara follows the language of the call.",
+    ])
+      assert.equal(followsOffenders("planted", { k: bad }).length, 1, `mutant caught: « ${bad} »`);
+    for (const good of ["Par défaut, un agent suit le moteur du compte.", "By default, an agent follows the account's engine.", ...Object.values(VOX_MESSAGES).map((m) => m.Vox.tech.stages.voice.text)])
+      assert.deepEqual(followsOffenders("true", { k: good }), [], `not a false claim: « ${good} »`);
     console.log("  ✓ 8. true words: mic + languages cards pinned; the languages card = CALL_START_LANGUAGES (count word + names; [\"fr\",\"en\"], a fourth language, a wrong count RED); no site-in-Hebrew claim or Hebrew switch link on the home (planted RED)");
   }
 
