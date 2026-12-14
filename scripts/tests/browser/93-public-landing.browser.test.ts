@@ -137,6 +137,9 @@
 // (h') the claims copy (VP 14/12), fr + en × 390: /aide's holding-line table,
 // /fonctionnement's timing and settings tables; with --mic-off-base-url, the
 // vox home with the mic card off (fr × 1280 + 390).
+// (f''') PR 5's remaining pages on the kit, fr + en × 390 + 1280, whole pages:
+// sign-in, sign-up, forgotten password, /fonctionnement, /tarifs, /aide, then
+// signed in « Mes agents », calls, billing, settings (--captures only).
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -2349,6 +2352,38 @@ void runSuite(async () => {
       }
     ok("captures: the agent page on the kit × fr + en × 390 + 1280 (whole page, the « fixe » tag close-up, the read-only note when shown; PR 4b: the header off / setup / online-untested / online / unreachable, the mic idle, the calls card with and without a number, the voice list, the passed last test)");
     timing("vox agent page captures");
+  }
+
+  // ── (f''') the remaining pages on the kit (PR 5): ONLY with --captures (never in a ceiling run) ─────
+  // fr + en × 390 + 1280, whole pages: the auth card (sign-in, sign-up, forgotten password),
+  // /fonctionnement (the neutral « fixe » tag, the side note, the two role cards), /tarifs (the
+  // rounded price block), /aide (the role cards); then ACCOUNTS.vox[1] signed in: « Mes agents »,
+  // the calls log, billing, settings. Captures only: no assertion beyond "the page loaded" and the
+  // tag / the kit card being there.
+  if (process.env.BROWSER_CAPTURES_DIR) {
+    const PUBLIC_PR5 = ["login", "signup", "forgot", "how", "pricing", "help"] as const;
+    const ACCOUNT_PR5 = ["agents", "calls", "billing", "settings"] as const;
+    for (const l of ["fr", "en"] as Locale[])
+      for (const w of [390, 1280] as Width[]) {
+        const { context, page } = await newSession(l, w);
+        for (const p of PUBLIC_PR5) {
+          await load(page, `${VOX}/${l}${VOX_PATHS[p]}`, `vox ${p} ${l} ${w}`);
+          await page.mouse.move(0, 0);
+          if (p === "login" || p === "signup" || p === "forgot") assert.equal(await page.locator(".vx-panel.vx-auth__panel").count(), 1, `captures ${l} ${w} ${p}: the auth card is the kit card`);
+          if (p === "how") assert.ok((await page.locator("[data-fixed-tag]").count()) >= 1, `captures ${l} ${w}: /fonctionnement's « fixe » tag`);
+          await captureForReview(page, `vp${w}-${l}-vox-pr5-${p}`, { fullPage: true });
+        }
+        await signInVox(page, l, ACCOUNTS.vox[1], VOX);
+        await networkQuiet(page, `vox ${l} ${w} « Mes agents » (PR 5 captures)`, 500, 20_000);
+        for (const p of ACCOUNT_PR5) {
+          await load(page, `${VOX}/${l}${VOX_PATHS[p]}`, `vox ${p} ${l} ${w}`);
+          await page.mouse.move(0, 0);
+          await captureForReview(page, `vp${w}-${l}-vox-pr5-${p}`, { fullPage: true });
+        }
+        await context.close();
+      }
+    ok("captures: PR 5's remaining pages on the kit × fr + en × 390 + 1280 (sign-in, sign-up, forgotten password, /fonctionnement, /tarifs, /aide; « Mes agents », calls, billing, settings)");
+    timing("vox PR 5 pages captures");
   }
 
   // ── (g') task F's review set (VP 14/12): ONLY with --captures (never in a ceiling run) ─────
