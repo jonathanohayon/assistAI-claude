@@ -13,8 +13,8 @@
 //   C1–H10 no vox copy promises Hebrew SPEECH in voice mode (the TTS speaks
 //          the account's language, worker agent.ts:827); /aide's hold table
 //          names the TEXT, never what Tamara « dit » / "says";
-//   U1     the hosting sentence: ONE source (tech.hosting) carried byte for byte by
-//          the closing band and the legal description, pinned, never more;
+//   U1     where we host: said ONCE (tech.hosting), pinned, servers + database
+//          only; no other vox string says where we host;
 //   C7     the mic test is promised only where the switch gates it.
 // Messages + server renders + source reads only: no browser, no DB, no
 // network. Mock data only.
@@ -237,49 +237,54 @@ check("C1/C2/H mutants: a Hebrew-speech promise in voice mode is RED; the C1 sen
 });
 
 // ── U1: the hosting line, ONE source, pinned; it must not grow ──────────────
-// VP 14/12: the three places that speak of hosting (§ Technologie, the closing band, the legal
-// page's description) carry the SAME sentence, byte for byte (tech.hosting = the source), and say
-// nothing about hosting beyond it (servers + database + the place).
+// VP 14/12: WHERE our servers and database are is said in ONE place (tech.hosting), pinned here,
+// and nowhere else: no other vox string names the place or "our servers / our database". The
+// word « hébergement » / "hosting" stays allowed elsewhere because it means other things there: the
+// closing band's « Votre agent garde son code et son hébergement » is the CUSTOMER's agent keeping
+// its own hosting (the product's promise), and the legal page's description says the notice names
+// the publisher and the host (French law). Neither says where WE host, so they cannot disagree.
 const HOSTING_LINE: Record<VoxLocale, string> = {
   fr: "Nos serveurs et notre base de données sont hébergés en Europe (Pays-Bas).",
   en: "Our servers and our database are hosted in Europe (the Netherlands).",
 };
-const PLACE = /Pays-Bas|Netherlands|Europe/i;
-const HOSTING_KEYS = ["Vox.tech.hosting", "Vox.end.text", "Vox.legal.pages.legal.description"];
+const HOSTING_SOURCE = "Vox.tech.hosting";
+const PLACE = /Pays-Bas|Netherlands|Europe|Amsterdam|France|Paris|États-Unis|United States|\bUSA?\b|Israël|Israel/i;
+const OUR_HOSTING = /nos serveurs|notre base de données|our servers|our database|hébergés? (?:en|aux?|à)\b|hosted in\b/i;
 const hostingOffenders = (tree: unknown): string[] => {
-  const source = at(tree, "Vox.tech.hosting") ?? "";
   const out: string[] = [];
-  for (const k of HOSTING_KEYS) {
-    const v = at(tree, k) ?? "";
-    if (!v.includes(source)) out.push(`${k}: not the source sentence`);
-    const rest = v.replace(source, " ");
-    if (PLACE.test(rest) || /héberg|hosted|hosting/i.test(rest)) out.push(`${k}: a hosting claim beyond the source`);
-  }
   for (const [k, v] of flat(tree)) {
-    if (HOSTING_KEYS.includes(k)) continue;
-    if (PLACE.test(v) || /héberg|hosted|hosting/i.test(v)) out.push(`${k}: a hosting claim`);
+    if (k === HOSTING_SOURCE) continue;
+    if (OUR_HOSTING.test(v) && /héberg|hosted|hosting|serveur|server|base de données|database/i.test(v)) out.push(`${k}: says where we host (only ${HOSTING_SOURCE} may)`);
+    else if (PLACE.test(v) && /héberg|hosted|hosting/i.test(v)) out.push(`${k}: a hosting place outside ${HOSTING_SOURCE}`);
   }
   return out;
 };
 for (const l of VOX_LOCALES) {
-  check(`${l}: U1 the three hosting places carry the ONE pinned sentence and nothing more`, () => {
-    assert.equal(at(V(l), "Vox.tech.hosting"), HOSTING_LINE[l]);
-    // Scope: the source names servers + database + the place, nothing else hosted.
+  check(`${l}: U1 where we host is said once (${HOSTING_SOURCE}), pinned, servers + database only`, () => {
+    assert.equal(at(V(l), HOSTING_SOURCE), HOSTING_LINE[l]);
     assert.doesNotMatch(HOSTING_LINE[l], /sauvegarde|backup|journa|\blogs?\b|fichier|\bfiles?\b|e-?mail|enregistr|record/i, "scope: servers and database only");
     assert.deepEqual(hostingOffenders(V(l)), []);
+    // The closing band keeps the product's promise (the customer's agent keeps its own hosting).
+    assert.match(at(V(l), "Vox.end.text") ?? "", l === "fr" ? /garde son code et son hébergement/ : /keeps its code and its hosting/);
   });
 }
-check("U1 mutants: a reworded copy, a claim beyond the source, a new hosting key are RED", () => {
+check("U1 mutants: our hosting said a second time, a new place, the source reworded, are RED", () => {
   const plant = (patch: (v: Record<string, Record<string, unknown>>) => void) => {
     const fr = structuredClone(VOX_MESSAGES.fr) as unknown as { Vox: Record<string, Record<string, unknown>> };
     patch(fr.Vox);
     return hostingOffenders(fr);
   };
-  assert.deepEqual(plant((v) => (v.end.text = "Votre agent garde son code. Nos serveurs sont hébergés en France.")), ["Vox.end.text: not the source sentence", "Vox.end.text: a hosting claim beyond the source"]);
-  assert.deepEqual(plant((v) => ((v.end as Record<string, string>).text += " Vos enregistrements sont hébergés aux États-Unis.")), ["Vox.end.text: a hosting claim beyond the source"]);
-  assert.deepEqual(plant((v) => (v.planted = { x: "Vos données sont hébergées à Paris." })), ["Vox.planted.x: a hosting claim"]);
-  // the source changed alone: the two copies no longer match it
-  assert.deepEqual(plant((v) => (v.tech.hosting = "Nos serveurs sont hébergés en Europe.")).filter((o) => o.endsWith("not the source sentence")).length, 2);
+  assert.deepEqual(plant((v) => ((v.end as Record<string, string>).text += " Nos serveurs et notre base de données sont hébergés en Europe (Pays-Bas).")), [
+    "Vox.end.text: says where we host (only Vox.tech.hosting may)",
+  ]);
+  assert.deepEqual(plant((v) => (v.planted = { x: "Vos données sont hébergées à Paris." })), ["Vox.planted.x: says where we host (only Vox.tech.hosting may)"]);
+  assert.deepEqual(plant((v) => (v.planted = { x: "Hébergement : Amsterdam." })), ["Vox.planted.x: a hosting place outside Vox.tech.hosting"]);
+  // The customer's agent's own hosting is NOT our hosting claim: allowed.
+  assert.deepEqual(plant((v) => (v.planted = { x: "Votre agent garde son code et son hébergement." })), []);
+  // The source reworded: the pin catches it.
+  const reworded = structuredClone(VOX_MESSAGES.fr) as unknown as { Vox: { tech: { hosting: string } } };
+  reworded.Vox.tech.hosting = "Nos serveurs sont hébergés en Europe.";
+  assert.notEqual(at(reworded, HOSTING_SOURCE), HOSTING_LINE.fr);
 });
 
 // ── C7: the mic test is promised only where the switch gates it ──────────────
