@@ -2742,9 +2742,11 @@ void runSuite(async () => {
   //   off           click; granted; the POST answered 503 unavailable (the row's button leaves)
   //   mic refused   click; the fake prompt rejects NotAllowedError (no POST is sent: counted)
   //   live, live in the last seconds, ended (user + time limit, « il vous reste un essai »), the two
-  //   connection errors: a room cannot be faked in a browser, so the page's row is SWAPPED for the
-  //   server render of that face (VoiceTryView, the same component, voice-try-face-html.ts) and
-  //   drawn by the page's own CSS; nothing is clicked after a swap.
+  //   connection errors: a room cannot be faked in a browser (VP 15/12: no test seam in product
+  //   code), so the page's row is SWAPPED for the server render of that face, LABELLED
+  //   "-rendered-face" in the file name and "rendered face, not a live session" in the log
+  //   (VoiceTryView, the same component, voice-try-face-html.ts), drawn by the page's own CSS;
+  //   nothing is clicked after a swap. An ended face with remaining 0 is added (the last try).
   const voiceTryBase = (process.env.BROWSER_VOICE_TRY_BASE_URL ?? "").replace(/\/$/, "");
   if (process.env.BROWSER_CAPTURES_DIR && voiceTryBase) {
     const { VOICE_TRY_PATH } = await import("../../../components/vox/voice-try");
@@ -2781,6 +2783,7 @@ void runSuite(async () => {
       { name: "micRefused", mic: "refuse", face: "micRefused" },
     ];
     const SWAPPED = ["live", "liveLastSeconds", "endedUser", "endedTimeLimit", "lost", "startFailed"] as const;
+    // the endedTimeLimit fixture carries remaining 0: « C'était votre dernier essai à la voix pour le moment »
     for (const l of ["fr", "en"] as Locale[])
       for (const w of [390, 1280] as Width[]) {
         const { context, page } = await newSession(l, w);
@@ -2830,11 +2833,12 @@ void runSuite(async () => {
           await fresh(name);
           const html = voiceTryFaceHtml(l as "fr" | "en", name, `/${l}/inscription`);
           await row.evaluate((e, markup) => void (e.outerHTML = markup), html);
-          await shoot(`${name}-swapped`);
+          await shoot(`${name}-rendered-face`);
+          console.log(`capture ${l} ${w} voice try ${name}: rendered face, not a live session (VoiceTryView's server render swapped in)`);
         }
         await context.close();
       }
-    ok("captures: #669 the voice row × fr + en × 390 + 1280: idle, asking, connecting, capped visitor / active / global, off, mic refused (real flows: fake prompt, routed POST); live, live in the last seconds, ended user / time limit, connection lost, start failed (the face's server render swapped in)");
+    ok("captures: #669 the voice row × fr + en × 390 + 1280: idle, asking, connecting, capped visitor / active / global, off, mic refused (real flows: fake prompt, routed POST); live, live in the last seconds, ended user / time limit, connection lost, start failed (RENDERED FACES, not a live session: files *-rendered-face)");
     timing("vox voice try captures");
   } else if (process.env.BROWSER_CAPTURES_DIR) console.log("capture skipped: the voice row (no --voice-try-base-url)");
 });

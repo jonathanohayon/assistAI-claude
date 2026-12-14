@@ -63,7 +63,7 @@ import {
 } from "../../components/vox/voice-try";
 import { useVoiceTry, VoiceTryView, type UseVoiceTry, type VoiceTryTimeout } from "../../components/vox/VoiceTry";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
-import { VOICE_TRY_IP_HASH_MAX_HOURS, VOICE_TRY_MAX_SECONDS } from "../../lib/voice-try/policy";
+import { VOICE_TRY_IP_HASH_MAX_HOURS, VOICE_TRY_MAX_SECONDS, VOICE_TRY_RECORD_MAX_DAYS } from "../../lib/voice-try/policy";
 import { VOICE_TRY_FACES } from "./fixtures/voice-try-faces";
 import { createRuntime, settle } from "./fixtures/headless-hooks/hook-runtime";
 import { copyFigureOffenders } from "./lib/vox-source-rules";
@@ -425,7 +425,9 @@ async function main() {
         assert.equal(textOf(b![1]), w.button, `${l} ${name}: its label`);
         assert.doesNotMatch(b![0], /\sdisabled(?:=|\s|>)/, `${l} ${name}: never \`disabled\``);
         assert.equal(/aria-disabled="true"/.test(b![0]), !!w.disabled, `${l} ${name}: aria-disabled`);
-        assert.match(b![0], /class="vx-btn vx-try-voice__go"/, `${l} ${name}: the yellow pill`);
+        // VP 15/12: the kit's light-ground PRIMARY (ultramarine) + a decorative mic glyph; never the selected-chip yellow
+        assert.match(b![0], /class="vx-btn vx-btn--primary vx-try-voice__go"/, `${l} ${name}: the kit's primary`);
+        assert.match(b![1], /^<svg class="vx-try-voice__glyph"[^>]*aria-hidden="true"/, `${l} ${name}: the mic glyph, decorative`);
         assert.ok(textOf(html).includes(fill(v.limit, { seconds: VOICE_TRY_MAX_SECONDS })), `${l} ${name}: the limit said, before and through the try`);
         assert.ok(html.includes(`<span>${v.or}</span>`), `${l} ${name}: « ${v.or} »`);
       }
@@ -477,12 +479,37 @@ async function main() {
       const has = (f: VoiceTryFace, remaining: number | null) => textOf(viewOf(l, f, { remaining })).includes(v.remainingOne);
       assert.equal(has({ face: "ended", reason: "user", elapsedMs: 9_000 }, 1), true);
       assert.equal(has({ face: "ended", reason: "time_limit", elapsedMs: VOICE_TRY_LIMIT_MS }, 1), true);
-      assert.equal(has({ face: "ended", reason: "user", elapsedMs: 9_000 }, 0), false, "0 → nothing (the next click says capped)");
+      assert.equal(has({ face: "ended", reason: "user", elapsedMs: 9_000 }, 0), false, "0 → not « one left »");
       assert.equal(has({ face: "ended", reason: "user", elapsedMs: 9_000 }, null), false, "unknown → nothing");
       assert.equal(has({ face: "idle" }, null), false, "never before the first try");
       assert.equal(has({ face: "live", elapsedMs: 1_000, limitMs: VOICE_TRY_LIMIT_MS, level: 0 }, 1), false, "not over the live try");
       assert.equal(has({ face: "capped", scope: "visitor" }, 1), false);
-      assert.equal(voiceTryRemainingLine(2, { face: "ended", reason: "user", elapsedMs: 1 }), false, "never a count");
+      assert.equal(voiceTryRemainingLine(2, { face: "ended", reason: "user", elapsedMs: 1 }), null, "never a count");
+    });
+  }
+
+  for (const l of VOX_LOCALES) {
+    const v = V(l);
+    await check(`${l} 4. remaining = 0 right after the try: « ${v.remainingNone} » + the written chips + sign-up; never « aujourd'hui »; never before the first try (mutant RED)`, () => {
+      const last = (f: VoiceTryFace, remaining: number | null) => /data-vx-try-voice-last=""/.test(viewOf(l, f, { remaining }));
+      const ended: VoiceTryFace = { face: "ended", reason: "time_limit", elapsedMs: VOICE_TRY_LIMIT_MS };
+      const html = viewOf(l, ended, { remaining: 0 });
+      assert.ok(last(ended, 0), "ended + remaining 0 → the line");
+      const line = textOf(/data-vx-try-voice-last="">([\s\S]*?)<\/p>/.exec(html)![1]);
+      assert.ok(line.startsWith(v.remainingNone), `VP's sentence first: ${line}`);
+      assert.ok(line.includes(v.writtenStill), "the written chips pointed at");
+      assert.match(html, new RegExp(`<a href="${SIGNUP(l)}">`), "the sign-up link");
+      // after an error (the room dropped), the line carries its own sign-up link
+      assert.match(/data-vx-try-voice-last="">([\s\S]*?)<\/p>/.exec(viewOf(l, { face: "error", code: "lost" }, { remaining: 0 }))![1], new RegExp(`<a href="${SIGNUP(l)}">`));
+      assert.ok(!textOf(html).includes(v.remainingOne), "not « one left » at 0");
+      assert.doesNotMatch(v.remainingNone, /aujourd|today/i, "a rolling window: never « today »");
+      // never before the first try (remaining unknown = no try minted in this page view)
+      for (const f of [{ face: "idle" }, ended, { face: "error", code: "lost" }] as VoiceTryFace[]) assert.equal(last(f, null), false, `${f.face} before a first try → nothing`);
+      assert.equal(last({ face: "live", elapsedMs: 1_000, limitMs: VOICE_TRY_LIMIT_MS, level: 0 }, 0), false, "not over the live try");
+      // mutant: the line shown before a first try (remaining read as 0 when unknown) is RED
+      const mutant = (remaining: number | null | undefined, f: VoiceTryFace) => voiceTryRemainingLine(remaining ?? 0, f);
+      assert.notEqual(mutant(null, { face: "idle" }), voiceTryRemainingLine(null, { face: "idle" }), "mutant (shown before the first try) caught");
+      assert.equal(voiceTryRemainingLine(null, { face: "idle" }), null);
     });
   }
 
@@ -504,10 +531,16 @@ async function main() {
       fr: "Pour appliquer la limite d'essais, nous gardons une empreinte non réversible de votre adresse de connexion, jamais l'adresse elle-même, au plus {hours} heures.",
       en: "To apply the try limit, we keep a one-way fingerprint of your connection address, never the address itself, for at most {hours} hours.",
     } as const;
+    const RECORD = {
+      fr: "Nous ne conservons ni votre voix ni vos mots : ils sont traités en direct, y compris par nos fournisseurs de voix, pour vous répondre. Nous gardons la date et la durée de l'essai, au plus {days} jours.",
+      en: "We don't keep your voice or your words: they are processed live, including by our voice suppliers, to answer you. We keep the try's date and length, for at most {days} days.",
+    } as const;
     const leaves = (o: unknown): string[] => (typeof o === "string" ? [o] : o && typeof o === "object" ? Object.values(o).flatMap(leaves) : []);
     for (const l of VOX_LOCALES) {
       const v = V(l);
       assert.equal(v.tip.kept, FINAL[l], `${l}: VP's FINAL sentence, verbatim`);
+      assert.equal(v.tip.record, RECORD[l], `${l}: VP's « what is not kept » line, verbatim`);
+      assert.doesNotMatch(v.tip.record, /Rien n'est enregistré/, `${l}: never « Rien n'est enregistré »`);
       assert.deepEqual(copyFigureOffenders(l, leaves(v)), [], `${l}: no figure in the voice copy`);
       for (const s of leaves(v)) assert.doesNotMatch(s.replace(/\{\w+\}/g, ""), /\d/, `${l}: « ${s} » carries no digit`);
       assert.match(v.limit, /\{seconds\}/);
@@ -517,13 +550,16 @@ async function main() {
       const idle = viewOf(l, { face: "idle" });
       assert.ok(textOf(idle).includes(fill(v.limit, { seconds: VOICE_TRY_MAX_SECONDS })), `${l}: the limit = VOICE_TRY_MAX_SECONDS`);
       assert.ok(dec(idle).includes(fill(FINAL[l], { hours: VOICE_TRY_IP_HASH_MAX_HOURS })), `${l}: the « i » holds the kept line with VOICE_TRY_IP_HASH_MAX_HOURS`);
+      const note = [...dec(idle).matchAll(/<p class="vx-infotip__line">([\s\S]*?)<\/p>/g)].map((m) => m[1]);
+      assert.deepEqual(note, [v.tip.relay, fill(RECORD[l], { days: VOICE_TRY_RECORD_MAX_DAYS }), fill(FINAL[l], { hours: VOICE_TRY_IP_HASH_MAX_HOURS })], `${l}: the « i »: relay, then the record (VOICE_TRY_RECORD_MAX_DAYS), THEN the fingerprint`);
+      assert.notDeepEqual(copyFigureOffenders(l, [v.tip.record.replace("{days}", "31")]), [], `${l}: mutant (a typed 31) RED`);
       assert.ok(textOf(viewOf(l, VOICE_TRY_FACES.liveLastSeconds.face)).includes(fill(v.warn, { seconds: VOICE_TRY_WARN_SECONDS })));
       // mutants: a typed figure in the copy
       assert.notDeepEqual(copyFigureOffenders(l, [v.limit.replace("{seconds}", "60")]), [], `${l}: mutant (a typed 60) RED`);
       assert.notDeepEqual(copyFigureOffenders(l, [v.tip.kept.replace("{hours}", "48")]), [], `${l}: mutant (a typed 48) RED`);
     }
     // the code types none of them either: the constants are imported
-    const typed = (src: string) => /(?<![\w.])(?:60|48|10|5)(?![\w.])/.test(strip(src).replace(/"[^"\n]*"|'[^'\n]*'|`[^`\n]*`/g, '""'));
+    const typed = (src: string) => /(?<![\w.])(?:60|48|31|30|10|5)(?![\w.])/.test(strip(src).replace(/"[^"\n]*"|'[^'\n]*'|`[^`\n]*`/g, '""'));
     for (const f of ["components/vox/VoiceTry.tsx"]) assert.equal(typed(read(f)), false, `${f}: no typed figure (the constants are imported)`);
     const core = strip(read("components/vox/voice-try.ts"));
     assert.match(core, /VOICE_TRY_LIMIT_MS = VOICE_TRY_MAX_SECONDS \* 1000/, "the countdown is the route's constant");
@@ -552,6 +588,17 @@ async function main() {
       assert.equal(hearOff, fill(noLink(VOX_MESSAGES[l].Vox.tryAgent.hear), { micLabel: voiceWay.micLabel }), `${l}: off → today's line`);
       assert.equal(hearOn, fill(noLink(V(l).hear), { micLabel: voiceWay.micLabel }), `${l}: on → « your own agent »`);
       assert.match(hearOn, l === "fr" ? /votre propre agent/ : /your own agent/);
+      // VP 15/12: the sample's own limit never says « pour l'entendre » / "to hear it" with the voice try on offer
+      const limited = { kind: "refused" as const, refused: "sample_rate_limited" as const, retryAfterS: 60 };
+      const resOf = (html: string) => dec(/role="status">([\s\S]*?)<\/p>/.exec(html)![1].replace(/<[^>]+>/g, ""));
+      const limOff = resOf(renderPublic(l, h(AgentTesterView, { ...base, state: limited })));
+      const limOn = resOf(renderPublic(l, h(AgentTesterView, { ...base, state: limited, voiceTry: { signupHref: SIGNUP(l) }, voiceFace: VOICE_TRY_FACES.idle })));
+      assert.equal(limOff, noLink(VOX_MESSAGES[l].Vox.tryAgent.sampleLimited), `${l}: voice off → today's limit sentence`);
+      assert.equal(limOn, noLink(V(l).sampleLimited), `${l}: voice on → the reworded sentence`);
+      const HEAR_IT = /pour l'entendre|to hear it/i;
+      assert.doesNotMatch(limOn, HEAR_IT, `${l}: voice on → no « pour l'entendre »`);
+      assert.match(limOff, HEAR_IT, `${l}: presence: the sensor reads today's sentence`);
+      assert.match(renderPublic(l, h(AgentTesterView, { ...base, state: limited, voiceTry: { signupHref: SIGNUP(l) }, voiceFace: VOICE_TRY_FACES.idle })), new RegExp(`role="status">[^<]*<a href="${SIGNUP(l)}">`), `${l}: still the sign-up link`);
     }
     // mutant: a row left in the off card is caught
     assert.match('<div class="vx-try-voice" data-vx-try-voice="idle"></div>', /vx-try-voice/);

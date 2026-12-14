@@ -242,6 +242,9 @@ const SUPERLATIVE = /meilleur|le plus|la plus|révolution|ultra|incroyable|parfa
 assert.match("The most reliable agent", SUPERLATIVE, "mutant: « the most … » is still caught");
 assert.match("Our most natural voice", SUPERLATIVE, "mutant: « our most … » is still caught");
 assert.doesNotMatch("for at most 48 hours", SUPERLATIVE, "« at most » is a bound");
+// VP 15/12 (accepted): both sides on the REAL copy: VP's « what is kept » sentence passes, « the most … » is caught.
+assert.doesNotMatch(VOX_MESSAGES.en.Vox.tryAgent.voice.tip.kept, SUPERLATIVE, "the real « for at most {hours} hours » passes");
+assert.match(VOX_MESSAGES.en.Vox.tryAgent.voice.tip.kept.replace("for at most", "with the most secure"), SUPERLATIVE, "mutant on the real sentence: « the most … » is caught");
 for (const l of VOX_LOCALES) {
   const all = flatValues(VOX_MESSAGES[l]).join("\n");
   const secs = [...all.matchAll(/\d+(?:[.,]\d+)?\s?s\b/g)].map((m) => m[0].replace(/\s/g, " "));
