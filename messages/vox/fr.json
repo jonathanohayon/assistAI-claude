@@ -850,6 +850,8 @@
         "url": "Adresse de l'agent",
         "urlPlaceholder": "https://",
         "urlKept": "Enregistrée",
+        "sampleAgent": "Agent d'exemple : un salon de coiffure",
+        "sampleAgentReplace": "Remplacer par votre adresse",
         "secret": "Secret de signature",
         "noSecret": "Aucun secret",
         "generate": "Générer un secret",
@@ -978,6 +980,7 @@
           },
           "helpQuestion": "Besoin d'aide pour créer l'adresse ?",
           "helpLink": "Démarrer en cinq minutes",
+          "sampleAgentQuestion": "Pas encore d'agent ?",
           "sampleAgentUse": "Utiliser l'agent d'exemple"
         },
         "test": {
@@ -1402,7 +1405,7 @@
           "s1": "Créez un agent. Dans « {urlLabel} », cliquez « {sampleLabel} ».",
           "s2": "Cliquez « {testLabel} ». L'agent d'exemple répond tout de suite.",
           "s3": "Choisissez une voix, puis « {micLabel} » : parlez-lui.",
-          "note": "L'agent d'exemple joue une boutique fictive. Il ne vérifie pas la signature ; le vôtre doit le faire. Vous le remplacerez par votre adresse quand vous voudrez, sans recréer l'agent."
+          "note": "L'agent d'exemple joue un salon de coiffure fictif. Il ne vérifie pas la signature ; le vôtre doit le faire. Vous le remplacerez par votre adresse quand vous voudrez, sans recréer l'agent."
         },
         "path2": {
           "label": "Second chemin",
@@ -1457,7 +1460,7 @@
         "body": "Votre point d'accès HTTPS : pour chaque question, Tamara y envoie un {method} signé ; votre agent répond {shape}.",
         "ports": "Ports acceptés : {ports}.",
         "time": "Temps de réponse : {voice} quand Tamara prête sa voix, {lead} quand elle mène.",
-        "sampleAgent": "l'agent d'exemple ne vérifie pas la signature ; le vôtre doit le faire",
+        "sampleAgent": "L'agent d'exemple ne vérifie pas la signature ; le vôtre doit le faire.",
         "start": "Démarrer en cinq minutes",
         "contract": "Contrat complet"
       },

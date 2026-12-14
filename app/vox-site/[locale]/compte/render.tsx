@@ -116,7 +116,7 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
       {head}
       <div className="vx-wrap vx-account__wrap">
         {reused ? <TrialReusedLine t={t} locale={l} /> : null}
-        <AgentWizard locale={l} numbersOpen={w.numbersOpen} allowedPorts={w.allowedPorts} resume={w.resume} supportEmail={voxSupportEmail(deps.env)} supportUrl={supportWhatsappUrl("vox", l, deps.env)} voiceChoice={w.voiceChoice} engineChoice={voxEngineChoiceEnabled(deps.env)} tips={voxAgentTips(l, { sampleAgent: VOX_SAMPLE_AGENT_LIVE })} />
+        <AgentWizard locale={l} numbersOpen={w.numbersOpen} allowedPorts={w.allowedPorts} resume={w.resume} supportEmail={voxSupportEmail(deps.env)} supportUrl={supportWhatsappUrl("vox", l, deps.env)} voiceChoice={w.voiceChoice} engineChoice={voxEngineChoiceEnabled(deps.env)} tips={voxAgentTips(l, { sampleAgent: VOX_SAMPLE_AGENT_LIVE })} sampleAgent={VOX_SAMPLE_AGENT_LIVE} />
       </div>
     </>
   );

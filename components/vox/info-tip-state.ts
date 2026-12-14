@@ -4,8 +4,13 @@
 // does not close it; a second click closes it. Escape and a press outside
 // close it (and unpin). Focus leaving the button + popover closes it unless
 // it is pinned.
+// `via` is HOW the note opened (the event that turned it from closed to
+// open), a pure input for the placement (info-tip-place.ts: focus and click
+// may scroll the page, hover never does); null while closed.
 
-export type InfoTipState = { open: boolean; pinned: boolean; hovered: boolean; focused: boolean };
+import type { InfoTipSource } from "./info-tip-place";
+
+export type InfoTipState = { open: boolean; pinned: boolean; hovered: boolean; focused: boolean; via: InfoTipSource | null };
 
 export type InfoTipEvent =
   | "hover-in"
@@ -16,9 +21,17 @@ export type InfoTipEvent =
   | "escape"
   | "outside";
 
-export const INFO_TIP_CLOSED: InfoTipState = { open: false, pinned: false, hovered: false, focused: false };
+export const INFO_TIP_CLOSED: InfoTipState = { open: false, pinned: false, hovered: false, focused: false, via: null };
 
+const SOURCE: Partial<Record<InfoTipEvent, InfoTipSource>> = { "hover-in": "hover", "focus-in": "focus", click: "click" };
+
+/** The next state, `via` kept while open, set by the event that opens it, cleared on close. */
 export function infoTipNext(s: InfoTipState, e: InfoTipEvent): InfoTipState {
+  const n = step(s, e);
+  return { ...n, via: !n.open ? null : s.open ? s.via : (SOURCE[e] ?? null) };
+}
+
+function step(s: InfoTipState, e: InfoTipEvent): InfoTipState {
   switch (e) {
     case "hover-in":
       return { ...s, hovered: true, open: true };

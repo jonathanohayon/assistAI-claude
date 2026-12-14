@@ -2400,6 +2400,8 @@
     margin-inline-start: var(--vx-space-2);
   }
   .vx-infotip__btn {
+    /* focus scrolling (Tab) leaves room under the « i » for its note (info-tip-place.ts scrolls the rest) */
+    scroll-margin-block-end: var(--vx-space-14);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -2449,7 +2451,7 @@
     line-height: var(--vx-lh-body-sm);
     text-align: start;
     white-space: normal;
-    /* its max-height is set by info-tip-place.ts (viewport bottom − top − gutter): it scrolls inside */
+    /* its max-height is set by info-tip-place.ts (the room on its side, below or above): it scrolls inside */
     overflow-y: auto;
     overscroll-behavior: contain;
   }
@@ -2523,9 +2525,14 @@
     align-items: center;
     min-height: var(--vx-hit);
   }
-  /* Task C's slot: the « Pas encore d'agent ? » button lands here, beside the address field. */
-  .vx-wizard__sample-agent {
-    margin-block-start: var(--vx-space-2);
+  /* Task C: « Pas encore d'agent ? » + the sample button, under the address field (wizard); the editor's sample marker. */
+  .vx-wizard__sample-agent,
+  .vx-editor__sample {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--vx-space-2);
+    margin-block: var(--vx-space-2) 0;
   }
   .vx-calls__period ul {
     display: flex;

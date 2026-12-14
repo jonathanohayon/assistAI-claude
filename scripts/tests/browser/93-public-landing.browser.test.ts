@@ -48,14 +48,21 @@
 //     in-page rounds, the role « i »'s focus() never called (presence: the old
 //     unconditional focus() planted is RED),
 //     a press outside closes it, the open note stays inside 390 (and the page
-//     gains no horizontal scroll), opens BELOW the « i » and ends inside the
-//     viewport; the note's « Fermer » button (touch widths) is visible, 44 px,
+//     gains no horizontal scroll); VP 14/12: an OPEN note shows at least
+//     min(160 px, its height) inside the viewport (its box clipped to it), not
+//     over its « i » (Tab / tap: the WHOLE note when the page can scroll that
+//     far), with the « i » at the BOTTOM EDGE opened by Tab, by a tap,
+//     by a hover (a real pointer move: never scrolls, flips up) and at the END
+//     of the page, at 390 × 844 and the same page resized to 1280 × 800
+//     (presence: a planted max-height 0 is RED); the note's « Fermer » button (touch widths) is visible, 44 px,
 //     and closes it with focus back on the « i ». Presence: a planted hover-only variant (a
 //     non-focusable « i ») and a planted dead clone (a real button whose focus
 //     and click open nothing) are each RED on the same sensor. Runs as a CUSTOMER:
 //     the wizard is writable under prod's switches (CONNECTORS_WRITE=on +
 //     CLIENT_AGENT=all, scripts/lib/prod-switches.mjs); an app started without
 //     them fails (f) with a sentence.
+//     Task C: « Utiliser l'agent d'exemple » (one click) fills the address with
+//     SAMPLE_AGENT_URL; presence: a planted button filling another field is RED.
 //     LIMIT: vox server actions run with mirrorProdPortlessOrigin (helpers.ts:
 //     the Origin's port dropped, like prod's port-less origin), so this suite does
 //     NOT prove the action-origin check; (f)'s negative case proves it is still
@@ -70,17 +77,21 @@
 //     three conversation bubbles are shown (the static frame). Presence: a
 //     border planted on the card and a one-column grid planted at 1280 (a
 //     stylesheet rule, 2 frames) are each RED on the same sensor.
-// Captures (only with --captures): the landing at 390 fr + he, hero and
+// Captures (only with --captures; task C adds the wizard's sample-agent
+// button and the editor's sample marker): the landing at 390 fr + he, hero and
 // scrolled; the he 390 + 320 footer; the wizard at 390 fr with the address
-// note open.
+// note open; the bottom-edge note at 390 after the keyboard scroll and the
+// hover flip-up.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import type { Locator, Page } from "playwright-core";
 
+import { SAMPLE_AGENT_URL } from "../../../lib/sample-agent";
+
 import { installSrgb } from "./focus-measure";
 import { fmt, wordmarkContrast } from "./wordmark-measure";
-import { ACCOUNTS, BASE, assert, blocked, captureForReview, networkQuiet, newSession, ok, runSuite, signInVox, until, waitUntil, type Locale, type Width } from "./helpers";
+import { ACCOUNTS, BASE, accountEmail, assert, blocked, captureForReview, networkQuiet, newSession, ok, psql, runSuite, signInVox, until, waitUntil, type Locale, type Width } from "./helpers";
 
 /** A page must settle within this (the measured pages settle in ~1–2 s). */
 const SETTLE_MS = 6_000;
@@ -266,6 +277,50 @@ async function tabTo(page: Page, selector: string, max = 60): Promise<boolean> {
     if (await page.evaluate((sel) => document.activeElement === document.querySelector(sel), selector)) return true;
   }
   return false;
+}
+
+// ── (f) The visible minimum (VP 14/12): an OPEN note shows ≥ MIN = min(160 px, its natural height) ──
+type NoteView = { visible: number; natural: number; min: number; side: string | null; top: number; bottom: number; btnTop: number; btnBottom: number; scrollY: number; maxScroll: number; vh: number };
+
+/** The open note of the « i » `selector`: its VISIBLE height (its box clipped to the viewport), MIN, its side. */
+async function noteView(page: Page, selector: string): Promise<NoteView> {
+  return page.evaluate((sel) => {
+    const b = document.querySelector(sel)!;
+    const n = document.getElementById(b.getAttribute("aria-controls") ?? "")!;
+    const vh = window.innerHeight;
+    const shown = !n.hidden && getComputedStyle(n).visibility !== "hidden" && getComputedStyle(n).display !== "none";
+    const r = n.getBoundingClientRect();
+    const br = b.getBoundingClientRect();
+    return {
+      visible: shown ? Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0)) : 0,
+      // MIN from the CONTENT's height (scrollHeight): a capped / planted max-height never lowers it.
+      min: Math.min(160, n.scrollHeight),
+      natural: n.scrollHeight,
+      side: n.dataset.side ?? null,
+      top: r.top,
+      bottom: r.bottom,
+      btnTop: br.top,
+      btnBottom: br.bottom,
+      scrollY: window.scrollY,
+      maxScroll: document.documentElement.scrollHeight - vh,
+      vh,
+    };
+  }, selector);
+}
+
+function assertVisibleMin(v: NoteView, what: string): void {
+  assert.ok(v.visible >= v.min, `${what}: the open note shows ${v.visible.toFixed(1)} px inside the viewport, MIN ${v.min} (${v.side}, note ${v.top.toFixed(1)} → ${v.bottom.toFixed(1)}, viewport ${v.vh})`);
+  if (v.side === "below") assert.ok(v.top >= v.btnBottom, `${what}: below, not over the « i » (${v.top.toFixed(1)} ≥ ${v.btnBottom.toFixed(1)})`);
+  else assert.ok(v.side === "above" && v.bottom <= v.btnTop, `${what}: above, not over the « i » (side ${v.side}, ${v.bottom.toFixed(1)} ≤ ${v.btnTop.toFixed(1)})`);
+}
+
+/** Scrolls (instantly, in-page) so the « i »'s bottom sits 2 px above the viewport's bottom edge (or as far as the page goes). */
+async function iAtBottomEdge(page: Page, selector: string): Promise<{ btnBottom: number; vh: number }> {
+  return page.evaluate((sel) => {
+    const b = document.querySelector(sel)!;
+    window.scrollBy({ top: b.getBoundingClientRect().bottom - (window.innerHeight - 2), behavior: "instant" });
+    return { btnBottom: b.getBoundingClientRect().bottom, vh: window.innerHeight };
+  }, selector);
 }
 
 /** The sensor: does the « i » open on a Tab focus, and (closed again) on a click? */
@@ -718,6 +773,48 @@ void runSuite(async () => {
     assert.equal(await help.getAttribute("href"), "/fr/aide/demarrer", "« Besoin d'aide » → /fr/aide/demarrer");
     ok("vox wizard 390: « Besoin d'aide pour créer l'adresse ? » → /fr/aide/demarrer");
 
+    // Task C: « Utiliser l'agent d'exemple » fills the address with SAMPLE_AGENT_URL (one click, no load).
+    // Sensor: clear the address in-page (the native setter + an input event, as typing does), click,
+    // read the field. Presence: a planted button that fills ANOTHER field (the name) is RED.
+    {
+      const URL_FIELD = 'input[type="url"][id$="-url"]'; // the wizard's address field (the page's only URL input)
+      const fillsSampleUrl = async (sel: string) => {
+        await page.evaluate((f) => {
+          const el = document.querySelector<HTMLInputElement>(f)!;
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, "");
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+        }, URL_FIELD);
+        await page.locator(sel).click();
+        return page.locator(URL_FIELD).inputValue();
+      };
+      const urlFields = await page.evaluate(() => ({
+        wizards: document.querySelectorAll("[data-wizard]").length,
+        inWizard: document.querySelectorAll('[data-wizard] input[type="url"]').length,
+        anywhere: [...document.querySelectorAll('input[type="url"]')].map((e) => `${e.id}|${e.closest("[data-wizard]") ? "in" : "out"}`),
+      }));
+      assert.equal(await page.locator(URL_FIELD).count(), 1, `vox wizard: one address field (${JSON.stringify(urlFields)})`);
+      const real = await fillsSampleUrl("[data-sample-agent-use]");
+      assert.equal(real, SAMPLE_AGENT_URL, `« Utiliser l'agent d'exemple » must fill the address with SAMPLE_AGENT_URL, got « ${real} »`);
+      ok("vox wizard 390: « Utiliser l'agent d'exemple » fills the address with SAMPLE_AGENT_URL");
+      await page.evaluate((u) => {
+        const slot = document.querySelector("[data-sample-agent-slot]")!;
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = "planted";
+        b.setAttribute("data-sample-agent-use", "planted-other-field");
+        b.addEventListener("click", () => {
+          const name = document.querySelector<HTMLInputElement>('[data-wizard] input:not([type="url"])')!;
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, u);
+          name.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        slot.appendChild(b);
+      }, SAMPLE_AGENT_URL);
+      const planted = await fillsSampleUrl('[data-sample-agent-use="planted-other-field"]');
+      assert.notEqual(planted, SAMPLE_AGENT_URL, "presence: a planted button filling another field must FAIL the sensor");
+      ok(`presence: a planted button that fills another field → RED (address « ${planted} »)`);
+      await page.evaluate(() => document.querySelector('[data-sample-agent-use="planted-other-field"]')?.remove());
+    }
+
     // Focus by real Tab presses opens it; Escape closes it and focus is back on the « i ».
     // A log of what happens around the open and the Escape (focus moves, aria-expanded flips, the Escape
     // keydown), printed if the Escape check fails: where focus went and when (13/12: a 1-in-4 red).
@@ -745,12 +842,11 @@ void runSuite(async () => {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     assert.ok(overflow <= 0, `no horizontal scroll with the note open (+${overflow} px)`);
     ok(`vox wizard 390: Tab focus opens the address note, inside ${vw} px (${focused.noteBox!.x.toFixed(0)} → ${focused.noteBox!.right.toFixed(0)}), no horizontal scroll`);
-    // VP 13/12: the note opens DOWNWARD from the « i » at 390 (never over the step title / the label) and
-    // ends inside the viewport (its max-height = viewport bottom − top − gutter; it scrolls inside).
-    const vh = await page.evaluate(() => window.innerHeight);
-    assert.ok(focused.noteBox!.top >= focused.buttonBox!.bottom, `the note opens BELOW the « i » (note top ${focused.noteBox!.top.toFixed(1)} ≥ button bottom ${focused.buttonBox!.bottom.toFixed(1)})`);
-    assert.ok(focused.noteBox!.bottom <= vh, `the open note ends inside the viewport (bottom ${focused.noteBox!.bottom.toFixed(1)} ≤ ${vh})`);
-    ok(`vox wizard 390: the note opens below the « i » (${focused.buttonBox!.bottom.toFixed(0)} → ${focused.noteBox!.top.toFixed(0)}) and ends inside the viewport (${focused.noteBox!.bottom.toFixed(0)} ≤ ${vh})`);
+    // VP 14/12: an open note shows at least MIN = min(160, its height) INSIDE the viewport (the Tab
+    // focus scroll leaves room: scroll-margin-block-end + the placement's own scroll), not over the « i ».
+    const tabbed = await noteView(page, BTN);
+    assertVisibleMin(tabbed, "Tab focus from the step heading (390)");
+    ok(`vox wizard 390: Tab-opened note ${tabbed.side}, visible ${tabbed.visible.toFixed(0)} ≥ MIN ${tabbed.min} px (note ${tabbed.top.toFixed(0)} → ${tabbed.bottom.toFixed(0)}, viewport ${tabbed.vh})`);
     await captureForReview(page, "vp390-fr-vox-wizard-infotip");
     await page.keyboard.press("Escape");
     const escaped = await tipState(page, BTN);
@@ -773,10 +869,14 @@ void runSuite(async () => {
     const ROLE_NOTE = '[data-infotip-note="role"]';
     assert.equal(await page.locator(ROLE).count(), 1, "vox wizard: the role « i »");
     await pressNeutral(page);
+    // The role « i » in the middle of the viewport first (the Tab open above may have scrolled the page:
+    // VP 14/12), so the real pointer can reach it; the pointer rests elsewhere, so this opens nothing.
+    await page.evaluate((sel) => document.querySelector(sel)!.scrollIntoView({ block: "center", behavior: "instant" }), ROLE);
     const roleBox = (await page.locator(ROLE).boundingBox())!;
     const roleCenter = { x: roleBox.x + roleBox.width / 2, y: roleBox.y + roleBox.height / 2 };
     await page.mouse.move(roleCenter.x, roleCenter.y, { steps: 3 });
-    assert.ok((await tipState(page, ROLE)).noteShown, "hovering the role « i » opens its note");
+    const hovered = await tipState(page, ROLE);
+    assert.ok(hovered.noteShown, `hovering the role « i » opens its note (expanded ${hovered.expanded}, « i » at ${JSON.stringify(roleBox)}, viewport ${JSON.stringify(page.viewportSize())}, scrollY ${await page.evaluate(() => window.scrollY)}, note ${JSON.stringify(hovered.noteBox)})`);
     const roleNote = (await page.locator(ROLE_NOTE).boundingBox())!;
     // Into the note's body (below its « Fermer » corner), crossing the gap in a few steps.
     await page.mouse.move(roleNote.x + 12, roleNote.y + Math.min(roleNote.height - 4, 60), { steps: 4 });
@@ -994,6 +1094,117 @@ void runSuite(async () => {
     assert.ok(!closed.expanded && !closed.noteShown && focusBack, `« Fermer » closes the note and focus returns to the « i » (expanded ${closed.expanded}, focus back ${focusBack})`);
     ok(`vox wizard 390: « Fermer » visible (${close.w.toFixed(0)} × ${close.h.toFixed(0)} px), closes the note, focus back on the « i »`);
 
+    // VP 14/12: the « i » at the viewport's BOTTOM EDGE, opened by Tab, by a tap, by a hover (a real
+    // pointer move), and at the END of the page; 390 × 844, then the SAME page resized to 1280 × 800 (no
+    // load). Each: the note's visible height (its box clipped to the viewport) ≥ MIN = min(160, its
+    // height), and which way it went. Presence: a planted `max-height: 0 !important` is RED.
+    {
+      const frames = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const reset = async () => {
+        await page.keyboard.press("Escape");
+        await page.mouse.move(1, 1);
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        await frames();
+        const t = await tipState(page, BTN);
+        assert.ok(!t.expanded && !t.noteShown, "reset: the address note is closed before the next case");
+      };
+      const scrollY = () => page.evaluate(() => window.scrollY);
+      // Tab: the « i » just under the fold, focus on the control before it (no scroll), ONE real Tab.
+      const byTab = async () => {
+        const prev = await page.evaluate((sel) => {
+          const b = document.querySelector<HTMLElement>(sel)!;
+          window.scrollBy({ top: b.getBoundingClientRect().top - window.innerHeight + 4, behavior: "instant" });
+          const all = [...document.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"])')].filter((e) => e.getClientRects().length > 0);
+          const p = all[all.indexOf(b) - 1];
+          p?.focus({ preventScroll: true });
+          return { tag: p ? p.tagName.toLowerCase() : "none", below: b.getBoundingClientRect().top - window.innerHeight };
+        }, BTN);
+        const before = await scrollY();
+        await page.keyboard.press("Tab");
+        await frames();
+        assert.ok(await page.evaluate((sel) => document.activeElement === document.querySelector(sel), BTN), `one Tab from the control before it (${prev.tag}) focuses the address « i »`);
+        return { before, how: `Tab from ${prev.tag} (the « i » ${prev.below.toFixed(0)} px under the fold)` };
+      };
+      // Tap: the « i » at the bottom edge, a click with no pointer move (a tap's click, via "click").
+      const byTap = async () => {
+        const e = await iAtBottomEdge(page, BTN);
+        const before = await scrollY();
+        await page.evaluate((sel) => document.querySelector<HTMLElement>(sel)!.click(), BTN);
+        await frames();
+        return { before, how: `tap (« i » bottom ${e.btnBottom.toFixed(0)} / ${e.vh})` };
+      };
+      // Hover: the « i » at the bottom edge, a REAL pointer move onto it (never scrolls).
+      const byHover = async () => {
+        const e = await iAtBottomEdge(page, BTN);
+        const before = await scrollY();
+        const r = (await page.locator(BTN).boundingBox())!;
+        await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2, { steps: 4 });
+        await frames();
+        return { before, how: `hover (« i » bottom ${e.btnBottom.toFixed(0)} / ${e.vh})` };
+      };
+      // End of the page: the wizard's own page ends far below the address « i » (at its natural end the
+      // « i » is off-screen above), so a FIXTURE ends the document 2 px under the « i » (body clipped,
+      // html the scroller), then scrolled to the bottom first, then a tap (a scrolling source with
+      // nothing left to scroll: the placement tries, then flips up). The fixture is removed after.
+      const atEnd = async () => {
+        const e = await page.evaluate((sel) => {
+          const b = document.querySelector(sel)!;
+          const h = b.getBoundingClientRect().bottom - document.body.getBoundingClientRect().top + 2;
+          const st = document.createElement("style");
+          st.id = "end-of-page-fixture";
+          st.textContent = `html { overflow: auto !important; } body { max-height: ${h.toFixed(1)}px !important; overflow: hidden !important; }`;
+          document.head.appendChild(st);
+          window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+          return { btnBottom: b.getBoundingClientRect().bottom, vh: window.innerHeight, left: document.documentElement.scrollHeight - window.innerHeight - window.scrollY };
+        }, BTN);
+        assert.ok(e.left <= 1, `end of page: scrolled to the bottom (${e.left.toFixed(1)} px left)`);
+        const before = await scrollY();
+        await page.evaluate((sel) => document.querySelector<HTMLElement>(sel)!.click(), BTN);
+        await frames();
+        return { before, how: `end of page, tap (« i » bottom ${e.btnBottom.toFixed(0)} / ${e.vh})` };
+      };
+      const cases = { Tab: byTab, tap: byTap, hover: byHover, "end of page": atEnd } as const;
+      const said: string[] = [];
+      for (const w of [390, 1280] as const) {
+        if (w === 1280) await page.setViewportSize({ width: 1280, height: 800 });
+        for (const [name, open] of Object.entries(cases)) {
+          await reset();
+          const o = await open();
+          const v = await noteView(page, BTN);
+          assertVisibleMin(v, `${w}, ${o.how}`);
+          const scrolled = v.scrollY - o.before;
+          if (name === "hover") assert.equal(scrolled, 0, `${w}, hover: the page never scrolls (${scrolled} px)`);
+          // VP's second decision: a Tab / tap open scrolls for the WHOLE note when the page has the room
+          // (it did not stop at the page's end): its rect entirely inside the viewport.
+          const roomLeft = v.scrollY < v.maxScroll - 1;
+          if ((name === "Tab" || name === "tap") && roomLeft)
+            assert.ok(v.top >= 0 && v.bottom <= v.vh && v.visible >= v.natural - 0.5, `${w}, ${o.how}: the WHOLE note shows (visible ${v.visible.toFixed(1)} of ${v.natural}, rect ${v.top.toFixed(1)} → ${v.bottom.toFixed(1)}, viewport ${v.vh})`);
+          said.push(`${w} ${name}: ${v.side}${scrolled ? ` after a ${scrolled.toFixed(0)} px scroll` : ""}, visible ${v.visible.toFixed(0)} of natural ${v.natural} (MIN ${v.min})${roomLeft ? "" : ", page end"}`);
+          await page.evaluate(() => document.getElementById("end-of-page-fixture")?.remove());
+          if (w === 390 && name === "Tab") await captureForReview(page, "vp390-fr-vox-infotip-bottom-edge-tab");
+          if (w === 390 && name === "hover") await captureForReview(page, "vp390-fr-vox-infotip-hover-flip-up");
+        }
+        if (w === 390) {
+          // PRESENCE: a planted max-height 0 on the note (a stylesheet rule) → the same check is RED.
+          await reset();
+          await page.evaluate(() => {
+            const st = document.createElement("style");
+            st.id = "planted-infotip-max-height-0";
+            st.textContent = '[data-infotip-note="address"] { max-height: 0 !important; }';
+            document.head.appendChild(st);
+          });
+          await byTap();
+          const planted = await noteView(page, BTN);
+          assert.throws(() => assertVisibleMin(planted, "planted"), "presence: a planted max-height 0 must FAIL the visible-height check");
+          said.push(`presence (max-height 0 planted) → RED, visible ${planted.visible.toFixed(0)} < ${planted.min}`);
+          await page.evaluate(() => document.getElementById("planted-infotip-max-height-0")?.remove());
+        }
+      }
+      await reset();
+      await page.setViewportSize({ width: 390, height: 844 });
+      ok(`vox wizard: an open note shows ≥ min(160, its height) at the bottom edge; ${said.join("; ")}`);
+    }
+
     // The sensor, then its presence controls: a hover-only « i » and a dead clone are RED.
     const real = await opensOnFocusAndClick(page, BTN);
     assert.ok(real.focus && real.click, `sensor on the real « i »: focus ${real.focus}, click ${real.click}`);
@@ -1035,6 +1246,10 @@ void runSuite(async () => {
         await signInVox(page, l, ACCOUNTS.vox[0], VOX);
         await networkQuiet(page, `vox ${l} ${w} « Mes agents »`, 500, 20_000);
         await load(page, `${VOX}/${l}/compte/agents/nouveau`, `vox wizard ${l} ${w}`);
+        // Task C: the wizard's « Pas encore d'agent ? Utiliser l'agent d'exemple » row, in view, no note open.
+        await page.evaluate(() => document.querySelector("[data-sample-agent-slot]")?.scrollIntoView({ block: "center", behavior: "instant" }));
+        assert.equal(await page.locator("[data-sample-agent-use]").count(), 1, `captures ${l} ${w}: the wizard's sample-agent button`);
+        await captureForReview(page, `vp${w}-${l}-vox-wizard-sample-button`);
         await page.locator('[data-infotip-button="address"]').click();
         await captureForReview(page, `vp${w}-${l}-vox-wizard-address-note`);
         // VP: the focus ring over the NEW pill shadows. Keyboard focus (Shift+Tab, Tab) so :focus-visible holds.
@@ -1045,6 +1260,11 @@ void runSuite(async () => {
         await captureForReview(page, `vp${w}-${l}-vox-demarrer`, { fullPage: true }); // the whole page: both paths + « Le test échoue ? »
         await context.close();
         // The editor: the second vox account's seeded agent (its card's own link, never the wizard's).
+        // For the task C marker, its address is pointed at the SAMPLE agent at run time (from the constant,
+        // as a psql variable: no product URL typed in the fixtures), and put back after the captures.
+        const setSeededAgentUrl = (url: string) =>
+          psql("update connectors set url = :'url' where user_id = (select id from users where email = :'email');", { url, email: accountEmail(ACCOUNTS.vox[1]) });
+        setSeededAgentUrl(SAMPLE_AGENT_URL);
         const ed = await newSession(l, w);
         await signInVox(ed.page, l, ACCOUNTS.vox[1], VOX);
         await networkQuiet(ed.page, `vox ${l} ${w} « Mes agents » (the seeded agent)`, 500, 20_000);
@@ -1055,9 +1275,14 @@ void runSuite(async () => {
         assert.ok(firstAgent, `captures ${l} ${w}: the seeded vox account lists its mock agent (fixtures/seed.sql browser-29)`);
         await load(ed.page, `${VOX}${firstAgent}`, `vox editor ${l} ${w}`);
         await captureForReview(ed.page, `vp${w}-${l}-vox-editor`);
+        // Task C: the editor's « Agent d'exemple : un salon de coiffure » marker (the agent now points at the sample).
+        await ed.page.evaluate(() => document.querySelector("[data-sample-agent-marker]")?.scrollIntoView({ block: "center", behavior: "instant" }));
+        assert.equal(await ed.page.locator("[data-sample-agent-marker]").count(), 1, `captures ${l} ${w}: the editor's sample-agent marker (browser-29's agent pointed at SAMPLE_AGENT_URL)`);
+        await captureForReview(ed.page, `vp${w}-${l}-vox-editor-sample-marker`);
         await focusByKeyboard(ed.page, ed.page.getByRole("button", { name: /^(Générer un secret|Generate a secret)$/ }).first(), `vox editor ${l} ${w}: « Générer un secret »`);
         await captureForReview(ed.page, `vp${w}-${l}-vox-focus-secondary-pill`);
         await ed.context.close();
+        setSeededAgentUrl("https://agent.example.com/vox");
       }
     ok("captures: task A's review set (wizard note open, editor, /aide/demarrer) + the focus ring on the primary and secondary pills × fr + en × 390 + 1280");
     timing("task A review captures");
