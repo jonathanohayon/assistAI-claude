@@ -56,6 +56,7 @@ import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { VoiceBrick } from "../../components/bricks/voice/VoiceBrick";
 import { VoiceAdminFields } from "../../components/bricks/voice/VoiceAdminFields";
 import {
+  ENGINE_SHORT_NAME,
   RECEPTION_COSTS_URL,
   RECEPTION_OPTION_MATCH,
   loadReceptionEngineCosts,
@@ -489,18 +490,133 @@ function labelProblems(
     },
     asUserId: "u1",
   });
+  // #684: SHORT option labels (no « audio seul, hors contexte », no stored suffix: the line / the list carry them).
   assert.deepEqual(texts(priced), [
-    withCostLabel(fr.optionOpenaiDefault!, STORED_FLOOR, "fr"),
-    withCostLabel(fr.optionOpenai21!, FLOOR, "fr"),
-    withCostLabel(fr.optionGemini!, SMALL_FLOOR, "fr"),
-    withCostLabel(fr.optionXai!, PUBLISHED, "fr"),
+    `${fr.optionOpenaiDefault} — ${formatUsdPerMinute(0.05, "fr")} / min`,
+    `${fr.optionOpenai21} — dès ≈ ${formatUsdPerMinute(0.048, "fr")} / min`,
+    `${fr.optionGemini} — dès ≈ ${formatUsdPerMinute(0.014, "fr")} / min`,
+    `${fr.optionXai} — ${formatUsdPerMinute(0.08, "fr")} / min`,
   ]);
   assert.ok(
-    texts(priced)[0]!.endsWith(
-      EXPECTED.fr.stored(formatUsdPerMinute(0.05, "fr")),
-    ),
-    "stored wins in the select too",
+    texts(priced).every((t) => !/audio seul|grille de coûts/.test(t)),
+    "options: short",
   );
+  // The short label per kind, fr / en / he.
+  const SHORT: Record<
+    AdminLocale,
+    { floor: (x: string) => string; plain: (x: string) => string }
+  > = {
+    fr: { floor: (x) => `dès ≈ ${x} / min`, plain: (x) => `${x} / min` },
+    en: { floor: (x) => `from ≈ ${x} / min`, plain: (x) => `${x} / min` },
+    he: { floor: (x) => `החל מ-≈ ${x} לדקה`, plain: (x) => `${x} לדקה` },
+  };
+  for (const l of LOCALES) {
+    const x = (n: number) => formatUsdPerMinute(n, l);
+    assert.equal(
+      engineCostLabel(FLOOR, l, "short"),
+      SHORT[l].floor(x(0.048)),
+      `${l} short floor`,
+    );
+    assert.equal(
+      engineCostLabel(PUBLISHED, l, "short"),
+      SHORT[l].plain(x(0.08)),
+      `${l} short published`,
+    );
+    assert.equal(
+      engineCostLabel(STORED, l, "short"),
+      SHORT[l].plain(x(0.09)),
+      `${l} short stored`,
+    );
+    assert.equal(
+      engineCostLabel(null, l, "short"),
+      EXPECTED[l].unknown,
+      `${l} short null`,
+    );
+    assert.equal(
+      engineCostLabel(undefined, l, "short"),
+      null,
+      `${l} short absent`,
+    );
+    assert.equal(
+      engineCostLabel(STORED, l, "compact"),
+      EXPECTED[l].stored(x(0.09)),
+      `${l} compact stored keeps its suffix`,
+    );
+    assert.equal(
+      engineCostLabel(FLOOR, l, "compact"),
+      SHORT[l].floor(x(0.048)),
+      `${l} compact floor`,
+    );
+    // The full wording is unchanged (EngineChoiceRow, the banner).
+    assert.equal(
+      engineCostLabel(FLOOR, l),
+      EXPECTED[l].floor(x(0.048)),
+      `${l} full floor unchanged`,
+    );
+  }
+  // #684: the COMPACT list, before the line: one row per priced option, the options' order, short names, the same figures.
+  const listRows = (html: string) =>
+    [
+      ...html.matchAll(
+        /<li data-engine-price="([^"]+)"[^>]*><span[^>]*>([^<]*)<\/span><span[^>]*>([^<]*)<\/span><\/li>/g,
+      ),
+    ].map((m) => ({ id: m[1]!, name: m[2]!, price: m[3]! }));
+  const rows = listRows(priced);
+  assert.deepEqual(
+    rows.map((r) => [r.id, r.name]),
+    [
+      ["openai-default", "OpenAI"],
+      ["openai-2.1", "OpenAI 2.1"],
+      ["gemini", "Gemini"],
+      ["xai", "Grok"],
+    ],
+    "rows in the options' order, short names from ENGINE_SHORT_NAME",
+  );
+  assert.deepEqual(
+    Object.keys(ENGINE_SHORT_NAME),
+    ["openai-default", "openai-2.1", "gemini", "xai"],
+    "one short name per option",
+  );
+  /** The list's problems against the options (empty = the same figures). */
+  const listProblems = (list: typeof rows, options: string[]) =>
+    list.flatMap((r, i) => {
+      const fig = /\d+,\d+/.exec(r.price)?.[0];
+      return fig && options[i]!.includes(fig)
+        ? []
+        : [`${r.id}: ${r.price} ≠ ${options[i]}`];
+    });
+  assert.deepEqual(
+    listProblems(
+      rows.filter((r) => r.id !== "openai-default"),
+      texts(priced).slice(1),
+    ),
+    [],
+  );
+  assert.equal(
+    rows[0]!.price,
+    EXPECTED.fr.stored(formatUsdPerMinute(0.05, "fr")),
+    "the stored row keeps its suffix in the list",
+  );
+  assert.equal(
+    rows[1]!.price,
+    `dès ≈ ${formatUsdPerMinute(0.048, "fr")} / min`,
+  );
+  assert.equal(rows[3]!.price, `${formatUsdPerMinute(0.08, "fr")} / min`);
+  // Mutant: a row with a different figure → RED.
+  assert.ok(
+    listProblems(
+      [{ ...rows[3]!, price: "0,09 $US / min" }],
+      [texts(priced)[3]!],
+    ).length > 0,
+    "RED: a list figure that differs from its option",
+  );
+  // The list sits before the line; nothing without keys.
+  assert.ok(
+    priced.indexOf("data-engine-price-list") <
+      priced.indexOf("data-prices-note"),
+    "the list before the line",
+  );
+  assert.doesNotMatch(pending, /data-engine-price-list/, "no keys → no list");
   // The line under it, « Finance » linked to the account.
   assert.match(
     priced,
@@ -529,7 +645,7 @@ function labelProblems(
     "the label copy lives in one module",
   );
   ok(
-    "« Moteur vocal » select: each option « name — cost » through the same formatter (no costs → names alone, no line), stored wins; the line + Finance link; the copy in ONE module",
+    "« Moteur vocal » select: SHORT option labels + the compact list (order, names, same figures, mutant RED) through the same formatter (no costs → names alone, no line), stored wins; the line + Finance link; the copy in ONE module",
   );
 }
 
@@ -995,7 +1111,6 @@ fetchChecks.then(
     process.exit(1);
   },
 );
-
 
 // COMPILE-TIME, no drift: the FE's EngineCost must accept every value of tamaraVlad's server type
 // (#680, lib/finance/rates.ts PerMinuteDisplay). If his type gains a shape ours can't read, tsc fails here.
