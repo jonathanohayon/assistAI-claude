@@ -2351,6 +2351,67 @@ void runSuite(async () => {
     timing("vox agent page captures");
   }
 
+  // ── (f''') #666: the vox stored voice survives a save that does not touch it (--captures only, writes) ──
+  // VP 14/12: fr × 390 + 1280 on ACCOUNTS.vox[1]'s seeded agent (it follows the ACCOUNT's voice:
+  // connectors.voice_config NULL). The account's stored voice is set to a NON-default one
+  // (coral = « Dana ») → « Voix et style » shows THAT voice selected → a save that does not touch
+  // the voice (one speed stop) → the agent's first own voice names the SAME stored voice (never the
+  // default) → a reload still shows it. Then an OLD / UNKNOWN stored value: the page opens, and a save
+  // never writes the default. The page gets the voice by SLUG from SERVER-built props (render.tsx:
+  // toBrowserView / voxVoiceChoiceView); no client module maps a stored name. Put back in the finally.
+  if (process.env.BROWSER_CAPTURES_DIR) {
+    const email = accountEmail(ACCOUNTS.vox[1]);
+    const accountVoice = psql("select voice from agent_configs where user_id = (select id from users where email = :'email');", { email });
+    const agentVoice = () => psql("select coalesce(voice_config->>'voiceId', '') from connectors where user_id = (select id from users where email = :'email') and deleted_at is null;", { email });
+    const reset = (voice: string) => {
+      psql("update agent_configs set voice = :'v' where user_id = (select id from users where email = :'email');", { email, v: voice });
+      psql("update connectors set voice_config = null where user_id = (select id from users where email = :'email') and deleted_at is null;", { email });
+    };
+    try {
+      for (const w of [390, 1280] as Width[]) {
+        reset("coral");
+        const { context, page } = await newSession("fr", w);
+        await signInVox(page, "fr", ACCOUNTS.vox[1], VOX);
+        await networkQuiet(page, `#666 vox ${w} « Mes agents »`, 500, 20_000);
+        const href = await page.evaluate(() => [...document.querySelectorAll<HTMLAnchorElement>('a[href*="/compte/agents/"]')].map((a) => a.getAttribute("href") ?? "").find((h) => /\/compte\/agents\/[^/?#]+$/.test(h) && !/\/nouveau$/.test(h)) ?? null);
+        assert.ok(href, `#666 vox ${w}: the seeded agent`);
+        const block = page.locator("[data-voice-style]");
+        const picked = (slug: string) => block.locator(`input[type="radio"][value="${slug}"]:checked`);
+        const unchecked = () => block.locator('[data-scale] input[type="radio"]:not(:checked)').first();
+        await load(page, `${VOX}${href}`, `#666 vox ${w} agent page`);
+        assert.equal(await block.count(), 1, `#666 vox ${w}: « Voix et style » is on the page`);
+        await until(`#666 vox ${w}: the stored voice « dana » selected`, picked("dana").waitFor({ state: "attached" }));
+        await block.locator(".vx-voices").scrollIntoViewIfNeeded();
+        await captureForReview(page, `vp${w}-fr-666-vox-picker`);
+        // A save that does not touch the voice: one speed stop.
+        await unchecked().check({ force: true });
+        await block.locator("[data-voice-save]").click();
+        await until(`#666 vox ${w}: saved`, block.locator('[data-voice-status="saved"]').waitFor());
+        const own = agentVoice();
+        assert.equal(own, "coral", `#666 vox ${w}: the agent's first own voice names the stored voice, never the default (${own})`);
+        await load(page, `${VOX}${href}`, `#666 vox ${w} reload`);
+        await until(`#666 vox ${w}: after the reload, still « dana »`, picked("dana").waitFor({ state: "attached" }));
+        ok(`#666 vox fr ${w}: « dana » selected → a save without the voice → stored « coral » (not the default) → reload still « dana »`);
+        // An OLD / UNKNOWN stored value: the page opens; a save never writes the default.
+        reset("retired-mock-voice");
+        await load(page, `${VOX}${href}`, `#666 vox ${w} unknown voice`);
+        assert.equal(await block.count(), 1, `#666 vox ${w}: the page opens with an unknown stored voice`);
+        if ((await block.locator('[data-scale] input[type="radio"]:not(:checked)').count()) > 0) {
+          await unchecked().check({ force: true });
+          await block.locator("[data-voice-save]").click();
+          await networkQuiet(page, `#666 vox ${w} unknown saved`, 500, 20_000);
+        }
+        const odd = agentVoice();
+        assert.ok(odd === "" || odd === "retired-mock-voice", `#666 vox ${w}: an unknown stored voice is never rewritten to the default (${odd || "no own voice"})`);
+        ok(`#666 vox fr ${w}: an unknown stored voice opens; a save leaves ${odd || "no own voice (refused, nothing written)"}`);
+        await context.close();
+      }
+    } finally {
+      reset(accountVoice || "marin");
+    }
+    timing("#666 vox slug proof");
+  }
+
   // ── (g') task F's review set (VP 14/12): ONLY with --captures (never in a ceiling run) ─────
   if (process.env.BROWSER_CAPTURES_DIR) {
     for (const l of ["fr", "en"] as Locale[])

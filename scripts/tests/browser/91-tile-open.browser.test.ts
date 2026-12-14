@@ -75,6 +75,10 @@ import {
   assert,
   capture,
   captureForReview as reviewCapture,
+  dirtyForm,
+  openBusinessTile,
+  saveButton,
+  saveDock,
   locale,
   networkQuiet,
   newSession,
@@ -743,6 +747,9 @@ void runSuite(async () => {
   if (process.env.BROWSER_CAPTURES_DIR && !WEBKIT) {
     await receptionVoiceCaptures();
     timing("tile-open · 5. reception voice captures (--captures only)");
+    // ── 6. --captures only: the #666 slug proof (reception + outbound), with writes ──
+    await voiceSlugProof();
+    timing("tile-open · 6. #666 voice slug proof (--captures only)");
   }
 
   // The ONE final verdict: every recorded failure, listed.
@@ -1017,5 +1024,111 @@ async function receptionVoiceCaptures(): Promise<void> {
       );
       await admin.context.close();
     }
+  }
+}
+
+// ── 6. #666: the stored voice survives a save that does not touch it (--captures only) ──
+// VP 14/12: reception AND outbound, fr × 390 + 1280. A stored voice that is NOT the
+// default → the picker shows THAT voice selected (its slug card checked) → a save that
+// does not touch the voice → the stored voice bytes UNCHANGED (psql before / after) →
+// a reload still shows it. Then an OLD / UNKNOWN stored value: the page opens and a save
+// never rewrites it to the default. The page gets the voice by SLUG from SERVER-built
+// props (config-page.tsx browserVoice, the outbound routes' browserOutboundAgent): no
+// client module maps a stored name. Writes: ACCOUNTS["tile-open"][1]'s receptionist and
+// company sheet, the admin's seeded outbound agent; everything is put back in the finally.
+// Captures: the two pickers only.
+async function voiceSlugProof(): Promise<void> {
+  const L = locale("fr");
+  const tenant = ACCOUNTS["tile-open"][1];
+  const email = accountEmail(tenant);
+  const adminEmail = accountEmail(ACCOUNTS.admin[0]);
+  // The voice identity the calls read: the column, the stored contract's voiceId, the per-engine overrides.
+  const receptionVoice = () =>
+    psql(
+      "select concat_ws('|', a.voice, coalesce(a.voice_config->>'voiceId', ''), coalesce((a.voice_profile->'voiceOverrides')::text, '')) from agent_configs a join users u on u.id = a.user_id where u.email = :'email';",
+      { email },
+    );
+  const outboundVoice = () =>
+    psql("select concat_ws('|', o.voice, coalesce(o.voice_config->>'voiceId', '')) from outbound_agents o join users u on u.id = o.user_id where u.email = :'email' and o.name = 'Agent exemple';", { email: adminEmail });
+  const saved = psql("select concat_ws(E'\\t', a.voice, coalesce(a.voice_config::text, ''), coalesce(u.company_sheet::text, '')) from agent_configs a join users u on u.id = a.user_id where u.email = :'email';", { email });
+  const [savedVoice, savedConfig, savedSheet] = saved.split("\t");
+  const checked = (page: Page, slug: string) => page.locator(`[data-tile-panel="voice"] [role="radio"][data-id="${slug}"][aria-checked="true"]`);
+  try {
+    for (const w of WIDTHS) {
+      // ── Reception: a NON-default stored voice (coral = « Dana »), its stored contract NULL (derived from the columns).
+      psql("update agent_configs set voice = 'coral', voice_config = null where user_id = (select id from users where email = :'email');", { email });
+      const before = receptionVoice();
+      const { context, page } = await newSession("fr", w);
+      await signIn(page, "fr", tenant);
+      await page.goto(`${BASE()}/fr/dashboard/my-agent?tile=voice`);
+      await networkQuiet(page, `#666 reception ${w} ?tile=voice`);
+      await until("reception: the stored voice « dana » selected", checked(page, "dana").waitFor());
+      await reviewCapture(page, `vp${w}-fr-666-reception-picker`, { fullPage: true });
+      // A save that does not touch the voice (the company name).
+      await openBusinessTile(page, L);
+      await dirtyForm(page, L, "Atelier Slug");
+      await saveButton(page).click();
+      await until("reception: the save dock to clear", saveDock(page).getByText(L.DC.unsavedChanges, { exact: true }).waitFor({ state: "detached" }));
+      await networkQuiet(page, `#666 reception ${w} saved`);
+      const after = receptionVoice();
+      assert.ok(after.startsWith("coral|"), `reception ${w}: the column keeps the stored voice (${after})`);
+      assert.ok(["", "coral"].includes(after.split("|")[1]), `reception ${w}: the stored contract names the same voice, or none (${before} → ${after})`);
+      assert.equal(after.split("|")[2], before.split("|")[2], `reception ${w}: the per-engine overrides unchanged`);
+      await page.goto(`${BASE()}/fr/dashboard/my-agent?tile=voice`);
+      await networkQuiet(page, `#666 reception ${w} reload`);
+      await until("reception: after the reload, still « dana »", checked(page, "dana").waitFor());
+      ok(`#666 reception fr ${w}: « dana » selected → a save without the voice → stored voice unchanged (${before} → ${after}) → reload still « dana »`);
+      // An OLD / UNKNOWN stored value: the page opens, a save never rewrites it to the default.
+      psql("update agent_configs set voice = 'retired-mock-voice', voice_config = null where user_id = (select id from users where email = :'email');", { email });
+      await page.goto(`${BASE()}/fr/dashboard/my-agent?tile=voice`);
+      await until("reception: the voice panel opens with an unknown stored voice", page.locator('[data-tile-panel="voice"]').waitFor());
+      await openBusinessTile(page, L);
+      await dirtyForm(page, L, "Atelier Slug 2");
+      await saveButton(page).click();
+      await networkQuiet(page, `#666 reception ${w} unknown saved`);
+      const odd = receptionVoice();
+      assert.ok(odd.startsWith("retired-mock-voice") && !odd.includes("marin"), `reception ${w}: an unknown stored voice is never rewritten to the default (${odd})`);
+      ok(`#666 reception fr ${w}: an unknown stored voice opens and survives a save (${odd})`);
+      await context.close();
+
+      // ── Outbound: the admin's seeded agent, stored « cedar » (= « Noam », not the default).
+      psql("update outbound_agents set voice = 'cedar', voice_config = null where name = 'Agent exemple' and user_id = (select id from users where email = :'email');", { email: adminEmail });
+      const oBefore = outboundVoice();
+      const admin = await newSession("fr", w);
+      await signIn(admin.page, "fr", ACCOUNTS.admin[0]);
+      const openEditor = async () => {
+        await admin.page.goto(`${BASE()}/fr/dashboard/sales`);
+        await networkQuiet(admin.page, `#666 outbound ${w} sales`);
+        await admin.page.locator("button").filter({ hasText: L.CAMP.agentsBoxTitle }).first().click();
+        await admin.page.getByRole("button", { name: L.CAMP.openCta, exact: true }).first().click();
+        await networkQuiet(admin.page, `#666 outbound ${w} editor`);
+      };
+      const oChecked = () => admin.page.locator('[role="radio"][data-id="noam"][aria-checked="true"]');
+      await openEditor();
+      await until("outbound: the stored voice « noam » selected", oChecked().first().waitFor());
+      await reviewCapture(admin.page, `vp${w}-fr-666-outbound-picker`, { fullPage: true });
+      await admin.page.getByRole("button", { name: L.CAMP.saveCta, exact: true }).first().click();
+      await networkQuiet(admin.page, `#666 outbound ${w} saved`);
+      const oAfter = outboundVoice();
+      assert.ok(oAfter.startsWith("cedar"), `outbound ${w}: the stored voice unchanged (${oBefore} → ${oAfter})`);
+      await openEditor();
+      await until("outbound: after the reload, still « noam »", oChecked().first().waitFor());
+      ok(`#666 outbound fr ${w}: « noam » selected → a save without the voice → stored unchanged (${oBefore} → ${oAfter}) → reload still « noam »`);
+      // An unknown stored value: the editor opens, the unchanged save keeps it (VP: only a NEW invalid voice is refused).
+      psql("update outbound_agents set voice = 'retired-mock-voice', voice_config = null where name = 'Agent exemple' and user_id = (select id from users where email = :'email');", { email: adminEmail });
+      await openEditor();
+      await admin.page.getByRole("button", { name: L.CAMP.saveCta, exact: true }).first().click();
+      await networkQuiet(admin.page, `#666 outbound ${w} unknown saved`);
+      const oOdd = outboundVoice();
+      assert.ok(oOdd.startsWith("retired-mock-voice") && !oOdd.includes("marin"), `outbound ${w}: an unknown stored voice is never rewritten (${oOdd})`);
+      ok(`#666 outbound fr ${w}: an unknown stored voice opens and survives a save (${oOdd})`);
+      await admin.context.close();
+    }
+  } finally {
+    psql(
+      "update agent_configs set voice = :'v', voice_config = nullif(:'c', '')::jsonb where user_id = (select id from users where email = :'email'); update users set company_sheet = nullif(:'s', '')::jsonb where email = :'email';",
+      { email, v: savedVoice, c: savedConfig ?? "", s: savedSheet ?? "" },
+    );
+    psql("update outbound_agents set voice = 'cedar', voice_config = null where name = 'Agent exemple' and user_id = (select id from users where email = :'email');", { email: adminEmail });
   }
 }
