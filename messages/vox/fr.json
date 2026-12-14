@@ -261,6 +261,11 @@
       "noteSample": "Tamara enverra une requête d'essai à l'agent d'exemple.",
       "status": "Une question écrite part vers l'agent ; vous lisez ici s'il répond, et en combien de temps.",
       "hear": "Pour l'entendre : <link>créez un compte</link>, puis « {micLabel} ».",
+      "sampleAnswered": {
+        "ok": "L'agent d'exemple a répondu.",
+        "fitsBoth": "L'agent d'exemple a répondu en {seconds} sur cet essai : il convient aux deux modes.",
+        "fitsLead": "L'agent d'exemple a répondu en {seconds} sur cet essai : il convient seulement quand Tamara mène la conversation."
+      },
       "empty": "Collez d'abord l'adresse de votre agent.",
       "refused": {
         "invalid_body": "Cette adresse n'a pas pu être lue. Vérifiez-la et réessayez.",

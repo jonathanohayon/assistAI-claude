@@ -101,9 +101,9 @@ export function AgentTesterView({
   }, [running]);
   // 404: the public test is off → the block disappears (no empty container).
   if (state !== null && typeof state === "object" && state.kind === "off") return null;
-  const line = publicTesterMessage(state, locale);
-  const settled = state !== null && typeof state === "object";
   const sample = sampleAgent && choice === "sample";
+  const line = publicTesterMessage(state, locale, sample);
+  const settled = state !== null && typeof state === "object";
   return (
     <form className="vx-try" onSubmit={onSubmit} noValidate data-vx-try="">
       {sampleAgent ? (

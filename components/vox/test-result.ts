@@ -104,7 +104,16 @@ export type PublicTestOutcome =
   /** 404: the switch is off (or the request did not come through the vox site): hide the block. */
   | { kind: "off" };
 
-export type PublicTestKey = "testResult.fitsBoth" | "testResult.fitsLead" | "tryAgent.empty" | `tryAgent.refused.${PublicTestRefusal}`;
+export type PublicTestKey =
+  | "testResult.fitsBoth"
+  | "testResult.fitsLead"
+  | "tryAgent.empty"
+  | `tryAgent.refused.${PublicTestRefusal}`
+  | `tryAgent.sampleAnswered.${SampleAnsweredKey}`;
+
+/** The answered lines that name the agent: with the SAMPLE agent chosen they say « L'agent d'exemple » (VP 14/12). */
+export const SAMPLE_ANSWERED = { "testResult.ok": "ok", "testResult.fitsBoth": "fitsBoth", "testResult.fitsLead": "fitsLead" } as const;
+type SampleAnsweredKey = (typeof SAMPLE_ANSWERED)[keyof typeof SAMPLE_ANSWERED];
 
 const PUBLIC_STATUS: Readonly<Record<number, PublicTestRefusal>> = { 400: "invalid_body", 403: "forbidden", 429: "rate_limited", 503: "unavailable" };
 
@@ -135,10 +144,17 @@ export function publicTestMessage(o: PublicTestOutcome, locale: VoxLocale): Test
 /** What the landing tester holds: nothing yet, no address typed, a test running, or the outcome. */
 export type PublicTesterState = null | "empty" | "running" | PublicTestOutcome;
 
-/** The tester's result line for its state; null = an empty live region (or "off": the block hides). */
-export function publicTesterMessage(state: PublicTesterState, locale: VoxLocale): TestMessage | null {
+/**
+ * The tester's result line for its state; null = an empty live region (or
+ * "off": the block hides). `sample` (the sample agent was tested): an answered
+ * line says « L'agent d'exemple a répondu… » instead of « Votre agent … »; a
+ * visitor's own address keeps « Votre agent ».
+ */
+export function publicTesterMessage(state: PublicTesterState, locale: VoxLocale, sample = false): TestMessage | null {
   if (state === null) return null;
   if (state === "empty") return { key: "tryAgent.empty" };
   if (state === "running") return { key: "testResult.testing" };
-  return publicTestMessage(state, locale);
+  const m = publicTestMessage(state, locale);
+  if (!m || !sample || !Object.hasOwn(SAMPLE_ANSWERED, m.key)) return m;
+  return { ...m, key: `tryAgent.sampleAnswered.${SAMPLE_ANSWERED[m.key as keyof typeof SAMPLE_ANSWERED]}` };
 }

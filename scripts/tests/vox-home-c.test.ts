@@ -597,6 +597,23 @@ async function main() {
           }
         }
       }
+      // VP 14/12: the sample tested → « L'agent d'exemple a répondu… »; the visitor's own address keeps « Votre agent »
+      const SAYS = { fr: { sample: "L'agent d'exemple a répondu", own: "Votre agent a répondu" }, en: { sample: "The sample agent answered", own: "Your agent answered" } } as const;
+      for (const state of [{ kind: "ok", ms: 840, fitsVoice: true }, { kind: "ok", ms: 3100, fitsVoice: false }, { kind: "ok", ms: null, fitsVoice: false }] as TesterState[]) {
+        const res = (sampleAgent: boolean, choice: "sample" | "own") => {
+          const html = renderPublic(l, h(AgentTesterView, { locale: l, url: "https://agent.example.test/v", state, onUrl() {}, onSubmit() {}, sampleAgent, choice, onChoice() {} }));
+          return dec(html.match(/role="status">([^<]*)<\/p>/)![1]);
+        };
+        const what = `${l} ${JSON.stringify(state)}`;
+        assert.ok(res(true, "sample").startsWith(SAYS[l].sample), `${what}: the sample → « ${SAYS[l].sample} » (got « ${res(true, "sample")} »)`);
+        assert.ok(res(true, "own").startsWith(SAYS[l].own), `${what}: own agent → « ${SAYS[l].own} »`);
+        assert.ok(res(false, "sample").startsWith(SAYS[l].own), `${what}: flag off → never the sample's words`);
+        // the time and the modes are the same sentence, only the subject changes
+        assert.equal(res(true, "sample").slice(SAYS[l].sample.length), res(true, "own").slice(SAYS[l].own.length), `${what}: same sentence after the subject`);
+      }
+      // a failure keeps its shared sentence
+      const failed = { kind: "failed", reason: "timeout" } as TesterState;
+      assert.ok(textOf(renderPublic(l, h(AgentTesterView, { locale: l, url: "", state: failed, onUrl() {}, onSubmit() {}, sampleAgent: true, choice: "sample", onChoice() {} }))).includes(VOX_MESSAGES[l].Vox.testResult.timeout), `${l}: a failure keeps the shared sentence`);
       assert.equal(signUpPath("vox", l), `/${l}/inscription`, `${l}: the sign-up page`);
       const hearText = dec((renderPublic(l, h(AgentTesterView, { locale: l, url: "", state: null, onUrl() {}, onSubmit() {}, voiceWay })).match(/data-vx-try-hear="">([\s\S]*?)<\/p>/)![1]).replace(/<[^>]+>/g, ""));
       assert.equal(hearText.trim(), l === "fr" ? "Pour l'entendre : créez un compte, puis « Tester au micro »." : 'To hear it: create an account, then "Test with your microphone".', `${l}: the mic line`);

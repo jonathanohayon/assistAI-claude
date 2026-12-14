@@ -261,6 +261,11 @@
       "noteSample": "Tamara will send a test request to the sample agent.",
       "status": "A written question goes to the agent; you read here whether it answers, and how fast.",
       "hear": "To hear it: <link>create an account</link>, then \"{micLabel}\".",
+      "sampleAnswered": {
+        "ok": "The sample agent answered.",
+        "fitsBoth": "The sample agent answered in {seconds} on this try: it suits both modes.",
+        "fitsLead": "The sample agent answered in {seconds} on this try: it suits only the mode where Tamara leads the conversation."
+      },
       "empty": "Paste your agent's address first.",
       "refused": {
         "invalid_body": "This address could not be read. Check it and try again.",
