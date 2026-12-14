@@ -3,8 +3,8 @@
 //      choice rows (radio semantics, each number LTR), the picked one in the
 //      summary card; « Voir d'autres numéros » asks the store for the next
 //      offer (every shown number excluded); the offer token reaches the claim
-//      byte for byte; purchase_failed reads and refreshes EXACTLY like
-//      number_taken; the closed sentence under numbersOpen=false, the list
+//      byte for byte; purchase_failed refreshes the list EXACTLY like
+//      number_taken but says its OWN sentence (nothing was charged); the closed sentence under numbersOpen=false, the list
 //      path under true;
 //   2. a label and its « i » on ONE inline row (LabelTip), a key column wide
 //      enough for it from 900 px, the « i » never a flex item that may wrap;
@@ -33,7 +33,7 @@ import { NumberList, NumberSummary, type NumberListProps } from "../../component
 import { Card } from "../../components/vox/Panel";
 import { ToastProvider } from "../../components/vox/Toast";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
-import { CLAIM_SENTENCE_ALIAS, claimSentenceKind } from "../../lib/connectors/client/claim-sentence";
+import type { ClaimRefusal } from "../../lib/connectors/client/wizard-requests";
 import { createWizard, type WizardInput } from "../../lib/connectors/client/wizard-store";
 import { OFFER_MAX_NUMBERS } from "../../lib/connectors/offer-limits";
 import { OFFER_MAX_NUMBERS as SERVER_OFFER_MAX } from "../../lib/connectors/offer-token";
@@ -58,6 +58,10 @@ const CONNECTOR = { id: "11111111-1111-4111-8111-111111111111", name: "agent-moc
 // A token with every character a signed token may carry: it must reach the claim byte for byte.
 const TOKEN_A = "eyJ2IjoxLCJ1IjoibW9jayJ9.c2lnLW1vY2s_-~.x==";
 const TOKEN_B = "eyJ2IjoxfQ.b3RoZXI";
+
+/** The « nothing was charged » statement, as each locale words it (matched inside the message, never the whole sentence). */
+const NOTHING_CHARGED: Record<VoxLocale, RegExp> = { fr: /rien n'a été factur/i, en: /nothing was charged/i } as Record<VoxLocale, RegExp>;
+const own = (l: VoxLocale) => W(l).number.claim.purchase_failed;
 
 let passed = 0;
 const ok = (what: string) => {
@@ -198,7 +202,7 @@ async function main() {
     ok("store: « Voir d'autres » → the next offer (shown excluded, rows swapped); the picked number + the token reach the claim unchanged");
   }
 
-  // ── purchase_failed ≡ number_taken: the same list refresh, the same sentence ─
+  // ── purchase_failed: number_taken's list refresh, its OWN sentence ─────────
   {
     const after = async (error: string, status: number) => {
       const f = fakeServer(proposeLists, () => ({ status, body: { error } }));
@@ -216,18 +220,32 @@ async function main() {
     const { error: e2, ...t1 } = taken;
     assert.deepEqual(f1, t1, "purchase_failed refreshes the list exactly like number_taken");
     assert.deepEqual([e1, e2], ["purchase_failed", "number_taken"]);
-    assert.equal(claimSentenceKind("purchase_failed"), "number_taken");
-    assert.deepEqual(CLAIM_SENTENCE_ALIAS, { purchase_failed: "number_taken" }, "the only alias");
+    // The claim line as ClaimNotice draws it. `sentenceOf` models the wizard's mapping from refusal to the
+    // line it draws (identity = today; the mutant below maps purchase_failed to number_taken).
+    const lineOf = (l: VoxLocale, claimError: ClaimRefusal, sentenceOf: (k: ClaimRefusal) => ClaimRefusal = (k) => k) =>
+      decode(wrap(l, h(ClaimNotice, { locale: l, claiming: false, claimError: sentenceOf(claimError), supportEmail: null, supportUrl: null })))
+        .replace(/<section[^>]*class="vx-toasts"[^>]*><\/section>/, "")
+        .replace(/<[^>]+>/g, "")
+        .trim();
+    /** The checker: purchase_failed says its own sentence, not number_taken's, and that sentence says nothing was charged. */
+    const offenders = (l: VoxLocale, sentenceOf?: (k: ClaimRefusal) => ClaimRefusal): string[] => {
+      const out: string[] = [];
+      const failedLine = lineOf(l, "purchase_failed", sentenceOf);
+      const takenLine = lineOf(l, "number_taken", sentenceOf);
+      const own = W(l).number.claim.purchase_failed;
+      if (failedLine !== own) out.push(`${l}: purchase_failed shows « ${failedLine} », not its own « ${own} »`);
+      if (failedLine === takenLine) out.push(`${l}: purchase_failed shows number_taken's sentence`);
+      if (!NOTHING_CHARGED[l].test(failedLine)) out.push(`${l}: purchase_failed does not say nothing was charged`);
+      return out;
+    };
     for (const l of VOX_LOCALES) {
-      const line = (claimError: "purchase_failed" | "number_taken") =>
-        decode(wrap(l, h(ClaimNotice, { locale: l, claiming: false, claimError, supportEmail: null, supportUrl: null })).replace(/ data-claim-error="[a-z_]*"/, ""));
-      assert.equal(line("purchase_failed"), line("number_taken"), `${l}: purchase_failed shows number_taken's message`);
-      assert.ok(line("number_taken").includes(W(l).number.claim.number_taken), `${l}: number_taken's sentence`);
-      // Presence: another refusal's line differs (the sensor tells sentences apart).
-      const other = decode(wrap(l, h(ClaimNotice, { locale: l, claiming: false, claimError: "generic", supportEmail: null, supportUrl: null })).replace(/ data-claim-error="[a-z_]*"/, ""));
-      assert.notEqual(other, line("number_taken"));
+      assert.deepEqual(offenders(l), [], `${l}: purchase_failed's own sentence`);
+      assert.ok(own(l) && own(l) !== W(l).number.claim.number_taken, `${l}: two distinct sentences in the messages`);
+      // Mutant: an alias mapping purchase_failed to number_taken (the sentence a taken number gets) → caught.
+      const aliased = offenders(l, (k) => (k === "purchase_failed" ? "number_taken" : k));
+      assert.ok(aliased.length >= 2, `${l}: the alias mutant is caught (${aliased.join(" | ")})`);
     }
-    ok("purchase_failed ≡ number_taken: the same list refresh (number dropped, next offered) and the same sentence (fr + en)");
+    ok("purchase_failed: number_taken's list refresh (number dropped, next offered) but its OWN sentence, distinct, saying nothing was charged (fr + en); an alias to number_taken is caught");
   }
 
   // ── numbersOpen: the closed sentence / the list path ────────────────────────

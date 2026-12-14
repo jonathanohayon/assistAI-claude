@@ -1048,6 +1048,7 @@
             "number_entitlement_plan_full": "Votre offre inclut un numéro.",
             "number_entitlement_trial_used": "Votre essai inclut un seul numéro.",
             "number_entitlement_none": "Votre offre n'inclut pas de numéro.",
+            "purchase_failed": "Le numéro n'a pas pu être attribué. Rien n'a été facturé. Réessayez.",
             "offer_stale": "Cette proposition a expiré. Voici des numéros à jour : choisissez-en un.",
             "country_unavailable": "Les numéros ne sont pas encore proposés dans ce pays.",
             "invalid": "Ce numéro ne peut pas être pris. Voyez-en un autre.",

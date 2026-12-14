@@ -42,7 +42,6 @@ import { voxAgentOf, voxAgentsView } from "../../components/vox/agents";
 import { AgentWizard } from "../../components/vox/AgentWizard";
 import { ClaimNotice } from "../../components/vox/ClaimNotice";
 import { CLAIM_SEE_PLAN, createSeesPlan } from "../../lib/connectors/client/claim-see-plan";
-import { claimSentenceKind } from "../../lib/connectors/client/claim-sentence";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { ToastProvider } from "../../components/vox/Toast";
@@ -800,9 +799,7 @@ async function main() {
   for (const l of VOX_LOCALES) {
     const W = VOX_MESSAGES[l].Vox.account.wizard;
     const codes = new Set([...Object.keys(ALL_CLAIM), ...CLAIM_CASES.map((c) => c[1])]);
-    // purchase_failed reads as number_taken (claim-sentence.ts): its own sentence is gone.
-    for (const k of Object.keys(ALL_CLAIM) as ClaimRefusal[]) assert.ok((W.number.claim as Record<string, string>)[claimSentenceKind(k)], `${l}: claim ${k} has its sentence`);
-    assert.equal((W.number.claim as Record<string, string>).purchase_failed, undefined, `${l}: no purchase_failed sentence of its own`);
+    for (const k of Object.keys(ALL_CLAIM)) assert.ok((W.number.claim as Record<string, string>)[k], `${l}: claim ${k} has its sentence`);
     for (const k of Object.keys(ALL_PROPOSE)) assert.ok((W.number.propose as Record<string, string>)[k], `${l}: propose ${k} has its sentence`);
     for (const k of Object.keys(ALL_CREATE)) assert.ok((W.details.problem.form as Record<string, string>)[k], `${l}: create ${k} has its sentence`);
     // No sentence shows a raw code.

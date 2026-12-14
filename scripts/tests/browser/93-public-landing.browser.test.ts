@@ -91,8 +91,8 @@
 // (h) the vox WIZARD on the kit (PR 3), at 1280, its writes routed in-page:
 //     each label and its « i » on one line; every page-level panel has the kit
 //     card's computed radius / shadow; step 3's number list (5 LTR rows, « Voir
-//     d'autres numéros », the token unchanged, purchase_failed = number_taken's
-//     sentence) when numbers are open, else the closed sentence + a NOT RUN line.
+//     d'autres numéros », the token unchanged, purchase_failed = its OWN
+//     sentence, the number dropped) when numbers are open, else the closed sentence + a NOT RUN line.
 //     Presence: planted stylesheet rules (2 frames) are each RED. (h') captures.
 // Captures (only with --captures; task C adds the wizard's sample-agent
 // button and the editor's sample marker): the landing at 390 fr + he, hero and
@@ -1563,8 +1563,8 @@ void runSuite(async () => {
   //      the step's panel drops the count; a planted radius 0 on it is RED.
   //   3. step 3: when the server opened numbers for this session, five rows (LTR), « Voir d'autres
   //      numéros » swaps them (the second propose excludes the five shown), a pick + « Prendre ce numéro »
-  //      sends the routed token B unchanged, and the routed purchase_failed shows number_taken's sentence
-  //      with the claimed number gone from the list. Presence: a planted display:none on one row is RED
+  //      sends the routed token B unchanged, and the routed purchase_failed shows ITS OWN sentence
+  //      (copy.number.claim.purchase_failed, never number_taken's) with the claimed number gone from the list. Presence: a planted display:none on one row is RED
   //      on the row sensor. Under prod's switches (CONNECTOR_NUMBERS=admin, a CUSTOMER here) numbers are
   //      closed: the closed sentence is asserted instead and the list checks are reported as NOT RUN
   //      (a loud line, never a silent pass).
@@ -1634,10 +1634,11 @@ void runSuite(async () => {
       await waitUntil("vox wizard 1280: the routed purchase_failed", () => page.locator('[data-claim-error="purchase_failed"]').count().then((n) => n === 1));
       assert.deepEqual(seen.claims, [{ e164: pick, offerToken: MOCK_TOKENS[1] }], "the claim: the picked number + the offer token, unchanged");
       const said = (await page.locator('[data-claim-error="purchase_failed"]').innerText()).trim();
-      assert.equal(said, copy.number.claim.number_taken, `purchase_failed shows number_taken's sentence, got « ${said} »`);
+      assert.equal(said, copy.number.claim.purchase_failed, `purchase_failed shows its own sentence, got « ${said} »`);
+      assert.notEqual(said, copy.number.claim.number_taken, "purchase_failed never shows number_taken's sentence");
       const left = await numberRows(page);
       assert.deepEqual(left.values, MOCK_OFFERS[1].filter((e) => e !== pick), "the failed number is gone from the list (as a taken one)");
-      ok("vox wizard 1280 step 3: the claim carries token B unchanged; purchase_failed → number_taken's sentence, the number dropped");
+      ok("vox wizard 1280 step 3: the claim carries token B unchanged; purchase_failed → its own sentence (not number_taken's), the number dropped");
     }
     await context.close();
   }
