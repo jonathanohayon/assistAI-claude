@@ -6,21 +6,25 @@
 //
 //   node scripts/voice-save-differential.mjs [--ref origin/main]
 //
-// Builds a throwaway DETACHED checkout of <ref> under the scratch dir (VOICE_DIFF_DIR, default
-// $TMPDIR/voice-save-differential-<pid>), links this tree's node_modules into it (no install),
+// Builds a throwaway DETACHED checkout of <ref> in a fresh mkdtemp folder ($TMPDIR/voice-save-differential-XXXXXX/tree), links this tree's node_modules into it (no install),
 // copies the side runner (scripts/tests/fixtures/voice-save-differential/runner.ts) into both
 // trees' temp folders, runs each with cwd = its tree (so each loads ITS OWN modules), compares the
 // full JSON tuples case by case, prints main vs branch for any divergence, and removes the checkout.
 // Presence control: the branch side is re-compared with ONE planted extra field (a fill) → must
 // be RED, before the real verdict is trusted. Pure: no database, no network, mock values only.
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const ref = process.argv.includes("--ref") ? process.argv[process.argv.indexOf("--ref") + 1] : "origin/main";
-const dir = process.env.VOICE_DIFF_DIR ?? path.join(tmpdir(), `voice-save-differential-${process.pid}`);
+// The throwaway checkout ALWAYS lives in a FRESH, UNIQUE temp folder (mkdtemp), never a configurable
+// path: it can never land on a shared worktree (e.g. a reviewer's checkout). Its `tree` subfolder must
+// not exist (refused otherwise). One idempotent cleanup runs on success, error, SIGINT and SIGTERM.
+// Created in main() only (importing this module, e.g. for divergences() in a unit, makes no folder).
+let scratch = "";
+let dir = "";
 const runner = path.join(ROOT, "scripts/tests/fixtures/voice-save-differential/runner.ts");
 
 /** The case-by-case divergences of two runs (empty = byte-identical everywhere). */
@@ -45,8 +49,44 @@ function side(tree, name) {
   return JSON.parse(r.stdout);
 }
 
+let added = false;
+let cleaned = false;
+/** Removes the node_modules link, the worktree (and git's record of it) and the temp folder. Idempotent. */
+function cleanup() {
+  if (cleaned) return;
+  cleaned = true;
+  if (dir) {
+    try {
+      rmSync(path.join(dir, "node_modules"), { force: true });
+    } catch {}
+  }
+  if (added) {
+    try {
+      execFileSync("git", ["worktree", "remove", "--force", dir], { cwd: ROOT, stdio: "ignore" });
+    } catch {}
+  }
+  try {
+    execFileSync("git", ["worktree", "prune"], { cwd: ROOT, stdio: "ignore" });
+  } catch {}
+  if (scratch) rmSync(scratch, { recursive: true, force: true });
+}
+for (const sig of ["SIGINT", "SIGTERM"]) {
+  process.on(sig, () => {
+    cleanup();
+    process.exit(130);
+  });
+}
+
 function main() {
+  scratch = mkdtempSync(path.join(tmpdir(), "voice-save-differential-"));
+  dir = path.join(scratch, "tree");
+  if (existsSync(dir)) {
+    console.log(`FAIL: refusing to run: the target ${dir} already exists`);
+    cleanup();
+    return 2;
+  }
   execFileSync("git", ["worktree", "add", "--detach", dir, ref], { cwd: ROOT, stdio: "ignore" });
+  added = true;
   try {
     if (!existsSync(path.join(dir, "node_modules"))) symlinkSync(path.join(ROOT, "node_modules"), path.join(dir, "node_modules"));
     const m = side(dir, "main");
@@ -70,8 +110,7 @@ function main() {
     console.log(d.length ? `FAIL: ${d.length} of ${cases} cases differ from ${ref}` : `PASS: ${cases} cases byte-identical to ${ref} (reception × 3 engines × 2 seeds × 4 requests, outbound × 2 seeds × 3, vox × 3 engines × 2 seeds × 2)`);
     return d.length ? 1 : 0;
   } finally {
-    rmSync(path.join(dir, "node_modules"), { force: true });
-    execFileSync("git", ["worktree", "remove", "--force", dir], { cwd: ROOT, stdio: "ignore" });
+    cleanup();
   }
 }
 
