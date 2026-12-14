@@ -1021,7 +1021,7 @@ async function main() {
   assert.deepEqual(voxPickableVoices(CHOICE).map((v) => v.id), ["voice-mock-1", "voice-mock-2", "voice-mock-3"]);
   assert.ok(voxPickableVoices(CHOICE).every((o) => o.recommended), "every option shown is recommended");
   assert.equal(voxCurrentOutsideList(CHOICE)?.id, "voice-mock-9", "the current voice outside the list is named apart");
-  // In the catalogue's order (our ids ascending), whatever order the server sends; the selection is by id, so it stays.
+  // In today's display order (lib/voice/voice-label.ts voiceDisplayRank: main's order, no number), whatever order the server sends; the selection is by id, so it stays.
   {
     const shuffled: VoxVoiceChoice = { current: "voice-107", options: [
       { id: "voice-105", gender: "m", recommended: false },
@@ -1032,11 +1032,11 @@ async function main() {
       { id: "voice-103", gender: "m", recommended: true },
       { id: "voice-102", gender: "m", recommended: true },
     ] };
-    assert.deepEqual(voxPickableVoices(shuffled).map((v) => v.id), ["voice-101", "voice-102", "voice-103", "voice-104", "voice-107", "voice-111"], "catalogue order");
+    assert.deepEqual(voxPickableVoices(shuffled).map((v) => v.id), ["voice-101", "voice-102", "voice-104", "voice-107", "voice-111", "voice-103"], "today's display order");
     const html = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, supportUrl: null, voiceChoice: shuffled }));
     const names = [...html.matchAll(/<input type="radio"[^>]*\/><span>([^<,]*),/g)].map((m) => m[1]);
-    assert.deepEqual(names, ["Liat", "Noam", "Adam", "Shani", "Gali", "Judith"], "the page draws them in that order, by name");
-    assert.ok(html.includes('checked="" value="5"'), "the current voice stays selected where it lands");
+    assert.deepEqual(names, ["Liat", "Noam", "Shani", "Gali", "Judith", "Adam"], "the page draws them in that order, by name");
+    assert.ok(html.includes('checked="" value="4"'), "the current voice stays selected where it lands");
     assert.ok(!html.includes("Hugo"), "a non-recommended voice is never listed");
     assert.doesNotMatch(html, /recommand|recommended/i, "no recommendation signal");
   }

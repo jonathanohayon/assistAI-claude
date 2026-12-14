@@ -2,30 +2,53 @@
 // NAME from lib/voice/display-names.ts (the ONE map), never a number. Each
 // site keeps its own wording around the name (reception « Liat · féminine »,
 // namespace Voices; vox « Liat, voix féminine », components/vox/voice-label.ts),
-// but both read the name here.
-// Client-safe: no server import, no supplier word in any string.
+// but both read the name here. Keyed by OUR catalogue id (voice-1xx/2xx/3xx);
+// a stored OpenAI voice is mapped first (lib/voice/reception-voice-label.ts).
+// Client-safe and SUPPLIER-FREE: it imports the name map only, so the vox
+// and public bundles never carry a supplier voice name through it
+// (scripts/tests/reception-voice-names.test.ts checks the import).
 //
 // Hebrew (VP 14/12): the names stay in Latin letters, the gender word is
 // Hebrew. On a right-to-left page the name is ISOLATED (U+2066 LEFT-TO-RIGHT
 // ISOLATE … U+2069 POP DIRECTIONAL ISOLATE, the plain-text form of
 // <bdi dir="ltr">), so it reads first and the « · » never jumps sides.
 import { voiceDisplayName } from "./display-names";
-import { openaiCatalogueId, VOICE_GENDER, type VoiceGender } from "./public";
 
 /** U+2066 LEFT-TO-RIGHT ISOLATE / U+2069 POP DIRECTIONAL ISOLATE. */
-export const LRI = "\u2066";
-export const PDI = "\u2069";
+export const LRI = "⁦";
+export const PDI = "⁩";
 
-/** Our catalogue id for a stored voice: a catalogue id as is, an OpenAI voice (legacy columns) mapped; else null. */
-export function voiceCatalogueId(id: string): string | null {
-  if (/^voice-\d+$/.test(id)) return id;
-  return openaiCatalogueId(id);
+/** The default voice, as our catalogue id (lib/voice/public.ts DEFAULT_VOICE_ID's; a unit checks they agree). */
+export const DEFAULT_VOICE_CATALOGUE_ID = "voice-101";
+
+/**
+ * The ORDER the pickers list OpenAI voices in: today's order, kept when the
+ * « Voix N » numbers went (VP 14/12). An ORDERING ONLY, by our ids: never
+ * turned into a figure shown to anyone (the scan in
+ * scripts/tests/reception-voice-names.test.ts: a label built from a place in
+ * it is RED). Read it through voiceDisplayRank.
+ */
+export const VOICE_DISPLAY_ORDER = [
+  "voice-101", "voice-102", "voice-112", "voice-104", "voice-107", "voice-111", "voice-103",
+  "voice-105", "voice-106", "voice-108", "voice-113", "voice-109", "voice-110",
+] as const;
+
+/**
+ * A SORT KEY (ascending), never shown: OpenAI voices by VOICE_DISPLAY_ORDER,
+ * the other engines by their id (their catalogue order), each engine's block
+ * apart; anything else sorts last.
+ */
+export function voiceDisplayRank(id: string): number {
+  const m = /^voice-(\d)\d\d$/.exec(id);
+  if (!m) return Number.MAX_SAFE_INTEGER;
+  if (m[1] !== "1") return Number(id.slice("voice-".length)) + 1000;
+  const i = (VOICE_DISPLAY_ORDER as readonly string[]).indexOf(id);
+  return i < 0 ? Number.MAX_SAFE_INTEGER : 1000 + i;
 }
 
-/** The voice's display name (« Liat »), or null for an id we cannot name. */
-export function voiceName(id: string): string | null {
-  const c = voiceCatalogueId(id);
-  return c ? voiceDisplayName(c) : null;
+/** The display name of one of our catalogue ids (« Liat »), or null. */
+export function voiceName(catalogueId: string): string | null {
+  return voiceDisplayName(catalogueId);
 }
 
 /** The name as it sits in a sentence: isolated left-to-right on a right-to-left page. */
@@ -36,29 +59,11 @@ export function isolatedName(name: string, rtl: boolean): string {
 type T = (key: string, values?: Record<string, string | number>) => string;
 
 /**
- * The reception label (namespace Voices): « Liat · féminine » (gender "other":
- * the name alone); an id without a name: « Voix personnalisée ».
+ * The reception label (namespace Voices) of one of our ids: « Liat · féminine »
+ * (gender "other": the name alone); an id without a name: « Voix personnalisée ».
  */
-export function voiceLabel(t: T, id: string, gender: VoiceGender | "other", rtl: boolean): string {
-  const name = voiceName(id);
+export function voiceLabel(t: T, catalogueId: string | null, gender: "f" | "m" | "other", rtl: boolean): string {
+  const name = catalogueId ? voiceName(catalogueId) : null;
   if (!name) return t("custom");
   return t("display", { name: isolatedName(name, rtl), gender });
-}
-
-type ChoiceLike = { current: string | null; options: readonly { id: string; gender: VoiceGender }[] };
-
-/**
- * The receptionist's voice as the dashboard names it, in ONE place: the
- * « Voix » tile's summary AND the reception status card (hero) both show
- * this, so they cannot disagree. With the server's choice: the option on
- * screen (an unsaved pick of ours, else what the calls use now); without
- * one: the stored voice.
- */
-export function receptionVoiceSummary(t: T, rtl: boolean, choice: ChoiceLike | null | undefined, voiceId: string): string {
-  if (choice) {
-    const id = choice.options.some((o) => o.id === voiceId) ? voiceId : choice.current;
-    const chosen = choice.options.find((o) => o.id === id);
-    if (chosen) return voiceLabel(t, chosen.id, chosen.gender, rtl);
-  }
-  return voiceLabel(t, voiceId, VOICE_GENDER[voiceId] ?? "other", rtl);
 }

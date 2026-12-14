@@ -25,7 +25,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 
 import { LiveTestPanelLK } from "@/components/LiveTestPanelLK";
 import { WHATSAPP_VOICE_AVAILABLE } from "@/lib/channels/contract";
-import { receptionVoiceSummary } from "@/lib/voice/voice-label";
+import { receptionVoiceSummary } from "@/lib/voice/reception-voice-label";
 import type { PromptBlock } from "@/lib/agent-prompt-preview";
 
 import { PromptPreview } from "./prompt-preview";

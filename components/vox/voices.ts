@@ -6,10 +6,11 @@
 //   - voxVoiceChoiceView: the explicit projection the server hands the page
 //     (field by field: nothing else of the server's object travels);
 //   - voxPickableVoices: the ONE decision of what the picker lists (the
-//     recommended options only), in the catalogue's order (by our id);
+//     recommended options only), in today's display order (voiceDisplayRank);
 //   - "Écouter" plays ONLY the option's own sampleUrl (a recording of that
 //     engine's voice, same-origin): never another key, never another engine.
 import type { TenantVoiceChoice } from "@/lib/voice/choice";
+import { voiceDisplayRank } from "@/lib/voice/voice-label";
 
 export type VoxVoiceOption = { id: string; gender: "f" | "m"; recommended: boolean; sampleUrl?: string };
 export type VoxVoiceChoice = { current: string | null; options: VoxVoiceOption[] };
@@ -31,16 +32,13 @@ export function voxVoiceChoiceView(choice: TenantVoiceChoice | null | undefined)
 
 /**
  * The options the picker lists: ONLY the server's recommended ones (VP: the
- * six), in the catalogue's order (our ids ascending: voice-101, 102, …). No
+ * six), in today's display order (lib/voice/public.ts voiceDisplayRank). No
  * recommendation signal is shown. A current voice that isn't recommended is
  * never listed (the agent page names it in one line instead: voxCurrentOutsideList).
  */
-/** Our id's place in the catalogue (voice-101 → 101); an id of another shape sorts last. */
-const catalogueRank = (id: string): number => (/^voice-\d+$/.test(id) ? Number(id.slice("voice-".length)) : Number.MAX_SAFE_INTEGER);
-
 export function voxPickableVoices(choice: VoxVoiceChoice | null): readonly VoxVoiceOption[] {
   if (!choice) return [];
-  return choice.options.filter((o) => o.recommended).sort((a, b) => catalogueRank(a.id) - catalogueRank(b.id));
+  return choice.options.filter((o) => o.recommended).sort((a, b) => voiceDisplayRank(a.id) - voiceDisplayRank(b.id));
 }
 
 /** The agent's current voice when the picker doesn't list it (e.g. set by an admin), else null. */

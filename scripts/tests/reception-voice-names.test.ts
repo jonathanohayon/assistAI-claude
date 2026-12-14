@@ -32,7 +32,13 @@ import { tenantVoiceChoice } from "../../lib/voice/choice";
 import { VOICE_DISPLAY_NAMES } from "../../lib/voice/display-names";
 import { VOICE_GENDER, VOICE_IDS } from "../../lib/voice/public";
 import { currentInboundVoice } from "../../lib/voice/store";
-import { LRI, PDI, receptionVoiceSummary, voiceLabel, voiceName } from "../../lib/voice/voice-label";
+import { receptionVoiceSummary, storedVoiceLabel, voiceCatalogueId } from "../../lib/voice/reception-voice-label";
+import { DEFAULT_VOICE_CATALOGUE_ID, LRI, PDI, VOICE_DISPLAY_ORDER, voiceLabel, voiceName } from "../../lib/voice/voice-label";
+import { choiceVoices } from "../../components/bricks/voice/voice-ui";
+import { voxPickableVoices, voxVoiceChoiceView } from "../../components/vox/voices";
+import { catalogueVoice } from "../../lib/voice/catalogue";
+import { DEFAULT_VOICE } from "../../lib/voice/contract";
+import { DEFAULT_VOICE_ID, openaiCatalogueId } from "../../lib/voice/public";
 
 const ROOT = new URL("../../", import.meta.url).pathname;
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
@@ -71,8 +77,21 @@ export function numberedVoiceStrings(file: string, tree: unknown, at: string[] =
 
 /** The old numberings: their names, imported or called (word-bounded), or a voice option's `.number`. */
 const OLD_NUMBERING = /\b(?:VOICE_ORDER|voiceNumber)\b|\b(?:chosenVoice|o|v|opt\(\w+\))\.number\b(?!E164)/;
+/** The ORDERING list (lib/voice/voice-label.ts) is legal only to SORT: outside its own file, a line that names it must be an import or a sort. */
+const ORDERING = /\b(?:VOICE_DISPLAY_ORDER|voiceDisplayRank)\b/;
+const ORDERING_HOME = "lib/voice/voice-label.ts";
 export function numberingOffenders(files: { path: string; text: string }[]): string[] {
-  return files.filter((f) => OLD_NUMBERING.test(f.text)).map((f) => `${f.path}: ${f.text.match(OLD_NUMBERING)![0]}`);
+  const out = files.filter((f) => OLD_NUMBERING.test(f.text)).map((f) => `${f.path}: ${f.text.match(OLD_NUMBERING)![0]}`);
+  for (const f of files) {
+    if (f.path === ORDERING_HOME) continue;
+    for (const line of f.text.split("\n")) {
+      const code = line.replace(/\/\/.*$/, "").trim();
+      if (!ORDERING.test(code) || code.startsWith("*")) continue;
+      if (/^import\b/.test(code) || /\.sort\(/.test(code)) continue;
+      out.push(`${f.path}: the ordering used outside a sort: ${code}`);
+    }
+  }
+  return out;
 }
 
 {
@@ -101,7 +120,58 @@ export function numberingOffenders(files: { path: string; text: string }[]): str
   assert.equal(numberingOffenders([{ path: "mutant.ts", text: 'import { VOICE_ORDER } from "@/lib/voice/public";' }]).length, 1, "RED on a VOICE_ORDER import");
   assert.equal(numberingOffenders([{ path: "mutant.ts", text: 'tv("display", { n: o.number, gender: o.gender })' }]).length, 1, "RED on an option's number");
   assert.deepEqual(numberingOffenders([{ path: "ok.ts", text: "const e = c.numberE164; voiceName(o.id);" }]), []);
+  // The ordering list: a sort is legal; a label built from a place in it → RED.
+  assert.deepEqual(numberingOffenders([{ path: "ok.ts", text: 'import { voiceDisplayRank } from "@/lib/voice/voice-label";\nlist.sort((a, b) => voiceDisplayRank(a.id) - voiceDisplayRank(b.id));' }]), []);
+  assert.equal(numberingOffenders([{ path: "mutant.ts", text: 'const label = t("display", { n: VOICE_DISPLAY_ORDER.indexOf(id) + 1 });' }]).length, 1, "RED on a label from the ordering's index");
+  assert.equal(numberingOffenders([{ path: "mutant.tsx", text: "<span>{`Voix ${voiceDisplayRank(v.id) - 999}`}</span>" }]).length, 1, "RED on a figure from the sort key");
   ok(`scan: ${code.length} source files, no VOICE_ORDER / voiceNumber / option .number; a planted voiceNumber call is RED`);
+}
+
+// ── 1b. The ORDER: today's display order kept on every site (the numbers went, not the order) ──
+{
+  // main's VOICE_ORDER (the old numbering's sequence), as a fixture.
+  const MAIN_VOICE_ORDER = ["marin", "cedar", "coral", "sage", "shimmer", "nova", "ballad", "verse", "alloy", "echo", "ash", "fable", "onyx"];
+  assert.deepEqual([...VOICE_DISPLAY_ORDER], MAIN_VOICE_ORDER.map((n) => openaiCatalogueId(n)), "the ordering list IS main's sequence, by our ids");
+  // main's « Voix N » (lib/voice/choice.ts voiceNumber on main), as a fixture: the vox sort key it used.
+  const mainNumber = (id: string) => {
+    const v = catalogueVoice(id)!;
+    return v.engine === "openai" ? MAIN_VOICE_ORDER.indexOf(v.name) + 1 : Number(id.slice("voice-".length)) - (v.engine === "gemini" ? 200 : 300);
+  };
+  // main's reception short list (components/bricks/voice/voice-ui.ts choiceVoices on main): recommended, F | M interleaved in the served order, then the rest.
+  const mainReception = (opts: readonly { id: string; gender: "f" | "m"; recommended: boolean }[]) => {
+    const rec = opts.filter((o) => o.recommended);
+    const f = rec.filter((o) => o.gender === "f");
+    const m = rec.filter((o) => o.gender === "m");
+    const out: string[] = [];
+    for (let i = 0; i < Math.max(f.length, m.length); i++) {
+      if (f[i]) out.push(f[i].id);
+      if (m[i]) out.push(m[i].id);
+    }
+    return [...out, ...opts.filter((o) => !o.recommended).map((o) => o.id)];
+  };
+  const shown: string[] = [];
+  for (const engine of ["openai", "gemini", "xai"] as const) {
+    const served = tenantVoiceChoice(DEFAULT_VOICE, engine);
+    const vox = voxPickableVoices(voxVoiceChoiceView(served)).map((o) => o.id);
+    const voxMain = served.options.filter((o) => o.recommended).sort((a, b) => mainNumber(a.id) - mainNumber(b.id)).map((o) => o.id);
+    assert.deepEqual(vox, voxMain, `${engine}: the vox picker's order == main's`);
+    const reception = choiceVoices(served, { gender: "all", showAll: true, selected: null }).map((o) => o.id);
+    assert.deepEqual(reception, mainReception(served.options), `${engine}: the reception picker's order == main's`);
+    shown.push(`${engine} vox ${vox.map((id) => voiceName(id)).join(", ")}`);
+  }
+  assert.deepEqual(shown[0], "openai vox Liat, Noam, Dana, Shani, Adam, David", "OpenAI on vox: today's order");
+  ok(`order kept: vox + reception == main for openai / gemini / xai (${shown[0]})`);
+}
+
+// ── 1c. Supplier-free: the shared helper and the vox / public pickers never import the OpenAI table ──
+{
+  const imports = (p: string) => [...read(p).matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(imports("lib/voice/voice-label.ts"), ["./display-names"], "the shared helper imports the name map only");
+  for (const f of ["components/vox/voice-label.ts", "components/vox/voices.ts", "components/marketing/FeatureBento.tsx"]) {
+    const bad = imports(f).filter((m) => /voice\/(?:public|catalogue|reception-voice-label)|use-voice-label|voice-tuning/.test(m));
+    assert.deepEqual(bad, [], `${f}: no supplier voice table reaches this page through an import`);
+  }
+  ok("the shared helper imports the name map only; vox and the home mock import no supplier voice table");
 }
 
 // ── 2. One helper, the reception wording ─────────────────────────────────
@@ -115,13 +185,14 @@ export function numberingOffenders(files: { path: string; text: string }[]): str
     const t = tVoices(l);
     const rtl = l === "he";
     // A stored OpenAI voice (legacy columns) and our catalogue id name the same voice.
-    assert.deepEqual([voiceLabel(t, "marin", "f", rtl), voiceLabel(t, "cedar", "m", rtl)], want[l], `${l}: stored names`);
+    assert.deepEqual([storedVoiceLabel(t, "marin", undefined, rtl), storedVoiceLabel(t, "cedar", undefined, rtl)], want[l], `${l}: stored names`);
     assert.deepEqual([voiceLabel(t, "voice-101", "f", rtl), voiceLabel(t, "voice-102", "m", rtl)], want[l], `${l}: our ids`);
     assert.equal(voiceLabel(t, "voice-999", "f", rtl), messagesFor(l).Voices.custom, `${l}: an id we cannot name → « custom », never a number`);
     for (const id of Object.keys(VOICE_DISPLAY_NAMES)) assert.doesNotMatch(voiceLabel(t, id, "f", rtl), /\d/, `${l} ${id}: no figure`);
   }
   // Every OpenAI voice name and our id agree (the ONE OpenAI order).
-  for (const v of engineVoices("openai")) assert.equal(voiceName(v.name), voiceName(v.id), v.name);
+  for (const v of engineVoices("openai")) assert.equal(voiceName(voiceCatalogueId(v.name)!), voiceName(v.id), v.name);
+  assert.equal(DEFAULT_VOICE_CATALOGUE_ID, openaiCatalogueId(DEFAULT_VOICE_ID), "the default voice's id agrees");
   ok("one helper: « Liat · féminine » / « Liat · female » / « Liat · נשי », the same for a stored OpenAI voice and our id; an unnamed id → « custom »");
 }
 
@@ -157,7 +228,7 @@ export function rtlProblem(label: string, name: string): string | null {
   assert.ok(rtlProblem(`נשי · ${LRI}Liat${PDI}`, "Liat"), "RED: the name not first");
   assert.ok(rtlProblem(`${LRI}Liat · ${PDI}נשי`, "Liat"), "RED: the separator inside the isolate");
   // The home's mock: the name in <bdi dir="ltr">.
-  assert.match(read("components/marketing/FeatureBento.tsx"), /<bdi dir="ltr">\{voiceName\(DEFAULT_VOICE_ID\)\}<\/bdi>/, "home mock: the name isolated");
+  assert.match(read("components/marketing/FeatureBento.tsx"), /<bdi dir="ltr">\{voiceName\(DEFAULT_VOICE_CATALOGUE_ID\)\}<\/bdi>/, "home mock: the name isolated");
   ok("he: « Liat · נשי » (LRI … PDI, the plain-text <bdi dir=ltr>): name first, Latin, the « · » outside; fr / en carry no marks; the he hero shows it; mutants RED");
 }
 
@@ -187,7 +258,7 @@ export function rtlProblem(label: string, name: string): string | null {
         assert.doesNotMatch(tile, /\d/, `${l} ${engine} ${stored}: a name, never a number`);
         compared++;
         // Presence: the OLD hero rule (the stored OpenAI voice's own label).
-        const oldHero = voiceLabel(t, voice.voiceId, VOICE_GENDER[voice.voiceId] ?? "other", rtl);
+        const oldHero = voiceLabel(t, voiceCatalogueId(voice.voiceId), VOICE_GENDER[voice.voiceId] ?? "other", rtl);
         if (oldHero !== tile) oldDisagreed++;
       }
     }

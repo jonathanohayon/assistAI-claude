@@ -6,8 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState, type ReactNode } from "react";
 import { Reveal, EASE } from "./Reveal";
 import type { FeatureMockLabels, MockSwitch } from "./feature-mock-settings";
-import { DEFAULT_VOICE_ID } from "@/lib/voice/public";
-import { voiceName } from "@/lib/voice/voice-label";
+import { DEFAULT_VOICE_CATALOGUE_ID, voiceName } from "@/lib/voice/voice-label";
 
 /* -------------------------------------------------------------------------- */
 /*  Inline icons (SVG, stroke 1.5–2 — jamais d'emoji)                          */
@@ -353,7 +352,7 @@ function VoiceStudioPanel({ reduce, mock }: { reduce: boolean; mock: FeatureMock
                 the default voice's NAME from the one map (lib/voice/voice-label.ts),
                 isolated left-to-right (Latin in Hebrew too), never a supplier's voice name. */}
             <span className="text-xs font-semibold text-[#18181b]">
-              <bdi dir="ltr">{voiceName(DEFAULT_VOICE_ID)}</bdi>
+              <bdi dir="ltr">{voiceName(DEFAULT_VOICE_CATALOGUE_ID)}</bdi>
             </span>
             <span aria-hidden className="text-[10px] text-[#64748b]">·</span>
             <span className="text-[10px] text-[#475569]">

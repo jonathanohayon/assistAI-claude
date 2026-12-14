@@ -169,7 +169,8 @@ const ok = (what: string) => {
     assert.doesNotMatch(code, /account\.wizard\.details\.voiceOption/, `${f}: no « Voix N » of its own`);
   }
   assert.match(readFileSync(path.join(ROOT, "components/vox/voice-label.ts"), "utf8"), /from "@\/lib\/voice\/voice-label"/, "vox reads the name through the shared helper");
-  assert.match(readFileSync(path.join(ROOT, "lib/use-voice-label.ts"), "utf8"), /from "@\/lib\/voice\/voice-label"/, "the reception label reads the same helper");
+  assert.match(readFileSync(path.join(ROOT, "lib/use-voice-label.ts"), "utf8"), /from "@\/lib\/voice\/reception-voice-label"/, "the reception label: the reception side…");
+  assert.match(readFileSync(path.join(ROOT, "lib/voice/reception-voice-label.ts"), "utf8"), /from "\.\/voice-label"/, "…of the same helper");
   ok("client-safe map; VoicePicker reads « {name}, voix féminine » / \"{name}, female voice\" (fr + en), « Voix féminine » without a name, never a number; vox and reception read ONE helper");
 }
 

@@ -3,8 +3,8 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback } from "react";
 
-import { voiceLabel } from "@/lib/voice/voice-label";
-import { VOICE_GENDER, type VoiceGender } from "@/lib/voice/public";
+import { storedVoiceLabel } from "@/lib/voice/reception-voice-label";
+import type { VoiceGender } from "@/lib/voice/public";
 
 /**
  * Returns `(voiceId, gender?) => "Liat · female"` in the active locale: the
@@ -15,5 +15,5 @@ import { VOICE_GENDER, type VoiceGender } from "@/lib/voice/public";
 export function useVoiceLabel() {
   const t = useTranslations("Voices");
   const rtl = useLocale() === "he";
-  return useCallback((id: string, gender?: VoiceGender) => voiceLabel(t, id, gender ?? VOICE_GENDER[id] ?? "other", rtl), [t, rtl]);
+  return useCallback((id: string, gender?: VoiceGender) => storedVoiceLabel(t, id, gender, rtl), [t, rtl]);
 }

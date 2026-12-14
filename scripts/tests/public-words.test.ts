@@ -13,8 +13,8 @@ import { sixModules } from "../../lib/marketing/landings/modules";
 import { createTranslator } from "next-intl";
 
 import { VOICE_CATALOGUE } from "../../lib/voice/catalogue";
-import { DEFAULT_VOICE_ID, VOICE_IDS } from "../../lib/voice/public";
-import { voiceName } from "../../lib/voice/voice-label";
+import { VOICE_IDS } from "../../lib/voice/public";
+import { DEFAULT_VOICE_CATALOGUE_ID, voiceName } from "../../lib/voice/voice-label";
 import {
   GEMINI_VOICE_NAMES,
   GROK_VOICE_NAMES,
@@ -147,7 +147,7 @@ for (const l of LOCALES) {
     key: string,
     values: Record<string, string | number>,
   ) => string;
-  const name = voiceName(DEFAULT_VOICE_ID) ?? "";
+  const name = voiceName(DEFAULT_VOICE_CATALOGUE_ID) ?? "";
   assert.equal(name, "Liat", "the mock's voice is the default voice's name");
   const shown = `${name} · ${at(m, "VoiceStudio.panel.voiceGenderF")}`;
   assert.equal(shown, t("display", { name, gender: "f" }), `${l}: mock voice label`);
