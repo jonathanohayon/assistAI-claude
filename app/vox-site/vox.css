@@ -1250,10 +1250,6 @@
     font-size: var(--vx-text-label);
     line-height: var(--vx-lh-body);
   }
-  .vx-spec__fixed {
-    color: var(--vx-danger);
-    font-weight: var(--vx-weight-semibold);
-  }
   @media (max-width: 56.249rem) {
     .vx-spec thead {
       position: absolute;
