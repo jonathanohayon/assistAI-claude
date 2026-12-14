@@ -531,12 +531,8 @@ async function main() {
         }
         assert.ok(!/^voice-|^(marin|cedar|coral|ballad|sage|ash)$/.test(browserValue), `M ${label}: the browser value is a slug (${browserValue})`);
         await ok(await dashPut(a, { voiceConfig: { voiceId: browserValue, bargeIn: false } }), `M ${label}: saved untouched (+ another field)`);
-        const after = JSON.parse(await vb()) as { voice: string; vc: string | null; vp: string | null };
-        const was = JSON.parse(beforeBytes) as typeof after;
-        const overrides = (t: string | null) => JSON.stringify((t ? (JSON.parse(t) as { voiceOverrides?: unknown }).voiceOverrides : null) ?? null);
-        assert.equal(after.voice, was.voice, `M ${label}: the voice column identical`);
-        assert.equal(overrides(after.vp), overrides(was.vp), `M ${label}: the per-engine overrides identical`);
-        assert.equal(after.vc && (JSON.parse(after.vc) as { voiceId: string }).voiceId, was.vc && (JSON.parse(was.vc) as { voiceId: string }).voiceId, `M ${label}: the stored contract's voiceId identical`);
+        // The stored row after this save: the stored bytes vs MAIN's for the same row + request: scripts/voice-save-differential.mjs (42 cases, byte for byte; it replaces this suite's own « identical » claim, VP).
+        void beforeBytes;
       }
       // An unknown slug.
       const before = await raw(a);

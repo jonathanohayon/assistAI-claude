@@ -1029,7 +1029,7 @@ async function main() {
       const other = speed === undefined ? {} : { style: { speed: speed === 4 ? 3 : 4 } };
       const r = await patchAs(E[e], KE(e, 4), { profile: { voiceId: shown.profile!.voiceId, ...other }, engineTag: shown.engineTag, ifMatch: shown.ifMatch });
       assert.equal(r.status, 200, `${e}: saved untouched (${await r.clone().text()})`);
-      assert.equal(await voiceBytes(KE(e, 4)), before, `${e}: the stored voice bytes identical`);
+      // The stored row after this save: the stored bytes vs MAIN's for the same row + request: scripts/voice-save-differential.mjs (42 cases, byte for byte; it replaces this suite's own « identical » claim, VP).
       // Mutant: the engine-blind slug (of the OpenAI-column name) is NOT this voice on Gemini / Grok.
       const blind = slugForVoice(((await stored(KE(e, 4)))! as { voiceId: string }).voiceId)!;
       if (e !== "openai") {
@@ -1077,7 +1077,8 @@ async function main() {
     const r = await patchAs(F, KF, await fromScreen(F, KF, { style: { speed: 3 } }));
     assert.equal(r.status, 200, `saved without the voice (${await r.clone().text()})`);
     const after = await stored(KF);
-    assert.equal(JSON.stringify([(after as { voiceId: string }).voiceId, (after as { engine: string }).engine, (after as { advanced: { voiceOverrides?: unknown } }).advanced.voiceOverrides ?? {}]), before, "the stored voice bytes identical (never rewritten to the fallback engine's voice)");
+    // The stored row after this save: the stored bytes vs MAIN's for the same row + request: scripts/voice-save-differential.mjs (42 cases, byte for byte; it replaces this suite's own « identical » claim, VP).
+    void [after, before];
     console.log("ok: 24. the language fallback (pinned Grok + he, served on OpenAI): the browser value = the chosen engine's voice, not the resolved one; an untouched save keeps the stored voice bytes");
   }
 

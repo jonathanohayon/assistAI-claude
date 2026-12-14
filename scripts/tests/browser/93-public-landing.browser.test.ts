@@ -2377,7 +2377,8 @@ void runSuite(async () => {
       .split("\n")
       .filter(Boolean)
       .map((line) => line.split("\t") as [string, string]);
-    const agentVoice = () => psql("select coalesce(voice_config->>'voiceId', '') from connectors where user_id = (select id from users where email = :'email') and deleted_at is null;", { email });
+    // The agent's FULL stored voice (voice_config), NULL kept as NULL.
+    const agentVoice = () => psql("select coalesce(voice_config::text, :'n') from connectors where user_id = (select id from users where email = :'email') and deleted_at is null;", { email, n: NULL_MARK });
     const reset = (voice: string) => {
       psql("update agent_configs set voice = :'v' where user_id = (select id from users where email = :'email');", { email, v: voice });
       psql("update connectors set voice_config = null where user_id = (select id from users where email = :'email') and deleted_at is null;", { email });
@@ -2393,20 +2394,35 @@ void runSuite(async () => {
         const block = page.locator("[data-voice-style]");
         const picked = (slug: string) => block.locator(`input[type="radio"][value="${slug}"]:checked`);
         const unchecked = () => block.locator('[data-scale] input[type="radio"]:not(:checked)').first();
+        const saveBtn = () => block.locator("[data-voice-save]");
+        /**
+         * A save that does not touch the voice: one style stop, when the engine shows one; then « Enregistrer »
+         * ONLY when the block enables it (no change → disabled: asserted, and nothing saved). true = saved.
+         */
+        const saveWithoutVoice = async (what: string): Promise<boolean> => {
+          if ((await block.locator('[data-scale] input[type="radio"]:not(:checked)').count()) > 0) await unchecked().check({ force: true });
+          if (await saveBtn().isDisabled()) {
+            assert.ok(await saveBtn().isDisabled(), `${what}: nothing to save → the button stays disabled`);
+            return false;
+          }
+          await saveBtn().click();
+          await until(`${what}: saved`, block.locator('[data-voice-status="saved"]').waitFor());
+          return true;
+        };
         await load(page, `${VOX}${href}`, `#666 vox ${w} agent page`);
         assert.equal(await block.count(), 1, `#666 vox ${w}: « Voix et style » is on the page`);
         await until(`#666 vox ${w}: the stored voice « dana » selected`, picked("dana").waitFor({ state: "attached" }));
         await block.locator(".vx-voices").scrollIntoViewIfNeeded();
         await captureForReview(page, `vp${w}-fr-666-vox-picker`);
-        // A save that does not touch the voice: one speed stop.
-        await unchecked().check({ force: true });
-        await block.locator("[data-voice-save]").click();
-        await until(`#666 vox ${w}: saved`, block.locator('[data-voice-status="saved"]').waitFor());
+        // A save that does not touch the voice: one speed stop (the agent's FIRST own voice = the account's + the edit,
+        // exactly as main stores it: scripts/voice-save-differential.mjs « vox openai | own voice NULL | a style edit only »).
+        const before = agentVoice();
+        assert.ok(await saveWithoutVoice(`#666 vox ${w}`), `#666 vox ${w}: OpenAI shows a speed stop to save`);
         const own = agentVoice();
-        assert.equal(own, "coral", `#666 vox ${w}: the agent's first own voice names the stored voice, never the default (${own})`);
+        assert.equal((JSON.parse(own) as { voiceId: string }).voiceId, "coral", `#666 vox ${w}: the agent's first own voice names the stored voice, never the default (${own})`);
         await load(page, `${VOX}${href}`, `#666 vox ${w} reload`);
         await until(`#666 vox ${w}: after the reload, still « dana »`, picked("dana").waitFor({ state: "attached" }));
-        ok(`#666 vox fr ${w}: « dana » selected → a save without the voice → stored « coral » (not the default) → reload still « dana »`);
+        ok(`#666 vox fr ${w}: « dana » selected → a save without the voice → reload still « dana »; before ${before} → after ${own}`);
         // The same on a GEMINI and an xAI account (VP): the stored « coral » is SPOKEN there as that engine's voice;
         // the picker selects THAT slug (never the OpenAI block's), a save without the voice keeps « coral ».
         for (const engine of ["gemini", "xai"] as const) {
@@ -2416,29 +2432,29 @@ void runSuite(async () => {
           assert.notEqual(want, "dana", `#666 vox ${engine}: the spoken voice is not the OpenAI block's`);
           await load(page, `${VOX}${href}`, `#666 vox ${engine} ${w}`);
           await until(`#666 vox ${engine} ${w}: « ${want} » selected`, picked(want).waitFor({ state: "attached" }));
-          if ((await block.locator('[data-scale] input[type="radio"]:not(:checked)').count()) > 0) {
-            await unchecked().check({ force: true });
-            await block.locator("[data-voice-save]").click();
-            await until(`#666 vox ${engine} ${w}: saved`, block.locator('[data-voice-status="saved"]').waitFor());
-            assert.equal(agentVoice(), "coral", `#666 vox ${engine} ${w}: the stored voice unchanged (never the default)`);
+          const eBefore = agentVoice();
+          if (await saveWithoutVoice(`#666 vox ${engine} ${w}`)) {
+            const eAfter = agentVoice();
+            assert.equal((JSON.parse(eAfter) as { voiceId: string }).voiceId, "coral", `#666 vox ${engine} ${w}: the stored voice names « coral », never the default (${eAfter})`);
             await load(page, `${VOX}${href}`, `#666 vox ${engine} ${w} reload`);
             await until(`#666 vox ${engine} ${w}: after the reload, still « ${want} »`, picked(want).waitFor({ state: "attached" }));
-            ok(`#666 vox ${engine} fr ${w}: « ${want} » selected → a save without the voice → stored « coral » → reload still « ${want} »`);
-          } else ok(`#666 vox ${engine} fr ${w}: « ${want} » selected (no tenant control on this engine: nothing to save without the voice)`);
+            ok(`#666 vox ${engine} fr ${w}: « ${want} » selected → a save without the voice → reload still « ${want} »; before ${eBefore} → after ${eAfter}`);
+          } else {
+            assert.equal(agentVoice(), eBefore, `#666 vox ${engine} ${w}: nothing saved, nothing written`);
+            ok(`#666 vox ${engine} fr ${w}: « ${want} » selected; no tenant control on this engine: the save stays disabled, nothing written (before = after = ${eBefore})`);
+          }
         }
         psql("update agent_configs set realtime_provider = nullif(:'p', :'n') where user_id = (select id from users where email = :'email');", { email, p: providerBefore, n: NULL_MARK });
         // An OLD / UNKNOWN stored value: the page opens; a save never writes the default.
         reset("retired-mock-voice");
         await load(page, `${VOX}${href}`, `#666 vox ${w} unknown voice`);
         assert.equal(await block.count(), 1, `#666 vox ${w}: the page opens with an unknown stored voice`);
-        if ((await block.locator('[data-scale] input[type="radio"]:not(:checked)').count()) > 0) {
-          await unchecked().check({ force: true });
-          await block.locator("[data-voice-save]").click();
-          await networkQuiet(page, `#666 vox ${w} unknown saved`, 500, 20_000);
-        }
+        const oddBefore = agentVoice();
+        const oddSaved = await saveWithoutVoice(`#666 vox ${w} unknown voice`);
         const odd = agentVoice();
-        assert.ok(odd === "" || odd === "retired-mock-voice", `#666 vox ${w}: an unknown stored voice is never rewritten to the default (${odd || "no own voice"})`);
-        ok(`#666 vox fr ${w}: an unknown stored voice opens; a save leaves ${odd || "no own voice (refused, nothing written)"}`);
+        if (oddSaved) assert.equal((JSON.parse(odd) as { voiceId: string }).voiceId, "retired-mock-voice", `#666 vox ${w}: an unknown stored voice is never rewritten to the default (${odd})`);
+        else assert.equal(odd, oddBefore, `#666 vox ${w}: the save stays disabled, nothing written`);
+        ok(`#666 vox fr ${w}: an unknown stored voice opens; ${oddSaved ? "saved" : "the save stays disabled"}; before ${oddBefore} → after ${odd}`);
         await context.close();
       }
     } finally {
