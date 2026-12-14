@@ -44,6 +44,8 @@ assert.throws(() => withProdSwitches({ PLAN_CHECKOUT: "on" }), /PLAN_CHECKOUT is
 console.log("ok: withProdSwitches passes the set values, never an unset one (a planted one throws)");
 
 const runner = readFileSync(path.join(ROOT, "scripts", "run-browser-suites.mjs"), "utf8");
-assert.match(runner, /env: cleanEnv\(withProdSwitches\(\{/, "the standalone server's env goes through the block");
+assert.match(runner, /env: cleanEnv\(withProdSwitches\(appEnv\(base, databaseUrl\)\)\)/, "the standalone server's env goes through the block");
+// The ONE other server start is the opt-in --numbers-dry pass (scripts/lib/numbers-dry.mjs; pinned by browser-numbers-dry.test.ts).
+assert.equal((runner.match(/await startServer\(/g) ?? []).length, 2, "two server starts: the run's, and the --numbers-dry pass's");
 for (const k of [...Object.keys(PROD_SWITCHES), ...PROD_UNSET]) assert.ok(!new RegExp(`\\b${k}\\s*:`).test(runner), `the runner does not set ${k} itself (one place)`);
 console.log("ok: the runner reads the one block and sets no switch itself");

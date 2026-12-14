@@ -88,6 +88,9 @@
 //     solid cards' titles >= 4.5:1 on their card (numbers forced blue RED).
 //     Every <img> / <picture> / photo frame on the home holds a loaded image
 //     once scrolled into view (a planted empty frame RED).
+// --numbers-dry (opt-in, outside the ceiling; scripts/lib/numbers-dry.mjs): the
+//     runner restarts the server with CONNECTOR_NUMBERS=dry and this suite runs
+//     ONLY numbersDryPass (h's number list as a customer, + its captures).
 // (h) the vox WIZARD on the kit (PR 3), at 1280, its writes routed in-page:
 //     each label and its « i » on one line; every page-level panel has the kit
 //     card's computed radius / shadow; step 3's number list (5 LTR rows, « Voir
@@ -111,6 +114,7 @@ import type { Locator, Page } from "playwright-core";
 import { VOX_PATHS } from "../../../components/vox/routes";
 import { PUBLIC_AGENT_TEST_PATH } from "../../../components/vox/public-agent-test";
 import { SAMPLE_AGENT_URL } from "../../../lib/sample-agent";
+import { NUMBERS_DRY_BANNER, NUMBERS_DRY_ENV } from "../../lib/numbers-dry.mjs";
 
 import { installSrgb } from "./focus-measure";
 import { fmt, wordmarkContrast } from "./wordmark-measure";
@@ -636,6 +640,83 @@ async function wizardTo(page: Page, step: "test" | "number", what: string): Prom
   await page.locator('[data-next="test"]').click();
   await waitUntil(`${what}: step 3`, () => page.locator('.vx-wizard[data-step="number"]').count().then((n) => n === 1));
 }
+/**
+ * Step 3's number list, the wizard already at step 3 with numbers OPEN and the writes routed (routeWizard):
+ * five LTR rows (presence: a planted hidden row is RED), « Voir d'autres numéros » swaps them (the second
+ * propose excludes the five shown), a pick + « Prendre ce numéro » sends token B unchanged, and the ROUTED
+ * 502 purchase_failed shows its own sentence (never number_taken's) with the number dropped from the list.
+ */
+async function numberListChecks(page: Page, seen: WizardRoutes, copy: VoxWizardCopy, what: string): Promise<void> {
+  await waitUntil(`${what}: five routed numbers`, () => numberRows(page).then((r) => r.values.length === 5));
+  const first = await numberRows(page);
+  assert.deepEqual(first.values, MOCK_OFFERS[0], "the five routed numbers, in the API's order");
+  assert.ok(first.ltr, "every number LTR");
+  await plantRule(page, "planted-row-gone", "[data-number-row]:nth-child(5) { display: none !important; }");
+  assert.equal((await numberRows(page)).values.length, 4, "presence: a planted display:none on a row is RED on the row sensor");
+  await unplant(page, "planted-row-gone");
+  await page.locator("[data-another]").click();
+  await waitUntil(`${what}: « Voir d'autres numéros » swaps the rows`, () => numberRows(page).then((r) => r.values[0] === MOCK_OFFERS[1][0]));
+  assert.deepEqual((await numberRows(page)).values, MOCK_OFFERS[1], "the next offer's five rows");
+  assert.equal(new URL(seen.proposals[1]).searchParams.get("exclude"), MOCK_OFFERS[0].join(","), "the second propose excludes the five shown");
+  ok(`${what} step 3: five LTR rows; « Voir d'autres numéros » swaps them (the shown ones excluded); presence: a hidden row → RED`);
+  const pick = MOCK_OFFERS[1][2];
+  await page.locator(`[data-number-row="${pick}"] input[type="radio"]`).check();
+  await page.locator("[data-claim]").click();
+  await waitUntil(`${what}: the routed purchase_failed`, () => page.locator('[data-claim-error="purchase_failed"]').count().then((n) => n === 1));
+  assert.deepEqual(seen.claims, [{ e164: pick, offerToken: MOCK_TOKENS[1] }], "the claim: the picked number + the offer token, unchanged");
+  const said = (await page.locator('[data-claim-error="purchase_failed"]').innerText()).trim();
+  assert.equal(said, copy.number.claim.purchase_failed, `purchase_failed shows its own sentence, got « ${said} »`);
+  assert.notEqual(said, copy.number.claim.number_taken, "purchase_failed never shows number_taken's sentence");
+  const left = await numberRows(page);
+  assert.deepEqual(left.values, MOCK_OFFERS[1].filter((e) => e !== pick), "the failed number is gone from the list (as a taken one)");
+  ok(`${what} step 3: the claim carries token B unchanged; purchase_failed → its own sentence (not number_taken's), the number dropped`);
+}
+/**
+ * The opt-in --numbers-dry pass (scripts/lib/numbers-dry.mjs): the runner restarted the server with
+ * CONNECTOR_NUMBERS=dry and set BROWSER_NUMBERS_DRY=1, so this suite runs ONLY this. REAL dry: the
+ * server's decision to open numbers for a CUSTOMER session (the page renders the list path, not the
+ * closed sentence). ROUTED in-page (routeWizard): the create, propose and claim (the 502 purchase_failed),
+ * so the checks never depend on dry's internals and nothing is written.
+ */
+async function numbersDryPass(VOX: string): Promise<void> {
+  console.log(NUMBERS_DRY_BANNER);
+  const copyOf = voxWizardCopy;
+  {
+    const { context, page } = await newSession("fr", 1280);
+    await signInVox(page, "fr", ACCOUNTS.vox[0], VOX);
+    await networkQuiet(page, "numbers-dry: vox 1280 « Mes agents »", 500, 20_000);
+    const seen = await routeWizard(page);
+    await load(page, `${VOX}/fr/compte/agents/nouveau`, "numbers-dry: vox wizard 1280");
+    await wizardTo(page, "number", "numbers-dry: vox wizard 1280");
+    assert.equal(await page.locator('[data-numbers="off"]').count(), 0, "numbers-dry: the dry server opens numbers for a CUSTOMER session (no closed sentence)");
+    ok("numbers-dry: CONNECTOR_NUMBERS=dry opens numbers for the customer session (the list path, not the closed sentence)");
+    await numberListChecks(page, seen, copyOf("fr"), "numbers-dry: vox wizard 1280");
+    await context.close();
+  }
+  // With --captures: the list open, after « Voir d'autres », and the purchase_failed state; fr + en × 390 + 1280.
+  if (process.env.BROWSER_CAPTURES_DIR) {
+    for (const l of ["fr", "en"] as Locale[])
+      for (const w of [390, 1280] as Width[]) {
+        const { context, page } = await newSession(l, w);
+        await signInVox(page, l, ACCOUNTS.vox[0], VOX);
+        await networkQuiet(page, `numbers-dry: vox ${l} ${w} « Mes agents »`, 500, 20_000);
+        await routeWizard(page);
+        await load(page, `${VOX}/${l}/compte/agents/nouveau`, `numbers-dry: vox wizard ${l} ${w}`);
+        await wizardTo(page, "number", `numbers-dry: vox wizard ${l} ${w}`);
+        await waitUntil(`numbers-dry ${l} ${w}: five rows`, () => numberRows(page).then((r) => r.values.length === 5));
+        await captureForReview(page, `vp${w}-${l}-vox-wizard-numbers-list`, { fullPage: true });
+        await page.locator("[data-another]").click();
+        await waitUntil(`numbers-dry ${l} ${w}: the next five`, () => numberRows(page).then((r) => r.values[0] === MOCK_OFFERS[1][0]));
+        await captureForReview(page, `vp${w}-${l}-vox-wizard-numbers-other`, { fullPage: true });
+        await page.locator('[data-number-row] input[type="radio"]').nth(1).check();
+        await page.locator("[data-claim]").click();
+        await waitUntil(`numbers-dry ${l} ${w}: purchase_failed`, () => page.locator('[data-claim-error="purchase_failed"]').count().then((n) => n === 1));
+        await captureForReview(page, `vp${w}-${l}-vox-wizard-numbers-purchase-failed`, { fullPage: true });
+        await context.close();
+      }
+    ok("numbers-dry captures: the list, after « Voir d'autres numéros », the purchase_failed state × fr + en × 390 + 1280");
+  }
+}
 /** A label and its « i »: the label's lines, and the label's / the « i »'s vertical middles. */
 async function labelTipRow(page: Page, topic: string): Promise<{ lines: number; labelMid: number; tipMid: number; labelTop: number; tipTop: number } | null> {
   return page.evaluate((t) => {
@@ -682,6 +763,12 @@ void runSuite(async () => {
   const vox = new URL(BASE());
   vox.hostname = "vox.localhost";
   const VOX = vox.origin;
+
+  // The opt-in --numbers-dry pass runs ONLY the number list (never set by the default run).
+  if (process.env[NUMBERS_DRY_ENV] === "1") {
+    await numbersDryPass(VOX);
+    return;
+  }
 
   // ── (a) Settle under reduced motion ─────────────────────────────────────
   {
@@ -1614,31 +1701,9 @@ void runSuite(async () => {
       assert.equal(await page.locator("[data-number-row], [data-another], [data-claim]").count(), 0, "numbers closed: no list, no control");
       assert.equal(seen.proposals.length, 0, "numbers closed: no propose request");
       ok("vox wizard 1280 step 3: numbers closed for this session → the closed sentence, no list, no request");
-      console.log("NOT RUN: (h) 3 the number list (5 rows, « Voir d'autres », token, purchase_failed): numbers are closed for this CUSTOMER session (CONNECTOR_NUMBERS=admin); they run when the server opens numbers (CONNECTOR_NUMBERS=dry)");
+      console.log("NOT RUN: (h) 3 the number list (5 rows, « Voir d'autres », token, purchase_failed): numbers are closed for this CUSTOMER session (prod's CONNECTOR_NUMBERS=admin); they run in the opt-in pass `npm run test:browser -- --numbers-dry` (CONNECTOR_NUMBERS=dry, outside the ceiling)");
     } else {
-      await waitUntil("vox wizard 1280: five routed numbers", () => numberRows(page).then((r) => r.values.length === 5));
-      const first = await numberRows(page);
-      assert.deepEqual(first.values, MOCK_OFFERS[0], "the five routed numbers, in the API's order");
-      assert.ok(first.ltr, "every number LTR");
-      await plantRule(page, "planted-row-gone", "[data-number-row]:nth-child(5) { display: none !important; }");
-      assert.equal((await numberRows(page)).values.length, 4, "presence: a planted display:none on a row is RED on the row sensor");
-      await unplant(page, "planted-row-gone");
-      await page.locator("[data-another]").click();
-      await waitUntil("vox wizard 1280: « Voir d'autres numéros » swaps the rows", () => numberRows(page).then((r) => r.values[0] === MOCK_OFFERS[1][0]));
-      assert.deepEqual((await numberRows(page)).values, MOCK_OFFERS[1], "the next offer's five rows");
-      assert.equal(new URL(seen.proposals[1]).searchParams.get("exclude"), MOCK_OFFERS[0].join(","), "the second propose excludes the five shown");
-      ok("vox wizard 1280 step 3: five LTR rows; « Voir d'autres numéros » swaps them (the shown ones excluded); presence: a hidden row → RED");
-      const pick = MOCK_OFFERS[1][2];
-      await page.locator(`[data-number-row="${pick}"] input[type="radio"]`).check();
-      await page.locator("[data-claim]").click();
-      await waitUntil("vox wizard 1280: the routed purchase_failed", () => page.locator('[data-claim-error="purchase_failed"]').count().then((n) => n === 1));
-      assert.deepEqual(seen.claims, [{ e164: pick, offerToken: MOCK_TOKENS[1] }], "the claim: the picked number + the offer token, unchanged");
-      const said = (await page.locator('[data-claim-error="purchase_failed"]').innerText()).trim();
-      assert.equal(said, copy.number.claim.purchase_failed, `purchase_failed shows its own sentence, got « ${said} »`);
-      assert.notEqual(said, copy.number.claim.number_taken, "purchase_failed never shows number_taken's sentence");
-      const left = await numberRows(page);
-      assert.deepEqual(left.values, MOCK_OFFERS[1].filter((e) => e !== pick), "the failed number is gone from the list (as a taken one)");
-      ok("vox wizard 1280 step 3: the claim carries token B unchanged; purchase_failed → its own sentence (not number_taken's), the number dropped");
+      await numberListChecks(page, seen, copy, "vox wizard 1280");
     }
     await context.close();
   }

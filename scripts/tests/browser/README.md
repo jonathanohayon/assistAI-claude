@@ -74,7 +74,12 @@ runs only its presence controls, cold loads and one-write checks there: WebKit,
 like Safari / iOS, has no scroll anchoring, but desktop WebKit is NOT an
 iPhone), `--only <name>` (one flow; the presence controls always run
 first), `--captures <dir>` (screenshots, outside the repo or git-ignored;
-never committed; default: none), `--list`.
+never committed; default: none), `--numbers-dry` (OPT-IN, standalone
+only, outside the ceiling: after the run, ONE more server start with
+`CONNECTOR_NUMBERS=dry`, NOT prod's value, runs suite 93's number list alone
+as a customer; banner « numbers: dry (not prod's value) »; the create,
+propose and claim stay routed in-page; with `--captures` too, the list
+captures), `--list`.
 
 The run prints each suite's verdict and time, the **blocked requests by
 host**, and the flows' duration (target ≤ 3 min). Suites 90 and 91 also
