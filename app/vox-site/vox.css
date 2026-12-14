@@ -892,22 +892,20 @@
 
   /* [space: public] */
   /* ── V4: the account pages (sign-in, sign-up, forgotten password, reset,
-     verification). A white panel on paper with the panel's 3 px ultramarine
-     top rule (C2 .panel), the kit's fields and buttons, one notice line.
-     Logical properties only. */
+     verification). The form sits on the kit's card (AuthPanel adds .vx-panel:
+     white, radius card, shadow card, no border), the kit's fields and
+     buttons, one notice line. Logical properties only. */
   .vx-auth {
     display: grid;
     gap: 20px;
     padding-block-end: 72px;
   }
-  /* under 900 px the panel runs edge to edge (the gutter is inside it) */
+  /* layout only: the ground, radius and shadow are the kit card's (.vx-panel);
+     inside the page gutter at every width (a rounded card never bleeds) */
   .vx-auth__panel {
     display: grid;
-    gap: 20px;
-    padding: 20px var(--vx-gutter) 24px;
-    margin-inline: calc(-1 * var(--vx-gutter));
-    background: var(--vx-surface-raised);
-    border-block-start: var(--vx-border-heavy);
+    gap: var(--vx-space-5);
+    padding: var(--vx-space-5) var(--vx-space-5) var(--vx-space-6);
   }
   .vx-auth__form {
     display: grid;
@@ -984,10 +982,7 @@
   @media (min-width: 56.25rem) {
     .vx-auth__panel {
       max-width: 30rem;
-      margin-inline: 0;
-      padding: 28px 32px 32px;
-      border: var(--vx-border-field);
-      border-block-start: var(--vx-border-heavy);
+      padding: var(--vx-space-7) var(--vx-space-8) var(--vx-space-8);
     }
   }
 
@@ -1110,6 +1105,22 @@
     background: var(--vx-surface-raised);
     border-radius: var(--vx-radius-card);
     box-shadow: var(--vx-shadow-card);
+  }
+  /* NEUTRAL TAG (the kit's, as the home's language chips): a fact, never an
+     alert; the agent page and /fonctionnement's settings table (« fixe »). No fill beyond the inset tint, ink text, not focusable, no pointer,
+     no lift (not a LIFT_TARGETS class). */
+  .vx-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: var(--vx-space-1) var(--vx-space-2);
+    border-radius: var(--vx-radius-row);
+    background: var(--vx-surface-inset);
+    color: var(--vx-on-surface);
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-text-data);
+    font-weight: var(--vx-weight-medium);
+    line-height: var(--vx-lh-ui);
+    cursor: default;
   }
   .vx-panel__head {
     display: flex;
@@ -3000,22 +3011,6 @@
     min-height: var(--vx-hit);
     align-content: center;
     line-height: var(--vx-lh-body-sm);
-  }
-  /* NEUTRAL TAG (the kit's, as the home's language chips): a fact, never an
-     alert. No fill beyond the inset tint, ink text, not focusable, no pointer,
-     no lift (not a LIFT_TARGETS class). */
-  .vx-tag {
-    display: inline-flex;
-    align-items: center;
-    padding: var(--vx-space-1) var(--vx-space-2);
-    border-radius: var(--vx-radius-row);
-    background: var(--vx-surface-inset);
-    color: var(--vx-on-surface);
-    font-family: var(--vx-font-mono);
-    font-size: var(--vx-text-data);
-    font-weight: var(--vx-weight-medium);
-    line-height: var(--vx-lh-ui);
-    cursor: default;
   }
   .vx-editor__status {
     margin: 0;
