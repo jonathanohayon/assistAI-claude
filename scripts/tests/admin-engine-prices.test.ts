@@ -565,7 +565,7 @@ function labelProblems(
   assert.deepEqual(
     rows.map((r) => [r.id, r.name]),
     [
-      ["openai-default", "OpenAI"],
+      ["openai-default", "OpenAI (par défaut)"],
       ["openai-2.1", "OpenAI 2.1"],
       ["gemini", "Gemini"],
       ["xai", "Grok"],
