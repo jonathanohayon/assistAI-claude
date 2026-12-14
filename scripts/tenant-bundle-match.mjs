@@ -83,6 +83,105 @@ export const ADMIN_ONLY_MARKERS = [
 // case, the whole literal: "marin" / 'marin' / `marin` — never loose in prose.
 // Applies to every scan that uses hits(): tenant, public and vox.
 export const SUPPLIER_VOICE_NAMES = [...new Set(Object.entries(SUPPLIER_VOICES).filter(([k]) => !k.startsWith("_")).flatMap(([, rows]) => rows.map((r) => r[0])))];
+// TEMPORARY, NAMED exemptions to the voice-name rule (VP 14/12: the
+// reception names PR stays a DISPLAY rename; the stored voice values become
+// slugs end to end in issue #666,
+// https://github.com/jonathanohayon/assistAI-claude/issues/666). PINNED: the
+// list can't grow (scripts/tests/tenant-bundle-match.test.ts counts it and
+// checks every entry). Two kinds:
+//   - "chunk": a minified JS chunk carries EXACTLY `literal` (the whole
+//     snippet, its context included, never a bare name); a voice-name hit
+//     strictly inside that snippet is not reported. Any other literal of the
+//     same name still is.
+//   - "payload": a supplier voice name / our catalogue id that travels in a
+//     page's server payload (RSC props). The scan does NOT read it as a
+//     match: in the page HTML the payload is a JSON-escaped string (\"marin\"),
+//     which the literal rule (an unescaped quote on each side) does not
+//     match, and a client navigation's RSC fetch is not scanned. Documented
+//     here so it is not forgotten; no `literal`, it exempts nothing.
+const ISSUE_666 = "issue #666 (slugs end to end): https://github.com/jonathanohayon/assistAI-claude/issues/666";
+export const VOICE_NAME_EXEMPTIONS = [
+  {
+    kind: "chunk",
+    source: "lib/voice/public.ts RECOMMENDED_VOICE_IDS (the samples' and the picker's recommended OpenAI voices)",
+    literal: '["marin","cedar","coral","ballad","sage","ash"]',
+    reason: "the stored OpenAI voice values the tenant dashboard compares against; a slug list replaces it",
+    issue: ISSUE_666,
+  },
+  {
+    kind: "chunk",
+    source: "components/bricks/voice/voice-client.ts CLIENT_DEFAULT_VOICE (version 1 profile; lib/voice/public.ts DEFAULT_VOICE_ID)",
+    literal: 'version:1,voiceId:"marin"',
+    reason: "the default voice profile's stored value (an OpenAI voice), sent back on save",
+    issue: ISSUE_666,
+  },
+  {
+    kind: "chunk",
+    source: "lib/outbound-agents/types.ts emptyAgentDraft (the new outbound agent's default)",
+    literal: 'agentName:"Sarah",voice:"marin"',
+    reason: "the outbound agent's stored default voice (an OpenAI voice), saved as is",
+    issue: ISSUE_666,
+  },
+  {
+    kind: "payload",
+    source: "the reception dashboard's props: the stored voice id (config voice.voiceId, the outbound agents' voice)",
+    reason: "the stored value is an OpenAI voice name until the slugs land",
+    issue: ISSUE_666,
+  },
+  {
+    kind: "payload",
+    source: "the vox pages' props: voiceChoice options' catalogue ids (app/vox-site/[locale]/compte/render.tsx:119 / :220)",
+    reason: "our ids (voice-1xx/2xx/3xx) name the engine family; the pickers' HTML carries the name slug only (scripts/tests/reception-voice-names.test.ts)",
+    issue: ISSUE_666,
+  },
+  {
+    kind: "payload",
+    source: "the vox pages' props: the stored voiceId in the voice profile",
+    reason: "an OpenAI account's stored value is the OpenAI voice name",
+    issue: ISSUE_666,
+  },
+  {
+    kind: "payload",
+    source: "lib/voice/samples.ts:54 sample URLs, OpenAI keyed by the voice name (/api/voice/samples/marin/…)",
+    reason: "exempt by source, not by a measured hit: a name inside a longer literal is not matched",
+    issue: ISSUE_666,
+  },
+];
+
+/**
+ * An exemption list's problems (empty = fine): each entry has a reason and
+ * names #666; a "chunk" entry's literal is a snippet WITH context (never a
+ * bare quoted name) that holds at least one supplier voice literal; a
+ * "payload" entry exempts nothing (no literal).
+ */
+export function exemptionProblems(list, names = SUPPLIER_VOICE_NAMES) {
+  const out = [];
+  const voiceLit = new RegExp(`(["'\`])(?:${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})\\1`);
+  for (const [i, e] of list.entries()) {
+    const at = `entry ${i} (${e.source ?? "?"})`;
+    if (!e.reason || !String(e.reason).trim()) out.push(`${at}: no reason`);
+    if (!/#666\b/.test(String(e.issue ?? ""))) out.push(`${at}: does not name #666`);
+    if (e.kind === "chunk") {
+      const lit = String(e.literal ?? "");
+      if (/^\s*(["'`])[^"'`]*\1\s*$/.test(lit) || /^[A-Za-z]+$/.test(lit)) out.push(`${at}: widened to a bare name (${lit})`);
+      else if (!voiceLit.test(lit)) out.push(`${at}: its literal holds no supplier voice name`);
+    } else if (e.kind === "payload") {
+      if ("literal" in e) out.push(`${at}: a payload entry exempts nothing (no literal)`);
+    } else out.push(`${at}: unknown kind ${e.kind}`);
+  }
+  return out;
+}
+
+/** Whether [index, index + length) sits inside an occurrence of an exempted chunk literal. */
+const exempted = (text, index, length) =>
+  VOICE_NAME_EXEMPTIONS.some((e) => {
+    if (e.kind !== "chunk") return false;
+    for (let p = text.indexOf(e.literal); p >= 0; p = text.indexOf(e.literal, p + 1)) {
+      if (p <= index && index + length <= p + e.literal.length) return true;
+    }
+    return false;
+  });
+
 // Supplier names that are the start of an ordinary word get a guard:
 // recharts ships "cartesian" in every chart chunk.
 export const SUPPLIER_GUARDS = { cartesia: "(?!n)" };
@@ -137,6 +236,7 @@ const VOICE_LITERAL = new RegExp(`(["'\`])(${SUPPLIER_VOICE_NAMES.map(escapeRe).
 export const hits = (text) => {
   const out = new Map();
   for (const m of text.matchAll(VOICE_LITERAL)) {
+    if (exempted(text, m.index, m[0].length)) continue;
     const ctx = text.slice(Math.max(0, m.index - 30), m.index + m[0].length + 30).replace(/\s+/g, " ");
     const key = `voice name ${m[0]}`;
     if (!out.has(key)) out.set(key, []);
