@@ -916,7 +916,8 @@ const PRICE_ON_SCREEN =
       rendered++;
     }
   }
-  // The vox EngineSelect as ADMIN (the admin route's options carry `cost`): the labels, null → « prix inconnu », the line.
+  // The vox EngineSelect is PRICE-FREE (VP's final scope: prices on three admin places only). The TENANT
+  // route never carries `cost` (#680 @ 40d5d019): no key → no price, no « prix inconnu », no line.
   const voxRender = (choice: typeof MOCK_ENGINE_CHOICE) =>
     unescape(
       renderToStaticMarkup(
@@ -932,36 +933,6 @@ const PRICE_ON_SCREEN =
         ),
       ),
     );
-  const costs = [PUBLISHED, null, FLOOR, STORED];
-  const adminChoice = {
-    ...MOCK_ENGINE_CHOICE,
-    options: MOCK_ENGINE_CHOICE.options.map((o, i) => ({
-      ...o,
-      cost: costs[i % costs.length],
-    })),
-  };
-  const adminVox = voxRender(adminChoice);
-  const voxOptionTexts = (html: string) =>
-    [...html.matchAll(/<option value="(o[^"]*)"[^>]*>([^<]*)<\/option>/g)].map(
-      (m) => ({ key: m[1]!, text: m[2]! }),
-    );
-  for (const { key, text: t } of voxOptionTexts(adminVox)) {
-    const o = adminChoice.options.find((x) => x.key === key)!;
-    assert.ok(
-      t.endsWith(` — ${engineCostLabel(o.cost, "fr")}`),
-      `admin vox option ${key}: ${t}`,
-    );
-  }
-  assert.ok(
-    voxOptionTexts(adminVox).some((o) => o.text.endsWith(" — prix inconnu")),
-    "admin + null → « prix inconnu »",
-  );
-  assert.match(
-    adminVox,
-    /data-prices-note/,
-    "admin: the line under the select",
-  );
-  // The TENANT render (no key): no price, no « prix inconnu », no line.
   const tenantVox = voxRender(MOCK_ENGINE_CHOICE);
   assert.ok(
     MOCK_ENGINE_CHOICE.options.every((o) => !("cost" in o)),
@@ -985,29 +956,21 @@ const PRICE_ON_SCREEN =
     ["a tenant render with a line"],
     "RED: a tenant render with a line",
   );
-  // The TENANT route (GET /api/vox/connectors/[id]/voice, #680 @ 3527cb1e): `cost` for an ADMIN session on its own
-  // account, absent for every other session. Same select, the response decides.
-  const tenantRoute = (adminSession: boolean) => ({
+  // Price-free by design: even options carrying `cost` (the admin-viewer route's shape) render no price.
+  const withKeys = voxRender({
     ...MOCK_ENGINE_CHOICE,
-    options: MOCK_ENGINE_CHOICE.options.map((o) =>
-      adminSession ? { ...o, cost: PUBLISHED } : { ...o },
-    ),
-  });
-  const ownAdmin = voxRender(tenantRoute(true));
-  assert.ok(
-    voxOptionTexts(ownAdmin).every((o) =>
-      o.text.endsWith(` — ${engineCostLabel(PUBLISHED, "fr")}`),
-    ),
-    "admin session on its own agent: every option shows its price",
-  );
-  assert.match(ownAdmin, /data-prices-note/);
-  const otherSession = voxRender(tenantRoute(false));
+    options: MOCK_ENGINE_CHOICE.options.map((o) => ({ ...o, cost: PUBLISHED })),
+  } as typeof MOCK_ENGINE_CHOICE);
   assert.deepEqual(
-    tenantProblems(otherSession),
+    tenantProblems(withKeys),
     [],
-    "any other session: nothing",
+    "the vox select never reads `cost`",
   );
-  assert.ok(voxOptionTexts(otherSession).every((o) => !o.text.includes(" — ")));
+  assert.doesNotMatch(
+    read("components/vox/EngineSelect.tsx"),
+    /admin-engine-cost|\.cost\b/,
+    "EngineSelect does not import the price formatter",
+  );
   // Presence control: every admin label trips the same detector.
   for (const l of LOCALES)
     for (const c of [STORED, PUBLISHED, FLOOR, null])

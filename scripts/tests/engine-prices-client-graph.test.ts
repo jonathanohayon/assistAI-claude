@@ -3,18 +3,17 @@
 // module, lib/admin-engine-cost.ts (no figure), called by the admin
 // dropdowns (app/admin/engine-override/*) and by the « Moteur vocal » select
 // (components/bricks/voice/VoiceAdminFields.tsx: a next/dynamic chunk the
-// tenant dashboard loads for ADMINS only), and by the vox EngineSelect,
-// SHARED with tenants: it shows a price only when the response carries
-// `cost` (the admin route; the tenant route never does). The module holds no
-// figure. The rate card is server-side; the reception select's costs loader
+// tenant dashboard loads for ADMINS only). The module holds no figure. The
+// vox EngineSelect (shared with tenants) is price-free and never reaches it.
+// The rate card is server-side; the reception select's costs loader
 // (reception-engine-costs.ts, the admin catalogue fetch) only in the admin chunk.
 // A static proof on the REAL import graph (no build), the walker of
 // voice-style-opened-graph.test.ts with type-only imports skipped and
 // dynamic imports followed:
 //   1. No CUSTOMER entry's client graph reaches engine-ui.ts,
 //      EngineChoiceRow.tsx or lib/finance/rates.ts; it reaches the label
-//      module ONLY through VoiceAdminFields or EngineSelect, and the costs
-//      loader ONLY through VoiceAdminFields (cut those → none).
+//      module and the costs loader ONLY through VoiceAdminFields (cut it →
+//      none); the vox EngineSelect reaches neither.
 //   2. PRESENCE controls: the uncut graph DOES reach the label module from
 //      a customer page (through that chunk: the walker follows); an admin
 //      page reaches engine-ui.ts; a planted import of the label module in a
@@ -120,9 +119,9 @@ for (const target of [ENGINE_UI, DROPDOWN, RATES]) {
 // The label module: only through the two callers; the costs loader: only through the admin chunk.
 const cut = new Map(edges);
 cut.set(ADMIN_CHUNK, []);
-cut.set(VOX_SELECT, (edges.get(VOX_SELECT) ?? []).filter((t) => t !== LABELS));
 const outsideChunk = customer.filter((e) => clientGraph(e, cut).has(LABELS)).map(rel);
-assert.deepEqual(outsideChunk, [], "a customer page reaches lib/admin-engine-cost.ts outside VoiceAdminFields / EngineSelect");
+assert.deepEqual(outsideChunk, [], "a customer page reaches lib/admin-engine-cost.ts outside the admin-only VoiceAdminFields chunk");
+assert.ok(!reach(VOX_SELECT).has(LABELS), "the vox EngineSelect (price-free) reaches the label module");
 const cutLoader = new Map(edges);
 cutLoader.set(ADMIN_CHUNK, []);
 assert.deepEqual(customer.filter((e) => clientGraph(e, cutLoader).has(COSTS_LOADER)).map(rel), [], "a customer page reaches the catalogue costs loader outside the admin chunk");
@@ -130,7 +129,7 @@ assert.deepEqual(customer.filter((e) => clientGraph(e, cutLoader).has(COSTS_LOAD
 // 2. Presence controls.
 const viaChunk = customer.filter((e) => clientGraph(e).has(LABELS)).map(rel);
 assert.ok(viaChunk.some((e) => e.startsWith("app/[locale]/dashboard/")), "the walker follows a tenant page into the admin chunk down to the label module");
-console.log(`  ✓ ${customer.length} customer entries: none reaches engine-ui.ts, EngineChoiceRow.tsx or lib/finance/rates.ts; ${viaChunk.length} reach lib/admin-engine-cost.ts ONLY via VoiceAdminFields / EngineSelect; the costs loader ONLY via the admin chunk`);
+console.log(`  ✓ ${customer.length} customer entries: none reaches engine-ui.ts, EngineChoiceRow.tsx or lib/finance/rates.ts; ${viaChunk.length} reach lib/admin-engine-cost.ts and the costs loader ONLY via the admin-only VoiceAdminFields chunk; EngineSelect reaches neither`);
 const adminUser = entries.filter((e) => rel(e).startsWith("app/admin/users/[userId]/") && clientGraph(e).has(ENGINE_UI)).map(rel);
 assert.ok(adminUser.length > 0, "an admin page's client graph reaches engine-ui.ts (EngineOverrideLine)");
 const planted = new Map(cut);

@@ -9,13 +9,15 @@
 /**
  * What an admin engine dropdown SHOWS as a per-minute cost, computed by the
  * SERVER: mirrors tamaraVlad's PerMinuteDisplay (lib/finance/rates.ts
- * perMinuteDisplay on branch feat/per-minute-estimates @ a513fdd8, not
- * merged as of 14/12), sent as `cost` by GET /api/admin/product-catalogue
- * (engineOptions[product].options[i].cost) and GET
+ * perMinuteDisplay, #680, branch feat/per-minute-estimates @ 40d5d019, not
+ * merged as of 14/12), sent as `cost` by the ADMIN endpoints only: GET
+ * /api/admin/product-catalogue (engineOptions[product].options[i].cost, also
+ * read by the reception « Moteur vocal » select) and GET
  * /api/admin/users/[userId]/engine (products[i].cost, byLanguage[j].cost).
- * The « Moteur vocal » select's endpoint gains `cost` in a PENDING change of
- * his (admin branch only; where the field lives: not known yet).
- * OPTIONAL everywhere: absent (main before his PR) or null → « prix inconnu ».
+ * Prices show on three admin places only (the reception select,
+ * EngineChoiceRow, the banner); the vox select is price-free.
+ * Key ABSENT (main before his PR, or a non-admin response) → nothing; null →
+ * « prix inconnu ».
  * A "stored" row may still carry the kind of the figure it overrides: the
  * label ignores it (stored always wins).
  */
