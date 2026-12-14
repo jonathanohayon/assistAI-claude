@@ -252,7 +252,7 @@ const HOSTING_LINE: Record<VoxLocale, string> = {
 };
 const HOSTING_SOURCE = "Vox.tech.hosting";
 const PLACE = /Pays-Bas|Netherlands|Europe|Amsterdam|France|Paris|États-Unis|United States|\bUSA?\b|Israël|Israel/i;
-const OUR_HOSTING = /nos serveurs|notre base de données|our servers|our database|hébergés? (?:en|aux?|à)\b|hosted in\b/i;
+const OUR_HOSTING = /nos serveurs|notre base de données|our servers|our database|hébergé(?:e|s|es)? (?:en|aux?|à)(?=\s)|hosted in\b/i;
 const hostingOffenders = (tree: unknown): string[] => {
   const out: string[] = [];
   for (const [k, v] of flat(tree)) {
@@ -315,8 +315,9 @@ const step6 = (l: VoxLocale, micTest: boolean): string => {
   const html = renderToStaticMarkup(
     h(AppRouterContext.Provider, { value: ROUTER }, h(VoxIntlProvider, { locale: l, messages: voxMessages(l) }, h(ToastProvider, null, h(StartGuide, { locale: l, firstN: 2, numbersOpen: false, sampleAgent: true, micTest })))),
   );
-  const items = [...html.matchAll(/<li[^>]*data-numbers="(?:open|closed)"[^>]*>([\s\S]*?)<\/li>/g)].map((m) => m[1].replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'").replace(/&nbsp;|\u00a0/g, " ").trim());
-  assert.equal(items.length, 1, `${l} micTest=${micTest}: Path 2 step 6 rendered once`);
+  const path2 = /data-start-path="2"[\s\S]*?<\/ol>/.exec(html)?.[0] ?? "";
+  const items = [...path2.matchAll(/<li[^>]*data-numbers="(?:open|closed)"[^>]*>([\s\S]*?)<\/li>/g)].map((m) => m[1].replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'").replace(/&nbsp;|\u00a0/g, " ").trim());
+  assert.equal(items.length, 1, `${l} micTest=${micTest}: Path 2 step 6 rendered once (in path 2's list)`);
   return items[0];
 };
 for (const l of VOX_LOCALES) {

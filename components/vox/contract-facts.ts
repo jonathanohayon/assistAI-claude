@@ -50,7 +50,7 @@ export const VOX_APOLOGY_LINES = WORKER_APOLOGY_LINES;
 
 /**
  * The holding line plays only when Tamara lends her voice (VP 14/12, M1): in
- * "lead" the worker skips it (src/holding-line.ts:39-43, holdingLineMode
+ * "lead" the worker skips it (src/holding-line.ts holdingLineMode
  * ("realtime") → "skip"; agent.ts:1870-1871). Published in the OpenAPI
  * document as x-tamara-hold-modes.
  */
