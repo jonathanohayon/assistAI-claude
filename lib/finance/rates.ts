@@ -267,6 +267,19 @@ export const PER_MINUTE_CODE_FIGURES: Readonly<Record<RealtimeProvider, Readonly
   },
 };
 
+/**
+ * #671 OpenAI GPT-Live (admin-only engine, not a RealtimeProvider): its
+ * published per-minute price. The backend model's tokens and tool charges are
+ * billed SEPARATELY (the admin label says « + modèle de fond à part »).
+ */
+export const GPT_LIVE_CODE_FIGURE: Readonly<PerMinuteCodeFigure> = {
+  usd: 0.05,
+  kind: "published",
+  source: "https://platform.openai.com/docs/models/gpt-live-1.1 (pricing: $0.05 / min active, $0.02 / min standby; backend model billed separately)",
+  readOn: "2026-12-14",
+  assumption: "",
+};
+
 export type PerMinuteDisplay =
   | { usdPerMinute: number; source: "stored" }
   | { usdPerMinute: number; source: "code"; kind: PerMinuteKind };

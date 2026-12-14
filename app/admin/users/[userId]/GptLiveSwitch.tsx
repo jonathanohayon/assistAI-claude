@@ -1,0 +1,113 @@
+"use client";
+
+// #671 ADMIN-ONLY: the account's GPT-Live switch, in the engine panel of the
+// tenant banner (EngineOverridePanel). Never imported by a tenant page.
+//   - Its state is the SERVER's (GET /api/admin/users/[id]/engine `gptLive`):
+//     after a save the panel re-reads it (onSaved); a click never sets it.
+//   - ON = PUT /api/admin/configs/[id] { realtimeProvider: "openai_live" },
+//     OFF = { realtimeProvider: "openai" } (stores NULL, as before). Alone in
+//     the body (next to voiceConfig it is a 400 conflict).
+//   - Not servable (no reception, or a Hebrew account) → disabled, the reason
+//     as text beside it. A refused save → the server's reason near the
+//     switch; the state stays the server's (nothing to roll back).
+//   - The VP line under it, always visible; the price from the server's
+//     `cost` (the shared formatter), never a typed figure.
+
+import { useState, useTransition } from "react";
+
+import { engineCostLabel, type GptLiveBanner } from "@/app/admin/engine-override/engine-ui";
+import { GPT_LIVE_ADMIN_LINE, GPT_LIVE_ANCHOR, GPT_LIVE_COPY } from "@/lib/gpt-live-copy";
+
+type SaveError = keyof Omit<typeof GPT_LIVE_COPY.saveError, "generic"> | { status: number };
+
+/** The readable line for a refused save. */
+export function gptLiveSaveErrorLine(e: SaveError): string {
+  if (typeof e === "object") return GPT_LIVE_COPY.saveError.generic(e.status);
+  return GPT_LIVE_COPY.saveError[e];
+}
+
+/** PUT the switch; the readable error, or null when saved. */
+export async function saveGptLive(fetchFn: typeof fetch, userId: string, on: boolean): Promise<string | null> {
+  let res: Response;
+  try {
+    res = await fetchFn(`/api/admin/configs/${encodeURIComponent(userId)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ realtimeProvider: on ? "openai_live" : "openai" }),
+    });
+  } catch {
+    return gptLiveSaveErrorLine("network");
+  }
+  if (res.ok) return null;
+  const json = (await res.json().catch(() => null)) as { error?: unknown } | null;
+  const code = json?.error;
+  if (code === "engine_language_unsupported" || code === "voice_config_conflict") return gptLiveSaveErrorLine(code);
+  return gptLiveSaveErrorLine({ status: res.status });
+}
+
+export function GptLiveSwitch({
+  userId,
+  state,
+  onSaved,
+  fetchFn,
+  initialError = null,
+}: {
+  userId: string;
+  state: GptLiveBanner;
+  onSaved?: () => void;
+  fetchFn?: typeof fetch;
+  /** Tests / captures: start with this error shown. */
+  initialError?: string | null;
+}) {
+  const [error, setError] = useState<string | null>(initialError);
+  const [isPending, startTransition] = useTransition();
+  const disabled = isPending || (!state.servable && !state.on);
+  const price = engineCostLabel(state.cost, "fr", "compact");
+  const reasonId = `${GPT_LIVE_ANCHOR}-reason`;
+
+  const toggle = () => {
+    setError(null);
+    startTransition(async () => {
+      const e = await saveGptLive(fetchFn ?? fetch, userId, !state.on);
+      if (e) setError(e);
+      else onSaved?.();
+    });
+  };
+
+  return (
+    <div id={GPT_LIVE_ANCHOR} data-gpt-live className="mt-2 rounded-xl bg-white/70 px-3 py-2">
+      <label className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <input
+          type="checkbox"
+          role="switch"
+          aria-checked={state.on}
+          checked={state.on}
+          disabled={disabled}
+          aria-describedby={!state.servable && state.reason ? reasonId : undefined}
+          onChange={toggle}
+          data-gpt-live-switch
+          className="h-4 w-4 shrink-0"
+        />
+        <span className="min-w-0 font-medium">{GPT_LIVE_COPY.switchLabel}</span>
+        {price !== null && (
+          <span data-gpt-live-price className="min-w-0 text-[#475569]">
+            · {price} {GPT_LIVE_COPY.priceSuffix}
+          </span>
+        )}
+      </label>
+      {!state.servable && state.reason && (
+        <p id={reasonId} data-gpt-live-reason className="mt-1 font-semibold text-[#b45309]">
+          {GPT_LIVE_COPY.notServable[state.reason]}
+        </p>
+      )}
+      <p data-gpt-live-line className="mt-1 text-xs text-[#475569]">
+        {GPT_LIVE_ADMIN_LINE.fr}
+      </p>
+      {error && (
+        <p role="alert" data-gpt-live-error className="mt-1 font-semibold text-[#b91c1c]">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}

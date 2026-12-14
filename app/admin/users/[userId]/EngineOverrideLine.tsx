@@ -11,7 +11,7 @@
 // Never imported by a tenant page.
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 
 import { EngineChoiceRow } from "@/app/admin/engine-override/EngineChoiceRow";
 import {
@@ -35,6 +35,10 @@ import {
   type ResolvedRow,
 } from "@/app/admin/engine-override/engine-ui";
 import type { ProductNames } from "@/lib/product-values";
+
+import { GPT_LIVE_ANCHOR } from "@/lib/gpt-live-copy";
+
+import { GptLiveSwitch } from "./GptLiveSwitch";
 
 export type EngineLineData = {
   engine: BannerEngineData;
@@ -164,8 +168,16 @@ export function EngineOverridePanel({
     });
   };
 
+  // #671: the reception block's pointer links to #gpt-live: open the panel and bring the switch into view.
+  const panelRef = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (window.location.hash !== `#${GPT_LIVE_ANCHOR}` || !panelRef.current) return;
+    panelRef.current.open = true;
+    document.getElementById(GPT_LIVE_ANCHOR)?.scrollIntoView({ block: "center" });
+  }, []);
+
   return (
-    <details open={defaultOpen} className="w-full border-t border-[#fde68a] pt-2">
+    <details ref={panelRef} open={defaultOpen} className="w-full border-t border-[#fde68a] pt-2">
       <summary className="cursor-pointer select-none font-medium">Moteur vocal par produit (admin)</summary>
       <ul className="mt-2 space-y-1">
         {products.length === 0 && <li>Aucun produit souscrit.</li>}
@@ -173,6 +185,8 @@ export function EngineOverridePanel({
           <ProductLine key={p.product} p={p} receptionOptions={data.options.reception} names={names} />
         ))}
       </ul>
+      {/* #671: GPT-Live, the account's own reception (absent on an older server). */}
+      {data.engine.gptLive && <GptLiveSwitch userId={userId} state={data.engine.gptLive} onSaved={onSaved} fetchFn={fetchFn} />}
       <p className="mt-1">
         Réception : le moteur imposé pour ce client est le réglage existant,{" "}
         <Link href={`/admin/users/${userId}/my-agent?tile=voice`} className="underline">

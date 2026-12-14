@@ -1,6 +1,7 @@
 // Route-side glue for storing `voice` (V5). Pure: builds the column updates;
 // the routes do the I/O. See lib/voice/store.ts for the rules.
 
+import { GPT_LIVE, isGptLiveStored } from "@/lib/gpt-live";
 import type { InboundVoiceColumns, OutboundVoiceColumns } from "@/lib/voice/adapters";
 import {
   conflictingFields,
@@ -81,13 +82,23 @@ export function inboundVoiceConfigUpdates(
   // default marker, served as the latest offered model. Otherwise (no model in
   // the patch, or another engine picked) the stored column is kept, as before.
   const unpin = to === "openai" && patchClearsModel(body.voiceConfig);
-  const cols = inboundColumnsFromVoice(voice, unpin ? LEGACY_DEFAULT_OPENAI_MODEL : row.model);
+  const built = inboundColumnsFromVoice(voice, unpin ? LEGACY_DEFAULT_OPENAI_MODEL : row.model);
+  // #671: the voice layer reads a GPT-Live account as OpenAI, so its image
+  // would write "openai" back. A save that does not pick an engine (every
+  // tenant save; an admin's style / voice / model edit) keeps GPT-Live; an
+  // admin who picks an engine in this save leaves it.
+  const cols = isGptLiveStored(row.realtimeProvider) && !patchSetsEngine(body.voiceConfig) ? { ...built, realtimeProvider: GPT_LIVE } : built;
   if (!allowedVoices(cols.model).includes(cols.voice)) {
     return { error: { status: 400, body: { error: "invalid_voice_config", fields: ["voice.voiceId: not supported by this model"] } } };
   }
   const v2 = overStoredV2(row.voiceConfig, "inbound_write", voice, storedVoiceRow("agent_config", row));
   if (v2) return v2;
   return { updates: { ...cols, voiceConfig: voice }, voice };
+}
+
+/** Does a voiceConfig patch explicitly carry `engine` (an admin's engine pick)? */
+function patchSetsEngine(patch: unknown): boolean {
+  return !!patch && typeof patch === "object" && Object.prototype.hasOwnProperty.call(patch, "engine");
 }
 
 /** Does a voiceConfig patch explicitly carry `advanced.model: null` (OpenAI's default)? */

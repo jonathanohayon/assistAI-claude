@@ -13,6 +13,7 @@
 
 import { ADMIN_ENGINE_OPTIONS, type AdminEngineOptionId, type RealtimeProvider } from "@/lib/realtime-provider";
 import type { EngineCost } from "@/lib/admin-engine-cost";
+import type { GptLiveBanner } from "@/lib/gpt-live-copy";
 
 export const RECEPTION_COSTS_URL = "/api/admin/product-catalogue";
 
@@ -53,6 +54,30 @@ export async function loadReceptionEngineCosts(fetchFn: typeof fetch = fetch): P
     const res = await fetchFn(RECEPTION_COSTS_URL, { cache: "no-store" });
     if (!res.ok) return null;
     return receptionEngineCosts(await res.json());
+  } catch {
+    return null;
+  }
+}
+
+// ── #671 GPT-Live (admin-only): the viewed account's state + its price ──────
+
+/** The account's GPT-Live state from GET /api/admin/users/[id]/engine, or null (not usable). */
+export function receptionGptLive(body: unknown): GptLiveBanner | null {
+  const g = (body as { gptLive?: unknown } | null)?.gptLive;
+  if (!g || typeof g !== "object") return null;
+  const x = g as { on?: unknown; servable?: unknown; reason?: unknown; cost?: unknown };
+  if (typeof x.on !== "boolean" || typeof x.servable !== "boolean") return null;
+  const reason = x.reason === "language" || x.reason === "no_reception" ? x.reason : undefined;
+  return { on: x.on, servable: x.servable, ...(reason ? { reason } : {}), cost: (x.cost ?? null) as GptLiveBanner["cost"] };
+}
+
+/** The admin fetch for the viewed account; null on any failure or without an account. Never throws. */
+export async function loadReceptionGptLive(userId: string | null, fetchFn: typeof fetch = fetch): Promise<GptLiveBanner | null> {
+  if (!userId) return null;
+  try {
+    const res = await fetchFn(`/api/admin/users/${encodeURIComponent(userId)}/engine`, { cache: "no-store" });
+    if (!res.ok) return null;
+    return receptionGptLive(await res.json());
   } catch {
     return null;
   }

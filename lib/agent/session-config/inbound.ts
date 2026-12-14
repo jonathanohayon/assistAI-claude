@@ -2,6 +2,7 @@
 // legacy route and the single session-config route run the SAME code: the
 // legacy response stays byte-identical. SERVER-ONLY.
 
+import { gptLiveServeDecision, onGptLive } from "@/lib/gpt-live";
 import { NextRequest, NextResponse } from "next/server";
 
 import { requireInternalSecret } from "@/lib/api/auth-guards";
@@ -618,6 +619,17 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     ...(route.kind === "connector" ? { storedRow: storedVoiceRow("connector", null, { id: route.connectorId, userId: tenant.user.id }) } : {}),
     callLanguage: { primary: callLanguage.language, spoken: callSpoken },
   });
+  // #671 GPT-Live (admin-only, the account's own reception only): the payload
+  // above is an OpenAI account's; only `realtimeProvider` becomes
+  // "openai_live", when lib/gpt-live.ts says so (stored, no connector / mic
+  // test, OpenAI served, fr / en). Every other account: this is `engine` as is.
+  const liveDecision = gptLiveServeDecision({
+    stored: tenant.config.realtimeProvider,
+    route: route.kind === "connector" ? "connector" : "account",
+    micTest: !!testVoice,
+    servedEngine: engine.realtimeProvider,
+    language: callLanguage.language,
+  });
 
   return NextResponse.json({
     ...runtime,
@@ -633,7 +645,7 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     // when the marker's profile was applied; every other payload: absent.
     ...(testVoice ? { voiceTestVoice: testVoice.v2 } : {}),
     // The language of the agent wins over an admin languageHint (withCallLanguageHint).
-    ...withCallLanguageHint(engine, callLanguage),
+    ...onGptLive(withCallLanguageHint(engine, callLanguage), liveDecision),
     // Call transfer target ('' = none): the worker registers transfer_call only if set.
     transferNumber: tenant.config.transferNumber ?? "",
     // Greeting the worker speaks verbatim, AI disclosure included — the SAME

@@ -29,6 +29,14 @@
 //       { language, connectorIds? }    a LIVE connector's admin-pinned engine
 //                                      can't speak (`connectorIds` only for an
 //                                      admin viewer, as the engine name).
+//   409 engine_language_unsupported    #671 GPT-Live (realtimeProvider "openai_live"):
+//       { language, engine:            an admin save that SETS it on an account whose
+//         "openai_live", model }       language it can't speak (fr / en only), or an
+//                                      ADMIN save that changes a GPT-Live account's
+//                                      language to one it can't speak. A tenant's
+//                                      language change is not refused (the tenant
+//                                      never sees GPT-Live): its calls fall back to
+//                                      OpenAI at call time (lib/gpt-live.ts).
 // Only a CHANGE is checked: an unchanged re-send passes (even on a state
 // stored before this rule; the call-time fallback covers it), an omitted
 // field keeps its stored value. languageLock carries no language of its own
@@ -40,6 +48,8 @@ import { runningModelOf, speaksOn } from "@/lib/engine-language-guard";
 import { getEngineLanguages } from "@/lib/engine-languages-storage";
 import { decideInboundEngine, NO_ENGINE_ALERT, type DecideDeps } from "@/lib/engine-override-load";
 import { effectiveRealtimeProvider, type RealtimeProvider } from "@/lib/realtime-provider";
+import { GPT_LIVE, gptLiveSpeaks, isGptLiveStored } from "@/lib/gpt-live";
+import { DEFAULT_GPT_LIVE_MODEL } from "tamara-voice/catalogue";
 import { isDefaultOpenaiModel, servedModelOn, servedOpenaiModel } from "@/lib/openai-latest-model";
 import type { Voice } from "@/lib/voice/contract";
 
@@ -116,6 +126,11 @@ export async function engineLanguageSaveRefusal(
   if (mismatch) return mismatch;
   const language = langOf(after.primaryLanguage);
   const languageChanged = language !== langOf(before.primaryLanguage);
+  // #671: GPT-Live is read as OpenAI by the decision below; its own languages are checked here.
+  const liveSet = isGptLiveStored(after.realtimeProvider) && !isGptLiveStored(before.realtimeProvider);
+  if (isGptLiveStored(after.realtimeProvider) && !gptLiveSpeaks(language) && (liveSet || (languageChanged && isAdmin))) {
+    return { status: 409, body: { error: "engine_language_unsupported", language, engine: GPT_LIVE, model: DEFAULT_GPT_LIVE_MODEL } };
+  }
   const engineChanged =
     effectiveRealtimeProvider(before.realtimeProvider) !== effectiveRealtimeProvider(after.realtimeProvider) ||
     (before.model ?? "").trim() !== (after.model ?? "").trim();
