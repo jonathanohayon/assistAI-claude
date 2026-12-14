@@ -88,6 +88,12 @@
 //     solid cards' titles >= 4.5:1 on their card (numbers forced blue RED).
 //     Every <img> / <picture> / photo frame on the home holds a loaded image
 //     once scrolled into view (a planted empty frame RED).
+// (h) the vox WIZARD on the kit (PR 3), at 1280, its writes routed in-page:
+//     each label and its « i » on one line; every page-level panel has the kit
+//     card's computed radius / shadow; step 3's number list (5 LTR rows, « Voir
+//     d'autres numéros », the token unchanged, purchase_failed = number_taken's
+//     sentence) when numbers are open, else the closed sentence + a NOT RUN line.
+//     Presence: planted stylesheet rules (2 frames) are each RED. (h') captures.
 // Captures (only with --captures; task C adds the wizard's sample-agent
 // button and the editor's sample marker): the landing at 390 fr + he, hero and
 // scrolled; the he 390 + 320 footer; the wizard at 390 fr with the address
@@ -579,6 +585,97 @@ async function focusByKeyboard(page: Page, target: Locator, what: string): Promi
   const ok = await isVisible();
   assert.ok(ok, `${what}: keyboard focus (:focus-visible) for the capture`);
   await target.evaluate((e) => e.scrollIntoView({ block: "center" }));
+}
+
+// ── (h) The wizard on the kit (direction C, PR 3) ─────────────────────────
+/** The vox copy of a locale, read from the messages (never typed here). */
+type VoxWizardCopy = { number: { off: string; another: string; claim: Record<string, string> } };
+const voxWizardCopy = (l: Locale): VoxWizardCopy =>
+  (JSON.parse(readFileSync(path.join(__dirname, "..", "..", "..", "messages", "vox", `${l}.json`), "utf8")) as { Vox: { account: { wizard: VoxWizardCopy } } }).Vox.account.wizard;
+/** Reserved mock numbers (the fixtures guard's +33 1 99 00 range), built at run time: never a real line. */
+const MOCK_OFFERS = [0, 1].map((p) => Array.from({ length: 5 }, (_, k) => `+3319900${String(100 + p * 10 + k).padStart(4, "0")}`));
+const MOCK_TOKENS = ["mock-offer-A.c2ln_-~", "mock-offer-B.b3RoZXI="];
+const MOCK_CONNECTOR_ID = "11111111-1111-4111-8111-111111111111";
+type WizardRoutes = { proposals: string[]; claims: { e164: unknown; offerToken: unknown }[] };
+/**
+ * Routes the wizard's writes IN-PAGE (no DB write, no provider): the create
+ * (a mock agent + a mock secret), propose (five reserved numbers + token A,
+ * then five others + token B) and claim (502 purchase_failed, its body kept).
+ */
+async function routeWizard(page: Page): Promise<WizardRoutes> {
+  const seen: WizardRoutes = { proposals: [], claims: [] };
+  await page.route("**/api/dashboard/connectors**", async (route) => {
+    const req = route.request();
+    const p = new URL(req.url()).pathname;
+    const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    if (p === "/api/dashboard/connectors" && req.method() === "POST")
+      return json(201, { connector: { id: MOCK_CONNECTOR_ID, name: "agent-mock", mode: "lead", numberLabel: null }, generatedSecret: "whsec_mock_browser_only", page: {} });
+    if (p === "/api/dashboard/connectors/numbers/propose") {
+      const i = seen.proposals.push(req.url()) - 1;
+      const list = MOCK_OFFERS[i] ?? [];
+      return json(200, { numbers: list.map((e164) => ({ e164 })), number: list[0] ? { e164: list[0] } : null, offerToken: list.length ? MOCK_TOKENS[i] : null });
+    }
+    if (p === "/api/dashboard/connectors/numbers/claim") {
+      const b = JSON.parse(req.postData() ?? "{}") as { e164?: unknown; offerToken?: unknown };
+      seen.claims.push({ e164: b.e164, offerToken: b.offerToken });
+      return json(502, { error: "purchase_failed" });
+    }
+    return route.continue();
+  });
+  return seen;
+}
+/** Step 1 filled → the create (routed) → the secret → step 2 → step 3. */
+async function wizardTo(page: Page, step: "test" | "number", what: string): Promise<void> {
+  await page.locator('input[id$="-name"]').fill("agent-mock");
+  await page.locator('input[type="url"][id$="-url"]').fill("https://agent.example.com/vox");
+  await page.locator('[data-next="details"]').click();
+  await waitUntil(`${what}: the routed create shows the secret`, () => page.locator("[data-created]").count().then((n) => n === 1));
+  await page.locator('[data-next="details"]').click();
+  await waitUntil(`${what}: step 2`, () => page.locator('.vx-wizard[data-step="test"]').count().then((n) => n === 1));
+  if (step === "test") return;
+  await page.locator('[data-next="test"]').click();
+  await waitUntil(`${what}: step 3`, () => page.locator('.vx-wizard[data-step="number"]').count().then((n) => n === 1));
+}
+/** A label and its « i »: the label's lines, and the label's / the « i »'s vertical middles. */
+async function labelTipRow(page: Page, topic: string): Promise<{ lines: number; labelMid: number; tipMid: number; labelTop: number; tipTop: number } | null> {
+  return page.evaluate((t) => {
+    const btn = document.querySelector(`[data-infotip-button="${t}"]`);
+    const text = btn?.closest(".vx-labeltip")?.querySelector(".vx-labeltip__text");
+    if (!btn || !text) return null;
+    const r = document.createRange();
+    r.selectNodeContents(text);
+    const lines = new Set([...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top))).size;
+    const lb = r.getBoundingClientRect();
+    const bb = btn.getBoundingClientRect();
+    return { lines, labelMid: (lb.top + lb.bottom) / 2, tipMid: (bb.top + bb.bottom) / 2, labelTop: lb.top, tipTop: bb.top };
+  }, topic);
+}
+/** Every page-level panel of the wizard, visible ones only: its computed radius / shadow, and the kit card's (a probe .vx-panel outside the wizard). */
+async function wizardPanels(page: Page): Promise<{ kit: { radius: string; shadow: string; token: string }; panels: { what: string; radius: string; shadow: string }[] }> {
+  return page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement("section"));
+    probe.className = "vx-panel";
+    const pc = getComputedStyle(probe);
+    const kit = { radius: pc.borderRadius, shadow: pc.boxShadow, token: getComputedStyle(document.documentElement).getPropertyValue("--vx-radius-card").trim() };
+    probe.remove();
+    const panels = [...document.querySelectorAll<HTMLElement>(".vx-wizard .vx-panel")]
+      .filter((e) => e.getClientRects().length > 0)
+      .map((e) => {
+        const cs = getComputedStyle(e);
+        return { what: e.getAttribute("data-contract-card") ?? e.getAttribute("data-claimed") ?? e.className, radius: cs.borderRadius, shadow: cs.boxShadow };
+      });
+    return { kit, panels };
+  });
+}
+/** The number rows drawn and visible: their numbers (the radios' values) and whether each number is LTR. */
+async function numberRows(page: Page): Promise<{ values: string[]; ltr: boolean }> {
+  return page.evaluate(() => {
+    const rows = [...document.querySelectorAll<HTMLElement>("[data-number-row]")].filter((e) => e.getClientRects().length > 0);
+    return {
+      values: rows.map((r) => r.querySelector<HTMLInputElement>('input[type="radio"]')?.value ?? ""),
+      ltr: rows.every((r) => getComputedStyle(r.querySelector(".vx-numbers__num")!).direction === "ltr"),
+    };
+  });
 }
 
 void runSuite(async () => {
@@ -1452,6 +1549,130 @@ void runSuite(async () => {
     await context.close();
   }
   timing("vox wizard « i »");
+
+  // ── (h) The wizard on the kit (direction C, PR 3), at 1280 ─────────────────
+  // ACCOUNTS.vox[0] (no agent: the wizard is open). The create, propose and claim are routed IN-PAGE
+  // (routeWizard: a mock agent, reserved mock numbers, a 502 purchase_failed): no DB write, no provider.
+  //   1. step 1: each label and its « i » (address, role) on ONE line: the label's text is one line and the
+  //      « i »'s middle is within 2 px of the label's (the « i » is a 28 px target, taller than the text,
+  //      so the middles are compared, not the tops). Presence: a planted rule dropping the « i » under its
+  //      label (display:block, a stylesheet rule, 2 frames) is RED on the same sensor.
+  //   2. every visible page-level panel (the step's panel + the two contract cards) has the kit card's
+  //      computed radius and shadow (a probe .vx-panel outside the wizard) and that radius is --vx-radius-card.
+  //      Presence: a planted display:none on one contract card drops the count; a planted radius 0 on the
+  //      other is RED.
+  //   3. step 3: when the server opened numbers for this session, five rows (LTR), « Voir d'autres
+  //      numéros » swaps them (the second propose excludes the five shown), a pick + « Prendre ce numéro »
+  //      sends the routed token B unchanged, and the routed purchase_failed shows number_taken's sentence
+  //      with the claimed number gone from the list. Presence: a planted display:none on one row is RED
+  //      on the row sensor. Under prod's switches (CONNECTOR_NUMBERS=admin, a CUSTOMER here) numbers are
+  //      closed: the closed sentence is asserted instead and the list checks are reported as NOT RUN
+  //      (a loud line, never a silent pass).
+  {
+    const { context, page } = await newSession("fr", 1280);
+    const copy = voxWizardCopy("fr");
+    await signInVox(page, "fr", ACCOUNTS.vox[0], VOX);
+    await networkQuiet(page, "vox 1280 « Mes agents »", 500, 20_000);
+    const seen = await routeWizard(page);
+    await load(page, `${VOX}/fr/compte/agents/nouveau`, "vox wizard 1280");
+    // 1. label + « i » on one line.
+    for (const topic of ["address", "role"]) {
+      const row = await labelTipRow(page, topic);
+      assert.ok(row, `vox wizard 1280: the ${topic} label and its « i » in one .vx-labeltip row`);
+      assert.equal(row.lines, 1, `vox wizard 1280: the ${topic} label on ONE line (${JSON.stringify(row)})`);
+      assert.ok(Math.abs(row.labelMid - row.tipMid) <= 2, `vox wizard 1280: the ${topic} « i » on its label's line (middles ${row.labelMid.toFixed(1)} / ${row.tipMid.toFixed(1)})`);
+      ok(`vox wizard 1280: ${topic} label + « i » on one line (middles ${row.labelMid.toFixed(1)} / ${row.tipMid.toFixed(1)}, tops ${row.labelTop.toFixed(1)} / ${row.tipTop.toFixed(1)})`);
+    }
+    await plantRule(page, "planted-tip-drop", ".vx-labeltip { display: block !important; } .vx-labeltip .vx-infotip { display: block !important; margin: 0 !important; }");
+    const dropped = await labelTipRow(page, "address");
+    assert.ok(dropped && Math.abs(dropped.labelMid - dropped.tipMid) > 2, `presence: a planted « i » under its label must be RED (${JSON.stringify(dropped)})`);
+    ok(`presence: a planted « i » dropped under its label → RED (middles ${dropped.labelMid.toFixed(1)} / ${dropped.tipMid.toFixed(1)})`);
+    await unplant(page, "planted-tip-drop");
+    // 2. panels = the kit card.
+    const kitOk = (p: { radius: string; shadow: string }, kit: { radius: string; shadow: string }) => p.radius === kit.radius && p.shadow === kit.shadow;
+    const step1 = await wizardPanels(page);
+    assert.equal(step1.kit.radius, step1.kit.token, `the kit card's radius is --vx-radius-card (${step1.kit.radius} vs ${step1.kit.token})`);
+    assert.equal(step1.panels.length, 3, `vox wizard 1280 step 1: the panel + two contract cards (${JSON.stringify(step1.panels)})`);
+    for (const p of step1.panels) assert.ok(kitOk(p, step1.kit), `vox wizard 1280: ${p.what} has the kit card's radius / shadow (${p.radius} / ${p.shadow} vs ${step1.kit.radius} / ${step1.kit.shadow})`);
+    ok(`vox wizard 1280 step 1: 3 panels, each radius ${step1.kit.radius} + the kit card's shadow`);
+    await plantRule(page, "planted-card-gone", '[data-contract-card="sends"] { display: none !important; }');
+    assert.equal((await wizardPanels(page)).panels.length, 2, "presence: a planted display:none on a contract card drops the panel count");
+    await unplant(page, "planted-card-gone");
+    await plantRule(page, "planted-card-square", '.vx-wizard [data-contract-card="replies"] { border-radius: 0 !important; }');
+    const squared = await wizardPanels(page);
+    assert.ok(squared.panels.some((p) => !kitOk(p, squared.kit)), "presence: a planted square contract card must be RED");
+    await unplant(page, "planted-card-square");
+    ok("presence: a hidden contract card drops the count; a planted square card → RED");
+    // 3. the number step.
+    await wizardTo(page, "number", "vox wizard 1280");
+    const step3 = await wizardPanels(page);
+    for (const p of step3.panels) assert.ok(kitOk(p, step3.kit), `vox wizard 1280 step 3: ${p.what} has the kit card's radius / shadow`);
+    if ((await page.locator('[data-numbers="off"]').count()) === 1) {
+      const line = (await page.locator('[data-numbers="off"]').innerText()).trim();
+      assert.equal(line, copy.number.off, "numbers closed: the closed sentence");
+      assert.equal(await page.locator("[data-number-row], [data-another], [data-claim]").count(), 0, "numbers closed: no list, no control");
+      assert.equal(seen.proposals.length, 0, "numbers closed: no propose request");
+      ok("vox wizard 1280 step 3: numbers closed for this session → the closed sentence, no list, no request");
+      console.log("NOT RUN: (h) 3 the number list (5 rows, « Voir d'autres », token, purchase_failed): numbers are closed for this CUSTOMER session (CONNECTOR_NUMBERS=admin); they run when the server opens numbers (CONNECTOR_NUMBERS=dry)");
+    } else {
+      await waitUntil("vox wizard 1280: five routed numbers", () => numberRows(page).then((r) => r.values.length === 5));
+      const first = await numberRows(page);
+      assert.deepEqual(first.values, MOCK_OFFERS[0], "the five routed numbers, in the API's order");
+      assert.ok(first.ltr, "every number LTR");
+      await plantRule(page, "planted-row-gone", "[data-number-row]:nth-child(5) { display: none !important; }");
+      assert.equal((await numberRows(page)).values.length, 4, "presence: a planted display:none on a row is RED on the row sensor");
+      await unplant(page, "planted-row-gone");
+      await page.locator("[data-another]").click();
+      await waitUntil("vox wizard 1280: « Voir d'autres numéros » swaps the rows", () => numberRows(page).then((r) => r.values[0] === MOCK_OFFERS[1][0]));
+      assert.deepEqual((await numberRows(page)).values, MOCK_OFFERS[1], "the next offer's five rows");
+      assert.equal(new URL(seen.proposals[1]).searchParams.get("exclude"), MOCK_OFFERS[0].join(","), "the second propose excludes the five shown");
+      ok("vox wizard 1280 step 3: five LTR rows; « Voir d'autres numéros » swaps them (the shown ones excluded); presence: a hidden row → RED");
+      const pick = MOCK_OFFERS[1][2];
+      await page.locator(`[data-number-row="${pick}"] input[type="radio"]`).check();
+      await page.locator("[data-claim]").click();
+      await waitUntil("vox wizard 1280: the routed purchase_failed", () => page.locator('[data-claim-error="purchase_failed"]').count().then((n) => n === 1));
+      assert.deepEqual(seen.claims, [{ e164: pick, offerToken: MOCK_TOKENS[1] }], "the claim: the picked number + the offer token, unchanged");
+      const said = (await page.locator('[data-claim-error="purchase_failed"]').innerText()).trim();
+      assert.equal(said, copy.number.claim.number_taken, `purchase_failed shows number_taken's sentence, got « ${said} »`);
+      const left = await numberRows(page);
+      assert.deepEqual(left.values, MOCK_OFFERS[1].filter((e) => e !== pick), "the failed number is gone from the list (as a taken one)");
+      ok("vox wizard 1280 step 3: the claim carries token B unchanged; purchase_failed → number_taken's sentence, the number dropped");
+    }
+    await context.close();
+  }
+  timing("vox wizard on the kit (1280)");
+
+  // ── (h') the wizard's captures: ONLY with --captures (never in a ceiling run) ─────
+  // fr + en × 390 + 1280: step 1 (top, then the contract cards), step 2, step 3 (the list, or the closed
+  // sentence), and, when the list is there, the purchase_failed state. The writes routed as in (h).
+  if (process.env.BROWSER_CAPTURES_DIR) {
+    for (const l of ["fr", "en"] as Locale[])
+      for (const w of [390, 1280] as Width[]) {
+        const { context, page } = await newSession(l, w);
+        await signInVox(page, l, ACCOUNTS.vox[0], VOX);
+        await networkQuiet(page, `vox ${l} ${w} « Mes agents »`, 500, 20_000);
+        await routeWizard(page);
+        await load(page, `${VOX}/${l}/compte/agents/nouveau`, `vox wizard ${l} ${w}`);
+        await captureForReview(page, `vp${w}-${l}-vox-wizard-step1`, { fullPage: true });
+        await page.evaluate(() => document.querySelector("[data-wizard-contract]")?.scrollIntoView({ block: "center", behavior: "instant" }));
+        await captureForReview(page, `vp${w}-${l}-vox-wizard-step1-contract`);
+        await wizardTo(page, "test", `vox wizard ${l} ${w}`);
+        await captureForReview(page, `vp${w}-${l}-vox-wizard-step2`, { fullPage: true });
+        await page.locator('[data-next="test"]').click();
+        await waitUntil(`vox wizard ${l} ${w}: step 3`, () => page.locator('.vx-wizard[data-step="number"]').count().then((n) => n === 1));
+        await networkQuiet(page, `vox wizard ${l} ${w} step 3`, 500, 20_000);
+        await captureForReview(page, `vp${w}-${l}-vox-wizard-step3`, { fullPage: true });
+        if ((await page.locator("[data-number-row]").count()) > 0) {
+          await page.locator("[data-number-row] input[type=\"radio\"]").nth(1).check();
+          await page.locator("[data-claim]").click();
+          await waitUntil(`vox wizard ${l} ${w}: purchase_failed`, () => page.locator('[data-claim-error="purchase_failed"]').count().then((n) => n === 1));
+          await captureForReview(page, `vp${w}-${l}-vox-wizard-step3-purchase-failed`, { fullPage: true });
+        } else console.log(`captures ${l} ${w}: numbers closed for this session: the step-3 capture shows the closed sentence; no list / purchase_failed capture`);
+        await context.close();
+      }
+    ok("captures: the wizard on the kit × fr + en × 390 + 1280 (step 1 + its contract cards, step 2, step 3; the purchase_failed state when the list is open)");
+    timing("vox wizard captures");
+  }
 
   // ── (f') VP's review captures of task A: ONLY with --captures (never in a ceiling run) ─────
   // fr + en × 390 + 1280: the wizard with the address note OPEN (ACCOUNTS.vox[0], no agent: the
