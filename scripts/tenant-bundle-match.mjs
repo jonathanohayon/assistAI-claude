@@ -7,6 +7,7 @@
 //     prompt, which the server sets on the session (lib/demo-session.ts).
 // Also run on the public pages by scripts/check-public-bundle.mjs.
 // Pure, so scripts/tests/tenant-bundle-match.test.ts can probe it.
+import SUPPLIER_VOICES from "../lib/voice/supplier-voices.json" with { type: "json" };
 
 // Every company behind the product (package.json dependencies, env var
 // prefixes in lib/): voice engines, telephony, media, hosting, scraping.
@@ -75,6 +76,13 @@ export const ADMIN_ONLY_MARKERS = [
   "ouvert aux clients",
   "Dernier changement",
 ];
+// The engines' REAL voice names (OpenAI / Gemini / Grok), read from the
+// catalogue's one list (lib/voice/supplier-voices.json), not typed: a page that
+// ships "marin" ships the supplier. Many are ordinary words (echo, sage, verse,
+// ash, eve, leo, rex, sal…), so they match ONLY as a JS STRING LITERAL, exact
+// case, the whole literal: "marin" / 'marin' / `marin` — never loose in prose.
+// Applies to every scan that uses hits(): tenant, public and vox.
+export const SUPPLIER_VOICE_NAMES = [...new Set(Object.entries(SUPPLIER_VOICES).filter(([k]) => !k.startsWith("_")).flatMap(([, rows]) => rows.map((r) => r[0])))];
 // Supplier names that are the start of an ordinary word get a guard:
 // recharts ships "cartesian" in every chart chunk.
 export const SUPPLIER_GUARDS = { cartesia: "(?!n)" };
@@ -125,8 +133,15 @@ export const inBase64UrlRun = (text, index, length) => {
     (run.match(/[0-9]/g) ?? []).length >= 3
   );
 };
+const VOICE_LITERAL = new RegExp(`(["'\`])(${SUPPLIER_VOICE_NAMES.map(escapeRe).join("|")})\\1`, "g");
 export const hits = (text) => {
   const out = new Map();
+  for (const m of text.matchAll(VOICE_LITERAL)) {
+    const ctx = text.slice(Math.max(0, m.index - 30), m.index + m[0].length + 30).replace(/\s+/g, " ");
+    const key = `voice name ${m[0]}`;
+    if (!out.has(key)) out.set(key, []);
+    if (out.get(key).length < 3) out.get(key).push(ctx);
+  }
   for (const m of text.matchAll(PATTERN)) {
     if (inBase64Run(text, m.index, m[0].length)) continue;
     if (inBase64UrlRun(text, m.index, m[0].length)) continue;

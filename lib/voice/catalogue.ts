@@ -25,6 +25,9 @@
 import { PROVIDERS } from "@/lib/realtime";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
 import { VOICE_GENDER, VOICE_IDS, type VoiceGender } from "@/lib/voice/public";
+// The engines' real voice names: ONE list, also read by the built-output scan
+// (scripts/tenant-bundle-match.mjs). Server / admin only, like this file.
+import SUPPLIER_VOICES from "@/lib/voice/supplier-voices.json";
 
 export interface CatalogueVoice {
   /** Our stable id — what a customer's choice is stored as (V8b). */
@@ -50,26 +53,12 @@ const OPENAI_ORDER = VOICE_IDS;
 /** Recommended, per gender, in rank order (aligned across engines: rank r ↔ rank r). */
 const OPENAI_REC: Record<VoiceGender, string[]> = { f: ["marin", "coral", "sage"], m: ["cedar", "ballad", "ash"] };
 
-const GEMINI: [string, VoiceGender, string][] = [
-  ["Achernar", "f", "Soft"], ["Achird", "m", "Friendly"], ["Algenib", "m", "Gravelly"], ["Algieba", "m", "Smooth"],
-  ["Alnilam", "m", "Firm"], ["Aoede", "f", "Breezy"], ["Autonoe", "f", "Bright"], ["Callirrhoe", "f", "Easy-going"],
-  ["Charon", "m", "Informative"], ["Despina", "f", "Smooth"], ["Enceladus", "m", "Breathy"], ["Erinome", "f", "Clear"],
-  ["Fenrir", "m", "Excitable"], ["Gacrux", "f", "Mature"], ["Iapetus", "m", "Clear"], ["Kore", "f", "Firm"],
-  ["Laomedeia", "f", "Upbeat"], ["Leda", "f", "Youthful"], ["Orus", "m", "Firm"], ["Pulcherrima", "f", "Forward"],
-  ["Puck", "m", "Upbeat"], ["Rasalgethi", "m", "Informative"], ["Sadachbia", "m", "Lively"], ["Sadaltager", "m", "Knowledgeable"],
-  ["Schedar", "m", "Even"], ["Sulafat", "f", "Warm"], ["Umbriel", "m", "Easy-going"], ["Vindemiatrix", "f", "Gentle"],
-  ["Zephyr", "f", "Bright"], ["Zubenelgenubi", "m", "Casual"],
-];
+const GEMINI = SUPPLIER_VOICES.gemini as [string, VoiceGender, string][];
 // marin→Sulafat (Warm), cedar→Achird (Friendly), coral→Aoede (Breezy) are
 // today's worker mapping; Kore and Charon are its gender defaults.
 const GEMINI_REC: Record<VoiceGender, string[]> = { f: ["Sulafat", "Aoede", "Kore"], m: ["Achird", "Charon", "Puck"] };
 
-const GROK: [string, VoiceGender][] = [
-  ["altair", "m"], ["ara", "f"], ["atlas", "m"], ["aurora", "f"], ["carina", "f"], ["castor", "m"], ["celeste", "f"],
-  ["cosmo", "m"], ["eve", "f"], ["helios", "m"], ["helix", "m"], ["iris", "f"], ["kepler", "m"], ["leo", "m"],
-  ["liora", "f"], ["lumen", "m"], ["luna", "f"], ["lux", "m"], ["naksh", "m"], ["orion", "m"], ["perseus", "m"],
-  ["rex", "m"], ["rigel", "m"], ["sal", "m"], ["sirius", "m"], ["ursa", "f"], ["zagan", "m"], ["zenith", "m"],
-];
+const GROK = SUPPLIER_VOICES.xai as [string, VoiceGender][];
 // eve (xAI's default), rex, ara = today's worker mapping. luna, leo, orion
 // complete 3F/3M — no provider description exists: TO CONFIRM BY EAR.
 const GROK_REC: Record<VoiceGender, string[]> = { f: ["eve", "ara", "luna"], m: ["rex", "leo", "orion"] };

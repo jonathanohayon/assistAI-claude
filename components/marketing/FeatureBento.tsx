@@ -608,7 +608,7 @@ type TileProps = {
   delay?: number;
   title: string;
   desc: string;
-  accent?: "magenta" | "cyan" | "coral" | "teal";
+  accent?: "magenta" | "cyan" | "salmon" | "teal";
   children: ReactNode;
 };
 
@@ -624,7 +624,7 @@ const ACCENT_STYLES: Record<
     title: "text-[#0e7490]",
     glow: "hover:shadow-[0_24px_60px_-20px_rgba(34,211,238,0.30)]",
   },
-  coral: {
+  salmon: {
     title: "text-[#be185d]",
     glow: "hover:shadow-[0_24px_60px_-20px_rgba(244,114,182,0.30)]",
   },
@@ -729,7 +729,7 @@ export function FeatureBento({ mock }: { mock: FeatureMockLabels }) {
           <Tile
             className="lg:col-span-2 lg:row-span-1"
             delay={0.12}
-            accent="coral"
+            accent="salmon"
             title={t("list.crm.title")}
             desc={t("list.crm.desc")}
           >
