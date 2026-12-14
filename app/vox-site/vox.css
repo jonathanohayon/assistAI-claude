@@ -199,6 +199,9 @@
      dot). Both checked on --vx-accent in scripts/tests/vox-tokens.test.ts § 7. */
   --vx-on-accent-number: var(--vx-signal); /* 7.37 on ultramarine */
   --vx-on-accent-alert: #ffd2cc; /* 7.60 on ultramarine */
+  /* the header's number: sized to its column (container-relative), so the
+     longest +33 / +972 number (16 characters) fits on ONE line from 320 to 1280 */
+  --vx-agent-number-size: clamp(var(--vx-text-body), 7.5cqi, var(--vx-text-display-number));
   --vx-media-shade: linear-gradient(to bottom, rgba(12, 15, 92, 0) 45%, rgba(12, 15, 92, 0.72) 100%);
   --vx-feat-shade: linear-gradient(to bottom, rgba(12, 15, 92, 0.2) 0%, rgba(12, 15, 92, 0.86) 100%);
   /* 4.1 component-owned: LimitRule (components/vox/LimitRule.tsx) */
@@ -1672,6 +1675,11 @@
   }
   .vx-pagehead .vx-sec__h {
     margin-block-end: 0;
+  }
+  /* PR 4b: a PageHead with no h1 (the agent page: its h1 is the header card's):
+     the eyebrow alone, right above the card, no tall band (every width) */
+  .vx-pagehead.vx-pagehead--bare {
+    padding-block: var(--vx-space-6) var(--vx-space-4);
   }
   .vx-pagehead__h1 {
     margin: 0;
@@ -5038,6 +5046,7 @@
     gap: var(--vx-space-2);
     min-width: 0;
     align-content: start;
+    container-type: inline-size;
   }
   .vx-agent-head__status {
     display: inline-flex;
@@ -5091,12 +5100,14 @@
     font-family: var(--vx-font-display);
     font-stretch: var(--vx-display-stretch);
     font-weight: var(--vx-display-weight);
-    font-size: var(--vx-text-display-number);
+    font-size: var(--vx-agent-number-size);
     line-height: var(--vx-lh-number);
     letter-spacing: var(--vx-track-numeral);
     font-variant-numeric: tabular-nums;
     color: var(--vx-on-accent-number);
     unicode-bidi: isolate;
+    /* a phone number never breaks */
+    white-space: nowrap;
   }
   .vx-agent-head__nonumber,
   .vx-agent-head__line {

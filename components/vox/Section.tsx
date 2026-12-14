@@ -48,7 +48,7 @@ export function Section({
 /** `title` absent: the page draws its own h1 (the agent page's header card). */
 export function PageHead({ label, title, lede }: { label: string; title?: ReactNode; lede?: ReactNode }) {
   return (
-    <div className="vx-wrap vx-pagehead">
+    <div className={title ? "vx-wrap vx-pagehead" : "vx-wrap vx-pagehead vx-pagehead--bare"}>
       <div className="vx-grid vx-sec__h">
         <p className="vx-sec__n">{label}</p>
         {title ? <h1 className="vx-pagehead__h1">{title}</h1> : null}

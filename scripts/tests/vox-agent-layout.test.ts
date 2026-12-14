@@ -33,6 +33,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { HELP_CONTRACT_ANCHOR } from "../../app/vox-site/[locale]/aide/start-anchors";
 import { voxAgentDocLinks } from "../../app/vox-site/[locale]/compte/agent-tips";
+import { PageHead } from "../../components/vox/Section";
 import { AGENT_TEST_ANCHOR, AgentEditor, callsEmptyKey, headLine, type AgentEditorProps } from "../../components/vox/AgentEditor";
 import type { VoxAgent } from "../../components/vox/agents";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
@@ -345,6 +346,57 @@ const attr = (html: string, name: string) => new RegExp(`${name}="([^"]*)"`).exe
   dotPulse(noTok.win as unknown as Parameters<typeof dotPulse>[0], dot)();
   assert.equal(dom.animations.length, n, "a missing token → still");
   ok("rules: connectorSuccessSeen, headLine, callsEmptyKey, the row's lastCallReached (only with a recorded outcome); dotPulse on the motion token, none under reduced motion");
+}
+
+// ── 8. the header's number never wraps; the bare PageHead is no tall band ────
+{
+  const noComments = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const body = (sheet: string, sel: string) => {
+    const i = sheet.indexOf(`${sel} {`);
+    assert.ok(i >= 0, `rule ${sel}`);
+    return sheet.slice(sheet.indexOf("{", i) + 1, sheet.indexOf("}", i));
+  };
+  /** What breaks the one-line number: no nowrap, a size that is not the column-relative clamp, no container. */
+  const numberOffenders = (sheet: string): string[] => {
+    const out: string[] = [];
+    const num = body(sheet, ".vx-agent-head__number");
+    if (!/white-space: nowrap;/.test(num)) out.push("the number can wrap");
+    if (!/font-size: var\(--vx-agent-number-size\);/.test(num)) out.push("the number's size is not the clamp token");
+    if (!/container-type: inline-size;/.test(body(sheet, ".vx-agent-head__id"))) out.push("the column is no size container");
+    const size = tokenBlock(sheet, ":root")["--vx-agent-number-size"] ?? "";
+    const m = /^clamp\(var\(--vx-text-[a-z-]+\), ([\d.]+)cqi, var\(--vx-text-display-number\)\)$/.exec(size);
+    if (!m) out.push(`--vx-agent-number-size is not a container-relative clamp: ${size}`);
+    // The longest number (+972 XX XXX XXXX = 16 characters) at the display face's widest advance (~0.75 em
+    // with the 125 % stretch) must fit the column: 16 × 0.75 × the cqi share ≤ 100 % of the column.
+    else if (16 * 0.75 * Number(m[1]) > 100) out.push(`${m[1]}cqi: the longest number overflows its column`);
+    return out;
+  };
+  assert.deepEqual(numberOffenders(noComments), [], "the number: one line, sized to its column");
+  assert.ok(numberOffenders(noComments.replace(/(\.vx-agent-head__number \{[^}]*?)white-space: nowrap;/, "$1")).includes("the number can wrap"), "mutant: nowrap dropped");
+  assert.ok(numberOffenders(noComments.replace("font-size: var(--vx-agent-number-size);", "font-size: var(--vx-text-display-number);")).length > 0, "mutant: the fixed display size");
+  assert.ok(numberOffenders(noComments.replace(/7\.5cqi/, "9cqi")).some((o) => o.includes("overflows")), "mutant: a clamp too large for the column");
+  // Every header number is rendered on its own line, left to right.
+  assert.match(editor("fr", SEEDS.onlinePassed), /<p class="vx-agent-head__number" dir="ltr"/);
+
+  // The PageHead without a title: no h1 and the bare modifier, whose padding is smaller than the titled head's at every width.
+  const bare = renderToStaticMarkup(h(PageHead, { label: "Votre compte" }));
+  const titled = renderToStaticMarkup(h(PageHead, { label: "Votre compte", title: "Mes agents" }));
+  assert.match(bare, /^<div class="vx-wrap vx-pagehead vx-pagehead--bare">/, "no title → the bare head");
+  assert.doesNotMatch(bare, /<h1/, "no title → no h1");
+  assert.match(titled, /^<div class="vx-wrap vx-pagehead">/, "a title → the head as before");
+  const T = tokenBlock(css, ":root");
+  const px = (v: string) => Number(/^(\d+)px$/.exec(T[v.replace(/^var\((--[a-z0-9-]+)\)$/, "$1")] ?? v)?.[1] ?? NaN);
+  const bareOffenders = (sheet: string): string[] => {
+    const rule = /\.vx-pagehead\.vx-pagehead--bare \{\s*padding-block: (var\(--vx-space-\d+\)) (var\(--vx-space-\d+\));\s*\}/.exec(sheet);
+    if (!rule) return ["no bare rule (or not on tokens)"];
+    const total = px(rule[1]) + px(rule[2]);
+    // the titled head: 36 + 56 px under 900, 56 + 72 px above: the bare one stays under the smaller
+    return total < 36 + 56 ? [] : [`the bare head is ${total}px tall in padding: a band`];
+  };
+  assert.deepEqual(bareOffenders(noComments), [], "the bare head: the eyebrow right above the card");
+  assert.ok(bareOffenders(noComments.replace(/\.vx-pagehead\.vx-pagehead--bare \{[^}]*\}/, "")).length > 0, "mutant: the bare rule removed");
+  assert.ok(bareOffenders(noComments.replace(/(\.vx-pagehead\.vx-pagehead--bare \{\s*padding-block: )var\(--vx-space-\d+\) var\(--vx-space-\d+\)/, "$1var(--vx-space-12) var(--vx-space-11)")).length > 0, "mutant: a tall bare head");
+  ok("the header's number: nowrap + a column-relative clamp that fits the longest number (mutants seen); the PageHead without a title: no h1, no tall band (mutants seen)");
 }
 
 console.log(`vox-agent-layout: all assertions passed (${passed} groups)`);
