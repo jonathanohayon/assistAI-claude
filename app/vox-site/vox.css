@@ -194,6 +194,14 @@
   --vx-bubble-you: rgba(255, 255, 255, 0.92); /* ink text on it */
   --vx-bubble-agent: rgba(26, 31, 194, 0.92); /* white text on it */
   --vx-chip-on-accent: rgba(255, 255, 255, 0.14); /* a quiet chip on ultramarine, white text */
+  /* PR 4b (VP 14/12): the agent page's ultramarine header (flat, no gradient):
+     the number in yellow display type, and an alert mark (the unreachable
+     dot). Both checked on --vx-accent in scripts/tests/vox-tokens.test.ts § 7. */
+  --vx-on-accent-number: var(--vx-signal); /* 7.37 on ultramarine */
+  --vx-on-accent-alert: #ffd2cc; /* 7.60 on ultramarine */
+  /* the header's number: sized to its column (container-relative), so the
+     longest +33 / +972 number (16 characters) fits on ONE line from 320 to 1280 */
+  --vx-agent-number-size: clamp(var(--vx-text-body), 7.5cqi, var(--vx-text-display-number));
   --vx-media-shade: linear-gradient(to bottom, rgba(12, 15, 92, 0) 45%, rgba(12, 15, 92, 0.72) 100%);
   --vx-feat-shade: linear-gradient(to bottom, rgba(12, 15, 92, 0.2) 0%, rgba(12, 15, 92, 0.86) 100%);
   /* 4.1 component-owned: LimitRule (components/vox/LimitRule.tsx) */
@@ -1667,6 +1675,11 @@
   }
   .vx-pagehead .vx-sec__h {
     margin-block-end: 0;
+  }
+  /* PR 4b: a PageHead with no h1 (the agent page: its h1 is the header card's):
+     the eyebrow alone, right above the card, no tall band (every width) */
+  .vx-pagehead.vx-pagehead--bare {
+    padding-block: var(--vx-space-6) var(--vx-space-4);
   }
   .vx-pagehead__h1 {
     margin: 0;
@@ -5011,5 +5024,185 @@
   .vx-acct-mic__max {
     font-size: var(--vx-text-body-sm);
     color: var(--vx-on-surface-muted);
+  }
+
+  /* [space: account] */
+  /* ── PR 4b (VP 14/12): the agent page's ULTRAMARINE header card
+     (components/vox/AgentEditor.tsx): flat ultramarine (data-ground="accent",
+     the role pair), white text, the number in yellow display type, the
+     status dot (its ::after is the ring the engine's dotPulse loops, only for
+     an online agent with a success) and « Tester au micro », the header's one
+     action, as the yellow pill (.vx-btn--signal). Every pair is checked in
+     scripts/tests/vox-tokens.test.ts § 7. */
+  .vx-agent-head {
+    display: grid;
+    gap: var(--vx-space-6);
+    padding: var(--vx-space-7) var(--vx-space-6);
+    border-radius: var(--vx-radius-card);
+    box-shadow: var(--vx-shadow-card);
+  }
+  .vx-agent-head__id {
+    display: grid;
+    gap: var(--vx-space-2);
+    min-width: 0;
+    align-content: start;
+    container-type: inline-size;
+  }
+  .vx-agent-head__status {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--vx-space-2);
+    margin: 0;
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-text-label);
+  }
+  /* each state has its own shape, never colour alone (as the pill) */
+  .vx-agent-head__dot {
+    position: relative;
+    flex: none;
+    width: 12px;
+    height: 12px;
+    border-radius: var(--vx-radius-dot);
+    background: var(--vx-on-accent-number);
+  }
+  .vx-agent-head__dot::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: var(--vx-radius-dot);
+    background: var(--vx-on-accent-number);
+    opacity: 0;
+  }
+  .vx-agent-head__dot[data-look="off"] {
+    background: transparent;
+    box-shadow: var(--vx-ring-mark) var(--vx-on-accent-muted);
+  }
+  .vx-agent-head__dot[data-look="unreachable"] {
+    background: var(--vx-on-accent-alert);
+  }
+  .vx-agent-head__dot[data-look="setup_incomplete"],
+  .vx-agent-head__dot[data-look="check"] {
+    background: transparent;
+    border: var(--vx-border-mark) dashed var(--vx-on-accent-muted);
+  }
+  .vx-agent-head__name {
+    margin: 0;
+    font-family: var(--vx-font-display);
+    font-stretch: var(--vx-display-stretch);
+    font-weight: var(--vx-display-weight);
+    font-size: var(--vx-text-h2-compact);
+    line-height: var(--vx-lh-h2-compact);
+    letter-spacing: var(--vx-track-h2);
+    overflow-wrap: anywhere;
+  }
+  .vx-agent-head__number {
+    margin: 0;
+    font-family: var(--vx-font-display);
+    font-stretch: var(--vx-display-stretch);
+    font-weight: var(--vx-display-weight);
+    font-size: var(--vx-agent-number-size);
+    line-height: var(--vx-lh-number);
+    letter-spacing: var(--vx-track-numeral);
+    font-variant-numeric: tabular-nums;
+    color: var(--vx-on-accent-number);
+    unicode-bidi: isolate;
+    /* a phone number never breaks */
+    white-space: nowrap;
+  }
+  .vx-agent-head__nonumber,
+  .vx-agent-head__line {
+    margin: 0;
+    max-width: 40em;
+    font-size: var(--vx-text-body-sm);
+    line-height: var(--vx-lh-body-sm);
+    color: var(--vx-on-accent-muted);
+  }
+  .vx-agent-head__run {
+    color: var(--vx-on-ground);
+  }
+  .vx-agent-head__mic {
+    display: grid;
+    gap: var(--vx-space-3);
+    align-content: start;
+    min-width: 0;
+  }
+  /* unsaved voice changes: a yellow note, ink text (as the pill: 12.01) */
+  .vx-agent-head__unsaved {
+    margin: 0;
+    padding: var(--vx-space-2) var(--vx-space-3);
+    border-radius: var(--vx-radius-row);
+    background: var(--vx-signal);
+    color: var(--vx-on-signal);
+    font-size: var(--vx-text-body-sm);
+    line-height: var(--vx-lh-body-sm);
+  }
+  @media (min-width: 56.25rem) {
+    .vx-agent-head {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 24rem);
+      /* VP 14/12: the mic block on the vertical centre of the name + number block */
+      align-items: center;
+      padding: var(--vx-space-8);
+    }
+  }
+  /* the mic test on the header's ultramarine */
+  .vx-acct-mic--head .vx-acct-mic__stage {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .vx-acct-mic--head .vx-acct-mic__line,
+  .vx-acct-mic--head .vx-acct-mic__timer {
+    color: var(--vx-on-ground);
+  }
+  .vx-acct-mic--head .vx-acct-mic__hint {
+    margin: 0;
+    font-size: var(--vx-text-body-sm);
+    color: var(--vx-on-ground);
+  }
+  .vx-acct-mic--head .vx-acct-mic__max {
+    color: var(--vx-on-accent-muted);
+  }
+  /* the one limit + cost line under the hint */
+  .vx-acct-mic__limit {
+    margin: 0;
+    font-size: var(--vx-text-body-sm);
+    color: var(--vx-on-accent-muted);
+  }
+  /* the « i » on ultramarine (the mic's note): the ground's own white, ring and glyph
+     (10.40 on ultramarine, vox-tokens § 7); open = the white disc, ultramarine glyph */
+  [data-ground="accent"] .vx-infotip__btn {
+    color: var(--vx-on-ground);
+  }
+  [data-ground="accent"] .vx-infotip__btn[aria-expanded="true"] > span {
+    background: var(--vx-on-ground);
+    color: var(--vx-ground);
+  }
+  .vx-acct-mic--head .vx-acct-mic__meter i {
+    background: var(--vx-line-on-accent);
+  }
+  .vx-acct-mic--head .vx-acct-mic__meter i[data-on] {
+    background: var(--vx-on-accent-number);
+  }
+  .vx-acct-mic__bars {
+    height: 28px;
+    color: var(--vx-on-accent-number);
+  }
+  /* the last test, the documentation links, the calls */
+  .vx-agent-test__line {
+    margin: 0;
+  }
+  .vx-agent-test__line .vx-check {
+    color: var(--vx-accent);
+  }
+  .vx-agent-docs__list {
+    display: grid;
+    gap: var(--vx-space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .vx-agent-calls__title {
+    margin: 0;
+    font-weight: var(--vx-weight-semibold);
   }
 }

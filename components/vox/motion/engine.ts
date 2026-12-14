@@ -628,3 +628,33 @@ export function voiceBarsLoop(win: HoverWindow, bars: Element, seed = 5): () => 
 }
 
 export type { MotionTokens };
+
+/**
+ * A status dot a component DRIVES (the agent page's header, VP 14/12): its
+ * ::after pulse ring loops while the component says so (an online agent with
+ * a success), the same beat as the page session's [data-vx-dot]. Same rules
+ * as voiceBarsLoop: reduced motion → nothing; a live switch to reduce cancels
+ * it, a switch back restarts it; a missing token → nothing. Returns stop().
+ */
+export function dotPulse(win: HoverWindow, dot: Element): () => void {
+  const mq = win.matchMedia(REDUCED_MOTION);
+  let anim: Animation | null = null;
+  const cancel = () => {
+    anim?.cancel();
+    anim = null;
+  };
+  const apply = () => {
+    cancel();
+    if (mq.matches) return;
+    const style = win.getComputedStyle(win.document.documentElement);
+    const t = readMotionTokens((n) => style.getPropertyValue(n));
+    if (!t || typeof (dot as Element & { animate?: unknown }).animate !== "function") return;
+    anim = vxAnimate(dot, PULSE_RING, { duration: t.pulse, iterations: Infinity, easing: t.ease, pseudoElement: "::after" });
+  };
+  apply();
+  mq.addEventListener?.("change", apply);
+  return () => {
+    mq.removeEventListener?.("change", apply);
+    cancel();
+  };
+}
