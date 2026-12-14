@@ -68,17 +68,17 @@ async function main() {
     display: { controls, languages: [{ code: "fr", isDefault: true }] },
   });
   const choice = {
-    current: "voice-101",
+    current: "liat",
     options: [
-      { id: "voice-101", gender: "f" as const, recommended: true },
-      { id: "voice-102", gender: "m" as const, recommended: true },
+      { slug: "liat", label: "Liat", gender: "f" as const, recommended: true },
+      { slug: "noam", label: "Noam", gender: "m" as const, recommended: true },
     ],
   };
   const saved: VoiceStyleState = { view, draft: draftFromView(view, initialPick(choice)), status: null };
   const edit = (f: (d: VoiceStyleState["draft"]) => VoiceStyleState["draft"]): VoiceStyleState => ({ ...saved, draft: f(saved.draft) });
   const STEPS: [string, VoiceStyleState, boolean][] = [
     ["saved == draft", saved, false],
-    ["a voice pick", edit((d) => pickVoice(d, "voice-102")), true],
+    ["a voice pick", edit((d) => pickVoice(d, "noam")), true],
     ["a style edit (warmth)", edit((d) => editDraftScale(view, d, "warmth", 0)), true],
     ["a pace edit (speed)", edit((d) => editDraftScale(view, d, "speed", 0)), true],
     ["after a save (the answer's view)", stateAfterSave(edit((d) => editDraftScale(view, d, "speed", 0)), { kind: "saved", view }), false],

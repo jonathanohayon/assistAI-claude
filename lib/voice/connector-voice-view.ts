@@ -51,6 +51,7 @@ import { inboundTodayModel } from "@/lib/voice/inbound-call-voice";
 import { servedModelOn } from "@/lib/openai-latest-model";
 import { readStoredVoice, storedVoiceRow } from "@/lib/voice/read";
 import { currentInboundVoice } from "@/lib/voice/store";
+import { byDisplayOrder, slugForVoice, slugOption } from "@/lib/voice/voice-slugs";
 
 /** The tenant keys of a stored voice (tamara-voice TENANT_VOICE_KEYS: voiceId, style, language, engine, model). */
 export type TenantVoiceProfile = {
@@ -498,19 +499,49 @@ export function engineTagFor(engine: RealtimeProvider, model: string): string {
 /** The browser's profile: the tenant keys minus the engine and the model. */
 export type BrowserVoiceProfile = Omit<TenantVoiceProfile, "engine" | "model">;
 
+/**
+ * A voice as a browser receives it (issue #666): its name SLUG (« liat ») and
+ * its name (« Liat »), never our catalogue id nor a supplier voice name.
+ */
+export type BrowserVoiceOption = { slug: string; label: string; gender: "f" | "m"; recommended: boolean };
+
+/** A language entry as a browser receives it: voices by slug, equivalentOf keyed (and valued) by slug. */
+export type BrowserLanguageEntry = Omit<VoiceLanguageEntry, "voices" | "equivalentOf"> & {
+  /** In the pickers' display order (the browser has no id to sort by). */
+  voices: BrowserVoiceOption[];
+  equivalentOf: Record<string, string | null>;
+};
+
 /** The view a browser may receive: no engine, no model; the pair as an opaque tag (null = unresolved). */
 export type BrowserVoiceView = {
+  /** profile.voiceId is the stored voice's SLUG (lib/voice/voice-slugs.ts slugForVoice); a save maps it back. */
   profile: BrowserVoiceProfile | null;
   engineTag: string | null;
   ifMatch: string;
   display: ConnectorVoiceView["display"];
-  /** Per display.languages code: what the screen shows for that language (catalogue ids and opaque tags only). */
-  byLanguage: Partial<Record<CallLanguage, VoiceLanguageEntry>>;
+  /** Per display.languages code: what the screen shows for that language (slugs and opaque tags only). */
+  byLanguage: Partial<Record<CallLanguage, BrowserLanguageEntry>>;
   /** M3, vox only (switch on): the engine choice; absent on reception / leads and when off. */
   engineChoice?: EngineChoiceView;
   /** M3, vox only (switch on): per option key and "auto", the per-language entries. */
-  byOption?: Record<string, { byLanguage: Partial<Record<CallLanguage, VoiceLanguageEntry>> }>;
+  byOption?: Record<string, { byLanguage: Partial<Record<CallLanguage, BrowserLanguageEntry>> }>;
 };
+
+/** One entry with its voices as slugs (issue #666): the ids stay on the server. */
+export function slugEntry(e: VoiceLanguageEntry): BrowserLanguageEntry {
+  const equivalentOf: Record<string, string | null> = {};
+  for (const [k, v] of Object.entries(e.equivalentOf)) equivalentOf[slugForVoice(k)!] = v === null ? null : slugForVoice(v);
+  return {
+    ...e,
+    voices: byDisplayOrder(e.voices).map((v) => ({ ...slugOption(v.id), gender: v.gender, recommended: v.recommended })),
+    equivalentOf,
+  };
+}
+function slugEntries(m: Partial<Record<CallLanguage, VoiceLanguageEntry>>): Partial<Record<CallLanguage, BrowserLanguageEntry>> {
+  const out: Partial<Record<CallLanguage, BrowserLanguageEntry>> = {};
+  for (const [l, e] of Object.entries(m)) if (e) out[l as CallLanguage] = slugEntry(e);
+  return out;
+}
 
 /** A byLanguage map without the M3 `served` display (the same objects when none carries one). */
 function withoutServed(m: Partial<Record<CallLanguage, VoiceLanguageEntry>>): Partial<Record<CallLanguage, VoiceLanguageEntry>> {
@@ -536,15 +567,15 @@ export function toBrowserView(view: ConnectorVoiceView, site?: string | null): B
     const { engine: _engine, model: _model, ...rest } = view.profile;
     void _engine;
     void _model;
-    profile = rest;
+    profile = { ...rest, voiceId: slugForVoice(rest.voiceId) ?? rest.voiceId };
   }
   const engineTag = view.engine && view.model ? engineTagFor(view.engine, view.model) : null;
   const vox = site === "vox";
-  const byLanguage = vox ? (view.byLanguage ?? {}) : withoutServed(view.byLanguage ?? {});
+  const byLanguage = slugEntries(vox ? (view.byLanguage ?? {}) : withoutServed(view.byLanguage ?? {}));
   const out: BrowserVoiceView = { profile, engineTag, ifMatch: view.ifMatch, display: view.display, byLanguage };
   if (vox && view.engineChoice && view.byOption) {
     out.engineChoice = view.engineChoice;
-    out.byOption = view.byOption;
+    out.byOption = Object.fromEntries(Object.entries(view.byOption).map(([k, o]) => [k, { byLanguage: slugEntries(o.byLanguage) }]));
   }
   return out;
 }

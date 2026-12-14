@@ -158,7 +158,7 @@ assert.deepEqual(found("/_next/static/chunks/app/openai-abc123DEF456ghi789.js"),
   assert.deepEqual(keys(inlinePayloadHits(push('3:{"m":"gpt-4o"}'), { exempt: true })), ["payload gpt-4"]);
   assert.deepEqual(keys(inlinePayloadHits(planted, { exempt: true })), [], "temporarily exempt: a voice name in the payload");
   assert.equal(payloadVoiceNamesExempt([]), false, "no payload entry: voice names in the payload are hits");
-  assert.equal(payloadVoiceNamesExempt([{ kind: "payload" }]), true);
+  assert.equal(payloadVoiceNamesExempt([{ kind: "payload" }] as unknown as typeof VOICE_NAME_EXEMPTIONS), true);
   assert.equal(payloadVoiceNamesExempt(), VOICE_NAME_EXEMPTIONS.some((e) => e.kind === "payload"), "the default reads the list");
   // A fetched RSC payload (text/x-component) is plain JSON lines: matched as is.
   assert.deepEqual(keys(rscHits('0:["$","p",null,{"voice":"cedar","x":"twilio"}]', { exempt: false })), ['rsc voice name "cedar"', "rsc twilio"]);

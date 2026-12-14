@@ -6,16 +6,23 @@ import { getEngineLanguages } from "@/lib/engine-languages-storage";
 import { parseEngineSampleKey } from "@/lib/voice/engine-samples";
 import { sampleServable } from "@/lib/voice/sample-engines";
 import { getSample } from "@/lib/voice/samples-store";
+import { sampleStoreKeyForSlug } from "@/lib/voice/voice-slugs";
 
 interface Ctx {
   params: Promise<{ voiceId: string; style: string; language: string }>;
 }
 
-// GET /api/voice/samples/:voiceId/:style/:language → audio/wav (404 if not rendered).
+// GET /api/voice/samples/:voice/:style/:language → audio/wav (404 if not rendered).
+// :voice is the voice's name SLUG (« liat », issue #666; lib/voice/samples.ts
+// sampleUrl), mapped here to the stored sample's key.
 export async function GET(req: NextRequest, ctx: Ctx) {
   const guard = await requireSession(req);
   if (!guard.ok) return guard.response;
-  const { voiceId, style, language } = await ctx.params;
+  const { voiceId: wire, style, language } = await ctx.params;
+  // COMPATIBILITY (one release, issue #666): an OLD URL names the store key
+  // itself (an OpenAI voice name, or our id); a page loaded before the slugs
+  // still plays it. Remove this fallback (`?? wire`) once that release is out.
+  const voiceId = sampleStoreKeyForSlug(wire) ?? wire;
   // OpenAI voices by name (V7), Gemini / Grok voices by our id (V8c). A pair
   // the engine language table refuses is never served (404, like unrendered).
   const table = await getEngineLanguages();

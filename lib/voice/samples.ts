@@ -18,6 +18,8 @@ import {
   type SampleLanguage,
   type VoiceStyle,
 } from "@/lib/voice/public";
+import { legacyVoiceCatalogueId } from "@/lib/voice/reception-voice-label";
+import { voiceSlug } from "@/lib/voice/voice-label";
 
 export { RECOMMENDED_VOICE_IDS, SAMPLE_LANGUAGES, type SampleLanguage };
 
@@ -50,8 +52,18 @@ export function samplePlan(languages: readonly SampleLanguage[]): SampleKey[] {
   return out;
 }
 
+/**
+ * The voice's part of a sample URL: its name SLUG (« liat », issue #666),
+ * never the store key (a legacy voice name, our id). The audio route maps the
+ * slug back to the stored sample (app/api/voice/samples/[voiceId]/…).
+ */
+export function sampleUrlVoice(storeKey: string): string {
+  const id = /^voice-\d+$/.test(storeKey) ? storeKey : legacyVoiceCatalogueId(storeKey);
+  return id ? voiceSlug(id) : storeKey;
+}
+
 export function sampleUrl(k: SampleKey): string {
-  return `/api/voice/samples/${k.voiceId}/${k.style}/${k.language}`;
+  return `/api/voice/samples/${sampleUrlVoice(k.voiceId)}/${k.style}/${k.language}`;
 }
 
 /**

@@ -7,6 +7,7 @@ import { LEGACY_CONNECTOR_ID } from "@/lib/connectors/legacy";
 import { connectorVoiceChoice } from "@/lib/connectors/voice-choice";
 import { connectorsWriteGate, jsonBody, respond } from "@/lib/connectors/route-gate";
 import { parseConnectorPatch } from "@/lib/connectors/validate";
+import { withWireVoiceId } from "@/lib/voice/voice-slugs";
 import { deleteConnector, patchConnector } from "@/lib/connectors/write";
 import { siteOnlyRefusal } from "@/lib/api/site-guard";
 
@@ -60,7 +61,10 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
   const { id } = await ctx.params;
   const parsed = parseConnectorPatch(await jsonBody(req));
   if (!parsed.ok) return NextResponse.json({ error: parsed.error, fields: parsed.fields }, { status: 400 });
-  return respond(await patchConnector(gate.actor, id, parsed.value));
+  // voiceConfig.voiceId arrives as the voice's SLUG (issue #666): our catalogue id from here on
+  // (lib/voice/voice-slugs.ts; our id itself still taken for one release; an unknown slug stays as
+  // sent and is refused like an unknown id, 400 invalid_voice_config).
+  return respond(await patchConnector(gate.actor, id, { ...parsed.value, ...(parsed.value.voiceConfig ? { voiceConfig: withWireVoiceId(parsed.value.voiceConfig) } : {}) }));
 }
 
 // DELETE → 200 { deletedId, numberKept, numberRelease?, page }. A SOFT delete

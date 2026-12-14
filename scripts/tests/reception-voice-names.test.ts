@@ -159,12 +159,13 @@ export function numberingOffenders(files: { path: string; text: string }[]): str
   const shown: string[] = [];
   for (const engine of ["openai", "gemini", "xai"] as const) {
     const served = tenantVoiceChoice(DEFAULT_VOICE, engine);
-    const vox = voxPickableVoices(voxVoiceChoiceView(served)).map((o) => o.id);
-    const voxMain = served.options.filter((o) => o.recommended).sort((a, b) => mainNumber(a.id) - mainNumber(b.id)).map((o) => o.id);
+    // The page gets the voices by slug (#666), in the order the server sorted them.
+    const vox = voxPickableVoices(voxVoiceChoiceView(served)).map((o) => o.slug);
+    const voxMain = served.options.filter((o) => o.recommended).sort((a, b) => mainNumber(a.id) - mainNumber(b.id)).map((o) => voiceSlug(o.id));
     assert.deepEqual(vox, voxMain, `${engine}: the vox picker's order == main's`);
     const reception = choiceVoices(served, { gender: "all", showAll: true, selected: null }).map((o) => o.id);
     assert.deepEqual(reception, mainReception(served.options), `${engine}: the reception picker's order == main's`);
-    shown.push(`${engine} vox ${vox.map((id) => voiceName(id)).join(", ")}`);
+    shown.push(`${engine} vox ${voxPickableVoices(voxVoiceChoiceView(served)).map((o) => o.label).join(", ")}`);
   }
   assert.deepEqual(shown[0], "openai vox Liat, Noam, Dana, Shani, Adam, David", "OpenAI on vox: today's order");
   ok(`order kept: vox + reception == main for openai / gemini / xai (${shown[0]})`);
@@ -301,9 +302,10 @@ export function pickerProblems(html: string, slugs: ReadonlySet<string>): string
     // vox (fr / en): the wizard's and the agent page's picker.
     for (const l of ["fr", "en"] as const) {
       const choice = voxVoiceChoiceView(served)!;
-      const html = renderToStaticMarkup(createElement(VoxIntlProvider as unknown as ComponentType<{ locale: string; messages: unknown; children?: ReactNode }>, { locale: l, messages: voxMessages(l) }, createElement(VoicePicker, { idPrefix: "p", choice, value: choice.options[0].id, onChange() {}, labelledBy: "x" })));
+      const html = renderToStaticMarkup(createElement(VoxIntlProvider as unknown as ComponentType<{ locale: string; messages: unknown; children?: ReactNode }>, { locale: l, messages: voxMessages(l) }, createElement(VoicePicker, { idPrefix: "p", choice, value: choice.options[0].slug, onChange() {}, labelledBy: "x" })));
       const values = [...html.matchAll(/<input type="radio"[^>]*value="([^"]*)"/g)].map((m) => m[1]);
-      assert.deepEqual(values, voxPickableVoices(choice).map((o) => voiceSlug(o.id)), `vox ${engine} ${l}: each radio's value == its voice's slug`);
+      assert.deepEqual(values, voxPickableVoices(choice).map((o) => o.slug), `vox ${engine} ${l}: each radio's value == its voice's slug`);
+      assert.ok(!/voice-[123]\d\d/.test(JSON.stringify(choice)), `vox ${engine} ${l}: no id of ours in the page's choice (#666)`);
       assert.deepEqual([...html.matchAll(/data-voice="([^"]*)"/g)].map((m) => m[1]), values, `vox ${engine} ${l}: data-voice == the slug`);
       assert.deepEqual(pickerProblems(html, slugSet), [], `vox ${engine} ${l}`);
       pickers++;

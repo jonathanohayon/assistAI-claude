@@ -27,6 +27,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { VoicePicker } from "../../components/vox/VoicePicker";
+import { voxVoiceChoiceView } from "../../components/vox/voices";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import { VOICE_CATALOGUE } from "../../lib/voice/catalogue";
 import { VOICE_DISPLAY_NAMES, VOICE_NAMES_RETIRED, voiceDisplayName } from "../../lib/voice/display-names";
@@ -142,20 +143,21 @@ const ok = (what: string) => {
 {
   const src = readFileSync(path.join(ROOT, "lib/voice/display-names.ts"), "utf8");
   assert.doesNotMatch(src, /^\s*import\b/m, "display-names.ts imports nothing (client-safe)");
-  const choice = {
+  // The server's choice (our ids) as the page receives it (#666): slugs and names, through voxVoiceChoiceView.
+  const choice = voxVoiceChoiceView({
     current: "voice-101",
     options: [
       { id: "voice-101", gender: "f" as const, recommended: true, sampleUrl: "/samples/mock-1.mp3" },
       { id: "voice-102", gender: "m" as const, recommended: true },
       { id: "voice-mock-7", gender: "f" as const, recommended: true },
     ],
-  };
+  })!;
   const want: Record<VoxLocale, string[]> = {
     fr: ["Liat, voix féminine", "Noam, voix masculine", "Voix féminine"],
     en: ["Liat, female voice", "Noam, male voice", "Female voice"],
   };
   for (const l of VOX_LOCALES) {
-    const html = renderToStaticMarkup(h(VoxIntlProvider, { locale: l, messages: voxMessages(l) }, h(VoicePicker, { idPrefix: "p", choice, value: "voice-101", onChange() {}, labelledBy: "x" })));
+    const html = renderToStaticMarkup(h(VoxIntlProvider, { locale: l, messages: voxMessages(l) }, h(VoicePicker, { idPrefix: "p", choice, value: "liat", onChange() {}, labelledBy: "x" })));
     const labels = [...html.matchAll(/<input type="radio"[^>]*\/><span>([^<]*)<\/span>/g)].map((m) => m[1].replace(/&#x27;/g, "'"));
     assert.deepEqual(labels, want[l], `${l}: the labels`);
     assert.match(html, /checked="" value="liat"/, `${l}: the radio's value is the name slug, the id stays in memory`);
@@ -168,7 +170,7 @@ const ok = (what: string) => {
     assert.match(code, /voxVoice(?:Label|Current)\(t, /, `${f}: the name helper`);
     assert.doesNotMatch(code, /account\.wizard\.details\.voiceOption/, `${f}: no « Voix N » of its own`);
   }
-  assert.match(readFileSync(path.join(ROOT, "components/vox/voice-label.ts"), "utf8"), /from "@\/lib\/voice\/voice-label"/, "vox reads the name through the shared helper");
+  assert.match(readFileSync(path.join(ROOT, "components/vox/voices.ts"), "utf8"), /from "@\/lib\/voice\/voice-label"/, "vox's names come from the shared helper (the server's voxVoiceChoiceView sets each option's label)");
   assert.match(readFileSync(path.join(ROOT, "lib/use-voice-label.ts"), "utf8"), /from "@\/lib\/voice\/reception-voice-label"/, "the reception label: the reception side…");
   assert.match(readFileSync(path.join(ROOT, "lib/voice/reception-voice-label.ts"), "utf8"), /from "\.\/voice-label"/, "…of the same helper");
   ok("client-safe map; VoicePicker reads « {name}, voix féminine » / \"{name}, female voice\" (fr + en), « Voix féminine » without a name, never a number; vox and reception read ONE helper");

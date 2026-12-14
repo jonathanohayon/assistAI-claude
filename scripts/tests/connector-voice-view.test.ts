@@ -397,7 +397,10 @@ async function main() {
     assert.deepEqual(Object.keys(b.byLanguage), b.display.languages.map((l) => l.code), `${e}: one entry per offered language`);
     assert.equal(b.byLanguage.fr?.engineTag, b.engineTag, `${e}: the call's own language (fr) → today's tag`);
     assert.equal(b.engineTag, engineTagFor(e, server.model!));
-    assert.deepEqual(b.profile, { voiceId: "marin" }, `${e}: no profile.engine / model`);
+    assert.deepEqual(b.profile, { voiceId: "liat" }, `${e}: no profile.engine / model; the stored voice as its SLUG (#666)`);
+    assert.equal(server.profile?.voiceId, "marin", `${e}: the server view keeps the stored value`);
+    assert.ok(!/voice-\d{3}/.test(JSON.stringify(b)), `${e}: no id of ours in the browser view (#666)`);
+    for (const entry of Object.values(b.byLanguage)) for (const v of entry!.voices) assert.deepEqual(Object.keys(v).sort(), ["gender", "label", "recommended", "slug"], `${e}: a browser voice = slug, label, gender, recommended`);
     assert.deepEqual(b.display, server.display);
     assert.equal(b.ifMatch, server.ifMatch);
     assert.equal(leaks(b), null, `${e}: no supplier / internal word in the browser view`);
