@@ -17,7 +17,7 @@ import { EngineChoiceRow } from "@/app/admin/engine-override/EngineChoiceRow";
 import {
   NOT_FOUND_LINE,
   SOURCE_LABEL,
-  costLabel,
+  engineCostLabel,
   engineChoiceLabel,
   findOption,
   ignoredLine,
@@ -34,15 +34,12 @@ import {
   type FieldSlot,
   type ResolvedRow,
 } from "@/app/admin/engine-override/engine-ui";
-import { perMinuteUsdFor, type CostRates } from "@/lib/finance/rates";
 import type { ProductNames } from "@/lib/product-values";
 
-type Rates = Pick<CostRates, "perMinuteUsd" | "openaiUsdPerMinute">;
 export type EngineLineData = {
   engine: BannerEngineData;
   /** engineOptions from GET /api/admin/product-catalogue (reception for the language note, sales for the select). */
   options: { reception: EngineOption[]; sales: EngineOption[] };
-  rates: Rates | null;
 };
 
 /** The languages a sales override must speak: the sales agents' (call path), else "fr" (its fallback). */
@@ -55,10 +52,17 @@ export function salesLanguages(products: readonly BannerProduct[]): string[] {
 
 function ResolvedText({ row }: { row: ResolvedRow }) {
   const r = row.resolved;
+  // Absent `cost` → nothing; null → « prix inconnu » (lib/admin-engine-cost.ts).
+  const cost = engineCostLabel(row.cost);
   return (
     <>
-      <strong className="font-semibold">{engineChoiceLabel(r.engine, r.model)}</strong> · <span data-source>{SOURCE_LABEL[r.source]}</span> ·{" "}
-      <span data-cost>{costLabel(row.costPerMinUsd)}</span>
+      <strong className="font-semibold">{engineChoiceLabel(r.engine, r.model)}</strong> · <span data-source>{SOURCE_LABEL[r.source]}</span>
+      {cost !== null && (
+        <>
+          {" "}
+          · <span data-cost>{cost}</span>
+        </>
+      )}
     </>
   );
 }
@@ -144,7 +148,6 @@ export function EngineOverridePanel({
   const body = salesPutBody(stored, choice);
   const dirty = "salesOverride" in body;
   const options = data.options.sales;
-  const cost = choice && data.rates ? perMinuteUsdFor(data.rates, choice.engine, choice.model) : null;
 
   const save = () => {
     setMessage(null);
@@ -186,7 +189,7 @@ export function EngineOverridePanel({
             setChoice(c);
             setErrors({});
           }}
-          costPerMinUsd={cost}
+          financeHref={`/admin/users/${encodeURIComponent(userId)}/finance`}
           warning={languageWarning(missingLanguages(options, choice, salesLanguages(products)), "account")}
           errors={errors}
           noneLabel="Aucun (pas de moteur imposé pour ce client)"
@@ -212,25 +215,22 @@ export function EngineOverridePanel({
   );
 }
 
-/** Loads the three admin reads, then the panel; reloads after a save. */
+/** Loads the two admin reads (each carries the server's `cost`), then the panel; reloads after a save. */
 export function EngineOverrideLine({ userId, names }: { userId: string; names: ProductNames }) {
   const [state, setState] = useState<EngineLineData | "not_found" | "error" | null>(null);
   const load = useCallback(async () => {
     try {
-      const [eRes, cRes, rRes] = await Promise.all([
+      const [eRes, cRes] = await Promise.all([
         fetch(`/api/admin/users/${userId}/engine`, { cache: "no-store" }),
         fetch("/api/admin/product-catalogue", { cache: "no-store" }),
-        fetch("/api/admin/cost-rates", { cache: "no-store" }).catch(() => null),
       ]);
       if (eRes.status === 404) return setState("not_found");
       if (!eRes.ok || !cRes.ok) return setState("error");
       const engine = (await eRes.json()) as BannerEngineData;
       const cat = (await cRes.json()) as { engineOptions?: Record<string, { options?: EngineOption[] }> };
-      const rates = rRes?.ok ? (((await rRes.json()) as { rates?: Rates }).rates ?? null) : null;
       setState({
         engine,
         options: { reception: cat.engineOptions?.reception?.options ?? [], sales: cat.engineOptions?.sales?.options ?? [] },
-        rates,
       });
     } catch {
       setState("error");
