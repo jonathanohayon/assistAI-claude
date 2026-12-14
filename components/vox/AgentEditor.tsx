@@ -44,6 +44,7 @@ import { SecretField } from "./SecretField";
 import { Switch } from "./Switch";
 import { testStateMessage } from "./test-result";
 import { ListenButton } from "./ListenButton";
+import { isSampleAgentUrl } from "./sample-agent";
 import { VoicePicker } from "./VoicePicker";
 import { voxCurrentOutsideList, voxPickableVoices, type VoxVoiceChoice } from "./voices";
 import { useToast } from "./Toast";
@@ -118,6 +119,15 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
   // The browser's own leave warning while THIS panel has unsaved changes (the voice block registers its own).
   useLeaveWarning(canWrite && e.dirty);
   const st = statusKey(e.status);
+  // Task C: the marker follows the STORED address (the page's savedUrl), never the draft.
+  const sample = isSampleAgentUrl(savedUrl);
+  const replaceSampleUrl = () => {
+    const field = document.getElementById(`${ids}-url`);
+    if (field instanceof HTMLInputElement) {
+      field.focus();
+      field.select();
+    }
+  };
   const lastTestShown = lastTestRowText(agent.lastTestAt, lastTestText, c.lastTestAt, locale, timeZone);
   const number = agent.number ?? agent.mainNumber;
   const isolated = (n: string) => `⁦${formatPhone(n)}⁩`;
@@ -220,6 +230,21 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
           ) : (
             <span className="vx-editor__value">{t("account.agent.urlKept")}</span>
           )}
+          {sample ? (
+            // Task C: this agent still points at the sample agent. The action only focuses + selects
+            // the field (no auto-clear): the user types their own address and saves as usual.
+            <p className="vx-editor__sample" data-sample-agent-marker>
+              <span>{t("account.agent.sampleAgent")}</span>
+              {canWrite ? (
+                <>
+                  {" "}
+                  <Button variant="secondary" size="sm" onClick={replaceSampleUrl} data-sample-agent-replace>
+                    {t("account.agent.sampleAgentReplace")}
+                  </Button>
+                </>
+              ) : null}
+            </p>
+          ) : null}
         </PanelRow>
         <PanelRow
           label={
