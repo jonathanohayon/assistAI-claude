@@ -40,7 +40,9 @@ import {
   voiceTryBusy,
   voiceTryButtonOff,
   voiceTryFace,
+  voiceTryLastTryDone,
   voiceTryRemainingLine,
+  voiceTrySignupLink,
   voiceTryWarning,
   type VoiceTryFace,
   type VoiceTryRefusal,
@@ -56,12 +58,24 @@ export const VOICE_TRY_BARS = 7;
 /** The microphone glyph of the voice button (decorative: the label names the action). */
 export function MicGlyph() {
   return (
-    <svg className="vx-try-voice__glyph" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+    <svg className="vx-try-voice__glyph" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false" data-vx-glyph="mic">
       <rect x="5.5" y="1.5" width="5" height="8" rx="2.5" fill="currentColor" />
       <path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2.5" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" />
     </svg>
   );
 }
+
+/** The stop glyph of the voice button while live (decorative: the label names the action). */
+export function StopGlyph() {
+  return (
+    <svg className="vx-try-voice__glyph" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false" data-vx-glyph="stop">
+      <rect x="3" y="3" width="10" height="10" rx="1.5" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** What the voice row tells the card: a try holds it; the row shows the sign-up link. */
+export type VoiceTryCardState = { busy: boolean; link: boolean };
 
 /** What the page hands the row (server-read): the sign-up page. */
 export type VoiceTryProps = { signupHref: string };
@@ -120,31 +134,36 @@ export function VoiceTry({
   locale,
   signupHref,
   writtenRunning = false,
-  onBusy,
+  linkTaken = false,
+  onState,
 }: {
   locale: VoiceTryLocale;
   signupHref: string;
   /** A written chip is in flight: the button waits (aria-disabled). */
   writtenRunning?: boolean;
-  /** A try holds the card (asking / connecting / live): the chips wait. */
-  onBusy?: (busy: boolean) => void;
+  /** The card already shows a sign-up link elsewhere: this row words it without a link. */
+  linkTaken?: boolean;
+  /** busy: a try holds the card (asking / connecting / live: the chips wait); link: this row shows the sign-up link. */
+  onState?: (s: VoiceTryCardState) => void;
 }) {
   const v = useVoiceTry({ locale });
   const busy = voiceTryBusy(v.face);
+  const link = voiceTrySignupLink(v.face, v.remaining);
   useEffect(() => {
-    onBusy?.(busy);
-    // Unmounted mid-try (the select → « Votre agent »: the hook closes the session): the chips are freed.
+    onState?.({ busy, link });
+    // Unmounted (the select → « Votre agent »: the hook closes the session): the chips and the card's line are freed.
     return () => {
-      if (busy) onBusy?.(false);
+      if (busy || link) onState?.({ busy: false, link: false });
     };
-  }, [busy, onBusy]);
-  return <VoiceTryView face={v.face} remaining={v.remaining} writtenRunning={writtenRunning} signupHref={signupHref} onStart={v.start} onStop={v.stop} />;
+  }, [busy, link, onState]);
+  return <VoiceTryView face={v.face} remaining={v.remaining} writtenRunning={writtenRunning} linkTaken={linkTaken} signupHref={signupHref} onStart={v.start} onStop={v.stop} />;
 }
 
 export function VoiceTryView({
   face,
   remaining = null,
   writtenRunning = false,
+  linkTaken = false,
   signupHref,
   onStart,
   onStop,
@@ -153,6 +172,8 @@ export function VoiceTryView({
   /** The route's `remaining` after a try of this page view; null before (or unknown). */
   remaining?: number | null;
   writtenRunning?: boolean;
+  /** The card already shows a sign-up link: the row's « créez un compte » is plain words (ONE link per card). */
+  linkTaken?: boolean;
   signupHref: string;
   onStart: () => void;
   onStop: () => void;
@@ -179,10 +200,19 @@ export function VoiceTryView({
     lines: [t("tip.relay"), t("tip.record", { days: VOICE_TRY_RECORD_MAX_DAYS }), t("tip.kept", { hours: VOICE_TRY_IP_HASH_MAX_HOURS })],
     links: [],
   };
-  const link = (chunks: ReactNode) => <a href={signupHref}>{chunks}</a>;
-  const disabled = voiceTryButtonOff(face, writtenRunning);
-  const label =
-    face.face === "live" ? t("stop") : face.face === "ended" ? t("again") : face.face === "micRefused" || face.face === "error" ? t("retry") : t("start");
+  const link = (chunks: ReactNode) => (linkTaken ? <>{chunks}</> : <a href={signupHref}>{chunks}</a>);
+  const lastDone = voiceTryLastTryDone(remaining, face);
+  const disabled = voiceTryButtonOff(face, writtenRunning, remaining);
+  // VP 15/12: after the last try the button is back to « Parler à l'agent d'exemple », aria-disabled (the capped look).
+  const label = lastDone
+    ? t("start")
+    : face.face === "live"
+      ? t("stop")
+      : face.face === "ended"
+        ? t("again")
+        : face.face === "micRefused" || face.face === "error"
+          ? t("retry")
+          : t("start");
   const status =
     face.face === "asking"
       ? t("asking")
@@ -231,7 +261,7 @@ export function VoiceTryView({
               }}
               data-vx-try-voice-go=""
             >
-              <MicGlyph />
+              {live ? <StopGlyph /> : <MicGlyph />}
               {label}
             </button>
             <InfoTip content={tip} topic="voice-try" />
@@ -249,7 +279,7 @@ export function VoiceTryView({
             ))}
           </span>
           <span className="vx-try-voice__timer" role="timer" aria-label={t("timerLabel")} data-vx-warn={warning ? "" : undefined}>
-            {micClock(face.elapsedMs)} <span className="vx-try-voice__max">/ {micClock(face.limitMs)}</span>
+            <span className="vx-try-voice__now">{micClock(face.elapsedMs)}</span> <span className="vx-try-voice__max">/ {micClock(face.limitMs)}</span>
           </span>
           <VoiceBars ref={bars} n={VOICE_TRY_BARS} className="vx-try-voice__bars" driven />
         </div>
@@ -263,14 +293,15 @@ export function VoiceTryView({
           {alert}
         </p>
       ) : null}
-      {face.face === "ended" ? <p className="vx-try-voice__next">{t.rich("ended.next", { link })}</p> : null}
-      {left === "one" ? <p className="vx-try-voice__next">{t("remainingOne")}</p> : null}
+      {/* VP 15/12: after the last try, ONE line (the written questions + sign-up); else the sign-up next step (+ one left) */}
       {left === "none" ? (
         <p className="vx-try-voice__next" data-vx-try-voice-last="">
-          {t("remainingNone")} {t("writtenStill")}
-          {face.face === "ended" ? null : <> {t.rich("ended.next", { link })}</>}
+          {t.rich("lastTry", { link })}
         </p>
+      ) : face.face === "ended" ? (
+        <p className="vx-try-voice__next">{t.rich("ended.next", { link })}</p>
       ) : null}
+      {left === "one" ? <p className="vx-try-voice__next">{t("remainingOne")}</p> : null}
       {/* the last seconds: ONE polite announcement (the text is set once and stays until the end) */}
       <p className="vx-sr" aria-live="polite" data-vx-try-voice-warn="">
         {warning ? t("warn", { seconds: VOICE_TRY_WARN_SECONDS }) : null}

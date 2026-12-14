@@ -63,8 +63,8 @@ import { runPublicAgentTest } from "./public-agent-test";
 import { SAMPLE_AGENT_URL, SAMPLE_QUESTIONS, TRY_QUESTION_IDS, type SampleQuestionId } from "./sample-agent";
 import { publicTesterMessage, sampleLimitOf, sampleOf, type PublicTesterState as TesterState } from "./test-result";
 import { VoiceBars } from "./VoiceBars";
-import { VoiceTry, VoiceTryView, type VoiceTryProps } from "./VoiceTry";
-import type { VoiceTryFace } from "./voice-try";
+import { VoiceTry, VoiceTryView, type VoiceTryCardState, type VoiceTryProps } from "./VoiceTry";
+import { voiceTrySignupLink, type VoiceTryFace } from "./voice-try";
 
 /** The select's two choices: the sample agent, or the visitor's own address. */
 export type TryChoice = "sample" | "own";
@@ -113,7 +113,9 @@ export function AgentTester({ locale, sampleAgent = false, voiceWay, voiceTry }:
   const [locked, setLocked] = useState(false);
   const [retryLock] = useState(() => createRetryLock(setLocked));
   // A voice try holds the card (asking / connecting / live): the chips wait.
-  const [voiceBusy, setVoiceBusy] = useState(false);
+  // … and whether the voice row shows the sign-up link (ONE link per card: the « hear » line then hides).
+  const [voiceState, setVoiceState] = useState<VoiceTryCardState>({ busy: false, link: false });
+  const voiceBusy = voiceState.busy;
   // Unmount: the pending timer is cleared (no state update after the card is gone).
   useEffect(() => () => retryLock.dispose(), [retryLock]);
   // One test: the own-URL button sends no question; a chip sends its id (sample only).
@@ -163,7 +165,8 @@ export function AgentTester({ locale, sampleAgent = false, voiceWay, voiceTry }:
       locked={locked}
       voiceTry={voiceTry}
       voiceBusy={voiceBusy}
-      onVoiceBusy={setVoiceBusy}
+      voiceLink={voiceState.link}
+      onVoiceState={setVoiceState}
     />
   );
 }
@@ -183,7 +186,8 @@ export function AgentTesterView({
   locked = false,
   voiceTry,
   voiceBusy = false,
-  onVoiceBusy,
+  voiceLink = false,
+  onVoiceState,
   voiceFace,
 }: {
   locale: VoxLocale;
@@ -204,7 +208,9 @@ export function AgentTesterView({
   voiceTry?: VoiceTryProps;
   /** A voice try holds the card: the chips are aria-disabled. */
   voiceBusy?: boolean;
-  onVoiceBusy?: (busy: boolean) => void;
+  /** The voice row shows the sign-up link: the « hear » line hides (ONE link per card, VP 15/12). */
+  voiceLink?: boolean;
+  onVoiceState?: (s: VoiceTryCardState) => void;
   /** Tests only: the voice row drawn in one face (no session). */
   voiceFace?: { face: VoiceTryFace; remaining?: number | null };
 }) {
@@ -228,6 +234,8 @@ export function AgentTesterView({
   const limited = sample && sampleLimitOf(state) !== null;
   const chipsOff = running || locked || voiceBusy;
   const voice = sample && voiceTry ? voiceTry : null;
+  // VP 15/12: at most ONE « créez un compte » link on the card: the voice row's (capped / ended / last try) hides the « hear » line.
+  const rowLink = voice ? (voiceFace ? voiceTrySignupLink(voiceFace.face, voiceFace.remaining ?? null) : voiceLink) : false;
   const signupHref = voiceWay?.signupHref ?? signUpPath("vox", locale);
   const agentName = t("tryAgent.convo.agent");
   return (
@@ -297,9 +305,9 @@ export function AgentTesterView({
       ) : null}
       {voice ? (
         voiceFace ? (
-          <VoiceTryView face={voiceFace.face} remaining={voiceFace.remaining} writtenRunning={running} signupHref={voice.signupHref} onStart={() => undefined} onStop={() => undefined} />
+          <VoiceTryView face={voiceFace.face} remaining={voiceFace.remaining} writtenRunning={running} linkTaken={limited} signupHref={voice.signupHref} onStart={() => undefined} onStop={() => undefined} />
         ) : (
-          <VoiceTry locale={locale} signupHref={voice.signupHref} writtenRunning={running} onBusy={onVoiceBusy} />
+          <VoiceTry locale={locale} signupHref={voice.signupHref} writtenRunning={running} linkTaken={limited} onState={onVoiceState} />
         )
       ) : null}
       {sample ? null : (
@@ -340,7 +348,7 @@ export function AgentTesterView({
         </ol>
       ) : null}
       {state === null && !sample ? <p className="vx-try__hint">{t("tryAgent.status")}</p> : null}
-      {voiceWay && !limited ? (
+      {voiceWay && !limited && !rowLink ? (
         <p className="vx-try__hear" data-vx-try-hear="">
           {t.rich(voice ? "tryAgent.voice.hear" : "tryAgent.hear", { micLabel: voiceWay.micLabel, link: (chunks) => <a href={voiceWay.signupHref}>{chunks}</a> })}
         </p>

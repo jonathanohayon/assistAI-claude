@@ -305,6 +305,7 @@
         },
         "again": "Parler encore",
         "remainingOne": "Il vous reste un essai.",
+        "lastTry": "C'était votre dernier essai à la voix pour le moment. Posez une question écrite ci-dessus, ou <link>créez un compte</link> pour entendre votre agent.",
         "capped": {
           "visitor": "Vous avez fait vos essais à la voix pour le moment. Posez une question écrite ci-dessus, ou <link>créez un compte</link> pour entendre votre agent.",
           "active": "Un essai est déjà en cours. Vous pourrez parler dès qu'il sera terminé.",
@@ -319,9 +320,7 @@
         },
         "retry": "Réessayer",
         "hear": "Pour entendre votre propre agent : <link>créez un compte</link>, puis « {micLabel} ».",
-        "sampleLimited": "Vous avez posé beaucoup de questions écrites à l'agent d'exemple : réessayez dans quelques minutes, ou <link>créez un compte</link> pour essayer votre propre agent.",
-        "remainingNone": "C'était votre dernier essai à la voix pour le moment.",
-        "writtenStill": "Les questions écrites ci-dessus restent disponibles."
+        "sampleLimited": "Vous avez posé beaucoup de questions écrites à l'agent d'exemple : réessayez dans quelques minutes, ou <link>créez un compte</link> pour essayer votre propre agent."
       }
     },
     "listen": {

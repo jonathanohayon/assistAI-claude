@@ -4308,7 +4308,9 @@
     font-variant-numeric: tabular-nums;
     color: var(--vx-on-surface);
   }
-  .vx-try-voice__timer[data-vx-warn] {
+  /* the last seconds (VP 15/12): the TIME FIGURE itself, « 0:52 / 1:00 », bold + accent (weight and colour, no motion) */
+  .vx-try-voice__timer[data-vx-warn],
+  .vx-try-voice__timer[data-vx-warn] .vx-try-voice__max {
     font-weight: var(--vx-weight-bold);
     color: var(--vx-accent);
   }

@@ -167,9 +167,24 @@ export function voiceTryBusy(f: VoiceTryFace): boolean {
   return f.face === "asking" || f.face === "connecting" || f.face === "live";
 }
 
-/** The button can't start a try in this face (aria-disabled, focus kept). */
-export function voiceTryButtonOff(f: VoiceTryFace, writtenRunning: boolean): boolean {
-  return writtenRunning || f.face === "asking" || f.face === "connecting" || f.face === "capped";
+/** The visitor's last try of the window is spent (the route said remaining 0 after a try of this page view). */
+export function voiceTryLastTryDone(remaining: number | null | undefined, f: VoiceTryFace): boolean {
+  return remaining === 0 && (f.face === "ended" || f.face === "idle" || f.face === "error");
+}
+
+/** The button can't start a try in this face (aria-disabled, focus kept); VP 15/12: also after the last try. */
+export function voiceTryButtonOff(f: VoiceTryFace, writtenRunning: boolean, remaining: number | null = null): boolean {
+  return writtenRunning || f.face === "asking" || f.face === "connecting" || f.face === "capped" || voiceTryLastTryDone(remaining, f);
+}
+
+/**
+ * Whether the voice row shows the sign-up link in this face (VP 15/12: at most
+ * ONE « créez un compte » link on the card: the card hides its « Pour entendre
+ * votre propre agent » line whenever this is true). Capped visitor / global,
+ * every ended face, and the last-try line carry it.
+ */
+export function voiceTrySignupLink(f: VoiceTryFace, remaining: number | null = null): boolean {
+  return (f.face === "capped" && f.scope !== "active") || f.face === "ended" || voiceTryLastTryDone(remaining, f);
 }
 
 /** In the last VOICE_TRY_WARN_SECONDS of a live try. */
@@ -187,7 +202,7 @@ export function voiceTryRemainingLine(remaining: number | null | undefined, f: V
   // `remaining` exists only once a try of this page view was minted (null before: never a line).
   if (remaining === null || remaining === undefined) return null;
   if (f.face !== "ended" && f.face !== "idle" && f.face !== "error") return null;
-  // VP 15/12: right after the last try, « C'était votre dernier essai à la voix pour le moment. » (a
-  // rolling window: never « aujourd'hui »), then the written chips + sign-up.
+  // VP 15/12: right after the last try, « C'était votre dernier essai à la voix pour le moment. Posez
+  // une question écrite ci-dessus, ou créez un compte… » (a rolling window: never « aujourd'hui »).
   return remaining === 1 ? "one" : remaining === 0 ? "none" : null;
 }

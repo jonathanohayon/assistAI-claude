@@ -305,6 +305,7 @@
         },
         "again": "Talk again",
         "remainingOne": "You have one try left.",
+        "lastTry": "That was your last voice try for now. Ask a written question above, or <link>create an account</link> to hear your agent.",
         "capped": {
           "visitor": "You've used your voice tries for now. Ask a written question above, or <link>create an account</link> to hear your agent.",
           "active": "A try is already in progress. You can talk as soon as it ends.",
@@ -319,9 +320,7 @@
         },
         "retry": "Try again",
         "hear": "To hear your own agent: <link>create an account</link>, then \"{micLabel}\".",
-        "sampleLimited": "You've asked the sample agent a lot of written questions: try again in a few minutes, or <link>create an account</link> to try your own agent.",
-        "remainingNone": "That was your last voice try for now.",
-        "writtenStill": "The written questions above are still available."
+        "sampleLimited": "You've asked the sample agent a lot of written questions: try again in a few minutes, or <link>create an account</link> to try your own agent."
       }
     },
     "listen": {
