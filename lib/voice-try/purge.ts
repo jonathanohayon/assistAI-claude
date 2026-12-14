@@ -27,9 +27,8 @@ import { logEvent } from "@/lib/logger";
 import { parseRateLimitLedger, type RateLimitLedger } from "@/lib/rate-limit-db-core";
 import { TRY_ACCOUNT_ID } from "@/lib/voice-try/ids";
 import { voiceTryLimits } from "@/lib/voice-try/handler";
+import { VOICE_TRY_HISTORY_DAYS } from "@/lib/voice-try/policy";
 
-/** How long the try account's test calls and events are kept. */
-export const VOICE_TRY_HISTORY_DAYS = 30;
 /** At most this many rows per table per run (a backlog drains over the next days). */
 export const VOICE_TRY_PURGE_BATCH = 5000;
 /** The one UTC hour of the day the history step runs in (the hourly cron runs it once a day). */

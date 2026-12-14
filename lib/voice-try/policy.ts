@@ -28,6 +28,13 @@ export const VOICE_TRY_DAILY_CAP_MAX = 1000;
  */
 export const VOICE_TRY_IP_HASH_MAX_HOURS = 48;
 
+/** The try account's test calls + events are deleted once older than this (lib/voice-try/purge.ts). */
+export const VOICE_TRY_HISTORY_DAYS = 30;
+/** How often that deletion runs at most apart: once a day (purge.ts gates it on one UTC hour). */
+export const VOICE_TRY_HISTORY_INTERVAL_HOURS = 24;
+/** The card's bound: a try's date + length are kept AT MOST this many days (the window + one run interval). */
+export const VOICE_TRY_RECORD_MAX_DAYS = VOICE_TRY_HISTORY_DAYS + Math.ceil(VOICE_TRY_HISTORY_INTERVAL_HOURS / 24); // = 31
+
 /** The page languages a try can run in (the body's `locale`). */
 export const VOICE_TRY_LOCALES = ["fr", "en"] as const;
 export type VoiceTryLocale = (typeof VOICE_TRY_LOCALES)[number];
