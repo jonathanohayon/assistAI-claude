@@ -28,8 +28,8 @@ import { useRealtimeCatalog } from "@/lib/use-realtime-catalog";
 import type { ClientVoice } from "./voice-client";
 
 import { ADMIN_ENGINE_OPTIONS, engineOptionOf, engineOptionPatch } from "./voice-admin";
-import { PRICES_NOTE, anyCostKey, withCostLabel, type AdminLocale, type EngineCost } from "@/lib/admin-engine-cost";
-import { loadReceptionEngineCosts } from "./reception-engine-costs";
+import { PRICES_NOTE, anyCostKey, engineCostLabel, withCostLabel, type AdminLocale, type EngineCost } from "@/lib/admin-engine-cost";
+import { ENGINE_SHORT_NAME, loadReceptionEngineCosts } from "./reception-engine-costs";
 import { generateAllSamples, type GenerateProgress, type GenerateResponse } from "./generate-samples";
 import { getSamples, loadSamples, subscribeSamples } from "./voice-samples-store";
 import { ANY_MODEL, DEFAULT_ENGINE_LANGUAGES } from "@/lib/engine-languages";
@@ -118,6 +118,20 @@ export function VoiceAdminFields({
         priced={costLocale}
         options={engineOptions}
       />
+      {/* #684: the compact price list (one row per priced engine, the options' order, the same `cost` + formatter),
+          before the line; only on a priced response. A row wraps its price under the name rather than overflow at 390. */}
+      {anyCostKey(engineOptions) && (
+        <ul data-engine-price-list className="-mt-2 flex flex-col gap-0.5 text-xs text-[#18181b]">
+          {engineOptions
+            .filter((o) => "cost" in o && o.cost !== undefined && o.id in ENGINE_SHORT_NAME)
+            .map((o) => (
+              <li key={o.id} data-engine-price={o.id} className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
+                <span className="min-w-0 font-medium">{ENGINE_SHORT_NAME[o.id as keyof typeof ENGINE_SHORT_NAME]}</span>
+                <span className="min-w-0 text-[#475569]">{engineCostLabel((o as { cost?: unknown }).cost, costLocale, "compact")}</span>
+              </li>
+            ))}
+        </ul>
+      )}
       {/* #670: the line under the select (engine only, "dès ≈" = audio only, the real cost in Finance), only on a priced response. */}
       {anyCostKey(engineOptions) && (
         <p data-prices-note className="-mt-2 text-xs text-[#475569]">
@@ -254,7 +268,7 @@ function Select({
       <select id={id} value={value} onChange={(e) => onChange(e.target.value)} className={`mt-1 ${SELECT}`}>
         {options.map((o) => (
           <option key={o.id} value={o.id}>
-            {priced ? withCostLabel(o.label, o.cost, priced) : o.label}
+            {priced ? withCostLabel(o.label, o.cost, priced, "short") : o.label}
           </option>
         ))}
       </select>

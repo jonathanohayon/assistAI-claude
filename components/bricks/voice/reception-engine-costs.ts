@@ -21,6 +21,14 @@ export const RECEPTION_OPTION_MATCH: Record<AdminEngineOptionId, { engine: Realt
   ADMIN_ENGINE_OPTIONS.map((o) => [o.id, { engine: o.realtimeProvider ?? "openai", model: o.model ?? null }]),
 ) as Record<AdminEngineOptionId, { engine: RealtimeProvider; model: string | null }>;
 
+/** THE short engine names (one place): the compact price list under the reception select. */
+export const ENGINE_SHORT_NAME: Record<AdminEngineOptionId, string> = {
+  "openai-default": "OpenAI",
+  "openai-2.1": "OpenAI 2.1",
+  gemini: "Gemini",
+  xai: "Grok",
+};
+
 export type ReceptionEngineCosts = Partial<Record<AdminEngineOptionId, EngineCost | null>>;
 
 /** The select's costs from a catalogue response body: an option gets a key only when its match carries one; else null (not a usable response). */

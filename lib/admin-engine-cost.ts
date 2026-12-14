@@ -37,6 +37,22 @@ export type EngineCost =
 export type AdminLocale = "fr" | "en" | "he";
 export type CostLabelKind = "stored" | "published" | "floor" | "unknown";
 
+/**
+ * The label's length (VP 14/12, the reception « Moteur vocal » select only):
+ *   full     every other caller (EngineChoiceRow, the banner): the wording above;
+ *   short    the reception select's OPTIONS: no « audio seul, hors contexte » (the line
+ *            under the select explains "dès ≈"), no stored suffix;
+ *   compact  the reception select's list under it: short, but a stored row keeps
+ *            « · réglé dans la grille de coûts ».
+ */
+export type CostLabelStyle = "full" | "short" | "compact";
+
+const SHORT_COPY: Record<AdminLocale, Record<Exclude<CostLabelKind, "unknown">, (x: string) => string>> = {
+  fr: { stored: (x) => `${x} / min`, published: (x) => `${x} / min`, floor: (x) => `dès ≈ ${x} / min` },
+  en: { stored: (x) => `${x} / min`, published: (x) => `${x} / min`, floor: (x) => `from ≈ ${x} / min` },
+  he: { stored: (x) => `${x} לדקה`, published: (x) => `${x} לדקה`, floor: (x) => `החל מ-≈ ${x} לדקה` },
+};
+
 const COST_COPY: Record<AdminLocale, Record<Exclude<CostLabelKind, "unknown">, (x: string) => string> & { unknown: string }> = {
   fr: {
     stored: (x) => `${x} / min · réglé dans la grille de coûts`,
@@ -82,16 +98,20 @@ export function formatUsdPerMinute(usd: number, locale: AdminLocale = "fr"): str
  *   `cost: null` (an ADMIN response, no figure) → « prix inconnu »;
  *   a figure → its label (precedence above; a malformed one → « prix inconnu »).
  */
-export function engineCostLabel(cost: unknown, locale: AdminLocale = "fr"): string | null {
+export function engineCostLabel(cost: unknown, locale: AdminLocale = "fr", style: CostLabelStyle = "full"): string | null {
   if (cost === undefined) return null;
   const { kind, usd } = costKind(cost);
   const copy = COST_COPY[locale];
-  return kind === "unknown" || usd === null ? copy.unknown : copy[kind](formatUsdPerMinute(usd, locale));
+  if (kind === "unknown" || usd === null) return copy.unknown;
+  const x = formatUsdPerMinute(usd, locale);
+  // short: the reception select's options; compact: its list under the select (the stored suffix kept there).
+  if (style === "short" || (style === "compact" && kind !== "stored")) return SHORT_COPY[locale][kind](x);
+  return copy[kind](x);
 }
 
 /** An option's text in a dropdown: « name — its cost label », or the name alone when `cost` is absent. */
-export function withCostLabel(name: string, cost: unknown, locale: AdminLocale = "fr"): string {
-  const label = engineCostLabel(cost, locale);
+export function withCostLabel(name: string, cost: unknown, locale: AdminLocale = "fr", style: CostLabelStyle = "full"): string {
+  const label = engineCostLabel(cost, locale, style);
   return label === null ? name : `${name} — ${label}`;
 }
 
