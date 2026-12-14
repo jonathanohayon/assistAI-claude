@@ -250,7 +250,11 @@ export const hits = (text) => {
 // literal rule never sees): exact case, the whole name, right after `{` or `,`
 // and right before `:`. A quoted key ("marin":) is the literal rule's. Prose
 // ("marin: a breeze") has neither `{` nor `,` before it: never a hit.
-const VOICE_KEY = new RegExp(`[{,]\\s*(${SUPPLIER_VOICE_NAMES.map(escapeRe).join("|")})\\s*:`, "g");
+// One exception (VP 14/12): a key whose VALUE is a 0x hex literal is a COLOUR, not a voice table:
+// d3-color's CSS named-colour table (node_modules/d3-color/src/color.js `named`, shipped through
+// recharts → victory-vendor/d3-color: `…chocolate:0xd2691e,coral:0xff7f50,cornflowerblue:…`).
+// A voice table's values are never 0x literals ({coral:"f"} stays a hit).
+const VOICE_KEY = new RegExp(`[{,]\\s*(${SUPPLIER_VOICE_NAMES.map(escapeRe).join("|")})\\s*:(?!\\s*0x[0-9a-fA-F]+\\b)`, "g");
 const baseHits = (text) => {
   const out = new Map();
   for (const m of text.matchAll(VOICE_KEY)) {

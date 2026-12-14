@@ -169,6 +169,10 @@ assert.deepEqual(found("/_next/static/chunks/app/openai-abc123DEF456ghi789.js"),
   // Presence control the other way: prose, other case, a longer word → no hit.
   assert.deepEqual(keys("<p>marin: a breeze</p>"), [], "prose in an HTML text node: no hit");
   assert.deepEqual(keys('{Marin:1,marina:2,"liat":3}'), [], "exact case, the whole name; a slug is not a supplier name");
+  // The colour exception (VP 14/12): d3-color's named-colour table (recharts → victory-vendor/d3-color) is not a voice table.
+  assert.deepEqual(keys("var n={chocolate:0xd2691e,coral:0xff7f50,cornflowerblue:0x6495ed}"), [], "a 0x colour value: no hit (the measured false positive)");
+  assert.deepEqual(keys('t={coral:"f",cedar:"m"}'), ["voice name key coral", "voice name key cedar"], "presence control: a real voice table is still caught");
+  assert.deepEqual(keys("t={coral:1,ash:true}"), ["voice name key coral", "voice name key ash"], "any non-0x value: still a hit");
   // The table that used to ship (lib/voice/public.ts VOICE_GENDER, now server-only) would be RED.
   const formerTable = `x={${VOICE_IDS.map((n) => `${n}:"f"`).join(",")}}`;
   assert.equal(keys(formerTable).length, VOICE_IDS.length, "every key of the former client table is a hit");
