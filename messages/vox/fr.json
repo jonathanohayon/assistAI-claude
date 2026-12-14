@@ -233,7 +233,7 @@
         },
         "mic": {
           "title": "Testez au micro, avant le numéro",
-          "text": "Choisissez la voix, écoutez, ajustez."
+          "text": "Testez au micro depuis votre compte : la voix de votre agent, avant de prendre un numéro."
         },
         "meeting": {
           "badge": "Bientôt",
@@ -242,7 +242,7 @@
         },
         "languages": {
           "title": "Trois langues à l'appel",
-          "text": "Tamara suit la langue de l'appelant.",
+          "text": "Trois langues d'appel : français, anglais, hébreu. Votre agent choisit la sienne ; un appelant qui parle hébreu est servi en hébreu.",
           "label": "Les langues de l'appel",
           "fr": "Français",
           "en": "English",
@@ -257,8 +257,10 @@
       "title": "Essayez tout de suite, sans compte",
       "sample": "Agent d'exemple : un salon de coiffure",
       "own": "Votre agent (collez son adresse)",
-      "start": "Démarrer l'appel",
+      "start": "Tester l'agent",
       "noteSample": "Tamara enverra une requête d'essai à l'agent d'exemple.",
+      "status": "Une question écrite part vers l'agent ; vous lisez ici s'il répond, et en combien de temps.",
+      "hear": "Pour l'entendre : <link>créez un compte</link>, puis « {micLabel} ».",
       "empty": "Collez d'abord l'adresse de votre agent.",
       "refused": {
         "invalid_body": "Cette adresse n'a pas pu être lue. Vérifiez-la et réessayez.",

@@ -17,9 +17,23 @@
 //      until seen; transform / opacity only; a loop planted outside the
 //      engine is caught by the source guard;
 //   4. the public header's heavy rule is softened to the hairline token;
-//   5. the new copy: no figure, no other site, no supplier, no shop.
+//   5. the new copy: no figure, no other site, no supplier, no shop;
+//   6. VP 14/12, the try card is HONEST: « Tester l'agent », a status line
+//      that says what happens, no « appel » / "call" anywhere on the card
+//      (its rendered text in every state: idle, in flight, answered, each
+//      error), the voice bars only in flight, under it the line to the real
+//      voice (the sign-up page + the mic button's REAL label);
+//   7. the order of the home's sections (hero → grid → three steps → signal
+//      path → contract → pricing), the three steps in kit cards with round
+//      markers, and every header nav link on the home resolving to a section
+//      id on the page or a real route (« Fonctionnement » → the three steps);
+//      a planted dead anchor / route is RED;
+//   8. the true words: the mic and languages cards pinned; the languages
+//      card tied to tamara-voice CALL_START_LANGUAGES (a mutant list is RED);
+//      nothing on the home says the SITE is in Hebrew (planted claims RED).
 // Provoked states (declared): process.env PUBLIC_AGENT_TEST is set to "on"
-// for one render and restored; globalThis.fetch is replaced by a recorder
+// for one render and restored; the router's pathname is provided ("/fr",
+// "/fr/tarifs") through PathnameContext for the nav renders; globalThis.fetch is replaced by a recorder
 // (never the network). Source + mini DOM only: no browser, no DB. Mock data only.
 // Run with:  npx tsx scripts/tests/vox-home-c.test.ts   (and under TZ=UTC)
 import "./lib/site-render-harness";
@@ -185,8 +199,8 @@ async function main() {
   // ── 1. The try card ─────────────────────────────────────────────────────────
   {
     const WORDS = {
-      fr: { sample: "Agent d'exemple : un salon de coiffure", own: "Votre agent (collez son adresse)", start: "Démarrer l'appel", title: "Essayez tout de suite, sans compte" },
-      en: { sample: "Sample agent: a hair salon", own: "Your agent (paste its address)", start: "Start the call", title: "Try it now, no account needed" },
+      fr: { sample: "Agent d'exemple : un salon de coiffure", own: "Votre agent (collez son adresse)", start: "Tester l'agent", title: "Essayez tout de suite, sans compte" },
+      en: { sample: "Sample agent: a hair salon", own: "Your agent (paste its address)", start: "Test the agent", title: "Try it now, no account needed" },
     } as const;
     const view = (l: VoxLocale, sampleAgent: boolean, choice: "sample" | "own") =>
       renderPublic(l, h(AgentTesterView, { locale: l, url: "", state: null, onUrl() {}, onSubmit() {}, sampleAgent, choice, onChoice() {} }));
@@ -215,11 +229,12 @@ async function main() {
       for (const html of [on, own, off]) {
         assert.ok(!html.includes(SAMPLE_AGENT_URL) && !OTHER_SITES.test(html), `${l}: the sample's address is never in the HTML`);
         assert.doesNotMatch(textOf(html), SHOP, `${l}: never a shop`);
-        // the status line: the bars are DRIVEN (the page's session leaves them), idle at rest
-        assert.match(html, new RegExp(`<div class="vx-try__status" data-vx-state="idle"><span class="vx-bars vx-try__bars" data-vx-bars="driven" aria-hidden="true">(?:<i></i>){${TRY_BARS}}</span><p class="vx-try__res" id="[^"]+" role="status"></p></div>`), `${l}: idle status line, empty live region`);
+        // the status line at rest: NO bars (VP 14/12: bars only in flight), an empty live region
+        assert.match(html, /<div class="vx-try__status" data-vx-state="idle"><p class="vx-try__res" id="[^"]+" role="status"><\/p><\/div>/, `${l}: idle status line, empty live region, no bars`);
       }
       const running = renderPublic(l, h(AgentTesterView, { locale: l, url: "", state: "running", onUrl() {}, onSubmit() {}, sampleAgent: true, choice: "sample", onChoice() {} }));
       assert.match(running, /data-vx-state="live"/, `${l}: running → live`);
+      assert.match(running, new RegExp(`<div class="vx-try__status" data-vx-state="live"><span class="vx-bars vx-try__bars" data-vx-bars="driven" aria-hidden="true">(?:<i></i>){${TRY_BARS}}</span>`), `${l}: in flight → the driven bars`);
       assert.ok(textOf(running).includes(VOX_MESSAGES[l].Vox.testResult.testing), `${l}: running → the shared "testing" words`);
     }
     // the address a test sends
@@ -270,9 +285,9 @@ async function main() {
         globalThis.fetch = realFetch;
       }
     }
-    // the page reads the CODE constant; today it is off, so the landing has no select
+    // the page reads the CODE constant (live since #658) and passes the way to the real voice
     const page = read("app/vox-site/[locale]/page.tsx");
-    assert.match(page, /<AgentTester locale=\{locale\} sampleAgent=\{VOX_SAMPLE_AGENT_LIVE\} \/>/, "the page passes the code constant");
+    assert.match(page, /<AgentTester locale=\{locale\} sampleAgent=\{VOX_SAMPLE_AGENT_LIVE\} voiceWay=\{\{ signupHref: signUpPath\("vox", locale\), micLabel: t\("account\.voiceStyle\.mic\.idle"\) \}\} \/>/, "the page passes the code constant + the sign-up page and the mic button's real label");
     for (const l of VOX_LOCALES) {
       const html = await landing(l, true);
       const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
@@ -423,10 +438,8 @@ async function main() {
       assert.ok(dotAnim && isLoop(dotAnim), "the status dot pulses");
       assert.equal(dotAnim.call.options.pseudoElement, "::after", "its ring");
       assert.equal(dotAnim.call.options.duration, T.pulse);
-      // the try card's bars are DRIVEN: the session never animates them
-      const tryBars = dom.all('[data-vx-bars="driven"]');
-      assert.equal(tryBars.length, 1, "the try card's bars");
-      assert.ok(!dom.animations.some((a) => a.call.el.parentElement === tryBars[0]), "the session leaves the try card's bars idle");
+      // the try card's bars exist only in flight (VP 14/12): none on the idle home, so the session animates none
+      assert.equal(dom.all('[data-vx-bars="driven"]').length, 0, "no try-card bars at rest");
       // the hero agent's bars and the microphone card's bars loop
       const looped = new Set(dom.animations.filter((a) => a.call.el.parentElement?.hasAttribute("data-vx-bars")).map((a) => a.call.el.parentElement));
       assert.equal(looped.size, 2, "two sets of bars loop (the hero's agent, the microphone card)");
@@ -527,6 +540,213 @@ async function main() {
   }
   assert.ok(SHOP.test("Agent d'exemple : une boutique"), "mutant caught: the superseded shop line");
   console.log("  ✓ 5. copy: no figure, no other site, no supplier, never a shop");
+
+  // ── 6. The try card, honest (VP 14/12) ──────────────────────────────────────
+  {
+    const { signUpPath } = await import("../../lib/auth/sign-in-path");
+    const { PUBLIC_TEST_REASONS, PUBLIC_TEST_REFUSALS } = await import("../../components/vox/test-result");
+    type TesterState = Parameters<typeof AgentTesterView>[0]["state"];
+    const CALL_WORD = /\bappel|\bcall/i;
+    const TRUE = {
+      fr: { start: "Tester l'agent", status: "Une question écrite part vers l'agent ; vous lisez ici s'il répond, et en combien de temps.", mic: "Tester au micro" },
+      en: { start: "Test the agent", status: "A written question goes to the agent; you read here whether it answers, and how fast.", mic: "Test with your microphone" },
+    } as const;
+    /** The bars of a rendered card: present only in flight. */
+    const barsCount = (html: string) => (html.match(/class="vx-bars vx-try__bars"/g) ?? []).length;
+    const barsWrong = (html: string, state: TesterState) => (state === "running" ? barsCount(html) !== 1 : barsCount(html) !== 0);
+    for (const l of VOX_LOCALES) {
+      const V = VOX_MESSAGES[l].Vox;
+      const micLabel = V.account.voiceStyle.mic.idle;
+      assert.equal(micLabel, TRUE[l].mic, `${l}: the mic button's real label (account messages)`);
+      assert.equal(V.tryAgent.start, TRUE[l].start, `${l}: the button`);
+      assert.equal(V.tryAgent.status, TRUE[l].status, `${l}: the status line says what happens`);
+      const voiceWay = { signupHref: signUpPath("vox", l), micLabel };
+      const states: TesterState[] = [
+        null,
+        "empty",
+        "running",
+        { kind: "ok", ms: 840, fitsVoice: true },
+        { kind: "ok", ms: 3100, fitsVoice: false },
+        { kind: "ok", ms: null, fitsVoice: false },
+        ...PUBLIC_TEST_REFUSALS.map((refused) => ({ kind: "refused" as const, refused })),
+        ...PUBLIC_TEST_REASONS.map((reason) => ({ kind: "failed" as const, reason })),
+        { kind: "failed", reason: "generic" },
+      ];
+      for (const sampleAgent of [true, false]) {
+        for (const choice of ["sample", "own"] as const) {
+          for (const state of states) {
+            const html = renderPublic(l, h(AgentTesterView, { locale: l, url: "https://agent.example.test/v", state, onUrl() {}, onSubmit() {}, sampleAgent, choice, onChoice() {}, voiceWay }));
+            const what = `${l} ${sampleAgent ? "flag" : "no flag"} ${choice} ${JSON.stringify(state)}`;
+            assert.doesNotMatch(textOf(html), CALL_WORD, `${what}: no « appel » / "call" on the card`);
+            assert.ok(!barsWrong(html, state), `${what}: bars only in flight`);
+            // the line to the real voice: under the answer, always; the sign-up page; the REAL mic label
+            const hear = html.match(/<p class="vx-try__hear" data-vx-try-hear="">([\s\S]*?)<\/p>/);
+            assert.ok(hear, `${what}: the line to the real voice`);
+            assert.ok(html.indexOf('role="status"') < html.indexOf("data-vx-try-hear"), `${what}: under the answer`);
+            assert.match(hear![1], new RegExp(`<a href="${voiceWay.signupHref}">`), `${what}: the link = the sign-up page`);
+            assert.ok(dec(hear![1]).includes(micLabel), `${what}: the mic button's real label`);
+            // the status line: what happens, while nothing has run yet
+            assert.equal(textOf(html).includes(TRUE[l].status), state === null, `${what}: the status line at rest only`);
+          }
+        }
+      }
+      assert.equal(signUpPath("vox", l), `/${l}/inscription`, `${l}: the sign-up page`);
+      const hearText = dec((renderPublic(l, h(AgentTesterView, { locale: l, url: "", state: null, onUrl() {}, onSubmit() {}, voiceWay })).match(/data-vx-try-hear="">([\s\S]*?)<\/p>/)![1]).replace(/<[^>]+>/g, ""));
+      assert.equal(hearText.trim(), l === "fr" ? "Pour l'entendre : créez un compte, puis « Tester au micro »." : 'To hear it: create an account, then "Test with your microphone".', `${l}: the mic line`);
+      // the landing: the page passes the way (the sign-up page + the label)
+      const main = (await landing(l, true)).split("<main")[1];
+      assert.match(main, new RegExp(`data-vx-try-hear=""[^>]*>[^<]*<a href="/${l}/inscription">`), `${l}: the landing's mic line links the sign-up page`);
+      assert.doesNotMatch(textOf(main.slice(main.indexOf("data-vx-try"), main.indexOf('class="vx-media"'))), CALL_WORD, `${l}: the landing's card says no « appel » / "call"`);
+    }
+    // presence: the sensors see what they guard
+    assert.match("Démarrer l'appel", CALL_WORD, "mutant caught: the old « Démarrer l'appel »");
+    assert.match("Start the call", CALL_WORD, "mutant caught: the old « Start the call »");
+    assert.doesNotMatch("Tester l'agent · rappel", CALL_WORD, "« rappel » is not « appel » (word start)");
+    const idlePlanted = '<div class="vx-try__status" data-vx-state="idle"><span class="vx-bars vx-try__bars" data-vx-bars="driven" aria-hidden="true"><i></i></span></div>';
+    assert.ok(barsWrong(idlePlanted, null), "mutant caught: bars at rest (as if audio played)");
+    assert.ok(barsWrong('<div class="vx-try__status" data-vx-state="live"></div>', "running"), "mutant caught: no bars in flight");
+    // the source: the bars are rendered under `running` only
+    assert.match(strip(read("components/vox/AgentTester.tsx")), /\{running \? <VoiceBars ref=\{bars\} n=\{TRY_BARS\} className="vx-try__bars" driven \/> : null\}/, "the bars under `running`");
+    console.log("  ✓ 6. try card, honest: « Tester l'agent », the status line at rest, no « appel » / \"call\" in any state (idle, in flight, answered, every refusal / failure), bars only in flight, the mic line (sign-up page + the real « Tester au micro » / \"Test with your microphone\"); planted words / bars RED");
+  }
+
+  // ── 7. The order of the home, the three steps, the header nav ──────────────
+  {
+    const { HOME_SECTION_ORDER, isVoxHomePath, voxNavHowHref } = await import("../../components/vox/home-nav");
+    const { VOX_ANCHORS } = await import("../../components/vox/anchors");
+    const { VOX_PATHS } = await import("../../components/vox/routes");
+    const { HowStepsSection, HOME_STEPS } = await import("../../components/vox/sections");
+    const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime");
+    assert.deepEqual([...HOME_SECTION_ORDER], ["inclus", "fonctionnement", "technologie", "contrat", "tarifs"], "VP's order: grid → three steps → signal path → contract → pricing");
+    assert.equal(VOX_ANCHORS.how, "fonctionnement");
+    const at = async (l: VoxLocale, pathname: string) => {
+      const saved = process.env.PUBLIC_AGENT_TEST;
+      process.env.PUBLIC_AGENT_TEST = "on";
+      try {
+        const tree = (await VoxRootLayout({ children: (await HomePage({ params: params(l) })) as ReactElement, params: params(l) })) as ReactElement;
+        return renderToStaticMarkup(h(PathnameContext.Provider, { value: pathname }, tree));
+      } finally {
+        if (saved === undefined) delete process.env.PUBLIC_AGENT_TEST;
+        else process.env.PUBLIC_AGENT_TEST = saved;
+      }
+    };
+    const routes = (l: VoxLocale) => new Set(Object.values(VOX_PATHS).map((p) => `/${l}${p}`));
+    /** Header nav links that land nowhere: a hash must be a section id on THIS page, a path a real route. */
+    const deadNavLinks = (html: string, l: VoxLocale): string[] => {
+      const nav = html.match(/<nav class="vx-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? "";
+      const hrefs = [...nav.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => dec(m[1]));
+      const ids = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
+      return hrefs.filter((href) => {
+        const [p, hash] = href.split("#");
+        if (hash !== undefined) return !((p === "" || p === `/${l}`) && ids.has(hash));
+        return !routes(l).has(p);
+      });
+    };
+    for (const l of VOX_LOCALES) {
+      const html = await at(l, `/${l}`);
+      const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
+      // the order: the hero first, then the anchored sections in VP's order
+      const ids = [...main.matchAll(/<section[^>]*\bid="([a-z]+)"/g)].map((m) => m[1]);
+      assert.deepEqual(ids, [...HOME_SECTION_ORDER], `${l}: the sections in order`);
+      assert.ok(main.indexOf("vx-hero") >= 0 && main.indexOf("vx-hero") < main.indexOf(`id="${HOME_SECTION_ORDER[0]}"`), `${l}: the hero first`);
+      // the three steps: kit cards, round markers 1-2-3, the how.* words, the link to the full page
+      const steps = main.slice(main.indexOf(`id="${VOX_ANCHORS.how}"`), main.indexOf(`id="${VOX_ANCHORS.tech}"`));
+      const cards = [...steps.matchAll(/<li class="vx-hsteps__card" data-vx-card="" data-vx-step="([a-z]+)"><span class="vx-hsteps__k" aria-hidden="true">(\d)<\/span><h3 class="vx-hsteps__t">([^<]+)<\/h3>/g)];
+      assert.deepEqual(cards.map((m) => [m[1], m[2], dec(m[3])]), HOME_STEPS.map((k, i) => [k, String(i + 1), VOX_MESSAGES[l].Vox.how[k].title]), `${l}: three step cards with their round markers`);
+      assert.match(steps, new RegExp(`<a [^>]*href="/${l}/fonctionnement"`), `${l}: the three steps link the full page`);
+      // the nav: every link lands; « Fonctionnement » on the three steps
+      assert.deepEqual(deadNavLinks(html, l), [], `${l}: every header nav link on the home lands`);
+      assert.match(html, new RegExp(`<nav class="vx-nav"[^>]*>[\\s\\S]*?<a href="/${l}#${VOX_ANCHORS.how}">${VOX_MESSAGES[l].Vox.shell.nav.how}</a>`), `${l}: « ${VOX_MESSAGES[l].Vox.shell.nav.how} » → the three steps`);
+      // elsewhere: the full page
+      const other = await at(l, `/${l}/tarifs`);
+      assert.match(other, new RegExp(`<a href="/${l}/fonctionnement">${VOX_MESSAGES[l].Vox.shell.nav.how}</a>`), `${l}: off the home → /fonctionnement`);
+      // presence: a planted dead anchor and a planted dead route are RED on the same sensor
+      const plant = (href: string) => html.replace(/(<nav class="vx-nav"[^>]*>)/, `$1<a href="${href}">x</a>`);
+      assert.deepEqual(deadNavLinks(plant(`/${l}#${VOX_ANCHORS.meeting}`), l), [`/${l}#${VOX_ANCHORS.meeting}`], `${l}: mutant caught: a dead anchor (« La réunion » left the home)`);
+      assert.deepEqual(deadNavLinks(plant(`/${l}/nulle-part`), l), [`/${l}/nulle-part`], `${l}: mutant caught: a dead route`);
+      assert.deepEqual(deadNavLinks(html.replace(`id="${VOX_ANCHORS.how}"`, 'id="x-gone"'), l), [`/${l}#${VOX_ANCHORS.how}`], `${l}: mutant caught: the three steps removed → « Fonctionnement » dead`);
+    }
+    // the pure decision: the home (browser /fr or the rewrite's /vox-site/fr) → the anchor
+    for (const p of ["/fr", "/fr/", "/vox-site/fr", "/en"]) assert.ok(isVoxHomePath(p), `${p}: the home`);
+    for (const p of ["/fr/tarifs", "/fr/fonctionnement", "/", null, "/frx"]) assert.ok(!isVoxHomePath(p), `${String(p)}: not the home`);
+    assert.equal(voxNavHowHref("fr", "/fr"), "/fr#fonctionnement");
+    assert.equal(voxNavHowHref("en", "/en/aide"), "/en/fonctionnement");
+    assert.match(strip(read("components/vox/Shell.tsx")), /<NavHowLink locale=\{locale\} label=\{t\("shell\.nav\.how"\)\} \/>/, "the header's « Fonctionnement » is NavHowLink");
+    // the step cards: the kit card, no border, the wizard's round marker
+    const card = ruleOf(rules, ".vx-hsteps__card");
+    assert.match(card, /border-radius: var\(--vx-radius-card\);/);
+    assert.match(card, /box-shadow: var\(--vx-shadow-card\);/);
+    assert.doesNotMatch(card, /border(?!-radius)/, "no border");
+    const k = ruleOf(rules, ".vx-hsteps__k");
+    assert.match(k, /border-radius: var\(--vx-radius-dot\);/, "round");
+    assert.match(k, /background: var\(--vx-accent\);/);
+    assert.match(k, /box-shadow: var\(--vx-halo-step\) var\(--vx-signal\);/, "the yellow ring");
+    assert.match(ruleOf(rules, ".vx-hsteps", "@media (min-width: 56.25rem)"), /grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/, "three across from 900 px");
+    assert.ok(renderToStaticMarkup(h(HowStepsSection, { locale: "fr", n: 2 })).includes('data-vx-cards=""'), "the step cards rise as one group (the engine)");
+    console.log("  ✓ 7. order: hero → grid → three steps → signal path → contract → pricing; three kit step cards with round markers; every header nav link lands (« Fonctionnement » → #fonctionnement on the home, /fonctionnement elsewhere); planted dead anchor / route RED");
+  }
+
+  // ── 8. True words: the mic and languages cards, the call languages ─────────
+  {
+    const { CALL_START_LANGUAGES } = await import("tamara-voice/catalogue");
+    const { FEATURE_LANGUAGES } = await import("../../components/vox/FeatureGrid");
+    const NAMES = { fr: { fr: "français", en: "anglais", he: "hébreu" }, en: { fr: "French", en: "English", he: "Hebrew" } } as const;
+    const COUNT = { fr: ["", "Une", "Deux", "Trois", "Quatre", "Cinq"], en: ["", "One", "Two", "Three", "Four", "Five"] } as const;
+    /** What the languages card says against a language list: the count word first, exactly those names. */
+    const languagesCardOffenders = (text: string, l: VoxLocale, list: readonly string[]): string[] => {
+      const out: string[] = [];
+      if (!text.startsWith(`${COUNT[l][list.length]} `)) out.push(`count word ≠ ${list.length}`);
+      for (const [code, name] of Object.entries(NAMES[l])) {
+        const named = new RegExp(`\\b${name}\\b`, "i").test(text);
+        if (list.includes(code) && !named) out.push(`missing ${code}`);
+        if (!list.includes(code) && named) out.push(`extra ${code}`);
+      }
+      for (const code of list) if (!(code in NAMES[l])) out.push(`unnamed ${code}`);
+      return out;
+    };
+    const TRUE = {
+      fr: {
+        mic: "Testez au micro depuis votre compte : la voix de votre agent, avant de prendre un numéro.",
+        languages: "Trois langues d'appel : français, anglais, hébreu. Votre agent choisit la sienne ; un appelant qui parle hébreu est servi en hébreu.",
+      },
+      en: {
+        mic: "Test at the mic from your account: your agent's voice, before you take a number.",
+        languages: "Three call languages: French, English, Hebrew. Your agent picks its own; a caller who speaks Hebrew is answered in Hebrew.",
+      },
+    } as const;
+    assert.deepEqual([...FEATURE_LANGUAGES].sort(), [...CALL_START_LANGUAGES].sort(), "the card's chips = the call-start languages");
+    for (const l of VOX_LOCALES) {
+      const F = VOX_MESSAGES[l].Vox.home.features;
+      assert.equal(F.mic.text, TRUE[l].mic, `${l}: the mic card's true words`);
+      assert.equal(F.languages.text, TRUE[l].languages, `${l}: the languages card's true words`);
+      assert.deepEqual(languagesCardOffenders(F.languages.text, l, CALL_START_LANGUAGES), [], `${l}: the card names exactly CALL_START_LANGUAGES`);
+      // mutants: a list that loses or gains a language without the card following → RED
+      assert.ok(languagesCardOffenders(F.languages.text, l, ["fr", "en"]).length > 0, `${l}: mutant caught: ["fr","en"]`);
+      assert.ok(languagesCardOffenders(F.languages.text, l, [...CALL_START_LANGUAGES, "es"]).length > 0, `${l}: mutant caught: a fourth language`);
+      assert.ok(languagesCardOffenders(F.languages.text.replace(COUNT[l][3], COUNT[l][2]), l, CALL_START_LANGUAGES).length > 0, `${l}: mutant caught: the wrong count word`);
+      // the rendered chips carry the same languages
+      const grid = renderToStaticMarkup(h(FeatureGrid, { locale: l, n: 1 }));
+      const chips = [...grid.matchAll(/<li lang="([a-z]+)" dir="(?:ltr|rtl)" class="vx-feat__lang[^"]*">/g)].map((m) => m[1]);
+      assert.deepEqual(chips.sort(), [...CALL_START_LANGUAGES].sort(), `${l}: the chips = the call-start languages`);
+    }
+    // nothing on the home says the SITE is in Hebrew (the site speaks French and English)
+    const SITE_HEBREW = /\b(?:site|page|version|interface)s?\b[^.;:]{0,30}(?:h[ée]breu|h[ée]bra[iï]que|hebrew)|(?:h[ée]breu|hebrew)\b[^.;:]{0,20}\b(?:site|version|interface)\b/i;
+    const siteHebrewOffenders = (html: string): string[] => {
+      const out: string[] = [];
+      if (SITE_HEBREW.test(textOf(html))) out.push("a site-language claim");
+      if (/<a [^>]*(?:hreflang="he"|lang="he"|href="\/he(?:[/"#?]))/i.test(html)) out.push("a Hebrew language-switch link");
+      return out;
+    };
+    for (const l of VOX_LOCALES) {
+      const html = await landing(l, true);
+      const body = html.slice(html.indexOf("<body"));
+      assert.deepEqual(siteHebrewOffenders(body), [], `${l}: the home claims no Hebrew site`);
+      assert.deepEqual(siteHebrewOffenders(body.replace("</footer>", '<a href="/he" hrefLang="he" lang="he">עברית</a></footer>')), ["a Hebrew language-switch link"], `${l}: mutant caught: a Hebrew switch link`);
+      const claim = l === "fr" ? "<p>Ce site existe aussi en hébreu.</p>" : "<p>This site is also in Hebrew.</p>";
+      assert.deepEqual(siteHebrewOffenders(body.replace("</main>", `${claim}</main>`)), ["a site-language claim"], `${l}: mutant caught: a site-in-Hebrew sentence`);
+    }
+    console.log("  ✓ 8. true words: mic + languages cards pinned; the languages card = CALL_START_LANGUAGES (count word + names; [\"fr\",\"en\"], a fourth language, a wrong count RED); no site-in-Hebrew claim or Hebrew switch link on the home (planted RED)");
+  }
 
   console.log("vox-home-c: all assertions passed");
 }

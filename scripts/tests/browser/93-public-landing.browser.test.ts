@@ -76,17 +76,25 @@
 //     wide); no horizontal scroll; under reduce no animation exists and the
 //     three conversation bubbles are shown (the static frame). Presence: a
 //     border planted on the card and a one-column grid planted at 1280 (a
-//     stylesheet rule, 2 frames) are each RED on the same sensor.
+//     stylesheet rule, 2 frames) are each RED on the same sensor. VP 14/12:
+//     the sections in order (grid → three steps → signal path → contract →
+//     pricing), and every header nav link on the home lands: a hash on a
+//     section id of the page (« Fonctionnement » → #fonctionnement), a path
+//     on a vox route; presence: a planted dead anchor in the nav is RED.
 // Captures (only with --captures; task C adds the wizard's sample-agent
 // button and the editor's sample marker): the landing at 390 fr + he, hero and
 // scrolled; the he 390 + 320 footer; the wizard at 390 fr with the address
 // note open; the bottom-edge note at 390 after the keyboard scroll and the
-// hover flip-up.
+// hover flip-up. The home (g'): full page, then the try card in its four
+// states, the test POST routed IN-PAGE to a mock (never an agent): idle,
+// in flight (the request held), answered (a mock 200), error (a mock 429).
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import type { Locator, Page } from "playwright-core";
 
+import { VOX_PATHS } from "../../../components/vox/routes";
+import { PUBLIC_AGENT_TEST_PATH } from "../../../components/vox/public-agent-test";
 import { SAMPLE_AGENT_URL } from "../../../lib/sample-agent";
 
 import { installSrgb } from "./focus-measure";
@@ -557,6 +565,31 @@ void runSuite(async () => {
       assert.notEqual(flat.columns, 3, "presence: a planted one-column grid must be seen");
       await unplant(page, "planted-one-column");
       ok(`presence: a planted one-column grid at 1280 → RED (${flat.columns} column)`);
+      // VP 14/12: the order, and every header nav link lands (hash → a section of this page, path → a route)
+      const ids = await page.evaluate(() => [...document.querySelectorAll("main section[id]")].map((e) => e.id));
+      assert.deepEqual(ids, ["inclus", "fonctionnement", "technologie", "contrat", "tarifs"], `vox /fr: the sections in VP's order (got ${ids.join(", ")})`);
+      const routes = Object.values(VOX_PATHS).map((p) => `/fr${p}`);
+      const deadNav = () =>
+        page.evaluate((routes) => {
+          return [...document.querySelectorAll<HTMLAnchorElement>("header .vx-nav a[href]")]
+            .map((a) => new URL(a.getAttribute("href") ?? "", location.href))
+            .filter((u) => (u.hash ? !(u.pathname === location.pathname && document.getElementById(decodeURIComponent(u.hash.slice(1)))) : !routes.includes(u.pathname)))
+            .map((u) => u.pathname + u.hash);
+        }, routes);
+      assert.deepEqual(await deadNav(), [], "vox /fr: every header nav link lands");
+      const how = await page.evaluate(() => document.querySelector<HTMLAnchorElement>("header .vx-nav a[href$='#fonctionnement']")?.getAttribute("href") ?? null);
+      assert.equal(how, "/fr#fonctionnement", "vox /fr: « Fonctionnement » lands on the three steps");
+      await page.evaluate(() => {
+        const a = document.createElement("a");
+        a.href = "/fr#reunion";
+        a.textContent = "planted";
+        a.setAttribute("data-planted-nav", "");
+        document.querySelector("header .vx-nav")?.append(a);
+      });
+      const planted = await deadNav();
+      await page.evaluate(() => document.querySelector("[data-planted-nav]")?.remove());
+      assert.deepEqual(planted, ["/fr#reunion"], "presence: a planted dead anchor in the nav must be seen");
+      ok("vox /fr: sections in VP's order; every header nav link lands (« Fonctionnement » → #fonctionnement); presence: a planted dead anchor → RED");
     }
     await context.close();
     timing("settle pages");
@@ -1295,9 +1328,34 @@ void runSuite(async () => {
         const { context, page } = await newSession(l, w);
         await load(page, `${VOX}/${l}`, `vox home ${l} ${w}`);
         await captureForReview(page, `vp${w}-${l}-vox-home`, { fullPage: true });
+        // The try card in its four states. The test POST is routed IN-PAGE to a mock (mock data only:
+        // nothing reaches any agent; the non-local request block stays as it is).
+        const card = page.locator("[data-vx-try]");
+        await card.evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
+        await captureForReview(page, `vp${w}-${l}-vox-home-try-idle`);
+        let release: () => void = () => undefined;
+        const held = new Promise<void>((r) => (release = r));
+        await page.route(`**${PUBLIC_AGENT_TEST_PATH}`, async (route) => {
+          await held;
+          await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, ms: 840, fitsVoice: true }) });
+        });
+        await card.locator('button[type="submit"]').click();
+        await waitUntil(`captures ${l} ${w}: the try card in flight`, () => card.locator('[data-vx-state="live"] .vx-try__bars').count().then((n) => n === 1));
+        await captureForReview(page, `vp${w}-${l}-vox-home-try-inflight`);
+        release();
+        await waitUntil(`captures ${l} ${w}: the try card answered`, () => card.locator(".vx-try__res--ok").count().then((n) => n === 1));
+        await captureForReview(page, `vp${w}-${l}-vox-home-try-answered`);
+        await page.unroute(`**${PUBLIC_AGENT_TEST_PATH}`);
+        await page.route(`**${PUBLIC_AGENT_TEST_PATH}`, (route) => route.fulfill({ status: 429, contentType: "application/json", body: "{}" }));
+        await card.locator('button[type="submit"]').click();
+        await waitUntil(`captures ${l} ${w}: the try card refused`, () =>
+          card.evaluate((e) => e.querySelector('[data-vx-state="idle"]') !== null && (e.querySelector('[role="status"]')?.textContent ?? "").length > 0 && !e.querySelector(".vx-try__res--ok")),
+        );
+        await captureForReview(page, `vp${w}-${l}-vox-home-try-error`);
+        await page.unroute(`**${PUBLIC_AGENT_TEST_PATH}`);
         await context.close();
       }
-    ok("captures: the direction C home × fr + en × 390 + 1280 (full page)");
+    ok("captures: the direction C home × fr + en × 390 + 1280 (full page) + the try card idle / in flight / answered / error (the test POST routed to a mock)");
     timing("vox home captures");
   }
 });

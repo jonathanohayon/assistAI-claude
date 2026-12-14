@@ -333,16 +333,16 @@ async function main() {
     assert.equal(amountsWithoutSource(mutant).length, 1, "mutant caught: a typed 49 € on the terms");
   }
   // Landing (direction C, 14/12): the hero (try card + photo), the feature
-  // grid; the developer material lower, each section SHORT (the full ones
-  // live on the sub-pages).
+  // grid, the three steps (VP 14/12); the developer material lower, each
+  // section SHORT (the full ones live on the sub-pages).
   const home = await renderPage(HomePage, "fr");
   const ids = [...home.matchAll(/<section[^>]*\bid="([a-z]+)"/g)].map((x) => x[1]);
-  assert.deepEqual(ids, ["inclus", "technologie", "contrat", "tarifs"], "landing sections");
+  assert.deepEqual(ids, ["inclus", "fonctionnement", "technologie", "contrat", "tarifs"], "landing sections");
   assert.match(
     home,
     /<h1 id="vx-hero-title" class="vx-hero__h1"><span class="vx-line" data-vx-line="0">Appelez vos agents IA\.<\/span> <span class="vx-line" data-vx-line="1">Ils vous répondent<\/span> <span class="vx-line vx-hero-c__accent" data-vx-line="2">de vive voix\.<\/span><\/h1>/,
   );
-  assert.match(home, /<p class="vx-sec__n"><b>§ 2<\/b>Pour les développeurs<\/p>/, "the developer material sits under « Pour les développeurs »");
+  assert.match(home, /<p class="vx-sec__n"><b>§ 3<\/b>Pour les développeurs<\/p>/, "the developer material sits under « Pour les développeurs »");
   assert.ok(home.includes('href="#technologie"'), "the hero links down to the developer material");
   assert.ok(home.indexOf("vx-hero") < home.indexOf('id="technologie"') && home.indexOf('id="tarifs"') < home.indexOf("vx-end"), "hero first, end band last");
   assert.ok(home.includes('href="/fr/fonctionnement#contrat"') && home.includes('href="/fr/tarifs"') && home.includes('href="/fr/fonctionnement"'), "landing links to the full sections");

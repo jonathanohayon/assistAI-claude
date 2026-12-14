@@ -3928,10 +3928,29 @@
     flex: 1;
     margin: 0;
   }
-  /* idle: low and still; the tester plays them while its test runs */
+  /* the bars exist only while the test runs (VP 14/12); their resting frame */
   .vx-try__bars i,
   .vx-try__bars i:nth-child(n) {
     transform: scaleY(0.25);
+  }
+  /* idle: the empty live region gives its line to the hint */
+  .vx-try__status[data-vx-state="idle"] .vx-try__res:empty {
+    min-height: 0;
+    margin: 0;
+  }
+  /* what happens (idle), and the way to the real voice (always) */
+  .vx-try__hint,
+  .vx-try__hear {
+    margin: 0;
+    font-size: var(--vx-text-label);
+    line-height: var(--vx-lh-body-sm);
+    color: var(--vx-on-surface-muted);
+  }
+  .vx-try__hear a {
+    color: var(--vx-accent);
+    font-weight: var(--vx-weight-semibold);
+    text-decoration: underline;
+    text-underline-offset: var(--vx-underline-offset);
   }
   .vx-try__label {
     display: block;
@@ -4272,6 +4291,66 @@
     border-radius: var(--vx-radius-dot);
     background: var(--vx-signal);
     opacity: 0;
+  }
+
+  /* the home's three steps (VP 14/12): one kit card per step (white, radius
+     24, the card shadow, no border), the wizard's round marker (ultramarine,
+     the yellow ring); one column, three from 900 px */
+  .vx-hsteps {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    margin: 28px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .vx-hsteps__card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    padding: 26px;
+    border-radius: var(--vx-radius-card);
+    box-shadow: var(--vx-shadow-card);
+    background: var(--vx-surface-raised);
+    color: var(--vx-on-surface);
+  }
+  .vx-hsteps__k {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+    flex: none;
+    margin-block-end: 6px;
+    border-radius: var(--vx-radius-dot);
+    background: var(--vx-accent);
+    color: var(--vx-on-accent);
+    box-shadow: var(--vx-halo-step) var(--vx-signal);
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-text-ui);
+    font-weight: var(--vx-weight-semibold);
+  }
+  .vx-hsteps__t {
+    margin: 0;
+    font-size: var(--vx-text-h3);
+    line-height: var(--vx-lh-ui);
+  }
+  .vx-hsteps__p {
+    margin: 0;
+    font-size: var(--vx-text-body-sm);
+    line-height: var(--vx-lh-body-sm);
+    color: var(--vx-on-surface-muted);
+  }
+  .vx-hsteps__in {
+    margin-block-start: auto;
+    padding-block-start: 8px;
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-text-data);
+  }
+  @media (min-width: 56.25rem) {
+    .vx-hsteps {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
   }
 
   /* the feature grid: 1 column, then 3 × 2 from 900 px (cards 300 px, 20 px gap) */

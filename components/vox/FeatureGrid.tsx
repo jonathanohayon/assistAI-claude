@@ -30,7 +30,8 @@ export const FEATURE_CARDS = [
 ] as const;
 
 const AGENTS = ["sales", "support", "finance"] as const;
-const LANGUAGES = ["fr", "en", "he"] as const;
+/** The languages card's chips: the call-start languages (tamara-voice CALL_START_LANGUAGES, test-tied in vox-home-c). */
+export const FEATURE_LANGUAGES = ["fr", "en", "he"] as const;
 
 export function FeatureGrid({ locale, n }: { locale: VoxLocale; n: number }) {
   const t = voxT(locale);
@@ -83,7 +84,7 @@ export function FeatureGrid({ locale, n }: { locale: VoxLocale; n: number }) {
         </li>
         <li className="vx-feat__card" data-vx-card="" data-vx-feat="languages">
           <ul className="vx-feat__ill vx-feat__langs" aria-label={t("home.features.languages.label")}>
-            {LANGUAGES.map((l, i) => (
+            {FEATURE_LANGUAGES.map((l, i) => (
               <li key={l} lang={l} dir={l === "he" ? "rtl" : "ltr"} className={i === 0 ? "vx-feat__lang vx-feat__lang--on" : "vx-feat__lang"}>
                 {t(`home.features.languages.${l}`)}
               </li>

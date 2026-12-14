@@ -233,7 +233,7 @@
         },
         "mic": {
           "title": "Test at the microphone, before the number",
-          "text": "Pick the voice, listen, adjust."
+          "text": "Test at the mic from your account: your agent's voice, before you take a number."
         },
         "meeting": {
           "badge": "Coming soon",
@@ -242,7 +242,7 @@
         },
         "languages": {
           "title": "Three languages on the call",
-          "text": "Tamara follows the caller's language.",
+          "text": "Three call languages: French, English, Hebrew. Your agent picks its own; a caller who speaks Hebrew is answered in Hebrew.",
           "label": "The call's languages",
           "fr": "Français",
           "en": "English",
@@ -257,8 +257,10 @@
       "title": "Try it now, no account needed",
       "sample": "Sample agent: a hair salon",
       "own": "Your agent (paste its address)",
-      "start": "Start the call",
+      "start": "Test the agent",
       "noteSample": "Tamara will send a test request to the sample agent.",
+      "status": "A written question goes to the agent; you read here whether it answers, and how fast.",
+      "hear": "To hear it: <link>create an account</link>, then \"{micLabel}\".",
       "empty": "Paste your agent's address first.",
       "refused": {
         "invalid_body": "This address could not be read. Check it and try again.",

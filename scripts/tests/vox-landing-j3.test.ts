@@ -92,6 +92,7 @@ async function main() {
   const { PUBLIC_FILES } = await import("../../lib/public-files");
   const { formatPhone } = await import("../../lib/format-phone");
   const { AgentTester, AgentTesterView } = await import("../../components/vox/AgentTester");
+  const { VOX_SAMPLE_AGENT_LIVE } = await import("../../components/vox/sample-agent");
   const { ListenPlayer, LISTEN_BARS } = await import("../../components/vox/ListenPlayer");
   const { DemoCall } = await import("../../components/vox/DemoCall");
   const { PUBLIC_AGENT_TEST_PATH, publicAgentTestBody, runPublicAgentTest } = await import("../../components/vox/public-agent-test");
@@ -194,8 +195,14 @@ async function main() {
     const tester = await landing(l, { PUBLIC_AGENT_TEST: "on" });
     assert.deepEqual(blocks(tester), { tester: true, listen: false, demo: false, side: false }, `${l}: tester only`);
     const t = textOf(heroOf(tester));
-    assert.ok(t.includes(V.tryAgent.title) && t.includes(V.tryAgent.label) && t.includes(V.tryAgent.start) && t.includes(V.tryAgent.note), `${l}: title, label, button, note`);
-    assert.match(heroOf(tester), /<input[^>]*type="url"/, `${l}: a URL field`);
+    // the sample option live (#658): the sample is the default choice (its note, no address field); off: the address field
+    if (VOX_SAMPLE_AGENT_LIVE) {
+      assert.ok(t.includes(V.tryAgent.title) && t.includes(V.tryAgent.start) && t.includes(V.tryAgent.noteSample), `${l}: title, button, the sample's note`);
+      assert.match(heroOf(tester), /<option value="sample"/, `${l}: the sample option`);
+    } else {
+      assert.ok(t.includes(V.tryAgent.title) && t.includes(V.tryAgent.label) && t.includes(V.tryAgent.start) && t.includes(V.tryAgent.note), `${l}: title, label, button, note`);
+      assert.match(heroOf(tester), /<input[^>]*type="url"/, `${l}: a URL field`);
+    }
     // the tester sits in the text column, after the two actions (direction C: the try card closes the column)
     const hero = heroOf(tester);
     assert.ok(hero.indexOf("data-vx-try") > hero.indexOf("vx-hero__lede") && hero.indexOf("data-vx-try") > hero.indexOf("vx-acts") && hero.indexOf("data-vx-try") < hero.indexOf('class="vx-media"'), `${l}: lede → actions → try card, before the photo`);
@@ -218,7 +225,9 @@ async function main() {
     assert.doesNotMatch(j3, SUPPLIERS, `${l}: no supplier, channel or other site in the J3 blocks`);
     const leaves = (o: unknown): string[] => (typeof o === "string" ? [o] : o && typeof o === "object" ? Object.values(o).flatMap(leaves) : []);
     const elsewhere = new Set(Object.entries(V).filter(([k]) => k !== "auth" && k !== "account").flatMap(([, v]) => leaves(v)));
-    const probe = [...leaves(V.auth), ...leaves(V.account)].filter((s) => s.length >= 16 && !/^\{/.test(s) && ![...elsewhere].some((e) => e.includes(s)));
+    // VP 14/12: the try card names the mic button by its REAL label (the one account string the landing shows, on purpose)
+    const micLabel = V.account.voiceStyle.mic.idle;
+    const probe = [...leaves(V.auth), ...leaves(V.account)].filter((s) => s !== micLabel && s.length >= 16 && !/^\{/.test(s) && ![...elsewhere].some((e) => e.includes(s)));
     assert.ok(probe.length > 50);
     assert.deepEqual(probe.filter((s) => textOf(all).includes(s)), [], `${l}: no auth / account string, every block on`);
     assert.deepEqual(probe.filter((s) => JSON.stringify(voxClientMessages(l, "public")).includes(JSON.stringify(s).slice(1, -1))), [], `${l}: none in the public messages`);
