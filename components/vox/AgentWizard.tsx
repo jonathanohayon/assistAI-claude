@@ -18,7 +18,7 @@
 //     store's one idempotency key per attempt), then the number big in mono
 //     and "Appelez-le" (tel:). Numbers closed → one neutral line.
 // Every refusal is one sentence from the copy, by kind: never a raw code.
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef } from "react";
 import { useTranslations } from "next-intl";
 
 import { createSeesPlan } from "@/lib/connectors/client/claim-see-plan";
@@ -30,11 +30,13 @@ import { formatPhone } from "@/lib/format-phone";
 
 import { Button, TextLink } from "./Button";
 import { ClaimNotice } from "./ClaimNotice";
+import { DrawnCheck } from "./DrawnCheck";
 import { InfoTip, type VoxAgentTips } from "./InfoTip";
 import { Input, Select } from "./Field";
 import type { VoxLocale } from "./locales";
 import { numberCountryLine } from "./number-country";
 import { NumberCopy } from "./NumberCopy";
+import { fillSampleAgent } from "./sample-agent";
 import { Panel, PanelRow } from "./Panel";
 import { voxAgentHref, voxHref } from "./routes";
 import { SecretField } from "./SecretField";
@@ -62,10 +64,12 @@ export type AgentWizardProps = {
   /** The « i » notes (address, role, secret), built on the server from the contract facts (compte/agent-tips.ts); absent = none. */
   tips?: VoxAgentTips;
   /**
-   * Task C's slot: the future « Pas encore d'agent ? Utiliser l'agent d'exemple »
-   * control, drawn under the address field. Absent (today) = nothing drawn.
+   * Task C: the « Pas encore d'agent ? Utiliser l'agent d'exemple » control,
+   * drawn under the address field (VOX_SAMPLE_AGENT_LIVE, read by the page).
+   * It fills the address with SAMPLE_AGENT_URL through the store's setter.
+   * false / absent = nothing drawn.
    */
-  sampleAgent?: ReactNode;
+  sampleAgent?: boolean;
 };
 
 const MODES: readonly ConnectorMode[] = ["lead", "voice"];
@@ -95,6 +99,13 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
     }
     heading.current?.focus();
   }, [w.step]);
+  // Direction C: a check that appears AFTER the first paint draws itself
+  // (DrawnCheck); the ones in the server HTML stay still. Child effects run
+  // first, so on the first commit the checks see `settled` still off.
+  const settled = useRef(false);
+  useEffect(() => {
+    settled.current = true;
+  }, []);
 
   const ports = t("account.wizard.details.ports", { first: String(allowedPorts[0]), second: String(allowedPorts[1] ?? allowedPorts[0]) });
   const index = WIZARD_STEPS.indexOf(w.step);
@@ -173,7 +184,10 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
             ) : null}
             {sampleAgent ? (
               <div className="vx-wizard__sample-agent" data-sample-agent-slot>
-                {sampleAgent}
+                <span className="vx-wizard__sample-question">{t("account.wizard.details.sampleAgentQuestion")}</span>{" "}
+                <Button variant="secondary" size="sm" disabled={locked} onClick={() => fillSampleAgent(w.setUrl)} data-sample-agent-use>
+                  {t("account.wizard.details.sampleAgentUse")}
+                </Button>
               </div>
             ) : null}
           </PanelRow>
@@ -394,9 +408,9 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
             const pending = behind && !done;
             return (
               <li key={s} aria-current={i === index ? "step" : undefined} data-done={done ? "" : undefined} data-pending={pending ? "" : undefined}>
-                {/* A done step: the check glyph (success = ultramarine + a check, never green). */}
+                {/* A done step: the drawn check glyph (success = ultramarine + a check, never green). */}
                 <span className="vx-wizard__k" aria-hidden="true">
-                  {done ? "✓" : i + 1}
+                  {done ? <DrawnCheck armed={settled} /> : i + 1}
                 </span>
                 <span>
                   {stepTitle(s)}

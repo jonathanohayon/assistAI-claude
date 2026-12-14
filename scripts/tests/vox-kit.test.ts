@@ -38,7 +38,7 @@ import { Switch } from "../../components/vox/Switch";
 import { Toast, ToastProvider } from "../../components/vox/Toast";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import { voxImportOffenders, voxSources } from "./lib/vox-import-guard";
-import { fontSizesPx, hexOffenders, physicalOffenders, unscopedClassOffenders } from "./lib/vox-source-rules";
+import { fontSizesPx, hexOffenders, physicalOffenders, RADIUS_STEPS, shapeOffenders, shapeUtilityOffenders, tokenBlock, unscopedClassOffenders } from "./lib/vox-source-rules";
 
 // createElement with children as arguments (its typings want `children` in props).
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
@@ -84,12 +84,13 @@ assert.match(css, /@import "tailwindcss" prefix\(vx\) source\(none\);/, "prefixe
 const atSources = [...css.matchAll(/@source\s+"([^"]+)"/g)].map((m) => path.resolve(path.dirname(CSS_PATH), m[1]));
 assert.deepEqual(atSources, [at("app/vox-site"), at("components/vox")], "@source = the vox folders only");
 assert.match(css, /@theme inline \{\s*--\*: initial;/, "no Tailwind default theme value");
-// Tokens: the ROLE colours of the :root sheet, keeping the v1 hex values exactly.
+// Tokens: the ROLE colours of the :root sheet, keeping the v1 hex values exactly,
+// except the page ground: #f6f6f2 since direction C (13/12; v1 paper is now the inset tint).
 const rootSheet = css.slice(css.indexOf(":root {"), css.indexOf("}", css.indexOf(":root {")));
 const ROLES = ["surface", "surface-raised", "on-surface", "on-surface-muted", "on-surface-disabled", "accent", "on-accent", "on-accent-muted", "inverse", "on-inverse", "signal", "on-signal", "danger", "on-danger", "line-strong", "focus-ring", "focus-outline"];
 const roleHex = Object.fromEntries([...rootSheet.matchAll(/--vx-([a-z-]+):\s*(#[0-9a-f]{6});/g)].filter((m) => ROLES.includes(m[1])).map((m) => [m[1], m[2]]));
 assert.deepEqual(roleHex, {
-  surface: "#f1f1ec",
+  surface: "#f6f6f2",
   "surface-raised": "#ffffff",
   "on-surface": "#0c0f5c",
   "on-surface-muted": "#3a3d8a",
@@ -128,12 +129,63 @@ assert.match(css, /--breakpoint-wide: 56\.25rem;/);
 // Not a Tailwind default name (sm/md/lg/xl/2xl): today's build scans this repo and
 // would emit its own value for a default breakpoint named in vox files.
 assert.deepEqual([...css.matchAll(/--breakpoint-([a-z0-9]+)\s*:/g)].map((m) => m[1]), ["wide"]);
-// Square everywhere; only dots and the knob are round.
-assert.deepEqual([...css.matchAll(/border-radius:\s*([^;]+);/g)].map((m) => m[1]).filter((v) => !/^var\(--vx-radius(-dot)?\)$/.test(v)), [], "radii via tokens");
-assert.match(css, /--vx-radius: 0;/);
-assert.match(css, /\.vx-switch__track \{[^}]*border-radius: var\(--vx-radius\);/, "square track");
+// Direction C (VP decision 13/12, Jonathan chose direction C): rounded shapes
+// and soft shadows, ONLY through the :root scales. Every border-radius is one
+// var(--vx-radius-<step>); every box-shadow is a --vx-shadow-* token, a ring /
+// halo prefix + a colour token, the focus ring, or none. No literal anywhere.
+const root = tokenBlock(css, ":root");
+assert.deepEqual(
+  Object.fromEntries(Object.entries(root).filter(([k]) => k.startsWith("--vx-radius"))),
+  { "--vx-radius-field": "14px", "--vx-radius-row": "16px", "--vx-radius-card": "24px", "--vx-radius-media": "28px", "--vx-radius-pill": "999px", "--vx-radius-dot": "50%" },
+  "the radius scale (14 fields, 16 rows / chips, 24 cards, 28 media, 999 pills, round dots); the square --vx-radius is gone",
+);
+assert.deepEqual([...RADIUS_STEPS], ["field", "row", "card", "media", "pill", "dot"]);
+assert.deepEqual(
+  Object.fromEntries(Object.entries(root).filter(([k]) => k.startsWith("--vx-shadow"))),
+  {
+    "--vx-shadow-rest": "0 6px 16px rgba(12, 15, 92, 0.08)",
+    "--vx-shadow-rest-hover": "0 12px 24px rgba(12, 15, 92, 0.12)",
+    "--vx-shadow-card": "0 24px 60px rgba(12, 15, 92, 0.1)",
+    "--vx-shadow-card-hover": "0 32px 70px rgba(12, 15, 92, 0.16)",
+    "--vx-shadow-primary": "0 10px 24px rgba(26, 31, 194, 0.28)",
+    "--vx-shadow-primary-hover": "0 16px 32px rgba(26, 31, 194, 0.36)",
+    "--vx-shadow-primary-active": "0 6px 14px rgba(26, 31, 194, 0.28)",
+    "--vx-shadow-on-accent": "0 10px 24px rgba(12, 15, 92, 0.3)",
+    "--vx-shadow-on-accent-hover": "0 16px 32px rgba(12, 15, 92, 0.38)",
+    "--vx-shadow-row-hover": "0 10px 24px rgba(12, 15, 92, 0.1)",
+    "--vx-shadow-row-on": "0 12px 28px rgba(12, 15, 92, 0.18)",
+    "--vx-shadow-field-hover": "0 0 0 4px rgba(26, 31, 194, 0.08)",
+  },
+  "the shadow scale (soft ink / ultramarine, low alpha)",
+);
+assert.equal(root["--vx-halo-step"], "0 0 0 4px", "the current step's ring");
+assert.ok([...css.matchAll(/border-radius:/g)].length >= 15, "the radius check sees the rules");
+assert.ok([...css.matchAll(/box-shadow:/g)].length >= 30, "the shadow check sees the rules");
+assert.deepEqual(shapeOffenders(css), [], "radii and shadows only through the scales");
+assert.deepEqual(shapeUtilityOffenders(sources), [], "no radius / shadow utility or inline style in vox TSX");
+for (const bad of [
+  ".a{border-radius:12px}", ".a{border-radius:0}", ".a{border-radius:var(--vx-radius)}", ".a{border-radius:var(--vx-radius-card) var(--vx-radius-row)}",
+  ".a{border-start-start-radius:4px}", ".a{box-shadow:0 6px 16px rgba(12,15,92,.08)}", ".a{box-shadow:var(--vx-shadow-card), 0 1px 2px var(--vx-line)}",
+  ".a{box-shadow:0 0 0 4px var(--vx-signal)}", ".a{box-shadow:var(--vx-ring-mark) red}", "@media (min-width:56.25rem){.a{border-radius:2rem}}",
+]) {
+  assert.equal(shapeOffenders(`${css}\n${bad}\n`).length, 1, `shape mutant caught: ${bad}`);
+}
+for (const ok of [".a{border-radius:var(--vx-radius-media)}", ".a{box-shadow:var(--vx-shadow-rest)}", ".a{box-shadow:var(--vx-ring-mark) var(--vx-line), var(--vx-shadow-rest)}", ".a{box-shadow:none}"]) {
+  assert.deepEqual(shapeOffenders(`${css}\n${ok}\n`), [], `shape allowed: ${ok}`);
+}
+assert.deepEqual(shapeOffenders(":root{--vx-radius-card:24px;--vx-shadow-rest:0 6px 16px rgba(0,0,0,.1)}"), [], "the token block may hold the literals");
+for (const bad of [`<p className="vx:rounded-full"/>`, `<p className="vx:wide:shadow-none"/>`, `<p className="vx:rounded-[12px]"/>`, `<p style={{ borderRadius: 8 }}/>`, `<p style={{ boxShadow: "none" }}/>`]) {
+  assert.equal(shapeUtilityOffenders([{ file: at("components/vox/X.tsx"), src: bad }]).length, 1, `tsx shape mutant caught: ${bad}`);
+}
+// the kit's shapes
+assert.match(css, /\.vx-btn \{[^}]*border-radius: var\(--vx-radius-pill\);/, "pill buttons");
+assert.match(css, /\.vx-input,\s*\.vx-select select \{[^}]*border-radius: var\(--vx-radius-field\);/, "fields 14");
+assert.match(css, /\.vx-panel \{[^}]*border-radius: var\(--vx-radius-card\);[^}]*box-shadow: var\(--vx-shadow-card\);/, "the card: 24 + a soft shadow");
+assert.doesNotMatch(css.slice(css.indexOf(".vx-panel {"), css.indexOf("}", css.indexOf(".vx-panel {"))), /border(?!-radius)/, "the card has no border (its radius aside)");
+assert.match(css, /\.vx-voices__row \{[^}]*border-radius: var\(--vx-radius-row\);/, "choice rows 16");
+assert.match(css, /\.vx-switch__track \{[^}]*border-radius: var\(--vx-radius-pill\);/, "pill track");
 assert.match(css, /\.vx-switch__track::after \{[^}]*border-radius: var\(--vx-radius-dot\);/, "round knob");
-assert.match(css, /\.vx-pill \{[^}]*border-radius: var\(--vx-radius\);/, "square pill");
+assert.match(css, /\.vx-pill \{[^}]*border-radius: var\(--vx-radius-pill\);/, "a rounded badge");
 assert.match(css, /\.vx-pill__dot \{[^}]*border-radius: var\(--vx-radius-dot\);/, "round dot");
 // No green anywhere (v1 decision 7): success is ultramarine + a check glyph.
 assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ""), /green/i);

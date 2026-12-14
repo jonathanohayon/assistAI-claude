@@ -4,14 +4,18 @@
 // (a few lines, an optional code sample, links to the help). The disclosure
 // pattern, not role="tooltip": the note holds links, so it must be reachable
 // by Tab. Opens on hover, on focus AND on tap / click (info-tip-state.ts: never
-// hover-only); a click pins it; Escape closes it and puts focus back on the
-// button; a press outside closes it. The note is position: fixed and placed
-// by info-tip-place.ts: ALWAYS below the « i », clamped to the viewport (390 px
-// safe), its height capped (it scrolls inside on short screens). At touch
+// hover-only); a click pins it; Escape closes it and, when focus is inside it,
+// puts focus back on the button (info-tip-escape.ts); a press outside closes
+// it. Hover-out (the pointer leaving the « i » AND its note: the note is inside
+// the root) closes it after HOVER_OUT_MS unless focus or a click holds it. The
+// note is position: fixed and placed by info-tip-place.ts: an open note always shows at least
+// min(160 px, its height) inside the viewport. Below the « i » by default; a keyboard / tap open with
+// too little room below scrolls the page just enough first; a hover open (or the end of the page)
+// flips it above instead. Clamped to the viewport (390 px safe), its height capped (it scrolls inside). At touch
 // widths (vox.css: pointer: coarse OR narrower than 640 px) a « Fermer »
 // button (44 px target) in its top inline-end corner closes it and puts focus
 // back on the « i »; elsewhere that button is display: none.
-// Opening: opacity + a small rise (info-tip-motion.ts, the vox motion tokens,
+// Opening: opacity + a small rise toward its place (info-tip-motion.ts, the vox motion tokens,
 // WAAPI through vxAnimate), NONE under reduced motion; closing is instant. The focus sign
 // is vox's ONE definition (vox.css :focus-visible): nothing here overrides it.
 // Content arrives as plain strings built on the server from the contract
@@ -21,10 +25,11 @@ import { useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, typ
 
 import { readReducedMotion } from "@/lib/reduced-motion-query";
 
-import { INFO_TIP_GUTTER, placeInfoTip } from "./info-tip-place";
+import { INFO_TIP_GUTTER, placeInfoTip, type InfoTipSide, type InfoTipSource } from "./info-tip-place";
 import { infoTipOpenMotion } from "./info-tip-motion";
 import { vxAnimate } from "./motion/plan";
 import { INFO_TIP_CLOSED, infoTipNext } from "./info-tip-state";
+import { infoTipEscape } from "./info-tip-escape";
 
 /** How long a hover-out waits (the pointer crossing the gap into the note). */
 export const HOVER_OUT_MS = 200;
@@ -56,65 +61,98 @@ export function InfoTip({ content, topic }: { content: InfoTipContent; topic: st
   const note = useRef<HTMLDivElement>(null);
   // Hover-out waits a moment, so the pointer can cross the gap into the note.
   const leave = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** The pointer has MOVED inside the tip since it entered (hover opens only then). */
+  const hovering = useRef(false);
   const cancelLeave = () => {
     if (leave.current) clearTimeout(leave.current);
     leave.current = null;
   };
   useEffect(() => cancelLeave, []);
 
-  const measure = useCallback(() => {
-    const b = button.current?.getBoundingClientRect();
+  /**
+   * Places the open note (info-tip-place.ts). `source`: how it opened (the state machine's `via`, a
+   * pure input, never guessed from the DOM). `mayScroll`: only the OPEN may scroll the page (a
+   * keyboard / tap open with too little room below); a re-place on scroll / resize never does.
+   * Returns the side it took.
+   */
+  const measure = useCallback((source: InfoTipSource, mayScroll: boolean): InfoTipSide | null => {
+    const btn = button.current;
     const n = note.current;
-    if (!b || !n) return;
-    const viewport = { width: document.documentElement.clientWidth, height: window.innerHeight };
-    // The width cap first, so the measured width is the one shown.
+    if (!btn || !n) return null;
+    const doc = document.documentElement;
+    const viewport = { width: doc.clientWidth, height: window.innerHeight };
+    // The width cap first, so the measured width is the one shown; the height is the NATURAL one
+    // (scrollHeight: the whole content, whatever max-height the last placement set; no border).
     n.style.maxWidth = `${Math.max(0, viewport.width - 2 * INFO_TIP_GUTTER)}px`;
-    const p = placeInfoTip({ x: b.x, y: b.y, width: b.width, height: b.height }, { width: n.offsetWidth, height: n.offsetHeight }, viewport);
+    const pop = { width: n.offsetWidth, height: n.scrollHeight };
+    const box = () => {
+      const b = btn.getBoundingClientRect();
+      return { x: b.x, y: b.y, width: b.width, height: b.height };
+    };
+    const scrollRoom = mayScroll ? Math.max(0, doc.scrollHeight - (window.scrollY + window.innerHeight)) : 0;
+    let p = placeInfoTip(box(), pop, viewport, { source, scrollRoom });
+    if (p.scrollBy > 0) {
+      // Just enough for the note's minimum below the « i »; instant (vox has no scroll-motion token, and
+      // reduced motion asks for none). Then placed from the « i »'s real box: if the page moved less
+      // than asked, the re-place (no scroll) flips up instead of overflowing.
+      window.scrollBy({ top: p.scrollBy, behavior: "instant" });
+      p = placeInfoTip(box(), pop, viewport, { source, scrollRoom: 0 });
+    }
     // Written straight to the note (an external system for React): no extra render.
     // Logical properties: vox is LTR only, so the inline start is x.
     n.style.insetInlineStart = `${p.x}px`;
     n.style.insetBlockStart = `${p.y}px`;
     n.style.maxWidth = `${p.maxWidth}px`;
     n.style.maxHeight = `${p.maxHeight}px`;
+    n.dataset.side = p.side;
     n.style.visibility = "visible";
+    return p.side;
   }, []);
-
   // Placed before paint (no visible jump); re-placed on scroll / resize while open.
   useLayoutEffect(() => {
     if (!s.open) return;
-    measure();
-    // The open motion (opacity + a small rise, tokens), read live: none under reduced motion.
+    const side = measure(s.via ?? "hover", true);
+    // The open motion (opacity + a small rise toward its place, tokens), read live: none under reduced motion.
     const n = note.current;
     const css = getComputedStyle(document.documentElement);
-    const m = n ? infoTipOpenMotion(readReducedMotion(), (name) => css.getPropertyValue(name)) : null;
+    const m = n && side ? infoTipOpenMotion(readReducedMotion(), (name) => css.getPropertyValue(name), side) : null;
     if (n && m) vxAnimate(n, m.frames, m.options);
-  }, [s.open, measure]);
+    // s.via is set by the opening event and never changes while open: the effect runs once per open.
+  }, [s.open, s.via, measure]);
 
   useEffect(() => {
     if (!s.open) return;
+    const source = s.via ?? "hover";
+    // A scroll INSIDE the note moves nothing: no re-place.
+    const replace = (e: Event) => {
+      if (e.target instanceof Node && note.current?.contains(e.target)) return;
+      measure(source, false);
+    };
     const onDown = (e: PointerEvent) => {
       if (!root.current?.contains(e.target as Node)) send("outside");
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
-      send("escape");
-      // Focus back on the button. It is inside the root, so no "focus-in" is sent (no reopen).
-      button.current?.focus();
+      // Every open note closes; only the tip HOLDING focus puts it back on its « i » (a hover-opened
+      // tip never steals focus from another one: info-tip-escape.ts).
+      infoTipEscape({ root: root.current, button: button.current, close: () => send("escape") }, document.activeElement);
     };
     document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey);
-    window.addEventListener("resize", measure);
-    window.addEventListener("scroll", measure, true);
+    window.addEventListener("resize", replace);
+    window.addEventListener("scroll", replace, true);
     return () => {
       document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKey);
-      window.removeEventListener("resize", measure);
-      window.removeEventListener("scroll", measure, true);
+      window.removeEventListener("resize", replace);
+      window.removeEventListener("scroll", replace, true);
     };
-  }, [s.open, measure]);
+  }, [s.open, s.via, measure]);
 
   // The close button (touch widths): close, then focus back on the « i » (inside the root: no reopen).
+  // No "holds focus" test needed here: « Fermer » sits inside this tip's root, so pressing it means
+  // this tip holds focus by construction (a mouse press on it focuses it too).
   const close = () => {
     send("escape");
     button.current?.focus();
@@ -131,13 +169,22 @@ export function InfoTip({ content, topic }: { content: InfoTipContent; topic: st
       className="vx-infotip"
       data-infotip={topic}
       data-open={s.open ? "true" : "false"}
+      // Hover opens on a REAL pointer MOVE inside the tip, never on an enter alone (VP 13/12): when the
+      // page moves under a resting pointer (a scroll, another note closing), the browser fires
+      // pointerenter with no move, and a note popping open then is unwanted.
       onPointerEnter={(e) => {
         if (e.pointerType !== "mouse") return;
+        cancelLeave();
+      }}
+      onPointerMove={(e) => {
+        if (e.pointerType !== "mouse" || hovering.current) return;
+        hovering.current = true;
         cancelLeave();
         send("hover-in");
       }}
       onPointerLeave={(e) => {
         if (e.pointerType !== "mouse") return;
+        hovering.current = false;
         cancelLeave();
         leave.current = setTimeout(() => send("hover-out"), HOVER_OUT_MS);
       }}
@@ -160,7 +207,7 @@ export function InfoTip({ content, topic }: { content: InfoTipContent; topic: st
       >
         <span aria-hidden="true">i</span>
       </button>
-      <div ref={note} id={noteId} className="vx-infotip__note" hidden={!s.open} style={s.open ? style : undefined} data-infotip-note={topic}>
+      <div ref={note} id={noteId} className="vx-infotip__note" hidden={!s.open} style={s.open ? style : undefined} data-infotip-note={topic} data-ground="inverse">
         <button type="button" className="vx-infotip__close" onClick={close} data-infotip-close={topic}>
           {content.closeLabel}
         </button>

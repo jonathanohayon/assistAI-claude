@@ -1,6 +1,6 @@
 "use client";
 
-// Switch (C2 .switch): square track, round knob (v1 decision 4). A native
+// Switch (C2 .switch): a pill track (direction C, 13/12), round knob (v1 decision 4). A native
 // <button role="switch">: Space and Enter toggle it with no key handler of
 // ours, and it is focusable and labelled by its own text. The state is also
 // written out (mono, beside the track), so it never rests on colour alone.

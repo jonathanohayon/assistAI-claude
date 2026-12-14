@@ -15,6 +15,7 @@
 //   - no style is written: WAAPI effects only (cancel = the CSS again).
 import {
   barMotion,
+  CHECK_DRAW,
   clamp01,
   cursorAt,
   cursorFrames,
@@ -23,12 +24,17 @@ import {
   ENGINE_CSS_TOKENS,
   FADE_IN,
   holdFrames,
+  LIFT_TARGETS,
+  liftFrames,
   limitPlan,
+  MOTION_TOKENS,
+  parseMs,
   pathPlan,
   PULSE_W,
   pulseFrames,
   pulseShare,
   railProgress,
+  readLiftTokens,
   readMotionTokens,
   revealPlan,
   riseFrames,
@@ -441,6 +447,121 @@ function waveDrawer(win: MotionWindow, canvas: HTMLCanvasElement, holdFrom: numb
       ctx.clearRect(0, 0, canvas.width, canvas.height); // back to the server render: an empty, transparent box
     },
   };
+}
+
+// ── Direction C (13/12): hover lifts on every vox page ─────────────────────
+/** The window the hover lifts run on (the browser's, or a test's fake). */
+export type HoverWindow = Pick<Window, "document" | "matchMedia" | "getComputedStyle">;
+
+/**
+ * Starts the hover lifts for `win`'s document; returns stop(). Buttons and
+ * choice rows rise by --vx-lift-sm, a card that is a link by --vx-lift-card,
+ * over --vx-motion-hover (WAAPI, transform only); pressing one brings it back
+ * down. The CSS only deepens the shadow on :hover. Same guarantees as the J2
+ * motion: reduced motion → no listener, no animation (a live change cancels
+ * everything); a missing token → nothing; touch never lifts; no style write.
+ */
+export function startVoxHover(win: HoverWindow): () => void {
+  const mq = win.matchMedia(REDUCED_MOTION);
+  let stopLifts: (() => void) | null = null;
+  const apply = () => {
+    stopLifts?.();
+    stopLifts = mq.matches ? null : runLifts(win);
+  };
+  apply();
+  mq.addEventListener?.("change", apply);
+  return () => {
+    mq.removeEventListener?.("change", apply);
+    stopLifts?.();
+    stopLifts = null;
+  };
+}
+
+function runLifts(win: HoverWindow): (() => void) | null {
+  const doc = win.document;
+  const rootStyle = win.getComputedStyle(doc.documentElement);
+  const t = readLiftTokens((n) => rootStyle.getPropertyValue(n));
+  if (!t || typeof doc.documentElement.animate !== "function") return null;
+
+  const up = new Map<Element, Animation>();
+  const settling = new Set<Animation>();
+  const find = (target: EventTarget | null): { el: Element; d: string } | null => {
+    const node = target as Element | null;
+    if (!node || typeof node.closest !== "function") return null;
+    for (const x of LIFT_TARGETS) {
+      const el = node.closest(x.sel);
+      if (el) return { el, d: x.size === "card" ? t.card : t.sm };
+    }
+    return null;
+  };
+  // A disabled control never lifts; a selected choice row is already lifted by its CSS.
+  const still = (el: Element) =>
+    el.hasAttribute("disabled") || el.getAttribute("aria-disabled") === "true" || (el.querySelector("input") as HTMLInputElement | null)?.checked === true;
+  const lower = (el: Element, d: string) => {
+    const a = up.get(el);
+    if (!a) return;
+    up.delete(el);
+    a.cancel();
+    if (still(el)) return; // e.g. just selected: its CSS holds it where the lift left it
+    const back = vxAnimate(el, liftFrames(d, "down"), { duration: t.hover, easing: t.ease });
+    settling.add(back);
+    back.finished.then(
+      () => {
+        settling.delete(back);
+        back.cancel(); // back to the CSS
+      },
+      () => settling.delete(back),
+    );
+  };
+  const onOver = (e: Event) => {
+    if ((e as PointerEvent).pointerType === "touch") return;
+    const hit = find(e.target);
+    if (!hit || up.has(hit.el) || still(hit.el)) return;
+    up.set(hit.el, vxAnimate(hit.el, liftFrames(hit.d, "up"), { duration: t.hover, easing: t.ease, fill: "forwards" }));
+  };
+  const onOut = (e: Event) => {
+    const hit = find(e.target);
+    if (!hit) return;
+    const into = (e as PointerEvent).relatedTarget as Node | null;
+    if (into && typeof hit.el.contains === "function" && hit.el.contains(into)) return;
+    lower(hit.el, hit.d);
+  };
+  // Active returns: pressing brings it back down.
+  const onDown = (e: Event) => {
+    const hit = find(e.target);
+    if (hit) lower(hit.el, hit.d);
+  };
+  doc.addEventListener("pointerover", onOver);
+  doc.addEventListener("pointerout", onOut);
+  doc.addEventListener("pointerdown", onDown);
+  return () => {
+    doc.removeEventListener("pointerover", onOver);
+    doc.removeEventListener("pointerout", onOut);
+    doc.removeEventListener("pointerdown", onDown);
+    up.forEach((a) => a.cancel());
+    up.clear();
+    settling.forEach((a) => a.cancel());
+    settling.clear();
+  };
+}
+
+/**
+ * A check glyph's path draws itself (stroke-dashoffset 1 → 0) over
+ * --vx-motion-draw, then hands back to the CSS (drawn in full). Reduced
+ * motion or a missing token → nothing (the glyph stays drawn). Returns cancel.
+ */
+export function drawCheck(win: HoverWindow, path: Element): (() => void) | null {
+  if (win.matchMedia(REDUCED_MOTION).matches) return null;
+  const style = win.getComputedStyle(win.document.documentElement);
+  const duration = parseMs(style.getPropertyValue(MOTION_TOKENS.draw) ?? "");
+  const easing = (style.getPropertyValue(MOTION_TOKENS.ease) ?? "").trim();
+  if (!duration || !easing || typeof path.animate !== "function") return null;
+  const a = vxAnimate(path, CHECK_DRAW, { duration, easing, fill: "backwards" });
+  a.finished.then(
+    () => a.cancel(),
+    () => undefined,
+  );
+  return () => a.cancel();
 }
 
 export type { MotionTokens };

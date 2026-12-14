@@ -1,7 +1,8 @@
 // A minimal DOM + window for the J2 motion engine tests (no jsdom in the
 // repo): parses the well-formed markup renderToStaticMarkup emits into
 // elements with attributes, dataset, children, querySelectorAll / closest
-// over SIMPLE selectors (tag, [attr], [attr="v"], and a tag+attrs compound),
+// over SIMPLE selectors (tag, [attr], [attr="v"], [attr~="word"], and a
+// tag+attrs compound),
 // and records every element.animate() call as a fake Animation. The window
 // gives matchMedia, IntersectionObserver, ResizeObserver, getComputedStyle
 // (tokens from a map), requestAnimationFrame (manual) and events, all
@@ -96,6 +97,10 @@ export class FakeEl {
   matches(sel: string): boolean {
     return sel.split(",").some((s) => matchSimple(this, s.trim()));
   }
+  contains(other: FakeEl | null): boolean {
+    for (let e = other; e; e = e.parentElement) if (e === this) return true;
+    return false;
+  }
   closest(sel: string): FakeEl | null {
     if (this.matches(sel)) return this;
     return this.parentElement ? this.parentElement.closest(sel) : null;
@@ -134,9 +139,13 @@ function matchSimple(el: FakeEl, sel: string): boolean {
   const m = sel.match(/^([a-z0-9]*)((?:\[[^\]]+\])*)$/i);
   if (!m) throw new Error(`mini-dom: unsupported selector ${sel}`);
   if (m[1] && el.tagName !== m[1].toLowerCase()) return false;
-  for (const a of m[2].matchAll(/\[([a-z0-9-]+)(?:="([^"]*)")?\]/gi)) {
+  const conds = [...m[2].matchAll(/\[([a-z0-9-]+)(?:(~?)="([^"]*)")?\]/gi)];
+  if (conds.map((a) => a[0]).join("") !== m[2]) throw new Error(`mini-dom: unsupported selector ${sel}`);
+  for (const a of conds) {
     if (!el.attrs.has(a[1])) return false;
-    if (a[2] !== undefined && el.attrs.get(a[1]) !== a[2]) return false;
+    if (a[3] === undefined) continue;
+    const v = el.attrs.get(a[1]) ?? "";
+    if (a[2] === "~" ? !v.split(/\s+/).includes(a[3]) : v !== a[3]) return false;
   }
   return true;
 }
@@ -170,6 +179,8 @@ export class MiniDom {
 }
 
 type Listener = () => void;
+/** A window / document listener: called with the event a test fires (or nothing). */
+type EvListener = (e?: unknown) => void;
 
 export class FakeMediaQuery {
   listeners = new Set<Listener>();
@@ -226,8 +237,8 @@ export function fakeWindow(dom: MiniDom, opts: { reduced: boolean; tokens: Recor
   FakeIO.all = [];
   FakeRO.all = [];
   const mq = new FakeMediaQuery(opts.reduced);
-  const winListeners = new Map<string, Set<Listener>>();
-  const docListeners = new Map<string, Set<Listener>>();
+  const winListeners = new Map<string, Set<EvListener>>();
+  const docListeners = new Map<string, Set<EvListener>>();
   const frames = new Map<number, () => void>();
   let rafId = 0;
   const html = new FakeEl("html", dom);
@@ -236,8 +247,8 @@ export function fakeWindow(dom: MiniDom, opts: { reduced: boolean; tokens: Recor
     documentElement: Object.assign(html, { scrollHeight: 5000 }),
     querySelectorAll: (s: string) => dom.all(s),
     querySelector: (s: string) => dom.all(s)[0] ?? null,
-    addEventListener: (n: string, f: Listener) => docListeners.set(n, new Set([...(docListeners.get(n) ?? []), f])),
-    removeEventListener: (n: string, f: Listener) => docListeners.get(n)?.delete(f),
+    addEventListener: (n: string, f: EvListener) => docListeners.set(n, new Set([...(docListeners.get(n) ?? []), f])),
+    removeEventListener: (n: string, f: EvListener) => docListeners.get(n)?.delete(f),
   };
   const win = {
     document: doc,
@@ -253,8 +264,8 @@ export function fakeWindow(dom: MiniDom, opts: { reduced: boolean; tokens: Recor
       return rafId;
     },
     cancelAnimationFrame: (id: number) => frames.delete(id),
-    addEventListener: (n: string, f: Listener) => winListeners.set(n, new Set([...(winListeners.get(n) ?? []), f])),
-    removeEventListener: (n: string, f: Listener) => winListeners.get(n)?.delete(f),
+    addEventListener: (n: string, f: EvListener) => winListeners.set(n, new Set([...(winListeners.get(n) ?? []), f])),
+    removeEventListener: (n: string, f: EvListener) => winListeners.get(n)?.delete(f),
   };
   return {
     win,
@@ -268,6 +279,12 @@ export function fakeWindow(dom: MiniDom, opts: { reduced: boolean; tokens: Recor
     },
     pendingFrames: () => frames.size,
     listenerCount: () => [...winListeners.values(), ...docListeners.values()].reduce((n, s) => n + s.size, 0) + mq.listeners.size,
+    /** Fires a document event (e.g. pointerover) at its listeners. */
+    fire(name: string, event: Record<string, unknown>) {
+      docListeners.get(name)?.forEach((f) => f(event));
+    },
+    /** The document listeners registered for one event name. */
+    docListenerCount: (name: string) => docListeners.get(name)?.size ?? 0,
     setHidden(h: boolean) {
       doc.hidden = h;
       docListeners.get("visibilitychange")?.forEach((f) => f());
