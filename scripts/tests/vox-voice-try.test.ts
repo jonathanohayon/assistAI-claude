@@ -55,6 +55,7 @@ import {
   VOICE_TRY_PATH,
   VOICE_TRY_WARN_SECONDS,
   voiceTryBusy,
+  voiceTryButtonOff,
   voiceTryFace,
   voiceTryRefusal,
   voiceTryRemainingLine,
@@ -401,7 +402,7 @@ async function main() {
         connecting: { status: v.connecting, button: v.start, disabled: true },
         live: { status: v.live, button: v.stop },
         endedUser: { status: fill(v.ended.user, { seconds: 23 }), button: v.again },
-        endedTimeLimit: { status: fill(v.ended.timeLimit, { seconds: VOICE_TRY_MAX_SECONDS }), button: v.again },
+        endedTimeLimitRemaining1: { status: fill(v.ended.timeLimit, { seconds: VOICE_TRY_MAX_SECONDS }), button: v.again },
         cappedVisitor: { status: noLink(v.capped.visitor), button: v.start, disabled: true },
         cappedActive: { status: v.capped.active, button: v.start, disabled: true },
         cappedGlobal: { status: noLink(v.capped.global), button: v.start, disabled: true },
@@ -427,7 +428,8 @@ async function main() {
         assert.equal(/aria-disabled="true"/.test(b![0]), !!w.disabled, `${l} ${name}: aria-disabled`);
         // VP 15/12: the kit's light-ground PRIMARY (ultramarine) + a decorative mic glyph; never the selected-chip yellow
         assert.match(b![0], /class="vx-btn vx-btn--primary vx-try-voice__go"/, `${l} ${name}: the kit's primary`);
-        assert.match(b![1], /^<svg class="vx-try-voice__glyph"[^>]*aria-hidden="true"/, `${l} ${name}: the mic glyph, decorative`);
+        // VP 15/12: the mic glyph, a STOP square while live; both decorative
+        assert.match(b![1], new RegExp(`^<svg class="vx-try-voice__glyph"[^>]*aria-hidden="true"[^>]*data-vx-glyph="${name === "live" ? "stop" : "mic"}"`), `${l} ${name}: the ${name === "live" ? "stop" : "mic"} glyph, decorative`);
         assert.ok(textOf(html).includes(fill(v.limit, { seconds: VOICE_TRY_MAX_SECONDS })), `${l} ${name}: the limit said, before and through the try`);
         assert.ok(html.includes(`<span>${v.or}</span>`), `${l} ${name}: « ${v.or} »`);
       }
@@ -488,30 +490,100 @@ async function main() {
     });
   }
 
+  // VP 15/12: the ended face, each combination (time-limit / user end × remaining 0 / 1 / unknown)
   for (const l of VOX_LOCALES) {
     const v = V(l);
-    await check(`${l} 4. remaining = 0 right after the try: « ${v.remainingNone} » + the written chips + sign-up; never « aujourd'hui »; never before the first try (mutant RED)`, () => {
-      const last = (f: VoiceTryFace, remaining: number | null) => /data-vx-try-voice-last=""/.test(viewOf(l, f, { remaining }));
-      const ended: VoiceTryFace = { face: "ended", reason: "time_limit", elapsedMs: VOICE_TRY_LIMIT_MS };
-      const html = viewOf(l, ended, { remaining: 0 });
-      assert.ok(last(ended, 0), "ended + remaining 0 → the line");
-      const line = textOf(/data-vx-try-voice-last="">([\s\S]*?)<\/p>/.exec(html)![1]);
-      assert.ok(line.startsWith(v.remainingNone), `VP's sentence first: ${line}`);
-      assert.ok(line.includes(v.writtenStill), "the written chips pointed at");
-      assert.match(html, new RegExp(`<a href="${SIGNUP(l)}">`), "the sign-up link");
-      // after an error (the room dropped), the line carries its own sign-up link
-      assert.match(/data-vx-try-voice-last="">([\s\S]*?)<\/p>/.exec(viewOf(l, { face: "error", code: "lost" }, { remaining: 0 }))![1], new RegExp(`<a href="${SIGNUP(l)}">`));
-      assert.ok(!textOf(html).includes(v.remainingOne), "not « one left » at 0");
-      assert.doesNotMatch(v.remainingNone, /aujourd|today/i, "a rolling window: never « today »");
+    await check(`${l} 4. ended × remaining 0 / 1 / unknown: its lines, the button label and state; never before the first try; mutants RED`, () => {
+      const lines = (html: string) => [statusOf(html), ...[...html.matchAll(/<p class="vx-try-voice__next"[^>]*>([\s\S]*?)<\/p>/g)].map((m) => dec(m[1].replace(/<[^>]+>/g, "")))];
+      const timeLimit = fill(v.ended.timeLimit, { seconds: VOICE_TRY_MAX_SECONDS });
+      const user = fill(v.ended.user, { seconds: 23 });
+      const ends: [string, VoiceTryFace, string][] = [
+        ["time limit", { face: "ended", reason: "time_limit", elapsedMs: VOICE_TRY_LIMIT_MS }, timeLimit],
+        ["user", { face: "ended", reason: "user", elapsedMs: 23_400 }, user],
+      ];
+      for (const [what, f, first] of ends) {
+        const want: [number | null, string[], string, boolean][] = [
+          [0, [first, noLink(v.lastTry)], v.start, true],
+          [1, [first, noLink(v.ended.next), v.remainingOne], v.again, false],
+          [null, [first, noLink(v.ended.next)], v.again, false],
+        ];
+        for (const [remaining, ls, label, off] of want) {
+          const html = viewOf(l, f, { remaining });
+          assert.deepEqual(lines(html), ls, `${l} ${what} × ${remaining}: the lines`);
+          const b = buttonOf(html)!;
+          assert.equal(textOf(b[1]), label, `${l} ${what} × ${remaining}: the label`);
+          assert.equal(/aria-disabled="true"/.test(b[0]), off, `${l} ${what} × ${remaining}: aria-disabled`);
+        }
+      }
+      // « la limite … atteinte » ONLY for the time-limit end; {seconds} from the constant
+      assert.ok(!lines(viewOf(l, ends[1][1], { remaining: 0 })).some((x) => x === timeLimit), "the user end keeps its own first line");
+      assert.ok(timeLimit.includes(String(VOICE_TRY_MAX_SECONDS)));
+      assert.notDeepEqual(copyFigureOffenders(l, [v.ended.timeLimit.replace("{seconds}", "60")]), [], "mutant (a typed 60) RED");
+      assert.doesNotMatch(v.lastTry, /aujourd|today/i, "a rolling window: never « today »");
+      // after an error with the last try spent: the same last-try line, the button disabled
+      const err = viewOf(l, { face: "error", code: "lost" }, { remaining: 0 });
+      assert.ok(lines(err).includes(noLink(v.lastTry)));
+      assert.match(buttonOf(err)![0], /aria-disabled="true"/);
       // never before the first try (remaining unknown = no try minted in this page view)
-      for (const f of [{ face: "idle" }, ended, { face: "error", code: "lost" }] as VoiceTryFace[]) assert.equal(last(f, null), false, `${f.face} before a first try → nothing`);
-      assert.equal(last({ face: "live", elapsedMs: 1_000, limitMs: VOICE_TRY_LIMIT_MS, level: 0 }, 0), false, "not over the live try");
-      // mutant: the line shown before a first try (remaining read as 0 when unknown) is RED
+      for (const f of [{ face: "idle" }, ends[0][1], { face: "error", code: "lost" }] as VoiceTryFace[]) {
+        assert.doesNotMatch(viewOf(l, f, { remaining: null }), /data-vx-try-voice-last/, `${f.face} before a first try → no last-try line`);
+      }
+      // mutants: the line shown before a first try (unknown read as 0); the button left active at 0
       const mutant = (remaining: number | null | undefined, f: VoiceTryFace) => voiceTryRemainingLine(remaining ?? 0, f);
       assert.notEqual(mutant(null, { face: "idle" }), voiceTryRemainingLine(null, { face: "idle" }), "mutant (shown before the first try) caught");
-      assert.equal(voiceTryRemainingLine(null, { face: "idle" }), null);
+      assert.notEqual(voiceTryButtonOff(ends[0][1], false, 0), voiceTryButtonOff(ends[0][1], false, null), "mutant (active after the last try) caught: 0 and unknown differ");
     });
   }
+
+  // VP 15/12: at most ONE « créez un compte » link on the card, in EVERY state
+  await check("4. ONE sign-up link on the card in every face × remaining (0 / 1 / unknown) × the written limit; the « hear » line hides when the row links; mutant (both) RED", () => {
+    const table: string[] = [];
+    for (const l of VOX_LOCALES) {
+      const voiceWay = { signupHref: SIGNUP(l), micLabel: VOX_MESSAGES[l].Vox.account.voiceStyle.mic.idle };
+      const count = (html: string) => (html.match(new RegExp(`<a href="${SIGNUP(l)}"`, "g")) ?? []).length;
+      for (const [name, f] of Object.entries(VOICE_TRY_FACES)) {
+        for (const remaining of [null, 0, 1]) {
+          for (const state of [null, { kind: "refused" as const, refused: "sample_rate_limited" as const, retryAfterS: 60 }]) {
+            const html = renderPublic(l, h(AgentTesterView, { locale: l, url: "", state, onUrl() {}, onSubmit() {}, sampleAgent: true, choice: "sample", onChoice() {}, voiceWay, voiceTry: { signupHref: SIGNUP(l) }, voiceFace: { face: f.face, remaining } }));
+            const n = count(html);
+            assert.equal(n, 1, `${l} ${name} × ${remaining}${state ? " × written limit" : ""}: ${n} sign-up links`);
+            const where = /data-vx-try-hear/.test(html) ? "hear line" : state ? "written limit" : "voice row";
+            if (l === "fr" && !state && (remaining === null || remaining === 0)) table.push(`${name}${remaining === 0 ? "+0" : ""}: 1 (${where})`);
+          }
+        }
+      }
+      // mutant: the row's link AND the « hear » line both shown → 2
+      const row = renderPublic(l, h(VoiceTryView, { face: VOICE_TRY_FACES.endedUser.face, signupHref: SIGNUP(l), onStart() {}, onStop() {} }));
+      const hear = renderPublic(l, h(AgentTesterView, { locale: l, url: "", state: null, onUrl() {}, onSubmit() {}, sampleAgent: true, choice: "sample", onChoice() {}, voiceWay }));
+      assert.equal(count(row + hear), 2, "mutant (both links) caught: the sensor counts 2");
+    }
+    console.log(`    link count (fr, no written limit): ${table.join("; ")}`);
+  });
+
+  // VP 15/12: the last seconds' emphasis on the time figure; the « i » target size (WCAG 2.2: ≥ 24 × 24)
+  await check("4. CSS: the last seconds make the WHOLE time figure bold + accent; the « i » toggle is ≥ 24 × 24 px (fine pointer) and 44 px on touch", () => {
+    const css = strip(read("app/vox-site/vox.css"));
+    const rule = (sel: string, from = 0) => {
+      const i = css.indexOf(`${sel} {`, from);
+      assert.ok(i >= 0, `rule ${sel}`);
+      return css.slice(i, css.indexOf("}", i));
+    };
+    const warn = rule(".vx-try-voice__timer[data-vx-warn],\n  .vx-try-voice__timer[data-vx-warn] .vx-try-voice__max");
+    assert.match(warn, /font-weight: var\(--vx-weight-bold\)/);
+    assert.match(warn, /color: var\(--vx-accent\)/);
+    assert.doesNotMatch(warn, /animation|transition|transform/, "weight and colour, no motion");
+    // mutant: the figure's max part left muted is caught (the selector list must include it)
+    assert.equal(css.includes(".vx-try-voice__timer[data-vx-warn] .vx-try-voice__max"), true);
+    assert.equal("  .vx-try-voice__timer[data-vx-warn] {".includes(".vx-try-voice__max"), false, "mutant (figure only partly emphasised) would be caught");
+    const live = viewOf("fr", VOICE_TRY_FACES.liveLastSeconds.face);
+    assert.match(live, /role="timer"[^>]*data-vx-warn=""><span class="vx-try-voice__now">0:53<\/span> <span class="vx-try-voice__max">\/ 1:00<\/span>/);
+    // the « i »: its BUTTON box (the circle inside is 20 px), measured from the CSS
+    const btn = rule(".vx-infotip__btn");
+    const [w, hgt] = [Number(/\swidth: (\d+)px;/.exec(btn)![1]), Number(/\sheight: (\d+)px;/.exec(btn)![1])];
+    assert.ok(w >= 24 && hgt >= 24, `the « i » target ${w} × ${hgt} px ≥ 24 × 24`);
+    console.log(`    the « i » target: ${w} × ${hgt} px (fine pointer), var(--vx-hit) = 44 px on touch; the drawn circle 20 px`);
+    assert.ok(/\.vx-infotip__btn \{\s*width: var\(--vx-hit\);\s*height: var\(--vx-hit\);/.test(css), "44 px on touch");
+  });
 
   await check("4. busy faces hold the card: asking / connecting / live; the chips aria-disabled while busy", () => {
     const busy = Object.entries(VOICE_TRY_FACES).filter(([, f]) => voiceTryBusy(f.face)).map(([n]) => n);

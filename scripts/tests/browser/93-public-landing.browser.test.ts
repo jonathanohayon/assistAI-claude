@@ -2782,8 +2782,16 @@ void runSuite(async () => {
       { name: "off", mic: "grant", face: "off" },
       { name: "micRefused", mic: "refuse", face: "micRefused" },
     ];
-    const SWAPPED = ["live", "liveLastSeconds", "endedUser", "endedTimeLimit", "lost", "startFailed"] as const;
-    // the endedTimeLimit fixture carries remaining 0: « C'était votre dernier essai à la voix pour le moment »
+    // fixture face → the capture's name (VP 15/12: the ended faces by their remaining)
+    const SWAPPED = [
+      ["live", "live"],
+      ["liveLastSeconds", "liveLastSeconds"],
+      ["endedTimeLimitRemaining0", "endedTimeLimit-remaining0"],
+      ["endedTimeLimitRemaining1", "endedTimeLimit-remaining1"],
+      ["endedUser", "endedUser"],
+      ["lost", "lost"],
+      ["startFailed", "startFailed"],
+    ] as const;
     for (const l of ["fr", "en"] as Locale[])
       for (const w of [390, 1280] as Width[]) {
         const { context, page } = await newSession(l, w);
@@ -2829,9 +2837,9 @@ void runSuite(async () => {
           for (const release of held.splice(0)) release();
         }
         // the swapped faces (no room in a browser): the page's row replaced by the server render of that face
-        for (const name of SWAPPED) {
+        for (const [face, name] of SWAPPED) {
           await fresh(name);
-          const html = voiceTryFaceHtml(l as "fr" | "en", name, `/${l}/inscription`);
+          const html = voiceTryFaceHtml(l as "fr" | "en", face, `/${l}/inscription`);
           await row.evaluate((e, markup) => void (e.outerHTML = markup), html);
           await shoot(`${name}-rendered-face`);
           console.log(`capture ${l} ${w} voice try ${name}: rendered face, not a live session (VoiceTryView's server render swapped in)`);
