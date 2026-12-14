@@ -36,7 +36,7 @@ import { Dialog } from "./Dialog";
 import { Input, Select } from "./Field";
 import { InfoTip, type VoxAgentTips } from "./InfoTip";
 import type { VoxLocale } from "./locales";
-import { Panel, PanelRow } from "./Panel";
+import { LabelTip, Panel, PanelRow } from "./Panel";
 import { NumberCopy } from "./NumberCopy";
 import { Pill } from "./Pill";
 import { voxAgentHref, voxHref } from "./routes";
@@ -160,7 +160,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
   };
 
   return (
-    <div className="vx-editor" data-write={write ? "on" : "off"}>
+    <div className="vx-editor" data-agent-page="" data-write={write ? "on" : "off"}>
       {!write ? (
         <p className="vx-note vx-account__readonly" data-readonly>
           {t("account.agent.readOnly")}
@@ -201,12 +201,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
           )}
         </PanelRow>
         <PanelRow
-          label={
-            <>
-              {canWrite ? <label htmlFor={`${ids}-url`}>{t("account.agent.url")}</label> : t("account.agent.url")}
-              {tip ? <InfoTip content={tip.address} topic="address" /> : null}
-            </>
-          }
+          label={<LabelTip label={canWrite ? <label htmlFor={`${ids}-url`}>{t("account.agent.url")}</label> : t("account.agent.url")} tip={tip ? <InfoTip content={tip.address} topic="address" /> : null} />}
         >
           {canWrite ? (
             <>
@@ -247,22 +242,12 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
           ) : null}
         </PanelRow>
         <PanelRow
-          label={
-            <>
-              {t("account.agent.secret")}
-              {tip ? <InfoTip content={tip.secret} topic="secret" /> : null}
-            </>
-          }
+          label={<LabelTip label={t("account.agent.secret")} tip={tip ? <InfoTip content={tip.secret} topic="secret" /> : null} />}
         >
           {secretRow()}
         </PanelRow>
         <PanelRow
-          label={
-            <>
-              {canWrite ? <label htmlFor={`${ids}-mode`}>{t("account.agent.role")}</label> : t("account.agent.role")}
-              {tip ? <InfoTip content={tip.role} topic="role" /> : null}
-            </>
-          }
+          label={<LabelTip label={canWrite ? <label htmlFor={`${ids}-mode`}>{t("account.agent.role")}</label> : t("account.agent.role")} tip={tip ? <InfoTip content={tip.role} topic="role" /> : null} />}
         >
           {canWrite ? (
             <Select
@@ -326,13 +311,13 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
         )}
         <PanelRow label={t("settings.hold")} hint={t("settings.holdNote")}>
           <span className="vx-editor__value" data-fixed="hold">
-            {t("settings.holdValue")} <span className="vx-editor__fixed">{t("settings.fixed")}</span>
+            {t("settings.holdValue")} <span className="vx-tag" data-fixed-tag="">{t("settings.fixed")}</span>
           </span>
         </PanelRow>
         <PanelRow label={t("settings.limit")}>
           <span className="vx-editor__value" data-fixed="limit">
             {t("limits.leadValue")} {t("settings.limitLead")} {t("limits.voiceValue")} {t("settings.limitVoice")}{" "}
-            <span className="vx-editor__fixed">{t("settings.fixed")}</span>
+            <span className="vx-tag" data-fixed-tag="">{t("settings.fixed")}</span>
           </span>
         </PanelRow>
         <PanelRow label={t("account.agent.lastTest")}>

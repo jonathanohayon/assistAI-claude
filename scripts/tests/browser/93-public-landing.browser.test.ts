@@ -2229,6 +2229,37 @@ void runSuite(async () => {
     timing("task A review captures");
   }
 
+  // ── (f'') the agent page on the kit (PR 4): ONLY with --captures (never in a ceiling run) ─────
+  // fr + en × 390 + 1280: the whole agent page (the seeded mock agent of ACCOUNTS.vox[1]), the « fixe » tag
+  // close-up (the holding line's row in view), and the read-only note when this session shows one.
+  // Captures only: no assertion beyond "the page loaded" and the tag being there.
+  if (process.env.BROWSER_CAPTURES_DIR) {
+    for (const l of ["fr", "en"] as Locale[])
+      for (const w of [390, 1280] as Width[]) {
+        const { context, page } = await newSession(l, w);
+        await signInVox(page, l, ACCOUNTS.vox[1], VOX);
+        await networkQuiet(page, `vox ${l} ${w} « Mes agents » (the seeded agent)`, 500, 20_000);
+        const href = await page.evaluate(() => {
+          const a = [...document.querySelectorAll<HTMLAnchorElement>('a[href*="/compte/agents/"]')].find((e) => /\/compte\/agents\/[^/?#]+$/.test(e.getAttribute("href") ?? "") && !/\/nouveau$/.test(e.getAttribute("href") ?? ""));
+          return a?.getAttribute("href") ?? null;
+        });
+        assert.ok(href, `captures ${l} ${w}: the seeded vox account lists its mock agent`);
+        await load(page, `${VOX}${href}`, `vox agent page ${l} ${w}`);
+        await page.mouse.move(0, 0);
+        await captureForReview(page, `vp${w}-${l}-vox-agent-page`, { fullPage: true });
+        assert.ok((await page.locator("[data-fixed-tag]").count()) >= 1, `captures ${l} ${w}: the « fixe » tag`);
+        await page.evaluate(() => document.querySelector('[data-fixed="hold"]')?.scrollIntoView({ block: "center", behavior: "instant" }));
+        await captureForReview(page, `vp${w}-${l}-vox-agent-fixed-tag`);
+        if ((await page.locator("[data-readonly]").count()) > 0) {
+          await page.evaluate(() => document.querySelector("[data-readonly]")?.scrollIntoView({ block: "center", behavior: "instant" }));
+          await captureForReview(page, `vp${w}-${l}-vox-agent-readonly-note`);
+        } else console.log(`captures ${l} ${w}: this session can write: no read-only note on the agent page to capture`);
+        await context.close();
+      }
+    ok("captures: the agent page on the kit × fr + en × 390 + 1280 (whole page, the « fixe » tag close-up, the read-only note when shown)");
+    timing("vox agent page captures");
+  }
+
   // ── (g') task F's review set (VP 14/12): ONLY with --captures (never in a ceiling run) ─────
   if (process.env.BROWSER_CAPTURES_DIR) {
     for (const l of ["fr", "en"] as Locale[])
