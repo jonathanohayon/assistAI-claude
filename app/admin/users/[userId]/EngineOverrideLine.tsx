@@ -18,6 +18,7 @@ import {
   NOT_FOUND_LINE,
   SOURCE_LABEL,
   engineCostLabel,
+  measuredDetail,
   engineChoiceLabel,
   findOption,
   ignoredLine,
@@ -54,6 +55,8 @@ function ResolvedText({ row }: { row: ResolvedRow }) {
   const r = row.resolved;
   // Absent `cost` → nothing; null → « prix inconnu » (lib/admin-engine-cost.ts).
   const cost = engineCostLabel(row.cost);
+  // #675: a measured figure's sample (« 12 appels, 41,5 min »); null for every other cost.
+  const detail = measuredDetail(row.cost);
   return (
     <>
       <strong className="font-semibold">{engineChoiceLabel(r.engine, r.model)}</strong> · <span data-source>{SOURCE_LABEL[r.source]}</span>
@@ -61,6 +64,7 @@ function ResolvedText({ row }: { row: ResolvedRow }) {
         <>
           {" "}
           · <span data-cost>{cost}</span>
+          {detail !== null && <span data-measured-detail> · {detail}</span>}
         </>
       )}
     </>

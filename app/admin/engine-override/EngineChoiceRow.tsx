@@ -19,6 +19,7 @@ import {
   PRICES_NOTE,
   anyCostKey,
   engineCostLabel,
+  measuredDetail,
   findOption,
   withCostLabel,
   disabledChoices,
@@ -62,6 +63,8 @@ export function EngineChoiceRow({
   const models = choice ? modelsOf(options, choice.engine) : [];
   // Absent `cost` → nothing; null → « prix inconnu » (lib/admin-engine-cost.ts).
   const selectedCost = choice ? engineCostLabel(findOption(options, choice)?.cost) : null;
+  // #675: a measured figure's sample (« 12 appels, 41,5 min »); null for every other cost.
+  const selectedDetail = choice ? measuredDetail(findOption(options, choice)?.cost) : null;
   const priced = anyCostKey(options);
   return (
     <div data-engine-row={label} className="py-3">
@@ -125,6 +128,7 @@ export function EngineChoiceRow({
         {selectedCost !== null && (
           <p data-cost className="pt-1.5 text-xs text-[var(--color-muted-foreground)]">
             {selectedCost}
+            {selectedDetail !== null && <span data-measured-detail> · {selectedDetail}</span>}
           </p>
         )}
       </div>

@@ -116,6 +116,7 @@ export {
   costKind,
   engineCostLabel,
   formatUsdPerMinute,
+  measuredDetail,
   withCostLabel,
   type AdminLocale,
   type CostLabelKind,

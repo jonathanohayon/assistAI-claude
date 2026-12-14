@@ -23,19 +23,22 @@
  */
 export type EngineCost =
   | { usdPerMinute: number; source: "stored"; kind?: "published" | "floor" }
+  | { usdPerMinute: number; source: "measured"; calls: number; minutes: number; windowDays: number }
   | { usdPerMinute: number; source: "code"; kind: "published" | "floor" };
 
 // ── Per-minute cost labels (issue #670, VP 14/12) ───────────────────────
 // Read ONLY from the server's `cost` (EngineCost), never from costPerMinUsd
 // nor a rate computed here. Precedence (VP 14/12: STORED ALWAYS WINS):
 //   stored           « 0,08 $US / min · réglé dans la grille de coûts » (even a floor-kind row)
+//   measured (#675)  « ≈ 0,06 $US / min · mesuré sur vos appels (30 j) · aux tarifs publics »
+//                    (the days from the payload's windowDays; the calls / minutes in measuredDetail)
 //   code, published  « 0,08 $US / min »
 //   code, floor      « dès ≈ 0,05 $US / min · audio seul, hors contexte » (never plain)
 //   null / malformed → « prix inconnu » (never a number); ABSENT → nothing (below)
 // The admin screens are French today; en / he are ready for when they're not.
 
 export type AdminLocale = "fr" | "en" | "he";
-export type CostLabelKind = "stored" | "published" | "floor" | "unknown";
+export type CostLabelKind = "stored" | "measured" | "published" | "floor" | "unknown";
 
 /**
  * The label's length (VP 14/12, the reception « Moteur vocal » select only):
@@ -48,12 +51,26 @@ export type CostLabelKind = "stored" | "published" | "floor" | "unknown";
 export type CostLabelStyle = "full" | "short" | "compact";
 
 const SHORT_COPY: Record<AdminLocale, Record<Exclude<CostLabelKind, "unknown">, (x: string) => string>> = {
-  fr: { stored: (x) => `${x} / min`, published: (x) => `${x} / min`, floor: (x) => `dès ≈ ${x} / min` },
-  en: { stored: (x) => `${x} / min`, published: (x) => `${x} / min`, floor: (x) => `from ≈ ${x} / min` },
-  he: { stored: (x) => `${x} לדקה`, published: (x) => `${x} לדקה`, floor: (x) => `החל מ-≈ ${x} לדקה` },
+  fr: { stored: (x) => `${x} / min`, measured: (x) => `≈ ${x} / min`, published: (x) => `${x} / min`, floor: (x) => `dès ≈ ${x} / min` },
+  en: { stored: (x) => `${x} / min`, measured: (x) => `≈ ${x} / min`, published: (x) => `${x} / min`, floor: (x) => `from ≈ ${x} / min` },
+  he: { stored: (x) => `${x} לדקה`, measured: (x) => `≈ ${x} לדקה`, published: (x) => `${x} לדקה`, floor: (x) => `החל מ-≈ ${x} לדקה` },
 };
 
-const COST_COPY: Record<AdminLocale, Record<Exclude<CostLabelKind, "unknown">, (x: string) => string> & { unknown: string }> = {
+/** The measured label (full style), with the payload's window in days (#675, VP 15/12). */
+const MEASURED_COPY: Record<AdminLocale, (x: string, days: number) => string> = {
+  fr: (x, d) => `≈ ${x} / min · mesuré sur vos appels (${d} j) · aux tarifs publics`,
+  en: (x, d) => `≈ ${x} / min · measured on your calls (${d} d) · at public prices`,
+  he: (x, d) => `≈ ${x} לדקה · נמדד בשיחות שלכם (${d} ימים) · לפי מחירים ציבוריים`,
+};
+
+/** « 12 appels, 41,5 min » under the select / in the title (#675); « 1 appel » for one. */
+const MEASURED_DETAIL: Record<AdminLocale, (calls: number, minutes: string) => string> = {
+  fr: (c, m) => `${c} ${c === 1 ? "appel" : "appels"}, ${m} min`,
+  en: (c, m) => `${c} ${c === 1 ? "call" : "calls"}, ${m} min`,
+  he: (c, m) => `${c === 1 ? "שיחה אחת" : `${c} שיחות`}, ${m} דק׳`,
+};
+
+const COST_COPY: Record<AdminLocale, Record<Exclude<CostLabelKind, "unknown" | "measured">, (x: string) => string> & { unknown: string }> = {
   fr: {
     stored: (x) => `${x} / min · réglé dans la grille de coûts`,
     published: (x) => `${x} / min`,
@@ -81,8 +98,28 @@ export function costKind(cost: unknown): { kind: CostLabelKind; usd: number | nu
   if (typeof c.usdPerMinute !== "number" || !Number.isFinite(c.usdPerMinute) || c.usdPerMinute < 0) return { kind: "unknown", usd: null };
   // Stored ALWAYS wins (VP 14/12), whatever kind the row carries.
   if (c.source === "stored") return { kind: "stored", usd: c.usdPerMinute };
+  if (c.source === "measured") return measuredOf(cost) ? { kind: "measured", usd: c.usdPerMinute } : { kind: "unknown", usd: null };
   if (c.source === "code" && (c.kind === "published" || c.kind === "floor")) return { kind: c.kind, usd: c.usdPerMinute };
   return { kind: "unknown", usd: null };
+}
+
+/** A measured cost's sample, read defensively: null unless calls / windowDays are positive integers and minutes a finite number ≥ 0. */
+export function measuredOf(cost: unknown): { calls: number; minutes: number; windowDays: number } | null {
+  if (!cost || typeof cost !== "object") return null;
+  const c = cost as { source?: unknown; calls?: unknown; minutes?: unknown; windowDays?: unknown };
+  if (c.source !== "measured") return null;
+  const posInt = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n > 0;
+  if (!posInt(c.calls) || !posInt(c.windowDays)) return null;
+  if (typeof c.minutes !== "number" || !Number.isFinite(c.minutes) || c.minutes < 0) return null;
+  return { calls: c.calls, minutes: c.minutes, windowDays: c.windowDays };
+}
+
+/** « 12 appels, 41,5 min » for a measured cost (the locale's decimal separator); null for every other cost. */
+export function measuredDetail(cost: unknown, locale: AdminLocale = "fr"): string | null {
+  const m = costKind(cost).kind === "measured" ? measuredOf(cost) : null;
+  if (!m) return null;
+  const minutes = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(m.minutes);
+  return MEASURED_DETAIL[locale](m.calls, minutes);
 }
 
 /** USD in the admin's locale: 2 decimals (0.048 → 0,05), 3 under 0.02 so a small floor keeps its figure (0.014 → 0,014). */
@@ -106,6 +143,7 @@ export function engineCostLabel(cost: unknown, locale: AdminLocale = "fr", style
   const x = formatUsdPerMinute(usd, locale);
   // short: the reception select's options; compact: its list under the select (the stored suffix kept there).
   if (style === "short" || (style === "compact" && kind !== "stored")) return SHORT_COPY[locale][kind](x);
+  if (kind === "measured") return MEASURED_COPY[locale](x, measuredOf(cost)!.windowDays);
   return copy[kind](x);
 }
 

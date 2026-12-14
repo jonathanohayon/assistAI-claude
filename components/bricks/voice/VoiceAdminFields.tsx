@@ -28,7 +28,7 @@ import { useRealtimeCatalog } from "@/lib/use-realtime-catalog";
 import type { ClientVoice } from "./voice-client";
 
 import { ADMIN_ENGINE_OPTIONS, engineOptionOf, engineOptionPatch } from "./voice-admin";
-import { PRICES_NOTE, anyCostKey, engineCostLabel, withCostLabel, type AdminLocale, type EngineCost } from "@/lib/admin-engine-cost";
+import { PRICES_NOTE, anyCostKey, engineCostLabel, measuredDetail, withCostLabel, type AdminLocale, type EngineCost } from "@/lib/admin-engine-cost";
 import { ENGINE_SHORT_NAME, loadReceptionEngineCosts } from "./reception-engine-costs";
 import { generateAllSamples, type GenerateProgress, type GenerateResponse } from "./generate-samples";
 import { getSamples, loadSamples, subscribeSamples } from "./voice-samples-store";
@@ -99,6 +99,8 @@ export function VoiceAdminFields({
     ...ADMIN_ENGINE_OPTIONS.map((o) => ({ id: o.id, label: tE.has(OPTION_KEY[o.id]) ? tE(OPTION_KEY[o.id]) : o.label, ...costOf(o.id) })),
     ...(option === "custom" ? [{ id: "custom", label: tE("optionCustom", { model: value.advanced.model ?? "" }), ...costOf("custom") }] : []),
   ];
+  // #675: the CHOSEN option's measured sample (« 12 appels, 41,5 min ») at the end of the line; null for every other cost.
+  const chosenDetail = measuredDetail(engineOptions.find((o) => o.id === option)?.cost, costLocale);
   const adv = (patch: Partial<Voice["advanced"]>) => onPatch({ advanced: patch });
   const onOpenai = value.engine === "auto" || value.engine === "openai";
 
@@ -144,6 +146,7 @@ export function VoiceAdminFields({
             note.finance
           )}
           {note.after}
+          {chosenDetail !== null && <span data-measured-detail> · {chosenDetail}</span>}
         </p>
       )}
       {/* V8e: an engine change moves the account's voice to its closest equivalent. */}
