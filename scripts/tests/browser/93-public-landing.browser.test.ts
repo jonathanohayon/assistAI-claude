@@ -117,7 +117,8 @@
 // sample idle, a chip pressed with the two bubbles, the sample's limit
 // sentence (sample_rate_limited); then the own URL card idle and answered.
 // (h') the claims copy (VP 14/12), fr + en × 390: /aide's holding-line table,
-// /fonctionnement's timing and settings tables.
+// /fonctionnement's timing and settings tables; with --mic-off-base-url, the
+// vox home with the mic card off (fr × 1280 + 390).
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -1835,6 +1836,22 @@ void runSuite(async () => {
       await context.close();
     }
     ok("captures: the claims copy's tables × fr + en × 390: /aide's holding-line table, /fonctionnement's timing and settings tables");
+    // The vox home with the mic card OFF (VOX_MIC_TEST unset): only on the opt-in second app
+    // (runner --mic-off-base-url, BROWSER_MIC_OFF_BASE_URL); this run's own server mirrors prod (on).
+    const micOffBase = (process.env.BROWSER_MIC_OFF_BASE_URL ?? "").replace(/\/$/, "");
+    if (micOffBase) {
+      const off = new URL(micOffBase);
+      off.hostname = "vox.localhost";
+      for (const w of [1280, 390] as Width[]) {
+        const { context, page } = await newSession("fr", w);
+        await load(page, `${off.origin}/fr`, `vox home fr ${w} (mic test off)`);
+        assert.equal(await page.locator('[data-vx-feat="mic"]').count(), 0, `captures: the mic-off app shows no mic card (is VOX_MIC_TEST unset there?)`);
+        assert.equal(await page.locator("[data-vx-feat]").count(), 4, "captures: the four other cards");
+        await shootAt(page, `#${VOX_ANCHORS.features}`, `vp${w}-fr-vox-home-mic-off`);
+        await context.close();
+      }
+      ok("captures: the vox home with the mic card off (fr × 1280 + 390, the --mic-off-base-url app)");
+    } else console.log("capture skipped: the mic-off home (no --mic-off-base-url)");
     timing("vox claims captures");
   }
 });
