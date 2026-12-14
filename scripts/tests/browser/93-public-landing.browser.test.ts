@@ -2361,7 +2361,14 @@ void runSuite(async () => {
   // toBrowserView / voxVoiceChoiceView); no client module maps a stored name. Put back in the finally.
   if (process.env.BROWSER_CAPTURES_DIR) {
     const email = accountEmail(ACCOUNTS.vox[1]);
-    const accountVoice = psql("select voice from agent_configs where user_id = (select id from users where email = :'email');", { email });
+    // EXACTLY what is there now, read before any change (no assumed seed state): the account's
+    // voice column and every live connector's voice_config, NULL kept as NULL (a sentinel).
+    const NULL_MARK = "<<NULL>>";
+    const accountVoiceBefore = psql("select coalesce(voice, :'n') from agent_configs where user_id = (select id from users where email = :'email');", { email, n: NULL_MARK });
+    const connectorsBefore = psql("select id::text || E'\\t' || coalesce(voice_config::text, :'n') from connectors where user_id = (select id from users where email = :'email') and deleted_at is null order by id;", { email, n: NULL_MARK })
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => line.split("\t") as [string, string]);
     const agentVoice = () => psql("select coalesce(voice_config->>'voiceId', '') from connectors where user_id = (select id from users where email = :'email') and deleted_at is null;", { email });
     const reset = (voice: string) => {
       psql("update agent_configs set voice = :'v' where user_id = (select id from users where email = :'email');", { email, v: voice });
@@ -2407,7 +2414,12 @@ void runSuite(async () => {
         await context.close();
       }
     } finally {
-      reset(accountVoice || "marin");
+      psql("update agent_configs set voice = nullif(:'v', :'n') where user_id = (select id from users where email = :'email');", { email, v: accountVoiceBefore, n: NULL_MARK });
+      for (const [id, config] of connectorsBefore) psql("update connectors set voice_config = nullif(:'c', :'n')::jsonb where id = :'id';", { id, c: config, n: NULL_MARK });
+      // The restore itself is checked: the rows are byte-for-byte what was read.
+      const after = psql("select id::text || E'\\t' || coalesce(voice_config::text, :'n') from connectors where user_id = (select id from users where email = :'email') and deleted_at is null order by id;", { email, n: NULL_MARK });
+      assert.equal(after, connectorsBefore.map((r) => r.join("\t")).join("\n"), "#666 vox: the connectors' voice_config restored exactly");
+      assert.equal(psql("select coalesce(voice, :'n') from agent_configs where user_id = (select id from users where email = :'email');", { email, n: NULL_MARK }), accountVoiceBefore, "#666 vox: the account's voice restored exactly");
     }
     timing("#666 vox slug proof");
   }

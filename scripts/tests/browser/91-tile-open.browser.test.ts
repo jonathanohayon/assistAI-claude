@@ -1050,8 +1050,18 @@ async function voiceSlugProof(): Promise<void> {
     );
   const outboundVoice = () =>
     psql("select concat_ws('|', o.voice, coalesce(o.voice_config->>'voiceId', '')) from outbound_agents o join users u on u.id = o.user_id where u.email = :'email' and o.name = 'Agent exemple';", { email: adminEmail });
-  const saved = psql("select concat_ws(E'\\t', a.voice, coalesce(a.voice_config::text, ''), coalesce(u.company_sheet::text, '')) from agent_configs a join users u on u.id = a.user_id where u.email = :'email';", { email });
-  const [savedVoice, savedConfig, savedSheet] = saved.split("\t");
+  // EXACTLY what is there now, read before any change (no assumed seed state); NULL kept as NULL (a sentinel).
+  // Reception: every column this block writes (the voice column, voice_config, users.company_sheet);
+  // outbound: the seeded agent's voice and voice_config.
+  const NULL_MARK = "<<NULL>>";
+  const readReception = () =>
+    psql("select concat_ws(E'\\t', coalesce(a.voice, :'n'), coalesce(a.voice_config::text, :'n'), coalesce(u.company_sheet::text, :'n')) from agent_configs a join users u on u.id = a.user_id where u.email = :'email';", { email, n: NULL_MARK });
+  const readOutbound = () =>
+    psql("select concat_ws(E'\\t', coalesce(o.voice, :'n'), coalesce(o.voice_config::text, :'n')) from outbound_agents o join users u on u.id = o.user_id where u.email = :'email' and o.name = 'Agent exemple';", { email: adminEmail, n: NULL_MARK });
+  const receptionBefore = readReception();
+  const outboundBefore = readOutbound();
+  const [savedVoice, savedConfig, savedSheet] = receptionBefore.split("\t");
+  const [savedOutVoice, savedOutConfig] = outboundBefore.split("\t");
   const checked = (page: Page, slug: string) => page.locator(`[data-tile-panel="voice"] [role="radio"][data-id="${slug}"][aria-checked="true"]`);
   try {
     for (const w of WIDTHS) {
@@ -1126,9 +1136,12 @@ async function voiceSlugProof(): Promise<void> {
     }
   } finally {
     psql(
-      "update agent_configs set voice = :'v', voice_config = nullif(:'c', '')::jsonb where user_id = (select id from users where email = :'email'); update users set company_sheet = nullif(:'s', '')::jsonb where email = :'email';",
-      { email, v: savedVoice, c: savedConfig ?? "", s: savedSheet ?? "" },
+      "update agent_configs set voice = nullif(:'v', :'n'), voice_config = nullif(:'c', :'n')::jsonb where user_id = (select id from users where email = :'email'); update users set company_sheet = nullif(:'s', :'n')::jsonb where email = :'email';",
+      { email, v: savedVoice, c: savedConfig, s: savedSheet, n: NULL_MARK },
     );
-    psql("update outbound_agents set voice = 'cedar', voice_config = null where name = 'Agent exemple' and user_id = (select id from users where email = :'email');", { email: adminEmail });
+    psql("update outbound_agents set voice = nullif(:'v', :'n'), voice_config = nullif(:'c', :'n')::jsonb where name = 'Agent exemple' and user_id = (select id from users where email = :'email');", { email: adminEmail, v: savedOutVoice, c: savedOutConfig, n: NULL_MARK });
+    // The restore itself is checked: byte-for-byte what was read.
+    assert.equal(readReception(), receptionBefore, "#666: the reception columns restored exactly");
+    assert.equal(readOutbound(), outboundBefore, "#666: the outbound agent restored exactly");
   }
 }
