@@ -45,6 +45,9 @@
 // une requête d'essai… »). The card keeps only the approved status line
 // (Vox.tryAgent.status). Vox keys live in messages/vox/{fr,en}.json and are
 // read under the "Vox" namespace as t("tryAgent.note").
+// Wizard claim line (14/12, VP): Vox.account.wizard.number.claim.purchase_failed.
+// A failed purchase reads exactly as a taken number (number_taken's sentence,
+// lib/connectors/client/claim-sentence.ts); the list drops both the same way.
 // Run with:  npx tsx scripts/tests/removed-copy-keys.test.ts
 
 import assert from "node:assert/strict";
@@ -86,7 +89,7 @@ const REMOVED: Array<[namespace: string, key: string]> = [
   ["Security", "badges.soc2"],
 ];
 // Vox keys removed (messages/vox/<l>.json, namespace "Vox"; key relative to it).
-const VOX_REMOVED = ["tryAgent.note", "tryAgent.noteSample"];
+const VOX_REMOVED = ["tryAgent.note", "tryAgent.noteSample", "account.wizard.number.claim.purchase_failed"];
 // Whole namespaces removed: no translator may be bound to them.
 const REMOVED_NAMESPACES = ["HowItWorks", "AgentBrain"];
 const at = (m: Record<string, unknown>, path: string) =>

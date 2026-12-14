@@ -1,12 +1,14 @@
 "use client";
 
 // The wizard's step-3 claim line (AgentWizard): the claim's state or its
-// refusal as one sentence from the copy (never a raw code), then the way
+// refusal as one sentence from the copy (never a raw code; purchase_failed
+// reads as number_taken: lib/connectors/client/claim-sentence.ts), then the way
 // out a refusal calls for: « Écrivez-nous sur WhatsApp / à <address> » after number_wrong_site (only with a contact),
 // the account's offer after a number-entitlement refusal.
 import { useTranslations } from "next-intl";
 
 import { claimSeesPlan } from "@/lib/connectors/client/claim-see-plan";
+import { claimSentenceKind } from "@/lib/connectors/client/claim-sentence";
 import type { ClaimRefusal } from "@/lib/connectors/client/wizard-requests";
 
 import { TextLink } from "./Button";
@@ -30,7 +32,7 @@ export function ClaimNotice({
   supportUrl: string | null;
 }) {
   const t = useTranslations("Vox");
-  const claimLine = claiming ? t("account.wizard.number.taking") : claimError ? t(`account.wizard.number.claim.${claimError}`) : "";
+  const claimLine = claiming ? t("account.wizard.number.taking") : claimError ? t(`account.wizard.number.claim.${claimSentenceKind(claimError)}`) : "";
   return (
     <>
       <p className={claimError ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-claim-error={claimError ?? ""}>

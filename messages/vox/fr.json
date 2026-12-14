@@ -986,7 +986,9 @@
           "helpQuestion": "Besoin d'aide pour créer l'adresse ?",
           "helpLink": "Démarrer en cinq minutes",
           "sampleAgentQuestion": "Pas encore d'agent ?",
-          "sampleAgentUse": "Utiliser l'agent d'exemple"
+          "sampleAgentUse": "Utiliser l'agent d'exemple",
+          "sendsTitle": "Ce que Tamara envoie",
+          "repliesTitle": "Ce que votre agent répond"
         },
         "test": {
           "intro": "Tamara envoie une question d'essai à votre agent et vérifie qu'il répond comme prévu.",
@@ -1000,8 +1002,9 @@
           "intro": "Votre agent reçoit son propre numéro. Vos appelants le composent pour lui parler.",
           "country": "{phrase} ({prefix}) vous sera attribué.",
           "countries": "{count, plural, one {Votre numéro sera pris dans ce pays : {list}.} other {Votre numéro sera pris dans l'un de ces pays : {list}.}}",
-          "offer": "Numéro proposé",
-          "another": "En voir un autre",
+          "offer": "Numéros proposés",
+          "picked": "Numéro choisi",
+          "another": "Voir d'autres numéros",
           "take": "Prendre ce numéro",
           "taking": "Attribution du numéro…",
           "loading": "Recherche d'un numéro…",
@@ -1045,7 +1048,6 @@
             "number_entitlement_plan_full": "Votre offre inclut un numéro.",
             "number_entitlement_trial_used": "Votre essai inclut un seul numéro.",
             "number_entitlement_none": "Votre offre n'inclut pas de numéro.",
-            "purchase_failed": "Le numéro n'a pas pu être attribué. Rien n'a été facturé. Réessayez.",
             "offer_stale": "Cette proposition a expiré. Voici des numéros à jour : choisissez-en un.",
             "country_unavailable": "Les numéros ne sont pas encore proposés dans ce pays.",
             "invalid": "Ce numéro ne peut pas être pris. Voyez-en un autre.",
