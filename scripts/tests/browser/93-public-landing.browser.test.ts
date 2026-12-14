@@ -60,6 +60,16 @@
 //     the Origin's port dropped, like prod's port-less origin), so this suite does
 //     NOT prove the action-origin check; (f)'s negative case proves it is still
 //     alive (a FOREIGN Origin on the same action → 500).
+// (g) the vox HOME in direction C (14/12), on the vox /fr page (a) already
+//     loaded (no extra load: the 300-s ceiling), under reduced motion: the
+//     try card is there, has NO border and its radius IS --vx-radius-card;
+//     the feature grid is ONE column at 390 (the meeting photo card keeping
+//     the 300 px row height) and, the same page resized, 3 columns × 2 rows
+//     at 1280 (five cards, 300 px tall, the photo card two columns + the gap
+//     wide); no horizontal scroll; under reduce no animation exists and the
+//     three conversation bubbles are shown (the static frame). Presence: a
+//     border planted on the card and a one-column grid planted at 1280 (a
+//     stylesheet rule, 2 frames) are each RED on the same sensor.
 // Captures (only with --captures): the landing at 390 fr + he, hero and
 // scrolled; the he 390 + 320 footer; the wizard at 390 fr with the address
 // note open.
@@ -147,6 +157,67 @@ async function settleOf(page: Page, limitMs = SETTLE_MS): Promise<Settle> {
       }),
     { limit: limitMs, quiet: QUIET_MS },
   );
+}
+
+// ── (g) The vox home's shape: the try card and the feature grid ─────────
+type HomeShape = {
+  tryCard: boolean;
+  tryBorder: number[];
+  tryRadius: string;
+  radiusToken: string;
+  tryShadow: string;
+  columns: number;
+  cards: string[];
+  rows: number;
+  heights: number[];
+  widths: number[];
+  gap: number;
+  overflowX: boolean;
+  animations: number;
+  bubbles: number[];
+};
+async function homeShape(page: Page): Promise<HomeShape> {
+  return page.evaluate(() => {
+    const root = getComputedStyle(document.documentElement);
+    const card = document.querySelector<HTMLElement>("[data-vx-try]");
+    const cs = card ? getComputedStyle(card) : null;
+    const grid = document.querySelector<HTMLElement>(".vx-feat");
+    const gcs = grid ? getComputedStyle(grid) : null;
+    const cells = [...document.querySelectorAll<HTMLElement>(".vx-feat > [data-vx-card]")];
+    const rects = cells.map((c) => c.getBoundingClientRect());
+    return {
+      tryCard: !!card,
+      tryBorder: cs ? [cs.borderTopWidth, cs.borderRightWidth, cs.borderBottomWidth, cs.borderLeftWidth].map(parseFloat) : [],
+      tryRadius: cs?.borderTopLeftRadius ?? "",
+      radiusToken: root.getPropertyValue("--vx-radius-card").trim(),
+      tryShadow: cs?.boxShadow ?? "",
+      columns: gcs ? gcs.gridTemplateColumns.split(" ").filter(Boolean).length : 0,
+      cards: cells.map((c) => c.dataset.vxFeat ?? ""),
+      rows: new Set(rects.map((r) => Math.round(r.top + scrollY))).size,
+      heights: rects.map((r) => Math.round(r.height)),
+      widths: rects.map((r) => Math.round(r.width)),
+      gap: gcs ? parseFloat(gcs.columnGap) : 0,
+      overflowX: document.documentElement.scrollWidth > innerWidth,
+      animations: document.getAnimations().length,
+      bubbles: [...document.querySelectorAll<HTMLElement>("[data-vx-bubble]")].map((b) => Number(getComputedStyle(b).opacity)),
+    };
+  });
+}
+/** Plants a stylesheet rule (presence controls), then waits two frames. */
+async function plantRule(page: Page, id: string, rule: string): Promise<void> {
+  await page.evaluate(
+    ([i, r]) => {
+      const st = document.head.appendChild(document.createElement("style"));
+      st.id = i;
+      st.textContent = r;
+    },
+    [id, rule] as const,
+  );
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+}
+async function unplant(page: Page, id: string): Promise<void> {
+  await page.evaluate((i) => document.getElementById(i)?.remove(), id);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 }
 
 async function load(page: Page, url: string, what: string): Promise<void> {
@@ -389,6 +460,48 @@ void runSuite(async () => {
       const s = await settleOf(page);
       assert.ok(s.settled, `${what}: never settled within ${SETTLE_MS / 1000}s under reduced motion; still moving: ${s.moving.join("; ") || "(none named)"}`);
       ok(`${what}: settled under reduced motion in ${(s.ms / 1000).toFixed(1)}s (no animation, no script style write for ${QUIET_MS} ms)`);
+    }
+    // ── (g) the vox home, direction C: the page above IS vox /fr (the loop's last), 390, reduced motion ──
+    {
+      const at390 = await homeShape(page);
+      assert.ok(at390.tryCard, "vox /fr: the try card is on the home (PUBLIC_AGENT_TEST=on, scripts/lib/prod-switches.mjs)");
+      assert.deepEqual(at390.tryBorder, [0, 0, 0, 0], `vox /fr: the try card has no border (got ${at390.tryBorder.join(" / ")})`);
+      assert.equal(at390.radiusToken, "24px", "the card radius token");
+      assert.equal(at390.tryRadius, at390.radiusToken, `vox /fr: the try card's radius is --vx-radius-card (got ${at390.tryRadius})`);
+      assert.notEqual(at390.tryShadow, "none", "vox /fr: the try card carries the card shadow");
+      assert.deepEqual(at390.cards, ["numbers", "contract", "mic", "meeting", "languages"], "vox /fr: the five feature cards");
+      assert.equal(at390.columns, 1, `390: the feature grid is one column (got ${at390.columns})`);
+      const photo390 = at390.heights[at390.cards.indexOf("meeting")];
+      assert.ok(photo390 >= 299, `390: the meeting photo card keeps the row height (${photo390} px)`);
+      assert.equal(at390.overflowX, false, "390: no horizontal scroll");
+      assert.equal(at390.animations, 0, "reduced motion: no animation on the vox home (the new loops do not start)");
+      assert.deepEqual(at390.bubbles, [1, 1, 1], "reduced motion: the three bubbles are shown (the static frame)");
+      ok(`vox /fr 390: try card borderless, radius ${at390.tryRadius} = --vx-radius-card; feature grid 1 column, photo card ${photo390} px; no animation, 3 bubbles shown`);
+      // presence: a border planted on the card → RED on the same sensor
+      await plantRule(page, "planted-try-border", ".vx-try{border:2px solid currentColor !important}");
+      const bordered = await homeShape(page);
+      assert.ok(bordered.tryBorder.some((b) => b > 0), "presence: a planted border must be seen");
+      await unplant(page, "planted-try-border");
+      ok(`presence: a planted border on the try card → RED (${bordered.tryBorder.join(" / ")})`);
+      // the same page resized to 1280: 3 columns × 2 rows, 300 px cards, the photo two columns wide
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const at1280 = await homeShape(page);
+      assert.equal(at1280.columns, 3, `1280: three columns (got ${at1280.columns})`);
+      assert.equal(at1280.rows, 2, `1280: two rows (got ${at1280.rows})`);
+      assert.ok(at1280.heights.every((x) => x === 300), `1280: every card 300 px tall (${at1280.heights.join(", ")})`);
+      assert.equal(at1280.gap, 20, "1280: a 20 px gap");
+      const one = at1280.widths[at1280.cards.indexOf("numbers")];
+      const two = at1280.widths[at1280.cards.indexOf("meeting")];
+      assert.ok(Math.abs(two - (2 * one + at1280.gap)) <= 2, `1280: the photo card spans two columns (${two} px vs 2 × ${one} + ${at1280.gap})`);
+      assert.equal(at1280.overflowX, false, "1280: no horizontal scroll");
+      ok(`vox /fr 1280: feature grid 3 × 2, cards ${at1280.heights[0]} px, photo card ${two} px = two columns + the gap`);
+      // presence: a one-column grid planted at 1280 → RED
+      await plantRule(page, "planted-one-column", ".vx-feat{grid-template-columns:minmax(0,1fr) !important}");
+      const flat = await homeShape(page);
+      assert.notEqual(flat.columns, 3, "presence: a planted one-column grid must be seen");
+      await unplant(page, "planted-one-column");
+      ok(`presence: a planted one-column grid at 1280 → RED (${flat.columns} column)`);
     }
     await context.close();
     timing("settle pages");
@@ -948,5 +1061,18 @@ void runSuite(async () => {
       }
     ok("captures: task A's review set (wizard note open, editor, /aide/demarrer) + the focus ring on the primary and secondary pills × fr + en × 390 + 1280");
     timing("task A review captures");
+  }
+
+  // ── (g') the direction C home: ONLY with --captures (never in a ceiling run) ─────
+  if (process.env.BROWSER_CAPTURES_DIR) {
+    for (const l of ["fr", "en"] as Locale[])
+      for (const w of [390, 1280] as Width[]) {
+        const { context, page } = await newSession(l, w);
+        await load(page, `${VOX}/${l}`, `vox home ${l} ${w}`);
+        await captureForReview(page, `vp${w}-${l}-vox-home`, { fullPage: true });
+        await context.close();
+      }
+    ok("captures: the direction C home × fr + en × 390 + 1280 (full page)");
+    timing("vox home captures");
   }
 });
