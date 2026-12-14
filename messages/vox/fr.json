@@ -1352,7 +1352,7 @@
           "s1": "Créez un agent. Dans « {urlLabel} », cliquez « {sampleLabel} ».",
           "s2": "Cliquez « {testLabel} ». L'agent d'exemple répond tout de suite.",
           "s3": "Choisissez une voix, puis « {micLabel} » : parlez-lui.",
-          "note": "L'agent d'exemple joue une boutique fictive. Il ne vérifie pas la signature ; le vôtre doit le faire. Vous le remplacerez par votre adresse quand vous voudrez, sans recréer l'agent."
+          "note": "L'agent d'exemple joue un salon de coiffure fictif. Il ne vérifie pas la signature ; le vôtre doit le faire. Vous le remplacerez par votre adresse quand vous voudrez, sans recréer l'agent."
         },
         "path2": {
           "label": "Second chemin",

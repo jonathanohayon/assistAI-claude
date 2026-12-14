@@ -1352,7 +1352,7 @@
           "s1": "Create an agent. In \"{urlLabel}\", click \"{sampleLabel}\".",
           "s2": "Click \"{testLabel}\". The sample agent answers right away.",
           "s3": "Pick a voice, then \"{micLabel}\": talk to it.",
-          "note": "The sample agent plays a fictional shop. It doesn't verify the signature; yours must. Replace it with your own address whenever you like, without recreating the agent."
+          "note": "The sample agent plays a fictional hair salon. It doesn't verify the signature; yours must. Replace it with your own address whenever you like, without recreating the agent."
         },
         "path2": {
           "label": "Second path",
