@@ -13,11 +13,14 @@
 //   2 Testez: the result in words; a pass says this try's time (V10, built
 //     client-side from the route's ms, never in the server HTML); a mode
 //     saved after a test says "run it again". Continuing without a pass
-//     shows why it matters.
+//     shows why it matters. VP 14/12: before a successful test « Tester » is
+//     the primary button and « Continuer vers le numéro » the secondary;
+//     after one (wizardTestSucceeded) they swap.
 //   3 Son numéro: the numbers the API offers (up to five, the kit's choice
 //     rows: NumberList), « Voir d'autres numéros », a summary card with the
 //     picked one and "Prendre ce numéro" (the store's one idempotency key per
-//     attempt, the proposal's offer token sent untouched), then the number
+//     attempt, the proposal's offer token sent untouched) with ONE cost line
+//     from the account's real state (numberCost, chosen on the server), then the number
 //     big in mono and "Appelez-le" (tel:). Numbers closed → one neutral line.
 //   Step 1's form sits beside two code blocks (what Tamara sends, what the
 //   agent answers) when the line is wide enough; every panel is the kit card
@@ -28,7 +31,8 @@ import { useTranslations } from "next-intl";
 
 import { createSeesPlan } from "@/lib/connectors/client/claim-see-plan";
 import { useWizard } from "@/lib/connectors/client/use-wizard";
-import { WIZARD_STEPS, wizardTestDone, type DetailsProblem, type WizardResume, type WizardStep } from "@/lib/connectors/client/wizard-store";
+import { WIZARD_STEPS, wizardTestDone, wizardTestSucceeded, type DetailsProblem, type WizardResume, type WizardStep } from "@/lib/connectors/client/wizard-store";
+import type { NumberCostKind } from "@/lib/connectors/number-cost-kind";
 import type { ConnectorMode } from "@/lib/connectors/types";
 import { CONNECTOR_NAME_MAX } from "@/lib/connectors/validate";
 import { formatPhone } from "@/lib/format-phone";
@@ -43,7 +47,7 @@ import type { VoxLocale } from "./locales";
 import { numberCountryLine } from "./number-country";
 import { NumberCopy } from "./NumberCopy";
 import { fillSampleAgent } from "./sample-agent";
-import { NumberList, NumberSummary } from "./NumberList";
+import { NumberList, NumberSummary, numberListLook } from "./NumberList";
 import { Card, LabelTip, Panel, PanelRow } from "./Panel";
 import { voxAgentHref, voxHref } from "./routes";
 import { SecretField } from "./SecretField";
@@ -79,7 +83,18 @@ export type AgentWizardProps = {
   sampleAgent?: boolean;
   /** Step 1's code blocks beside the form (what Tamara sends, what the agent answers), built on the server from the contract facts (compte/agent-tips.ts voxWizardContract); absent = the form alone. */
   contract?: VoxWizardContract;
+  /**
+   * The cost line under « Prendre ce numéro » (VP 14/12), the account's real
+   * state read on the server (lib/connectors/number-cost.ts numberCostKind):
+   * "trial" / "plan"; null / absent = no line (unclear, or the claim would be refused).
+   */
+  numberCost?: NumberCostKind | null;
 };
+
+/** The step-2 buttons' variants: « Tester » leads until a successful test, then « Continuer vers le numéro » does (VP 14/12). */
+export function testStepVariants(succeeded: boolean): { run: "primary" | "secondary"; next: "primary" | "secondary" } {
+  return succeeded ? { run: "secondary", next: "primary" } : { run: "primary", next: "secondary" };
+}
 
 /** One contract code block: its title and its code sample (finished strings: no figure is typed in the copy). */
 export type VoxWizardContractCard = { title: string; code: string };
@@ -91,7 +106,7 @@ function problemKey(p: DetailsProblem | null, field: DetailsProblem["field"]): s
   return p && p.field === field ? `account.wizard.details.problem.${p.field}.${p.reason}` : null;
 }
 
-export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, supportEmail, supportUrl, voiceChoice, engineChoice = false, tips, sampleAgent, contract }: AgentWizardProps) {
+export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, supportEmail, supportUrl, voiceChoice, engineChoice = false, tips, sampleAgent, contract, numberCost = null }: AgentWizardProps) {
   const t = useTranslations("Vox");
   const ids = useId();
   // The voices offered: the server's voiceChoice, through ONE function (components/vox/voices.ts).
@@ -295,13 +310,14 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
     const done = w.test !== null && typeof w.test === "object" ? w.test : null;
     const passed = done?.kind === "ok";
     const failed = done !== null && done.kind !== "ok";
+    const lead = testStepVariants(wizardTestSucceeded(w));
     return (
       <>
         <p className="vx-wizard__intro">{t("account.wizard.test.intro")}</p>
         <Panel title={stepTitle("test")}>
           <PanelRow label={t("account.wizard.test.label")}>
             <div className="vx-editor__line">
-              <Button variant="secondary" size="sm" onClick={() => void w.runTest(locale)} disabled={w.test === "running"} data-run-test>
+              <Button variant={lead.run} size="sm" onClick={() => void w.runTest(locale)} disabled={w.test === "running"} data-run-test>
                 {w.test === null ? t("account.wizard.test.run") : t("account.wizard.test.again")}
               </Button>
             </div>
@@ -320,7 +336,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
           </p>
         ) : null}
         <div className="vx-editor__actions">
-          <Button onClick={() => void w.toNumber()} disabled={w.test === "running"} data-next="test">
+          <Button variant={lead.next} onClick={() => void w.toNumber()} disabled={w.test === "running"} data-next="test">
             {t("account.wizard.test.next")}
           </Button>
           <Button variant="secondary" onClick={w.back}>
@@ -351,10 +367,19 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
         </Card>
       );
     }
-    const proposeLine = n.offerState === "loading" ? t("account.wizard.number.loading") : n.offerState === "none" ? t("account.wizard.number.none") : n.proposeError ? t(`account.wizard.number.propose.${n.proposeError}`) : "";
+    // VP 14/12: the « Numéros proposés » label only above drawn rows (the empty and error states have none);
+    // the status sentence BEFORE the button; after a failed search the button says « Réessayer », the
+    // empty state keeps « Voir d'autres numéros » (numberListLook).
+    const look = numberListLook(n);
+    const proposeLine = look.statusKey ? t(`account.wizard.number.${look.statusKey}`) : "";
     const canClaim = numbersOpen && !n.blocked && n.offerState === "ready" && !!n.offer;
     const countryLine = numberCountryLine(locale);
     const canPropose = numbersOpen && !n.blocked && n.proposeError !== "numbers_off" && n.proposeError !== "write_off";
+    const proposeStatus = (
+      <p className="vx-editor__status" role="status" data-propose={n.proposeError ?? n.offerState}>
+        {proposeLine}
+      </p>
+    );
     return (
       <>
         {resume ? <p className="vx-note vx-account__readonly">{t("account.wizard.number.resumed")}</p> : null}
@@ -373,7 +398,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
           <div className="vx-wizard__split" data-wizard-split="number">
             <div className="vx-wizard__main">
               <Panel title={stepTitle("number")}>
-                <PanelRow label={<span id={`${ids}-numbers-label`}>{t("account.wizard.number.offer")}</span>}>
+                <PanelRow label={look.labelShown ? <span id={`${ids}-numbers-label`}>{t("account.wizard.number.offer")}</span> : null} data-unlabelled={look.labelShown ? undefined : ""}>
                   <NumberList
                     name={`${ids}-number`}
                     labelledBy={`${ids}-numbers-label`}
@@ -384,18 +409,16 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
                     canMore={canPropose}
                     moreBusy={n.claiming || n.offerState === "loading"}
                     onMore={() => void w.propose()}
-                    moreLabel={t("account.wizard.number.another")}
+                    moreLabel={t(`account.wizard.number.${look.moreKey}`)}
+                    status={proposeStatus}
                   />
-                  <p className="vx-editor__status" role="status" data-propose={n.proposeError ?? n.offerState}>
-                    {proposeLine}
-                  </p>
                   <ClaimNotice locale={locale} claiming={n.claiming} claimError={n.claimError} supportEmail={supportEmail} supportUrl={supportUrl} />
                 </PanelRow>
               </Panel>
             </div>
             {n.offer ? (
               <div className="vx-wizard__aside">
-                <NumberSummary title={t("account.wizard.number.picked")} e164={n.offer} canTake={canClaim} taking={n.claiming} onTake={() => void w.claim()} takeLabel={t("account.wizard.number.take")} />
+                <NumberSummary title={t("account.wizard.number.picked")} e164={n.offer} canTake={canClaim} taking={n.claiming} onTake={() => void w.claim()} takeLabel={t("account.wizard.number.take")} costLine={numberCost ? t(`account.wizard.number.cost.${numberCost}`) : null} />
               </div>
             ) : null}
           </div>

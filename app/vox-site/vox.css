@@ -3100,11 +3100,16 @@
   .vx-wizard .vx-editor__actions {
     align-items: center;
   }
-  /* from 900 px a step with an aside (step 1's contract code blocks, step 3's
-     summary) spans the content width; the split itself wraps by width */
+  /* from 900 px the wizard spans the content width on EVERY step, so the
+     stepper keeps one width and its markers never move sideways (VP 14/12);
+     the split itself wraps by width. Step 2 (no aside) keeps its content at the
+     editor's measure UNDER the full-width stepper. */
   @media (min-width: 56.25rem) {
-    .vx-editor.vx-wizard:has(> .vx-wizard__split > .vx-wizard__aside) {
+    .vx-editor.vx-wizard {
       max-width: none;
+    }
+    .vx-editor.vx-wizard[data-step="test"] > :not(nav) {
+      max-width: 56rem;
     }
   }
   .vx-wizard .vx-editor__actions .vx-lnk {
@@ -3230,6 +3235,21 @@
     font-size: var(--vx-text-data);
     font-weight: var(--vx-weight-semibold);
     unicode-bidi: isolate;
+  }
+  /* the number step's row with no number drawn (empty / error): no « Numéros
+     proposés » label, so no key column either (VP 14/12) */
+  .vx-wizard .vx-panel__row[data-unlabelled] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vx-wizard .vx-panel__row[data-unlabelled] > dt {
+    display: none;
+  }
+  /* the summary card's one cost line under « Prendre ce numéro » */
+  .vx-numsum__cost {
+    margin: 0;
+    font-size: var(--vx-text-body-sm);
+    line-height: var(--vx-lh-body-sm);
+    color: var(--vx-on-surface-muted);
   }
   /* the summary card: still bars (nothing live) beside the picked number */
   .vx-numsum__line {

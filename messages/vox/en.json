@@ -1009,12 +1009,17 @@
         },
         "number": {
           "intro": "Your agent gets its own number. Your callers dial it to talk to it.",
-          "country": "{phrase} ({prefix}) will be assigned to you.",
+          "country": "Pick {phrase} ({prefix}) from the ones offered.",
           "countries": "{count, plural, one {Your number will be taken in this country: {list}.} other {Your number will be taken in one of these countries: {list}.}}",
           "offer": "Numbers offered",
           "picked": "Number picked",
           "another": "See other numbers",
+          "retry": "Try again",
           "take": "Take this number",
+          "cost": {
+            "trial": "Included in your trial: nothing is charged.",
+            "plan": "Included in your plan."
+          },
           "taking": "Assigning the number…",
           "loading": "Looking for a number…",
           "none": "No number is available right now. Try again later.",

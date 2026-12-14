@@ -1009,12 +1009,17 @@
         },
         "number": {
           "intro": "Votre agent reçoit son propre numéro. Vos appelants le composent pour lui parler.",
-          "country": "{phrase} ({prefix}) vous sera attribué.",
+          "country": "Choisissez {phrase} ({prefix}) parmi ceux proposés.",
           "countries": "{count, plural, one {Votre numéro sera pris dans ce pays : {list}.} other {Votre numéro sera pris dans l'un de ces pays : {list}.}}",
           "offer": "Numéros proposés",
           "picked": "Numéro choisi",
           "another": "Voir d'autres numéros",
+          "retry": "Réessayer",
           "take": "Prendre ce numéro",
+          "cost": {
+            "trial": "Inclus dans votre essai : rien n'est facturé.",
+            "plan": "Inclus dans votre offre."
+          },
           "taking": "Attribution du numéro…",
           "loading": "Recherche d'un numéro…",
           "none": "Aucun numéro n'est disponible pour l'instant. Réessayez plus tard.",

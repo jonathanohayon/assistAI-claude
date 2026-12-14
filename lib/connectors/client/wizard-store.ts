@@ -123,6 +123,17 @@ export function wizardTestDone(s: Pick<WizardState, "lastTest">): boolean {
   return storedTestPassed(s.lastTest);
 }
 
+/**
+ * A SUCCESSFUL test for step 2's button hierarchy (VP 14/12): this session's
+ * test answered "ok", or the server stored a pass for this agent. A failure,
+ * a refusal, a test in flight with no stored pass, or a mode saved after the
+ * test (both cleared) → false.
+ */
+export function wizardTestSucceeded(s: Pick<WizardState, "test" | "lastTest">): boolean {
+  const t = s.test;
+  return (t !== null && typeof t === "object" && t.kind === "ok") || storedTestPassed(s.lastTest);
+}
+
 export type WizardInput = {
   writable: boolean;
   numbersOpen: boolean;
