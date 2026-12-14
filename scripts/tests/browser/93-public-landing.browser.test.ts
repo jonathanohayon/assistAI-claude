@@ -1660,7 +1660,7 @@ void runSuite(async () => {
           route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, ms: 0, fitsVoice: true, sample: { question: SAMPLE_QUESTIONS[l].prices, answer: SAMPLE_SCRIPT[l].prices } }) }), // the sample's REAL scripted answer, for VP's eye
         );
         await card.locator('[data-vx-try-question="prices"]').click();
-        await waitUntil(`captures ${l} ${w}: the sample answered`, () => card.locator(".vx-try__convo .vx-bubble--agent").textContent().then((t) => (t ?? "").includes("(prices)")));
+        await waitUntil(`captures ${l} ${w}: the sample answered`, () => card.locator(".vx-try__convo .vx-bubble--agent").textContent().then((t) => (t ?? "").includes(SAMPLE_SCRIPT[l].prices)));
         await page.unroute(`**${PUBLIC_AGENT_TEST_PATH}`);
         await shoot("sample-pressed");
         // 3. the sample's limit sentence (sample_rate_limited, the 21st click)
