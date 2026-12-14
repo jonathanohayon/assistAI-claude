@@ -18,8 +18,9 @@
 //      engine is caught by the source guard;
 //   4. the public header's heavy rule is softened to the hairline token;
 //   5. the new copy: no figure, no other site, no supplier, no shop;
-//   6. VP 14/12, the try card is HONEST: « Tester l'agent », a status line
-//      that says what happens, no « appel » / "call" anywhere on the card
+//   6. VP 14/12, the try card is HONEST: « Tester l'agent » (own URL only;
+//      with the sample a chip click sends at once), a status line that says
+//      what happens (the sample has its own idle line), no « appel » / "call" anywhere on the card
 //      (its rendered text in every state: idle, in flight, answered, each
 //      error), the voice bars only in flight, under it the line to the real
 //      voice (the sign-up page + the mic button's REAL label);
@@ -216,7 +217,10 @@ async function main() {
       assert.deepEqual(opts, [["sample", W.sample], ["own", W.own]], `${l}: the two options`);
       assert.match(on, /<label class="vx-try__title" for="[^"]+-choice">/, `${l}: the select is labelled by the card's title`);
       assert.doesNotMatch(on, /<input/, `${l}: the sample needs no address field`);
-      assert.ok(textOf(on).includes(W.start) && textOf(on).includes(V.status), `${l}: « ${W.start} » + the status line`);
+      // VP 14/12 (one gesture): the sample has no « Tester l'agent » button, a chip sends; its own idle line
+      assert.ok(!textOf(on).includes(W.start) && !/type="submit"/.test(on), `${l}: the sample → no « ${W.start} » button`);
+      assert.ok(textOf(on).includes(V.sampleStatus) && !textOf(on).includes(V.status), `${l}: the sample's idle line`);
+      for (const html of [view(l, true, "own"), view(l, false, "own")]) assert.ok(textOf(html).includes(W.start) && textOf(html).includes(V.status), `${l}: own URL → « ${W.start} » + her status line`);
       // VP 14/12: the « Tamara enverra une requête d'essai… » line is gone (the status line alone says what happens)
       for (const html of [on, view(l, true, "own"), view(l, false, "own")]) {
         assert.doesNotMatch(textOf(html), /requête d'essai|test request/i, `${l}: no « requête d'essai » line on the card`);
@@ -267,10 +271,11 @@ async function main() {
       };
       try {
         renderPublic(l, h(Probe));
-        const props = () => (el as unknown as ReactElement).props as { onSubmit: (e: unknown) => Promise<void>; onChoice: (c: "sample" | "own") => void; choice: string };
+        const props = () =>
+          (el as unknown as ReactElement).props as { onSubmit: (e: unknown) => Promise<void>; onChoice: (c: "sample" | "own") => void; onQuestion: (q: "hours") => Promise<void>; choice: string };
         assert.equal(props().choice, "sample", `${l}: flag on → the sample is the default choice`);
-        await props().onSubmit({ preventDefault() {} });
-        assert.deepEqual(sent, [{ url: SAMPLE_AGENT_URL, language: l }], `${l}: the sample's address, once, through the public test`);
+        await props().onQuestion("hours");
+        assert.deepEqual(sent, [{ url: SAMPLE_AGENT_URL, language: l, question: "hours" }], `${l}: a chip click → the sample's address, once, through the public test`);
         // switching to « Votre agent » with no address sends nothing
         props().onChoice("own");
         renderPublic(l, h(Probe));
@@ -608,8 +613,10 @@ async function main() {
             assert.ok(html.indexOf('role="status"') < html.indexOf("data-vx-try-hear"), `${what}: under the answer`);
             assert.match(hear![1], new RegExp(`<a href="${voiceWay.signupHref}">`), `${what}: the link = the sign-up page`);
             assert.ok(dec(hear![1]).includes(micLabel), `${what}: the mic button's real label`);
-            // the status line: what happens, while nothing has run yet
-            assert.equal(textOf(html).includes(TRUE[l].status), state === null, `${what}: the status line at rest only`);
+            // the status line: what happens, while nothing has run yet (the sample's own line with the sample chosen)
+            const sampleCard = sampleAgent && choice === "sample";
+            assert.equal(textOf(html).includes(TRUE[l].status), state === null && !sampleCard, `${what}: her status line at rest, own URL only`);
+            assert.equal(textOf(html).includes(V.tryAgent.sampleStatus), state === null && sampleCard, `${what}: the sample's idle line at rest, sample only`);
           }
         }
       }

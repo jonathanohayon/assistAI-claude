@@ -2,8 +2,11 @@
 //   1. chips: three preset question chips (hours / prices / booking, never
 //      address) ONLY with the sample chosen; their words = SAMPLE_QUESTIONS
 //      (imported); real <button type="button">, the kit's secondary sm look,
-//      aria-pressed on the chosen one; a chip sends its id as `question`, the
-//      plain button sends EXACTLY { url, language };
+//      aria-pressed on the chosen one; a chip CLICK SENDS its id as
+//      `question` at once (VP 14/12, one gesture): no « Tester l'agent »
+//      button with the sample, the sample's idle line; while a request is in
+//      flight the chips are aria-disabled and a second click sends nothing;
+//      the own-URL button (her idle line) sends EXACTLY { url, language };
 //   2. bubbles: only when the answer carries `sample`; the hero's bubble
 //      classes (question, then answer); the answer is TEXT (a planted
 //      "<b>x</b>" renders literally); static (none of the engine's hooks);
@@ -135,6 +138,27 @@ async function main() {
         assert.deepEqual(chipsOf(html), [], `${l} ${JSON.stringify(p)}: no chip`);
         assert.doesNotMatch(html, /vx-try__ask|data-vx-try-question/, `${l} ${JSON.stringify(p)}: no chip group`);
       }
+      // VP 14/12: the sample state has no « Tester l'agent » button and its own idle line; the own URL keeps both of hers
+      const V = VOX_MESSAGES[l].Vox.tryAgent;
+      assert.doesNotMatch(on, /type="submit"/, `${l}: no submit button with the sample`);
+      assert.ok(!textOf(on).includes(V.start), `${l}: no « ${V.start} » with the sample`);
+      assert.ok(textOf(on).includes(V.sampleStatus), `${l}: the sample's idle line`);
+      assert.ok(!textOf(on).includes(V.status), `${l}: not the own-URL idle line`);
+      for (const sampleAgent of [true, false]) {
+        const own = view(l, { sampleAgent, choice: "own" });
+        assert.match(own, /<button type="submit"[^>]*>[^<]*<\/button>/, `${l} own: the submit button`);
+        assert.ok(textOf(own).includes(V.start), `${l} own: « ${V.start} »`);
+        assert.ok(textOf(own).includes(V.status), `${l} own: her idle line`);
+        assert.ok(!textOf(own).includes(V.sampleStatus), `${l} own: never the sample's idle line`);
+      }
+      // in flight: every chip aria-disabled (never `disabled`: focus stays on the pressed chip); settled: none
+      const busy = chipsOf(view(l, { sampleAgent: true, choice: "sample", state: "running", question: "prices" }));
+      assert.equal(busy.length, 3);
+      for (const c of busy) {
+        assert.match(c.attrs, /aria-disabled="true"/, `${l} ${c.id}: aria-disabled while in flight`);
+        assert.doesNotMatch(c.attrs, /\sdisabled[=\s>]|\sdisabled$/, `${l} ${c.id}: not the disabled attribute (it would drop focus)`);
+      }
+      for (const c of chipsOf(view(l, { sampleAgent: true, choice: "sample", state: answered(l, "prices"), question: "prices" }))) assert.doesNotMatch(c.attrs, /aria-disabled/, `${l} ${c.id}: enabled once settled`);
       // aria-pressed follows the chosen chip
       for (const q of TRY_QUESTION_IDS) {
         const pressed = chipsOf(view(l, { sampleAgent: true, choice: "sample", question: q, state: answered(l, q) })).filter((c) => c.pressed).map((c) => c.id);
@@ -193,16 +217,31 @@ async function main() {
       assert.deepEqual(chipsOf(after).filter((c) => c.pressed).map((c) => c.id), [q], `${l} ${q}: that chip pressed`);
       assert.doesNotMatch(after, FIGURE, `${l} ${q}: no time line`);
     }
-    // the plain button: exactly { url, language } (the route's default, hours), no chip pressed
-    let plain = "";
-    const sentPlain = await drive(l, sampleReply(l), async (p, render) => {
-      await p().onSubmit({ preventDefault() {} } as never);
-      plain = render();
+    // one gesture: the chip click alone sends (no button step), and a double click sends once
+    let busy = "";
+    const sentTwice = await drive(l, sampleReply(l), async (p, render) => {
+      const first = p().onQuestion!("hours");
+      busy = render();
+      const second = p().onQuestion!("prices");
+      await Promise.all([first, second]);
     });
-    assert.deepEqual(sentPlain, [{ url: SAMPLE_AGENT_URL, language: l }], `${l}: the plain button sends exactly { url, language }`);
-    assert.deepEqual(Object.keys(sentPlain[0]), ["url", "language"]);
-    assert.equal(bubblesOf(plain).length, 2, `${l}: the plain button's answer shows as bubbles too`);
-    assert.deepEqual(chipsOf(plain).filter((c) => c.pressed), [], `${l}: the plain button presses no chip`);
+    assert.deepEqual(sentTwice, [{ url: SAMPLE_AGENT_URL, language: l, question: "hours" }], `${l}: a second click while in flight sends nothing`);
+    assert.equal(chipsOf(busy).filter((c) => /aria-disabled="true"/.test(c.attrs)).length, 3, `${l}: the chips are aria-disabled while in flight`);
+    assert.doesNotMatch(busy, /type="submit"/, `${l}: still no button in flight`);
+    // the own-URL button: exactly { url, language }, no question, never bubbles
+    let ownAfter = "";
+    const sentButton = await drive(l, () => ({ status: 200, body: { ok: true, ms: 1800, fitsVoice: true } }), async (p, render) => {
+      p().onChoice!("own");
+      render();
+      p().onUrl("https://agent.example.test/v");
+      render();
+      await p().onSubmit({ preventDefault() {} } as never);
+      ownAfter = render();
+    });
+    assert.deepEqual(sentButton, [{ url: "https://agent.example.test/v", language: l }], `${l}: the own-URL button sends exactly { url, language }`);
+    assert.deepEqual(Object.keys(sentButton[0]), ["url", "language"]);
+    assert.deepEqual(bubblesOf(ownAfter), [], `${l}: the own answer shows no bubbles`);
+    assert.match(ownAfter, FIGURE, `${l}: the own answer keeps its time line`);
     // a visitor's own address never carries a question, even if a chip handler were called
     const sentOwn = await drive(l, () => ({ status: 200, body: { ok: true, ms: 1800, fitsVoice: true } }), async (p, render) => {
       p().onChoice!("own");
@@ -225,7 +264,7 @@ async function main() {
   // the body: a question only when given
   assert.equal(publicAgentTestBody("u", "fr"), '{"url":"u","language":"fr"}');
   assert.equal(publicAgentTestBody("u", "fr", "prices"), '{"url":"u","language":"fr","question":"prices"}');
-  console.log("  ✓ fr/en: each chip sends its id; plain = exactly { url, language }; own address never sends a question; two bubbles with the mock answer");
+  console.log("  ✓ fr/en: each chip click sends its id at once; in flight a second click sends nothing; own button = exactly { url, language }; own address never sends a question; two bubbles with the mock answer");
 
   // ── 3. Bubbles: text, hero classes, static; no time line ──────────────────
   console.log("3. the bubbles");
@@ -315,7 +354,7 @@ async function main() {
       const V = VOX_MESSAGES[l].Vox.tryAgent;
       assert.equal(V.sampleLimited.replace(/<\/?link>/g, ""), VP_429[l], `${l}: verbatim`);
       assert.ok(V.sampleLimited.includes(`<link>${VP_LINK[l]}</link>`), `${l}: the link chunk`);
-      const copy = [V.ask, V.sampleLimited, ...Object.values(V.convo), ...TRY_QUESTION_IDS.map((q) => SAMPLE_QUESTIONS[l][q])];
+      const copy = [V.ask, V.sampleStatus, V.sampleLimited, ...Object.values(V.convo), ...TRY_QUESTION_IDS.map((q) => SAMPLE_QUESTIONS[l][q])];
       assert.deepEqual(copyFigureOffenders(l, copy), [], `${l}: no figure`);
       for (const s of copy) {
         assert.doesNotMatch(s, CALL_WORD, `${l}: "${s}" says no « appel » / call`);
@@ -326,6 +365,8 @@ async function main() {
       assert.doesNotMatch(textOf(view(l, { sampleAgent: true, choice: "sample", state: { kind: "refused", refused: "sample_rate_limited" } })), CALL_WORD);
     }
     assert.match("Démarrer l'appel", CALL_WORD, "mutant caught: a call word");
+    assert.equal(VOX_MESSAGES.fr.Vox.tryAgent.sampleStatus, "Choisissez une question : l'agent d'exemple vous répond ici, par écrit.", "fr: the VP's idle line verbatim");
+    assert.equal(VOX_MESSAGES.en.Vox.tryAgent.sampleStatus, "Pick a question: the sample agent answers here, in writing.", "en: the VP's idle line verbatim");
   });
 
   console.log("vox-try-sample: all assertions passed");

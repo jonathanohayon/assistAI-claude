@@ -27,6 +27,12 @@
 // hero's bubble style (the question, then the answer, both as text) with no
 // time line (its ms is always 0); its own 429 has the VP's sentence with the
 // sign-up link. A visitor's own address: the card exactly as before.
+// VP 14/12 (one gesture): with the SAMPLE chosen, a chip click SENDS at once;
+// there is no « Tester l'agent » button and the idle line says so
+// (tryAgent.sampleStatus). The chips are real buttons (Enter / Space send);
+// while a request is in flight they are aria-disabled and ignored (one send
+// per click), never `disabled`: a disabled button drops focus, and focus must
+// stay on the pressed chip through the answer.
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 
@@ -60,9 +66,11 @@ export function AgentTester({ locale, sampleAgent = false, voiceWay }: { locale:
   const [choice, setChoice] = useState<TryChoice>(sampleAgent ? "sample" : "own");
   const [state, setState] = useState<TesterState>(null);
   const [question, setQuestion] = useState<SampleQuestionId | null>(null);
-  // One test: the plain button sends no question (the route's default, hours); a chip sends its id (sample only).
+  // One request at a time: a ref, so a second click before the re-render is ignored too.
+  const inFlight = useRef(false);
+  // One test: the own-URL button sends no question; a chip sends its id (sample only).
   const run = async (q: SampleQuestionId | null) => {
-    if (state === "running") return;
+    if (inFlight.current || state === "running") return;
     const target = tryTarget(choice, url, sampleAgent);
     if (!target) {
       setState("empty");
@@ -71,7 +79,12 @@ export function AgentTester({ locale, sampleAgent = false, voiceWay }: { locale:
     const isSample = target === SAMPLE_AGENT_URL;
     setQuestion(isSample ? q : null);
     setState("running");
-    setState(await runPublicAgentTest(target, locale, undefined, isSample && q ? q : undefined));
+    inFlight.current = true;
+    try {
+      setState(await runPublicAgentTest(target, locale, undefined, isSample && q ? q : undefined));
+    } finally {
+      inFlight.current = false;
+    }
   };
   const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -190,18 +203,30 @@ export function AgentTesterView({
           </p>
           <div className="vx-try__chips">
             {TRY_QUESTION_IDS.map((q) => (
-              <Button key={q} variant="secondary" size="sm" aria-pressed={question === q} onClick={() => onQuestion(q)} data-vx-try-question={q}>
+              <Button
+                key={q}
+                variant="secondary"
+                size="sm"
+                aria-pressed={question === q}
+                aria-disabled={running || undefined}
+                onClick={() => {
+                  if (!running) onQuestion(q);
+                }}
+                data-vx-try-question={q}
+              >
                 {SAMPLE_QUESTIONS[locale][q]}
               </Button>
             ))}
           </div>
         </div>
       ) : null}
-      <div className="vx-try__row">
-        <Button type="submit" aria-busy={running || undefined}>
-          {t("tryAgent.start")}
-        </Button>
-      </div>
+      {sample ? null : (
+        <div className="vx-try__row">
+          <Button type="submit" aria-busy={running || undefined}>
+            {t("tryAgent.start")}
+          </Button>
+        </div>
+      )}
       <div className="vx-try__status" data-vx-state={running ? "live" : "idle"}>
         {running ? <VoiceBars ref={bars} n={TRY_BARS} className="vx-try__bars" driven /> : null}
         <p className={exchange ? "vx-try__res vx-try__res--sample" : settled && state.kind === "ok" ? "vx-try__res vx-try__res--ok" : "vx-try__res"} id={`${id}-res`} role="status">
@@ -231,7 +256,7 @@ export function AgentTesterView({
           </li>
         </ol>
       ) : null}
-      {state === null ? <p className="vx-try__hint">{t("tryAgent.status")}</p> : null}
+      {state === null ? <p className="vx-try__hint">{t(sample ? "tryAgent.sampleStatus" : "tryAgent.status")}</p> : null}
       {voiceWay ? (
         <p className="vx-try__hear" data-vx-try-hear="">
           {t.rich("tryAgent.hear", { micLabel: voiceWay.micLabel, link: (chunks) => <a href={voiceWay.signupHref}>{chunks}</a> })}
