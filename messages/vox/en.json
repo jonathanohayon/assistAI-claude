@@ -860,7 +860,7 @@
       "agent": {
         "back": "My agents",
         "settings": "Settings",
-        "switch": "Agent online",
+        "switch": "Agent enabled",
         "switchOn": "On",
         "switchOff": "Off",
         "name": "Name",
@@ -885,8 +885,8 @@
         "voiceCurrent": "Current voice: Voice {n}",
         "engineNote": "account setting; may change with the call language",
         "lastTest": "Last test",
-        "lastTestOk": "passed, {when}",
-        "lastTestFailed": "failed, {when}",
+        "lastTestOk": "Last test passed: {when}",
+        "lastTestFailed": "Last test failed: {when}",
         "noTest": "Not tested yet",
         "test": "Test",
         "lastCall": "Last call",
@@ -913,7 +913,20 @@
         "kept": "The number {number} stays on your account.",
         "released": "The number {number} will be released: it can't be recovered.",
         "deleteConfirm": "Delete",
-        "unsaved": "Unsaved changes"
+        "unsaved": "Unsaved changes",
+        "runTest": "Run the test",
+        "way": {
+          "off": "Turn the agent on in its settings so it can answer.",
+          "unreachable": "Your agent did not answer the last test or the last call. Check its address and its secret, then run “{testLabel}” again."
+        },
+        "callsEmpty": {
+          "withNumber": "Dial the agent's number: the call will show in “<calls>{callsLabel}</calls>”.",
+          "later": "Its calls will show in “<calls>{callsLabel}</calls>”.",
+          "noNumberOpen": "Take a number for this agent: its calls will show in “<calls>{callsLabel}</calls>”.",
+          "noNumberClosed": "Numbers open soon: you'll give this agent its number from My agents.",
+          "seen": "Its calls are in “<calls>{callsLabel}</calls>”."
+        },
+        "voiceCurrentNamed": "Current voice: {name}"
       },
       "wizard": {
         "meta": {
@@ -1287,15 +1300,13 @@
           "failed": "Saving didn't go through. Try again in a moment."
         },
         "mic": {
-          "title": "Test with your microphone",
-          "rowLabel": "Before you save",
-          "rowHint": "With the settings above, no number needed.",
-          "lede": "Talk to your agent from this browser and hear it as your callers will.",
+          "rowHint": "With the saved voice and style, no number needed.",
           "lines": {
             "autoStop": "A test stops by itself after {minutes, plural, one {# minute} other {# minutes}}.",
             "counted": "Test minutes count toward your call minutes.",
-            "relay": "Tamara will send your questions to your agent.",
-            "notRecorded": "The test is not recorded and does not appear in your calls."
+            "relay": "Everything you say goes to your agent; Tamara speaks its answer.",
+            "notRecorded": "The test is not recorded and does not appear in your calls.",
+            "relayLead": "Tamara answers, and asks your agent when needed."
           },
           "idle": "Test with your microphone",
           "asking": "Allow the microphone in your browser's prompt.",
@@ -1318,9 +1329,11 @@
             "refused": "The microphone is blocked for this site. Allow it in the browser's settings (the icon next to the address), then try again.",
             "noMicrophone": "No microphone was found. Plug one in, then try again.",
             "connectionLost": "The connection dropped. Only the elapsed time is counted. Try again.",
-            "connectorOff": "This agent is off. Switch it on to test it by microphone.",
+            "connectorOff": "This agent is off. Turn it on to test it with your microphone.",
             "startFailed": "The test couldn't start. Try again in a moment."
-          }
+          },
+          "unsavedVoice": "Some changes are not saved: the test uses the saved voice.",
+          "callsEmpty": "Meanwhile, talk to it with your microphone, at the top of the page."
         }
       },
       "engineSelect": {
@@ -1329,6 +1342,12 @@
         "chooseLanguage": "Choose a language for this engine.",
         "storedMismatch": "The saved language ({language}) is not spoken by this engine: calls currently use <engine>{name}</engine>. Choose a language, or “As the account”.",
         "adminOnly": "(admin setting)"
+      },
+      "voiceName": {
+        "f": "{name}, female voice",
+        "m": "{name}, male voice",
+        "listen": "Listen to {name}",
+        "listenStop": "Stop {name}"
       }
     },
     "testResult": {
