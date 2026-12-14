@@ -110,12 +110,16 @@
 //     invitation line (visible, then display:none by a stylesheet rule) is RED.
 // --numbers-dry (opt-in, outside the ceiling; scripts/lib/numbers-dry.mjs): the
 //     runner restarts the server with CONNECTOR_NUMBERS=dry and this suite runs
-//     ONLY numbersDryPass (h's number list as a customer, + its captures).
+//     ONLY numbersDryPass (h's number list as a customer, + its captures). Since
+//     14/12 prod's CONNECTOR_NUMBERS is "on": the default run already runs (h) 3's
+//     list as a customer; the dry pass keeps the EMPTY / ERROR / REFUSED states
+//     and the captures out of the ceiling.
 // (h) the vox WIZARD on the kit (PR 3), at 1280, its writes routed in-page:
 //     each label and its « i » on one line; every page-level panel has the kit
 //     card's computed radius / shadow; step 3's number list (5 LTR rows, « Voir
 //     d'autres numéros », the token unchanged, purchase_failed = its OWN
-//     sentence, the number dropped) when numbers are open, else the closed sentence + a NOT RUN line.
+//     sentence, the number dropped) when numbers are open (prod's "on" since 14/12: the default run), else
+//     the closed sentence + a NOT RUN line (a --base-url app without "on", or a rollback to "admin").
 //     VP 14/12: the stepper's left / right edges equal (1 px) on steps 1, 2, 3
 //     (presence: a planted narrower step 2 is RED); step 2 before a test
 //     « Tester » is the primary, after a ROUTED pass (the test POST mocked
@@ -2052,8 +2056,11 @@ void runSuite(async () => {
   //      numéros » swaps them (the second propose excludes the five shown), a pick + « Prendre ce numéro »
   //      sends the routed token B unchanged, and the routed purchase_failed shows ITS OWN sentence
   //      (copy.number.claim.purchase_failed, never number_taken's) with the claimed number gone from the list. Presence: a planted display:none on one row is RED
-  //      on the row sensor. Under prod's switches (CONNECTOR_NUMBERS=admin, a CUSTOMER here) numbers are
-  //      closed: the closed sentence is asserted instead and the list checks are reported as NOT RUN
+  //      on the row sensor. Under prod's switches (CONNECTOR_NUMBERS=on since 14/12) numbers are OPEN for
+  //      this CUSTOMER, so the list checks RUN here; propose / claim stay routed in-page (routeWizard: the
+  //      route counts each one and fulfils it, so the server's provider path is never reached: no search,
+  //      no purchase, no call). If the server closed numbers (a --base-url app without "on", or a rollback
+  //      to "admin"), the closed sentence is asserted instead and the list checks are reported as NOT RUN
   //      (a loud line, never a silent pass).
   {
     const { context, page } = await newSession("fr", 1280);
@@ -2138,7 +2145,7 @@ void runSuite(async () => {
       assert.equal(await page.locator("[data-number-row], [data-another], [data-claim]").count(), 0, "numbers closed: no list, no control");
       assert.equal(seen.proposals.length, 0, "numbers closed: no propose request");
       ok("vox wizard 1280 step 3: numbers closed for this session → the closed sentence, no list, no request");
-      console.log("NOT RUN: (h) 3 the number list (5 rows, « Voir d'autres », token, purchase_failed): numbers are closed for this CUSTOMER session (prod's CONNECTOR_NUMBERS=admin); they run in the opt-in pass `npm run test:browser -- --numbers-dry` (CONNECTOR_NUMBERS=dry, outside the ceiling)");
+      console.log("NOT RUN: (h) 3 the number list (5 rows, « Voir d'autres », token, purchase_failed): numbers are closed for this CUSTOMER session (this server's CONNECTOR_NUMBERS is not prod's \"on\": a --base-url app, or a rollback to \"admin\"); they run in the opt-in pass `npm run test:browser -- --numbers-dry` (CONNECTOR_NUMBERS=dry, outside the ceiling)");
     } else {
       await numberListChecks(page, seen, copy, "vox wizard 1280");
     }

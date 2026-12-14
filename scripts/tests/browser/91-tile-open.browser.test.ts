@@ -42,8 +42,9 @@
 //    write after 300 ms, and that write IS the landing (on the final scrollY
 //    within 0.5 px, nothing after it; VP 10/12: cadence-independent); the
 //    landing write by the 400 ms ceiling (scripts/tests/browser/settle-verdict.ts);
-//    the heading in the band after the fade. Presence: the old animation
-//    (several steps past 300 ms) re-planted → RED.
+//    the heading in the band after the fade. Presence: the old animation's
+//    ending re-planted on TIMERS (two visible scrollTo writes at 450 / 600 ms,
+//    past the window at any load; settle-verdict.ts oldEndingPlant) → RED.
 // 4. THE GRID HOLDS STILL (10/12 finding: its top moved 29 → 49 px after
 //    mount). Cause: the grid's hint switched from idle to active after mount
 //    on a ?tile= link and wrapped to one more 20 px line; the hint now reads
@@ -99,7 +100,7 @@ import path from "node:path";
 import type { BrowserContext, Locator, Page } from "playwright-core";
 
 import { FailureList } from "./failure-list";
-import { LANDING_CEILING_MS, settleVerdict } from "./settle-verdict";
+import { LANDING_CEILING_MS, OLD_ENDING_LATE_MS, OLD_ENDING_STEP_PX, SMOOTH_MS, settleVerdict } from "./settle-verdict";
 
 const LOCALES: Locale[] = ["fr", "he"];
 /** --engine webkit: the presence controls, the hold checks and the cold loads only. */
@@ -122,7 +123,6 @@ let gridMs = 0;
 const GRID_STILL_MS = 1000;
 /** ...or at this cap (ms from the document's start). */
 const GRID_CAP_MS = 3000;
-const SMOOTH_MS = 300;
 
 type Frame = { t: number; top: number; y: number };
 type OpenRead = {
@@ -678,41 +678,50 @@ void runSuite(async () => {
 
   // ── 3. Normal motion: animated; at most ONE page scroll write after
   //    300 ms and it is the landing (ceiling 400 ms); the heading in the band
-  //    after the fade. PRESENCE first (fr 1280): the OLD animation re-planted
-  //    (steps on frames past 300 ms) → the settle verdict must be RED.
+  //    after the fade. PRESENCE first (fr 1280): the OLD animation's ending
+  //    re-planted (two timed scrollTo writes past 300 ms) → the settle verdict must be RED.
   const MOTION_RUNS: [Locale, Width, boolean][] = WEBKIT ? [] : [["fr", 1280, true], ...LOCALES.flatMap((x) => WIDTHS.map((y): [Locale, Width, boolean] => [x, y, false]))];
   for (const [l, w, plantOld] of MOTION_RUNS) {
     const { context, page } = await session(l, w, ACCOUNTS["tile-open"][l === "he" ? 1 : 0], "no-preference");
     await myAgentReady(page, l, `${l} ${w} normal motion${plantOld ? " (old animation planted)" : ""}`);
     if (plantOld) {
-      // The old ending: its last steps on frames PAST 300 ms (the 351 → 396 ms
-      // behaviour): a 2 px step on the first frame past 300 ms, then a last
-      // 2 px step 2 frames later. Several writes after 300 ms: RED.
-      await page.evaluate(() => {
-        const plant = (e: Event) => {
-          if (!(e.target as Element | null)?.closest?.("[data-tile]")) return;
-          window.removeEventListener("click", plant, true);
-          const t0 = performance.now();
-          let past = 0;
-          const tick = () => {
-            if (performance.now() - t0 > 300) {
-              past++;
-              if (past === 1 || past === 3) window.scrollBy({ top: 2, behavior: "instant" });
-              if (past === 3) return;
-            }
-            requestAnimationFrame(tick);
+      // The old ending re-planted (settle-verdict.ts oldEndingPlant), on TIMERS, not frames: under load
+      // frame-paced steps bunched inside the window or landed after the read, and the control passed.
+      // The sensor's window is SMOOTH_MS (300 ms after the click). Two real, visible window.scrollTo
+      // writes: at OLD_ENDING_LATE_MS[0] = SMOOTH_MS + 150 (450 ms) the page moved OLD_ENDING_STEP_PX
+      // (24 px) off the app's landing, at OLD_ENDING_LATE_MS[1] = SMOOTH_MS + 300 (600 ms) back on it
+      // (the old late landing). A timer never fires EARLY, so both land past the window at any load;
+      // the judge waits for both before it reads the writes.
+      await page.evaluate(
+        ([late, step]) => {
+          const g = globalThis as unknown as { __oldEndingDone?: boolean };
+          g.__oldEndingDone = false;
+          const plant = (e: Event) => {
+            if (!(e.target as Element | null)?.closest?.("[data-tile]")) return;
+            window.removeEventListener("click", plant, true);
+            let landY = 0;
+            setTimeout(() => {
+              landY = scrollY;
+              window.scrollTo({ top: landY - step, behavior: "instant" });
+            }, late[0]);
+            setTimeout(() => {
+              window.scrollTo({ top: landY, behavior: "instant" });
+              g.__oldEndingDone = true;
+            }, late[1]);
           };
-          requestAnimationFrame(tick);
-        };
-        window.addEventListener("click", plant, true);
-      });
+          window.addEventListener("click", plant, true);
+        },
+        [OLD_ENDING_LATE_MS, OLD_ENDING_STEP_PX] as const,
+      );
     }
-    await setTrace(page, 700);
+    // The plant: the trace runs past its last write (+ 200 ms), so the final frame reads the page after it.
+    await setTrace(page, plantOld ? OLD_ENDING_LATE_MS[1] + 200 : 700);
     const what = `${l} ${w} normal motion${plantOld ? " (old animation planted)" : ""}`;
     const judge = async () => {
       const since = await pageNow(page);
       await clickOpen(page, "business");
       const r = await readOpen(page, "normal motion business");
+      if (plantOld) await until(`${what}: the planted old ending's two late writes`, page.waitForFunction(() => (globalThis as unknown as { __oldEndingDone?: boolean }).__oldEndingDone === true, undefined, { timeout: 10_000 }));
       const sp = sensorProblem(r, "business");
       assert.equal(sp, null, sp ?? "");
       const fadeRunning = await page.evaluate(() => document.querySelector("[data-tile-panel]")?.getAnimations().filter((x) => x.playState === "running").length ?? -1);
@@ -729,6 +738,8 @@ void runSuite(async () => {
       const v = settleVerdict(r.frames, r.header, writes);
       if (plantOld) {
         assert.ok(v.problem, `PRESENCE: the old animation's late steps must make the settle verdict RED; it passed: ${v.line}`);
+        // The late-write sensor itself saw them (not only the heading's band): both planted writes past SMOOTH_MS.
+        assert.ok(v.after >= 2, `PRESENCE: the settle verdict must count the plant's two writes after ${SMOOTH_MS} ms; it counted ${v.after}: ${v.line}`);
         ok(`presence: ${what}: the settle verdict is RED (${v.problem.split(" (")[0]})`);
       } else {
         // The heading is judged AFTER the panel's 600 ms fade-up: none running at the final read.
