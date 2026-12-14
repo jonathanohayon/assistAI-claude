@@ -823,6 +823,27 @@ async function main() {
   console.log("vox-home-c: all assertions passed");
 }
 
+
+// VP 14/12: the language chips are NEUTRAL TAGS (not a site-language switch): none filled, not buttons,
+// not focusable, no pointer, not a lift target. And the closing photo's frame: radius media, no border.
+{
+  const grid = read("components/vox/FeatureGrid.tsx");
+  const css = read("app/vox-site/vox.css");
+  assert.ok(!/vx-feat__lang--on/.test(grid + css), "no « on » (filled) language chip, in the markup or the CSS");
+  const langs = /<ul className="vx-feat__ill vx-feat__langs"[\s\S]*?<\/ul>/.exec(grid)?.[0] ?? "";
+  assert.ok(langs.includes('className="vx-feat__lang"') && !/<button|tabIndex|href=/.test(langs), "the chips are plain list items: no button, no tabIndex, no link");
+  const rule = /\.vx-feat__lang \{[^}]*\}/.exec(css)?.[0] ?? "";
+  assert.match(rule, /cursor: default;/, "no pointer cursor on a chip");
+  assert.doesNotMatch(rule, /var\(--vx-accent\)/, "no chip filled with the accent");
+  const frame = /\.vx-end__ph \.vx-shot__f \{[^}]*\}/.exec(css)?.[0] ?? "";
+  assert.match(frame, /border-radius: var\(--vx-radius-media\);/, "the closing photo: radius media");
+  assert.doesNotMatch(frame, /border:/, "the closing photo: no hairline border");
+  // Mutants: a filled chip / a bordered frame are caught.
+  assert.ok(/vx-feat__lang--on/.test('<li className="vx-feat__lang vx-feat__lang--on">'), "mutant: a filled chip is seen");
+  assert.ok(/border:/.test(".vx-end__ph .vx-shot__f { border: 1px solid #fff; }"), "mutant: a bordered frame is seen");
+  console.log("  ✓ the language chips are neutral tags (none filled, not buttons, no pointer); the closing photo: radius media, no border");
+}
+
 main().catch((e) => {
   console.error(e);
   process.exit(1);

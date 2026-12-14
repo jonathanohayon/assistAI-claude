@@ -3730,8 +3730,10 @@
   .vx-end__ph {
     margin: 48px 0 0;
   }
+  /* VP 14/12: radius media like the hero photo, NO hairline border; no shadow on the blue ground
+     (the card shadow's ink tint doesn't read on ultramarine). */
   .vx-end__ph .vx-shot__f {
-    border: var(--vx-border-mark) solid var(--vx-on-accent);
+    border-radius: var(--vx-radius-media);
   }
 
   @media (min-width: 56.25rem) {
@@ -4530,15 +4532,15 @@
     align-content: center;
     gap: 10px;
   }
+  /* NEUTRAL TAGS (VP 14/12): the call languages, not a site-language switch. None filled, not
+     focusable, no pointer, no lift (not a LIFT_TARGETS class), the chip radius, ink on the inset tint. */
   .vx-feat__lang {
-    padding: 10px 18px;
-    border-radius: var(--vx-radius-pill);
+    padding: var(--vx-space-2) var(--vx-space-3);
+    border-radius: var(--vx-radius-row);
     background: var(--vx-surface-inset);
-    font-weight: var(--vx-weight-bold);
-  }
-  .vx-feat__lang--on {
-    background: var(--vx-accent);
-    color: var(--vx-on-accent);
+    color: var(--vx-on-surface);
+    font-weight: var(--vx-weight-medium);
+    cursor: default;
   }
 
   /* [space: account] */
