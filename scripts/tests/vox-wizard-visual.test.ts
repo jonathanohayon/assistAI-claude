@@ -260,7 +260,9 @@ async function main() {
       assert.doesNotMatch(open, /data-numbers="off"/, `${l}: open → no closed line`);
       assert.ok(!open.includes(W(l).number.off), `${l}: open → not the closed sentence`);
       assert.match(open, /data-wizard-split="number"/, `${l}: open → the list panel`);
-      assert.ok(open.includes(W(l).number.offer) && open.includes(W(l).number.another), `${l}: open → the list's label and « ${W(l).number.another} »`);
+      // No proposal yet (static render): « Voir d'autres numéros » is there, the list's label is not (VP 14/12: only above drawn rows).
+      assert.ok(open.includes(W(l).number.another), `${l}: open → « ${W(l).number.another} »`);
+      assert.ok(!open.includes(W(l).number.offer), `${l}: open, no row drawn → no « ${W(l).number.offer} » label`);
     }
     // The page reads the switch through connectorNumbersOpen only (no new switch).
     const src = readFileSync(path.join(ROOT, "app/vox-site/[locale]/compte/wizard-source.ts"), "utf8");
