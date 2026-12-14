@@ -288,6 +288,7 @@
           "title": "During the try",
           "button": "Help: the voice try",
           "relay": "You speak, the sample agent answers, and Tamara speaks its answer.",
+          "record": "We don't keep your voice or your words: they are processed live, including by our voice suppliers, to answer you. We keep the try's date and length, for at most {days} days.",
           "kept": "To apply the try limit, we keep a one-way fingerprint of your connection address, never the address itself, for at most {hours} hours."
         },
         "asking": "Allow the microphone in your browser's prompt.",
@@ -317,7 +318,10 @@
           "lost": "The connection dropped. Try again."
         },
         "retry": "Try again",
-        "hear": "To hear your own agent: <link>create an account</link>, then \"{micLabel}\"."
+        "hear": "To hear your own agent: <link>create an account</link>, then \"{micLabel}\".",
+        "sampleLimited": "You've asked the sample agent a lot of written questions: try again in a few minutes, or <link>create an account</link> to try your own agent.",
+        "remainingNone": "That was your last voice try for now.",
+        "writtenStill": "The written questions above are still available."
       }
     },
     "listen": {

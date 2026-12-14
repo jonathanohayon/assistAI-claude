@@ -178,10 +178,16 @@ export function voiceTryWarning(f: VoiceTryFace): boolean {
 }
 
 /**
- * « Il vous reste un essai »: only after a first try of this page view (the
- * route said `remaining`), only when it is exactly 1; unknown → nothing;
- * never a count before the first try (VP 14/12).
+ * After a first try of this page view (the route said `remaining`): 1 →
+ * « Il vous reste un essai »; 0 → « C'était votre dernier essai à la voix
+ * pour le moment » (VP 15/12); unknown → nothing; never before the first try,
+ * never a count.
  */
-export function voiceTryRemainingLine(remaining: number | null | undefined, f: VoiceTryFace): boolean {
-  return remaining === 1 && (f.face === "ended" || f.face === "idle" || f.face === "error");
+export function voiceTryRemainingLine(remaining: number | null | undefined, f: VoiceTryFace): "one" | "none" | null {
+  // `remaining` exists only once a try of this page view was minted (null before: never a line).
+  if (remaining === null || remaining === undefined) return null;
+  if (f.face !== "ended" && f.face !== "idle" && f.face !== "error") return null;
+  // VP 15/12: right after the last try, « C'était votre dernier essai à la voix pour le moment. » (a
+  // rolling window: never « aujourd'hui »), then the written chips + sign-up.
+  return remaining === 1 ? "one" : remaining === 0 ? "none" : null;
 }

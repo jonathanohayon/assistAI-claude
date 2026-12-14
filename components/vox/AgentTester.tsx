@@ -319,7 +319,8 @@ export function AgentTesterView({
               {exchange.answer}
             </span>
           ) : line?.signupLink ? (
-            t.rich(line.key, { link: (chunks) => <a href={signupHref}>{chunks}</a> })
+            // #669 (VP 15/12): with the voice try on offer, the sample's limit never says « pour l'entendre »
+            t.rich(voice && line.key === "tryAgent.sampleLimited" ? "tryAgent.voice.sampleLimited" : line.key, { link: (chunks) => <a href={signupHref}>{chunks}</a> })
           ) : line ? (
             t(line.key, line.values)
           ) : null}

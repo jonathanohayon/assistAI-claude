@@ -4199,10 +4199,9 @@
   }
 
   /* #669 (VP 14/12): the try card's VOICE ROW (components/vox/VoiceTry.tsx),
-     under the chips with « ou ». ONE yellow button on the white card: the
-     chips' SELECTED look (yellow fill, ink text, an ink edge drawn as a ring:
-     ink on yellow and the ink edge on white are the pairs already checked,
-     vox-tokens); the kit's aria-disabled look wins (.vx-btn[aria-disabled]).
+     under the chips with « ou ». ONE button: the kit's light-ground PRIMARY
+     (.vx-btn--primary, VP 15/12) with a mic glyph; the kit's aria-disabled
+     look wins (.vx-btn[aria-disabled]).
      The live meter (its bars follow the level, also under reduced motion:
      information, not motion) and the timer, whose last seconds are bold +
      accent (weight and colour, never motion). Tokens only; no transition. */
@@ -4231,22 +4230,8 @@
     align-items: center;
     gap: var(--vx-space-2);
   }
-  .vx-try-voice__go {
-    background: var(--vx-signal);
-    color: var(--vx-on-signal);
-    box-shadow:
-      var(--vx-ring-mark) var(--vx-on-signal),
-      var(--vx-shadow-rest);
-  }
-  .vx-try-voice__go:hover {
-    box-shadow:
-      var(--vx-ring-mark) var(--vx-on-signal),
-      var(--vx-shadow-rest-hover);
-  }
-  .vx-try-voice__go:focus-visible {
-    box-shadow:
-      var(--vx-ring-mark) var(--vx-on-signal),
-      0 0 0 var(--vx-focus-w) var(--vx-focus-ring);
+  .vx-try-voice__glyph {
+    flex: none;
   }
   .vx-try-voice__limit,
   .vx-try-voice__next {
