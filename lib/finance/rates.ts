@@ -5,7 +5,7 @@
 // /admin → tuile Finance. Ce sont des ESTIMATIONS tant que le worker ne
 // streame pas l'usage réel des tokens OpenAI (event `openai_usage`).
 
-import { ADMIN_ENGINE_OPTIONS, REALTIME_PROVIDERS, type AdminEngineOptionId, type RealtimeProvider } from "../realtime-provider";
+import { REALTIME_PROVIDERS, type RealtimeProvider } from "../realtime-provider";
 
 /**
  * Per-minute engine cost, USD, per engine and model ("*" = any model of that
@@ -211,72 +211,4 @@ export function perMinuteUsdFor(
   if (model && Object.prototype.hasOwnProperty.call(entry, model)) return entry[model]!;
   if (Object.prototype.hasOwnProperty.call(entry, "*")) return entry["*"]!;
   return engine === "openai" ? rates.openaiUsdPerMinute : null;
-}
-
-// ── Engine prices for the ADMIN engine picker (issue #670) ──────────────
-// Our COST per minute (never a customer price), read from this rate card
-// only. The picker never types a figure: the server (GET
-// /api/admin/engine-prices) runs adminEngineOptionPrices on the stored
-// rates and the admin chunk only formats what it receives. This module is
-// never imported by client code a customer page loads
-// (scripts/tests/engine-prices-client-graph.test.ts).
-
-/**
- * Engines whose supplier bills per TOKEN, not per minute: any per-minute
- * figure for them is our estimate, shown with « ≈ ».
- */
-export const TOKEN_PRICED_ENGINES: readonly RealtimeProvider[] = ["openai", "gemini"];
-
-/**
- * Rate-card keys whose figure is still a PLACEHOLDER (not read off a
- * supplier's price page nor an invoice): shown with « ≈ » + « estimation ».
- * openaiUsdPerMinute: the flat fallback above, no source behind it.
- */
-export const PLACEHOLDER_RATE_KEYS: readonly NumericKey[] = ["openaiUsdPerMinute"];
-
-/**
- * How honest a per-minute figure is, in the order the picker labels it:
- *   unknown     no figure at all (never a guessed one);
- *   placeholder the figure comes from a PLACEHOLDER_RATE_KEYS key;
- *   token       a token-priced engine: the figure is our per-minute estimate;
- *   normal      a per-minute price from a source (e.g. xAI's price page).
- */
-export type EnginePriceKind = "normal" | "token" | "placeholder" | "unknown";
-export type EnginePrice = { usdPerMin: number | null; kind: EnginePriceKind };
-
-/**
- * The per-minute figure of an engine/model (perMinuteUsdFor, unchanged) and
- * its kind. No new arithmetic: the repo holds no tokens-per-minute figure, so
- * a token-priced engine's per-minute estimate is the one the rate card
- * already has (a perMinuteUsd entry, or OpenAI's openaiUsdPerMinute
- * fallback); Gemini has none → unknown.
- */
-export function enginePricePerMinute(
-  rates: Pick<CostRates, "perMinuteUsd" | "openaiUsdPerMinute">,
-  engine: RealtimeProvider,
-  model: string | null | undefined,
-): EnginePrice {
-  const usdPerMin = perMinuteUsdFor(rates, engine, model);
-  if (usdPerMin === null) return { usdPerMin: null, kind: "unknown" };
-  const entry = rates.perMinuteUsd[engine] ?? {};
-  const own = (model && Object.prototype.hasOwnProperty.call(entry, model)) || Object.prototype.hasOwnProperty.call(entry, "*");
-  // Not its own entry → the figure is OpenAI's openaiUsdPerMinute fallback (perMinuteUsdFor).
-  const sourceKey: NumericKey | null = own ? null : "openaiUsdPerMinute";
-  if (sourceKey && PLACEHOLDER_RATE_KEYS.includes(sourceKey)) return { usdPerMin, kind: "placeholder" };
-  return { usdPerMin, kind: TOKEN_PRICED_ENGINES.includes(engine) ? "token" : "normal" };
-}
-
-/**
- * One price per ADMIN engine option (lib/realtime-provider.ts
- * ADMIN_ENGINE_OPTIONS, keyed by its id). An option that does not exist in
- * code has no row (GPT-Live gains its row when its option lands).
- */
-export function adminEngineOptionPrices(
-  rates: Pick<CostRates, "perMinuteUsd" | "openaiUsdPerMinute">,
-): Record<AdminEngineOptionId, EnginePrice> {
-  const out = {} as Record<AdminEngineOptionId, EnginePrice>;
-  for (const o of ADMIN_ENGINE_OPTIONS) {
-    out[o.id] = enginePricePerMinute(rates, o.realtimeProvider ?? "openai", o.model ?? null);
-  }
-  return out;
 }

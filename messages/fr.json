@@ -2238,12 +2238,7 @@
     "xaiHint": "Grok ne prend pas officiellement en charge l'hébreu (absent de sa liste de langues).",
     "xaiHebrewWarning": "Attention : ce client est configuré en hébreu, que Grok ne prend pas en charge. Les appels risquent d'échouer.",
     "modelReadOnly": "Modèle utilisé :",
-    "voiceApprox": "Voix approchée : la voix choisie ci-dessous est remplacée par la plus proche du même genre sur ce moteur.",
-    "optionWithPrice": "{name} — {price}",
-    "priceNormal": "{price} / min",
-    "priceToken": "≈ {price} / min",
-    "pricePlaceholder": "≈ {price} / min · estimation",
-    "priceUnknown": "prix inconnu"
+    "voiceApprox": "Voix approchée : la voix choisie ci-dessous est remplacée par la plus proche du même genre sur ce moteur."
   },
   "AdminVoiceCounts": {
     "line": "Voix : {a} comptes avec un style non chaleureux · {b} sans voix enregistrée · {c} où la voix enregistrée diffère de la colonne · {d} où le persona enregistré diffère des colonnes",

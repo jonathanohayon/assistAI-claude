@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { USD_PRECISE_FORMAT } from "@/lib/finance/usd-format";
-
 import type { Granularity } from "./types";
 
 // ── Formatage USD ────────────────────────────────────────────────────────────
@@ -11,7 +9,12 @@ const usdFmt = new Intl.NumberFormat("en-US", {
   currency: "USD",
 });
 
-const usdFmtPrecise = new Intl.NumberFormat("en-US", USD_PRECISE_FORMAT);
+const usdFmtPrecise = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 4,
+});
 
 /** "$1,234.56" — pour KPIs, axes, totaux. */
 export function fmtUsd(value: number): string {

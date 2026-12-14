@@ -10,7 +10,7 @@
  */
 
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 
 import { AdminBadge } from "@/app/[locale]/dashboard/config/shared-ui";
 import {
@@ -27,7 +27,6 @@ import { useRealtimeCatalog } from "@/lib/use-realtime-catalog";
 import type { ClientVoice } from "./voice-client";
 
 import { ADMIN_ENGINE_OPTIONS, engineOptionOf, engineOptionPatch } from "./voice-admin";
-import { fetchEnginePrices, optionWithPrice, type EnginePrices } from "./engine-price";
 import { generateAllSamples, type GenerateProgress, type GenerateResponse } from "./generate-samples";
 import { getSamples, loadSamples, subscribeSamples } from "./voice-samples-store";
 import { ANY_MODEL, DEFAULT_ENGINE_LANGUAGES } from "@/lib/engine-languages";
@@ -59,19 +58,6 @@ export function VoiceAdminFields({
   const catalogModels = useRealtimeCatalog().models;
   const tE = useTranslations("AdminEngine");
   const tP = useTranslations("AdminVoiceProfile");
-  const locale = useLocale();
-  // Our per-minute cost of each option (issue #670): computed by the server
-  // from lib/finance/rates.ts, admin-gated; none shown until it answers.
-  const [prices, setPrices] = useState<EnginePrices>({});
-  useEffect(() => {
-    let live = true;
-    void fetchEnginePrices().then((p) => {
-      if (live) setPrices(p);
-    });
-    return () => {
-      live = false;
-    };
-  }, []);
   const a = value.advanced;
   const option = engineOptionOf(value);
   const adv = (patch: Partial<Voice["advanced"]>) => onPatch({ advanced: patch });
@@ -91,7 +77,7 @@ export function VoiceAdminFields({
           if (id !== "custom") onPatch(engineOptionPatch(id as (typeof ADMIN_ENGINE_OPTIONS)[number]["id"]));
         }}
         options={[
-          ...ADMIN_ENGINE_OPTIONS.map((o) => ({ id: o.id, label: optionWithPrice(tE.has(OPTION_KEY[o.id]) ? tE(OPTION_KEY[o.id]) : o.label, prices[o.id], locale, tE) })),
+          ...ADMIN_ENGINE_OPTIONS.map((o) => ({ id: o.id, label: tE.has(OPTION_KEY[o.id]) ? tE(OPTION_KEY[o.id]) : o.label })),
           ...(option === "custom" ? [{ id: "custom", label: tE("optionCustom", { model: a.model ?? "" }) }] : []),
         ]}
       />
