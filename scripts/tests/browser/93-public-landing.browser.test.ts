@@ -86,6 +86,8 @@
 //     is white and >= 4.5:1 against the darkest AND the lightest pixel of the
 //     photo + scrim behind it, at 390 and 1280 (forced ultramarine RED); the
 //     solid cards' titles >= 4.5:1 on their card (numbers forced blue RED).
+//     Every <img> / <picture> / photo frame on the home holds a loaded image
+//     once scrolled into view (a planted empty frame RED).
 // Captures (only with --captures; task C adds the wizard's sample-agent
 // button and the editor's sample marker): the landing at 390 fr + he, hero and
 // scrolled; the he 390 + 320 footer; the wizard at 390 fr with the address
@@ -93,6 +95,8 @@
 // hover flip-up. The home (g'): full page, then the try card in its four
 // states, the test POST routed IN-PAGE to a mock (never an agent): idle,
 // in flight (the request held), answered (a mock 200), error (a mock 429).
+// The full page is shot after a scroll through it (its lazy photos loaded);
+// then the meeting card and the closing band, each scrolled into view.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -323,6 +327,32 @@ async function selectFit(page: Page): Promise<{ label: string; textW: number; ro
   });
 }
 
+/**
+ * Every photo on the page (each <img>, each <picture>, each photo frame: the
+ * hero media, the meeting card, a .vx-shot__f) scrolled into view in turn,
+ * then: does it hold a LOADED image (complete, naturalWidth > 0)? A frame
+ * without an <img> is never loaded: an empty frame is RED.
+ */
+async function photoFrames(page: Page): Promise<{ what: string; loaded: boolean; src: string | null }[]> {
+  return page.evaluate(async () => {
+    const frames = [...document.querySelectorAll<HTMLElement>("body img, body picture, .vx-media, .vx-feat__card--photo, .vx-shot__f")];
+    const out: { what: string; loaded: boolean; src: string | null }[] = [];
+    for (const f of frames) {
+      f.scrollIntoView({ block: "center", behavior: "instant" });
+      const img = f instanceof HTMLImageElement ? f : f.querySelector("img");
+      if (img && !(img.complete && img.naturalWidth > 0))
+        await new Promise<void>((r) => {
+          const t = setTimeout(r, 8_000);
+          const done = () => (clearTimeout(t), r());
+          img.addEventListener("load", done, { once: true });
+          img.addEventListener("error", done, { once: true });
+        });
+      out.push({ what: `${f.tagName.toLowerCase()}.${[...f.classList].join(".")}`, loaded: !!img && img.complete && img.naturalWidth > 0, src: img ? img.currentSrc || img.src : null });
+    }
+    scrollTo(0, 0);
+    return out;
+  });
+}
 
 async function load(page: Page, url: string, what: string): Promise<void> {
   await until(`${what}: the page`, page.goto(url, { waitUntil: "load" }));
@@ -728,6 +758,23 @@ void runSuite(async () => {
       await page.evaluate(() => document.querySelector("[data-planted-nav]")?.remove());
       assert.deepEqual(planted, ["/fr#reunion"], "presence: a planted dead anchor in the nav must be seen");
       ok("vox /fr: sections in VP's order; every header nav link lands (« Fonctionnement » → #fonctionnement); presence: a planted dead anchor → RED");
+      // VP 14/12 (C): every photo on the home holds a loaded image once scrolled into view (no empty frame ships)
+      const frames = await photoFrames(page);
+      assert.ok(frames.some((f) => /vx-shot__f/.test(f.what) && /walking/.test(f.src ?? "")), "the closing band's walking photo frame is checked");
+      assert.ok(frames.length >= 6, `the photos and frames are found (${frames.length})`);
+      assert.deepEqual(frames.filter((f) => !f.loaded).map((f) => f.what), [], "every photo frame on the home has a loaded image");
+      ok(`vox /fr 1280: ${frames.length} photos / frames, each with a loaded image once scrolled into view (${[...new Set(frames.map((f) => f.src?.replace(/^.*\//, "") ?? ""))].join(", ")})`);
+      // presence: a planted empty frame → RED
+      await page.evaluate(() => {
+        const f = document.createElement("div");
+        f.className = "vx-shot__f";
+        f.setAttribute("data-planted-frame", "");
+        document.querySelector("main")?.append(f);
+      });
+      const empty = await photoFrames(page);
+      await page.evaluate(() => document.querySelector("[data-planted-frame]")?.remove());
+      assert.deepEqual(empty.filter((f) => !f.loaded).map((f) => f.what), ["div.vx-shot__f"], "presence: a planted empty frame must be seen");
+      ok("presence: a planted empty photo frame → RED");
       await scratch.close();
     }
     await context.close();
@@ -1466,7 +1513,24 @@ void runSuite(async () => {
       for (const w of [390, 1280] as Width[]) {
         const { context, page } = await newSession(l, w);
         await load(page, `${VOX}/${l}`, `vox home ${l} ${w}`);
+        // the closing photo is lazy: a full-page shot taken before any scroll shows its frame's ground
+        const before = await page.evaluate(() => {
+          const i = document.querySelector<HTMLImageElement>(".vx-end__ph img");
+          return i ? { loading: i.loading, loaded: i.complete && i.naturalWidth > 0 } : null;
+        });
+        console.log(`captures ${l} ${w}: the closing photo before any scroll: ${JSON.stringify(before)}`);
+        const frames = await photoFrames(page);
+        assert.deepEqual(frames.filter((f) => !f.loaded).map((f) => f.what), [], `captures ${l} ${w}: every photo loaded once scrolled into view`);
         await captureForReview(page, `vp${w}-${l}-vox-home`, { fullPage: true });
+        for (const [sel, name] of [
+          ['[data-vx-feat="meeting"]', "meeting"],
+          [".vx-end", "closing"],
+        ] as const) {
+          await page.locator(sel).evaluate((e, block) => e.scrollIntoView({ block, behavior: "instant" }), name === "closing" ? ("end" as const) : ("center" as const));
+          await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+          await captureForReview(page, `vp${w}-${l}-vox-home-${name}`);
+        }
+        await page.evaluate(() => scrollTo(0, 0));
         // The try card in its four states. The test POST is routed IN-PAGE to a mock (mock data only:
         // nothing reaches any agent; the non-local request block stays as it is).
         const card = page.locator("[data-vx-try]");
