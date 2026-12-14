@@ -287,9 +287,9 @@ console.log("ok: option coverage");
   for (const p of PRODUCTS) {
     const plain = engineOptionCoverage(p, L);
     const costed = withOptionCosts(plain, R);
-    // Additive: the response minus costPerMinUsd is the old output, byte for byte.
-    assert.equal(JSON.stringify(costed.map(({ costPerMinUsd: _c, ...rest }) => rest)), JSON.stringify(plain), `${p}: additive only`);
-    assert.ok(costed.every((o) => Object.keys(o).at(-1) === "costPerMinUsd"), `${p}: costPerMinUsd appended`);
+    // Additive: the response minus costPerMinUsd and the displayed `cost` is the old output, byte for byte.
+    assert.equal(JSON.stringify(costed.map(({ costPerMinUsd: _c, cost: _d, ...rest }) => rest)), JSON.stringify(plain), `${p}: additive only`);
+    assert.ok(costed.every((o) => Object.keys(o).slice(-2).join() === "costPerMinUsd,cost"), `${p}: costPerMinUsd then cost appended`);
   }
   const rec = withOptionCosts(engineOptionCoverage("reception", L), R);
   const find = (engine: string, model: string | null) => rec.find((o) => o.engine === engine && o.model === model)!;

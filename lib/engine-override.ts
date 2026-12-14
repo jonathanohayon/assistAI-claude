@@ -40,7 +40,7 @@ import {
   type HonouredOptions,
   type IgnoredChoice,
 } from "./engine-resolve";
-import { perMinuteUsdFor, type CostRates } from "./finance/rates";
+import { perMinuteDisplay, perMinuteUsdFor, type CostRates, type PerMinuteDisplay, type PerMinuteUsd } from "./finance/rates";
 import { PRODUCTS, type Product } from "./product-values";
 import { REALTIME_PROVIDER_MODEL, REALTIME_PROVIDERS, type RealtimeProvider } from "./realtime-provider";
 import { defaultOpenaiModel, isDefaultOpenaiModel } from "./openai-latest-model";
@@ -274,6 +274,12 @@ export function engineOptionCoverage(product: Product, languages: EngineLanguage
 export type EngineOptionWithCost = EngineOptionCoverage & {
   /** USD per minute from the stored cost rates; null = unknown. */
   costPerMinUsd: number | null;
+  /**
+   * What the admin dropdown SHOWS (lib/finance/rates.ts perMinuteDisplay):
+   * the stored rate card's figure, else the code's published / floor figure,
+   * else null (« prix inconnu »). Never the flat OpenAI placeholder.
+   */
+  cost: PerMinuteDisplay | null;
 };
 
 /**
@@ -294,11 +300,22 @@ export function engineOptionCostPerMinUsd(
   return perMinuteUsdFor(rates, engine, runningModel(engine, model ?? fallback));
 }
 
-/** Additive: every option keeps its fields and values, plus costPerMinUsd. */
+/** The model an option would really run on (the same rule as engineOptionCostPerMinUsd). */
+export function engineOptionRunningModel(engine: RealtimeProvider, model: string | null, openaiDefaultModel: string = defaultOpenaiModel()): string {
+  const fallback = engine === "openai" ? openaiDefaultModel : REALTIME_PROVIDER_MODEL[engine];
+  return runningModel(engine, model ?? fallback);
+}
+
+/** Additive: every option keeps its fields and values, plus costPerMinUsd and the displayed `cost`. */
 export function withOptionCosts(
   options: EngineOptionCoverage[],
   rates: Pick<CostRates, "perMinuteUsd" | "openaiUsdPerMinute">,
   openaiDefaultModel?: string,
+  storedPerMinute: PerMinuteUsd | null = null,
 ): EngineOptionWithCost[] {
-  return options.map((o) => ({ ...o, costPerMinUsd: engineOptionCostPerMinUsd(rates, o.engine, o.model, openaiDefaultModel) }));
+  return options.map((o) => ({
+    ...o,
+    costPerMinUsd: engineOptionCostPerMinUsd(rates, o.engine, o.model, openaiDefaultModel),
+    cost: perMinuteDisplay(storedPerMinute, o.engine, engineOptionRunningModel(o.engine, o.model, openaiDefaultModel)),
+  }));
 }
