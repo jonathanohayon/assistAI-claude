@@ -28,7 +28,8 @@ import { useRealtimeCatalog } from "@/lib/use-realtime-catalog";
 import type { ClientVoice } from "./voice-client";
 
 import { ADMIN_ENGINE_OPTIONS, engineOptionOf, engineOptionPatch } from "./voice-admin";
-import { PRICES_NOTE, withCostLabel, type AdminLocale, type EngineCost } from "@/lib/admin-engine-cost";
+import { PRICES_NOTE, anyCostKey, withCostLabel, type AdminLocale, type EngineCost } from "@/lib/admin-engine-cost";
+import { loadReceptionEngineCosts } from "./reception-engine-costs";
 import { generateAllSamples, type GenerateProgress, type GenerateResponse } from "./generate-samples";
 import { getSamples, loadSamples, subscribeSamples } from "./voice-samples-store";
 import { ANY_MODEL, DEFAULT_ENGINE_LANGUAGES } from "@/lib/engine-languages";
@@ -50,18 +51,21 @@ export function VoiceAdminFields({
   onPatch,
   primaryLanguage,
   asUserId = null,
-  engineCosts = {},
+  engineCosts: givenCosts,
+  fetchFn,
 }: {
   /** The account an admin is viewing (/admin/users/<id>/…): « Finance » under the select links to its Finance page. */
   asUserId?: string | null;
   /**
-   * Issue #670: each engine option's per-minute cost, the server's `cost`
-   * (EngineCost, lib/admin-engine-cost.ts), keyed by option id. PENDING:
-   * tamaraVlad is adding `cost` to this select's endpoint (admin branch
-   * only; the field's place is not known yet). Until it is wired, absent →
-   * every option « prix inconnu ».
+   * Issue #670: each engine option's per-minute cost (EngineCost), keyed by
+   * option id. Given (tests / captures) → used as is; else fetched HERE, the
+   * admin branch only (./reception-engine-costs.ts: the catalogue's reception
+   * options' `cost`). A key absent → no price; null → « prix inconnu »; no
+   * key / a failed fetch → no price and no line under the select.
    */
   engineCosts?: Partial<Record<string, EngineCost | null>>;
+  /** Tests: the fetch used for the costs. */
+  fetchFn?: typeof fetch;
   /** Admins are served the full voice (voiceForViewer). */
   value: ClientVoice;
   onPatch: (patch: Record<string, unknown>) => void;
@@ -75,8 +79,26 @@ export function VoiceAdminFields({
   const appLocale = useLocale();
   const costLocale: AdminLocale = appLocale === "en" || appLocale === "he" ? appLocale : "fr";
   const note = PRICES_NOTE[costLocale];
+  // Admin-only component (VoiceBrick renders it for isAdmin only): the costs fetch lives here, never in shared code.
+  const [fetchedCosts, setFetchedCosts] = useState<Partial<Record<string, EngineCost | null>> | null>(null);
+  useEffect(() => {
+    if (givenCosts) return;
+    let live = true;
+    void loadReceptionEngineCosts(fetchFn).then((c) => {
+      if (live) setFetchedCosts(c);
+    });
+    return () => {
+      live = false;
+    };
+  }, [givenCosts, fetchFn]);
+  const engineCosts = givenCosts ?? fetchedCosts ?? {};
   const a = value.advanced;
   const option = engineOptionOf(value);
+  const costOf = (id: string) => (Object.prototype.hasOwnProperty.call(engineCosts, id) ? { cost: engineCosts[id] } : {});
+  const engineOptions = [
+    ...ADMIN_ENGINE_OPTIONS.map((o) => ({ id: o.id, label: tE.has(OPTION_KEY[o.id]) ? tE(OPTION_KEY[o.id]) : o.label, ...costOf(o.id) })),
+    ...(option === "custom" ? [{ id: "custom", label: tE("optionCustom", { model: value.advanced.model ?? "" }), ...costOf("custom") }] : []),
+  ];
   const adv = (patch: Partial<Voice["advanced"]>) => onPatch({ advanced: patch });
   const onOpenai = value.engine === "auto" || value.engine === "openai";
 
@@ -94,23 +116,22 @@ export function VoiceAdminFields({
           if (id !== "custom") onPatch(engineOptionPatch(id as (typeof ADMIN_ENGINE_OPTIONS)[number]["id"]));
         }}
         priced={costLocale}
-        options={[
-          ...ADMIN_ENGINE_OPTIONS.map((o) => ({ id: o.id, label: tE.has(OPTION_KEY[o.id]) ? tE(OPTION_KEY[o.id]) : o.label, cost: engineCosts[o.id] })),
-          ...(option === "custom" ? [{ id: "custom", label: tE("optionCustom", { model: a.model ?? "" }), cost: engineCosts.custom }] : []),
-        ]}
+        options={engineOptions}
       />
-      {/* #670: the line under the select (engine only, "dès ≈" = audio only, the real cost in Finance). */}
-      <p data-prices-note className="-mt-2 text-xs text-[#475569]">
-        {note.before}
-        {asUserId ? (
-          <Link href={`/admin/users/${encodeURIComponent(asUserId)}/finance`} className="font-semibold text-[#0e7490] underline underline-offset-2">
-            {note.finance}
-          </Link>
-        ) : (
-          note.finance
-        )}
-        {note.after}
-      </p>
+      {/* #670: the line under the select (engine only, "dès ≈" = audio only, the real cost in Finance), only on a priced response. */}
+      {anyCostKey(engineOptions) && (
+        <p data-prices-note className="-mt-2 text-xs text-[#475569]">
+          {note.before}
+          {asUserId ? (
+            <Link href={`/admin/users/${encodeURIComponent(asUserId)}/finance`} className="font-semibold text-[#0e7490] underline underline-offset-2">
+              {note.finance}
+            </Link>
+          ) : (
+            note.finance
+          )}
+          {note.after}
+        </p>
+      )}
       {/* V8e: an engine change moves the account's voice to its closest equivalent. */}
       <p className="-mt-2 text-xs text-[#475569]">{tE("changesVoice")}</p>
       {value.engine === "xai" && primaryLanguage === "he" && (
