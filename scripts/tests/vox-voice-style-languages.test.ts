@@ -38,7 +38,7 @@ import type { ConnectorsPageView, ConnectorView } from "../../lib/connectors/typ
 import type { RealtimeProvider } from "../../lib/realtime-provider";
 import { SITE_HEADER } from "../../lib/site-from-headers";
 import { catalogueVoice, equivalentVoice } from "../../lib/voice/catalogue";
-import { voiceNumber } from "../../lib/voice/choice";
+import { voiceDisplayName } from "../../lib/voice/display-names";
 import { connectorVoiceSamples, type VoiceSampleUrls } from "../../lib/voice/connector-voice-samples";
 import { defaultEngineLanguages } from "../../lib/engine-languages";
 import { engineTagFor, toBrowserView, type ConnectorVoiceView, type VoiceLanguageEntry, type VoiceViewControl } from "../../lib/voice/connector-voice-view";
@@ -64,7 +64,7 @@ const MODEL: Record<RealtimeProvider, string> = { xai: "mock-model-x", openai: "
 const TAG = (e: RealtimeProvider) => engineTagFor(e, MODEL[e]);
 const opt = (id: string) => {
   const v = catalogueVoice(id)!;
-  return { id, number: voiceNumber(v), gender: v.gender, recommended: true };
+  return { id, gender: v.gender, recommended: true };
 };
 const SPEED = (stop: number): VoiceViewControl => ({ key: "speed", inTest: false, stop, isDefault: stop === 2, fromPreset: false });
 function entry(engine: RealtimeProvider, ids: string[], controls: VoiceViewControl[], nulls: string[] = []): VoiceLanguageEntry {
@@ -177,7 +177,7 @@ async function main() {
       const otherLang = text(render(l, { view: grok, draft: he, status: null }, GROK_CHOICE, { [eq]: { fr: "/api/voice/samples/marin/warm/fr?v=1.1" } }));
       assert.ok(otherLang.includes(noSample), `${l}: a sample in ANOTHER language does not count`);
       assert.match(html, /data-voice-save="true"(?![^>]*disabled)/, `${l}: « Enregistrer la voix » enabled`);
-      assert.match(html, new RegExp(`value="${opt(eq).number}"[^>]*checked=""|checked=""[^>]*value="${opt(eq).number}"`), `${l}: the equivalent is checked`);
+      assert.match(html, new RegExp(`checked=""[^>]*/><span>${voiceDisplayName(opt(eq).id)},`), `${l}: the equivalent is checked (by its name)`);
     }
     // A user pick replaces it, the line goes.
     const mine = pickVoice(he, "voice-102");

@@ -383,8 +383,8 @@ async function main() {
     {
       const URL_SAVED = "https://agent.example.test/voix";
       const choice = { current: "voice-mock-2", options: [
-        { id: "voice-mock-1", number: 1, gender: "f" as const, recommended: true, sampleUrl: "/api/voice/samples/voice-mock-1/warm/fr?v=mock" },
-        { id: "voice-mock-2", number: 2, gender: "m" as const, recommended: true },
+        { id: "voice-mock-1", gender: "f" as const, recommended: true, sampleUrl: "/api/voice/samples/voice-mock-1/warm/fr?v=mock" },
+        { id: "voice-mock-2", gender: "m" as const, recommended: true },
       ] };
       const page = await agentPage(l, first.id, { ...deps(pageFour, WRITE_ON), loadDetail: async () => ({ ...first, url: URL_SAVED, voiceConfig: null }), loadVoiceChoice: async () => choice });
       const on = editorHtml(page);
@@ -407,15 +407,15 @@ async function main() {
       // A current voice outside the list (e.g. set by an admin): one plain line, not an option; no radio checked;
       // saving without a pick sends no voice, a pick replaces it.
       {
-        const admin = { current: "voice-mock-9", options: [...choice.options, { id: "voice-mock-9", number: 9, gender: "f" as const, recommended: false }] };
+        const admin = { current: "voice-mock-9", options: [...choice.options, { id: "voice-mock-9", gender: "f" as const, recommended: false }] };
         const html = editorHtml(await agentPage(l, first.id, { ...deps(pageFour, WRITE_ON), loadDetail: async () => ({ ...first, url: URL_SAVED, voiceConfig: null }), loadVoiceChoice: async () => admin }));
-        assert.ok(html.includes(`<p class="vx-editor__value" data-voice-outside="true">${esc(A.agent.voiceCurrent.replace("{n}", "9"))}</p>`), `${l}: "Voix actuelle : Voix 9"`);
+        assert.ok(html.includes(`<p class="vx-editor__value" data-voice-outside="true">${esc(A.agent.voiceCurrentNamed.replace("{name}", A.voiceName.unnamed.f))}</p>`), `${l}: "Voix actuelle : Voix féminine" (an id without a name: never a number)`);
         assert.ok(!html.includes('value="9"') && !/checked=""[^>]*type="radio"|type="radio"[^>]*checked=""/.test(html), `${l}: not an option, nothing checked`);
         const outsideRow = (h2: string) => h2.slice(h2.indexOf("data-voice-outside-row"), h2.indexOf('class="vx-voices"'));
         assert.ok(!outsideRow(html).includes("data-listen"), `${l}: no sample for the current voice → no Écouter beside it`);
         const withSample = { ...admin, options: admin.options.map((o) => (o.id === "voice-mock-9" ? { ...o, sampleUrl: "/api/voice/samples/voice-mock-9/warm/fr?v=mock" } : o)) };
         const html2 = editorHtml(await agentPage(l, first.id, { ...deps(pageFour, WRITE_ON), loadDetail: async () => ({ ...first, url: URL_SAVED, voiceConfig: null }), loadVoiceChoice: async () => withSample }));
-        assert.match(outsideRow(html2), /data-listen="9">/, `${l}: its own sample → Écouter beside the line`);
+        assert.match(outsideRow(html2), /data-listen="">/, `${l}: its own sample → Écouter beside the line`);
         const otherHost = { ...admin, options: admin.options.map((o) => (o.id === "voice-mock-9" ? { ...o, sampleUrl: "https://elsewhere.example.test/9.wav" } : o)) };
         const html3 = editorHtml(await agentPage(l, first.id, { ...deps(pageFour, WRITE_ON), loadDetail: async () => ({ ...first, url: URL_SAVED, voiceConfig: null }), loadVoiceChoice: async () => otherHost }));
         assert.ok(!outsideRow(html3).includes("data-listen"), `${l}: another host's sample → nothing`);

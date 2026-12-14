@@ -17,7 +17,7 @@ import type { CampaignListItem, CampaignStats } from "@/lib/campaigns/types";
 import { DEMO_PLACE, DEMO_SLOTS, demoLang, type DemoLang } from "@/lib/demo-place";
 import type { OutboundAgentListItem } from "@/lib/outbound-agents/types";
 import type { CapabilityState, EffectiveCapabilities } from "@/lib/tools/contract";
-import { VOICE_ORDER } from "@/lib/voice/public";
+import { DEFAULT_VOICE_ID } from "@/lib/voice/public";
 
 export type PreviewLang = DemoLang;
 export const previewLang = demoLang;
@@ -48,8 +48,8 @@ export const previewContactNumbers = (lang: unknown): readonly string[] => NUMBE
 /** The sample "your own agent" address (never called: previews make no request). */
 export const PREVIEW_AGENT_URL = "https://agent.example.test/ask";
 export const PREVIEW_EMAIL = "contact@example.test";
-/** The sample voice: the first of the catalogue (shown as "Voice 1 · …"). */
-export const PREVIEW_VOICE = VOICE_ORDER[0];
+/** The sample voice: the default one (shown by its name, « Liat · féminine »). */
+export const PREVIEW_VOICE = DEFAULT_VOICE_ID;
 
 const L = <T>(v: Record<PreviewLang, T>) => v;
 const at = (day: number, hour = 10) => new Date(Date.UTC(2026, 9, day, hour, 0, 0)).toISOString();

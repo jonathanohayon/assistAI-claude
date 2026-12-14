@@ -256,7 +256,6 @@
       "agentVoice": "הקול של הסוכן",
       "personality": "אישיות",
       "liveBadge": "live",
-      "voiceName": "קול 1",
       "voiceGenderF": "נשי",
       "previewVoiceAria": "תצוגה מקדימה של הקול",
       "defaultLanguage": "שפת ברירת מחדל",
@@ -2198,7 +2197,7 @@
     }
   },
   "Voices": {
-    "display": "קול {n}{gender, select, f { · נשי} m { · גברי} other {}}",
+    "display": "{name}{gender, select, f { · נשי} m { · גברי} other {}}",
     "custom": "קול מותאם אישית"
   },
   "VoiceDemo": {

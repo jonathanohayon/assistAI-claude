@@ -295,9 +295,9 @@ export function VoiceBrick({
 interface PickerItem {
   id: string;
   gender: "f" | "m";
-  /** First line: the descriptor, or "Voice N" when there is none. */
+  /** First line: the descriptor, or the voice's name when there is none. */
   title: string;
-  /** Second line: "Voice N · gender", or the gender alone. */
+  /** Second line: "Liat · female", or the gender alone. */
   sub: string;
 }
 
@@ -328,7 +328,7 @@ function VoicePicker({
   );
 }
 
-/** Receptionist (V8c): the server's choice, our ids, the server's numbers. */
+/** Receptionist (V8c): the server's choice, our ids, each voice by its NAME (lib/voice/voice-label.ts). */
 function ChoicePicker({
   choice,
   value,
@@ -339,13 +339,13 @@ function ChoicePicker({
   onPick: (id: string) => void;
 }) {
   const t = useTranslations("VoiceBrick");
-  const tv = useTranslations("Voices");
+  const voiceLabel = useVoiceLabel();
   const item = (o: ServedVoiceChoice["options"][number]): PickerItem => {
-    // Descriptors are written for one voice family only; elsewhere number + gender.
+    // Descriptors are written for one voice family only; elsewhere name + gender.
     const desc = hasDescriptor(o.id) && t.has(`voiceDesc.${o.id}`) ? t(`voiceDesc.${o.id}`) : null;
     return desc
-      ? { id: o.id, gender: o.gender, title: desc, sub: tv("display", { n: o.number, gender: o.gender }) }
-      : { id: o.id, gender: o.gender, title: tv("display", { n: o.number, gender: "other" }), sub: o.gender === "m" ? t("genderM") : t("genderF") };
+      ? { id: o.id, gender: o.gender, title: desc, sub: voiceLabel(o.id, o.gender) }
+      : { id: o.id, gender: o.gender, title: voiceLabel(o.id), sub: o.gender === "m" ? t("genderM") : t("genderF") };
   };
   return (
     <PickerGrid

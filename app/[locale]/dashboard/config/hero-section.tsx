@@ -15,7 +15,6 @@ import { Meta, Stat } from "./shared-ui";
 import type { DashboardStats } from "./types";
 import { splitDuration } from "./stat-format";
 import { formatPhone } from "@/lib/format-phone";
-import { useVoiceLabel } from "@/lib/use-voice-label";
 import { Link } from "@/i18n/navigation";
 import { heroLiveState } from "./hero-live-state";
 
@@ -43,7 +42,7 @@ export function HeroSection({
   stats,
   lastUpdatedLabel,
   planLabel,
-  voice,
+  voiceLabel,
   currentLangLabel,
   adminView = false,
   supportUrl,
@@ -52,8 +51,12 @@ export function HeroSection({
   stats?: DashboardStats;
   lastUpdatedLabel: string;
   planLabel: string;
-  /** Voix active (form.voice) affichée dans la card statut. */
-  voice: string;
+  /**
+   * The voice as the « Voix » tile names it (lib/voice/voice-label.ts
+   * receptionVoiceSummary): the caller passes the SAME label, so the status
+   * card and the tile cannot disagree.
+   */
+  voiceLabel: string;
   /** Label traduit de la langue principale (ex. "Français"). */
   currentLangLabel: string;
   /** An admin looking at a tenant (ConfigForm's asUserId): the status line
@@ -64,7 +67,6 @@ export function HeroSection({
 }) {
   const t = useTranslations("DashboardConfig");
   const tSetup = useTranslations("DashboardSetup");
-  const voiceLabel = useVoiceLabel();
   const locale = useLocale();
   // The server's agentState decides; without it, the number-based rule
   // (no number = no calls). Never "to check" unless the server said so.
@@ -297,7 +299,7 @@ export function HeroSection({
         </div>
 
         <div className="relative space-y-2.5">
-          <Meta label={t("heroVoiceLabel")} value={voiceLabel(voice)} />
+          <Meta label={t("heroVoiceLabel")} value={voiceLabel} />
           <Meta label={t("heroLanguageLabel")} value={currentLangLabel} />
           <Meta label={t("wowPlanLabel")} value={planLabel || "—"} />
         </div>

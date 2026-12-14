@@ -100,15 +100,15 @@ const viewOf = (...a: Parameters<typeof fullViewOf>): BrowserVoiceView => toBrow
 const GROK_CHOICE: VoxVoiceChoice = {
   current: "voice-309",
   options: [
-    { id: "voice-309", number: 9, gender: "f", recommended: true },
-    { id: "voice-322", number: 22, gender: "m", recommended: true },
+    { id: "voice-309", gender: "f", recommended: true },
+    { id: "voice-322", gender: "m", recommended: true },
   ],
 };
 const OPENAI_CHOICE: VoxVoiceChoice = {
   current: "voice-101",
   options: [
-    { id: "voice-101", number: 1, gender: "f", recommended: true },
-    { id: "voice-102", number: 2, gender: "m", recommended: true },
+    { id: "voice-101", gender: "f", recommended: true },
+    { id: "voice-102", gender: "m", recommended: true },
   ],
 };
 
@@ -696,7 +696,7 @@ async function main() {
     userId: async () => "user-mock",
     isAdmin: async () => admin,
     loadPage: async () => pageOf(c),
-    loadVoiceChoice: async () => ({ current: "voice-101", options: [{ id: "voice-101", number: 1, gender: "f", recommended: true }, { id: "voice-102", number: 2, gender: "m", recommended: true }] }),
+    loadVoiceChoice: async () => ({ current: "voice-101", options: [{ id: "voice-101", gender: "f", recommended: true }, { id: "voice-102", gender: "m", recommended: true }] }),
     loadVoiceView: async (_u, _id, viewer) => (viewers.push(viewer), v),
     loadVoiceSamples: (engine, ids, langs, isAdmin) => connectorVoiceSamples(engine, ids, langs, isAdmin, sdeps),
     env: { CLIENT_AGENT: "all", CONNECTORS_WRITE: "on" },

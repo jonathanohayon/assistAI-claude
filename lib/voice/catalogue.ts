@@ -24,7 +24,7 @@
 
 import { PROVIDERS } from "@/lib/realtime";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
-import { VOICE_GENDER, type VoiceGender } from "@/lib/voice/public";
+import { VOICE_GENDER, VOICE_IDS, type VoiceGender } from "@/lib/voice/public";
 
 export interface CatalogueVoice {
   /** Our stable id — what a customer's choice is stored as (V8b). */
@@ -45,7 +45,8 @@ export interface CatalogueVoice {
   available: boolean;
 }
 
-const OPENAI_ORDER = ["marin", "cedar", "ballad", "sage", "verse", "alloy", "shimmer", "echo", "fable", "onyx", "nova", "coral", "ash"];
+/** The OpenAI block's order: VOICE_GENDER's (the ONE list; lib/voice/public.ts openaiCatalogueId reads the same). */
+const OPENAI_ORDER = VOICE_IDS;
 /** Recommended, per gender, in rank order (aligned across engines: rank r ↔ rank r). */
 const OPENAI_REC: Record<VoiceGender, string[]> = { f: ["marin", "coral", "sage"], m: ["cedar", "ballad", "ash"] };
 

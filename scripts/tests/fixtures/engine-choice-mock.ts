@@ -24,20 +24,20 @@ export const MOCK_ENGINE_CHOICE: EngineChoice = {
 // Per option, today's byLanguage shape (our catalogue ids, opaque tags). Group A's voices carry a speed scale;
 // group B's carry none and speak fr / en only. equivalentOf pairs the two lists rank for rank.
 const A_VOICES = [
-  { id: "voice-101", number: 1, gender: "f" as const },
-  { id: "voice-102", number: 2, gender: "m" as const },
-  { id: "voice-104", number: 4, gender: "f" as const },
-  { id: "voice-103", number: 3, gender: "m" as const },
-  { id: "voice-112", number: 12, gender: "f" as const },
-  { id: "voice-113", number: 13, gender: "m" as const },
+  { id: "voice-101", gender: "f" as const },
+  { id: "voice-102", gender: "m" as const },
+  { id: "voice-104", gender: "f" as const },
+  { id: "voice-103", gender: "m" as const },
+  { id: "voice-112", gender: "f" as const },
+  { id: "voice-113", gender: "m" as const },
 ];
 const B_VOICES = [
-  { id: "voice-309", number: 9, gender: "f" as const },
-  { id: "voice-322", number: 22, gender: "m" as const },
-  { id: "voice-317", number: 17, gender: "f" as const },
-  { id: "voice-314", number: 14, gender: "m" as const },
-  { id: "voice-302", number: 2, gender: "f" as const },
-  { id: "voice-320", number: 20, gender: "m" as const },
+  { id: "voice-309", gender: "f" as const },
+  { id: "voice-322", gender: "m" as const },
+  { id: "voice-317", gender: "f" as const },
+  { id: "voice-314", gender: "m" as const },
+  { id: "voice-302", gender: "f" as const },
+  { id: "voice-320", gender: "m" as const },
 ];
 const pairs = A_VOICES.map((a, i) => [a.id, B_VOICES[i].id] as const);
 const SERVED_A: EngineName = { supplier: "OpenAI", name: "GPT Realtime", version: "2", known: true, raw: "gpt-realtime-2" };

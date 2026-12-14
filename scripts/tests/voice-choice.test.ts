@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 
 import { voicesFor } from "../../lib/realtime";
 import { catalogueIdFor, engineVoices, equivalentVoice, recommendedVoices } from "../../lib/voice/catalogue";
-import { effectiveEngineVoiceName, tenantVoiceChoice, voiceNumber } from "../../lib/voice/choice";
-import { VOICE_ORDER } from "../../lib/voice/public";
+import { effectiveEngineVoiceName, tenantVoiceChoice } from "../../lib/voice/choice";
+import { openaiCatalogueId, VOICE_IDS } from "../../lib/voice/public";
 import { inboundVoiceConfigUpdates } from "../../lib/voice/route-writes";
 import { currentInboundVoice } from "../../lib/voice/store";
 
@@ -76,7 +76,7 @@ assert.deepEqual(overridesOf(save(row("xai", "ash"), { voiceId: "ash" })), {});
 // ── Tenant view: our ids, gender, recommended — no engine, no voice name ──
 const view = tenantVoiceChoice(ashOnGrok, "xai");
 assert.equal(view.options.length, 28);
-for (const o of view.options) assert.deepEqual(Object.keys(o).sort(), ["gender", "id", "number", "recommended"]);
+for (const o of view.options) assert.deepEqual(Object.keys(o).sort(), ["gender", "id", "recommended"]);
 assert.equal(view.options.filter((o) => o.recommended).length, 6);
 const json = JSON.stringify(view);
 for (const leak of [/openai|gemini|grok|xai/i, /"(eve|rex|ara|orion|marin|ash|Sulafat)"/]) assert.doesNotMatch(json, leak);
@@ -97,19 +97,16 @@ assert.equal(equivalentVoice(catalogueIdFor("xai", "carina")!, "openai")!.name !
 
 console.log("ALL VOICE-CHOICE TESTS PASSED");
 
-// ── V8c: numbers and samples in the tenant view ────────────────────────
+// ── V8c: ids and samples in the tenant view (no number: names, lib/voice/voice-label.ts) ──
 {
-  // PINNED: OpenAI customers keep today's "Voice N" (lib/use-voice-label order).
-  assert.deepEqual([...VOICE_ORDER], ["marin", "cedar", "coral", "sage", "shimmer", "nova", "ballad", "verse", "alloy", "echo", "ash", "fable", "onyx"]);
-  for (const v of engineVoices("openai")) assert.equal(voiceNumber(v), VOICE_ORDER.indexOf(v.name as never) + 1, v.name);
-  for (const e of ["gemini", "xai"] as const) {
-    const nums = engineVoices(e).map(voiceNumber);
-    assert.deepEqual(nums, nums.map((_, i) => i + 1), `${e}: numbered 1..n in catalogue order`);
-  }
-  // Numbers are unique within the options shown.
+  // The client-safe OpenAI id map (lib/voice/public.ts openaiCatalogueId) IS the catalogue's.
+  for (const name of VOICE_IDS) assert.equal(openaiCatalogueId(name), catalogueIdFor("openai", name), name);
+  assert.equal(openaiCatalogueId("voice-101"), null);
+  // Ids are unique within the options shown, and no option carries a number.
   for (const e of ["openai", "gemini", "xai"] as const) {
     const opts = tenantVoiceChoice(currentInboundVoice(null, row(e)), e).options;
-    assert.equal(new Set(opts.map((o) => o.number)).size, opts.length);
+    assert.equal(new Set(opts.map((o) => o.id)).size, opts.length);
+    for (const o of opts) assert.equal("number" in o, false, `${e} ${o.id}: no number`);
   }
   // A sample only when it IS the engine's real voice: the lookup only ever
   // sees that engine's catalogue voices (OpenAI by name, others by our id).
@@ -131,6 +128,6 @@ console.log("ALL VOICE-CHOICE TESTS PASSED");
   assert.ok(!gm.options.some((o) => o.sampleUrl?.includes("marin")));
   const xa = tenantVoiceChoice(currentInboundVoice(null, row("xai", "marin")), "xai", lookup);
   assert.ok(xa.options.every((o) => !("sampleUrl" in o)), "no Grok recording yet → no Écouter");
-  for (const o of oa.options) for (const k of Object.keys(o)) assert.ok(["id", "number", "gender", "recommended", "sampleUrl"].includes(k), k);
+  for (const o of oa.options) for (const k of Object.keys(o)) assert.ok(["id", "gender", "recommended", "sampleUrl"].includes(k), k);
   console.log("ALL VOICE-CHOICE V8c TESTS PASSED");
 }

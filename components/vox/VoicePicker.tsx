@@ -32,13 +32,14 @@ export function VoicePicker({ idPrefix, choice, value, onChange, disabled, label
   const voices = voxPickableVoices(choice);
   return (
     <div role="radiogroup" className="vx-voices" aria-labelledby={labelledBy} aria-describedby={describedBy} aria-invalid={invalid ? true : undefined}>
-      {voices.map((v) => (
-        <div className="vx-voices__row" key={v.id} data-voice={v.number}>
+      {voices.map((v, i) => (
+        // data-voice / the radio value: the row's place in this list (1, 2, …), never our id (it stays in memory) nor a voice number.
+        <div className="vx-voices__row" key={v.id} data-voice={i + 1}>
           <label className="vx-voices__choice">
-            <input type="radio" name={`${idPrefix}-voice`} value={String(v.number)} checked={value === v.id} disabled={disabled} onChange={() => onChange(v.id)} />
+            <input type="radio" name={`${idPrefix}-voice`} value={String(i + 1)} checked={value === v.id} disabled={disabled} onChange={() => onChange(v.id)} />
             <span>{voxVoiceLabel(t, v)}</span>
           </label>
-          {listen ? <ListenToggle voice={v} control={listen(v)} /> : <ListenButton voice={v} />}
+          {listen ? <ListenToggle voice={v} control={listen(v)} slot={i + 1} /> : <ListenButton voice={v} slot={i + 1} />}
         </div>
       ))}
     </div>

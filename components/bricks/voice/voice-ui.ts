@@ -39,8 +39,6 @@ export function pickerVoices(
  */
 export interface ServedVoiceOption {
   id: string;
-  /** Customer-facing "Voice N", from the server (never a list position). */
-  number: number;
   gender: VoiceGender;
   recommended: boolean;
   /** Only when it plays the voice the calls really use. */
@@ -70,7 +68,7 @@ export function listenPlaybackRate(choice: ServedVoiceChoice | null | undefined,
   return typeof rate === "number" && Number.isFinite(rate) && rate > 0 ? rate : 1;
 }
 
-/** Our ids 101–199 are the voices with a descriptor in our copy; others show number + gender only. */
+/** Our ids 101–199 are the voices with a descriptor in our copy; others show their name + gender only. */
 export const hasDescriptor = (id: string): boolean => /^voice-1\d\d$/.test(id);
 
 /** The selected option: the unsaved pick if it is one of ours, else what the calls use now. */

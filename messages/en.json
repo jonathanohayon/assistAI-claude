@@ -256,7 +256,6 @@
       "agentVoice": "Agent voice",
       "personality": "Personality",
       "liveBadge": "live",
-      "voiceName": "Voice 1",
       "voiceGenderF": "female",
       "previewVoiceAria": "Preview voice",
       "defaultLanguage": "Default language",
@@ -2198,7 +2197,7 @@
     }
   },
   "Voices": {
-    "display": "Voice {n}{gender, select, f { · female} m { · male} other {}}",
+    "display": "{name}{gender, select, f { · female} m { · male} other {}}",
     "custom": "Custom voice"
   },
   "VoiceDemo": {

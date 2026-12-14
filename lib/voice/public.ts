@@ -26,25 +26,16 @@ export const VOICE_GENDER: Record<string, VoiceGender> = {
 export const VOICE_IDS = Object.keys(VOICE_GENDER);
 
 /**
- * Customer-facing voice numbers ("Voice 1"…): each voice's position here.
- * Supplier voice ids never reach the UI. APPEND ONLY — reordering would
- * rename every customer's voice. (Moved from lib/use-voice-label.ts.)
+ * Our catalogue id of an OpenAI voice (what the legacy columns hold): voice-101
+ * + its place in VOICE_GENDER, which IS the catalogue's OpenAI order
+ * (lib/voice/catalogue.ts builds its OpenAI block from VOICE_IDS). null for
+ * anything else. Customers never see a number: the name comes from
+ * lib/voice/display-names.ts (lib/voice/voice-label.ts).
  */
-export const VOICE_ORDER = [
-  "marin",
-  "cedar",
-  "coral",
-  "sage",
-  "shimmer",
-  "nova",
-  "ballad",
-  "verse",
-  "alloy",
-  "echo",
-  "ash",
-  "fable",
-  "onyx",
-] as const;
+export function openaiCatalogueId(name: string): string | null {
+  const i = VOICE_IDS.indexOf(name);
+  return i < 0 ? null : `voice-${101 + i}`;
+}
 export const DEFAULT_VOICE_ID = "marin";
 
 // ── Pace (V9a): 5 notches ───────────────────────────────────────────────

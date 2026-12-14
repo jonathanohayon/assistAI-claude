@@ -6,6 +6,8 @@ import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState, type ReactNode } from "react";
 import { Reveal, EASE } from "./Reveal";
 import type { FeatureMockLabels, MockSwitch } from "./feature-mock-settings";
+import { DEFAULT_VOICE_ID } from "@/lib/voice/public";
+import { voiceName } from "@/lib/voice/voice-label";
 
 /* -------------------------------------------------------------------------- */
 /*  Inline icons (SVG, stroke 1.5–2 — jamais d'emoji)                          */
@@ -347,10 +349,11 @@ function VoiceStudioPanel({ reduce, mock }: { reduce: boolean; mock: FeatureMock
         >
           <span className="flex items-center gap-1.5">
             <MicIcon className="h-3.5 w-3.5 text-[#0e7490]" />
-            {/* The dashboard's own label ("Voix 1 · féminine", Voices.display):
-                never a supplier's voice name (public words guard). */}
+            {/* The dashboard's own label (« Liat · féminine », Voices.display):
+                the default voice's NAME from the one map (lib/voice/voice-label.ts),
+                isolated left-to-right (Latin in Hebrew too), never a supplier's voice name. */}
             <span className="text-xs font-semibold text-[#18181b]">
-              {tv("panel.voiceName")}
+              <bdi dir="ltr">{voiceName(DEFAULT_VOICE_ID)}</bdi>
             </span>
             <span aria-hidden className="text-[10px] text-[#64748b]">·</span>
             <span className="text-[10px] text-[#475569]">

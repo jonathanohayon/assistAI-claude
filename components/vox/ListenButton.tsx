@@ -11,7 +11,8 @@ import { Button } from "./Button";
 import { voxListenLabel } from "./voice-label";
 import type { VoxVoiceOption } from "./voices";
 
-export function ListenButton({ voice }: { voice: Pick<VoxVoiceOption, "id" | "number" | "gender" | "sampleUrl"> }) {
+/** `slot`: the row's place in the picker (data-listen); absent = a voice outside the list. */
+export function ListenButton({ voice, slot }: { voice: Pick<VoxVoiceOption, "id" | "gender" | "sampleUrl">; slot?: number }) {
   const t = useTranslations("Vox");
   if (!voice.sampleUrl) return null;
   const url = voice.sampleUrl;
@@ -23,7 +24,7 @@ export function ListenButton({ voice }: { voice: Pick<VoxVoiceOption, "id" | "nu
       onClick={() => {
         void new Audio(url).play().catch(() => undefined);
       }}
-      data-listen={voice.number}
+      data-listen={slot ?? ""}
     >
       {t("account.wizard.details.listen")}
     </Button>

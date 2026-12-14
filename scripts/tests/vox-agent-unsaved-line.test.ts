@@ -70,8 +70,8 @@ async function main() {
   const choice = {
     current: "voice-101",
     options: [
-      { id: "voice-101", number: 1, gender: "f" as const, recommended: true },
-      { id: "voice-102", number: 2, gender: "m" as const, recommended: true },
+      { id: "voice-101", gender: "f" as const, recommended: true },
+      { id: "voice-102", gender: "m" as const, recommended: true },
     ],
   };
   const saved: VoiceStyleState = { view, draft: draftFromView(view, initialPick(choice)), status: null };

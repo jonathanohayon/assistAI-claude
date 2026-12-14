@@ -15,7 +15,8 @@ import type { VoxVoiceOption } from "./voices";
 
 export type ListenControl = { url: string | null; playing: boolean; onListen: (url: string) => void };
 
-export function ListenToggle({ voice, control }: { voice: Pick<VoxVoiceOption, "id" | "number" | "gender">; control: ListenControl }) {
+/** `slot`: the row's place in the picker (data-listen); absent = a voice outside the list. */
+export function ListenToggle({ voice, control, slot }: { voice: Pick<VoxVoiceOption, "id" | "gender">; control: ListenControl; slot?: number }) {
   const t = useTranslations("Vox");
   const url = control.url;
   if (!url) return null;
@@ -26,7 +27,7 @@ export function ListenToggle({ voice, control }: { voice: Pick<VoxVoiceOption, "
       aria-label={voxListenLabel(t, voice, control.playing)}
       aria-pressed={control.playing}
       onClick={() => control.onListen(url)}
-      data-listen={voice.number}
+      data-listen={slot ?? ""}
       data-playing={control.playing ? "true" : undefined}
     >
       <span className="vx-acct-listen">
