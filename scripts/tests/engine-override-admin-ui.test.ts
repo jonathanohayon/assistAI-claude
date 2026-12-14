@@ -141,7 +141,7 @@ const pending: Promise<void>[] = [];
 // ── 3. Cost: the server's `cost` only (issue #670) ────────────────────────
 {
   assert.equal(engineCostLabel(null), "prix inconnu");
-  assert.equal(engineCostLabel(undefined), "prix inconnu");
+  assert.equal(engineCostLabel(undefined), null, "absent → nothing (the absent / null rule)");
   const h = renderCatalogue(withCosts(catalogue({ reception: { engine: "gemini", model: null }, sales: { engine: "openai", model: null } })));
   // Gemini: the server's floor.
   assert.match(rowOf(h, "Réception"), /data-cost[^>]*>dès ≈ 0,014\s\$US \/ min · audio seul, hors contexte</);
@@ -151,8 +151,9 @@ const pending: Promise<void>[] = [];
   // Grok: published, plain.
   const x = rowOf(renderCatalogue(withCosts(catalogue({ reception: { engine: "xai", model: null } }))), "Réception");
   assert.match(x, /data-cost[^>]*>0,08\s\$US \/ min</);
-  // Main before the server field: no `cost` at all → « prix inconnu » everywhere.
-  assert.match(rowOf(renderCatalogue(catalogue({ reception: { engine: "xai", model: null } })), "Réception"), /data-cost[^>]*>prix inconnu</);
+  // Main before the server field: no `cost` key at all → nothing: no price, no « prix inconnu », no line.
+  const bare = rowOf(renderCatalogue(catalogue({ reception: { engine: "xai", model: null } })), "Réception");
+  assert.doesNotMatch(bare, /data-cost|data-prices-note|prix inconnu/);
   // The dropdown options carry their cost; the line under the selects, « Finance » plain on the catalogue.
   assert.ok(optionTags(rowOf(h, "Réception")).some((o) => /^Grok \(xAI\) — 0,08\s\$US \/ min$/.test(o.label)), "the Grok option shows its price");
   assert.match(h, /data-prices-note[^>]*>Prix du moteur seul, hors téléphonie\. "dès ≈" = audio seul : le coût réel dépend de la longueur des consignes et se lit dans Finance\.</);
@@ -190,12 +191,18 @@ const renderBanner = (d: EngineLineData, extra: Record<string, unknown> = {}) =>
   html(createElement(EngineOverridePanel, { userId: "u1", names: NAMES, data: d, defaultOpen: true, ...extra }));
 {
   const h = renderBanner(banner());
-  assert.match(h, /Réception<\/span> : <span[^>]*><strong[^>]*>OpenAI · gpt-realtime-2<\/strong> · <span data-source="true">choix du compte<\/span> · <span data-cost="true">prix inconnu</);
+  assert.match(h, /Réception<\/span> : <span[^>]*><strong[^>]*>OpenAI · gpt-realtime-2<\/strong> · <span data-source="true">choix du compte<\/span>(?! · <span data-cost)/, "no `cost` key on the row → no price");
   assert.match(h, /OpenAI · gpt-realtime-2\.1<\/strong> · <span data-source="true">imposé pour le produit<\/span> · <span data-cost="true">dès ≈ 0,05\s\$US \/ min · audio seul, hors contexte</);
   // costPerMinUsd (0.3 on the first row) is never the label.
   assert.doesNotMatch(h, /0,30|0,3\s/);
   // « Finance » links to the account's Finance page.
-  assert.match(h, /data-prices-note[^>]*>[^<]*<a [^>]*href="\/admin\/users\/u1\/finance"[^>]*>Finance<\/a>\.</);
+  {
+    // An admin response (the sales options carry the `cost` key): the line under the select, « Finance » linked.
+    const b = banner();
+    const priced = renderBanner({ ...b, options: { ...b.options, sales: b.options.sales.map((o) => ({ ...o, cost: null })) } });
+    assert.match(priced, /data-prices-note[^>]*>[^<]*<a [^>]*href="\/admin\/users\/u1\/finance"[^>]*>Finance<\/a>\.</);
+    assert.doesNotMatch(h, /data-prices-note/, "no `cost` key → no line");
+  }
   assert.match(h, /Connecter vos agents<\/span> : l'agent du client répond, aucun moteur imposé\./);
   // The server's ignored flag, in French.
   assert.match(h, /data-ignored[^>]*>Moteur imposé ignoré \(Gemini · modèle par défaut du moteur\) : il ne parle pas hébreu\. Une alerte admin est levée à l'appel\./);
@@ -240,7 +247,7 @@ const renderBanner = (d: EngineLineData, extra: Record<string, unknown> = {}) =>
   assert.deepEqual(salesLanguages(he.engine.products), ["fr", "he"]);
   const w = rowOf(renderBanner(he, { initialSalesChoice: { engine: "openai", model: "gpt-realtime-2.1" } }), `${SALES} : imposé pour ce client`);
   assert.match(w, /data-language-warning[^>]*>Ce moteur ne parle pas : hébreu \(langue inconnue = non prise en charge\)\. Pour ce compte, le moteur imposé sera ignoré et une alerte admin sera levée\./);
-  assert.match(w, /data-cost[^>]*>prix inconnu</, "no server cost on these options → unknown, never 0.30");
+  assert.doesNotMatch(w, /data-cost|prix inconnu|0,30/, "no `cost` key on these options → no price, never 0.30");
   const ok = rowOf(renderBanner(he, { initialSalesChoice: { engine: "openai", model: null } }), `${SALES} : imposé pour ce client`);
   // OpenAI's default (model null: the latest offered model; gpt-realtime-2 is no longer a pin) speaks it.
   assert.doesNotMatch(ok, /data-language-warning/);

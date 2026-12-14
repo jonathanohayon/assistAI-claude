@@ -2229,6 +2229,53 @@ void runSuite(async () => {
     timing("task A review captures");
   }
 
+  // ── issue #670, ONLY with --captures: the vox agent's « Moteur vocal » select, FR × 390 + 1280,
+  // as the TENANT (browser-29, no price, no line) and as an ADMIN viewing the same agent (each option
+  // « name — its per-minute cost » + the line under it), two files with matching names (-tenant / -admin).
+  // The seed has no admin vox account: browser-29's role is set to admin through psql for the admin shot
+  // (a fresh sign-in) and put back to its read value in the finally. The select is shown as a list
+  // (size = its option count): a DOM attribute only, no change event, no save.
+  if (process.env.BROWSER_CAPTURES_DIR) {
+    const email = accountEmail(ACCOUNTS.vox[1]);
+    const shotEngineSelect = async (viewer: "tenant" | "admin", w: Width): Promise<void> => {
+      const { context, page } = await newSession("fr", w);
+      try {
+        await signInVox(page, "fr", ACCOUNTS.vox[1], VOX);
+        await networkQuiet(page, `vox fr ${w} « Mes agents » (#670 ${viewer})`, 500, 20_000);
+        const href = await page.evaluate(() => {
+          const a = [...document.querySelectorAll<HTMLAnchorElement>('a[href*="/compte/agents/"]')].find((e) => /\/compte\/agents\/[^/?#]+$/.test(e.getAttribute("href") ?? "") && !/\/nouveau$/.test(e.getAttribute("href") ?? ""));
+          return a?.getAttribute("href") ?? null;
+        });
+        if (!href) return console.log(`capture missing: vp${w}-fr-vox-engine-select-${viewer}: no agent listed`);
+        await load(page, `${VOX}${href}`, `vox agent page fr ${w} (#670 ${viewer})`);
+        const root = page.locator("[data-vx-engine-select]").first();
+        await root.waitFor({ timeout: 15_000 });
+        await root.locator("select[data-engine-select]").evaluate((el) => {
+          const sel = el as HTMLSelectElement;
+          sel.size = sel.options.length;
+        });
+        await root.scrollIntoViewIfNeeded();
+        await root.screenshot({ path: path.join(process.env.BROWSER_CAPTURES_DIR!, `${process.env.BROWSER_SUITE ?? "public-landing"}-vp${w}-fr-vox-engine-select-${viewer}.png`) });
+      } catch (e) {
+        console.log(`capture missing: vp${w}-fr-vox-engine-select-${viewer}: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+      } finally {
+        await context.close();
+      }
+    };
+    for (const w of [390, 1280] as Width[]) await shotEngineSelect("tenant", w);
+    let role: string | null = null;
+    try {
+      role = psql("select role from users where email = :'email';", { email }).trim();
+      psql("update users set role = 'admin' where email = :'email';", { email });
+      for (const w of [390, 1280] as Width[]) await shotEngineSelect("admin", w);
+    } catch (e) {
+      console.log(`capture missing: vox-engine-select-admin: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+    } finally {
+      if (role !== null) psql("update users set role = :'role' where email = :'email';", { email, role });
+    }
+    timing("#670 vox engine select captures (tenant / admin)");
+  }
+
   // ── (f'') the agent page on the kit (PR 4): ONLY with --captures (never in a ceiling run) ─────
   // fr + en × 390 + 1280: the whole agent page (the seeded mock agent of ACCOUNTS.vox[1]), the « fixe » tag
   // close-up (the holding line's row in view), and the read-only note when this session shows one.

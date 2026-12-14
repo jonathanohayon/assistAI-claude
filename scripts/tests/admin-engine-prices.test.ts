@@ -54,6 +54,12 @@ import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { VoiceBrick } from "../../components/bricks/voice/VoiceBrick";
 import { VoiceAdminFields } from "../../components/bricks/voice/VoiceAdminFields";
+import {
+  RECEPTION_COSTS_URL,
+  RECEPTION_OPTION_MATCH,
+  loadReceptionEngineCosts,
+  receptionEngineCosts,
+} from "../../components/bricks/voice/reception-engine-costs";
 import { hydrateVoice } from "../../components/bricks/voice/voice-ui";
 import { tenantVoiceChoice } from "../../lib/voice/choice";
 import { DEFAULT_VOICE } from "../../lib/voice/contract";
@@ -182,7 +188,6 @@ function labelProblems(
       [FLOOR, E.floor(formatUsdPerMinute(0.048, l))],
       [SMALL_FLOOR, E.floor(formatUsdPerMinute(0.014, l))],
       [null, E.unknown],
-      [undefined, E.unknown],
       [
         { usdPerMinute: Number.NaN, source: "code", kind: "published" },
         E.unknown,
@@ -249,12 +254,40 @@ function labelProblems(
       `${l} RED: costPerMinUsd in a label`,
     );
   }
+  // THE ABSENT / NULL RULE: absent → nothing; null → « prix inconnu ».
+  for (const l of LOCALES) {
+    assert.equal(
+      engineCostLabel(undefined, l),
+      null,
+      `${l}: absent → no label`,
+    );
+    assert.equal(
+      withCostLabel("Grok", undefined, l),
+      "Grok",
+      `${l}: absent → the name alone`,
+    );
+    assert.equal(
+      engineCostLabel(null, l),
+      EXPECTED[l].unknown,
+      `${l}: null → prix inconnu`,
+    );
+  }
+  /** The absent rule's problem: a label shown where the key is absent. */
+  const absentProblem = (shown: string, name: string) =>
+    shown === name
+      ? null
+      : `absent shown as ${JSON.stringify(shown.slice(name.length))}`;
+  assert.equal(absentProblem(withCostLabel("Grok", undefined), "Grok"), null);
+  assert.ok(
+    absentProblem(`Grok — ${EXPECTED.fr.unknown}`, "Grok"),
+    "RED: absent shown as « prix inconnu »",
+  );
   // Formatting: the admin's locale; 0.048 → 0,05; a small floor keeps its figure.
   assert.match(formatUsdPerMinute(0.048, "fr"), /^0,05\s\$US$/);
   assert.match(formatUsdPerMinute(0.014, "fr"), /^0,014\s\$US$/);
   assert.equal(formatUsdPerMinute(0.08, "en"), "$0.08");
   ok(
-    "label per kind × fr/en/he: stored « … · réglé dans la grille de coûts » (wins over a floor), published plain, floor « dès ≈ … · audio seul, hors contexte », null/absent/malformed « prix inconnu »; 6 mutants RED",
+    "label per kind × fr/en/he: stored « … · réglé dans la grille de coûts » (wins over a floor), published plain, floor « dès ≈ … · audio seul, hors contexte », null/malformed « prix inconnu », absent → nothing; 6 mutants RED",
   );
 }
 
@@ -372,6 +405,33 @@ function labelProblems(
   );
 }
 
+// ── 2a. EngineChoiceRow on a response WITHOUT the key: nothing at all ──
+{
+  const bare: EngineOption[] = [
+    { engine: "openai", model: null, honoured: true, languages: ["fr"] },
+    { engine: "xai", model: null, honoured: true, languages: ["fr"] },
+  ];
+  const html = unescape(
+    renderToStaticMarkup(
+      h(EngineChoiceRow, {
+        label: "R",
+        options: bare,
+        choice: { engine: "xai", model: null },
+        onChange() {},
+        warning: null,
+      }),
+    ),
+  );
+  assert.doesNotMatch(
+    html,
+    / — |data-cost|data-prices-note|prix inconnu/,
+    "no key → no price, no line",
+  );
+  ok(
+    "EngineChoiceRow without the `cost` key: no price, no « prix inconnu », no line",
+  );
+}
+
 // ── 2b. The « Moteur vocal » select (VoiceAdminFields): the same formatter ──
 {
   const Intl_ = NextIntlClientProvider as unknown as ComponentType<{
@@ -408,17 +468,16 @@ function labelProblems(
     [...engineSelect(html).matchAll(/<option[^>]*>([^<]*)<\/option>/g)].map(
       (m) => m[1]!,
     );
-  // Today (the endpoint's `cost` pending): every option « name — prix inconnu ».
+  const NAMES = [
+    fr.optionOpenaiDefault!,
+    fr.optionOpenai21!,
+    fr.optionGemini!,
+    fr.optionXai!,
+  ];
+  // No costs (before the fetch answers / a failed fetch): the select renders normally, no price, no line.
   const pending = render({});
-  assert.deepEqual(
-    texts(pending),
-    [
-      fr.optionOpenaiDefault,
-      fr.optionOpenai21,
-      fr.optionGemini,
-      fr.optionXai,
-    ].map((n) => `${n} — ${EXPECTED.fr.unknown}`),
-  );
+  assert.deepEqual(texts(pending), NAMES);
+  assert.doesNotMatch(pending, /data-prices-note|prix inconnu/);
   // With costs: the SAME labels as EngineChoiceRow (one formatter).
   const priced = render({
     engineCosts: {
@@ -469,9 +528,284 @@ function labelProblems(
     "the label copy lives in one module",
   );
   ok(
-    "« Moteur vocal » select: each option « name — cost » through the same formatter (pending source → « prix inconnu »), stored wins; the line + Finance link; the copy in ONE module",
+    "« Moteur vocal » select: each option « name — cost » through the same formatter (no costs → names alone, no line), stored wins; the line + Finance link; the copy in ONE module",
   );
 }
+
+// ── 2c. The reception select's costs: the catalogue response, the mapping, the fetch ──
+const fetchChecks = (async () => {
+  // THE mapping, pinned: the 4 options ↔ the catalogue's reception (engine, model).
+  assert.deepEqual(RECEPTION_OPTION_MATCH, {
+    "openai-default": { engine: "openai", model: null },
+    "openai-2.1": { engine: "openai", model: "gpt-realtime-2.1" },
+    gemini: { engine: "gemini", model: null },
+    xai: { engine: "xai", model: null },
+  });
+  const catalogueBody = (costs: Record<string, unknown>) => ({
+    engineOptions: {
+      reception: {
+        options: [
+          {
+            engine: "openai",
+            model: null,
+            honoured: true,
+            languages: [],
+            ...("o" in costs ? { cost: costs.o } : {}),
+          },
+          {
+            engine: "openai",
+            model: "gpt-realtime-2.1",
+            honoured: true,
+            languages: [],
+            ...("o21" in costs ? { cost: costs.o21 } : {}),
+          },
+          {
+            engine: "gemini",
+            model: null,
+            honoured: true,
+            languages: [],
+            ...("g" in costs ? { cost: costs.g } : {}),
+          },
+          {
+            engine: "xai",
+            model: null,
+            honoured: true,
+            languages: [],
+            ...("x" in costs ? { cost: costs.x } : {}),
+          },
+          {
+            engine: "gemini",
+            model: "gemini-other",
+            honoured: false,
+            languages: [],
+            cost: PUBLISHED,
+          },
+        ],
+      },
+    },
+  });
+  const good = catalogueBody({
+    o: null,
+    o21: FLOOR,
+    g: SMALL_FLOOR,
+    x: PUBLISHED,
+  });
+  const want = {
+    "openai-default": null,
+    "openai-2.1": FLOOR,
+    gemini: SMALL_FLOOR,
+    xai: PUBLISHED,
+  };
+  assert.deepEqual(
+    receptionEngineCosts(good),
+    want,
+    "each option gets its own match's cost",
+  );
+  // Mutant: a mismatched mapping (2.1 read off the default) → RED.
+  const mismatched = {
+    ...want,
+    "openai-2.1": (
+      good.engineOptions.reception.options[0] as { cost?: unknown }
+    ).cost,
+  };
+  assert.notDeepEqual(
+    mismatched,
+    receptionEngineCosts(good),
+    "RED: a mismatch is caught",
+  );
+  assert.deepEqual(
+    receptionEngineCosts(catalogueBody({})),
+    {},
+    "keys absent → no cost keys (no price at all)",
+  );
+  assert.equal(receptionEngineCosts({}), null);
+
+  // The fetch (a fake counting calls): good → the costs; failures → null.
+  let calls = 0;
+  const fake = (make: () => Promise<Response>) =>
+    (async (url: unknown) => {
+      calls++;
+      assert.equal(url, RECEPTION_COSTS_URL);
+      return make();
+    }) as unknown as typeof fetch;
+  assert.deepEqual(
+    await loadReceptionEngineCosts(
+      fake(async () => new Response(JSON.stringify(good), { status: 200 })),
+    ),
+    want,
+  );
+  for (const [what, f] of [
+    [
+      "network",
+      fake(async () => {
+        throw new Error("offline");
+      }),
+    ],
+    ["non-200", fake(async () => new Response("{}", { status: 500 }))],
+    ["403", fake(async () => new Response("{}", { status: 403 }))],
+    ["bad JSON", fake(async () => new Response("not json", { status: 200 }))],
+  ] as const) {
+    assert.equal(
+      await loadReceptionEngineCosts(f),
+      null,
+      `${what} → null (no prices)`,
+    );
+  }
+  assert.equal(calls, 5);
+
+  // An ADMIN with a FAILING fetch: the select works (4 options, selectable), no price, no line.
+  const Intl_ = NextIntlClientProvider as unknown as ComponentType<{
+    locale: string;
+    messages: unknown;
+    timeZone?: string;
+    children?: ReactNode;
+  }>;
+  const renderAdmin = (engineCosts: unknown) =>
+    unescape(
+      renderToStaticMarkup(
+        h(
+          Intl_,
+          { locale: "fr", messages: messagesFor("fr"), timeZone: "UTC" },
+          h(VoiceAdminFields, {
+            value: DEFAULT_VOICE,
+            onPatch() {},
+            primaryLanguage: "fr",
+            ...(engineCosts ? { engineCosts } : {}),
+          }),
+        ),
+      ),
+    );
+  const fr = messagesFor("fr").AdminEngine as Record<string, string>;
+  const selectOf = (html: string) =>
+    html.slice(
+      html.lastIndexOf("<select", html.indexOf('value="openai-default"')),
+      html.indexOf("</select>", html.indexOf('value="openai-default"')),
+    );
+  const failed = renderAdmin(
+    (await loadReceptionEngineCosts(
+      fake(async () => new Response("{}", { status: 500 })),
+    )) ?? undefined,
+  );
+  const failedOpts = [
+    ...selectOf(failed).matchAll(/<option([^>]*)>([^<]*)<\/option>/g),
+  ];
+  assert.deepEqual(
+    failedOpts.map((m) => m[2]),
+    [fr.optionOpenaiDefault, fr.optionOpenai21, fr.optionGemini, fr.optionXai],
+    "failed fetch: the names alone",
+  );
+  assert.ok(
+    failedOpts.every((m) => !/disabled/.test(m[1]!)),
+    "failed fetch: every option selectable",
+  );
+  assert.doesNotMatch(
+    selectOf(failed),
+    / — /,
+    "failed fetch: no price in the select",
+  );
+  assert.doesNotMatch(
+    failed,
+    /prix inconnu|data-prices-note/,
+    "failed fetch: no price, no line",
+  );
+  // Mutant: a failure turned into all-null costs → « prix inconnu » shows → RED.
+  const failureAsNull = renderAdmin({
+    "openai-default": null,
+    "openai-2.1": null,
+    gemini: null,
+    xai: null,
+  });
+  assert.match(
+    failureAsNull,
+    /prix inconnu/,
+    "RED: a failure shown as « prix inconnu » is caught",
+  );
+  // An ADMIN with a good response → the labels.
+  const goodRender = renderAdmin(
+    await loadReceptionEngineCosts(
+      fake(async () => new Response(JSON.stringify(good), { status: 200 })),
+    ),
+  );
+  assert.match(
+    selectOf(goodRender),
+    new RegExp(
+      `${fr.optionXai!.replace(/[()]/g, "\\$&")} — 0,08\\s\\$US / min`,
+    ),
+  );
+  assert.match(
+    selectOf(goodRender),
+    new RegExp(
+      `${fr.optionOpenaiDefault!.replace(/[()]/g, "\\$&")} — prix inconnu`,
+    ),
+  );
+  assert.match(goodRender, /data-prices-note/);
+
+  // A TENANT render makes ZERO requests to the catalogue; the fetch lives only in the admin-only component.
+  const realFetch = globalThis.fetch;
+  let tenantCalls = 0;
+  globalThis.fetch = (async (...args: Parameters<typeof fetch>) => {
+    if (String(args[0]).includes(RECEPTION_COSTS_URL)) tenantCalls++;
+    return new Response("{}", { status: 403 });
+  }) as typeof fetch;
+  try {
+    for (const engine of ["openai", "gemini", "xai"] as const) {
+      renderToStaticMarkup(
+        h(
+          Intl_,
+          { locale: "fr", messages: messagesFor("fr"), timeZone: "UTC" },
+          h(VoiceBrick, {
+            value: hydrateVoice(null),
+            onChange() {},
+            isAdmin: false,
+            choice: tenantVoiceChoice(DEFAULT_VOICE, engine),
+          }),
+        ),
+      );
+    }
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.equal(tenantCalls, 0, "a tenant render requests the catalogue");
+  const strip = (x: string) =>
+    x.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
+  /** Shared-code files that load the costs (empty = the fetch lives only in the admin-only component). */
+  const sharedLoaders = (files: Record<string, string>) =>
+    Object.entries(files)
+      .filter(([, src]) =>
+        /reception-engine-costs|api\/admin\/product-catalogue/.test(strip(src)),
+      )
+      .map(([f]) => f);
+  const SHARED = [
+    "components/bricks/voice/VoiceBrick.tsx",
+    "components/bricks/voice/voice-ui.ts",
+    "app/[locale]/dashboard/config-form.tsx",
+  ];
+  const shared = Object.fromEntries(SHARED.map((f) => [f, read(f)]));
+  assert.deepEqual(
+    sharedLoaders(shared),
+    [],
+    "a shared file loads the catalogue costs",
+  );
+  assert.match(
+    read("components/bricks/voice/VoiceAdminFields.tsx"),
+    /from "\.\/reception-engine-costs"/,
+    "presence: the admin component loads them",
+  );
+  // Mutant: the fetch moved to shared code → RED.
+  assert.deepEqual(
+    sharedLoaders({
+      ...shared,
+      "components/bricks/voice/VoiceBrick.tsx":
+        shared["components/bricks/voice/VoiceBrick.tsx"] +
+        '\nimport { loadReceptionEngineCosts } from "./reception-engine-costs";',
+    }),
+    ["components/bricks/voice/VoiceBrick.tsx"],
+    "RED: the fetch in shared code",
+  );
+  ok(
+    "reception select costs: the 4 matches pinned (mismatch RED); fetch good → labels, failures (network / 500 / 403 / bad JSON) → no price, no line, options selectable (failure as « prix inconnu » RED); a tenant render: 0 catalogue requests, the loader only in VoiceAdminFields (moved to shared code RED)",
+  );
+})();
 
 // ── 3. One source: the dropdown files never compute a price ───────────
 {
@@ -482,6 +816,8 @@ function labelProblems(
     "app/admin/users/[userId]/EngineOverrideLine.tsx",
     "lib/admin-engine-cost.ts",
     "components/bricks/voice/VoiceAdminFields.tsx",
+    "components/bricks/voice/reception-engine-costs.ts",
+    "components/vox/EngineSelect.tsx",
   ];
   const strip = (s: string) =>
     s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
@@ -580,6 +916,75 @@ const PRICE_ON_SCREEN =
       rendered++;
     }
   }
+  // The vox EngineSelect as ADMIN (the admin route's options carry `cost`): the labels, null → « prix inconnu », the line.
+  const voxRender = (choice: typeof MOCK_ENGINE_CHOICE) =>
+    unescape(
+      renderToStaticMarkup(
+        h(
+          VoxIntlProvider,
+          { locale: "fr", messages: voxMessages("fr") },
+          h(EngineSelect, {
+            engineChoice: choice,
+            value: "auto",
+            onChange() {},
+            servedNow: servedNow(MOCK_BY_OPTION, "fr"),
+          }),
+        ),
+      ),
+    );
+  const costs = [PUBLISHED, null, FLOOR, STORED];
+  const adminChoice = {
+    ...MOCK_ENGINE_CHOICE,
+    options: MOCK_ENGINE_CHOICE.options.map((o, i) => ({
+      ...o,
+      cost: costs[i % costs.length],
+    })),
+  };
+  const adminVox = voxRender(adminChoice);
+  const voxOptionTexts = (html: string) =>
+    [...html.matchAll(/<option value="(o[^"]*)"[^>]*>([^<]*)<\/option>/g)].map(
+      (m) => ({ key: m[1]!, text: m[2]! }),
+    );
+  for (const { key, text: t } of voxOptionTexts(adminVox)) {
+    const o = adminChoice.options.find((x) => x.key === key)!;
+    assert.ok(
+      t.endsWith(` — ${engineCostLabel(o.cost, "fr")}`),
+      `admin vox option ${key}: ${t}`,
+    );
+  }
+  assert.ok(
+    voxOptionTexts(adminVox).some((o) => o.text.endsWith(" — prix inconnu")),
+    "admin + null → « prix inconnu »",
+  );
+  assert.match(
+    adminVox,
+    /data-prices-note/,
+    "admin: the line under the select",
+  );
+  // The TENANT render (no key): no price, no « prix inconnu », no line.
+  const tenantVox = voxRender(MOCK_ENGINE_CHOICE);
+  assert.ok(
+    MOCK_ENGINE_CHOICE.options.every((o) => !("cost" in o)),
+    "the tenant mock carries no cost key",
+  );
+  /** The tenant rule's problems (empty = right). */
+  const tenantProblems = (html: string) => [
+    ...(/data-prices-note/.test(html) ? ["a tenant render with a line"] : []),
+    ...(PRICE_ON_SCREEN.test(text(html))
+      ? ["a tenant render with a price"]
+      : []),
+  ];
+  assert.deepEqual(tenantProblems(tenantVox), []);
+  assert.deepEqual(
+    tenantProblems(
+      tenantVox.replace(
+        "</select>",
+        '</select><p class="vx-note" data-prices-note>x</p>',
+      ),
+    ),
+    ["a tenant render with a line"],
+    "RED: a tenant render with a line",
+  );
   // Presence control: every admin label trips the same detector.
   for (const l of LOCALES)
     for (const c of [STORED, PUBLISHED, FLOOR, null])
@@ -593,4 +998,13 @@ const PRICE_ON_SCREEN =
   );
 }
 
-console.log(`admin-engine-prices: all assertions passed (${passed} groups)`);
+fetchChecks.then(
+  () =>
+    console.log(
+      `admin-engine-prices: all assertions passed (${passed} groups)`,
+    ),
+  (e: unknown) => {
+    console.error(e);
+    process.exit(1);
+  },
+);
