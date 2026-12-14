@@ -63,15 +63,23 @@
 //    must show the 20 px shift ("main: Δ N px"; else "the cause is
 //    elsewhere", fail-fast); the branch's read prints "branch: Δ N px".
 //    "timing: tile-open · grid holds still …" = the time of all its checks.
+// 5. --captures ONLY (never in the default run, no extra navigation there):
+//    today's reception voice labels, fr / en / he × 390 / 1280, read-only,
+//    for the VP's review before the named voices reach this site
+//    (receptionVoiceCaptures, at the end of this file).
 import {
   ACCOUNTS,
   BASE,
   ENGINE,
+  accountEmail,
   assert,
   capture,
+  captureForReview as reviewCapture,
+  locale,
   networkQuiet,
   newSession,
   ok,
+  psql,
   runSuite,
   signIn,
   until,
@@ -728,6 +736,12 @@ void runSuite(async () => {
 
   console.log(`timing: tile-open · grid holds still (section 4, all its checks) ${(gridMs / 1000).toFixed(1)}s`);
 
+  // ── 5. --captures only: TODAY's reception voice labels, for review ────
+  if (process.env.BROWSER_CAPTURES_DIR && !WEBKIT) {
+    await receptionVoiceCaptures();
+    timing("tile-open · 5. reception voice captures (--captures only)");
+  }
+
   // The ONE final verdict: every recorded failure, listed.
   failures.throwIfAny();
 });
@@ -855,4 +869,97 @@ function inPlaceProblem(r: OpenRead, want: string): string | null {
   const last = lastTop(r);
   if (!(last >= r.header - 0.5 && last <= r.header + BAND)) return `the heading is not in place (${last}px, header ${r.header}px)`;
   return null;
+}
+
+// ── 5. Reception voice captures (--captures only, never in the default run) ──
+// TODAY's voice labels on the RECEPTION site (« Voix 1 · féminine »: the
+// computed numbers, before the named voices of #665 reach this site), for
+// the VP's review BEFORE the rename. Read-only: page loads and scrolls, no
+// click on a voice, no save. fr / en / he × 390 / 1280, one place each:
+//   home      the public landing's #features mock (VoiceStudio.panel.voiceName)
+//   hero      /<l>/dashboard/reception: the hero's « Voix » meta (hero-section.tsx)
+//   tile      /<l>/dashboard/my-agent: the voice tile's summary (config-form.tsx)
+//   picker    /<l>/dashboard/my-agent?tile=voice: the picker's cards (VoiceBrick.tsx), full page
+//   admin     /admin/users/<id>/my-agent?tile=voice: the admin's view of the same account, full page
+// Accounts: this suite's own first account (no flow here ever saves it), and
+// the seed's admin account (ACCOUNTS.admin) for the admin view, read-only.
+// A failed capture prints « capture missing » and never fails the suite.
+const VOICE_CAPTURE_LOCALES: Locale[] = ["fr", "en", "he"];
+
+async function voiceShot(page: Page, name: string, load: () => Promise<void>, fullPage = false): Promise<void> {
+  try {
+    await load();
+    await reviewCapture(page, name, { fullPage });
+  } catch (e) {
+    console.log(`capture missing: ${name}: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+  }
+}
+
+async function receptionVoiceCaptures(): Promise<void> {
+  const tenant = ACCOUNTS["tile-open"][0];
+  let tenantId = "";
+  try {
+    tenantId = psql("select id from users where email = :'e';", { e: accountEmail(tenant) });
+  } catch (e) {
+    console.log(`capture missing: the admin views: ${accountEmail(tenant)}'s id: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+  }
+  for (const l of VOICE_CAPTURE_LOCALES) {
+    const L = locale(l);
+    for (const w of WIDTHS) {
+      const shot = (place: string) => `vp${w}-${l}-reception-voice-${place}`;
+      // Signed out first: the public landing.
+      const { context, page } = await newSession(l, w);
+      await voiceShot(page, shot("home"), async () => {
+        await page.goto(`${BASE()}/${l}`);
+        const features = page.locator("#features");
+        await features.waitFor();
+        await features.scrollIntoViewIfNeeded();
+        await networkQuiet(page, `${l} ${w} home #features`);
+      });
+      try {
+        await signIn(page, l, tenant);
+      } catch (e) {
+        console.log(`capture missing: ${shot("hero/tile/picker")}: sign-in: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+        await context.close();
+        continue;
+      }
+      await voiceShot(page, shot("hero"), async () => {
+        await page.goto(`${BASE()}/${l}/dashboard/reception`);
+        await networkQuiet(page, `${l} ${w} reception`);
+        const meta = page.getByText(L.DC.heroVoiceLabel, { exact: true }).first();
+        await meta.waitFor();
+        await meta.scrollIntoViewIfNeeded();
+      });
+      await voiceShot(page, shot("tile"), async () => {
+        await myAgentReady(page, l, `${l} ${w} voice captures`);
+        await tile(page, "voice").scrollIntoViewIfNeeded();
+      });
+      await voiceShot(
+        page,
+        shot("picker"),
+        async () => {
+          await page.goto(`${BASE()}/${l}/dashboard/my-agent?tile=voice`);
+          await page.locator('[data-tile-panel="voice"]').waitFor();
+          await networkQuiet(page, `${l} ${w} ?tile=voice`);
+        },
+        true,
+      );
+      await context.close();
+      // The admin's view of the same account (the same form, scoped).
+      if (!tenantId) continue;
+      const admin = await newSession(l, w);
+      await voiceShot(
+        admin.page,
+        shot("admin"),
+        async () => {
+          await signIn(admin.page, l, ACCOUNTS.admin[0]);
+          await admin.page.goto(`${BASE()}/admin/users/${tenantId}/my-agent?tile=voice`);
+          await admin.page.locator('[data-tile-panel="voice"]').waitFor();
+          await networkQuiet(admin.page, `${l} ${w} admin ?tile=voice`);
+        },
+        true,
+      );
+      await admin.context.close();
+    }
+  }
 }
