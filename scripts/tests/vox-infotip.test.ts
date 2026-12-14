@@ -524,6 +524,9 @@ async function main() {
       assert.deepEqual(doc.servers.map((s) => Number(new URL(s.url).port || 443)), [...f.ports], "one server per allowed port");
       assert.equal(doc["x-tamara-user-agent"], f.userAgent, "the User-Agent");
       assert.deepEqual(doc["x-tamara-modes"], [...f.modes], "the modes");
+      // M1 (VP 14/12): the holding line is the voice role's only, and a subset of the modes.
+      assert.deepEqual(doc["x-tamara-hold-modes"], [...f.holdModes], "the holding line's modes");
+      assert.ok(doc["x-tamara-hold-modes"].every((m) => (doc["x-tamara-modes"] as readonly string[]).includes(m)), "the hold modes are modes");
       return doc;
     };
     const today = pin(voxHelpFacts, REQUEST_METHOD);
@@ -539,6 +542,9 @@ async function main() {
     assert.match(res.headers.get("content-type") ?? "", /^application\/json/, "JSON");
     assert.equal(res.headers.get("content-disposition"), `attachment; filename="${HELP_CONTRACT_FILENAME}"`, "downloaded as openapi.json");
     assert.deepEqual(JSON.parse(await res.text()), JSON.parse(JSON.stringify(voxOpenApi())), "the body is the facts' document");
+    // M7 (VP 14/12): the route serves the locale's words: /en's `language` description is the English one.
+    const en = await contractRoute(new Request("http://vox.localhost/en/aide/contrat"), { params: Promise.resolve({ locale: "en" }) });
+    assert.deepEqual(JSON.parse(await en.text()), JSON.parse(JSON.stringify(voxOpenApi(undefined, undefined, "en"))), "/en: the English document");
     const he = await contractRoute(new Request("http://vox.localhost/he/aide/contrat"), { params: Promise.resolve({ locale: "he" }) });
     assert.equal(he.status, 404, "vox has no he → 404");
     setRequestHeaders({ [SITE_HEADER]: "reception" });

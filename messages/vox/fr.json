@@ -513,7 +513,7 @@
         },
         "language": {
           "type": "fr | en | he",
-          "text": "Langue parlée par l'appelant à ce tour."
+          "text": "\"{hebrew}\" si l'appelant parle hébreu, sinon la langue principale du compte."
         },
         "question": {
           "type": "chaîne",

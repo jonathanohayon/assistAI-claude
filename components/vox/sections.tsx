@@ -15,7 +15,7 @@ import { VOX_ANCHORS } from "./anchors";
 import { Band } from "./Band";
 import { Button, TextLink } from "./Button";
 import { CodeBlock } from "./CodeBlock";
-import { VOX_CONTRACT, voxEnginePerAgent, VOX_LIMITS, voxRequestExample, voxResponseExample, voxVerifySnippet } from "./contract-facts";
+import { VOX_CONTRACT, voxEnginePerAgent, voxLanguageFieldText, VOX_LIMITS, voxRequestExample, voxResponseExample, voxVerifySnippet } from "./contract-facts";
 import { FigureCaption } from "./FigureCaption";
 import { VOX_MESSAGES, voxT } from "./i18n";
 import { LimitNote } from "./LimitNote";
@@ -293,7 +293,8 @@ export function ContractSection({ locale, n, tabl, flush = true }: Props & { tab
   const fieldRows = [
     ...VOX_CONTRACT.fields.map((f) => ({
       key: <code>{f}</code>,
-      value: t(`contract.fields.${f}.text` as `contract.fields.${FieldKey}.text`, { turns: VOX_CONTRACT.historyTurns }),
+      // `language`: the ONE text the OpenAPI document also carries (M7, contract-facts.ts).
+      value: f === "language" ? voxLanguageFieldText(locale) : t(`contract.fields.${f}.text` as `contract.fields.${FieldKey}.text`, { turns: VOX_CONTRACT.historyTurns }),
       meta: t(`contract.fields.${f}.type` as `contract.fields.${FieldKey}.type`, { hex: VOX_CONTRACT.callIdHex }),
     })),
     { key: <code>{VOX_CONTRACT.header}</code>, value: t("contract.fields.signature.text"), meta: t("contract.fields.signature.type") },

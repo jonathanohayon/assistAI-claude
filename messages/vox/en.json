@@ -513,7 +513,7 @@
         },
         "language": {
           "type": "fr | en | he",
-          "text": "Language the caller speaks on this turn."
+          "text": "\"{hebrew}\" if the caller speaks Hebrew, otherwise the account's main language."
         },
         "question": {
           "type": "string",
