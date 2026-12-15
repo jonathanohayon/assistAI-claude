@@ -30,6 +30,11 @@ export const FALSE_RETENTION_CLAIMS: readonly RetentionClaim[] = [
   // « only the transcript » claims: the worker's logs may hold more than the transcript
   { id: "seule la transcription", re: /seule la transcription/i },
   { id: "only the transcript", re: /only the transcript/i },
+  // « irreversible fingerprint » claims: our fingerprints are KEYED hashes (an address can be checked against
+  // them with our key), so « irréversible / non réversible / one-way » overstates it (VP 15/12). Scoped to a
+  // fingerprint, so « Cette action est irréversible » (a delete confirmation) is not a claim.
+  { id: "empreinte irréversible", re: /empreinte (?:non[ -]réversible|irréversible)/i },
+  { id: "irreversible fingerprint", re: /(?:irreversible|non-reversible|one-way) fingerprint/i },
   // he: no Hebrew equivalent exists in the copy today (the try card and the mic
   // test are fr/en only); add one here if a he sentence of this kind appears.
 ];

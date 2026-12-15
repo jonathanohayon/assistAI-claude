@@ -600,8 +600,8 @@ async function main() {
   // ── 5. The copy reads the constants ───────────────────────────────────────
   await check("6. the copy: VP's FINAL « what is kept » sentence verbatim with {hours} from the constant; {seconds} from the constant; no typed figure (a typed 60 / 48 is RED)", () => {
     const FINAL = {
-      fr: "Pour appliquer la limite d'essais, nous utilisons une empreinte non réversible de votre adresse de connexion, conservée au plus {hours} heures.",
-      en: "To apply the try limit, we use a one-way fingerprint of your connection address, kept for at most {hours} hours.",
+      fr: "Pour appliquer la limite d'essais, nous utilisons une empreinte de votre adresse de connexion, qui ne permet pas de la relire, conservée au plus {hours} heures.",
+      en: "To apply the try limit, we use a fingerprint of your connection address, which cannot be read back, kept for at most {hours} hours.",
     } as const;
     const RECORD = {
       fr: "Pendant l'essai, votre voix est traitée en direct par nos fournisseurs de voix. Nous gardons la date et la durée de l'essai, au plus {days} jours.",

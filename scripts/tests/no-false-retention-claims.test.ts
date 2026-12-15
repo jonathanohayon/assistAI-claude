@@ -29,7 +29,16 @@ const PRIVACY_TRANSCRIPT_FR =
 const PRIVACY_TRANSCRIPT_EN =
   ": the caller's number, the date, the duration, the transcript of the conversation and its summary, the measured response times. We do not keep the audio recording of calls: only the transcript is kept.";
 
+const PRIVACY_DELETION_FR =
+  "Les données de votre compte et de vos appels sont conservées tant que votre compte existe ; il n'y a pas d'effacement automatique avant cela. Quand vous supprimez votre compte, vos agents, leurs numéros, vos appels, leurs transcriptions et leurs résumés sont supprimés. Trois traces subsistent, sans lien avec votre identité : une empreinte irréversible de votre adresse e-mail (elle ne permet pas de la relire), afin qu'un essai gratuit ne soit accordé qu'une fois par adresse ; le registre technique des numéros de téléphone attribués puis rendus ; des événements techniques détachés de votre compte.";
+const PRIVACY_DELETION_EN =
+  "Your account data and your call data are kept for as long as your account exists; there is no automatic deletion before then. When you delete your account, your agents, their numbers, your calls, their transcripts and their summaries are deleted. Three traces remain, with no link to your identity: an irreversible fingerprint of your e-mail address (it cannot be read back), so that a free trial is granted only once per address; the technical register of the phone numbers assigned and then released; technical events detached from your account.";
+
 const ALLOWED: ReadonlyArray<{ file: string; where: string; reason: string }> = [
+  // pending the vox privacy PR (VP 15/12: « une empreinte de votre adresse e-mail, qui ne permet pas de la relire »): that PR removes this entry
+  { file: "content/vox-legal.ts", where: PRIVACY_DELETION_FR, reason: "vox privacy page, after deletion (fr): « empreinte irréversible »" },
+  // pending the vox privacy PR: that PR removes this entry
+  { file: "content/vox-legal.ts", where: PRIVACY_DELETION_EN, reason: "vox privacy page, after deletion (en twin)" },
   // pending the vox privacy PR (VP 15/12): that PR removes this entry
   { file: "content/vox-legal.ts", where: PRIVACY_TRANSCRIPT_FR, reason: "vox privacy page (fr), pinned by vox-legal.test.ts" },
   // pending the vox privacy PR (VP 15/12): that PR removes this entry
@@ -177,3 +186,17 @@ assert.deepEqual(retentionClaimOffenders("Choisissez la voix de votre agent."), 
   assert.equal(m.length, 1, "mutant: a new claim in a file with an allow-listed key is still RED");
 }
 console.log("✓ mutants: old try-card line (fr, en), « jamais l'adresse » in tip.kept, curly apostrophe, a landing string, an edited privacy sentence, a new key beside an allowed one: RED; harmless « voix »: clean");
+
+// The fingerprint patterns (VP 15/12), each proven on its own, and scoped: an action that « is irreversible » is not a claim.
+for (const [text, id] of [
+  ["nous gardons une empreinte irréversible de votre adresse e-mail", "empreinte irréversible"],
+  ["une empreinte non réversible de votre adresse de connexion", "empreinte irréversible"],
+  ["we keep a one-way fingerprint of your connection address", "irreversible fingerprint"],
+  ["an irreversible fingerprint of your e-mail address", "irreversible fingerprint"],
+] as const) {
+  assert.deepEqual(retentionClaimOffenders(text), [id], `the « ${id} » pattern catches: ${text}`);
+}
+for (const text of ["Supprimer la campagne ? Cette action est irréversible.", "Deleting your account is irreversible.", "une empreinte de votre adresse de connexion, qui ne permet pas de la relire"]) {
+  assert.deepEqual(retentionClaimOffenders(text), [], `not a retention claim: ${text}`);
+}
+console.log("✓ the fingerprint patterns: 4 phrasings caught; « action irréversible » and the approved wording pass");
