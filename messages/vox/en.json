@@ -1338,7 +1338,7 @@
           "rowHint": "With the saved voice and style, without going through the number.",
           "lines": {
             "relay": "Everything you say goes to your agent; Tamara speaks its answer.",
-            "notRecorded": "The test is not recorded and does not appear in your calls.",
+            "record": "We don't keep your voice or your words: they are processed live, including by our voice suppliers, to answer you. We keep the test's date and length: it counts in your call minutes and doesn't appear in your calls.",
             "relayLead": "Tamara answers, and asks your agent when needed."
           },
           "idle": "Test with your microphone",

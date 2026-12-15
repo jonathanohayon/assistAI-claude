@@ -103,20 +103,40 @@ const EXPECT: Record<VoxLocale, Record<string, string[]>> = {
     connectorOff: ["This agent is off: turn it back on in its settings to test it with your microphone."],
   },
 };
+// French typography (U+202F before « : »), as every mic line; line 1's words are the try card's (#690).
+const RECORD_LINE_FR = `Nous ne conservons ni votre voix ni vos mots${N}: ils sont traités en direct, y compris par nos fournisseurs de voix, pour vous répondre. Nous gardons la date et la durée du test${N}: il compte dans vos minutes d'appel et n'apparaît pas dans vos appels.`;
 const LINES: Record<VoxLocale, { stated: string[]; relay: string; relayLead: string }> = {
   fr: {
-    // VP 14/12: ONE limit + cost line under the button; « not recorded » (and the relay line) in the « i ».
-    stated: ["2 minutes maximum, décomptées de vos minutes d'appel.", "Le test n'est pas enregistré et n'apparaît pas dans vos appels."],
+    // VP 14/12: ONE limit + cost line under the button; the record line (#687) and the relay line in the « i ».
+    stated: ["2 minutes maximum, décomptées de vos minutes d'appel.", RECORD_LINE_FR],
     relay: `Chaque phrase que vous dites part vers votre agent${N}; Tamara dit sa réponse.`,
     relayLead: "Tamara répond, et interroge votre agent quand il le faut.",
   },
   en: {
-    stated: ["2 minutes at most, counted in your call minutes.", "The test is not recorded and does not appear in your calls."],
+    stated: ["2 minutes at most, counted in your call minutes.", "We don't keep your voice or your words: they are processed live, including by our voice suppliers, to answer you. We keep the test's date and length: it counts in your call minutes and doesn't appear in your calls."],
     relay: "Everything you say goes to your agent; Tamara speaks its answer.",
     relayLead: "Tamara answers, and asks your agent when needed.",
   },
 };
 const ERRORS = new Set(["refused", "noMicrophone", "connectionLost", "limit"]);
+
+/** #687: the mic test's record line, as stored in messages/vox. */
+const RECORD_LINE: Record<VoxLocale, string> = {
+  fr: RECORD_LINE_FR,
+  en: "We don't keep your voice or your words: they are processed live, including by our voice suppliers, to answer you. We keep the test's date and length: it counts in your call minutes and doesn't appear in your calls.",
+};
+/** The record line's rules: line 1 = the try card's first sentence; never « not recorded »; no figure (unbounded retention). */
+function recordLineOffenders(locale: VoxLocale, line: string): string[] {
+  const out: string[] = [];
+  const tryFirst = VOX_MESSAGES[locale].Vox.tryAgent.voice.tip.record.split(/(?<=\.) /)[0];
+  // The words are compared; the space before « : » is the typography's (the try card's stored text has a plain one).
+  const words = (x: string) => x.replace(/[\u202f ]([;:?!])/g, " $1");
+  if (words(line.split(/(?<=\.) /)[0]) !== words(tryFirst)) out.push(`line 1 is not the try card's: « ${tryFirst} »`);
+  if (/n'est pas enregistr|rien n'est enregistr|not recorded|nothing is recorded/i.test(line)) out.push("says « not recorded »");
+  if (/\d/.test(line)) out.push("a figure (no bound in the code: no retention claim)");
+  if (!(locale === "fr" ? /date et la durée/.test(line) : /date and length/.test(line))) out.push("line 2 does not say the date and length are kept");
+  return out;
+}
 
 /** The error check: exactly one role="alert" line, and it IS the approved sentence. */
 function checkError(html: string, sentence: string) {
@@ -153,13 +173,13 @@ for (const locale of ["fr", "en"] as const) {
   assert.ok(text(view(locale, STATES.idle, "lead")).includes(LINES[locale].relayLead), `${locale}: lead → its own line`);
   assert.ok(!text(view(locale, STATES.idle, "lead")).includes(LINES[locale].relay), `${locale}: lead → not the voice line`);
   // The header's one action is the yellow pill (on the ultramarine header); the « i » beside it holds the relay
-  // and « not recorded » lines; under it, only the hint and the ONE limit + cost line.
+  // and the record lines; under it, only the hint and the ONE limit + cost line.
   for (const [name, st] of Object.entries(STATES)) {
     const html = view(locale, st);
     for (const b of html.match(/<button class="vx-btn[^>]*>|<button type="button" class="vx-btn[^>]*>/g) ?? []) assert.match(b, /vx-btn--signal/, `${locale} ${name}: a yellow pill: ${b}`);
     assert.match(html, /data-infotip="mic"/, `${locale} ${name}: the « i » beside the button`);
     const note = /<div[^>]*data-infotip-note="mic"[\s\S]*?<\/div>/.exec(html)?.[0] ?? "";
-    assert.ok(text(note).includes(LINES[locale].relay) && text(note).includes(LINES[locale].stated[1]), `${locale} ${name}: relay + « not recorded » in the note`);
+    assert.ok(text(note).includes(LINES[locale].relay) && text(note).includes(LINES[locale].stated[1]), `${locale} ${name}: relay + the record line in the note`);
     const under = html.slice(html.indexOf("vx-acct-mic__hint"));
     assert.equal((under.match(/<p /g) ?? []).length, 1, `${locale} ${name}: under the button, the hint + one line only`);
     // VP 14/12: no bars at rest (a frozen tall meter reads as live); bars only while a session is live.
@@ -406,6 +426,24 @@ async function main() {
     m.unmount();
   }
   console.log("✓ hook: idle → asking → connecting → live → ended, each error, auto-end at 2:00, « Terminer », pagehide and unmount disconnect");
+
+  // ── #687: the record line, pinned ─────────────────────────────────────────
+  // Line 1 is the try card's own sentence (Vox.tryAgent.voice.tip.record, #690), verbatim. Line 2 is true for a
+  // mic test: an is_test calls row keeps its date and duration (lib/call-end-body.ts testCallInsertValues), its
+  // minutes count (lib/calls/is-test.ts:10-12) and the calls list excludes it (lib/calls/query.ts:60 REAL_CALL_SQL).
+  // No retention clause: no purge bounds a signed-in account's test rows (kept as long as the account).
+  for (const locale of ["fr", "en"] as const) {
+    const record = VOX_MESSAGES[locale].Vox.account.voiceStyle.mic.lines.record;
+    assert.deepEqual(recordLineOffenders(locale, record), [], `${locale}: the record line`);
+    assert.equal(record, RECORD_LINE[locale], `${locale}: the record line, verbatim`);
+    // Mutants: the old untrue line, « Rien n'est enregistré », a retention figure, line 1 drifted from the try card.
+    const old = locale === "fr" ? "Le test n'est pas enregistré et n'apparaît pas dans vos appels." : "The test is not recorded and does not appear in your calls.";
+    assert.notDeepEqual(recordLineOffenders(locale, old), [], `${locale}: mutant (the old « not recorded » line) RED`);
+    assert.notDeepEqual(recordLineOffenders(locale, record.replace(/\. [^.]*\.$/, locale === "fr" ? ". Rien n'est enregistré." : ". Nothing is recorded.")), [], `${locale}: mutant (« nothing recorded ») RED`);
+    assert.notDeepEqual(recordLineOffenders(locale, record.replace(/\.$/, locale === "fr" ? ", au plus 30 jours." : ", for at most 30 days.")), [], `${locale}: mutant (a typed retention) RED`);
+    assert.notDeepEqual(recordLineOffenders(locale, record.replace(locale === "fr" ? "en direct" : "live", locale === "fr" ? "à la volée" : "on the fly")), [], `${locale}: mutant (line 1 drifted) RED`);
+  }
+  console.log("✓ #687 record line: line 1 = the try card's, line 2 true for a mic test, no retention figure; 4 mutants × 2 locales RED");
 
   // ── 3. Mutants ────────────────────────────────────────────────────────────
   // The permission asked at mount.
