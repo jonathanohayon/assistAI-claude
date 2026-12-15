@@ -435,12 +435,15 @@ async function proveInfoTipPlace(page: Page, what: string, deep = false): Promis
   await close();
   const bad = tipProblems(real.place);
   assert.deepEqual(bad, [], `${what}: the « ${topic} » note is not placed at its button: ${bad.join("; ")}`);
-  await plantRule(page, "planted-main-container", ".vx-app__main{container-type:inline-size !important}");
+  // The plant makes .vx-app__main a containing block for position:fixed descendants (`contain: layout`),
+  // the failure mode this check exists for. (`container-type` alone does NOT: the CSSWG dropped layout
+  // containment from it, and Chromium places the note correctly under it, as measured 15/12.)
+  await plantRule(page, "planted-main-container", ".vx-app__main{contain:layout !important}");
   const off = await open();
   await close();
   await unplant(page, "planted-main-container");
   const offBad = tipProblems(off.place);
-  assert.ok(offBad.length > 0, `presence: with a planted container on .vx-app__main the note must read as misplaced (${JSON.stringify(off)})`);
+  assert.ok(offBad.length > 0, `presence: with a planted « contain: layout » on .vx-app__main the note must read as misplaced (${JSON.stringify(off)})`);
   const pre = deep ? ` (main top ${real.pre!.toFixed(0)} / ${off.pre!.toFixed(0)} px, <= −${MAIN_ABOVE_PX} before each open)` : "";
   ok(`${what}: the « ${topic} » note (keyboard) sits at its « i », ${real.place.side}, start ${real.place.note.x.toFixed(0)} vs button ${real.place.btn.x.toFixed(0)}${pre}; presence: a planted container on the main → ${offBad[0]} → RED`);
 }
