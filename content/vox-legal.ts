@@ -80,8 +80,8 @@ export const VOX_LEGAL_FIELDS: VoxLegalFields = {
     registered: ["publisherName", "publisherStatus", "legalForm", "registrationNumber", "address"],
   },
   privacy: {
-    in_formation: ["publisherName", "publisherStatus", "lastUpdated"],
-    registered: ["publisherName", "publisherStatus", "lastUpdated"],
+    in_formation: ["publisherName", "publisherStatus", "privacyLastUpdated"],
+    registered: ["publisherName", "publisherStatus", "privacyLastUpdated"],
   },
   terms: {
     in_formation: ["lastUpdated", "governingLaw"],
@@ -104,6 +104,7 @@ type Facts = {
   address: string;
   governingLaw: string;
   lastUpdated: string;
+  privacyLastUpdated: string;
 };
 
 const usable = (v: string | null | undefined): v is string => typeof v === "string" && v.trim() !== "" && !/[[\]]/.test(v);
@@ -118,7 +119,7 @@ export function voxLegalDate(iso: string | null, locale: Locale): string | null 
 
 /** One field's value in a locale, or null when unset (null, blank, malformed or carrying a bracket). */
 function fieldValue(config: VoxLegalConfig, field: VoxLegalField, locale: Locale): string | null {
-  if (field === "lastUpdated") return voxLegalDate(config.lastUpdated, locale);
+  if (field === "lastUpdated" || field === "privacyLastUpdated") return voxLegalDate(config[field], locale);
   if (field === "publisherStatus") return config.publisherStatus === "in_formation" || config.publisherStatus === "registered" ? config.publisherStatus : null;
   if (field === "governingLaw") {
     const v = config.governingLaw?.[locale];
@@ -217,7 +218,7 @@ const LEGAL: Record<Locale, (f: Facts) => VoxLegalText> = {
 const PRIVACY: Record<Locale, (f: Facts) => VoxLegalText> = {
   fr: (f) => ({
     sections: [
-      { paragraphs: [`Dernière mise à jour : ${f.lastUpdated}.`] },
+      { paragraphs: [`Dernière mise à jour : ${f.privacyLastUpdated}.`] },
       {
         heading: "Qui traite vos données",
         paragraphs: [
@@ -247,11 +248,11 @@ const PRIVACY: Record<Locale, (f: Facts) => VoxLegalText> = {
           },
           {
             lead: "Les appels",
-            text: " : le numéro de l'appelant, la date, la durée, la transcription de la conversation et son résumé, les temps de réponse mesurés. Nous ne conservons pas l'enregistrement audio des appels : seule la transcription est gardée.",
+            text: " : le numéro de l'appelant, la date, la durée, la transcription de la conversation et son résumé, les temps de réponse mesurés. Nous ne gardons pas d'enregistrement audio des appels. Ces données sont gardées tant que votre compte existe. Un récapitulatif peut vous être envoyé (WhatsApp, e-mail) et une ligne ajoutée à votre Google Sheet si vous l'avez connecté. Après un rendez-vous pris pendant l'appel, une confirmation peut être envoyée à l'appelant par WhatsApp.",
           },
           {
             lead: "L'usage",
-            text: " : les minutes consommées, les événements techniques nécessaires au fonctionnement et à la sécurité (connexions, erreurs).",
+            text: " : les minutes consommées, et les événements techniques nécessaires au fonctionnement et à la sécurité : les horaires et durées des appels, leur coût, une empreinte du numéro de l'appelant et ses quatre derniers chiffres, les connexions et les erreurs.",
           },
         ],
       },
@@ -270,13 +271,13 @@ const PRIVACY: Record<Locale, (f: Facts) => VoxLegalText> = {
       {
         heading: "Qui reçoit les données",
         paragraphs: [
-          "Uniquement les prestataires nécessaires au service, chacun pour sa part : l'hébergeur ; l'opérateur téléphonique qui achemine les appels ; le service qui transporte l'audio en temps réel ; le fournisseur du modèle vocal qui comprend l'appelant et dit la réponse ; le service d'envoi d'e-mails. À ce jour : Railway (hébergement du site, du moteur d'appels et de la base de données, aux Pays-Bas) ; Twilio (numéros et acheminement téléphonique) ; LiveKit (transport de l'audio en temps réel) ; OpenAI, xAI ou Google selon le moteur vocal choisi (l'audio de l'appel pendant qu'il a lieu) ; OpenAI pour rédiger le résumé de chaque appel à partir de sa transcription, quel que soit le moteur ; Resend (e-mails) ; Cloudflare (protection et acheminement du site). Votre propre agent reçoit la question de l'appelant à l'adresse que vous nous avez donnée. Certains de ces prestataires peuvent traiter des données hors de l'Union européenne ; dans ce cas le transfert est encadré par les garanties prévues par la réglementation.",
+          "Les prestataires nécessaires au service, chacun pour sa part : l'hébergeur ; l'opérateur téléphonique qui achemine les appels ; le service qui transporte l'audio en temps réel ; le fournisseur du modèle vocal qui comprend l'appelant et dit la réponse ; le service d'envoi d'e-mails. À ce jour : Railway (hébergement du site, du moteur d'appels et de la base de données, aux Pays-Bas) ; Twilio (numéros, acheminement téléphonique et messages WhatsApp) ; LiveKit (transport de l'audio en temps réel) ; OpenAI, xAI ou Google selon le moteur vocal choisi (l'audio de l'appel pendant qu'il a lieu) ; OpenAI pour rédiger le résumé de chaque appel à partir de sa transcription, quel que soit le moteur ; Resend (e-mails) ; Google (votre Google Sheet, si vous l'avez connecté) ; Cloudflare (protection et acheminement du site). À chaque tour de parole, votre propre agent reçoit, à l'adresse que vous nous avez donnée, la question de l'appelant, ce que l'appelant a dit et les derniers échanges de la conversation. Certains de ces prestataires peuvent traiter des données hors de l'Union européenne ; dans ce cas le transfert est encadré par les garanties prévues par la réglementation.",
         ],
       },
       {
         heading: "Combien de temps",
         paragraphs: [
-          "Les données de votre compte et de vos appels sont conservées tant que votre compte existe ; il n'y a pas d'effacement automatique avant cela. Quand vous supprimez votre compte, vos agents, leurs numéros, vos appels, leurs transcriptions et leurs résumés sont supprimés. Trois traces subsistent, sans lien avec votre identité : une empreinte irréversible de votre adresse e-mail (elle ne permet pas de la relire), afin qu'un essai gratuit ne soit accordé qu'une fois par adresse ; le registre technique des numéros de téléphone attribués puis rendus ; des événements techniques détachés de votre compte.",
+          "Les données de votre compte et de vos appels sont conservées tant que votre compte existe ; il n'y a pas d'effacement automatique avant cela. Quand vous supprimez votre compte, vos agents, leurs numéros, vos appels, leurs transcriptions et leurs résumés sont supprimés. Après la suppression du compte, subsistent : une empreinte de votre adresse e-mail, qui ne permet pas de la relire, afin qu'un essai gratuit ne soit accordé qu'une fois par adresse ; le registre technique des numéros de téléphone attribués puis rendus. Des événements techniques subsistent aussi ; ils peuvent encore contenir le numéro de la ligne, une empreinte du numéro de l'appelant et ses quatre derniers chiffres et, pour un rendez-vous ou une commande, le nom saisi.",
         ],
       },
       {
@@ -295,14 +296,14 @@ const PRIVACY: Record<Locale, (f: Facts) => VoxLegalText> = {
       {
         heading: "Sécurité",
         paragraphs: [
-          "Les échanges sont chiffrés (HTTPS). Chaque requête envoyée à votre agent est signée, pour que vous puissiez vérifier qu'elle vient de nous. Les mots de passe ne sont jamais stockés en clair : ils sont hachés. Les secrets de vos agents sont chiffrés au repos.",
+          "Les échanges sont chiffrés (HTTPS). Chaque requête envoyée à votre agent est signée, pour que vous puissiez vérifier qu'elle vient de nous. Les mots de passe ne sont pas stockés en clair : ils sont hachés. Les secrets de vos agents sont chiffrés au repos.",
         ],
       },
     ],
   }),
   en: (f) => ({
     sections: [
-      { paragraphs: [`Last updated: ${f.lastUpdated}.`] },
+      { paragraphs: [`Last updated: ${f.privacyLastUpdated}.`] },
       {
         heading: "Who processes your data",
         paragraphs: [
@@ -332,11 +333,11 @@ const PRIVACY: Record<Locale, (f: Facts) => VoxLegalText> = {
           },
           {
             lead: "Calls",
-            text: ": the caller's number, the date, the duration, the transcript of the conversation and its summary, the measured response times. We do not keep the audio recording of calls: only the transcript is kept.",
+            text: ": the caller's number, the date, the duration, the transcript of the conversation and its summary, the measured response times. We do not keep audio recordings of calls. This data is kept for as long as your account exists. A recap may be sent to you (WhatsApp, e-mail) and a row added to your Google Sheet if you connected one. After an appointment booked during the call, a confirmation may be sent to the caller on WhatsApp.",
           },
           {
             lead: "Usage",
-            text: ": the minutes used, the technical events needed for operation and security (sign-ins, errors).",
+            text: ": the minutes used, and the technical events needed for operation and security: the times and durations of calls, their cost, a fingerprint of the caller's number and its last four digits, sign-ins and errors.",
           },
         ],
       },
@@ -355,13 +356,13 @@ const PRIVACY: Record<Locale, (f: Facts) => VoxLegalText> = {
       {
         heading: "Who receives the data",
         paragraphs: [
-          "Only the providers the service needs, each for its own part: the host; the telephone operator that routes the calls; the service that carries the audio in real time; the provider of the voice model that understands the caller and says the answer; the e-mail sending service. As of today: Railway (hosting of the website, the call engine and the database, in the Netherlands); Twilio (numbers and telephone routing); LiveKit (real-time audio transport); OpenAI, xAI or Google depending on the voice engine chosen (the call's audio while it takes place); OpenAI to write the summary of each call from its transcript, whatever the engine; Resend (e-mails); Cloudflare (protection and routing of the website). Your own agent receives the caller's question at the address you gave us. Some of these providers may process data outside the European Union; in that case the transfer is governed by the safeguards provided for by the regulations.",
+          "The providers the service needs, each for its own part: the host; the telephone operator that routes the calls; the service that carries the audio in real time; the provider of the voice model that understands the caller and says the answer; the e-mail sending service. As of today: Railway (hosting of the website, the call engine and the database, in the Netherlands); Twilio (numbers, telephone routing and WhatsApp messages); LiveKit (real-time audio transport); OpenAI, xAI or Google depending on the voice engine chosen (the call's audio while it takes place); OpenAI to write the summary of each call from its transcript, whatever the engine; Resend (e-mails); Google (your Google Sheet, if you connected one); Cloudflare (protection and routing of the website). At each turn of the conversation, your own agent receives, at the address you gave us, the caller's question, what the caller said and the last turns of the conversation. Some of these providers may process data outside the European Union; in that case the transfer is governed by the safeguards provided for by the regulations.",
         ],
       },
       {
         heading: "How long",
         paragraphs: [
-          "Your account data and your call data are kept for as long as your account exists; there is no automatic deletion before then. When you delete your account, your agents, their numbers, your calls, their transcripts and their summaries are deleted. Three traces remain, with no link to your identity: an irreversible fingerprint of your e-mail address (it cannot be read back), so that a free trial is granted only once per address; the technical register of the phone numbers assigned and then released; technical events detached from your account.",
+          "Your account data and your call data are kept for as long as your account exists; there is no automatic deletion before then. When you delete your account, your agents, their numbers, your calls, their transcripts and their summaries are deleted. After the account is deleted, these remain: a fingerprint of your e-mail address, which cannot be read back, so that a free trial is granted once per address; the technical register of the phone numbers assigned and then released. Technical events also remain; they may still contain the line's number, a fingerprint of the caller's number and its last four digits and, for an appointment or an order, the name entered.",
         ],
       },
       {
@@ -380,7 +381,7 @@ const PRIVACY: Record<Locale, (f: Facts) => VoxLegalText> = {
       {
         heading: "Security",
         paragraphs: [
-          "Exchanges are encrypted (HTTPS). Every request sent to your agent is signed, so that you can check that it comes from us. Passwords are never stored in plain text: they are hashed. Your agents' secrets are encrypted at rest.",
+          "Exchanges are encrypted (HTTPS). Every request sent to your agent is signed, so that you can check that it comes from us. Passwords are not stored in plain text: they are hashed. Your agents' secrets are encrypted at rest.",
         ],
       },
     ],

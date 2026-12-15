@@ -117,6 +117,7 @@ const MOCK: VoxLegalConfig = {
   address: "1 rue de l'Exemple, 75000 Paris",
   governingLaw: { fr: "au droit exemplien", en: "Examplish law" },
   lastUpdated: "2026-12-10",
+  privacyLastUpdated: "2026-12-11",
 };
 // MOCK_FORMING: the same publisher, status "in_formation": no form, number or address.
 const MOCK_FORMING: VoxLegalConfig = { ...MOCK, publisherStatus: "in_formation", legalForm: null, registrationNumber: null, address: null };
@@ -134,7 +135,7 @@ const needed = (config: VoxLegalConfig, p: Page) => voxLegalFieldsFor(config, p)
 // The rule, re-derived independently: a needed field unset → no text; all set → a text, no bracket.
 const fieldSet = (c: VoxLegalConfig, f: VoxLegalField, l: VoxLocale) => {
   if (f === "publisherStatus") return c.publisherStatus === "in_formation" || c.publisherStatus === "registered";
-  if (f === "lastUpdated") return voxLegalDate(c.lastUpdated, l) !== null;
+  if (f === "lastUpdated" || f === "privacyLastUpdated") return voxLegalDate(c[f], l) !== null;
   const v = f === "governingLaw" ? c.governingLaw?.[l] : c[f];
   return typeof v === "string" && v.trim() !== "" && !/[[\]]/.test(v);
 };
@@ -164,7 +165,7 @@ assert.deepEqual(VOX_LEGAL_FIELDS, {
     in_formation: ["publisherName", "publisherStatus"],
     registered: ["publisherName", "publisherStatus", "legalForm", "registrationNumber", "address"],
   },
-  privacy: { in_formation: ["publisherName", "publisherStatus", "lastUpdated"], registered: ["publisherName", "publisherStatus", "lastUpdated"] },
+  privacy: { in_formation: ["publisherName", "publisherStatus", "privacyLastUpdated"], registered: ["publisherName", "publisherStatus", "privacyLastUpdated"] },
   terms: { in_formation: ["lastUpdated", "governingLaw"], registered: ["lastUpdated", "governingLaw"] },
 });
 assert.ok(FIELDS.every((f) => VOX_LEGAL_PAGES.some((p) => VOX_LEGAL_FIELDS[p].registered.includes(f))), "every config field is used by a page");
@@ -179,6 +180,7 @@ assert.deepEqual(VOX_LEGAL_CONFIG, {
   address: null,
   governingLaw: { fr: "au droit français", en: "French law" },
   lastUpdated: "2026-12-07",
+  privacyLastUpdated: "2026-12-15",
 });
 assert.deepEqual(VOX_LEGAL, voxLegalContent(VOX_LEGAL_CONFIG));
 assert.deepEqual(violations(VOX_LEGAL, VOX_LEGAL_CONFIG), []);
@@ -189,8 +191,8 @@ const REAL_VALUES: Record<Page, Record<VoxLocale, string[]>> = {
     en: [PUBLISHER.en],
   },
   privacy: {
-    fr: ["Dernière mise à jour : 7 décembre 2026.", `${CONTROLLER.fr} Pour toute question ou demande : le lien « Nous écrire » du site.`],
-    en: ["Last updated: 7 December 2026.", `${CONTROLLER.en} For any question or request: the "Write to us" link on the website.`],
+    fr: ["Dernière mise à jour : 15 décembre 2026.", `${CONTROLLER.fr} Pour toute question ou demande : le lien « Nous écrire » du site.`],
+    en: ["Last updated: 15 December 2026.", `${CONTROLLER.en} For any question or request: the "Write to us" link on the website.`],
   },
   terms: {
     fr: ["Dernière mise à jour : 7 décembre 2026.", "Ces conditions sont soumises au droit français, et les litiges relèvent des tribunaux français compétents, sous réserve des règles impératives qui vous protègent."],
@@ -209,7 +211,7 @@ for (const p of VOX_LEGAL_PAGES) {
     assert.ok(!/immatriculée sous le numéro|registered under number|null|undefined/.test(text), `${p} ${l}: no registered-company sentence, no empty value`);
   }
 }
-console.log("  ✓ the real config: every page FR + EN renders its full text, dated 7 December 2026, no placeholder, no bracket");
+console.log("  ✓ the real config: every page FR + EN renders its full text, privacy dated 15 December 2026, terms 7 December 2026, no placeholder, no bracket");
 
 // in_formation vs registered.
 {
@@ -248,7 +250,8 @@ const MOCK_VALUES: Record<Page, Record<VoxLocale, string[]>> = {
     fr: ["Société Exemple SAS", "société par actions simplifiée (exemple)", "1 rue de l'Exemple, 75000 Paris"],
     en: ["Société Exemple SAS", "société par actions simplifiée (exemple)", "1 rue de l'Exemple, 75000 Paris"],
   },
-  privacy: { fr: ["Société Exemple SAS", "10 décembre 2026"], en: ["Société Exemple SAS", "10 December 2026"] },
+  // Each page reads its own date: privacy 11 December (privacyLastUpdated), terms 10 December (lastUpdated).
+  privacy: { fr: ["Société Exemple SAS", "11 décembre 2026"], en: ["Société Exemple SAS", "11 December 2026"] },
   terms: { fr: ["10 décembre 2026", "soumises au droit exemplien"], en: ["10 December 2026", "governed by Examplish law"] },
 };
 const mockContent = voxLegalContent(MOCK);
@@ -313,10 +316,12 @@ for (const base of [MOCK, MOCK_FORMING]) {
     }
   }
 }
-// A malformed date is unset (as is lastUpdated null: every dated page waits); a law set in one locale only → that locale only.
+// A malformed date is unset (a null date: its page waits); each page reads its own date; a law set in one locale only → that locale only.
 for (const d of [null, "10/12/2026", "2026-02-30", "2026-12-1"]) {
   const c = voxLegalContent({ ...VOX_LEGAL_CONFIG, lastUpdated: d });
-  assert.ok(c.terms.fr === null && c.privacy.en === null && c.legal.fr !== null, `date ${JSON.stringify(d)} unset → privacy + terms wait, the legal notice does not`);
+  assert.ok(c.terms.fr === null && c.privacy.en !== null && c.legal.fr !== null, `terms date ${JSON.stringify(d)} unset → the terms wait, privacy and the legal notice do not`);
+  const q = voxLegalContent({ ...VOX_LEGAL_CONFIG, privacyLastUpdated: d });
+  assert.ok(q.privacy.en === null && q.terms.fr !== null && q.legal.fr !== null, `privacy date ${JSON.stringify(d)} unset → privacy waits, the terms and the legal notice do not`);
 }
 {
   const c = voxLegalContent({ ...MOCK, governingLaw: { fr: "au droit exemplien", en: null } });
@@ -355,6 +360,123 @@ console.log("  ✓ one field unset (null / blank / bracket / bad date / bad stat
 }
 console.log("  ✓ « Nous écrire »: the WhatsApp (else the e-mail where allowed) link, plain text while no contact");
 
+// The privacy page's sentences checked against tamaraVlad's vox-call-retention notes (VP 15/12):
+// each new sentence, FR + EN, verbatim, with the sentence it replaced (its mutant: put back → caught).
+type Revised = { what: string; fr: string; en: string; oldFr: string; oldEn: string };
+const PRIVACY_REVISED: Revised[] = [
+  {
+    what: "calls: no audio, kept until the account is deleted, the recap, the Sheet row, the confirmation",
+    fr: "Nous ne gardons pas d'enregistrement audio des appels. Ces données sont gardées tant que votre compte existe. Un récapitulatif peut vous être envoyé (WhatsApp, e-mail) et une ligne ajoutée à votre Google Sheet si vous l'avez connecté. Après un rendez-vous pris pendant l'appel, une confirmation peut être envoyée à l'appelant par WhatsApp.",
+    en: "We do not keep audio recordings of calls. This data is kept for as long as your account exists. A recap may be sent to you (WhatsApp, e-mail) and a row added to your Google Sheet if you connected one. After an appointment booked during the call, a confirmation may be sent to the caller on WhatsApp.",
+    oldFr: "Nous ne conservons pas l'enregistrement audio des appels : seule la transcription est gardée.",
+    oldEn: "We do not keep the audio recording of calls: only the transcript is kept.",
+  },
+  {
+    what: "usage: what events hold",
+    fr: " : les minutes consommées, et les événements techniques nécessaires au fonctionnement et à la sécurité : les horaires et durées des appels, leur coût, une empreinte du numéro de l'appelant et ses quatre derniers chiffres, les connexions et les erreurs.",
+    en: ": the minutes used, and the technical events needed for operation and security: the times and durations of calls, their cost, a fingerprint of the caller's number and its last four digits, sign-ins and errors.",
+    oldFr: " : les minutes consommées, les événements techniques nécessaires au fonctionnement et à la sécurité (connexions, erreurs).",
+    oldEn: ": the minutes used, the technical events needed for operation and security (sign-ins, errors).",
+  },
+  {
+    what: "providers: the list's lead",
+    fr: "Les prestataires nécessaires au service, chacun pour sa part :",
+    en: "The providers the service needs, each for its own part:",
+    oldFr: "Uniquement les prestataires nécessaires au service, chacun pour sa part :",
+    oldEn: "Only the providers the service needs, each for its own part:",
+  },
+  {
+    what: "providers: Twilio carries the WhatsApp messages",
+    fr: "Twilio (numéros, acheminement téléphonique et messages WhatsApp)",
+    en: "Twilio (numbers, telephone routing and WhatsApp messages)",
+    oldFr: "Twilio (numéros et acheminement téléphonique)",
+    oldEn: "Twilio (numbers and telephone routing)",
+  },
+  {
+    what: "providers: Google for the Sheet",
+    fr: "Resend (e-mails) ; Google (votre Google Sheet, si vous l'avez connecté) ; Cloudflare",
+    en: "Resend (e-mails); Google (your Google Sheet, if you connected one); Cloudflare",
+    oldFr: "Resend (e-mails) ; Cloudflare",
+    oldEn: "Resend (e-mails); Cloudflare",
+  },
+  {
+    what: "what the customer's agent receives each turn",
+    fr: "À chaque tour de parole, votre propre agent reçoit, à l'adresse que vous nous avez donnée, la question de l'appelant, ce que l'appelant a dit et les derniers échanges de la conversation.",
+    en: "At each turn of the conversation, your own agent receives, at the address you gave us, the caller's question, what the caller said and the last turns of the conversation.",
+    oldFr: "Votre propre agent reçoit la question de l'appelant à l'adresse que vous nous avez donnée.",
+    oldEn: "Your own agent receives the caller's question at the address you gave us.",
+  },
+  {
+    what: "after deletion: the two traces, then the events",
+    fr: "Après la suppression du compte, subsistent : une empreinte de votre adresse e-mail, qui ne permet pas de la relire, afin qu'un essai gratuit ne soit accordé qu'une fois par adresse ; le registre technique des numéros de téléphone attribués puis rendus. Des événements techniques subsistent aussi ; ils peuvent encore contenir le numéro de la ligne, une empreinte du numéro de l'appelant et ses quatre derniers chiffres et, pour un rendez-vous ou une commande, le nom saisi.",
+    en: "After the account is deleted, these remain: a fingerprint of your e-mail address, which cannot be read back, so that a free trial is granted once per address; the technical register of the phone numbers assigned and then released. Technical events also remain; they may still contain the line's number, a fingerprint of the caller's number and its last four digits and, for an appointment or an order, the name entered.",
+    oldFr: "Trois traces subsistent, sans lien avec votre identité : une empreinte irréversible de votre adresse e-mail (elle ne permet pas de la relire), afin qu'un essai gratuit ne soit accordé qu'une fois par adresse ; le registre technique des numéros de téléphone attribués puis rendus ; des événements techniques détachés de votre compte.",
+    oldEn: "Three traces remain, with no link to your identity: an irreversible fingerprint of your e-mail address (it cannot be read back), so that a free trial is granted only once per address; the technical register of the phone numbers assigned and then released; technical events detached from your account.",
+  },
+  {
+    what: "security: passwords",
+    fr: "Les mots de passe ne sont pas stockés en clair : ils sont hachés.",
+    en: "Passwords are not stored in plain text: they are hashed.",
+    oldFr: "Les mots de passe ne sont jamais stockés en clair : ils sont hachés.",
+    oldEn: "Passwords are never stored in plain text: they are hashed.",
+  },
+];
+// The wordings this replaced on 15/12 before VP's edits (the double list in the calls item, the counted
+// traces, « irréversible »): each put back → caught too.
+const PRIVACY_SUPERSEDED: { what: string; locale: VoxLocale; now: string; then: string }[] = [
+  { what: PRIVACY_REVISED[0].what, locale: "fr", now: "Ces données sont gardées tant que votre compte existe.", then: "Pour chaque appel, nous gardons sa transcription écrite, son résumé, le numéro de l'appelant, sa date et sa durée, tant que votre compte existe." },
+  { what: PRIVACY_REVISED[0].what, locale: "en", now: "This data is kept for as long as your account exists.", then: "For each call, we keep its written transcript, its summary, the caller's number, its date and its duration, for as long as your account exists." },
+  { what: PRIVACY_REVISED[6].what, locale: "fr", now: PRIVACY_REVISED[6].fr, then: "Deux traces subsistent : une empreinte irréversible de votre adresse e-mail (elle ne permet pas de la relire), afin qu'un essai gratuit ne soit accordé qu'une fois par adresse ; le registre technique des numéros de téléphone attribués puis rendus. Après la suppression du compte, des événements techniques subsistent ; ils peuvent encore contenir le numéro de la ligne, une empreinte du numéro de l'appelant et, pour un rendez-vous ou une commande, le nom saisi." },
+  { what: PRIVACY_REVISED[6].what, locale: "en", now: PRIVACY_REVISED[6].en, then: "Two traces remain: an irreversible fingerprint of your e-mail address (it cannot be read back), so that a free trial is granted once per address; the technical register of the phone numbers assigned and then released. After the account is deleted, technical events remain; they may still contain the line's number, a fingerprint of the caller's number and, for an appointment or an order, the name entered." },
+];
+const PRIVACY_RETENTION = { fr: PRIVACY_REVISED[0].fr, en: PRIVACY_REVISED[0].en };
+// Claims the page may not make (false today, or absolute): FR phrases, EN phrases; EN "only" is
+// banned as a claim, not in "only if".
+const BANNED_FR = ["seule la transcription", "sans lien avec votre identité", "détachés de votre compte", "ni vos mots", "jamais", "seulement", "uniquement"];
+const BANNED_EN: [string, RegExp][] = [
+  ["only the transcript", /only the transcript/i],
+  ["with no link to your identity", /with no link to your identity/i],
+  ["detached from your account", /detached from your account/i],
+  ["never", /\bnever\b/i],
+  ["only", /\bonly\b(?! if\b)/i],
+];
+const privacyProblems = (fr: string, en: string): string[] => {
+  const out: string[] = [];
+  for (const r of PRIVACY_REVISED) {
+    if (!fr.includes(r.fr)) out.push(`fr: ${r.what}: missing`);
+    if (!en.includes(r.en)) out.push(`en: ${r.what}: missing`);
+  }
+  for (const b of BANNED_FR) if (fr.toLowerCase().includes(b)) out.push(`fr claim: « ${b} »`);
+  for (const [name, re] of BANNED_EN) if (re.test(en)) out.push(`en claim: "${name}"`);
+  return out;
+};
+{
+  const fr = voxLegalStrings(VOX_LEGAL.privacy.fr!).join("\n");
+  const en = voxLegalStrings(VOX_LEGAL.privacy.en!).join("\n");
+  assert.deepEqual(privacyProblems(fr, en), [], "the privacy page states every revised sentence and none of the banned claims");
+  // Mutants: each old sentence back (FR and EN alone) → caught.
+  for (const r of PRIVACY_REVISED) {
+    assert.ok(privacyProblems(fr.replace(r.fr, r.oldFr), en).includes(`fr: ${r.what}: missing`), `fr mutant caught: ${r.what}`);
+    assert.ok(privacyProblems(fr, en.replace(r.en, r.oldEn)).includes(`en: ${r.what}: missing`), `en mutant caught: ${r.what}`);
+  }
+  for (const m of PRIVACY_SUPERSEDED) {
+    const got = m.locale === "fr" ? privacyProblems(fr.replace(m.now, m.then), en) : privacyProblems(fr, en.replace(m.now, m.then));
+    assert.ok(got.includes(`${m.locale}: ${m.what}: missing`), `${m.locale} superseded wording caught: ${m.then.slice(0, 40)}`);
+  }
+  // The old retention sentence back is ALSO caught as a claim, in both locales.
+  const r0 = PRIVACY_REVISED[0];
+  assert.ok(privacyProblems(fr.replace(r0.fr, r0.oldFr), en.replace(r0.en, r0.oldEn)).includes("fr claim: « seule la transcription »"));
+  assert.ok(privacyProblems(fr.replace(r0.fr, r0.oldFr), en.replace(r0.en, r0.oldEn)).includes('en claim: "only the transcript"'));
+  // Presence control: each banned phrase, appended alone to the real page, is caught on its own; "only if" is not a claim.
+  for (const b of BANNED_FR) assert.deepEqual(privacyProblems(`${fr}\n${b}`, en), [`fr claim: « ${b} »`], `the check sees « ${b} »`);
+  for (const [name] of BANNED_EN) {
+    const got = privacyProblems(fr, `${en}\n${name}`);
+    assert.ok(got.includes(`en claim: "${name}"`), `the check sees "${name}"`);
+  }
+  assert.deepEqual(privacyProblems(fr, `${en}\nonly if you connected one`), [], '"only if" is not a claim');
+}
+console.log("  ✓ privacy: every revised sentence (VP 15/12) FR + EN, none of the banned claims; each old sentence back is caught");
+
 // The FR text is the VP's draft, verbatim (a few exact sentences per page, on the real config).
 const frText = (p: Page) => voxLegalStrings(VOX_LEGAL[p].fr!).join("\n");
 const PINNED: Record<Page, string[]> = {
@@ -366,11 +488,11 @@ const PINNED: Record<Page, string[]> = {
   ],
   privacy: [
     `${CONTROLLER.fr} Pour toute question ou demande : le lien « Nous écrire » du site.`,
-    "Les mots de passe ne sont jamais stockés en clair : ils sont hachés. Les secrets de vos agents sont chiffrés au repos.",
+    "Les mots de passe ne sont pas stockés en clair : ils sont hachés. Les secrets de vos agents sont chiffrés au repos.",
     "À ce jour : Railway (hébergement du site, du moteur d'appels et de la base de données, aux Pays-Bas) ;",
-    "Nous ne conservons pas l'enregistrement audio des appels : seule la transcription est gardée.",
+    PRIVACY_RETENTION.fr,
     "Il n'utilise ni cookie publicitaire ni outil de mesure d'audience tiers.",
-    "Dernière mise à jour : 7 décembre 2026.",
+    "Dernière mise à jour : 15 décembre 2026.",
   ],
   // § 3 / § 4's sentences carry the price source's figures: pinned below, on a mock catalogue.
   terms: [

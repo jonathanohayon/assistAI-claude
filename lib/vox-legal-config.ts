@@ -35,8 +35,10 @@ export type VoxLegalConfig = {
    * fr « Ces conditions sont soumises {fr}, … », en "These terms are governed by {en}, …".
    */
   governingLaw: { fr: string | null; en: string | null } | null;
-  /** The texts' "last updated" date, YYYY-MM-DD (set by the VP on the release day). */
+  /** The terms' "last updated" date, YYYY-MM-DD (set by the VP on the release day). */
   lastUpdated: string | null;
+  /** The privacy page's own "last updated" date, YYYY-MM-DD (split from the terms' date, VP 15/12). */
+  privacyLastUpdated: string | null;
 };
 
 export const VOX_LEGAL_CONFIG: VoxLegalConfig = {
@@ -47,4 +49,5 @@ export const VOX_LEGAL_CONFIG: VoxLegalConfig = {
   address: null,
   governingLaw: { fr: "au droit français", en: "French law" },
   lastUpdated: "2026-12-07",
+  privacyLastUpdated: "2026-12-15",
 };

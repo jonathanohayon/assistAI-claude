@@ -24,25 +24,7 @@ type Offender = CopyString & { claims: string[] };
  * PR already removes. Each entry must still match (a stale entry is RED), so the
  * list shrinks as the copy is fixed.
  */
-const PRIVACY_TRANSCRIPT_FR =
-  " : le numéro de l'appelant, la date, la durée, la transcription de la conversation et son résumé, les temps de réponse mesurés. Nous ne conservons pas l'enregistrement audio des appels : seule la transcription est gardée.";
-const PRIVACY_TRANSCRIPT_EN =
-  ": the caller's number, the date, the duration, the transcript of the conversation and its summary, the measured response times. We do not keep the audio recording of calls: only the transcript is kept.";
-
-const PRIVACY_DELETION_FR =
-  "Les données de votre compte et de vos appels sont conservées tant que votre compte existe ; il n'y a pas d'effacement automatique avant cela. Quand vous supprimez votre compte, vos agents, leurs numéros, vos appels, leurs transcriptions et leurs résumés sont supprimés. Trois traces subsistent, sans lien avec votre identité : une empreinte irréversible de votre adresse e-mail (elle ne permet pas de la relire), afin qu'un essai gratuit ne soit accordé qu'une fois par adresse ; le registre technique des numéros de téléphone attribués puis rendus ; des événements techniques détachés de votre compte.";
-const PRIVACY_DELETION_EN =
-  "Your account data and your call data are kept for as long as your account exists; there is no automatic deletion before then. When you delete your account, your agents, their numbers, your calls, their transcripts and their summaries are deleted. Three traces remain, with no link to your identity: an irreversible fingerprint of your e-mail address (it cannot be read back), so that a free trial is granted only once per address; the technical register of the phone numbers assigned and then released; technical events detached from your account.";
-
 const ALLOWED: ReadonlyArray<{ file: string; where: string; reason: string }> = [
-  // pending the vox privacy PR (VP 15/12: « une empreinte de votre adresse e-mail, qui ne permet pas de la relire »): that PR removes this entry
-  { file: "content/vox-legal.ts", where: PRIVACY_DELETION_FR, reason: "vox privacy page, after deletion (fr): « empreinte irréversible »" },
-  // pending the vox privacy PR: that PR removes this entry
-  { file: "content/vox-legal.ts", where: PRIVACY_DELETION_EN, reason: "vox privacy page, after deletion (en twin)" },
-  // pending the vox privacy PR (VP 15/12): that PR removes this entry
-  { file: "content/vox-legal.ts", where: PRIVACY_TRANSCRIPT_FR, reason: "vox privacy page (fr), pinned by vox-legal.test.ts" },
-  // pending the vox privacy PR (VP 15/12): that PR removes this entry
-  { file: "content/vox-legal.ts", where: PRIVACY_TRANSCRIPT_EN, reason: "vox privacy page (en twin of the same sentence)" },
   {
     file: "messages/fr.json",
     where: "DashboardNav.previewNote",
@@ -172,9 +154,9 @@ assert.deepEqual(retentionClaimOffenders("jamais l’adresse elle-même"), ["jam
   assert.equal(m.length, 1, "mutant: « Rien n'est enregistré » in a landing string is RED");
   assert.equal(m[0].file, "lib/marketing/landings/sales.ts");
 }
-// « seule la transcription » in a new privacy sentence (not the allow-listed one): RED.
+// « seule la transcription » put back into the privacy page's calls paragraph (#705's text): RED.
 {
-  const m = offenders(collect((f, raw) => (f === "content/vox-legal.ts" ? raw.replace("seule la transcription est gardée.\",", "seule la transcription est gardée. Seule la transcription reste.\",") : raw)));
+  const m = offenders(collect((f, raw) => (f === "content/vox-legal.ts" ? raw.replace("Nous ne gardons pas d'enregistrement audio des appels.", "Nous ne gardons pas d'enregistrement audio des appels : seule la transcription est gardée.") : raw)));
   assert.deepEqual(m.map((o) => [o.file, o.claims]), [["content/vox-legal.ts", ["seule la transcription"]]], "mutant: an edited privacy sentence leaves the allow-list and is RED");
 }
 // A harmless sentence with « voix »: not flagged.
