@@ -14,7 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import tls from "node:tls";
 
-import { appOrigin, contextTlsOptions, nextStartArgs } from "../lib/browser-origin.mjs";
+import { INTERNAL_HOST, appOrigin, contextTlsOptions, nextStartArgs } from "../lib/browser-origin.mjs";
 import { forwardedHeaders, freePort, generateLocalCert, httpsStatus, startTlsFront, TLS_HOSTS } from "../lib/browser-tls.mjs";
 
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -29,7 +29,14 @@ async function main() {
   assert.ok(!chromiumUnchanged((e, p) => `https://localhost:${p}`, nextStartArgs), "mutant: a chromium https origin is RED");
   assert.ok(!chromiumUnchanged(appOrigin, (e, p) => ["start", "-p", String(p), "-H", "127.0.0.1"]), "mutant: changed chromium next start args are RED");
   assert.equal(appOrigin("webkit", 45989), "https://localhost:45989");
-  assert.deepEqual(nextStartArgs("webkit", 45989, 51234), ["start", "-p", "51234", "-H", "127.0.0.1"]);
+  assert.deepEqual(nextStartArgs("webkit", 45989, 51234), ["start", "-p", "51234", "-H", "localhost"]);
+  // The internal host is ONE name for next start's -H, the TLS front's target and the readiness probe:
+  // Next keeps proxy.ts's vox rewrite internal only when its own origin's hostname matches request.url's
+  // (« localhost »); -H 127.0.0.1 made vox answer 500 on WebKit (15/12). Never 0.0.0.0 (loopback only).
+  assert.equal(INTERNAL_HOST, "localhost", "the internal host is localhost");
+  assert.ok(!["0.0.0.0", "::", ""].includes(nextStartArgs("webkit", 45989, 51234)[4]), "next start never binds every interface");
+  const runnerSrc = read("scripts/run-browser-suites.mjs");
+  assert.ok(/targetHost:\s*INTERNAL_HOST/.test(runnerSrc) &&/http:\/\/\$\{INTERNAL_HOST\}:\$\{httpsRun\.internalPort\}/.test(runnerSrc), "the front and the readiness probe reach next start by INTERNAL_HOST");
   assert.throws(() => nextStartArgs("webkit", 45989, 0), /internal port/);
   // The vox origin the suites derive from BASE (93: new URL(BASE()); hostname = vox.localhost) keeps the scheme.
   const vox = (base: string) => {

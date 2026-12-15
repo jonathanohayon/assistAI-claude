@@ -28,10 +28,18 @@ export function appOrigin(engine, port) {
  * --experimental-https flags are `next dev` only, node_modules/next/dist/docs/
  * 01-app/03-api-reference/06-cli/next.md).
  */
+/** The name next start binds and the TLS front / readiness probe reach, for the WebKit pass. */
+export const INTERNAL_HOST = "localhost";
+
 export function nextStartArgs(engine, port, internalPort) {
   if (!usesLocalHttps(engine)) return ["start", "-p", String(port)];
   if (!Number.isInteger(internalPort) || internalPort <= 0) throw new Error("the WebKit run needs an internal port for next start");
-  return ["start", "-p", String(internalPort), "-H", "127.0.0.1"];
+  // -H localhost, NOT 127.0.0.1: Next builds its own origin from -H (resolve-routes.ts: `${protocol}://${hostname}:${port}`)
+  // and keeps a middleware rewrite INTERNAL only when the target shares it. proxy.ts rewrites the vox host to
+  // /vox-site from request.url (hostname « localhost »); with -H 127.0.0.1 the two differed, Next proxied the
+  // rewrite to https://localhost:<internal> over the network and vox answered 500 (proven 15/12). localhost
+  // still binds loopback only (never 0.0.0.0); the front and the readiness probe reach it by the same name.
+  return ["start", "-p", String(internalPort), "-H", INTERNAL_HOST];
 }
 
 /**
