@@ -238,12 +238,20 @@ assert.deepEqual(readdirSync(at("messages/vox/calls")).sort(), ["en.json", "fr.j
 assert.deepEqual(flatKeys(VOX_MESSAGES.en).sort(), flatKeys(VOX_MESSAGES.fr).sort(), "fr/en key parity");
 for (const l of VOX_LOCALES) for (const v of flatValues(VOX_MESSAGES[l])) assert.ok(v.trim().length > 0, `${l}: empty string`);
 // Launch gate: the only durations are the contract's limits; no superlative.
+const SUPERLATIVE = /meilleur|le plus|la plus|révolution|ultra|incroyable|parfait|\bbest\b|fastest|(?<!\bat )most |revolution|seamless|cutting-edge|world-class|unmatched/i;
+assert.match("The most reliable agent", SUPERLATIVE, "mutant: « the most … » is still caught");
+assert.match("Our most natural voice", SUPERLATIVE, "mutant: « our most … » is still caught");
+assert.doesNotMatch("for at most 48 hours", SUPERLATIVE, "« at most » is a bound");
+// VP 15/12 (accepted): both sides on the REAL copy: VP's « what is kept » sentence passes, « the most … » is caught.
+assert.doesNotMatch(VOX_MESSAGES.en.Vox.tryAgent.voice.tip.kept, SUPERLATIVE, "the real « for at most {hours} hours » passes");
+assert.match(VOX_MESSAGES.en.Vox.tryAgent.voice.tip.kept.replace("for at most", "with the most secure"), SUPERLATIVE, "mutant on the real sentence: « the most … » is caught");
 for (const l of VOX_LOCALES) {
   const all = flatValues(VOX_MESSAGES[l]).join("\n");
   const secs = [...all.matchAll(/\d+(?:[.,]\d+)?\s?s\b/g)].map((m) => m[0].replace(/\s/g, " "));
   assert.deepEqual([...new Set(secs)].sort(), l === "fr" ? ["1,5 s", "2 s", "2,5 s"] : ["1.5 s", "2 s", "2.5 s"], `${l}: limits only`);
   assert.doesNotMatch(all, /\b(ms|millisecond)/i);
-  assert.doesNotMatch(all, /meilleur|le plus|la plus|révolution|ultra|incroyable|parfait|\bbest\b|fastest|most |revolution|seamless|cutting-edge|world-class|unmatched/i, `${l}: no superlative`);
+  // « at most » is a bound, not a superlative (the limits: "{seconds} s at most", VP's "for at most {hours} hours", #669).
+  assert.doesNotMatch(all, SUPERLATIVE, `${l}: no superlative`);
   // The header and footer never name the other two sites (plan rule).
   assert.doesNotMatch(JSON.stringify(VOX_MESSAGES[l].Vox.shell), /aitamara|leads|réception|reception|centre d'appels|call cent/i);
 }

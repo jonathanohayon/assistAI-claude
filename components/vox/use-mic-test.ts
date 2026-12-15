@@ -35,6 +35,8 @@ export type UseMicTest = {
   state: MicState;
   start: () => Promise<void>;
   stop: () => void;
+  /** Back to idle from ended / error (the machine's own "reset"); nothing else. */
+  reset: () => void;
   /** Why the last session could not START (the machine reads it as a lost
    *  connection; the screen words it apart): null otherwise. */
   startFailure: MicStartFailure | null;
@@ -43,16 +45,34 @@ export type UseMicTest = {
 /** A start the server or the room refused (the 429 has its own state). */
 export type MicStartFailure = "connector_off" | "start_failed";
 
+/**
+ * The event a dropped session feeds the machine. Without a tolerance it is the
+ * plain "disconnected" (the machine: before the limit = connection_lost). With
+ * one (the voice try, #669: the worker stops the session at ITS clock, which
+ * starts before ours), a drop at or after (limit − tolerance) on OUR countdown
+ * is the normal end: the event is moved to the limit, so the machine reads
+ * "ended (time_limit)" with the timer snapped to the limit.
+ */
+export function toleratedDisconnect(state: MicState, now: number, toleranceMs = 0): MicEvent {
+  if (toleranceMs > 0 && state.phase === "live" && Number.isFinite(now) && now - state.startedAt >= state.limitMs - toleranceMs) {
+    return { type: "disconnected", now: Math.max(now, state.startedAt + state.limitMs) };
+  }
+  return { type: "disconnected", now };
+}
+
 export function useMicTest<P>({
   transport,
   profile,
   limitMs,
   clock = BROWSER_MIC_CLOCK,
+  endToleranceMs = 0,
 }: {
   transport: MicTransport<P>;
   profile: P;
   limitMs?: number;
   clock?: MicClock;
+  /** A drop this close to the limit (ms) is the normal end (toleratedDisconnect). Default 0: none. */
+  endToleranceMs?: number;
 }): UseMicTest {
   const [state, setState] = useState<MicState>(() => createMicState(limitMs));
   const [startFailure, setStartFailure] = useState<MicStartFailure | null>(null);
@@ -105,7 +125,7 @@ export function useMicTest<P>({
         dropped: () => {
           if (!alive()) return;
           session.current = null;
-          dispatch({ type: "disconnected", now: clockRef.current.now() });
+          dispatch(toleratedDisconnect(current.current, clockRef.current.now(), endToleranceMs));
         },
       });
     } catch (e) {
@@ -159,5 +179,7 @@ export function useMicTest<P>({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount / unmount only
   }, []);
 
-  return { state, start, stop, startFailure };
+  const reset = () => dispatch({ type: "reset" });
+
+  return { state, start, stop, reset, startFailure };
 }

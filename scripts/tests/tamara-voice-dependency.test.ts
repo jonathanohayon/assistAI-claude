@@ -135,18 +135,24 @@ const ALLOWED_IMPORTERS: Record<string, string[]> = {
   // B4: the vox test microphone, the mic state machine (ui-core only; client components, see CLIENT_IMPORTERS).
   "components/vox/MicTest.tsx": ["tamara-voice/ui-core"],
   "components/vox/use-mic-test.ts": ["tamara-voice/ui-core"],
+  // #669: the home try card's voice row, the same machine (ui-core only; client files, see CLIENT_IMPORTERS).
+  "components/vox/VoiceTry.tsx": ["tamara-voice/ui-core"],
+  "components/vox/voice-try.ts": ["tamara-voice/ui-core"],
   // The « Voix et style » block's draft (browser code): the supplier-free slider entry (0.4.2) only.
   "components/vox/voice-style-draft.ts": ["tamara-voice/ui-core/scale"],
 };
 
 // The ONLY browser-side files allowed to import tamara-voice, BY EXACT PATH,
-// each with its ONE entry BY NAME: the mic test (B4) "tamara-voice/ui-core";
+// each with its ONE entry BY NAME: the mic test (B4) and the home's voice try
+// (#669) "tamara-voice/ui-core";
 // the « Voix et style » draft "tamara-voice/ui-core/scale" (0.4.2's
 // supplier-free slider rule). A listed file is checked as a client file even
 // without "use client" (the draft is a plain module the block imports).
 const CLIENT_ENTRIES: Record<string, string> = {
   "components/vox/MicTest.tsx": "tamara-voice/ui-core",
   "components/vox/use-mic-test.ts": "tamara-voice/ui-core",
+  "components/vox/VoiceTry.tsx": "tamara-voice/ui-core",
+  "components/vox/voice-try.ts": "tamara-voice/ui-core",
   "components/vox/voice-style-draft.ts": "tamara-voice/ui-core/scale",
 };
 const CLIENT_IMPORTERS = Object.keys(CLIENT_ENTRIES);

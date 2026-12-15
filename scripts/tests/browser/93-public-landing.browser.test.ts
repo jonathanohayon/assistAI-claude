@@ -144,6 +144,9 @@
 // (f''') PR 5's remaining pages on the kit, fr + en × 390 + 1280, whole pages:
 // sign-in, sign-up, forgotten password, /fonctionnement, /tarifs, /aide, then
 // signed in « Mes agents », calls, billing, settings (--captures only).
+// (i') #669 the home try card's voice row, every state × fr + en × 390 + 1280,
+// on the opt-in --voice-try-base-url app (VOICE_TRY=on); the microphone and
+// the POST faked in-page, no room (--captures only).
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -2725,4 +2728,149 @@ void runSuite(async () => {
     } else console.log("capture skipped: the mic-off home (no --mic-off-base-url)");
     timing("vox claims captures");
   }
+
+  // ── (i') #669 the try card's VOICE ROW: ONLY with --captures AND --voice-try-base-url ─────────
+  // The opt-in second app runs prod's switches + VOICE_TRY=on (prod leaves it unset), so the home's
+  // server renders the row. Every state, fr + en × 390 + 1280. NOTHING reaches a room or a microphone:
+  // the browser's getUserMedia is replaced by an init script (held / granted with an empty stream /
+  // refused NotAllowedError), and POST /api/public/voice-try is routed in-page (held, or a mock 429 /
+  // 503). How each state is produced:
+  //   idle          the page loaded (the server's render)
+  //   asking        click; the fake prompt is HELD
+  //   connecting    click; prompt granted; the POST is HELD by the route
+  //   capped ×3     click; granted; the POST answered 429 try_rate_limited visitor / active / global
+  //   off           click; granted; the POST answered 503 unavailable (the row's button leaves)
+  //   mic refused   click; the fake prompt rejects NotAllowedError (no POST is sent: counted)
+  //   live, live in the last seconds, ended (user + time limit, « il vous reste un essai »), the two
+  //   connection errors: a room cannot be faked in a browser (VP 15/12: no test seam in product
+  //   code), so the page's row is SWAPPED for the server render of that face, LABELLED
+  //   "-rendered-face" in the file name and "rendered face, not a live session" in the log
+  //   (VoiceTryView, the same component, voice-try-face-html.ts), drawn by the page's own CSS;
+  //   nothing is clicked after a swap. An ended face with remaining 0 is added (the last try).
+  const voiceTryBase = (process.env.BROWSER_VOICE_TRY_BASE_URL ?? "").replace(/\/$/, "");
+  if (process.env.BROWSER_CAPTURES_DIR && voiceTryBase) {
+    const { VOICE_TRY_PATH, voiceTrySignupLink } = await import("../../../components/vox/voice-try");
+    const { VOICE_TRY_FACES } = await import("../fixtures/voice-try-faces");
+    const { voiceTryFaceHtml } = await import("./voice-try-face-html");
+    const on = new URL(voiceTryBase);
+    on.hostname = "vox.localhost";
+    type MicMode = "hold" | "grant" | "refuse";
+    const FAKE_MIC = `(() => {
+      const md = { getUserMedia: () => new Promise((resolve, reject) => {
+        const go = () => {
+          const m = globalThis.__vxTestMic || "hold";
+          if (m === "grant") resolve(new MediaStream());
+          else if (m === "refuse") reject(new DOMException("mock", "NotAllowedError"));
+        };
+        globalThis.__vxTestMicGo = go;
+        go();
+      }) };
+      Object.defineProperty(navigator, "mediaDevices", { value: md, configurable: true });
+    })();`;
+    const ROUTED: Record<string, { status: number; body?: unknown; headers?: Record<string, string> } | "hold"> = {
+      connecting: "hold",
+      cappedVisitor: { status: 429, body: { error: "try_rate_limited", scope: "visitor", remaining: 0 }, headers: { "Retry-After": "3600" } },
+      cappedActive: { status: 429, body: { error: "try_rate_limited", scope: "active" }, headers: { "Retry-After": "3600" } },
+      cappedGlobal: { status: 429, body: { error: "try_rate_limited", scope: "global" }, headers: { "Retry-After": "3600" } },
+      off: { status: 503, body: { error: "unavailable" } },
+    };
+    const FLOWS: { name: string; mic: MicMode; face: string }[] = [
+      { name: "asking", mic: "hold", face: "asking" },
+      { name: "connecting", mic: "grant", face: "connecting" },
+      { name: "cappedVisitor", mic: "grant", face: "capped" },
+      { name: "cappedActive", mic: "grant", face: "capped" },
+      { name: "cappedGlobal", mic: "grant", face: "capped" },
+      { name: "off", mic: "grant", face: "off" },
+      { name: "micRefused", mic: "refuse", face: "micRefused" },
+    ];
+    // fixture face → the capture's name (VP 15/12: the ended faces by their remaining)
+    const SWAPPED = [
+      ["live", "live"],
+      ["liveLastSeconds", "liveLastSeconds"],
+      ["endedTimeLimitRemaining0", "endedTimeLimit-remaining0"],
+      ["endedTimeLimitRemaining1", "endedTimeLimit-remaining1"],
+      ["endedUser", "endedUser"],
+      ["lost", "lost"],
+      ["startFailed", "startFailed"],
+    ] as const;
+    let presenceDone = false;
+    for (const l of ["fr", "en"] as Locale[])
+      for (const w of [390, 1280] as Width[]) {
+        const { context, page } = await newSession(l, w);
+        await context.addInitScript(FAKE_MIC);
+        let posts = 0;
+        let current: (typeof ROUTED)[string] | undefined;
+        const held: (() => void)[] = [];
+        await page.route(`**${VOICE_TRY_PATH}`, async (route) => {
+          posts++;
+          const r = current;
+          if (r === "hold" || r === undefined) {
+            // Held until the capture is taken; then aborted (the page reads a network error: « off »).
+            await new Promise<void>((res) => held.push(res));
+            return route.abort().catch(() => undefined);
+          }
+          return route.fulfill({ status: r.status, contentType: "application/json", headers: r.headers, body: r.body === undefined ? "" : JSON.stringify(r.body) });
+        });
+        const row = page.locator("[data-vx-try-voice]");
+        const shoot = async (name: string) => {
+          await page.locator("[data-vx-try]").evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
+          await page.mouse.move(0, 0);
+          await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+          await captureForReview(page, `vp${w}-${l}-vox-voice-try-${name}`);
+        };
+        const fresh = async (what: string) => {
+          await load(page, `${on.origin}/${l}`, `vox home ${l} ${w} (voice try on: ${what})`);
+          assert.equal(await row.count(), 1, `captures ${l} ${w}: the voice row (is VOICE_TRY=on on the --voice-try-base-url app?)`);
+        };
+        // idle
+        await fresh("idle");
+        assert.equal(await row.getAttribute("data-vx-try-voice"), "idle");
+        await shoot("idle");
+        // the flows
+        for (const f of FLOWS) {
+          await fresh(f.name);
+          current = ROUTED[f.name];
+          const before = posts;
+          await page.evaluate((m) => void ((globalThis as unknown as { __vxTestMic: string }).__vxTestMic = m), f.mic);
+          await row.locator("[data-vx-try-voice-go]").click();
+          await waitUntil(`captures ${l} ${w}: ${f.name}`, () => row.getAttribute("data-vx-try-voice").then((v) => v === f.face));
+          if (f.name === "micRefused") assert.equal(posts, before, `captures ${l} ${w}: a refused microphone sends no request`);
+          await shoot(f.name);
+          for (const release of held.splice(0)) release();
+        }
+        // the swapped faces (no room in a browser): the page's row replaced by the server render of that face
+        for (const [face, name] of SWAPPED) {
+          await fresh(name);
+          const html = voiceTryFaceHtml(l as "fr" | "en", face, `/${l}/inscription`);
+          await row.evaluate((e, markup) => void (e.outerHTML = markup), html);
+          // The swap replaces the row only: the card's « Pour entendre » line keeps the page's idle state.
+          // Set it FROM THE PRODUCT'S RULE (AgentTester hides it when the row carries the sign-up link:
+          // voice-try.ts voiceTrySignupLink), never from a hand-written list.
+          const f = VOICE_TRY_FACES[face];
+          const hideHear = voiceTrySignupLink(f.face, f.remaining ?? null);
+          const card = page.locator("[data-vx-try]");
+          const hear = card.locator("[data-vx-try-hear]");
+          if ((await hear.count()) === 1) await hear.evaluate((e, hide) => void ((e as HTMLElement).hidden = hide), hideHear);
+          console.log(`capture ${l} ${w} voice try ${name}: hear line: ${hideHear ? "hidden by the product's rule" : "shown"}`);
+          const visibleSignups = () =>
+            card.evaluate((c, href) => [...c.querySelectorAll(`a[href="${href}"]`)].filter((a) => (a as HTMLElement).checkVisibility()).length, `/${l}/inscription`);
+          assert.equal(await visibleSignups(), 1, `captures ${l} ${w} ${name}: ONE visible sign-up link in the card`);
+          if (hideHear && !presenceDone) {
+            // presence control (once): the hear line forced visible → the sensor counts 2
+            await hear.evaluate((e) => void ((e as HTMLElement).hidden = false));
+            assert.equal(await visibleSignups(), 2, "presence: a second visible sign-up link is counted");
+            await hear.evaluate((e) => void ((e as HTMLElement).hidden = true));
+            presenceDone = true;
+            ok(`presence (${l} ${w} ${name}): the « Pour entendre » line forced visible → 2 visible sign-up links counted (the 1-link sensor sees a second link)`);
+          }
+          await shoot(`${name}-rendered-face`);
+          console.log(`capture ${l} ${w} voice try ${name}: rendered face, not a live session (VoiceTryView's server render swapped in)`);
+        }
+        await context.close();
+      }
+    // Silence ≠ pass: the 1-link sensor's presence control must have run at least once.
+    assert.equal(presenceDone, true, "captures: the 1-link presence control never ran (no rendered face hides the « Pour entendre » line)");
+    ok("captures: #669 the voice row × fr + en × 390 + 1280: idle, asking, connecting, capped visitor / active / global, off, mic refused (real flows: fake prompt, routed POST); live, live in the last seconds, ended user / time limit, connection lost, start failed (RENDERED FACES, not a live session: files *-rendered-face)");
+    timing("vox voice try captures");
+  } else if (process.env.BROWSER_CAPTURES_DIR) console.log("capture skipped: the voice row (no --voice-try-base-url)");
 });
