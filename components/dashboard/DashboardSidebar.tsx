@@ -24,6 +24,7 @@ import NextLink from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { Link } from "@/i18n/navigation";
 import { activeEntry, type NavBlock, type NavEntryId } from "@/lib/dashboard-nav";
@@ -77,8 +78,10 @@ const ICON_PATHS: Record<NavEntryId, ReactNode> = {
   ),
 };
 
-const FOCUS_RING =
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0e7490] focus-visible:ring-offset-2 focus-visible:ring-offset-white";
+// The ONE focus sign (app/globals.css `focus-ring`: the teal outline + its white band). The previous
+// `focus-visible:outline-none` + `ring-*` classes computed to NO visible sign on these controls (15/12, measured in
+// suite 94: :focus-visible true, every box-shadow layer transparent, the outline removed).
+const FOCUS_RING = "focus-visible:focus-ring";
 
 function NavList({
   blocks,
@@ -226,7 +229,11 @@ export function DashboardSidebar({ blocks, asUserId }: { blocks: NavBlock[]; asU
           )}
         </button>
 
-        {open && (
+        {/* Portaled to <body>: inside the layout's `relative z-10` content wrapper the drawer's z-50 stayed BELOW the
+            sticky header (z-40), which hid the drawer's top row, its « Menu » title and the focused close button
+            (seen in the b2 focus capture, 15/12). At body level its z-50 is above the header. */}
+        {open &&
+          createPortal(
           <div className="fixed inset-0 z-50 lg:hidden">
             <div className="absolute inset-0 bg-[#0f172a]/30" aria-hidden="true" onClick={close} />
             <div
@@ -255,8 +262,9 @@ export function DashboardSidebar({ blocks, asUserId }: { blocks: NavBlock[]; asU
                 <NavList blocks={blocks} active={active} asUserId={asUserId} onNavigate={close} />
               </nav>
             </div>
-          </div>
-        )}
+          </div>,
+            document.body,
+          )}
       </div>
     </>
   );

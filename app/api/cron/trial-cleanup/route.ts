@@ -19,6 +19,8 @@ import {
   trialExhaustionCause,
 } from "@/lib/trial";
 import { trialCleanupDeps } from "@/lib/trial-cleanup-deps";
+import { orphanEventsSummary } from "@/lib/events/orphan-scrub";
+import { orphanEventsScrubSafely } from "@/lib/events/orphan-scrub-run";
 import { notTryAccount } from "@/lib/voice-try/predicate";
 import { voiceTryCleanupSafely, voiceTrySummary } from "@/lib/voice-try/purge";
 import { recordTrialHistory } from "@/lib/trial-history";
@@ -61,6 +63,12 @@ import {
 //      account's test calls and events older than 30 days (once a day, at
 //      03 UTC, bounded). Fail-safe: a failure is one admin event
 //      (voice_try_purge_failed), never a failed cron.
+//   5) The events left unscrubbed by accounts deleted before #706 (#708,
+//      lib/events/orphan-scrub-run.ts): once a day (04 UTC), user-less
+//      events created before the cutoff, content-gated (the #706 scrub;
+//      message blanked unless a known admin class vouches for the name). ORPHAN_EVENTS_SCRUB=on
+//      writes (5,000 rows a run); anything else only counts. Fail-safe: a
+//      failure is one admin event (orphan_events_scrub_failed).
 //
 // Schedule (ops fact, not in any config file of this repo): a Railway cron
 // service, `0 * * * *` (hourly), read in prod 2026-12-14.
@@ -364,6 +372,10 @@ export async function GET(req: NextRequest) {
   // The detail block keeps its previous shape (the counts only); the step states feed the summary fields.
   const voiceTry = { calls: voiceTryRun.calls, events: voiceTryRun.events, ledgerEntries: voiceTryRun.ledgerEntries, failed: voiceTryRun.failed };
 
+  // ─── Phase 5 : pre-#706 orphan events (#708) ─────────────────────────
+  // Never throws (orphanEventsScrubSafely reports orphan_events_scrub_failed).
+  const orphanEvents = orphanEventsSummary(await orphanEventsScrubSafely(now));
+
   return NextResponse.json({
     ok: true,
     warnedCount: warned.length,
@@ -371,6 +383,8 @@ export async function GET(req: NextRequest) {
     numbersReleasedCount: released.length,
     // #689: the try's two steps, ALWAYS (0 when none; "skipped" outside the history hour; "failed" on a failure).
     ...voiceTrySummary(voiceTryRun),
+    // #708: ALWAYS, one string (counts only): "orphan events: skipped" outside its hour.
+    orphanEvents,
     elapsedMs: Date.now() - startedAt,
     warned,
     paused,

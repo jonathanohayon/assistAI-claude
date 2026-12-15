@@ -11,8 +11,8 @@ import type { NumberProvider } from "./provider";
 
 export const twilioProvider: NumberProvider = {
   kind: "twilio",
-  async search({ countryCode, limit }) {
-    const found = await searchAvailableNumbers({ countryCode, limit, voiceEnabled: true });
+  async search({ countryCode, limit, contains }) {
+    const found = await searchAvailableNumbers({ countryCode, limit, voiceEnabled: true, ...(contains ? { contains } : {}) });
     return found.map((n) => ({ e164: n.phoneNumber, ...(n.locality || n.region ? { label: n.locality || n.region } : {}) }));
   },
   // Exactly the onboarding route's call (no trunkSid: TWILIO_TRUNK_SID).

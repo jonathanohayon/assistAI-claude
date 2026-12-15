@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 
 import { anonymousDemoInstructions } from "../../lib/demo-instructions";
 import { REALTIME_INSTRUCTIONS } from "../../lib/realtime";
-import { ADMIN_ONLY_MARKERS, hits, INSTRUCTION_MARKERS, inBase64Run, inBase64UrlRun, inlinePayload, inlinePayloadHits, payloadVoiceNamesExempt, rscHits, SUPPLIER_VOICE_NAMES, VOICE_NAME_EXEMPTIONS, exemptionProblems } from "../tenant-bundle-match.mjs";
+import { ADMIN_ONLY_MARKERS, hits, INSTRUCTION_MARKERS, inBase64Run, inBase64UrlRun, inRscElementKey, inlinePayload, inlinePayloadHits, payloadVoiceNamesExempt, rscHits, SUPPLIER_VOICE_NAMES, VOICE_NAME_EXEMPTIONS, exemptionProblems } from "../tenant-bundle-match.mjs";
 import { VOICE_CATALOGUE } from "../../lib/voice/catalogue";
 import { VOICE_IDS } from "../../lib/voice/stored-voice-names";
 import SUPPLIER_VOICES from "../../lib/voice/supplier-voices.json";
@@ -76,6 +76,21 @@ assert.deepEqual(found("/_next/static/chunks/app/openai-abc123DEF456ghi789.js"),
   for (const real of ["provider: xai", "XAI_API_KEY", "process.env.XAI_API_KEY", "/api/xai/v1", "grok via xAI", "x_xai_realtime_provider_config_value_for_the_agent_2024"]) {
     assert.ok(hits(real).size > 0, `still caught: ${real}`);
   }
+}
+
+// A React element's random key in an RSC tuple (#750's CI flake, 15/12): skipped ONLY in that slot, only when random.
+{
+  const flake = '"children":[null,["$","$L11","XAIpIkCe12vaYnh-Fte4iv",{"children":"x"}]]';
+  assert.equal(inRscElementKey(flake, flake.indexOf("XAI"), 3), true, "the random element key is recognised");
+  assert.equal(rscHits(flake).size, 0, "no RSC hit for a random element key");
+  // Still caught: a real word in a key, the same random string OUTSIDE the key slot, a key without digits, prose.
+  for (const real of [
+    '["$","$L11","engine-xai",{"children":"x"}]',
+    '["$","$L11","xai_agent_2024Ab",{"children":"x"}]',
+    '["$","div",null,{"children":"XAIpIkCe12vaYnh-Fte4iv"}]',
+    '["$","$L11","XAIpIkCeQQvaYnhFteiv",{"children":"x"}]',
+    '{"provider":"xai"}',
+  ]) assert.ok(rscHits(real).size > 0, `still caught: ${real}`);
 }
 
 // Supplier VOICE names (the catalogue's one list): only as an exact JS string

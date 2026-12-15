@@ -210,7 +210,7 @@ async function main() {
 
   // ── 6. Source guards ─────────────────────────────────────────────────
   const proxySrc = readFileSync("proxy.ts", "utf8");
-  assert.match(proxySrc, /resolveSite\(request\.headers\)\.site === "vox"\) \{\n\s+for \(const \[k, v\] of Object\.entries\(VOX_PAGE_HEADERS\)\)/, "proxy.ts applies the vox headers by resolveSite");
+  assert.match(proxySrc, /resolveSite\(request\.headers\)\.site === "vox"\) \{\n\s+for \(const \[k, v\] of Object\.entries\(voxPageHeaders\(process\.env\.LIVEKIT_URL\)\)\)/, "proxy.ts applies the vox headers by resolveSite");
   const found: string[] = [];
   const walk = (dir: string) => {
     for (const name of readdirSync(dir)) {

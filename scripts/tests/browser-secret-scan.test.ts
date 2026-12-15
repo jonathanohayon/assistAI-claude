@@ -60,5 +60,6 @@ assert.match(runner, /import \{ secretLeaks \} from "\.\/lib\/browser-secret-sca
 assert.match(runner, /stdio: \["ignore", "pipe", "pipe"\]/, "the suites' output is piped through the scanned streams");
 assert.ok(!/stdio: "inherit"/.test(runner), "no suite output bypasses the scan");
 assert.match(runner, /"server\.log", "build\.log", "migrate\.log", "seed\.log"/, "the run's logs are scanned");
+assert.match(runner, /"server-app-shell\.log", "build-app-shell\.log"/, "the --app-shell copy's logs are scanned too");
 assert.match(runner, /if \(leaked\) failed\+\+/, "a hit fails the run");
 console.log("ok: the runner pipes every suite through the scanned streams, scans its logs, and fails on a hit");

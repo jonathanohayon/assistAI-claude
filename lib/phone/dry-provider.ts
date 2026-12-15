@@ -24,8 +24,16 @@ export const isDryNumber = (e164: string): boolean => /^\+1555\d{7}$/.test(e164)
 
 export const dryProvider: NumberProvider = {
   kind: "dry",
-  async search({ countryCode, limit }) {
-    return Array.from({ length: Math.max(0, Math.min(limit, 50)) }, (_, k) => ({ e164: dryNumber(countryCode, k + 1), label: "Mock" }));
+  async search({ countryCode, limit, contains }) {
+    const want = Math.max(0, Math.min(limit, 50));
+    if (!contains) return Array.from({ length: want }, (_, k) => ({ e164: dryNumber(countryCode, k + 1), label: "Mock" }));
+    // The « contient » filter: the first mock numbers whose part after "+1555" carries the digits.
+    const out: { e164: string; label: string }[] = [];
+    for (let i = 1; i <= 9999 && out.length < want; i++) {
+      const e164 = dryNumber(countryCode, i);
+      if (e164.slice(DRY_PREFIX.length).includes(contains)) out.push({ e164, label: "Mock" });
+    }
+    return out;
   },
   async purchase({ phoneNumber, friendlyName }) {
     return { sid: "", phoneNumber, friendlyName };

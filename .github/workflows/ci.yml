@@ -1,0 +1,234 @@
+# CI for the web repo: the checks the PM runs by hand before a merge
+# (verify-pr / verify-payloads / verify-bundle + the gate's browser run),
+# in parallel jobs, on mock data and throwaway local Postgres only.
+#
+# Rules (VP, binding):
+#   - NO secret: this workflow reads none, and every job's first step fails on
+#     a provider key or a non-local database URL in its env
+#     (scripts/ci/refuse-provider-env.mjs). Nothing reaches a provider or prod.
+#   - read-only token, no pull_request_target, no deploy, no merge: Railway
+#     keeps deploying main; the PM keeps the final read + merge.
+#   - every third-party action pinned by full commit SHA.
+#   - public logs: every command runs through scripts/ci/run-logged.sh (live
+#     output redacted, raw output kept on the runner) and the last step of
+#     every job scans the raw output (scripts/ci/log-scan.mjs): a key, a real
+#     e-mail or a real phone number FAILS the job, printed in redacted form only.
+#   - a red is real until shown otherwise: no retry anywhere.
+# Not here (local only): WebKit, the VP's gate, the open-PR overlap guard.
+name: ci
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  CI_LOG_DIR: /tmp/ci-logs
+
+jobs:
+  guards:
+    name: guards (tree, journal, browser groups)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/ci-setup
+      - name: Diff lists between two pinned SHAs (base = the merge's first parent)
+        run: |
+          base="$(git rev-parse HEAD^1)"; head="$(git rev-parse HEAD)"
+          echo "base $base, head $head"
+          d="$RUNNER_TEMP/diff"; mkdir -p "$d"
+          git diff --name-only --diff-filter=A "$base" "$head" > "$d/added"
+          git diff --name-only "$base" "$head" > "$d/changed"
+          git diff "$base" "$head" -- 'scripts/*' > "$d/scripts.diff"
+          git ls-tree -r "$head" | awk '$1 == "120000" { print $4 }' > "$d/symlinks"
+      - name: Tree guards (verify-pr)
+        run: bash scripts/ci/run-logged.sh guards bash scripts/ci/guards.sh "$RUNNER_TEMP/diff"
+      - name: Every browser flow is in one CI group
+        run: bash scripts/ci/run-logged.sh browser-groups bash scripts/ci/browser-group.sh --check
+      - name: Log scan (public logs)
+        if: always()
+        run: node scripts/ci/log-scan.mjs --scan "$CI_LOG_DIR"
+
+  tsc:
+    name: tsc
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ci-setup
+      - name: tsc --noEmit
+        run: bash scripts/ci/run-logged.sh tsc npx tsc --noEmit -p .
+      - name: Log scan (public logs)
+        if: always()
+        run: node scripts/ci/log-scan.mjs --scan "$CI_LOG_DIR"
+
+  eslint:
+    name: eslint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ci-setup
+      - name: eslint . --quiet (errors)
+        run: bash scripts/ci/run-logged.sh eslint npx eslint . --quiet
+      - name: Log scan (public logs)
+        if: always()
+        run: node scripts/ci/log-scan.mjs --scan "$CI_LOG_DIR"
+
+  unit:
+    name: npm test (TZ=${{ matrix.tz }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        tz: [Asia/Jerusalem, UTC]
+    env:
+      TZ: ${{ matrix.tz }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/ci-setup
+      - name: npm test
+        run: bash scripts/ci/run-logged.sh unit env -u DATABASE_URL npm test
+      - name: Log scan (public logs)
+        if: always()
+        run: node scripts/ci/log-scan.mjs --scan "$CI_LOG_DIR"
+
+  db:
+    name: DB suites (shard ${{ matrix.shard }}/6)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
+    env:
+      TZ: Asia/Jerusalem
+      # The suites' throwaway Postgres ports come from scripts/lib/pg-free-port.sh's
+      # DEFAULT range (23000-23299), below the runner's ephemeral range (printed
+      # below): no override here, so CI runs the default every machine uses.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/ci-setup
+      - name: Port ranges (the runner's ephemeral range vs the suites' range)
+        run: |
+          bash scripts/ci/run-logged.sh port-range bash -c 'echo "ephemeral ip_local_port_range: $(tr -s "[:space:]" " " < /proc/sys/net/ipv4/ip_local_port_range)"; echo "override PG_FREE_PORT_MIN/MAX: ${PG_FREE_PORT_MIN:-none}/${PG_FREE_PORT_MAX:-none}"; grep -m1 "local min=" scripts/lib/pg-free-port.sh'
+      - name: Postgres server binaries on PATH (each suite starts its own throwaway server)
+        run: |
+          bin="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)"
+          echo "$bin" >> "$GITHUB_PATH"
+          bash scripts/ci/run-logged.sh pg-version "$bin/initdb" --version
+      - name: DB suites, each alone
+        run: bash scripts/ci/run-logged.sh db-shard-${{ matrix.shard }} env -u DATABASE_URL bash scripts/ci/db-shard.sh ${{ matrix.shard }} 6
+      - name: Log scan (public logs)
+        if: always()
+        run: node scripts/ci/log-scan.mjs --scan "$CI_LOG_DIR"
+
+  payloads:
+    name: payloads (base vs head)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/ci-setup
+      - name: Base tree at a pinned SHA (the merge's first parent)
+        run: |
+          base="$(git rev-parse HEAD^1)"
+          echo "payloads: base $base vs head $(git rev-parse HEAD)"
+          git worktree add --detach "$RUNNER_TEMP/base-tree" "$base"
+      - name: Route payloads, base tree vs this tree
+        run: bash scripts/ci/run-logged.sh payloads bash scripts/ci/payloads.sh "$RUNNER_TEMP/base-tree"
+      - name: Log scan (public logs)
+        if: always()
+        run: node scripts/ci/log-scan.mjs --scan "$CI_LOG_DIR"
+
+  bundle:
+    name: bundle check (tenant, public, words, RSC canary)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ci-setup
+      - name: Build + tenant bundle check (verify-bundle wrapper)
+        run: bash scripts/ci/run-logged.sh bundle bash scripts/ci/bundle-check.sh
+      - name: Log scan (public logs)
+        if: always()
+        run: node scripts/ci/log-scan.mjs --scan "$CI_LOG_DIR"
+
+  browser:
+    name: browser (Chromium, ${{ matrix.group }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [focus, tile, switches, landing, flows]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/ci-setup
+      - name: Postgres server binaries on PATH (the runner starts its own throwaway server)
+        run: echo "$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)" >> "$GITHUB_PATH"
+      - name: Chromium headless shell (the pinned playwright-core's revision)
+        run: bash scripts/ci/run-logged.sh browser-install npx playwright-core install --with-deps chromium-headless-shell
+      - name: Production build (the runner's clean env, no provider key)
+        run: bash scripts/ci/run-logged.sh browser-build env -i PATH="$PATH" HOME="$HOME" LANG=en_US.UTF-8 NEXT_TELEMETRY_DISABLED=1 node node_modules/next/dist/bin/next build
+      - name: Browser suites, 300 s hard limit each
+        run: bash scripts/ci/run-logged.sh browser-${{ matrix.group }} bash scripts/ci/browser-group.sh ${{ matrix.group }}
+      - name: Log scan (public logs)
+        if: always()
+        run: node scripts/ci/log-scan.mjs --scan "$CI_LOG_DIR"

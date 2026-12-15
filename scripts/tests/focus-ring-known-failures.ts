@@ -126,8 +126,6 @@ export const KNOWN_FOCUS_FAILURES: KnownFocusFailure[] = [
   { file: "components/bricks/client-agent/ClientAgentBrick.tsx", rule: "b", area: "other", count: 1 },
   { file: "components/bricks/voice/VoiceAdminFields.tsx", rule: "a", area: "other", count: 1 },
   { file: "components/bricks/voice/VoiceAdminFields.tsx", rule: "b", area: "other", count: 1 },
-  { file: "components/dashboard/DashboardSidebar.tsx", rule: "a", area: "other", count: 1 },
-  { file: "components/dashboard/DashboardSidebar.tsx", rule: "b", area: "other", count: 1 },
   { file: "components/dashboard/ProductPreviewHeader.tsx", rule: "a", area: "other", count: 1 },
   { file: "components/dashboard/ProductPreviewHeader.tsx", rule: "b", area: "other", count: 1 },
   { file: "components/dashboard/SetupChecklist.tsx", rule: "a", area: "other", count: 2 },

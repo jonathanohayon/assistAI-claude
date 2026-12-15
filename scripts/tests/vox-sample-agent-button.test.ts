@@ -1,9 +1,10 @@
 // Task C (FE): the vox sample agent's button and marker.
-//   1. the wizard's « Pas encore d'agent ? Utiliser l'agent d'exemple »: the
+//   1. the wizard's sample address row (« Adresse d'exemple : … Utiliser »,
+//      VP 15/12; its full behaviour: vox-sample-address.test.ts): the
 //      store state after the fill is EXACTLY the state after typing
 //      SAMPLE_AGENT_URL (the store's own setter), the address passes step 1's
 //      checks, and the wizard draws the button (secondary pill, sm) only when
-//      `sampleAgent` is on; AgentWizard wires the click to the store's setUrl;
+//      `sampleAgent` is on and the field is empty; AgentWizard wires the click to the store's setUrl;
 //   2. the editor's marker « Agent d'exemple : un salon de coiffure » + its
 //      « Remplacer par votre adresse » action show ONLY when the stored address
 //      IS SAMPLE_AGENT_URL (another address, a near miss, none → nothing); the
@@ -91,12 +92,12 @@ function main() {
     assert.notEqual(wrong.get().draft.url, SAMPLE_AGENT_URL, "control: a fill through another setter leaves the address empty");
 
     for (const l of VOX_LOCALES) {
-      const W = VOX_MESSAGES[l].Vox.account.wizard.details;
+      const S = VOX_MESSAGES[l].Vox.account.sampleAddress;
       const props = { locale: l, numbersOpen: false, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, supportUrl: null, voiceChoice: null };
       const on = wrap(l, h(AgentWizard, { ...props, sampleAgent: true }));
-      const slot = on.match(/<div class="vx-wizard__sample-agent" data-sample-agent-slot="true">([\s\S]*?)<\/div>/)?.[1] ?? "";
-      assert.ok(slot.includes(esc(W.sampleAgentQuestion)), `${l}: « ${W.sampleAgentQuestion} » in the slot`);
-      assert.match(slot, new RegExp(`<button type="button" class="vx-btn vx-btn--secondary vx-btn--sm" data-sample-agent-use="true">${esc(W.sampleAgentUse).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</button>`), `${l}: the kit's secondary sm pill, labelled « ${W.sampleAgentUse} »`);
+      const slot = on.match(/<p class="vx-wizard__sample-agent" data-sample-agent-slot="true">([\s\S]*?)<\/p>/)?.[1] ?? "";
+      assert.ok(slot.includes(esc(S.label)) && slot.includes(SAMPLE_AGENT_URL), `${l}: « ${S.label} » + the sample's address in the row`);
+      assert.match(slot, new RegExp(`<button type="button" class="vx-btn vx-btn--secondary vx-btn--sm" data-sample-agent-use="true">${esc(S.use).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</button>`), `${l}: the kit's secondary sm pill, labelled « ${S.use} »`);
       // The slot sits under the address field (after the url input, before the role select).
       assert.ok(on.indexOf('type="url"') < on.indexOf("data-sample-agent-slot") && on.indexOf("data-sample-agent-slot") < on.indexOf("<select"), `${l}: under the address field`);
       for (const off of [wrap(l, h(AgentWizard, { ...props, sampleAgent: false })), wrap(l, h(AgentWizard, props))]) {
@@ -104,7 +105,7 @@ function main() {
       }
     }
     const wizard = read("components/vox/AgentWizard.tsx");
-    assert.match(wizard, /onClick=\{\(\) => fillSampleAgent\(w\.setUrl\)\}/, "the click fills through the store's own setUrl");
+    assert.match(wizard, /onUse=\{\(\) => fillSampleAgent\(w\.setUrl\)\}/, "the click fills through the store's own setUrl");
   }
   console.log("  ✓ wizard: the button fills the address = typing it (store), secondary sm pill under the address, only when on");
 
@@ -151,12 +152,12 @@ function main() {
   // ── 4. The copy ──────────────────────────────────────────────────────────
   {
     const WORDS = {
-      fr: { question: "Pas encore d'agent ?", use: "Utiliser l'agent d'exemple", marker: "Agent d'exemple : un salon de coiffure", replace: "Remplacer par votre adresse" },
-      en: { question: "No agent yet?", use: "Use the sample agent", marker: "Sample agent: a hair salon", replace: "Replace with your address" },
+      fr: { marker: "Agent d'exemple : un salon de coiffure", replace: "Remplacer par votre adresse" },
+      en: { marker: "Sample agent: a hair salon", replace: "Replace with your address" },
     } as const;
     for (const l of VOX_LOCALES) {
       const V = VOX_MESSAGES[l].Vox.account;
-      const got = { question: V.wizard.details.sampleAgentQuestion, use: V.wizard.details.sampleAgentUse, marker: V.agent.sampleAgent, replace: V.agent.sampleAgentReplace };
+      const got = { marker: V.agent.sampleAgent, replace: V.agent.sampleAgentReplace };
       assert.deepEqual(got, WORDS[l as keyof typeof WORDS], `${l}: the words`);
       const copy = Object.values(got);
       assert.deepEqual(copyFigureOffenders(l, copy), [], `${l}: no figure`);

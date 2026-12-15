@@ -32,6 +32,7 @@ import { useTranslations } from "next-intl";
 import { createSeesPlan } from "@/lib/connectors/client/claim-see-plan";
 import { useWizard } from "@/lib/connectors/client/use-wizard";
 import { WIZARD_STEPS, wizardTestDone, wizardTestSucceeded, type DetailsProblem, type WizardResume, type WizardStep } from "@/lib/connectors/client/wizard-store";
+import { CONTAINS_MAX, CONTAINS_MIN } from "@/lib/connectors/number-contains";
 import type { NumberCostKind, NumberGateRefusal } from "@/lib/connectors/number-cost-kind";
 import type { ConnectorMode } from "@/lib/connectors/types";
 import { CONNECTOR_NAME_MAX } from "@/lib/connectors/validate";
@@ -46,9 +47,11 @@ import { Input, Select } from "./Field";
 import type { VoxLocale } from "./locales";
 import { numberCountryLine } from "./number-country";
 import { NumberCopy } from "./NumberCopy";
-import { fillSampleAgent } from "./sample-agent";
+import { fillSampleAgent, isSampleAgentUrl } from "./sample-agent";
+import { SampleAddressRow, sampleAddressOffered } from "./SampleAddressRow";
 import { NumberList, NumberSummary, numberListLook } from "./NumberList";
 import { Card, LabelTip, Panel, PanelRow } from "./Panel";
+import { useVoxRailRefresh } from "./rail-refresh";
 import { voxAgentHref, voxHref } from "./routes";
 import { SecretField } from "./SecretField";
 import { testStateMessage } from "./test-result";
@@ -75,10 +78,11 @@ export type AgentWizardProps = {
   /** The « i » notes (address, role, secret), built on the server from the contract facts (compte/agent-tips.ts); absent = none. */
   tips?: VoxAgentTips;
   /**
-   * Task C: the « Pas encore d'agent ? Utiliser l'agent d'exemple » control,
-   * drawn under the address field (VOX_SAMPLE_AGENT_LIVE, read by the page).
-   * It fills the address with SAMPLE_AGENT_URL through the store's setter.
-   * false / absent = nothing drawn.
+   * The sample address row (SampleAddressRow), under the EMPTY address field
+   * (VOX_SAMPLE_AGENT_LIVE, read by the page). « Utiliser » fills the address
+   * with SAMPLE_AGENT_URL through the store's setter (never prefilled, never
+   * saved by itself); a draft on the sample names « Agent d'exemple ».
+   * false / absent = nothing drawn, the plain placeholder.
    */
   sampleAgent?: boolean;
   /** Step 1's code blocks beside the form (what Tamara sends, what the agent answers), built on the server from the contract facts (compte/agent-tips.ts voxWizardContract); absent = the form alone. */
@@ -119,7 +123,9 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
   const ids = useId();
   // The voices offered: the server's voiceChoice, through ONE function (components/vox/voices.ts).
   const voiceIds = voxPickableVoices(voiceChoice).map((v) => v.slug);
-  const w = useWizard({ writable: true, numbersOpen, allowedPorts, voiceIds, initialVoiceId: voiceChoice?.current ?? null, resume: resume ?? undefined, numberRefusal });
+  // The app shell's rail re-reads after each successful write: the create, a step-1 change, a stored test, a claim (a no-op outside the shell).
+  const refreshRail = useVoxRailRefresh();
+  const w = useWizard({ writable: true, numbersOpen, allowedPorts, voiceIds, initialVoiceId: voiceChoice?.current ?? null, resume: resume ?? undefined, numberRefusal, onChanged: refreshRail });
   const heading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
   // A resumed agent: the first proposal on arrival.
@@ -158,6 +164,8 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
     const urlErr = err("url");
     const voiceErr = err("voice");
     const formErr = err("form");
+    // The sample address: offered under the EMPTY field only (never prefilled, never saved by itself).
+    const offerSample = sampleAddressOffered({ sampleAgent, value: w.draft.url, urlKept: w.urlKept });
     const locked = w.busy;
     return (
       <>
@@ -204,11 +212,18 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
               spellCheck={false}
               disabled={locked}
               value={w.draft.url}
-              placeholder={t("account.wizard.details.urlPlaceholder")}
+              placeholder={t(offerSample ? "account.sampleAddress.placeholder" : "account.wizard.details.urlPlaceholder")}
               aria-describedby={`${ids}-url-help${urlErr ? ` ${ids}-url-err` : ""}`}
               aria-invalid={urlErr ? true : undefined}
               onChange={(ev) => w.setUrl(ev.target.value)}
             />
+            {offerSample ? <SampleAddressRow disabled={locked} onUse={() => fillSampleAgent(w.setUrl)} /> : null}
+            {sampleAgent && isSampleAgentUrl(w.draft.url) ? (
+              // The confirmation before Continue creates the agent: it names the sample (the editor's marker words).
+              <p className="vx-editor__sample" data-sample-agent-marker>
+                <span>{t("account.agent.sampleAgent")}</span>
+              </p>
+            ) : null}
             <p className="vx-field__help" id={`${ids}-url-help`}>
               {w.urlKept ? t("account.wizard.details.urlKept") : t("account.wizard.details.urlHelp", { ports })}
             </p>
@@ -216,14 +231,6 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
               <p className="vx-field__error" id={`${ids}-url-err`}>
                 {urlErr}
               </p>
-            ) : null}
-            {sampleAgent ? (
-              <div className="vx-wizard__sample-agent" data-sample-agent-slot>
-                <span className="vx-wizard__sample-question">{t("account.wizard.details.sampleAgentQuestion")}</span>{" "}
-                <Button variant="secondary" size="sm" disabled={locked} onClick={() => fillSampleAgent(w.setUrl)} data-sample-agent-use>
-                  {t("account.wizard.details.sampleAgentUse")}
-                </Button>
-              </div>
             ) : null}
           </PanelRow>
           <PanelRow
@@ -237,7 +244,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
               disabled={locked}
               aria-describedby={`${ids}-mode-help`}
               onChange={(ev) => w.setMode(ev.target.value as ConnectorMode)}
-              options={MODES.map((m) => ({ value: m, label: t(`roles.${m}`) }))}
+              options={MODES.map((m) => ({ value: m, label: t(`roleOption.${m}`) }))}
             />
             <p className="vx-field__help" id={`${ids}-mode-help`}>
               {t("account.wizard.details.roleHelp")}
@@ -379,7 +386,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
     // the status sentence BEFORE the button; after a failed search the button says « Réessayer », the
     // empty state keeps « Voir d'autres numéros » (numberListLook).
     const look = numberListLook(n);
-    const proposeLine = look.statusKey ? t(`account.wizard.number.${look.statusKey}`) : "";
+    const proposeLine = look.statusKey ? t(`account.wizard.number.${look.statusKey}`, { digits: n.searchedContains ?? "", min: CONTAINS_MIN, max: CONTAINS_MAX }) : "";
     const canClaim = numbersOpen && !n.blocked && n.offerState === "ready" && !!n.offer;
     const countryLine = numberCountryLine(locale);
     const canPropose = numbersOpen && !n.blocked && n.proposeError !== "numbers_off" && n.proposeError !== "write_off";
@@ -406,6 +413,44 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
           <div className="vx-wizard__split" data-wizard-split="number">
             <div className="vx-wizard__main">
               <Panel title={stepTitle("number")}>
+                {canPropose ? (
+                  // « Contient » (#722): digits the number must carry; checked by the store before sending, then by the server.
+                  <PanelRow label={<label htmlFor={`${ids}-contains`}>{t("account.wizard.number.contains.label")}</label>}>
+                    <form
+                      className="vx-wizard__contains"
+                      data-number-contains
+                      onSubmit={(ev) => {
+                        ev.preventDefault();
+                        void w.propose();
+                      }}
+                    >
+                      <Input
+                        id={`${ids}-contains`}
+                        mono
+                        inputMode="numeric"
+                        autoComplete="off"
+                        spellCheck={false}
+                        maxLength={CONTAINS_MAX + 4}
+                        value={n.contains}
+                        disabled={n.claiming || n.offerState === "loading"}
+                        aria-describedby={`${ids}-contains-help${n.containsInvalid ? ` ${ids}-contains-err` : ""}`}
+                        aria-invalid={n.containsInvalid ? true : undefined}
+                        onChange={(ev) => w.setContains(ev.target.value)}
+                      />
+                      <Button type="submit" variant="secondary" disabled={n.claiming || n.offerState === "loading"}>
+                        {t("account.wizard.number.contains.search")}
+                      </Button>
+                    </form>
+                    <p className="vx-field__help" id={`${ids}-contains-help`}>
+                      {t("account.wizard.number.contains.hint", { min: CONTAINS_MIN, max: CONTAINS_MAX })}
+                    </p>
+                    {n.containsInvalid ? (
+                      <p className="vx-field__error" id={`${ids}-contains-err`}>
+                        {t("account.wizard.number.contains.invalid", { min: CONTAINS_MIN, max: CONTAINS_MAX })}
+                      </p>
+                    ) : null}
+                  </PanelRow>
+                ) : null}
                 <PanelRow label={look.labelShown ? <span id={`${ids}-numbers-label`}>{t("account.wizard.number.offer")}</span> : null} data-unlabelled={look.labelShown ? undefined : ""}>
                   <NumberList
                     name={`${ids}-number`}

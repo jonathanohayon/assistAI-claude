@@ -29,8 +29,11 @@ export type OwnedNumber = {
 
 export interface NumberProvider {
   kind: ProviderKind;
-  /** Search only: never buys. */
-  search(opts: { countryCode: string; limit: number }): Promise<AvailableNumberView[]>;
+  /**
+   * Search only: never buys. `contains`: validated digits (lib/connectors/
+   * number-contains.ts) the number must carry after its country prefix; absent = no filter.
+   */
+  search(opts: { countryCode: string; limit: number; contains?: string }): Promise<AvailableNumberView[]>;
   /**
    * Buys the number (and attaches it to the Twilio SIP trunk). Throws a
    * PurchaseUnknownError (lib/phone/purchase-unknown.ts) when the outcome is

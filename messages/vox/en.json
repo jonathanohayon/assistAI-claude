@@ -254,7 +254,7 @@
       "label": "Paste your agent's address",
       "placeholder": "https://agent.example.com/voice",
       "title": "Try it now, no account needed",
-      "sample": "Sample agent: a hair salon",
+      "sample": "Sample: a hair salon",
       "own": "Your agent (paste its address)",
       "start": "Test the agent",
       "status": "A written question goes to the agent; you read here whether it answers, and how fast.",
@@ -462,6 +462,10 @@
     "roles": {
       "lead": "Tamara leads the conversation",
       "voice": "Tamara only lends her voice"
+    },
+    "roleOption": {
+      "lead": "Tamara leads the conversation",
+      "voice": "Tamara lends her voice"
     },
     "settings": {
       "rail": "Settings per agent",
@@ -852,7 +856,18 @@
         "calls": "Calls",
         "settings": "Settings",
         "billing": "Billing",
-        "docs": "Documentation"
+        "docs": "Documentation",
+        "menu": "Menu"
+      },
+      "shell": {
+        "menuTitle": "Your space's menu",
+        "close": "Close the menu",
+        "collapse": "Collapse the menu",
+        "expand": "Expand the menu",
+        "statePrefix": "state:",
+        "newAgent": "New agent",
+        "trialShort": "Trial · {days, plural, one {# day} other {# days}}",
+        "trialMinutesOut": "Trial · minutes used up"
       },
       "agents": {
         "h1": "My agents",
@@ -899,6 +914,11 @@
         "resume": "Resume",
         "copyNumberLabel": "Copy the number {number}"
       },
+      "sampleAddress": {
+        "label": "Sample address:",
+        "use": "Use",
+        "placeholder": "https://…"
+      },
       "agent": {
         "back": "My agents",
         "settings": "Settings",
@@ -911,6 +931,7 @@
         "urlKept": "Saved",
         "sampleAgent": "Sample agent: a hair salon",
         "sampleAgentReplace": "Replace with your address",
+        "sampleAgentUse": "Use the sample agent",
         "secret": "Signing secret",
         "noSecret": "No secret",
         "generate": "Generate a secret",
@@ -1046,8 +1067,6 @@
           },
           "helpQuestion": "Need help creating the address?",
           "helpLink": "Get started in five minutes",
-          "sampleAgentQuestion": "No agent yet?",
-          "sampleAgentUse": "Use the sample agent",
           "sendsTitle": "What Tamara sends",
           "repliesTitle": "What your agent replies"
         },
@@ -1075,6 +1094,13 @@
           "taking": "Assigning the number…",
           "loading": "Looking for a number…",
           "none": "No number is available right now. Try again later.",
+          "noneContains": "No available number contains “{digits}”. Try other digits or clear the field.",
+          "contains": {
+            "label": "Contains",
+            "hint": "Optional: digits the number must contain ({min} to {max}), without the leading zero.",
+            "search": "Search",
+            "invalid": "Enter {min} to {max} digits, or clear the field."
+          },
           "off": "Numbers open soon. Your agent is saved: you will give it its number from My agents.",
           "resumed": "This agent is saved without a number. Give it its number so it can answer.",
           "claimed": "Your agent's number",
@@ -1092,6 +1118,7 @@
             "write_off": "Changes are not open on your account yet.",
             "rate_limited": "Too many searches in a row. Try again in a few minutes.",
             "country_unavailable": "Numbers are not offered in this country yet.",
+            "contains_invalid": "Enter {min} to {max} digits, or clear the field.",
             "search_failed": "The number search failed. Try again.",
             "generic": "The number search could not start. Try again."
           },
@@ -1375,7 +1402,7 @@
         }
       },
       "engineSelect": {
-        "auto": "As the account (recommended)",
+        "auto": "As the account",
         "autoMeans": "With this language, calls currently use <engine>{name}</engine>.",
         "chooseLanguage": "Choose a language for this engine.",
         "storedMismatch": "The saved language ({language}) is not spoken by this engine: calls currently use <engine>{name}</engine>. Choose a language, or “As the account”.",
