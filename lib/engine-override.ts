@@ -41,6 +41,7 @@ import {
   type IgnoredChoice,
 } from "./engine-resolve";
 import { perMinuteDisplay, perMinuteUsdFor, type CostRates, type PerMinuteDisplay, type PerMinuteUsd } from "./finance/rates";
+import type { MeasuredPerMinute } from "./finance/measured-per-minute";
 import { PRODUCTS, type Product } from "./product-values";
 import { REALTIME_PROVIDER_MODEL, REALTIME_PROVIDERS, type RealtimeProvider } from "./realtime-provider";
 import { defaultOpenaiModel, isDefaultOpenaiModel } from "./openai-latest-model";
@@ -312,10 +313,11 @@ export function withOptionCosts(
   rates: Pick<CostRates, "perMinuteUsd" | "openaiUsdPerMinute">,
   openaiDefaultModel?: string,
   storedPerMinute: PerMinuteUsd | null = null,
+  measured: MeasuredPerMinute | null = null,
 ): EngineOptionWithCost[] {
   return options.map((o) => ({
     ...o,
     costPerMinUsd: engineOptionCostPerMinUsd(rates, o.engine, o.model, openaiDefaultModel),
-    cost: perMinuteDisplay(storedPerMinute, o.engine, engineOptionRunningModel(o.engine, o.model, openaiDefaultModel)),
+    cost: perMinuteDisplay(storedPerMinute, o.engine, engineOptionRunningModel(o.engine, o.model, openaiDefaultModel), undefined, measured),
   }));
 }

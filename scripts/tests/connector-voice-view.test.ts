@@ -91,6 +91,8 @@ const deps: ConnectorVoiceViewDeps = {
   },
   engineLanguages: async () => defaultEngineLanguages(),
   opened: () => opened,
+  // #675: no measured figures by default (a unit test never reads the DB); §14b injects some.
+  measuredPerMinute: async () => null,
 };
 
 const voice = (patch: Partial<Voice> = {}): Voice => ({ ...DEFAULT_VOICE, ...patch, advanced: { ...DEFAULT_VOICE.advanced, ...(patch.advanced ?? {}) } });
@@ -592,6 +594,42 @@ async function main() {
     assert.ok(t.engineChoice && t.engineChoice.options.length >= 1, "sensor: the tenant response has engine options too");
     assert.doesNotMatch(tenant.text, /"cost"|usdPerMinute|"floor"|"published"/, "tenant: no cost field in the response at all");
     console.log("ok: 14. the « Moteur vocal » options carry `cost` in the ADMIN response only (stored wins; the tenant response has none)");
+  }
+
+  // ── 14b. #675: a MEASURED figure reaches the admin options (stored still wins); never the tenant ──
+  {
+    reset();
+    const { getConnectorVoice } = await import("../../lib/voice/connector-voice-save");
+    const { foldMeasuredPerMinute } = await import("../../lib/finance/measured-per-minute");
+    const gem = REALTIME_PROVIDER_MODEL.gemini;
+    // 10 Gemini calls of 180 s at $0.06: 30 min, $0.60 → $0.02 / min. Mock figures.
+    const measured = foldMeasuredPerMinute(Array.from({ length: 10 }, () => ({ provider: "gemini", model: gem, seconds: 180, costUsd: 0.06 })));
+    const stored = { openai: { [latestOpenaiModel()]: 0.07 }, gemini: {}, xai: {} };
+    const get = async (viewer: "tenant" | "admin", m: typeof measured | null) => {
+      const res = await getConnectorVoice({ userId: USER, connectorId: C_OWN, viewer, site: "vox" }, {
+        view: (u: string, c: string, v: "tenant" | "admin", op: Awaited<ReturnType<ConnectorVoiceViewDeps["opened"]>>) =>
+          loadConnectorVoiceView(u, c, v, { ...deps, opened: () => op, engineChoiceOn: () => true, storedPerMinute: async () => stored, measuredPerMinute: async () => m }),
+        opened: async () => ({}),
+        logError: async () => {},
+      } as unknown as Parameters<typeof getConnectorVoice>[1]);
+      assert.equal(res.status, 200, viewer);
+      return await res.text();
+    };
+    const costs = (text: string) => (JSON.parse(text) as { engineChoice: { options: Array<{ group: string; cost?: unknown }> } }).engineChoice.options.map((o) => o.cost);
+    const admin = costs(await get("admin", measured));
+    const want = { source: "measured", calls: 10, minutes: 30, windowDays: 30 };
+    const gemCost = admin.find((c) => !!c && (c as { source?: string }).source === "measured") as { usdPerMinute: number } | undefined;
+    assert.ok(gemCost, "admin: the Gemini option is measured");
+    assert.deepEqual({ ...gemCost, usdPerMinute: undefined }, { ...want, usdPerMinute: undefined });
+    assert.ok(Math.abs(gemCost.usdPerMinute - 0.02) < 1e-12);
+    assert.ok(admin.some((c) => JSON.stringify(c) === JSON.stringify({ usdPerMinute: 0.07, source: "stored" })), "stored still wins for OpenAI");
+    // Presence control: the same view without the measured map shows Gemini's code floor.
+    const plain = costs(await get("admin", null));
+    assert.ok(plain.some((c) => JSON.stringify(c) === JSON.stringify({ usdPerMinute: 0.014, source: "code", kind: "floor" })), "sensor: no map → the floor");
+    assert.ok(!plain.some((c) => !!c && (c as { source?: string }).source === "measured"), "no map → nothing measured");
+    const tenant = await get("tenant", measured);
+    assert.doesNotMatch(tenant, /"cost"|usdPerMinute|measured|"calls"|windowDays/, "tenant: nothing, even with a measured map");
+    console.log("ok: 14b. a measured figure reaches the ADMIN options only (stored wins; no map → the code figure; tenant: none)");
   }
 
   console.log("ALL CONNECTOR-VOICE-VIEW TESTS PASSED");

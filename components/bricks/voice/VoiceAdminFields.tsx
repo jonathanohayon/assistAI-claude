@@ -28,7 +28,7 @@ import { useRealtimeCatalog } from "@/lib/use-realtime-catalog";
 import type { ClientVoice } from "./voice-client";
 
 import { ADMIN_ENGINE_OPTIONS, engineOptionOf, engineOptionPatch } from "./voice-admin";
-import { PRICES_NOTE, anyCostKey, engineCostLabel, withCostLabel, type AdminLocale, type EngineCost } from "@/lib/admin-engine-cost";
+import { anyCostKey, pricesNote, engineCostLabel, measuredDetail, withCostLabel, type AdminLocale, type EngineCost } from "@/lib/admin-engine-cost";
 import { ENGINE_SHORT_NAME, loadReceptionEngineCosts } from "./reception-engine-costs";
 import { generateAllSamples, type GenerateProgress, type GenerateResponse } from "./generate-samples";
 import { getSamples, loadSamples, subscribeSamples } from "./voice-samples-store";
@@ -78,7 +78,6 @@ export function VoiceAdminFields({
   const tP = useTranslations("AdminVoiceProfile");
   const appLocale = useLocale();
   const costLocale: AdminLocale = appLocale === "en" || appLocale === "he" ? appLocale : "fr";
-  const note = PRICES_NOTE[costLocale];
   // Admin-only component (VoiceBrick renders it for isAdmin only): the costs fetch lives here, never in shared code.
   const [fetchedCosts, setFetchedCosts] = useState<Partial<Record<string, EngineCost | null>> | null>(null);
   useEffect(() => {
@@ -99,6 +98,9 @@ export function VoiceAdminFields({
     ...ADMIN_ENGINE_OPTIONS.map((o) => ({ id: o.id, label: tE.has(OPTION_KEY[o.id]) ? tE(OPTION_KEY[o.id]) : o.label, ...costOf(o.id) })),
     ...(option === "custom" ? [{ id: "custom", label: tE("optionCustom", { model: value.advanced.model ?? "" }), ...costOf("custom") }] : []),
   ];
+  // #675: the CHOSEN option's measured sample (« 12 appels, 41,5 min ») at the end of the line; null for every other cost.
+  // #691: the line under the select explains only the labels on screen (VP 15/12).
+  const note = pricesNote(engineOptions.map((o) => (o as { cost?: unknown }).cost), costLocale);
   const adv = (patch: Partial<Voice["advanced"]>) => onPatch({ advanced: patch });
   const onOpenai = value.engine === "auto" || value.engine === "openai";
 
@@ -127,7 +129,15 @@ export function VoiceAdminFields({
             .map((o) => (
               <li key={o.id} data-engine-price={o.id} className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
                 <span className="min-w-0 font-medium">{ENGINE_SHORT_NAME[o.id as keyof typeof ENGINE_SHORT_NAME]}</span>
-                <span className="min-w-0 text-[#475569]">{engineCostLabel((o as { cost?: unknown }).cost, costLocale, "compact")}</span>
+                <span className="min-w-0 text-[#475569]">
+                  {engineCostLabel((o as { cost?: unknown }).cost, costLocale, "compact")}
+                  {/* #691 (VP 15/12): a measured row carries ITS sample, small, under its price. */}
+                  {measuredDetail((o as { cost?: unknown }).cost, costLocale) !== null && (
+                    <span data-measured-detail className="block text-[11px] text-[#64748b]">
+                      {measuredDetail((o as { cost?: unknown }).cost, costLocale)}
+                    </span>
+                  )}
+                </span>
               </li>
             ))}
         </ul>
@@ -136,13 +146,14 @@ export function VoiceAdminFields({
       {anyCostKey(engineOptions) && (
         <p data-prices-note className="-mt-2 text-xs text-[#475569]">
           {note.before}
-          {asUserId ? (
-            <Link href={`/admin/users/${encodeURIComponent(asUserId)}/finance`} className="font-semibold text-[#0e7490] underline underline-offset-2">
-              {note.finance}
-            </Link>
-          ) : (
-            note.finance
-          )}
+          {note.finance !== null &&
+            (asUserId ? (
+              <Link href={`/admin/users/${encodeURIComponent(asUserId)}/finance`} className="font-semibold text-[#0e7490] underline underline-offset-2">
+                {note.finance}
+              </Link>
+            ) : (
+              note.finance
+            ))}
           {note.after}
         </p>
       )}

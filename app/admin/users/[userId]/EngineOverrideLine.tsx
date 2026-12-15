@@ -18,6 +18,7 @@ import {
   NOT_FOUND_LINE,
   SOURCE_LABEL,
   engineCostLabel,
+  measuredDetail,
   engineChoiceLabel,
   findOption,
   ignoredLine,
@@ -50,10 +51,17 @@ export function salesLanguages(products: readonly BannerProduct[]): string[] {
   return [...new Set(rows.map((r) => r.language))];
 }
 
+/** #691: every cost the product lines show (each resolved row, per language too). */
+export function shownProductCosts(products: readonly BannerProduct[]): unknown[] {
+  return products.flatMap((p) => (p.resolved === null ? [] : p.byLanguage?.length ? p.byLanguage.map((r) => r.cost) : [p.cost]));
+}
+
 function ResolvedText({ row }: { row: ResolvedRow }) {
   const r = row.resolved;
   // Absent `cost` → nothing; null → « prix inconnu » (lib/admin-engine-cost.ts).
   const cost = engineCostLabel(row.cost);
+  // #675: a measured figure's sample (« 12 appels, 41,5 min »); null for every other cost.
+  const detail = measuredDetail(row.cost);
   return (
     <>
       <strong className="font-semibold">{engineChoiceLabel(r.engine, r.model)}</strong> · <span data-source>{SOURCE_LABEL[r.source]}</span>
@@ -61,6 +69,7 @@ function ResolvedText({ row }: { row: ResolvedRow }) {
         <>
           {" "}
           · <span data-cost>{cost}</span>
+          {detail !== null && <span data-measured-detail> · {detail}</span>}
         </>
       )}
     </>
@@ -190,6 +199,8 @@ export function EngineOverridePanel({
             setErrors({});
           }}
           financeHref={`/admin/users/${encodeURIComponent(userId)}/finance`}
+          // #691: the product lines above show their resolved costs: the line under the select explains them too.
+          shownCosts={shownProductCosts(products)}
           warning={languageWarning(missingLanguages(options, choice, salesLanguages(products)), "account")}
           errors={errors}
           noneLabel="Aucun (pas de moteur imposé pour ce client)"
