@@ -289,7 +289,7 @@ export function WeeklyHoursGrid({
                   aria-label={t("businessHoursOpenTimeAria", { day: labels.long })}
                   className="min-h-[40px] min-w-[6.5rem] flex-1 rounded-lg border border-[#e2e8f0] bg-white px-2 py-1.5 text-xs font-mono text-[#18181b] shadow-xs transition-colors focus:border-[#f59e0b] focus:outline-none focus:ring-2 focus:ring-[#f59e0b]/30 disabled:cursor-not-allowed disabled:bg-[#f1f5f9] disabled:opacity-50"
                 />
-                <span className="text-[11px] text-[#94a3b8]">→</span>
+                <span aria-hidden="true" className="inline-block text-[11px] text-[#94a3b8] rtl:rotate-180">→</span>
                 <input
                   type="time"
                   dir="ltr"

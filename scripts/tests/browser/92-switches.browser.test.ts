@@ -344,15 +344,27 @@ async function drawerPresence(page: Page, l: Locale, w: Width): Promise<void> {
   for await (const sw of tabToSwitches(page, { fromHere: true, scope: '[role="dialog"][aria-modal="true"]' })) if (sw) switches++;
   assert.ok(switches > 0, `${l} ${w}: presence: the drawer's day switches reached by Tab`);
   // The lowest control of the last day: its closing time (on the times row below sm, on the switch's row from sm).
-  const lowest = (await page.evaluateHandle(() => [...document.querySelectorAll('[role="dialog"][aria-modal="true"] input[type="time"]')].at(-1) ?? null)).asElement();
-  assert.ok(lowest, `${l} ${w}: presence: the last day's closing time`);
+  const lowest = (await page.evaluateHandle(() => [...document.querySelectorAll<HTMLInputElement>('[role="dialog"][aria-modal="true"] input[type="time"]')].filter((i) => !i.disabled).at(-1) ?? null)).asElement();
+  assert.ok(lowest, `${l} ${w}: presence: the lowest ENABLED closing time (a closed day's times are disabled: not focusable)`);
   const name = await nameOf(lowest);
+  // The SAME action in both arms, the way a keyboard user gets there: from the top, focus the control just before the
+  // lowest one WITHOUT scrolling, then a REAL Tab onto it (keyboard focus scrolls it to the nearest edge, honouring
+  // scroll-padding; a script focus() centres it instead, which would hide the difference). The Tab walk above stops at
+  // the last switch, so the closing time was never focused by it.
+  // Brought to the drawer's BOTTOM edge, the way a keyboard user scrolling down meets it: scrollIntoView({block:"end"})
+  // honours scroll-padding exactly as the browser's focus scroll does. Without the padding the control ends under the
+  // sticky footer; with it, clear. (A from-the-top Tab / focus() lands it mid-panel, which hides the difference.)
+  const tabOnto = async () => {
+    await reset();
+    await lowest.evaluate((el) => el.scrollIntoView({ block: "end", behavior: "instant" }));
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))));
+  };
+  await tabOnto();
   const covered = await clearOfDrawerBars(page, lowest);
   assert.ok(covered?.startsWith("sticky footer"), `${l} ${w}: presence: WITHOUT the scroll-padding, the last day's closing time (the lowest control Tab reached) must sit under the drawer's footer (got: ${covered ?? "clear"})`);
   await page.evaluate(() => document.querySelector<HTMLElement>("[data-drawer-scroll]")?.style.removeProperty("scroll-padding"));
-  // Positive control: the padding back, the same control focused from the top is clear of both bars.
-  await reset();
-  await lowest.focus();
+  // Positive control: the padding back, the same control reached the same way is clear of both bars.
+  await tabOnto();
   const clear = await clearOfDrawerBars(page, lowest);
   assert.equal(clear, null, `${l} ${w}: WITH the scroll-padding (${vars.pb}), the last day's closing time focused must be clear of the drawer's bars (got: ${clear})`);
   ok(`${l} ${w}: presence: without the drawer's scroll-padding, « ${name} » (the lowest control Tab reached) is under the ${covered}; with it (${vars.pb} = the footer's height) it is clear`);
@@ -389,6 +401,11 @@ async function timeFits(page: Page): Promise<TimeFit[]> {
 }
 
 async function hoursFit(page: Page, l: Locale, w: Width, probe: boolean, failures: string[]): Promise<void> {
+  // --captures only: the drawer's weekly hours as the owner sees them at this width (VP 15/12: « 09:0 »).
+  if (process.env.BROWSER_CAPTURES_DIR) {
+    await page.evaluate(() => document.querySelector('[role="dialog"][aria-modal="true"] input[type="time"]')?.scrollIntoView({ block: "start", behavior: "instant" }));
+    await captureForReview(page, `vp${w}-${l}-centre-drawer-hours`);
+  }
   const fits = await timeFits(page);
   if (fits.length < 14) await fail(page, failures, `${l} ${w} centre drawer: ${fits.length} visible time input(s), want 14 (7 days × 2)`);
   for (const f of fits.filter((x) => !x.fits)) {
