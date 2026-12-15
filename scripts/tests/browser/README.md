@@ -126,7 +126,7 @@ line is not the ceiling's). Definitions: `scripts/lib/browser-passes.mjs`.
 verifier asks the CLI, with the PR's base as a full SHA (never a moving ref):
 
 ```sh
-node scripts/browser-passes.mjs <base-sha>      # git diff --name-only <base-sha>...HEAD
+node scripts/browser-passes.mjs <base-sha>      # git diff --name-only <base-sha>: the base vs the checkout (a superset of <base-sha>...HEAD)
 node scripts/browser-passes.mjs --files <path>…  # the given paths
 ```
 

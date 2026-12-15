@@ -5,6 +5,7 @@
 //      entry removed) are seen RED by the same checker;
 //   2. the CLI prints ONE `pass <name>` line per required pass, or `none`,
 //      nothing else on stdout; a moving ref is refused (exit 2, stdout empty);
+//      a full SHA reads the commits since it (in a throwaway git repo);
 //   3. the runner: --pass is parsed (an unknown name refused), the default run
 //      starts every flow, a pass alone starts only its suite, the suites get
 //      the passes in their env;
@@ -14,7 +15,8 @@
 // No browser, no server, no DB. Run with:  npx tsx scripts/tests/browser-passes.test.ts
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 import {
@@ -161,11 +163,47 @@ function mappingProblems(m: Mapping): string[] {
   assert.equal(moving.status, 2, "a moving ref is refused");
   assert.equal(moving.stdout, "", "a refusal prints nothing on stdout");
   assert.match(moving.stderr, /full 40-hex commit SHA/);
-  const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).stdout.trim();
-  const self = cli(head);
-  assert.equal(self.status, 0, self.stderr);
-  assert.equal(self.stdout, "none\n", "HEAD...HEAD changes nothing → none");
-  console.log("ok: the CLI prints `pass <name>` lines or `none` on stdout only; a moving ref is refused (exit 2, stdout empty); a full SHA diffs <base>...HEAD");
+  const unknown = cli("0".repeat(40));
+  assert.equal(unknown.status, 2, "an unknown SHA: the diff fails, exit 2");
+  assert.equal(unknown.stdout, "", "and nothing on stdout");
+
+  // The SHA path, in a throwaway git repo holding a copy of the CLI and its module.
+  const repo = mkdtempSync(path.join(os.tmpdir(), "browser-passes-"));
+  try {
+    const git = (...a: string[]) => {
+      const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...a], { cwd: repo, encoding: "utf8" });
+      assert.equal(r.status, 0, `git ${a.join(" ")}: ${r.stderr}`);
+      return r.stdout.trim();
+    };
+    const put = (rel: string, text: string) => {
+      mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });
+      writeFileSync(path.join(repo, rel), text);
+    };
+    put("scripts/browser-passes.mjs", readFileSync(path.join(ROOT, "scripts", "browser-passes.mjs"), "utf8"));
+    put("scripts/lib/browser-passes.mjs", readFileSync(path.join(ROOT, "scripts", "lib", "browser-passes.mjs"), "utf8"));
+    git("init", "-q");
+    git("add", "-A");
+    git("commit", "-q", "-m", "base");
+    const base = git("log", "-1", "--format=%H");
+    const cliIn = (sha: string) => spawnSync(process.execPath, [path.join(repo, "scripts", "browser-passes.mjs"), sha], { cwd: repo, encoding: "utf8" });
+    assert.equal(cliIn(base).stdout, "none\n", "no commit since the base → none");
+    put("docs/notes.md", "x\n");
+    put("scripts/foo-db.sh", "x\n");
+    git("add", "-A");
+    git("commit", "-q", "-m", "unrelated");
+    const r1 = cliIn(base);
+    assert.equal(r1.status, 0, r1.stderr);
+    assert.equal(r1.stdout, "none\n", "only unrelated commits → none");
+    put("app/[locale]/dashboard/config/tile-size.ts", "x\n");
+    git("add", "-A");
+    git("commit", "-q", "-m", "area");
+    const r2 = cliIn(base);
+    assert.equal(r2.stdout, "pass landings\npass rtl-desktop\n", "a commit in the area → its passes");
+    assert.match(r2.stderr, /3 changed file\(s\)/);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+  console.log("ok: the CLI prints `pass <name>` lines or `none` on stdout only; a moving ref and an unknown SHA are refused (exit 2, stdout empty); a full SHA reads the commits since it (throwaway repo)");
 }
 
 // ── 3. the runner ────────────────────────────────────────────────────────────

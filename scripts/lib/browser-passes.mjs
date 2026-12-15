@@ -6,7 +6,7 @@
 //
 // THE RULE: a PR touching a pass's area runs that pass before merge. The area
 // is decided by `requiredPasses(changedFiles)` below (pure), printed by the CLI
-// `node scripts/browser-passes.mjs <base-sha>` (git diff <base>...HEAD).
+// `node scripts/browser-passes.mjs <base-sha>` (git diff --name-only <base>: a superset of <base>...HEAD).
 //
 // Every changed path falls in exactly ONE of four buckets, checked in order:
 //   1. FAIL-SAFE: the mapping itself, shared CSS, layouts, i18n messages, the
