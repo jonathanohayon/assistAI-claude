@@ -280,6 +280,16 @@ export function rtlProblem(label: string, name: string): string | null {
 
 // ── 5. The pickers' stable value: the voice's NAME SLUG (« liat »), no engine ──
 const SUPPLIER_NAMES = VOICE_CATALOGUE.map((v) => v.name);
+/** The voice cards of a rendered VoiceBrick: [data-id, aria-label, lead line, second line] (the gender filter's radios excluded). */
+function voiceCards(html: string): string[][] {
+  const unesc = (x: string) => x.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+  return [
+    ...html.matchAll(
+      /<button[^>]*role="radio"[^>]*aria-label="([^"]*)"[^>]*data-id="([^"]*)"[^>]*><span class="min-w-0 flex-1"><span class="block truncate text-sm font-semibold">([^<]*)<\/span><span class="block truncate text-xs font-medium[^"]*">([^<]*)<\/span>/g,
+    ),
+  ].map((m) => [m[2], unesc(m[1]), unesc(m[3]), unesc(m[4])]);
+}
+
 /** A rendered picker's problems: every value / data-voice / data-listen / data-id must be a known slug; no our-id, no supplier name, anywhere. */
 export function pickerProblems(html: string, slugs: ReadonlySet<string>): string[] {
   const out: string[] = [];
@@ -320,6 +330,15 @@ export function pickerProblems(html: string, slugs: ReadonlySet<string>): string
       const cards = [...html.matchAll(/role="radio"[^>]*data-id="([^"]*)"/g)].map((m) => m[1]).filter((x) => !GENDER_FILTER.has(x));
       assert.deepEqual(cards, choiceVoices(served, { gender: "all", showAll: false, selected: null }).map((o) => voiceSlug(o.id)), `reception ${engine} ${l}: each card's data-id == its voice's slug`);
       assert.deepEqual(pickerProblems(html, receptionSet), [], `reception ${engine} ${l}`);
+      // Each card (VP 15/12): the NAME on the lead line, the gender under it, no tone word; the radio's
+      // accessible name reads « Liat, Féminine ».
+      const vb = messagesFor(l).VoiceBrick;
+      const want = choiceVoices(served, { gender: "all", showAll: false, selected: null }).map((o) => {
+        const name = l === "he" ? `${LRI}${voiceName(o.id)}${PDI}` : voiceName(o.id)!;
+        const gender = o.gender === "m" ? vb.genderM : vb.genderF;
+        return [voiceSlug(o.id), `${name}, ${gender}`, name, gender];
+      });
+      assert.deepEqual(voiceCards(html), want, `reception ${engine} ${l}: each card is name + gender`);
       pickers++;
     }
   }
@@ -327,6 +346,11 @@ export function pickerProblems(html: string, slugs: ReadonlySet<string>): string
   const outbound = wrap("fr", createElement(VoiceBrick, { value: hydrateVoice(null), onChange() {}, isAdmin: false }));
   assert.ok(/data-id="liat"/.test(outbound), "outbound: « marin » is drawn as data-id=\"liat\"");
   assert.deepEqual(pickerProblems(outbound, receptionSet), [], "outbound");
+  const liat = voiceCards(outbound).find((c) => c[0] === "liat");
+  assert.deepEqual(liat, ["liat", "Liat, Féminine", "Liat", "Féminine"], "outbound: the card is name + gender too");
+  // Mutant: a tone word back on the lead line → RED.
+  const toned = outbound.replace('font-semibold">Liat</span>', 'font-semibold">Souriante, posée</span>');
+  assert.notDeepEqual(voiceCards(toned).find((c) => c[0] === "liat"), liat, "RED: a tone word on the card");
   // Mutants: the index, our id, a supplier name → RED.
   const good = '<input type="radio" name="p" value="liat"/><div data-voice="liat"></div>';
   assert.deepEqual(pickerProblems(good, slugSet), []);

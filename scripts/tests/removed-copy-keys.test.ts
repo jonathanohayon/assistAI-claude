@@ -84,6 +84,13 @@ const REMOVED: Array<[namespace: string, key: string]> = [
   ["Security", "badges.audit"],
   ["Security", "badges.eu"],
   ["Security", "badges.soc2"],
+  // Reception connectors list (VP 14/12, as vox M10): the one unreachable line became one per role
+  // (ConnectorsList.unreachableByRole.{lead,voice}); « répond seule » was false for a voice agent.
+  ["ConnectorsList", "unreachableNote"],
+  // Reception voice cards (VP 15/12): the per-voice tone words, by name (desc) and by id (voiceDesc). Nobody chose
+  // them by listening; a card shows name + gender. scripts/tests/voice-descriptors-guard.test.ts keeps them out.
+  ["VoiceBrick", "desc"],
+  ["VoiceBrick", "voiceDesc"],
 ];
 // Vox keys removed (messages/vox/<l>.json, namespace "Vox"; key relative to it).
 // account.agents.unreachable: M10 (VP 14/12) split it by role (account.agents.unreachableByRole.{lead,voice}).
@@ -156,6 +163,11 @@ for (const dir of ["app", "components", "lib", "hooks", "i18n"]) {
     // The hero renders t(`stats.${stat.labelKey}`): a stat declared with
     // labelKey "latency" would read the removed Hero.stats.latency.
     if (/labelKey:\s*["'`]latency["'`]/.test(src)) offenders.push(`${relative(ROOT, file)}: a hero stat with labelKey "latency"`);
+    // The old voice cards read t(`desc.${v}`) / t(`voiceDesc.${o.id}`) on VoiceBrick.
+    const brick = /(?:const|let)\s+(\w+)\s*=\s*(?:await\s+)?(?:useTranslations|getTranslations)\(\s*["'`]VoiceBrick["'`]/g;
+    for (const [, t] of src.matchAll(brick)) {
+      if (new RegExp(`\\b${escape(t)}(?:\\.has)?\\(\\s*["'\`](?:desc|voiceDesc)\\.`).test(src)) offenders.push(`${relative(ROOT, file)}: ${t}("desc.…" / "voiceDesc.…") on VoiceBrick`);
+    }
     // The old voice card read tv(`sliders.${slider.key}`) on VoiceStudio.
     const studio = /(?:const|let)\s+(\w+)\s*=\s*(?:await\s+)?(?:useTranslations|getTranslations)\(\s*["'`]VoiceStudio["'`]/g;
     for (const [, t] of src.matchAll(studio)) {
@@ -177,6 +189,14 @@ assert.deepEqual(offenders, [], `removed keys still read:\n${offenders.join("\n"
   // The old voice card's template read is caught too.
   const mock = 'const tv = useTranslations("VoiceStudio");\nreturn <span>{tv(`sliders.${slider.key}`)}</span>;';
   assert.match(mock, new RegExp(`\\btv\\(\\s*["'\`]sliders\\.`));
+}
+
+{
+  // The old voice cards' template reads are caught (and t.has too); a neighbour key is not.
+  const read = (src: string) => new RegExp(`\\bt(?:\\.has)?\\(\\s*["'\`](?:desc|voiceDesc)\\.`).test(src);
+  assert.ok(read("const desc = t.has(`desc.${v}`) ? t(`desc.${v}`) : null;"));
+  assert.ok(read("t(`voiceDesc.${o.id}`)"));
+  assert.ok(!read('t("description")') && !read('t("genderF")'));
 }
 
 {
