@@ -44,3 +44,16 @@ export function inertOutside(layer: InertTreeNode, top: unknown): () => void {
     for (const el of marked) el.inert = false;
   };
 }
+
+/**
+ * Whether `node` sits in an inert subtree (itself or an ancestor): a dialog
+ * under a STACKED one (the campaign analytics over the campaigns workspace)
+ * is made inert with the rest of the page, and its own keys and focus guard
+ * stand down so that only the top dialog traps.
+ */
+export function insideInert(node: InertTreeNode): boolean {
+  for (let n: InertTreeNode | null = node; n; n = n.parentElement) {
+    if (canBeInert(n) && n.inert) return true;
+  }
+  return false;
+}

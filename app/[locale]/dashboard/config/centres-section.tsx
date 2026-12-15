@@ -5,11 +5,18 @@
  * name, address and the weekly hours grid (WeeklyHoursGrid: open/closed
  * toggle, times, "apply to the other days").
  *
+ * A modal dialog through lib/use-modal-dialog.ts: focus on (and the text of)
+ * its first field, every Tab trapped, Escape closes, focus back on the row
+ * that opened it, the page behind inert. It closes by Escape, its X, Done, or
+ * a click on the backdrop.
+ *
  * Used by: components/bricks/knowledge/SheetCard.tsx.
  */
 
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+
+import { useModalDialog } from "@/lib/use-modal-dialog";
 
 import { Switch } from "@/components/bricks/Switch";
 import { trackBarHeights } from "@/lib/ui/bar-height-vars";
@@ -56,23 +63,13 @@ export function CentreEditDrawer({
   }, []);
   const titleId = `centre-drawer-title-${centre.id}`;
 
-  // Focus first input on mount.
+  // Escape, the Tab trap, focus in on the first field and back on the opener, the page behind inert:
+  // the shared hook. Mounted = open.
+  useModalDialog(true, panelRef, onClose, firstInputRef);
+  // The first field's text selected on open (the hook has focused it).
   useEffect(() => {
-    firstInputRef.current?.focus();
     firstInputRef.current?.select();
   }, []);
-
-  // ESC closes.
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    document.addEventListener("keydown", handler);
-    return () => document.removeEventListener("keydown", handler);
-  }, [onClose]);
 
   const patchHours = (day: WeekDay, partial: Partial<DayHours>) => {
     onPatch({
@@ -107,6 +104,7 @@ export function CentreEditDrawer({
         ref={panelRef}
         role="dialog"
         aria-modal="true"
+        tabIndex={-1}
         aria-labelledby={titleId}
         data-drawer-scroll=""
         className="drawer-anim fixed right-0 top-0 flex h-full w-full max-w-[520px] scroll-pt-[var(--drawer-head-h,0px)] scroll-pb-[var(--drawer-foot-h,0px)] flex-col overflow-y-auto bg-white shadow-2xl"

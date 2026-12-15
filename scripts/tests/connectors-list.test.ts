@@ -396,7 +396,8 @@ for (const l of LOCALES) {
   // C1b: and only on a card whose actions are live (a "soon" card has no menu).
   assert.match(src, /onDelete=\{c\.deletable && actions\.mode === "live" \? \(\) => setDeleting\(c\) : undefined\}/, "the card's onDelete opens the dialog for that connector");
   assert.match(src, /\{deleting && \(\s*<DeleteConnectorDialog/, "the dialog renders for the connector being deleted");
-  assert.match(src, /role="menuitem"[\s\S]{0,200}onClick=\{\(\) => \{\s*setOpen\(false\);\s*onDelete\(\);/, "the menu item closes the menu and calls onDelete");
+  // b3: it closes the menu WITH focus back on « … » (close(true)), the delete dialog's trigger: useModalDialog returns focus there.
+  assert.match(src, /role="menuitem"[\s\S]{0,400}onClick=\{\(\) => \{[\s\S]{0,250}?close\(true\);\s*onDelete\(\);/, "the menu item closes the menu (focus on « … ») and calls onDelete");
   assert.doesNotMatch(src.replace(/role="menuitem"[\s\S]*?data-delete/, ""), /data-delete(?![-\w])/, "no other Supprimer button outside the menu");
 }
 // Keyboard (WAI-ARIA menu button).

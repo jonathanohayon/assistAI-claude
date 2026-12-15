@@ -5,11 +5,18 @@
  * et sélection des centres (sentinel "all" = tous les centres, sinon
  * checkboxes par centre). Suppression avec window.confirm, fermeture ESC.
  *
+ * A modal dialog through lib/use-modal-dialog.ts: focus on (and the text of)
+ * its first field, every Tab trapped, Escape closes, focus back on the row
+ * that opened it, the page behind inert. It closes by Escape, its X, or a
+ * click on the backdrop.
+ *
  * Utilisé par : services-section.tsx (clic sur un soin ou "Éditer").
  */
 
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+
+import { useModalDialog } from "@/lib/use-modal-dialog";
 
 import { formatDuration, formatPriceILS } from "./formatting";
 import type { BusinessCentre, BusinessService, Translator } from "./types";
@@ -32,21 +39,14 @@ export function ServiceEditModal({
   const firstInputRef = useRef<HTMLInputElement>(null);
   const titleId = `service-modal-title-${service.id}`;
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // Escape, the Tab trap, focus in on the first field and back on the opener, the page behind inert:
+  // the shared hook. Mounted = open.
+  useModalDialog(true, dialogRef, onClose, firstInputRef);
+  // The first field's text selected on open (the hook has focused it).
   useEffect(() => {
-    firstInputRef.current?.focus();
     firstInputRef.current?.select();
   }, []);
-
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    document.addEventListener("keydown", handler);
-    return () => document.removeEventListener("keydown", handler);
-  }, [onClose]);
 
   const isAll = service.centreIds === "all";
   const selectedIds = isAll ? [] : (service.centreIds as string[]);
@@ -84,8 +84,10 @@ export function ServiceEditModal({
       role="presentation"
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
+        tabIndex={-1}
         aria-labelledby={titleId}
         className="modal-anim flex max-h-[92vh] w-full max-w-[480px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl sm:w-full"
       >

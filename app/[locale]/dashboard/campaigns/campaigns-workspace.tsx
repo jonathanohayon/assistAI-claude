@@ -53,6 +53,7 @@ import {
 import { presetOnAgentPick, presetRefusal } from "@/components/bricks/mission/mission-ui";
 import type { ToolsResponse } from "@/components/bricks/tools/tools-ui";
 import type { EffectiveCapabilities } from "@/lib/tools/contract";
+import { useModalDialog } from "@/lib/use-modal-dialog";
 
 type View = "list" | "editor";
 type EditorTab = "setup" | "contacts" | "launch";
@@ -156,6 +157,14 @@ export function CampaignsWorkspace({
   const [mounted, setMounted] = useState(false);
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setMounted(true), []);
+
+  // The "modal" variant is a modal dialog through lib/use-modal-dialog.ts: focus on its close button,
+  // every Tab trapped, Escape closes, focus back on its opener, the page behind inert. The "page"
+  // variant (inline in the layout, no aria-modal) is not a dialog: no trap. The analytics dialog
+  // opened from here stacks over either (campaign-analytics.tsx).
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const closeRef = useRef<HTMLButtonElement | null>(null);
+  useModalDialog(open && mounted && variant !== "page", dialogRef, onClose, closeRef);
 
   const qs = asUserId ? `?asUserId=${encodeURIComponent(asUserId)}` : "";
 
@@ -440,8 +449,10 @@ export function CampaignsWorkspace({
 
   const dialog = (
         <motion.div
+          ref={dialogRef}
           role="dialog"
           aria-modal={isPage ? undefined : "true"}
+          tabIndex={isPage ? undefined : -1}
           initial={{ opacity: 0, y: 24, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ type: "spring", stiffness: 300, damping: 30 }}
@@ -529,6 +540,7 @@ export function CampaignsWorkspace({
               )}
               {!preview && (
               <button
+                ref={closeRef}
                 onClick={onClose}
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white/80 transition hover:bg-white/15 hover:text-white"
                 aria-label={t("close")}

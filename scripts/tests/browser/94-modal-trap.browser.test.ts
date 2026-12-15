@@ -13,6 +13,19 @@
 //       page load): EVERY run. Its « Menu » button is part of the inert page
 //       while the menu is open (the overlay covers it); the menu closes by
 //       Escape, its own close button, the backdrop, or a link;
+//   (d) b3, in (c)'s session (fr × 390, no second sign-in): the Business
+//       tile's centre drawer and service modal (« Ajouter un établissement »
+//       / « Ajouter une prestation » after « Remplir à la main »): each adds an
+//       EMPTY row that Escape drops (SheetCard's close), nothing is saved;
+//   (e) b3, the admin account page's two confirmations (persona reset,
+//       company-sheet clear), fr × 1280, signed in as ACCOUNTS.admin (shared,
+//       read-only) on the modal-trap account's page: opened and cancelled by
+//       Escape, NO reset POST (counted);
+//   Not reachable on the seed (said, not measured): the campaigns upsell (no
+//   opener under today's gates: suite 50's tripwire), the campaigns workspace
+//   modal (no caller renders its "modal" variant), the campaign analytics
+//   (needs a campaign row), the connector delete dialog (needs connect owned +
+//   a second connector).
 //   (b) the billing payment dialog: only with --plan-checkout-base-url (an app
 //       with PLAN_CHECKOUT=on: prod leaves it unset, so the dialog cannot open
 //       on the run's app); its create-payment POST is answered in-page
@@ -32,7 +45,7 @@ import path from "node:path";
 
 import type { ElementHandle, Locator, Page } from "playwright-core";
 
-import { ACCOUNTS, BASE, ENGINE, assert, capture, locale, newSession, ok, runSuite, signIn, until, waitUntil } from "./helpers";
+import { ACCOUNTS, BASE, ENGINE, accountEmail, assert, capture, locale, newSession, ok, psql, runSuite, signIn, until, waitUntil } from "./helpers";
 
 const MODAL = '[role="dialog"][aria-modal="true"]';
 // The trap's keys: plain Tab on every engine (see the header).
@@ -167,8 +180,66 @@ void runSuite(async () => {
     await waitUntil("mobile menu: focus back on the « Menu » button", () => opener.evaluate((el) => el === document.activeElement));
     assert.equal(await toggle.getAttribute("aria-expanded"), "false", "mobile menu: the « Menu » button says collapsed after close");
     ok("dashboard mobile menu: focus is back on the « Menu » button that opened it (aria-expanded false)");
-    await context.close();
     console.log(`timing: modal-trap · dashboard mobile menu ${secs(t)}`);
+
+    // ── (d) The Business tile's centre drawer and service modal (same session, fr × 390) ──
+    const t2 = Date.now();
+    // The rows these add stay unsaved (Escape drops an empty one); leaving the page accepts « leave? ».
+    page.on("dialog", (d) => void (d.type() === "beforeunload" ? d.accept() : d.dismiss()));
+    await page.goto(`${BASE()}/fr/dashboard/my-agent?tile=business`);
+    await page.getByRole("button", { name: L.KB.fillByHand, exact: true }).first().click();
+    for (const [what, label, title] of [
+      ["centre drawer", L.KB.addLocation, L.DC.businessDrawerTitleNew],
+      ["service modal", L.KB.addService, L.DC.businessModalServiceTitleNew],
+    ] as const) {
+      const add = page.getByRole("button", { name: label, exact: false }).first();
+      await until(`« ${label} »`, add.waitFor());
+      const opener = await add.elementHandle();
+      assert.equal(await inertCount(page), 0, `presence: no [inert] before the ${what}`);
+      await opener.click();
+      const dialog = page.locator(MODAL);
+      await until(`the ${what}`, dialog.waitFor());
+      await proveModal(page, what, dialog, opener, { title, firstControl: "input", minControls: 4 });
+      await waitUntil(`${what}: focus back on « ${label} »`, () => opener.evaluate((el) => el === document.activeElement));
+      ok(`${what}: focus is back on « ${label} » that opened it`);
+    }
+    await context.close();
+    console.log(`timing: modal-trap · centre drawer + service modal ${secs(t2)}`);
+  }
+
+  // ── (e) The admin account page's two confirmations (fr × 1280, ACCOUNTS.admin, read-only) ──
+  {
+    const t = Date.now();
+    const { context, page } = await newSession("fr", 1280);
+    const tenantId = psql("select id from users where email = :'e';", { e: accountEmail(ACCOUNTS["modal-trap"][0]) });
+    assert.ok(tenantId, "the modal-trap account's id");
+    await signIn(page, "fr", ACCOUNTS.admin[0]);
+    let resets = 0;
+    page.on("request", (r) => {
+      if (r.method() === "POST" && /\/reset-(persona|company-sheet)/.test(r.url())) resets++;
+    });
+    await page.goto(`${BASE()}/admin/users/${tenantId}`);
+    for (const [what, label, titleId] of [
+      ["persona reset confirmation", "Réinitialiser la persona", "persona-reset-title"],
+      ["company-sheet clear confirmation", "Vider la fiche entreprise", "company-sheet-reset-title"],
+    ] as const) {
+      const btn = page.getByRole("button", { name: label, exact: true });
+      await until(`« ${label} »`, btn.waitFor());
+      const opener = await btn.elementHandle();
+      assert.equal(await isInert(opener), false, `presence: « ${label} » reads live without its confirmation`);
+      await opener.click(); // a pointer press: Safari's path
+      const dialog = page.locator(`${MODAL}[aria-labelledby="${titleId}"]`);
+      await until(`the ${what}`, dialog.waitFor());
+      const title = (await page.locator(`[id="${titleId}"]`).textContent())?.trim() ?? "";
+      assert.ok(title.startsWith(`${label} ?`), `${what}: its title (${title})`);
+      await proveModal(page, what, dialog, opener, { title, firstControl: "Annuler", minControls: 2 });
+      await waitUntil(`${what}: focus back on « ${label} »`, () => opener.evaluate((el) => el === document.activeElement));
+      ok(`${what}: focus is back on « ${label} » that opened it`);
+    }
+    assert.equal(resets, 0, "no reset POST: the confirmations were only opened and cancelled");
+    ok("admin confirmations: no reset POST sent (opened and cancelled only)");
+    await context.close();
+    console.log(`timing: modal-trap · admin confirmations ${secs(t)}`);
   }
 
   // ── (b) The billing payment dialog (PLAN_CHECKOUT=on app only) ─────────
