@@ -1,13 +1,13 @@
 // THE VOX APP SHELL (#725, components/vox/AppShell.tsx), signed in as a vox
 // CUSTOMER on vox.localhost (ACCOUNTS["app-shell"]: browser-34 owns ONE mock
 // agent, browser-35 none: the wizard captures). The shell is behind the
-// CODE CONSTANT (scripts/lib/app-shell-app.mjs SWITCH_FILE: off in prod). The
-// suite runs ONLY against a SECOND app built from a throwaway copy of the tree
-// with that constant flipped on, on the run's database (run-browser-suites.mjs
-// --app-shell, or --app-shell-base-url; BROWSER_APP_SHELL_BASE_URL);
-// without it, ONE line « app shell: not run (needs --app-shell-base-url) » and
-// green (the run's own app is prod's: the shell off, nothing to measure).
-// Given the URL, an app WITHOUT the shell there is RED (its env is wrong).
+// CODE CONSTANT (lib/vox-app-shell-switch.ts VOX_APP_SHELL_SERVED). With it ON
+// in this tree, the suite runs against the run's OWN app (CI: group switches,
+// no second build). With it OFF, only against a SECOND app built from a
+// throwaway copy with the constant flipped on, on the run's database
+// (run-browser-suites.mjs --app-shell, or --app-shell-base-url;
+// BROWSER_APP_SHELL_BASE_URL); without one, ONE line « app shell: not run … »
+// and green. An app WITHOUT the shell where it is expected is RED.
 //
 // The pass (on the app-shell app), fr, one sign-in:
 //   (a) 1280, « Mes agents » and the agent page: ONE <nav> landmark, named;
@@ -92,6 +92,7 @@ import path from "node:path";
 import type { BrowserContext, Locator, Page } from "playwright-core";
 
 import { VOX_PATHS } from "../../../components/vox/routes";
+import { VOX_APP_SHELL_SERVED } from "../../../lib/vox-app-shell-switch";
 import { ACCOUNTS, ENGINE, SHIFT_TAB_KEY, TAB_KEY, accountEmail, assert, captureForReview, networkQuiet, newSession, ok, psql, runSuite, signInVox, until, waitUntil, type Locale } from "./helpers";
 
 /** The room a label keeps in its box for wider (Linux) fonts. */
@@ -465,6 +466,14 @@ async function voxSession(l: Locale, w: 390 | 1280, n: number, voxOrigin: string
   return s;
 }
 
+/**
+ * The app suite 95 runs against: the switch ON in this tree → the run's own app (BROWSER_BASE_URL);
+ * OFF → the shell-ON second app (BROWSER_APP_SHELL_BASE_URL) or none ("").
+ */
+function shellAppBase(served: boolean, appShellBase: string | undefined, runBase: string | undefined): string {
+  return ((served ? runBase : appShellBase) ?? "").replace(/\/$/, "");
+}
+
 /** The created agent's address: the marker the cleanup deletes by (example.com: it resolves, the create's DNS check passes; never called). */
 const RAIL_AGENT_URL = "https://example.com/vox-rail-check";
 const RAIL_AGENT_NAME = "Agent rail mock";
@@ -596,10 +605,12 @@ async function railFollowsWrites(VOX: string, account: number): Promise<void> {
 }
 
 void runSuite(async () => {
-  // ONLY against the second app with the shell on (--app-shell-base-url): never on the run's own app.
-  const base = (process.env.BROWSER_APP_SHELL_BASE_URL ?? "").replace(/\/$/, "");
+  // Where the shell is served: the switch already ON in this tree → the run's OWN app (no second app,
+  // no second build: the harness's --app-shell copy refuses an ON tree by design); OFF → only the
+  // second app with the constant flipped (--app-shell / --app-shell-base-url), else not run.
+  const base = shellAppBase(VOX_APP_SHELL_SERVED, process.env.BROWSER_APP_SHELL_BASE_URL, process.env.BROWSER_BASE_URL);
   if (!base) {
-    ok("app shell: not run (needs --app-shell-base-url)");
+    ok("app shell: not run (the switch is off in this tree and no --app-shell-base-url)");
     return;
   }
   const vox = new URL(base);
