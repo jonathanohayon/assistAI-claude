@@ -22,8 +22,8 @@ import { accountProductTrials, events, users } from "@/lib/db/schema";
 import { scrubbedEventRow } from "@/lib/event-pii";
 import type { Door } from "@/lib/door-values";
 import { productTrialWindow } from "@/lib/product-trials";
-import { isSite } from "@/lib/sites";
-import { signupTrialEndsAt, TRIAL_PAUSED_STATUS } from "@/lib/trial";
+import { signupTrialEndsAt } from "@/lib/trial";
+import { freshTrialSite } from "@/lib/trial-override-rule";
 
 type Rows = unknown[] | { rows: unknown[] };
 const rowsOf = (r: Rows): unknown[] => (Array.isArray(r) ? r : r.rows);
@@ -36,19 +36,16 @@ export type FreshTrialResult =
 /** The audit event of a fresh trial (target = the account). */
 export const TRIAL_OVERRIDE_EVENT = "trial_override_granted";
 
-const TRIAL_STATUSES: readonly string[] = ["trialing", TRIAL_PAUSED_STATUS];
-
 export async function grantFreshTrial(userId: string, adminId: string, env: Record<string, string | undefined> = process.env): Promise<FreshTrialResult> {
   return db.transaction(async (tx) => {
     const [u] = rowsOf(
       (await tx.execute(sql`SELECT id, site, door, role, subscription_status FROM users WHERE id = ${userId} FOR UPDATE`)) as Rows,
     ) as { id: string; site: string; door: string | null; role: string | null; subscription_status: string }[];
     if (!u) return { status: 404, body: { error: "user_not_found" } } as const;
-    if (u.role === "admin" || !TRIAL_STATUSES.includes(u.subscription_status) || !isSite(u.site)) {
-      return { status: 409, body: { error: "not_a_trial_account" } } as const;
-    }
+    const site = freshTrialSite({ role: u.role, subscriptionStatus: u.subscription_status, site: u.site });
+    if (!site) return { status: 409, body: { error: "not_a_trial_account" } } as const;
     const now = new Date();
-    const trialEndsAt = signupTrialEndsAt(u.site, now);
+    const trialEndsAt = signupTrialEndsAt(site, now);
     await tx
       .update(users)
       // trial_restarted_at on the DATABASE clock (as calls / claims created_at):
@@ -57,7 +54,7 @@ export async function grantFreshTrial(userId: string, adminId: string, env: Reco
       .where(sql`${users.id} = ${u.id}`);
     const door: Door | null = u.door === "reception" || u.door === "sales" || u.door === "connect" ? u.door : null;
     await tx.delete(accountProductTrials).where(sql`${accountProductTrials.userId} = ${u.id}`);
-    for (const product of signupTrialProducts(u.site, door, env)) {
+    for (const product of signupTrialProducts(site, door, env)) {
       await tx.insert(accountProductTrials).values({ userId: u.id, product, ...productTrialWindow(now, product) });
     }
     // Inside the transaction, through the same PII scrub as logEvent (it
