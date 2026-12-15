@@ -21,6 +21,13 @@ import { FLOWS, flowListProblems, suiteVerdict } from "../lib/browser-verdict.mj
 import { discoverBrowserSuites, discoverUnitTests } from "../lib/test-discovery.mjs";
 import { ACCOUNTS, accountProblems, portlessSiteOrigin } from "./browser/helpers";
 
+/** The lock test's live holder: alive while its parent is, never longer than 60 s (no orphan). */
+const HOLDER_SCRIPT = [
+  "const parent = Number(process.argv[1]);",
+  "setInterval(() => { try { process.kill(parent, 0); } catch { process.exit(0); } }, 200);",
+  "setTimeout(() => process.exit(0), 60_000);",
+].join(" ");
+
 const root = path.resolve(__dirname, "..", "..");
 
 async function main() {
@@ -132,7 +139,9 @@ async function main() {
     // ── 4. The lock ──────────────────────────────────────────────────────
     // a. A live holder (a child we start): the run waits, says who, and
     //    takes the lock once the holder releases it.
-    const holder = spawn("node", ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+    // The holder can never outlive this test: it exits when its parent (this process) is gone, and
+    // after 60 s at most, so a killed or crashed run leaves no orphan on the shared machine.
+    const holder = spawn("node", ["-e", HOLDER_SCRIPT, String(process.pid)], { stdio: "ignore" });
     try {
       const lock = lockPath(lockRoot);
       mkdirSync(lock);
@@ -174,6 +183,23 @@ async function main() {
       console.log("ok: release removes only a lock whose PID file is ours");
     } finally {
       holder.kill();
+    }
+
+    // No orphan: a parent that dies without a cleanup (no finally ran) takes its holder with it.
+    {
+      const parent = spawnSync(
+        "node",
+        ["-e", `const c = require("node:child_process").spawn("node", ["-e", ${JSON.stringify(HOLDER_SCRIPT)}, String(process.pid)], { stdio: "ignore", detached: true }); c.unref(); process.stdout.write(String(c.pid)); process.exit(0);`],
+        { encoding: "utf8" },
+      );
+      const orphan = Number(parent.stdout);
+      assert.ok(orphan > 0, `the parent reported its holder's PID (${parent.stdout}${parent.stderr})`);
+      const deadline = Date.now() + 3_000;
+      while (pidAlive(orphan) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
+      const alive = pidAlive(orphan);
+      if (alive) process.kill(orphan); // never leave it behind, even when RED
+      assert.ok(!alive, `the holder PID ${orphan} outlived its parent (an orphan on the shared machine)`);
+      console.log(`ok: no orphan: a holder whose parent died without cleanup exited by itself (PID ${orphan})`);
     }
 
     // c. A stale lock (the PID of a process that has exited).
