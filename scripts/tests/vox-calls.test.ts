@@ -244,8 +244,10 @@ function deps(o: { userId?: string | null; list?: CallListResponse; call?: CallD
 
 const wrap = (locale: VoxLocale, node: ReactNode) =>
   renderToStaticMarkup(h(AppRouterContext.Provider, { value: ROUTER }, h(VoxIntlProvider, { locale, messages: voxMessages(locale) }, node)));
-const listPage = async (l: VoxLocale, d: VoxCallsDeps, sp: Record<string, string> = {}) => wrap(l, await renderCallsPage(l, sp, d));
-const callPage = async (l: VoxLocale, id: string, d: VoxCallsDeps) => wrap(l, await renderCallPage(l, id, d));
+// The pages with the account TABS (the shell OFF): this test checks each page and its tab bar; the shell-ON
+// pages (no tabs; the rail marks the current item) are covered by vox-app-shell-pages / suite 95.
+const listPage = async (l: VoxLocale, d: VoxCallsDeps, sp: Record<string, string> = {}) => wrap(l, await renderCallsPage(l, sp, d, undefined, false));
+const callPage = async (l: VoxLocale, id: string, d: VoxCallsDeps) => wrap(l, await renderCallPage(l, id, d, undefined, false));
 
 /** The new rule: every p50 drawn carries its count beside it (same group), and no "p50" label stands alone. */
 function p50WithCount(html: string, where: string) {
