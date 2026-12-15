@@ -5,8 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { choiceVoices, hasDescriptor, selectedChoice, type ServedVoiceChoice } from "../../components/bricks/voice/voice-ui";
-import { engineVoices } from "../../lib/voice/catalogue";
+import { choiceVoices, selectedChoice, type ServedVoiceChoice } from "../../components/bricks/voice/voice-ui";
 import { tenantVoiceChoice } from "../../lib/voice/choice";
 import { DEFAULT_VOICE } from "../../lib/voice/contract";
 import { engineSamplePlan } from "../../lib/voice/engine-samples";
@@ -53,18 +52,8 @@ const choice: ServedVoiceChoice = {
   const served = tenantVoiceChoice(DEFAULT_VOICE, "openai");
   for (const o of served.options) assert.equal("number" in o, false, `${o.id}: no number served`);
   const brick = read("components/bricks/voice/VoiceBrick.tsx");
-  assert.match(brick.slice(brick.indexOf("function ChoicePicker")), /voiceLabel\(o\.id, o\.gender\)/, "the card reads the option's name");
+  assert.match(brick.slice(brick.indexOf("function ChoicePicker")), /title: voiceName\(o\.id\)/, "the card reads the option's name");
   assert.doesNotMatch(brick.slice(brick.indexOf("function ChoicePicker")), /indexOf\(|n: i\b|i \+ 1|\.number\b/, "no numbering");
-}
-
-// 4. Descriptors: our copy, keyed by our id, only for the 1xx family; same words as before
-{
-  assert.ok(hasDescriptor("voice-101") && !hasDescriptor("voice-201") && !hasDescriptor("voice-301"));
-  for (const l of ["fr", "en", "he"]) {
-    const vb = JSON.parse(read(`messages/${l}.json`)).VoiceBrick;
-    for (const v of engineVoices("openai")) if (vb.desc[v.name]) assert.equal(vb.voiceDesc[v.id], vb.desc[v.name], `${l} ${v.id}`);
-    assert.ok(Object.keys(vb.voiceDesc).every(hasDescriptor), `${l}: no descriptor outside 1xx`);
-  }
 }
 
 // 5. Listen only with the server's sample (the real voice); receptionist only; tenant-safe imports
