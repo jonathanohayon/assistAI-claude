@@ -127,7 +127,7 @@ export function CentreEditDrawer({
             type="button"
             onClick={onClose}
             aria-label={t("businessDrawerCloseAria")}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-[#475569] transition-all hover:bg-[#fee2e2] hover:text-[#dc2626] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0e7490]"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-[#475569] transition-all hover:bg-[#fee2e2] hover:text-[#dc2626] focus-visible:focus-ring"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" className="h-4 w-4">
               <path d="M18 6 6 18M6 6l12 12" />
@@ -147,7 +147,7 @@ export function CentreEditDrawer({
                 value={centre.name}
                 onChange={(e) => onPatch({ name: e.target.value })}
                 placeholder={t("businessDrawerNamePlaceholder")}
-                className="w-full min-h-[44px] rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-sm text-[#18181b] shadow-xs transition-colors placeholder:text-[#cbd5e1] focus:border-[#f59e0b] focus:outline-none focus:ring-4 focus:ring-[#f59e0b]/15"
+                className="w-full min-h-[44px] rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-sm text-[#18181b] shadow-xs transition-colors placeholder:text-[#cbd5e1] focus:border-[#f59e0b] focus-visible:focus-ring"
               />
             </div>
 
@@ -160,7 +160,7 @@ export function CentreEditDrawer({
                 value={centre.address}
                 onChange={(e) => onPatch({ address: e.target.value })}
                 placeholder={t("businessDrawerAddressPlaceholder")}
-                className="w-full min-h-[44px] rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-sm text-[#18181b] shadow-xs transition-colors placeholder:text-[#cbd5e1] focus:border-[#f59e0b] focus:outline-none focus:ring-4 focus:ring-[#f59e0b]/15"
+                className="w-full min-h-[44px] rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-sm text-[#18181b] shadow-xs transition-colors placeholder:text-[#cbd5e1] focus:border-[#f59e0b] focus-visible:focus-ring"
               />
             </div>
           </div>
@@ -272,7 +272,7 @@ function WeeklyHoursGrid({
                 onChange={(e) => onPatch(d, { openTime: e.target.value })}
                 disabled={!day.open}
                 aria-label={t("businessHoursOpenTimeAria", { day: labels.long })}
-                className="min-h-[40px] min-w-0 flex-1 rounded-lg border border-[#e2e8f0] bg-white px-2 py-1.5 text-xs font-mono text-[#18181b] shadow-xs transition-colors focus:border-[#f59e0b] focus:outline-none focus:ring-2 focus:ring-[#f59e0b]/30 disabled:cursor-not-allowed disabled:bg-[#f1f5f9] disabled:opacity-50"
+                className="min-h-[40px] min-w-0 flex-1 rounded-lg border border-[#e2e8f0] bg-white px-2 py-1.5 text-xs font-mono text-[#18181b] shadow-xs transition-colors focus:border-[#f59e0b] focus-visible:focus-ring disabled:cursor-not-allowed disabled:bg-[#f1f5f9] disabled:opacity-50"
               />
               <span className="text-[11px] text-[#94a3b8]">→</span>
               <input
@@ -281,7 +281,7 @@ function WeeklyHoursGrid({
                 onChange={(e) => onPatch(d, { closeTime: e.target.value })}
                 disabled={!day.open}
                 aria-label={t("businessHoursCloseTimeAria", { day: labels.long })}
-                className="min-h-[40px] min-w-0 flex-1 rounded-lg border border-[#e2e8f0] bg-white px-2 py-1.5 text-xs font-mono text-[#18181b] shadow-xs transition-colors focus:border-[#f59e0b] focus:outline-none focus:ring-2 focus:ring-[#f59e0b]/30 disabled:cursor-not-allowed disabled:bg-[#f1f5f9] disabled:opacity-50"
+                className="min-h-[40px] min-w-0 flex-1 rounded-lg border border-[#e2e8f0] bg-white px-2 py-1.5 text-xs font-mono text-[#18181b] shadow-xs transition-colors focus:border-[#f59e0b] focus-visible:focus-ring disabled:cursor-not-allowed disabled:bg-[#f1f5f9] disabled:opacity-50"
               />
 
               <button

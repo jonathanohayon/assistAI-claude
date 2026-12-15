@@ -109,7 +109,7 @@ export function ServiceEditModal({
             type="button"
             onClick={onClose}
             aria-label={t("businessModalCloseAria")}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#475569] transition-all hover:bg-[#fee2e2] hover:text-[#dc2626] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0e7490]"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#475569] transition-all hover:bg-[#fee2e2] hover:text-[#dc2626] focus-visible:focus-ring"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" className="h-4 w-4">
               <path d="M18 6 6 18M6 6l12 12" />
@@ -128,7 +128,7 @@ export function ServiceEditModal({
               value={service.name}
               onChange={(e) => onPatch({ name: e.target.value })}
               placeholder={t("businessModalNamePlaceholder")}
-              className="w-full min-h-[44px] rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-sm text-[#18181b] shadow-xs transition-colors placeholder:text-[#cbd5e1] focus:border-[#f59e0b] focus:outline-none focus:ring-4 focus:ring-[#f59e0b]/15"
+              className="w-full min-h-[44px] rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-sm text-[#18181b] shadow-xs transition-colors placeholder:text-[#cbd5e1] focus:border-[#f59e0b] focus-visible:focus-ring"
             />
           </div>
 
@@ -146,7 +146,7 @@ export function ServiceEditModal({
                 onChange={(e) =>
                   onPatch({ durationMinutes: Number(e.target.value) })
                 }
-                className="w-full min-h-[44px] rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-sm font-mono text-[#18181b] shadow-xs transition-colors focus:border-[#f59e0b] focus:outline-none focus:ring-4 focus:ring-[#f59e0b]/15"
+                className="w-full min-h-[44px] rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-sm font-mono text-[#18181b] shadow-xs transition-colors focus:border-[#f59e0b] focus-visible:focus-ring"
               />
               <p className="mt-1 text-[10px] text-[#94a3b8]">
                 {formatDuration(service.durationMinutes)}
@@ -165,7 +165,7 @@ export function ServiceEditModal({
                 onChange={(e) =>
                   onPatch({ priceILS: Number(e.target.value) })
                 }
-                className="w-full min-h-[44px] rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-sm font-mono text-[#18181b] shadow-xs transition-colors focus:border-[#f59e0b] focus:outline-none focus:ring-4 focus:ring-[#f59e0b]/15"
+                className="w-full min-h-[44px] rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-sm font-mono text-[#18181b] shadow-xs transition-colors focus:border-[#f59e0b] focus-visible:focus-ring"
               />
               <p className="mt-1 text-[10px] text-[#94a3b8]">
                 {formatPriceILS(service.priceILS)}
@@ -182,7 +182,7 @@ export function ServiceEditModal({
               rows={3}
               onChange={(e) => onPatch({ description: e.target.value })}
               placeholder={t("businessModalDescriptionPlaceholder")}
-              className="w-full resize-y rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-sm text-[#18181b] shadow-xs transition-colors placeholder:text-[#cbd5e1] focus:border-[#f59e0b] focus:outline-none focus:ring-4 focus:ring-[#f59e0b]/15"
+              className="w-full resize-y rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-sm text-[#18181b] shadow-xs transition-colors placeholder:text-[#cbd5e1] focus:border-[#f59e0b] focus-visible:focus-ring"
             />
           </div>
 
