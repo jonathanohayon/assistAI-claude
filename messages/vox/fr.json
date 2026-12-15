@@ -1338,7 +1338,7 @@
           "rowHint": "Avec la voix et le style enregistrés, sans passer par le numéro.",
           "lines": {
             "relay": "Chaque phrase que vous dites part vers votre agent ; Tamara dit sa réponse.",
-            "notRecorded": "Le test n'est pas enregistré et n'apparaît pas dans vos appels.",
+            "record": "Nous gardons la date et la durée du test : il compte dans vos minutes d'appel et n'apparaît pas dans vos appels.",
             "relayLead": "Tamara répond, et interroge votre agent quand il le faut."
           },
           "idle": "Tester au micro",

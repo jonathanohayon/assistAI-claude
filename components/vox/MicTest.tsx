@@ -76,12 +76,12 @@ export function MicTestView({
   const bars = useRef<HTMLSpanElement>(null);
   // VP 14/12: voice bars ONLY while a session is live (none at rest: no frozen meter); they move then.
   useEffect(() => (live && bars.current ? voiceBarsLoop(window, bars.current) : undefined), [live]);
-  // The relay line (per role) and « not recorded » sit in an « i » beside the button (VP 14/12: a light header).
+  // The relay line (per role) and the record line (what is and is not kept, #687) sit in an « i » beside the button (VP 14/12: a light header).
   const tip: InfoTipContent = {
     title: t("mic.tip.title"),
     buttonLabel: t("mic.tip.button"),
     closeLabel: tKit("close"),
-    lines: [t(mode === "voice" ? "mic.lines.relay" : "mic.lines.relayLead"), t("mic.lines.notRecorded")],
+    lines: [t(mode === "voice" ? "mic.lines.relay" : "mic.lines.relayLead"), t("mic.lines.record")],
     links: [],
   };
   return (
