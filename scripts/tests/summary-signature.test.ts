@@ -117,7 +117,8 @@ async function main() {
 
   // 5. The route passes the tenant's own business name.
   const route = read("app/api/calls/end/route.ts");
-  assert.match(route, /summarizeCall\(transcript, customPrompt, targetLang, summarySignature\(cfg\.business\)\)/);
+  // #671: + the GPT-Live caller-only flag (lib/summarize.ts recapTranscript); the signature argument unchanged.
+  assert.match(route, /summarizeCall\(transcript, customPrompt, targetLang, summarySignature\(cfg\.business\), parsed\.recapCallerOnly\)/);
   assert.doesNotMatch(route, /prestige|johana/i, "no first-customer name in the route");
 
   if (process.env.PRINT_RENDERED) {

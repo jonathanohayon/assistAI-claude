@@ -6,7 +6,7 @@
 // derived from the model id itself, so tenant bundles stay free of them.
 
 export type CallEngine = {
-  /** Provider id as sent by the worker ("openai" | "gemini" | "xai"). */
+  /** Provider id as sent by the worker ("openai" | "gemini" | "xai" | "openai_live"). */
   provider: string;
   /** The real model id used for the call. */
   model: string;
@@ -105,6 +105,11 @@ function resolveServedEngine(events: readonly EventLike[]): CallEngine | null {
  * "grok-voice-3.0" → "Grok Voice 3.0", "gemini-3.8-live" → "Gemini 3.8 Live".
  */
 export function engineDisplayName(engine: Pick<CallEngine, "provider" | "model">): string {
+  // #671: OpenAI GPT-Live, by its own name (« GPT-Live 1.1 »; « GPT-Live » without a version).
+  if (engine.provider === "openai_live" || engine.model.startsWith("gpt-live")) {
+    const v = /^gpt-live-?(.*)$/.exec(engine.model)?.[1] ?? "";
+    return v ? `GPT-Live ${v}` : "GPT-Live";
+  }
   if (engine.provider === "openai" || engine.model.startsWith("gpt-")) return engine.model;
   return engine.model
     .split("-")
@@ -119,9 +124,8 @@ export function engineDisplayName(engine: Pick<CallEngine, "provider" | "model">
  */
 export function fallbackFromDisplayName(engine: CallEngine): string | null {
   if (!engine.fallbackFrom) return null;
-  return engine.fallbackFromModel
-    ? engineDisplayName({ provider: engine.fallbackFrom, model: engine.fallbackFromModel })
-    : engine.fallbackFrom;
+  if (engine.fallbackFromModel) return engineDisplayName({ provider: engine.fallbackFrom, model: engine.fallbackFromModel });
+  return engine.fallbackFrom === "openai_live" ? "GPT-Live" : engine.fallbackFrom;
 }
 
 /** "per_minute" when the cost is billed by the minute (no token counts). */
@@ -129,6 +133,8 @@ export function callPricing(events: readonly EventLike[]): "tokens" | "per_minut
   for (const e of events) {
     const p = str(obj(obj(e.metadata)?.usage)?.pricing);
     if (p === "tokens" || p === "per_minute") return p;
+    // #671: GPT-Live's per-minute price (a floor: backend tokens apart).
+    if (p === "per_minute_floor") return "per_minute";
   }
   return null;
 }
