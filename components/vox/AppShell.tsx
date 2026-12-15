@@ -21,15 +21,24 @@
 //     <dialog> (showModal() + lib/use-modal-dialog.ts);
 //   - the content area is THE <main id={VOX_MAIN_ID}>: the root layout's skip
 //     link lands there, and the page's own h1 is its title.
+//   - the account block holds the fr / en switch (the public footer's
+//     LanguageSwitch, as a named group: the page keeps ONE <nav>); none in the
+//     collapsed rail;
+//   - the rail re-reads after every agent write (./rail-refresh.ts: the
+//     shell provides the refresh, the editor and the wizard call it; the
+//     layout's railAction), never by polling.
 // No motion at all (no transition, no animation). Every string arrives from
 // the server (props): this client file ships no copy and reads no messages.
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useSelectedLayoutSegments } from "next/navigation";
 
 import { useModalDialog } from "@/lib/use-modal-dialog";
 
 import type { AccountSection } from "./AccountNav";
+import { LanguageSwitch } from "./LanguageSwitch";
+import type { VoxLocale } from "./locales";
+import { VoxRailRefreshContext, voxRailRefresher, type VoxShellRail } from "./rail-refresh";
 import { VOX_PATHS } from "./routes";
 import { VOX_MAIN_ID } from "./shell-ids";
 
@@ -59,6 +68,8 @@ export type VoxShellLabels = {
   /** The account block's group name. */
   account: string;
   signOut: string;
+  /** The fr / en switch's group name (the footer's own label). */
+  language: string;
 };
 export type VoxShellAccountView = {
   email: string | null;
@@ -66,6 +77,8 @@ export type VoxShellAccountView = {
   plan: string | null;
 };
 export type VoxAppShellProps = {
+  /** The page's locale (the fr / en switch's current one). */
+  locale: VoxLocale;
   labels: VoxShellLabels;
   homeHref: string;
   destinations: readonly VoxShellDestination[];
@@ -75,6 +88,11 @@ export type VoxAppShellProps = {
   account: VoxShellAccountView;
   /** The sign-out form's action (the header's server action). */
   signOutAction?: () => Promise<void>;
+  /**
+   * The rail's re-read (compte/shell-actions.ts, bound to the locale): called after every
+   * successful agent write (components/vox/rail-refresh.ts); absent = the rail stays as rendered.
+   */
+  railAction?: () => Promise<VoxShellRail | null>;
   children: ReactNode;
 };
 
@@ -248,6 +266,8 @@ export function VoxRailBody({
             </p>
           ) : null}
         </div>
+        {/* The fr / en switch the public footer holds (the shell has no footer); none in the collapsed rail (expand to switch). */}
+        {icons ? null : <LanguageSwitch locale={p.locale} label={labels.language} as="group" className="vx-app__lang" />}
         <form action={p.signOutAction} className="vx-app__out-form">
           <button type="submit" className="vx-app__out">
             <Icon name="signOut" />
@@ -344,8 +364,13 @@ export function VoxAppShellView({
   );
 }
 
+/** The rail's data on screen: the latest re-read, else the layout's props. */
+export function voxRailShown(props: Pick<VoxAppShellProps, "agents" | "account">, fresh: VoxShellRail | null): VoxShellRail {
+  return fresh ?? { agents: [...props.agents], plan: props.account.plan };
+}
+
 /** The shell in the app: the place is the /compte layout's selected segments; the rail state is remembered. */
-export function VoxAppShell(props: VoxAppShellProps) {
+export function VoxAppShell({ railAction, ...props }: VoxAppShellProps) {
   const { section, agentId, newAgent } = voxShellCurrentOf(useSelectedLayoutSegments());
   // Expanded on the server render, then the remembered state (browser only).
   const [icons, setIcons] = useState(false);
@@ -359,5 +384,22 @@ export function VoxAppShell(props: VoxAppShellProps) {
       return !v;
     });
   }, []);
-  return <VoxAppShellView {...props} section={section} agentId={agentId} newAgent={newAgent} icons={icons} onToggle={toggle} />;
+  // After an agent write, the rail re-reads (rail-refresh.ts); the page below is never re-rendered by it.
+  const [fresh, setFresh] = useState<VoxShellRail | null>(null);
+  // A new layout render (new props) wins over an older re-read (React's « adjust state on a prop change »).
+  const [seen, setSeen] = useState(props.agents);
+  if (seen !== props.agents) {
+    setSeen(props.agents);
+    setFresh(null);
+  }
+  const refresh = useMemo(() => {
+    const run = voxRailRefresher(railAction, setFresh);
+    return () => void run();
+  }, [railAction]);
+  const shown = voxRailShown(props, fresh);
+  return (
+    <VoxRailRefreshContext.Provider value={refresh}>
+      <VoxAppShellView {...props} agents={shown.agents} account={{ ...props.account, plan: shown.plan }} section={section} agentId={agentId} newAgent={newAgent} icons={icons} onToggle={toggle} />
+    </VoxRailRefreshContext.Provider>
+  );
 }

@@ -29,7 +29,7 @@ type Ns = keyof VoxMessages["Vox"];
 export const VOX_CLIENT_SCOPES = {
   public: ["kit", "status", "testResult", "tryAgent", "listen"],
   auth: ["kit", "status", "auth"],
-  account: ["kit", "status", "account", "testResult", "activate", "roles", "limits", "settings"],
+  account: ["kit", "status", "account", "testResult", "activate", "roles", "roleOption", "limits", "settings"],
 } as const satisfies Record<string, readonly Ns[]>;
 
 export type VoxClientScope = keyof typeof VOX_CLIENT_SCOPES;

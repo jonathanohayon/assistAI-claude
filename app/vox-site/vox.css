@@ -5609,6 +5609,18 @@
   .vx-app__out-form {
     grid-column: 1 / -1;
   }
+  /* the fr / en switch (the footer's LanguageSwitch; the shell has no footer): a full row
+     above « Se déconnecter », each language a 44 px target */
+  .vx-app__lang {
+    grid-column: 1 / -1;
+    margin-inline-start: 0;
+    padding-inline: var(--vx-space-3);
+  }
+  .vx-app__lang a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--vx-hit);
+  }
   .vx-app__out {
     position: relative;
     display: inline-flex;

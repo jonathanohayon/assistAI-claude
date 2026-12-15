@@ -20,7 +20,7 @@ group_suites() {
   case "$1" in
     focus) echo "focus-visible" ;;
     tile) echo "tile-open" ;;
-    switches) echo "switches" ;;
+    switches) echo "switches app-shell" ;;
     landing) echo "public-landing modal-trap" ;;
     flows) echo "no-accidental-save silent-save-block scan-x save-bar-390 glow-controls scan-dialog-a11y url-field-focus session-renewal" ;;
     *) return 1 ;;
@@ -32,11 +32,11 @@ GROUPS_ALL="focus tile switches landing flows"
 # text in 296 px) was a real overflow, fixed by #735. Its opt-in parts stay
 # local because the CI run never passes their flags: --captures (screenshots
 # for review), --numbers-dry (a second server start) and --engine webkit.
-# app-shell (suite 95) runs only against a SECOND app built from a copy of the
-# tree with the shell's code constant flipped on (run-browser-suites.mjs
-# --app-shell, a second full build, or --app-shell-base-url); the CI jobs
-# build once and start no such app.
-LOCAL_ONLY="app-shell"
+# app-shell (suite 95) runs in the switches group against the job's ONE build:
+# with the shell's code constant ON in the tree (#750) that build IS the
+# shell-ON app (no second build, the 300 s ceiling); while it is off the suite
+# prints « not run » and is green. Its --captures part stays local.
+LOCAL_ONLY=""
 
 if [ "${1:-}" = "--check" ]; then
   flows=()
@@ -54,7 +54,7 @@ if [ "${1:-}" = "--check" ]; then
     [ "$n" -eq 1 ] || { echo "FAIL CI group names $s, not a flow of the runner"; bad=1; }
   done
   [ "${#flows[@]}" -gt 0 ] || { echo "FAIL the runner listed no flow"; bad=1; }
-  [ "$bad" -eq 0 ] && echo "browser groups: PASS, ${#flows[@]} flows, each in exactly one group or local-only ($LOCAL_ONLY)" || exit 1
+  [ "$bad" -eq 0 ] && echo "browser groups: PASS, ${#flows[@]} flows, each in exactly one group or local-only (${LOCAL_ONLY:-none})" || exit 1
   exit 0
 fi
 

@@ -356,7 +356,7 @@ async function main() {
   // The /compte layout still mounts #537's guard itself (scripts/tests/email-unverified-guard.test.ts) and reads nothing more off.
   const layoutSrc = code("app/vox-site/[locale]/compte/layout.tsx");
   assert.match(layoutSrc, /<EmailUnverifiedGuard site="vox" locale=\{locale\} email=\{email\} \/>/);
-  assert.match(layoutSrc, /if \(VOX_APP_SHELL_SERVED\) \{[\s\S]*loadVoxShellAgents[\s\S]*loadVoxShellPlan[\s\S]*\}/, "the rail's reads happen only with the switch on");
+  assert.match(layoutSrc, /if \(VOX_APP_SHELL_SERVED\) \{[\s\S]*loadVoxShellRail\([\s\S]*voxShellRailAction\.bind[\s\S]*\}/, "the rail's reads (and its re-read action) happen only with the switch on");
   for (const l of VOX_LOCALES) {
     // The OFF render, explicitly (served ON since PR 2).
     const html = wrap(l, await renderAgentsPage(l, deps(pageOf(AGENTS())), false));
@@ -626,7 +626,8 @@ async function main() {
   assert.equal(voxLoadPage(false, plainLoad), plainLoad, "off: the plain reader, exactly as before");
   assert.match(code("app/vox-site/[locale]/compte/account-source.ts"), /loadPage: voxLoadPage\(VOX_APP_SHELL_SERVED, \(id\) => loadConnectorsPage\(id\)\)/, "the real deps choose by the switch");
   assert.match(code("app/vox-site/[locale]/compte/page-once.ts"), /cache\(read\)/, "React's cache()");
-  assert.match(layoutSrc, /defaultVoxAccountDeps\(\)\.then\(\(d\) => loadVoxShellAgents\(locale, d\)\)/, "the layout reads through the same deps as the pages");
+  assert.match(layoutSrc, /loadVoxShellRail\(locale, defaultVoxAccountDeps, defaultVoxBillingDeps\)/, "the layout reads through the same deps as the pages");
+  assert.match(code("app/vox-site/[locale]/compte/shell-actions.ts"), /loadVoxShellRail\(l, defaultVoxAccountDeps, defaultVoxBillingDeps\)/, "the rail's re-read: the layout's same reads and deps");
   assert.match(code("app/vox-site/[locale]/compte/agents/page.tsx"), /defaultVoxAccountDeps\(\)/, "« Mes agents » too");
   ok(`(4) layout + page: ${reads.oneRequest} read per request with cache() (${reads.plainOneRequest} without); off keeps the plain reader`);
 
