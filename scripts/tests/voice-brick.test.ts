@@ -105,15 +105,9 @@ for (const l of ["en", "fr", "he"]) {
   assert.doesNotMatch(text, /coming soon|bientôt|בקרוב/i, `${l}: no "coming soon"`);
 }
 
-// every voice has a short descriptor (fits a phone card without truncation)
-for (const l of ["en", "fr", "he"]) {
-  const d = copy(l).desc as Record<string, string>;
-  // Keyed by SLUG (#666): the copy ships to the browser, so it names no supplier voice.
-  for (const v of VOICE_SLUGS) {
-    assert.ok(d[v], `${l}: VoiceBrick.desc.${v}`);
-    assert.ok(d[v].length <= 16, `${l}: desc.${v} "${d[v]}" is over 16 characters`);
-  }
-}
+// No tone word per voice (VP 15/12): the cards show name + gender; scripts/tests/voice-descriptors-guard.test.ts
+// keeps VoiceBrick.desc / voiceDesc from coming back without a listening note.
+for (const l of ["en", "fr", "he"]) assert.ok(!("desc" in copy(l)) && !("voiceDesc" in copy(l)), `${l}: no VoiceBrick.desc / voiceDesc`);
 
 // switch helpers describe the current state, one string per state
 for (const l of ["en", "fr", "he"]) {

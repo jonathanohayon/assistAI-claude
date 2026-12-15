@@ -2416,7 +2416,7 @@ void runSuite(async () => {
           agentSql("last_test_at = now(), last_test_ok = true");
           await reloadAgent("online, a passed test");
           await head("online");
-          // VP 14/12: the mic's « i » OPEN (the relay line + « not recorded »), on ultramarine.
+          // VP 14/12: the mic's « i » OPEN (the relay line + the record line), on ultramarine.
           if ((await page.locator('[data-infotip-button="mic"]').count()) > 0) {
             await page.locator('[data-infotip-button="mic"]').click();
             await page.locator('[data-infotip-note="mic"]').waitFor({ state: "visible", timeout: 5_000 });
