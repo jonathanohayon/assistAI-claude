@@ -108,6 +108,42 @@ he because they FAILED in he, each by the suite that found it:
 - the centre drawer's Saturday switch under its footer: `92-switches`' he
   passes (the business tile's centre drawer).
 
+**Named passes (VP 15/12: the default « flows » line ≤ 270 s, the ceiling
+stays 300 s).** Checks moved OUT of the default run into a named pass;
+nothing is deleted. The default run SKIPS each moved section with ONE line
+`skipped: <section>: moved to the pass « <name> » …`, never silently.
+`--pass <name>` runs the suites holding that pass and, in them, ONLY its
+sections (plus the presence controls they need); `--pass all` = every named
+pass; `--pass default,landings` = the default run plus a pass (that « flows »
+line is not the ceiling's). Definitions: `scripts/lib/browser-passes.mjs`.
+
+| pass | moved from the default run | measured (15/12 default run) |
+| --- | --- | --- |
+| `landings` | suite 90's (c) landings: fr 390 `/my-agent`, each tile's landing equal across the 4 save-dock CSS variants, + its planted-scroll presence load | 19.1 s |
+| `rtl-desktop` | suite 91 at he × 1280: section 2 (opens, toggle, trace, in-place, one write, cold loads) and section 3 (normal motion); the pass alone also runs section 1's presence controls, the normal-motion plant (fr 1280) and the one-write / listener plants (at he 1280). he × 390 STAYS in the default run | 9.3 s + the he 1280 opens / normal-motion lines |
+
+**THE RULE: a PR touching a pass's area runs that pass before merge.** The
+verifier asks the CLI, with the PR's base as a full SHA (never a moving ref):
+
+```sh
+node scripts/browser-passes.mjs <base-sha>      # git diff --name-only <base-sha>...HEAD
+node scripts/browser-passes.mjs --files <path>…  # the given paths
+```
+
+STDOUT is one line per required pass (`pass landings`, `pass rtl-desktop`)
+or the single line `none`; each path's bucket and reason go to stderr. The
+default run is always required and is not listed. Each changed path falls
+in ONE bucket, in this order: (1) FAIL-SAFE → every pass: the mapping and its
+CLI / test, any `*.css`, the tailwind / postcss config, any `layout.tsx`,
+`messages/**`, the harness (`scripts/run-browser-suites.mjs`,
+`scripts/lib/browser-*`, `scripts/tests/browser/**`,
+`scripts/tests/browser-*.test.ts`); (2) UNRELATED → none: `docs/**`, the
+top-level `*.md`, `scripts/*-db.sh`, `scripts/tests/*.test.ts` (nothing in the
+app reads docs/ or scripts/); (3) AREA → the pass: what its checks load,
+derived by an import walk from the pages they open (`/my-agent`, `/login`,
+their layouts) plus every `/api/` route those files can request (the list in
+the module); (4) anything else → every pass.
+
 **Repeats are kept where a result can vary, trimmed where it is
 deterministic** (10/12): suite 91 opens each tile 2× and cold-loads it 2×
 per combo (720 reads over 3 runs before, all at the same place); suite 90's
