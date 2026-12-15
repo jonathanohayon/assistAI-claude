@@ -5683,7 +5683,17 @@
     .vx-app__mark {
       position: relative;
     }
-    /* collapsed, nothing scrolls in the rail (no agents sub-list): the tooltips may overflow it */
+    .vx-app[data-rail="icons"] .vx-app__account {
+      grid-template-columns: minmax(0, 1fr);
+      justify-items: center;
+      margin-inline: var(--vx-space-2);
+      padding-inline: 0;
+    }
+  }
+  /* A tall enough wide screen (the collapsed rail's ~520 px fit): the collapsed rail does not
+     scroll, so the tooltips may overflow it beside each icon. */
+  @media (min-width: 56.25rem) and (min-height: 36rem) {
+    /* collapsed (no agents sub-list), the rail fits: the tooltips may overflow it */
     .vx-app[data-rail="icons"] .vx-app__rail {
       overflow: visible;
     }
@@ -5715,11 +5725,13 @@
       inset-inline: auto 0;
       transform: none;
     }
-    .vx-app[data-rail="icons"] .vx-app__account {
-      grid-template-columns: minmax(0, 1fr);
-      justify-items: center;
-      margin-inline: var(--vx-space-2);
-      padding-inline: 0;
+  }
+  /* A SHORT wide screen (a landscape phone ≥ 900 px wide, e.g. 932 × 430): the rail, expanded AND
+     collapsed, scrolls vertically so Documentation, the account block and « Se déconnecter » stay
+     reachable; collapsed, each icon keeps its accessible name, without the beside-tooltip. */
+  @media (min-width: 56.25rem) and (max-height: 35.99rem) {
+    .vx-app[data-rail] .vx-app__rail {
+      overflow-y: auto;
     }
   }
 }

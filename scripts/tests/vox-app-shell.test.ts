@@ -155,6 +155,38 @@ function tooltipCssProblems(section: string): string[] {
   if (!/background:\s*var\(--vx-inverse\)/.test(rule[2])) p.push("the tooltip has no ground");
   return p;
 }
+/** The body of the FIRST `@media <query> {` block of the css (braces matched), or null. */
+function mediaBody(css: string, query: string): string | null {
+  const at = css.indexOf(`@media ${query} {`);
+  if (at < 0) return null;
+  const open = css.indexOf("{", at);
+  let depth = 1;
+  let j = open + 1;
+  while (j < css.length && depth > 0) {
+    if (css[j] === "{") depth++;
+    else if (css[j] === "}") depth--;
+    j++;
+  }
+  return css.slice(open + 1, j - 1);
+}
+const TALL = "(min-width: 56.25rem) and (min-height: 36rem)";
+const SHORT = "(min-width: 56.25rem) and (max-height: 35.99rem)";
+/**
+ * A short wide screen (a landscape phone: 932 × 430, 844 × 390 get the rail): the rail, expanded AND
+ * collapsed, scrolls; the collapsed rail stops scrolling (tooltips beside it) only when tall enough.
+ */
+function shortHeightProblems(section: string): string[] {
+  const p: string[] = [];
+  const short = mediaBody(section, SHORT);
+  if (!short || !/overflow-y:\s*auto/.test(decls(short, ".vx-app[data-rail] .vx-app__rail"))) p.push("on a short screen the rail (both modes) does not scroll");
+  const tall = mediaBody(section, TALL);
+  const visible = (css: string) => /overflow:\s*visible/.test(decls(css, '.vx-app[data-rail="icons"] .vx-app__rail'));
+  if (!tall || !visible(tall)) p.push("no tall-screen rule lets the collapsed rail's tooltips overflow");
+  const outside = tall ? section.replace(tall, "") : section;
+  if (visible(outside)) p.push("the collapsed rail stops scrolling outside the tall-screen rule (clipped on a landscape phone)");
+  if (/overflow:\s*visible/.test(decls(section, ".vx-app__rail"))) p.push("the expanded rail never scrolls");
+  return p;
+}
 /** (c) The agents sub-list scrolls inside a bounded box; the rail's main items never do. */
 function boundedScrollProblems(section: string): string[] {
   const p: string[] = [];
@@ -376,6 +408,18 @@ async function main() {
   assert.doesNotMatch(collapsedRail, /<(a|button)\b[^>]*\btitle="/, "no native title on a collapsed control (it would double the tooltip, and shows on hover only)");
   ok("(b) collapsed: names + tooltips, the current bar stays, no agents sub-list");
 
+  // ── 3b'. Short wide screens (landscape phones get the rail) ─────────────────
+  assert.deepEqual(shortHeightProblems(SECTION), [], "short screen: the rail scrolls in both modes; collapsed stops scrolling only when tall");
+  assert.match(decls(SECTION, ".vx-app__rail"), /overflow-y:\s*auto/, "the expanded rail scrolls at any height (account block reachable at 932 × 430)");
+  // The collapsed rail's height: head (mark 44 + collapse 44 + 8 gap + 24 padding), 4 destinations + Documentation
+  // (5 × 44 + 4 × 4 + 24 apart), the account block (16 margin + 16 padding + 36 avatar + 8 + 44 sign-out), 16 at the bottom.
+  const collapsedHeight = 44 + 44 + 8 + 24 + 5 * 44 + 4 * 4 + 24 + 16 + 16 + 36 + 8 + 44 + 16;
+  assert.ok(collapsedHeight <= 36 * 16, `the collapsed rail (${collapsedHeight} px) fits the tall threshold (576 px): no clipping above it`);
+  assert.ok(932 >= 900 && 430 < 36 * 16, "932 × 430: the rail, in the short (scrolling) mode");
+  assert.ok(844 < 900, "844 × 390: under the breakpoint, the top bar + drawer (the drawer scrolls: overflow-y auto)");
+  assert.match(decls(SECTION, ".vx-app__drawer"), /overflow-y:\s*auto/, "the drawer scrolls on a short screen");
+  ok(`short wide screens: the rail scrolls (expanded and collapsed); tooltips beside the icons from 576 px tall (collapsed rail ${collapsedHeight} px)`);
+
   // ── 3c. Five agents with long names at 1280 × 720 ──────────────────────────
   for (const l of VOX_LOCALES) {
     const fiveProps = props(l, FIVE_LONG());
@@ -472,6 +516,8 @@ async function main() {
   const rail = collapsed.slice(collapsed.indexOf("<aside"), collapsed.indexOf("</aside>"));
   red("a collapsed mark without its tooltip", collapsedProblems(rail.replace(/<span class="vx-app__label" aria-hidden="true">[^<]+<\/span>/, "")), /tooltip/);
   red("the tooltip CSS on hover only", tooltipCssProblems(SECTION.replace(":is(:hover, :focus-visible) .vx-app__label,", ":hover .vx-app__label,")), /no collapsed tooltip rule/);
+  red("no short-screen scroll", shortHeightProblems(SECTION.replace(/(@media \(min-width: 56\.25rem\) and \(max-height: 35\.99rem\) \{\s*\.vx-app\[data-rail\] \.vx-app__rail \{)\s*overflow-y: auto;/, "$1")), /short screen/);
+  red("the collapsed rail unscrollable at any height", shortHeightProblems(SECTION.replace(TALL, "(min-width: 56.25rem)")), /tall-screen rule|outside the tall/);
   red("an unbounded agents sub-list", boundedScrollProblems(SECTION.replace(/max-block-size: min\([^;]*;/, "")), /no bounded height/);
   red("an agents sub-list that does not scroll", boundedScrollProblems(SECTION.replace(/(\.vx-app \.vx-app__sub \{[^}]*?)overflow-y: auto;/, "$1")), /does not scroll/);
   red("the rail's main items scrolling instead", boundedScrollProblems(SECTION.replace(".vx-app__list {\n    display: grid;", ".vx-app__list {\n    overflow-y: auto;\n    display: grid;")), /\.vx-app__list scrolls/);
