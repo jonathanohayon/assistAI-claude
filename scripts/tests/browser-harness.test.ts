@@ -20,6 +20,7 @@ import { headlessShellStatus } from "../lib/browser-presence.mjs";
 import { FLOWS, flowListProblems, suiteVerdict } from "../lib/browser-verdict.mjs";
 import { discoverBrowserSuites, discoverUnitTests } from "../lib/test-discovery.mjs";
 import { ACCOUNTS, accountProblems, portlessSiteOrigin } from "./browser/helpers";
+import { APP_SHELL_COPY_NAME, SWITCH_FILE, SWITCH_OFF, SWITCH_ON, appShellCopyDir, appShellOptionProblem, appShellPlan, flipShellSwitch, makeAppShellCopy, removeAppShellCopy } from "../lib/app-shell-app.mjs";
 
 /** The lock test's live holder: alive while its parent is, never longer than 60 s (no orphan). */
 const HOLDER_SCRIPT = [
@@ -234,6 +235,88 @@ async function main() {
   assert.equal(portlessSiteOrigin("http://vox.localhost", "POST", url), null, "already port-less: untouched");
   assert.equal(portlessSiteOrigin("http://localhost:3973", "POST", "http://localhost:3973/fr/login"), null, "the reception host is not a site host: untouched");
   console.log("  ✓ mirrorProdPortlessOrigin: only the port of the same local site host's Origin, only on POST");
+}
+
+// --app-shell (suite 95's shell-ON app, scripts/lib/app-shell-app.mjs): the options, the flip of the
+// code constant (exactly once), the copy (inside the run dir, the main tree untouched), its removal
+// (only its own path), and the per-engine plan (webkit: its own TLS front).
+{
+  const base = { standalone: true, appShell: true, appShellPort: 45990, appShellBaseUrl: "", port: 45989, pgPort: 45995 };
+  assert.equal(appShellOptionProblem(base), null, "standalone --app-shell with its port: fine");
+  assert.equal(appShellOptionProblem({ ...base, appShell: false, appShellPort: 0 }), null, "neither flag: fine");
+  assert.match(appShellOptionProblem({ ...base, appShell: false }) ?? "", /--app-shell-port goes with --app-shell/);
+  assert.match(appShellOptionProblem({ ...base, standalone: false }) ?? "", /standalone mode.*--app-shell-base-url/);
+  assert.match(appShellOptionProblem({ ...base, appShellBaseUrl: "http://localhost:1" }) ?? "", /exclusive/);
+  assert.match(appShellOptionProblem({ ...base, appShellPort: 0 }) ?? "", /needs --app-shell-port/);
+  assert.match(appShellOptionProblem({ ...base, appShellPort: 80 }) ?? "", /needs --app-shell-port/);
+  assert.match(appShellOptionProblem({ ...base, appShellPort: 45989 }) ?? "", /must differ/);
+  assert.match(appShellOptionProblem({ ...base, appShellPort: 45995 }) ?? "", /must differ/);
+
+  const src = `// a comment\n${SWITCH_OFF}\nexport const OTHER = 1;\n`;
+  const flipped = flipShellSwitch(src);
+  assert.ok(flipped.includes(SWITCH_ON) && !flipped.includes(SWITCH_OFF), "the literal flipped on");
+  assert.equal(flipped.replace(SWITCH_ON, SWITCH_OFF), src, "nothing else changed");
+  assert.throws(() => flipShellSwitch("export const OTHER = 1;\n"), /exactly once.*found 0/, "0 literals → refusal");
+  assert.throws(() => flipShellSwitch(`${SWITCH_OFF}\n${SWITCH_OFF}\n`), /exactly once.*found 2/, "2 literals → refusal");
+  assert.throws(() => flipShellSwitch(SWITCH_ON), /found 0/, "already on (no off literal) → refusal");
+
+  assert.deepEqual(appShellPlan("chromium", 45990, 0), { origin: "http://localhost:45990", args: ["start", "-p", "45990"], direct: "http://localhost:45990", front: null }, "chromium: plain http, no front");
+  assert.deepEqual(
+    appShellPlan("webkit", 45990, 51234),
+    { origin: "https://localhost:45990", args: ["start", "-p", "51234", "-H", "localhost"], direct: "http://localhost:51234", front: { port: 45990, targetPort: 51234, targetHost: "localhost" } },
+    "webkit: https on its own port, its OWN TLS front → next start on an internal port, -H localhost",
+  );
+
+  const tmp = mkdtempSync(path.join(os.tmpdir(), "app-shell-"));
+  try {
+    const runDir = path.join(tmp, "run");
+    const copy = appShellCopyDir(runDir);
+    assert.equal(path.dirname(copy), path.resolve(runDir), "the copy is directly inside the run dir");
+    assert.equal(path.basename(copy), APP_SHELL_COPY_NAME);
+
+    // A tiny checkout: the switch, a tracked file, an untracked one, an ignored one, node_modules.
+    const repo = path.join(tmp, "repo");
+    mkdirSync(path.join(repo, path.dirname(SWITCH_FILE)), { recursive: true });
+    mkdirSync(path.join(repo, "node_modules", "dep"), { recursive: true });
+    writeFileSync(path.join(repo, SWITCH_FILE), `${SWITCH_OFF}\n`);
+    writeFileSync(path.join(repo, "tracked.txt"), "t");
+    writeFileSync(path.join(repo, "untracked.txt"), "u");
+    writeFileSync(path.join(repo, "secret.local"), "ignored");
+    writeFileSync(path.join(repo, ".gitignore"), "node_modules/\n*.local\n");
+    writeFileSync(path.join(repo, "node_modules", "dep", "index.js"), "module.exports = 1;");
+    for (const args of [["init", "-q"], ["add", "tracked.txt", SWITCH_FILE, ".gitignore"]]) assert.equal(spawnSync("git", args, { cwd: repo }).status, 0, `git ${args[0]}`);
+    const made = makeAppShellCopy(repo, runDir);
+    assert.equal(made, copy, "the copy lands at appShellCopyDir(runDir)");
+    assert.equal(readFileSync(path.join(copy, SWITCH_FILE), "utf8"), `${SWITCH_ON}\n`, "the copy's switch is ON");
+    assert.equal(readFileSync(path.join(repo, SWITCH_FILE), "utf8"), `${SWITCH_OFF}\n`, "the checkout's switch is untouched");
+    assert.ok(existsSync(path.join(copy, "tracked.txt")) && existsSync(path.join(copy, "untracked.txt")), "tracked + untracked files copied");
+    assert.ok(!existsSync(path.join(copy, "secret.local")), "an ignored file is not copied");
+    assert.ok(existsSync(path.join(copy, "node_modules", "dep", "index.js")), "node_modules cloned");
+    assert.throws(() => makeAppShellCopy(repo, runDir), /already exists/, "a second copy over the first → refusal");
+
+    // The removal: only the copy's own path.
+    const sibling = path.join(runDir, "accounts-like");
+    mkdirSync(sibling);
+    assert.throws(() => removeAppShellCopy(runDir, sibling), /refusing to remove/, "a sibling in the run dir → refusal");
+    assert.throws(() => removeAppShellCopy(runDir, runDir), /refusing to remove/, "the run dir itself → refusal");
+    assert.throws(() => removeAppShellCopy(runDir, repo), /refusing to remove/, "the checkout → refusal");
+    assert.equal(removeAppShellCopy(runDir, copy), "removed");
+    assert.ok(!existsSync(copy) && existsSync(sibling) && existsSync(path.join(repo, SWITCH_FILE)), "only the copy is gone");
+    assert.equal(removeAppShellCopy(runDir, copy), "absent");
+
+    // A checkout without the literal: the copy refuses loudly.
+    writeFileSync(path.join(repo, SWITCH_FILE), "export const VOX_APP_SHELL_SERVED: boolean = false;\n");
+    assert.throws(() => makeAppShellCopy(repo, path.join(tmp, "run2")), /exactly once.*found 0/, "no exact literal in the checkout → refusal");
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+
+  // The runner: the second app gets prod's switches (no env switch: the shell is a code constant), its logs are scanned.
+  const runner = readFileSync(path.join(root, "scripts", "run-browser-suites.mjs"), "utf8");
+  assert.ok(/const env = cleanEnv\(withProdSwitches\(appEnv\(plan\.origin, databaseUrl\)\)\);/.test(runner), "the app-shell app: prod's switches, AUTH_URL = its own origin");
+  assert.ok(/"server-app-shell\.log", "build-app-shell\.log"/.test(runner), "the app-shell app's logs are in the secret scan");
+  assert.ok(/cwd: state\.shellCopy/.test(runner), "the app-shell app builds and starts IN the copy");
+  console.log("  ✓ --app-shell: options refused as said; the switch flipped exactly once (0 / 2 → refusal); the copy inside the run dir, the checkout untouched, ignored files left out; removal of only its own path; webkit plan with its own TLS front");
 }
 
 main().catch((e) => {

@@ -32,9 +32,10 @@ GROUPS_ALL="focus tile switches landing flows"
 # those widths come from the platform's fonts: on the Linux runner the first
 # run measured the sample label at 303 px for 296 px of room, while macOS
 # passes. Not faked green here; the Linux reading is reported as a finding.
-# app-shell (suite 95) runs only against a SECOND app started with
-# VOX_APP_SHELL=on (run-browser-suites.mjs --app-shell-base-url, --base-url
-# mode); the CI job's standalone run has no such app.
+# app-shell (suite 95) runs only against a SECOND app built from a copy of the
+# tree with the shell's code constant flipped on (run-browser-suites.mjs
+# --app-shell, a second full build, or --app-shell-base-url); the CI jobs
+# build once and start no such app.
 LOCAL_ONLY="public-landing app-shell"
 
 if [ "${1:-}" = "--check" ]; then

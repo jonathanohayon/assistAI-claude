@@ -1,10 +1,10 @@
 // THE VOX APP SHELL (#725, components/vox/AppShell.tsx), signed in as a vox
 // CUSTOMER on vox.localhost (ACCOUNTS["app-shell"]: browser-34 owns ONE mock
 // agent, browser-35 none: the wizard captures). The shell is behind the
-// switch VOX_APP_SHELL (components/vox/app-shell-switch.ts, a server env:
-// unset = off, prod's value). The suite runs ONLY against a SECOND app of the
-// same build started with VOX_APP_SHELL=on on the run's database
-// (run-browser-suites.mjs --app-shell-base-url, BROWSER_APP_SHELL_BASE_URL);
+// CODE CONSTANT (scripts/lib/app-shell-app.mjs SWITCH_FILE: off in prod). The
+// suite runs ONLY against a SECOND app built from a throwaway copy of the tree
+// with that constant flipped on, on the run's database (run-browser-suites.mjs
+// --app-shell, or --app-shell-base-url; BROWSER_APP_SHELL_BASE_URL);
 // without it, ONE line « app shell: not run (needs --app-shell-base-url) » and
 // green (the run's own app is prod's: the shell off, nothing to measure).
 // Given the URL, an app WITHOUT the shell there is RED (its env is wrong).
@@ -480,7 +480,7 @@ void runSuite(async () => {
 
   // The app was started for this suite: the shell MUST be there (else its env is wrong: a red, said).
   const shellCount = await page.locator("[data-app-shell]").count();
-  assert.equal(shellCount, 1, `the app at ${base} does not render the vox app shell on /fr/compte/agents: start it with VOX_APP_SHELL=on (README, suite 95)`);
+  assert.equal(shellCount, 1, `the app at ${base} does not render the vox app shell on /fr/compte/agents: build it from a copy with the shell constant flipped on (run-browser-suites.mjs --app-shell; README, suite 95)`);
   timing("sign-in + first load", t);
 
   // ── (a) 1280: landmarks, skip link, current, Documentation, account block ─
