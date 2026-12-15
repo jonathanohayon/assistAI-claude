@@ -131,7 +131,7 @@ async function child() {
   const buckets: string[] = limiter.rateLimitCalls().map((c) => c.bucket);
   assert.equal(buckets.length, reqs.length);
   assert.ok(buckets.every((b) => b === "demo_session_dry"), `dry buckets: ${buckets.join(",")}`);
-  assert.ok(!buckets.includes(DEMO_SESSION_BUCKET));
+  assert.ok(!(buckets as string[]).includes(DEMO_SESSION_BUCKET), "a dry request took the real demo bucket");
   assert.equal("GET" in route, false, "only POST is served: any other method is a 405");
 
   // ── Dry limit reached: 429, no model, still no mint. ──
