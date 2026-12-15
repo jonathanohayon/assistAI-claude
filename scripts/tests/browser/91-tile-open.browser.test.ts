@@ -96,6 +96,7 @@ import {
 } from "./helpers";
 import { mkdirSync, readFileSync } from "node:fs";
 import { failuresForBrowser } from "../../../lib/voice/voice-slugs";
+import { SAMPLE_AGENT_URL } from "../../../lib/sample-agent";
 import { catalogueIdFor } from "../../../lib/voice/catalogue";
 import { effectiveEngineVoiceName } from "../../../lib/voice/choice";
 import { DEFAULT_VOICE } from "../../../lib/voice/contract";
@@ -776,6 +777,9 @@ void runSuite(async () => {
     timing("tile-open · 7. reception voice cards (--captures only)");
     await connectorUnreachableCaptures();
     timing("tile-open · 7b. reception connector unreachable line per role (--captures only)");
+    // ── 8. --captures only: the sample agent's address row, note and saved marker ──
+    await sampleAddressCaptures();
+    timing("tile-open · 8. reception sample address (--captures only)");
   }
 
   // The ONE final verdict: every recorded failure, listed.
@@ -1613,6 +1617,82 @@ async function connectorUnreachableCaptures(): Promise<void> {
   } finally {
     psql("delete from connectors where user_id = (select id from users where email = :'email');", { email });
     psql("delete from phone_numbers where phone_number = :'num' and user_id = (select id from users where email = :'email');", { email, num: CONNECTOR_NUMBER });
+    if (productsBefore === "") psql("update users set products = null where email = :'email';", { email });
+    else psql("update users set products = :'p'::jsonb where email = :'email';", { email, p: productsBefore });
+  }
+}
+
+// ── 8. The sample agent's address row, its note, the saved marker (--captures only, never in the default run) ──
+// On /<l>/dashboard/agent#client-agent (the hash opens the editor), ACCOUNTS["tile-open"][0] made to own
+// connect (users.products, as 7b), fr + he × 390 / 1280. Three states, each ASSERTED visible before its shot:
+//   (1) empty address field → the suggestion row ([data-sample-agent-slot]) → vp{w}-{l}-reception-sample-row;
+//   (2) « Utiliser » ([data-sample-agent-use]) → the field holds SAMPLE_AGENT_URL, the note
+//       ([data-sample-agent-note]) → vp{w}-{l}-reception-sample-note (scrolled to the centre);
+//   (3) SAVED: agent_configs.tools_config.clientAgent.url = SAMPLE_AGENT_URL by SQL, reload → the marker
+//       ([data-sample-agent-marker]) → vp{w}-{l}-reception-sample-marker.
+// users.products and agent_configs.tools_config are read first and put back in the finally.
+async function sampleAddressCaptures(): Promise<void> {
+  const email = accountEmail(ACCOUNTS["tile-open"][0]);
+  const productsBefore = psql("select coalesce(products::text, '') from users where email = :'email';", { email });
+  const toolsBefore = psql("select coalesce(tools_config::text, '') from agent_configs where user_id = (select id from users where email = :'email');", { email });
+  const setSaved = (url: string | null) => {
+    // Only clientAgent.url changes; the rest of tools_config is kept as it was.
+    psql(
+      `update agent_configs
+          set tools_config = jsonb_set(coalesce(tools_config, '{}'::jsonb), '{clientAgent}',
+              coalesce(tools_config -> 'clientAgent', '{}'::jsonb) || jsonb_build_object('url', coalesce(:'url', '')))
+        where user_id = (select id from users where email = :'email');`,
+      { email, url: url ?? "" },
+    );
+  };
+  try {
+    psql(`update users set products = '{"base": "reception_multi", "addons": ["connect"]}'::jsonb where email = :'email';`, { email });
+    for (const l of ["fr", "he"] as Locale[]) {
+      for (const w of [390, 1280] as Width[]) {
+        const pre = `vp${w}-${l}-reception-sample`;
+        const { context, page } = await newSession(l, w);
+        try {
+          await signIn(page, l, ACCOUNTS["tile-open"][0]);
+          const open = async (what: string) => {
+            await page.goto(`${BASE()}/${l}/dashboard/agent#client-agent`);
+            await networkQuiet(page, `${pre}: ${what}`);
+          };
+          const visible = async (sel: string, what: string) => {
+            const el = page.locator(sel);
+            assert.ok((await el.count()) === 1 && (await el.isVisible()), `${pre}: ${what} (${sel}) is not visible (one match expected; the account must own connect and CLIENT_AGENT=all, and the address must be empty)`);
+            return el;
+          };
+          // (1) empty field: the suggestion row.
+          setSaved(null);
+          await open("empty field");
+          const row = await visible("[data-sample-agent-slot]", "the suggestion row");
+          await row.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+          await page.mouse.move(0, 0);
+          await reviewCapture(page, `${pre}-row`);
+          // (2) « Utiliser »: the field holds the sample, the note shows.
+          await page.locator("[data-sample-agent-use]").click();
+          const note = await visible("[data-sample-agent-note]", "VP's note after « Utiliser »");
+          const held = await page.locator("[data-sample-agent-note]").evaluate((el) => el.closest("div")?.querySelector("input")?.value ?? "");
+          assert.equal(held, SAMPLE_AGENT_URL, `${pre}: the field holds the sample address after « Utiliser »`);
+          await note.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+          await page.mouse.move(0, 0);
+          await reviewCapture(page, `${pre}-note`);
+          // (3) saved: the marker.
+          setSaved(SAMPLE_AGENT_URL);
+          await open("saved sample");
+          const marker = await visible("[data-sample-agent-marker]", "the saved « Agent d'exemple » marker");
+          await marker.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+          await page.mouse.move(0, 0);
+          await reviewCapture(page, `${pre}-marker`);
+          ok(`${pre}: row, note and marker visible and captured`);
+        } finally {
+          await context.close();
+        }
+      }
+    }
+  } finally {
+    if (toolsBefore === "") psql("update agent_configs set tools_config = null where user_id = (select id from users where email = :'email');", { email });
+    else psql("update agent_configs set tools_config = :'t'::jsonb where user_id = (select id from users where email = :'email');", { email, t: toolsBefore });
     if (productsBefore === "") psql("update users set products = null where email = :'email';", { email });
     else psql("update users set products = :'p'::jsonb where email = :'email';", { email, p: productsBefore });
   }
