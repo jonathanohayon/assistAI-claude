@@ -16,9 +16,10 @@ import {
   ENGINES,
   NONE_LABEL,
   NOT_HONOURED_LINE,
-  PRICES_NOTE,
+  pricesNote,
   anyCostKey,
   engineCostLabel,
+  measuredDetail,
   findOption,
   withCostLabel,
   disabledChoices,
@@ -45,7 +46,14 @@ export function EngineChoiceRow({
   errors = {},
   noneLabel = NONE_LABEL,
   note,
+  shownCosts = [],
 }: {
+  /**
+   * #691: the OTHER costs shown in the same block (the banner's product lines),
+   * so the line under the selects explains every price on screen, not only
+   * this row's options'.
+   */
+  shownCosts?: readonly unknown[];
   label: string;
   options: readonly EngineOption[];
   choice: EngineOverride | null;
@@ -62,7 +70,11 @@ export function EngineChoiceRow({
   const models = choice ? modelsOf(options, choice.engine) : [];
   // Absent `cost` → nothing; null → « prix inconnu » (lib/admin-engine-cost.ts).
   const selectedCost = choice ? engineCostLabel(findOption(options, choice)?.cost) : null;
+  // #675: a measured figure's sample (« 12 appels, 41,5 min »); null for every other cost.
+  const selectedDetail = choice ? measuredDetail(findOption(options, choice)?.cost) : null;
   const priced = anyCostKey(options);
+  // #691: the line under the selects explains only the labels on screen (VP 15/12).
+  const pricesLine = pricesNote([...options.map((o) => o.cost), ...shownCosts]);
   return (
     <div data-engine-row={label} className="py-3">
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
@@ -125,21 +137,23 @@ export function EngineChoiceRow({
         {selectedCost !== null && (
           <p data-cost className="pt-1.5 text-xs text-[var(--color-muted-foreground)]">
             {selectedCost}
+            {selectedDetail !== null && <span data-measured-detail> · {selectedDetail}</span>}
           </p>
         )}
       </div>
       <div className="mt-1 space-y-1 sm:pl-[11.75rem]">
         {priced && (
           <p data-prices-note className="text-xs text-[var(--color-muted-foreground)]">
-            {PRICES_NOTE.fr.before}
-            {financeHref ? (
-              <Link href={financeHref} className="underline">
-                {PRICES_NOTE.fr.finance}
-              </Link>
-            ) : (
-              PRICES_NOTE.fr.finance
-            )}
-            {PRICES_NOTE.fr.after}
+            {pricesLine.before}
+            {pricesLine.finance !== null &&
+              (financeHref ? (
+                <Link href={financeHref} className="underline">
+                  {pricesLine.finance}
+                </Link>
+              ) : (
+                pricesLine.finance
+              ))}
+            {pricesLine.after}
           </p>
         )}
         {disabled.length > 0 && (

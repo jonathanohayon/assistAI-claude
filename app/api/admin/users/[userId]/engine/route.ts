@@ -13,6 +13,7 @@ import { getEngineLanguages } from "@/lib/engine-languages-storage";
 import { honouredOptions } from "@/lib/engine-resolve";
 import { perMinuteDisplay, perMinuteUsdFor, type PerMinuteDisplay } from "@/lib/finance/rates";
 import { getCostRates, getStoredPerMinuteUsd } from "@/lib/finance/rates-storage";
+import { getMeasuredPerMinute } from "@/lib/finance/measured-per-minute-storage";
 import { accountProducts } from "@/lib/products";
 import { entryOf, type Product, type ProductEntry } from "@/lib/product-values";
 import { outboundModel } from "@/lib/voice/serve";
@@ -63,7 +64,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ userId:
 
   const ent = await accountProducts(userId);
   const products: Product[] = ent.base ? [ent.base, ...ent.addons] : [...ent.addons];
-  const [rates, storedPerMinute] = await Promise.all([getCostRates(), getStoredPerMinuteUsd()]);
+  const [rates, storedPerMinute, measured] = await Promise.all([getCostRates(), getStoredPerMinuteUsd(), getMeasuredPerMinute()]);
   const languages = await getEngineLanguages();
   // ENGINE × LANGUAGE: the SAME pure guard as the call. The decided engine
   // doesn't speak the language → the fallback engine is shown, with
@@ -88,7 +89,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ userId:
           ? { ignored: d.ignored }
           : {}),
       costPerMinUsd: perMinuteUsdFor(rates, engine, model),
-      cost: perMinuteDisplay(storedPerMinute, engine, model),
+      cost: perMinuteDisplay(storedPerMinute, engine, model, undefined, measured),
     };
   };
 

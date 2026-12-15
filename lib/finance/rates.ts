@@ -6,6 +6,7 @@
 // streame pas l'usage réel des tokens OpenAI (event `openai_usage`).
 
 import { REALTIME_PROVIDERS, type RealtimeProvider } from "../realtime-provider";
+import { measuredFor, type MeasuredPerMinute } from "./measured-per-minute";
 
 /**
  * Per-minute engine cost, USD, per engine and model ("*" = any model of that
@@ -282,14 +283,16 @@ export const GPT_LIVE_CODE_FIGURE: Readonly<PerMinuteCodeFigure> = {
 
 export type PerMinuteDisplay =
   | { usdPerMinute: number; source: "stored" }
+  | { usdPerMinute: number; source: "measured"; calls: number; minutes: number; windowDays: number }
   | { usdPerMinute: number; source: "code"; kind: PerMinuteKind };
 
 const has = (o: Record<string, unknown> | undefined, k: string): boolean => !!o && Object.prototype.hasOwnProperty.call(o, k);
 
 /**
  * The per-minute figure the admin display shows for an engine / model:
- * the STORED rate card row first (model key, else "*"), then the code figure
- * (model key, else "*"), else null (« prix inconnu »). `stored` = the
+ * the STORED rate card row first (model key, else "*"), then the MEASURED
+ * figure of our own calls (#675: `measured`, model key only, null = none), then
+ * the code figure (model key, else "*"), else null (« prix inconnu »). `stored` = the
  * rate card's perMinuteUsd as STORED (null when the row has none): never the
  * defaults the normaliser fills in. Pure.
  */
@@ -298,10 +301,14 @@ export function perMinuteDisplay(
   engine: RealtimeProvider,
   model: string | null | undefined,
   code: Readonly<Record<RealtimeProvider, Readonly<Record<string, PerMinuteCodeFigure>>>> = PER_MINUTE_CODE_FIGURES,
+  measured: MeasuredPerMinute | null = null,
 ): PerMinuteDisplay | null {
   const s = stored?.[engine];
   if (model && has(s, model)) return { usdPerMinute: s![model]!, source: "stored" };
   if (has(s, "*")) return { usdPerMinute: s!["*"]!, source: "stored" };
+  // #675: the worker's own cost on our calls of the last 30 days, when the sample is large enough.
+  const m = measuredFor(measured, engine, model);
+  if (m) return { usdPerMinute: m.usdPerMinute, source: "measured", calls: m.calls, minutes: m.minutes, windowDays: m.windowDays };
   const c = code[engine];
   const fig = model && has(c as Record<string, unknown>, model) ? c[model] : has(c as Record<string, unknown>, "*") ? c["*"] : undefined;
   return fig ? { usdPerMinute: fig.usd, source: "code", kind: fig.kind } : null;

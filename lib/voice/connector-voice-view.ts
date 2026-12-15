@@ -51,6 +51,8 @@ import { inboundTodayModel } from "@/lib/voice/inbound-call-voice";
 import { servedModelOn } from "@/lib/openai-latest-model";
 import { perMinuteDisplay, type PerMinuteDisplay, type PerMinuteUsd } from "@/lib/finance/rates";
 import { getStoredPerMinuteUsd } from "@/lib/finance/rates-storage";
+import { getMeasuredPerMinute } from "@/lib/finance/measured-per-minute-storage";
+import type { MeasuredPerMinute } from "@/lib/finance/measured-per-minute";
 import { readStoredVoice, storedVoiceRow } from "@/lib/voice/read";
 import { currentInboundVoice } from "@/lib/voice/store";
 import { byDisplayOrder, slugForVoice, slugOption } from "@/lib/voice/voice-slugs";
@@ -192,6 +194,8 @@ export type ConnectorVoiceViewDeps = {
   engineChoiceOn?: () => boolean;
   /** The rate card's perMinuteUsd AS STORED, for the admin viewer's option costs (default: getStoredPerMinuteUsd). */
   storedPerMinute?: () => Promise<PerMinuteUsd | null>;
+  /** The measured figures of our own calls, for the admin viewer's option costs (#675; default: getMeasuredPerMinute). */
+  measuredPerMinute?: () => Promise<MeasuredPerMinute | null>;
 };
 
 /** Each engine's catalogue voice list (tamara-voice): the voice names a call on that engine can speak. */
@@ -497,6 +501,8 @@ export async function loadConnectorVoiceView(
   // The admin viewer's option costs: the stored rate card first (display only; a read failure → the code figures).
   const storedRates =
     viewer === "admin" ? await (deps.storedPerMinute ?? getStoredPerMinuteUsd)().catch(() => null) : null;
+  const measured =
+    viewer === "admin" ? await (deps.measuredPerMinute ?? (() => getMeasuredPerMinute()))().catch(() => null) : null;
   for (const p of pairs) {
     const speaks = (l: string) => speaksOn(p.engine, p.model, l, table);
     const b = await buildLanguages(withEngine(base, p.engine, p.model), speaks, true);
@@ -507,7 +513,7 @@ export async function loadConnectorVoiceView(
       ...servedDisplay(p.model),
       languages: b.offered,
       ...(isOfferedPair(p) ? {} : { adminOnly: true as const }),
-      ...(viewer === "admin" ? { cost: perMinuteDisplay(storedRates, p.engine, p.model) } : {}),
+      ...(viewer === "admin" ? { cost: perMinuteDisplay(storedRates, p.engine, p.model, undefined, measured) } : {}),
     });
     byOption[key] = { byLanguage: b.byLanguage };
     // Server-side: the served pair per saved language the option speaks ("auto" = the account's language).

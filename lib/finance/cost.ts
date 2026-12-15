@@ -35,7 +35,7 @@ const WHATSAPP_SENT_EVENTS = [
   "whatsapp_sent_client",
   "whatsapp_sent_owner",
 ] as const;
-const OPENAI_USAGE_EVENT = "openai_usage";
+export const OPENAI_USAGE_EVENT = "openai_usage";
 // Usage rows are posted by the worker for every engine (event name kept for
 // history). OpenAI rows (no provider, or "openai") are priced from their
 // tokens at the OpenAI rate card; Gemini / Grok rows carry their own costUsd
@@ -753,11 +753,11 @@ async function computeTenantBreakdown(args: {
 // reports (calls.call_id = metadata.callId, same tenant), its stored
 // realtime_provider / realtime_model. The model is taken from the call only
 // when the call's engine does not contradict the event's.
-const EVENT_CALL_ID = sql`nullif(${events.metadata}->>'callId', '')`;
+export const EVENT_CALL_ID = sql`nullif(${events.metadata}->>'callId', '')`;
 const CALL_MATCH = sql`c.call_id <> '' and c.call_id = ${EVENT_CALL_ID} and (${events.userId} is null or c.user_id = ${events.userId})`;
 const EVENT_PROVIDER = sql`nullif(${events.metadata}->>'provider', '')`;
-const EFFECTIVE_PROVIDER = sql<string>`coalesce(${EVENT_PROVIDER}, (select c.realtime_provider from calls c where ${CALL_MATCH} order by c.created_at desc limit 1), 'unknown')`;
-const EFFECTIVE_MODEL = sql<string | null>`coalesce(nullif(${events.metadata}->>'model', ''), (select c.realtime_model from calls c where ${CALL_MATCH} and (${EVENT_PROVIDER} is null or c.realtime_provider is null or c.realtime_provider = ${EVENT_PROVIDER}) order by c.created_at desc limit 1))`;
+export const EFFECTIVE_PROVIDER = sql<string>`coalesce(${EVENT_PROVIDER}, (select c.realtime_provider from calls c where ${CALL_MATCH} order by c.created_at desc limit 1), 'unknown')`;
+export const EFFECTIVE_MODEL = sql<string | null>`coalesce(nullif(${events.metadata}->>'model', ''), (select c.realtime_model from calls c where ${CALL_MATCH} and (${EVENT_PROVIDER} is null or c.realtime_provider is null or c.realtime_provider = ${EVENT_PROVIDER}) order by c.created_at desc limit 1))`;
 
 /** Usage events of the window grouped by (cost rule, engine, model). */
 async function loadEngineUsage(args: FinanceArgs): Promise<EngineUsageRow[]> {
