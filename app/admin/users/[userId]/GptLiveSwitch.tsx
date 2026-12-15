@@ -18,7 +18,7 @@ import { useEffect, useState, useTransition } from "react";
 import { Switch } from "@/components/bricks/Switch";
 
 import type { GptLiveBanner } from "@/app/admin/engine-override/engine-ui";
-import { GPT_LIVE_ADMIN_LINE, GPT_LIVE_ANCHOR, GPT_LIVE_COPY, gptLivePriceLabel } from "@/lib/gpt-live-copy";
+import { GPT_LIVE_ADMIN_LINE, GPT_LIVE_ANCHOR, GPT_LIVE_COPY, GPT_LIVE_SERVED, gptLivePriceLabel } from "@/lib/gpt-live-copy";
 
 type SaveError = keyof Omit<typeof GPT_LIVE_COPY.saveError, "generic"> | { status: number };
 
@@ -53,7 +53,10 @@ export function GptLiveSwitch({
   onSaved,
   fetchFn,
   initialError = null,
+  served = GPT_LIVE_SERVED,
 }: {
+  /** Does the worker serve GPT-Live yet (lib/gpt-live-copy.ts GPT_LIVE_SERVED)? Tests pass both. */
+  served?: boolean;
   userId: string;
   state: GptLiveBanner;
   onSaved?: () => void;
@@ -63,7 +66,8 @@ export function GptLiveSwitch({
 }) {
   const [error, setError] = useState<string | null>(initialError);
   const [isPending, startTransition] = useTransition();
-  const disabled = isPending || (!state.servable && !state.on);
+  // ON only when the account can take it AND the worker serves it; OFF is always possible.
+  const disabled = isPending || (!state.on && (!state.servable || !served));
   const price = gptLivePriceLabel(state.cost, "fr");
   const reasonId = `${GPT_LIVE_ANCHOR}-reason`;
   const labelId = `${GPT_LIVE_ANCHOR}-label`;
@@ -105,6 +109,11 @@ export function GptLiveSwitch({
           · {price}
         </span>
       </div>
+      {!served && !state.on && (
+        <p data-gpt-live-not-served className="mt-1 font-semibold text-[#b45309]">
+          {GPT_LIVE_COPY.notServedYet}
+        </p>
+      )}
       {!state.servable && state.reason && (
         <p id={reasonId} data-gpt-live-reason className="mt-1 font-semibold text-[#b45309]">
           {GPT_LIVE_COPY.notServable[state.reason]}

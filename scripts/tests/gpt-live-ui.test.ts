@@ -26,7 +26,7 @@ import { VoiceAdminFields } from "../../components/bricks/voice/VoiceAdminFields
 import { VoiceBrick } from "../../components/bricks/voice/VoiceBrick";
 import { receptionGptLive } from "../../components/bricks/voice/reception-engine-costs";
 import { hydrateVoice } from "../../components/bricks/voice/voice-ui";
-import { GPT_LIVE_ADMIN_LINE, GPT_LIVE_COPY, gptLivePriceLabel, gptLiveUnderSelect, type GptLiveBanner } from "../../lib/gpt-live-copy";
+import { GPT_LIVE_ADMIN_LINE, GPT_LIVE_COPY, GPT_LIVE_SERVED, gptLivePriceLabel, gptLiveUnderSelect, type GptLiveBanner } from "../../lib/gpt-live-copy";
 import { tenantVoiceChoice } from "../../lib/voice/choice";
 import { DEFAULT_VOICE } from "../../lib/voice/contract";
 
@@ -51,8 +51,8 @@ const HEBREW: GptLiveBanner = { on: false, servable: false, reason: "language", 
 const PRICE = `${formatUsdPerMinute(0.05, "fr")} / min`.replace(/\s+/g, " ");
 
 // ── 1. The switch ────────────────────────────────────────────────────────
-const sw = (state: GptLiveBanner, initialError: string | null = null) =>
-  unescape(renderToStaticMarkup(h(GptLiveSwitch, { userId: "u1", state, initialError })));
+const sw = (state: GptLiveBanner, initialError: string | null = null, served = true) =>
+  unescape(renderToStaticMarkup(h(GptLiveSwitch, { userId: "u1", state, initialError, served })));
 {
   const on = sw(ON);
   assert.match(on, /<button[^>]*role="switch"[^>]*>/, "THE switch (components/bricks/Switch.tsx)");
@@ -98,6 +98,24 @@ async function saves() {
   }) as unknown as typeof fetch;
   assert.equal(await saveGptLive(down, "u1", true), GPT_LIVE_COPY.saveError.network);
   ok("save: realtimeProvider alone (on / off); 409 / 500 / network → readable lines");
+}
+
+{
+  // VP 15/12: until the worker serves GPT-Live, the switch can't be turned ON (it can be turned off), and says so.
+  assert.equal(GPT_LIVE_SERVED, false, "today: the worker doesn't serve GPT-Live yet (flipped by a one-line PR after its release)");
+  const offNotServed = sw(OFF, null, false);
+  assert.match(offNotServed, /disabled=""/, "not served: off can't be turned on");
+  assert.ok(text(offNotServed).includes(GPT_LIVE_COPY.notServedYet), "and says why");
+  const onNotServed = sw(ON, null, false);
+  assert.doesNotMatch(onNotServed, /disabled=""/, "not served: on can still be turned OFF");
+  assert.ok(!text(onNotServed).includes(GPT_LIVE_COPY.notServedYet));
+  // Presence: served → off is switchable, no line.
+  assert.doesNotMatch(sw(OFF, null, true), /disabled=""/);
+  assert.ok(!text(sw(OFF, null, true)).includes(GPT_LIVE_COPY.notServedYet));
+  // The default prop IS the constant.
+  assert.match(unescape(renderToStaticMarkup(h(GptLiveSwitch, { userId: "u1", state: OFF }))), /disabled=""/, "the default follows GPT_LIVE_SERVED (false)");
+  assert.ok(GPT_LIVE_ADMIN_LINE.fr.endsWith("pas d'hébreu, débit de parole non réglable."), GPT_LIVE_ADMIN_LINE.fr);
+  ok("not served yet: off disabled + « Pas encore actif … », on can go off; served: switchable; the VP line ends « débit de parole non réglable »");
 }
 
 // ── 2. The reception block ───────────────────────────────────────────────

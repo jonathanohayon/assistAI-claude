@@ -9,9 +9,9 @@ import { costKind, engineCostLabel, type AdminLocale } from "@/lib/admin-engine-
 
 /** The line under the switch, always visible (VP 15/12). */
 export const GPT_LIVE_ADMIN_LINE: Record<"fr" | "en" | "he", string> = {
-  fr: "Expérimental : deux voix seulement sur ce moteur (une féminine, une masculine, choisie d'après la voix du compte), phrases reformulées, pas d'hébreu.",
-  en: "Experimental: only two voices on this engine (one female, one male, chosen from the account's voice), sentences rephrased, no Hebrew.",
-  he: "ניסיוני: רק שני קולות במנוע הזה (אחד נשי ואחד גברי, נבחר לפי הקול של החשבון), המשפטים מנוסחים מחדש, ללא עברית.",
+  fr: "Expérimental : deux voix seulement sur ce moteur (une féminine, une masculine, choisie d'après la voix du compte), phrases reformulées, pas d'hébreu, débit de parole non réglable.",
+  en: "Experimental: only two voices on this engine (one female, one male, chosen from the account's voice), sentences rephrased, no Hebrew, speaking pace not adjustable.",
+  he: "ניסיוני: רק שני קולות במנוע הזה (אחד נשי ואחד גברי, נבחר לפי הקול של החשבון), המשפטים מנוסחים מחדש, ללא עברית, קצב הדיבור אינו ניתן לכוונון.",
 };
 
 /** The account's GPT-Live state as the admin screens read it (GET /api/admin/users/[id]/engine `gptLive`). `cost` = an EngineCost. */
@@ -22,6 +22,15 @@ export type GptLiveBanner = {
   cost: { usdPerMinute: number; source: string; kind?: string } | null;
 };
 
+/**
+ * Does the call worker serve GPT-Live yet? FALSE until the worker pins
+ * tamara-voice v0.5.0 and is released (before that, an account switched to
+ * GPT-Live is served by OpenAI). While false, the account page's switch can't
+ * be turned ON (it can still be turned off) and says so. A one-line PR flips
+ * it after the worker release + its checks. A code constant, not an env.
+ */
+export const GPT_LIVE_SERVED = false;
+
 /** The anchor of the account page's switch (the reception block's pointer links to it). */
 export const GPT_LIVE_ANCHOR = "gpt-live";
 
@@ -30,6 +39,8 @@ export const GPT_LIVE_COPY = {
   /** After the price: the backend model is billed apart. */
   priceSuffix: "+ modèle de fond à part",
   switchLabel: "Les appels de ce compte passent par GPT-Live (expérimental)",
+  /** While GPT_LIVE_SERVED is false (VP 15/12). */
+  notServedYet: "Pas encore actif : en attente de la mise à jour du serveur vocal.",
   notServable: {
     language: "Indisponible : ce compte parle hébreu, et GPT-Live ne parle que français et anglais.",
     no_reception: "Indisponible : ce compte n'a pas la réception.",
