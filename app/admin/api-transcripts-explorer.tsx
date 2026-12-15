@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+import { frCount } from "@/lib/admin/plural";
+
 // SITE8: siteLabel tells apart the same e-mail on two sites.
 type Row = { id: string; email: string; displayName: string; siteLabel: string };
 
@@ -27,6 +29,15 @@ const SUBJECTS = [
   "info",
   "other",
 ];
+
+// The result header: total matches and how many are shown, French plurals.
+export function ResultCount({ count, shown }: { count: number; shown: number }) {
+  return (
+    <>
+      {frCount(count, "résultat", "résultats")} · {frCount(shown, "affiché", "affichés")}
+    </>
+  );
+}
 
 export function ApiTranscriptsExplorer({ rows }: { rows: Row[] }) {
   const [userId, setUserId] = useState(rows[0]?.id ?? "");
@@ -157,7 +168,7 @@ export function ApiTranscriptsExplorer({ rows }: { rows: Row[] }) {
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <p className="text-sm font-medium text-[#18181b]">
-              {result.count} résultat(s) · {result.items.length} affiché(s)
+              <ResultCount count={result.count} shown={result.items.length} />
             </p>
             <button
               type="button"
