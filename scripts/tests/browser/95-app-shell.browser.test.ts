@@ -800,6 +800,21 @@ void runSuite(async () => {
           document.querySelector(".vx-app__rail")?.scrollTo(0, 0);
         });
         await s.page.mouse.move(0, 0);
+        // A long name ends in « … » INSIDE the sub-list: no agent link reaches past the list's box (15/12: an implicit
+        // grid track sized to the longest name cut the names at the rail's edge with no ellipsis).
+        const linksPast = () => s.page.evaluate(() => {
+          const list = document.querySelector<HTMLElement>("[data-agents-scroll]")!.getBoundingClientRect();
+          return [...document.querySelectorAll<HTMLElement>("[data-agents-scroll] .vx-app__agent")]
+            .filter((a) => a.getBoundingClientRect().right > list.right + 0.5)
+            .map((a) => a.title || a.textContent || "?");
+        });
+        const past = await linksPast();
+        assert.deepEqual(past, [], `1280 × 720 ${l}: agent links wider than the sub-list (their names are cut, not ellipsized)`);
+        await plantRule(s.page, "planted-sub-auto", ".vx-app .vx-app__sub{grid-template-columns:auto !important}");
+        const pastPlanted = await linksPast();
+        await unplant(s.page, "planted-sub-auto");
+        assert.ok(pastPlanted.length > 0, `presence (${l}): an implicit auto track must push a long name past the sub-list (the sensor saw none)`);
+        ok(`1280 × 720 ${l}: every agent name stays inside the sub-list (ellipsized); presence: an auto track → ${pastPlanted.length} link(s) past it → RED`);
         await captureForReview(s.page, `vp1280x720-${l}-shell-five-long-agents`);
         if (l === "fr") {
           // Presence: the sub-list's cap planted away → it no longer scrolls → RED on the same sensor.

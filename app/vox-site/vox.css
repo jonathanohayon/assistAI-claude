@@ -5494,6 +5494,8 @@
   .vx-app .vx-app__sub {
     position: relative;
     display: grid;
+    /* one column no wider than the rail: an implicit auto track would size to the longest name */
+    grid-template-columns: minmax(0, 1fr);
     gap: 0;
     max-block-size: min(calc(var(--vx-hit) * 4.5 + var(--vx-space-4)), 36vh);
     overflow-y: auto;
@@ -5515,6 +5517,11 @@
     font-weight: var(--vx-weight-semibold);
   }
   /* (c) a long name never wraps: one 44 px row per agent, the full name in the link's title */
+  /* a long agent name ends in « … » inside the rail (the link may not grow past its list; full name in its title) */
+  .vx-app .vx-app__agent {
+    min-width: 0;
+    max-width: 100%;
+  }
   .vx-app__name {
     min-width: 0;
     overflow: hidden;
