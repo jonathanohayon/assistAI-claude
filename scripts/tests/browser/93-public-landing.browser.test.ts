@@ -1416,10 +1416,13 @@ void runSuite(async () => {
     timing("no non-local request");
   }
 
-  // Contrast is measured on Chromium only until the contrast sensor's PRESENCE control goes red on WebKit
-  // (VP 15/12, V6: on WebKit the planted white-on-white wordmark measured 4.15:1, not RED, so a pass there
-  // would prove nothing). WebKit runs say so instead of measuring.
-  if (ENGINE !== "webkit") {
+  /** Set by (c)'s presence control: true only when the planted white-on-white wordmark reads RED here. */
+  let contrastSensorRed = false;
+  // Contrast counts only where the contrast sensor's PRESENCE control goes RED on this engine / OS (V6,
+  // VP 15/12): on WebKit and on Linux Chromium (CI) the planted white-on-white wordmark measured 4.15:1, not
+  // RED, so a pass there would prove nothing. The presence runs on EVERY engine; when it isn't RED, the
+  // sections (c) and (d) record V6 (knownFinding: board item, expiry) and count no verdict.
+  {
   // ── (c) The wordmark's contrast ─────────────────────────────────────────
   {
     // Presence: a white wordmark on a planted white bar is RED.
@@ -1435,8 +1438,9 @@ void runSuite(async () => {
       w.style.setProperty("color", "#ffffff", "important");
     });
     const planted = await wordmarkContrast(page, scratch);
-    assert.ok(planted.p05 < MIN_GRAPHIC_RATIO, `presence: the white wordmark forced on the scrolled white bar must be RED, measured ${fmt(planted)}`);
-    ok(`presence: the white wordmark forced after the scroll (on the white bar) is RED: ${fmt(planted)}`);
+    contrastSensorRed = planted.p05 < MIN_GRAPHIC_RATIO;
+    if (contrastSensorRed) ok(`presence: the white wordmark forced after the scroll (on the white bar) is RED: ${fmt(planted)}`);
+    else console.log(knownFinding("V6", `contrast: not proven on ${ENGINE}/${process.platform}: the presence control measured ${fmt(planted)} (must be < ${MIN_GRAPHIC_RATIO}:1); (c) and (d) count no verdict on this run`));
     await context.close();
   }
   const combos: [Locale, Width][] = [
@@ -1454,8 +1458,10 @@ void runSuite(async () => {
       for (const state of ["hero", "scrolled"] as const) {
         if (state === "scrolled") await scrollPastHero(page);
         const c = await wordmarkContrast(page, scratch);
-        assert.ok(c.p05 >= MIN_GRAPHIC_RATIO, `${l} × ${w} ${state}: the wordmark is under ${MIN_GRAPHIC_RATIO}:1 against its surface: ${fmt(c)}`);
-        ok(`${l} × ${w} ${state}: wordmark ${fmt(c)} >= ${MIN_GRAPHIC_RATIO}`);
+        if (contrastSensorRed) {
+          assert.ok(c.p05 >= MIN_GRAPHIC_RATIO, `${l} × ${w} ${state}: the wordmark is under ${MIN_GRAPHIC_RATIO}:1 against its surface: ${fmt(c)}`);
+          ok(`${l} × ${w} ${state}: wordmark ${fmt(c)} >= ${MIN_GRAPHIC_RATIO}`);
+        } else console.log(`V6 (not counted): ${l} × ${w} ${state}: wordmark measured ${fmt(c)}`);
         if (w === 390) await captureForReview(page, `vp390-${l}-${state}`);
       }
       // (e) The publisher line in the he 390 footer, on this same load (no extra page).
@@ -1514,7 +1520,7 @@ void runSuite(async () => {
   }
   timing("wordmark contrast");
 
-  } else console.log("(c) the wordmark's contrast: contrast: Chromium only (V6: the sensor's presence control is not RED on WebKit yet)");
+  }
   // ── (e) The legal notice answers on aitamara (ONE extra load) ───────────
   {
     const { context, page } = await newSession("fr", 390);
@@ -1528,10 +1534,9 @@ void runSuite(async () => {
   timing("legal notice");
 
 
-  // Contrast is measured on Chromium only until the contrast sensor's PRESENCE control goes red on WebKit
-  // (VP 15/12, V6: on WebKit the planted white-on-white wordmark measured 4.15:1, not RED, so a pass there
-  // would prove nothing). WebKit runs say so instead of measuring.
-  if (ENGINE !== "webkit") {
+  // (d) counts only where (c)'s contrast presence went RED on this engine / OS (V6, above).
+  if (!contrastSensorRed) console.log(knownFinding("V6", `contrast: (d) the header after a Tab-driven scroll: not measured on ${ENGINE}/${process.platform} (the contrast presence was not RED)`));
+  if (contrastSensorRed) {
   // ── (d) The header after a Tab-driven scroll to the live demo ───────────
   // The branch's header logic IS main's (components/marketing/Nav.tsx,
   // lib/marketing/nav-tone.ts, components/ui/Logo.tsx, Hero.tsx: no diff
@@ -1561,7 +1566,7 @@ void runSuite(async () => {
     }
     await context.close();
   }
-  } else console.log("(d) the header after a Tab-driven scroll: contrast: Chromium only (V6: the sensor's presence control is not RED on WebKit yet)");
+  }
   timing("header after a Tab-driven scroll");
 
   // ── (f) The vox wizard's « i » notes + « Documentation » ────────────────
@@ -1773,10 +1778,9 @@ void runSuite(async () => {
       );
       assert.ok(rested.underPointer, `the scroll put the role « i » under the resting pointer (${JSON.stringify(rested)})`);
       assert.ok(rested.enters > 0, `presence: the browser fired pointerenter on the role « i » with no move (${JSON.stringify(rested)})`);
-      // V4 (listed 15/12, its own PR): WebKit fires mouseenter AND a pointermove at the same spot as the page moves
-      // under a resting pointer, so the role note opens there. Recorded on WebKit, asserted on Chromium.
-      if (ENGINE === "webkit" && rested.open) console.log(knownFinding("V4", `seen: ${JSON.stringify(rested)}`));
-      else assert.ok(!rested.open, `the page moved under a resting pointer: the role note stays CLOSED (${JSON.stringify(rested)})`);
+      // V4 (fixed, info-tip-pointer.ts): WebKit also fires a pointermove at the previous move's spot as the page
+      // moves under a resting pointer; that move is not a real one. Asserted on BOTH engines.
+      assert.ok(!rested.open, `the page moved under a resting pointer: the role note stays CLOSED on ${ENGINE} (${JSON.stringify(rested)})`);
       await page.mouse.move(px + 1, py, { steps: 1 });
       assert.ok((await tipState(page, ROLE)).noteShown, "a real 1-px pointer move over the role « i » opens its note");
       ok(`vox wizard 390: the page moving under a resting pointer opens nothing (pointerenter ×${rested.enters}, note closed); a real move opens it`);
@@ -1831,9 +1835,11 @@ void runSuite(async () => {
     }, ROLE);
     const ROUNDS = 50;
     const escapeRound = async (round: number): Promise<string | null> => {
-      // The role note by hover: the pointer leaves, then rests on the role « i » (it stays there).
-      await page.mouse.move(2, 2);
-      await page.mouse.move(roleCenter.x, roleCenter.y);
+      // The role note by hover: the pointer leaves, then rests on the role « i » (it stays there). Two steps
+      // each: a REAL move off and onto the « i » even if the engine coalesces one event under load
+      // (InfoTip opens on a move away from the previous pointermove, info-tip-pointer.ts).
+      await page.mouse.move(2, 2, { steps: 2 });
+      await page.mouse.move(roleCenter.x, roleCenter.y, { steps: 2 });
       const pre = await page.evaluate(
         async ({ addr, role }) => {
           const a = document.querySelector<HTMLElement>(addr)!;

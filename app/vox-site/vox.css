@@ -3248,6 +3248,19 @@
     align-items: flex-start;
     gap: 24px;
   }
+  /* Step 3's « Contient » (#722): the digits field and its search button on one
+     line, wrapping under each other on a narrow phone. */
+  .vx-wizard__contains {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .vx-wizard__contains .vx-input {
+    flex: 1 1 10ch;
+    min-width: 0;
+    max-inline-size: 16ch;
+  }
   .vx-wizard__main {
     display: grid;
     gap: 16px;

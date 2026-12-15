@@ -9,7 +9,7 @@ import { SIGN_IN_PATH, voxSignInLocale } from "./lib/auth/sign-in-path";
 import { siteOrigin, type Site } from "./lib/sites";
 import { siteAppUrl } from "./lib/site-url";
 import { MOVED_OFFERS, movedDoorSignupUrl, movedOffReception, siteOpen, sitesLive, type MovedOffer } from "./lib/sites-live";
-import { VOX_PAGE_HEADERS } from "./lib/vox-headers";
+import { voxPageHeaders } from "./lib/vox-headers";
 import { isServedFilePath } from "./lib/public-files";
 import { VOX_METADATA_FILES } from "./lib/vox-metadata-files";
 import { noteRelayRefused, relayRefusedInit } from "./lib/relay-refusal";
@@ -307,7 +307,7 @@ export default async function middleware(request: NextRequest) {
   }
   const response = await renewSession(request, () => downstreamHeaders(request, resolveSite(request.headers)), route(request));
   if (resolveSite(request.headers).site === "vox") {
-    for (const [k, v] of Object.entries(VOX_PAGE_HEADERS)) response.headers.set(k, v);
+    for (const [k, v] of Object.entries(voxPageHeaders(process.env.LIVEKIT_URL))) response.headers.set(k, v);
     dropIntlLink(response);
   }
   if (isResetPagePath(request.nextUrl.pathname)) {
