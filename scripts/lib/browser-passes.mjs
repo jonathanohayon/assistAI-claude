@@ -27,7 +27,7 @@ export const PASS_ENV = "BROWSER_PASSES";
 
 /**
  * What both moved checks load. Both open /<l>/dashboard/my-agent (fr 390 for
- * `landings`, he 1280 for `rtl-desktop`) after a sign-in on /<l>/login, so
+ * `save-dock`, he 1280 for `rtl-desktop`) after a sign-in on /<l>/login, so
  * their areas are the same files; each pass keeps its OWN list (a mutant
  * removing an entry from one pass is seen on that pass).
  * Derived 15/12 by an import walk (static imports + import()) from
@@ -88,7 +88,7 @@ const MY_AGENT_AREAS = [
  * default run, Chromium, fresh build) and the area that requires the pass.
  */
 export const PASSES = {
-  landings: {
+  "save-dock": {
     suite: "focus-visible",
     sections: ["focus-visible · (c) landings (6 tiles × 4 variants, 1 load each, + 1 presence load): fr 390 /my-agent, each tile's landing equal across the 4 save-dock CSS variants"],
     measured: "19.1 s",

@@ -31,9 +31,9 @@
 //   - `focus-visible:focus-ring` on an outline-none button on violet → PASSES;
 //   - outline-none and nothing else → no sign at all.
 //
-// (c) landings (fr 390) is the NAMED PASS `landings` (scripts/lib/browser-passes.mjs,
+// (c) landings (fr 390) is the NAMED PASS `save-dock` (scripts/lib/browser-passes.mjs,
 // VP 15/12): the default run skips it with one line naming the pass;
-// `--pass landings` runs it alone (none of the default sections above).
+// `--pass save-dock` runs it alone (none of the default sections above).
 import {
   accountEmail,
   ACCOUNTS,
@@ -535,7 +535,7 @@ function timing(section: string): void {
  * The default run's sections: per locale the probes, the tenant and public
  * walks, the 390 save-dock walk; the VP captures (--captures only); the
  * known list, whose verdict the caller asserts AFTER (c) (so a known-list red
- * never hides (c) in a run with both). Not run under `--pass landings` alone.
+ * never hides (c) in a run with both). Not run under `--pass save-dock` alone.
  */
 async function defaultSections(accounts: readonly number[]): Promise<() => void> {
   // key → the most failing elements with that key in one locale
@@ -605,15 +605,15 @@ void runSuite(async () => {
   const accounts = ACCOUNTS["focus-visible"];
   probeScanLimit(accounts);
   const knownListVerdict = runsDefault() ? await defaultSections(accounts) : null;
-  // (c) LAST: the named pass `landings` (moved out of the default run, VP 15/12).
+  // (c) LAST: the named pass `save-dock` (moved out of the default run, VP 15/12).
   const LANDINGS_SECTION = `focus-visible · (c) landings (${TILES.length} tiles × ${LANDING_VARIANTS.length} variants, 1 load each, + 1 presence load)`;
-  if (runsPass("landings")) {
+  if (runsPass("save-dock")) {
     const added = await landingCheck("fr", accounts[0]);
     timing(LANDINGS_SECTION);
     knownListVerdict?.();
     assert.deepEqual(added, [], `fr 390: (c) step 1 changes a tile's landing (the landings differ across the CSS variants: a real side effect):\n${added.join("\n")}`);
   } else {
-    console.log(movedSkipLine("landings", LANDINGS_SECTION));
+    console.log(movedSkipLine("save-dock", LANDINGS_SECTION));
     knownListVerdict?.();
   }
 });

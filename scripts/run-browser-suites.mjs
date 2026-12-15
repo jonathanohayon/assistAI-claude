@@ -49,10 +49,10 @@
 //       only; with --base-url only.
 //   --only <name>      one flow suite (the presence controls always run first)
 //   --pass <list>      the NAMED PASSES (scripts/lib/browser-passes.mjs): a
-//                      comma list of `default`, `landings`, `rtl-desktop`, or
+//                      comma list of `default`, `save-dock`, `rtl-desktop`, or
 //                      `all` (every named pass). Without it: the default run
 //                      alone, which SKIPS the moved sections with one line each
-//                      naming their pass. `--pass landings` runs only the
+//                      naming their pass. `--pass save-dock` runs only the
 //                      suites holding that pass, and in them only its
 //                      sections. `node scripts/browser-passes.mjs <base-sha>`
 //                      prints the passes a change requires before merge.
@@ -139,7 +139,7 @@ const secs = (ms) => `${(ms / 1000).toFixed(1)}s`;
 function usage(msg) {
   if (msg) console.error(msg);
   console.error(
-    "usage: run-browser-suites.mjs [--list] [--only <name>] [--pass default|landings|rtl-desktop|all[,…]] [--captures <dir>] [--numbers-dry]\n" +
+    "usage: run-browser-suites.mjs [--list] [--only <name>] [--pass default|save-dock|rtl-desktop|all[,…]] [--captures <dir>] [--numbers-dry]\n" +
       "         (--base-url <url> --database-url <url> [--auth-secret-file <path>] [--main-base-url <url>] [--mic-off-base-url <url>] [--voice-try-base-url <url>] [--plan-checkout-base-url <url>]) | (--port <web> --pg-port <pg> [--skip-build])",
   );
   process.exit(1);

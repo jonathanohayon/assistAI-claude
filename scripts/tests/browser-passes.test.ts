@@ -47,7 +47,7 @@ const ALL = [...PASS_NAMES];
 
 /** A representative path of each pass's area (the pages and routes its checks load). */
 const AREA_EXAMPLES: Record<string, string[]> = {
-  landings: ["app/[locale]/dashboard/my-agent/page.tsx", "app/[locale]/dashboard/config/tile-reveal.ts", "app/api/dashboard/config/route.ts", "lib/voice/samples.ts"],
+  "save-dock": ["app/[locale]/dashboard/my-agent/page.tsx", "app/[locale]/dashboard/config/tile-reveal.ts", "app/api/dashboard/config/route.ts", "lib/voice/samples.ts"],
   "rtl-desktop": ["app/[locale]/dashboard/config-form.tsx", "components/dashboard/DashboardSidebar.tsx", "app/api/dashboard/channels/route.ts", "app/[locale]/login/page.tsx"],
 };
 /** One example per fail-safe entry (a new entry without an example is RED below). */
@@ -115,7 +115,7 @@ function mappingProblems(m: Mapping): string[] {
 
 // ── 1. the mapping ───────────────────────────────────────────────────────────
 {
-  assert.deepEqual(ALL, ["landings", "rtl-desktop"], "the named passes");
+  assert.deepEqual(ALL, ["save-dock", "rtl-desktop"], "the named passes");
   assert.deepEqual(mappingProblems(MAPPING), [], "the mapping answers every example");
   assert.deepEqual(requiredPasses([]), [], "no change → none");
   assert.deepEqual(requiredPasses(["docs/x.md", "README.md", "scripts/tests/calls-page.test.ts"]), [], "only unrelated paths → none");
@@ -137,7 +137,7 @@ function mappingProblems(m: Mapping): string[] {
     passes: { ...MAPPING.passes, [pass]: { ...MAPPING.passes[pass as keyof typeof PASSES], areas: MAPPING.passes[pass as keyof typeof PASSES].areas.filter((a: string) => a !== entry) } },
   });
   const mutants: [string, Mapping][] = [
-    ["landings without app/[locale]/dashboard/**", withoutArea("landings", "app/[locale]/dashboard/**")],
+    ["save-dock without app/[locale]/dashboard/**", withoutArea("save-dock", "app/[locale]/dashboard/**")],
     ["rtl-desktop without app/api/dashboard/channels/**", withoutArea("rtl-desktop", "app/api/dashboard/channels/**")],
     ["rtl-desktop without app/[locale]/login/**", withoutArea("rtl-desktop", "app/[locale]/login/**")],
     ["no fail-safe messages/**", { ...MAPPING, failSafe: FAIL_SAFE.filter((e) => e.pattern !== "messages/**") }],
@@ -154,7 +154,7 @@ function mappingProblems(m: Mapping): string[] {
   const cli = (...args: string[]) => spawnSync(process.execPath, [path.join(ROOT, "scripts", "browser-passes.mjs"), ...args], { cwd: ROOT, encoding: "utf8" });
   const both = cli("--files", "app/[locale]/dashboard/config-form.tsx", "README.md");
   assert.equal(both.status, 0, both.stderr);
-  assert.equal(both.stdout, "pass landings\npass rtl-desktop\n", "one parseable line per pass, nothing else");
+  assert.equal(both.stdout, "pass save-dock\npass rtl-desktop\n", "one parseable line per pass, nothing else");
   assert.match(both.stderr, /README\.md: unrelated → none/, "the reasons go to stderr");
   const none = cli("--files", "docs/a.md", "scripts/booking-hours-db.sh");
   assert.equal(none.status, 0, none.stderr);
@@ -198,7 +198,7 @@ function mappingProblems(m: Mapping): string[] {
     git("add", "-A");
     git("commit", "-q", "-m", "area");
     const r2 = cliIn(base);
-    assert.equal(r2.stdout, "pass landings\npass rtl-desktop\n", "a commit in the area → its passes");
+    assert.equal(r2.stdout, "pass save-dock\npass rtl-desktop\n", "a commit in the area → its passes");
     assert.match(r2.stderr, /3 changed file\(s\)/);
   } finally {
     rmSync(repo, { recursive: true, force: true });
@@ -210,7 +210,7 @@ function mappingProblems(m: Mapping): string[] {
 {
   const RUNNER = path.join(ROOT, "scripts", "run-browser-suites.mjs");
   const run = (...args: string[]) => spawnSync(process.execPath, [RUNNER, ...args], { cwd: ROOT, encoding: "utf8", env: { PATH: process.env.PATH, HOME: process.env.HOME } as unknown as NodeJS.ProcessEnv });
-  for (const v of ["landings", "rtl-desktop", "all", "default,landings"]) {
+  for (const v of ["save-dock", "rtl-desktop", "all", "default,save-dock"]) {
     const r = run("--pass", v, "--list");
     assert.equal(r.status, 0, `--pass ${v} is parsed: ${r.stderr}`);
   }
@@ -225,10 +225,10 @@ function mappingProblems(m: Mapping): string[] {
   for (const [n, p] of Object.entries(PASSES)) assert.ok(flows.some((s: { name: string }) => s.name === p.suite), `the pass ${n}'s suite ${p.suite} is a flow suite`);
   const names = (sel: string[]) => passFlowSuites(flows, sel).map((s: { name: string }) => s.name);
   assert.deepEqual(names([DEFAULT_PASS]), flows.map((s: { name: string }) => s.name), "the default run starts every flow");
-  assert.deepEqual(names(["landings"]), ["focus-visible"], "--pass landings starts suite 90 alone");
+  assert.deepEqual(names(["save-dock"]), ["focus-visible"], "--pass save-dock starts suite 90 alone");
   assert.deepEqual(names(["rtl-desktop"]), ["tile-open"], "--pass rtl-desktop starts suite 91 alone");
   assert.deepEqual(names(ALL), ["focus-visible", "tile-open"]);
-  assert.deepEqual(passSuiteEnv(["landings"]), { [PASS_ENV]: "landings" });
+  assert.deepEqual(passSuiteEnv(["save-dock"]), { [PASS_ENV]: "save-dock" });
 
   const src = readFileSync(RUNNER, "utf8");
   assert.match(src, /passes: \[DEFAULT_PASS\], numbersDry: false \}/, "the default: the default pass alone");
@@ -241,25 +241,25 @@ function mappingProblems(m: Mapping): string[] {
 {
   const env = (v?: string) => (v ? { [PASS_ENV]: v } : {}) as NodeJS.ProcessEnv;
   // The default run (no env).
-  assert.ok(runsDefault(env()) && !runsPass("landings", env()) && !runsPass("rtl-desktop", env()), "default: the default sections only");
-  assert.ok(!runsDefault(env("landings")) && runsPass("landings", env("landings")), "--pass landings: its sections only");
+  assert.ok(runsDefault(env()) && !runsPass("save-dock", env()) && !runsPass("rtl-desktop", env()), "default: the default sections only");
+  assert.ok(!runsDefault(env("save-dock")) && runsPass("save-dock", env("save-dock")), "--pass save-dock: its sections only");
   const combos = (v?: string) =>
     (["fr", "he"] as const).flatMap((l) => ([390, 1280] as const).filter((w) => tileOpenComboRuns(l, w, env(v))).map((w) => `${l} ${w}`));
   assert.deepEqual(combos(), ["fr 390", "fr 1280", "he 390"], "default: suite 91 runs every combo but he 1280 (he 390 stays)");
   assert.deepEqual(combos("rtl-desktop"), ["he 1280"], "--pass rtl-desktop: he 1280 alone");
   assert.deepEqual(combos("default,rtl-desktop"), ["fr 390", "fr 1280", "he 390", "he 1280"]);
-  assert.deepEqual(combos("landings"), [], "--pass landings: no suite 91 combo");
-  assert.ok(tileOpenPresenceRuns(env()) && tileOpenPresenceRuns(env("rtl-desktop")) && !tileOpenPresenceRuns(env("landings")), "suite 91's presence controls: default and rtl-desktop");
+  assert.deepEqual(combos("save-dock"), [], "--pass save-dock: no suite 91 combo");
+  assert.ok(tileOpenPresenceRuns(env()) && tileOpenPresenceRuns(env("rtl-desktop")) && !tileOpenPresenceRuns(env("save-dock")), "suite 91's presence controls: default and rtl-desktop");
   assert.ok(tileOpenWritePresenceAt("fr", 390, env()) && !tileOpenWritePresenceAt("he", 1280, env()), "default: the write plants at fr 390");
   assert.ok(tileOpenWritePresenceAt("he", 1280, env("rtl-desktop")) && !tileOpenWritePresenceAt("fr", 390, env("rtl-desktop")), "the pass alone: the write plants at he 1280");
-  assert.match(movedSkipLine("landings", "X"), /^skipped: X: moved to the pass « landings » \(npm run test:browser -- --pass landings;/);
+  assert.match(movedSkipLine("save-dock", "X"), /^skipped: X: moved to the pass « save-dock » \(npm run test:browser -- --pass save-dock;/);
 
-  // Suite 90: (c) is gated by runsPass("landings"), its else branch prints the ONE skip line; the default sections by runsDefault().
+  // Suite 90: (c) is gated by runsPass("save-dock"), its else branch prints the ONE skip line; the default sections by runsDefault().
   const s90 = readFileSync(path.join(ROOT, "scripts", "tests", "browser", "90-focus-visible.browser.test.ts"), "utf8");
   assert.equal((s90.match(/await landingCheck\(/g) ?? []).length, 1, "suite 90 calls (c) once");
-  const gate = s90.indexOf('if (runsPass("landings")) {');
+  const gate = s90.indexOf('if (runsPass("save-dock")) {');
   const call = s90.indexOf("await landingCheck(");
-  const skip = s90.indexOf('console.log(movedSkipLine("landings", LANDINGS_SECTION));');
+  const skip = s90.indexOf('console.log(movedSkipLine("save-dock", LANDINGS_SECTION));');
   assert.ok(gate > 0 && gate < call && call < skip, "suite 90: (c) inside the landings gate, the skip line in its else");
   assert.match(s90, /runsDefault\(\) \? await defaultSections\(accounts\) : null/, "suite 90: the default sections gated by the default pass");
   assert.equal((s90.match(/movedSkipLine\(/g) ?? []).length, 1, "suite 90: one skip line");
@@ -280,6 +280,7 @@ function mappingProblems(m: Mapping): string[] {
   const readme = readFileSync(path.join(ROOT, "scripts", "tests", "browser", "README.md"), "utf8");
   for (const n of ALL) assert.ok(readme.includes(`| \`${n}\` |`), `the README's table lists ${n}`);
   assert.ok(readme.includes("a PR touching a pass's area runs that pass before merge"), "the README states the rule");
+  assert.ok(readme.includes("most FE PRs\nrun BOTH passes before merge"), "the README states the consequence: most FE PRs run both passes");
   assert.ok(readme.includes("node scripts/browser-passes.mjs <base-sha>"), "the README gives the CLI");
   assert.ok(readme.includes("the ceiling\nstays 300 s"), "the README keeps the 300 s ceiling");
   console.log("ok: the README documents the passes, the CLI and the rule");
