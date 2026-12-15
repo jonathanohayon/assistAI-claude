@@ -477,6 +477,12 @@ export async function openScanDialog(page: Page, L: L, stub: { hits: () => numbe
   await until("the scan dialog", scanDialog(page).waitFor());
   await waitUntil("the stubbed scan request", () => stub.hits() > before);
   await settle(scanButton(page, L), `« ${L.WS.scanCta} » in the dialog`);
+  // The FAST error is SHOWN (15/12): the stub's 429 answers in a few ms, and the dialog must come back
+  // to its input step WITH the rate-limit sentence. On WebKit an exit animation used to swallow it.
+  await until(`« ${L.WS.errorRateLimited} » in the dialog`, scanDialog(page).getByText(L.WS.errorRateLimited, { exact: true }).waitFor());
+  if (process.env.BROWSER_CAPTURES_DIR && L.code === "fr" && page.viewportSize()?.width === 390) {
+    await captureForReview(page, `scan-dialog-fast-error-${ENGINE}`);
+  }
 }
 
 // ── Measurements ────────────────────────────────────────────────────────
