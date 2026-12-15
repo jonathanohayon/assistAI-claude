@@ -902,7 +902,7 @@
       "sampleAddress": {
         "label": "Adresse d'exemple :",
         "use": "Utiliser",
-        "placeholder": "https://… ou l'adresse d'exemple ci-dessous"
+        "placeholder": "https://…"
       },
       "agent": {
         "back": "Mes agents",

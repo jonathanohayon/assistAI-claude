@@ -258,8 +258,8 @@ async function main() {
   // ── 6. The copy ──
   {
     const WORDS = {
-      fr: { label: "Adresse d'exemple :", use: "Utiliser", placeholder: "https://… ou l'adresse d'exemple ci-dessous" },
-      en: { label: "Sample address:", use: "Use", placeholder: "https://… or the sample address below" },
+      fr: { label: "Adresse d'exemple :", use: "Utiliser", placeholder: "https://…" },
+      en: { label: "Sample address:", use: "Use", placeholder: "https://…" },
     } as const;
     const EDITOR_USE = { fr: "Utiliser l'agent d'exemple", en: "Use the sample agent" } as const;
     const host = new URL(SAMPLE_AGENT_URL).host;
