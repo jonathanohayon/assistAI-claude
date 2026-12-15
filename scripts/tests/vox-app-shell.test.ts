@@ -295,14 +295,17 @@ async function main() {
   setRequestHeaders({ [SITE_HEADER]: "vox" });
 
   // ── 0. The server code constant ────────────────────────────────────────────
-  assert.equal(VOX_APP_SHELL_SERVED, false, "PIN: the shell ships OFF on this branch (the flip PR changes this line and the constant's)");
+  assert.equal(VOX_APP_SHELL_SERVED, true, "PIN: the shell is served ON (PR 2 of #725, VP-approved; OFF = flip this line and the constant's back)");
   const switchSrc = read(VOX_APP_SHELL_SOURCE);
-  assert.equal(switchSrc.split(VOX_APP_SHELL_OFF_LINE).length, 2, "the harness's OFF line is in the module exactly once");
-  const flipped = voxAppShellFlippedOn(switchSrc);
-  assert.ok(flipped.includes(VOX_APP_SHELL_ON_LINE) && !flipped.includes(VOX_APP_SHELL_OFF_LINE), "the flip helper turns that line ON");
-  assert.equal(flipped.replace(VOX_APP_SHELL_ON_LINE, VOX_APP_SHELL_OFF_LINE), switchSrc, "and changes nothing else");
-  assert.throws(() => voxAppShellFlippedOn(switchSrc.replace(VOX_APP_SHELL_OFF_LINE, "export const VOX_APP_SHELL_SERVED = false;")), /exactly one/, "mutant red: a rewritten line throws (never a silent OFF copy)");
-  assert.throws(() => voxAppShellFlippedOn(switchSrc + "\n" + VOX_APP_SHELL_OFF_LINE), /exactly one/, "mutant red: a duplicated line throws");
+  assert.equal(switchSrc.split(VOX_APP_SHELL_ON_LINE).length, 2, "the module holds the ON line exactly once (served ON)");
+  assert.throws(() => voxAppShellFlippedOn(switchSrc), /exactly one/, "already ON: the flip helper refuses (the main build is the ON app; no copy needed)");
+  // The flip from OFF still works (an OFF tree, e.g. a revert of PR 2).
+  const offSrc = switchSrc.replace(VOX_APP_SHELL_ON_LINE, VOX_APP_SHELL_OFF_LINE);
+  const flipped = voxAppShellFlippedOn(offSrc);
+  assert.ok(flipped.includes(VOX_APP_SHELL_ON_LINE) && !flipped.includes(VOX_APP_SHELL_OFF_LINE), "the flip helper turns the OFF line ON");
+  assert.equal(flipped, switchSrc, "and changes nothing else");
+  assert.throws(() => voxAppShellFlippedOn(offSrc.replace(VOX_APP_SHELL_OFF_LINE, "export const VOX_APP_SHELL_SERVED = false;")), /exactly one/, "mutant red: a rewritten line throws (never a silent OFF copy)");
+  assert.throws(() => voxAppShellFlippedOn(offSrc + "\n" + VOX_APP_SHELL_OFF_LINE), /exactly one/, "mutant red: a duplicated line throws");
   assert.doesNotMatch(code(VOX_APP_SHELL_SOURCE), /process\.env|\bimport\b/, "no env read, no import");
   /** Whether a React element tree (not rendered: function components unexpanded) holds an element of this type. */
   const holds = (node: unknown, type: unknown): boolean => {
@@ -312,14 +315,17 @@ async function main() {
   };
   for (const l of VOX_LOCALES) {
     const tree = (await VoxRootLayout({ children: h("p", { "data-page": "" }, "x"), params: Promise.resolve({ locale: l }) })) as ReactElement;
-    assert.equal(holds(tree, VoxBodyChrome), false, `${l}: off, the root layout's body is today's (no per-segment chrome)`);
+    // Served ON (PR 2 of #725): the root layout hands its body to the per-segment chrome.
+    assert.equal(holds(tree, VoxBodyChrome), true, `${l}: served ON, the root layout's body is the per-segment chrome`);
+    // Presence control both ways: the OFF frame is today's body (no chrome), the ON frame holds it.
+    assert.equal(holds(h("div", null, voxBodyFrame(false, { header: null, footer: null, children: null })), VoxBodyChrome), false, "off: no body chrome (today's body)");
     assert.ok(holds(h("div", null, voxBodyFrame(true, { header: null, footer: null, children: null })), VoxBodyChrome), "presence control: on, the body chrome is there");
   }
   for (const f of ["app/vox-site/[locale]/layout.tsx", "app/vox-site/[locale]/compte/layout.tsx", "app/vox-site/[locale]/compte/account-source.ts", "app/vox-site/[locale]/compte/render.tsx", "app/vox-site/[locale]/compte/_calls/render.tsx", "app/vox-site/[locale]/compte/billing-render.tsx", "app/vox-site/[locale]/compte/settings-render.tsx"]) {
     assert.match(code(f), /VOX_APP_SHELL_SERVED/, `${f}: reads the constant (server)`);
     assert.doesNotMatch(code(f), /process\.env\.VOX_APP_SHELL/, `${f}: no env read`);
   }
-  ok("constant: false (pinned); the harness's flip helper finds its one line; the server files read it, no env");
+  ok("constant: true (pinned, served ON); the flip helper still flips an OFF tree and refuses an ON one; the server files read it, no env");
 
   // The client graph never reaches the reader nor the env name (comments stripped: what a bundle ships).
   const leaks = clientLeaks();
@@ -352,7 +358,8 @@ async function main() {
   assert.match(layoutSrc, /<EmailUnverifiedGuard site="vox" locale=\{locale\} email=\{email\} \/>/);
   assert.match(layoutSrc, /if \(VOX_APP_SHELL_SERVED\) \{[\s\S]*loadVoxShellAgents[\s\S]*loadVoxShellPlan[\s\S]*\}/, "the rail's reads happen only with the switch on");
   for (const l of VOX_LOCALES) {
-    const html = wrap(l, await renderAgentsPage(l, deps(pageOf(AGENTS()))));
+    // The OFF render, explicitly (served ON since PR 2).
+    const html = wrap(l, await renderAgentsPage(l, deps(pageOf(AGENTS())), false));
     assert.match(html, /<nav class="vx-wrap vx-accnav" aria-label="[^"]+">/, `${l}: the tabs`);
     assert.equal(count(html, /data-section="/g), 4, `${l}: four tabs`);
     assert.match(html, /aria-current="page" data-section="agents"/, `${l}: « Mes agents » current`);
@@ -586,7 +593,7 @@ async function main() {
   for (const l of VOX_LOCALES) {
     const t = voxT(l);
     assert.equal(voxAccountHeadLabel(t, false), t("account.rail"), `${l}: off, the label as before`);
-    assert.equal(voxAccountHeadLabel(t, VOX_APP_SHELL_SERVED), t("account.rail"), `${l}: the switch off: the label as before`);
+    assert.equal(voxAccountHeadLabel(t, VOX_APP_SHELL_SERVED), undefined, `${l}: served ON: no « Votre compte » label (one title per page)`);
     assert.equal(voxAccountHeadLabel(t, true), undefined, `${l}: on, no label`);
     const off = renderToStaticMarkup(h(PageHead, { label: voxAccountHeadLabel(t, false), title: "Mes agents", lede: "L" }));
     const on = renderToStaticMarkup(h(PageHead, { label: voxAccountHeadLabel(t, true), title: "Mes agents", lede: "L" }));
@@ -594,9 +601,11 @@ async function main() {
     assert.doesNotMatch(on, /vx-sec__n/, `${l}: on, no label`);
     assert.equal(count(on, /<h1\b/g), 1, `${l}: on, the one title`);
     assert.equal(on, off.replace(/<p class="vx-sec__n">[^<]*<\/p>/, ""), `${l}: on = off minus the label, nothing else`);
-    // Off, today's page: the label is there (the page files call the helper with the switch's value).
-    const page = wrap(l, await renderAgentsPage(l, deps(pageOf(AGENTS()))));
+    // The page files call the helper with the switch's value: off keeps the label, the served (ON) page has none.
+    const page = wrap(l, await renderAgentsPage(l, deps(pageOf(AGENTS())), false));
     assert.ok(page.includes(`<p class="vx-sec__n">${esc(t("account.rail"))}</p>`), `${l}: « Mes agents » off keeps its label`);
+    const served = wrap(l, await renderAgentsPage(l, deps(pageOf(AGENTS()))));
+    assert.ok(!served.includes(`<p class="vx-sec__n">${esc(t("account.rail"))}</p>`), `${l}: « Mes agents » as served (ON) has no label`);
   }
   for (const f of ["render.tsx", "_calls/render.tsx", "billing-render.tsx", "settings-render.tsx"]) {
     const src = code(`app/vox-site/[locale]/compte/${f}`);

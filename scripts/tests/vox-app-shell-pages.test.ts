@@ -269,7 +269,7 @@ export function sectionProblems(css: string): string[] {
 
 async function main() {
   setRequestHeaders({ [SITE_HEADER]: "vox" });
-  assert.equal(VOX_APP_SHELL_SERVED, false, "the switch ships OFF");
+  assert.equal(VOX_APP_SHELL_SERVED, true, "the switch is served ON (PR 2 of #725); the OFF renders below pass shell=false explicitly");
 
   if (process.env.VOX_PAGES_PRINT === "1") {
     for (const l of VOX_LOCALES) for (const [name, render] of Object.entries(PAGES)) console.log(`  "${l}:${name}": "${digest(structure(wrap(l, await render(l))))}",`);
@@ -287,7 +287,7 @@ async function main() {
       const route = wrap(l, await render(l));
       const off = wrap(l, await render(l, false));
       const on = wrap(l, await render(l, true));
-      assert.equal(route, off, `${l} ${name}: the routes' call (the code switch) is the off page`);
+      assert.equal(route, on, `${l} ${name}: the routes' call (the code switch, served ON) is the on page`);
       assert.equal(digest(structure(off)), OFF_SNAPSHOT[`${l}:${name}`], `${l} ${name}: off = today's structure`);
       // Presence controls: off really has the tabs (the pages that had them) and the label.
       if (WITH_TABS.has(name)) assert.match(off, /<nav class="vx-wrap vx-accnav"/, `${l} ${name}: control: the tabs render off`);

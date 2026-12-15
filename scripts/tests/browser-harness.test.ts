@@ -254,7 +254,9 @@ async function main() {
   assert.match(appShellOptionProblem({ ...base, appShellPort: 45995 }) ?? "", /must differ/);
 
   assert.equal(SWITCH_FILE, VOX_APP_SHELL_SOURCE, "the harness's SWITCH_FILE is the switch module's own path");
-  assert.ok(readFileSync(path.join(root, SWITCH_FILE), "utf8").split(SWITCH_OFF).length === 2, "the real switch file holds the OFF line exactly once (the copy can be built)");
+  // The shell is served ON (PR 2 of #725): the real file holds the ON line, so --app-shell's copy is not needed
+  // (the main build IS the shell-ON app) and the flip helper refuses it, loudly, as designed.
+  assert.ok(readFileSync(path.join(root, SWITCH_FILE), "utf8").split(SWITCH_ON).length === 2, "the real switch file holds the ON line exactly once (served ON)");
   const src = `// a comment\n${SWITCH_OFF}\nexport const OTHER = 1;\n`;
   const flipped = flipShellSwitch(src);
   assert.ok(flipped.includes(SWITCH_ON) && !flipped.includes(SWITCH_OFF), "the literal flipped on");

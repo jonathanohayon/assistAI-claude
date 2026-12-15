@@ -10,7 +10,7 @@
 // client file imports this module (scripts/tests/vox-app-shell.test.ts walks
 // the client graph). Zero imports. Turning it on = the one line below + its
 // pin in scripts/tests/vox-app-shell.test.ts.
-export const VOX_APP_SHELL_SERVED: boolean = false;
+export const VOX_APP_SHELL_SERVED: boolean = true;
 
 /**
  * For the browser harness: this module's path from the repo root and the exact OFF / ON source lines
