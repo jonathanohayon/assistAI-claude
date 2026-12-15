@@ -238,12 +238,15 @@ export function sectionProblems(css: string): string[] {
   // The one px allowed: the visually-hidden idiom (the kit's .vx-sr), a 1px box.
   if (/\d(\.\d+)?px\b/.test(body.replace(/\b(width|height):\s*1px;/g, ""))) out.push("a px length (use the spacing tokens)");
   if (/\b(transition|animation)\s*:/.test(body)) out.push("motion (the shell has none)");
+  // The kit's ONE viewport breakpoint (vox-kit): the content's own forms switch on the main's width (a named container).
+  for (const m of body.matchAll(/@media\s*([^{]*)\{/g)) if (m[1].replace(/\s+/g, "") !== "(min-width:56.25rem)") out.push(`a viewport breakpoint: ${m[1].trim()}`);
+  for (const m of body.matchAll(/@container\s*([^{]*)\{/g)) if (!/^vx-content\s*\(/.test(m[1].trim())) out.push(`an unnamed container query: ${m[1].trim()}`);
   // Every style rule's selectors (inside @layer / @media) start at the shell's main.
   for (const m of body.matchAll(/(^|[{}])\s*([^{}@;]+?)\s*\{/g)) {
     const sel = m[2].trim();
     if (!sel) continue;
     for (const s of sel.split(",").map((x) => x.trim())) {
-      if (!s.startsWith(".vx-app__main ")) out.push(`unscoped selector: ${s}`);
+      if (s !== ".vx-app__main" && !s.startsWith(".vx-app__main ")) out.push(`unscoped selector: ${s}`);
     }
   }
   for (const m of body.matchAll(/:\s*([^;{}]+);/g)) {
@@ -290,10 +293,11 @@ async function main() {
   assert.deepEqual(sectionProblems(css), [], "the account-content section");
   const section = css.slice(css.indexOf(MARKER));
   assert.match(section, /\.vx-app__main \.vx-wrap \{[^}]*max-width:\s*calc\(72rem/, "the readable max width (the sketch's 72rem)");
+  assert.match(section, /\.vx-app__main \{\s*container: vx-content \/ inline-size;\s*\}/, "the main is the named container");
   assert.match(section, /\.vx-app__main \.vx-agents \{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/, "the agent grid: one column beside the rail when narrow");
   assert.match(section, /\.vx-app__main \.vx-log thead \{/, "the calls table stacks beside the rail when narrow");
   assert.match(section, /\.vx-app__main \.vx-agent-head \{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/, "the agent header stacks beside the rail when narrow");
-  ok("vox.css « [space: account-content] »: last, scoped to .vx-app__main, tokens only, no motion");
+  ok("vox.css « [space: account-content] »: last, scoped to .vx-app__main, tokens only, no motion, one viewport breakpoint + the vx-content container");
 
   // ── 3. mutants ──────────────────────────────────────────────────────────────
   const plant = (decl: string) => css.replace(/(\.vx-app__main \.vx-wrap \{)/, `$1\n    ${decl}`);
@@ -302,6 +306,8 @@ async function main() {
   assert.ok(sectionProblems(plant("padding: 13px;")).includes("a px length (use the spacing tokens)"), "mutant: px → RED");
   assert.ok(sectionProblems(plant("transition: none;")).includes("motion (the shell has none)"), "mutant: motion → RED");
   assert.ok(sectionProblems(`${css}\n.vx-wrap { margin: 0; }\n`).some((p) => p.startsWith("unscoped selector")), "mutant: an unscoped selector → RED");
+  assert.ok(sectionProblems(`${css}\n@media (min-width: 75rem) { .vx-app__main .vx-wrap { margin: 0; } }\n`).some((p) => p.startsWith("a viewport breakpoint")), "mutant: a second viewport breakpoint → RED");
+  assert.ok(sectionProblems(`${css}\n@container (min-width: 40rem) { .vx-app__main .vx-wrap { margin: 0; } }\n`).some((p) => p.startsWith("an unnamed container query")), "mutant: an unnamed container query → RED");
   assert.ok(sectionProblems(`${css}\n/* [space: public] */\n`).includes("another section after account-content (it must be the last)"), "mutant: a section after → RED");
   const onAgents = wrap("fr", await renderAgentsPage("fr", accountDeps(), true));
   const offAgents = wrap("fr", await renderAgentsPage("fr", accountDeps(), false));
