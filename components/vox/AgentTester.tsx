@@ -10,7 +10,7 @@
 // while the request is in flight (never as if audio played). Under the
 // answer, one line toward the real voice: create an account (the sign-up
 // page), then the mic button (its REAL label, passed by the page from the
-// account messages). The anonymous voice try is not built.
+// account messages). The anonymous voice try is the voice row (#669, below).
 // The click runs the existing PUBLIC agent test (one POST /api/public/
 // agent-test, public-agent-test.ts): the sample option sends SAMPLE_AGENT_URL
 // (imported, never typed), which the route already knows.
@@ -42,6 +42,14 @@
 // sign-up link, the « Pour l'entendre » line hides (the same invitation twice),
 // no chip shows pressed, and the chips stay aria-disabled until its
 // Retry-After has passed (a timer, cleared on unmount; clicks ignored).
+// #669 (VP 14/12): the VOICE ROW (./VoiceTry.tsx), under the chips with
+// « ou », only with the sample chosen and only when the page passes
+// `voiceTry` (its server read PUBLIC_AGENT_TEST + the sample + VOICE_TRY all
+// on). Absent, the card is exactly as before. One thing at a time: while a
+// voice try holds the card the chips are aria-disabled, and while a chip is in
+// flight the voice button is. With the voice try on, the « Pour l'entendre »
+// line says « votre propre agent » (tryAgent.voice.hear): the card itself now
+// lets you hear the sample.
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 
@@ -55,6 +63,8 @@ import { runPublicAgentTest } from "./public-agent-test";
 import { SAMPLE_AGENT_URL, SAMPLE_QUESTIONS, TRY_QUESTION_IDS, type SampleQuestionId } from "./sample-agent";
 import { publicTesterMessage, sampleLimitOf, sampleOf, type PublicTesterState as TesterState } from "./test-result";
 import { VoiceBars } from "./VoiceBars";
+import { VoiceTry, VoiceTryView, type VoiceTryCardState, type VoiceTryProps } from "./VoiceTry";
+import { voiceTrySignupLink, type VoiceTryFace } from "./voice-try";
 
 /** The select's two choices: the sample agent, or the visitor's own address. */
 export type TryChoice = "sample" | "own";
@@ -92,7 +102,7 @@ export function createRetryLock(onChange: (locked: boolean) => void): RetryLock 
 /** The way to the real voice: the sign-up page and the mic button's real label (the page reads both on the server). */
 export type TryVoiceWay = { signupHref: string; micLabel: string };
 
-export function AgentTester({ locale, sampleAgent = false, voiceWay }: { locale: VoxLocale; sampleAgent?: boolean; voiceWay?: TryVoiceWay }) {
+export function AgentTester({ locale, sampleAgent = false, voiceWay, voiceTry }: { locale: VoxLocale; sampleAgent?: boolean; voiceWay?: TryVoiceWay; voiceTry?: VoiceTryProps }) {
   const [url, setUrl] = useState("");
   const [choice, setChoice] = useState<TryChoice>(sampleAgent ? "sample" : "own");
   const [state, setState] = useState<TesterState>(null);
@@ -102,12 +112,16 @@ export function AgentTester({ locale, sampleAgent = false, voiceWay }: { locale:
   // The sample's own 429 locks the chips until its Retry-After has passed (survives a choice change).
   const [locked, setLocked] = useState(false);
   const [retryLock] = useState(() => createRetryLock(setLocked));
+  // A voice try holds the card (asking / connecting / live): the chips wait.
+  // … and whether the voice row shows the sign-up link (ONE link per card: the « hear » line then hides).
+  const [voiceState, setVoiceState] = useState<VoiceTryCardState>({ busy: false, link: false });
+  const voiceBusy = voiceState.busy;
   // Unmount: the pending timer is cleared (no state update after the card is gone).
   useEffect(() => () => retryLock.dispose(), [retryLock]);
   // One test: the own-URL button sends no question; a chip sends its id (sample only).
   const run = async (q: SampleQuestionId | null) => {
     if (inFlight.current || state === "running") return;
-    if (q !== null && locked) return;
+    if (q !== null && (locked || voiceBusy)) return;
     const target = tryTarget(choice, url, sampleAgent);
     if (!target) {
       setState("empty");
@@ -149,6 +163,10 @@ export function AgentTester({ locale, sampleAgent = false, voiceWay }: { locale:
       question={question}
       onQuestion={(q) => run(q)}
       locked={locked}
+      voiceTry={voiceTry}
+      voiceBusy={voiceBusy}
+      voiceLink={voiceState.link}
+      onVoiceState={setVoiceState}
     />
   );
 }
@@ -166,6 +184,11 @@ export function AgentTesterView({
   question = null,
   onQuestion = () => undefined,
   locked = false,
+  voiceTry,
+  voiceBusy = false,
+  voiceLink = false,
+  onVoiceState,
+  voiceFace,
 }: {
   locale: VoxLocale;
   url: string;
@@ -181,6 +204,15 @@ export function AgentTesterView({
   onQuestion?: (q: SampleQuestionId) => void;
   /** The sample's 429 lock (until its Retry-After): the chips are aria-disabled and ignore clicks. */
   locked?: boolean;
+  /** #669: the voice row, only when the page's server read every switch on. */
+  voiceTry?: VoiceTryProps;
+  /** A voice try holds the card: the chips are aria-disabled. */
+  voiceBusy?: boolean;
+  /** The voice row shows the sign-up link: the « hear » line hides (ONE link per card, VP 15/12). */
+  voiceLink?: boolean;
+  onVoiceState?: (s: VoiceTryCardState) => void;
+  /** Tests only: the voice row drawn in one face (no session). */
+  voiceFace?: { face: VoiceTryFace; remaining?: number | null };
 }) {
   const t = useTranslations("Vox");
   const id = useId();
@@ -200,7 +232,10 @@ export function AgentTesterView({
   const exchange = sample ? sampleOf(state) : null;
   // The sample's own limit: its sentence carries the sign-up link, so the « Pour l'entendre » line hides; no chip pressed.
   const limited = sample && sampleLimitOf(state) !== null;
-  const chipsOff = running || locked;
+  const chipsOff = running || locked || voiceBusy;
+  const voice = sample && voiceTry ? voiceTry : null;
+  // VP 15/12: at most ONE « créez un compte » link on the card: the voice row's (capped / ended / last try) hides the « hear » line.
+  const rowLink = voice ? (voiceFace ? voiceTrySignupLink(voiceFace.face, voiceFace.remaining ?? null) : voiceLink) : false;
   const signupHref = voiceWay?.signupHref ?? signUpPath("vox", locale);
   const agentName = t("tryAgent.convo.agent");
   return (
@@ -268,6 +303,13 @@ export function AgentTesterView({
           </div>
         </div>
       ) : null}
+      {voice ? (
+        voiceFace ? (
+          <VoiceTryView face={voiceFace.face} remaining={voiceFace.remaining} writtenRunning={running} linkTaken={limited} signupHref={voice.signupHref} onStart={() => undefined} onStop={() => undefined} />
+        ) : (
+          <VoiceTry locale={locale} signupHref={voice.signupHref} writtenRunning={running} linkTaken={limited} onState={onVoiceState} />
+        )
+      ) : null}
       {sample ? null : (
         <div className="vx-try__row">
           <Button type="submit" aria-busy={running || undefined}>
@@ -285,7 +327,8 @@ export function AgentTesterView({
               {exchange.answer}
             </span>
           ) : line?.signupLink ? (
-            t.rich(line.key, { link: (chunks) => <a href={signupHref}>{chunks}</a> })
+            // #669 (VP 15/12): with the voice try on offer, the sample's limit never says « pour l'entendre »
+            t.rich(voice && line.key === "tryAgent.sampleLimited" ? "tryAgent.voice.sampleLimited" : line.key, { link: (chunks) => <a href={signupHref}>{chunks}</a> })
           ) : line ? (
             t(line.key, line.values)
           ) : null}
@@ -305,9 +348,9 @@ export function AgentTesterView({
         </ol>
       ) : null}
       {state === null && !sample ? <p className="vx-try__hint">{t("tryAgent.status")}</p> : null}
-      {voiceWay && !limited ? (
+      {voiceWay && !limited && !rowLink ? (
         <p className="vx-try__hear" data-vx-try-hear="">
-          {t.rich("tryAgent.hear", { micLabel: voiceWay.micLabel, link: (chunks) => <a href={voiceWay.signupHref}>{chunks}</a> })}
+          {t.rich(voice ? "tryAgent.voice.hear" : "tryAgent.hear", { micLabel: voiceWay.micLabel, link: (chunks) => <a href={voiceWay.signupHref}>{chunks}</a> })}
         </p>
       ) : null}
     </form>

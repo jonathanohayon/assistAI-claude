@@ -14,8 +14,8 @@
 //      alerts, number propose and the admin number assign, the checkout,
 //      internal-tenants-status, voice counts, the daily digest's figures, the
 //      owner digest, admin Finance (its own line);
-//   4. the cleanup at FIXED instants: a try test row at 31 d purged, at 29 d
-//      kept, a CUSTOMER's 31-d test row kept; the try ledgers pruned to their
+//   4. the cleanup at FIXED instants: a try test row aged VOICE_TRY_HISTORY_DAYS
+//      + 1 h purged, − 1 h kept, a CUSTOMER's row aged the window + 1 day kept; the try ledgers pruned to their
 //      window (49 h and 47 h gone after a run, 1 h kept), another bucket
 //      untouched; a failing step raises voice_try_purge_failed.
 // Provoked DB states (declared): the try account's rows edited then restored
@@ -481,23 +481,28 @@ async function main() {
   });
 
   // ── 4. The cleanup at fixed instants ────────────────────────────────────
-  await test("history purge at a FIXED instant: a try test row / event at 31 d gone, at 29 d kept; a CUSTOMER's 31-d test row kept (present before and after)", async () => {
+  await test("history purge at a FIXED instant: a try test row / event aged VOICE_TRY_HISTORY_DAYS + 1 h gone, − 1 h kept; a CUSTOMER's row aged VOICE_TRY_HISTORY_DAYS + 1 day kept (present before and after)", async () => {
+    const { VOICE_TRY_HISTORY_DAYS } = await import("../../lib/voice-try/policy");
     const NOW = Date.UTC(2027, 0, 15, 12, 0, 0);
+    const OLD = NOW - (VOICE_TRY_HISTORY_DAYS * DAY + HOUR);
+    const RECENT = NOW - (VOICE_TRY_HISTORY_DAYS * DAY - HOUR);
+    const CUSTOMER_OLD = NOW - (VOICE_TRY_HISTORY_DAYS + 1) * DAY;
     await db.execute(sql`DELETE FROM calls`);
-    const ins = (uid: string, daysAgo: number, tag: number) =>
-      db.execute(sql`INSERT INTO calls (user_id, duration_seconds, is_test, created_at) VALUES (${uid}, ${tag}, true, ${iso(NOW - daysAgo * DAY)}::timestamptz)`);
-    await ins(TRY_ACCOUNT_ID, 31, 31);
-    await ins(TRY_ACCOUNT_ID, 29, 29);
-    await ins(NORMAL_VOX, 31, 731);
+    const ins = (uid: string, at: number, tag: number) =>
+      db.execute(sql`INSERT INTO calls (user_id, duration_seconds, is_test, created_at) VALUES (${uid}, ${tag}, true, ${iso(at)}::timestamptz)`);
+    // duration_seconds is only a tag (1 = old, 2 = recent, 3 = the customer's)
+    await ins(TRY_ACCOUNT_ID, OLD, 1);
+    await ins(TRY_ACCOUNT_ID, RECENT, 2);
+    await ins(NORMAL_VOX, CUSTOMER_OLD, 3);
     await db.execute(sql`INSERT INTO events (user_id, source, event, message, created_at) VALUES
-      (${TRY_ACCOUNT_ID}, 'agent', 'call_metrics', 'old', ${iso(NOW - 31 * DAY)}::timestamptz),
-      (${TRY_ACCOUNT_ID}, 'agent', 'call_metrics', 'recent', ${iso(NOW - 29 * DAY)}::timestamptz),
-      (${NORMAL_VOX}, 'agent', 'call_metrics', 'customer-old', ${iso(NOW - 31 * DAY)}::timestamptz)`);
-    assert.equal((await rows(sql`SELECT 1 FROM calls WHERE user_id = ${NORMAL_VOX} AND duration_seconds = 731`)).length, 1, "presence before");
+      (${TRY_ACCOUNT_ID}, 'agent', 'call_metrics', 'old', ${iso(OLD)}::timestamptz),
+      (${TRY_ACCOUNT_ID}, 'agent', 'call_metrics', 'recent', ${iso(RECENT)}::timestamptz),
+      (${NORMAL_VOX}, 'agent', 'call_metrics', 'customer-old', ${iso(CUSTOMER_OLD)}::timestamptz)`);
+    assert.equal((await rows(sql`SELECT 1 FROM calls WHERE user_id = ${NORMAL_VOX} AND duration_seconds = 3`)).length, 1, "presence before");
     const r = await purgeTryHistory(new Date(NOW));
     assert.deepEqual(r, { calls: 1, events: 1 });
     const left = await rows(sql`SELECT user_id, duration_seconds FROM calls ORDER BY duration_seconds`);
-    assert.deepEqual(left.map((x) => [x.user_id, x.duration_seconds]), [[TRY_ACCOUNT_ID, 29], [NORMAL_VOX, 731]]);
+    assert.deepEqual(left.map((x) => [x.user_id, x.duration_seconds]), [[TRY_ACCOUNT_ID, 2], [NORMAL_VOX, 3]]);
     const ev = await rows(sql`SELECT message FROM events WHERE event = 'call_metrics' ORDER BY message`);
     assert.deepEqual(ev.map((e) => e.message), ["customer-old", "recent"]);
   });

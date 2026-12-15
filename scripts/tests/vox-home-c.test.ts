@@ -34,7 +34,8 @@
 //      nothing on the home says the SITE is in Hebrew (planted claims RED);
 //      no vox copy (fr + en, help, contract, calls) says Tamara follows the
 //      caller's language (VP 14/12: false; planted variants RED).
-// Provoked states (declared): process.env VOX_MIC_TEST is "on" (prod's value) for every home render
+// Provoked states (declared): process.env VOICE_TRY is set to "on" for one landing render per locale
+// and restored (#669: the voice row); process.env VOX_MIC_TEST is "on" (prod's value) for every home render
 // but the C7 pair's "unset" one, and restored; process.env PUBLIC_AGENT_TEST is set to "on"
 // for one render and restored; the router's pathname is provided ("/fr",
 // "/fr/tarifs") through PathnameContext for the nav renders; globalThis.fetch is replaced by a recorder
@@ -306,7 +307,12 @@ async function main() {
     }
     // the page reads the CODE constant (live since #658) and passes the way to the real voice
     const page = read("app/vox-site/[locale]/page.tsx");
-    assert.match(page, /<AgentTester locale=\{locale\} sampleAgent=\{VOX_SAMPLE_AGENT_LIVE\} voiceWay=\{micTest \? \{ signupHref: signUpPath\("vox", locale\), micLabel: t\("account\.voiceStyle\.mic\.idle"\) \} : undefined\} \/>/, "the page passes the code constant + (mic test on) the sign-up page and the mic button's real label");
+    // #669: + the voice row's prop, only under the server-read `voiceTry` (vox-claims C7 pins how it is read)
+    assert.match(
+      page,
+      /<AgentTester\s+locale=\{locale\}\s+sampleAgent=\{VOX_SAMPLE_AGENT_LIVE\}\s+voiceWay=\{micTest \? \{ signupHref: signUpPath\("vox", locale\), micLabel: t\("account\.voiceStyle\.mic\.idle"\) \} : undefined\}\s+voiceTry=\{voiceTry \? \{ signupHref: signUpPath\("vox", locale\) \} : undefined\}\s+\/>/,
+      "the page passes the code constant + (mic test on) the sign-up page and the mic button's real label + (voice try on) the voice row",
+    );
     for (const l of VOX_LOCALES) {
       const html = await landing(l, true);
       const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
@@ -675,6 +681,30 @@ async function main() {
             assert.equal(textOf(html).includes(TRUE[l].status), state === null && !sampleCard, `${what}: her status line at rest, own URL only`);
             assert.equal(textOf(html).includes(V.tryAgent.sampleStatus), sampleCard, `${what}: the sample's instruction in every sample state, sample only`);
           }
+        }
+      }
+      // #669: the voice row, in EVERY face (the seven states, the three capped faces, the two errors, the
+      // last seconds, « il vous reste un essai »): no « appel » / "call", no supplier anywhere on the card.
+      const { VOICE_TRY_FACES } = await import("./fixtures/voice-try-faces");
+      for (const [name, f] of Object.entries(VOICE_TRY_FACES)) {
+        const html = renderPublic(l, h(AgentTesterView, { locale: l, url: "", state: null, onUrl() {}, onSubmit() {}, sampleAgent: true, choice: "sample", onChoice() {}, voiceWay, voiceTry: { signupHref: voiceWay.signupHref }, voiceFace: f }));
+        assert.match(html, new RegExp(`data-vx-try-voice="${f.face.face}"`), `${l} voice ${name}: the row is drawn`);
+        assert.doesNotMatch(textOf(html), CALL_WORD, `${l} voice ${name}: no « appel » / "call" on the card`);
+        assert.doesNotMatch(textOf(html), SUPPLIERS, `${l} voice ${name}: no supplier on the card`);
+      }
+      // the landing: VOICE_TRY on → the row (idle); unset → none (the card as before)
+      {
+        const saved = process.env.VOICE_TRY;
+        try {
+          process.env.VOICE_TRY = "on";
+          const on = (await landing(l, true)).split("<main")[1];
+          assert.match(on, /data-vx-try-voice="idle"/, `${l}: VOICE_TRY on → the voice row`);
+          assert.doesNotMatch(textOf(on.slice(on.indexOf("data-vx-try"), on.indexOf('class="vx-media"'))), CALL_WORD, `${l}: the landing's card with the voice row says no « appel » / "call"`);
+          delete process.env.VOICE_TRY;
+          assert.doesNotMatch(await landing(l, true), /data-vx-try-voice/, `${l}: VOICE_TRY unset → no voice row`);
+        } finally {
+          if (saved === undefined) delete process.env.VOICE_TRY;
+          else process.env.VOICE_TRY = saved;
         }
       }
       // VP 14/12: the sample tested → « L'agent d'exemple a répondu… »; the visitor's own address keeps « Votre agent »

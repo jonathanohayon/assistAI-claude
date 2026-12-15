@@ -279,6 +279,48 @@
         "forbidden": "L'essai n'a pas pu partir de cette page. Rechargez-la et réessayez.",
         "rate_limited": "Beaucoup d'essais en peu de temps. Réessayez dans quelques minutes.",
         "unavailable": "L'essai est momentanément indisponible. Réessayez plus tard."
+      },
+      "voice": {
+        "or": "ou",
+        "start": "Parler à l'agent d'exemple",
+        "limit": "Un essai à la voix de {seconds} s au plus, avec le microphone de votre navigateur.",
+        "tip": {
+          "title": "Pendant l'essai",
+          "button": "Aide : l'essai à la voix",
+          "relay": "Vous parlez, l'agent d'exemple répond, et Tamara dit sa réponse.",
+          "record": "Nous ne conservons ni votre voix ni vos mots : ils sont traités en direct, y compris par nos fournisseurs de voix, pour vous répondre. Nous gardons la date et la durée de l'essai, au plus {days} jours.",
+          "kept": "Pour appliquer la limite d'essais, nous gardons une empreinte non réversible de votre adresse de connexion, jamais l'adresse elle-même, au plus {hours} heures."
+        },
+        "asking": "Autorisez le microphone dans la fenêtre de votre navigateur.",
+        "connecting": "Connexion à l'agent d'exemple…",
+        "live": "Parlez : l'agent d'exemple vous écoute.",
+        "stop": "Terminer l'essai",
+        "levelLabel": "Niveau du microphone",
+        "timerLabel": "Durée de l'essai",
+        "warn": "Il reste {seconds} secondes",
+        "ended": {
+          "user": "Essai terminé : {seconds} s.",
+          "timeLimit": "Essai terminé : la limite de {seconds} s est atteinte.",
+          "next": "Pour faire parler votre propre agent : <link>créez un compte</link>."
+        },
+        "again": "Parler encore",
+        "remainingOne": "Il vous reste un essai.",
+        "lastTry": "C'était votre dernier essai à la voix pour le moment. Posez une question écrite ci-dessus, ou <link>créez un compte</link> pour entendre votre agent.",
+        "capped": {
+          "visitor": "Vous avez fait vos essais à la voix pour le moment. Posez une question écrite ci-dessus, ou <link>créez un compte</link> pour entendre votre agent.",
+          "active": "Un essai est déjà en cours. Vous pourrez parler dès qu'il sera terminé.",
+          "global": "Les essais à la voix sont complets pour le moment. Posez une question écrite ci-dessus, ou <link>créez un compte</link> pour entendre votre agent."
+        },
+        "unavailable": "L'essai à la voix est momentanément indisponible : les questions écrites ci-dessus restent là.",
+        "error": {
+          "refused": "Le microphone est bloqué pour ce site. Autorisez-le dans les réglages du navigateur (l'icône à gauche de l'adresse), puis réessayez.",
+          "noMicrophone": "Aucun microphone n'a été trouvé. Branchez-en un, puis réessayez.",
+          "startFailed": "L'essai n'a pas pu démarrer. Réessayez dans un instant.",
+          "lost": "La connexion s'est interrompue. Réessayez."
+        },
+        "retry": "Réessayer",
+        "hear": "Pour entendre votre propre agent : <link>créez un compte</link>, puis « {micLabel} ».",
+        "sampleLimited": "Vous avez posé beaucoup de questions écrites à l'agent d'exemple : réessayez dans quelques minutes, ou <link>créez un compte</link> pour essayer votre propre agent."
       }
     },
     "listen": {
