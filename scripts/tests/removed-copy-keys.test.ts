@@ -68,6 +68,9 @@ const REMOVED: Array<[namespace: string, key: string]> = [
   ["Email", "usageWarning.entryConnect"],
   ["Email", "usageWarning.entrySales"],
   ["DashboardCampaigns", "kicker"],
+  // 15/12: two unused keys with « (s) » plurals (« Site(s) web de référence », « le(s) site(s) »), rendered nowhere.
+  ["DashboardCampaigns", "knowledgeUrlsLabel"],
+  ["DashboardCampaigns", "knowledgeError"],
   ["Signup", "freeBadge"],
   ["Signup", "freeBadgeReception"],
   ["Onboarding", "welcomeTitle"],
