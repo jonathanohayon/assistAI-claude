@@ -72,7 +72,18 @@ Options: `--engine webkit` (WebKit from the cache instead of Chromium, the
 default; never downloaded: missing, the run stops with a sentence; suite 91
 runs only its presence controls, cold loads and one-write checks there: WebKit,
 like Safari / iOS, has no scroll anchoring, but desktop WebKit is NOT an
-iPhone), `--only <name>` (one flow; the presence controls always run
+iPhone; a standalone WebKit run serves the app over a LOCAL HTTPS origin,
+`https://localhost:<web>` and `https://vox.localhost:<web>`, because the app's
+CSP sends `upgrade-insecure-requests` and WebKit upgrades localhost requests
+to https while Chromium does not: on http the sign-in submit never arrived.
+`next start` has no HTTPS option (`--experimental-https` is `next dev` only),
+so a TLS front in the harness (`scripts/lib/browser-tls.mjs`) owns `<web>` and
+forwards to `next start` on an internal loopback port; its self-signed cert is
+made per run with `openssl` (missing: the run stops with a sentence) inside
+`.tmp/browser-run-<pid>/tls/` and removed with that dir; `AUTH_URL` is the
+https origin, so the session cookies are Secure, like prod; only the WebKit
+contexts set `ignoreHTTPSErrors`. Chromium runs are unchanged, on http),
+`--only <name>` (one flow; the presence controls always run
 first), `--captures <dir>` (screenshots, outside the repo or git-ignored;
 never committed; default: none), `--numbers-dry` (OPT-IN, standalone
 only, outside the ceiling: after the run, ONE more server start with
