@@ -39,6 +39,7 @@ import { decode, encode } from "next-auth/jwt";
 import type { BrowserContext, Cookie, Page, Response } from "playwright-core";
 
 import { ACCOUNTS, BASE, assert, capture, locale, newSession, ok, runSuite, signIn, until, type L } from "./helpers";
+import { rejoinSetCookies, setCookieExpires } from "./set-cookie";
 
 const MAX_AGE_S = 60 * 60; // auth.ts session.maxAge
 const UPDATE_AGE_S = 60 * 5; // auth.ts session.updateAge
@@ -99,14 +100,10 @@ async function ageSession(context: BrowserContext, from: Cookie, secret: string,
 /** The session Set-Cookie values of a response (the value withheld). */
 async function sessionSetCookies(r: Response | null): Promise<{ name: string; expires: number; empty: boolean }[]> {
   if (!r) return [];
-  return (await r.headersArray())
-    .filter((h) => h.name.toLowerCase() === "set-cookie")
-    .map((h) => h.value)
+  // Rejoined first: WebKit's Playwright splits a Set-Cookie at the comma inside its Expires date.
+  return rejoinSetCookies((await r.headersArray()).filter((h) => h.name.toLowerCase() === "set-cookie").map((h) => h.value))
     .filter((v) => SESSION_COOKIE.test(v.slice(0, v.indexOf("="))))
-    .map((v) => {
-      const m = /;\s*expires=([^;]+)/i.exec(v);
-      return { name: v.slice(0, v.indexOf("=")), expires: m ? Math.floor(Date.parse(m[1]) / 1000) : NaN, empty: /^[^=]+=;/.test(v) };
-    });
+    .map((v) => ({ name: v.slice(0, v.indexOf("=")), expires: setCookieExpires(v), empty: /^[^=]+=;/.test(v) }));
 }
 
 /** A full page load of the settings page; returns the document response, with the app's own Business tile loaded. */
@@ -162,7 +159,15 @@ void runSuite(async () => {
     const left2 = (t2.exp as number) - nowS();
     assert.ok(left2 > MAX_AGE_S - SLACK_S, `renewed: exp = now + 1 h, got now + ${left2}s`);
     assert.ok((t2.exp as number) - exp55 >= 55 * 60 - SLACK_S, "the renewed exp is ~55 min later than the aged one");
-    assert.ok(set2[0].expires - exp55 >= 55 * 60 - SLACK_S, "the cookie's own Expires moved too");
+    // PRIMARY (every engine): the expiry the browser actually STORED moved ~1 h out. A cookie whose
+    // stored expiry stayed at the aged one would sign the customer out at that time.
+    const renewedStored = (expires: number) => expires - exp55 >= 55 * 60 - SLACK_S && expires - nowS() > MAX_AGE_S - SLACK_S;
+    const kept2 = (await sessionCookie(context))!;
+    assert.ok(renewedStored(kept2.expires), `the browser keeps the renewed cookie ~1 h (stored expiry now + ${Math.round(kept2.expires - nowS())}s)`);
+    // Presence control: the same rule on a stored expiry that did NOT move (the aged one) → RED.
+    assert.ok(!renewedStored(exp55), "presence: an expiry that stayed at the aged one fails the stored-expiry check");
+    // SECOND: the Set-Cookie header's own Expires (rejoined: WebKit splits it at the date's comma).
+    assert.ok(set2[0].expires - exp55 >= 55 * 60 - SLACK_S, `the cookie's own Expires moved too (header: ${set2[0].expires})`);
     ok(`55 min after sign-in: a full page load re-issued the cookie, exp now + ${Math.round(left2 / 60)} min (was now + ${Math.round((exp55 - nowS()) / 60)} min)`);
 
     // 3. 30 min later: 85 min after sign-in, 25 min past the original expiry.
@@ -223,7 +228,11 @@ void runSuite(async () => {
     page.off("request", onReq);
     page.off("response", onRes);
     const cookies = await Promise.all(sent);
-    assert.ok(cookies.length > 0 && /(?:^|;\s*)(?:__Secure-)?authjs\.session-token=/.test(cookies[0]), "the page request CARRIED the expired session cookie");
+    // A document request of this navigation CARRIED the expired session cookie (any of them: WebKit's
+    // Playwright reports no Cookie header on the FIRST navigation request; its redirect to /login carries
+    // it, and Chromium reports both: seen 15/12). So the sign-out comes from the server's expiry check.
+    const carried = cookies.filter((c) => /(?:^|;\s*)(?:__Secure-)?authjs\.session-token=/.test(c)).length;
+    assert.ok(carried > 0, `the page navigation CARRIED the expired session cookie (${carried} of ${cookies.length} document requests reported it)`);
     const live = (await Promise.all(docs.map(sessionSetCookies))).flat().filter((c) => !c.empty && c.expires > nowS());
     assert.deepEqual(live, [], "no live session cookie was issued for the expired token");
     assert.equal(await endpointUser(context), "", "61 min idle: the session endpoint names nobody");
