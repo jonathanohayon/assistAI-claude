@@ -102,7 +102,9 @@ const REMOVED: Array<[namespace: string, key: string]> = [
 // account.voiceStyle.mic.lines.{autoStop,counted}: VP 14/12 merged them into ONE line (mic.limitCost).
 // account.voiceStyle.mic.lines.notRecorded: #687 replaced it with mic.lines.record (« not recorded » was untrue:
 // a mic test keeps an is_test calls row with its date and length).
-const VOX_REMOVED = ["tryAgent.note", "tryAgent.noteSample", "account.agents.unreachable", "account.voiceStyle.mic.title", "account.voiceStyle.mic.rowLabel", "account.voiceStyle.mic.lede", "account.voiceStyle.mic.lines.autoStop", "account.voiceStyle.mic.lines.counted", "account.voiceStyle.mic.lines.notRecorded"];
+// account.wizard.details.{sampleAgentQuestion,sampleAgentUse}: VP 15/12 replaced the wizard's « Pas encore
+// d'agent ? Utiliser l'agent d'exemple » with ONE offer, the sample address row (account.sampleAddress.*).
+const VOX_REMOVED = ["account.wizard.details.sampleAgentQuestion", "account.wizard.details.sampleAgentUse", "tryAgent.note", "tryAgent.noteSample", "account.agents.unreachable", "account.voiceStyle.mic.title", "account.voiceStyle.mic.rowLabel", "account.voiceStyle.mic.lede", "account.voiceStyle.mic.lines.autoStop", "account.voiceStyle.mic.lines.counted", "account.voiceStyle.mic.lines.notRecorded"];
 // Whole namespaces removed: no translator may be bound to them.
 const REMOVED_NAMESPACES = ["HowItWorks", "AgentBrain"];
 const at = (m: Record<string, unknown>, path: string) =>
