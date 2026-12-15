@@ -454,7 +454,41 @@ async function tipState(page: Page, selector: string): Promise<TipState> {
 /** A press on the wizard's step heading: outside every « i », a link-free spot (also the Tab start point). */
 const NEUTRAL = "h2.vx-account__title";
 async function pressNeutral(page: Page): Promise<void> {
-  await page.locator(NEUTRAL).click();
+  // A REAL press on a point of the heading that is not covered (an open note can sit over part of it in the app
+  // shell's layout): scan the heading's box for a point whose topmost element is the heading itself.
+  await page.locator(NEUTRAL).scrollIntoViewIfNeeded();
+  const pt = await page.evaluate((sel) => {
+    const h = document.querySelector(sel);
+    if (!h) return null;
+    const r = h.getBoundingClientRect();
+    for (const fy of [0.5, 0.2, 0.8]) {
+      for (let fx = 0.05; fx <= 0.95; fx += 0.05) {
+        const x = r.left + r.width * fx;
+        const y = r.top + r.height * fy;
+        const top = document.elementFromPoint(x, y);
+        if (top && h.contains(top)) return { x, y };
+      }
+    }
+    return null;
+  }, NEUTRAL);
+  // The heading fully covered (an open note over it): any point of the page that is outside every « i » / note and
+  // on nothing interactive (no link, button, field, label) is the same « press outside ».
+  const at =
+    pt ??
+    (await page.evaluate(() => {
+      const bad = 'a, button, input, select, textarea, label, summary, [role="button"], [tabindex]:not([tabindex="-1"]), [data-infotip]';
+      for (let y = 0.15; y <= 0.95; y += 0.1) {
+        for (let x = 0.02; x <= 0.98; x += 0.04) {
+          const px = window.innerWidth * x;
+          const py = window.innerHeight * y;
+          const top = document.elementFromPoint(px, py);
+          if (top && !top.closest(bad) && !top.closest("dialog, header, .vx-app__bar")) return { x: px, y: py };
+        }
+      }
+      return null;
+    }));
+  if (!at) throw new Error(`pressNeutral: no uncovered, non-interactive point on screen`);
+  await page.mouse.click(at.x, at.y);
 }
 
 /** Real Tab presses from the step heading until `selector` has focus (false: never reached). */
@@ -1925,8 +1959,15 @@ void runSuite(async () => {
     // A click opens and pins it (the mouse leaving keeps it); a press outside closes it.
     await pressNeutral(page);
     await page.locator(BTN).click();
-    // The mouse leaves; then waits past the hover-out delay (InfoTip HOVER_OUT_MS = 200), measured in-page.
-    await page.locator(NEUTRAL).hover();
+    // The mouse leaves (to the viewport's bottom-left corner: the step heading can sit UNDER the open note in the
+    // app shell's layout, and a hover there would never leave the tip); then waits past the hover-out delay
+    // (InfoTip HOVER_OUT_MS = 200), measured in-page.
+    {
+      const vp = page.viewportSize() ?? { width: 390, height: 844 };
+      await page.mouse.move(2, vp.height - 2, { steps: 2 });
+      const under = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("[data-infotip]") !== null, [2, vp.height - 2]);
+      assert.equal(under, false, "the leave point is outside every « i » and note");
+    }
     const left = await page.evaluate(() => performance.now());
     await waitUntil("300 ms after the mouse left the « i »", () => page.evaluate((t) => performance.now() - t >= 300, left));
     const clicked = await tipState(page, BTN);
@@ -2203,7 +2244,8 @@ void runSuite(async () => {
     const same = (a: { left: number; right: number }, b: { left: number; right: number }) => Math.abs(a.left - b.left) <= 1 && Math.abs(a.right - b.right) <= 1;
     assert.ok(same(edges1, edges2), `vox wizard 1280: the stepper's edges on step 2 = step 1's (${JSON.stringify(edges1)} / ${JSON.stringify(edges2)})`);
     // Presence: a planted narrower step-2 wizard (the old rule's effect) moves the edges → RED.
-    await plantRule(page, "planted-step2-narrow", '.vx-editor.vx-wizard[data-step="test"] { max-width: 56rem !important; }');
+    // 40rem: narrower than the wizard in every layout (the app shell's content column already makes it 56rem wide).
+    await plantRule(page, "planted-step2-narrow", '.vx-editor.vx-wizard[data-step="test"] { max-width: 40rem !important; }');
     const narrowed = await stepperEdges(page);
     assert.ok(!same(edges1, narrowed), `presence: a planted narrower step 2 must move the stepper (${JSON.stringify(edges1)} / ${JSON.stringify(narrowed)})`);
     await unplant(page, "planted-step2-narrow");
