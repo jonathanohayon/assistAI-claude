@@ -1,12 +1,13 @@
 "use client";
-// The sample address, offered under an EMPTY address field (the vox wizard and
-// the agent editor; Jonathan 13/12 + 15/12: « l'adresse de l'agent ne propose
+// The sample address, offered under the wizard's EMPTY address field (Jonathan 13/12 + 15/12: « l'adresse de l'agent ne propose
 // pas une adresse par défaut »). One hint row attached to the input:
 // « Adresse d'exemple : <SAMPLE_AGENT_URL> » + a secondary small « Utiliser ».
 // The URL is the constant, never typed in the copy. The field is NEVER
 // prefilled and nothing is saved: « Utiliser » only fills the field through
 // the store's own setter (fillSampleAgent); the customer still presses
-// Continue / Save. The row hides once the field has a value.
+// Continue. The row hides once the field has a value. (The agent editor, whose
+// field always holds an address, has its own always-visible « Utiliser l'agent
+// d'exemple » instead: AgentEditor.tsx.)
 import { useTranslations } from "next-intl";
 
 import { Button } from "./Button";

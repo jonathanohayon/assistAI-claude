@@ -916,6 +916,7 @@
         "urlKept": "Enregistrée",
         "sampleAgent": "Agent d'exemple : un salon de coiffure",
         "sampleAgentReplace": "Remplacer par votre adresse",
+        "sampleAgentUse": "Utiliser l'agent d'exemple",
         "secret": "Secret de signature",
         "noSecret": "Aucun secret",
         "generate": "Générer un secret",

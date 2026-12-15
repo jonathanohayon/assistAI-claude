@@ -1,19 +1,23 @@
-// The sample address offered under an EMPTY address field (VP 15/12, Jonathan
-// 13/12 + 15/12: « l'adresse de l'agent ne propose pas une adresse par
-// défaut »), in the vox wizard AND the agent editor, driven as a behaviour:
-// AgentWizard / AgentEditor and their store bindings run on the hook driver
-// (scripts/tests/lib/react-hook-driver.ts: useState slots survive between
-// renders, so the REAL store a click changes is the one the next render draws).
+// The sample agent offered in the vox wizard AND the agent editor (VP 15/12,
+// Jonathan 13/12 + 15/12: « l'adresse de l'agent ne propose pas une adresse par
+// défaut »), driven as a behaviour: AgentWizard / AgentEditor and their store
+// bindings run on the hook driver (scripts/tests/lib/react-hook-driver.ts:
+// useState slots survive between renders, so the REAL store a click changes is
+// the one the next render draws).
+// THE WIZARD (an empty field on arrival):
 //   1. empty field → the row « Adresse d'exemple : <SAMPLE_AGENT_URL> » +
 //      « Utiliser » right under the input, and the input's placeholder names it;
 //   2. a typed address → no row (the old placeholder); emptied again → the row is back;
 //   3. « Utiliser » (the row's real onClick) → the field = SAMPLE_AGENT_URL, the
-//      row gone, « Agent d'exemple … » named, and NOTHING sent (no request, the
-//      wizard still on step 1, the editor's save not run);
+//      row gone, « Agent d'exemple … » named, NOTHING sent (still on step 1);
 //   4. the flag off → no row, the old placeholder;
-//   5. never prefilled: the mounted field is empty (mutant: a prefilled field → RED);
-//   6. the copy: fr + en words, the URL never typed in it (mutant: a planted URL → RED);
-//   7. the wiring: both rows fill through the store's own setter; the editor page reads the flag.
+//   5. never prefilled: the mounted field is empty (mutant: a prefilled field → RED).
+// THE EDITOR (an agent always has an address, VP 15/12): « Utiliser l'agent
+//   d'exemple » ALWAYS under the editable field; a click replaces the address in
+//   the field only, no save request (mutant: a save fired on click → RED); hidden
+//   when the field holds the sample; the saved-sample marker + « remplacer » stay.
+// 6. the copy: fr + en words, the URL never typed in it (mutant: a planted URL → RED);
+// 7. the wiring: both fill through the store's own setter; the editor page reads the flag.
 // Mock data only (agent.example.test), no DB, no network.
 // Run with:  npx tsx scripts/tests/vox-sample-address.test.ts
 import "./lib/site-render-harness";
@@ -178,31 +182,59 @@ async function main() {
       assert.equal(row(off), null, `${l} wizard: flag off → no row`);
       assert.equal(attr(urlInput(off), "placeholder"), esc(V.wizard.details.urlPlaceholder), `${l} wizard: flag off → the old placeholder`);
 
-      // ── The editor: the same row under its EMPTY editable field ──
+      // ── The editor (VP 15/12: an agent always has an address): « Utiliser l'agent d'exemple », ALWAYS visible
+      // under the editable field, replaces the address in the field only; hidden when the field holds the sample ──
       const Editor = AgentEditor as unknown as (p: object) => unknown;
       const agent = voxAgentOf({ id: "00000000-0000-4000-8000-0000000000c1", name: "agent-mock", numberE164: null, mode: "voice", enabled: true, derived: false, state: "online", lastCallAt: null, lastTestAt: null, lastTestOk: null, secretSet: true, deletable: true });
       const editorProps = (o: { savedUrl: string | null; sampleAgent?: boolean; write?: boolean }) => ({ locale: l, timeZone: "UTC", agent, write: o.write ?? true, lastCallText: null, lastTestText: null, savedUrl: o.savedUrl, voiceChoice: null, sampleAgent: o.sampleAgent ?? true });
+      const offer = (html: string) => html.match(/<p class="vx-editor__sample" data-sample-agent-offer="true">([\s\S]*?)<\/p>/)?.[1] ?? null;
+      const OWN = "https://agent.example.test/v";
+      /** The editor's « Utiliser l'agent d'exemple », clicked through its real onClick; `alsoSave` = the mutant that fires the save too. */
+      const clickEditorUse = async (alsoSave: boolean) => {
+        const b = find(tree, (e) => e.props["data-sample-agent-use"] === true && typeof e.props.onClick === "function");
+        assert.ok(b, "the editor's action is in the rendered tree");
+        (b!.props.onClick as () => void)();
+        if (alsoSave) {
+          draw(l, Editor, editorProps({ savedUrl: OWN }));
+          const save = find(tree, (e) => e.props.children === V.agent.save && typeof e.props.onClick === "function");
+          assert.ok(save, "the save button is in the rendered tree");
+          (save!.props.onClick as () => void)();
+        }
+        await new Promise((r) => setTimeout(r, 0));
+      };
+      for (const mutant of [false, true]) {
+        mount();
+        const filled = draw(l, Editor, editorProps({ savedUrl: OWN }));
+        assert.equal(attr(urlInput(filled), "value"), OWN, `${l} editor: the field holds the agent's address`);
+        const o = offer(filled);
+        assert.ok(o, `${l} editor: the action shows on a FILLED field`);
+        assert.match(o!, new RegExp(`^<button type="button" class="vx-btn vx-btn--secondary vx-btn--sm" data-sample-agent-use="true">${esc(V.agent.sampleAgentUse)}</button>$`), `${l} editor: « ${V.agent.sampleAgentUse} », a secondary sm button`);
+        assert.ok(filled.indexOf('type="url"') < filled.indexOf("data-sample-agent-offer"), `${l} editor: under the address field`);
+        assert.equal(row(filled), null, `${l} editor: no wizard row in the editor`);
+        await clickEditorUse(mutant);
+        if (mutant) {
+          assert.notDeepEqual(sent, [], `${l}: mutant (a save fired on click) → RED`);
+          continue;
+        }
+        const used = draw(l, Editor, editorProps({ savedUrl: OWN }));
+        assert.equal(attr(urlInput(used), "value"), SAMPLE_AGENT_URL, `${l} editor: the click replaces the address in the field`);
+        assert.deepEqual(sent, [], `${l} editor: the click saves nothing (no request)`);
+        assert.equal(offer(used), null, `${l} editor: the field holds the sample → the action hides`);
+        type(OWN);
+        assert.ok(offer(draw(l, Editor, editorProps({ savedUrl: OWN }))), `${l} editor: another address again → the action is back`);
+        type("");
+        assert.ok(offer(draw(l, Editor, editorProps({ savedUrl: OWN }))), `${l} editor: an empty field → the action too`);
+      }
       mount();
-      const eEmpty = draw(l, Editor, editorProps({ savedUrl: null }));
-      assert.ok(notPrefilled(eEmpty) && row(eEmpty), `${l} editor: empty field → the row`);
-      assert.equal(attr(urlInput(eEmpty), "placeholder"), esc(S.placeholder), `${l} editor: the placeholder names the sample address`);
-      clickUse();
-      const eUsed = draw(l, Editor, editorProps({ savedUrl: null }));
-      assert.equal(attr(urlInput(eUsed), "value"), SAMPLE_AGENT_URL, `${l} editor: « ${S.use} » fills the field`);
-      assert.equal(row(eUsed), null, `${l} editor: the row hides`);
-      assert.deepEqual(sent, [], `${l} editor: « ${S.use} » saves nothing`);
-      type("");
-      assert.ok(row(draw(l, Editor, editorProps({ savedUrl: null }))), `${l} editor: emptied again → the row is back`);
+      const eSample = draw(l, Editor, editorProps({ savedUrl: SAMPLE_AGENT_URL }));
+      assert.equal(offer(eSample), null, `${l} editor: the saved sample in the field → no action (nothing to replace)`);
+      assert.ok(eSample.includes("data-sample-agent-marker") && eSample.includes("data-sample-agent-replace"), `${l} editor: the saved sample keeps its marker + « remplacer »`);
       mount();
-      const eSaved = draw(l, Editor, editorProps({ savedUrl: "https://agent.example.test/v" }));
-      assert.equal(row(eSaved), null, `${l} editor: a saved address in the field → no row`);
-      assert.equal(attr(urlInput(eSaved), "placeholder"), esc(V.agent.urlPlaceholder), `${l} editor: no row → the old placeholder`);
+      const eOff = draw(l, Editor, editorProps({ savedUrl: OWN, sampleAgent: false }));
+      assert.equal(offer(eOff), null, `${l} editor: flag off → no action`);
+      assert.equal(attr(urlInput(eOff), "placeholder"), esc(V.agent.urlPlaceholder), `${l} editor: the placeholder is unchanged`);
       mount();
-      const eOff = draw(l, Editor, editorProps({ savedUrl: null, sampleAgent: false }));
-      assert.equal(row(eOff), null, `${l} editor: flag off → no row`);
-      assert.equal(attr(urlInput(eOff), "placeholder"), esc(V.agent.urlPlaceholder), `${l} editor: flag off → the old placeholder`);
-      mount();
-      assert.equal(row(draw(l, Editor, editorProps({ savedUrl: null, write: false }))), null, `${l} editor: write off → no field, no row`);
+      assert.equal(offer(draw(l, Editor, editorProps({ savedUrl: OWN, write: false }))), null, `${l} editor: write off → no field, no action`);
       // The saved address IS the sample → the editor's marker names it (the summary of the saved address).
       mount();
       assert.ok(draw(l, Editor, editorProps({ savedUrl: SAMPLE_AGENT_URL })).includes(`<span>${esc(V.agent.sampleAgent)}</span>`), `${l} editor: the saved sample is named « ${V.agent.sampleAgent} »`);
@@ -213,7 +245,8 @@ async function main() {
     delete g.window;
     g.fetch = realFetch;
   }
-  console.log("  ✓ wizard + editor: the row under the empty field, gone once typed / used, back when emptied; « Utiliser » fills, sends nothing; flag off → none");
+  console.log("  ✓ wizard: the row under the empty field, gone once typed / used, back when emptied; « Utiliser » fills, sends nothing; flag off → none");
+  console.log("  ✓ editor: « Utiliser l'agent d'exemple » on a filled field, replaces the field only (no save; a save on click → RED), hidden on the sample");
 
   // The offer rule, as a function: the flag, an empty field, no address kept.
   assert.equal(sampleAddressOffered({ sampleAgent: true, value: "" }), true);
@@ -228,12 +261,14 @@ async function main() {
       fr: { label: "Adresse d'exemple :", use: "Utiliser", placeholder: "https://… ou l'adresse d'exemple ci-dessous" },
       en: { label: "Sample address:", use: "Use", placeholder: "https://… or the sample address below" },
     } as const;
+    const EDITOR_USE = { fr: "Utiliser l'agent d'exemple", en: "Use the sample agent" } as const;
     const host = new URL(SAMPLE_AGENT_URL).host;
     /** Copy strings that type the sample's address (or its host / path) instead of reading the constant. */
     const typedUrl = (values: readonly string[]) => values.filter((v) => v.includes(SAMPLE_AGENT_URL) || v.includes(host) || /aitamara|\/api\//i.test(v));
     for (const l of VOX_LOCALES) {
       const S = VOX_MESSAGES[l].Vox.account.sampleAddress;
       assert.deepEqual(S, WORDS[l as keyof typeof WORDS], `${l}: the words`);
+      assert.equal(VOX_MESSAGES[l].Vox.account.agent.sampleAgentUse, EDITOR_USE[l as keyof typeof EDITOR_USE], `${l}: the editor's action`);
       assert.deepEqual(typedUrl(Object.values(S)), [], `${l}: the URL is never typed in the copy`);
       assert.deepEqual(copyFigureOffenders(l, Object.values(S)), [], `${l}: no figure in the copy`);
       // Mutant: a typed URL in the copy → RED.
@@ -248,7 +283,7 @@ async function main() {
   {
     assert.equal(VOX_SAMPLE_AGENT_LIVE, true, "the sample agent is live");
     assert.match(read("components/vox/AgentWizard.tsx"), /<SampleAddressRow disabled=\{locked\} onUse=\{\(\) => fillSampleAgent\(w\.setUrl\)\} \/>/, "wizard: the row fills through the store's own setUrl");
-    assert.match(read("components/vox/AgentEditor.tsx"), /<SampleAddressRow disabled=\{e\.busy\} onUse=\{\(\) => fillSampleAgent\(e\.setUrl\)\} \/>/, "editor: the row fills through the store's own setUrl");
+    assert.match(read("components/vox/AgentEditor.tsx"), /onClick=\{\(\) => fillSampleAgent\(e\.setUrl\)\} data-sample-agent-use>/, "editor: the action fills through the store's own setUrl");
     const render = read("app/vox-site/[locale]/compte/render.tsx");
     const editor = render.slice(render.indexOf("<AgentEditor"), render.indexOf("/>", render.indexOf("<AgentEditor")));
     assert.match(editor, /sampleAgent=\{VOX_SAMPLE_AGENT_LIVE\}/, "render.tsx hands the flag to the editor");

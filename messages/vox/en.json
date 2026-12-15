@@ -916,6 +916,7 @@
         "urlKept": "Saved",
         "sampleAgent": "Sample agent: a hair salon",
         "sampleAgentReplace": "Replace with your address",
+        "sampleAgentUse": "Use the sample agent",
         "secret": "Signing secret",
         "noSecret": "No secret",
         "generate": "Generate a secret",
