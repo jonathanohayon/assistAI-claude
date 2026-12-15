@@ -54,9 +54,10 @@ for (const l of ["fr", "en", "he"]) assert.ok(JSON.parse(read(`messages/${l}.jso
   assert.match(brick, /const tone = GENDER_TONE\[v\.gender\];/);
   // The gender words stay on every card (never colour alone): the second line.
   assert.match(brick, /\{v\.sub\}<\/span>/);
-  assert.match(brick, /sub: voiceLabel\(v\)/, "today's list: voiceLabel says féminine/masculine");
-  assert.match(brick, /sub: voiceLabel\(o\.id, o\.gender\)/, "choice, with descriptor: « Liat · féminine »");
-  assert.match(brick, /sub: o\.gender === "m" \? t\("genderM"\) : t\("genderF"\)/, "choice, without descriptor");
+  // Both lists (VP 15/12, no tone word): the name on the lead line, the gender word under it
+  // (rendered card by card in scripts/tests/reception-voice-names.test.ts).
+  assert.match(brick, /sub: genderOf\(v\) === "m" \? t\("genderM"\) : t\("genderF"\)/, "today's list: the gender word");
+  assert.match(brick, /sub: o\.gender === "m" \? t\("genderM"\) : t\("genderF"\)/, "choice: the gender word");
   const lum = (hex: string) => {
     const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];

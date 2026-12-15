@@ -27,7 +27,7 @@ import { OwnVoiceAgentsNote, showOwnVoiceAgentsNote } from "./OwnVoiceAgentsNote
 import { useVoiceSample } from "./use-voice-samples";
 import { markSampleMissing } from "./voice-samples-store";
 import { AdminBadge } from "@/app/[locale]/dashboard/config/shared-ui";
-import { useVoiceLabel } from "@/lib/use-voice-label";
+import { useVoiceName } from "@/lib/use-voice-label";
 import { voiceSlug } from "@/lib/voice/voice-label";
 import {
   STYLE_SELECTOR_TENANT_VISIBLE,
@@ -48,7 +48,6 @@ import {
   addPronunciation,
   patienceToScreen,
   choiceVoices,
-  hasDescriptor,
   listenPlaybackRate,
   paceFill,
   paceNotch,
@@ -299,9 +298,9 @@ interface PickerItem {
   /** The card's stable data-id: the voice's name slug (lib/voice/voice-label.ts voiceSlug), never an id or a supplier name. */
   slug: string;
   gender: "f" | "m";
-  /** First line: the descriptor, or the voice's name when there is none. */
+  /** First line: the voice's NAME (lib/voice/voice-label.ts). No tone word: nobody chose one by listening (VP 15/12). */
   title: string;
-  /** Second line: "Liat · female", or the gender alone. */
+  /** Second line: the gender alone (VoiceBrick.genderF / genderM). */
   sub: string;
 }
 
@@ -316,11 +315,9 @@ function VoicePicker({
   onPick: (voiceId: string) => void;
 }) {
   const t = useTranslations("VoiceBrick");
-  const voiceLabel = useVoiceLabel();
-  const item = (v: string): PickerItem => {
-    const desc = t.has(`desc.${v}`) ? t(`desc.${v}`) : null;
-    return { id: v, slug: v, gender: genderOf(v), title: desc ?? voiceLabel(v), sub: voiceLabel(v) };
-  };
+  const voiceName = useVoiceName();
+  // Every voice: its name, then its gender (no tone word, VP 15/12).
+  const item = (v: string): PickerItem => ({ id: v, slug: v, gender: genderOf(v), title: voiceName(v), sub: genderOf(v) === "m" ? t("genderM") : t("genderF") });
   return (
     <PickerGrid
       value={value}
@@ -343,14 +340,15 @@ function ChoicePicker({
   onPick: (id: string) => void;
 }) {
   const t = useTranslations("VoiceBrick");
-  const voiceLabel = useVoiceLabel();
-  const item = (o: ServedVoiceChoice["options"][number]): PickerItem => {
-    // Descriptors are written for one voice family only; elsewhere name + gender.
-    const desc = hasDescriptor(o.id) && t.has(`voiceDesc.${o.id}`) ? t(`voiceDesc.${o.id}`) : null;
-    return desc
-      ? { id: o.id, slug: voiceSlug(o.id), gender: o.gender, title: desc, sub: voiceLabel(o.id, o.gender) }
-      : { id: o.id, slug: voiceSlug(o.id), gender: o.gender, title: voiceLabel(o.id), sub: o.gender === "m" ? t("genderM") : t("genderF") };
-  };
+  const voiceName = useVoiceName();
+  // Every voice: its name, then its gender (no tone word, VP 15/12).
+  const item = (o: ServedVoiceChoice["options"][number]): PickerItem => ({
+    id: o.id,
+    slug: voiceSlug(o.id),
+    gender: o.gender,
+    title: voiceName(o.id),
+    sub: o.gender === "m" ? t("genderM") : t("genderF"),
+  });
   return (
     <PickerGrid
       value={value}

@@ -23,8 +23,12 @@
 //               "none"  a real connector whose number is not bought yet;
 //   pill      = exactly one of online / off / unreachable / setup_incomplete,
 //               or "unknown" for a state this build does not know (a newer
-//               server): a neutral pill. unreachable adds the line "Tamara
-//               répond seule en attendant." (red); setup_incomplete adds ONE
+//               server): a neutral pill. unreachable adds ONE red line picked by
+//               the connector's role (unreachableRole): "lead" → "Tamara
+//               répond seule en attendant.", "voice" → "Tamara s'excuse
+//               auprès de l'appelant en attendant." (the worker apologises in
+//               voice mode), an unknown role → no line (never a guess);
+//               setup_incomplete adds ONE
 //               amber line picked by setupIssue (no_number / no_secret /
 //               secret_unreadable / unsafe_url), the generic "Ouvrez « Modifier »…" for any
 //               other or missing issue; "unknown" adds the generic line too;
@@ -61,6 +65,7 @@ export type SetupLine = SetupIssue | "generic";
 // union and not here (or listed here and not in the union). The runtime
 // lookup then maps anything else (a newer server's value) to the fallback.
 const KNOWN_STATES = { online: true, off: true, unreachable: true, setup_incomplete: true } satisfies Record<ConnectorState, true>;
+const KNOWN_MODES = { lead: true, voice: true } satisfies Record<ConnectorMode, true>;
 const KNOWN_ISSUES = { no_secret: true, secret_unreadable: true, unsafe_url: true, no_number: true } satisfies Record<SetupIssue, true>;
 
 const has = (table: object, key: unknown): boolean => typeof key === "string" && Object.prototype.hasOwnProperty.call(table, key);
@@ -68,6 +73,15 @@ const has = (table: object, key: unknown): boolean => typeof key === "string" &&
 /** A state as the card draws it: the known ones as is, anything else "unknown" (never a crash). */
 export function cardPillOf(state: unknown): CardPill {
   return has(KNOWN_STATES, state) ? (state as ConnectorState) : "unknown";
+}
+
+/**
+ * The red line's role under an unreachable pill: the connector's mode when the
+ * pill is "unreachable" and the mode is one this build knows; null otherwise
+ * (another pill, or a mode a newer server sends: no line rather than a guess).
+ */
+export function unreachableRoleOf(pill: CardPill, mode: unknown): ConnectorMode | null {
+  return pill === "unreachable" && has(KNOWN_MODES, mode) ? (mode as ConnectorMode) : null;
 }
 
 /** The amber line for a setup issue: a named issue, else (other value, missing) the generic line. */
@@ -134,8 +148,11 @@ export type ConnectorCardView = {
   numberLabel: string | null;
   numberLine: "own" | "main" | "none";
   pill: CardPill;
-  /** "Tamara répond seule en attendant." under the red pill. */
-  unreachableNote: boolean;
+  /**
+   * The red line under an unreachable pill, by role (ConnectorsList.unreachableByRole):
+   * "lead" Tamara answers alone, "voice" she apologises to the caller; null = no line.
+   */
+  unreachableRole: ConnectorMode | null;
   /** The one line under an amber setup_incomplete (or neutral unknown) pill; null otherwise. */
   setupLine: SetupLine | null;
   mode: ConnectorMode;
@@ -197,7 +214,7 @@ function card(c: ConnectorView, showAdminLabel: boolean): ConnectorCardView {
     numberLabel: showAdminLabel && numberLine === "own" ? (c.numberLabel ?? null) : null,
     numberLine,
     pill,
-    unreachableNote: pill === "unreachable",
+    unreachableRole: unreachableRoleOf(pill, c.mode),
     setupLine: setupLineFor(pill, c.setupIssue),
     mode: c.mode,
     enabled: c.enabled,
