@@ -5,6 +5,7 @@
 // vous reste un essai ») and the two connection errors. The capture swaps the
 // page's row for this markup (the page's own CSS draws it); nothing is
 // clicked afterwards. Mock values only (scripts/tests/fixtures/voice-try-faces.ts).
+// The messages: the public scope WITH the gated voice copy (#692), as the page nests it when the gate is on.
 import { createElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -22,7 +23,7 @@ export function voiceTryFaceHtml(locale: "fr" | "en", name: VoiceTryFaceName, si
   return renderToStaticMarkup(
     h(
       VoxIntlProvider,
-      { locale, timeZone: "UTC", messages: voxClientMessages(locale, "public") },
+      { locale, timeZone: "UTC", messages: voxClientMessages(locale, "public", { voiceTry: true }) },
       h(VoiceTryView, { face: f.face, remaining: f.remaining ?? null, signupHref, onStart() {}, onStop() {} }),
     ),
   );

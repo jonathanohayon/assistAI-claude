@@ -6,6 +6,7 @@ import { voiceTryEnabled } from "@/lib/voice-try/handler";
 import { VOICE_TRY_LOCALES } from "@/lib/voice-try/policy";
 
 import { AgentTester } from "@/components/vox/AgentTester";
+import { voxClientMessages } from "@/components/vox/client-messages";
 import { DemoCall } from "@/components/vox/DemoCall";
 import { voxT } from "@/components/vox/i18n";
 import { ListenPlayer } from "@/components/vox/ListenPlayer";
@@ -14,6 +15,7 @@ import { VOX_SAMPLE_AGENT_LIVE } from "@/components/vox/sample-agent";
 import { ContractShortSection, EndBand, HowStepsSection, PricingShortSection, TechSection } from "@/components/vox/sections";
 import { VoxMotion } from "@/components/vox/motion/VoxMotion";
 import { Hero } from "@/components/vox/skin";
+import { VoxIntlProvider } from "@/components/vox/VoxIntlProvider";
 
 import { requireVox } from "./guard";
 import { voxHeroFlags } from "./hero-flags";
@@ -60,16 +62,28 @@ export default async function VoxHome({ params }: { params: Promise<{ locale: st
   // PUBLIC_AGENT_TEST (flags.tester: the card itself), the sample (VOX_SAMPLE_AGENT_LIVE) and VOICE_TRY
   // (the route's one reader); a page language the route accepts (fr / en). Off = the card as before.
   const voiceTry = flags.tester && VOX_SAMPLE_AGENT_LIVE && voiceTryEnabled() && (VOICE_TRY_LOCALES as readonly string[]).includes(locale);
+  // The try card's sample option: the code constant (Task C), never an env switch.
+  // The way to the real voice: the sign-up page + the mic button's REAL label (the account's messages).
+  const tester = (
+    <AgentTester
+      locale={locale}
+      sampleAgent={VOX_SAMPLE_AGENT_LIVE}
+      voiceWay={micTest ? { signupHref: signUpPath("vox", locale), micLabel: t("account.voiceStyle.mic.idle") } : undefined}
+      voiceTry={voiceTry ? { signupHref: signUpPath("vox", locale) } : undefined}
+    />
+  );
   const extras = {
-    // The try card's sample option: the code constant (Task C), never an env switch.
-    // The way to the real voice: the sign-up page + the mic button's REAL label (the account's messages).
+    // #692: the layout ships the public scope WITHOUT the voice row's copy (Vox.tryAgent.voice: gated,
+    // client-messages.ts). With `voiceTry` on, the card alone gets the public scope with it (the same one
+    // value, never read again); off, no provider is added and the copy never reaches the page.
     tryField: flags.tester ? (
-      <AgentTester
-        locale={locale}
-        sampleAgent={VOX_SAMPLE_AGENT_LIVE}
-        voiceWay={micTest ? { signupHref: signUpPath("vox", locale), micLabel: t("account.voiceStyle.mic.idle") } : undefined}
-        voiceTry={voiceTry ? { signupHref: signUpPath("vox", locale) } : undefined}
-      />
+      voiceTry ? (
+        <VoxIntlProvider locale={locale} messages={voxClientMessages(locale, "public", { voiceTry })}>
+          {tester}
+        </VoxIntlProvider>
+      ) : (
+        tester
+      )
     ) : undefined,
     listen: flags.listen ? <ListenPlayer src={flags.listen} /> : undefined,
     demo: flags.demo ? <DemoCall locale={locale} e164={flags.demo} /> : undefined,

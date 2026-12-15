@@ -112,7 +112,11 @@ async function main() {
       const m = voxClientMessages(l, s);
       assert.deepEqual(Object.keys(m), ["Vox"]);
       assert.deepEqual(Object.keys(m.Vox), [...VOX_CLIENT_SCOPES[s]], `${l} ${s}: only the declared namespaces`);
-      for (const ns of VOX_CLIENT_SCOPES[s]) assert.equal(m.Vox[ns], VOX_MESSAGES[l].Vox[ns]);
+      // Gates on: each namespace is the catalogue's own object. Gates off (the default) drops only the
+      // gated copy (#692): scripts/tests/vox-gated-messages.test.ts.
+      const on = voxClientMessages(l, s, { voiceTry: true });
+      assert.deepEqual(Object.keys(on.Vox), [...VOX_CLIENT_SCOPES[s]], `${l} ${s}: only the declared namespaces, gates on`);
+      for (const ns of VOX_CLIENT_SCOPES[s]) assert.equal(on.Vox[ns], VOX_MESSAGES[l].Vox[ns]);
     }
   }
   assert.deepEqual(
@@ -190,11 +194,12 @@ async function main() {
     const elsewhere = new Set(Object.entries(VOX_MESSAGES[l].Vox).filter(([k]) => k !== "auth" && k !== "account").flatMap(([, v]) => leaves(v)));
     const probe = secret.filter((s) => ![...elsewhere].some((e) => e.includes(s)));
     assert.ok(probe.length > 50, `${l}: the probe sees the auth/account copy`);
-    const pub = JSON.stringify(voxClientMessages(l, "public"));
+    // The widest public messages that ship (#692: gate on = + the voice row's copy).
+    const pub = JSON.stringify(voxClientMessages(l, "public", { voiceTry: true }));
     assert.deepEqual(probe.filter((s) => pub.includes(JSON.stringify(s).slice(1, -1))), [], `${l}: public messages hold no auth/account string`);
     for (const page of [HomePage, PricingPage]) {
       const tree = (await page({ params: params(l) })) as ReactElement;
-      assert.deepEqual(providersIn(tree), [], `${l}: the public page adds no provider`);
+      assert.deepEqual(providersIn(tree), [], `${l}: the public page adds no provider (gates off; on: vox-gated-messages.test.ts)`);
       const html = renderToStaticMarkup((await VoxRootLayout({ children: tree, params: params(l) })) as ReactElement);
       const text = html.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
       assert.deepEqual(probe.filter((s) => text.includes(s)), [], `${l}: no auth/account string in the HTML`);
