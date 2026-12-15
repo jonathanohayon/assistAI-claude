@@ -393,7 +393,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
                 id={`${ids}-mode`}
                 value={e.draft.mode}
                 onChange={(ev) => e.setMode(ev.target.value as ConnectorMode)}
-                options={MODES.map((m) => ({ value: m, label: t(`roles.${m}`) }))}
+                options={MODES.map((m) => ({ value: m, label: t(`roleOption.${m}`) }))}
               />
             ) : (
               <span className="vx-editor__value">{t(`roles.${c.mode}`)}</span>

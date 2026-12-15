@@ -244,7 +244,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
               disabled={locked}
               aria-describedby={`${ids}-mode-help`}
               onChange={(ev) => w.setMode(ev.target.value as ConnectorMode)}
-              options={MODES.map((m) => ({ value: m, label: t(`roles.${m}`) }))}
+              options={MODES.map((m) => ({ value: m, label: t(`roleOption.${m}`) }))}
             />
             <p className="vx-field__help" id={`${ids}-mode-help`}>
               {t("account.wizard.details.roleHelp")}
