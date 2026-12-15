@@ -254,7 +254,7 @@
       "label": "Collez l'adresse de votre agent",
       "placeholder": "https://agent.exemple.fr/voix",
       "title": "Essayez tout de suite, sans compte",
-      "sample": "Agent d'exemple : un salon de coiffure",
+      "sample": "Exemple : un salon de coiffure",
       "own": "Votre agent (collez son adresse)",
       "start": "Tester l'agent",
       "status": "Une question écrite part vers l'agent ; vous lisez ici s'il répond, et en combien de temps.",
@@ -899,6 +899,11 @@
         "resume": "Reprendre",
         "copyNumberLabel": "Copier le numéro {number}"
       },
+      "sampleAddress": {
+        "label": "Adresse d'exemple :",
+        "use": "Utiliser",
+        "placeholder": "https://…"
+      },
       "agent": {
         "back": "Mes agents",
         "settings": "Réglages",
@@ -911,6 +916,7 @@
         "urlKept": "Enregistrée",
         "sampleAgent": "Agent d'exemple : un salon de coiffure",
         "sampleAgentReplace": "Remplacer par votre adresse",
+        "sampleAgentUse": "Utiliser l'agent d'exemple",
         "secret": "Secret de signature",
         "noSecret": "Aucun secret",
         "generate": "Générer un secret",
@@ -1046,8 +1052,6 @@
           },
           "helpQuestion": "Besoin d'aide pour créer l'adresse ?",
           "helpLink": "Démarrer en cinq minutes",
-          "sampleAgentQuestion": "Pas encore d'agent ?",
-          "sampleAgentUse": "Utiliser l'agent d'exemple",
           "sendsTitle": "Ce que Tamara envoie",
           "repliesTitle": "Ce que votre agent répond"
         },

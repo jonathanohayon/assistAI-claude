@@ -5,13 +5,9 @@
  */
 export const KNOWN_FINDINGS_EXPIRE = "2027-01-15";
 
-export type KnownFindingId = "V4" | "V5";
+export type KnownFindingId = "V5";
 
 export const KNOWN_FINDINGS: Record<KnownFindingId, { what: string; board: string }> = {
-  V4: {
-    what: "the vox role note opens when the page scrolls under a resting pointer (desktop Safari)",
-    board: "Project 2: « [FE] V4 WebKit: the vox role note opens when the page scrolls under a resting pointer » (PVTI_lAHOAGGAo84Bpr8OzhRpFpY)",
-  },
   V5: {
     what: "suite 93's Escape rounds can't keep the role note hover-open after ~16 rounds (harness)",
     board: "Project 2: « [FE] V5 WebKit harness: suite 93's Escape rounds can't keep the role note hover-open after ~16 rounds » (PVTI_lAHOAGGAo84Bpr8OzhRpFtQ)",
