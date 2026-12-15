@@ -200,9 +200,12 @@ export function ConnectorCard({
         </span>
       </div>
 
-      {card.unreachableNote && (
-        <p className="-mt-1 text-sm font-medium text-[#b91c1c]" data-unreachable-note>
-          {t("unreachableNote")}
+      {/* What the caller gets while the agent is unreachable depends on the role (VP 14/12, as vox M10): in
+          "lead" Tamara goes on alone (worker src/client-agent.ts:158-161), in "voice" she apologises
+          (brain-mode.ts:299). An unknown role: no line (lib/connectors/list-view.ts unreachableRoleOf). */}
+      {card.unreachableRole && (
+        <p className="-mt-1 text-sm font-medium text-[#b91c1c]" data-unreachable-note={card.unreachableRole}>
+          {t(`unreachableByRole.${card.unreachableRole}`)}
         </p>
       )}
 
