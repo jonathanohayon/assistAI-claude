@@ -20,7 +20,8 @@ import { headlessShellStatus } from "../lib/browser-presence.mjs";
 import { FLOWS, flowListProblems, suiteVerdict } from "../lib/browser-verdict.mjs";
 import { discoverBrowserSuites, discoverUnitTests } from "../lib/test-discovery.mjs";
 import { ACCOUNTS, accountProblems, portlessSiteOrigin } from "./browser/helpers";
-import { APP_SHELL_COPY_NAME, SWITCH_FILE, SWITCH_OFF, SWITCH_ON, appShellCopyDir, appShellOptionProblem, appShellPlan, flipShellSwitch, makeAppShellCopy, removeAppShellCopy } from "../lib/app-shell-app.mjs";
+import { APP_SHELL_COPY_NAME, SWITCH_FILE, appShellCopyDir, appShellOptionProblem, appShellPlan, loadShellSwitch, makeAppShellCopy, removeAppShellCopy } from "../lib/app-shell-app.mjs";
+import { VOX_APP_SHELL_OFF_LINE as SWITCH_OFF, VOX_APP_SHELL_ON_LINE as SWITCH_ON, VOX_APP_SHELL_SOURCE, voxAppShellFlippedOn as flipShellSwitch } from "../../lib/vox-app-shell-switch";
 
 /** The lock test's live holder: alive while its parent is, never longer than 60 s (no orphan). */
 const HOLDER_SCRIPT = [
@@ -252,12 +253,14 @@ async function main() {
   assert.match(appShellOptionProblem({ ...base, appShellPort: 45989 }) ?? "", /must differ/);
   assert.match(appShellOptionProblem({ ...base, appShellPort: 45995 }) ?? "", /must differ/);
 
+  assert.equal(SWITCH_FILE, VOX_APP_SHELL_SOURCE, "the harness's SWITCH_FILE is the switch module's own path");
+  assert.ok(readFileSync(path.join(root, SWITCH_FILE), "utf8").split(SWITCH_OFF).length === 2, "the real switch file holds the OFF line exactly once (the copy can be built)");
   const src = `// a comment\n${SWITCH_OFF}\nexport const OTHER = 1;\n`;
   const flipped = flipShellSwitch(src);
   assert.ok(flipped.includes(SWITCH_ON) && !flipped.includes(SWITCH_OFF), "the literal flipped on");
   assert.equal(flipped.replace(SWITCH_ON, SWITCH_OFF), src, "nothing else changed");
-  assert.throws(() => flipShellSwitch("export const OTHER = 1;\n"), /exactly once.*found 0/, "0 literals → refusal");
-  assert.throws(() => flipShellSwitch(`${SWITCH_OFF}\n${SWITCH_OFF}\n`), /exactly once.*found 2/, "2 literals → refusal");
+  assert.throws(() => flipShellSwitch("export const OTHER = 1;\n"), /exactly one.*found 0/, "0 literals → refusal");
+  assert.throws(() => flipShellSwitch(`${SWITCH_OFF}\n${SWITCH_OFF}\n`), /exactly one.*found 2/, "2 literals → refusal");
   assert.throws(() => flipShellSwitch(SWITCH_ON), /found 0/, "already on (no off literal) → refusal");
 
   assert.deepEqual(appShellPlan("chromium", 45990, 0), { origin: "http://localhost:45990", args: ["start", "-p", "45990"], direct: "http://localhost:45990", front: null }, "chromium: plain http, no front");
@@ -285,14 +288,14 @@ async function main() {
     writeFileSync(path.join(repo, ".gitignore"), "node_modules/\n*.local\n");
     writeFileSync(path.join(repo, "node_modules", "dep", "index.js"), "module.exports = 1;");
     for (const args of [["init", "-q"], ["add", "tracked.txt", SWITCH_FILE, ".gitignore"]]) assert.equal(spawnSync("git", args, { cwd: repo }).status, 0, `git ${args[0]}`);
-    const made = makeAppShellCopy(repo, runDir);
+    const made = makeAppShellCopy(repo, runDir, flipShellSwitch);
     assert.equal(made, copy, "the copy lands at appShellCopyDir(runDir)");
     assert.equal(readFileSync(path.join(copy, SWITCH_FILE), "utf8"), `${SWITCH_ON}\n`, "the copy's switch is ON");
     assert.equal(readFileSync(path.join(repo, SWITCH_FILE), "utf8"), `${SWITCH_OFF}\n`, "the checkout's switch is untouched");
     assert.ok(existsSync(path.join(copy, "tracked.txt")) && existsSync(path.join(copy, "untracked.txt")), "tracked + untracked files copied");
     assert.ok(!existsSync(path.join(copy, "secret.local")), "an ignored file is not copied");
     assert.ok(existsSync(path.join(copy, "node_modules", "dep", "index.js")), "node_modules cloned");
-    assert.throws(() => makeAppShellCopy(repo, runDir), /already exists/, "a second copy over the first → refusal");
+    assert.throws(() => makeAppShellCopy(repo, runDir, flipShellSwitch), /already exists/, "a second copy over the first → refusal");
 
     // The removal: only the copy's own path.
     const sibling = path.join(runDir, "accounts-like");
@@ -305,8 +308,8 @@ async function main() {
     assert.equal(removeAppShellCopy(runDir, copy), "absent");
 
     // A checkout without the literal: the copy refuses loudly.
-    writeFileSync(path.join(repo, SWITCH_FILE), "export const VOX_APP_SHELL_SERVED: boolean = false;\n");
-    assert.throws(() => makeAppShellCopy(repo, path.join(tmp, "run2")), /exactly once.*found 0/, "no exact literal in the checkout → refusal");
+    writeFileSync(path.join(repo, SWITCH_FILE), "export const VOX_APP_SHELL_SERVED = false;\n");
+    assert.throws(() => makeAppShellCopy(repo, path.join(tmp, "run2"), flipShellSwitch), /exactly one.*found 0/, "no exact OFF line in the checkout → refusal");
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
@@ -318,6 +321,18 @@ async function main() {
   assert.ok(/cwd: state\.shellCopy/.test(runner), "the app-shell app builds and starts IN the copy");
   console.log("  ✓ --app-shell: options refused as said; the switch flipped exactly once (0 / 2 → refusal); the copy inside the run dir, the checkout untouched, ignored files left out; removal of only its own path; webkit plan with its own TLS front");
 }
+
+// The runner's own loader of the switch module (Node strips its types): the module's path + its flip helper.
+loadShellSwitch(root)
+  .then((sw) => {
+    assert.equal(sw.source, SWITCH_FILE);
+    assert.equal(sw.flip(`${SWITCH_OFF}\n`), `${SWITCH_ON}\n`, "the loaded helper flips the OFF line on");
+    console.log("  ✓ --app-shell: the runner loads lib/vox-app-shell-switch.ts and its voxAppShellFlippedOn");
+  })
+  .catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  });
 
 main().catch((e) => {
   console.error(e);

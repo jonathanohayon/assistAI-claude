@@ -126,7 +126,7 @@ import { FLOWS, flowListProblems, suiteVerdict } from "./lib/browser-verdict.mjs
 import { discoverBrowserSuites } from "./lib/test-discovery.mjs";
 import { NUMBERS_DRY_BANNER, NUMBERS_DRY_FLAG, numbersDrySuiteEnv, numbersDrySuites, withNumbersDry } from "./lib/numbers-dry.mjs";
 import { withProdSwitches } from "./lib/prod-switches.mjs";
-import { APP_SHELL_ENV, APP_SHELL_FLAG, APP_SHELL_PORT_FLAG, SWITCH_FILE, appShellOptionProblem, appShellPlan, makeAppShellCopy, removeAppShellCopy } from "./lib/app-shell-app.mjs";
+import { APP_SHELL_ENV, APP_SHELL_FLAG, APP_SHELL_PORT_FLAG, SWITCH_FILE, appShellOptionProblem, appShellPlan, loadShellSwitch, makeAppShellCopy, removeAppShellCopy } from "./lib/app-shell-app.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
@@ -457,7 +457,8 @@ async function startServer(base, { env }) {
  */
 async function startAppShellServer(databaseUrl) {
   const tc = Date.now();
-  state.shellCopy = makeAppShellCopy(ROOT, RUN_DIR);
+  const sw = await loadShellSwitch(ROOT);
+  state.shellCopy = makeAppShellCopy(ROOT, RUN_DIR, sw.flip);
   console.log(`app shell: copy in ${path.relative(ROOT, state.shellCopy)}, ${SWITCH_FILE} flipped on (${secs(Date.now() - tc)})`);
   const next = path.join(state.shellCopy, "node_modules", "next", "dist", "bin", "next");
   const tb = Date.now();

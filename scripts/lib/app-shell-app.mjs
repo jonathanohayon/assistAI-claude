@@ -6,8 +6,9 @@
 //     tree the run's own build sees) into <run dir>/app-shell-tree, plus a
 //     clone of node_modules (APFS clone on macOS, reflink-or-copy on Linux);
 //     the main checkout is never written;
-//   - the flip: SWITCH_OFF → SWITCH_ON in SWITCH_FILE, found EXACTLY once
-//     (0 or 2+ → a refusal naming the file: never a silent no-op);
+//   - the flip: the switch module's OWN helper (lib/vox-app-shell-switch.ts
+//     voxAppShellFlippedOn: the OFF line found EXACTLY once, 0 or 2+ → it
+//     throws: never a silent OFF copy);
 //   - `next build` + `next start` THERE, on the same throwaway database with
 //     prod's switches, on --app-shell-port (under --engine webkit behind its
 //     OWN TLS front, the run's cert, next start on an internal loopback port
@@ -19,6 +20,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { appOrigin, nextStartArgs, usesLocalHttps, INTERNAL_HOST } from "./browser-origin.mjs";
 
@@ -27,10 +29,23 @@ export const APP_SHELL_PORT_FLAG = "--app-shell-port";
 /** The suites read the second app's origin here (suite 95). */
 export const APP_SHELL_ENV = "BROWSER_APP_SHELL_BASE_URL";
 
-/** The shell's code switch (the rail agent's module) and its exact literal, off and on. */
+/**
+ * The shell's code switch: the module that holds VOX_APP_SHELL_SERVED and its OWN flip helper
+ * (voxAppShellFlippedOn: throws unless the OFF line is there exactly once). Its path, relative to the
+ * repo root, must equal the module's own VOX_APP_SHELL_SOURCE (checked when loaded).
+ */
 export const SWITCH_FILE = "lib/vox-app-shell-switch.ts";
-export const SWITCH_OFF = "export const VOX_APP_SHELL_SERVED = false;";
-export const SWITCH_ON = "export const VOX_APP_SHELL_SERVED = true;";
+
+/**
+ * Loads the switch module from `root` (Node 24 strips its types) and returns its source path and flip
+ * helper. Throws when the module moved (its VOX_APP_SHELL_SOURCE differs) or lost the helper.
+ */
+export async function loadShellSwitch(root) {
+  const m = await import(pathToFileURL(path.join(root, SWITCH_FILE)).href);
+  if (m.VOX_APP_SHELL_SOURCE !== SWITCH_FILE) throw new Error(`--app-shell: ${SWITCH_FILE} says its path is ${m.VOX_APP_SHELL_SOURCE}: update SWITCH_FILE`);
+  if (typeof m.voxAppShellFlippedOn !== "function") throw new Error(`--app-shell: ${SWITCH_FILE} has no voxAppShellFlippedOn`);
+  return { source: m.VOX_APP_SHELL_SOURCE, flip: m.voxAppShellFlippedOn, offLine: m.VOX_APP_SHELL_OFF_LINE, onLine: m.VOX_APP_SHELL_ON_LINE };
+}
 
 /** The copy's directory: always this one name directly inside the run dir. */
 export const APP_SHELL_COPY_NAME = "app-shell-tree";
@@ -47,13 +62,6 @@ export function appShellOptionProblem({ standalone, appShell, appShellPort, appS
   if (!Number.isInteger(appShellPort) || appShellPort < 1024 || appShellPort > 65535) return `${APP_SHELL_FLAG} needs ${APP_SHELL_PORT_FLAG} <port> from your range`;
   if (appShellPort === port || appShellPort === pgPort) return `${APP_SHELL_PORT_FLAG} ${appShellPort} must differ from --port and --pg-port`;
   return null;
-}
-
-/** The switch file's text with the literal flipped on; throws unless SWITCH_OFF is there EXACTLY once. */
-export function flipShellSwitch(text, file = SWITCH_FILE) {
-  const n = text.split(SWITCH_OFF).length - 1;
-  if (n !== 1) throw new Error(`--app-shell: « ${SWITCH_OFF} » must appear exactly once in ${file}, found ${n}: the shell-ON copy cannot be built (has the switch moved?)`);
-  return text.replace(SWITCH_OFF, SWITCH_ON);
 }
 
 /**
@@ -83,9 +91,10 @@ const sh = (cmd, args, opts, what) => {
 /**
  * Copies the checkout `root` into appShellCopyDir(runDir) (git's tracked + untracked-not-ignored files,
  * then a clone of node_modules) and flips the switch there. Returns the copy's path. Writes nothing
- * outside it. `platform` picks the node_modules clone (darwin: APFS `cp -c`).
+ * outside it. `flip`: the switch module's voxAppShellFlippedOn (loadShellSwitch). `platform` picks the
+ * node_modules clone (darwin: APFS `cp -c`).
  */
-export function makeAppShellCopy(root, runDir, { platform = process.platform } = {}) {
+export function makeAppShellCopy(root, runDir, flip, { platform = process.platform } = {}) {
   const dir = appShellCopyDir(runDir);
   if (existsSync(dir)) throw new Error(`--app-shell: ${dir} already exists`);
   mkdirSync(dir, { recursive: true });
@@ -101,7 +110,7 @@ export function makeAppShellCopy(root, runDir, { platform = process.platform } =
   }
   const file = path.join(dir, SWITCH_FILE);
   if (!existsSync(file)) throw new Error(`--app-shell: ${SWITCH_FILE} is not in the copy: the shell-ON copy cannot be built`);
-  writeFileSync(file, flipShellSwitch(readFileSync(file, "utf8"), SWITCH_FILE));
+  writeFileSync(file, flip(readFileSync(file, "utf8")));
   return dir;
 }
 

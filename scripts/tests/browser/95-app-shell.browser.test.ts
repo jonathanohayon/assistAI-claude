@@ -20,7 +20,9 @@
 //       destination by >= 24 px, above the account block, never current; the
 //       trial line is not clipped (scrollWidth <= clientWidth, scrollHeight <=
 //       clientHeight; presence: a planted 40 px nowrap box is RED); the e-mail
-//       line's title = its text = the full address. On the agent page (1280
+//       line's title = its text = the full address. The new-agent page
+//       (expanded): aria-current on « Nouvel agent » only, « Mes agents »
+//       neither current nor marked (data-ancestor). On the agent page (1280
 //       AND 390): its first « i », opened by keyboard, has its note AT it
 //       (inside the viewport, inline start within (button.x − note.width,
 //       button.x + button.width), top / bottom <= 10 px from the button per
@@ -566,6 +568,17 @@ void runSuite(async () => {
     const agentName = (await page.locator(`.vx-app__rail li[data-agent="${agentId}"] .vx-app__name`).textContent())?.trim() ?? "";
     await proveCurrent(page, "1280 the agent page", agentName);
     await proveInfoTipPlace(page, "1280 the agent page");
+
+    // The wizard, expanded rail: « Nouvel agent » is THE current item; « Mes agents » neither current nor marked.
+    await loadShellPage(page, url("fr", VOX_PATHS.newAgent), "the new-agent page 1280");
+    await proveCurrent(page, "1280 the new-agent page", C.shell.newAgent);
+    const wiz = await page.evaluate(() => {
+      const n = document.querySelector(".vx-app__rail a[data-new-agent]");
+      const agents = document.querySelector('.vx-app__rail li[data-section="agents"] > a');
+      return { newCurrent: n?.getAttribute("aria-current") ?? null, agentsCurrent: agents?.getAttribute("aria-current") ?? null, agentsMarked: agents?.hasAttribute("data-ancestor") ?? null };
+    });
+    assert.deepEqual(wiz, { newCurrent: "page", agentsCurrent: null, agentsMarked: false }, "1280 the new-agent page: aria-current on « Nouvel agent » only, « Mes agents » unmarked (expanded rail)");
+    ok(`1280 the new-agent page (expanded): aria-current on « ${C.shell.newAgent} », « ${C.nav.agents} » neither current nor marked`);
   }
   timing("(a) 1280 structure + (d)", t);
 
