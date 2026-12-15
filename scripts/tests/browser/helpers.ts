@@ -212,7 +212,7 @@ export async function connect(): Promise<Browser> {
 }
 
 /** A fresh context (cookies, storage) with the request block, one page. */
-export async function newSession(l: Locale, w: Width, opts: { serviceWorkers?: "block" | "allow" } = {}): Promise<{ context: BrowserContext; page: Page }> {
+export async function newSession(l: Locale, w: Width, opts: { serviceWorkers?: "block" | "allow"; hasTouch?: boolean } = {}): Promise<{ context: BrowserContext; page: Page }> {
   const b = await connect();
   const context = await b.newContext({
     viewport: { width: w, height: HEIGHT[w] },
@@ -221,6 +221,8 @@ export async function newSession(l: Locale, w: Width, opts: { serviceWorkers?: "
     timezoneId: "Europe/Paris",
     reducedMotion: "reduce",
     serviceWorkers: opts.serviceWorkers ?? "block",
+    // A touch screen (an iPhone's taps), only when a check asks for it.
+    ...(opts.hasTouch ? { hasTouch: true } : {}),
     // WebKit on the run's local HTTPS origin (its per-run self-signed cert): ignoreHTTPSErrors.
     // Chromium / an http base: nothing added (scripts/lib/browser-origin.mjs).
     ...contextTlsOptions(ENGINE, BASE()),

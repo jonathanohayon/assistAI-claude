@@ -165,7 +165,7 @@ import { DEFAULT_VOICE } from "../../../lib/voice/contract";
 import { voiceSlug } from "../../../lib/voice/voice-label";
 import { installSrgb } from "./focus-measure";
 import { fmt, wordmarkContrast } from "./wordmark-measure";
-import { ACCOUNTS, BASE, accountEmail, assert, blocked, captureForReview, networkQuiet, newSession, ok, psql, runSuite, signIn, signInVox, until, waitUntil, type Locale, type Width } from "./helpers";
+import { ACCOUNTS, BASE, ENGINE, accountEmail, assert, blocked, captureForReview, networkQuiet, newSession, ok, psql, runSuite, signIn, signInVox, until, waitUntil, type Locale, type Width } from "./helpers";
 
 /** A page must settle within this (the measured pages settle in ~1–2 s). */
 const SETTLE_MS = 6_000;
@@ -1903,6 +1903,36 @@ void runSuite(async () => {
     const focusBack = await page.evaluate((sel) => document.activeElement === document.querySelector(sel), BTN);
     assert.ok(!closed.expanded && !closed.noteShown && focusBack, `« Fermer » closes the note and focus returns to the « i » (expanded ${closed.expanded}, focus back ${focusBack})`);
     ok(`vox wizard 390: « Fermer » visible (${close.w.toFixed(0)} × ${close.h.toFixed(0)} px), closes the note, focus back on the « i »`);
+
+    // VP 15/12 (V3, ranked first): on an iPhone a « Fermer » that re-opens is a note you CANNOT close. WebKit with a
+    // TOUCH screen: tap the « i », tap « Fermer » → the note stays closed. Safari never focuses the tapped
+    // « Fermer », so the focus return came from <body> and the « i » re-opened (fixed: info-tip-focus-return.ts).
+    // Presence: a focus arriving from outside (exactly what the old close path did) DOES open it → the sensor
+    // sees a re-open. WebKit only (the iPhone case; the default Chromium run's ceiling is untouched).
+    if (ENGINE === "webkit") {
+      const touch = await newSession("fr", 390, { hasTouch: true });
+      try {
+        const tp = touch.page;
+        await signInVox(tp, "fr", ACCOUNTS.vox[0], VOX);
+        await load(tp, `${VOX}/fr/compte/agents/nouveau`, "vox wizard 390 (touch)");
+        await tp.locator(BTN).tap();
+        const tapped = await tipState(tp, BTN);
+        assert.ok(tapped.expanded && tapped.noteShown, `touch: a tap on the « i » opens the note (expanded ${tapped.expanded}, shown ${tapped.noteShown})`);
+        await tp.locator(CLOSE).tap();
+        // Two frames: a re-open from the focus return would have landed by then.
+        await tp.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))));
+        const shut = await tipState(tp, BTN);
+        assert.ok(!shut.expanded && !shut.noteShown, `touch: « Fermer » closes the note and it STAYS closed (expanded ${shut.expanded}, shown ${shut.noteShown})`);
+        if (process.env.BROWSER_CAPTURES_DIR) await captureForReview(tp, "vp390-fr-vox-wizard-note-closed-after-fermer-touch");
+        await tp.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        await tp.locator(BTN).focus();
+        const reopened = await tipState(tp, BTN);
+        assert.ok(reopened.expanded, "presence: a focus arriving from outside (the old close path's return) opens the note: the sensor sees a re-open");
+        ok("vox wizard 390 (WebKit, touch): a tap opens the note, « Fermer » closes it and it stays closed; presence: an outside focus re-opens it");
+      } finally {
+        await touch.context.close();
+      }
+    }
 
     // VP 14/12: the « i » at the viewport's BOTTOM EDGE, opened by Tab, by a tap, by a hover (a real
     // pointer move), and at the END of the page; 390 × 844, then the SAME page resized to 1280 × 800 (no
