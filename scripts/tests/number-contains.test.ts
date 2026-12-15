@@ -144,14 +144,45 @@ async function main() {
     assert.equal(w.get().number.searchedContains, "0012");
     answer = { numbers: [] };
     await w.propose();
+    assert.equal(new URL(calls[1], "https://x.test").searchParams.get("exclude"), "+15559720012", "the SAME filter keeps excluding the numbers shown");
     assert.equal(w.get().number.offerState, "none");
     assert.equal(numberListLook(w.get().number).statusKey, "noneContains", "an empty filtered result says so");
     w.setContains("");
     await w.propose();
     assert.equal(new URL(calls[2], "https://x.test").searchParams.get("contains"), null, "a cleared field sends no filter");
+    assert.equal(new URL(calls[2], "https://x.test").searchParams.get("exclude"), null, "a CHANGED filter resets the exclude list");
     assert.equal(numberListLook(w.get().number).statusKey, "none", "the plain empty state without a filter");
   }
-  console.log("ok: wizard store (refused field sends nothing; ?contains=; noneContains)");
+  {
+    // A changed filter: the numbers shown under the previous one never hide new matches.
+    const calls: string[] = [];
+    const byFilter: Record<string, string[]> = { "": ["+15559720012", "+15559720034"], "34": ["+15559720034"] };
+    const w = createWizard({
+      writable: true,
+      numbersOpen: true,
+      allowedPorts: [443],
+      voiceIds: ["v1"],
+      resume: { id: CONNECTOR, name: "Agent", mode: "lead" },
+      fetchImpl: async (url) => {
+        calls.push(url);
+        const q = new URL(url, "https://x.test").searchParams;
+        const excluded = (q.get("exclude") ?? "").split(",");
+        const numbers = (byFilter[q.get("contains") ?? ""] ?? []).filter((e) => !excluded.includes(e));
+        return new Response(JSON.stringify({ numbers: numbers.map((e164) => ({ e164 })), offerToken: numbers.length ? "tok" : null }), { status: 200 });
+      },
+    });
+    await w.propose();
+    assert.deepEqual(w.get().number.shown, ["+15559720012", "+15559720034"]);
+    w.setContains("34");
+    await w.propose();
+    assert.equal(new URL(calls[1], "https://x.test").searchParams.get("exclude"), null, "the new filter is sent without the old shown numbers");
+    assert.equal(w.get().number.offerState, "ready", "the match shown earlier is offered again, not a false « none »");
+    assert.deepEqual(w.get().number.offers, ["+15559720034"]);
+    assert.deepEqual(w.get().number.shown, ["+15559720034"], "shown restarts with the new filter");
+    await w.propose();
+    assert.equal(new URL(calls[2], "https://x.test").searchParams.get("exclude"), "+15559720034", "then « Voir d'autres » excludes as before");
+  }
+  console.log("ok: wizard store (refused field sends nothing; ?contains=; noneContains; a changed filter resets exclude)");
 
   // ── The copy ──────────────────────────────────────────────────────────
   const MESSAGES = { fr, en } as const;

@@ -83,7 +83,7 @@ export type NumberState = {
   offerToken: string | null;
   offerState: "idle" | "loading" | "ready" | "none" | "refused";
   proposeError: ProposeRefusal | null;
-  /** Every number shown so far ("En voir un autre" excludes them). */
+  /** Every number shown so far under the current « contient » filter ("En voir un autre" excludes them; a changed filter resets it). */
   shown: string[];
   /** The « contient » field as typed (#722); checked (parseContains) before every proposal. */
   contains: string;
@@ -277,11 +277,14 @@ export function createWizard(input: WizardInput) {
     const filter = parseContains(state.number.contains);
     if (!filter.ok) return setNumber({ containsInvalid: true });
     setNumber({ offerState: "loading", proposeError: null, containsInvalid: false, claimError: state.number.blocked || keepClaimError ? state.number.claimError : null });
-    const r = await req.propose(state.connector.id, state.number.shown, filter.digits);
-    const none = { offer: null, offers: [], offerToken: null, searchedContains: filter.digits };
+    // A CHANGED filter starts a fresh exclude list: the numbers shown under the
+    // previous filter must not hide new matches (a false « none matches »).
+    const base = filter.digits === state.number.searchedContains ? state.number.shown : [];
+    const r = await req.propose(state.connector.id, base, filter.digits);
+    const none = { offer: null, offers: [], offerToken: null, searchedContains: filter.digits, shown: base };
     if (!r.ok) return setNumber({ offerState: "refused", proposeError: r.refused, ...none });
     if (!r.numbers.length) return setNumber({ offerState: "none", ...none });
-    const shown = [...state.number.shown, ...r.numbers.filter((e) => !state.number.shown.includes(e))];
+    const shown = [...base, ...r.numbers.filter((e) => !base.includes(e))];
     setNumber({ offerState: "ready", offers: r.numbers, offer: r.numbers[0], offerToken: r.offerToken, shown, searchedContains: filter.digits });
   };
   const propose = () => proposeNow(false);

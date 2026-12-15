@@ -31,7 +31,12 @@ export function parseContains(raw: unknown): ContainsParse {
   return { ok: true, digits: s };
 }
 
-/** Twilio's Contains pattern for "these digits anywhere in the number" (the docs' `%979%` form). */
+/**
+ * Twilio's Contains pattern for "these digits anywhere in the number": `%`
+ * matches a sequence, as in the docs' sample "Find available local phone
+ * numbers that contain a pattern" (contains: "%979%", curl Contains=%25979%25),
+ * https://www.twilio.com/docs/phone-numbers/api/availablephonenumberlocal-resource
+ */
 export const containsPattern = (digits: string): string => `%${digits}%`;
 
 /**
