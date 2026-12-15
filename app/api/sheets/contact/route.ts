@@ -124,7 +124,8 @@ export async function POST(req: NextRequest) {
       source: "sheets",
       event: result.action === "inserted" ? "client_added" : "client_updated",
       message: `Client ${result.action === "inserted" ? "ajouté" : "mis à jour"} : ${name}`,
-      metadata: { name, ...phoneFields("phone", phone), ...emailFields(email), notes, action: result.action },
+      // #702: the caller's free-text NOTES are not kept in the journal (the contact itself holds them).
+      metadata: { name, ...phoneFields("phone", phone), ...emailFields(email), action: result.action },
     });
 
     return NextResponse.json({
