@@ -16,8 +16,7 @@
 //      the note and focus is back on the « i » WITHOUT re-opening it, also
 //      when the press never focused « Fermer » (Safari); a later real Tab
 //      onto the « i » opens it (#658); a no-flag mutant and a never-lowered
-//      flag mutant are RED; a hover opens only on a move away from the
-//      spot where the pointer entered (a pre-15/12 any-move mutant is RED);
+//      flag mutant are RED;
 //   3. InfoTip markup: a real <button type="button">, aria-expanded,
 //      aria-controls → the note's id, the note hidden while closed;
 //   4. the notes' text is BUILT from the contract facts: every fact shows,
@@ -63,7 +62,7 @@ import { connectorNumbersOpen } from "../../lib/connectors/numbers-switch";
 import { INFO_TIP_GAP, INFO_TIP_GUTTER, INFO_TIP_MIN_VISIBLE, infoTipMin, infoTipVisible, placeInfoTip, type InfoTipSource } from "../../components/vox/info-tip-place";
 import { INFO_TIP_CLOSED, infoTipNext, type InfoTipEvent, type InfoTipState } from "../../components/vox/info-tip-state";
 import { infoTipEscape, type InfoTipEscapeTarget } from "../../components/vox/info-tip-escape";
-import { infoTipFocusOpens, infoTipRealMove, infoTipReturnFocus, type InfoTipFocusGuard, type InfoTipPoint } from "../../components/vox/info-tip-focus-return";
+import { infoTipFocusOpens, infoTipReturnFocus, type InfoTipFocusGuard } from "../../components/vox/info-tip-focus-return";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { voxHref } from "../../components/vox/routes";
 import { ToastProvider } from "../../components/vox/Toast";
@@ -425,44 +424,7 @@ async function main() {
     assert.match(src, /button: \{ focus: refocus \}/, "the Escape path returns focus through refocus()");
     assert.match(src, /if \(infoTipFocusOpens\(returning\.current, outsideOf\(e\)\)\) send\("focus-in"\)/, "onFocus asks infoTipFocusOpens");
   }
-  // A hover: the page scrolling under a resting pointer fires pointerenter, then (WebKit) a pointermove
-  // at the SAME spot. Modelled like the component's handlers: enter keeps the spot, a move opens only away from it.
-  {
-    type Moved = (enteredAt: InfoTipPoint | null, at: InfoTipPoint) => boolean;
-    const hoverWorld = (moved: Moved) => {
-      let enteredAt: InfoTipPoint | null = null;
-      let hovering = false;
-      let state = INFO_TIP_CLOSED;
-      return {
-        enter: (p: InfoTipPoint) => (enteredAt = p),
-        move: (p: InfoTipPoint) => {
-          if (hovering || !moved(enteredAt, p)) return;
-          hovering = true;
-          state = infoTipNext(state, "hover-in");
-        },
-        get open() {
-          return state.open;
-        },
-      };
-    };
-    const rule = (moved: Moved) => {
-      const w = hoverWorld(moved);
-      const rest = { x: 120, y: 300 };
-      w.enter(rest);
-      w.move(rest);
-      const afterScroll = w.open;
-      w.move({ x: 121, y: 300 });
-      return { afterScroll, afterRealMove: w.open };
-    };
-    assert.deepEqual(rule(infoTipRealMove), { afterScroll: false, afterRealMove: true }, "scroll under a resting pointer: closed; a real 1-px move opens");
-    assert.equal(infoTipRealMove(null, { x: 1, y: 1 }), true, "no enter seen (pointer already inside): a move is a move");
-    assert.equal(infoTipRealMove({ x: 1, y: 1 }, { x: 1, y: 2 }), true, "a vertical move counts");
-    const anyMove: Moved = () => true;
-    assert.deepEqual(rule(anyMove), { afterScroll: true, afterRealMove: true }, "mutant: the pre-15/12 any-move rule opens on the synthetic move (RED)");
-    const src = readFileSync(path.join(ROOT, "components/vox/InfoTip.tsx"), "utf8");
-    assert.match(src, /if \(!infoTipRealMove\(enteredAt\.current, \{ x: e\.clientX, y: e\.clientY \}\)\) return;/, "onPointerMove asks infoTipRealMove");
-  }
-  console.log("  ✓ « Fermer » / Escape: closed, focus back on the « i », not re-opened (WebKit + Chromium); a later real Tab opens it; no-flag + stuck-flag mutants RED; a hover opens only on a real move (any-move mutant RED)");
+  console.log("  ✓ « Fermer » / Escape: closed, focus back on the « i », not re-opened (WebKit + Chromium); a later real Tab opens it; no-flag + stuck-flag mutants RED");
 
   // ── 3. Markup ────────────────────────────────────────────────────────────
   {

@@ -33,11 +33,3 @@ export function infoTipReturnFocus(guard: InfoTipFocusGuard, button: { focus(): 
 export function infoTipFocusOpens(guard: InfoTipFocusGuard, fromOutside: boolean): boolean {
   return fromOutside && !guard.returning;
 }
-
-/** A pointer position (client coordinates). */
-export type InfoTipPoint = { x: number; y: number };
-
-/** Is this pointermove a REAL move? Not when it sits exactly where the pointer entered (the page moved, not the pointer). */
-export function infoTipRealMove(enteredAt: InfoTipPoint | null, at: InfoTipPoint): boolean {
-  return !enteredAt || enteredAt.x !== at.x || enteredAt.y !== at.y;
-}
