@@ -50,6 +50,7 @@ import { dotPulse } from "./motion/engine";
 import { Card, LabelTip, Panel, PanelRow } from "./Panel";
 import { NumberCopy } from "./NumberCopy";
 import { pillLook, type PillLook } from "./Pill";
+import { useVoxRailRefresh } from "./rail-refresh";
 import { voxAgentHref, voxHref } from "./routes";
 import { SecretField } from "./SecretField";
 import { Switch } from "./Switch";
@@ -144,6 +145,8 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
   const t = useTranslations("Vox");
   const router = useRouter();
   const toast = useToast();
+  // The app shell's rail re-reads after each successful write (a no-op outside the shell).
+  const refreshRail = useVoxRailRefresh();
   const ids = useId();
   const name = agent.name.trim() === "" ? t("account.agents.defaultName") : agent.name;
   // An OFF legacy card can't be written (its writes 404): no switch, no Tester, no field.
@@ -165,6 +168,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
       toast("success", t(kept === false ? "account.agents.deletedReleased" : "account.agents.deleted", { name }));
       router.push(voxHref(locale, "agents"));
     },
+    onChanged: refreshRail,
   });
   const c = e.connector;
   // The browser's own leave warning while THIS panel has unsaved changes (the voice block registers its own).
@@ -389,7 +393,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
                 id={`${ids}-mode`}
                 value={e.draft.mode}
                 onChange={(ev) => e.setMode(ev.target.value as ConnectorMode)}
-                options={MODES.map((m) => ({ value: m, label: t(`roles.${m}`) }))}
+                options={MODES.map((m) => ({ value: m, label: t(`roleOption.${m}`) }))}
               />
             ) : (
               <span className="vx-editor__value">{t(`roles.${c.mode}`)}</span>

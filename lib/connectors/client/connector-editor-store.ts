@@ -96,11 +96,17 @@ export type ConnectorEditorInput = {
   onConverted?: (id: string) => void;
   /** After a successful soft delete, with the server's word on the number. */
   onDeleted?: (numberKept: boolean | undefined) => void;
+  /**
+   * After EVERY successful write (a save: name / address / role / voice; on / off; the secret;
+   * the delete; a test the server stored): the app shell's rail re-reads (components/vox/rail-refresh.ts).
+   * Never after a refusal.
+   */
+  onChanged?: () => void;
   /** V6: what the server read back (B7's saved address, #483's current voice). */
   saved?: { url?: string; voiceId?: string };
 };
 
-export type ConnectorEditorHandlers = Pick<ConnectorEditorInput, "onConverted" | "onDeleted">;
+export type ConnectorEditorHandlers = Pick<ConnectorEditorInput, "onConverted" | "onDeleted" | "onChanged">;
 
 export function createConnectorEditor({ connector, writable, fetchImpl, saved, ...initialHandlers }: ConnectorEditorInput) {
   const req = connectorRequests(fetchImpl);
@@ -137,6 +143,7 @@ export function createConnectorEditor({ connector, writable, fetchImpl, saved, .
     if (r.ok) {
       if (r.connector) set({ connector: r.connector });
       if (r.convertedId) handlers.onConverted?.(r.convertedId);
+      handlers.onChanged?.();
     }
     return r;
   };
@@ -212,6 +219,7 @@ export function createConnectorEditor({ connector, writable, fetchImpl, saved, .
       if (!r.ok) return set({ busy: false, status: { kind: "refused", refused: r.refused } });
       set({ busy: false, deleted: true });
       handlers.onDeleted?.(r.numberKept);
+      handlers.onChanged?.();
     },
     async runTest(language?: string) {
       if (!writable || state.test === "running") return;
@@ -219,6 +227,8 @@ export function createConnectorEditor({ connector, writable, fetchImpl, saved, .
       const r = await req.testRecorded(state.connector.id, language);
       // The stored result updates the "Dernier test" row at once (no reload).
       set({ test: r.outcome, ...(r.stored ? { connector: { ...state.connector, ...r.stored } } : {}) });
+      // A stored result can move the agent's state (online / unreachable): the rail's mark follows.
+      if (r.stored) handlers.onChanged?.();
     },
   };
 }

@@ -463,6 +463,10 @@
       "lead": "Tamara mène la conversation",
       "voice": "Tamara prête seulement sa voix"
     },
+    "roleOption": {
+      "lead": "Tamara mène la conversation",
+      "voice": "Tamara prête sa voix"
+    },
     "settings": {
       "rail": "Réglages par agent",
       "title": "Chaque agent a sa propre fiche",
