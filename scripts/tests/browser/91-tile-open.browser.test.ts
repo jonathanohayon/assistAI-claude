@@ -1635,18 +1635,32 @@ async function sampleAddressCaptures(): Promise<void> {
   const email = accountEmail(ACCOUNTS["tile-open"][0]);
   const productsBefore = psql("select coalesce(products::text, '') from users where email = :'email';", { email });
   const toolsBefore = psql("select coalesce(tools_config::text, '') from agent_configs where user_id = (select id from users where email = :'email');", { email });
+  // GET /api/dashboard/tools shows the brick only for a VALID stored tools_config (lib/tools/store.ts parseTools is
+  // strict: every capability object and every key; a partial value is dropped for the derived defaults, whose
+  // clientAgent is OFF). So the write is a FULL Tools value: the stored one when it has every capability, else
+  // the defaults of lib/tools/adapters.ts toolsFromTileToggles; only clientAgent is set. enabled=true is what
+  // shows the brick under prod's SITES_LIVE=vox (a reception non-admin account is not OFFERED the legacy card,
+  // lib/connectors/legacy.ts legacyCardOffered; app/api/dashboard/tools/route.ts:120).
+  const fullTools = (url: string): string => {
+    let base: Record<string, unknown> | null = null;
+    try {
+      const parsed = JSON.parse(toolsBefore) as Record<string, unknown>;
+      if (["booking", "contacts", "transfer", "orders"].every((k) => parsed[k] && typeof parsed[k] === "object")) base = parsed;
+    } catch {
+      base = null;
+    }
+    return JSON.stringify({
+      version: 1,
+      booking: { enabled: true, defaultDurationMinutes: null, minNoticeMinutes: null },
+      contacts: { enabled: true },
+      transfer: { enabled: true, when: "always" },
+      orders: { enabled: false, ask: "" },
+      ...(base ?? {}),
+      clientAgent: { enabled: true, url, mode: "lead", secret: null },
+    });
+  };
   const setSaved = (url: string | null) => {
-    // Only clientAgent.url and .enabled change; the rest of tools_config is kept as it was. enabled=true is
-    // what shows the brick under prod's SITES_LIVE=vox: a reception non-admin account is no longer OFFERED the
-    // legacy card (lib/connectors/legacy.ts legacyCardOffered), so GET /api/dashboard/tools answers
-    // clientAgentTool.visible only for an agent that is already ON (route.ts:120); without it the brick renders null.
-    psql(
-      `update agent_configs
-          set tools_config = jsonb_set(coalesce(tools_config, '{}'::jsonb), '{clientAgent}',
-              coalesce(tools_config -> 'clientAgent', '{}'::jsonb) || jsonb_build_object('url', coalesce(:'url', ''), 'enabled', true))
-        where user_id = (select id from users where email = :'email');`,
-      { email, url: url ?? "" },
-    );
+    psql("update agent_configs set tools_config = :'t'::jsonb where user_id = (select id from users where email = :'email');", { email, t: fullTools(url ?? "") });
   };
   try {
     psql(`update users set products = '{"base": "reception_multi", "addons": ["connect"]}'::jsonb where email = :'email';`, { email });
@@ -1672,7 +1686,13 @@ async function sampleAddressCaptures(): Promise<void> {
               note: document.querySelectorAll("[data-sample-agent-note]").length,
               marker: document.querySelectorAll("[data-sample-agent-marker]").length,
             }));
-            console.log(`${pre}: ${what}: on screen ${JSON.stringify(st)}`);
+            // The server's own answer for this session (never the secret): why the brick shows or not.
+            const api = await page.evaluate(async () => {
+              const r = await fetch("/api/dashboard/tools");
+              const j = (await r.json().catch(() => null)) as { clientAgentTool?: { visible?: boolean; offOnly?: boolean }; tools?: { clientAgent?: { enabled?: boolean; url?: string } } } | null;
+              return { status: r.status, visible: j?.clientAgentTool?.visible, offOnly: j?.clientAgentTool?.offOnly, enabled: j?.tools?.clientAgent?.enabled, hasUrl: Boolean(j?.tools?.clientAgent?.url) };
+            });
+            console.log(`${pre}: ${what}: on screen ${JSON.stringify(st)}; GET /api/dashboard/tools ${JSON.stringify(api)}`);
           };
           // The editor opens in an effect AFTER hydration (hash → setTimeout): wait for the element, never read it at once.
           const visible = async (sel: string, what: string) => {
