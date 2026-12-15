@@ -1,14 +1,15 @@
 // THE VOX APP SHELL (#725, components/vox/AppShell.tsx), signed in as a vox
 // CUSTOMER on vox.localhost (ACCOUNTS["app-shell"]: browser-34 owns ONE mock
 // agent, browser-35 none: the wizard captures). The shell is behind the
-// switch VOX_APP_SHELL (components/vox/app-shell-switch.ts). The app the suite
-// signs in on is BROWSER_APP_SHELL_BASE_URL when the runner passes one (an app
-// started with the shell on, same database), else the run's app. With the
-// shell OFF there, the suite proves the off tree (the pre-#725 page: no
-// [data-app-shell], the public <main>) and prints « app shell: NOT MEASURED »:
-// the shell checks need an app with the shell on.
+// switch VOX_APP_SHELL (components/vox/app-shell-switch.ts, a server env:
+// unset = off, prod's value). The suite runs ONLY against a SECOND app of the
+// same build started with VOX_APP_SHELL=on on the run's database
+// (run-browser-suites.mjs --app-shell-base-url, BROWSER_APP_SHELL_BASE_URL);
+// without it, ONE line « app shell: not run (needs --app-shell-base-url) » and
+// green (the run's own app is prod's: the shell off, nothing to measure).
+// Given the URL, an app WITHOUT the shell there is RED (its env is wrong).
 //
-// Default run (shell on), fr, one sign-in:
+// The pass (on the app-shell app), fr, one sign-in:
 //   (a) 1280, « Mes agents » and the agent page: ONE <nav> landmark, named;
 //       the skip link is the first Tab stop and lands in the shell's <main>
 //       (the next Tab is inside it); aria-current="page" on exactly ONE item
@@ -19,7 +20,13 @@
 //       destination by >= 24 px, above the account block, never current; the
 //       trial line is not clipped (scrollWidth <= clientWidth, scrollHeight <=
 //       clientHeight; presence: a planted 40 px nowrap box is RED); the e-mail
-//       line's title = its text = the full address.
+//       line's title = its text = the full address. On the agent page (1280
+//       AND 390): its first « i », opened by keyboard, has its note AT it
+//       (inside the viewport, inline start within (button.x − note.width,
+//       button.x + button.width), top / bottom <= 10 px from the button per
+//       data-side); presence: a planted `.vx-app__main{container-type:
+//       inline-size}` (position:fixed then resolves against the main, offset
+//       by the rail / the top bar) is RED.
 //   (b) 1280, collapsed: every link / button of the rail has a NON-EMPTY name
 //       from its content or aria-label (title excluded: the label must stay in
 //       the accessibility tree; presence: the labels planted display:none are
@@ -49,7 +56,7 @@
 //       on the CI runner), the headroom is that margin. Presence, on « Menu »:
 //       its box planted 10 px wider than its content is RED, planted
 //       SHELL_FIT_HEADROOM + 6 px wider is GREEN (the sensor both ways).
-// --captures only (outside the default run's ceiling):
+// --captures only (with the pass above):
 //   (c) 1280 × 720 with 5 agents with LONG names (4 seeded by psql, removed in
 //       the finally): « Appels » inside the viewport with the rail unscrolled;
 //       the agents sub-list holds ALL 5, ends above « Appels », overflows its
@@ -70,10 +77,10 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import type { BrowserContext, Page } from "playwright-core";
+import type { BrowserContext, Locator, Page } from "playwright-core";
 
 import { VOX_PATHS } from "../../../components/vox/routes";
-import { ACCOUNTS, BASE, ENGINE, SHIFT_TAB_KEY, TAB_KEY, accountEmail, assert, captureForReview, networkQuiet, newSession, ok, psql, runSuite, signInVox, until, waitUntil, type Locale } from "./helpers";
+import { ACCOUNTS, ENGINE, SHIFT_TAB_KEY, TAB_KEY, accountEmail, assert, captureForReview, networkQuiet, newSession, ok, psql, runSuite, signInVox, until, waitUntil, type Locale } from "./helpers";
 
 /** The room a label keeps in its box for wider (Linux) fonts. */
 const SHELL_FIT_HEADROOM = 24;
@@ -345,6 +352,74 @@ async function proveCurrent(page: Page, what: string, expectText: string): Promi
   ok(`${what}: aria-current on ONE item (« ${expectText} »), its bar ${c.bar.w}×${c.bar.h} px ${c.bar.bg}, weight ${c.weight} vs ${c.otherWeight}`);
 }
 
+/** Keyboard focus on `target` (Shift+Tab, Tab; else Tab, Shift+Tab), so it matches :focus-visible (suite 93's focusByKeyboard). */
+async function focusByKeyboard(page: Page, target: Locator, what: string): Promise<void> {
+  await target.scrollIntoViewIfNeeded();
+  const isVisible = () => target.evaluate((e) => document.activeElement === e && e.matches(":focus-visible"));
+  await target.focus();
+  await page.keyboard.press(SHIFT_TAB_KEY);
+  await page.keyboard.press(TAB_KEY);
+  // The element BEFORE may be an « i » whose note opens on focus (Tab then enters the note): come back the other way.
+  if (!(await isVisible())) {
+    await page.keyboard.press("Escape");
+    await target.focus();
+    await page.keyboard.press(TAB_KEY);
+    await page.keyboard.press(SHIFT_TAB_KEY);
+  }
+  assert.ok(await isVisible(), `${what}: keyboard focus (:focus-visible) on the « i »`);
+}
+
+type TipPlace = { side: string | null; btn: { x: number; y: number; w: number; h: number }; note: { x: number; y: number; w: number; h: number }; vw: number; vh: number };
+/** The open note's box against its « i » button's. */
+const tipPlace = (page: Page, topic: string): Promise<TipPlace> =>
+  page.evaluate((t) => {
+    const b = document.querySelector<HTMLElement>(`[data-infotip-button="${t}"]`)!.getBoundingClientRect();
+    const nEl = document.querySelector<HTMLElement>(`[data-infotip-note="${t}"]`)!;
+    const n = nEl.getBoundingClientRect();
+    return { side: nEl.dataset.side ?? null, btn: { x: b.left, y: b.top, w: b.width, h: b.height }, note: { x: n.left, y: n.top, w: n.width, h: n.height }, vw: innerWidth, vh: innerHeight };
+  }, topic);
+/** The note sits AT its button: inside the viewport, its inline start within (button.x − note.width, button.x + button.width), its top / bottom touching the button's per data-side (<= TIP_TOUCH_PX apart). */
+const TIP_TOUCH_PX = 10;
+function tipProblems(p: TipPlace): string[] {
+  const out: string[] = [];
+  const { btn: b, note: n } = p;
+  if (n.x < -0.5 || n.y < -0.5 || n.x + n.w > p.vw + 0.5 || n.y + n.h > p.vh + 0.5) out.push(`the note ${Math.round(n.x)},${Math.round(n.y)} ${Math.round(n.w)}×${Math.round(n.h)} is not inside the ${p.vw}×${p.vh} viewport`);
+  if (!(n.x >= b.x - n.w - 0.5 && n.x <= b.x + b.w + 0.5)) out.push(`its inline start ${n.x.toFixed(0)} is outside (${(b.x - n.w).toFixed(0)}, ${(b.x + b.w).toFixed(0)})`);
+  const gap = p.side === "above" ? b.y - (n.y + n.h) : n.y - (b.y + b.h);
+  if (!(p.side === "below" || p.side === "above")) out.push(`data-side is ${p.side}`);
+  else if (gap < -0.5 || gap > TIP_TOUCH_PX) out.push(`its ${p.side === "above" ? "bottom" : "top"} is ${gap.toFixed(1)} px from the button (0–${TIP_TOUCH_PX})`);
+  return out;
+}
+
+/** The agent page's first « i », opened by keyboard: its note placed AT it. Presence: a planted container on the shell's main (position:fixed then resolves against it) → RED. */
+async function proveInfoTipPlace(page: Page, what: string): Promise<void> {
+  const btn = page.locator("#vx-main [data-infotip-button]").first();
+  await until(`${what}: an « i » on the agent page`, btn.waitFor());
+  const topic = (await btn.getAttribute("data-infotip-button")) ?? "";
+  const note = page.locator(`[data-infotip-note="${topic}"]`);
+  const open = async () => {
+    await focusByKeyboard(page, btn, what);
+    await waitUntil(`${what}: the « ${topic} » note open and placed`, () => note.evaluate((n) => !(n as HTMLElement).hidden && getComputedStyle(n).visibility === "visible" && !!(n as HTMLElement).dataset.side));
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    return tipPlace(page, topic);
+  };
+  const close = async () => {
+    await page.keyboard.press("Escape");
+    await waitUntil(`${what}: the note closed`, () => note.evaluate((n) => (n as HTMLElement).hidden));
+  };
+  const p = await open();
+  await close();
+  const bad = tipProblems(p);
+  assert.deepEqual(bad, [], `${what}: the « ${topic} » note is not placed at its button: ${bad.join("; ")}`);
+  await plantRule(page, "planted-main-container", ".vx-app__main{container-type:inline-size !important}");
+  const off = await open();
+  await close();
+  await unplant(page, "planted-main-container");
+  const offBad = tipProblems(off);
+  assert.ok(offBad.length > 0, `presence: with a planted container on .vx-app__main the note must read as misplaced (${JSON.stringify(off)})`);
+  ok(`${what}: the « ${topic} » note (keyboard) sits at its « i », ${p.side}, start ${p.note.x.toFixed(0)} vs button ${p.btn.x.toFixed(0)}; presence: a planted container on the main → ${offBad[0]} → RED`);
+}
+
 /** Signs in on the vox host and returns the context, page and vox origin. */
 async function voxSession(l: Locale, w: 390 | 1280, n: number, voxOrigin: string): Promise<{ context: BrowserContext; page: Page }> {
   const s = await newSession(l, w);
@@ -353,7 +428,12 @@ async function voxSession(l: Locale, w: 390 | 1280, n: number, voxOrigin: string
 }
 
 void runSuite(async () => {
-  const base = (process.env.BROWSER_APP_SHELL_BASE_URL ?? "").replace(/\/$/, "") || BASE();
+  // ONLY against the second app with the shell on (--app-shell-base-url): never on the run's own app.
+  const base = (process.env.BROWSER_APP_SHELL_BASE_URL ?? "").replace(/\/$/, "");
+  if (!base) {
+    ok("app shell: not run (needs --app-shell-base-url)");
+    return;
+  }
   const vox = new URL(base);
   vox.hostname = "vox.localhost";
   const VOX = vox.origin;
@@ -370,16 +450,9 @@ void runSuite(async () => {
   await until("the vox « Mes agents » page", page.goto(url("fr", VOX_PATHS.agents), { waitUntil: "load" }));
   await until("the page's <main>", page.locator("main#vx-main").waitFor());
 
-  // ── Off: the pre-#725 tree, and nothing measured ──────────────────────
-  if ((await page.locator("[data-app-shell]").count()) === 0) {
-    const off = await page.evaluate(() => ({ mains: document.querySelectorAll("main").length, headerBefore: !!document.querySelector("header ~ main#vx-main, header + main#vx-main") }));
-    assert.equal(off.mains, 1, "shell off: one <main>");
-    assert.ok(off.headerBefore, "shell off: the public header, then <main id=vx-main> (the pre-#725 tree)");
-    ok("shell off on this app: /fr/compte/agents is the pre-#725 tree (the public header, one <main id=vx-main>, no [data-app-shell])");
-    console.log(`app shell: NOT MEASURED (VOX_APP_SHELL is off on ${base}; the shell checks need an app with it on: BROWSER_APP_SHELL_BASE_URL)`);
-    await context.close();
-    return;
-  }
+  // The app was started for this suite: the shell MUST be there (else its env is wrong: a red, said).
+  const shellCount = await page.locator("[data-app-shell]").count();
+  assert.equal(shellCount, 1, `the app at ${base} does not render the vox app shell on /fr/compte/agents: start it with VOX_APP_SHELL=on (README, suite 95)`);
   timing("sign-in + first load", t);
 
   // ── (a) 1280: landmarks, skip link, current, Documentation, account block ─
@@ -464,6 +537,7 @@ void runSuite(async () => {
     await loadShellPage(page, url("fr", agentPath), "the agent page 1280");
     const agentName = (await page.locator(`.vx-app__rail li[data-agent="${agentId}"] .vx-app__name`).textContent())?.trim() ?? "";
     await proveCurrent(page, "1280 the agent page", agentName);
+    await proveInfoTipPlace(page, "1280 the agent page");
   }
   timing("(a) 1280 structure + (d)", t);
 
@@ -648,6 +722,7 @@ void runSuite(async () => {
       const fit = await fitCheck(page, "body", SHELL_FIT_HEADROOM);
       const bad = fit.rows.filter((r) => !r.ok);
       assert.deepEqual(bad, [], `390 ${what}: labels without ${SHELL_FIT_HEADROOM} px to spare (Linux fonts render wider): ${bad.map((r) => `${r.what} « ${r.text} »: ${r.why}`).join("; ")}`);
+      if (p === agentPath) await proveInfoTipPlace(page, "390 the agent page");
       ok(`390 ${what}: no horizontal scroll; ${fit.rows.length} button/select/pill label(s) keep ${SHELL_FIT_HEADROOM} px to spare (${fit.iconOnly} icon-only)`);
       timing(`390 ${what}`, tp);
     }
