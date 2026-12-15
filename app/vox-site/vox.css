@@ -5338,94 +5338,336 @@
     font-weight: var(--vx-weight-semibold);
   }
 
+
   /* [space: account] */
   /* ── #725: the signed-in app shell (components/vox/AppShell.tsx), behind
-     VOX_APP_SHELL (off). STRUCTURE ONLY: layout on existing tokens, no new
-     colour; the look comes with the approved sketch. At the kit's ONE
-     breakpoint (56.25rem, 900 px; the brief's 1024 is a sketch question):
-     the rail beside the main; below: the top bar + the menu's <dialog>. */
+     VOX_APP_SHELL (off): the approved sketch's look (sketch/vox-left-rail).
+     /compte has its OWN shell (no :has() hiding of the public header). At the
+     kit's ONE breakpoint (56.25rem): a white sticky rail beside the main;
+     below: a top bar + the menu's <dialog>. No motion at all. */
   .vx-app {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     min-height: 100vh;
   }
+  .vx-app__icon {
+    flex: none;
+  }
   .vx-app__bar {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 10;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--vx-space-4);
-    padding: var(--vx-space-3) var(--vx-space-4);
+    gap: var(--vx-space-3);
+    padding: var(--vx-space-1) var(--vx-gutter);
+    background: var(--vx-surface-raised);
+    border-block-end: var(--vx-border-hair);
   }
-  .vx-app__menu,
-  .vx-app__close {
+  .vx-app__menu {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--vx-space-2);
     min-height: var(--vx-hit);
-    padding-inline: var(--vx-space-4);
+    padding-inline: var(--vx-space-3);
+    border: var(--vx-border-hair);
+    border-radius: var(--vx-radius-pill);
+    background: var(--vx-surface-raised);
+    color: var(--vx-on-surface);
+    font: inherit;
+    font-weight: var(--vx-weight-semibold);
+    cursor: pointer;
   }
   .vx-app__rail {
     display: none;
   }
-  .vx-app__list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
+  .vx-app__mark-short {
+    display: none;
   }
-  .vx-app__list a {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--vx-hit);
-    color: var(--vx-on-surface);
+  .vx-app__main {
+    min-width: 0;
+    padding-block: var(--vx-space-6) var(--vx-space-12);
   }
-  .vx-app__list a[aria-current="page"] {
-    font-weight: var(--vx-weight-bold);
-  }
-  .vx-app__agents {
-    margin: 0;
-    padding: 0;
-    padding-inline-start: var(--vx-space-4);
-    list-style: none;
-  }
-  .vx-app__state {
-    color: var(--vx-on-surface-muted);
-  }
-  .vx-app__email {
-    margin: 0 0 var(--vx-space-2);
-    overflow-wrap: anywhere;
-  }
+  /* the drawer: a native <dialog> along the start edge, full height */
   .vx-app__drawer {
-    max-width: min(22rem, 100vw);
-    max-height: 100vh;
-    margin: 0;
+    position: fixed;
+    inset-block: 0;
     inset-inline-start: 0;
-    padding: var(--vx-space-4);
+    inset-inline-end: auto;
+    width: min(20rem, calc(100vw - var(--vx-space-11)));
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0 0 var(--vx-space-4);
     border: 0;
     background: var(--vx-surface-raised);
     color: var(--vx-on-surface);
+    box-shadow: var(--vx-shadow-card);
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .vx-app__drawer[open] {
+    display: flex;
   }
   .vx-app__drawer::backdrop {
     background: var(--vx-backdrop);
   }
-  .vx-app__main {
+  /* the rail's body (rail and drawer alike) */
+  .vx-app__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--vx-space-2);
+    padding: var(--vx-space-3) var(--vx-space-3) var(--vx-space-3) var(--vx-space-5);
+  }
+  .vx-app__nav {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding-inline: var(--vx-space-3);
+  }
+  .vx-app :is(.vx-app__list, .vx-app__sub) {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .vx-app__list {
+    display: grid;
+    gap: var(--vx-space-1);
+  }
+  /* Documentation, apart at the rail's bottom (above the account block); matches the reset's specificity. */
+  .vx-app .vx-app__list--end {
+    margin-block-start: auto;
+    padding-block-start: var(--vx-space-6);
+  }
+  .vx-app :is(.vx-app__item, .vx-app__agent) {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--vx-space-3);
+    min-height: var(--vx-hit);
+    padding-inline: var(--vx-space-3);
+    border-radius: var(--vx-radius-field);
+    color: var(--vx-on-surface-muted);
+    font-weight: var(--vx-weight-medium);
+    text-decoration: none;
+  }
+  .vx-app__item:hover,
+  .vx-app__agent:hover {
+    background: var(--vx-surface);
+    color: var(--vx-on-surface);
+  }
+  /* the current page: an ultramarine bar at the start edge + bold (never colour alone) */
+  .vx-app__item[aria-current="page"],
+  .vx-app__agent[aria-current="page"] {
+    background: var(--vx-surface);
+    color: var(--vx-accent);
+    font-weight: var(--vx-weight-bold);
+  }
+  .vx-app__item[aria-current="page"]::before,
+  .vx-app__agent[aria-current="page"]::before {
+    content: "";
+    position: absolute;
+    inset-block: var(--vx-space-2);
+    inset-inline-start: calc(-1 * var(--vx-space-3));
+    width: var(--vx-bar-w);
+    border-radius: var(--vx-radius-pill);
+    background: var(--vx-accent);
+  }
+  /* « Mes agents » while one of its agents is open: weight only (the agent row holds the bar) */
+  .vx-app__item[data-ancestor] {
+    color: var(--vx-on-surface);
+    font-weight: var(--vx-weight-bold);
+  }
+  .vx-app .vx-app__sub {
+    display: grid;
+    gap: 0;
+    margin-block: var(--vx-space-1) var(--vx-space-2);
+    margin-inline-start: var(--vx-space-6);
+    padding-inline-start: var(--vx-space-3);
+    border-inline-start: var(--vx-border-hair);
+  }
+  .vx-app .vx-app__agent {
+    font-size: var(--vx-text-body-sm);
+    gap: var(--vx-space-2);
+  }
+  .vx-app__agent[aria-current="page"]::before {
+    inset-inline-start: calc(-1 * var(--vx-space-3) - var(--vx-border-hair-w));
+  }
+  /* « Nouvel agent », « Tous les agents »: quiet ultramarine links (yellow is the page's primary action only) */
+  .vx-app .vx-app__agent--new,
+  .vx-app .vx-app__agent--all {
+    color: var(--vx-accent);
+    font-weight: var(--vx-weight-semibold);
+  }
+  /* (c) a long name never wraps: one 44 px row per agent, the full name in the link's title */
+  .vx-app__name {
     min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* (d) the state dot: one SHAPE per state (the word is in the link's text for screen readers) */
+  .vx-app__dot {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    margin-inline: 5px;
+    border-radius: var(--vx-radius-dot);
+  }
+  .vx-app__dot[data-state="online"] {
+    background: var(--vx-signal);
+    box-shadow: var(--vx-ring-mark) var(--vx-on-signal);
+  }
+  .vx-app__dot[data-state="off"] {
+    box-shadow: var(--vx-ring-mark) var(--vx-on-surface-muted);
+  }
+  .vx-app__dot[data-state="unreachable"] {
+    clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+    background: var(--vx-danger);
+  }
+  .vx-app__dot[data-state="setup_incomplete"] {
+    border: var(--vx-border-mark) dashed var(--vx-accent);
+  }
+  .vx-app__dot[data-state="check"] {
+    border: var(--vx-border-mark) dotted var(--vx-on-surface-muted);
+  }
+  /* the account block, at the bottom */
+  .vx-app__account {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--vx-space-2) var(--vx-space-3);
+    margin: var(--vx-space-4) var(--vx-space-3) 0;
+    padding: var(--vx-space-4) var(--vx-space-3) 0;
+    border-block-start: var(--vx-border-hair);
+  }
+  .vx-app__avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--vx-radius-dot);
+    background: var(--vx-accent);
+    color: var(--vx-on-accent);
+    font-weight: var(--vx-weight-bold);
+  }
+  .vx-app__who {
+    min-width: 0;
+  }
+  /* (a) the e-mail may ellipsize (its full value is the title) */
+  .vx-app__email {
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--vx-text-body-sm);
+    font-weight: var(--vx-weight-semibold);
+  }
+  /* (a) the plan line never clips: it wraps */
+  .vx-app__plan {
+    margin: 0;
+    overflow-wrap: anywhere;
+    font-size: var(--vx-text-label);
+    color: var(--vx-on-surface-muted);
+  }
+  .vx-app__out-form {
+    grid-column: 1 / -1;
+  }
+  .vx-app__out {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--vx-space-3);
+    min-height: var(--vx-hit);
+    padding-inline: var(--vx-space-3);
+    border: 0;
+    border-radius: var(--vx-radius-field);
+    background: transparent;
+    color: var(--vx-on-surface-muted);
+    font: inherit;
+    font-weight: var(--vx-weight-medium);
+    cursor: pointer;
+  }
+  .vx-app__out:hover {
+    background: var(--vx-surface);
+    color: var(--vx-on-surface);
+  }
+  .vx-app__collapse {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--vx-hit);
+    height: var(--vx-hit);
+    padding: 0;
+    border: 0;
+    border-radius: var(--vx-radius-field);
+    background: transparent;
+    color: var(--vx-on-surface-muted);
+    cursor: pointer;
+  }
+  .vx-app__collapse:hover {
+    background: var(--vx-surface);
+    color: var(--vx-on-surface);
   }
   @media (min-width: 56.25rem) {
     .vx-app {
-      grid-template-columns: 16rem minmax(0, 1fr);
+      grid-template-columns: 17rem minmax(0, 1fr);
+    }
+    .vx-app[data-rail="icons"] {
+      grid-template-columns: 5rem minmax(0, 1fr);
     }
     .vx-app__bar {
       display: none;
     }
+    /* the WHITE rail */
     .vx-app__rail {
+      position: sticky;
+      inset-block-start: 0;
       display: flex;
       flex-direction: column;
-      gap: var(--vx-space-6);
-      position: sticky;
-      top: 0;
       height: 100vh;
+      padding-block-end: var(--vx-space-4);
       overflow-y: auto;
-      padding: var(--vx-space-6) var(--vx-space-4);
+      background: var(--vx-surface-raised);
+      border-inline-end: var(--vx-border-hair);
     }
-    .vx-app__rail .vx-app__account {
-      margin-block-start: auto;
+    .vx-app__main {
+      padding-block: var(--vx-space-10) var(--vx-space-13);
+    }
+    /* (b) collapsed to icons: labels stay in the accessibility tree (visually hidden), each
+       link's title is its tooltip, and the current bar (::before) stays as it is */
+    .vx-app[data-rail="icons"] .vx-app__head {
+      flex-direction: column;
+      padding-inline: var(--vx-space-3);
+    }
+    .vx-app[data-rail="icons"] .vx-app__mark-full {
+      display: none;
+    }
+    .vx-app[data-rail="icons"] .vx-app__mark-short {
+      display: inline;
+    }
+    .vx-app[data-rail="icons"] .vx-app__item,
+    .vx-app[data-rail="icons"] .vx-app__out {
+      justify-content: center;
+      padding-inline: 0;
+    }
+    .vx-app[data-rail="icons"] .vx-app__label,
+    .vx-app[data-rail="icons"] .vx-app__who {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .vx-app[data-rail="icons"] .vx-app__account {
+      grid-template-columns: minmax(0, 1fr);
+      justify-items: center;
+      margin-inline: var(--vx-space-2);
+      padding-inline: 0;
     }
   }
 }

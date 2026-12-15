@@ -855,6 +855,16 @@
         "docs": "Documentation",
         "menu": "Menu"
       },
+      "shell": {
+        "menuTitle": "Menu de votre espace",
+        "close": "Fermer le menu",
+        "collapse": "Réduire le menu",
+        "expand": "Déplier le menu",
+        "statePrefix": "état :",
+        "newAgent": "Nouvel agent",
+        "allAgents": "Tous les agents",
+        "trialShort": "Essai · {days, plural, one {# jour} other {# jours}}"
+      },
       "agents": {
         "h1": "Mes agents",
         "lede": "Chaque agent a son numéro, son rôle et sa voix. Ouvrez un agent pour voir ses réglages.",

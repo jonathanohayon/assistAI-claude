@@ -1,17 +1,26 @@
-// #725: the signed-in area's left-rail app shell, STRUCTURE ONLY, behind the
-// code switch VOX_APP_SHELL (components/vox/app-shell-switch.ts, off).
+// #725: the signed-in area's left-rail app shell (the approved sketch's look),
+// behind the code switch VOX_APP_SHELL (components/vox/app-shell-switch.ts, off).
 //   1. the switch is OFF, and off means unchanged: the root layout renders the
 //      public header, ONE <main id="vx-main"> and the footer; voxBodyFrame(false)
-//      is that tree byte for byte; the /compte frame is the scope + guard +
-//      the page; « Mes agents » renders today's tabs and no rail;
+//      is that tree byte for byte; the /compte body is the page as is;
+//      « Mes agents » renders today's tabs and no rail;
 //   2. on: ONE labelled <nav>, the skip link's target is the shell's ONE main,
-//      aria-current="page" on exactly ONE destination (the current one, never
-//      « Documentation »), the account's agents listed with their state words
-//      (from the « Mes agents » reader, fail-open), the account block slot,
-//      the tabs gone, the drawer a showModal() <dialog> that calls
-//      useModalDialog; the segment → destination / chrome maps;
-//   3. mutants: two aria-current, an unlabelled nav, a second nav → RED.
-// Mock data only (agent.example names, +33 1 00 00 00 0x), no DB, no network.
+//      aria-current="page" on exactly ONE link (the current destination, or
+//      the open agent; never « Documentation »), Documentation apart at the
+//      bottom, the agents from the « Mes agents » reader (fail-open), the tabs
+//      gone, the drawer a showModal() <dialog> through useModalDialog; the
+//      segment → place / chrome maps;
+//   3. VP fixes: (a) the plan line is short and wraps (never clipped), the
+//      e-mail ellipsizes with its full value in a title; (b) collapsed, every
+//      icon link keeps its label + a title tooltip, the current bar stays, the
+//      agents sub-list is not rendered; (c) 5 agents with long names: at most
+//      VOX_RAIL_AGENTS_MAX rows + « Tous les agents », names on one line,
+//      « Appels » within 720 px; (d) each dot: a distinct non-colour shape per
+//      state + its word for screen readers;
+//   4. mutants: two aria-current, an unlabelled nav, a second nav, no skip
+//      target, a clipping plan line, a lost tooltip, a shape shared by two
+//      states → RED.
+// Mock data only (example.test names, +33 1 00 00 00 0x), no DB, no network.
 // Run with:  npx tsx scripts/tests/vox-app-shell.test.ts
 import "./lib/site-render-harness";
 
@@ -23,14 +32,14 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { voxAccountFrame } from "../../app/vox-site/[locale]/compte/account-frame";
+import { voxAccountBody } from "../../app/vox-site/[locale]/compte/account-frame";
 import type { VoxAccountDeps } from "../../app/vox-site/[locale]/compte/account-source";
 import { renderAgentsPage } from "../../app/vox-site/[locale]/compte/render";
-import { loadVoxShellAgents, VoxShellAccount, voxShellAgents, voxShellProps } from "../../app/vox-site/[locale]/compte/shell-source";
+import { loadVoxShellAgents, loadVoxShellPlan, voxShellAgents, voxShellPlanLine, voxShellProps } from "../../app/vox-site/[locale]/compte/shell-source";
 import VoxRootLayout from "../../app/vox-site/[locale]/layout";
 import { AccountNav } from "../../components/vox/AccountNav";
 import { VOX_APP_SHELL } from "../../components/vox/app-shell-switch";
-import { VoxAppShell, VoxAppShellView, voxShellSectionOf, type VoxAppShellProps } from "../../components/vox/AppShell";
+import { VOX_RAIL_AGENTS_MAX, VOX_RAIL_STATES, VoxAppShell, VoxAppShellView, voxRailAgentsShown, voxShellCurrentOf, type VoxAppShellProps } from "../../components/vox/AppShell";
 import { PublicChrome, VoxBodyChrome, voxChromeOf } from "../../components/vox/BodyChrome";
 import { voxBodyFrame } from "../../components/vox/body-frame";
 import { voxMessages } from "../../components/vox/i18n";
@@ -44,14 +53,16 @@ import { setRequestHeaders } from "./lib/site-render-harness";
 
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
 const ROOT = path.resolve(__dirname, "..", "..");
+const read = (p: string) => readFileSync(path.join(ROOT, p), "utf8");
 const code = (p: string) =>
-  readFileSync(path.join(ROOT, p), "utf8")
+  read(p)
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/(^|[^:"'])\/\/.*$/gm, "$1");
 const ROUTER = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} };
 const wrap = (locale: VoxLocale, node: ReactNode) =>
-  renderToStaticMarkup(h(AppRouterContext.Provider, { value: ROUTER }, h(VoxIntlProvider, { locale, messages: voxMessages(locale) }, h(ToastProvider, null, node))));
+  renderToStaticMarkup(h(AppRouterContext.Provider, { value: ROUTER }, h(VoxIntlProvider, { locale, messages: voxMessages(locale), timeZone: "Europe/Paris" }, h(ToastProvider, null, node))));
 const count = (html: string, re: RegExp) => [...html.matchAll(re)].length;
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/'/g, "&#x27;").replace(/"/g, "&quot;");
 const ok = (m: string) => console.log(`  ✓ ${m}`);
 
 let n = 0;
@@ -81,33 +92,76 @@ const AGENTS = () => [
   conn({ name: "sans-numero", numberE164: null, state: "online" }),
   conn({ name: "", derived: true, numberE164: "+33100000002", state: "off", enabled: false }),
 ];
+const LONG = "Standard téléphonique du cabinet dentaire de la rue des Lilas, ouvert le samedi";
+const FIVE_LONG = () => [0, 1, 2, 3, 4].map((i) => conn({ name: `${LONG} ${i + 1}`, numberE164: `+3310000001${i}`, state: (["online", "off", "unreachable", "setup_incomplete", "rebooting"] as const)[i] as ConnectorView["state"] }));
 const deps = (page: ConnectorsPageView | null, userId: string | null = "user-mock"): VoxAccountDeps => ({
   userId: async () => userId,
   isAdmin: async () => false,
   loadPage: async () => page,
   env: { CLIENT_AGENT: "all" },
 });
+const EMAIL = "camille.martin.tres-longue-adresse@cabinet-exemple.example.test";
+const NOW = new Date("2026-12-15T10:00:00.000Z");
 const signOut = async () => {};
+const props = (l: VoxLocale, connectors: ConnectorView[] = AGENTS(), plan: string | null = "Essai · 9 jours") => ({
+  ...voxShellProps(l, voxShellAgents(l, pageOf(connectors)), { email: EMAIL, plan }),
+  signOutAction: signOut,
+});
+type Place = { section: "agents" | "calls" | "billing" | "settings" | null; agentId: string | null; icons: boolean };
+const shellHtml = (l: VoxLocale, p: Omit<VoxAppShellProps, "children">, place: Place, page: ReactNode = h("h1", null, "Page title")) =>
+  wrap(l, h("div", null, h(SkipLink, { locale: l }), h(VoxAppShellView, { ...p, ...place }, page)));
 
 /** The shell's own invariants over its markup (the mutants below turn each red). */
-function shellProblems(html: string, current: string | null): string[] {
+function shellProblems(html: string, expectCurrent: boolean): string[] {
   const p: string[] = [];
   const navs = [...html.matchAll(/<nav\b[^>]*>/g)].map((m) => m[0]);
   if (navs.length !== 1) p.push(`${navs.length} <nav> landmarks, want 1`);
   if (navs.some((t) => !/aria-label="[^"]+"/.test(t))) p.push("a <nav> without aria-label");
   const currents = count(html, /aria-current="page"/g);
-  if (current && currents !== 1) p.push(`${currents} aria-current="page", want exactly 1`);
-  if (!current && currents !== 0) p.push(`${currents} aria-current="page" with no current destination`);
+  if (expectCurrent && currents !== 1) p.push(`${currents} aria-current="page", want exactly 1`);
+  if (!expectCurrent && currents !== 0) p.push(`${currents} aria-current="page" with no current place`);
+  if (/data-docs[^>]*>\s*<a[^>]*aria-current/.test(html)) p.push("Documentation is aria-current");
   if (count(html, /<main\b/g) !== 1) p.push("not exactly one <main>");
   if (!/<main id="vx-main"/.test(html)) p.push("the skip link's target #vx-main is not the main");
   return p;
 }
 
+/** (b) Collapsed: every link / button of the rail has a non-empty accessible label AND a title. */
+function collapsedProblems(railHtml: string): string[] {
+  const p: string[] = [];
+  for (const m of railHtml.matchAll(/<(a|button)\b([^>]*)>([\s\S]*?)<\/\1>/g)) {
+    const [, tag, attrs, inner] = m;
+    const label = /aria-label="[^"]+"/.test(attrs) || /class="vx-(app__label|sr)">[^<]+</.test(inner);
+    if (!label) p.push(`${tag} without an accessible name: ${attrs}`);
+    if (!/title="[^"]+"/.test(attrs)) p.push(`${tag} without a tooltip (title): ${attrs}`);
+  }
+  return p;
+}
+
+// ── vox.css: the shell's section ─────────────────────────────────────────────
+const CSS = read("app/vox-site/vox.css");
+const RAW_SECTION = CSS.slice(CSS.indexOf("#725: the signed-in app shell"));
+const noComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
+/** The shell's CSS, comments removed (its first comment is cut open by the slice: start after it). */
+const SECTION = noComments(RAW_SECTION.slice(RAW_SECTION.indexOf("*/") + 2));
+/** The declarations of one exact selector in the section (all its blocks joined). */
+const decls = (css: string, selector: string) =>
+  [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter((m) => m[1].split(",").map((s) => s.trim()).includes(selector))
+    .map((m) => m[2])
+    .join(";");
+/** (d) A dot's non-colour shape: radius, border style, ring, fill or not. */
+function dotShape(css: string, state: string): string {
+  const d = decls(css, `.vx-app__dot[data-state="${state}"]`);
+  return [/clip-path:\s*polygon/.test(d) ? "diamond" : "round", /dashed/.test(d) ? "dashed" : /dotted/.test(d) ? "dotted" : "", /box-shadow/.test(d) ? "ring" : "", /background/.test(d) ? "filled" : "hollow"].join("/");
+}
+const clips = (d: string) => /white-space:\s*nowrap|text-overflow:\s*ellipsis|overflow:\s*hidden/.test(d);
+
 async function main() {
   setRequestHeaders({ [SITE_HEADER]: "vox" });
 
   // ── 1. Off = unchanged ─────────────────────────────────────────────────────
-  assert.equal(VOX_APP_SHELL, false, "the switch ships OFF until the sketch is approved");
+  assert.equal(VOX_APP_SHELL, false, "the switch ships OFF until the visual finish is approved");
   for (const l of VOX_LOCALES) {
     const html = renderToStaticMarkup((await VoxRootLayout({ children: h("p", { "data-page": "" }, "x"), params: Promise.resolve({ locale: l }) })) as ReactElement);
     assert.equal(count(html, /<header class="vx-top"/g), 1, `${l}: the public header`);
@@ -116,17 +170,16 @@ async function main() {
     assert.doesNotMatch(html, /data-app-shell/, `${l}: no app shell`);
     assert.ok(html.indexOf('href="#vx-main"') < html.indexOf("<header"), `${l}: the skip link first`);
   }
-  // voxBodyFrame(false) is today's tree byte for byte (the pre-#725 JSX, literally).
   const parts = { header: h("header", { className: "vx-top" }, "H"), footer: h("footer", null, "F"), children: h("p", null, "C") };
   const today = renderToStaticMarkup(h("div", null, parts.header, h("main", { id: "vx-main" }, parts.children), parts.footer));
   assert.equal(renderToStaticMarkup(h("div", null, voxBodyFrame(false, parts))), today, "body frame off = header, main, footer");
   assert.equal(renderToStaticMarkup(h("div", null, h(PublicChrome, parts))), today, "the public chrome on = the same tree");
-  // The /compte frame off: the scope, the guard, the page as is (no shell element anywhere).
-  const frameOff = voxAccountFrame({ locale: "fr", email: "client@example.test", shell: null, children: h("p", { "data-page": "" }, "page") }) as ReactElement<{ children: ReactNode[] }>;
-  const kids = frameOff.props.children as ReactNode[];
-  assert.equal(kids.length, 2);
-  assert.ok(isValidElement(kids[1]) && kids[1].type === "p", "off: the page is the scope's direct child (no shell)");
-  // « Mes agents » off: today's tabs, aria-current on « Mes agents », no rail.
+  const page = h("p", { "data-page": "" }, "page");
+  assert.equal(voxAccountBody(null, page), page, "/compte off: the page itself, no shell");
+  // The /compte layout still mounts #537's guard itself (scripts/tests/email-unverified-guard.test.ts) and reads nothing more off.
+  const layoutSrc = code("app/vox-site/[locale]/compte/layout.tsx");
+  assert.match(layoutSrc, /<EmailUnverifiedGuard site="vox" locale=\{locale\} email=\{email\} \/>/);
+  assert.match(layoutSrc, /if \(VOX_APP_SHELL\) \{[\s\S]*loadVoxShellAgents[\s\S]*loadVoxShellPlan[\s\S]*\}/, "the rail's reads happen only with the switch on");
   for (const l of VOX_LOCALES) {
     const html = wrap(l, await renderAgentsPage(l, deps(pageOf(AGENTS()))));
     assert.match(html, /<nav class="vx-wrap vx-accnav" aria-label="[^"]+">/, `${l}: the tabs`);
@@ -134,88 +187,192 @@ async function main() {
     assert.match(html, /aria-current="page" data-section="agents"/, `${l}: « Mes agents » current`);
     assert.doesNotMatch(html, /vx-app|data-app-shell/, `${l}: no rail`);
   }
-  ok("off: root layout = header + one main + footer; frames = today's trees; the /compte tabs render, no rail");
+  ok("off: root layout = header + one main + footer; /compte body = the page; the tabs render, no rail");
 
   // ── 2. On ──────────────────────────────────────────────────────────────────
   for (const l of VOX_LOCALES) {
     const t = voxMessages(l).Vox;
     const agents = voxShellAgents(l, pageOf(AGENTS()));
     assert.deepEqual(
-      agents.map((a) => [a.name, a.state]),
+      agents.map((a) => [a.name, a.state, a.stateLabel]),
       [
-        ["agent-commandes", t.kit.pill.online],
-        ["faq-mock", t.kit.pill.unreachable],
-        ["sans-numero", t.kit.pill.setup_incomplete],
-        [t.account.agents.defaultName, t.kit.pill.off],
+        ["agent-commandes", "online", t.kit.pill.online],
+        ["faq-mock", "unreachable", t.kit.pill.unreachable],
+        ["sans-numero", "setup_incomplete", t.kit.pill.setup_incomplete],
+        [t.account.agents.defaultName, "off", t.kit.pill.off],
       ],
-      `${l}: agents + state words (a numberless agent is « À terminer », the derived card its default name)`,
+      `${l}: agents + state looks + words (a numberless agent is « À terminer », the derived card its default name)`,
     );
-    const props: Omit<VoxAppShellProps, "children"> = voxShellProps(l, agents, h(VoxShellAccount, { locale: l, email: "client@example.test", signOutAction: signOut }));
-    for (const current of ["agents", "calls", "billing", "settings"] as const) {
-      const html = wrap(l, h("div", null, h(SkipLink, { locale: l }), h(VoxAppShellView, { ...props, current }, h("h1", null, "Page title"))));
-      assert.deepEqual(shellProblems(html, current), [], `${l} ${current}: the shell's invariants`);
-      assert.match(html, new RegExp(`data-section="${current}"><a aria-current="page" href="/${l}/compte/[a-z]+"`), `${l}: aria-current on ${current}`);
-      assert.match(html, /<nav class="vx-app__nav" aria-label="[^"]+">/, `${l}: the rail's nav is labelled`);
+    const p = props(l);
+    for (const section of ["agents", "calls", "billing", "settings"] as const) {
+      const html = shellHtml(l, p, { section, agentId: null, icons: false });
+      assert.deepEqual(shellProblems(html, true), [], `${l} ${section}: the shell's invariants`);
+      assert.match(html, new RegExp(`data-section="${section}"><a class="vx-app__item" aria-current="page" href="/${l}/compte/[a-z]+"`), `${l}: aria-current on ${section}`);
       assert.match(html, /<main id="vx-main" class="vx-app__main"><h1>Page title<\/h1><\/main>/, `${l}: the page's h1 is the main's title`);
-      assert.match(html, /href="#vx-main"/, `${l}: the skip link targets the main`);
     }
-    const html = wrap(l, h(VoxAppShellView, { ...props, current: "agents" }, h("h1", null, "x")));
-    for (const a of agents) assert.ok(html.includes(`${a.name.replace(/'/g, "&#x27;")}</a> <span class="vx-app__state" data-agent-state="true">${a.state.replace(/'/g, "&#x27;")}</span>`), `${l}: ${a.name} + its state as text`);
-    assert.match(html, /data-section="agents">.*?<ul class="vx-app__agents" aria-label="[^"]+">/, `${l}: the agents sit under « Mes agents »`);
-    assert.match(html, /<li data-docs="true"><a href="\/[a-z]+\/aide">/, `${l}: « Documentation » listed, never current`);
-    assert.match(html, /data-account-email="true">client@example.test<\/p><form/, `${l}: the account block (e-mail + sign-out)`);
-    assert.match(html, /<button type="button" class="vx-app__menu" aria-haspopup="dialog" aria-expanded="false" aria-controls="[^"]+">/, `${l}: the menu button`);
-    assert.match(html, /<dialog id="[^"]+" class="vx-app__drawer" aria-label="[^"]+">/, `${l}: the drawer is a labelled native <dialog>`);
-    // No current destination (an unknown segment): no aria-current at all.
-    assert.deepEqual(shellProblems(wrap(l, h(VoxAppShellView, { ...props, current: null }, "x")), null), []);
-    // The tabs are gone inside the shell.
+    // An open agent: the bar on its row, « Mes agents » bold only (data-ancestor).
+    const open = shellHtml(l, p, { section: "agents", agentId: p.agents[1].id, icons: false });
+    assert.deepEqual(shellProblems(open, true), []);
+    assert.match(open, new RegExp(`data-agent="${p.agents[1].id}"><a class="vx-app__agent" aria-current="page"`), `${l}: the open agent is current`);
+    assert.match(open, /data-section="agents"><a class="vx-app__item" data-ancestor=""/, `${l}: « Mes agents » is its ancestor`);
+    const html = shellHtml(l, p, { section: "calls", agentId: null, icons: false });
+    assert.match(html, /<nav class="vx-app__nav" aria-label="[^"]+">/, `${l}: the rail's nav is labelled`);
+    assert.match(html, /data-section="agents">.*?<ul class="vx-app__sub" aria-label="[^"]+">/, `${l}: the agents sit under « Mes agents »`);
+    assert.match(html, new RegExp(`data-new-agent="true"><a class="vx-app__agent vx-app__agent--new" href="/${l}/compte/agents/nouveau">`), `${l}: « Nouvel agent », a quiet link`);
+    // Documentation apart, at the bottom: its own list after the destinations' list, before the account block.
+    assert.match(html, /<\/ul><ul class="vx-app__list vx-app__list--end"><li data-docs="true"><a class="vx-app__item" href="\/[a-z]+\/aide">/, `${l}: Documentation apart, never current`);
+    assert.ok(html.indexOf("vx-app__list--end") < html.indexOf('class="vx-app__account"'), `${l}: Documentation above the account block`);
+    assert.match(html, /<form class="vx-app__out-form" action="[^"]+"><button type="submit" class="vx-app__out">/, `${l}: the sign-out form`);
+    assert.match(html, /<button type="button" class="vx-app__menu" aria-haspopup="dialog" aria-expanded="false">/, `${l}: the menu button`);
+    assert.match(html, /<dialog class="vx-app__drawer" aria-labelledby="[^"]+">/, `${l}: the drawer is a labelled native <dialog>`);
+    assert.deepEqual(shellProblems(shellHtml(l, p, { section: null, agentId: null, icons: false }), false), [], `${l}: no place → no aria-current`);
     assert.equal(renderToStaticMarkup(h(AccountNav, { locale: l, current: "agents", shell: true })), "", `${l}: no tabs in the shell`);
     assert.notEqual(renderToStaticMarkup(h(AccountNav, { locale: l, current: "agents", shell: false })), "", `${l}: presence control: the tabs off`);
   }
-  // The data read: the « Mes agents » reader, fail-open.
   assert.equal((await loadVoxShellAgents("fr", deps(pageOf(AGENTS())))).length, 4);
   assert.deepEqual(await loadVoxShellAgents("fr", deps(pageOf(AGENTS()), null)), [], "no session → none");
   assert.deepEqual(await loadVoxShellAgents("fr", deps(null)), [], "no page → none");
   assert.deepEqual(await loadVoxShellAgents("fr", { ...deps(null), loadPage: async () => Promise.reject(new Error("db down")) }), [], "a read error → none");
-  assert.match(code("app/vox-site/[locale]/compte/layout.tsx"), /VOX_APP_SHELL\s*\?[\s\S]*loadVoxShellAgents[\s\S]*:\s*null/, "the rail's read happens only with the switch on");
-  assert.match(code("app/vox-site/[locale]/compte/shell-source.tsx"), /deps\.loadPage\(userId\)/, "the same reader as « Mes agents »");
-  // The frames on: the /compte frame wraps the page in VoxAppShell; the root frame hands over to VoxBodyChrome.
-  const props = voxShellProps("fr", [], null);
-  const frameOn = voxAccountFrame({ locale: "fr", email: null, shell: props, children: "page" }) as ReactElement<{ children: ReactNode[] }>;
-  const shellEl = (frameOn.props.children as ReactNode[])[1];
-  assert.ok(isValidElement(shellEl) && shellEl.type === VoxAppShell && (shellEl.props as { children: ReactNode }).children === "page", "on: the page inside VoxAppShell");
+  assert.match(code("app/vox-site/[locale]/compte/shell-source.ts"), /deps\.loadPage\(userId\)/, "the same reader as « Mes agents »");
+  const sh = props("fr");
+  const bodyEl = voxAccountBody(sh, "page");
+  assert.ok(isValidElement(bodyEl) && bodyEl.type === VoxAppShell && (bodyEl.props as { children: ReactNode }).children === "page", "on: the page inside VoxAppShell");
   const bodyOn = voxBodyFrame(true, parts);
-  assert.ok(isValidElement(bodyOn) && bodyOn.type === VoxBodyChrome, "on: the root body chrome decides per segment");
+  assert.ok(isValidElement(bodyOn) && bodyOn.type === VoxBodyChrome, "on: the root body chrome decides per segment (/compte has its own shell)");
   assert.equal(voxChromeOf("compte"), "app");
   for (const s of [null, "tarifs", "aide", "connexion", "comptes"]) assert.equal(voxChromeOf(s), "public", `${s}: public chrome`);
   assert.deepEqual(
-    ["agents", "appels", "facturation", "parametres", null, "nouveau"].map(voxShellSectionOf),
-    ["agents", "calls", "billing", "settings", null, null],
-    "segment → destination",
+    [["agents"], ["appels"], ["appels", "abc"], ["facturation"], ["parametres"], [], ["agents", "nouveau"], ["agents", "a%20b"]].map(voxShellCurrentOf),
+    [
+      { section: "agents", agentId: null },
+      { section: "calls", agentId: null },
+      { section: "calls", agentId: null },
+      { section: "billing", agentId: null },
+      { section: "settings", agentId: null },
+      { section: null, agentId: null },
+      { section: "agents", agentId: null },
+      { section: "agents", agentId: "a b" },
+    ],
+    "segments → place",
   );
-  // The drawer: a native <dialog> opened with showModal(), through the shared hook (the modal guard's two rules).
   const shellSrc = code("components/vox/AppShell.tsx");
-  assert.match(shellSrc, /useModalDialog\(open, dialogRef, close\)/, "the drawer calls useModalDialog");
+  assert.match(shellSrc, /useModalDialog\(open, dialogRef, close, closeRef\)/, "the drawer calls useModalDialog");
   assert.match(shellSrc, /\.showModal\(\)/, "the drawer opens with showModal()");
-  assert.match(shellSrc, /useSelectedLayoutSegment\(\)/, "the current destination is the /compte layout's segment");
-  ok("on: one labelled nav, the main is the skip target, one aria-current, agents + state words, account slot, no tabs, drawer via useModalDialog");
+  assert.doesNotMatch(SECTION, /:has\(/, "no :has() hiding of the public header");
+  assert.match(SECTION, /@media \(min-width: 56\.25rem\) \{\n    \.vx-app \{/, "the rail at the kit's one breakpoint");
+  assert.match(decls(SECTION, ".vx-app__rail"), /background:\s*var\(--vx-surface-raised\)/, "a white rail");
+  ok("on: one labelled nav, the main is the skip target, one aria-current, Documentation apart, agents from the same reader, drawer via useModalDialog");
 
-  // ── 3. Mutants ─────────────────────────────────────────────────────────────
-  const base = voxShellProps("fr", voxShellAgents("fr", pageOf(AGENTS())), null);
-  const red = (what: string, html: string, current: string | null, expect: RegExp) => {
-    const p = shellProblems(html, current);
-    assert.ok(p.length > 0, `mutant « ${what} » must be red`);
-    assert.match(p.join("\n"), expect, `mutant « ${what} »: the right problem`);
+  // ── 3a. The account block: the plan line never clips, the e-mail may ────────
+  const plan = (status: string, endsAt: string | null) => voxShellPlanLine("fr", { subscriptionStatus: status, trialEndsAt: endsAt }, NOW);
+  assert.equal(plan("trialing", "2026-12-24T09:00:00.000Z"), "Essai · 9 jours");
+  assert.equal(plan("trialing", "2026-12-15T12:00:00.000Z"), "Essai · 1 jour");
+  assert.equal(voxShellPlanLine("en", { subscriptionStatus: "trialing", trialEndsAt: "2026-12-24T09:00:00.000Z" }, NOW), "Trial · 9 days");
+  assert.equal(plan("trialing", "2026-12-14T00:00:00.000Z"), "Essai terminé");
+  assert.equal(plan("trial_paused", null), "Essai terminé");
+  for (const s of ["active", "expired", "whatever"]) assert.equal(plan(s, null), null, `${s}: no plan line`);
+  assert.equal(await loadVoxShellPlan("fr", { userId: async () => "u", loadAccount: async () => ({ subscriptionStatus: "trialing", trialEndsAt: "2026-12-24T09:00:00.000Z" }), now: () => NOW }), "Essai · 9 jours");
+  assert.equal(await loadVoxShellPlan("fr", { userId: async () => "u", loadAccount: async () => Promise.reject(new Error("db down")), now: () => NOW }), null, "fail-open");
+  assert.equal(await loadVoxShellPlan("fr", { userId: async () => null, loadAccount: async () => null, now: () => NOW }), null, "no session");
+  for (const l of VOX_LOCALES) {
+    for (let d = 1; d <= 30; d++) {
+      const line = voxShellPlanLine(l, { subscriptionStatus: "trialing", trialEndsAt: new Date(NOW.getTime() + d * 86_400_000).toISOString() }, NOW)!;
+      assert.ok(line.length <= 16, `${l}: « ${line} » is a short form`);
+    }
+  }
+  const acct = shellHtml("fr", props("fr"), { section: "agents", agentId: null, icons: false });
+  assert.ok(acct.includes(`<p class="vx-app__email" title="${esc(EMAIL)}" data-account-email="true">${esc(EMAIL)}</p>`), "the e-mail carries its full value in a title");
+  assert.match(acct, /<p class="vx-app__plan" data-account-plan="true">Essai · 9 jours<\/p>/);
+  assert.ok(!clips(decls(SECTION, ".vx-app__plan")), "the plan line wraps (no nowrap, no ellipsis, no hidden overflow)");
+  assert.ok(clips(decls(SECTION, ".vx-app__email")), "presence control: the e-mail rule does ellipsize");
+  ok("(a) plan line short and wrapping; the e-mail ellipsizes with a title");
+
+  // ── 3b. Collapsed rail ─────────────────────────────────────────────────────
+  for (const l of VOX_LOCALES) {
+    const p = props(l);
+    for (const place of [
+      { section: "calls", agentId: null },
+      { section: "agents", agentId: p.agents[0].id },
+    ] as const) {
+      const html = shellHtml(l, p, { ...place, icons: true });
+      const rail = html.slice(html.indexOf('<aside class="vx-app__rail"'), html.indexOf("</aside>"));
+      assert.deepEqual(collapsedProblems(rail), [], `${l}: every icon has a name + a tooltip`);
+      assert.equal(count(rail, /aria-current="page"/g), 1, `${l}: the current marker stays (on the destination itself)`);
+      assert.match(rail, new RegExp(`data-section="${place.section}"><a class="vx-app__item" aria-current="page"`));
+      assert.doesNotMatch(rail, /vx-app__sub|data-agent=/, `${l}: the agents sub-list has no collapsed form`);
+      assert.match(html, /data-rail="icons"/);
+    }
+  }
+  const iconsCss = noComments(RAW_SECTION.slice(RAW_SECTION.indexOf("(b) collapsed")).replace(/^[^*]*\*\//, ""));
+  assert.doesNotMatch(iconsCss, /\[data-rail="icons"\][^{]*(::before|aria-current)/, "no collapsed rule touches the current bar");
+  assert.match(decls(SECTION, '.vx-app__item[aria-current="page"]::before'), /background:\s*var\(--vx-accent\)/, "the bar is a rule of its own");
+  ok("(b) collapsed: names + tooltips, the current bar stays, no agents sub-list");
+
+  // ── 3c. Five agents with long names at 1280 × 720 ──────────────────────────
+  for (const l of VOX_LOCALES) {
+    const fiveProps = props(l, FIVE_LONG());
+    const five = fiveProps.agents;
+    const html = shellHtml(l, fiveProps, { section: "agents", agentId: null, icons: false });
+    const rail = html.slice(html.indexOf('<aside class="vx-app__rail"'), html.indexOf("</aside>"));
+    assert.equal(count(rail, /data-agent="/g), VOX_RAIL_AGENTS_MAX, `${l}: capped at ${VOX_RAIL_AGENTS_MAX} rows`);
+    assert.match(rail, new RegExp(`data-all-agents="true"><a class="vx-app__agent vx-app__agent--all" href="/${l}/compte/agents">`), `${l}: « Tous les agents »`);
+    for (const a of five.slice(0, VOX_RAIL_AGENTS_MAX)) assert.ok(rail.includes(`title="${esc(a.name)}"`), `${l}: the full name in a title`);
+    // The open agent beyond the cap still shows (on the last row).
+    const fifth = shellHtml(l, fiveProps, { section: "agents", agentId: five[4].id, icons: false });
+    assert.match(fifth, new RegExp(`data-agent="${five[4].id}"><a class="vx-app__agent" aria-current="page"`));
+    assert.equal(count(fifth.slice(fifth.indexOf("<aside"), fifth.indexOf("</aside>")), /data-agent="/g), VOX_RAIL_AGENTS_MAX);
+    // « Appels » in sight: the rows above it at 44 px (a name never wraps) + the mark's 68 px + 12 px of margins.
+    const rowsAbove = 1 + VOX_RAIL_AGENTS_MAX + 2; // Mes agents, the agents, Tous les agents, Nouvel agent
+    assert.ok(68 + 44 * rowsAbove + 12 + 44 <= 720, `${l}: « Appels » ends within 720 px`);
+  }
+  assert.deepEqual(voxRailAgentsShown([{ id: "a" }, { id: "b" }], null), { shown: [{ id: "a" }, { id: "b" }], more: false });
+  assert.ok(clips(decls(SECTION, ".vx-app__name")) && /white-space:\s*nowrap/.test(decls(SECTION, ".vx-app__name")), "a name never wraps (one 44 px row)");
+  ok(`(c) 5 long agents: ${VOX_RAIL_AGENTS_MAX} rows + « Tous les agents », one line each, « Appels » in sight at 720 px`);
+
+  // ── 3d. Dots: a shape per state + the word ─────────────────────────────────
+  const shapes = VOX_RAIL_STATES.map((s) => dotShape(SECTION, s));
+  assert.equal(new Set(shapes).size, VOX_RAIL_STATES.length, `every state its own non-colour shape: ${shapes.join(", ")}`);
+  for (const l of VOX_LOCALES) {
+    const t = voxMessages(l).Vox;
+    const fiveProps = props(l, FIVE_LONG());
+    const five = fiveProps.agents;
+    assert.equal(five[4].state, "check", "an unknown server state → « À vérifier »");
+    const html = shellHtml(l, fiveProps, { section: "calls", agentId: null, icons: false });
+    for (const a of five.slice(0, VOX_RAIL_AGENTS_MAX)) {
+      assert.ok(
+        html.includes(`<span class="vx-app__dot" data-state="${a.state}" aria-hidden="true"></span><span class="vx-app__name">${esc(a.name)}</span><span class="vx-sr" data-agent-state="${a.state}">, ${esc(t.account.shell.statePrefix)} ${esc(a.stateLabel)}</span>`),
+        `${l}: ${a.state}: a hidden shape + the word for screen readers`,
+      );
+    }
+  }
+  ok("(d) each dot: its own shape (round / diamond, ring, dashed, dotted, filled / hollow) + the state word");
+
+  // ── 4. Mutants ─────────────────────────────────────────────────────────────
+  const red = (what: string, problems: string[], expect: RegExp) => {
+    assert.ok(problems.length > 0, `mutant « ${what} » must be red`);
+    assert.match(problems.join("\n"), expect, `mutant « ${what} »: the right problem`);
     console.log(`  ✓ mutant red: ${what}`);
   };
-  // A destination listed twice (two « Appels ») → two aria-current.
+  const base = props("fr");
   const twice = { ...base, destinations: [...base.destinations, base.destinations[1]] };
-  red("two aria-current", wrap("fr", h(VoxAppShellView, { ...twice, current: "calls" }, "x")), "calls", /2 aria-current/);
-  const good = wrap("fr", h(VoxAppShellView, { ...base, current: "calls" }, "x"));
-  red("the nav unlabelled", good.replace(/(<nav class="vx-app__nav") aria-label="[^"]+"/, "$1"), "calls", /without aria-label/);
-  red("a second nav (the drawer's list as a nav)", good.replace("</dialog>", '<nav aria-label="x"></nav></dialog>'), "calls", /2 <nav>/);
-  red("the main without the skip target", good.replace('<main id="vx-main"', "<main"), "calls", /#vx-main/);
-  assert.deepEqual(shellProblems(good, "calls"), [], "control: the real shell is green");
+  red("two aria-current", shellProblems(shellHtml("fr", twice, { section: "calls", agentId: null, icons: false }), true), /2 aria-current/);
+  const good = shellHtml("fr", base, { section: "calls", agentId: null, icons: false });
+  assert.deepEqual(shellProblems(good, true), [], "control: the real shell is green");
+  red("the nav unlabelled", shellProblems(good.replace(/(<nav class="vx-app__nav") aria-label="[^"]+"/, "$1"), true), /without aria-label/);
+  red("a second nav", shellProblems(good.replace("</dialog>", '<nav aria-label="x"></nav></dialog>'), true), /2 <nav>/);
+  red("the main without the skip target", shellProblems(good.replace('<main id="vx-main"', "<main"), true), /#vx-main/);
+  red("Documentation current", shellProblems(good.replace(/(data-docs="true"><a) /, '$1 aria-current="page" ').replace(/(data-section="calls"><a class="vx-app__item") aria-current="page"/, "$1"), true), /Documentation/);
+  const collapsed = shellHtml("fr", base, { section: "calls", agentId: null, icons: true });
+  const rail = collapsed.slice(collapsed.indexOf("<aside"), collapsed.indexOf("</aside>"));
+  red("a collapsed icon without its tooltip", collapsedProblems(rail.replace(/ title="[^"]+"/, "")), /tooltip/);
+  red("a collapsed icon without its label", collapsedProblems(rail.replace(/<span class="vx-app__label">[^<]+<\/span>/, "")), /accessible name/);
+  assert.ok(clips(decls(SECTION.replace(".vx-app__plan {\n    margin: 0;", ".vx-app__plan {\n    margin: 0;\n    white-space: nowrap;"), ".vx-app__plan")), "mutant red: a clipping plan line is seen");
+  // unreachable drawn like online with only another colour (round, ringed, filled): colour alone → red.
+  const sameShape = SECTION.replace(/(\.vx-app__dot\[data-state="unreachable"\] \{)[^}]*\}/, "$1 background: var(--vx-danger); box-shadow: var(--vx-ring-mark) var(--vx-on-signal); }");
+  assert.notEqual(sameShape, SECTION);
+  assert.ok(new Set(VOX_RAIL_STATES.map((s) => dotShape(sameShape, s))).size < VOX_RAIL_STATES.length, "mutant red: online and unreachable differing by colour only is seen");
+  assert.ok(voxRailAgentsShown(FIVE_LONG(), null, 10).shown.length === 5, "control: a higher cap shows all five");
+  console.log("  ✓ mutants red: clipping plan line, shared dot shape");
 
   console.log("vox-app-shell: ok");
 }

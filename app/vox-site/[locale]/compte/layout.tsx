@@ -1,11 +1,14 @@
 import { VOX_APP_SHELL } from "@/components/vox/app-shell-switch";
+import { EmailUnverifiedGuard } from "@/components/vox/EmailUnverifiedGuard";
+import { VoxMessagesScope } from "@/components/vox/MessagesScope";
 
 import { voxSignOutAction } from "../auth-actions";
 import { requireVox } from "../guard";
 import { voxSessionEmail } from "../session-source";
-import { voxAccountFrame } from "./account-frame";
+import { voxAccountBody } from "./account-frame";
 import { defaultVoxAccountDeps } from "./account-source";
-import { loadVoxShellAgents, VoxShellAccount, voxShellProps } from "./shell-source";
+import { defaultVoxBillingDeps } from "./billing-source";
+import { loadVoxShellAgents, loadVoxShellPlan, voxShellProps } from "./shell-source";
 
 // The vox customer space (/compte/...), one layout for two jobs:
 //   - J1: the customer space's client messages (components/vox/
@@ -27,13 +30,20 @@ export default async function VoxAccountLayout({
 }) {
   const locale = await requireVox((await params).locale);
   const email = await voxSessionEmail();
-  // The rail's agents: the « Mes agents » reader (loadConnectorsPage), read only with the shell on.
-  const shell = VOX_APP_SHELL
-    ? voxShellProps(
-        locale,
-        await loadVoxShellAgents(locale, await defaultVoxAccountDeps()),
-        <VoxShellAccount locale={locale} email={email} signOutAction={voxSignOutAction.bind(null, locale)} />,
-      )
-    : null;
-  return voxAccountFrame({ locale, email, shell, children });
+  // The rail's reads, only with the shell on: the « Mes agents » reader (loadConnectorsPage) and the
+  // billing page's account row (the plan line).
+  let shell = null;
+  if (VOX_APP_SHELL) {
+    const [agents, plan] = await Promise.all([
+      defaultVoxAccountDeps().then((d) => loadVoxShellAgents(locale, d)),
+      defaultVoxBillingDeps().then((d) => loadVoxShellPlan(locale, d)),
+    ]);
+    shell = { ...voxShellProps(locale, agents, { email, plan }), signOutAction: voxSignOutAction.bind(null, locale) };
+  }
+  return (
+    <VoxMessagesScope locale={locale} scope="account">
+      <EmailUnverifiedGuard site="vox" locale={locale} email={email} />
+      {voxAccountBody(shell, children)}
+    </VoxMessagesScope>
+  );
 }
