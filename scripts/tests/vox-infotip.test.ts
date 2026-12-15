@@ -572,7 +572,7 @@ async function main() {
       assert.ok(help.includes(esc(W.helpQuestion)) && help.includes(`href="${voxHref(l, "start")}"`) && help.includes(esc(W.helpLink)), `${l}: « Besoin d'aide » + the start link under the intro`);
       assert.ok(!wizard.includes("data-sample-agent-slot"), `${l}: no sampleAgent prop → no sample-agent control`);
       const withSlot = wrap(l, h(AgentWizard, { locale: l, numbersOpen: false, allowedPorts: voxHelpFacts.ports, resume: null, supportEmail: null, supportUrl: null, voiceChoice: null, tips, sampleAgent: VOX_SAMPLE_AGENT_LIVE }));
-      assert.ok(withSlot.includes('data-sample-agent-slot="true"') && withSlot.includes(`>${esc(W.sampleAgentUse)}</button>`), `${l}: the live flag → the sample button in Task C's slot`);
+      assert.ok(withSlot.includes('data-sample-agent-slot="true"') && withSlot.includes(`>${esc(VOX_MESSAGES[l].Vox.account.sampleAddress.use)}</button>`), `${l}: the live flag → the sample address row's « Utiliser »`);
       const without = wrap(l, h(AgentWizard, { locale: l, numbersOpen: false, allowedPorts: voxHelpFacts.ports, resume: null, supportEmail: null, supportUrl: null, voiceChoice: null }));
       assert.ok(!without.includes("data-infotip"), `${l}: no tips prop → no « i » (control)`);
 
@@ -693,7 +693,7 @@ async function main() {
       const V = VOX_MESSAGES[l].Vox;
       assert.deepEqual(ui, {
         urlLabel: V.account.wizard.details.url,
-        sampleLabel: V.account.wizard.details.sampleAgentUse,
+        sampleLabel: V.account.sampleAddress.use,
         testLabel: V.account.wizard.test.run,
         micLabel: V.account.voiceStyle.mic.idle,
         okLabel: V.testResult.ok.replace(/\.$/, ""),

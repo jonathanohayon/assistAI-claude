@@ -1,0 +1,27 @@
+# Shared setup of every CI job, after actions/checkout:
+#   1. refuse a provider key / non-local DB URL in the job env (the runner's own node);
+#   2. Node 24 with the npm cache keyed by package-lock.json;
+#   3. `npm ci` from the lockfile with npm 10.9.9 (the build's npm, as the PM's
+#      verify-pr.sh), output through the log wrapper.
+name: ci-setup
+description: Provider-env refusal, Node, npm ci from the lockfile
+inputs:
+  install:
+    description: "run npm ci (false: only the refusal + Node)"
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - name: Refuse provider keys and non-local databases
+      shell: bash
+      run: bash scripts/ci/run-logged.sh refuse-provider-env node scripts/ci/refuse-provider-env.mjs
+    - name: Node 24 (npm cache by lockfile hash)
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: "24"
+        cache: npm
+        cache-dependency-path: package-lock.json
+    - name: npm ci (lockfile, npm 10.9.9)
+      if: inputs.install == 'true'
+      shell: bash
+      run: bash scripts/ci/run-logged.sh npm-ci npx -y npm@10.9.9 ci --no-audit --no-fund

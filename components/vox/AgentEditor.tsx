@@ -55,7 +55,7 @@ import { SecretField } from "./SecretField";
 import { Switch } from "./Switch";
 import { testStateMessage } from "./test-result";
 import { ListenButton } from "./ListenButton";
-import { isSampleAgentUrl } from "./sample-agent";
+import { fillSampleAgent, isSampleAgentUrl } from "./sample-agent";
 import { VoicePicker } from "./VoicePicker";
 import { VoiceDirtyReport } from "./voice-dirty";
 import { voxVoiceCurrent, voxVoiceLabel } from "./voice-label";
@@ -89,6 +89,8 @@ export type AgentEditorProps = {
   docLinks?: readonly { href: string; text: string }[];
   /** CONNECTOR_NUMBERS open for this session (the calls card's no-number line). */
   numbersOpen?: boolean;
+  /** VOX_SAMPLE_AGENT_LIVE (read by the page): « Utiliser l'agent d'exemple » under the editable address field; absent = none. */
+  sampleAgent?: boolean;
 };
 
 /** The anchor of the last-test card (the header's « Lancer le test » points at its « Tester »). */
@@ -138,7 +140,7 @@ function statusKey(s: EditorStatus): string | null {
   return s.kind === "saved" ? "saved" : `refused.${s.refused}`;
 }
 
-export function AgentEditor({ locale, timeZone, agent, write, lastCallText, lastTestText, savedUrl, voiceChoice, voiceStyle, engineInVoiceStyle = false, tips, micTest, docLinks = [], numbersOpen = false }: AgentEditorProps) {
+export function AgentEditor({ locale, timeZone, agent, write, lastCallText, lastTestText, savedUrl, voiceChoice, voiceStyle, engineInVoiceStyle = false, tips, micTest, docLinks = [], numbersOpen = false, sampleAgent = false }: AgentEditorProps) {
   const t = useTranslations("Vox");
   const router = useRouter();
   const toast = useToast();
@@ -170,6 +172,10 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
   const st = statusKey(e.status);
   // Task C: the marker follows the STORED address (the page's savedUrl), never the draft.
   const sample = isSampleAgentUrl(savedUrl);
+  // VP 15/12 (Jonathan): an agent always has an address, so the editor's offer is ALWAYS visible under the
+  // editable field; it replaces the address IN THE FIELD only (the store's setter), Save stays the customer's.
+  // Hidden only when the field already holds the sample (nothing to replace).
+  const offerSample = canWrite && sampleAgent && !isSampleAgentUrl(e.draft.url);
   const replaceSampleUrl = () => {
     const field = document.getElementById(`${ids}-url`);
     if (field instanceof HTMLInputElement) {
@@ -339,6 +345,13 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
                   aria-invalid={e.status?.kind === "refused" && e.status.refused === "unsafe_url" ? true : undefined}
                   onChange={(ev) => e.setUrl(ev.target.value)}
                 />
+                {offerSample ? (
+                  <p className="vx-editor__sample" data-sample-agent-offer>
+                    <Button variant="secondary" size="sm" disabled={e.busy} onClick={() => fillSampleAgent(e.setUrl)} data-sample-agent-use>
+                      {t("account.agent.sampleAgentUse")}
+                    </Button>
+                  </p>
+                ) : null}
               </>
             ) : savedUrl ? (
               <span className="vx-editor__value vx-editor__url" dir="ltr" data-saved-url>

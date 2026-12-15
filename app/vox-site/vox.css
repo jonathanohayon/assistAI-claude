@@ -2563,7 +2563,7 @@
     align-items: center;
     min-height: var(--vx-hit);
   }
-  /* Task C: « Pas encore d'agent ? » + the sample button, under the address field (wizard); the editor's sample marker. */
+  /* The sample address row (« Adresse d'exemple : … Utiliser ») under an empty address field (wizard + editor); the sample marker. */
   .vx-wizard__sample-agent,
   .vx-editor__sample {
     display: flex;
