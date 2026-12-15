@@ -48,8 +48,7 @@ import { runningModelOf, speaksOn } from "@/lib/engine-language-guard";
 import { getEngineLanguages } from "@/lib/engine-languages-storage";
 import { decideInboundEngine, NO_ENGINE_ALERT, type DecideDeps } from "@/lib/engine-override-load";
 import { effectiveRealtimeProvider, type RealtimeProvider } from "@/lib/realtime-provider";
-import { GPT_LIVE, gptLiveSpeaks, isGptLiveStored } from "@/lib/gpt-live";
-import { DEFAULT_GPT_LIVE_MODEL } from "tamara-voice/catalogue";
+import { GPT_LIVE, GPT_LIVE_MODEL, gptLiveSpeaks, isGptLiveStored } from "@/lib/gpt-live";
 import { isDefaultOpenaiModel, servedModelOn, servedOpenaiModel } from "@/lib/openai-latest-model";
 import type { Voice } from "@/lib/voice/contract";
 
@@ -129,7 +128,7 @@ export async function engineLanguageSaveRefusal(
   // #671: GPT-Live is read as OpenAI by the decision below; its own languages are checked here.
   const liveSet = isGptLiveStored(after.realtimeProvider) && !isGptLiveStored(before.realtimeProvider);
   if (isGptLiveStored(after.realtimeProvider) && !gptLiveSpeaks(language) && (liveSet || (languageChanged && isAdmin))) {
-    return { status: 409, body: { error: "engine_language_unsupported", language, engine: GPT_LIVE, model: DEFAULT_GPT_LIVE_MODEL } };
+    return { status: 409, body: { error: "engine_language_unsupported", language, engine: GPT_LIVE, model: GPT_LIVE_MODEL } };
   }
   const engineChanged =
     effectiveRealtimeProvider(before.realtimeProvider) !== effectiveRealtimeProvider(after.realtimeProvider) ||

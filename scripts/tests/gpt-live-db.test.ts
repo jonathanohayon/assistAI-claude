@@ -1,6 +1,8 @@
 // #671 OpenAI GPT-Live against a THROWAWAY Postgres (the mission seed),
 // through the real code:
-//   1. switching an account (C: OpenAI, en) TO GPT-Live via the admin route:
+//   1. switching an account (C: OpenAI, en) TO GPT-Live via the admin route
+//      (after a neutral first save: main fills a NULL voice / persona contract
+//      on any first save, #666):
 //      its inbound payload differs from its OpenAI payload by ONE leaf,
 //      realtimeProvider "openai" → "openai_live"; every stored voice byte is
 //      unchanged; switching BACK leaves the row and the payload byte-identical
@@ -93,8 +95,18 @@ async function main() {
   await db.execute(sql`UPDATE users SET email_verified = true WHERE email LIKE '%@example.test'`);
 
   // ── 1. To GPT-Live and back ────────────────────────────────────────────
+  // Main's write-alongside (#666): the FIRST admin save of any field fills a NULL voice_config /
+  // persona_config from the columns. A neutral save first (OpenAI → OpenAI), so the comparison
+  // below sees only what the switch itself writes.
+  const pristine = await rowOf(C);
+  assert.equal(pristine["realtime_provider"] ?? null, null, "C starts on OpenAI's default");
+  assert.equal((await adm(C, { realtimeProvider: "openai" })).status, 200);
   const rowBefore = await rowOf(C);
-  assert.equal(rowBefore["realtime_provider"] ?? null, null, "C starts on OpenAI's default");
+  assert.deepEqual(
+    leafDiff(pristine, rowBefore).filter(([k]) => !k.startsWith(".voice_config") && !k.startsWith(".persona_config")),
+    [],
+    "the neutral save writes only the documented contract fill",
+  );
   const payloadBefore = await inbound(C);
   const on = await adm(C, { realtimeProvider: "openai_live" });
   assert.equal(on.status, 200, JSON.stringify(on.body));

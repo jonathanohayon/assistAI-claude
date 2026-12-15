@@ -55,16 +55,15 @@ const sw = (state: GptLiveBanner, initialError: string | null = null) =>
   unescape(renderToStaticMarkup(h(GptLiveSwitch, { userId: "u1", state, initialError })));
 {
   const on = sw(ON);
-  assert.match(on, /role="switch"/);
-  assert.match(on, /checked=""/);
+  assert.match(on, /<button[^>]*role="switch"[^>]*>/, "THE switch (components/bricks/Switch.tsx)");
   assert.match(on, /aria-checked="true"/);
+  assert.match(on, /aria-labelledby="gpt-live-label"/, "named by its visible label");
   assert.doesNotMatch(on, /disabled=""/);
   assert.ok(text(on).includes(GPT_LIVE_COPY.switchLabel), "a visible label");
   assert.ok(text(on).includes(`${PRICE} ${GPT_LIVE_COPY.priceSuffix}`), "the price from the server's cost + the suffix");
   assert.ok(text(on).includes(GPT_LIVE_ADMIN_LINE.fr), "the VP line");
   assert.match(on, /id="gpt-live"/, "the anchor the pointer links to");
   const off = sw(OFF);
-  assert.doesNotMatch(off, /checked=""/);
   assert.match(off, /aria-checked="false"/);
   assert.ok(text(off).includes(GPT_LIVE_ADMIN_LINE.fr), "the VP line also when off");
   const he = sw(HEBREW);
@@ -77,7 +76,7 @@ const sw = (state: GptLiveBanner, initialError: string | null = null) =>
   const err = sw(ON, GPT_LIVE_COPY.saveError.engine_language_unsupported);
   assert.match(err, /role="alert"/);
   assert.ok(text(err).includes(GPT_LIVE_COPY.saveError.engine_language_unsupported));
-  assert.match(err, /checked=""/, "a refused save: the state shown stays the server's");
+  assert.match(err, /aria-checked="true"/, "a refused save: the state shown stays the server's");
   ok("switch: on / off / Hebrew (disabled + reason) / on-not-servable can go off / null cost / an error kept near it");
 }
 

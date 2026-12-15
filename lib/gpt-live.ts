@@ -26,9 +26,12 @@
 // Until the worker pins tamara-voice v0.5.0, it reads "openai_live" as
 // unknown → OpenAI: the call runs on OpenAI, never silent.
 
-import { DEFAULT_ENGINE_LANGUAGES } from "tamara-voice/catalogue";
+import { DEFAULT_ENGINE_LANGUAGES, DEFAULT_GPT_LIVE_MODEL } from "tamara-voice/catalogue";
 
 import { GPT_LIVE_CODE_FIGURE, type PerMinuteDisplay } from "@/lib/finance/rates";
+
+/** GPT-Live's model id (the package's constant; the one place the web reads it). */
+export const GPT_LIVE_MODEL: string = DEFAULT_GPT_LIVE_MODEL;
 
 /** The stored / served value. */
 export const GPT_LIVE = "openai_live" as const;

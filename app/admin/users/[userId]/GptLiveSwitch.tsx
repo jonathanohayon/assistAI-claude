@@ -2,7 +2,7 @@
 
 // #671 ADMIN-ONLY: the account's GPT-Live switch, in the engine panel of the
 // tenant banner (EngineOverridePanel). Never imported by a tenant page.
-//   - Its state is the SERVER's (GET /api/admin/users/[id]/engine `gptLive`):
+//   - THE switch (components/bricks/Switch.tsx). Its state is the SERVER's (GET /api/admin/users/[id]/engine `gptLive`):
 //     after a save the panel re-reads it (onSaved); a click never sets it.
 //   - ON = PUT /api/admin/configs/[id] { realtimeProvider: "openai_live" },
 //     OFF = { realtimeProvider: "openai" } (stores NULL, as before). Alone in
@@ -14,6 +14,8 @@
 //     `cost` (the shared formatter), never a typed figure.
 
 import { useEffect, useState, useTransition } from "react";
+
+import { Switch } from "@/components/bricks/Switch";
 
 import type { GptLiveBanner } from "@/app/admin/engine-override/engine-ui";
 import { GPT_LIVE_ADMIN_LINE, GPT_LIVE_ANCHOR, GPT_LIVE_COPY, gptLivePriceLabel } from "@/lib/gpt-live-copy";
@@ -64,6 +66,7 @@ export function GptLiveSwitch({
   const disabled = isPending || (!state.servable && !state.on);
   const price = gptLivePriceLabel(state.cost, "fr");
   const reasonId = `${GPT_LIVE_ANCHOR}-reason`;
+  const labelId = `${GPT_LIVE_ANCHOR}-label`;
   // The reception block's pointer links to #gpt-live: once the switch EXISTS (its state can arrive after the
   // panel mounted), open its panel and bring it into view. Once per mount.
   useEffect(() => {
@@ -85,23 +88,23 @@ export function GptLiveSwitch({
 
   return (
     <div id={GPT_LIVE_ANCHOR} data-gpt-live className="mt-2 rounded-xl bg-white/70 px-3 py-2">
-      <label className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <input
-          type="checkbox"
-          role="switch"
-          aria-checked={state.on}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        {/* THE switch (components/bricks/Switch.tsx), named by the visible label. */}
+        <Switch
+          aria-labelledby={labelId}
           checked={state.on}
           disabled={disabled}
+          busy={isPending}
           aria-describedby={!state.servable && state.reason ? reasonId : undefined}
-          onChange={toggle}
-          data-gpt-live-switch
-          className="h-4 w-4 shrink-0"
+          onCheckedChange={toggle}
         />
-        <span className="min-w-0 font-medium">{GPT_LIVE_COPY.switchLabel}</span>
+        <span id={labelId} data-gpt-live-label className="min-w-0 font-medium">
+          {GPT_LIVE_COPY.switchLabel}
+        </span>
         <span data-gpt-live-price className="min-w-0 text-[#475569]">
           · {price}
         </span>
-      </label>
+      </div>
       {!state.servable && state.reason && (
         <p id={reasonId} data-gpt-live-reason className="mt-1 font-semibold text-[#b45309]">
           {GPT_LIVE_COPY.notServable[state.reason]}
