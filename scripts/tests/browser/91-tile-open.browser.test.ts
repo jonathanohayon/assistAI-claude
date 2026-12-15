@@ -1,4 +1,10 @@
 // A TILE OPENS WITH ITS HEADING UNDER THE HEADER (09/12 "off-heading open").
+//
+// he × 1280 (sections 2 and 3) is the NAMED PASS `rtl-desktop`
+// (scripts/lib/browser-passes.mjs, VP 15/12): the default run skips it with
+// one line per section naming the pass (he 390 stays in the default run);
+// `--pass rtl-desktop` runs it, after the presence controls (section 1 and
+// the normal-motion plant), so the pass proves its own sensors.
 // On /{l}/dashboard/my-agent. The opened panel is identified by ITS OWN id
 // (data-tile-panel="<tile id>", the same id as its tile's data-tile), never
 // by "the first element matching a class" (suite 90 read the #live-test div
@@ -107,8 +113,15 @@ import type { BrowserContext, Locator, Page } from "playwright-core";
 
 import { FailureList } from "./failure-list";
 import { LANDING_CEILING_MS, OLD_ENDING_LATE_MS, OLD_ENDING_STEP_PX, SMOOTH_MS, settleVerdict } from "./settle-verdict";
+import { isRtlDesktop, movedSkipLine, runsDefault, tileOpenComboRuns, tileOpenPresenceRuns, tileOpenWritePresenceAt } from "../../lib/browser-passes.mjs";
 
 const LOCALES: Locale[] = ["fr", "he"];
+/** The combos of this run's passes (scripts/lib/browser-passes.mjs): he 1280 is `rtl-desktop`. */
+const comboRuns = (l: Locale, w: Width) => tileOpenComboRuns(l, w);
+/** The presence controls run with the default run AND with the pass alone (it proves its own sensors). */
+const PRESENCE_RUNS = tileOpenPresenceRuns();
+/** The one-write / leaked-listener presence controls: fr 390 in the default run; he 1280 when the pass runs without it. */
+const writePresenceHere = (l: Locale, w: Width) => tileOpenWritePresenceAt(l, w);
 /** --engine webkit: the presence controls, the hold checks and the cold loads only. */
 const WEBKIT = ENGINE === "webkit";
 const WIDTHS: Width[] = [390, 1280];
@@ -406,7 +419,7 @@ function timing(section: string): void {
 void runSuite(async () => {
   mark = Date.now();
   // ── 0. MAIN FIRST (section 4's cause, on main's own build) ─────────────
-  if (MAIN_BASE) {
+  if (MAIN_BASE && runsDefault()) {
     const t = Date.now();
     const { context, page } = await newSession("fr", 390);
     await context.addInitScript(GRID_SAMPLER);
@@ -420,11 +433,11 @@ void runSuite(async () => {
     gridMs += Date.now() - t;
     timing("tile-open · 0. main: the grid's shift");
   } else {
-    console.log("main: not measured (no --main-base-url): this run does not prove the cause on main");
+    console.log(MAIN_BASE ? "main: not measured (a named pass alone: section 0 belongs to the default run)" : "main: not measured (no --main-base-url): this run does not prove the cause on main");
   }
 
   // ── 1. Presence controls (fr 390) ──────────────────────────────────────
-  {
+  if (PRESENCE_RUNS) {
     const { context, page } = await session("fr", 390, ACCOUNTS["tile-open"][0]);
     await myAgentReady(page, "fr", "presence");
 
@@ -518,6 +531,10 @@ void runSuite(async () => {
   // ── 2. The fix, reduced motion ─────────────────────────────────────────
   for (const [i, l] of LOCALES.entries()) {
     for (const w of WIDTHS) {
+      if (!comboRuns(l, w)) {
+        if (isRtlDesktop(l, w)) console.log(movedSkipLine("rtl-desktop", `tile-open · 2. ${l} ${w} (opens, toggle, trace, in-place, one write, cold loads)`));
+        continue;
+      }
       const { context, page } = await session(l, w, ACCOUNTS["tile-open"][i]);
       await myAgentReady(page, l, `${l} ${w}`);
       await step(page, `${l} ${w} · the page direction`, async () => {
@@ -598,7 +615,7 @@ void runSuite(async () => {
       // ONE WRITE, NOTHING LISTENING: a warm open (reduced motion) makes
       // exactly ONE page scroll write (the reveal), and after it ends none of
       // the reveal's listeners is attached.
-      if (l === "fr" && w === 390) {
+      if (writePresenceHere(l, w)) {
         await named(page, `${l} ${w} · PRESENCE: a planted extra writer after the reveal`, async () => {
           await page.evaluate(() => {
             const plant = (e: Event) => {
@@ -624,7 +641,7 @@ void runSuite(async () => {
       // "hold" that registers like the reveal (one function, capture, all six
       // intent types) and LEAVES its listener attached after a wheel must be
       // counted (> 0), and nothing once it is removed.
-      if (l === "fr" && w === 390) {
+      if (writePresenceHere(l, w)) {
         await named(page, `${l} ${w} · PRESENCE: a planted hold leaving its listener attached`, async () => {
           const t0 = await pageNow(page);
           await page.evaluate(() => {
@@ -688,6 +705,11 @@ void runSuite(async () => {
   //    re-planted (two timed scrollTo writes past 300 ms) → the settle verdict must be RED.
   const MOTION_RUNS: [Locale, Width, boolean][] = WEBKIT ? [] : [["fr", 1280, true], ...LOCALES.flatMap((x) => WIDTHS.map((y): [Locale, Width, boolean] => [x, y, false]))];
   for (const [l, w, plantOld] of MOTION_RUNS) {
+    // The plant (a presence control) runs whenever a sensor it proves runs.
+    if (plantOld ? !PRESENCE_RUNS : !comboRuns(l, w)) {
+      if (!plantOld && isRtlDesktop(l, w)) console.log(movedSkipLine("rtl-desktop", `tile-open · 3. ${l} ${w} normal motion`));
+      continue;
+    }
     const { context, page } = await session(l, w, ACCOUNTS["tile-open"][l === "he" ? 1 : 0], "no-preference");
     await myAgentReady(page, l, `${l} ${w} normal motion${plantOld ? " (old animation planted)" : ""}`);
     if (plantOld) {

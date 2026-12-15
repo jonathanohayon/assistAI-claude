@@ -70,6 +70,14 @@
 //                      (only its own path), its logs in the secret scan
 //                      (scripts/lib/app-shell-app.mjs).
 //   --only <name>      one flow suite (the presence controls always run first)
+//   --pass <list>      the NAMED PASSES (scripts/lib/browser-passes.mjs): a
+//                      comma list of `default`, `save-dock`, `rtl-desktop`, or
+//                      `all` (every named pass). Without it: the default run
+//                      alone, which SKIPS the moved sections with one line each
+//                      naming their pass. `--pass save-dock` runs only the
+//                      suites holding that pass, and in them only its
+//                      sections. `node scripts/browser-passes.mjs <base-sha>`
+//                      prints the passes a change requires before merge.
 //   --engine webkit    run on WebKit instead of Chromium (the default), from
 //                      the cache only (never downloaded); a suite reads
 //                      BROWSER_ENGINE and may run a subset there.
@@ -124,6 +132,7 @@ import { headlessShellStatus, missingBrowserSentence, webkitStatus } from "./lib
 import { secretLeaks } from "./lib/browser-secret-scan.mjs";
 import { FLOWS, flowListProblems, suiteVerdict } from "./lib/browser-verdict.mjs";
 import { discoverBrowserSuites } from "./lib/test-discovery.mjs";
+import { DEFAULT_PASS, PASS_FLAG, PASSES, parsePassList, passFlowSuites, passSuiteEnv } from "./lib/browser-passes.mjs";
 import { NUMBERS_DRY_BANNER, NUMBERS_DRY_FLAG, numbersDrySuiteEnv, numbersDrySuites, withNumbersDry } from "./lib/numbers-dry.mjs";
 import { withProdSwitches } from "./lib/prod-switches.mjs";
 import { APP_SHELL_ENV, APP_SHELL_FLAG, APP_SHELL_PORT_FLAG, SWITCH_FILE, appShellOptionProblem, appShellPlan, loadShellSwitch, makeAppShellCopy, removeAppShellCopy } from "./lib/app-shell-app.mjs";
@@ -153,12 +162,12 @@ const secs = (ms) => `${(ms / 1000).toFixed(1)}s`;
 function usage(msg) {
   if (msg) console.error(msg);
   console.error(
-    "usage: run-browser-suites.mjs [--list] [--only <name>] [--captures <dir>] [--numbers-dry]\n" +
+    "usage: run-browser-suites.mjs [--list] [--only <name>] [--pass default|save-dock|rtl-desktop|all[,…]] [--captures <dir>] [--numbers-dry]\n" +
       "         (--base-url <url> --database-url <url> [--auth-secret-file <path>] [--main-base-url <url>] [--mic-off-base-url <url>] [--voice-try-base-url <url>] [--plan-checkout-base-url <url>] [--app-shell-base-url <url>]) | (--port <web> --pg-port <pg> [--skip-build] [--app-shell --app-shell-port <port>])",
   );
   process.exit(1);
 }
-const opts = { list: false, only: "", baseUrl: "", mainBaseUrl: "", micOffBaseUrl: "", voiceTryBaseUrl: "", planCheckoutBaseUrl: "", appShellBaseUrl: "", appShell: false, appShellPort: 0, databaseUrl: "", authSecretFile: "", port: 0, pgPort: 0, skipBuild: false, captures: "", engine: "chromium", numbersDry: false };
+const opts = { list: false, only: "", baseUrl: "", mainBaseUrl: "", micOffBaseUrl: "", voiceTryBaseUrl: "", planCheckoutBaseUrl: "", appShellBaseUrl: "", appShell: false, appShellPort: 0, databaseUrl: "", authSecretFile: "", port: 0, pgPort: 0, skipBuild: false, captures: "", engine: "chromium", passes: [DEFAULT_PASS], numbersDry: false };
 {
   const a = process.argv.slice(2);
   for (let i = 0; i < a.length; i++) {
@@ -166,6 +175,13 @@ const opts = { list: false, only: "", baseUrl: "", mainBaseUrl: "", micOffBaseUr
     switch (a[i]) {
       case "--list": opts.list = true; break;
       case "--only": opts.only = v(); break;
+      case PASS_FLAG:
+        try {
+          opts.passes = parsePassList(v());
+        } catch (e) {
+          usage(e.message);
+        }
+        break;
       case "--base-url": opts.baseUrl = v(); break;
       case "--main-base-url": opts.mainBaseUrl = v(); break;
       case "--mic-off-base-url": opts.micOffBaseUrl = v(); break;
@@ -201,7 +217,27 @@ const flows = suites.filter((s) => !s.control);
     process.exit(1);
   }
 }
-if (opts.only && !flows.some((s) => s.name === opts.only)) {
+// The flows this run's passes start (all of them with the default pass).
+for (const [n, p] of Object.entries(PASSES)) {
+  for (const suite of p.suites) {
+    if (!flows.some((s) => s.name === suite)) {
+      console.error(`the browser pass ${n} names the suite ${suite}, which is not a flow suite (scripts/lib/browser-passes.mjs)`);
+      process.exit(1);
+    }
+  }
+}
+const passFlows = passFlowSuites(flows, opts.passes);
+const passOnly = !opts.passes.includes(DEFAULT_PASS);
+if (passOnly) {
+  for (const n of opts.passes) console.log(`pass ${n}: suites ${PASSES[n].suites.join(", ")}, their moved sections only (${PASSES[n].sections.join("; ")}; measured ${PASSES[n].measured})`);
+} else {
+  for (const n of Object.keys(PASSES).filter((x) => !opts.passes.includes(x))) console.log(`pass ${n}: not in this run (${PASS_FLAG} ${n}); suites ${PASSES[n].suites.join(", ")} skip its sections with one line each`);
+}
+if (opts.only && !passFlows.some((s) => s.name === opts.only)) {
+  if (flows.some((s) => s.name === opts.only)) {
+    console.error(`--only ${opts.only}: that suite holds none of the passes ${opts.passes.join(", ")}`);
+    process.exit(1);
+  }
   console.error(`unknown browser suite: ${opts.only}\nvalid names:\n${flows.map((s) => `  ${s.name}`).join("\n")}`);
   process.exit(1);
 }
@@ -656,6 +692,8 @@ try {
           // probe reads its ledger there (helpers.ts scanLimiterState).
           BROWSER_DATABASE_URL: databaseUrl,
           BROWSER_REPORT_FILE: report,
+          // The run's passes (scripts/lib/browser-passes.mjs): the suite runs or skips its moved sections.
+          ...passSuiteEnv(opts.passes),
           ...(opts.captures ? { BROWSER_CAPTURES_DIR: opts.captures } : {}),
           // The dry pass only: suite 93 runs its number-list section alone.
           ...numbersDrySuiteEnv(dryPass),
@@ -685,7 +723,7 @@ try {
     }
     return true;
   };
-  const chosen = suites.filter((s) => s.control || !opts.only || s.name === opts.only);
+  const chosen = suites.filter((s) => s.control || (passFlows.includes(s) && (!opts.only || s.name === opts.only)));
   const controlsHeld = await runSuites(chosen, false);
 
   // ── 7. --numbers-dry (opt-in, standalone only): ONE more server start with
@@ -751,6 +789,8 @@ console.log("\nBrowser suites:");
 for (const v of verdicts) console.log(`  ${v}`);
 for (const f of FLOWS.filter((x) => x.deferred)) console.log(`  DEFERRED ${f.name}: ${f.deferred}`);
 if (opts.only) console.log(`  (--only ${opts.only}: the other flows were not selected; this is not a full browser run)`);
+if (passOnly) console.log(`  (${PASS_FLAG} ${opts.passes.join(",")}: the named pass(es) only, NOT the default run; the 300 s ceiling is the default run's « flows » line)`);
+else if (opts.passes.length > 1) console.log(`  (${PASS_FLAG} ${opts.passes.join(",")}: the default run PLUS named pass(es): this « flows » line is not the default run's, the 300 s ceiling is measured without ${PASS_FLAG})`);
 if (opts.numbersDry) console.log(`  (${NUMBERS_DRY_FLAG}: suite 93's number list ran on a second server, ${NUMBERS_DRY_BANNER}, ${secs(numbersDryMs)}, NOT in the flows' time)`);
 const hosts = [...blockedByHost.entries()].sort((a, b) => b[1] - a[1]);
 console.log(
