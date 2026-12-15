@@ -12,7 +12,7 @@
  * import type-only pour éviter tout cycle runtime.
  */
 
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -533,13 +533,16 @@ export function WebsiteScanWizard({
 
         {/* Body */}
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-          <AnimatePresence mode="wait">
+          {/* Each step renders as soon as `step` changes: a keyed fade-IN only, no exit animation to wait
+              for. Safari (WebKit) never completed AnimatePresence mode="wait"'s exit when a fast answer
+              (a 429 / 400 within a few ms) flipped scanning → input, so the input step never mounted and
+              the dialog stayed on « Chargement du site… » (15/12, proven on WebKit). */}
+          <>
             {step === "input" && (
               <motion.div
                 key="input"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
               >
                 <InputStep
                   url={url}
@@ -560,7 +563,6 @@ export function WebsiteScanWizard({
                 key="scanning"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
               >
                 <ScanningStep
                   pages={pages}
@@ -576,7 +578,6 @@ export function WebsiteScanWizard({
                 key="review"
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
               >
                 <ReviewStep
                   draft={draft}
@@ -593,7 +594,7 @@ export function WebsiteScanWizard({
                 />
               </motion.div>
             )}
-          </AnimatePresence>
+          </>
         </div>
 
         {/* Footer */}

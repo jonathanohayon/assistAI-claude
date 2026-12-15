@@ -301,7 +301,8 @@ export default function RateCardForm({ onSaved }: { onSaved?: () => void }) {
                     >
                       Réinitialiser aux défauts
                     </button>
-                    <AnimatePresence mode="wait">
+                    {/* No AnimatePresence mode="wait": WebKit (Safari) can leave the next view unmounted when the exit never completes (the save status: « Grille enregistrée » / « Échec : … »); see website-scan-wizard.tsx (15/12). */}
+                    <>
                       {saveState === "saved" ? (
                         <motion.span
                           key="saved"
@@ -324,7 +325,7 @@ export default function RateCardForm({ onSaved }: { onSaved?: () => void }) {
                           ✕ Échec : {saveError}
                         </motion.span>
                       ) : null}
-                    </AnimatePresence>
+                    </>
                   </div>
                 </>
               )}
