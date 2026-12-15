@@ -7,12 +7,14 @@
 // PAGE's own Tab order only, never for a trap.
 //   (a) the sign-in « already registered » notice (/fr/login?notice=exists,
 //       public: no account), fr × 1280: EVERY run;
-//   (c) + (d) + (e), EVERY run, ONE admin session (ACCOUNTS.admin, shared,
+//   (c) the dashboard's mobile menu (components/dashboard/DashboardSidebar.tsx,
+//       b2), fr × 390, a real CUSTOMER session (ACCOUNTS["modal-trap"],
+//       read-only: the sign-in lands on the dashboard, no extra page load):
+//       EVERY run. Its « Menu » button is part of the inert page while open;
+//   (d) + (e), EVERY run, ONE admin session (ACCOUNTS.admin, shared,
 //       read-only) and ONE page load, fr × 390: the admin's view of
-//       browser-33 (ACCOUNTS["modal-trap"]: empty sheet, nothing saved),
-//       /admin/users/<id>/my-agent?tile=business, holds them all:
-//       (c) the mobile menu (components/dashboard/DashboardSidebar.tsx, b2;
-//           its « Menu » button is part of the inert page while it is open);
+//       browser-33 (empty sheet, nothing saved),
+//       /admin/users/<id>/my-agent?tile=business, holds both:
 //       (d) the Business tile's centre drawer and service modal (b3: each
 //           adds an EMPTY row that Escape drops; nothing is saved);
 //       (e) the layout's persona-reset and company-sheet-clear confirmations
@@ -150,10 +152,38 @@ void runSuite(async () => {
     console.log(`timing: modal-trap · sign-in notice ${secs(t)}`);
   }
 
-  // ── (c) + (d) + (e): ONE admin session, ONE page (fr × 390) ─────────────
-  // /admin/users/<browser-33>/my-agent?tile=business holds all of them: the dashboard's mobile menu
-  // (the admin tenant view renders the same DashboardSidebar), the Business tile's centre drawer and
-  // service modal, and the layout's two admin confirmations. One sign-in, one page load.
+  // ── (c) The dashboard's mobile menu (fr × 390, signed in) ──────────────
+  {
+    const t = Date.now();
+    const { context, page } = await newSession("fr", 390);
+    // The sign-in lands on the dashboard: the menu button is there, no second page load.
+    await signIn(page, "fr", ACCOUNTS["modal-trap"][0]);
+    const toggle = page.locator('button[aria-controls="dashboard-drawer"]');
+    await until("the dashboard's « Menu » button at 390", toggle.waitFor());
+    const opener = await toggle.elementHandle();
+    const dialog = page.locator(`#dashboard-drawer${MODAL}`);
+
+    // Presence: before it opens, the button reads live, no [inert] anywhere, focus outside a modal.
+    assert.equal(await isInert(opener), false, "presence: the « Menu » button must read live without the menu");
+    assert.equal(await inertCount(page), 0, "presence: no [inert] on the dashboard without the menu");
+    assert.equal((await focusState(page)).inside, false, "presence: focus must read outside a modal without the menu");
+    ok("presence: before the menu the dashboard reads live (no [inert]) and focus reads outside a modal");
+
+    await opener.click(); // a pointer press: Safari's path (it does not focus a clicked button)
+    await until("the mobile menu", dialog.waitFor());
+    assert.equal(await toggle.getAttribute("aria-expanded"), "true", "mobile menu: the « Menu » button says expanded while open");
+    // The « Menu » button is the background here: inert under the overlay while the menu is open.
+    await proveModal(page, "dashboard mobile menu", dialog, opener, { title: L.NAV.navLabel, nameBy: "aria-label", firstControl: L.NAV.closeMenu, minControls: 5 });
+    await waitUntil("mobile menu: focus back on the « Menu » button", () => opener.evaluate((el) => el === document.activeElement));
+    assert.equal(await toggle.getAttribute("aria-expanded"), "false", "mobile menu: the « Menu » button says collapsed after close");
+    ok("dashboard mobile menu: focus is back on the « Menu » button that opened it (aria-expanded false)");
+    await context.close();
+    console.log(`timing: modal-trap · (c) dashboard mobile menu ${secs(t)}`);
+  }
+
+  // ── (d) + (e): ONE admin session, ONE page (fr × 390) ───────────────────
+  // /admin/users/<browser-33>/my-agent?tile=business holds both: the Business tile's centre drawer
+  // and service modal, and the layout's two admin confirmations. One sign-in, one page load.
   {
     const t = Date.now();
     const { context, page } = await newSession("fr", 390);
@@ -168,27 +198,6 @@ void runSuite(async () => {
       if (r.method() === "POST" && /\/reset-(persona|company-sheet)/.test(r.url())) resets++;
     });
     await page.goto(`${BASE()}/admin/users/${tenantId}/my-agent?tile=business`);
-    const toggle = page.locator('button[aria-controls="dashboard-drawer"]');
-    await until("the « Menu » button at 390", toggle.waitFor());
-
-    // (c) The mobile menu (b2's DashboardSidebar).
-    {
-      const opener = await toggle.elementHandle();
-      const dialog = page.locator(`#dashboard-drawer${MODAL}`);
-      // Presence: before it opens, the button reads live, no [inert] anywhere, focus outside a modal.
-      assert.equal(await isInert(opener), false, "presence: the « Menu » button must read live without the menu");
-      assert.equal(await inertCount(page), 0, "presence: no [inert] on the page without a modal");
-      assert.equal((await focusState(page)).inside, false, "presence: focus must read outside a modal without the menu");
-      ok("presence: before the menu the page reads live (no [inert]) and focus reads outside a modal");
-      await opener.click(); // a pointer press: Safari's path (it does not focus a clicked button)
-      await until("the mobile menu", dialog.waitFor());
-      assert.equal(await toggle.getAttribute("aria-expanded"), "true", "mobile menu: the « Menu » button says expanded while open");
-      // The « Menu » button is the background here: inert under the overlay while the menu is open.
-      await proveModal(page, "dashboard mobile menu", dialog, opener, { title: L.NAV.navLabel, nameBy: "aria-label", firstControl: L.NAV.closeMenu, minControls: 5 });
-      await waitUntil("mobile menu: focus back on the « Menu » button", () => opener.evaluate((el) => el === document.activeElement));
-      assert.equal(await toggle.getAttribute("aria-expanded"), "false", "mobile menu: the « Menu » button says collapsed after close");
-      ok("dashboard mobile menu: focus is back on the « Menu » button that opened it (aria-expanded false)");
-    }
 
     // (d) The Business tile's centre drawer and service modal (b3).
     await page.getByRole("button", { name: L.KB.fillByHand, exact: true }).first().click();
@@ -220,7 +229,7 @@ void runSuite(async () => {
     assert.equal(resets, 0, "no reset POST: the confirmations were only opened and cancelled");
     ok("admin confirmations: no reset POST sent (opened and cancelled only)");
     await context.close();
-    console.log(`timing: modal-trap · admin page: mobile menu + centre drawer + service modal + 2 confirmations ${secs(t)}`);
+    console.log(`timing: modal-trap · (d)+(e) admin page: centre drawer + service modal + 2 confirmations ${secs(t)}`);
   }
 
   // ── (b) The billing payment dialog (PLAN_CHECKOUT=on app only) ─────────
