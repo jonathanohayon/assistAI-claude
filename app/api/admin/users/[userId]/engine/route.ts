@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { gptLiveState } from "@/lib/gpt-live";
 import { NextResponse } from "next/server";
 
 import { requireAdmin } from "@/lib/api/auth-guards";
@@ -123,7 +124,18 @@ export async function GET(_req: Request, { params }: { params: Promise<{ userId:
       out.push({ entry, product, resolved: null, costPerMinUsd: null, cost: null });
     }
   }
-  return NextResponse.json({ userId, salesOverride: await getClientSalesOverride(userId), products: out });
+  // #671: the account page's GPT-Live switch (admin-only response).
+  const [live] = await db
+    .select({ realtimeProvider: agentConfigs.realtimeProvider, primaryLanguage: agentConfigs.primaryLanguage })
+    .from(agentConfigs)
+    .where(eq(agentConfigs.userId, userId))
+    .limit(1);
+  const gptLive = gptLiveState({
+    stored: live?.realtimeProvider,
+    hasReception: products.some((p) => p === "reception" || p === "reception_multi") && !!live,
+    language: live?.primaryLanguage,
+  });
+  return NextResponse.json({ userId, salesOverride: await getClientSalesOverride(userId), products: out, gptLive });
 }
 
 export async function PUT(req: Request, { params }: { params: Promise<{ userId: string }> }) {

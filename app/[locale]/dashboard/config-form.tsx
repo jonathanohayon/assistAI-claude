@@ -1072,6 +1072,8 @@ export function ConfigForm({
                     asUserId={asUserId ?? null}
                     primaryLanguage={form.primaryLanguage}
                     choice={voiceChoice}
+                    // #671: the voice as last SAVED (admin GPT-Live line: re-read after each save).
+                    savedValue={voiceBase}
                     hasOwnVoiceAgents={hasOwnVoiceAgents}
                     // The receptionist's call honours pace (V9).
                     showPace

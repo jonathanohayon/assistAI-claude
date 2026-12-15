@@ -14,7 +14,7 @@ import {
   type Voice,
   type VoiceEngine,
 } from "@/lib/voice/contract";
-import { effectiveRealtimeProvider } from "@/lib/realtime-provider";
+import { effectiveRealtimeProvider, GPT_LIVE_STORED } from "@/lib/realtime-provider";
 import { effectiveVoiceProfile, type VoiceProfile } from "@/lib/voice-profile";
 import { personalityToRealtime, type AgentPersonality } from "@/lib/voice-tuning";
 
@@ -63,9 +63,14 @@ export interface InboundVoiceColumns {
   noiseReductionLevel: number | null;
 }
 
-/** agent_configs row → voice. NULL provider = "auto" (served as openai, as today). */
+/**
+ * agent_configs row → voice. NULL provider = "auto" (served as openai, as today).
+ * #671: GPT-Live ("openai_live") is not a voice engine: its account reads as
+ * the untouched default ("auto"), so switching to it and back reads the same
+ * voice (lib/gpt-live.ts serves the engine).
+ */
 export function fromInboundColumns(row: InboundVoiceColumns): Voice {
-  const provider = row.realtimeProvider ? effectiveRealtimeProvider(row.realtimeProvider) : null;
+  const provider = row.realtimeProvider && row.realtimeProvider !== GPT_LIVE_STORED ? effectiveRealtimeProvider(row.realtimeProvider) : null;
   return fromProfile(effectiveVoiceProfile(row.voiceProfile), {
     voiceId: row.voice || DEFAULT_VOICE_ID,
     speed: row.speed ?? 1,

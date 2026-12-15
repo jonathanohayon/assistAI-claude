@@ -29,7 +29,8 @@ import type { ClientVoice } from "./voice-client";
 
 import { ADMIN_ENGINE_OPTIONS, engineOptionOf, engineOptionPatch } from "./voice-admin";
 import { anyCostKey, pricesNote, engineCostLabel, measuredDetail, withCostLabel, type AdminLocale, type EngineCost } from "@/lib/admin-engine-cost";
-import { ENGINE_SHORT_NAME, loadReceptionEngineCosts } from "./reception-engine-costs";
+import { ENGINE_SHORT_NAME, loadReceptionEngineCosts, loadReceptionGptLive } from "./reception-engine-costs";
+import { GPT_LIVE_ANCHOR, GPT_LIVE_COPY, gptLivePriceLabel, gptLiveUnderSelect, type GptLiveBanner } from "@/lib/gpt-live-copy";
 import { generateAllSamples, type GenerateProgress, type GenerateResponse } from "./generate-samples";
 import { getSamples, loadSamples, subscribeSamples } from "./voice-samples-store";
 import { ANY_MODEL, DEFAULT_ENGINE_LANGUAGES } from "@/lib/engine-languages";
@@ -52,8 +53,19 @@ export function VoiceAdminFields({
   primaryLanguage,
   asUserId = null,
   engineCosts: givenCosts,
+  gptLive: givenGptLive,
+  savedValue,
   fetchFn,
 }: {
+  /** #671: the voice as last SAVED (VoiceBrick `savedValue`): the GPT-Live state is re-read after each save. */
+  savedValue?: ClientVoice;
+  /**
+   * #671: the viewed account's GPT-Live state (switched on the account page).
+   * Given (tests / captures) → used as is; else fetched HERE for `asUserId`
+   * (admin branch only, ./reception-engine-costs.ts). null / no account →
+   * nothing GPT-Live under the select.
+   */
+  gptLive?: GptLiveBanner | null;
   /** The account an admin is viewing (/admin/users/<id>/…): « Finance » under the select links to its Finance page. */
   asUserId?: string | null;
   /**
@@ -91,8 +103,25 @@ export function VoiceAdminFields({
     };
   }, [givenCosts, fetchFn]);
   const engineCosts = givenCosts ?? fetchedCosts ?? {};
+  const [fetchedLive, setFetchedLive] = useState<GptLiveBanner | null>(null);
+  useEffect(() => {
+    if (givenGptLive !== undefined) return;
+    let live = true;
+    void loadReceptionGptLive(asUserId, fetchFn).then((g) => {
+      if (live) setFetchedLive(g);
+    });
+    return () => {
+      live = false;
+    };
+    // savedValue: a new object after each save → re-read (the save may have left GPT-Live).
+  }, [givenGptLive, asUserId, fetchFn, savedValue]);
+  const gptLive = givenGptLive !== undefined ? givenGptLive : fetchedLive;
   const a = value.advanced;
   const option = engineOptionOf(value);
+  // #671: the SAVED option (the last save, else the one the form opened with); the select differing = leaving GPT-Live on save.
+  const [openedOption] = useState(option);
+  const savedOption = savedValue ? engineOptionOf(savedValue as Voice) : openedOption;
+  const liveLine = gptLiveUnderSelect({ gptLive, asUserId, option, savedOption });
   const costOf = (id: string) => (Object.prototype.hasOwnProperty.call(engineCosts, id) ? { cost: engineCosts[id] } : {});
   const engineOptions = [
     ...ADMIN_ENGINE_OPTIONS.map((o) => ({ id: o.id, label: tE.has(OPTION_KEY[o.id]) ? tE(OPTION_KEY[o.id]) : o.label, ...costOf(o.id) })),
@@ -140,6 +169,15 @@ export function VoiceAdminFields({
                 </span>
               </li>
             ))}
+          {/* #671: GPT-Live's price with the others (the server's cost, the same formatter); not a select option. */}
+          {gptLive && (
+            <li key="openai-live" data-engine-price="openai-live" className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
+              <span className="min-w-0 font-medium">{GPT_LIVE_COPY.name}</span>
+              <span className="min-w-0 text-[#475569]">
+                {gptLivePriceLabel(gptLive.cost, costLocale)}
+              </span>
+            </li>
+          )}
         </ul>
       )}
       {/* #670: the line under the select (engine only, "dès ≈" = audio only, the real cost in Finance), only on a priced response. */}
@@ -155,6 +193,26 @@ export function VoiceAdminFields({
               note.finance
             ))}
           {note.after}
+        </p>
+      )}
+      {/* #671: ONE GPT-Live line, admin only: off → the pointer to the account page's switch; on → the notice;
+          on + the select changed → leaving it on save, said at that moment (polite live region). */}
+      {liveLine && asUserId && (
+        <p data-gpt-live-under-select aria-live="polite" className="-mt-2 text-xs text-[#475569]">
+          {liveLine === "pointer" ? (
+            <>
+              {GPT_LIVE_COPY.pointer}{" "}
+              <Link href={`/admin/users/${encodeURIComponent(asUserId)}#${GPT_LIVE_ANCHOR}`} className="font-semibold text-[#0e7490] underline underline-offset-2">
+                {GPT_LIVE_COPY.pointerLink}
+              </Link>
+            </>
+          ) : liveLine === "leaving" ? (
+            <span data-gpt-live-leaving className="font-semibold text-[#b45309]">
+              {GPT_LIVE_COPY.leaving}
+            </span>
+          ) : (
+            <span data-gpt-live-notice>{GPT_LIVE_COPY.notice}</span>
+          )}
         </p>
       )}
       {/* V8e: an engine change moves the account's voice to its closest equivalent. */}
