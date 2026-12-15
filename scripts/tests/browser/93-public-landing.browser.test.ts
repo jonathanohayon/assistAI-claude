@@ -370,6 +370,9 @@ async function textOverPhotoContrast(page: Page, scratch: Page, selector: string
 }
 
 /** The sample option's words against the room the select gives them (its content box), in the select's own font. */
+/** The try card select's text must fit with this much to spare (font metrics differ across systems). */
+const SELECT_FIT_HEADROOM = 32;
+
 async function selectFit(page: Page): Promise<{ label: string; textW: number; roomW: number; selectW: number; cardInnerW: number }> {
   return page.evaluate(() => {
     const s = document.querySelector<HTMLSelectElement>(".vx-try__choice select")!;
@@ -1027,14 +1030,16 @@ void runSuite(async () => {
       ok(`vox /fr 390: try card borderless, radius ${at390.tryRadius} = --vx-radius-card; feature grid 1 column, photo card ${photo390} px; no animation, 3 bubbles shown`);
       // VP 14/12: the select spans the card and the sample's words fit at 390 (not cut)
       const fit = await selectFit(page);
-      assert.equal(fit.label, "Agent d'exemple : un salon de coiffure", "390: the sample option is the default choice");
+      assert.equal(fit.label, "Exemple : un salon de coiffure", "390: the sample option is the default choice");
       assert.ok(Math.abs(fit.selectW - fit.cardInnerW) <= 1, `390: the select takes the card's full width (${fit.selectW} px vs ${fit.cardInnerW} px)`);
-      assert.ok(fit.textW <= fit.roomW, `390: « ${fit.label} » fits in the select (${fit.textW} px text, ${fit.roomW} px room)`);
-      ok(`vox /fr 390: the select spans the card (${fit.selectW} px) and « ${fit.label} » fits (${fit.textW} px in ${fit.roomW} px)`);
+      // Headroom for font differences (15/12: Linux Chromium measured the old label 303 px in 296 px where
+      // macOS measured 284 px; Linux fonts are closer to Android's): the words fit with SELECT_FIT_HEADROOM px to spare.
+      assert.ok(fit.textW + SELECT_FIT_HEADROOM <= fit.roomW, `390: « ${fit.label} » fits in the select with ${SELECT_FIT_HEADROOM} px to spare (${fit.textW} px text, ${fit.roomW} px room)`);
+      ok(`vox /fr 390: the select spans the card (${fit.selectW} px) and « ${fit.label} » fits with headroom (${fit.textW} + ${SELECT_FIT_HEADROOM} px in ${fit.roomW} px)`);
       await plantRule(page, "planted-select-pad", ".vx-try__choice select{padding-inline-start:120px !important}");
       const cut = await selectFit(page);
       await unplant(page, "planted-select-pad");
-      assert.ok(cut.textW > cut.roomW, `presence: a planted wide padding must cut the words (${cut.textW} px in ${cut.roomW} px)`);
+      assert.ok(cut.textW + SELECT_FIT_HEADROOM > cut.roomW, `presence: a planted wide padding must fail the fit check (${cut.textW} + ${SELECT_FIT_HEADROOM} px in ${cut.roomW} px)`);
       ok(`presence: a planted 120 px padding → the words cut → RED (${cut.textW} px in ${cut.roomW} px)`);
       // VP 14/12 (A): the meeting card's title, WHITE on the ink scrim, >= 4.5:1 against every pixel behind it
       await installSrgb(context, page);
@@ -1597,9 +1602,10 @@ void runSuite(async () => {
     assert.equal(await help.getAttribute("href"), "/fr/aide/demarrer", "« Besoin d'aide » → /fr/aide/demarrer");
     ok("vox wizard 390: « Besoin d'aide pour créer l'adresse ? » → /fr/aide/demarrer");
 
-    // Task C: « Utiliser l'agent d'exemple » fills the address with SAMPLE_AGENT_URL (one click, no load).
-    // Sensor: clear the address in-page (the native setter + an input event, as typing does), click,
-    // read the field. Presence: a planted button that fills ANOTHER field (the name) is RED.
+    // The sample address row (VP 15/12): « Utiliser » fills the address with SAMPLE_AGENT_URL (one click, no load).
+    // Sensor: clear the address in-page (the native setter + an input event, as typing does: the row shows
+    // under the empty field), click, read the field; the row hides once the field has a value.
+    // Presence: a planted button that fills ANOTHER field (the name) is RED.
     {
       const URL_FIELD = 'input[type="url"][id$="-url"]'; // the wizard's address field (the page's only URL input)
       const fillsSampleUrl = async (sel: string) => {
@@ -1612,27 +1618,28 @@ void runSuite(async () => {
         return page.locator(URL_FIELD).inputValue();
       };
       const urlFields = await page.evaluate(() => ({
-        wizards: document.querySelectorAll("[data-wizard]").length,
-        inWizard: document.querySelectorAll('[data-wizard] input[type="url"]').length,
-        anywhere: [...document.querySelectorAll('input[type="url"]')].map((e) => `${e.id}|${e.closest("[data-wizard]") ? "in" : "out"}`),
+        anywhere: [...document.querySelectorAll('input[type="url"]')].map((e) => e.id),
       }));
       assert.equal(await page.locator(URL_FIELD).count(), 1, `vox wizard: one address field (${JSON.stringify(urlFields)})`);
       const real = await fillsSampleUrl("[data-sample-agent-use]");
-      assert.equal(real, SAMPLE_AGENT_URL, `« Utiliser l'agent d'exemple » must fill the address with SAMPLE_AGENT_URL, got « ${real} »`);
-      ok("vox wizard 390: « Utiliser l'agent d'exemple » fills the address with SAMPLE_AGENT_URL");
-      await page.evaluate((u) => {
-        const slot = document.querySelector("[data-sample-agent-slot]")!;
+      assert.equal(real, SAMPLE_AGENT_URL, `« Utiliser » (the sample address row) must fill the address with SAMPLE_AGENT_URL, got « ${real} »`);
+      assert.equal(await page.locator("[data-sample-agent-slot]").count(), 0, "the field has a value → the sample address row hides");
+      ok("vox wizard 390: « Utiliser » fills the address with SAMPLE_AGENT_URL; the row hides");
+      await page.evaluate(({ u, urlField }) => {
+        // The row is gone (the field holds the sample): plant beside the address field, in its row.
+        // The same selectors as the sensor (the wizard has no [data-wizard] wrapper).
+        const slot = document.querySelector(urlField)!.parentElement!;
         const b = document.createElement("button");
         b.type = "button";
         b.textContent = "planted";
         b.setAttribute("data-sample-agent-use", "planted-other-field");
         b.addEventListener("click", () => {
-          const name = document.querySelector<HTMLInputElement>('[data-wizard] input:not([type="url"])')!;
+          const name = document.querySelector<HTMLInputElement>('input[id$="-name"]')!;
           Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, u);
           name.dispatchEvent(new Event("input", { bubbles: true }));
         });
         slot.appendChild(b);
-      }, SAMPLE_AGENT_URL);
+      }, { u: SAMPLE_AGENT_URL, urlField: URL_FIELD });
       const planted = await fillsSampleUrl('[data-sample-agent-use="planted-other-field"]');
       assert.notEqual(planted, SAMPLE_AGENT_URL, "presence: a planted button filling another field must FAIL the sensor");
       ok(`presence: a planted button that fills another field → RED (address « ${planted} »)`);
@@ -2263,7 +2270,7 @@ void runSuite(async () => {
         await signInVox(page, l, ACCOUNTS.vox[0], VOX);
         await networkQuiet(page, `vox ${l} ${w} « Mes agents »`, 500, 20_000);
         await load(page, `${VOX}/${l}/compte/agents/nouveau`, `vox wizard ${l} ${w}`);
-        // Task C: the wizard's « Pas encore d'agent ? Utiliser l'agent d'exemple » row, in view, no note open.
+        // The wizard's sample address row (« Adresse d'exemple : … Utiliser », empty field), in view, no note open.
         await page.evaluate(() => document.querySelector("[data-sample-agent-slot]")?.scrollIntoView({ block: "center", behavior: "instant" }));
         assert.equal(await page.locator("[data-sample-agent-use]").count(), 1, `captures ${l} ${w}: the wizard's sample-agent button`);
         await captureForReview(page, `vp${w}-${l}-vox-wizard-sample-button`);
@@ -2298,8 +2305,14 @@ void runSuite(async () => {
         await captureForReview(ed.page, `vp${w}-${l}-vox-editor-sample-marker`);
         await focusByKeyboard(ed.page, ed.page.getByRole("button", { name: /^(Générer un secret|Generate a secret)$/ }).first(), `vox editor ${l} ${w}: « Générer un secret »`);
         await captureForReview(ed.page, `vp${w}-${l}-vox-focus-secondary-pill`);
-        await ed.context.close();
+        // B (Jonathan 15/12): an agent with the customer's OWN address still offers « Utiliser l'agent d'exemple »
+        // under the field, always visible (it fills the field only; nothing saved until Save).
         setSeededAgentUrl("https://agent.example.com/vox");
+        await load(ed.page, `${VOX}${firstAgent}`, `vox editor ${l} ${w} (own address)`);
+        await ed.page.evaluate(() => document.querySelector("[data-sample-agent-offer]")?.scrollIntoView({ block: "center", behavior: "instant" }));
+        assert.equal(await ed.page.locator("[data-sample-agent-offer] [data-sample-agent-use]").count(), 1, `captures ${l} ${w}: the editor with its own address offers the sample agent`);
+        await captureForReview(ed.page, `vp${w}-${l}-vox-editor-own-address-sample-action`);
+        await ed.context.close();
       }
     ok("captures: task A's review set (wizard note open, editor, /aide/demarrer) + the focus ring on the primary and secondary pills × fr + en × 390 + 1280");
     timing("task A review captures");

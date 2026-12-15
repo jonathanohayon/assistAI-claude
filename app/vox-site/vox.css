@@ -2563,7 +2563,7 @@
     align-items: center;
     min-height: var(--vx-hit);
   }
-  /* Task C: « Pas encore d'agent ? » + the sample button, under the address field (wizard); the editor's sample marker. */
+  /* The sample address row (« Adresse d'exemple : … Utiliser ») under an empty address field (wizard + editor); the sample marker. */
   .vx-wizard__sample-agent,
   .vx-editor__sample {
     display: flex;
@@ -4069,7 +4069,7 @@
   }
   /* under the 900 px breakpoint (VP 14/12): the select spans the card's full
      width with a smaller inline padding (card and field), so the sample
-     option's words « Agent d'exemple : un salon de coiffure » are never cut
+     option's words « Exemple : un salon de coiffure » are never cut
      at 390 (the kit's own breakpoint: the 28rem query is the account menu's) */
   @media (max-width: 56.249rem) {
     .vx-try {
