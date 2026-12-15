@@ -852,7 +852,8 @@
         "calls": "Calls",
         "settings": "Settings",
         "billing": "Billing",
-        "docs": "Documentation"
+        "docs": "Documentation",
+        "menu": "Menu"
       },
       "agents": {
         "h1": "My agents",

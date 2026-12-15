@@ -5,8 +5,11 @@
 // a soft shadow, bold; shape + weight, never colour alone). Copy: Vox.account.nav (no figure in it).
 // After the sections, « Documentation » → /aide (a link out, styled as a
 // non-current row, never aria-current).
+// #725: with VOX_APP_SHELL on, the app shell's rail holds these destinations:
+// no tabs (off: exactly as before).
 import Link from "next/link";
 
+import { VOX_APP_SHELL } from "./app-shell-switch";
 import { voxT } from "./i18n";
 import type { VoxLocale } from "./locales";
 import { voxHref } from "./routes";
@@ -14,7 +17,9 @@ import { voxHref } from "./routes";
 export const ACCOUNT_SECTIONS = ["agents", "calls", "billing", "settings"] as const;
 export type AccountSection = (typeof ACCOUNT_SECTIONS)[number];
 
-export function AccountNav({ locale, current }: { locale: VoxLocale; current: AccountSection }) {
+/** `shell`: whether the app shell is on (default: the code switch); tests pass both values. */
+export function AccountNav({ locale, current, shell = VOX_APP_SHELL }: { locale: VoxLocale; current: AccountSection; shell?: boolean }) {
+  if (shell) return null;
   const t = voxT(locale);
   return (
     <nav className="vx-wrap vx-accnav" aria-label={t("account.nav.label")}>
