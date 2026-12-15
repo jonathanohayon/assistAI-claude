@@ -86,7 +86,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { removeBuildDir } from "./lib/browser-build-dir.mjs";
-import { appOrigin, nextStartArgs, usesLocalHttps } from "./lib/browser-origin.mjs";
+import { appOrigin, nextStartArgs, usesLocalHttps, INTERNAL_HOST } from "./lib/browser-origin.mjs";
 import { freePort, generateLocalCert, httpsStatus, startTlsFront } from "./lib/browser-tls.mjs";
 import { acquireBrowserLock, pidAlive, releaseBrowserLock } from "./lib/browser-lock.mjs";
 import { headlessShellStatus, missingBrowserSentence, webkitStatus } from "./lib/browser-presence.mjs";
@@ -371,7 +371,7 @@ async function startServer(base, { env }) {
   const out = openSync(path.join(RUN_DIR, "server.log"), "a");
   state.server = spawn("node", [next, ...nextStartArgs(opts.engine, opts.port, httpsRun.internalPort)], { cwd: ROOT, detached: true, stdio: ["ignore", out, out], env });
   // WebKit: next start answers on its internal port; the TLS front serves `base`.
-  const direct = httpsRun.tls ? `http://127.0.0.1:${httpsRun.internalPort}` : base;
+  const direct = httpsRun.tls ? `http://${INTERNAL_HOST}:${httpsRun.internalPort}` : base;
   console.log(`server: next start on ${direct} (PID ${state.server.pid})`);
   let exited = null;
   state.server.once("exit", (code) => (exited = code ?? "signal"));
@@ -380,7 +380,7 @@ async function startServer(base, { env }) {
     return serverAnswers(direct);
   }, { timeoutMs: 120_000 });
   if (httpsRun.tls) {
-    state.front ??= await startTlsFront({ port: opts.port, key: httpsRun.tls.key, cert: httpsRun.tls.cert, targetPort: httpsRun.internalPort });
+    state.front ??= await startTlsFront({ port: opts.port, key: httpsRun.tls.key, cert: httpsRun.tls.cert, targetPort: httpsRun.internalPort, targetHost: INTERNAL_HOST });
     // Through the front, TLS VERIFIED against the run's own cert (nothing switched off here).
     await until(`the TLS front to answer 200 on ${base}/fr/login`, async () => (await httpsStatus({ port: opts.port, path: "/fr/login", ca: httpsRun.tls.cert })) === 200, { timeoutMs: 30_000 });
     console.log(`server: TLS front on ${base} → next start on ${direct} (per-run self-signed cert, not printed)`);
