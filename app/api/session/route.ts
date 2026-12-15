@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { auth } from "@/auth";
-import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { safeErrorResponse } from "@/lib/api/safe-error";
 import { loadEmailVerified } from "@/lib/api/verified-lookup";
 import { loadDemoAgent } from "@/lib/demo-agent";
@@ -11,8 +10,6 @@ import {
   DEMO_SESSION_GLOBAL,
   DEMO_SESSION_PER_IP,
   DEMO_SESSION_WINDOW_MS,
-  SMOKE_DRY_RUN_HEADER,
-  demoDryRunResponse,
   demoSessionResponse,
   demoSessionVoice,
 } from "@/lib/demo-session";
@@ -20,6 +17,7 @@ import { clamp } from "@/lib/numbers";
 import { envOrDefaultOpenaiModel, isDefaultOpenaiModel, servedOpenaiModelOr } from "@/lib/openai-latest-model";
 import { clientIp } from "@/lib/rate-limit";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
+import { isSessionDryRun, sessionDryRun } from "@/lib/session-dry-run";
 import {
   PROVIDERS,
   REALTIME_INSTRUCTIONS,
@@ -70,27 +68,19 @@ const RATE_LIMITED = {
 } as const;
 
 export async function POST(req: NextRequest) {
+  // Post-deploy smoke (scripts/smoke/landing-demo.mjs): ?dry=1 answers the
+  // demo's model only, under its own limit, before the body or the session
+  // is read. It returns here: no dry request ever reaches the mint below
+  // (lib/session-dry-run.ts).
+  if (isSessionDryRun(req.url)) {
+    return sessionDryRun(req.headers, {
+      consumeRateLimit,
+      demoModel: async () => sessionModel(true, (await loadDemoAgent())?.model, undefined),
+    });
+  }
+
   // body optionnel : tous les champs ont des défauts (model, voice, etc.).
   const body = (await req.json().catch(() => ({}))) as SessionBody;
-
-  // Post-deploy smoke (scripts/smoke/landing-demo.mjs): the demo's model and
-  // SDP URL, resolved as below, without calling the provider (lib/demo-session.ts
-  // SMOKE_DRY_RUN_HEADER). Internal secret only; it never falls through to a mint.
-  if (req.headers.has(SMOKE_DRY_RUN_HEADER)) {
-    const gate = requireInternalSecret(req);
-    if (!gate.ok) return gate.response;
-    const demo = await loadDemoAgent();
-    const model = sessionModel(true, demo?.model, undefined);
-    const provider = providerFor(model);
-    return NextResponse.json(
-      demoDryRunResponse({
-        webrtcUrl: webrtcUrl(provider),
-        model,
-        transport: transportFor(model),
-        apiKeyConfigured: Boolean(configFor(model).apiKey),
-      }),
-    );
-  }
 
   // Anonymous = landing demo. It gets the demo agent built server-side
   // (instructions and model), never what the body asks for: otherwise this

@@ -86,45 +86,8 @@ export function demoSessionResponse(
   return {
     value: minted.value,
     expires_at: typeof minted.expires_at === "number" ? minted.expires_at : null,
-    webrtc_url: demoWebrtcUrl(opts.webrtcUrl, opts.model),
+    webrtc_url: `${opts.webrtcUrl}?model=${encodeURIComponent(opts.model)}`,
     transport: opts.transport,
     tools: demoToolRoutes(opts.lang),
-  };
-}
-
-/** The SDP URL the demo browser POSTs to: the provider's URL, the model in the query. */
-export function demoWebrtcUrl(webrtcUrl: string, model: string): string {
-  return `${webrtcUrl}?model=${encodeURIComponent(model)}`;
-}
-
-/**
- * The post-deploy smoke's dry run (scripts/smoke/landing-demo.mjs): a POST
- * /api/session carrying this header AND a valid x-internal-secret answers
- * with the demo's model and SDP URL, resolved exactly as a real demo session,
- * and never calls the provider: no client secret is minted, the demo limiter
- * is not spent. A wrong or missing secret is refused (401), never served a
- * real session.
- */
-export const SMOKE_DRY_RUN_HEADER = "x-smoke-dry-run";
-
-export interface DemoDryRunResponse {
-  dry_run: true;
-  webrtc_url: string;
-  transport: Transport;
-  /** Whether the provider key the real session would use is set (never the key). */
-  api_key_configured: boolean;
-}
-
-export function demoDryRunResponse(opts: {
-  webrtcUrl: string;
-  model: string;
-  transport: Transport;
-  apiKeyConfigured: boolean;
-}): DemoDryRunResponse {
-  return {
-    dry_run: true,
-    webrtc_url: demoWebrtcUrl(opts.webrtcUrl, opts.model),
-    transport: opts.transport,
-    api_key_configured: opts.apiKeyConfigured,
   };
 }

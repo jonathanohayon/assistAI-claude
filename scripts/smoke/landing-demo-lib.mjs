@@ -4,8 +4,8 @@
 
 /** The marker the demo button carries in the served HTML (components/VoiceAgent.tsx). */
 export const DEMO_BUTTON_MARKER = "data-voice-demo-button";
-/** The dry-run header (lib/demo-session.ts SMOKE_DRY_RUN_HEADER). */
-export const DRY_RUN_HEADER = "x-smoke-dry-run";
+/** The session probe: POST /api/session?dry=1 (lib/session-dry-run.ts), never a mint. */
+export const DRY_RUN_PATH = "/api/session?dry=1";
 export const DEFAULT_TIMEOUT_MS = 15_000;
 
 const SECRET_KEY = /secret|token|key|value|password|authorization|bearer/i;
@@ -21,7 +21,7 @@ export function redact(value) {
   if (value && typeof value === "object") {
     const out = {};
     for (const [k, v] of Object.entries(value)) {
-      out[k] = SECRET_KEY.test(k) && k !== "api_key_configured" ? "[redacted]" : redact(v);
+      out[k] = SECRET_KEY.test(k) ? "[redacted]" : redact(v);
     }
     return out;
   }
@@ -41,59 +41,53 @@ export function checkLanding(status, html) {
   return null;
 }
 
-/** The `model` query parameter of a WebRTC URL, or null. */
-export function modelFromWebrtcUrl(url) {
-  if (typeof url !== "string") return null;
-  try {
-    return new URL(url).searchParams.get("model");
-  } catch {
-    return null;
-  }
-}
+/**
+ * The shape of a model id the real path can put in its WebRTC URL
+ * (`?model=<id>`): a provider id such as gpt-realtime-2 or
+ * gpt-4o-realtime-preview-2024-12-17. No space, no query or URL characters.
+ */
+export const MODEL_SHAPE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
 
 /**
- * Session check on the dry-run answer: 200, a dry run (no minted key), the
- * provider key configured, the expected model in the WebRTC URL. null = pass.
- * Never returns any value from the body except the model id.
+ * Session check on the dry answer: 200 and exactly { ok: true, model } with a
+ * model of the real path's shape. null = pass. A failure never quotes the
+ * body; only a model that passed the shape check is ever printed.
  */
-export function checkSession(status, body, expectedModel) {
-  if (status !== 200) return `POST /api/session answered ${status}`;
-  if (!body || typeof body !== "object") return "answer is not JSON";
+export function checkSession(status, body) {
+  if (status !== 200) return `POST ${DRY_RUN_PATH} answered ${status}`;
+  if (!body || typeof body !== "object" || Array.isArray(body)) return "answer is not a JSON object";
   if ("value" in body || "client_secret" in body) {
-    return "answer carries a client secret: not a dry run (a deploy without the dry-run mode minted a key)";
+    return "answer carries a client secret: not the dry path (a deploy without ?dry=1 minted a key)";
   }
-  if (body.dry_run !== true) return "answer is not a dry run";
-  if (body.api_key_configured !== true) return "provider API key not configured on the server";
-  const model = modelFromWebrtcUrl(body.webrtc_url);
-  if (model === null) return "no model in webrtc_url";
-  if (model !== expectedModel) return `model ${model} in webrtc_url, expected ${expectedModel}`;
+  const keys = Object.keys(body).sort().join(",");
+  if (keys !== "model,ok") return `answer keys are not exactly ok,model (${Object.keys(body).length} keys)`;
+  if (body.ok !== true) return "answer ok is not true";
+  if (typeof body.model !== "string" || body.model === "") return "answer model is empty";
+  if (!MODEL_SHAPE.test(body.model)) return "answer model is not a model id";
   return null;
 }
 
 /** Reads the command line. Throws a usage message on a missing argument. */
-export function parseArgs(argv, env) {
-  const args = { base: null, model: null, timeoutMs: DEFAULT_TIMEOUT_MS };
+export function parseArgs(argv) {
+  const args = { base: null, timeoutMs: DEFAULT_TIMEOUT_MS };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === "--model") args.model = argv[++i] ?? null;
-    else if (a === "--timeout-ms") args.timeoutMs = Number(argv[++i]);
+    if (a === "--timeout-ms") args.timeoutMs = Number(argv[++i]);
     else if (!a.startsWith("--") && args.base === null) args.base = a;
     else throw new Error(`unknown argument ${a}`);
   }
   if (!args.base) throw new Error("missing BASE URL (first argument)");
   if (!/^https?:\/\//.test(args.base)) throw new Error("BASE URL must start with http:// or https://");
-  if (!args.model) throw new Error("missing --model <expected demo model id>");
   if (!Number.isFinite(args.timeoutMs) || args.timeoutMs <= 0) throw new Error("--timeout-ms must be a positive number");
-  if (!env.INTERNAL_SECRET) throw new Error("INTERNAL_SECRET not set in the environment");
   args.base = args.base.replace(/\/+$/, "");
   return args;
 }
 
-/**
- * Runs both checks and returns { lines, ok }. `fetchImpl` is injected so the
- * units drive it; the secret only ever goes into the request header.
- */
-export async function runSmoke({ base, model, timeoutMs, secret, fetchImpl = fetch }) {
+const failed = (e, timeoutMs) =>
+  `request failed: ${e?.name === "TimeoutError" ? `timeout after ${timeoutMs} ms` : e?.message}`;
+
+/** Runs both checks and returns { lines, ok }. `fetchImpl` is injected so the units drive it. */
+export async function runSmoke({ base, timeoutMs, fetchImpl = fetch }) {
   const lines = [];
   let ok = true;
   const record = (check, why, passDetail) => {
@@ -106,20 +100,21 @@ export async function runSmoke({ base, model, timeoutMs, secret, fetchImpl = fet
     const html = await r.text();
     record("landing", checkLanding(r.status, html), `${DEMO_BUTTON_MARKER} present`);
   } catch (e) {
-    record("landing", `request failed: ${e?.name === "TimeoutError" ? `timeout after ${timeoutMs} ms` : e?.message}`);
+    record("landing", failed(e, timeoutMs));
   }
 
   try {
-    const r = await fetchImpl(`${base}/api/session`, {
+    const r = await fetchImpl(`${base}${DRY_RUN_PATH}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-internal-secret": secret, [DRY_RUN_HEADER]: "1" },
-      body: JSON.stringify({ demo: true }),
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
       signal: AbortSignal.timeout(timeoutMs),
     });
     const body = await r.json().catch(() => null);
-    record("session", checkSession(r.status, body, model), `model ${model} (dry run, no key minted)`);
+    const why = checkSession(r.status, body);
+    record("session", why, why ? undefined : `model ${body.model} (dry, no key minted)`);
   } catch (e) {
-    record("session", `request failed: ${e?.name === "TimeoutError" ? `timeout after ${timeoutMs} ms` : e?.message}`);
+    record("session", failed(e, timeoutMs));
   }
 
   return { lines, ok };
