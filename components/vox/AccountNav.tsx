@@ -16,7 +16,7 @@ import { voxHref } from "./routes";
 export const ACCOUNT_SECTIONS = ["agents", "calls", "billing", "settings"] as const;
 export type AccountSection = (typeof ACCOUNT_SECTIONS)[number];
 
-/** `shell`: whether the app shell is on (the server reads env VOX_APP_SHELL and passes it; default off = today's tabs). */
+/** `shell`: whether the app shell is on (the server reads VOX_APP_SHELL_SERVED and passes it; default off = today's tabs). */
 export function AccountNav({ locale, current, shell = false }: { locale: VoxLocale; current: AccountSection; shell?: boolean }) {
   if (shell) return null;
   const t = voxT(locale);

@@ -22,7 +22,7 @@ import { Panel, PanelRow } from "@/components/vox/Panel";
 import { formatVoxMoney } from "@/components/vox/pricing";
 import { voxHref } from "@/components/vox/routes";
 import { voxAccountHeadLabel } from "@/components/vox/app-shell-switch";
-import { voxAppShellEnabled } from "@/lib/vox-app-shell-switch";
+import { VOX_APP_SHELL_SERVED } from "@/lib/vox-app-shell-switch";
 import { PageHead } from "@/components/vox/Section";
 import { SpecTable } from "@/components/vox/SpecTable";
 import { voxTrialReused } from "@/components/vox/trial-reused";
@@ -318,7 +318,7 @@ function ReusedOfferPanel({ data, locale, t }: { data: VoxBillingData; locale: V
 }
 
 /** `shell`: the app shell switch (default: the code switch; the route passes nothing). */
-export async function renderBillingPage(locale: string, deps: VoxBillingDeps, shell: boolean = voxAppShellEnabled()) {
+export async function renderBillingPage(locale: string, deps: VoxBillingDeps, shell: boolean = VOX_APP_SHELL_SERVED) {
   const l = await requireVox(locale);
   const t = voxT(l);
   const data = await loadVoxBilling(l, deps);

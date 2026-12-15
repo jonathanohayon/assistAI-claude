@@ -3,7 +3,7 @@
 // #725: the signed-in area's left-rail app shell (the look of the approved
 // sketch, sketch/vox-left-rail 44cc5a37). Mounted by
 // app/vox-site/[locale]/compte/layout.tsx only, and only with VOX_APP_SHELL on
-// (env, read on the server: lib/vox-app-shell-switch.ts); the public vox pages keep their header.
+// (VOX_APP_SHELL_SERVED, read on the server: lib/vox-app-shell-switch.ts); the public vox pages keep their header.
 //   - wide (the kit's ONE breakpoint, 56.25rem / 900 px): a white sticky rail =
 //     the mark, ONE <nav> landmark (aria-label) with the destinations
 //     (aria-current="page" on the current one: an ultramarine bar + bold, never
@@ -96,16 +96,20 @@ export function voxRevealRow(list: HTMLElement | null) {
   if (top < list.scrollTop || bottom > list.scrollTop + list.clientHeight) list.scrollTop = Math.max(0, top - (list.clientHeight - row.offsetHeight) / 2);
 }
 
-/** The /compte child segments (useSelectedLayoutSegments in the /compte layout) → the destination and the open agent. */
-export function voxShellCurrentOf(segments: readonly string[]): { section: AccountSection | null; agentId: string | null } {
+/**
+ * The /compte child segments (useSelectedLayoutSegments in the /compte layout) → the destination, the
+ * open agent, and whether the page is the wizard (/compte/agents/nouveau: « Nouvel agent » is current).
+ */
+export function voxShellCurrentOf(segments: readonly string[]): { section: AccountSection | null; agentId: string | null; newAgent: boolean } {
   const [first, second] = segments;
   let section: AccountSection | null = null;
   for (const s of ["agents", "calls", "billing", "settings"] as const) {
     if (VOX_PATHS[s].split("/").pop() === first) section = s;
   }
-  const newAgent = VOX_PATHS.newAgent.split("/").pop();
-  const agentId = section === "agents" && second && second !== newAgent ? decodeURIComponent(second) : null;
-  return { section, agentId };
+  const wizard = VOX_PATHS.newAgent.split("/").pop();
+  const newAgent = section === "agents" && second === wizard;
+  const agentId = section === "agents" && second && !newAgent ? decodeURIComponent(second) : null;
+  return { section, agentId, newAgent };
 }
 
 // ── Icons (20 px, currentColor, decorative: the label names the control) ────
@@ -151,12 +155,15 @@ export function VoxRailBody({
   p,
   section,
   agentId,
+  newAgent = false,
   icons,
   onNavigate,
 }: {
   p: Omit<VoxAppShellProps, "children">;
   section: AccountSection | null;
   agentId: string | null;
+  /** The wizard is open: « Nouvel agent » carries the current mark (« Mes agents » neither). */
+  newAgent?: boolean;
   icons: boolean;
   onNavigate?: () => void;
 }) {
@@ -169,7 +176,8 @@ export function VoxRailBody({
         <ul className="vx-app__list">
           {p.destinations.map((d) => {
             // Collapsed, the agent rows are not rendered: the destination itself keeps the current marker.
-            const here = d.section === section && (!agentId || icons);
+            // Expanded, an open agent's row or « Nouvel agent » (the wizard) holds the mark instead.
+            const here = d.section === section && (!(agentId || newAgent) || icons);
             const ancestor = d.section === section && !!agentId && !icons;
             return (
               <li key={d.section + d.href} data-section={d.section}>
@@ -203,7 +211,7 @@ export function VoxRailBody({
                         ))}
                       </ul>
                     ) : null}
-                    <Link href={p.newAgentHref} className="vx-app__agent vx-app__agent--new" data-new-agent onClick={onNavigate}>
+                    <Link href={p.newAgentHref} className="vx-app__agent vx-app__agent--new" aria-current={newAgent ? "page" : undefined} data-new-agent onClick={onNavigate}>
                       <Icon name="plus" />
                       <span className="vx-app__name">{labels.newAgent}</span>
                     </Link>
@@ -255,11 +263,12 @@ export function VoxRailBody({
 export function VoxAppShellView({
   section,
   agentId,
+  newAgent = false,
   icons,
   onToggle,
   children,
   ...p
-}: VoxAppShellProps & { section: AccountSection | null; agentId: string | null; icons: boolean; onToggle?: () => void }) {
+}: VoxAppShellProps & { section: AccountSection | null; agentId: string | null; newAgent?: boolean; icons: boolean; onToggle?: () => void }) {
   const { labels } = p;
   const railId = useId();
   const drawerTitle = useId();
@@ -313,7 +322,7 @@ export function VoxAppShellView({
             <span className="vx-app__label">{icons ? labels.expand : labels.collapse}</span>
           </button>
         </div>
-        <VoxRailBody p={p} section={section} agentId={agentId} icons={icons} />
+        <VoxRailBody p={p} section={section} agentId={agentId} newAgent={newAgent} icons={icons} />
       </aside>
       <dialog ref={dialogRef} className="vx-app__drawer" aria-labelledby={drawerTitle} onClose={close}>
         <div className="vx-app__head">
@@ -326,7 +335,7 @@ export function VoxAppShellView({
           </button>
         </div>
         {/* Rendered only while open: the page holds ONE nav (the rail's) otherwise. */}
-        {open ? <VoxRailBody p={p} section={section} agentId={agentId} icons={false} onNavigate={close} /> : null}
+        {open ? <VoxRailBody p={p} section={section} agentId={agentId} newAgent={newAgent} icons={false} onNavigate={close} /> : null}
       </dialog>
       <main id={VOX_MAIN_ID} className="vx-app__main">
         {children}
@@ -337,7 +346,7 @@ export function VoxAppShellView({
 
 /** The shell in the app: the place is the /compte layout's selected segments; the rail state is remembered. */
 export function VoxAppShell(props: VoxAppShellProps) {
-  const { section, agentId } = voxShellCurrentOf(useSelectedLayoutSegments());
+  const { section, agentId, newAgent } = voxShellCurrentOf(useSelectedLayoutSegments());
   // Expanded on the server render, then the remembered state (browser only).
   const [icons, setIcons] = useState(false);
   useEffect(() => {
@@ -350,5 +359,5 @@ export function VoxAppShell(props: VoxAppShellProps) {
       return !v;
     });
   }, []);
-  return <VoxAppShellView {...props} section={section} agentId={agentId} icons={icons} onToggle={toggle} />;
+  return <VoxAppShellView {...props} section={section} agentId={agentId} newAgent={newAgent} icons={icons} onToggle={toggle} />;
 }

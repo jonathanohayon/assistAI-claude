@@ -1,4 +1,4 @@
-// #725: the root vox layout's body chrome, by the server env switch VOX_APP_SHELL
+// #725: the root vox layout's body chrome, by the server constant VOX_APP_SHELL_SERVED
 // (lib/vox-app-shell-switch.ts, passed in as `shell`). SERVER (no hook here).
 //   off → exactly the pre-#725 tree: header, <main id={VOX_MAIN_ID}>, footer;
 //   on  → VoxBodyChrome: the same on every public page; on a /compte page the

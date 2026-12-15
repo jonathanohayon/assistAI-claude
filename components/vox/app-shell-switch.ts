@@ -1,7 +1,7 @@
 // #725: the signed-in area's left-rail app shell (components/vox/AppShell.tsx)
-// is behind the SERVER env switch VOX_APP_SHELL (lib/vox-app-shell-switch.ts,
-// voxAppShellEnabled: the ONE reader, server only). This module holds only
-// what client and server share, and reads no env: a client file may import it.
+// is behind the server code constant VOX_APP_SHELL_SERVED (lib/vox-app-shell-switch.ts,
+// server only). This module holds only what client and server share: a
+// client file may import it.
 // Off, every vox page renders exactly as before #725
 // (scripts/tests/vox-app-shell.test.ts); on, the /compte pages render inside
 // the shell. The value travels as a prop:
