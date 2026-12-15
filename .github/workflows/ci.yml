@@ -141,7 +141,8 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/ci-setup
       - name: Port ranges (the runner's ephemeral range vs the suites' range)
-        run: bash scripts/ci/run-logged.sh port-range bash -c 'echo "ephemeral ip_local_port_range: $(cat /proc/sys/net/ipv4/ip_local_port_range | tr -s "[:space:]" " ")"; echo "suites PG_FREE_PORT range: $PG_FREE_PORT_MIN-$PG_FREE_PORT_MAX"'
+        run: |
+          bash scripts/ci/run-logged.sh port-range bash -c 'echo "ephemeral ip_local_port_range: $(tr -s "[:space:]" " " < /proc/sys/net/ipv4/ip_local_port_range)"; echo "suites PG_FREE_PORT range: $PG_FREE_PORT_MIN-$PG_FREE_PORT_MAX"'
       - name: Postgres server binaries on PATH (each suite starts its own throwaway server)
         run: |
           bin="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)"
