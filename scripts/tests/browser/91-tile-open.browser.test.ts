@@ -1671,7 +1671,13 @@ async function sampleAddressCaptures(): Promise<void> {
         try {
           await signIn(page, l, ACCOUNTS["tile-open"][0]);
           const open = async (what: string) => {
-            await page.goto(`${BASE()}/${l}/dashboard/agent#client-agent`);
+            // goto() to the URL the page is ALREADY on (same path + hash) is a same-document no-op: no reload, the
+            // served tools stay stale. A real reload when we are already there.
+            const target = `${BASE()}/${l}/dashboard/agent#client-agent`;
+            const reloaded = page.url() === target;
+            console.log(`${pre}: ${what}: ${reloaded ? "page.reload()" : "page.goto()"}`);
+            if (reloaded) await page.reload();
+            else await page.goto(target);
             await networkQuiet(page, `${pre}: ${what}`);
           };
           // What is on screen, in one line (so a failure explains itself): the editor, the address field, the hints.
@@ -1690,9 +1696,9 @@ async function sampleAddressCaptures(): Promise<void> {
             const api = await page.evaluate(async () => {
               const r = await fetch("/api/dashboard/tools");
               const j = (await r.json().catch(() => null)) as { clientAgentTool?: { visible?: boolean; offOnly?: boolean }; tools?: { clientAgent?: { enabled?: boolean; url?: string } } } | null;
-              return { status: r.status, visible: j?.clientAgentTool?.visible, offOnly: j?.clientAgentTool?.offOnly, enabled: j?.tools?.clientAgent?.enabled, hasUrl: Boolean(j?.tools?.clientAgent?.url) };
+              return { status: r.status, visible: j?.clientAgentTool?.visible, offOnly: j?.clientAgentTool?.offOnly, enabled: j?.tools?.clientAgent?.enabled, hasUrl: Boolean(j?.tools?.clientAgent?.url), url: j?.tools?.clientAgent?.url ?? null };
             });
-            console.log(`${pre}: ${what}: on screen ${JSON.stringify(st)}; GET /api/dashboard/tools ${JSON.stringify(api)}`);
+            console.log(`${pre}: ${what}: on screen ${JSON.stringify(st)}; GET /api/dashboard/tools ${JSON.stringify(api)}; stored url === SAMPLE_AGENT_URL: ${api.url === SAMPLE_AGENT_URL}`);
           };
           // The editor opens in an effect AFTER hydration (hash → setTimeout): wait for the element, never read it at once.
           const visible = async (sel: string, what: string) => {
