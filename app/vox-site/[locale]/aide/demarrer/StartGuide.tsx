@@ -51,7 +51,7 @@ export function startUiLabels(locale: VoxLocale) {
   const t = voxT(locale);
   return {
     urlLabel: t("account.wizard.details.url"),
-    sampleLabel: t("account.wizard.details.sampleAgentUse"),
+    sampleLabel: t("account.sampleAddress.use"),
     testLabel: t("account.wizard.test.run"),
     micLabel: t("account.voiceStyle.mic.idle"),
     // The test's pass sentence, without its final period (quoted inside a sentence).
