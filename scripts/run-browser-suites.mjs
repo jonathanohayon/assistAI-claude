@@ -38,6 +38,15 @@
 //       only (the home try card's voice row, #669: its POST and the session
 //       are faked in-page, nothing reaches the route's room); the default run
 //       never reads it. Local only; with --base-url only.
+//       --plan-checkout-base-url <url>: a SECOND already-started app of the
+//       SAME build started with prod's switches + PLAN_CHECKOUT=on (the only
+//       difference; prod leaves it unset, so the billing page's payment dialog
+//       cannot open there), on the same --database-url; suites read it as
+//       BROWSER_PLAN_CHECKOUT_BASE_URL. Used by suite 94 (modal-trap) only:
+//       the billing payment dialog's keyboard / inert checks (its
+//       create-payment POST is routed in-page: nothing reaches HYP). Without
+//       it suite 94 prints "billing payment dialog: not measured". Local
+//       only; with --base-url only.
 //   --only <name>      one flow suite (the presence controls always run first)
 //   --engine webkit    run on WebKit instead of Chromium (the default), from
 //                      the cache only (never downloaded); a suite reads
@@ -122,11 +131,11 @@ function usage(msg) {
   if (msg) console.error(msg);
   console.error(
     "usage: run-browser-suites.mjs [--list] [--only <name>] [--captures <dir>] [--numbers-dry]\n" +
-      "         (--base-url <url> --database-url <url> [--auth-secret-file <path>] [--main-base-url <url>] [--mic-off-base-url <url>] [--voice-try-base-url <url>]) | (--port <web> --pg-port <pg> [--skip-build])",
+      "         (--base-url <url> --database-url <url> [--auth-secret-file <path>] [--main-base-url <url>] [--mic-off-base-url <url>] [--voice-try-base-url <url>] [--plan-checkout-base-url <url>]) | (--port <web> --pg-port <pg> [--skip-build])",
   );
   process.exit(1);
 }
-const opts = { list: false, only: "", baseUrl: "", mainBaseUrl: "", micOffBaseUrl: "", voiceTryBaseUrl: "", databaseUrl: "", authSecretFile: "", port: 0, pgPort: 0, skipBuild: false, captures: "", engine: "chromium", numbersDry: false };
+const opts = { list: false, only: "", baseUrl: "", mainBaseUrl: "", micOffBaseUrl: "", voiceTryBaseUrl: "", planCheckoutBaseUrl: "", databaseUrl: "", authSecretFile: "", port: 0, pgPort: 0, skipBuild: false, captures: "", engine: "chromium", numbersDry: false };
 {
   const a = process.argv.slice(2);
   for (let i = 0; i < a.length; i++) {
@@ -138,6 +147,7 @@ const opts = { list: false, only: "", baseUrl: "", mainBaseUrl: "", micOffBaseUr
       case "--main-base-url": opts.mainBaseUrl = v(); break;
       case "--mic-off-base-url": opts.micOffBaseUrl = v(); break;
       case "--voice-try-base-url": opts.voiceTryBaseUrl = v(); break;
+      case "--plan-checkout-base-url": opts.planCheckoutBaseUrl = v(); break;
       case "--database-url": opts.databaseUrl = v(); break;
       case "--auth-secret-file": opts.authSecretFile = path.resolve(v()); break;
       case "--port": opts.port = Number(v()); break;
@@ -177,6 +187,7 @@ if (standalone) {
   if (opts.mainBaseUrl) usage("--main-base-url goes with --base-url (main's app must share the run's database)");
   if (opts.micOffBaseUrl) usage("--mic-off-base-url goes with --base-url (the mic-off app must share the run's database)");
   if (opts.voiceTryBaseUrl) usage("--voice-try-base-url goes with --base-url (the voice-try app must share the run's database)");
+  if (opts.planCheckoutBaseUrl) usage("--plan-checkout-base-url goes with --base-url (the plan-checkout app must share the run's database)");
   for (const [k, p] of [["--port", opts.port], ["--pg-port", opts.pgPort]]) {
     if (!Number.isInteger(p) || p < 1024 || p > 65535) usage(`standalone mode needs ${k} <port> from your range`);
   }
@@ -219,6 +230,15 @@ if (standalone) {
       usage("--voice-try-base-url must be a URL");
     }
     if (!isLocalHost(m.hostname)) usage(`refusing: --voice-try-base-url must be local (localhost / 127.0.0.1), got ${m.hostname}`);
+  }
+  if (opts.planCheckoutBaseUrl) {
+    let m;
+    try {
+      m = new URL(opts.planCheckoutBaseUrl);
+    } catch {
+      usage("--plan-checkout-base-url must be a URL");
+    }
+    if (!isLocalHost(m.hostname)) usage(`refusing: --plan-checkout-base-url must be local (localhost / 127.0.0.1), got ${m.hostname}`);
   }
 }
 if (opts.captures && opts.captures.startsWith(ROOT + path.sep)) {
@@ -519,6 +539,7 @@ try {
           ...(opts.mainBaseUrl ? { BROWSER_MAIN_BASE_URL: opts.mainBaseUrl.replace(/\/$/, "") } : {}),
           ...(opts.micOffBaseUrl ? { BROWSER_MIC_OFF_BASE_URL: opts.micOffBaseUrl.replace(/\/$/, "") } : {}),
           ...(opts.voiceTryBaseUrl ? { BROWSER_VOICE_TRY_BASE_URL: opts.voiceTryBaseUrl.replace(/\/$/, "") } : {}),
+          ...(opts.planCheckoutBaseUrl ? { BROWSER_PLAN_CHECKOUT_BASE_URL: opts.planCheckoutBaseUrl.replace(/\/$/, "") } : {}),
           BROWSER_WS_ENDPOINT: server.wsEndpoint(),
           BROWSER_ACCOUNTS_FILE: accountsFile,
           // The throwaway database (local, checked above): the scan limiter

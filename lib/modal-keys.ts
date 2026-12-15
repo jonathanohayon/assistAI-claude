@@ -34,9 +34,9 @@ export function modalKeyAction(key: string, shiftKey: boolean, count: number, cu
   return { kind: "focus", index: current === last ? 0 : current + 1 };
 }
 
-/** What Tab can land on inside the dialog (visibility is checked separately). */
+/** What Tab can land on inside the dialog (visibility is checked separately); an iframe (the billing payment form) is a stop, the browser walks inside it. */
 export const MODAL_FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  'a[href], iframe, button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /** Where focus goes on open: the first field, else the dialog itself. */
 export const MODAL_FIRST_FIELD = 'input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled])';
