@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { auth } from "@/auth";
+import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { safeErrorResponse } from "@/lib/api/safe-error";
 import { loadEmailVerified } from "@/lib/api/verified-lookup";
 import { loadDemoAgent } from "@/lib/demo-agent";
@@ -10,6 +11,8 @@ import {
   DEMO_SESSION_GLOBAL,
   DEMO_SESSION_PER_IP,
   DEMO_SESSION_WINDOW_MS,
+  SMOKE_DRY_RUN_HEADER,
+  demoDryRunResponse,
   demoSessionResponse,
   demoSessionVoice,
 } from "@/lib/demo-session";
@@ -70,6 +73,25 @@ export async function POST(req: NextRequest) {
   // body optionnel : tous les champs ont des défauts (model, voice, etc.).
   const body = (await req.json().catch(() => ({}))) as SessionBody;
 
+  // Post-deploy smoke (scripts/smoke/landing-demo.mjs): the demo's model and
+  // SDP URL, resolved as below, without calling the provider (lib/demo-session.ts
+  // SMOKE_DRY_RUN_HEADER). Internal secret only; it never falls through to a mint.
+  if (req.headers.has(SMOKE_DRY_RUN_HEADER)) {
+    const gate = requireInternalSecret(req);
+    if (!gate.ok) return gate.response;
+    const demo = await loadDemoAgent();
+    const model = sessionModel(true, demo?.model, undefined);
+    const provider = providerFor(model);
+    return NextResponse.json(
+      demoDryRunResponse({
+        webrtcUrl: webrtcUrl(provider),
+        model,
+        transport: transportFor(model),
+        apiKeyConfigured: Boolean(configFor(model).apiKey),
+      }),
+    );
+  }
+
   // Anonymous = landing demo. It gets the demo agent built server-side
   // (instructions and model), never what the body asks for: otherwise this
   // route is an open OpenAI Realtime proxy billed to us.
@@ -109,29 +131,7 @@ export async function POST(req: NextRequest) {
     ? await loadDemoAgent()
     : null;
 
-  // Trust the model id from the client — it was picked from the live OpenAI
-  // catalog (/api/realtime/catalog). The previous hardcoded REALTIME_MODELS
-  // allowlist silently rewrote unknown ids to the default, which broke gpt-realtime-2
-  // and any new alias OpenAI ships. If OpenAI rejects, the resilient fetch
-  // below surfaces the error to the client triage panel.
-  // Demo sessions are pinned to the demo account's model.
-  const requestedModel = isDemo
-    ? (demo?.model ?? "").trim()
-    : (body.model ?? "").trim();
-  // Nothing requested: REALTIME_MODEL, else the latest offered OpenAI model
-  // (lib/openai-latest-model.ts), never a typed id.
-  const todayModel = requestedModel || envOrDefaultOpenaiModel();
-  // The demo follows the call rule (lib/openai-latest-model.ts, tamara-voice's
-  // isDefaultOpenaiModel): a demo account model that means "OpenAI's default"
-  // (null, blank, the legacy column default, or no demo account at all) runs
-  // the supplier's latest offered model; any other stored id is kept exactly
-  // as before. If the catalogue offers no OpenAI model: today's value + one
-  // admin alert, never a failed session.
-  const demoStored = demo?.model ?? null;
-  const model =
-    isDemo && isDefaultOpenaiModel(demoStored)
-      ? servedOpenaiModelOr(demoStored, todayModel)
-      : todayModel;
+  const model = sessionModel(isDemo, demo?.model, body.model);
 
   // Voices : on garde la validation locale parce qu'OpenAI n'expose pas la
   // liste par modèle. La liste PROVIDERS est centralisée dans lib/realtime.ts
@@ -327,6 +327,37 @@ export async function POST(req: NextRequest) {
     // Surface to the client so the dashboard can render a "code drift" badge.
     stripped_field: stripped,
   });
+}
+
+/**
+ * The model a session runs on. Shared by the real mint and the smoke's dry
+ * run, so the dry run proves the model a real demo session would get.
+ */
+function sessionModel(
+  isDemo: boolean,
+  demoModel: string | null | undefined,
+  bodyModel: string | undefined,
+): string {
+  // Trust the model id from the client — it was picked from the live OpenAI
+  // catalog (/api/realtime/catalog). The previous hardcoded REALTIME_MODELS
+  // allowlist silently rewrote unknown ids to the default, which broke gpt-realtime-2
+  // and any new alias OpenAI ships. If OpenAI rejects, the resilient fetch
+  // below surfaces the error to the client triage panel.
+  // Demo sessions are pinned to the demo account's model.
+  const requestedModel = isDemo ? (demoModel ?? "").trim() : (bodyModel ?? "").trim();
+  // Nothing requested: REALTIME_MODEL, else the latest offered OpenAI model
+  // (lib/openai-latest-model.ts), never a typed id.
+  const todayModel = requestedModel || envOrDefaultOpenaiModel();
+  // The demo follows the call rule (lib/openai-latest-model.ts, tamara-voice's
+  // isDefaultOpenaiModel): a demo account model that means "OpenAI's default"
+  // (null, blank, the legacy column default, or no demo account at all) runs
+  // the supplier's latest offered model; any other stored id is kept exactly
+  // as before. If the catalogue offers no OpenAI model: today's value + one
+  // admin alert, never a failed session.
+  const demoStored = demoModel ?? null;
+  return isDemo && isDefaultOpenaiModel(demoStored)
+    ? servedOpenaiModelOr(demoStored, todayModel)
+    : todayModel;
 }
 
 /**
