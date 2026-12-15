@@ -11,7 +11,7 @@
 //   update  → PATCH /api/dashboard/connectors/[id] (back to step 1 after the
 //             create: the same connector is edited, never a second create).
 //   test    → connector-requests.ts (the existing route, no duration kept).
-//   propose → GET  /api/dashboard/connectors/numbers/propose?country=IL&connectorId=…[&exclude=…]
+//   propose → GET  /api/dashboard/connectors/numbers/propose?country=IL&connectorId=…[&exclude=…][&contains=…]
 //             → 200 { numbers: [{ e164 }…≤ 5], number, offerToken } (search
 //             only, never buys; an older answer with `number` alone reads as
 //             a list of one).
@@ -47,7 +47,7 @@ export function createRefusal(status: number, body: unknown): CreateRefusal {
 }
 
 /** Why a proposal failed, as a kind. */
-export type ProposeRefusal = "numbers_off" | "write_off" | "rate_limited" | "country_unavailable" | "search_failed" | "generic";
+export type ProposeRefusal = "numbers_off" | "write_off" | "rate_limited" | "country_unavailable" | "contains_invalid" | "search_failed" | "generic";
 
 export function proposeRefusal(status: number, body: unknown): ProposeRefusal {
   const error = body && typeof body === "object" ? (body as { error?: unknown }).error : undefined;
@@ -55,6 +55,7 @@ export function proposeRefusal(status: number, body: unknown): ProposeRefusal {
   if (status === 404 && error === "connectors_write_off") return "write_off";
   if (status === 429) return "rate_limited";
   if (status === 400 && error === "country_unavailable") return "country_unavailable";
+  if (status === 400 && error === "invalid_query" && fieldsOf(body).includes("contains")) return "contains_invalid";
   if (status === 502) return "search_failed";
   return "generic";
 }
@@ -204,9 +205,11 @@ export function wizardRequests(fetchImpl: FetchLike) {
         return { ok: false, refused: "generic", fields: [] };
       }
     },
-    async propose(connectorId: string, exclude: readonly string[]): Promise<ProposeResult> {
+    /** `contains`: the « contient » digits, already checked (parseContains); null / absent = no filter. */
+    async propose(connectorId: string, exclude: readonly string[], contains?: string | null): Promise<ProposeResult> {
       const q = new URLSearchParams({ country: WIZARD_COUNTRY, connectorId });
       if (exclude.length) q.set("exclude", exclude.slice(-50).join(","));
+      if (contains) q.set("contains", contains);
       try {
         const res = await fetchImpl(`/api/dashboard/connectors/numbers/propose?${q.toString()}`, { method: "GET" });
         const data = (await read(res)) as { numbers?: unknown; number?: { e164?: unknown } | null; offerToken?: unknown } | null;
