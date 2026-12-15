@@ -227,8 +227,19 @@ export function CentreEditDrawer({
 }
 
 // ─── WeeklyHoursGrid ─────────────────────────────────────────────────────
+//
+// Fit at 390 (VP 15/12): each time input is at least 6.5rem (104 px) wide.
+// Its content box (104 - px-2 16 - border 2 = 86 px) holds « 00:00 » in the
+// 12 px mono font (5 × 0.6em = 36 px; Linux DejaVu Sans Mono 0.602em: 36.1 px)
+// + Chromium's clock icon (~26 px: the old 55 px box showed 4 of the 5 glyphs)
+// + 24 px headroom for wider fonts. Two of them do not fit beside the label,
+// the switch, the arrow and the copy button below 640 px (a 390 drawer row has
+// 324 px; that needs 2 × 104 + 177), so below `sm` the times wrap to their own
+// row under the day label (order-last + basis-full) and the copy button stays
+// on the first row, at its end (ms-auto: mirrored in RTL). From `sm` one row.
+// The times are LTR in every locale (dir="ltr": the mono font in Hebrew too).
 
-function WeeklyHoursGrid({
+export function WeeklyHoursGrid({
   hours,
   onPatch,
   onApplyToOthers,
@@ -254,7 +265,7 @@ function WeeklyHoursGrid({
                 : "border-[#f1f5f9] bg-[#f8fafc]"
             } ${!valid ? "border-[#dc2626] bg-[#fef2f2]" : ""}`}
           >
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
               <span className="w-9 shrink-0 text-[11px] font-bold uppercase tracking-wider text-[#475569]">
                 {labels.short}
               </span>
@@ -266,23 +277,27 @@ function WeeklyHoursGrid({
                 tone="green"
               />
 
-              <input
-                type="time"
-                value={day.openTime}
-                onChange={(e) => onPatch(d, { openTime: e.target.value })}
-                disabled={!day.open}
-                aria-label={t("businessHoursOpenTimeAria", { day: labels.long })}
-                className="min-h-[40px] min-w-0 flex-1 rounded-lg border border-[#e2e8f0] bg-white px-2 py-1.5 text-xs font-mono text-[#18181b] shadow-xs transition-colors focus:border-[#f59e0b] focus-visible:focus-ring disabled:cursor-not-allowed disabled:bg-[#f1f5f9] disabled:opacity-50"
-              />
-              <span className="text-[11px] text-[#94a3b8]">→</span>
-              <input
-                type="time"
-                value={day.closeTime}
-                onChange={(e) => onPatch(d, { closeTime: e.target.value })}
-                disabled={!day.open}
-                aria-label={t("businessHoursCloseTimeAria", { day: labels.long })}
-                className="min-h-[40px] min-w-0 flex-1 rounded-lg border border-[#e2e8f0] bg-white px-2 py-1.5 text-xs font-mono text-[#18181b] shadow-xs transition-colors focus:border-[#f59e0b] focus-visible:focus-ring disabled:cursor-not-allowed disabled:bg-[#f1f5f9] disabled:opacity-50"
-              />
+              <div data-hours-times="" className="order-last flex basis-full items-center gap-2.5 sm:order-none sm:flex-1">
+                <input
+                  type="time"
+                  dir="ltr"
+                  value={day.openTime}
+                  onChange={(e) => onPatch(d, { openTime: e.target.value })}
+                  disabled={!day.open}
+                  aria-label={t("businessHoursOpenTimeAria", { day: labels.long })}
+                  className="min-h-[40px] min-w-[6.5rem] flex-1 rounded-lg border border-[#e2e8f0] bg-white px-2 py-1.5 text-xs font-mono text-[#18181b] shadow-xs transition-colors focus:border-[#f59e0b] focus-visible:focus-ring disabled:cursor-not-allowed disabled:bg-[#f1f5f9] disabled:opacity-50"
+                />
+                <span aria-hidden="true" className="inline-block text-[11px] text-[#94a3b8] rtl:rotate-180">→</span>
+                <input
+                  type="time"
+                  dir="ltr"
+                  value={day.closeTime}
+                  onChange={(e) => onPatch(d, { closeTime: e.target.value })}
+                  disabled={!day.open}
+                  aria-label={t("businessHoursCloseTimeAria", { day: labels.long })}
+                  className="min-h-[40px] min-w-[6.5rem] flex-1 rounded-lg border border-[#e2e8f0] bg-white px-2 py-1.5 text-xs font-mono text-[#18181b] shadow-xs transition-colors focus:border-[#f59e0b] focus-visible:focus-ring disabled:cursor-not-allowed disabled:bg-[#f1f5f9] disabled:opacity-50"
+                />
+              </div>
 
               <button
                 type="button"
@@ -290,7 +305,7 @@ function WeeklyHoursGrid({
                 disabled={!day.open}
                 title={t("businessHoursApplyToOthersTitle")}
                 aria-label={t("businessHoursApplyToOthersAria", { day: labels.long })}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#e2e8f0] bg-white text-[#0e7490] transition-colors hover:border-[#0e7490] hover:bg-[#ecfeff] disabled:cursor-not-allowed disabled:opacity-30"
+                className="ms-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#e2e8f0] bg-white text-[#0e7490] transition-colors hover:border-[#0e7490] hover:bg-[#ecfeff] disabled:cursor-not-allowed disabled:opacity-30 sm:ms-0"
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
                   <rect x="9" y="9" width="13" height="13" rx="2" />
