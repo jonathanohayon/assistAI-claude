@@ -25,6 +25,7 @@ import { MoreSettings } from "@/components/bricks/MoreSettings";
 import { useDeveloperMode } from "@/components/bricks/use-developer-mode";
 import { OwnVoiceAgentsNote, showOwnVoiceAgentsNote } from "./OwnVoiceAgentsNote";
 import { useVoiceSample } from "./use-voice-samples";
+import { createSamplePlayer } from "./sample-player";
 import { markSampleMissing } from "./voice-samples-store";
 import { AdminBadge } from "@/app/[locale]/dashboard/config/shared-ui";
 import { useVoiceName } from "@/lib/use-voice-label";
@@ -478,44 +479,34 @@ function TestActions({
   liveTestLink?: VoiceBrickProps["liveTestLink"];
 }) {
   const t = useTranslations("VoiceBrick");
-  // The sample being played; a new sample (voice or style changed) is
-  // therefore "not playing" without any state reset.
+  // The sample being played (from the click, not from play()'s resolution);
+  // a new sample (voice or style changed) is therefore "not playing" without
+  // any state reset. sample-player.ts keeps at most one live Audio.
   const [playingSample, setPlayingSample] = useState<string | null>(null);
   const playing = playingSample !== null && playingSample === sample;
-  const audio = useRef<HTMLAudioElement | null>(null);
+  const [player] = useState(() =>
+    createSamplePlayer<HTMLAudioElement>({ onChange: setPlayingSample, onMissing: markSampleMissing }),
+  );
 
-  useEffect(() => () => audio.current?.pause(), []);
+  useEffect(() => () => player.stop(), [player]);
   useEffect(() => {
-    audio.current?.pause();
-    audio.current = null;
-  }, [sample]);
+    player.stop();
+  }, [player, sample]);
   // The pace moved while it plays: the playing sample follows.
   useEffect(() => {
-    if (audio.current) applyRate(audio.current, rate);
-  }, [rate]);
+    const a = player.current();
+    if (a) applyRate(a, rate);
+  }, [player, rate]);
 
   if (!sample && !liveTestLink) return null;
 
   const toggle = () => {
     if (!sample) return;
-    if (playing) {
-      audio.current?.pause();
-      setPlayingSample(null);
-      return;
-    }
-    const a = new Audio(sample);
-    applyRate(a, rate);
-    a.onended = () => setPlayingSample(null);
-    a.onerror = () => {
-      setPlayingSample(null);
-      // Deleted since the list was read (404): hide the button.
-      markSampleMissing(sample);
-    };
-    audio.current = a;
-    void a.play().then(
-      () => setPlayingSample(sample),
-      () => setPlayingSample(null),
-    );
+    player.toggle(sample, () => {
+      const a = new Audio(sample);
+      applyRate(a, rate);
+      return a;
+    });
   };
 
   return (
