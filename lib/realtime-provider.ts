@@ -24,8 +24,17 @@ export const REALTIME_PROVIDER_MODEL: Record<RealtimeProvider, string> = {
   xai: "grok-voice-3.0",
 };
 
+/**
+ * The admin-only stored value for OpenAI GPT-Live (#671). NOT a
+ * RealtimeProvider: the voice layer never sees it (effectiveRealtimeProvider
+ * reads it as "openai"); only the call path serves it (lib/gpt-live.ts).
+ * A literal here: this file is browser-safe and never imports the catalogue.
+ */
+export const GPT_LIVE_STORED = "openai_live" as const;
+export type StoredRealtimeProvider = RealtimeProvider | typeof GPT_LIVE_STORED;
+
 export type ProviderParse =
-  | { ok: true; value: RealtimeProvider | null }
+  | { ok: true; value: StoredRealtimeProvider | null }
   | { ok: false; error: string };
 
 /**
@@ -40,9 +49,11 @@ export function parseRealtimeProvider(raw: unknown): ProviderParse {
   if ((REALTIME_PROVIDERS as readonly string[]).includes(v)) {
     return { ok: true, value: v as RealtimeProvider };
   }
+  // GPT-Live: the account's own admin setting (the callers are admin writes; a tenant's is dropped first).
+  if (v === GPT_LIVE_STORED) return { ok: true, value: GPT_LIVE_STORED };
   return {
     ok: false,
-    error: `Unknown realtimeProvider: ${raw} (expected ${REALTIME_PROVIDERS.join(", ")})`,
+    error: `Unknown realtimeProvider: ${raw} (expected ${[...REALTIME_PROVIDERS, GPT_LIVE_STORED].join(", ")})`,
   };
 }
 
@@ -71,7 +82,7 @@ export function withoutAdminOnlyFields<T extends Record<string, unknown>>(
 export function adminOnlyProviderUpdate(
   body: Record<string, unknown>,
   isAdmin: boolean,
-): { update: { realtimeProvider?: RealtimeProvider | null } } | { error: string } {
+): { update: { realtimeProvider?: StoredRealtimeProvider | null } } | { error: string } {
   if (!isAdmin || !("realtimeProvider" in body)) return { update: {} };
   const rp = parseRealtimeProvider(body.realtimeProvider);
   return rp.ok ? { update: { realtimeProvider: rp.value } } : { error: rp.error };

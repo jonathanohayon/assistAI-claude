@@ -90,7 +90,10 @@ export type BannerProduct =
   | ({ entry: ProductEntry; product: Product; byLanguage?: ResolvedRow[] } & ResolvedRow)
   | { entry: ProductEntry; product: Product; resolved: null; costPerMinUsd: null; language?: string };
 /** GET /api/admin/users/[userId]/engine. */
-export type BannerEngineData = { userId: string; salesOverride: EngineOverride | null; products: BannerProduct[] };
+/** #671: the account page's GPT-Live switch (GET /api/admin/users/[id]/engine `gptLive`; absent on an older server). */
+export type { GptLiveBanner } from "@/lib/gpt-live-copy";
+import type { GptLiveBanner } from "@/lib/gpt-live-copy";
+export type BannerEngineData = { userId: string; salesOverride: EngineOverride | null; products: BannerProduct[]; gptLive?: GptLiveBanner };
 
 // ── Labels ─────────────────────────────────────────────────────────────────
 
