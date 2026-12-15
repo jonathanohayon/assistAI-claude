@@ -731,7 +731,7 @@ stopPostgres();
 // the exit handler removes them).
 if (authSecret) {
   const where = [["the run's output", runOutput.join("")]];
-  for (const f of ["server.log", "server-app-shell.log", "build-app-shell.log", "build.log", "migrate.log", "seed.log", "pg.log"]) {
+  for (const f of ["server.log", "build.log", "migrate.log", "seed.log", "pg.log", "server-app-shell.log", "build-app-shell.log"]) {
     const file = path.join(RUN_DIR, f);
     if (existsSync(file)) where.push([path.relative(ROOT, file), readFileSync(file, "utf8")]);
   }
