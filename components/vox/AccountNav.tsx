@@ -9,7 +9,6 @@
 // no tabs (off: exactly as before).
 import Link from "next/link";
 
-import { VOX_APP_SHELL } from "./app-shell-switch";
 import { voxT } from "./i18n";
 import type { VoxLocale } from "./locales";
 import { voxHref } from "./routes";
@@ -17,8 +16,8 @@ import { voxHref } from "./routes";
 export const ACCOUNT_SECTIONS = ["agents", "calls", "billing", "settings"] as const;
 export type AccountSection = (typeof ACCOUNT_SECTIONS)[number];
 
-/** `shell`: whether the app shell is on (default: the code switch); tests pass both values. */
-export function AccountNav({ locale, current, shell = VOX_APP_SHELL }: { locale: VoxLocale; current: AccountSection; shell?: boolean }) {
+/** `shell`: whether the app shell is on (the server reads env VOX_APP_SHELL and passes it; default off = today's tabs). */
+export function AccountNav({ locale, current, shell = false }: { locale: VoxLocale; current: AccountSection; shell?: boolean }) {
   if (shell) return null;
   const t = voxT(locale);
   return (

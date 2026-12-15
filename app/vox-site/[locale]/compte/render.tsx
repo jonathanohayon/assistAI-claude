@@ -17,7 +17,8 @@ import { voxVoiceChoiceView } from "@/components/vox/voices";
 import { voiceSlug } from "@/lib/voice/voice-label";
 import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
 import { toBrowserView, type ConnectorVoiceView } from "@/lib/voice/connector-voice-view";
-import { VOX_APP_SHELL, voxAccountHeadLabel } from "@/components/vox/app-shell-switch";
+import { voxAccountHeadLabel } from "@/components/vox/app-shell-switch";
+import { voxAppShellEnabled } from "@/lib/vox-app-shell-switch";
 import { PageHead } from "@/components/vox/Section";
 import { ZoneLine } from "@/components/vox/ZoneLine";
 import { connectorNumbersOpen } from "@/lib/connectors/numbers-switch";
@@ -33,7 +34,7 @@ import { loadVoxAccount, type VoxAccountDeps } from "./account-source";
 import { loadVoxWizard } from "./wizard-source";
 
 /** `shell`: the app shell switch (default: the code switch; the routes pass nothing, the tests pass both values). */
-export async function renderAgentsPage(locale: string, deps: VoxAccountDeps, shell: boolean = VOX_APP_SHELL) {
+export async function renderAgentsPage(locale: string, deps: VoxAccountDeps, shell: boolean = voxAppShellEnabled()) {
   const l = await requireVox(locale);
   const t = voxT(l);
   const account = await loadVoxAccount(l, deps);
@@ -66,7 +67,7 @@ export async function renderAgentsPage(locale: string, deps: VoxAccountDeps, she
  * V6: the add-agent wizard (/compte/agents/nouveau[?agent=<id>]). Read-only
  * and can't-add pages: V5's line and a back link, zero controls.
  */
-export async function renderWizardPage(locale: string, deps: VoxAccountDeps, resumeId: string | null, shell: boolean = VOX_APP_SHELL) {
+export async function renderWizardPage(locale: string, deps: VoxAccountDeps, resumeId: string | null, shell: boolean = voxAppShellEnabled()) {
   const l = await requireVox(locale);
   const t = voxT(l);
   const w = await loadVoxWizard(l, deps, resumeId);
@@ -165,7 +166,7 @@ export async function voiceSamplesForView(
   return out;
 }
 
-export async function renderAgentPage(locale: string, id: string, deps: VoxAccountDeps, shell: boolean = VOX_APP_SHELL) {
+export async function renderAgentPage(locale: string, id: string, deps: VoxAccountDeps, shell: boolean = voxAppShellEnabled()) {
   const l = await requireVox(locale);
   const t = voxT(l);
   const { view, access, userId, timeZone, isAdmin } = await loadVoxAccount(l, deps);

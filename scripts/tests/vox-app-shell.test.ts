@@ -1,6 +1,12 @@
 // #725: the signed-in area's left-rail app shell (the approved sketch's look),
-// behind the code switch VOX_APP_SHELL (components/vox/app-shell-switch.ts, off).
-//   1. the switch is OFF, and off means unchanged: the root layout renders the
+// behind the SERVER env switch VOX_APP_SHELL (lib/vox-app-shell-switch.ts).
+//   0. the env switch: unset → OFF; "on" (any case, trimmed) → on; "1", "true",
+//      "yes", "off", "" → OFF; the root layout, the /compte layout, the
+//      « Mes agents » deps and the render functions read it on the server
+//      (unset → today's page, "on" → no tabs, no label, the body chrome); NO
+//      client file's graph reaches the reader or the env name (a planted
+//      client import → RED);
+//   1. unset, and off means unchanged: the root layout renders the
 //      public header, ONE <main id="vx-main"> and the footer; voxBodyFrame(false)
 //      is that tree byte for byte; the /compte body is the page as is;
 //      « Mes agents » renders today's tabs and no rail;
@@ -31,7 +37,7 @@ import "./lib/site-render-harness";
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
@@ -45,7 +51,7 @@ import { renderAgentsPage } from "../../app/vox-site/[locale]/compte/render";
 import { loadVoxShellAgents, loadVoxShellPlan, voxShellAgents, voxShellPlanLine, voxShellProps } from "../../app/vox-site/[locale]/compte/shell-source";
 import VoxRootLayout from "../../app/vox-site/[locale]/layout";
 import { AccountNav } from "../../components/vox/AccountNav";
-import { VOX_APP_SHELL, voxAccountHeadLabel } from "../../components/vox/app-shell-switch";
+import { voxAccountHeadLabel } from "../../components/vox/app-shell-switch";
 import { VOX_RAIL_AGENTS_ROWS, VOX_RAIL_STATES, VoxAppShell, VoxAppShellView, voxShellCurrentOf, type VoxAppShellProps } from "../../components/vox/AppShell";
 import { PublicChrome, VoxBodyChrome, voxChromeOf } from "../../components/vox/BodyChrome";
 import { voxBodyFrame } from "../../components/vox/body-frame";
@@ -59,6 +65,7 @@ import type { ConnectorsPageView, ConnectorView } from "../../lib/connectors/typ
 import { SITE_HEADER } from "../../lib/site-from-headers";
 import { setRequestHeaders } from "./lib/site-render-harness";
 import { siteTrialTerms, TRIAL_SECONDS_LIMIT } from "../../lib/trial";
+import { voxAppShellEnabled } from "../../lib/vox-app-shell-switch";
 
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -220,11 +227,121 @@ function dotShape(css: string, state: string): string {
 }
 const clips = (d: string) => /white-space:\s*nowrap|text-overflow:\s*ellipsis|overflow:\s*hidden/.test(d);
 
+// ── The client graph walker (the realtime-client-safe / engine-prices-client-graph pattern) ──
+const SRC_RE = /\.(ts|tsx|js|jsx|mjs)$/;
+function walkDir(dir: string, out: string[]): string[] {
+  for (const name of readdirSync(dir)) {
+    if (name === "node_modules" || name.startsWith(".")) continue;
+    const p = path.join(dir, name);
+    if (statSync(p).isDirectory()) walkDir(p, out);
+    else if (SRC_RE.test(name) && !name.endsWith(".d.ts")) out.push(p);
+  }
+  return out;
+}
+const stripAll = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
+const VALUE_IMPORT = /^\s*(?:import|export)\s+(?!type\b)(?:[^;]*?\s+from\s+)?["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']/gm;
+/**
+ * Every "use client" file under app/, components/ and lib/ and EVERYTHING it value-imports from the
+ * repo (transitively): none may be lib/vox-app-shell-switch.ts nor name VOX_APP_SHELL in code.
+ * `plant` adds an import or a line to one file (the mutants).
+ */
+function clientLeaks(plant?: { file: string; spec?: string; text?: string }): { problems: string[]; clientFiles: number; serverReach: boolean } {
+  const files = ["app", "components", "lib"].flatMap((d) => walkDir(path.join(ROOT, d), []));
+  const known = new Set(files);
+  const codeOf = new Map<string, string>();
+  for (const f of files) {
+    let src = readFileSync(f, "utf8");
+    const r = path.relative(ROOT, f);
+    if (plant && r === plant.file) src += plant.spec ? `\nimport "${plant.spec}";\n` : `\n${plant.text}\n`;
+    codeOf.set(f, src);
+  }
+  const resolveSpec = (from: string, spec: string): string | null => {
+    let base: string;
+    if (spec.startsWith("@/")) base = path.join(ROOT, spec.slice(2));
+    else if (spec.startsWith(".")) base = path.resolve(path.dirname(from), spec);
+    else return null;
+    for (const c of [base, ...[".ts", ".tsx", ".js", ".jsx", ".mjs"].map((e) => base + e), ...["index.ts", "index.tsx"].map((i) => path.join(base, i))]) if (known.has(c)) return c;
+    return null;
+  };
+  const reach = (entry: string): Map<string, string> => {
+    const via = new Map<string, string>([[entry, entry]]);
+    const stack = [entry];
+    while (stack.length) {
+      const f = stack.pop()!;
+      for (const m of stripAll(codeOf.get(f)!).matchAll(VALUE_IMPORT)) {
+        const r = resolveSpec(f, (m[1] ?? m[2])!);
+        if (r && !via.has(r)) {
+          via.set(r, via.get(f)!);
+          stack.push(r);
+        }
+      }
+    }
+    return via;
+  };
+  const READER = path.join(ROOT, "lib", "vox-app-shell-switch.ts");
+  const clients = files.filter((f) => /^\s*["']use client["']/.test(stripAll(codeOf.get(f)!)));
+  const problems = new Set<string>();
+  for (const c of clients) {
+    for (const [f] of reach(c)) {
+      const r = path.relative(ROOT, f);
+      if (f === READER) problems.add(`${path.relative(ROOT, c)} reaches lib/vox-app-shell-switch.ts`);
+      else if (/VOX_APP_SHELL/.test(stripAll(codeOf.get(f)!))) problems.add(`${path.relative(ROOT, c)} reaches ${r}, which names VOX_APP_SHELL`);
+    }
+  }
+  const serverReach = reach(path.join(ROOT, "app", "vox-site", "[locale]", "layout.tsx")).has(READER);
+  return { problems: [...problems], clientFiles: clients.length, serverReach };
+}
+
 async function main() {
   setRequestHeaders({ [SITE_HEADER]: "vox" });
 
+  // ── 0. The server env switch ───────────────────────────────────────────────
+  delete process.env.VOX_APP_SHELL;
+  assert.equal(voxAppShellEnabled(), false, "unset → OFF (fail-closed)");
+  for (const v of ["on", "ON", "On", " on "]) assert.equal(voxAppShellEnabled({ VOX_APP_SHELL: v }), true, `« ${v} » → on`);
+  for (const v of ["1", "true", "TRUE", "yes", "off", "", "onn", "o n"]) assert.equal(voxAppShellEnabled({ VOX_APP_SHELL: v }), false, `« ${v} » → OFF`);
+  const withEnv = async <T,>(value: string | undefined, run: () => Promise<T>): Promise<T> => {
+    const saved = process.env.VOX_APP_SHELL;
+    if (value === undefined) delete process.env.VOX_APP_SHELL;
+    else process.env.VOX_APP_SHELL = value;
+    try {
+      return await run();
+    } finally {
+      if (saved === undefined) delete process.env.VOX_APP_SHELL;
+      else process.env.VOX_APP_SHELL = saved;
+    }
+  };
+  /** Whether a React element tree (not rendered: function components unexpanded) holds an element of this type. */
+  const holds = (node: unknown, type: unknown): boolean => {
+    if (Array.isArray(node)) return node.some((n) => holds(n, type));
+    if (!isValidElement(node)) return false;
+    return node.type === type || holds((node.props as { children?: unknown }).children, type);
+  };
+  const rootTree = async (l: VoxLocale) => (await VoxRootLayout({ children: h("p", { "data-page": "" }, "x"), params: Promise.resolve({ locale: l }) })) as ReactElement;
+  for (const l of VOX_LOCALES) {
+    const t = voxT(l);
+    for (const [value, on] of [[undefined, false], ["on", true], ["1", false], ["true", false]] as const) {
+      const tree = await withEnv(value, () => rootTree(l));
+      assert.equal(holds(tree, VoxBodyChrome), on, `${l} VOX_APP_SHELL=${value}: the root layout's body chrome ${on ? "per segment" : "= today's"}`);
+      const html = await withEnv(value, async () => wrap(l, await renderAgentsPage(l, deps(pageOf(AGENTS())))));
+      assert.equal(/<nav class="vx-wrap vx-accnav"/.test(html), !on, `${l} VOX_APP_SHELL=${value}: tabs ${on ? "gone" : "as today"}`);
+      assert.equal(html.includes(`<p class="vx-sec__n">${esc(t("account.rail"))}</p>`), !on, `${l} VOX_APP_SHELL=${value}: label ${on ? "gone" : "as today"}`);
+    }
+  }
+  ok("env: unset / 1 / true → today's UI; on → the shell (root chrome, no tabs, no label), read at request time");
+
+  // The client graph never reaches the reader nor the env name (comments stripped: what a bundle ships).
+  const leaks = clientLeaks();
+  assert.deepEqual(leaks.problems, [], "no client file reaches VOX_APP_SHELL");
+  assert.ok(leaks.clientFiles > 20, `presence: the walker sees the client files (${leaks.clientFiles})`);
+  assert.ok(leaks.serverReach, "presence: the root layout's graph DOES reach the reader (the walker follows imports)");
+  const planted = clientLeaks({ file: "components/vox/BodyChrome.tsx", spec: "@/lib/vox-app-shell-switch" });
+  assert.ok(planted.problems.some((p) => /BodyChrome/.test(p) && /vox-app-shell-switch/.test(p)), "mutant red: a client file importing the reader is seen");
+  const plantedName = clientLeaks({ file: "components/vox/AppShell.tsx", text: 'const x = process.env.VOX_APP_SHELL;' });
+  assert.ok(plantedName.problems.some((p) => /AppShell\.tsx/.test(p)), "mutant red: a client file reading the env name is seen");
+  ok(`client graph: ${leaks.clientFiles} client files + their imports never reach the env name; planted import / read → RED`);
+
   // ── 1. Off = unchanged ─────────────────────────────────────────────────────
-  assert.equal(VOX_APP_SHELL, false, "the switch ships OFF until the visual finish is approved");
   for (const l of VOX_LOCALES) {
     const html = renderToStaticMarkup((await VoxRootLayout({ children: h("p", { "data-page": "" }, "x"), params: Promise.resolve({ locale: l }) })) as ReactElement);
     assert.equal(count(html, /<header class="vx-top"/g), 1, `${l}: the public header`);
@@ -242,7 +359,7 @@ async function main() {
   // The /compte layout still mounts #537's guard itself (scripts/tests/email-unverified-guard.test.ts) and reads nothing more off.
   const layoutSrc = code("app/vox-site/[locale]/compte/layout.tsx");
   assert.match(layoutSrc, /<EmailUnverifiedGuard site="vox" locale=\{locale\} email=\{email\} \/>/);
-  assert.match(layoutSrc, /if \(VOX_APP_SHELL\) \{[\s\S]*loadVoxShellAgents[\s\S]*loadVoxShellPlan[\s\S]*\}/, "the rail's reads happen only with the switch on");
+  assert.match(layoutSrc, /if \(voxAppShellEnabled\(\)\) \{[\s\S]*loadVoxShellAgents[\s\S]*loadVoxShellPlan[\s\S]*\}/, "the rail's reads happen only with the switch on");
   for (const l of VOX_LOCALES) {
     const html = wrap(l, await renderAgentsPage(l, deps(pageOf(AGENTS()))));
     assert.match(html, /<nav class="vx-wrap vx-accnav" aria-label="[^"]+">/, `${l}: the tabs`);
@@ -462,7 +579,7 @@ async function main() {
   for (const l of VOX_LOCALES) {
     const t = voxT(l);
     assert.equal(voxAccountHeadLabel(t, false), t("account.rail"), `${l}: off, the label as before`);
-    assert.equal(voxAccountHeadLabel(t), t("account.rail"), `${l}: the switch is off: the label as before`);
+    assert.equal(voxAccountHeadLabel(t, voxAppShellEnabled({})), t("account.rail"), `${l}: the switch unset: the label as before`);
     assert.equal(voxAccountHeadLabel(t, true), undefined, `${l}: on, no label`);
     const off = renderToStaticMarkup(h(PageHead, { label: voxAccountHeadLabel(t, false), title: "Mes agents", lede: "L" }));
     const on = renderToStaticMarkup(h(PageHead, { label: voxAccountHeadLabel(t, true), title: "Mes agents", lede: "L" }));
@@ -491,7 +608,7 @@ async function main() {
   const plainLoad = async () => null;
   assert.equal(voxLoadPage(true, plainLoad), loadConnectorsPageOnce, "on: the memoized reader");
   assert.equal(voxLoadPage(false, plainLoad), plainLoad, "off: the plain reader, exactly as before");
-  assert.match(code("app/vox-site/[locale]/compte/account-source.ts"), /loadPage: voxLoadPage\(VOX_APP_SHELL, \(id\) => loadConnectorsPage\(id\)\)/, "the real deps choose by the switch");
+  assert.match(code("app/vox-site/[locale]/compte/account-source.ts"), /loadPage: voxLoadPage\(voxAppShellEnabled\(\), \(id\) => loadConnectorsPage\(id\)\)/, "the real deps choose by the switch");
   assert.match(code("app/vox-site/[locale]/compte/page-once.ts"), /cache\(read\)/, "React's cache()");
   assert.match(layoutSrc, /defaultVoxAccountDeps\(\)\.then\(\(d\) => loadVoxShellAgents\(locale, d\)\)/, "the layout reads through the same deps as the pages");
   assert.match(code("app/vox-site/[locale]/compte/agents/page.tsx"), /defaultVoxAccountDeps\(\)/, "« Mes agents » too");

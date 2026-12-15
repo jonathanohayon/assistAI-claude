@@ -4,12 +4,12 @@ import { Archivo, IBM_Plex_Mono } from "next/font/google";
 import { voxClientMessages } from "@/components/vox/client-messages";
 import { voxDir } from "@/components/vox/locales";
 import { SessionKeepAlive } from "@/components/vox/SessionKeepAlive";
-import { VOX_APP_SHELL } from "@/components/vox/app-shell-switch";
 import { voxBodyFrame } from "@/components/vox/body-frame";
 import { SkipLink, VoxFooter, VoxHeader } from "@/components/vox/Shell";
 import { ToastProvider } from "@/components/vox/Toast";
 import { VoxHover } from "@/components/vox/VoxHover";
 import { VoxIntlProvider } from "@/components/vox/VoxIntlProvider";
+import { voxAppShellEnabled } from "@/lib/vox-app-shell-switch";
 
 import { voxSignOutAction } from "./auth-actions";
 import { requireVox } from "./guard";
@@ -73,8 +73,8 @@ export default async function VoxRootLayout({
             <VoxHover />
             {/* #507: the client-navigation keep-alive, for a signed-in visitor only. */}
             {signedIn ? <SessionKeepAlive /> : null}
-            {/* #725: VOX_APP_SHELL off = header, main, footer as before; on = the /compte pages in the app shell. */}
-            {voxBodyFrame(VOX_APP_SHELL, {
+            {/* #725: env VOX_APP_SHELL off (unset) = header, main, footer as before; on = the /compte pages in the app shell. */}
+            {voxBodyFrame(voxAppShellEnabled(), {
               header: <VoxHeader locale={locale} signedIn={signedIn} signOutAction={voxSignOutAction.bind(null, locale)} />,
               footer: <VoxFooter locale={locale} year={new Date().getFullYear()} />,
               children,

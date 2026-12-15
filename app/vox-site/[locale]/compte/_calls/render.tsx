@@ -10,7 +10,8 @@ import { TextLink } from "@/components/vox/Button";
 import { voxT } from "@/components/vox/i18n";
 import { voxCallsHref } from "@/components/vox/routes";
 import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
-import { VOX_APP_SHELL, voxAccountHeadLabel } from "@/components/vox/app-shell-switch";
+import { voxAccountHeadLabel } from "@/components/vox/app-shell-switch";
+import { voxAppShellEnabled } from "@/lib/vox-app-shell-switch";
 import { PageHead } from "@/components/vox/Section";
 
 import { requireVox } from "../../guard";
@@ -31,7 +32,7 @@ async function account(l: Parameters<typeof voxT>[0], deps: VoxCallsDeps) {
 }
 
 /** `shell`: the app shell switch (default: the code switch; the routes pass nothing). */
-export async function renderCallsPage(locale: string, sp: SP, deps: VoxCallsDeps, now = new Date(), shell: boolean = VOX_APP_SHELL) {
+export async function renderCallsPage(locale: string, sp: SP, deps: VoxCallsDeps, now = new Date(), shell: boolean = voxAppShellEnabled()) {
   const l = await requireVox(locale);
   const t = voxCallsT(l);
   const { userId, names, timeZone } = await account(l, deps);
@@ -48,7 +49,7 @@ export async function renderCallsPage(locale: string, sp: SP, deps: VoxCallsDeps
   );
 }
 
-export async function renderCallPage(locale: string, id: string, deps: VoxCallsDeps, now = new Date(), shell: boolean = VOX_APP_SHELL) {
+export async function renderCallPage(locale: string, id: string, deps: VoxCallsDeps, now = new Date(), shell: boolean = voxAppShellEnabled()) {
   const l = await requireVox(locale);
   const t = voxCallsT(l);
   const { userId, names, timeZone } = await account(l, deps);

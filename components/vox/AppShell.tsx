@@ -3,7 +3,7 @@
 // #725: the signed-in area's left-rail app shell (the look of the approved
 // sketch, sketch/vox-left-rail 44cc5a37). Mounted by
 // app/vox-site/[locale]/compte/layout.tsx only, and only with VOX_APP_SHELL on
-// (components/vox/app-shell-switch.ts); the public vox pages keep their header.
+// (env, read on the server: lib/vox-app-shell-switch.ts); the public vox pages keep their header.
 //   - wide (the kit's ONE breakpoint, 56.25rem / 900 px): a white sticky rail =
 //     the mark, ONE <nav> landmark (aria-label) with the destinations
 //     (aria-current="page" on the current one: an ultramarine bar + bold, never

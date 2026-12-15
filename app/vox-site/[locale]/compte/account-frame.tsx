@@ -1,5 +1,5 @@
-// #725: the /compte pages' body, by the code switch VOX_APP_SHELL
-// (components/vox/app-shell-switch.ts). SERVER ONLY (the layout passes the reads).
+// #725: the /compte pages' body, by the server env switch VOX_APP_SHELL
+// (lib/vox-app-shell-switch.ts). SERVER ONLY (the layout passes the reads).
 //   off (shell null) → the page as is: exactly the pre-#725 tree;
 //   on               → the page inside the app shell.
 import type { ReactNode } from "react";

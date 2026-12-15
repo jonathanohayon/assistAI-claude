@@ -1,5 +1,5 @@
 // #725 follow-up: the /compte pages' CONTENT inside the left-rail app shell
-// (VOX_APP_SHELL, components/vox/app-shell-switch.ts, off).
+// (env VOX_APP_SHELL, lib/vox-app-shell-switch.ts, unset = off).
 //   1. per page (Mes agents, an agent page, the new-agent wizard, Appels, one
 //      call, Facturation, Paramètres) and per locale:
 //      on  → no AccountNav tabs, no « Votre compte » label, exactly ONE h1,
@@ -33,7 +33,7 @@ import type { VoxCallsDeps } from "../../app/vox-site/[locale]/compte/_calls/sou
 import { renderAgentPage, renderAgentsPage, renderWizardPage } from "../../app/vox-site/[locale]/compte/render";
 import { renderSettingsPage } from "../../app/vox-site/[locale]/compte/settings-render";
 import type { VoxSettingsDeps } from "../../app/vox-site/[locale]/compte/settings-source";
-import { VOX_APP_SHELL } from "../../components/vox/app-shell-switch";
+import { voxAppShellEnabled } from "../../lib/vox-app-shell-switch";
 import type { VoxBillingAccount } from "../../components/vox/billing";
 import { voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
@@ -255,7 +255,7 @@ export function sectionProblems(css: string): string[] {
 
 async function main() {
   setRequestHeaders({ [SITE_HEADER]: "vox" });
-  assert.equal(VOX_APP_SHELL, false, "the switch ships OFF");
+  assert.equal(voxAppShellEnabled({}), false, "the switch unset = OFF");
 
   if (process.env.VOX_PAGES_PRINT === "1") {
     for (const l of VOX_LOCALES) for (const [name, render] of Object.entries(PAGES)) console.log(`  "${l}:${name}": "${digest(structure(wrap(l, await render(l))))}",`);

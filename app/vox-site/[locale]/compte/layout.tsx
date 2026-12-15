@@ -1,6 +1,6 @@
-import { VOX_APP_SHELL } from "@/components/vox/app-shell-switch";
 import { EmailUnverifiedGuard } from "@/components/vox/EmailUnverifiedGuard";
 import { VoxMessagesScope } from "@/components/vox/MessagesScope";
+import { voxAppShellEnabled } from "@/lib/vox-app-shell-switch";
 
 import { voxSignOutAction } from "../auth-actions";
 import { requireVox } from "../guard";
@@ -18,7 +18,7 @@ import { loadVoxShellAgents, loadVoxShellPlan, voxShellProps } from "./shell-sou
 //   - #537's client backstop: an API 403 email_unverified sends the browser
 //     to /<locale>/verification. The public vox pages are outside this
 //     segment and never mount it.
-// #725: with VOX_APP_SHELL on (a code constant, off today), a third: the
+// #725: with the server env VOX_APP_SHELL=on (lib/vox-app-shell-switch.ts; unset = off), a third: the
 // left-rail app shell around every /compte page (account-frame.tsx); off, the
 // tree is exactly the pre-#725 one and no extra read happens.
 export default async function VoxAccountLayout({
@@ -33,7 +33,7 @@ export default async function VoxAccountLayout({
   // The rail's reads, only with the shell on: the « Mes agents » reader (loadConnectorsPage) and the
   // billing page's account row (the plan line).
   let shell = null;
-  if (VOX_APP_SHELL) {
+  if (voxAppShellEnabled()) {
     const [agents, plan] = await Promise.all([
       defaultVoxAccountDeps().then((d) => loadVoxShellAgents(locale, d)),
       defaultVoxBillingDeps().then((d) => loadVoxShellPlan(locale, d)),
