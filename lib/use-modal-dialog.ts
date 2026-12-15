@@ -34,15 +34,25 @@ export function useModalDialog(open: boolean, dialogRef: RefObject<HTMLElement |
     onCloseRef.current = onClose;
   }, [onClose]);
 
-  // While closed: remember the last element focused outside any modal.
+  // While closed: remember the last element focused outside any modal, AND the control a pointer
+  // pressed: Safari does not focus a button or a link on click, so its opener never fires focusin
+  // and focus came back to the previous field instead (proven on WebKit 15/12).
   useEffect(() => {
     if (open) return;
-    const onFocusIn = (e: FocusEvent) => {
-      const el = e.target;
+    const remember = (el: EventTarget | null) => {
       if (el instanceof HTMLElement && !el.closest('[aria-modal="true"]')) trigger.current = el;
     };
+    const onFocusIn = (e: FocusEvent) => remember(e.target);
+    const onPointerDown = (e: PointerEvent) => {
+      const control = e.target instanceof Element ? e.target.closest<HTMLElement>('button, a[href], [role="button"]') : null;
+      if (control) remember(control);
+    };
     document.addEventListener("focusin", onFocusIn);
-    return () => document.removeEventListener("focusin", onFocusIn);
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => {
+      document.removeEventListener("focusin", onFocusIn);
+      document.removeEventListener("pointerdown", onPointerDown, true);
+    };
   }, [open]);
 
   useEffect(() => {
