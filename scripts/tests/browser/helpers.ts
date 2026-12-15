@@ -7,7 +7,7 @@
 // retry; every request to a non-local host is blocked and counted by host.
 //
 // A suite is a plain tsx file run by scripts/run-browser-suites.mjs, which
-// passes: BROWSER_BASE_URL (the app), BROWSER_WS_ENDPOINT (the run's one
+// passes: BROWSER_BASE_URL (the app; https on the standalone WebKit run), BROWSER_WS_ENDPOINT (the run's one
 // Chromium), BROWSER_ACCOUNTS_FILE (the generated password, mode 600),
 // BROWSER_DATABASE_URL (the run's throwaway database: the scan limiter probe
 // reads and, in its presence control, plants its ledger there),
@@ -19,6 +19,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { WEBSITE_SCAN_LIMITS } from "../../../lib/website-scan/scan-limits";
+import { contextTlsOptions } from "../../lib/browser-origin.mjs";
 import { chromium, webkit, type Browser, type BrowserContext, type Locator, type Page, type Request } from "playwright-core";
 
 const ROOT = path.resolve(__dirname, "..", "..", "..");
@@ -220,6 +221,9 @@ export async function newSession(l: Locale, w: Width, opts: { serviceWorkers?: "
     timezoneId: "Europe/Paris",
     reducedMotion: "reduce",
     serviceWorkers: opts.serviceWorkers ?? "block",
+    // WebKit on the run's local HTTPS origin (its per-run self-signed cert): ignoreHTTPSErrors.
+    // Chromium / an http base: nothing added (scripts/lib/browser-origin.mjs).
+    ...contextTlsOptions(ENGINE, BASE()),
   });
   context.setDefaultTimeout(DEFAULT_TIMEOUT_MS);
   await installRequestBlock(context);

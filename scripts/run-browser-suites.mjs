@@ -42,6 +42,13 @@
 //   --engine webkit    run on WebKit instead of Chromium (the default), from
 //                      the cache only (never downloaded); a suite reads
 //                      BROWSER_ENGINE and may run a subset there.
+//                      Standalone WebKit runs over a LOCAL HTTPS origin
+//                      (https://localhost:<web>): the app's CSP sends
+//                      upgrade-insecure-requests and WebKit upgrades
+//                      localhost (Chromium does not). A TLS front on <web>
+//                      with a per-run self-signed cert (in the run dir,
+//                      removed with it) forwards to `next start` on an
+//                      internal loopback port (scripts/lib/browser-tls.mjs).
 //   --captures <dir>   save captures there (outside the repo, or git-ignored);
 //                      never committed. Default: no captures.
 //   --numbers-dry      OPT-IN, standalone only, outside the ceiling (like
@@ -79,6 +86,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { removeBuildDir } from "./lib/browser-build-dir.mjs";
+import { appOrigin, nextStartArgs, usesLocalHttps } from "./lib/browser-origin.mjs";
+import { freePort, generateLocalCert, httpsStatus, startTlsFront } from "./lib/browser-tls.mjs";
 import { acquireBrowserLock, pidAlive, releaseBrowserLock } from "./lib/browser-lock.mjs";
 import { headlessShellStatus, missingBrowserSentence, webkitStatus } from "./lib/browser-presence.mjs";
 import { secretLeaks } from "./lib/browser-secret-scan.mjs";
@@ -237,7 +246,11 @@ if (opts.engine === "webkit") {
 
 // ── Cleanup: every exit path ──────────────────────────────────────────────
 const RUN_DIR = path.join(ROOT, ".tmp", `browser-run-${process.pid}`);
-const state = { lock: null, server: null, pgDir: "", browser: null, browserPid: 0 };
+const state = { lock: null, server: null, pgDir: "", browser: null, browserPid: 0, front: null };
+// Standalone WebKit only: the local HTTPS origin (scripts/lib/browser-tls.mjs).
+// tls = the per-run cert (in RUN_DIR/tls); internalPort = next start's port
+// behind the TLS front. Chromium: both stay null / 0 and nothing changes.
+const httpsRun = { tls: null, internalPort: 0 };
 
 function stopPidGroup(pid, what) {
   if (!pid || !pidAlive(pid)) return;
@@ -266,10 +279,14 @@ function cleanupSync() {
   cleaned = true;
   if (state.browserPid) stopPidGroup(state.browserPid, "Chromium");
   if (state.server) stopPidGroup(state.server.pid, "next start");
+  if (state.front) {
+    state.front.close();
+    state.front = null;
+  }
   stopPostgres();
   if (existsSync(RUN_DIR)) {
     rmSync(RUN_DIR, { recursive: true, force: true });
-    console.log(`removed ${path.relative(ROOT, RUN_DIR)} (database, accounts file)`);
+    console.log(`removed ${path.relative(ROOT, RUN_DIR)} (database, accounts file${httpsRun.tls ? ", local HTTPS cert" : ""})`);
   }
   if (state.lock) releaseBrowserLock(state.lock.lock);
 }
@@ -343,7 +360,7 @@ function appEnv(base, databaseUrl) {
     AUTH_TRUST_HOST: "true",
     AUTH_URL: base,
     // The vox site on its local host, so suite 92 reaches the vox public
-    // pages (http://vox.localhost:<port>/fr…). localhost itself is not
+    // pages (http://vox.localhost:<port>/fr…; https:// on the WebKit run). localhost itself is not
     // listed: it stays reception, as without SITE_HOSTS.
     SITE_HOSTS: VOX_LOCAL_SITE_HOSTS,
   };
@@ -352,14 +369,22 @@ function appEnv(base, databaseUrl) {
 async function startServer(base, { env }) {
   const next = require.resolve("next/dist/bin/next", { paths: [ROOT] });
   const out = openSync(path.join(RUN_DIR, "server.log"), "a");
-  state.server = spawn("node", [next, "start", "-p", String(opts.port)], { cwd: ROOT, detached: true, stdio: ["ignore", out, out], env });
-  console.log(`server: next start on ${base} (PID ${state.server.pid})`);
+  state.server = spawn("node", [next, ...nextStartArgs(opts.engine, opts.port, httpsRun.internalPort)], { cwd: ROOT, detached: true, stdio: ["ignore", out, out], env });
+  // WebKit: next start answers on its internal port; the TLS front serves `base`.
+  const direct = httpsRun.tls ? `http://127.0.0.1:${httpsRun.internalPort}` : base;
+  console.log(`server: next start on ${direct} (PID ${state.server.pid})`);
   let exited = null;
   state.server.once("exit", (code) => (exited = code ?? "signal"));
-  await until(`next start (PID ${state.server.pid}) to answer 200 on ${base}/fr/login`, async () => {
+  await until(`next start (PID ${state.server.pid}) to answer 200 on ${direct}/fr/login`, async () => {
     if (exited !== null) throw new Error(`next start exited (${exited}) before answering; see the server log`);
-    return serverAnswers(base);
+    return serverAnswers(direct);
   }, { timeoutMs: 120_000 });
+  if (httpsRun.tls) {
+    state.front ??= await startTlsFront({ port: opts.port, key: httpsRun.tls.key, cert: httpsRun.tls.cert, targetPort: httpsRun.internalPort });
+    // Through the front, TLS VERIFIED against the run's own cert (nothing switched off here).
+    await until(`the TLS front to answer 200 on ${base}/fr/login`, async () => (await httpsStatus({ port: opts.port, path: "/fr/login", ca: httpsRun.tls.cert })) === 200, { timeoutMs: 30_000 });
+    console.log(`server: TLS front on ${base} → next start on ${direct} (per-run self-signed cert, not printed)`);
+  }
 }
 /** Stops the server this run started (its exact PID group) and waits for it to exit. */
 async function stopServer() {
@@ -428,7 +453,13 @@ try {
       run("node", [next, "build"], { env: cleanEnv(), log: path.join(RUN_DIR, "build.log"), what: "next build" });
       console.log(`build: ok (${secs(Date.now() - tb)})`);
     }
-    base = `http://localhost:${opts.port}`;
+    // Chromium: http://localhost:<port>, as before. WebKit: https (scripts/lib/browser-origin.mjs).
+    base = appOrigin(opts.engine, opts.port);
+    if (usesLocalHttps(opts.engine)) {
+      httpsRun.tls = generateLocalCert(RUN_DIR);
+      httpsRun.internalPort = await freePort();
+      console.log(`https: local origin ${base} for WebKit (cert in ${path.relative(ROOT, httpsRun.tls.dir)}, removed with the run dir)`);
+    }
     // Prod's switches (scripts/lib/prod-switches.mjs, the ONE block).
     await startServer(base, { env: cleanEnv(withProdSwitches(appEnv(base, databaseUrl))) });
   } else {
@@ -553,6 +584,10 @@ if (state.browserPid) {
   state.browserPid = 0;
 }
 await stopServer();
+if (state.front) {
+  state.front.close();
+  state.front = null;
+}
 stopPostgres();
 
 // The AUTH_SECRET never appears in the run's output: this process's own
