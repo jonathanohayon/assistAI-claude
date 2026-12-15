@@ -65,6 +65,7 @@ for (const line of [
   "token: mock-token-for-tests-xxxxxxxxxxxxxxxx",
   "  ✓ Compiled successfully in 41s",
   "commit 3d3c42e5aac5ba805825da76410c181273ba90b1",
+  "  key: 'client_agent_without_secret:00000000-0000-4000-8000-00000000000a',",
 ]) {
   assert.deepEqual(findLeaks(line), [], `ordinary output must be allowed: ${line.slice(0, 30)}`);
 }

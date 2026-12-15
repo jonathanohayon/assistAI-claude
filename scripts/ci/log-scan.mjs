@@ -46,8 +46,11 @@ const KEY_RULES = [
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})\b/g;
 const PHONE_RE = /(?<![\w+])\+[1-9]\d{7,14}(?!\d)/g;
 
-/** A named-secret value that is visibly not a secret (all one character, a placeholder word). */
+/** A named-secret value that is visibly not a secret: all one character, a
+ * placeholder word, or a bare UUID (row ids and dedupe keys such as
+ * "client_agent_without_secret:<uuid>" in the app's own alert logs). */
 function placeholderValue(v) {
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)) return true;
   return /^(.)\1+$/.test(v) || /mock|fake|dummy|placeholder|example|redacted|x{8}/i.test(v);
 }
 
