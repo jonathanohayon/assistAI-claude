@@ -2,6 +2,7 @@
 // each new tenant their own dedicated phone line, attached to the shared
 // SIP trunk that forwards to LiveKit.
 
+import { containsPattern } from "@/lib/connectors/number-contains";
 import { PurchaseUnknownError } from "@/lib/phone/purchase-unknown";
 
 const TWILIO_API = "https://api.twilio.com/2010-04-01";
@@ -58,6 +59,8 @@ export async function searchAvailableNumbers(opts: {
   areaCode?: string;
   limit?: number;
   voiceEnabled?: boolean;
+  /** Validated digits only (lib/connectors/number-contains.ts): sent as Contains=%<digits>% ("anywhere"). */
+  contains?: string;
 }): Promise<AvailableNumber[]> {
   const creds = requireCreds();
   const params = new URLSearchParams({
@@ -65,6 +68,7 @@ export async function searchAvailableNumbers(opts: {
   });
   if (opts.areaCode) params.set("AreaCode", opts.areaCode);
   if (opts.voiceEnabled !== false) params.set("VoiceEnabled", "true");
+  if (opts.contains) params.set("Contains", containsPattern(opts.contains));
   if (TWILIO_SEARCH_EXCLUDE_ADDRESS_REQUIRED) params.set("ExcludeLocalAddressRequired", "true");
 
   const url = `${TWILIO_API}/Accounts/${creds.accountSid}/AvailablePhoneNumbers/${opts.countryCode}/Local.json?${params}`;

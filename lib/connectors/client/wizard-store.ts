@@ -42,6 +42,7 @@
 // The secret: memory only, shown on step 1 right after the create, dropped
 // as soon as the customer leaves step 1. It never comes back.
 
+import { parseContains } from "../number-contains";
 import type { ConnectorMode } from "../types";
 import { CONNECTOR_NAME_MAX } from "../validate";
 import { connectorRequests, storedTestPassed, testAfterModeChange, type FetchLike, type TestState } from "./connector-requests";
@@ -84,6 +85,12 @@ export type NumberState = {
   proposeError: ProposeRefusal | null;
   /** Every number shown so far ("En voir un autre" excludes them). */
   shown: string[];
+  /** The « contient » field as typed (#722); checked (parseContains) before every proposal. */
+  contains: string;
+  /** The field was refused on the last search attempt (nothing was sent). */
+  containsInvalid: boolean;
+  /** The digits the CURRENT result was searched with (null = no filter): the empty line names them. */
+  searchedContains: string | null;
   /** The running claim's key, with what it was made for. */
   attempt: { key: string; connectorId: string; e164: string } | null;
   claiming: boolean;
@@ -172,6 +179,9 @@ const freshNumber = (): NumberState => ({
   offerState: "idle",
   proposeError: null,
   shown: [],
+  contains: "",
+  containsInvalid: false,
+  searchedContains: null,
   attempt: null,
   claiming: false,
   claimError: null,
@@ -263,13 +273,16 @@ export function createWizard(input: WizardInput) {
   /** keepClaimError: the automatic re-proposal after a stale offer keeps its line. */
   const proposeNow = async (keepClaimError = false) => {
     if (!writable || !numbersOpen || !state.connector || state.number.offerState === "loading" || state.number.claimed || state.number.blocked) return;
-    setNumber({ offerState: "loading", proposeError: null, claimError: state.number.blocked || keepClaimError ? state.number.claimError : null });
-    const r = await req.propose(state.connector.id, state.number.shown);
-    const none = { offer: null, offers: [], offerToken: null };
+    // The « contient » field is checked first: a refused one sends nothing (the line under the field says why).
+    const filter = parseContains(state.number.contains);
+    if (!filter.ok) return setNumber({ containsInvalid: true });
+    setNumber({ offerState: "loading", proposeError: null, containsInvalid: false, claimError: state.number.blocked || keepClaimError ? state.number.claimError : null });
+    const r = await req.propose(state.connector.id, state.number.shown, filter.digits);
+    const none = { offer: null, offers: [], offerToken: null, searchedContains: filter.digits };
     if (!r.ok) return setNumber({ offerState: "refused", proposeError: r.refused, ...none });
     if (!r.numbers.length) return setNumber({ offerState: "none", ...none });
     const shown = [...state.number.shown, ...r.numbers.filter((e) => !state.number.shown.includes(e))];
-    setNumber({ offerState: "ready", offers: r.numbers, offer: r.numbers[0], offerToken: r.offerToken, shown });
+    setNumber({ offerState: "ready", offers: r.numbers, offer: r.numbers[0], offerToken: r.offerToken, shown, searchedContains: filter.digits });
   };
   const propose = () => proposeNow(false);
 
@@ -376,8 +389,13 @@ export function createWizard(input: WizardInput) {
       goTo("number");
       if (state.number.offerState === "idle" && !state.number.claimed) await propose();
     },
-    /** "En voir un autre" (or the first proposal on a resumed agent): every shown number excluded, a fresh token. */
+    /** "En voir un autre" (or the first proposal on a resumed agent): every shown number excluded, a fresh token. The « contient » field applies. */
     propose,
+    /** The « contient » field (#722): typed text only; nothing is sent until the next proposal. */
+    setContains(text: string) {
+      if (state.number.claiming) return;
+      setNumber({ contains: text, containsInvalid: false });
+    },
     /** Picks another number of the current proposal (the list UI); anything else is ignored. */
     chooseOffer(e164: string) {
       if (state.number.claiming || !state.number.offers.includes(e164)) return;

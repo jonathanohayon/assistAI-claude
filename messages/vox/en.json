@@ -1075,6 +1075,13 @@
           "taking": "Assigning the number…",
           "loading": "Looking for a number…",
           "none": "No number is available right now. Try again later.",
+          "noneContains": "No available number contains “{digits}”. Try other digits or clear the field.",
+          "contains": {
+            "label": "Contains",
+            "hint": "Optional: digits the number must contain ({min} to {max}), without the leading zero.",
+            "search": "Search",
+            "invalid": "Enter {min} to {max} digits, or clear the field."
+          },
           "off": "Numbers open soon. Your agent is saved: you will give it its number from My agents.",
           "resumed": "This agent is saved without a number. Give it its number so it can answer.",
           "claimed": "Your agent's number",
@@ -1092,6 +1099,7 @@
             "write_off": "Changes are not open on your account yet.",
             "rate_limited": "Too many searches in a row. Try again in a few minutes.",
             "country_unavailable": "Numbers are not offered in this country yet.",
+            "contains_invalid": "Enter {min} to {max} digits, or clear the field.",
             "search_failed": "The number search failed. Try again.",
             "generic": "The number search could not start. Try again."
           },

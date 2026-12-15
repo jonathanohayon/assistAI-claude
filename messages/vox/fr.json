@@ -1075,6 +1075,13 @@
           "taking": "Attribution du numéro…",
           "loading": "Recherche d'un numéro…",
           "none": "Aucun numéro n'est disponible pour l'instant. Réessayez plus tard.",
+          "noneContains": "Aucun numéro disponible ne contient « {digits} ». Essayez d'autres chiffres ou videz le champ.",
+          "contains": {
+            "label": "Contient",
+            "hint": "Facultatif : des chiffres que le numéro doit contenir ({min} à {max}), sans le zéro initial.",
+            "search": "Rechercher",
+            "invalid": "Entrez de {min} à {max} chiffres, ou videz le champ."
+          },
           "off": "Les numéros ouvrent bientôt. Votre agent est enregistré : vous lui attribuerez son numéro depuis Mes agents.",
           "resumed": "Cet agent est enregistré sans numéro. Attribuez-lui son numéro pour qu'il réponde.",
           "claimed": "Le numéro de votre agent",
@@ -1092,6 +1099,7 @@
             "write_off": "Les modifications ne sont pas encore ouvertes sur votre compte.",
             "rate_limited": "Trop de recherches d'affilée. Réessayez dans quelques minutes.",
             "country_unavailable": "Les numéros ne sont pas encore proposés dans ce pays.",
+            "contains_invalid": "Entrez de {min} à {max} chiffres, ou videz le champ.",
             "search_failed": "La recherche d'un numéro a échoué. Réessayez.",
             "generic": "La recherche d'un numéro n'a pas pu être lancée. Réessayez."
           },
