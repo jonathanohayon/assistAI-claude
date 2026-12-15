@@ -60,7 +60,11 @@ try {
     }
     const sideways = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     const file = path.join(out, `${s.name}.png`);
+    // The dev server's own badge (Next's dev overlay) is not part of the sketch.
+    await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
     await page.screenshot({ path: file, fullPage: !s.drawer });
+    // The rail is sticky (100vh): a full-page shot cuts it after one screen; the viewport shot shows it as a user sees it.
+    if (!s.drawer && s.width === 1280) await page.screenshot({ path: file.replace(/\.png$/, "-viewport.png") });
     console.log(`${s.name}: ${file}${sideways > 0 ? `  !! scrolls sideways by ${sideways}px` : ""}`);
     await context.close();
   }

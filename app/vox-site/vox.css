@@ -5458,7 +5458,8 @@
     display: grid;
     gap: var(--vx-space-1);
   }
-  .vx-app__list--end {
+  /* .vx-app :is(.vx-app__list, …) resets margin with a higher specificity: match it. */
+  .vx-app .vx-app__list--end {
     margin-block-start: auto;
     padding-block-start: var(--vx-space-6);
   }
