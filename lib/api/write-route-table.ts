@@ -154,7 +154,7 @@ export const ALLOW_LISTED: readonly AllowListedRoute[] = [
   // ── Webhooks and public endpoints (no account session) ──
   { path: "/api/twilio/voice-bridge", methods: ["POST"], reason: "Twilio webhook (signed request), no user session" },
   { path: "/api/v1/agent/[token]", methods: ["POST"], reason: "public agent webhook for outside voice clients: the token in the URL is the credential, rate-limited" },
-  { path: "/api/public/sample-agent", methods: ["POST"], reason: "the vox sample agent: a scripted fictional business, no account read or written, nothing stored, per-IP rate-limited" },
+  { path: "/api/public/sample-agent", methods: ["POST"], reason: "the vox sample agent: a scripted fictional business, no account read or written, nothing stored, rate-limited per IP (per connector for the verified worker)" },
   { path: "/api/demo/tools/[tool]", methods: ["POST"], reason: "the public home demo's canned tools: no account read or written, rate-limited" },
   { path: "/api/public/agent-test", methods: ["POST"], reason: "public agent test form, no session, rate-limited" },
   { path: "/api/public/voice-try", methods: ["POST"], reason: "the vox home's real-voice try: no session, vox relay + Origin only, per-visitor / active / global caps (fail closed); mints a token for the one try account, nothing from the browser but the page language" },

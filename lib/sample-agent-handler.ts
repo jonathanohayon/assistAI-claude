@@ -4,15 +4,27 @@
 //   200 { answer }                      the fixed answer for the turn
 //   400 { error: "invalid_body" }       not a JSON object
 //   413 { error: "body_too_large" }     over SAMPLE_AGENT_MAX_BODY_BYTES
-//   429 { error: "rate_limited" }       over the per-IP limit (+ Retry-After)
+//   429 { error: "rate_limited" }       over the limit (+ Retry-After)
 //
-// The per-IP limit FAILS OPEN: the sample is scripted (no cost, nothing to
+// The limit's key (#724):
+//   - OUR voice worker (x-internal-secret VERIFIED, constant time) naming a
+//     connector (x-tamara-connector-id, a uuid) → one count per connector,
+//     in its own bucket: tenants behind the worker's one IP never starve
+//     each other;
+//   - anyone else, and a missing / wrong secret or a missing / malformed
+//     connector id → one count per client IP, exactly as before. A forged
+//     connector id without the secret is ignored, so a client cannot escape
+//     its IP limit by inventing one.
+//
+// The limit FAILS OPEN: the sample is scripted (no cost, nothing to
 // abuse) and sits on a live call's path, so a limiter outage must not drop
 // the caller's turn. Fixed error codes only on the wire.
 import { NextResponse } from "next/server";
 
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
 import {
+  SAMPLE_AGENT_CONNECTOR_HEADER,
+  SAMPLE_AGENT_CONNECTOR_LIMIT,
   SAMPLE_AGENT_LIMIT,
   SAMPLE_AGENT_MAX_BODY_BYTES,
   parseSampleAgentBody,
@@ -26,6 +38,30 @@ export interface SampleAgentDeps {
   ipKey: (headers: Headers) => string;
   /** One log line when the limiter is down (never the request's content). */
   onLimiterDown: () => void;
+  /** The server's INTERNAL_SECRET (undefined when unset: no caller is the worker). */
+  internalSecret: string | undefined;
+  /** Constant-time compare (lib/api/auth-guards.ts safeEqual). */
+  safeEqual: (a: string, b: string) => boolean;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The bucket and key for this request: per connector ONLY for the verified
+ * worker naming a well-formed connector id; per IP otherwise (today's rule).
+ */
+export function sampleAgentLimit(
+  headers: Headers,
+  deps: Pick<SampleAgentDeps, "ipKey" | "internalSecret" | "safeEqual">,
+): { rule: typeof SAMPLE_AGENT_LIMIT | typeof SAMPLE_AGENT_CONNECTOR_LIMIT; accountId: string } {
+  const expected = deps.internalSecret;
+  const provided = headers.get("x-internal-secret");
+  const verified = Boolean(expected && provided && deps.safeEqual(provided, expected));
+  const connector = headers.get(SAMPLE_AGENT_CONNECTOR_HEADER)?.trim() ?? "";
+  if (verified && UUID_RE.test(connector)) {
+    return { rule: SAMPLE_AGENT_CONNECTOR_LIMIT, accountId: `connector:${connector.toLowerCase()}` };
+  }
+  return { rule: SAMPLE_AGENT_LIMIT, accountId: deps.ipKey(headers) };
 }
 
 const json = (body: unknown, status = 200, headers?: Record<string, string>) =>
@@ -41,7 +77,8 @@ async function readCapped(req: Request): Promise<{ ok: true; text: string } | { 
 
 export async function handleSampleAgent(req: Request, deps: SampleAgentDeps): Promise<Response> {
   try {
-    const rl = await deps.consume({ ...SAMPLE_AGENT_LIMIT, accountId: deps.ipKey(req.headers) });
+    const { rule, accountId } = sampleAgentLimit(req.headers, deps);
+    const rl = await deps.consume({ ...rule, accountId });
     if (!rl.ok) return json({ error: "rate_limited" }, 429, { "Retry-After": String(Math.max(1, rl.retryAfterSec)) });
   } catch {
     deps.onLimiterDown();

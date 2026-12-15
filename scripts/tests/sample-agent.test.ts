@@ -9,6 +9,9 @@
 //      (else fr) → 200 { answer } and nothing else; 400 / 413 / 429 with fixed
 //      codes; the per-IP limit FAILS OPEN (a limiter outage still answers,
 //      with one log call); the signature header changes nothing;
+//   3b. the limit's key (#724): the VERIFIED worker (x-internal-secret) naming
+//      a connector → one count per connector in its own bucket; anonymous,
+//      a wrong / forged secret, or a malformed connector id → per IP as before;
 //   4. the live constant: VOX_SAMPLE_AGENT_LIVE ⇒ the route file exists, and
 //      SAMPLE_AGENT_URL's path IS that route.
 // Mock data only; no database, no network.
@@ -18,9 +21,11 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 
 import { VOX_SAMPLE_AGENT_LIVE } from "../../components/vox/sample-agent";
-import { handleSampleAgent, type SampleAgentDeps } from "../../lib/sample-agent-handler";
+import { handleSampleAgent, sampleAgentLimit, type SampleAgentDeps } from "../../lib/sample-agent-handler";
 import { RECEPTION_PUBLIC_ORIGIN } from "../../lib/site-url";
 import {
+  SAMPLE_AGENT_CONNECTOR_HEADER,
+  SAMPLE_AGENT_CONNECTOR_LIMIT,
   SAMPLE_AGENT_LANGUAGES,
   SAMPLE_AGENT_LIMIT,
   SAMPLE_AGENT_MAX_BODY_BYTES,
@@ -99,6 +104,8 @@ function deps(over: Partial<SampleAgentDeps> = {}) {
     onLimiterDown: () => {
       down++;
     },
+    internalSecret: undefined,
+    safeEqual: (a, b) => a === b,
     ...over,
   };
   return { d, calls, downs: () => down };
@@ -168,6 +175,88 @@ async function main() {
   }
   assert.equal(parseSampleAgentBody({ question: "q".repeat(900) })!.question.length, 500, "the question is capped");
   console.log("ok: the contract — { answer } only, fr / en / he, 400 / 413 / 429 fixed codes, fail-open limiter, signature ignored");
+
+  // ── 3b. The limit's key (#724) ──────────────────────────────────────────
+  {
+    // The repo's constant-time helper, as the route injects it.
+    delete process.env.DATABASE_URL;
+    const { safeEqual } = await import("../../lib/api/auth-guards");
+    const SECRET = "mock-internal-secret";
+    const A = "00000000-0000-4000-8000-00000000000a";
+    const B = "00000000-0000-4000-8000-00000000000b";
+    // An in-memory limiter with the real numbers' shape but a tiny perAccount,
+    // keyed by bucket + accountId, so exhaustion is observable.
+    const PER = 3;
+    const counts = new Map<string, number>();
+    const seen: Call[] = [];
+    const limited = (ip: string) =>
+      deps({
+        internalSecret: SECRET,
+        safeEqual,
+        ipKey: () => `ip:${ip}`,
+        consume: async (a) => {
+          seen.push({ bucket: a.bucket, accountId: a.accountId });
+          const k = `${a.bucket}|${a.accountId}`;
+          const n = (counts.get(k) ?? 0) + 1;
+          if (n > PER) return { ok: false, scope: "account", retryAfterSec: 30 };
+          counts.set(k, n);
+          return { ok: true };
+        },
+      }).d;
+    const ask = (d: SampleAgentDeps, h: Record<string, string>) => handleSampleAgent(post(turn({ question: "hours" }), h), d);
+    const worker = (connector: string, secret = SECRET) => ({ "x-internal-secret": secret, [SAMPLE_AGENT_CONNECTOR_HEADER]: connector });
+
+    // Verified worker, connectors A and B, all from the worker's ONE IP.
+    const w = limited("worker-egress");
+    for (let i = 0; i < PER; i++) assert.equal((await ask(w, worker(A))).status, 200, `A turn ${i + 1}`);
+    assert.equal((await ask(w, worker(A))).status, 429, "A exhausted");
+    assert.equal((await ask(w, worker(B))).status, 200, "B still allowed: its own bucket, same IP");
+    assert.deepEqual(seen.at(-1), { bucket: SAMPLE_AGENT_CONNECTOR_LIMIT.bucket, accountId: `connector:${B}` }, "keyed by the connector, in the connector bucket");
+    assert.equal((await ask(w, worker(B.toUpperCase()))).status, 200, "the id is normalised (case)");
+    assert.deepEqual(seen.at(-1), { bucket: SAMPLE_AGENT_CONNECTOR_LIMIT.bucket, accountId: `connector:${B}` });
+    // Presence control: the worker's own IP bucket was never touched by those turns.
+    assert.equal(counts.get(`${SAMPLE_AGENT_LIMIT.bucket}|ip:worker-egress`), undefined, "no per-IP count for verified turns");
+
+    // Anonymous: per IP, as before; exhausting it does not touch connector buckets.
+    seen.length = 0;
+    const anon = limited("client-1");
+    for (let i = 0; i < PER; i++) assert.equal((await ask(anon, {})).status, 200, `anonymous turn ${i + 1}`);
+    assert.equal((await ask(anon, {})).status, 429, "anonymous: limited per IP");
+    assert.ok(seen.every((c) => c.bucket === SAMPLE_AGENT_LIMIT.bucket && c.accountId === "ip:client-1"), "anonymous → the per-IP bucket, the IP key");
+
+    // Forged: a wrong secret (same length, other length, none, empty) and a
+    // FRESH connector id on every request (the escape attempt) → per IP,
+    // limited like anonymous.
+    let fresh = 0;
+    const freshId = () => `00000000-0000-4000-8000-${String(++fresh).padStart(12, "0")}`;
+    for (const [label, h] of [
+      ["wrong secret", () => worker(freshId(), "mock-internal-secreX")],
+      ["short secret", () => worker(freshId(), "x")],
+      ["no secret", () => ({ [SAMPLE_AGENT_CONNECTOR_HEADER]: freshId() })],
+      ["empty secret", () => worker(freshId(), "")],
+    ] as const) {
+      seen.length = 0;
+      const forged = limited(`forger-${label}`);
+      for (let i = 0; i < PER; i++) assert.equal((await ask(forged, h())).status, 200, `${label}: turn ${i + 1}`);
+      assert.equal((await ask(forged, h())).status, 429, `${label}: inventing connector ids does not escape the IP limit`);
+      assert.ok(seen.every((c) => c.bucket === SAMPLE_AGENT_LIMIT.bucket && c.accountId === `ip:forger-${label}`), `${label}: per IP`);
+    }
+
+    // The server has no INTERNAL_SECRET: nobody is the worker, even with an empty header.
+    for (const secret of [undefined, ""]) {
+      const r = sampleAgentLimit(new Headers(worker(A, "")), { ipKey: () => "ip:x", internalSecret: secret, safeEqual });
+      assert.deepEqual(r, { rule: SAMPLE_AGENT_LIMIT, accountId: "ip:x" }, `INTERNAL_SECRET ${JSON.stringify(secret)} → per IP`);
+    }
+    // Verified, but no / malformed connector id → per IP (today's rule).
+    for (const bad of [undefined, "", "not-a-uuid", `${A}x`, "connector:" + A]) {
+      const h = new Headers({ "x-internal-secret": SECRET, ...(bad === undefined ? {} : { [SAMPLE_AGENT_CONNECTOR_HEADER]: bad }) });
+      assert.deepEqual(sampleAgentLimit(h, { ipKey: () => "ip:w", internalSecret: SECRET, safeEqual }), { rule: SAMPLE_AGENT_LIMIT, accountId: "ip:w" }, `verified + ${JSON.stringify(bad)} → per IP`);
+    }
+    // Same numbers, separate bucket.
+    assert.notEqual(SAMPLE_AGENT_CONNECTOR_LIMIT.bucket, SAMPLE_AGENT_LIMIT.bucket);
+    for (const k of ["windowMs", "perAccount", "global"] as const) assert.equal(SAMPLE_AGENT_CONNECTOR_LIMIT[k], SAMPLE_AGENT_LIMIT[k], `${k}: the same number`);
+  }
+  console.log("ok: the limit's key — verified worker per connector (A exhausted, B allowed); anonymous and forged per IP");
 
   // ── 4. The live constant and the route ──────────────────────────────────
   const route = path.join(ROOT, "app/api/public/sample-agent/route.ts");
