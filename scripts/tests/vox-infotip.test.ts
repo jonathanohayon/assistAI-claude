@@ -17,6 +17,11 @@
 //      when the press never focused « Fermer » (Safari); a later real Tab
 //      onto the « i » opens it (#658); a no-flag mutant and a never-lowered
 //      flag mutant are RED;
+//   2e. a hover opens only on a REAL pointer move (V4, info-tip-pointer.ts):
+//      a move at the position of the move before it (WebKit's move after a
+//      scroll under a resting pointer) opens nothing; a real move, the first
+//      move into the tip (enter + move at one new spot) and the page's first
+//      move open; an always-true mutant and the reverted entry-spot rule RED;
 //   3. InfoTip markup: a real <button type="button">, aria-expanded,
 //      aria-controls → the note's id, the note hidden while closed;
 //   4. the notes' text is BUILT from the contract facts: every fact shows,
@@ -63,6 +68,7 @@ import { INFO_TIP_GAP, INFO_TIP_GUTTER, INFO_TIP_MIN_VISIBLE, infoTipMin, infoTi
 import { INFO_TIP_CLOSED, infoTipNext, type InfoTipEvent, type InfoTipState } from "../../components/vox/info-tip-state";
 import { infoTipEscape, type InfoTipEscapeTarget } from "../../components/vox/info-tip-escape";
 import { infoTipFocusOpens, infoTipReturnFocus, type InfoTipFocusGuard } from "../../components/vox/info-tip-focus-return";
+import { infoTipLogPointer, infoTipPointerLog, infoTipRealMove, type InfoTipPointerLog, type InfoTipPoint } from "../../components/vox/info-tip-pointer";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { voxHref } from "../../components/vox/routes";
 import { ToastProvider } from "../../components/vox/Toast";
@@ -274,7 +280,24 @@ async function main() {
     const hoverOutCloses: typeof infoTipNext = (s, e) => (e === "hover-out" ? { ...s, hovered: false, open: false } : infoTipNext(s, e));
     assert.ok(!focusHolds(hoverOutCloses), "mutant: a hover-out that closes a focus-opened note fails");
   }
-  console.log("  ✓ hover-out: leaving the « i » + note closes, re-entry keeps it, a focus-opened note stays open; always-close mutant RED");
+  // A hover-out / focus-out never OPENS (suite 93 WebKit round 19, 15/12): Escape closes a focus-held note
+  // (focused stays true); the note hiding from under the resting pointer fires pointerleave, whose
+  // hover-out timer lands after the close. It must not re-open the note.
+  {
+    const run = (events: InfoTipEvent[], next = infoTipNext) => events.reduce(next, INFO_TIP_CLOSED);
+    const neverReopens = (next: typeof infoTipNext) =>
+      !run(["focus-in", "escape", "hover-out"], next).open &&
+      !run(["focus-in", "hover-in", "escape", "hover-out"], next).open &&
+      !run(["hover-in", "focus-in", "outside", "hover-out"], next).open &&
+      !run(["hover-in", "focus-in", "escape", "focus-out"], next).open;
+    assert.ok(neverReopens(infoTipNext), "Escape / outside then a late hover-out or focus-out: the note stays closed");
+    assert.ok(run(["focus-in", "escape", "focus-out", "focus-in"]).open, "a real Tab back onto the « i » after it still opens");
+    // Mutant: the pre-fix rule (open = pinned || focused on hover-out, pinned || hovered on focus-out) is RED.
+    const preFix: typeof infoTipNext = (s, e) =>
+      e === "hover-out" ? { ...s, hovered: false, open: s.pinned || s.focused, via: s.via } : e === "focus-out" ? { ...s, focused: false, open: s.pinned || s.hovered, via: s.via } : infoTipNext(s, e);
+    assert.ok(!neverReopens(preFix), "mutant: a hover-out that re-opens a focus-held note after Escape is RED");
+  }
+  console.log("  ✓ hover-out: leaving the « i » + note closes, re-entry keeps it, a focus-opened note stays open; a late hover-out / focus-out never re-opens after Escape; always-close + pre-fix mutants RED");
 
   // ── 2c. Escape with TWO open notes (one by hover, one by keyboard focus) ─
   // Two tips over a fake focus: focus() moves the active element and sends focus-out / focus-in to
@@ -425,6 +448,118 @@ async function main() {
     assert.match(src, /if \(infoTipFocusOpens\(returning\.current, outsideOf\(e\)\)\) send\("focus-in"\)/, "onFocus asks infoTipFocusOpens");
   }
   console.log("  ✓ « Fermer » / Escape: closed, focus back on the « i », not re-opened (WebKit + Chromium); a later real Tab opens it; no-flag + stuck-flag mutants RED");
+
+  // ── 2e. A hover opens only on a REAL pointer move (V4) ───────────────────
+  // One tip wired like the component: the window capture listener logs every pointermove FIRST, then the
+  // tip's onPointerMove (only when the point is inside the tip) asks the rule; enter / leave as the root's.
+  {
+    type Real = (log: InfoTipPointerLog, at: InfoTipPoint, enteredAt: InfoTipPoint | null) => boolean;
+    const world = (real: Real) => {
+      const log = infoTipPointerLog();
+      let enteredAt: InfoTipPoint | null = null;
+      let hovering = false;
+      let state = INFO_TIP_CLOSED;
+      return {
+        enter: (p: InfoTipPoint) => (enteredAt = p),
+        leave: () => {
+          enteredAt = null;
+          hovering = false;
+          state = infoTipNext(state, "hover-out");
+        },
+        /** A pointermove at `p`; `inside`: the point is over the tip. */
+        move: (p: InfoTipPoint, inside: boolean) => {
+          infoTipLogPointer(log, p);
+          if (!inside || hovering || !real(log, p, enteredAt)) return;
+          hovering = true;
+          state = infoTipNext(state, "hover-in");
+        },
+        escape: () => (state = infoTipNext(state, "escape")),
+        get open() {
+          return state.open;
+        },
+      };
+    };
+    /** Every case of the rule; returns the first broken expectation (null = all hold). */
+    const broken = (real: Real): string | null => {
+      // (f) Suite 93's Escape rounds, 50 times: off to (2, 2), onto the « i »'s center (one step each), Escape.
+      // Each hover is a move away from the previous one, so every round re-opens (also after WebKit's
+      // same-spot move when the Escape changes the layout under the resting pointer).
+      {
+        const w = world(real);
+        const center = { x: 140, y: 420 };
+        for (let round = 1; round <= 50; round++) {
+          w.leave();
+          w.move({ x: 2, y: 2 }, false);
+          w.enter(center);
+          w.move(center, true);
+          if (!w.open) return `Escape round ${round}: off then onto the « i » re-opens the role note`;
+          w.escape();
+          w.move(center, true);
+          if (w.open) return `Escape round ${round}: a same-spot move after the Escape opens nothing`;
+        }
+      }
+      const above = { x: 120, y: 200 };
+      // (a) The page scrolls the tip under a resting pointer: pointerenter, then WebKit's move at the same spot.
+      {
+        const w = world(real);
+        w.move({ x: 100, y: 190 }, false);
+        w.move(above, false);
+        w.enter(above);
+        w.move(above, true);
+        if (w.open) return "a move at the position of the move before it (the page scrolled) opens nothing";
+        // (b) Then a real 1-px move opens it.
+        w.move({ x: 121, y: 200 }, true);
+        if (!w.open) return "after the scroll, a real 1-px move opens the note";
+      }
+      // (c) A real hover in ONE step from outside: enter and move at the same new spot (Chromium, Playwright).
+      {
+        const w = world(real);
+        w.move({ x: 2, y: 2 }, false);
+        const center = { x: 130, y: 300 };
+        w.enter(center);
+        w.move(center, true);
+        if (!w.open) return "the first move into the tip, at a new position, opens the note";
+        // Leave and come back in one step: opens again.
+        w.leave();
+        w.move({ x: 2, y: 2 }, false);
+        w.enter(center);
+        w.move(center, true);
+        if (!w.open) return "a second one-step hover opens the note again";
+      }
+      // (d) The page's first pointermove lands inside the tip (nothing logged before): a move is a move.
+      {
+        const w = world(real);
+        w.enter({ x: 5, y: 5 });
+        w.move({ x: 5, y: 5 }, true);
+        if (!w.open) return "the page's first move (nothing logged before it) opens the note";
+      }
+      // (e) A vertical-only real move counts.
+      {
+        const w = world(real);
+        w.move({ x: 50, y: 50 }, true);
+        w.leave();
+        w.enter({ x: 50, y: 50 });
+        w.move({ x: 50, y: 50 }, true);
+        if (w.open) return "setup: a same-spot move after re-entering opens nothing";
+        w.move({ x: 50, y: 51 }, true);
+        if (!w.open) return "a vertical-only move opens the note";
+      }
+      return null;
+    };
+    const rule: Real = (log, at) => infoTipRealMove(log, at);
+    assert.equal(broken(rule), null, "a hover opens on a real move only: the page scrolling under a resting pointer opens nothing");
+    // Mutants: always true (the pre-V4 any-move rule) opens on WebKit's move; the reverted entry-spot rule breaks a one-step hover.
+    const always: Real = () => true;
+    const entrySpot: Real = (_log, at, enteredAt) => !enteredAt || enteredAt.x !== at.x || enteredAt.y !== at.y;
+    assert.match(broken(always) ?? "", /the page scrolled/, "mutant: an always-true rule opens when the page scrolls under the pointer (RED)");
+    assert.match(broken(entrySpot) ?? "", /off then onto the « i » re-opens|first move into the tip/, "mutant: the reverted entry-spot rule never opens a one-step hover (RED)");
+    // The component runs this rule on its own log, fed by pointermove only (pointerover would sit at the new spot).
+    const src = readFileSync(path.join(ROOT, "components/vox/InfoTip.tsx"), "utf8");
+    assert.match(src, /if \(!infoTipRealMove\(pointerLog, \{ x: e\.clientX, y: e\.clientY \}\)\) return;/, "onPointerMove asks infoTipRealMove");
+    assert.match(src, /window\.addEventListener\("pointermove", \(e\) => infoTipLogPointer\(pointerLog, \{ x: e\.clientX, y: e\.clientY \}\), \{ capture: true, passive: true \}\);/, "the log listens to pointermove in the capture phase");
+    assert.equal(src.split("infoTipLogPointer(").length - 1, 1, "the log is fed from that one listener only (no pointerover / pointerenter: they sit at the new spot)");
+  }
+  console.log("  ✓ hover (V4): a move at the previous move's position opens nothing; a real move, a one-step hover and the page's first move open; always-true + entry-spot mutants RED");
 
   // ── 3. Markup ────────────────────────────────────────────────────────────
   {

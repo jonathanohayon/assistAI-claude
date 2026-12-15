@@ -1773,10 +1773,9 @@ void runSuite(async () => {
       );
       assert.ok(rested.underPointer, `the scroll put the role « i » under the resting pointer (${JSON.stringify(rested)})`);
       assert.ok(rested.enters > 0, `presence: the browser fired pointerenter on the role « i » with no move (${JSON.stringify(rested)})`);
-      // V4 (listed 15/12, its own PR): WebKit fires mouseenter AND a pointermove at the same spot as the page moves
-      // under a resting pointer, so the role note opens there. Recorded on WebKit, asserted on Chromium.
-      if (ENGINE === "webkit" && rested.open) console.log(knownFinding("V4", `seen: ${JSON.stringify(rested)}`));
-      else assert.ok(!rested.open, `the page moved under a resting pointer: the role note stays CLOSED (${JSON.stringify(rested)})`);
+      // V4 (fixed, info-tip-pointer.ts): WebKit also fires a pointermove at the previous move's spot as the page
+      // moves under a resting pointer; that move is not a real one. Asserted on BOTH engines.
+      assert.ok(!rested.open, `the page moved under a resting pointer: the role note stays CLOSED on ${ENGINE} (${JSON.stringify(rested)})`);
       await page.mouse.move(px + 1, py, { steps: 1 });
       assert.ok((await tipState(page, ROLE)).noteShown, "a real 1-px pointer move over the role « i » opens its note");
       ok(`vox wizard 390: the page moving under a resting pointer opens nothing (pointerenter ×${rested.enters}, note closed); a real move opens it`);
@@ -1831,9 +1830,11 @@ void runSuite(async () => {
     }, ROLE);
     const ROUNDS = 50;
     const escapeRound = async (round: number): Promise<string | null> => {
-      // The role note by hover: the pointer leaves, then rests on the role « i » (it stays there).
-      await page.mouse.move(2, 2);
-      await page.mouse.move(roleCenter.x, roleCenter.y);
+      // The role note by hover: the pointer leaves, then rests on the role « i » (it stays there). Two steps
+      // each: a REAL move off and onto the « i » even if the engine coalesces one event under load
+      // (InfoTip opens on a move away from the previous pointermove, info-tip-pointer.ts).
+      await page.mouse.move(2, 2, { steps: 2 });
+      await page.mouse.move(roleCenter.x, roleCenter.y, { steps: 2 });
       const pre = await page.evaluate(
         async ({ addr, role }) => {
           const a = document.querySelector<HTMLElement>(addr)!;
