@@ -742,6 +742,8 @@ void runSuite(async () => {
       ["Facturation", VOX_PATHS.billing],
       ["Paramètres", VOX_PATHS.settings],
     ];
+    // Every page's offenders are collected, then reported together (one run lists them all).
+    const tightLabels: string[] = [];
     for (const [what, p] of pages) {
       const tp = Date.now();
       await loadShellPage(page, url("fr", p), `${what} 390`);
@@ -749,11 +751,12 @@ void runSuite(async () => {
       assert.ok(over <= 0, `390 ${what}: the page scrolls horizontally by ${over} px`);
       const fit = await fitCheck(page, "body", SHELL_FIT_HEADROOM);
       const bad = fit.rows.filter((r) => !r.ok);
-      assert.deepEqual(bad, [], `390 ${what}: labels without ${SHELL_FIT_HEADROOM} px to spare (Linux fonts render wider): ${bad.map((r) => `${r.what} « ${r.text} »: ${r.why}`).join("; ")}`);
+      for (const r of bad) tightLabels.push(`390 ${what}: ${r.what} « ${r.text} »: ${r.why}`);;
       if (p === agentPath) await proveInfoTipPlace(page, "390 the agent page", true);
-      ok(`390 ${what}: no horizontal scroll; ${fit.rows.length} button/select/pill label(s) keep ${SHELL_FIT_HEADROOM} px to spare (${fit.iconOnly} icon-only)`);
+      ok(`390 ${what}: no horizontal scroll; ${fit.rows.length - bad.length} of ${fit.rows.length} button/select/pill label(s) keep ${SHELL_FIT_HEADROOM} px to spare (${fit.iconOnly} icon-only)`);
       timing(`390 ${what}`, tp);
     }
+    assert.deepEqual(tightLabels, [], `labels without ${SHELL_FIT_HEADROOM} px to spare at 390 (Linux fonts render wider):\n${tightLabels.join("\n")}`);
   }
   timing("390 drawer + pages", t);
   await context.close();

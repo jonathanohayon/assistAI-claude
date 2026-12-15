@@ -1390,7 +1390,7 @@
         }
       },
       "engineSelect": {
-        "auto": "As the account (recommended)",
+        "auto": "As the account",
         "autoMeans": "With this language, calls currently use <engine>{name}</engine>.",
         "chooseLanguage": "Choose a language for this engine.",
         "storedMismatch": "The saved language ({language}) is not spoken by this engine: calls currently use <engine>{name}</engine>. Choose a language, or “As the account”.",
