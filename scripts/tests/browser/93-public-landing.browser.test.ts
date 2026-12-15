@@ -1589,11 +1589,22 @@ void runSuite(async () => {
       assert.equal(res.status(), 500, `a FOREIGN Origin on the vox sign-in action must be refused (500), got ${res.status()}`);
       ok("negative: the vox sign-in action with a FOREIGN Origin is refused (500): the action-origin check is alive");
     }
-    const docs = page.locator("a[data-docs]");
-    assert.equal(await docs.count(), 1, `vox account nav: one « Documentation » link (at ${page.url()})`);
+    // The account's « Documentation » link, wherever the served UI puts it: the app shell (#725, served ON) holds it
+    // in the 390 drawer, opened from « Menu »; the tab bar (shell OFF) shows it inline. Either way EXACTLY ONE
+    // reachable link (the rail's copy is display:none at 390 and the closed <dialog>'s is not rendered).
+    const shell = (await page.locator("[data-app-shell]").count()) > 0;
+    if (shell) await page.locator(".vx-app__bar .vx-app__menu").click();
+    const docs = shell ? page.locator("dialog[open] [data-docs] a") : page.locator("a[data-docs]");
+    assert.equal(await docs.count(), 1, `vox account nav: one « Documentation » link${shell ? " in the open drawer" : ""} (at ${page.url()})`);
     assert.equal(await docs.getAttribute("href"), "/fr/aide", "« Documentation » → /fr/aide");
     assert.ok(await docs.isVisible(), "« Documentation » visible at 390");
-    ok("vox 390: the account nav shows « Documentation » → /fr/aide");
+    const reachable = await page.locator("[data-docs] a, a[data-docs]").evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent !== null || (e as HTMLElement).getClientRects().length > 0).length);
+    assert.equal(reachable, 1, `exactly one REACHABLE « Documentation » link at 390, got ${reachable}`);
+    if (shell) {
+      await page.keyboard.press("Escape");
+      await waitUntil("the shell's drawer closed", () => page.evaluate(() => !document.querySelector("dialog[open]")));
+    }
+    ok(`vox 390: ${shell ? "the app shell's drawer" : "the account nav"} shows « Documentation » → /fr/aide (exactly one reachable)`);
 
     await load(page, `${VOX}/fr/compte/agents/nouveau`, "vox wizard 390");
     const BTN = '[data-infotip-button="address"]';
