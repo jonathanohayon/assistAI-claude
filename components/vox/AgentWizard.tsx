@@ -46,7 +46,8 @@ import { Input, Select } from "./Field";
 import type { VoxLocale } from "./locales";
 import { numberCountryLine } from "./number-country";
 import { NumberCopy } from "./NumberCopy";
-import { fillSampleAgent } from "./sample-agent";
+import { fillSampleAgent, isSampleAgentUrl } from "./sample-agent";
+import { SampleAddressRow, sampleAddressOffered } from "./SampleAddressRow";
 import { NumberList, NumberSummary, numberListLook } from "./NumberList";
 import { Card, LabelTip, Panel, PanelRow } from "./Panel";
 import { voxAgentHref, voxHref } from "./routes";
@@ -75,10 +76,11 @@ export type AgentWizardProps = {
   /** The « i » notes (address, role, secret), built on the server from the contract facts (compte/agent-tips.ts); absent = none. */
   tips?: VoxAgentTips;
   /**
-   * Task C: the « Pas encore d'agent ? Utiliser l'agent d'exemple » control,
-   * drawn under the address field (VOX_SAMPLE_AGENT_LIVE, read by the page).
-   * It fills the address with SAMPLE_AGENT_URL through the store's setter.
-   * false / absent = nothing drawn.
+   * The sample address row (SampleAddressRow), under the EMPTY address field
+   * (VOX_SAMPLE_AGENT_LIVE, read by the page). « Utiliser » fills the address
+   * with SAMPLE_AGENT_URL through the store's setter (never prefilled, never
+   * saved by itself); a draft on the sample names « Agent d'exemple ».
+   * false / absent = nothing drawn, the plain placeholder.
    */
   sampleAgent?: boolean;
   /** Step 1's code blocks beside the form (what Tamara sends, what the agent answers), built on the server from the contract facts (compte/agent-tips.ts voxWizardContract); absent = the form alone. */
@@ -158,6 +160,8 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
     const urlErr = err("url");
     const voiceErr = err("voice");
     const formErr = err("form");
+    // The sample address: offered under the EMPTY field only (never prefilled, never saved by itself).
+    const offerSample = sampleAddressOffered({ sampleAgent, value: w.draft.url, urlKept: w.urlKept });
     const locked = w.busy;
     return (
       <>
@@ -204,11 +208,18 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
               spellCheck={false}
               disabled={locked}
               value={w.draft.url}
-              placeholder={t("account.wizard.details.urlPlaceholder")}
+              placeholder={t(offerSample ? "account.sampleAddress.placeholder" : "account.wizard.details.urlPlaceholder")}
               aria-describedby={`${ids}-url-help${urlErr ? ` ${ids}-url-err` : ""}`}
               aria-invalid={urlErr ? true : undefined}
               onChange={(ev) => w.setUrl(ev.target.value)}
             />
+            {offerSample ? <SampleAddressRow disabled={locked} onUse={() => fillSampleAgent(w.setUrl)} /> : null}
+            {sampleAgent && isSampleAgentUrl(w.draft.url) ? (
+              // The confirmation before Continue creates the agent: it names the sample (the editor's marker words).
+              <p className="vx-editor__sample" data-sample-agent-marker>
+                <span>{t("account.agent.sampleAgent")}</span>
+              </p>
+            ) : null}
             <p className="vx-field__help" id={`${ids}-url-help`}>
               {w.urlKept ? t("account.wizard.details.urlKept") : t("account.wizard.details.urlHelp", { ports })}
             </p>
@@ -216,14 +227,6 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
               <p className="vx-field__error" id={`${ids}-url-err`}>
                 {urlErr}
               </p>
-            ) : null}
-            {sampleAgent ? (
-              <div className="vx-wizard__sample-agent" data-sample-agent-slot>
-                <span className="vx-wizard__sample-question">{t("account.wizard.details.sampleAgentQuestion")}</span>{" "}
-                <Button variant="secondary" size="sm" disabled={locked} onClick={() => fillSampleAgent(w.setUrl)} data-sample-agent-use>
-                  {t("account.wizard.details.sampleAgentUse")}
-                </Button>
-              </div>
             ) : null}
           </PanelRow>
           <PanelRow
