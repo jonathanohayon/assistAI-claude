@@ -76,8 +76,9 @@ const dec = (s: string) => s.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').rep
 const textOf = (html: string) => dec(html.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'\\])\/\/.*$/gm, "$1");
 const ROUTER = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} };
+// The voice row renders under the public scope WITH its gated copy (#692: the page nests it when the gate is on).
 const renderPublic = (l: VoxLocale, node: ReactNode) =>
-  renderToStaticMarkup(h(AppRouterContext.Provider, { value: ROUTER }, h(VoxIntlProvider, { locale: l, messages: voxClientMessages(l, "public") }, node)));
+  renderToStaticMarkup(h(AppRouterContext.Provider, { value: ROUTER }, h(VoxIntlProvider, { locale: l, messages: voxClientMessages(l, "public", { voiceTry: true }) }, node)));
 const SIGNUP = (l: VoxLocale) => `/${l}/inscription`;
 const viewOf = (l: VoxLocale, face: VoiceTryFace, extra: { remaining?: number | null; writtenRunning?: boolean } = {}) =>
   renderPublic(l, h(VoiceTryView, { face, signupHref: SIGNUP(l), onStart() {}, onStop() {}, ...extra }));

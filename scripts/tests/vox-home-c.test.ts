@@ -186,8 +186,9 @@ async function main() {
   const TOKENS = tokenBlock(css, ":root");
   const rules = cssRules(css);
   const ROUTER = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} };
-  const renderPublic = (l: VoxLocale, node: ReactNode) =>
-    renderToStaticMarkup(h(AppRouterContext.Provider, { value: ROUTER }, h(VoxIntlProvider, { locale: l, messages: voxClientMessages(l, "public") }, node)));
+  // #692: the voice row's faces render under the public scope WITH its gated copy, as the page nests it (gate on).
+  const renderPublic = (l: VoxLocale, node: ReactNode, gates: { voiceTry?: boolean } = {}) =>
+    renderToStaticMarkup(h(AppRouterContext.Provider, { value: ROUTER }, h(VoxIntlProvider, { locale: l, messages: voxClientMessages(l, "public", gates) }, node)));
   setRequestHeaders({ [SITE_HEADER]: "vox" });
   // VOX_MIC_TEST (C7): "on" by default, as prod (scripts/lib/prod-switches.mjs); `mic: false` = unset.
   const landing = async (l: VoxLocale, tester: boolean, mic = true) => {
@@ -687,8 +688,9 @@ async function main() {
       // last seconds, « il vous reste un essai »): no « appel » / "call", no supplier anywhere on the card.
       const { VOICE_TRY_FACES } = await import("./fixtures/voice-try-faces");
       for (const [name, f] of Object.entries(VOICE_TRY_FACES)) {
-        const html = renderPublic(l, h(AgentTesterView, { locale: l, url: "", state: null, onUrl() {}, onSubmit() {}, sampleAgent: true, choice: "sample", onChoice() {}, voiceWay, voiceTry: { signupHref: voiceWay.signupHref }, voiceFace: f }));
+        const html = renderPublic(l, h(AgentTesterView, { locale: l, url: "", state: null, onUrl() {}, onSubmit() {}, sampleAgent: true, choice: "sample", onChoice() {}, voiceWay, voiceTry: { signupHref: voiceWay.signupHref }, voiceFace: f }), { voiceTry: true });
         assert.match(html, new RegExp(`data-vx-try-voice="${f.face.face}"`), `${l} voice ${name}: the row is drawn`);
+        assert.doesNotMatch(html, /Vox\.tryAgent\.voice\./, `${l} voice ${name}: every voice string resolved (no raw key)`);
         assert.doesNotMatch(textOf(html), CALL_WORD, `${l} voice ${name}: no « appel » / "call" on the card`);
         assert.doesNotMatch(textOf(html), SUPPLIERS, `${l} voice ${name}: no supplier on the card`);
       }
@@ -699,6 +701,9 @@ async function main() {
           process.env.VOICE_TRY = "on";
           const on = (await landing(l, true)).split("<main")[1];
           assert.match(on, /data-vx-try-voice="idle"/, `${l}: VOICE_TRY on → the voice row`);
+          // #692: the copy arrives through the page's nested gate-on provider: every voice string resolved.
+          assert.doesNotMatch(on, /Vox\.tryAgent\.voice\./, `${l}: VOICE_TRY on → the row's strings resolved (no raw key)`);
+          assert.ok(textOf(on).includes(VOX_MESSAGES[l].Vox.tryAgent.voice.start), `${l}: VOICE_TRY on → the row's start label`);
           assert.doesNotMatch(textOf(on.slice(on.indexOf("data-vx-try"), on.indexOf('class="vx-media"'))), CALL_WORD, `${l}: the landing's card with the voice row says no « appel » / "call"`);
           delete process.env.VOICE_TRY;
           assert.doesNotMatch(await landing(l, true), /data-vx-try-voice/, `${l}: VOICE_TRY unset → no voice row`);

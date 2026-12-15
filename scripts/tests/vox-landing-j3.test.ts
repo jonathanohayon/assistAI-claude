@@ -222,7 +222,8 @@ async function main() {
     assert.deepEqual(blocks(all), { tester: true, listen: true, demo: true, side: true });
     const main = all.slice(all.indexOf("<main"), all.indexOf("</main>"));
     assert.doesNotMatch(main, FIGURE, `${l}: the server HTML holds no time figure, flag on`);
-    assert.doesNotMatch(JSON.stringify(voxClientMessages(l, "public")), FIGURE, `${l}: the shipped messages hold no figure`);
+    // #692: the gate-on public messages (a superset of the gate-off ones: + the voice row's copy) are the widest that ship.
+    assert.doesNotMatch(JSON.stringify(voxClientMessages(l, "public", { voiceTry: true })), FIGURE, `${l}: the shipped messages hold no figure`);
     const j3 = textOf(heroOf(all).slice(heroOf(all).indexOf("data-vx-try")));
     assert.doesNotMatch(j3, SUPPLIERS, `${l}: no supplier, channel or other site in the J3 blocks`);
     const leaves = (o: unknown): string[] => (typeof o === "string" ? [o] : o && typeof o === "object" ? Object.values(o).flatMap(leaves) : []);
@@ -232,7 +233,7 @@ async function main() {
     const probe = [...leaves(V.auth), ...leaves(V.account)].filter((s) => s !== micLabel && s.length >= 16 && !/^\{/.test(s) && ![...elsewhere].some((e) => e.includes(s)));
     assert.ok(probe.length > 50);
     assert.deepEqual(probe.filter((s) => textOf(all).includes(s)), [], `${l}: no auth / account string, every block on`);
-    assert.deepEqual(probe.filter((s) => JSON.stringify(voxClientMessages(l, "public")).includes(JSON.stringify(s).slice(1, -1))), [], `${l}: none in the public messages`);
+    assert.deepEqual(probe.filter((s) => JSON.stringify(voxClientMessages(l, "public", { voiceTry: true })).includes(JSON.stringify(s).slice(1, -1))), [], `${l}: none in the public messages`);
   }
   // mutant: a page that always renders the tester would fail "off → nothing"
   assert.equal(blocks('<form class="vx-try" data-vx-try="">').tester, true, "mutant: an always-on tester is seen");
