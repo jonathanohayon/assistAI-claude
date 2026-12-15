@@ -1094,6 +1094,45 @@ async function receptionVoiceCaptures(): Promise<void> {
               ok(`#684 390: the compact list fits (no row wider than its container); presence: a planted over-wide row is seen (${planted.join("; ")})`);
             });
           }
+          // #691 (VP 15/12): ONE measured row beside a floor row. MOCK usage only: 10 calls of 180 s at $0.18
+          // (OpenAI's served model, 30 min → $0.06 / min: a MOCK value, above the 0,048 audio floor as real
+          // calls would be) on this test tenant, marked, inserted just before this close-up and deleted in the
+          // finally (no other suite / capture reads them).
+          const seedMarker = "mock-691-measured-capture";
+          try {
+            psql(
+              `insert into events (user_id, source, event, message, metadata, created_at)
+               select :'u', 'agent', 'openai_usage', :'m',
+                      jsonb_build_object('callId', :'m' || '-' || g, 'provider', 'openai', 'model', 'gpt-realtime-2.1', 'durationSeconds', 180, 'costUsd', 0.18),
+                      now() - interval '1 day'
+               from generate_series(1, 10) g;`,
+              { u: tenantId, m: seedMarker },
+            );
+            await admin.page.reload();
+            await networkQuiet(admin.page, `${l} ${w} admin ?tile=voice (measured)`);
+            await voiceCloseUp(admin.page, `vp${w}-fr-admin-measured-and-floor-voice-select`, async () => {
+              const block = await adminVoiceEngineSelectOpen(admin.page, L);
+              await admin.page.locator("[data-engine-price-list]").first().waitFor({ timeout: 15_000 });
+              return block;
+            });
+            await step(admin.page, `#691 ${w}: a measured row and a floor row, the line explains both`, async () => {
+              // The VISIBLE line / list (the page holds more than one [data-prices-note]; a hidden one reads "").
+              const note = (await admin.page.locator("[data-prices-note]:visible").first().innerText()).replace(/\s+/g, " ");
+              const list = (await admin.page.locator("[data-engine-price-list]:visible").first().innerText()).replace(/\s+/g, " ");
+              assert.ok(note.length > 0 && list.length > 0, "sensor: the visible line and list were read");
+              // The measured row says so and carries ITS sample; the paragraph carries no sample.
+              const row = (await admin.page.locator('[data-engine-price-list]:visible li[data-engine-price="openai-default"]').first().innerText()).replace(/\s+/g, " ");
+              assert.match(row, /≈ 0,06 \$US \/ min · mesuré/, `the measured row names itself (${row})`);
+              assert.match(row, /10 appels, 30 min/, `the measured row carries its sample (${row})`);
+              assert.match(list, /dès ≈/, `a floor row is on screen (${list})`);
+              assert.match(note, /"dès ≈" = audio seul/, note);
+              assert.match(note, /"mesuré" = vos appels réels des 30 derniers jours/, note);
+              assert.doesNotMatch(note, /\d+ appels?,/, `no sample in the paragraph (${note})`);
+              ok(`#691 ${w}: the measured row « ${row} » beside a floor row; the line explains both: « ${note} »`);
+            });
+          } finally {
+            psql("delete from events where event = 'openai_usage' and message = :'m';", { m: seedMarker });
+          }
         }
       }
       const open = () => admin.page.getByRole("button", { name: CAMP.openCta, exact: true }).first();
