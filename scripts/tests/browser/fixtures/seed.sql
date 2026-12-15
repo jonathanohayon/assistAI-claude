@@ -72,6 +72,12 @@ from users where email = 'browser-32@example.com';
 -- address) and deletes them after. browser-35 has no agent: the new-agent
 -- wizard's captures (an agent would turn it into the trial's limit page).
 update users set site = 'vox' where email in ('browser-34@example.com', 'browser-35@example.com');
+-- browser-35 also CREATES an agent through the real wizard (suite 95's rail
+-- re-read check): a create needs the connect product (lib/connectors/write.ts
+-- connectRefusal, 409 connect_not_owned otherwise), which a real vox sign-up
+-- writes (lib/auth/provision-tenant.ts VOX_SIGNUP_PRODUCTS); the generic seed
+-- above leaves products NULL (grandfathered reception only).
+update users set products = '{"base": "connect", "addons": []}'::jsonb where email = 'browser-35@example.com';
 insert into connectors (user_id, name, url, mode)
 select id, 'Agent exemple', 'https://agent.example.com/vox', 'voice'
 from users where email = 'browser-34@example.com';

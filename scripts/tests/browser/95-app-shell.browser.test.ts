@@ -522,7 +522,19 @@ async function railFollowsWrites(VOX: string, account: number): Promise<void> {
     await page.locator('input[id$="-name"]').fill(RAIL_AGENT_NAME);
     await page.locator('input[type="url"][id$="-url"]').fill(RAIL_AGENT_URL);
     await page.locator('[data-next="details"]').click();
-    await waitUntil("rail: the create shows its secret", () => page.locator("[data-created]").count().then((n) => n === 1), 20_000);
+    // What the wizard shows (step, the status line's problem key and text, the fields; never the secret):
+    // printed before the wait, so a refused create explains itself.
+    const onScreen = () =>
+      page.evaluate(() => {
+        const v = (sel: string) => (document.querySelector<HTMLInputElement>(sel)?.value ?? "?");
+        const st = document.querySelector<HTMLElement>("[data-problem]");
+        return `step=${document.querySelector(".vx-wizard")?.getAttribute("data-step") ?? "?"} problem=« ${st?.dataset.problem ?? "?"} » status=« ${(st?.textContent ?? "").trim()} » name=« ${v('input[id$="-name"]')} » url=« ${v('input[type="url"][id$="-url"]')} » created=${document.querySelectorAll("[data-created]").length}`;
+      });
+    await waitUntil("rail: the create answered (the secret shown, or a problem line)", () => page.evaluate(() => !!document.querySelector("[data-created]") || !!document.querySelector<HTMLElement>("[data-problem]")?.dataset.problem), 20_000).catch(() => undefined);
+    console.log(`rail: after « Continuer »: ${await onScreen()}`);
+    await waitUntil("rail: the create shows its secret", () => page.locator("[data-created]").count().then((n) => n === 1), 20_000).catch(async (e: Error) => {
+      throw new Error(`${e.message} (on screen: ${await onScreen()})`);
+    });
     await waitUntil("rail: the new agent in the rail", async () => (await railRows(page)).some((r) => r.name === RAIL_AGENT_NAME), 10_000);
     await noReload("the create");
     const created = (await railRows(page)).find((r) => r.name === RAIL_AGENT_NAME)!;
