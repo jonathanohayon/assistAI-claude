@@ -71,9 +71,6 @@ export function listenPlaybackRate(choice: ServedVoiceChoice | null | undefined,
   return typeof rate === "number" && Number.isFinite(rate) && rate > 0 ? rate : 1;
 }
 
-/** Our ids 101–199 are the voices with a descriptor in our copy; others show their name + gender only. */
-export const hasDescriptor = (id: string): boolean => /^voice-1\d\d$/.test(id);
-
 /** The selected option (our id): the unsaved pick (a slug on screen) if it is one of the options, else what the calls use now. */
 export function selectedChoice(choice: ServedVoiceChoice, voiceSlugOnScreen: string): string | null {
   return choice.options.find((o) => voiceSlug(o.id) === voiceSlugOnScreen)?.id ?? choice.current;

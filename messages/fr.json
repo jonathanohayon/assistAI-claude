@@ -2569,36 +2569,6 @@
       "min": "min"
     },
     "voiceRefused": "Cette voix ne peut pas être utilisée pour cet agent. Choisissez-en une autre dans la liste.",
-    "desc": {
-      "liat": "Souriante, posée",
-      "noam": "Grave, apaisante",
-      "dana": "Chaude et douce",
-      "adam": "Posée et grave",
-      "shani": "Calme, conseil",
-      "david": "Calme, réfléchie",
-      "gali": "Douce, lumineuse",
-      "judith": "Vive, lumineuse",
-      "hugo": "Énergique, nette",
-      "louis": "Neutre et pro",
-      "paul": "Pro et neutre",
-      "tom": "Conteuse",
-      "eli": "Grave et ferme"
-    },
-    "voiceDesc": {
-      "voice-101": "Souriante, posée",
-      "voice-102": "Grave, apaisante",
-      "voice-103": "Posée et grave",
-      "voice-104": "Calme, conseil",
-      "voice-105": "Énergique, nette",
-      "voice-106": "Neutre et pro",
-      "voice-107": "Douce, lumineuse",
-      "voice-108": "Pro et neutre",
-      "voice-109": "Conteuse",
-      "voice-110": "Grave et ferme",
-      "voice-111": "Vive, lumineuse",
-      "voice-112": "Chaude et douce",
-      "voice-113": "Calme, réfléchie"
-    },
     "fewerVoices": "Voir moins",
     "bargeInOn": "Tamara s'arrête dès que la personne parle.",
     "bargeInOff": "Tamara finit toujours sa phrase.",
@@ -3056,7 +3026,10 @@
       "setup_incomplete": "À terminer",
       "unknown": "À vérifier"
     },
-    "unreachableNote": "Tamara répond seule en attendant.",
+    "unreachableByRole": {
+      "lead": "Tamara répond seule en attendant.",
+      "voice": "Tamara s'excuse auprès de l'appelant en attendant."
+    },
     "setupLine": {
       "no_secret": "Générez un secret pour que votre agent réponde.",
       "secret_unreadable": "Régénérez le secret de votre agent : l'ancien n'est plus utilisable.",

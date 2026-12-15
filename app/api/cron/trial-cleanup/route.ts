@@ -20,7 +20,7 @@ import {
 } from "@/lib/trial";
 import { trialCleanupDeps } from "@/lib/trial-cleanup-deps";
 import { notTryAccount } from "@/lib/voice-try/predicate";
-import { voiceTryCleanupSafely } from "@/lib/voice-try/purge";
+import { voiceTryCleanupSafely, voiceTrySummary } from "@/lib/voice-try/purge";
 import { recordTrialHistory } from "@/lib/trial-history";
 import {
   parseTrialEndEmailSwitch,
@@ -360,13 +360,17 @@ export async function GET(req: NextRequest) {
   // Never throws, whatever happens inside (voiceTryCleanupSafely catches and
   // reports voice_try_purge_failed): this HOURLY run always answers. The try
   // account is never touched by Phases 1-3 (accountTrialSite excludes it).
-  const voiceTry = await voiceTryCleanupSafely(now);
+  const voiceTryRun = await voiceTryCleanupSafely(now);
+  // The detail block keeps its previous shape (the counts only); the step states feed the summary fields.
+  const voiceTry = { calls: voiceTryRun.calls, events: voiceTryRun.events, ledgerEntries: voiceTryRun.ledgerEntries, failed: voiceTryRun.failed };
 
   return NextResponse.json({
     ok: true,
     warnedCount: warned.length,
     pausedCount: paused.length,
     numbersReleasedCount: released.length,
+    // #689: the try's two steps, ALWAYS (0 when none; "skipped" outside the history hour; "failed" on a failure).
+    ...voiceTrySummary(voiceTryRun),
     elapsedMs: Date.now() - startedAt,
     warned,
     paused,

@@ -2569,36 +2569,6 @@
       "min": "min"
     },
     "voiceRefused": "This voice can't be used for this agent. Choose another one from the list.",
-    "desc": {
-      "liat": "Warm and steady",
-      "noam": "Deep, reassuring",
-      "dana": "Warm and gentle",
-      "adam": "Composed, deep",
-      "shani": "Calm, advisory",
-      "david": "Calm, thoughtful",
-      "gali": "Soft and bright",
-      "judith": "Bright, lively",
-      "hugo": "Energetic, clear",
-      "louis": "Neutral and pro",
-      "paul": "Pro and neutral",
-      "tom": "Storyteller",
-      "eli": "Deep and firm"
-    },
-    "voiceDesc": {
-      "voice-101": "Warm and steady",
-      "voice-102": "Deep, reassuring",
-      "voice-103": "Composed, deep",
-      "voice-104": "Calm, advisory",
-      "voice-105": "Energetic, clear",
-      "voice-106": "Neutral and pro",
-      "voice-107": "Soft and bright",
-      "voice-108": "Pro and neutral",
-      "voice-109": "Storyteller",
-      "voice-110": "Deep and firm",
-      "voice-111": "Bright, lively",
-      "voice-112": "Warm and gentle",
-      "voice-113": "Calm, thoughtful"
-    },
     "fewerVoices": "See fewer",
     "bargeInOn": "Tamara stops as soon as the caller speaks.",
     "bargeInOff": "Tamara always finishes her sentence.",
@@ -3056,7 +3026,10 @@
       "setup_incomplete": "To finish",
       "unknown": "To check"
     },
-    "unreachableNote": "Tamara answers on her own in the meantime.",
+    "unreachableByRole": {
+      "lead": "Tamara answers on her own in the meantime.",
+      "voice": "Tamara apologises to the caller in the meantime."
+    },
     "setupLine": {
       "no_secret": "Generate a secret so your agent can answer.",
       "secret_unreadable": "Regenerate your agent's secret: the old one can no longer be used.",
