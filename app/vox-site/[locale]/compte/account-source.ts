@@ -15,6 +15,7 @@
 //           canAdd (loadConnectorsPage → canAddConnector).
 import { redirect } from "next/navigation";
 
+import { VOX_APP_SHELL_SERVED } from "@/lib/vox-app-shell-switch";
 import { voxAgentsView, type VoxAccess, type VoxAgentsView } from "@/components/vox/agents";
 import type { VoxLocale } from "@/components/vox/locales";
 import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
@@ -28,6 +29,7 @@ import type { ConnectorVoiceView } from "@/lib/voice/connector-voice-view";
 import { clientAgentEnabled, clientAgentMode } from "@/lib/tools/client-agent-switch";
 
 import { loadVoxDisplayZone, VOX_DEFAULT_TIME_ZONE } from "../display-zone";
+import { loadConnectorsPageOnce } from "./page-once";
 
 type Env = Record<string, string | undefined>;
 
@@ -96,7 +98,8 @@ export async function defaultVoxAccountDeps(): Promise<VoxAccountDeps> {
   return {
     userId: async () => (await auth())?.user?.id ?? null,
     isAdmin: sessionIsAdmin,
-    loadPage: (id) => loadConnectorsPage(id),
+    // #725 (4): with the app shell on, ONE read per request for the layout's rail and the page.
+    loadPage: voxLoadPage(VOX_APP_SHELL_SERVED, (id) => loadConnectorsPage(id)),
     loadDetail: (userId, id) => loadConnectorDetail(userId, id),
     loadVoiceChoice: async (userId, connectorId) => {
       const admin = await sessionIsAdmin();
@@ -111,6 +114,11 @@ export async function defaultVoxAccountDeps(): Promise<VoxAccountDeps> {
     loadNumberStanding: async (userId) => (await import("@/lib/connectors/number-cost")).loadNumberStanding(userId),
     env: process.env,
   };
+}
+
+/** #725 (4): the page reader: off → the plain one (exactly as before); on → memoized per request (page-once.ts). */
+export function voxLoadPage(shell: boolean, plain: VoxAccountDeps["loadPage"]): VoxAccountDeps["loadPage"] {
+  return shell ? loadConnectorsPageOnce : plain;
 }
 
 /** Pure: the account facts from the two switches and the session's role. */

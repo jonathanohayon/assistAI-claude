@@ -2563,7 +2563,7 @@
     align-items: center;
     min-height: var(--vx-hit);
   }
-  /* Task C: « Pas encore d'agent ? » + the sample button, under the address field (wizard); the editor's sample marker. */
+  /* The sample address row (« Adresse d'exemple : … Utiliser ») under an empty address field (wizard + editor); the sample marker. */
   .vx-wizard__sample-agent,
   .vx-editor__sample {
     display: flex;
@@ -3247,6 +3247,19 @@
     flex-wrap: wrap;
     align-items: flex-start;
     gap: 24px;
+  }
+  /* Step 3's « Contient » (#722): the digits field and its search button on one
+     line, wrapping under each other on a narrow phone. */
+  .vx-wizard__contains {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .vx-wizard__contains .vx-input {
+    flex: 1 1 10ch;
+    min-width: 0;
+    max-inline-size: 16ch;
   }
   .vx-wizard__main {
     display: grid;
@@ -4069,7 +4082,7 @@
   }
   /* under the 900 px breakpoint (VP 14/12): the select spans the card's full
      width with a smaller inline padding (card and field), so the sample
-     option's words « Agent d'exemple : un salon de coiffure » are never cut
+     option's words « Exemple : un salon de coiffure » are never cut
      at 390 (the kit's own breakpoint: the 28rem query is the account menu's) */
   @media (max-width: 56.249rem) {
     .vx-try {
@@ -5336,5 +5349,539 @@
   .vx-agent-calls__title {
     margin: 0;
     font-weight: var(--vx-weight-semibold);
+  }
+
+
+  /* [space: account] */
+  /* ── #725: the signed-in app shell (components/vox/AppShell.tsx), behind
+     VOX_APP_SHELL (off): the approved sketch's look (sketch/vox-left-rail).
+     /compte has its OWN shell (no :has() hiding of the public header). At the
+     kit's ONE breakpoint (56.25rem): a white sticky rail beside the main;
+     below: a top bar + the menu's <dialog>. No motion at all. */
+  .vx-app {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 100vh;
+  }
+  .vx-app__icon {
+    flex: none;
+  }
+  .vx-app__bar {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--vx-space-3);
+    padding: var(--vx-space-1) var(--vx-gutter);
+    background: var(--vx-surface-raised);
+    border-block-end: var(--vx-border-hair);
+  }
+  .vx-app__menu {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--vx-space-2);
+    min-height: var(--vx-hit);
+    padding-inline: var(--vx-space-3);
+    border: var(--vx-border-hair);
+    border-radius: var(--vx-radius-pill);
+    background: var(--vx-surface-raised);
+    color: var(--vx-on-surface);
+    font: inherit;
+    font-weight: var(--vx-weight-semibold);
+    cursor: pointer;
+  }
+  .vx-app__rail {
+    display: none;
+  }
+  .vx-app__mark-short {
+    display: none;
+  }
+  .vx-app__main {
+    min-width: 0;
+    padding-block: var(--vx-space-6) var(--vx-space-12);
+  }
+  /* the drawer: a native <dialog> along the start edge, full height */
+  .vx-app__drawer {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inset-inline-end: auto;
+    width: min(20rem, calc(100vw - var(--vx-space-11)));
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0 0 var(--vx-space-4);
+    border: 0;
+    background: var(--vx-surface-raised);
+    color: var(--vx-on-surface);
+    box-shadow: var(--vx-shadow-card);
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .vx-app__drawer[open] {
+    display: flex;
+  }
+  .vx-app__drawer::backdrop {
+    background: var(--vx-backdrop);
+  }
+  /* the rail's body (rail and drawer alike) */
+  .vx-app__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--vx-space-2);
+    padding: var(--vx-space-3) var(--vx-space-3) var(--vx-space-3) var(--vx-space-5);
+  }
+  .vx-app__nav {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding-inline: var(--vx-space-3);
+  }
+  .vx-app :is(.vx-app__list, .vx-app__sub) {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .vx-app__list {
+    display: grid;
+    gap: var(--vx-space-1);
+  }
+  /* Documentation, apart at the rail's bottom (above the account block); matches the reset's specificity. */
+  .vx-app .vx-app__list--end {
+    margin-block-start: auto;
+    padding-block-start: var(--vx-space-6);
+  }
+  .vx-app :is(.vx-app__item, .vx-app__agent) {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--vx-space-3);
+    min-height: var(--vx-hit);
+    padding-inline: var(--vx-space-3);
+    border-radius: var(--vx-radius-field);
+    color: var(--vx-on-surface-muted);
+    font-weight: var(--vx-weight-medium);
+    text-decoration: none;
+  }
+  .vx-app__item:hover,
+  .vx-app__agent:hover {
+    background: var(--vx-surface);
+    color: var(--vx-on-surface);
+  }
+  /* the current page: an ultramarine bar at the start edge + bold (never colour alone) */
+  .vx-app__item[aria-current="page"],
+  .vx-app__agent[aria-current="page"] {
+    background: var(--vx-surface);
+    color: var(--vx-accent);
+    font-weight: var(--vx-weight-bold);
+  }
+  .vx-app__item[aria-current="page"]::before,
+  .vx-app__agent[aria-current="page"]::before {
+    content: "";
+    position: absolute;
+    inset-block: var(--vx-space-2);
+    inset-inline-start: calc(-1 * var(--vx-space-3));
+    width: var(--vx-bar-w);
+    border-radius: var(--vx-radius-pill);
+    background: var(--vx-accent);
+  }
+  /* « Mes agents » while one of its agents is open: weight only (the agent row holds the bar) */
+  .vx-app__item[data-ancestor] {
+    color: var(--vx-on-surface);
+    font-weight: var(--vx-weight-bold);
+  }
+  /* « Mes agents »' group: the agents' box, then « Nouvel agent », under a hairline */
+  .vx-app__group {
+    display: grid;
+    margin-block: var(--vx-space-1) var(--vx-space-2);
+    margin-inline-start: var(--vx-space-6);
+    border-inline-start: var(--vx-border-hair);
+  }
+  /* (c) the agents scroll INSIDE this box of bounded height (4.5 rows: the half row says « more »),
+     never the rail's main items: « Appels » stays in sight. Its padding keeps the focus ring and the
+     current bar inside the clipped box. */
+  .vx-app .vx-app__sub {
+    position: relative;
+    display: grid;
+    /* one column no wider than the rail: an implicit auto track would size to the longest name */
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    max-block-size: min(calc(var(--vx-hit) * 4.5 + var(--vx-space-4)), 36vh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-block: var(--vx-space-2);
+    padding-inline: var(--vx-space-3) var(--vx-space-2);
+  }
+  .vx-app .vx-app__agent {
+    font-size: var(--vx-text-body-sm);
+    gap: var(--vx-space-2);
+  }
+  .vx-app__agent[aria-current="page"]::before {
+    inset-inline-start: calc(-1 * var(--vx-space-3));
+  }
+  /* « Nouvel agent »: a quiet ultramarine link (yellow is the page's primary action only) */
+  .vx-app .vx-app__agent--new {
+    margin-inline: var(--vx-space-3) var(--vx-space-2);
+    color: var(--vx-accent);
+    font-weight: var(--vx-weight-semibold);
+  }
+  /* (c) a long name never wraps: one 44 px row per agent, the full name in the link's title */
+  /* a long agent name ends in « … » inside the rail (the link may not grow past its list; full name in its title) */
+  .vx-app .vx-app__agent {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .vx-app__name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* (d) the state dot: one SHAPE per state (the word is in the link's text for screen readers) */
+  .vx-app__dot {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    margin-inline: 5px;
+    border-radius: var(--vx-radius-dot);
+  }
+  .vx-app__dot[data-state="online"] {
+    background: var(--vx-signal);
+    box-shadow: var(--vx-ring-mark) var(--vx-on-signal);
+  }
+  .vx-app__dot[data-state="off"] {
+    box-shadow: var(--vx-ring-mark) var(--vx-on-surface-muted);
+  }
+  .vx-app__dot[data-state="unreachable"] {
+    clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+    background: var(--vx-danger);
+  }
+  .vx-app__dot[data-state="setup_incomplete"] {
+    border: var(--vx-border-mark) dashed var(--vx-accent);
+  }
+  .vx-app__dot[data-state="check"] {
+    border: var(--vx-border-mark) dotted var(--vx-on-surface-muted);
+  }
+  /* the account block, at the bottom */
+  .vx-app__account {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--vx-space-2) var(--vx-space-3);
+    margin: var(--vx-space-4) var(--vx-space-3) 0;
+    padding: var(--vx-space-4) var(--vx-space-3) 0;
+    border-block-start: var(--vx-border-hair);
+  }
+  .vx-app__avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--vx-radius-dot);
+    background: var(--vx-accent);
+    color: var(--vx-on-accent);
+    font-weight: var(--vx-weight-bold);
+  }
+  .vx-app__who {
+    min-width: 0;
+  }
+  /* (a) the e-mail may ellipsize (its full value is the title) */
+  .vx-app__email {
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--vx-text-body-sm);
+    font-weight: var(--vx-weight-semibold);
+  }
+  /* (a) the plan line never clips: it wraps */
+  .vx-app__plan {
+    margin: 0;
+    overflow-wrap: anywhere;
+    font-size: var(--vx-text-label);
+    color: var(--vx-on-surface-muted);
+  }
+  .vx-app__out-form {
+    grid-column: 1 / -1;
+  }
+  /* the fr / en switch (the footer's LanguageSwitch; the shell has no footer): a full row
+     above « Se déconnecter », each language a 44 px target */
+  .vx-app__lang {
+    grid-column: 1 / -1;
+    margin-inline-start: 0;
+    padding-inline: var(--vx-space-3);
+  }
+  .vx-app__lang a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--vx-hit);
+  }
+  .vx-app__out {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--vx-space-3);
+    min-height: var(--vx-hit);
+    padding-inline: var(--vx-space-3);
+    border: 0;
+    border-radius: var(--vx-radius-field);
+    background: transparent;
+    color: var(--vx-on-surface-muted);
+    font: inherit;
+    font-weight: var(--vx-weight-medium);
+    cursor: pointer;
+  }
+  .vx-app__out:hover {
+    background: var(--vx-surface);
+    color: var(--vx-on-surface);
+  }
+  .vx-app__collapse {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--vx-hit);
+    height: var(--vx-hit);
+    padding: 0;
+    border: 0;
+    border-radius: var(--vx-radius-field);
+    background: transparent;
+    color: var(--vx-on-surface-muted);
+    cursor: pointer;
+  }
+  .vx-app__collapse:hover {
+    background: var(--vx-surface);
+    color: var(--vx-on-surface);
+  }
+  @media (min-width: 56.25rem) {
+    .vx-app {
+      grid-template-columns: 17rem minmax(0, 1fr);
+    }
+    .vx-app[data-rail="icons"] {
+      grid-template-columns: 5rem minmax(0, 1fr);
+    }
+    .vx-app__bar {
+      display: none;
+    }
+    /* the WHITE rail */
+    .vx-app__rail {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      padding-block-end: var(--vx-space-4);
+      overflow-y: auto;
+      background: var(--vx-surface-raised);
+      border-inline-end: var(--vx-border-hair);
+    }
+    .vx-app__main {
+      padding-block: var(--vx-space-10) var(--vx-space-13);
+    }
+    /* (b) collapsed to icons: labels stay in the accessibility tree (visually hidden), each
+       control's label is its tooltip (below), and the current bar (::before) stays as it is */
+    .vx-app[data-rail="icons"] .vx-app__head {
+      flex-direction: column;
+      padding-inline: var(--vx-space-3);
+    }
+    .vx-app[data-rail="icons"] .vx-app__mark-full {
+      display: none;
+    }
+    .vx-app[data-rail="icons"] .vx-app__mark-short {
+      display: inline;
+    }
+    .vx-app[data-rail="icons"] .vx-app__item,
+    .vx-app[data-rail="icons"] .vx-app__out {
+      justify-content: center;
+      padding-inline: 0;
+    }
+    .vx-app[data-rail="icons"] .vx-app__label,
+    .vx-app[data-rail="icons"] .vx-app__who,
+    .vx-app__collapse .vx-app__label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+      pointer-events: none;
+    }
+    .vx-app__mark {
+      position: relative;
+    }
+    .vx-app[data-rail="icons"] .vx-app__account {
+      grid-template-columns: minmax(0, 1fr);
+      justify-items: center;
+      margin-inline: var(--vx-space-2);
+      padding-inline: 0;
+    }
+  }
+  /* A tall enough wide screen (the collapsed rail's ~520 px fit): the collapsed rail does not
+     scroll, so the tooltips may overflow it beside each icon. */
+  @media (min-width: 56.25rem) and (min-height: 36rem) {
+    /* collapsed (no agents sub-list), the rail fits: the tooltips may overflow it */
+    .vx-app[data-rail="icons"] .vx-app__rail {
+      overflow: visible;
+    }
+    /* (b) the tooltip: a collapsed control's OWN label, shown beside it on hover AND on keyboard
+       focus (a title would show on hover only); it appears at once (no motion) */
+    .vx-app[data-rail="icons"] :is(.vx-app__item, .vx-app__out, .vx-app__mark, .vx-app__collapse):is(:hover, :focus-visible) .vx-app__label,
+    .vx-app__collapse:is(:hover, :focus-visible) .vx-app__label {
+      z-index: 1;
+      inset-block-start: 50%;
+      inset-inline-start: calc(100% + var(--vx-space-2));
+      width: max-content;
+      max-width: 16rem;
+      height: auto;
+      padding: var(--vx-space-1) var(--vx-space-2);
+      overflow: visible;
+      clip-path: none;
+      transform: translateY(-50%);
+      border-radius: var(--vx-radius-field);
+      background: var(--vx-inverse);
+      color: var(--vx-on-inverse);
+      box-shadow: var(--vx-shadow-rest);
+      font-size: var(--vx-text-label);
+      font-weight: var(--vx-weight-semibold);
+      white-space: nowrap;
+    }
+    /* expanded, the collapse button's tooltip sits under it, inside the rail */
+    .vx-app[data-rail="full"] .vx-app__collapse:is(:hover, :focus-visible) .vx-app__label {
+      inset-block-start: calc(100% + var(--vx-space-1));
+      inset-inline: auto 0;
+      transform: none;
+    }
+  }
+  /* A SHORT wide screen (a landscape phone ≥ 900 px wide, e.g. 932 × 430): the rail, expanded AND
+     collapsed, scrolls vertically so Documentation, the account block and « Se déconnecter » stay
+     reachable; collapsed, each icon keeps its accessible name, without the beside-tooltip. */
+  @media (min-width: 56.25rem) and (max-height: 35.99rem) {
+    .vx-app[data-rail] .vx-app__rail {
+      overflow-y: auto;
+    }
+  }
+}
+
+/* [space: account-content] */
+/* ── #725 follow-up: the /compte pages' CONTENT inside the app shell
+   (components/vox/AppShell.tsx, VOX_APP_SHELL). Every selector starts at the
+   shell's main (.vx-app__main), which only exists with the switch on: off,
+   nothing here matches and every page is exactly as before. Tokens only, no
+   motion. (The class-space checker reads this region as the account one: its
+   marker names account | public | kit.)
+   The kit keeps ONE viewport breakpoint (900 px). Beside the rail the content
+   is narrower than the viewport, so the content's wide forms are FLUID (they
+   fit what they get) and need no width test of their own. The ONE container
+   is the calls tables' figure: a container makes its box the containing block
+   of position: fixed descendants, so it never goes on the main or on any
+   wrapper holding an InfoTip (its note is position: fixed, placed from the
+   viewport); the figure holds the table and its caption only. */
+@layer components {
+  /* the content column: beside the rail, start-aligned, a readable max width
+     (the approved sketch: 72rem); tables and grids fill it */
+  .vx-app__main .vx-wrap {
+    max-width: calc(72rem + 2 * var(--vx-gutter));
+    margin-inline: 0;
+  }
+  /* the page's ONE h1 at the top of the content: no tall band (the main has its
+     own top space), the sketch's compact title size */
+  .vx-app__main .vx-pagehead {
+    padding-block: 0 var(--vx-space-8);
+  }
+  .vx-app__main .vx-pagehead.vx-pagehead--bare {
+    padding-block: 0;
+  }
+  .vx-app__main .vx-pagehead__h1 {
+    font-size: var(--vx-text-h2);
+    line-height: var(--vx-lh-h2-compact);
+  }
+  .vx-app__main .vx-account__back {
+    padding-block: 0 var(--vx-space-3);
+  }
+  /* the main carries the bottom space */
+  .vx-app__main .vx-account__wrap {
+    padding-block-end: 0;
+  }
+  /* the calls tables' figure: the one container (InfoTip-free, see above) */
+  .vx-app__main .vx-calls__figure {
+    container: vx-calls / inline-size;
+  }
+  @media (min-width: 56.25rem) {
+    /* gutters: the kit's 24 px at 900 px growing to the sketch's 56 px at 1200 px */
+    .vx-app__main .vx-wrap {
+      max-width: calc(72rem + 2 * var(--vx-space-11));
+      padding-inline: clamp(var(--vx-gutter), calc(var(--vx-gutter) + (100vw - 56.25rem) * 0.1067), var(--vx-space-11));
+    }
+    /* no rail columns before the title: it starts at the content's edge */
+    .vx-app__main .vx-pagehead__h1,
+    .vx-app__main .vx-pagehead__lede {
+      grid-column: 1 / -1;
+    }
+    /* the agent cards: two per row when two fit at 20rem, else one (never more than two) */
+    .vx-app__main .vx-agents {
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, max(20rem, calc((100% - var(--vx-space-3)) / 2))), 1fr));
+    }
+    /* the agent page's header: the name block and the mic block side by side
+       while both fit, else stacked (the wizard's split, by width) */
+    .vx-app__main .vx-agent-head {
+      display: flex;
+      flex-wrap: wrap;
+    }
+    .vx-app__main .vx-agent-head__id {
+      flex: 999 1 0;
+      min-inline-size: min(100%, 20rem);
+    }
+    .vx-app__main .vx-agent-head__mic {
+      flex: 1 1 18rem;
+      max-inline-size: 24rem;
+    }
+    /* a narrow calls figure (< 42rem): the tables take their stacked rows (as under 900 px) */
+    @container vx-calls (max-width: 41.999rem) {
+      .vx-app__main .vx-log thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      .vx-app__main .vx-log,
+      .vx-app__main .vx-log tbody {
+        display: block;
+      }
+      .vx-app__main .vx-log tr {
+        display: grid;
+        gap: var(--vx-space-2);
+        padding-block: var(--vx-space-3);
+        border-block-end: var(--vx-border-hair);
+      }
+      .vx-app__main .vx-log th,
+      .vx-app__main .vx-log td {
+        display: block;
+        padding: 0;
+        border: 0;
+      }
+      .vx-app__main .vx-log td::before {
+        content: attr(data-label);
+        display: block;
+        font-size: var(--vx-text-meta);
+        color: var(--vx-on-surface-muted);
+      }
+      .vx-app__main .vx-log--turns tr {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .vx-app__main .vx-log--turns th,
+      .vx-app__main .vx-log--turns .vx-log__notes {
+        grid-column: 1 / -1;
+      }
+      .vx-app__main .vx-log--turns .vx-log__notes:empty {
+        display: none;
+      }
+    }
   }
 }

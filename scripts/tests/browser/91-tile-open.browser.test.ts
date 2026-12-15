@@ -96,6 +96,7 @@ import {
 } from "./helpers";
 import { mkdirSync, readFileSync } from "node:fs";
 import { failuresForBrowser } from "../../../lib/voice/voice-slugs";
+import { SAMPLE_AGENT_URL } from "../../../lib/sample-agent";
 import { catalogueIdFor } from "../../../lib/voice/catalogue";
 import { effectiveEngineVoiceName } from "../../../lib/voice/choice";
 import { DEFAULT_VOICE } from "../../../lib/voice/contract";
@@ -776,6 +777,9 @@ void runSuite(async () => {
     timing("tile-open · 7. reception voice cards (--captures only)");
     await connectorUnreachableCaptures();
     timing("tile-open · 7b. reception connector unreachable line per role (--captures only)");
+    // ── 8. --captures only: the sample agent's address row, note and saved marker ──
+    await sampleAddressCaptures();
+    timing("tile-open · 8. reception sample address (--captures only)");
   }
 
   // The ONE final verdict: every recorded failure, listed.
@@ -1613,6 +1617,128 @@ async function connectorUnreachableCaptures(): Promise<void> {
   } finally {
     psql("delete from connectors where user_id = (select id from users where email = :'email');", { email });
     psql("delete from phone_numbers where phone_number = :'num' and user_id = (select id from users where email = :'email');", { email, num: CONNECTOR_NUMBER });
+    if (productsBefore === "") psql("update users set products = null where email = :'email';", { email });
+    else psql("update users set products = :'p'::jsonb where email = :'email';", { email, p: productsBefore });
+  }
+}
+
+// ── 8. The sample agent's address row, its note, the saved marker (--captures only, never in the default run) ──
+// On /<l>/dashboard/agent#client-agent (the hash opens the editor), ACCOUNTS["tile-open"][0] made to own
+// connect (users.products, as 7b), fr + he × 390 / 1280. Three states, each ASSERTED visible before its shot:
+//   (1) empty address field → the suggestion row ([data-sample-agent-slot]) → vp{w}-{l}-reception-sample-row;
+//   (2) « Utiliser » ([data-sample-agent-use]) → the field holds SAMPLE_AGENT_URL, the note
+//       ([data-sample-agent-note]) → vp{w}-{l}-reception-sample-note (scrolled to the centre);
+//   (3) SAVED: agent_configs.tools_config.clientAgent.url = SAMPLE_AGENT_URL by SQL, reload → the marker
+//       ([data-sample-agent-marker]) → vp{w}-{l}-reception-sample-marker.
+// users.products and agent_configs.tools_config are read first and put back in the finally.
+async function sampleAddressCaptures(): Promise<void> {
+  const email = accountEmail(ACCOUNTS["tile-open"][0]);
+  const productsBefore = psql("select coalesce(products::text, '') from users where email = :'email';", { email });
+  const toolsBefore = psql("select coalesce(tools_config::text, '') from agent_configs where user_id = (select id from users where email = :'email');", { email });
+  // GET /api/dashboard/tools shows the brick only for a VALID stored tools_config (lib/tools/store.ts parseTools is
+  // strict: every capability object and every key; a partial value is dropped for the derived defaults, whose
+  // clientAgent is OFF). So the write is a FULL Tools value: the stored one when it has every capability, else
+  // the defaults of lib/tools/adapters.ts toolsFromTileToggles; only clientAgent is set. enabled=true is what
+  // shows the brick under prod's SITES_LIVE=vox (a reception non-admin account is not OFFERED the legacy card,
+  // lib/connectors/legacy.ts legacyCardOffered; app/api/dashboard/tools/route.ts:120).
+  const fullTools = (url: string): string => {
+    let base: Record<string, unknown> | null = null;
+    try {
+      const parsed = JSON.parse(toolsBefore) as Record<string, unknown>;
+      if (["booking", "contacts", "transfer", "orders"].every((k) => parsed[k] && typeof parsed[k] === "object")) base = parsed;
+    } catch {
+      base = null;
+    }
+    return JSON.stringify({
+      version: 1,
+      booking: { enabled: true, defaultDurationMinutes: null, minNoticeMinutes: null },
+      contacts: { enabled: true },
+      transfer: { enabled: true, when: "always" },
+      orders: { enabled: false, ask: "" },
+      ...(base ?? {}),
+      clientAgent: { enabled: true, url, mode: "lead", secret: null },
+    });
+  };
+  const setSaved = (url: string | null) => {
+    psql("update agent_configs set tools_config = :'t'::jsonb where user_id = (select id from users where email = :'email');", { email, t: fullTools(url ?? "") });
+  };
+  try {
+    psql(`update users set products = '{"base": "reception_multi", "addons": ["connect"]}'::jsonb where email = :'email';`, { email });
+    for (const l of ["fr", "he"] as Locale[]) {
+      for (const w of [390, 1280] as Width[]) {
+        const pre = `vp${w}-${l}-reception-sample`;
+        const { context, page } = await newSession(l, w);
+        try {
+          await signIn(page, l, ACCOUNTS["tile-open"][0]);
+          const open = async (what: string) => {
+            // goto() to the URL the page is ALREADY on (same path + hash) is a same-document no-op: no reload, the
+            // served tools stay stale. A real reload when we are already there.
+            const target = `${BASE()}/${l}/dashboard/agent#client-agent`;
+            const reloaded = page.url() === target;
+            console.log(`${pre}: ${what}: ${reloaded ? "page.reload()" : "page.goto()"}`);
+            if (reloaded) await page.reload();
+            else await page.goto(target);
+            await networkQuiet(page, `${pre}: ${what}`);
+          };
+          // What is on screen, in one line (so a failure explains itself): the editor, the address field, the hints.
+          const screen = async (what: string) => {
+            const st = await page.evaluate(() => ({
+              url: location.pathname + location.hash,
+              brick: document.querySelectorAll("#client-agent").length,
+              loading: document.querySelectorAll("[data-connector-editor] [aria-busy=true]").length,
+              editor: document.querySelectorAll("[data-connector-editor]").length,
+              field: (document.querySelector("#client-agent input[type=url], #client-agent input[type=text]") as HTMLInputElement | null)?.value ?? "<no field>",
+              slot: document.querySelectorAll("[data-sample-agent-slot]").length,
+              note: document.querySelectorAll("[data-sample-agent-note]").length,
+              marker: document.querySelectorAll("[data-sample-agent-marker]").length,
+            }));
+            // The server's own answer for this session (never the secret): why the brick shows or not.
+            const api = await page.evaluate(async () => {
+              const r = await fetch("/api/dashboard/tools");
+              const j = (await r.json().catch(() => null)) as { clientAgentTool?: { visible?: boolean; offOnly?: boolean }; tools?: { clientAgent?: { enabled?: boolean; url?: string } } } | null;
+              return { status: r.status, visible: j?.clientAgentTool?.visible, offOnly: j?.clientAgentTool?.offOnly, enabled: j?.tools?.clientAgent?.enabled, hasUrl: Boolean(j?.tools?.clientAgent?.url), url: j?.tools?.clientAgent?.url ?? null };
+            });
+            console.log(`${pre}: ${what}: on screen ${JSON.stringify(st)}; GET /api/dashboard/tools ${JSON.stringify(api)}; stored url === SAMPLE_AGENT_URL: ${api.url === SAMPLE_AGENT_URL}`);
+          };
+          // The editor opens in an effect AFTER hydration (hash → setTimeout): wait for the element, never read it at once.
+          const visible = async (sel: string, what: string) => {
+            const el = page.locator(sel);
+            await el.first().waitFor({ state: "visible", timeout: 10_000 }).catch(() => undefined);
+            await screen(what);
+            assert.ok((await el.count()) === 1 && (await el.isVisible()), `${pre}: ${what} (${sel}) is not visible (one match expected; the account must own connect and CLIENT_AGENT=all, and the address must be empty)`);
+            return el;
+          };
+          // (1) empty field: the suggestion row.
+          setSaved(null);
+          await open("empty field");
+          const row = await visible("[data-sample-agent-slot]", "the suggestion row");
+          await row.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+          await page.mouse.move(0, 0);
+          await reviewCapture(page, `${pre}-row`);
+          // (2) « Utiliser »: the field holds the sample, the note shows.
+          await page.locator("[data-sample-agent-use]").click();
+          const note = await visible("[data-sample-agent-note]", "VP's note after « Utiliser »");
+          const held = await page.locator("[data-sample-agent-note]").evaluate((el) => el.closest("div")?.querySelector("input")?.value ?? "");
+          assert.equal(held, SAMPLE_AGENT_URL, `${pre}: the field holds the sample address after « Utiliser »`);
+          await note.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+          await page.mouse.move(0, 0);
+          await reviewCapture(page, `${pre}-note`);
+          // (3) saved: the marker.
+          setSaved(SAMPLE_AGENT_URL);
+          await open("saved sample");
+          const marker = await visible("[data-sample-agent-marker]", "the saved « Agent d'exemple » marker");
+          await marker.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+          await page.mouse.move(0, 0);
+          await reviewCapture(page, `${pre}-marker`);
+          ok(`${pre}: row, note and marker visible and captured`);
+        } finally {
+          await context.close();
+        }
+      }
+    }
+  } finally {
+    if (toolsBefore === "") psql("update agent_configs set tools_config = null where user_id = (select id from users where email = :'email');", { email });
+    else psql("update agent_configs set tools_config = :'t'::jsonb where user_id = (select id from users where email = :'email');", { email, t: toolsBefore });
     if (productsBefore === "") psql("update users set products = null where email = :'email';", { email });
     else psql("update users set products = :'p'::jsonb where email = :'email';", { email, p: productsBefore });
   }

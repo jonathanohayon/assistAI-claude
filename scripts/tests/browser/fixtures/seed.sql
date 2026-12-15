@@ -33,7 +33,7 @@ select format('browser-%s@example.com', lpad(n::text, 2, '0')),
        'trialing',
        now() + interval '10 days',
        'Europe/Paris'
-from generate_series(1, 33) as n;
+from generate_series(1, 35) as n;
 
 -- browser-23: the admin mock account (helpers.ts ACCOUNTS.admin).
 update users set role = 'admin' where email = 'browser-23@example.com';
@@ -64,6 +64,23 @@ update users set site = 'vox' where email = 'browser-32@example.com';
 insert into connector_number_claims (user_id, site, idempotency_key, e164, country_code, provider, status, created_at, updated_at, released_at)
 select id, 'vox', 'browser-seed-32', '+33199000932', 'FR', 'dry', 'released', now() - interval '30 days', now() - interval '30 days', now() - interval '30 days'
 from users where email = 'browser-32@example.com';
+
+-- browser-34 / browser-35: suite 95's VOX accounts (helpers.ts
+-- ACCOUNTS["app-shell"]): browser-34 owns ONE mock agent (as browser-29:
+-- user_id, name, url, mode; no secret, no number), the rail's « Mes agents »;
+-- suite 95 (c) adds four long-named mock agents at run time (example.com
+-- address) and deletes them after. browser-35 has no agent: the new-agent
+-- wizard's captures (an agent would turn it into the trial's limit page).
+update users set site = 'vox' where email in ('browser-34@example.com', 'browser-35@example.com');
+-- browser-35 also CREATES an agent through the real wizard (suite 95's rail
+-- re-read check): a create needs the connect product (lib/connectors/write.ts
+-- connectRefusal, 409 connect_not_owned otherwise), which a real vox sign-up
+-- writes (lib/auth/provision-tenant.ts VOX_SIGNUP_PRODUCTS); the generic seed
+-- above leaves products NULL (grandfathered reception only).
+update users set products = '{"base": "connect", "addons": []}'::jsonb where email = 'browser-35@example.com';
+insert into connectors (user_id, name, url, mode)
+select id, 'Agent exemple', 'https://agent.example.com/vox', 'voice'
+from users where email = 'browser-34@example.com';
 
 insert into agent_configs (user_id, instructions, greeting_instructions)
 select id, '', '' from users where email like 'browser-%@example.com';

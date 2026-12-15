@@ -49,13 +49,26 @@ export function numberStanding(a: NumberEntitlementAccount, counts: { lifetime: 
   return { cost: refusal === null ? numberCostKind(a, counts, now) : null, refusal };
 }
 
+/** The facts the gate reads for one account, as the claim reads them (the admin number-standing block shows them). */
+export type NumberStandingFacts = {
+  role: string | null;
+  subscriptionStatus: string;
+  site: string;
+  trialEndsAt: Date | null;
+  trialRestartedAt: Date | null;
+  /** entitlementCounts: lifetime = since trial_restarted_at when set; held = now. */
+  counts: { lifetime: number; held: number };
+  /** numberStanding from the SAME facts (the gate's verdict and the cost line). */
+  standing: NumberStanding;
+};
+
 /**
- * SERVER-ONLY: the account's cost kind and the gate's refusal, read like the
- * claim reads them (the users row + entitlementCounts, the admin fresh trial
- * included). The DB is loaded on first use so the pure part stays importable
- * without one. A vanished account → neither.
+ * SERVER-ONLY: the users row + entitlementCounts (the admin fresh trial
+ * included), the ONE read behind loadNumberStanding and
+ * loadAdminNumberStanding. The DB is loaded on first use so the pure part
+ * stays importable without one. A vanished account → null.
  */
-export async function loadNumberStanding(userId: string): Promise<NumberStanding> {
+async function readNumberStandingFacts(userId: string, now: Date): Promise<NumberStandingFacts | null> {
   const [{ db }, { users }, { eq }, { entitlementCounts }] = await Promise.all([
     import("@/lib/db"),
     import("@/lib/db/schema"),
@@ -63,10 +76,43 @@ export async function loadNumberStanding(userId: string): Promise<NumberStanding
     import("./number-entitlement"),
   ]);
   const [account] = await db
-    .select({ subscriptionStatus: users.subscriptionStatus, role: users.role, trialEndsAt: users.trialEndsAt, products: users.products, trialRestartedAt: users.trialRestartedAt })
+    .select({
+      subscriptionStatus: users.subscriptionStatus,
+      role: users.role,
+      trialEndsAt: users.trialEndsAt,
+      products: users.products,
+      trialRestartedAt: users.trialRestartedAt,
+      site: users.site,
+    })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
-  if (!account) return { cost: null, refusal: null };
-  return numberStanding(account, await entitlementCounts(db, userId, account.trialRestartedAt));
+  if (!account) return null;
+  const counts = await entitlementCounts(db, userId, account.trialRestartedAt);
+  return {
+    role: account.role,
+    subscriptionStatus: account.subscriptionStatus,
+    site: account.site,
+    trialEndsAt: account.trialEndsAt,
+    trialRestartedAt: account.trialRestartedAt,
+    counts,
+    standing: numberStanding(account, counts, now),
+  };
+}
+
+/**
+ * SERVER-ONLY: the account's cost kind and the gate's refusal, read like the
+ * claim reads them. A vanished account → neither.
+ */
+export async function loadNumberStanding(userId: string): Promise<NumberStanding> {
+  return (await readNumberStandingFacts(userId, new Date()))?.standing ?? { cost: null, refusal: null };
+}
+
+/**
+ * SERVER-ONLY, ADMIN VIEW (/admin/users/[userId]/agent, behind
+ * requireAdminPage): the same read as loadNumberStanding with the facts
+ * behind it (role, status, trial dates, the claim counts). null = no account.
+ */
+export async function loadAdminNumberStanding(userId: string, now: Date = new Date()): Promise<NumberStandingFacts | null> {
+  return readNumberStandingFacts(userId, now);
 }

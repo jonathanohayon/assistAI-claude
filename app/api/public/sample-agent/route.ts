@@ -1,3 +1,4 @@
+import { safeEqual } from "@/lib/api/auth-guards";
 import { handleSampleAgent } from "@/lib/sample-agent-handler";
 import { clientIp } from "@/lib/rate-limit";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
@@ -13,5 +14,8 @@ export async function POST(req: Request) {
     consume: (args) => consumeRateLimit(args),
     ipKey: (headers) => limiterKey(clientIp(headers)),
     onLimiterDown: () => console.warn("[sample-agent] rate limiter unavailable; answering (fail-open)"),
+    // The sample's OWN secret (#724); never the INTERNAL_SECRET.
+    sampleSecret: process.env.SAMPLE_AGENT_SECRET,
+    safeEqual,
   });
 }

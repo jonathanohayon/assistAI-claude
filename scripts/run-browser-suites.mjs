@@ -47,6 +47,28 @@
 //       create-payment POST is routed in-page: nothing reaches HYP). Without
 //       it suite 94 prints "billing payment dialog: not measured". Local
 //       only; with --base-url only.
+//       --app-shell-base-url <url>: a SECOND already-started app with the vox
+//       app shell ON (built from a copy of this tree with the shell's code
+//       constant flipped: scripts/lib/app-shell-app.mjs SWITCH_FILE), started
+//       with prod's switches on the same --database-url and with
+//       SITE_HOSTS=vox=vox.localhost; suites read
+//       it as BROWSER_APP_SHELL_BASE_URL. Used by suite 95 (app-shell) only;
+//       without it suite 95 prints "app shell: not run" and runs nothing
+//       else. Local only; with --base-url only.
+//   --app-shell --app-shell-port <port>  (standalone only; with --base-url
+//                      use --app-shell-base-url): a SECOND app with the vox
+//                      app shell ON, built from a THROWAWAY COPY of this
+//                      checkout in the run dir with the shell's code constant
+//                      flipped to true (the literal found exactly once, else
+//                      a refusal; the main checkout is never written): its own
+//                      `next build`, then `next start` on the same throwaway
+//                      database with prod's switches, on <port> (under
+//                      --engine webkit behind its OWN TLS front, the run's
+//                      cert, next start on an internal loopback port); the
+//                      suites read its origin as BROWSER_APP_SHELL_BASE_URL
+//                      (suite 95). Stopped by its exact PID, the copy removed
+//                      (only its own path), its logs in the secret scan
+//                      (scripts/lib/app-shell-app.mjs).
 //   --only <name>      one flow suite (the presence controls always run first)
 //   --engine webkit    run on WebKit instead of Chromium (the default), from
 //                      the cache only (never downloaded); a suite reads
@@ -104,6 +126,7 @@ import { FLOWS, flowListProblems, suiteVerdict } from "./lib/browser-verdict.mjs
 import { discoverBrowserSuites } from "./lib/test-discovery.mjs";
 import { NUMBERS_DRY_BANNER, NUMBERS_DRY_FLAG, numbersDrySuiteEnv, numbersDrySuites, withNumbersDry } from "./lib/numbers-dry.mjs";
 import { withProdSwitches } from "./lib/prod-switches.mjs";
+import { APP_SHELL_ENV, APP_SHELL_FLAG, APP_SHELL_PORT_FLAG, SWITCH_FILE, appShellOptionProblem, appShellPlan, loadShellSwitch, makeAppShellCopy, removeAppShellCopy } from "./lib/app-shell-app.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
@@ -131,11 +154,11 @@ function usage(msg) {
   if (msg) console.error(msg);
   console.error(
     "usage: run-browser-suites.mjs [--list] [--only <name>] [--captures <dir>] [--numbers-dry]\n" +
-      "         (--base-url <url> --database-url <url> [--auth-secret-file <path>] [--main-base-url <url>] [--mic-off-base-url <url>] [--voice-try-base-url <url>] [--plan-checkout-base-url <url>]) | (--port <web> --pg-port <pg> [--skip-build])",
+      "         (--base-url <url> --database-url <url> [--auth-secret-file <path>] [--main-base-url <url>] [--mic-off-base-url <url>] [--voice-try-base-url <url>] [--plan-checkout-base-url <url>] [--app-shell-base-url <url>]) | (--port <web> --pg-port <pg> [--skip-build] [--app-shell --app-shell-port <port>])",
   );
   process.exit(1);
 }
-const opts = { list: false, only: "", baseUrl: "", mainBaseUrl: "", micOffBaseUrl: "", voiceTryBaseUrl: "", planCheckoutBaseUrl: "", databaseUrl: "", authSecretFile: "", port: 0, pgPort: 0, skipBuild: false, captures: "", engine: "chromium", numbersDry: false };
+const opts = { list: false, only: "", baseUrl: "", mainBaseUrl: "", micOffBaseUrl: "", voiceTryBaseUrl: "", planCheckoutBaseUrl: "", appShellBaseUrl: "", appShell: false, appShellPort: 0, databaseUrl: "", authSecretFile: "", port: 0, pgPort: 0, skipBuild: false, captures: "", engine: "chromium", numbersDry: false };
 {
   const a = process.argv.slice(2);
   for (let i = 0; i < a.length; i++) {
@@ -148,6 +171,9 @@ const opts = { list: false, only: "", baseUrl: "", mainBaseUrl: "", micOffBaseUr
       case "--mic-off-base-url": opts.micOffBaseUrl = v(); break;
       case "--voice-try-base-url": opts.voiceTryBaseUrl = v(); break;
       case "--plan-checkout-base-url": opts.planCheckoutBaseUrl = v(); break;
+      case "--app-shell-base-url": opts.appShellBaseUrl = v(); break;
+      case APP_SHELL_FLAG: opts.appShell = true; break;
+      case APP_SHELL_PORT_FLAG: opts.appShellPort = Number(v()); break;
       case "--database-url": opts.databaseUrl = v(); break;
       case "--auth-secret-file": opts.authSecretFile = path.resolve(v()); break;
       case "--port": opts.port = Number(v()); break;
@@ -180,6 +206,10 @@ if (opts.only && !flows.some((s) => s.name === opts.only)) {
   process.exit(1);
 }
 const standalone = !opts.baseUrl;
+{
+  const p = appShellOptionProblem({ standalone, appShell: opts.appShell, appShellPort: opts.appShellPort, appShellBaseUrl: opts.appShellBaseUrl, port: opts.port, pgPort: opts.pgPort });
+  if (p) usage(p);
+}
 const isLocalHost = (h) => h === "localhost" || h === "127.0.0.1" || h === "[::1]";
 if (standalone) {
   if (opts.databaseUrl) usage("--database-url goes with --base-url (standalone mode makes its own database)");
@@ -188,6 +218,7 @@ if (standalone) {
   if (opts.micOffBaseUrl) usage("--mic-off-base-url goes with --base-url (the mic-off app must share the run's database)");
   if (opts.voiceTryBaseUrl) usage("--voice-try-base-url goes with --base-url (the voice-try app must share the run's database)");
   if (opts.planCheckoutBaseUrl) usage("--plan-checkout-base-url goes with --base-url (the plan-checkout app must share the run's database)");
+  if (opts.appShellBaseUrl) usage("--app-shell-base-url goes with --base-url (the app-shell app must share the run's database)");
   for (const [k, p] of [["--port", opts.port], ["--pg-port", opts.pgPort]]) {
     if (!Number.isInteger(p) || p < 1024 || p > 65535) usage(`standalone mode needs ${k} <port> from your range`);
   }
@@ -240,6 +271,15 @@ if (standalone) {
     }
     if (!isLocalHost(m.hostname)) usage(`refusing: --plan-checkout-base-url must be local (localhost / 127.0.0.1), got ${m.hostname}`);
   }
+  if (opts.appShellBaseUrl) {
+    let m;
+    try {
+      m = new URL(opts.appShellBaseUrl);
+    } catch {
+      usage("--app-shell-base-url must be a URL");
+    }
+    if (!isLocalHost(m.hostname)) usage(`refusing: --app-shell-base-url must be local (localhost / 127.0.0.1), got ${m.hostname}`);
+  }
 }
 if (opts.captures && opts.captures.startsWith(ROOT + path.sep)) {
   const ignored = spawnSync("git", ["check-ignore", "-q", opts.captures], { cwd: ROOT }).status === 0;
@@ -266,7 +306,7 @@ if (opts.engine === "webkit") {
 
 // ── Cleanup: every exit path ──────────────────────────────────────────────
 const RUN_DIR = path.join(ROOT, ".tmp", `browser-run-${process.pid}`);
-const state = { lock: null, server: null, pgDir: "", browser: null, browserPid: 0, front: null };
+const state = { lock: null, server: null, pgDir: "", browser: null, browserPid: 0, front: null, shellServer: null, shellFront: null, shellCopy: "" };
 // Standalone WebKit only: the local HTTPS origin (scripts/lib/browser-tls.mjs).
 // tls = the per-run cert (in RUN_DIR/tls); internalPort = next start's port
 // behind the TLS front. Chromium: both stay null / 0 and nothing changes.
@@ -299,9 +339,12 @@ function cleanupSync() {
   cleaned = true;
   if (state.browserPid) stopPidGroup(state.browserPid, "Chromium");
   if (state.server) stopPidGroup(state.server.pid, "next start");
-  if (state.front) {
-    state.front.close();
-    state.front = null;
+  if (state.shellServer) stopPidGroup(state.shellServer.pid, "next start (app shell)");
+  for (const k of ["front", "shellFront"]) {
+    if (state[k]) {
+      state[k].close();
+      state[k] = null;
+    }
   }
   stopPostgres();
   if (existsSync(RUN_DIR)) {
@@ -350,9 +393,9 @@ function portBusy(port) {
     s.once("error", () => resolve(false));
   });
 }
-function run(cmd, args, { env, log, what }) {
+function run(cmd, args, { env, log, what, cwd = ROOT }) {
   const fd = openSync(log, "a");
-  const r = spawnSync(cmd, args, { cwd: ROOT, env, stdio: ["ignore", fd, fd] });
+  const r = spawnSync(cmd, args, { cwd, env, stdio: ["ignore", fd, fd] });
   if (r.status !== 0) {
     console.error(`${what} failed (exit ${r.status}); last lines of ${path.relative(ROOT, log)}:`);
     console.error(readFileSync(log, "utf8").split("\n").slice(-30).join("\n"));
@@ -406,6 +449,43 @@ async function startServer(base, { env }) {
     console.log(`server: TLS front on ${base} → next start on ${direct} (per-run self-signed cert, not printed)`);
   }
 }
+/**
+ * --app-shell: the SECOND app, from a throwaway copy of this checkout with the shell's code constant
+ * flipped on (scripts/lib/app-shell-app.mjs): its own build, then next start there on the same
+ * database with prod's switches, on opts.appShellPort; under WebKit behind its own TLS front (the
+ * run's cert). Returns its origin.
+ */
+async function startAppShellServer(databaseUrl) {
+  const tc = Date.now();
+  const sw = await loadShellSwitch(ROOT);
+  state.shellCopy = makeAppShellCopy(ROOT, RUN_DIR, sw.flip);
+  console.log(`app shell: copy in ${path.relative(ROOT, state.shellCopy)}, ${SWITCH_FILE} flipped on (${secs(Date.now() - tc)})`);
+  const next = path.join(state.shellCopy, "node_modules", "next", "dist", "bin", "next");
+  const tb = Date.now();
+  console.log("app shell: next build (the copy) …");
+  run("node", [next, "build"], { env: cleanEnv(), log: path.join(RUN_DIR, "build-app-shell.log"), what: "next build (app shell copy)", cwd: state.shellCopy });
+  console.log(`app shell: build ok (${secs(Date.now() - tb)})`);
+  const internalPort = httpsRun.tls ? await freePort() : 0;
+  const plan = appShellPlan(opts.engine, opts.appShellPort, internalPort);
+  const out = openSync(path.join(RUN_DIR, "server-app-shell.log"), "a");
+  const env = cleanEnv(withProdSwitches(appEnv(plan.origin, databaseUrl)));
+  state.shellServer = spawn("node", [next, ...plan.args], { cwd: state.shellCopy, detached: true, stdio: ["ignore", out, out], env });
+  const pid = state.shellServer.pid;
+  console.log(`server (app shell ON): next start on ${plan.direct} (PID ${pid})`);
+  let exited = null;
+  state.shellServer.once("exit", (code) => (exited = code ?? "signal"));
+  await until(`next start (app shell, PID ${pid}) to answer 200 on ${plan.direct}/fr/login`, async () => {
+    if (exited !== null) throw new Error(`next start (app shell) exited (${exited}) before answering; see server-app-shell.log`);
+    return serverAnswers(plan.direct);
+  }, { timeoutMs: 120_000 });
+  if (plan.front) {
+    state.shellFront = await startTlsFront({ port: plan.front.port, key: httpsRun.tls.key, cert: httpsRun.tls.cert, targetPort: plan.front.targetPort, targetHost: plan.front.targetHost });
+    await until(`the app shell's TLS front to answer 200 on ${plan.origin}/fr/login`, async () => (await httpsStatus({ port: plan.front.port, path: "/fr/login", ca: httpsRun.tls.cert })) === 200, { timeoutMs: 30_000 });
+    console.log(`server (app shell): TLS front on ${plan.origin} → next start on ${plan.direct} (the run's cert)`);
+  }
+  return plan.origin;
+}
+
 /** Stops the server this run started (its exact PID group) and waits for it to exit. */
 async function stopServer() {
   if (!state.server || !pidAlive(state.server.pid)) return (state.server = null);
@@ -422,8 +502,35 @@ async function stopServer() {
   state.server = null;
 }
 
+/** Stops the app-shell server (its exact PID group), waited for, then its TLS front. */
+async function stopAppShellServer() {
+  if (state.shellServer && pidAlive(state.shellServer.pid)) {
+    const pid = state.shellServer.pid;
+    stopPidGroup(pid, "next start (app shell)");
+    try {
+      await until(`next start (app shell, PID ${pid}) to exit after SIGTERM`, () => !pidAlive(pid), { timeoutMs: 20_000, intervalMs: 200 });
+    } catch (e) {
+      console.error(`${e.message}; sending SIGKILL to PID ${pid}`);
+      try {
+        process.kill(-pid, "SIGKILL");
+      } catch {}
+    }
+  }
+  state.shellServer = null;
+  if (state.shellFront) {
+    state.shellFront.close();
+    state.shellFront = null;
+  }
+  if (state.shellCopy) {
+    const r = removeAppShellCopy(RUN_DIR, state.shellCopy);
+    console.log(`app shell: copy ${r} (${path.relative(ROOT, state.shellCopy)})`);
+    state.shellCopy = "";
+  }
+}
+
 let failed = 0;
 const verdicts = [];
+let appShellOrigin = "";
 const blockedByHost = new Map();
 let flowsMs = 0;
 let numbersDryMs = 0;
@@ -447,7 +554,7 @@ try {
     const freeBytes = free.bavail * free.bsize;
     if (freeBytes < MIN_FREE_BYTES) throw new Error(`STOP: ${(freeBytes / 1024 ** 3).toFixed(1)} GiB free on this disk, the standalone run needs 5 GiB; nothing started`);
     console.log(`disk: ${(freeBytes / 1024 ** 3).toFixed(0)} GiB free (≥ 5 GiB)`);
-    for (const p of [opts.port, opts.pgPort]) if (await portBusy(p)) throw new Error(`port ${p} is busy: pick another from your range`);
+    for (const p of [opts.port, opts.pgPort, ...(opts.appShell ? [opts.appShellPort] : [])]) if (await portBusy(p)) throw new Error(`port ${p} is busy: pick another from your range`);
     state.pgDir = path.join(RUN_DIR, "pg");
     const pglog = path.join(RUN_DIR, "pg.log");
     run("initdb", ["-D", state.pgDir, "-A", "trust", "-U", "postgres"], { env: cleanEnv(), log: pglog, what: "initdb" });
@@ -482,6 +589,7 @@ try {
     }
     // Prod's switches (scripts/lib/prod-switches.mjs, the ONE block).
     await startServer(base, { env: cleanEnv(withProdSwitches(appEnv(base, databaseUrl))) });
+    if (opts.appShell) appShellOrigin = await startAppShellServer(databaseUrl);
   } else {
     await until(`the started app to answer 200 on ${base}/fr/login`, () => serverAnswers(base), { timeoutMs: 30_000 });
     console.log(`server: already started at ${base} (no build, no extra Postgres)`);
@@ -540,6 +648,8 @@ try {
           ...(opts.micOffBaseUrl ? { BROWSER_MIC_OFF_BASE_URL: opts.micOffBaseUrl.replace(/\/$/, "") } : {}),
           ...(opts.voiceTryBaseUrl ? { BROWSER_VOICE_TRY_BASE_URL: opts.voiceTryBaseUrl.replace(/\/$/, "") } : {}),
           ...(opts.planCheckoutBaseUrl ? { BROWSER_PLAN_CHECKOUT_BASE_URL: opts.planCheckoutBaseUrl.replace(/\/$/, "") } : {}),
+          ...(opts.appShellBaseUrl ? { [APP_SHELL_ENV]: opts.appShellBaseUrl.replace(/\/$/, "") } : {}),
+          ...(appShellOrigin ? { [APP_SHELL_ENV]: appShellOrigin } : {}),
           BROWSER_WS_ENDPOINT: server.wsEndpoint(),
           BROWSER_ACCOUNTS_FILE: accountsFile,
           // The throwaway database (local, checked above): the scan limiter
@@ -595,6 +705,10 @@ try {
   if (state.server && existsSync(log)) {
     console.error(`last lines of the server log:\n${readFileSync(log, "utf8").split("\n").slice(-30).join("\n")}`);
   }
+  const shellLog = path.join(RUN_DIR, "server-app-shell.log");
+  if (state.shellServer && existsSync(shellLog)) {
+    console.error(`last lines of the app-shell server log:\n${readFileSync(shellLog, "utf8").split("\n").slice(-30).join("\n")}`);
+  }
   failed++;
 }
 
@@ -605,6 +719,7 @@ if (state.browserPid) {
   state.browserPid = 0;
 }
 await stopServer();
+await stopAppShellServer();
 if (state.front) {
   state.front.close();
   state.front = null;
@@ -616,7 +731,7 @@ stopPostgres();
 // the exit handler removes them).
 if (authSecret) {
   const where = [["the run's output", runOutput.join("")]];
-  for (const f of ["server.log", "build.log", "migrate.log", "seed.log", "pg.log"]) {
+  for (const f of ["server.log", "build.log", "migrate.log", "seed.log", "pg.log", "server-app-shell.log", "build-app-shell.log"]) {
     const file = path.join(RUN_DIR, f);
     if (existsSync(file)) where.push([path.relative(ROOT, file), readFileSync(file, "utf8")]);
   }

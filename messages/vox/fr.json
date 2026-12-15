@@ -254,7 +254,7 @@
       "label": "Collez l'adresse de votre agent",
       "placeholder": "https://agent.exemple.fr/voix",
       "title": "Essayez tout de suite, sans compte",
-      "sample": "Agent d'exemple : un salon de coiffure",
+      "sample": "Exemple : un salon de coiffure",
       "own": "Votre agent (collez son adresse)",
       "start": "Tester l'agent",
       "status": "Une question écrite part vers l'agent ; vous lisez ici s'il répond, et en combien de temps.",
@@ -462,6 +462,10 @@
     "roles": {
       "lead": "Tamara mène la conversation",
       "voice": "Tamara prête seulement sa voix"
+    },
+    "roleOption": {
+      "lead": "Tamara mène la conversation",
+      "voice": "Tamara prête sa voix"
     },
     "settings": {
       "rail": "Réglages par agent",
@@ -852,7 +856,18 @@
         "calls": "Appels",
         "settings": "Paramètres",
         "billing": "Facturation",
-        "docs": "Documentation"
+        "docs": "Documentation",
+        "menu": "Menu"
+      },
+      "shell": {
+        "menuTitle": "Menu de votre espace",
+        "close": "Fermer le menu",
+        "collapse": "Réduire le menu",
+        "expand": "Déplier le menu",
+        "statePrefix": "état :",
+        "newAgent": "Nouvel agent",
+        "trialShort": "Essai · {days, plural, one {# jour} other {# jours}}",
+        "trialMinutesOut": "Essai · minutes épuisées"
       },
       "agents": {
         "h1": "Mes agents",
@@ -899,6 +914,11 @@
         "resume": "Reprendre",
         "copyNumberLabel": "Copier le numéro {number}"
       },
+      "sampleAddress": {
+        "label": "Adresse d'exemple :",
+        "use": "Utiliser",
+        "placeholder": "https://…"
+      },
       "agent": {
         "back": "Mes agents",
         "settings": "Réglages",
@@ -911,6 +931,7 @@
         "urlKept": "Enregistrée",
         "sampleAgent": "Agent d'exemple : un salon de coiffure",
         "sampleAgentReplace": "Remplacer par votre adresse",
+        "sampleAgentUse": "Utiliser l'agent d'exemple",
         "secret": "Secret de signature",
         "noSecret": "Aucun secret",
         "generate": "Générer un secret",
@@ -1046,8 +1067,6 @@
           },
           "helpQuestion": "Besoin d'aide pour créer l'adresse ?",
           "helpLink": "Démarrer en cinq minutes",
-          "sampleAgentQuestion": "Pas encore d'agent ?",
-          "sampleAgentUse": "Utiliser l'agent d'exemple",
           "sendsTitle": "Ce que Tamara envoie",
           "repliesTitle": "Ce que votre agent répond"
         },
@@ -1075,6 +1094,13 @@
           "taking": "Attribution du numéro…",
           "loading": "Recherche d'un numéro…",
           "none": "Aucun numéro n'est disponible pour l'instant. Réessayez plus tard.",
+          "noneContains": "Aucun numéro disponible ne contient « {digits} ». Essayez d'autres chiffres ou videz le champ.",
+          "contains": {
+            "label": "Contient",
+            "hint": "Facultatif : des chiffres que le numéro doit contenir ({min} à {max}), sans le zéro initial.",
+            "search": "Rechercher",
+            "invalid": "Entrez de {min} à {max} chiffres, ou videz le champ."
+          },
           "off": "Les numéros ouvrent bientôt. Votre agent est enregistré : vous lui attribuerez son numéro depuis Mes agents.",
           "resumed": "Cet agent est enregistré sans numéro. Attribuez-lui son numéro pour qu'il réponde.",
           "claimed": "Le numéro de votre agent",
@@ -1092,6 +1118,7 @@
             "write_off": "Les modifications ne sont pas encore ouvertes sur votre compte.",
             "rate_limited": "Trop de recherches d'affilée. Réessayez dans quelques minutes.",
             "country_unavailable": "Les numéros ne sont pas encore proposés dans ce pays.",
+            "contains_invalid": "Entrez de {min} à {max} chiffres, ou videz le champ.",
             "search_failed": "La recherche d'un numéro a échoué. Réessayez.",
             "generic": "La recherche d'un numéro n'a pas pu être lancée. Réessayez."
           },
@@ -1375,7 +1402,7 @@
         }
       },
       "engineSelect": {
-        "auto": "Comme le compte (recommandé)",
+        "auto": "Comme le compte",
         "autoMeans": "Avec cette langue, les appels utilisent actuellement <engine>{name}</engine>.",
         "chooseLanguage": "Choisissez une langue pour ce moteur.",
         "storedMismatch": "La langue enregistrée ({language}) n'est pas parlée par ce moteur : les appels utilisent actuellement <engine>{name}</engine>. Choisissez une langue, ou « Comme le compte ».",

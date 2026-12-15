@@ -85,13 +85,14 @@ import { db } from "@/lib/db";
 import { connectorNumberClaims, phoneNumbers, users } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
 import type { ProviderKind } from "@/lib/phone/provider";
-import { isDryNumber } from "@/lib/phone/dry-provider";
+import { DRY_PREFIX, isDryNumber } from "@/lib/phone/dry-provider";
 import { boundedTrunkCall, provisionNumber, TRUNK_ADD_TIMEOUT_MS, TRUNK_REMOVE_TIMEOUT_MS } from "@/lib/phone/provision";
 import { getCatalogueRow } from "@/lib/products";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
 import { notTryAccount } from "@/lib/voice-try/predicate";
 
 import { claimConnectorId, claimForConnectorWhere, claimKeyWhere } from "./claim-connector";
+import { e164Contains, parseContains } from "./number-contains";
 import { canAddConnector, connectorsInTrial } from "./entitlement";
 import { entitlementCounts, numberEntitlementRefusal } from "./number-entitlement";
 import { capHitAlert, connectorNumberDailyCap, israelHour, lockAndCountRecentPurchases, maskE164, purchaseAlert } from "./number-cap";
@@ -152,7 +153,7 @@ async function rateLimited(bucket: string, accountId: string, rule: typeof CLAIM
 // ── GET …/numbers/propose ───────────────────────────────────────────────
 
 /**
- * ?country=IL&connectorId=<uuid>[&exclude=+972…,+972…] → { numbers: [≤ 5 ×
+ * ?country=IL&connectorId=<uuid>[&exclude=+972…,+972…][&contains=<2–8 digits>] → { numbers: [≤ 5 ×
  * { e164, label? }], number: numbers[0] ?? null, offerToken }. Never buys.
  * `number` stays for the clients that read one number. connectorId is
  * REQUIRED (the token is bound to it): the caller's own, live connector, else
@@ -160,16 +161,25 @@ async function rateLimited(bucket: string, accountId: string, rule: typeof CLAIM
  * a FRESH token naming exactly the numbers it answers ("Voir d'autres" =
  * propose again with the shown ones in ?exclude); an earlier token stays
  * valid for its own numbers until it expires. No numbers → offerToken null.
+ * `contains` (#722, lib/connectors/number-contains.ts): digits the number must
+ * carry after its country prefix; refused (400 invalid_query, fields
+ * ["contains"]) BEFORE any read, the rate limit or the search. Every result is
+ * re-checked here, whatever the provider did with the pattern. The token is
+ * unchanged: it names the exact numbers shown, so a filter only narrows what
+ * a claim could buy.
  */
 export async function proposeNumber(
   a: ConnectorActor,
   kind: ProviderKind,
-  q: { country: string | null; exclude: string | null; connectorId?: string | null },
+  q: { country: string | null; exclude: string | null; connectorId?: string | null; contains?: string | null },
 ): Promise<NumbersOutcome> {
   const country = connectorNumberCountry(q.country);
   if (!country) return no(400, { error: "country_unavailable" });
   if (!isConnectorUuid(q.connectorId)) return no(400, { error: "invalid_query", fields: ["connectorId"] });
   const connectorId = (q.connectorId as string).toLowerCase();
+  const contains = parseContains(q.contains);
+  if (!contains.ok) return no(400, { error: "invalid_query", fields: ["contains"] });
+  const digits = contains.digits;
   const exclude = new Set(
     (q.exclude ?? "")
       .split(",")
@@ -189,7 +199,7 @@ export async function proposeNumber(
   let found;
   try {
     const provider = await numberClaimDeps.provider(kind);
-    found = await provider.search({ countryCode: country, limit: SEARCH_SIZE });
+    found = await provider.search({ countryCode: country, limit: SEARCH_SIZE, ...(digits ? { contains: digits } : {}) });
   } catch (e) {
     await logEvent({
       source: source(a),
@@ -201,7 +211,8 @@ export async function proposeNumber(
     });
     return no(502, { error: "search_failed" });
   }
-  const candidates = found.filter((n) => sellable(kind, country, n.e164) && !exclude.has(n.e164));
+  const prefix = kind === "dry" ? DRY_PREFIX : (COUNTRY_E164_PREFIX[country] ?? "\u0000");
+  const candidates = found.filter((n) => sellable(kind, country, n.e164) && !exclude.has(n.e164) && e164Contains(n.e164, digits, prefix));
   const taken = candidates.length
     ? new Set(
         (

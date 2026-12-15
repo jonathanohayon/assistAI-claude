@@ -11,10 +11,7 @@
 //    heuristic; the flag is lowered in `finally`, so a later genuine Tab onto the « i » still opens
 //    the note (#658: a keyboard focus is never left without its note).
 //
-// 2. A hover opens only after the pointer REALLY moved (VP 13/12 + 15/12). When the page scrolls
-//    under a resting pointer, browsers fire pointerenter, and WebKit then fires a pointermove too
-//    (its synthetic move after a scroll, at the SAME client position). The position at the enter is
-//    kept; a move at that same position is not a move.
+// 2. (The hover rule, a pointermove that is a REAL move, lives in info-tip-pointer.ts.)
 
 /** The tip's own focus-return flag (a ref's object in the component). */
 export type InfoTipFocusGuard = { returning: boolean };
