@@ -378,9 +378,12 @@ assert.equal(sectionGridClass(undefined), sectionGridClass("reception"));
   assert.match(src, /aria-controls="dashboard-drawer"/);
   assert.match(src, /role="dialog"/);
   assert.match(src, /aria-modal="true"/);
-  assert.match(src, /e\.key === "Escape"/, "Esc closes");
-  assert.match(src, /e\.key !== "Tab"/, "focus trap");
-  assert.match(src, /buttonRef\.current\?\.focus\(\)/, "focus back on the button");
+  // Escape, the Tab trap, focus in on the close button and back on the « Menu » button, the page behind
+  // inert: the shared hook (lib/use-modal-dialog.ts; suite 94 proves it in a browser). Its own
+  // edge-only trap is gone (b2): no second keydown handler fighting the hook's.
+  assert.match(src, /useModalDialog\(open, panelRef, close, closeRef\);/, "the menu is a useModalDialog modal");
+  assert.match(src, /ref=\{closeRef\}/, "focus on open: the menu's close button");
+  assert.doesNotMatch(src, /onKeyDown|e\.key ===|\.focus\(\)/, "no own keyboard / focus code left beside the hook");
   assert.match(src, /absolute inset-y-0 start-0/, "the drawer opens from the start side (right in Hebrew)");
   assert.doesNotMatch(src, /\b(left|right)-0\b|\bml-|\bmr-|\bpl-|\bpr-/, "logical sides only");
   assert.doesNotMatch(src, /from-\[#(?:db2777|ec4899|be185d)\][^"]*to-\[#(?:06b6d4|22d3ee|0e7490)\]/i, "never a pink→cyan gradient");

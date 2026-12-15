@@ -1,15 +1,24 @@
-// THE TWO b1 MODALS TRAP THE KEYBOARD AND SHUT THE PAGE BEHIND (VP 15/12,
-// lib/use-modal-dialog.ts + lib/modal-inert.ts). fr × 1280, on the run's
-// engine (Chromium by default; `--engine webkit` runs the same checks with
-// Option-Tab, helpers.ts TAB_KEY).
+// THE MODALS ON useModalDialog TRAP THE KEYBOARD AND SHUT THE PAGE BEHIND
+// (VP 15/12, lib/use-modal-dialog.ts + lib/modal-inert.ts), on the run's
+// engine (Chromium by default, or `--engine webkit`). The trap loops press a
+// PLAIN Tab / Shift+Tab on every engine: the trap handles every Tab itself,
+// so WebKit's plain Tab (Safari's default, which skips buttons and links) is
+// exactly the user it must win. Option-Tab (helpers.ts TAB_KEY) is for the
+// PAGE's own Tab order only, never for a trap.
 //   (a) the sign-in « already registered » notice (/fr/login?notice=exists,
-//       public: no account): EVERY run;
+//       public: no account), fr × 1280: EVERY run;
+//   (c) the dashboard's mobile menu (components/dashboard/DashboardSidebar.tsx,
+//       b2), fr × 390, signed in (ACCOUNTS["modal-trap"], read-only: the menu
+//       only opens and closes; the sign-in lands on the dashboard, no extra
+//       page load): EVERY run. Its « Menu » button is part of the inert page
+//       while the menu is open (the overlay covers it); the menu closes by
+//       Escape, its own close button, the backdrop, or a link;
 //   (b) the billing payment dialog: only with --plan-checkout-base-url (an app
 //       with PLAN_CHECKOUT=on: prod leaves it unset, so the dialog cannot open
 //       on the run's app); its create-payment POST is answered in-page
-//       (nothing reaches HYP). Without it: "not measured", said.
+//       (nothing reaches HYP), fr × 1280. Without it: "not measured", said.
 // Each modal:
-//   - named by its title (aria-labelledby), aria-modal;
+//   - named (by its title through aria-labelledby; the menu by aria-label), aria-modal;
 //   - focus inside on open (on its first control);
 //   - 10 Tabs then 10 Shift+Tabs: focus never leaves the dialog;
 //   - the page behind is inert (`el.closest('[inert]')`: out of Tab's and the
@@ -23,9 +32,12 @@ import path from "node:path";
 
 import type { ElementHandle, Locator, Page } from "playwright-core";
 
-import { ACCOUNTS, BASE, ENGINE, SHIFT_TAB_KEY, TAB_KEY, assert, capture, locale, newSession, ok, runSuite, signIn, until, waitUntil } from "./helpers";
+import { ACCOUNTS, BASE, ENGINE, assert, capture, locale, newSession, ok, runSuite, signIn, until, waitUntil } from "./helpers";
 
 const MODAL = '[role="dialog"][aria-modal="true"]';
+// The trap's keys: plain Tab on every engine (see the header).
+const TRAP_TAB = "Tab";
+const TRAP_SHIFT_TAB = "Shift+Tab";
 const secs = (t: number) => `${((Date.now() - t) / 1000).toFixed(1)}s`;
 
 /** Where focus is: inside the modal?, on <body>?, plus a short name. */
@@ -41,13 +53,19 @@ const isInert = (el: ElementHandle) => el.evaluate((e) => !!(e as Element).close
 const inertCount = (page: Page) => page.evaluate(() => document.querySelectorAll("[inert]").length);
 
 /** The checks every modal gets, once it is open. Returns after Escape closed it. */
-async function proveModal(page: Page, what: string, dialog: Locator, background: ElementHandle, expect: { title: string; firstControl: string; minControls: number }): Promise<void> {
+async function proveModal(page: Page, what: string, dialog: Locator, background: ElementHandle, expect: { title: string; nameBy?: "aria-labelledby" | "aria-label"; firstControl: string; minControls: number }): Promise<void> {
   assert.equal(await dialog.getAttribute("aria-modal"), "true", `${what}: aria-modal`);
-  const labelledBy = await dialog.getAttribute("aria-labelledby");
-  assert.ok(labelledBy, `${what}: no aria-labelledby`);
-  const title = (await page.locator(`[id="${labelledBy}"]`).textContent())?.trim();
-  assert.equal(title, expect.title, `${what}: aria-labelledby must name the dialog by its title`);
-  ok(`${what}: role=dialog, aria-modal, named « ${title} »`);
+  const nameBy = expect.nameBy ?? "aria-labelledby";
+  let title: string | undefined;
+  if (nameBy === "aria-label") {
+    title = (await dialog.getAttribute("aria-label"))?.trim();
+  } else {
+    const labelledBy = await dialog.getAttribute("aria-labelledby");
+    assert.ok(labelledBy, `${what}: no aria-labelledby`);
+    title = (await page.locator(`[id="${labelledBy}"]`).textContent())?.trim();
+  }
+  assert.equal(title, expect.title, `${what}: ${nameBy} must name the dialog`);
+  ok(`${what}: role=dialog, aria-modal, named « ${title} » (${nameBy})`);
 
   await waitUntil(`${what}: focus inside the dialog on open`, async () => (await focusState(page)).inside);
   const onOpen = await focusState(page);
@@ -59,11 +77,11 @@ async function proveModal(page: Page, what: string, dialog: Locator, background:
   ok(`${what}: the page behind is inert (${await inertCount(page)} inert subtrees): out of Tab's and the accessibility tree's reach`);
 
   // The focus ring on the first control: one Tab from it (keyboard modality), wrapped back to it when it is the only one.
-  await page.keyboard.press(TAB_KEY);
-  await page.keyboard.press(SHIFT_TAB_KEY);
+  await page.keyboard.press(TRAP_TAB);
+  await page.keyboard.press(TRAP_SHIFT_TAB);
   await capture(page, `${what.replace(/\W+/g, "-")}-first-control-focus-${ENGINE}`);
 
-  for (const [key, label] of [[TAB_KEY, "Tab"], [SHIFT_TAB_KEY, "Shift+Tab"]] as const) {
+  for (const [key, label] of [[TRAP_TAB, "Tab"], [TRAP_SHIFT_TAB, "Shift+Tab"]] as const) {
     const seen = new Set<string>();
     for (let n = 1; n <= 10; n++) {
       await page.keyboard.press(key);
@@ -122,6 +140,35 @@ void runSuite(async () => {
     ok(`sign-in notice: focus is back on what had it before the notice (${back.expected})`);
     await context.close();
     console.log(`timing: modal-trap · sign-in notice ${secs(t)}`);
+  }
+
+  // ── (c) The dashboard's mobile menu (fr × 390, signed in) ──────────────
+  {
+    const t = Date.now();
+    const { context, page } = await newSession("fr", 390);
+    // The sign-in lands on the dashboard: the menu button is there, no second page load.
+    await signIn(page, "fr", ACCOUNTS["modal-trap"][0]);
+    const toggle = page.locator('button[aria-controls="dashboard-drawer"]');
+    await until("the dashboard's « Menu » button at 390", toggle.waitFor());
+    const opener = await toggle.elementHandle();
+    const dialog = page.locator(`#dashboard-drawer${MODAL}`);
+
+    // Presence: before it opens, the button reads live, no [inert] anywhere, focus outside a modal.
+    assert.equal(await isInert(opener), false, "presence: the « Menu » button must read live without the menu");
+    assert.equal(await inertCount(page), 0, "presence: no [inert] on the dashboard without the menu");
+    assert.equal((await focusState(page)).inside, false, "presence: focus must read outside a modal without the menu");
+    ok("presence: before the menu the dashboard reads live (no [inert]) and focus reads outside a modal");
+
+    await opener.click(); // a pointer press: Safari's path (it does not focus a clicked button)
+    await until("the mobile menu", dialog.waitFor());
+    assert.equal(await toggle.getAttribute("aria-expanded"), "true", "mobile menu: the « Menu » button says expanded while open");
+    // The « Menu » button is the background here: inert under the overlay while the menu is open.
+    await proveModal(page, "dashboard mobile menu", dialog, opener, { title: L.NAV.navLabel, nameBy: "aria-label", firstControl: L.NAV.closeMenu, minControls: 5 });
+    await waitUntil("mobile menu: focus back on the « Menu » button", () => opener.evaluate((el) => el === document.activeElement));
+    assert.equal(await toggle.getAttribute("aria-expanded"), "false", "mobile menu: the « Menu » button says collapsed after close");
+    ok("dashboard mobile menu: focus is back on the « Menu » button that opened it (aria-expanded false)");
+    await context.close();
+    console.log(`timing: modal-trap · dashboard mobile menu ${secs(t)}`);
   }
 
   // ── (b) The billing payment dialog (PLAN_CHECKOUT=on app only) ─────────
