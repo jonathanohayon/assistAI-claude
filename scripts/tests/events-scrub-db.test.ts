@@ -74,7 +74,7 @@ async function main() {
   const rowsOf = async (uid: string | null, ids?: string[]) =>
     (await db.execute(
       ids
-        ? sql`SELECT id, user_id, event, message, metadata::text AS m FROM events WHERE id = ANY(${ids}::uuid[]) ORDER BY id`
+        ? sql`SELECT id, user_id, event, message, metadata::text AS m FROM events WHERE id IN (${sql.join(ids.map((i) => sql`${i}::uuid`), sql`, `)}) ORDER BY id`
         : sql`SELECT id, user_id, event, message, metadata::text AS m FROM events WHERE user_id = ${uid} ORDER BY id`,
     )) as unknown as Array<{ id: string; user_id: string | null; event: string; message: string; m: string }>;
 
