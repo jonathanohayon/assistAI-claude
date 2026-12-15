@@ -277,7 +277,7 @@ const PRIVACY: Record<Locale, (f: Facts) => VoxLegalText> = {
       {
         heading: "Combien de temps",
         paragraphs: [
-          "Les données de votre compte et de vos appels sont conservées tant que votre compte existe ; il n'y a pas d'effacement automatique avant cela. Quand vous supprimez votre compte, vos agents, leurs numéros, vos appels, leurs transcriptions et leurs résumés sont supprimés. Après la suppression du compte, subsistent : une empreinte de votre adresse e-mail, qui ne permet pas de la relire, afin qu'un essai gratuit ne soit accordé qu'une fois par adresse ; le registre technique des numéros de téléphone attribués puis rendus. Des événements techniques subsistent aussi ; ils peuvent encore contenir le numéro de la ligne, une empreinte du numéro de l'appelant et ses quatre derniers chiffres et, pour un rendez-vous ou une commande, le nom saisi.",
+          "Les données de votre compte et de vos appels sont conservées tant que votre compte existe ; il n'y a pas d'effacement automatique avant cela. Quand vous supprimez votre compte, vos agents, leurs numéros, vos appels, leurs transcriptions et leurs résumés sont supprimés. Après la suppression du compte, subsistent : une empreinte de votre adresse e-mail, qui ne permet pas de la relire, afin qu'un essai gratuit ne soit accordé qu'une fois par adresse ; le registre technique des numéros de téléphone attribués puis rendus. Des événements techniques subsistent aussi : leurs textes, les noms, les numéros de téléphone et leurs empreintes en sont effacés ; il leur reste des identifiants techniques, des codes, des dates et des valeurs numériques comme les durées et les coûts.",
         ],
       },
       {
@@ -362,7 +362,7 @@ const PRIVACY: Record<Locale, (f: Facts) => VoxLegalText> = {
       {
         heading: "How long",
         paragraphs: [
-          "Your account data and your call data are kept for as long as your account exists; there is no automatic deletion before then. When you delete your account, your agents, their numbers, your calls, their transcripts and their summaries are deleted. After the account is deleted, these remain: a fingerprint of your e-mail address, which cannot be read back, so that a free trial is granted once per address; the technical register of the phone numbers assigned and then released. Technical events also remain; they may still contain the line's number, a fingerprint of the caller's number and its last four digits and, for an appointment or an order, the name entered.",
+          "Your account data and your call data are kept for as long as your account exists; there is no automatic deletion before then. When you delete your account, your agents, their numbers, your calls, their transcripts and their summaries are deleted. After the account is deleted, these remain: a fingerprint of your e-mail address, which cannot be read back, so that a free trial is granted once per address; the technical register of the phone numbers assigned and then released. Technical events also remain: their texts, names, phone numbers and fingerprints of them are erased from them; what is left is technical identifiers, codes, dates and figures such as durations and costs.",
         ],
       },
       {
