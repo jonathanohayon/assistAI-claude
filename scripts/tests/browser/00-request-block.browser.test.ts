@@ -122,15 +122,28 @@ void runSuite(async () => {
       },
       { path: SW_PATH, scope: SW_SCOPE },
     );
-    const workers = context.serviceWorkers().length;
+    // The page's own view, after a reload (works on every engine): how many registrations exist for
+    // this origin, and whether a worker controls the page. Playwright's context.serviceWorkers() is
+    // Chromium-only (always 0 on WebKit), so it can't be the only proof there.
+    await page.reload();
+    const pageView = await page.evaluate(async () => {
+      if (!("serviceWorker" in navigator)) return { registrations: -1, controlled: false };
+      const regs = await navigator.serviceWorker.getRegistrations();
+      return { registrations: regs.length, controlled: navigator.serviceWorker.controller !== null };
+    });
+    const workers = ENGINE === "chromium" ? context.serviceWorkers().length : null;
     await context.close();
-    return { result, workers };
+    return { result, workers, ...pageView };
   };
   const allowed = await register("allow");
   assert.equal(allowed.result, "registered", `presence: with serviceWorkers "allow" the probe worker must register (got ${allowed.result})`);
-  ok(`presence: serviceWorkers "allow" → the probe worker registers (${allowed.result})`);
+  // The page-side sensor is proven here: with "allow" it SEES the registration (on this engine).
+  assert.ok(allowed.registrations >= 1, `presence (${ENGINE}): with "allow" the page must list the probe's registration (got ${allowed.registrations})`);
+  ok(`presence (${ENGINE}): serviceWorkers "allow" → the probe worker registers (${allowed.result}); the page lists ${allowed.registrations} registration(s)`);
   const blockedSw = await register("block");
   assert.notEqual(blockedSw.result, "registered", `serviceWorkers "block" must stop the probe worker (got ${blockedSw.result})`);
-  assert.equal(blockedSw.workers, 0, "no service worker may run in a suite context");
-  ok(`the suites' contexts (serviceWorkers "block") → ${blockedSw.result}; workers running: ${blockedSw.workers}`);
+  assert.equal(blockedSw.registrations, 0, `(${ENGINE}) no registration may exist in a suite context (the page lists ${blockedSw.registrations})`);
+  assert.equal(blockedSw.controlled, false, `(${ENGINE}) no worker may control a suite page`);
+  if (ENGINE === "chromium") assert.equal(blockedSw.workers, 0, "no service worker may run in a suite context");
+  ok(`(${ENGINE}) the suites' contexts (serviceWorkers "block") → ${blockedSw.result}; registrations ${blockedSw.registrations}; controlled ${blockedSw.controlled}${blockedSw.workers === null ? "" : `; workers running ${blockedSw.workers}`}`);
 });
