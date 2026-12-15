@@ -32,6 +32,7 @@ import { useTranslations } from "next-intl";
 import { createSeesPlan } from "@/lib/connectors/client/claim-see-plan";
 import { useWizard } from "@/lib/connectors/client/use-wizard";
 import { WIZARD_STEPS, wizardTestDone, wizardTestSucceeded, type DetailsProblem, type WizardResume, type WizardStep } from "@/lib/connectors/client/wizard-store";
+import { CONTAINS_MAX, CONTAINS_MIN } from "@/lib/connectors/number-contains";
 import type { NumberCostKind, NumberGateRefusal } from "@/lib/connectors/number-cost-kind";
 import type { ConnectorMode } from "@/lib/connectors/types";
 import { CONNECTOR_NAME_MAX } from "@/lib/connectors/validate";
@@ -382,7 +383,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
     // the status sentence BEFORE the button; after a failed search the button says « Réessayer », the
     // empty state keeps « Voir d'autres numéros » (numberListLook).
     const look = numberListLook(n);
-    const proposeLine = look.statusKey ? t(`account.wizard.number.${look.statusKey}`) : "";
+    const proposeLine = look.statusKey ? t(`account.wizard.number.${look.statusKey}`, { digits: n.searchedContains ?? "", min: CONTAINS_MIN, max: CONTAINS_MAX }) : "";
     const canClaim = numbersOpen && !n.blocked && n.offerState === "ready" && !!n.offer;
     const countryLine = numberCountryLine(locale);
     const canPropose = numbersOpen && !n.blocked && n.proposeError !== "numbers_off" && n.proposeError !== "write_off";
@@ -409,6 +410,44 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
           <div className="vx-wizard__split" data-wizard-split="number">
             <div className="vx-wizard__main">
               <Panel title={stepTitle("number")}>
+                {canPropose ? (
+                  // « Contient » (#722): digits the number must carry; checked by the store before sending, then by the server.
+                  <PanelRow label={<label htmlFor={`${ids}-contains`}>{t("account.wizard.number.contains.label")}</label>}>
+                    <form
+                      className="vx-wizard__contains"
+                      data-number-contains
+                      onSubmit={(ev) => {
+                        ev.preventDefault();
+                        void w.propose();
+                      }}
+                    >
+                      <Input
+                        id={`${ids}-contains`}
+                        mono
+                        inputMode="numeric"
+                        autoComplete="off"
+                        spellCheck={false}
+                        maxLength={CONTAINS_MAX + 4}
+                        value={n.contains}
+                        disabled={n.claiming || n.offerState === "loading"}
+                        aria-describedby={`${ids}-contains-help${n.containsInvalid ? ` ${ids}-contains-err` : ""}`}
+                        aria-invalid={n.containsInvalid ? true : undefined}
+                        onChange={(ev) => w.setContains(ev.target.value)}
+                      />
+                      <Button type="submit" variant="secondary" disabled={n.claiming || n.offerState === "loading"}>
+                        {t("account.wizard.number.contains.search")}
+                      </Button>
+                    </form>
+                    <p className="vx-field__help" id={`${ids}-contains-help`}>
+                      {t("account.wizard.number.contains.hint", { min: CONTAINS_MIN, max: CONTAINS_MAX })}
+                    </p>
+                    {n.containsInvalid ? (
+                      <p className="vx-field__error" id={`${ids}-contains-err`}>
+                        {t("account.wizard.number.contains.invalid", { min: CONTAINS_MIN, max: CONTAINS_MAX })}
+                      </p>
+                    ) : null}
+                  </PanelRow>
+                ) : null}
                 <PanelRow label={look.labelShown ? <span id={`${ids}-numbers-label`}>{t("account.wizard.number.offer")}</span> : null} data-unlabelled={look.labelShown ? undefined : ""}>
                   <NumberList
                     name={`${ids}-number`}
