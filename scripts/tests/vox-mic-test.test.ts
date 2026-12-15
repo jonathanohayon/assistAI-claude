@@ -27,6 +27,7 @@ import { createMockMicTransport, type MockMicTransport } from "../../components/
 import { useMicTest, type MicClock, type MicStartFailure, type UseMicTest } from "../../components/vox/use-mic-test";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import { createRuntime, settle } from "./fixtures/headless-hooks/hook-runtime";
+import { retentionClaimOffenders } from "./false-retention-claims";
 
 // tamara-voice ≥ 0.4.1 carries a "default" export condition: "tamara-voice/ui-core"
 // resolves natively under tsx (CommonJS), with no resolver shim.
@@ -130,7 +131,8 @@ const RECORD_LINE: Record<VoxLocale, string> = {
 function recordLineOffenders(locale: VoxLocale, line: string): string[] {
   const out: string[] = [];
   // Not true today: the worker's logs may carry the caller's words (tamaraVlad's audit, 15/12).
-  if (/ni votre voix|ni vos mots|ne conservons|your voice or your words|don't keep your/i.test(line)) out.push("claims the voice / words are not kept (not true today)");
+  // The shared list (scripts/tests/false-retention-claims.ts), so one place decides what counts as a false claim.
+  for (const id of retentionClaimOffenders(line)) out.push(`a false retention claim (${id})`);
   if (/n'est pas enregistr|rien n'est enregistr|not recorded|nothing is recorded/i.test(line)) out.push("says « not recorded »");
   if (/\d/.test(line)) out.push("a figure (no bound in the code: no retention claim)");
   if (!(locale === "fr" ? /date et la durée/.test(line) : /date and length/.test(line))) out.push("line 2 does not say the date and length are kept");

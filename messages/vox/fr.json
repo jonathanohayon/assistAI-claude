@@ -288,8 +288,8 @@
           "title": "Pendant l'essai",
           "button": "Aide : l'essai à la voix",
           "relay": "Vous parlez, l'agent d'exemple répond, et Tamara dit sa réponse.",
-          "record": "Nous ne conservons ni votre voix ni vos mots : ils sont traités en direct, y compris par nos fournisseurs de voix, pour vous répondre. Nous gardons la date et la durée de l'essai, au plus {days} jours.",
-          "kept": "Pour appliquer la limite d'essais, nous gardons une empreinte non réversible de votre adresse de connexion, jamais l'adresse elle-même, au plus {hours} heures."
+          "record": "Pendant l'essai, votre voix est traitée en direct par nos fournisseurs de voix. Nous gardons la date et la durée de l'essai, au plus {days} jours.",
+          "kept": "Pour appliquer la limite d'essais, nous utilisons une empreinte de votre adresse de connexion, qui ne permet pas de la relire, conservée au plus {hours} heures."
         },
         "asking": "Autorisez le microphone dans la fenêtre de votre navigateur.",
         "connecting": "Connexion à l'agent d'exemple…",

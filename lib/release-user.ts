@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 
+import { scrubAccountEvents } from "@/lib/events/scrub-account";
 import { releaseAccountClaims } from "@/lib/connectors/number-claims";
 import { db } from "@/lib/db";
 import { phoneNumbers, users } from "@/lib/db/schema";
@@ -97,7 +98,9 @@ export async function releaseAllTwilioNumbersFor(
 /**
  * Suppression complète d'un tenant : libère ses numéros Twilio puis
  * delete la row users. Cascade DB nettoie agent_configs / calls /
- * phone_numbers / verifications. Events.userId set null (audit kept).
+ * phone_numbers / verifications. Events.userId set null (audit kept),
+ * AFTER they are scrubbed to ids + codes + numbers (#702, lib/events/scrub.ts):
+ * the events follow the calls rows' lifecycle.
  *
  * Retourne le résumé (release count + DB delete OK).
  */
@@ -127,7 +130,13 @@ export async function fullyDeleteUser(userId: string): Promise<{
   // 1. Libère Twilio AVANT le DB delete (sinon les rows phone_numbers
   // disparaissent en cascade et on perd les SID).
   const release = await releaseAllTwilioNumbersFor(userId);
-  // 2. Delete user (cascade nettoie tout le reste côté DB).
-  await db.delete(users).where(eq(users.id, userId));
+  // 2. #702: the account's EVENTS lose every personal field and their free
+  // text BEFORE the users row goes (they outlive it: user_id set null), then
+  // the users row (the cascade cleans the rest), in ONE transaction: never an
+  // account deleted with its events unscrubbed, nor scrubbed but kept.
+  await db.transaction(async (tx) => {
+    await scrubAccountEvents(tx, userId);
+    await tx.delete(users).where(eq(users.id, userId));
+  });
   return { release, email: target.email };
 }

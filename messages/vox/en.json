@@ -288,8 +288,8 @@
           "title": "During the try",
           "button": "Help: the voice try",
           "relay": "You speak, the sample agent answers, and Tamara speaks its answer.",
-          "record": "We don't keep your voice or your words: they are processed live, including by our voice suppliers, to answer you. We keep the try's date and length, for at most {days} days.",
-          "kept": "To apply the try limit, we keep a one-way fingerprint of your connection address, never the address itself, for at most {hours} hours."
+          "record": "During the try, your voice is processed live by our voice suppliers. We keep the try's date and length, for at most {days} days.",
+          "kept": "To apply the try limit, we use a fingerprint of your connection address, which cannot be read back, kept for at most {hours} hours."
         },
         "asking": "Allow the microphone in your browser's prompt.",
         "connecting": "Connecting to the sample agent…",

@@ -315,6 +315,8 @@ const renderBanner = (d: EngineLineData, extra: Record<string, unknown> = {}) =>
     "app/admin/engine-override/ProductCatalogueForm.tsx",
     "app/admin/engine-override/catalogue-prices-ui.ts",
     "app/admin/users/[userId]/EngineOverrideLine.tsx",
+    // #671: the account's GPT-Live switch, inside the admin engine panel.
+    "app/admin/users/[userId]/GptLiveSwitch.tsx",
     "app/admin/users/[userId]/layout.tsx",
   ]);
   for (const f of importers) assert.ok(f.startsWith("app/admin/"), `${f} imports an admin engine module`);

@@ -37,6 +37,8 @@ import {
 } from "@/app/admin/engine-override/engine-ui";
 import type { ProductNames } from "@/lib/product-values";
 
+import { GptLiveSwitch } from "./GptLiveSwitch";
+
 export type EngineLineData = {
   engine: BannerEngineData;
   /** engineOptions from GET /api/admin/product-catalogue (reception for the language note, sales for the select). */
@@ -182,6 +184,8 @@ export function EngineOverridePanel({
           <ProductLine key={p.product} p={p} receptionOptions={data.options.reception} names={names} />
         ))}
       </ul>
+      {/* #671: GPT-Live, the account's own reception (absent on an older server). */}
+      {data.engine.gptLive && <GptLiveSwitch userId={userId} state={data.engine.gptLive} onSaved={onSaved} fetchFn={fetchFn} />}
       <p className="mt-1">
         Réception : le moteur imposé pour ce client est le réglage existant,{" "}
         <Link href={`/admin/users/${userId}/my-agent?tile=voice`} className="underline">
