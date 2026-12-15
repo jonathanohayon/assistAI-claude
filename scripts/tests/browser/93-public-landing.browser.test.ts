@@ -1410,6 +1410,10 @@ void runSuite(async () => {
     timing("no non-local request");
   }
 
+  // Contrast is measured on Chromium only until the contrast sensor's PRESENCE control goes red on WebKit
+  // (VP 15/12, V6: on WebKit the planted white-on-white wordmark measured 4.15:1, not RED, so a pass there
+  // would prove nothing). WebKit runs say so instead of measuring.
+  if (ENGINE !== "webkit") {
   // ── (c) The wordmark's contrast ─────────────────────────────────────────
   {
     // Presence: a white wordmark on a planted white bar is RED.
@@ -1504,6 +1508,7 @@ void runSuite(async () => {
   }
   timing("wordmark contrast");
 
+  } else console.log("(c) the wordmark's contrast: contrast: Chromium only (V6: the sensor's presence control is not RED on WebKit yet)");
   // ── (e) The legal notice answers on aitamara (ONE extra load) ───────────
   {
     const { context, page } = await newSession("fr", 390);
@@ -1517,6 +1522,10 @@ void runSuite(async () => {
   timing("legal notice");
 
 
+  // Contrast is measured on Chromium only until the contrast sensor's PRESENCE control goes red on WebKit
+  // (VP 15/12, V6: on WebKit the planted white-on-white wordmark measured 4.15:1, not RED, so a pass there
+  // would prove nothing). WebKit runs say so instead of measuring.
+  if (ENGINE !== "webkit") {
   // ── (d) The header after a Tab-driven scroll to the live demo ───────────
   // The branch's header logic IS main's (components/marketing/Nav.tsx,
   // lib/marketing/nav-tone.ts, components/ui/Logo.tsx, Hero.tsx: no diff
@@ -1546,6 +1555,7 @@ void runSuite(async () => {
     }
     await context.close();
   }
+  } else console.log("(d) the header after a Tab-driven scroll: contrast: Chromium only (V6: the sensor's presence control is not RED on WebKit yet)");
   timing("header after a Tab-driven scroll");
 
   // ── (f) The vox wizard's « i » notes + « Documentation » ────────────────
