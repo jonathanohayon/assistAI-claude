@@ -1481,7 +1481,7 @@ async function connectorUnreachableCaptures(): Promise<void> {
     );
     for (const mode of ["lead", "voice"] as const) {
       psql("update connectors set mode = :'mode', last_test_at = now(), last_test_ok = false where user_id = (select id from users where email = :'email') and deleted_at is null;", { email, mode });
-      for (const [l, w] of [["fr", 390], ["fr", 1280], ["en", 390]] as [Locale, Width][]) {
+      for (const [l, w] of [["fr", 390], ["fr", 1280], ["en", 390], ["he", 390]] as [Locale, Width][]) {
         const name = `vp${w}-${l}-reception-connector-unreachable-${mode}`;
         const want = copy(l)[mode];
         const other = copy(l)[mode === "lead" ? "voice" : "lead"];
