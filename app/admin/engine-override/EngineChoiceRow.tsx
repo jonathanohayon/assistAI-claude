@@ -46,7 +46,14 @@ export function EngineChoiceRow({
   errors = {},
   noneLabel = NONE_LABEL,
   note,
+  shownCosts = [],
 }: {
+  /**
+   * #691: the OTHER costs shown in the same block (the banner's product lines),
+   * so the line under the selects explains every price on screen, not only
+   * this row's options'.
+   */
+  shownCosts?: readonly unknown[];
   label: string;
   options: readonly EngineOption[];
   choice: EngineOverride | null;
@@ -67,7 +74,7 @@ export function EngineChoiceRow({
   const selectedDetail = choice ? measuredDetail(findOption(options, choice)?.cost) : null;
   const priced = anyCostKey(options);
   // #691: the line under the selects explains only the labels on screen (VP 15/12).
-  const pricesLine = pricesNote(options.map((o) => o.cost));
+  const pricesLine = pricesNote([...options.map((o) => o.cost), ...shownCosts]);
   return (
     <div data-engine-row={label} className="py-3">
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">

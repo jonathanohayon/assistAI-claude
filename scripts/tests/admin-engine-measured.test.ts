@@ -37,6 +37,7 @@ import {
   type EngineOption,
 } from "../../app/admin/engine-override/engine-ui";
 import { VoiceAdminFields } from "../../components/bricks/voice/VoiceAdminFields";
+import { shownProductCosts } from "../../app/admin/users/[userId]/EngineOverrideLine";
 import { DEFAULT_VOICE } from "../../lib/voice/contract";
 
 const ROOT = new URL("../../", import.meta.url).pathname;
@@ -233,6 +234,26 @@ ok("detail: plural, the locale's decimal separator (fr « 41,5 »); null for eve
   assert.ok(!noFloor.includes("dès ≈") && noFloor.includes(MEASURED_FR(30)), "no floor on screen: the « dès ≈ » part dropped");
   assert.ok(!noFloor.includes("Finance"), "…and its Finance part with it");
   ok("rendered « Moteur vocal » line: measured + floor → both parts; no floor → the measured part only");
+}
+
+// ── 5. The banner: the line explains the product lines' costs too (#691 regression, PM 15/12) ──
+{
+  type P = Parameters<typeof shownProductCosts>[0][number];
+  const row = (cost: unknown, language = "fr") => ({ language, resolved: { engine: "openai", model: "gpt-realtime-2.1", source: "product" }, costPerMinUsd: null, cost });
+  const products = [
+    { entry: "reception", product: "reception", ...row(MEASURED) },
+    { entry: "sales", product: "sales", ...row(FLOOR), byLanguage: [row(FLOOR, "fr"), row(PUBLISHED, "he")] },
+    { entry: "connect", product: "connect", resolved: null, costPerMinUsd: null },
+  ] as unknown as P[];
+  assert.deepEqual(shownProductCosts(products), [MEASURED, FLOOR, PUBLISHED], "each resolved row, per language; connect none");
+  // The banner's options carry no cost (null) while its product lines show a floor: the line keeps « dès ≈ » + Finance.
+  const note = pricesNote([null, null, ...shownProductCosts(products)], "fr");
+  assert.equal(note.before, PRICES_NOTE.fr.before);
+  assert.equal(note.finance, "Finance");
+  assert.match(note.after, /"mesuré"/, "the measured product line is explained too");
+  // Presence: without the product lines' costs the same options explain nothing (the regression).
+  assert.equal(pricesNote([null, null], "fr").finance, null);
+  ok("banner: the line explains every cost on screen (the product lines' too, per language); without them it would lose « dès ≈ »");
 }
 
 console.log(`admin-engine-measured: all assertions passed (${passed} groups)`);
