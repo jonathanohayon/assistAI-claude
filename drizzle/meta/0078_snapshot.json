@@ -1,5 +1,5 @@
 {
-  "id": "b8adaa97-11e3-4b8d-accc-4367fb401298",
+  "id": "e5f46851-84cd-45ec-84aa-dfd6cbfa4440",
   "prevId": "623e34e7-c9ec-4263-8782-3344ae68a66b",
   "version": "7",
   "dialect": "postgresql",
@@ -620,11 +620,17 @@
         }
       },
       "indexes": {
-        "calls_user_id_idx": {
-          "name": "calls_user_id_idx",
+        "calls_user_id_created_at_idx": {
+          "name": "calls_user_id_created_at_idx",
           "columns": [
             {
               "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

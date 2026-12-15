@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Runs scripts/tests/calls-index-db.test.ts against a THROWAWAY Postgres
 # (127.0.0.1:<free port>, data in the git-ignored .tmp/ folder), then stops it.
-# EXPLAIN proof for calls_user_id_idx: a DB migrated up to the migration
-# BEFORE *_calls_user_id (scripts/lib/migrate-upto.sh), seeded with 10 000
-# mock calls over 50 mock users, plans two per-tenant reads (Seq Scan), then
+# EXPLAIN proof for calls_user_id_created_at_idx: a DB migrated up to the migration
+# BEFORE *_calls_user_id_created_at (scripts/lib/migrate-upto.sh), seeded with 10 000
+# mock calls over 50 mock users, plans four per-tenant reads (Seq Scan), then
 # the REAL scripts/migrate.mjs applies the index and the same reads plan on
 # it. Never uses DATABASE_URL from your shell; clean env.
 set -euo pipefail
@@ -24,8 +24,8 @@ pg_start_throwaway calls-index
 # lands first) and the one before it.
 read -r TAG PREV < <(node -e '
   const j = require("./drizzle/meta/_journal.json");
-  const i = j.entries.findIndex((e) => e.tag.endsWith("_calls_user_id"));
-  if (i < 1) { console.error("no *_calls_user_id migration"); process.exit(1); }
+  const i = j.entries.findIndex((e) => e.tag.endsWith("_calls_user_id_created_at"));
+  if (i < 1) { console.error("no *_calls_user_id_created_at migration"); process.exit(1); }
   console.log(j.entries[i].tag, j.entries[i - 1].tag);
 ')
 migration_sorts_after_all_before "$TAG"

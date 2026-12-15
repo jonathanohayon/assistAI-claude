@@ -425,9 +425,12 @@ export const calls = pgTable("calls", {
     .default(sql`now()`),
 }, (t) => [
   check("calls_product_check", sql`${t.product} IN ('reception', 'sales', 'connect')`),
-  // Per-tenant reads (migration 0078): every account's calls list / count
-  // filters on user_id; the FK alone creates no index in Postgres.
-  index("calls_user_id_idx").on(t.userId),
+  // Per-tenant reads (migration 0078): every account's calls count / sums
+  // filter on user_id, and the calls list (lib/transcripts.ts) also orders by
+  // created_at DESC; the FK alone creates no index in Postgres. user_id first,
+  // so user_id-only reads use it too; ascending, scanned backward it gives
+  // exactly ORDER BY created_at DESC (NULLS FIRST), with no Sort.
+  index("calls_user_id_created_at_idx").on(t.userId, t.createdAt),
 ]);
 
 // Usage warnings (P2): one row per account × entry × threshold × period,

@@ -1,11 +1,14 @@
-// EXPLAIN proof for calls_user_id_idx (calls (user_id)). Two per-tenant reads
-// it serves, shaped like lib/dashboard-stats.ts:
-//   - total: user_id + is_test = false, count + avg duration;
-//   - month: user_id + created_at >= start of month, sum of duration.
+// EXPLAIN proof for calls_user_id_created_at_idx (calls (user_id, created_at)).
+// Four per-tenant reads it serves:
+//   - total: user_id + is_test = false, count + avg duration (lib/dashboard-stats.ts);
+//   - month: user_id + created_at >= start of month, sum of duration (same);
+//   - list: user_id + is_test = false ORDER BY created_at DESC LIMIT 2000
+//     (lib/transcripts.ts): on the index AND with NO Sort node after;
+//   - by user: user_id only, count (the index's first column alone).
 // On a DB migrated up to the migration BEFORE the index, seeded with 10 000
-// mock calls over 50 mock users: both plan a Seq Scan on calls. Then the REAL
+// mock calls over 50 mock users: each plans a Seq Scan on calls. Then the REAL
 // scripts/migrate.mjs applies the index migration (its log line + the
-// batch-duration line asserted) and both plan on the index (Index Scan,
+// batch-duration line asserted) and each plans on the index (Index Scan,
 // Index Only Scan or Bitmap Index Scan). A second migrate.mjs run applies
 // nothing. Plain EXPLAIN only (node names, no timing assertion).
 //
@@ -29,7 +32,7 @@ const host = new URL(url).hostname;
 if (host !== "127.0.0.1" && host !== "localhost") throw new Error(`refusing to run against non-local database host ${host}`);
 
 const ROOT = new URL("../../", import.meta.url).pathname;
-const INDEX = "calls_user_id_idx";
+const INDEX = "calls_user_id_created_at_idx";
 const USERS = 50;
 const CALLS = 10_000;
 
@@ -77,13 +80,21 @@ async function main() {
   };
   const text = async (q: string) => (await sql.unsafe(`explain ${q}`)).map((r) => r["QUERY PLAN"] as string).join("\n");
   const show = (label: string, t: string) => console.log(`  ${label}:\n${t.split("\n").map((l) => `    ${l}`).join("\n")}`);
-  const reads = [["total", total(userId)], ["month", month(userId)]] as const;
+  const list = (uid: string) => `
+    select id, created_at from calls
+    where user_id = '${uid}' and is_test = false
+    order by created_at desc limit 2000`;
+  const byUser = (uid: string) => `
+    select count(*)::int from calls where user_id = '${uid}'`;
+  const reads = [["total", total(userId)], ["month", month(userId)], ["list", list(userId)], ["byUser", byUser(userId)]] as const;
 
   // BEFORE: Seq Scan on calls, no index node (the FK alone gives no index).
   for (const [name, q] of reads) {
     const nodes = flatten(await plan(q));
     assert.ok(nodes.some((n) => n["Node Type"] === "Seq Scan" && n["Relation Name"] === "calls"), `${name} before: Seq Scan on calls (${nodes.map(describe).join(" > ")})`);
     assert.ok(!nodes.some((n) => INDEX_NODES.has(n["Node Type"])), `${name} before: no index node`);
+    // Presence control for the no-Sort check after: the sensor sees the Sort today.
+    if (name === "list") assert.ok(nodes.some((n) => n["Node Type"] === "Sort"), `list before: a Sort node (${nodes.map(describe).join(" > ")})`);
     show(`BEFORE ${name}`, await text(q));
   }
 
@@ -104,13 +115,14 @@ async function main() {
   console.log(`  migrate: ${applied.at(-1)} … ${batch[0]}`);
 
   const [{ def }] = await sql<{ def: string }[]>`select indexdef as def from pg_indexes where indexname = ${INDEX}`;
-  assert.match(def, /ON public\.calls USING btree \(user_id\)$/);
+  assert.match(def, /ON public\.calls USING btree \(user_id, created_at\)$/);
   // Add-only: the seeded rows are untouched.
   const [{ n: after }] = await sql<{ n: number }[]>`select count(*)::int as n from calls`;
   assert.equal(after, CALLS, "no data step: the calls rows are unchanged");
   await sql`analyze calls`;
 
-  // AFTER: both reads plan on the index, no Seq Scan on calls.
+  // AFTER: every read plans on the index, no Seq Scan on calls; the list read
+  // has NO Sort node (the index's backward scan gives created_at DESC).
   for (const [name, q] of reads) {
     const nodes = flatten(await plan(q));
     assert.ok(
@@ -118,6 +130,7 @@ async function main() {
       `${name} after: an index node on ${INDEX} (${nodes.map(describe).join(" > ")})`,
     );
     assert.ok(!nodes.some((n) => n["Node Type"] === "Seq Scan" && n["Relation Name"] === "calls"), `${name} after: no Seq Scan on calls`);
+    if (name === "list") assert.ok(!nodes.some((n) => n["Node Type"] === "Sort"), `list after: no Sort node (${nodes.map(describe).join(" > ")})`);
     show(`AFTER ${name}`, await text(q));
   }
 
