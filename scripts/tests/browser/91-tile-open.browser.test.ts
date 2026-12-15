@@ -1000,6 +1000,94 @@ async function priceListOverflow(page: Page, plant: boolean): Promise<string[] |
   }, plant);
 }
 
+/**
+ * #671 (--captures only, fr): GPT-Live on the admin screens, on the suite's test tenant.
+ *   - the reception block, GPT-Live OFF: the pointer under the select;
+ *   - ON (realtime_provider = 'openai_live', written here): the notice; the select CHANGED (no save):
+ *     the leaving line;
+ *   - the account page /admin/users/<id>#gpt-live: the switch IN VIEW (the hash opens its panel and
+ *     scrolls), ON then OFF; a Hebrew account: disabled + its reason.
+ * Writes realtime_provider and primary_language on that tenant only, read first and restored exactly
+ * in the finally.
+ */
+async function gptLiveCaptures(page: Page, L: ReturnType<typeof locale>, tenantId: string, w: number): Promise<void> {
+  const before = psql("select concat_ws(E'\\t', coalesce(realtime_provider, :'n'), coalesce(primary_language, :'n')) from agent_configs where user_id = :'u';", { u: tenantId, n: "<<NULL>>" });
+  const [rp0, lang0] = before.split("\t");
+  const setRp = (v: string | null) =>
+    v === null ? psql("update agent_configs set realtime_provider = null where user_id = :'u';", { u: tenantId }) : psql("update agent_configs set realtime_provider = :'v' where user_id = :'u';", { u: tenantId, v });
+  const setLang = (v: string | null) =>
+    v === null ? psql("update agent_configs set primary_language = null where user_id = :'u';", { u: tenantId }) : psql("update agent_configs set primary_language = :'v' where user_id = :'u';", { u: tenantId, v });
+  const underSelect = () => page.locator("[data-gpt-live-under-select]:visible").first();
+  const voiceBlock = async () => {
+    await page.goto(`${BASE()}/admin/users/${tenantId}/my-agent?tile=voice`);
+    await page.locator('[data-tile-panel="voice"]').waitFor();
+    await networkQuiet(page, `fr ${w} admin ?tile=voice (gpt-live)`);
+    return adminVoiceEngineSelectOpen(page, L);
+  };
+  const accountPage = async () => {
+    await page.goto(`${BASE()}/admin/users/${tenantId}#gpt-live`);
+    await page.locator("[data-gpt-live]").first().waitFor({ timeout: 15_000 });
+    await networkQuiet(page, `fr ${w} admin account #gpt-live`);
+    return page.locator("[data-gpt-live]").first();
+  };
+  try {
+    setRp(null);
+    setLang("fr");
+    // OFF: the pointer.
+    await voiceCloseUp(page, `vp${w}-fr-admin-gpt-live-pointer`, voiceBlock);
+    await step(page, `#671 ${w}: GPT-Live off → the pointer under the select`, async () => {
+      const t = (await underSelect().innerText()).replace(/\s+/g, " ");
+      assert.match(t, /s'active sur la page du compte/, t);
+      assert.equal(await underSelect().locator(`a[href="/admin/users/${tenantId}#gpt-live"]`).count(), 1, "a real link to the switch");
+      ok(`#671 ${w}: off → « ${t} »`);
+    });
+    // ON: the notice, then the leaving line (select changed, NOT saved).
+    setRp("openai_live");
+    await voiceCloseUp(page, `vp${w}-fr-admin-gpt-live-notice`, voiceBlock);
+    await step(page, `#671 ${w}: GPT-Live on → the notice; select changed → the leaving line`, async () => {
+      assert.match((await underSelect().innerText()).replace(/\s+/g, " "), /utilisent GPT-Live/);
+      const select = page.locator("select").filter({ has: page.locator('option[value="openai-default"]') }).first();
+      await select.selectOption("gemini");
+      await page.locator("[data-gpt-live-leaving]:visible").first().waitFor({ timeout: 5_000 });
+      const t = (await underSelect().innerText()).replace(/\s+/g, " ");
+      assert.match(t, /quitte GPT-Live/, t);
+      ok(`#671 ${w}: on → the notice; select changed → « ${t} »`);
+    });
+    await voiceCloseUp(page, `vp${w}-fr-admin-gpt-live-leaving`, async () => page.locator("[data-gpt-live-under-select]:visible").first().locator("../.."));
+    // The account page: ON, in view through the hash.
+    await voiceCloseUp(page, `vp${w}-fr-admin-gpt-live-switch-on`, accountPage);
+    await step(page, `#671 ${w}: the #gpt-live link opens the panel and shows the switch on`, async () => {
+      const box = await page.locator("[data-gpt-live]").first().boundingBox();
+      const vh = page.viewportSize()?.height ?? 0;
+      assert.ok(box && box.y >= 0 && box.y + Math.min(box.height, 80) <= vh, `the switch is in view (${JSON.stringify(box)}, vh ${vh})`);
+      assert.equal(await page.locator('[data-gpt-live] [role="switch"]').first().getAttribute("aria-checked"), "true");
+      const price = (await page.locator("[data-gpt-live-price]").first().innerText()).replace(/\s+/g, " ");
+      assert.match(price, /0,05 \$US \/ min \+ modèle de fond à part/, price);
+      ok(`#671 ${w}: #gpt-live → the switch in view (y ${Math.round(box!.y)} of ${vh}), on, « ${price} »`);
+    });
+    // OFF.
+    setRp(null);
+    await voiceCloseUp(page, `vp${w}-fr-admin-gpt-live-switch-off`, accountPage);
+    await step(page, `#671 ${w}: the switch off`, async () => {
+      assert.equal(await page.locator('[data-gpt-live] [role="switch"]').first().getAttribute("aria-checked"), "false");
+      ok(`#671 ${w}: the switch off`);
+    });
+    // Hebrew: disabled + its reason.
+    setLang("he");
+    await voiceCloseUp(page, `vp${w}-fr-admin-gpt-live-switch-hebrew`, accountPage);
+    await step(page, `#671 ${w}: a Hebrew account → disabled + the reason`, async () => {
+      const sw = page.locator('[data-gpt-live] [role="switch"]').first();
+      assert.ok(await sw.isDisabled(), "disabled");
+      const reason = (await page.locator("[data-gpt-live-reason]").first().innerText()).replace(/\s+/g, " ");
+      assert.match(reason, /hébreu/, reason);
+      ok(`#671 ${w}: Hebrew → disabled, « ${reason} »`);
+    });
+  } finally {
+    setRp(rp0 === "<<NULL>>" ? null : rp0!);
+    setLang(lang0 === "<<NULL>>" ? null : lang0!);
+  }
+}
+
 async function receptionVoiceCaptures(): Promise<void> {
   const tenant = ACCOUNTS["tile-open"][0];
   let tenantId = "";
@@ -1140,6 +1228,7 @@ async function receptionVoiceCaptures(): Promise<void> {
           } finally {
             psql("delete from events where event = 'openai_usage' and message = :'m';", { m: seedMarker });
           }
+          await gptLiveCaptures(admin.page, L, tenantId, w);
         }
       }
       const open = () => admin.page.getByRole("button", { name: CAMP.openCta, exact: true }).first();
