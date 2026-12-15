@@ -26,7 +26,9 @@
 //       button.x + button.width), top / bottom <= 10 px from the button per
 //       data-side); presence: a planted `.vx-app__main{container-type:
 //       inline-size}` (position:fixed then resolves against the main, offset
-//       by the rail / the top bar) is RED.
+//       by the rail) is RED; at 390 the LAST « i », centred, with the main's
+//       top >= 200 px above the viewport asserted before each open (real and
+//       planted), so the planted note lands >= 200 px off: deterministic.
 //   (b) 1280, collapsed: every link / button of the rail has a NON-EMPTY name
 //       from its content or aria-label (title excluded: the label must stay in
 //       the accessibility tree; presence: the labels planted display:none are
@@ -391,33 +393,56 @@ function tipProblems(p: TipPlace): string[] {
   return out;
 }
 
-/** The agent page's first « i », opened by keyboard: its note placed AT it. Presence: a planted container on the shell's main (position:fixed then resolves against it) → RED. */
-async function proveInfoTipPlace(page: Page, what: string): Promise<void> {
-  const btn = page.locator("#vx-main [data-infotip-button]").first();
-  await until(`${what}: an « i » on the agent page`, btn.waitFor());
+/** How far ABOVE the viewport top the shell's <main> must start at 390 (the presence's offset, deterministic). */
+const MAIN_ABOVE_PX = 200;
+
+/**
+ * An « i » of the agent page, opened by keyboard: its note placed AT it. Presence: a planted container on
+ * the shell's main (position:fixed then resolves against it) → RED.
+ *   1280: the first « i » (the rail offsets the main by its width: the planted note lands shifted by it).
+ *   390 (`deep`): the LAST « i », scrolled to the viewport centre, with the main's top <= −MAIN_ABOVE_PX
+ *   asserted as a precondition before EACH open (the real one and the planted one alike): the planted
+ *   note then lands >= MAIN_ABOVE_PX px off, whatever the page's length.
+ */
+async function proveInfoTipPlace(page: Page, what: string, deep = false): Promise<void> {
+  const all = page.locator("#vx-main [data-infotip-button]");
+  await until(`${what}: an « i » on the agent page`, all.first().waitFor());
+  const btn = deep ? all.last() : all.first();
   const topic = (await btn.getAttribute("data-infotip-button")) ?? "";
   const note = page.locator(`[data-infotip-note="${topic}"]`);
+  const mainTop = () => page.evaluate(() => document.getElementById("vx-main")!.getBoundingClientRect().top);
   const open = async () => {
+    let pre: number | null = null;
+    if (deep) {
+      await btn.evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
+      pre = await mainTop();
+      assert.ok(pre <= -MAIN_ABOVE_PX, `${what}: precondition: the main's top must be >= ${MAIN_ABOVE_PX} px above the viewport with « ${topic} » centred (it is at ${pre.toFixed(0)} px)`);
+    }
     await focusByKeyboard(page, btn, what);
     await waitUntil(`${what}: the « ${topic} » note open and placed`, () => note.evaluate((n) => !(n as HTMLElement).hidden && getComputedStyle(n).visibility === "visible" && !!(n as HTMLElement).dataset.side));
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-    return tipPlace(page, topic);
+    if (deep) {
+      const at = await mainTop();
+      assert.ok(at <= -MAIN_ABOVE_PX, `${what}: the main's top moved to ${at.toFixed(0)} px while opening (must stay <= −${MAIN_ABOVE_PX})`);
+    }
+    return { place: await tipPlace(page, topic), pre };
   };
   const close = async () => {
     await page.keyboard.press("Escape");
     await waitUntil(`${what}: the note closed`, () => note.evaluate((n) => (n as HTMLElement).hidden));
   };
-  const p = await open();
+  const real = await open();
   await close();
-  const bad = tipProblems(p);
+  const bad = tipProblems(real.place);
   assert.deepEqual(bad, [], `${what}: the « ${topic} » note is not placed at its button: ${bad.join("; ")}`);
   await plantRule(page, "planted-main-container", ".vx-app__main{container-type:inline-size !important}");
   const off = await open();
   await close();
   await unplant(page, "planted-main-container");
-  const offBad = tipProblems(off);
+  const offBad = tipProblems(off.place);
   assert.ok(offBad.length > 0, `presence: with a planted container on .vx-app__main the note must read as misplaced (${JSON.stringify(off)})`);
-  ok(`${what}: the « ${topic} » note (keyboard) sits at its « i », ${p.side}, start ${p.note.x.toFixed(0)} vs button ${p.btn.x.toFixed(0)}; presence: a planted container on the main → ${offBad[0]} → RED`);
+  const pre = deep ? ` (main top ${real.pre!.toFixed(0)} / ${off.pre!.toFixed(0)} px, <= −${MAIN_ABOVE_PX} before each open)` : "";
+  ok(`${what}: the « ${topic} » note (keyboard) sits at its « i », ${real.place.side}, start ${real.place.note.x.toFixed(0)} vs button ${real.place.btn.x.toFixed(0)}${pre}; presence: a planted container on the main → ${offBad[0]} → RED`);
 }
 
 /** Signs in on the vox host and returns the context, page and vox origin. */
@@ -722,7 +747,7 @@ void runSuite(async () => {
       const fit = await fitCheck(page, "body", SHELL_FIT_HEADROOM);
       const bad = fit.rows.filter((r) => !r.ok);
       assert.deepEqual(bad, [], `390 ${what}: labels without ${SHELL_FIT_HEADROOM} px to spare (Linux fonts render wider): ${bad.map((r) => `${r.what} « ${r.text} »: ${r.why}`).join("; ")}`);
-      if (p === agentPath) await proveInfoTipPlace(page, "390 the agent page");
+      if (p === agentPath) await proveInfoTipPlace(page, "390 the agent page", true);
       ok(`390 ${what}: no horizontal scroll; ${fit.rows.length} button/select/pill label(s) keep ${SHELL_FIT_HEADROOM} px to spare (${fit.iconOnly} icon-only)`);
       timing(`390 ${what}`, tp);
     }
