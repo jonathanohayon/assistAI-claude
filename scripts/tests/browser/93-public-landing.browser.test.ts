@@ -166,6 +166,7 @@ import { voiceSlug } from "../../../lib/voice/voice-label";
 import { installSrgb } from "./focus-measure";
 import { fmt, wordmarkContrast } from "./wordmark-measure";
 import { ACCOUNTS, BASE, ENGINE, accountEmail, assert, blocked, captureForReview, networkQuiet, newSession, ok, psql, runSuite, signIn, signInVox, until, waitUntil, type Locale, type Width } from "./helpers";
+import { WEBKIT_ESCAPE_ROUNDS_FLOOR, knownFinding } from "./known-findings";
 
 /** A page must settle within this (the measured pages settle in ~1–2 s). */
 const SETTLE_MS = 6_000;
@@ -1776,7 +1777,7 @@ void runSuite(async () => {
       assert.ok(rested.enters > 0, `presence: the browser fired pointerenter on the role « i » with no move (${JSON.stringify(rested)})`);
       // V4 (listed 15/12, its own PR): WebKit fires mouseenter AND a pointermove at the same spot as the page moves
       // under a resting pointer, so the role note opens there. Recorded on WebKit, asserted on Chromium.
-      if (ENGINE === "webkit" && rested.open) console.log(`KNOWN FINDING V4 (WebKit, listed, not fixed here): the role note opened under a resting pointer (${JSON.stringify(rested)})`);
+      if (ENGINE === "webkit" && rested.open) console.log(knownFinding("V4", `seen: ${JSON.stringify(rested)}`));
       else assert.ok(!rested.open, `the page moved under a resting pointer: the role note stays CLOSED (${JSON.stringify(rested)})`);
       await page.mouse.move(px + 1, py, { steps: 1 });
       assert.ok((await tipState(page, ROLE)).noteShown, "a real 1-px pointer move over the role « i » opens its note");
@@ -1879,13 +1880,15 @@ void runSuite(async () => {
       // V5 (listed 15/12, harness): on WebKit the round's hover SETUP can't keep the role note open (rounds after
       // ~16). A setup failure there is recorded and ends the rounds; every round that DID set up is asserted.
       if (ENGINE === "webkit" && fail?.includes("setup failed")) {
-        console.log(`KNOWN FINDING V5 (WebKit, harness, listed): the Escape rounds stop at ${fail.slice(0, 160)}`);
+        // ...but only after the floor: an early-round regression is still RED (VP 15/12).
+        assert.ok(green >= WEBKIT_ESCAPE_ROUNDS_FLOOR, `WebKit: the Escape rounds' setup failed at round ${i}, below the floor of ${WEBKIT_ESCAPE_ROUNDS_FLOOR} set-up rounds (${green} green) | ${fail}`);
+        console.log(knownFinding("V5", `the rounds stop at ${fail.slice(0, 160)} after ${green} green`));
         break;
       }
       assert.ok(fail === null, `Escape with a hover-open role note + a focus-open address note: both close, focus stays on the address « i », the role « i » is never focused | ${fail}`);
       green++;
     }
-    assert.ok(green > 0, "at least one Escape round set up and ran");
+    assert.ok(green >= (ENGINE === "webkit" ? WEBKIT_ESCAPE_ROUNDS_FLOOR : ROUNDS), `the Escape rounds green: ${green} (floor ${ENGINE === "webkit" ? WEBKIT_ESCAPE_ROUNDS_FLOOR : ROUNDS})`);
     ok(`vox wizard 390: Escape with two notes open (hover + focus): ${green}/${ROUNDS} rounds green (both closed by the Escape, focus on the address « i », role focus() 0 calls) in ${Date.now() - t0} ms`);
     // Presence: the old behaviour re-planted (the role « i » grabs focus on Escape, a capture-phase
     // keydown listener, ahead of the tips' own) must make the same check RED.
