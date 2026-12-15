@@ -17,6 +17,8 @@ import { voxVoiceChoiceView } from "@/components/vox/voices";
 import { voiceSlug } from "@/lib/voice/voice-label";
 import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
 import { toBrowserView, type ConnectorVoiceView } from "@/lib/voice/connector-voice-view";
+import { voxAccountHeadLabel } from "@/components/vox/app-shell-switch";
+import { VOX_APP_SHELL_SERVED } from "@/lib/vox-app-shell-switch";
 import { PageHead } from "@/components/vox/Section";
 import { ZoneLine } from "@/components/vox/ZoneLine";
 import { connectorNumbersOpen } from "@/lib/connectors/numbers-switch";
@@ -31,7 +33,8 @@ import { VOX_SAMPLE_AGENT_LIVE } from "@/components/vox/sample-agent";
 import { loadVoxAccount, type VoxAccountDeps } from "./account-source";
 import { loadVoxWizard } from "./wizard-source";
 
-export async function renderAgentsPage(locale: string, deps: VoxAccountDeps) {
+/** `shell`: the app shell switch (default: the code switch; the routes pass nothing, the tests pass both values). */
+export async function renderAgentsPage(locale: string, deps: VoxAccountDeps, shell: boolean = VOX_APP_SHELL_SERVED) {
   const l = await requireVox(locale);
   const t = voxT(l);
   const account = await loadVoxAccount(l, deps);
@@ -41,8 +44,8 @@ export async function renderAgentsPage(locale: string, deps: VoxAccountDeps) {
   const numbersOpen = connectorNumbersOpen(isAdmin, deps.env);
   return (
     <>
-      <PageHead label={t("account.rail")} title={t("account.agents.h1")} lede={t("account.agents.lede")} />
-      <AccountNav locale={l} current="agents" />
+      <PageHead label={voxAccountHeadLabel(t, shell)} title={t("account.agents.h1")} lede={t("account.agents.lede")} />
+      <AccountNav locale={l} current="agents" shell={shell} />
       <div className="vx-wrap vx-account__wrap">
         {/* VP 04/12: where a paused account lands; strictly true. #562: a reused account's own line wins over the paused add line. */}
         <AgentList
@@ -64,7 +67,7 @@ export async function renderAgentsPage(locale: string, deps: VoxAccountDeps) {
  * V6: the add-agent wizard (/compte/agents/nouveau[?agent=<id>]). Read-only
  * and can't-add pages: V5's line and a back link, zero controls.
  */
-export async function renderWizardPage(locale: string, deps: VoxAccountDeps, resumeId: string | null) {
+export async function renderWizardPage(locale: string, deps: VoxAccountDeps, resumeId: string | null, shell: boolean = VOX_APP_SHELL_SERVED) {
   const l = await requireVox(locale);
   const t = voxT(l);
   const w = await loadVoxWizard(l, deps, resumeId);
@@ -75,7 +78,7 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
       <TextLink href={voxHref(l, "agents")}>{t("account.wizard.back")}</TextLink>
     </div>
   );
-  const head = <PageHead label={t("account.rail")} title={t("account.wizard.h1")} lede={w.kind === "wizard" && !reused ? t("account.wizard.lede") : undefined} />;
+  const head = <PageHead label={voxAccountHeadLabel(t, shell)} title={t("account.wizard.h1")} lede={w.kind === "wizard" && !reused ? t("account.wizard.lede") : undefined} />;
   if (w.kind !== "wizard") {
     return (
       <>
@@ -163,7 +166,7 @@ export async function voiceSamplesForView(
   return out;
 }
 
-export async function renderAgentPage(locale: string, id: string, deps: VoxAccountDeps) {
+export async function renderAgentPage(locale: string, id: string, deps: VoxAccountDeps, shell: boolean = VOX_APP_SHELL_SERVED) {
   const l = await requireVox(locale);
   const t = voxT(l);
   const { view, access, userId, timeZone, isAdmin } = await loadVoxAccount(l, deps);
@@ -213,7 +216,7 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
         <TextLink href={voxHref(l, "agents")}>{t("account.agent.back")}</TextLink>
       </div>
       {/* VP 14/12: the agent's name is the h1 of the editor's ultramarine header card. */}
-      <PageHead label={t("account.rail")} />
+      <PageHead label={voxAccountHeadLabel(t, shell)} />
       <div className="vx-wrap vx-account__wrap">
         <AgentEditor
           locale={l}

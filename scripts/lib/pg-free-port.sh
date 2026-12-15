@@ -36,8 +36,12 @@
 #
 # The lock root is /tmp (not $TMPDIR): $TMPDIR may differ between sessions or
 # sandboxes, and the locks only work if every session sees the same ones.
-# The range 55500-55799 deliberately avoids 55436-55497, the fixed ports the
-# suites used before this helper (a checkout of an older main still uses them).
+# The range 23000-23299 sits BELOW every OS ephemeral range (Linux 32768-60999,
+# macOS 49152-65535): the listener probe sees LISTEN sockets only, so a port
+# held as the local end of an outbound connection looked free and the bind
+# failed (CI, 15/12, the old 55500-55799). It also avoids 55436-55497, the
+# fixed ports of an older main, and the other fixed local ports (CI browser
+# runs: 21995; the free-port test's probes: 24000-31999).
 #
 # Overrides (tests): PG_FREE_PORT_MIN, PG_FREE_PORT_MAX, PG_FREE_PORT_LOCK_ROOT,
 # PG_FREE_PORT_SKIP (extra space-separated ports, added to the built-in list).
@@ -100,7 +104,7 @@ _pg_free_port_reclaim() {
 }
 
 pick_free_port() {
-  local min="${PG_FREE_PORT_MIN:-55500}" max="${PG_FREE_PORT_MAX:-55799}"
+  local min="${PG_FREE_PORT_MIN:-23000}" max="${PG_FREE_PORT_MAX:-23299}"
   local root span offset i p lock owner="${PG_FREE_PORT_OWNER_PID:-$$}"
   root="$(_pg_free_port_root)"
   span=$((max - min + 1))

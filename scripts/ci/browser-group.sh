@@ -21,18 +21,22 @@ group_suites() {
     focus) echo "focus-visible" ;;
     tile) echo "tile-open" ;;
     switches) echo "switches" ;;
-    landing) echo "modal-trap" ;;
+    landing) echo "public-landing modal-trap" ;;
     flows) echo "no-accidental-save silent-save-block scan-x save-bar-390 glow-controls scan-dialog-a11y url-field-focus session-renewal" ;;
     *) return 1 ;;
   esac
 }
 GROUPS_ALL="focus tile switches landing flows"
-# Flows kept LOCAL (macOS Chromium), each with its reason. public-landing
-# measures rendered text widths against fixed room (the 390 select fit) and
-# those widths come from the platform's fonts: on the Linux runner the first
-# run measured the sample label at 303 px for 296 px of room, while macOS
-# passes. Not faked green here; the Linux reading is reported as a finding.
-LOCAL_ONLY="public-landing"
+# Flows kept LOCAL (macOS Chromium), each with its reason.
+# public-landing runs here: its Linux reading of the 390 select fit (303 px of
+# text in 296 px) was a real overflow, fixed by #735. Its opt-in parts stay
+# local because the CI run never passes their flags: --captures (screenshots
+# for review), --numbers-dry (a second server start) and --engine webkit.
+# app-shell (suite 95) runs only against a SECOND app built from a copy of the
+# tree with the shell's code constant flipped on (run-browser-suites.mjs
+# --app-shell, a second full build, or --app-shell-base-url); the CI jobs
+# build once and start no such app.
+LOCAL_ONLY="app-shell"
 
 if [ "${1:-}" = "--check" ]; then
   flows=()
@@ -63,7 +67,7 @@ for s in $suites; do
   total=$((total + 1))
   out="${RUNNER_TEMP:-/tmp}/browser-$s.out"
   t0=$SECONDS
-  timeout -k 10 "$LIMIT" node scripts/run-browser-suites.mjs --only "$s" --skip-build --port 3988 --pg-port 45995 2>&1 | tee "$out"
+  timeout -k 10 "$LIMIT" node scripts/run-browser-suites.mjs --only "$s" --skip-build --port 3988 --pg-port 21995 2>&1 | tee "$out"
   rc="${PIPESTATUS[0]}"
   if [ "$rc" -eq 0 ] && grep -qE "^Browser suites: 0 failed" "$out" && grep -qE "^  passed +$s " "$out"; then
     passed=$((passed + 1)); echo "SUITE passed $s ($((SECONDS - t0))s)"

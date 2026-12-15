@@ -99,12 +99,14 @@ function listen(port = 0): Promise<net.Server> {
 }
 const close = (s: net.Server) => new Promise<void>((r) => s.close(() => r()));
 
-// A port range nothing listens on. Drawn from 41000-48999, below the OS
-// ephemeral range (49152+), where other processes' listen(0) and outbound
-// sockets come and go and would make a "free" range busy a moment later.
+// A port range nothing listens on. Drawn from 24000-31999, below every OS
+// ephemeral range (Linux 32768-60999, macOS 49152-65535), where other
+// processes' listen(0) and outbound sockets come and go and would make a
+// "free" range busy a moment later; clear of the helper's default range
+// (23000-23299) and the CI browser runs' fixed Postgres port (21995).
 async function freeRange(n: number): Promise<number> {
   for (let tries = 0; tries < 50; tries++) {
-    const base = 41000 + Math.floor(Math.random() * (8000 - n));
+    const base = 24000 + Math.floor(Math.random() * (8000 - n));
     let ok = true;
     for (let p = base; p < base + n && ok; p++) {
       try {

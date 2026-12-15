@@ -31,9 +31,24 @@ import { vxAnimate } from "./motion/plan";
 import { INFO_TIP_CLOSED, infoTipNext } from "./info-tip-state";
 import { infoTipEscape } from "./info-tip-escape";
 import { infoTipFocusOpens, infoTipReturnFocus } from "./info-tip-focus-return";
+import { infoTipLogPointer, infoTipPointerLog, infoTipRealMove } from "./info-tip-pointer";
 
 /** How long a hover-out waits (the pointer crossing the gap into the note). */
 export const HOVER_OUT_MS = 200;
+
+/**
+ * The document's last two pointer positions (info-tip-pointer.ts), shared by every tip: ONE window
+ * capture listener, added by the first tip mounted and kept (passive, a few numbers per move).
+ */
+const pointerLog = infoTipPointerLog();
+let pointerLogging = false;
+function logPointers() {
+  if (pointerLogging) return;
+  pointerLogging = true;
+  // pointermove ONLY: a real move into the tip fires pointerover / pointerenter at the NEW spot just
+  // before its pointermove; logging those would make every real hover look like no move.
+  window.addEventListener("pointermove", (e) => infoTipLogPointer(pointerLog, { x: e.clientX, y: e.clientY }), { capture: true, passive: true });
+}
 
 export type InfoTipLink = { href: string; text: string };
 
@@ -73,6 +88,7 @@ export function InfoTip({ content, topic }: { content: InfoTipContent; topic: st
     leave.current = null;
   };
   useEffect(() => cancelLeave, []);
+  useEffect(logPointers, []);
 
   /**
    * Places the open note (info-tip-place.ts). `source`: how it opened (the state machine's `via`, a
@@ -176,13 +192,16 @@ export function InfoTip({ content, topic }: { content: InfoTipContent; topic: st
       data-open={s.open ? "true" : "false"}
       // Hover opens on a REAL pointer MOVE inside the tip, never on an enter alone (VP 13/12): when the
       // page moves under a resting pointer (a scroll, another note closing), the browser fires
-      // pointerenter with no move, and a note popping open then is unwanted.
+      // pointerenter with no move, and a note popping open then is unwanted. WebKit ALSO fires a
+      // pointermove there, at the position of the event before it: not a real move (V4,
+      // info-tip-pointer.ts).
       onPointerEnter={(e) => {
         if (e.pointerType !== "mouse") return;
         cancelLeave();
       }}
       onPointerMove={(e) => {
         if (e.pointerType !== "mouse" || hovering.current) return;
+        if (!infoTipRealMove(pointerLog, { x: e.clientX, y: e.clientY })) return;
         hovering.current = true;
         cancelLeave();
         send("hover-in");
