@@ -30,6 +30,7 @@ import { infoTipOpenMotion } from "./info-tip-motion";
 import { vxAnimate } from "./motion/plan";
 import { INFO_TIP_CLOSED, infoTipNext } from "./info-tip-state";
 import { infoTipEscape } from "./info-tip-escape";
+import { infoTipFocusOpens, infoTipRealMove, infoTipReturnFocus, type InfoTipPoint } from "./info-tip-focus-return";
 
 /** How long a hover-out waits (the pointer crossing the gap into the note). */
 export const HOVER_OUT_MS = 200;
@@ -63,6 +64,12 @@ export function InfoTip({ content, topic }: { content: InfoTipContent; topic: st
   const leave = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** The pointer has MOVED inside the tip since it entered (hover opens only then). */
   const hovering = useRef(false);
+  /** Where the pointer entered the tip: a move at that same spot is the page moving, not the pointer. */
+  const enteredAt = useRef<InfoTipPoint | null>(null);
+  /** Raised only while the close path puts focus back on the « i » (info-tip-focus-return.ts). */
+  const returning = useRef({ returning: false });
+  /** Focus back on the « i » without that focus re-opening the note (WebKit: the close press never held focus). */
+  const refocus = () => infoTipReturnFocus(returning.current, button.current);
   const cancelLeave = () => {
     if (leave.current) clearTimeout(leave.current);
     leave.current = null;
@@ -136,7 +143,7 @@ export function InfoTip({ content, topic }: { content: InfoTipContent; topic: st
       e.preventDefault();
       // Every open note closes; only the tip HOLDING focus puts it back on its « i » (a hover-opened
       // tip never steals focus from another one: info-tip-escape.ts).
-      infoTipEscape({ root: root.current, button: button.current, close: () => send("escape") }, document.activeElement);
+      infoTipEscape({ root: root.current, button: { focus: refocus }, close: () => send("escape") }, document.activeElement);
     };
     document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey);
@@ -150,12 +157,12 @@ export function InfoTip({ content, topic }: { content: InfoTipContent; topic: st
     };
   }, [s.open, s.via, measure]);
 
-  // The close button (touch widths): close, then focus back on the « i » (inside the root: no reopen).
-  // No "holds focus" test needed here: « Fermer » sits inside this tip's root, so pressing it means
-  // this tip holds focus by construction (a mouse press on it focuses it too).
+  // The close button (touch widths): close, then focus back on the « i ». On Safari the press on
+  // « Fermer » never focused it (focus is on <body>), so that focus() enters the tip from outside:
+  // refocus() keeps it from re-opening the note (VP 15/12).
   const close = () => {
     send("escape");
-    button.current?.focus();
+    refocus();
   };
 
   // Focus entering / leaving the root as a whole (button ↔ note moves are internal).
@@ -172,12 +179,16 @@ export function InfoTip({ content, topic }: { content: InfoTipContent; topic: st
       // Hover opens on a REAL pointer MOVE inside the tip, never on an enter alone (VP 13/12): when the
       // page moves under a resting pointer (a scroll, another note closing), the browser fires
       // pointerenter with no move, and a note popping open then is unwanted.
+      // WebKit also fires a pointermove at the SAME spot after such a scroll: a move counts only once the
+      // pointer has left the spot where it entered (VP 15/12).
       onPointerEnter={(e) => {
         if (e.pointerType !== "mouse") return;
+        enteredAt.current = { x: e.clientX, y: e.clientY };
         cancelLeave();
       }}
       onPointerMove={(e) => {
         if (e.pointerType !== "mouse" || hovering.current) return;
+        if (!infoTipRealMove(enteredAt.current, { x: e.clientX, y: e.clientY })) return;
         hovering.current = true;
         cancelLeave();
         send("hover-in");
@@ -185,11 +196,13 @@ export function InfoTip({ content, topic }: { content: InfoTipContent; topic: st
       onPointerLeave={(e) => {
         if (e.pointerType !== "mouse") return;
         hovering.current = false;
+        enteredAt.current = null;
         cancelLeave();
         leave.current = setTimeout(() => send("hover-out"), HOVER_OUT_MS);
       }}
       onFocus={(e) => {
-        if (outsideOf(e)) send("focus-in");
+        // The close path's own focus return opens nothing; a real Tab onto the « i » does (#658).
+        if (infoTipFocusOpens(returning.current, outsideOf(e))) send("focus-in");
       }}
       onBlur={(e) => {
         if (outsideOf(e)) send("focus-out");

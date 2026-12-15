@@ -542,6 +542,71 @@ async function main() {
     assert.equal(VOX_MESSAGES.en.Vox.tryAgent.sampleStatus, "Pick a question: the sample agent answers here, in writing.", "en: the VP's idle line verbatim");
   });
 
+  // ── 7. A chip press focuses the chip (VP 15/12, Safari) ──────────────────
+  // Safari never focuses a clicked button, so the chip's own onClick must. The REAL onClick of the
+  // rendered chip (AgentTesterView called inside a render, its element tree walked) is invoked with a
+  // fake event whose currentTarget records focus(). Mutant: a press without the focus() is RED.
+  // The answer is announced by the EXISTING status line (no new region), and focus is never moved to it.
+  console.log("7. a chip press focuses the chip");
+  {
+    type Press = (chip: { focus(): void }, off: boolean, send: () => void) => void;
+    const { pressTryChip } = await import("../../components/vox/AgentTester");
+    const findChip = (node: unknown, q: string): { props: { onClick(e: unknown): void } } | null => {
+      if (Array.isArray(node)) {
+        for (const n of node) {
+          const f = findChip(n, q);
+          if (f) return f;
+        }
+        return null;
+      }
+      if (!node || typeof node !== "object" || !("props" in node)) return null;
+      const props = (node as { props: Record<string, unknown> }).props;
+      if (props["data-vx-try-question"] === q) return node as { props: { onClick(e: unknown): void } };
+      return findChip(props.children, q);
+    };
+    /** Clicks the rendered chip `q` (its real onClick), the chips off or not: focus() calls and questions sent. */
+    const click = (l: VoxLocale, q: (typeof TRY_QUESTION_IDS)[number], off: boolean) => {
+      let tree: unknown = null;
+      const sent: string[] = [];
+      const Probe = () => {
+        tree = AgentTesterView({ locale: l, url: "", state: off ? "running" : null, onUrl() {}, onSubmit() {}, onChoice() {}, sampleAgent: true, choice: "sample", onQuestion: (x) => void sent.push(x) });
+        return tree as ReactElement;
+      };
+      renderPublic(l, h(Probe));
+      const chip = findChip(tree, q);
+      assert.ok(chip, `${l}: the ${q} chip is in the card`);
+      let focus = 0;
+      chip!.props.onClick({ currentTarget: { focus: () => focus++ } });
+      return { focus, sent };
+    };
+    for (const l of VOX_LOCALES) {
+      for (const q of TRY_QUESTION_IDS) {
+        assert.deepEqual(click(l, q, false), { focus: 1, sent: [q] }, `${l}: a click on the ${q} chip focuses it and sends it`);
+      }
+      // in flight (aria-disabled): the press still focuses the chip (keyboard order), sends nothing
+      assert.deepEqual(click(l, "prices", true), { focus: 1, sent: [] }, `${l}: in flight, the click focuses the chip and sends nothing`);
+      // the answer: announced by the card's ONE status line, and focus goes nowhere near it (no tabindex / autofocus)
+      const html = view(l, { sampleAgent: true, choice: "sample", state: answered(l, "prices"), question: "prices" });
+      const regions = html.match(/role="status"|aria-live=/g) ?? [];
+      const res = html.match(/<p class="vx-try__res[^"]*" id="[^"]+" role="status">([\s\S]*?)<\/p>/);
+      assert.ok(res && textOf(res[1]).includes(sampleAnswer(SAMPLE_QUESTIONS[l].prices, l)), `${l}: the status line holds the answer`);
+      assert.ok(regions.length >= 1 && !/tabindex|autofocus/i.test(res![0]), `${l}: the answer's region takes no focus (${regions.length} region(s))`);
+    }
+    // The sensor's presence: the same press without the focus() is RED.
+    const run = (press: Press) => {
+      let focus = 0;
+      let sent = 0;
+      press({ focus: () => focus++ }, false, () => sent++);
+      return focus === 1 && sent === 1;
+    };
+    const noFocus: Press = (_chip, off, send) => {
+      if (!off) send();
+    };
+    assert.ok(run(pressTryChip), "pressTryChip focuses then sends");
+    assert.ok(!run(noFocus), "mutant: a press without focus() is RED");
+  }
+  console.log("  ✓ fr/en: the chip's real onClick focuses the pressed chip (also in flight, sending nothing); the status line announces the answer; no-focus mutant RED");
+
   console.log("vox-try-sample: all assertions passed");
 }
 
