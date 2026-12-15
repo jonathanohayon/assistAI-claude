@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 
 import { signUpPath } from "@/lib/auth/sign-in-path";
 import { voxMicTestEnabled } from "@/lib/live-test/voice-test";
+import { voiceTryEnabled } from "@/lib/voice-try/handler";
+import { VOICE_TRY_LOCALES } from "@/lib/voice-try/policy";
 
 import { AgentTester } from "@/components/vox/AgentTester";
 import { DemoCall } from "@/components/vox/DemoCall";
@@ -54,11 +56,20 @@ export default async function VoxHome({ params }: { params: Promise<{ locale: st
   const flags = voxHeroFlags();
   // C7 (VP 14/12): every mic-test promise on the home follows the mic route's own reader.
   const micTest = voxMicTestEnabled();
+  // #669 (VP 14/12): the try card's voice row only when EVERY switch is on, read here on the server:
+  // PUBLIC_AGENT_TEST (flags.tester: the card itself), the sample (VOX_SAMPLE_AGENT_LIVE) and VOICE_TRY
+  // (the route's one reader); a page language the route accepts (fr / en). Off = the card as before.
+  const voiceTry = flags.tester && VOX_SAMPLE_AGENT_LIVE && voiceTryEnabled() && (VOICE_TRY_LOCALES as readonly string[]).includes(locale);
   const extras = {
     // The try card's sample option: the code constant (Task C), never an env switch.
     // The way to the real voice: the sign-up page + the mic button's REAL label (the account's messages).
     tryField: flags.tester ? (
-      <AgentTester locale={locale} sampleAgent={VOX_SAMPLE_AGENT_LIVE} voiceWay={micTest ? { signupHref: signUpPath("vox", locale), micLabel: t("account.voiceStyle.mic.idle") } : undefined} />
+      <AgentTester
+        locale={locale}
+        sampleAgent={VOX_SAMPLE_AGENT_LIVE}
+        voiceWay={micTest ? { signupHref: signUpPath("vox", locale), micLabel: t("account.voiceStyle.mic.idle") } : undefined}
+        voiceTry={voiceTry ? { signupHref: signUpPath("vox", locale) } : undefined}
+      />
     ) : undefined,
     listen: flags.listen ? <ListenPlayer src={flags.listen} /> : undefined,
     demo: flags.demo ? <DemoCall locale={locale} e164={flags.demo} /> : undefined,
