@@ -5337,4 +5337,350 @@
     margin: 0;
     font-weight: var(--vx-weight-semibold);
   }
+
+  /* [space: account] */
+  /* #725 SKETCH ONLY (sketch/vox-left-rail, never merged): the signed-in
+     area's left-rail shell (app/vox-site/[locale]/compte/esquisse). The
+     public header, footer and skip link of the root layout are hidden on a
+     page that mounts the shell (a real build gives /compte its own layout
+     instead). The shell has no motion at all, so reduced motion has nothing to cancel. */
+  body:has(.vx-app) > .vx-skip,
+  body:has(.vx-app) .vx-top,
+  body:has(.vx-app) .vx-foot {
+    display: none;
+  }
+  .vx-app {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 100vh;
+  }
+  .vx-app__icon {
+    flex: none;
+  }
+  /* < 1024: the top bar (mark + « Menu »); the rail is the drawer's */
+  .vx-app__bar {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--vx-space-3);
+    padding: var(--vx-space-1) var(--vx-gutter);
+    background: var(--vx-surface-raised);
+    border-block-end: var(--vx-border-hair);
+  }
+  .vx-app__menu {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--vx-space-2);
+    min-height: var(--vx-hit);
+    padding-inline: var(--vx-space-3);
+    border: var(--vx-border-hair);
+    border-radius: var(--vx-radius-pill);
+    background: var(--vx-surface-raised);
+    color: var(--vx-on-surface);
+    font: inherit;
+    font-weight: var(--vx-weight-semibold);
+    cursor: pointer;
+  }
+  .vx-app__rail {
+    display: none;
+  }
+  .vx-app__mark-short {
+    display: none;
+  }
+  .vx-app__content {
+    min-width: 0;
+    padding: var(--vx-space-6) var(--vx-gutter) var(--vx-space-12);
+  }
+  .vx-app__title {
+    margin-block-end: var(--vx-space-8);
+  }
+  .vx-app__title h1 {
+    margin: 0;
+    font-size: var(--vx-text-h2);
+    line-height: var(--vx-lh-h2-compact);
+  }
+  .vx-app__title p {
+    margin: var(--vx-space-3) 0 0;
+    max-width: 36em;
+    color: var(--vx-on-surface-muted);
+  }
+  .vx-app__crumb {
+    margin: 0 0 var(--vx-space-4);
+  }
+  /* the drawer: a native <dialog> along the start edge, full height */
+  .vx-app__drawer {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inset-inline-end: auto;
+    width: min(20rem, calc(100vw - var(--vx-space-11)));
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0 0 var(--vx-space-4);
+    border: 0;
+    background: var(--vx-surface-raised);
+    color: var(--vx-on-surface);
+    box-shadow: var(--vx-shadow-card);
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .vx-app__drawer[open] {
+    display: flex;
+  }
+  .vx-app__drawer::backdrop {
+    background: var(--vx-backdrop);
+  }
+  /* the rail's body (rail and drawer alike) */
+  .vx-app__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--vx-space-2);
+    padding: var(--vx-space-3) var(--vx-space-3) var(--vx-space-3) var(--vx-space-5);
+  }
+  .vx-app__nav {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding-inline: var(--vx-space-3);
+  }
+  .vx-app :is(.vx-app__list, .vx-app__sub) {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .vx-app__list {
+    display: grid;
+    gap: var(--vx-space-1);
+  }
+  .vx-app__list--end {
+    margin-block-start: auto;
+    padding-block-start: var(--vx-space-6);
+  }
+  .vx-app :is(.vx-app__item, .vx-app__agent) {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--vx-space-3);
+    min-height: var(--vx-hit);
+    padding-inline: var(--vx-space-3);
+    border-radius: var(--vx-radius-field);
+    color: var(--vx-on-surface-muted);
+    font-weight: var(--vx-weight-medium);
+    text-decoration: none;
+  }
+  .vx-app__item:hover,
+  .vx-app__agent:hover {
+    background: var(--vx-surface);
+    color: var(--vx-on-surface);
+  }
+  /* the current page: an ultramarine bar at the start edge + bold (never colour alone) */
+  .vx-app__item[aria-current="page"],
+  .vx-app__agent[aria-current="page"] {
+    background: var(--vx-surface);
+    color: var(--vx-accent);
+    font-weight: var(--vx-weight-bold);
+  }
+  .vx-app__item[aria-current="page"]::before,
+  .vx-app__agent[aria-current="page"]::before {
+    content: "";
+    position: absolute;
+    inset-block: var(--vx-space-2);
+    inset-inline-start: calc(-1 * var(--vx-space-3));
+    width: var(--vx-bar-w);
+    border-radius: var(--vx-radius-pill);
+    background: var(--vx-accent);
+  }
+  /* « Mes agents » while one of its agents is open: weight only (the agent row holds the bar) */
+  .vx-app__item[data-ancestor] {
+    color: var(--vx-on-surface);
+    font-weight: var(--vx-weight-bold);
+  }
+  .vx-app .vx-app__sub {
+    display: grid;
+    gap: 0;
+    margin-block: var(--vx-space-1) var(--vx-space-2);
+    margin-inline-start: var(--vx-space-6);
+    padding-inline-start: var(--vx-space-3);
+    border-inline-start: var(--vx-border-hair);
+  }
+  .vx-app .vx-app__agent {
+    min-height: var(--vx-hit);
+    font-size: var(--vx-text-body-sm);
+    gap: var(--vx-space-2);
+  }
+  .vx-app__agent[aria-current="page"]::before {
+    inset-inline-start: calc(-1 * var(--vx-space-3) - var(--vx-border-hair-w));
+  }
+  .vx-app .vx-app__agent--new {
+    color: var(--vx-accent);
+    font-weight: var(--vx-weight-semibold);
+  }
+  .vx-app__name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* the state dot: four SHAPES (the Pill's language), the word is in the link's text */
+  .vx-app__dot {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    margin-inline: 5px;
+    border-radius: var(--vx-radius-dot);
+  }
+  .vx-app__dot[data-state="online"] {
+    background: var(--vx-signal);
+    box-shadow: var(--vx-ring-mark) var(--vx-on-signal);
+  }
+  .vx-app__dot[data-state="off"] {
+    box-shadow: var(--vx-ring-mark) var(--vx-on-surface-muted);
+  }
+  .vx-app__dot[data-state="unreachable"] {
+    background: var(--vx-danger);
+  }
+  .vx-app__dot[data-state="setup_incomplete"] {
+    border: var(--vx-border-mark) dashed var(--vx-accent);
+  }
+  /* the account block, at the bottom */
+  .vx-app__account {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--vx-space-2) var(--vx-space-3);
+    margin: var(--vx-space-4) var(--vx-space-3) 0;
+    padding: var(--vx-space-4) var(--vx-space-3) 0;
+    border-block-start: var(--vx-border-hair);
+  }
+  .vx-app__avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--vx-radius-dot);
+    background: var(--vx-accent);
+    color: var(--vx-on-accent);
+    font-weight: var(--vx-weight-bold);
+  }
+  .vx-app__who {
+    min-width: 0;
+  }
+  .vx-app :is(.vx-app__email, .vx-app__plan) {
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .vx-app__email {
+    font-size: var(--vx-text-body-sm);
+    font-weight: var(--vx-weight-semibold);
+  }
+  .vx-app__plan {
+    font-size: var(--vx-text-label);
+    color: var(--vx-on-surface-muted);
+  }
+  .vx-app__out {
+    grid-column: 1 / -1;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--vx-space-3);
+    min-height: var(--vx-hit);
+    padding-inline: var(--vx-space-3);
+    border: 0;
+    border-radius: var(--vx-radius-field);
+    background: transparent;
+    color: var(--vx-on-surface-muted);
+    font: inherit;
+    font-weight: var(--vx-weight-medium);
+    cursor: pointer;
+  }
+  .vx-app__out:hover {
+    background: var(--vx-surface);
+    color: var(--vx-on-surface);
+  }
+  .vx-app__collapse {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--vx-hit);
+    height: var(--vx-hit);
+    padding: 0;
+    border: 0;
+    border-radius: var(--vx-radius-field);
+    background: transparent;
+    color: var(--vx-on-surface-muted);
+    cursor: pointer;
+  }
+  .vx-app__collapse:hover {
+    background: var(--vx-surface);
+    color: var(--vx-on-surface);
+  }
+  /* ≥ 1024: the rail, sticky, the content takes the rest */
+  @media (min-width: 64rem) {
+    .vx-app {
+      grid-template-columns: 17rem minmax(0, 1fr);
+    }
+    .vx-app[data-rail="icons"] {
+      grid-template-columns: 5rem minmax(0, 1fr);
+    }
+    .vx-app__bar,
+    .vx-app__crumb {
+      display: none;
+    }
+    .vx-app__rail {
+      position: sticky;
+      inset-block-start: 0;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      padding-block-end: var(--vx-space-4);
+      overflow-y: auto;
+      background: var(--vx-surface-raised);
+      border-inline-end: var(--vx-border-hair);
+    }
+    .vx-app__content {
+      padding: var(--vx-space-10) var(--vx-space-11) var(--vx-space-13);
+    }
+    .vx-app__content > * {
+      max-width: 72rem;
+    }
+    /* collapsed to icons: labels stay in the accessibility tree (visually hidden) */
+    .vx-app[data-rail="icons"] .vx-app__head {
+      flex-direction: column;
+      padding-inline: var(--vx-space-3);
+    }
+    .vx-app[data-rail="icons"] .vx-app__mark-full {
+      display: none;
+    }
+    .vx-app[data-rail="icons"] .vx-app__mark-short {
+      display: inline;
+    }
+    .vx-app[data-rail="icons"] .vx-app__item,
+    .vx-app[data-rail="icons"] .vx-app__out {
+      justify-content: center;
+      padding-inline: 0;
+    }
+    .vx-app[data-rail="icons"] .vx-app__label,
+    .vx-app[data-rail="icons"] .vx-app__who {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .vx-app[data-rail="icons"] .vx-app__account {
+      grid-template-columns: minmax(0, 1fr);
+      justify-items: center;
+      margin-inline: var(--vx-space-2);
+      padding-inline: 0;
+    }
+  }
 }
