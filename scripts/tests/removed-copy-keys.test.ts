@@ -97,7 +97,9 @@ const REMOVED: Array<[namespace: string, key: string]> = [
 // account.voiceStyle.mic.{title,rowLabel,lede}: PR 4b (VP 14/12) moved « Tester au micro » from its own panel
 // in « Voix et style » to the agent page's header (the button is its own title; the hint stays).
 // account.voiceStyle.mic.lines.{autoStop,counted}: VP 14/12 merged them into ONE line (mic.limitCost).
-const VOX_REMOVED = ["tryAgent.note", "tryAgent.noteSample", "account.agents.unreachable", "account.voiceStyle.mic.title", "account.voiceStyle.mic.rowLabel", "account.voiceStyle.mic.lede", "account.voiceStyle.mic.lines.autoStop", "account.voiceStyle.mic.lines.counted"];
+// account.voiceStyle.mic.lines.notRecorded: #687 replaced it with mic.lines.record (« not recorded » was untrue:
+// a mic test keeps an is_test calls row with its date and length).
+const VOX_REMOVED = ["tryAgent.note", "tryAgent.noteSample", "account.agents.unreachable", "account.voiceStyle.mic.title", "account.voiceStyle.mic.rowLabel", "account.voiceStyle.mic.lede", "account.voiceStyle.mic.lines.autoStop", "account.voiceStyle.mic.lines.counted", "account.voiceStyle.mic.lines.notRecorded"];
 // Whole namespaces removed: no translator may be bound to them.
 const REMOVED_NAMESPACES = ["HowItWorks", "AgentBrain"];
 const at = (m: Record<string, unknown>, path: string) =>

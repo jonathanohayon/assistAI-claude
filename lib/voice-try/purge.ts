@@ -124,18 +124,28 @@ export const VOICE_TRY_CLEANUP_DEPS: VoiceTryCleanupDeps = {
     }),
 };
 
-export type VoiceTryCleanupResult = { calls: number; events: number; ledgerEntries: number; failed: number };
+/** The counts, plus what each step did this run: the history step runs in its one UTC hour only. */
+export type VoiceTryCleanupResult = {
+  calls: number;
+  events: number;
+  ledgerEntries: number;
+  failed: number;
+  history: "ran" | "skipped" | "failed";
+  ledgers: "ran" | "failed";
+};
 
 /** Both steps, each fail-safe (the history step in its hour only). Never throws. */
 export async function runVoiceTryCleanup(now: Date, deps: VoiceTryCleanupDeps = VOICE_TRY_CLEANUP_DEPS): Promise<VoiceTryCleanupResult> {
-  const out = { calls: 0, events: 0, ledgerEntries: 0, failed: 0 };
+  const out: VoiceTryCleanupResult = { calls: 0, events: 0, ledgerEntries: 0, failed: 0, history: "skipped", ledgers: "ran" };
   if (now.getUTCHours() === VOICE_TRY_HISTORY_HOUR_UTC) {
     try {
       const h = await deps.history(now);
       out.calls = h.calls;
       out.events = h.events;
+      out.history = "ran";
     } catch (e) {
       out.failed++;
+      out.history = "failed";
       await deps.report("history", e).catch(() => {});
     }
   }
@@ -143,9 +153,24 @@ export async function runVoiceTryCleanup(now: Date, deps: VoiceTryCleanupDeps = 
     out.ledgerEntries = await deps.ledgers(now);
   } catch (e) {
     out.failed++;
+    out.ledgers = "failed";
     await deps.report("ledgers", e).catch(() => {});
   }
   return out;
+}
+
+/**
+ * The two fields trial-cleanup's summary (its JSON answer, the cron's log
+ * line) always carries (#689): counts only, never an id. A count is a number
+ * only when its step ran: the history step outside its hour is "skipped", a
+ * failed step is "failed" (its voice_try_purge_failed event says why); never
+ * a faked 0.
+ */
+export function voiceTrySummary(r: VoiceTryCleanupResult): { tryRowsPurged: number | "skipped" | "failed"; ledgerPruned: number | "failed" } {
+  return {
+    tryRowsPurged: r.history === "ran" ? r.calls + r.events : r.history,
+    ledgerPruned: r.ledgers === "ran" ? r.ledgerEntries : "failed",
+  };
 }
 
 /**
@@ -161,6 +186,7 @@ export async function voiceTryCleanupSafely(now: Date): Promise<VoiceTryCleanupR
     return await voiceTryCleanupHook.run(now);
   } catch (e) {
     await VOICE_TRY_CLEANUP_DEPS.report("run", e).catch(() => {});
-    return { calls: 0, events: 0, ledgerEntries: 0, failed: 1 };
+    // The run itself threw: neither step is known to have run.
+    return { calls: 0, events: 0, ledgerEntries: 0, failed: 1, history: "failed", ledgers: "failed" };
   }
 }
