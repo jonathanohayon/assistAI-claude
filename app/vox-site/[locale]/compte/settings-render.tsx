@@ -3,7 +3,7 @@
 import { AccountNav } from "@/components/vox/AccountNav";
 import { AccountSettings } from "@/components/vox/AccountSettings";
 import { voxT } from "@/components/vox/i18n";
-import { voxAccountHeadLabel } from "@/components/vox/app-shell-switch";
+import { VOX_APP_SHELL, voxAccountHeadLabel } from "@/components/vox/app-shell-switch";
 import { PageHead } from "@/components/vox/Section";
 import { canonicalTimeZone } from "@/lib/account-timezone";
 import { displayTimeZone, SITE_DEFAULT_TIME_ZONE } from "@/lib/display-timezone";
@@ -11,7 +11,8 @@ import { displayTimeZone, SITE_DEFAULT_TIME_ZONE } from "@/lib/display-timezone"
 import { requireVox } from "../guard";
 import { loadVoxSettings, type VoxSettingsDeps } from "./settings-source";
 
-export async function renderSettingsPage(locale: string, deps: VoxSettingsDeps) {
+/** `shell`: the app shell switch (default: the code switch; the route passes nothing). */
+export async function renderSettingsPage(locale: string, deps: VoxSettingsDeps, shell: boolean = VOX_APP_SHELL) {
   const l = await requireVox(locale);
   const t = voxT(l);
   const profile = await loadVoxSettings(l, deps);
@@ -26,8 +27,8 @@ export async function renderSettingsPage(locale: string, deps: VoxSettingsDeps) 
   };
   return (
     <>
-      <PageHead label={voxAccountHeadLabel(t)} title={t("account.settings.h1")} lede={t("account.settings.lede")} />
-      <AccountNav locale={l} current="settings" />
+      <PageHead label={voxAccountHeadLabel(t, shell)} title={t("account.settings.h1")} lede={t("account.settings.lede")} />
+      <AccountNav locale={l} current="settings" shell={shell} />
       <div className="vx-wrap vx-account__wrap">
         <AccountSettings locale={l} profile={profile} timeZone={timeZone} />
       </div>
