@@ -1597,9 +1597,10 @@ void runSuite(async () => {
     assert.equal(await help.getAttribute("href"), "/fr/aide/demarrer", "« Besoin d'aide » → /fr/aide/demarrer");
     ok("vox wizard 390: « Besoin d'aide pour créer l'adresse ? » → /fr/aide/demarrer");
 
-    // Task C: « Utiliser l'agent d'exemple » fills the address with SAMPLE_AGENT_URL (one click, no load).
-    // Sensor: clear the address in-page (the native setter + an input event, as typing does), click,
-    // read the field. Presence: a planted button that fills ANOTHER field (the name) is RED.
+    // The sample address row (VP 15/12): « Utiliser » fills the address with SAMPLE_AGENT_URL (one click, no load).
+    // Sensor: clear the address in-page (the native setter + an input event, as typing does: the row shows
+    // under the empty field), click, read the field; the row hides once the field has a value.
+    // Presence: a planted button that fills ANOTHER field (the name) is RED.
     {
       const URL_FIELD = 'input[type="url"][id$="-url"]'; // the wizard's address field (the page's only URL input)
       const fillsSampleUrl = async (sel: string) => {
@@ -1618,10 +1619,12 @@ void runSuite(async () => {
       }));
       assert.equal(await page.locator(URL_FIELD).count(), 1, `vox wizard: one address field (${JSON.stringify(urlFields)})`);
       const real = await fillsSampleUrl("[data-sample-agent-use]");
-      assert.equal(real, SAMPLE_AGENT_URL, `« Utiliser l'agent d'exemple » must fill the address with SAMPLE_AGENT_URL, got « ${real} »`);
-      ok("vox wizard 390: « Utiliser l'agent d'exemple » fills the address with SAMPLE_AGENT_URL");
+      assert.equal(real, SAMPLE_AGENT_URL, `« Utiliser » (the sample address row) must fill the address with SAMPLE_AGENT_URL, got « ${real} »`);
+      assert.equal(await page.locator("[data-sample-agent-slot]").count(), 0, "the field has a value → the sample address row hides");
+      ok("vox wizard 390: « Utiliser » fills the address with SAMPLE_AGENT_URL; the row hides");
       await page.evaluate((u) => {
-        const slot = document.querySelector("[data-sample-agent-slot]")!;
+        // The row is gone (the field holds the sample): plant beside the address field, in its row.
+        const slot = document.querySelector('[data-wizard] input[type="url"]')!.parentElement!;
         const b = document.createElement("button");
         b.type = "button";
         b.textContent = "planted";
@@ -2262,7 +2265,7 @@ void runSuite(async () => {
         await signInVox(page, l, ACCOUNTS.vox[0], VOX);
         await networkQuiet(page, `vox ${l} ${w} « Mes agents »`, 500, 20_000);
         await load(page, `${VOX}/${l}/compte/agents/nouveau`, `vox wizard ${l} ${w}`);
-        // Task C: the wizard's « Pas encore d'agent ? Utiliser l'agent d'exemple » row, in view, no note open.
+        // The wizard's sample address row (« Adresse d'exemple : … Utiliser », empty field), in view, no note open.
         await page.evaluate(() => document.querySelector("[data-sample-agent-slot]")?.scrollIntoView({ block: "center", behavior: "instant" }));
         assert.equal(await page.locator("[data-sample-agent-use]").count(), 1, `captures ${l} ${w}: the wizard's sample-agent button`);
         await captureForReview(page, `vp${w}-${l}-vox-wizard-sample-button`);

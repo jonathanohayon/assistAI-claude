@@ -899,6 +899,11 @@
         "resume": "Reprendre",
         "copyNumberLabel": "Copier le numéro {number}"
       },
+      "sampleAddress": {
+        "label": "Adresse d'exemple :",
+        "use": "Utiliser",
+        "placeholder": "https://… ou l'adresse d'exemple ci-dessous"
+      },
       "agent": {
         "back": "Mes agents",
         "settings": "Réglages",
@@ -1046,8 +1051,6 @@
           },
           "helpQuestion": "Besoin d'aide pour créer l'adresse ?",
           "helpLink": "Démarrer en cinq minutes",
-          "sampleAgentQuestion": "Pas encore d'agent ?",
-          "sampleAgentUse": "Utiliser l'agent d'exemple",
           "sendsTitle": "Ce que Tamara envoie",
           "repliesTitle": "Ce que votre agent répond"
         },
