@@ -12,17 +12,23 @@
  * "Bientôt", or "Essai gratuit" only where the trial is startable; it still
  * links to its page, whose own server gate decides.
  *
- * From lg: a sticky column. Below lg: a "Menu" button opening a drawer
- * (dialog, focus trapped, Esc closes, focus back on the button).
+ * From lg: a sticky column. Below lg: a "Menu" button opening a drawer, a
+ * modal dialog through lib/use-modal-dialog.ts: focus on its close button,
+ * every Tab trapped, Escape closes, focus back on the button, the page behind
+ * inert. The "Menu" button is part of that inert page while the drawer is
+ * open (the overlay covers it anyway); the drawer closes by Escape, its own
+ * close button, a click on the backdrop, or a link.
  */
 
 import NextLink from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { Link } from "@/i18n/navigation";
 import { activeEntry, type NavBlock, type NavEntryId } from "@/lib/dashboard-nav";
+import { useModalDialog } from "@/lib/use-modal-dialog";
 
 const ICON_PATHS: Record<NavEntryId, ReactNode> = {
   reception: (
@@ -72,8 +78,10 @@ const ICON_PATHS: Record<NavEntryId, ReactNode> = {
   ),
 };
 
-const FOCUS_RING =
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0e7490] focus-visible:ring-offset-2 focus-visible:ring-offset-white";
+// The ONE focus sign (app/globals.css `focus-ring`: the teal outline + its white band). The previous
+// `focus-visible:outline-none` + `ring-*` classes computed to NO visible sign on these controls (15/12, measured in
+// suite 94: :focus-visible true, every box-shadow layer transparent, the outline removed).
+const FOCUS_RING = "focus-visible:focus-ring";
 
 function NavList({
   blocks,
@@ -167,8 +175,6 @@ function NavList({
   );
 }
 
-const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
 export function DashboardSidebar({ blocks, asUserId }: { blocks: NavBlock[]; asUserId?: string | null }) {
   const t = useTranslations("DashboardNav");
   const pathname = usePathname();
@@ -176,45 +182,22 @@ export function DashboardSidebar({ blocks, asUserId }: { blocks: NavBlock[]; asU
   const activeItem = blocks.flatMap((b) => b.items).find((i) => i.id === active);
 
   const [open, setOpen] = useState(false);
-  const buttonRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const closeRef = useRef<HTMLButtonElement | null>(null);
 
-  const close = useCallback(() => {
-    setOpen(false);
-    // Focus goes back to the button that opened the drawer.
-    requestAnimationFrame(() => buttonRef.current?.focus());
-  }, []);
+  // Focus back on the "Menu" button is the hook's (what had focus at open, else the pressed opener).
+  const close = useCallback(() => setOpen(false), []);
+  useModalDialog(open, panelRef, close, closeRef);
 
-  // Drawer open: focus its first control, lock the page scroll.
+  // Drawer open: lock the page scroll.
   useEffect(() => {
     if (!open) return;
-    panelRef.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = prev;
     };
   }, [open]);
-
-  const onPanelKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      close();
-      return;
-    }
-    if (e.key !== "Tab" || !panelRef.current) return;
-    const items = [...panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
-    if (items.length === 0) return;
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
-  };
 
   return (
     <>
@@ -228,7 +211,6 @@ export function DashboardSidebar({ blocks, asUserId }: { blocks: NavBlock[]; asU
       {/* Below lg: the menu button and its drawer. */}
       <div className="px-4 pt-4 sm:px-6 lg:hidden">
         <button
-          ref={buttonRef}
           type="button"
           aria-expanded={open}
           aria-controls="dashboard-drawer"
@@ -247,7 +229,11 @@ export function DashboardSidebar({ blocks, asUserId }: { blocks: NavBlock[]; asU
           )}
         </button>
 
-        {open && (
+        {/* Portaled to <body>: inside the layout's `relative z-10` content wrapper the drawer's z-50 stayed BELOW the
+            sticky header (z-40), which hid the drawer's top row, its « Menu » title and the focused close button
+            (seen in the b2 focus capture, 15/12). At body level its z-50 is above the header. */}
+        {open &&
+          createPortal(
           <div className="fixed inset-0 z-50 lg:hidden">
             <div className="absolute inset-0 bg-[#0f172a]/30" aria-hidden="true" onClick={close} />
             <div
@@ -256,12 +242,12 @@ export function DashboardSidebar({ blocks, asUserId }: { blocks: NavBlock[]; asU
               role="dialog"
               aria-modal="true"
               aria-label={t("navLabel")}
-              onKeyDown={onPanelKeyDown}
               className="absolute inset-y-0 start-0 flex w-72 max-w-[85vw] flex-col overflow-y-auto bg-white px-3 pb-8 pt-4 shadow-2xl"
             >
               <div className="mb-4 flex items-center justify-between px-3">
                 <span className="text-sm font-semibold text-[#18181b]">{t("menu")}</span>
                 <button
+                  ref={closeRef}
                   type="button"
                   onClick={close}
                   aria-label={t("closeMenu")}
@@ -276,8 +262,9 @@ export function DashboardSidebar({ blocks, asUserId }: { blocks: NavBlock[]; asU
                 <NavList blocks={blocks} active={active} asUserId={asUserId} onNavigate={close} />
               </nav>
             </div>
-          </div>
-        )}
+          </div>,
+            document.body,
+          )}
       </div>
     </>
   );
