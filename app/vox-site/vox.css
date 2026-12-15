@@ -5743,9 +5743,13 @@
    nothing here matches and every page is exactly as before. Tokens only, no
    motion. (The class-space checker reads this region as the account one: its
    marker names account | public | kit.)
-   The rail takes 17rem from 900 px, so between 900 and 1200 px the content is
-   ~580–880 px wide while the components' own 900 px breakpoint assumes the
-   whole viewport: the two ranges below give the grids their narrow form there. */
+   The kit keeps ONE viewport breakpoint (900 px). Beside the rail the content
+   is narrower than the viewport, so the content's wide forms are FLUID (they
+   fit what they get) and need no width test of their own. The ONE container
+   is the calls tables' figure: a container makes its box the containing block
+   of position: fixed descendants, so it never goes on the main or on any
+   wrapper holding an InfoTip (its note is position: fixed, placed from the
+   viewport); the figure holds the table and its caption only. */
 @layer components {
   /* the content column: beside the rail, start-aligned, a readable max width
      (the approved sketch: 72rem); tables and grids fill it */
@@ -5772,71 +5776,80 @@
   .vx-app__main .vx-account__wrap {
     padding-block-end: 0;
   }
+  /* the calls tables' figure: the one container (InfoTip-free, see above) */
+  .vx-app__main .vx-calls__figure {
+    container: vx-calls / inline-size;
+  }
   @media (min-width: 56.25rem) {
+    /* gutters: the kit's 24 px at 900 px growing to the sketch's 56 px at 1200 px */
+    .vx-app__main .vx-wrap {
+      max-width: calc(72rem + 2 * var(--vx-space-11));
+      padding-inline: clamp(var(--vx-gutter), calc(var(--vx-gutter) + (100vw - 56.25rem) * 0.1067), var(--vx-space-11));
+    }
     /* no rail columns before the title: it starts at the content's edge */
     .vx-app__main .vx-pagehead__h1,
     .vx-app__main .vx-pagehead__lede {
       grid-column: 1 / -1;
     }
-  }
-  /* 1200 px and up: the sketch's wider gutter */
-  @media (min-width: 75rem) {
-    .vx-app__main .vx-wrap {
-      max-width: calc(72rem + 2 * var(--vx-space-11));
-      padding-inline: var(--vx-space-11);
-    }
-  }
-  /* 900–1199 px (content ~580–880 px): the agent page's header stacks (its
-     side block is 24rem) */
-  @media (min-width: 56.25rem) and (max-width: 74.999rem) {
-    .vx-app__main .vx-agent-head {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
-  /* 900–1023 px (content ~580–700 px): one agent per row, and the calls
-     tables take their stacked rows (as under 900 px) */
-  @media (min-width: 56.25rem) and (max-width: 63.999rem) {
+    /* the agent cards: two per row when two fit at 20rem, else one (never more than two) */
     .vx-app__main .vx-agents {
-      grid-template-columns: minmax(0, 1fr);
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, max(20rem, calc((100% - var(--vx-space-3)) / 2))), 1fr));
     }
-    .vx-app__main .vx-log thead {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
+    /* the agent page's header: the name block and the mic block side by side
+       while both fit, else stacked (the wizard's split, by width) */
+    .vx-app__main .vx-agent-head {
+      display: flex;
+      flex-wrap: wrap;
     }
-    .vx-app__main .vx-log,
-    .vx-app__main .vx-log tbody {
-      display: block;
+    .vx-app__main .vx-agent-head__id {
+      flex: 999 1 0;
+      min-inline-size: min(100%, 20rem);
     }
-    .vx-app__main .vx-log tr {
-      display: grid;
-      gap: var(--vx-space-2);
-      padding-block: var(--vx-space-3);
-      border-block-end: var(--vx-border-hair);
+    .vx-app__main .vx-agent-head__mic {
+      flex: 1 1 18rem;
+      max-inline-size: 24rem;
     }
-    .vx-app__main .vx-log th,
-    .vx-app__main .vx-log td {
-      display: block;
-      padding: 0;
-      border: 0;
-    }
-    .vx-app__main .vx-log td::before {
-      content: attr(data-label);
-      display: block;
-      font-size: var(--vx-text-meta);
-      color: var(--vx-on-surface-muted);
-    }
-    .vx-app__main .vx-log--turns tr {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .vx-app__main .vx-log--turns th,
-    .vx-app__main .vx-log--turns .vx-log__notes {
-      grid-column: 1 / -1;
-    }
-    .vx-app__main .vx-log--turns .vx-log__notes:empty {
-      display: none;
+    /* a narrow calls figure (< 42rem): the tables take their stacked rows (as under 900 px) */
+    @container vx-calls (max-width: 41.999rem) {
+      .vx-app__main .vx-log thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      .vx-app__main .vx-log,
+      .vx-app__main .vx-log tbody {
+        display: block;
+      }
+      .vx-app__main .vx-log tr {
+        display: grid;
+        gap: var(--vx-space-2);
+        padding-block: var(--vx-space-3);
+        border-block-end: var(--vx-border-hair);
+      }
+      .vx-app__main .vx-log th,
+      .vx-app__main .vx-log td {
+        display: block;
+        padding: 0;
+        border: 0;
+      }
+      .vx-app__main .vx-log td::before {
+        content: attr(data-label);
+        display: block;
+        font-size: var(--vx-text-meta);
+        color: var(--vx-on-surface-muted);
+      }
+      .vx-app__main .vx-log--turns tr {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .vx-app__main .vx-log--turns th,
+      .vx-app__main .vx-log--turns .vx-log__notes {
+        grid-column: 1 / -1;
+      }
+      .vx-app__main .vx-log--turns .vx-log__notes:empty {
+        display: none;
+      }
     }
   }
 }
