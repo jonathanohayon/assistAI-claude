@@ -165,7 +165,8 @@ import { DEFAULT_VOICE } from "../../../lib/voice/contract";
 import { voiceSlug } from "../../../lib/voice/voice-label";
 import { installSrgb } from "./focus-measure";
 import { fmt, wordmarkContrast } from "./wordmark-measure";
-import { ACCOUNTS, BASE, accountEmail, assert, blocked, captureForReview, networkQuiet, newSession, ok, psql, runSuite, signIn, signInVox, until, waitUntil, type Locale, type Width } from "./helpers";
+import { ACCOUNTS, BASE, ENGINE, accountEmail, assert, blocked, captureForReview, networkQuiet, newSession, ok, psql, runSuite, signIn, signInVox, until, waitUntil, type Locale, type Width } from "./helpers";
+import { WEBKIT_ESCAPE_ROUNDS_FLOOR, knownFinding } from "./known-findings";
 
 /** A page must settle within this (the measured pages settle in ~1–2 s). */
 const SETTLE_MS = 6_000;
@@ -454,10 +455,19 @@ async function pressNeutral(page: Page): Promise<void> {
 }
 
 /** Real Tab presses from the step heading until `selector` has focus (false: never reached). */
+/**
+ * Tab on this run's engine (VP 15/12, V2). Safari's DEFAULT Tab skips buttons and links (Option-Tab reaches
+ * them, as a keyboard user with "Press Tab to highlight each item" off does): a plain Tab on WebKit never
+ * reached the « i » or the live demo's call button. Option-Tab is the keyboard path every control must
+ * honour on WebKit; Chromium keeps a plain Tab.
+ */
+const TAB_KEY = ENGINE === "webkit" ? "Alt+Tab" : "Tab";
+const SHIFT_TAB_KEY = ENGINE === "webkit" ? "Alt+Shift+Tab" : "Shift+Tab";
+
 async function tabTo(page: Page, selector: string, max = 60): Promise<boolean> {
   await pressNeutral(page);
   for (let i = 0; i < max; i++) {
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(TAB_KEY);
     if (await page.evaluate((sel) => document.activeElement === document.querySelector(sel), selector)) return true;
   }
   return false;
@@ -612,7 +622,7 @@ async function tabScrollTrace(page: Page, what: string) {
   let presses = 0;
   for (; presses < 80; presses++) {
     if (await page.evaluate(() => !!document.activeElement?.matches("button.h-28.w-28"))) break;
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(TAB_KEY);
   }
   assert.ok(await page.evaluate(() => !!document.activeElement?.matches("button.h-28.w-28")), `${what}: Tab never reached the live demo's call button (${presses} presses)`);
   const reached = await traceAge(page);
@@ -628,14 +638,14 @@ async function focusByKeyboard(page: Page, target: Locator, what: string): Promi
   await target.scrollIntoViewIfNeeded();
   const isVisible = () => target.evaluate((e) => document.activeElement === e && e.matches(":focus-visible"));
   await target.focus();
-  await page.keyboard.press("Shift+Tab");
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(SHIFT_TAB_KEY);
+  await page.keyboard.press(TAB_KEY);
   // The element BEFORE may be an « i » whose note opens on focus (Tab then enters the note): come back the other way.
   if (!(await isVisible())) {
     await page.keyboard.press("Escape");
     await target.focus();
-    await page.keyboard.press("Tab");
-    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press(TAB_KEY);
+    await page.keyboard.press(SHIFT_TAB_KEY);
   }
   const ok = await isVisible();
   assert.ok(ok, `${what}: keyboard focus (:focus-visible) for the capture`);
@@ -1211,7 +1221,10 @@ void runSuite(async () => {
         await page.unroute(`**${PUBLIC_AGENT_TEST_PATH}`);
         assert.deepEqual(bodies, [{ url: SAMPLE_AGENT_URL, language: "fr", question: "prices" }], "vox /fr: the chip's id is sent as question, once (the in-flight click sent nothing)");
         const focused = await page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.vxTryQuestion ?? document.activeElement?.tagName ?? null);
-        assert.equal(focused, "prices", "vox /fr: focus stays on the pressed chip after the answer");
+        // VP 15/12 (5a): a press focuses the pressed chip in every engine (Safari never focuses a clicked
+        // button), sending or not. The last press above is the in-flight « hours » (it sent nothing), so focus
+        // is on it: keyboard order continues from the last chip the visitor pressed; never moved to the answer.
+        assert.equal(focused, "hours", "vox /fr: focus is on the last pressed chip after the answer (not moved to the answer)");
         assert.equal(await card.locator('[data-vx-try-question][aria-disabled="true"]').count(), 0, "vox /fr: the chips are enabled again once answered");
         /** The card after a sample answer: the bubbles, whether the answer bubble holds an ELEMENT (HTML rendered), the pressed chip, a time figure. */
         const answeredCard = () =>
@@ -1407,6 +1420,10 @@ void runSuite(async () => {
     timing("no non-local request");
   }
 
+  // Contrast is measured on Chromium only until the contrast sensor's PRESENCE control goes red on WebKit
+  // (VP 15/12, V6: on WebKit the planted white-on-white wordmark measured 4.15:1, not RED, so a pass there
+  // would prove nothing). WebKit runs say so instead of measuring.
+  if (ENGINE !== "webkit") {
   // ── (c) The wordmark's contrast ─────────────────────────────────────────
   {
     // Presence: a white wordmark on a planted white bar is RED.
@@ -1501,6 +1518,7 @@ void runSuite(async () => {
   }
   timing("wordmark contrast");
 
+  } else console.log("(c) the wordmark's contrast: contrast: Chromium only (V6: the sensor's presence control is not RED on WebKit yet)");
   // ── (e) The legal notice answers on aitamara (ONE extra load) ───────────
   {
     const { context, page } = await newSession("fr", 390);
@@ -1514,6 +1532,10 @@ void runSuite(async () => {
   timing("legal notice");
 
 
+  // Contrast is measured on Chromium only until the contrast sensor's PRESENCE control goes red on WebKit
+  // (VP 15/12, V6: on WebKit the planted white-on-white wordmark measured 4.15:1, not RED, so a pass there
+  // would prove nothing). WebKit runs say so instead of measuring.
+  if (ENGINE !== "webkit") {
   // ── (d) The header after a Tab-driven scroll to the live demo ───────────
   // The branch's header logic IS main's (components/marketing/Nav.tsx,
   // lib/marketing/nav-tone.ts, components/ui/Logo.tsx, Hero.tsx: no diff
@@ -1543,6 +1565,7 @@ void runSuite(async () => {
     }
     await context.close();
   }
+  } else console.log("(d) the header after a Tab-driven scroll: contrast: Chromium only (V6: the sensor's presence control is not RED on WebKit yet)");
   timing("header after a Tab-driven scroll");
 
   // ── (f) The vox wizard's « i » notes + « Documentation » ────────────────
@@ -1752,7 +1775,10 @@ void runSuite(async () => {
       );
       assert.ok(rested.underPointer, `the scroll put the role « i » under the resting pointer (${JSON.stringify(rested)})`);
       assert.ok(rested.enters > 0, `presence: the browser fired pointerenter on the role « i » with no move (${JSON.stringify(rested)})`);
-      assert.ok(!rested.open, `the page moved under a resting pointer: the role note stays CLOSED (${JSON.stringify(rested)})`);
+      // V4 (listed 15/12, its own PR): WebKit fires mouseenter AND a pointermove at the same spot as the page moves
+      // under a resting pointer, so the role note opens there. Recorded on WebKit, asserted on Chromium.
+      if (ENGINE === "webkit" && rested.open) console.log(knownFinding("V4", `seen: ${JSON.stringify(rested)}`));
+      else assert.ok(!rested.open, `the page moved under a resting pointer: the role note stays CLOSED (${JSON.stringify(rested)})`);
       await page.mouse.move(px + 1, py, { steps: 1 });
       assert.ok((await tipState(page, ROLE)).noteShown, "a real 1-px pointer move over the role « i » opens its note");
       ok(`vox wizard 390: the page moving under a resting pointer opens nothing (pointerenter ×${rested.enters}, note closed); a real move opens it`);
@@ -1848,11 +1874,22 @@ void runSuite(async () => {
       return !post.addrOpen && post.addrNoteHidden && post.roleClosedByEscape && post.focusOnAddr && post.roleFocusCalls === 0 ? null : `round ${round}: ${JSON.stringify(post)}`;
     };
     const t0 = Date.now();
+    let green = 0;
     for (let i = 1; i <= ROUNDS; i++) {
       const fail = await escapeRound(i);
+      // V5 (listed 15/12, harness): on WebKit the round's hover SETUP can't keep the role note open (rounds after
+      // ~16). A setup failure there is recorded and ends the rounds; every round that DID set up is asserted.
+      if (ENGINE === "webkit" && fail?.includes("setup failed")) {
+        // ...but only after the floor: an early-round regression is still RED (VP 15/12).
+        assert.ok(green >= WEBKIT_ESCAPE_ROUNDS_FLOOR, `WebKit: the Escape rounds' setup failed at round ${i}, below the floor of ${WEBKIT_ESCAPE_ROUNDS_FLOOR} set-up rounds (${green} green) | ${fail}`);
+        console.log(knownFinding("V5", `the rounds stop at ${fail.slice(0, 160)} after ${green} green`));
+        break;
+      }
       assert.ok(fail === null, `Escape with a hover-open role note + a focus-open address note: both close, focus stays on the address « i », the role « i » is never focused | ${fail}`);
+      green++;
     }
-    ok(`vox wizard 390: Escape with two notes open (hover + focus): ${ROUNDS}/${ROUNDS} rounds green (both closed by the Escape, focus on the address « i », role focus() 0 calls) in ${Date.now() - t0} ms`);
+    assert.ok(green >= (ENGINE === "webkit" ? WEBKIT_ESCAPE_ROUNDS_FLOOR : ROUNDS), `the Escape rounds green: ${green} (floor ${ENGINE === "webkit" ? WEBKIT_ESCAPE_ROUNDS_FLOOR : ROUNDS})`);
+    ok(`vox wizard 390: Escape with two notes open (hover + focus): ${green}/${ROUNDS} rounds green (both closed by the Escape, focus on the address « i », role focus() 0 calls) in ${Date.now() - t0} ms`);
     // Presence: the old behaviour re-planted (the role « i » grabs focus on Escape, a capture-phase
     // keydown listener, ahead of the tips' own) must make the same check RED.
     await page.evaluate((role) => {
@@ -1904,6 +1941,36 @@ void runSuite(async () => {
     assert.ok(!closed.expanded && !closed.noteShown && focusBack, `« Fermer » closes the note and focus returns to the « i » (expanded ${closed.expanded}, focus back ${focusBack})`);
     ok(`vox wizard 390: « Fermer » visible (${close.w.toFixed(0)} × ${close.h.toFixed(0)} px), closes the note, focus back on the « i »`);
 
+    // VP 15/12 (V3, ranked first): on an iPhone a « Fermer » that re-opens is a note you CANNOT close. WebKit with a
+    // TOUCH screen: tap the « i », tap « Fermer » → the note stays closed. Safari never focuses the tapped
+    // « Fermer », so the focus return came from <body> and the « i » re-opened (fixed: info-tip-focus-return.ts).
+    // Presence: a focus arriving from outside (exactly what the old close path did) DOES open it → the sensor
+    // sees a re-open. WebKit only (the iPhone case; the default Chromium run's ceiling is untouched).
+    if (ENGINE === "webkit") {
+      const touch = await newSession("fr", 390, { hasTouch: true });
+      try {
+        const tp = touch.page;
+        await signInVox(tp, "fr", ACCOUNTS.vox[0], VOX);
+        await load(tp, `${VOX}/fr/compte/agents/nouveau`, "vox wizard 390 (touch)");
+        await tp.locator(BTN).tap();
+        const tapped = await tipState(tp, BTN);
+        assert.ok(tapped.expanded && tapped.noteShown, `touch: a tap on the « i » opens the note (expanded ${tapped.expanded}, shown ${tapped.noteShown})`);
+        await tp.locator(CLOSE).tap();
+        // Two frames: a re-open from the focus return would have landed by then.
+        await tp.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))));
+        const shut = await tipState(tp, BTN);
+        assert.ok(!shut.expanded && !shut.noteShown, `touch: « Fermer » closes the note and it STAYS closed (expanded ${shut.expanded}, shown ${shut.noteShown})`);
+        if (process.env.BROWSER_CAPTURES_DIR) await captureForReview(tp, "vp390-fr-vox-wizard-note-closed-after-fermer-touch");
+        await tp.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        await tp.locator(BTN).focus();
+        const reopened = await tipState(tp, BTN);
+        assert.ok(reopened.expanded, "presence: a focus arriving from outside (the old close path's return) opens the note: the sensor sees a re-open");
+        ok("vox wizard 390 (WebKit, touch): a tap opens the note, « Fermer » closes it and it stays closed; presence: an outside focus re-opens it");
+      } finally {
+        await touch.context.close();
+      }
+    }
+
     // VP 14/12: the « i » at the viewport's BOTTOM EDGE, opened by Tab, by a tap, by a hover (a real
     // pointer move), and at the END of the page; 390 × 844, then the SAME page resized to 1280 × 800 (no
     // load). Each: the note's visible height (its box clipped to the viewport) ≥ MIN = min(160, its
@@ -1930,7 +1997,7 @@ void runSuite(async () => {
           return { tag: p ? p.tagName.toLowerCase() : "none", below: b.getBoundingClientRect().top - window.innerHeight };
         }, BTN);
         const before = await scrollY();
-        await page.keyboard.press("Tab");
+        await page.keyboard.press(TAB_KEY);
         await frames();
         assert.ok(await page.evaluate((sel) => document.activeElement === document.querySelector(sel), BTN), `one Tab from the control before it (${prev.tag}) focuses the address « i »`);
         return { before, how: `Tab from ${prev.tag} (the « i » ${prev.below.toFixed(0)} px under the fold)` };

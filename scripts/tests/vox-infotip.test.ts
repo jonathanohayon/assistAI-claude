@@ -12,6 +12,11 @@
 //      mutant is RED; hover-out closes unless focus holds it; Escape with two
 //      open notes moves focus only for the tip holding it (an unconditional-
 //      focus mutant is RED);
+//   2d. the close path's focus return (VP 15/12, WebKit): « Fermer » closes
+//      the note and focus is back on the « i » WITHOUT re-opening it, also
+//      when the press never focused « Fermer » (Safari); a later real Tab
+//      onto the « i » opens it (#658); a no-flag mutant and a never-lowered
+//      flag mutant are RED;
 //   3. InfoTip markup: a real <button type="button">, aria-expanded,
 //      aria-controls → the note's id, the note hidden while closed;
 //   4. the notes' text is BUILT from the contract facts: every fact shows,
@@ -57,6 +62,7 @@ import { connectorNumbersOpen } from "../../lib/connectors/numbers-switch";
 import { INFO_TIP_GAP, INFO_TIP_GUTTER, INFO_TIP_MIN_VISIBLE, infoTipMin, infoTipVisible, placeInfoTip, type InfoTipSource } from "../../components/vox/info-tip-place";
 import { INFO_TIP_CLOSED, infoTipNext, type InfoTipEvent, type InfoTipState } from "../../components/vox/info-tip-state";
 import { infoTipEscape, type InfoTipEscapeTarget } from "../../components/vox/info-tip-escape";
+import { infoTipFocusOpens, infoTipReturnFocus, type InfoTipFocusGuard } from "../../components/vox/info-tip-focus-return";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { voxHref } from "../../components/vox/routes";
 import { ToastProvider } from "../../components/vox/Toast";
@@ -329,6 +335,96 @@ async function main() {
     assert.ok(onKey.includes("infoTipEscape(") && !onKey.includes(".focus("), "InfoTip's onKey calls infoTipEscape and no focus() of its own");
   }
   console.log("  ✓ Escape with a hover-open + a focus-open note: both close, focus stays on the focused « i », the hovered « i » never focuses; unconditional-focus mutant RED (both orders)");
+
+  // ── 2d. The close path's own focus return never re-opens (VP 15/12) ──────
+  // One tip over a fake focus, wired like the component: focus() moves the active element and, when it
+  // ENTERS the tip from outside, the root's onFocus asks infoTipFocusOpens before sending focus-in;
+  // leaving sends focus-out. « Fermer » = send("escape") then the return helper. Safari: pressing
+  // « Fermer » leaves focus on <body> (the case that re-opened); Chromium: the press focuses « Fermer ».
+  {
+    type Return = (g: InfoTipFocusGuard, b: { focus(): void } | null) => void;
+    const world = (ret: Return) => {
+      const guard: InfoTipFocusGuard = { returning: false };
+      const body = { name: "body" };
+      const other = { name: "next-field" };
+      const btn = { name: "i" };
+      const closeBtn = { name: "Fermer" };
+      const link = { name: "link" };
+      const inside = new Set<object>([btn, closeBtn, link]);
+      let active: object = body;
+      let state = INFO_TIP_CLOSED;
+      const focusTo = (el: object) => {
+        if (el === active) return;
+        const was = inside.has(active);
+        active = el;
+        const is = inside.has(el);
+        if (was && !is) state = infoTipNext(state, "focus-out");
+        if (!was && is && infoTipFocusOpens(guard, true)) state = infoTipNext(state, "focus-in");
+      };
+      const button = { focus: () => focusTo(btn) };
+      return {
+        guard,
+        get state() {
+          return state;
+        },
+        get onButton() {
+          return active === btn;
+        },
+        tab: (to: "i" | "away" | "link") => focusTo(to === "i" ? btn : to === "link" ? link : other),
+        /** A tap / click on the « i »: `focuses` = the engine focuses a clicked button (not Safari). */
+        clickI: (focuses: boolean) => {
+          if (focuses) focusTo(btn);
+          state = infoTipNext(state, "click");
+        },
+        /** A press on « Fermer » (the component's close()). */
+        fermer: (focuses: boolean) => {
+          if (focuses) focusTo(closeBtn);
+          state = infoTipNext(state, "escape");
+          ret(guard, button);
+        },
+        /** Escape (the component's onKey → infoTipEscape with the guarded return). */
+        escape: () => infoTipEscape({ root: { contains: (n) => inside.has(n as object) }, button: { focus: () => ret(guard, button) }, close: () => (state = infoTipNext(state, "escape")) }, active),
+      };
+    };
+    /** Every case of the rule; returns the first broken expectation (null = all hold). */
+    const broken = (ret: Return): string | null => {
+      for (const focuses of [false, true]) {
+        const engine = focuses ? "Chromium" : "WebKit";
+        const w = world(ret);
+        w.clickI(focuses);
+        if (!w.state.open) return `${engine}: setup, the tap opens the note`;
+        w.fermer(focuses);
+        if (w.state.open || !w.onButton) return `${engine}: « Fermer » closes the note and focus is back on the « i » (open ${w.state.open}, on « i » ${w.onButton})`;
+        if (w.guard.returning) return `${engine}: the flag is lowered once the return is done`;
+        // #658: a GENUINE keyboard focus still opens it (Tab away, Tab back).
+        w.tab("away");
+        w.tab("i");
+        if (!w.state.open) return `${engine}: a later real Tab onto the « i » opens the note`;
+        // Escape from a link inside the note: closed, focus back on the « i », not re-opened.
+        w.tab("link");
+        w.escape();
+        if (w.state.open || !w.onButton) return `${engine}: Escape from the note closes it, focus back on the « i » (open ${w.state.open})`;
+      }
+      return null;
+    };
+    assert.equal(broken(infoTipReturnFocus), null, "the close path's focus return opens nothing; a real Tab still opens");
+    // Mutants: no flag (the pre-15/12 close: a plain focus()) re-opens on WebKit; a flag never lowered kills the Tab open.
+    const noFlag: Return = (_g, b) => b?.focus();
+    const stuck: Return = (g, b) => {
+      g.returning = true;
+      b?.focus();
+    };
+    assert.match(broken(noFlag) ?? "", /^WebKit: « Fermer » closes/, "mutant: no flag → the note re-opens after « Fermer » on WebKit (RED)");
+    assert.match(broken(stuck) ?? "", /flag is lowered|real Tab/, "mutant: a flag never lowered → a real Tab no longer opens (RED)");
+    // The component runs these helpers: close() and the Escape path go through refocus(), onFocus asks infoTipFocusOpens.
+    const src = readFileSync(path.join(ROOT, "components/vox/InfoTip.tsx"), "utf8");
+    const closeFn = src.slice(src.indexOf("const close = () =>"), src.indexOf("const outsideOf"));
+    assert.ok(closeFn.includes("refocus()") && !closeFn.includes(".focus("), "close() returns focus through refocus() only");
+    assert.match(src, /const refocus = \(\) => infoTipReturnFocus\(/, "refocus() is the guarded return");
+    assert.match(src, /button: \{ focus: refocus \}/, "the Escape path returns focus through refocus()");
+    assert.match(src, /if \(infoTipFocusOpens\(returning\.current, outsideOf\(e\)\)\) send\("focus-in"\)/, "onFocus asks infoTipFocusOpens");
+  }
+  console.log("  ✓ « Fermer » / Escape: closed, focus back on the « i », not re-opened (WebKit + Chromium); a later real Tab opens it; no-flag + stuck-flag mutants RED");
 
   // ── 3. Markup ────────────────────────────────────────────────────────────
   {

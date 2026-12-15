@@ -77,6 +77,16 @@ export function tryTarget(choice: TryChoice, typed: string, sampleAgent: boolean
   return choice === "sample" && sampleAgent ? SAMPLE_AGENT_URL : typed.trim();
 }
 
+/**
+ * A chip press (VP 15/12): the pressed chip takes focus FIRST, in every engine (Safari never focuses
+ * a clicked button), so keyboard order continues from it; then it sends, unless the chips are off.
+ * Focus never moves to the answer: the status line (role="status") announces it.
+ */
+export function pressTryChip(chip: { focus(): void }, off: boolean, send: () => void): void {
+  chip.focus();
+  if (!off) send();
+}
+
 /** The sample's 429 lock: lock(seconds) → onChange(true), then onChange(false) once the seconds have passed; dispose() clears a pending timer. */
 export type RetryLock = { lock: (seconds: number) => void; dispose: () => void };
 
@@ -292,9 +302,7 @@ export function AgentTesterView({
                 size="sm"
                 aria-pressed={!limited && question === q}
                 aria-disabled={chipsOff || undefined}
-                onClick={() => {
-                  if (!chipsOff) onQuestion(q);
-                }}
+                onClick={(e) => pressTryChip(e.currentTarget, !!chipsOff, () => onQuestion(q))}
                 data-vx-try-question={q}
               >
                 {SAMPLE_QUESTIONS[locale][q]}
