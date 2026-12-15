@@ -1,10 +1,13 @@
 // A modal dialog's keyboard, as a pure function (WAI-ARIA dialog pattern):
 //   Escape          closes the dialog (the same path as its X);
-//   Tab / Shift+Tab stay inside: from the last control Tab wraps to the first,
-//                   from the first Shift+Tab wraps to the last; with focus not
-//                   on one of the dialog's controls (the dialog itself, or
-//                   anything outside it) Tab goes to the first, Shift+Tab to
-//                   the last; with no control at all focus holds still.
+//   Tab / Shift+Tab stay inside, and EVERY one is ours: Tab goes to the next
+//                   control, Shift+Tab to the previous, wrapping at the ends;
+//                   with focus not on one of the dialog's controls (the dialog
+//                   itself, or anything outside it) Tab goes to the first,
+//                   Shift+Tab to the last; with no control at all focus holds.
+//                   Never the browser's own Tab: Safari's default Tab SKIPS
+//                   buttons and links, so a middle Tab left to it walked out
+//                   of the dialog to <body> (proven on WebKit 15/12).
 //   anything else   is not ours (null): the browser does its usual thing.
 // Direction-free: Tab follows the DOM order in ltr and rtl (he) alike.
 // Pure, zero imports. lib/use-modal-dialog.ts applies it to the DOM;
@@ -27,9 +30,8 @@ export function modalKeyAction(key: string, shiftKey: boolean, count: number, cu
   if (count <= 0) return { kind: "hold" };
   const last = count - 1;
   if (current < 0 || current > last) return { kind: "focus", index: shiftKey ? last : 0 };
-  if (shiftKey && current === 0) return { kind: "focus", index: last };
-  if (!shiftKey && current === last) return { kind: "focus", index: 0 };
-  return null;
+  if (shiftKey) return { kind: "focus", index: current === 0 ? last : current - 1 };
+  return { kind: "focus", index: current === last ? 0 : current + 1 };
 }
 
 /** What Tab can land on inside the dialog (visibility is checked separately). */
