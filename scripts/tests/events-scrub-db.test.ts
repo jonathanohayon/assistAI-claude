@@ -58,6 +58,9 @@ async function main() {
     fromLast4: "1234",
     perCallContext: "planted prompt",
     costUsd: 0.25,
+    // Personal values stored as NUMBERS (PM 15/12): gone too.
+    numericLast4: 1234,
+    callerPhone: 15550001234,
     usage: { provider: "openai", model: "gpt-realtime-2.1", inputTokens: 900, note: "planted note call me Tuesday" },
     origin: { kind: "sip", calledNumber: "+15550001234" },
   };
@@ -81,6 +84,7 @@ async function main() {
   assert.equal(aBefore.length, names.length);
   assert.ok(names.length > 300, `every event name seeded (${names.length})`);
   for (const p of PLANTED) assert.ok(aBefore.every((r) => (r.message + r.m).includes(p)), `sensor: « ${p} » IS in every row before`);
+  assert.ok(aBefore.every((r) => r.m.includes('"numericLast4": 1234') && r.m.includes("15550001234")), "sensor: the numeric last4 / phone ARE there before");
   ok(`presence: ${names.length} event types seeded with planted personal fields + message`);
 
   // ── Delete A ────────────────────────────────────────────────────────────
@@ -93,6 +97,8 @@ async function main() {
     for (const p of PLANTED) assert.ok(!r.m.includes(p), `${r.event}: « ${p} » gone (${r.m})`);
     const m = JSON.parse(r.m) as Record<string, unknown>;
     assert.equal(m.costUsd, 0.25, `${r.event}: numbers kept`);
+    assert.ok(!("numericLast4" in m) && !("callerPhone" in m), `${r.event}: a NUMERIC last4 / phone gone`);
+    assert.ok(!r.m.includes("15550001234"), `${r.event}: the numeric phone's digits gone`);
     assert.equal(m.callId, "c-16hex", `${r.event}: ids kept`);
     assert.deepEqual(m.usage, { provider: "openai", model: "gpt-realtime-2.1", inputTokens: 900 });
     assert.deepEqual(m.origin, { kind: "sip" });

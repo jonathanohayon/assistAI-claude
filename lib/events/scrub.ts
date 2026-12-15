@@ -11,7 +11,10 @@
 //
 // ALLOW-LIST driven (a new event type is scrubbed by default):
 //   - numbers and booleans are kept, at any depth (costs, tokens, durations,
-//     latencies, counts: Finance's totals read them; none can hold a name);
+//     latencies, counts: Finance's totals read them; none can hold a name)
+//     EXCEPT under a PERSONAL key name (PERSONAL_KEY_RE: a last4, a phone /
+//     number, an e164, a postal code… stored as a number): dropped whatever
+//     the value's type;
 //   - a STRING is kept only under a key of SCRUB_KEEP_STRING_KEYS (ids and
 //     closed codes); every other string goes (names, notes, descriptions,
 //     numbers, their hashes and last 4 digits, error texts, the per-call
@@ -53,9 +56,18 @@ export const SCRUB_KEEP_STRING_KEYS: ReadonlySet<string> = new Set([
   "mode",
 ]);
 
+/**
+ * Key names whose value is personal WHATEVER its type (a last4 saved as 1234,
+ * a phone as digits, a postal code): dropped even when numeric or nested.
+ * Matched case-insensitively anywhere in the key (fromLast4, toPhone,
+ * callerNumber, e164, zipCode, postalCode…).
+ */
+export const PERSONAL_KEY_RE = /last4|phone|number|e164|msisdn|digits|zip|postal|iban|card|ssn|passport/i;
+
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
 
 function scrubValue(key: string, v: unknown): Json | undefined {
+  if (PERSONAL_KEY_RE.test(key)) return undefined;
   if (typeof v === "number") return Number.isFinite(v) ? v : undefined;
   if (typeof v === "boolean") return v;
   if (typeof v === "string") return SCRUB_KEEP_STRING_KEYS.has(key) ? v : undefined;

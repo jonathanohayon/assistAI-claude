@@ -11,7 +11,7 @@
 // Run with:  npx tsx scripts/tests/events-scrub.test.ts
 import assert from "node:assert/strict";
 
-import { SCRUB_KEEP_STRING_KEYS, SCRUBBED_MESSAGE, scrubEventMetadata } from "../../lib/events/scrub";
+import { PERSONAL_KEY_RE, SCRUB_KEEP_STRING_KEYS, SCRUBBED_MESSAGE, scrubEventMetadata } from "../../lib/events/scrub";
 
 let groups = 0;
 const ok = (m: string) => {
@@ -72,6 +72,20 @@ for (const k of ["name", "notes", "description", "phone", "email", "fromNumber",
   assert.ok(!SCRUB_KEEP_STRING_KEYS.has(k), `never allow-listed: ${k}`);
 }
 ok("allow-list: a future key is scrubbed by default; no personal key is allow-listed");
+
+// ── 2b. Personal values stored as NUMBERS (PM 15/12) ─────────────────────
+assert.deepEqual(
+  scrubEventMetadata({ fromLast4: 1234, phone: 15550001234, callerNumber: 15550001234, e164: 15550001234, zipCode: 75011, postalCode: 75011, nested: { toPhone: 15550009999, count: 2 }, durationSeconds: 60, turns: 4 }),
+  { nested: { count: 2 }, durationSeconds: 60, turns: 4 },
+  "a personal key's NUMBER is dropped too, at any depth; counters kept",
+);
+assert.deepEqual(scrubEventMetadata({ phones: ["x"], lastPhone: { country: 33 } }), {}, "a personal key drops its whole subtree");
+// No allow-listed key, and none of the numeric keys we rely on, looks personal.
+for (const k of SCRUB_KEEP_STRING_KEYS) assert.ok(!PERSONAL_KEY_RE.test(k), `allow-listed but personal-looking: ${k}`);
+for (const k of ["costUsd", "durationSeconds", "inputTokens", "outputTokens", "cachedTokens", "latenciesMs", "transcriptEntries", "turns", "seconds"]) {
+  assert.ok(!PERSONAL_KEY_RE.test(k), `a kept numeric key looks personal: ${k}`);
+}
+ok("numbers under a personal key (last4, phone, number, e164, zip / postal) dropped at any depth; no kept key looks personal");
 
 // ── 3. The sensor ────────────────────────────────────────────────────────
 const mutant = (m: Record<string, unknown>) => JSON.parse(JSON.stringify(m)) as Record<string, unknown>; // keeps every string
