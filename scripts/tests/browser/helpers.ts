@@ -32,6 +32,14 @@ const env = (k: string) => {
 export const BASE = () => env("BROWSER_BASE_URL").replace(/\/$/, "");
 /** The run's engine (run-browser-suites.mjs --engine): chromium (the default) or webkit. */
 export const ENGINE: "chromium" | "webkit" = process.env.BROWSER_ENGINE === "webkit" ? "webkit" : "chromium";
+/**
+ * Tab on this run's engine (VP 15/12, V2). Safari's DEFAULT Tab skips buttons and links (Option-Tab reaches
+ * them, as a keyboard user with "Press Tab to highlight each item" off does): a plain Tab on WebKit never
+ * reached the « i » or the live demo's call button. Option-Tab is the keyboard path every control must
+ * honour on WebKit; Chromium keeps a plain Tab. Shared by suites 93 and 94.
+ */
+export const TAB_KEY = ENGINE === "webkit" ? "Alt+Tab" : "Tab";
+export const SHIFT_TAB_KEY = ENGINE === "webkit" ? "Alt+Shift+Tab" : "Shift+Tab";
 const SUITE = process.env.BROWSER_SUITE ?? path.basename(process.argv[1] ?? "suite");
 
 // ── Waits: on a condition, with a timeout that names what was awaited ───
@@ -277,6 +285,9 @@ export const ACCOUNTS = {
   // A vox account whose trial number is already used (seed: one released
   // claim row): suite 93's --numbers-dry pass captures its BLOCKED step 3.
   "vox-number-refused": [32],
+  // Suite 94 (modal-trap): the billing payment dialog, signed in on the
+  // --plan-checkout-base-url app only (its create-payment POST routed in-page).
+  "modal-trap": [33],
 } as const;
 
 /**

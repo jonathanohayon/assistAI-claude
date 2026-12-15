@@ -21,6 +21,7 @@ export const FLOWS = [
   { name: "tile-open" },
   { name: "switches" },
   { name: "public-landing" },
+  { name: "modal-trap" },
 ];
 
 /**

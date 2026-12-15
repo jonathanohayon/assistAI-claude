@@ -165,7 +165,7 @@ import { DEFAULT_VOICE } from "../../../lib/voice/contract";
 import { voiceSlug } from "../../../lib/voice/voice-label";
 import { installSrgb } from "./focus-measure";
 import { fmt, wordmarkContrast } from "./wordmark-measure";
-import { ACCOUNTS, BASE, ENGINE, accountEmail, assert, blocked, captureForReview, networkQuiet, newSession, ok, psql, runSuite, signIn, signInVox, until, waitUntil, type Locale, type Width } from "./helpers";
+import { ACCOUNTS, BASE, ENGINE, SHIFT_TAB_KEY, TAB_KEY, accountEmail, assert, blocked, captureForReview, networkQuiet, newSession, ok, psql, runSuite, signIn, signInVox, until, waitUntil, type Locale, type Width } from "./helpers";
 import { WEBKIT_ESCAPE_ROUNDS_FLOOR, knownFinding } from "./known-findings";
 
 /** A page must settle within this (the measured pages settle in ~1–2 s). */
@@ -455,15 +455,6 @@ async function pressNeutral(page: Page): Promise<void> {
 }
 
 /** Real Tab presses from the step heading until `selector` has focus (false: never reached). */
-/**
- * Tab on this run's engine (VP 15/12, V2). Safari's DEFAULT Tab skips buttons and links (Option-Tab reaches
- * them, as a keyboard user with "Press Tab to highlight each item" off does): a plain Tab on WebKit never
- * reached the « i » or the live demo's call button. Option-Tab is the keyboard path every control must
- * honour on WebKit; Chromium keeps a plain Tab.
- */
-const TAB_KEY = ENGINE === "webkit" ? "Alt+Tab" : "Tab";
-const SHIFT_TAB_KEY = ENGINE === "webkit" ? "Alt+Shift+Tab" : "Shift+Tab";
-
 async function tabTo(page: Page, selector: string, max = 60): Promise<boolean> {
   await pressNeutral(page);
   for (let i = 0; i < max; i++) {
