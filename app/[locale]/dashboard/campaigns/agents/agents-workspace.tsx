@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import { useLocale, useTranslations } from "next-intl";
 
 import {
@@ -443,7 +443,8 @@ export function AgentsWorkspace({
         )}
 
         <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-          <AnimatePresence mode="wait">
+          {/* No AnimatePresence mode="wait": WebKit (Safari) can leave the next view unmounted when the exit never completes (list ↔ editor: the list carries loading / error state); see website-scan-wizard.tsx (15/12). */}
+          <>
             {view === "list" ? (
               <motion.div
                 key="list"
@@ -545,7 +546,7 @@ export function AgentsWorkspace({
                 </button>
               </motion.div>
             )}
-          </AnimatePresence>
+          </>
         </div>
       </motion.div>
     </div>
