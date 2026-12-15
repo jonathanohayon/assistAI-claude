@@ -7,6 +7,9 @@
 // 2. Service workers: with serviceWorkers "allow" a probe worker (served
 //    locally) DOES register (the presence); in the suites' contexts
 //    ("block") the same registration never yields a worker.
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+
 import { BASE, ENGINE, assert, blocked, newSession, ok, runSuite, waitUntil } from "./helpers";
 
 /**
@@ -100,14 +103,25 @@ void runSuite(async () => {
   }
 
   // ── 2. Service workers ──────────────────────────────────────────────
+  // The probe page and its worker come from a tiny server on 127.0.0.1, started here and closed
+  // below: nothing is fetched from anywhere. Not a route on the app's origin: WebKit fetches a
+  // worker's script outside Playwright's routing (the fulfilled route was never served there:
+  // « Script … load failed »). The setting under test, serviceWorkers "block" / "allow", belongs to
+  // the browser CONTEXT the suites use (newSession), not to the app.
+  const probe = createServer((req, res) => {
+    if (req.url === SW_PATH) {
+      res.writeHead(200, { "Content-Type": "text/javascript", "Service-Worker-Allowed": "/" });
+      res.end("self.addEventListener('install', () => self.skipWaiting());");
+    } else {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end("<!doctype html><title>sw probe</title><p>sw probe</p>");
+    }
+  });
+  await new Promise<void>((r) => probe.listen(0, "127.0.0.1", () => r()));
+  const probeOrigin = `http://127.0.0.1:${(probe.address() as AddressInfo).port}`;
   const register = async (mode: "allow" | "block") => {
     const { context, page } = await newSession("fr", 1280, { serviceWorkers: mode });
-    // The probe worker is served LOCALLY (a fulfilled route on the app's
-    // origin): nothing is fetched from anywhere.
-    await context.route(`${BASE()}${SW_PATH}`, (r) =>
-      r.fulfill({ status: 200, contentType: "text/javascript", headers: { "Service-Worker-Allowed": "/" }, body: "self.addEventListener('install', () => self.skipWaiting());" }),
-    );
-    await page.goto(`${BASE()}/fr/login`);
+    await page.goto(`${probeOrigin}/`);
     const result = await page.evaluate(
       async ({ path, scope }) => {
         if (!("serviceWorker" in navigator)) return "no serviceWorker API";
@@ -135,12 +149,18 @@ void runSuite(async () => {
     await context.close();
     return { result, workers, ...pageView };
   };
-  const allowed = await register("allow");
+  let allowed: Awaited<ReturnType<typeof register>>;
+  let blockedSw: Awaited<ReturnType<typeof register>>;
+  try {
+    allowed = await register("allow");
+    blockedSw = await register("block");
+  } finally {
+    await new Promise<void>((r) => probe.close(() => r()));
+  }
   assert.equal(allowed.result, "registered", `presence: with serviceWorkers "allow" the probe worker must register (got ${allowed.result})`);
   // The page-side sensor is proven here: with "allow" it SEES the registration (on this engine).
   assert.ok(allowed.registrations >= 1, `presence (${ENGINE}): with "allow" the page must list the probe's registration (got ${allowed.registrations})`);
   ok(`presence (${ENGINE}): serviceWorkers "allow" → the probe worker registers (${allowed.result}); the page lists ${allowed.registrations} registration(s)`);
-  const blockedSw = await register("block");
   assert.notEqual(blockedSw.result, "registered", `serviceWorkers "block" must stop the probe worker (got ${blockedSw.result})`);
   assert.equal(blockedSw.registrations, 0, `(${ENGINE}) no registration may exist in a suite context (the page lists ${blockedSw.registrations})`);
   assert.equal(blockedSw.controlled, false, `(${ENGINE}) no worker may control a suite page`);
