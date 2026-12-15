@@ -27,15 +27,22 @@ export const SAMPLE_AGENT_LIMIT = { bucket: "sample_agent_ip", windowMs: 60_000,
 
 /**
  * The per-connector limit (#724): when OUR voice worker calls the sample
- * (x-internal-secret verified), each connector gets its own count, so one
+ * (x-tamara-sample-secret verified against SAMPLE_AGENT_SECRET), each connector gets its own count, so one
  * tenant's calls never starve another's behind the worker's shared IP. The
  * same numbers as the per-IP limit; its own bucket, so anonymous traffic
  * (bounded by the per-IP bucket's global ceiling) cannot exhaust it.
  */
 export const SAMPLE_AGENT_CONNECTOR_LIMIT = { ...SAMPLE_AGENT_LIMIT, bucket: "sample_agent_connector" } as const;
 
-/** The connector id the worker names, read ONLY when its x-internal-secret verifies. */
+/** The connector id the worker names, read ONLY when its sample secret verifies. */
 export const SAMPLE_AGENT_CONNECTOR_HEADER = "x-tamara-connector-id";
+
+/**
+ * The sample's OWN secret header (SAMPLE_AGENT_SECRET, read only by the
+ * route). Never the INTERNAL_SECRET: the worker sends this on the
+ * client-agent path, so a leak must unlock nothing but this count.
+ */
+export const SAMPLE_AGENT_SECRET_HEADER = "x-tamara-sample-secret";
 
 export type SampleTopic = "greeting" | "hours" | "prices" | "address" | "booking" | "unknown";
 

@@ -7,7 +7,9 @@
 //   429 { error: "rate_limited" }       over the limit (+ Retry-After)
 //
 // The limit's key (#724):
-//   - OUR voice worker (x-internal-secret VERIFIED, constant time) naming a
+//   - OUR voice worker (x-tamara-sample-secret VERIFIED against the
+//     dedicated SAMPLE_AGENT_SECRET, constant time; never the INTERNAL_SECRET,
+//     which unlocks nothing here) naming a
 //     connector (x-tamara-connector-id, a uuid) → one count per connector,
 //     in its own bucket: tenants behind the worker's one IP never starve
 //     each other;
@@ -27,6 +29,7 @@ import {
   SAMPLE_AGENT_CONNECTOR_LIMIT,
   SAMPLE_AGENT_LIMIT,
   SAMPLE_AGENT_MAX_BODY_BYTES,
+  SAMPLE_AGENT_SECRET_HEADER,
   parseSampleAgentBody,
   sampleAnswer,
 } from "@/lib/sample-agent";
@@ -38,8 +41,8 @@ export interface SampleAgentDeps {
   ipKey: (headers: Headers) => string;
   /** One log line when the limiter is down (never the request's content). */
   onLimiterDown: () => void;
-  /** The server's INTERNAL_SECRET (undefined when unset: no caller is the worker). */
-  internalSecret: string | undefined;
+  /** The server's SAMPLE_AGENT_SECRET (unset or empty: no caller is the worker, all per IP). */
+  sampleSecret: string | undefined;
   /** Constant-time compare (lib/api/auth-guards.ts safeEqual). */
   safeEqual: (a: string, b: string) => boolean;
 }
@@ -52,10 +55,10 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  */
 export function sampleAgentLimit(
   headers: Headers,
-  deps: Pick<SampleAgentDeps, "ipKey" | "internalSecret" | "safeEqual">,
+  deps: Pick<SampleAgentDeps, "ipKey" | "sampleSecret" | "safeEqual">,
 ): { rule: typeof SAMPLE_AGENT_LIMIT | typeof SAMPLE_AGENT_CONNECTOR_LIMIT; accountId: string } {
-  const expected = deps.internalSecret;
-  const provided = headers.get("x-internal-secret");
+  const expected = deps.sampleSecret;
+  const provided = headers.get(SAMPLE_AGENT_SECRET_HEADER);
   const verified = Boolean(expected && provided && deps.safeEqual(provided, expected));
   const connector = headers.get(SAMPLE_AGENT_CONNECTOR_HEADER)?.trim() ?? "";
   if (verified && UUID_RE.test(connector)) {

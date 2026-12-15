@@ -9,9 +9,11 @@
 //      (else fr) → 200 { answer } and nothing else; 400 / 413 / 429 with fixed
 //      codes; the per-IP limit FAILS OPEN (a limiter outage still answers,
 //      with one log call); the signature header changes nothing;
-//   3b. the limit's key (#724): the VERIFIED worker (x-internal-secret) naming
-//      a connector → one count per connector in its own bucket; anonymous,
-//      a wrong / forged secret, or a malformed connector id → per IP as before;
+//   3b. the limit's key (#724): the VERIFIED worker (x-tamara-sample-secret =
+//      SAMPLE_AGENT_SECRET) naming a connector → one count per connector in
+//      its own bucket; anonymous, a wrong / forged secret, a valid
+//      INTERNAL_SECRET (the master secret unlocks nothing here), an unset
+//      server secret, or a malformed connector id → per IP as before;
 //   4. the live constant: VOX_SAMPLE_AGENT_LIVE ⇒ the route file exists, and
 //      SAMPLE_AGENT_URL's path IS that route.
 // Mock data only; no database, no network.
@@ -29,6 +31,7 @@ import {
   SAMPLE_AGENT_LANGUAGES,
   SAMPLE_AGENT_LIMIT,
   SAMPLE_AGENT_MAX_BODY_BYTES,
+  SAMPLE_AGENT_SECRET_HEADER,
   SAMPLE_AGENT_URL,
   SAMPLE_SCRIPT,
   parseSampleAgentBody,
@@ -104,7 +107,7 @@ function deps(over: Partial<SampleAgentDeps> = {}) {
     onLimiterDown: () => {
       down++;
     },
-    internalSecret: undefined,
+    sampleSecret: undefined,
     safeEqual: (a, b) => a === b,
     ...over,
   };
@@ -181,7 +184,11 @@ async function main() {
     // The repo's constant-time helper, as the route injects it.
     delete process.env.DATABASE_URL;
     const { safeEqual } = await import("../../lib/api/auth-guards");
-    const SECRET = "mock-internal-secret";
+    const SECRET = "mock-sample-secret-0";
+    const INTERNAL = "mock-internal-secret";
+    // The server DOES hold an INTERNAL_SECRET for the whole section, so a
+    // route that accepted it would be caught below.
+    process.env.INTERNAL_SECRET = INTERNAL;
     const A = "00000000-0000-4000-8000-00000000000a";
     const B = "00000000-0000-4000-8000-00000000000b";
     // An in-memory limiter with the real numbers' shape but a tiny perAccount,
@@ -191,7 +198,7 @@ async function main() {
     const seen: Call[] = [];
     const limited = (ip: string) =>
       deps({
-        internalSecret: SECRET,
+        sampleSecret: SECRET,
         safeEqual,
         ipKey: () => `ip:${ip}`,
         consume: async (a) => {
@@ -204,7 +211,7 @@ async function main() {
         },
       }).d;
     const ask = (d: SampleAgentDeps, h: Record<string, string>) => handleSampleAgent(post(turn({ question: "hours" }), h), d);
-    const worker = (connector: string, secret = SECRET) => ({ "x-internal-secret": secret, [SAMPLE_AGENT_CONNECTOR_HEADER]: connector });
+    const worker = (connector: string, secret = SECRET) => ({ [SAMPLE_AGENT_SECRET_HEADER]: secret, [SAMPLE_AGENT_CONNECTOR_HEADER]: connector });
 
     // Verified worker, connectors A and B, all from the worker's ONE IP.
     const w = limited("worker-egress");
@@ -230,10 +237,15 @@ async function main() {
     let fresh = 0;
     const freshId = () => `00000000-0000-4000-8000-${String(++fresh).padStart(12, "0")}`;
     for (const [label, h] of [
-      ["wrong secret", () => worker(freshId(), "mock-internal-secreX")],
+      ["wrong secret", () => worker(freshId(), "mock-sample-secret-X")],
       ["short secret", () => worker(freshId(), "x")],
       ["no secret", () => ({ [SAMPLE_AGENT_CONNECTOR_HEADER]: freshId() })],
       ["empty secret", () => worker(freshId(), "")],
+      // The master secret does NOT unlock this: a valid INTERNAL_SECRET in
+      // x-internal-secret, no sample secret (and a server holding the same
+      // value as its INTERNAL_SECRET is irrelevant: this route never reads it).
+      ["valid internal secret only", () => ({ "x-internal-secret": INTERNAL, [SAMPLE_AGENT_CONNECTOR_HEADER]: freshId() })],
+      ["internal secret's value in the sample header", () => worker(freshId(), INTERNAL)],
     ] as const) {
       seen.length = 0;
       const forged = limited(`forger-${label}`);
@@ -242,15 +254,19 @@ async function main() {
       assert.ok(seen.every((c) => c.bucket === SAMPLE_AGENT_LIMIT.bucket && c.accountId === `ip:forger-${label}`), `${label}: per IP`);
     }
 
-    // The server has no INTERNAL_SECRET: nobody is the worker, even with an empty header.
+    // The server has no SAMPLE_AGENT_SECRET (unset / empty): nobody is the
+    // worker, whatever the headers (an empty one, the internal secret).
     for (const secret of [undefined, ""]) {
-      const r = sampleAgentLimit(new Headers(worker(A, "")), { ipKey: () => "ip:x", internalSecret: secret, safeEqual });
-      assert.deepEqual(r, { rule: SAMPLE_AGENT_LIMIT, accountId: "ip:x" }, `INTERNAL_SECRET ${JSON.stringify(secret)} → per IP`);
+      for (const h of [worker(A, ""), worker(A, SECRET), { "x-internal-secret": INTERNAL, [SAMPLE_AGENT_CONNECTOR_HEADER]: A }]) {
+        const r = sampleAgentLimit(new Headers(h), { ipKey: () => "ip:x", sampleSecret: secret, safeEqual });
+        assert.deepEqual(r, { rule: SAMPLE_AGENT_LIMIT, accountId: "ip:x" }, `SAMPLE_AGENT_SECRET ${JSON.stringify(secret)} → per IP`);
+      }
     }
+    delete process.env.INTERNAL_SECRET;
     // Verified, but no / malformed connector id → per IP (today's rule).
     for (const bad of [undefined, "", "not-a-uuid", `${A}x`, "connector:" + A]) {
-      const h = new Headers({ "x-internal-secret": SECRET, ...(bad === undefined ? {} : { [SAMPLE_AGENT_CONNECTOR_HEADER]: bad }) });
-      assert.deepEqual(sampleAgentLimit(h, { ipKey: () => "ip:w", internalSecret: SECRET, safeEqual }), { rule: SAMPLE_AGENT_LIMIT, accountId: "ip:w" }, `verified + ${JSON.stringify(bad)} → per IP`);
+      const h = new Headers({ [SAMPLE_AGENT_SECRET_HEADER]: SECRET, ...(bad === undefined ? {} : { [SAMPLE_AGENT_CONNECTOR_HEADER]: bad }) });
+      assert.deepEqual(sampleAgentLimit(h, { ipKey: () => "ip:w", sampleSecret: SECRET, safeEqual }), { rule: SAMPLE_AGENT_LIMIT, accountId: "ip:w" }, `verified + ${JSON.stringify(bad)} → per IP`);
     }
     // Same numbers, separate bucket.
     assert.notEqual(SAMPLE_AGENT_CONNECTOR_LIMIT.bucket, SAMPLE_AGENT_LIMIT.bucket);
@@ -268,6 +284,19 @@ async function main() {
   assert.ok(existsSync(route), "the route ships");
   assert.equal(existsSync(path.join(ROOT, "app/api/v1/demo-agent/route.ts")), false, "the old demo-agent route is gone");
   console.log(`ok: the route exists; VOX_SAMPLE_AGENT_LIVE = ${VOX_SAMPLE_AGENT_LIVE}`);
+
+  // ── 5. The route's secret source (#724) ─────────────────────────────────
+  // The route injects SAMPLE_AGENT_SECRET (presence) and nothing on the path
+  // names the INTERNAL_SECRET (absence; the sensor is the same regex, which
+  // matches the internal-secret test's source as its control).
+  const { readFileSync } = await import("node:fs");
+  const routeSrc = readFileSync(route, "utf8");
+  const handlerSrc = readFileSync(path.join(ROOT, "lib/sample-agent-handler.ts"), "utf8");
+  assert.match(routeSrc, /sampleSecret:\s*process\.env\.SAMPLE_AGENT_SECRET\b/, "the route injects SAMPLE_AGENT_SECRET");
+  const MASTER = /process\.env\.INTERNAL_SECRET|["']x-internal-secret["']/;
+  assert.match(readFileSync(path.join(ROOT, "lib/api/auth-guards.ts"), "utf8"), MASTER, "control: the sensor sees the master secret where it is read");
+  for (const [name, src] of [["route", routeSrc], ["handler", handlerSrc]] as const) assert.doesNotMatch(src, MASTER, `${name}: never the INTERNAL_SECRET`);
+  console.log("ok: the route reads SAMPLE_AGENT_SECRET only, never the INTERNAL_SECRET");
 }
 
 main().catch((e) => {
