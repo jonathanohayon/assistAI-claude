@@ -248,7 +248,7 @@ const PRIVACY: Record<Locale, (f: Facts) => VoxLegalText> = {
           },
           {
             lead: "Les appels",
-            text: " : le numéro de l'appelant, la date, la durée, la transcription de la conversation et son résumé, les temps de réponse mesurés. Nous ne gardons pas d'enregistrement audio des appels. Pour chaque appel, nous gardons sa transcription écrite, son résumé, le numéro de l'appelant, sa date et sa durée, tant que votre compte existe. Un récapitulatif peut vous être envoyé (WhatsApp, e-mail) et une ligne ajoutée à votre Google Sheet si vous l'avez connecté. Après un rendez-vous pris pendant l'appel, une confirmation peut être envoyée à l'appelant par WhatsApp.",
+            text: " : le numéro de l'appelant, la date, la durée, la transcription de la conversation et son résumé, les temps de réponse mesurés. Nous ne gardons pas d'enregistrement audio des appels. Ces données sont gardées tant que votre compte existe. Un récapitulatif peut vous être envoyé (WhatsApp, e-mail) et une ligne ajoutée à votre Google Sheet si vous l'avez connecté. Après un rendez-vous pris pendant l'appel, une confirmation peut être envoyée à l'appelant par WhatsApp.",
           },
           {
             lead: "L'usage",
@@ -277,7 +277,7 @@ const PRIVACY: Record<Locale, (f: Facts) => VoxLegalText> = {
       {
         heading: "Combien de temps",
         paragraphs: [
-          "Les données de votre compte et de vos appels sont conservées tant que votre compte existe ; il n'y a pas d'effacement automatique avant cela. Quand vous supprimez votre compte, vos agents, leurs numéros, vos appels, leurs transcriptions et leurs résumés sont supprimés. Deux traces subsistent : une empreinte irréversible de votre adresse e-mail (elle ne permet pas de la relire), afin qu'un essai gratuit ne soit accordé qu'une fois par adresse ; le registre technique des numéros de téléphone attribués puis rendus. Après la suppression du compte, des événements techniques subsistent ; ils peuvent encore contenir le numéro de la ligne, une empreinte du numéro de l'appelant et, pour un rendez-vous ou une commande, le nom saisi.",
+          "Les données de votre compte et de vos appels sont conservées tant que votre compte existe ; il n'y a pas d'effacement automatique avant cela. Quand vous supprimez votre compte, vos agents, leurs numéros, vos appels, leurs transcriptions et leurs résumés sont supprimés. Après la suppression du compte, subsistent : une empreinte de votre adresse e-mail, qui ne permet pas de la relire, afin qu'un essai gratuit ne soit accordé qu'une fois par adresse ; le registre technique des numéros de téléphone attribués puis rendus. Des événements techniques subsistent aussi ; ils peuvent encore contenir le numéro de la ligne, une empreinte du numéro de l'appelant et ses quatre derniers chiffres et, pour un rendez-vous ou une commande, le nom saisi.",
         ],
       },
       {
@@ -333,7 +333,7 @@ const PRIVACY: Record<Locale, (f: Facts) => VoxLegalText> = {
           },
           {
             lead: "Calls",
-            text: ": the caller's number, the date, the duration, the transcript of the conversation and its summary, the measured response times. We do not keep audio recordings of calls. For each call, we keep its written transcript, its summary, the caller's number, its date and its duration, for as long as your account exists. A recap may be sent to you (WhatsApp, e-mail) and a row added to your Google Sheet if you connected one. After an appointment booked during the call, a confirmation may be sent to the caller on WhatsApp.",
+            text: ": the caller's number, the date, the duration, the transcript of the conversation and its summary, the measured response times. We do not keep audio recordings of calls. This data is kept for as long as your account exists. A recap may be sent to you (WhatsApp, e-mail) and a row added to your Google Sheet if you connected one. After an appointment booked during the call, a confirmation may be sent to the caller on WhatsApp.",
           },
           {
             lead: "Usage",
@@ -362,7 +362,7 @@ const PRIVACY: Record<Locale, (f: Facts) => VoxLegalText> = {
       {
         heading: "How long",
         paragraphs: [
-          "Your account data and your call data are kept for as long as your account exists; there is no automatic deletion before then. When you delete your account, your agents, their numbers, your calls, their transcripts and their summaries are deleted. Two traces remain: an irreversible fingerprint of your e-mail address (it cannot be read back), so that a free trial is granted once per address; the technical register of the phone numbers assigned and then released. After the account is deleted, technical events remain; they may still contain the line's number, a fingerprint of the caller's number and, for an appointment or an order, the name entered.",
+          "Your account data and your call data are kept for as long as your account exists; there is no automatic deletion before then. When you delete your account, your agents, their numbers, your calls, their transcripts and their summaries are deleted. After the account is deleted, these remain: a fingerprint of your e-mail address, which cannot be read back, so that a free trial is granted once per address; the technical register of the phone numbers assigned and then released. Technical events also remain; they may still contain the line's number, a fingerprint of the caller's number and its last four digits and, for an appointment or an order, the name entered.",
         ],
       },
       {

@@ -365,9 +365,9 @@ console.log("  ✓ « Nous écrire »: the WhatsApp (else the e-mail where allow
 type Revised = { what: string; fr: string; en: string; oldFr: string; oldEn: string };
 const PRIVACY_REVISED: Revised[] = [
   {
-    what: "calls: what each call keeps",
-    fr: "Nous ne gardons pas d'enregistrement audio des appels. Pour chaque appel, nous gardons sa transcription écrite, son résumé, le numéro de l'appelant, sa date et sa durée, tant que votre compte existe. Un récapitulatif peut vous être envoyé (WhatsApp, e-mail) et une ligne ajoutée à votre Google Sheet si vous l'avez connecté. Après un rendez-vous pris pendant l'appel, une confirmation peut être envoyée à l'appelant par WhatsApp.",
-    en: "We do not keep audio recordings of calls. For each call, we keep its written transcript, its summary, the caller's number, its date and its duration, for as long as your account exists. A recap may be sent to you (WhatsApp, e-mail) and a row added to your Google Sheet if you connected one. After an appointment booked during the call, a confirmation may be sent to the caller on WhatsApp.",
+    what: "calls: no audio, kept until the account is deleted, the recap, the Sheet row, the confirmation",
+    fr: "Nous ne gardons pas d'enregistrement audio des appels. Ces données sont gardées tant que votre compte existe. Un récapitulatif peut vous être envoyé (WhatsApp, e-mail) et une ligne ajoutée à votre Google Sheet si vous l'avez connecté. Après un rendez-vous pris pendant l'appel, une confirmation peut être envoyée à l'appelant par WhatsApp.",
+    en: "We do not keep audio recordings of calls. This data is kept for as long as your account exists. A recap may be sent to you (WhatsApp, e-mail) and a row added to your Google Sheet if you connected one. After an appointment booked during the call, a confirmation may be sent to the caller on WhatsApp.",
     oldFr: "Nous ne conservons pas l'enregistrement audio des appels : seule la transcription est gardée.",
     oldEn: "We do not keep the audio recording of calls: only the transcript is kept.",
   },
@@ -407,9 +407,9 @@ const PRIVACY_REVISED: Revised[] = [
     oldEn: "Your own agent receives the caller's question at the address you gave us.",
   },
   {
-    what: "after deletion: two traces, then the events",
-    fr: "Deux traces subsistent : une empreinte irréversible de votre adresse e-mail (elle ne permet pas de la relire), afin qu'un essai gratuit ne soit accordé qu'une fois par adresse ; le registre technique des numéros de téléphone attribués puis rendus. Après la suppression du compte, des événements techniques subsistent ; ils peuvent encore contenir le numéro de la ligne, une empreinte du numéro de l'appelant et, pour un rendez-vous ou une commande, le nom saisi.",
-    en: "Two traces remain: an irreversible fingerprint of your e-mail address (it cannot be read back), so that a free trial is granted once per address; the technical register of the phone numbers assigned and then released. After the account is deleted, technical events remain; they may still contain the line's number, a fingerprint of the caller's number and, for an appointment or an order, the name entered.",
+    what: "after deletion: the two traces, then the events",
+    fr: "Après la suppression du compte, subsistent : une empreinte de votre adresse e-mail, qui ne permet pas de la relire, afin qu'un essai gratuit ne soit accordé qu'une fois par adresse ; le registre technique des numéros de téléphone attribués puis rendus. Des événements techniques subsistent aussi ; ils peuvent encore contenir le numéro de la ligne, une empreinte du numéro de l'appelant et ses quatre derniers chiffres et, pour un rendez-vous ou une commande, le nom saisi.",
+    en: "After the account is deleted, these remain: a fingerprint of your e-mail address, which cannot be read back, so that a free trial is granted once per address; the technical register of the phone numbers assigned and then released. Technical events also remain; they may still contain the line's number, a fingerprint of the caller's number and its last four digits and, for an appointment or an order, the name entered.",
     oldFr: "Trois traces subsistent, sans lien avec votre identité : une empreinte irréversible de votre adresse e-mail (elle ne permet pas de la relire), afin qu'un essai gratuit ne soit accordé qu'une fois par adresse ; le registre technique des numéros de téléphone attribués puis rendus ; des événements techniques détachés de votre compte.",
     oldEn: "Three traces remain, with no link to your identity: an irreversible fingerprint of your e-mail address (it cannot be read back), so that a free trial is granted only once per address; the technical register of the phone numbers assigned and then released; technical events detached from your account.",
   },
@@ -420,6 +420,14 @@ const PRIVACY_REVISED: Revised[] = [
     oldFr: "Les mots de passe ne sont jamais stockés en clair : ils sont hachés.",
     oldEn: "Passwords are never stored in plain text: they are hashed.",
   },
+];
+// The wordings this replaced on 15/12 before VP's edits (the double list in the calls item, the counted
+// traces, « irréversible »): each put back → caught too.
+const PRIVACY_SUPERSEDED: { what: string; locale: VoxLocale; now: string; then: string }[] = [
+  { what: PRIVACY_REVISED[0].what, locale: "fr", now: "Ces données sont gardées tant que votre compte existe.", then: "Pour chaque appel, nous gardons sa transcription écrite, son résumé, le numéro de l'appelant, sa date et sa durée, tant que votre compte existe." },
+  { what: PRIVACY_REVISED[0].what, locale: "en", now: "This data is kept for as long as your account exists.", then: "For each call, we keep its written transcript, its summary, the caller's number, its date and its duration, for as long as your account exists." },
+  { what: PRIVACY_REVISED[6].what, locale: "fr", now: PRIVACY_REVISED[6].fr, then: "Deux traces subsistent : une empreinte irréversible de votre adresse e-mail (elle ne permet pas de la relire), afin qu'un essai gratuit ne soit accordé qu'une fois par adresse ; le registre technique des numéros de téléphone attribués puis rendus. Après la suppression du compte, des événements techniques subsistent ; ils peuvent encore contenir le numéro de la ligne, une empreinte du numéro de l'appelant et, pour un rendez-vous ou une commande, le nom saisi." },
+  { what: PRIVACY_REVISED[6].what, locale: "en", now: PRIVACY_REVISED[6].en, then: "Two traces remain: an irreversible fingerprint of your e-mail address (it cannot be read back), so that a free trial is granted once per address; the technical register of the phone numbers assigned and then released. After the account is deleted, technical events remain; they may still contain the line's number, a fingerprint of the caller's number and, for an appointment or an order, the name entered." },
 ];
 const PRIVACY_RETENTION = { fr: PRIVACY_REVISED[0].fr, en: PRIVACY_REVISED[0].en };
 // Claims the page may not make (false today, or absolute): FR phrases, EN phrases; EN "only" is
@@ -450,6 +458,10 @@ const privacyProblems = (fr: string, en: string): string[] => {
   for (const r of PRIVACY_REVISED) {
     assert.ok(privacyProblems(fr.replace(r.fr, r.oldFr), en).includes(`fr: ${r.what}: missing`), `fr mutant caught: ${r.what}`);
     assert.ok(privacyProblems(fr, en.replace(r.en, r.oldEn)).includes(`en: ${r.what}: missing`), `en mutant caught: ${r.what}`);
+  }
+  for (const m of PRIVACY_SUPERSEDED) {
+    const got = m.locale === "fr" ? privacyProblems(fr.replace(m.now, m.then), en) : privacyProblems(fr, en.replace(m.now, m.then));
+    assert.ok(got.includes(`${m.locale}: ${m.what}: missing`), `${m.locale} superseded wording caught: ${m.then.slice(0, 40)}`);
   }
   // The old retention sentence back is ALSO caught as a claim, in both locales.
   const r0 = PRIVACY_REVISED[0];
