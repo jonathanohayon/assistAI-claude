@@ -131,8 +131,10 @@ const read = (file: string) => {
 
 // Sensor presence: the scan sees today's modals, in every spelling.
 const claimed = TREE.filter((f) => modalClaims(f.src) > 0).map((f) => f.file);
-assert.ok(claimed.length >= 12, `the scan must see today's modal dialogs (saw ${claimed.length}: ${claimed.join(", ")})`);
-assert.ok(claimed.includes("app/[locale]/dashboard/campaigns/campaigns-workspace.tsx"), "the conditional `aria-modal={isPage ? undefined : \"true\"}` is seen");
+assert.ok(claimed.length >= 11, `the scan must see today's modal dialogs (saw ${claimed.length}: ${claimed.join(", ")})`);
+assert.equal(modalClaims(`<div role="dialog" aria-modal={isPage ? undefined : "true"} />`), 1, "a conditional `aria-modal={isPage ? undefined : \"true\"}` is seen");
+// b3: the campaigns workspace's dead "modal" variant is deleted: the page variant is no modal at all.
+assert.equal(modalClaims(read("app/[locale]/dashboard/campaigns/campaigns-workspace.tsx")), 0, "the campaigns workspace claims no modal (its dead « modal » variant is gone)");
 assert.ok(!claimed.includes("components/marketing/Nav.tsx"), "`aria-modal=\"false\"` is not a modal claim");
 const native = TREE.filter((f) => rendersNativeDialog(f.src)).map((f) => f.file);
 assert.ok(native.includes("components/vox/Dialog.tsx"), "the vox native <dialog> is seen");
@@ -148,7 +150,6 @@ export const MIGRATED = [
   "app/[locale]/dashboard/website-scan-wizard.tsx",
   "components/dashboard/DashboardSidebar.tsx",
   "app/[locale]/dashboard/campaigns/campaign-analytics.tsx",
-  "app/[locale]/dashboard/campaigns/campaigns-workspace.tsx",
   "app/[locale]/dashboard/campaigns/upsell-modal.tsx",
   "app/[locale]/dashboard/config/centres-section.tsx",
   "app/[locale]/dashboard/config/service-edit-modal.tsx",

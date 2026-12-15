@@ -63,7 +63,6 @@ export function OutboundHome({
     return (
       <CampaignsWorkspace
         open
-        variant="page"
         asUserId={asUserId}
         captureOn={captureOn}
         isAdmin={isAdmin}

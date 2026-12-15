@@ -48,12 +48,6 @@ const VIEWS: View[] = [
     focusRef: /ref=\{closeRef\}\s+type="button"\s+onClick=\{onClose\}\s+aria-label=\{t\("close"\)\}/,
   },
   {
-    file: "app/[locale]/dashboard/campaigns/campaigns-workspace.tsx",
-    call: 'useModalDialog(open && mounted && variant !== "page", dialogRef, onClose, closeRef);',
-    dialogRef: "ref={dialogRef}",
-    focusRef: /ref=\{closeRef\}\s+onClick=\{onClose\}/,
-  },
-  {
     file: "app/[locale]/dashboard/campaigns/upsell-modal.tsx",
     call: "useModalDialog(open, dialogRef, onClose, closeRef);",
     dialogRef: "ref={dialogRef}",
@@ -116,7 +110,7 @@ for (const v of VIEWS) {
   assert.match(src, dlg, `${name}: the dialog element carries ${v.dialogRef}`);
   // Focus on open goes to the view's chosen control, and the dialog can hold focus itself (tabIndex -1).
   assert.match(src, v.focusRef, `${name}: the initial-focus control carries its ref`);
-  assert.match(src, /role="(alert)?dialog"[\s\S]{0,200}tabIndex=\{(-1|isPage \? undefined : -1)\}/, `${name}: the dialog takes tabIndex -1 (the hook's fallback focus)`);
+  assert.match(src, /role="(alert)?dialog"[\s\S]{0,200}tabIndex=\{-1\}/, `${name}: the dialog takes tabIndex -1 (the hook's fallback focus)`);
   assert.deepEqual(ownModalCode(src), [], `${name}: no own modal keyboard / focus code left beside the hook`);
   console.log(`ok: ${name}: ${v.call} — dialog ${v.dialogRef}, no own Escape / Tab / focus code`);
 }
@@ -132,6 +126,28 @@ for (const f of ["app/admin/users/[userId]/CompanySheetResetControl.tsx", "app/a
 // The connector card menu's Delete focuses « … » first: the dialog's trigger, where focus returns on close.
 assert.match(read("components/connectors/ConnectorsList.tsx"), /close\(true\);\s+onDelete\(\);/, "the card menu's Delete puts focus on « … » before the dialog opens");
 console.log("ok: kept behaviour: first-field select, admin Escape waits while busy, connector dialog trigger = « … »");
+
+// The campaigns workspace's « modal » variant had no caller: deleted (b3), not hooked. The page
+// variant is what is left: inline, no portal, no backdrop, no aria-modal, no variant prop; and no
+// caller passes one.
+{
+  const ws = blankComments(read("app/[locale]/dashboard/campaigns/campaigns-workspace.tsx"));
+  for (const [what, re] of [
+    ["a variant prop", /\bvariant\b/],
+    ["isPage", /\bisPage\b/],
+    ["a portal", /createPortal/],
+    ["aria-modal", /aria-modal/],
+    ["the hook", /useModalDialog/],
+    ["the modal's backdrop", /backdrop-blur/],
+  ] as const) assert.doesNotMatch(ws, re, `campaigns-workspace: no ${what} left`);
+  assert.match(ws, /<div className="mx-auto w-full max-w-5xl px-4 pb-12 pt-5 sm:px-6">\s*\{dialog\}\s*\{analytics\}\s*<\/div>/, "campaigns-workspace: the page variant's inline render");
+  for (const f of ["app/[locale]/dashboard/campaigns/outbound-home.tsx", "components/preview/SalesPreview.tsx"]) {
+    const src = read(f);
+    assert.match(src, /<CampaignsWorkspace\b/, `presence: ${path.basename(f)} renders the workspace`);
+    assert.doesNotMatch(src, /<CampaignsWorkspace\b[^>]*\bvariant=/, `${path.basename(f)}: passes no variant`);
+  }
+  console.log("ok: campaigns-workspace: the dead « modal » variant is gone (no variant / portal / aria-modal / hook / backdrop); its two callers pass no variant");
+}
 
 // ── Sensor presence + mutants ────────────────────────────────────────────────
 // Presence: the sensor sees each kind of own modal code, in the pre-b3 shapes.

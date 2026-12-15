@@ -285,9 +285,10 @@ export const ACCOUNTS = {
   // A vox account whose trial number is already used (seed: one released
   // claim row): suite 93's --numbers-dry pass captures its BLOCKED step 3.
   "vox-number-refused": [32],
-  // Suite 94 (modal-trap): the dashboard's mobile menu (every run, read-only)
-  // and the billing payment dialog, signed in on the --plan-checkout-base-url
-  // app only (its create-payment POST routed in-page).
+  // Suite 94 (modal-trap): the page the admin views every run (the mobile
+  // menu, the Business tile's dialogs, the admin confirmations; read-only,
+  // nothing saved) and the billing payment dialog, signed in on the
+  // --plan-checkout-base-url app only (its create-payment POST routed in-page).
   "modal-trap": [33],
 } as const;
 

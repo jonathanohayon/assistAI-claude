@@ -9,12 +9,11 @@
  * Monitor live + analytics animées sont branchés dans les phases suivantes.
  */
 
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import { useTranslations } from "next-intl";
 
 import { useDataFetch, useIsPreview } from "@/components/preview/preview-context";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 
 import {
   DEFAULT_CALL_WINDOW,
@@ -53,7 +52,6 @@ import {
 import { presetOnAgentPick, presetRefusal } from "@/components/bricks/mission/mission-ui";
 import type { ToolsResponse } from "@/components/bricks/tools/tools-ui";
 import type { EffectiveCapabilities } from "@/lib/tools/contract";
-import { useModalDialog } from "@/lib/use-modal-dialog";
 
 type View = "list" | "editor";
 type EditorTab = "setup" | "contacts" | "launch";
@@ -85,7 +83,6 @@ export function CampaignsWorkspace({
   open,
   onClose,
   asUserId,
-  variant = "modal",
   isAdmin = false,
   captureOn = false,
 }: {
@@ -96,10 +93,6 @@ export function CampaignsWorkspace({
   isAdmin?: boolean;
   /** The server's CAMPAIGN_CAPTURE switch as one boolean (server page); off when absent. */
   captureOn?: boolean;
-  // "modal" = overlay portal (ouvert depuis une tuile). "page" = rendu inline
-  // dans le flux du layout dashboard (onglet « Appels sortants »), sans
-  // backdrop ni fixed inset, pour laisser la nav visible au-dessus.
-  variant?: "modal" | "page";
 }) {
   const t = useTranslations("DashboardCampaigns");
   // Preview (F2): the sample source instead of the network.
@@ -151,20 +144,10 @@ export function CampaignsWorkspace({
   // Campagne dont on affiche les analytics (modal).
   const [analyticsFor, setAnalyticsFor] = useState<Pick<CampaignListItem, "id" | "name" | "extractionSchema"> | null>(null);
 
-  // Portal monté côté client → modal rendu dans <body>, donc `fixed` = viewport
-  // garanti (immunisé contre un ancêtre transformé qui le confinerait et le
-  // couperait en haut).
+  // Rendered once mounted on the client (as before the "modal" variant was removed, b3).
   const [mounted, setMounted] = useState(false);
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setMounted(true), []);
-
-  // The "modal" variant is a modal dialog through lib/use-modal-dialog.ts: focus on its close button,
-  // every Tab trapped, Escape closes, focus back on its opener, the page behind inert. The "page"
-  // variant (inline in the layout, no aria-modal) is not a dialog: no trap. The analytics dialog
-  // opened from here stacks over either (campaign-analytics.tsx).
-  const dialogRef = useRef<HTMLDivElement | null>(null);
-  const closeRef = useRef<HTMLButtonElement | null>(null);
-  useModalDialog(open && mounted && variant !== "page", dialogRef, onClose, closeRef);
 
   const qs = asUserId ? `?asUserId=${encodeURIComponent(asUserId)}` : "";
 
@@ -445,22 +428,13 @@ export function CampaignsWorkspace({
         : "stepLaunch",
   );
 
-  const isPage = variant === "page";
-
   const dialog = (
         <motion.div
-          ref={dialogRef}
           role="dialog"
-          aria-modal={isPage ? undefined : "true"}
-          tabIndex={isPage ? undefined : -1}
           initial={{ opacity: 0, y: 24, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ type: "spring", stiffness: 300, damping: 30 }}
-          className={
-            isPage
-              ? "relative z-10 flex min-h-[78vh] w-full flex-col overflow-hidden rounded-3xl bg-[#f8fafc] shadow-xl ring-1 ring-black/5"
-              : "relative z-10 flex h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-t-3xl bg-[#f8fafc] shadow-2xl sm:h-[88vh] sm:rounded-3xl"
-          }
+          className="relative z-10 flex min-h-[78vh] w-full flex-col overflow-hidden rounded-3xl bg-[#f8fafc] shadow-xl ring-1 ring-black/5"
         >
           {/* Header dégradé chaud */}
           <div className="relative shrink-0 overflow-hidden bg-gradient-to-br from-[#c2410c] via-[#dc2626] to-[#db2777] px-6 py-4 text-white">
@@ -540,7 +514,6 @@ export function CampaignsWorkspace({
               )}
               {!preview && (
               <button
-                ref={closeRef}
                 onClick={onClose}
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white/80 transition hover:bg-white/15 hover:text-white"
                 aria-label={t("close")}
@@ -814,31 +787,13 @@ export function CampaignsWorkspace({
     />
   );
 
-  // Mode page : rendu inline dans le flux du layout (sous la nav), pas de
-  // portal ni backdrop. Le X (onClose) ramène vers /dashboard côté page.
-  if (isPage) {
-    return (
-      <div className="mx-auto w-full max-w-5xl px-4 pb-12 pt-5 sm:px-6">
-        {dialog}
-        {analytics}
-      </div>
-    );
-  }
-
-  return createPortal(
-    <AnimatePresence>
-      <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-4">
-        <motion.div
-          className="absolute inset-0 bg-[#0f172a]/55 backdrop-blur-sm"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={onClose}
-        />
-        {dialog}
-      </div>
+  // Rendered inline in the dashboard layout's flow (under the nav): no portal, no backdrop, not a
+  // modal (no aria-modal). The X (onClose) goes back to the hub page. The analytics dialog opened from
+  // here is a modal of its own (campaign-analytics.tsx, useModalDialog).
+  return (
+    <div className="mx-auto w-full max-w-5xl px-4 pb-12 pt-5 sm:px-6">
+      {dialog}
       {analytics}
-    </AnimatePresence>,
-    document.body,
+    </div>
   );
 }
