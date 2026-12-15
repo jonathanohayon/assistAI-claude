@@ -14,7 +14,9 @@
 //     ?tile=tools (CapabilityRow, per plan), ?tile=notifs (NotifChannelCard,
 //     the J-1 reminder, the owner digest, the owner e-mail card when loaded);
 //   - ?tile=business, « Remplir à la main » + « Ajouter un établissement »:
-//     the centre drawer's 7 day switches (centres-section);
+//     the centre drawer's 7 day switches (centres-section); at 390 (fr, he)
+//     also its 14 time inputs: each value + the clock icon + 24 px fits its
+//     content box (VP 15/12, hoursFit: « 09:0 » was cut);
 //   - settings (DeveloperModeSwitch); clients (crm AgentToggle, when loaded).
 // NOT reachable here (said, not skipped silently): the wow demo
 // (dashboard-preview: admin only), agent-editor (campaign agents: premium /
@@ -42,7 +44,8 @@
 // no focus sign (the definition removed, outline-none) → RED, nothing seen;
 // the switch as shipped → PASS with the teal ring + the white band in its
 // computed style (the AFTER number); the centre drawer without its
-// scroll-padding → its last day's switch under the footer. Then every
+// scroll-padding → its last day's switch under the footer; the drawer's time
+// inputs with a planted 60 px width → their text cut (hoursFit). Then every
 // failure is COLLECTED (and captured with --captures) and the suite fails
 // once at the end, listing them.
 import {
@@ -341,6 +344,59 @@ async function drawerPresence(page: Page, l: Locale, w: Width): Promise<void> {
   await reset();
 }
 
+// ── The centre drawer's times fit at 390 (VP 15/12: « 09:0 », the last digit under the clock icon) ──
+// Every visible time input of the drawer: its value's text, in its own computed
+// font (canvas measureText, suite 93's selectFit way), + the native clock icon
+// + HOURS_FIT_HEADROOM must fit its content box (clientWidth - padding). The
+// fix (centres-section.tsx): min-w-[6.5rem] and, below sm, the two times on
+// their own row. Presence (the presence combo, fail fast): a planted
+// `width: 60px !important` on the time inputs → RED.
+/** Chromium's clock icon and its gap before the text (the old 55 px box showed 4 of « 09:00 »'s 5 glyphs: ~26 px). */
+const HOURS_PICKER_ALLOWANCE = 28;
+/** Spare room for font differences (Linux fonts measure wider than macOS). */
+const HOURS_FIT_HEADROOM = 24;
+const DRAWER_TIMES = '[role="dialog"][aria-modal="true"] input[type="time"]';
+
+type TimeFit = { label: string; value: string; textW: number; roomW: number; fits: boolean };
+async function timeFits(page: Page): Promise<TimeFit[]> {
+  return page.evaluate(({ sel, icon, head }) => {
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    return [...document.querySelectorAll<HTMLInputElement>(sel)]
+      .filter((i) => i.getBoundingClientRect().width > 0)
+      .map((i) => {
+        const cs = getComputedStyle(i);
+        ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        const textW = Math.ceil(ctx.measureText(i.value).width);
+        const roomW = i.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        return { label: i.getAttribute("aria-label") ?? "", value: i.value, textW, roomW, fits: textW + icon + head <= roomW };
+      });
+  }, { sel: DRAWER_TIMES, icon: HOURS_PICKER_ALLOWANCE, head: HOURS_FIT_HEADROOM });
+}
+
+async function hoursFit(page: Page, l: Locale, w: Width, probe: boolean, failures: string[]): Promise<void> {
+  const fits = await timeFits(page);
+  if (fits.length < 14) await fail(page, failures, `${l} ${w} centre drawer: ${fits.length} visible time input(s), want 14 (7 days × 2)`);
+  for (const f of fits.filter((x) => !x.fits)) {
+    await fail(page, failures, `${l} ${w} centre drawer « ${f.label} »: « ${f.value} » does not fit (${f.textW} + ${HOURS_PICKER_ALLOWANCE} icon + ${HOURS_FIT_HEADROOM} px in ${f.roomW} px)`);
+  }
+  const tight = fits.reduce((m, f) => (f.roomW - f.textW < m.roomW - m.textW ? f : m), fits[0]);
+  if (tight && fits.every((f) => f.fits)) ok(`${l} ${w} centre drawer: ${fits.length} time inputs, each value fits with the icon + ${HOURS_FIT_HEADROOM} px to spare (tightest: « ${tight.value} » ${tight.textW} + ${HOURS_PICKER_ALLOWANCE} + ${HOURS_FIT_HEADROOM} px in ${tight.roomW} px)`);
+  if (!probe) return;
+  // The plant: 60 px wide (min-width and flex released too, or the fix's min-w / flex-1 would win over `width`).
+  await page.evaluate((css) => {
+    const st = document.createElement("style");
+    st.id = "planted-time-w";
+    st.textContent = css;
+    document.head.append(st);
+  }, `${DRAWER_TIMES}{width:60px !important;min-width:0 !important;flex:none !important}`);
+  const cut = await timeFits(page);
+  await page.evaluate(() => document.getElementById("planted-time-w")?.remove());
+  assert.ok(cut.length > 0 && cut.every((f) => !f.fits), `${l} ${w}: presence: a planted 60 px width on the time inputs must fail the fit check (${cut.filter((f) => f.fits).length}/${cut.length} still fit)`);
+  ok(`${l} ${w}: presence: a planted 60 px width → every time input cut → RED (« ${cut[0].value} » ${cut[0].textW} px in ${cut[0].roomW} px)`);
+  const back = await timeFits(page);
+  assert.ok(back.every((f) => f.fits), `${l} ${w}: the planted width removed, the times fit again`);
+}
+
 /** The VP's 390 captures: the notifs tile's first switch focused by Tab, before (the old cyan ring) / after. */
 async function vpCaptures(page: Page, l: Locale): Promise<void> {
   if (!process.env.BROWSER_CAPTURES_DIR) return;
@@ -444,6 +500,7 @@ void runSuite(async () => {
         await pageReady(page, `${l} ${w} ${where.name}`);
       }
       if (where.open) await where.open(page, L);
+      if (where.scope && w === 390) await hoursFit(page, l, w, probe, failures);
       if (where.scope && probe) await drawerPresence(page, l, w);
       let n = 0;
       for await (const sw of tabToSwitches(page, { fromHere: !!where.scope, scope: where.scope })) {
