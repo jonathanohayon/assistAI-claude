@@ -1823,9 +1823,11 @@ void runSuite(async () => {
     }, ROLE);
     const ROUNDS = 50;
     const escapeRound = async (round: number): Promise<string | null> => {
-      // The role note by hover: the pointer leaves, then rests on the role « i » (it stays there).
-      await page.mouse.move(2, 2);
-      await page.mouse.move(roleCenter.x, roleCenter.y);
+      // The role note by hover: the pointer leaves, then rests on the role « i » (it stays there). Two steps
+      // each: a REAL move off and onto the « i » even if the engine coalesces one event under load
+      // (InfoTip opens on a move away from the previous pointermove, info-tip-pointer.ts).
+      await page.mouse.move(2, 2, { steps: 2 });
+      await page.mouse.move(roleCenter.x, roleCenter.y, { steps: 2 });
       const pre = await page.evaluate(
         async ({ addr, role }) => {
           const a = document.querySelector<HTMLElement>(addr)!;

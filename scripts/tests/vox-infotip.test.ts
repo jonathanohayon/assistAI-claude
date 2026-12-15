@@ -456,6 +456,7 @@ async function main() {
           hovering = true;
           state = infoTipNext(state, "hover-in");
         },
+        escape: () => (state = infoTipNext(state, "escape")),
         get open() {
           return state.open;
         },
@@ -463,6 +464,23 @@ async function main() {
     };
     /** Every case of the rule; returns the first broken expectation (null = all hold). */
     const broken = (real: Real): string | null => {
+      // (f) Suite 93's Escape rounds, 50 times: off to (2, 2), onto the « i »'s center (one step each), Escape.
+      // Each hover is a move away from the previous one, so every round re-opens (also after WebKit's
+      // same-spot move when the Escape changes the layout under the resting pointer).
+      {
+        const w = world(real);
+        const center = { x: 140, y: 420 };
+        for (let round = 1; round <= 50; round++) {
+          w.leave();
+          w.move({ x: 2, y: 2 }, false);
+          w.enter(center);
+          w.move(center, true);
+          if (!w.open) return `Escape round ${round}: off then onto the « i » re-opens the role note`;
+          w.escape();
+          w.move(center, true);
+          if (w.open) return `Escape round ${round}: a same-spot move after the Escape opens nothing`;
+        }
+      }
       const above = { x: 120, y: 200 };
       // (a) The page scrolls the tip under a resting pointer: pointerenter, then WebKit's move at the same spot.
       {
@@ -517,7 +535,7 @@ async function main() {
     const always: Real = () => true;
     const entrySpot: Real = (_log, at, enteredAt) => !enteredAt || enteredAt.x !== at.x || enteredAt.y !== at.y;
     assert.match(broken(always) ?? "", /the page scrolled/, "mutant: an always-true rule opens when the page scrolls under the pointer (RED)");
-    assert.match(broken(entrySpot) ?? "", /first move into the tip/, "mutant: the reverted entry-spot rule never opens a one-step hover (RED)");
+    assert.match(broken(entrySpot) ?? "", /off then onto the « i » re-opens|first move into the tip/, "mutant: the reverted entry-spot rule never opens a one-step hover (RED)");
     // The component runs this rule on its own log, fed by pointermove only (pointerover would sit at the new spot).
     const src = readFileSync(path.join(ROOT, "components/vox/InfoTip.tsx"), "utf8");
     assert.match(src, /if \(!infoTipRealMove\(pointerLog, \{ x: e\.clientX, y: e\.clientY \}\)\) return;/, "onPointerMove asks infoTipRealMove");
