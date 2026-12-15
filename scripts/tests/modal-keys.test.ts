@@ -46,6 +46,7 @@ assert.match(MODAL_FOCUSABLE, /button:not\(\[disabled\]\)/);
 assert.match(MODAL_FOCUSABLE, /input:not\(\[disabled\]\):not\(\[type="hidden"\]\)/);
 assert.match(MODAL_FOCUSABLE, /\[tabindex\]:not\(\[tabindex="-1"\]\)/, "the dialog's own tabIndex={-1} is not a Tab stop");
 assert.doesNotMatch(MODAL_FIRST_FIELD, /button/, "the first FIELD on open, never the X");
+assert.match(MODAL_FOCUSABLE, /(^|, )iframe(,|$)/, "an iframe (the billing payment form) is a Tab stop, else the trap would lock the keyboard out of it");
 
 // ── The hook applies the action to the DOM ───────────────────────────────────
 const hook = read("lib/use-modal-dialog.ts");

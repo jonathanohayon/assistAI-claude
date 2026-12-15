@@ -3,7 +3,7 @@
 import { motion } from "motion/react";
 import { useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import {
   type Billing,
@@ -17,6 +17,7 @@ import {
   type PlanPricingMap,
 } from "@/lib/plan-pricing";
 import { type Plan, type PlanKey, formatEuro } from "@/lib/plans";
+import { useModalDialog } from "@/lib/use-modal-dialog";
 import { classifyChange } from "@/lib/subscription";
 
 import { closedCheckoutView, renewTarget, renewalView, type RenewalView } from "./renewal-view";
@@ -872,23 +873,28 @@ function PaymentModal({
 }) {
   const t = useTranslations("DashboardBilling");
 
+  // A modal dialog (lib/use-modal-dialog.ts), mounted only while open: focus
+  // moves to the X on open, Escape closes through the X's `onClose`, Tab
+  // stays inside, the page behind is inert, focus returns to the plan button.
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const closeRef = useRef<HTMLButtonElement | null>(null);
+  const titleId = useId();
+  useModalDialog(true, dialogRef, onClose, closeRef);
+
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
-      document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
     };
-  }, [onClose]);
+  }, []);
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
+      aria-labelledby={titleId}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
       onClick={onClose}
     >
@@ -898,7 +904,7 @@ function PaymentModal({
       >
         <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border)] px-5 py-4">
           <div>
-            <h3 className="font-display text-lg text-[var(--color-foreground)]">
+            <h3 id={titleId} className="font-display text-lg text-[var(--color-foreground)]">
               {planName}
             </h3>
             <p className="mt-0.5 text-sm font-semibold text-[var(--color-primary)]">
@@ -906,6 +912,7 @@ function PaymentModal({
             </p>
           </div>
           <button
+            ref={closeRef}
             type="button"
             onClick={onClose}
             aria-label={t("close")}

@@ -9,13 +9,19 @@
 //   - Tab / Shift+Tab are trapped inside (lib/modal-keys.ts), and focus that
 //     leaves anyway (a click outside that focuses something) is brought back;
 //   - on close, focus RETURNS to the element that had it before the dialog
-//     opened (its trigger), unless something else already took it.
-// The trigger is remembered from `focusin` while the dialog is closed, not
-// read on open: by the time an effect runs, an autoFocus field inside the
-// dialog has already taken focus. Events from inside an [aria-modal="true"]
-// element are never taken for a trigger.
+//     opened (its trigger), unless something else already took it;
+//   - while open, the page BEHIND is inert (lib/modal-inert.ts): out of Tab's
+//     and a screen reader's reach; restored exactly on close.
+// The trigger is remembered from `focusin` (and a pointer's press: Safari
+// does not focus a clicked button) on the whole document, by ONE listener set
+// installed when this module loads in the browser, not read on open: by the
+// time an effect runs, an autoFocus field inside the dialog has already taken
+// focus, and a dialog that is MOUNTED on open (the billing payment dialog)
+// was not listening when its trigger was pressed. Events from inside an
+// [aria-modal="true"] element are never taken for a trigger.
 import { useEffect, useRef, type RefObject } from "react";
 
+import { inertOutside, modalLayer } from "./modal-inert";
 import { MODAL_FIRST_FIELD, MODAL_FOCUSABLE, modalKeyAction } from "./modal-keys";
 
 function focusables(dialog: HTMLElement): HTMLElement[] {
@@ -27,39 +33,54 @@ function focusInto(dialog: HTMLElement) {
   (field ?? dialog).focus();
 }
 
-export function useModalDialog(open: boolean, dialogRef: RefObject<HTMLElement | null>, onClose: () => void): void {
-  const trigger = useRef<HTMLElement | null>(null);
+// The last element focused (or the control pressed) outside any modal: the
+// next dialog's trigger. Module-wide, installed once in the browser.
+let lastOutside: HTMLElement | null = null;
+function trackTriggers() {
+  if (typeof document === "undefined") return;
+  const remember = (el: EventTarget | null) => {
+    if (el instanceof HTMLElement && !el.closest('[aria-modal="true"]')) lastOutside = el;
+  };
+  document.addEventListener("focusin", (e) => remember(e.target));
+  // Safari does not focus a button or a link on click, so its opener never fires focusin and focus
+  // came back to the previous field instead (proven on WebKit 15/12): the pressed control counts.
+  document.addEventListener(
+    "pointerdown",
+    (e) => remember(e.target instanceof Element ? e.target.closest<HTMLElement>('button, a[href], [role="button"]') : null),
+    true,
+  );
+}
+trackTriggers();
+
+/**
+ * @param initialFocusRef where focus goes on open when no field inside already
+ *   has it (e.g. the only button of a notice); default: the first field, else
+ *   the dialog itself.
+ */
+export function useModalDialog(
+  open: boolean,
+  dialogRef: RefObject<HTMLElement | null>,
+  onClose: () => void,
+  initialFocusRef?: RefObject<HTMLElement | null>,
+): void {
   const onCloseRef = useRef(onClose);
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
 
-  // While closed: remember the last element focused outside any modal, AND the control a pointer
-  // pressed: Safari does not focus a button or a link on click, so its opener never fires focusin
-  // and focus came back to the previous field instead (proven on WebKit 15/12).
-  useEffect(() => {
-    if (open) return;
-    const remember = (el: EventTarget | null) => {
-      if (el instanceof HTMLElement && !el.closest('[aria-modal="true"]')) trigger.current = el;
-    };
-    const onFocusIn = (e: FocusEvent) => remember(e.target);
-    const onPointerDown = (e: PointerEvent) => {
-      const control = e.target instanceof Element ? e.target.closest<HTMLElement>('button, a[href], [role="button"]') : null;
-      if (control) remember(control);
-    };
-    document.addEventListener("focusin", onFocusIn);
-    document.addEventListener("pointerdown", onPointerDown, true);
-    return () => {
-      document.removeEventListener("focusin", onFocusIn);
-      document.removeEventListener("pointerdown", onPointerDown, true);
-    };
-  }, [open]);
-
   useEffect(() => {
     if (!open) return;
-    const returnTo = trigger.current;
+    const returnTo = lastOutside;
     const dialog = dialogRef.current;
-    if (dialog && !dialog.contains(document.activeElement)) focusInto(dialog);
+    if (dialog && !dialog.contains(document.activeElement)) {
+      const first = initialFocusRef?.current;
+      if (first && dialog.contains(first)) first.focus();
+      else focusInto(dialog);
+    }
+    // The page behind leaves Tab's and the accessibility tree's reach.
+    const restoreBackground = dialog
+      ? inertOutside(modalLayer(dialog, (n) => getComputedStyle(n).position === "fixed", document.body), document.body)
+      : () => {};
 
     const onKeyDown = (e: KeyboardEvent) => {
       const d = dialogRef.current;
@@ -82,6 +103,9 @@ export function useModalDialog(open: boolean, dialogRef: RefObject<HTMLElement |
     return () => {
       document.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("focusin", onFocusIn);
+      // The background is live again BEFORE focus goes back into it (an inert
+      // element cannot take focus).
+      restoreBackground();
       // Back to the trigger, unless focus already went somewhere else (a
       // panel the close opened): it is on <body> (the focused control was
       // removed with the dialog) or still inside the dialog.
@@ -89,5 +113,5 @@ export function useModalDialog(open: boolean, dialogRef: RefObject<HTMLElement |
       const lost = !active || active === document.body || (dialog?.contains(active) ?? false);
       if (lost && returnTo?.isConnected) returnTo.focus();
     };
-  }, [open, dialogRef]);
+  }, [open, dialogRef, initialFocusRef]);
 }
