@@ -280,7 +280,24 @@ async function main() {
     const hoverOutCloses: typeof infoTipNext = (s, e) => (e === "hover-out" ? { ...s, hovered: false, open: false } : infoTipNext(s, e));
     assert.ok(!focusHolds(hoverOutCloses), "mutant: a hover-out that closes a focus-opened note fails");
   }
-  console.log("  ✓ hover-out: leaving the « i » + note closes, re-entry keeps it, a focus-opened note stays open; always-close mutant RED");
+  // A hover-out / focus-out never OPENS (suite 93 WebKit round 19, 15/12): Escape closes a focus-held note
+  // (focused stays true); the note hiding from under the resting pointer fires pointerleave, whose
+  // hover-out timer lands after the close. It must not re-open the note.
+  {
+    const run = (events: InfoTipEvent[], next = infoTipNext) => events.reduce(next, INFO_TIP_CLOSED);
+    const neverReopens = (next: typeof infoTipNext) =>
+      !run(["focus-in", "escape", "hover-out"], next).open &&
+      !run(["focus-in", "hover-in", "escape", "hover-out"], next).open &&
+      !run(["hover-in", "focus-in", "outside", "hover-out"], next).open &&
+      !run(["hover-in", "focus-in", "escape", "focus-out"], next).open;
+    assert.ok(neverReopens(infoTipNext), "Escape / outside then a late hover-out or focus-out: the note stays closed");
+    assert.ok(run(["focus-in", "escape", "focus-out", "focus-in"]).open, "a real Tab back onto the « i » after it still opens");
+    // Mutant: the pre-fix rule (open = pinned || focused on hover-out, pinned || hovered on focus-out) is RED.
+    const preFix: typeof infoTipNext = (s, e) =>
+      e === "hover-out" ? { ...s, hovered: false, open: s.pinned || s.focused, via: s.via } : e === "focus-out" ? { ...s, focused: false, open: s.pinned || s.hovered, via: s.via } : infoTipNext(s, e);
+    assert.ok(!neverReopens(preFix), "mutant: a hover-out that re-opens a focus-held note after Escape is RED");
+  }
+  console.log("  ✓ hover-out: leaving the « i » + note closes, re-entry keeps it, a focus-opened note stays open; a late hover-out / focus-out never re-opens after Escape; always-close + pre-fix mutants RED");
 
   // ── 2c. Escape with TWO open notes (one by hover, one by keyboard focus) ─
   // Two tips over a fake focus: focus() moves the active element and sends focus-out / focus-in to
