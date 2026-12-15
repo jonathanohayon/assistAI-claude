@@ -70,7 +70,11 @@ export function useModalDialog(
 
   useEffect(() => {
     if (!open) return;
-    const returnTo = lastOutside;
+    // Where focus goes back on close: what had focus when the dialog opened, if it's a real element
+    // outside any modal (an autoFocus field focused during hydration, BEFORE this module's listener
+    // existed: the sign-in notice); else the remembered opener (Safari's pressed, never-focused button).
+    const atOpen = document.activeElement;
+    const returnTo = atOpen instanceof HTMLElement && atOpen !== document.body && !atOpen.closest('[aria-modal="true"]') ? atOpen : lastOutside;
     const dialog = dialogRef.current;
     if (dialog && !dialog.contains(document.activeElement)) {
       const first = initialFocusRef?.current;
