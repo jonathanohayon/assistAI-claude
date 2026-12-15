@@ -1636,11 +1636,14 @@ async function sampleAddressCaptures(): Promise<void> {
   const productsBefore = psql("select coalesce(products::text, '') from users where email = :'email';", { email });
   const toolsBefore = psql("select coalesce(tools_config::text, '') from agent_configs where user_id = (select id from users where email = :'email');", { email });
   const setSaved = (url: string | null) => {
-    // Only clientAgent.url changes; the rest of tools_config is kept as it was.
+    // Only clientAgent.url and .enabled change; the rest of tools_config is kept as it was. enabled=true is
+    // what shows the brick under prod's SITES_LIVE=vox: a reception non-admin account is no longer OFFERED the
+    // legacy card (lib/connectors/legacy.ts legacyCardOffered), so GET /api/dashboard/tools answers
+    // clientAgentTool.visible only for an agent that is already ON (route.ts:120); without it the brick renders null.
     psql(
       `update agent_configs
           set tools_config = jsonb_set(coalesce(tools_config, '{}'::jsonb), '{clientAgent}',
-              coalesce(tools_config -> 'clientAgent', '{}'::jsonb) || jsonb_build_object('url', coalesce(:'url', '')))
+              coalesce(tools_config -> 'clientAgent', '{}'::jsonb) || jsonb_build_object('url', coalesce(:'url', ''), 'enabled', true))
         where user_id = (select id from users where email = :'email');`,
       { email, url: url ?? "" },
     );
@@ -1662,6 +1665,7 @@ async function sampleAddressCaptures(): Promise<void> {
             const st = await page.evaluate(() => ({
               url: location.pathname + location.hash,
               brick: document.querySelectorAll("#client-agent").length,
+              loading: document.querySelectorAll("[data-connector-editor] [aria-busy=true]").length,
               editor: document.querySelectorAll("[data-connector-editor]").length,
               field: (document.querySelector("#client-agent input[type=url], #client-agent input[type=text]") as HTMLInputElement | null)?.value ?? "<no field>",
               slot: document.querySelectorAll("[data-sample-agent-slot]").length,
