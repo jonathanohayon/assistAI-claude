@@ -22,6 +22,7 @@ export const FLOWS = [
   { name: "switches" },
   { name: "public-landing" },
   { name: "modal-trap" },
+  { name: "app-shell" },
 ];
 
 /**

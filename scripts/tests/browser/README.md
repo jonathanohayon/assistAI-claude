@@ -108,6 +108,53 @@ he because they FAILED in he, each by the suite that found it:
 - the centre drawer's Saturday switch under its footer: `92-switches`' he
   passes (the business tile's centre drawer).
 
+**Named passes (VP 15/12: the default « flows » line ≤ 270 s, the ceiling
+stays 300 s).** Checks moved OUT of the default run into a named pass;
+nothing is deleted. The default run SKIPS each moved section with ONE line
+`skipped: <section>: moved to the pass « <name> » …`, never silently.
+`--pass <name>` runs the suites holding that pass and, in them, ONLY its
+sections (plus the presence controls they need); `--pass all` = every named
+pass; `--pass default,save-dock` = the default run plus a pass (that « flows »
+line is not the ceiling's). Definitions: `scripts/lib/browser-passes.mjs`.
+
+| pass | moved from the default run | measured (15/12 default run) |
+| --- | --- | --- |
+| `save-dock` | suite 90's he 390 save-dock walk (6 tiles + presence + radio + long message; the fr 390 walk STAYS default) and its (c) landings: fr 390 `/my-agent`, each tile's landing equal across the 4 save-dock CSS variants, + its planted-scroll presence load | 9.9 s + 19.1 s |
+| `rtl-desktop` | suite 91 at he × 1280: section 2 (opens, toggle, trace, in-place, one write, cold loads) and section 3 (normal motion); the pass alone also runs section 1's presence controls, the normal-motion plant (fr 1280) and the one-write / listener plants (at he 1280). Suite 92 (switches) at he × 1280 (one pass, with its own presence controls; fr 390 / fr 1280 / he 390 stay default) | 9.3 s + the he 1280 opens / normal-motion lines + ~5 s |
+
+RTL on phone stays in the default run through tile-open's HE 390 (and
+switches' he 390).
+
+**THE RULE: a PR touching a pass's area runs that pass before merge.** The
+verifier asks the CLI, with the PR's base as a full SHA (never a moving ref):
+
+```sh
+node scripts/browser-passes.mjs <base-sha>      # git diff --name-only <base-sha>: the base vs the checkout (a superset of <base-sha>...HEAD)
+node scripts/browser-passes.mjs --files <path>…  # the given paths
+```
+
+STDOUT is one line per required pass (`pass save-dock`, `pass rtl-desktop`)
+or the single line `none`; each path's bucket and reason go to stderr. The
+default run is always required and is not listed. Each changed path falls
+in ONE bucket, in this order: (1) FAIL-SAFE → every pass: the mapping and its
+CLI / test, any `*.css`, the tailwind / postcss config, any `layout.tsx`,
+`messages/**`, the harness (`scripts/run-browser-suites.mjs`,
+`scripts/lib/browser-*`, `scripts/tests/browser/**`,
+`scripts/tests/browser-*.test.ts`); (2) UNRELATED → none: `docs/**`, the
+top-level `*.md`, `scripts/*-db.sh`, `scripts/tests/*.test.ts` (nothing in the
+app reads docs/ or scripts/); (3) AREA → the pass: what its checks load,
+derived by an import walk from the pages they open (`/my-agent`, `/login`,
+their layouts; for `rtl-desktop` also suite 92's `/settings` and `/clients`)
+plus every `/api/` route those files can request (the list in the module);
+(4) anything else → every pass.
+
+**The honest consequence.** Both passes open the same page (`/my-agent`
+after `/login`), so they share ONE area (`rtl-desktop` adds the routes of
+suite 92's `/settings` and `/clients`), and it covers most FE code
+(`components/**`, `lib/**`, the dashboard, the routes it calls): most FE PRs
+run BOTH passes before merge. The default run gains headroom under its 300 s
+ceiling; the total browser time of such a PR does not shrink.
+
 **Repeats are kept where a result can vary, trimmed where it is
 deterministic** (10/12): suite 91 opens each tile 2× and cold-loads it 2×
 per combo (720 reads over 3 runs before, all at the same place); suite 90's
@@ -119,7 +166,32 @@ context captures run only with `--captures`.
 
 `--voice-try-base-url http://localhost:<port4>` (with `--base-url` only, opt-in): a SECOND already-started app of the SAME build, started with prod's switches + `VOICE_TRY=on` (prod leaves it unset), on the same `--database-url`. Suites read it as `BROWSER_VOICE_TRY_BASE_URL`; suite 93 uses it for `--captures` only (the home try card's voice row, #669: every state, fr + en × 390 + 1280, with `POST /api/public/voice-try` routed in-page and the microphone faked; nothing reaches a room). The default run never reads it.
 
-`--plan-checkout-base-url http://localhost:<port5>` (with `--base-url` only, opt-in): a SECOND already-started app of the SAME build, started with prod's switches + `PLAN_CHECKOUT=on` (prod leaves it unset: the billing page's payment dialog cannot open there), on the same `--database-url`. Suites read it as `BROWSER_PLAN_CHECKOUT_BASE_URL`; suite 94 signs in there with `ACCOUNTS["modal-trap"]` (browser-33) and proves the billing payment dialog's trap; its create-payment POST is routed in-page (nothing reaches HYP). Without it suite 94 prints « billing payment dialog: not measured ».
+`--plan-checkout-base-url http://localhost:<port5>` (with `--base-url` only, opt-in): a SECOND already-started app of the SAME build, started with prod's switches + `PLAN_CHECKOUT=on` (prod leaves it unset: the billing page's payment dialog cannot open there), on the same `--database-url`. Suites read it as `BROWSER_PLAN_CHECKOUT_BASE_URL`; suite 94 signs in there with `ACCOUNTS["modal-trap"]` (browser-33, also its every-run mobile-menu account on `--base-url`) and proves the billing payment dialog's trap; its create-payment POST is routed in-page (nothing reaches HYP). Without it suite 94 prints « billing payment dialog: not measured ».
+
+**The app-shell app (suite 95).** The vox app shell is behind a CODE CONSTANT (`VOX_APP_SHELL_SERVED` in `lib/vox-app-shell-switch.ts`: false in prod; no env, no test hook in prod code), so its app is built from a THROWAWAY COPY of the tree with that one literal flipped on. Suite 95 runs ONLY there: without such an app it prints ONE line « app shell: not run (needs --app-shell-base-url) » and is green; given one that does not render the shell, it is RED. With the constant ON in the tree (#750), suite 95 runs against the run's OWN app (no second app; `--app-shell` refuses an ON tree by design): in CI, group `switches` (`scripts/ci/browser-group.sh`), the job's one build, the 300 s ceiling. `--captures` stays local.
+
+`--app-shell --app-shell-port <port6>` (STANDALONE only, opt-in; refused with `--base-url`): after the run's own build, the runner copies this checkout (git's tracked + untracked-not-ignored files, the tree the run's build sees) into `.tmp/browser-run-<pid>/app-shell-tree` with an APFS clone of `node_modules` (Linux: reflink or copy), flips the constant there with the module's own `voxAppShellFlippedOn` (its OFF line found EXACTLY once, else the run stops with a sentence), runs `next build` there (`build-app-shell.log`), then `next start` there on the same throwaway database with prod's switches on `<port6>` (a busy port is refused; `server-app-shell.log`). Under `--engine webkit` it sits behind its OWN TLS front on `<port6>` (the run's per-run cert, `next start` on an internal loopback port, `-H localhost`), so the WebKit sign-in works (the CSP's `upgrade-insecure-requests`, see `--engine webkit`). Suites read its origin as `BROWSER_APP_SHELL_BASE_URL`. At the end it is stopped by its exact PID and the copy removed (only that path); both logs are in the secret scan. A second full build: ~2–4 min on this Mac.
+
+```sh
+npm run test:browser -- --port <web> --pg-port <pg> --app-shell --app-shell-port <port6> --only app-shell [--skip-build] [--captures <dir>]
+npm run test:browser -- --port <web> --pg-port <pg> --app-shell --app-shell-port <port6> --only app-shell --engine webkit [--skip-build]
+```
+
+(`--skip-build` reuses only the run's own `.next`; the copy always builds.)
+
+`--app-shell-base-url http://localhost:<port6>` (with `--base-url` only, opt-in): a SECOND already-started app with the shell ON, on the same `--database-url`, with prod's switches and `SITE_HOSTS=vox=vox.localhost`. Make it from a flipped copy (never flip the literal in a checkout you commit from):
+
+```sh
+git worktree add --detach /tmp/app-shell-copy HEAD && cd /tmp/app-shell-copy && cp -cR <checkout>/node_modules .
+node -e 'import("./lib/vox-app-shell-switch.ts").then((m) => { const fs = require("fs"); fs.writeFileSync(m.VOX_APP_SHELL_SOURCE, m.voxAppShellFlippedOn(fs.readFileSync(m.VOX_APP_SHELL_SOURCE, "utf8"))); })'
+node node_modules/next/dist/bin/next build
+SW=$(node -e 'import("./scripts/lib/prod-switches.mjs").then((m) => console.log(Object.entries(m.PROD_SWITCHES).map(([k, v]) => `${k}=${v}`).join(" ")))')
+env -i PATH="$PATH" HOME="$HOME" $SW NODE_ENV=production DATABASE_URL=<the run's db> AUTH_SECRET=$(cat <secret-file>) AUTH_TRUST_HOST=true SITE_HOSTS=vox=vox.localhost AUTH_URL=http://localhost:<port6> node node_modules/next/dist/bin/next start -p <port6> &
+# then, from the branch: npm run test:browser -- --base-url http://localhost:<web> --database-url <the run's db> --auth-secret-file <secret-file> --app-shell-base-url http://localhost:<port6> --only app-shell
+# afterwards: stop that PID, git worktree remove --force /tmp/app-shell-copy
+```
+
+(A `--base-url` run is http: WebKit cannot sign in there; use the standalone `--app-shell` for WebKit.)
 
 `--main-base-url http://localhost:<port2>` (with `--base-url` only): a SECOND already-started app built from `origin/main` (its own worktree, `next build` + `next start`), on the SAME `--database-url` (the run seeds the mock accounts there, so they sign in on both). Suites read it as `BROWSER_MAIN_BASE_URL`; suite 91 measures main's behaviour there before judging the branch (section 0). Without it suite 91 prints "main: not measured".
 
@@ -192,7 +264,8 @@ context captures run only with `--captures`.
 | `91-tile-open` | the panel found by its own id (`data-tile-panel`): every tile of « Mon agent » opened 2× from 2 different open tiles (real clicks): the heading 0–24 px under the sticky header from the first frame after the click, the same place every time; a click on the already-open tile closes it; a 500 ms trace; an in-place open moves nothing (scrollY unchanged); COLD loads of `?tile=<x>` in the band (2 per tile at 390, 1 at 1280); a warm open makes ONE scroll write and leaves no listener; normal motion: AT MOST ONE page scroll write after 300 ms, and it IS the landing (on the final scrollY within 0.5 px, nothing after it; landing by the 400 ms ceiling). Presence controls: the two-writer open, a late jump, a twitch, an extra writer, a leaked listener, the old late-landing animation are RED (fr/he × 390/1280). THE GRID HOLDS STILL (section 4, no extra load: read on section 2's loads, fr/he × 390 plain + `?tile=persona`, fr 1280 `?tile=persona`): the tile grid's document top from first paint until it and the hint held still 1 s (cap 3 s) and settled, Δ ≤ 1 px; presence: a late +4 px move of the grid is RED (fr 390; a 20 px margin collapsing with the 16 px above). With `--main-base-url` (section 0): main's fr 390 `?tile=persona` must show the 20 px shift (`main: Δ N px`, else "the cause is elsewhere"); the branch prints `branch: Δ N px` |
 | `92-switches` | every switch is the one Switch (`components/bricks/Switch.tsx`): on every tenant page that shows one (my-agent voice / persona / tools / notifs tiles, the business tile's centre drawer, settings, clients), every switch reached by real Tab presses shows a focus sign of >= 3:1 on its own surface (`focus-measure.ts`), Space flips aria-checked (Enter too on each page's first), and makes the request main made (a form switch: none, the dock says « unsaved »; settings / clients: their PUT / POST with the new state); one voice switch per locale saved on then off through the dock: the same writes, a boolean flipped (`switch-save-diff.ts`). Presence, on the notifs tile's first switch: the old cyan ring (48ff984) FAILS (the BEFORE number), no focus sign FAILS, the switch as shipped PASSES with the teal ring + white band (the AFTER number). Not reachable here: the wow demo (admin), agent-editor (premium / admin), ConnectorsList (CLIENT_AGENT unset). Every day of the centre drawer, focused by Tab, clear of its sticky header / footer (presence: its scroll-padding removed → the last day under the footer). Trimmed (the #632 way): fr 390 in full (Space + Enter, back again, the requests, the voice save); fr 1280, he 1280, he 390 in one pass (focus sign + one Space flip); presence on fr 390 + he 1280; `timing: switches · …` lines |
 | `93-public-landing` | under emulated reduced motion: (a) 4 public pages SETTLE within 6 s (no running animation, no script style / class write for 1 s): the reception landing /fr + /he, sign-in /fr/login, and the vox home /fr on `vox.localhost` (NOT walked: vox fonctionnement, aide, connexion: one shared vox layout and the vox home's own motion components, no PlanCard or other looping component: they add nothing); presence: a planted infinite Web Animation and a planted rAF style loop are RED; (b) the landing scrolled top to bottom makes 0 non-local requests and its 3 industry photos load from the app's origin; presence: a planted remote image is seen; (c) the nav wordmark VISIBLE as a graphic object (a logotype, WCAG 1.4.3 exempt): >= 3:1 against what is behind it (5th percentile of its surface pixels), on the hero and after scrolling (fr × 390 + 1280, he × 390); presence: the white wordmark forced after the scroll is RED; (d) after a Tab-driven scroll to the live demo (fr + he 390), the time the white wordmark sits over light content under a transparent bar, per frame, printed in ms; presence: that state planted 200 ms is counted; (e) signed in as the vox account on `vox.localhost` (fr × 390, one wizard load): « Documentation » → /fr/aide in the account nav, « Besoin d'aide » → /fr/aide/demarrer, the address « i » opens on real Tab focus and on a click (pinned when the mouse leaves), Escape closes it with focus back on it, a press outside closes it, the open note stays inside 390 with no horizontal scroll; presence: a planted hover-only « i » and a planted dead clone are RED; capture `vp390-fr-vox-wizard-infotip` |
-| `94-modal-trap` | the b1 modals (`lib/use-modal-dialog.ts`), fr × 1280, on the run's engine (WebKit: Option-Tab, `helpers.ts` `TAB_KEY`): the sign-in « already registered » notice (`/fr/login?notice=exists`, every run) and, with `--plan-checkout-base-url` only, the billing payment dialog (create-payment answered in-page). Each: named + aria-modal, focus on its first control on open, 10 Tab + 10 Shift+Tab inside, the page behind `inert` while open and live after, Escape closes, focus back on the trigger. Presence: the same sensors read the page live / focus outside before. One capture (--captures): the first control's focus ring; `timing: modal-trap · …` lines |
+| `94-modal-trap` | the modals on `lib/use-modal-dialog.ts`, on the run's engine, the trap loops with a PLAIN Tab on every engine (the trap must win Safari's default Tab; Option-Tab / `TAB_KEY` is for page Tab-order checks only): the sign-in « already registered » notice (fr × 1280, `/fr/login?notice=exists`, every run), the dashboard's mobile menu (fr × 390, signed in with `ACCOUNTS["modal-trap"]`, every run: named by aria-label, its « Menu » button inert under the overlay while open) and, with `--plan-checkout-base-url` only, the billing payment dialog (fr × 1280, create-payment answered in-page). Each: named + aria-modal, focus on its first control on open, 10 Tab + 10 Shift+Tab inside, the page behind `inert` while open and live after, Escape closes, focus back on the trigger. Presence: the same sensors read the page live / focus outside before. One capture (--captures): the first control's focus ring; `timing: modal-trap · …` lines |
+| `95-app-shell` | the vox app shell (#725, behind its code constant), as a vox customer (`ACCOUNTS["app-shell"]`: browser-34 with one mock agent, browser-35 none). Runs on the shell-ON app: the run's own app when the constant is ON in the tree (CI group `switches`), else only a flipped copy (standalone `--app-shell`, or `--app-shell-base-url`); without one ONE line « app shell: not run … », green; that app without the shell: RED. There, fr: (a) 1280: one named `<nav>`, the skip link first and landing in the shell's `<main>`, `aria-current` on ONE item (« Mes agents », then the open agent's row) with a visible bar + weight (presence: bar planted away RED), « Documentation » in its own list >= 24 px below the destinations, the trial line not clipped (presence: 40 px nowrap RED), the e-mail's title = the full address; (b) collapsed: every rail control named from its content (presence: labels display:none RED), its label shown as tooltip on keyboard focus and hover, the state survives a reload; 932 × 430 expanded + collapsed: « Se déconnecter » reachable by a wheel over the rail (presence: overflow:hidden RED); (d) each agent row names its state (presence: the word display:none RED); 1280, browser-35: the rail re-reads after each agent write with no reload — the wizard's real create → the new row, a rename → its name (presence: the shell's server actions aborted → the old name stays, RED), « Agent activé » off → the mark `off`, the delete → the row gone; « English » in the account block → the same page under /en (ONE `<nav>`); 390: the drawer from « Menu », 10 plain Tab + 10 plain Shift+Tab inside (WebKit: also Option-Tab), Escape, focus back on « Menu »; on the 6 shell pages no horizontal scroll and the Linux-font width check (every button / select / pill keeps `SHELL_FIT_HEADROOM` = 24 px to spare; presence on « Menu »: a box 10 px over its content RED, 30 px over GREEN). `--captures` only: (c) 1280 × 720 with 5 long-named agents (4 seeded by psql, deleted after): « Appels » in view, the sub-list holds all 5 and scrolls inside itself, not the rail, the open last row in view (presence: the cap planted away RED); captures fr + en × 390 + 1280 of every shell page, the wizard, the drawer, the collapsed rail, 932 × 430. `timing: app-shell · …` lines. Merge rule (after #740 lands, its path → pass mapping): a change to `components/vox/AppShell.tsx`, `BodyChrome.tsx`, `body-frame.tsx`, `app-shell-switch.ts`, `app/vox-site/[locale]/compte/shell-source.ts`, `compte/layout.tsx` or the `.vx-app` sections of `app/vox-site/vox.css` requires THIS suite's pass before merge |
 
 No flow is deferred. A deferral (`deferred: "<reason>"` in
 `scripts/lib/browser-verdict.mjs` `FLOWS`) is printed as DEFERRED in every

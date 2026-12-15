@@ -1,6 +1,6 @@
 // M3 (MOCK, unmounted): the vox « Moteur vocal » row (components/vox/EngineSelect.tsx)
 // and what an engine change does to « Voix et style » (components/vox/engine-change.ts).
-//   - the select: « Comme le compte (recommandé) » FIRST, then the options
+//   - the select: « Comme le compte » FIRST, then the options
 //     grouped by engine (one option = one row; several = listed together),
 //     each « {supplier} · {name} {version} » (raw as is when unknown);
 //     Gemini hidden (absent from options);
@@ -71,8 +71,8 @@ const SAMPLES_HE = (id: string) => ({ [id]: { fr: "/mock/fr", en: "/mock/en", he
 
 console.log("vox engine row (M3 mock)");
 
-test("the options: « Comme le compte (recommandé) » FIRST, then « {supplier} · {name} {version} »; Gemini absent", () => {
-  for (const [l, auto] of [["fr", "Comme le compte (recommandé)"], ["en", "As the account (recommended)"]] as const) {
+test("the options: « Comme le compte » FIRST, then « {supplier} · {name} {version} »; Gemini absent", () => {
+  for (const [l, auto] of [["fr", "Comme le compte"], ["en", "As the account"]] as const) {
     const opts = [...select(l, MOCK_ENGINE_CHOICE).matchAll(/<option value="([^"]+)"[^>]*>([^<]*)<\/option>/g)].map((m) => [m[1], m[2]]);
     assert.deepEqual(opts, [["auto", auto], [OPT_A, "OpenAI · GPT Realtime 2"], [OPT_B, "xAI · Grok Voice 3.0"]], `${l}: order + labels`);
     assert.ok(!/gemini/i.test(select(l, MOCK_ENGINE_CHOICE)), `${l}: Gemini hidden`);

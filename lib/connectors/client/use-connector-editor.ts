@@ -12,10 +12,10 @@ export { draftOf, draftProblem, patchBodyOf, type ConnectorDraft, type EditableC
 
 export type UseConnectorEditorInput = Omit<ConnectorEditorInput, "fetchImpl"> & { fetchImpl?: FetchLike };
 
-export function useConnectorEditor({ connector, writable, fetchImpl, onConverted, onDeleted, saved }: UseConnectorEditorInput) {
-  const [store] = useState(() => createConnectorEditor({ connector, writable, fetchImpl: fetchImpl ?? ((u, i) => fetch(u, i)), onConverted, onDeleted, saved }));
+export function useConnectorEditor({ connector, writable, fetchImpl, onConverted, onDeleted, onChanged, saved }: UseConnectorEditorInput) {
+  const [store] = useState(() => createConnectorEditor({ connector, writable, fetchImpl: fetchImpl ?? ((u, i) => fetch(u, i)), onConverted, onDeleted, onChanged, saved }));
   // The latest callbacks, without remaking the store.
-  useEffect(() => store.setHandlers({ onConverted, onDeleted }), [store, onConverted, onDeleted]);
+  useEffect(() => store.setHandlers({ onConverted, onDeleted, onChanged }), [store, onConverted, onDeleted, onChanged]);
   const state: ConnectorEditorState = useSyncExternalStore(store.subscribe, store.get, store.get);
   return { ...state, ...store };
 }

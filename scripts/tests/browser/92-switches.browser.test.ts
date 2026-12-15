@@ -5,7 +5,10 @@
 // the white band) on the button, which IS the track.
 //
 // fr 390 in FULL, fr 1280 / he 1280 / he 390 in ONE PASS (the trim: COMBOS
-// below), its own accounts (ACCOUNTS.switches), on every tenant
+// below). he 1280 is the NAMED PASS `rtl-desktop` (scripts/lib/browser-passes.mjs,
+// VP 15/12): the default run skips it with one line naming the pass (its
+// presence controls still run on fr 390); `--pass rtl-desktop` runs it alone,
+// with its own presence controls. Its own accounts (ACCOUNTS.switches), on every tenant
 // page that shows a migrated switch:
 //   - my-agent ?tile=voice (ToggleRow ×2), ?tile=persona (ToggleRow),
 //     ?tile=tools (CapabilityRow, per plan), ?tile=notifs (NotifChannelCard,
@@ -69,6 +72,7 @@ import { pageReady } from "./focus-probes";
 import { leaves, saveDiff, saveProblem, type Write } from "./switch-save-diff";
 import { newWalk, walkStep } from "./tab-walk-step";
 import type { ElementHandle, Page, Request } from "playwright-core";
+import { isRtlDesktop, movedSkipLine, switchesComboRuns } from "../../lib/browser-passes.mjs";
 
 /**
  * The trim (VP, 10/12, the #632 way; the browser step under 5 min): FULL
@@ -77,7 +81,8 @@ import type { ElementHandle, Page, Request } from "playwright-core";
  * other three: ONE PASS per switch (Tab focus, the drawer's not-covered
  * check, the focus sign, one Space flip of aria-checked; an immediate switch
  * (settings / clients) is flipped back so the account's state is unchanged).
- * The presence controls (fail fast) run on fr 390 and he 1280: both locales,
+ * The presence controls (fail fast) run on fr 390 and he 1280 (he 1280: with the
+ * pass `rtl-desktop` only; the default run keeps fr 390): both locales,
  * both widths. fr 390 first, so they stop the run before anything else.
  */
 type Combo = { l: Locale; w: Width; full: boolean; presence: boolean };
@@ -394,10 +399,16 @@ async function formSave(page: Page, l: Locale, failures: string[]): Promise<void
 
 void runSuite(async () => {
   const accounts = ACCOUNTS.switches;
+  // The combos of this run's passes: he 1280 is `rtl-desktop`, one skip line when it does not run.
+  const combos = COMBOS.filter(({ l, w, full }) => {
+    if (switchesComboRuns(l, w)) return true;
+    if (isRtlDesktop(l, w)) console.log(movedSkipLine("rtl-desktop", `switches · ${l} ${w} (${full ? "full" : "one pass"})`));
+    return false;
+  });
   const failures: string[] = [];
   const numbers: string[] = [];
   let reached = 0;
-  for (const { l, w, full, presence: probe } of COMBOS) {
+  for (const { l, w, full, presence: probe } of combos) {
     const i = l === "fr" ? 0 : 1;
     const L = locale(l);
     const combo = `${l} ${w} (${full ? "full" : "one pass"})`;
@@ -513,7 +524,7 @@ void runSuite(async () => {
   }
   console.log(`focus sign of the switches, before vs after (the notifs tile's first switch, on its own white card):\n  ${numbers.join("\n  ")}`);
   console.log("not reachable on the tenant pages (no tenant check here): the wow demo (admin only), agent-editor (premium / admin), ConnectorsList (CLIENT_AGENT unset)");
-  assert.ok(reached >= COMBOS.length * 14, `the sweep reaches the switches (${reached} over ${COMBOS.length} locale × width runs)`);
+  assert.ok(reached >= combos.length * 14, `the sweep reaches the switches (${reached} over ${combos.length} locale × width runs)`);
   assert.deepEqual(failures, [], `switch failures (${failures.length}):\n${failures.join("\n")}`);
-  ok(`${reached} switches reached by Tab (fr 390 full; fr 1280, he 1280, he 390 one pass): every focus sign >= 3:1, aria-checked flips, the same requests as main (fr 390)`);
+  ok(`${reached} switches reached by Tab (${combos.map((c) => `${c.l} ${c.w} ${c.full ? "full" : "one pass"}`).join(", ")}): every focus sign >= 3:1, aria-checked flips${combos.some((c) => c.full) ? ", the same requests as main (fr 390)" : ""}`);
 });

@@ -21,7 +21,7 @@ import path from "node:path";
 
 const ROOT = path.resolve(__dirname, "..", "..");
 
-type AllowEntry = { file: string; claims: number; batch: "b2" | "b3"; note: string };
+type AllowEntry = { file: string; claims: number; batch: "b3"; note: string };
 
 /** NOT YET MIGRATED: each « à migrer » in the named PR of the series. */
 export const MODAL_ALLOW_LIST: readonly AllowEntry[] = [
@@ -30,13 +30,12 @@ export const MODAL_ALLOW_LIST: readonly AllowEntry[] = [
   { file: "app/[locale]/dashboard/campaigns/upsell-modal.tsx", claims: 1, batch: "b3", note: "à migrer" },
   { file: "app/[locale]/dashboard/config/centres-section.tsx", claims: 1, batch: "b3", note: "à migrer" },
   { file: "app/[locale]/dashboard/config/service-edit-modal.tsx", claims: 1, batch: "b3", note: "à migrer" },
-  { file: "components/dashboard/DashboardSidebar.tsx", claims: 1, batch: "b2", note: "à migrer (the mobile menu: its own edge-only trap is replaced)" },
   { file: "app/admin/users/[userId]/CompanySheetResetControl.tsx", claims: 1, batch: "b3", note: "à migrer" },
   { file: "app/admin/users/[userId]/PersonaResetControl.tsx", claims: 1, batch: "b3", note: "à migrer" },
   { file: "components/connectors/ConnectorsList.tsx", claims: 1, batch: "b3", note: "à migrer (the delete confirmation)" },
 ];
 /** Pinned: the list can only shrink. Lower it when an entry is migrated; never raise it. */
-const ALLOW_COUNT = 9;
+const ALLOW_COUNT = 8;
 
 // ── Source scanning ──────────────────────────────────────────────────────────
 
@@ -104,7 +103,7 @@ export function modalDialogProblems(files: readonly SourceFile[], allow: readonl
     else if (callsModalHook(src)) problems.push(`allow-list: ${a.file} now uses useModalDialog: remove the entry (and lower ALLOW_COUNT)`);
     else if (modalClaims(src) === 0) problems.push(`allow-list: ${a.file} has no aria-modal dialog any more: remove the entry (and lower ALLOW_COUNT)`);
     else if (modalClaims(src) < a.claims) problems.push(`allow-list: ${a.file} holds ${a.claims} claims, the file ${modalClaims(src)}: lower the entry`);
-    if (!/à migrer/.test(a.note) || !a.batch) problems.push(`allow-list: ${a.file} must say « à migrer » and its PR (b2 / b3)`);
+    if (!/à migrer/.test(a.note) || !a.batch) problems.push(`allow-list: ${a.file} must say « à migrer » and its PR (b3)`);
   }
   return problems;
 }
@@ -145,7 +144,7 @@ console.log(`ok: sensor: ${claimed.length} files claim aria-modal true; native <
 assert.deepEqual(modalDialogProblems(TREE, MODAL_ALLOW_LIST), [], "every modal uses useModalDialog, a showModal() <dialog>, or the allow-list");
 assert.equal(MODAL_ALLOW_LIST.length, ALLOW_COUNT, `the allow-list is pinned at ${ALLOW_COUNT} entries: a new modal uses useModalDialog, never a new entry`);
 assert.equal(new Set(MODAL_ALLOW_LIST.map((a) => a.file)).size, MODAL_ALLOW_LIST.length, "no duplicate entry");
-const migrated = ["app/[locale]/login/already-registered-modal.tsx", "app/[locale]/dashboard/billing/client.tsx", "app/[locale]/dashboard/website-scan-wizard.tsx"];
+const migrated = ["app/[locale]/login/already-registered-modal.tsx", "app/[locale]/dashboard/billing/client.tsx", "app/[locale]/dashboard/website-scan-wizard.tsx", "components/dashboard/DashboardSidebar.tsx"];
 for (const f of migrated) assert.ok(callsModalHook(read(f)) && modalClaims(read(f)) === 1, `${f} is a modal that uses useModalDialog`);
 console.log(`ok: the tree: ${migrated.length} modals use the hook, vox's <dialog> opens with showModal(), ${MODAL_ALLOW_LIST.length} à migrer (pinned at ${ALLOW_COUNT})`);
 
@@ -173,9 +172,13 @@ red("a stale entry (the file has no modal any more)", replaceFile(upsell, read(u
 red("a second modal in an allow-listed file", replaceFile(upsell, `${read(upsell)}\nconst Second = () => <div aria-modal="true" />;`), MODAL_ALLOW_LIST, /2 aria-modal claims/);
 red("a native <dialog> opened with show()", replaceFile("components/vox/Dialog.tsx", read("components/vox/Dialog.tsx").replace(/\.showModal\(\)/g, ".show()")), MODAL_ALLOW_LIST, /showModal/);
 red("an entry without « à migrer »", TREE, MODAL_ALLOW_LIST.map((a, i) => (i === 0 ? { ...a, note: "later" } : a)));
-// The pinned count: a 10th entry, even for a real unmigrated modal, is red.
+// The pinned count: a 9th entry, even for a real unmigrated modal, is red.
 const planted = { file: "app/planted/new-modal.tsx", src: `export const M = () => <div role="dialog" aria-modal="true" />;` };
-red("a 10th allow-list entry (the planted modal allow-listed)", [...TREE, planted], [...MODAL_ALLOW_LIST, { file: planted.file, claims: 1, batch: "b3", note: "à migrer" }], /pinned at 9/);
+red("a 9th allow-list entry (the planted modal allow-listed)", [...TREE, planted], [...MODAL_ALLOW_LIST, { file: planted.file, claims: 1, batch: "b3", note: "à migrer" }], /pinned at 8/);
+// The mobile menu (b2) may not grow back: its hook call removed → red, and re-listing it → red (count).
+const sidebar = read("components/dashboard/DashboardSidebar.tsx");
+red("useModalDialog removed from the dashboard mobile menu", replaceFile("components/dashboard/DashboardSidebar.tsx", sidebar.replace(/useModalDialog\(open, panelRef, close, closeRef\);/, "")), MODAL_ALLOW_LIST, /DashboardSidebar\.tsx: 1 aria-modal/);
+red("the mobile menu re-listed in the allow-list", TREE, [...MODAL_ALLOW_LIST, { file: "components/dashboard/DashboardSidebar.tsx", claims: 1, batch: "b3", note: "à migrer" }], /pinned at 8/);
 // And a clean planted modal WITH the hook is green.
 assert.deepEqual(modalDialogProblems([...TREE, { file: "app/planted/ok.tsx", src: `useModalDialog(open, ref, close);\nexport const M = () => <div role="dialog" aria-modal="true" />;` }], MODAL_ALLOW_LIST), [], "a new modal that calls the hook is green");
 console.log("ok: control: a new modal that calls the hook is green");

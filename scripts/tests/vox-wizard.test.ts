@@ -788,7 +788,7 @@ async function main() {
     orders_closed: true, max_reached: true, extra_number_unavailable: true, number_taken: true, account_inactive: true, claim_in_progress: true,
     claim_released: true, daily_purchase_cap: true, number_entitlement_plan_full: true, number_entitlement_trial_used: true, number_entitlement_none: true, purchase_failed: true, offer_stale: true, country_unavailable: true, invalid: true, rate_limited: true, network: true, generic: true,
   };
-  const ALL_PROPOSE: Record<ProposeRefusal, true> = { numbers_off: true, write_off: true, rate_limited: true, country_unavailable: true, search_failed: true, generic: true };
+  const ALL_PROPOSE: Record<ProposeRefusal, true> = { numbers_off: true, write_off: true, rate_limited: true, country_unavailable: true, contains_invalid: true, search_failed: true, generic: true };
   const ALL_CREATE: Record<CreateRefusal, true> = {
     write_off: true, unsafe_url: true, invalid: true, legacy_unacknowledged: true, first_connector_active: true, legacy_not_deletable: true, not_found: true,
     rate_limited: true, generic: true, voice: true, trial_limit: true, max_reached: true, orders_closed: true, unavailable: true,

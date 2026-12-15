@@ -58,14 +58,15 @@ export function numberRowsShown(offers: readonly string[]): boolean {
  * status sentence (loading / none / the propose refusal, else none); the
  * button « Réessayer » after a failed search, else « Voir d'autres numéros »
  * (the EMPTY state included). Whether the button is drawn at all stays the
- * caller's canPropose.
+ * caller's canPropose. An empty result searched with a « contient » filter
+ * says so (noneContains, #722), the plain empty state otherwise.
  */
-export function numberListLook(n: Pick<NumberState, "offers" | "offerState" | "proposeError">): {
+export function numberListLook(n: Pick<NumberState, "offers" | "offerState" | "proposeError"> & Partial<Pick<NumberState, "searchedContains">>): {
   labelShown: boolean;
   statusKey: string | null;
   moreKey: "retry" | "another";
 } {
-  const statusKey = n.offerState === "loading" ? "loading" : n.offerState === "none" ? "none" : n.proposeError ? `propose.${n.proposeError}` : null;
+  const statusKey = n.offerState === "loading" ? "loading" : n.offerState === "none" ? (n.searchedContains ? "noneContains" : "none") : n.proposeError ? `propose.${n.proposeError}` : null;
   return { labelShown: numberRowsShown(n.offers), statusKey, moreKey: n.proposeError ? "retry" : "another" };
 }
 

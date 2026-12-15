@@ -42,6 +42,7 @@
 // The secret: memory only, shown on step 1 right after the create, dropped
 // as soon as the customer leaves step 1. It never comes back.
 
+import { parseContains } from "../number-contains";
 import type { ConnectorMode } from "../types";
 import { CONNECTOR_NAME_MAX } from "../validate";
 import { connectorRequests, storedTestPassed, testAfterModeChange, type FetchLike, type TestState } from "./connector-requests";
@@ -82,8 +83,14 @@ export type NumberState = {
   offerToken: string | null;
   offerState: "idle" | "loading" | "ready" | "none" | "refused";
   proposeError: ProposeRefusal | null;
-  /** Every number shown so far ("En voir un autre" excludes them). */
+  /** Every number shown so far under the current « contient » filter ("En voir un autre" excludes them; a changed filter resets it). */
   shown: string[];
+  /** The « contient » field as typed (#722); checked (parseContains) before every proposal. */
+  contains: string;
+  /** The field was refused on the last search attempt (nothing was sent). */
+  containsInvalid: boolean;
+  /** The digits the CURRENT result was searched with (null = no filter): the empty line names them. */
+  searchedContains: string | null;
   /** The running claim's key, with what it was made for. */
   attempt: { key: string; connectorId: string; e164: string } | null;
   claiming: boolean;
@@ -161,6 +168,12 @@ export type WizardInput = {
    * null / absent = not known to be refused.
    */
   numberRefusal?: ClaimRefusal | null;
+  /**
+   * After EVERY successful write: the create (« Continuer »), a step-1 change (PATCH), a test the
+   * server stored, a number claimed: the app shell's rail re-reads (components/vox/rail-refresh.ts).
+   * Never after a refusal. Read once (the store is made once per mount): pass a stable function.
+   */
+  onChanged?: () => void;
 };
 
 export type WizardResume = { id: string; name: string; mode: ConnectorMode; url?: string; lastTestAt?: string | null; lastTestOk?: boolean | null };
@@ -172,6 +185,9 @@ const freshNumber = (): NumberState => ({
   offerState: "idle",
   proposeError: null,
   shown: [],
+  contains: "",
+  containsInvalid: false,
+  searchedContains: null,
   attempt: null,
   claiming: false,
   claimError: null,
@@ -263,13 +279,19 @@ export function createWizard(input: WizardInput) {
   /** keepClaimError: the automatic re-proposal after a stale offer keeps its line. */
   const proposeNow = async (keepClaimError = false) => {
     if (!writable || !numbersOpen || !state.connector || state.number.offerState === "loading" || state.number.claimed || state.number.blocked) return;
-    setNumber({ offerState: "loading", proposeError: null, claimError: state.number.blocked || keepClaimError ? state.number.claimError : null });
-    const r = await req.propose(state.connector.id, state.number.shown);
-    const none = { offer: null, offers: [], offerToken: null };
+    // The « contient » field is checked first: a refused one sends nothing (the line under the field says why).
+    const filter = parseContains(state.number.contains);
+    if (!filter.ok) return setNumber({ containsInvalid: true });
+    setNumber({ offerState: "loading", proposeError: null, containsInvalid: false, claimError: state.number.blocked || keepClaimError ? state.number.claimError : null });
+    // A CHANGED filter starts a fresh exclude list: the numbers shown under the
+    // previous filter must not hide new matches (a false « none matches »).
+    const base = filter.digits === state.number.searchedContains ? state.number.shown : [];
+    const r = await req.propose(state.connector.id, base, filter.digits);
+    const none = { offer: null, offers: [], offerToken: null, searchedContains: filter.digits, shown: base };
     if (!r.ok) return setNumber({ offerState: "refused", proposeError: r.refused, ...none });
     if (!r.numbers.length) return setNumber({ offerState: "none", ...none });
-    const shown = [...state.number.shown, ...r.numbers.filter((e) => !state.number.shown.includes(e))];
-    setNumber({ offerState: "ready", offers: r.numbers, offer: r.numbers[0], offerToken: r.offerToken, shown });
+    const shown = [...base, ...r.numbers.filter((e) => !base.includes(e))];
+    setNumber({ offerState: "ready", offers: r.numbers, offer: r.numbers[0], offerToken: r.offerToken, shown, searchedContains: filter.digits });
   };
   const propose = () => proposeNow(false);
 
@@ -295,7 +317,12 @@ export function createWizard(input: WizardInput) {
       await new Promise((res) => setTimeout(res, retryDelayMs));
       r = await send();
     }
-    if (r.ok) return setNumber({ claiming: false, attempt: null, claimed: r.e164, claimError: null });
+    if (r.ok) {
+      setNumber({ claiming: false, attempt: null, claimed: r.e164, claimError: null });
+      // The number is bought AND attached: the agent's state changes, the rail's mark follows.
+      input.onChanged?.();
+      return;
+    }
     const keep = CLAIM_RETRY_SAME_KEY.includes(r.refused);
     const blocked = CLAIM_BLOCKING.includes(r.refused);
     // A taken number, or one whose purchase failed: never offered again, the next one is.
@@ -343,6 +370,7 @@ export function createWizard(input: WizardInput) {
         if (!r.connector) return set({ busy: false, problem: { field: "form", reason: "generic" } });
         saved = body;
         set({ busy: false, connector: { id: r.connector.id }, secret: r.generatedSecret });
+        input.onChanged?.();
         // With no secret to show, nothing holds the customer on this step.
         if (!r.generatedSecret) goTo("test");
         return;
@@ -352,6 +380,7 @@ export function createWizard(input: WizardInput) {
         set({ busy: true, problem: null });
         const r = await req.update(state.connector.id, body);
         if (!r.ok) return set({ busy: false, problem: formProblem(r.refused, r.fields) });
+        input.onChanged?.();
         saved = { ...saved!, ...body, url: body.url ?? saved!.url, ...(body.voiceConfig ?? saved!.voiceConfig ? { voiceConfig: body.voiceConfig ?? saved!.voiceConfig } : {}) };
         // A saved mode change voids the last test (its budget was the old mode's).
         // The server clears last_test_at / last_test_ok on a mode change: the step follows.
@@ -369,6 +398,8 @@ export function createWizard(input: WizardInput) {
       const r = await tests.testRecorded(state.connector.id, language);
       // A pass counts for the stepper only once the server stored it (its lastTestAt).
       set({ test: r.outcome, ...(r.stored ? { lastTest: r.stored } : {}) });
+      // A stored result can move the agent's state: the rail's mark follows.
+      if (r.stored) input.onChanged?.();
     },
     /** Step 2 → 3 (a passing test is not required). */
     async toNumber() {
@@ -376,8 +407,13 @@ export function createWizard(input: WizardInput) {
       goTo("number");
       if (state.number.offerState === "idle" && !state.number.claimed) await propose();
     },
-    /** "En voir un autre" (or the first proposal on a resumed agent): every shown number excluded, a fresh token. */
+    /** "En voir un autre" (or the first proposal on a resumed agent): every shown number excluded, a fresh token. The « contient » field applies. */
     propose,
+    /** The « contient » field (#722): typed text only; nothing is sent until the next proposal. */
+    setContains(text: string) {
+      if (state.number.claiming) return;
+      setNumber({ contains: text, containsInvalid: false });
+    },
     /** Picks another number of the current proposal (the list UI); anything else is ignored. */
     chooseOffer(e164: string) {
       if (state.number.claiming || !state.number.offers.includes(e164)) return;

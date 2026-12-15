@@ -461,7 +461,7 @@ async function main() {
       assert.equal(f.n.propose, before, "blocked by the claim → no further proposal");
     }
     // Wiring: the server prop reaches the store; the page passes the server's value.
-    assert.match(read("components/vox/AgentWizard.tsx"), /useWizard\(\{[^}]*numberRefusal \}\)/);
+    assert.match(read("components/vox/AgentWizard.tsx"), /useWizard\(\{[^}]*\bnumberRefusal\b[^}]*\}\)/);
     assert.match(read("app/vox-site/[locale]/compte/render.tsx"), /numberRefusal=\{w\.numberRefusal\}/);
     ok("F: each gate refusal → blocked from the first state (its claim sentence on step 3, « Voir votre offre », no list / take / cost line), 0 propose / 0 claim through every action; mutants caught; an entitled account gets the list; the claim's 409 still blocks");
   }
