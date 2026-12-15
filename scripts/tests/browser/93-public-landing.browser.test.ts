@@ -2299,8 +2299,14 @@ void runSuite(async () => {
         await captureForReview(ed.page, `vp${w}-${l}-vox-editor-sample-marker`);
         await focusByKeyboard(ed.page, ed.page.getByRole("button", { name: /^(Générer un secret|Generate a secret)$/ }).first(), `vox editor ${l} ${w}: « Générer un secret »`);
         await captureForReview(ed.page, `vp${w}-${l}-vox-focus-secondary-pill`);
-        await ed.context.close();
+        // B (Jonathan 15/12): an agent with the customer's OWN address still offers « Utiliser l'agent d'exemple »
+        // under the field, always visible (it fills the field only; nothing saved until Save).
         setSeededAgentUrl("https://agent.example.com/vox");
+        await load(ed.page, `${VOX}${firstAgent}`, `vox editor ${l} ${w} (own address)`);
+        await ed.page.evaluate(() => document.querySelector("[data-sample-agent-offer]")?.scrollIntoView({ block: "center", behavior: "instant" }));
+        assert.equal(await ed.page.locator("[data-sample-agent-offer] [data-sample-agent-use]").count(), 1, `captures ${l} ${w}: the editor with its own address offers the sample agent`);
+        await captureForReview(ed.page, `vp${w}-${l}-vox-editor-own-address-sample-action`);
+        await ed.context.close();
       }
     ok("captures: task A's review set (wizard note open, editor, /aide/demarrer) + the focus ring on the primary and secondary pills × fr + en × 390 + 1280");
     timing("task A review captures");
