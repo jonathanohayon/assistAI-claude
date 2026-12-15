@@ -124,12 +124,24 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5]
     env:
       TZ: Asia/Jerusalem
+      # The suites' throwaway Postgres ports (scripts/lib/pg-free-port.sh).
+      # Its default 55500-55799 sits INSIDE Linux's ephemeral range (32768-60999
+      # on the runner, printed below): an outbound socket's local port is not a
+      # LISTEN socket, so the helper saw such a port as free and the server's
+      # bind failed ("Address already in use", twice, in one shard). 20000-20299
+      # is outside it: 300 ports for at most 20 suites per shard, run one at a
+      # time (1 port each, 2 with the helper's one retry), so >= 2 x the
+      # shard's suite count with room for the random walk.
+      PG_FREE_PORT_MIN: "20000"
+      PG_FREE_PORT_MAX: "20299"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/ci-setup
+      - name: Port ranges (the runner's ephemeral range vs the suites' range)
+        run: bash scripts/ci/run-logged.sh port-range bash -c 'echo "ephemeral ip_local_port_range: $(cat /proc/sys/net/ipv4/ip_local_port_range | tr -s "[:space:]" " ")"; echo "suites PG_FREE_PORT range: $PG_FREE_PORT_MIN-$PG_FREE_PORT_MAX"'
       - name: Postgres server binaries on PATH (each suite starts its own throwaway server)
         run: |
           bin="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)"
