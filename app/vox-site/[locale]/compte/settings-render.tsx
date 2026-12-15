@@ -3,6 +3,7 @@
 import { AccountNav } from "@/components/vox/AccountNav";
 import { AccountSettings } from "@/components/vox/AccountSettings";
 import { voxT } from "@/components/vox/i18n";
+import { voxAccountHeadLabel } from "@/components/vox/app-shell-switch";
 import { PageHead } from "@/components/vox/Section";
 import { canonicalTimeZone } from "@/lib/account-timezone";
 import { displayTimeZone, SITE_DEFAULT_TIME_ZONE } from "@/lib/display-timezone";
@@ -25,7 +26,7 @@ export async function renderSettingsPage(locale: string, deps: VoxSettingsDeps) 
   };
   return (
     <>
-      <PageHead label={t("account.rail")} title={t("account.settings.h1")} lede={t("account.settings.lede")} />
+      <PageHead label={voxAccountHeadLabel(t)} title={t("account.settings.h1")} lede={t("account.settings.lede")} />
       <AccountNav locale={l} current="settings" />
       <div className="vx-wrap vx-account__wrap">
         <AccountSettings locale={l} profile={profile} timeZone={timeZone} />

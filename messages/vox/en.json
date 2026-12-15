@@ -863,7 +863,8 @@
         "statePrefix": "state:",
         "newAgent": "New agent",
         "allAgents": "All agents",
-        "trialShort": "Trial · {days, plural, one {# day} other {# days}}"
+        "trialShort": "Trial · {days, plural, one {# day} other {# days}}",
+        "trialMinutesOut": "Trial · minutes used up"
       },
       "agents": {
         "h1": "My agents",

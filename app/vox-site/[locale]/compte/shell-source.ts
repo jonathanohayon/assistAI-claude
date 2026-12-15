@@ -5,9 +5,10 @@
 //     (VoxAccountDeps.loadPage = loadConnectorsPage) through the same view
 //     (voxAgentOf); fail-open: no session, no page or a read error → none;
 //   - the account block: the session e-mail the /compte layout already reads,
-//     and the plan line from the billing page's own account read
-//     (VoxBillingDeps.loadAccount: ONE primary-key read of the users row; the
-//     one read the shell adds on a non-billing page); fail-open → no line.
+//     and the plan line from the billing page's own reads (VoxBillingDeps:
+//     loadAccount, ONE primary-key read of the users row, and, while trialing
+//     only, trialSecondsUsed, the trial gate's count): the reads the shell
+//     adds on a non-billing page; fail-open → no line.
 import { ACCOUNT_SECTIONS } from "@/components/vox/AccountNav";
 import { agentName } from "@/components/vox/AgentList";
 import { voxAgentOf } from "@/components/vox/agents";
@@ -17,7 +18,7 @@ import { voxT } from "@/components/vox/i18n";
 import type { VoxLocale } from "@/components/vox/locales";
 import { voxAgentHref, voxHref } from "@/components/vox/routes";
 import type { ConnectorsPageView } from "@/lib/connectors/types";
-import { siteTrialTerms } from "@/lib/trial";
+import { siteTrialTerms, TRIAL_SECONDS_LIMIT, trialExhaustionCause } from "@/lib/trial";
 
 import type { VoxAccountDeps } from "./account-source";
 
@@ -46,26 +47,38 @@ export async function loadVoxShellAgents(locale: VoxLocale, deps: Pick<VoxAccoun
 }
 
 /**
- * (a) The plan line, SHORT so it never needs clipping: a running trial →
- * « Essai · 9 jours » (the billing page's day count: whole days to
- * trial_ends_at, rounded up; none stored → the vox trial length); a paused
- * trial → « Essai terminé »; any other status → no line (the billing page
- * holds the plan's details, minutes included).
+ * (a) + PM (3): the plan line names what ACTUALLY limits the account, short so
+ * it never needs clipping (lib/trial.ts trialExhaustionCause, the call path's
+ * own rule, over the billing page's facts):
+ *   trialing, minutes left 0 (cause "minutes", or under a minute left) → « Essai · minutes épuisées »;
+ *   trialing, time up, or trial_paused                                  → « Essai terminé »;
+ *   trialing otherwise → « Essai · N jours » (whole days to trial_ends_at, rounded up; none stored → the vox trial length);
+ *   an admin (never runs out) or any other status → no line.
  */
-export function voxShellPlanLine(locale: VoxLocale, account: Pick<VoxBillingAccount, "subscriptionStatus" | "trialEndsAt"> | null, now: Date): string | null {
-  if (!account) return null;
+export function voxShellPlanLine(
+  locale: VoxLocale,
+  account: Pick<VoxBillingAccount, "subscriptionStatus" | "trialEndsAt" | "role"> | null,
+  trialSecondsUsed: number,
+  now: Date,
+): string | null {
+  if (!account || account.role === "admin") return null;
   const t = voxT(locale);
-  if (account.subscriptionStatus === "trial_paused") return t("account.billing.plan.trialOver");
-  if (account.subscriptionStatus !== "trialing") return null;
   const endsAt = account.trialEndsAt ? new Date(account.trialEndsAt) : null;
-  if (endsAt && endsAt.getTime() <= now.getTime()) return t("account.billing.plan.trialOver");
+  const cause = trialExhaustionCause({ subscriptionStatus: account.subscriptionStatus, trialEndsAt: endsAt, trialSecondsUsed, role: account.role, now });
+  if (cause === "paused" || cause === "time") return t("account.billing.plan.trialOver");
+  if (account.subscriptionStatus !== "trialing") return null;
+  const minutesLeft = Math.max(0, Math.floor((TRIAL_SECONDS_LIMIT - Math.max(0, trialSecondsUsed)) / 60));
+  if (cause === "minutes" || minutesLeft === 0) return t("account.shell.trialMinutesOut");
   const days = endsAt ? Math.max(1, Math.ceil((endsAt.getTime() - now.getTime()) / DAY_MS)) : siteTrialTerms("vox").days;
   return t("account.shell.trialShort", { days });
 }
 
 export type VoxShellPlanDeps = {
   userId: () => Promise<string | null>;
-  loadAccount: (userId: string) => Promise<Pick<VoxBillingAccount, "subscriptionStatus" | "trialEndsAt"> | null>;
+  /** The billing page's account read (VoxBillingDeps.loadAccount). */
+  loadAccount: (userId: string) => Promise<Pick<VoxBillingAccount, "subscriptionStatus" | "trialEndsAt" | "role"> | null>;
+  /** The billing page's trial count (VoxBillingDeps.trialSecondsUsed), asked only while trialing. */
+  trialSecondsUsed: (userId: string) => Promise<number>;
   now: () => Date;
 };
 
@@ -74,7 +87,9 @@ export async function loadVoxShellPlan(locale: VoxLocale, deps: VoxShellPlanDeps
   try {
     const userId = await deps.userId();
     if (!userId) return null;
-    return voxShellPlanLine(locale, await deps.loadAccount(userId), deps.now());
+    const account = await deps.loadAccount(userId);
+    const used = account?.subscriptionStatus === "trialing" && account.role !== "admin" ? await deps.trialSecondsUsed(userId) : 0;
+    return voxShellPlanLine(locale, account, used, deps.now());
   } catch {
     return null;
   }

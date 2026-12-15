@@ -10,6 +10,7 @@ import { TextLink } from "@/components/vox/Button";
 import { voxT } from "@/components/vox/i18n";
 import { voxCallsHref } from "@/components/vox/routes";
 import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
+import { voxAccountHeadLabel } from "@/components/vox/app-shell-switch";
 import { PageHead } from "@/components/vox/Section";
 
 import { requireVox } from "../../guard";
@@ -37,7 +38,7 @@ export async function renderCallsPage(locale: string, sp: SP, deps: VoxCallsDeps
   const data = await deps.listCalls({ userId, period: q.period, cursor: q.cursor });
   return (
     <>
-      <PageHead label={voxT(l)("account.rail")} title={t("h1")} lede={t("lede")} />
+      <PageHead label={voxAccountHeadLabel(voxT(l))} title={t("h1")} lede={t("lede")} />
       <AccountNav locale={l} current="calls" />
       <div className="vx-wrap vx-account__wrap">
         <CallLog data={data} locale={l} days={q.days} paged={q.cursor !== null} names={names} timeZone={timeZone} t={t} />
@@ -58,7 +59,7 @@ export async function renderCallPage(locale: string, id: string, deps: VoxCallsD
       <div className="vx-wrap vx-account__back">
         <TextLink href={voxCallsHref(l)}>{t("detail.back")}</TextLink>
       </div>
-      <PageHead label={voxT(l)("account.rail")} title={t("detail.h1", { when: voxDate(call.createdAt, l, timeZone) })} />
+      <PageHead label={voxAccountHeadLabel(voxT(l))} title={t("detail.h1", { when: voxDate(call.createdAt, l, timeZone) })} />
       <AccountNav locale={l} current="calls" />
       <div className="vx-wrap vx-account__wrap">
         <CallDetail call={call} locale={l} names={names} timeZone={timeZone} t={t} now={now} />

@@ -17,6 +17,10 @@
 //      VOX_RAIL_AGENTS_MAX rows + « Tous les agents », names on one line,
 //      « Appels » within 720 px; (d) each dot: a distinct non-colour shape per
 //      state + its word for screen readers;
+//      PM: (1) inside the shell, no « Votre compte » PageHead label (one title);
+//      (3) the plan line names what limits the account (days, minutes used
+//      up, over), one case each; (4) layout + page in ONE React server render
+//      → ONE connectors-page read (cache(); a child under react-server);
 //   4. mutants: two aria-current, an unlabelled nav, a second nav, no skip
 //      target, a clipping plan line, a lost tooltip, a shape shared by two
 //      states → RED.
@@ -25,6 +29,7 @@
 import "./lib/site-render-harness";
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -33,23 +38,26 @@ import { createElement, isValidElement, type ReactElement, type ReactNode } from
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { voxAccountBody } from "../../app/vox-site/[locale]/compte/account-frame";
-import type { VoxAccountDeps } from "../../app/vox-site/[locale]/compte/account-source";
+import { voxLoadPage, type VoxAccountDeps } from "../../app/vox-site/[locale]/compte/account-source";
+import { loadConnectorsPageOnce } from "../../app/vox-site/[locale]/compte/page-once";
 import { renderAgentsPage } from "../../app/vox-site/[locale]/compte/render";
 import { loadVoxShellAgents, loadVoxShellPlan, voxShellAgents, voxShellPlanLine, voxShellProps } from "../../app/vox-site/[locale]/compte/shell-source";
 import VoxRootLayout from "../../app/vox-site/[locale]/layout";
 import { AccountNav } from "../../components/vox/AccountNav";
-import { VOX_APP_SHELL } from "../../components/vox/app-shell-switch";
+import { VOX_APP_SHELL, voxAccountHeadLabel } from "../../components/vox/app-shell-switch";
 import { VOX_RAIL_AGENTS_MAX, VOX_RAIL_STATES, VoxAppShell, VoxAppShellView, voxRailAgentsShown, voxShellCurrentOf, type VoxAppShellProps } from "../../components/vox/AppShell";
 import { PublicChrome, VoxBodyChrome, voxChromeOf } from "../../components/vox/BodyChrome";
 import { voxBodyFrame } from "../../components/vox/body-frame";
-import { voxMessages } from "../../components/vox/i18n";
+import { voxMessages, voxT } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
+import { PageHead } from "../../components/vox/Section";
 import { SkipLink } from "../../components/vox/Shell";
 import { ToastProvider } from "../../components/vox/Toast";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import type { ConnectorsPageView, ConnectorView } from "../../lib/connectors/types";
 import { SITE_HEADER } from "../../lib/site-from-headers";
 import { setRequestHeaders } from "./lib/site-render-harness";
+import { siteTrialTerms, TRIAL_SECONDS_LIMIT } from "../../lib/trial";
 
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -264,20 +272,50 @@ async function main() {
   ok("on: one labelled nav, the main is the skip target, one aria-current, Documentation apart, agents from the same reader, drawer via useModalDialog");
 
   // ── 3a. The account block: the plan line never clips, the e-mail may ────────
-  const plan = (status: string, endsAt: string | null) => voxShellPlanLine("fr", { subscriptionStatus: status, trialEndsAt: endsAt }, NOW);
-  assert.equal(plan("trialing", "2026-12-24T09:00:00.000Z"), "Essai · 9 jours");
-  assert.equal(plan("trialing", "2026-12-15T12:00:00.000Z"), "Essai · 1 jour");
-  assert.equal(voxShellPlanLine("en", { subscriptionStatus: "trialing", trialEndsAt: "2026-12-24T09:00:00.000Z" }, NOW), "Trial · 9 days");
-  assert.equal(plan("trialing", "2026-12-14T00:00:00.000Z"), "Essai terminé");
-  assert.equal(plan("trial_paused", null), "Essai terminé");
-  for (const s of ["active", "expired", "whatever"]) assert.equal(plan(s, null), null, `${s}: no plan line`);
-  assert.equal(await loadVoxShellPlan("fr", { userId: async () => "u", loadAccount: async () => ({ subscriptionStatus: "trialing", trialEndsAt: "2026-12-24T09:00:00.000Z" }), now: () => NOW }), "Essai · 9 jours");
-  assert.equal(await loadVoxShellPlan("fr", { userId: async () => "u", loadAccount: async () => Promise.reject(new Error("db down")), now: () => NOW }), null, "fail-open");
-  assert.equal(await loadVoxShellPlan("fr", { userId: async () => null, loadAccount: async () => null, now: () => NOW }), null, "no session");
+  // PM (3): the line names what actually limits the account (lib/trial.ts's rule); one case each.
+  const LIMIT = TRIAL_SECONDS_LIMIT;
+  const plan = (status: string, endsAt: string | null, used = 0, role: string | null = null, l: VoxLocale = "fr") =>
+    voxShellPlanLine(l, { subscriptionStatus: status, trialEndsAt: endsAt, role }, used, NOW);
+  const IN_9 = "2026-12-24T09:00:00.000Z";
+  assert.equal(plan("trialing", IN_9), "Essai · 9 jours", "days and minutes left → the days");
+  assert.equal(plan("trialing", "2026-12-15T12:00:00.000Z"), "Essai · 1 jour", "singular");
+  assert.equal(plan("trialing", IN_9, 0, null, "en"), "Trial · 9 days");
+  assert.equal(plan("trialing", null), `Essai · ${siteTrialTerms("vox").days} jours`, "no end stored → the vox trial length");
+  assert.equal(plan("trialing", IN_9, LIMIT), "Essai · minutes épuisées", "minutes used up (the gate's cause) → minutes, not days");
+  assert.equal(plan("trialing", IN_9, LIMIT + 600), "Essai · minutes épuisées", "over the limit → minutes");
+  assert.equal(plan("trialing", IN_9, LIMIT - 30), "Essai · minutes épuisées", "under a minute left (0 minutes) → minutes");
+  assert.equal(plan("trialing", IN_9, LIMIT, null, "en"), "Trial · minutes used up");
+  assert.equal(plan("trialing", IN_9, LIMIT - 60), "Essai · 9 jours", "control: exactly one minute left → still the days");
+  assert.equal(plan("trialing", "2026-12-14T00:00:00.000Z"), "Essai terminé", "time up → over");
+  assert.equal(plan("trialing", "2026-12-14T00:00:00.000Z", LIMIT), "Essai terminé", "time up wins over minutes (the gate's order)");
+  assert.equal(plan("trial_paused", null), "Essai terminé", "paused → over");
+  assert.equal(plan("trialing", IN_9, LIMIT, "admin"), null, "an admin never runs out: no line");
+  for (const st of ["active", "expired", "whatever"]) assert.equal(plan(st, null), null, `${st}: no plan line`);
+  // The loader: the billing page's reads; the count only while trialing; fail-open.
+  let counted = 0;
+  const planDeps = (status: string, used: number) => ({
+    userId: async () => "u",
+    loadAccount: async () => ({ subscriptionStatus: status, trialEndsAt: IN_9, role: null }),
+    trialSecondsUsed: async () => {
+      counted++;
+      return used;
+    },
+    now: () => NOW,
+  });
+  assert.equal(await loadVoxShellPlan("fr", planDeps("trialing", 0)), "Essai · 9 jours");
+  assert.equal(await loadVoxShellPlan("fr", planDeps("trialing", LIMIT)), "Essai · minutes épuisées");
+  assert.equal(counted, 2);
+  assert.equal(await loadVoxShellPlan("fr", planDeps("active", 0)), null);
+  assert.equal(counted, 2, "no trial count read for a non-trial account");
+  assert.equal(await loadVoxShellPlan("fr", { ...planDeps("trialing", 0), loadAccount: async () => Promise.reject(new Error("db down")) }), null, "fail-open (account)");
+  assert.equal(await loadVoxShellPlan("fr", { ...planDeps("trialing", 0), trialSecondsUsed: async () => Promise.reject(new Error("db down")) }), null, "fail-open (count)");
+  assert.equal(await loadVoxShellPlan("fr", { ...planDeps("trialing", 0), userId: async () => null }), null, "no session");
   for (const l of VOX_LOCALES) {
     for (let d = 1; d <= 30; d++) {
-      const line = voxShellPlanLine(l, { subscriptionStatus: "trialing", trialEndsAt: new Date(NOW.getTime() + d * 86_400_000).toISOString() }, NOW)!;
-      assert.ok(line.length <= 16, `${l}: « ${line} » is a short form`);
+      for (const used of [0, LIMIT]) {
+        const line = plan("trialing", new Date(NOW.getTime() + d * 86_400_000).toISOString(), used, null, l)!;
+        assert.ok(line.length <= 24, `${l}: « ${line} » is a short form`);
+      }
     }
   }
   const acct = shellHtml("fr", props("fr"), { section: "agents", agentId: null, icons: false });
@@ -346,6 +384,45 @@ async function main() {
     }
   }
   ok("(d) each dot: its own shape (round / diamond, ring, dashed, dotted, filled / hollow) + the state word");
+
+  // ── 3e. PM (1): one title per page inside the shell ────────────────────────
+  for (const l of VOX_LOCALES) {
+    const t = voxT(l);
+    assert.equal(voxAccountHeadLabel(t, false), t("account.rail"), `${l}: off, the label as before`);
+    assert.equal(voxAccountHeadLabel(t), t("account.rail"), `${l}: the switch is off: the label as before`);
+    assert.equal(voxAccountHeadLabel(t, true), undefined, `${l}: on, no label`);
+    const off = renderToStaticMarkup(h(PageHead, { label: voxAccountHeadLabel(t, false), title: "Mes agents", lede: "L" }));
+    const on = renderToStaticMarkup(h(PageHead, { label: voxAccountHeadLabel(t, true), title: "Mes agents", lede: "L" }));
+    assert.match(off, new RegExp(`<p class="vx-sec__n">${esc(t("account.rail"))}</p><h1`), `${l}: off, « ${t("account.rail")} » above the h1`);
+    assert.doesNotMatch(on, /vx-sec__n/, `${l}: on, no label`);
+    assert.equal(count(on, /<h1\b/g), 1, `${l}: on, the one title`);
+    assert.equal(on, off.replace(/<p class="vx-sec__n">[^<]*<\/p>/, ""), `${l}: on = off minus the label, nothing else`);
+    // Off, today's page: the label is there (the page files call the helper with the switch's value).
+    const page = wrap(l, await renderAgentsPage(l, deps(pageOf(AGENTS()))));
+    assert.ok(page.includes(`<p class="vx-sec__n">${esc(t("account.rail"))}</p>`), `${l}: « Mes agents » off keeps its label`);
+  }
+  for (const f of ["render.tsx", "_calls/render.tsx", "billing-render.tsx", "settings-render.tsx"]) {
+    const src = code(`app/vox-site/[locale]/compte/${f}`);
+    assert.doesNotMatch(src, /<PageHead label=\{[^}]*"account\.rail"/, `${f}: every PageHead label goes through voxAccountHeadLabel`);
+    assert.match(src, /<PageHead label=\{voxAccountHeadLabel\(/, `${f}: uses the helper`);
+  }
+  ok("(1) inside the shell, no « Votre compte » label: one title per page; off unchanged");
+
+  // ── 3f. PM (4): ONE connectors-page read per request (layout + page) ─────────
+  const child = spawnSync(process.execPath, ["--conditions=react-server", "--import", "tsx", path.join(__dirname, "lib", "vox-request-once-child.ts")], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(child.status, 0, `the React server render ran: ${child.stderr}`);
+  const reads = JSON.parse(child.stdout) as { oneRequest: number; twoRequests: number; plainOneRequest: number };
+  assert.equal(reads.oneRequest, 1, "layout + page in ONE request → ONE read");
+  assert.equal(reads.twoRequests, 2, "a second request reads again (per request, never across)");
+  assert.equal(reads.plainOneRequest, 2, "presence control: without cache() the same pair reads twice");
+  const plainLoad = async () => null;
+  assert.equal(voxLoadPage(true, plainLoad), loadConnectorsPageOnce, "on: the memoized reader");
+  assert.equal(voxLoadPage(false, plainLoad), plainLoad, "off: the plain reader, exactly as before");
+  assert.match(code("app/vox-site/[locale]/compte/account-source.ts"), /loadPage: voxLoadPage\(VOX_APP_SHELL, \(id\) => loadConnectorsPage\(id\)\)/, "the real deps choose by the switch");
+  assert.match(code("app/vox-site/[locale]/compte/page-once.ts"), /cache\(read\)/, "React's cache()");
+  assert.match(layoutSrc, /defaultVoxAccountDeps\(\)\.then\(\(d\) => loadVoxShellAgents\(locale, d\)\)/, "the layout reads through the same deps as the pages");
+  assert.match(code("app/vox-site/[locale]/compte/agents/page.tsx"), /defaultVoxAccountDeps\(\)/, "« Mes agents » too");
+  ok(`(4) layout + page: ${reads.oneRequest} read per request with cache() (${reads.plainOneRequest} without); off keeps the plain reader`);
 
   // ── 4. Mutants ─────────────────────────────────────────────────────────────
   const red = (what: string, problems: string[], expect: RegExp) => {

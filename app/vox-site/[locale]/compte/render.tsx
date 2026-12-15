@@ -17,6 +17,7 @@ import { voxVoiceChoiceView } from "@/components/vox/voices";
 import { voiceSlug } from "@/lib/voice/voice-label";
 import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
 import { toBrowserView, type ConnectorVoiceView } from "@/lib/voice/connector-voice-view";
+import { voxAccountHeadLabel } from "@/components/vox/app-shell-switch";
 import { PageHead } from "@/components/vox/Section";
 import { ZoneLine } from "@/components/vox/ZoneLine";
 import { connectorNumbersOpen } from "@/lib/connectors/numbers-switch";
@@ -41,7 +42,7 @@ export async function renderAgentsPage(locale: string, deps: VoxAccountDeps) {
   const numbersOpen = connectorNumbersOpen(isAdmin, deps.env);
   return (
     <>
-      <PageHead label={t("account.rail")} title={t("account.agents.h1")} lede={t("account.agents.lede")} />
+      <PageHead label={voxAccountHeadLabel(t)} title={t("account.agents.h1")} lede={t("account.agents.lede")} />
       <AccountNav locale={l} current="agents" />
       <div className="vx-wrap vx-account__wrap">
         {/* VP 04/12: where a paused account lands; strictly true. #562: a reused account's own line wins over the paused add line. */}
@@ -75,7 +76,7 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
       <TextLink href={voxHref(l, "agents")}>{t("account.wizard.back")}</TextLink>
     </div>
   );
-  const head = <PageHead label={t("account.rail")} title={t("account.wizard.h1")} lede={w.kind === "wizard" && !reused ? t("account.wizard.lede") : undefined} />;
+  const head = <PageHead label={voxAccountHeadLabel(t)} title={t("account.wizard.h1")} lede={w.kind === "wizard" && !reused ? t("account.wizard.lede") : undefined} />;
   if (w.kind !== "wizard") {
     return (
       <>
@@ -213,7 +214,7 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
         <TextLink href={voxHref(l, "agents")}>{t("account.agent.back")}</TextLink>
       </div>
       {/* VP 14/12: the agent's name is the h1 of the editor's ultramarine header card. */}
-      <PageHead label={t("account.rail")} />
+      <PageHead label={voxAccountHeadLabel(t)} />
       <div className="vx-wrap vx-account__wrap">
         <AgentEditor
           locale={l}

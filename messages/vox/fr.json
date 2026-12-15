@@ -863,7 +863,8 @@
         "statePrefix": "état :",
         "newAgent": "Nouvel agent",
         "allAgents": "Tous les agents",
-        "trialShort": "Essai · {days, plural, one {# jour} other {# jours}}"
+        "trialShort": "Essai · {days, plural, one {# jour} other {# jours}}",
+        "trialMinutesOut": "Essai · minutes épuisées"
       },
       "agents": {
         "h1": "Mes agents",
