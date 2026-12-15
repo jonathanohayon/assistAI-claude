@@ -226,6 +226,9 @@ const CSS_PATH = "app/vox-site/vox.css";
 const MARKER = "[space: account-content]";
 const SHELL_MARKER = "#725: the signed-in app shell";
 
+/** The wrappers that may be containers: each holds NO InfoTip (checked on the render below). */
+export const CONTAINER_ALLOWED = [".vx-app__main .vx-calls__figure"];
+
 /** The section's problems: position, scope, tokens only, no motion. */
 export function sectionProblems(css: string): string[] {
   const out: string[] = [];
@@ -240,9 +243,15 @@ export function sectionProblems(css: string): string[] {
   // The one px allowed: the visually-hidden idiom (the kit's .vx-sr), a 1px box.
   if (/\d(\.\d+)?px\b/.test(body.replace(/\b(width|height):\s*1px;/g, ""))) out.push("a px length (use the spacing tokens)");
   if (/\b(transition|animation)\s*:/.test(body)) out.push("motion (the shell has none)");
-  // The kit's ONE viewport breakpoint (vox-kit): the content's own forms switch on the main's width (a named container).
+  // The kit's ONE viewport breakpoint (vox-kit); container queries only by name, on an allow-listed container.
   for (const m of body.matchAll(/@media\s*([^{]*)\{/g)) if (m[1].replace(/\s+/g, "") !== "(min-width:56.25rem)") out.push(`a viewport breakpoint: ${m[1].trim()}`);
-  for (const m of body.matchAll(/@container\s*([^{]*)\{/g)) if (!/^vx-content\s*\(/.test(m[1].trim())) out.push(`an unnamed container query: ${m[1].trim()}`);
+  for (const m of body.matchAll(/@container\s*([^{]*)\{/g)) if (!/^vx-calls\s*\(/.test(m[1].trim())) out.push(`an unnamed container query: ${m[1].trim()}`);
+  // A container is the containing block of its position: fixed descendants (the InfoTip note, placed from the
+  // viewport): containers only on the InfoTip-free wrappers of CONTAINER_ALLOWED.
+  for (const m of body.matchAll(/(^|[{}])\s*([^{}@;]+?)\s*\{([^{}]*)\}/g)) {
+    if (!/(^|;)\s*(container|container-type)\s*:/.test(m[3])) continue;
+    for (const sel of m[2].split(",").map((x) => x.trim())) if (!CONTAINER_ALLOWED.includes(sel)) out.push(`a container on ${sel}`);
+  }
   // Every style rule's selectors (inside @layer / @media) start at the shell's main.
   for (const m of body.matchAll(/(^|[{}])\s*([^{}@;]+?)\s*\{/g)) {
     const sel = m[2].trim();
@@ -295,11 +304,24 @@ async function main() {
   assert.deepEqual(sectionProblems(css), [], "the account-content section");
   const section = css.slice(css.indexOf(MARKER));
   assert.match(section, /\.vx-app__main \.vx-wrap \{[^}]*max-width:\s*calc\(72rem/, "the readable max width (the sketch's 72rem)");
-  assert.match(section, /\.vx-app__main \{\s*container: vx-content \/ inline-size;\s*\}/, "the main is the named container");
-  assert.match(section, /\.vx-app__main \.vx-agents \{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/, "the agent grid: one column beside the rail when narrow");
-  assert.match(section, /\.vx-app__main \.vx-log thead \{/, "the calls table stacks beside the rail when narrow");
-  assert.match(section, /\.vx-app__main \.vx-agent-head \{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/, "the agent header stacks beside the rail when narrow");
-  ok("vox.css « [space: account-content] »: last, scoped to .vx-app__main, tokens only, no motion, one viewport breakpoint + the vx-content container");
+  assert.match(section, /\.vx-app__main \.vx-calls__figure \{\s*container: vx-calls \/ inline-size;\s*\}/, "the calls figure is the one container");
+  assert.doesNotMatch(section.replace(/\/\*[\s\S]*?\*\//g, ""), /\.vx-app__main\s*\{/, "no rule on the main itself");
+  assert.match(section, /\.vx-app__main \.vx-agents \{[^}]*grid-template-columns:\s*repeat\(auto-fill, minmax\(min\(100%, max\(20rem/, "the agent grid: fluid, one or two per row");
+  assert.match(section, /@container vx-calls \(max-width: 41\.999rem\) \{\s*\.vx-app__main \.vx-log thead \{/, "the calls tables stack in a narrow figure");
+  assert.match(section, /\.vx-app__main \.vx-agent-head \{\s*display: flex;\s*flex-wrap: wrap;/, "the agent header wraps by width");
+  // Each allowed container holds no InfoTip, on the rendered pages (on); the sensor sees the wizard's « i ».
+  for (const l of VOX_LOCALES) {
+    for (const name of ["calls", "call"]) {
+      const html = wrap(l, await PAGES[name](l, true));
+      const figures = [...html.matchAll(/<figure class="vx-acct-fig vx-calls__figure">[\s\S]*?<\/figure>/g)].map((m) => m[0]);
+      if (name === "calls") assert.ok(figures.length > 0, `${l} ${name}: the calls figure renders (control)`);
+      for (const f of figures) assert.doesNotMatch(f, /vx-infotip/, `${l} ${name}: no InfoTip inside the container`);
+    }
+    assert.match(wrap(l, await PAGES.wizard(l, true)), /class="vx-infotip/, `${l}: control: the InfoTip sensor sees the wizard's tips`);
+  }
+  // Both figures (the list's and a call's turns) are built in CallViews.tsx, which renders no InfoTip at all.
+  assert.doesNotMatch(readFileSync(path.join(ROOT, "app/vox-site/[locale]/compte/_calls/CallViews.tsx"), "utf8").replace(/\/\/.*$/gm, ""), /InfoTip/, "the calls views render no InfoTip");
+  ok("vox.css « [space: account-content] »: last, scoped to .vx-app__main, tokens only, no motion, one viewport breakpoint, one container (InfoTip-free)");
 
   // ── 3. mutants ──────────────────────────────────────────────────────────────
   const plant = (decl: string) => css.replace(/(\.vx-app__main \.vx-wrap \{)/, `$1\n    ${decl}`);
@@ -309,6 +331,8 @@ async function main() {
   assert.ok(sectionProblems(plant("transition: none;")).includes("motion (the shell has none)"), "mutant: motion → RED");
   assert.ok(sectionProblems(`${css}\n.vx-wrap { margin: 0; }\n`).some((p) => p.startsWith("unscoped selector")), "mutant: an unscoped selector → RED");
   assert.ok(sectionProblems(`${css}\n@media (min-width: 75rem) { .vx-app__main .vx-wrap { margin: 0; } }\n`).some((p) => p.startsWith("a viewport breakpoint")), "mutant: a second viewport breakpoint → RED");
+  assert.ok(sectionProblems(`${css}\n.vx-app__main {\n  container: vx-content / inline-size;\n}\n`).includes("a container on .vx-app__main"), "mutant: a container back on .vx-app__main → RED");
+  assert.ok(sectionProblems(`${css}\n.vx-app__main .vx-agent-head { container-type: inline-size; }\n`).includes("a container on .vx-app__main .vx-agent-head"), "mutant: a container on the agent header (holds the mic « i ») → RED");
   assert.ok(sectionProblems(`${css}\n@container (min-width: 40rem) { .vx-app__main .vx-wrap { margin: 0; } }\n`).some((p) => p.startsWith("an unnamed container query")), "mutant: an unnamed container query → RED");
   assert.ok(sectionProblems(`${css}\n/* [space: public] */\n`).includes("another section after account-content (it must be the last)"), "mutant: a section after → RED");
   const onAgents = wrap("fr", await renderAgentsPage("fr", accountDeps(), true));
@@ -319,7 +343,7 @@ async function main() {
   assert.notEqual(digest(structure(offAgents.replace('class="vx-wrap vx-account__wrap"', 'class="vx-wrap"'))), OFF_SNAPSHOT["fr:agents"], "mutant: a changed off class → RED");
   assert.notEqual(digest(structure(offAgents.replace("<div", "<section"))), OFF_SNAPSHOT["fr:agents"], "mutant: a changed off tag → RED");
   assert.equal(digest(structure(offAgents.replace(/>([^<]+)</, ">changed copy<"))), OFF_SNAPSHOT["fr:agents"], "control: text alone is not structure");
-  ok("mutants: hex, rgb(), px, motion, unscoped selector, a later section, tabs on, 0 / 2 h1, changed off tree → RED");
+  ok("mutants: hex, rgb(), px, motion, unscoped selector, a container on the main / the agent header, a later section, tabs on, 0 / 2 h1, changed off tree → RED");
 
   console.log("vox-app-shell-pages: ok");
 }

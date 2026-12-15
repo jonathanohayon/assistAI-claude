@@ -5744,14 +5744,13 @@
    motion. (The class-space checker reads this region as the account one: its
    marker names account | public | kit.)
    The kit keeps ONE viewport breakpoint (900 px). Beside the rail the content
-   is narrower than the viewport (17rem less, 5rem collapsed), so the content's
-   own forms switch on the MAIN's width: a named container (vx-content), so the
-   nearer unnamed containers inside (the agent header's id block) never answer.
-   Main widths: 47rem ≈ a 1024 px viewport with the full rail, 58rem ≈ 1200 px. */
+   is narrower than the viewport, so the content's wide forms are FLUID (they
+   fit what they get) and need no width test of their own. The ONE container
+   is the calls tables' figure: a container makes its box the containing block
+   of position: fixed descendants, so it never goes on the main or on any
+   wrapper holding an InfoTip (its note is position: fixed, placed from the
+   viewport); the figure holds the table and its caption only. */
 @layer components {
-  .vx-app__main {
-    container: vx-content / inline-size;
-  }
   /* the content column: beside the rail, start-aligned, a readable max width
      (the approved sketch: 72rem); tables and grids fill it */
   .vx-app__main .vx-wrap {
@@ -5777,35 +5776,41 @@
   .vx-app__main .vx-account__wrap {
     padding-block-end: 0;
   }
+  /* the calls tables' figure: the one container (InfoTip-free, see above) */
+  .vx-app__main .vx-calls__figure {
+    container: vx-calls / inline-size;
+  }
   @media (min-width: 56.25rem) {
+    /* gutters: the kit's 24 px at 900 px growing to the sketch's 56 px at 1200 px */
+    .vx-app__main .vx-wrap {
+      max-width: calc(72rem + 2 * var(--vx-space-11));
+      padding-inline: clamp(var(--vx-gutter), calc(var(--vx-gutter) + (100vw - 56.25rem) * 0.1067), var(--vx-space-11));
+    }
     /* no rail columns before the title: it starts at the content's edge */
     .vx-app__main .vx-pagehead__h1,
     .vx-app__main .vx-pagehead__lede {
       grid-column: 1 / -1;
     }
-  }
-  /* a wide content area (main ≥ 58rem): the sketch's wider gutter */
-  @container vx-content (min-width: 58rem) {
-    .vx-app__main .vx-wrap {
-      max-width: calc(72rem + 2 * var(--vx-space-11));
-      padding-inline: var(--vx-space-11);
+    /* the agent cards: two per row when two fit at 20rem, else one (never more than two) */
+    .vx-app__main .vx-agents {
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, max(20rem, calc((100% - var(--vx-space-3)) / 2))), 1fr));
     }
-  }
-  /* From 900 px the components take their wide forms by the VIEWPORT; beside
-     the rail the content may be too narrow for them: */
-  @media (min-width: 56.25rem) {
-    /* main < 58rem: the agent page's header stacks (its side block is 24rem) */
-    @container vx-content (max-width: 57.999rem) {
-      .vx-app__main .vx-agent-head {
-        grid-template-columns: minmax(0, 1fr);
-      }
+    /* the agent page's header: the name block and the mic block side by side
+       while both fit, else stacked (the wizard's split, by width) */
+    .vx-app__main .vx-agent-head {
+      display: flex;
+      flex-wrap: wrap;
     }
-    /* main < 47rem: one agent per row, and the calls tables take their stacked
-       rows (as under 900 px) */
-    @container vx-content (max-width: 46.999rem) {
-      .vx-app__main .vx-agents {
-        grid-template-columns: minmax(0, 1fr);
-      }
+    .vx-app__main .vx-agent-head__id {
+      flex: 999 1 0;
+      min-inline-size: min(100%, 20rem);
+    }
+    .vx-app__main .vx-agent-head__mic {
+      flex: 1 1 18rem;
+      max-inline-size: 24rem;
+    }
+    /* a narrow calls figure (< 42rem): the tables take their stacked rows (as under 900 px) */
+    @container vx-calls (max-width: 41.999rem) {
       .vx-app__main .vx-log thead {
         position: absolute;
         width: 1px;
