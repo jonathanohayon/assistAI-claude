@@ -1211,7 +1211,10 @@ void runSuite(async () => {
         await page.unroute(`**${PUBLIC_AGENT_TEST_PATH}`);
         assert.deepEqual(bodies, [{ url: SAMPLE_AGENT_URL, language: "fr", question: "prices" }], "vox /fr: the chip's id is sent as question, once (the in-flight click sent nothing)");
         const focused = await page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.vxTryQuestion ?? document.activeElement?.tagName ?? null);
-        assert.equal(focused, "prices", "vox /fr: focus stays on the pressed chip after the answer");
+        // VP 15/12 (5a): a press focuses the pressed chip in every engine (Safari never focuses a clicked
+        // button), sending or not. The last press above is the in-flight « hours » (it sent nothing), so focus
+        // is on it: keyboard order continues from the last chip the visitor pressed; never moved to the answer.
+        assert.equal(focused, "hours", "vox /fr: focus is on the last pressed chip after the answer (not moved to the answer)");
         assert.equal(await card.locator('[data-vx-try-question][aria-disabled="true"]').count(), 0, "vox /fr: the chips are enabled again once answered");
         /** The card after a sample answer: the bubbles, whether the answer bubble holds an ELEMENT (HTML rendered), the pressed chip, a time figure. */
         const answeredCard = () =>
