@@ -188,7 +188,7 @@ function mappingProblems(m: Mapping): string[] {
     const cliIn = (sha: string) => spawnSync(process.execPath, [path.join(repo, "scripts", "browser-passes.mjs"), sha], { cwd: repo, encoding: "utf8" });
     assert.equal(cliIn(base).stdout, "none\n", "no commit since the base → none");
     put("docs/notes.md", "x\n");
-    put("scripts/foo-db.sh", "x\n");
+    put("scripts/booking-hours-db.sh", "x\n");
     git("add", "-A");
     git("commit", "-q", "-m", "unrelated");
     const r1 = cliIn(base);
