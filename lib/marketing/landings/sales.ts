@@ -7,8 +7,8 @@
 //   - "by file or copy-paste": the import step's paste / file / sheets tabs
 //     (app/[locale]/dashboard/campaigns/contacts-import-step.tsx);
 //   - call days and hours: the campaign's call window (DEFAULT_CALL_WINDOW);
-//   - no audio recording; each call's transcript + summary are in the
-//     campaign results (lib/campaigns/results-call-view.ts);
+//   - no feature to listen to a call; each call's transcript + summary are
+//     in the campaign results (lib/campaigns/results-call-view.ts);
 //   - AI disclosure on outbound: exists, OFF by default, admin-only switch
 //     (lib/persona/outbound-disclosure.ts, OUTBOUND_DISCLOSURE_TENANT_EDITABLE).
 // Booking and transfer lines sit behind LANDING_SWITCHES (./switches.ts).
@@ -193,9 +193,9 @@ export function buildSalesContent(l: LandingLocale, sw: LandingSwitches = LANDIN
           id: "listen",
           question: t({ fr: "Peut-on écouter les appels ?", en: "Can we listen to the calls?", he: "אפשר להאזין לשיחות?" }),
           answer: t({
-            fr: "Il n'y a pas d'enregistrement audio aujourd'hui. Pour chaque appel, les résultats de la campagne montrent la transcription écrite et un résumé.",
-            en: "There is no audio recording today. For every call, the campaign results show the written transcript and a summary.",
-            he: "כרגע אין הקלטת שמע. לכל שיחה, תוצאות הקמפיין מציגות תמלול כתוב וסיכום.",
+            fr: "On ne peut pas écouter les appels aujourd'hui : pour chaque appel, les résultats de la campagne montrent la transcription écrite et un résumé.",
+            en: "You can't listen to the calls today: for every call, the campaign results show the written transcript and a summary.",
+            he: "כרגע אי אפשר להאזין לשיחות: לכל שיחה, תוצאות הקמפיין מציגות תמלול כתוב וסיכום.",
           }),
         },
         {

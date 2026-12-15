@@ -600,18 +600,18 @@ async function main() {
   // ── 5. The copy reads the constants ───────────────────────────────────────
   await check("6. the copy: VP's FINAL « what is kept » sentence verbatim with {hours} from the constant; {seconds} from the constant; no typed figure (a typed 60 / 48 is RED)", () => {
     const FINAL = {
-      fr: "Pour appliquer la limite d'essais, nous gardons une empreinte non réversible de votre adresse de connexion, jamais l'adresse elle-même, au plus {hours} heures.",
-      en: "To apply the try limit, we keep a one-way fingerprint of your connection address, never the address itself, for at most {hours} hours.",
+      fr: "Pour appliquer la limite d'essais, nous utilisons une empreinte non réversible de votre adresse de connexion, conservée au plus {hours} heures.",
+      en: "To apply the try limit, we use a one-way fingerprint of your connection address, kept for at most {hours} hours.",
     } as const;
     const RECORD = {
-      fr: "Nous ne conservons ni votre voix ni vos mots : ils sont traités en direct, y compris par nos fournisseurs de voix, pour vous répondre. Nous gardons la date et la durée de l'essai, au plus {days} jours.",
-      en: "We don't keep your voice or your words: they are processed live, including by our voice suppliers, to answer you. We keep the try's date and length, for at most {days} days.",
+      fr: "Pendant l'essai, votre voix est traitée en direct par nos fournisseurs de voix. Nous gardons la date et la durée de l'essai, au plus {days} jours.",
+      en: "During the try, your voice is processed live by our voice suppliers. We keep the try's date and length, for at most {days} days.",
     } as const;
     const leaves = (o: unknown): string[] => (typeof o === "string" ? [o] : o && typeof o === "object" ? Object.values(o).flatMap(leaves) : []);
     for (const l of VOX_LOCALES) {
       const v = V(l);
       assert.equal(v.tip.kept, FINAL[l], `${l}: VP's FINAL sentence, verbatim`);
-      assert.equal(v.tip.record, RECORD[l], `${l}: VP's « what is not kept » line, verbatim`);
+      assert.equal(v.tip.record, RECORD[l], `${l}: VP's record line (15/12 correction: no « not kept » claim), verbatim`);
       assert.doesNotMatch(v.tip.record, /Rien n'est enregistré/, `${l}: never « Rien n'est enregistré »`);
       assert.deepEqual(copyFigureOffenders(l, leaves(v)), [], `${l}: no figure in the voice copy`);
       for (const s of leaves(v)) assert.doesNotMatch(s.replace(/\{\w+\}/g, ""), /\d/, `${l}: « ${s} » carries no digit`);
