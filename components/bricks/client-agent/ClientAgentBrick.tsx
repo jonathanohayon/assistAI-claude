@@ -150,6 +150,7 @@ export function ClientAgentRow({
   sampleTest,
   generated = null,
   onGeneratedDone,
+  sampleAgent,
 }: {
   served: ToolsResponse;
   tools: Tools;
@@ -160,6 +161,8 @@ export function ClientAgentRow({
   /** The secret the server generated in the last save's answer (memory only). */
   generated?: string | null;
   onGeneratedDone?: () => void;
+  /** The sample agent is live (default VOX_SAMPLE_AGENT_LIVE; tests pass false). */
+  sampleAgent?: boolean;
 }) {
   return (
     <ul className="flex flex-col rounded-2xl border border-[#e2e8f0] bg-white">
@@ -179,6 +182,7 @@ export function ClientAgentRow({
             sampleTest={sampleTest}
             generated={generated}
             onGeneratedDone={onGeneratedDone}
+            sampleAgent={sampleAgent}
           />
         }
       />
@@ -205,6 +209,7 @@ function ClientAgentSettings({
   sampleTest,
   generated,
   onGeneratedDone,
+  sampleAgent,
 }: {
   tools: Tools;
   /** The address the server has (to know when a test can't be meaningful yet). */
@@ -216,6 +221,7 @@ function ClientAgentSettings({
   sampleTest?: TestWords;
   generated: string | null;
   onGeneratedDone?: () => void;
+  sampleAgent?: boolean;
 }) {
   const t = useTranslations("ToolsBrick.agent");
   const id = useId();
@@ -227,6 +233,9 @@ function ClientAgentSettings({
     copied,
     test,
     testBlocked,
+    sampleHint,
+    savedIsSample,
+    fillSample,
     setUrl,
     setMode,
     requestSecret,
@@ -238,11 +247,13 @@ function ClientAgentSettings({
     copy,
     copiedDone,
     runTest,
-  } = useClientAgentSettings({ tools, storedUrl, onChange, asUserId, sampleTest, generated, onGeneratedDone });
+  } = useClientAgentSettings({ tools, storedUrl, onChange, asUserId, sampleTest, generated, onGeneratedDone, sampleAgent });
 
   const urlId = `${id}-url`;
   const urlHintId = `${id}-url-hint`;
   const urlErrorId = `${id}-url-error`;
+  const sampleNoteId = `${id}-url-sample`;
+  const describedBy = [urlHintId, sampleHint === "note" ? sampleNoteId : null, refused === "unsafeUrl" ? urlErrorId : null].filter(Boolean).join(" ");
   const secretLabelId = `${id}-secret`;
 
   return (
@@ -258,6 +269,12 @@ function ClientAgentSettings({
         <label htmlFor={urlId} className={LABEL}>
           {t("url")}
         </label>
+        {/* The SAVED address is the sample agent's (as vox's editor marks it). */}
+        {savedIsSample && (
+          <p className="mt-1 text-sm font-semibold text-[#78350f]" data-sample-agent-marker>
+            {t("sampleMarker")}
+          </p>
+        )}
         <input
           id={urlId}
           type="url"
@@ -267,11 +284,26 @@ function ClientAgentSettings({
           spellCheck={false}
           placeholder="https://"
           value={ca.url}
-          aria-describedby={refused === "unsafeUrl" ? `${urlHintId} ${urlErrorId}` : urlHintId}
+          aria-describedby={describedBy}
           aria-invalid={refused === "unsafeUrl" || undefined}
           onChange={(e) => setUrl(e.target.value)}
           className={`mt-1 block min-h-11 w-full rounded-xl border bg-white px-3 text-start text-sm text-[#18181b] ${refused === "unsafeUrl" ? "border-[#dc2626]" : "border-[#cbd5e1]"} ${FOCUS}`}
         />
+        {/* Empty field: the sample agent PROPOSED, one tap. Never prefilled, never saved by itself. */}
+        {sampleHint === "offer" && (
+          <p className={`mt-1 flex flex-wrap items-center gap-x-2 ${HINT}`} data-sample-agent-slot>
+            <span>{t("sampleOffer")}</span>
+            <button type="button" className={LINK} onClick={fillSample} data-sample-agent-use>
+              {t("sampleUse")}
+            </button>
+          </p>
+        )}
+        {/* The field holds the sample: the live calls would ask it. Said, not alarmed. */}
+        {sampleHint === "note" && (
+          <p id={sampleNoteId} role="note" className="mt-2 rounded-xl border border-[#fde68a] bg-[#fffbeb] px-3 py-2 text-sm text-[#78350f]" data-sample-agent-note>
+            {t("sampleNote")}
+          </p>
+        )}
         <p id={urlHintId} className={HINT}>
           {t.rich("urlHint", { l: ltr })}
         </p>
