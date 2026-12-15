@@ -42,8 +42,6 @@ export const PROD_UNSET = Object.freeze([
   "CAMPAIGN_CAPTURE",
   "VOX_DEMO_NUMBER",
   "VOX_LISTEN_SAMPLE_URL",
-  // #725: the vox app shell (lib/vox-app-shell-switch.ts): unset = today's /compte UI.
-  "VOX_APP_SHELL",
 ]);
 
 /** The server env with prod's switches; throws if an UNSET switch slipped in. */

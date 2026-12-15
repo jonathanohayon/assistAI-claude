@@ -15,7 +15,7 @@
 //           canAdd (loadConnectorsPage → canAddConnector).
 import { redirect } from "next/navigation";
 
-import { voxAppShellEnabled } from "@/lib/vox-app-shell-switch";
+import { VOX_APP_SHELL_SERVED } from "@/lib/vox-app-shell-switch";
 import { voxAgentsView, type VoxAccess, type VoxAgentsView } from "@/components/vox/agents";
 import type { VoxLocale } from "@/components/vox/locales";
 import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
@@ -99,7 +99,7 @@ export async function defaultVoxAccountDeps(): Promise<VoxAccountDeps> {
     userId: async () => (await auth())?.user?.id ?? null,
     isAdmin: sessionIsAdmin,
     // #725 (4): with the app shell on, ONE read per request for the layout's rail and the page.
-    loadPage: voxLoadPage(voxAppShellEnabled(), (id) => loadConnectorsPage(id)),
+    loadPage: voxLoadPage(VOX_APP_SHELL_SERVED, (id) => loadConnectorsPage(id)),
     loadDetail: (userId, id) => loadConnectorDetail(userId, id),
     loadVoiceChoice: async (userId, connectorId) => {
       const admin = await sessionIsAdmin();

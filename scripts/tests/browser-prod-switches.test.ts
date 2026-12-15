@@ -31,11 +31,11 @@ assert.deepEqual(
 );
 assert.deepEqual(
   [...PROD_UNSET],
-  ["RECEPTION_STORED_VOICE", "PLAN_CHECKOUT", "PRODUCT_ORDERS", "TRIAL_END_EMAIL", "OUTBOUND_TOOLS", "CAMPAIGN_CAPTURE", "VOX_DEMO_NUMBER", "VOX_LISTEN_SAMPLE_URL", "VOX_APP_SHELL"],
+  ["RECEPTION_STORED_VOICE", "PLAN_CHECKOUT", "PRODUCT_ORDERS", "TRIAL_END_EMAIL", "OUTBOUND_TOOLS", "CAMPAIGN_CAPTURE", "VOX_DEMO_NUMBER", "VOX_LISTEN_SAMPLE_URL"],
   "the unset list",
 );
 for (const k of PROD_UNSET) assert.ok(!(k in PROD_SWITCHES), `${k} is both set and unset`);
-console.log("ok: the block = prod's 13 set switches; the 9 unset ones are not in it");
+console.log("ok: the block = prod's 13 set switches; the 8 unset ones are not in it");
 
 // CONNECTOR_NUMBERS: prod's value since 14/12 is "on" (rollback "admin"). The same check as the
 // block's, run on the real block and on one with "admin" planted back: the planted one is RED.
