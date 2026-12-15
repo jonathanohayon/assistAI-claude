@@ -10,7 +10,8 @@
 //      starts every flow, a pass alone starts only its suite, the suites get
 //      the passes in their env;
 //   4. the suites: the default run skips exactly the moved sections (suite 90's
-//      (c); suite 91's he 1280) with one line each, and runs them under --pass;
+//      he 390 save-dock walk and (c); suites 91 and 92 at he 1280) with one
+//      line each, and runs them under --pass;
 //   5. the README documents the passes and the rule.
 // No browser, no server, no DB. Run with:  npx tsx scripts/tests/browser-passes.test.ts
 import assert from "node:assert/strict";
@@ -21,6 +22,8 @@ import path from "node:path";
 
 import {
   classifyPath,
+  focusVisibleDockRuns,
+  switchesComboRuns,
   DEFAULT_PASS,
   FAIL_SAFE,
   MAPPING,
@@ -47,8 +50,8 @@ const ALL = [...PASS_NAMES];
 
 /** A representative path of each pass's area (the pages and routes its checks load). */
 const AREA_EXAMPLES: Record<string, string[]> = {
-  "save-dock": ["app/[locale]/dashboard/my-agent/page.tsx", "app/[locale]/dashboard/config/tile-reveal.ts", "app/api/dashboard/config/route.ts", "lib/voice/samples.ts"],
-  "rtl-desktop": ["app/[locale]/dashboard/config-form.tsx", "components/dashboard/DashboardSidebar.tsx", "app/api/dashboard/channels/route.ts", "app/[locale]/login/page.tsx"],
+  "save-dock": ["app/api/dashboard/account/route.ts", "app/[locale]/dashboard/my-agent/page.tsx", "app/[locale]/dashboard/config/tile-reveal.ts", "app/api/dashboard/config/route.ts", "lib/voice/samples.ts"],
+  "rtl-desktop": ["app/api/dashboard/tile-toggles/route.ts", "app/api/dashboard/set-password/route.ts", "app/[locale]/dashboard/config-form.tsx", "components/dashboard/DashboardSidebar.tsx", "app/api/dashboard/channels/route.ts", "app/[locale]/login/page.tsx"],
 };
 /** One example per fail-safe entry (a new entry without an example is RED below). */
 const FAIL_SAFE_EXAMPLES: Record<string, string> = {
@@ -125,6 +128,9 @@ function mappingProblems(m: Mapping): string[] {
   assert.equal(classifyPath("scripts/tests/browser-harness.test.ts").bucket, "fail-safe");
   // A layout inside an area: fail-safe first.
   assert.equal(classifyPath("app/[locale]/dashboard/layout.tsx").bucket, "fail-safe");
+  // The routes only suite 92's he 1280 pages reach (settings, clients): rtl-desktop alone.
+  assert.deepEqual(requiredPasses(["app/api/dashboard/tile-toggles/route.ts"]), ["rtl-desktop"], "a switches-only route → rtl-desktop alone");
+  assert.deepEqual(requiredPasses(["app/api/dashboard/company-sheet/route.ts"]), ALL, "a /my-agent route (round-2 walk) → both");
   // drizzle/** is in the area (the page reaches drizzle/meta/_journal.json), never unrelated.
   assert.equal(classifyPath("drizzle/0099_x.sql").bucket, "area");
   console.log(`ok: the mapping: ${Object.values(AREA_EXAMPLES).flat().length} area paths → their pass, ${FAIL_SAFE.length} fail-safe classes → all, ${UNRELATED.length} unrelated classes → none, ${UNCLASSIFIED.length} unclassified → all`);
@@ -140,6 +146,8 @@ function mappingProblems(m: Mapping): string[] {
     ["save-dock without app/[locale]/dashboard/**", withoutArea("save-dock", "app/[locale]/dashboard/**")],
     ["rtl-desktop without app/api/dashboard/channels/**", withoutArea("rtl-desktop", "app/api/dashboard/channels/**")],
     ["rtl-desktop without app/[locale]/login/**", withoutArea("rtl-desktop", "app/[locale]/login/**")],
+    ["rtl-desktop without app/api/dashboard/tile-toggles/**", withoutArea("rtl-desktop", "app/api/dashboard/tile-toggles/**")],
+    ["save-dock without app/api/dashboard/account/**", withoutArea("save-dock", "app/api/dashboard/account/**")],
     ["no fail-safe messages/**", { ...MAPPING, failSafe: FAIL_SAFE.filter((e) => e.pattern !== "messages/**") }],
     ["no fail-safe **/*.css", { ...MAPPING, failSafe: FAIL_SAFE.filter((e) => e.pattern !== "**/*.css") }],
     ["no unrelated docs/**", { ...MAPPING, unrelated: UNRELATED.filter((e) => e.pattern !== "docs/**") }],
@@ -222,12 +230,16 @@ function mappingProblems(m: Mapping): string[] {
   assert.throws(() => parsePassList(""), /needs a pass name/);
 
   const flows = discoverBrowserSuites(ROOT).filter((s: { control: boolean }) => !s.control);
-  for (const [n, p] of Object.entries(PASSES)) assert.ok(flows.some((s: { name: string }) => s.name === p.suite), `the pass ${n}'s suite ${p.suite} is a flow suite`);
+  for (const [n, p] of Object.entries(PASSES)) assert.ok((p.suites.every((x: string) => flows.some((s: { name: string }) => s.name === x))), `the pass ${n}'s suites ${p.suites.join(", ")} are flow suites`);
   const names = (sel: string[]) => passFlowSuites(flows, sel).map((s: { name: string }) => s.name);
   assert.deepEqual(names([DEFAULT_PASS]), flows.map((s: { name: string }) => s.name), "the default run starts every flow");
   assert.deepEqual(names(["save-dock"]), ["focus-visible"], "--pass save-dock starts suite 90 alone");
-  assert.deepEqual(names(["rtl-desktop"]), ["tile-open"], "--pass rtl-desktop starts suite 91 alone");
-  assert.deepEqual(names(ALL), ["focus-visible", "tile-open"]);
+  assert.deepEqual(names(["rtl-desktop"]), ["tile-open", "switches"], "--pass rtl-desktop starts suites 91 and 92 alone");
+  assert.deepEqual(names(ALL), ["focus-visible", "tile-open", "switches"]);
+  // Each pass's moved sections, named as their timing lines name them.
+  const startsAs = (got: string[], want: string[]) => got.length === want.length && got.every((x, k) => x.startsWith(want[k]));
+  assert.ok(startsAs(PASSES["save-dock"].sections, ["focus-visible · he · 390 save-dock walk (", "focus-visible · (c) landings ("]), `save-dock's sections: ${PASSES["save-dock"].sections.join(" | ")}`);
+  assert.ok(startsAs(PASSES["rtl-desktop"].sections, ["tile-open · 2. he 1280 (", "tile-open · 3. he 1280 normal motion", "switches · he 1280 (one pass)"]), `rtl-desktop's sections: ${PASSES["rtl-desktop"].sections.join(" | ")}`);
   assert.deepEqual(passSuiteEnv(["save-dock"]), { [PASS_ENV]: "save-dock" });
 
   const src = readFileSync(RUNNER, "utf8");
@@ -262,7 +274,20 @@ function mappingProblems(m: Mapping): string[] {
   const skip = s90.indexOf('console.log(movedSkipLine("save-dock", LANDINGS_SECTION));');
   assert.ok(gate > 0 && gate < call && call < skip, "suite 90: (c) inside the landings gate, the skip line in its else");
   assert.match(s90, /runsDefault\(\) \? await defaultSections\(accounts\) : null/, "suite 90: the default sections gated by the default pass");
-  assert.equal((s90.match(/movedSkipLine\(/g) ?? []).length, 1, "suite 90: one skip line");
+  assert.equal((s90.match(/movedSkipLine\(/g) ?? []).length, 2, "suite 90: two skip lines ((c) and the he 390 save-dock walk)");
+  assert.match(s90, /if \(focusVisibleDockRuns\(l\)\) \{\n\s+await dockCheck\(l, accounts\[i\]\);\n\s+timing\(dockSection\(l\)\);\n\s+\} else console\.log\(movedSkipLine\("save-dock", dockSection\(l\)\)\);/, "suite 90: the 390 save-dock walk per locale through focusVisibleDockRuns, one skip line");
+  assert.match(s90, /if \(!runsDefault\(\) && focusVisibleDockRuns\("he"\)\) \{\n\s+await dockCheck\("he"/, "suite 90: --pass save-dock alone runs the he 390 walk");
+  assert.ok(runsDefault(env()) && focusVisibleDockRuns("fr", env()) && !focusVisibleDockRuns("he", env()), "default: the fr 390 save-dock walk only");
+  assert.ok(focusVisibleDockRuns("he", env("save-dock")) && !focusVisibleDockRuns("fr", env("save-dock")), "--pass save-dock: the he 390 walk only");
+
+  // Suite 92: the combos through switchesComboRuns, one skip line for he 1280; the reach floor counts the combos run.
+  const s92 = readFileSync(path.join(ROOT, "scripts", "tests", "browser", "92-switches.browser.test.ts"), "utf8");
+  assert.match(s92, /if \(switchesComboRuns\(l, w\)\) return true;\n\s+if \(isRtlDesktop\(l, w\)\) console\.log\(movedSkipLine\("rtl-desktop", `switches · /, "suite 92: he 1280 skipped with one line");
+  assert.match(s92, /for \(const \{ l, w, full, presence: probe \} of combos\)/, "suite 92 loops over the selected combos");
+  assert.match(s92, /reached >= combos\.length \* 14/, "suite 92: the floor counts the combos run");
+  const swCombos = (v?: string) => (["fr", "he"] as const).flatMap((l) => ([390, 1280] as const).filter((w) => switchesComboRuns(l, w, env(v))).map((w) => `${l} ${w}`));
+  assert.deepEqual(swCombos(), ["fr 390", "fr 1280", "he 390"], "default: suite 92 keeps fr 390, fr 1280, he 390");
+  assert.deepEqual(swCombos("rtl-desktop"), ["he 1280"], "--pass rtl-desktop: suite 92's he 1280 alone");
 
   // Suite 91: sections 2 and 3 select their combos through tileOpenComboRuns, each with one skip line for he 1280.
   const s91 = readFileSync(path.join(ROOT, "scripts", "tests", "browser", "91-tile-open.browser.test.ts"), "utf8");
@@ -281,6 +306,7 @@ function mappingProblems(m: Mapping): string[] {
   for (const n of ALL) assert.ok(readme.includes(`| \`${n}\` |`), `the README's table lists ${n}`);
   assert.ok(readme.includes("a PR touching a pass's area runs that pass before merge"), "the README states the rule");
   assert.ok(readme.includes("most FE PRs\nrun BOTH passes before merge"), "the README states the consequence: most FE PRs run both passes");
+  assert.ok(readme.includes("RTL on phone stays in the default run through tile-open's HE 390"), "the README: RTL on a phone stays in the default run");
   assert.ok(readme.includes("node scripts/browser-passes.mjs <base-sha>"), "the README gives the CLI");
   assert.ok(readme.includes("the ceiling\nstays 300 s"), "the README keeps the 300 s ceiling");
   console.log("ok: the README documents the passes, the CLI and the rule");

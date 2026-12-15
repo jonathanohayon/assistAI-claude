@@ -119,8 +119,11 @@ line is not the ceiling's). Definitions: `scripts/lib/browser-passes.mjs`.
 
 | pass | moved from the default run | measured (15/12 default run) |
 | --- | --- | --- |
-| `save-dock` | suite 90's (c) landings: fr 390 `/my-agent`, each tile's landing equal across the 4 save-dock CSS variants, + its planted-scroll presence load | 19.1 s |
-| `rtl-desktop` | suite 91 at he × 1280: section 2 (opens, toggle, trace, in-place, one write, cold loads) and section 3 (normal motion); the pass alone also runs section 1's presence controls, the normal-motion plant (fr 1280) and the one-write / listener plants (at he 1280). he × 390 STAYS in the default run | 9.3 s + the he 1280 opens / normal-motion lines |
+| `save-dock` | suite 90's he 390 save-dock walk (6 tiles + presence + radio + long message; the fr 390 walk STAYS default) and its (c) landings: fr 390 `/my-agent`, each tile's landing equal across the 4 save-dock CSS variants, + its planted-scroll presence load | 9.9 s + 19.1 s |
+| `rtl-desktop` | suite 91 at he × 1280: section 2 (opens, toggle, trace, in-place, one write, cold loads) and section 3 (normal motion); the pass alone also runs section 1's presence controls, the normal-motion plant (fr 1280) and the one-write / listener plants (at he 1280). Suite 92 (switches) at he × 1280 (one pass, with its own presence controls; fr 390 / fr 1280 / he 390 stay default) | 9.3 s + the he 1280 opens / normal-motion lines + ~5 s |
+
+RTL on phone stays in the default run through tile-open's HE 390 (and
+switches' he 390).
 
 **THE RULE: a PR touching a pass's area runs that pass before merge.** The
 verifier asks the CLI, with the PR's base as a full SHA (never a moving ref):
@@ -141,11 +144,13 @@ CLI / test, any `*.css`, the tailwind / postcss config, any `layout.tsx`,
 top-level `*.md`, `scripts/*-db.sh`, `scripts/tests/*.test.ts` (nothing in the
 app reads docs/ or scripts/); (3) AREA → the pass: what its checks load,
 derived by an import walk from the pages they open (`/my-agent`, `/login`,
-their layouts) plus every `/api/` route those files can request (the list in
-the module); (4) anything else → every pass.
+their layouts; for `rtl-desktop` also suite 92's `/settings` and `/clients`)
+plus every `/api/` route those files can request (the list in the module);
+(4) anything else → every pass.
 
 **The honest consequence.** Both passes open the same page (`/my-agent`
-after `/login`), so they share ONE area, and it covers most FE code
+after `/login`), so they share ONE area (`rtl-desktop` adds the routes of
+suite 92's `/settings` and `/clients`), and it covers most FE code
 (`components/**`, `lib/**`, the dashboard, the routes it calls): most FE PRs
 run BOTH passes before merge. The default run gains headroom under its 300 s
 ceiling; the total browser time of such a PR does not shrink.

@@ -193,17 +193,19 @@ const flows = suites.filter((s) => !s.control);
 }
 // The flows this run's passes start (all of them with the default pass).
 for (const [n, p] of Object.entries(PASSES)) {
-  if (!flows.some((s) => s.name === p.suite)) {
-    console.error(`the browser pass ${n} names the suite ${p.suite}, which is not a flow suite (scripts/lib/browser-passes.mjs)`);
-    process.exit(1);
+  for (const suite of p.suites) {
+    if (!flows.some((s) => s.name === suite)) {
+      console.error(`the browser pass ${n} names the suite ${suite}, which is not a flow suite (scripts/lib/browser-passes.mjs)`);
+      process.exit(1);
+    }
   }
 }
 const passFlows = passFlowSuites(flows, opts.passes);
 const passOnly = !opts.passes.includes(DEFAULT_PASS);
 if (passOnly) {
-  for (const n of opts.passes) console.log(`pass ${n}: suite ${PASSES[n].suite}, its moved sections only (${PASSES[n].sections.join("; ")}; measured ${PASSES[n].measured})`);
+  for (const n of opts.passes) console.log(`pass ${n}: suites ${PASSES[n].suites.join(", ")}, their moved sections only (${PASSES[n].sections.join("; ")}; measured ${PASSES[n].measured})`);
 } else {
-  for (const n of Object.keys(PASSES).filter((x) => !opts.passes.includes(x))) console.log(`pass ${n}: not in this run (${PASS_FLAG} ${n}); suite ${PASSES[n].suite} skips its sections with one line each`);
+  for (const n of Object.keys(PASSES).filter((x) => !opts.passes.includes(x))) console.log(`pass ${n}: not in this run (${PASS_FLAG} ${n}); suites ${PASSES[n].suites.join(", ")} skip its sections with one line each`);
 }
 if (opts.only && !passFlows.some((s) => s.name === opts.only)) {
   if (flows.some((s) => s.name === opts.only)) {

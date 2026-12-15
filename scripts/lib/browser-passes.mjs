@@ -26,17 +26,19 @@ export const PASS_FLAG = "--pass";
 export const PASS_ENV = "BROWSER_PASSES";
 
 /**
- * What both moved checks load. Both open /<l>/dashboard/my-agent (fr 390 for
- * `save-dock`, he 1280 for `rtl-desktop`) after a sign-in on /<l>/login, so
- * their areas are the same files; each pass keeps its OWN list (a mutant
- * removing an entry from one pass is seen on that pass).
+ * What the moved checks load in common. They all open /<l>/dashboard/my-agent
+ * (fr 390 + he 390 for `save-dock`, he 1280 for `rtl-desktop`) after a
+ * sign-in on /<l>/login, so both passes hold these files; each pass keeps its
+ * OWN list (a mutant removing an entry from one pass is seen on that pass).
  * Derived 15/12 by an import walk (static imports + import()) from
  * app/[locale]/dashboard/my-agent/page.tsx, app/[locale]/login/page.tsx, the
  * layouts / not-found / global-error on their route, auth.ts,
  * auth-handlers.ts, proxy.ts and the auth / session routes: 545 files; every
  * "/api/..." string in them was matched to its route file, and that route's
  * imports walked too. The /api/ entries below are those routes' directories
- * (a superset of what the checks request: conservative).
+ * (a superset of what the checks request: conservative). Re-walked 15/12
+ * (round 2) with "/api/x${qs}" templates matched too: + account,
+ * agent-instructions-preview, company-sheet, scan-website (564 files).
  */
 const MY_AGENT_AREAS = [
   // The page, its tiles (config/*, config-form.tsx) and the dashboard chrome they import.
@@ -80,28 +82,60 @@ const MY_AGENT_AREAS = [
   "app/api/realtime/catalog/**",
   "app/api/session/**",
   "app/api/voice/samples/**",
+  "app/api/dashboard/account/**",
+  "app/api/dashboard/agent-instructions-preview/**",
+  "app/api/dashboard/company-sheet/**",
+  "app/api/dashboard/scan-website/**",
 ];
 
 /**
- * The named passes: the suite holding the moved sections, the sections (as
+ * `rtl-desktop` only: suite 92 (switches) at he 1280 also opens
+ * /<l>/dashboard/settings and /<l>/dashboard/clients (pages under
+ * app/[locale]/dashboard/**, already above). The import walk from those two
+ * pages (300 files) reaches these routes besides MY_AGENT_AREAS.
+ */
+const SWITCHES_AREAS = [
+  "app/api/dashboard/agent-url/**",
+  "app/api/dashboard/api-key/**",
+  "app/api/dashboard/calendar/**",
+  "app/api/dashboard/client-visits/**",
+  "app/api/dashboard/contacts/**",
+  "app/api/dashboard/delete-account/**",
+  "app/api/dashboard/orders/**",
+  "app/api/dashboard/set-password/**",
+  "app/api/dashboard/sheets/**",
+  "app/api/dashboard/sync-now/**",
+  "app/api/dashboard/tile-toggles/**",
+  "app/api/google/calendars/**",
+  "app/api/google/select-calendar/**",
+  "app/api/v1/agent/**",
+];
+
+/**
+ * The named passes: the suites holding the moved sections, the sections (as
  * their `timing:` lines name them), their measured seconds (the 15/12 full
- * default run, Chromium, fresh build) and the area that requires the pass.
+ * default runs, Chromium, fresh build) and the area that requires the pass.
+ * RTL on a phone stays in the default run (tile-open's and switches' he 390).
  */
 export const PASSES = {
   "save-dock": {
-    suite: "focus-visible",
-    sections: ["focus-visible · (c) landings (6 tiles × 4 variants, 1 load each, + 1 presence load): fr 390 /my-agent, each tile's landing equal across the 4 save-dock CSS variants"],
-    measured: "19.1 s",
+    suites: ["focus-visible"],
+    sections: [
+      "focus-visible · he · 390 save-dock walk (6 tiles + presence + radio + long message)",
+      "focus-visible · (c) landings (6 tiles × 4 variants, 1 load each, + 1 presence load): fr 390 /my-agent, each tile's landing equal across the 4 save-dock CSS variants",
+    ],
+    measured: "9.9 s + 19.1 s",
     areas: [...MY_AGENT_AREAS],
   },
   "rtl-desktop": {
-    suite: "tile-open",
+    suites: ["tile-open", "switches"],
     sections: [
       "tile-open · 2. he 1280 (opens, toggle, trace, in-place, one write, cold loads)",
       "tile-open · 3. he 1280 normal motion",
+      "switches · he 1280 (one pass)",
     ],
-    measured: "9.3 s (toggle… 6.0 + cold loads 3.3) + the he 1280 opens and normal-motion lines",
-    areas: [...MY_AGENT_AREAS],
+    measured: "9.3 s (toggle… 6.0 + cold loads 3.3) + the he 1280 opens and normal-motion lines + ~5 s (switches)",
+    areas: [...MY_AGENT_AREAS, ...SWITCHES_AREAS],
   },
 };
 export const PASS_NAMES = Object.keys(PASSES);
@@ -206,7 +240,7 @@ export function passSuiteEnv(selected) {
 /** The flow suites a run with these passes starts: all of them with the default; else only those holding a selected pass. */
 export function passFlowSuites(flows, selected) {
   if (selected.includes(DEFAULT_PASS)) return flows;
-  const held = new Set(selected.map((n) => PASSES[n].suite));
+  const held = new Set(selected.flatMap((n) => PASSES[n].suites));
   return flows.filter((s) => held.has(s.name));
 }
 
@@ -227,9 +261,15 @@ export function runsPass(name, env = process.env) {
 /** Suite 91 (tile-open): the combo moved to `rtl-desktop`. */
 export const RTL_DESKTOP = { locale: "he", width: 1280 };
 export const isRtlDesktop = (l, w) => l === RTL_DESKTOP.locale && w === RTL_DESKTOP.width;
-/** Suite 91: does this run include the (locale, width) combo? The default run: every combo but he 1280; `rtl-desktop`: he 1280. */
+/** Suites 91 and 92: does this run include the (locale, width) combo? The default run: every combo but he 1280; `rtl-desktop`: he 1280. */
 export function tileOpenComboRuns(l, w, env = process.env) {
   return isRtlDesktop(l, w) ? runsPass("rtl-desktop", env) : runsDefault(env);
+}
+/** Suite 92 (switches): the same split as suite 91 (he 1280 = `rtl-desktop`; fr 1280, fr 390, he 390 stay default). */
+export const switchesComboRuns = tileOpenComboRuns;
+/** Suite 90: the 390 save-dock walk of locale l: fr in the default run, he in `save-dock`. */
+export function focusVisibleDockRuns(l, env = process.env) {
+  return l === "he" ? runsPass("save-dock", env) : runsDefault(env);
 }
 /** Suite 91: the presence controls run with the default run AND with `rtl-desktop` alone (the pass proves its own sensors). */
 export function tileOpenPresenceRuns(env = process.env) {
