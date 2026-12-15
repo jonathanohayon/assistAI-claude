@@ -16,6 +16,7 @@ import type { VoxAppShellProps, VoxRailState, VoxShellAgent } from "@/components
 import type { VoxBillingAccount } from "@/components/vox/billing";
 import { voxT } from "@/components/vox/i18n";
 import type { VoxLocale } from "@/components/vox/locales";
+import type { VoxShellRail } from "@/components/vox/rail-refresh";
 import { voxAgentHref, voxHref } from "@/components/vox/routes";
 import type { ConnectorsPageView } from "@/lib/connectors/types";
 import { siteTrialTerms, TRIAL_SECONDS_LIMIT, trialExhaustionCause } from "@/lib/trial";
@@ -95,14 +96,28 @@ export async function loadVoxShellPlan(locale: VoxLocale, deps: VoxShellPlanDeps
   }
 }
 
+/**
+ * The rail's reads, both fail-open: the /compte layout's render AND the re-read after an agent write
+ * (compte/shell-actions.ts), so the two can never differ.
+ */
+export async function loadVoxShellRail(
+  locale: VoxLocale,
+  agentsDeps: () => Promise<Pick<VoxAccountDeps, "userId" | "loadPage">>,
+  planDeps: () => Promise<VoxShellPlanDeps>,
+): Promise<VoxShellRail> {
+  const [agents, plan] = await Promise.all([agentsDeps().then((d) => loadVoxShellAgents(locale, d)), planDeps().then((d) => loadVoxShellPlan(locale, d))]);
+  return { agents, plan };
+}
+
 /** Everything but the children and the sign-out action: the shell's props for this locale. */
 export function voxShellProps(
   locale: VoxLocale,
   agents: readonly VoxShellAgent[],
   account: { email: string | null; plan: string | null },
-): Omit<VoxAppShellProps, "children" | "signOutAction"> {
+): Omit<VoxAppShellProps, "children" | "signOutAction" | "railAction"> {
   const t = voxT(locale);
   return {
+    locale,
     labels: {
       nav: t("account.nav.label"),
       home: t("shell.homeLabel"),
@@ -116,6 +131,7 @@ export function voxShellProps(
       newAgent: t("account.shell.newAgent"),
       account: t("account.rail"),
       signOut: t("shell.nav.signOut"),
+      language: t("shell.footer.langLabel"),
     },
     homeHref: voxHref(locale, "home"),
     destinations: ACCOUNT_SECTIONS.map((s) => ({ section: s, href: voxHref(locale, s), label: t(`account.nav.${s}`) })),

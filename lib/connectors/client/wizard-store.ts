@@ -168,6 +168,12 @@ export type WizardInput = {
    * null / absent = not known to be refused.
    */
   numberRefusal?: ClaimRefusal | null;
+  /**
+   * After EVERY successful write: the create (« Continuer »), a step-1 change (PATCH), a test the
+   * server stored, a number claimed: the app shell's rail re-reads (components/vox/rail-refresh.ts).
+   * Never after a refusal. Read once (the store is made once per mount): pass a stable function.
+   */
+  onChanged?: () => void;
 };
 
 export type WizardResume = { id: string; name: string; mode: ConnectorMode; url?: string; lastTestAt?: string | null; lastTestOk?: boolean | null };
@@ -311,7 +317,12 @@ export function createWizard(input: WizardInput) {
       await new Promise((res) => setTimeout(res, retryDelayMs));
       r = await send();
     }
-    if (r.ok) return setNumber({ claiming: false, attempt: null, claimed: r.e164, claimError: null });
+    if (r.ok) {
+      setNumber({ claiming: false, attempt: null, claimed: r.e164, claimError: null });
+      // The number is bought AND attached: the agent's state changes, the rail's mark follows.
+      input.onChanged?.();
+      return;
+    }
     const keep = CLAIM_RETRY_SAME_KEY.includes(r.refused);
     const blocked = CLAIM_BLOCKING.includes(r.refused);
     // A taken number, or one whose purchase failed: never offered again, the next one is.
@@ -359,6 +370,7 @@ export function createWizard(input: WizardInput) {
         if (!r.connector) return set({ busy: false, problem: { field: "form", reason: "generic" } });
         saved = body;
         set({ busy: false, connector: { id: r.connector.id }, secret: r.generatedSecret });
+        input.onChanged?.();
         // With no secret to show, nothing holds the customer on this step.
         if (!r.generatedSecret) goTo("test");
         return;
@@ -368,6 +380,7 @@ export function createWizard(input: WizardInput) {
         set({ busy: true, problem: null });
         const r = await req.update(state.connector.id, body);
         if (!r.ok) return set({ busy: false, problem: formProblem(r.refused, r.fields) });
+        input.onChanged?.();
         saved = { ...saved!, ...body, url: body.url ?? saved!.url, ...(body.voiceConfig ?? saved!.voiceConfig ? { voiceConfig: body.voiceConfig ?? saved!.voiceConfig } : {}) };
         // A saved mode change voids the last test (its budget was the old mode's).
         // The server clears last_test_at / last_test_ok on a mode change: the step follows.
@@ -385,6 +398,8 @@ export function createWizard(input: WizardInput) {
       const r = await tests.testRecorded(state.connector.id, language);
       // A pass counts for the stepper only once the server stored it (its lastTestAt).
       set({ test: r.outcome, ...(r.stored ? { lastTest: r.stored } : {}) });
+      // A stored result can move the agent's state: the rail's mark follows.
+      if (r.stored) input.onChanged?.();
     },
     /** Step 2 → 3 (a passing test is not required). */
     async toNumber() {

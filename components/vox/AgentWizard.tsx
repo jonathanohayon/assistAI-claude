@@ -51,6 +51,7 @@ import { fillSampleAgent, isSampleAgentUrl } from "./sample-agent";
 import { SampleAddressRow, sampleAddressOffered } from "./SampleAddressRow";
 import { NumberList, NumberSummary, numberListLook } from "./NumberList";
 import { Card, LabelTip, Panel, PanelRow } from "./Panel";
+import { useVoxRailRefresh } from "./rail-refresh";
 import { voxAgentHref, voxHref } from "./routes";
 import { SecretField } from "./SecretField";
 import { testStateMessage } from "./test-result";
@@ -122,7 +123,9 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
   const ids = useId();
   // The voices offered: the server's voiceChoice, through ONE function (components/vox/voices.ts).
   const voiceIds = voxPickableVoices(voiceChoice).map((v) => v.slug);
-  const w = useWizard({ writable: true, numbersOpen, allowedPorts, voiceIds, initialVoiceId: voiceChoice?.current ?? null, resume: resume ?? undefined, numberRefusal });
+  // The app shell's rail re-reads after each successful write: the create, a step-1 change, a stored test, a claim (a no-op outside the shell).
+  const refreshRail = useVoxRailRefresh();
+  const w = useWizard({ writable: true, numbersOpen, allowedPorts, voiceIds, initialVoiceId: voiceChoice?.current ?? null, resume: resume ?? undefined, numberRefusal, onChanged: refreshRail });
   const heading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
   // A resumed agent: the first proposal on arrival.

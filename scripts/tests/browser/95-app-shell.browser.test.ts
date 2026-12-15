@@ -60,6 +60,14 @@
 //       on the CI runner), the headroom is that margin. Presence, on « Menu »:
 //       its box planted 10 px wider than its content is RED, planted
 //       SHELL_FIT_HEADROOM + 6 px wider is GREEN (the sensor both ways).
+//   1280, browser-35 (the rail's re-read, #725 follow-up): the wizard's REAL
+//       create → the new row in the rail with no reload (a window marker
+//       survives); its row's link → the agent page; presence: a rename with
+//       the shell's server actions aborted → the row keeps its old name (the
+//       re-read was attempted) → RED; a rename → the new name; « Agent
+//       activé » off → the mark data-state="off"; « English » in the account
+//       block → the same agent page under /en (lang en, ONE <nav>); the delete
+//       → the row gone. The created row is removed by its marker address.
 // --captures only (with the pass above):
 //   (c) 1280 × 720 with 5 agents with LONG names (4 seeded by psql, removed in
 //       the finally): « Appels » inside the viewport with the rail unscrolled;
@@ -457,6 +465,136 @@ async function voxSession(l: Locale, w: 390 | 1280, n: number, voxOrigin: string
   return s;
 }
 
+/** The created agent's address: the marker the cleanup deletes by (example.com: it resolves, the create's DNS check passes; never called). */
+const RAIL_AGENT_URL = "https://example.com/vox-rail-check";
+const RAIL_AGENT_NAME = "Agent rail mock";
+
+/** The agent editor's « Enregistrer les réglages », read from the vox messages. */
+function saveLabel(l: Locale): string {
+  return (JSON.parse(readFileSync(path.join(__dirname, "..", "..", "..", "messages", "vox", `${l}.json`), "utf8")) as { Vox: { account: { agent: { save: string } } } }).Vox.account.agent.save;
+}
+
+/** The rail's agent rows: id, name, the dot's state. */
+function railRows(page: Page): Promise<{ id: string; name: string; state: string }[]> {
+  return page.evaluate(() =>
+    [...document.querySelectorAll(".vx-app__rail li[data-agent]")].map((li) => ({
+      id: li.getAttribute("data-agent") ?? "",
+      name: (li.querySelector(".vx-app__name")?.textContent ?? "").trim(),
+      state: li.querySelector(".vx-app__dot")?.getAttribute("data-state") ?? "",
+    })),
+  );
+}
+
+/**
+ * The rail follows the account's agent writes WITHOUT a reload (a window marker set after the first
+ * load must survive every step), and the account block's fr / en switch lands on the same page:
+ *   the wizard's create (« Continuer », a REAL create on the run's database) → the new row;
+ *   presence: a rename with the shell's server actions planted away (aborted) → the row keeps its
+ *     old name (and the refresh WAS attempted: an aborted action counted) → the sensor reads RED;
+ *   a rename → the row's new name; « Agent activé » off → the row's mark data-state="off";
+ *   « English » in the account block → /en/… of the same agent page (lang en, the rail in English);
+ *   the delete → the row gone. Cleanup: the created row removed by its marker address (finally).
+ */
+async function railFollowsWrites(VOX: string, account: number): Promise<void> {
+  const email = accountEmail(account);
+  const fr = copy("fr");
+  const en = copy("en");
+  const { context, page } = await voxSession("fr", 1280, account, VOX);
+  try {
+    await loadShellPage(page, `${VOX}/fr${VOX_PATHS.newAgent}`, "rail: the new-agent page");
+    assert.deepEqual(await railRows(page), [], `rail: ${email} starts with no agent`);
+    await page.evaluate(() => ((window as unknown as { __railMarker?: number }).__railMarker = 1));
+    const noReload = async (what: string) => {
+      const kept = await page.evaluate(() => (window as unknown as { __railMarker?: number }).__railMarker === 1);
+      assert.ok(kept, `rail: ${what} reloaded the page (the window marker is gone)`);
+    };
+
+    // The create, through the real wizard.
+    await page.locator('input[id$="-name"]').fill(RAIL_AGENT_NAME);
+    await page.locator('input[type="url"][id$="-url"]').fill(RAIL_AGENT_URL);
+    await page.locator('[data-next="details"]').click();
+    await waitUntil("rail: the create shows its secret", () => page.locator("[data-created]").count().then((n) => n === 1), 20_000);
+    await waitUntil("rail: the new agent in the rail", async () => (await railRows(page)).some((r) => r.name === RAIL_AGENT_NAME), 10_000);
+    await noReload("the create");
+    const created = (await railRows(page)).find((r) => r.name === RAIL_AGENT_NAME)!;
+    ok(`rail: the wizard's create (« Continuer ») → « ${RAIL_AGENT_NAME} » in the rail (${created.state}), no reload`);
+
+    // To the agent's page through its rail row (a soft navigation: the marker stays).
+    await page.locator(`.vx-app__rail li[data-agent="${created.id}"] a`).click();
+    await waitUntil("rail: the agent page", () => page.evaluate((id) => location.pathname.endsWith(`/${id}`) && !!document.querySelector('[data-agent-head=""]'), created.id), 20_000);
+    await networkQuiet(page, "rail: the agent page", 300, 20_000);
+    await noReload("the row's link");
+    const nameField = page.locator('main input[id$="-name"]');
+    const save = page.locator("main").getByRole("button", { name: saveLabel("fr"), exact: true });
+    const saveAs = async (name: string) => {
+      await nameField.fill(name);
+      await save.click();
+      await waitUntil(`rail: « ${name} » saved`, () => page.locator('main [data-status="saved"]').count().then((n) => n === 1), 20_000);
+    };
+
+    // Presence: the shell's server actions planted away → the rail must stay stale.
+    let aborted = 0;
+    const plant = (route: import("playwright-core").Route) => {
+      if (route.request().headers()["next-action"]) {
+        aborted++;
+        return route.abort();
+      }
+      return route.fallback();
+    };
+    await page.route("**/*", plant);
+    const blockedName = `${RAIL_AGENT_NAME} bloqué`;
+    await saveAs(blockedName);
+    await waitUntil("presence: the refresh attempted (an aborted server action)", () => aborted > 0, 10_000);
+    await page.waitForTimeout(1_500);
+    const stale = (await railRows(page)).find((r) => r.id === created.id);
+    await page.unroute("**/*", plant);
+    assert.equal(stale?.name, RAIL_AGENT_NAME, `presence: with the re-read planted away the rail must keep the OLD name (got « ${stale?.name} »)`);
+    ok(`presence: the rail's re-read planted away (${aborted} server action(s) aborted) → the row keeps « ${RAIL_AGENT_NAME} » after the rename → RED`);
+
+    // The rename, for real.
+    const renamed = `${RAIL_AGENT_NAME} renommé`;
+    await saveAs(renamed);
+    await waitUntil(`rail: the row renamed « ${renamed} »`, async () => (await railRows(page)).find((r) => r.id === created.id)?.name === renamed, 10_000);
+    await noReload("the rename");
+    ok(`rail: a rename → the row reads « ${renamed} », no reload`);
+
+    // Off.
+    const sw = page.locator('main [role="switch"]').first();
+    assert.equal(await sw.getAttribute("aria-checked"), "true", "rail: the agent starts enabled");
+    await sw.click();
+    await waitUntil("rail: the switch off", async () => (await sw.getAttribute("aria-checked")) === "false", 20_000);
+    await waitUntil("rail: the row's mark off", async () => (await railRows(page)).find((r) => r.id === created.id)?.state === "off", 10_000);
+    const word = await page.locator(`.vx-app__rail li[data-agent="${created.id}"] [data-agent-state]`).textContent();
+    assert.ok((word ?? "").includes(fr.pill.off), `rail: the row's state word says « ${fr.pill.off} » (got « ${word} »)`);
+    await noReload("the switch");
+    ok(`rail: « Agent activé » off → the row's mark data-state="off", its word « ${fr.pill.off} », no reload`);
+
+    // The fr / en switch in the account block: the same page in English.
+    const lang = page.locator(".vx-app__rail .vx-app__account [data-lang-switch]");
+    assert.equal(await lang.getAttribute("role"), "group", "the switch is a named group (ONE <nav> stays the rail's)");
+    await lang.locator('a[hreflang="en"]').click();
+    const enPath = `/en${VOX_PATHS.agents}/${encodeURIComponent(created.id)}`;
+    await waitUntil(`rail: ${enPath} (the same agent page in English)`, () => page.evaluate((want) => location.pathname === want, enPath), 20_000);
+    await until("rail: the English rail", page.locator(`.vx-app__rail nav[aria-label="${en.nav.label}"]`).waitFor());
+    await networkQuiet(page, "rail: the English agent page", 300, 20_000);
+    const after = await page.evaluate(() => ({ lang: document.documentElement.lang, path: location.pathname, current: document.querySelector('.vx-app__rail [data-lang-switch] a[aria-current="true"]')?.getAttribute("hreflang") ?? null, navs: document.querySelectorAll('nav, [role="navigation"]').length }));
+    assert.deepEqual({ lang: after.lang, current: after.current, navs: after.navs }, { lang: "en", current: "en", navs: 1 }, `rail: after « English », the page is in English with the switch on en and ONE nav (${after.path})`);
+    ok(`fr / en: « English » in the rail's account block → ${after.path} (the same agent page), lang en, the rail in English, still ONE <nav>`);
+
+    // The delete.
+    await page.locator("main [data-delete]").click();
+    await page.locator("[data-delete-confirm]").click();
+    await waitUntil("rail: the row gone after the delete", async () => !(await railRows(page)).some((r) => r.id === created.id), 20_000);
+    await noReload("the delete");
+    ok("rail: the delete → the row gone from the rail, no reload");
+  } finally {
+    await context.close();
+    psql("delete from connectors where url = :'url' and user_id = (select id from users where email = :'email');", { email, url: RAIL_AGENT_URL });
+  }
+  const left = psql("select count(*) from connectors where url = :'url';", { url: RAIL_AGENT_URL }).trim();
+  assert.equal(left, "0", "rail: the created agent is removed");
+}
+
 void runSuite(async () => {
   // ONLY against the second app with the shell on (--app-shell-base-url): never on the run's own app.
   const base = (process.env.BROWSER_APP_SHELL_BASE_URL ?? "").replace(/\/$/, "");
@@ -773,6 +911,11 @@ void runSuite(async () => {
   }
   timing("390 drawer + pages", t);
   await context.close();
+
+  // ── The rail re-reads after agent writes + the fr / en switch (1280, browser-35) ──
+  t = Date.now();
+  await railFollowsWrites(VOX, empty);
+  timing("rail re-reads + fr / en switch", t);
 
   if (!CAPTURES) {
     console.log("app shell: (c) 1280 × 720 five long agents + the review captures run with --captures only");
