@@ -288,6 +288,10 @@ export const ACCOUNTS = {
   // Suite 94 (modal-trap): the billing payment dialog, signed in on the
   // --plan-checkout-base-url app only (its create-payment POST routed in-page).
   "modal-trap": [33],
+  // Suite 95 (app-shell): vox accounts; 34 owns one mock agent (the rail's
+  // « Mes agents », (c) adds four long-named ones at run time), 35 none (the
+  // new-agent wizard's captures).
+  "app-shell": [34, 35],
 } as const;
 
 /**
