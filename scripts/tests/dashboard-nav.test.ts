@@ -373,7 +373,7 @@ assert.equal(sectionGridClass(undefined), sectionGridClass("reception"));
   const src = code("components/dashboard/DashboardSidebar.tsx");
   assert.match(src, /"aria-current": isActive \? \("page" as const\) : undefined/, "aria-current on the active entry");
   assert.match(src, /bg-\[#be185d\] text-white/, "active entry in brand magenta");
-  assert.match(src, /focus-visible:ring-2 focus-visible:ring-\[#0e7490\]/, "visible focus ring (cyan)");
+  assert.match(src, /focus-visible:focus-ring/, "the ONE visible focus sign (globals.css focus-ring: teal outline + white band)");
   assert.match(src, /aria-expanded=\{open\}/);
   assert.match(src, /aria-controls="dashboard-drawer"/);
   assert.match(src, /role="dialog"/);

@@ -48,12 +48,23 @@ const focusState = (page: Page) =>
     return { inside: !!a?.closest(sel), body: a === document.body, name };
   }, MODAL);
 
+/** null when the focused element is the topmost thing at its own centre; else a short name of what covers it. */
+const focusedCoveredBy = (page: Page) =>
+  page.evaluate(() => {
+    const a = document.activeElement as HTMLElement | null;
+    if (!a || a === document.body) return "no focused element";
+    const r = a.getBoundingClientRect();
+    const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    if (top && (top === a || a.contains(top))) return null;
+    return top ? `${top.tagName.toLowerCase()}${top.closest("[data-sticky-header]") ? " (the sticky header)" : ""}` : "nothing (off screen)";
+  });
+
 /** Whether the element sits in an inert subtree (out of Tab's and the a11y tree's reach). */
 const isInert = (el: ElementHandle) => el.evaluate((e) => !!(e as Element).closest("[inert]"));
 const inertCount = (page: Page) => page.evaluate(() => document.querySelectorAll("[inert]").length);
 
 /** The checks every modal gets, once it is open. Returns after Escape closed it. */
-async function proveModal(page: Page, what: string, dialog: Locator, background: ElementHandle, expect: { title: string; nameBy?: "aria-labelledby" | "aria-label"; firstControl: string; minControls: number }): Promise<void> {
+async function proveModal(page: Page, what: string, dialog: Locator, background: ElementHandle, expect: { title: string; nameBy?: "aria-labelledby" | "aria-label"; firstControl: string; minControls: number; coverPlant?: string }): Promise<void> {
   assert.equal(await dialog.getAttribute("aria-modal"), "true", `${what}: aria-modal`);
   const nameBy = expect.nameBy ?? "aria-labelledby";
   let title: string | undefined;
@@ -71,6 +82,16 @@ async function proveModal(page: Page, what: string, dialog: Locator, background:
   const onOpen = await focusState(page);
   assert.ok(onOpen.name.includes(expect.firstControl), `${what}: focus on open must be on « ${expect.firstControl} », is on ${onOpen.name}`);
   ok(`${what}: focus is inside on open, on ${onOpen.name}`);
+  // The focused first control is SEEN: the topmost element at its centre is the control itself (15/12: the mobile
+  // menu's close button had focus while the sticky header painted over it). Presence: a planted cover → RED.
+  assert.equal(await focusedCoveredBy(page), null, `${what}: the focused « ${expect.firstControl} » is covered by ${await focusedCoveredBy(page)}`);
+  if (expect.coverPlant) {
+    const tag = await page.addStyleTag({ content: expect.coverPlant });
+    const coveredBy = await focusedCoveredBy(page);
+    await tag.evaluate((el) => (el as Element).remove());
+    assert.ok(coveredBy, `presence: a planted cover (${expect.coverPlant}) must hide the focused control from the sensor`);
+    ok(`${what}: the focused « ${expect.firstControl} » is visible (topmost at its centre); presence: a planted cover → RED (${coveredBy})`);
+  } else ok(`${what}: the focused « ${expect.firstControl} » is visible (topmost at its centre)`);
 
   // The page behind: inert while open (the sensor read it live before, see the presence lines).
   await waitUntil(`${what}: the page behind to be inert`, () => isInert(background));
@@ -79,6 +100,28 @@ async function proveModal(page: Page, what: string, dialog: Locator, background:
   // The focus ring on the first control: one Tab from it (keyboard modality), wrapped back to it when it is the only one.
   await page.keyboard.press(TRAP_TAB);
   await page.keyboard.press(TRAP_SHIFT_TAB);
+  // The focused first control SHOWS a focus sign (15/12: the mobile menu's controls had :focus-visible but no sign:
+  // `outline-none` + ring classes that computed to transparent). A solid outline or a non-transparent box-shadow layer.
+  const focusSign = () =>
+    page.evaluate(() => {
+      const a = document.activeElement as HTMLElement | null;
+      if (!a) return { ok: false, why: "no focused element" };
+      const cs = getComputedStyle(a);
+      // The repo's ONE focus sign IS the outline (app/globals.css: the teal outline + a white band shadow). A shadow
+      // alone does not count: the white band is invisible on a white panel (measured 15/12).
+      const transparent = /rgba\([^)]*,\s*0\)|transparent/.test(cs.outlineColor);
+      const outline = cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) > 0 && !transparent;
+      return { ok: a.matches(":focus-visible") && outline, why: `:focus-visible ${a.matches(":focus-visible")}, outline ${cs.outlineStyle} ${cs.outlineWidth} ${cs.outlineColor}` };
+    });
+  const sign = await focusSign();
+  assert.ok(sign.ok, `${what}: the focused « ${expect.firstControl} » shows NO focus sign (${sign.why})`);
+  {
+    const tag = await page.addStyleTag({ content: "*:focus-visible{outline:none !important;box-shadow:none !important}" });
+    const planted = await focusSign();
+    await tag.evaluate((el) => (el as Element).remove());
+    assert.equal(planted.ok, false, `presence: a planted « no outline, no shadow » must read as NO focus sign (${planted.why})`);
+  }
+  ok(`${what}: the focused « ${expect.firstControl} » shows its focus sign (${sign.why}); presence: no outline + no shadow → RED`);
   await capture(page, `${what.replace(/\W+/g, "-")}-first-control-focus-${ENGINE}`);
 
   for (const [key, label] of [[TRAP_TAB, "Tab"], [TRAP_SHIFT_TAB, "Shift+Tab"]] as const) {
@@ -163,7 +206,7 @@ void runSuite(async () => {
     await until("the mobile menu", dialog.waitFor());
     assert.equal(await toggle.getAttribute("aria-expanded"), "true", "mobile menu: the « Menu » button says expanded while open");
     // The « Menu » button is the background here: inert under the overlay while the menu is open.
-    await proveModal(page, "dashboard mobile menu", dialog, opener, { title: L.NAV.navLabel, nameBy: "aria-label", firstControl: L.NAV.closeMenu, minControls: 5 });
+    await proveModal(page, "dashboard mobile menu", dialog, opener, { title: L.NAV.navLabel, nameBy: "aria-label", firstControl: L.NAV.closeMenu, minControls: 5, coverPlant: "#dashboard-drawer::before{content:\"\";position:fixed;inset:0;z-index:2147483647}" });
     await waitUntil("mobile menu: focus back on the « Menu » button", () => opener.evaluate((el) => el === document.activeElement));
     assert.equal(await toggle.getAttribute("aria-expanded"), "false", "mobile menu: the « Menu » button says collapsed after close");
     ok("dashboard mobile menu: focus is back on the « Menu » button that opened it (aria-expanded false)");
