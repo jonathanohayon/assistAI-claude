@@ -3,10 +3,9 @@
 // the worker's SDK logs may carry the caller's words, platform request logs
 // hold client IPs). The pattern list lives in ./false-retention-claims.ts.
 //
-// Scanned: every string leaf of messages/**/*.json (app + vox + vox/calls) and
-// every string literal of lib/marketing/landings/*.ts.
-// Not scanned: content/vox-legal.ts (the vox privacy page; VP decides its
-// wording separately, and none of the patterns matches it today).
+// Scanned: every string leaf of messages/**/*.json (app + vox + vox/calls), and
+// every string literal of lib/marketing/landings/*.ts and content/vox-legal.ts
+// (the vox legal / privacy pages).
 
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -25,7 +24,16 @@ type Offender = CopyString & { claims: string[] };
  * PR already removes. Each entry must still match (a stale entry is RED), so the
  * list shrinks as the copy is fixed.
  */
+const PRIVACY_TRANSCRIPT_FR =
+  " : le numéro de l'appelant, la date, la durée, la transcription de la conversation et son résumé, les temps de réponse mesurés. Nous ne conservons pas l'enregistrement audio des appels : seule la transcription est gardée.";
+const PRIVACY_TRANSCRIPT_EN =
+  ": the caller's number, the date, the duration, the transcript of the conversation and its summary, the measured response times. We do not keep the audio recording of calls: only the transcript is kept.";
+
 const ALLOWED: ReadonlyArray<{ file: string; where: string; reason: string }> = [
+  // pending the vox privacy PR (VP 15/12): that PR removes this entry
+  { file: "content/vox-legal.ts", where: PRIVACY_TRANSCRIPT_FR, reason: "vox privacy page (fr), pinned by vox-legal.test.ts" },
+  // pending the vox privacy PR (VP 15/12): that PR removes this entry
+  { file: "content/vox-legal.ts", where: PRIVACY_TRANSCRIPT_EN, reason: "vox privacy page (en twin of the same sentence)" },
   {
     file: "messages/vox/fr.json",
     where: "Vox.account.voiceStyle.mic.lines.notRecorded",
@@ -92,7 +100,7 @@ function collect(override?: (file: string, text: string) => string): CopyString[
   for (const f of files("messages", ".json", true)) {
     for (const l of jsonLeaves(JSON.parse(read(f)))) out.push({ file: f, where: l.where, text: l.text });
   }
-  for (const f of files("lib/marketing/landings", ".ts", false)) {
+  for (const f of [...files("lib/marketing/landings", ".ts", false), "content/vox-legal.ts"]) {
     for (const s of tsStrings(read(f))) out.push({ file: f, where: s, text: s });
   }
   return out;
@@ -107,12 +115,12 @@ function offenders(strings: CopyString[]): Offender[] {
 // ── 1. Presence controls: the scan reads every source it claims to read ──────
 const all = collect();
 const seenFiles = new Set(all.map((s) => s.file));
-for (const f of ["messages/fr.json", "messages/en.json", "messages/he.json", "messages/vox/fr.json", "messages/vox/en.json", "messages/vox/calls/en.json", "lib/marketing/landings/sales.ts", "lib/marketing/landings/connect.ts"]) {
+for (const f of ["messages/fr.json", "messages/en.json", "messages/he.json", "messages/vox/fr.json", "messages/vox/en.json", "messages/vox/calls/en.json", "lib/marketing/landings/sales.ts", "lib/marketing/landings/connect.ts", "content/vox-legal.ts"]) {
   assert.ok(seenFiles.has(f), `presence: ${f} is scanned`);
 }
 assert.ok(all.some((s) => s.file === "lib/marketing/landings/sales.ts" && s.text.startsWith("On ne peut pas écouter les appels aujourd'hui")), "presence: the sales FAQ « listen » answer (fr) is read");
 assert.ok(all.some((s) => s.where === "Vox.tryAgent.voice.tip.record"), "presence: the try card's record line is read");
-assert.ok(FALSE_RETENTION_CLAIMS.length >= 11, "the pattern list is loaded");
+assert.ok(FALSE_RETENTION_CLAIMS.length >= 13, "the pattern list is loaded");
 console.log(`✓ presence: ${all.length} strings from ${seenFiles.size} files`);
 
 // ── 2. The rule: no forbidden claim outside the allow-list ───────────────────
@@ -165,6 +173,11 @@ assert.deepEqual(retentionClaimOffenders("jamais l’adresse elle-même"), ["jam
   assert.equal(m.length, 1, "mutant: « Rien n'est enregistré » in a landing string is RED");
   assert.equal(m[0].file, "lib/marketing/landings/sales.ts");
 }
+// « seule la transcription » in a new privacy sentence (not the allow-listed one): RED.
+{
+  const m = offenders(collect((f, raw) => (f === "content/vox-legal.ts" ? raw.replace("seule la transcription est gardée.\",", "seule la transcription est gardée. Seule la transcription reste.\",") : raw)));
+  assert.deepEqual(m.map((o) => [o.file, o.claims]), [["content/vox-legal.ts", ["seule la transcription"]]], "mutant: an edited privacy sentence leaves the allow-list and is RED");
+}
 // A harmless sentence with « voix »: not flagged.
 assert.deepEqual(retentionClaimOffenders("Pendant l'essai, votre voix est traitée en direct par nos fournisseurs de voix."), [], "a harmless « voix » sentence is not flagged");
 assert.deepEqual(retentionClaimOffenders("Choisissez la voix de votre agent."), [], "a harmless « voix » sentence is not flagged");
@@ -173,4 +186,4 @@ assert.deepEqual(retentionClaimOffenders("Choisissez la voix de votre agent."), 
   const m = offenders(collect(withLeaf("messages/fr.json", "DashboardNav.previewTry", () => "Essayer : rien n'est enregistré.")));
   assert.equal(m.length, 1, "mutant: a new claim in a file with an allow-listed key is still RED");
 }
-console.log("✓ mutants: old try-card line (fr, en), « jamais l'adresse » in tip.kept, curly apostrophe, a landing string, a new key beside an allowed one: RED; harmless « voix »: clean");
+console.log("✓ mutants: old try-card line (fr, en), « jamais l'adresse » in tip.kept, curly apostrophe, a landing string, an edited privacy sentence, a new key beside an allowed one: RED; harmless « voix »: clean");

@@ -6,7 +6,7 @@
 // words », « never the address itself », or « not recorded ».
 //
 // Used by no-false-retention-claims.test.ts (every messages/**/*.json leaf +
-// every lib/marketing/landings/*.ts string) and meant to be imported by any
+// every lib/marketing/landings/*.ts + content/vox-legal.ts string) and meant to be imported by any
 // copy test with its own line rule (e.g. the mic test's record line), so the
 // list lives in one place.
 
@@ -27,6 +27,9 @@ export const FALSE_RETENTION_CLAIMS: readonly RetentionClaim[] = [
   { id: "rien n'est enregistré", re: /rien n'est enregistré/i },
   { id: "not recorded", re: /not recorded/i },
   { id: "nothing is recorded", re: /nothing is recorded/i },
+  // « only the transcript » claims: the worker's logs may hold more than the transcript
+  { id: "seule la transcription", re: /seule la transcription/i },
+  { id: "only the transcript", re: /only the transcript/i },
   // he: no Hebrew equivalent exists in the copy today (the try card and the mic
   // test are fr/en only); add one here if a he sentence of this kind appears.
 ];
