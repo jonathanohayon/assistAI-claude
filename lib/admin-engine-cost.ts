@@ -56,6 +56,13 @@ const SHORT_COPY: Record<AdminLocale, Record<Exclude<CostLabelKind, "unknown">, 
   he: { stored: (x) => `${x} לדקה`, measured: (x) => `≈ ${x} לדקה`, published: (x) => `${x} לדקה`, floor: (x) => `החל מ-≈ ${x} לדקה` },
 };
 
+/** The measured label in the compact list (#691, VP 15/12): the price + « mesuré »; its sample on the row (measuredDetail). */
+const COMPACT_MEASURED: Record<AdminLocale, (x: string) => string> = {
+  fr: (x) => `≈ ${x} / min · mesuré`,
+  en: (x) => `≈ ${x} / min · measured`,
+  he: (x) => `≈ ${x} לדקה · נמדד`,
+};
+
 /** The measured label (full style), with the payload's window in days (#675, VP 15/12). */
 const MEASURED_COPY: Record<AdminLocale, (x: string, days: number) => string> = {
   fr: (x, d) => `≈ ${x} / min · mesuré sur vos appels (${d} j) · aux tarifs publics`,
@@ -142,6 +149,8 @@ export function engineCostLabel(cost: unknown, locale: AdminLocale = "fr", style
   if (kind === "unknown" || usd === null) return copy.unknown;
   const x = formatUsdPerMinute(usd, locale);
   // short: the reception select's options; compact: its list under the select (the stored suffix kept there).
+  // #691 (VP 15/12): the compact list names a measured price as such; the select's own option stays short.
+  if (style === "compact" && kind === "measured") return COMPACT_MEASURED[locale](x);
   if (style === "short" || (style === "compact" && kind !== "stored")) return SHORT_COPY[locale][kind](x);
   if (kind === "measured") return MEASURED_COPY[locale](x, measuredOf(cost)!.windowDays);
   return copy[kind](x);

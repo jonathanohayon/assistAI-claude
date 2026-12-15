@@ -99,7 +99,6 @@ export function VoiceAdminFields({
     ...(option === "custom" ? [{ id: "custom", label: tE("optionCustom", { model: value.advanced.model ?? "" }), ...costOf("custom") }] : []),
   ];
   // #675: the CHOSEN option's measured sample (« 12 appels, 41,5 min ») at the end of the line; null for every other cost.
-  const chosenDetail = measuredDetail(engineOptions.find((o) => o.id === option)?.cost, costLocale);
   // #691: the line under the select explains only the labels on screen (VP 15/12).
   const note = pricesNote(engineOptions.map((o) => (o as { cost?: unknown }).cost), costLocale);
   const adv = (patch: Partial<Voice["advanced"]>) => onPatch({ advanced: patch });
@@ -130,7 +129,15 @@ export function VoiceAdminFields({
             .map((o) => (
               <li key={o.id} data-engine-price={o.id} className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
                 <span className="min-w-0 font-medium">{ENGINE_SHORT_NAME[o.id as keyof typeof ENGINE_SHORT_NAME]}</span>
-                <span className="min-w-0 text-[#475569]">{engineCostLabel((o as { cost?: unknown }).cost, costLocale, "compact")}</span>
+                <span className="min-w-0 text-[#475569]">
+                  {engineCostLabel((o as { cost?: unknown }).cost, costLocale, "compact")}
+                  {/* #691 (VP 15/12): a measured row carries ITS sample, small, under its price. */}
+                  {measuredDetail((o as { cost?: unknown }).cost, costLocale) !== null && (
+                    <span data-measured-detail className="block text-[11px] text-[#64748b]">
+                      {measuredDetail((o as { cost?: unknown }).cost, costLocale)}
+                    </span>
+                  )}
+                </span>
               </li>
             ))}
         </ul>
@@ -148,7 +155,6 @@ export function VoiceAdminFields({
               note.finance
             ))}
           {note.after}
-          {chosenDetail !== null && <span data-measured-detail> · {chosenDetail}</span>}
         </p>
       )}
       {/* V8e: an engine change moves the account's voice to its closest equivalent. */}

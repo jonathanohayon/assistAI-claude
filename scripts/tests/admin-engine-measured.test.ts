@@ -4,14 +4,16 @@
 //   1. LABEL (fr / en / he): full « ≈ {prix} / min · mesuré sur vos appels
 //      ({windowDays} j) · aux tarifs publics », the price through the same
 //      number formatter, the days FROM THE PAYLOAD (a 7-day payload → « (7 j) »);
-//      short and compact → the price only, no « mesuré ». NEVER « prix
+//      short (the select's option) → the price only; compact (the list) →
+//      « ≈ {prix} / min · mesuré » (#691, VP 15/12). NEVER « prix
 //      inconnu » for a well-formed one; a malformed one (calls / windowDays not
 //      positive integers, minutes not a finite number ≥ 0) → « prix inconnu ».
 //   2. DETAIL: measuredDetail « 12 appels, 41,5 min » (the locale's decimal
 //      separator; « 1 appel » for one); null for every other cost.
 //   3. RENDER: EngineChoiceRow's selected line and the « Moteur vocal » line
 //      under the select carry the detail for a measured choice only; the
-//      compact price list never shows « mesuré » nor the detail.
+//      compact list: each measured row « · mesuré » + ITS sample under it
+//      (#691); none in the paragraph.
 // Mock data only, no network, no DB.
 // Run with:  npx tsx scripts/tests/admin-engine-measured.test.ts
 import assert from "node:assert/strict";
@@ -42,6 +44,7 @@ const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
 const messagesFor = (l: string) => JSON.parse(read(`messages/${l}.json`));
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
 const unescape = (s: string) => s.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+const text = (html: string) => unescape(html.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ");
 
 let passed = 0;
 const ok = (what: string) => {
@@ -78,15 +81,21 @@ assert.match(engineCostLabel({ ...MEASURED, windowDays: 7 }, "fr")!, /\(7 j\)/);
 assert.doesNotMatch(engineCostLabel({ ...MEASURED, windowDays: 7 }, "fr")!, /30 j/, "mutant: a typed 30 would show here");
 ok("full label in fr / en / he; the price via the shared formatter; « (N j) » from windowDays (7 → « (7 j) »)");
 
+// #691 (VP 15/12): the select's OPTION (short) stays the price only; the compact LIST names it « mesuré ».
+const COMPACT_WORD = { fr: "mesuré", en: "measured", he: "נמדד" } as const;
 for (const l of LOCALES) {
-  for (const style of ["short", "compact"] as const) {
-    const s = engineCostLabel(MEASURED, l, style)!;
-    assert.match(s, /≈/, `${l} ${style}: approximate`);
-    assert.doesNotMatch(s, /mesuré|measured|נמדד|appels|calls/, `${l} ${style}: price only`);
-  }
+  const short = engineCostLabel(MEASURED, l, "short")!;
+  assert.match(short, /≈/, `${l} short: approximate`);
+  assert.doesNotMatch(short, /mesuré|measured|נמדד|appels|calls/, `${l} short: price only`);
+  const compact = engineCostLabel(MEASURED, l, "compact")!;
+  assert.ok(compact.startsWith("≈ ") && compact.endsWith(` · ${COMPACT_WORD[l]}`), `${l} compact: « ≈ … · ${COMPACT_WORD[l]} » (${compact})`);
+  assert.doesNotMatch(compact, /appels|calls|שיחות/, `${l} compact: no sample in the label (it is on the row)`);
+  // Presence: the other kinds' compact labels never say « mesuré ».
+  for (const c of [FLOOR, PUBLISHED, STORED]) assert.doesNotMatch(engineCostLabel(c, l, "compact")!, /mesuré|measured|נמדד/);
 }
-assert.equal(engineCostLabel(MEASURED, "fr", "compact"), `≈ ${formatUsdPerMinute(0.061234, "fr")} / min`);
-ok("short / compact: « ≈ {prix} / min » only (fits the compact list at 390)");
+assert.equal(engineCostLabel(MEASURED, "fr", "short"), `≈ ${formatUsdPerMinute(0.061234, "fr")} / min`);
+assert.equal(engineCostLabel(MEASURED, "fr", "compact"), `≈ ${formatUsdPerMinute(0.061234, "fr")} / min · mesuré`);
+ok("short (the option): « ≈ {prix} / min »; compact (the list): « ≈ {prix} / min · mesuré »; no other kind says « mesuré »");
 
 const BAD: unknown[] = [
   { ...MEASURED, calls: 0 },
@@ -158,19 +167,25 @@ ok("detail: plural, the locale's decimal separator (fr « 41,5 »); null for eve
         ),
       ),
     );
-  const chosenMeasured = render({ "openai-default": MEASURED, "openai-2.1": FLOOR, gemini: FLOOR, xai: PUBLISHED });
-  const note = chosenMeasured.slice(chosenMeasured.indexOf("data-prices-note"), chosenMeasured.indexOf("</p>", chosenMeasured.indexOf("data-prices-note")));
-  assert.match(note, /data-measured-detail[^>]*> · 12 appels, 41,5 min/, "the chosen option's sample ends the line");
-  const list = chosenMeasured.slice(chosenMeasured.indexOf("data-engine-price-list"), chosenMeasured.indexOf("</ul>", chosenMeasured.indexOf("data-engine-price-list")));
-  assert.ok(list.length > 0, "the compact list rendered");
-  assert.match(list, new RegExp(`≈ ${formatUsdPerMinute(0.061234, "fr").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} / min`), "the compact list prices the measured option");
-  assert.doesNotMatch(list, /mesuré|appels/, "the compact list: price only, no « mesuré », no detail");
-  const chosenFloor = render({ "openai-default": FLOOR, "openai-2.1": MEASURED, gemini: FLOOR, xai: PUBLISHED });
-  const note2 = chosenFloor.slice(chosenFloor.indexOf("data-prices-note"), chosenFloor.indexOf("</p>", chosenFloor.indexOf("data-prices-note")));
-  assert.ok(note2.length > 0, "presence: the line rendered");
-  // « \d+ appels »: the sample; the line's own « vos appels réels » sentence (#691) is not one.
-  assert.doesNotMatch(note2, /data-measured-detail|\d+ appels?,/, "the CHOSEN option is not measured: no detail, even if another is");
-  ok("« Moteur vocal »: the line ends with the chosen option's sample; the compact list shows the price only");
+  // Two measured engines + a floor: EACH measured row carries ITS OWN sample; the paragraph carries none.
+  const OTHER: EngineCost = { usdPerMinute: 0.09, source: "measured", calls: 1, minutes: 30, windowDays: 30 };
+  const html = render({ "openai-default": MEASURED, "openai-2.1": FLOOR, gemini: FLOOR, xai: OTHER });
+  const rowOf = (id: string) => {
+    const i = html.indexOf(`data-engine-price="${id}"`);
+    return i < 0 ? "" : text(html.slice(i, html.indexOf("</li>", i)));
+  };
+  assert.ok(rowOf("openai-default").includes("· mesuré") && rowOf("openai-default").includes("12 appels, 41,5 min"), `OpenAI: « mesuré » + its sample (${rowOf("openai-default")})`);
+  assert.ok(rowOf("xai").includes("· mesuré") && rowOf("xai").includes("1 appel, 30 min"), `Grok: its OWN sample (${rowOf("xai")})`);
+  assert.ok(!rowOf("xai").includes("12 appels"), "never another engine's sample");
+  assert.ok(rowOf("gemini").length > 0 && !/mesuré|appel/.test(rowOf("gemini")), "a floor row: no « mesuré », no sample");
+  const note = html.slice(html.indexOf("data-prices-note"), html.indexOf("</p>", html.indexOf("data-prices-note")));
+  assert.ok(note.length > 0, "presence: the line rendered");
+  assert.doesNotMatch(note, /data-measured-detail|\d+ appels?,/, "no sample in the paragraph");
+  assert.match(text(note), /"mesuré" = vos appels réels/, "the paragraph still explains « mesuré »");
+  // The select's options stay short (no « mesuré » in an <option>).
+  const options = [...html.matchAll(/<option[^>]*>([^<]*)<\/option>/g)].map((m) => m[1]!);
+  assert.ok(options.some((o) => o.includes("≈")) && !options.some((o) => /mesuré|appels/.test(o)), `options short: ${options.join(" | ")}`);
+  ok("« Moteur vocal »: each measured row « · mesuré » + ITS sample; floor rows none; no sample in the paragraph; options short");
 }
 
 // ── 4. The line under the selects explains only the labels on screen (#691, VP 15/12) ──
