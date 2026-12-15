@@ -9,7 +9,7 @@
 // Two modes (ORPHAN_EVENTS_SCRUB, parseOrphanEventsScrubSwitch):
 //   - COUNT-ONLY (default): reads up to ORPHAN_EVENTS_SCRUB_CAP in-scope rows
 //     (by id), decides each one, writes NOTHING; reports N examined / M that
-//     would change;
+//     would change / U of those under an unclassified name;
 //   - WRITE ("on"): selects up to the cap rows the SQL candidate filter marks
 //     personal, decides each one with the same pure function, rewrites only
 //     the ones that change (message blanked only where decided, metadata
@@ -17,8 +17,9 @@
 //     to Postgres as they are), then counts what remains.
 //
 // BATCH SELECTION (write mode): the candidate filter is the scrub's own rule
-// as a jsonpath predicate (+ "tenant-class name with a message"), built from
-// the same constants. A scrubbed row no longer matches it, and a row with
+// as a jsonpath predicate (+ "a non-empty message under a name whose message
+// is not kept": tenant or unclassified), built from the same constants and
+// the lists derived from lib/event-classes.ts. A scrubbed row no longer matches it, and a row with
 // nothing personal never did, so the selection shrinks to empty once every
 // changeable row is done: no run rescans unchangeable rows, and `remaining`
 // reaches 0 (a cursor stored somewhere would be state to keep, and a JS-only
@@ -35,10 +36,10 @@ import {
   ORPHAN_EVENTS_CUTOFF,
   ORPHAN_EVENTS_SCRUB_CAP,
   ORPHAN_EVENTS_SCRUB_HOUR_UTC,
+  ORPHAN_MESSAGE_KEPT_LISTS,
   ORPHAN_NESTED_PAIRS_JSONPATH,
   ORPHAN_ROOT_PAIRS_JSONPATH,
   parseOrphanEventsScrubSwitch,
-  TENANT_EVENT_NAMES,
   type OrphanEventsScrubMode,
   type OrphanEventsScrubResult,
 } from "@/lib/events/orphan-scrub";
@@ -49,9 +50,18 @@ const UPDATE_CHUNK = 500;
 const inScope = (): SQL => and(isNull(events.userId), lt(events.createdAt, ORPHAN_EVENTS_CUTOFF))!;
 
 /** SQL: this row carries something the decision would change (see the header). */
+const inList = (names: readonly string[]) => sql`${events.event} IN (${sql.join(names.map((n) => sql`${n}`), sql`, `)})`;
+
+/** SQL: the message is kept (orphanMessageKept, from ORPHAN_MESSAGE_KEPT_LISTS; `left` = a literal prefix, no LIKE wildcard). */
+function messageKeptSql(): SQL {
+  const L = ORPHAN_MESSAGE_KEPT_LISTS;
+  const prefixed = sql.join(L.prefixes.map((p) => sql`left(${events.event}, ${p.length}) = ${p}`), sql` OR `);
+  return sql`(${inList(L.keptTableNames)} OR (NOT ${inList(L.tableNames)} AND (${prefixed})))`;
+}
+
 export function orphanCandidateSql(): SQL {
   return or(
-    sql`(${events.event} IN (${sql.join(TENANT_EVENT_NAMES.map((n) => sql`${n}`), sql`, `)}) AND ${events.message} <> ${SCRUBBED_MESSAGE})`,
+    sql`(${events.message} <> ${SCRUBBED_MESSAGE} AND NOT ${messageKeptSql()})`,
     sql`jsonb_typeof(${events.metadata}) <> 'object'`,
     sql`jsonb_path_exists(${events.metadata}, ${ORPHAN_ROOT_PAIRS_JSONPATH}::jsonpath)`,
     sql`jsonb_path_exists(${events.metadata}, ${ORPHAN_NESTED_PAIRS_JSONPATH}::jsonpath)`,
@@ -65,7 +75,8 @@ const rowFields = { id: events.id, userId: events.userId, createdAt: events.crea
 export async function runOrphanEventsScrub(mode: OrphanEventsScrubMode): Promise<OrphanEventsScrubResult> {
   if (mode !== "on") {
     const rows: Row[] = await db.select(rowFields).from(events).where(inScope()).orderBy(asc(events.id)).limit(ORPHAN_EVENTS_SCRUB_CAP);
-    return { state: "counted", examined: rows.length, wouldChange: rows.filter((r) => decideOrphanEventScrub(r) !== null).length };
+    const decided = rows.map((r) => decideOrphanEventScrub(r)).filter((c) => c !== null);
+    return { state: "counted", examined: rows.length, wouldChange: decided.length, unclassified: decided.filter((c) => c.unclassified).length };
   }
 
   const rows: Row[] = await db
@@ -79,6 +90,7 @@ export async function runOrphanEventsScrub(mode: OrphanEventsScrubMode): Promise
     return c ? [{ id: r.id, ...c }] : [];
   });
   let changed = 0;
+  let unclassified = 0;
   for (let i = 0; i < changes.length; i += UPDATE_CHUNK) {
     const chunk = changes.slice(i, i + UPDATE_CHUNK);
     const values = sql.join(
@@ -92,14 +104,16 @@ export async function runOrphanEventsScrub(mode: OrphanEventsScrubMode): Promise
           metadata = COALESCE(v.m, e.metadata)
       FROM (VALUES ${values}) AS v(id, blank, m)
       WHERE e.id = v.id AND e.user_id IS NULL AND e.created_at < ${ORPHAN_EVENTS_CUTOFF.toISOString()}::timestamptz
-      RETURNING e.id`);
-    changed += (Array.isArray(done) ? done : (done as { rows: unknown[] }).rows).length;
+      RETURNING e.id::text AS id`);
+    const doneIds = new Set((Array.isArray(done) ? done : (done as { rows: unknown[] }).rows).map((r) => String((r as { id: unknown }).id)));
+    changed += doneIds.size;
+    unclassified += chunk.filter((c) => c.unclassified && doneIds.has(c.id)).length;
   }
   const [left] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(events)
     .where(and(inScope(), orphanCandidateSql()));
-  return { state: "scrubbed", changed, remaining: Number(left?.n ?? 0) };
+  return { state: "scrubbed", changed, unclassified, remaining: Number(left?.n ?? 0) };
 }
 
 const errorClass = (e: unknown) => (e instanceof Error && /^[A-Za-z]{1,64}$/.test(e.name) ? e.name : "unknown");

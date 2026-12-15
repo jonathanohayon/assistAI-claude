@@ -364,6 +364,17 @@ export function eventClass(name: string, classes: Record<string, EventClass> = E
   return ADMIN_EVENT_PREFIXES.some((p) => name.startsWith(p)) ? "admin" : undefined;
 }
 
+/**
+ * A name the module CLASSIFIES (the table or an admin prefix family). Not
+ * classified: a name eventClass does not know, and the intake wrapper
+ * WORKER_EVENT_UNCLASSIFIED itself (it stands for a worker name nobody
+ * classified). The one rule intakeEventName and the #708 orphan-events scrub
+ * (lib/events/orphan-scrub.ts) both read.
+ */
+export function isClassifiedEventName(name: string, classes: Record<string, EventClass> = EVENT_CLASSES): boolean {
+  return eventClass(name, classes) !== undefined && name !== WORKER_EVENT_UNCLASSIFIED;
+}
+
 /** Every name classified "admin". */
 export const ADMIN_EVENT_NAMES: readonly string[] = Object.keys(EVENT_CLASSES).filter((n) => EVENT_CLASSES[n] === "admin");
 
@@ -378,6 +389,6 @@ export function intakeEventName(
   posted: { event: string; metadata?: Record<string, unknown> },
   classes: Record<string, EventClass> = EVENT_CLASSES,
 ): { event: string; metadata?: Record<string, unknown> } {
-  if (eventClass(posted.event, classes) !== undefined && posted.event !== WORKER_EVENT_UNCLASSIFIED) return { event: posted.event, metadata: posted.metadata };
+  if (isClassifiedEventName(posted.event, classes)) return { event: posted.event, metadata: posted.metadata };
   return { event: WORKER_EVENT_UNCLASSIFIED, metadata: { ...(posted.metadata ?? {}), originalEvent: posted.event } };
 }

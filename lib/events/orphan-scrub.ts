@@ -12,14 +12,18 @@
 // changes only if it carries something personal:
 //   - metadata: the SAME scrub as #706 (scrubEventMetadata); a row whose
 //     metadata the scrub leaves equal is not a metadata change;
-//   - message: blanked ONLY for a TENANT-class event (lib/event-classes.ts):
-//     those messages embed names / numbers. Admin / system-class (and unknown)
-//     names keep their message: it is a diagnostic, not a customer's text.
+//   - message: blanked for a TENANT-class name (those messages embed names /
+//     numbers) AND for an UNCLASSIFIED name (lib/event-classes.ts
+//     isClassifiedEventName false: unknown to the table and the admin prefix
+//     families, or the worker intake wrapper). Only a name a known ADMIN
+//     class vouches for keeps its message (a diagnostic). Why (VP/PM 15/12):
+//     #706's allow-list principle; these rows belong to deleted accounts, so
+//     the default is erase. Ids / codes / numbers stay (metadata scrub as is).
 // A row with nothing to change is never rewritten.
 
 import { isDeepStrictEqual } from "node:util";
 
-import { eventClass, EVENT_CLASSES } from "@/lib/event-classes";
+import { ADMIN_EVENT_PREFIXES, eventClass, EVENT_CLASSES, isClassifiedEventName } from "@/lib/event-classes";
 import { PERSONAL_KEY_RE, SCRUB_KEEP_STRING_KEYS, SCRUBBED_MESSAGE, scrubEventMetadata } from "@/lib/events/scrub";
 
 /**
@@ -69,8 +73,10 @@ export function isOrphanEventInScope(row: Pick<OrphanEventRow, "userId" | "creat
 
 /** What changes in one row: null = nothing (out of scope, or nothing personal). */
 export type OrphanEventChange = {
-  /** The message becomes SCRUBBED_MESSAGE (a tenant-class event with a message). */
+  /** The message becomes SCRUBBED_MESSAGE (a non-empty message under a name whose message is not kept). */
   blankMessage: boolean;
+  /** The row's name is unclassified (counted apart in the summary: U). */
+  unclassified: boolean;
   /** The scrubbed metadata, or null when the scrub leaves it equal (kept as is). */
   metadata: Record<string, unknown> | null;
 };
@@ -78,19 +84,39 @@ export type OrphanEventChange = {
 /** The pure decision: does this row change, and to what. */
 export function decideOrphanEventScrub(row: OrphanEventRow): OrphanEventChange | null {
   if (!isOrphanEventInScope(row)) return null;
-  const blankMessage = eventClass(row.eventName) === "tenant" && row.message !== SCRUBBED_MESSAGE;
+  const blankMessage = !orphanMessageKept(row.eventName) && row.message !== SCRUBBED_MESSAGE;
   const scrubbed = scrubEventMetadata(isPlainObject(row.metadata) ? row.metadata : null);
   const metadataChanges = !isDeepStrictEqual(scrubbed, row.metadata);
   if (!blankMessage && !metadataChanges) return null;
-  return { blankMessage, metadata: metadataChanges ? scrubbed : null };
+  return { blankMessage, metadata: metadataChanges ? scrubbed : null, unclassified: !isClassifiedEventName(row.eventName) };
+}
+
+/** A message is kept only under a CLASSIFIED name of the admin class; tenant and unclassified names lose it. */
+export function orphanMessageKept(name: string): boolean {
+  return isClassifiedEventName(name) && eventClass(name) === "admin";
 }
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === "object" && !Array.isArray(v);
 }
 
-/** Every name classified "tenant": their message is blanked (the prefix families are all admin). */
-export const TENANT_EVENT_NAMES: readonly string[] = Object.keys(EVENT_CLASSES).filter((n) => EVENT_CLASSES[n] === "tenant");
+/**
+ * The SQL side of orphanMessageKept, as lists DERIVED from lib/event-classes.ts
+ * (never a hand list), in eventClass's order: the table first, then the admin
+ * prefix families for a name the table does not hold. A message is kept iff
+ *   name IN keptTableNames  OR  (name NOT IN tableNames AND name starts with a prefix).
+ * keptTableNames = the table's admin names that are classified (so not the
+ * intake wrapper). orphanMessageKeptByLists is the same rule in JS: a unit
+ * test compares it with orphanMessageKept over every table name.
+ */
+export const ORPHAN_MESSAGE_KEPT_LISTS = {
+  tableNames: Object.keys(EVENT_CLASSES) as readonly string[],
+  keptTableNames: Object.keys(EVENT_CLASSES).filter((n) => orphanMessageKept(n)) as readonly string[],
+  prefixes: ADMIN_EVENT_PREFIXES as readonly string[],
+};
+export function orphanMessageKeptByLists(name: string, lists = ORPHAN_MESSAGE_KEPT_LISTS): boolean {
+  return lists.keptTableNames.includes(name) || (!lists.tableNames.includes(name) && lists.prefixes.some((p) => name.startsWith(p)));
+}
 
 // ─── The SQL candidate filter (lib/events/orphan-scrub-run.ts) ───────────
 // The SAME rule as scrubEventMetadata, written as a jsonpath predicate, so the
@@ -132,16 +158,16 @@ export const ORPHAN_NESTED_PAIRS_JSONPATH = `lax $.** ? (@.type() == "object").k
 export type OrphanEventsScrubResult =
   | { state: "skipped" }
   | { state: "failed" }
-  | { state: "counted"; examined: number; wouldChange: number }
-  | { state: "scrubbed"; changed: number; remaining: number };
+  | { state: "counted"; examined: number; wouldChange: number; unclassified: number }
+  | { state: "scrubbed"; changed: number; unclassified: number; remaining: number };
 
 /** The cron summary's `orphanEvents` field: counts only, never an id. */
 export function orphanEventsSummary(r: OrphanEventsScrubResult): string {
   switch (r.state) {
     case "counted":
-      return `orphan events to scrub: ${r.examined} (would change ${r.wouldChange})`;
+      return `orphan events to scrub: ${r.examined} (would change ${r.wouldChange}, of which unclassified: ${r.unclassified})`;
     case "scrubbed":
-      return `orphan events scrubbed: ${r.changed} (remaining: ${r.remaining})`;
+      return `orphan events scrubbed: ${r.changed} (of which unclassified: ${r.unclassified}; remaining: ${r.remaining})`;
     default:
       return `orphan events: ${r.state}`;
   }

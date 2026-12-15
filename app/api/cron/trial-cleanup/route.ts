@@ -66,7 +66,7 @@ import {
 //   5) The events left unscrubbed by accounts deleted before #706 (#708,
 //      lib/events/orphan-scrub-run.ts): once a day (04 UTC), user-less
 //      events created before the cutoff, content-gated (the #706 scrub;
-//      message blanked for tenant-class names only). ORPHAN_EVENTS_SCRUB=on
+//      message blanked unless a known admin class vouches for the name). ORPHAN_EVENTS_SCRUB=on
 //      writes (5,000 rows a run); anything else only counts. Fail-safe: a
 //      failure is one admin event (orphan_events_scrub_failed).
 //
