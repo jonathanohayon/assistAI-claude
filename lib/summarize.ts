@@ -78,6 +78,19 @@ const LANG_LABEL: Record<string, string> = {
   en: "anglais (US)",
 };
 
+/**
+ * The transcript the recap reads (#671): on a GPT-Live call (`callerOnly`),
+ * the CALLER's turns only. Every other call: the transcript as is (the same
+ * array).
+ */
+export function recapTranscript<T extends { role: "user" | "assistant" }>(transcript: T[], callerOnly: boolean): T[] {
+  return callerOnly ? transcript.filter((t) => t.role === "user") : transcript;
+}
+
+/** The line that tells the model it reads the caller's side only (#671). */
+export const CALLER_ONLY_NOTE =
+  "(Seuls les propos de l'appelant(e) sont fournis : le résumé rapporte uniquement ce que l'appelant(e) a dit et demandé, jamais ce que la secrétaire aurait répondu.)";
+
 export async function summarizeCall(
   transcript: Array<{ role: "user" | "assistant"; text: string }>,
   /** Optional override of the system prompt (per-plan customization).
@@ -89,6 +102,8 @@ export async function summarizeCall(
   /** The tenant's own business name (summarySignature). Signs the client
    *  recap when the default prompt is used; '' / absent = no signature. */
   businessName?: string | null,
+  /** #671: a GPT-Live call: only the caller's turns, and the model is told so. */
+  callerOnly = false,
 ): Promise<CallSummary> {
   const name = (businessName ?? "").trim();
   const usesDefaultPrompt = !(customSystemPrompt && customSystemPrompt.trim());
@@ -98,7 +113,7 @@ export async function summarizeCall(
     throw new Error("OPENAI_API_KEY manquante pour le résumé");
   }
 
-  const dialog = transcript
+  const dialog = recapTranscript(transcript, callerOnly)
     .map((t) =>
       `${t.role === "user" ? "Cliente" : "Secrétaire"}: ${t.text}`,
     )
@@ -121,7 +136,7 @@ export async function summarizeCall(
         },
         {
           role: "user",
-          content: `Transcription de l'appel :\n\n${dialog || "(transcription vide — appel court ou raté)"}`,
+          content: `Transcription de l'appel :\n\n${dialog || "(transcription vide — appel court ou raté)"}${callerOnly ? `\n\n${CALLER_ONLY_NOTE}` : ""}`,
         },
       ],
     }),

@@ -317,7 +317,8 @@ export async function POST(req: NextRequest) {
     const targetLang = cfg.primaryLanguage ?? "fr";
     // Signed with the tenant's OWN business name (company sheet, read from
     // agent_configs.business), or not signed at all when it has none.
-    summary = await summarizeCall(transcript, customPrompt, targetLang, summarySignature(cfg.business));
+    // #671: a GPT-Live call → the recap reads the caller's side only (the stored transcript stays whole).
+    summary = await summarizeCall(transcript, customPrompt, targetLang, summarySignature(cfg.business), parsed.recapCallerOnly);
     await logEvent({
       source: "summary",
       event: "summary_generated",

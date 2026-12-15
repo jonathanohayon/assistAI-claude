@@ -20,7 +20,7 @@ export interface CallEndInput {
   transcript: TranscriptEntry[];
   durationSeconds: number;
   /** Engine that took the call and its model (worker >= 2026-11-03), else null. */
-  realtimeProvider: "openai" | "gemini" | "xai" | null;
+  realtimeProvider: "openai" | "gemini" | "xai" | "openai_live" | null;
   realtimeModel: string | null;
   /** LiveKit room name (lib/call-id.ts); null for older workers. */
   callId: string | null;
@@ -56,6 +56,13 @@ export interface CallEndInput {
    * Strict; absent / invalid = [] (today's behaviour).
    */
   unconfirmedWrites: UnconfirmedWrite[];
+  /**
+   * Optional (#671): a call OpenAI GPT-Live served. It has no truncation on
+   * barge-in, so what Tamara « said » may not have been heard: the recap states
+   * only what the CALLER said (lib/summarize.ts recapTranscript). Strict: only
+   * the boolean `true`; the stored transcript stays whole.
+   */
+  recapCallerOnly: boolean;
 }
 
 export function parseCallEndBody(raw: unknown): CallEndInput {
@@ -70,7 +77,7 @@ export function parseCallEndBody(raw: unknown): CallEndInput {
     // Persisted for billing usage charts: integer >= 0, 0 when missing/invalid.
     durationSeconds: Math.max(0, Math.round(Number(b.durationSeconds)) || 0),
     realtimeProvider:
-      b.realtimeProvider === "openai" || b.realtimeProvider === "gemini" || b.realtimeProvider === "xai"
+      b.realtimeProvider === "openai" || b.realtimeProvider === "gemini" || b.realtimeProvider === "xai" || b.realtimeProvider === "openai_live"
         ? b.realtimeProvider
         : null,
     realtimeModel: str(b.realtimeModel).slice(0, 80) || null,
@@ -80,6 +87,7 @@ export function parseCallEndBody(raw: unknown): CallEndInput {
     ...turnMetricsOf(b),
     isTest: b.isTest === true,
     unconfirmedWrites: parseUnconfirmedWrites(b.unconfirmedWrites),
+    recapCallerOnly: b.recapCallerOnly === true,
   };
 }
 
