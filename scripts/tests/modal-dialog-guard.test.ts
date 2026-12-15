@@ -25,11 +25,11 @@ type AllowEntry = { file: string; claims: number; batch: "b2" | "b3"; note: stri
 
 /** NOT YET MIGRATED: each « à migrer » in the named PR of the series. */
 export const MODAL_ALLOW_LIST: readonly AllowEntry[] = [
-  { file: "app/[locale]/dashboard/campaigns/campaign-analytics.tsx", claims: 1, batch: "b2", note: "à migrer" },
-  { file: "app/[locale]/dashboard/campaigns/campaigns-workspace.tsx", claims: 1, batch: "b2", note: "à migrer (its conditional aria-modal: modal only when not a page)" },
-  { file: "app/[locale]/dashboard/campaigns/upsell-modal.tsx", claims: 1, batch: "b2", note: "à migrer" },
-  { file: "app/[locale]/dashboard/config/centres-section.tsx", claims: 1, batch: "b2", note: "à migrer" },
-  { file: "app/[locale]/dashboard/config/service-edit-modal.tsx", claims: 1, batch: "b2", note: "à migrer" },
+  { file: "app/[locale]/dashboard/campaigns/campaign-analytics.tsx", claims: 1, batch: "b3", note: "à migrer" },
+  { file: "app/[locale]/dashboard/campaigns/campaigns-workspace.tsx", claims: 1, batch: "b3", note: "à migrer (its conditional aria-modal: modal only when not a page)" },
+  { file: "app/[locale]/dashboard/campaigns/upsell-modal.tsx", claims: 1, batch: "b3", note: "à migrer" },
+  { file: "app/[locale]/dashboard/config/centres-section.tsx", claims: 1, batch: "b3", note: "à migrer" },
+  { file: "app/[locale]/dashboard/config/service-edit-modal.tsx", claims: 1, batch: "b3", note: "à migrer" },
   { file: "components/dashboard/DashboardSidebar.tsx", claims: 1, batch: "b2", note: "à migrer (the mobile menu: its own edge-only trap is replaced)" },
   { file: "app/admin/users/[userId]/CompanySheetResetControl.tsx", claims: 1, batch: "b3", note: "à migrer" },
   { file: "app/admin/users/[userId]/PersonaResetControl.tsx", claims: 1, batch: "b3", note: "à migrer" },
