@@ -27,13 +27,15 @@ import { ADMIN_EVENT_PREFIXES, eventClass, EVENT_CLASSES, isClassifiedEventName 
 import { PERSONAL_KEY_RE, SCRUB_KEEP_STRING_KEYS, SCRUBBED_MESSAGE, scrubEventMetadata } from "@/lib/events/scrub";
 
 /**
- * Rows created before this instant are in scope. #706 merged 2026-12-15T04:13Z;
- * once it is deployed every account deletion scrubs its events at source, so a
- * user-less row created after the deploy can only be a legit system / cron /
- * anonymous one (or one already scrubbed). The deploy time is confirmed by the
- * VP: before 2026-12-16T00:00Z.
+ * Rows created STRICTLY before this instant are in scope: the #706 deploy.
+ * The VP read the deployed builds live (MEASURED, not inferred): 6485f372 at
+ * 2026-12-15T04:13:45Z and 6afd00f7 at 04:13:50Z; the cutoff is the next
+ * whole minute, 04:14:00Z. From then on every account deletion scrubs its
+ * events at source, so a user-less row created at or after it is a legit
+ * system / cron / anonymous one (or one already scrubbed): a later cutoff
+ * would scrub events that were never orphans.
  */
-export const ORPHAN_EVENTS_CUTOFF = new Date("2026-12-16T00:00:00Z");
+export const ORPHAN_EVENTS_CUTOFF = new Date("2026-12-15T04:14:00Z");
 
 /** At most this many rows examined (count-only) or rewritten (write mode) per run. */
 export const ORPHAN_EVENTS_SCRUB_CAP = 5000;

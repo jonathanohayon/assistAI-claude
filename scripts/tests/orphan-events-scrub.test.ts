@@ -134,10 +134,13 @@ function checkDecision(decide: Decide) {
 
   assert.equal(decide({ ...tenantRow, createdAt: AFTER }), null, "created after the cutoff: out of scope");
   assert.equal(decide({ ...tenantRow, createdAt: ORPHAN_EVENTS_CUTOFF }), null, "created AT the cutoff: out of scope");
+  assert.equal(decide({ ...tenantRow, createdAt: new Date(ORPHAN_EVENTS_CUTOFF.getTime() + 1) }), null, "created 1 ms after the cutoff: out of scope");
+  assert.ok(decide({ ...tenantRow, createdAt: new Date(ORPHAN_EVENTS_CUTOFF.getTime() - 1) }), "created 1 ms before the cutoff: in scope");
   assert.equal(decide({ ...tenantRow, userId: "00000000-0000-4000-8000-00000000000a" }), null, "a live account's event: out of scope");
 }
 
 // ── 1. the decision ────────────────────────────────────────────────────────
+assert.equal(ORPHAN_EVENTS_CUTOFF.toISOString(), "2026-12-15T04:14:00.000Z", "the cutoff: the #706 deploy, read by the VP");
 checkDecision(decideOrphanEventScrub);
 // The system row with errorClass (a string under a non-keep key) DOES change: presence control of the sensor.
 const sys = decideOrphanEventScrub(systemRow);

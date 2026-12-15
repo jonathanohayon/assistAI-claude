@@ -6,7 +6,9 @@
 //   - the SQL candidate filter selects EXACTLY the rows the pure decision
 //     changes (edge cases included), so no unchangeable row is ever re-selected;
 //   - COUNT-ONLY: the WHOLE events table (every column of every row, by id)
-//     byte-identical after the run; N / M / U as expected (18 / 12 / 2);
+//     byte-identical after the run; N / M / U as expected (19 / 13 / 2);
+//   - the cutoff boundary (strict <): a row 1 s before is scrubbed, rows AT and
+//     1 s after are byte-identical in both modes;
 //   - WRITE: tenant AND unclassified rows scrubbed + message "" (U counts the
 //     unclassified); admin rows' personal keys gone, message kept (a table
 //     admin name and an admin prefix family); system rows, after-cutoff rows and a live account's rows
@@ -32,7 +34,10 @@ process.env.DATABASE_URL = url;
 
 const LIVE = "00000000-0000-4000-8000-00000000000a";
 const BEFORE = "2026-12-01T10:00:00Z";
-const AFTER = "2026-12-16T00:00:01Z";
+// Around the cutoff (2026-12-15T04:14:00Z, strict <): 1 s before is in scope; AT and 1 s after are not.
+const EDGE_BEFORE = "2026-12-15T04:13:59Z";
+const EDGE_AT = "2026-12-15T04:14:00Z";
+const AFTER = "2026-12-15T04:14:01Z";
 const PLANTED = ["planted-name-8812", "+15550001234", "planted note call me Tuesday"];
 const TENANT_MSG = "Client added: planted-name-8812 +15550001234";
 const ADMIN_MSG = "config loaded in 120 ms (fallback: none)";
@@ -66,6 +71,8 @@ const SEEDS: Seed[] = [
   // a known ADMIN prefix family (not in the table): message kept
   { key: "adminPrefix", userId: null, at: BEFORE, event: "realtime_provider_future", message: "provider diagnostic", metadata: JSON.stringify({ n: 1 }), changes: false },
   // out of scope: after the cutoff, and a live account's
+  { key: "edgeBefore", userId: null, at: EDGE_BEFORE, event: "client_added", message: TENANT_MSG, metadata: JSON.stringify({ name: "planted-name-8812", fromNumber: "+15550001234" }), changes: true },
+  { key: "edgeAt", userId: null, at: EDGE_AT, event: "client_added", message: TENANT_MSG, metadata: JSON.stringify({ name: "planted-name-8812", fromNumber: "+15550001234" }), changes: false },
   { key: "after", userId: null, at: AFTER, event: "client_added", message: TENANT_MSG, metadata: JSON.stringify({ name: "planted-name-8812", fromNumber: "+15550001234" }), changes: false },
   { key: "live", userId: LIVE, at: BEFORE, event: "client_added", message: TENANT_MSG, metadata: JSON.stringify({ name: "planted-name-8812", fromNumber: "+15550001234" }), changes: false },
 ];
@@ -83,7 +90,7 @@ async function main() {
   const { decideOrphanEventScrub, ORPHAN_EVENTS_CUTOFF, ORPHAN_EVENTS_SCRUB_CAP, orphanEventsSummary } = await import("../../lib/events/orphan-scrub");
   const { orphanCandidateSql, runOrphanEventsScrub } = await import("../../lib/events/orphan-scrub-run");
 
-  assert.equal(ORPHAN_EVENTS_CUTOFF.toISOString(), "2026-12-16T00:00:00.000Z");
+  assert.equal(ORPHAN_EVENTS_CUTOFF.toISOString(), "2026-12-15T04:14:00.000Z");
   await db.execute(sql`INSERT INTO users (id, email, password_hash, role) VALUES (${LIVE}, 'live@orphan.example.test', 'x', 'user')`);
   const ids: Record<string, string> = {};
   for (const s of SEEDS) {
@@ -102,7 +109,7 @@ async function main() {
   // ── PRESENCE before ─────────────────────────────────────────────────────
   const before = await snapshot();
   assert.equal(before.length, SEEDS.length);
-  for (const k of ["tenant", "after", "live", "unclassified"]) for (const p of PLANTED.slice(0, 2)) assert.ok((byKey(before, k).message + byKey(before, k).m).includes(p), `sensor: « ${p} » IS in ${k} before`);
+  for (const k of ["tenant", "edgeBefore", "edgeAt", "after", "live", "unclassified"]) for (const p of PLANTED.slice(0, 2)) assert.ok((byKey(before, k).message + byKey(before, k).m).includes(p), `sensor: « ${p} » IS in ${k} before`);
   assert.ok(byKey(before, "admin").m.includes("15550009999") && byKey(before, "admin").m.includes(PLANTED[2]), "sensor: the admin row's numeric number + nested note ARE there before");
   assert.equal(byKey(before, "admin").message, ADMIN_MSG);
   ok(`presence: ${SEEDS.length} rows seeded, planted values present`);
@@ -119,20 +126,20 @@ async function main() {
   ok(`SQL candidate filter ≡ decision on every seeded case (${expectedSet.length} change, ${inScope.length - expectedSet.length} in scope unchanged)`);
 
   // ── COUNT-ONLY ──────────────────────────────────────────────────────────
-  const inScopeCount = SEEDS.filter((s) => s.userId === null && s.at === BEFORE).length;
+  const inScopeCount = SEEDS.filter((s) => s.userId === null && Date.parse(s.at) < ORPHAN_EVENTS_CUTOFF.getTime()).length;
   const unclassifiedCount = SEEDS.filter((s) => s.changes && s.unclassified).length;
-  // Pinned: 18 in scope, 12 change, 2 of them unclassified.
-  assert.deepEqual([inScopeCount, expectedSet.length, unclassifiedCount], [18, 12, 2], "the seed's expected N / M / U");
+  // Pinned: 19 in scope, 13 change, 2 of them unclassified.
+  assert.deepEqual([inScopeCount, expectedSet.length, unclassifiedCount], [19, 13, 2], "the seed's expected N / M / U");
   const counted = await runOrphanEventsScrub("count");
   assert.deepEqual(counted, { state: "counted", examined: inScopeCount, wouldChange: expectedSet.length, unclassified: unclassifiedCount });
-  assert.equal(orphanEventsSummary(counted), "orphan events to scrub: 18 (would change 12, of which unclassified: 2)");
+  assert.equal(orphanEventsSummary(counted), "orphan events to scrub: 19 (would change 13, of which unclassified: 2)");
   assert.deepEqual(await snapshot(), before, "count-only: the WHOLE events table byte-identical");
   ok(`count-only: « ${orphanEventsSummary(counted)} », the events table byte-identical`);
 
   // ── WRITE ───────────────────────────────────────────────────────────────
   const wrote = await runOrphanEventsScrub("on");
   assert.deepEqual(wrote, { state: "scrubbed", changed: expectedSet.length, unclassified: unclassifiedCount, remaining: 0 });
-  assert.equal(orphanEventsSummary(wrote), "orphan events scrubbed: 12 (of which unclassified: 2; remaining: 0)");
+  assert.equal(orphanEventsSummary(wrote), "orphan events scrubbed: 13 (of which unclassified: 2; remaining: 0)");
   const after = await snapshot();
   const t = byKey(after, "tenant");
   assert.equal(t.message, "", "tenant: message blanked");
@@ -142,6 +149,9 @@ async function main() {
   const a = byKey(after, "admin");
   assert.equal(a.message, ADMIN_MSG, "admin: message KEPT");
   assert.deepEqual(JSON.parse(a.m), { callId: "c-2", latencyMs: 120, usage: { provider: "openai", inputTokens: 900 } }, "admin: personal keys gone");
+  const eb = byKey(after, "edgeBefore");
+  assert.ok(eb.message === "" && !eb.m.includes("planted-name-8812"), "1 s before the cutoff: scrubbed");
+  for (const k of ["edgeAt", "after"]) assert.deepEqual(byKey(after, k), byKey(before, k), `${k}: at / after the cutoff, byte-identical`);
   const un = byKey(after, "unclassified");
   assert.equal(un.message, "", "unclassified (intake wrapper): message blanked");
   assert.deepEqual(JSON.parse(un.m), { callId: "c-9", n: 1 }, "unclassified: metadata scrubbed (originalEvent too: not a keep key)");
@@ -173,8 +183,8 @@ async function main() {
   assert.deepEqual(await runOrphanEventsScrub("on"), { state: "scrubbed", changed: 3, unclassified: 0, remaining: 0 });
   assert.deepEqual(await runOrphanEventsScrub("on"), { state: "scrubbed", changed: 0, unclassified: 0, remaining: 0 });
   const [{ n }] = (await db.execute(sql`SELECT count(*)::int AS n FROM events WHERE message LIKE '%planted-name-8812%' OR metadata::text LIKE '%planted-name-8812%'`)) as unknown as Array<{ n: number }>;
-  // Left on purpose: the after-cutoff row and the live account's row (out of scope).
-  assert.equal(n, 2, "only the out-of-scope rows still carry the planted name");
+  // Left on purpose: the rows at / after the cutoff and the live account's row (out of scope).
+  assert.equal(n, 3, "only the out-of-scope rows still carry the planted name");
   ok(`cap: ${extra} more rows drain as ${ORPHAN_EVENTS_SCRUB_CAP} + 3, then 0`);
 
   console.log(`orphan-events-scrub-db: all assertions passed (${groups} groups)`);
