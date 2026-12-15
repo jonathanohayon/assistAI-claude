@@ -194,8 +194,8 @@ async function main() {
     const snap = await snapshot();
     assert.equal(pausedMails.length, 0, `switch ${JSON.stringify(sw)}: no paused e-mail`);
     assert.equal(warnings.length, 0, `switch ${JSON.stringify(sw)}: nobody is in the warning window`);
-    // The previous response shape, key for key.
-    assert.deepEqual(Object.keys(body), ["ok", "warnedCount", "pausedCount", "numbersReleasedCount", "warned", "paused", "released"]);
+    // The response shape, key for key (#689 added the voice-try steps' two summary counts, always present).
+    assert.deepEqual(Object.keys(body), ["ok", "warnedCount", "pausedCount", "numbersReleasedCount", "tryRowsPurged", "ledgerPruned", "warned", "paused", "released"]);
     assert.deepEqual(sorted(body.paused as string[]), [emailOf(1), emailOf(2), emailOf(8)], "off: only the expired trials are paused");
     assert.equal((await user(1)).subscription_status, "trial_paused");
     assert.equal((await user(2)).subscription_status, "trial_paused");

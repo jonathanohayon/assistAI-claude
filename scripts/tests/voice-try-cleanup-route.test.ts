@@ -45,7 +45,7 @@ async function main() {
   let called = 0;
   purge.voiceTryCleanupHook.run = async () => {
     called++;
-    return { calls: 0, events: 0, ledgerEntries: 0, failed: 0 };
+    return { calls: 0, events: 0, ledgerEntries: 0, failed: 0, history: "skipped", ledgers: "ran" };
   };
   const ok = await run();
   assert.equal(ok.status, 200);
