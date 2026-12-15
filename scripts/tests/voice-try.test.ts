@@ -693,7 +693,7 @@ async function main() {
       },
     });
     assert.equal(ledgersRan, true);
-    assert.deepEqual(out, { calls: 0, events: 0, ledgerEntries: 3, failed: 1 });
+    assert.deepEqual(out, { calls: 0, events: 0, ledgerEntries: 3, failed: 1, history: "failed", ledgers: "ran" });
     assert.deepEqual(reports.map((r) => r.step), ["history"]);
     const ok: { step: string }[] = [];
     const out2 = await runVoiceTryCleanup(AT_3, {
@@ -703,7 +703,7 @@ async function main() {
         ok.push({ step });
       },
     });
-    assert.deepEqual(out2, { calls: 1, events: 2, ledgerEntries: 0, failed: 0 });
+    assert.deepEqual(out2, { calls: 1, events: 2, ledgerEntries: 0, failed: 0, history: "ran", ledgers: "ran" });
     assert.equal(ok.length, 0);
   });
 
