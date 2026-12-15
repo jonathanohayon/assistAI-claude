@@ -454,10 +454,19 @@ async function pressNeutral(page: Page): Promise<void> {
 }
 
 /** Real Tab presses from the step heading until `selector` has focus (false: never reached). */
+/**
+ * Tab on this run's engine (VP 15/12, V2). Safari's DEFAULT Tab skips buttons and links (Option-Tab reaches
+ * them, as a keyboard user with "Press Tab to highlight each item" off does): a plain Tab on WebKit never
+ * reached the « i » or the live demo's call button. Option-Tab is the keyboard path every control must
+ * honour on WebKit; Chromium keeps a plain Tab.
+ */
+const TAB_KEY = ENGINE === "webkit" ? "Alt+Tab" : "Tab";
+const SHIFT_TAB_KEY = ENGINE === "webkit" ? "Alt+Shift+Tab" : "Shift+Tab";
+
 async function tabTo(page: Page, selector: string, max = 60): Promise<boolean> {
   await pressNeutral(page);
   for (let i = 0; i < max; i++) {
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(TAB_KEY);
     if (await page.evaluate((sel) => document.activeElement === document.querySelector(sel), selector)) return true;
   }
   return false;
@@ -612,7 +621,7 @@ async function tabScrollTrace(page: Page, what: string) {
   let presses = 0;
   for (; presses < 80; presses++) {
     if (await page.evaluate(() => !!document.activeElement?.matches("button.h-28.w-28"))) break;
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(TAB_KEY);
   }
   assert.ok(await page.evaluate(() => !!document.activeElement?.matches("button.h-28.w-28")), `${what}: Tab never reached the live demo's call button (${presses} presses)`);
   const reached = await traceAge(page);
@@ -628,14 +637,14 @@ async function focusByKeyboard(page: Page, target: Locator, what: string): Promi
   await target.scrollIntoViewIfNeeded();
   const isVisible = () => target.evaluate((e) => document.activeElement === e && e.matches(":focus-visible"));
   await target.focus();
-  await page.keyboard.press("Shift+Tab");
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(SHIFT_TAB_KEY);
+  await page.keyboard.press(TAB_KEY);
   // The element BEFORE may be an « i » whose note opens on focus (Tab then enters the note): come back the other way.
   if (!(await isVisible())) {
     await page.keyboard.press("Escape");
     await target.focus();
-    await page.keyboard.press("Tab");
-    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press(TAB_KEY);
+    await page.keyboard.press(SHIFT_TAB_KEY);
   }
   const ok = await isVisible();
   assert.ok(ok, `${what}: keyboard focus (:focus-visible) for the capture`);
@@ -1973,7 +1982,7 @@ void runSuite(async () => {
           return { tag: p ? p.tagName.toLowerCase() : "none", below: b.getBoundingClientRect().top - window.innerHeight };
         }, BTN);
         const before = await scrollY();
-        await page.keyboard.press("Tab");
+        await page.keyboard.press(TAB_KEY);
         await frames();
         assert.ok(await page.evaluate((sel) => document.activeElement === document.querySelector(sel), BTN), `one Tab from the control before it (${prev.tag}) focuses the address « i »`);
         return { before, how: `Tab from ${prev.tag} (the « i » ${prev.below.toFixed(0)} px under the fold)` };
