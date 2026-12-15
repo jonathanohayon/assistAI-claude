@@ -64,6 +64,11 @@
 //    must show the 20 px shift ("main: Δ N px"; else "the cause is
 //    elsewhere", fail-fast); the branch's read prints "branch: Δ N px".
 //    "timing: tile-open · grid holds still …" = the time of all its checks.
+// 7. --captures ONLY (VP 15/12, #697): the reception voice cards (name on the lead line, gender
+//    under it, no tone word) fr / en / he × 390 / 1280, collapsed and expanded; the connectors
+//    list's red line under an UNREACHABLE connector, per role (lead / voice), fr × 390 / 1280 +
+//    en 390, each ASSERTED (the role's sentence visible, the other role's absent). The state is
+//    set by SQL on the throwaway DB and put back (voiceCardCaptures / connectorUnreachableCaptures).
 // 5. --captures ONLY (never in the default run, no extra navigation there):
 //    the voice labels (reception, admin, outbound), fr / en / he × 390 /
 //    1280 + he 390 close-ups, read-only, for the VP's review: on a main build
@@ -766,6 +771,11 @@ void runSuite(async () => {
     timing("tile-open · 6. #666 voice slug proof (--captures only)");
     await adminSampleFailureCapture();
     timing("tile-open · 6b. #666 admin sample-failure line (--captures only)");
+    // ── 7. --captures only: the voice cards without tone words, the connectors' unreachable line per role ──
+    await voiceCardCaptures();
+    timing("tile-open · 7. reception voice cards (--captures only)");
+    await connectorUnreachableCaptures();
+    timing("tile-open · 7b. reception connector unreachable line per role (--captures only)");
   }
 
   // The ONE final verdict: every recorded failure, listed.
@@ -1340,5 +1350,135 @@ async function adminSampleFailureCapture(): Promise<void> {
     await admin.context.close();
     psql("update users set developer_mode = :'v'::boolean where email = :'email';", { email, v: devBefore });
     assert.equal(psql("select developer_mode::text from users where email = :'email';", { email }), devBefore, "#666: developer mode restored exactly");
+  }
+}
+
+// ── 7. The reception voice cards (--captures only, never in the default run) ──
+// VP 15/12 (#697): each card shows the voice's NAME on the lead line and its gender under it (no
+// tone word); « Écouter » stays where it was, under the list. fr / en / he × 390 / 1280 (he = RTL),
+// on ACCOUNTS["tile-open"][0]'s receptionist as seeded (no write): /<l>/dashboard/my-agent?tile=voice,
+// the voice list scrolled to the top of the viewport. When the list is short (« Voir les N voix »),
+// a second shot with it EXPANDED (a click on that button: UI state only, no save).
+// Files: vp{w}-{l}-reception-voice-cards(.png | -expanded.png). A failed capture prints
+// « capture missing » and never fails the suite.
+async function voiceCardCaptures(): Promise<void> {
+  const tenant = ACCOUNTS["tile-open"][0];
+  for (const l of ["fr", "en", "he"] as Locale[]) {
+    const L = locale(l);
+    for (const w of WIDTHS) {
+      const name = `vp${w}-${l}-reception-voice-cards`;
+      const { context, page } = await newSession(l, w);
+      try {
+        await signIn(page, l, tenant);
+        await page.goto(`${BASE()}/${l}/dashboard/my-agent?tile=voice`);
+        const panel = page.locator('[data-tile-panel="voice"]');
+        await until(`${name}: the voice panel`, panel.waitFor());
+        await networkQuiet(page, `${name}: ?tile=voice`);
+        const group = panel.locator('[role="radiogroup"]').first();
+        await until(`${name}: the voice list`, group.waitFor());
+        // The list's heading (« Voix ») and its gender filter sit just above the radiogroup: start there.
+        const top = group.locator("..");
+        await top.evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
+        await page.mouse.move(0, 0);
+        const cards = await group.locator('[role="radio"]').count();
+        const listen = panel.getByRole("button", { name: L.VB.listen, exact: true }).first();
+        const listenInView = (await listen.count()) > 0 && (await listen.isVisible()) && (await listen.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight));
+        await reviewCapture(page, name);
+        console.log(`capture ${name}: ${accountEmail(tenant)}'s receptionist as seeded (no write), ?tile=voice, the list at the top; ${cards} voice cards; « ${L.VB.listen} » ${listenInView ? "in view" : "below the fold"}`);
+        const more = panel.locator('button[aria-expanded="false"]').filter({ hasText: L.VB.allVoices.split("{count}")[0].trim() || L.VB.allVoices }).first();
+        if ((await more.count()) > 0) {
+          await more.click();
+          await until(`${name}: the list expanded`, panel.locator('button[aria-expanded="true"]').filter({ hasText: L.VB.fewerVoices }).first().waitFor());
+          await top.evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
+          await page.mouse.move(0, 0);
+          const all = await group.locator('[role="radio"]').count();
+          await reviewCapture(page, `${name}-expanded`, { fullPage: true });
+          console.log(`capture ${name}-expanded: the same page after a click on « ${L.VB.allVoices} » (UI only, no save); ${all} voice cards; full page`);
+        } else console.log(`capture ${name}: the list is not collapsed (no « ${L.VB.allVoices} »): no -expanded shot`);
+      } catch (e) {
+        console.log(`capture missing: ${name}: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+      } finally {
+        await context.close();
+      }
+    }
+  }
+}
+
+// ── 7b. The connectors list's unreachable line, per role (--captures only, never in the default run) ──
+// VP 14/12 (#697): under an unreachable connector the reception list says what the CALLER gets, by the
+// connector's role: lead « Tamara répond seule en attendant. », voice « Tamara s'excuse auprès de
+// l'appelant en attendant. ». The page is /<l>/dashboard/agent (« Connecter vos agents »), on
+// ACCOUNTS["tile-open"][0], made to OWN connect and to hold ONE unreachable connector, BY SQL on the
+// run's throwaway DB (mock data, as suite 93's agentSql):
+//   users.products = { base: reception_multi, addons: [connect] } (the menu's « owned »; with prod's
+//     CLIENT_AGENT=all, scripts/lib/prod-switches.mjs, the page shows the connectors list);
+//   a phone_numbers row in the reserved +33 1 99 00 range (no_number would win otherwise);
+//   a connector: an example.com address, a MOCK plain secret (no_secret would win otherwise), enabled,
+//     a FAILED last test (last_test_at = now(), last_test_ok = false) → state « unreachable »
+//     (lib/connectors/state.ts); mode 'lead', then 'voice'.
+// Everything is put back in the finally (the connector and the number deleted, users.products as read).
+// fr × 390 / 1280 + en 390. Each shot ASSERTS (fails the suite, captures runs only) that the role's
+// sentence is the ONE red line and is visible, and that the other role's sentence is absent, so a
+// capture can never silently show the wrong state.
+// Files: vp{w}-{l}-reception-connector-unreachable-{lead|voice}.png.
+const CONNECTOR_NUMBER = "+33199000925";
+async function connectorUnreachableCaptures(): Promise<void> {
+  const email = accountEmail(ACCOUNTS["tile-open"][0]);
+  const copy = (l: Locale) =>
+    (JSON.parse(readFileSync(path.join(__dirname, "..", "..", "..", "messages", `${l}.json`), "utf8")) as { ConnectorsList: { unreachableByRole: Record<"lead" | "voice", string> } }).ConnectorsList.unreachableByRole;
+  const productsBefore = psql("select coalesce(products::text, '') from users where email = :'email';", { email });
+  try {
+    psql(`update users set products = '{"base": "reception_multi", "addons": ["connect"]}'::jsonb where email = :'email';`, { email });
+    psql(
+      "insert into phone_numbers (user_id, phone_number, country_code) select id, :'num', 'FR' from users where email = :'email' on conflict (phone_number) do nothing;",
+      { email, num: CONNECTOR_NUMBER },
+    );
+    psql(
+      `insert into connectors (user_id, name, url, mode, secret, enabled, phone_number_id, last_test_at, last_test_ok)
+       select u.id, 'Agent exemple', 'https://agent.example.com/reception', 'lead', 'browser-mock-secret-not-real', true, p.id, now(), false
+         from users u join phone_numbers p on p.user_id = u.id and p.phone_number = :'num'
+        where u.email = :'email';`,
+      { email, num: CONNECTOR_NUMBER },
+    );
+    for (const mode of ["lead", "voice"] as const) {
+      psql("update connectors set mode = :'mode', last_test_at = now(), last_test_ok = false where user_id = (select id from users where email = :'email') and deleted_at is null;", { email, mode });
+      for (const [l, w] of [["fr", 390], ["fr", 1280], ["en", 390]] as [Locale, Width][]) {
+        const name = `vp${w}-${l}-reception-connector-unreachable-${mode}`;
+        const want = copy(l)[mode];
+        const other = copy(l)[mode === "lead" ? "voice" : "lead"];
+        const { context, page } = await newSession(l, w);
+        try {
+          await signIn(page, l, ACCOUNTS["tile-open"][0]);
+          await page.goto(`${BASE()}/${l}/dashboard/agent`);
+          await networkQuiet(page, `${name}: /dashboard/agent`);
+          const card = page.locator('[data-connector][data-state="unreachable"]');
+          assert.equal(
+            await card.count(),
+            1,
+            `${name}: ONE unreachable connector card on /${l}/dashboard/agent (the list shows only when the account owns connect AND CLIENT_AGENT=all: run with prod's switches)`,
+          );
+          const note = card.locator("[data-unreachable-note]");
+          assert.equal(await note.count(), 1, `${name}: one red line under the pill`);
+          assert.equal(await note.getAttribute("data-unreachable-note"), mode, `${name}: the line is the ${mode} role's`);
+          assert.equal((await note.innerText()).trim(), want, `${name}: the ${mode} sentence`);
+          await note.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+          await page.mouse.move(0, 0);
+          assert.ok(await note.isVisible(), `${name}: the line is visible`);
+          assert.ok(!(await page.locator("body").innerText()).includes(other), `${name}: the other role's sentence is absent`);
+          ok(`${name}: the ${mode} line « ${want} » is the one red line, visible; the other role's « ${other} » is absent`);
+          await reviewCapture(page, name);
+          console.log(
+            `capture ${name}: state by SQL on the throwaway DB: ${email} owns connect (users.products), one connector (mode ${mode}, number ${CONNECTOR_NUMBER}, mock secret, a failed last test → unreachable)`,
+          );
+        } finally {
+          await context.close();
+        }
+      }
+    }
+  } finally {
+    psql("delete from connectors where user_id = (select id from users where email = :'email');", { email });
+    psql("delete from phone_numbers where phone_number = :'num' and user_id = (select id from users where email = :'email');", { email, num: CONNECTOR_NUMBER });
+    if (productsBefore === "") psql("update users set products = null where email = :'email';", { email });
+    else psql("update users set products = :'p'::jsonb where email = :'email';", { email, p: productsBefore });
   }
 }
