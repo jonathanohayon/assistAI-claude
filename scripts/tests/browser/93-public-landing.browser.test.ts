@@ -1613,29 +1613,28 @@ void runSuite(async () => {
         return page.locator(URL_FIELD).inputValue();
       };
       const urlFields = await page.evaluate(() => ({
-        wizards: document.querySelectorAll("[data-wizard]").length,
-        inWizard: document.querySelectorAll('[data-wizard] input[type="url"]').length,
-        anywhere: [...document.querySelectorAll('input[type="url"]')].map((e) => `${e.id}|${e.closest("[data-wizard]") ? "in" : "out"}`),
+        anywhere: [...document.querySelectorAll('input[type="url"]')].map((e) => e.id),
       }));
       assert.equal(await page.locator(URL_FIELD).count(), 1, `vox wizard: one address field (${JSON.stringify(urlFields)})`);
       const real = await fillsSampleUrl("[data-sample-agent-use]");
       assert.equal(real, SAMPLE_AGENT_URL, `« Utiliser » (the sample address row) must fill the address with SAMPLE_AGENT_URL, got « ${real} »`);
       assert.equal(await page.locator("[data-sample-agent-slot]").count(), 0, "the field has a value → the sample address row hides");
       ok("vox wizard 390: « Utiliser » fills the address with SAMPLE_AGENT_URL; the row hides");
-      await page.evaluate((u) => {
+      await page.evaluate(({ u, urlField }) => {
         // The row is gone (the field holds the sample): plant beside the address field, in its row.
-        const slot = document.querySelector('[data-wizard] input[type="url"]')!.parentElement!;
+        // The same selectors as the sensor (the wizard has no [data-wizard] wrapper).
+        const slot = document.querySelector(urlField)!.parentElement!;
         const b = document.createElement("button");
         b.type = "button";
         b.textContent = "planted";
         b.setAttribute("data-sample-agent-use", "planted-other-field");
         b.addEventListener("click", () => {
-          const name = document.querySelector<HTMLInputElement>('[data-wizard] input:not([type="url"])')!;
+          const name = document.querySelector<HTMLInputElement>('input[id$="-name"]')!;
           Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, u);
           name.dispatchEvent(new Event("input", { bubbles: true }));
         });
         slot.appendChild(b);
-      }, SAMPLE_AGENT_URL);
+      }, { u: SAMPLE_AGENT_URL, urlField: URL_FIELD });
       const planted = await fillsSampleUrl('[data-sample-agent-use="planted-other-field"]');
       assert.notEqual(planted, SAMPLE_AGENT_URL, "presence: a planted button filling another field must FAIL the sensor");
       ok(`presence: a planted button that fills another field → RED (address « ${planted} »)`);
