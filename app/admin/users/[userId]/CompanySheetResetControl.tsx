@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { AdminBadge } from "@/app/[locale]/dashboard/config/shared-ui";
 import { displayNameKeptLine } from "@/lib/company-sheet-reset-copy";
+import { useModalDialog } from "@/lib/use-modal-dialog";
 
 type Undo = { resetId: string; createdAt: string; editedSinceReset: string[] } | null;
 
@@ -26,6 +27,16 @@ export function CompanySheetResetControl({ userId, displayName }: { userId: stri
   const [confirming, setConfirming] = useState<"reset" | "undo" | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+
+  // The confirmation is a modal dialog through lib/use-modal-dialog.ts: focus on « Annuler » (the
+  // safe choice), every Tab trapped, Escape cancels, focus back on the button that opened it, the
+  // page behind inert. While a request runs, Escape waits (as « Annuler », disabled then).
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const cancelRef = useRef<HTMLButtonElement | null>(null);
+  const cancel = useCallback(() => {
+    if (!busy) setConfirming(null);
+  }, [busy]);
+  useModalDialog(confirming !== null, dialogRef, cancel, cancelRef);
 
   // Bumped after each action to re-read whether an undo is available.
   const [version, setVersion] = useState(0);
@@ -92,8 +103,10 @@ export function CompanySheetResetControl({ userId, displayName }: { userId: stri
 
       {confirming && typeof document !== "undefined" && createPortal(
         <div
+          ref={dialogRef}
           role="dialog"
           aria-modal="true"
+          tabIndex={-1}
           aria-labelledby="company-sheet-reset-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
         >
@@ -136,8 +149,9 @@ export function CompanySheetResetControl({ userId, displayName }: { userId: stri
             )}
             <div className="mt-4 flex justify-end gap-2">
               <button
+                ref={cancelRef}
                 type="button"
-                onClick={() => setConfirming(null)}
+                onClick={cancel}
                 disabled={busy}
                 className="rounded-full border border-[var(--color-border)] px-3 py-1.5 text-xs font-semibold"
               >

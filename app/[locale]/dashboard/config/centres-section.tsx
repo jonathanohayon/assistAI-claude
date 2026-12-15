@@ -5,11 +5,18 @@
  * name, address and the weekly hours grid (WeeklyHoursGrid: open/closed
  * toggle, times, "apply to the other days").
  *
+ * A modal dialog through lib/use-modal-dialog.ts: focus on (and the text of)
+ * its first field, every Tab trapped, Escape closes, focus back on the row
+ * that opened it, the page behind inert. It closes by Escape, its X, Done, or
+ * a click on the backdrop.
+ *
  * Used by: components/bricks/knowledge/SheetCard.tsx.
  */
 
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+
+import { useModalDialog } from "@/lib/use-modal-dialog";
 
 import { Switch } from "@/components/bricks/Switch";
 import { trackBarHeights } from "@/lib/ui/bar-height-vars";
@@ -56,23 +63,13 @@ export function CentreEditDrawer({
   }, []);
   const titleId = `centre-drawer-title-${centre.id}`;
 
-  // Focus first input on mount.
+  // Escape, the Tab trap, focus in on the first field and back on the opener, the page behind inert:
+  // the shared hook. Mounted = open.
+  useModalDialog(true, panelRef, onClose, firstInputRef);
+  // The first field's text selected on open (the hook has focused it).
   useEffect(() => {
-    firstInputRef.current?.focus();
     firstInputRef.current?.select();
   }, []);
-
-  // ESC closes.
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    document.addEventListener("keydown", handler);
-    return () => document.removeEventListener("keydown", handler);
-  }, [onClose]);
 
   const patchHours = (day: WeekDay, partial: Partial<DayHours>) => {
     onPatch({
@@ -107,6 +104,7 @@ export function CentreEditDrawer({
         ref={panelRef}
         role="dialog"
         aria-modal="true"
+        tabIndex={-1}
         aria-labelledby={titleId}
         data-drawer-scroll=""
         className="drawer-anim fixed right-0 top-0 flex h-full w-full max-w-[520px] scroll-pt-[var(--drawer-head-h,0px)] scroll-pb-[var(--drawer-foot-h,0px)] flex-col overflow-y-auto bg-white shadow-2xl"
@@ -129,7 +127,7 @@ export function CentreEditDrawer({
             type="button"
             onClick={onClose}
             aria-label={t("businessDrawerCloseAria")}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-[#475569] transition-all hover:bg-[#fee2e2] hover:text-[#dc2626] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0e7490]"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-[#475569] transition-all hover:bg-[#fee2e2] hover:text-[#dc2626] focus-visible:focus-ring"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" className="h-4 w-4">
               <path d="M18 6 6 18M6 6l12 12" />
@@ -149,7 +147,7 @@ export function CentreEditDrawer({
                 value={centre.name}
                 onChange={(e) => onPatch({ name: e.target.value })}
                 placeholder={t("businessDrawerNamePlaceholder")}
-                className="w-full min-h-[44px] rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-sm text-[#18181b] shadow-xs transition-colors placeholder:text-[#cbd5e1] focus:border-[#f59e0b] focus:outline-none focus:ring-4 focus:ring-[#f59e0b]/15"
+                className="w-full min-h-[44px] rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-sm text-[#18181b] shadow-xs transition-colors placeholder:text-[#cbd5e1] focus:border-[#f59e0b] focus-visible:focus-ring"
               />
             </div>
 
@@ -162,7 +160,7 @@ export function CentreEditDrawer({
                 value={centre.address}
                 onChange={(e) => onPatch({ address: e.target.value })}
                 placeholder={t("businessDrawerAddressPlaceholder")}
-                className="w-full min-h-[44px] rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-sm text-[#18181b] shadow-xs transition-colors placeholder:text-[#cbd5e1] focus:border-[#f59e0b] focus:outline-none focus:ring-4 focus:ring-[#f59e0b]/15"
+                className="w-full min-h-[44px] rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-sm text-[#18181b] shadow-xs transition-colors placeholder:text-[#cbd5e1] focus:border-[#f59e0b] focus-visible:focus-ring"
               />
             </div>
           </div>
@@ -287,7 +285,7 @@ export function WeeklyHoursGrid({
                   onChange={(e) => onPatch(d, { openTime: e.target.value })}
                   disabled={!day.open}
                   aria-label={t("businessHoursOpenTimeAria", { day: labels.long })}
-                  className="min-h-[40px] min-w-[6.5rem] flex-1 rounded-lg border border-[#e2e8f0] bg-white px-2 py-1.5 text-xs font-mono text-[#18181b] shadow-xs transition-colors focus:border-[#f59e0b] focus:outline-none focus:ring-2 focus:ring-[#f59e0b]/30 disabled:cursor-not-allowed disabled:bg-[#f1f5f9] disabled:opacity-50"
+                  className="min-h-[40px] min-w-[6.5rem] flex-1 rounded-lg border border-[#e2e8f0] bg-white px-2 py-1.5 text-xs font-mono text-[#18181b] shadow-xs transition-colors focus:border-[#f59e0b] focus-visible:focus-ring disabled:cursor-not-allowed disabled:bg-[#f1f5f9] disabled:opacity-50"
                 />
                 <span aria-hidden="true" className="inline-block text-[11px] text-[#94a3b8] rtl:rotate-180">→</span>
                 <input
@@ -297,7 +295,7 @@ export function WeeklyHoursGrid({
                   onChange={(e) => onPatch(d, { closeTime: e.target.value })}
                   disabled={!day.open}
                   aria-label={t("businessHoursCloseTimeAria", { day: labels.long })}
-                  className="min-h-[40px] min-w-[6.5rem] flex-1 rounded-lg border border-[#e2e8f0] bg-white px-2 py-1.5 text-xs font-mono text-[#18181b] shadow-xs transition-colors focus:border-[#f59e0b] focus:outline-none focus:ring-2 focus:ring-[#f59e0b]/30 disabled:cursor-not-allowed disabled:bg-[#f1f5f9] disabled:opacity-50"
+                  className="min-h-[40px] min-w-[6.5rem] flex-1 rounded-lg border border-[#e2e8f0] bg-white px-2 py-1.5 text-xs font-mono text-[#18181b] shadow-xs transition-colors focus:border-[#f59e0b] focus-visible:focus-ring disabled:cursor-not-allowed disabled:bg-[#f1f5f9] disabled:opacity-50"
                 />
               </div>
 
