@@ -3056,7 +3056,10 @@
       "setup_incomplete": "À terminer",
       "unknown": "À vérifier"
     },
-    "unreachableNote": "Tamara répond seule en attendant.",
+    "unreachableByRole": {
+      "lead": "Tamara répond seule en attendant.",
+      "voice": "Tamara s'excuse auprès de l'appelant en attendant."
+    },
     "setupLine": {
       "no_secret": "Générez un secret pour que votre agent réponde.",
       "secret_unreadable": "Régénérez le secret de votre agent : l'ancien n'est plus utilisable.",

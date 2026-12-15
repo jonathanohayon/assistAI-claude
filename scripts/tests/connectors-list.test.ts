@@ -6,7 +6,9 @@
 //   3. The extra-connector price is the INPUT's (change it → the text
 //      changes), written like the pricing screens (formatGridMoney).
 //   4. The derived card: no delete, no number, "Répond sur votre numéro principal".
-//   5. Unreachable: the red pill + "Tamara répond seule en attendant.".
+//   5. Unreachable: the red pill + ONE line by role (VP 14/12, as vox M10):
+//      lead "Tamara répond seule en attendant.", voice "Tamara s'excuse auprès
+//      de l'appelant en attendant."; a missing / unknown role: no line.
 //   6. The empty state: one large card, never an empty page; paid with
 //      PRODUCT_ORDERS off and 0 connectors is OPEN (the first is included).
 //   7. An empty / blank name shows the localized default name.
@@ -128,13 +130,13 @@ for (const [name, page] of Object.entries(MOCK_PAGES)) {
   assert.equal(v.kind, "list");
   if (v.kind !== "list") throw new Error("unreachable");
   assert.deepEqual(
-    v.cards.map((c) => [c.id, c.pill, c.unreachableNote, c.numberLine, c.number, c.deletable, c.enabled, c.mode]),
+    v.cards.map((c) => [c.id, c.pill, c.unreachableRole, c.numberLine, c.number, c.deletable, c.enabled, c.mode]),
     [
-      [MOCK_ONLINE.id, "online", false, "own", "+972500000001", false, true, "lead"],
-      [MOCK_OFF.id, "off", false, "own", "+33199000002", true, false, "voice"],
-      [MOCK_UNREACHABLE.id, "unreachable", true, "own", "+972500000003", true, true, "voice"],
+      [MOCK_ONLINE.id, "online", null, "own", "+972500000001", false, true, "lead"],
+      [MOCK_OFF.id, "off", null, "own", "+33199000002", true, false, "voice"],
+      [MOCK_UNREACHABLE.id, "unreachable", "voice", "own", "+972500000003", true, true, "voice"],
     ],
-    "three cards: pill, note, number, delete only after the first",
+    "three cards: pill, note role (the mode reaches the card), number, delete only after the first",
   );
   // The label is admin-written: hidden by default (the tenant's page), kept in the admin tenant view.
   assert.equal(v.cards[1].numberLabel, null, "tenant view: no admin label");
@@ -234,8 +236,29 @@ for (const l of LOCALES) {
   const un = list(l, p([MOCK_UNREACHABLE, MOCK_ONLINE], false, { ok: true }));
   assert.match(un, /data-pill="unreachable"/);
   assert.ok(un.includes("bg-[#fef2f2] text-[#b91c1c]") && un.includes("bg-[#dc2626]"), `${l}: the pill is red`);
-  assert.equal(count(un, `data-unreachable-note="true">${esc(c.unreachableNote)}</p>`), 1, `${l}: the line once`);
-  if (l !== "en") assert.ok(c.unreachableNote.includes("Tamara"), `${l}: "Tamara" in Latin letters`);
+  // MOCK_UNREACHABLE is a "voice" connector: the voice line, once, never the lead line.
+  assert.equal(count(un, `data-unreachable-note="voice">${esc(c.unreachableByRole.voice)}</p>`), 1, `${l}: the voice line once`);
+  assert.ok(!un.includes(esc(c.unreachableByRole.lead)), `${l}: a voice agent never shows the lead line`);
+  // Per role, rendered alone: lead → the lead line; voice → the voice line; not unreachable → nothing;
+  // a missing / unknown mode → nothing (never a guessed role).
+  const one = (v: ConnectorView) => list(l, p([v], false, { ok: true }));
+  const notes = (h: string) => h.match(/<p[^>]*data-unreachable-note[^>]*>[^<]*<\/p>/g) ?? [];
+  const RED_LINE = (role: "lead" | "voice") => `<p class="-mt-1 text-sm font-medium text-[#b91c1c]" data-unreachable-note="${role}">${esc(c.unreachableByRole[role])}</p>`;
+  assert.deepEqual(notes(one({ ...MOCK_UNREACHABLE, mode: "lead" })), [RED_LINE("lead")], `${l}: lead → the lead line only`);
+  assert.deepEqual(notes(one({ ...MOCK_UNREACHABLE, mode: "voice" })), [RED_LINE("voice")], `${l}: voice → the voice line only`);
+  for (const mode of ["lead", "voice"] as const) {
+    assert.deepEqual(notes(one({ ...MOCK_ONLINE, mode })), [], `${l}: online ${mode} → no line`);
+    assert.deepEqual(notes(one({ ...MOCK_OFF, mode })), [], `${l}: off ${mode} → no line`);
+  }
+  for (const [what, mode] of [["missing", undefined], ["unknown", "assistant"], ["empty", ""]] as const) {
+    const h = one({ ...MOCK_UNREACHABLE, mode: mode as never });
+    assert.match(h, /data-pill="unreachable"/, `${l}: mode ${what}: still the red pill`);
+    assert.deepEqual(notes(h), [], `${l}: mode ${what} → no line`);
+    assert.ok(!h.includes(esc(c.unreachableByRole.lead)) && !h.includes(esc(c.unreachableByRole.voice)), `${l}: mode ${what} → neither sentence`);
+  }
+  assert.notEqual(c.unreachableByRole.lead, c.unreachableByRole.voice, `${l}: two different lines`);
+  assert.equal(c.unreachableNote, undefined, `${l}: the old single line (unreachableNote) is gone`);
+  for (const role of ["lead", "voice"] as const) if (l !== "en") assert.ok(c.unreachableByRole[role].includes("Tamara"), `${l} ${role}: "Tamara" in Latin letters`);
 
   // Empty.
   for (const name of ["emptyTrial", "emptyPaid", "emptyPaidOrdersOff"] as const) {
@@ -275,7 +298,13 @@ for (const l of LOCALES) {
   assert.equal(fr.pill.online, "En ligne");
   assert.equal(fr.pill.off, "Éteint");
   assert.equal(fr.pill.unreachable, "Agent injoignable");
-  assert.equal(fr.unreachableNote, "Tamara répond seule en attendant.");
+  assert.deepEqual(fr.unreachableByRole, { lead: "Tamara répond seule en attendant.", voice: "Tamara s'excuse auprès de l'appelant en attendant." });
+  // The SAME words as vox M10 (messages/vox/<l>.json Vox.account.agents.unreachableByRole), where vox has the locale.
+  for (const l of ["fr", "en"] as const) {
+    const vox = JSON.parse(read(`messages/vox/${l}.json`)).Vox.account.agents.unreachableByRole;
+    assert.deepEqual(C(l).unreachableByRole, vox, `${l}: the vox words verbatim`);
+  }
+  assert.deepEqual(C("he").unreachableByRole, { lead: "Tamara עונה לבד בינתיים.", voice: "Tamara מתנצלת בפני מי שמתקשר בינתיים." });
   assert.equal(fr.mainNumber, "Répond sur votre numéro principal");
   assert.equal(fr.noCall, "Aucun appel pour l'instant");
   assert.equal(fr.empty.title, "Branchez votre premier agent");
@@ -421,7 +450,7 @@ assert.doesNotMatch(read("app/[locale]/dashboard/agent/connect-view.tsx"), /Conn
 const TERMS = { days: PRODUCT_TRIAL_DAYS, minutes: PRODUCT_TRIAL_MINUTES };
 for (const l of LOCALES) {
   const c = C(l);
-  const marks = [c.empty.title, c.add.title, c.mainNumber, c.unreachableNote, c.pill.unreachable];
+  const marks = [c.empty.title, c.add.title, c.mainNumber, c.unreachableByRole.lead, c.unreachableByRole.voice, c.pill.unreachable];
   const connectors = { page: MOCK_PAGES.derivedPaid, extraPrice: EUR, basePrice: BASE, now: MOCK_NOW };
   const view = { kind: "preview", cta: "soon", notify: true, adminNote: false } as const;
   const out = html(l, createElement(ConnectPageContent, { view, title: messages(l).DashboardNav.connect, trialNote: null, trialTerms: TERMS, connectors }));

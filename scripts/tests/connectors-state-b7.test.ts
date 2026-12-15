@@ -42,7 +42,7 @@ import {
   mockLegacySetup,
 } from "../../lib/connectors/mock";
 import type { ConnectorsMount } from "../../lib/connectors/mount";
-import type { ConnectorsPageView, ConnectorView } from "../../lib/connectors/types";
+import type { ConnectorMode, ConnectorsPageView, ConnectorView } from "../../lib/connectors/types";
 import { PREVIEW_CLIENT_AGENT } from "../../lib/preview-samples";
 import { DEFAULT_PRODUCT_CATALOGUE } from "../../lib/product-catalogue";
 import { PRODUCT_TRIAL_DAYS, PRODUCT_TRIAL_MINUTES } from "../../lib/product-trials";
@@ -104,35 +104,41 @@ const NEUTRAL = { pill: "border-[#e2e8f0] bg-[#f1f5f9] text-[#475569]", dot: "bg
 const RED = "#b91c1c";
 
 // ── 1. The view table ───────────────────────────────────────────────────────
-type Row = [name: string, c: ConnectorView, pill: CardPill, line: SetupLine | null, unreachable: boolean];
+type Row = [name: string, c: ConnectorView, pill: CardPill, line: SetupLine | null, unreachable: ConnectorMode | null];
 const TABLE: Row[] = [
-  ["online", MOCK_ONLINE, "online", null, false],
-  ["off", MOCK_OFF, "off", null, false],
-  ["unreachable", MOCK_UNREACHABLE, "unreachable", null, true],
-  ["setup_incomplete, no_secret", mockLegacySetup("no_secret"), "setup_incomplete", "no_secret", false],
-  ["setup_incomplete, secret_unreadable", mockLegacySetup("secret_unreadable"), "setup_incomplete", "secret_unreadable", false],
-  ["setup_incomplete, unsafe_url", mockLegacySetup("unsafe_url"), "setup_incomplete", "unsafe_url", false],
-  ["setup_incomplete, no_number", mockLegacySetup("no_number"), "setup_incomplete", "no_number", false],
-  ["setup_incomplete, no issue", mockLegacySetup(), "setup_incomplete", "generic", false],
-  ["setup_incomplete, unknown issue", withState(MOCK_LEGACY, "setup_incomplete", UNKNOWN_ISSUE), "setup_incomplete", "generic", false],
-  ["setup_incomplete, empty issue", withState(MOCK_LEGACY, "setup_incomplete", ""), "setup_incomplete", "generic", false],
-  ["setup_incomplete, a row", MOCK_SETUP_ROW, "setup_incomplete", "unsafe_url", false],
+  ["online", MOCK_ONLINE, "online", null, null],
+  ["off", MOCK_OFF, "off", null, null],
+  ["unreachable", MOCK_UNREACHABLE, "unreachable", null, "voice"],
+  ["setup_incomplete, no_secret", mockLegacySetup("no_secret"), "setup_incomplete", "no_secret", null],
+  ["setup_incomplete, secret_unreadable", mockLegacySetup("secret_unreadable"), "setup_incomplete", "secret_unreadable", null],
+  ["setup_incomplete, unsafe_url", mockLegacySetup("unsafe_url"), "setup_incomplete", "unsafe_url", null],
+  ["setup_incomplete, no_number", mockLegacySetup("no_number"), "setup_incomplete", "no_number", null],
+  ["setup_incomplete, no issue", mockLegacySetup(), "setup_incomplete", "generic", null],
+  ["setup_incomplete, unknown issue", withState(MOCK_LEGACY, "setup_incomplete", UNKNOWN_ISSUE), "setup_incomplete", "generic", null],
+  ["setup_incomplete, empty issue", withState(MOCK_LEGACY, "setup_incomplete", ""), "setup_incomplete", "generic", null],
+  ["setup_incomplete, a row", MOCK_SETUP_ROW, "setup_incomplete", "unsafe_url", null],
   // An issue on a state that is not setup_incomplete is ignored: no line.
-  ["online with a stray issue", withState(MOCK_ONLINE, "online", "no_secret"), "online", null, false],
-  ["unreachable with a stray issue", withState(MOCK_UNREACHABLE, "unreachable", "unsafe_url"), "unreachable", null, true],
-  ["unknown state", withState(MOCK_ONLINE, UNKNOWN_STATE), "unknown", "generic", false],
-  ["unknown state with a known issue", withState(MOCK_ONLINE, UNKNOWN_STATE, "no_secret"), "unknown", "generic", false],
-  ["state missing", withState(MOCK_ONLINE, undefined as never), "unknown", "generic", false],
-  ['state "toString" (not an own key)', withState(MOCK_ONLINE, "toString"), "unknown", "generic", false],
-  ["derived, off", MOCK_LEGACY_OFF, "off", null, false],
-  ["derived, on", MOCK_LEGACY, "online", null, false],
+  ["online with a stray issue", withState(MOCK_ONLINE, "online", "no_secret"), "online", null, null],
+  // The red line's role is the connector's mode; a mode this build does not know (or none): no line.
+  ["unreachable, lead", { ...MOCK_UNREACHABLE, mode: "lead" }, "unreachable", null, "lead"],
+  ["unreachable, mode missing", { ...MOCK_UNREACHABLE, mode: undefined as never }, "unreachable", null, null],
+  ["unreachable, unknown mode", { ...MOCK_UNREACHABLE, mode: "assistant" as never }, "unreachable", null, null],
+  ['unreachable, mode "toString" (not an own key)', { ...MOCK_UNREACHABLE, mode: "toString" as never }, "unreachable", null, null],
+  ["online, voice: no line", { ...MOCK_ONLINE, mode: "voice" }, "online", null, null],
+  ["unreachable with a stray issue", withState(MOCK_UNREACHABLE, "unreachable", "unsafe_url"), "unreachable", null, "voice"],
+  ["unknown state", withState(MOCK_ONLINE, UNKNOWN_STATE), "unknown", "generic", null],
+  ["unknown state with a known issue", withState(MOCK_ONLINE, UNKNOWN_STATE, "no_secret"), "unknown", "generic", null],
+  ["state missing", withState(MOCK_ONLINE, undefined as never), "unknown", "generic", null],
+  ['state "toString" (not an own key)', withState(MOCK_ONLINE, "toString"), "unknown", "generic", null],
+  ["derived, off", MOCK_LEGACY_OFF, "off", null, null],
+  ["derived, on", MOCK_LEGACY, "online", null, null],
 ];
 for (const [name, c, pill, line, unreachable] of TABLE) {
   const v = connectorsListView({ page: pageOf([c]), extraPrice: EUR, basePrice: BASE });
   assert.equal(v.kind, "list", `${name}: a list`);
   if (v.kind !== "list") throw new Error(name);
   const card = v.cards[0];
-  assert.deepEqual([card.pill, card.setupLine, card.unreachableNote], [pill, line, unreachable], `${name}: pill, line, note`);
+  assert.deepEqual([card.pill, card.setupLine, card.unreachableRole], [pill, line, unreachable], `${name}: pill, line, role`);
 }
 assert.equal(cardPillOf("__proto__"), "unknown");
 assert.equal(setupLineOf("hasOwnProperty"), "generic");

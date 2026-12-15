@@ -3056,7 +3056,10 @@
       "setup_incomplete": "להשלמה",
       "unknown": "לבדיקה"
     },
-    "unreachableNote": "Tamara עונה לבד בינתיים.",
+    "unreachableByRole": {
+      "lead": "Tamara עונה לבד בינתיים.",
+      "voice": "Tamara מתנצלת בפני מי שמתקשר בינתיים."
+    },
     "setupLine": {
       "no_secret": "צרו סוד כדי שהסוכן שלכם יענה.",
       "secret_unreadable": "צרו מחדש את הסוד של הסוכן שלכם: אי אפשר להשתמש יותר בסוד הקודם.",

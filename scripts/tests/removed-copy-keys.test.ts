@@ -84,6 +84,9 @@ const REMOVED: Array<[namespace: string, key: string]> = [
   ["Security", "badges.audit"],
   ["Security", "badges.eu"],
   ["Security", "badges.soc2"],
+  // Reception connectors list (VP 14/12, as vox M10): the one unreachable line became one per role
+  // (ConnectorsList.unreachableByRole.{lead,voice}); « répond seule » was false for a voice agent.
+  ["ConnectorsList", "unreachableNote"],
 ];
 // Vox keys removed (messages/vox/<l>.json, namespace "Vox"; key relative to it).
 // account.agents.unreachable: M10 (VP 14/12) split it by role (account.agents.unreachableByRole.{lead,voice}).
