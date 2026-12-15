@@ -316,8 +316,14 @@ async function clearOfDrawerBars(page: Page, sw: ElementHandle<Element>): Promis
 
 /**
  * Presence control (fail fast): the fix removed in-page (scroll-padding 0 on
- * the drawer's scroll container) → Tab to the LAST day's switch → it IS under
- * the footer. Then the fix is back, and the walk starts again from the first field.
+ * the drawer's scroll container) → Tab through the drawer → the LOWEST control
+ * Tab reached, the last day's closing time, IS under the footer. Below sm the
+ * times sit on a second row under the day's switch (hours fit, VP 15/12): Tab
+ * goes on from Saturday's switch to Saturday's times and scrolls the panel one
+ * row further, so the switch itself ends above the footer; the times row is
+ * the one the padding must keep clear (at 1280, one row: the same row as the
+ * switch). Then the fix is back: the same control focused again is CLEAR of
+ * both bars (the positive control), and the walk starts again from the first field.
  */
 async function drawerPresence(page: Page, l: Locale, w: Width): Promise<void> {
   const reset = () =>
@@ -334,13 +340,22 @@ async function drawerPresence(page: Page, l: Locale, w: Width): Promise<void> {
   assert.ok(parseFloat(vars.foot) > 0 && vars.pb === vars.foot, `${l} ${w}: the drawer's scroll-padding-bottom (${vars.pb}) is its footer's real height (--drawer-foot-h ${vars.foot})`);
   await page.evaluate(() => document.querySelector<HTMLElement>("[data-drawer-scroll]")?.style.setProperty("scroll-padding", "0px", "important"));
   await reset();
-  let last: ElementHandle<Element> | undefined;
-  for await (const sw of tabToSwitches(page, { fromHere: true, scope: '[role="dialog"][aria-modal="true"]' })) last = sw;
-  assert.ok(last, `${l} ${w}: presence: the drawer's day switches reached by Tab`);
-  const covered = await clearOfDrawerBars(page, last);
-  assert.ok(covered?.startsWith("sticky footer"), `${l} ${w}: presence: WITHOUT the scroll-padding, the last day's switch must sit under the drawer's footer (got: ${covered ?? "clear"})`);
-  ok(`${l} ${w}: presence: without the drawer's scroll-padding, « ${await nameOf(last)} » is under the ${covered}; with it (${vars.pb} = the footer's height) see the walk`);
+  let switches = 0;
+  for await (const sw of tabToSwitches(page, { fromHere: true, scope: '[role="dialog"][aria-modal="true"]' })) if (sw) switches++;
+  assert.ok(switches > 0, `${l} ${w}: presence: the drawer's day switches reached by Tab`);
+  // The lowest control of the last day: its closing time (on the times row below sm, on the switch's row from sm).
+  const lowest = (await page.evaluateHandle(() => [...document.querySelectorAll('[role="dialog"][aria-modal="true"] input[type="time"]')].at(-1) ?? null)).asElement();
+  assert.ok(lowest, `${l} ${w}: presence: the last day's closing time`);
+  const name = await nameOf(lowest);
+  const covered = await clearOfDrawerBars(page, lowest);
+  assert.ok(covered?.startsWith("sticky footer"), `${l} ${w}: presence: WITHOUT the scroll-padding, the last day's closing time (the lowest control Tab reached) must sit under the drawer's footer (got: ${covered ?? "clear"})`);
   await page.evaluate(() => document.querySelector<HTMLElement>("[data-drawer-scroll]")?.style.removeProperty("scroll-padding"));
+  // Positive control: the padding back, the same control focused from the top is clear of both bars.
+  await reset();
+  await lowest.focus();
+  const clear = await clearOfDrawerBars(page, lowest);
+  assert.equal(clear, null, `${l} ${w}: WITH the scroll-padding (${vars.pb}), the last day's closing time focused must be clear of the drawer's bars (got: ${clear})`);
+  ok(`${l} ${w}: presence: without the drawer's scroll-padding, « ${name} » (the lowest control Tab reached) is under the ${covered}; with it (${vars.pb} = the footer's height) it is clear`);
   await reset();
 }
 
