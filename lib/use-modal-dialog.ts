@@ -12,6 +12,11 @@
 //     opened (its trigger), unless something else already took it;
 //   - while open, the page BEHIND is inert (lib/modal-inert.ts): out of Tab's
 //     and a screen reader's reach; restored exactly on close.
+//   - STACKED: a dialog opened from inside another (the campaign analytics
+//     over the campaigns workspace) makes the lower one inert with the rest of
+//     the page; an inert dialog's keys and focus guard stand down, so only the
+//     top dialog traps, and on close focus goes back to its trigger inside
+//     the lower dialog.
 // The trigger is remembered from `focusin` (and a pointer's press: Safari
 // does not focus a clicked button) on the whole document, by ONE listener set
 // installed when this module loads in the browser, not read on open: by the
@@ -21,7 +26,7 @@
 // [aria-modal="true"] element are never taken for a trigger.
 import { useEffect, useRef, type RefObject } from "react";
 
-import { inertOutside, modalLayer } from "./modal-inert";
+import { inertOutside, insideInert, modalLayer } from "./modal-inert";
 import { MODAL_FIRST_FIELD, MODAL_FOCUSABLE, modalKeyAction } from "./modal-keys";
 
 function focusables(dialog: HTMLElement): HTMLElement[] {
@@ -71,24 +76,27 @@ export function useModalDialog(
   useEffect(() => {
     if (!open) return;
     // Where focus goes back on close: what had focus when the dialog opened, if it's a real element
-    // outside any modal (an autoFocus field focused during hydration, BEFORE this module's listener
-    // existed: the sign-in notice); else the remembered opener (Safari's pressed, never-focused button).
+    // outside THIS dialog (an autoFocus field focused during hydration, BEFORE this module's listener
+    // existed: the sign-in notice; a trigger inside a LOWER, stacked dialog); else the remembered
+    // opener (Safari's pressed, never-focused button).
     const atOpen = document.activeElement;
-    const returnTo = atOpen instanceof HTMLElement && atOpen !== document.body && !atOpen.closest('[aria-modal="true"]') ? atOpen : lastOutside;
     const dialog = dialogRef.current;
+    const returnTo = atOpen instanceof HTMLElement && atOpen !== document.body && !(dialog?.contains(atOpen) ?? true) ? atOpen : lastOutside;
+    // The page behind leaves Tab's and the accessibility tree's reach, BEFORE focus moves in: a lower
+    // dialog's focus guard (stacked) is already inert, so it does not pull focus back into itself.
+    const restoreBackground = dialog
+      ? inertOutside(modalLayer(dialog, (n) => getComputedStyle(n).position === "fixed", document.body), document.body)
+      : () => {};
     if (dialog && !dialog.contains(document.activeElement)) {
       const first = initialFocusRef?.current;
       if (first && dialog.contains(first)) first.focus();
       else focusInto(dialog);
     }
-    // The page behind leaves Tab's and the accessibility tree's reach.
-    const restoreBackground = dialog
-      ? inertOutside(modalLayer(dialog, (n) => getComputedStyle(n).position === "fixed", document.body), document.body)
-      : () => {};
 
     const onKeyDown = (e: KeyboardEvent) => {
       const d = dialogRef.current;
-      if (!d || e.defaultPrevented || e.isComposing) return;
+      // Under a stacked dialog (inert): the top one owns the keys.
+      if (!d || e.defaultPrevented || e.isComposing || insideInert(d)) return;
       const items = focusables(d);
       const action = modalKeyAction(e.key, e.shiftKey, items.length, items.indexOf(document.activeElement as HTMLElement));
       if (!action) return;
@@ -100,7 +108,7 @@ export function useModalDialog(
     // Focus that got out anyway comes back to the dialog.
     const onFocusIn = (e: FocusEvent) => {
       const d = dialogRef.current;
-      if (d && e.target instanceof Node && !d.contains(e.target)) focusInto(d);
+      if (d && !insideInert(d) && e.target instanceof Node && !d.contains(e.target)) focusInto(d);
     };
     document.addEventListener("keydown", onKeyDown);
     document.addEventListener("focusin", onFocusIn);

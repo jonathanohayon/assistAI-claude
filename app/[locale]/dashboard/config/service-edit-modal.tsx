@@ -5,11 +5,18 @@
  * et sélection des centres (sentinel "all" = tous les centres, sinon
  * checkboxes par centre). Suppression avec window.confirm, fermeture ESC.
  *
+ * A modal dialog through lib/use-modal-dialog.ts: focus on (and the text of)
+ * its first field, every Tab trapped, Escape closes, focus back on the row
+ * that opened it, the page behind inert. It closes by Escape, its X, or a
+ * click on the backdrop.
+ *
  * Utilisé par : services-section.tsx (clic sur un soin ou "Éditer").
  */
 
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+
+import { useModalDialog } from "@/lib/use-modal-dialog";
 
 import { formatDuration, formatPriceILS } from "./formatting";
 import type { BusinessCentre, BusinessService, Translator } from "./types";
@@ -32,21 +39,14 @@ export function ServiceEditModal({
   const firstInputRef = useRef<HTMLInputElement>(null);
   const titleId = `service-modal-title-${service.id}`;
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // Escape, the Tab trap, focus in on the first field and back on the opener, the page behind inert:
+  // the shared hook. Mounted = open.
+  useModalDialog(true, dialogRef, onClose, firstInputRef);
+  // The first field's text selected on open (the hook has focused it).
   useEffect(() => {
-    firstInputRef.current?.focus();
     firstInputRef.current?.select();
   }, []);
-
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    document.addEventListener("keydown", handler);
-    return () => document.removeEventListener("keydown", handler);
-  }, [onClose]);
 
   const isAll = service.centreIds === "all";
   const selectedIds = isAll ? [] : (service.centreIds as string[]);
@@ -84,8 +84,10 @@ export function ServiceEditModal({
       role="presentation"
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
+        tabIndex={-1}
         aria-labelledby={titleId}
         className="modal-anim flex max-h-[92vh] w-full max-w-[480px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl sm:w-full"
       >
@@ -107,7 +109,7 @@ export function ServiceEditModal({
             type="button"
             onClick={onClose}
             aria-label={t("businessModalCloseAria")}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#475569] transition-all hover:bg-[#fee2e2] hover:text-[#dc2626] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0e7490]"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#475569] transition-all hover:bg-[#fee2e2] hover:text-[#dc2626] focus-visible:focus-ring"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" className="h-4 w-4">
               <path d="M18 6 6 18M6 6l12 12" />
@@ -126,7 +128,7 @@ export function ServiceEditModal({
               value={service.name}
               onChange={(e) => onPatch({ name: e.target.value })}
               placeholder={t("businessModalNamePlaceholder")}
-              className="w-full min-h-[44px] rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-sm text-[#18181b] shadow-xs transition-colors placeholder:text-[#cbd5e1] focus:border-[#f59e0b] focus:outline-none focus:ring-4 focus:ring-[#f59e0b]/15"
+              className="w-full min-h-[44px] rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-sm text-[#18181b] shadow-xs transition-colors placeholder:text-[#cbd5e1] focus:border-[#f59e0b] focus-visible:focus-ring"
             />
           </div>
 
@@ -144,7 +146,7 @@ export function ServiceEditModal({
                 onChange={(e) =>
                   onPatch({ durationMinutes: Number(e.target.value) })
                 }
-                className="w-full min-h-[44px] rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-sm font-mono text-[#18181b] shadow-xs transition-colors focus:border-[#f59e0b] focus:outline-none focus:ring-4 focus:ring-[#f59e0b]/15"
+                className="w-full min-h-[44px] rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-sm font-mono text-[#18181b] shadow-xs transition-colors focus:border-[#f59e0b] focus-visible:focus-ring"
               />
               <p className="mt-1 text-[10px] text-[#94a3b8]">
                 {formatDuration(service.durationMinutes)}
@@ -163,7 +165,7 @@ export function ServiceEditModal({
                 onChange={(e) =>
                   onPatch({ priceILS: Number(e.target.value) })
                 }
-                className="w-full min-h-[44px] rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-sm font-mono text-[#18181b] shadow-xs transition-colors focus:border-[#f59e0b] focus:outline-none focus:ring-4 focus:ring-[#f59e0b]/15"
+                className="w-full min-h-[44px] rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-sm font-mono text-[#18181b] shadow-xs transition-colors focus:border-[#f59e0b] focus-visible:focus-ring"
               />
               <p className="mt-1 text-[10px] text-[#94a3b8]">
                 {formatPriceILS(service.priceILS)}
@@ -180,7 +182,7 @@ export function ServiceEditModal({
               rows={3}
               onChange={(e) => onPatch({ description: e.target.value })}
               placeholder={t("businessModalDescriptionPlaceholder")}
-              className="w-full resize-y rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-sm text-[#18181b] shadow-xs transition-colors placeholder:text-[#cbd5e1] focus:border-[#f59e0b] focus:outline-none focus:ring-4 focus:ring-[#f59e0b]/15"
+              className="w-full resize-y rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-sm text-[#18181b] shadow-xs transition-colors placeholder:text-[#cbd5e1] focus:border-[#f59e0b] focus-visible:focus-ring"
             />
           </div>
 

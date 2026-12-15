@@ -22,7 +22,7 @@ export function SalesPreview() {
     <PreviewFrame>
       <PreviewProvider lang={locale}>
         <div className="-mx-4 sm:-mx-6">
-          <CampaignsWorkspace open variant="page" onClose={noop} />
+          <CampaignsWorkspace open onClose={noop} />
         </div>
       </PreviewProvider>
     </PreviewFrame>
