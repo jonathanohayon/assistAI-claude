@@ -852,7 +852,18 @@
         "calls": "Appels",
         "settings": "Paramètres",
         "billing": "Facturation",
-        "docs": "Documentation"
+        "docs": "Documentation",
+        "menu": "Menu"
+      },
+      "shell": {
+        "menuTitle": "Menu de votre espace",
+        "close": "Fermer le menu",
+        "collapse": "Réduire le menu",
+        "expand": "Déplier le menu",
+        "statePrefix": "état :",
+        "newAgent": "Nouvel agent",
+        "trialShort": "Essai · {days, plural, one {# jour} other {# jours}}",
+        "trialMinutesOut": "Essai · minutes épuisées"
       },
       "agents": {
         "h1": "Mes agents",
@@ -1387,7 +1398,7 @@
         }
       },
       "engineSelect": {
-        "auto": "Comme le compte (recommandé)",
+        "auto": "Comme le compte",
         "autoMeans": "Avec cette langue, les appels utilisent actuellement <engine>{name}</engine>.",
         "chooseLanguage": "Choisissez une langue pour ce moteur.",
         "storedMismatch": "La langue enregistrée ({language}) n'est pas parlée par ce moteur : les appels utilisent actuellement <engine>{name}</engine>. Choisissez une langue, ou « Comme le compte ».",

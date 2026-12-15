@@ -27,12 +27,16 @@ group_suites() {
   esac
 }
 GROUPS_ALL="focus tile switches landing flows"
-# Flows kept LOCAL (macOS Chromium), each with its reason: none today.
+# Flows kept LOCAL (macOS Chromium), each with its reason.
 # public-landing runs here: its Linux reading of the 390 select fit (303 px of
 # text in 296 px) was a real overflow, fixed by #735. Its opt-in parts stay
 # local because the CI run never passes their flags: --captures (screenshots
 # for review), --numbers-dry (a second server start) and --engine webkit.
-LOCAL_ONLY=""
+# app-shell (suite 95) runs only against a SECOND app built from a copy of the
+# tree with the shell's code constant flipped on (run-browser-suites.mjs
+# --app-shell, a second full build, or --app-shell-base-url); the CI jobs
+# build once and start no such app.
+LOCAL_ONLY="app-shell"
 
 if [ "${1:-}" = "--check" ]; then
   flows=()

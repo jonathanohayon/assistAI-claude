@@ -852,7 +852,18 @@
         "calls": "Calls",
         "settings": "Settings",
         "billing": "Billing",
-        "docs": "Documentation"
+        "docs": "Documentation",
+        "menu": "Menu"
+      },
+      "shell": {
+        "menuTitle": "Your space's menu",
+        "close": "Close the menu",
+        "collapse": "Collapse the menu",
+        "expand": "Expand the menu",
+        "statePrefix": "state:",
+        "newAgent": "New agent",
+        "trialShort": "Trial · {days, plural, one {# day} other {# days}}",
+        "trialMinutesOut": "Trial · minutes used up"
       },
       "agents": {
         "h1": "My agents",
@@ -1387,7 +1398,7 @@
         }
       },
       "engineSelect": {
-        "auto": "As the account (recommended)",
+        "auto": "As the account",
         "autoMeans": "With this language, calls currently use <engine>{name}</engine>.",
         "chooseLanguage": "Choose a language for this engine.",
         "storedMismatch": "The saved language ({language}) is not spoken by this engine: calls currently use <engine>{name}</engine>. Choose a language, or “As the account”.",

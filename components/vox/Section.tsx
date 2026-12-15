@@ -45,12 +45,12 @@ export function Section({
   );
 }
 
-/** `title` absent: the page draws its own h1 (the agent page's header card). */
-export function PageHead({ label, title, lede }: { label: string; title?: ReactNode; lede?: ReactNode }) {
+/** `title` absent: the page draws its own h1 (the agent page's header card). `label` absent (#725: inside the app shell): no rail label. */
+export function PageHead({ label, title, lede }: { label?: string; title?: ReactNode; lede?: ReactNode }) {
   return (
     <div className={title ? "vx-wrap vx-pagehead" : "vx-wrap vx-pagehead vx-pagehead--bare"}>
       <div className="vx-grid vx-sec__h">
-        <p className="vx-sec__n">{label}</p>
+        {label !== undefined ? <p className="vx-sec__n">{label}</p> : null}
         {title ? <h1 className="vx-pagehead__h1">{title}</h1> : null}
         {lede ? <p className="vx-pagehead__lede">{lede}</p> : null}
       </div>

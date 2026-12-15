@@ -1,0 +1,909 @@
+// THE VOX APP SHELL (#725, components/vox/AppShell.tsx), signed in as a vox
+// CUSTOMER on vox.localhost (ACCOUNTS["app-shell"]: browser-34 owns ONE mock
+// agent, browser-35 none: the wizard captures). The shell is behind the
+// CODE CONSTANT (scripts/lib/app-shell-app.mjs SWITCH_FILE: off in prod). The
+// suite runs ONLY against a SECOND app built from a throwaway copy of the tree
+// with that constant flipped on, on the run's database (run-browser-suites.mjs
+// --app-shell, or --app-shell-base-url; BROWSER_APP_SHELL_BASE_URL);
+// without it, ONE line « app shell: not run (needs --app-shell-base-url) » and
+// green (the run's own app is prod's: the shell off, nothing to measure).
+// Given the URL, an app WITHOUT the shell there is RED (its env is wrong).
+//
+// The pass (on the app-shell app), fr, one sign-in:
+//   (a) 1280, « Mes agents » and the agent page: ONE <nav> landmark, named;
+//       the skip link is the first Tab stop and lands in the shell's <main>
+//       (the next Tab is inside it); aria-current="page" on exactly ONE item
+//       (« Mes agents », then the open agent's row); the current bar is a
+//       visible box (::before, width >= 2 px, opaque) + a heavier weight than
+//       a non-current item: never colour alone (presence: the bar planted
+//       away is RED); « Documentation » is in its own list, below every
+//       destination by >= 24 px, above the account block, never current; the
+//       trial line is not clipped (scrollWidth <= clientWidth, scrollHeight <=
+//       clientHeight; presence: a planted 40 px nowrap box is RED); the e-mail
+//       line's title = its text = the full address. The new-agent page
+//       (expanded): aria-current on « Nouvel agent » only, « Mes agents »
+//       neither current nor marked (data-ancestor). On the agent page (1280
+//       AND 390): its first « i », opened by keyboard, has its note AT it
+//       (inside the viewport, inline start within (button.x − note.width,
+//       button.x + button.width), top / bottom <= 10 px from the button per
+//       data-side); presence: a planted `.vx-app__main{container-type:
+//       inline-size}` (position:fixed then resolves against the main, offset
+//       by the rail) is RED; at 390 the LAST « i », centred, with the main's
+//       top >= 200 px above the viewport asserted before each open (real and
+//       planted), so the planted note lands >= 200 px off: deterministic.
+//   (b) 1280, collapsed: every link / button of the rail has a NON-EMPTY name
+//       from its content or aria-label (title excluded: the label must stay in
+//       the accessibility tree; presence: the labels planted display:none are
+//       RED); each control's label is its tooltip, shown on KEYBOARD focus (a
+//       real Tab walk through the rail) and on hover; the state survives a
+//       reload (localStorage), then expanded again.
+//   932 × 430 (a landscape phone: the wide rail on a short screen), expanded
+//       and collapsed: « Se déconnecter » starts below the fold and a wheel over
+//       the rail brings it inside the viewport, on top at its centre
+//       (presence: the rail planted overflow:hidden leaves it out of reach: RED).
+//   (d) every agent row of the rail exposes « <prefix> <state word> » in its
+//       accessible name, the word of its dot's data-state (presence: the
+//       screen-reader word planted display:none is RED).
+//   390: the drawer opens from « Menu »: named by its title, focus inside on
+//       open, 10 PLAIN Tab + 10 PLAIN Shift+Tab stay inside (the trap is the
+//       hook's keydown, so a plain Tab is the same path on every engine;
+//       WebKit also runs Option-Tab, helpers TAB_KEY), Escape closes, focus
+//       back on « Menu ». On every shell page (Mes agents, the agent page, the
+//       new-agent page, Appels, Facturation, Paramètres): no horizontal
+//       scroll, and THE LINUX-FONT WIDTH CHECK: every visible button / select /
+//       pill / .vx-btn keeps its text inside its box with SHELL_FIT_HEADROOM
+//       px to spare (a select: its option text + headroom <= its content box,
+//       suite 93's selectFit; any other: a SHELL_FIT_HEADROOM-wide spacer
+//       added after its text keeps the same line count, no clipping in it or
+//       its text's own box, nothing past the viewport, no page overflow).
+//       Linux fonts render wider than macOS (suite 93's select: 303 px for 296
+//       on the CI runner), the headroom is that margin. Presence, on « Menu »:
+//       its box planted 10 px wider than its content is RED, planted
+//       SHELL_FIT_HEADROOM + 6 px wider is GREEN (the sensor both ways).
+// --captures only (with the pass above):
+//   (c) 1280 × 720 with 5 agents with LONG names (4 seeded by psql, removed in
+//       the finally): « Appels » inside the viewport with the rail unscrolled;
+//       the agents sub-list holds ALL 5, ends above « Appels », overflows its
+//       cap (scrollHeight > clientHeight, overflow-y auto) and a wheel over it
+//       scrolls IT, not the rail (« Appels » unmoved); (d) again on the five
+//       rows; the open agent's page with the rail's LAST row: that row is
+//       current and scrolled into view inside the list. Presence: the
+//       sub-list's cap planted away (no max height, visible overflow) is RED.
+//       Captured fr + en.
+//   captures fr + en × 390 + 1280: Mes agents, the agent page, Appels,
+//       Facturation, Paramètres, the new-agent wizard (browser-35, no agent),
+//       the drawer open (390), the collapsed rail (1280), 932 × 430 scrolled
+//       to « Se déconnecter » (expanded, collapsed).
+// WebKit (--engine webkit, the local HTTPS front): every section runs; the
+// skip link's Tab is helpers TAB_KEY (Option-Tab), the drawer runs plain Tab
+// AND Option-Tab.
+// `timing: app-shell · <section> <s>` per section.
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+import type { BrowserContext, Locator, Page } from "playwright-core";
+
+import { VOX_PATHS } from "../../../components/vox/routes";
+import { ACCOUNTS, ENGINE, SHIFT_TAB_KEY, TAB_KEY, accountEmail, assert, captureForReview, networkQuiet, newSession, ok, psql, runSuite, signInVox, until, waitUntil, type Locale } from "./helpers";
+
+/** The room a label keeps in its box for wider (Linux) fonts. */
+const SHELL_FIT_HEADROOM = 24;
+/** « Documentation » sits apart: at least this far below the last destination. */
+const DOCS_GAP_MIN = 24;
+/** The seeded long agents' address: the marker the cleanup deletes by (example.com: the fixtures guard). */
+const LONG_AGENT_URL = "https://agent.example.com/vox-long";
+const LONG_AGENT_NAMES = [
+  "Agent long 1 · accueil téléphonique du cabinet exemple, ligne principale du samedi matin",
+  "Agent long 2 · prise de rendez-vous de l'atelier exemple pour les clients en dehors des heures",
+  "Agent long 3 · standard de la maison exemple, renvoi des appels du service après-vente",
+  "Agent long 4 · réponses aux questions fréquentes de la boutique exemple pendant les congés",
+];
+
+const CAPTURES = !!process.env.BROWSER_CAPTURES_DIR;
+const secs = (t: number) => `${((Date.now() - t) / 1000).toFixed(1)}s`;
+const timing = (what: string, t: number) => console.log(`timing: app-shell · ${what} ${secs(t)}`);
+
+type ShellCopy = {
+  nav: Record<"label" | "agents" | "calls" | "settings" | "billing" | "docs" | "menu", string>;
+  shell: Record<"menuTitle" | "close" | "collapse" | "expand" | "statePrefix" | "newAgent", string>;
+  pill: Record<"online" | "off" | "unreachable" | "setup_incomplete" | "check", string>;
+  skip: string;
+};
+/** The shell's words of a locale, read from the vox messages (never typed here). */
+function copy(l: Locale): ShellCopy {
+  const m = (JSON.parse(readFileSync(path.join(__dirname, "..", "..", "..", "messages", "vox", `${l}.json`), "utf8")) as {
+    Vox: { account: { nav: ShellCopy["nav"]; shell: ShellCopy["shell"] }; kit: { pill: ShellCopy["pill"] }; shell: { skip: string } };
+  }).Vox;
+  return { nav: m.account.nav, shell: m.account.shell, pill: m.kit.pill, skip: m.shell.skip };
+}
+
+async function plantRule(page: Page, id: string, rule: string): Promise<void> {
+  await page.evaluate(
+    ([i, r]) => {
+      const st = document.head.appendChild(document.createElement("style"));
+      st.id = i;
+      st.textContent = r;
+    },
+    [id, rule] as const,
+  );
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+}
+async function unplant(page: Page, id: string): Promise<void> {
+  await page.evaluate((i) => document.getElementById(i)?.remove(), id);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+}
+
+/** A shell page loaded: the shell's <main> there, the network quiet. */
+async function loadShellPage(page: Page, url: string, what: string): Promise<void> {
+  await until(`${what}: the page`, page.goto(url, { waitUntil: "load" }));
+  await until(`${what}: the shell's <main>`, page.locator("[data-app-shell] main#vx-main").waitFor());
+  await networkQuiet(page, what, 300, 20_000);
+}
+
+/**
+ * The accessible name of each element matching `sel`, from aria-label /
+ * aria-labelledby, else its content (aria-hidden, display:none and
+ * visibility:hidden subtrees skipped; a visually hidden label COUNTS). The
+ * title is returned apart and never used as the name.
+ */
+function contentNames(page: Page, sel: string): Promise<{ what: string; name: string; title: string | null }[]> {
+  return page.evaluate((s) => {
+    const nameOf = (el: Element): string => {
+      const al = el.getAttribute("aria-label");
+      if (al && al.trim()) return al.trim();
+      const lb = el.getAttribute("aria-labelledby");
+      if (lb) return lb.split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ").replace(/\s+/g, " ").trim();
+      const parts: string[] = [];
+      const walk = (n: Node) => {
+        for (const c of Array.from(n.childNodes)) {
+          if (c.nodeType === Node.TEXT_NODE) parts.push(c.textContent ?? "");
+          else if (c.nodeType === Node.ELEMENT_NODE) {
+            const e = c as Element;
+            if (e.getAttribute("aria-hidden") === "true") continue;
+            const cs = getComputedStyle(e);
+            if (cs.display === "none" || cs.visibility === "hidden") continue;
+            walk(e);
+          }
+        }
+      };
+      walk(el);
+      return parts.join("").replace(/\s+/g, " ").trim();
+    };
+    return [...document.querySelectorAll(s)].map((el) => ({
+      what: `${el.tagName.toLowerCase()}.${String(el.getAttribute("class") ?? "").split(/\s+/)[0]}${el.getAttribute("href") ? `[${el.getAttribute("href")}]` : ""}`,
+      name: nameOf(el),
+      title: el.getAttribute("title"),
+    }));
+  }, sel);
+}
+
+type FitRow = { what: string; text: string; ok: boolean; why: string };
+/**
+ * THE LINUX-FONT WIDTH CHECK on every visible button / select / pill / .vx-btn
+ * under `scope` (closed dialogs and visually hidden elements skipped).
+ *   select: its selected option's text (canvas, its own font) + headroom <= its content box;
+ *   others: a `headroom`-px inline spacer added right after its last visible text node must
+ *     keep its line count (when it was one line), clip nothing (the element and its text's
+ *     own box: scrollWidth <= clientWidth), stay inside the viewport and not overflow the page.
+ * Icon-only controls (no visible text) are counted apart.
+ */
+function fitCheck(page: Page, scope: string, headroom: number): Promise<{ rows: FitRow[]; iconOnly: number }> {
+  return page.evaluate(
+    ([scopeSel, H]) => {
+      const root = document.querySelector(scopeSel) ?? document.body;
+      const all = [...root.querySelectorAll<HTMLElement>('button, select, [role="button"], .vx-pill, .vx-btn')];
+      const shown = (el: HTMLElement) => {
+        if (el.closest("dialog:not([open])")) return false;
+        const r = el.getBoundingClientRect();
+        if (r.width <= 1 || r.height <= 1) return false;
+        return getComputedStyle(el).visibility !== "hidden";
+      };
+      const desc = (el: Element) => `${el.tagName.toLowerCase()}.${String(el.getAttribute("class") ?? "").split(/\s+/).slice(0, 2).join(".")}`;
+      const ctx = document.createElement("canvas").getContext("2d")!;
+      const rows: { what: string; text: string; ok: boolean; why: string }[] = [];
+      let iconOnly = 0;
+      const pageOver = () => document.documentElement.scrollWidth - document.documentElement.clientWidth;
+      for (const el of all.filter(shown)) {
+        if (el instanceof HTMLSelectElement) {
+          const cs = getComputedStyle(el);
+          ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+          const text = el.options[el.selectedIndex]?.text ?? "";
+          const textW = Math.ceil(ctx.measureText(text).width);
+          const room = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+          rows.push({ what: desc(el), text, ok: textW + H <= room, why: `${textW} px text + ${H} in ${room} px` });
+          continue;
+        }
+        // The visible text nodes: not inside an aria-hidden / visually hidden (<= 1 px) box below el.
+        const texts: Text[] = [];
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+          if (!(n.textContent ?? "").trim()) continue;
+          let hidden = false;
+          for (let p = n.parentElement; p && p !== el.parentElement; p = p.parentElement) {
+            const r = p.getBoundingClientRect();
+            if (r.width <= 1 || r.height <= 1 || getComputedStyle(p).display === "none") hidden = true;
+          }
+          if (!hidden) texts.push(n as Text);
+        }
+        if (texts.length === 0) {
+          iconOnly++;
+          continue;
+        }
+        const text = texts.map((t) => t.textContent ?? "").join("").replace(/\s+/g, " ").trim();
+        const lines = () => {
+          const tops = new Set<number>();
+          for (const t of texts) {
+            const rg = document.createRange();
+            rg.selectNodeContents(t);
+            for (const r of Array.from(rg.getClientRects())) if (r.width > 0) tops.add(Math.round(r.top));
+          }
+          return tops.size;
+        };
+        const clip = () => {
+          let worst = el.scrollWidth - el.clientWidth;
+          for (const t of texts) {
+            const p = t.parentElement;
+            if (p && p !== el) worst = Math.max(worst, p.scrollWidth - p.clientWidth);
+          }
+          return worst;
+        };
+        const before = { lines: lines(), clip: clip(), right: el.getBoundingClientRect().right - innerWidth, over: pageOver() };
+        const last = texts[texts.length - 1];
+        const spacer = document.createElement("span");
+        spacer.setAttribute("data-fit-spacer", "");
+        spacer.style.cssText = `display:inline-block;width:${H}px;height:1px;`;
+        last.parentNode!.insertBefore(spacer, last.nextSibling);
+        const after = { lines: lines(), clip: clip(), right: el.getBoundingClientRect().right - innerWidth, over: pageOver() };
+        spacer.remove();
+        const why: string[] = [];
+        if (before.lines === 1 && after.lines !== 1) why.push(`wraps to ${after.lines} lines`);
+        if (after.clip > 0.5) why.push(`clipped by ${after.clip} px`);
+        if (after.right > 0.5) why.push(`${after.right.toFixed(1)} px past the viewport`);
+        if (after.over > 0) why.push(`page overflows by ${after.over} px`);
+        rows.push({ what: desc(el), text, ok: why.length === 0, why: why.length ? why.join(", ") : `${before.lines} line(s), no clip` });
+      }
+      return { rows, iconOnly };
+    },
+    [scope, headroom] as const,
+  );
+}
+
+/** The rail's agent rows: each one's content name and its dot's state. */
+async function agentMarks(page: Page, scope: string): Promise<{ name: string; state: string | null; dotHidden: boolean }[]> {
+  const names = await contentNames(page, `${scope} a.vx-app__agent:has(.vx-app__dot)`);
+  const states = await page.evaluate(
+    (s) =>
+      [...document.querySelectorAll(`${s} a.vx-app__agent:has(.vx-app__dot)`)].map((a) => {
+        const dot = a.querySelector(".vx-app__dot");
+        return { state: dot?.getAttribute("data-state") ?? null, dotHidden: dot?.getAttribute("aria-hidden") === "true" };
+      }),
+    scope,
+  );
+  return names.map((n, i) => ({ name: n.name, ...states[i] }));
+}
+
+/** (d): every agent row names its state; returns the printed summary. */
+async function proveMarks(page: Page, C: ShellCopy, scope: string, what: string, minRows: number): Promise<string> {
+  const marks = await agentMarks(page, scope);
+  assert.ok(marks.length >= minRows, `${what}: ${marks.length} agent row(s) in the rail, expected >= ${minRows}`);
+  for (const m of marks) {
+    const word = C.pill[(m.state ?? "check") as keyof ShellCopy["pill"]];
+    assert.ok(word, `${what}: the dot's state « ${m.state} » has no word in the messages`);
+    assert.ok(m.dotHidden, `${what}: the dot of « ${m.name} » must be aria-hidden (its word is the text)`);
+    assert.ok(m.name.endsWith(`${C.shell.statePrefix} ${word}`), `${what}: « ${m.name} » does not expose « ${C.shell.statePrefix} ${word} » to assistive tech`);
+  }
+  return marks.map((m) => `« …${m.name.slice(-32)} »`).join(" · ");
+}
+
+/** What the rail's geometry says at this viewport (c). */
+function railRoom(page: Page) {
+  return page.evaluate(() => {
+    const rail = document.querySelector<HTMLElement>(".vx-app__rail")!;
+    const calls = rail.querySelector<HTMLElement>('li[data-section="calls"] > a')!;
+    const sub = rail.querySelector<HTMLElement>(".vx-app__sub");
+    const c = calls.getBoundingClientRect();
+    const s = sub?.getBoundingClientRect();
+    const hit = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2);
+    return {
+      railScrollTop: rail.scrollTop,
+      callsTop: c.top,
+      callsBottom: c.bottom,
+      callsOnTop: !!hit && (hit === calls || calls.contains(hit)),
+      vh: innerHeight,
+      subBottom: s?.bottom ?? 0,
+      subScrollH: sub?.scrollHeight ?? 0,
+      subClientH: sub?.clientHeight ?? 0,
+      subOverflowY: sub ? getComputedStyle(sub).overflowY : "none",
+      rows: sub?.querySelectorAll("li[data-agent]").length ?? 0,
+    };
+  });
+}
+
+/** (c) the sensor: the sub-list overflows its cap AND can scroll (overflow-y auto / scroll). */
+const subScrolls = (r: { subScrollH: number; subClientH: number; subOverflowY: string }) => r.subScrollH > r.subClientH + 1 && /^(auto|scroll)$/.test(r.subOverflowY);
+
+/** The trial line's box: is its text clipped? */
+const planBox = (page: Page) =>
+  page.evaluate(() => {
+    const p = document.querySelector<HTMLElement>(".vx-app__rail [data-account-plan]");
+    return p ? { text: (p.textContent ?? "").trim(), sw: p.scrollWidth, cw: p.clientWidth, sh: p.scrollHeight, ch: p.clientHeight } : null;
+  });
+
+/** The current item's bar (::before) and the weights of a current vs a non-current item. */
+const currentBar = (page: Page) =>
+  page.evaluate(() => {
+    const cur = [...document.querySelectorAll<HTMLElement>('.vx-app__rail [aria-current="page"]')];
+    const other = document.querySelector<HTMLElement>('.vx-app__rail li[data-section="settings"] > a:not([aria-current])') ?? document.querySelector<HTMLElement>('.vx-app__rail li[data-section="calls"] > a:not([aria-current])');
+    const el = cur[0];
+    if (!el) return { count: 0, text: "", bar: null, weight: 0, otherWeight: 0 };
+    const b = getComputedStyle(el, "::before");
+    const opaque = !/^(transparent|rgba\(\d+, \d+, \d+, 0\))$/.test(b.backgroundColor);
+    return {
+      count: cur.length,
+      text: (el.querySelector(".vx-app__label, .vx-app__name")?.textContent ?? el.textContent ?? "").trim(),
+      bar: b.content !== "none" && b.content !== "normal" ? { w: parseFloat(b.width), h: parseFloat(b.height), opaque, bg: b.backgroundColor } : null,
+      weight: Number(getComputedStyle(el).fontWeight),
+      otherWeight: other ? Number(getComputedStyle(other).fontWeight) : 0,
+    };
+  });
+
+async function proveCurrent(page: Page, what: string, expectText: string): Promise<void> {
+  const c = await currentBar(page);
+  assert.equal(c.count, 1, `${what}: aria-current="page" on exactly one rail item (got ${c.count})`);
+  assert.equal(c.text, expectText, `${what}: the current item`);
+  assert.ok(c.bar && c.bar.w >= 2 && c.bar.h >= 12 && c.bar.opaque, `${what}: the current bar must be a visible box (::before), got ${JSON.stringify(c.bar)}`);
+  assert.ok(c.weight > c.otherWeight, `${what}: the current item is heavier than a non-current one (${c.weight} vs ${c.otherWeight}): not colour alone`);
+  ok(`${what}: aria-current on ONE item (« ${expectText} »), its bar ${c.bar.w}×${c.bar.h} px ${c.bar.bg}, weight ${c.weight} vs ${c.otherWeight}`);
+}
+
+/** Keyboard focus on `target` (Shift+Tab, Tab; else Tab, Shift+Tab), so it matches :focus-visible (suite 93's focusByKeyboard). */
+async function focusByKeyboard(page: Page, target: Locator, what: string): Promise<void> {
+  await target.scrollIntoViewIfNeeded();
+  const isVisible = () => target.evaluate((e) => document.activeElement === e && e.matches(":focus-visible"));
+  await target.focus();
+  await page.keyboard.press(SHIFT_TAB_KEY);
+  await page.keyboard.press(TAB_KEY);
+  // The element BEFORE may be an « i » whose note opens on focus (Tab then enters the note): come back the other way.
+  if (!(await isVisible())) {
+    await page.keyboard.press("Escape");
+    await target.focus();
+    await page.keyboard.press(TAB_KEY);
+    await page.keyboard.press(SHIFT_TAB_KEY);
+  }
+  assert.ok(await isVisible(), `${what}: keyboard focus (:focus-visible) on the « i »`);
+}
+
+type TipPlace = { side: string | null; btn: { x: number; y: number; w: number; h: number }; note: { x: number; y: number; w: number; h: number }; vw: number; vh: number };
+/** The open note's box against its « i » button's. */
+const tipPlace = (page: Page, topic: string): Promise<TipPlace> =>
+  page.evaluate((t) => {
+    const b = document.querySelector<HTMLElement>(`[data-infotip-button="${t}"]`)!.getBoundingClientRect();
+    const nEl = document.querySelector<HTMLElement>(`[data-infotip-note="${t}"]`)!;
+    const n = nEl.getBoundingClientRect();
+    return { side: nEl.dataset.side ?? null, btn: { x: b.left, y: b.top, w: b.width, h: b.height }, note: { x: n.left, y: n.top, w: n.width, h: n.height }, vw: innerWidth, vh: innerHeight };
+  }, topic);
+/** The note sits AT its button: inside the viewport, its inline start within (button.x − note.width, button.x + button.width), its top / bottom touching the button's per data-side (<= TIP_TOUCH_PX apart). */
+const TIP_TOUCH_PX = 10;
+function tipProblems(p: TipPlace): string[] {
+  const out: string[] = [];
+  const { btn: b, note: n } = p;
+  if (n.x < -0.5 || n.y < -0.5 || n.x + n.w > p.vw + 0.5 || n.y + n.h > p.vh + 0.5) out.push(`the note ${Math.round(n.x)},${Math.round(n.y)} ${Math.round(n.w)}×${Math.round(n.h)} is not inside the ${p.vw}×${p.vh} viewport`);
+  if (!(n.x >= b.x - n.w - 0.5 && n.x <= b.x + b.w + 0.5)) out.push(`its inline start ${n.x.toFixed(0)} is outside (${(b.x - n.w).toFixed(0)}, ${(b.x + b.w).toFixed(0)})`);
+  const gap = p.side === "above" ? b.y - (n.y + n.h) : n.y - (b.y + b.h);
+  if (!(p.side === "below" || p.side === "above")) out.push(`data-side is ${p.side}`);
+  else if (gap < -0.5 || gap > TIP_TOUCH_PX) out.push(`its ${p.side === "above" ? "bottom" : "top"} is ${gap.toFixed(1)} px from the button (0–${TIP_TOUCH_PX})`);
+  return out;
+}
+
+/** How far ABOVE the viewport top the shell's <main> must start at 390 (the presence's offset, deterministic). */
+const MAIN_ABOVE_PX = 200;
+
+/**
+ * An « i » of the agent page, opened by keyboard: its note placed AT it. Presence: a planted container on
+ * the shell's main (position:fixed then resolves against it) → RED.
+ *   1280: the first « i » (the rail offsets the main by its width: the planted note lands shifted by it).
+ *   390 (`deep`): the LAST « i », scrolled to the viewport centre, with the main's top <= −MAIN_ABOVE_PX
+ *   asserted as a precondition before EACH open (the real one and the planted one alike): the planted
+ *   note then lands >= MAIN_ABOVE_PX px off, whatever the page's length.
+ */
+async function proveInfoTipPlace(page: Page, what: string, deep = false): Promise<void> {
+  const all = page.locator("#vx-main [data-infotip-button]");
+  await until(`${what}: an « i » on the agent page`, all.first().waitFor());
+  const btn = deep ? all.last() : all.first();
+  const topic = (await btn.getAttribute("data-infotip-button")) ?? "";
+  const note = page.locator(`[data-infotip-note="${topic}"]`);
+  const mainTop = () => page.evaluate(() => document.getElementById("vx-main")!.getBoundingClientRect().top);
+  const open = async () => {
+    let pre: number | null = null;
+    if (deep) {
+      await btn.evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
+      pre = await mainTop();
+      assert.ok(pre <= -MAIN_ABOVE_PX, `${what}: precondition: the main's top must be >= ${MAIN_ABOVE_PX} px above the viewport with « ${topic} » centred (it is at ${pre.toFixed(0)} px)`);
+    }
+    await focusByKeyboard(page, btn, what);
+    await waitUntil(`${what}: the « ${topic} » note open and placed`, () => note.evaluate((n) => !(n as HTMLElement).hidden && getComputedStyle(n).visibility === "visible" && !!(n as HTMLElement).dataset.side));
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    if (deep) {
+      const at = await mainTop();
+      assert.ok(at <= -MAIN_ABOVE_PX, `${what}: the main's top moved to ${at.toFixed(0)} px while opening (must stay <= −${MAIN_ABOVE_PX})`);
+    }
+    return { place: await tipPlace(page, topic), pre };
+  };
+  const close = async () => {
+    await page.keyboard.press("Escape");
+    await waitUntil(`${what}: the note closed`, () => note.evaluate((n) => (n as HTMLElement).hidden));
+  };
+  const real = await open();
+  await close();
+  const bad = tipProblems(real.place);
+  assert.deepEqual(bad, [], `${what}: the « ${topic} » note is not placed at its button: ${bad.join("; ")}`);
+  // The plant makes .vx-app__main a containing block for position:fixed descendants (`contain: layout`),
+  // the failure mode this check exists for. (`container-type` alone does NOT: the CSSWG dropped layout
+  // containment from it, and Chromium places the note correctly under it, as measured 15/12.)
+  await plantRule(page, "planted-main-container", ".vx-app__main{contain:layout !important}");
+  const off = await open();
+  await close();
+  await unplant(page, "planted-main-container");
+  const offBad = tipProblems(off.place);
+  assert.ok(offBad.length > 0, `presence: with a planted « contain: layout » on .vx-app__main the note must read as misplaced (${JSON.stringify(off)})`);
+  const pre = deep ? ` (main top ${real.pre!.toFixed(0)} / ${off.pre!.toFixed(0)} px, <= −${MAIN_ABOVE_PX} before each open)` : "";
+  ok(`${what}: the « ${topic} » note (keyboard) sits at its « i », ${real.place.side}, start ${real.place.note.x.toFixed(0)} vs button ${real.place.btn.x.toFixed(0)}${pre}; presence: a planted container on the main → ${offBad[0]} → RED`);
+}
+
+/** Signs in on the vox host and returns the context, page and vox origin. */
+async function voxSession(l: Locale, w: 390 | 1280, n: number, voxOrigin: string): Promise<{ context: BrowserContext; page: Page }> {
+  const s = await newSession(l, w);
+  await signInVox(s.page, l, n, voxOrigin);
+  return s;
+}
+
+void runSuite(async () => {
+  // ONLY against the second app with the shell on (--app-shell-base-url): never on the run's own app.
+  const base = (process.env.BROWSER_APP_SHELL_BASE_URL ?? "").replace(/\/$/, "");
+  if (!base) {
+    ok("app shell: not run (needs --app-shell-base-url)");
+    return;
+  }
+  const vox = new URL(base);
+  vox.hostname = "vox.localhost";
+  const VOX = vox.origin;
+  const [owner, empty] = ACCOUNTS["app-shell"];
+  const email = accountEmail(owner);
+  const C = copy("fr");
+  const url = (l: Locale, p: string) => `${VOX}/${l}${p}`;
+  const agentId = psql("select c.id from connectors c join users u on u.id = c.user_id where u.email = :'email' and c.deleted_at is null order by c.created_at limit 1;", { email }).trim();
+  assert.ok(agentId, `${email} has its seeded mock agent (fixtures/seed.sql)`);
+  const agentPath = `${VOX_PATHS.agents}/${encodeURIComponent(agentId)}`;
+
+  let t = Date.now();
+  const { context, page } = await voxSession("fr", 1280, owner, VOX);
+  await until("the vox « Mes agents » page", page.goto(url("fr", VOX_PATHS.agents), { waitUntil: "load" }));
+  await until("the page's <main>", page.locator("main#vx-main").waitFor());
+
+  // The app was started for this suite: the shell MUST be there (else its env is wrong: a red, said).
+  const shellCount = await page.locator("[data-app-shell]").count();
+  assert.equal(shellCount, 1, `the app at ${base} does not render the vox app shell on /fr/compte/agents: build it from a copy with the shell constant flipped on (run-browser-suites.mjs --app-shell; README, suite 95)`);
+  timing("sign-in + first load", t);
+
+  // ── (a) 1280: landmarks, skip link, current, Documentation, account block ─
+  t = Date.now();
+  await networkQuiet(page, "« Mes agents » 1280", 300, 20_000);
+  {
+    const nav = await page.evaluate(() => {
+      const navs = [...document.querySelectorAll('nav, [role="navigation"]')];
+      return { count: navs.length, label: navs[0]?.getAttribute("aria-label") ?? null, inRail: !!navs[0]?.closest(".vx-app__rail") };
+    });
+    assert.equal(nav.count, 1, `1280: ONE navigation landmark on the page (got ${nav.count})`);
+    assert.equal(nav.label, C.nav.label, "1280: the nav is named");
+    assert.ok(nav.inRail, "1280: the nav is the rail's");
+    ok(`1280: one <nav> landmark, named « ${nav.label} », in the rail`);
+
+    // The skip link: the first Tab stop, it lands in the shell's <main>, the next Tab is inside it.
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press(TAB_KEY);
+    const first = await page.evaluate(() => ({ href: document.activeElement?.getAttribute("href") ?? null, text: (document.activeElement?.textContent ?? "").trim() }));
+    assert.deepEqual(first, { href: "#vx-main", text: C.skip }, `1280: the first Tab stop (${TAB_KEY}) is the skip link`);
+    await page.keyboard.press("Enter");
+    await waitUntil("the skip link to move to #vx-main", () => page.evaluate(() => location.hash === "#vx-main"));
+    const target = await page.evaluate(() => ({ ids: document.querySelectorAll("#vx-main").length, tag: document.getElementById("vx-main")?.tagName, inShell: !!document.getElementById("vx-main")?.closest("[data-app-shell]"), h1: !!document.querySelector("#vx-main h1") }));
+    assert.deepEqual(target, { ids: 1, tag: "MAIN", inShell: true, h1: true }, "1280: the skip target is the shell's ONE <main>, holding the page's h1");
+    await page.keyboard.press(TAB_KEY);
+    const next = await page.evaluate(() => ({ inMain: !!document.activeElement?.closest("#vx-main"), inRail: !!document.activeElement?.closest(".vx-app__rail"), what: document.activeElement?.tagName }));
+    assert.ok(next.inMain && !next.inRail, `1280: after the skip link, the next Tab is inside <main> (got ${next.what}, rail ${next.inRail})`);
+    ok(`1280: the skip link « ${C.skip} » is the first Tab stop; Enter → #vx-main (the shell's one <main>, with the h1); the next Tab lands inside it (${next.what})`);
+
+    await proveCurrent(page, "1280 « Mes agents »", C.nav.agents);
+    await plantRule(page, "planted-no-bar", '.vx-app__rail [aria-current="page"]::before{content:none !important}');
+    const noBar = await currentBar(page);
+    await unplant(page, "planted-no-bar");
+    assert.equal(noBar.bar, null, "presence: the bar planted away must read as no bar");
+    ok("presence: the current bar planted away (content:none) → no bar → RED");
+
+    const docs = await page.evaluate(() => {
+      const rail = document.querySelector(".vx-app__rail")!;
+      const d = rail.querySelector<HTMLElement>("li[data-docs] > a")!;
+      const dests = [...rail.querySelectorAll<HTMLElement>("li[data-section]")];
+      const acc = rail.querySelector<HTMLElement>(".vx-app__account")!;
+      return {
+        text: (d.textContent ?? "").trim(),
+        current: d.getAttribute("aria-current"),
+        ownList: d.closest("ul") !== dests[0]?.closest("ul"),
+        gap: d.getBoundingClientRect().top - Math.max(...dests.map((x) => x.getBoundingClientRect().bottom)),
+        aboveAccount: d.getBoundingClientRect().bottom <= acc.getBoundingClientRect().top,
+      };
+    });
+    assert.equal(docs.text, C.nav.docs, "1280: « Documentation » in the rail");
+    assert.ok(docs.ownList, "1280: « Documentation » is in its own list, apart from the destinations");
+    assert.ok(docs.gap >= DOCS_GAP_MIN, `1280: « Documentation » sits apart: ${docs.gap.toFixed(1)} px below the last destination (>= ${DOCS_GAP_MIN})`);
+    assert.ok(docs.aboveAccount, "1280: « Documentation » is above the account block");
+    assert.equal(docs.current, null, "1280: « Documentation » is never current");
+    ok(`1280: « Documentation » apart at the bottom: its own list, ${docs.gap.toFixed(0)} px below the destinations, above the account block, never current`);
+
+    const plan = await planBox(page);
+    assert.ok(plan && plan.text, "1280: the account block shows the trial line (the seed: trialing, 10 days)");
+    assert.ok(plan.sw <= plan.cw && plan.sh <= plan.ch, `1280: the trial line « ${plan.text} » is clipped (scroll ${plan.sw}×${plan.sh} in ${plan.cw}×${plan.ch})`);
+    await plantRule(page, "planted-plan-cut", ".vx-app__rail [data-account-plan]{white-space:nowrap !important;overflow:hidden !important;max-width:40px !important}");
+    const cut = await planBox(page);
+    await unplant(page, "planted-plan-cut");
+    assert.ok(cut && cut.sw > cut.cw, "presence: a planted 40 px nowrap trial line must read as clipped");
+    ok(`1280: the trial line « ${plan.text} » is not clipped (${plan.sw} ≤ ${plan.cw} px, ${plan.sh} ≤ ${plan.ch} px); presence: planted 40 px nowrap → ${cut.sw} > ${cut.cw} → RED`);
+
+    const mail = await page.evaluate(() => {
+      const e = document.querySelector<HTMLElement>(".vx-app__rail [data-account-email]");
+      return e ? { title: e.getAttribute("title"), text: (e.textContent ?? "").trim() } : null;
+    });
+    assert.deepEqual(mail, { title: email, text: email }, "1280: the e-mail line's title is the full address (and so is its text)");
+    ok(`1280: the e-mail line's title = its text = the full address (${email})`);
+
+    // (d) on the account's one agent (the default run).
+    const marks = await proveMarks(page, C, ".vx-app__rail", "(d) 1280", 1);
+    await plantRule(page, "planted-no-state", ".vx-app__agent .vx-sr{display:none !important}");
+    const mute = await agentMarks(page, ".vx-app__rail");
+    await unplant(page, "planted-no-state");
+    assert.ok(mute.every((m) => !m.name.includes(C.shell.statePrefix)), "presence: the state word planted display:none must leave the name without it");
+    ok(`(d) 1280: each agent mark exposes its state to assistive tech (${marks}); presence: the word planted display:none → missing → RED`);
+
+    // The agent page: the open agent's row is THE current item.
+    await loadShellPage(page, url("fr", agentPath), "the agent page 1280");
+    const agentName = (await page.locator(`.vx-app__rail li[data-agent="${agentId}"] .vx-app__name`).textContent())?.trim() ?? "";
+    await proveCurrent(page, "1280 the agent page", agentName);
+    await proveInfoTipPlace(page, "1280 the agent page");
+
+    // The wizard, expanded rail: « Nouvel agent » is THE current item; « Mes agents » neither current nor marked.
+    await loadShellPage(page, url("fr", VOX_PATHS.newAgent), "the new-agent page 1280");
+    await proveCurrent(page, "1280 the new-agent page", C.shell.newAgent);
+    const wiz = await page.evaluate(() => {
+      const n = document.querySelector(".vx-app__rail a[data-new-agent]");
+      const agents = document.querySelector('.vx-app__rail li[data-section="agents"] > a');
+      return { newCurrent: n?.getAttribute("aria-current") ?? null, agentsCurrent: agents?.getAttribute("aria-current") ?? null, agentsMarked: agents?.hasAttribute("data-ancestor") ?? null };
+    });
+    assert.deepEqual(wiz, { newCurrent: "page", agentsCurrent: null, agentsMarked: false }, "1280 the new-agent page: aria-current on « Nouvel agent » only, « Mes agents » unmarked (expanded rail)");
+    ok(`1280 the new-agent page (expanded): aria-current on « ${C.shell.newAgent} », « ${C.nav.agents} » neither current nor marked`);
+  }
+  timing("(a) 1280 structure + (d)", t);
+
+  // ── (b) the collapsed rail: names, and the state survives a reload ─────
+  t = Date.now();
+  {
+    await loadShellPage(page, url("fr", VOX_PATHS.agents), "« Mes agents » 1280 (b)");
+    assert.equal(await page.locator("[data-app-shell]").getAttribute("data-rail"), "full", "(b) the rail starts expanded (a fresh context)");
+    await page.getByRole("button", { name: C.shell.collapse, exact: true }).click();
+    await until("(b) the rail to collapse", page.locator('[data-app-shell][data-rail="icons"]').waitFor());
+    const sel = ".vx-app__rail a, .vx-app__rail button";
+    const names = await contentNames(page, sel);
+    const nameless = names.filter((n) => !n.name);
+    assert.ok(names.length >= 7, `(b) the collapsed rail's controls (${names.length})`);
+    assert.deepEqual(nameless, [], `(b) collapsed: every icon keeps a name in the accessibility tree (title excluded): ${JSON.stringify(nameless)}`);
+    ok(`(b) collapsed: ${names.length} rail controls, each named from its own content / aria-label (${names.map((n) => `« ${n.name} »`).join(" ")})`);
+
+    // The tooltip = the control's OWN label, shown beside it on KEYBOARD FOCUS (a real Tab walk
+    // through the rail) and on HOVER: a box wider than 1 px, unclipped, with the same text.
+    const tipOf = () =>
+      page.evaluate(() => {
+        const a = document.activeElement as HTMLElement | null;
+        const lab = a?.closest(".vx-app__rail") ? a.querySelector<HTMLElement>(".vx-app__label") : null;
+        if (!a || !lab) return null;
+        const r = lab.getBoundingClientRect();
+        return { control: (lab.textContent ?? "").trim(), shown: r.width > 1 && r.height > 1 && getComputedStyle(lab).clipPath === "none" };
+      });
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    const tips: { control: string; shown: boolean }[] = [];
+    for (let n = 0; n < 20; n++) {
+      await page.keyboard.press(TAB_KEY);
+      const inRail = await page.evaluate(() => !!document.activeElement?.closest(".vx-app__rail"));
+      if (!inRail && tips.length > 0) break;
+      const tip = await tipOf();
+      if (tip) tips.push(tip);
+    }
+    const unshown = tips.filter((x) => !x.shown);
+    assert.ok(tips.length >= 6, `(b) the Tab walk met ${tips.length} labelled rail controls, expected >= 6`);
+    assert.deepEqual(unshown, [], `(b) collapsed: a control's tooltip (its label) not shown on keyboard focus: ${JSON.stringify(unshown)}`);
+    const docsItem = page.locator(".vx-app__rail li[data-docs] > a");
+    await docsItem.hover();
+    const hoverTip = await docsItem.evaluate((a) => {
+      const lab = a.querySelector<HTMLElement>(".vx-app__label")!;
+      const r = lab.getBoundingClientRect();
+      return r.width > 1 && r.height > 1 && getComputedStyle(lab).clipPath === "none";
+    });
+    await page.mouse.move(640, 400);
+    assert.ok(hoverTip, `(b) collapsed: « ${C.nav.docs} »'s tooltip shown on hover`);
+    ok(`(b) collapsed: each control's label is its tooltip on keyboard focus (${tips.length}: ${tips.map((x) => `« ${x.control} »`).join(" ")}) and on hover (« ${C.nav.docs} »)`);
+    await plantRule(page, "planted-no-label", '.vx-app[data-rail="icons"] .vx-app__label, .vx-app[data-rail="icons"] .vx-sr{display:none !important}');
+    const lost = (await contentNames(page, sel)).filter((n) => !n.name);
+    await unplant(page, "planted-no-label");
+    assert.ok(lost.length > 0, "presence: the labels planted display:none must leave icons nameless");
+    ok(`presence: the collapsed labels planted display:none → ${lost.length} nameless icon(s) → RED`);
+
+    await page.reload({ waitUntil: "load" });
+    await waitUntil("(b) the collapsed state back after a reload", async () => (await page.locator("[data-app-shell]").getAttribute("data-rail")) === "icons");
+    ok("(b) the collapsed state survives a reload (data-rail=icons after it)");
+    if (CAPTURES) await captureForReview(page, "vp1280-fr-shell-rail-collapsed");
+    await page.getByRole("button", { name: C.shell.expand, exact: true }).click();
+    await until("(b) the rail expanded again", page.locator('[data-app-shell][data-rail="full"]').waitFor());
+  }
+  timing("(b) collapsed rail", t);
+
+  // ── 932 × 430 (a landscape phone, the wide rail on a short screen): « Se déconnecter » reachable ──
+  t = Date.now();
+  {
+    await page.setViewportSize({ width: 932, height: 430 });
+    const signOut = page.locator(".vx-app__rail .vx-app__out");
+    /** A wheel over the rail's lower part, then: is « Se déconnecter » inside the viewport and on top at its centre? */
+    const reach = async () => {
+      const rail = (await page.locator(".vx-app__rail").boundingBox())!;
+      await page.mouse.move(rail.x + rail.width / 2, rail.y + rail.height - 20);
+      await page.mouse.wheel(0, 2000);
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      return signOut.evaluate((b) => {
+        const r = b.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return { top: r.top, bottom: r.bottom, vh: innerHeight, onTop: !!hit && (hit === b || b.contains(hit)), railTop: document.querySelector(".vx-app__rail")!.scrollTop };
+      });
+    };
+    const reachable = (x: { top: number; bottom: number; vh: number; onTop: boolean }) => x.top >= 0 && x.bottom <= x.vh && x.onTop;
+    for (const mode of ["full", "icons"] as const) {
+      await loadShellPage(page, url("fr", VOX_PATHS.agents), `932 × 430 ${mode}`);
+      if (mode === "icons") {
+        await page.locator(".vx-app__rail .vx-app__collapse").click();
+        await until("932 × 430: the rail collapsed", page.locator('[data-app-shell][data-rail="icons"]').waitFor());
+      }
+      const before = await signOut.evaluate((b) => b.getBoundingClientRect().bottom);
+      if (mode === "full") {
+        // Presence: with the rail's scroll planted away, the same wheel leaves it out of reach.
+        assert.ok(before > 430, `932 × 430 ${mode}: « Se déconnecter » starts below the fold (${before} px), so the check measures a scroll`);
+        await plantRule(page, "planted-rail-noscroll", ".vx-app[data-rail] .vx-app__rail{overflow:hidden !important}");
+        const stuck = await reach();
+        await unplant(page, "planted-rail-noscroll");
+        assert.equal(reachable(stuck), false, `presence: a rail planted overflow:hidden must leave « Se déconnecter » out of reach (${JSON.stringify(stuck)})`);
+        ok(`presence: 932 × 430, the rail planted overflow:hidden → « Se déconnecter » at ${stuck.top.toFixed(0)} px, out of reach → RED`);
+        await loadShellPage(page, url("fr", VOX_PATHS.agents), `932 × 430 ${mode} (again)`);
+      }
+      const got = await reach();
+      assert.ok(reachable(got), `932 × 430 ${mode}: « Se déconnecter » must be reachable by scrolling the rail (${JSON.stringify(got)})`);
+      ok(`932 × 430 ${mode === "full" ? "expanded" : "collapsed"}: « Se déconnecter » reachable (starts at ${before.toFixed(0)} px; after a wheel over the rail ${got.top.toFixed(0)}–${got.bottom.toFixed(0)} px, on top; rail scrollTop ${got.railTop})`);
+      if (CAPTURES) await captureForReview(page, `vp932x430-fr-shell-${mode}-signout`);
+      if (mode === "icons") {
+        await page.locator(".vx-app__rail .vx-app__collapse").click();
+        await until("932 × 430: the rail expanded again", page.locator('[data-app-shell][data-rail="full"]').waitFor());
+      }
+    }
+  }
+  timing("932 × 430 sign-out reach", t);
+
+  // ── 390: the drawer, no horizontal scroll, the Linux-font width check ──
+  t = Date.now();
+  await page.setViewportSize({ width: 390, height: 844 });
+  {
+    await loadShellPage(page, url("fr", VOX_PATHS.agents), "« Mes agents » 390");
+    const menu = page.locator(".vx-app__bar").getByRole("button", { name: C.nav.menu, exact: true });
+    const dialog = page.locator("dialog.vx-app__drawer");
+    const inDrawer = () => page.evaluate(() => ({ inside: !!document.activeElement?.closest("dialog[open]"), what: `${document.activeElement?.tagName.toLowerCase()}.${String(document.activeElement?.getAttribute("class") ?? "").split(" ")[0]}` }));
+    await menu.focus();
+    assert.equal((await inDrawer()).inside, false, "presence: focus reads outside the drawer before it opens");
+    ok("presence: before « Menu », focus reads outside the drawer");
+    await menu.click();
+    await waitUntil("the drawer to open", () => dialog.evaluate((d) => (d as HTMLDialogElement).open));
+    const title = await dialog.evaluate((d) => document.getElementById(d.getAttribute("aria-labelledby") ?? "")?.textContent?.trim() ?? null);
+    assert.equal(title, C.shell.menuTitle, "390: the drawer is named by its title");
+    await waitUntil("390: focus inside the drawer on open", async () => (await inDrawer()).inside);
+    ok(`390: « ${C.nav.menu} » opens the drawer, named « ${title} », focus inside on open (${(await inDrawer()).what})`);
+    if (CAPTURES) await captureForReview(page, "vp390-fr-shell-drawer-open");
+    const rounds: [string, string][] = [["Tab", "Shift+Tab"]];
+    if (ENGINE === "webkit") rounds.push([TAB_KEY, SHIFT_TAB_KEY]);
+    for (const [fwd, back] of rounds)
+      for (const key of [fwd, back]) {
+        const seen = new Set<string>();
+        for (let n = 1; n <= 10; n++) {
+          await page.keyboard.press(key);
+          const s = await inDrawer();
+          assert.ok(s.inside, `390: ${key} #${n} took focus out of the drawer (to ${s.what})`);
+          seen.add(s.what);
+        }
+        assert.ok(seen.size >= 3, `390: ${key} reached ${seen.size} controls in the drawer, expected >= 3`);
+        ok(`390: 10 × ${key} stay inside the drawer (${seen.size} distinct controls)`);
+      }
+    await page.keyboard.press("Escape");
+    await waitUntil("390: Escape to close the drawer", () => dialog.evaluate((d) => !(d as HTMLDialogElement).open));
+    await waitUntil("390: focus back on « Menu »", () => menu.evaluate((b) => b === document.activeElement));
+    ok(`390: Escape closes the drawer and focus is back on « ${C.nav.menu} »`);
+
+    // Presence of the width sensor, on « Menu »: a box 10 px wider than its content is RED, HEADROOM + 6 is GREEN.
+    const need = await menu.evaluate((b) => {
+      const el = b as HTMLElement;
+      const keep = el.style.cssText;
+      el.style.cssText += ";width:max-content !important;white-space:nowrap !important";
+      const w = el.getBoundingClientRect().width;
+      el.style.cssText = keep;
+      return Math.ceil(w);
+    });
+    const plantBox = (w: number) => `.vx-app__bar .vx-app__menu{box-sizing:border-box !important;width:${w}px !important;white-space:nowrap !important;overflow:hidden !important;flex:none !important}`;
+    await plantRule(page, "planted-tight-menu", plantBox(need + 10));
+    const tight = (await fitCheck(page, ".vx-app__bar", SHELL_FIT_HEADROOM)).rows.find((r) => r.what.includes("vx-app__menu"));
+    await unplant(page, "planted-tight-menu");
+    await plantRule(page, "planted-roomy-menu", plantBox(need + SHELL_FIT_HEADROOM + 6));
+    const roomy = (await fitCheck(page, ".vx-app__bar", SHELL_FIT_HEADROOM)).rows.find((r) => r.what.includes("vx-app__menu"));
+    await unplant(page, "planted-roomy-menu");
+    assert.ok(tight && !tight.ok, `presence: « Menu » planted ${need + 10} px wide (10 px over its content) must be RED: ${JSON.stringify(tight)}`);
+    assert.ok(roomy && roomy.ok, `presence: « Menu » planted ${need + SHELL_FIT_HEADROOM + 6} px wide must be GREEN: ${JSON.stringify(roomy)}`);
+    ok(`presence: width sensor on « Menu » (content ${need} px): a box 10 px wider → RED (${tight.why}); ${SHELL_FIT_HEADROOM + 6} px wider → GREEN`);
+
+    const pages: [string, string][] = [
+      ["Mes agents", VOX_PATHS.agents],
+      ["the agent page", agentPath],
+      ["the new-agent page", VOX_PATHS.newAgent],
+      ["Appels", VOX_PATHS.calls],
+      ["Facturation", VOX_PATHS.billing],
+      ["Paramètres", VOX_PATHS.settings],
+    ];
+    // Every page's offenders are collected, then reported together (one run lists them all).
+    const tightLabels: string[] = [];
+    for (const [what, p] of pages) {
+      const tp = Date.now();
+      await loadShellPage(page, url("fr", p), `${what} 390`);
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      assert.ok(over <= 0, `390 ${what}: the page scrolls horizontally by ${over} px`);
+      const fit = await fitCheck(page, "body", SHELL_FIT_HEADROOM);
+      const bad = fit.rows.filter((r) => !r.ok);
+      for (const r of bad) tightLabels.push(`390 ${what}: ${r.what} « ${r.text} »: ${r.why}`);;
+      if (p === agentPath) await proveInfoTipPlace(page, "390 the agent page", true);
+      ok(`390 ${what}: no horizontal scroll; ${fit.rows.length - bad.length} of ${fit.rows.length} button/select/pill label(s) keep ${SHELL_FIT_HEADROOM} px to spare (${fit.iconOnly} icon-only)`);
+      timing(`390 ${what}`, tp);
+    }
+    assert.deepEqual(tightLabels, [], `labels without ${SHELL_FIT_HEADROOM} px to spare at 390 (Linux fonts render wider):\n${tightLabels.join("\n")}`);
+  }
+  timing("390 drawer + pages", t);
+  await context.close();
+
+  if (!CAPTURES) {
+    console.log("app shell: (c) 1280 × 720 five long agents + the review captures run with --captures only");
+    return;
+  }
+
+  // ── (c) 1280 × 720, five agents with long names (--captures) ───────────
+  t = Date.now();
+  {
+    psql(
+      `insert into connectors (user_id, name, url, mode)
+       select u.id, n.name, :'url', 'voice' from users u cross join unnest(array[:'n1', :'n2', :'n3', :'n4']) as n(name) where u.email = :'email';`,
+      { email, url: LONG_AGENT_URL, n1: LONG_AGENT_NAMES[0], n2: LONG_AGENT_NAMES[1], n3: LONG_AGENT_NAMES[2], n4: LONG_AGENT_NAMES[3] },
+    );
+    const s = await voxSession("fr", 1280, owner, VOX);
+    try {
+      await s.page.setViewportSize({ width: 1280, height: 720 });
+      for (const l of ["fr", "en"] as Locale[]) {
+        await loadShellPage(s.page, url(l, VOX_PATHS.agents), `(c) ${l} 1280 × 720`);
+        const r = await railRoom(s.page);
+        assert.equal(r.railScrollTop, 0, `(c) ${l}: the rail starts unscrolled`);
+        assert.ok(r.callsTop >= 0 && r.callsBottom <= r.vh && r.callsOnTop, `(c) ${l}: « Appels » inside the 720 px viewport, unscrolled and on top (${r.callsTop.toFixed(0)}–${r.callsBottom.toFixed(0)} px)`);
+        assert.ok(r.subBottom <= r.callsTop + 0.5, `(c) ${l}: the agents sub-list ends above « Appels » (${r.subBottom.toFixed(0)} vs ${r.callsTop.toFixed(0)})`);
+        assert.equal(r.rows, 5, `(c) ${l}: the sub-list holds ALL 5 agents`);
+        assert.ok(subScrolls(r), `(c) ${l}: the sub-list must overflow its cap and scroll (scrollHeight ${r.subScrollH} vs clientHeight ${r.subClientH}, overflow-y ${r.subOverflowY})`);
+        const box = await s.page.locator(".vx-app__rail .vx-app__sub").boundingBox();
+        await s.page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+        await s.page.mouse.wheel(0, 60);
+        await waitUntil(`(c) ${l}: the sub-list to scroll under the wheel`, () => s.page.evaluate(() => document.querySelector(".vx-app__rail .vx-app__sub")!.scrollTop > 0), 3_000);
+        const after = await railRoom(s.page);
+        assert.equal(after.railScrollTop, 0, `(c) ${l}: the wheel over the sub-list scrolled the rail (${after.railScrollTop})`);
+        assert.equal(after.callsTop, r.callsTop, `(c) ${l}: the rail's main list moved under the wheel (« Appels » ${r.callsTop} → ${after.callsTop})`);
+        ok(`(c) ${l} 1280 × 720, 5 long agents: « Appels » at ${r.callsTop.toFixed(0)}–${r.callsBottom.toFixed(0)} px, rail unscrolled; the sub-list holds all 5 and scrolls inside itself (${r.subScrollH} in ${r.subClientH} px), « Appels » unmoved`);
+        console.log(`(d) ${l} 1280 × 720: ${await proveMarks(s.page, copy(l), ".vx-app__rail", `(d) ${l} 720`, 5)}`);
+        ok(`(d) ${l} 1280 × 720: every agent row exposes its state`);
+        await s.page.evaluate(() => {
+          document.querySelector(".vx-app__rail .vx-app__sub")?.scrollTo(0, 0);
+          document.querySelector(".vx-app__rail")?.scrollTo(0, 0);
+        });
+        await s.page.mouse.move(0, 0);
+        // A long name ends in « … » INSIDE the sub-list: no agent link reaches past the list's box (15/12: an implicit
+        // grid track sized to the longest name cut the names at the rail's edge with no ellipsis).
+        const linksPast = () => s.page.evaluate(() => {
+          const list = document.querySelector<HTMLElement>("[data-agents-scroll]")!.getBoundingClientRect();
+          return [...document.querySelectorAll<HTMLElement>("[data-agents-scroll] .vx-app__agent")]
+            .filter((a) => a.getBoundingClientRect().right > list.right + 0.5)
+            .map((a) => a.title || a.textContent || "?");
+        });
+        const past = await linksPast();
+        assert.deepEqual(past, [], `1280 × 720 ${l}: agent links wider than the sub-list (their names are cut, not ellipsized)`);
+        await plantRule(s.page, "planted-sub-auto", ".vx-app .vx-app__sub{grid-template-columns:auto !important}");
+        const pastPlanted = await linksPast();
+        await unplant(s.page, "planted-sub-auto");
+        assert.ok(pastPlanted.length > 0, `presence (${l}): an implicit auto track must push a long name past the sub-list (the sensor saw none)`);
+        ok(`1280 × 720 ${l}: every agent name stays inside the sub-list (ellipsized); presence: an auto track → ${pastPlanted.length} link(s) past it → RED`);
+        await captureForReview(s.page, `vp1280x720-${l}-shell-five-long-agents`);
+        if (l === "fr") {
+          // Presence: the sub-list's cap planted away → it no longer scrolls → RED on the same sensor.
+          await plantRule(s.page, "planted-uncapped-sub", ".vx-app .vx-app__sub{max-block-size:none !important;max-height:none !important;overflow:visible !important}");
+          const u = await railRoom(s.page);
+          await unplant(s.page, "planted-uncapped-sub");
+          assert.equal(subScrolls(u), false, `presence: an uncapped sub-list must read as not scrolling (${JSON.stringify(u)})`);
+          ok(`presence: the sub-list's cap planted away → ${u.subScrollH} in ${u.subClientH} px, no inner scroll → RED`);
+          // The open agent's row (the rail's LAST one, below the cap) is scrolled into view inside the list.
+          const lastId = await s.page.evaluate(() => [...document.querySelectorAll(".vx-app__rail .vx-app__sub li[data-agent]")].at(-1)?.getAttribute("data-agent") ?? "");
+          assert.ok(lastId, "(c) the rail's last agent row");
+          await loadShellPage(s.page, url(l, `${VOX_PATHS.agents}/${encodeURIComponent(lastId)}`), "(c) the last long agent's page 1280 × 720");
+          const seen = await s.page.evaluate((id) => {
+            const sub = document.querySelector<HTMLElement>(".vx-app__rail .vx-app__sub")!;
+            const row = sub.querySelector<HTMLElement>(`li[data-agent="${id}"]`)!;
+            const a = sub.getBoundingClientRect();
+            const b = row.getBoundingClientRect();
+            return { inside: b.top >= a.top - 0.5 && b.bottom <= a.bottom + 0.5, current: row.querySelector('[aria-current="page"]') !== null, subTop: sub.scrollTop };
+          }, lastId);
+          assert.ok(seen.current && seen.inside, `(c) the open agent's row is current and inside the list's visible box (${JSON.stringify(seen)})`);
+          ok(`(c) the open (last) agent's row is current and scrolled into view inside the list (list scrollTop ${seen.subTop})`);
+        }
+      }
+    } finally {
+      await s.context.close();
+      psql("delete from connectors where url = :'url' and user_id = (select id from users where email = :'email');", { email, url: LONG_AGENT_URL });
+    }
+    const left = psql("select count(*) from connectors where url = :'url';", { url: LONG_AGENT_URL }).trim();
+    assert.equal(left, "0", "(c) the four seeded long agents are removed");
+    ok("(c) the four seeded long agents are removed (0 rows left)");
+  }
+  timing("(c) 1280 × 720 five long agents (--captures)", t);
+
+  // ── Captures: fr + en × 390 + 1280 (--captures) ───────────────────────
+  t = Date.now();
+  {
+    const shots: [string, string][] = [
+      ["agents", VOX_PATHS.agents],
+      ["agent", agentPath],
+      ["calls", VOX_PATHS.calls],
+      ["billing", VOX_PATHS.billing],
+      ["settings", VOX_PATHS.settings],
+    ];
+    const s = await voxSession("fr", 1280, owner, VOX);
+    const w2 = await voxSession("fr", 1280, empty, VOX);
+    try {
+      for (const l of ["fr", "en"] as Locale[])
+        for (const w of [390, 1280] as const) {
+          for (const sp of [s.page, w2.page]) await sp.setViewportSize({ width: w, height: w === 390 ? 844 : 800 });
+          for (const [name, p] of shots) {
+            await loadShellPage(s.page, url(l, p), `capture ${name} ${l} ${w}`);
+            await s.page.mouse.move(0, 0);
+            await captureForReview(s.page, `vp${w}-${l}-shell-${name}`, { fullPage: w === 390 });
+          }
+          await loadShellPage(w2.page, url(l, VOX_PATHS.newAgent), `capture wizard ${l} ${w}`);
+          await captureForReview(w2.page, `vp${w}-${l}-shell-wizard`, { fullPage: w === 390 });
+          if (w === 390) {
+            await loadShellPage(s.page, url(l, VOX_PATHS.agents), `capture drawer ${l}`);
+            await s.page.locator(".vx-app__bar .vx-app__menu").click();
+            await waitUntil(`capture drawer ${l}: open`, () => s.page.locator("dialog.vx-app__drawer").evaluate((d) => (d as HTMLDialogElement).open));
+            await captureForReview(s.page, `vp390-${l}-shell-drawer-open`);
+            await s.page.keyboard.press("Escape");
+          } else {
+            await loadShellPage(s.page, url(l, VOX_PATHS.agents), `capture collapsed ${l}`);
+            await s.page.locator(".vx-app__rail .vx-app__collapse").click();
+            await until(`capture collapsed ${l}`, s.page.locator('[data-app-shell][data-rail="icons"]').waitFor());
+            await captureForReview(s.page, `vp1280-${l}-shell-rail-collapsed`);
+            await s.page.locator(".vx-app__rail .vx-app__collapse").click();
+            await until(`capture expanded ${l}`, s.page.locator('[data-app-shell][data-rail="full"]').waitFor());
+          }
+        }
+      ok("captures: fr + en × 390 + 1280 of the shell pages, the wizard, the drawer (390) and the collapsed rail (1280)");
+    } finally {
+      await s.context.close();
+      await w2.context.close();
+    }
+  }
+  timing("captures (--captures)", t);
+});
