@@ -178,7 +178,7 @@ assert.deepEqual(VOX_LEGAL_CONFIG, {
   registrationNumber: null,
   address: null,
   governingLaw: { fr: "au droit français", en: "French law" },
-  lastUpdated: "2026-12-07",
+  lastUpdated: "2026-12-15",
 });
 assert.deepEqual(VOX_LEGAL, voxLegalContent(VOX_LEGAL_CONFIG));
 assert.deepEqual(violations(VOX_LEGAL, VOX_LEGAL_CONFIG), []);
@@ -189,12 +189,12 @@ const REAL_VALUES: Record<Page, Record<VoxLocale, string[]>> = {
     en: [PUBLISHER.en],
   },
   privacy: {
-    fr: ["Dernière mise à jour : 7 décembre 2026.", `${CONTROLLER.fr} Pour toute question ou demande : le lien « Nous écrire » du site.`],
-    en: ["Last updated: 7 December 2026.", `${CONTROLLER.en} For any question or request: the "Write to us" link on the website.`],
+    fr: ["Dernière mise à jour : 15 décembre 2026.", `${CONTROLLER.fr} Pour toute question ou demande : le lien « Nous écrire » du site.`],
+    en: ["Last updated: 15 December 2026.", `${CONTROLLER.en} For any question or request: the "Write to us" link on the website.`],
   },
   terms: {
-    fr: ["Dernière mise à jour : 7 décembre 2026.", "Ces conditions sont soumises au droit français, et les litiges relèvent des tribunaux français compétents, sous réserve des règles impératives qui vous protègent."],
-    en: ["Last updated: 7 December 2026.", "These terms are governed by French law, and disputes fall within the jurisdiction of the competent French courts, subject to the mandatory rules that protect you."],
+    fr: ["Dernière mise à jour : 15 décembre 2026.", "Ces conditions sont soumises au droit français, et les litiges relèvent des tribunaux français compétents, sous réserve des règles impératives qui vous protègent."],
+    en: ["Last updated: 15 December 2026.", "These terms are governed by French law, and disputes fall within the jurisdiction of the competent French courts, subject to the mandatory rules that protect you."],
   },
 };
 for (const p of VOX_LEGAL_PAGES) {
@@ -209,7 +209,7 @@ for (const p of VOX_LEGAL_PAGES) {
     assert.ok(!/immatriculée sous le numéro|registered under number|null|undefined/.test(text), `${p} ${l}: no registered-company sentence, no empty value`);
   }
 }
-console.log("  ✓ the real config: every page FR + EN renders its full text, dated 7 December 2026, no placeholder, no bracket");
+console.log("  ✓ the real config: every page FR + EN renders its full text, dated 15 December 2026, no placeholder, no bracket");
 
 // in_formation vs registered.
 {
@@ -355,6 +355,40 @@ console.log("  ✓ one field unset (null / blank / bracket / bad date / bad stat
 }
 console.log("  ✓ « Nous écrire »: the WhatsApp (else the e-mail where allowed) link, plain text while no contact");
 
+// The calls' retention sentence (VP's final wording, 15/12, checked against tamaraVlad's
+// vox-call-retention notes): no audio, what each call keeps and until when, the recap and the Sheet row.
+const PRIVACY_RETENTION: Record<VoxLocale, string> = {
+  fr: "Nous ne gardons pas d'enregistrement audio des appels. Pour chaque appel, nous gardons sa transcription écrite, son résumé, le numéro de l'appelant, sa date et sa durée, tant que votre compte existe. Un récapitulatif peut vous être envoyé (WhatsApp, e-mail) et une ligne ajoutée à votre Google Sheet si vous l'avez connecté.",
+  en: "We do not keep audio recordings of calls. For each call, we keep its written transcript, its summary, the caller's number, its date and its duration, for as long as your account exists. A recap may be sent to you (WhatsApp, e-mail) and a row added to your Google Sheet if you connected one.",
+};
+// Claims that are false today (the summary, the caller's number, the date and the duration are kept too):
+// none may appear on the privacy page, in either locale.
+const FALSE_RETENTION_CLAIMS = ["seule la transcription", "only the transcript", "ni vos mots", "jamais l'adresse"];
+const retentionProblems = (fr: string, en: string): string[] => {
+  const out: string[] = [];
+  if (!fr.includes(PRIVACY_RETENTION.fr)) out.push("fr: the retention sentence is missing");
+  if (!en.includes(PRIVACY_RETENTION.en)) out.push("en: the retention sentence is missing");
+  for (const claim of FALSE_RETENTION_CLAIMS) if (fr.includes(claim) || en.includes(claim)) out.push(`false claim: « ${claim} »`);
+  return out;
+};
+{
+  const fr = voxLegalStrings(VOX_LEGAL.privacy.fr!).join("\n");
+  const en = voxLegalStrings(VOX_LEGAL.privacy.en!).join("\n");
+  assert.deepEqual(retentionProblems(fr, en), [], "the privacy page states the retention sentence and no false claim");
+  // Mutant: the former « seule la transcription » sentence back → caught (the sentence gone AND the claim present).
+  const OLD_FR = "Nous ne conservons pas l'enregistrement audio des appels : seule la transcription est gardée.";
+  const OLD_EN = "We do not keep the audio recording of calls: only the transcript is kept.";
+  assert.deepEqual(retentionProblems(fr.replace(PRIVACY_RETENTION.fr, OLD_FR), en.replace(PRIVACY_RETENTION.en, OLD_EN)), [
+    "fr: the retention sentence is missing",
+    "en: the retention sentence is missing",
+    "false claim: « seule la transcription »",
+    "false claim: « only the transcript »",
+  ]);
+  // Presence control: each banned phrase, appended to the real page, is caught on its own.
+  for (const claim of FALSE_RETENTION_CLAIMS) assert.deepEqual(retentionProblems(`${fr}\n${claim}`, en), [`false claim: « ${claim} »`], `the check sees « ${claim} »`);
+}
+console.log("  ✓ privacy: the calls' retention sentence (VP 15/12) FR + EN, none of the false retention claims (a mutant with the old sentence is caught)");
+
 // The FR text is the VP's draft, verbatim (a few exact sentences per page, on the real config).
 const frText = (p: Page) => voxLegalStrings(VOX_LEGAL[p].fr!).join("\n");
 const PINNED: Record<Page, string[]> = {
@@ -368,9 +402,9 @@ const PINNED: Record<Page, string[]> = {
     `${CONTROLLER.fr} Pour toute question ou demande : le lien « Nous écrire » du site.`,
     "Les mots de passe ne sont jamais stockés en clair : ils sont hachés. Les secrets de vos agents sont chiffrés au repos.",
     "À ce jour : Railway (hébergement du site, du moteur d'appels et de la base de données, aux Pays-Bas) ;",
-    "Nous ne conservons pas l'enregistrement audio des appels : seule la transcription est gardée.",
+    PRIVACY_RETENTION.fr,
     "Il n'utilise ni cookie publicitaire ni outil de mesure d'audience tiers.",
-    "Dernière mise à jour : 7 décembre 2026.",
+    "Dernière mise à jour : 15 décembre 2026.",
   ],
   // § 3 / § 4's sentences carry the price source's figures: pinned below, on a mock catalogue.
   terms: [

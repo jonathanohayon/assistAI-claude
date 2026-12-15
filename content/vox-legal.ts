@@ -247,7 +247,7 @@ const PRIVACY: Record<Locale, (f: Facts) => VoxLegalText> = {
           },
           {
             lead: "Les appels",
-            text: " : le numéro de l'appelant, la date, la durée, la transcription de la conversation et son résumé, les temps de réponse mesurés. Nous ne conservons pas l'enregistrement audio des appels : seule la transcription est gardée.",
+            text: " : le numéro de l'appelant, la date, la durée, la transcription de la conversation et son résumé, les temps de réponse mesurés. Nous ne gardons pas d'enregistrement audio des appels. Pour chaque appel, nous gardons sa transcription écrite, son résumé, le numéro de l'appelant, sa date et sa durée, tant que votre compte existe. Un récapitulatif peut vous être envoyé (WhatsApp, e-mail) et une ligne ajoutée à votre Google Sheet si vous l'avez connecté.",
           },
           {
             lead: "L'usage",
@@ -332,7 +332,7 @@ const PRIVACY: Record<Locale, (f: Facts) => VoxLegalText> = {
           },
           {
             lead: "Calls",
-            text: ": the caller's number, the date, the duration, the transcript of the conversation and its summary, the measured response times. We do not keep the audio recording of calls: only the transcript is kept.",
+            text: ": the caller's number, the date, the duration, the transcript of the conversation and its summary, the measured response times. We do not keep audio recordings of calls. For each call, we keep its written transcript, its summary, the caller's number, its date and its duration, for as long as your account exists. A recap may be sent to you (WhatsApp, e-mail) and a row added to your Google Sheet if you connected one.",
           },
           {
             lead: "Usage",

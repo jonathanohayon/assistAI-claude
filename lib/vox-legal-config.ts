@@ -46,5 +46,5 @@ export const VOX_LEGAL_CONFIG: VoxLegalConfig = {
   registrationNumber: null,
   address: null,
   governingLaw: { fr: "au droit français", en: "French law" },
-  lastUpdated: "2026-12-07",
+  lastUpdated: "2026-12-15",
 };
