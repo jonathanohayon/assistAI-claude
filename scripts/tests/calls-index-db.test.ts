@@ -3,7 +3,8 @@
 //   - total: user_id + is_test = false, count + avg duration (lib/dashboard-stats.ts);
 //   - month: user_id + created_at >= start of month, sum of duration (same);
 //   - list: user_id + is_test = false ORDER BY created_at DESC LIMIT 2000
-//     (lib/transcripts.ts): on the index AND with NO Sort node after;
+//     (lib/transcripts.ts), for a HEAVY tenant (8 000 calls > the LIMIT):
+//     a Sort before, on the index AND with NO Sort node after;
 //   - by user: user_id only, count (the index's first column alone).
 // On a DB migrated up to the migration BEFORE the index, seeded with 10 000
 // mock calls over 50 mock users: each plans a Seq Scan on calls. Then the REAL
@@ -35,6 +36,11 @@ const ROOT = new URL("../../", import.meta.url).pathname;
 const INDEX = "calls_user_id_created_at_idx";
 const USERS = 50;
 const CALLS = 10_000;
+// One HEAVY mock tenant on top: more calls than the list's LIMIT 2000, the
+// case where the index's order matters (for a ~200-call tenant the planner
+// rightly prefers a bitmap scan + a cheap sort of 200 rows).
+const HEAVY_CALLS = 8_000;
+const TOTAL = CALLS + HEAVY_CALLS;
 
 type PlanNode = { "Node Type": string; "Relation Name"?: string; "Index Name"?: string; Plans?: PlanNode[] };
 const flatten = (n: PlanNode): PlanNode[] => [n, ...(n.Plans ?? []).flatMap(flatten)];
@@ -63,8 +69,13 @@ async function main() {
            now() - (g % 86400) * interval '1 minute'
     from generate_series(1, ${CALLS}) g,
          (select array_agg(id order by email) as ids from users where email like 'mock-calls-index-%') u`;
+  await sql`
+    insert into calls (user_id, from_number, duration_seconds, is_test, created_at)
+    select ${users[0].id}, '+1555' || lpad(g::text, 7, '0'), g % 600, false,
+           now() - g * interval '1 minute'
+    from generate_series(1, ${HEAVY_CALLS}) g`;
   const [{ n: seeded }] = await sql<{ n: number }[]>`select count(*)::int as n from calls`;
-  assert.equal(seeded, CALLS);
+  assert.equal(seeded, TOTAL);
   await sql`analyze calls`;
   const userId = users[7].id;
 
@@ -86,7 +97,12 @@ async function main() {
     order by created_at desc limit 2000`;
   const byUser = (uid: string) => `
     select count(*)::int from calls where user_id = '${uid}'`;
-  const reads = [["total", total(userId)], ["month", month(userId)], ["list", list(userId)], ["byUser", byUser(userId)]] as const;
+  const reads = [
+    ["total", total(userId)],
+    ["month", month(userId)],
+    ["list", list(users[0].id)], // the heavy tenant: > LIMIT rows
+    ["byUser", byUser(userId)],
+  ] as const;
 
   // BEFORE: Seq Scan on calls, no index node (the FK alone gives no index).
   for (const [name, q] of reads) {
@@ -118,7 +134,7 @@ async function main() {
   assert.match(def, /ON public\.calls USING btree \(user_id, created_at\)$/);
   // Add-only: the seeded rows are untouched.
   const [{ n: after }] = await sql<{ n: number }[]>`select count(*)::int as n from calls`;
-  assert.equal(after, CALLS, "no data step: the calls rows are unchanged");
+  assert.equal(after, TOTAL, "no data step: the calls rows are unchanged");
   await sql`analyze calls`;
 
   // AFTER: every read plans on the index, no Seq Scan on calls; the list read
