@@ -1657,8 +1657,24 @@ async function sampleAddressCaptures(): Promise<void> {
             await page.goto(`${BASE()}/${l}/dashboard/agent#client-agent`);
             await networkQuiet(page, `${pre}: ${what}`);
           };
+          // What is on screen, in one line (so a failure explains itself): the editor, the address field, the hints.
+          const screen = async (what: string) => {
+            const st = await page.evaluate(() => ({
+              url: location.pathname + location.hash,
+              brick: document.querySelectorAll("#client-agent").length,
+              editor: document.querySelectorAll("[data-connector-editor]").length,
+              field: (document.querySelector("#client-agent input[type=url], #client-agent input[type=text]") as HTMLInputElement | null)?.value ?? "<no field>",
+              slot: document.querySelectorAll("[data-sample-agent-slot]").length,
+              note: document.querySelectorAll("[data-sample-agent-note]").length,
+              marker: document.querySelectorAll("[data-sample-agent-marker]").length,
+            }));
+            console.log(`${pre}: ${what}: on screen ${JSON.stringify(st)}`);
+          };
+          // The editor opens in an effect AFTER hydration (hash → setTimeout): wait for the element, never read it at once.
           const visible = async (sel: string, what: string) => {
             const el = page.locator(sel);
+            await el.first().waitFor({ state: "visible", timeout: 10_000 }).catch(() => undefined);
+            await screen(what);
             assert.ok((await el.count()) === 1 && (await el.isVisible()), `${pre}: ${what} (${sel}) is not visible (one match expected; the account must own connect and CLIENT_AGENT=all, and the address must be empty)`);
             return el;
           };
