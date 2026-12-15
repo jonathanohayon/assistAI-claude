@@ -20,9 +20,12 @@ assert.deepEqual(modalKeyAction("Escape", true, 0, -1), { kind: "close" }, "Esca
 // ── Tab wraps at the ends, and only there ────────────────────────────────────
 assert.deepEqual(modalKeyAction("Tab", false, 3, 2), { kind: "focus", index: 0 }, "Tab on the last control wraps to the first");
 assert.deepEqual(modalKeyAction("Tab", true, 3, 0), { kind: "focus", index: 2 }, "Shift+Tab on the first control wraps to the last");
-assert.equal(modalKeyAction("Tab", false, 3, 0), null, "Tab in the middle is the browser's (next control)");
-assert.equal(modalKeyAction("Tab", false, 3, 1), null, "Tab in the middle is the browser's");
-assert.equal(modalKeyAction("Tab", true, 3, 2), null, "Shift+Tab in the middle is the browser's");
+assert.deepEqual(modalKeyAction("Tab", false, 3, 0), { kind: "focus", index: 1 }, "Tab from the first goes to the next control (ours, never the browser's: Safari's Tab skips buttons)");
+assert.deepEqual(modalKeyAction("Tab", false, 3, 1), { kind: "focus", index: 2 }, "Tab in the middle goes to the next control (ours)");
+assert.deepEqual(modalKeyAction("Tab", true, 3, 2), { kind: "focus", index: 1 }, "Shift+Tab from the last goes to the previous control (ours)");
+assert.deepEqual(modalKeyAction("Tab", true, 3, 1), { kind: "focus", index: 0 }, "Shift+Tab in the middle goes to the previous control (ours)");
+// Every Tab is handled: never null, for any position (the Safari rule, 15/12).
+for (let count = 1; count <= 5; count++) for (let cur = -1; cur <= count; cur++) for (const sh of [false, true]) assert.notEqual(modalKeyAction("Tab", sh, count, cur), null, `Tab (shift ${sh}) at ${cur} of ${count} is ours`);
 assert.deepEqual(modalKeyAction("Tab", false, 1, 0), { kind: "focus", index: 0 }, "one control: Tab stays on it");
 assert.deepEqual(modalKeyAction("Tab", true, 1, 0), { kind: "focus", index: 0 }, "one control: Shift+Tab stays on it");
 
