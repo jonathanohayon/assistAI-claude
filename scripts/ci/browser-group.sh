@@ -63,7 +63,7 @@ for s in $suites; do
   total=$((total + 1))
   out="${RUNNER_TEMP:-/tmp}/browser-$s.out"
   t0=$SECONDS
-  timeout -k 10 "$LIMIT" node scripts/run-browser-suites.mjs --only "$s" --skip-build --port 3988 --pg-port 45995 2>&1 | tee "$out"
+  timeout -k 10 "$LIMIT" node scripts/run-browser-suites.mjs --only "$s" --skip-build --port 3988 --pg-port 21995 2>&1 | tee "$out"
   rc="${PIPESTATUS[0]}"
   if [ "$rc" -eq 0 ] && grep -qE "^Browser suites: 0 failed" "$out" && grep -qE "^  passed +$s " "$out"; then
     passed=$((passed + 1)); echo "SUITE passed $s ($((SECONDS - t0))s)"

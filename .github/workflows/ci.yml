@@ -124,12 +124,18 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5]
     env:
       TZ: Asia/Jerusalem
+      # The suites' throwaway Postgres ports come from scripts/lib/pg-free-port.sh's
+      # DEFAULT range (23000-23299), below the runner's ephemeral range (printed
+      # below): no override here, so CI runs the default every machine uses.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/ci-setup
+      - name: Port ranges (the runner's ephemeral range vs the suites' range)
+        run: |
+          bash scripts/ci/run-logged.sh port-range bash -c 'echo "ephemeral ip_local_port_range: $(tr -s "[:space:]" " " < /proc/sys/net/ipv4/ip_local_port_range)"; echo "override PG_FREE_PORT_MIN/MAX: ${PG_FREE_PORT_MIN:-none}/${PG_FREE_PORT_MAX:-none}"; grep -m1 "local min=" scripts/lib/pg-free-port.sh'
       - name: Postgres server binaries on PATH (each suite starts its own throwaway server)
         run: |
           bin="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)"
