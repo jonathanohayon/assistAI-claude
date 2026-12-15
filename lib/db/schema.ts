@@ -425,6 +425,9 @@ export const calls = pgTable("calls", {
     .default(sql`now()`),
 }, (t) => [
   check("calls_product_check", sql`${t.product} IN ('reception', 'sales', 'connect')`),
+  // Per-tenant reads (migration 0078): every account's calls list / count
+  // filters on user_id; the FK alone creates no index in Postgres.
+  index("calls_user_id_idx").on(t.userId),
 ]);
 
 // Usage warnings (P2): one row per account × entry × threshold × period,
