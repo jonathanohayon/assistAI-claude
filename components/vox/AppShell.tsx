@@ -8,13 +8,15 @@
 //     the mark, ONE <nav> landmark (aria-label) with the destinations
 //     (aria-current="page" on the current one: an ultramarine bar + bold, never
 //     colour alone), the account's agents under « Mes agents » (a dot whose
-//     SHAPE differs per state + the state's word for screen readers; capped at
-//     VOX_RAIL_AGENTS_MAX + « Tous les agents »), « Nouvel agent » (a quiet
-//     link), « Documentation » apart at the rail's bottom, then the account
-//     block. Collapsible to icons (remembered per viewer in localStorage; a
-//     failed read = expanded): every icon link keeps its label in the
-//     accessibility tree and a title tooltip; the current bar stays; the agents
-//     sub-list has NO collapsed form (it is not rendered);
+//     SHAPE differs per state + the state's word for screen readers; ALL of
+//     them, in a sub-list of bounded height that scrolls inside itself, so
+//     « Appels » stays in sight whatever the count), « Nouvel agent » (a quiet
+//     link, outside the scrolling part), « Documentation » apart at the rail's
+//     bottom, then the account block. Collapsible to icons (remembered per
+//     viewer in localStorage; a failed read = expanded): every icon control
+//     keeps its label in the accessibility tree, and that label is its tooltip
+//     (shown on hover AND on keyboard focus, vox.css); the current bar stays;
+//     the agents sub-list has NO collapsed form (it is not rendered);
 //   - narrow: a top bar (mark + « Menu ») opening the SAME body in a native
 //     <dialog> (showModal() + lib/use-modal-dialog.ts);
 //   - the content area is THE <main id={VOX_MAIN_ID}>: the root layout's skip
@@ -54,7 +56,6 @@ export type VoxShellLabels = {
   /** Before each agent's state word, for screen readers (« état : »). */
   statePrefix: string;
   newAgent: string;
-  allAgents: string;
   /** The account block's group name. */
   account: string;
   signOut: string;
@@ -71,7 +72,6 @@ export type VoxAppShellProps = {
   docs: { href: string; label: string };
   agents: readonly VoxShellAgent[];
   newAgentHref: string;
-  allAgentsHref: string;
   account: VoxShellAccountView;
   /** The sign-out form's action (the header's server action). */
   signOutAction?: () => Promise<void>;
@@ -79,20 +79,21 @@ export type VoxAppShellProps = {
 };
 
 /**
- * (c) The agents shown under « Mes agents »: at most this many rows, then
- * « Tous les agents ». With the mark (68 px), « Mes agents », these rows,
- * « Nouvel agent » and « Tous les agents » at 44 px each, « Appels » starts
- * at 68 + 44 × (1 + 4 + 2) + 12 = 388 px: in sight at 720 px tall.
+ * (c) The agents sub-list's bounded height, in rows (vox.css .vx-app__sub:
+ * max-block-size = this many 44 px rows + its padding): a half row shows that
+ * the list scrolls. With the mark (68 px), « Mes agents » (44), this box,
+ * « Nouvel agent » (44) and 16 px of margins, « Appels » ends at
+ * 68 + 44 + (4.5 × 44 + 16) + 44 + 16 + 44 = 430 px: in sight at 720 px tall.
  */
-export const VOX_RAIL_AGENTS_MAX = 4;
+export const VOX_RAIL_AGENTS_ROWS = 4.5;
 
-/** The rows shown: the first `max`, the open agent always among them (it takes the last row when beyond). */
-export function voxRailAgentsShown<A extends { id: string }>(agents: readonly A[], currentId: string | null, max: number = VOX_RAIL_AGENTS_MAX): { shown: A[]; more: boolean } {
-  if (agents.length <= max) return { shown: [...agents], more: false };
-  const shown = agents.slice(0, max);
-  const open = currentId ? agents.find((a) => a.id === currentId) : undefined;
-  if (open && !shown.includes(open)) shown[max - 1] = open;
-  return { shown, more: true };
+/** (c) Scrolls the bounded agents list (not the page) so the open agent's row is in view; no motion. */
+export function voxRevealRow(list: HTMLElement | null) {
+  const row = list?.querySelector<HTMLElement>('[aria-current="page"]')?.closest("li");
+  if (!list || !row) return;
+  const top = row.offsetTop;
+  const bottom = top + row.offsetHeight;
+  if (top < list.scrollTop || bottom > list.scrollTop + list.clientHeight) list.scrollTop = Math.max(0, top - (list.clientHeight - row.offsetHeight) / 2);
 }
 
 /** The /compte child segments (useSelectedLayoutSegments in the /compte layout) → the destination and the open agent. */
@@ -160,9 +161,8 @@ export function VoxRailBody({
   onNavigate?: () => void;
 }) {
   const { labels } = p;
-  const { shown, more } = voxRailAgentsShown(p.agents, agentId);
-  // (b) collapsed: the label stays (visually hidden) and the title is the tooltip.
-  const tip = (label: string) => (icons ? label : undefined);
+  const listRef = useRef<HTMLUListElement>(null);
+  useEffect(() => voxRevealRow(listRef.current), [agentId, icons]);
   return (
     <>
       <nav className="vx-app__nav" aria-label={labels.nav}>
@@ -178,7 +178,6 @@ export function VoxRailBody({
                   className="vx-app__item"
                   aria-current={here ? "page" : undefined}
                   data-ancestor={ancestor ? "" : undefined}
-                  title={tip(d.label)}
                   onClick={onNavigate}
                 >
                   <Icon name={d.section} />
@@ -186,33 +185,29 @@ export function VoxRailBody({
                 </Link>
                 {/* The agents sub-list has no collapsed form: icons mode does not render it. */}
                 {d.section === "agents" && !icons ? (
-                  <ul className="vx-app__sub" aria-label={labels.agents}>
-                    {shown.map((a) => (
-                      <li key={a.id} data-agent={a.id}>
-                        <Link href={a.href} className="vx-app__agent" aria-current={a.id === agentId ? "page" : undefined} title={a.name} onClick={onNavigate}>
-                          {/* (d) the dot's SHAPE per state (vox.css); its word for screen readers right after the name. */}
-                          <span className="vx-app__dot" data-state={a.state} aria-hidden="true" />
-                          <span className="vx-app__name">{a.name}</span>
-                          <span className="vx-sr" data-agent-state={a.state}>
-                            {`, ${labels.statePrefix} ${a.stateLabel}`}
-                          </span>
-                        </Link>
-                      </li>
-                    ))}
-                    {more ? (
-                      <li data-all-agents>
-                        <Link href={p.allAgentsHref} className="vx-app__agent vx-app__agent--all" onClick={onNavigate}>
-                          <span className="vx-app__name">{labels.allAgents}</span>
-                        </Link>
-                      </li>
+                  <div className="vx-app__group">
+                    {p.agents.length > 0 ? (
+                      // (c) every agent, in a box of bounded height that scrolls inside itself (vox.css).
+                      <ul ref={listRef} className="vx-app__sub" aria-label={labels.agents} data-agents-scroll>
+                        {p.agents.map((a) => (
+                          <li key={a.id} data-agent={a.id}>
+                            <Link href={a.href} className="vx-app__agent" aria-current={a.id === agentId ? "page" : undefined} title={a.name} onClick={onNavigate}>
+                              {/* (d) the mark's SHAPE per state (vox.css); its word for screen readers right after the name. */}
+                              <span className="vx-app__dot" data-state={a.state} aria-hidden="true" />
+                              <span className="vx-app__name">{a.name}</span>
+                              <span className="vx-sr" data-agent-state={a.state}>
+                                {`, ${labels.statePrefix} ${a.stateLabel}`}
+                              </span>
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
                     ) : null}
-                    <li data-new-agent>
-                      <Link href={p.newAgentHref} className="vx-app__agent vx-app__agent--new" onClick={onNavigate}>
-                        <Icon name="plus" />
-                        <span className="vx-app__name">{labels.newAgent}</span>
-                      </Link>
-                    </li>
-                  </ul>
+                    <Link href={p.newAgentHref} className="vx-app__agent vx-app__agent--new" data-new-agent onClick={onNavigate}>
+                      <Icon name="plus" />
+                      <span className="vx-app__name">{labels.newAgent}</span>
+                    </Link>
+                  </div>
                 ) : null}
               </li>
             );
@@ -221,7 +216,7 @@ export function VoxRailBody({
         {/* Documentation: apart, at the rail's bottom, right above the account block; a link out, never current. */}
         <ul className="vx-app__list vx-app__list--end">
           <li data-docs>
-            <Link href={p.docs.href} className="vx-app__item" title={tip(p.docs.label)} onClick={onNavigate}>
+            <Link href={p.docs.href} className="vx-app__item" onClick={onNavigate}>
               <Icon name="docs" />
               <span className="vx-app__label">{p.docs.label}</span>
             </Link>
@@ -246,7 +241,7 @@ export function VoxRailBody({
           ) : null}
         </div>
         <form action={p.signOutAction} className="vx-app__out-form">
-          <button type="submit" className="vx-app__out" title={tip(labels.signOut)}>
+          <button type="submit" className="vx-app__out">
             <Icon name="signOut" />
             <span className="vx-app__label">{labels.signOut}</span>
           </button>
@@ -283,12 +278,18 @@ export function VoxAppShellView({
   // The shared keyboard + focus half: Escape, focus in (the close button) and back to « Menu », Tab trapped.
   useModalDialog(open, dialogRef, close, closeRef);
 
-  const mark = (
-    <Link className="vx-mark vx-app__mark" href={p.homeHref} aria-label={labels.home} title={icons ? labels.home : undefined}>
+  // (b) In the collapsed rail the mark shows « V » only: its name (aria-label) is also its tooltip.
+  const mark = (tip: boolean) => (
+    <Link className="vx-mark vx-app__mark" href={p.homeHref} aria-label={labels.home}>
       <span className="vx-app__mark-full">Vox Tamara</span>
       <span className="vx-app__mark-short" aria-hidden="true">
         V
       </span>
+      {tip ? (
+        <span className="vx-app__label" aria-hidden="true">
+          {labels.home}
+        </span>
+      ) : null}
     </Link>
   );
 
@@ -296,7 +297,7 @@ export function VoxAppShellView({
     <div className="vx-app" data-app-shell data-rail={icons ? "icons" : "full"}>
       {/* Narrow: the top bar and its menu button. */}
       <div className="vx-app__bar">
-        {mark}
+        {mark(false)}
         <button type="button" className="vx-app__menu" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
           <Icon name="menu" />
           <span>{labels.menu}</span>
@@ -305,10 +306,11 @@ export function VoxAppShellView({
       {/* Wide: the rail. */}
       <aside className="vx-app__rail" id={railId}>
         <div className="vx-app__head">
-          {mark}
-          <button type="button" className="vx-app__collapse" aria-controls={railId} aria-expanded={!icons} title={icons ? labels.expand : labels.collapse} onClick={onToggle}>
+          {mark(icons)}
+          {/* An icon button in both states: its label is visually hidden and is its tooltip (vox.css). */}
+          <button type="button" className="vx-app__collapse" aria-controls={railId} aria-expanded={!icons} onClick={onToggle}>
             <Icon name={icons ? "expand" : "collapse"} />
-            <span className="vx-sr">{icons ? labels.expand : labels.collapse}</span>
+            <span className="vx-app__label">{icons ? labels.expand : labels.collapse}</span>
           </button>
         </div>
         <VoxRailBody p={p} section={section} agentId={agentId} icons={icons} />
@@ -318,7 +320,7 @@ export function VoxAppShellView({
           <h2 id={drawerTitle} className="vx-sr">
             {labels.menuTitle}
           </h2>
-          {mark}
+          {mark(false)}
           <button ref={closeRef} type="button" className="vx-close" aria-label={labels.close} onClick={close}>
             <Icon name="close" />
           </button>

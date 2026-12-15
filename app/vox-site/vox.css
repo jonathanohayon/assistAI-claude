@@ -5481,24 +5481,36 @@
     color: var(--vx-on-surface);
     font-weight: var(--vx-weight-bold);
   }
-  .vx-app .vx-app__sub {
+  /* « Mes agents »' group: the agents' box, then « Nouvel agent », under a hairline */
+  .vx-app__group {
     display: grid;
-    gap: 0;
     margin-block: var(--vx-space-1) var(--vx-space-2);
     margin-inline-start: var(--vx-space-6);
-    padding-inline-start: var(--vx-space-3);
     border-inline-start: var(--vx-border-hair);
+  }
+  /* (c) the agents scroll INSIDE this box of bounded height (4.5 rows: the half row says « more »),
+     never the rail's main items: « Appels » stays in sight. Its padding keeps the focus ring and the
+     current bar inside the clipped box. */
+  .vx-app .vx-app__sub {
+    position: relative;
+    display: grid;
+    gap: 0;
+    max-block-size: min(calc(var(--vx-hit) * 4.5 + var(--vx-space-4)), 36vh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-block: var(--vx-space-2);
+    padding-inline: var(--vx-space-3) var(--vx-space-2);
   }
   .vx-app .vx-app__agent {
     font-size: var(--vx-text-body-sm);
     gap: var(--vx-space-2);
   }
   .vx-app__agent[aria-current="page"]::before {
-    inset-inline-start: calc(-1 * var(--vx-space-3) - var(--vx-border-hair-w));
+    inset-inline-start: calc(-1 * var(--vx-space-3));
   }
-  /* « Nouvel agent », « Tous les agents »: quiet ultramarine links (yellow is the page's primary action only) */
-  .vx-app .vx-app__agent--new,
-  .vx-app .vx-app__agent--all {
+  /* « Nouvel agent »: a quiet ultramarine link (yellow is the page's primary action only) */
+  .vx-app .vx-app__agent--new {
+    margin-inline: var(--vx-space-3) var(--vx-space-2);
     color: var(--vx-accent);
     font-weight: var(--vx-weight-semibold);
   }
@@ -5578,6 +5590,7 @@
     grid-column: 1 / -1;
   }
   .vx-app__out {
+    position: relative;
     display: inline-flex;
     align-items: center;
     gap: var(--vx-space-3);
@@ -5596,6 +5609,7 @@
     color: var(--vx-on-surface);
   }
   .vx-app__collapse {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -5626,6 +5640,7 @@
     .vx-app__rail {
       position: sticky;
       inset-block-start: 0;
+      z-index: 20;
       display: flex;
       flex-direction: column;
       height: 100vh;
@@ -5638,7 +5653,7 @@
       padding-block: var(--vx-space-10) var(--vx-space-13);
     }
     /* (b) collapsed to icons: labels stay in the accessibility tree (visually hidden), each
-       link's title is its tooltip, and the current bar (::before) stays as it is */
+       control's label is its tooltip (below), and the current bar (::before) stays as it is */
     .vx-app[data-rail="icons"] .vx-app__head {
       flex-direction: column;
       padding-inline: var(--vx-space-3);
@@ -5655,13 +5670,50 @@
       padding-inline: 0;
     }
     .vx-app[data-rail="icons"] .vx-app__label,
-    .vx-app[data-rail="icons"] .vx-app__who {
+    .vx-app[data-rail="icons"] .vx-app__who,
+    .vx-app__collapse .vx-app__label {
       position: absolute;
       width: 1px;
       height: 1px;
       overflow: hidden;
       clip-path: inset(50%);
       white-space: nowrap;
+      pointer-events: none;
+    }
+    .vx-app__mark {
+      position: relative;
+    }
+    /* collapsed, nothing scrolls in the rail (no agents sub-list): the tooltips may overflow it */
+    .vx-app[data-rail="icons"] .vx-app__rail {
+      overflow: visible;
+    }
+    /* (b) the tooltip: a collapsed control's OWN label, shown beside it on hover AND on keyboard
+       focus (a title would show on hover only); it appears at once (no motion) */
+    .vx-app[data-rail="icons"] :is(.vx-app__item, .vx-app__out, .vx-app__mark, .vx-app__collapse):is(:hover, :focus-visible) .vx-app__label,
+    .vx-app__collapse:is(:hover, :focus-visible) .vx-app__label {
+      z-index: 1;
+      inset-block-start: 50%;
+      inset-inline-start: calc(100% + var(--vx-space-2));
+      width: max-content;
+      max-width: 16rem;
+      height: auto;
+      padding: var(--vx-space-1) var(--vx-space-2);
+      overflow: visible;
+      clip-path: none;
+      transform: translateY(-50%);
+      border-radius: var(--vx-radius-field);
+      background: var(--vx-inverse);
+      color: var(--vx-on-inverse);
+      box-shadow: var(--vx-shadow-rest);
+      font-size: var(--vx-text-label);
+      font-weight: var(--vx-weight-semibold);
+      white-space: nowrap;
+    }
+    /* expanded, the collapse button's tooltip sits under it, inside the rail */
+    .vx-app[data-rail="full"] .vx-app__collapse:is(:hover, :focus-visible) .vx-app__label {
+      inset-block-start: calc(100% + var(--vx-space-1));
+      inset-inline: auto 0;
+      transform: none;
     }
     .vx-app[data-rail="icons"] .vx-app__account {
       grid-template-columns: minmax(0, 1fr);

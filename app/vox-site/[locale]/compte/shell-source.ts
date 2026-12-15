@@ -114,7 +114,6 @@ export function voxShellProps(
       agents: t("account.agents.listLabel"),
       statePrefix: t("account.shell.statePrefix"),
       newAgent: t("account.shell.newAgent"),
-      allAgents: t("account.shell.allAgents"),
       account: t("account.rail"),
       signOut: t("shell.nav.signOut"),
     },
@@ -123,7 +122,6 @@ export function voxShellProps(
     docs: { href: voxHref(locale, "help"), label: t("account.nav.docs") },
     agents,
     newAgentHref: voxHref(locale, "newAgent"),
-    allAgentsHref: voxHref(locale, "agents"),
     account,
   };
 }

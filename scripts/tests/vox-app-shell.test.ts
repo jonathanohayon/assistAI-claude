@@ -12,18 +12,19 @@
 //      segment → place / chrome maps;
 //   3. VP fixes: (a) the plan line is short and wraps (never clipped), the
 //      e-mail ellipsizes with its full value in a title; (b) collapsed, every
-//      icon link keeps its label + a title tooltip, the current bar stays, the
-//      agents sub-list is not rendered; (c) 5 agents with long names: at most
-//      VOX_RAIL_AGENTS_MAX rows + « Tous les agents », names on one line,
-//      « Appels » within 720 px; (d) each dot: a distinct non-colour shape per
-//      state + its word for screen readers;
+//      icon control keeps its label, which is its tooltip (shown on hover AND
+//      keyboard focus), the current bar stays, the agents sub-list is not
+//      rendered; (c) 5 agents with long names: ALL rendered in a sub-list of
+//      bounded height that scrolls inside itself (the rail's main items
+//      never scroll), names on one line, « Appels » within 720 px; (d) each
+//      mark: a distinct non-colour shape per state + its word for screen readers;
 //      PM: (1) inside the shell, no « Votre compte » PageHead label (one title);
 //      (3) the plan line names what limits the account (days, minutes used
 //      up, over), one case each; (4) layout + page in ONE React server render
 //      → ONE connectors-page read (cache(); a child under react-server);
 //   4. mutants: two aria-current, an unlabelled nav, a second nav, no skip
-//      target, a clipping plan line, a lost tooltip, a shape shared by two
-//      states → RED.
+//      target, a clipping plan line, a lost tooltip (markup or CSS), an
+//      unbounded agents sub-list, a shape shared by two states → RED.
 // Mock data only (example.test names, +33 1 00 00 00 0x), no DB, no network.
 // Run with:  npx tsx scripts/tests/vox-app-shell.test.ts
 import "./lib/site-render-harness";
@@ -45,7 +46,7 @@ import { loadVoxShellAgents, loadVoxShellPlan, voxShellAgents, voxShellPlanLine,
 import VoxRootLayout from "../../app/vox-site/[locale]/layout";
 import { AccountNav } from "../../components/vox/AccountNav";
 import { VOX_APP_SHELL, voxAccountHeadLabel } from "../../components/vox/app-shell-switch";
-import { VOX_RAIL_AGENTS_MAX, VOX_RAIL_STATES, VoxAppShell, VoxAppShellView, voxRailAgentsShown, voxShellCurrentOf, type VoxAppShellProps } from "../../components/vox/AppShell";
+import { VOX_RAIL_AGENTS_ROWS, VOX_RAIL_STATES, VoxAppShell, VoxAppShellView, voxShellCurrentOf, type VoxAppShellProps } from "../../components/vox/AppShell";
 import { PublicChrome, VoxBodyChrome, voxChromeOf } from "../../components/vox/BodyChrome";
 import { voxBodyFrame } from "../../components/vox/body-frame";
 import { voxMessages, voxT } from "../../components/vox/i18n";
@@ -134,14 +135,36 @@ function shellProblems(html: string, expectCurrent: boolean): string[] {
   return p;
 }
 
-/** (b) Collapsed: every link / button of the rail has a non-empty accessible label AND a title. */
+/** (b) Collapsed: every link / button of the rail has a non-empty accessible name AND a tooltip (its .vx-app__label, shown by vox.css). */
 function collapsedProblems(railHtml: string): string[] {
   const p: string[] = [];
   for (const m of railHtml.matchAll(/<(a|button)\b([^>]*)>([\s\S]*?)<\/\1>/g)) {
     const [, tag, attrs, inner] = m;
     const label = /aria-label="[^"]+"/.test(attrs) || /class="vx-(app__label|sr)">[^<]+</.test(inner);
     if (!label) p.push(`${tag} without an accessible name: ${attrs}`);
-    if (!/title="[^"]+"/.test(attrs)) p.push(`${tag} without a tooltip (title): ${attrs}`);
+    if (!/class="vx-app__label"[^>]*>[^<]+</.test(inner)) p.push(`${tag} without a tooltip (its .vx-app__label): ${attrs}`);
+  }
+  return p;
+}
+/** (b) The CSS that turns a collapsed control's label into its tooltip, on hover AND on keyboard focus. */
+function tooltipCssProblems(section: string): string[] {
+  const p: string[] = [];
+  const rule = [...section.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find((m) => /\[data-rail="icons"\] :is\([^)]*\.vx-app__item[^)]*\.vx-app__out[^)]*\.vx-app__mark[^)]*\):is\(:hover, :focus-visible\) \.vx-app__label/.test(m[1]));
+  if (!rule) return ["no collapsed tooltip rule (hover + focus-visible → the label)"];
+  if (!/clip-path:\s*none/.test(rule[2]) || !/width:\s*max-content/.test(rule[2])) p.push("the tooltip rule does not show the label");
+  if (!/background:\s*var\(--vx-inverse\)/.test(rule[2])) p.push("the tooltip has no ground");
+  return p;
+}
+/** (c) The agents sub-list scrolls inside a bounded box; the rail's main items never do. */
+function boundedScrollProblems(section: string): string[] {
+  const p: string[] = [];
+  const sub = decls(section, ".vx-app .vx-app__sub");
+  if (!/overflow-y:\s*auto/.test(sub)) p.push("the agents sub-list does not scroll inside itself");
+  const max = /max-block-size:\s*min\(calc\(var\(--vx-hit\) \* ([\d.]+) \+ var\(--vx-space-4\)\), (\d+)vh\)/.exec(sub);
+  if (!max) p.push("the agents sub-list has no bounded height");
+  else if (Number(max[1]) !== VOX_RAIL_AGENTS_ROWS) p.push(`the bound (${max[1]} rows) is not VOX_RAIL_AGENTS_ROWS (${VOX_RAIL_AGENTS_ROWS})`);
+  for (const sel of [".vx-app__nav", ".vx-app__list", ".vx-app .vx-app__list--end", ".vx-app__group"]) {
+    if (/overflow|max-(block-size|height)/.test(decls(section, sel))) p.push(`${sel} scrolls or is bounded (only the agents sub-list may)`);
   }
   return p;
 }
@@ -225,8 +248,8 @@ async function main() {
     assert.match(open, /data-section="agents"><a class="vx-app__item" data-ancestor=""/, `${l}: « Mes agents » is its ancestor`);
     const html = shellHtml(l, p, { section: "calls", agentId: null, icons: false });
     assert.match(html, /<nav class="vx-app__nav" aria-label="[^"]+">/, `${l}: the rail's nav is labelled`);
-    assert.match(html, /data-section="agents">.*?<ul class="vx-app__sub" aria-label="[^"]+">/, `${l}: the agents sit under « Mes agents »`);
-    assert.match(html, new RegExp(`data-new-agent="true"><a class="vx-app__agent vx-app__agent--new" href="/${l}/compte/agents/nouveau">`), `${l}: « Nouvel agent », a quiet link`);
+    assert.match(html, /data-section="agents">.*?<div class="vx-app__group"><ul class="vx-app__sub" aria-label="[^"]+" data-agents-scroll="true">/, `${l}: the agents sit under « Mes agents »`);
+    assert.match(html, new RegExp(`</ul><a class="vx-app__agent vx-app__agent--new" data-new-agent="true" href="/${l}/compte/agents/nouveau">`), `${l}: « Nouvel agent », a quiet link after the agents' box`);
     // Documentation apart, at the bottom: its own list after the destinations' list, before the account block.
     assert.match(html, /<\/ul><ul class="vx-app__list vx-app__list--end"><li data-docs="true"><a class="vx-app__item" href="\/[a-z]+\/aide">/, `${l}: Documentation apart, never current`);
     assert.ok(html.indexOf("vx-app__list--end") < html.indexOf('class="vx-app__account"'), `${l}: Documentation above the account block`);
@@ -335,6 +358,7 @@ async function main() {
       const html = shellHtml(l, p, { ...place, icons: true });
       const rail = html.slice(html.indexOf('<aside class="vx-app__rail"'), html.indexOf("</aside>"));
       assert.deepEqual(collapsedProblems(rail), [], `${l}: every icon has a name + a tooltip`);
+      assert.match(rail, new RegExp(`<a class="vx-mark vx-app__mark" aria-label="${esc(voxT(l)("shell.homeLabel"))}" href="/${l}"><span class="vx-app__mark-full">`), `${l}: the mark is named`);
       assert.equal(count(rail, /aria-current="page"/g), 1, `${l}: the current marker stays (on the destination itself)`);
       assert.match(rail, new RegExp(`data-section="${place.section}"><a class="vx-app__item" aria-current="page"`));
       assert.doesNotMatch(rail, /vx-app__sub|data-agent=/, `${l}: the agents sub-list has no collapsed form`);
@@ -344,28 +368,33 @@ async function main() {
   const iconsCss = noComments(RAW_SECTION.slice(RAW_SECTION.indexOf("(b) collapsed")).replace(/^[^*]*\*\//, ""));
   assert.doesNotMatch(iconsCss, /\[data-rail="icons"\][^{]*(::before|aria-current)/, "no collapsed rule touches the current bar");
   assert.match(decls(SECTION, '.vx-app__item[aria-current="page"]::before'), /background:\s*var\(--vx-accent\)/, "the bar is a rule of its own");
+  assert.deepEqual(tooltipCssProblems(SECTION), [], "the label is the tooltip on hover AND keyboard focus");
+  const collapsedRail = (() => {
+    const html = shellHtml("fr", props("fr"), { section: "calls", agentId: null, icons: true });
+    return html.slice(html.indexOf("<aside"), html.indexOf("</aside>"));
+  })();
+  assert.doesNotMatch(collapsedRail, /<(a|button)\b[^>]*\btitle="/, "no native title on a collapsed control (it would double the tooltip, and shows on hover only)");
   ok("(b) collapsed: names + tooltips, the current bar stays, no agents sub-list");
 
   // ── 3c. Five agents with long names at 1280 × 720 ──────────────────────────
   for (const l of VOX_LOCALES) {
     const fiveProps = props(l, FIVE_LONG());
     const five = fiveProps.agents;
-    const html = shellHtml(l, fiveProps, { section: "agents", agentId: null, icons: false });
+    const html = shellHtml(l, fiveProps, { section: "agents", agentId: five[4].id, icons: false });
     const rail = html.slice(html.indexOf('<aside class="vx-app__rail"'), html.indexOf("</aside>"));
-    assert.equal(count(rail, /data-agent="/g), VOX_RAIL_AGENTS_MAX, `${l}: capped at ${VOX_RAIL_AGENTS_MAX} rows`);
-    assert.match(rail, new RegExp(`data-all-agents="true"><a class="vx-app__agent vx-app__agent--all" href="/${l}/compte/agents">`), `${l}: « Tous les agents »`);
-    for (const a of five.slice(0, VOX_RAIL_AGENTS_MAX)) assert.ok(rail.includes(`title="${esc(a.name)}"`), `${l}: the full name in a title`);
-    // The open agent beyond the cap still shows (on the last row).
-    const fifth = shellHtml(l, fiveProps, { section: "agents", agentId: five[4].id, icons: false });
-    assert.match(fifth, new RegExp(`data-agent="${five[4].id}"><a class="vx-app__agent" aria-current="page"`));
-    assert.equal(count(fifth.slice(fifth.indexOf("<aside"), fifth.indexOf("</aside>")), /data-agent="/g), VOX_RAIL_AGENTS_MAX);
-    // « Appels » in sight: the rows above it at 44 px (a name never wraps) + the mark's 68 px + 12 px of margins.
-    const rowsAbove = 1 + VOX_RAIL_AGENTS_MAX + 2; // Mes agents, the agents, Tous les agents, Nouvel agent
-    assert.ok(68 + 44 * rowsAbove + 12 + 44 <= 720, `${l}: « Appels » ends within 720 px`);
+    const sub = rail.slice(rail.indexOf('<ul class="vx-app__sub"'), rail.indexOf("</ul>", rail.indexOf('<ul class="vx-app__sub"')));
+    assert.match(sub, /^<ul class="vx-app__sub" aria-label="[^"]+" data-agents-scroll="true">/, `${l}: the agents' own scroll box`);
+    assert.equal(count(sub, /data-agent="/g), 5, `${l}: all five agents, no cap`);
+    for (const a of five) assert.ok(sub.includes(`title="${esc(a.name)}"`), `${l}: the full name in a title`);
+    assert.match(sub, new RegExp(`data-agent="${five[4].id}"><a class="vx-app__agent" aria-current="page"`), `${l}: the open (fifth) agent marked`);
+    assert.doesNotMatch(rail, /data-all-agents|vx-app__agent--all/, `${l}: no « Tous les agents » row any more`);
   }
-  assert.deepEqual(voxRailAgentsShown([{ id: "a" }, { id: "b" }], null), { shown: [{ id: "a" }, { id: "b" }], more: false });
+  assert.deepEqual(boundedScrollProblems(SECTION), [], "(c) the sub-list scrolls inside a bounded box, the main items do not");
+  // « Appels » in sight: the mark's 68 px, « Mes agents », the bounded box (+ its 16 px padding), « Nouvel agent », margins.
+  const box = VOX_RAIL_AGENTS_ROWS * 44 + 16;
+  assert.ok(68 + 44 + 4 + box + 44 + 8 + 4 + 44 <= 720, "« Appels » ends within 720 px, whatever the agent count");
   assert.ok(clips(decls(SECTION, ".vx-app__name")) && /white-space:\s*nowrap/.test(decls(SECTION, ".vx-app__name")), "a name never wraps (one 44 px row)");
-  ok(`(c) 5 long agents: ${VOX_RAIL_AGENTS_MAX} rows + « Tous les agents », one line each, « Appels » in sight at 720 px`);
+  ok(`(c) 5 long agents: all in a ${VOX_RAIL_AGENTS_ROWS}-row box that scrolls inside itself, one line each, « Appels » in sight at 720 px`);
 
   // ── 3d. Dots: a shape per state + the word ─────────────────────────────────
   const shapes = VOX_RAIL_STATES.map((s) => dotShape(SECTION, s));
@@ -376,7 +405,7 @@ async function main() {
     const five = fiveProps.agents;
     assert.equal(five[4].state, "check", "an unknown server state → « À vérifier »");
     const html = shellHtml(l, fiveProps, { section: "calls", agentId: null, icons: false });
-    for (const a of five.slice(0, VOX_RAIL_AGENTS_MAX)) {
+    for (const a of five) {
       assert.ok(
         html.includes(`<span class="vx-app__dot" data-state="${a.state}" aria-hidden="true"></span><span class="vx-app__name">${esc(a.name)}</span><span class="vx-sr" data-agent-state="${a.state}">, ${esc(t.account.shell.statePrefix)} ${esc(a.stateLabel)}</span>`),
         `${l}: ${a.state}: a hidden shape + the word for screen readers`,
@@ -441,15 +470,25 @@ async function main() {
   red("Documentation current", shellProblems(good.replace(/(data-docs="true"><a) /, '$1 aria-current="page" ').replace(/(data-section="calls"><a class="vx-app__item") aria-current="page"/, "$1"), true), /Documentation/);
   const collapsed = shellHtml("fr", base, { section: "calls", agentId: null, icons: true });
   const rail = collapsed.slice(collapsed.indexOf("<aside"), collapsed.indexOf("</aside>"));
-  red("a collapsed icon without its tooltip", collapsedProblems(rail.replace(/ title="[^"]+"/, "")), /tooltip/);
+  red("a collapsed mark without its tooltip", collapsedProblems(rail.replace(/<span class="vx-app__label" aria-hidden="true">[^<]+<\/span>/, "")), /tooltip/);
+  red("the tooltip CSS on hover only", tooltipCssProblems(SECTION.replace(":is(:hover, :focus-visible) .vx-app__label,", ":hover .vx-app__label,")), /no collapsed tooltip rule/);
+  red("an unbounded agents sub-list", boundedScrollProblems(SECTION.replace(/max-block-size: min\([^;]*;/, "")), /no bounded height/);
+  red("an agents sub-list that does not scroll", boundedScrollProblems(SECTION.replace(/(\.vx-app \.vx-app__sub \{[^}]*?)overflow-y: auto;/, "$1")), /does not scroll/);
+  red("the rail's main items scrolling instead", boundedScrollProblems(SECTION.replace(".vx-app__list {\n    display: grid;", ".vx-app__list {\n    overflow-y: auto;\n    display: grid;")), /\.vx-app__list scrolls/);
   red("a collapsed icon without its label", collapsedProblems(rail.replace(/<span class="vx-app__label">[^<]+<\/span>/, "")), /accessible name/);
   assert.ok(clips(decls(SECTION.replace(".vx-app__plan {\n    margin: 0;", ".vx-app__plan {\n    margin: 0;\n    white-space: nowrap;"), ".vx-app__plan")), "mutant red: a clipping plan line is seen");
   // unreachable drawn like online with only another colour (round, ringed, filled): colour alone → red.
   const sameShape = SECTION.replace(/(\.vx-app__dot\[data-state="unreachable"\] \{)[^}]*\}/, "$1 background: var(--vx-danger); box-shadow: var(--vx-ring-mark) var(--vx-on-signal); }");
   assert.notEqual(sameShape, SECTION);
   assert.ok(new Set(VOX_RAIL_STATES.map((s) => dotShape(sameShape, s))).size < VOX_RAIL_STATES.length, "mutant red: online and unreachable differing by colour only is seen");
-  assert.ok(voxRailAgentsShown(FIVE_LONG(), null, 10).shown.length === 5, "control: a higher cap shows all five");
   console.log("  ✓ mutants red: clipping plan line, shared dot shape");
+  // The trial line: a nowrap / ellipsis / hidden-overflow mutant each red; the real rule green.
+  for (const bad of ["white-space: nowrap;", "text-overflow: ellipsis;", "overflow: hidden;"]) {
+    const css = SECTION.replace(".vx-app__plan {\n    margin: 0;", `.vx-app__plan {\n    margin: 0;\n    ${bad}`);
+    assert.notEqual(css, SECTION);
+    assert.ok(clips(decls(css, ".vx-app__plan")), `mutant red: the trial line with ${bad}`);
+  }
+  console.log("  ✓ mutants red: trial line nowrap / ellipsis / hidden overflow");
 
   console.log("vox-app-shell: ok");
 }

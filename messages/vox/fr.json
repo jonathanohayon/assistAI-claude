@@ -862,7 +862,6 @@
         "expand": "Déplier le menu",
         "statePrefix": "état :",
         "newAgent": "Nouvel agent",
-        "allAgents": "Tous les agents",
         "trialShort": "Essai · {days, plural, one {# jour} other {# jours}}",
         "trialMinutesOut": "Essai · minutes épuisées"
       },
