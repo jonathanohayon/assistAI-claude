@@ -184,20 +184,22 @@ export function structure(html: string): string {
 const digest = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 16);
 
 /**
- * The off pages' structure digests, recorded at fe/vox-app-shell 6d632197
- * (BEFORE this change) with the mock data above. Off must stay exactly this.
+ * The off pages' structure digests: main's own render (origin/main 09d8e32b,
+ * with #732's sample address in the editor and the wizard; no shell code) with
+ * the mock data above. Off must stay exactly this. Re-record only from main's
+ * tree, never from this branch's own render.
  */
 const OFF_SNAPSHOT: Record<string, string> = {
   "fr:agents": "de39202e0f0ccb40",
-  "fr:agent": "8a0410d042d4e78b",
-  "fr:wizard": "82beb65aabb406f8",
+  "fr:agent": "366b824c9ff6b9f4",
+  "fr:wizard": "c893aa4214123c21",
   "fr:calls": "bd98b12a0214f7a4",
   "fr:call": "5ed548135ade6dfe",
   "fr:billing": "b04c6d2bf461e6fb",
   "fr:settings": "a4126a8f482b5cf1",
   "en:agents": "de39202e0f0ccb40",
-  "en:agent": "8a0410d042d4e78b",
-  "en:wizard": "82beb65aabb406f8",
+  "en:agent": "366b824c9ff6b9f4",
+  "en:wizard": "c893aa4214123c21",
   "en:calls": "bd98b12a0214f7a4",
   "en:call": "5ed548135ade6dfe",
   "en:billing": "b04c6d2bf461e6fb",
