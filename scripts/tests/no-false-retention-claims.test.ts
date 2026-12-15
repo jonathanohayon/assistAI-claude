@@ -35,16 +35,6 @@ const ALLOWED: ReadonlyArray<{ file: string; where: string; reason: string }> = 
   // pending the vox privacy PR (VP 15/12): that PR removes this entry
   { file: "content/vox-legal.ts", where: PRIVACY_TRANSCRIPT_EN, reason: "vox privacy page (en twin of the same sentence)" },
   {
-    file: "messages/vox/fr.json",
-    where: "Vox.account.voiceStyle.mic.lines.notRecorded",
-    reason: "the mic test's « not recorded » line: PR #695 (fe/mic-test-info-align) replaces it; drop this entry when #695 merges",
-  },
-  {
-    file: "messages/vox/en.json",
-    where: "Vox.account.voiceStyle.mic.lines.notRecorded",
-    reason: "the mic test's « not recorded » line: PR #695 (fe/mic-test-info-align) replaces it; drop this entry when #695 merges",
-  },
-  {
     file: "messages/fr.json",
     where: "DashboardNav.previewNote",
     reason: "the dashboard's sample-data preview: nothing the visitor clicks there is saved; not a claim about calls, voice or addresses",
