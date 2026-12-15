@@ -254,7 +254,7 @@
       "label": "Paste your agent's address",
       "placeholder": "https://agent.example.com/voice",
       "title": "Try it now, no account needed",
-      "sample": "Sample agent: a hair salon",
+      "sample": "Sample: a hair salon",
       "own": "Your agent (paste its address)",
       "start": "Test the agent",
       "status": "A written question goes to the agent; you read here whether it answers, and how fast.",
