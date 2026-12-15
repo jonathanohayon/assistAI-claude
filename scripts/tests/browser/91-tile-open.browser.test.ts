@@ -1115,8 +1115,10 @@ async function receptionVoiceCaptures(): Promise<void> {
               return block;
             });
             await step(admin.page, `#691 ${w}: a measured row and a floor row, the line explains both`, async () => {
-              const note = (await admin.page.locator("[data-prices-note]").first().innerText()).replace(/\s+/g, " ");
-              const list = (await admin.page.locator("[data-engine-price-list]").first().innerText()).replace(/\s+/g, " ");
+              // The VISIBLE line / list (the page holds more than one [data-prices-note]; a hidden one reads "").
+              const note = (await admin.page.locator("[data-prices-note]:visible").first().innerText()).replace(/\s+/g, " ");
+              const list = (await admin.page.locator("[data-engine-price-list]:visible").first().innerText()).replace(/\s+/g, " ");
+              assert.ok(note.length > 0 && list.length > 0, "sensor: the visible line and list were read");
               assert.match(list, /≈ 0,04/, `the measured row is on screen (${list})`);
               assert.match(list, /dès ≈/, `a floor row is on screen (${list})`);
               assert.match(note, /"dès ≈" = audio seul/, note);
