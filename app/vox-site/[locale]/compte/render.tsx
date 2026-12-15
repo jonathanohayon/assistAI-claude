@@ -226,6 +226,7 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
           voiceChoice={block ? null : voiceChoice}
           {...(engineRow ? { engineInVoiceStyle: true } : {})}
           tips={voxAgentTips(l, { sampleAgent: VOX_SAMPLE_AGENT_LIVE })}
+          sampleAgent={VOX_SAMPLE_AGENT_LIVE}
           voiceStyle={blockProps ? <VoiceStyleBlock {...blockProps} {...(mic ? { micTest: true } : {})} /> : undefined}
           micTest={mic ? <AgentMicTest connectorId={agent.id} mode={agent.mode} /> : undefined}
           docLinks={voxAgentDocLinks(l)}

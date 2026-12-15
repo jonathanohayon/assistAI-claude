@@ -899,6 +899,11 @@
         "resume": "Resume",
         "copyNumberLabel": "Copy the number {number}"
       },
+      "sampleAddress": {
+        "label": "Sample address:",
+        "use": "Use",
+        "placeholder": "https://…"
+      },
       "agent": {
         "back": "My agents",
         "settings": "Settings",
@@ -911,6 +916,7 @@
         "urlKept": "Saved",
         "sampleAgent": "Sample agent: a hair salon",
         "sampleAgentReplace": "Replace with your address",
+        "sampleAgentUse": "Use the sample agent",
         "secret": "Signing secret",
         "noSecret": "No secret",
         "generate": "Generate a secret",
@@ -1046,8 +1052,6 @@
           },
           "helpQuestion": "Need help creating the address?",
           "helpLink": "Get started in five minutes",
-          "sampleAgentQuestion": "No agent yet?",
-          "sampleAgentUse": "Use the sample agent",
           "sendsTitle": "What Tamara sends",
           "repliesTitle": "What your agent replies"
         },
