@@ -211,8 +211,8 @@ async function main() {
   // ── 1. The try card ─────────────────────────────────────────────────────────
   {
     const WORDS = {
-      fr: { sample: "Agent d'exemple : un salon de coiffure", own: "Votre agent (collez son adresse)", start: "Tester l'agent", title: "Essayez tout de suite, sans compte" },
-      en: { sample: "Sample agent: a hair salon", own: "Your agent (paste its address)", start: "Test the agent", title: "Try it now, no account needed" },
+      fr: { sample: "Exemple : un salon de coiffure", own: "Votre agent (collez son adresse)", start: "Tester l'agent", title: "Essayez tout de suite, sans compte" },
+      en: { sample: "Sample: a hair salon", own: "Your agent (paste its address)", start: "Test the agent", title: "Try it now, no account needed" },
     } as const;
     const view = (l: VoxLocale, sampleAgent: boolean, choice: "sample" | "own") =>
       renderPublic(l, h(AgentTesterView, { locale: l, url: "", state: null, onUrl() {}, onSubmit() {}, sampleAgent, choice, onChoice() {} }));
