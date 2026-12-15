@@ -1,9 +1,8 @@
 /**
- * Findings suite 93 RECORDS instead of failing on (WebKit, or wherever the condition holds) (VP 15/12), each with its board item and ONE expiry.
- * After the expiry the suite goes RED while an entry still exists: a recorded finding can't outlive its fix
- * window silently. Fixing a finding = deleting its entry here (the suite then asserts it on WebKit again).
+ * Findings suite 93 RECORDS instead of failing on (WebKit, or wherever the condition holds), each with its
+ * board item. NO expiry (Jonathan 15/12: « no need to test on safari »; Safari / WebKit is not a release gate,
+ * so a date that turns the suite red for declined work was removed). Fixing a finding = deleting its entry here.
  */
-export const KNOWN_FINDINGS_EXPIRE = "2027-01-15";
 
 export type KnownFindingId = "V5" | "V6";
 
@@ -21,11 +20,7 @@ export const KNOWN_FINDINGS: Record<KnownFindingId, { what: string; board: strin
 /** On WebKit, the Escape rounds that must set up (and pass) before V5's setup failure may end them. */
 export const WEBKIT_ESCAPE_ROUNDS_FLOOR = 16;
 
-/** The finding's log line; THROWS once the expiry has passed (the suite goes RED). `now` is injectable for the unit. */
-export function knownFinding(id: KnownFindingId, detail: string, now: Date = new Date()): string {
-  const expires = new Date(`${KNOWN_FINDINGS_EXPIRE}T00:00:00Z`);
-  if (now.getTime() >= expires.getTime()) {
-    throw new Error(`KNOWN FINDING ${id} expired on ${KNOWN_FINDINGS_EXPIRE}: fix it (${KNOWN_FINDINGS[id].board}) and delete its entry, or ask VP for a new date`);
-  }
-  return `KNOWN FINDING ${id} (recorded until ${KNOWN_FINDINGS_EXPIRE}; ${KNOWN_FINDINGS[id].board}): ${KNOWN_FINDINGS[id].what}. ${detail}`;
+/** The finding's log line: the finding, its board item, what it is and the run's detail. Never throws. */
+export function knownFinding(id: KnownFindingId, detail: string): string {
+  return `KNOWN FINDING ${id} (recorded; ${KNOWN_FINDINGS[id].board}): ${KNOWN_FINDINGS[id].what}. ${detail}`;
 }

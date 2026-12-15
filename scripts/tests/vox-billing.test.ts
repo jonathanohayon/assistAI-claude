@@ -169,7 +169,9 @@ const wrap = (locale: VoxLocale, node: ReactNode) =>
   renderToStaticMarkup(
     h(AppRouterContext.Provider, { value: ROUTER }, h(VoxIntlProvider, { locale, messages: voxMessages(locale) }, h(ToastProvider, null, node))),
   );
-const page = async (locale: VoxLocale, d: VoxBillingDeps) => wrap(locale, await renderBillingPage(locale, d));
+// The page with the account TABS (the shell OFF): this test checks the page and its tab bar; the shell-ON page
+// (no tabs, the rail marks the current item) is covered by vox-app-shell-pages / suite 95.
+const page = async (locale: VoxLocale, d: VoxBillingDeps) => wrap(locale, await renderBillingPage(locale, d, false));
 
 async function thrown(fn: () => Promise<unknown>): Promise<string> {
   try {
@@ -411,7 +413,7 @@ async function main() {
 
     // ── 9. The account tabs ──────────────────────────────────────────────────
     assert.match(paid, current(voxHref(l, "billing")), `${l}: Facturation is the current tab`);
-    const agents = wrap(l, await renderAgentsPage(l, deps()));
+    const agents = wrap(l, await renderAgentsPage(l, deps(), false)); // the tab bar (shell OFF)
     assert.match(agents, current(voxHref(l, "agents")), `${l}: Mes agents is the current tab on the list`);
     assert.ok(agents.includes(`href="${voxHref(l, "billing")}"`), `${l}: the list links to Facturation`);
   }
