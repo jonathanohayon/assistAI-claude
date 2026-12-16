@@ -10,7 +10,7 @@
 //                                       generate loop (generateAllSamples + POST /api/admin/voice-samples/generate).
 // Each `adminField` edit → the SAME patch VoiceAdminFields handed onPatch (so mergeClientVoice gives the same voice
 // and the form the same PUT body); the « generate » `adminAction` → the SAME request loop, states and sentences.
-// Reached ONLY through the dynamic import() inside ReceptionVoiceModule's loader: its supplier words travel in that
+// Reached ONLY through the dynamic import() inside the loader of ReceptionVoiceModule: its supplier words travel in that
 // chunk alone, never in the module or in components/voice-module-adapters/reception.ts.
 // Differences forced by the closed union (no link, no markup): the « Finance » word and GPT-Live's pointer are
 // plain text (no link), the missing-key variable is plain text (no <code>); the price list is one note per row.
