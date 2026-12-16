@@ -371,10 +371,13 @@ console.log("ok: voice follows the engine through the equivalence table");
 // ── 4. Source guards ───────────────────────────────────────────────────────
 {
   const inbound = code("lib/agent/session-config/inbound.ts");
+  // The served voice + engine: ONE resolver shared with the prompt preview (lib/agent/inbound-served-engine.ts).
+  const shared = code("lib/agent/inbound-served-engine.ts");
   // B2: a connector's own voice on its number (on the account's engine), else the account's (today's call, unchanged).
   // M4: a vox microphone test's voice (voiceTest marker only) takes the same slot; without it, the saved voice.
   assert.match(inbound, /const savedConnectorVoice = route\.kind === "connector" \? route\.serving\.voice : null;/);
-  assert.match(inbound, /const connectorVoice = testVoice \? testVoice\.v1 : savedConnectorVoice;\s+const todayVoice = inboundTodayVoice\(voiceRow, connectorVoice\);/);
+  assert.match(inbound, /const connectorVoice = testVoice \? testVoice\.v1 : savedConnectorVoice;\s+const \{ voice: voiceConfig, languages: engineLanguageTable \} = await inboundServedVoice\(\{\s+userId: tenant\.user\.id,\s+config: tenant\.config,\s+voiceRow,\s+connectorVoice,\s+agentVoiceV2,/);
+  assert.match(shared, /const todayVoice = inboundTodayVoice\(i\.voiceRow, i\.connectorVoice\);/);
   // #765: voiceRow = a reception draft test's row, else tenant.config (today's row).
   assert.match(inbound, /const voiceRow = receptionDraftRow \?\? tenant\.config;/);
   // The steps (lib/voice/inbound-call-voice.ts, shared with the voice picker): today's expressions, moved.
@@ -388,13 +391,15 @@ console.log("ok: voice follows the engine through the equivalence table");
   assert.match(steps, /return decision\.apply \? voiceOnEngine\(today, decision\) : today;/);
   // M3 decision 5 (VOX_ENGINE_CHOICE on only): the agent's explicit engine beats the override, through
     // ONE function shared with the picker's composition (lib/voice/agent-choice-precedence.ts).
-    assert.match(inbound, /const decidedVoice = inboundDecidedVoice\(todayVoice, agentChoiceDecision\(engineDecision, connectorVoice, tenant\.user\.id\)\);/);
+    assert.match(shared, /const decidedVoice = inboundDecidedVoice\(todayVoice, agentChoiceDecision\(engineDecision, i\.connectorVoice, i\.userId\)\);/);
     assert.match(code("lib/voice/inbound-call-voice.ts"), /agentChoiceDecision\(input\.decision, input\.connectorVoice, input\.config\.userId\)/);
-  assert.match(inbound, /decideInboundEngine\(tenant\.user\.id, tenant\.config, fx\.alertAdmins, fx\.engineDeps\)/, "inbound alerts through fx (dry run silent)");
-  assert.match(inbound, /\{ path: "inbound", alert: fx\.alertAdmins, today: inboundToday\(tenant\.config\) \}/, "the fail-open alert goes through fx too");
+  assert.match(shared, /decideInboundEngine\(i\.userId, i\.config, i\.alert, i\.deps\)/);
+  assert.match(shared, /\{\s+path: "inbound",\s+alert: i\.alert,\s+today: inboundToday\(i\.config\),\s+\}/);
+  assert.match(inbound, /await inboundServedVoice\(\{[^}]*alert: fx\.alertAdmins,\s+deps: fx\.engineDeps,/, "inbound alerts through fx (dry run silent), the fail-open alert too");
   // Today's default model; the v2 style + language of a connector's stored voice (scripts/tests/voice-v2-reader.test.ts).
   // M4 (#581): a microphone test's edited v2 voice (voiceTest marker only) takes the stored one's place.
-  assert.match(inbound, /const engine = toEngineSettings\(voiceConfig, \{\s+defaultModel: inboundTodayModel\(tenant\.config\),\s+(?:\/\/[^\n]*\n\s+)?stored: route\.kind === "connector" && connectorVoice \? \(testVoice\?\.v2 \?\? route\.serving\.voiceV2 \?\? null\) : null,/, "today's toEngineSettings call + the connector's stored v2 voice");
+  assert.match(shared, /const engine = toEngineSettings\(voice, \{\s+defaultModel: inboundTodayModel\(i\.config\),\s+stored: i\.stored\?\.stored \?\? null,/, "today's toEngineSettings call");
+  assert.match(inbound, /inboundServedEngine\(voiceConfig, \{\s+config: tenant\.config,[\s\S]*?stored: \{\s+stored: route\.kind === "connector" && connectorVoice \? \(testVoice\?\.v2 \?\? route\.serving\.voiceV2 \?\? null\) : null,/, "+ the connector's stored v2 voice");
   for (const [f, path, uid] of [["lib/agent/session-config/campaign.ts", "campaign", "campaign.userId"], ["lib/agent/session-config/outbound-test.ts", "outbound_test", "agent.userId"]]) {
     const c = code(f);
     assert.match(c, /const decidedVoice = engineDecision\.apply \? voiceOnEngine\(todayVoice, engineDecision\) : todayVoice;/, f);
@@ -404,7 +409,7 @@ console.log("ok: voice follows the engine through the equivalence table");
     assert.doesNotMatch(c, /realtimeProvider/, `${f}: no new served field (sales payloads carry no realtimeProvider)`);
   }
   // Never served: no handler serves the override or the catalogue row.
-  for (const f of ["lib/agent/session-config/inbound.ts", "lib/agent/session-config/campaign.ts", "lib/agent/session-config/outbound-test.ts"]) {
+  for (const f of ["lib/agent/session-config/inbound.ts", "lib/agent/inbound-served-engine.ts", "lib/agent/session-config/campaign.ts", "lib/agent/session-config/outbound-test.ts"]) {
     const c = code(f);
     assert.doesNotMatch(c, /engineOverride|getCatalogueRow|getEngineOverrides|engineDecision[,\s}]*\}\)/, `${f}: the override is never served`);
     assert.doesNotMatch(c, /\.\.\.engineDecision/, `${f}: the decision is never spread into a payload`);

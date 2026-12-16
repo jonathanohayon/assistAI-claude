@@ -172,20 +172,27 @@ async function main() {
   // ── 5. Source guards ───────────────────────────────────────────────────
   {
     const inbound = code("lib/agent/session-config/inbound.ts");
-    assert.match(inbound, /const todayVoice = inboundTodayVoice\(voiceRow, connectorVoice\);/);
+    // The call path's steps run in ONE resolver shared with the prompt preview (lib/agent/inbound-served-engine.ts):
+    // inbound.ts hands it its row, voices and language source; the steps are read there.
+    const shared = code("lib/agent/inbound-served-engine.ts");
+    assert.match(inbound, /await inboundServedVoice\(\{\s+userId: tenant\.user\.id,\s+config: tenant\.config,\s+voiceRow,\s+connectorVoice,\s+agentVoiceV2,/);
+    assert.match(shared, /const todayVoice = inboundTodayVoice\(i\.voiceRow, i\.connectorVoice\);/);
     // #765: voiceRow = a reception draft test's row, else tenant.config (today's row).
     assert.match(inbound, /const voiceRow = receptionDraftRow \?\? tenant\.config;/);
     // M3 decision 5 (VOX_ENGINE_CHOICE on only): the agent's explicit engine beats the override, through
     // ONE function shared with the picker's composition (lib/voice/agent-choice-precedence.ts).
-    assert.match(inbound, /const decidedVoice = inboundDecidedVoice\(todayVoice, agentChoiceDecision\(engineDecision, connectorVoice, tenant\.user\.id\)\);/);
+    assert.match(shared, /const decidedVoice = inboundDecidedVoice\(todayVoice, agentChoiceDecision\(engineDecision, i\.connectorVoice, i\.userId\)\);/);
     assert.match(code("lib/voice/inbound-call-voice.ts"), /agentChoiceDecision\(input\.decision, input\.connectorVoice, input\.config\.userId\)/);
-    assert.match(inbound, /remap: inboundFallbackRemap\(voiceRow, connectorVoice, decidedVoice\),/);
-    assert.match(inbound, /language: inboundCallLanguage\(tenant\.config, agentVoiceV2\),\s+openaiModel: inboundOpenaiModel\(tenant\.config\),/);
+    assert.match(shared, /remap: inboundFallbackRemap\(i\.voiceRow, i\.connectorVoice, decidedVoice\),/);
+    assert.match(shared, /language: inboundCallLanguage\(i\.config, i\.agentVoiceV2\),\s+openaiModel: inboundOpenaiModel\(i\.config\),/);
     // The agent's stored v2 (its language is the call's); a microphone test's edited v2 in its place (#598).
     assert.match(inbound, /const savedAgentVoiceV2 = route\.kind === "connector" && route\.serving\.voice \? \(route\.serving\.voiceV2 \?\? null\) : null;/);
     assert.match(inbound, /const agentVoiceV2 = testVoice \? testVoice\.v2 : savedAgentVoiceV2;/);
-    assert.match(inbound, /const callLanguage = effectiveCallLanguage\(agentVoiceV2, config\.primaryLanguage\);/);
-    assert.doesNotMatch(inbound, /voiceOnEngine\(|VoiceOnFallback\(|servedConnectorVoice\(|servedInboundVoice\(/, "no inline copy of a step in the handler");
+    assert.match(inbound, /const \{ callLanguage, callSpoken \} = inboundCallLanguages\(config, agentVoiceV2\);/);
+    assert.match(shared, /const callLanguage = effectiveCallLanguage\(agentVoiceV2, config\.primaryLanguage\);/);
+    for (const [f, c] of [["inbound.ts", inbound], ["inbound-served-engine.ts", shared]]) {
+      assert.doesNotMatch(c, /voiceOnEngine\(|VoiceOnFallback\(|servedConnectorVoice\(|servedInboundVoice\(/, `${f}: no inline copy of a step`);
+    }
     const guardLoad = code("lib/engine-language-guard-load.ts");
     assert.match(guardLoad, /languageGuardedVoice\(\{ \.\.\.input, languages \}\)/, "the call's guard runs the shared pure core");
     assert.doesNotMatch(guardLoad, /languageGuard\(/, "no second copy of the decision");

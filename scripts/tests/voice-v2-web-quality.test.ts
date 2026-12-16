@@ -91,7 +91,9 @@ const ok = (c: unknown, m: string) => {
       return i > 0 && i < b;
     });
   };
-  ok(builtAfter(src("lib/agent/session-config/inbound.ts"), "inboundSessionInstructions", ["toEngineSettings(voiceConfig", "gptLiveServeDecision({"]), "inbound: built after the engine decision");
+  // Inbound: the engine settings + GPT-Live run in lib/agent/inbound-served-engine.ts (shared with the prompt preview).
+  ok(builtAfter(src("lib/agent/session-config/inbound.ts"), "inboundSessionInstructions", ["await inboundServedVoice({", "inboundServedEngine(voiceConfig"]), "inbound: built after the engine decision");
+  ok(/const engine = toEngineSettings\(voice, [\s\S]*gptLiveServeDecision\(\{[\s\S]*servedLanguageRule\(\{/.test(src("lib/agent/inbound-served-engine.ts")), "inbound: the rule after the engine settings and GPT-Live");
   for (const p of ["lib/agent/session-config/campaign.ts", "lib/agent/session-config/outbound-test.ts"]) {
     ok(builtAfter(src(p), "outboundSessionInstructions", ["toEngineSettings(voiceConfig"]), `${p}: built after the engine decision`);
   }
@@ -221,13 +223,15 @@ const ok = (c: unknown, m: string) => {
   assert.equal(inboundLanguageDirective("fr", [], rule("xai", "fr", [], true)), `LANGUE PAR DÉFAUT DU TENANT : français (code: fr).\n${languageRule({ call: "fr", supported: ["fr", "en"], lock: true, lang: "fr" })}`);
   // Every call path hands its builder the SERVED rule.
   const inbound = src("lib/agent/session-config/inbound.ts");
-  ok(/rule: servedLanguageRule\(\{[^}]*engine: servedEngine\.realtimeProvider,[^}]*table: engineLanguageTable,[^}]*lock: servedEngine\.voiceProfile\.languageLock,/.test(inbound), "inbound: the served engine (GPT-Live included), the guard's table, the served lock");
-  ok(/const servedEngine = onGptLive\(withCallLanguageHint\(engine, callLanguage\), liveDecision\);/.test(inbound) && /\.\.\.servedEngine,/.test(inbound), "inbound: the rule's engine IS the served payload's");
+  const shared = src("lib/agent/inbound-served-engine.ts");
+  ok(/const rule = servedLanguageRule\(\{[^}]*engine: servedEngine\.realtimeProvider,[^}]*table: i\.table,[^}]*lock: servedEngine\.voiceProfile\.languageLock,/.test(shared), "inbound: the served engine (GPT-Live included), the guard's table, the served lock");
+  ok(/const servedEngine = onGptLive\(withCallLanguageHint\(engine, i\.callLanguage\), liveDecision\);/.test(shared) && /return \{ servedEngine, rule \};/.test(shared), "inbound: the rule's engine IS the returned engine");
+  ok(/const \{ servedEngine, rule: callLanguageRule \} = inboundServedEngine\(voiceConfig, \{[\s\S]*?table: engineLanguageTable,/.test(inbound) && /rule: callLanguageRule,/.test(inbound) && /\.\.\.servedEngine,/.test(inbound), "inbound: the rule's engine IS the served payload's");
   for (const p of ["lib/agent/session-config/campaign.ts", "lib/agent/session-config/outbound-test.ts"]) {
     ok(/languageRule: servedLanguageRule\(\{[^}]*engine: voiceEngineOf\(voiceConfig\),[^}]*table: engineLanguageTable,/.test(src(p)), `${p}: the served rule`);
   }
   // Presence control for the source sensor: a rule built on the stored engine is not accepted.
-  assert.equal(/rule: servedLanguageRule\(\{[^}]*engine: servedEngine\.realtimeProvider,/.test("rule: servedLanguageRule({ engine: tenant.config.realtimeProvider, })"), false);
+  assert.equal(/const rule = servedLanguageRule\(\{[^}]*engine: servedEngine\.realtimeProvider,/.test("const rule = servedLanguageRule({ engine: i.config.realtimeProvider, })"), false);
   // The language-statement sensor (scripts/tests/fixtures/call-language-statements.ts) reads every rendering of the rule.
   for (const lang of ["fr", "en", "he"]) for (const call of ["fr", "en", "he"]) for (const lock of [false, true]) {
     assert.deepEqual([...new Set(languageStatements(languageRule({ call, supported: ["fr", "en", "he"], lock, lang })))], [call], `sensor: ${lang} block, ${call} call, lock ${lock}`);
