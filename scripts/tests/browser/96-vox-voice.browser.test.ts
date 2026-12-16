@@ -458,7 +458,9 @@ void runSuite(async () => {
     await context.close();
     removeSamples(planted);
     psql(
-      "update connectors set name = :'name', voice_config = case when :'vc' = :'n' then null else (:'vc')::jsonb end where id = :'id';",
+      // nullif, not CASE: Postgres folds `(:'vc')::jsonb` on the literal at plan time, so a CASE still cast the
+      // null marker and failed (« invalid input syntax for type json »).
+      "update connectors set name = :'name', voice_config = nullif(:'vc', :'n')::jsonb where id = :'id';",
       { id: agentId, name: nameBefore, vc: voiceBefore, n: NULL_MARK },
     );
     const back = psql("select name || E'\\t' || coalesce(voice_config::text, :'n') from connectors where id = :'id';", { id: agentId, n: NULL_MARK });
