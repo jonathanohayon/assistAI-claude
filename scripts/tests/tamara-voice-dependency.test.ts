@@ -118,6 +118,9 @@ const ALLOWED_IMPORTERS: Record<string, string[]> = {
   // #582 (the v2 reader): the style / language applier and the stored-voice reader, server-side.
   "lib/voice/engine.ts": ["tamara-voice/catalogue", "tamara-voice/engine"],
   "lib/voice/read.ts": ["tamara-voice", "tamara-voice/engine"],
+  // #764: reception writes the v2 voice (mergeVoiceV2 / voiceV1ToV2 / toVoiceV1), and the route writes call it.
+  "lib/voice/reception-v2-write.ts": ["tamara-voice"],
+  "lib/voice/route-writes.ts": ["tamara-voice"],
   // #584 (the style switch): type-only.
   "lib/voice/style-opened-policy.ts": ["tamara-voice/ui-core/voice-style"],
   // #583 the « Voix et style » read: the v2 reader, the engines' voice lists, ui-core.
