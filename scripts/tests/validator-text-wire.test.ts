@@ -406,11 +406,7 @@ async function main() {
   // The sheet route passes an audience (a tenant gets the neutral ids).
   assert.match(readFileSync(path.join(ROOT, "app/api/dashboard/company-sheet/route.ts"), "utf8"), /planCappedSheetWrite\([^)]*,\s*\(await sessionIsAdmin\(\)\) \? "admin" : "tenant"\)/, "company-sheet route: audience from the session");
   const contractLibCallers = walk(path.join(ROOT, "lib")).filter((f) => /\b(inboundPersonaUpdates|outboundPersonaUpdates|planSheetWrite|planCappedSheetWrite)\(/.test(readFileSync(f, "utf8"))).map(rel).sort();
-  // lib/voice-try/seed.ts: the public try's FIXED sheet, built through planSheetWrite (audience
-  // admin) at seed time. Its refusal only THROWS (no response body): the try handler maps any
-  // ensureAccount throw to the neutral 503 « unavailable ». Pinned: it never builds a response.
-  assert.doesNotMatch(readFileSync(path.join(ROOT, "lib/voice-try/seed.ts"), "utf8"), /NextResponse|Response\.json|fields:\s*\[/, "the try seed never puts a planner refusal in a response");
-  assert.deepEqual(contractLibCallers, ["lib/knowledge/store.ts", "lib/locations-cap.ts", "lib/outbound-agents/patch.ts", "lib/persona/store.ts", "lib/voice-try/seed.ts"], "a NEW lib caller of the persona / sheet planners must be added here (and probed above)");
+  assert.deepEqual(contractLibCallers, ["lib/knowledge/store.ts", "lib/locations-cap.ts", "lib/outbound-agents/patch.ts", "lib/persona/store.ts"], "a NEW lib caller of the persona / sheet planners must be added here (and probed above)");
   console.log(`ok: 4. coverage: ${VALIDATOR_ROUTES.length} routes in GATED, ${routeFiles.length} route files pinned, lib callers pinned; persona/sheet: ${CONTRACT_ROUTES.length} routes, ${contractRouteFiles.length} files`);
 
   // ── 5. Static taint: a validator result's text flowing into a response body ──
