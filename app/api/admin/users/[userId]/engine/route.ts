@@ -70,10 +70,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ userId:
   // doesn't speak the language → the fallback engine is shown, with
   // `ignored.reason: "language"` (noLanguageFallback: no engine speaks it).
   const row = (language: string, d: EngineForCall, product: Product, openaiModel: string): Row => {
-    // The model by the SERVED engine: on OpenAI the default marker is the latest offered (as the
-    // inbound call). Sales: today's values (sales is not in this change, as the call path).
+    // The model by the SERVED engine: on OpenAI the default marker / a retiring id is the latest
+    // offered (as the call, inbound and sales: rule (d), mapped before the guard decides).
     const sales = product === "sales";
-    const dModel = sales ? d.model : servedModelOn(d.engine, d.model);
+    const dModel = servedModelOn(d.engine, d.model);
     const g = languageGuard({ engine: d.engine, model: dModel, openaiModel, openaiDefaultModel: fallbackOpenaiDefault(sales ? "campaign" : "inbound"), language, languages, honoured: honouredOptions(product) });
     const engine = g.kind === "fallback" ? g.engine : d.engine;
     const model = g.kind === "fallback" ? g.model : dModel;
