@@ -129,6 +129,9 @@ console.log("ALL VOICE-CHOICE TESTS PASSED");
   assert.ok(!gm.options.some((o) => o.sampleUrl?.includes("marin")));
   const xa = tenantVoiceChoice(currentInboundVoice(null, row("xai", "marin")), "xai", lookup);
   assert.ok(xa.options.every((o) => !("sampleUrl" in o)), "no Grok recording yet → no Écouter");
-  for (const o of oa.options) for (const k of Object.keys(o)) assert.ok(["id", "gender", "recommended", "sampleUrl"].includes(k), k);
+  for (const o of oa.options) for (const k of Object.keys(o)) assert.ok(["id", "gender", "recommended", "best", "sampleUrl"].includes(k), k);
+  // Voice v2 (e): `best` (the « Recommandée » badge) only on OpenAI marin / cedar, only when true.
+  assert.deepEqual(oa.options.filter((o) => "best" in o).map((o) => [o.id, o.best]), [[catalogueIdFor("openai", "marin"), true], [catalogueIdFor("openai", "cedar"), true]].sort((x, y) => String(x[0]).localeCompare(String(y[0]))));
+  assert.ok([...gm.options, ...xa.options].every((o) => !("best" in o)), "no best on Gemini / Grok");
   console.log("ALL VOICE-CHOICE V8c TESTS PASSED");
 }

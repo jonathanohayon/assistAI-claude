@@ -410,7 +410,10 @@ async function main() {
     if (e !== "openai") assert.notEqual(voiceSlug(catalogueIdFor(e, effectiveEngineVoiceName(DEFAULT_VOICE, e))!), "liat", `${e}: mutant (the resolved engine's voice) → another slug`);
     assert.equal(server.profile?.voiceId, "marin", `${e}: the server view keeps the stored value`);
     assert.ok(!/voice-\d{3}/.test(JSON.stringify(b)), `${e}: no id of ours in the browser view (#666)`);
-    for (const entry of Object.values(b.byLanguage)) for (const v of entry!.voices) assert.deepEqual(Object.keys(v).sort(), ["gender", "label", "recommended", "slug"], `${e}: a browser voice = slug, label, gender, recommended`);
+    for (const entry of Object.values(b.byLanguage)) for (const v of entry!.voices) {
+      assert.deepEqual(Object.keys(v).filter((k) => k !== "best").sort(), ["gender", "label", "recommended", "slug"], `${e}: a browser voice = slug, label, gender, recommended (+ best)`);
+      if ("best" in v) assert.equal(v.best, true, `${e}: best only when true`);
+    }
     assert.deepEqual(b.display, server.display);
     assert.equal(b.ifMatch, server.ifMatch);
     assert.equal(leaks(b), null, `${e}: no supplier / internal word in the browser view`);
