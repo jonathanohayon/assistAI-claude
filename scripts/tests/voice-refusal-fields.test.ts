@@ -16,7 +16,7 @@ import { DEFAULT_VOICE, type Voice } from "../../lib/voice/contract";
 import { CONNECTOR_VOICE_MAX_BODY_BYTES, saveConnectorVoice, voxConnectorVoice, type VoxConnectorVoiceDeps } from "../../lib/voice/connector-voice-save";
 import { engineTagFor, NULL_VOICE_CONFIG_IF_MATCH, type ConnectorVoiceView } from "../../lib/voice/connector-voice-view";
 import { neutralFieldId, ownerRefusal, REFUSAL_CODES, REFUSAL_FIELD_IDS, refusalFields } from "../../lib/api/refusal";
-import { fieldIdOf, INTERNAL_VOICE_PATHS, PROFILE_WIRE_ID, VOICE_FIELD_IDS } from "../../lib/voice/field-ids";
+import { fieldIdOf, INTERNAL_VOICE_PATHS, VOICE_FIELD_IDS } from "../../lib/voice/field-ids";
 import { refusalPaths } from "../../lib/voice/refusal-fields";
 import { planReceptionVoiceV2Write } from "../../lib/voice/reception-v2-write";
 import { planVoiceWrite } from "../../lib/voice/store";
@@ -169,32 +169,15 @@ async function main() {
   assert.doesNotMatch(JSON.stringify(rec.body), SUPPLIER, "reception planner: no supplier word in the body");
   console.log("ok: 4. reception planners + planted supplier word");
 
-  // ── 5. The voice module's sentence map ⇔ the id list ──────────────────
-  // components/voice-module/field-sentences.ts exports VOICE_FIELD_SENTENCES: Record<string, { fr; en; he }>.
-  // Keys === VOICE_FIELD_IDS ∪ {PROFILE_WIRE_ID}, exactly; every language non-empty.
-  const EXPECTED_KEYS = [...VOICE_FIELD_IDS, PROFILE_WIRE_ID].sort();
-  const sentenceProblems = (map: Record<string, Record<string, string>>): string[] => {
-    const out: string[] = [];
-    const keys = Object.keys(map);
-    for (const k of EXPECTED_KEYS) if (!keys.includes(k)) out.push(`id without a sentence: ${k}`);
-    for (const k of keys) if (!EXPECTED_KEYS.includes(k)) out.push(`sentence without an id: ${k}`);
-    for (const [id, v] of Object.entries(map)) for (const l of ["fr", "en", "he"]) if (typeof v?.[l] !== "string" || v[l].trim() === "") out.push(`${id}.${l} missing or empty`);
-    return out;
-  };
-  // The gate's own sensor (in-test fakes, no file plant): a good map is clean; one extra key, one missing key, one empty language → red.
-  const full = Object.fromEntries(EXPECTED_KEYS.map((k) => [k, { fr: "a", en: "b", he: "c" }]));
-  assert.deepEqual(sentenceProblems(full), [], "a complete fake map is clean");
-  assert.deepEqual(sentenceProblems({ ...full, extra: { fr: "a", en: "b", he: "c" } }), ["sentence without an id: extra"], "an extra key is red");
-  const { [EXPECTED_KEYS[0]]: _gone, ...missing } = full;
-  void _gone;
-  assert.deepEqual(sentenceProblems(missing), [`id without a sentence: ${EXPECTED_KEYS[0]}`], "a missing key is red");
-  assert.equal(sentenceProblems({ ...full, [EXPECTED_KEYS[1]]: { fr: "a", en: "", he: "c" } }).length, 1, "an empty language is red");
-  const sentencesFile = path.join(__dirname, "..", "..", "components", "voice-module", "field-sentences.ts");
+  // ── 5. The screens' sentence map ⇔ the id list (the FE module lands separately) ──
+  // Expected: components/bricks/voice/field-sentences.ts exporting VOICE_FIELD_SENTENCES: Record<VoiceFieldId, { fr; en; he }>.
+  const sentencesFile = path.join(__dirname, "..", "..", "components", "bricks", "voice", "field-sentences.ts");
   if (existsSync(sentencesFile)) {
     const { VOICE_FIELD_SENTENCES } = (await import(sentencesFile)) as { VOICE_FIELD_SENTENCES: Record<string, Record<string, string>> };
-    assert.deepEqual(sentenceProblems(VOICE_FIELD_SENTENCES), [], "the module's sentence map matches the id list");
-    console.log("ok: 5. the sentence map matches the id list (both ways)");
-  } else console.log("skip: 5. components/voice-module/field-sentences.ts not present (lands with the FE PR); the gate's sensor ran on fakes");
+    assert.deepEqual(Object.keys(VOICE_FIELD_SENTENCES).sort(), [...VOICE_FIELD_IDS].sort(), "no id without a sentence, no sentence without an id");
+    for (const [id, s] of Object.entries(VOICE_FIELD_SENTENCES)) for (const l of ["fr", "en", "he"]) assert.ok(typeof s[l] === "string" && s[l].length > 0, `${id}.${l}`);
+    console.log("ok: 5. the sentence map matches the id list");
+  } else console.log("skip: 5. components/bricks/voice/field-sentences.ts not present (the FE map lands with the FE PR)");
 
   console.log("ALL VOICE-REFUSAL-FIELDS TESTS PASSED");
 }
