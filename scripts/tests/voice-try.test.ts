@@ -500,7 +500,27 @@ async function main() {
   });
 
   await test("the TTL = 60 s + the join margin (90 s)", async () => {
-    const t = await mintVoiceTryToken(DUMMY, { locale: "fr" });
+    // The LiveKit SDK reads the clock twice (exp = now + ttl, then nbf = now): a second boundary
+    // between the two gives ttl - 1. One frozen instant for this mint (as live-test-token-limit).
+    const RealDate = globalThis.Date;
+    // A REAL instant (the token is verified against the real clock): mid-second, just in the past.
+    const FROZEN = Math.floor(RealDate.now() / 1000) * 1000 - 500;
+    class FrozenDate extends RealDate {
+      constructor(...args: unknown[]) {
+        if (args.length === 0) super(FROZEN);
+        else super(...(args as [string | number | Date]));
+      }
+      static now() {
+        return FROZEN;
+      }
+    }
+    globalThis.Date = FrozenDate as DateConstructor;
+    let t: Awaited<ReturnType<typeof mintVoiceTryToken>>;
+    try {
+      t = await mintVoiceTryToken(DUMMY, { locale: "fr" });
+    } finally {
+      globalThis.Date = RealDate;
+    }
     const c = await verify(t.token);
     assert.equal(Number(c.exp) - Number(c.nbf), VOICE_TRY_TOKEN_TTL_SEC);
     assert.equal(VOICE_TRY_TOKEN_TTL_SEC, 90);
