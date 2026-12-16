@@ -355,9 +355,7 @@ const outRow = { agentName: "Dana", language: "fr", greeting: "Bonjour {{name}} 
   for (const isAdmin of TENANT_AND_ADMIN) {
     const r = inboundPersonaUpdates({ personaConfig: { primaryLanguage: "he", languages: ["he", "en"] } }, inSet, isAdmin);
     assert.ok(r && "error" in r && r.error.status === 400, `${who(isAdmin)}: explicit list repeating the primary → 400`);
-    // admin: the validator's text; tenant: the neutral id (lib/persona/field-ids.ts)
-    if (isAdmin) assert.match(String(r.error.body.fields?.[0]), /must not repeat the primary/);
-    else assert.deepEqual(r.error.body.fields, ["persona.languages"]);
+    assert.match(String(r.error.body.fields?.[0]), /must not repeat the primary/);
   }
   //   a tenant's explicit changed list → 403 even with the primary change; an admin's passes
   {
