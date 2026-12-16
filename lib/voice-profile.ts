@@ -95,7 +95,7 @@ export const DEFAULT_VOICE_PROFILE: VoiceProfile = {
   openaiTurnMode: "server_vad",
   openaiEagerness: "auto",
   openaiNoiseReduction: "off", // ai-coustics cleans the audio before the model
-  openaiReasoning: "default", // = by model: none on gpt-realtime-2, low on 2.1
+  openaiReasoning: "default", // = by model: low on every model (nothing sent on gpt-realtime-2 = the supplier default, low)
   grokReasoning: "high", // xAI default
 };
 
@@ -165,7 +165,7 @@ export const VOICE_PROFILE_FIELDS: ReadonlyArray<VoiceProfileField> = [
   },
   {
     key: "pace", section: "ours", engines: ALL, kind: "select", options: PACES, default: D.pace,
-    doc: "Speaking pace. OpenAI applies it as a speed setting; Gemini and Grok follow it as a speaking instruction.",
+    doc: "Speaking pace. Applied on every engine: as a speed setting where the engine has one, as a spoken instruction where it does not.",
   },
   {
     key: "pronunciations", section: "ours", engines: ALL, kind: "list", list: "pronunciations",
@@ -204,7 +204,7 @@ export const VOICE_PROFILE_FIELDS: ReadonlyArray<VoiceProfileField> = [
   {
     key: "openaiReasoning", section: "engine", engines: ["openai"], kind: "select", options: OPENAI_REASONING,
     default: D.openaiReasoning,
-    doc: "OpenAI gpt-realtime-2.1 thinking effort. 'default' = none on gpt-realtime-2, low on 2.1. Higher = better on complex requests, slower replies.",
+    doc: "OpenAI thinking effort. 'default' and 'none' = low, the supplier's default (nothing is sent on gpt-realtime-2, 'low' on 2.1). Higher = better on complex requests, slower replies.",
   },
   {
     key: "grokReasoning", section: "engine", engines: ["xai"], kind: "select", options: GROK_REASONING,
