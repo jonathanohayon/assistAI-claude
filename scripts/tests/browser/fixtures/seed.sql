@@ -33,7 +33,7 @@ select format('browser-%s@example.com', lpad(n::text, 2, '0')),
        'trialing',
        now() + interval '10 days',
        'Europe/Paris'
-from generate_series(1, 35) as n;
+from generate_series(1, 36) as n;
 
 -- browser-23: the admin mock account (helpers.ts ACCOUNTS.admin).
 update users set role = 'admin' where email = 'browser-23@example.com';
@@ -81,6 +81,15 @@ update users set products = '{"base": "connect", "addons": []}'::jsonb where ema
 insert into connectors (user_id, name, url, mode)
 select id, 'Agent exemple', 'https://agent.example.com/vox', 'voice'
 from users where email = 'browser-34@example.com';
+
+-- browser-36: suite 96's VOX owner (helpers.ts ACCOUNTS["vox-voice"]): ONE mock
+-- agent (as browser-34: user_id, name, url, mode; no secret, no number), its
+-- « Voix et style » (the voice module) on the agent page. Suite 96 saves its
+-- name and its voice through the page's ONE bar and puts both back after.
+update users set site = 'vox' where email = 'browser-36@example.com';
+insert into connectors (user_id, name, url, mode)
+select id, 'Agent exemple', 'https://agent.example.com/vox', 'voice'
+from users where email = 'browser-36@example.com';
 
 insert into agent_configs (user_id, instructions, greeting_instructions)
 select id, '', '' from users where email like 'browser-%@example.com';

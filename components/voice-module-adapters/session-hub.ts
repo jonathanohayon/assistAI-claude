@@ -2,7 +2,7 @@
 // Lines and the last state that arrive BEFORE the card subscribes (between the room's connect and the card's
 // onLine / onState) are replayed to it, so nothing is lost in that gap.
 
-import type { VoiceTestSession, VoiceTestState } from "../voice-module/types";
+import type { VoiceTestSession, VoiceTestSpeaker, VoiceTestState } from "../voice-module/types";
 
 export type TestLine = { who: "agent" | "caller"; text: string };
 
@@ -13,15 +13,18 @@ export function limitMsFromBody(body: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) && v > 0 ? v * 1000 : null;
 }
 
-export function createSessionHub(stopTransport: () => void) {
+export function createSessionHub(stopTransport: () => void, opts: { metered?: boolean } = {}) {
   const lines: TestLine[] = [];
   let last: { state: VoiceTestState; detail?: { reason?: string } } | null = null;
   const lineListeners = new Set<(l: TestLine) => void>();
   const stateListeners = new Set<(s: VoiceTestState, d?: { reason?: string }) => void>();
+  const speakerListeners = new Set<(who: VoiceTestSpeaker) => void>();
+  let speaker: VoiceTestSpeaker = null;
   let stopped = false;
   let limitMs: number | null = null;
 
   const session: VoiceTestSession = {
+    metered: opts.metered === true,
     get limitMs() {
       return limitMs;
     },
@@ -34,6 +37,11 @@ export function createSessionHub(stopTransport: () => void) {
       if (last) listener(last.state, last.detail);
       stateListeners.add(listener);
       return () => void stateListeners.delete(listener);
+    },
+    onSpeaking(listener) {
+      if (speaker !== null) listener(speaker);
+      speakerListeners.add(listener);
+      return () => void speakerListeners.delete(listener);
     },
     stop() {
       if (stopped) return;
@@ -54,6 +62,12 @@ export function createSessionHub(stopTransport: () => void) {
       if (stopped) return;
       lines.push(l);
       for (const fn of [...lineListeners]) fn(l);
+    },
+    /** The room's active speaker changed (received; Q1). A repeat of the same value is not news. */
+    speaking(who: VoiceTestSpeaker) {
+      if (stopped || who === speaker) return;
+      speaker = who;
+      for (const fn of [...speakerListeners]) fn(who);
     },
     state(state: VoiceTestState, detail?: { reason?: string }) {
       // After a stop() the card has moved on: a late "ended" from the transport is not news.

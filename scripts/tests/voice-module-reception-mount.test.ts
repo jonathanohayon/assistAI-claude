@@ -69,7 +69,7 @@ async function main() {
           onChange: () => {},
           isAdmin: over.isAdmin ?? false,
           developerMode: over.developerMode ?? false,
-          dirty: over.dirty ?? false,
+          voiceDirty: over.dirty ?? false,
           startTest: noTest,
         }),
       ),
@@ -117,9 +117,30 @@ async function main() {
     assert.doesNotMatch(render({ isAdmin: true }), /data-voice-row="engine"/, "reception admin: still no engine ROW (engineRow off, as today)");
   });
 
-  await test("unsaved changes: the « save first » line, as the panel showed it (presence: absent when clean)", () => {
-    assert.match(render({ dirty: true }), /data-reception-save-first[^>]*>Sauvegardez pour tester vos changements\./);
-    assert.doesNotMatch(render(), /data-reception-save-first/);
+  await test("unsaved changes (#765): the voice tile tests the DRAFT, the card says so as on vox (presence: absent when clean)", () => {
+    const dirty = render({ dirty: true });
+    assert.match(dirty, /data-vm-test-honest="draft"[^>]*>Vous testez vos réglages actuels, pas encore enregistrés\./);
+    assert.doesNotMatch(dirty, /data-vm-test-honest="saved"/, "no « saved settings » line any more on the voice tile");
+    assert.doesNotMatch(render(), /data-vm-test-honest/);
+  });
+
+  await test("outbound agent (agentId): its test runs the SAVED agent → the card's « save first » line when the editor is dirty", async () => {
+    const { outboundAgentSurface } = await import("../../components/voice-module-adapters/outbound-agent");
+    const agent = (over: { dirty?: boolean; voiceDirty?: boolean }) =>
+      renderToStaticMarkup(
+        createElement(
+          Intl,
+          { locale: "fr", messages, timeZone: "UTC" },
+          createElement(ReceptionVoiceModule, { value: BASE, onChange: () => {}, isAdmin: false, developerMode: false, startTest: noTest, surface: outboundAgentSurface("agent-1"), ...over }),
+        ),
+      );
+    const dirty = agent({ dirty: true });
+    assert.match(dirty, /data-vm-test-honest="saved"/);
+    assert.ok(dirty.includes(messages.LiveTest.saveFirst.replace(/'/g, "&#x27;")), "LiveTest.saveFirst, inside the card");
+    assert.doesNotMatch(dirty, /data-vm-test-honest="draft"/, "never the draft line: an agent's test never carries a profile");
+    assert.doesNotMatch(agent({ voiceDirty: true }), /data-vm-test-honest/, "voiceDirty alone does not drive the agent's card");
+    assert.doesNotMatch(agent({}), /data-vm-test-honest/, "clean: no line");
+    assert.doesNotMatch(dirty, /data-reception-save-first/, "no site line outside the module");
   });
 
   await test("pace / voice / preset: the SAME next voice and voicePatch (the PUT body) as VoiceBrick's apply()", () => {

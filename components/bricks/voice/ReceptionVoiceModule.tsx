@@ -45,10 +45,20 @@ export interface ReceptionVoiceModuleProps {
   /** V8c: the server's voice choice for the account's engine. */
   choice?: ServedVoiceChoice | null;
   hasOwnVoiceAgents?: boolean;
-  /** Unsaved changes: the test runs on the SAVED config, so the tile says so (LiveTest.saveFirst, as the panel did). */
+  /**
+   * The VOICE has unsaved changes (#765, « test what you see »): receptionVoiceDirty(savedVoice, voice), the save's
+   * own voicePatch, never the form's general dirty flag (an hours edit is not a voice to test). Then the test plays
+   * the DRAFT voice (receptionTestProfile in the token body) and the card says so (the draft sentence, as vox);
+   * clean → today's token body and no line.
+   */
+  voiceDirty?: boolean;
+  /**
+   * The outbound agent editor's unsaved changes (surface with an agentId): that test runs the SAVED agent, so the
+   * card says so (LiveTest.saveFirst). Unused on reception's tile, where voiceDirty drives the draft test.
+   */
   dirty?: boolean;
   /** Tests: the mic test's transport (default: the live-test room). */
-  startTest?: () => Promise<VoiceTestSession>;
+  startTest?: (draft: VoiceModuleDraft) => Promise<VoiceTestSession>;
   /** Tests: the developer mode (default: the account's, useDeveloperMode). */
   developerMode?: boolean;
   /**
@@ -118,6 +128,7 @@ export function ReceptionVoiceModule({
   primaryLanguage,
   choice,
   hasOwnVoiceAgents = false,
+  voiceDirty = false,
   dirty = false,
   startTest: givenStartTest,
   developerMode,
@@ -126,7 +137,6 @@ export function ReceptionVoiceModule({
   surface = RECEPTION_SURFACE,
 }: ReceptionVoiceModuleProps) {
   const t = useTranslations("VoiceBrick");
-  const tl = useTranslations("LiveTest");
   const locale = moduleLocale(useLocale());
   const dev = useDeveloperMode(asUserId);
   const sampleLanguage = primaryLanguage === "he" || primaryLanguage === "en" ? primaryLanguage : "fr";
@@ -170,8 +180,11 @@ export function ReceptionVoiceModule({
 
   const agentId = surface.agentId;
   const startTest = useMemo(
-    () => givenStartTest ?? createReceptionStartTest({ asUserId: asUserId ?? undefined, ...(agentId ? { agentId } : {}) }),
-    [givenStartTest, asUserId, agentId],
+    () =>
+      givenStartTest ??
+      // #765 draft profile (voiceDirty) on reception's tile; reception-test.ts never sends it with an agentId.
+      createReceptionStartTest({ asUserId: asUserId ?? undefined, ...(agentId ? { agentId } : {}), dirty: voiceDirty }),
+    [givenStartTest, asUserId, agentId, voiceDirty],
   );
 
   const props = receptionModuleProps({
@@ -190,11 +203,6 @@ export function ReceptionVoiceModule({
 
   return (
     <div data-voice-site="reception" className="flex flex-col gap-5">
-      {dirty && surface.micTest && (
-        <p data-reception-save-first className="rounded-2xl border border-[#fde68a] bg-[#fef3c7]/60 px-3 py-2 text-[11px] leading-snug text-[#92400e]">
-          {tl("saveFirst")}
-        </p>
-      )}
       <VoiceModule
         locale={locale}
         {...props}
@@ -213,7 +221,13 @@ export function ReceptionVoiceModule({
             setError(r.error);
           }
         }}
-        {...(surface.micTest ? { startTest } : {})}
+        // #765: reception's tile tests the DRAFT voice when the VOICE is dirty (receptionTestProfile in the token
+        // body), so the card shows the draft sentence, as vox, never « save first ». A saved outbound agent's test
+        // (agentId) runs the SAVED agent: the card's own honest line (« tests saved » + LiveTest.saveFirst) when the
+        // editor is dirty; it replaces the site's former « save first » paragraph (no site JSX around the module).
+        {...(surface.micTest
+          ? { startTest, dirty: agentId ? dirty : voiceDirty, testUsesDraft: !agentId }
+          : {})}
       />
       <OwnVoiceAgentsNote show={showOwnVoiceAgentsNote({ isAdmin, asUserId, hasOwnVoiceAgents })} />
       {error && (

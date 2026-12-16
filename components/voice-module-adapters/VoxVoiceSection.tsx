@@ -23,7 +23,7 @@ import { sentenceKey, voiceStyleIO, type VoiceRouteTarget, type VoiceStyleIO } f
 import type { VoxVoiceChoice } from "@/components/vox/voices";
 
 import { createVoxStartTest } from "./vox-test";
-import { initialPick, lendsVoice, saveVoxVoice, stateDirty, stateForView, voxAcceptsEdit, voxApply, voxModuleProps, voxSaveBody, type VoiceStyleState } from "./vox";
+import { initialPick, lendsVoice, micProfileFor, saveVoxVoice, stateDirty, stateForView, voxAcceptsEdit, voxApply, voxModuleProps, voxSaveBody, type VoiceStyleState } from "./vox";
 
 export type VoxVoiceSectionProps = {
   locale: VoiceModuleLocale;
@@ -43,22 +43,25 @@ export type VoxVoiceSectionProps = {
   /** The page's mic rule (VOX_MIC_TEST=on, the tenant's own session that may write): the module's mic card. */
   micTest?: boolean;
   /** The mic test's transport (tests inject one); default: the mic adapter's (./vox-test.ts, the live vox transport). */
-  startTest?: () => Promise<VoiceTestSession>;
+  startTest?: (draft: VoiceModuleDraft) => Promise<VoiceTestSession>;
   /** M3: VOX_ENGINE_CHOICE=on and the view carries the engine choice: the engine row. Absent = none. */
   engineChoiceOn?: true;
 };
-
-/** What the mic sends as `profile`: {} = the SAVED voice and style (the route reads the stored voice), as the header's mic did. */
-const SAVED_MIC_PROFILE = {};
 
 export function VoxVoiceSection({ locale, connectorId, target, view: initialView, voiceChoice, samples, write, io, micTest = false, startTest: injectedStart, engineChoiceOn }: VoxVoiceSectionProps) {
   const t = useTranslations("Vox");
   const targetKey = target.viewer === "admin" ? `admin:${target.userId}` : "tenant";
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the target is keyed by its value
   const client = useMemo(() => io ?? voiceStyleIO(target), [io, targetKey]);
-  // The mic: only with the page's rule (never opened wider); the transport is the mic adapter's.
-  const startTest = useMemo(() => (micTest ? (injectedStart ?? createVoxStartTest({ connectorId, profile: SAVED_MIC_PROFILE })) : undefined), [micTest, injectedStart, connectorId]);
   const [state, setState] = useState<VoiceStyleState>(() => stateForView(initialView, initialPick(voiceChoice), engineChoiceOn === true));
+  // The mic tests WHAT IS ON SCREEN (VP « test what you see », Q1): the profile is micProfileFor of the state on
+  // screen (the edited keys of the view shown; the draft engine option under M3). The module's draft IS that state
+  // (voxDraft), so startTest follows it (a new handle per state; the card reads its latest props at the click).
+  // The mic: only with the page's rule (never opened wider); the transport is the mic adapter's.
+  const startTest = useMemo(
+    () => (micTest ? (injectedStart ?? createVoxStartTest({ connectorId, profile: micProfileFor(state) })) : undefined),
+    [micTest, injectedStart, connectorId, state],
+  );
   // The controls edited since the last saved (or reset) view: the body keeps only theirs (v2 rule).
   const [edits, setEdits] = useState<VoiceModuleEdit[]>([]);
   const [busy, setBusy] = useState(false);
@@ -107,7 +110,7 @@ export function VoxVoiceSection({ locale, connectorId, target, view: initialView
         {...(data.languages ? { languages: data.languages } : {})}
         value={data.value}
         onChange={onChange}
-        {...(data.capabilities.micTest && startTest ? { startTest } : {})}
+        {...(data.capabilities.micTest && startTest ? { startTest, testUsesDraft: true, dirty } : {})}
         disabled={!write || busy}
         {...(data.engineStatus ? { engineStatus: data.engineStatus } : {})}
         {...(data.languageNote ? { languageNote: data.languageNote } : {})}

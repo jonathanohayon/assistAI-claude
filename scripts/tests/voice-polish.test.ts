@@ -41,8 +41,15 @@ assert.match(outbound, /activeTile !== "voice" && \(\s*<div id="agent-live-test"
 assert.match(inbound, /<LiveTestPanelLK dirty=\{dirty\}/);
 // The voice tile's test card: the same « save first » line (ReceptionVoiceModule, rendered in
 // scripts/tests/voice-module-reception-mount.test.ts).
-assert.match(inbound, /<ReceptionVoiceModule[\s\S]*?\bdirty=\{dirty\}[\s\S]*?\/>/);
-assert.match(mount, /\{dirty && surface\.micTest && \([\s\S]*?tl\("saveFirst"\)/);
+// The voice tile: VOICE-only dirtiness (the save's voicePatch), never the form's general flag.
+assert.match(inbound, /<ReceptionVoiceModule[\s\S]*?\bvoiceDirty=\{receptionVoiceDirty\(voiceBase, voice\)\}[\s\S]*?\/>/);
+assert.doesNotMatch(inbound.slice(inbound.indexOf("<ReceptionVoiceModule"), inbound.indexOf("/>", inbound.indexOf("<ReceptionVoiceModule"))), /\bdirty=\{dirty\}/);
+// Q1 / #765: the line is the module's test card's own, fed as DATA: reception's voice tile tests the DRAFT when
+// dirty (the token body carries the profile), so testUsesDraft true, the same sentence as vox. A saved outbound
+// agent (agentId) tests the SAVED agent: the editor's dirty + testUsesDraft false → the card's « save first » line
+// (it replaced the site's own data-reception-save-first <p>: no site JSX around the module).
+assert.match(read("components/bricks/voice/ReceptionVoiceModule.tsx"), /<VoiceModule[\s\S]*?\bdirty: agentId \? dirty : voiceDirty, testUsesDraft: !agentId\b[\s\S]*?\/>/);
+assert.doesNotMatch(read("components/bricks/voice/ReceptionVoiceModule.tsx"), /data-reception-save-first/);
 assert.match(outbound, /<LiveTestPanelLK dirty=\{dirty\}/);
 assert.match(outbound, /<ReceptionVoiceModule[\s\S]*?\bdirty=\{dirty\}[\s\S]*?\/>/, "outbound: the voice tile's card says it too");
 assert.doesNotMatch(outbound, /dirty=\{false\}/);

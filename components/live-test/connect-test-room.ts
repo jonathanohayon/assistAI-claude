@@ -2,7 +2,7 @@
 // dynamic import() only when someone starts a test call, so the SDK (large,
 // and full of its vendor's names) is not part of the dashboard's chunks.
 
-import { Room, RoomEvent, Track, type RemoteAudioTrack, type RemoteTrack } from "livekit-client";
+import { DisconnectReason, Room, RoomEvent, Track, type Participant, type RemoteAudioTrack, type RemoteTrack } from "livekit-client";
 
 import { LiveTestError, liveTestErrorFromResponse } from "./live-test-error";
 
@@ -14,6 +14,25 @@ type WebTokenResponse = {
 };
 
 export type TranscriptLine = { role: "user" | "assistant"; text: string };
+
+/** Who speaks now, from the room's active speakers (received; nothing is published). */
+export type TestRoomSpeaker = "agent" | "caller" | null;
+
+/** How the room ended: the other side closed it (the room deleted / closed, this participant removed), or lost. */
+export type TestRoomEnd = "remote" | "lost";
+
+/** A disconnect reason → remote (the server side ended the session on purpose) or lost (anything else). */
+export function testRoomEnd(reason: DisconnectReason | undefined): TestRoomEnd {
+  return reason === DisconnectReason.ROOM_DELETED || reason === DisconnectReason.ROOM_CLOSED || reason === DisconnectReason.PARTICIPANT_REMOVED
+    ? "remote"
+    : "lost";
+}
+
+/** The active speakers → who speaks: a remote participant = the agent; only the local one = the caller. */
+export function testRoomSpeaker(speakers: readonly Pick<Participant, "isLocal">[]): TestRoomSpeaker {
+  if (speakers.some((p) => !p.isLocal)) return "agent";
+  return speakers.length > 0 ? "caller" : null;
+}
 
 /** What the panel needs from a connected test room. */
 export type TestRoom = {
@@ -28,10 +47,19 @@ export type TestRoom = {
 export async function connectTestRoom(opts: {
   asUserId?: string;
   agentId?: string;
+  /** #765: the reception draft to test (vox's mic shape). Absent → today's body, byte for byte. Never with agentId. */
+  profile?: Record<string, unknown>;
   audioEl: () => HTMLAudioElement | null;
   onTranscript: (line: TranscriptLine) => void;
-  onDisconnected: () => void;
+  /** The room ended; `how` (optional to read): remote (the server side ended it) or lost. */
+  onDisconnected: (how?: TestRoomEnd) => void;
   onCreated: (room: TestRoom) => void;
+  /** Q1: called right before the microphone is published (the browser's prompt opens then). */
+  onMicPrompt?: () => void;
+  /** Q1: the microphone publish failed: the browser refused it, or there is no microphone. */
+  onMicFailure?: (kind: "refused" | "no_microphone") => void;
+  /** Q1: the room's active speaker (RoomEvent.ActiveSpeakersChanged), received only. */
+  onActiveSpeaker?: (who: TestRoomSpeaker) => void;
   /** The token route's parsed 200, as received (the voice module's adapter reads `maxSeconds` from it). */
   onTokenBody?: (body: unknown) => void;
 }): Promise<TestRoom> {
@@ -44,6 +72,7 @@ export async function connectTestRoom(opts: {
       body: JSON.stringify({
         ...(opts.asUserId ? { asUserId: opts.asUserId } : {}),
         ...(opts.agentId ? { agentId: opts.agentId } : {}),
+        ...(opts.profile && !opts.agentId ? { profile: opts.profile } : {}),
       }),
     });
   } catch {
@@ -121,9 +150,22 @@ async function joinRoom(
     }
   });
 
-  room.on(RoomEvent.Disconnected, () => opts.onDisconnected());
+  if (opts.onActiveSpeaker) {
+    const onSpeaker = opts.onActiveSpeaker;
+    room.on(RoomEvent.ActiveSpeakersChanged, (speakers: Participant[]) => onSpeaker(testRoomSpeaker(speakers)));
+  }
+
+  room.on(RoomEvent.Disconnected, (reason?: DisconnectReason) => opts.onDisconnected(testRoomEnd(reason)));
 
   await room.connect(url, token);
-  await room.localParticipant.setMicrophoneEnabled(true);
+  opts.onMicPrompt?.();
+  try {
+    await room.localParticipant.setMicrophoneEnabled(true);
+  } catch (e) {
+    const name = typeof e === "object" && e !== null && "name" in e ? String((e as { name: unknown }).name) : "";
+    if (name === "NotAllowedError" || name === "SecurityError" || name === "PermissionDeniedError") opts.onMicFailure?.("refused");
+    else if (name === "NotFoundError" || name === "OverconstrainedError" || name === "DevicesNotFoundError") opts.onMicFailure?.("no_microphone");
+    throw e;
+  }
   return handle;
 }

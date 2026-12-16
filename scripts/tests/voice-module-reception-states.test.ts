@@ -3,6 +3,17 @@
 //   - #776 (ce7031b0, « reasoning none / default … say what they do »): the admin « Raisonnement » options read
 //     « Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut » (were « Selon le modèle | Aucun | … »),
 //     31 fixtures.
+//   - Q1 item 1 (VP, « a Tab / Shift key-up onto the pace slider no longer clears the exact speed »): NEW fixture
+//     pace-custom-tab-keyup. VoiceBrick (f9027f72 VoiceBrick.tsx:622-623, onKeyUp={touch} = onPointerUp={touch})
+//     drew pace-custom-touched's state on ANY key-up: slider « Rythme de parole » aria-valuetext « Rapide », line
+//     « Rapide », one voice handed to the form (exact speed 1.12 cleared). The record holds Q1's state instead =
+//     pace-custom-speed's recorded signature (same props, untouched): « Personnalisé », nothing handed to the form.
+//     Its presence twin pace-custom-arrow-keyup (a value key still touches) records pace-custom-touched's signature
+//     unchanged (VoiceBrick's key-up = its pointer-up), no edit.
+//   - Q1's other reception visuals need NO edit (checked on the Q1 integration, every fixture green on the
+//     unedited record): the test card (its designed states, labels, mic-help, transcript, ≥ 44 px targets) is
+//     outside the compared region (renderSide: the module's panel only); the summary line and its « Non
+//     enregistré » tag are module ADDITIONS (lines today lacks are not compared); sizes are not in a signature.
 // « Nothing lost », the STATES pass (VP's ruling 16/12, after the order unit missed the pace « Personnalisé » state):
 // every reception control VoiceBrick / VoiceAdminFields / VoiceSamplesAdmin draw TODAY, in each of its states, must
 // draw the same state on the module mount (ReceptionVoiceModule → VoiceModule + the described admin kit).
@@ -302,9 +313,9 @@ async function main() {
 
   const byName = (c: Ctx, role: string, name: string) => c.find(role, name);
   // Every user event inside act() (as a browser event would flush), then the effects / fetches settle.
-  const send = async (c: Ctx, el: FakeElement, t: string) => {
+  const send = async (c: Ctx, el: FakeElement, t: string, init: Record<string, unknown> = {}) => {
     await act(async () => {
-      fire(el, t);
+      fire(el, t, init);
     });
     await c.settle();
   };
@@ -348,6 +359,30 @@ async function main() {
         for (const t of ["pointerdown", "pointerup", "click"]) await send(c, el, t);
       },
       sensor: (t) => t.emitted.length === 1,
+    },
+    {
+      // Q1 DECLARED EDIT (see the header): VoiceBrick took this key-up as a touch (pace-custom-touched's state).
+      name: "pace-custom-tab-keyup",
+      states: "pace « Personnalisé » then Tab's key-up lands on the slider (tabbing onto it): the exact speed STAYS (Q1)",
+      props: { ...ADMIN, value: voice({ pace: "normal" }, { speed: 1.12 }) },
+      net: { costs: "priced", keys: ALL_KEYS },
+      actions: async (c) => {
+        const el = byName(c, "slider", "Rythme de parole");
+        await send(c, el, "keyup", { key: "Tab" });
+      },
+      sensor: (t) => t.emitted.length === 0 && t.sections.top.lines.includes("Personnalisé"),
+    },
+    {
+      // Presence for the Q1 edit: a value key's key-up is still a touch, as VoiceBrick (no edit to the record).
+      name: "pace-custom-arrow-keyup",
+      states: "pace « Personnalisé » then an ArrowRight key-up on the slider (thumb at the end of its gesture): the exact speed is cleared",
+      props: { ...ADMIN, value: voice({ pace: "normal" }, { speed: 1.12 }) },
+      net: { costs: "priced", keys: ALL_KEYS },
+      actions: async (c) => {
+        const el = byName(c, "slider", "Rythme de parole");
+        await send(c, el, "keyup", { key: "ArrowRight" });
+      },
+      sensor: (t) => t.emitted.length === 1 && t.sections.top.lines.includes("Rapide"),
     },
     {
       name: "pace-normal",

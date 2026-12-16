@@ -39,3 +39,38 @@
   /* The app's `focus-visible:focus-ring` utility reads --focus-ring-color: the module's ring feeds it. */
   --focus-ring-color: var(--vm-ring);
 }
+
+/* Q1: « Tamara parle »: the pill's three bars move (heights set in TestCard; the motion only scales them). */
+[data-voice-module] .vm-bars > span {
+  transform-origin: bottom;
+  animation: vm-bar 0.9s ease-in-out infinite;
+}
+[data-voice-module] .vm-bars > span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+[data-voice-module] .vm-bars > span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes vm-bar {
+  0%,
+  100% {
+    transform: scaleY(0.5);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+/* Q1 (VP, access): reduced motion → the mic card is still. The pill's dot and the bars stop (the bars rest at their
+ * three heights), the spinner stops, the time meter and the button change without a transition, no hover scale.
+ * Every state is still told by its text: motion carries no information (scripts/tests/voice-module-q1-card.test.ts). */
+@media (prefers-reduced-motion: reduce) {
+  [data-voice-module] .vm-test,
+  [data-voice-module] .vm-test * {
+    animation: none !important;
+    transition: none !important;
+  }
+  [data-voice-module] .vm-test [data-vm-test-button] {
+    transform: none !important;
+  }
+}

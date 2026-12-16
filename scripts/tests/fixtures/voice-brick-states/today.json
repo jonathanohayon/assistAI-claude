@@ -2057,6 +2057,1030 @@
     "{\"version\":1,\"voiceId\":\"liat\",\"style\":\"warm\",\"pace\":\"fast\",\"patience\":3,\"bargeIn\":true,\"keyTerms\":[\"kératine\"],\"pronunciations\":[{\"term\":\"SPA\",\"sayAs\":\"spa\"}],\"noiseReduction\":8,\"languageLock\":false,\"advanced\":{\"speed\":null,\"model\":null,\"languageHint\":\"auto\",\"voiceOverrides\":{\"gemini\":\"mock-voice-g\"},\"minInterruptionMs\":500,\"idleHangupSec\":30,\"maxDurationMin\":30,\"fillers\":true,\"speakingStyle\":\"\",\"openaiTurnMode\":\"semantic_vad\",\"openaiEagerness\":\"auto\",\"openaiNoiseReduction\":\"off\",\"openaiReasoning\":\"default\",\"grokReasoning\":\"high\"},\"engine\":\"auto\"}"
    ]
   },
+  "pace-custom-tab-keyup": {
+   "sections": {
+    "top": {
+     "controls": [
+      {
+       "role": "radio",
+       "name": "Toutes",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "true"
+       }
+      },
+      {
+       "role": "radio",
+       "name": "Féminine",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "false"
+       }
+      },
+      {
+       "role": "radio",
+       "name": "Masculine",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "false"
+       }
+      },
+      {
+       "role": "radio",
+       "name": "Liat, Féminine",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "true"
+       }
+      },
+      {
+       "role": "radio",
+       "name": "Noam, Masculine",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "false"
+       }
+      },
+      {
+       "role": "radio",
+       "name": "Dana, Féminine",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "false"
+       }
+      },
+      {
+       "role": "radio",
+       "name": "Adam, Masculine",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "false"
+       }
+      },
+      {
+       "role": "radio",
+       "name": "Shani, Féminine",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "false"
+       }
+      },
+      {
+       "role": "radio",
+       "name": "David, Masculine",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "false"
+       }
+      },
+      {
+       "role": "button",
+       "name": "Voir les 13 voix",
+       "state": {
+        "disabled": "false",
+        "aria-expanded": "false"
+       }
+      },
+      {
+       "role": "radio",
+       "name": "Chaleureux",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "true"
+       }
+      },
+      {
+       "role": "radio",
+       "name": "Professionnel",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "false"
+       }
+      },
+      {
+       "role": "radio",
+       "name": "Dynamique",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "false"
+       }
+      },
+      {
+       "role": "radio",
+       "name": "Posé",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "false"
+       }
+      },
+      {
+       "role": "button",
+       "name": "Réinitialiser",
+       "state": {
+        "disabled": "false"
+       }
+      },
+      {
+       "role": "slider",
+       "name": "Rythme de parole",
+       "state": {
+        "disabled": "false",
+        "aria-valuetext": "Personnalisé",
+        "min": "0",
+        "max": "4",
+        "step": "1",
+        "value": "3"
+       }
+      },
+      {
+       "role": "link",
+       "name": "Tester en direct",
+       "state": {
+        "disabled": "false",
+        "href": "#live-test"
+       }
+      }
+     ],
+     "lines": [
+      "Voix",
+      "Style",
+      "ADMIN",
+      "Rythme de parole",
+      "Personnalisé",
+      "Très lent",
+      "Normal",
+      "Très rapide"
+     ]
+    },
+    "more": {
+     "controls": [
+      {
+       "role": "slider",
+       "name": "Patience avant de répondre",
+       "state": {
+        "disabled": "false",
+        "aria-valuetext": "3 / 5",
+        "min": "1",
+        "max": "5",
+        "step": "1",
+        "value": "3",
+        "hint": "Combien de temps Tamara attend que la personne ait fini avant de répondre."
+       }
+      },
+      {
+       "role": "switch",
+       "name": "Le client peut couper la parole",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "true",
+        "hint": "Tamara s'arrête dès que la personne parle."
+       }
+      },
+      {
+       "role": "switch",
+       "name": "Rester dans la langue par défaut",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "false",
+        "hint": "Tamara suit la langue de la personne qui appelle."
+       }
+      },
+      {
+       "role": "slider",
+       "name": "Réduction du bruit de fond",
+       "state": {
+        "disabled": "false",
+        "aria-valuetext": "8 / 10",
+        "min": "1",
+        "max": "10",
+        "step": "1",
+        "value": "8",
+        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+       }
+      },
+      {
+       "role": "button",
+       "name": "Retirer kératine",
+       "state": {
+        "disabled": "false"
+       }
+      },
+      {
+       "role": "textbox",
+       "name": "Mots à bien reconnaître",
+       "state": {
+        "disabled": "false",
+        "placeholder": "ex. un nom de marque",
+        "value": ""
+       }
+      },
+      {
+       "role": "button",
+       "name": "Ajouter",
+       "state": {
+        "disabled": "true"
+       }
+      },
+      {
+       "role": "button",
+       "name": "Retirer SPA",
+       "state": {
+        "disabled": "false"
+       }
+      },
+      {
+       "role": "textbox",
+       "name": "Mot",
+       "state": {
+        "disabled": "false",
+        "placeholder": "Mot",
+        "value": ""
+       }
+      },
+      {
+       "role": "textbox",
+       "name": "À prononcer",
+       "state": {
+        "disabled": "false",
+        "placeholder": "À prononcer",
+        "value": ""
+       }
+      },
+      {
+       "role": "button",
+       "name": "Ajouter",
+       "state": {
+        "disabled": "true"
+       }
+      }
+     ],
+     "lines": [
+      "Patience avant de répondre",
+      "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
+      "Répond vite",
+      "Attend plus",
+      "Le client peut couper la parole",
+      "Tamara s'arrête dès que la personne parle.",
+      "Rester dans la langue par défaut",
+      "Tamara suit la langue de la personne qui appelle.",
+      "Réduction du bruit de fond",
+      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Légère",
+      "Forte",
+      "Mots à bien reconnaître",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "kératine",
+      "Prononciations",
+      "Comment Tamara doit dire un mot à voix haute.",
+      "SPA",
+      "dit « spa »",
+      "Mot",
+      "À prononcer"
+     ]
+    },
+    "developer": {
+     "controls": [
+      {
+       "role": "combobox",
+       "name": "Moteur vocal",
+       "state": {
+        "disabled": "false",
+        "value": "openai-default",
+        "options": "OpenAI (dernier modèle, par défaut) — dès ≈ 0,02 $US / min | OpenAI gpt-realtime-2.1 — 0,05 $US / min | Gemini 3.8 Live (expérimental) — 0,05 $US / min | Grok Voice 3.0 (pas d'hébreu) — 0,05 $US / min"
+       }
+      },
+      {
+       "role": "link",
+       "name": "Finance",
+       "state": {
+        "disabled": "false",
+        "href": "/admin/users/u1/finance"
+       }
+      },
+      {
+       "role": "combobox",
+       "name": "Avancé : autre modèle OpenAI",
+       "state": {
+        "disabled": "false",
+        "value": "",
+        "options": "aucun | mock-model-a | mock-model-b"
+       }
+      },
+      {
+       "role": "textbox",
+       "name": "Voix exacte par moteur · OpenAI",
+       "state": {
+        "disabled": "false",
+        "value": ""
+       }
+      },
+      {
+       "role": "textbox",
+       "name": "Voix exacte par moteur · Gemini",
+       "state": {
+        "disabled": "false",
+        "value": "mock-voice-g"
+       }
+      },
+      {
+       "role": "textbox",
+       "name": "Voix exacte par moteur · Grok",
+       "state": {
+        "disabled": "false",
+        "value": ""
+       }
+      },
+      {
+       "role": "combobox",
+       "name": "Détection de fin de tour",
+       "state": {
+        "disabled": "false",
+        "value": "semantic_vad",
+        "options": "Silence (par défaut) | Sémantique"
+       }
+      },
+      {
+       "role": "combobox",
+       "name": "Empressement",
+       "state": {
+        "disabled": "false",
+        "value": "auto",
+        "options": "Automatique | Bas | Moyen | Haut"
+       }
+      },
+      {
+       "role": "combobox",
+       "name": "Réduction de bruit OpenAI",
+       "state": {
+        "disabled": "false",
+        "value": "off",
+        "options": "Désactivé | Champ proche (téléphone à l'oreille) | Champ lointain (haut-parleur, voiture)"
+       }
+      },
+      {
+       "role": "combobox",
+       "name": "Raisonnement",
+       "state": {
+        "disabled": "false",
+        "value": "default",
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
+       }
+      },
+      {
+       "role": "combobox",
+       "name": "Indice de langue",
+       "state": {
+        "disabled": "false",
+        "value": "auto",
+        "options": "Automatique | Français | Hébreu | Anglais"
+       }
+      },
+      {
+       "role": "combobox",
+       "name": "Mots de remplissage",
+       "state": {
+        "disabled": "false",
+        "value": "on",
+        "options": "Activé | Désactivé"
+       }
+      },
+      {
+       "role": "textbox",
+       "name": "Style de parole",
+       "state": {
+        "disabled": "false",
+        "value": ""
+       }
+      },
+      {
+       "role": "spinbutton",
+       "name": "Durée minimale pour couper la parole",
+       "state": {
+        "disabled": "false",
+        "min": "0",
+        "max": "2000",
+        "step": "100",
+        "value": "500",
+        "hint": "Si la personne parle moins longtemps, Tamara continue sa phrase."
+       }
+      },
+      {
+       "role": "spinbutton",
+       "name": "Silence avant de raccrocher",
+       "state": {
+        "disabled": "false",
+        "min": "10",
+        "max": "120",
+        "step": "5",
+        "value": "30",
+        "hint": "Après ce silence, Tamara dit au revoir et raccroche."
+       }
+      },
+      {
+       "role": "spinbutton",
+       "name": "Durée maximale d'un appel",
+       "state": {
+        "disabled": "false",
+        "min": "1",
+        "max": "60",
+        "step": "1",
+        "value": "30",
+        "hint": "Arrivé à cette durée, Tamara conclut l'appel poliment."
+       }
+      },
+      {
+       "role": "textbox",
+       "name": "Vitesse exacte",
+       "state": {
+        "disabled": "false",
+        "placeholder": "Suit le rythme",
+        "value": "1.12",
+        "hint": "Vide : suit le rythme choisi. Un nombre (ex. 1,1) le remplace, et le rythme affiche « Personnalisé »."
+       }
+      },
+      {
+       "role": "button",
+       "name": "Générer les extraits de voix",
+       "state": {
+        "disabled": "false",
+        "aria-busy": "false"
+       }
+      },
+      {
+       "role": "button",
+       "name": "Générer les extraits de voix",
+       "state": {
+        "disabled": "false",
+        "aria-busy": "false"
+       }
+      },
+      {
+       "role": "button",
+       "name": "Générer les extraits de voix",
+       "state": {
+        "disabled": "false",
+        "aria-busy": "false"
+       }
+      }
+     ],
+     "lines": [
+      "Profil vocal",
+      "ADMIN",
+      "Moteur vocal",
+      "OpenAI (par défaut) dès ≈ 0,02 $US / min",
+      "OpenAI 2.1 0,05 $US / min",
+      "Gemini 0,05 $US / min",
+      "Grok 0,05 $US / min",
+      "Prix du moteur seul, hors téléphonie. \"dès ≈\" = audio seul : le coût réel dépend de la longueur des consignes et se lit dans Finance.",
+      "Changer de moteur remplace la voix de ce compte par la plus proche sur le nouveau moteur.",
+      "Avancé : autre modèle OpenAI",
+      "Voix exacte par moteur · OpenAI",
+      "Voix exacte par moteur · Gemini",
+      "Voix exacte par moteur · Grok",
+      "Détection de fin de tour",
+      "Empressement",
+      "Réduction de bruit OpenAI",
+      "Raisonnement",
+      "Indice de langue",
+      "Mots de remplissage",
+      "Style de parole",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durée minimale pour couper la parole",
+      "Si la personne parle moins longtemps, Tamara continue sa phrase.",
+      "ms",
+      "Silence avant de raccrocher",
+      "Après ce silence, Tamara dit au revoir et raccroche.",
+      "s",
+      "Durée maximale d'un appel",
+      "Arrivé à cette durée, Tamara conclut l'appel poliment.",
+      "min",
+      "Vitesse exacte",
+      "Vide : suit le rythme choisi. Un nombre (ex. 1,1) le remplace, et le rythme affiche « Personnalisé ».",
+      "ADMIN",
+      "Extraits « Écouter » · OpenAI",
+      "0 sur 72 prêts",
+      "Extraits « Écouter » · Gemini",
+      "0 sur 12 prêts",
+      "Extraits « Écouter » · Grok",
+      "0 sur 12 prêts"
+     ]
+    }
+   },
+   "emitted": []
+  },
+  "pace-custom-arrow-keyup": {
+   "sections": {
+    "top": {
+     "controls": [
+      {
+       "role": "radio",
+       "name": "Toutes",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "true"
+       }
+      },
+      {
+       "role": "radio",
+       "name": "Féminine",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "false"
+       }
+      },
+      {
+       "role": "radio",
+       "name": "Masculine",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "false"
+       }
+      },
+      {
+       "role": "radio",
+       "name": "Liat, Féminine",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "true"
+       }
+      },
+      {
+       "role": "radio",
+       "name": "Noam, Masculine",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "false"
+       }
+      },
+      {
+       "role": "radio",
+       "name": "Dana, Féminine",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "false"
+       }
+      },
+      {
+       "role": "radio",
+       "name": "Adam, Masculine",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "false"
+       }
+      },
+      {
+       "role": "radio",
+       "name": "Shani, Féminine",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "false"
+       }
+      },
+      {
+       "role": "radio",
+       "name": "David, Masculine",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "false"
+       }
+      },
+      {
+       "role": "button",
+       "name": "Voir les 13 voix",
+       "state": {
+        "disabled": "false",
+        "aria-expanded": "false"
+       }
+      },
+      {
+       "role": "radio",
+       "name": "Chaleureux",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "true"
+       }
+      },
+      {
+       "role": "radio",
+       "name": "Professionnel",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "false"
+       }
+      },
+      {
+       "role": "radio",
+       "name": "Dynamique",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "false"
+       }
+      },
+      {
+       "role": "radio",
+       "name": "Posé",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "false"
+       }
+      },
+      {
+       "role": "button",
+       "name": "Réinitialiser",
+       "state": {
+        "disabled": "false"
+       }
+      },
+      {
+       "role": "slider",
+       "name": "Rythme de parole",
+       "state": {
+        "disabled": "false",
+        "aria-valuetext": "Rapide",
+        "min": "0",
+        "max": "4",
+        "step": "1",
+        "value": "3"
+       }
+      },
+      {
+       "role": "link",
+       "name": "Tester en direct",
+       "state": {
+        "disabled": "false",
+        "href": "#live-test"
+       }
+      }
+     ],
+     "lines": [
+      "Voix",
+      "Style",
+      "ADMIN",
+      "Rythme de parole",
+      "Rapide",
+      "Très lent",
+      "Normal",
+      "Très rapide"
+     ]
+    },
+    "more": {
+     "controls": [
+      {
+       "role": "slider",
+       "name": "Patience avant de répondre",
+       "state": {
+        "disabled": "false",
+        "aria-valuetext": "3 / 5",
+        "min": "1",
+        "max": "5",
+        "step": "1",
+        "value": "3",
+        "hint": "Combien de temps Tamara attend que la personne ait fini avant de répondre."
+       }
+      },
+      {
+       "role": "switch",
+       "name": "Le client peut couper la parole",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "true",
+        "hint": "Tamara s'arrête dès que la personne parle."
+       }
+      },
+      {
+       "role": "switch",
+       "name": "Rester dans la langue par défaut",
+       "state": {
+        "disabled": "false",
+        "aria-checked": "false",
+        "hint": "Tamara suit la langue de la personne qui appelle."
+       }
+      },
+      {
+       "role": "slider",
+       "name": "Réduction du bruit de fond",
+       "state": {
+        "disabled": "false",
+        "aria-valuetext": "8 / 10",
+        "min": "1",
+        "max": "10",
+        "step": "1",
+        "value": "8",
+        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+       }
+      },
+      {
+       "role": "button",
+       "name": "Retirer kératine",
+       "state": {
+        "disabled": "false"
+       }
+      },
+      {
+       "role": "textbox",
+       "name": "Mots à bien reconnaître",
+       "state": {
+        "disabled": "false",
+        "placeholder": "ex. un nom de marque",
+        "value": ""
+       }
+      },
+      {
+       "role": "button",
+       "name": "Ajouter",
+       "state": {
+        "disabled": "true"
+       }
+      },
+      {
+       "role": "button",
+       "name": "Retirer SPA",
+       "state": {
+        "disabled": "false"
+       }
+      },
+      {
+       "role": "textbox",
+       "name": "Mot",
+       "state": {
+        "disabled": "false",
+        "placeholder": "Mot",
+        "value": ""
+       }
+      },
+      {
+       "role": "textbox",
+       "name": "À prononcer",
+       "state": {
+        "disabled": "false",
+        "placeholder": "À prononcer",
+        "value": ""
+       }
+      },
+      {
+       "role": "button",
+       "name": "Ajouter",
+       "state": {
+        "disabled": "true"
+       }
+      }
+     ],
+     "lines": [
+      "Patience avant de répondre",
+      "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
+      "Répond vite",
+      "Attend plus",
+      "Le client peut couper la parole",
+      "Tamara s'arrête dès que la personne parle.",
+      "Rester dans la langue par défaut",
+      "Tamara suit la langue de la personne qui appelle.",
+      "Réduction du bruit de fond",
+      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Légère",
+      "Forte",
+      "Mots à bien reconnaître",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "kératine",
+      "Prononciations",
+      "Comment Tamara doit dire un mot à voix haute.",
+      "SPA",
+      "dit « spa »",
+      "Mot",
+      "À prononcer"
+     ]
+    },
+    "developer": {
+     "controls": [
+      {
+       "role": "combobox",
+       "name": "Moteur vocal",
+       "state": {
+        "disabled": "false",
+        "value": "openai-default",
+        "options": "OpenAI (dernier modèle, par défaut) — dès ≈ 0,02 $US / min | OpenAI gpt-realtime-2.1 — 0,05 $US / min | Gemini 3.8 Live (expérimental) — 0,05 $US / min | Grok Voice 3.0 (pas d'hébreu) — 0,05 $US / min"
+       }
+      },
+      {
+       "role": "link",
+       "name": "Finance",
+       "state": {
+        "disabled": "false",
+        "href": "/admin/users/u1/finance"
+       }
+      },
+      {
+       "role": "combobox",
+       "name": "Avancé : autre modèle OpenAI",
+       "state": {
+        "disabled": "false",
+        "value": "",
+        "options": "aucun | mock-model-a | mock-model-b"
+       }
+      },
+      {
+       "role": "textbox",
+       "name": "Voix exacte par moteur · OpenAI",
+       "state": {
+        "disabled": "false",
+        "value": ""
+       }
+      },
+      {
+       "role": "textbox",
+       "name": "Voix exacte par moteur · Gemini",
+       "state": {
+        "disabled": "false",
+        "value": "mock-voice-g"
+       }
+      },
+      {
+       "role": "textbox",
+       "name": "Voix exacte par moteur · Grok",
+       "state": {
+        "disabled": "false",
+        "value": ""
+       }
+      },
+      {
+       "role": "combobox",
+       "name": "Détection de fin de tour",
+       "state": {
+        "disabled": "false",
+        "value": "semantic_vad",
+        "options": "Silence (par défaut) | Sémantique"
+       }
+      },
+      {
+       "role": "combobox",
+       "name": "Empressement",
+       "state": {
+        "disabled": "false",
+        "value": "auto",
+        "options": "Automatique | Bas | Moyen | Haut"
+       }
+      },
+      {
+       "role": "combobox",
+       "name": "Réduction de bruit OpenAI",
+       "state": {
+        "disabled": "false",
+        "value": "off",
+        "options": "Désactivé | Champ proche (téléphone à l'oreille) | Champ lointain (haut-parleur, voiture)"
+       }
+      },
+      {
+       "role": "combobox",
+       "name": "Raisonnement",
+       "state": {
+        "disabled": "false",
+        "value": "default",
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
+       }
+      },
+      {
+       "role": "combobox",
+       "name": "Indice de langue",
+       "state": {
+        "disabled": "false",
+        "value": "auto",
+        "options": "Automatique | Français | Hébreu | Anglais"
+       }
+      },
+      {
+       "role": "combobox",
+       "name": "Mots de remplissage",
+       "state": {
+        "disabled": "false",
+        "value": "on",
+        "options": "Activé | Désactivé"
+       }
+      },
+      {
+       "role": "textbox",
+       "name": "Style de parole",
+       "state": {
+        "disabled": "false",
+        "value": ""
+       }
+      },
+      {
+       "role": "spinbutton",
+       "name": "Durée minimale pour couper la parole",
+       "state": {
+        "disabled": "false",
+        "min": "0",
+        "max": "2000",
+        "step": "100",
+        "value": "500",
+        "hint": "Si la personne parle moins longtemps, Tamara continue sa phrase."
+       }
+      },
+      {
+       "role": "spinbutton",
+       "name": "Silence avant de raccrocher",
+       "state": {
+        "disabled": "false",
+        "min": "10",
+        "max": "120",
+        "step": "5",
+        "value": "30",
+        "hint": "Après ce silence, Tamara dit au revoir et raccroche."
+       }
+      },
+      {
+       "role": "spinbutton",
+       "name": "Durée maximale d'un appel",
+       "state": {
+        "disabled": "false",
+        "min": "1",
+        "max": "60",
+        "step": "1",
+        "value": "30",
+        "hint": "Arrivé à cette durée, Tamara conclut l'appel poliment."
+       }
+      },
+      {
+       "role": "textbox",
+       "name": "Vitesse exacte",
+       "state": {
+        "disabled": "false",
+        "placeholder": "Suit le rythme",
+        "value": "",
+        "hint": "Vide : suit le rythme choisi. Un nombre (ex. 1,1) le remplace, et le rythme affiche « Personnalisé »."
+       }
+      },
+      {
+       "role": "button",
+       "name": "Générer les extraits de voix",
+       "state": {
+        "disabled": "false",
+        "aria-busy": "false"
+       }
+      },
+      {
+       "role": "button",
+       "name": "Générer les extraits de voix",
+       "state": {
+        "disabled": "false",
+        "aria-busy": "false"
+       }
+      },
+      {
+       "role": "button",
+       "name": "Générer les extraits de voix",
+       "state": {
+        "disabled": "false",
+        "aria-busy": "false"
+       }
+      }
+     ],
+     "lines": [
+      "Profil vocal",
+      "ADMIN",
+      "Moteur vocal",
+      "OpenAI (par défaut) dès ≈ 0,02 $US / min",
+      "OpenAI 2.1 0,05 $US / min",
+      "Gemini 0,05 $US / min",
+      "Grok 0,05 $US / min",
+      "Prix du moteur seul, hors téléphonie. \"dès ≈\" = audio seul : le coût réel dépend de la longueur des consignes et se lit dans Finance.",
+      "Changer de moteur remplace la voix de ce compte par la plus proche sur le nouveau moteur.",
+      "Avancé : autre modèle OpenAI",
+      "Voix exacte par moteur · OpenAI",
+      "Voix exacte par moteur · Gemini",
+      "Voix exacte par moteur · Grok",
+      "Détection de fin de tour",
+      "Empressement",
+      "Réduction de bruit OpenAI",
+      "Raisonnement",
+      "Indice de langue",
+      "Mots de remplissage",
+      "Style de parole",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durée minimale pour couper la parole",
+      "Si la personne parle moins longtemps, Tamara continue sa phrase.",
+      "ms",
+      "Silence avant de raccrocher",
+      "Après ce silence, Tamara dit au revoir et raccroche.",
+      "s",
+      "Durée maximale d'un appel",
+      "Arrivé à cette durée, Tamara conclut l'appel poliment.",
+      "min",
+      "Vitesse exacte",
+      "Vide : suit le rythme choisi. Un nombre (ex. 1,1) le remplace, et le rythme affiche « Personnalisé ».",
+      "ADMIN",
+      "Extraits « Écouter » · OpenAI",
+      "0 sur 72 prêts",
+      "Extraits « Écouter » · Gemini",
+      "0 sur 12 prêts",
+      "Extraits « Écouter » · Grok",
+      "0 sur 12 prêts"
+     ]
+    }
+   },
+   "emitted": [
+    "{\"version\":1,\"voiceId\":\"liat\",\"style\":\"warm\",\"pace\":\"fast\",\"patience\":3,\"bargeIn\":true,\"keyTerms\":[\"kératine\"],\"pronunciations\":[{\"term\":\"SPA\",\"sayAs\":\"spa\"}],\"noiseReduction\":8,\"languageLock\":false,\"advanced\":{\"speed\":null,\"model\":null,\"languageHint\":\"auto\",\"voiceOverrides\":{\"gemini\":\"mock-voice-g\"},\"minInterruptionMs\":500,\"idleHangupSec\":30,\"maxDurationMin\":30,\"fillers\":true,\"speakingStyle\":\"\",\"openaiTurnMode\":\"semantic_vad\",\"openaiEagerness\":\"auto\",\"openaiNoiseReduction\":\"off\",\"openaiReasoning\":\"default\",\"grokReasoning\":\"high\"},\"engine\":\"auto\"}"
+   ]
+  },
   "pace-normal": {
    "sections": {
     "top": {

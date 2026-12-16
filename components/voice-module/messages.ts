@@ -45,6 +45,11 @@ export interface VoiceModuleMessages {
   listenHintMic: string;
   testing: string;
   testingHint: string;
+  // ── The summary line (Q1, spec item 6) ──
+  /** Read before the line by a screen reader only. */
+  summaryPrefix: string;
+  /** The tag beside the line while the site has unsaved changes (`dirty`). */
+  unsaved: string;
   /** In place of the voice cards (capabilities.voiceChoice false, voiceChoiceNote "lendVoice"). */
   lendVoice: string;
 }
@@ -76,6 +81,8 @@ const fr: VoiceModuleMessages = {
   listenHintMic: "«\u202fÉcouter\u202f» fait entendre la voix seule\u202f; le style s'entend au micro.", // Vox.account.voiceStyle.voiceHintMic
   testing: "en test", // Vox.account.voiceStyle.inTest
   testingHint: "en test\u202f: visible par les administrateurs uniquement, pas encore proposé aux clients",
+  summaryPrefix: "Réglage actuel\u202f:", // NEW (Q1)
+  unsaved: "Non enregistré", // NEW (Q1)
   lendVoice: "Dans ce rôle, Tamara lit les réponses de votre agent avec une voix unique. Le choix de la voix arrive bientôt.", // NEW (VP 16/12, the lend-voice stopgap)
 };
 
@@ -106,6 +113,8 @@ const en: VoiceModuleMessages = {
   listenHintMic: "“Listen” plays the voice on its own; the style is heard at the microphone.", // Vox.account.voiceStyle.voiceHintMic
   testing: "in test", // Vox.account.voiceStyle.inTest
   testingHint: "in test: visible to admins only, not offered to customers yet",
+  summaryPrefix: "Current setting:", // NEW (Q1)
+  unsaved: "Unsaved", // NEW (Q1)
   lendVoice: "In this role, Tamara reads your agent's replies with a single voice. Voice choice is coming soon.", // NEW (VP 16/12, the lend-voice stopgap)
 };
 
@@ -138,6 +147,8 @@ const he: VoiceModuleMessages = {
   listenHintMic: "«האזנה» משמיעה את הקול בלבד; את הסגנון שומעים במיקרופון.", // NEW
   testing: "בבדיקה", // NEW
   testingHint: "בבדיקה: גלוי למנהלים בלבד, עדיין לא מוצע ללקוחות", // NEW
+  summaryPrefix: "ההגדרה הנוכחית:", // NEW (Q1)
+  unsaved: "לא נשמר", // NEW (Q1)
   lendVoice: "בתפקיד זה, Tamara מקריאה את התשובות של הסוכן שלכם בקול אחד. בחירת הקול תגיע בקרוב.", // NEW (draft, for VP to read)
 };
 

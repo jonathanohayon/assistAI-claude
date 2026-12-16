@@ -28,16 +28,25 @@ export class MicTransportError extends Error {
   }
 }
 
+/** One turn of the test conversation, as the worker publishes it. */
+export type MicTranscriptLine = { role: "user" | "assistant"; text: string };
+
 export type MicListeners = {
   /** The microphone's input level while live (any number; the state machine clamps it to 0..1). */
   level: (value: number) => void;
   /** The session dropped (the server ended it, or the network). */
   dropped: () => void;
+  /** A conversation turn the worker sent (receive only: the browser publishes nothing). Optional. */
+  transcript?: (line: MicTranscriptLine) => void;
+  /** Q1: who speaks now, from the room's active speakers (received only): a remote participant = the agent. Optional. */
+  speaking?: (who: "agent" | "caller" | null) => void;
 };
 
 export type MicSession = {
   /** Disconnects at once: the counted time stops. Safe to call twice. */
   stop: () => void;
+  /** Mutes / unmutes the microphone already published (no new track). A no-op after stop. Optional. */
+  setMuted?: (muted: boolean) => void;
 };
 
 export interface MicTransport<P = unknown> {
