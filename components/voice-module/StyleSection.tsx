@@ -14,6 +14,7 @@ import type { ReactNode } from "react";
 
 import { DevFields } from "./dev-fields/DevFields";
 import { Disclosure } from "./Disclosure";
+import { NO_FIELD_ERRORS, type FieldErrorMap } from "./field-errors";
 import { FineScale } from "./FineScale";
 import { anyMoreField, MoreFields } from "./more-fields/MoreFields";
 import { PaceSlider } from "./PaceSlider";
@@ -42,7 +43,16 @@ export interface StyleSectionProps {
   /** The described admin fields (types.ts VoiceModuleProps.loadAdminFields / adminFields). */
   loadAdminFields?: () => Promise<AdminFieldSet>;
   adminFields?: AdminFieldSet;
+  /** A refused save's errors per control (./field-errors.ts planFieldErrors); absent = none. */
+  errors?: FieldErrorMap;
+  /** Bumped on a NEW refusal: a disclosure holding a control in error opens. 0 = never. */
+  reveal?: number;
 }
+
+const MORE_KEYS = ["scale.warmth", "scale.emotion", "patience", "bargeIn", "languageLock", "noise", "keyTerms", "pronunciations"];
+/** A disclosure opens on a new refusal when one of its controls is in error. */
+const revealFor = (reveal: number, errors: FieldErrorMap, inside: (key: string) => boolean): number =>
+  reveal > 0 && Object.keys(errors).some(inside) ? reveal : 0;
 
 /** The violet « ADMIN » badge (cf. app/[locale]/dashboard/config/shared-ui.tsx AdminBadge, size xs). */
 export function AdminBadge({ label, title }: { label: string; title: string }) {
@@ -70,6 +80,8 @@ export function StyleSection({
   devFields,
   loadAdminFields,
   adminFields,
+  errors = NO_FIELD_ERRORS,
+  reveal = 0,
 }: StyleSectionProps) {
   const m = STYLE_MESSAGES[locale];
   const dir = dirOf(locale);
@@ -95,6 +107,7 @@ export function StyleSection({
       rtl={rtl}
       disabled={disabled}
       onPick={(stop) => emit(editScale(value, k, stop))}
+      error={errors[`scale.${k}`]}
     />
   ));
 
@@ -109,6 +122,7 @@ export function StyleSection({
           disabled={disabled}
           badge={presetsAdminOnly && cap.admin ? <AdminBadge label={m.admin} title={m.adminTitle} /> : null}
           onPick={(preset) => emit(editPreset(value, preset))}
+          error={errors.preset}
         />
       )}
 
@@ -122,20 +136,21 @@ export function StyleSection({
           disabled={disabled}
           onPace={(notch) => emit(editPace(value, notch))}
           onReset={() => emit(resetPace(value))}
+          error={errors.pace}
         />
       )}
 
       {(cap.moreSettings || anyMoreField(cap)) && (
-        <Disclosure name="more" title={m.moreSettings}>
+        <Disclosure name="more" title={m.moreSettings} reveal={revealFor(reveal, errors, (k) => MORE_KEYS.includes(k))}>
           {cap.moreSettings && fine}
-          {anyMoreField(cap) && <MoreFields locale={locale} capabilities={cap} value={value} onChange={onChange} disabled={disabled} />}
+          {anyMoreField(cap) && <MoreFields locale={locale} capabilities={cap} value={value} onChange={onChange} disabled={disabled} errors={errors} />}
           {cap.moreSettings && moreSettingsSlot}
         </Disclosure>
       )}
 
       {cap.developer && (
-        <Disclosure name="developer" title={m.developerSettings}>
-          <DevFields locale={locale} capabilities={cap} value={value} onChange={onChange} data={devFields} disabled={disabled} loadAdminFields={loadAdminFields} adminFields={adminFields} />
+        <Disclosure name="developer" title={m.developerSettings} reveal={revealFor(reveal, errors, (k) => /^(dev|admin|described)\./.test(k))}>
+          <DevFields locale={locale} capabilities={cap} value={value} onChange={onChange} data={devFields} disabled={disabled} loadAdminFields={loadAdminFields} adminFields={adminFields} errors={errors} />
           {developerSlot}
         </Disclosure>
       )}

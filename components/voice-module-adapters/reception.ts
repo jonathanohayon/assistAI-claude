@@ -21,6 +21,7 @@
 import type { StylePresetId, VoiceModuleCapabilities, VoiceModuleDevData, VoiceModuleDevDraft, VoiceModuleDraft, VoiceModuleEdit, VoiceOption } from "@/components/voice-module/types";
 import { LANGUAGE_HINT_IDS, STYLE_PRESET_IDS } from "@/components/voice-module/types";
 import { catalogueIdOfSlug, voiceName, voiceSlug } from "@/lib/voice/voice-label";
+import { neutralFieldIds } from "./field-ids";
 
 import { mergeClientVoice, STYLE_SELECTOR_TENANT_VISIBLE, VOICE_PACES, VOICE_SLUGS, VOICE_STYLES, type ClientVoice, type ClientVoiceParse } from "@/components/bricks/voice/voice-client";
 import {
@@ -87,6 +88,12 @@ export interface ReceptionModuleProps {
   previewRate: number;
   /** The developer fields' validation data: VoiceBrick's own ADVANCED_LIMITS / SPEED_LIMITS. */
   devFields: VoiceModuleDevData;
+  /**
+   * Q2 (VP, one sentence on both sites): the voice saved is not offered for the language the calls run in (the
+   * served choice's engine × language guard), so the calls use its equivalent (`choice.current`, the selected
+   * card): the module's « Voix équivalente pour cette langue… » line, as vox. Before: no line on reception.
+   */
+  voiceNote?: "closestLanguage";
 }
 
 const isPreset = (s: string): s is StylePresetId => (STYLE_PRESET_IDS as readonly string[]).includes(s);
@@ -201,7 +208,26 @@ export function receptionModuleProps(input: ReceptionModuleInput): ReceptionModu
     capabilities: receptionCapabilities(input),
     previewRate: listenPlaybackRate(choice, value),
     devFields: { limitRanges: ADVANCED_LIMITS, speedRange: SPEED_LIMITS },
+    ...(receptionServesEquivalent(value, choice) ? { voiceNote: "closestLanguage" as const } : {}),
   };
+}
+
+/** The saved voice is not among the served options and the calls use another one (`current`): its equivalent. */
+export function receptionServesEquivalent(value: Pick<ClientVoice, "voiceId">, choice: ServedVoiceChoice | null | undefined): boolean {
+  if (!choice || choice.current === null || !value.voiceId) return false;
+  if (choice.options.some((o) => voiceSlug(o.id) === value.voiceId)) return false;
+  return voiceSlug(choice.current) !== value.voiceId;
+}
+
+/**
+ * Q2 (VP): a refused voice save's NEUTRAL field ids, for the module (VoiceModuleProps.fieldErrors). Only the save's
+ * 400 invalid_voice_config names fields (« voice.<id> », lib/api/refusal.ts); each goes through fieldIdOf (unlisted
+ * → UNKNOWN_FIELD, which the module never places: the generic sentence shows), duplicates dropped. null = not that refusal (the form's other sentences apply).
+ */
+export function receptionVoiceFieldErrors(status: number, body: unknown): string[] | null {
+  const b = body && typeof body === "object" ? (body as { error?: unknown; fields?: unknown }) : null;
+  if (status !== 400 || b?.error !== "invalid_voice_config") return null;
+  return neutralFieldIds(b.fields);
 }
 
 /** What receptionApply needs besides the edit: the served choice and the voice AS SERVED (VoiceBrick's servedName). */

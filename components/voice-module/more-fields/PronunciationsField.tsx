@@ -6,6 +6,8 @@
 import { useId, useState } from "react";
 
 import type { VoicePronunciation } from "../types";
+import type { FieldErrorInfo } from "../field-errors";
+import { ariaInvalid, describedBy, FieldErrorLine } from "../FieldErrorLine";
 import { ADD_BUTTON, FOCUS, HINT, INPUT, LABEL } from "./classes";
 import { PRONUNCIATION_MAX } from "./limits";
 import type { MoreFieldsMessages } from "./messages";
@@ -16,12 +18,14 @@ export function PronunciationsField({
   disabled,
   onAdd,
   onRemove,
+  error,
 }: {
   m: MoreFieldsMessages;
   value: readonly VoicePronunciation[];
   disabled?: boolean;
   onAdd: (term: string, sayAs: string) => void;
   onRemove: (term: string) => void;
+  error?: FieldErrorInfo;
 }) {
   const [term, setTerm] = useState("");
   const [sayAs, setSayAs] = useState("");
@@ -63,7 +67,7 @@ export function PronunciationsField({
           <label htmlFor={termId} className="sr-only">
             {m.termLabel}
           </label>
-          <input id={termId} value={term} maxLength={PRONUNCIATION_MAX.term} disabled={disabled} onChange={(e) => setTerm(e.currentTarget.value)} placeholder={m.termLabel} className={INPUT} />
+          <input id={termId} value={term} maxLength={PRONUNCIATION_MAX.term} disabled={disabled} onChange={(e) => setTerm(e.currentTarget.value)} placeholder={m.termLabel} className={INPUT} aria-invalid={ariaInvalid(error)} aria-describedby={describedBy(error?.domId)} />
         </div>
         <div className="min-w-0">
           <label htmlFor={sayId} className="sr-only">
@@ -75,6 +79,7 @@ export function PronunciationsField({
           {m.add}
         </button>
       </div>
+      <FieldErrorLine error={error} />
     </fieldset>
   );
 }

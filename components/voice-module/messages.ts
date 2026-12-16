@@ -52,6 +52,8 @@ export interface VoiceModuleMessages {
   unsaved: string;
   /** In place of the voice cards (capabilities.voiceChoice false, voiceChoiceNote "lendVoice"). */
   lendVoice: string;
+  /** Q2 (failure states): « Écouter » could not play that voice's sample (a load error, a refused play). */
+  listenFailed: string;
 }
 
 const fr: VoiceModuleMessages = {
@@ -84,6 +86,7 @@ const fr: VoiceModuleMessages = {
   summaryPrefix: "Réglage actuel\u202f:", // NEW (Q1)
   unsaved: "Non enregistré", // NEW (Q1)
   lendVoice: "Dans ce rôle, Tamara lit les réponses de votre agent avec une voix unique. Le choix de la voix arrive bientôt.", // NEW (VP 16/12, the lend-voice stopgap)
+  listenFailed: "L'extrait de {name} n'a pas pu être chargé. Réessayez plus tard.", // NEW (Q2)
 };
 
 const en: VoiceModuleMessages = {
@@ -116,6 +119,7 @@ const en: VoiceModuleMessages = {
   summaryPrefix: "Current setting:", // NEW (Q1)
   unsaved: "Unsaved", // NEW (Q1)
   lendVoice: "In this role, Tamara reads your agent's replies with a single voice. Voice choice is coming soon.", // NEW (VP 16/12, the lend-voice stopgap)
+  listenFailed: "{name}'s sample couldn't be loaded. Try again later.", // NEW (Q2)
 };
 
 // Vox has no Hebrew catalogue (messages/vox/ holds fr + en only): the three vox-only labels are NEW here.
@@ -150,6 +154,7 @@ const he: VoiceModuleMessages = {
   summaryPrefix: "ההגדרה הנוכחית:", // NEW (Q1)
   unsaved: "לא נשמר", // NEW (Q1)
   lendVoice: "בתפקיד זה, Tamara מקריאה את התשובות של הסוכן שלכם בקול אחד. בחירת הקול תגיע בקרוב.", // NEW (draft, for VP to read)
+  listenFailed: "לא ניתן לטעון את הדוגמה של {name}. נסו שוב מאוחר יותר.", // NEW (Q2, for VP to read)
 };
 
 export const VOICE_MODULE_MESSAGES: Record<VoiceModuleLocale, VoiceModuleMessages> = { fr, en, he };

@@ -76,6 +76,7 @@ import type {
   FormState,
 } from "./config/types";
 import { ReceptionVoiceModule } from "@/components/bricks/voice/ReceptionVoiceModule";
+import { receptionVoiceFieldErrors } from "@/components/voice-module-adapters/reception";
 import {
   LEGACY_INBOUND_PERSONA_FIELDS,
   personaPatch,
@@ -227,6 +228,8 @@ export function ConfigForm({
   }, [asUserId]);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Q2 (VP): the last refused voice save's neutral field ids, shown ON their controls by the voice module.
+  const [voiceFieldErrors, setVoiceFieldErrors] = useState<readonly string[]>([]);
   const [dirty, setDirty] = useState(false);
 
   // Unsaved settings are lost on a reload, tab close or full navigation:
@@ -565,6 +568,7 @@ export function ConfigForm({
   const onSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setVoiceFieldErrors([]);
     // Never save a first sentence with braces that would be read aloud.
     if (personaSaveIssue(persona, GREETING_VARIABLES.inbound)) {
       setError(tPersona("saveBlocked"));
@@ -690,6 +694,14 @@ export function ConfigForm({
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
+        // Q2 (VP): a voice 400 names its fields → the module shows each sentence on its control (the voice tile
+        // opens); the ids it cannot place bring back the generic sentence (onUnplacedFieldErrors, below).
+        const voiceFields = receptionVoiceFieldErrors(res.status, data);
+        if (voiceFields && voiceFields.length > 0) {
+          setVoiceFieldErrors(voiceFields);
+          setActiveTile("voice");
+          return;
+        }
         setError(
           data?.error === "invalid_voice_config" || data?.error === "admin_only" || data?.error === "voice_config_conflict"
             ? t("errVoiceSave")
@@ -1086,6 +1098,9 @@ export function ConfigForm({
                     hasOwnVoiceAgents={hasOwnVoiceAgents}
                     voiceDirty={receptionVoiceDirty(voiceBase, voice)}
                     savedValue={voiceBase}
+                    fieldErrors={voiceFieldErrors}
+                    onFieldErrorsChange={setVoiceFieldErrors}
+                    onUnplacedFieldErrors={(unplaced) => setError(unplaced.length > 0 ? t("errVoiceSave") : null)}
                   />
                 )}
                 {activeTile === "persona" && (

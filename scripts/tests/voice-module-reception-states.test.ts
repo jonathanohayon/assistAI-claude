@@ -14,6 +14,10 @@
 //     unedited record): the test card (its designed states, labels, mic-help, transcript, ≥ 44 px targets) is
 //     outside the compared region (renderSide: the module's panel only); the summary line and its « Non
 //     enregistré » tag are module ADDITIONS (lines today lacks are not compared); sizes are not in a signature.
+//   - Q2 part B (refused-save field errors, failure states) needs NO edit (every fixture green on the unedited
+//     record): no fixture refuses a save (aria-invalid / the sentences appear only with `fieldErrors`); the
+//     « Écouter » failure line is an empty role="status" until a sample fails (no text, not a line); the
+//     equivalent-voice line shows only when the saved voice is not offered (choice-mode's is: no line).
 // « Nothing lost », the STATES pass (VP's ruling 16/12, after the order unit missed the pace « Personnalisé » state):
 // every reception control VoiceBrick / VoiceAdminFields / VoiceSamplesAdmin draw TODAY, in each of its states, must
 // draw the same state on the module mount (ReceptionVoiceModule → VoiceModule + the described admin kit).

@@ -824,7 +824,7 @@ test("reception flip: each draft refusal → its own sentence (fr / en / he); th
     assert.ok(sentences.every((x) => typeof x === "string" && x.length > 10), reason);
     assert.notEqual(sentences[0], TEST_CARD_MESSAGES.fr.errors.failed, `${reason}: not the generic sentence`);
   }
-  assert.equal(TEST_CARD_MESSAGES.fr.errors.invalid_voice_config, "Ces réglages ne peuvent pas être testés ici.");
+  assert.equal(TEST_CARD_MESSAGES.fr.errors.invalid_voice_config, "Ces réglages ne peuvent pas être testés ici. Enregistrez-les pour voir ce qui doit être corrigé.");
   // The card: a 409 reads its sentence (he).
   await withGlobalFetch(mockFetch([], 409, { error: "not_testable" }), async () => {
     const { m, html } = mountCard({ locale: "he", draft: RX_DRAFT, startTest: createReceptionStartTest({ dirty: true }) as RxStart });
@@ -896,12 +896,14 @@ test("reception flip, VOICE-only dirty: a non-voice edit → no profile, no draf
   assert.equal(receptionVoiceDirty(saved, { ...saved, advanced: { ...saved.advanced, speed: 1.1 } }), true);
 });
 
-test("reception 400 invalid_voice_config: the save refuses the same draft but SHOWS NO field error → the neutral sentence only (no « Enregistrez-les… »)", async () => {
+test("reception 400 invalid_voice_config: the save refuses the same draft AND now SHOWS the field error (Q2) → the sentence + « Enregistrez-les… »", async () => {
   const { readFileSync } = await import("node:fs");
   const path = await import("node:path");
   const { planReceptionDraft } = await import("../../lib/live-test/reception-draft");
   const { planReceptionVoiceV2Write } = await import("../../lib/voice/reception-v2-write");
   const { setVoiceContractFallbackSink } = await import("../../lib/voice/read");
+  const { receptionVoiceFieldErrors } = await import("../../components/voice-module-adapters/reception");
+  const { fieldErrorPlacement } = await import("../../components/voice-module/field-errors");
   setVoiceContractFallbackSink(() => {});
   const COLUMNS = { voice: "marin", model: "gpt-realtime-2", speed: 1, realtimeProvider: null, voiceProfile: null, noiseReductionLevel: 8 };
   // The same invalid draft through the REAL gates: the token route's dry run and the save (PUT /api/dashboard/config
@@ -913,30 +915,31 @@ test("reception 400 invalid_voice_config: the save refuses the same draft but SH
   assert.equal(test400.status, 400);
   assert.deepEqual(test400.body, save400.body, "the save refuses it too, same { error, fields }");
   assert.equal((save400.body as { error: string }).error, "invalid_voice_config");
-  assert.ok(((save400.body as { fields: string[] }).fields ?? []).length > 0, "the save's 400 carries field paths");
-  // …but the config form shows the owner ONE generic sentence for it, never the fields (config-form.tsx, the voice save branch).
+  assert.ok(((save400.body as { fields: string[] }).fields ?? []).length > 0, "the save's 400 carries field ids");
+  // …and the config form now READS them (Q2): the adapter maps them to neutral ids, handed to the module.
+  const ids = receptionVoiceFieldErrors(400, save400.body);
+  assert.ok(ids && ids.includes("voiceId"), `the save's 400 → the voice id (${JSON.stringify(ids)})`);
+  // On reception's tile the voice cards are on screen: the module places it (no generic sentence needed).
+  const placed = fieldErrorPlacement(ids!, {
+    capabilities: { engineRow: false, languageRow: false, presets: false, pace: true, fineScales: [], moreSettings: true, developer: false, admin: false, micTest: true },
+    value: { engineId: null, language: null, voiceId: "liat", preset: null, pace: 2, scales: {} },
+    voices: [{ id: "liat", name: "Liat", gender: "female" }],
+  });
+  assert.deepEqual(placed, { placed: ["voiceId"], unplaced: [] });
   const form = readFileSync(path.resolve(__dirname, "../../app/[locale]/dashboard/config-form.tsx"), "utf8");
-  assert.match(form, /data\?\.error === "invalid_voice_config"[\s\S]{0,120}\? t\("errVoiceSave"\)/, "the save's 400 → errVoiceSave");
-  const voiceBranch = form.slice(form.indexOf('data?.error === "invalid_voice_config"') - 400, form.indexOf('t("errVoiceSave")') + 40);
-  assert.doesNotMatch(voiceBranch, /fields/, "the voice save's error reads no fields");
-  for (const l of ["fr", "en", "he"]) {
-    const m = JSON.parse(readFileSync(path.resolve(__dirname, `../../messages/${l}.json`), "utf8"));
-    assert.doesNotMatch(m.DashboardConfig.errVoiceSave, /\{/, `${l}: errVoiceSave names no field`);
-  }
-  // So the VP's addition does NOT apply: the card shows only the neutral sentence.
-  assert.equal(TEST_CARD_MESSAGES.fr.errors.invalid_voice_config, "Ces réglages ne peuvent pas être testés ici.");
-  assert.equal(TEST_CARD_MESSAGES.en.errors.invalid_voice_config, "These settings can't be tested here.");
-  for (const l of ["fr", "en", "he"] as const) {
-    const x = TEST_CARD_MESSAGES[l].errors.invalid_voice_config;
-    assert.ok(!/Enregistrez-les|Save them|שמרו אותן/.test(x), `${l}: no « save to see » addition`);
-  }
+  assert.match(form, /receptionVoiceFieldErrors\(res\.status, data\)/, "the voice save's 400 reads its fields");
+  assert.match(form, /fieldErrors=\{voiceFieldErrors\}/, "…and hands them to the module");
+  assert.match(form, /data\?\.error === "invalid_voice_config"[\s\S]{0,120}\? t\("errVoiceSave"\)/, "a 400 with no field → errVoiceSave, as before");
+  // So VP's addition is TRUE now: the card appends it (fr / en / he).
+  assert.equal(TEST_CARD_MESSAGES.fr.errors.invalid_voice_config, "Ces réglages ne peuvent pas être testés ici. Enregistrez-les pour voir ce qui doit être corrigé.");
+  assert.equal(TEST_CARD_MESSAGES.en.errors.invalid_voice_config, "These settings can't be tested here. Save them to see what needs fixing.");
+  assert.equal(TEST_CARD_MESSAGES.he.errors.invalid_voice_config, "לא ניתן לבדוק כאן את ההגדרות האלה. שמרו אותן כדי לראות מה צריך לתקן.");
   await withGlobalFetch(mockFetch([], 400, test400.body), async () => {
     const { m, html } = mountCard({ locale: "fr", draft: RX_DRAFT, startTest: createReceptionStartTest({ dirty: true }) as RxStart });
     m.result.start();
     await settle();
     const h = html().replace(/&#x27;/g, "'");
-    assert.ok(h.includes("Ces réglages ne peuvent pas être testés ici."));
-    assert.ok(!h.includes("Enregistrez-les"));
+    assert.ok(h.includes("Ces réglages ne peuvent pas être testés ici. Enregistrez-les pour voir ce qui doit être corrigé."));
     m.unmount();
   });
 });

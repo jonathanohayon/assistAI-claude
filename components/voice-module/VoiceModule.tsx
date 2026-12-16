@@ -17,15 +17,17 @@
 // breakpoint anywhere in the module (scripts/tests/voice-module-boundary.test.ts). Every colour is a --vm-* token (./voice-module.css), every
 // string the module's own (./messages.ts). No save here: each site saves with its own bar.
 
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import "./voice-module.css";
 
+import { isNewRefusal, NO_FIELD_ERRORS, planFieldErrors, visibleEngines, type FieldErrorMap } from "./field-errors";
+import { ariaInvalid, describedBy, FieldErrorLine } from "./FieldErrorLine";
 import { vmText } from "./messages";
 import { EngineStatusLines, NoteLine, voiceNoteKey } from "./notes";
 import { StyleSection } from "./StyleSection";
 import { TestCard } from "./TestCard";
-import type { ModuleOption, VoiceModuleCapabilities, VoiceModuleProps } from "./types";
+import type { VoiceModuleProps } from "./types";
 import { VoiceCards } from "./VoiceCards";
 import { VoiceSummary } from "./VoiceSummary";
 
@@ -35,17 +37,8 @@ const FOCUS = "focus-visible:focus-ring";
 const LABEL = "text-sm font-semibold text-[var(--vm-text)]";
 const SELECT = `vm-select min-h-11 w-full min-w-0 cursor-pointer rounded-[var(--vm-radius-field)] border border-[var(--vm-border)] bg-[var(--vm-surface)] px-3 text-sm text-[var(--vm-text)] disabled:cursor-not-allowed disabled:opacity-60 @md:w-auto @md:max-w-72 ${FOCUS}`;
 
-/**
- * The engine options this viewer may see: admin-only ones only for an admin, except the one already selected
- * (a select must show its value; the site decides what is stored, the module never hides it).
- */
-export function visibleEngines(
-  engines: readonly ModuleOption[] | undefined,
-  capabilities: Pick<VoiceModuleCapabilities, "admin">,
-  selected: string | null,
-): ModuleOption[] {
-  return (engines ?? []).filter((o) => !o.adminOnly || capabilities.admin || o.id === selected);
-}
+// Moved to ./field-errors.ts (the refusal placement reads it too); re-exported here, unchanged.
+export { visibleEngines };
 
 function Row({ label, children, testId }: { label: ReactNode; children: ReactNode; testId: string }) {
   return (
@@ -68,6 +61,36 @@ export function VoiceModule(props: VoiceModuleProps) {
   const voiceChoice = capabilities.voiceChoice !== false;
   // « en test »: an admin's view only (as today), and only on a scale the module shows.
   const testing = capabilities.admin ? (props.testingScales ?? []).filter((k) => capabilities.fineScales.includes(k)) : [];
+  // A refused save, ON its controls (./field-errors.ts): the sentence per control, then (a NEW refusal only) the
+  // focus on the first invalid control, its disclosure opened first, and one polite announcement.
+  const errorPrefix = useId();
+  const errors: FieldErrorMap = props.fieldErrors?.length ? planFieldErrors(props.fieldErrors, props, locale, errorPrefix) : NO_FIELD_ERRORS;
+  const root = useRef<HTMLDivElement>(null);
+  const placedTexts = Object.values(errors)
+    .map((e) => e.text)
+    .join(" ");
+  // Per new `fieldErrors` (adjusted during render, React's « storing information from previous renders »): a NEW
+  // refusal with a placed sentence bumps `reveal` (the disclosures open, the effect below focuses) and announces.
+  const [seen, setSeen] = useState<{ ids?: readonly string[]; prev?: readonly string[]; reveal: number; announce: string }>({ reveal: 0, announce: "" });
+  if (seen.ids !== props.fieldErrors) {
+    const fresh = isNewRefusal(seen.ids, props.fieldErrors) && placedTexts !== "";
+    setSeen({
+      ids: props.fieldErrors,
+      prev: seen.ids,
+      reveal: fresh ? seen.reveal + 1 : seen.reveal,
+      announce: fresh ? placedTexts : props.fieldErrors?.length ? seen.announce : "",
+    });
+  }
+  const { reveal, announce } = seen;
+  useEffect(() => {
+    if (reveal === 0 || !isNewRefusal(seen.prev, seen.ids)) return;
+    // After the disclosures opened (their render): the first control in error, in document order. The ONE focus the
+    // module moves outside a user event, and only behind isNewRefusal(): the owner's own save was just refused
+    // (scripts/tests/voice-module-scroll-writers.test.ts allows exactly that).
+    const frame = requestAnimationFrame(() => firstInvalidTarget(root.current)?.focus());
+    return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per reveal (a new refusal), never per re-render
+  }, [reveal]);
 
   const panel = (
     <div className="@container col-span-2 flex min-w-0 flex-col gap-5 @3xl:col-span-1" data-voice-panel>
@@ -95,6 +118,8 @@ export function VoiceModule(props: VoiceModuleProps) {
             value={value.engineId ?? ""}
             disabled={disabled}
             data-voice-engine
+            aria-invalid={ariaInvalid(errors.engine)}
+            aria-describedby={describedBy(errors.engine?.domId)}
             onChange={(e) => {
               const id = e.target.value;
               if (id && id !== value.engineId) onChange({ ...value, engineId: id }, { kind: "engine" });
@@ -109,6 +134,7 @@ export function VoiceModule(props: VoiceModuleProps) {
           </select>
         </Row>
       )}
+      {engines.length > 0 && <FieldErrorLine error={errors.engine} />}
       {engines.length > 0 && props.engineStatus ? <EngineStatusLines locale={locale} status={props.engineStatus} /> : null}
 
       {languages.length >= 2 && (
@@ -126,6 +152,8 @@ export function VoiceModule(props: VoiceModuleProps) {
             value={value.language ?? ""}
             disabled={disabled}
             data-voice-language
+            aria-invalid={ariaInvalid(errors.language)}
+            aria-describedby={describedBy(errors.language?.domId)}
             onChange={(e) => {
               const id = e.target.value;
               if (id && id !== value.language) onChange({ ...value, language: id }, { kind: "language" });
@@ -140,6 +168,7 @@ export function VoiceModule(props: VoiceModuleProps) {
           </select>
         </Row>
       )}
+      {languages.length >= 2 && <FieldErrorLine error={errors.language} />}
       {languages.length === 1 && (
         <Row testId="language" label={<span className={LABEL}>{vmText(locale, "languageLabel")}</span>}>
           <span className="text-sm text-[var(--vm-text)]" data-voice-language-text>
@@ -160,7 +189,9 @@ export function VoiceModule(props: VoiceModuleProps) {
             disabled={disabled}
             previewRate={props.previewRate}
             outside={props.currentVoiceOutsideList}
+            {...(errors.voice ? { errorId: errors.voice.domId } : {})}
           />
+          <FieldErrorLine error={errors.voice} />
           {props.voiceNote ? <NoteLine locale={locale} k={voiceNoteKey(props.voiceNote, props.voices.find((v) => v.id === value.voiceId))} attr="data-voice-note" /> : null}
           {props.listenHint && (props.voices.some((v) => v.sampleUrl) || props.currentVoiceOutsideList?.sampleUrl) ? (
             <NoteLine locale={locale} k={showTest ? "listenHintMic" : "listenHint"} attr="data-voice-listen-hint" />
@@ -185,6 +216,8 @@ export function VoiceModule(props: VoiceModuleProps) {
         devFields={props.devFields}
         loadAdminFields={props.loadAdminFields}
         adminFields={props.adminFields}
+        errors={errors}
+        reveal={reveal}
         {...(testing.length ? { moreSettingsSlot: <NoteLine locale={locale} k="testingHint" attr="data-voice-testing-hint" />, scaleTags: Object.fromEntries(testing.map((k) => [k, vmText(locale, "testing")])) } : {})}
       />
     </div>
@@ -192,10 +225,15 @@ export function VoiceModule(props: VoiceModuleProps) {
 
   return (
     <div
+      ref={root}
       data-voice-module
       className={`vm-module @container font-[family-name:var(--vm-font)] text-[var(--vm-text)] ${showTest ? "grid grid-cols-[minmax(0,1fr)_auto] items-start gap-6" : ""}`}
     >
       {panel}
+      {/* The refusal's sentences, announced once per NEW refusal (the controls carry them visibly). */}
+      <p className="sr-only" aria-live="polite" data-vm-field-errors-live>
+        {announce}
+      </p>
       {showTest && (
         <div className="@container col-span-2 min-w-0 @3xl:sticky @3xl:top-4 @3xl:col-span-1 @3xl:w-[22rem]" data-voice-test-column>
           <TestCard
@@ -210,4 +248,15 @@ export function VoiceModule(props: VoiceModuleProps) {
       )}
     </div>
   );
+}
+
+/**
+ * The element to focus for the first control in error (document order). A radio group in error hands it to its tab
+ * stop (the checked radio, else the first one): a group's own element is not focusable.
+ */
+export function firstInvalidTarget(root: ParentNode | null): HTMLElement | null {
+  const first = root?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? null;
+  if (!first) return null;
+  const role = first.getAttribute("role");
+  return role === "radiogroup" || role === "group" ? (first.querySelector<HTMLElement>('[tabindex="0"]') ?? first.querySelector<HTMLElement>('[role="radio"]')) : first;
 }

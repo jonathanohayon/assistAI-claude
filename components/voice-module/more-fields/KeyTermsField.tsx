@@ -5,6 +5,8 @@
 // disabled while the input is blank. The input text is local; the list is the draft's.
 import { useId, useState } from "react";
 
+import type { FieldErrorInfo } from "../field-errors";
+import { ariaInvalid, describedBy, FieldErrorLine } from "../FieldErrorLine";
 import { ADD_BUTTON, FOCUS, HINT, INPUT, LABEL } from "./classes";
 import { KEY_TERM_MAX } from "./limits";
 import type { MoreFieldsMessages } from "./messages";
@@ -15,6 +17,7 @@ export function KeyTermsField({
   disabled,
   onAdd,
   onRemove,
+  error,
 }: {
   m: MoreFieldsMessages;
   value: readonly string[];
@@ -22,6 +25,7 @@ export function KeyTermsField({
   /** The raw input; the edit trims / caps / dedupes (./edits.ts). */
   onAdd: (raw: string) => void;
   onRemove: (term: string) => void;
+  error?: FieldErrorInfo;
 }) {
   const [text, setText] = useState("");
   const id = useId();
@@ -68,6 +72,8 @@ export function KeyTermsField({
             }
           }}
           placeholder={m.keyTermsPlaceholder}
+          aria-invalid={ariaInvalid(error)}
+          aria-describedby={describedBy(error?.domId)}
           disabled={disabled || value.length >= KEY_TERM_MAX.items}
           className={`flex-1 ${INPUT}`}
         />
@@ -75,6 +81,7 @@ export function KeyTermsField({
           {m.add}
         </button>
       </div>
+      <FieldErrorLine error={error} />
     </div>
   );
 }

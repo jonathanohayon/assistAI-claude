@@ -256,6 +256,15 @@ export interface VoiceModuleProps {
   previewRate?: number;
   /** In place of the voice cards when capabilities.voiceChoice is false: the module's own line saying why. */
   voiceChoiceNote?: "lendVoice";
+  /**
+   * A refused save's NEUTRAL field ids (VP Q2 item 1; the site maps its 400's `fields` through its fieldIdOf), as
+   * plain strings. Each id whose control is on screen gets its sentence (./field-sentences.ts) ON that control
+   * (aria-invalid + aria-describedby), the FIRST one gets the focus (its disclosure opened), and they are
+   * announced once (a polite live region). An unknown id or one whose control is not on screen is the SITE's
+   * (./field-errors.ts fieldErrorPlacement → its generic sentence, where it shows it today). A new array per
+   * refusal; a list that only shrank (remainingFieldErrors after an edit) neither re-focuses nor re-announces.
+   */
+  fieldErrors?: readonly string[];
 }
 
 // ── « Réglages développeur »: the module-owned developer / admin fields ─────────────────────────────────────────
@@ -338,11 +347,13 @@ export type AdminNoteTone = "warning" | "warningStrong" | "danger";
 
 export type AdminFieldStatusKind = "idle" | "busy" | "done" | "error";
 
+/** `fieldId` (select / text / toggle): the NEUTRAL field id this field edits (e.g. "advanced.model"), so a refused
+ *  save naming it shows its sentence on this field (./field-errors.ts). Absent = none. */
 export type AdminField =
-  | { type: "select"; id: string; label: string; value: string; options: Array<{ value: string; label: string }>; hint?: string }
+  | { type: "select"; id: string; label: string; fieldId?: string; value: string; options: Array<{ value: string; label: string }>; hint?: string }
   /** maxLength: the site's own input limit (e.g. 40 for a voice id), kept from today's field. */
-  | { type: "text"; id: string; label: string; value: string; hint?: string; maxLength?: number }
-  | { type: "toggle"; id: string; label: string; value: boolean; hint?: string }
+  | { type: "text"; id: string; label: string; fieldId?: string; value: string; hint?: string; maxLength?: number }
+  | { type: "toggle"; id: string; label: string; fieldId?: string; value: boolean; hint?: string }
   /**
    * A button. `busy` disables it; `done` / `error` / `idle` only show the status (VoiceSamplesAdmin's button stayed
    * clickable after a run). `disabled`: the site's own rule (e.g. no key, all ready before any run).

@@ -17,6 +17,7 @@ import { useLocale, useMessages, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 
 import { VoiceModule } from "@/components/voice-module/VoiceModule";
+import { fieldErrorPlacement, remainingFieldErrors } from "@/components/voice-module/field-errors";
 // Reception's colours for the module. Imported AFTER the module (which imports its own voice-module.css) so it
 // comes later in the merged CSS (Next 16 docs, CSS « Ordering and Merging »). Global CSS stays loaded across
 // client navigations (same docs), so the theme should scope itself to this mount's [data-voice-site="reception"].
@@ -74,6 +75,18 @@ export interface ReceptionVoiceModuleProps {
    * (voice-module-adapters/wow-preview.ts). The same data-voice-site="reception" theme on all three.
    */
   surface?: ReceptionSurface;
+  /**
+   * Q2 (VP): the last refused save's NEUTRAL field ids (receptionVoiceFieldErrors), a new array per refusal: each
+   * whose control is on screen shows its sentence ON it (the module). Absent / [] = none.
+   */
+  fieldErrors?: readonly string[];
+  /** An edit cleared some of them (the edited control's): the form keeps the rest. */
+  onFieldErrorsChange?: (next: readonly string[]) => void;
+  /**
+   * After each new `fieldErrors`: the ids the module could NOT place (unknown, or their control not on screen for
+   * this viewer): the form then shows its generic sentence (DashboardConfig.errVoiceSave) where it shows it today.
+   */
+  onUnplacedFieldErrors?: (unplaced: string[]) => void;
 }
 
 /**
@@ -135,6 +148,9 @@ export function ReceptionVoiceModule({
   savedValue,
   adminKit,
   surface = RECEPTION_SURFACE,
+  fieldErrors,
+  onFieldErrorsChange,
+  onUnplacedFieldErrors,
 }: ReceptionVoiceModuleProps) {
   const t = useTranslations("VoiceBrick");
   const locale = moduleLocale(useLocale());
@@ -201,6 +217,16 @@ export function ReceptionVoiceModule({
 
   const adminFields = kit ? kit.fields(value, savedValue) : undefined;
 
+  // Q2: which refused ids the module cannot place → the form's generic sentence. Reported once per new list.
+  const unplaced = fieldErrorPlacement(fieldErrors, { ...props, adminFields }).unplaced.join("\n");
+  const reportUnplaced = useRef(onUnplacedFieldErrors);
+  useEffect(() => {
+    reportUnplaced.current = onUnplacedFieldErrors;
+  });
+  useEffect(() => {
+    if (fieldErrors?.length) reportUnplaced.current?.(unplaced ? unplaced.split("\n") : []);
+  }, [fieldErrors, unplaced]);
+
   return (
     <div data-voice-site="reception" className="flex flex-col gap-5">
       <VoiceModule
@@ -208,7 +234,12 @@ export function ReceptionVoiceModule({
         {...props}
         loadAdminFields={loadAdminFields}
         adminFields={adminFields}
+        {...(fieldErrors?.length ? { fieldErrors } : {})}
         onChange={(draft, edit) => {
+          if (fieldErrors?.length && onFieldErrorsChange) {
+            const rest = remainingFieldErrors(fieldErrors, edit, adminFields);
+            if (rest !== fieldErrors) onFieldErrorsChange(rest);
+          }
           const r =
             edit.kind === "adminField" || edit.kind === "adminAction"
               ? receptionAdminEdit(kit, value, edit)

@@ -98,8 +98,11 @@ export type VoiceStyleSentence = { kind: "error"; key: VoiceStyleError } | { kin
 
 export type VoiceSaveOutcome =
   | { kind: "saved"; view: BrowserVoiceView }
-  /** A refused save: its sentence, and (409) the SAVED view to render in place, or null. */
-  | { kind: "refused"; sentence: VoiceStyleSentence; view: BrowserVoiceView | null };
+  /**
+   * A refused save: its sentence, and (409) the SAVED view to render in place, or null. `fields` (400 only, Q2): the
+   * body's field list AS SENT (« voice.<id> », lib/api/refusal.ts), never shown: the adapter maps it to neutral ids.
+   */
+  | { kind: "refused"; sentence: VoiceStyleSentence; view: BrowserVoiceView | null; fields?: string[] };
 
 // unreadable: the stored voice can't be read; the saved view is shown with the plain « failed » sentence.
 // language_unsupported_by_engine (M3, decision 6's backstop): the engine doesn't speak the language: the view + « choose a language ».
@@ -134,7 +137,10 @@ export async function runVoiceSave(io: VoiceStyleIO, connectorId: string, body: 
     }
     return { kind: "refused", sentence: err("failed"), view: null };
   }
-  if (a.status === 400) return { kind: "refused", sentence: err("invalid"), view: null };
+  if (a.status === 400) {
+    const fields = isObj(a.body) && Array.isArray(a.body.fields) ? a.body.fields.filter((f): f is string => typeof f === "string") : [];
+    return { kind: "refused", sentence: err("invalid"), view: null, ...(fields.length ? { fields } : {}) };
+  }
   if (a.status === 401) return { kind: "refused", sentence: { kind: "signedOut" }, view: null };
   if (a.status === 403) return { kind: "refused", sentence: { kind: "forbidden" }, view: null };
   if (a.status === 404) return { kind: "refused", sentence: err("notFound"), view: null };

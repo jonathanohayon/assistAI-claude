@@ -10,6 +10,7 @@ import { useTranslations } from "next-intl";
 
 import type { VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale, VoiceTestSession } from "@/components/voice-module/types";
 import { stopVoicePreview, VoiceModule } from "@/components/voice-module/VoiceModule";
+import { remainingFieldErrors } from "@/components/voice-module/field-errors";
 // Vox's CSS for the module, in this order after the module: its utilities (vox's own Tailwind build is prefix(vx)
 // and never scans the module), then vox's token theme. Both scope themselves to data-voice-site="vox" below.
 import "@/app/vox-site/voice-module-utilities.vox.css";
@@ -23,7 +24,7 @@ import { sentenceKey, voiceStyleIO, type VoiceRouteTarget, type VoiceStyleIO } f
 import type { VoxVoiceChoice } from "@/components/vox/voices";
 
 import { createVoxStartTest } from "./vox-test";
-import { initialPick, lendsVoice, micProfileFor, saveVoxVoice, stateDirty, stateForView, voxAcceptsEdit, voxApply, voxModuleProps, voxSaveBody, type VoiceStyleState } from "./vox";
+import { initialPick, lendsVoice, micProfileFor, saveVoxVoice, stateDirty, stateForView, voxAcceptsEdit, voxApply, voxModuleProps, voxSaveBody, voxStatusLine, type VoiceStyleState } from "./vox";
 
 export type VoxVoiceSectionProps = {
   locale: VoiceModuleLocale;
@@ -65,6 +66,8 @@ export function VoxVoiceSection({ locale, connectorId, target, view: initialView
   // The controls edited since the last saved (or reset) view: the body keeps only theirs (v2 rule).
   const [edits, setEdits] = useState<VoiceModuleEdit[]>([]);
   const [busy, setBusy] = useState(false);
+  // Q2 (VP): the last refused save's neutral field ids, ON their controls (the module); an edit clears its own.
+  const [fieldErrors, setFieldErrors] = useState<readonly string[]>([]);
   // The agent's role, live from the editor's role select (no editor = "lead"). Lend-voice: the voice controls are
   // hidden, so only what that role may save counts as unsaved (a voice edit made before the flip waits, unsent).
   const role = useContext(VoiceAgentRole) ?? "lead";
@@ -83,6 +86,7 @@ export function VoxVoiceSection({ locale, connectorId, target, view: initialView
     setBusy(false);
     if (!next) return;
     setState(next);
+    setFieldErrors(next.status?.kind === "error" && next.status.fields?.length ? [...next.status.fields] : []);
     // A new saved view (200, or a 409's): the draft was rebuilt from it, so no edit is pending any more.
     if (next.view !== state.view) setEdits([]);
   }, [busy, state, edits, client, connectorId, role]);
@@ -98,8 +102,11 @@ export function VoxVoiceSection({ locale, connectorId, target, view: initialView
     if (!voxAcceptsEdit(role, edit)) return;
     setState((s) => voxApply(s, next, edit, role));
     setEdits((list) => [...list, edit]);
+    setFieldErrors((ids) => (ids.length ? remainingFieldErrors(ids, edit) : ids));
   };
   const { status } = state;
+  // The generic « invalid » sentence stays where it is today (the status line) unless EVERY refused id is on its control.
+  const line = voxStatusLine(status, data);
   return (
     <div className="vx-acct-voice" data-voice-style data-voice-site="vox">
       <VoiceModule
@@ -119,9 +126,10 @@ export function VoxVoiceSection({ locale, connectorId, target, view: initialView
         {...(data.listenHint ? { listenHint: true } : {})}
         {...(data.testingScales ? { testingScales: data.testingScales } : {})}
         {...(data.voiceChoiceNote ? { voiceChoiceNote: data.voiceChoiceNote } : {})}
+        {...(fieldErrors.length ? { fieldErrors } : {})}
       />
       <p className={status?.kind === "error" ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-voice-status={status ? (status.kind === "saved" ? "saved" : sentenceKey(status.sentence)) : ""}>
-        {status?.kind === "saved" ? t("account.voiceStyle.saved") : status?.kind === "error" ? t(sentenceKey(status.sentence)) : ""}
+        {line === "saved" ? t("account.voiceStyle.saved") : line === "error" && status?.kind === "error" ? t(sentenceKey(status.sentence)) : ""}
       </p>
     </div>
   );

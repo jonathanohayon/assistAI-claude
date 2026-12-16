@@ -8,8 +8,15 @@ import { useId, useState, type ReactNode } from "react";
 
 import { FOCUS } from "./style-classes";
 
-export function Disclosure({ title, name, children }: { title: string; name: string; children: ReactNode }) {
+export function Disclosure({ title, name, children, reveal = 0 }: { title: string; name: string; children: ReactNode; reveal?: number }) {
   const [open, setOpen] = useState(false);
+  // A NEW refusal names a control inside (StyleSection's reveal, bumped per refusal): open, so it can take the focus.
+  // Adjusted during render (React's « storing information from previous renders »), never in an effect.
+  const [seenReveal, setSeenReveal] = useState(0);
+  if (reveal !== seenReveal) {
+    setSeenReveal(reveal);
+    if (reveal > 0) setOpen(true);
+  }
   const panelId = useId();
   const buttonId = useId();
   return (

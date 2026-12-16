@@ -27,6 +27,7 @@
 // the save body never carries a voice key (voiceId, style, engineOption). The stored voice is never written by a
 // role change; back in "lead" the controls show again with the draft as it was.
 import type { ConnectorMode } from "@/lib/connectors/types";
+import { fieldErrorPlacement, type FieldErrorScreen } from "@/components/voice-module/field-errors";
 import type { FineScaleKey, ModuleOption, VoiceEngineStatus, VoiceModuleCapabilities, VoiceModuleDraft, VoiceModuleEdit, VoiceOption } from "@/components/voice-module/types";
 import type { BrowserVoiceView } from "@/lib/voice/connector-voice-view";
 import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
@@ -51,12 +52,15 @@ import {
 } from "@/components/vox/voice-style-draft";
 import { voxCurrentOutsideList, voxPickableVoices, type VoxVoiceChoice, type VoxVoiceOption } from "@/components/vox/voices";
 
+import { neutralFieldIds } from "./field-ids";
+
 // ── The state (moved unchanged from VoiceStyleBlock.tsx) ─────────────────────
 
 /** What « Tester au micro » sends: the save's edited keys, + (M3, switch on) the draft engineOption, exactly as the save sends it. */
 export type MicProfile = VoiceEditProfile & { engineOption?: string };
 
-export type VoiceStyleStatus = { kind: "saved" } | { kind: "error"; sentence: VoiceStyleSentence } | null;
+/** `fields` (Q2): a refused save's NEUTRAL field ids (./field-ids.ts), shown on their controls by the module. */
+export type VoiceStyleStatus = { kind: "saved" } | { kind: "error"; sentence: VoiceStyleSentence; fields?: string[] } | null;
 
 /** The section's state: the SAVED view, the draft over it, the last answer's line; M3 (engine row on): the option on screen and the saved one. */
 export type VoiceStyleState = { view: BrowserVoiceView; draft: VoiceStyleDraft; status: VoiceStyleStatus; engine?: { option: string; savedOption: string } };
@@ -114,7 +118,19 @@ export function stateAfterSave(prev: VoiceStyleState, out: VoiceSaveOutcome): Vo
   const engineOn = !!prev.engine;
   if (out.kind === "saved") return stateForView(out.view, prev.draft.pick, engineOn, { kind: "saved" });
   if (out.view) return stateForView(out.view, prev.draft.savedPick, engineOn, { kind: "error", sentence: out.sentence });
-  return { ...prev, status: { kind: "error", sentence: out.sentence } };
+  const fields = out.fields?.length ? neutralFieldIds(out.fields) : [];
+  return { ...prev, status: { kind: "error", sentence: out.sentence, ...(fields.length ? { fields } : {}) } };
+}
+
+/**
+ * Q2 (VP): the status line shows its sentence, except a refused save whose EVERY field is on its control (the module
+ * shows each sentence there). An unknown id or one whose control is not on screen → the generic « invalid » line,
+ * where it is today (a mixed list → both).
+ */
+export function voxStatusLine(status: VoiceStyleStatus, screen: FieldErrorScreen): "saved" | "error" | null {
+  if (!status) return null;
+  if (status.kind === "saved") return "saved";
+  return status.fields?.length && fieldErrorPlacement(status.fields, screen).unplaced.length === 0 ? null : "error";
 }
 
 /** The picker's value for a view: the server's current voice when the picker lists it, else "" (none). */

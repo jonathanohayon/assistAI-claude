@@ -4,6 +4,8 @@
 // (components/bricks/voice/VoiceBrick.tsx): native range, step 1, aria-valuetext « n / max ».
 import { useId } from "react";
 
+import type { FieldErrorInfo } from "../field-errors";
+import { ariaInvalid, describedBy, FieldErrorLine } from "../FieldErrorLine";
 import { FOCUS, HINT, LABEL } from "./classes";
 
 export function RangeField({
@@ -17,6 +19,7 @@ export function RangeField({
   maxLabel,
   disabled,
   onChange,
+  error,
 }: {
   field: string;
   label: string;
@@ -28,6 +31,7 @@ export function RangeField({
   maxLabel: string;
   disabled?: boolean;
   onChange: (v: number) => void;
+  error?: FieldErrorInfo;
 }) {
   const id = useId();
   const hintId = useId();
@@ -47,7 +51,8 @@ export function RangeField({
         step={1}
         value={value}
         disabled={disabled}
-        aria-describedby={hintId}
+        aria-invalid={ariaInvalid(error)}
+        aria-describedby={describedBy(hintId, error?.domId)}
         aria-valuetext={`${value} / ${max}`}
         onChange={(e) => onChange(Number(e.currentTarget.value))}
         className={`mt-3 h-11 w-full cursor-pointer accent-[var(--vm-accent)] disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS}`}
@@ -56,6 +61,7 @@ export function RangeField({
         <span>{minLabel}</span>
         <span>{maxLabel}</span>
       </div>
+      <FieldErrorLine error={error} />
     </div>
   );
 }

@@ -23,6 +23,7 @@ import { engineCostLabel, measuredDetail, pricesNote, withCostLabel, type AdminL
 import { GPT_LIVE_ANCHOR, GPT_LIVE_COPY, gptLivePriceLabel, gptLiveUnderSelect, type GptLiveBanner } from "@/lib/gpt-live-copy";
 import { loadRealtimeCatalog, type Catalog } from "@/lib/use-realtime-catalog";
 import type { Voice } from "@/lib/voice/contract";
+import { fieldIdOf } from "@/lib/voice/field-ids";
 import { GROK_REASONING, OPENAI_EAGERNESS, OPENAI_NOISE, OPENAI_REASONING, OPENAI_TURN_MODES } from "@/lib/voice-profile";
 
 import { generateAllSamples, type GenerateProgress, type GenerateResponse } from "./generate-samples";
@@ -61,6 +62,12 @@ interface T {
   has(key: string): boolean;
   markup(key: string, values: Record<string, string | number | ((chunks: string) => string)>): string;
 }
+
+/** Q2: an internal voice path → the neutral id a refused save names (lib/voice/field-ids.ts, the one map). */
+const withFieldId = (internalPath: string): { fieldId?: string } => {
+  const id = fieldIdOf(internalPath);
+  return id ? { fieldId: id } : {};
+};
 
 export interface ReceptionAdminKitOptions {
   /** The app locale (VoiceAdminFields' useLocale): its words and the prices' format. */
@@ -178,6 +185,7 @@ export function createReceptionAdminKit(o: ReceptionAdminKitOptions): ReceptionA
   const enumSelect = (field: EnumField, value: string): AdminField => ({
     type: "select",
     id: field,
+    ...withFieldId(`advanced.${field}`),
     label: tP(`fields.${field}.label`),
     value,
     options: ENUMS[field].map((v) => ({ value: v, label: tP.has(`options.${field}.${v}`) ? tP(`options.${field}.${v}`) : v })),
@@ -210,6 +218,8 @@ export function createReceptionAdminKit(o: ReceptionAdminKitOptions): ReceptionA
       {
         type: "select",
         id: "engine",
+        // Q2: the neutral field id a refused save names (the module shows its sentence on this field).
+        fieldId: "engine",
         label: tE("label"),
         value: option,
         options: engineOptions.map((x) => ({ value: x.id, label: withCostLabel(x.label, x.cost, costLocale, "short") })),
@@ -246,6 +256,7 @@ export function createReceptionAdminKit(o: ReceptionAdminKitOptions): ReceptionA
       out.push({
         type: "select",
         id: "model",
+        fieldId: "advanced.model",
         label: tE("advancedModel"),
         value: a.model ?? "",
         // The stored retiring id stays selected (never rewritten): its option reads « stored · served », listed even
@@ -258,7 +269,7 @@ export function createReceptionAdminKit(o: ReceptionAdminKitOptions): ReceptionA
       });
     }
     for (const eng of OVERRIDE_ENGINES) {
-      out.push({ type: "text", id: `voiceOverride.${eng}`, label: `${tP("fields.voiceOverrides.label")} · ${tP(`engine.${eng}`)}`, value: a.voiceOverrides[eng] ?? "", maxLength: 40 });
+      out.push({ type: "text", id: `voiceOverride.${eng}`, ...withFieldId("advanced.voiceOverrides"), label: `${tP("fields.voiceOverrides.label")} · ${tP(`engine.${eng}`)}`, value: a.voiceOverrides[eng] ?? "", maxLength: 40 });
     }
     if (onOpenai) {
       out.push(enumSelect("openaiTurnMode", a.openaiTurnMode));

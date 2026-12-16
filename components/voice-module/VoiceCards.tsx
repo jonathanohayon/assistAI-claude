@@ -134,6 +134,10 @@ export interface VoiceCardsViewProps {
   onFilterKeys?(e: KeyboardEvent<HTMLElement>): void;
   /** The current voice when it is not among the cards (VoiceModuleProps.currentVoiceOutsideList). */
   outside?: VoiceOption;
+  /** A refused save names the voice: the cards' group is invalid, described by that sentence (its element id). */
+  errorId?: string;
+  /** Q2: the voice whose sample could not be heard (its « Écouter » says so in one line), or null. */
+  failed?: string | null;
 }
 
 /** The id the outside voice plays under (never a card id). */
@@ -149,6 +153,8 @@ export function VoiceCardsView(p: VoiceCardsViewProps) {
     { id: "male", label: t("genderMale"), accent: GENDER_TONE.male.chip },
   ];
 
+  const failedVoice = p.failed ? (p.items.find((v) => v.id === p.failed) ?? (p.outside && p.outside.id === p.failed ? p.outside : undefined)) : undefined;
+  const failedId = failedVoice ? `${p.labelId}-listen-failed` : undefined;
   return (
     <div data-voice-cards>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -185,7 +191,14 @@ export function VoiceCardsView(p: VoiceCardsViewProps) {
         </div>
       </div>
 
-      <div role="radiogroup" aria-labelledby={p.labelId} onKeyDown={p.onCardKeys} className="mt-3 grid grid-cols-2 gap-2">
+      <div
+        role="radiogroup"
+        aria-labelledby={p.labelId}
+        aria-invalid={p.errorId ? true : undefined}
+        aria-describedby={p.errorId}
+        onKeyDown={p.onCardKeys}
+        className="mt-3 grid grid-cols-2 gap-2"
+      >
         {p.items.map((v) => {
           const active = v.id === p.selected;
           const tone = GENDER_TONE[v.gender];
@@ -228,6 +241,7 @@ export function VoiceCardsView(p: VoiceCardsViewProps) {
                   type="button"
                   aria-pressed={listening}
                   aria-label={t("listenTo", { name: v.name })}
+                  aria-describedby={failedVoice?.id === v.id ? failedId : undefined}
                   data-voice-listen={v.id}
                   disabled={p.disabled}
                   onClick={() => p.onListen(v)}
@@ -253,6 +267,7 @@ export function VoiceCardsView(p: VoiceCardsViewProps) {
               type="button"
               aria-pressed={p.playing === OUTSIDE_ID}
               aria-label={t("listenTo", { name: p.outside.name })}
+              aria-describedby={failedVoice?.id === OUTSIDE_ID ? failedId : undefined}
               data-voice-listen={OUTSIDE_ID}
               disabled={p.disabled}
               onClick={() => p.onListen(p.outside!)}
@@ -265,6 +280,11 @@ export function VoiceCardsView(p: VoiceCardsViewProps) {
           )}
         </div>
       )}
+
+      {/* Q2: a sample that could not be heard: one line, tied to its « Écouter » (aria-describedby), announced. */}
+      <p role="status" className="m-0 mt-2 text-xs font-semibold text-[var(--vm-danger-text)] empty:hidden" {...(failedId ? { id: failedId, "data-voice-listen-failed": failedVoice!.id } : {})}>
+        {failedVoice ? t("listenFailed", { name: failedVoice.name || t(failedVoice.gender === "male" ? "unnamedMale" : "unnamedFemale") }) : null}
+      </p>
 
       {p.hidden > 0 && (
         <button
@@ -310,6 +330,8 @@ export interface VoiceCardsProps {
   previewRate?: number;
   /** The current voice outside the cards (its line + « Écouter »). */
   outside?: { name: string; gender: VoiceGender; sampleUrl?: string };
+  /** A refused save names the voice (VoiceCardsViewProps.errorId). */
+  errorId?: string;
 }
 
 /** Arrow keys on a radiogroup of buttons (roving tabindex); focus follows the pick on the next frame. */
@@ -325,12 +347,14 @@ function rovingKeys(ids: readonly string[], current: string, attr: string, onPic
   };
 }
 
-export function VoiceCards({ locale, voices, value, onChange, disabled, previewRate, outside }: VoiceCardsProps) {
+export function VoiceCards({ locale, voices, value, onChange, disabled, previewRate, outside, errorId }: VoiceCardsProps) {
   const labelId = useId();
   const [gender, setGender] = useState<GenderFilter>("all");
   const [showAll, setShowAll] = useState(false);
   const [playing, setPlaying] = useState<string | null>(null);
-  const [player] = useState(() => createSamplePlayer<HTMLAudioElement>({ onChange: setPlaying }));
+  // Q2: the voice whose sample could not be heard (cleared by the next « Écouter »).
+  const [failed, setFailed] = useState<string | null>(null);
+  const [player] = useState(() => createSamplePlayer<HTMLAudioElement>({ onChange: setPlaying, onFailed: setFailed }));
 
   const selected = value.voiceId || null;
   const items = cardVoices(voices, { gender, showAll, selected });
@@ -376,10 +400,15 @@ export function VoiceCards({ locale, voices, value, onChange, disabled, previewR
       onPick={pick}
       onGender={setGender}
       onShowAll={setShowAll}
-      onListen={(v) => toggleListen(player, v, previewRate, (url) => new Audio(url))}
+      onListen={(v) => {
+        setFailed(null);
+        toggleListen(player, v, previewRate, (url) => new Audio(url));
+      }}
+      failed={failed}
       {...(outside ? { outside: { id: OUTSIDE_ID, name: outside.name, gender: outside.gender, ...(outside.sampleUrl ? { sampleUrl: outside.sampleUrl } : {}) } } : {})}
       onCardKeys={disabled ? undefined : rovingKeys(ids, focusId, "data-voice-id", pick)}
       onFilterKeys={rovingKeys(["all", "female", "male"], gender, "data-id", (g) => setGender(g as GenderFilter))}
+      {...(errorId ? { errorId } : {})}
     />
   );
 }

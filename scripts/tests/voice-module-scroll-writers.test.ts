@@ -6,6 +6,9 @@
 // ?tile=voice landing silently. This guard reads the module's sources (components/voice-module/,
 // components/voice-module-adapters/), classifies every such call site with the pure scrollWriterSites(), and proves
 // the classifier on planted sources (presence: a focus in an effect, an autoFocus, a scrollIntoView on mount → RED).
+// Q2 (VP, a refused save names its field): ONE more allowed focus, the first control in error, only in a block that
+// tests isNewRefusal() (components/voice-module/field-errors.ts: a NEW refusal of the owner's own save, never a
+// mount with nothing refused, never a list that only shrank).
 // Run with:  npx tsx scripts/tests/voice-module-scroll-writers.test.ts
 
 import assert from "node:assert/strict";
@@ -65,8 +68,9 @@ export function scrollWriterSites(src: string): WriterSite[] {
       let why = "never allowed";
       if (kind === "focus" || kind === "scrollIntoView") {
         const head = blocks.map((b) => code.slice(Math.max(0, b - 200), b)).find((before) => HANDLER_HEADS.some((h) => h.test(before)));
-        allowed = head !== undefined;
-        why = allowed ? "inside a user event handler" : "outside any user event handler (mount, effect, render)";
+        const refusal = kind === "focus" && blocks.some((b) => /\bisNewRefusal\s*\(/.test(code.slice(b, at)));
+        allowed = head !== undefined || refusal;
+        why = head !== undefined ? "inside a user event handler" : refusal ? "behind isNewRefusal() (the owner's save was just refused)" : "outside any user event handler (mount, effect, render)";
       } else if (kind === "scrollTop=") {
         const inner = blocks.length ? blocks[blocks.length - 1] : 0;
         allowed = /\btranscriptFollows\s*\(/.test(code.slice(inner, at));
@@ -101,6 +105,14 @@ assert.deepEqual(verdicts(keyHandler), ["focus:ok"], "a focus in a key handler (
 assert.deepEqual(verdicts(`<button onClick={() => el.scrollIntoView()} />`), ["scrollIntoView:ok"], "an inline click handler is allowed");
 assert.deepEqual(verdicts(`<button onClick={(e) => { e.stopPropagation(); input.focus(); }} />`), ["focus:ok"], "a block click handler is allowed");
 assert.deepEqual(verdicts(`useEffect(() => { const grew = transcriptFollows(shown.current, count); if (grew && el) el.scrollTop = el.scrollHeight; }, [count]);`), ["scrollTop=:ok"], "the guarded transcript scroll is allowed");
+// Q2: the first control in error, behind isNewRefusal() → ok; the same effect without the test → RED.
+assert.deepEqual(
+  verdicts(`useEffect(() => { if (!isNewRefusal(prev, ids)) return; const f = requestAnimationFrame(() => first(root)?.focus()); }, [ids]);`),
+  ["focus:ok"],
+  "a focus behind isNewRefusal() is allowed",
+);
+assert.deepEqual(verdicts(`useEffect(() => { const f = requestAnimationFrame(() => first(root)?.focus()); }, [ids]);`), ["focus:RED"], "the same focus without isNewRefusal() is RED");
+assert.deepEqual(verdicts(`useEffect(() => { if (!isNewRefusal(prev, ids)) return; }, [ids]);\nuseEffect(() => { el.focus(); }, []);`), ["focus:RED"], "isNewRefusal() in ANOTHER block does not allow it");
 // Comments never count.
 assert.deepEqual(verdicts(`// el.focus() on mount would scroll\n/* scrollIntoView() */ const a = 1;`), [], "comments are not call sites");
 
@@ -118,7 +130,8 @@ const seen = (file: string, kind: WriterKind) => sites.some((s) => s.file === fi
 assert.ok(seen("components/voice-module/VoiceCards.tsx", "focus"), "sensor: VoiceCards' roving focus was found");
 assert.ok(seen("components/voice-module/radio-keys.ts", "focus"), "sensor: radio-keys' focus was found");
 assert.ok(seen("components/voice-module/TestCard.tsx", "scrollTop="), "sensor: the transcript box's scrollTop was found");
+assert.ok(seen("components/voice-module/VoiceModule.tsx", "focus"), "sensor: the refusal's focus (Q2) was found");
 const red = sites.filter((s) => !s.allowed).map((s) => `${s.file}:${s.line} ${s.kind}: ${s.why}`);
 assert.deepEqual(red, [], `the voice module moves the page / focus outside a user event:\n${red.join("\n")}`);
 
-console.log(`voice-module scroll writers: ${scan.files.length} files read, ${sites.length} site(s), all inside a user event handler or behind transcriptFollows(); classifier proven on 12 planted sources`);
+console.log(`voice-module scroll writers: ${scan.files.length} files read, ${sites.length} site(s), all inside a user event handler or behind transcriptFollows() / isNewRefusal(); classifier proven on 15 planted sources`);
