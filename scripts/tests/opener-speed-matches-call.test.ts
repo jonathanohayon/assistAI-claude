@@ -16,7 +16,7 @@
 //      served, the background render started once; (b) after it completes ->
 //      served, at the matched speed; (c) speed 1.0 -> today's row, same key;
 //   4. a styled miss serves the neutral audio only at the call's speed;
-//   5. the over-limit case -> 1.5;
+//   5. the OpenAI band (VP Q8): over -> 1.10, under -> 0.90;
 //   6. opener_render_failed: one event per failing render, { reason } only,
 //      classified admin, never tenant-readable; a hanging / throwing sender
 //      never changes the answer.
@@ -103,9 +103,14 @@ async function main() {
     assert.equal(opener, call, `${c.label}: the opener renders at the call's speed`);
   }
   // Sensors: the matrix holds distinct speeds, and a mutant opener (servedV1Speed again) disagrees.
-  assert.equal(withEnv(ON, () => workerSpeed(row(1, "slow", "calm"))), 0.83);
-  assert.equal(withEnv(OFF, () => workerSpeed(row(1, "fast", null))), 1.15);
-  const mutant = (c: (typeof cases)[number]) => withEnv(c.env, () => servedV1Speed(receptionistServedVoice(c.r, c.r.model), "openai"));
+  // Voice v2: a style is never a speed factor; calm at pace normal speaks its
+  // STOP (slow), the same speed as a warm voice at pace slow.
+  const calmNormal = withEnv(ON, () => workerSpeed(row(1, "normal", "calm")));
+  assert.notEqual(calmNormal, 1, "calm at pace normal is off the base speed");
+  assert.equal(calmNormal, withEnv(ON, () => workerSpeed(row(1, "slow", "warm"))), "calm = the slow stop");
+  assert.equal(withEnv(ON, () => workerSpeed(row(1, "slow", "calm"))), calmNormal, "calm + slow = the slow stop (no factor on top)");
+  assert.ok(withEnv(OFF, () => workerSpeed(row(1, "fast", null))) > 1, "fast is above the base speed");
+  const mutant = (c: (typeof cases)[number]) => withEnv(c.env, () => servedV1Speed(receptionistServedVoice(c.r, c.r.model)));
   const mutantRed = cases.filter((c) => mutant(c) !== withEnv(c.env, () => workerSpeed(c.r))).length;
   assert.ok(mutantRed >= 20, `mutant: the opener on servedV1Speed disagrees with the call (${mutantRed} cases)`);
   console.log(`ok: 1. ${cases.length} cases: the opener renders at the worker's OpenAI speed; mutant (servedV1Speed) red on ${mutantRed}`);
@@ -133,7 +138,9 @@ async function main() {
 
   // ── 3. The fallback rule: three cases ─────────────────────────────────────────────
   {
-    const fast = row(1, "fast", null); // switch off, pace fast → the call speaks 1.15
+    const fast = row(1, "fast", null); // switch off, pace fast → the call speaks the fast stop
+    const FAST = withEnv(OFF, () => workerSpeed(fast));
+    assert.equal(FAST, 1.05, "voice v2: the fast stop on OpenAI (tamara-voice OPENAI_SPEED_BY_STOP[3])");
     const oldKey = keyOf({ userId: UID, textHash: openerHash(TEXT), voice: "marin", language: "fr" });
     const store = new Map([[oldKey, Buffer.from("old-1.0")]]);
     await onFakes(
@@ -143,10 +150,10 @@ async function main() {
         assert.equal(a.hit, null, "(a) speed != 1.0, only the old 1.0 row cached: nothing served (204)");
         assert.ok(!f.gets.includes(oldKey), "(a) the old 1.0 row is never even looked up");
         await a.pending;
-        assert.deepEqual(f.renders, [{ text: TEXT, voice: "marin", model: "gpt-realtime-2", speed: 1.15 }], "(a) the background render started once, at 1.15");
+        assert.deepEqual(f.renders, [{ text: TEXT, voice: "marin", model: "gpt-realtime-2", speed: FAST }], "(a) the background render started once, at the call's speed");
         // (b) after the background render completes → served, at the matched speed.
         const b = await withEnv(OFF, () => resolveOpenerAudio({ config: fast, userId: UID, text: TEXT, language: "fr" }));
-        assert.equal(b.hit?.audioPcm.toString(), "speed=1.15", "(b) after the render: served, at the matched speed");
+        assert.equal(b.hit?.audioPcm.toString(), `speed=${FAST}`, "(b) after the render: served, at the matched speed");
         assert.equal(b.pending, null);
         assert.equal(f.renders.length, 1, "(b) no second render");
         // (c) speed 1.0 / default pace → today's row, the same key, byte-identical.
@@ -161,7 +168,10 @@ async function main() {
 
   // ── 4. A styled miss serves the neutral audio only at the call's speed ─
   {
-    const calmSlow = row(1, "slow", "calm"); // the call speaks 0.83
+    const calmSlow = row(1, "slow", "calm");
+    // The call's speed (the slow stop through tamara-voice mapOpenAI), off the base speed.
+    const CS = withEnv(ON, () => workerSpeed(calmSlow));
+    assert.notEqual(CS, 1, "calm + slow is off the base speed");
     const k1 = keyOf({ userId: UID, textHash: openerHash(TEXT), voice: "marin", language: "fr" });
     await onFakes(
       async (f) => {
@@ -169,26 +179,26 @@ async function main() {
         assert.equal(s.hit, null, "styled miss + only the 1.0 neutral row → nothing served");
         await s.pending;
         assert.equal(f.renders.length, 1);
-        assert.equal(f.renders[0].speed, 0.83, "the styled render at the call's speed");
+        assert.equal(f.renders[0].speed, CS, "the styled render at the call's speed");
       },
       { store: new Map([[k1, Buffer.from("old-1.0")]]) },
     );
-    const k083 = keyOf({ userId: UID, textHash: openerNeutralHash(TEXT, 0.83), voice: "marin", language: "fr" });
+    const k083 = keyOf({ userId: UID, textHash: openerNeutralHash(TEXT, CS), voice: "marin", language: "fr" });
     await onFakes(
       async () => {
         const s = await withEnv(ON, () => resolveOpenerAudio({ config: calmSlow, userId: UID, text: TEXT, language: "fr" }));
-        assert.equal(s.hit?.audioPcm.toString(), "neutral-0.83", "styled miss + the neutral row AT the call's speed → served meanwhile");
+        assert.equal(s.hit?.audioPcm.toString(), `neutral-${CS}`, "styled miss + the neutral row AT the call's speed → served meanwhile");
         await s.pending;
       },
-      { store: new Map([[k083, Buffer.from("neutral-0.83")]]) },
+      { store: new Map([[k083, Buffer.from(`neutral-${CS}`)]]) },
     );
     // The styled render failing → the neutral render at the SAME speed.
     await onFakes(
       async (f) => {
         const s = await withEnv(ON, () => resolveOpenerAudio({ config: calmSlow, userId: UID, text: TEXT, language: "fr" }));
         await s.pending;
-        assert.deepEqual(f.renders.map((r) => [("tone" in r) as boolean, r.speed]), [[true, 0.83], [false, 0.83]], "styled failed → neutral at 0.83");
-        assert.equal(f.store.get(k083)?.toString(), "ok", "the neutral row at 0.83");
+        assert.deepEqual(f.renders.map((r) => [("tone" in r) as boolean, r.speed]), [[true, CS], [false, CS]], "styled failed → neutral at the same speed");
+        assert.equal(f.store.get(k083)?.toString(), "ok", "the neutral row at the call's speed");
       },
       {
         render: async (o) => {
@@ -200,12 +210,17 @@ async function main() {
     console.log("ok: 4. a styled miss serves the neutral audio only when rendered at the call's speed; its fallback render is at that speed");
   }
 
-  // ── 5. Over the limit → 1.5 ─────────────────────────────────────────────
+  // ── 5. Over the band → the OpenAI band's top, 1.10 (VP Q8) ──────────────
+  // A legacy custom speed of 1.2 at the very fast stop: base x the stop's
+  // factor is above the band, so the call (tamara-voice mapOpenAI) and the
+  // opener both speak 1.10. The stored 1.2 is kept.
   {
     const over = row(1.2, "very_fast", "dynamic");
-    assert.equal(speedOf(await withEnv(ON, () => openerRender(over))), 1.5, "dynamic + very_fast at 1.2 → 1.5 (was 1.685)");
-    assert.equal(withEnv(ON, () => servedCallSpeedOpenai(receptionistServedVoice(over, over.model))), 1.5);
-    console.log("ok: 5. the over-limit case renders at 1.5");
+    assert.equal(speedOf(await withEnv(ON, () => openerRender(over))), 1.1, "dynamic + very_fast at 1.2 → 1.10 (the band's top)");
+    assert.equal(withEnv(ON, () => servedCallSpeedOpenai(receptionistServedVoice(over, over.model))), 1.1);
+    const under = row(0.6, "very_slow", "calm");
+    assert.equal(withEnv(ON, () => servedCallSpeedOpenai(receptionistServedVoice(under, under.model))), 0.9, "0.6 at very slow → 0.90 (the band's bottom)");
+    console.log("ok: 5. the over-band case renders at 1.10, the under-band case at 0.90");
   }
 
   // ── 6. opener_render_failed ─────────────────────────────────────────────

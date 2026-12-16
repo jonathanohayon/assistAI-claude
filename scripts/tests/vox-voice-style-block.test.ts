@@ -136,17 +136,23 @@ async function main() {
   setRequestHeaders({ [SITE_HEADER]: "vox" });
   console.log("vox « Voix et style » block");
 
-  await test("Grok tenant: voice + language only, no style row, no style heading, no placeholder", () => {
+  // Voice v2 (tamara-voice 0.6.0, VP): Grok honours the speed natively → its tenant gets the speed
+  // scale (like OpenAI); warmth / emotion stay closed (the stored warmth is not shown).
+  await test("Grok tenant: voice + language + the speed scale only (warmth / emotion closed)", () => {
     const v = viewOf(GROK_STORED, "xai", "tenant");
-    assert.deepEqual(v.display.controls, [], "ui-core shows a Grok tenant no style control");
+    assert.deepEqual(v.display.controls.map((c) => c.key), ["speed"], "ui-core shows a Grok tenant the speed control only");
     const p = props(stateOf(v, GROK_CHOICE), { choice: GROK_CHOICE });
     assert.deepEqual(p.voices.map((x) => x.id), ["ella", "nils"], "the voice cards");
     assert.equal(p.capabilities.languageRow, true, "the language row");
-    assert.equal(p.capabilities.pace, false, "no pace");
-    assert.deepEqual(p.capabilities.fineScales, [], "no fine scale");
+    assert.equal(p.capabilities.pace, true, "the pace (« Rythme de parole »): Grok's native speed");
+    assert.deepEqual(p.capabilities.fineScales, [], "no fine scale (warmth / emotion closed)");
+    assert.equal(p.testingScales, undefined, "no « en test » for a tenant");
     assert.equal(p.capabilities.moreSettings, false, "no « Plus de réglages »");
     assert.equal(p.capabilities.engineRow, false, "no engine row (switch off)");
     assert.equal(p.capabilities.presets, false, "no preset chips (step 2)");
+    // Gemini too (a pacing sentence on the call): the pace, no fine scale.
+    const gm = props(stateOf(viewOf(stored({ engine: "gemini" }), "gemini", "tenant")));
+    assert.deepEqual([gm.capabilities.pace, gm.capabilities.fineScales, gm.testingScales], [true, [], undefined], "Gemini tenant: the pace only");
   });
 
   await test("OpenAI tenant: the speed scale only (warmth / emotion closed)", () => {
@@ -170,8 +176,11 @@ async function main() {
     assert.deepEqual(tenant.capabilities.fineScales, [], "a tenant: none");
     assert.equal(tenant.capabilities.developer || tenant.capabilities.admin, false, "a tenant: no developer section");
     const g = viewOf(GROK_STORED, "xai", "admin");
-    assert.deepEqual(g.display.controls.map((c) => c.key), ["warmth", "emotion"], "Grok admin: no speed");
-    assert.equal(props(stateOf(g, GROK_CHOICE), { choice: GROK_CHOICE, admin: true }).capabilities.pace, false, "Grok admin: no pace");
+    assert.deepEqual(g.display.controls.map((c) => c.key), ["speed", "warmth", "emotion"], "Grok admin: the speed too (voice v2)");
+    const ga = props(stateOf(g, GROK_CHOICE), { choice: GROK_CHOICE, admin: true });
+    assert.equal(ga.capabilities.pace, true, "Grok admin: the pace");
+    assert.deepEqual(ga.capabilities.fineScales, ["warmth", "emotion"], "Grok admin: both fine scales");
+    assert.deepEqual(ga.testingScales, ["warmth", "emotion"], "Grok admin: warmth / emotion « en test »");
   });
 
   await test("unresolvable engine: no style, no language row", () => {

@@ -264,9 +264,15 @@ async function main() {
   const voiceOnly = await applyConnectorVoiceEdit(DEFAULT_VOICE, { voiceId: "voice-102" }, "openai", "tenant", {});
   assert.ok(voiceOnly.ok);
   assert.equal(voiceOnly.value.v2.style, undefined, "a voice-only save stores no style stop");
-  // An "auto" voice on xai: the speed is hidden by the engine → refused.
-  assert.equal((await applyConnectorVoiceEdit(DEFAULT_VOICE, { style: { speed: 3 } }, "xai", "tenant", {})).ok, false, "auto on xai: no speed");
-  assert.equal((await applyConnectorVoiceEdit(DEFAULT_VOICE, { style: { speed: 3 } }, "xai", "admin", {})).ok, false, "auto on xai: no speed, even for an admin");
+  // Voice v2 (tamara-voice 0.6.0): the speed is honoured on every engine (Grok natively, Gemini by a pacing
+  // sentence), so an "auto" voice on xai / gemini edits it like on openai: the same stored stop.
+  for (const e of ["xai", "gemini"] as const) {
+    const t = await applyConnectorVoiceEdit(DEFAULT_VOICE, { style: { speed: 3 } }, e, "tenant", {});
+    assert.ok(t.ok, `auto on ${e}: the speed is editable`);
+    assert.deepEqual(t.value.v2.style, only.value.v2.style, `auto on ${e}: the same stop as on openai`);
+  }
+  // Presence control: a hidden setting (warmth, closed) is still refused to a tenant on xai.
+  assert.equal((await applyConnectorVoiceEdit(DEFAULT_VOICE, { style: { warmth: 3 } }, "xai", "tenant", {})).ok, false, "a closed key on xai: refused");
   console.log("ok: 2. viewer / opened per engine × key; hidden stops kept; unedited controls absent");
 
   // ── 3. The handler with fake deps ───────────────────────────────────────

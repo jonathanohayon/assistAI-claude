@@ -113,7 +113,18 @@ async function main() {
   const rowLive = await rowOf(C);
   assert.deepEqual(leafDiff(rowBefore, rowLive), [[".realtime_provider", null, "openai_live"]], "only the engine column is written");
   const payloadLive = await inbound(C);
-  assert.deepEqual(leafDiff(JSON.parse(payloadBefore), JSON.parse(payloadLive)), [[".realtimeProvider", "openai", "openai_live"]], "the payload: ONE leaf");
+  // Voice v2: the prompt's language rule names the SERVED engine's languages, so GPT-Live (fr / en) also
+  // changes the rule's list (C speaks en: the call's language first): exactly « anglais, français, hébreu » →
+  // « anglais, français », nothing else.
+  const LIST_RE = /seulement vers : ([^.]+)\./;
+  const pb = JSON.parse(payloadBefore) as Record<string, unknown>;
+  const pl = JSON.parse(payloadLive) as Record<string, unknown>;
+  assert.deepEqual([LIST_RE.exec(pb.instructions as string)?.[1], LIST_RE.exec(pl.instructions as string)?.[1]], ["anglais, français, hébreu", "anglais, français"], "the rule's list: OpenAI's → GPT-Live's");
+  assert.deepEqual(
+    leafDiff(pb, { ...pl, instructions: (pl.instructions as string).replace(LIST_RE, "seulement vers : anglais, français, hébreu.") }),
+    [[".realtimeProvider", "openai", "openai_live"]],
+    "the payload: ONE leaf (+ the rule's list, above)",
+  );
   const off = await adm(C, { realtimeProvider: "openai" });
   assert.equal(off.status, 200);
   assert.deepEqual(await rowOf(C), rowBefore, "back: the row byte-identical");

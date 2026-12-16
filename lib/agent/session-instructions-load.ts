@@ -14,7 +14,13 @@ import { knowledgeFromOutbound } from "@/lib/knowledge/adapters";
 import { outboundKnowledgeText } from "@/lib/knowledge/outbound-sheet";
 import { accountSheetForOutbound } from "@/lib/knowledge/outbound-sheet-load";
 import { outboundKnowledgeParts } from "@/lib/knowledge/render";
+import { servedLanguageRule } from "@/lib/agent/call-language-rule";
+import { getEngineLanguages } from "@/lib/engine-languages-storage";
+import { GPT_LIVE, gptLiveSpeaks, isGptLiveStored } from "@/lib/gpt-live";
 import { effectiveSpokenLanguages } from "@/lib/persona/languages";
+import { effectiveRealtimeProvider } from "@/lib/realtime-provider";
+import { effectiveVoiceProfile } from "@/lib/voice-profile";
+import { outboundModel } from "@/lib/voice/serve";
 import { effectiveOutboundDisclosure, outboundGreetingWithDisclosure } from "@/lib/persona/outbound-disclosure";
 import { featuresForPlan } from "@/lib/plan-features";
 import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
@@ -36,7 +42,7 @@ import { getTileToggles } from "@/lib/tile-toggles";
 export async function loadInboundInstructionsInput(
   tenant: ResolvedTenant,
 ): Promise<{ input: InboundInstructionsInput; greeting: string }> {
-  const [globalByPlan, planMatrix, spokenTimeByPlan, spokenPhoneByPlan, hangupByPlan, configBlocksByPlan, blockOrderByPlan, capabilitiesByPlan, tileToggles] =
+  const [globalByPlan, planMatrix, spokenTimeByPlan, spokenPhoneByPlan, hangupByPlan, configBlocksByPlan, blockOrderByPlan, capabilitiesByPlan, tileToggles, engineLanguages] =
     await Promise.all([
       getGlobalInstructionsByPlan(),
       getPlanFeatureMatrix(),
@@ -47,15 +53,32 @@ export async function loadInboundInstructionsInput(
       getPromptBlockOrderByPlan(),
       getCapabilitiesDirectiveByPlan(),
       getTileToggles(tenant.user.id),
+      getEngineLanguages(),
     ]);
   const planKey: PlanKey =
     tenant.user.subscriptionPlan && PLANS.some((p) => p.key === tenant.user.subscriptionPlan)
       ? (tenant.user.subscriptionPlan as PlanKey)
       : PLANS[0].key;
   const planFeatures = featuresForPlan(planMatrix, tenant.user.subscriptionPlan);
+  // Voice v2: the language rule of the account's own reception call, on its
+  // STORED engine (GPT-Live when stored and it speaks the language). A call
+  // moved by an engine override or the language guard may name other
+  // languages: the preview shows the account's own engine.
+  const primary = tenant.config.primaryLanguage ?? "fr";
+  const spoken = effectiveSpokenLanguages(tenant.config.personaConfig);
+  const live = isGptLiveStored(tenant.config.realtimeProvider) && gptLiveSpeaks(primary);
+  const rule = servedLanguageRule({
+    primary,
+    spoken,
+    engine: live ? GPT_LIVE : effectiveRealtimeProvider(tenant.config.realtimeProvider),
+    model: tenant.config.model,
+    table: engineLanguages,
+    lock: effectiveVoiceProfile(tenant.config.voiceProfile).languageLock,
+  });
   return {
     input: {
       config: tenant.config,
+      callLanguage: { primary, spoken, rule },
       planKey,
       directives: { globalByPlan, spokenTimeByPlan, spokenPhoneByPlan, hangupByPlan, configBlocksByPlan, blockOrderByPlan, capabilitiesByPlan },
       capabilities: {
@@ -101,6 +124,15 @@ export async function loadOutboundTestInstructionsInput(
       spokenLanguages: effectiveSpokenLanguages(agent.personaConfig),
       baseGreeting,
       disclosure,
+      // Voice v2: sales calls run on OpenAI with the default voice profile (no lock).
+      languageRule: servedLanguageRule({
+        primary: persona.language || "fr",
+        spoken: effectiveSpokenLanguages(agent.personaConfig),
+        engine: "openai",
+        model: outboundModel(),
+        table: await getEngineLanguages(),
+        lock: false,
+      }),
     },
     greeting: outboundGreetingWithDisclosure(baseGreeting, disclosure, {
       language: persona.language || "fr",
