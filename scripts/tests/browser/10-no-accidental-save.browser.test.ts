@@ -166,7 +166,8 @@ async function listenOnce(n: number, L: L, opts: { presence?: boolean } = {}): P
   await context.addInitScript(PLAY_HOOK);
   await signIn(page, "fr", n);
   await page.goto(`${BASE()}/${L.code}/dashboard/my-agent?tile=voice`);
-  const listen = page.getByRole("button", { name: L.VB.listen, exact: true });
+  // The voice module's « Écouter {name} » on a card (data-voice-listen; rendered only for a card with a sample).
+  const listen = page.locator("[data-voice-module] [data-voice-listen]");
   await until(`« ${L.VB.listen} » on the voice tile (account ${n}; a planted sample)`, listen.first().waitFor());
   await listen.first().click();
   const first = (await waitUntil(`a played element after « ${L.VB.listen} » (account ${n})`, async () => {
@@ -181,8 +182,8 @@ async function listenOnce(n: number, L: L, opts: { presence?: boolean } = {}): P
     // while play() is still pending raced: the read said "false", play()
     // resolved before the click landed, and the click STOPPED the sample
     // instead of replaying it (CI run 49547056187: the forced replay never came).
-    const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const toggle = page.getByRole("button", { name: new RegExp(`^(${esc(L.VB.listen)}|${esc(L.VB.stop)})$`) }).first();
+    // The same card's toggle (the module keeps its label and flips aria-pressed).
+    const toggle = listen.first();
     await waitUntil(`the first playback over and « ${L.VB.listen} » not pressed (account ${n})`, async () => {
       const over = await page.evaluate(() => {
         const list = (window as unknown as { __listenPlayed?: HTMLMediaElement[] }).__listenPlayed ?? [];

@@ -167,12 +167,7 @@ const REVIEWED: { file: string; count: number; reason: string; holds: (src: stri
     reason: 'type={inputType}: the prop is typed "tel" | "text", neither of which the browser checks on submit',
     holds: (src) => /inputType: "tel" \| "text";/.test(src),
   },
-  {
-    file: "components/bricks/voice/VoiceBrick.tsx",
-    count: 1,
-    reason: "NumberField: commit() on blur / Enter clamps to [min, max] on the step; only the clamped value reaches the voice config",
-    holds: (src) => /Math\.min\(max, Math\.max\(min, Math\.round\(n \/ step\) \* step\)\)/.test(src),
-  },
+
 ];
 
 // ── The scanner sees each kind of constraint, and only those ─────────────────
