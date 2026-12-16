@@ -16,34 +16,26 @@
 // Run with:  npx tsx scripts/tests/voice-try-lead.test.ts
 
 import assert from "node:assert/strict";
+import net from "node:net";
 
-import { DEFAULT_VOICE_V2 } from "tamara-voice";
+import type { VoiceTestCallDeps } from "../../lib/live-test/voice-test-call";
+import type { RateLimitLedger } from "../../lib/rate-limit-db-core";
+import type { EnsureTryAccountResult } from "../../lib/voice-try/account";
+import type { VoiceTryConsumeArgs, VoiceTryDeps, VoiceTryEvent } from "../../lib/voice-try/handler";
 
-import { DEFAULT_PROMPT_BLOCK_ORDER } from "../../lib/agent-prompt-defaults";
-import { inboundSessionInstructions } from "../../lib/agent/session-instructions";
-import { effectiveGreeting } from "../../lib/ai-disclosure";
-import { parseCompanySheet } from "../../lib/knowledge/contract";
-import { PLANS } from "../../lib/plans";
-import { mintVoiceTryToken } from "../../lib/live-test/mint";
-import { voiceTestVoiceSafely, type VoiceTestCallDeps } from "../../lib/live-test/voice-test-call";
-import { decideRateLimit, refundRateLimitEntry, type RateLimitLedger } from "../../lib/rate-limit-db-core";
-import { SAMPLE_AGENT_URL, SAMPLE_SCRIPT } from "../../lib/sample-agent";
-import { voiceSchema } from "../../lib/voice/contract";
-import { effectiveCallLanguage } from "../../lib/voice/engine";
-import { tryAgentConfigMatches, tryConnectorMatches, tryRowsOldMode, type EnsureTryAccountResult } from "../../lib/voice-try/account";
-import { handleVoiceTry, type VoiceTryConsumeArgs, type VoiceTryDeps, type VoiceTryEvent } from "../../lib/voice-try/handler";
-import { servedGreetingFallbackTemplate } from "../../lib/voice-try/greeting-fallback";
-import { TRY_ACCOUNT_ID, TRY_AGENT_CONFIG_ID, TRY_CONNECTOR_ID } from "../../lib/voice-try/ids";
-import { VOICE_TRY_LOCALES } from "../../lib/voice-try/policy";
-import {
-  sameJson,
-  VOICE_TRY_BUSINESS,
-  VOICE_TRY_CONNECTOR_MODE,
-  VOICE_TRY_ENGINE,
-  VOICE_TRY_OPENING,
-  VOICE_TRY_VOICE,
-  voiceTrySeed,
-} from "../../lib/voice-try/seed";
+// NETWORK BLOCKED before any module that could open a connection is imported
+// (every runtime import below is dynamic, inside main): fetch and raw sockets
+// throw AND are recorded; the run FAILS if any attempt was made, even one a
+// fail-open path swallowed.
+const networkAttempts: string[] = [];
+globalThis.fetch = (async (input: unknown) => {
+  networkAttempts.push(`fetch ${String(input)}`);
+  throw new Error(`network disabled in voice-try-lead: ${String(input)}`);
+}) as typeof fetch;
+net.Socket.prototype.connect = function (this: net.Socket, ...args: unknown[]) {
+  networkAttempts.push(`socket ${JSON.stringify(args[0])}`);
+  throw new Error("network disabled in voice-try-lead: socket connect");
+} as typeof net.Socket.prototype.connect;
 
 for (const k of Object.keys(process.env)) assert.ok(!k.startsWith("LIVEKIT"), "run without any signer env");
 
@@ -54,114 +46,133 @@ async function test(name: string, fn: () => void | Promise<void>) {
   console.log(`  ok - ${name}`);
 }
 
-// The content rules, one sentence each, per language (presence in the SERVED text).
-const RULES = {
-  fr: {
-    opening: VOICE_TRY_OPENING.fr,
-    onlyAbout: "Tu parles uniquement de Salon Exemple et de ce que fait Tamara.",
-    declineOne: "Pour toute autre demande, dis en une seule phrase que, dans cette démo, tu ne parles que du salon et de Tamara, puis reviens à la démo.",
-    noPersonalData: "Ne collecte jamais de données personnelles : ne demande ni nom, ni numéro, ni e-mail. Si la personne donne son nom ou un numéro, ne le répète pas et ne demande rien de plus.",
-    demoOnce: "Tu ne redis plus ensuite que c'est une démo.",
-    firstNothingBefore: `Ta toute première réponse est cette phrase, mot pour mot, sans rien dire avant : « ${VOICE_TRY_OPENING.fr} »`,
-  },
-  en: {
-    opening: VOICE_TRY_OPENING.en,
-    onlyAbout: "You only talk about Example Salon and about what Tamara does.",
-    declineOne: "For any other request, say in one sentence that in this demo you only talk about the salon and Tamara, then return to the demo.",
-    noPersonalData: "Never collect personal data: never ask for a name, a number or an e-mail. If the caller gives their name or a number, don't repeat it and don't ask for anything more.",
-    demoOnce: "After that, you never say again that this is a demo.",
-    firstNothingBefore: `Your very first reply is this sentence, word for word, with nothing said before it: "${VOICE_TRY_OPENING.en}"`,
-  },
-} as const;
-
-/** The seeded agent_configs row as the call path reads it (the columns the builder takes). */
-function seededConfigRow() {
-  const s = voiceTrySeed();
-  return {
-    inheritAdminGlobals: s.agentConfig.inheritAdminGlobals as boolean,
-    primaryLanguage: s.agentConfig.primaryLanguage,
-    personaConfig: null,
-    business: s.agentConfig.business,
-    instructions: s.agentConfig.instructions,
-    knowledge: [],
-  };
-}
-
-// Admin per-plan blocks written for a real receptionist (mock text): the try must NOT inherit them.
-const ADMIN_MOCK = "MOCK_ADMIN_BLOCK: take a message, ask the caller's name and phone number.";
-const directives = {
-  globalByPlan: { essential: ADMIN_MOCK },
-  spokenTimeByPlan: { essential: ADMIN_MOCK },
-  spokenPhoneByPlan: { essential: ADMIN_MOCK },
-  hangupByPlan: { essential: ADMIN_MOCK },
-  configBlocksByPlan: { essential: ADMIN_MOCK },
-  blockOrderByPlan: { essential: [...DEFAULT_PROMPT_BLOCK_ORDER] },
-  capabilitiesByPlan: {},
-};
-const served = (config: ReturnType<typeof seededConfigRow>, language: "fr" | "en") =>
-  inboundSessionInstructions({
-    config,
-    planKey: "essential",
-    directives,
-    capabilities: { calendar: false, crm: false, orders: false },
-    callLanguage: { primary: language, spoken: [language] },
-  });
-
-/** The handler with in-memory limiter and a fake ensure (the same shape as voice-try.test.ts). */
-function world(ensure: () => Promise<EnsureTryAccountResult>) {
-  const ledgers: Record<string, RateLimitLedger> = {};
-  const reports: VoiceTryEvent[] = [];
-  const minted: { locale: string }[] = [];
-  const clock = 1_800_000_000_000;
-  const deps: VoiceTryDeps = {
-    env: {
-      SITE_HOSTS: "reception=aitamara.example.com;leads=leads.aitamara.example.com;vox=vox.aitamara.example.com",
-      SITE_PROXY_SECRET: "vtl-mock-proxy-secret",
-      AUTH_SECRET: "vtl-mock-auth-secret",
-      VOICE_TRY: "on",
-    },
-    consume: async (a: VoiceTryConsumeArgs) => {
-      const d = decideRateLimit(ledgers[a.bucket] ?? {}, a.accountId, clock, a, { withCount: a.withCount, withAt: a.withAt });
-      ledgers[a.bucket] = d.next;
-      return d.result;
-    },
-    refund: async (r) => {
-      const d = refundRateLimitEntry(ledgers[r.bucket] ?? {}, r.accountId, r.at);
-      ledgers[r.bucket] = d.next;
-      return d.refunded;
-    },
-    ensureAccount: ensure,
-    configured: () => true,
-    mint: async (input) => {
-      minted.push(input);
-      return mintVoiceTryToken({ url: "wss://mock.invalid", apiKey: "mock_key", apiSecret: "mock_secret_0123456789abcdef0123456789" }, input);
-    },
-    report: async (e) => {
-      reports.push(e);
-    },
-  };
-  const call = async () => {
-    const req = new Request("https://aitamara.example.com/api/public/voice-try", {
-      method: "POST",
-      headers: {
-        host: "aitamara.example.com",
-        "content-type": "application/json",
-        origin: "https://vox.aitamara.example.com",
-        "x-tamara-site-host": "vox.aitamara.example.com",
-        "x-tamara-site-proxy-secret": "vtl-mock-proxy-secret",
-        "x-tamara-client-ip": "198.51.100.40",
-      },
-      body: JSON.stringify({ locale: "fr" }),
-    });
-    const res = await handleVoiceTry(req, deps);
-    const text = await res.text();
-    await new Promise((r) => setImmediate(r));
-    return { status: res.status, json: text ? (JSON.parse(text) as Record<string, unknown>) : null };
-  };
-  return { call, reports, minted, ledgers };
-}
-
 async function main() {
+  const { DEFAULT_VOICE_V2 } = await import("tamara-voice");
+  const { DEFAULT_PROMPT_BLOCK_ORDER } = await import("../../lib/agent-prompt-defaults");
+  const { inboundSessionInstructions } = await import("../../lib/agent/session-instructions");
+  const { effectiveGreeting } = await import("../../lib/ai-disclosure");
+  const { parseCompanySheet } = await import("../../lib/knowledge/contract");
+  const { PLANS } = await import("../../lib/plans");
+  const { mintVoiceTryToken } = await import("../../lib/live-test/mint");
+  const { voiceTestVoiceSafely } = await import("../../lib/live-test/voice-test-call");
+  const { decideRateLimit, refundRateLimitEntry } = await import("../../lib/rate-limit-db-core");
+  const { SAMPLE_AGENT_URL, SAMPLE_SCRIPT } = await import("../../lib/sample-agent");
+  const { voiceSchema } = await import("../../lib/voice/contract");
+  const { effectiveCallLanguage } = await import("../../lib/voice/engine");
+  const { tryAgentConfigMatches, tryConnectorMatches, tryRowsOldMode } = await import("../../lib/voice-try/account");
+  const { handleVoiceTry } = await import("../../lib/voice-try/handler");
+  const { servedGreetingFallbackTemplate } = await import("../../lib/voice-try/greeting-fallback");
+  const { TRY_ACCOUNT_ID, TRY_AGENT_CONFIG_ID, TRY_CONNECTOR_ID } = await import("../../lib/voice-try/ids");
+  const { VOICE_TRY_LOCALES } = await import("../../lib/voice-try/policy");
+  const { sameJson, VOICE_TRY_BUSINESS, VOICE_TRY_CONNECTOR_MODE, VOICE_TRY_ENGINE, VOICE_TRY_OPENING, VOICE_TRY_VOICE, voiceTrySeed } = await import("../../lib/voice-try/seed");
+
+  // The content rules, one sentence each, per language (presence in the SERVED text).
+  const RULES = {
+    fr: {
+      opening: VOICE_TRY_OPENING.fr,
+      onlyAbout: "Tu parles uniquement de Salon Exemple et de ce que fait Tamara.",
+      declineOne: "Pour toute autre demande, dis en une seule phrase que, dans cette démo, tu ne parles que du salon et de Tamara, puis reviens à la démo.",
+      noPersonalData: "Ne collecte jamais de données personnelles : ne demande ni nom, ni numéro, ni e-mail. Si la personne donne son nom ou un numéro, ne le répète pas et ne demande rien de plus.",
+      demoOnce: "Tu ne redis plus ensuite que c'est une démo.",
+      firstNothingBefore: `Ta toute première réponse est cette phrase, mot pour mot, sans rien dire avant : « ${VOICE_TRY_OPENING.fr} »`,
+    },
+    en: {
+      opening: VOICE_TRY_OPENING.en,
+      onlyAbout: "You only talk about Example Salon and about what Tamara does.",
+      declineOne: "For any other request, say in one sentence that in this demo you only talk about the salon and Tamara, then return to the demo.",
+      noPersonalData: "Never collect personal data: never ask for a name, a number or an e-mail. If the caller gives their name or a number, don't repeat it and don't ask for anything more.",
+      demoOnce: "After that, you never say again that this is a demo.",
+      firstNothingBefore: `Your very first reply is this sentence, word for word, with nothing said before it: "${VOICE_TRY_OPENING.en}"`,
+    },
+  } as const;
+
+  /** The seeded agent_configs row as the call path reads it (the columns the builder takes). */
+  function seededConfigRow() {
+    const s = voiceTrySeed();
+    return {
+      inheritAdminGlobals: s.agentConfig.inheritAdminGlobals as boolean,
+      primaryLanguage: s.agentConfig.primaryLanguage,
+      personaConfig: null,
+      business: s.agentConfig.business,
+      instructions: s.agentConfig.instructions,
+      knowledge: [],
+    };
+  }
+
+  // Admin per-plan blocks written for a real receptionist (mock text): the try must NOT inherit them.
+  const ADMIN_MOCK = "MOCK_ADMIN_BLOCK: take a message, ask the caller's name and phone number.";
+  const directives = {
+    globalByPlan: { essential: ADMIN_MOCK },
+    spokenTimeByPlan: { essential: ADMIN_MOCK },
+    spokenPhoneByPlan: { essential: ADMIN_MOCK },
+    hangupByPlan: { essential: ADMIN_MOCK },
+    configBlocksByPlan: { essential: ADMIN_MOCK },
+    blockOrderByPlan: { essential: [...DEFAULT_PROMPT_BLOCK_ORDER] },
+    capabilitiesByPlan: {},
+  };
+  const served = (config: ReturnType<typeof seededConfigRow>, language: "fr" | "en") =>
+    inboundSessionInstructions({
+      config,
+      planKey: "essential",
+      directives,
+      capabilities: { calendar: false, crm: false, orders: false },
+      callLanguage: { primary: language, spoken: [language] },
+    });
+
+  /** The handler with in-memory limiter and a fake ensure (the same shape as voice-try.test.ts). */
+  function world(ensure: () => Promise<EnsureTryAccountResult>) {
+    const ledgers: Record<string, RateLimitLedger> = {};
+    const reports: VoiceTryEvent[] = [];
+    const minted: { locale: string }[] = [];
+    const clock = 1_800_000_000_000;
+    const deps: VoiceTryDeps = {
+      env: {
+        SITE_HOSTS: "reception=aitamara.example.com;leads=leads.aitamara.example.com;vox=vox.aitamara.example.com",
+        SITE_PROXY_SECRET: "vtl-mock-proxy-secret",
+        AUTH_SECRET: "vtl-mock-auth-secret",
+        VOICE_TRY: "on",
+      },
+      consume: async (a: VoiceTryConsumeArgs) => {
+        const d = decideRateLimit(ledgers[a.bucket] ?? {}, a.accountId, clock, a, { withCount: a.withCount, withAt: a.withAt });
+        ledgers[a.bucket] = d.next;
+        return d.result;
+      },
+      refund: async (r) => {
+        const d = refundRateLimitEntry(ledgers[r.bucket] ?? {}, r.accountId, r.at);
+        ledgers[r.bucket] = d.next;
+        return d.refunded;
+      },
+      ensureAccount: ensure,
+      configured: () => true,
+      mint: async (input) => {
+        minted.push(input);
+        return mintVoiceTryToken({ url: "wss://mock.invalid", apiKey: "mock_key", apiSecret: "mock_secret_0123456789abcdef0123456789" }, input);
+      },
+      report: async (e) => {
+        reports.push(e);
+      },
+    };
+    const call = async () => {
+      const req = new Request("https://aitamara.example.com/api/public/voice-try", {
+        method: "POST",
+        headers: {
+          host: "aitamara.example.com",
+          "content-type": "application/json",
+          origin: "https://vox.aitamara.example.com",
+          "x-tamara-site-host": "vox.aitamara.example.com",
+          "x-tamara-site-proxy-secret": "vtl-mock-proxy-secret",
+          "x-tamara-client-ip": "198.51.100.40",
+        },
+        body: JSON.stringify({ locale: "fr" }),
+      });
+      const res = await handleVoiceTry(req, deps);
+      const text = await res.text();
+      await new Promise((r) => setImmediate(r));
+      return { status: res.status, json: text ? (JSON.parse(text) as Record<string, unknown>) : null };
+    };
+    return { call, reports, minted, ledgers };
+  }
+
   // ── The seed ────────────────────────────────────────────────────────────
   await test("the seed: connector in LEAD mode, the voice constant on the engine constant (OpenAI Realtime, marin), a valid v1 voice", () => {
     const s = voiceTrySeed();
@@ -331,6 +342,7 @@ async function main() {
     assert.equal(ok.minted.length, 1);
   });
 
+  assert.deepEqual(networkAttempts, [], "no network attempt during the run");
   console.log(`voice-try-lead: ${passed} ok`);
 }
 
