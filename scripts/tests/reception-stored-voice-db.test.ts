@@ -103,6 +103,7 @@ async function main() {
   const { getGreetingAudio, putGreetingAudio } = await import("../../lib/greeting-audio-storage");
   const { openerDeps, openerCacheHash, openerNeutralHash } = await import("../../lib/greeting-opener");
   const { receptionistOpenerVoice } = await import("../../lib/voice/reception-stored-voice");
+  const { mapOpenAI, resolveVoiceProfile } = await import("tamara-voice/engine");
   const session = await import("../../app/api/agent/session-config/route");
   const opener = await import("../../app/api/agent/greeting-audio/route");
   // The picker's fail-open alert is never sent from a test.
@@ -389,7 +390,23 @@ async function main() {
     assert.equal(renders.length, 1);
     const speakingStyle = (callOn.voiceProfile as { speakingStyle: string }).speakingStyle;
     assert.ok(renders[0].tone && speakingStyle.startsWith(renders[0].tone), "the opener's style words = the call's");
-    assert.equal(renders[0].speed, callOn.speed, "the opener's speed = the call's");
+    // Voice v2: the payload's `speed` is the BASE speed (1) and the calm preset travels as
+    // voiceProfile.pace (slow). The speed the caller HEARS is the worker's OpenAI speed, computed
+    // exactly as the worker does (worker main 7fa81a7, agent.ts:671-685
+    //   const profile = resolveVoiceProfile(cfg.voiceProfile);
+    //   const mapCtx = { model: cfg.model, speed: cfg.speed, primaryLanguage: cfg.primaryLanguage, webhookMode, … };
+    // then src/openai-session-options.ts:28,38
+    //   const oaMapped = mapOpenAI(input.profile, { ...input.mapCtx, model: input.model }); … speed: oaMapped.speed,
+    // ): the opener renders at THAT effective speed, so the greeting and the call sound the same.
+    assert.equal(callOn.realtimeProvider, "openai", "the calm account is OpenAI-served (the opener's only engine)");
+    const callSpeaks = mapOpenAI(resolveVoiceProfile(callOn.voiceProfile), {
+      model: callOn.model as string,
+      speed: callOn.speed as number,
+      primaryLanguage: (callOn.primaryLanguage as string | null) ?? null,
+      webhookMode: false,
+    }).speed;
+    assert.notEqual(callSpeaks, callOn.speed, "sensor: the effective speed is NOT the payload's base speed (the calm stop applies)");
+    assert.equal(renders[0].speed, callSpeaks, "the opener's speed = the call's EFFECTIVE speed (the worker's mapOpenAI)");
     const styled = await get();
     assert.equal(Buffer.from(await styled.arrayBuffer()).toString(), "fake-styled", "the styled opener is served");
     // 3. Switch off: the call speaks at speed 1 (the columns), but the only neutral row was rendered
