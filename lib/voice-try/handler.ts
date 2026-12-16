@@ -48,9 +48,7 @@
 //      ensure / drift / mint failure gives back EXACTLY the earlier counts
 //      (refundRateLimit: that one entry, under the same row lock). A refund
 //      that itself fails leaves that one count spent (fail closed).
-//   8. ensureTryAccount(): created on first use; a drift → 503 (fail closed);
-//      rows still in the OLD shape (the connector in « voice » mode) → 503
-//      too, reported as the drift kind "try_rows_old_mode" (never migrated)
+//   8. ensureTryAccount(): created on first use; a drift → 503 (fail closed)
 //   9. the mint (lib/live-test/mint.ts mintVoiceTryToken)               → 200
 //
 // The visitor key: HMAC-SHA256(HKDF-SHA256(AUTH_SECRET, info
@@ -75,8 +73,7 @@
 //   voice_try_off_requested  {}                         a relayed vox request while the switch is off
 //   voice_try_cap_hit        { scope }                  a cap refused a try
 //   voice_try_unavailable    { reason }                 reason: "limiter" | "account" | "signer" | "mint"
-//   voice_try_account_drift  { tables }                 table names only ("users" | "agent_configs" | "connectors"),
-//                                                       or ["try_rows_old_mode"]: the rows are the OLD seed's (« voice » mode)
+//   voice_try_account_drift  { tables }                 table names only ("users" | "agent_configs" | "connectors")
 
 import { createHmac, hkdfSync } from "node:crypto";
 
