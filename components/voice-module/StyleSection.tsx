@@ -5,12 +5,14 @@
 //   « Plus de réglages » (collapsible): the fine scales the engine allows (capabilities.fineScales), then the module's
 //       own « Plus de réglages » fields, each behind its capability (./more-fields), then the site's slot. It renders
 //       when capabilities.moreSettings OR any of those field capabilities is on.
-//   « Réglages développeur » (collapsible): the site's developer slot
+//   « Réglages développeur » (collapsible): the module's developer fields (./dev-fields/, each behind its own
+//       capability), then the site's developer slot
 // Each control renders ONLY when its capability is on: nothing of a control that is off is in the DOM.
 // Every edit calls onChange(next, edit) with its exact kind (preset / pace / paceReset / scale + key).
 // Hook-free on purpose (the disclosures keep their own open state), so a unit can walk its element tree.
 import type { ReactNode } from "react";
 
+import { DevFields } from "./dev-fields/DevFields";
 import { Disclosure } from "./Disclosure";
 import { FineScale } from "./FineScale";
 import { anyMoreField, MoreFields } from "./more-fields/MoreFields";
@@ -18,7 +20,7 @@ import { PaceSlider } from "./PaceSlider";
 import { PresetChips } from "./PresetChips";
 import { editPace, editPreset, editScale, resetPace } from "./style-edits";
 import { STYLE_MESSAGES, dirOf } from "./style-messages";
-import type { FineScaleKey, VoiceModuleCapabilities, VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale } from "./types";
+import type { FineScaleKey, VoiceModuleCapabilities, VoiceModuleDevData, VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale } from "./types";
 
 const FINE_SCALE_KEYS: readonly FineScaleKey[] = ["warmth", "emotion"];
 
@@ -35,6 +37,8 @@ export interface StyleSectionProps {
   presetsAdminOnly?: boolean;
   /** A small label beside a fine scale's name (the site's « en test »), per shown scale. */
   scaleTags?: Partial<Record<FineScaleKey, string>>;
+  /** The developer fields' validation data (types.ts VoiceModuleDevData), from the site. */
+  devFields?: VoiceModuleDevData;
 }
 
 /** The violet « ADMIN » badge (cf. app/[locale]/dashboard/config/shared-ui.tsx AdminBadge, size xs). */
@@ -60,6 +64,7 @@ export function StyleSection({
   developerSlot,
   presetsAdminOnly = false,
   scaleTags,
+  devFields,
 }: StyleSectionProps) {
   const m = STYLE_MESSAGES[locale];
   const dir = dirOf(locale);
@@ -124,6 +129,7 @@ export function StyleSection({
 
       {cap.developer && (
         <Disclosure name="developer" title={m.developerSettings}>
+          <DevFields locale={locale} capabilities={cap} value={value} onChange={onChange} data={devFields} disabled={disabled} />
           {developerSlot}
         </Disclosure>
       )}

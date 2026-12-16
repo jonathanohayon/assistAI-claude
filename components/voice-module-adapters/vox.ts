@@ -188,6 +188,12 @@ export function voxCapabilities(state: VoiceStyleState, viewer: Pick<VoxViewer, 
     noise: false,
     keyTerms: false,
     pronunciations: false,
+    // Reception's « Réglages développeur » fields: none on vox (no new control for owners, no contract change).
+    devLimits: false,
+    devSpeed: false,
+    adminLanguageHint: false,
+    adminFillers: false,
+    adminSpeakingStyle: false,
   };
 }
 

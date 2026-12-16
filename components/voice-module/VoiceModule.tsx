@@ -149,6 +149,7 @@ export function VoiceModule(props: VoiceModuleProps) {
         onChange={onChange}
         disabled={disabled}
         presetsAdminOnly={capabilities.admin && capabilities.presetsAdminOnly === true}
+        devFields={props.devFields}
         {...(testing.length ? { moreSettingsSlot: <NoteLine locale={locale} k="testingHint" attr="data-voice-testing-hint" />, scaleTags: Object.fromEntries(testing.map((k) => [k, vmText(locale, "testing")])) } : {})}
       />
     </div>
