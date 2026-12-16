@@ -8,7 +8,11 @@
 // and the test card in a sticky 22rem column on the end side; narrower: the test card under the panel. 48rem =
 // the panel's designed minimum (~24.5rem: the two card columns with « Écouter », the pace row and its three
 // labels) + the gap (1.5rem) + the test column (22rem). The grid is always 2 tracks [1fr | auto]: below 48rem both
-// children span them (the auto track then holds nothing and collapses), from 48rem each takes its own. Every colour is a --vm-* token (./voice-module.css), every
+// children span them (the auto track then holds nothing and collapses), from 48rem each takes its own.
+// Containers, nearest wins: the ROOT (the split above), the PANEL (its rows: label beside select from @md = 28rem),
+// the TEST COLUMN (the card's roomier padding from @xs = 20rem), each DISCLOSURE region (Disclosure.tsx: the site
+// fields inside it, e.g. pronunciations / admin fields, query the width they really get). No screen-width
+// breakpoint anywhere in the module (scripts/tests/voice-module-boundary.test.ts). Every colour is a --vm-* token (./voice-module.css), every
 // string the module's own (./messages.ts). No save here: each site saves with its own bar.
 
 import { useId, type ReactNode } from "react";
@@ -61,7 +65,7 @@ export function VoiceModule(props: VoiceModuleProps) {
   const testing = capabilities.admin ? (props.testingScales ?? []).filter((k) => capabilities.fineScales.includes(k)) : [];
 
   const panel = (
-    <div className="col-span-2 flex min-w-0 flex-col gap-5 @3xl:col-span-1" data-voice-panel>
+    <div className="@container col-span-2 flex min-w-0 flex-col gap-5 @3xl:col-span-1" data-voice-panel>
       {engines.length > 0 && (
         <Row
           testId="engine"
@@ -168,7 +172,7 @@ export function VoiceModule(props: VoiceModuleProps) {
     >
       {panel}
       {showTest && (
-        <div className="col-span-2 min-w-0 @3xl:sticky @3xl:top-4 @3xl:col-span-1 @3xl:w-[22rem]" data-voice-test-column>
+        <div className="@container col-span-2 min-w-0 @3xl:sticky @3xl:top-4 @3xl:col-span-1 @3xl:w-[22rem]" data-voice-test-column>
           <TestCard locale={locale} startTest={startTest} disabled={disabled} />
         </div>
       )}

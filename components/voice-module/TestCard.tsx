@@ -250,7 +250,7 @@ export function TestCardView({
   return (
     <section
       data-vm-test={phase}
-      className="vm-test relative overflow-hidden rounded-[var(--vm-radius-panel)] border border-[var(--vm-border)] bg-[var(--vm-surface)] p-5 shadow-[var(--vm-test-shadow)] sm:p-6"
+      className="vm-test relative overflow-hidden rounded-[var(--vm-radius-panel)] border border-[var(--vm-border)] bg-[var(--vm-surface)] p-5 shadow-[var(--vm-test-shadow)] @xs:p-6"
     >
       <header className="mb-5 flex items-center justify-between gap-3">
         <h3 className="min-w-0 font-display text-xl tracking-tight">{m.title}</h3>

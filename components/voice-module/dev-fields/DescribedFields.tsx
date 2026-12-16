@@ -157,8 +157,8 @@ function ActionField({ f, disabled, onRun }: { f: Extract<AdminField, { type: "a
   // Only `busy` and the site's own `disabled` disable it: « done » shows the status, the button stays clickable.
   const off = disabled === true || f.disabled === true || f.status.kind === "busy";
   return (
-    <div data-vm-admin-field={f.id} data-vm-admin-status={f.status.kind} className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-      <p aria-live={f.status.live} className={`m-0 min-w-0 text-xs sm:flex-1 ${f.status.kind === "error" ? "font-semibold text-[var(--vm-danger-text)]" : "text-[var(--vm-muted)]"}`}>
+    <div data-vm-admin-field={f.id} data-vm-admin-status={f.status.kind} className="flex flex-col items-start gap-2 @sm:flex-row @sm:items-center @sm:justify-between @sm:gap-3">
+      <p aria-live={f.status.live} className={`m-0 min-w-0 text-xs @sm:flex-1 ${f.status.kind === "error" ? "font-semibold text-[var(--vm-danger-text)]" : "text-[var(--vm-muted)]"}`}>
         {f.status.text ?? ""}
       </p>
       <button
