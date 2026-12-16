@@ -22,17 +22,8 @@
 //       guard: openaiServedVoice / servedModelOn). A call served on Gemini /
 //       Grok keeps today's bytes, its legacy `model` leaf included. A product
 //       override stored as {openai, 'gpt-realtime-2'} means the default too.
-//   (d) RETIRING IDS (VP 2026-12-16, binding): a stored / served REALTIME id
-//       on the supplier's retiring list (lib/openai-retiring-models.ts, the ONE
-//       list: isRetiringRealtimeOpenaiModel) is MAPPED to the same latest the
-//       default resolves to, on EVERY path (inbound, live / mic test, the
-//       opener render, sales / campaign / outbound test, the env model). No
-//       date / clock comparison: listed = mapped, before and after its
-//       shutdown date. A non-listed explicit id is kept exactly. Only
-//       kind "realtime" rows map: a transcription / TTS id is never a session
-//       model, so it is never rewritten (it passes through as any explicit id).
 // No migration, no data rewrite: the column default stays; resolution
-// happens at read time, here (the admin count still counts STORED ids).
+// happens at read time, here.
 //
 // FAIL-OPEN (call path): if tamara-voice's resolveOpenaiModel throws (no
 // OpenAI model offered), the call gets TODAY's value (the legacy column
@@ -43,7 +34,6 @@
 
 import { isDefaultOpenaiModel, LEGACY_DEFAULT_OPENAI_MODEL, resolveOpenaiModel } from "tamara-voice/catalogue";
 
-import { isRetiringRealtimeOpenaiModel } from "@/lib/openai-retiring-models";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
 import type { Voice } from "@/lib/voice/contract";
 
@@ -105,19 +95,9 @@ function reportUnavailable(e: unknown, served: string): void {
 }
 
 /**
- * True when a stored / served OpenAI model value runs on the latest offered
- * model: it means the default (tamara-voice isDefaultOpenaiModel) OR it is a
- * listed retiring realtime id (rule (d), no date). Anything else is an
- * explicit choice, kept exactly.
- */
-export function servedAsLatestOpenaiModel(stored: string | null | undefined): boolean {
-  return isDefaultOpenaiModel(stored) || isRetiringRealtimeOpenaiModel(stored);
-}
-
-/**
  * The OpenAI model served for a stored value: tamara-voice's
- * resolveOpenaiModel (the default → the latest offered; a listed retiring
- * realtime id → the same latest; any other id exactly as given). If it throws: today's value (the stored id, or the legacy column
+ * resolveOpenaiModel (the default → the latest offered; any other id exactly
+ * as given). If it throws: today's value (the stored id, or the legacy column
  * default for a default value) + one deduplicated admin alert. Never throws.
  */
 export function servedOpenaiModel(stored: string | null | undefined): string {
@@ -133,8 +113,7 @@ export function servedOpenaiModel(stored: string | null | undefined): string {
  */
 export function servedOpenaiModelOr(stored: string | null | undefined, today: string): string {
   try {
-    // Rule (d): a retiring realtime id resolves as "the default" (the latest).
-    return resolve(isRetiringRealtimeOpenaiModel(stored) ? null : stored);
+    return resolve(stored);
   } catch (e) {
     reportUnavailable(e, today);
     return today;
@@ -154,9 +133,7 @@ export function defaultOpenaiModel(): string {
  * the outbound model) named a model OpenAI shuts down. Never throws.
  */
 export function envOrDefaultOpenaiModel(): string {
-  const env = process.env.REALTIME_MODEL?.trim();
-  // Rule (d): an env value on the retiring list is mapped too (fail-open: the env value).
-  return env ? (isRetiringRealtimeOpenaiModel(env) ? servedOpenaiModelOr(null, env) : env) : defaultOpenaiModel();
+  return process.env.REALTIME_MODEL?.trim() || defaultOpenaiModel();
 }
 
 /**
@@ -170,28 +147,13 @@ export function servedModelOn(engine: RealtimeProvider, model: string | null | u
 /**
  * THE last step of a served voice (inbound pipeline, after the engine
  * override and the language guard): a voice served on OpenAI whose model
- * means the default, or is a listed retiring realtime id (rule (d)), gets the
- * latest offered model (fail-open: the default → the legacy column default, a
- * retiring id → itself, + one alert). A voice on Gemini / Grok, or with a
- * non-listed explicit model, is returned AS IS (the same object: today's bytes).
+ * means the default gets the latest offered model. A voice on Gemini / Grok,
+ * or with an explicit model, is returned AS IS (the same object: today's bytes).
  */
 export function openaiServedVoice(voice: Voice): Voice {
   const engine = voice.engine === "auto" ? "openai" : voice.engine;
-  if (engine !== "openai" || !servedAsLatestOpenaiModel(voice.advanced.model)) return voice;
-  return { ...voice, advanced: { ...voice.advanced, model: servedOpenaiModel(voice.advanced.model) } };
-}
-
-/**
- * The last step of a SALES voice (campaign / outbound test): ONLY rule (d).
- * A voice served on OpenAI whose model is a listed retiring realtime id (a
- * product / client sales override, the fallback's legacy candidate, a retiring
- * REALTIME_MODEL) gets the latest offered model; every other voice is returned
- * AS IS (the same object: today's bytes; sales keep their own default rule).
- */
-export function openaiRetiringMappedVoice(voice: Voice): Voice {
-  const engine = voice.engine === "auto" ? "openai" : voice.engine;
-  if (engine !== "openai" || !isRetiringRealtimeOpenaiModel(voice.advanced.model)) return voice;
-  return { ...voice, advanced: { ...voice.advanced, model: servedOpenaiModel(voice.advanced.model) } };
+  if (engine !== "openai" || !isDefaultOpenaiModel(voice.advanced.model)) return voice;
+  return { ...voice, advanced: { ...voice.advanced, model: defaultOpenaiModel() } };
 }
 
 /**
