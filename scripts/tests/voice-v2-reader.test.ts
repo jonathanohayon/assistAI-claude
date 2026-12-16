@@ -30,12 +30,12 @@ import {
 import {
   ADMIN_STYLE_MAX,
   callStyle,
+  LANGUAGE_NAMES,
   mapGemini,
   mapOpenAI,
   profileInstructions,
   resolveVoiceProfile,
   SPEAKING_STYLE_MAX,
-  SPEED_STOP_FACTOR,
   STYLE_SENTENCES,
 } from "tamara-voice/engine";
 
@@ -80,7 +80,7 @@ const take = () => events.splice(0, events.length);
 // The pace stop is served as is (5 values, no end-pace fold); the speed is the
 // base speed (the legacy custom speed, else 1); a style preset's text is its
 // openai column on every engine, and its speed its stop when the voice's pace
-// is "normal" and no custom speed is kept.
+// is "normal" (a kept custom speed stays the base speed).
 function mainToEngineSettings(v: Voice, ctx: { defaultModel: string; applyStyle?: boolean }): EngineSettings {
   const a = v.advanced;
   const provider: RealtimeProvider = v.engine === "auto" ? "openai" : v.engine;
@@ -89,7 +89,7 @@ function mainToEngineSettings(v: Voice, ctx: { defaultModel: string; applyStyle?
   const speakingStyle = preset.instruction
     ? [preset.instruction, a.speakingStyle.trim()].filter(Boolean).join(" ")
     : a.speakingStyle;
-  const pace = applyStyle && v.pace === "normal" && a.speed === null ? SPEED_STOP_TO_PACE[STYLE_PRESET_STOPS[v.style].speed] : v.pace;
+  const pace = applyStyle && v.pace === "normal" ? SPEED_STOP_TO_PACE[STYLE_PRESET_STOPS[v.style].speed] : v.pace;
   return {
     realtimeProvider: provider,
     model: a.model ?? ctx.defaultModel,
@@ -203,13 +203,15 @@ for (const engine of PROVIDERS) {
         const label = `${engine} ${J(style)}`;
         for (const s of ALL_SENTENCES) {
           const storedStop = stored.style?.[s.setting] === s.stop;
-          const expected = storedStop && !(s.setting === "speed" && engine === "openai");
+          // v0.6.0: the speed is never in the text (it travels as the pace stop).
+          const expected = storedStop && s.setting !== "speed";
           assert.equal(e.voiceProfile.speakingStyle.includes(s.text), expected, `${label}: "${s.text}"`);
         }
         const speedStop = stored.style?.speed;
-        // openai gets the factor, never a sentence; the others the sentence, factor 1.
-        assert.equal(e.speed, engine === "openai" && speedStop !== undefined ? SPEED_STOP_FACTOR[speedStop] : 1, `${label}: speed`);
-        assert.equal(e.voiceProfile.pace, "normal", `${label}: served pace`);
+        // v0.6.0: the base speed on every engine; the slider's stop served as the pace.
+        assert.equal(e.speed, 1, `${label}: speed`);
+        assert.equal(e.voiceProfile.pace, SPEED_STOP_TO_PACE[speedStop ?? 2], `${label}: served pace = the slider's stop`);
+        assert.equal(e.voiceProfile.pace, callStyle(stored, engine).pace, `${label}: callStyle's pace`);
         // Byte-equal to the module's own callStyle (sentences verbatim, never re-typed).
         assert.equal(e.voiceProfile.speakingStyle, callStyle(stored, engine).instruction, `${label}: callStyle's text`);
         oneSpeedForm(e, label);
@@ -225,9 +227,11 @@ for (const engine of PROVIDERS) {
     const e = resolved(stored);
     const cs = callStyle(stored, engine);
     assert.equal(e.voiceProfile.speakingStyle, cs.instruction, `${engine} presetSpeed ${presetSpeed}: text`);
-    assert.equal(e.speed, cs.speedFactor, `${engine} presetSpeed ${presetSpeed}: factor`);
-    if (engine === "openai") assert.equal(e.speed, VOICE_STYLE_PRESETS[presetSpeed].openai.speedFactor);
-    else assert.ok(e.voiceProfile.speakingStyle.includes(VOICE_STYLE_PRESETS[presetSpeed][engine].instruction.slice(VOICE_STYLE_PRESETS[presetSpeed].openai.instruction.length).trim()));
+    // v0.6.0: a kept preset speed is its stop (dynamic fast, calm slow), the base speed, no speed words.
+    assert.equal(e.speed, 1, `${engine} presetSpeed ${presetSpeed}: the base speed`);
+    assert.equal(cs.speedFactor, 1, `${engine} presetSpeed ${presetSpeed}: no factor`);
+    assert.equal(e.voiceProfile.pace, presetSpeed === "dynamic" ? "fast" : "slow", `${engine} presetSpeed ${presetSpeed}: its stop`);
+    for (const words of ["Speak at a brisk pace.", "Speak slowly."]) assert.ok(!e.voiceProfile.speakingStyle.includes(words), `${engine} presetSpeed ${presetSpeed}: no speed words`);
     oneSpeedForm(e, `presetSpeed ${presetSpeed}`);
   }
   for (const presetTone of ["professional", "dynamic", "calm"] as const) {
@@ -272,15 +276,17 @@ console.log(`ok: 2. ${rule} stop combinations × engines: each of the 12 sentenc
       const stored = v2({ engine, language: { preferred: "fr" }, ...o });
       const cs = callStyle(stored, engine);
       const lang = languageSentenceForCall(stored, { primary: "fr", spoken: [] });
-      assert.ok(cs.instruction && lang, `${engine} ${label}: module text present`);
+      assert.ok(cs.instruction, `${engine} ${label}: module text present`);
+      // v0.6.0: the language rule lives in the prompt's language block, never in the style line.
+      assert.equal(lang, "", `${engine} ${label}: no language sentence in the style line`);
       const line = servedStyleLine(cs.instruction, lang, admin400);
-      assert.equal(line, `${cs.instruction} ${lang} ${admin400.slice(0, ADMIN_STYLE_MAX)}`, `${engine} ${label}: every module sentence whole, the admin part = its first 300 characters`);
+      assert.equal(line, `${cs.instruction} ${admin400.slice(0, ADMIN_STYLE_MAX)}`, `${engine} ${label}: every module sentence whole, the admin part = its first 300 characters`);
       for (const s of ALL_SENTENCES) if (cs.instruction.includes(s.text)) assert.ok(line.includes(s.text));
       // End to end at the stored maximum (the contract keeps 300 characters of admin text): nothing cut.
       const admin300 = admin400.slice(0, 300);
       const full = v2({ engine, language: { preferred: "fr" }, ...o, advanced: { ...DEFAULT_VOICE_V2.advanced, speakingStyle: admin300 } });
       const e = resolved(full);
-      assert.equal(e.voiceProfile.speakingStyle, `${cs.instruction} ${lang} ${admin300}`, `${engine} ${label}: served whole`);
+      assert.equal(e.voiceProfile.speakingStyle, `${cs.instruction} ${admin300}`, `${engine} ${label}: served whole`);
       capped++;
     }
   // No module text: the admin's text verbatim, as today (v1 byte-identical).
@@ -382,12 +388,14 @@ for (const primaryLanguage of ["fr", "he", "en", null])
           }
           assert.equal(r.e.voiceProfile.languageHint, fromAgent && hintNamesOther ? "auto" : languageHint, `${label}: served hint`);
           const sentence = /Start the call in/.test(r.e.voiceProfile.speakingStyle);
-          // The sentence: only when the agent's language won, never under the lock, never with a spoken list.
-          assert.equal(sentence, fromAgent && !languageLock && !others, `${label}: the sentence only from the agent's language`);
+          // v0.6.0: never a language sentence in the style line (the prompt's language block carries the ONE rule).
+          assert.equal(sentence, false, `${label}: no language sentence in the style line`);
           if (others) {
             // The account's list never restricts the agent's language: the
             // directive allows effective + the account's language + its list.
-            for (const l of new Set([effective, accountPrimary, ...personaList])) assert.ok(r.directive.includes(`(${l})`), `${label}: ${l} allowed`);
+            // Voice v2: the rule names them in the prompt's language (tamara-voice LANGUAGE_NAMES.fr).
+            const allowed = /seulement vers : ([^.]+)\./.exec(r.directive)?.[1].split(", ") ?? [];
+            for (const l of new Set([effective, accountPrimary, ...personaList])) assert.ok(allowed.includes(LANGUAGE_NAMES.fr[l as "fr"]), `${label}: ${l} allowed`);
           }
           if (!fromAgent) {
             // #582's path, unchanged: the account's language in every place.

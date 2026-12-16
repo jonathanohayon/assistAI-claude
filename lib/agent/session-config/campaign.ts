@@ -9,6 +9,8 @@ import { outboundKnowledgeParts } from "@/lib/knowledge/render";
 import { effectiveOutboundDisclosure, outboundGreetingWithDisclosure } from "@/lib/persona/outbound-disclosure";
 import { effectiveSpokenLanguages } from "@/lib/persona/languages";
 import { outboundSessionInstructions } from "@/lib/agent/session-instructions";
+import { servedLanguageRule } from "@/lib/agent/call-language-rule";
+import { voiceEngineOf } from "@/lib/voice/choice";
 import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -141,7 +143,7 @@ export async function handleCampaignConfig(req: NextRequest, engineFx: EngineFx 
   // ENGINE × LANGUAGE guard (VP rule): the same guard as inbound, on the
   // agent's language; sales honours OpenAI only, so the fallback is an OpenAI
   // model or none (today's engine kept + one alert). Fail-open.
-  const { voice: voiceConfig } = await guardCallLanguageSafely({
+  const { voice: voiceConfig, languages: engineLanguageTable } = await guardCallLanguageSafely({
     path: "campaign",
     userId: campaign.userId,
     voice: decidedVoice,
@@ -167,6 +169,15 @@ export async function handleCampaignConfig(req: NextRequest, engineFx: EngineFx 
     spokenLanguages: effectiveSpokenLanguages(agent?.personaConfig),
     baseGreeting,
     disclosure,
+    // Voice v2: the rule names the SERVED engine's languages and the admin's lock.
+    languageRule: servedLanguageRule({
+      primary: persona.language || "fr",
+      spoken: effectiveSpokenLanguages(agent?.personaConfig),
+      engine: voiceEngineOf(voiceConfig),
+      model: engine.model,
+      table: engineLanguageTable,
+      lock: engine.voiceProfile.languageLock,
+    }),
   });
 
   return NextResponse.json({
