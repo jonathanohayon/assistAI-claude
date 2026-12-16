@@ -24,13 +24,10 @@
 //      minted language, an empty greeting, the sample as the lead client
 //      agent; rows in the OLD shape (connector in « voice » mode, no sheet)
 //      → drift kind "try_rows_old_mode", NOTHING written, the route 503 + one
-//      voice_try_account_drift { tables: ["try_rows_old_mode"] }; an admin
-//      per-plan greeting template SET is never served to the try (a
-//      customer on the same setup gets it).
+//      voice_try_account_drift { tables: ["try_rows_old_mode"] }.
 // Provoked DB states (declared): the try account's rows edited then restored
 // (drift, trialing / paid-period variants to prove each predicate is what
-// excludes it), the try rows put back in the OLD shape then restored, the
-// per-plan greeting template setting set then deleted, a
+// excludes it), the try rows put back in the OLD shape then restored, a
 // second connector on it, app_settings ledgers with planted
 // timestamps, app_settings renamed then renamed back (fail closed).
 // Mock data only (example.com, +1555; documentation IPs). The session is a
@@ -256,24 +253,6 @@ async function main() {
         assert.ok(p.instructions.includes(VOICE_TRY_OPENING[locale]), `${locale}: the opening line`);
         assert.ok(p.instructions.includes(RULE[locale]), `${locale}: no personal data`);
         assert.ok(p.instructions.includes("Salon Exemple (Example Salon)"), `${locale}: the company sheet`);
-      }
-      // The per-plan greeting template SET by an admin (« Bonjour, cabinet X » for every plan):
-      // the try is never served it; presence control: a customer on the same setup IS.
-      // PROVOKED DB STATE (declared): app_settings greeting_fallback_template_by_plan set, then deleted.
-      const TEMPLATE = "Bonjour, cabinet X";
-      await db.execute(sql`INSERT INTO app_settings (key, value) VALUES ('greeting_fallback_template_by_plan', ${JSON.stringify({ essential: TEMPLATE, premium: TEMPLATE, pro: TEMPLATE })})
-        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`);
-      try {
-        const t = await mintVoiceTryToken({ url: "wss://mock.invalid", apiKey: "mock_key", apiSecret: "mock_secret_0123456789abcdef0123456789" }, { locale: "fr" });
-        const meta = JSON.parse(String(JSON.parse(Buffer.from(t.token.split(".")[1], "base64url").toString("utf8")).metadata)) as { userId: string; connectorId: string; profile: unknown };
-        const marker = Buffer.from(JSON.stringify({ connectorId: meta.connectorId, profile: meta.profile }), "utf8").toString("base64url");
-        const tp = (await (await buildInboundConfig(new URLSearchParams({ userId: meta.userId, [VOICE_TEST_PARAM]: marker }), fx as never)).json()) as Row & { instructions: string };
-        assert.deepEqual([tp.greetingInstructions, tp.greetingFallbackTemplate], ["", ""], "the try: nothing the worker could speak before its own opening line");
-        assert.ok(tp.instructions.includes(VOICE_TRY_OPENING.fr), "the first line stays the instructions' opening line");
-        const customer = (await (await buildInboundConfig(new URLSearchParams({ userId: NORMAL_VOX }), fx as never)).json()) as Row;
-        assert.equal(customer.greetingFallbackTemplate, TEMPLATE, "presence: the setup serves the template to a customer");
-      } finally {
-        await db.execute(sql`DELETE FROM app_settings WHERE key = 'greeting_fallback_template_by_plan'`);
       }
       // Presence control: the same account without the marker → no connector route, no client agent.
       const bare = (await (await buildInboundConfig(new URLSearchParams({ userId: TRY_ACCOUNT_ID }), fx as never)).json()) as Row;

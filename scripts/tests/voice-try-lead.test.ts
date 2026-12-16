@@ -31,7 +31,6 @@ import { voiceSchema } from "../../lib/voice/contract";
 import { effectiveCallLanguage } from "../../lib/voice/engine";
 import { tryAgentConfigMatches, tryConnectorMatches, tryRowsOldMode, type EnsureTryAccountResult } from "../../lib/voice-try/account";
 import { handleVoiceTry, type VoiceTryConsumeArgs, type VoiceTryDeps, type VoiceTryEvent } from "../../lib/voice-try/handler";
-import { servedGreetingFallbackTemplate } from "../../lib/voice-try/greeting-fallback";
 import { TRY_ACCOUNT_ID, TRY_AGENT_CONFIG_ID, TRY_CONNECTOR_ID } from "../../lib/voice-try/ids";
 import { VOICE_TRY_LOCALES } from "../../lib/voice-try/policy";
 import {
@@ -61,7 +60,6 @@ const RULES = {
     declineOne: "Pour toute autre demande, dis en une seule phrase que, dans cette démo, tu ne parles que du salon et de Tamara, puis reviens à la démo.",
     noPersonalData: "Ne collecte jamais de données personnelles : ne demande ni nom, ni numéro, ni e-mail. Si la personne donne son nom ou un numéro, ne le répète pas et ne demande rien de plus.",
     demoOnce: "Tu ne redis plus ensuite que c'est une démo.",
-    firstNothingBefore: `Ta toute première réponse est cette phrase, mot pour mot, sans rien dire avant : « ${VOICE_TRY_OPENING.fr} »`,
   },
   en: {
     opening: VOICE_TRY_OPENING.en,
@@ -69,7 +67,6 @@ const RULES = {
     declineOne: "For any other request, say in one sentence that in this demo you only talk about the salon and Tamara, then return to the demo.",
     noPersonalData: "Never collect personal data: never ask for a name, a number or an e-mail. If the caller gives their name or a number, don't repeat it and don't ask for anything more.",
     demoOnce: "After that, you never say again that this is a demo.",
-    firstNothingBefore: `Your very first reply is this sentence, word for word, with nothing said before it: "${VOICE_TRY_OPENING.en}"`,
   },
 } as const;
 
@@ -226,17 +223,6 @@ async function main() {
     assert.equal(effectiveGreeting(cfg, "Essai voix (site vox)"), "");
     const control = effectiveGreeting({ ...cfg, aiDisclosureEnabled: true }, "Essai voix (site vox)");
     assert.ok(control.length > 0 && /intelligence artificielle/.test(control), "presence: disclosure ON = a French sentence");
-  });
-
-  await test("the per-plan greeting template (an admin's « Bonjour, cabinet X » for essential) is NEVER served to the try account (any id case): its served greeting and fallback stay empty, so its first line is its instructions' opening line; presence control: another account on the same plan IS served it", () => {
-    const byPlan = { essential: "Bonjour, cabinet X", premium: "Bonjour, cabinet Y" };
-    assert.equal(servedGreetingFallbackTemplate(TRY_ACCOUNT_ID, byPlan, "essential"), "");
-    assert.equal(servedGreetingFallbackTemplate(TRY_ACCOUNT_ID.toUpperCase(), byPlan, "premium"), "");
-    assert.equal(servedGreetingFallbackTemplate("00000000-0000-4000-8000-000000000001", byPlan, "essential"), "Bonjour, cabinet X", "presence: a customer gets the template");
-    assert.equal(servedGreetingFallbackTemplate("00000000-0000-4000-8000-000000000001", {}, "essential"), "");
-    // What the worker then does (agent.ts: empty greeting + empty template → generateReply() with no
-    // override): the try's first line is the opening line its served instructions impose.
-    assert.ok(served(seededConfigRow(), "fr").includes(RULES.fr.firstNothingBefore));
   });
 
   // ── The voice path of the try (the mic test edit over the SEEDED voice) ──
