@@ -17,6 +17,7 @@
   --vm-admin-bg: #ede9fe;
   --vm-danger: #dc2626;
   --vm-danger-text: #991b1b;
+  --vm-warning-text: #b45309; /* VoiceAdminFields' Hebrew / Grok warning (bold amber) */
   --vm-segment-bg: #f1f5f9;
   --vm-segment-active-bg: #ffffff;
   --vm-female-bg: #fdf2f8;

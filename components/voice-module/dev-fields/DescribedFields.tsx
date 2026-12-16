@@ -67,11 +67,17 @@ export function DescribedFields({ set, value, onChange, disabled }: DescribedFie
   );
 }
 
+const NOTE_TONE = {
+  muted: "text-[var(--vm-muted)]",
+  warning: "font-semibold text-[var(--vm-warning-text)]",
+  danger: "text-[var(--vm-danger-text)]",
+} as const;
+
 function NoteLine({ f }: { f: Extract<AdminField, { type: "note" }> }) {
   const href = f.link ? safeHref(f.link.href) : null;
   if (f.link && !href) devWarn(`voice-module: admin note ${JSON.stringify(f.id)}: link refused (not a same-origin path)`);
   return (
-    <p data-vm-admin-note={f.id} aria-live={f.live} className="m-0 text-xs text-[var(--vm-muted)]">
+    <p data-vm-admin-note={f.id} role={f.role} aria-live={f.live} className={`m-0 text-xs ${NOTE_TONE[f.tone ?? "muted"]}`}>
       {f.text}
       {href && f.link && (
         <a href={href} data-vm-admin-link="" className={`vm-admin-link font-semibold text-[var(--vm-accent)] underline underline-offset-2 ${FOCUS}`}>

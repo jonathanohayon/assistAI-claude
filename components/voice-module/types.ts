@@ -299,8 +299,19 @@ export type AdminField =
   /**
    * A line of text, optionally followed by ONE same-origin link (a path starting with « / », drawn as a plain <a>;
    * any other href is refused: not drawn) and then `after` (the sentence's end after the link). `live`: announced.
+   * `tone`: warning = bold, the warning token; danger = the danger token (default: a muted line).
+   * `role`: the line's role (note: an advisory; status: announced as a status).
    */
-  | { type: "note"; id: string; text: string; link?: { href: string; label: string }; after?: string; live?: "polite" };
+  | {
+      type: "note";
+      id: string;
+      text: string;
+      link?: { href: string; label: string };
+      after?: string;
+      live?: "polite";
+      tone?: "warning" | "danger";
+      role?: "note" | "status";
+    };
 
 export type AdminFieldType = AdminField["type"];
 
