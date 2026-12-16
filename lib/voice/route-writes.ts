@@ -1,7 +1,6 @@
 // Route-side glue for storing `voice` (V5). Pure: builds the column updates;
 // the routes do the I/O. See lib/voice/store.ts for the rules.
 
-import { refusalFields } from "@/lib/api/refusal";
 import type { InboundVoiceColumns, OutboundVoiceColumns } from "@/lib/voice/adapters";
 import {
   conflictingFields,
@@ -26,14 +25,7 @@ import type { AgentPersonality } from "@/lib/voice-tuning";
 import { outboundVoiceFromWire, slugForVoice } from "@/lib/voice/voice-slugs";
 
 /** The outbound save's refusal of a NEW voice it can't store (the screen shows outboundVoiceRefusedKey's line). */
-export const OUTBOUND_VOICE_REFUSED = { error: "invalid_voice_config", fields: ["voice.voiceId"] };
-
-/** The legacy body fields a voiceConfig save conflicts with → the schema path they stand for (a tenant sees the neutral id of it). */
-const LEGACY_TO_PATH: Record<string, string> = { voice: "voiceId", speed: "advanced.speed", model: "advanced.model", realtimeProvider: "engine", noiseReductionLevel: "noiseReduction" };
-/** Admin: the legacy names as sent, as before. Tenant: neutral ids only (a legacy name like realtimeProvider names a supplier); unmapped names are dropped. */
-function conflictFields(conflict: string[], isAdmin: boolean): string[] {
-  return isAdmin ? conflict : refusalFields(conflict.map((f) => LEGACY_TO_PATH[f] ?? ""), "tenant");
-}
+export const OUTBOUND_VOICE_REFUSED = { error: "invalid_voice_config", fields: ["voice.voiceId: unknown voice"] };
 
 export type RouteVoiceError = { status: 400 | 403 | 409; body: { error: string; fields?: string[] } };
 
@@ -64,7 +56,7 @@ export function inboundVoiceConfigUpdates(
 ): { error: RouteVoiceError } | { updates: Record<string, unknown>; voice: Voice } | null {
   if (!("voiceConfig" in rawBody)) return null;
   const conflict = conflictingFields(rawBody, LEGACY_INBOUND_VOICE_FIELDS);
-  if (conflict.length) return { error: { status: 400, body: { error: "voice_config_conflict", fields: conflictFields(conflict, isAdmin) } } };
+  if (conflict.length) return { error: { status: 400, body: { error: "voice_config_conflict", fields: conflict } } };
   const input = { storedVoiceConfig: row.voiceConfig, storedColumns: row, v1Patch: rawBody.voiceConfig, actor: isAdmin ? ("admin" as const) : ("tenant" as const) };
   const r = planReceptionVoiceV2WriteWith(input, allowedVoices);
   if (!r.ok) return { error: { status: r.status as RouteVoiceError["status"], body: r.body as RouteVoiceError["body"] } };
@@ -118,7 +110,7 @@ export function outboundVoiceConfigUpdates(
 ): { error: RouteVoiceError } | { updates: Record<string, unknown>; voice: Voice } | null {
   if (!("voiceConfig" in rawBody)) return null;
   const conflict = conflictingFields(rawBody, LEGACY_OUTBOUND_VOICE_FIELDS);
-  if (conflict.length) return { error: { status: 400, body: { error: "voice_config_conflict", fields: conflictFields(conflict, isAdmin) } } };
+  if (conflict.length) return { error: { status: 400, body: { error: "voice_config_conflict", fields: conflict } } };
   // #666: the browser names the voice by its SLUG; the outbound columns store
   // the OpenAI voice name (as the list sent before). The stored name itself
   // (an old tab) is taken for one release. VP: only a NEW invalid voice is
