@@ -5,9 +5,6 @@
 // Routes:
 //   GET / PATCH /api/vox/connectors/[id]/voice                 the tenant (vox account only), viewer "tenant"
 //   GET / PATCH /api/admin/users/[userId]/connectors/[id]/voice an admin on a tenant's agent, viewer "admin"
-//   PATCH /api/vox/connectors/[id]/save                        the one-request save of the agent + its voice
-//                                                               (lib/connectors/agent-save.ts: prepareConnectorVoiceSave,
-//                                                               its write on the connector's transaction)
 //
 // GET → 200 ConnectorVoiceView (lib/voice/connector-voice-view.ts), with the
 // style controls opened to tenants read NOW (getStyleOpened; never from the
@@ -260,57 +257,20 @@ export async function getConnectorVoice(t: ConnectorVoiceTarget, deps: Connector
   }
 }
 
-/**
- * A save validated up to its write (prepareConnectorVoiceSave): `stored` is
- * the voice_config the edit was checked against (the compare-and-set's
- * expected value), `next` the voice to store. `stale()` answers today's 409
- * stale (a fresh view), `after()` today's 200 (a fresh view).
- */
-export type ConnectorVoiceSavePlan = {
-  stored: unknown;
-  next: VoiceV2;
-  stale(): Promise<Response>;
-  after(): Promise<Response>;
-};
-
 /** PATCH: the save (see the header). */
 export async function saveConnectorVoice(req: Request, t: ConnectorVoiceTarget, deps: ConnectorVoiceDeps): Promise<Response> {
-  const prepared = await prepareConnectorVoiceSave(req, t, deps);
-  if (!prepared.ok) return prepared.response;
-  const plan = prepared.plan;
-  try {
-    if (!(await deps.write(t.userId, t.connectorId, plan.stored, plan.next))) return await plan.stale();
-    return await plan.after();
-  } catch (e) {
-    await deps.logError(t.userId, e).catch(() => {});
-    return unavailable();
-  }
-}
-
-/**
- * Everything the save does BEFORE its write: the body, the rate limit, the
- * engine / stale / profile checks, the edit. A refusal is the exact response
- * the PATCH answers; ok = the plan the caller writes (deps.write, or the
- * one-request save's transaction: app/api/vox/connectors/[id]/save).
- */
-export async function prepareConnectorVoiceSave(
-  req: Request,
-  t: ConnectorVoiceTarget,
-  deps: ConnectorVoiceDeps,
-): Promise<{ ok: true; plan: ConnectorVoiceSavePlan } | { ok: false; response: Response }> {
-  const no = (response: Response) => ({ ok: false as const, response });
   const choiceOn = (deps.engineChoiceOn ?? voxEngineChoiceEnabled)();
   const read0 = await readVoiceSaveBody(req, choiceOn && t.site === "vox");
-  if (!read0) return no(json({ error: "invalid_body" }, 400));
+  if (!read0) return json({ error: "invalid_body" }, 400);
   let body = read0;
-  if (!UUID.test(t.userId) || !UUID.test(t.connectorId)) return no(notFound());
+  if (!UUID.test(t.userId) || !UUID.test(t.connectorId)) return notFound();
   try {
     const row = await deps.connector(t.userId, t.connectorId);
-    if (!row) return no(notFound());
+    if (!row) return notFound();
 
     // Counted before any work, atomically (a refused attempt counts too).
     const verdict = await deps.consume({ ...SAVE_LIMIT, accountId: t.userId });
-    if (!verdict.ok) return no(json({ error: "rate_limited" }, 429, { "Retry-After": String(Math.max(1, verdict.retryAfterSec)) }));
+    if (!verdict.ok) return json({ error: "rate_limited" }, 429, { "Retry-After": String(Math.max(1, verdict.retryAfterSec)) });
 
     // One snapshot of the opened styles for the view AND the edit.
     const opened = await deps.opened();
@@ -321,7 +281,7 @@ export async function prepareConnectorVoiceSave(
     };
 
     const view = await current();
-    if (!view) return no(notFound());
+    if (!view) return notFound();
     // The browser names the voice by its slug (#666): our catalogue id from here on, exactly
     // what the picker sent before (this save takes our ids only, never a stored engine voice
     // name). An unknown slug stays as sent: the shared edit refuses it (400 invalid_profile),
@@ -332,8 +292,8 @@ export async function prepareConnectorVoiceSave(
     // reports it (the deduped admin-only voice_contract_fallback event).
     const stored = row.voiceConfig ?? null;
     const read = stored === null ? null : readStoredVoice(stored, "connector_voice_save", storedVoiceRow("connector", null, { id: t.connectorId, userId: t.userId }));
-    if (read && !(isStoredV2(read) || (read.version === 1 && read.v1 !== null && storedVersion(stored) === 1))) return no(await conflict("unreadable"));
-    if (!view.engine || !view.model) return no(await conflict("engine_unresolved"));
+    if (read && !(isStoredV2(read) || (read.version === 1 && read.v1 !== null && storedVersion(stored) === 1))) return conflict("unreadable");
+    if (!view.engine || !view.model) return conflict("engine_unresolved");
     // The engine the NEXT call runs on: the edited language's served engine
     // (view.served: the call's own resolution per saved language), else
     // today's. The body's tag is the one the screen showed FOR THAT language
@@ -341,36 +301,29 @@ export async function prepareConnectorVoiceSave(
     // M3: the engine option (switch on, vox): which option the save lands on and its profile keys.
     const choice = body.engineOption !== undefined || (choiceOn && t.site === "vox") ? engineOptionEdit(view, body) : null;
     if (choice && !choice.ok) {
-      if (choice.error === "invalid_profile") return no(json({ error: "invalid_profile" }, 400));
-      return no(await conflict(choice.error));
+      if (choice.error === "invalid_profile") return json({ error: "invalid_profile" }, 400);
+      return conflict(choice.error);
     }
     const post = choice?.ok && choice.post ? choice.post : engineForEdit(view, body.profile)!;
-    if (body.engineTag !== engineTagFor(post.engine, post.model)) return no(await conflict("engine_changed"));
+    if (body.engineTag !== engineTagFor(post.engine, post.model)) return conflict("engine_changed");
     const ifMatch = stored === null ? NULL_VOICE_CONFIG_IF_MATCH : voiceConfigIfMatch(stored);
-    if (body.ifMatch !== ifMatch) return no(await conflict("stale"));
+    if (body.ifMatch !== ifMatch) return conflict("stale");
 
     // The saved voice the edit applies over: the agent's own when the reader
     // reads it, else the account's (what its calls speak, what the screen showed).
     const saved = read ? stored : followingAccount(await deps.accountVoice(t.userId));
-    if (saved == null) return no(await conflict("engine_unresolved"));
+    if (saved == null) return conflict("engine_unresolved");
 
     const profile = choice?.ok ? { ...body.profile, ...choice.keys } : body.profile;
     const edit = await applyConnectorVoiceEdit(saved, profile, post.engine, t.viewer, opened);
-    if (!edit.ok) return no(json({ error: "invalid_profile" }, 400));
+    if (!edit.ok) return json({ error: "invalid_profile" }, 400);
 
-    const plan: ConnectorVoiceSavePlan = {
-      stored,
-      next: edit.value.v2,
-      stale: () => conflict("stale"),
-      after: async () => {
-        const after = await current();
-        return after ? json(toBrowserView(after, t.site)) : notFound();
-      },
-    };
-    return { ok: true, plan };
+    if (!(await deps.write(t.userId, t.connectorId, stored, edit.value.v2))) return conflict("stale");
+    const after = await current();
+    return after ? json(toBrowserView(after, t.site)) : notFound();
   } catch (e) {
     await deps.logError(t.userId, e).catch(() => {});
-    return no(unavailable());
+    return unavailable();
   }
 }
 

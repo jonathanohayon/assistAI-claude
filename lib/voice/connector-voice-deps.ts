@@ -9,7 +9,6 @@ import { db } from "@/lib/db";
 import { agentConfigs, users } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
-import type { Reader } from "@/lib/connectors/write";
 import type { ConnectorVoiceDeps } from "@/lib/voice/connector-voice-save";
 import { connectorVoiceViewDeps, loadConnectorVoiceView } from "@/lib/voice/connector-voice-view";
 import { isStoredV2, readStoredVoice, storedVoiceRow } from "@/lib/voice/read";
@@ -18,24 +17,6 @@ import { currentInboundVoice } from "@/lib/voice/store";
 
 type Rows = unknown[] | { rows: unknown[] };
 const rowsOf = (r: Rows): unknown[] => (Array.isArray(r) ? r : r.rows);
-
-/**
- * The save's compare-and-set (ConnectorVoiceDeps.write) on `on`: the pool,
- * or a transaction (the one-request save, app/api/vox/connectors/[id]/save,
- * writes it inside the connector's transaction). The SAME statement either
- * way: stores `next` iff the row is a non-deleted connector of `userId`
- * whose voice_config equals `expected`; false = nothing written.
- */
-export async function connectorVoiceWriteIn(on: Reader, userId: string, connectorId: string, expected: unknown, next: unknown): Promise<boolean> {
-  const exp = expected == null ? null : JSON.stringify(expected);
-  const r = (await on.execute(sql`
-    UPDATE connectors SET voice_config = ${JSON.stringify(next)}::jsonb, updated_at = now()
-     WHERE id = ${connectorId} AND user_id = ${userId} AND deleted_at IS NULL
-       AND voice_config IS NOT DISTINCT FROM ${exp}::jsonb
-    RETURNING id
-  `)) as Rows;
-  return rowsOf(r).length === 1;
-}
 
 export const connectorVoiceDbDeps: ConnectorVoiceDeps = {
   // Switched-off rows included (a save on an off agent is allowed); deleted ones never.
@@ -62,7 +43,16 @@ export const connectorVoiceDbDeps: ConnectorVoiceDeps = {
   },
   opened: () => getStyleOpened(),
   consume: (args) => consumeRateLimit(args),
-  write: (userId, connectorId, expected, next) => connectorVoiceWriteIn(db, userId, connectorId, expected, next),
+  write: async (userId, connectorId, expected, next) => {
+    const exp = expected == null ? null : JSON.stringify(expected);
+    const r = (await db.execute(sql`
+      UPDATE connectors SET voice_config = ${JSON.stringify(next)}::jsonb, updated_at = now()
+       WHERE id = ${connectorId} AND user_id = ${userId} AND deleted_at IS NULL
+         AND voice_config IS NOT DISTINCT FROM ${exp}::jsonb
+      RETURNING id
+    `)) as Rows;
+    return rowsOf(r).length === 1;
+  },
   logError: (userId, e) =>
     logEvent({
       source: "web",
