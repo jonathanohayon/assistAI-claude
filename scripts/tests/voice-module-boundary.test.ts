@@ -128,34 +128,92 @@ for (const planted of [
 assert.deepEqual(colourLiterals('className="bg-[var(--vm-surface)] text-[var(--vm-text)] bg-transparent" fill="currentColor"'), [], "token references, transparent and currentColor are not literals");
 console.log(`✓ (a) no colour literal in ${colourScan.files.length} module files; 6 planted literals each reported`);
 
-// ── 4. (c) Each site theme defines EVERY token the module reads ──────────
-const THEMES = ["components/bricks/voice/voice-module-theme.reception.css", "app/vox-site/voice-module-theme.vox.css"];
+// ── 4. (c) Each site theme defines EVERY token the module reads, scoped to its own site ──
+// A global sheet imported by a component stays loaded across client navigations (Next 16 docs): a bare
+// [data-voice-module] rule in one site's theme could reach the other site's module. So every rule of a site's
+// theme sheet selects `[data-voice-site="<site>"] …` (the wrapper each mount sets), and only tokens defined in
+// such a rule count.
+const THEMES: Array<{ file: string; site: "reception" | "vox" }> = [
+  { file: "components/bricks/voice/voice-module-theme.reception.css", site: "reception" },
+  { file: "app/vox-site/voice-module-theme.vox.css", site: "vox" },
+];
+/** The vox-side utilities sheet also sets the focus inputs: its plain rules obey the same scoping. */
+const SCOPED_SHEETS: Array<{ file: string; site: "reception" | "vox" }> = [...THEMES, { file: "app/vox-site/voice-module-utilities.vox.css", site: "vox" }];
+
+/** The top-level rules of a sheet: selector list + body (comments stripped; at-rules such as @utility skipped). */
+export function cssRules(css: string): Array<{ selectors: string[]; body: string }> {
+  const src = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const out: Array<{ selectors: string[]; body: string }> = [];
+  let i = 0;
+  while (i < src.length) {
+    const open = src.indexOf("{", i);
+    if (open < 0) break;
+    const head = src.slice(i, open).replace(/^[\s\S]*;/, "").trim();
+    // The matching close brace (bodies may nest: @utility, @media…).
+    let depth = 1;
+    let j = open + 1;
+    while (j < src.length && depth > 0) {
+      if (src[j] === "{") depth++;
+      else if (src[j] === "}") depth--;
+      j++;
+    }
+    if (!head.startsWith("@")) out.push({ selectors: head.split(",").map((x) => x.trim()), body: src.slice(open + 1, j - 1) });
+    i = j;
+  }
+  return out;
+}
+/** The selectors of a sheet NOT scoped to `[data-voice-site="<site>"] `. */
+export function unscopedSelectors(css: string, site: string): string[] {
+  const scope = `[data-voice-site="${site}"] `;
+  return cssRules(css).flatMap((r) => r.selectors.filter((sel) => !sel.startsWith(scope)));
+}
+/** The --vm-* tokens a site's theme defines, counting only rules scoped to that site. */
+export function tokensDefined(css: string, site: string): Set<string> {
+  const scope = `[data-voice-site="${site}"] `;
+  const bodies = cssRules(css).filter((r) => r.selectors.every((sel) => sel.startsWith(scope))).map((r) => r.body);
+  return new Set(bodies.flatMap((body) => [...body.matchAll(/(--vm-[a-z0-9-]+)\s*:/g)].map((m) => m[1])));
+}
 /** The --vm-* tokens a source reads (var(--vm-…)). */
 export function tokensUsed(src: string): Set<string> {
   return new Set([...src.matchAll(/var\(\s*(--vm-[a-z0-9-]+)/g)].map((m) => m[1]));
 }
-/** The --vm-* tokens a theme sheet defines (--vm-…: value). */
-export function tokensDefined(css: string): Set<string> {
-  return new Set([...css.matchAll(/(--vm-[a-z0-9-]+)\s*:/g)].map((m) => m[1]));
-}
-/** The tokens `used` that `css` leaves undefined. */
-export function missingTokens(used: ReadonlySet<string>, css: string): string[] {
-  const defined = tokensDefined(css);
+/** The tokens `used` that a site's theme leaves undefined. */
+export function missingTokens(used: ReadonlySet<string>, css: string, site: string): string[] {
+  const defined = tokensDefined(css, site);
   return [...used].filter((t) => !defined.has(t)).sort();
 }
 const used = new Set(colourScan.files.flatMap((f) => [...tokensUsed(colourScan.text.get(f)!)]));
 for (const t of ["--vm-accent", "--vm-female-bg", "--vm-radius-card", "--vm-font", "--vm-ring"]) {
   assert.ok(used.has(t), `presence control: the module's reads include ${t}`);
 }
-for (const theme of THEMES) {
-  const css = readFileSync(join(REPO_ROOT, theme), "utf8");
-  assert.match(css, /\[data-voice-module\]\s*\{/, `${theme} sets its tokens on [data-voice-module]`);
-  assert.deepEqual(missingTokens(used, css), [], `${theme} defines every token the module reads`);
+for (const { file, site } of THEMES) {
+  const css = readFileSync(join(REPO_ROOT, file), "utf8");
+  assert.ok(cssRules(css).length >= 1, `presence control: ${file} has rules`);
+  assert.deepEqual(missingTokens(used, css, site), [], `${file} defines every token the module reads (scoped to ${site})`);
   // The sensor: the same sheet without one token → that token is reported.
   const dropped = css.replace(/^\s*--vm-female-text\s*:[^;]*;\s*$/m, "");
-  assert.notEqual(dropped, css, `${theme}: the planted removal applies`);
-  assert.deepEqual(missingTokens(used, dropped), ["--vm-female-text"], `${theme}: a missing token is reported`);
+  assert.notEqual(dropped, css, `${file}: the planted removal applies`);
+  assert.deepEqual(missingTokens(used, dropped, site), ["--vm-female-text"], `${file}: a missing token is reported`);
+  // Tokens defined under the wrong scope do not count: the whole sheet rescoped to the other site → all missing.
+  const other = site === "vox" ? "reception" : "vox";
+  const rescoped = css.split(`[data-voice-site="${site}"]`).join(`[data-voice-site="${other}"]`);
+  assert.equal(missingTokens(used, rescoped, site).length, used.size, `${file}: tokens under another site's scope do not count`);
 }
-console.log(`✓ (c) both themes define all ${used.size} tokens the module reads; a dropped token is reported`);
+console.log(`✓ (c) both themes define all ${used.size} tokens the module reads, under their own scope; a dropped token is reported`);
+
+// ── 5. (d) Every rule of a site sheet is scoped to that site's data-voice-site ──
+for (const { file, site } of SCOPED_SHEETS) {
+  const css = readFileSync(join(REPO_ROOT, file), "utf8");
+  assert.deepEqual(unscopedSelectors(css, site), [], `${file}: every rule is under [data-voice-site="${site}"]`);
+  // The sensors: a planted bare [data-voice-module] rule, and a rule scoped to the OTHER site, are each reported.
+  const bare = `${css}\n[data-voice-module] { --vm-accent: var(--vm-text); }\n`;
+  assert.deepEqual(unscopedSelectors(bare, site), ["[data-voice-module]"], `${file}: a planted bare [data-voice-module] rule is reported`);
+  const other = site === "vox" ? "reception" : "vox";
+  const wrong = `${css}\n[data-voice-site="${other}"] [data-voice-module] { --vm-accent: var(--vm-text); }\n`;
+  assert.deepEqual(unscopedSelectors(wrong, site), [`[data-voice-site="${other}"] [data-voice-module]`], `${file}: a rule scoped to the other site is reported`);
+  const list = `${css}\n[data-voice-site="${site}"] [data-voice-module], [data-voice-module] .vm-card { color: inherit; }\n`;
+  assert.deepEqual(unscopedSelectors(list, site), ["[data-voice-module] .vm-card"], `${file}: an unscoped member of a selector list is reported`);
+}
+console.log(`✓ (d) ${SCOPED_SHEETS.length} site sheets fully scoped; planted bare / other-site / list rules each reported`);
 
 console.log("\nvoice-module-boundary: all passed");

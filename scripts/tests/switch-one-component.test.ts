@@ -6,7 +6,9 @@
 // blanked first):
 //   1. `role="switch"` (any spelling: role="switch", role={"switch"},
 //      role: "switch", setAttribute("role", "switch")) appears ONLY in the
-//      allowed files:
+//      allowed files (TRANSITIONAL, 16/12: two before the voice module, three now; the voice-module follow-up PR,
+//      the one that deletes VoiceBrick, collapses this back to ONE switch, the module's, used by bricks and vox,
+//      or states why it can't; board item « Switch: collapse to one component »):
 //        - components/bricks/Switch.tsx (THE switch);
 //        - components/vox/Switch.tsx: the vox site's own kit (its own brand
 //          and its own `vx` focus system, out of the focus-ring guard too);

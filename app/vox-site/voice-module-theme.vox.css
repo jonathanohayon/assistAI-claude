@@ -1,7 +1,9 @@
 /* Vox's theme for the ONE voice module (components/voice-module/, token list in voice-module.css): every token
  * mapped onto vox's own --vx-* tokens (./vox.css), so the module follows vox's sheet (and its dark theme) with no
- * new colour. Imported by vox's voice section only (wired at integration). */
-[data-voice-module] {
+ * new colour. Imported by vox's voice section (components/voice-module-adapters/VoxVoiceSection.tsx), scoped to
+ * its data-voice-site: a global sheet stays loaded across client navigations (Next 16 docs), so a bare
+ * [data-voice-module] rule could reach the other site's module. */
+[data-voice-site="vox"] [data-voice-module] {
   --vm-text: var(--vx-on-surface);
   --vm-muted: var(--vx-on-surface-muted);
   --vm-accent: var(--vx-accent);
