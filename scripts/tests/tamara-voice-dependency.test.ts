@@ -133,8 +133,6 @@ const ALLOWED_IMPORTERS: Record<string, string[]> = {
   "lib/live-test/voice-test-profile.ts": ["tamara-voice/ui-core/voice-style"],
   // The reception live test's real time limit: the worker's own profile reader, server-side.
   "lib/live-test/max-seconds.ts": ["tamara-voice/engine"],
-  // #765: the reception draft test checks the vox-shape draft with the package's own keys / stops (SPEED_STOP_TO_PACE…).
-  "lib/live-test/reception-draft.ts": ["tamara-voice"],
   // OpenAI's default model = the supplier's latest offered one (offeredModels("openai")[0]), SERVER-ONLY.
   // #671: GPT-Live's languages + model id (the one web importer for them).
   "lib/gpt-live.ts": ["tamara-voice/catalogue"],

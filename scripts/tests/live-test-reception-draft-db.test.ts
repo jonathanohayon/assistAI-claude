@@ -103,13 +103,12 @@ async function main() {
   assert.equal(await rows(), before, "a valid draft test stores nothing");
   for (const [profile, field] of [
     [{ voiceId: "no-such-voice-xyz" }, null],
-    [{ style: { warmth: 3 } }, "voice.warmth"],
-    [{ language: { preferred: "fr" } }, "voice.language"],
+    [{ style: { warmth: 3 } }, "voice.warmth: not served on this line"],
+    [{ language: { preferred: "fr" } }, "voice.language: not served on this line"],
   ] as const) {
     const r = await post({ profile });
     assert.equal(r.status, 400, JSON.stringify(profile));
     assert.equal(r.json.error, "invalid_voice_config");
-    // Draft refusals carry schema PATHS only (policy.ts draftRefusal), never the message text.
     if (field) assert.deepEqual(r.json.fields, [field]);
     assert.equal(await rows(), before, `a REFUSED draft (${JSON.stringify(profile)}) stores nothing`);
   }
