@@ -1,0 +1,44 @@
+/*
+ * The voice module's utilities on the vox site. Vox's own sheet (./vox.css) is `prefix(vx) source(none)` and
+ * scans only the vox folders, so the module's plain Tailwind classes (components/voice-module/) would generate
+ * nothing on vox. This sheet builds THEM ONLY:
+ *  - theme + utilities, NO preflight (vox keeps its own base) and NO prefix (the module's markup is shared);
+ *  - `source(none)` + one @source: candidates come only from components/voice-module/, so no utility exists
+ *    here for a class the module does not use (scripts/tests/voice-module-vox-css.test.ts compiles this sheet).
+ * Layer syntax: Tailwind v4's split import (theme.css / utilities.css, the same layers as tailwindcss/index.css).
+ * Imported by vox's voice section only, next to ./voice-module-theme.vox.css (wired at integration).
+ */
+@layer theme, base, components, utilities;
+
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+
+@source "../../components/voice-module";
+
+/* The app's ONE focus utility, copied from app/globals.css (`@utility focus-ring`, line ~307): the module writes
+ * `focus-visible:focus-ring`. Two changes for vox: the shadow fallbacks read `transparent` instead of `#0000`
+ * (no hex outside vox.css), and the --focus-* inputs it reads are set below from vox's tokens. */
+@utility focus-ring {
+  outline-style: solid;
+  outline-color: var(--focus-ring-color);
+  outline-width: var(--focus-ring-width);
+  outline-offset: var(--focus-band-width);
+  --tw-ring-offset-shadow: 0 0 0 var(--focus-band-width) var(--focus-band-color);
+  box-shadow:
+    var(--tw-inset-shadow, 0 0 transparent), var(--tw-inset-ring-shadow, 0 0 transparent), var(--tw-ring-offset-shadow),
+    var(--tw-ring-shadow, 0 0 transparent), var(--tw-shadow, 0 0 transparent);
+  transition-property: var(--focus-transition-property);
+}
+
+/* The focus-ring inputs globals.css sets on :root for today's site, scoped to the module on vox (the colour is
+ * --vm-ring, wired by components/voice-module/voice-module.css). */
+[data-voice-module] {
+  --focus-ring-width: var(--vx-focus-w);
+  --focus-band-width: var(--vx-focus-offset);
+  --focus-band-color: var(--vx-surface);
+  /* Tailwind v4's default `transition` list minus box-shadow (globals.css): the band never fades in. */
+  --focus-transition-property:
+    color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from,
+    --tw-gradient-via, --tw-gradient-to, opacity, transform, translate, scale, rotate, filter, -webkit-backdrop-filter,
+    backdrop-filter;
+}
