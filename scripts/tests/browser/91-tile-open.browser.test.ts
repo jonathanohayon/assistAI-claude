@@ -992,36 +992,42 @@ function besideProblem(b: { panel: DOMRect | null; test: DOMRect | null }, rtl: 
 /**
  * 1280 (fr; he in the rtl-desktop pass), on the ?tile=voice cold load (VP 16/12): the open voice panel spans the
  * tile column + the (empty) live-test column, so the module puts its test card BESIDE its panel by its own
- * container query (as « Tester en direct » sat beside the tile before). PRESENCE first (fail-fast): the open
+ * container query (as « Tester en direct » sat beside the tile before). The REAL check first on the untouched page, then the PRESENCE: the open
  * panel's span removed in-page (margin-inline-end 0, the pre-span width) → the card stacks under → RED.
  */
 async function testCardBesideStep(page: Page, l: Locale): Promise<void> {
   const rtl = l === "he";
-  await named(page, `${l} 1280 · PRESENCE: the open panel without its span`, async () => {
-    const before = await page.evaluate(() => {
-      const room = document.querySelector('[data-tile-panel="voice"]')?.parentElement as HTMLElement | undefined;
-      if (!room) return null;
-      const was = room.style.marginInlineEnd;
-      room.style.marginInlineEnd = "0px";
-      return was;
-    });
-    assert.ok(before !== null, "sensor: the open panel's room");
-    try {
-      const planted = besideProblem(await moduleBoxes(page), rtl);
-      assert.ok(planted && !planted.startsWith("sensor"), `PRESENCE: without the span the card must stack (RED); read: ${planted ?? "beside"}`);
-      ok(`${l} 1280: presence: the open panel without its span → the test card stacks (${planted})`);
-    } finally {
-      await page.evaluate((was) => {
-        const room = document.querySelector('[data-tile-panel="voice"]')?.parentElement as HTMLElement | undefined;
-        if (room) room.style.marginInlineEnd = was;
-      }, before ?? "");
-    }
-  });
   await step(page, `${l} 1280 · the test card beside the voice panel`, async () => {
     const b = await moduleBoxes(page);
     const problem = besideProblem(b, rtl);
     assert.equal(problem, null, problem ?? "");
     ok(`${l} 1280: the module's test card is beside its panel (panel ${Math.round(b.panel!.left)}–${Math.round(b.panel!.right)} px, card ${Math.round(b.test!.left)}–${Math.round(b.test!.right)} px)`);
+  });
+  await named(page, `${l} 1280 · PRESENCE: the open panel without its span`, async () => {
+    const before = await page.evaluate(() => {
+      // From the module itself up to ITS open panel, then the panel's room (the element carrying the span): a bare
+      // [data-tile-panel] query can match another element first.
+      const panel = document.querySelector("[data-voice-module]")?.closest("[data-tile-panel]");
+      const room = panel?.parentElement as HTMLElement | undefined;
+      if (!room) return null;
+      const was = room.style.getPropertyValue("margin-inline-end");
+      room.style.setProperty("margin-inline-end", "0px", "important");
+      return was;
+    });
+    assert.ok(before !== null, "sensor: the open panel's room");
+    try {
+      await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+      const planted = besideProblem(await moduleBoxes(page), rtl);
+      assert.ok(planted && !planted.startsWith("sensor"), `PRESENCE: without the span the card must stack (RED); read: ${planted ?? "beside"}`);
+      ok(`${l} 1280: presence: the open panel without its span → the test card stacks (${planted})`);
+    } finally {
+      await page.evaluate((was) => {
+        const room = document.querySelector("[data-voice-module]")?.closest("[data-tile-panel]")?.parentElement as HTMLElement | undefined;
+        if (!room) return;
+        if (was) room.style.setProperty("margin-inline-end", was);
+        else room.style.removeProperty("margin-inline-end");
+      }, before ?? "");
+    }
   });
 }
 
