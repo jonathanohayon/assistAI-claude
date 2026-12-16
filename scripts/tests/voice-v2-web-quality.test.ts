@@ -12,7 +12,11 @@
 //      lists unchanged;
 //   4. OpenAI reasoning « none » / « default »: their real meaning (low), 3 languages;
 //   5. the default voice on every engine: the stop "normal", the base speed,
-//      no style text (byte-identical to the default profile).
+//      no style text (byte-identical to the default profile);
+//   6. the ONE language rule: the supported languages of the SERVED engine
+//      (GPT-Live included), the persona's list first, the lock; every call
+//      path passes the served rule to its prompt builder;
+//   7. Gemini 4 Live: the served model = the module's default, priced as 3.8.
 // Run with:  npx tsx scripts/tests/voice-v2-web-quality.test.ts
 
 import assert from "node:assert/strict";
@@ -28,6 +32,14 @@ import { DEFAULT_VOICE, type Voice } from "../../lib/voice/contract";
 import { toEngineSettings } from "../../lib/voice/engine";
 import { DEFAULT_VOICE_PROFILE } from "../../lib/voice-profile";
 import { voxVoiceChoiceView } from "../../components/vox/voices";
+import { DEFAULT_GEMINI_LIVE_MODEL } from "tamara-voice/catalogue";
+import { languageRule } from "tamara-voice/engine";
+import { servedLanguageRule } from "../../lib/agent/call-language-rule";
+import { DEFAULT_ENGINE_LANGUAGES } from "../../lib/engine-languages";
+import { PER_MINUTE_CODE_FIGURES } from "../../lib/finance/rates";
+import { inboundLanguageDirective } from "../../lib/persona/languages";
+import { REALTIME_PROVIDER_MODEL } from "../../lib/realtime-provider";
+import { languageStatements } from "./fixtures/call-language-statements";
 
 const ROOT = new URL("../../", import.meta.url).pathname;
 const src = (p: string) => readFileSync(ROOT + p, "utf8");
@@ -189,6 +201,49 @@ const ok = (c: unknown, m: string) => {
     checks += 2;
   }
   console.log("ok: 5. the default voice on every engine: pace normal, speed 1, the default profile");
+}
+
+// ── 6. The ONE language rule, from what the call serves ─────────────────
+{
+  const rule = (engine: string, primary = "fr", spoken: string[] = [], lock = false, model: string | null = null, table = DEFAULT_ENGINE_LANGUAGES) =>
+    servedLanguageRule({ primary, spoken, engine, model, table, lock });
+  assert.deepEqual(rule("openai"), { supported: ["fr", "en", "he"], lock: false }, "OpenAI speaks hébreu");
+  for (const e of ["xai", "gemini", "openai_live"]) assert.deepEqual(rule(e).supported, ["fr", "en"], `${e}: no hébreu`);
+  assert.deepEqual(rule("openai", "he").supported, ["he", "fr", "en"], "the call's language first");
+  assert.deepEqual(rule("xai", "fr", ["he"]).supported, ["fr", "he"], "the persona's list wins over the engine's");
+  assert.equal(rule("gemini", "fr", [], true).lock, true, "the lock is carried");
+  assert.deepEqual(rule("openai", "fr", [], false, "mock-model", { ...DEFAULT_ENGINE_LANGUAGES, openai: { "*": ["fr", "en", "he"], "mock-model": ["fr"] } }).supported, ["fr"], "a per-model row is honoured");
+  assert.deepEqual(servedLanguageRule({ primary: "fr", spoken: [], engine: "xai", model: null, lock: false }).supported, ["fr", "en"], "no table (guard failed) → the defaults");
+  // The rendered blocks: openai names hébreu, xai does not; the lock variant under the lock.
+  ok(inboundLanguageDirective("fr", [], rule("openai")).includes("seulement vers : français, anglais, hébreu."), "openai: hébreu named");
+  ok(!inboundLanguageDirective("fr", [], rule("xai")).includes("hébreu"), "xai: hébreu never named (presence control above)");
+  assert.equal(inboundLanguageDirective("fr", [], rule("xai", "fr", [], true)), `LANGUE PAR DÉFAUT DU TENANT : français (code: fr).\n${languageRule({ call: "fr", supported: ["fr", "en"], lock: true, lang: "fr" })}`);
+  // Every call path hands its builder the SERVED rule.
+  const inbound = src("lib/agent/session-config/inbound.ts");
+  ok(/rule: servedLanguageRule\(\{[^}]*engine: servedEngine\.realtimeProvider,[^}]*table: engineLanguageTable,[^}]*lock: servedEngine\.voiceProfile\.languageLock,/.test(inbound), "inbound: the served engine (GPT-Live included), the guard's table, the served lock");
+  ok(/const servedEngine = onGptLive\(withCallLanguageHint\(engine, callLanguage\), liveDecision\);/.test(inbound) && /\.\.\.servedEngine,/.test(inbound), "inbound: the rule's engine IS the served payload's");
+  for (const p of ["lib/agent/session-config/campaign.ts", "lib/agent/session-config/outbound-test.ts"]) {
+    ok(/languageRule: servedLanguageRule\(\{[^}]*engine: voiceEngineOf\(voiceConfig\),[^}]*table: engineLanguageTable,/.test(src(p)), `${p}: the served rule`);
+  }
+  // Presence control for the source sensor: a rule built on the stored engine is not accepted.
+  assert.equal(/rule: servedLanguageRule\(\{[^}]*engine: servedEngine\.realtimeProvider,/.test("rule: servedLanguageRule({ engine: tenant.config.realtimeProvider, })"), false);
+  // The language-statement sensor (scripts/tests/fixtures/call-language-statements.ts) reads every rendering of the rule.
+  for (const lang of ["fr", "en", "he"]) for (const call of ["fr", "en", "he"]) for (const lock of [false, true]) {
+    assert.deepEqual([...new Set(languageStatements(languageRule({ call, supported: ["fr", "en", "he"], lock, lang })))], [call], `sensor: ${lang} block, ${call} call, lock ${lock}`);
+  }
+  checks += 6;
+  console.log("ok: 6. the language rule names the served engine's languages (GPT-Live included), the persona list first, the lock; every call path passes it");
+}
+
+// ── 7. Gemini 4 Live ────────────────────────────────────────────────────
+{
+  assert.equal(REALTIME_PROVIDER_MODEL.gemini, DEFAULT_GEMINI_LIVE_MODEL, "the served Gemini model = the module's default");
+  assert.equal(DEFAULT_GEMINI_LIVE_MODEL, "gemini-4-live");
+  const g = PER_MINUTE_CODE_FIGURES.gemini;
+  ok(g["gemini-4-live"] && g["gemini-3.8-live"], "a 4 Live row, the 3.8 row kept for older calls");
+  assert.equal(g["gemini-4-live"].usd, g["gemini-3.8-live"].usd, "« Token pricing stays the same »");
+  checks += 2;
+  console.log("ok: 7. Gemini 4 Live served and priced (= 3.8), the 3.8 row kept");
 }
 
 console.log(`ALL VOICE-V2-WEB-QUALITY TESTS PASSED (${checks} checks)`);
