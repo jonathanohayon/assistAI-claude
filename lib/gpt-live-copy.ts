@@ -7,11 +7,11 @@
 
 import { costKind, engineCostLabel, type AdminLocale } from "@/lib/admin-engine-cost";
 
-/** The line under the switch, always visible (VP 15/12; voice v2 block D, 16/12). */
+/** The line under the switch, always visible (VP 15/12). */
 export const GPT_LIVE_ADMIN_LINE: Record<"fr" | "en" | "he", string> = {
-  fr: "Expérimental : voix choisie d'après la langue de l'appel et la voix du compte, phrases parfois reformulées, pas d'hébreu.",
-  en: "Experimental: the voice follows the call's language and the account's voice, sentences may be rephrased, no Hebrew.",
-  he: "ניסיוני: הקול נבחר לפי שפת השיחה והקול של החשבון, משפטים עשויים להיות מנוסחים מחדש, ללא עברית.",
+  fr: "Expérimental : deux voix seulement sur ce moteur (une féminine, une masculine, choisie d'après la voix du compte), phrases reformulées, pas d'hébreu, débit de parole non réglable.",
+  en: "Experimental: only two voices on this engine (one female, one male, chosen from the account's voice), sentences rephrased, no Hebrew, speaking pace not adjustable.",
+  he: "ניסיוני: רק שני קולות במנוע הזה (אחד נשי ואחד גברי, נבחר לפי הקול של החשבון), המשפטים מנוסחים מחדש, ללא עברית, קצב הדיבור אינו ניתן לכוונון.",
 };
 
 /** The account's GPT-Live state as the admin screens read it (GET /api/admin/users/[id]/engine `gptLive`). `cost` = an EngineCost. */

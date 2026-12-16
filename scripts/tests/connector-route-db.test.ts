@@ -297,9 +297,8 @@ async function main() {
               if (fromAgent || !hintNamesOther) {
                 assert.deepEqual([...new Set(languageStatements(prompt))], [effective], `${label}: exactly one language, effectiveLanguage\n${prompt}`);
               }
-              // Voice v2: never a language sentence in the style line (the prompt's language block carries the ONE rule).
               const sentence = /Start the call in/.test((prof as { speakingStyle: string }).speakingStyle);
-              assert.equal(sentence, false, `${label}: no language sentence in the style line`);
+              assert.equal(sentence, fromAgent && !languageLock && !others, `${label}: the sentence only from the agent's language`);
               if (!fromAgent) assert.equal(p.instructions, rec.instructions, `${label}: the receptionist's instructions, byte for byte`);
               n++;
               }

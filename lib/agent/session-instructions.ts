@@ -8,7 +8,7 @@ import { renderCapabilitiesDirective } from "@/lib/capabilities";
 import { buildCampaignInstructions } from "@/lib/campaigns/prompt";
 import { knowledgeFromInbound } from "@/lib/knowledge/adapters";
 import { inboundInstructionsBlock, inboundKnowledgeBlock } from "@/lib/knowledge/render";
-import { effectiveSpokenLanguages, inboundLanguageDirective, withOutboundLanguages, type CallLanguageRule } from "@/lib/persona/languages";
+import { effectiveSpokenLanguages, inboundLanguageDirective, withOutboundLanguages } from "@/lib/persona/languages";
 import { withOutboundDisclosureDirective, type OutboundDisclosure } from "@/lib/persona/outbound-disclosure";
 import type { PersonaLanguage } from "@/lib/persona/contract";
 
@@ -42,11 +42,8 @@ export interface InboundInstructionsInput {
    * The call's ONE language and its spoken list, when the call path resolved
    * them (lib/agent/session-config/inbound.ts: a connector agent's language).
    * Absent = the account's (primaryLanguage ?? "fr", the persona's list).
-   * Voice v2: `rule` = the call's language rule (the SERVED engine's
-   * supported languages, the admin's lock); absent = the call's own language
-   * and spoken list, no lock (lib/persona/languages.ts CallLanguageRule).
    */
-  callLanguage?: { primary: string; spoken: readonly PersonaLanguage[]; rule?: CallLanguageRule };
+  callLanguage?: { primary: string; spoken: readonly PersonaLanguage[] };
 }
 
 /** The receptionist's instruction SECTIONS (block id → text), in the admin's order. */
@@ -79,8 +76,8 @@ export function inboundSessionSections(input: InboundInstructionsInput): Inbound
       config_blocks: inherits ? (d.configBlocksByPlan[k] ?? "") : "",
       persona: inboundInstructionsBlock(knowledge.agent),
       knowledge: inboundKnowledgeBlock(knowledge),
-      // The ONE language rule (voice v2): the header + block B.
-      language: inboundLanguageDirective(primary, spoken, input.callLanguage?.rule),
+      // Spoken languages (Persona P4): empty list = today's text.
+      language: inboundLanguageDirective(primary, spoken),
       admin_global: globalInstructions
         ? `RÈGLES TRANSVERSES ADDITIONNELLES (à appliquer EN COMPLÉMENT du persona, jamais à sa place) :\n\n${globalInstructions}`
         : "",
@@ -113,15 +110,13 @@ export interface OutboundInstructionsInput {
   /** The greeting before the disclosure (decides the disclosure directive). */
   baseGreeting: string;
   disclosure: OutboundDisclosure;
-  /** Voice v2: the call's language rule (the served engine's languages, the lock); absent = the call's own languages, no lock. */
-  languageRule?: CallLanguageRule;
 }
 
 /** An outbound agent's instructions, exactly as the campaign / test routes assembled them. */
 export function outboundSessionInstructions(input: OutboundInstructionsInput): string {
   const base = buildCampaignInstructions(input.campaign, input.contact, input.framings);
-  // The ONE language rule (voice v2), on every outbound call.
-  const withLanguages = withOutboundLanguages(base, input.primaryLanguage, input.spokenLanguages, input.languageRule);
+  // Spoken languages (Persona P4): empty list = today's text.
+  const withLanguages = withOutboundLanguages(base, input.primaryLanguage, input.spokenLanguages);
   // Outbound AI disclosure (Persona P5): off = today's text.
   return withOutboundDisclosureDirective(withLanguages, input.baseGreeting, input.disclosure);
 }

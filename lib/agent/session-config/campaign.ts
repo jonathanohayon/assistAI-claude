@@ -9,8 +9,6 @@ import { outboundKnowledgeParts } from "@/lib/knowledge/render";
 import { effectiveOutboundDisclosure, outboundGreetingWithDisclosure } from "@/lib/persona/outbound-disclosure";
 import { effectiveSpokenLanguages } from "@/lib/persona/languages";
 import { outboundSessionInstructions } from "@/lib/agent/session-instructions";
-import { servedLanguageRule } from "@/lib/agent/call-language-rule";
-import { voiceEngineOf } from "@/lib/voice/choice";
 import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -19,8 +17,7 @@ import { db } from "@/lib/db";
 import { campaignContacts, campaigns, outboundAgents } from "@/lib/db/schema";
 import { buildCampaignGreeting } from "@/lib/campaigns/prompt";
 import { getCampaignGoalFramings } from "@/lib/settings";
-import type { AgentPersonality } from "@/lib/voice-tuning";
-import { outboundEngineFields } from "@/lib/agent/session-config/outbound-engine-fields";
+import { personalityToRealtime, type AgentPersonality } from "@/lib/voice-tuning";
 import { outboundModel, servedOutboundVoice } from "@/lib/voice/serve";
 import { outboundCallFeatures, outboundToolFields } from "@/lib/tools/adapters";
 import { capabilityInputsFor } from "@/lib/tools/load";
@@ -121,6 +118,23 @@ export async function handleCampaignConfig(req: NextRequest, engineFx: EngineFx 
     language: persona.language || "fr",
     agentName: (persona.agentName || "Sarah").trim(),
   });
+  // The session instructions: ONE pure function (also used by the prompt
+  // preview) — campaign framing, spoken languages (P4), disclosure (P5).
+  const instructions = outboundSessionInstructions({
+    campaign: { goalPreset: goal.goalPreset, objective: goal.objective, persona },
+    contact: { contactName: contact.contactName, phoneNumber: contact.phoneNumber, vars: contact.vars },
+    framings,
+    primaryLanguage: persona.language || "fr",
+    spokenLanguages: effectiveSpokenLanguages(agent?.personaConfig),
+    baseGreeting,
+    disclosure,
+  });
+
+  // Réglages voix dérivés de l'agent (mêmes sliders que l'agent entrant).
+  const tuning = personalityToRealtime(
+    agent?.personality,
+    agent?.noiseReductionLevel,
+  );
 
   // Voice contract (V2), served as `voiceConfig` (`voice` is the legacy voice
   // id the live worker reads). The legacy fields stay until worker V2 is live.
@@ -143,7 +157,7 @@ export async function handleCampaignConfig(req: NextRequest, engineFx: EngineFx 
   // ENGINE × LANGUAGE guard (VP rule): the same guard as inbound, on the
   // agent's language; sales honours OpenAI only, so the fallback is an OpenAI
   // model or none (today's engine kept + one alert). Fail-open.
-  const { voice: voiceConfig, languages: engineLanguageTable } = await guardCallLanguageSafely({
+  const { voice: voiceConfig } = await guardCallLanguageSafely({
     path: "campaign",
     userId: campaign.userId,
     voice: decidedVoice,
@@ -156,38 +170,19 @@ export async function handleCampaignConfig(req: NextRequest, engineFx: EngineFx 
 
   const engine = toEngineSettings(voiceConfig, { defaultModel: outboundModel() });
 
-  // The session instructions: ONE pure function (also used by the prompt
-  // preview) — campaign framing, spoken languages (P4), disclosure (P5).
-  // Built AFTER the engine decision (voice v2: the language block will name
-  // the languages of the SERVED engine). Pure; its inputs are all read above
-  // and never written in between, so the text is unchanged.
-  const instructions = outboundSessionInstructions({
-    campaign: { goalPreset: goal.goalPreset, objective: goal.objective, persona },
-    contact: { contactName: contact.contactName, phoneNumber: contact.phoneNumber, vars: contact.vars },
-    framings,
-    primaryLanguage: persona.language || "fr",
-    spokenLanguages: effectiveSpokenLanguages(agent?.personaConfig),
-    baseGreeting,
-    disclosure,
-    // Voice v2: the rule names the SERVED engine's languages and the admin's lock.
-    languageRule: servedLanguageRule({
-      primary: persona.language || "fr",
-      spoken: effectiveSpokenLanguages(agent?.personaConfig),
-      engine: voiceEngineOf(voiceConfig),
-      model: engine.model,
-      table: engineLanguageTable,
-      lock: engine.voiceProfile.languageLock,
-    }),
-  });
-
   return NextResponse.json({
     voiceConfig,
     instructions,
     greetingInstructions,
     agentName: (persona.agentName || "Sarah").trim(),
     // Legacy engine fields, built through the contract (identical to before).
-    // Voice v2 (5a): no `temperature` / `reactivite` (dead, read by no worker); stored values kept.
-    ...outboundEngineFields(engine),
+    model: engine.model,
+    voice: engine.voice,
+    temperature: tuning.temperature,
+    speed: engine.speed,
+    reactivite: tuning.reactivite,
+    maxResponseTokens: 320,
+    noiseReductionLevel: engine.noiseReductionLevel,
     primaryLanguage: persona.language || "fr",
     greetingFallbackTemplate: "",
     // Tools (T1): no calendar / CRM / WhatsApp on an outbound call (until T4).

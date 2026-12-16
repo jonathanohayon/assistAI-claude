@@ -114,10 +114,8 @@ async function saves() {
   assert.ok(!text(sw(OFF, null, true)).includes(GPT_LIVE_COPY.notServedYet));
   // The default prop IS the constant.
   assert.match(unescape(renderToStaticMarkup(h(GptLiveSwitch, { userId: "u1", state: OFF }))), /disabled=""/, "the default follows GPT_LIVE_SERVED (false)");
-  // Voice v2 block D: the voice follows the call's language; the pace is now adjustable (no « non réglable »).
-  assert.equal(GPT_LIVE_ADMIN_LINE.fr, "Expérimental : voix choisie d'après la langue de l'appel et la voix du compte, phrases parfois reformulées, pas d'hébreu.");
-  for (const l of ["fr", "en", "he"] as const) assert.ok(!/non réglable|not adjustable|אינו ניתן לכוונון|deux voix|two voices/.test(GPT_LIVE_ADMIN_LINE[l]), `${l}: the old claims are gone`);
-  ok("not served yet: off disabled + « Pas encore actif … », on can go off; served: switchable; the VP line = block D");
+  assert.ok(GPT_LIVE_ADMIN_LINE.fr.endsWith("pas d'hébreu, débit de parole non réglable."), GPT_LIVE_ADMIN_LINE.fr);
+  ok("not served yet: off disabled + « Pas encore actif … », on can go off; served: switchable; the VP line ends « débit de parole non réglable »");
 }
 
 // ── 2. The reception block ───────────────────────────────────────────────

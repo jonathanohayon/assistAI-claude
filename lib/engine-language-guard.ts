@@ -13,7 +13,7 @@
 //                inbound, the env model on sales), then OpenAI's default
 //                model (the supplier's latest offered one, passed in by the
 //                server caller: lib/openai-latest-model.ts) if different;
-//   2. gemini  — the worker's env model (gemini-4-live);
+//   2. gemini  — the worker's env model (gemini-3.8-live);
 //   3. xai     — the worker's env model (grok-voice-3.0).
 // The first candidate that (a) is not the engine/model the call already
 // runs on, (b) the worker honours for this product (lib/engine-resolve.ts

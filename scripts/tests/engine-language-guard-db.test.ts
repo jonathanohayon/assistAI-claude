@@ -251,7 +251,7 @@ async function main() {
     let before = await rowOf(B);
     assert.deepEqual([before.lang, before.rp], ["he", null]);
     await refusedNothingWritten(B, await adm(B, { realtimeProvider: "xai" }), 409, { error: "engine_language_unsupported", language: "he", engine: "xai", model: "grok-voice-3.0" }, before, "admin: Grok for a he account");
-    await refusedNothingWritten(B, await adm(B, { voiceConfig: { engine: "gemini" } }), 409, { error: "engine_language_unsupported", language: "he", engine: "gemini", model: "gemini-4-live" }, before, "admin: Gemini via voiceConfig");
+    await refusedNothingWritten(B, await adm(B, { voiceConfig: { engine: "gemini" } }), 409, { error: "engine_language_unsupported", language: "he", engine: "gemini", model: "gemini-3.8-live" }, before, "admin: Gemini via voiceConfig");
     // A tenant can't pick an engine: silently ignored (today's rule), nothing refused.
     assert.equal((await dash(B, { realtimeProvider: "xai" })).status, 200, "tenant: the engine field ignored");
     assert.equal((await rowOf(B)).rp, null);

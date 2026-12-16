@@ -179,20 +179,19 @@ const CASES: Record<string, { r: Row; onLeaves: string[] }> = {
   "warm, in sync": { r: row({ voiceConfig: storedOf(base) }), onLeaves: [] },
   "dynamic, OpenAI": {
     r: row({ voiceConfig: storedOf(base, { style: "dynamic" }) }),
-    onLeaves: ["agentVoice.style", "voiceConfig.style", "voiceProfile.pace", "voiceProfile.speakingStyle"],
+    onLeaves: ["agentVoice.style", "speed", "voiceConfig.style", "voiceProfile.speakingStyle"],
   },
   "calm, OpenAI": {
     r: row({ voiceConfig: storedOf(base, { style: "calm" }) }),
-    onLeaves: ["agentVoice.style", "voiceConfig.style", "voiceProfile.pace", "voiceProfile.speakingStyle"],
+    onLeaves: ["agentVoice.style", "speed", "voiceConfig.style", "voiceProfile.speakingStyle"],
   },
-  "professional, OpenAI (no speed stop)": {
+  "professional, OpenAI (factor 1)": {
     r: row({ voiceConfig: storedOf(base, { style: "professional" }) }),
     onLeaves: ["agentVoice.style", "voiceConfig.style", "voiceProfile.speakingStyle"],
   },
-  // Voice v2: a style's speed is its pace STOP (calm = slow) on every engine, never a speed factor.
-  "calm, Grok fr (the stop, no factor)": {
+  "calm, Grok fr (no speed setting)": {
     r: row({ realtimeProvider: "xai", voiceConfig: storedOf(row({ realtimeProvider: "xai" }), { style: "calm" }) }),
-    onLeaves: ["agentVoice.style", "voiceConfig.style", "voiceProfile.pace", "voiceProfile.speakingStyle"],
+    onLeaves: ["agentVoice.style", "voiceConfig.style", "voiceProfile.speakingStyle"],
   },
   "drifted voice id (column marin, stored cedar)": {
     r: row({ voiceConfig: storedOf(base, { voiceId: "cedar" }) }),
@@ -270,12 +269,9 @@ const CASES: Record<string, { r: Row; onLeaves: string[] }> = {
   }
   // The values, not only the paths.
   const dyn = withEnv(ON, () => callVoiceOf(CASES["dynamic, OpenAI"].r));
-  // Voice v2: the base speed, and the preset's speed as its pace stop (dynamic = fast, calm = slow).
-  assert.equal(dyn.speed, 1);
-  assert.equal(dyn.voiceProfile.pace, "fast");
+  assert.equal(dyn.speed, 1.08);
   assert.match(dyn.voiceProfile.speakingStyle, /^Sound upbeat and energetic/);
-  const calmOn = withEnv(ON, () => callVoiceOf(CASES["calm, OpenAI"].r));
-  assert.deepEqual([calmOn.speed, calmOn.voiceProfile.pace], [1, "slow"]);
+  assert.equal(withEnv(ON, () => callVoiceOf(CASES["calm, OpenAI"].r)).speed, 0.92);
   assert.equal(withEnv(ON, () => callVoiceOf(CASES["drifted voice id (column marin, stored cedar)"].r)).voice, "cedar");
 
   // A throw in the stored branch → today's voice + ONE failure event (class only, never the message).

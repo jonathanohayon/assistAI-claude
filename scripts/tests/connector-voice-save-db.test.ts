@@ -236,7 +236,7 @@ async function main() {
   const payload = async (phone: string) => {
     const res = await buildInboundConfig(new URLSearchParams({ phone }), fx);
     assert.equal(res.status, 200);
-    return (await res.json()) as WorkerPayload & { clientAgent?: { url: string } | null; primaryLanguage: string; instructions: string; voiceProfile: { speakingStyle: string } };
+    return (await res.json()) as WorkerPayload & { clientAgent?: { url: string } | null; primaryLanguage: string; voiceProfile: { speakingStyle: string } };
   };
   const setOpen = async (engine: Engine, key: "warmth" | "emotion", open: boolean) => {
     await flipStyleOpened({ engine, key, open }, ADMIN);
@@ -413,8 +413,7 @@ async function main() {
   assert.equal(on.clientAgent?.url, HOOK, "on: the call reaches the agent");
   assert.equal(workerSpeaks(on).voice, "sage", "on: the saved voice");
   assert.equal(on.primaryLanguage, "he", "on: the saved language (effectiveLanguage; the account's is fr)");
-  // Voice v2: the language rule lives in the prompt's language block (French text, naming the call's language).
-  assert.match(on.instructions, /commence l'appel en hébreu\./, "on: the language rule starts the call in Hebrew");
+  assert.ok(/Start the call in Hebrew/.test(on.voiceProfile.speakingStyle), "on: the v2 language sentence");
   assert.equal((await getAs(A, K.del)).status, 404, "a deleted agent stays 404");
   console.log("ok: 7. off agent saved, its next call (on) speaks the saved voice and language; deleted stays 404");
 
@@ -863,7 +862,7 @@ async function main() {
     let call = await payload(phoneG);
     assert.deepEqual([workerSpeaks(call).engine, workerSpeaks(call).voice], ["openai", catalogueVoice(heVoice)!.name], "the call on OpenAI speaks it");
     assert.equal(call.primaryLanguage, "he");
-    assert.match(call.instructions, /commence l'appel en hébreu\./, "the language rule starts the call in Hebrew");
+    assert.ok(/Start the call in Hebrew/.test(call.voiceProfile.speakingStyle), "the Hebrew start sentence");
     // Back to fr with a Grok voice, in ONE save.
     await unlimit();
     const g1 = await lview(G, KG);
@@ -915,7 +914,7 @@ async function main() {
     const mic = async (uid: string, marker: unknown) => {
       const res = await buildInboundConfig(new URLSearchParams({ userId: uid, [VOICE_TEST_PARAM]: b64(marker) }), fx);
       assert.equal(res.status, 200);
-      return (await res.json()) as WorkerPayload & { primaryLanguage: string; instructions: string; voiceProfile: { speakingStyle: string }; voiceTestVoice?: { language?: { preferred?: string } } };
+      return (await res.json()) as WorkerPayload & { primaryLanguage: string; voiceProfile: { speakingStyle: string }; voiceTestVoice?: { language?: { preferred?: string } } };
     };
     // (b) A default Grok account (fr): draft « he » + the pre-selected OpenAI voice. The marker
     // is built here as the mic ROUTE builds it (lib/live-test/voice-test.ts: the slug already
@@ -932,7 +931,7 @@ async function main() {
     const mb = await mic(G2, { connectorId: KG2, profile: { language: { preferred: "he" }, voiceId: pre } });
     assert.deepEqual([workerSpeaks(mb).engine, workerSpeaks(mb).voice], ["openai", catalogueVoice(pre)!.name], "the mic session: OpenAI + the pre-selected voice");
     assert.equal(mb.primaryLanguage, "he");
-    assert.match(mb.instructions, /commence l'appel en hébreu\./, "the language rule starts the call in Hebrew");
+    assert.ok(/Start the call in Hebrew/.test(mb.voiceProfile.speakingStyle), "the Hebrew start sentence");
     assert.equal(await storedText(KG2), rowBefore, "a test writes nothing");
     // (c) The mirror: a Hebrew agent (auto, on a Grok account: served on OpenAI), draft « fr » + a Grok voice.
     const H3 = id(0xae);
@@ -951,8 +950,7 @@ async function main() {
     const mc = await mic(H3, { connectorId: KH3, profile: { language: { preferred: "fr" }, voiceId: grokPick } });
     assert.deepEqual([workerSpeaks(mc).engine, workerSpeaks(mc).voice], ["xai", catalogueVoice(grokPick)!.name], "the mic session: Grok + that voice");
     assert.equal(mc.primaryLanguage, "fr");
-    assert.match(mc.instructions, /commence l'appel en français\./, "the language rule starts the call in French");
-    assert.ok(!/hébreu/.test(/seulement vers : ([^.]+)\./.exec(mc.instructions)?.[1] ?? "hébreu"), "Grok: hébreu never offered as a switch target");
+    assert.ok(/Start the call in French/.test(mc.voiceProfile.speakingStyle), "the French start sentence");
     assert.equal(await storedText(KH3), rowBefore, "a test writes nothing");
     console.log("ok: 21. the mic before saving: Grok account + draft he + equivalentOf → OpenAI in Hebrew; Hebrew agent + draft fr + a Grok voice → Grok in French");
   }
