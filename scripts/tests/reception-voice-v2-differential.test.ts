@@ -27,6 +27,7 @@ import assert from "node:assert/strict";
 
 import {
   columnsDivergence,
+  pathsOnly,
   COLUMN_KEYS,
   json,
   loadReceptionV2,
@@ -67,6 +68,10 @@ const aRefusal = refused[0];
 const r = golden.cases[aRefusal].result;
 assert.equal(columnsDivergence(aRefusal, r, { ok: true, columns: g.columns }).length, 1, "a write where today refused → detected");
 assert.equal(columnsDivergence(aRefusal, r, { ...(r as object), body: { error: "other" } } as never).length, 1, "another refusal body → detected");
+// Paths-only: the golden's old bodies carry « path: message » text; the compare reduces them (presence control).
+const withText = refused.find((id) => JSON.stringify(golden.cases[id].result).includes('fields":["voice.') && JSON.stringify(golden.cases[id].result).includes(": "));
+assert.ok(withText, "the golden holds refusals with message text");
+assert.ok(!JSON.stringify(pathsOnly((golden.cases[withText!].result as { body: unknown }).body)).includes(": "), "pathsOnly drops the message text");
 console.log(`presence controls: ${ids.length} cases, ${written.length} written / ${refused.length} refused, ${distinct.size} distinct column sets`);
 
 // ── The gate (the new module) ───────────────────────────────────────────
