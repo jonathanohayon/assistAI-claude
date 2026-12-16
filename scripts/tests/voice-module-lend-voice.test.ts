@@ -38,7 +38,7 @@ import type { VoxVoiceChoice } from "../../components/vox/voices";
 import type { ConnectorMode } from "../../lib/connectors/types";
 import type { RealtimeProvider } from "../../lib/realtime-provider";
 import { tenantVoiceProfile, toBrowserView, type BrowserVoiceView } from "../../lib/voice/connector-voice-view";
-import { MOCK_BY_OPTION, MOCK_ENGINE_CHOICE, OPT_A } from "./fixtures/engine-choice-mock";
+import { MOCK_BY_OPTION, MOCK_ENGINE_CHOICE, OPT_A, OPT_B } from "./fixtures/engine-choice-mock";
 
 let passed = 0;
 async function test(name: string, fn: () => void | Promise<void>) {
@@ -219,6 +219,36 @@ async function main() {
     const html = renderToStaticMarkup(createElement(VoiceModule, { locale: "fr", onChange: () => {}, ...lead }));
     assert.match(html, /aria-checked="true" aria-label="Liat, Féminine" data-voice-id="liat"/, "the card of the stored voice is checked");
     assert.match(html, /aria-checked="false" aria-label="Noam, Masculine" data-voice-id="noam"/, "the voice picked before the flip is not");
+  });
+
+  await test("lend-voice after an UNSAVED lead engine change: the body is the STORED engine's (its engineTag, no engineOption, the language only)", async () => {
+    const st = engineState();
+    assert.equal(st.engine!.savedOption, "auto", "fixture: the stored option");
+    const storedTag = MOCK_BY_OPTION[OPT_A].byLanguage.en!.engineTag;
+    const unsavedTag = MOCK_BY_OPTION[OPT_B].byLanguage.en!.engineTag;
+    assert.notEqual(storedTag, unsavedTag, "fixture: the two engines' tags differ (else the test proves nothing)");
+    // Lead: the owner picks the other engine (unsaved), then flips the role to lend-voice.
+    let s = edit(st, { engineId: OPT_B }, { kind: "engine" });
+    assert.equal(s.engine!.option, OPT_B);
+    // Lend-voice shows the STORED engine's call languages (OPT_B speaks no he; the stored engine does).
+    const lendProps = voxModuleProps(s, CHOICE, SAMPLES, { admin: true, micTest: true, labels: LABELS }, "voice");
+    assert.deepEqual(lendProps.languages!.map((l) => l.id), ["fr", "en", "he"], "the stored engine's languages");
+    assert.equal(lendProps.engines, undefined, "no engine row");
+    // Lend-voice: the language to en, then the editor's save.
+    s = edit(s, { language: "en" }, { kind: "language" }, "voice");
+    assert.equal(s.draft.language, "en");
+    const edits: VoiceModuleEdit[] = [{ kind: "engine" }, { kind: "language" }];
+    // Presence control: in lead the same state would send the unsaved engine (its option and its tag).
+    const leadBody = voxSaveBody(s, s.draft, edits, "lead");
+    assert.ok(leadBody && "engineOption" in leadBody && leadBody.engineOption === OPT_B && leadBody.engineTag === unsavedTag, "lead: the unsaved engine travels");
+    const sent: Record<string, unknown>[] = [];
+    const io: VoiceStyleIO = { saveVoice: async (_id, b) => (sent.push(b as Record<string, unknown>), { status: 200, body: st.view }), fetchVoiceView: async () => assert.fail("no GET") };
+    const after = await saveVoxVoice(s, edits, { io, connectorId: "c-mock", role: "voice" });
+    assert.equal(sent.length, 1, "one PATCH");
+    assert.deepEqual(sent[0], { profile: { language: { preferred: "en" } }, engineTag: storedTag, ifMatch: st.view.ifMatch }, "the stored engine's tag, the language only");
+    assert.ok(!("engineOption" in sent[0]), "no engineOption");
+    // The answer: the engine state rebuilt on the stored option.
+    assert.equal(after!.engine!.option, "auto", "the unsaved engine choice is gone after the save");
   });
 
   await test("a role flip without a save: back to lead, the controls show again with the draft as it was", () => {

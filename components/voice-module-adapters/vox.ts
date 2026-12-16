@@ -183,12 +183,22 @@ export function voxPaceShown(state: VoiceStyleState): boolean {
 /** The role in which Tamara only lends her voice: nothing of the voice section is audible (the header's stopgap). */
 export const lendsVoice = (role: ConnectorMode | null | undefined): boolean => role === "voice";
 
+/**
+ * Lend-voice ignores an unsaved engine choice (the engine row is hidden and no engineOption is sent): the state over
+ * the STORED engine option, so the language row, a language edit and the save's engineTag are the stored engine's
+ * (an unsaved option's tag would be refused by the route as 409 engine_changed). No engine state → unchanged.
+ */
+export function lendState<S extends Omit<VoiceStyleState, "draft" | "status">>(state: S): S {
+  const e = state.engine;
+  return e && e.option !== e.savedOption ? { ...state, engine: { ...e, option: e.savedOption } } : state;
+}
+
 /** The controls the lend-voice role turns off (the call language, the mic test and the admin flag stay). */
 const LEND_VOICE_OFF = { voiceChoice: false, engineRow: false, presets: false, pace: false, moreSettings: false, developer: false } as const;
 
 export function voxCapabilities(state: VoiceStyleState, viewer: Pick<VoxViewer, "admin" | "micTest">, role: ConnectorMode = "lead"): VoiceModuleCapabilities {
-  const caps = voxLeadCapabilities(state, viewer);
-  return lendsVoice(role) ? { ...caps, ...LEND_VOICE_OFF, fineScales: [] } : caps;
+  if (!lendsVoice(role)) return voxLeadCapabilities(state, viewer);
+  return { ...voxLeadCapabilities(lendState(state), viewer), ...LEND_VOICE_OFF, fineScales: [] };
 }
 
 function voxLeadCapabilities(state: VoiceStyleState, viewer: Pick<VoxViewer, "admin" | "micTest">): VoiceModuleCapabilities {
@@ -234,7 +244,7 @@ export function voxDraft(state: VoiceStyleState): VoiceModuleDraft {
 
 /** The state → the module's data (the cards, the engine and language rows, the draft, the capabilities). */
 export function voxModuleProps(state: VoiceStyleState, voiceChoice: VoxVoiceChoice | null, samples: VoiceSampleUrls, viewer: VoxViewer, role: ConnectorMode = "lead"): VoxModuleProps {
-  const view = shownView(state);
+  const view = shownView(lendsVoice(role) ? lendState(state) : state);
   const { draft } = state;
   const capabilities = voxCapabilities(state, viewer, role);
   if (lendsVoice(role)) {
@@ -351,7 +361,7 @@ export function voxApply(state: VoiceStyleState, next: VoiceModuleDraft, edit: V
   if (lendsVoice(role)) {
     // Lend-voice: the language only, and the pick stays as it was (no equivalent pre-selected: no voice change).
     if (!voxAcceptsEdit(role, edit) || !next.language) return state;
-    const moved = changeLanguage(view, draft, next.language as NonNullable<VoiceStyleDraft["language"]>);
+    const moved = changeLanguage(shownView(lendState(state)), draft, next.language as NonNullable<VoiceStyleDraft["language"]>);
     return moved === draft ? state : withDraft({ ...moved, pick: draft.pick, pickAuto: draft.pickAuto, voiceNote: draft.voiceNote });
   }
   switch (edit.kind) {
@@ -399,7 +409,11 @@ function allowedKeys(edits: readonly VoiceModuleEdit[]) {
  */
 export function voxSaveBody(seed: Omit<VoiceStyleState, "draft" | "status">, draft: VoiceStyleDraft, edits: readonly VoiceModuleEdit[], role: ConnectorMode = "lead"): VoiceSaveBody | EngineSaveBody | null {
   if (!edits.length) return null;
-  const body = bodyFor({ ...seed, draft, status: null });
+  // Lend-voice: the body over the STORED engine option (its engineTag, no engineOption) and the saved voice (no
+  // voice key travels, so a pick cleared before the flip never blocks a language save).
+  const body = lendsVoice(role)
+    ? bodyFor({ ...lendState(seed), draft: { ...draft, pick: draft.savedPick, pickAuto: false }, status: null })
+    : bodyFor({ ...seed, draft, status: null });
   if (!body) return null;
   // Lend-voice: never a voice key (voiceId, style, engineOption), whatever was edited before the role changed.
   const ok = lendsVoice(role) ? { voice: false, language: edits.some((e) => e.kind === "language"), speed: false, scales: new Set<FineScaleKey>(), engine: false } : allowedKeys(edits);
