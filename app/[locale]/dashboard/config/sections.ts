@@ -59,18 +59,22 @@ export function sectionLiveTestBesideTiles(section: ConfigSection | undefined): 
 }
 
 /**
- * The page's live-test column, given the open tile: the voice tile mounts the voice module, which owns its own
- * mic test card (components/bricks/voice/ReceptionVoiceModule.tsx), so the column is not rendered while it is
- * open: exactly ONE test card on that tile. Every other tile (and no tile) keeps the column as before.
+ * The page's live-test column, given the open tile. The LAYOUT never depends on the tile: `shown` / `beside`
+ * are the section's rules, so the page grid (the tiles' width, every panel's heading) is the same with any tile
+ * open, from the first frame (suite 91: hiding the column on the voice tile re-flowed the grid, the voice
+ * heading landed ~590 px lower at 1280 and every open next to it moved). Only the PANEL inside the column
+ * follows the tile: the voice tile mounts the voice module, which owns its own mic test card
+ * (components/bricks/voice/ReceptionVoiceModule.tsx), so `panel` is false while it is open (exactly ONE test
+ * card on that tile); the column's cell stays (empty) beside the tiles, and below xl the empty column is hidden.
  */
 export function liveTestColumn(
   section: ConfigSection | undefined,
   activeTile: string | null,
-): { shown: boolean; beside: boolean } {
-  const voiceOpen = activeTile === "voice";
+): { shown: boolean; beside: boolean; panel: boolean } {
   return {
-    shown: sectionShowsLiveTest(section) && !voiceOpen,
-    beside: sectionLiveTestBesideTiles(section) && !voiceOpen,
+    shown: sectionShowsLiveTest(section),
+    beside: sectionLiveTestBesideTiles(section),
+    panel: activeTile !== "voice",
   };
 }
 
