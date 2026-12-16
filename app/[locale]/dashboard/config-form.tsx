@@ -85,6 +85,7 @@ import {
 import { personaFromInbound } from "@/lib/persona/adapters";
 import { GREETING_VARIABLES, type Persona } from "@/lib/persona/contract";
 import { hydrateVoice, voicePatch, type ServedVoiceChoice } from "@/components/bricks/voice/voice-ui";
+import { receptionVoiceDirty } from "@/components/voice-module-adapters/reception-test";
 import { withVoiceConfig } from "@/components/bricks/voice/legacy-fields";
 import type { ClientVoice } from "@/components/bricks/voice/voice-client";
 import { KnowledgeBrick } from "@/components/bricks/knowledge/KnowledgeBrick";
@@ -1081,7 +1082,7 @@ export function ConfigForm({
                     primaryLanguage={form.primaryLanguage}
                     choice={voiceChoice}
                     hasOwnVoiceAgents={hasOwnVoiceAgents}
-                    dirty={dirty}
+                    voiceDirty={receptionVoiceDirty(voiceBase, voice)}
                     savedValue={voiceBase}
                   />
                 )}

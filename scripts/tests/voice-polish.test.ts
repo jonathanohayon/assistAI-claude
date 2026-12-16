@@ -32,10 +32,12 @@ assert.match(outbound, /liveTestLink=\{draft\.id \? \{ targetId: "agent-live-tes
 assert.match(inbound, /<LiveTestPanelLK dirty=\{dirty\}/);
 // The voice tile's test card: the same « save first » line (ReceptionVoiceModule, rendered in
 // scripts/tests/voice-module-reception-mount.test.ts).
-assert.match(inbound, /<ReceptionVoiceModule[\s\S]*?\bdirty=\{dirty\}[\s\S]*?\/>/);
+// The voice tile: VOICE-only dirtiness (the save's voicePatch), never the form's general flag.
+assert.match(inbound, /<ReceptionVoiceModule[\s\S]*?\bvoiceDirty=\{receptionVoiceDirty\(voiceBase, voice\)\}[\s\S]*?\/>/);
+assert.doesNotMatch(inbound.slice(inbound.indexOf("<ReceptionVoiceModule"), inbound.indexOf("/>", inbound.indexOf("<ReceptionVoiceModule"))), /\bdirty=\{dirty\}/);
 // Q1 / #765: the line is the module's test card's own, fed as DATA: reception's voice tile tests the DRAFT when
 // dirty (the token body carries the profile), so testUsesDraft={true}, the same sentence as vox.
-assert.match(read("components/bricks/voice/ReceptionVoiceModule.tsx"), /<VoiceModule[\s\S]*?\bdirty=\{dirty\}[\s\S]*?\btestUsesDraft=\{true\}[\s\S]*?\/>/);
+assert.match(read("components/bricks/voice/ReceptionVoiceModule.tsx"), /<VoiceModule[\s\S]*?\bdirty=\{voiceDirty\}[\s\S]*?\btestUsesDraft=\{true\}[\s\S]*?\/>/);
 assert.match(outbound, /<LiveTestPanelLK dirty=\{dirty\}/);
 assert.doesNotMatch(outbound, /dirty=\{false\}/);
 assert.match(workspace, /setSavedKey\(\(n\) => n \+ 1\);\s*setDirty\(false\);/, "saved → clean");

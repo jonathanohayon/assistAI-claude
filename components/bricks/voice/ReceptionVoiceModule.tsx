@@ -44,10 +44,12 @@ export interface ReceptionVoiceModuleProps {
   choice?: ServedVoiceChoice | null;
   hasOwnVoiceAgents?: boolean;
   /**
-   * Unsaved changes (#765, « test what you see »): the test then plays the DRAFT voice (receptionTestProfile in the
-   * token body) and the card says so (the module's draft sentence, as vox); clean → today's token body.
+   * The VOICE has unsaved changes (#765, « test what you see »): receptionVoiceDirty(savedVoice, voice), the save's
+   * own voicePatch, never the form's general dirty flag (an hours edit is not a voice to test). Then the test plays
+   * the DRAFT voice (receptionTestProfile in the token body) and the card says so (the draft sentence, as vox);
+   * clean → today's token body and no line.
    */
-  dirty?: boolean;
+  voiceDirty?: boolean;
   /** Tests: the mic test's transport (default: the live-test room). */
   startTest?: (draft: VoiceModuleDraft) => Promise<VoiceTestSession>;
   /** Tests: the developer mode (default: the account's, useDeveloperMode). */
@@ -113,7 +115,7 @@ export function ReceptionVoiceModule({
   primaryLanguage,
   choice,
   hasOwnVoiceAgents = false,
-  dirty = false,
+  voiceDirty = false,
   startTest: givenStartTest,
   developerMode,
   savedValue,
@@ -162,8 +164,8 @@ export function ReceptionVoiceModule({
   }, [choice]);
 
   const startTest = useMemo(
-    () => givenStartTest ?? createReceptionStartTest({ asUserId: asUserId ?? undefined, dirty }),
-    [givenStartTest, asUserId, dirty],
+    () => givenStartTest ?? createReceptionStartTest({ asUserId: asUserId ?? undefined, dirty: voiceDirty }),
+    [givenStartTest, asUserId, voiceDirty],
   );
 
   const props = receptionModuleProps({
@@ -200,9 +202,10 @@ export function ReceptionVoiceModule({
           }
         }}
         startTest={startTest}
-        // #765: the reception voice tile tests the DRAFT when dirty (receptionTestProfile in the token body), so the
-        // card shows the same draft sentence as vox. The outbound editor keeps LiveTestPanelLK (no profile, ever).
-        dirty={dirty}
+        // #765: the reception voice tile tests the DRAFT voice when the VOICE is dirty (receptionTestProfile in the
+        // token body), so the card shows the same draft sentence as vox, and never the « save first » line (the
+        // draft is what is tested). The outbound editor keeps LiveTestPanelLK (no profile, ever).
+        dirty={voiceDirty}
         testUsesDraft={true}
       />
       <OwnVoiceAgentsNote show={showOwnVoiceAgentsNote({ isAdmin, asUserId, hasOwnVoiceAgents })} />

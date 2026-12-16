@@ -15,6 +15,8 @@
 // The room SDK stays out of the page's chunks: connect-test-room is loaded with a dynamic import at the click.
 
 import type { connectTestRoom as ConnectTestRoom, TestRoom, TestRoomEnd } from "../live-test/connect-test-room";
+import { voicePatch } from "../bricks/voice/voice-ui";
+import type { ClientVoice } from "../bricks/voice/voice-client";
 import { LiveTestError, type LiveTestErrorCode } from "../live-test/live-test-error";
 import { VoiceTestError, type VoiceTestReason } from "../voice-module/test-messages";
 import type { VoiceModuleDraft, VoiceTestSession, VoiceTestStartOptions } from "../voice-module/types";
@@ -65,6 +67,14 @@ export function receptionTestFailure(e: unknown): VoiceTestError {
  * (createReceptionStartTest); untouched → today's body, byte for byte. The pace notch IS the speed stop: reception's notch indexes VOICE_PACES, and tamara-voice's
  * PACE_TO_SPEED_STOP maps VOICE_PACES[i] → i (asserted by scripts/tests/voice-module-test-card.test.ts).
  */
+/**
+ * The reception VOICE is dirty: the save's own voicePatch(saved, current) is non-empty. A voice edited then put back
+ * to its saved value is clean again (voicePatch compares values). Other form fields (hours, persona…) never count.
+ */
+export function receptionVoiceDirty(saved: ClientVoice, current: ClientVoice): boolean {
+  return voicePatch(saved, current) !== null;
+}
+
 export type ReceptionTestProfile = { voiceId?: string; style?: { speed: 0 | 1 | 2 | 3 | 4 } };
 
 export function receptionTestProfile(draft: VoiceModuleDraft): ReceptionTestProfile {

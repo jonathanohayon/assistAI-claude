@@ -19,7 +19,8 @@ import { createReceptionStartTest, type ReceptionTestDeps } from "../../componen
 import { createVoxStartTest } from "../../components/voice-module-adapters/vox-test";
 import { createLiveMicTransport, type LiveMicDeps } from "../../components/vox/mic-transport";
 import { joinMicRoom, MIC_TRANSCRIPT_MAX_CHARS, parseMicTranscript, type MicRoomEnv, type MicRoomLike, type MicRoomSdk } from "../../components/vox/mic-room-core";
-import { receptionTestProfile } from "../../components/voice-module-adapters/reception-test";
+import { receptionTestProfile, receptionVoiceDirty } from "../../components/voice-module-adapters/reception-test";
+import { CLIENT_DEFAULT_VOICE, type ClientVoice } from "../../components/bricks/voice/voice-client";
 import { micProfileFor, stateForView, voxApply, voxDraft, type VoiceStyleState } from "../../components/voice-module-adapters/vox";
 import { tenantVoiceProfile, toBrowserView, type BrowserVoiceView } from "../../lib/voice/connector-voice-view";
 import { DEFAULT_VOICE_V2, PACE_TO_SPEED_STOP, parseVoiceV2 } from "tamara-voice";
@@ -854,7 +855,44 @@ test("reception flip: the card's line on reception, dirty = the vox draft senten
   const path = await import("node:path");
   const src = readFileSync(path.resolve(__dirname, "../../components/bricks/voice/ReceptionVoiceModule.tsx"), "utf8");
   assert.match(src, /testUsesDraft=\{true\}/, "the reception voice tile passes testUsesDraft");
-  assert.match(src, /createReceptionStartTest\(\{ asUserId: asUserId \?\? undefined, dirty \}\)/, "and its dirty to the adapter");
+  assert.match(src, /createReceptionStartTest\(\{ asUserId: asUserId \?\? undefined, dirty: voiceDirty \}\)/, "its VOICE dirtiness to the adapter");
+  assert.match(src, /\bdirty=\{voiceDirty\}/, "and to the card");
+});
+
+test("reception flip, VOICE-only dirty: a non-voice edit → no profile, no draft line; a voice edit → both; reverted → clean", async () => {
+  const saved: ClientVoice = { ...CLIENT_DEFAULT_VOICE, voiceId: "liat", style: "warm", pace: "normal" };
+  const line = (dirty: boolean) =>
+    renderToStaticMarkup(
+      createElement(TestCardView, {
+        locale: "fr",
+        testUsesDraft: true,
+        dirty,
+        model: { phase: "idle", lines: [], failure: null, remainingMs: null, start() {}, stop() {}, canMute: false, muted: false, toggleMute() {} } as never,
+      }),
+    );
+  // The tile's path (ReceptionVoiceModule): voiceDirty = receptionVoiceDirty(saved, current) → the adapter's dirty AND the card's dirty.
+  const scenario = async (current: ClientVoice) => {
+    const voiceDirty = receptionVoiceDirty(saved, current);
+    return { voiceDirty, body: await rxBody({ dirty: voiceDirty }), html: line(voiceDirty) };
+  };
+  // 1. Only a non-voice field changed (hours, persona…: not in the voice): the form is dirty, the voice is not.
+  const hoursOnly = await scenario({ ...saved });
+  assert.equal(hoursOnly.voiceDirty, false);
+  assert.equal(hoursOnly.body, await todayBody({}), "no profile: today's body");
+  assert.doesNotMatch(hoursOnly.html, /data-vm-test-honest/, "no draft line (and no « save first » line)");
+  // 2. A voice change: profile + the draft line.
+  const faster = await scenario({ ...saved, pace: "fast" });
+  assert.equal(faster.voiceDirty, true);
+  assert.deepEqual(JSON.parse(faster.body), { profile: { voiceId: "liat", style: { speed: 3 } } });
+  assert.match(faster.html, /data-vm-test-honest="draft"[^>]*>Vous testez vos réglages actuels, pas encore enregistrés\./);
+  assert.doesNotMatch(faster.html, /Sauvegardez pour tester/);
+  // 3. Changed, then put back to the saved value: clean again.
+  const reverted = await scenario({ ...{ ...saved, pace: "fast" }, pace: "normal" });
+  assert.equal(reverted.voiceDirty, false);
+  assert.equal(reverted.body, await todayBody({}));
+  assert.doesNotMatch(reverted.html, /data-vm-test-honest/);
+  // An advanced (developer) key counts too, as in the save's voicePatch.
+  assert.equal(receptionVoiceDirty(saved, { ...saved, advanced: { ...saved.advanced, speed: 1.1 } }), true);
 });
 
 (async () => {

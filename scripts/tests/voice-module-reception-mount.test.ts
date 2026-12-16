@@ -69,7 +69,7 @@ async function main() {
           onChange: () => {},
           isAdmin: over.isAdmin ?? false,
           developerMode: over.developerMode ?? false,
-          dirty: over.dirty ?? false,
+          voiceDirty: over.dirty ?? false,
           startTest: noTest,
         }),
       ),
