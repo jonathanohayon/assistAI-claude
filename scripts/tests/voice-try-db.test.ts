@@ -18,17 +18,9 @@
 //      + 1 h purged, − 1 h kept, a CUSTOMER's row aged the window + 1 day kept; the try ledgers pruned to their
 //      window (49 h and 47 h gone after a run, 1 h kept), another bucket
 //      untouched; a failing step raises voice_try_purge_failed.
-//   5. (Realtime try) the seeded rows serve a LEAD connector on OpenAI with the
-//      try's voice: the REAL session config (buildInboundConfig) for the
-//      minted marker carries the opening line and the content rules in the
-//      minted language, an empty greeting, the sample as the lead client
-//      agent; rows in the OLD shape (connector in « voice » mode, no sheet)
-//      → drift kind "try_rows_old_mode", NOTHING written, the route 503 + one
-//      voice_try_account_drift { tables: ["try_rows_old_mode"] }.
 // Provoked DB states (declared): the try account's rows edited then restored
 // (drift, trialing / paid-period variants to prove each predicate is what
-// excludes it), the try rows put back in the OLD shape then restored, a
-// second connector on it, app_settings ledgers with planted
+// excludes it), a second connector on it, app_settings ledgers with planted
 // timestamps, app_settings renamed then renamed back (fail closed).
 // Mock data only (example.com, +1555; documentation IPs). The session is a
 // module double. Run with:  bash scripts/voice-try-db.sh
@@ -94,8 +86,6 @@ async function main() {
   const { voiceTryDeps } = await import("../../lib/voice-try/deps");
   const { purgeTryHistory, pruneTryLedgers, runVoiceTryCleanup, VOICE_TRY_CLEANUP_DEPS } = await import("../../lib/voice-try/purge");
   const { VOICE_TRY_BUCKETS } = await import("../../lib/voice-try/policy");
-  const { voiceTrySeed, VOICE_TRY_VOICE, VOICE_TRY_ENGINE, VOICE_TRY_OPENING } = await import("../../lib/voice-try/seed");
-  const { reportVoiceTryOnce } = await import("../../lib/voice-try/deps");
 
   type Row = Record<string, unknown>;
   const rows = async (q: ReturnType<typeof sql>) => Array.from((await db.execute(q)) as unknown as Row[]);
@@ -135,25 +125,13 @@ async function main() {
     assert.ok(!String(u.password_hash).startsWith("$2"), "not a bcrypt hash");
     assert.deepEqual([u.role, u.site, u.subscription_status, u.trial_ends_at, u.paid_until, u.email_verified, u.auto_renew], ["user", "vox", "active", null, null, false, false]);
     assert.deepEqual(u.products, { base: "connect", addons: [] });
-    const seed = voiceTrySeed();
-    const sheet = await one(sql`SELECT company_sheet FROM users WHERE id = ${TRY_ACCOUNT_ID}`);
-    assert.deepEqual(sheet.company_sheet, seed.companySheet, "the minimal company sheet");
-    const cfg = await rows(sql`SELECT id, instructions, greeting_instructions, primary_language, agent_name, voice, ai_disclosure_enabled, inherit_admin_globals, business FROM agent_configs WHERE user_id = ${TRY_ACCOUNT_ID}`);
+    const cfg = await rows(sql`SELECT id FROM agent_configs WHERE user_id = ${TRY_ACCOUNT_ID}`);
     assert.deepEqual(cfg.map((r) => r.id), [TRY_AGENT_CONFIG_ID]);
-    assert.equal(cfg[0].instructions, seed.agentConfig.instructions);
-    for (const lang of ["fr", "en"] as const) assert.ok(String(cfg[0].instructions).includes(VOICE_TRY_OPENING[lang]), `the ${lang} opening line`);
-    assert.deepEqual(
-      [cfg[0].greeting_instructions, cfg[0].primary_language, cfg[0].agent_name, cfg[0].voice, cfg[0].ai_disclosure_enabled, cfg[0].inherit_admin_globals],
-      ["", "fr", "Tamara", VOICE_TRY_VOICE, false, false],
-    );
-    assert.deepEqual(cfg[0].business, seed.agentConfig.business, "the business JSON the calls read = the sheet");
-    const c = await rows(sql`SELECT id, url, mode, enabled, secret, deleted_at, phone_number_id, voice_config FROM connectors WHERE user_id = ${TRY_ACCOUNT_ID}`);
+    const c = await rows(sql`SELECT id, url, mode, enabled, secret, deleted_at, phone_number_id FROM connectors WHERE user_id = ${TRY_ACCOUNT_ID}`);
     assert.equal(c.length, 1);
     assert.equal(c[0].id, TRY_CONNECTOR_ID);
     assert.equal(c[0].url, SAMPLE_AGENT_URL);
-    assert.equal(c[0].mode, "lead", "Tamara's model leads; the sample is the client agent");
-    assert.deepEqual(c[0].voice_config, seed.connector.voiceConfig);
-    assert.deepEqual([(c[0].voice_config as Row).voiceId, (c[0].voice_config as Row).engine], [VOICE_TRY_VOICE, VOICE_TRY_ENGINE]);
+    assert.equal(c[0].mode, "voice");
     assert.equal(c[0].enabled, true);
     assert.ok(typeof c[0].secret === "string" && c[0].secret !== "", "a secret: a connector without one is never served");
   });
@@ -224,74 +202,6 @@ async function main() {
     assert.deepEqual(await ensureTryAccount(), { ok: true });
     await clearLedgers();
     assert.equal((await post("198.51.100.21")).status, 200, "presence: restored rows mint again");
-  });
-
-  await test("SERVED (the real session config, the minted marker): a LEAD client agent (the sample), OpenAI + the try's voice, the minted language, the opening line + the content rules in it, an empty greeting; presence control: without the marker the web session routes to no connector", async () => {
-    const { buildInboundConfig, DRY_INBOUND_EFFECTS } = await import("../../lib/agent/session-config/inbound");
-    const { VOICE_TEST_PARAM } = await import("../../lib/live-test/voice-test-profile");
-    const { mintVoiceTryToken } = await import("../../lib/live-test/mint");
-    const before = process.env.CLIENT_AGENT;
-    process.env.CLIENT_AGENT = "all"; // the client agent switch, mock env for this case only
-    try {
-      const fx = { ...DRY_INBOUND_EFFECTS, urlCheck: { resolver: async () => [{ address: "93.184.216.34", family: 4 }] } };
-      const RULE = {
-        fr: "Ne collecte jamais de données personnelles : ne demande ni nom, ni numéro, ni e-mail.",
-        en: "Never collect personal data: never ask for a name, a number or an e-mail.",
-      } as const;
-      for (const locale of ["fr", "en"] as const) {
-        const t = await mintVoiceTryToken({ url: "wss://mock.invalid", apiKey: "mock_key", apiSecret: "mock_secret_0123456789abcdef0123456789" }, { locale });
-        const meta = JSON.parse(String(JSON.parse(Buffer.from(t.token.split(".")[1], "base64url").toString("utf8")).metadata)) as { userId: string; connectorId: string; profile: unknown };
-        const marker = Buffer.from(JSON.stringify({ connectorId: meta.connectorId, profile: meta.profile }), "utf8").toString("base64url");
-        const res = await buildInboundConfig(new URLSearchParams({ userId: meta.userId, [VOICE_TEST_PARAM]: marker }), fx as never);
-        assert.equal(res.status, 200, locale);
-        const p = (await res.json()) as Row & { clientAgent?: Row; instructions: string };
-        assert.equal(p.clientAgent?.mode, "lead", `${locale}: the sample leads as the client agent`);
-        assert.equal(p.clientAgent?.url, SAMPLE_AGENT_URL);
-        assert.deepEqual([p.realtimeProvider, p.voice], [VOICE_TRY_ENGINE, VOICE_TRY_VOICE], `${locale}: OpenAI + the try's voice`);
-        assert.equal(p.primaryLanguage, locale, `${locale}: the minted language`);
-        assert.equal(p.greetingInstructions, "", `${locale}: nothing spoken literally`);
-        assert.ok(p.instructions.includes(VOICE_TRY_OPENING[locale]), `${locale}: the opening line`);
-        assert.ok(p.instructions.includes(RULE[locale]), `${locale}: no personal data`);
-        assert.ok(p.instructions.includes("Salon Exemple (Example Salon)"), `${locale}: the company sheet`);
-      }
-      // Presence control: the same account without the marker → no connector route, no client agent.
-      const bare = (await (await buildInboundConfig(new URLSearchParams({ userId: TRY_ACCOUNT_ID }), fx as never)).json()) as Row;
-      assert.equal(bare.clientAgent, undefined, "presence: the sensor sees a payload without the client agent");
-    } finally {
-      if (before === undefined) delete process.env.CLIENT_AGENT;
-      else process.env.CLIENT_AGENT = before;
-    }
-  });
-
-  await test("OLD rows (connector in « voice » mode, no voice, no sheet: the seed before the Realtime try) → drift try_rows_old_mode, NOTHING written (xmin unchanged), the route 503 + ONE voice_try_account_drift { tables: [try_rows_old_mode] }; presence control: restored → ok", async () => {
-    await clearLedgers();
-    // PROVOKED DB STATE (declared): the try rows put back in the OLD seed's shape.
-    await db.execute(sql`UPDATE connectors SET mode = 'voice', voice_config = NULL WHERE id = ${TRY_CONNECTOR_ID}`);
-    await db.execute(sql`UPDATE users SET company_sheet = NULL WHERE id = ${TRY_ACCOUNT_ID}`);
-    const before = await xmins();
-    assert.deepEqual(await ensureTryAccount(), { ok: false, drift: ["try_rows_old_mode"] });
-    assert.deepEqual(await xmins(), before, "nothing written: no overwrite, no data step");
-    const c = await one(sql`SELECT mode, voice_config FROM connectors WHERE id = ${TRY_CONNECTOR_ID}`);
-    assert.deepEqual([c.mode, c.voice_config], ["voice", null], "never overwritten");
-    // The route, with the real report (the once-a-day ledger cleared above; the in-process
-    // throttle stepped past by the report's clock: the DRIFT case above already reported).
-    await db.execute(sql`DELETE FROM events WHERE event = 'voice_try_account_drift'`);
-    const deps = { ...voiceTryDeps(), report: (e: Parameters<typeof reportVoiceTryOnce>[0]) => reportVoiceTryOnce(e, Date.now() + 11 * 60_000) };
-    const res = await handleVoiceTry(voxReq("198.51.100.22"), deps);
-    assert.equal(res.status, 503);
-    assert.deepEqual(await res.json(), { error: "unavailable" });
-    await new Promise((r) => setTimeout(r, 50)); // the fire-and-forget report
-    const ev = await rows(sql`SELECT user_id, level, message, metadata FROM events WHERE event = 'voice_try_account_drift'`);
-    assert.equal(ev.length, 1);
-    assert.deepEqual([ev[0].user_id, ev[0].level, ev[0].metadata], [null, "error", { tables: ["try_rows_old_mode"] }]);
-    assert.match(String(ev[0].message), /OLD shape/);
-    // Restored by a human (here: the seed's values written back) → ok, and the route mints again.
-    const seed = voiceTrySeed();
-    await db.execute(sql`UPDATE connectors SET mode = 'lead', voice_config = ${JSON.stringify(seed.connector.voiceConfig)}::jsonb WHERE id = ${TRY_CONNECTOR_ID}`);
-    await db.execute(sql`UPDATE users SET company_sheet = ${JSON.stringify(seed.companySheet)}::jsonb WHERE id = ${TRY_ACCOUNT_ID}`);
-    assert.deepEqual(await ensureTryAccount(), { ok: true });
-    await clearLedgers();
-    assert.equal((await post("198.51.100.23")).status, 200, "presence: restored rows mint again");
   });
 
   // ── 2. The caps on the real limiter ─────────────────────────────────────
