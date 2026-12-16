@@ -112,7 +112,7 @@ import path from "node:path";
 import type { BrowserContext, Locator, Page } from "playwright-core";
 
 import { FailureList } from "./failure-list";
-import { FitReport } from "./width-fit";
+import { FIT_HEADROOM, FitReport, fitCheck, fitLine } from "./width-fit";
 import { LANDING_CEILING_MS, OLD_ENDING_LATE_MS, OLD_ENDING_STEP_PX, SMOOTH_MS, settleVerdict } from "./settle-verdict";
 import { isRtlDesktop, movedSkipLine, runsDefault, tileOpenComboRuns, tileOpenPresenceRuns, tileOpenWritePresenceAt } from "../../lib/browser-passes.mjs";
 
@@ -157,7 +157,16 @@ type OpenRead = {
   titleBottom: number;
   vh: number;
   yBefore: number;
+  /** Cold loads only: what moved the page before the first read (printed with a failure). */
+  cold?: ColdTrace;
 };
+/**
+ * A cold load's scroll history: the previous document's scrollY when it was left (what a browser restores on a
+ * same-URL navigation, which Chromium treats as a reload), this load's navigation type and scroll restoration mode,
+ * the page's own scroll writes, and every scroll EVENT (a scroll no page code wrote, e.g. the browser's restoration
+ * or a focus() scrolling into view, shows here and not in `writes`).
+ */
+type ColdTrace = { prevY: number | null; prevUrl: string; nav: string; restoration: string; writes: string[]; scrolls: string[] };
 
 /**
  * Installed in every document: a click on a tile (capture phase, so its reads
@@ -239,6 +248,10 @@ const INSTRUMENT = `(() => {
   };
   // The reveal listeners (types still attached) registered since t.
   globalThis.__listenersSince = (t) => [...byFn.values()].filter((e) => e.full && e.at >= t).reduce((n, e) => n + e.types.size, 0);
+  // Every scroll EVENT for the document's first 3 s (cold-load diagnostics: a scroll with no write above is the
+  // browser's own, e.g. scroll restoration, or a focus() bringing an element into view). Passive, not an intent type.
+  const scrolls = (globalThis.__scrolls = []);
+  add.call(window, "scroll", () => { if (now() < 3000 && scrolls.length < 60) scrolls.push({ t: Math.round(now()), y: Math.round(scrollY), focus: document.activeElement && document.activeElement !== document.body ? name(document.activeElement) : "" }); }, { passive: true });
   globalThis.__wheelSeen = 0;
   add.call(window, "wheel", () => { globalThis.__wheelSeen++; }, { capture: true, passive: true });
   const shifts = (globalThis.__shifts = []);
@@ -689,10 +702,12 @@ void runSuite(async () => {
                 .map((x) => (typeof x.top === "number" && typeof x.y === "number" ? Math.round(x.top - x.y) : 0)),
               shifts: (globalThis as unknown as { __shifts: { t: number; value: number; y: number; sources: string[] }[] }).__shifts ?? [],
             }));
-            coldLog.push(`  ${l} ${w} ${id} #${k + 1}: final ${fmt(lastTop(r) - r.header)} px, title ${titleVisible(r) ? "visible" : "NOT visible"}; extra writes after the reveal ${log.corrections.length}${log.corrections.length ? ` (${log.corrections.join(", ")} px)` : ""}; writes ${log.writes.length} [${log.writes.join(" ")}]; shifts ${log.shifts.length}${log.shifts.length ? ": " + log.shifts.map((x) => `${x.t}ms v${x.value} y${x.y} {${x.sources.join("; ")}}`).join(" | ") : ""}`);
+            coldLog.push(`  ${l} ${w} ${id} #${k + 1}: final ${fmt(lastTop(r) - r.header)} px, title ${titleVisible(r) ? "visible" : "NOT visible"}; nav ${r.cold?.nav} (left ${r.cold?.prevUrl} at y${r.cold?.prevY}); scroll events [${r.cold?.scrolls.join(" ") ?? ""}]; extra writes after the reveal ${log.corrections.length}${log.corrections.length ? ` (${log.corrections.join(", ")} px)` : ""}; writes ${log.writes.length} [${log.writes.join(" ")}]; shifts ${log.shifts.length}${log.shifts.length ? ": " + log.shifts.map((x) => `${x.t}ms v${x.value} y${x.y} {${x.sources.join("; ")}}`).join(" | ") : ""}`);
           });
           // The Linux-font width check on this same load (390 only, the first cold load of each tile; no extra navigation).
           if (w === 390 && k === 0) await step(page, `${l} ${w} · width fit ?tile=${id}`, async () => void (await fitReport.page(page, `${l} 390 ?tile=${id}`)));
+          // The voice module at 1280 in the voice tile, on this same load (no extra navigation).
+          if (w === 1280 && id === "voice" && k === 0) await moduleFitStep(page, l);
           // Section 4 on this same load (no extra navigation).
           if (id === "persona" && k === 0 && GRID_HOLD_READS.has(`${l} ${w} ?tile=persona`)) await gridHoldStep(page, l, w, "?tile=persona");
         }
@@ -821,6 +836,7 @@ void runSuite(async () => {
  * and scrollY have not moved for 10 frames (timeout 8 s, naming it).
  */
 async function coldLoad(page: Page, l: Locale, id: string): Promise<OpenRead> {
+  const prev = await page.evaluate(() => ({ y: Math.round(scrollY), url: location.pathname + location.search })).catch(() => ({ y: null, url: "" }));
   await page.goto(`${BASE()}/${l}/dashboard/my-agent?tile=${id}`);
   await until(`the ${id} panel's heading`, page.locator(`[data-tile-panel="${id}"] [data-tile-heading]`).waitFor());
   await networkQuiet(page, `cold ?tile=${id}: its loads`, 300);
@@ -836,8 +852,108 @@ async function coldLoad(page: Page, l: Locale, id: string): Promise<OpenRead> {
     }
     throw new Error(`the ${want} heading never settled in 8 s: ${out.slice(-5).map((f) => `${f.t}:${f.top}/${f.y}`).join(" ")}`);
   }, id);
+  const trace = await page.evaluate(() => {
+    const g = globalThis as unknown as { __writes?: Write[]; __scrolls?: { t: number; y: number; focus: string }[] };
+    const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+    return {
+      nav: nav?.type ?? "?",
+      restoration: history.scrollRestoration,
+      writes: (g.__writes ?? []).map((x) => `${Math.round(x.t)}:${x.kind}${typeof x.top === "number" ? `→${Math.round(x.top)}` : ""}@${x.y ?? "?"}`),
+      scrolls: (g.__scrolls ?? []).map((x) => `${x.t}:y${x.y}${x.focus ? ` focus ${x.focus}` : ""}`),
+    };
+  });
   // The settled reads only: a cold load is judged once it has settled.
-  return { frames: frames.slice(-10), want: id, yBefore: frames[0]?.y ?? 0, ...(await geometry(page, id)) };
+  return { frames: frames.slice(-10), want: id, yBefore: frames[0]?.y ?? 0, ...(await geometry(page, id)), cold: { prevY: prev.y, prevUrl: prev.url, ...trace } };
+}
+
+/** The voice module inside reception's voice tile. */
+const VOICE_MODULE = '[data-tile-panel="voice"] [data-voice-module]';
+/** fitCheck's targets in it: the voice cards, « Rythme de parole » and the slider's three stop labels. */
+const MODULE_FIT_TARGETS = '[role="radio"][data-voice-id], [data-vm-pace] > div:first-child > span:first-child, [data-vm-pace] > div:last-child > span';
+/** The presence plant: every voice card squeezed to 40 px (what the 16/12 1280 captures showed). */
+const NARROW_CARD_PLANT = "[data-voice-module] .vm-card{max-width:40px !important}";
+
+/**
+ * The voice module's geometry in the voice tile (pure reads, no write): each visible voice card >= 120 px wide and
+ * its name not cut (… = scrollWidth > clientWidth); « Rythme de parole » on ONE line; each of the slider's three stop
+ * labels on ONE line and their text boxes pairwise disjoint. `problems` empty = fits.
+ */
+async function moduleGeometry(page: Page): Promise<{ problems: string[]; line: string }> {
+  return page.evaluate((rootSel) => {
+    const root = document.querySelector(rootSel);
+    if (!root) return { problems: ["sensor: no voice module in the voice panel"], line: "" };
+    const problems: string[] = [];
+    const range = (el: Element) => {
+      const r = document.createRange();
+      r.selectNodeContents(el);
+      return r;
+    };
+    const lineCount = (el: Element) => new Set(Array.from(range(el).getClientRects()).filter((b) => b.width > 0).map((b) => Math.round(b.top))).size;
+    const text = (el: Element | null) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
+    const cards = [...root.querySelectorAll<HTMLElement>("[data-voice-card]")].filter((c) => c.getBoundingClientRect().height > 0);
+    if (cards.length === 0) problems.push("sensor: no voice card measured");
+    const widths = cards.map((c) => Math.round(c.getBoundingClientRect().width * 10) / 10);
+    cards.forEach((c, i) => {
+      if (widths[i] < 120) problems.push(`card « ${c.dataset.voiceCard} » ${widths[i]} px wide (< 120)`);
+      const name = c.querySelector<HTMLElement>('[role="radio"] > span > span:first-child');
+      if (!name) problems.push(`sensor: card « ${c.dataset.voiceCard} » has no name line`);
+      else if (name.scrollWidth > name.clientWidth + 0.5) problems.push(`card « ${c.dataset.voiceCard} »: its name « ${text(name)} » is cut (${name.scrollWidth} > ${name.clientWidth} px)`);
+    });
+    const pace = root.querySelector("[data-vm-pace]");
+    if (!pace) problems.push("sensor: no « Rythme de parole » slider");
+    else {
+      const label = pace.querySelector(":scope > div:first-child > span:first-child");
+      const n = label ? lineCount(label) : 0;
+      if (n !== 1) problems.push(`« ${text(label)} » on ${n} lines (want 1)`);
+      const stops = [...pace.querySelectorAll(":scope > div:last-child > span")];
+      if (stops.length !== 3) problems.push(`sensor: ${stops.length} stop labels (want 3)`);
+      for (const st of stops) {
+        const k = lineCount(st);
+        if (k !== 1) problems.push(`stop label « ${text(st)} » on ${k} lines (want 1)`);
+      }
+      const boxes = stops.map((st) => range(st).getBoundingClientRect());
+      for (let i = 0; i < boxes.length; i++)
+        for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i];
+          const b = boxes[j];
+          if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) problems.push(`stop labels « ${text(stops[i])} » and « ${text(stops[j])} » overlap`);
+        }
+    }
+    return { problems, line: `${cards.length} cards ${widths.length ? `${Math.min(...widths)}–${Math.max(...widths)}` : "–"} px wide` };
+  }, VOICE_MODULE);
+}
+
+/**
+ * 1280 (fr; he in the rtl-desktop pass), on the ?tile=voice cold load: the voice module FITS reception's voice tile
+ * (16/12 captures: two columns inside the ~528 px panel, cards ~40 px, « Rythme de parole » wrapping per word, the
+ * slider's stop labels overlapping). fitCheck (no wrap, no clip) on the cards, the pace label and its stop labels,
+ * plus moduleGeometry. PRESENCE first (fail-fast): a planted 40 px card must read RED.
+ */
+async function moduleFitStep(page: Page, l: Locale): Promise<void> {
+  await until(`${l} 1280: the voice cards`, page.locator(`${VOICE_MODULE} [data-voice-card]`).first().waitFor());
+  await named(page, `${l} 1280 · PRESENCE: a voice card squeezed to 40 px`, async () => {
+    await page.evaluate((css) => {
+      const st = document.createElement("style");
+      st.id = "vm-fit-plant";
+      st.textContent = css;
+      document.head.append(st);
+    }, NARROW_CARD_PLANT);
+    try {
+      const planted = await moduleGeometry(page);
+      assert.ok(planted.problems.some((x) => /px wide \(< 120\)/.test(x)), `PRESENCE: a 40 px card must read RED; read: ${planted.problems.join("; ") || "no problem"} (${planted.line})`);
+      ok(`${l} 1280: presence: a planted 40 px voice card reads RED (${planted.problems.filter((x) => /< 120/.test(x)).length} card(s) < 120 px)`);
+    } finally {
+      await page.evaluate(() => document.getElementById("vm-fit-plant")?.remove());
+    }
+  });
+  await step(page, `${l} 1280 · the voice module fits the voice tile`, async () => {
+    const fit = await fitCheck(page, VOICE_MODULE, FIT_HEADROOM, MODULE_FIT_TARGETS);
+    assert.ok(fit.rows.length >= 4, `sensor: fitCheck measured ${fit.rows.length} card(s) / label(s) in the voice module`);
+    const g = await moduleGeometry(page);
+    const bad = [...fit.rows.filter((r) => !r.ok).map((r) => fitLine(`${l} 1280 voice module`, r)), ...g.problems];
+    assert.deepEqual(bad, [], `the voice module does not fit the voice tile at 1280 (${g.line}):\n${bad.join("\n")}`);
+    ok(`${l} 1280: the voice module fits the voice tile: ${g.line}, ${fit.rows.length} labels with ${FIT_HEADROOM} px to spare, « Rythme de parole » and its 3 stop labels on one line each, disjoint`);
+  });
 }
 
 /**
@@ -1015,34 +1131,43 @@ async function adminVoiceEngineSelectOpen(page: Page, L: ReturnType<typeof local
   return select.locator("../..");
 }
 
+/** The voice module's described admin fields (components/voice-module/dev-fields/DescribedFields.tsx): the price rows
+ *  are ONE note per engine, `data-vm-admin-note="price.<engine id>"`; the line under them is the « prices-note » note. */
+const PRICE_ROW = '[data-vm-admin-note^="price."]';
+/** The ONE GPT-Live line (#671): a note `gpt-live.pointer` | `gpt-live.notice` | `gpt-live.leaving`, aria-live polite. */
+const GPT_LIVE_LINE = '[data-vm-admin-note^="gpt-live."]';
+/** The described block holding the price rows (the samples' tail is a second, separate described block). */
+const PRICE_BLOCK = `[data-vm-admin-described]:has(${PRICE_ROW})`;
+
 /**
- * #684: the rows of the reception select's compact price list that overflow
- * their row (scrollWidth > clientWidth), and whether the list overflows its
- * container. `plant` adds one row with an unbreakable over-wide price first
- * (the presence control), removed after the measure. null = no list (the
- * response carries no `cost` key).
+ * #684: the price rows (one note per engine, under the « Moteur vocal » select) that overflow their row
+ * (scrollWidth > clientWidth), and whether the block overflows its container. `plant` adds one row with an
+ * unbreakable over-wide price first (the presence control), removed after the measure. null = no price row
+ * (the response carries no `cost` key).
  */
 async function priceListOverflow(page: Page, plant: boolean): Promise<string[] | null> {
-  return page.evaluate((plantRow) => {
-    const list = document.querySelector<HTMLElement>("[data-engine-price-list]");
-    if (!list) return null;
-    let planted: HTMLElement | null = null;
-    if (plantRow) {
-      planted = list.querySelector<HTMLElement>("li")!.cloneNode(true) as HTMLElement;
-      planted.setAttribute("data-engine-price", "planted");
-      const price = planted.querySelectorAll("span")[1] as HTMLElement;
-      price.style.whiteSpace = "nowrap";
-      price.textContent = "dès ≈ 0,0000000000000000000000000000000000000000000000000000000000000001 $US / min";
-      list.appendChild(planted);
-    }
-    const out: string[] = [];
-    for (const li of list.querySelectorAll<HTMLElement>("li")) {
-      if (li.scrollWidth > li.clientWidth) out.push(`${li.dataset.enginePrice}: ${li.scrollWidth} > ${li.clientWidth}`);
-    }
-    if (list.scrollWidth > list.clientWidth) out.push(`list: ${list.scrollWidth} > ${list.clientWidth}`);
-    planted?.remove();
-    return out;
-  }, plant);
+  return page.evaluate(
+    ([plantRow, rowSel, blockSel]) => {
+      const list = document.querySelector<HTMLElement>(blockSel);
+      if (!list) return null;
+      let planted: HTMLElement | null = null;
+      if (plantRow) {
+        planted = list.querySelector<HTMLElement>(rowSel)!.cloneNode(true) as HTMLElement;
+        planted.setAttribute("data-vm-admin-note", "price.planted");
+        planted.style.whiteSpace = "nowrap";
+        planted.textContent = "OpenAI dès ≈ 0,0000000000000000000000000000000000000000000000000000000000000001 $US / min";
+        list.appendChild(planted);
+      }
+      const out: string[] = [];
+      for (const li of list.querySelectorAll<HTMLElement>(rowSel)) {
+        if (li.scrollWidth > li.clientWidth) out.push(`${li.getAttribute("data-vm-admin-note")}: ${li.scrollWidth} > ${li.clientWidth}`);
+      }
+      if (list.scrollWidth > list.clientWidth) out.push(`list: ${list.scrollWidth} > ${list.clientWidth}`);
+      planted?.remove();
+      return out;
+    },
+    [plant, PRICE_ROW, PRICE_BLOCK] as const,
+  );
 }
 
 /**
@@ -1062,7 +1187,8 @@ async function gptLiveCaptures(page: Page, L: ReturnType<typeof locale>, tenantI
     v === null ? psql("update agent_configs set realtime_provider = null where user_id = :'u';", { u: tenantId }) : psql("update agent_configs set realtime_provider = :'v' where user_id = :'u';", { u: tenantId, v });
   const setLang = (v: string | null) =>
     v === null ? psql("update agent_configs set primary_language = null where user_id = :'u';", { u: tenantId }) : psql("update agent_configs set primary_language = :'v' where user_id = :'u';", { u: tenantId, v });
-  const underSelect = () => page.locator("[data-gpt-live-under-select]:visible").first();
+  // The module's described note (DescribedFields NoteLine): ONE GPT-Live line, its id names its state.
+  const underSelect = () => page.locator(`${GPT_LIVE_LINE}:visible`).first();
   const voiceBlock = async () => {
     await page.goto(`${BASE()}/admin/users/${tenantId}/my-agent?tile=voice`);
     await page.locator('[data-tile-panel="voice"]').waitFor();
@@ -1083,6 +1209,8 @@ async function gptLiveCaptures(page: Page, L: ReturnType<typeof locale>, tenantI
     await step(page, `#671 ${w}: GPT-Live off → the pointer under the select`, async () => {
       const t = (await underSelect().innerText()).replace(/\s+/g, " ");
       assert.match(t, /s'active sur la page du compte/, t);
+      assert.equal(await underSelect().getAttribute("data-vm-admin-note"), "gpt-live.pointer", "the pointer state");
+      assert.equal(await underSelect().getAttribute("aria-live"), "polite", "the line is announced (aria-live polite)");
       assert.equal(await underSelect().locator(`a[href="/admin/users/${tenantId}#gpt-live"]`).count(), 1, "a real link to the switch");
       ok(`#671 ${w}: off → « ${t} »`);
     });
@@ -1091,14 +1219,17 @@ async function gptLiveCaptures(page: Page, L: ReturnType<typeof locale>, tenantI
     await voiceCloseUp(page, `vp${w}-fr-admin-gpt-live-notice`, voiceBlock);
     await step(page, `#671 ${w}: GPT-Live on → the notice; select changed → the leaving line`, async () => {
       assert.match((await underSelect().innerText()).replace(/\s+/g, " "), /utilisent GPT-Live/);
+      assert.equal(await underSelect().getAttribute("data-vm-admin-note"), "gpt-live.notice", "the notice state");
+      assert.equal(await underSelect().getAttribute("aria-live"), "polite", "the notice is announced (aria-live polite)");
       const select = page.locator("select").filter({ has: page.locator('option[value="openai-default"]') }).first();
       await select.selectOption("gemini");
-      await page.locator("[data-gpt-live-leaving]:visible").first().waitFor({ timeout: 5_000 });
+      await page.locator('[data-vm-admin-note="gpt-live.leaving"]:visible').first().waitFor({ timeout: 5_000 });
       const t = (await underSelect().innerText()).replace(/\s+/g, " ");
       assert.match(t, /quitte GPT-Live/, t);
+      assert.equal(await underSelect().getAttribute("aria-live"), "polite", "the leaving line is announced (aria-live polite)");
       ok(`#671 ${w}: on → the notice; select changed → « ${t} »`);
     });
-    await voiceCloseUp(page, `vp${w}-fr-admin-gpt-live-leaving`, async () => page.locator("[data-gpt-live-under-select]:visible").first().locator("../.."));
+    await voiceCloseUp(page, `vp${w}-fr-admin-gpt-live-leaving`, async () => underSelect().locator("xpath=ancestor::*[@data-vm-admin-described][1]"));
     // The account page: ON, in view through the hash.
     await voiceCloseUp(page, `vp${w}-fr-admin-gpt-live-switch-on`, accountPage);
     await step(page, `#671 ${w}: the #gpt-live link opens the panel and shows the switch on`, async () => {
@@ -1214,19 +1345,20 @@ async function receptionVoiceCaptures(): Promise<void> {
         if (l === "fr") {
           await voiceCloseUp(admin.page, `vp${w}-fr-admin-engine-prices-voice-select`, async () => {
             const block = await adminVoiceEngineSelectOpen(admin.page, L);
-            await admin.page.locator("[data-engine-price-list]").first().waitFor({ timeout: 15_000 }).catch(() => console.log(`#684 ${w}: no compact list (the response carries no cost key)`));
+            // The prices load after the admin chunk mounted: wait for a price row (an element), not a delay.
+            await admin.page.locator(PRICE_ROW).first().waitFor({ timeout: 15_000 }).catch(() => console.log(`#684 ${w}: no price row (the response carries no cost key)`));
             return block;
           });
           if (w === 390) {
             await step(admin.page, "#684 the compact price list fits at 390", async () => {
               const planted = await priceListOverflow(admin.page, true);
-              if (planted === null) return console.log("#684 390: no compact list (no cost key): not measured");
+              if (planted === null) return console.log("#684 390: no price row (no cost key): not measured");
               assert.ok(planted.some((x) => x.startsWith("planted")), `presence control: the planted over-wide row is not seen (${planted.join("; ")})`);
               const real = await priceListOverflow(admin.page, false);
               assert.deepEqual(real, [], "a compact list row overflows at 390");
               // #671: the GPT-Live row (the longest label) must be IN the list, so it was measured above.
               const live = await admin.page.evaluate(() => {
-                const li = document.querySelector<HTMLElement>('[data-engine-price-list] li[data-engine-price="openai-live"]');
+                const li = document.querySelector<HTMLElement>('[data-vm-admin-note="price.openai-live"]');
                 return li ? { scroll: li.scrollWidth, client: li.clientWidth, text: (li.textContent ?? "").replace(/\s+/g, " ").trim() } : null;
               });
               assert.ok(live, "#671: the GPT-Live row is not in the compact list (no gptLive state on this page): it was not measured");
@@ -1252,16 +1384,17 @@ async function receptionVoiceCaptures(): Promise<void> {
             await networkQuiet(admin.page, `${l} ${w} admin ?tile=voice (measured)`);
             await voiceCloseUp(admin.page, `vp${w}-fr-admin-measured-and-floor-voice-select`, async () => {
               const block = await adminVoiceEngineSelectOpen(admin.page, L);
-              await admin.page.locator("[data-engine-price-list]").first().waitFor({ timeout: 15_000 });
+              // The measured row is an element of its own: wait for IT (the prices load after the lazy admin chunk).
+              await admin.page.locator('[data-vm-admin-note="price.openai-default"]', { hasText: "mesuré" }).first().waitFor({ timeout: 15_000 });
               return block;
             });
             await step(admin.page, `#691 ${w}: a measured row and a floor row, the line explains both`, async () => {
-              // The VISIBLE line / list (the page holds more than one [data-prices-note]; a hidden one reads "").
-              const note = (await admin.page.locator("[data-prices-note]:visible").first().innerText()).replace(/\s+/g, " ");
-              const list = (await admin.page.locator("[data-engine-price-list]:visible").first().innerText()).replace(/\s+/g, " ");
+              // The VISIBLE line / rows (the module's described notes: « prices-note » and one « price.<id> » per engine).
+              const note = (await admin.page.locator('[data-vm-admin-note="prices-note"]:visible').first().innerText()).replace(/\s+/g, " ");
+              const list = (await admin.page.locator(`${PRICE_ROW}:visible`).allInnerTexts()).map((x) => x.replace(/\s+/g, " ")).join(" | ");
               assert.ok(note.length > 0 && list.length > 0, "sensor: the visible line and list were read");
               // The measured row says so and carries ITS sample; the paragraph carries no sample.
-              const row = (await admin.page.locator('[data-engine-price-list]:visible li[data-engine-price="openai-default"]').first().innerText()).replace(/\s+/g, " ");
+              const row = (await admin.page.locator('[data-vm-admin-note="price.openai-default"]:visible').first().innerText()).replace(/\s+/g, " ");
               assert.match(row, /≈ 0,06 \$US \/ min · mesuré/, `the measured row names itself (${row})`);
               assert.match(row, /10 appels, 30 min/, `the measured row carries its sample (${row})`);
               assert.match(list, /dès ≈/, `a floor row is on screen (${list})`);
@@ -1514,11 +1647,15 @@ async function adminSampleFailureCapture(): Promise<void> {
     await until(`#666 admin: the voice module's « ${L.BR.developerSettings} »`, dev.waitFor());
     await dev.click();
     await admin.page.getByRole("button", { name: fr.AdminVoiceProfile.samplesGenerate, exact: true }).first().click();
-    const voices = admin.page.locator("[data-sample-failure-voice]");
+    // The module's described samples tail (components/bricks/voice/reception-admin-fields.ts sampleRows): ONE note per
+    // failure, id « samples.<engine>.failed.<slug>/<style>/<language> », text « <label> · <style> · <LANG> — <error> ».
+    const voices = admin.page.locator('[data-vm-admin-note*=".failed."]');
     await until("#666 admin: the failure line", voices.first().waitFor());
-    const shown = await voices.allTextContents();
-    assert.deepEqual(shown, ["Noam", fr.Voices.custom], `#666 admin: the server's label, « ${fr.Voices.custom} » only for an unmapped value (${shown.join(", ")})`);
-    await voiceCloseUp(admin.page, "vp1280-fr-666-admin-sample-failure", async () => voices.first().locator("xpath=ancestor::ul[1]"));
+    const lines = (await voices.allTextContents()).map((x) => x.replace(/\s+/g, " ").trim());
+    const shown = lines.map((x) => x.split(" · ")[0]);
+    assert.deepEqual(shown, ["Noam", fr.Voices.custom], `#666 admin: the server's label, « ${fr.Voices.custom} » only for an unmapped value (${lines.join(" | ")})`);
+    for (const [i, x] of lines.entries()) assert.equal(x, `${shown[i]} · warm · FR — mock render error`, `#666 admin: the failure line names the voice, its style, language and error (${x})`);
+    await voiceCloseUp(admin.page, "vp1280-fr-666-admin-sample-failure", async () => voices.first().locator("xpath=ancestor::*[@data-vm-admin-described][1]"));
     ok(`#666 admin fr 1280: the sample-failure line reads « ${shown.join(" », « ")} » (server-built labels)`);
   } finally {
     await admin.context.close();

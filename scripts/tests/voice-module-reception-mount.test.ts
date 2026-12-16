@@ -172,7 +172,8 @@ async function main() {
   await test("a tile open writes NO inner scroll: the test boxes scroll only when a NEW line arrives (suite 91)", () => {
     const card = read("components/voice-module/TestCard.tsx");
     const effect = card.slice(card.indexOf("const shown = useRef(count);"), card.indexOf("}, [count]);"));
-    assert.match(effect, /const grew = count > shown\.current;/, "TestCard: a new line = the count grew since the last render");
+    assert.match(effect, /const grew = transcriptFollows\(shown\.current, count\);/, "TestCard: a new line = the count grew since the last render");
+    assert.match(card, /export function transcriptFollows\(shown: number, count: number\): boolean \{\s*return count > shown;\s*\}/, "transcriptFollows = the count grew (voice-module-scroll-writers.test.ts runs it)");
     assert.match(effect, /if \(grew && el\) el\.scrollTop = el\.scrollHeight;/, "TestCard: the write only on a new line (never on mount)");
     assert.equal((card.match(/scrollTop\s*=/g) ?? []).length, 1, "TestCard: one scrollTop writer, the guarded one");
     const panel = read("components/LiveTestPanelLK.tsx");
