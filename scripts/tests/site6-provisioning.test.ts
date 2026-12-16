@@ -51,8 +51,8 @@ assert.deepEqual(productTrialWindow(T0), { startedAt: T0, endsAt: new Date("2026
 // insertProductTrial applies the product's terms.
 assert.match(code("lib/product-trials-start.ts"), /productTrialWindow\(now, product\)/);
 
-// ── One agent in trial (the connector cap, B1) ─────────────────────────────
-assert.equal(DEFAULT_CONNECTOR_LIMITS.trial, 1, "a trial account may have ONE connector");
+// ── Two agents in trial (the connector cap, B1; Jonathan 16/12: was one) ──────
+assert.equal(DEFAULT_CONNECTOR_LIMITS.trial, 2, "a trial account may have TWO connectors");
 
 // ── The onboarding gate: reception only ───────────────────────────────────
 for (const s of ["reception", null, undefined, "", "other"]) {

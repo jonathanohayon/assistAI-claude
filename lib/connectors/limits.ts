@@ -7,6 +7,16 @@
 // "product_catalogue_v1", lib/product-catalogue-row.ts) under the top-level
 // key `connectorLimits`. Absent = DEFAULT_CONNECTOR_LIMITS, and the row's
 // bytes stay exactly what they were before B1.
+//
+// The trial default is 2 agents (Jonathan 16/12). The trial still includes
+// ONE number (lib/connectors/number-entitlement.ts, untouched) and its
+// minutes are shared by every agent of the account (lib/trial.ts). Every
+// reader takes the limits from the row at request time (lib/products.ts
+// getConnectorLimits / getCatalogueRow, no cache), so an account already in
+// its trial gets the new default at once. CAUTION: once a row stores
+// `connectorLimits` (an admin PUT, even of `paid` alone, writes both fields:
+// connectorLimitsWrite starts from the limits in force), the stored `trial`
+// wins over this default.
 
 /** The ceiling no catalogue value can exceed (the parser refuses > 10). */
 export const HARD_MAX_CONNECTORS = 10;
@@ -20,7 +30,7 @@ export type ConnectorLimits = {
 
 export const CONNECTOR_LIMITS_KEY = "connectorLimits";
 export const CONNECTOR_LIMIT_FIELDS: readonly (keyof ConnectorLimits)[] = ["trial", "paid"] as const;
-export const DEFAULT_CONNECTOR_LIMITS: Readonly<ConnectorLimits> = Object.freeze({ trial: 1, paid: 5 });
+export const DEFAULT_CONNECTOR_LIMITS: Readonly<ConnectorLimits> = Object.freeze({ trial: 2, paid: 5 });
 
 export function defaultConnectorLimits(): ConnectorLimits {
   return { ...DEFAULT_CONNECTOR_LIMITS };

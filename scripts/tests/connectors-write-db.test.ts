@@ -10,7 +10,7 @@
 //      cleared and reusable, secret wiped; not listed, not counted, 404 on
 //      PATCH / test / DELETE again; past calls keep connector_id);
 //   4. the 4 gate cases on PATCH (voiceConfig.engine is admin-only);
-//   5. limits: trial 1 → trial_limit; paid 2nd → orders_closed (PRODUCT_ORDERS
+//   5. limits: trial 2 (since 16/12) → the 3rd is trial_limit (7, 12); paid 2nd → orders_closed (PRODUCT_ORDERS
 //      off); the hard 10 → max_reached;
 //   6. number conflicts: another connector's number 409, another account's
 //      number 404;
@@ -35,8 +35,8 @@
 //      converts; never converted → today's legacy; created then deleted on
 //      an account without a legacy agent → reception.
 //  12. a create WITHOUT a number → 201 (secret once, enabled, the old
-//      tamaravox host not asked), it counts toward the limits (a trial's 2nd create → 409
-//      trial_limit), the test works on it, PATCH phoneNumberId stays 400
+//      tamaravox host not asked), it counts toward the limits (a trial's 2nd create → 201,
+//      its 3rd → 409 trial_limit), the test works on it, PATCH phoneNumberId stays 400
 //      number_not_editable, it never routes.
 // Plain `npm test` skips it. Run it with:  bash scripts/connectors-write-db.sh
 // Only a 127.0.0.1/localhost URL; DATABASE_URL never read from the shell.
@@ -538,8 +538,11 @@ async function main() {
   assert.deepEqual(tlRows.map((r) => [r.name, r.url, r.mode, r.secret, r.phone_number_id]), [["My agent", LEGACY_URL, "lead", "mock-plain-legacy-secret", num(30)]], "a plain stored secret is copied as is too");
   assert.equal((tl1.body.connector as Json).id, tlRows[0].id);
   assert.deepEqual((await eventsOf(TRIAL_LEG, "connector_legacy_converted")).map((e) => e.metadata.trigger), ["patch_legacy"]);
+  // The trial's limit is 2 agents (Jonathan 16/12; the catalogue row stored in 5 carries the default trial: 2).
   const tl2 = await post(create(31));
-  assert.deepEqual([tl2.status, tl2.body], [409, { error: "trial_limit" }], "trial: the 2nd → trial_limit");
+  assert.equal(tl2.status, 201, `trial: the 2nd → 201 (${JSON.stringify(tl2.body)})`);
+  const tl3 = await post({ name: "Bot 3rd", url: "https://bot-third.example.com/hook", mode: "lead", phoneNumberId: null });
+  assert.deepEqual([tl3.status, tl3.body], [409, { error: "trial_limit" }], "trial: the 3rd → trial_limit");
   console.log("ok: legacy materialization (exposed, acknowledged, rolled back on refusal, 2 rows, events, PATCH legacy)");
 
   // ── 8. Test ────────────────────────────────────────────────────────────
@@ -733,21 +736,23 @@ async function main() {
   assert.deepEqual([(d1.body.connector as Json).state, (d1.body.connector as Json).setupIssue], ["setup_incomplete", "no_number"], "B7: setup_incomplete / no_number, never online");
   assert.equal(voxSeen.length, 0, "no number → the old tamaravox host never asked");
   const d2 = await post({ ...draftBody, name: "Draft bot 2", phoneNumberId: null });
-  assert.deepEqual([d2.status, d2.body], [409, { error: "trial_limit" }], "the numberless 1st counts: a trial's 2nd create → 409 trial_limit");
-  assert.equal(((await get()).body.limits as unknown as Json).used, 1, "the limits count the numberless connector");
+  assert.equal(d2.status, 201, "a trial's 2nd create (numberless too) → 201: the trial has 2 agents");
+  const d3 = await post({ ...draftBody, name: "Draft bot 3", phoneNumberId: null });
+  assert.deepEqual([d3.status, d3.body], [409, { error: "trial_limit" }], "the numberless ones count: a trial's 3rd create → 409 trial_limit");
+  assert.equal(((await get()).body.limits as unknown as Json).used, 2, "the limits count the numberless connectors");
   g.__agentTests = [];
   g.__agentTestResult = { ok: true, ms: 42 };
   const dTest = await test(dRow.id);
   assert.deepEqual([dTest.status, dTest.body.ok], [200, true], "the test works on a numberless connector");
   assert.deepEqual(g.__agentTests, [{ url: "https://draft.example.com/hook", secret: d1.body.generatedSecret, language: "en", mode: "voice" }], "its url and secret, no number needed");
   assert.deepEqual([dTest.body.mode, dTest.body.budgetMs], ["voice", 2000], "a voice connector's test: the voice budget");
-  assert.equal((await rowsOf(DRAFT))[0].last_test_ok, true);
+  assert.equal((await rowsOf(DRAFT)).find((r) => r.id === dRow.id)!.last_test_ok, true);
   const dPatch = await patch(dRow.id, { phoneNumberId: num(40) });
   assert.deepEqual([dPatch.status, dPatch.body.error], [400, "number_not_editable"], "attach is through the claim only");
   assert.equal((await patch(dRow.id, { name: "Draft renamed" })).status, 200, "a numberless connector is editable");
-  assert.equal((await rowsOf(DRAFT))[0].phone_number_id, null);
+  assert.equal((await rowsOf(DRAFT)).find((r) => r.id === dRow.id)!.phone_number_id, null);
   assert.deepEqual(await routeOf(DRAFT, null), { kind: "reception" }, "web: a numberless connector never serves");
-  console.log("ok: numberless create (201, counts toward the trial limit, tested, number not editable, never routed)");
+  console.log("ok: numberless create (201, counts toward the trial limit of 2, tested, number not editable, never routed)");
 
   // ── 13. A create needs the connect product (409 connect_not_owned) ────
   // The connect page's own rule (lib/product-menu.ts holdsEntry): the
