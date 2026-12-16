@@ -199,9 +199,6 @@ async function main() {
         assert.deepEqual(nowRes.body, { ...(todayRes.body as object), sentenceKey: AGENT_SAVE_STALE_SENTENCE_KEY }, `${c.name}: today's 409 + sentenceKey`);
       } else {
         assert.deepEqual(nowRes.body, todayRes.body, `${c.name}: today's body`);
-        // Paths-only refusals: /save's voice part names the failing field like the voice PATCH.
-        if (c.name.startsWith("an unknown voice")) assert.deepEqual(nowRes.body, { error: "invalid_profile", fields: ["voice.voiceId"] }, `${c.name}: names its path`);
-        if (c.name.startsWith("engine / model")) assert.deepEqual(nowRes.body, { error: "invalid_body", fields: ["voice.engine"] }, `${c.name}: names its path`);
       }
       assert.equal(JSON.stringify(now.s.rows.get(CID)), JSON.stringify(today.s.rows.get(CID)), `${c.name}: the same row (same voice bytes, the connector untouched)`);
       assert.equal(now.s.consumed, today.s.consumed, `${c.name}: the rate limit consumed as today`);

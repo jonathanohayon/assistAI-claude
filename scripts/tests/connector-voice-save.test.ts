@@ -616,7 +616,7 @@ async function main() {
           opened: async () => ({}),
           edit: async (_saved, _profile, engine) => {
             micEngine = engine;
-            return { ok: false, fields: [] };
+            return { ok: false };
           },
         });
         assert.equal(micEngine, expected, `${what}: the microphone test gets the save's engine`);
