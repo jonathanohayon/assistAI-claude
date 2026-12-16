@@ -13,7 +13,11 @@
 //     unclassified); admin rows' personal keys gone, message kept (a table
 //     admin name and an admin prefix family); system rows, after-cutoff rows and a live account's rows
 //     byte-identical; a second run changes 0, remaining 0;
-//   - the cap: 5,003 more changeable rows drain as 5,000 then the rest, then 0.
+//   - the cap: 5,003 more changeable rows: count-only reports the TOTAL (5,003)
+//     with "examined 5000 = the cap" and 2 passes, then they drain as 5,000,
+//     the rest, then 0;
+//   - the line's TOTAL = the real count of candidates, U's names = the seeded
+//     unclassified names.
 // Plain `npm test` skips it. Run it with:  bash scripts/orphan-events-scrub-db.sh
 // Only a 127.0.0.1/localhost URL is accepted; mock data only (example.test, +1555).
 
@@ -131,15 +135,25 @@ async function main() {
   // Pinned: 19 in scope, 13 change, 2 of them unclassified.
   assert.deepEqual([inScopeCount, expectedSet.length, unclassifiedCount], [19, 13, 2], "the seed's expected N / M / U");
   const counted = await runOrphanEventsScrub("count");
-  assert.deepEqual(counted, { state: "counted", examined: inScopeCount, wouldChange: expectedSet.length, unclassified: unclassifiedCount });
-  assert.equal(orphanEventsSummary(counted), "orphan events to scrub: 19 (would change 13, of which unclassified: 2)");
+  const UNCLASSIFIED_NAMES = ["some_future_event", "worker_event_unclassified"];
+  assert.deepEqual(SEEDS.filter((s) => s.changes && s.unclassified).map((s) => s.event).sort(), UNCLASSIFIED_NAMES, "the seeded unclassified names");
+  assert.equal(counted.state, "counted");
+  const { unclassifiedNames: countedNames, ...countedRest } = counted as Extract<typeof counted, { state: "counted" }>;
+  // total = the REAL count of candidate rows in the seed (the SQL set above), not N.
+  assert.deepEqual(countedRest, { state: "counted", examined: inScopeCount, wouldChange: expectedSet.length, unclassified: unclassifiedCount, total: sqlSet.length });
+  assert.equal(sqlSet.length, 13);
+  assert.deepEqual([...countedNames].sort(), UNCLASSIFIED_NAMES, "U's names = the seeded unclassified names");
+  assert.equal(orphanEventsSummary(counted), "orphan events to scrub: 13 in scope (would change 13, of which unclassified: 2 [some_future_event, worker_event_unclassified]; ~1 daily pass at 5000/run)");
   assert.deepEqual(await snapshot(), before, "count-only: the WHOLE events table byte-identical");
   ok(`count-only: « ${orphanEventsSummary(counted)} », the events table byte-identical`);
 
   // ── WRITE ───────────────────────────────────────────────────────────────
   const wrote = await runOrphanEventsScrub("on");
-  assert.deepEqual(wrote, { state: "scrubbed", changed: expectedSet.length, unclassified: unclassifiedCount, remaining: 0 });
-  assert.equal(orphanEventsSummary(wrote), "orphan events scrubbed: 13 (of which unclassified: 2; remaining: 0)");
+  assert.equal(wrote.state, "scrubbed");
+  const { unclassifiedNames: wroteNames, ...wroteRest } = wrote as Extract<typeof wrote, { state: "scrubbed" }>;
+  assert.deepEqual(wroteRest, { state: "scrubbed", changed: expectedSet.length, unclassified: unclassifiedCount, remaining: 0 });
+  assert.deepEqual([...wroteNames].sort(), UNCLASSIFIED_NAMES, "write mode: U's names = the seeded unclassified names");
+  assert.equal(orphanEventsSummary(wrote), "orphan events scrubbed: 13 (of which unclassified: 2 [some_future_event, worker_event_unclassified]; remaining: 0)");
   const after = await snapshot();
   const t = byKey(after, "tenant");
   assert.equal(t.message, "", "tenant: message blanked");
@@ -171,7 +185,7 @@ async function main() {
   ok(`write: « ${orphanEventsSummary(wrote)} »; tenant + unclassified scrubbed + "", admin keys gone + message kept; system / after-cutoff / live byte-identical`);
 
   const again = await runOrphanEventsScrub("on");
-  assert.deepEqual(again, { state: "scrubbed", changed: 0, unclassified: 0, remaining: 0 });
+  assert.deepEqual(again, { state: "scrubbed", changed: 0, unclassified: 0, remaining: 0, unclassifiedNames: [] });
   assert.deepEqual(await snapshot(), after, "a second run rewrites nothing");
   ok(`idempotent: « ${orphanEventsSummary(again)} », table unchanged`);
 
@@ -179,9 +193,21 @@ async function main() {
   const extra = ORPHAN_EVENTS_SCRUB_CAP + 3;
   await db.execute(sql`INSERT INTO events (user_id, source, event, message, metadata, created_at)
     SELECT NULL, 'web', 'client_added', 'Client added: planted-name-8812', '{"name":"planted-name-8812"}'::jsonb, ${BEFORE}::timestamptz FROM generate_series(1, ${extra})`);
-  assert.deepEqual(await runOrphanEventsScrub("on"), { state: "scrubbed", changed: ORPHAN_EVENTS_SCRUB_CAP, unclassified: 0, remaining: 3 });
-  assert.deepEqual(await runOrphanEventsScrub("on"), { state: "scrubbed", changed: 3, unclassified: 0, remaining: 0 });
-  assert.deepEqual(await runOrphanEventsScrub("on"), { state: "scrubbed", changed: 0, unclassified: 0, remaining: 0 });
+  // Count-only over a backlog bigger than the cap: N is the cap (a sample), the TOTAL is the real backlog.
+  const big = await runOrphanEventsScrub("count");
+  assert.ok(big.state === "counted");
+  assert.equal(big.examined, ORPHAN_EVENTS_SCRUB_CAP, "N = the cap");
+  assert.equal(big.total, extra, "the total = every candidate, beyond the cap");
+  assert.ok(big.wouldChange >= ORPHAN_EVENTS_SCRUB_CAP - SEEDS.length && big.wouldChange <= ORPHAN_EVENTS_SCRUB_CAP, `M within the sample (${big.wouldChange})`);
+  assert.equal(big.unclassified, 0);
+  assert.equal(
+    orphanEventsSummary(big),
+    `orphan events to scrub: ${extra} in scope (examined ${ORPHAN_EVENTS_SCRUB_CAP} = the cap, would change ${big.wouldChange} of them, of which unclassified: 0; ~2 daily passes at ${ORPHAN_EVENTS_SCRUB_CAP}/run)`,
+  );
+  ok(`count-only beyond the cap: « ${orphanEventsSummary(big)} »`);
+  assert.deepEqual(await runOrphanEventsScrub("on"), { state: "scrubbed", changed: ORPHAN_EVENTS_SCRUB_CAP, unclassified: 0, remaining: 3, unclassifiedNames: [] });
+  assert.deepEqual(await runOrphanEventsScrub("on"), { state: "scrubbed", changed: 3, unclassified: 0, remaining: 0, unclassifiedNames: [] });
+  assert.deepEqual(await runOrphanEventsScrub("on"), { state: "scrubbed", changed: 0, unclassified: 0, remaining: 0, unclassifiedNames: [] });
   const [{ n }] = (await db.execute(sql`SELECT count(*)::int AS n FROM events WHERE message LIKE '%planted-name-8812%' OR metadata::text LIKE '%planted-name-8812%'`)) as unknown as Array<{ n: number }>;
   // Left on purpose: the rows at / after the cutoff and the live account's row (out of scope).
   assert.equal(n, 3, "only the out-of-scope rows still carry the planted name");
