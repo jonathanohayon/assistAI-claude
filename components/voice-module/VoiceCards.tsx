@@ -159,7 +159,7 @@ export function VoiceCardsView(p: VoiceCardsViewProps) {
           role="radiogroup"
           aria-label={t("genderFilter")}
           onKeyDown={p.onFilterKeys}
-          className="inline-flex rounded-xl bg-[var(--vm-segment-bg)] p-1"
+          className="vm-filter inline-flex rounded-[var(--vm-radius-card)] bg-[var(--vm-segment-bg)] p-1"
           data-voice-filter
         >
           {filters.map((o) => {
@@ -195,7 +195,7 @@ export function VoiceCardsView(p: VoiceCardsViewProps) {
             <div
               key={v.id}
               data-voice-card={v.id}
-              className={`relative flex min-h-12 items-center rounded-xl border border-s-4 text-[var(--vm-text)] transition-shadow duration-150 ${tone.card} ${
+              className={`vm-card relative flex min-h-12 items-center rounded-[var(--vm-radius-card)] border border-s-4 text-[var(--vm-text)] transition-shadow duration-150 ${tone.card} ${
                 active ? "ring-2 ring-[var(--vm-selected)] ring-offset-2 ring-offset-[var(--vm-selected-offset)]" : "hover:shadow-sm"
               }`}
             >
@@ -208,7 +208,7 @@ export function VoiceCardsView(p: VoiceCardsViewProps) {
                 tabIndex={v.id === focusId ? 0 : -1}
                 disabled={p.disabled}
                 onClick={() => p.onPick(v.id)}
-                className={`flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-xl py-2 ps-3 text-start disabled:cursor-not-allowed ${
+                className={`flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-[var(--vm-radius-card)] py-2 ps-3 text-start disabled:cursor-not-allowed ${
                   v.sampleUrl ? "pe-1" : "pe-3"
                 } ${FOCUS}`}
               >
@@ -231,7 +231,7 @@ export function VoiceCardsView(p: VoiceCardsViewProps) {
                   data-voice-listen={v.id}
                   disabled={p.disabled}
                   onClick={() => p.onListen(v)}
-                  className={`me-1.5 inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--vm-border)] bg-[var(--vm-surface)] text-[var(--vm-accent)] hover:border-[var(--vm-accent)]/40 disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS}`}
+                  className={`vm-listen me-1.5 inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--vm-border)] bg-[var(--vm-surface)] text-[var(--vm-accent)] hover:border-[var(--vm-accent)]/40 disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS}`}
                 >
                   <svg aria-hidden viewBox="0 0 24 24" fill="currentColor" className="h-3.5 w-3.5">
                     {listening ? <path d="M7 5h4v14H7zM13 5h4v14h-4z" /> : <path d="M8 5v14l11-7z" />}

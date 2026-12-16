@@ -22,7 +22,7 @@ export { stopVoicePreview } from "./VoiceCards";
 
 const FOCUS = "focus-visible:focus-ring";
 const LABEL = "text-sm font-semibold text-[var(--vm-text)]";
-const SELECT = `min-h-11 w-full min-w-0 cursor-pointer rounded-xl border border-[var(--vm-border)] bg-[var(--vm-surface)] px-3 text-sm text-[var(--vm-text)] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:max-w-72 ${FOCUS}`;
+const SELECT = `vm-select min-h-11 w-full min-w-0 cursor-pointer rounded-[var(--vm-radius-field)] border border-[var(--vm-border)] bg-[var(--vm-surface)] px-3 text-sm text-[var(--vm-text)] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:max-w-72 ${FOCUS}`;
 
 /**
  * The engine options this viewer may see: admin-only ones only for an admin, except the one already selected
@@ -157,7 +157,7 @@ export function VoiceModule(props: VoiceModuleProps) {
   return (
     <div
       data-voice-module
-      className={`text-[var(--vm-text)] ${showTest ? "grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] lg:items-start" : ""}`}
+      className={`vm-module font-[family-name:var(--vm-font)] text-[var(--vm-text)] ${showTest ? "grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] lg:items-start" : ""}`}
     >
       {panel}
       {showTest && (

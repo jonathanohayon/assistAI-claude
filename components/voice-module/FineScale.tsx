@@ -58,7 +58,7 @@ export function FineScale({
           role="radiogroup"
           aria-label={label}
           onKeyDown={disabled ? undefined : radioKeys(IDS, String(current), rtl, pick)}
-          className="relative flex flex-1 items-center justify-between"
+          className="vm-scale relative flex flex-1 items-center justify-between"
         >
           <span aria-hidden className="absolute inset-x-5 top-1/2 block h-px -translate-y-1/2 bg-[var(--vm-border)]" />
           {SCALE_STOPS.map((s) => {
