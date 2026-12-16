@@ -57,22 +57,39 @@ for (const engine of ENGINES) {
 // how each style shows up per engine
 {
   const oa = (style: Voice["style"]) => toEngineSettings(withStyle(DEFAULT_VOICE, style, "openai"), ctx);
-  assert.equal(oa("dynamic").speed, 1.08);
-  assert.equal(oa("calm").speed, 0.92);
+  // Voice v2: a preset's speed travels as its pace STOP (tamara-voice
+  // STYLE_PRESET_STOPS: dynamic = fast, calm = slow); the served speed is the
+  // base speed only, on every engine.
+  assert.equal(oa("dynamic").speed, 1);
+  assert.equal(oa("dynamic").voiceProfile.pace, "fast");
+  assert.equal(oa("calm").speed, 1);
+  assert.equal(oa("calm").voiceProfile.pace, "slow");
   assert.equal(oa("professional").speed, 1);
+  assert.equal(oa("professional").voiceProfile.pace, "normal");
   assert.match(oa("professional").voiceProfile.speakingStyle, /businesslike/);
-  // Gemini/Grok have no speed setting: pace goes in words, speed untouched
+  // Gemini/Grok: the same stop, and the preset's text is its openai column
+  // (no speed words: the worker maps the stop per engine).
   for (const e of ["gemini", "xai"] as const) {
     const s = toEngineSettings(withStyle(DEFAULT_VOICE, "dynamic", e), ctx);
     assert.equal(s.speed, 1, e);
-    assert.match(s.voiceProfile.speakingStyle, /brisk pace/, e);
-    assert.match(toEngineSettings(withStyle(DEFAULT_VOICE, "calm", e), ctx).voiceProfile.speakingStyle, /Speak slowly/, e);
+    assert.equal(s.voiceProfile.pace, "fast", e);
+    assert.equal(s.voiceProfile.speakingStyle, VOICE_STYLE_PRESETS.dynamic.openai.instruction, e);
+    assert.doesNotMatch(s.voiceProfile.speakingStyle, /brisk pace/, e);
+    const calm = toEngineSettings(withStyle(DEFAULT_VOICE, "calm", e), ctx);
+    assert.equal(calm.voiceProfile.pace, "slow", e);
+    assert.equal(calm.voiceProfile.speakingStyle, VOICE_STYLE_PRESETS.calm.openai.instruction, e);
+    // presence control: the gemini / xai column still holds the words the served line no longer carries
+    assert.match(VOICE_STYLE_PRESETS.dynamic[e].instruction, /brisk pace/, e);
+    assert.match(VOICE_STYLE_PRESETS.calm[e].instruction, /Speak slowly/, e);
   }
-  // a style multiplies a custom speed and keeps the tenant's own style line
+  // a kept custom speed wins: served as is, pace normal (no preset stop), the tenant's own line kept
   const custom: Voice = { ...DEFAULT_VOICE, style: "calm", advanced: { ...DEFAULT_VOICE.advanced, speed: 1.1, speakingStyle: "Mock line." } };
   const c = toEngineSettings(custom, ctx);
-  assert.equal(c.speed, 1.012);
+  assert.equal(c.speed, 1.1);
+  assert.equal(c.voiceProfile.pace, "normal");
   assert.equal(c.voiceProfile.speakingStyle, `${VOICE_STYLE_PRESETS.calm.openai.instruction} Mock line.`);
+  // a picked pace wins over the preset's stop
+  assert.equal(toEngineSettings({ ...withStyle(DEFAULT_VOICE, "dynamic", "openai"), pace: "very_slow" }, ctx).voiceProfile.pace, "very_slow");
   // the combined line stays within the profile's 300-char limit
   for (const style of VOICE_STYLES) for (const e of ["openai", "gemini", "xai"] as const) {
     assert.ok(VOICE_STYLE_PRESETS[style][e].instruction.length <= 150, `${style}/${e} preset short enough`);
@@ -88,7 +105,7 @@ for (const engine of ENGINES) {
   assert.equal(cols.speed, 1.1, "base speed stored, not 1.012");
   assert.equal(cols.voiceProfile.speakingStyle, "", "preset text not stored");
   assert.deepEqual({ ...fromInboundColumns(cols), style: "calm" }, calm);
-  assert.equal(toEngineSettings({ ...fromInboundColumns(cols), style: "calm" }, ctx).speed, 1.012, "styled once when served");
+  assert.equal(toEngineSettings({ ...fromInboundColumns(cols), style: "calm" }, ctx).speed, 1.1, "served: the base speed (the style is never a speed factor)");
 }
 
 // gated until Jonathan has listened

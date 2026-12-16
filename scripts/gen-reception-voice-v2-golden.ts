@@ -13,6 +13,11 @@
 //     voice (RECEPTION_STORED_VOICE unset) on the row today's write leaves.
 // Each distinct value is stored once (a table); cases name it by index
 // (readColumnsGolden / readResolvedGolden expand them).
+//
+// `--resolved-only` (an INTENDED change of the served payload, e.g. voice v2
+// serving the pace stop): keeps columns-golden.json as committed (today's
+// write is not re-run) and re-resolves resolved-golden.json from ITS rows
+// with the current resolver.
 // The functions it calls are in scripts/tests/lib/reception-voice-v2-golden.ts.
 
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -25,6 +30,7 @@ import {
   interner,
   muteFallbackEvents,
   patchGrid,
+  readColumnsGolden,
   resolveReceptionCall,
   RESOLVED_GOLDEN,
   storedGrid,
@@ -35,6 +41,22 @@ import {
 
 delete process.env.RECEPTION_STORED_VOICE;
 muteFallbackEvents();
+
+if (process.argv.includes("--resolved-only")) {
+  const committed = readColumnsGolden();
+  const values = interner();
+  const resolved: EncodedResolvedGolden["cases"] = {};
+  for (const [id, c] of Object.entries(committed.cases)) {
+    if (!c.result.ok) continue;
+    const primaryLanguage = committed.stored[c.stored].primaryLanguage;
+    resolved[id] = values.index(resolveReceptionCall({ columns: c.result.columns, voiceConfig: c.result.voiceConfig, primaryLanguage }));
+  }
+  const meta = { ...committed._meta, cases: Object.keys(resolved).length, resolvedRegenerated: "--resolved-only: re-resolved from columns-golden.json with the current resolver (voice v2: the pace stop served)" };
+  for (const k of ["storedRows", "patches", "written", "refused"]) delete (meta as Record<string, unknown>)[k];
+  writeFileSync(RESOLVED_GOLDEN, renderGolden({ _meta: meta, values: values.table, cases: resolved }));
+  console.log(`reception-voice-v2 resolved golden: ${Object.keys(resolved).length} resolved (${values.table.length} distinct), columns golden kept`);
+  process.exit(0);
+}
 
 const stored = storedGrid();
 const patches = patchGrid();
@@ -79,7 +101,7 @@ const columnsGolden: EncodedColumnsGolden = {
 const resolvedGolden: EncodedResolvedGolden = { _meta: { ...meta, cases: Object.keys(resolved).length }, values: values.table, cases: resolved };
 
 /** One entry per line (a table row, a case): reviewable diffs, stable bytes. */
-function render(o: Record<string, unknown>): string {
+function renderGolden(o: Record<string, unknown>): string {
   const lines = Object.entries(o).map(([k, v]) => {
     if (k === "_meta" || !v || typeof v !== "object") return `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`;
     if (Array.isArray(v)) return `  ${JSON.stringify(k)}: [\n${v.map((x) => `    ${JSON.stringify(x)}`).join(",\n")}\n  ]`;
@@ -90,8 +112,8 @@ function render(o: Record<string, unknown>): string {
 }
 
 mkdirSync(FIXTURE_DIR, { recursive: true });
-writeFileSync(COLUMNS_GOLDEN, render(columnsGolden as unknown as Record<string, unknown>));
-writeFileSync(RESOLVED_GOLDEN, render(resolvedGolden as unknown as Record<string, unknown>));
+writeFileSync(COLUMNS_GOLDEN, renderGolden(columnsGolden as unknown as Record<string, unknown>));
+writeFileSync(RESOLVED_GOLDEN, renderGolden(resolvedGolden as unknown as Record<string, unknown>));
 console.log(
   `reception-voice-v2 goldens: ${n} cases (${n - refused} written, ${refused} refused), ${columnSets.table.length} distinct column sets, ${Object.keys(resolved).length} resolved (${values.table.length} distinct)`,
 );

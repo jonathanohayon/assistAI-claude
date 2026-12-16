@@ -1,6 +1,7 @@
 // The web reads a v2 voice and applies its style and language (lib/voice/read.ts,
 // lib/voice/engine.ts toEngineSettings). Behavioural, mock data only, no DB.
-//   1. every v1 voice: byte-identical to main's toEngineSettings (copied below);
+//   1. every v1 voice: byte-identical to the v1 reference below (voice v2:
+//      the pace STOP served as is, the base speed, the preset's openai text);
 //   2. VP's rule on the RESOLVED payload: a setting changes on a call only when
 //      its own control was edited (the 12 stop sentences, presetSpeed /
 //      presetTone, one speed form only);
@@ -47,7 +48,6 @@ import type { RealtimeProvider } from "../../lib/realtime-provider";
 import { DEFAULT_VOICE, parseVoice, VOICE_STYLE_PRESETS, VOICE_STYLES, type Voice } from "../../lib/voice/contract";
 import {
   effectiveCallLanguage,
-  END_PACE_WORDS,
   languageSentenceForCall,
   withCallLanguageHint,
   servedStyleLine,
@@ -55,7 +55,7 @@ import {
   type EngineContext,
   type EngineSettings,
 } from "../../lib/voice/engine";
-import { PACE_SPEED } from "../../lib/voice/public";
+import { SPEED_STOP_TO_PACE, STYLE_PRESET_STOPS } from "tamara-voice";
 import {
   readStoredVoice,
   setVoiceContractFallbackSink,
@@ -76,29 +76,25 @@ const events: VoiceContractFallback[] = [];
 setVoiceContractFallbackSink((e) => events.push(e));
 const take = () => events.splice(0, events.length);
 
-// ── main's toEngineSettings, copied verbatim (the v1 reference) ─────────
-type EndPace = "very_slow" | "very_fast";
-const isEndPace = (p: string): p is EndPace => p === "very_slow" || p === "very_fast";
-function styledSpeed(base: number, factor: number): number {
-  return factor === 1 ? base : Math.round(base * factor * 1000) / 1000;
-}
+// ── The v1 reference (voice v2 serving, written out independently) ─────
+// The pace stop is served as is (5 values, no end-pace fold); the speed is the
+// base speed (the legacy custom speed, else 1); a style preset's text is its
+// openai column on every engine, and its speed its stop when the voice's pace
+// is "normal" and no custom speed is kept.
 function mainToEngineSettings(v: Voice, ctx: { defaultModel: string; applyStyle?: boolean }): EngineSettings {
   const a = v.advanced;
   const provider: RealtimeProvider = v.engine === "auto" ? "openai" : v.engine;
-  const preset =
-    ctx.applyStyle === false ? VOICE_STYLE_PRESETS.warm[provider] : VOICE_STYLE_PRESETS[v.style][provider];
-  const folded = ctx.applyStyle !== false && isEndPace(v.pace);
-  const paceWords = folded && provider !== "openai" ? END_PACE_WORDS[v.pace as EndPace] : "";
-  const styleLine = preset.instruction
+  const applyStyle = ctx.applyStyle !== false;
+  const preset = applyStyle ? VOICE_STYLE_PRESETS[v.style].openai : VOICE_STYLE_PRESETS.warm.openai;
+  const speakingStyle = preset.instruction
     ? [preset.instruction, a.speakingStyle.trim()].filter(Boolean).join(" ")
     : a.speakingStyle;
-  const speakingStyle = paceWords ? [paceWords, styleLine.trim()].filter(Boolean).join(" ") : styleLine;
-  const baseSpeed = styledSpeed(a.speed ?? 1, preset.speedFactor);
+  const pace = applyStyle && v.pace === "normal" && a.speed === null ? SPEED_STOP_TO_PACE[STYLE_PRESET_STOPS[v.style].speed] : v.pace;
   return {
     realtimeProvider: provider,
     model: a.model ?? ctx.defaultModel,
     voice: v.voiceId,
-    speed: folded && provider === "openai" ? styledSpeed(baseSpeed, PACE_SPEED[v.pace]) : baseSpeed,
+    speed: a.speed ?? 1,
     noiseReductionLevel: v.noiseReduction,
     voiceProfile: {
       ...DEFAULT_VOICE_PROFILE,
@@ -110,7 +106,7 @@ function mainToEngineSettings(v: Voice, ctx: { defaultModel: string; applyStyle?
       minInterruptionMs: a.minInterruptionMs,
       idleHangupSec: a.idleHangupSec,
       maxDurationMin: a.maxDurationMin,
-      pace: folded ? "normal" : v.pace,
+      pace,
       pronunciations: v.pronunciations,
       fillers: a.fillers,
       speakingStyle,
@@ -185,7 +181,7 @@ const workerLines = (e: EngineSettings, primaryLanguage: string | null = "fr") =
 
 const ALL_SENTENCES = STYLE_SETTINGS.flatMap((s) => [0, 1, 3, 4].map((stop) => ({ setting: s, stop, text: STYLE_SENTENCES[s][stop as 0 | 1 | 3 | 4] })));
 assert.equal(ALL_SENTENCES.length, 12);
-const PACE_FORMS = ["- Speak slowly and clearly.", "- Speak at a brisk, efficient pace.", END_PACE_WORDS.very_slow, END_PACE_WORDS.very_fast];
+const PACE_FORMS = ["- Speak slowly and clearly.", "- Speak at a brisk, efficient pace."];
 const SPEED_SENTENCES = ALL_SENTENCES.filter((s) => s.setting === "speed").map((s) => s.text);
 function oneSpeedForm(e: EngineSettings, label: string) {
   const prompt = workerLines(e);
@@ -242,15 +238,15 @@ for (const engine of PROVIDERS) {
     for (const w of ["warmth", "emotion"] as const) for (const st of [0, 1, 3, 4] as const) assert.ok(!e.voiceProfile.speakingStyle.includes(STYLE_SENTENCES[w][st]));
     oneSpeedForm(e, `presetTone ${presetTone}`);
   }
-  // A kept v1 pace: today's pace and fold, plus the warmth sentence.
+  // A kept v1 pace: the stop served as is (no fold, no pace words), plus the warmth sentence.
   for (const pace of ["very_slow", "slow", "fast", "very_fast"] as const) {
     const stored = v2({ engine, pace, style: { warmth: 4 } });
     const e = resolved(stored);
     const today = mainToEngineSettings(inboundTodayVoice(CONFIG, toVoiceV1(stored)), { defaultModel: MODEL });
-    assert.equal(e.speed, today.speed, `${engine} kept ${pace}: today's speed`);
-    assert.equal(e.voiceProfile.pace, today.voiceProfile.pace, `${engine} kept ${pace}: today's pace / fold`);
-    const endWords = isEndPace(pace) && engine !== "openai" ? END_PACE_WORDS[pace] : "";
-    assert.equal(e.voiceProfile.speakingStyle, [endWords, STYLE_SENTENCES.warmth[4]].filter(Boolean).join(" "), `${engine} kept ${pace}`);
+    assert.equal(e.speed, today.speed, `${engine} kept ${pace}: the base speed`);
+    assert.equal(e.voiceProfile.pace, pace, `${engine} kept ${pace}: the stop served`);
+    assert.equal(e.voiceProfile.pace, today.voiceProfile.pace, `${engine} kept ${pace}: = the v1 reference`);
+    assert.equal(e.voiceProfile.speakingStyle, STYLE_SENTENCES.warmth[4], `${engine} kept ${pace}`);
     oneSpeedForm(e, `kept ${pace}`);
   }
   // The ADMIN's own speakingStyle stays last.

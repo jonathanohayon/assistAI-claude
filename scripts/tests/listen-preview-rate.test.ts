@@ -98,7 +98,11 @@ console.log(`ok: 3. receptionistCallSpeeds.stored = receptionistOpenerVoice(...)
   const calmSlow = cases.find((c) => c.label === "on calm slow 1")!;
   const voice = currentInboundVoice(calmSlow.r.voiceConfig, calmSlow.r);
   const r = withEnv(calmSlow.env, () => receptionistListenRate(calmSlow.r, voice, "openai", true))!;
-  eq(r.stored, 0.83 / 0.92, "calm + slow, admin: 0.83 (call) ÷ 0.92 (the calm sample)");
+  // The call speaks the slow stop (tamara-voice mapOpenAI); the calm sample was rendered at 0.92.
+  const callCalmSlow = withEnv(calmSlow.env, () => workerSpeed(calmSlow.r));
+  assert.notEqual(callCalmSlow, 1, "calm + slow is off the base speed");
+  assert.equal(sampleSpeedOf("calm"), 0.92, "the calm sample's own speed");
+  eq(r.stored, callCalmSlow / 0.92, "calm + slow, admin: the call ÷ 0.92 (the calm sample)");
   let mutantSample = 0;
   let mutantV1 = 0;
   for (const c of cases) {
@@ -106,7 +110,7 @@ console.log(`ok: 3. receptionistCallSpeeds.stored = receptionistOpenerVoice(...)
     const got = withEnv(c.env, () => receptionistListenRate(c.r, v, "openai", true))!;
     const call = withEnv(c.env, () => workerSpeed(c.r));
     if (call !== got.stored) mutantSample++; // a rate that forgets the sample's own speed
-    const v1 = withEnv(c.env, () => servedV1Speed(receptionistServedVoice(c.r, c.r.model), "openai"));
+    const v1 = withEnv(c.env, () => servedV1Speed(receptionistServedVoice(c.r, c.r.model)));
     if (v1 / sampleSpeedOf(v.style) !== got.stored) mutantV1++; // the pre-#640 speed
   }
   assert.ok(mutantSample >= 10, `mutant (sample speed ignored) red on ${mutantSample} cases`);
