@@ -37,14 +37,20 @@
 //   6. --captures: vox-voice-1280-fr.png, vox-voice-390-fr.png (VP's side-by-side with reception).
 //   7. #794 « Tamara prête sa voix »: the role select (live, no save) hides the voice controls, keeps the language row
 //      + the mic test + the honest line, and draws NO summary line (Q2: it would only repeat the language row); back in « lead » the controls return. --captures: per-role viewport shots.
-//   8. --captures ONLY (VP 17/12, Q2), each shot ASSERTED: q2-refusal-vox-{1280,390} (the voice PATCH answered
+//   8. LIVE STATES (the fake-transport pass ONLY: run-browser-suites.mjs --voice-fake, BROWSER_VOICE_FAKE_BASE_URL):
+//      on the fake app the suite runs THIS section alone (sections 1–7 are the default run's), fr × 1280 + 390:
+//      the mic card's asking / « Tamara parle » + remaining time / ended × {stopped, limit, remote, lost metered} /
+//      « Micro bloqué » + the Chrome help, asserted; --captures: live-<state>-vox-<width>.png
+//      (./voice-live-fake.ts). Without a fake app: one « skipped » line.
+//   9. --captures ONLY (VP 17/12, Q2), each shot ASSERTED: q2-refusal-vox-{1280,390} (the voice PATCH answered
 //      400 { error: "invalid_profile", fields: ["voice.voiceId"] } by a TEST-ONLY page.route, nothing reaches the
 //      server: the cards' group aria-invalid + described by its sentence, the focus on its tab stop, no generic
 //      status line); q2-filter-female-vox-{1280,390} (+ -expanded when the list is collapsed: « Voir les N voix
 //      féminines »; vox lists its recommended voices only, all shown, so no count button there: asserted and said);
 //      q2-playing-vox-1280 (a card PLAYING: data-state, the stop name, the progress ring; the audio paused by the
 //      test to hold the shot); q2-lend-voice-summary-vox-1280 (lend-voice: no summary line).
-// « Tester » (the agent test) and the mic button are NEVER clicked; the mic route gets 0 requests.
+// « Tester » (the agent test) and the mic button are NEVER clicked; the mic route gets 0 requests. (sections 1–7: the real app;
+// section 8 clicks it only on the fake app, whose transport opens nothing).
 // `timing: vox-voice · <section> <s>` per section.
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -57,6 +63,7 @@ import { VOICE_MODULE_MESSAGES } from "../../../components/voice-module/messages
 import { recommendedVoices } from "../../../lib/voice/catalogue";
 import { VOICE_SAMPLE_VERSION } from "../../../lib/voice/samples";
 import { FIT_HEADROOM, fitCheck, fitLine } from "./width-fit";
+import { headedChromeUa, liveStates, voiceFakeBase, voiceFakeSkipLine } from "./voice-live-fake";
 import { ACCOUNTS, BASE, TAB_KEY, accountEmail, assert, captureForReview, networkQuiet, newSession, ok, psql, runSuite, setViewport, signInVox, until, waitUntil } from "./helpers";
 
 const ROOT = path.join(__dirname, "..", "..", "..");
@@ -223,6 +230,34 @@ void runSuite(async () => {
   const tFlow = Date.now();
   const [owner] = ACCOUNTS["vox-voice"];
   const email = accountEmail(owner);
+  // ── 8. The fake-transport pass: the live states, alone ─────────────────
+  const fake = voiceFakeBase();
+  if (fake) {
+    const t8 = Date.now();
+    const fakeVox = new URL(fake);
+    fakeVox.hostname = "vox.localhost";
+    const id = psql("select c.id from connectors c join users u on u.id = c.user_id where u.email = :'email' and c.deleted_at is null order by c.created_at limit 1;", { email }).trim();
+    assert.ok(id, `${email} has its seeded mock agent (fixtures/seed.sql)`);
+    const userAgent = await headedChromeUa();
+    for (const w of [1280, 390] as const) {
+      await liveStates({
+        site: "vox",
+        l: "fr",
+        w,
+        userAgent,
+        card: `${MODULE} [data-vm-test]`,
+        signIn: (page) => signInVox(page, "fr", owner, fakeVox.origin),
+        open: async (page) => {
+          await until(`fake app: the agent page ${w}`, page.goto(`${fakeVox.origin}/fr${VOX_PATHS.agents}/${encodeURIComponent(id)}`, { waitUntil: "load" }));
+          await until(`fake app: the mic card ${w}`, page.locator(`${MODULE} [data-vm-test-button]`).waitFor());
+        },
+      });
+    }
+    timing("8. live states (fake transport)", t8);
+    console.log("skipped: vox-voice · sections 1–7: the fake-transport pass runs only its live states (the default run runs them)");
+    return;
+  }
+  console.log(voiceFakeSkipLine("vox-voice"));
   const vox = new URL(BASE());
   vox.hostname = "vox.localhost";
   const VOX = vox.origin;
@@ -536,7 +571,7 @@ void runSuite(async () => {
     }
     timing("7. lend-voice role", t);
 
-    // ── 8. --captures only: Q2 (VP 17/12), each shot ASSERTED ──
+    // ── 9. --captures only: Q2 (VP 17/12), each shot ASSERTED ──
     if (process.env.BROWSER_CAPTURES_DIR) {
       t = Date.now();
       const M = VOICE_MODULE_MESSAGES.fr;
@@ -621,7 +656,7 @@ void runSuite(async () => {
       await captureForReview(page, "q2-lend-voice-summary-vox-1280");
       ok("q2-lend-voice-summary-vox-1280: lend-voice, no summary line");
       await role.selectOption("lead");
-      timing("8. Q2 captures", t);
+      timing("9. Q2 captures", t);
     }
 
     const mic = sent.filter((s) => s.path === MIC_PATH);

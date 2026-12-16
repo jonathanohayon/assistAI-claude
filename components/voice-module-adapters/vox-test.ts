@@ -23,6 +23,7 @@ import { browserDeps, createLiveMicTransport, micFailureKind, type LiveMicDeps, 
 import { VoiceTestError } from "../voice-module/test-messages";
 import type { VoiceModuleDraft, VoiceTestSession, VoiceTestStartOptions } from "../voice-module/types";
 import { createSessionHub, limitMsFromBody } from "./session-hub";
+import { withTestFake } from "./test-fake-gate";
 
 export type VoxTestOptions<P extends object> = {
   connectorId: string;
@@ -57,7 +58,8 @@ export function createVoxStartTest<P extends object>(
 ): (draft?: VoiceModuleDraft, options?: VoiceTestStartOptions) => Promise<VoiceTestSession> {
   const now = opts.now ?? (() => Date.now());
   const tolerance = opts.endToleranceMs ?? 0;
-  return async (draft, options) => {
+  // withTestFake: the real transport, always in this tree (the harness's fake build alone flips its door).
+  return withTestFake("vox", async (draft, options) => {
     const profile = typeof opts.profile === "function" ? opts.profile(draft) : opts.profile;
     let limitMs: number | null = null;
     const transport = createLiveMicTransport<P>(
@@ -111,5 +113,5 @@ export function createVoxStartTest<P extends object>(
         if (!hub.stopped) opened.setMuted?.(muted);
       },
     };
-  };
+  });
 }
