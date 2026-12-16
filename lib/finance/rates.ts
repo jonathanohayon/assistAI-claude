@@ -229,6 +229,10 @@ export type PerMinuteCodeFigure = {
  * Grok = REALTIME_PROVIDER_MODEL). Nothing invented: an engine / model absent
  * here and from the stored table is « prix inconnu » (null).
  */
+/** Gemini 4 Live's audio prices per minute, Google's pricing page (gemini-4-live, paid tier), read 2026-12-16. */
+export const GEMINI_4_LIVE_AUDIO_IN_PER_MIN = 0.005;
+export const GEMINI_4_LIVE_AUDIO_OUT_PER_MIN = 0.018;
+
 export const PER_MINUTE_CODE_FIGURES: Readonly<Record<RealtimeProvider, Readonly<Record<string, PerMinuteCodeFigure>>>> = {
   openai: {
     // OpenAI: « Audio tokens in user messages are 1 token per 100 ms of audio,
@@ -246,16 +250,20 @@ export const PER_MINUTE_CODE_FIGURES: Readonly<Record<RealtimeProvider, Readonly
   },
   gemini: {
     // The model we run (lib/realtime-provider.ts REALTIME_PROVIDER_MODEL.gemini).
-    // Google: « Token pricing stays the same » as 3.8 Live (G-4, read
-    // 2026-12-16): the same per-minute floor. TO RE-READ on the 4 Live page's
-    // audio prices before merge (spec item 7).
+    // Google's pricing page, section gemini-4-live, paid tier, read 2026-12-16
+    // (https://aistudio.google.com/docs/pricing; the same figures on
+    // https://aistudio.google.com/docs/models/gemini-4-live):
+    //   input « $3.00 or $0.005/min (audio) » (text « $0.75 »),
+    //   output « $12.00 or $0.018/min (audio) » (text « $4.50 »).
+    // A FLOOR (admin: « dès ≈ »): audio only, the caller's microphone the
+    // whole minute + the agent speaking half of it.
     "gemini-4-live": {
-      usd: 0.014,
+      usd: Math.round((GEMINI_4_LIVE_AUDIO_IN_PER_MIN + GEMINI_4_LIVE_AUDIO_OUT_PER_MIN / 2) * 1e6) / 1e6,
       kind: "floor",
-      source: "https://aistudio.google.com/docs/models/gemini-4-live",
+      source: "https://aistudio.google.com/docs/pricing (gemini-4-live) + https://aistudio.google.com/docs/models/gemini-4-live",
       readOn: "2026-12-16",
       assumption:
-        "audio only, the same per-minute audio prices as Gemini 3.8 Live (Google: « Token pricing stays the same »): input « $0.005/min » for the whole minute + output « $0.018/min » for half of it = $0.005 + $0.009; EXCLUDES text / instructions tokens and any context billing (not stated by Google)",
+        "audio only, Google's own per-minute audio prices for Gemini 4 Live: input « $0.005/min » for the whole minute (the microphone streams continuously) + output « $0.018/min » for half of it = $0.005 + $0.009; EXCLUDES text / instructions tokens ($0.75 in / $4.50 out per 1M) and any context billing (not stated by Google)",
     },
     // The previous model: kept so older calls still price. Google calls 3.8
     // Live « previous-generation … we recommend updating to Gemini 4 Live ».

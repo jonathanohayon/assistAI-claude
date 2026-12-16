@@ -36,7 +36,8 @@ import { DEFAULT_GEMINI_LIVE_MODEL } from "tamara-voice/catalogue";
 import { languageRule } from "tamara-voice/engine";
 import { servedLanguageRule } from "../../lib/agent/call-language-rule";
 import { DEFAULT_ENGINE_LANGUAGES } from "../../lib/engine-languages";
-import { PER_MINUTE_CODE_FIGURES } from "../../lib/finance/rates";
+import { GEMINI_4_LIVE_AUDIO_IN_PER_MIN, GEMINI_4_LIVE_AUDIO_OUT_PER_MIN, PER_MINUTE_CODE_FIGURES, perMinuteDisplay } from "../../lib/finance/rates";
+import { engineCostLabel } from "../../lib/admin-engine-cost";
 import { inboundLanguageDirective } from "../../lib/persona/languages";
 import { REALTIME_PROVIDER_MODEL } from "../../lib/realtime-provider";
 import { languageStatements } from "./fixtures/call-language-statements";
@@ -241,9 +242,25 @@ const ok = (c: unknown, m: string) => {
   assert.equal(DEFAULT_GEMINI_LIVE_MODEL, "gemini-4-live");
   const g = PER_MINUTE_CODE_FIGURES.gemini;
   ok(g["gemini-4-live"] && g["gemini-3.8-live"], "a 4 Live row, the 3.8 row kept for older calls");
-  assert.equal(g["gemini-4-live"].usd, g["gemini-3.8-live"].usd, "« Token pricing stays the same »");
-  checks += 2;
-  console.log("ok: 7. Gemini 4 Live served and priced (= 3.8), the 3.8 row kept");
+  // From Google's pricing page (gemini-4-live, read 2026-12-16): $0.005/min audio in, $0.018/min audio out.
+  assert.deepEqual([GEMINI_4_LIVE_AUDIO_IN_PER_MIN, GEMINI_4_LIVE_AUDIO_OUT_PER_MIN], [0.005, 0.018], "the page's per-minute audio prices");
+  const row = g["gemini-4-live"];
+  assert.equal(row.usd, 0.014, "the floor: the whole minute in + half of it out = $0.005 + $0.009");
+  assert.equal(row.kind, "floor");
+  assert.equal(row.readOn, "2026-12-16");
+  ok(row.source.includes("https://aistudio.google.com/docs/pricing"), "cites Google's pricing page");
+  // The admin display: the code row of the SERVED model, shown as a floor « dès ≈ », like the other engines' floors.
+  const shown = perMinuteDisplay(null, "gemini", REALTIME_PROVIDER_MODEL.gemini);
+  assert.deepEqual(shown, { usdPerMinute: 0.014, source: "code", kind: "floor" });
+  const sp = (x: string | null) => (x ?? "").replace(/[\s\u00a0\u202f]+/g, " "); // the formatter's narrow / no-break spaces
+  assert.equal(sp(engineCostLabel(shown, "fr")), "dès ≈ 0,014 $US / min · audio seul, hors contexte");
+  assert.equal(sp(engineCostLabel(shown, "fr", "compact")), "dès ≈ 0,014 $US / min");
+  // The same rendering as the other floor rows (OpenAI's code floor).
+  const openaiFloor = perMinuteDisplay(null, "openai", "gpt-realtime-2.1");
+  assert.equal(openaiFloor?.source === "code" && openaiFloor.kind, "floor");
+  ok(engineCostLabel(openaiFloor, "fr")!.startsWith("dès ≈ ") && engineCostLabel(shown, "fr")!.startsWith("dès ≈ "), "both floors render « dès ≈ »");
+  checks += 4;
+  console.log("ok: 7. Gemini 4 Live served and priced from Google's pricing page (a floor, « dès ≈ 0,014 »), the 3.8 row kept");
 }
 
 console.log(`ALL VOICE-V2-WEB-QUALITY TESTS PASSED (${checks} checks)`);
