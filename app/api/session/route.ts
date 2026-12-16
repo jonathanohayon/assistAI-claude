@@ -14,7 +14,7 @@ import {
   demoSessionVoice,
 } from "@/lib/demo-session";
 import { clamp } from "@/lib/numbers";
-import { envOrDefaultOpenaiModel, servedAsLatestOpenaiModel, servedOpenaiModelOr } from "@/lib/openai-latest-model";
+import { envOrDefaultOpenaiModel, isDefaultOpenaiModel, servedOpenaiModelOr } from "@/lib/openai-latest-model";
 import { clientIp } from "@/lib/rate-limit";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
 import { isSessionDryRun, sessionDryRun } from "@/lib/session-dry-run";
@@ -342,11 +342,10 @@ function sessionModel(
   // isDefaultOpenaiModel): a demo account model that means "OpenAI's default"
   // (null, blank, the legacy column default, or no demo account at all) runs
   // the supplier's latest offered model; any other stored id is kept exactly
-  // as before; a stored id on the retiring list (lib/openai-retiring-models.ts)
-  // runs the latest too (servedAsLatestOpenaiModel, no date). If the catalogue
-  // offers no OpenAI model: today's value + one admin alert, never a failed session.
+  // as before. If the catalogue offers no OpenAI model: today's value + one
+  // admin alert, never a failed session.
   const demoStored = demoModel ?? null;
-  return isDemo && servedAsLatestOpenaiModel(demoStored)
+  return isDemo && isDefaultOpenaiModel(demoStored)
     ? servedOpenaiModelOr(demoStored, todayModel)
     : todayModel;
 }

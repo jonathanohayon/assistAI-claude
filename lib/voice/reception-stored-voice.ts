@@ -41,7 +41,6 @@ import { servedCallSpeedOpenai } from "@/lib/voice/engine";
 import { VOICE_PACES, type VoicePace } from "@/lib/voice/public";
 import { readStoredVoice, storedVoiceRow, type StoredVoiceRead, type StoredVoiceRow } from "@/lib/voice/read";
 import { servedInboundVoice } from "@/lib/voice/serve";
-import { servedOpenaiModel } from "@/lib/openai-latest-model";
 
 export const RECEPTION_STORED_FAILED_EVENT = "voice_contract_reception_stored_failed";
 
@@ -145,11 +144,10 @@ export function receptionistOpenerVoiceId<V extends string | null>(row: Receptio
 
 /**
  * The (voice, model, style, speed) the pre-rendered opener is spoken with:
- *   - switch off (or nothing stored / unreadable / a throw) → today's voice
- *     column verbatim, the model column AS SERVED (servedOpenaiModel), style
- *     null (the neutral opener);
+ *   - switch off (or nothing stored / unreadable / a throw) → today's voice +
+ *     model COLUMNS verbatim, style null (the neutral opener);
  *   - switch on, a readable stored voice → ITS voice id (the one the call
- *     serves) and its model, else the model column, AS SERVED;
+ *     serves) and its model, else the model column;
  *   - and its style is NOT warm → the call's OpenAI preset line (the opener
  *     renders on OpenAI). Warm → style null (the neutral opener).
  * `speed`, on EVERY path (off included): the speed the OpenAI call speaks
@@ -164,11 +162,8 @@ export function receptionistOpenerVoice(
 ): { voice: string; model: string; style: OpenerStyle; speed: number } {
   const stored = receptionStoredVoice(row, env);
   const speed = openerSpeedOf(row, stored);
-  // The model the CALL is served (lib/openai-latest-model.ts servedOpenaiModel:
-  // the default / a listed retiring id → the latest offered), never the raw
-  // stored id: the opener can't drift from the call. The cache key has no model.
-  if (!stored) return { voice: receptionistOpenerVoiceId(row, env), model: servedOpenaiModel(row.model), style: null, speed };
-  const model = servedOpenaiModel(stored.advanced.model ?? row.model);
+  if (!stored) return { voice: receptionistOpenerVoiceId(row, env), model: row.model, style: null, speed };
+  const model = stored.advanced.model ?? row.model;
   const tone = openerToneOf(stored, row);
   return { voice: stored.voiceId, model, style: tone === null ? null : { tone, speed }, speed };
 }
