@@ -625,8 +625,8 @@
       "photoCaption": "A call to your agent, between two meetings."
     },
     "trial": {
-      "hero": "Free trial: {days} days or {minutes} minutes, {agents, plural, one {# agent with its number} other {# agents, each with its number}}, no card.",
-      "full": "The trial lasts {days} days or {minutes} call minutes, whichever comes first. It includes {agents, plural, one {# agent with its number} other {# agents, each with its number}}, and asks for no card."
+      "hero": "Free trial: {days} days or {minutes} minutes, {agents, plural, one {# agent with its number} other {# agents and one number}}, no card.",
+      "full": "The trial lasts {days} days or {minutes} call minutes, whichever comes first. It includes {agents, plural, one {# agent with its number} other {# agents and one number}}, and asks for no card."
     },
     "contractShort": {
       "rail": "The contract",
@@ -1053,7 +1053,7 @@
               "unsafe_url": "This address can't be used. The help lists the accepted addresses.",
               "invalid": "A field is not valid. Check them.",
               "voice": "Pick one of the voices offered.",
-              "trial_limit": "Your trial already has its agent. Adding agents is part of the plan.",
+              "trial_limit": "Your trial already has {max, plural, one {its agent} other {its # agents}}. Adding agents is part of the plan.",
               "max_reached": "Your account has reached its number of agents.",
               "orders_closed": "Adding agents opens soon.",
               "legacy_unacknowledged": "Your current agent must first be saved in its settings.",

@@ -30,8 +30,9 @@
 //      numberless, else 409 connector_has_number), no other claim in flight
 //      for it (409 claim_in_progress), then the slots: the account's OTHER
 //      live connectors + the pending legacy card + unlinked claims not
-//      attached yet (the target connector already holds its slot). Trial: 1
-//      (B1 limits, trial_limit). Paid: the FIRST is included; beyond it,
+//      attached yet (the target connector already holds its slot). Trial: the
+//      B1 trial limit (default 2, trial_limit); a trial's number entitlement
+//      stays ONE (number_entitlement_trial_used for the 2nd agent). Paid: the FIRST is included; beyond it,
 //      canAddConnector's codes (max_reached / orders_closed), and with orders
 //      open 409 extra_number_unavailable (paid extras are B6), except on an
 //      ADMIN account (internal tests). The number not already in phone_numbers

@@ -16,6 +16,7 @@ import { canAddConnector, maxConnectors } from "../../lib/connectors/entitlement
 import { connectorRowView, legacyConnectorView } from "../../lib/connectors/legacy";
 import {
   DEFAULT_CONNECTOR_LIMITS,
+  defaultConnectorLimits,
   HARD_MAX_CONNECTORS,
   parseConnectorLimits,
 } from "../../lib/connectors/limits";
@@ -37,7 +38,8 @@ const src = (f: string) => readFileSync(join(ROOT, f), "utf8");
 
 // ── Limits: defaults, strict parser, hard ceiling ───────────────────────
 assert.equal(HARD_MAX_CONNECTORS, 10);
-assert.deepEqual({ ...DEFAULT_CONNECTOR_LIMITS }, { trial: 1, paid: 5 });
+// Jonathan 16/12: the free trial includes 2 agents (was 1); paid unchanged.
+assert.deepEqual({ ...DEFAULT_CONNECTOR_LIMITS }, { trial: 2, paid: 5 });
 assert.deepEqual(parseConnectorLimits({ trial: 1, paid: 5 }), { trial: 1, paid: 5 });
 assert.deepEqual(parseConnectorLimits({ trial: 0, paid: 10 }), { trial: 0, paid: 10 });
 for (const bad of [
@@ -145,6 +147,18 @@ const table: Array<[string, typeof PAID, number, Record<string, string>, { ok: b
 for (const [label, acc, n, env, want] of table) assert.deepEqual(canAddConnector(acc, n, L, env), want, label);
 assert.deepEqual(canAddConnector(PAID, 10, { trial: 1, paid: 99 }, ON), { ok: false, reason: "max_reached" }, "never an 11th");
 console.log(`ok: entitlement table (${table.length} rows + clamps)`);
+
+// ── The DEFAULT limits in a trial: 2 agents (Jonathan 16/12) ──────────────
+{
+  const D = defaultConnectorLimits();
+  assert.equal(maxConnectors(TRIAL, D), 2, "a trial account may have 2 agents by default");
+  assert.equal(maxConnectors(PAUSED, D), 2, "a paused trial reads the same limit");
+  assert.deepEqual(canAddConnector(TRIAL, 0, D, OFF), { ok: true }, "trial: the 1st agent");
+  assert.deepEqual(canAddConnector(TRIAL, 1, D, OFF), { ok: true }, "trial: the 2nd agent (orders closed or not: the trial never reaches orders_closed)");
+  assert.deepEqual(canAddConnector(TRIAL, 2, D, ON), { ok: false, reason: "trial_limit" }, "trial: the 3rd agent → trial_limit");
+  assert.deepEqual(canAddConnector(TRIAL, 2, D, OFF), { ok: false, reason: "trial_limit" }, "trial: the 3rd agent, orders off → still trial_limit");
+  console.log("ok: default limits: a trial creates its 2nd agent, the 3rd → trial_limit");
+}
 
 // ── Legacy derivation ───────────────────────────────────────────────────
 const tools = (clientAgent: unknown) => ({

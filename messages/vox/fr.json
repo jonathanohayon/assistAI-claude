@@ -625,8 +625,8 @@
       "photoCaption": "Un appel à votre agent, entre deux rendez-vous."
     },
     "trial": {
-      "hero": "Essai gratuit : {days} jours ou {minutes} minutes, {agents, plural, one {# agent avec son numéro} other {# agents, chacun avec son numéro}}, sans carte.",
-      "full": "L'essai dure {days} jours ou {minutes} minutes d'appel, au premier des deux seuils atteint. Il comprend {agents, plural, one {# agent avec son numéro} other {# agents, chacun avec son numéro}}, et ne demande pas de carte."
+      "hero": "Essai gratuit : {days} jours ou {minutes} minutes, {agents, plural, one {# agent avec son numéro} other {# agents et un numéro}}, sans carte.",
+      "full": "L'essai dure {days} jours ou {minutes} minutes d'appel, au premier des deux seuils atteint. Il comprend {agents, plural, one {# agent avec son numéro} other {# agents et un numéro}}, et ne demande pas de carte."
     },
     "contractShort": {
       "rail": "Le contrat",
@@ -1053,7 +1053,7 @@
               "unsafe_url": "Cette adresse ne peut pas être utilisée. L'aide détaille les adresses acceptées.",
               "invalid": "Un champ n'est pas valide. Vérifiez-les.",
               "voice": "Choisissez une des voix proposées.",
-              "trial_limit": "Votre essai compte déjà son agent. L'ajout d'agents fait partie de l'offre.",
+              "trial_limit": "Votre essai compte déjà {max, plural, one {son agent} other {ses # agents}}. L'ajout d'agents fait partie de l'offre.",
               "max_reached": "Votre compte a atteint son nombre d'agents.",
               "orders_closed": "L'ajout d'agents ouvre bientôt.",
               "legacy_unacknowledged": "Votre agent actuel doit d'abord être enregistré dans ses réglages.",

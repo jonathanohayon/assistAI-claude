@@ -7,8 +7,8 @@
 //   1. a running trial that never bought → 201, one purchase;
 //   2. the same trial after delete + recreate → 409
 //      number_entitlement_trial_used, NO purchase (the released claim counts);
-//   3. two parallel claims of one trial (two connectors, the catalogue's trial
-//      limit raised to 2) → exactly one 201, one 409 trial_used, ONE purchase
+//   3. two parallel claims of one trial (two connectors: the default trial
+//      limit is 2 since 16/12) → exactly one 201, one 409 trial_used, ONE purchase
 //      (the account lock; the first claim is held open after its count);
 //   4. not trialing, no plan: canceled → 409 account_inactive (today's
 //      refusal, unchanged); active on a reception plan with the connect
@@ -55,12 +55,15 @@
 //      id, the row NOT deleted, the state stored in app_settings; a re-run →
 //      no alert attempted; a failing list → skipped (event + state), the
 //      announced state kept, no stale alert.
+//  16. Jonathan 16/12: the trial has 2 agents and still ONE number: a trial
+//      buys its 1st agent's number (201), creates its 2nd agent (201), the
+//      2nd agent's claim → 409 number_entitlement_trial_used (« Votre essai
+//      inclut un seul numéro. »), nothing bought, no claim row; its 3rd
+//      create → 409 trial_limit.
 // Provoked DB states (declared): users.subscription_status flipped to
 // 'canceled' (to delete a trial's first connector) and back; users.products
 // set to a connect BASE for PAID (a state no route can write today);
-// users.trial_ends_at moved into the past for ENDED / DEAD / DEADF; the
-// catalogue's connectorLimits set to { trial: 2, paid: 5 } for RACE (and
-// reset); one 'released' claim row inserted directly for ADMIN (its history);
+// users.trial_ends_at moved into the past for ENDED / DEAD / DEADF; one 'released' claim row inserted directly for ADMIN (its history);
 // one phone_numbers row deleted directly (12: the old admin delete); claims'
 // created_at moved 10 min back (13: past the settle delay); one connector
 // soft-deleted directly (13: not attachable); two numbers pushed into the
@@ -130,6 +133,7 @@ const DEADP = id(0x83); // 9: the release failing at the pause, the account reac
 const NONUM = id(0x80); // 8: a trial ending unpaid with no connector number
 const TB = id(0x81); // 15: a trial whose rollback was released
 const TC = id(0x82); // 15: lifetime counts (rows only)
+const TWO = id(0x84); // 16: a trial with 2 agents, one number
 const ROLLT = id(0x7c); // 10: a rollback whose release fails (an admin: no entitlement in the way)
 const RECNUM = id(0x7d); // 11: a reception account with a plain number
 const GONE = id(0x7e); // 12: an active claim whose row vanished
@@ -153,8 +157,6 @@ async function main() {
   const { numberClaimDeps } = await import("../../lib/connectors/number-claims");
   const { claimNumber } = await import("../../lib/connectors/numbers");
   const { setCapAfterCountForTests } = await import("../../lib/connectors/number-cap");
-  const { setProductCatalogue } = await import("../../lib/products");
-  const { defaultProductCatalogue } = await import("../../lib/product-catalogue");
   const { trialCleanupDeps } = await import("../../lib/trial-cleanup-deps");
 
   trialCleanupDeps.sendWarning = async () => ({ ok: true, id: "mock" });
@@ -248,6 +250,7 @@ async function main() {
     [DEADP, "user", "trialing"],
     [TB, "user", "trialing"],
     [TC, "user", "trialing"],
+    [TWO, "user", "trialing"],
     [ROLLT, "admin", "active"],
     [RECNUM, "user", "active"],
     [GONE, "admin", "active"],
@@ -282,7 +285,7 @@ async function main() {
   console.log("ok: delete + recreate never grants a second trial number (409 number_entitlement_trial_used)");
 
   // ── 3. Two parallel claims of one trial → one purchase ─────────────────
-  await setProductCatalogue(defaultProductCatalogue(), undefined, { trial: 2, paid: 5 }); // provoked: room for 2 connectors
+  // No catalogue row: the DEFAULT trial limit (2 since 16/12) gives the room for 2 connectors.
   as(RACE);
   const r1 = await draft(3);
   const r2 = await draft(4);
@@ -303,7 +306,6 @@ async function main() {
   assert.deepEqual(race.map((r) => r.status).sort(), [201, 409], `two parallel claims → one 201, one 409 (${JSON.stringify(race.map((r) => r.body))})`);
   assert.equal(race.find((r) => r.status === 409)!.body.error, "number_entitlement_trial_used");
   assert.equal(purchases().length - before, 1, "exactly one purchase");
-  await setProductCatalogue(defaultProductCatalogue(), undefined, { trial: 1, paid: 5 }); // reset
   console.log("ok: two parallel claims of one trial → one purchase, one 409 trial_used (the account lock)");
 
   // ── 4. No plan / not trialing ───────────────────────────────────────────
@@ -716,6 +718,30 @@ async function main() {
   await ins(4, "failed", "", false);
   assert.equal((await entitlementCounts(db, TC)).lifetime, 2, "failed without a SID → never counted");
   console.log("ok: the trial lifetime: a confirmed rollback release does not count (the cap does); unknown and unreleased failed do");
+
+  // ── 16. A trial's 2nd agent: created, but no 2nd number (Jonathan 16/12) ──
+  // No catalogue row anywhere in this suite: the DEFAULT limits (trial 2).
+  as(TWO);
+  const w1 = await draft(41);
+  const w1ok = await claim(w1, IL(41), 41);
+  assert.equal(w1ok.status, 201, `the trial's 1st agent gets its number (${JSON.stringify(w1ok.body)})`);
+  const w2 = await draft(42); // asserts 201: the trial's 2nd agent is created
+  const bought = purchases().length;
+  assert.deepEqual(await claim(w2, IL(42), 42), { status: 409, body: { error: "number_entitlement_trial_used" } }, "the 2nd agent's claim → the trial's one number is used");
+  assert.equal(purchases().length, bought, "nothing bought for the 2nd agent");
+  assert.deepEqual((await claimsOf(TWO)).map((c) => c.e164), [IL(41)], "no claim row for the refusal");
+  assert.equal((await phoneOf(w2)).p, null, "the 2nd agent stays numberless (its web address / the mic test only)");
+  const w3 = await res(
+    await collection.POST(
+      new NextRequest("http://localhost/api/dashboard/connectors", {
+        method: "POST",
+        body: JSON.stringify({ name: "Bot 43", url: "https://bot43.example.com/hook", mode: "lead" }),
+        headers: { "content-type": "application/json" },
+      }),
+    ),
+  );
+  assert.deepEqual([w3.status, w3.body], [409, { error: "trial_limit" }], "the trial's 3rd agent → trial_limit");
+  console.log("ok: a trial: 2 agents, ONE number (the 2nd agent's claim → 409 number_entitlement_trial_used; the 3rd create → trial_limit)");
 
   assert.deepEqual(network, [], "no network");
   console.log("number-entitlement-db: ok");

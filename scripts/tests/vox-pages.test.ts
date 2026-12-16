@@ -496,13 +496,26 @@ async function main() {
     assert.deepEqual(d.trial, { days: Math.round(TRIAL_DURATION_MS / 86_400_000), minutes: TRIAL_MINUTES_INCLUDED, agents: DEFAULT_CONNECTOR_LIMITS.trial });
     const heroOf = (p: typeof d) => textOf(inIntl(locale, h(Hero, { locale, pricing: p })));
     const tarifsOf = (p: typeof d) => textOf(inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: p, ordersOn: false, supportEmail: null, supportUrl: null })));
-    const word = locale === "fr" ? { d: "jours", m: "minutes", one: "1 agent avec son numéro", card: /sans carte|pas de carte/ } : { d: "days", m: "minutes", one: "1 agent with its number", card: /no card/ };
+    // Jonathan 16/12: the trial includes 2 agents (the default limit) and ONE number (never « each with its number »).
+    const word =
+      locale === "fr"
+        ? { d: "jours", m: "minutes", two: "2 agents et un numéro", one: "1 agent avec son numéro", each: "chacun avec son numéro", card: /sans carte|pas de carte/ }
+        : { d: "days", m: "minutes", two: "2 agents and one number", one: "1 agent with its number", each: "each with its number", card: /no card/ };
+    const trialStated = (text: string, agents: string) =>
+      text.includes(`14 ${word.d}`) && new RegExp(`(?:^|\\D)100 (?:call )?${word.m}`).test(text.replace(/[^.]*(?:included each month|incluses chaque mois)[^.]*\./g, "")) && text.includes(agents) && word.card.test(text);
     for (const text of [heroOf(d), tarifsOf(d)]) {
-      assert.ok(text.includes(`14 ${word.d}`) && new RegExp(`(?:^|\\D)100 (?:call )?${word.m}`).test(text.replace(/[^.]*(?:included each month|incluses chaque mois)[^.]*\./g, "")) && text.includes(word.one) && word.card.test(text), `${locale}: trial stated`);
+      assert.ok(trialStated(text, word.two), `${locale}: trial stated (2 agents, one number)`);
+      assert.ok(!text.includes(word.each), `${locale}: the trial never promises a number per agent`);
+    }
+    // Mutant: the old literal (1 agent) in place of the limit → the « 2 agents » check goes RED.
+    const old = { ...d, trial: { ...d.trial, agents: 1 } };
+    for (const text of [heroOf(old), tarifsOf(old)]) {
+      assert.ok(!trialStated(text, word.two), `${locale}: mutant (agents: 1) caught`);
+      assert.ok(text.includes(word.one), `${locale}: a limit of 1 still reads the singular`);
     }
     // Change each source → the copy changes.
-    const t2 = { ...d, trial: { days: 21, minutes: 150, agents: 2 } };
-    for (const text of [heroOf(t2), tarifsOf(t2)]) assert.ok(text.includes(`21 ${word.d}`) && new RegExp(`150 (?:call )?${word.m}`).test(text) && text.includes("2 agents"), `${locale}: trial follows its source`);
+    const t2 = { ...d, trial: { days: 21, minutes: 150, agents: 3 } };
+    for (const text of [heroOf(t2), tarifsOf(t2)]) assert.ok(text.includes(`21 ${word.d}`) && new RegExp(`150 (?:call )?${word.m}`).test(text) && text.includes("3 agents"), `${locale}: trial follows its source`);
     const stored2 = serializeCatalogueRow(defaultProductCatalogue(), undefined, { trial: 3, paid: 5 }, undefined);
     assert.equal((await loadVoxPricing({ read: async () => stored2, onInvalid: noop }))!.trial.agents, 3, "trial agents = the stored connectorLimits.trial");
     const saved = TRIAL_COPY_VALUES.days;

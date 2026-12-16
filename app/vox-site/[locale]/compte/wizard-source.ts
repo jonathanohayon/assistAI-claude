@@ -60,10 +60,12 @@ export type VoxWizardView =
       numberCost: NumberStanding["cost"];
       /** The claim gate's refusal at page load (VP 14/12); null = not refused (or unknown). */
       numberRefusal: NumberStanding["refusal"];
+      /** The agents this account may have (page.limits.max, the limits in force): the create's trial_limit sentence names it. */
+      agentMax: number;
     };
 
 /**
- * The account's existing agent (at the trial limit, its one agent): the
+ * The account's existing agent (at the trial limit, its first one): the
  * wizard's resume link when it was left before its number ("Reprendre"),
  * else its settings page. No agent → null.
  */
@@ -101,6 +103,7 @@ export function voxWizardView(
     voiceChoice: null,
     numberCost: null,
     numberRefusal: null,
+    agentMax: view.max,
   };
 }
 

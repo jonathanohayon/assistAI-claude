@@ -30,6 +30,7 @@ import { useEffect, useId, useRef } from "react";
 import { useTranslations } from "next-intl";
 
 import { createSeesPlan } from "@/lib/connectors/client/claim-see-plan";
+import { DEFAULT_CONNECTOR_LIMITS } from "@/lib/connectors/limits";
 import { useWizard } from "@/lib/connectors/client/use-wizard";
 import { WIZARD_STEPS, wizardTestDone, wizardTestSucceeded, type DetailsProblem, type WizardResume, type WizardStep } from "@/lib/connectors/client/wizard-store";
 import { CONTAINS_MAX, CONTAINS_MIN } from "@/lib/connectors/number-contains";
@@ -101,6 +102,13 @@ export type AgentWizardProps = {
    * the claim's 409 stays the authority. null / absent = not known refused.
    */
   numberRefusal?: NumberGateRefusal | null;
+  /**
+   * The agents this account may have (the server's page.limits.max, read
+   * from the connector limits in force): the create's trial_limit sentence
+   * names it. Absent = the default trial limit (trial_limit only happens in
+   * a trial).
+   */
+  agentMax?: number;
 };
 
 /** The step-2 buttons' variants: « Tester » leads until a successful test, then « Continuer vers le numéro » does (VP 14/12). */
@@ -118,7 +126,7 @@ function problemKey(p: DetailsProblem | null, field: DetailsProblem["field"]): s
   return p && p.field === field ? `account.wizard.details.problem.${p.field}.${p.reason}` : null;
 }
 
-export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, supportEmail, supportUrl, voiceChoice, engineChoice = false, tips, sampleAgent, contract, numberCost = null, numberRefusal = null }: AgentWizardProps) {
+export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, supportEmail, supportUrl, voiceChoice, engineChoice = false, tips, sampleAgent, contract, numberCost = null, numberRefusal = null, agentMax = DEFAULT_CONNECTOR_LIMITS.trial }: AgentWizardProps) {
   const t = useTranslations("Vox");
   const ids = useId();
   // The voices offered: the server's voiceChoice, through ONE function (components/vox/voices.ts).
@@ -156,7 +164,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
 
   const err = (field: DetailsProblem["field"]) => {
     const k = problemKey(w.problem, field);
-    return k ? t(k, { ports }) : null;
+    return k ? t(k, { ports, max: agentMax }) : null;
   };
 
   const details = () => {
@@ -292,7 +300,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
           {formErr ?? (w.busy ? t(w.connector ? "account.wizard.details.saving" : "account.wizard.details.creating") : "")}
         </p>
         {createSeesPlan(w.problem) ? (
-          // The trial's one agent is used: the offer is the way on (never « Activez »).
+          // The trial's agents are all used: the offer is the way on (never « Activez »).
           <p className="vx-editor__line" data-see-plan>
             <TextLink href={voxHref(locale, "billing")}>{t("account.wizard.number.seePlan")}</TextLink>
           </p>

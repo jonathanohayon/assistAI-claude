@@ -47,8 +47,8 @@ update users set site = 'vox' where email = 'browser-24@example.com';
 -- default: no secret, no number, enabled, never tested), so suite 93's (f')
 -- captures can draw the agent editor (an example.com address: the fixtures guard; suite 93 (f')
 -- points it at SAMPLE_AGENT_URL at run time, from the constant, for the marker capture). A separate account, not browser-24:
--- the trial allows one agent (lib/connectors/limits.ts trial: 1), so an agent
--- on browser-24 would turn its wizard (suite 93 (f)) into the limit page.
+-- browser-24 stays agentless (its wizard, suite 93 (f), starts empty); the
+-- trial limit itself is read from lib/connectors/limits.ts (trial: 2 since 16/12).
 update users set site = 'vox' where email = 'browser-29@example.com';
 insert into connectors (user_id, name, url, mode)
 select id, 'Agent exemple', 'https://agent.example.com/vox', 'voice'

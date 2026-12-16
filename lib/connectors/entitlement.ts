@@ -2,7 +2,7 @@
 // whether it may add one now. Pure, no I/O.
 //
 //   - in trial (the sign-up trial gate, lib/trial.ts signupTrialGateApplies:
-//     trialing or trial_paused, non-admin) → limits.trial (default 1);
+//     trialing or trial_paused, non-admin) → limits.trial (default 2);
 //   - otherwise → limits.paid (default 5). Paid extras' quantity arrives in B6.
 //   - always clamped to HARD_MAX_CONNECTORS (10), whatever the limits say.
 //
