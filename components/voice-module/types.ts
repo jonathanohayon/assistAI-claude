@@ -108,6 +108,8 @@ export interface VoiceTestSession {
   /** Subscribe to state changes ("connecting" | "live" | "ended" | "error"). Returns an unsubscribe. */
   onState(listener: (state: VoiceTestState, detail?: { reason?: string }) => void): () => void;
   stop(): void;
+  /** Mutes / unmutes the caller's microphone. Optional: the card shows its mute toggle ONLY when the session has it. */
+  setMuted?(muted: boolean): void;
 }
 
 export type VoiceTestState = "connecting" | "live" | "ended" | "error";

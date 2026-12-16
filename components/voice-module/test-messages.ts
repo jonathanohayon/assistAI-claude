@@ -51,6 +51,8 @@ export interface TestCardMessages {
   status: { idle: string; connecting: string; live: string; ended: string; error: string };
   startAria: string;
   stopAria: string;
+  mute: string;
+  muted: string;
   hintLive: string;
   hintIdle: string;
   conversation: string;
@@ -75,6 +77,8 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
     },
     startAria: "Démarrer le test vocal", // LiveTest.startAria
     stopAria: "Arrêter le test", // LiveTest.stopAria
+    mute: "Couper le micro", // LiveTest.mute
+    muted: "Micro coupé", // LiveTest.muted
     hintLive: "Parlez, ou cliquez pour arrêter", // LiveTest.hintLive
     hintIdle: "Cliquez et parlez pour tester", // LiveTest.hintIdle
     conversation: "Conversation", // LiveTest.conversation
@@ -109,6 +113,8 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
     },
     startAria: "Start the voice test", // LiveTest.startAria
     stopAria: "Stop the test", // LiveTest.stopAria
+    mute: "Mute mic", // LiveTest.mute
+    muted: "Mic muted", // LiveTest.muted
     hintLive: "Speak, or click to stop", // LiveTest.hintLive
     hintIdle: "Click and speak to test", // LiveTest.hintIdle
     conversation: "Conversation", // LiveTest.conversation
@@ -143,6 +149,8 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
     },
     startAria: "התחלת בדיקה קולית", // LiveTest.startAria
     stopAria: "עצירת הבדיקה", // LiveTest.stopAria
+    mute: "השתקת המיקרופון", // LiveTest.mute
+    muted: "המיקרופון מושתק", // LiveTest.muted
     hintLive: "דברו, או לחצו כדי לעצור", // LiveTest.hintLive
     hintIdle: "לחצו ודברו כדי לבדוק", // LiveTest.hintIdle
     conversation: "שיחה", // LiveTest.conversation

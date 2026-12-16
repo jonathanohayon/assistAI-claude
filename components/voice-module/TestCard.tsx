@@ -55,6 +55,10 @@ export interface TestCardModel {
   remainingMs: number | null;
   start: () => void;
   stop: () => void;
+  /** The running session offers a mute (VoiceTestSession.setMuted); false → no toggle. */
+  canMute: boolean;
+  muted: boolean;
+  toggleMute: () => void;
 }
 
 export function useTestCard(props: TestCardProps, clock: TestCardClock = BROWSER_TEST_CARD_CLOCK): TestCardModel {
@@ -64,6 +68,8 @@ export function useTestCard(props: TestCardProps, clock: TestCardClock = BROWSER
   const [limitMs, setLimitMs] = useState<number | null>(null);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [now, setNow] = useState<number>(0);
+  const [canMute, setCanMute] = useState(false);
+  const [muted, setMuted] = useState(false);
 
   const clockRef = useRef(clock);
   const propsRef = useRef(props);
@@ -103,6 +109,8 @@ export function useTestCard(props: TestCardProps, clock: TestCardClock = BROWSER
     setFailure(null);
     setLimitMs(null);
     setStartedAt(null);
+    setCanMute(false);
+    setMuted(false);
     go("connecting");
     propsRef.current.startTest().then(
       (session) => {
@@ -114,6 +122,7 @@ export function useTestCard(props: TestCardProps, clock: TestCardClock = BROWSER
         sessionRef.current = session;
         const limit = typeof session.limitMs === "number" && Number.isFinite(session.limitMs) && session.limitMs > 0 ? session.limitMs : null;
         setLimitMs(limit);
+        setCanMute(typeof session.setMuted === "function");
         const t0 = clockRef.current.now();
         setStartedAt(t0);
         setNow(t0);
@@ -180,7 +189,15 @@ export function useTestCard(props: TestCardProps, clock: TestCardClock = BROWSER
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount / unmount only
   }, []);
 
-  return { phase, lines, failure, limitMs, remainingMs, start, stop };
+  const toggleMute = () => {
+    const s = sessionRef.current;
+    if (!s?.setMuted || phaseRef.current !== "live") return;
+    const next = !muted;
+    s.setMuted(next);
+    setMuted(next);
+  };
+
+  return { phase, lines, failure, limitMs, remainingMs, start, stop, canMute, muted, toggleMute };
 }
 
 export function TestCard(props: TestCardProps) {
@@ -199,7 +216,7 @@ export function TestCardView({
   locale: VoiceModuleLocale;
   disabled?: boolean;
   note?: ReactNode;
-  model: Pick<TestCardModel, "phase" | "lines" | "failure" | "remainingMs" | "start" | "stop">;
+  model: Pick<TestCardModel, "phase" | "lines" | "failure" | "remainingMs" | "start" | "stop" | "canMute" | "muted" | "toggleMute">;
 }) {
   const m = TEST_CARD_MESSAGES[locale];
   // The box scrolls to the latest line.
@@ -275,6 +292,20 @@ export function TestCardView({
           <p className="max-w-[200px] text-center text-xs font-medium leading-relaxed text-[var(--vm-muted,#475569)]">
             {live ? m.hintLive : m.hintIdle}
           </p>
+
+          {live && model.canMute ? (
+            <button
+              type="button"
+              onClick={model.toggleMute}
+              aria-pressed={model.muted}
+              data-vm-test-mute
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold ring-1 ring-inset ring-[var(--vm-border,#e2e8f0)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--vm-ring,#22d3ee)] ${
+                model.muted ? "bg-[var(--vm-accent,#0e7490)] text-white" : "bg-[var(--vm-surface,#ffffff)] text-[var(--vm-muted,#475569)]"
+              }`}
+            >
+              {model.muted ? m.muted : m.mute}
+            </button>
+          ) : null}
 
           {remainingMs !== null ? (
             <p
