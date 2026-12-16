@@ -103,7 +103,7 @@ async function main() {
   assert.equal(await rows(), before, "a valid draft test stores nothing");
   for (const [profile, field] of [
     [{ voiceId: "no-such-voice-xyz" }, null],
-    [{ style: { warmth: 3 } }, "voice.style.warmth"],
+    [{ style: { warmth: 3 } }, "voice.warmth"],
     [{ language: { preferred: "fr" } }, "voice.language"],
   ] as const) {
     const r = await post({ profile });

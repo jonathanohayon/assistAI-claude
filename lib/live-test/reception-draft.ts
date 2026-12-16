@@ -64,7 +64,7 @@ export function receptionDraftV1Patch(
       const settings = STYLE_SETTINGS as readonly string[];
       for (const k of Object.keys(style)) {
         if (!settings.includes(k)) fields.push(`voice.style.${k}: unknown`);
-        else if (k !== "speed") fields.push(`voice.style.${k}: ${NOT_SERVED}`);
+        else if (k !== "speed") fields.push(`voice.${k}: ${NOT_SERVED}`);
       }
       if (style.speed !== undefined) {
         if (!(STYLE_STOPS as readonly unknown[]).includes(style.speed)) fields.push("voice.style.speed: not a stop");
