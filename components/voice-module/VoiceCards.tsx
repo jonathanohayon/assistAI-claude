@@ -132,7 +132,12 @@ export interface VoiceCardsViewProps {
   onListen(voice: VoiceOption): void;
   onCardKeys?(e: KeyboardEvent<HTMLElement>): void;
   onFilterKeys?(e: KeyboardEvent<HTMLElement>): void;
+  /** The current voice when it is not among the cards (VoiceModuleProps.currentVoiceOutsideList). */
+  outside?: VoiceOption;
 }
+
+/** The id the outside voice plays under (never a card id). */
+export const OUTSIDE_ID = "__current-outside__";
 
 export function VoiceCardsView(p: VoiceCardsViewProps) {
   const t = (key: Parameters<typeof vmText>[1], vars?: Record<string, string | number>) => vmText(p.locale, key, vars);
@@ -238,6 +243,29 @@ export function VoiceCardsView(p: VoiceCardsViewProps) {
         })}
       </div>
 
+      {p.outside && (
+        <div className="mt-2 flex min-h-11 items-center gap-2" data-voice-outside>
+          <p className="m-0 min-w-0 flex-1 text-sm text-[var(--vm-text)]">
+            {t("currentVoice", { name: p.outside.name || t(p.outside.gender === "male" ? "unnamedMale" : "unnamedFemale") })}
+          </p>
+          {p.outside.sampleUrl && (
+            <button
+              type="button"
+              aria-pressed={p.playing === OUTSIDE_ID}
+              aria-label={t("listenTo", { name: p.outside.name })}
+              data-voice-listen={OUTSIDE_ID}
+              disabled={p.disabled}
+              onClick={() => p.onListen(p.outside!)}
+              className={`inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--vm-border)] bg-[var(--vm-surface)] text-[var(--vm-accent)] disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS}`}
+            >
+              <svg aria-hidden viewBox="0 0 24 24" fill="currentColor" className="h-3.5 w-3.5">
+                {p.playing === OUTSIDE_ID ? <path d="M7 5h4v14H7zM13 5h4v14h-4z" /> : <path d="M8 5v14l11-7z" />}
+              </svg>
+            </button>
+          )}
+        </div>
+      )}
+
       {p.hidden > 0 && (
         <button
           type="button"
@@ -255,6 +283,23 @@ export function VoiceCardsView(p: VoiceCardsViewProps) {
 
 // ── The stateful component ──────────────────────────────────────────────
 
+/** Every mounted card list's player: stopVoicePreview() stops them all. */
+const LIVE_PLAYERS = new Set<{ stop(): void }>();
+
+/**
+ * Stops any « Écouter » sample playing in a mounted voice module (a site calls it when its own bar saves, so no
+ * sample keeps playing over the save). Nothing playing → nothing.
+ */
+export function stopVoicePreview(): void {
+  for (const p of LIVE_PLAYERS) p.stop();
+}
+
+/** Registers a player for stopVoicePreview(); returns the unregister. */
+export function registerVoicePreview(player: { stop(): void }): () => void {
+  LIVE_PLAYERS.add(player);
+  return () => void LIVE_PLAYERS.delete(player);
+}
+
 export interface VoiceCardsProps {
   locale: VoiceModuleLocale;
   voices: readonly VoiceOption[];
@@ -263,6 +308,8 @@ export interface VoiceCardsProps {
   disabled?: boolean;
   /** The playback rate « Écouter » applies (default 1). */
   previewRate?: number;
+  /** The current voice outside the cards (its line + « Écouter »). */
+  outside?: { name: string; gender: VoiceGender; sampleUrl?: string };
 }
 
 /** Arrow keys on a radiogroup of buttons (roving tabindex); focus follows the pick on the next frame. */
@@ -278,7 +325,7 @@ function rovingKeys(ids: readonly string[], current: string, attr: string, onPic
   };
 }
 
-export function VoiceCards({ locale, voices, value, onChange, disabled, previewRate }: VoiceCardsProps) {
+export function VoiceCards({ locale, voices, value, onChange, disabled, previewRate, outside }: VoiceCardsProps) {
   const labelId = useId();
   const [gender, setGender] = useState<GenderFilter>("all");
   const [showAll, setShowAll] = useState(false);
@@ -290,8 +337,14 @@ export function VoiceCards({ locale, voices, value, onChange, disabled, previewR
   const ids = items.map((v) => v.id);
   const focusId = selected && ids.includes(selected) ? selected : (ids[0] ?? "");
 
-  // Unmount: nothing keeps playing out of reach.
-  useEffect(() => () => player.stop(), [player]);
+  // Registered for stopVoicePreview(); unmount: nothing keeps playing out of reach.
+  useEffect(() => {
+    const unregister = registerVoicePreview(player);
+    return () => {
+      unregister();
+      player.stop();
+    };
+  }, [player]);
   // The rate moved while a sample plays: the playing sample follows.
   useEffect(() => {
     const a = player.current();
@@ -324,6 +377,7 @@ export function VoiceCards({ locale, voices, value, onChange, disabled, previewR
       onGender={setGender}
       onShowAll={setShowAll}
       onListen={(v) => toggleListen(player, v, previewRate, (url) => new Audio(url))}
+      {...(outside ? { outside: { id: OUTSIDE_ID, name: outside.name, gender: outside.gender, ...(outside.sampleUrl ? { sampleUrl: outside.sampleUrl } : {}) } } : {})}
       onCardKeys={disabled ? undefined : rovingKeys(ids, focusId, "data-voice-id", pick)}
       onFilterKeys={rovingKeys(["all", "female", "male"], gender, "data-id", (g) => setGender(g as GenderFilter))}
     />
