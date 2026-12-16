@@ -141,7 +141,10 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
       connect_failed: "La connexion n'a pas abouti. Vérifiez votre réseau et votre micro, puis réessayez.", // LiveTest.errors.connectFailed
       failed: "Le test n'a pas pu démarrer. Réessayez.", // LiveTest.errors.failed
       not_testable: "Rien à tester pour l'instant : enregistrez d'abord les réglages de votre agent.", // NEW (PR 765 409)
-      invalid_voice_config: "Ces réglages ne peuvent pas être testés ici.", // NEW (PR 765 400, neutral)
+      // NEW (PR 765 400, neutral). VP's « Enregistrez-les pour voir ce qui doit être corrigé. » is NOT appended: the
+      // save refuses the same draft, but the config form shows one generic sentence (DashboardConfig.errVoiceSave),
+      // never the field (scripts/tests/voice-module-test-card.test.ts pins both facts).
+      invalid_voice_config: "Ces réglages ne peuvent pas être testés ici.",
       admin_only: "Un de ces réglages ne peut être changé que par notre équipe : il ne peut pas être testé ici.", // NEW (PR 765 403)
       mic_refused: "Le micro est bloqué pour ce site.", // Vox.account.voiceStyle.mic.error.refused, 1st sentence (the how-to: ./mic-help)
       no_microphone: "Aucun micro n'a été trouvé. Branchez-en un, puis réessayez.", // Vox.account.voiceStyle.mic.error.noMicrophone

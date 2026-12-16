@@ -895,6 +895,51 @@ test("reception flip, VOICE-only dirty: a non-voice edit → no profile, no draf
   assert.equal(receptionVoiceDirty(saved, { ...saved, advanced: { ...saved.advanced, speed: 1.1 } }), true);
 });
 
+test("reception 400 invalid_voice_config: the save refuses the same draft but SHOWS NO field error → the neutral sentence only (no « Enregistrez-les… »)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const path = await import("node:path");
+  const { planReceptionDraft } = await import("../../lib/live-test/reception-draft");
+  const { planReceptionVoiceV2Write } = await import("../../lib/voice/reception-v2-write");
+  const { setVoiceContractFallbackSink } = await import("../../lib/voice/read");
+  setVoiceContractFallbackSink(() => {});
+  const COLUMNS = { voice: "marin", model: "gpt-realtime-2", speed: 1, realtimeProvider: null, voiceProfile: null, noiseReductionLevel: 8 };
+  // The same invalid draft through the REAL gates: the token route's dry run and the save (PUT /api/dashboard/config
+  // → lib/voice/route-writes.ts inboundVoiceConfigUpdates → the same planReceptionVoiceV2Write).
+  const profile = receptionTestProfile({ engineId: null, language: null, voiceId: "no-such-voice-xyz", preset: null, pace: 2, scales: {} });
+  const test400 = planReceptionDraft({ profile, storedVoiceConfig: null, storedColumns: COLUMNS, actor: "tenant" });
+  const save400 = planReceptionVoiceV2Write({ storedVoiceConfig: null, storedColumns: COLUMNS, v1Patch: { voiceId: "no-such-voice-xyz", pace: "normal" }, actor: "tenant" });
+  assert.ok(!test400.ok && !save400.ok);
+  assert.equal(test400.status, 400);
+  assert.deepEqual(test400.body, save400.body, "the save refuses it too, same { error, fields }");
+  assert.equal((save400.body as { error: string }).error, "invalid_voice_config");
+  assert.ok(((save400.body as { fields: string[] }).fields ?? []).length > 0, "the save's 400 carries field paths");
+  // …but the config form shows the owner ONE generic sentence for it, never the fields (config-form.tsx, the voice save branch).
+  const form = readFileSync(path.resolve(__dirname, "../../app/[locale]/dashboard/config-form.tsx"), "utf8");
+  assert.match(form, /data\?\.error === "invalid_voice_config"[\s\S]{0,120}\? t\("errVoiceSave"\)/, "the save's 400 → errVoiceSave");
+  const voiceBranch = form.slice(form.indexOf('data?.error === "invalid_voice_config"') - 400, form.indexOf('t("errVoiceSave")') + 40);
+  assert.doesNotMatch(voiceBranch, /fields/, "the voice save's error reads no fields");
+  for (const l of ["fr", "en", "he"]) {
+    const m = JSON.parse(readFileSync(path.resolve(__dirname, `../../messages/${l}.json`), "utf8"));
+    assert.doesNotMatch(m.DashboardConfig.errVoiceSave, /\{/, `${l}: errVoiceSave names no field`);
+  }
+  // So the VP's addition does NOT apply: the card shows only the neutral sentence.
+  assert.equal(TEST_CARD_MESSAGES.fr.errors.invalid_voice_config, "Ces réglages ne peuvent pas être testés ici.");
+  assert.equal(TEST_CARD_MESSAGES.en.errors.invalid_voice_config, "These settings can't be tested here.");
+  for (const l of ["fr", "en", "he"] as const) {
+    const x = TEST_CARD_MESSAGES[l].errors.invalid_voice_config;
+    assert.ok(!/Enregistrez-les|Save them|שמרו אותן/.test(x), `${l}: no « save to see » addition`);
+  }
+  await withGlobalFetch(mockFetch([], 400, test400.body), async () => {
+    const { m, html } = mountCard({ locale: "fr", draft: RX_DRAFT, startTest: createReceptionStartTest({ dirty: true }) as RxStart });
+    m.result.start();
+    await settle();
+    const h = html().replace(/&#x27;/g, "'");
+    assert.ok(h.includes("Ces réglages ne peuvent pas être testés ici."));
+    assert.ok(!h.includes("Enregistrez-les"));
+    m.unmount();
+  });
+});
+
 (async () => {
   for (const t of tests) {
     try {
