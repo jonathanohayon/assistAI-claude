@@ -912,8 +912,9 @@ export function ConfigForm({
     persistTileOrder(next);
   };
 
-  // The page's live-test column: not while the voice tile (the module, with its own test card) is open.
-  const { shown: liveTestShown, beside: liveTestBeside } = liveTestColumn(section, activeTile);
+  // The page's live-test column: the grid never changes with the open tile; only its panel is left out while
+  // the voice tile (the module, with its own test card) is open.
+  const { shown: liveTestShown, beside: liveTestBeside, panel: liveTestPanel } = liveTestColumn(section, activeTile);
 
   return (
     // The bottom room follows the save dock's REAL height (--save-dock-h, set
@@ -954,15 +955,18 @@ export function ConfigForm({
          *  xl+  : positionné dans la col droite, row 2, sticky sous le
          *         header pendant le scroll. */}
         {liveTestShown && (
-        <aside className={`card-hover anim-fade-up mb-8 ${liveTestBeside ? "xl:col-start-2 xl:row-start-2 xl:mb-0" : ""}`}>
+        <aside className={`card-hover anim-fade-up mb-8 ${liveTestBeside ? "xl:col-start-2 xl:row-start-2 xl:mb-0" : ""} ${liveTestPanel ? "" : liveTestBeside ? "max-xl:hidden" : "hidden"}`}>
           {/* Sticky just below the header. The previous centring trick
            *  (mt-[280px] + -translate-y-1/2) moved the panel up visually but
            *  its layout box still reserved the 280 px, leaving an empty band
            *  under the tiles at the bottom of the page. */}
           <div className={liveTestBeside ? "xl:sticky xl:top-24" : undefined}>
+            {/* Not while the voice tile is open: the module's own test card is the one there. */}
+            {liveTestPanel && (
             <div id="live-test" className="scroll-mt-24">
               <LiveTestPanelLK dirty={dirty} asUserId={asUserId} />
             </div>
+            )}
           </div>
         </aside>
         )}
