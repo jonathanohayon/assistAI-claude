@@ -32,7 +32,8 @@ assert.equal(wordmarkTone(at({ open: true })), "brand");
 
 // 2. The real Logo: purple by default (every other screen), white on dark.
 // The wordmark is plain text in both tones: no halo or other child element.
-const wordmark = (html: string) => /<span class="(font-display[^"]*)">Tamara<\/span>/.exec(html)?.[1] ?? "";
+// (The span also carries the `data-wordmark` hook suite 93's V6 plant targets.)
+const wordmark = (html: string) => /<span data-wordmark="" class="(font-display[^"]*)">Tamara<\/span>/.exec(html)?.[1] ?? "";
 const brandHtml = renderToStaticMarkup(createElement(Logo));
 const brand = wordmark(brandHtml);
 assert.match(brand, /text-\[#8b5cf6\]/);
