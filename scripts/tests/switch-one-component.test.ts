@@ -6,10 +6,17 @@
 // blanked first):
 //   1. `role="switch"` (any spelling: role="switch", role={"switch"},
 //      role: "switch", setAttribute("role", "switch")) appears ONLY in the
-//      allowed files:
+//      allowed files (TRANSITIONAL, 16/12: two before the voice module, three now; the voice-module follow-up PR,
+//      the one that deletes VoiceBrick, collapses this back to ONE switch, the module's, used by bricks and vox,
+//      or states why it can't; board item « Switch: collapse to one component »):
 //        - components/bricks/Switch.tsx (THE switch);
 //        - components/vox/Switch.tsx: the vox site's own kit (its own brand
-//          and its own `vx` focus system, out of the focus-ring guard too).
+//          and its own `vx` focus system, out of the focus-ring guard too);
+//        - components/voice-module/Switch.tsx: the ONE voice module's switch.
+//          The module is standalone (scripts/tests/voice-module-boundary.test.ts
+//          refuses any import from components/bricks/), so it cannot render
+//          THE switch: it carries a copy of its behaviour, and reception's
+//          toggles inside the module stay role="switch" (browser suite 92).
 //   2. A hand-built switch without the role is caught as well: an element
 //      with `aria-checked` must carry role radio / checkbox / menuitemradio /
 //      menuitemcheckbox / option (a switch's aria-checked lives in an allowed file).
@@ -25,7 +32,7 @@ import { switchClasses } from "../../components/bricks/switch-ui";
 
 const ROOT = path.resolve(__dirname, "..", "..");
 
-export const ALLOWED_SWITCH_FILES = new Set(["components/bricks/Switch.tsx", "components/vox/Switch.tsx"]);
+export const ALLOWED_SWITCH_FILES = new Set(["components/bricks/Switch.tsx", "components/vox/Switch.tsx", "components/voice-module/Switch.tsx"]);
 
 /** Comments blanked (same length, newlines kept): block comments (incl. JSX {/* … *\/}) and whole-line // comments. */
 function blankComments(src: string): string {
@@ -112,6 +119,11 @@ assert.deepEqual(fileProblems(P, `<div role="checkbox" aria-checked={x} />`), []
 assert.deepEqual(fileProblems(P, `// role="switch" in a comment\n/* <b role="switch" aria-checked /> */\nconst x = 1;`), [], "probe: comments are ignored");
 assert.deepEqual(fileProblems("components/bricks/Switch.tsx", `<button role="switch" aria-checked={c} />`), [], "probe: the one Switch is allowed");
 assert.deepEqual(fileProblems("components/vox/Switch.tsx", `<button role="switch" aria-checked={c} />`), [], "probe: the vox kit's Switch is allowed");
+assert.deepEqual(fileProblems("components/voice-module/Switch.tsx", `<button role="switch" aria-checked={c} />`), [], "probe: the voice module's Switch is allowed");
+// Presence mutant: any OTHER file planting a switch stays red, the module's other files included.
+for (const other of ["components/voice-module/more-fields/ToggleField.tsx", "components/voice-module/Switch2.tsx", "components/bricks/voice/VoiceBrick.tsx"]) {
+  assert.equal(fileProblems(other, `<button type="button" role="switch" aria-checked={on} />`).length, 1, `probe: role="switch" planted in ${other} → red`);
+}
 console.log("ok: probes: role=\"switch\" in 4 spellings, and aria-checked without a radio / checkbox role, outside the Switch → red; radios, checkboxes, comments and the allowed files → green");
 
 // ── The tree ─────────────────────────────────────────────────────────────────
@@ -131,6 +143,10 @@ assert.deepEqual(problems, [], `role="switch" only in the one Switch:\n${problem
 // Presence in the REAL tree: the sensor finds the one Switch's role.
 const one = readFileSync(path.join(ROOT, "components/bricks/Switch.tsx"), "utf8");
 assert.equal(switchRoleLines(one).length, 1, "components/bricks/Switch.tsx writes role=\"switch\" exactly once (the sensor sees it)");
+const moduleSwitch = readFileSync(path.join(ROOT, "components/voice-module/Switch.tsx"), "utf8");
+assert.equal(switchRoleLines(moduleSwitch).length, 1, "components/voice-module/Switch.tsx writes role=\"switch\" exactly once (the sensor sees it)");
+assert.match(moduleSwitch, /"focus-visible:focus-ring"/, "the module's switch carries the one focus definition on its track");
+assert.doesNotMatch(blankComments(moduleSwitch), /(^|[\s"'`])(outline-(none|hidden|0)|focus[\w-]*:ring-\S+|ring-\d)/m, "the module's switch: no outline-off, no other ring");
 console.log(`ok: ${files.length} files: role="switch" only in ${[...ALLOWED_SWITCH_FILES].join(" + ")}; no aria-checked outside a radio / checkbox / option role`);
 
 // ── The one Switch carries the one focus definition ─────────────────────────

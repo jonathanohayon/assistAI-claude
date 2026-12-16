@@ -1,0 +1,119 @@
+"use client";
+// Vox's « Voix et style » on the agent page (/compte/agents/[id]): the ONE voice module mounted whole, over vox's
+// own data and save. It replaces components/vox/VoiceStyleBlock.tsx (deleted): the same state (./vox.ts, moved
+// unchanged), the same PATCH through the injectable client (components/vox/voice-style-client.ts: ifMatch, the
+// 409's saved view, every sentence unchanged), the same leave warning.
+// NO save button here (VP 16/12): the section reports { dirty, canSave, busy, save } to the agent editor's bar
+// (components/vox/voice-dirty.ts), and that ONE bar saves the agent and the voice. « Enregistrer la voix » is gone.
+import { useCallback, useMemo, useState } from "react";
+import { useTranslations } from "next-intl";
+
+import type { VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale, VoiceTestSession } from "@/components/voice-module/types";
+import { stopVoicePreview, VoiceModule } from "@/components/voice-module/VoiceModule";
+// Vox's CSS for the module, in this order after the module: its utilities (vox's own Tailwind build is prefix(vx)
+// and never scans the module), then vox's token theme. Both scope themselves to data-voice-site="vox" below.
+import "@/app/vox-site/voice-module-utilities.vox.css";
+import "@/app/vox-site/voice-module-theme.vox.css";
+import type { BrowserVoiceView } from "@/lib/voice/connector-voice-view";
+import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
+
+import { useLeaveWarning } from "@/components/vox/leave-warning";
+import { useReportVoiceSave } from "@/components/vox/voice-dirty";
+import { sentenceKey, voiceStyleIO, type VoiceRouteTarget, type VoiceStyleIO } from "@/components/vox/voice-style-client";
+import type { VoxVoiceChoice } from "@/components/vox/voices";
+
+import { createVoxStartTest } from "./vox-test";
+import { initialPick, saveVoxVoice, stateDirty, stateForView, voxApply, voxModuleProps, voxSaveBody, type VoiceStyleState } from "./vox";
+
+export type VoxVoiceSectionProps = {
+  locale: VoiceModuleLocale;
+  connectorId: string;
+  /** The route the section reads / saves through: the tenant's, or the admin twin for an admin session. */
+  target: VoiceRouteTarget;
+  /** The server's view at render time (toBrowserView(view, "vox")). */
+  view: BrowserVoiceView;
+  /** The voices the cards list (the server's voiceChoice); null = the view's per-language lists only. */
+  voiceChoice: VoxVoiceChoice | null;
+  /** « Écouter »: per listed voice (by SLUG), per call language, its sample URL (the server's selection). */
+  samples: VoiceSampleUrls;
+  /** The session may write (the agent editor's own rule); false = every control disabled. */
+  write: boolean;
+  /** The I/O (tests inject fakes); default: same-origin fetch. */
+  io?: VoiceStyleIO;
+  /** The page's mic rule (VOX_MIC_TEST=on, the tenant's own session that may write): the module's mic card. */
+  micTest?: boolean;
+  /** The mic test's transport (tests inject one); default: the mic adapter's (./vox-test.ts, the live vox transport). */
+  startTest?: () => Promise<VoiceTestSession>;
+  /** M3: VOX_ENGINE_CHOICE=on and the view carries the engine choice: the engine row. Absent = none. */
+  engineChoiceOn?: true;
+};
+
+/** What the mic sends as `profile`: {} = the SAVED voice and style (the route reads the stored voice), as the header's mic did. */
+const SAVED_MIC_PROFILE = {};
+
+export function VoxVoiceSection({ locale, connectorId, target, view: initialView, voiceChoice, samples, write, io, micTest = false, startTest: injectedStart, engineChoiceOn }: VoxVoiceSectionProps) {
+  const t = useTranslations("Vox");
+  const targetKey = target.viewer === "admin" ? `admin:${target.userId}` : "tenant";
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the target is keyed by its value
+  const client = useMemo(() => io ?? voiceStyleIO(target), [io, targetKey]);
+  // The mic: only with the page's rule (never opened wider); the transport is the mic adapter's.
+  const startTest = useMemo(() => (micTest ? (injectedStart ?? createVoxStartTest({ connectorId, profile: SAVED_MIC_PROFILE })) : undefined), [micTest, injectedStart, connectorId]);
+  const [state, setState] = useState<VoiceStyleState>(() => stateForView(initialView, initialPick(voiceChoice), engineChoiceOn === true));
+  // The controls edited since the last saved (or reset) view: the body keeps only theirs (v2 rule).
+  const [edits, setEdits] = useState<VoiceModuleEdit[]>([]);
+  const [busy, setBusy] = useState(false);
+  const dirty = write && stateDirty(state);
+  const canSave = write && voxSaveBody(state, state.draft, edits) !== null;
+
+  useLeaveWarning(dirty);
+
+  // The bar calls this state's save (a new handle whenever the state changes: the report follows it).
+  const save = useCallback(async () => {
+    if (busy) return;
+    setBusy(true);
+    setState((s) => ({ ...s, status: null }));
+    // Playback stops FIRST (every « Écouter » of the module), then the PATCH (saveVoxVoice's order).
+    const next = await saveVoxVoice(state, edits, { io: client, connectorId, stopPlayback: stopVoicePreview });
+    setBusy(false);
+    if (!next) return;
+    setState(next);
+    // A new saved view (200, or a 409's): the draft was rebuilt from it, so no edit is pending any more.
+    if (next.view !== state.view) setEdits([]);
+  }, [busy, state, edits, client, connectorId]);
+  useReportVoiceSave({ dirty, canSave, busy, save });
+
+  const data = voxModuleProps(state, voiceChoice, samples, {
+    admin: target.viewer === "admin",
+    micTest: micTest && !!startTest,
+    labels: { autoEngine: t("account.engineSelect.auto"), language: (code) => t(`account.voiceStyle.languages.${code}`) },
+  });
+  const onChange = (next: VoiceModuleDraft, edit: VoiceModuleEdit) => {
+    setState((s) => voxApply(s, next, edit));
+    setEdits((list) => [...list, edit]);
+  };
+  const { status } = state;
+  return (
+    <div className="vx-acct-voice" data-voice-style data-voice-site="vox">
+      <VoiceModule
+        locale={locale}
+        capabilities={data.capabilities}
+        voices={data.voices}
+        {...(data.engines ? { engines: data.engines } : {})}
+        {...(data.languages ? { languages: data.languages } : {})}
+        value={data.value}
+        onChange={onChange}
+        {...(data.capabilities.micTest && startTest ? { startTest } : {})}
+        disabled={!write || busy}
+        {...(data.engineStatus ? { engineStatus: data.engineStatus } : {})}
+        {...(data.languageNote ? { languageNote: data.languageNote } : {})}
+        {...(data.voiceNote ? { voiceNote: data.voiceNote } : {})}
+        {...(data.currentVoiceOutsideList ? { currentVoiceOutsideList: data.currentVoiceOutsideList } : {})}
+        {...(data.listenHint ? { listenHint: true } : {})}
+        {...(data.testingScales ? { testingScales: data.testingScales } : {})}
+      />
+      <p className={status?.kind === "error" ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-voice-status={status ? (status.kind === "saved" ? "saved" : sentenceKey(status.sentence)) : ""}>
+        {status?.kind === "saved" ? t("account.voiceStyle.saved") : status?.kind === "error" ? t(sentenceKey(status.sentence)) : ""}
+      </p>
+    </div>
+  );
+}

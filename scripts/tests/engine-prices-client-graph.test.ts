@@ -6,7 +6,8 @@
 // tenant dashboard loads for ADMINS only). The module holds no figure. The
 // vox EngineSelect (shared with tenants) is price-free and never reaches it.
 // The rate card is server-side; the reception select's costs loader
-// (reception-engine-costs.ts, the admin catalogue fetch) only in the admin chunk.
+// (reception-engine-costs.ts, the admin catalogue fetch) only in the admin chunks: VoiceAdminFields and, since
+// VP 16/12, reception's described admin kit (reception-admin-fields.ts, a dynamic import() for admins only).
 // A static proof on the REAL import graph (no build), the walker of
 // voice-style-opened-graph.test.ts with type-only imports skipped and
 // dynamic imports followed:
@@ -94,10 +95,14 @@ const LABELS = path.join(ROOT, "lib/admin-engine-cost.ts");
 const ENGINE_UI = path.join(ROOT, "app/admin/engine-override/engine-ui.ts");
 const DROPDOWN = path.join(ROOT, "app/admin/engine-override/EngineChoiceRow.tsx");
 const ADMIN_CHUNK = path.join(ROOT, "components/bricks/voice/VoiceAdminFields.tsx");
+// VP 16/12 (« described admin fields »): the reception mount's admin kit, reached ONLY through the dynamic import()
+// inside ReceptionVoiceModule's loader (admins only: capability adminEngine): the second admin-only chunk.
+const ADMIN_KIT = path.join(ROOT, "components/bricks/voice/reception-admin-fields.ts");
+const RECEPTION_MOUNT = path.join(ROOT, "components/bricks/voice/ReceptionVoiceModule.tsx");
 const TENANT_BRICK = path.join(ROOT, "components/bricks/voice/VoiceBrick.tsx");
 const VOX_SELECT = path.join(ROOT, "components/vox/EngineSelect.tsx");
 const COSTS_LOADER = path.join(ROOT, "components/bricks/voice/reception-engine-costs.ts");
-for (const f of [RATES, LABELS, ENGINE_UI, DROPDOWN, ADMIN_CHUNK, TENANT_BRICK, VOX_SELECT, COSTS_LOADER]) assert.ok(known.has(f), `${rel(f)} exists`);
+for (const f of [RATES, LABELS, ENGINE_UI, DROPDOWN, ADMIN_CHUNK, ADMIN_KIT, RECEPTION_MOUNT, TENANT_BRICK, VOX_SELECT, COSTS_LOADER]) assert.ok(known.has(f), `${rel(f)} exists`);
 
 // The detectors themselves.
 assert.equal(stripTypeOnly('import type { EngineCost } from "@/lib/admin-engine-cost";\nimport { x } from "./y";').includes("admin-engine-cost"), false, "type-only import skipped");
@@ -119,17 +124,28 @@ for (const target of [ENGINE_UI, DROPDOWN, RATES]) {
 // The label module: only through the two callers; the costs loader: only through the admin chunk.
 const cut = new Map(edges);
 cut.set(ADMIN_CHUNK, []);
+cut.set(ADMIN_KIT, []);
 const outsideChunk = customer.filter((e) => clientGraph(e, cut).has(LABELS)).map(rel);
-assert.deepEqual(outsideChunk, [], "a customer page reaches lib/admin-engine-cost.ts outside the admin-only VoiceAdminFields chunk");
+assert.deepEqual(outsideChunk, [], "a customer page reaches lib/admin-engine-cost.ts outside the admin-only chunks (VoiceAdminFields, reception-admin-fields)");
 assert.ok(!reach(VOX_SELECT).has(LABELS), "the vox EngineSelect (price-free) reaches the label module");
 const cutLoader = new Map(edges);
 cutLoader.set(ADMIN_CHUNK, []);
+cutLoader.set(ADMIN_KIT, []);
 assert.deepEqual(customer.filter((e) => clientGraph(e, cutLoader).has(COSTS_LOADER)).map(rel), [], "a customer page reaches the catalogue costs loader outside the admin chunk");
 
 // 2. Presence controls.
 const viaChunk = customer.filter((e) => clientGraph(e).has(LABELS)).map(rel);
 assert.ok(viaChunk.some((e) => e.startsWith("app/[locale]/dashboard/")), "the walker follows a tenant page into the admin chunk down to the label module");
-console.log(`  ✓ ${customer.length} customer entries: none reaches engine-ui.ts, EngineChoiceRow.tsx or lib/finance/rates.ts; ${viaChunk.length} reach lib/admin-engine-cost.ts and the costs loader ONLY via the admin-only VoiceAdminFields chunk; EngineSelect reaches neither`);
+console.log(`  ✓ ${customer.length} customer entries: none reaches engine-ui.ts, EngineChoiceRow.tsx or lib/finance/rates.ts; ${viaChunk.length} reach lib/admin-engine-cost.ts and the costs loader ONLY via the admin-only chunks (VoiceAdminFields, reception-admin-fields); EngineSelect reaches neither`);
+// The kit is a real path (the walker follows ReceptionVoiceModule's import()): cutting VoiceAdminFields alone, a
+// tenant page still reaches the label module, through the kit; and the mount itself never value-imports it.
+const onlyOld = new Map(edges);
+onlyOld.set(ADMIN_CHUNK, []);
+assert.ok(customer.some((e) => clientGraph(e, onlyOld).has(LABELS)), "presence: the walker reaches the label module through the reception admin kit's import()");
+assert.doesNotMatch(stripTypeOnly(stripComments(readFileSync(RECEPTION_MOUNT, "utf8"))), /from\s*["']\.\/reception-admin-fields["']/, "ReceptionVoiceModule never value-imports the kit (dynamic import() only)");
+const plantedMount = new Map(cut);
+plantedMount.set(RECEPTION_MOUNT, [...(cut.get(RECEPTION_MOUNT) ?? []), LABELS]);
+assert.ok(customer.some((e) => clientGraph(e, plantedMount).has(LABELS)), "RED: a planted value import of the label module in the reception mount is caught");
 const adminUser = entries.filter((e) => rel(e).startsWith("app/admin/users/[userId]/") && clientGraph(e).has(ENGINE_UI)).map(rel);
 assert.ok(adminUser.length > 0, "an admin page's client graph reaches engine-ui.ts (EngineOverrideLine)");
 const planted = new Map(cut);

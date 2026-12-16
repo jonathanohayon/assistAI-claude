@@ -1,5 +1,7 @@
 // « Voix et style », #598: each call language is SERVED on its own engine
-// (view.byLanguage). The block, on a language change:
+// (view.byLanguage). The section (the ONE voice module through vox's adapter,
+// components/voice-module-adapters/vox.ts: the deleted VoiceStyleBlock's
+// rendering assertions now read the adapter's module props), on a language change:
 //   1. swaps the voice list and the scales to that language's engine; the
 //      PATCH sends THAT language's engineTag; a moved stop on a control the
 //      new engine does not show is DROPPED (never sent);
@@ -31,7 +33,8 @@ import type { VoxLocale } from "../../components/vox/locales";
 import { ToastProvider } from "../../components/vox/Toast";
 import { runVoiceSave } from "../../components/vox/voice-style-client";
 import { changeLanguage, draftDirty, draftFromView, editDraftScale, needsVoice, pickVoice, saveBody } from "../../components/vox/voice-style-draft";
-import { initialPick, listenUrl, stateAfterSave, VoiceStyleBlockView, voiceChoiceFor, type VoiceStyleState } from "../../components/vox/VoiceStyleBlock";
+import { initialPick, listenUrl, stateAfterSave, stateDirty, voiceChoiceFor, voxApply, voxDraft, voxModuleProps, voxNoteKeys, voxSaveBody, type VoiceStyleState } from "../../components/voice-module-adapters/vox";
+import { sentenceKey } from "../../components/vox/voice-style-client";
 import type { VoxVoiceChoice } from "../../components/vox/voices";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import type { ConnectorsPageView, ConnectorView } from "../../lib/connectors/types";
@@ -100,8 +103,16 @@ function hebrewFull(): ConnectorVoiceView {
 const GROK_CHOICE: VoxVoiceChoice = { current: SLUG("voice-309"), options: XAI.map(browserOpt) };
 const HE_CHOICE: VoxVoiceChoice = { current: SLUG("voice-101"), options: OAI.map(browserOpt) };
 
-const render = (locale: VoxLocale, state: VoiceStyleState, choice: VoxVoiceChoice, samples: VoiceSampleUrls = {}) =>
-  wrap(locale, h(VoiceStyleBlockView, { state, voiceChoice: choice, samples, playing: null, onListen() {}, write: true, busy: false, onDraft() {}, onSave() {} }));
+const LABELS = { autoEngine: "AUTO-MOCK", language: (code: string) => `LANG-${code}` };
+/** What the module receives for a state (the block's rendering assertions read these now). */
+const props = (state: VoiceStyleState, choice: VoxVoiceChoice, samples: VoiceSampleUrls = {}) => voxModuleProps(state, choice, samples, { admin: false, micTest: false, labels: LABELS });
+/** A Vox message by its key. */
+const msg = (locale: VoxLocale, key: string): string => {
+  let node: unknown = (voxMessages(locale) as unknown as { Vox: unknown }).Vox;
+  for (const k of key.split(".")) node = (node as Record<string, unknown>)[k];
+  assert.equal(typeof node, "string", `${locale}: ${key} is a message`);
+  return node as string;
+};
 
 async function main() {
   setRequestHeaders({ [SITE_HEADER]: "vox" });
@@ -118,10 +129,13 @@ async function main() {
     assert.deepEqual(choice.options.map((o) => o.slug).sort(), OAI.map(SLUG).sort(), "the OpenAI voices (by slug)");
     assert.equal(choice.current, null, "no « current » outside the saved language");
     assert.equal(saveBody(grok, he)!.engineTag, TAG("openai"));
-    const html = render("fr", { view: grok, draft: he, status: null }, GROK_CHOICE);
-    assert.ok(html.includes('data-scale=') && text(html).includes("Débit"), "the speed scale shows");
+    const p = props({ view: grok, draft: he, status: null }, GROK_CHOICE);
+    assert.equal(p.capabilities.pace, true, "the speed (« Rythme de parole ») shows");
     // VP 14/12: each voice reads its name (lib/voice/display-names.ts): voice-101 « Liat », Grok's voice-309 « Ella ».
-    assert.ok(text(html).includes("Liat, voix féminine") && !text(html).includes("Ella,"), "the OpenAI list, not Grok's");
+    assert.ok(p.voices.some((v) => v.name === "Liat") && !p.voices.some((v) => v.name === "Ella"), "the OpenAI list, not Grok's");
+    // Through the module's edit: the same draft as changeLanguage.
+    const viaModule = voxApply({ view: grok, draft: d0, status: null }, { ...voxDraft({ view: grok, draft: d0, status: null }), language: "he" }, { kind: "language" });
+    assert.deepEqual(viaModule.draft, he, "a module language edit = changeLanguage");
   });
 
   await test("1b. a moved stop on a control the new engine doesn't show is DROPPED (never sent)", () => {
@@ -138,19 +152,17 @@ async function main() {
     assert.equal(kept.scales[0].stop, 0, "a control shown on both engines keeps the moved stop");
   });
 
-  await test("the order (VP): « Langue de l'appel » first, then « Voix », then the scales; the one-language row too", () => {
+  await test("the rows (VP): the language row, then the voices of THAT language's engine; the one-language row too", () => {
     const he = changeLanguage(grok, draftFromView(grok, "ella"), "he");
-    for (const l of ["fr", "en"] as const) {
-      const html = render(l, { view: grok, draft: he, status: null }, GROK_CHOICE);
-      const at = (needle: string) => html.indexOf(needle);
-      const lang = at("data-language-select");
-      const voice = at('class="vx-voices"');
-      const scale = at("data-scale=");
-      assert.ok(lang > 0 && voice > lang && scale > voice, `${l}: language < voice < scales (${lang}, ${voice}, ${scale})`);
-    }
+    const p = props({ view: grok, draft: he, status: null }, GROK_CHOICE);
+    assert.equal(p.capabilities.languageRow, true);
+    assert.deepEqual(p.languages!.map((l) => l.id), ["fr", "en", "he"]);
+    assert.equal(p.value.language, "he");
+    assert.deepEqual(p.voices.map((v) => v.id).sort(), OAI.map(SLUG).sort(), "the voices follow the language (the module's layout is fixed: language above the cards)");
     const one = toBrowserView({ ...grokFull(), display: { controls: [], languages: [{ code: "fr", isDefault: true }] }, byLanguage: { fr: entry("xai", XAI, []) } });
-    const html = render("fr", { view: one, draft: draftFromView(one, "ella"), status: null }, GROK_CHOICE);
-    assert.ok(html.indexOf("data-language-text") > 0 && html.indexOf("data-language-text") < html.indexOf('class="vx-voices"'), "the one-language row first too");
+    const p1 = props({ view: one, draft: draftFromView(one, "ella"), status: null }, GROK_CHOICE);
+    assert.equal(p1.capabilities.languageRow, true, "the one-language row too");
+    assert.deepEqual(p1.languages, [{ id: "fr", label: "LANG-fr" }]);
   });
 
   await test("2. the picked voice is kept when the new language offers it", () => {
@@ -170,19 +182,19 @@ async function main() {
     assert.equal(draftDirty(grok, he), true);
     // The line depends on a sample of the pre-selected voice in that language (VP): with one, « Écoutez-la… »; without, « Vous pouvez en choisir une autre. ».
     const withSample: VoiceSampleUrls = { [eq]: { he: "/api/voice/samples/marin/warm/he?v=1.1" } };
+    const st: VoiceStyleState = { view: grok, draft: he, status: null };
     for (const [l, listen, noSample] of [
       ["fr", "Voix équivalente pour cette langue. Écoutez-la, ou choisissez-en une autre.", "Voix équivalente pour cette langue. Vous pouvez en choisir une autre."],
       ["en", "Equivalent voice for this language. Listen to it, or choose another.", "Equivalent voice for this language. You can choose another."],
     ] as const) {
-      const sampled = text(render(l, { view: grok, draft: he, status: null }, GROK_CHOICE, withSample));
-      assert.ok(sampled.includes(listen) && !sampled.includes(noSample), `${l}: with a sample → « ${listen} »`);
-      const html = render(l, { view: grok, draft: he, status: null }, GROK_CHOICE);
-      assert.ok(text(html).includes(noSample) && !text(html).includes(listen), `${l}: no sample in that language → « ${noSample} »`);
-      const otherLang = text(render(l, { view: grok, draft: he, status: null }, GROK_CHOICE, { [eq]: { fr: "/api/voice/samples/marin/warm/fr?v=1.1" } }));
-      assert.ok(otherLang.includes(noSample), `${l}: a sample in ANOTHER language does not count`);
-      assert.match(html, /data-voice-save="true"(?![^>]*disabled)/, `${l}: « Enregistrer la voix » enabled`);
-      assert.match(html, new RegExp(`checked=""[^>]*/><span>${voiceDisplayName(equivalentVoice("voice-309", "openai")!.id)},`), `${l}: the equivalent is checked (by its name)`);
+      assert.equal(msg(l, voxNoteKeys(st, withSample).voice!), listen, `${l}: with a sample → « ${listen} »`);
+      assert.equal(msg(l, voxNoteKeys(st, {}).voice!), noSample, `${l}: no sample in that language → « ${noSample} »`);
+      assert.equal(msg(l, voxNoteKeys(st, { [eq]: { fr: "/api/voice/samples/marin/warm/fr?v=1.1" } }).voice!), noSample, `${l}: a sample in ANOTHER language does not count`);
     }
+    assert.notEqual(voxSaveBody(st, he, [{ kind: "language" }]), null, "the bar can save (language + the pre-selected voice)");
+    const p = props(st, GROK_CHOICE);
+    assert.equal(p.value.voiceId, eq, "the equivalent is selected");
+    assert.equal(p.voices.find((v) => v.id === eq)!.name, voiceDisplayName(equivalentVoice("voice-309", "openai")!.id), "by its name");
     // A user pick replaces it, the line goes.
     const mine = pickVoice(he, "noam");
     assert.equal(mine.voiceNote, null);
@@ -196,13 +208,14 @@ async function main() {
     assert.equal(he.voiceNote, "choose");
     assert.equal(needsVoice(he), true);
     assert.equal(saveBody(g, he), null, "nothing savable");
+    const st: VoiceStyleState = { view: g, draft: he, status: null };
     for (const [l, line] of [["fr", "Choisissez une voix pour cette langue."], ["en", "Choose a voice for this language."]] as const) {
-      const html = render(l, { view: g, draft: he, status: null }, GROK_CHOICE);
-      assert.ok(text(html).includes(line), `${l}: the choose line`);
-      assert.match(html, /disabled=""[^>]*data-voice-save|data-voice-save="true"[^>]*disabled/, `${l}: the save is disabled`);
-      const list = html.slice(html.indexOf('class="vx-voices"'), html.indexOf("</dd>", html.indexOf('class="vx-voices"')));
-      assert.ok((list.includes("Liat, voix féminine") || list.includes("Liat, female voice")) && !/checked/.test(list), `${l}: no voice checked`);
+      assert.equal(msg(l, voxNoteKeys(st, {}).voice!), line, `${l}: the choose line`);
     }
+    assert.equal(voxSaveBody(st, he, [{ kind: "language" }]), null, "the bar has nothing to save (disabled)");
+    assert.equal(stateDirty(st), true, "but the section is dirty (the marker)");
+    const p = props(st, GROK_CHOICE);
+    assert.ok(p.voices.some((v) => v.name === "Liat") && p.value.voiceId === "", "the list shows, no voice selected");
     const picked = pickVoice(he, "liat");
     assert.deepEqual(saveBody(g, picked)!.profile, { voiceId: "liat", language: { preferred: "he" } }, "a pick makes it savable");
   });
@@ -214,7 +227,7 @@ async function main() {
     assert.equal(back.voiceNote, null);
     assert.equal(draftDirty(grok, back), false);
     assert.equal(saveBody(grok, back), null);
-    assert.ok(!render("fr", { view: grok, draft: back, status: null }, GROK_CHOICE).includes("data-unsaved"));
+    assert.equal(stateDirty({ view: grok, draft: back, status: null }), false, "no unsaved marker on the bar");
     // Through « choose » too.
     const g = toBrowserView(grokFull(["voice-309"]));
     const back2 = changeLanguage(g, changeLanguage(g, draftFromView(g, "ella"), "he"), "fr");
@@ -258,8 +271,8 @@ async function main() {
     assert.deepEqual([...JSON.stringify(samples).matchAll(INTERNAL_WORDS)].map((m) => m[0]), [], "URLs only, no supplier word");
     // The block plays the selected language's sample: after « Hébreu », voice 1 (marin) has « Écouter ».
     const he = changeLanguage(grok, draftFromView(grok, "ella"), "he");
-    const html = wrap("fr", h(VoiceStyleBlockView, { state: { view: grok, draft: he, status: null }, voiceChoice: GROK_CHOICE, samples, playing: null, onListen() {}, write: true, busy: false, onDraft() {}, onSave() {} }));
-    assert.ok(html.includes('data-listen="liat"'), "« Écouter » on the OpenAI voice in he");
+    const card = props({ view: grok, draft: he, status: null }, GROK_CHOICE, samples).voices.find((v) => v.id === "liat");
+    assert.match(card?.sampleUrl ?? "", /\/liat\/warm\/he\?/, "« Écouter » on the OpenAI voice in he");
   });
 
   await test("7. a 409 engine_changed: the returned view in place + its sentence", async () => {
@@ -269,7 +282,8 @@ async function main() {
     const next = stateAfterSave({ view: grok, draft: d, status: null }, out);
     assert.equal(next.view, fresh);
     assert.equal(draftDirty(next.view, next.draft), false, "the draft is reset to the returned view");
-    assert.ok(text(render("fr", next, HE_CHOICE)).includes("Les réglages disponibles ont changé."));
+    assert.equal(next.status?.kind, "error");
+    assert.ok(next.status?.kind === "error" && msg("fr", sentenceKey(next.status.sentence)).includes("Les réglages disponibles ont changé."));
   });
 
   await test("the page props (byLanguage included) pass the bundle PATTERN; served never leaves the server", async () => {

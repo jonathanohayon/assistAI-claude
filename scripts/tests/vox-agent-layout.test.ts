@@ -8,7 +8,7 @@
 //      write off → the word alone;
 //   2. the switch says « Agent activé » / « Activé » / « Désactivé »; no vox
 //      string says « Éteint » / « Allumé » any more;
-//   3. the mic test only in the header (the server's slot), never without it;
+//   3. no mic in the header any more (VP 16/12: the mic card lives inside the voice module);
 //   4. the documentation card: the three existing pages, the contract's own
 //      anchor on /aide (which exists);
 //   5. the last test: « Dernier test réussi » + the drawn check only with a
@@ -197,19 +197,17 @@ const attr = (html: string, name: string) => new RegExp(`${name}="([^"]*)"`).exe
   ok("switch: « Agent activé » / « Activé » / « Désactivé » (en On / Off), the pill's off word the same; no « Éteint » / « Allumé » in vox (mutant seen)");
 }
 
-// ── 3. the mic test: the header only, from the server's slot ─────────────────
+// ── 3. the mic test: no longer in the header (VP 16/12: inside the voice module, its capability micTest) ────
 {
-  const SLOT = h("div", { "data-vx-mic": "idle" }, "MIC-SLOT");
   for (const l of VOX_LOCALES) {
-    const on = editor(l, SEEDS.onlinePassed, { micTest: SLOT });
-    assert.ok(head(on).includes("MIC-SLOT") && head(on).includes("data-agent-mic"), `${l}: the slot sits in the header`);
-    assert.equal((on.match(/MIC-SLOT/g) ?? []).length, 1, `${l}: once on the page`);
+    const on = editor(l, SEEDS.onlinePassed, { micOn: true });
+    assert.doesNotMatch(head(on), /data-agent-mic|data-vx-mic|data-mic-unsaved/, `${l}: the header holds no mic, even with the mic on`);
     const offPage = editor(l, SEEDS.onlinePassed);
-    assert.doesNotMatch(offPage, /data-agent-mic|data-vx-mic|data-calls-mic/, `${l}: no slot → nothing for the mic`);
-    // The voice is saved: no « unsaved » line on a first render.
-    assert.doesNotMatch(on, /data-mic-unsaved/, `${l}: no unsaved line without unsaved changes`);
+    assert.doesNotMatch(offPage, /data-agent-mic|data-vx-mic|data-calls-mic/, `${l}: mic off → nothing for the mic`);
   }
-  ok("mic: the server's slot renders in the header only (fr + en); absent → no mic markup anywhere");
+  // Presence control: the sensor sees a header mic when one is there.
+  assert.match('<div data-agent-head=""><div data-agent-mic=""></div></div>', /data-agent-mic/, "mutant: a header mic is seen");
+  ok("mic: no header mic (fr + en), with or without VOX_MIC_TEST; the mic card's home is the voice module");
 }
 
 // ── 4. the documentation card ───────────────────────────────────────────────
@@ -275,9 +273,9 @@ const attr = (html: string, name: string) => new RegExp(`${name}="([^"]*)"`).exe
     const noNumber = { ...SEEDS.setup, number: null, numberLine: "none" as const, setupLine: "no_number" as const };
     assert.equal(attr(card(noNumber), "data-calls-empty"), "noNumberOpen", `${l}: no number, numbers open`);
     assert.equal(attr(card(noNumber, { numbersOpen: false }), "data-calls-empty"), "noNumberClosed", `${l}: no number, numbers closed`);
-    assert.ok(text(card(noNumber, { micTest: h("i", null) })).includes(at(m, "account.voiceStyle.mic.callsEmpty")), `${l}: the mic line with the mic`);
+    assert.ok(text(card(noNumber, { micOn: true })).includes(at(m, "account.voiceStyle.mic.callsEmpty")), `${l}: the mic line with the mic`);
     assert.ok(!text(card(noNumber)).includes(at(m, "account.voiceStyle.mic.callsEmpty")), `${l}: never without it`);
-    assert.ok(!text(card(SEEDS.onlineNoSignal, { micTest: h("i", null) })).includes(at(m, "account.voiceStyle.mic.callsEmpty")), `${l}: not beside a number to dial`);
+    assert.ok(!text(card(SEEDS.onlineNoSignal, { micOn: true })).includes(at(m, "account.voiceStyle.mic.callsEmpty")), `${l}: not beside a number to dial`);
     // A call made: its date and where it is.
     const seen = card(SEEDS.onlineReachedCall);
     assert.equal(attr(seen, "data-agent-calls"), "some");

@@ -165,7 +165,9 @@ const ok = (what: string) => {
     assert.match(html, new RegExp(`aria-label="${l === "fr" ? "Écouter Liat" : "Listen to Liat"}"`), `${l}: « Écouter » names the voice`);
   }
   // The vox surfaces read the names through ONE helper (lib/voice/voice-label.ts), like the reception dashboard.
-  for (const f of ["components/vox/VoicePicker.tsx", "components/vox/VoiceStyleBlock.tsx", "components/vox/AgentEditor.tsx"]) {
+  // « Voix et style » is the voice module now: its cards read the server's label (voxVoiceChoiceView, the shared helper).
+  assert.match(readFileSync(path.join(ROOT, "components/voice-module-adapters/vox.ts"), "utf8"), /name: v\.label \|\| v\.slug/, "the vox adapter's cards: the server's name");
+  for (const f of ["components/vox/VoicePicker.tsx", "components/vox/AgentEditor.tsx"]) {
     const code = readFileSync(path.join(ROOT, f), "utf8");
     assert.match(code, /voxVoice(?:Label|Current)\(t, /, `${f}: the name helper`);
     assert.doesNotMatch(code, /account\.wizard\.details\.voiceOption/, `${f}: no « Voix N » of its own`);

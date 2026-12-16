@@ -3,7 +3,8 @@
 //      reason as text) / a refused save (the server's reason near it); its
 //      price from the server's `cost` (« prix inconnu » for null), never typed;
 //      the VP line always under it; saving sends `realtimeProvider` ALONE;
-//   2. the reception « Moteur vocal » block: ONE line: off → the pointer
+//   2. the reception « Moteur vocal » block (re-homed 16/12 to the described admin fields: reception's kit
+//      drawn by the voice module): ONE line: off → the pointer
 //      (a real link to the account page's switch); on → the notice; on + the
 //      select changed → the leaving line; no account viewed → nothing; and
 //      GPT-Live's price row last in the compact list;
@@ -22,9 +23,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { GptLiveSwitch, saveGptLive } from "../../app/admin/users/[userId]/GptLiveSwitch";
 import { formatUsdPerMinute, type EngineCost } from "../../app/admin/engine-override/engine-ui";
-import { VoiceAdminFields } from "../../components/bricks/voice/VoiceAdminFields";
+import { createReceptionAdminKit } from "../../components/bricks/voice/reception-admin-fields";
+import { DescribedFields } from "../../components/voice-module/dev-fields/DescribedFields";
+import type { ClientVoice } from "../../components/bricks/voice/voice-client";
 import { VoiceBrick } from "../../components/bricks/voice/VoiceBrick";
-import { receptionGptLive } from "../../components/bricks/voice/reception-engine-costs";
+import { RECEPTION_OPTION_MATCH, receptionGptLive } from "../../components/bricks/voice/reception-engine-costs";
 import { hydrateVoice } from "../../components/bricks/voice/voice-ui";
 import { GPT_LIVE_ADMIN_LINE, GPT_LIVE_COPY, GPT_LIVE_SERVED, gptLivePriceLabel, gptLiveUnderSelect, type GptLiveBanner } from "../../lib/gpt-live-copy";
 import { tenantVoiceChoice } from "../../lib/voice/choice";
@@ -119,35 +122,64 @@ async function saves() {
 }
 
 // ── 2. The reception block ───────────────────────────────────────────────
+// Re-homed (VP 16/12, « described admin fields »): the block is now reception's admin kit
+// (components/bricks/voice/reception-admin-fields.ts) drawn by the voice module (DescribedFields), over the SAME
+// loads (mocked fetch: the catalogue's costs, the account's GPT-Live state).
 const Intl_ = NextIntlClientProvider as unknown as ComponentType<{ locale: string; messages: unknown; timeZone?: string; children?: ReactNode }>;
-const costs = { "openai-default": COST, "openai-2.1": COST, gemini: COST, xai: COST };
-const block = (gptLive: GptLiveBanner | null, value = DEFAULT_VOICE, asUserId: string | null = "u1") =>
-  unescape(
-    renderToStaticMarkup(
-      h(Intl_, { locale: "fr", messages: messagesFor("fr"), timeZone: "UTC" }, h(VoiceAdminFields, { value, onPatch() {}, primaryLanguage: "fr", asUserId, engineCosts: costs, gptLive })),
-    ),
-  );
-const blockSaved = (gptLive: GptLiveBanner | null, value: typeof DEFAULT_VOICE, savedValue: typeof DEFAULT_VOICE) =>
-  unescape(
-    renderToStaticMarkup(
-      h(Intl_, { locale: "fr", messages: messagesFor("fr"), timeZone: "UTC" }, h(VoiceAdminFields, { value, savedValue, onPatch() {}, primaryLanguage: "fr", asUserId: "u1", engineCosts: costs, gptLive })),
-    ),
-  );
+const settle = async () => {
+  for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r));
+};
+const MESSAGES_FR = messagesFor("fr");
+function kitFetch(gptLive: GptLiveBanner | null, log: string[] = []) {
+  return (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    log.push(url);
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+    if (url === "/api/admin/product-catalogue")
+      return json({ engineOptions: { reception: { options: Object.values(RECEPTION_OPTION_MATCH).map((m) => ({ ...m, cost: COST })) } } });
+    if (url.startsWith("/api/admin/users/")) return json({ gptLive });
+    if (url === "/api/voice/samples") return json({ samples: [], admin: { engines: {} } });
+    return new Response("{}", { status: 404 });
+  }) as typeof fetch;
+}
+async function described(gptLive: GptLiveBanner | null, value = DEFAULT_VOICE, asUserId: string | null = "u1", savedValue?: typeof DEFAULT_VOICE) {
+  const kit = createReceptionAdminKit({
+    locale: "fr",
+    messages: MESSAGES_FR,
+    asUserId,
+    primaryLanguage: "fr",
+    opened: value as unknown as ClientVoice,
+    fetchFn: kitFetch(gptLive),
+    loadCatalog: () => () => {},
+  });
+  await settle();
+  const set = kit.fields(value as unknown as ClientVoice, savedValue as unknown as ClientVoice | undefined);
+  kit.dispose();
+  const html = unescape(renderToStaticMarkup(h(DescribedFields, { set, value: { engineId: null, language: null, voiceId: "liat", preset: null, pace: null, scales: {} }, onChange() {} })));
+  return { set, html };
+}
+const block = async (gptLive: GptLiveBanner | null, value = DEFAULT_VOICE, asUserId: string | null = "u1") => (await described(gptLive, value, asUserId)).html;
+const blockSaved = async (gptLive: GptLiveBanner | null, value: typeof DEFAULT_VOICE, savedValue: typeof DEFAULT_VOICE) => (await described(gptLive, value, "u1", savedValue)).html;
 const under = (html: string) => {
-  const i = html.indexOf("data-gpt-live-under-select");
+  const i = html.indexOf('data-vm-admin-note="gpt-live.');
   return i < 0 ? "" : html.slice(i, html.indexOf("</p>", i));
 };
+/** The price rows, in order (one note per row: data-vm-admin-note="price.<id>"). */
+const priceRows = (html: string) => [...html.matchAll(/data-vm-admin-note="price\.([^"]+)"[^>]*>([^<]*)</g)].map((m) => ({ id: m[1], text: m[2] }));
+
+async function reception() {
 {
-  const off = under(block(OFF));
+  const off = under(await block(OFF));
   assert.ok(off.includes(GPT_LIVE_COPY.pointer), "off → the pointer");
   assert.match(off, /href="\/admin\/users\/u1#gpt-live"/, "a real link to the switch");
   assert.ok(!off.includes(GPT_LIVE_COPY.notice) && !off.includes(GPT_LIVE_COPY.leaving), "one line");
-  const on = under(block(ON));
+  const on = under(await block(ON));
   assert.ok(on.includes(GPT_LIVE_COPY.notice), "on → the notice");
   assert.ok(!on.includes(GPT_LIVE_COPY.pointer), "not the pointer too");
   assert.match(on, /aria-live="polite"/);
-  assert.equal(under(block(null)), "", "no state → nothing");
-  assert.equal(under(block(ON, DEFAULT_VOICE, null)), "", "no account viewed → nothing");
+  assert.equal((await block(ON)).split('data-vm-admin-note="gpt-live.').length - 1, 1, "exactly one GPT-Live line");
+  assert.equal(under(await block(null)), "", "no state → nothing");
+  assert.equal(under(await block(ON, DEFAULT_VOICE, null)), "", "no account viewed → nothing");
   ok("under the select: off → pointer (link to #gpt-live); on → notice; one line; nothing without a state / an account");
 }
 {
@@ -171,15 +203,25 @@ const under = (html: string) => {
   assert.equal(gptLiveUnderSelect({ gptLive: st(false), asUserId: "u1", option: "openai-default", savedOption: "gemini" }), "pointer");
   ok("under-select decision: every combination; after a save that left GPT-Live → the pointer, never a stale « leaving » / notice");
 
-  // The render follows it, driven by the SAVED voice (VoiceBrick savedValue): the select ≠ the saved engine → « leaving ».
+  // The render follows it, driven by the SAVED voice (savedValue): the select ≠ the saved engine → « leaving ».
   const gemini = { ...DEFAULT_VOICE, engine: "gemini" as const, advanced: { ...DEFAULT_VOICE.advanced, model: null } };
-  const leaving = under(blockSaved(ON, gemini, DEFAULT_VOICE));
+  const leaving = under(await blockSaved(ON, gemini, DEFAULT_VOICE));
   assert.ok(leaving.includes(GPT_LIVE_COPY.leaving), "on + the select changed since the save → leaving");
   assert.ok(!leaving.includes(GPT_LIVE_COPY.notice) && !leaving.includes(GPT_LIVE_COPY.pointer), "one line");
-  assert.ok(under(blockSaved(ON, gemini, gemini)).includes(GPT_LIVE_COPY.notice), "saved = shown → the notice");
-  assert.ok(under(blockSaved(OFF, gemini, gemini)).includes(GPT_LIVE_COPY.pointer), "after the save left it (state off) → the pointer");
-  // The effect re-reads the state on every save (savedValue in its deps).
-  assert.match(read("components/bricks/voice/VoiceAdminFields.tsx"), /\[givenGptLive, asUserId, fetchFn, savedValue\]/);
+  assert.ok(under(await blockSaved(ON, gemini, gemini)).includes(GPT_LIVE_COPY.notice), "saved = shown → the notice");
+  assert.ok(under(await blockSaved(OFF, gemini, gemini)).includes(GPT_LIVE_COPY.pointer), "after the save left it (state off) → the pointer");
+  // The state is re-read on every save: the kit's refreshAfterSave GETs the account's engine again (behaviour), and
+  // the mount calls it on each new savedValue, which the config form passes.
+  const log: string[] = [];
+  const kit = createReceptionAdminKit({ locale: "fr", messages: MESSAGES_FR, asUserId: "u1", primaryLanguage: "fr", opened: DEFAULT_VOICE as unknown as ClientVoice, fetchFn: kitFetch(ON, log), loadCatalog: () => () => {} });
+  await settle();
+  const reads = () => log.filter((u) => u === "/api/admin/users/u1/engine").length;
+  assert.equal(reads(), 1, "read on load");
+  kit.refreshAfterSave();
+  await settle();
+  assert.equal(reads(), 2, "re-read after a save");
+  kit.dispose();
+  assert.match(read("components/bricks/voice/ReceptionVoiceModule.tsx"), /kit\?\.refreshAfterSave\(\);\s*\}, \[savedValue, kit\]\)/);
   assert.match(read("app/[locale]/dashboard/config-form.tsx"), /savedValue=\{voiceBase\}/);
   ok("render: leaving / notice / pointer from the SAVED voice; the state re-read after each save");
 }
@@ -188,25 +230,22 @@ const under = (html: string) => {
   for (const bad of [null, undefined, { usdPerMinute: -1, source: "code", kind: "published" }, { source: "x" }]) assert.equal(gptLivePriceLabel(bad), "prix inconnu", JSON.stringify(bad));
   assert.ok(text(sw({ ...ON, cost: null })).includes("· prix inconnu"));
   assert.ok(!text(sw({ ...ON, cost: null })).includes(GPT_LIVE_COPY.priceSuffix), "switch: « prix inconnu » ALONE");
-  const row = (() => {
-    const html = block({ ...ON, cost: null });
-    const i = html.indexOf('data-engine-price="openai-live"');
-    return text(html.slice(i, html.indexOf("</li>", i)));
-  })();
+  const row = text(priceRows(await block({ ...ON, cost: null })).find((r) => r.id === "openai-live")!.text);
   assert.ok(row.includes("prix inconnu") && !row.includes(GPT_LIVE_COPY.priceSuffix), "compact row: « prix inconnu » ALONE");
   ok("price: figure + « + modèle de fond à part »; unknown → « prix inconnu » alone (switch and row)");
 }
 {
-  const html = block(ON);
-  const list = html.slice(html.indexOf("data-engine-price-list"), html.indexOf("</ul>", html.indexOf("data-engine-price-list")));
-  const rows = [...list.matchAll(/data-engine-price="([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(rows.at(-1), "openai-live", "last in the list");
-  assert.ok(text(list).includes(`${GPT_LIVE_COPY.name} ≈`) || text(list).includes(`${GPT_LIVE_COPY.name} ${PRICE}`), "name + price");
-  assert.ok(text(list).includes(`${PRICE} ${GPT_LIVE_COPY.priceSuffix}`));
+  const html = await block(ON);
+  const rows = priceRows(html);
+  assert.equal(rows.at(-1)!.id, "openai-live", "last in the list");
+  const list = text(rows.map((r) => r.text).join(" "));
+  assert.ok(list.includes(`${GPT_LIVE_COPY.name} ≈`) || list.includes(`${GPT_LIVE_COPY.name} ${PRICE}`), "name + price");
+  assert.ok(list.includes(`${PRICE} ${GPT_LIVE_COPY.priceSuffix}`));
   const select = html.slice(html.lastIndexOf("<select", html.indexOf('value="openai-default"')), html.indexOf("</select>", html.indexOf('value="openai-default"')));
+  assert.ok(select.length > 0, "sensor: the engine select was found");
   assert.doesNotMatch(select, /GPT-Live|openai-live/, "not a select option");
-  assert.ok(text(block({ ...ON, cost: null })).includes(`${GPT_LIVE_COPY.name} prix inconnu`), "no figure → « prix inconnu »");
-  assert.doesNotMatch(block(null), /data-engine-price="openai-live"/, "no state → no row");
+  assert.ok(text(priceRows(await block({ ...ON, cost: null })).map((r) => r.text).join(" ")).includes(`${GPT_LIVE_COPY.name} prix inconnu`), "no figure → « prix inconnu »");
+  assert.ok(!priceRows(await block(null)).some((r) => r.id === "openai-live"), "no state → no row");
   ok("price row: last in the compact list, the server's figure + suffix, not a select option, « prix inconnu » for null");
 }
 {
@@ -226,7 +265,7 @@ const under = (html: string) => {
     assert.doesNotMatch(text(html), /GPT-Live|gpt-live|modèle de fond/, `tenant ${engine}: nothing of GPT-Live`);
   }
   // Presence: the admin block DOES trip the detector.
-  assert.match(text(block(OFF)), /GPT-Live/);
+  assert.match(text(await block(OFF)), /GPT-Live/);
   // Only admin files import the copy.
   const importers: string[] = [];
   const walk = (dir: string) => {
@@ -242,13 +281,15 @@ const under = (html: string) => {
     "app/admin/engine-override/engine-ui.ts",
     "app/admin/users/[userId]/GptLiveSwitch.tsx",
     "components/bricks/voice/VoiceAdminFields.tsx",
+    "components/bricks/voice/reception-admin-fields.ts",
     "components/bricks/voice/reception-engine-costs.ts",
     "lib/gpt-live.ts",
   ]);
   ok("never on a tenant page: the tenant picker × 3 engines shows nothing (presence: the admin block does); only admin files import the copy");
 }
+}
 
-saves().then(
+saves().then(reception).then(
   () => console.log(`gpt-live-ui: all assertions passed (${passed} groups)`),
   (e: unknown) => {
     console.error(e);
