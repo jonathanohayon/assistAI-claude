@@ -9,7 +9,7 @@ import type { CallPath } from "@/lib/engine-override";
 import { languageGuard, type LanguageGuard } from "@/lib/engine-language-guard";
 import type { EngineLanguages } from "@/lib/engine-languages";
 import { honouredOptions } from "@/lib/engine-resolve";
-import { defaultOpenaiModel, LEGACY_DEFAULT_OPENAI_MODEL, openaiServedVoice, servedModelOn } from "@/lib/openai-latest-model";
+import { defaultOpenaiModel, openaiRetiringMappedVoice, openaiServedVoice, servedModelOn } from "@/lib/openai-latest-model";
 import { voiceEngineOf } from "@/lib/voice/choice";
 import type { Voice } from "@/lib/voice/contract";
 import type { LanguageFallbackTarget } from "@/lib/voice/language-fallback-voice";
@@ -33,7 +33,11 @@ export function languageGuardedVoice(input: GuardedVoiceInput): GuardedVoice {
     engine,
     // The model the call would really run on: on OpenAI the default marker is the latest offered.
     model: servedModelOn(engine, input.voice.advanced.model ?? input.openaiModel),
-    openaiModel: input.openaiModel,
+    // Rule (d) BEFORE the guard decides (lib/openai-latest-model.ts): every OpenAI
+    // candidate is the SERVED model (a retiring id → the latest), so the guard
+    // never picks a retiring id and its decision is final (the served-engine
+    // step after it never moves a fallback it chose).
+    openaiModel: servedModelOn("openai", input.openaiModel),
     openaiDefaultModel: fallbackOpenaiDefault(input.path),
     language: input.language,
     languages: input.languages,
@@ -45,21 +49,26 @@ export function languageGuardedVoice(input: GuardedVoiceInput): GuardedVoice {
 
 /**
  * OpenAI's default model as the ENGINE × LANGUAGE fallback's second OpenAI
- * candidate: inbound = the latest offered (lib/openai-latest-model.ts);
- * SALES (campaign / outbound_test) = TODAY's value, the legacy id, as main
- * (VP: sales / campaigns are not in this change, they go out with sales).
+ * candidate, on EVERY path: the latest offered (lib/openai-latest-model.ts
+ * defaultOpenaiModel; fail-open: the legacy column default + one alert).
+ * Sales used the legacy id itself; since 2026-12-16 that id is on the
+ * retiring list (rule (d)), so it is mapped HERE, before the guard decides:
+ * the guard never picks a retiring id. `path` kept for the callers.
  */
 export function fallbackOpenaiDefault(path: CallPath): string {
-  return path === "inbound" ? defaultOpenaiModel() : LEGACY_DEFAULT_OPENAI_MODEL;
+  void path;
+  return defaultOpenaiModel();
 }
 
 /**
  * The model by the SERVED engine, the last step of an INBOUND voice (VP
  * 2026-12-08, lib/openai-latest-model.ts): served on OpenAI with the default
  * model → the supplier's latest offered one; on Gemini / Grok, or an explicit
- * model → the same voice (today's bytes). Sales paths: untouched (their model
- * is the env one; not in this change).
+ * model → the same voice (today's bytes). Sales paths: only a listed retiring
+ * realtime id is mapped (VP 2026-12-16, lib/openai-latest-model.ts rule (d):
+ * an override / fallback / env model OpenAI shuts down); any other sales
+ * voice is the same object (today's bytes).
  */
 export function servedOn(path: CallPath, voice: Voice): Voice {
-  return path === "inbound" ? openaiServedVoice(voice) : voice;
+  return path === "inbound" ? openaiServedVoice(voice) : openaiRetiringMappedVoice(voice);
 }

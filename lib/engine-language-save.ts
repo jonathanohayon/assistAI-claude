@@ -61,7 +61,7 @@ export type LanguageSaveDeps = DecideDeps & { pinnedConnectors?: (userId: string
  * Gemini / Grok = the worker's env model.
  */
 const pinnedModel = (engine: RealtimeProvider, model: string | null, accountModel: string | null | undefined) =>
-  runningModelOf(engine, isDefaultOpenaiModel(model) ? servedOpenaiModel(accountModel) : (model as string).trim());
+  runningModelOf(engine, isDefaultOpenaiModel(model) ? servedOpenaiModel(accountModel) : servedOpenaiModel((model as string).trim()));
 
 /** The account columns the check compares, before and after the save. */
 export type LanguageSaveState = {
