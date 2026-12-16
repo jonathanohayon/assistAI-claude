@@ -375,7 +375,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -888,7 +888,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -1399,7 +1399,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -1910,7 +1910,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -2416,7 +2416,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -2920,7 +2920,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -4002,7 +4002,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -4513,7 +4513,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -5416,7 +5416,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -5910,7 +5910,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -6421,7 +6421,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -6932,7 +6932,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -7451,7 +7451,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -8405,7 +8405,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -8916,7 +8916,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -9430,7 +9430,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -10865,7 +10865,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -11375,7 +11375,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -11878,7 +11878,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -12384,7 +12384,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -13362,7 +13362,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -13874,7 +13874,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -14385,7 +14385,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -14897,7 +14897,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -15408,7 +15408,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -15919,7 +15919,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -16438,7 +16438,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -16965,7 +16965,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -17484,7 +17484,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -17995,7 +17995,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {
@@ -18492,7 +18492,7 @@
        "state": {
         "disabled": "false",
         "value": "default",
-        "options": "Selon le modèle | Aucun | Bas | Moyen | Haut"
+        "options": "Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut"
        }
       },
       {

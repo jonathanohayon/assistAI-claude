@@ -1,3 +1,8 @@
+// DECLARED EDITS to the frozen record (fixtures/voice-brick-states/today.json), each a deliberate product change on
+// main AFTER the recording, never a move loss:
+//   - #776 (ce7031b0, « reasoning none / default … say what they do »): the admin « Raisonnement » options read
+//     « Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut » (were « Selon le modèle | Aucun | … »),
+//     31 fixtures.
 // « Nothing lost », the STATES pass (VP's ruling 16/12, after the order unit missed the pace « Personnalisé » state):
 // every reception control VoiceBrick / VoiceAdminFields / VoiceSamplesAdmin draw TODAY, in each of its states, must
 // draw the same state on the module mount (ReceptionVoiceModule → VoiceModule + the described admin kit).
