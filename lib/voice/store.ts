@@ -22,7 +22,7 @@ import { isStoredV2, readStoredVoice, storedVoiceRow, type StoredVoiceRow } from
 import { refusalFields } from "@/lib/api/refusal";
 import { toEngineSettings } from "@/lib/voice/engine";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
-import { isDefaultOpenaiModel, servedModelForRetiring } from "@/lib/openai-latest-model";
+import { isDefaultOpenaiModel } from "@/lib/openai-latest-model";
 import type { VoiceProfile } from "@/lib/voice-profile";
 import { clamp10, uiFromSpeed, type AgentPersonality } from "@/lib/voice-tuning";
 
@@ -185,26 +185,12 @@ export type VoiceForTenant = Omit<Voice, "engine" | "advanced"> & {
   >;
 };
 
-/**
- * Voice as returned to an ADMIN: the full voice, plus `advanced.servedModel`
- * ONLY when the stored OpenAI model is a retiring realtime id the call maps to
- * another model (servedModelForRetiring, the call's own servedOpenaiModel).
- * Display only: never written back (voicePatch sends changed keys only).
- */
-export type VoiceForAdmin = Voice & { advanced: Voice["advanced"] & { servedModel?: string } };
-
-export function voiceForViewer(v: Voice, isAdmin: boolean): VoiceForAdmin | VoiceForTenant {
+export function voiceForViewer(v: Voice, isAdmin: boolean): Voice | VoiceForTenant {
   // An admin sees OpenAI's default as null (tamara-voice isDefaultOpenaiModel:
   // the legacy column default is "the default", served as the latest offered
   // model): the admin picker shows "OpenAI (latest model, default)", never a
   // model id that would silently run another one.
-  if (isAdmin) {
-    if (v.advanced.model !== null && isDefaultOpenaiModel(v.advanced.model)) return { ...v, advanced: { ...v.advanced, model: null } };
-    // A stored retiring realtime id on OpenAI: the stored id stays as stored,
-    // the model the call serves rides next to it (« stored · served »).
-    const served = v.engine === "auto" || v.engine === "openai" ? servedModelForRetiring(v.advanced.model) : null;
-    return served !== null ? { ...v, advanced: { ...v.advanced, servedModel: served } } : v;
-  }
+  if (isAdmin) return v.advanced.model !== null && isDefaultOpenaiModel(v.advanced.model) ? { ...v, advanced: { ...v.advanced, model: null } } : v;
   const { engine: _e, advanced, ...rest } = v;
   void _e;
   const {

@@ -17,13 +17,9 @@ import type { Voice } from "@/lib/voice/contract";
 export type ClientVoice = Omit<Voice, "engine" | "advanced"> & {
   /** Present for admins only (served full voice). */
   engine?: Voice["engine"];
-  /**
-   * Tenants: our fields only. Admins: every field, plus `servedModel` (display
-   * only, lib/voice/store.ts voiceForViewer: the model the call serves for a
-   * stored retiring id; never sent back, voicePatch sends changed keys only).
-   */
+  /** Tenants: our fields only. Admins: every field. */
   advanced: Partial<Voice["advanced"]> &
-    Pick<Voice["advanced"], "speed" | "minInterruptionMs" | "idleHangupSec" | "maxDurationMin"> & { servedModel?: string };
+    Pick<Voice["advanced"], "speed" | "minInterruptionMs" | "idleHangupSec" | "maxDurationMin">;
 };
 
 // Voices and styles: the tenant-safe public subset of the contract. A voice

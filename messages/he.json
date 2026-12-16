@@ -2230,7 +2230,6 @@
     "optionGemini": "Gemini 3.8 Live (ניסיוני)",
     "optionXai": "Grok Voice 3.0 (ללא עברית)",
     "optionCustom": "מותאם אישית: {model}",
-    "storedServed": "שמור: {stored} · מוגש: {served}",
     "advancedModel": "מתקדם: מודל OpenAI אחר",
     "advancedModelHint": "לבדיקות בין מודלים. מודל שאינו ברשימה מוצג כ\"מותאם אישית\" למעלה.",
     "geminiHint": "ניסיוני: בעיות ידועות אצל הספק (תשובות שקטות, תשובה ראשונה איטית).",

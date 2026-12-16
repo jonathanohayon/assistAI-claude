@@ -19,7 +19,7 @@ import {
   SOURCE_LABEL,
   engineCostLabel,
   measuredDetail,
-  resolvedEngineLabel,
+  engineChoiceLabel,
   findOption,
   ignoredLine,
   languageName,
@@ -66,7 +66,7 @@ function ResolvedText({ row }: { row: ResolvedRow }) {
   const detail = measuredDetail(row.cost);
   return (
     <>
-      <strong className="font-semibold">{resolvedEngineLabel(r)}</strong> · <span data-source>{SOURCE_LABEL[r.source]}</span>
+      <strong className="font-semibold">{engineChoiceLabel(r.engine, r.model)}</strong> · <span data-source>{SOURCE_LABEL[r.source]}</span>
       {cost !== null && (
         <>
           {" "}
