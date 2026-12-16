@@ -1353,7 +1353,8 @@ async function receptionVoiceCaptures(): Promise<void> {
             await step(admin.page, "#684 the compact price list fits at 390", async () => {
               const planted = await priceListOverflow(admin.page, true);
               if (planted === null) return console.log("#684 390: no price row (no cost key): not measured");
-              assert.ok(planted.some((x) => x.startsWith("planted")), `presence control: the planted over-wide row is not seen (${planted.join("; ")})`);
+              // The planted row is a module note: its id is « price.planted » (the old list's was « planted »).
+              assert.ok(planted.some((x) => x.startsWith("price.planted:")), `presence control: the planted over-wide row is not seen (${planted.join("; ")})`);
               const real = await priceListOverflow(admin.page, false);
               assert.deepEqual(real, [], "a compact list row overflows at 390");
               // #671: the GPT-Live row (the longest label) must be IN the list, so it was measured above.
