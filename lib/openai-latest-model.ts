@@ -141,20 +141,6 @@ export function servedOpenaiModelOr(stored: string | null | undefined, today: st
   }
 }
 
-/**
- * ADMIN DISPLAY ONLY (VP 2026-12-16: an admin must never be misled about the
- * model an account runs): for a STORED explicit id on the retiring realtime
- * list (rule (d)), the model the call serves for it, computed by the SAME
- * servedOpenaiModel the call uses; null when nothing differs (the default
- * marker is shown as "latest, default" already, a non-listed id is served as
- * stored, the fail-open served the stored id). Never throws.
- */
-export function servedModelForRetiring(stored: string | null | undefined): string | null {
-  if (!isRetiringRealtimeOpenaiModel(stored) || isDefaultOpenaiModel(stored)) return null;
-  const served = servedOpenaiModel(stored);
-  return served !== stored ? served : null;
-}
-
 /** OpenAI's default model for a call: servedOpenaiModel of "the default". Never throws. */
 export function defaultOpenaiModel(): string {
   return servedOpenaiModel(null);
