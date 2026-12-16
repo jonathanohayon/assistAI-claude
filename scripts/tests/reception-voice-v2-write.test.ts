@@ -150,7 +150,7 @@ for (const [name, stored] of Object.entries(V2_ROWS)) {
     }
     // A tenant's own fields pass; invalid and unknown voices are today's 400.
     assert.ok(write(stored, { pace: "fast", patience: 2 }, "tenant").ok, "tenant pace + patience");
-    assert.deepEqual(write(stored, { patience: 9 }, "tenant"), { ok: false, status: 400, body: { error: "invalid_voice_config", fields: ["voice.patience"] } });
+    assert.deepEqual(write(stored, { patience: 9 }, "tenant"), { ok: false, status: 400, body: { error: "invalid_voice_config", fields: ["voice.patience: Too big: expected number to be <=5"] } });
     const unknownVoice = write(stored, { voiceId: "nobody" }, "tenant");
     assert.equal(unknownVoice.ok, false);
     assert.equal((unknownVoice as { status: number }).status, 400);
