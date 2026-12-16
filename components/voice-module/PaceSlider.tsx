@@ -44,11 +44,11 @@ export function PaceSlider({
   const current = custom ? words.custom : words[PACE_WORD_KEYS[index] ?? "normal"];
   // The gesture already emitted through its change event (a mark on the input itself: no hook).
   const MOVED = "vmPaceMoved";
-  const touch = (e: SyntheticEvent<HTMLInputElement>, key?: string) => {
+  const touch = (e: SyntheticEvent<HTMLInputElement>) => {
     const el = e.currentTarget;
     const moved = el.dataset[MOVED] === "1";
     delete el.dataset[MOVED];
-    const notch = paceTouch(custom, moved, Number(el.value), key);
+    const notch = paceTouch(custom, moved, Number(el.value));
     if (notch !== null) onPace(notch);
   };
   return (
@@ -92,8 +92,8 @@ export function PaceSlider({
             e.currentTarget.dataset[MOVED] = "1";
             onPace(Number(e.currentTarget.value));
           }}
-          onPointerUp={(e) => touch(e)}
-          onKeyUp={(e) => touch(e, e.key)}
+          onPointerUp={touch}
+          onKeyUp={touch}
           className={`relative h-11 w-full cursor-pointer appearance-none bg-transparent disabled:cursor-not-allowed disabled:opacity-60 ${THUMB} ${FOCUS}`}
         />
       </label>

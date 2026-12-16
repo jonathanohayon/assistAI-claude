@@ -264,15 +264,30 @@ const find = (hs: Host[], pred: (h: Host) => boolean, what: string) => {
     assert.equal(calls[0].next.pace, 4);
     assert.equal(calls[0].next.dev?.speed, null);
   }
-  // Without an exact speed a touch emits nothing (only a move does); Tab into the slider is not a touch.
+  // Without an exact speed a touch emits nothing (only a move does).
   {
     const calls: Call[] = [];
     const r = range({ ...DRAFT, pace: 3, dev: { speed: null } }, calls);
     (r.props.onPointerUp as (e: unknown) => void)({ currentTarget: { value: "3", dataset: {} } });
     assert.equal(calls.length, 0, "no exact speed → a touch is no edit");
-    assert.equal(paceTouch(true, false, 3, "Tab"), null);
-    assert.equal(paceTouch(true, false, 3, "ArrowLeft"), 3);
+    assert.equal(paceTouch(true, false, 3), 3);
     assert.equal(paceTouch(true, true, 3), null, "the gesture already emitted");
+  }
+  // « PR 1 keeps VoiceBrick: a Tab key-up clears the exact speed (Q1 changes this) ».
+  {
+    const calls: Call[] = [];
+    const saved: ClientVoice = { ...CLIENT_DEFAULT_VOICE, voiceId: "liat", style: "warm", pace: "normal", advanced: { ...CLIENT_DEFAULT_VOICE.advanced, speed: 1.14 } };
+    const shown = receptionDraft(saved);
+    const r = range(shown, calls);
+    (r.props.onKeyUp as (e: unknown) => void)({ currentTarget: { value: String(shown.pace), dataset: {} }, key: "Tab" });
+    assert.equal(calls.length, 1, "PR 1 keeps VoiceBrick: a Tab key-up is ONE edit");
+    assert.deepEqual(calls[0].edit, { kind: "pace", clearsExactSpeed: true }, "PR 1 keeps VoiceBrick: a Tab key-up clears the exact speed (Q1 changes this)");
+    assert.equal(calls[0].next.dev?.speed, null, "the speed cleared");
+    const mod = receptionApply(saved, calls[0].next, calls[0].edit);
+    const brick = mergeClientVoice(saved, { pace: VOICE_PACES[shown.pace as number] });
+    assert.ok(mod.ok && brick.ok);
+    assert.equal(mod.value.advanced.speed, null);
+    assert.equal(JSON.stringify(voicePatch(saved, mod.value)), JSON.stringify(voicePatch(saved, brick.value)), "Tab key-up: the same PUT body as mergeClientVoice(saved, { pace })");
   }
   // Reset clears it too.
   assert.deepEqual(resetPace(exact), [{ ...exact, pace: null, dev: { speed: null } }, { kind: "paceReset", clearsExactSpeed: true }]);
