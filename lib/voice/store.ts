@@ -19,7 +19,7 @@ import {
 } from "@/lib/voice/adapters";
 import { mergeVoice, STYLE_SELECTOR_TENANT_VISIBLE, type Voice } from "@/lib/voice/contract";
 import { isStoredV2, readStoredVoice, storedVoiceRow, type StoredVoiceRow } from "@/lib/voice/read";
-import { refusalFields } from "@/lib/api/refusal";
+import { refusalPaths } from "@/lib/voice/refusal-fields";
 import { toEngineSettings } from "@/lib/voice/engine";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
 import { isDefaultOpenaiModel } from "@/lib/openai-latest-model";
@@ -80,14 +80,14 @@ export function v1WriteOverStored(stored: unknown, where: string, next: Voice, r
 /** Partial `voiceConfig` patch onto the current voice, with the admin gate. */
 export function planVoiceWrite(current: Voice, patch: unknown, isAdmin: boolean): VoiceWrite {
   const merged = mergeVoice(current, patch);
-  if (!merged.ok) return { ok: false, status: 400, error: "invalid_voice_config", fields: isAdmin ? [merged.error] : refusalFields([merged.error], "tenant") };
+  if (!merged.ok) return { ok: false, status: 400, error: "invalid_voice_config", fields: refusalPaths(merged.error) };
   if (!isAdmin) {
     // Gates fire only when the tenant CHANGES a gated value: saving other
     // fields under an admin-set value is fine.
     const changed: string[] = VOICE_ADMIN_ONLY_PATHS.filter((p) => !same(get(current, p), get(merged.value, p)));
     // Styles stay admin-only until Jonathan has listened (V6).
     if (!STYLE_SELECTOR_TENANT_VISIBLE && merged.value.style !== current.style) changed.push("style");
-    if (changed.length) return { ok: false, status: 403, error: "admin_only", fields: refusalFields(changed, "tenant") };
+    if (changed.length) return { ok: false, status: 403, error: "admin_only", fields: changed };
   }
   return { ok: true, voice: merged.value };
 }
