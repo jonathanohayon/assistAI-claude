@@ -288,14 +288,27 @@ export type AdminField =
   /** maxLength: the site's own input limit (e.g. 40 for a voice id), kept from today's field. */
   | { type: "text"; id: string; label: string; value: string; hint?: string; maxLength?: number }
   | { type: "toggle"; id: string; label: string; value: boolean; hint?: string }
-  /** A button; `busy` and `done` disable it; `status.text` is its live line. */
-  | { type: "action"; id: string; label: string; status: { kind: AdminFieldStatusKind; text?: string } }
-  | { type: "note"; id: string; text: string };
+  /**
+   * A button. `busy` disables it; `done` / `error` / `idle` only show the status (VoiceSamplesAdmin's button stayed
+   * clickable after a run). `disabled`: the site's own rule (e.g. no key, all ready before any run).
+   * `status.live`: the status line is announced (aria-live).
+   */
+  | { type: "action"; id: string; label: string; status: { kind: AdminFieldStatusKind; text?: string; live?: "polite" }; disabled?: boolean }
+  /**
+   * A line of text, optionally followed by ONE same-origin link (a path starting with « / », drawn as a plain <a>;
+   * any other href is refused: not drawn) and then `after` (the sentence's end after the link). `live`: announced.
+   */
+  | { type: "note"; id: string; text: string; link?: { href: string; label: string }; after?: string; live?: "polite" };
 
 export type AdminFieldType = AdminField["type"];
 
 export interface AdminFieldSet {
   fields: AdminField[];
+  /**
+   * Fields drawn LAST in the developer panel, after our limits and the exact speed (reception: the voice samples,
+   * last today as « maintenance »). Same five types.
+   */
+  tail?: AdminField[];
 }
 
 export interface VoiceModuleCapabilities {

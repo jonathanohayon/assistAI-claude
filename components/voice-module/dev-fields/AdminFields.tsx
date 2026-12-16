@@ -7,8 +7,9 @@
 // Same behaviour: each select change and each keystroke is one edit (VoiceAdminFields onPatch).
 // Before them, the DESCRIBED admin fields (capabilities.adminEngine): the site's loader runs ONCE on mount (the
 // module keeps the developer panel mounted while closed, as VoiceBrick's level 3 mounted VoiceAdminFields: the
-// closest to today's timing), its result shows until the site passes its current `adminFields`.
-import { useEffect, useId, useRef, useState } from "react";
+// closest to today's timing), its result shows until the site passes its current `adminFields`. Its `tail` (the
+// samples) is drawn LAST, after `middle` (our limits + speed): VoiceBrick level 3's order.
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { STYLE_MESSAGES } from "../style-messages";
 import { AdminBadge } from "../StyleSection";
@@ -31,6 +32,8 @@ export interface AdminFieldsProps {
   load?: () => Promise<AdminFieldSet>;
   /** The site's current descriptors: they win over the loader's result. */
   fields?: AdminFieldSet;
+  /** The module's own fields drawn between the admin block and the described `tail` (our limits + speed). */
+  middle?: ReactNode;
 }
 
 export type AdminLoadState = { status: "idle" } | { status: "loading" } | { status: "error" } | { status: "loaded"; set: AdminFieldSet };
@@ -56,7 +59,7 @@ export function startAdminLoad(opts: {
   return true;
 }
 
-export function AdminFields({ locale, shown, value, onChange, disabled, described = false, load, fields }: AdminFieldsProps) {
+export function AdminFields({ locale, shown, value, onChange, disabled, described = false, load, fields, middle = null }: AdminFieldsProps) {
   const m = ADMIN_MESSAGES[locale];
   const [loadState, setLoadState] = useState<AdminLoadState>({ status: "idle" });
   const called = useRef(false);
@@ -72,56 +75,70 @@ export function AdminFields({ locale, shown, value, onChange, disabled, describe
   const s = STYLE_MESSAGES[locale];
   const dev = value.dev ?? {};
   const emit = ([next, edit]: readonly [VoiceModuleDraft, VoiceModuleEdit]) => onChange(next, edit);
+  const tail = set?.tail?.length ? set.tail : null;
   return (
-    <div data-vm-dev-admin className="flex flex-col gap-4">
-      <div className="flex items-center gap-2">
-        <h4 className="m-0 text-sm font-semibold text-[var(--vm-text)]">{m.title}</h4>
-        <AdminBadge label={s.admin} title={s.adminTitle} />
-      </div>
-      {described && set && <DescribedFields set={set} value={value} onChange={onChange} disabled={disabled} />}
-      {described && !set && loadState.status === "loading" && (
-        <p data-vm-admin-loading role="status" className="m-0 text-xs text-[var(--vm-muted)]">
-          {m.loading}
-        </p>
-      )}
-      {described && !set && loadState.status === "error" && (
-        <p data-vm-admin-load-error role="alert" className="m-0 text-xs font-semibold text-[var(--vm-danger-text)]">
-          {m.loadError}
-        </p>
-      )}
-      {(shown.languageHint || shown.fillers) && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {shown.languageHint && (
-            <Select
-              name="languageHint"
-              label={m.languageHint}
-              value={dev.languageHint as string}
-              disabled={disabled}
-              options={LANGUAGE_HINT_IDS.map((id) => ({ id, label: m.languageHintOptions[id] }))}
-              onChange={(v) => {
-                if ((LANGUAGE_HINT_IDS as readonly string[]).includes(v)) emit(editLanguageHint(value, v as LanguageHintId));
-              }}
-            />
+    <>
+      <div data-vm-dev="admin" className={middle ? "border-b border-[var(--vm-border)] pb-5" : undefined}>
+        <div data-vm-dev-admin className="flex flex-col gap-4">
+          <div className="flex items-center gap-2">
+            <h4 className="m-0 text-sm font-semibold text-[var(--vm-text)]">{m.title}</h4>
+            <AdminBadge label={s.admin} title={s.adminTitle} />
+          </div>
+          {described && set && <DescribedFields set={set} value={value} onChange={onChange} disabled={disabled} />}
+          {described && !set && loadState.status === "loading" && (
+            <p data-vm-admin-loading role="status" className="m-0 text-xs text-[var(--vm-muted)]">
+              {m.loading}
+            </p>
           )}
-          {shown.fillers && (
-            <Select
-              name="fillers"
-              label={m.fillers}
-              value={dev.fillers ? "on" : "off"}
-              disabled={disabled}
-              options={[
-                { id: "on", label: m.on },
-                { id: "off", label: m.off },
-              ]}
-              onChange={(v) => emit(editFillers(value, v === "on"))}
-            />
+          {described && !set && loadState.status === "error" && (
+            <p data-vm-admin-load-error role="alert" className="m-0 text-xs font-semibold text-[var(--vm-danger-text)]">
+              {m.loadError}
+            </p>
+          )}
+          {(shown.languageHint || shown.fillers) && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {shown.languageHint && (
+                <Select
+                  name="languageHint"
+                  label={m.languageHint}
+                  value={dev.languageHint as string}
+                  disabled={disabled}
+                  options={LANGUAGE_HINT_IDS.map((id) => ({ id, label: m.languageHintOptions[id] }))}
+                  onChange={(v) => {
+                    if ((LANGUAGE_HINT_IDS as readonly string[]).includes(v)) emit(editLanguageHint(value, v as LanguageHintId));
+                  }}
+                />
+              )}
+              {shown.fillers && (
+                <Select
+                  name="fillers"
+                  label={m.fillers}
+                  value={dev.fillers ? "on" : "off"}
+                  disabled={disabled}
+                  options={[
+                    { id: "on", label: m.on },
+                    { id: "off", label: m.off },
+                  ]}
+                  onChange={(v) => emit(editFillers(value, v === "on"))}
+                />
+              )}
+            </div>
+          )}
+          {shown.speakingStyle && (
+            <SpeakingStyle label={m.speakingStyle} value={dev.speakingStyle ?? ""} disabled={disabled} onChange={(t) => emit(editSpeakingStyle(value, t))} />
           )}
         </div>
+      </div>
+      {middle}
+      {tail && (
+        <div data-vm-dev="admin-tail" className="flex flex-col gap-2 border-t border-[var(--vm-border)] pt-4">
+          <div className="flex items-center gap-2">
+            <AdminBadge label={s.admin} title={s.adminTitle} />
+          </div>
+          <DescribedFields set={tail} value={value} onChange={onChange} disabled={disabled} />
+        </div>
       )}
-      {shown.speakingStyle && (
-        <SpeakingStyle label={m.speakingStyle} value={dev.speakingStyle ?? ""} disabled={disabled} onChange={(t) => emit(editSpeakingStyle(value, t))} />
-      )}
-    </div>
+    </>
   );
 }
 
@@ -164,7 +181,15 @@ function SpeakingStyle({ label, value, disabled, onChange }: { label: string; va
       <label htmlFor={id} className={FIELD_LABEL}>
         {label}
       </label>
-      <textarea id={id} value={value} maxLength={300} rows={3} disabled={disabled} onChange={(e) => onChange(e.target.value)} className={`mt-1 py-2 ${FIELD_INPUT}`} />
+      <textarea
+        id={id}
+        value={value}
+        maxLength={300}
+        rows={3}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)}
+        className={`mt-1 py-2 ${FIELD_INPUT}`}
+      />
     </div>
   );
 }

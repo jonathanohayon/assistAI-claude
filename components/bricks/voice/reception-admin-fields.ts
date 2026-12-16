@@ -12,15 +12,15 @@
 // and the form the same PUT body); the « generate » `adminAction` → the SAME request loop, states and sentences.
 // Reached ONLY through the dynamic import() inside the loader of ReceptionVoiceModule: its supplier words travel in that
 // chunk alone, never in the module or in components/voice-module-adapters/reception.ts.
-// Differences forced by the closed union (no link, no markup): the « Finance » word and GPT-Live's pointer are
-// plain text (no link), the missing-key variable is plain text (no <code>); the price list is one note per row.
+// The closed union's note carries ONE same-origin link (« Finance », GPT-Live's pointer) and aria-live; the samples
+// go in the set's `tail` (drawn last). Accepted loss: the missing-key variable is plain text (no <code>).
 // The language hint, fillers and speaking style are the module's own typed controls (adminLanguageHint, …).
 
 import { createTranslator } from "next-intl";
 
 import type { AdminField, AdminFieldSet } from "@/components/voice-module/types";
 import { engineCostLabel, measuredDetail, pricesNote, withCostLabel, type AdminLocale, type EngineCost } from "@/lib/admin-engine-cost";
-import { GPT_LIVE_COPY, gptLivePriceLabel, gptLiveUnderSelect, type GptLiveBanner } from "@/lib/gpt-live-copy";
+import { GPT_LIVE_ANCHOR, GPT_LIVE_COPY, gptLivePriceLabel, gptLiveUnderSelect, type GptLiveBanner } from "@/lib/gpt-live-copy";
 import { loadRealtimeCatalog, type Catalog } from "@/lib/use-realtime-catalog";
 import type { Voice } from "@/lib/voice/contract";
 import { GROK_REASONING, OPENAI_EAGERNESS, OPENAI_NOISE, OPENAI_REASONING, OPENAI_TURN_MODES } from "@/lib/voice-profile";
@@ -152,10 +152,14 @@ export function createReceptionAdminKit(o: ReceptionAdminKitOptions): ReceptionA
       if (p?.status === "stuck") line += ` · ${tP("samplesStuck")}`;
       if (p?.status === "error") line += ` · ${tP("samplesError", { error: p.error ?? "" })}`;
       // VoiceSamplesAdmin's button: disabled while a run goes (any engine), without the key, or all ready before any run.
-      const kind = busy !== null ? "busy" : missingKey ? "error" : existing >= total && !p ? "done" : p?.status === "stuck" || p?.status === "error" ? "error" : p?.status === "done" ? "done" : "idle";
+      // The status: this engine running → busy; a finished run → its outcome; no key → error; all ready → done.
+      const kind =
+        busy === e ? "busy" : p?.status === "done" ? "done" : p?.status === "stuck" || p?.status === "error" || missingKey ? "error" : existing >= total ? "done" : "idle";
+      // VoiceSamplesAdmin's button, EXACTLY: disabled={!!busy || !!missingKey || (existing >= total && !progress)}.
+      const disabled = !!busy || !!missingKey || (existing >= total && !p);
       const out: AdminField[] = [
         { type: "note", id: `samples.${e}.title`, text: `${tP("samplesTitle")} · ${tP(`engine.${e}`)}` },
-        { type: "action", id: `samples.${e}`, label: busy === e ? tP("samplesRunning") : tP("samplesGenerate"), status: { kind, text: line } },
+        { type: "action", id: `samples.${e}`, label: busy === e ? tP("samplesRunning") : tP("samplesGenerate"), status: { kind, text: line, live: "polite" }, disabled },
       ];
       if (missingKey) out.push({ type: "note", id: `samples.${e}.missingKey`, text: tP.markup("samplesMissingKey", { env: missingKey, k: (c) => c }) });
       for (const fl of p?.failed ?? [])
@@ -210,10 +214,20 @@ export function createReceptionAdminKit(o: ReceptionAdminKitOptions): ReceptionA
         });
       }
       if (gptLive) out.push({ type: "note", id: "price.openai-live", text: `${GPT_LIVE_COPY.name} ${gptLivePriceLabel(gptLive.cost, costLocale)}` });
-      out.push({ type: "note", id: "prices-note", text: `${note.before}${note.finance ?? ""}${note.after}` });
+      // #670: « Finance » links to the viewed account's Finance page (plain without an account), as VoiceAdminFields.
+      out.push(
+        note.finance !== null && o.asUserId
+          ? { type: "note", id: "prices-note", text: note.before, link: { href: `/admin/users/${encodeURIComponent(o.asUserId)}/finance`, label: note.finance }, after: note.after }
+          : { type: "note", id: "prices-note", text: `${note.before}${note.finance ?? ""}${note.after}` },
+      );
     }
     if (liveLine && o.asUserId) {
-      out.push({ type: "note", id: `gpt-live.${liveLine}`, text: liveLine === "pointer" ? GPT_LIVE_COPY.pointer : liveLine === "leaving" ? GPT_LIVE_COPY.leaving : GPT_LIVE_COPY.notice });
+      // #671: ONE line, announced (aria-live polite); the pointer links to the account page's switch.
+      out.push(
+        liveLine === "pointer"
+          ? { type: "note", id: "gpt-live.pointer", text: `${GPT_LIVE_COPY.pointer} `, link: { href: `/admin/users/${encodeURIComponent(o.asUserId)}#${GPT_LIVE_ANCHOR}`, label: GPT_LIVE_COPY.pointerLink }, live: "polite" }
+          : { type: "note", id: `gpt-live.${liveLine}`, text: liveLine === "leaving" ? GPT_LIVE_COPY.leaving : GPT_LIVE_COPY.notice, live: "polite" },
+      );
     }
     out.push({ type: "note", id: "changes-voice", text: tE("changesVoice") });
     if (value.engine === "xai" && o.primaryLanguage === "he") out.push({ type: "note", id: "xai-hebrew", text: tE("xaiHebrewWarning") });
@@ -236,8 +250,8 @@ export function createReceptionAdminKit(o: ReceptionAdminKitOptions): ReceptionA
       out.push(enumSelect("openaiReasoning", a.openaiReasoning));
     }
     if (value.engine === "xai") out.push(enumSelect("grokReasoning", a.grokReasoning));
-    out.push(...sampleRows(voice));
-    return { fields: out };
+    // The samples: LAST in the developer panel (after our limits + speed), as VoiceBrick level 3 drew them.
+    return { fields: out, tail: sampleRows(voice) };
   };
 
   const patch = (id: string, v: string | boolean, voice: ClientVoice): Record<string, unknown> | null => {

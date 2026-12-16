@@ -71,21 +71,15 @@ export function DevFields({ locale, capabilities: cap, value, onChange, data, di
       ))
     : [];
 
-  return (
-    <div data-vm-dev-fields className="flex flex-col gap-4">
-      {anyAdmin && (
-        <div data-vm-dev="admin" className={limits || speed ? "border-b border-[var(--vm-border)] pb-5" : undefined}>
-          <Suspense fallback={null}>
-            <AdminFields locale={locale} shown={shown} value={value} onChange={onChange} disabled={disabled} described={described} load={loadAdminFields} fields={adminFields} />
-          </Suspense>
-        </div>
-      )}
-      {limits && (
-        <p data-vm-dev="limits-hint" className={`m-0 ${HINT}`}>
-          {m.hint}
-        </p>
-      )}
-      {(limits || speed) && (
+  // Our limits + the exact speed (everyone who sees level 3).
+  const middle =
+    limits || speed ? (
+      <>
+        {limits && (
+          <p data-vm-dev="limits-hint" className={`m-0 ${HINT}`}>
+            {m.hint}
+          </p>
+        )}
         <div className="grid grid-cols-1 gap-4">
           {numbers}
           {speed && (
@@ -100,6 +94,30 @@ export function DevFields({ locale, capabilities: cap, value, onChange, data, di
             />
           )}
         </div>
+      </>
+    ) : null;
+
+  // Reception's order (VoiceBrick level 3): the admin block (described fields, then the voice-profile fields), our
+  // limits + speed, then the described `tail` (the samples). The admin chunk draws all three around `middle`; while
+  // it loads, `middle` alone shows.
+  return (
+    <div data-vm-dev-fields className="flex flex-col gap-4">
+      {anyAdmin ? (
+        <Suspense fallback={middle}>
+          <AdminFields
+            locale={locale}
+            shown={shown}
+            value={value}
+            onChange={onChange}
+            disabled={disabled}
+            described={described}
+            load={loadAdminFields}
+            fields={adminFields}
+            middle={middle}
+          />
+        </Suspense>
+      ) : (
+        middle
       )}
     </div>
   );

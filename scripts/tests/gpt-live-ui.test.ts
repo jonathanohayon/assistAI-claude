@@ -4,8 +4,8 @@
 //      price from the server's `cost` (« prix inconnu » for null), never typed;
 //      the VP line always under it; saving sends `realtimeProvider` ALONE;
 //   2. the reception « Moteur vocal » block (re-homed 16/12 to the described admin fields: reception's kit
-//      drawn by the voice module): ONE line: off → the pointer (a note: the
-//      closed union has no link); on → the notice; on + the
+//      drawn by the voice module): ONE line: off → the pointer
+//      (a real link to the account page's switch); on → the notice; on + the
 //      select changed → the leaving line; no account viewed → nothing; and
 //      GPT-Live's price row last in the compact list;
 //   3. never on a tenant page: the tenant reception picker renders nothing of
@@ -124,8 +124,7 @@ async function saves() {
 // ── 2. The reception block ───────────────────────────────────────────────
 // Re-homed (VP 16/12, « described admin fields »): the block is now reception's admin kit
 // (components/bricks/voice/reception-admin-fields.ts) drawn by the voice module (DescribedFields), over the SAME
-// loads (mocked fetch: the catalogue's costs, the account's GPT-Live state). The closed union has no link: the
-// pointer is a note whose text is GPT_LIVE_COPY.pointer (the switch's #gpt-live anchor is pinned in section 1).
+// loads (mocked fetch: the catalogue's costs, the account's GPT-Live state).
 const Intl_ = NextIntlClientProvider as unknown as ComponentType<{ locale: string; messages: unknown; timeZone?: string; children?: ReactNode }>;
 const settle = async () => {
   for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r));
@@ -172,15 +171,16 @@ async function reception() {
 {
   const off = under(await block(OFF));
   assert.ok(off.includes(GPT_LIVE_COPY.pointer), "off → the pointer");
-  assert.match(off, /data-vm-admin-note="gpt-live\.pointer"/, "the pointer line (no link in the closed union; the anchor is pinned in section 1)");
+  assert.match(off, /href="\/admin\/users\/u1#gpt-live"/, "a real link to the switch");
   assert.ok(!off.includes(GPT_LIVE_COPY.notice) && !off.includes(GPT_LIVE_COPY.leaving), "one line");
   const on = under(await block(ON));
   assert.ok(on.includes(GPT_LIVE_COPY.notice), "on → the notice");
   assert.ok(!on.includes(GPT_LIVE_COPY.pointer), "not the pointer too");
+  assert.match(on, /aria-live="polite"/);
   assert.equal((await block(ON)).split('data-vm-admin-note="gpt-live.').length - 1, 1, "exactly one GPT-Live line");
   assert.equal(under(await block(null)), "", "no state → nothing");
   assert.equal(under(await block(ON, DEFAULT_VOICE, null)), "", "no account viewed → nothing");
-  ok("under the select: off → pointer; on → notice; one line; nothing without a state / an account");
+  ok("under the select: off → pointer (link to #gpt-live); on → notice; one line; nothing without a state / an account");
 }
 {
   // The ONE line, as a pure decision: every input combination (+ the mutants it rules out).

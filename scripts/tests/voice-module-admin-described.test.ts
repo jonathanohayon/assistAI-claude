@@ -18,7 +18,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DEFAULT_VOICE_V2, parseVoiceV2 } from "tamara-voice";
 
-import { ADMIN_FIELD_TYPES, DescribedFields, drawableAdminFields } from "../../components/voice-module/dev-fields/DescribedFields";
+import { ADMIN_FIELD_TYPES, DescribedFields, drawableAdminFields, safeHref } from "../../components/voice-module/dev-fields/DescribedFields";
 import { startAdminLoad, type AdminLoadState } from "../../components/voice-module/dev-fields/AdminFields";
 import { describedShown } from "../../components/voice-module/dev-fields/DevFields";
 import type { AdminField, AdminFieldSet, AdminFieldType, VoiceModuleCapabilities, VoiceModuleEdit } from "../../components/voice-module/types";
@@ -101,7 +101,7 @@ const kitOf = (fetchFn: typeof fetch, over: Partial<Parameters<typeof createRece
     },
     ...over,
   });
-const byId = (set: AdminFieldSet, id: string) => set.fields.find((f) => f.id === id);
+const byId = (set: AdminFieldSet, id: string) => [...set.fields, ...(set.tail ?? [])].find((f) => f.id === id);
 
 async function main() {
   console.log("voice module × described admin fields");
@@ -136,6 +136,37 @@ async function main() {
     assert.match(html, /role="switch" aria-checked="true"/, "toggle: the module Switch");
     assert.match(html, /disabled=""[^>]*aria-busy="true"[^>]*>RUN</, "action busy: disabled");
     assert.doesNotMatch(html, /evil|script/, "the unknown type is never rendered");
+  });
+
+  await test("(1) note link: a same-origin path only (absolute / javascript: / protocol-relative refused); live; action clickability", () => {
+    assert.equal(safeHref("/admin/users/u1#gpt-live"), "/admin/users/u1#gpt-live");
+    for (const bad of ["https://example.com/x", "http://example.com", "javascript:alert(1)", "JavaScript:alert(1)", "//example.com/x", "/\\example.com", "mailto:a@example.com", "x/y", "", 42])
+      assert.equal(safeHref(bad), null, `refused: ${String(bad)}`);
+    const draw = (fields: AdminField[]) => {
+      const warn = console.warn;
+      console.warn = () => {};
+      try {
+        return renderToStaticMarkup(createElement(DescribedFields, { set: { fields }, value: receptionDraft(ADMIN_VOICE), onChange: () => {} }));
+      } finally {
+        console.warn = warn;
+      }
+    };
+    const ok = draw([{ type: "note", id: "n", text: "Before ", link: { href: "/admin/users/u1/finance", label: "Finance" }, after: ".", live: "polite" }]);
+    assert.match(ok, /<p data-vm-admin-note="n" aria-live="polite"[^>]*>Before <a href="\/admin\/users\/u1\/finance"[^>]*>Finance<\/a>.<\/p>/, "text, link, after; announced");
+    for (const href of ["https://example.com/x", "javascript:alert(1)", "//example.com/x"]) {
+      const bad = draw([{ type: "note", id: "n", text: "T", link: { href, label: "L" } }]);
+      assert.doesNotMatch(bad, /<a |example\.com|javascript/, `${href}: no link drawn`);
+      assert.match(bad, />T</, "the text still shows");
+    }
+    assert.doesNotMatch(draw([{ type: "note", id: "n", text: "T" }]), /aria-live/, "not announced unless asked");
+    const btn = (status: Extract<AdminField, { type: "action" }>["status"], disabled?: boolean) =>
+      /<button[^>]*disabled=""/.test(draw([{ type: "action", id: "a", label: "Run", status, ...(disabled !== undefined ? { disabled } : {}) }]));
+    assert.equal(btn({ kind: "idle" }), false, "idle: clickable");
+    assert.equal(btn({ kind: "busy" }), true, "busy: disabled");
+    assert.equal(btn({ kind: "done" }), false, "done: the status only, still clickable");
+    assert.equal(btn({ kind: "error" }), false, "error: clickable");
+    assert.equal(btn({ kind: "done" }, true), true, "the site's own disabled");
+    assert.match(draw([{ type: "action", id: "a", label: "Run", status: { kind: "idle", text: "S", live: "polite" } }]), /aria-live="polite"[^>]*>S</, "status announced");
   });
 
   await test("(4) adminEngine OFF → the loader is never called (non-admin reception, vox); ON → called once", async () => {
@@ -292,13 +323,16 @@ async function main() {
     });
     // The NEW path: the kit's action, recording the action descriptor after every change.
     const seen: string[] = [];
+    const otherWhileBusy = new Set<string>();
     const newLog = await run(async (f) => {
       const kit = kitOf(f);
       await settle();
       const snap = () => {
         const a = byId(kit.fields(ADMIN_VOICE), "samples.gemini") as Extract<AdminField, { type: "action" }>;
-        const s = `${a.status.kind}|${a.label}|${a.status.text}`;
+        const s = `${a.status.kind}|${a.disabled ? "disabled" : "clickable"}|${a.label}|${a.status.text}`;
         if (seen.at(-1) !== s) seen.push(s);
+        const other = byId(kit.fields(ADMIN_VOICE), "samples.openai") as Extract<AdminField, { type: "action" }>;
+        otherWhileBusy.add(`${a.status.kind === "busy" ? "busy" : "not-busy"}:${other.disabled ? "disabled" : "clickable"}`);
       };
       snap();
       kit.subscribe(snap);
@@ -312,13 +346,30 @@ async function main() {
       ["/api/admin/voice-samples/generate?limit=6&engine=gemini", "/api/admin/voice-samples/generate?limit=6&engine=gemini"],
     );
     const count = (d: number) => P.samplesCount.replace("{done}", String(d)).replace("{total}", "12");
+    // Today's clickability (VoiceSamplesAdmin: disabled={!!busy || !!missingKey || (existing >= total && !progress)}):
+    // clickable before, disabled while it runs, CLICKABLE again after the run (« tous prêts » is a status, not a lock).
     assert.deepEqual(seen, [
-      `idle|${P.samplesGenerate}|${count(0)}`,
-      `busy|${P.samplesRunning}|${count(0)}`,
-      `busy|${P.samplesRunning}|${count(6)}`,
-      `busy|${P.samplesRunning}|${count(12)} · ${P.samplesDone}`,
-      `done|${P.samplesGenerate}|${count(12)} · ${P.samplesDone}`,
+      `idle|clickable|${P.samplesGenerate}|${count(0)}`,
+      `busy|disabled|${P.samplesRunning}|${count(0)}`,
+      `busy|disabled|${P.samplesRunning}|${count(6)}`,
+      `busy|disabled|${P.samplesRunning}|${count(12)} · ${P.samplesDone}`,
+      `done|clickable|${P.samplesGenerate}|${count(12)} · ${P.samplesDone}`,
     ]);
+    assert.ok(otherWhileBusy.has("busy:disabled") && !otherWhileBusy.has("busy:clickable"), "another engine's button is disabled while one runs");
+    assert.ok(otherWhileBusy.has("not-busy:clickable"), "presence: it is clickable otherwise");
+    // All ready BEFORE any run → disabled (today: existing >= total && !progress).
+    __resetSamples();
+    const ready = mockFetch({
+      engines: { gemini: { keySet: true, env: "MOCK_KEY", total: 2 } },
+      samples: () => [0, 1].map((i) => ({ voiceId: `voice-20${i}`, style: "warm", language: "fr", url: `https://example.com/r/${i}.mp3` })),
+    });
+    await loadSamples(ready.fn, true);
+    const rk = kitOf(ready.fn);
+    await settle();
+    const r = byId(rk.fields(ADMIN_VOICE), "samples.gemini") as Extract<AdminField, { type: "action" }>;
+    assert.equal(r.disabled, true, "all ready before a run → disabled");
+    assert.equal(r.status.kind, "done");
+    rk.dispose();
     // A missing key: the sentence (plain text) and no request.
     __resetSamples();
     const m = mockFetch({ engines: { xai: { keySet: false, env: "MOCK_XAI_KEY" } } });
@@ -326,6 +377,11 @@ async function main() {
     await settle();
     const note = byId(kit.fields(ADMIN_VOICE), "samples.xai.missingKey") as Extract<AdminField, { type: "note" }>;
     assert.equal(note.text, P.samplesMissingKey.replace("<k>{env}</k>", "MOCK_XAI_KEY"));
+    const xai = byId(kit.fields(ADMIN_VOICE), "samples.xai") as Extract<AdminField, { type: "action" }>;
+    assert.equal(xai.disabled, true, "no key → disabled, as today");
+    assert.equal(xai.status.live, "polite", "the count line is announced, as today");
+    const set = kit.fields(ADMIN_VOICE);
+    assert.ok(!set.fields.some((f) => f.id.startsWith("samples.")) && set.tail!.some((f) => f.id === "samples.xai"), "the samples are the tail (drawn last)");
     const before = m.log.length;
     await kit.action("samples.xai");
     assert.equal(m.log.length, before, "missing key → no request (VoiceSamplesAdmin's run guard)");

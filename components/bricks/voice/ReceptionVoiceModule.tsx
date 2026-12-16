@@ -54,6 +54,8 @@ export interface ReceptionVoiceModuleProps {
    * block re-reads the account's GPT-Live state then, and compares the engine select with the SAVED engine.
    */
   savedValue?: ClientVoice;
+  /** Tests: an admin kit already loaded (default: loaded by the module's loader, admins only). */
+  adminKit?: ReceptionAdminKit;
 }
 
 /**
@@ -112,6 +114,7 @@ export function ReceptionVoiceModule({
   startTest: givenStartTest,
   developerMode,
   savedValue,
+  adminKit,
 }: ReceptionVoiceModuleProps) {
   const t = useTranslations("VoiceBrick");
   const tl = useTranslations("LiveTest");
@@ -125,7 +128,7 @@ export function ReceptionVoiceModule({
   const appLocale = useLocale();
 
   // The described admin fields: the kit (lazy) once the module asked for it; every kit change re-renders.
-  const [kit, setKit] = useState<ReceptionAdminKit | null>(null);
+  const [kit, setKit] = useState<ReceptionAdminKit | null>(adminKit ?? null);
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const opened = useRef(value);
   const latest = useRef({ value, savedValue });
