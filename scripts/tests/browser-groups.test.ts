@@ -78,7 +78,7 @@ const flows: string[] = discoverBrowserSuites(ROOT)
   const mutant = (edit: (g: Record<string, string[]>) => void) => {
     const g = Object.fromEntries(Object.entries(BROWSER_GROUPS).map(([k, v]) => [k, [...v]]));
     edit(g);
-    return groupCheckProblems(flows, g, LOCAL_ONLY);
+    return groupCheckProblems(flows, g as unknown as typeof BROWSER_GROUPS, LOCAL_ONLY);
   };
   assert.deepEqual(mutant((g) => (g.flows = g.flows.filter((x) => x !== "scan-x"))), ["FAIL browser flow scan-x is in 0 CI groups (scripts/lib/browser-groups.mjs)"], "mutant: a flow in 0 groups");
   assert.deepEqual(mutant((g) => g.focus.push("scan-x")), ["FAIL browser flow scan-x is in 2 CI groups (scripts/lib/browser-groups.mjs)"], "mutant: a flow in 2 groups");
