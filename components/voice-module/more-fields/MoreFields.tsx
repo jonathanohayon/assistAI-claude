@@ -17,7 +17,7 @@ import {
   type FieldEditResult,
 } from "./edits";
 import { KeyTermsField } from "./KeyTermsField";
-import { FIELD_FALLBACK, NOISE_RANGE, PATIENCE_RANGE } from "./limits";
+import { FIELD_FALLBACK, NOISE_RANGE, PATIENCE_RANGE, patienceToScreen } from "./limits";
 import { MORE_FIELDS_MESSAGES } from "./messages";
 import { PronunciationsField } from "./PronunciationsField";
 import { RangeField } from "./RangeField";
@@ -56,7 +56,7 @@ export function MoreFields({
           label={m.patienceLabel}
           hint={m.patienceHint}
           {...PATIENCE_RANGE}
-          value={value.patience ?? FIELD_FALLBACK.patience}
+          value={patienceToScreen(value.patience ?? FIELD_FALLBACK.patience)}
           minLabel={m.patienceMin}
           maxLabel={m.patienceMax}
           disabled={disabled}

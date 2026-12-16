@@ -36,7 +36,7 @@ const VOICES: VoiceOption[] = [
   V("eli", "male", false, false),
   V("omer", "male", false),
 ];
-const DRAFT: VoiceModuleDraft = { engineId: null, language: "he", voiceId: "liat", preset: null, pace: null, scales: {} };
+const DRAFT: VoiceModuleDraft = { engineOption: null, language: { preferred: "he" }, voiceId: "liat", style: {} };
 const ids = (l: readonly VoiceOption[]) => l.map((v) => v.id);
 
 // ── 1. The filter, featured first, the selected voice always shows ──────
@@ -177,7 +177,7 @@ async function main() {
     { id: "lab", label: "Labo", adminOnly: true },
   ];
   const root = (cap: VoiceModuleCapabilities, languages: { id: string; label: string }[]) =>
-    renderToStaticMarkup(createElement(VoiceModule, { locale: "fr", capabilities: cap, voices: VOICES, engines: ENGINES, languages, value: { ...DRAFT, engineId: "std" }, onChange: () => {} }));
+    renderToStaticMarkup(createElement(VoiceModule, { locale: "fr", capabilities: cap, voices: VOICES, engines: ENGINES, languages, value: { ...DRAFT, engineOption: "std" }, onChange: () => {} }));
   const owner = root(CAP, [{ id: "he", label: "Hébreu" }]);
   assert.match(owner, /^<div data-voice-module/, "the root element carries data-voice-module");
   assert.match(owner, /Moteur vocal/, "engine row shown");

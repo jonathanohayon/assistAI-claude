@@ -3,15 +3,15 @@
 // the slider's value, the toggle's next state, the list after an add / a remove. `null` = nothing changed
 // (VoiceBrick does not call onChange then either).
 import type { VoiceModuleDraft, VoiceModuleEdit, VoicePronunciation } from "../types";
-import { addKeyTerm, addPronunciation, NOISE_RANGE, PATIENCE_RANGE } from "./limits";
+import { addKeyTerm, addPronunciation, NOISE_RANGE, PATIENCE_RANGE, screenToPatience } from "./limits";
 
 export type FieldEditResult = readonly [VoiceModuleDraft, VoiceModuleEdit];
 
 const inRange = (n: number, r: { min: number; max: number }) => Number.isInteger(n) && n >= r.min && n <= r.max;
 
-/** The patience slider, AS SHOWN (1 = answers quickly … 5 = waits longest). */
+/** The patience slider, from its value AS SHOWN (1 = answers quickly … 5 = waits longest) to the stored v2 scale. */
 export const editPatience = (value: VoiceModuleDraft, screen: number): FieldEditResult | null =>
-  inRange(screen, PATIENCE_RANGE) ? [{ ...value, patience: screen }, { kind: "patience" }] : null;
+  inRange(screen, PATIENCE_RANGE) ? [{ ...value, patience: screenToPatience(screen) }, { kind: "patience" }] : null;
 
 export const editBargeIn = (value: VoiceModuleDraft, on: boolean): FieldEditResult => [{ ...value, bargeIn: on }, { kind: "bargeIn" }];
 

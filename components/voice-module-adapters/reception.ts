@@ -14,11 +14,17 @@
 //       devLimits = devSpeed = showLevel3 (our limits + the exact speed); adminLanguageHint / adminFillers /
 //       adminSpeakingStyle = isAdmin (VoiceAdminFields' supplier-free fields); adminEngine = isAdmin (the described
 //       admin fields: edits adminField / adminAction are mapped by ReceptionVoiceModule through the lazy kit).
-//   receptionApply: one module edit → the next ClientVoice through the SAME path VoiceBrick uses
-//     (apply() → mergeClientVoice, voice-client.ts), so the form's voicePatch (voice-ui.ts) and the PUT body stay
-//     byte-identical. Pace notch 0..4 ↔ VOICE_PACES; the module's preset ids ARE reception's style values
-//     (VOICE_STYLES = warm / professional / dynamic / calm = STYLE_PRESET_IDS, pinned by the unit).
-import type { StylePresetId, VoiceModuleCapabilities, VoiceModuleDevData, VoiceModuleDevDraft, VoiceModuleDraft, VoiceModuleEdit, VoiceOption } from "@/components/voice-module/types";
+//   LOAD, receptionDraft: ClientVoice (v1) → the module's draft, which IS the v2 profile (VP 16/12): the v1 keys
+//     keep their v2 names (patience, bargeIn, languageLock, noiseReduction, keyTerms, pronunciations, advanced.*);
+//     style → sampleStyle; pace → style.speed (the notch = the v2 stop, VOICE_PACES order = PACE_TO_SPEED_STOP).
+//   SAVE, receptionApply: the edited key, v2 → v1 (the route takes ONLY the v1 voiceConfig patch:
+//     lib/voice/reception-v2-write.ts « the panel stays v1 »), through the SAME merge VoiceBrick uses (apply() →
+//     mergeClientVoice, voice-client.ts), so the form's voicePatch (voice-ui.ts) and the PUT body stay
+//     byte-identical. Only three keys convert: the voice (the choice's served form), sampleStyle → style, the speed
+//     stop → its pace; every other edit names its v2 key, which IS the v1 key.
+import type { VoiceV2 } from "tamara-voice";
+
+import type { StylePresetId, VoiceModuleAdvancedDraft, VoiceModuleCapabilities, VoiceModuleDevData, VoiceModuleDraft, VoiceModuleEdit, VoiceOption } from "@/components/voice-module/types";
 import { LANGUAGE_HINT_IDS, STYLE_PRESET_IDS } from "@/components/voice-module/types";
 import { catalogueIdOfSlug, voiceName, voiceSlug } from "@/lib/voice/voice-label";
 
@@ -29,10 +35,8 @@ import {
   genderOf,
   listenPlaybackRate,
   paceNotch,
-  patienceToScreen,
   pickerVoices,
   RECOMMENDED_VOICES,
-  screenToPatience,
   selectedChoice,
   showLevel3,
   SPEED_LIMITS,
@@ -113,37 +117,40 @@ export function receptionVoiceId(value: ClientVoice, choice: ServedVoiceChoice |
   return sel ? voiceSlug(sel) : value.voiceId;
 }
 
-/** The module's draft for a ClientVoice. A kept custom speed sits on its nearest notch (paceNotch). */
+/**
+ * The draft IS the v2 profile: every key but vox's engineOption is a VoiceV2 key (advanced: a VoiceV2.advanced key).
+ * A renamed / invented key fails tsc here.
+ */
+type OnlyKeysOf<T, U> = Exclude<keyof T, keyof U> extends never ? true : false;
+type Assert<T extends true> = T;
+export type DraftIsV2 = Assert<OnlyKeysOf<Omit<VoiceModuleDraft, "engineOption">, VoiceV2>>;
+export type AdvancedIsV2 = Assert<OnlyKeysOf<VoiceModuleAdvancedDraft, VoiceV2["advanced"]>>;
+
+const isLanguageHint = (s: unknown): s is NonNullable<VoiceModuleAdvancedDraft["languageHint"]> => (LANGUAGE_HINT_IDS as readonly unknown[]).includes(s);
+
+/** LOAD: the module's draft (the v2 profile) for a ClientVoice. A kept custom speed sits on its nearest notch (paceNotch). */
 export function receptionDraft(value: ClientVoice, choice?: ServedVoiceChoice | null): VoiceModuleDraft {
+  const a = value.advanced;
   return {
-    engineId: null,
-    language: null,
     voiceId: receptionVoiceId(value, choice),
-    preset: isPreset(value.style) ? value.style : null,
-    pace: paceNotch(value).index,
-    scales: {},
-    // « Plus de réglages »: the slider shows patience flipped (VoiceBrick: patienceToScreen).
-    patience: patienceToScreen(value.patience),
+    ...(isPreset(value.style) ? { sampleStyle: value.style } : {}),
+    style: { speed: paceNotch(value).index },
+    patience: value.patience,
     bargeIn: value.bargeIn,
     languageLock: value.languageLock,
     noiseReduction: value.noiseReduction,
     keyTerms: value.keyTerms,
     pronunciations: value.pronunciations,
-    dev: receptionDevDraft(value),
-  };
-}
-
-const isLanguageHint = (s: unknown): s is NonNullable<VoiceModuleDevDraft["languageHint"]> => (LANGUAGE_HINT_IDS as readonly unknown[]).includes(s);
-
-/** The developer fields' values: the limits + speed every viewer is served; the admin fields only when served (admin). */
-export function receptionDevDraft(value: ClientVoice): VoiceModuleDevDraft {
-  const a = value.advanced;
-  return {
-    limits: { minInterruptionMs: a.minInterruptionMs, idleHangupSec: a.idleHangupSec, maxDurationMin: a.maxDurationMin },
-    speed: a.speed,
-    ...(isLanguageHint(a.languageHint) ? { languageHint: a.languageHint } : {}),
-    ...(typeof a.fillers === "boolean" ? { fillers: a.fillers } : {}),
-    ...(typeof a.speakingStyle === "string" ? { speakingStyle: a.speakingStyle } : {}),
+    // The limits + speed every viewer is served; the admin fields only when served (admin).
+    advanced: {
+      speed: a.speed,
+      minInterruptionMs: a.minInterruptionMs,
+      idleHangupSec: a.idleHangupSec,
+      maxDurationMin: a.maxDurationMin,
+      ...(isLanguageHint(a.languageHint) ? { languageHint: a.languageHint } : {}),
+      ...(typeof a.fillers === "boolean" ? { fillers: a.fillers } : {}),
+      ...(typeof a.speakingStyle === "string" ? { speakingStyle: a.speakingStyle } : {}),
+    },
   };
 }
 
@@ -189,63 +196,54 @@ export interface ReceptionApplyContext {
   servedVoiceId?: string;
 }
 
-/** The patch VoiceBrick's own handler sends for that edit (null = the edit has no reception control: nothing changes). */
+/** The edits whose v2 key IS the v1 key (top level). */
+const SAME_KEY = { patience: "patience", bargeIn: "bargeIn", languageLock: "languageLock", noise: "noiseReduction", keyTerms: "keyTerms", pronunciations: "pronunciations" } as const;
+/** The edits of a VoiceV2.advanced key (= the v1 advanced key). */
+const ADVANCED_KEY = { devSpeed: "speed", adminLanguageHint: "languageHint", adminFillers: "fillers", adminSpeakingStyle: "speakingStyle" } as const;
+
+const own = <T extends object>(o: T, k: string): k is Extract<keyof T, string> => Object.prototype.hasOwnProperty.call(o, k);
+
+/**
+ * SAVE, one edit: the v1 patch VoiceBrick's own handler sends for it (null = the edit has no reception control, or
+ * no value: nothing changes). The client merge and the server re-validate every value.
+ */
 export function receptionPatch(draft: VoiceModuleDraft, edit: VoiceModuleEdit, ctx: ReceptionApplyContext = {}): Record<string, unknown> | null {
+  const k = edit.kind;
+  if (own(SAME_KEY, k)) {
+    const key = SAME_KEY[k];
+    const v = draft[key];
+    return v === undefined ? null : { [key]: Array.isArray(v) ? [...v] : v };
+  }
+  if (own(ADVANCED_KEY, k)) {
+    const key = ADVANCED_KEY[k];
+    const v = draft.advanced?.[key];
+    return v === undefined || (key === "languageHint" && !isLanguageHint(v)) ? null : { advanced: { [key]: v } };
+  }
   switch (edit.kind) {
+    case "devLimit": {
+      const n = draft.advanced?.[edit.key];
+      return n === undefined ? null : { advanced: { [edit.key]: n } };
+    }
     case "voice": {
+      // ChoicePicker: onPick(id) → id === choice.current ? servedName : voiceSlug(id).
       const { choice } = ctx;
       if (!draft.voiceId) return null;
       if (!choice) return { voiceId: draft.voiceId };
-      // ChoicePicker: onPick(id) → id === choice.current ? servedName : voiceSlug(id).
       const picked = choice.options.find((o) => voiceSlug(o.id) === draft.voiceId);
       if (!picked) return null;
       return { voiceId: picked.id === choice.current ? (ctx.servedVoiceId ?? draft.voiceId) : voiceSlug(picked.id) };
     }
     case "preset":
-      // The style chips: { style } (VOICE_STYLES). An unknown id never reaches the merge.
-      return draft.preset && (VOICE_STYLES as readonly string[]).includes(draft.preset) ? { style: draft.preset } : null;
+      // sampleStyle → the v1 style (VOICE_STYLES). An unknown id never reaches the merge.
+      return draft.sampleStyle && (VOICE_STYLES as readonly string[]).includes(draft.sampleStyle) ? { style: draft.sampleStyle } : null;
     case "pace": {
-      const i = draft.pace;
-      // PaceSlider: onPace(PACES[i]); touching the slider on the same notch also clears a custom speed (merge rule).
+      // The speed stop → its v1 pace (PaceSlider: onPace(PACES[i])); the same notch also clears a custom speed.
+      const i = draft.style.speed;
       return typeof i === "number" && Number.isInteger(i) && i >= 0 && i < VOICE_PACES.length ? { pace: VOICE_PACES[i] } : null;
     }
     case "paceReset":
       // « Réinitialiser »: onPace("normal").
       return { pace: "normal" };
-    // « Plus de réglages »: the value VoiceBrick's level-2 control hands apply().
-    case "patience":
-      // Slider: apply({ patience: screenToPatience(screen) }).
-      return typeof draft.patience === "number" ? { patience: screenToPatience(draft.patience) } : null;
-    case "bargeIn":
-      return typeof draft.bargeIn === "boolean" ? { bargeIn: draft.bargeIn } : null;
-    case "languageLock":
-      return typeof draft.languageLock === "boolean" ? { languageLock: draft.languageLock } : null;
-    case "noise":
-      return typeof draft.noiseReduction === "number" ? { noiseReduction: draft.noiseReduction } : null;
-    case "keyTerms":
-      return Array.isArray(draft.keyTerms) ? { keyTerms: [...draft.keyTerms] } : null;
-    case "pronunciations":
-      return Array.isArray(draft.pronunciations) ? { pronunciations: [...draft.pronunciations] } : null;
-    // « Réglages développeur »: the very patches VoiceBrick level 3 sends (applyAdvanced / VoiceAdminFields onPatch).
-    case "devLimit": {
-      // NumberField: applyAdvanced({ [k]: n }).
-      const n = draft.dev?.limits?.[edit.key];
-      return typeof n === "number" ? { advanced: { [edit.key]: n } } : null;
-    }
-    case "devSpeed": {
-      // SpeedField: applyAdvanced({ speed }), null = follows the pace.
-      const speed = draft.dev?.speed;
-      return speed === null || typeof speed === "number" ? { advanced: { speed } } : null;
-    }
-    case "adminLanguageHint":
-      // EnumSelect languageHint: adv({ languageHint: v }).
-      return isLanguageHint(draft.dev?.languageHint) ? { advanced: { languageHint: draft.dev.languageHint } } : null;
-    case "adminFillers":
-      // The fillers select: adv({ fillers: v === "on" }).
-      return typeof draft.dev?.fillers === "boolean" ? { advanced: { fillers: draft.dev.fillers } } : null;
-    case "adminSpeakingStyle":
-      // TextField speakingStyle: adv({ speakingStyle }).
-      return typeof draft.dev?.speakingStyle === "string" ? { advanced: { speakingStyle: draft.dev.speakingStyle } } : null;
     default:
       // engine / language / scale: reception has none of these controls (their capabilities are off).
       return null;

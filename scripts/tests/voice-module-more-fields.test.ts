@@ -21,7 +21,7 @@ import { scaleState, styleControls } from "tamara-voice/ui-core/voice-style";
 
 import * as edits from "../../components/voice-module/more-fields/edits";
 import { KeyTermsField } from "../../components/voice-module/more-fields/KeyTermsField";
-import { addKeyTerm, addPronunciation, FIELD_FALLBACK, KEY_TERM_MAX, NOISE_RANGE, PATIENCE_RANGE, PRONUNCIATION_MAX } from "../../components/voice-module/more-fields/limits";
+import { addKeyTerm, addPronunciation, FIELD_FALLBACK, KEY_TERM_MAX, NOISE_RANGE, PATIENCE_RANGE, patienceToScreen, PRONUNCIATION_MAX, screenToPatience } from "../../components/voice-module/more-fields/limits";
 import { MORE_FIELDS_MESSAGES } from "../../components/voice-module/more-fields/messages";
 import { anyMoreField, MORE_FIELD_CAPABILITIES, MoreFields } from "../../components/voice-module/more-fields/MoreFields";
 import { PronunciationsField } from "../../components/voice-module/more-fields/PronunciationsField";
@@ -105,8 +105,12 @@ async function main() {
     assert.deepEqual(PRONUNCIATION_MAX, ui.PRONUNCIATION_MAX);
     assert.deepEqual(PATIENCE_RANGE, { min: 1, max: 5 }, "VoiceBrick's patience Slider 1..5");
     assert.deepEqual(NOISE_RANGE, { min: 1, max: 10 }, "VoiceBrick's noise Slider 1..10");
+    for (let n = 1; n <= 5; n++) {
+      assert.equal(patienceToScreen(n), ui.patienceToScreen(n), `patienceToScreen(${n})`);
+      assert.equal(screenToPatience(n), ui.screenToPatience(n), `screenToPatience(${n})`);
+    }
     assert.deepEqual(FIELD_FALLBACK, {
-      patience: ui.patienceToScreen(CLIENT_DEFAULT_VOICE.patience),
+      patience: CLIENT_DEFAULT_VOICE.patience,
       bargeIn: CLIENT_DEFAULT_VOICE.bargeIn,
       languageLock: CLIENT_DEFAULT_VOICE.languageLock,
       noiseReduction: CLIENT_DEFAULT_VOICE.noiseReduction,
@@ -203,7 +207,7 @@ async function main() {
       ["patience", "bargeIn", "languageLock", "noise", "keyTerms", "keyTerms", "pronunciations", "pronunciations"],
     );
     const [n0, n1, n2, n3, n4, n5, n6, n7] = h.got.map(([n]) => n);
-    assert.equal(n0.patience, 5);
+    assert.equal(n0.patience, ui.screenToPatience(5), "5 on screen → the STORED scale (the draft is the v2 profile)");
     assert.equal(n1.bargeIn, false);
     assert.equal(n2.languageLock, true);
     assert.equal(n3.noiseReduction, 10);
@@ -311,7 +315,7 @@ async function main() {
     // Mutant: patience sent unflipped (the screen value) differs → RED.
     const h = handlers(d);
     (h.byField("patience").onChange as (n: number) => void)(5);
-    const mutant = mergeClientVoice(BASE, { patience: h.got[0][0].patience });
+    const mutant = mergeClientVoice(BASE, { patience: 5 });
     const real = receptionApply(BASE, h.got[0][0], h.got[0][1]);
     assert.ok(mutant.ok && real.ok);
     if (mutant.ok && real.ok) assert.notEqual(JSON.stringify(ui.voicePatch(BASE, mutant.value)), JSON.stringify(ui.voicePatch(BASE, real.value)), "mutant: unflipped patience → RED");
@@ -358,7 +362,7 @@ async function main() {
     const forged: VoiceModuleDraft = { ...voxDraft(state), patience: 1, bargeIn: false, languageLock: true, noiseReduction: 1, keyTerms: ["Botox"], pronunciations: [{ term: "a", sayAs: "b" }] };
     for (const e of NEW_KINDS) assert.equal(voxApply(state, forged, e), state, `voxApply(${e.kind}) → the same state`);
     assert.equal(voxSaveBody(state, state.draft, NEW_KINDS), null, "new kinds alone → no body");
-    const withScale = voxApply(state, { ...forged, scales: { warmth: 0 } }, { kind: "scale", key: "warmth" });
+    const withScale = voxApply(state, { ...forged, style: { warmth: 0 } }, { kind: "scale", key: "warmth" });
     const body = voxSaveBody(withScale, withScale.draft, [{ kind: "scale", key: "warmth" }, ...NEW_KINDS]);
     assert.ok(body, "presence control: a real edit still makes a body");
     const json = JSON.stringify(body);

@@ -16,6 +16,14 @@ export const PRONUNCIATION_MAX = { items: 50, term: 40, sayAs: 80 } as const;
  */
 export const FIELD_FALLBACK = { patience: 3, bargeIn: true, languageLock: false, noiseReduction: 8 } as const;
 
+/**
+ * The patience slider shows the STORED scale flipped (the draft is the v2 profile: 1 waits longest … 5 answers
+ * soonest; on screen 1 = answers quickly … 5 = waits longest). Copied from voice-ui.ts patienceToScreen /
+ * screenToPatience (pinned by scripts/tests/voice-module-more-fields.test.ts).
+ */
+export const patienceToScreen = (patience: number): number => 6 - patience;
+export const screenToPatience = (screen: number): number => 6 - screen;
+
 /** Trimmed, capped, no case-insensitive duplicates, max count (voice-ui.ts addKeyTerm). */
 export function addKeyTerm(terms: readonly string[], raw: string): string[] {
   const v = raw.trim().slice(0, KEY_TERM_MAX.length);

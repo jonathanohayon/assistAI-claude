@@ -73,7 +73,7 @@ export function AdminFields({ locale, shown, value, onChange, disabled, describe
   }, [described, load]);
   const set = described ? (fields ?? (loadState.status === "loaded" ? loadState.set : null)) : null;
   const s = STYLE_MESSAGES[locale];
-  const dev = value.dev ?? {};
+  const dev = value.advanced ?? {};
   const emit = ([next, edit]: readonly [VoiceModuleDraft, VoiceModuleEdit]) => onChange(next, edit);
   const tail = set?.tail?.length ? set.tail : null;
   return (

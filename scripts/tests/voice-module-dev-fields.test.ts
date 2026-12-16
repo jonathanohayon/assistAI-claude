@@ -103,7 +103,7 @@ async function main() {
     assert.ok(full.indexOf('data-vm-dev="languageHint"') < full.indexOf('data-vm-dev="limits-hint"'), "reception's order: admin fields first, then our limits");
     assert.ok(full.indexOf('data-vm-dev-key="maxDurationMin"') < full.indexOf('data-vm-dev="speed"'), "then the exact speed");
     // No value served (a tenant's draft has no admin fields) → the admin control stays absent even when on.
-    const noAdminValue = await render(allOn, { ...receptionDraft(ADMIN_VOICE), dev: { limits: receptionDraft(ADMIN_VOICE).dev!.limits, speed: null } });
+    const noAdminValue = await render(allOn, { ...receptionDraft(ADMIN_VOICE), advanced: { minInterruptionMs: ADMIN_VOICE.advanced.minInterruptionMs, idleHangupSec: ADMIN_VOICE.advanced.idleHangupSec, maxDurationMin: ADMIN_VOICE.advanced.maxDurationMin, speed: null } });
     assert.doesNotMatch(noAdminValue, /data-vm-dev-admin/, "no value → no admin field");
     assert.match(noAdminValue, /data-vm-dev="speed"/, "presence control: the speed still renders");
   });
@@ -146,9 +146,9 @@ async function main() {
     ];
     for (const [[next, edit], kind] of cases) {
       assert.deepEqual(edit, kind);
-      assert.deepEqual(changedKeys(d, next), ["dev"], `${kind.kind}: only dev changes`);
+      assert.deepEqual(changedKeys(d, next), ["advanced"], `${kind.kind}: only advanced changes`);
     }
-    assert.deepEqual(editLimit(d, "idleHangupSec", 45)[0].dev!.limits, { ...d.dev!.limits, idleHangupSec: 45 }, "one limit, the others kept");
+    assert.deepEqual(editLimit(d, "idleHangupSec", 45)[0].advanced, { ...d.advanced, idleHangupSec: 45 }, "one limit, the others kept");
     const r = ADVANCED_LIMITS.idleHangupSec;
     assert.equal(commitLimit("", 30, r), null, "empty → nothing");
     assert.equal(commitLimit("abc", 30, r), null, "not a number → nothing");

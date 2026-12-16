@@ -1,15 +1,13 @@
 // Pure helpers of the developer fields: each control's next draft + its exact edit kind, and the commit rules
-// copied from reception's VoiceBrick (NumberField / SpeedField) so the validation is unchanged. Only `dev` moves.
-import type { DevLimitKey, DevLimitRange, LanguageHintId, VoiceModuleDevDraft, VoiceModuleDraft, VoiceModuleEdit } from "../types";
+// copied from reception's VoiceBrick (NumberField / SpeedField) so the validation is unchanged. Only `advanced`
+// (VoiceV2.advanced) moves.
+import type { DevLimitKey, DevLimitRange, LanguageHintId, VoiceModuleAdvancedDraft, VoiceModuleDraft, VoiceModuleEdit } from "../types";
 
 export type DevEditResult = readonly [VoiceModuleDraft, VoiceModuleEdit];
 
-const withDev = (value: VoiceModuleDraft, patch: Partial<VoiceModuleDevDraft>): VoiceModuleDraft => ({ ...value, dev: { ...value.dev, ...patch } });
+const withDev = (value: VoiceModuleDraft, patch: Partial<VoiceModuleAdvancedDraft>): VoiceModuleDraft => ({ ...value, advanced: { ...value.advanced, ...patch } });
 
-export const editLimit = (value: VoiceModuleDraft, key: DevLimitKey, n: number): DevEditResult => {
-  const limits = { ...(value.dev?.limits as Record<DevLimitKey, number>), [key]: n };
-  return [withDev(value, { limits }), { kind: "devLimit", key }];
-};
+export const editLimit = (value: VoiceModuleDraft, key: DevLimitKey, n: number): DevEditResult => [withDev(value, { [key]: n }), { kind: "devLimit", key }];
 
 export const editSpeed = (value: VoiceModuleDraft, speed: number | null): DevEditResult => [withDev(value, { speed }), { kind: "devSpeed" }];
 

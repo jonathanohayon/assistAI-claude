@@ -137,8 +137,8 @@ test("the engine row: « Comme le compte » FIRST, then every option; through th
   assert.deepEqual(p.engines!.map((e) => e.id), ["auto", ...MOCK_ENGINE_CHOICE.options.map((o) => o.key)], "auto first, then the options");
   assert.equal(p.engines![0].label, "AUTO-MOCK", "« Comme le compte » in vox's own words");
   assert.deepEqual(p.engines!.slice(1).map((e) => e.label), MOCK_ENGINE_CHOICE.options.map(optionText), "each « {supplier} · {name} {version} »");
-  assert.equal(p.value.engineId, "auto");
-  const next = voxApply(st, { ...voxDraft(st), engineId: OPT_B }, { kind: "engine" });
+  assert.equal(p.value.engineOption, "auto");
+  const next = voxApply(st, { ...voxDraft(st), engineOption: OPT_B }, { kind: "engine" });
   const direct = changeEngine(ENGINE_BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, { option: "auto", savedOption: "auto", draft: st.draft }, OPT_B);
   assert.deepEqual([next.engine!.option, next.draft], [OPT_B, direct.draft], "a module engine edit = changeEngine");
   assert.deepEqual(voxSaveBody(next, next.draft, [{ kind: "engine" }]), { profile: { voiceId: "ella" }, engineTag: "tag-b1", ifMatch: BASE.ifMatch, engineOption: OPT_B });
@@ -184,14 +184,14 @@ test("NO language fallback on an explicit option: the select offers only its lan
   const view = viewForOption(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, OPT_B, "auto");
   const p = props(plain(view, s.draft));
   assert.deepEqual(p.languages!.map((l) => l.id), ["fr", "en"], "fr / en only, he absent");
-  assert.equal(p.value.language, "fr");
+  assert.equal(p.value.language?.preferred, "fr");
   assert.equal(s.draft.languageNote ?? null, null, "fr is spoken: no (d)");
   const d = changeEngine(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, start("he"), OPT_B);
   assert.equal(d.draft.languageNote, "choose", "(d): the engine changed while « Hébreu » was selected");
   assert.equal(engineSaveBody(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, d), null);
   const dp = props(plain(view, d.draft));
   assert.equal(msg("fr", voxNoteKeys(plain(view, d.draft), {}).language!), "Choisissez une langue pour ce moteur.");
-  assert.ok(!dp.languages!.some((l) => l.id === "he") && dp.value.language === null && dp.voices.length === 0, "no language, no he, the voices wait");
+  assert.ok(!dp.languages!.some((l) => l.id === "he") && dp.value.language?.preferred === undefined && dp.voices.length === 0, "no language, no he, the voices wait");
   assert.equal(voxSaveBody({ view: ENGINE_BASE, engine: { option: OPT_B, savedOption: "auto" } }, d.draft, [{ kind: "engine" }]), null, "nothing savable: the bar stays disabled");
   const picked = { ...d, draft: changeLanguage(view, d.draft, "fr") };
   assert.equal(picked.draft.pick, "ella");
@@ -235,8 +235,8 @@ test("legacy: loads with the option selected, the language EMPTY, ONE line, the 
   // The module's props for that state: the option selected, the language empty, only fr / en, no save, not dirty.
   const st = stateForView({ ...LEGACY_BASE, engineChoice: MOCK_LEGACY_CHOICE, byOption: MOCK_BY_OPTION }, "ella", true);
   const p = props(st);
-  assert.equal(p.value.engineId, OPT_B, "the option selected");
-  assert.equal(p.value.language, null, "the language empty");
+  assert.equal(p.value.engineOption, OPT_B, "the option selected");
+  assert.equal(p.value.language?.preferred, undefined, "the language empty");
   assert.deepEqual(p.languages!.map((x) => x.id), ["fr", "en"], "only fr / en (Hebrew absent)");
   assert.equal(voxSaveBody(st, st.draft, [{ kind: "language" }]), null, "save disabled");
   assert.equal(stateDirty(st), false, "no unsaved marker");

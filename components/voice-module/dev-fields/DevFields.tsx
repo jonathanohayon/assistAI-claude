@@ -34,9 +34,16 @@ export interface DevFieldsProps {
 export const describedShown = (cap: VoiceModuleCapabilities, p: Pick<DevFieldsProps, "loadAdminFields" | "adminFields">): boolean =>
   cap.adminEngine === true && (p.loadAdminFields !== undefined || p.adminFields !== undefined);
 
+/** The three limits (VoiceV2.advanced), only when the site gave all three: else « our limits » stay absent. */
+function limitsOf(dev: VoiceModuleDraft["advanced"]): Record<DevLimitKey, number> | null {
+  if (!dev) return null;
+  const { minInterruptionMs, idleHangupSec, maxDurationMin } = dev;
+  return minInterruptionMs !== undefined && idleHangupSec !== undefined && maxDurationMin !== undefined ? { minInterruptionMs, idleHangupSec, maxDurationMin } : null;
+}
+
 /** Which admin fields show: capability on AND a value to show. */
 export function adminFieldsShown(cap: VoiceModuleCapabilities, value: VoiceModuleDraft) {
-  const dev = value.dev;
+  const dev = value.advanced;
   return {
     languageHint: cap.adminLanguageHint === true && dev?.languageHint !== undefined,
     fillers: cap.adminFillers === true && dev?.fillers !== undefined,
@@ -46,11 +53,11 @@ export function adminFieldsShown(cap: VoiceModuleCapabilities, value: VoiceModul
 
 export function DevFields({ locale, capabilities: cap, value, onChange, data, disabled, loadAdminFields, adminFields }: DevFieldsProps) {
   const m = DEV_MESSAGES[locale];
-  const dev = value.dev;
+  const dev = value.advanced;
   const shown = adminFieldsShown(cap, value);
   const described = describedShown(cap, { loadAdminFields, adminFields });
   const anyAdmin = described || shown.languageHint || shown.fillers || shown.speakingStyle;
-  const limits = cap.devLimits === true && dev?.limits !== undefined && data !== undefined ? dev.limits : null;
+  const limits = cap.devLimits === true && data !== undefined ? limitsOf(dev) : null;
   const speed = cap.devSpeed === true && dev?.speed !== undefined && data !== undefined;
   if (!anyAdmin && !limits && !speed) return null;
 

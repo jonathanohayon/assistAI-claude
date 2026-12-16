@@ -50,7 +50,7 @@ export function VoiceModule(props: VoiceModuleProps) {
   const engineId = useId();
   const languageId = useId();
 
-  const engines = capabilities.engineRow ? visibleEngines(props.engines, capabilities, value.engineId) : [];
+  const engines = capabilities.engineRow ? visibleEngines(props.engines, capabilities, value.engineOption ?? null) : [];
   const languages = capabilities.languageRow ? (props.languages ?? []) : [];
   const showTest = capabilities.micTest && startTest !== undefined;
   // « en test »: an admin's view only (as today), and only on a scale the module shows.
@@ -70,15 +70,15 @@ export function VoiceModule(props: VoiceModuleProps) {
           <select
             id={engineId}
             className={SELECT}
-            value={value.engineId ?? ""}
+            value={value.engineOption ?? ""}
             disabled={disabled}
             data-voice-engine
             onChange={(e) => {
               const id = e.target.value;
-              if (id && id !== value.engineId) onChange({ ...value, engineId: id }, { kind: "engine" });
+              if (id && id !== value.engineOption) onChange({ ...value, engineOption: id }, { kind: "engine" });
             }}
           >
-            {value.engineId === null && <option value="" />}
+            {(value.engineOption ?? null) === null && <option value="" />}
             {engines.map((o) => (
               <option key={o.id} value={o.id}>
                 {o.adminOnly && capabilities.admin ? `${o.label} ${vmText(locale, "adminOnly")}` : o.label}
@@ -101,15 +101,15 @@ export function VoiceModule(props: VoiceModuleProps) {
           <select
             id={languageId}
             className={SELECT}
-            value={value.language ?? ""}
+            value={value.language?.preferred ?? ""}
             disabled={disabled}
             data-voice-language
             onChange={(e) => {
               const id = e.target.value;
-              if (id && id !== value.language) onChange({ ...value, language: id }, { kind: "language" });
+              if (id && id !== value.language?.preferred) onChange({ ...value, language: { ...value.language, preferred: id } }, { kind: "language" });
             }}
           >
-            {value.language === null && <option value="" />}
+            {value.language?.preferred === undefined && <option value="" />}
             {languages.map((o) => (
               <option key={o.id} value={o.id}>
                 {o.label}

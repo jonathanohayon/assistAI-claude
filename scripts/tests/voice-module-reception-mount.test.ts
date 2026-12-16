@@ -111,7 +111,7 @@ async function main() {
     // Reception keeps its engine inside the admin's developer fields (engineRow off for everyone): the sensor
     // for the engine row is proven on the module itself, with the row's capability on.
     const cap: VoiceModuleCapabilities = { engineRow: true, languageRow: false, presets: true, pace: true, fineScales: [], moreSettings: true, developer: true, admin: true, micTest: false };
-    const draft: VoiceModuleDraft = { ...receptionDraft(BASE), engineId: "std" };
+    const draft: VoiceModuleDraft = { ...receptionDraft(BASE), engineOption: "std" };
     const withRow = renderToStaticMarkup(createElement(VoiceModule, { locale: "fr", capabilities: cap, voices: [], engines: [{ id: "std", label: "Standard" }], value: draft, onChange: () => {} }));
     assert.match(withRow, /data-voice-row="engine"/, "presence: the sensor sees an engine row when one renders");
     assert.doesNotMatch(render({ isAdmin: true }), /data-voice-row="engine"/, "reception admin: still no engine ROW (engineRow off, as today)");
@@ -131,9 +131,9 @@ async function main() {
       assert.equal(JSON.stringify(voicePatch(BASE, got.value)), JSON.stringify(voicePatch(BASE, want.value)), `${edit.kind}: the same voicePatch`);
       return voicePatch(BASE, got.value);
     };
-    VOICE_PACES.forEach((pace, i) => same({ kind: "pace" }, { ...receptionDraft(BASE), pace: i }, { pace }));
-    assert.deepEqual(same({ kind: "pace" }, { ...receptionDraft(BASE), pace: 4 }, { pace: VOICE_PACES[4] }), { pace: VOICE_PACES[4] }, "only the pace travels");
-    for (const s of VOICE_STYLES) same({ kind: "preset" }, { ...receptionDraft(BASE), preset: s }, { style: s });
+    VOICE_PACES.forEach((pace, i) => same({ kind: "pace" }, { ...receptionDraft(BASE), style: { speed: i } }, { pace }));
+    assert.deepEqual(same({ kind: "pace" }, { ...receptionDraft(BASE), style: { speed: 4 } }, { pace: VOICE_PACES[4] }), { pace: VOICE_PACES[4] }, "only the pace travels");
+    for (const s of VOICE_STYLES) same({ kind: "preset" }, { ...receptionDraft(BASE), sampleStyle: s }, { style: s });
     assert.deepEqual(same({ kind: "voice" }, { ...receptionDraft(BASE), voiceId: "noa" }, { voiceId: "noa" }), { voiceId: "noa" }, "the slug list: the voice travels");
     // Choice mode: a pick sends the slug; re-picking the served voice sends the voice AS SERVED.
     const CHOICE: ServedVoiceChoice = {
@@ -149,7 +149,7 @@ async function main() {
     assert.equal(receptionModuleEdit(BASE, receptionDraft(BASE), { kind: "engine" }, {}), null, "engine: no reception control → null");
     // Presence control: a mutant mapping (pace i → i+1) differs from the brick's.
     const mutant = mergeClientVoice(BASE, { pace: VOICE_PACES[1] });
-    const real = receptionModuleEdit(BASE, { ...receptionDraft(BASE), pace: 0 }, { kind: "pace" }, {});
+    const real = receptionModuleEdit(BASE, { ...receptionDraft(BASE), style: { speed: 0 } }, { kind: "pace" }, {});
     assert.ok(mutant.ok && real && real.ok && JSON.stringify(mutant.value) !== JSON.stringify(real.value), "mutant mapping → RED");
   });
 

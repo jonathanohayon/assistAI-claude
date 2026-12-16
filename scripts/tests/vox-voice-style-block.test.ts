@@ -154,9 +154,9 @@ async function main() {
     assert.deepEqual(v.display.controls.map((c) => c.key), ["speed"]);
     const p = props(stateOf(v));
     assert.equal(p.capabilities.pace, true, "« Rythme de parole » = the speed scale");
-    assert.equal(p.value.pace, 3, "its stored stop");
+    assert.equal(p.value.style.speed, 3, "its stored stop");
     assert.deepEqual(p.capabilities.fineScales, [], "warmth / emotion closed");
-    assert.deepEqual(p.value.scales, {});
+    assert.deepEqual(p.value.style, { speed: 3 }, "no fine stop: only the speed");
   });
 
   await test("admin: warmth / emotion (« en test ») only for an admin; the developer section is the admin's", () => {
@@ -186,17 +186,17 @@ async function main() {
     const p = props(stateOf(one));
     assert.equal(p.capabilities.languageRow, true);
     assert.deepEqual(p.languages, [{ id: "he", label: "LANG-he" }], "the one language, by the site's own words");
-    assert.equal(p.value.language, "he");
+    assert.equal(p.value.language?.preferred, "he");
     for (const l of ["fr", "en"] as const) assert.ok(!("languageText" in (voxMessages(l) as unknown as { Vox: { account: { voiceStyle: object } } }).Vox.account.voiceStyle), `${l}: languageText removed`);
     const none = viewOf(OPENAI_STORED, "openai", "tenant", []);
     const p0 = props(stateOf(none));
-    assert.ok(!p0.capabilities.languageRow && !p0.languages && p0.value.language === null);
+    assert.ok(!p0.capabilities.languageRow && !p0.languages && p0.value.language?.preferred === undefined);
   });
 
   await test("the select shows the EFFECTIVE language (the stored preference when offered, else the default)", () => {
     const pref = viewOf(stored({ engine: "openai", language: { preferred: "en" } }), "openai", "tenant");
     assert.equal(draftFromView(pref, "").language, "en");
-    assert.equal(props(stateOf(pref)).value.language, "en", "the module's language row on the stored preference");
+    assert.equal(props(stateOf(pref)).value.language?.preferred, "en", "the module's language row on the stored preference");
     const off = viewOf(stored({ engine: "openai", language: { preferred: "ru" } }), "openai", "tenant");
     assert.equal(draftFromView(off, "").language, "fr", "a preference not offered → the view's default");
   });
@@ -278,7 +278,7 @@ async function main() {
     const real = stored({ engine: "openai", sampleStyle: "dynamic" });
     const v = viewOf(real, "openai", "admin");
     assert.ok(v.display.controls.every((c) => c.fromPreset), "the view marks every scale fromPreset");
-    assert.equal(props(stateOf(v), { admin: true }).value.preset, null, "vox shows no preset chip value (step 2)");
+    assert.equal(props(stateOf(v), { admin: true }).value.sampleStyle, undefined, "vox shows no preset chip value (step 2)");
     const d = editDraftScale(v, draftFromView(v, ""), "warmth", 0);
     const shown = shownScales(v, d);
     const expected = editScale(real, "warmth", 0, "admin", "openai")!;

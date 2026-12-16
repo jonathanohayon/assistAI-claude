@@ -40,7 +40,7 @@ async function test(name: string, fn: () => void | Promise<void>) {
 }
 
 const CAP: VoiceModuleCapabilities = { engineRow: true, languageRow: false, presets: false, pace: false, fineScales: ["warmth"], moreSettings: true, developer: false, admin: false, micTest: false };
-const DRAFT: VoiceModuleDraft = { engineId: "std", language: null, voiceId: "liat", preset: null, pace: null, scales: { warmth: 2 } };
+const DRAFT: VoiceModuleDraft = { engineOption: "std", voiceId: "liat", style: { warmth: 2 } };
 const VOICES = [{ id: "liat", name: "Liat", gender: "female" as const, featured: true }];
 const ENGINES = [{ id: "std", label: "Standard" }];
 const mod = (over: Record<string, unknown> = {}, cap: Partial<VoiceModuleCapabilities> = {}) =>
@@ -139,7 +139,7 @@ async function main() {
     const reg = registerVoicePreview({ stop: () => log.push("stop") });
     const v = viewOf(OPENAI, "tenant");
     const s0: VoiceStyleState = { view: v, draft: draftFromView(v, "liat"), status: null };
-    const s = voxApply(s0, { ...voxDraft(s0), pace: 0 }, { kind: "pace" });
+    const s = voxApply(s0, { ...voxDraft(s0), style: { speed: 0 } }, { kind: "pace" });
     const io: VoiceStyleIO = { saveVoice: async () => (log.push("patch"), { status: 200, body: v }), fetchVoiceView: async () => assert.fail("no GET") };
     await saveVoxVoice(s, [{ kind: "pace" }], { io, connectorId: "c-mock", stopPlayback: stopVoicePreview });
     assert.deepEqual(log, ["stop", "stop", "patch"], "stop, then the request");

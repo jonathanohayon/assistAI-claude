@@ -104,24 +104,38 @@ export interface VoicePronunciation {
   sayAs: string;
 }
 
-/** The editable state. `null` = « not set » (the stored default applies). */
+/** A style slider's stop: 0..4, 2 = the middle (today's behaviour). */
+export type VoiceStyleStop = number;
+
+/**
+ * The editable state IS the v2 voice profile (tamara-voice VoiceV2, VP 16/12: « the draft IS the v2 profile; both
+ * site adapters shrink to the save call »): the same keys, the same scales, a key absent = not set (the stored value
+ * applies). Pinned key by key to VoiceV2 at compile time (components/voice-module-adapters/reception.ts). Only the
+ * keys a site fills are present; the module renders a control only when its capability is on.
+ */
 export interface VoiceModuleDraft {
-  engineId: string | null;
-  language: string | null;
+  /** VoiceV2.voiceId: the selected card's id ("" = none picked). */
   voiceId: string;
-  preset: StylePresetId | null;
-  /** 0..4, the slider's notch; 2 = normal. */
-  pace: number | null;
-  scales: Partial<Record<FineScaleKey, number>>;
-  // ── « Plus de réglages » fields: present only when the site turns their capability on (absent = not offered).
-  /** 1..5 AS SHOWN: 1 = answers quickly … 5 = waits longest (the site maps its own stored scale). */
+  /** VoiceV2.sampleStyle: v1's style preset, renamed (the preset chips). */
+  sampleStyle?: StylePresetId;
+  /** VoiceV2.style: the stops (0..4); absent = the middle stop. speed = « Rythme de parole », warmth / emotion = the fine scales. */
+  style: { speed?: VoiceStyleStop; warmth?: VoiceStyleStop; emotion?: VoiceStyleStop };
+  /** VoiceV2.language: the call language (`preferred`); absent = not set. */
+  language?: { preferred?: string };
+  // ── VoiceV2's admin keys the reception panel edits (« Plus de réglages »): present only when the site fills them.
+  /** VoiceV2.patience, the STORED scale: 1 waits longest … 5 answers soonest (the module shows it flipped). */
   patience?: number;
   bargeIn?: boolean;
   languageLock?: boolean;
-  /** 1..10, higher filters more. */
+  /** VoiceV2.noiseReduction: 1..10, higher filters more. */
   noiseReduction?: number;
   keyTerms?: readonly string[];
   pronunciations?: readonly VoicePronunciation[];
+  /** VoiceV2.advanced: the developer fields (only a site that turns them on fills it). */
+  advanced?: VoiceModuleAdvancedDraft;
+  // ── NOT a v2 profile key (vox only): the engine row's option, sent by vox's PATCH as its top-level engineOption.
+  /** The engine option on screen (vox's « Comme le compte » = "auto", or an option key); null = none selected. */
+  engineOption?: string | null;
 }
 
 /** Which control the user just edited: the site's adapter keeps the « only what was edited » rule with it. */
@@ -209,7 +223,7 @@ export interface VoiceModuleProps {
 // Ported from reception's VoiceBrick level 3 (developer mode: « our limits » + the exact speed; admins: the voice
 // profile fields of VoiceAdminFields that name no supplier). Each control renders ONLY when its own capability is
 // on AND `capabilities.developer` is on (it sits inside that disclosure): off → absent from the DOM. A site that
-// never sets them (vox) gets none, and its draft never carries `dev`. Declared as interface MERGES so this block
+// never sets them (vox) gets none, and its draft never carries `advanced`. Declared as interface MERGES so this block
 // stays additive (the capabilities, the draft and the props above gain optional members).
 
 /** « our limits », in reception's order (components/bricks/voice/voice-ui.ts OUR_ADVANCED_FIELDS). */
@@ -241,19 +255,16 @@ export interface VoiceModuleCapabilities {
   adminSpeakingStyle?: boolean;
 }
 
-/** The developer fields' values. A field absent = the site has none to show (its control stays absent). */
-export interface VoiceModuleDevDraft {
-  limits?: Record<DevLimitKey, number>;
+/** VoiceV2.advanced, the keys the developer fields edit. A key absent = the site has none to show (its control stays absent). */
+export interface VoiceModuleAdvancedDraft {
   /** The exact speed; null = follows the pace. */
   speed?: number | null;
+  minInterruptionMs?: number;
+  idleHangupSec?: number;
+  maxDurationMin?: number;
   languageHint?: LanguageHintId;
   fillers?: boolean;
   speakingStyle?: string;
-}
-
-export interface VoiceModuleDraft {
-  /** The developer fields (only a site that turns them on fills it). */
-  dev?: VoiceModuleDevDraft;
 }
 
 export type VoiceModuleDevEdit =

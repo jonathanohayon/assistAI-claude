@@ -91,7 +91,7 @@ export function StyleSection({
       defaultWord={m.scaleDefault}
       stopLabel={(n, total) => m.stop(m.scale[k].label, n, total)}
       stopDefaultLabel={m.stopDefault(m.scale[k].label)}
-      value={value.scales[k]}
+      value={value.style[k]}
       rtl={rtl}
       disabled={disabled}
       onPick={(stop) => emit(editScale(value, k, stop))}
@@ -104,7 +104,7 @@ export function StyleSection({
         <PresetChips
           label={m.styleLabel}
           labels={m.preset}
-          value={value.preset}
+          value={value.sampleStyle ?? null}
           rtl={rtl}
           disabled={disabled}
           badge={presetsAdminOnly && cap.admin ? <AdminBadge label={m.admin} title={m.adminTitle} /> : null}
@@ -117,7 +117,7 @@ export function StyleSection({
           label={m.paceLabel}
           words={m.pace}
           resetLabel={m.paceReset}
-          value={value.pace}
+          value={value.style.speed ?? null}
           disabled={disabled}
           onPace={(notch) => emit(editPace(value, notch))}
           onReset={() => emit(resetPace(value))}

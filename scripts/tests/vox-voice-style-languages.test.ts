@@ -134,7 +134,7 @@ async function main() {
     // VP 14/12: each voice reads its name (lib/voice/display-names.ts): voice-101 « Liat », Grok's voice-309 « Ella ».
     assert.ok(p.voices.some((v) => v.name === "Liat") && !p.voices.some((v) => v.name === "Ella"), "the OpenAI list, not Grok's");
     // Through the module's edit: the same draft as changeLanguage.
-    const viaModule = voxApply({ view: grok, draft: d0, status: null }, { ...voxDraft({ view: grok, draft: d0, status: null }), language: "he" }, { kind: "language" });
+    const viaModule = voxApply({ view: grok, draft: d0, status: null }, { ...voxDraft({ view: grok, draft: d0, status: null }), language: { preferred: "he" } }, { kind: "language" });
     assert.deepEqual(viaModule.draft, he, "a module language edit = changeLanguage");
   });
 
@@ -157,7 +157,7 @@ async function main() {
     const p = props({ view: grok, draft: he, status: null }, GROK_CHOICE);
     assert.equal(p.capabilities.languageRow, true);
     assert.deepEqual(p.languages!.map((l) => l.id), ["fr", "en", "he"]);
-    assert.equal(p.value.language, "he");
+    assert.equal(p.value.language?.preferred, "he");
     assert.deepEqual(p.voices.map((v) => v.id).sort(), OAI.map(SLUG).sort(), "the voices follow the language (the module's layout is fixed: language above the cards)");
     const one = toBrowserView({ ...grokFull(), display: { controls: [], languages: [{ code: "fr", isDefault: true }] }, byLanguage: { fr: entry("xai", XAI, []) } });
     const p1 = props({ view: one, draft: draftFromView(one, "ella"), status: null }, GROK_CHOICE);

@@ -24,7 +24,7 @@ const ALL: VoiceModuleCapabilities = {
   admin: true,
   micTest: true,
 };
-const DRAFT: VoiceModuleDraft = { engineId: null, language: null, voiceId: "v-mock", preset: null, pace: null, scales: {} };
+const DRAFT: VoiceModuleDraft = { voiceId: "v-mock", style: {} };
 
 type Call = { next: VoiceModuleDraft; edit: VoiceModuleEdit };
 function props(over: Partial<StyleSectionProps> = {}, calls: Call[] = []): StyleSectionProps {
@@ -126,35 +126,35 @@ const find = (hs: Host[], pred: (h: Host) => boolean, what: string) => {
 // 4. Every edit kind, through the real handlers
 {
   const calls: Call[] = [];
-  const base: VoiceModuleDraft = { ...DRAFT, pace: 3, scales: { emotion: 1 } };
+  const base: VoiceModuleDraft = { ...DRAFT, style: { speed: 3, emotion: 1 } };
   const hs = tree(props({ value: base }, calls));
 
   const chip = find(hs, (h) => h.props["role"] === "radio" && h.props["data-id"] === "dynamic", "dynamic chip");
   (chip.props.onClick as () => void)();
-  assert.deepEqual(calls.at(-1), { next: { ...base, preset: "dynamic" }, edit: { kind: "preset" } });
+  assert.deepEqual(calls.at(-1), { next: { ...base, sampleStyle: "dynamic" }, edit: { kind: "preset" } });
 
   const range = find(hs, (h) => h.type === "input" && h.props.type === "range", "pace range");
   (range.props.onChange as (e: unknown) => void)({ currentTarget: { value: "0" } });
-  assert.deepEqual(calls.at(-1), { next: { ...base, pace: 0 }, edit: { kind: "pace" } });
+  assert.deepEqual(calls.at(-1), { next: { ...base, style: { speed: 0, emotion: 1 } }, edit: { kind: "pace" } });
 
   const reset = find(hs, (h) => h.props["data-vm-pace-reset"] !== undefined, "reset");
   (reset.props.onClick as () => void)();
-  assert.deepEqual(calls.at(-1), { next: { ...base, pace: null }, edit: { kind: "paceReset" } });
+  assert.deepEqual(calls.at(-1), { next: { ...base, style: { emotion: 1 } }, edit: { kind: "paceReset" } });
 
   const warm = find(hs, (h) => h.props["data-stop"] === 4 && String(h.props["aria-label"]).startsWith("Chaleur"), "warmth stop 5");
   (warm.props.onClick as () => void)();
-  assert.deepEqual(calls.at(-1), { next: { ...base, scales: { emotion: 1, warmth: 4 } }, edit: { kind: "scale", key: "warmth" } });
+  assert.deepEqual(calls.at(-1), { next: { ...base, style: { speed: 3, emotion: 1, warmth: 4 } }, edit: { kind: "scale", key: "warmth" } });
 
   const emo = find(hs, (h) => h.props["data-stop"] === 2 && String(h.props["aria-label"]).startsWith("Expressivité"), "emotion default");
   (emo.props.onClick as () => void)();
-  assert.deepEqual(calls.at(-1), { next: { ...base, scales: { emotion: 2 } }, edit: { kind: "scale", key: "emotion" } });
+  assert.deepEqual(calls.at(-1), { next: { ...base, style: { speed: 3, emotion: 2 } }, edit: { kind: "scale", key: "emotion" } });
 
   // Keyboard on the preset group: arrows select (rAF + focus are the browser's; stubbed here)
   const g = globalThis as unknown as { requestAnimationFrame?: unknown; CSS?: unknown };
   g.requestAnimationFrame = () => 0;
   const group = find(hs, (h) => h.props.role === "radiogroup" && h.props["aria-label"] === "Style", "preset group");
   (group.props.onKeyDown as (e: unknown) => void)({ key: "ArrowRight", preventDefault() {}, currentTarget: {} });
-  assert.deepEqual(calls.at(-1)?.next.preset, "warm", "no preset yet → ArrowRight picks the first");
+  assert.deepEqual(calls.at(-1)?.next.sampleStyle, "warm", "no preset yet → ArrowRight picks the first");
   assert.equal(calls.length, 6, "one onChange per edit");
 
   // Disabled: every control is disabled, the groups take no keys
@@ -167,7 +167,7 @@ const find = (hs: Host[], pred: (h: Host) => boolean, what: string) => {
 
 // 5. Réinitialiser: only when the pace is set and off Normal
 {
-  const withPace = (pace: number | null) => html(props({ value: { ...DRAFT, pace } }));
+  const withPace = (pace: number | null) => html(props({ value: { ...DRAFT, style: pace === null ? {} : { speed: pace } } }));
   assert.doesNotMatch(withPace(null), /Réinitialiser|data-vm-pace-reset/);
   assert.doesNotMatch(withPace(2), /Réinitialiser/);
   assert.match(withPace(0), /data-vm-pace-reset/);
@@ -195,7 +195,7 @@ const find = (hs: Host[], pred: (h: Host) => boolean, what: string) => {
 
 // 7. Hebrew: right-to-left, its own words, the fill uses logical offsets; English words too
 {
-  const he = html(props({ locale: "he", value: { ...DRAFT, preset: "warm", pace: 4 } }));
+  const he = html(props({ locale: "he", value: { ...DRAFT, sampleStyle: "warm", style: { speed: 4 } } }));
   assert.match(he, /^<div data-vm-style="true" dir="rtl"/);
   for (const w of [STYLE_MESSAGES.he.paceLabel, STYLE_MESSAGES.he.preset.calm, STYLE_MESSAGES.he.moreSettings, STYLE_MESSAGES.he.paceReset]) {
     assert.ok(he.includes(w), w);

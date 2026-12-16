@@ -15,7 +15,10 @@
 //     patience / bargeIn / languageLock / noise / keyTerms / pronunciations = false (reception's fields, never vox's);
 //     developer = admin = the viewer is an admin; micTest = the page's mic rule (VOX_MIC_TEST on, the tenant's own
 //                   session) AND a test transport (today's gating: never opened wider).
-//   voxApply: one module edit → the next state through the SAME draft operations the block used.
+//   voxDraft (LOAD): the state → the module's draft, the v2 profile (voiceId, style stops, language.preferred) + the
+//     engine option (vox only, outside the profile).
+//   voxApply: one module edit → the next state through the SAME draft operations the block used (a language or an
+//     engine change pre-selects the equivalent voice, clears a language: vox's own rules, not a mapping).
 //   voxSaveBody: the PATCH body (bodyFor: saveBody / engineSaveBody, editedProfile), kept to the v2 rule « a setting
 //     changes only when its own control was edited »: every key whose control has no edit is dropped; nothing → null.
 import type { FineScaleKey, ModuleOption, VoiceEngineStatus, VoiceModuleCapabilities, VoiceModuleDraft, VoiceModuleEdit, VoiceOption } from "@/components/voice-module/types";
@@ -198,16 +201,21 @@ export function voxCapabilities(state: VoiceStyleState, viewer: Pick<VoxViewer, 
   };
 }
 
-/** The module's draft for a state: the engine option, the call language, the pick, the speed stop, the fine stops. */
+/**
+ * LOAD: the module's draft (the v2 profile) for a state: voiceId = the pick, style = the stops of the scales the
+ * server shows (speed / warmth / emotion), language.preferred = the call language; + the engine option (vox only,
+ * the PATCH's engineOption, not a profile key).
+ */
 export function voxDraft(state: VoiceStyleState): VoiceModuleDraft {
   const { draft } = state;
-  const scales: VoiceModuleDraft["scales"] = {};
-  let pace: number | null = null;
-  for (const s of draft.scales) {
-    if (s.key === "speed") pace = s.stop;
-    else scales[s.key] = s.stop;
-  }
-  return { engineId: state.engine ? state.engine.option : null, language: draft.language, voiceId: draft.pick, preset: null, pace, scales };
+  const style: VoiceModuleDraft["style"] = {};
+  for (const s of draft.scales) style[s.key] = s.stop;
+  return {
+    voiceId: draft.pick,
+    style,
+    ...(draft.language ? { language: { preferred: draft.language } } : {}),
+    engineOption: state.engine ? state.engine.option : null,
+  };
 }
 
 /** The state → the module's data (the cards, the engine and language rows, the draft, the capabilities). */
@@ -321,18 +329,20 @@ export function voxApply(state: VoiceStyleState, next: VoiceModuleDraft, edit: V
   const withDraft = (d: VoiceStyleDraft): VoiceStyleState => (d === draft ? state : { ...state, draft: d, status: null });
   switch (edit.kind) {
     case "engine":
-      return next.engineId ? withEngine(state, next.engineId) : state;
-    case "language":
-      return next.language ? withDraft(changeLanguage(view, draft, next.language as NonNullable<VoiceStyleDraft["language"]>)) : state;
+      return next.engineOption ? withEngine(state, next.engineOption) : state;
+    case "language": {
+      const lang = next.language?.preferred;
+      return lang ? withDraft(changeLanguage(view, draft, lang as NonNullable<VoiceStyleDraft["language"]>)) : state;
+    }
     case "voice":
       return next.voiceId && next.voiceId !== draft.pick ? withDraft(pickVoice(draft, next.voiceId)) : state;
     case "pace":
-      return isStop(next.pace) ? withDraft(editDraftScale(view, draft, "speed", next.pace)) : state;
+      return isStop(next.style.speed) ? withDraft(editDraftScale(view, draft, "speed", next.style.speed)) : state;
     case "paceReset":
       // « Réinitialiser »: back to the middle notch (normal).
       return withDraft(editDraftScale(view, draft, "speed", 2));
     case "scale": {
-      const stop = next.scales[edit.key];
+      const stop = next.style[edit.key];
       return isStop(stop) ? withDraft(editDraftScale(view, draft, edit.key, stop)) : state;
     }
     default:

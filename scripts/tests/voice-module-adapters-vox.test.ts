@@ -85,7 +85,7 @@ async function main() {
     const none = stateOf(viewOf(OPENAI, null, "tenant"));
     assert.equal(voxCapabilities(none, VIEWER).languageRow, false, "no language offered → no row");
     // The draft the module shows.
-    assert.deepEqual(voxDraft(admin), { engineId: null, language: "fr", voiceId: "liat", preset: null, pace: 3, scales: { warmth: 4, emotion: 2 } });
+    assert.deepEqual(voxDraft(admin), { voiceId: "liat", style: { speed: 3, warmth: 4, emotion: 2 }, language: { preferred: "fr" }, engineOption: null }, "the v2 profile keys (+ the engine option, none)");
   });
 
   await test("engine row: only with the engine-choice state; a control hidden for the chosen engine stays hidden", () => {
@@ -96,7 +96,7 @@ async function main() {
     assert.equal(p.capabilities.engineRow, true);
     assert.deepEqual(p.engines!.map((e) => e.id), ["auto", ...MOCK_ENGINE_CHOICE.options.map((o) => o.key)]);
     // OPT_B (the mock's Grok option) shows no control: after the engine edit, no pace, no fine scale.
-    const b = edit(on, { engineId: OPT_B }, { kind: "engine" });
+    const b = edit(on, { engineOption: OPT_B }, { kind: "engine" });
     assert.equal(b.engine!.option, OPT_B);
     assert.deepEqual(b, withEngine(on, OPT_B), "a module engine edit = withEngine");
     assert.deepEqual([voxCapabilities(b, VIEWER).pace, voxCapabilities(b, VIEWER).fineScales], [false, []], "hidden on that engine → hidden");
@@ -106,12 +106,12 @@ async function main() {
     const v = viewOf(OPENAI, "openai", "admin");
     const s = stateOf(v);
     assert.deepEqual(edit(s, { voiceId: "noam" }, { kind: "voice" }).draft, pickVoice(s.draft, "noam"));
-    assert.deepEqual(edit(s, { pace: 0 }, { kind: "pace" }).draft, editDraftScale(v, s.draft, "speed", 0));
-    assert.deepEqual(edit(edit(s, { pace: 0 }, { kind: "pace" }), {}, { kind: "paceReset" }).draft.scales.find((x) => x.key === "speed")!.stop, 2, "« Réinitialiser » → the middle notch");
-    assert.deepEqual(edit(s, { scales: { warmth: 1 } }, { kind: "scale", key: "warmth" }).draft, editDraftScale(v, s.draft, "warmth", 1));
-    assert.deepEqual(edit(s, { language: "he" }, { kind: "language" }).draft, changeLanguage(v, s.draft, "he"));
-    assert.equal(edit(s, { preset: "calm" }, { kind: "preset" }), s, "a preset (step 2): nothing");
-    assert.equal(edit(s, { pace: 9 }, { kind: "pace" }), s, "out of range: nothing");
+    assert.deepEqual(edit(s, { style: { speed: 0 } }, { kind: "pace" }).draft, editDraftScale(v, s.draft, "speed", 0));
+    assert.deepEqual(edit(edit(s, { style: { speed: 0 } }, { kind: "pace" }), {}, { kind: "paceReset" }).draft.scales.find((x) => x.key === "speed")!.stop, 2, "« Réinitialiser » → the middle notch");
+    assert.deepEqual(edit(s, { style: { warmth: 1 } }, { kind: "scale", key: "warmth" }).draft, editDraftScale(v, s.draft, "warmth", 1));
+    assert.deepEqual(edit(s, { language: { preferred: "he" } }, { kind: "language" }).draft, changeLanguage(v, s.draft, "he"));
+    assert.equal(edit(s, { sampleStyle: "calm" }, { kind: "preset" }), s, "a preset (step 2): nothing");
+    assert.equal(edit(s, { style: { speed: 9 } }, { kind: "pace" }), s, "out of range: nothing");
     // The cards: the recommended voices only (as the block), with the DRAFT language's samples.
     const p = voxModuleProps(s, CHOICE, { liat: { fr: "/s/liat/fr", en: "/s/liat/en" } }, VIEWER);
     assert.deepEqual(p.voices.map((x) => [x.id, x.name, x.gender, x.sampleUrl ?? null]), [["liat", "Liat", "female", "/s/liat/fr"], ["noam", "Noam", "male", null]]);
@@ -124,14 +124,14 @@ async function main() {
     assert.equal(voxSaveBody(s, s.draft, []), null, "untouched: no body at all");
     const voice = edit(s, { voiceId: "noam" }, { kind: "voice" });
     assert.deepEqual(voxSaveBody(voice, voice.draft, [{ kind: "voice" }]), { profile: { voiceId: "noam" }, engineTag: v.engineTag!, ifMatch: v.ifMatch }, "only the voice → only voiceId");
-    const pace = edit(s, { pace: 1 }, { kind: "pace" });
+    const pace = edit(s, { style: { speed: 1 } }, { kind: "pace" });
     assert.deepEqual(voxSaveBody(pace, pace.draft, [{ kind: "pace" }])!.profile, { style: { speed: 1 } }, "only the pace → only style.speed");
-    const lang = edit(s, { language: "en" }, { kind: "language" });
+    const lang = edit(s, { language: { preferred: "en" } }, { kind: "language" });
     assert.deepEqual(voxSaveBody(lang, lang.draft, [{ kind: "language" }])!.profile, { language: { preferred: "en" } }, "the language → only language");
-    const warm = edit(s, { scales: { warmth: 0 } }, { kind: "scale", key: "warmth" });
+    const warm = edit(s, { style: { warmth: 0 } }, { kind: "scale", key: "warmth" });
     assert.deepEqual(voxSaveBody(warm, warm.draft, [{ kind: "scale", key: "warmth" }])!.profile, { style: { warmth: 0 } }, "a fine scale → only that key");
     // Moved back: nothing.
-    const back = edit(pace, { pace: 3 }, { kind: "pace" });
+    const back = edit(pace, { style: { speed: 3 } }, { kind: "pace" });
     assert.equal(voxSaveBody(back, back.draft, [{ kind: "pace" }, { kind: "pace" }]), null, "a scale moved back → nothing");
     // Presence control: a moved stop whose control was NOT edited is dropped (the filter, not editedProfile, decides).
     const both = { ...voice, draft: editDraftScale(v, voice.draft, "speed", 0) };
@@ -142,7 +142,7 @@ async function main() {
 
   await test("the engine: engineOption only with an engine edit; the equivalent voice rides with it", () => {
     const base: BrowserVoiceView = { ...viewOf(OPENAI, "openai", "tenant"), engineChoice: MOCK_ENGINE_CHOICE, byOption: MOCK_BY_OPTION, byLanguage: MOCK_BY_OPTION[OPT_A].byLanguage as BrowserVoiceView["byLanguage"] };
-    const b = edit(stateForView(base, "liat", true), { engineId: OPT_B }, { kind: "engine" });
+    const b = edit(stateForView(base, "liat", true), { engineOption: OPT_B }, { kind: "engine" });
     const body = voxSaveBody(b, b.draft, [{ kind: "engine" }])!;
     assert.equal((body as { engineOption?: string }).engineOption, OPT_B);
     assert.ok(body.profile.voiceId, "the pre-selected equivalent voice (decision 7) travels with the engine edit");
@@ -151,7 +151,7 @@ async function main() {
 
   await test("saveVoxVoice: the existing PATCH (the filtered body, ifMatch); 200 → the answer's view; 409 → its saved view", async () => {
     const v = viewOf(OPENAI, "openai", "tenant");
-    const s = edit(stateOf(v), { pace: 4 }, { kind: "pace" });
+    const s = edit(stateOf(v), { style: { speed: 4 } }, { kind: "pace" });
     const sent: unknown[] = [];
     const saved = viewOf(stored({ engine: "openai", style: { speed: 4 } }), "openai", "tenant");
     const io = (status: number, body: unknown): VoiceStyleIO => ({ saveVoice: async (_id, b) => (sent.push(b), { status, body }), fetchVoiceView: async () => assert.fail("no GET") });

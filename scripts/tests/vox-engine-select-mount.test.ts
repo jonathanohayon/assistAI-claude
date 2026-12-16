@@ -310,7 +310,7 @@ async function main() {
     const next = stateAfterSave(s, out);
     assert.equal(next.view, returned, "the returned view, not the old one");
     assert.equal(next.engine!.option, OPT_B, "its saved option on screen");
-    assert.equal(props(next).value.engineId, OPT_B);
+    assert.equal(props(next).value.engineOption, OPT_B);
     assert.ok(next.status?.kind === "error" && msg("fr", sentenceKey(next.status.sentence)) === "Choisissez une langue pour ce moteur.");
   });
 

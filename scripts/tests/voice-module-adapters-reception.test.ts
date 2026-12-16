@@ -61,33 +61,33 @@ test("the preset ids ARE reception's style values (warm / professional / dynamic
   assert.deepEqual([...STYLE_PRESET_IDS], [...VOICE_STYLES]);
   for (const s of VOICE_STYLES) {
     const v = { ...BASE, style: s };
-    assert.equal(receptionDraft(v).preset, s, `${s}: shown as its chip`);
-    const r = receptionApply(BASE, draftOf(BASE, { preset: s }), { kind: "preset" });
+    assert.equal(receptionDraft(v).sampleStyle, s, `${s}: shown as its chip`);
+    const r = receptionApply(BASE, draftOf(BASE, { sampleStyle: s }), { kind: "preset" });
     assert.ok(r.ok && same(r.value, (brick(BASE, { style: s }) as { value: ClientVoice }).value), `${s}: the same voice as the brick's chip`);
   }
 });
 
 test("pace: notch 0..4 ↔ VOICE_PACES; the next voice, voicePatch and the PUT body are the brick's, byte for byte", () => {
   VOICE_PACES.forEach((pace, i) => {
-    const r = receptionApply(BASE, draftOf(BASE, { pace: i }), { kind: "pace" });
+    const r = receptionApply(BASE, draftOf(BASE, { style: { speed: i } }), { kind: "pace" });
     const want = brick(BASE, { pace });
     assert.ok(r.ok && want.ok);
     assert.equal(JSON.stringify(r.value), JSON.stringify(want.value), `${pace}: the same ClientVoice`);
     assert.equal(JSON.stringify(voicePatch(BASE, r.value)), JSON.stringify(voicePatch(BASE, want.value)), `${pace}: the same voicePatch (the PUT body)`);
     assert.deepEqual(voicePatch(BASE, r.value), pace === "normal" ? null : { pace }, `${pace}: only the pace travels`);
-    assert.equal(receptionDraft(r.value).pace, i, "the notch reads back");
+    assert.equal(receptionDraft(r.value).style.speed, i, "the notch reads back");
   });
   // A kept custom speed: the draft sits on its nearest notch; touching that notch clears the speed (the brick's rule).
   const custom: ClientVoice = { ...BASE, advanced: { ...BASE.advanced, speed: 1.14 } };
-  assert.equal(receptionDraft(custom).pace, 3, "1.14 → the « fast » notch");
+  assert.equal(receptionDraft(custom).style.speed, 3, "1.14 → the « fast » notch");
   const touched = receptionApply(custom, draftOf(custom), { kind: "pace" });
   assert.ok(touched.ok);
   assert.deepEqual(voicePatch(custom, touched.value), { pace: "fast", advanced: { speed: null } }, "the custom speed cleared, as the brick's slider");
   const reset = receptionApply(custom, draftOf(custom), { kind: "paceReset" });
   assert.ok(reset.ok && same(reset.value, (brick(custom, { pace: "normal" }) as { value: ClientVoice }).value), "« Réinitialiser » = onPace(normal)");
   // Presence control: an off-by-one mapping is caught.
-  assert.notDeepEqual(receptionPatch(draftOf(BASE, { pace: 1 }), { kind: "pace" }), { pace: VOICE_PACES[2] }, "mutant: notch 1 ≠ normal");
-  const bad = receptionApply(BASE, draftOf(BASE, { pace: 7 }), { kind: "pace" });
+  assert.notDeepEqual(receptionPatch(draftOf(BASE, { style: { speed: 1 } }), { kind: "pace" }), { pace: VOICE_PACES[2] }, "mutant: notch 1 ≠ normal");
+  const bad = receptionApply(BASE, draftOf(BASE, { style: { speed: 7 } }), { kind: "pace" });
   assert.ok(bad.ok && bad.value === BASE, "an out-of-range notch changes nothing");
 });
 
@@ -110,7 +110,7 @@ test("voice: the choice's slug; re-picking the served voice sends the voice AS S
 
 test("engine / language / scale edits: reception has no such control → the same voice object, nothing dirty", () => {
   for (const edit of [{ kind: "engine" }, { kind: "language" }, { kind: "scale", key: "warmth" }] as VoiceModuleEdit[]) {
-    const r = receptionApply(BASE, draftOf(BASE, { engineId: "x", language: "he", scales: { warmth: 4 } }), edit);
+    const r = receptionApply(BASE, draftOf(BASE, { engineOption: "x", language: { preferred: "he" }, style: { warmth: 4 } }), edit);
     assert.ok(r.ok && r.value === BASE, `${edit.kind}: unchanged`);
   }
 });

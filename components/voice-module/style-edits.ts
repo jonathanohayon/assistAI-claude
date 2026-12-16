@@ -4,33 +4,37 @@ import type { FineScaleKey, StylePresetId, VoiceModuleDraft, VoiceModuleEdit } f
 
 export type StyleEditResult = readonly [VoiceModuleDraft, VoiceModuleEdit];
 
-/** The pace's notches (0..4), 2 = Normal (types.ts VoiceModuleDraft.pace). */
+/** The pace's notches (0..4), 2 = Normal (types.ts VoiceModuleDraft.style.speed, a v2 stop). */
 export const PACE_NOTCHES = 5;
 export const PACE_NORMAL = 2;
 /** The fine scales' stops (0..4), 2 = the default (components/vox/StyleScale.tsx STOPS). */
 export const SCALE_STOPS = [0, 1, 2, 3, 4] as const;
 export const SCALE_DEFAULT = 2;
 
-export const editPreset = (value: VoiceModuleDraft, preset: StylePresetId): StyleEditResult => [{ ...value, preset }, { kind: "preset" }];
+export const editPreset = (value: VoiceModuleDraft, preset: StylePresetId): StyleEditResult => [{ ...value, sampleStyle: preset }, { kind: "preset" }];
 
 export const editPace = (value: VoiceModuleDraft, notch: number): StyleEditResult => {
   const pace = Math.min(PACE_NOTCHES - 1, Math.max(0, Math.round(notch)));
-  return [{ ...value, pace }, { kind: "pace" }];
+  return [{ ...value, style: { ...value.style, speed: pace } }, { kind: "pace" }];
 };
 
-/** « Réinitialiser »: back to « not set » (the stored default applies). */
-export const resetPace = (value: VoiceModuleDraft): StyleEditResult => [{ ...value, pace: null }, { kind: "paceReset" }];
+/** « Réinitialiser »: back to « not set » (v2: the speed key absent = the middle stop). */
+export function resetPace(value: VoiceModuleDraft): StyleEditResult {
+  const style = { ...value.style };
+  delete style.speed;
+  return [{ ...value, style }, { kind: "paceReset" }];
+}
 
 export const editScale = (value: VoiceModuleDraft, key: FineScaleKey, stop: number): StyleEditResult => [
-  { ...value, scales: { ...value.scales, [key]: stop } },
+  { ...value, style: { ...value.style, [key]: stop } },
   { kind: "scale", key },
 ];
 
 /** The notch the slider shows: unset → Normal. */
-export const paceIndex = (pace: number | null): number => (pace === null ? PACE_NORMAL : pace);
+export const paceIndex = (pace: number | null | undefined): number => (pace === null || pace === undefined ? PACE_NORMAL : pace);
 
 /** « Réinitialiser » shows only off plain Normal (cf. components/bricks/voice/voice-ui.ts paceResettable). */
-export const paceResettable = (pace: number | null): boolean => pace !== null && pace !== PACE_NORMAL;
+export const paceResettable = (pace: number | null | undefined): boolean => pace !== null && pace !== undefined && pace !== PACE_NORMAL;
 
 /**
  * The filled part of the pace track: from the centre (Normal) to the notch, as LOGICAL offsets so right-to-left
