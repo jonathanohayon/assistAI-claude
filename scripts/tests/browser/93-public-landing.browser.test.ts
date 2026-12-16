@@ -165,7 +165,7 @@ import { DEFAULT_VOICE } from "../../../lib/voice/contract";
 import { voiceSlug } from "../../../lib/voice/voice-label";
 import { installSrgb } from "./focus-measure";
 import { WORDMARK_HOOK, fmt, isOpaqueWhite, wordmarkContrast, wordmarkOf } from "./wordmark-measure";
-import { FitReport } from "./width-fit";
+import { FitReport, fitPresence } from "./width-fit";
 import { ACCOUNTS, BASE, ENGINE, SHIFT_TAB_KEY, TAB_KEY, accountEmail, assert, blocked, captureForReview, networkQuiet, newSession, ok, psql, runSuite, signIn, signInVox, until, waitUntil, type Locale, type Width } from "./helpers";
 import { WEBKIT_ESCAPE_ROUNDS_FLOOR, knownFinding } from "./known-findings";
 
@@ -180,6 +180,7 @@ const t0 = Date.now();
 const timing = (what: string) => console.log(`timing: ${what} ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 /** The Linux-font width check's offenders on the 390 loads below (no extra load): ONE assert at the end of the suite. */
 const fitReport = new FitReport();
+let fitPresenceDone = false;
 
 /** The approved publisher sentence of a locale, read from the messages (never typed here). */
 const publisherOf = (l: Locale): string =>
@@ -1048,6 +1049,11 @@ void runSuite(async () => {
       const s = await settleOf(page);
       assert.ok(s.settled, `${what}: never settled within ${SETTLE_MS / 1000}s under reduced motion; still moving: ${s.moving.join("; ") || "(none named)"}`);
       ok(`${what}: settled under reduced motion in ${(s.ms / 1000).toFixed(1)}s (no animation, no script style write for ${QUIET_MS} ms)`);
+      if (!fitPresenceDone) {
+        fitPresenceDone = true;
+        assert.deepEqual(await fitPresence(page), [], "the width sensor's presence controls (RTL clip, decorative child, badge wrap)");
+        ok("presence: width sensor: an RTL link cut by its box RED, a roomy one with a 700 px decorative child GREEN, a wrapping badge GREEN, a cut badge RED");
+      }
       await fitReport.page(page, `fr 390 ${what}`);
     }
     // ── (g) the vox home, direction C: the page above IS vox /fr (the loop's last), 390, reduced motion ──

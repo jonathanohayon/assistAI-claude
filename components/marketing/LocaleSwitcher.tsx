@@ -27,7 +27,7 @@ export function LocaleSwitcher() {
         value={locale}
         onChange={(e) => onChange(e.target.value)}
         disabled={isPending}
-        className="appearance-none rounded-full border border-[var(--color-border)] bg-white/80 py-1.5 ps-3 pe-7 text-xs font-medium text-[var(--color-foreground)] shadow-xs backdrop-blur transition-colors hover:bg-white disabled:opacity-50"
+        className="min-w-[9rem] appearance-none rounded-full border border-[var(--color-border)] bg-white/80 py-1.5 ps-3 pe-7 text-xs font-medium text-[var(--color-foreground)] shadow-xs backdrop-blur transition-colors hover:bg-white disabled:opacity-50"
       >
         {routing.locales.map((l) => (
           <option key={l} value={l}>

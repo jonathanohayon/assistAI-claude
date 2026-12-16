@@ -22,6 +22,9 @@ export const FIT_SELECTOR = 'button, select, [role="button"], .vx-pill, .vx-btn'
  */
 export const FIT_SELECTOR_WIDE = `${FIT_SELECTOR}, [role="tab"], [role="radio"], span[class*="rounded-full"], a[class*="rounded-full"]`;
 
+/** What may not wrap: the rest (badges) may wrap but must never clip. */
+export const CONTROL_SELECTOR = 'button, a, select, summary, [role="button"], [role="tab"], [role="radio"], .vx-btn';
+
 export type FitRow = { what: string; text: string; ok: boolean; why: string };
 
 /** What the page measured for ONE control; `judge` turns it into a FitRow. */
@@ -31,6 +34,8 @@ export type FitMeasure =
       kind: "spacer";
       what: string;
       text: string;
+      /** A button / link / select / tab / radio: only these may NOT wrap. A static badge may wrap, never clip. */
+      control: boolean;
       /** Lines / clip / right edge past the viewport / page overflow, before and after the spacer was added. */
       before: { lines: number; clip: number; right: number; over: number };
       after: { lines: number; clip: number; right: number; over: number };
@@ -42,9 +47,9 @@ export function judgeSelect(textW: number, room: number, headroom: number): { ok
 }
 
 /** Any other control: a `headroom`-px spacer after its text must not wrap, clip, leave the viewport or overflow the page. */
-export function judgeSpacer(before: { lines: number }, after: { lines: number; clip: number; right: number; over: number }): { ok: boolean; why: string } {
+export function judgeSpacer(before: { lines: number }, after: { lines: number; clip: number; right: number; over: number }, control = true): { ok: boolean; why: string } {
   const why: string[] = [];
-  if (before.lines === 1 && after.lines !== 1) why.push(`wraps to ${after.lines} lines`);
+  if (control && before.lines === 1 && after.lines !== 1) why.push(`wraps to ${after.lines} lines`);
   if (after.clip > 0.5) why.push(`clipped by ${after.clip} px`);
   if (after.right > 0.5) why.push(`${after.right.toFixed(1)} px past the viewport`);
   if (after.over > 0) why.push(`page overflows by ${after.over} px`);
@@ -52,7 +57,7 @@ export function judgeSpacer(before: { lines: number }, after: { lines: number; c
 }
 
 export function judge(m: FitMeasure, headroom: number): FitRow {
-  const v = m.kind === "select" ? judgeSelect(m.textW, m.room, headroom) : judgeSpacer(m.before, m.after);
+  const v = m.kind === "select" ? judgeSelect(m.textW, m.room, headroom) : judgeSpacer(m.before, m.after, m.control);
   return { what: m.what, text: m.text, ok: v.ok, why: v.why };
 }
 
@@ -61,13 +66,16 @@ export function judge(m: FitMeasure, headroom: number): FitRow {
  * hidden elements skipped) and judges it with `headroom`:
  *   select: its selected option's text (canvas, its own font) + headroom <= its content box;
  *   others: a `headroom`-px inline spacer added right after its last visible text node must
- *     keep its line count (when it was one line), clip nothing (the element and its text's
- *     own box: scrollWidth <= clientWidth), stay inside the viewport and not overflow the page.
+ *     keep its line count (when it was one line; CONTROLS only: a static badge may wrap), clip
+ *     nothing, stay inside the viewport and not overflow the page. "Clip" is GEOMETRIC: the label
+ *     (its text boxes + the spacer) must lie inside the padding box of the control and of every
+ *     clipping ancestor up to it. scrollWidth is not used: in RTL, and with decorative glow / shine
+ *     children, it reported a clip of 180-280 px on CTAs that render in full.
  * Icon-only controls (no visible text) are counted apart.
  */
 export async function fitCheck(page: Page, scope: string, headroom: number, selector: string = FIT_SELECTOR): Promise<{ rows: FitRow[]; iconOnly: number }> {
   const { measures, iconOnly } = await page.evaluate(
-    ([scopeSel, H, sel]) => {
+    ([scopeSel, H, sel, CONTROL]) => {
       const root = document.querySelector(scopeSel) ?? document.body;
       const all = [...root.querySelectorAll<HTMLElement>(sel)];
       const shown = (el: HTMLElement) => {
@@ -117,13 +125,37 @@ export async function fitCheck(page: Page, scope: string, headroom: number, sele
           }
           return tops.size;
         };
+        const clipping = (p: Element) => p === el || !["visible"].includes(getComputedStyle(p).overflowX);
         const clip = () => {
-          let worst = el.scrollWidth - el.clientWidth;
+          // The label's extent: its text boxes, plus the spacer once it is in (its rect is empty before).
+          let lo = Infinity;
+          let hi = -Infinity;
+          const take = (r: DOMRect) => {
+            if (r.width <= 0 && r.height <= 0) return;
+            lo = Math.min(lo, r.left);
+            hi = Math.max(hi, r.right);
+          };
           for (const t of texts) {
-            const p = t.parentElement;
-            if (p && p !== el) worst = Math.max(worst, p.scrollWidth - p.clientWidth);
+            const rg = document.createRange();
+            rg.selectNodeContents(t);
+            for (const r of Array.from(rg.getClientRects())) take(r);
           }
-          return worst;
+          const sp = el.querySelector("[data-fit-spacer]");
+          if (sp) take(sp.getBoundingClientRect());
+          if (lo === Infinity) return 0;
+          let worst = 0;
+          for (const t of texts) {
+            for (let p = t.parentElement; p; p = p.parentElement) {
+              if (clipping(p)) {
+                const b = p.getBoundingClientRect();
+                const left = b.left + p.clientLeft;
+                const right = p === el || p.clientWidth > 0 ? left + p.clientWidth : b.right;
+                worst = Math.max(worst, left - lo, hi - right);
+              }
+              if (p === el) break;
+            }
+          }
+          return Math.round(worst * 10) / 10;
         };
         const before = { lines: lines(), clip: clip(), right: el.getBoundingClientRect().right - innerWidth, over: pageOver() };
         const last = texts[texts.length - 1];
@@ -133,11 +165,11 @@ export async function fitCheck(page: Page, scope: string, headroom: number, sele
         last.parentNode!.insertBefore(spacer, last.nextSibling);
         const after = { lines: lines(), clip: clip(), right: el.getBoundingClientRect().right - innerWidth, over: pageOver() };
         spacer.remove();
-        out.push({ kind: "spacer", what: desc(el), text, before, after });
+        out.push({ kind: "spacer", what: desc(el), text, control: el.matches(CONTROL), before, after });
       }
       return { measures: out, iconOnly: iconOnlyN };
     },
-    [scope, headroom, selector] as const,
+    [scope, headroom, selector, CONTROL_SELECTOR] as const,
   );
   return { rows: (measures as FitMeasure[]).map((m) => judge(m, headroom)), iconOnly };
 }
@@ -176,3 +208,41 @@ export class FitReport {
 }
 
 export const fitLine = (label: string, r: FitRow) => `${label}: ${r.what} « ${r.text} »: ${r.why}`;
+
+/**
+ * PRESENCE for the geometric clip + the controls-only wrap rule, in the live page
+ * (an RTL box planted under a fixed container, removed after): a Hebrew link in a
+ * 60 px clipping box must be RED; a roomy one carrying a decorative child that
+ * overflows 600 px (the CTAs' glow / shine) GREEN; a static badge that wraps GREEN,
+ * a nowrap badge cut by its box RED. Returns the problems (empty = the sensor sees both ways).
+ */
+export async function fitPresence(page: Page): Promise<string[]> {
+  await page.evaluate(() => {
+    const c = document.createElement("div");
+    c.id = "fit-presence";
+    c.setAttribute("dir", "rtl");
+    c.style.cssText = "position:fixed;top:0;inset-inline-start:0;width:320px;z-index:2147483647;background:#fff;";
+    c.innerHTML =
+      '<a href="#" id="fp-cut" style="display:block;width:60px;overflow:hidden;white-space:nowrap">להתחיל בחינם בלי כרטיס אשראי</a>' +
+      '<a href="#" id="fp-glow" style="display:block;position:relative;overflow:hidden;white-space:nowrap;width:200px"><span aria-hidden="true" style="position:absolute;inset-block:0;inset-inline-start:-300px;width:700px"></span>להתחיל בחינם</a>' +
+      '<span id="fp-badge" class="rounded-full" style="display:inline-flex;width:90px">סיסמאות לעולם לא נשמרות כטקסט גלוי</span>' +
+      '<span id="fp-badge-cut" class="rounded-full" style="display:block;width:50px;overflow:hidden;white-space:nowrap">סיסמאות לעולם לא נשמרות</span>';
+    document.body.append(c);
+  });
+  try {
+    const { rows } = await fitCheck(page, "#fit-presence", FIT_HEADROOM, FIT_SELECTOR_WIDE);
+    const by = (t: string) => rows.find((r) => r.text.startsWith(t));
+    const problems: string[] = [];
+    const cut = by("להתחיל בחינם בלי");
+    const glow = rows.find((r) => r.text === "להתחיל בחינם");
+    const badge = rows.find((r) => r.text.startsWith("סיסמאות לעולם לא נשמרות כ"));
+    const badgeCut = rows.find((r) => r.text === "סיסמאות לעולם לא נשמרות");
+    if (!cut || cut.ok) problems.push(`presence: an RTL link cut by its 60 px box must be RED: ${JSON.stringify(cut)}`);
+    if (!glow || !glow.ok) problems.push(`presence: an RTL link with a 700 px decorative child must be GREEN: ${JSON.stringify(glow)}`);
+    if (!badge || !badge.ok) problems.push(`presence: a static badge that wraps must be GREEN: ${JSON.stringify(badge)}`);
+    if (!badgeCut || badgeCut.ok) problems.push(`presence: a badge cut by its box must be RED: ${JSON.stringify(badgeCut)}`);
+    return problems;
+  } finally {
+    await page.evaluate(() => document.getElementById("fit-presence")?.remove());
+  }
+}

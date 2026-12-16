@@ -4,7 +4,7 @@
 //   npx tsx scripts/tests/browser-width-fit.test.ts
 import assert, { assertCount } from "./lib/counting-assert";
 
-import { FIT_HEADROOM, FIT_SELECTOR, FIT_SELECTOR_WIDE, FitReport, fitLine, judge, judgeSelect, judgeSpacer, type FitMeasure } from "./browser/width-fit";
+import { CONTROL_SELECTOR, FIT_HEADROOM, FIT_SELECTOR, FIT_SELECTOR_WIDE, FitReport, fitLine, judge, judgeSelect, judgeSpacer, type FitMeasure } from "./browser/width-fit";
 
 // ── The select's headroom arithmetic ──
 assert.equal(FIT_HEADROOM, 24, "the headroom is 24 px as in suites 92 / 95");
@@ -29,10 +29,16 @@ assert.equal(
   "every reason, in order",
 );
 
+// ── Static badges may wrap, never clip; controls may not wrap ──
+assert.equal(judgeSpacer({ lines: 1 }, { ...calm, lines: 2 }, false).ok, true, "a badge that wraps is GREEN");
+assert.equal(judgeSpacer({ lines: 1 }, { ...calm, lines: 2, clip: 5 }, false).why, "clipped by 5 px", "a badge that clips is RED");
+assert.equal(judgeSpacer({ lines: 1 }, { ...calm, lines: 2 }, true).ok, false, "a control that wraps is RED");
+assert.ok(CONTROL_SELECTOR.includes("button") && CONTROL_SELECTOR.includes("a,") && CONTROL_SELECTOR.includes("select") && !CONTROL_SELECTOR.includes("rounded-full"), "badges are not controls");
+
 // ── judge() picks the rule by kind and keeps the row's fields ──
 const sel: FitMeasure = { kind: "select", what: "select.vx-input", text: "Exemple", textW: 100, room: 110 };
 assert.deepEqual(judge(sel, FIT_HEADROOM), { what: "select.vx-input", text: "Exemple", ok: false, why: "100 px text + 24 in 110 px" });
-const sp: FitMeasure = { kind: "spacer", what: "button.x", text: "Go", before: { lines: 1, clip: 0, right: -9, over: 0 }, after: { lines: 1, clip: 0, right: -9, over: 0 } };
+const sp: FitMeasure = { kind: "spacer", what: "button.x", text: "Go", control: true, before: { lines: 1, clip: 0, right: -9, over: 0 }, after: { lines: 1, clip: 0, right: -9, over: 0 } };
 assert.deepEqual(judge(sp, FIT_HEADROOM), { what: "button.x", text: "Go", ok: true, why: "1 line(s), no clip" });
 
 // ── The selector lists ──
