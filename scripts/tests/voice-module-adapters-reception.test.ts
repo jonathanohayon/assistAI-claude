@@ -15,6 +15,9 @@ import { CLIENT_DEFAULT_VOICE, mergeClientVoice, STYLE_SELECTOR_TENANT_VISIBLE, 
 import { listenPlaybackRate, voicePatch, type ServedVoiceChoice } from "../../components/bricks/voice/voice-ui";
 import { voiceSlug } from "../../lib/voice/voice-label";
 
+/** VoiceBrick level 2 renders all six « Plus de réglages » fields for every viewer. */
+const MORE_FIELDS_ON = { patience: true, bargeIn: true, languageLock: true, noise: true, keyTerms: true, pronunciations: true };
+
 let passed = 0;
 function test(name: string, fn: () => void) {
   fn();
@@ -43,7 +46,7 @@ console.log("voice module × reception adapter");
 test("capabilities = TODAY's VoiceBrick gating (tenant, tenant in developer mode, admin; showPace)", () => {
   assert.equal(STYLE_SELECTOR_TENANT_VISIBLE, false, "the premise: the style selector is closed to tenants today");
   const tenant = receptionCapabilities({ isAdmin: false, developerMode: false, showPace: true });
-  assert.deepEqual(tenant, { engineRow: false, languageRow: false, presets: false, presetsAdminOnly: false, pace: true, fineScales: [], moreSettings: true, developer: false, admin: false, micTest: true });
+  assert.deepEqual(tenant, { engineRow: false, languageRow: false, presets: false, presetsAdminOnly: false, pace: true, fineScales: [], moreSettings: true, developer: false, admin: false, micTest: true, ...MORE_FIELDS_ON });
   const dev = receptionCapabilities({ isAdmin: false, developerMode: true, showPace: true });
   assert.deepEqual(dev, { ...tenant, developer: true }, "developer mode opens level 3 only (showLevel3), never the presets");
   const admin = receptionCapabilities({ isAdmin: true, developerMode: false, showPace: true });

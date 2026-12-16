@@ -8,7 +8,9 @@
 //       pace      = showPace (the receptionist's call honours pace, V9);
 //       engineRow = false (reception's engine stays inside the admin developer fields, VoiceAdminFields);
 //       languageRow = false; fineScales = []; moreSettings = true (patience, barge-in… go in its slot);
-//       developer = showLevel3({ isAdmin, developerMode }); admin = isAdmin; micTest = true.
+//       developer = showLevel3({ isAdmin, developerMode }); admin = isAdmin; micTest = true;
+//       « Plus de réglages » fields: patience, bargeIn, languageLock, noise, keyTerms, pronunciations = true (VoiceBrick's
+//       level 2 renders all six for every viewer, unconditionally).
 //   receptionApply: one module edit → the next ClientVoice through the SAME path VoiceBrick uses
 //     (apply() → mergeClientVoice, voice-client.ts), so the form's voicePatch (voice-ui.ts) and the PUT body stay
 //     byte-identical. Pace notch 0..4 ↔ VOICE_PACES; the module's preset ids ARE reception's style values
@@ -18,7 +20,19 @@ import { STYLE_PRESET_IDS } from "@/components/voice-module/types";
 import { catalogueIdOfSlug, voiceName, voiceSlug } from "@/lib/voice/voice-label";
 
 import { mergeClientVoice, STYLE_SELECTOR_TENANT_VISIBLE, VOICE_PACES, VOICE_SLUGS, VOICE_STYLES, type ClientVoice, type ClientVoiceParse } from "@/components/bricks/voice/voice-client";
-import { choiceVoices, genderOf, listenPlaybackRate, paceNotch, pickerVoices, RECOMMENDED_VOICES, selectedChoice, showLevel3, type ServedVoiceChoice } from "@/components/bricks/voice/voice-ui";
+import {
+  choiceVoices,
+  genderOf,
+  listenPlaybackRate,
+  paceNotch,
+  patienceToScreen,
+  pickerVoices,
+  RECOMMENDED_VOICES,
+  screenToPatience,
+  selectedChoice,
+  showLevel3,
+  type ServedVoiceChoice,
+} from "@/components/bricks/voice/voice-ui";
 
 /** What config-form.tsx hands VoiceBrick today (app/[locale]/dashboard/config-form.tsx), plus the viewer's developer mode. */
 export interface ReceptionModuleInput {
@@ -64,6 +78,13 @@ export function receptionCapabilities(input: Pick<ReceptionModuleInput, "isAdmin
     developer: showLevel3({ isAdmin: input.isAdmin, developerMode: input.developerMode }),
     admin: input.isAdmin,
     micTest: true,
+    // « Plus de réglages » (VoiceBrick level 2): every field, for every viewer, as today.
+    patience: true,
+    bargeIn: true,
+    languageLock: true,
+    noise: true,
+    keyTerms: true,
+    pronunciations: true,
   };
 }
 
@@ -83,6 +104,13 @@ export function receptionDraft(value: ClientVoice, choice?: ServedVoiceChoice | 
     preset: isPreset(value.style) ? value.style : null,
     pace: paceNotch(value).index,
     scales: {},
+    // « Plus de réglages »: the slider shows patience flipped (VoiceBrick: patienceToScreen).
+    patience: patienceToScreen(value.patience),
+    bargeIn: value.bargeIn,
+    languageLock: value.languageLock,
+    noiseReduction: value.noiseReduction,
+    keyTerms: value.keyTerms,
+    pronunciations: value.pronunciations,
   };
 }
 
@@ -145,6 +173,20 @@ export function receptionPatch(draft: VoiceModuleDraft, edit: VoiceModuleEdit, c
     case "paceReset":
       // « Réinitialiser »: onPace("normal").
       return { pace: "normal" };
+    // « Plus de réglages »: the value VoiceBrick's level-2 control hands apply().
+    case "patience":
+      // Slider: apply({ patience: screenToPatience(screen) }).
+      return typeof draft.patience === "number" ? { patience: screenToPatience(draft.patience) } : null;
+    case "bargeIn":
+      return typeof draft.bargeIn === "boolean" ? { bargeIn: draft.bargeIn } : null;
+    case "languageLock":
+      return typeof draft.languageLock === "boolean" ? { languageLock: draft.languageLock } : null;
+    case "noise":
+      return typeof draft.noiseReduction === "number" ? { noiseReduction: draft.noiseReduction } : null;
+    case "keyTerms":
+      return Array.isArray(draft.keyTerms) ? { keyTerms: [...draft.keyTerms] } : null;
+    case "pronunciations":
+      return Array.isArray(draft.pronunciations) ? { pronunciations: [...draft.pronunciations] } : null;
     default:
       // engine / language / scale: reception has none of these controls (their capabilities are off).
       return null;
