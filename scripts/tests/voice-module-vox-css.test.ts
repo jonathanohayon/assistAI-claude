@@ -34,6 +34,11 @@ function ruleFor(css: string, cls: string): string | null {
   return css.slice(m.index, css.indexOf("}", m.index) + 1);
 }
 
+/** Viewport-breakpoint classes (sm: md: lg: xl: 2xl:, never the container's @sm: …) in a source. */
+function viewportVariants(src: string): string[] {
+  return [...src.matchAll(/(?<![@\w-])(?:sm|md|lg|xl|2xl):[^\s"'`]+/g)].map((m) => m[0]);
+}
+
 /** The class tokens a TSX source writes in className / class strings (literal, quoted or template). */
 function markupClasses(src: string): string[] {
   const out: string[] = [];
@@ -65,8 +70,23 @@ async function main() {
     assert.match(rule, decl, `${cls} compiles to its declaration`);
   }
   assert.match(css, /\.focus-visible\\:focus-ring\s*\{\s*&:focus-visible\s*\{[^}]*outline-color:\s*var\(--focus-ring-color\)/, "focus-visible:focus-ring is generated and reads --focus-ring-color");
-  assert.match(css, /lg\\:grid-cols-\\\[minmax\\\(0\\,1fr\\\)_minmax\\\(18rem\\,22rem\\\)\\\]/, "the desktop two-column layout class is generated");
-  console.log(`✓ ${scanned.length} module candidates; sample rules (radius token, surface, grid, flex, logical border, font, focus-ring, lg layout) present`);
+  // The split is a CONTAINER query on the module's own width (the root is `@container`), never the viewport.
+  assert.match(ruleFor(css, "@container") ?? "", /container-type:\s*inline-size/, "the root's @container class makes it a size container");
+  assert.match(css, /\.\\@3xl\\:col-span-1\s*\{\s*@container \(width >= 48rem\)\s*\{\s*grid-column: span 1/, "@3xl:col-span-1 compiles to a 48rem container query");
+  assert.match(css, /\.\\@3xl\\:sticky\s*\{\s*@container \(width >= 48rem\)\s*\{\s*position: sticky/, "the sticky test column keys on the container too");
+  console.log(`✓ ${scanned.length} module candidates; sample rules (radius token, surface, grid, flex, logical border, font, focus-ring, @container split) present`);
+
+  // ── The module source splits on the container, never on a viewport breakpoint ──
+  const MODULE_ROOT = join(REPO_ROOT, "components/voice-module/VoiceModule.tsx");
+  const rootSrc = readFileSync(MODULE_ROOT, "utf8");
+  assert.deepEqual(viewportVariants(rootSrc), [], "VoiceModule.tsx uses no viewport breakpoint (sm: / md: / lg: / xl: / 2xl:)");
+  for (const cls of ["@container", "@3xl:col-span-1", "@3xl:sticky", "grid-cols-[minmax(0,1fr)_auto]"]) {
+    assert.ok(rootSrc.includes(cls), `presence: VoiceModule.tsx writes ${cls}`);
+  }
+  const plantedSplit = rootSrc.replace("grid grid-cols-[minmax(0,1fr)_auto]", "grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_22rem]");
+  assert.notEqual(plantedSplit, rootSrc, "the planted viewport split applies");
+  assert.deepEqual(viewportVariants(plantedSplit), ["lg:grid-cols-[minmax(0,1fr)_22rem]"], "sensor: a planted lg:grid-cols on the split is reported");
+  console.log("✓ the split is a container query; a planted lg:grid-cols is reported");
 
   // Presence control: a class the module does NOT use gets no rule, unless it is planted as a candidate.
   const PLANTED = "tracking-[0.42em]";

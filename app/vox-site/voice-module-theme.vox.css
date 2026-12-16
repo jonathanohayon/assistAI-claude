@@ -17,6 +17,10 @@
   --vm-admin-bg: var(--vx-signal);
   --vm-danger: var(--vx-danger);
   --vm-danger-text: var(--vx-danger);
+  /* No amber in vox's sheet (its yellow signal fails as text): the warning reads as bold ink. */
+  --vm-warning-text: var(--vx-on-surface);
+  --vm-warning-strong-text: var(--vx-on-surface);
+  --vm-status-danger-text: var(--vx-danger);
   --vm-segment-bg: var(--vx-surface-inset);
   --vm-segment-active-bg: var(--vx-surface-raised);
   /* Gender: blue / yellow edges on raised cards; the second line names the gender (never colour alone). */

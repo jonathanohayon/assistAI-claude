@@ -216,4 +216,32 @@ for (const { file, site } of SCOPED_SHEETS) {
 }
 console.log(`✓ (d) ${SCOPED_SHEETS.length} site sheets fully scoped; planted bare / other-site / list rules each reported`);
 
+// ── 6. The module lays out by its OWN width: no screen-width breakpoint anywhere under components/voice-module/ ──
+// (sm: md: lg: xl: 2xl:, their max-* forms, and arbitrary min-[…]: / max-[…]:). Container variants (@sm:, @md:,
+// @3xl:, @min-[…]:) are the module's way: it is mounted in a ~33rem tile on reception at any viewport.
+export function viewportBreakpoints(src: string): string[] {
+  const re = /(?<![@\w\-[])(?:(?:max-)?(?:sm|md|lg|xl|2xl)|(?:min|max)-\[[^\]\s]+\]):[^\s"'`]*/g;
+  return [...src.matchAll(re)].map((m) => m[0]);
+}
+const bpHits = colourScan.files.flatMap((f) => viewportBreakpoints(colourScan.text.get(f)!).map((c) => `${f}: ${c}`));
+assert.deepEqual(bpHits, [], "no screen-width breakpoint in any file under components/voice-module/");
+const nestedFiles = colourScan.files.filter((f) => f.split("/").length > 3);
+assert.ok(nestedFiles.length >= 2, `presence control: the scan reads the nested folders (${nestedFiles.length} files)`);
+const containerUses = colourScan.files.flatMap((f) => [...colourScan.text.get(f)!.matchAll(/@(?:xs|sm|md|3xl):[^\s"'`]+/g)].map((m) => m[0]));
+assert.ok(containerUses.length >= 8, `presence control: the module's container variants are seen (${containerUses.length})`);
+// The sensor, in memory: planted breakpoints in a NESTED file are each reported; container variants are not.
+for (const [planted, hit] of [
+  ['<div className="grid md:grid-cols-2" />', "md:grid-cols-2"],
+  ['<div className="max-lg:hidden" />', "max-lg:hidden"],
+  ['<div className="min-[40rem]:flex" />', "min-[40rem]:flex"],
+  ['<div className={`p-5 sm:p-6`} />', "sm:p-6"],
+  ['<div className="2xl:gap-4" />', "2xl:gap-4"],
+] as const) {
+  const files = new Map(real).set(`${MODULE_DIR}/more-fields/__planted__.tsx`, planted);
+  const hits = [...files].flatMap(([f, src]) => viewportBreakpoints(src).map((c) => `${f}: ${c}`));
+  assert.deepEqual(hits, [`${MODULE_DIR}/more-fields/__planted__.tsx: ${hit}`], `the breakpoint sensor reports ${hit} in a nested file`);
+}
+assert.deepEqual(viewportBreakpoints('className="@sm:grid-cols-2 @md:flex-row @3xl:col-span-1 @min-[30rem]:p-6 max-w-72 min-w-0"'), [], "container variants and max-w / min-w utilities are not breakpoints");
+console.log(`✓ no screen-width breakpoint in ${colourScan.files.length} module files (${containerUses.length} container variants); 5 planted in a nested file each reported`);
+
 console.log("\nvoice-module-boundary: all passed");

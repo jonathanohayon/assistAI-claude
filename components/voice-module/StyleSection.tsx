@@ -18,7 +18,7 @@ import { FineScale } from "./FineScale";
 import { anyMoreField, MoreFields } from "./more-fields/MoreFields";
 import { PaceSlider } from "./PaceSlider";
 import { PresetChips } from "./PresetChips";
-import { editPace, editPreset, editScale, resetPace } from "./style-edits";
+import { editPace, editPreset, editScale, hasExactSpeed, resetPace } from "./style-edits";
 import { STYLE_MESSAGES, dirOf } from "./style-messages";
 import type { AdminFieldSet, FineScaleKey, VoiceModuleCapabilities, VoiceModuleDevData, VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale } from "./types";
 
@@ -118,6 +118,7 @@ export function StyleSection({
           words={m.pace}
           resetLabel={m.paceReset}
           value={value.pace}
+          custom={hasExactSpeed(value)}
           disabled={disabled}
           onPace={(notch) => emit(editPace(value, notch))}
           onReset={() => emit(resetPace(value))}

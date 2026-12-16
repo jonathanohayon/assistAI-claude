@@ -163,7 +163,9 @@ for (const f of ["app/api/admin/configs/[userId]/route.ts", "app/api/dashboard/c
   const tx = s.slice(s.indexOf("db.transaction(async (tx)"));
   assert.ok(tx.indexOf(".update(agentConfigs)") < tx.indexOf("connectorVoicesAfterEngineSwitch(tx,"), `${f}: the connector move runs in the engine-switch transaction`);
 }
-assert.match(src("lib/agent/session-config/inbound.ts"), /inboundTodayVoice\(tenant\.config, connectorVoice\)/);
+// #765: the row is `voiceRow` = a reception draft test's row, else `tenant.config` (today's row, exactly).
+assert.match(src("lib/agent/session-config/inbound.ts"), /const voiceRow = receptionDraftRow \?\? tenant\.config;/);
+assert.match(src("lib/agent/session-config/inbound.ts"), /inboundTodayVoice\(voiceRow, connectorVoice\)/);
 assert.match(src("lib/voice/inbound-call-voice.ts"), /servedConnectorVoice\(connectorVoice, [^\n]*effectiveRealtimeProvider\(config\.realtimeProvider\)\)/);
 const vc = src("lib/connectors/voice-choice.ts");
 assert.match(vc, /import \{ accountVoiceChoiceWithoutRate, callVoiceForChoice, voiceChoiceOn \} from "@\/lib\/voice\/choice-load";/, "the connector choice reuses the receptionist's loader (without the receptionist's « Écouter » rate)");

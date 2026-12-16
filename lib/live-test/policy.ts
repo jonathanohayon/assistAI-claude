@@ -25,6 +25,30 @@ export const LIVE_TEST_WINDOW_MS = 60 * 60_000;
  * kept byte-for-byte from before the limit (the browser only shows the status).
  */
 export const LIVE_TEST_ERRORS = ["Unauthorized", "Forbidden", "not_configured", "rate_limited", "unavailable"] as const;
+/**
+ * The reception draft test's refusals (#765): neutral codes only, and their
+ * `fields` reduced to schema PATHS (no message text), so no response can
+ * carry a supplier word or a free-text message.
+ */
+export const LIVE_TEST_DRAFT_ERRORS = ["invalid_voice_config", "admin_only", "not_testable"] as const;
+export type LiveTestDraftError = (typeof LIVE_TEST_DRAFT_ERRORS)[number];
+/** A field path: our schema keys only (e.g. "voice.voiceId", "profile"). */
+const FIELD_PATH = /^(voice|profile)(\.[A-Za-z][A-Za-z0-9_]*)*$/;
+/** « voice.voiceId: not supported by this model » → "voice.voiceId"; anything not a path → dropped. */
+export function draftFieldPaths(fields: unknown): string[] {
+  if (!Array.isArray(fields)) return [];
+  const paths = fields
+    .filter((f): f is string => typeof f === "string")
+    .map((f) => f.split(":")[0].trim())
+    .filter((f) => FIELD_PATH.test(f));
+  return [...new Set(paths)];
+}
+/** A refusal body from the save gate → a listed code (else invalid_voice_config) + paths only. */
+export function draftRefusal(body: unknown): { error: LiveTestDraftError; fields: string[] } {
+  const b = (body && typeof body === "object" ? body : {}) as { error?: unknown; fields?: unknown };
+  const error = (LIVE_TEST_DRAFT_ERRORS as readonly unknown[]).includes(b.error) ? (b.error as LiveTestDraftError) : "invalid_voice_config";
+  return { error, fields: draftFieldPaths(b.fields) };
+}
 export type LiveTestError = (typeof LIVE_TEST_ERRORS)[number];
 
 // ── The vox microphone test (POST /api/vox/mic-session, voice module M4) ──
@@ -48,8 +72,17 @@ export const VOICE_TEST_DAY_WINDOW_MS = 24 * 60 * 60_000;
 
 /** The session ends by itself at 2:00 (the worker's timer, the design). */
 export const VOICE_TEST_MAX_SECONDS = 120;
+/** The margin to JOIN a voice_test room, on top of the session's cap. */
+export const VOICE_TEST_JOIN_MARGIN_SEC = 30;
 /** The room token's life: the session plus a small margin to join (reception's is 15 min). */
-export const VOICE_TEST_TOKEN_TTL_SEC = VOICE_TEST_MAX_SECONDS + 30;
+export const VOICE_TEST_TOKEN_TTL_SEC = VOICE_TEST_MAX_SECONDS + VOICE_TEST_JOIN_MARGIN_SEC;
+
+/**
+ * The voice_test metadata's `scope` for the receptionist's DRAFT voice test
+ * (lib/live-test/reception-draft.ts). A CLOSED enum shared with the worker:
+ * it forwards it inside the `voiceTest` param and applies the account's cap.
+ */
+export const RECEPTION_DRAFT_SCOPE = "reception";
 
 /** The metadata source (inside the signed LiveKit token) the worker honours: a calls row marked is_test (minutes and cost counted; out of lists, recaps, transcripts). */
 export const VOICE_TEST_SOURCE = "voice_test";
