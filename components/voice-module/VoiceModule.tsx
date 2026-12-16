@@ -138,6 +138,7 @@ export function VoiceModule(props: VoiceModuleProps) {
         presetsAdminOnly={capabilities.admin && capabilities.presetsAdminOnly === true}
         moreSettingsSlot={slots?.moreSettings}
         developerSlot={slots?.developer}
+        devFields={props.devFields}
       />
     </div>
   );

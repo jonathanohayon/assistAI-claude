@@ -93,7 +93,8 @@ export type VoiceModuleEdit =
   | { kind: "preset" }
   | { kind: "pace" }
   | { kind: "paceReset" }
-  | { kind: "scale"; key: FineScaleKey };
+  | { kind: "scale"; key: FineScaleKey }
+  | VoiceModuleDevEdit;
 
 /** A running mic test, from the site's own transport. */
 export interface VoiceTestSession {
@@ -137,4 +138,73 @@ export interface VoiceModuleProps {
   slots?: { moreSettings?: ReactNode; developer?: ReactNode; testNote?: ReactNode };
   /** The playback rate « Écouter » applies (the pace's preview), default 1. */
   previewRate?: number;
+}
+
+// ── « Réglages développeur »: the module-owned developer / admin fields ─────────────────────────────────────────
+// Ported from reception's VoiceBrick level 3 (developer mode: « our limits » + the exact speed; admins: the voice
+// profile fields of VoiceAdminFields that name no supplier). Each control renders ONLY when its own capability is
+// on AND `capabilities.developer` is on (it sits inside that disclosure): off → absent from the DOM. A site that
+// never sets them (vox) gets none, and its draft never carries `dev`. Declared as interface MERGES so this block
+// stays additive (the capabilities, the draft and the props above gain optional members).
+
+/** « our limits », in reception's order (components/bricks/voice/voice-ui.ts OUR_ADVANCED_FIELDS). */
+export const DEV_LIMIT_KEYS = ["minInterruptionMs", "idleHangupSec", "maxDurationMin"] as const;
+export type DevLimitKey = (typeof DEV_LIMIT_KEYS)[number];
+
+/** A limit's range: the SITE's own validation data (reception: voice-ui.ts ADVANCED_LIMITS), never a module constant. */
+export interface DevLimitRange {
+  min: number;
+  max: number;
+  step: number;
+  unit: "ms" | "s" | "min";
+}
+
+/** The language hint's values (lib/voice-profile.ts LANGUAGE_HINTS, pinned by scripts/tests/voice-module-dev-fields.test.ts). */
+export const LANGUAGE_HINT_IDS = ["auto", "fr", "he", "en"] as const;
+export type LanguageHintId = (typeof LANGUAGE_HINT_IDS)[number];
+
+export interface VoiceModuleCapabilities {
+  /** « our limits »: the three call limits + their hint (reception: developer mode or admin, showLevel3). */
+  devLimits?: boolean;
+  /** « Vitesse exacte »: the exact speed, empty = follows the pace (reception: showLevel3). */
+  devSpeed?: boolean;
+  /** « Indice de langue » (admin). */
+  adminLanguageHint?: boolean;
+  /** « Mots de remplissage » (admin). */
+  adminFillers?: boolean;
+  /** « Style de parole », free text (admin). */
+  adminSpeakingStyle?: boolean;
+}
+
+/** The developer fields' values. A field absent = the site has none to show (its control stays absent). */
+export interface VoiceModuleDevDraft {
+  limits?: Record<DevLimitKey, number>;
+  /** The exact speed; null = follows the pace. */
+  speed?: number | null;
+  languageHint?: LanguageHintId;
+  fillers?: boolean;
+  speakingStyle?: string;
+}
+
+export interface VoiceModuleDraft {
+  /** The developer fields (only a site that turns them on fills it). */
+  dev?: VoiceModuleDevDraft;
+}
+
+export type VoiceModuleDevEdit =
+  | { kind: "devLimit"; key: DevLimitKey }
+  | { kind: "devSpeed" }
+  | { kind: "adminLanguageHint" }
+  | { kind: "adminFillers" }
+  | { kind: "adminSpeakingStyle" };
+
+/** The site's validation data for the developer fields (required when devLimits / devSpeed is on). */
+export interface VoiceModuleDevData {
+  limitRanges: Record<DevLimitKey, DevLimitRange>;
+  /** The exact speed's clamp (reception: voice-ui.ts SPEED_LIMITS). */
+  speedRange: { min: number; max: number };
+}
+
+export interface VoiceModuleProps {
+  devFields?: VoiceModuleDevData;
 }

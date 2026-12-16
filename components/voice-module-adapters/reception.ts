@@ -8,17 +8,19 @@
 //       pace      = showPace (the receptionist's call honours pace, V9);
 //       engineRow = false (reception's engine stays inside the admin developer fields, VoiceAdminFields);
 //       languageRow = false; fineScales = []; moreSettings = true (patience, barge-in… go in its slot);
-//       developer = showLevel3({ isAdmin, developerMode }); admin = isAdmin; micTest = true.
+//       developer = showLevel3({ isAdmin, developerMode }); admin = isAdmin; micTest = true;
+//       devLimits = devSpeed = showLevel3 (our limits + the exact speed); adminLanguageHint / adminFillers /
+//       adminSpeakingStyle = isAdmin (VoiceAdminFields' supplier-free fields).
 //   receptionApply: one module edit → the next ClientVoice through the SAME path VoiceBrick uses
 //     (apply() → mergeClientVoice, voice-client.ts), so the form's voicePatch (voice-ui.ts) and the PUT body stay
 //     byte-identical. Pace notch 0..4 ↔ VOICE_PACES; the module's preset ids ARE reception's style values
 //     (VOICE_STYLES = warm / professional / dynamic / calm = STYLE_PRESET_IDS, pinned by the unit).
-import type { StylePresetId, VoiceModuleCapabilities, VoiceModuleDraft, VoiceModuleEdit, VoiceOption } from "@/components/voice-module/types";
-import { STYLE_PRESET_IDS } from "@/components/voice-module/types";
+import type { StylePresetId, VoiceModuleCapabilities, VoiceModuleDevData, VoiceModuleDevDraft, VoiceModuleDraft, VoiceModuleEdit, VoiceOption } from "@/components/voice-module/types";
+import { LANGUAGE_HINT_IDS, STYLE_PRESET_IDS } from "@/components/voice-module/types";
 import { catalogueIdOfSlug, voiceName, voiceSlug } from "@/lib/voice/voice-label";
 
 import { mergeClientVoice, STYLE_SELECTOR_TENANT_VISIBLE, VOICE_PACES, VOICE_SLUGS, VOICE_STYLES, type ClientVoice, type ClientVoiceParse } from "@/components/bricks/voice/voice-client";
-import { choiceVoices, genderOf, listenPlaybackRate, paceNotch, pickerVoices, RECOMMENDED_VOICES, selectedChoice, showLevel3, type ServedVoiceChoice } from "@/components/bricks/voice/voice-ui";
+import { ADVANCED_LIMITS, choiceVoices, genderOf, listenPlaybackRate, paceNotch, pickerVoices, RECOMMENDED_VOICES, selectedChoice, showLevel3, SPEED_LIMITS, type ServedVoiceChoice } from "@/components/bricks/voice/voice-ui";
 
 /** What config-form.tsx hands VoiceBrick today (app/[locale]/dashboard/config-form.tsx), plus the viewer's developer mode. */
 export interface ReceptionModuleInput {
@@ -44,6 +46,8 @@ export interface ReceptionModuleProps {
   capabilities: VoiceModuleCapabilities;
   /** « Écouter »'s rate for the pace on screen (listenPlaybackRate, server-computed; 1 without a choice). */
   previewRate: number;
+  /** The developer fields' validation data: VoiceBrick's own ADVANCED_LIMITS / SPEED_LIMITS. */
+  devFields: VoiceModuleDevData;
 }
 
 const isPreset = (s: string): s is StylePresetId => (STYLE_PRESET_IDS as readonly string[]).includes(s);
@@ -52,6 +56,7 @@ const defaultName = (idOrSlug: string): string => voiceName(idOrSlug) ?? voiceNa
 
 /** TODAY's VoiceBrick gating, exactly. */
 export function receptionCapabilities(input: Pick<ReceptionModuleInput, "isAdmin" | "developerMode" | "showPace">): VoiceModuleCapabilities {
+  const level3 = showLevel3({ isAdmin: input.isAdmin, developerMode: input.developerMode });
   return {
     engineRow: false,
     languageRow: false,
@@ -61,9 +66,16 @@ export function receptionCapabilities(input: Pick<ReceptionModuleInput, "isAdmin
     pace: input.showPace === true,
     fineScales: [],
     moreSettings: true,
-    developer: showLevel3({ isAdmin: input.isAdmin, developerMode: input.developerMode }),
+    developer: level3,
     admin: input.isAdmin,
     micTest: true,
+    // « Réglages développeur » (VoiceBrick level 3): our limits + the exact speed for everyone who sees level 3;
+    // the voice profile's fields for admins only (VoiceAdminFields).
+    devLimits: level3,
+    devSpeed: level3,
+    adminLanguageHint: input.isAdmin,
+    adminFillers: input.isAdmin,
+    adminSpeakingStyle: input.isAdmin,
   };
 }
 
@@ -83,6 +95,21 @@ export function receptionDraft(value: ClientVoice, choice?: ServedVoiceChoice | 
     preset: isPreset(value.style) ? value.style : null,
     pace: paceNotch(value).index,
     scales: {},
+    dev: receptionDevDraft(value),
+  };
+}
+
+const isLanguageHint = (s: unknown): s is NonNullable<VoiceModuleDevDraft["languageHint"]> => (LANGUAGE_HINT_IDS as readonly unknown[]).includes(s);
+
+/** The developer fields' values: the limits + speed every viewer is served; the admin fields only when served (admin). */
+export function receptionDevDraft(value: ClientVoice): VoiceModuleDevDraft {
+  const a = value.advanced;
+  return {
+    limits: { minInterruptionMs: a.minInterruptionMs, idleHangupSec: a.idleHangupSec, maxDurationMin: a.maxDurationMin },
+    speed: a.speed,
+    ...(isLanguageHint(a.languageHint) ? { languageHint: a.languageHint } : {}),
+    ...(typeof a.fillers === "boolean" ? { fillers: a.fillers } : {}),
+    ...(typeof a.speakingStyle === "string" ? { speakingStyle: a.speakingStyle } : {}),
   };
 }
 
@@ -112,7 +139,13 @@ export function receptionModuleProps(input: ReceptionModuleInput): ReceptionModu
       };
     });
   }
-  return { voices, value: receptionDraft(value, choice), capabilities: receptionCapabilities(input), previewRate: listenPlaybackRate(choice, value) };
+  return {
+    voices,
+    value: receptionDraft(value, choice),
+    capabilities: receptionCapabilities(input),
+    previewRate: listenPlaybackRate(choice, value),
+    devFields: { limitRanges: ADVANCED_LIMITS, speedRange: SPEED_LIMITS },
+  };
 }
 
 /** What receptionApply needs besides the edit: the served choice and the voice AS SERVED (VoiceBrick's servedName). */
@@ -145,6 +178,26 @@ export function receptionPatch(draft: VoiceModuleDraft, edit: VoiceModuleEdit, c
     case "paceReset":
       // « Réinitialiser »: onPace("normal").
       return { pace: "normal" };
+    // « Réglages développeur »: the very patches VoiceBrick level 3 sends (applyAdvanced / VoiceAdminFields onPatch).
+    case "devLimit": {
+      // NumberField: applyAdvanced({ [k]: n }).
+      const n = draft.dev?.limits?.[edit.key];
+      return typeof n === "number" ? { advanced: { [edit.key]: n } } : null;
+    }
+    case "devSpeed": {
+      // SpeedField: applyAdvanced({ speed }), null = follows the pace.
+      const speed = draft.dev?.speed;
+      return speed === null || typeof speed === "number" ? { advanced: { speed } } : null;
+    }
+    case "adminLanguageHint":
+      // EnumSelect languageHint: adv({ languageHint: v }).
+      return isLanguageHint(draft.dev?.languageHint) ? { advanced: { languageHint: draft.dev.languageHint } } : null;
+    case "adminFillers":
+      // The fillers select: adv({ fillers: v === "on" }).
+      return typeof draft.dev?.fillers === "boolean" ? { advanced: { fillers: draft.dev.fillers } } : null;
+    case "adminSpeakingStyle":
+      // TextField speakingStyle: adv({ speakingStyle }).
+      return typeof draft.dev?.speakingStyle === "string" ? { advanced: { speakingStyle: draft.dev.speakingStyle } } : null;
     default:
       // engine / language / scale: reception has none of these controls (their capabilities are off).
       return null;
