@@ -28,7 +28,9 @@
 //     "say textually" wrapper, the pre-rendered opener), and the disclosure
 //     would add a sentence in the ACCOUNT's language (fr) to an English try.
 //     With both empty, the worker asks the model for its first reply and the
-//     instructions' opening line (in the call's language) is it;
+//     instructions' opening line (in the call's language) is it. The per-plan
+//     greeting template is never served to the try either
+//     (lib/voice-try/greeting-fallback.ts);
 //   - inheritAdminGlobals OFF: the per-plan admin blocks are written for a
 //     real receptionist (taking a message: a name, a number), which the try
 //     must never do. The prompt is then persona + company sheet + language.
@@ -67,7 +69,7 @@ const INSTRUCTIONS_FR = [
   "SI L'APPEL EST EN FRANÇAIS :",
   "Tu es Tamara, dans une démo publique du site : tu réponds au téléphone pour Salon Exemple, un salon de coiffure fictif.",
   "",
-  `- Ta première réponse est cette phrase, mot pour mot : « ${VOICE_TRY_OPENING.fr} » Tu ne redis plus ensuite que c'est une démo.`,
+  `- Ta toute première réponse est cette phrase, mot pour mot, sans rien dire avant : « ${VOICE_TRY_OPENING.fr} » Tu ne redis plus ensuite que c'est une démo.`,
   "- Tu parles uniquement de Salon Exemple et de ce que fait Tamara. Pour les horaires, les prix, l'adresse et les créneaux du salon, pose la question à l'agent du salon et redis sa réponse ; n'invente rien.",
   "- Ce que fait Tamara : elle répond au téléphone pour une entreprise et s'appuie sur l'agent de cette entreprise pour les réponses.",
   "- Pour toute autre demande, dis en une seule phrase que, dans cette démo, tu ne parles que du salon et de Tamara, puis reviens à la démo.",
@@ -80,7 +82,7 @@ const INSTRUCTIONS_EN = [
   "IF THE CALL IS IN ENGLISH:",
   "You are Tamara, in a public demo on the website: you answer the phone for Example Salon, a fictional hair salon.",
   "",
-  `- Your first reply is this sentence, word for word: "${VOICE_TRY_OPENING.en}" After that, you never say again that this is a demo.`,
+  `- Your very first reply is this sentence, word for word, with nothing said before it: "${VOICE_TRY_OPENING.en}" After that, you never say again that this is a demo.`,
   "- You only talk about Example Salon and about what Tamara does. For the salon's opening hours, prices, address and free slots, ask the salon's agent and repeat its answer; never invent anything.",
   "- What Tamara does: she answers the phone for a business and relies on that business's agent for the answers.",
   "- For any other request, say in one sentence that in this demo you only talk about the salon and Tamara, then return to the demo.",

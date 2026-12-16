@@ -34,6 +34,7 @@ import { effectiveGreeting } from "@/lib/ai-disclosure";
 import { markForwardingTestCall } from "@/lib/forwarding-test-db";
 import { getTileToggles } from "@/lib/tile-toggles";
 import { clientAgentCallField, receptionistCallFields } from "@/lib/tools/adapters";
+import { servedGreetingFallbackTemplate } from "@/lib/voice-try/greeting-fallback";
 import { openClientAgentTools } from "@/lib/tools/client-agent-secret";
 import { clientAgentEnabled, clientAgentMode } from "@/lib/tools/client-agent-switch";
 import { checkAgentUrl, type CheckOptions, type Resolver } from "@/lib/net/safe-url";
@@ -403,7 +404,9 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   // Greeting fallback per-plan : utilisé par le worker quand
   // agent_configs.greeting_instructions est vide. Placeholder
   // `{agent_name}` substitué côté worker (cf. agent.ts).
-  const greetingFallbackTemplate = greetingFallbackByPlan[planKey] ?? "";
+  // The vox try account (#669) never gets one: its first line is its own
+  // instructions' opening line (lib/voice-try/greeting-fallback.ts).
+  const greetingFallbackTemplate = servedGreetingFallbackTemplate(tenant.user.id, greetingFallbackByPlan, planKey);
 
   // ── Cerveau de l'agent : persona Tamara, ou agent externe du tenant ──
   // Réglage par tenant (dashboard). Quand il est actif, le worker cesse
