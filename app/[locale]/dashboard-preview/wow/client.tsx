@@ -3,7 +3,8 @@
 import NextLink from "next/link";
 import { useState } from "react";
 import { Switch } from "@/components/bricks/Switch";
-import { VoiceBrick } from "@/components/bricks/voice/VoiceBrick";
+import { ReceptionVoiceModule } from "@/components/bricks/voice/ReceptionVoiceModule";
+import { WOW_PREVIEW_IS_ADMIN, WOW_PREVIEW_SURFACE } from "@/components/voice-module-adapters/wow-preview";
 import { PersonaBrick } from "@/components/bricks/persona/PersonaBrick";
 import { DEFAULT_PERSONA, type Persona } from "@/lib/persona/contract";
 import { CLIENT_DEFAULT_VOICE, type ClientVoice } from "@/components/bricks/voice/voice-client";
@@ -27,7 +28,7 @@ type NotifChannel = "whatsapp" | "sms" | "email";
 // 9 dimensions de personnalité (1-10) — chacune avec labels min/max
 // affichés sous le slider pour donner le sens du curseur, + une icône SVG
 export function WowDashboard() {
-  // Mock preview: the real Voice brick on local state (no API).
+  // Mock preview: the real voice module on local state (no API).
   const [voiceSettings, setVoiceSettings] = useState<ClientVoice>(CLIENT_DEFAULT_VOICE);
   const voice = voiceSettings.voiceId;
   // Mock preview: the real Persona brick on local state (no API).
@@ -627,7 +628,7 @@ export function WowDashboard() {
 
               <div className="px-6 py-6 sm:px-8 sm:py-7">
                 {activeTile === "voice" && (
-                  <VoiceBrick value={voiceSettings} onChange={setVoiceSettings} isAdmin={false} />
+                  <ReceptionVoiceModule value={voiceSettings} onChange={setVoiceSettings} isAdmin={WOW_PREVIEW_IS_ADMIN} surface={WOW_PREVIEW_SURFACE} />
                 )}
                 {activeTile === "persona" && (
                   <PersonaBrick value={persona} onChange={setPersona} kind="inbound" businessName="Salon du centre-ville" />

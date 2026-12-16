@@ -1,5 +1,5 @@
 // Test fake for lib/use-realtime-catalog.ts: a fixed mock catalogue (no network, no sessionStorage), the SAME for
-// the hook (VoiceAdminFields) and the plain load (reception's admin kit). Mock model ids only.
+// the hook and the plain load (reception's admin kit). Mock model ids only.
 import type { Catalog } from "../../../lib/use-realtime-catalog";
 
 export const FAKE_CATALOG: Catalog = {

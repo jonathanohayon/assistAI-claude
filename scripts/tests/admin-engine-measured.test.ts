@@ -13,15 +13,15 @@
 //   3. RENDER: EngineChoiceRow's selected line and the « Moteur vocal » line
 //      under the select carry the detail for a measured choice only; the
 //      compact list: each measured row « · mesuré » + ITS sample under it
-//      (#691); none in the paragraph.
+//      (#691); none in the paragraph. The « Moteur vocal » block is reception's
+//      described admin fields (reception-admin-fields.ts, VoiceAdminFields
+//      before the voice module): its price rows are the notes price.<id>, the
+//      paragraph the note prices-note.
 // Mock data only, no network, no DB.
 // Run with:  npx tsx scripts/tests/admin-engine-measured.test.ts
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 
-import { NextIntlClientProvider } from "next-intl";
-import { createElement, type ComponentType, type ReactElement, type ReactNode } from "react";
+import { createElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { EngineChoiceRow } from "../../app/admin/engine-override/EngineChoiceRow";
@@ -36,16 +36,13 @@ import {
   type EngineCost,
   type EngineOption,
 } from "../../app/admin/engine-override/engine-ui";
-import { VoiceAdminFields } from "../../components/bricks/voice/VoiceAdminFields";
+import { field, kitDescriptors, noteText } from "./lib/reception-admin-kit-fixture";
+import type { ClientVoice } from "../../components/bricks/voice/voice-client";
 import { shownProductCosts } from "../../app/admin/users/[userId]/EngineOverrideLine";
 import { DEFAULT_VOICE } from "../../lib/voice/contract";
 
-const ROOT = new URL("../../", import.meta.url).pathname;
-const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
-const messagesFor = (l: string) => JSON.parse(read(`messages/${l}.json`));
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
 const unescape = (s: string) => s.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
-const text = (html: string) => unescape(html.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ");
 
 let passed = 0;
 const ok = (what: string) => {
@@ -156,35 +153,23 @@ ok("detail: plural, the locale's decimal separator (fr « 41,5 »); null for eve
   assert.doesNotMatch(floorLine, /appels/, "a non-measured choice: no sample in its line");
   ok("EngineChoiceRow: the selected line carries the label + « 12 appels, 41,5 min » for a measured choice only");
 }
-{
-  const Intl_ = NextIntlClientProvider as unknown as ComponentType<{ locale: string; messages: unknown; timeZone?: string; children?: ReactNode }>;
-  const render = (engineCosts: Record<string, EngineCost | null>) =>
-    unescape(
-      renderToStaticMarkup(
-        h(
-          Intl_,
-          { locale: "fr", messages: messagesFor("fr"), timeZone: "UTC" },
-          h(VoiceAdminFields, { value: DEFAULT_VOICE, onPatch() {}, primaryLanguage: "fr", engineCosts }),
-        ),
-      ),
-    );
+async function section3() {
+  const render = (engineCosts: Record<string, EngineCost | null>) => kitDescriptors({ voice: DEFAULT_VOICE as unknown as ClientVoice, engineCosts });
   // Two measured engines + a floor: EACH measured row carries ITS OWN sample; the paragraph carries none.
   const OTHER: EngineCost = { usdPerMinute: 0.09, source: "measured", calls: 1, minutes: 30, windowDays: 30 };
-  const html = render({ "openai-default": MEASURED, "openai-2.1": FLOOR, gemini: FLOOR, xai: OTHER });
-  const rowOf = (id: string) => {
-    const i = html.indexOf(`data-engine-price="${id}"`);
-    return i < 0 ? "" : text(html.slice(i, html.indexOf("</li>", i)));
-  };
+  const { set } = await render({ "openai-default": MEASURED, "openai-2.1": FLOOR, gemini: FLOOR, xai: OTHER });
+  const rowOf = (id: string) => unescape(noteText(field(set, `price.${id}`)));
   assert.ok(rowOf("openai-default").includes("· mesuré") && rowOf("openai-default").includes("12 appels, 41,5 min"), `OpenAI: « mesuré » + its sample (${rowOf("openai-default")})`);
   assert.ok(rowOf("xai").includes("· mesuré") && rowOf("xai").includes("1 appel, 30 min"), `Grok: its OWN sample (${rowOf("xai")})`);
   assert.ok(!rowOf("xai").includes("12 appels"), "never another engine's sample");
   assert.ok(rowOf("gemini").length > 0 && !/mesuré|appel/.test(rowOf("gemini")), "a floor row: no « mesuré », no sample");
-  const note = html.slice(html.indexOf("data-prices-note"), html.indexOf("</p>", html.indexOf("data-prices-note")));
+  const note = noteText(field(set, "prices-note"));
   assert.ok(note.length > 0, "presence: the line rendered");
-  assert.doesNotMatch(note, /data-measured-detail|\d+ appels?,/, "no sample in the paragraph");
-  assert.match(text(note), /"mesuré" = vos appels réels/, "the paragraph still explains « mesuré »");
+  assert.doesNotMatch(note, /\d+ appels?,/, "no sample in the paragraph");
+  assert.match(note, /"mesuré" = vos appels réels/, "the paragraph still explains « mesuré »");
   // The select's options stay short (no « mesuré » in an <option>).
-  const options = [...html.matchAll(/<option[^>]*>([^<]*)<\/option>/g)].map((m) => m[1]!);
+  const engine = field(set, "engine");
+  const options = engine && engine.type === "select" ? engine.options.map((o) => o.label) : [];
   assert.ok(options.some((o) => o.includes("≈")) && !options.some((o) => /mesuré|appels/.test(o)), `options short: ${options.join(" | ")}`);
   ok("« Moteur vocal »: each measured row « · mesuré » + ITS sample; floor rows none; no sample in the paragraph; options short");
 }
@@ -219,18 +204,15 @@ ok("detail: plural, the locale's decimal separator (fr « 41,5 »); null for eve
   assert.doesNotMatch(join(pricesNote([{ ...MEASURED, calls: 0 }, PUBLISHED], "fr")), /mesuré/);
   ok("the line: floor only = today's (byte for byte) / measured only (no « dès ≈ ») / both / neither (head only); days from the payload");
 
+}
+async function section4Rendered() {
   // Rendered: the « Moteur vocal » line with ONE measured row and ONE floor row (the VP's capture case), and with no floor.
-  const Intl2 = NextIntlClientProvider as unknown as ComponentType<{ locale: string; messages: unknown; timeZone?: string; children?: ReactNode }>;
-  const noteOf = (engineCosts: Record<string, EngineCost | null>) => {
-    const html = unescape(
-      renderToStaticMarkup(h(Intl2, { locale: "fr", messages: messagesFor("fr"), timeZone: "UTC" }, h(VoiceAdminFields, { value: DEFAULT_VOICE, onPatch() {}, primaryLanguage: "fr", engineCosts }))),
-    );
-    const i = html.indexOf("data-prices-note");
-    return html.slice(i, html.indexOf("</p>", i)).replace(/<[^>]+>/g, "");
-  };
-  const mixed = noteOf({ "openai-default": MEASURED, "openai-2.1": MEASURED, gemini: FLOOR, xai: PUBLISHED });
+  const MEASURED_FR = (d: number) => `"mesuré" = vos appels réels des ${d} derniers jours, consignes comprises, aux tarifs publics.`;
+  const noteOf = async (engineCosts: Record<string, EngineCost | null>) =>
+    noteText(field((await kitDescriptors({ voice: DEFAULT_VOICE as unknown as ClientVoice, engineCosts })).set, "prices-note"));
+  const mixed = await noteOf({ "openai-default": MEASURED, "openai-2.1": MEASURED, gemini: FLOOR, xai: PUBLISHED });
   assert.ok(mixed.includes('"dès ≈" = audio seul') && mixed.includes(MEASURED_FR(30)), "measured + floor on screen: both parts");
-  const noFloor = noteOf({ "openai-default": MEASURED, "openai-2.1": MEASURED, gemini: PUBLISHED, xai: PUBLISHED });
+  const noFloor = await noteOf({ "openai-default": MEASURED, "openai-2.1": MEASURED, gemini: PUBLISHED, xai: PUBLISHED });
   assert.ok(!noFloor.includes("dès ≈") && noFloor.includes(MEASURED_FR(30)), "no floor on screen: the « dès ≈ » part dropped");
   assert.ok(!noFloor.includes("Finance"), "…and its Finance part with it");
   ok("rendered « Moteur vocal » line: measured + floor → both parts; no floor → the measured part only");
@@ -256,4 +238,11 @@ ok("detail: plural, the locale's decimal separator (fr « 41,5 »); null for eve
   ok("banner: the line explains every cost on screen (the product lines' too, per language); without them it would lose « dès ≈ »");
 }
 
-console.log(`admin-engine-measured: all assertions passed (${passed} groups)`);
+(async () => {
+  await section3();
+  await section4Rendered();
+  console.log(`admin-engine-measured: all assertions passed (${passed} groups)`);
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

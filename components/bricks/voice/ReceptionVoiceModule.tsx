@@ -1,7 +1,9 @@
 "use client";
 
 // Reception's voice tile: the ONE voice module (components/voice-module) mounted whole, over reception's own data
-// and save. It replaces the VoiceBrick mount in app/[locale]/dashboard/config-form.tsx:
+// and save. It replaced VoiceBrick (deleted) on the three surfaces that hold reception's voice data: the config form
+// (app/[locale]/dashboard/config-form.tsx), the outbound agent editor and the « wow » preview, each with its own
+// `surface` (voice-module-adapters/{reception,outbound-agent,wow-preview}.ts). On the config form:
 //   - props: receptionModuleProps (components/voice-module-adapters/reception.ts) = TODAY's VoiceBrick gating;
 //   - edits: receptionApply → mergeClientVoice, so the form's voicePatch and the PUT body are unchanged;
 //   - NO slots (VP 16/12): the module renders no site JSX; its level-2 / level-3 controls are the module's own,
@@ -20,7 +22,7 @@ import { VoiceModule } from "@/components/voice-module/VoiceModule";
 // client navigations (same docs), so the theme should scope itself to this mount's [data-voice-site="reception"].
 import "./voice-module-theme.reception.css";
 import type { AdminFieldSet, VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale, VoiceTestSession } from "@/components/voice-module/types";
-import { receptionApply, receptionModuleProps } from "@/components/voice-module-adapters/reception";
+import { RECEPTION_SURFACE, receptionApply, receptionModuleProps, type ReceptionSurface } from "@/components/voice-module-adapters/reception";
 import { createReceptionStartTest } from "@/components/voice-module-adapters/reception-test";
 import { useDeveloperMode } from "@/components/bricks/use-developer-mode";
 import { useVoiceName } from "@/lib/use-voice-label";
@@ -56,6 +58,12 @@ export interface ReceptionVoiceModuleProps {
   savedValue?: ClientVoice;
   /** Tests: an admin kit already loaded (default: loaded by the module's loader, admins only). */
   adminKit?: ReceptionAdminKit;
+  /**
+   * Which surface mounts reception's voice data (VoiceBrick's props there, as data): reception's tile (default,
+   * RECEPTION_SURFACE), the outbound agent editor (voice-module-adapters/outbound-agent.ts), the « wow » preview
+   * (voice-module-adapters/wow-preview.ts). The same data-voice-site="reception" theme on all three.
+   */
+  surface?: ReceptionSurface;
 }
 
 /**
@@ -115,6 +123,7 @@ export function ReceptionVoiceModule({
   developerMode,
   savedValue,
   adminKit,
+  surface = RECEPTION_SURFACE,
 }: ReceptionVoiceModuleProps) {
   const t = useTranslations("VoiceBrick");
   const tl = useTranslations("LiveTest");
@@ -159,17 +168,19 @@ export function ReceptionVoiceModule({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when a new choice is served
   }, [choice]);
 
+  const agentId = surface.agentId;
   const startTest = useMemo(
-    () => givenStartTest ?? createReceptionStartTest({ asUserId: asUserId ?? undefined }),
-    [givenStartTest, asUserId],
+    () => givenStartTest ?? createReceptionStartTest({ asUserId: asUserId ?? undefined, ...(agentId ? { agentId } : {}) }),
+    [givenStartTest, asUserId, agentId],
   );
 
   const props = receptionModuleProps({
     value,
     isAdmin,
     developerMode: developerMode ?? dev.on,
-    // The receptionist's call honours pace (V9).
-    showPace: true,
+    // The receptionist's call honours pace (V9); the outbound editor and the preview had no pace.
+    showPace: surface.showPace,
+    micTest: surface.micTest,
     choice,
     sampleUrl: sampleFor,
     nameOf,
@@ -179,7 +190,7 @@ export function ReceptionVoiceModule({
 
   return (
     <div data-voice-site="reception" className="flex flex-col gap-5">
-      {dirty && (
+      {dirty && surface.micTest && (
         <p data-reception-save-first className="rounded-2xl border border-[#fde68a] bg-[#fef3c7]/60 px-3 py-2 text-[11px] leading-snug text-[#92400e]">
           {tl("saveFirst")}
         </p>
@@ -202,7 +213,7 @@ export function ReceptionVoiceModule({
             setError(r.error);
           }
         }}
-        startTest={startTest}
+        {...(surface.micTest ? { startTest } : {})}
       />
       <OwnVoiceAgentsNote show={showOwnVoiceAgentsNote({ isAdmin, asUserId, hasOwnVoiceAgents })} />
       {error && (

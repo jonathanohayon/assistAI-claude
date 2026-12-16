@@ -1,6 +1,9 @@
 // The style section's own words (the module is standalone: no next-intl, no site messages).
-// Copied from the current wording: messages/{fr,en,he}.json VoiceBrick (style.*, paceLabel, pace.*, paceReset),
-// Bricks (moreSettings, developerSettings) and messages/vox/{fr,en}.json Vox.account.voiceStyle (warmth / emotion).
+// The module is the single source of these words (the follow-up PR): the style chips' and « Réinitialiser »'s
+// wording is the original now (its old VoiceBrick keys are gone). Still read elsewhere, so kept in the catalogues
+// with the same wording: VoiceBrick paceLabel and pace.* (the home's Features mock), Bricks moreSettings /
+// developerSettings (MoreSettings), Vox.account.voiceStyle warmth / emotion + low / high (tamara-voice's scale keys);
+// the stops' wording (« {label} : n sur total », « par défaut ») is the original now.
 // Hebrew for the fine scales is new (vox has no he file).
 import type { FineScaleKey, StylePresetId, VoiceModuleLocale } from "./types";
 
