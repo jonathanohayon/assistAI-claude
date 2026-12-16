@@ -34,7 +34,7 @@ import { DEFAULT_VOICE_V2, mergeVoiceV2, PACE_TO_SPEED_STOP, SPEED_STOP_TO_PACE,
 import { handleLiveTestToken, type LiveTestDeps } from "../../lib/live-test/handler";
 import { liveTestMaxSeconds } from "../../lib/live-test/max-seconds";
 import { mintLiveTestToken, mintReceptionDraftToken } from "../../lib/live-test/mint";
-import { RECEPTION_DRAFT_SCOPE, VOICE_TEST_JOIN_MARGIN_SEC } from "../../lib/live-test/policy";
+import { draftRefusal, RECEPTION_DRAFT_SCOPE, VOICE_TEST_JOIN_MARGIN_SEC } from "../../lib/live-test/policy";
 import { planReceptionDraft, receptionDraftSessionRow, receptionDraftV1Patch } from "../../lib/live-test/reception-draft";
 import { parseVoiceTestParam } from "../../lib/live-test/voice-test-profile";
 import { inboundTodayVoice } from "../../lib/voice/inbound-call-voice";
@@ -269,13 +269,14 @@ async function main() {
       const expected = planReceptionDraft({ profile, storedVoiceConfig: V2_TONED, storedColumns: COLUMNS, actor: "tenant" });
       assert.ok(!expected.ok);
       assert.equal(r.status, expected.status, J(profile));
-      assert.equal(r.text, J(expected.body), J(profile));
+      // The response = the save's status + code, its fields as schema paths only (policy.ts draftRefusal).
+      assert.equal(r.text, J(draftRefusal(expected.body)), J(profile));
       assert.deepEqual(w.log, ["row"], `${J(profile)}: not counted, not signed`);
     }
     const w = world();
     const both = await post(w, { profile: { voiceId: "cedar" }, agentId: CONNECTOR });
     assert.equal(both.status, 400);
-    assert.deepEqual(JSON.parse(both.text), { error: "invalid_voice_config", fields: ["profile: reception only"] });
+    assert.deepEqual(JSON.parse(both.text), { error: "invalid_voice_config", fields: ["profile"] });
     assert.deepEqual(w.log, []);
   });
 

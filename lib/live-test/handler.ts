@@ -30,7 +30,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { liveTestMaxSeconds } from "@/lib/live-test/max-seconds";
-import { VOICE_TEST_JOIN_MARGIN_SEC, type LiveTestError } from "@/lib/live-test/policy";
+import { draftRefusal, VOICE_TEST_JOIN_MARGIN_SEC, type LiveTestError } from "@/lib/live-test/policy";
 import { planReceptionDraft, receptionDraftActor } from "@/lib/live-test/reception-draft";
 import type { InboundColumns } from "@/lib/voice/reception-v2-write";
 import type { RateLimitResult, RateLimitScope } from "@/lib/rate-limit-db-core";
@@ -77,6 +77,9 @@ export interface LiveTestDeps {
   /** Server-side log of a limiter failure (no response detail). */
   logLimiterError(userId: string, e: unknown): Promise<void>;
 }
+
+/** The draft test's refusals: a listed neutral code + schema paths only (policy.ts draftRefusal). */
+const failDraft = (status: number, body: unknown) => NextResponse.json(draftRefusal(body), { status });
 
 const fail = (error: LiveTestError, status: number, scope?: RateLimitScope, retryAfterSec?: number) =>
   NextResponse.json(scope ? { error, scope } : { error }, {
@@ -141,18 +144,18 @@ async function handleReceptionDraft(
   wantsAgent: boolean,
   deps: LiveTestDeps,
 ): Promise<NextResponse> {
-  if (wantsAgent) return NextResponse.json({ error: "invalid_voice_config", fields: ["profile: reception only"] }, { status: 400 });
+  if (wantsAgent) return failDraft(400, { error: "invalid_voice_config", fields: ["profile: reception only"] });
   if (!deps.receptionDraftRow || !deps.mintReceptionDraft) return fail("not_configured", 500);
   const row = await deps.receptionDraftRow(userId);
-  if (!row) return NextResponse.json({ error: "not_testable" }, { status: 409 });
-  // THE reception save's gate, in dry run: its 400 / 403 verbatim.
+  if (!row) return failDraft(409, { error: "not_testable" });
+  // THE reception save's gate, in dry run: its 400 / 403 status and code, its fields as paths only.
   const planned = planReceptionDraft({
     profile,
     storedVoiceConfig: row.voiceConfig,
     storedColumns: row.columns,
     actor: receptionDraftActor(row.role),
   });
-  if (!planned.ok) return NextResponse.json(planned.body, { status: planned.status });
+  if (!planned.ok) return failDraft(planned.status, planned.body);
   if (!deps.configured()) return fail("not_configured", 500);
 
   let verdict: RateLimitResult;

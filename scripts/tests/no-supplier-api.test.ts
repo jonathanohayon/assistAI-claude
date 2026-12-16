@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 
 import { EMAIL_TEST_ERRORS } from "../../lib/email-test/policy";
 import { VERIFICATION_ERRORS } from "../../lib/verification-limits/policy";
-import { LIVE_TEST_ERRORS } from "../../lib/live-test/policy";
+import { draftFieldPaths, draftRefusal, LIVE_TEST_DRAFT_ERRORS, LIVE_TEST_ERRORS } from "../../lib/live-test/policy";
 import { RECAP_EMAIL_CODE_ERRORS } from "../../lib/recap-email-code/policy";
 import { PATTERN } from "../tenant-bundle-match.mjs";
 
@@ -91,7 +91,21 @@ for (const c of VERIFICATION_ERRORS) assert.doesNotMatch(c, SUPPLIER);
   assert.ok(used.length >= 5);
   for (const c of used) assert.ok((LIVE_TEST_ERRORS as readonly string[]).includes(c), `non-neutral code ${c}`);
   for (const c of LIVE_TEST_ERRORS) assert.doesNotMatch(c, SUPPLIER);
-  assert.equal([...src.matchAll(/NextResponse\.json\(/g)].length, 2, "only fail() and the 200 build responses");
+  // #765 (declared edit): + failDraft, the reception draft test's ONE refusal builder: a listed neutral
+  // code + schema PATHS only (policy.ts draftRefusal), never a message or the save's raw body. So: fail(),
+  // failDraft() and the 2 build responses (the live test's 200, the draft test's 200).
+  assert.equal([...src.matchAll(/NextResponse\.json\(/g)].length, 4, "only fail(), failDraft() and the 2 build responses");
+  assert.match(src, /const failDraft = \(status: number, body: unknown\) => NextResponse\.json\(draftRefusal\(body\), \{ status \}\);/);
+  assert.equal([...src.matchAll(/NextResponse\.json\(\{ \.\.\.minted/g)].length + [...src.matchAll(/NextResponse\.json\(Number\.isInteger\(maxSeconds\)/g)].length, 2, "the 2 build responses");
+  for (const c of LIVE_TEST_DRAFT_ERRORS) assert.doesNotMatch(c, SUPPLIER);
+  // A planted supplier word / free text never reaches a draft refusal (presence control: the plant IS supplier-like).
+  const planted = "voice.voiceId: refused by openai gpt-realtime-2.1";
+  assert.match(planted, SUPPLIER, "presence: the planted text names a supplier");
+  const r = draftRefusal({ error: "openai_error", fields: [planted, "openai", "voice.style.speed: bad", 42] });
+  assert.equal(r.error, "invalid_voice_config", "an unlisted code becomes a listed neutral one");
+  assert.deepEqual(r.fields, ["voice.voiceId", "voice.style.speed"], "fields reduced to schema paths");
+  assert.doesNotMatch(JSON.stringify(r), SUPPLIER, "no supplier word in a draft refusal");
+  assert.deepEqual(draftFieldPaths(["profile: reception only"]), ["profile"]);
 }
 
 // The WhatsApp test route answers with neutral codes only: every error string
