@@ -21,6 +21,7 @@ import { LiveTestError, type LiveTestErrorCode } from "../live-test/live-test-er
 import { VoiceTestError, type VoiceTestReason } from "../voice-module/test-messages";
 import type { VoiceModuleDraft, VoiceTestSession, VoiceTestStartOptions } from "../voice-module/types";
 import { createSessionHub, limitMsFromBody } from "./session-hub";
+import { withTestFake } from "./test-fake-gate";
 
 export type ReceptionTestDeps = {
   /** connectTestRoom, loaded at the click. */
@@ -101,7 +102,8 @@ export function createReceptionStartTest(
 ): (draft?: VoiceModuleDraft, options?: VoiceTestStartOptions) => Promise<VoiceTestSession> {
   const now = deps.now ?? (() => Date.now());
   const tolerance = opts.endToleranceMs ?? 2000;
-  return async (draft, options) => {
+  // withTestFake: the real transport, always in this tree (the harness's fake build alone flips its door).
+  return withTestFake("reception", async (draft, options) => {
     const profile = opts.dirty && !opts.agentId && draft ? receptionTestProfile(draft) : undefined;
     let room: TestRoom | null = null;
     let micFailure: "refused" | "no_microphone" | null = null;
@@ -163,5 +165,5 @@ export function createReceptionStartTest(
         if (room && !hub.stopped) void room.setMicrophoneEnabled(!muted).catch(() => {});
       },
     };
-  };
+  });
 }

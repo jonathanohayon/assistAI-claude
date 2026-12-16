@@ -75,6 +75,11 @@
 //    list's red line under an UNREACHABLE connector, per role (lead / voice), fr × 390 / 1280 +
 //    en 390, each ASSERTED (the role's sentence visible, the other role's absent). The state is
 //    set by SQL on the throwaway DB and put back (voiceCardCaptures / connectorUnreachableCaptures).
+// 9. LIVE STATES (the fake-transport pass ONLY: run-browser-suites.mjs --voice-fake, BROWSER_VOICE_FAKE_BASE_URL):
+//    on the fake app the suite runs THIS section alone, reception's voice tile (/<l>/dashboard/my-agent?tile=voice),
+//    fr + he × 1280 + 390: the mic card's asking / « Tamara parle » + remaining time / ended × {stopped, limit,
+//    remote, lost metered} / « Micro bloqué » + the Chrome help, asserted; --captures:
+//    live-<state>-reception-<width>[-he].png (./voice-live-fake.ts). Without a fake app: one « skipped » line.
 // 5. --captures ONLY (never in the default run, no extra navigation there):
 //    the voice labels (reception, admin, outbound), fr / en / he × 390 /
 //    1280 + he 390 close-ups, read-only, for the VP's review: on a main build
@@ -100,6 +105,7 @@ import {
   type Locale,
   type Width,
 } from "./helpers";
+import { headedChromeUa, liveStates, voiceFakeBase, voiceFakeSkipLine } from "./voice-live-fake";
 import { mkdirSync, readFileSync } from "node:fs";
 import { failuresForBrowser } from "../../../lib/voice/voice-slugs";
 import { SAMPLE_AGENT_URL } from "../../../lib/sample-agent";
@@ -436,6 +442,29 @@ function timing(section: string): void {
 
 void runSuite(async () => {
   mark = Date.now();
+  // ── 9. The fake-transport pass: the live states, alone ─────────────────
+  const fake = voiceFakeBase();
+  if (fake) {
+    const userAgent = await headedChromeUa();
+    for (const [l, w] of [["fr", 1280], ["fr", 390], ["he", 1280], ["he", 390]] as const) {
+      await liveStates({
+        site: "reception",
+        l,
+        w,
+        userAgent,
+        card: '[data-tile-panel="voice"] [data-voice-module] [data-vm-test]',
+        signIn: (page) => signIn(page, l, ACCOUNTS["tile-open"][0], undefined, fake),
+        open: async (page) => {
+          await until(`fake app: ${l} ${w} the voice tile`, page.goto(`${fake}/${l}/dashboard/my-agent?tile=voice`, { waitUntil: "load" }));
+          await until(`fake app: ${l} ${w} the mic card`, page.locator('[data-tile-panel="voice"] [data-voice-module] [data-vm-test-button]').waitFor());
+        },
+      });
+      timing(`tile-open · 9. live states ${l} ${w} (fake transport)`);
+    }
+    console.log("skipped: tile-open · sections 0–8: the fake-transport pass runs only its live states (the default run runs them)");
+    return;
+  }
+  console.log(voiceFakeSkipLine("tile-open"));
   // ── 0. MAIN FIRST (section 4's cause, on main's own build) ─────────────
   if (MAIN_BASE && runsDefault()) {
     const t = Date.now();
