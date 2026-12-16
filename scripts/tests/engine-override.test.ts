@@ -374,9 +374,7 @@ console.log("ok: voice follows the engine through the equivalence table");
   // B2: a connector's own voice on its number (on the account's engine), else the account's (today's call, unchanged).
   // M4: a vox microphone test's voice (voiceTest marker only) takes the same slot; without it, the saved voice.
   assert.match(inbound, /const savedConnectorVoice = route\.kind === "connector" \? route\.serving\.voice : null;/);
-  assert.match(inbound, /const connectorVoice = testVoice \? testVoice\.v1 : savedConnectorVoice;\s+const todayVoice = inboundTodayVoice\(voiceRow, connectorVoice\);/);
-  // #765: voiceRow = a reception draft test's row, else tenant.config (today's row).
-  assert.match(inbound, /const voiceRow = receptionDraftRow \?\? tenant\.config;/);
+  assert.match(inbound, /const connectorVoice = testVoice \? testVoice\.v1 : savedConnectorVoice;\s+const todayVoice = inboundTodayVoice\(tenant\.config, connectorVoice\);/);
   // The steps (lib/voice/inbound-call-voice.ts, shared with the voice picker): today's expressions, moved.
   const steps = code("lib/voice/inbound-call-voice.ts");
   // M5: the account's voice through the switch's ONE reader (switch off = servedInboundVoice, behaviour in reception-stored-voice.test.ts).
