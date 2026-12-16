@@ -57,7 +57,6 @@ import { clientAgentSecretMissing } from "@/lib/connectors/serving-checks";
 import { CLIENT_AGENT_OFF } from "@/lib/tools/contract";
 import { inboundTestVoice, type VoiceTestResolution } from "@/lib/live-test/voice-test-call";
 import { parseVoiceTestParam, VOICE_TEST_PARAM } from "@/lib/live-test/voice-test-profile";
-import { receptionDraftSessionRow } from "@/lib/live-test/reception-draft";
 import { agentChoiceDecision } from "@/lib/voice/agent-choice-precedence";
 import {
   getCapabilitiesDirectiveByPlan,
@@ -573,20 +572,11 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   // B2: a connector's own voice when it has one, else the account's (today's).
   // The steps are lib/voice/inbound-call-voice.ts's, the same ones the voice
   // picker composes (inboundCallVoice): the picker lists the engine served here.
-  // The receptionist's DRAFT voice test (« test what you see »,
-  // lib/live-test/reception-draft.ts): a marker with scope "reception", no
-  // connectorId, on the ACCOUNT route → THIS session's voice is built from the
-  // draft merged over the stored voice (the reception save's gate re-run here
-  // in dry run, never trusted from the param), never stored. Anything else
-  // (every real call, a refused draft) → null → `tenant.config`, the stored
-  // row, exactly today's line.
-  const receptionDraftRow = receptionDraftSessionRow(voiceTest, route.kind, tenant.config, tenant.user.role);
-  const voiceRow = receptionDraftRow ?? tenant.config;
   const savedConnectorVoice = route.kind === "connector" ? route.serving.voice : null;
   // The test voice takes the tested connector's voice slot; no test voice =
   // today's line exactly.
   const connectorVoice = testVoice ? testVoice.v1 : savedConnectorVoice;
-  const todayVoice = inboundTodayVoice(voiceRow, connectorVoice);
+  const todayVoice = inboundTodayVoice(tenant.config, connectorVoice);
   // Fail-open: a throw inside the decision → apply false (today's bytes) + one alert.
   const { decision: engineDecision } = await decideEngineSafely(
     () => decideInboundEngine(tenant.user.id, tenant.config, fx.alertAdmins, fx.engineDeps),
@@ -616,7 +606,7 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     ...(route.kind === "connector" && route.serving.voice && route.serving.voice.engine !== "auto" && voiceEngineOf(decidedVoice) === route.serving.voice.engine
       ? { pinnedConnector: { id: route.connectorId, name: () => connectorAlertLabel(route.connectorId) } }
       : {}),
-    remap: inboundFallbackRemap(voiceRow, connectorVoice, decidedVoice),
+    remap: inboundFallbackRemap(tenant.config, connectorVoice, decidedVoice),
   });
   // A connector's stored voice read as v2 (lib/voice/read.ts): its style and
   // language are applied by toEngineSettings, under the prompt's own language
