@@ -224,7 +224,7 @@ export function ReceptionVoiceModule({
         // #765: reception's tile tests the DRAFT voice when the VOICE is dirty (receptionTestProfile in the token
         // body), so the card shows the draft sentence, as vox, never « save first ». A saved outbound agent's test
         // (agentId) runs the SAVED agent: the card's own honest line (« tests saved » + LiveTest.saveFirst) when the
-        // editor is dirty; it replaces the site's former data-reception-save-first line (no site JSX in the module).
+        // editor is dirty; it replaces the site's former « save first » paragraph (no site JSX around the module).
         {...(surface.micTest
           ? { startTest, dirty: agentId ? dirty : voiceDirty, testUsesDraft: !agentId }
           : {})}

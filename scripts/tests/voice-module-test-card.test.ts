@@ -854,9 +854,10 @@ test("reception flip: the card's line on reception, dirty = the vox draft senten
   const { readFileSync } = await import("node:fs");
   const path = await import("node:path");
   const src = readFileSync(path.resolve(__dirname, "../../components/bricks/voice/ReceptionVoiceModule.tsx"), "utf8");
-  assert.match(src, /testUsesDraft=\{true\}/, "the reception voice tile passes testUsesDraft");
-  assert.match(src, /createReceptionStartTest\(\{ asUserId: asUserId \?\? undefined, dirty: voiceDirty \}\)/, "its VOICE dirtiness to the adapter");
-  assert.match(src, /\bdirty=\{voiceDirty\}/, "and to the card");
+  // Rendered in voice-module-reception-mount.test.ts (draft line on reception, saved line for an outbound agent).
+  assert.match(src, /testUsesDraft: !agentId\b/, "the reception voice tile passes testUsesDraft (no agent)");
+  assert.match(src, /createReceptionStartTest\(\{ asUserId: asUserId \?\? undefined, \.\.\.\(agentId \? \{ agentId \} : \{\}\), dirty: voiceDirty \}\)/, "its VOICE dirtiness to the adapter");
+  assert.match(src, /\bdirty: agentId \? dirty : voiceDirty\b/, "and to the card");
 });
 
 test("reception flip, VOICE-only dirty: a non-voice edit → no profile, no draft line; a voice edit → both; reverted → clean", async () => {

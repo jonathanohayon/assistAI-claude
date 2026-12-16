@@ -131,8 +131,8 @@ async function main() {
     assert.match(editor, /activeTile !== "voice" && \(\s+<div id="agent-live-test"/, "the Live Test is not rendered on the voice tile");
     assert.equal((editor.match(/<LiveTestPanelLK\b/g) ?? []).length, 1, "the Live Test stays for every other tile");
     assert.match(wow, /<ReceptionVoiceModule value=\{voiceSettings\} onChange=\{setVoiceSettings\} isAdmin=\{WOW_PREVIEW_IS_ADMIN\} surface=\{WOW_PREVIEW_SURFACE\} \/>/);
-    assert.match(mount, /createReceptionStartTest\(\{ asUserId: asUserId \?\? undefined, \.\.\.\(agentId \? \{ agentId \} : \{\}\) \}\)/, "the card's transport gets the agent id");
-    assert.match(mount, /\{\.\.\.\(surface\.micTest \? \{ startTest \} : \{\}\)\}/, "no transport where the surface has no test");
+    assert.match(mount, /createReceptionStartTest\(\{ asUserId: asUserId \?\? undefined, \.\.\.\(agentId \? \{ agentId \} : \{\}\), dirty: voiceDirty \}\)/, "the card's transport gets the agent id");
+    assert.match(mount, /\{\.\.\.\(surface\.micTest\s*\?\s*\{ startTest, dirty: agentId \? dirty : voiceDirty, testUsesDraft: !agentId \}\s*:\s*\{\}\)\}/, "no transport where the surface has no test");
   });
 
   console.log(`voice-module-adapters-surfaces: ${passed} passed`);

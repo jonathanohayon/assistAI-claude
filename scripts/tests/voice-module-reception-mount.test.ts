@@ -124,6 +124,25 @@ async function main() {
     assert.doesNotMatch(render(), /data-vm-test-honest/);
   });
 
+  await test("outbound agent (agentId): its test runs the SAVED agent → the card's « save first » line when the editor is dirty", async () => {
+    const { outboundAgentSurface } = await import("../../components/voice-module-adapters/outbound-agent");
+    const agent = (over: { dirty?: boolean; voiceDirty?: boolean }) =>
+      renderToStaticMarkup(
+        createElement(
+          Intl,
+          { locale: "fr", messages, timeZone: "UTC" },
+          createElement(ReceptionVoiceModule, { value: BASE, onChange: () => {}, isAdmin: false, developerMode: false, startTest: noTest, surface: outboundAgentSurface("agent-1"), ...over }),
+        ),
+      );
+    const dirty = agent({ dirty: true });
+    assert.match(dirty, /data-vm-test-honest="saved"/);
+    assert.ok(dirty.includes(messages.LiveTest.saveFirst.replace(/'/g, "&#x27;")), "LiveTest.saveFirst, inside the card");
+    assert.doesNotMatch(dirty, /data-vm-test-honest="draft"/, "never the draft line: an agent's test never carries a profile");
+    assert.doesNotMatch(agent({ voiceDirty: true }), /data-vm-test-honest/, "voiceDirty alone does not drive the agent's card");
+    assert.doesNotMatch(agent({}), /data-vm-test-honest/, "clean: no line");
+    assert.doesNotMatch(dirty, /data-reception-save-first/, "no site line outside the module");
+  });
+
   await test("pace / voice / preset: the SAME next voice and voicePatch (the PUT body) as VoiceBrick's apply()", () => {
     const same = (edit: Parameters<typeof receptionModuleEdit>[2], draft: VoiceModuleDraft, patch: Record<string, unknown>, ctx = {}) => {
       const got = receptionModuleEdit(BASE, draft, edit, ctx);
