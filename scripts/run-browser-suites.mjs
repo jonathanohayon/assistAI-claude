@@ -69,6 +69,17 @@
 //                      (suite 95). Stopped by its exact PID, the copy removed
 //                      (only its own path), its logs in the secret scan
 //                      (scripts/lib/app-shell-app.mjs).
+//   --voice-fake --voice-fake-port <port>  (standalone, Chromium only; with --base-url use
+//                      --voice-fake-base-url <url>): THE FAKE-TRANSPORT PASS. A SECOND app built from a
+//                      throwaway copy of this checkout with the mic test's fake door flipped on
+//                      (components/voice-module-adapters/test-fake-gate.ts, scripts/lib/voice-fake-app.mjs):
+//                      its own `next build` (its .next must carry the fake's marker), then `next start` on
+//                      the run's database with prod's switches; the suites read it as
+//                      BROWSER_VOICE_FAKE_BASE_URL. The run then starts ONLY suites 91 and 96, each running
+//                      ONLY its live-states section (asserted always, viewport shots with --captures). The
+//                      run's own build stays the real one. Never part of the default run.
+//                      EVERY standalone run scans its own build: no trace of the fake
+//                      (scripts/check-voice-fake-absent.mjs, canary first); a hit fails the run.
 //   --only <name>      one flow suite (the presence controls always run first)
 //   --pass <list>      the NAMED PASSES (scripts/lib/browser-passes.mjs): a
 //                      comma list of `default`, `save-dock`, `rtl-desktop`, or
@@ -135,6 +146,8 @@ import { discoverBrowserSuites } from "./lib/test-discovery.mjs";
 import { DEFAULT_PASS, PASS_FLAG, PASSES, parsePassList, passFlowSuites, passSuiteEnv } from "./lib/browser-passes.mjs";
 import { NUMBERS_DRY_BANNER, NUMBERS_DRY_FLAG, numbersDrySuiteEnv, numbersDrySuites, withNumbersDry } from "./lib/numbers-dry.mjs";
 import { withProdSwitches } from "./lib/prod-switches.mjs";
+import { VOICE_FAKE_BASE_URL_FLAG, VOICE_FAKE_ENV, VOICE_FAKE_FLAG, VOICE_FAKE_PORT_FLAG, VOICE_FAKE_SUITES, GATE_FILE, makeVoiceFakeCopy, removeVoiceFakeCopy, voiceFakeOptionProblem } from "./lib/voice-fake-app.mjs";
+import { canaryLine as fakeCanaryLine, runCanary as runFakeCanary, verdict as fakeVerdict } from "./check-voice-fake-absent.mjs";
 import { APP_SHELL_ENV, APP_SHELL_FLAG, APP_SHELL_PORT_FLAG, SWITCH_FILE, appShellOptionProblem, appShellPlan, loadShellSwitch, makeAppShellCopy, removeAppShellCopy } from "./lib/app-shell-app.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -163,11 +176,11 @@ function usage(msg) {
   if (msg) console.error(msg);
   console.error(
     "usage: run-browser-suites.mjs [--list] [--only <name>] [--pass default|save-dock|rtl-desktop|all[,…]] [--captures <dir>] [--numbers-dry]\n" +
-      "         (--base-url <url> --database-url <url> [--auth-secret-file <path>] [--main-base-url <url>] [--mic-off-base-url <url>] [--voice-try-base-url <url>] [--plan-checkout-base-url <url>] [--app-shell-base-url <url>]) | (--port <web> --pg-port <pg> [--skip-build] [--app-shell --app-shell-port <port>])",
+      "         (--base-url <url> --database-url <url> [--auth-secret-file <path>] [--main-base-url <url>] [--mic-off-base-url <url>] [--voice-try-base-url <url>] [--plan-checkout-base-url <url>] [--app-shell-base-url <url>] [--voice-fake-base-url <url>]) | (--port <web> --pg-port <pg> [--skip-build] [--app-shell --app-shell-port <port>] [--voice-fake --voice-fake-port <port>])",
   );
   process.exit(1);
 }
-const opts = { list: false, only: "", baseUrl: "", mainBaseUrl: "", micOffBaseUrl: "", voiceTryBaseUrl: "", planCheckoutBaseUrl: "", appShellBaseUrl: "", appShell: false, appShellPort: 0, databaseUrl: "", authSecretFile: "", port: 0, pgPort: 0, skipBuild: false, captures: "", engine: "chromium", passes: [DEFAULT_PASS], numbersDry: false };
+const opts = { list: false, only: "", baseUrl: "", mainBaseUrl: "", micOffBaseUrl: "", voiceTryBaseUrl: "", planCheckoutBaseUrl: "", appShellBaseUrl: "", appShell: false, appShellPort: 0, databaseUrl: "", authSecretFile: "", port: 0, pgPort: 0, skipBuild: false, captures: "", engine: "chromium", passes: [DEFAULT_PASS], numbersDry: false, voiceFake: false, voiceFakePort: 0, voiceFakeBaseUrl: "" };
 {
   const a = process.argv.slice(2);
   for (let i = 0; i < a.length; i++) {
@@ -189,6 +202,9 @@ const opts = { list: false, only: "", baseUrl: "", mainBaseUrl: "", micOffBaseUr
       case "--plan-checkout-base-url": opts.planCheckoutBaseUrl = v(); break;
       case "--app-shell-base-url": opts.appShellBaseUrl = v(); break;
       case APP_SHELL_FLAG: opts.appShell = true; break;
+      case VOICE_FAKE_FLAG: opts.voiceFake = true; break;
+      case VOICE_FAKE_PORT_FLAG: opts.voiceFakePort = Number(v()); break;
+      case VOICE_FAKE_BASE_URL_FLAG: opts.voiceFakeBaseUrl = v(); break;
       case APP_SHELL_PORT_FLAG: opts.appShellPort = Number(v()); break;
       case "--database-url": opts.databaseUrl = v(); break;
       case "--auth-secret-file": opts.authSecretFile = path.resolve(v()); break;
@@ -226,8 +242,11 @@ for (const [n, p] of Object.entries(PASSES)) {
     }
   }
 }
-const passFlows = passFlowSuites(flows, opts.passes);
 const passOnly = !opts.passes.includes(DEFAULT_PASS);
+// The fake-transport pass: only the suites holding a live-states section (each runs only that section).
+const fakePass = opts.voiceFake || !!opts.voiceFakeBaseUrl;
+const passFlows = fakePass ? flows.filter((s) => VOICE_FAKE_SUITES.includes(s.name)) : passFlowSuites(flows, opts.passes);
+if (fakePass) console.log(`fake-transport pass: suites ${VOICE_FAKE_SUITES.join(", ")}, their live-states section only (NOT the default run)`);
 if (passOnly) {
   for (const n of opts.passes) console.log(`pass ${n}: suites ${PASSES[n].suites.join(", ")}, their moved sections only (${PASSES[n].sections.join("; ")}; measured ${PASSES[n].measured})`);
 } else {
@@ -245,6 +264,8 @@ const standalone = !opts.baseUrl;
 {
   const p = appShellOptionProblem({ standalone, appShell: opts.appShell, appShellPort: opts.appShellPort, appShellBaseUrl: opts.appShellBaseUrl, port: opts.port, pgPort: opts.pgPort });
   if (p) usage(p);
+  const f = voiceFakeOptionProblem({ standalone, voiceFake: opts.voiceFake, voiceFakePort: opts.voiceFakePort, voiceFakeBaseUrl: opts.voiceFakeBaseUrl, port: opts.port, pgPort: opts.pgPort, engine: opts.engine, appShell: opts.appShell || !!opts.appShellBaseUrl, numbersDry: opts.numbersDry, passOnly });
+  if (f) usage(f);
 }
 const isLocalHost = (h) => h === "localhost" || h === "127.0.0.1" || h === "[::1]";
 if (standalone) {
@@ -307,6 +328,15 @@ if (standalone) {
     }
     if (!isLocalHost(m.hostname)) usage(`refusing: --plan-checkout-base-url must be local (localhost / 127.0.0.1), got ${m.hostname}`);
   }
+  if (opts.voiceFakeBaseUrl) {
+    let m;
+    try {
+      m = new URL(opts.voiceFakeBaseUrl);
+    } catch {
+      usage(`${VOICE_FAKE_BASE_URL_FLAG} must be a URL`);
+    }
+    if (!isLocalHost(m.hostname)) usage(`refusing: ${VOICE_FAKE_BASE_URL_FLAG} must be local (localhost / 127.0.0.1), got ${m.hostname}`);
+  }
   if (opts.appShellBaseUrl) {
     let m;
     try {
@@ -342,7 +372,7 @@ if (opts.engine === "webkit") {
 
 // ── Cleanup: every exit path ──────────────────────────────────────────────
 const RUN_DIR = path.join(ROOT, ".tmp", `browser-run-${process.pid}`);
-const state = { lock: null, server: null, pgDir: "", browser: null, browserPid: 0, front: null, shellServer: null, shellFront: null, shellCopy: "" };
+const state = { lock: null, server: null, pgDir: "", browser: null, browserPid: 0, front: null, shellServer: null, shellFront: null, shellCopy: "", fakeServer: null, fakeCopy: "" };
 // Standalone WebKit only: the local HTTPS origin (scripts/lib/browser-tls.mjs).
 // tls = the per-run cert (in RUN_DIR/tls); internalPort = next start's port
 // behind the TLS front. Chromium: both stay null / 0 and nothing changes.
@@ -376,6 +406,7 @@ function cleanupSync() {
   if (state.browserPid) stopPidGroup(state.browserPid, "Chromium");
   if (state.server) stopPidGroup(state.server.pid, "next start");
   if (state.shellServer) stopPidGroup(state.shellServer.pid, "next start (app shell)");
+  if (state.fakeServer) stopPidGroup(state.fakeServer.pid, "next start (fake transport)");
   for (const k of ["front", "shellFront"]) {
     if (state[k]) {
       state[k].close();
@@ -564,9 +595,71 @@ async function stopAppShellServer() {
   }
 }
 
+/** Stops the fake-transport server (its exact PID group), waited for, then removes its copy. */
+async function stopVoiceFakeServer() {
+  if (state.fakeServer && pidAlive(state.fakeServer.pid)) {
+    const pid = state.fakeServer.pid;
+    stopPidGroup(pid, "next start (fake transport)");
+    try {
+      await until(`next start (fake transport, PID ${pid}) to exit after SIGTERM`, () => !pidAlive(pid), { timeoutMs: 20_000, intervalMs: 200 });
+    } catch (e) {
+      console.error(`${e.message}; sending SIGKILL to PID ${pid}`);
+      try {
+        process.kill(-pid, "SIGKILL");
+      } catch {}
+    }
+  }
+  state.fakeServer = null;
+  if (state.fakeCopy) {
+    const r = removeVoiceFakeCopy(RUN_DIR, state.fakeCopy);
+    console.log(`fake transport: copy ${r} (${path.relative(ROOT, state.fakeCopy)})`);
+    state.fakeCopy = "";
+  }
+}
+
+/** The build scan (scripts/check-voice-fake-absent.mjs): canary first, then `dir` must be fake-free / carry the fake. */
+function fakeScan(dir, mode, what) {
+  const c = runFakeCanary();
+  console.log(`fake-transport scan (${what}): ${fakeCanaryLine(c)}`);
+  if (!c.seen) throw new Error(`fake-transport scan (${what}): the canary was not seen: the scan is blind`);
+  const v = fakeVerdict(dir, mode);
+  console.log(`fake-transport scan (${what}): ${v.line}`);
+  if (!v.pass) throw new Error(`fake-transport scan (${what}) failed`);
+}
+
+/**
+ * --voice-fake: the fake-transport app, from a throwaway copy with the gate flipped on: its own build (scanned:
+ * the marker MUST be there), then next start there on the same database with prod's switches. Returns its origin.
+ */
+async function startVoiceFakeServer(databaseUrl) {
+  const tc = Date.now();
+  state.fakeCopy = makeVoiceFakeCopy(ROOT, RUN_DIR);
+  console.log(`fake transport: copy in ${path.relative(ROOT, state.fakeCopy)}, ${GATE_FILE} flipped on (${secs(Date.now() - tc)})`);
+  const next = path.join(state.fakeCopy, "node_modules", "next", "dist", "bin", "next");
+  const tb = Date.now();
+  console.log("fake transport: next build (the copy) …");
+  run("node", [next, "build"], { env: cleanEnv(), log: path.join(RUN_DIR, "build-voice-fake.log"), what: "next build (fake-transport copy)", cwd: state.fakeCopy });
+  console.log(`fake transport: build ok (${secs(Date.now() - tb)})`);
+  fakeScan(path.join(state.fakeCopy, ".next"), "present", "the fake copy's build");
+  const origin = `http://localhost:${opts.voiceFakePort}`;
+  const out = openSync(path.join(RUN_DIR, "server-voice-fake.log"), "a");
+  const env = cleanEnv(withProdSwitches(appEnv(origin, databaseUrl)));
+  state.fakeServer = spawn("node", [next, "start", "-p", String(opts.voiceFakePort)], { cwd: state.fakeCopy, detached: true, stdio: ["ignore", out, out], env });
+  const pid = state.fakeServer.pid;
+  console.log(`server (fake transport): next start on ${origin} (PID ${pid})`);
+  let exited = null;
+  state.fakeServer.once("exit", (code) => (exited = code ?? "signal"));
+  await until(`next start (fake transport, PID ${pid}) to answer 200 on ${origin}/fr/login`, async () => {
+    if (exited !== null) throw new Error(`next start (fake transport) exited (${exited}) before answering; see server-voice-fake.log`);
+    return serverAnswers(origin);
+  }, { timeoutMs: 120_000 });
+  return origin;
+}
+
 let failed = 0;
 const verdicts = [];
 let appShellOrigin = "";
+let voiceFakeOrigin = "";
 const blockedByHost = new Map();
 let flowsMs = 0;
 let numbersDryMs = 0;
@@ -590,7 +683,7 @@ try {
     const freeBytes = free.bavail * free.bsize;
     if (freeBytes < MIN_FREE_BYTES) throw new Error(`STOP: ${(freeBytes / 1024 ** 3).toFixed(1)} GiB free on this disk, the standalone run needs 5 GiB; nothing started`);
     console.log(`disk: ${(freeBytes / 1024 ** 3).toFixed(0)} GiB free (≥ 5 GiB)`);
-    for (const p of [opts.port, opts.pgPort, ...(opts.appShell ? [opts.appShellPort] : [])]) if (await portBusy(p)) throw new Error(`port ${p} is busy: pick another from your range`);
+    for (const p of [opts.port, opts.pgPort, ...(opts.appShell ? [opts.appShellPort] : []), ...(opts.voiceFake ? [opts.voiceFakePort] : [])]) if (await portBusy(p)) throw new Error(`port ${p} is busy: pick another from your range`);
     state.pgDir = path.join(RUN_DIR, "pg");
     const pglog = path.join(RUN_DIR, "pg.log");
     run("initdb", ["-D", state.pgDir, "-A", "trust", "-U", "postgres"], { env: cleanEnv(), log: pglog, what: "initdb" });
@@ -616,6 +709,8 @@ try {
       run("node", [next, "build"], { env: cleanEnv(), log: path.join(RUN_DIR, "build.log"), what: "next build" });
       console.log(`build: ok (${secs(Date.now() - tb)})`);
     }
+    // The run's own build is the REAL one: no trace of the test-only fake transport (every standalone run).
+    fakeScan(path.join(ROOT, ".next"), "absent", "the run's own build");
     // Chromium: http://localhost:<port>, as before. WebKit: https (scripts/lib/browser-origin.mjs).
     base = appOrigin(opts.engine, opts.port);
     if (usesLocalHttps(opts.engine)) {
@@ -626,6 +721,7 @@ try {
     // Prod's switches (scripts/lib/prod-switches.mjs, the ONE block).
     await startServer(base, { env: cleanEnv(withProdSwitches(appEnv(base, databaseUrl))) });
     if (opts.appShell) appShellOrigin = await startAppShellServer(databaseUrl);
+    if (opts.voiceFake) voiceFakeOrigin = await startVoiceFakeServer(databaseUrl);
   } else {
     await until(`the started app to answer 200 on ${base}/fr/login`, () => serverAnswers(base), { timeoutMs: 30_000 });
     console.log(`server: already started at ${base} (no build, no extra Postgres)`);
@@ -686,6 +782,8 @@ try {
           ...(opts.planCheckoutBaseUrl ? { BROWSER_PLAN_CHECKOUT_BASE_URL: opts.planCheckoutBaseUrl.replace(/\/$/, "") } : {}),
           ...(opts.appShellBaseUrl ? { [APP_SHELL_ENV]: opts.appShellBaseUrl.replace(/\/$/, "") } : {}),
           ...(appShellOrigin ? { [APP_SHELL_ENV]: appShellOrigin } : {}),
+          ...(opts.voiceFakeBaseUrl ? { [VOICE_FAKE_ENV]: opts.voiceFakeBaseUrl.replace(/\/$/, "") } : {}),
+          ...(voiceFakeOrigin ? { [VOICE_FAKE_ENV]: voiceFakeOrigin } : {}),
           BROWSER_WS_ENDPOINT: server.wsEndpoint(),
           BROWSER_ACCOUNTS_FILE: accountsFile,
           // The throwaway database (local, checked above): the scan limiter
@@ -743,6 +841,10 @@ try {
   if (state.server && existsSync(log)) {
     console.error(`last lines of the server log:\n${readFileSync(log, "utf8").split("\n").slice(-30).join("\n")}`);
   }
+  const fakeLog = path.join(RUN_DIR, "server-voice-fake.log");
+  if (state.fakeServer && existsSync(fakeLog)) {
+    console.error(`last lines of the fake-transport server log:\n${readFileSync(fakeLog, "utf8").split("\n").slice(-30).join("\n")}`);
+  }
   const shellLog = path.join(RUN_DIR, "server-app-shell.log");
   if (state.shellServer && existsSync(shellLog)) {
     console.error(`last lines of the app-shell server log:\n${readFileSync(shellLog, "utf8").split("\n").slice(-30).join("\n")}`);
@@ -758,6 +860,7 @@ if (state.browserPid) {
 }
 await stopServer();
 await stopAppShellServer();
+await stopVoiceFakeServer();
 if (state.front) {
   state.front.close();
   state.front = null;
@@ -769,7 +872,7 @@ stopPostgres();
 // the exit handler removes them).
 if (authSecret) {
   const where = [["the run's output", runOutput.join("")]];
-  for (const f of ["server.log", "build.log", "migrate.log", "seed.log", "pg.log", "server-app-shell.log", "build-app-shell.log"]) {
+  for (const f of ["server.log", "build.log", "migrate.log", "seed.log", "pg.log", "server-app-shell.log", "build-app-shell.log", "server-voice-fake.log", "build-voice-fake.log"]) {
     const file = path.join(RUN_DIR, f);
     if (existsSync(file)) where.push([path.relative(ROOT, file), readFileSync(file, "utf8")]);
   }
@@ -788,6 +891,7 @@ if (authSecret) {
 console.log("\nBrowser suites:");
 for (const v of verdicts) console.log(`  ${v}`);
 for (const f of FLOWS.filter((x) => x.deferred)) console.log(`  DEFERRED ${f.name}: ${f.deferred}`);
+if (fakePass) console.log(`  (fake-transport pass: suites ${VOICE_FAKE_SUITES.join(", ")}, their live-states section only, NOT the default run)`);
 if (opts.only) console.log(`  (--only ${opts.only}: the other flows were not selected; this is not a full browser run)`);
 if (passOnly) console.log(`  (${PASS_FLAG} ${opts.passes.join(",")}: the named pass(es) only, NOT the default run; the 300 s ceiling is the default run's « flows » line)`);
 else if (opts.passes.length > 1) console.log(`  (${PASS_FLAG} ${opts.passes.join(",")}: the default run PLUS named pass(es): this « flows » line is not the default run's, the 300 s ceiling is measured without ${PASS_FLAG})`);

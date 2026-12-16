@@ -76,6 +76,12 @@ export const ADMIN_ONLY_MARKERS = [
   "ouvert aux clients",
   "Dernier changement",
 ];
+// TEST-ONLY code that no real build may carry: the mic test's fake transport
+// (components/voice-module-adapters/test-fake-transport.ts FAKE_MARKER; behind
+// test-fake-gate.ts's false constant, so absent from every real build). Any
+// page, payload or loaded chunk carrying it is RED here; the whole build
+// (on-demand chunks included) is scanned by scripts/check-voice-fake-absent.mjs.
+export const TEST_ONLY_MARKERS = ["VM_FAKE_TEST_TRANSPORT"];
 // The engines' REAL voice names (OpenAI / Gemini / Grok), read from the
 // catalogue's one list (lib/voice/supplier-voices.json), not typed: a page that
 // ships "marin" ships the supplier. Many are ordinary words (echo, sage, verse,
@@ -145,7 +151,7 @@ export const MODEL_IDS = ["gpt-[0-9a-z]"];
 // markers match anywhere.
 const escapeRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export const PATTERN = new RegExp(
-  `${[...INSTRUCTION_MARKERS, ...ADMIN_ONLY_MARKERS].map(escapeRe).join("|")}|${supplierAlternatives.join("|")}|\\b(?:${MODEL_IDS.join("|")})|\\b(?:${TOOL_NAMES.join("|")})\\b`,
+  `${[...INSTRUCTION_MARKERS, ...ADMIN_ONLY_MARKERS, ...TEST_ONLY_MARKERS].map(escapeRe).join("|")}|${supplierAlternatives.join("|")}|\\b(?:${MODEL_IDS.join("|")})|\\b(?:${TOOL_NAMES.join("|")})\\b`,
   "gi",
 );
 
