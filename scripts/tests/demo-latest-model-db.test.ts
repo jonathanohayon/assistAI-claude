@@ -224,8 +224,12 @@ async function main() {
   const toLatest = (latest: string) => (key: string) =>
     (isDemoKey(key) && (isDefaultKey(key) || isRetiringKey(key))) || isEnvDefaultKey(key) ? latest : null;
   const defaultKeys = Object.keys(base).filter((k) => (isDemoKey(k) && (isDefaultKey(k) || isRetiringKey(k))) || isEnvDefaultKey(k)).length;
-  // Presence: the retiring cases are really in the moved set (fr + he).
-  assert.equal(Object.keys(base).filter((k) => isDemoKey(k) && isRetiringKey(k)).length, 2, "the retiring demo cases are compared as moved");
+  // Presence: the retiring cases are really in the moved set (fr + he + the signed-in home demo, same path).
+  assert.deepEqual(
+    Object.keys(base).filter((k) => isDemoKey(k) && isRetiringKey(k)).sort(),
+    ["explicit-gpt-realtime:fr", "explicit-gpt-realtime:he", "explicit-gpt-realtime:signed-in"],
+    "the retiring demo cases are compared as moved",
+  );
   // Sanity: main's demo ran the legacy column default / the env default on these.
   assert.equal((base["column-default:fr"]!.sent as { session: { model: string } }).session.model, "gpt-realtime-2");
 
