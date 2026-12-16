@@ -24,7 +24,7 @@ import Module from "node:module";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { fire, installDom, FakeAudio, type FakeElement, type FakeNode } from "./lib/voice-states-dom";
+import { DOM_ERRORS, fire, installDom, FakeAudio, type FakeElement, type FakeNode } from "./lib/voice-states-dom";
 
 const ROOT = new URL("../../", import.meta.url).pathname;
 // next/link → a plain <a> (no app router mounted client-side).
@@ -317,8 +317,11 @@ async function main() {
       states: "pace « Personnalisé » then the slider touched on the same notch: the exact speed is cleared (word back to the notch, Rapide)",
       props: { ...ADMIN, value: voice({ pace: "normal" }, { speed: 1.12 }) },
       net: { costs: "priced", keys: ALL_KEYS },
+      // A touch on the thumb that does NOT move it, as a browser fires it: pointerdown → pointerup → click (no
+      // input / change: the value did not change).
       actions: async (c) => {
-        await send(c, byName(c, "slider", "Rythme de parole"), "pointerup");
+        const el = byName(c, "slider", "Rythme de parole");
+        for (const t of ["pointerdown", "pointerup", "click"]) await send(c, el, t);
       },
       sensor: (t) => t.emitted.length === 1,
     },
@@ -670,6 +673,8 @@ async function main() {
       settle,
     };
     if (f.actions) await f.actions(ctx);
+    // No handler / effect may have thrown (React reports those through reportError, a browser logs them).
+    assert.deepEqual(DOM_ERRORS.splice(0).map(String), [], `${f.name} (${side}): no error thrown in a handler or effect`);
     let region = container;
     const extra: FakeElement[] = [];
     if (side === "module") {
@@ -734,17 +739,9 @@ async function main() {
   }
 
   // ── The verdict ───────────────────────────────────────────────────────────────────────────────────────────────
-  // EXPECTED RED, being fixed on fe/voice-module-style: the pace « Personnalisé » state (kept asserted here).
-  // The other differences found on 16/12 are REAL (small) losses, left RED on purpose (no product fix here):
-  //   - engine-xai-hebrew: the Hebrew / Grok warning loses role="note" and its warning emphasis (VoiceAdminFields
-  //     draws it bold amber; the module's described note is a muted line);
-  //   - samples-missing-key: the missing-key line loses role="note" (+ its amber emphasis; the <code> around the
-  //     variable is the documented accepted loss of reception-admin-fields.ts, not counted: same words);
-  //   - samples-run-stuck: the failed-voice lines lose role="status" (no longer announced) and their red colour.
-  const EXPECTED = (m: string) => /^pace-custom-/.test(m);
   if (all.length) {
     console.log(`\nDIFFERENCES (${all.length}): today vs module`);
-    for (const m of all) console.log(`  ${EXPECTED(m) ? "[expected red, being fixed on fe/voice-module-style] " : ""}${m}`);
+    for (const m of all) console.log(`  ${m}`);
   }
   assert.deepEqual(all, [], "every state today's VoiceBrick draws is drawn the same on the module mount");
   console.log("\nvoice-module-reception-states: all passed");
