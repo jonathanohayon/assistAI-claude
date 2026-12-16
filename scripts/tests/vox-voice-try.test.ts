@@ -388,7 +388,7 @@ async function main() {
     assert.notEqual(end(strictMutant(live, T0 + edge, VOICE_TRY_END_TOLERANCE_S * 1000)).phase, at(edge), "…so the edge check catches it");
     // mutant: a wider window (10 s) → a drop at −6 s ends instead of « lost »
     assert.notEqual(at(edge - 1_000, 10_000), at(edge - 1_000), "mutant (wider window) caught");
-    // MicTest (no tolerance) is unchanged: the same event as before
+    // No tolerance (the hook's default; the deleted MicTest view used it) is unchanged: the same event as before
     assert.deepEqual(toleratedDisconnect(live, T0 + 5_000), { type: "disconnected", now: T0 + 5_000 });
     assert.deepEqual(toleratedDisconnect(live, T0 + edge), { type: "disconnected", now: T0 + edge });
   });
