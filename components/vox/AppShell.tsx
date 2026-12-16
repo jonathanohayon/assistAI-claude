@@ -41,6 +41,7 @@ import type { VoxLocale } from "./locales";
 import { VoxRailRefreshContext, voxRailRefresher, type VoxShellRail } from "./rail-refresh";
 import { VOX_PATHS } from "./routes";
 import { VOX_MAIN_ID } from "./shell-ids";
+import { VoxChromeFallbackContext, VoxShellStatusContext, type VoxShellStatus } from "./shell-status";
 
 /** The rail's agent state looks: the Pill's four server states + « À vérifier » for any other. */
 export const VOX_RAIL_STATES = ["online", "off", "unreachable", "setup_incomplete", "check"] as const;
@@ -128,6 +129,14 @@ export function voxShellCurrentOf(segments: readonly string[]): { section: Accou
   const newAgent = section === "agents" && second === wizard;
   const agentId = section === "agents" && second && !newAgent ? decodeURIComponent(second) : null;
   return { section, agentId, newAgent };
+}
+
+/**
+ * The rail's place: the URL's (voxShellCurrentOf), except on a 404 shown inside the shell
+ * (shell-status.ts): nothing is current there, the address names nothing that exists.
+ */
+export function voxShellPlaceOf(segments: readonly string[], status: VoxShellStatus): { section: AccountSection | null; agentId: string | null; newAgent: boolean } {
+  return status === "not-found" ? { section: null, agentId: null, newAgent: false } : voxShellCurrentOf(segments);
 }
 
 // ── Icons (20 px, currentColor, decorative: the label names the control) ────
@@ -358,7 +367,8 @@ export function VoxAppShellView({
         {open ? <VoxRailBody p={p} section={section} agentId={agentId} newAgent={newAgent} icons={false} onNavigate={close} /> : null}
       </dialog>
       <main id={VOX_MAIN_ID} className="vx-app__main">
-        {children}
+        {/* The shell is here: a status page below draws no chrome of its own (shell-status.ts). */}
+        <VoxChromeFallbackContext.Provider value={null}>{children}</VoxChromeFallbackContext.Provider>
       </main>
     </div>
   );
@@ -371,7 +381,9 @@ export function voxRailShown(props: Pick<VoxAppShellProps, "agents" | "account">
 
 /** The shell in the app: the place is the /compte layout's selected segments; the rail state is remembered. */
 export function VoxAppShell({ railAction, ...props }: VoxAppShellProps) {
-  const { section, agentId, newAgent } = voxShellCurrentOf(useSelectedLayoutSegments());
+  // A /compte 404 (compte/not-found.tsx) sets the status while shown: no destination current.
+  const [status, setStatus] = useState<VoxShellStatus>(null);
+  const { section, agentId, newAgent } = voxShellPlaceOf(useSelectedLayoutSegments(), status);
   // Expanded on the server render, then the remembered state (browser only).
   const [icons, setIcons] = useState(false);
   useEffect(() => {
@@ -399,7 +411,9 @@ export function VoxAppShell({ railAction, ...props }: VoxAppShellProps) {
   const shown = voxRailShown(props, fresh);
   return (
     <VoxRailRefreshContext.Provider value={refresh}>
-      <VoxAppShellView {...props} agents={shown.agents} account={{ ...props.account, plan: shown.plan }} section={section} agentId={agentId} newAgent={newAgent} icons={icons} onToggle={toggle} />
+      <VoxShellStatusContext.Provider value={setStatus}>
+        <VoxAppShellView {...props} agents={shown.agents} account={{ ...props.account, plan: shown.plan }} section={section} agentId={agentId} newAgent={newAgent} icons={icons} onToggle={toggle} />
+      </VoxShellStatusContext.Provider>
     </VoxRailRefreshContext.Provider>
   );
 }

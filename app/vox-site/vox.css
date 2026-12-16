@@ -5361,6 +5361,9 @@
   .vx-app {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    /* narrow: the top bar sized to its content, the main takes the rest (a short page, e.g. the
+       /compte 404, never stretches the bar); the closed drawer and the rail take no row */
+    grid-template-rows: auto 1fr;
     min-height: 100vh;
   }
   .vx-app__icon {
@@ -5661,6 +5664,8 @@
   @media (min-width: 56.25rem) {
     .vx-app {
       grid-template-columns: 17rem minmax(0, 1fr);
+      /* wide: the rail and the main share ONE full-height row, as before */
+      grid-template-rows: none;
     }
     .vx-app[data-rail="icons"] {
       grid-template-columns: 5rem minmax(0, 1fr);

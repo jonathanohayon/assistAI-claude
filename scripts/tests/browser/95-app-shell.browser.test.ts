@@ -60,6 +60,14 @@
 //       on the CI runner), the headroom is that margin. Presence, on « Menu »:
 //       its box planted 10 px wider than its content is RED, planted
 //       SHELL_FIT_HEADROOM + 6 px wider is GREEN (the sensor both ways).
+//   THE /compte 404 IN THE SHELL (#761), 390 then 1280: /fr/compte/agents/<random uuid> and
+//       /fr/compte/nope (compte/[...rest]) → response.status() 404, the shell (1280: the rail's
+//       nav; 390: « Menu » and the drawer), exactly ONE h1 (the 404's), ZERO aria-current in the
+//       shell's nav after the 404's layout effect (and in the opened drawer), the link « Retour à
+//       Mes agents » in the main; at 390 the top bar's height = « Mes agents »' ± 2 px (a short
+//       page never stretches it; presence: `.vx-app{grid-template-rows:1fr 1fr}` planted → RED); the link → /fr/compte/agents, where aria-current is back on
+//       « Mes agents » (presence: the zero-count sensor is live). Signed out (a fresh context):
+//       /fr/compte/nope → the sign-in page by a redirect, as /fr/compte/agents, never a 404.
 //   1280, browser-35 (the rail's re-read, #725 follow-up): the wizard's REAL
 //       create → the new row in the rail with no reload (a window marker
 //       survives); its row's link → the agent page; presence: a rename with
@@ -81,6 +89,10 @@
 //       current and scrolled into view inside the list. Presence: the
 //       sub-list's cap planted away (no max height, visible overflow) is RED.
 //       Captured fr + en.
+//   captures fr × 390 + 1280: the shell 404 (the real routes); the shell ERROR page and the root
+//       error page a failing /compte layout gets (public header + footer): no route reaches them
+//       without a hook in product code, so their server render (./status-page-html.ts) is swapped
+//       into a live page's <main> (/compte/appels: the shell; /tarifs: the public chrome).
 //   captures fr + en × 390 + 1280: Mes agents, the agent page, Appels,
 //       Facturation, Paramètres, the new-agent wizard (browser-35, no agent),
 //       the drawer open (390), the collapsed rail (1280), 932 × 430 scrolled
@@ -89,6 +101,7 @@
 // skip link's Tab is helpers TAB_KEY (Option-Tab), the drawer runs plain Tab
 // AND Option-Tab.
 // `timing: app-shell · <section> <s>` per section.
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -96,6 +109,7 @@ import type { BrowserContext, Locator, Page } from "playwright-core";
 
 import { VOX_PATHS } from "../../../components/vox/routes";
 import { VOX_APP_SHELL_SERVED } from "../../../lib/vox-app-shell-switch";
+import { statusPageHtml } from "./status-page-html";
 import { ACCOUNTS, ENGINE, SHIFT_TAB_KEY, TAB_KEY, accountEmail, assert, captureForReview, networkQuiet, newSession, ok, psql, runSuite, signInVox, until, waitUntil, type Locale } from "./helpers";
 
 /** The room a label keeps in its box for wider (Linux) fonts. */
@@ -127,6 +141,52 @@ function copy(l: Locale): ShellCopy {
     Vox: { account: { nav: ShellCopy["nav"]; shell: ShellCopy["shell"] }; kit: { pill: ShellCopy["pill"] }; shell: { skip: string } };
   }).Vox;
   return { nav: m.account.nav, shell: m.account.shell, pill: m.kit.pill, skip: m.shell.skip };
+}
+
+type StatusCopy = { notFoundH1: string; back: string; agentsH1: string };
+/** The /compte 404's words of a locale, read from the vox messages (Vox.status.account). */
+function statusCopy(l: Locale): StatusCopy {
+  const m = (JSON.parse(readFileSync(path.join(__dirname, "..", "..", "..", "messages", "vox", `${l}.json`), "utf8")) as {
+    Vox: { status: { account: { notFound: { h1: string }; agents: string } }; account: { agents: { h1: string } } };
+  }).Vox;
+  return { notFoundH1: m.status.account.notFound.h1, back: m.status.account.agents, agentsH1: m.account.agents.h1 };
+}
+/** Every aria-current inside the shell's navs (the rail's, and the drawer's while open). */
+const SHELL_CURRENT = "[data-app-shell] nav [aria-current]";
+
+/**
+ * The shell 404 at `url`: status 404 (response.status()), the shell there (1280: the rail's nav
+ * visible; 390: the top bar's « Menu », and the drawer opened holds no current either), exactly ONE
+ * h1 (the 404's), the link back to « Mes agents » in the main, and ZERO aria-current in the shell's
+ * nav once the 404's layout effect has run (a destination the URL alone would mark: /compte/appels
+ * reads « Appels »). Returns its time in ms.
+ */
+const barHeight = (page: Page) => page.locator(".vx-app__bar").evaluate((b) => b.getBoundingClientRect().height);
+/** The 404's short content never stretches the 390 top bar: its height = « Mes agents »' (± 2 px). */
+const BAR_SLACK_PX = 2;
+async function proveShell404(page: Page, S: StatusCopy, href: string, agentsHref: string, what: string, w: 390 | 1280, barRef?: number): Promise<number> {
+  const t0 = Date.now();
+  const res = await until(`${what}: the page`, page.goto(href, { waitUntil: "load" }));
+  assert.equal(res?.status(), 404, `${what}: the response is a 404 (got ${res?.status()})`);
+  await until(`${what}: the 404's h1 in the shell's main`, page.locator("[data-app-shell] main#vx-main h1").waitFor());
+  const h1s = (await page.locator("h1").allTextContents()).map((x) => x.trim());
+  assert.deepEqual(h1s, [S.notFoundH1], `${what}: exactly one h1, the 404's`);
+  await waitUntil(`${what}: no aria-current in the shell's nav (after the 404's effect)`, async () => (await page.locator(SHELL_CURRENT).count()) === 0);
+  if (w === 1280) assert.ok(await page.locator(".vx-app__rail nav.vx-app__nav").isVisible(), `${what}: the rail's nav is visible`);
+  else {
+    const menu = page.locator(".vx-app__bar .vx-app__menu");
+    assert.ok(await menu.isVisible(), `${what}: the top bar's « Menu » is visible`);
+    const bar = await barHeight(page);
+    assert.ok(barRef !== undefined && Math.abs(bar - barRef) <= BAR_SLACK_PX, `${what}: the top bar is ${bar.toFixed(1)} px tall, « Mes agents »' is ${barRef?.toFixed(1)} px (± ${BAR_SLACK_PX}): a short page stretched it`);
+    await menu.click();
+    await waitUntil(`${what}: the drawer open`, () => page.locator("dialog.vx-app__drawer").evaluate((d) => (d as HTMLDialogElement).open));
+    assert.equal(await page.locator("dialog.vx-app__drawer nav [aria-current]").count(), 0, `${what}: nothing current in the drawer either`);
+    await page.keyboard.press("Escape");
+    await waitUntil(`${what}: the drawer closed`, () => page.locator("dialog.vx-app__drawer").evaluate((d) => !(d as HTMLDialogElement).open));
+  }
+  const back = page.locator(`main#vx-main a[href="${agentsHref}"]`);
+  assert.deepEqual((await back.allTextContents()).map((x) => x.trim()), [S.back], `${what}: one link « ${S.back} » to ${agentsHref} in the main`);
+  return Date.now() - t0;
 }
 
 async function plantRule(page: Page, id: string, rule: string): Promise<void> {
@@ -966,6 +1026,77 @@ void runSuite(async () => {
     assert.deepEqual(tightLabels, [], `labels without ${SHELL_FIT_HEADROOM} px to spare at 390 (Linux fonts render wider):\n${tightLabels.join("\n")}`);
   }
   timing("390 drawer + pages", t);
+
+  // ── The /compte 404 inside the shell (390, then 1280) + unknown /compte paths ──
+  t = Date.now();
+  {
+    const S = statusCopy("fr");
+    const agentsHref = `/fr${VOX_PATHS.agents}`;
+    for (const w of [390, 1280] as const) {
+      await page.setViewportSize({ width: w, height: w === 390 ? 844 : 800 });
+      // 390: the top bar's normal height, on « Mes agents » (the 404 must match it).
+      let barRef: number | undefined;
+      if (w === 390) {
+        await loadShellPage(page, url("fr", VOX_PATHS.agents), "« Mes agents » 390 (the bar's height)");
+        barRef = await barHeight(page);
+      }
+      for (const p of [`${VOX_PATHS.agents}/${randomUUID()}`, "/compte/nope"]) {
+        const ms = await proveShell404(page, S, url("fr", p), agentsHref, `${w} /fr${p}`, w, barRef);
+        if (w === 390 && p === "/compte/nope") {
+          // Presence: the rows planted equal (the bug: the bar's row stretched) → the bar outgrows its normal height → RED.
+          await plantRule(page, "planted-equal-rows", ".vx-app{grid-template-rows:1fr 1fr !important}");
+          const planted = await barHeight(page);
+          await unplant(page, "planted-equal-rows");
+          assert.ok(planted > barRef! + BAR_SLACK_PX, `presence: with equal rows planted the 404's bar must read as stretched (${planted.toFixed(1)} vs ${barRef!.toFixed(1)} px)`);
+          ok(`390: the 404's top bar keeps « Mes agents »' height (${barRef!.toFixed(1)} px ± ${BAR_SLACK_PX}); presence: equal rows planted → ${planted.toFixed(1)} px → RED`);
+        }
+        ok(`${w} /fr${p}: 404, in the shell (${w === 1280 ? "the rail" : "« Menu » + the drawer"}), one h1 « ${S.notFoundH1} », zero aria-current, the link « ${S.back} » (${ms} ms)`);
+        if (CAPTURES) await captureForReview(page, `vp${w}-fr-shell-404${p === "/compte/nope" ? "-unknown-path" : ""}`, { fullPage: w === 390 });
+      }
+      // The link back, and the presence of the current sensor: on « Mes agents » (a client navigation
+      // from the 404: the status clears on unmount), exactly one aria-current, on « Mes agents ».
+      await page.locator(`main#vx-main a[href="${agentsHref}"]`).click();
+      await until(`${w}: « Mes agents » after the link`, page.waitForURL((u) => u.pathname === agentsHref));
+      await waitUntil(`${w}: « Mes agents »' h1`, async () => (await page.locator("main#vx-main h1").allTextContents()).map((x) => x.trim()).join("|") === S.agentsH1);
+      await waitUntil(`${w}: aria-current back on « Mes agents »`, async () => (await page.locator(SHELL_CURRENT).count()) === 1);
+      const cur = (await page.locator(SHELL_CURRENT).first().innerText()).trim();
+      assert.equal(cur, C.nav.agents, `${w}: presence: the current item is « Mes agents »`);
+      ok(`${w}: « ${S.back} » → ${agentsHref} (h1 « ${S.agentsH1} »); presence: aria-current on « ${cur} » there (the zero-count sensor is live)`);
+    }
+    // Signed out: an unknown /compte path gets the pages' sign-in gate, never a 404.
+    const out = await newSession("fr", 1280);
+    try {
+      for (const p of ["/compte/nope", VOX_PATHS.agents]) {
+        const res = await until(`signed out /fr${p}`, out.page.goto(url("fr", p), { waitUntil: "load" }));
+        const final = new URL(out.page.url()).pathname;
+        assert.equal(final, `/fr${VOX_PATHS.login}`, `signed out /fr${p}: the sign-in page (got ${final}, status ${res?.status()})`);
+        assert.ok(res?.request().redirectedFrom(), `signed out /fr${p}: reached by a redirect`);
+        assert.notEqual(res?.status(), 404, `signed out /fr${p}: never a 404`);
+      }
+      ok(`signed out: /fr/compte/nope → /fr${VOX_PATHS.login} (a redirect, as /fr/compte/agents), never a 404`);
+    } finally {
+      await out.context.close();
+    }
+
+    // --captures: the error pages no route reaches without a test hook in product code (no route
+    // throws under the mock data; the /compte layout's reads are fail-open). Their server render
+    // (status-page-html.ts) swapped into a LIVE page's <main>: the shell draws the /compte error,
+    // the public header + footer draw the root error (= a failing /compte layout, VoxStatusFrame).
+    if (CAPTURES) {
+      for (const w of [390, 1280] as const) {
+        await page.setViewportSize({ width: w, height: w === 390 ? 844 : 800 });
+        await loadShellPage(page, url("fr", VOX_PATHS.calls), `capture shell error ${w}`);
+        await page.evaluate((html) => (document.querySelector("main#vx-main")!.innerHTML = html), statusPageHtml("fr", "account-error"));
+        await captureForReview(page, `vp${w}-fr-shell-error-static-render`, { fullPage: w === 390 });
+        await until(`capture layout-throws ${w}`, page.goto(url("fr", VOX_PATHS.pricing), { waitUntil: "load" }));
+        await until(`capture layout-throws ${w}: the public main`, page.locator("header.vx-top ~ main#vx-main").waitFor());
+        await page.evaluate((html) => (document.querySelector("main#vx-main")!.innerHTML = html), statusPageHtml("fr", "root-error"));
+        await captureForReview(page, `vp${w}-fr-compte-layout-error-static-render`, { fullPage: w === 390 });
+      }
+      ok("captures: the shell 404 (real route) fr × 390 + 1280; the shell error and the layout-throws error from their server render in a live page (no route reaches them without a hook)");
+    }
+  }
+  timing("/compte 404 in the shell + unknown paths", t);
   await context.close();
 
   // ── The rail re-reads after agent writes + the fr / en switch (1280, browser-35) ──
