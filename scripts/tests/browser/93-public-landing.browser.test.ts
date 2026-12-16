@@ -2405,7 +2405,9 @@ void runSuite(async () => {
   // ── issue #670, ONLY with --captures: the « Moteur vocal » selects, FR × 390 + 1280. Read-only: page
   // loads and a disclosure click, no write.
   //   vox-engine-select-tenant  the CONTROL: browser-29 (ACCOUNTS.vox[1], a customer) on its own vox
-  //           agent page: the vox EngineSelect, price-free (no price, no line).
+  //           agent page: the voice module's engine row (data-voice-row="engine", its select[data-voice-engine]),
+  //           price-free (no price, no line); « Comme le compte » first, then the owner's options; no supplier word
+  //           in « Voix et style » outside that select and the engine status lines (the bundle guard's two places).
   //   reception-engine-select-admin  the RECEPTION select (prices on admin places only): the seeded
   //           admin (browser-23, ACCOUNTS.admin) on
   //           /admin/users/<browser-29's id>/my-agent?tile=voice, « Réglages développeur » → the
@@ -2432,10 +2434,29 @@ void runSuite(async () => {
         });
         if (!href) throw new Error("no agent listed");
         await load(t.page, `${VOX}${href}`, `vox agent page fr ${w} (#670 ${name})`);
-        const root = t.page.locator("[data-vx-engine-select]").first();
+        const root = t.page.locator('[data-voice-style] [data-voice-row="engine"]').first();
         await root.waitFor({ timeout: 15_000 });
-        await shot(root, root.locator("select[data-engine-select]"), name);
+        const select = root.locator("select[data-voice-engine]");
+        const auto = (JSON.parse(readFileSync(path.join(__dirname, "..", "..", "..", "messages", "vox", "fr.json"), "utf8")) as { Vox: { account: { engineSelect: { auto: string } } } }).Vox.account.engineSelect.auto;
+        const facts = await t.page.evaluate(() => {
+          const block = document.querySelector<HTMLElement>("[data-voice-style]")!;
+          const sel = block.querySelector<HTMLSelectElement>('[data-voice-row="engine"] select[data-voice-engine]')!;
+          const options = [...sel.options].map((o) => ({ value: o.value, text: o.text.trim() }));
+          // The block's text with the select and the engine status lines cut out (the only places a supplier name renders).
+          const copy = block.cloneNode(true) as HTMLElement;
+          copy.querySelectorAll("select[data-voice-engine], [data-voice-engine-status]").forEach((n) => n.remove());
+          return { options, outside: (copy.textContent ?? "").replace(/\s+/g, " "), row: (sel.closest('[data-voice-row="engine"]')?.textContent ?? "").replace(/\s+/g, " ") };
+        });
+        assert.ok(facts.options.length >= 2, `${name}: the owner's options (${JSON.stringify(facts.options)})`);
+        assert.deepEqual(facts.options[0], { value: "auto", text: auto }, `${name}: « ${auto} » first (the default)`);
+        assert.ok(facts.outside.length > 0, `${name}: sensor: the block's text was read`);
+        assert.doesNotMatch(facts.outside, /\b(?:OpenAI|Gemini|Grok|xAI)\b/i, `${name}: a supplier word outside the select`);
+        assert.doesNotMatch(facts.row + " " + facts.options.map((o) => o.text).join(" | "), /\$|US\s*\/\s*min|\/ ?min\b/, `${name}: price-free (no price on the row or its options)`);
+        console.log(`#670 ${name}: ${facts.options.map((o) => o.text).join(" | ")}`);
+        await shot(root, select, name);
       } catch (e) {
+        // A broken FACT is red, never a « capture missing » line.
+        if (e instanceof Error && e.name === "AssertionError") throw e;
         console.log(`capture missing: ${name}: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
       } finally {
         await t.context.close();
