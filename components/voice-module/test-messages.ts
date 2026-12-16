@@ -22,6 +22,10 @@ export const VOICE_TEST_REASONS = [
   "no_microphone",
   "connector_off",
   "connection_lost",
+  // PR 765: a reception draft test refused by the route.
+  "not_testable",
+  "invalid_voice_config",
+  "admin_only",
 ] as const;
 export type VoiceTestReason = (typeof VOICE_TEST_REASONS)[number];
 
@@ -50,9 +54,31 @@ export function toVoiceTestFailure(e: unknown): { reason: VoiceTestReason; minut
 
 export interface TestCardMessages {
   title: string;
-  status: { idle: string; connecting: string; live: string; ended: string; error: string };
+  /**
+   * The pill (role=status). live = the session is open, Tamara listening; speaking = the room's active speaker is
+   * the agent; ended = a normal end; error = a failure; micBlocked = the microphone was refused (VP: not « Interrompu »).
+   */
+  status: { idle: string; mic: string; connecting: string; live: string; speaking: string; ended: string; error: string; micBlocked: string };
   startAria: string;
   stopAria: string;
+  /** Ended: the round button's visible label + its accessible name. */
+  restart: string;
+  restartAria: string;
+  /** Under the button while the browser's microphone prompt is open / while connecting. */
+  hintMic: string;
+  hintConnecting: string;
+  /** Who said a line (above each bubble). */
+  who: { agent: string; caller: string };
+  /** Why a test ended normally ({m} = the server's limit in minutes). */
+  ended: { limit: string; limitOne: string; limitNoTime: string; stopped: string; remote: string };
+  /** Announced once (the card's status region) when 30 s are left. */
+  thirtySeconds: string;
+  /** dirty + the test runs the SAVED settings (reception): line 1; line 2 (bold) is saveFirst. */
+  testsSaved: string;
+  /** dirty + the test runs the SAVED settings (reception). */
+  saveFirst: string;
+  /** dirty + the test runs the CURRENT draft (vox). */
+  testsDraft: string;
   mute: string;
   muted: string;
   hintLive: string;
@@ -64,7 +90,7 @@ export interface TestCardMessages {
   remaining: string;
   /** The conversation box's accessible name. */
   transcript: string;
-  errors: Record<Exclude<VoiceTestReason, "rate_limited">, string> & { rateLimited: string; rateLimitedNoTime: string };
+  errors: Record<Exclude<VoiceTestReason, "rate_limited">, string> & { rateLimited: string; rateLimitedNoTime: string; connectionLostMetered: string };
 }
 
 export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
@@ -73,12 +99,31 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
     status: {
       idle: "Prêt", // LiveTest.status.idle
       connecting: "Connexion…", // LiveTest.status.connecting
-      live: "En ligne — parlez", // LiveTest.status.connected
-      ended: "Prêt", // LiveTest.status.idle (reception goes back to idle after a test)
-      error: "Erreur", // LiveTest.status.error
+      mic: "Autorisation du micro", // NEW (Q1 spec item 2)
+      live: "Tamara vous écoute", // NEW (Q1)
+      speaking: "Tamara parle", // NEW (Q1)
+      ended: "Terminé", // NEW (Q1: « ended » no longer reads « Prêt »)
+      error: "Interrompu", // NEW (Q1)
+      micBlocked: "Micro bloqué", // NEW (Q1, VP)
     },
     startAria: "Démarrer le test vocal", // LiveTest.startAria
     stopAria: "Arrêter le test", // LiveTest.stopAria
+    restart: "Recommencer", // NEW (Q1)
+    restartAria: "Recommencer le test", // NEW (Q1)
+    hintMic: "Autorisez le micro dans la fenêtre du navigateur.", // NEW (Q1)
+    hintConnecting: "Connexion à Tamara…", // NEW (Q1)
+    who: { agent: "Tamara", caller: "Vous" }, // NEW (Q1)
+    ended: {
+      limit: "Le test s'est arrêté : la limite de {m} min est atteinte.", // NEW (Q1)
+      limitOne: "Le test s'est arrêté : la limite de 1 min est atteinte.", // NEW (Q1; « 1 min » reads fine)
+      limitNoTime: "Le test s'est arrêté : la limite de temps est atteinte.", // NEW (Q1)
+      stopped: "Vous avez arrêté le test.", // NEW (Q1)
+      remote: "Tamara a mis fin au test.", // NEW (Q1)
+    },
+    thirtySeconds: "Plus que 30 secondes.", // NEW (Q1)
+    testsSaved: "Le test utilise vos réglages enregistrés, pas vos modifications.", // NEW (Q1 spec item 1)
+    saveFirst: "Sauvegardez pour tester vos changements.", // LiveTest.saveFirst
+    testsDraft: "Vous testez vos réglages actuels, pas encore enregistrés.", // NEW (VP wording)
     mute: "Couper le micro", // LiveTest.mute
     muted: "Micro coupé", // LiveTest.muted
     hintLive: "Parlez, ou cliquez pour arrêter", // LiveTest.hintLive
@@ -97,11 +142,17 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
       unauthorized: "Votre session a expiré. Reconnectez-vous.", // LiveTest.errors.unauthorized
       connect_failed: "La connexion n'a pas abouti. Vérifiez votre réseau et votre micro, puis réessayez.", // LiveTest.errors.connectFailed
       failed: "Le test n'a pas pu démarrer. Réessayez.", // LiveTest.errors.failed
-      mic_refused:
-        "Le micro est bloqué pour ce site. Autorisez-le dans les réglages du navigateur (l'icône à gauche de l'adresse), puis réessayez.",
+      not_testable: "Rien à tester pour l'instant : enregistrez d'abord les réglages de votre agent.", // NEW (PR 765 409)
+      // NEW (PR 765 400, neutral). VP's « Enregistrez-les pour voir ce qui doit être corrigé. » is NOT appended: the
+      // save refuses the same draft, but the config form shows one generic sentence (DashboardConfig.errVoiceSave),
+      // never the field (scripts/tests/voice-module-test-card.test.ts pins both facts).
+      invalid_voice_config: "Ces réglages ne peuvent pas être testés ici.",
+      admin_only: "Un de ces réglages ne peut être changé que par notre équipe : il ne peut pas être testé ici.", // NEW (PR 765 403)
+      mic_refused: "Le micro est bloqué pour ce site.", // Q1: 1st sentence only (the how-to: ./mic-help)
       no_microphone: "Aucun micro n'a été trouvé. Branchez-en un, puis réessayez.",
       connector_off: "Cet agent est désactivé : réactivez-le dans ses réglages pour le tester au micro.",
-      connection_lost: "La connexion s'est interrompue. Seul le temps écoulé est compté. Réessayez.",
+      connection_lost: "La connexion s'est interrompue.", // VP 16/12: an UNMETERED test
+      connectionLostMetered: "La connexion s'est interrompue. Seul le temps écoulé est décompté de vos minutes.", // VP 16/12: a metered test (session.metered)
     },
   },
   en: {
@@ -109,12 +160,31 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
     status: {
       idle: "Ready", // LiveTest.status.idle
       connecting: "Connecting…", // LiveTest.status.connecting
-      live: "Live — speak now", // LiveTest.status.connected
-      ended: "Ready", // LiveTest.status.idle
-      error: "Error", // LiveTest.status.error
+      mic: "Microphone permission", // NEW (Q1)
+      live: "Tamara is listening", // NEW (Q1)
+      speaking: "Tamara is speaking", // NEW (Q1)
+      ended: "Ended", // NEW (Q1)
+      error: "Interrupted", // NEW (Q1)
+      micBlocked: "Mic blocked", // NEW (Q1)
     },
     startAria: "Start the voice test", // LiveTest.startAria
     stopAria: "Stop the test", // LiveTest.stopAria
+    restart: "Start again", // NEW (Q1)
+    restartAria: "Start the test again", // NEW (Q1)
+    hintMic: "Allow the microphone in the browser's prompt.", // NEW (Q1)
+    hintConnecting: "Connecting to Tamara…", // NEW (Q1)
+    who: { agent: "Tamara", caller: "You" }, // NEW (Q1)
+    ended: {
+      limit: "The test stopped: the {m}-minute limit was reached.", // NEW (Q1)
+      limitOne: "The test stopped: the 1-minute limit was reached.", // NEW (Q1)
+      limitNoTime: "The test stopped: the time limit was reached.", // NEW (Q1)
+      stopped: "You stopped the test.", // NEW (Q1)
+      remote: "Tamara ended the test.", // NEW (Q1)
+    },
+    thirtySeconds: "30 seconds left.", // NEW (Q1)
+    testsSaved: "The test uses your saved settings, not your changes.", // NEW (Q1)
+    saveFirst: "Save to test your changes.", // LiveTest.saveFirst
+    testsDraft: "You're testing your current settings, not saved yet.", // NEW
     mute: "Mute mic", // LiveTest.mute
     muted: "Mic muted", // LiveTest.muted
     hintLive: "Speak, or click to stop", // LiveTest.hintLive
@@ -133,11 +203,14 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
       unauthorized: "Your session has expired. Please sign in again.", // LiveTest.errors.unauthorized
       connect_failed: "The connection didn't go through. Check your network and microphone, then try again.", // LiveTest.errors.connectFailed
       failed: "The test couldn't start. Please try again.", // LiveTest.errors.failed
-      mic_refused:
-        "The microphone is blocked for this site. Allow it in the browser's settings (the icon next to the address), then try again.",
+      not_testable: "Nothing to test yet: save your agent's settings first.", // NEW
+      invalid_voice_config: "These settings can't be tested here.", // NEW
+      admin_only: "One of these settings can only be changed by our team, so it can't be tested here.", // NEW
+      mic_refused: "The microphone is blocked for this site.", // Q1: 1st sentence only (see fr)
       no_microphone: "No microphone was found. Plug one in, then try again.",
       connector_off: "This agent is off: turn it back on in its settings to test it with your microphone.",
-      connection_lost: "The connection dropped. Only the elapsed time is counted. Try again.",
+      connection_lost: "The connection dropped.", // VP 16/12 (see fr)
+      connectionLostMetered: "The connection dropped. Only the elapsed time counts toward your minutes.", // VP 16/12 (see fr)
     },
   },
   he: {
@@ -145,12 +218,31 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
     status: {
       idle: "מוכן", // LiveTest.status.idle
       connecting: "מתחבר…", // LiveTest.status.connecting
-      live: "מחובר — דברו", // LiveTest.status.connected
-      ended: "מוכן", // LiveTest.status.idle
-      error: "שגיאה", // LiveTest.status.error
+      mic: "הרשאת מיקרופון", // NEW (Q1)
+      live: "Tamara מקשיבה", // NEW (Q1; the brand in Latin)
+      speaking: "Tamara מדברת", // NEW (Q1)
+      ended: "הסתיים", // NEW (Q1)
+      error: "נקטע", // NEW (Q1)
+      micBlocked: "המיקרופון חסום", // NEW (Q1)
     },
     startAria: "התחלת בדיקה קולית", // LiveTest.startAria
     stopAria: "עצירת הבדיקה", // LiveTest.stopAria
+    restart: "להתחיל מחדש", // NEW (Q1)
+    restartAria: "התחלת הבדיקה מחדש", // NEW (Q1)
+    hintMic: "אשרו את המיקרופון בחלון של הדפדפן.", // NEW (Q1)
+    hintConnecting: "מתחברים ל-Tamara…", // NEW (Q1)
+    who: { agent: "Tamara", caller: "אתם" }, // NEW (Q1)
+    ended: {
+      limit: "הבדיקה נעצרה: הגעתם למגבלה של {m} דקות.", // NEW (Q1)
+      limitOne: "הבדיקה נעצרה: הגעתם למגבלה של דקה אחת.", // NEW (Q1; VP 16/12: never « 1 דקות »)
+      limitNoTime: "הבדיקה נעצרה: הגעתם למגבלת הזמן.", // NEW (Q1)
+      stopped: "עצרתם את הבדיקה.", // NEW (Q1)
+      remote: "Tamara סיימה את הבדיקה.", // NEW (Q1)
+    },
+    thirtySeconds: "נותרו 30 שניות.", // NEW (Q1)
+    testsSaved: "הבדיקה משתמשת בהגדרות השמורות, לא בשינויים שלכם.", // NEW (Q1)
+    saveFirst: "שמרו כדי לבדוק את השינויים שלכם.", // LiveTest.saveFirst
+    testsDraft: "אתם בודקים את ההגדרות הנוכחיות שלכם, שעדיין לא נשמרו.", // NEW
     mute: "השתקת המיקרופון", // LiveTest.mute
     muted: "המיקרופון מושתק", // LiveTest.muted
     hintLive: "דברו, או לחצו כדי לעצור", // LiveTest.hintLive
@@ -169,21 +261,41 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
       unauthorized: "פג תוקף החיבור שלכם. התחברו מחדש.", // LiveTest.errors.unauthorized
       connect_failed: "החיבור לא הצליח. בדקו את הרשת ואת המיקרופון ונסו שוב.", // LiveTest.errors.connectFailed
       failed: "לא ניתן היה להתחיל את הבדיקה. נסו שוב.", // LiveTest.errors.failed
-      mic_refused: "המיקרופון חסום לאתר הזה. אפשרו אותו בהגדרות הדפדפן (הסמל ליד הכתובת) ונסו שוב.", // NEW (vox has no he)
+      not_testable: "אין עדיין מה לבדוק: שמרו קודם את הגדרות הסוכן שלכם.", // NEW
+      invalid_voice_config: "לא ניתן לבדוק כאן את ההגדרות האלה.", // NEW
+      admin_only: "אחת מההגדרות האלה ניתנת לשינוי רק על ידי הצוות שלנו, ולכן אי אפשר לבדוק אותה כאן.", // NEW
+      mic_refused: "המיקרופון חסום לאתר הזה.", // NEW (vox has no he)
       no_microphone: "לא נמצא מיקרופון. חברו מיקרופון ונסו שוב.", // NEW
       connector_off: "הסוכן הזה כבוי: הפעילו אותו מחדש בהגדרות שלו כדי לבדוק אותו במיקרופון.", // NEW
-      connection_lost: "החיבור נקטע. רק הזמן שחלף נספר. נסו שוב.", // NEW
+      connection_lost: "החיבור נקטע.", // VP 16/12 (see fr)
+      connectionLostMetered: "החיבור נקטע. רק הזמן שחלף ירד מהדקות שלכם.", // NEW he (VP to read)
     },
   },
 };
 
 /** The sentence for a failure, in the card's locale. */
-export function voiceTestErrorMessage(locale: VoiceModuleLocale, reason: VoiceTestReason, minutes: number | null): string {
+export function voiceTestErrorMessage(locale: VoiceModuleLocale, reason: VoiceTestReason, minutes: number | null, metered = false): string {
   const e = TEST_CARD_MESSAGES[locale].errors;
+  if (reason === "connection_lost") return metered ? e.connectionLostMetered : e.connection_lost;
   if (reason === "rate_limited") {
     return minutes != null && minutes > 0 ? e.rateLimited.replace("{minutes}", String(minutes)) : e.rateLimitedNoTime;
   }
   return e[reason];
+}
+
+/** Why a test ended normally (the card's own end, or the session's onState("ended", { reason })). */
+export type VoiceTestEnd = { kind: "limit"; limitMs: number | null } | { kind: "stopped" } | { kind: "remote" };
+
+/** The ended sentence: « …la limite de 2 min est atteinte. » (minutes from the SESSION's limit, never a constant). */
+export function voiceTestEndMessage(locale: VoiceModuleLocale, end: VoiceTestEnd): string {
+  const e = TEST_CARD_MESSAGES[locale].ended;
+  if (end.kind === "stopped") return e.stopped;
+  if (end.kind === "remote") return e.remote;
+  if (end.limitMs === null || !(end.limitMs > 0)) return e.limitNoTime;
+  const m = Math.round((end.limitMs / 60_000) * 10) / 10;
+  if (m === 1) return e.limitOne;
+  const shown = Number.isInteger(m) ? String(m) : locale === "fr" ? String(m).replace(".", ",") : String(m);
+  return e.limit.replace("{m}", shown);
 }
 
 /** ms → "m:ss" (rounded UP to the second, so a fresh 120 s session reads 2:00). */

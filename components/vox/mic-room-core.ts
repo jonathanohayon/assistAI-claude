@@ -5,12 +5,19 @@
 //   - localParticipant.setMicrophoneEnabled(true): the microphone ONLY;
 //   - room.on(TrackSubscribed): the agent's audio plays; room.on(Disconnected):
 //     a drop the user did not ask for is reported;
+//   - room.on(DataReceived) (Q1, VP): RECEIVES the worker's transcript turns
+//     ({"type":"transcript","role":"user"|"assistant","text"}), parsed
+//     defensively (parseMicTranscript); anything else is ignored silently;
+//   - room.on(ActiveSpeakersChanged) (Q1, VP): RECEIVES the room's active speakers → listeners.speaking
+//     (a remote participant speaking = the agent; only the local one = the caller; none = null);
+//   - setMuted(m): localParticipant.setMicrophoneEnabled(!m) on the microphone
+//     already published (as reception's LiveTestPanelLK); a no-op after stop;
 //   - the level meter reads the LOCAL microphone track;
 //   - stop(): room.disconnect(), the meter and the agent's audio released.
-// It publishes no data of any kind (no data channel, no text stream, no RPC,
-// no metadata / attributes).
+// It publishes no data of any kind (no data sent on the channel, no text
+// stream, no RPC, no metadata / attributes, no track beyond the microphone).
 
-import type { MicListeners, MicSession, MicSessionToken } from "./mic-transport";
+import type { MicListeners, MicSession, MicSessionToken, MicTranscriptLine } from "./mic-transport";
 
 /** The subset of a remote track the step touches. */
 export type MicRemoteTrack = { kind: string; attach: () => HTMLMediaElement; detach: () => unknown };
@@ -26,7 +33,8 @@ export interface MicRoomLike {
 
 export type MicRoomSdk = {
   Room: new (options?: object) => MicRoomLike;
-  RoomEvent: { TrackSubscribed: string; Disconnected: string };
+  /** DataReceived: absent → no transcript handler (an SDK fake without it). */
+  RoomEvent: { TrackSubscribed: string; Disconnected: string; DataReceived?: string; ActiveSpeakersChanged?: string };
   Track: { Kind: { Audio: string } };
 };
 
@@ -39,6 +47,37 @@ export type MicRoomEnv = {
   setInterval: (fn: () => void, ms: number) => unknown;
   clearInterval: (id: unknown) => void;
 };
+
+/** A transcript turn's text is cut to this many characters (defensive; reception keeps no cap). */
+export const MIC_TRANSCRIPT_MAX_CHARS = 2000;
+/** A data payload larger than this is not even decoded. */
+export const MIC_TRANSCRIPT_MAX_BYTES = 16_384;
+
+/**
+ * One data payload → a transcript turn, or null. ONLY {"type":"transcript","role":"user"|"assistant","text":string}
+ * with a non-blank text; malformed JSON, another type, an unknown role, a non-string text → null (ignored silently).
+ */
+export function parseMicTranscript(payload: unknown): MicTranscriptLine | null {
+  if (!(payload instanceof Uint8Array) || payload.byteLength > MIC_TRANSCRIPT_MAX_BYTES) return null;
+  let msg: unknown;
+  try {
+    msg = JSON.parse(new TextDecoder().decode(payload));
+  } catch {
+    return null;
+  }
+  if (!msg || typeof msg !== "object") return null;
+  const m = msg as { type?: unknown; role?: unknown; text?: unknown };
+  if (m.type !== "transcript" || (m.role !== "user" && m.role !== "assistant") || typeof m.text !== "string") return null;
+  const text = m.text.trim().slice(0, MIC_TRANSCRIPT_MAX_CHARS);
+  return text ? { role: m.role, text } : null;
+}
+
+/** The active speakers (the SDK's Participant[]) → who speaks: a remote one = the agent; only the local = the caller. */
+export function micSpeaker(speakers: unknown): "agent" | "caller" | null {
+  if (!Array.isArray(speakers) || speakers.length === 0) return null;
+  const local = (p: unknown) => typeof p === "object" && p !== null && (p as { isLocal?: unknown }).isLocal === true;
+  return speakers.some((p) => !local(p)) ? "agent" : "caller";
+}
 
 /** How often the meter is read while live. */
 export const MIC_LEVEL_MS = 100;
@@ -101,6 +140,21 @@ export async function joinMicRoom(sdk: MicRoomSdk, token: MicSessionToken, liste
     played.push(track);
     void el.play?.().catch(() => {});
   }) as (...args: never[]) => void);
+  if (sdk.RoomEvent.DataReceived && listeners.transcript) {
+    const onLine = listeners.transcript;
+    room.on(sdk.RoomEvent.DataReceived, ((payload: unknown) => {
+      if (closing) return;
+      const line = parseMicTranscript(payload);
+      if (line) onLine(line);
+    }) as (...args: never[]) => void);
+  }
+  if (sdk.RoomEvent.ActiveSpeakersChanged && listeners.speaking) {
+    const onSpeaking = listeners.speaking;
+    room.on(sdk.RoomEvent.ActiveSpeakersChanged, ((speakers: unknown) => {
+      if (closing) return;
+      onSpeaking(micSpeaker(speakers));
+    }) as (...args: never[]) => void);
+  }
   room.on(sdk.RoomEvent.Disconnected, (() => {
     if (closing) return;
     closing = true;
@@ -121,5 +175,9 @@ export async function joinMicRoom(sdk: MicRoomSdk, token: MicSessionToken, liste
     stop();
     throw e;
   }
-  return { stop };
+  const setMuted = (muted: boolean) => {
+    if (closing) return;
+    void room.localParticipant.setMicrophoneEnabled(!muted).catch(() => {});
+  };
+  return { stop, setMuted };
 }

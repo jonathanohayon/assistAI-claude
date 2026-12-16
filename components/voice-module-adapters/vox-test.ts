@@ -3,24 +3,31 @@
 // { connectorId, profile } unchanged, then the room through mic-room).
 //   - limitMs: the route's top-level `maxSeconds` × 1000, read from the 200 the transport receives (a pass-through
 //     fetch); absent → null (no countdown). Never MIC_SESSION_LIMIT_MS.
-//   - lines: NONE. The vox room step subscribes to no data channel (mic-room-core: « no data channel, no text
-//     stream, no RPC »), so this transport has no transcript today: onLine never fires.
+//   - profile (Q1, VP « test what you see »): the CURRENT draft's (opts.profile: a value, or a function of the
+//     module's draft called at each start). The agent page passes micProfileFor(state) of the state on screen
+//     (renewed with it): the edited keys of the view shown, + the draft engine option under M3. A key whose control
+//     the view does not show is never in it.
+//   - lines (Q1): the worker's transcript turns, RECEIVED on the room's data channel (mic-room-core
+//     parseMicTranscript): user → caller, assistant → agent. The browser publishes nothing.
 //   - state: resolves once connected (= live); a drop → "error" connection_lost, unless it lands within
 //     endToleranceMs of the server's limit (the worker stops at ITS clock: the normal end) → "ended".
-//   - mute: NONE (setMuted omitted). The vox MicSession has only stop(): muting would need a transport
-//     contract change, so the card shows no mute toggle on vox.
+//   - mute (Q1): setMuted → the vox session's setMuted (localParticipant.setMicrophoneEnabled(!muted) on the
+//     microphone already published); a no-op after stop.
+//   - phases (Q1): onPhase("mic") right before the browser's microphone prompt, onPhase("connecting") right before
+//     the token / room; a drop at the limit is "ended" { reason: "limit" };
+//   - who speaks (Q1): the room's active speakers (mic-room-core, received only) → session.onSpeaking;
 //   - failures: MicTransportError kinds → the module's reason keys. The 429 carries no minutes figure (vox's
 //     one-sentence rule, VP 07/12).
 
 import { browserDeps, createLiveMicTransport, micFailureKind, type LiveMicDeps, type MicSession } from "../vox/mic-transport";
 import { VoiceTestError } from "../voice-module/test-messages";
-import type { VoiceTestSession } from "../voice-module/types";
+import type { VoiceModuleDraft, VoiceTestSession, VoiceTestStartOptions } from "../voice-module/types";
 import { createSessionHub, limitMsFromBody } from "./session-hub";
 
 export type VoxTestOptions<P extends object> = {
   connectorId: string;
-  /** What the transport sends as `profile` today (the agent page: SAVED_MIC_PROFILE, {}). */
-  profile: P;
+  /** What the transport sends as `profile`: a fixed one, or built from the module's draft at each start. */
+  profile: P | ((draft: VoiceModuleDraft | undefined) => P);
   /** A drop this close to the limit (ms) is the normal end. Default 0. */
   endToleranceMs?: number;
   now?: () => number;
@@ -44,10 +51,14 @@ export function withLimitRead(base: LiveMicDeps, onLimit: (limitMs: number | nul
   };
 }
 
-export function createVoxStartTest<P extends object>(opts: VoxTestOptions<P>, deps: LiveMicDeps = browserDeps()): () => Promise<VoiceTestSession> {
+export function createVoxStartTest<P extends object>(
+  opts: VoxTestOptions<P>,
+  deps: LiveMicDeps = browserDeps(),
+): (draft?: VoiceModuleDraft, options?: VoiceTestStartOptions) => Promise<VoiceTestSession> {
   const now = opts.now ?? (() => Date.now());
   const tolerance = opts.endToleranceMs ?? 0;
-  return async () => {
+  return async (draft, options) => {
+    const profile = typeof opts.profile === "function" ? opts.profile(draft) : opts.profile;
     let limitMs: number | null = null;
     const transport = createLiveMicTransport<P>(
       opts.connectorId,
@@ -55,6 +66,7 @@ export function createVoxStartTest<P extends object>(opts: VoxTestOptions<P>, de
         limitMs = v;
       }),
     );
+    options?.onPhase?.("mic");
     try {
       await transport.askMicrophone();
     } catch (e) {
@@ -62,13 +74,17 @@ export function createVoxStartTest<P extends object>(opts: VoxTestOptions<P>, de
     }
     let mic: MicSession | null = null;
     let startedAt = 0;
-    const hub = createSessionHub(() => mic?.stop());
+    // Metered: the vox mic test writes a calls row (worker postVoiceTestEnd) that every minute counter sums.
+    const hub = createSessionHub(() => mic?.stop(), { metered: true });
+    options?.onPhase?.("connecting");
     try {
-      mic = await transport.connect(opts.profile, {
+      mic = await transport.connect(profile, {
         level: () => {},
+        transcript: (line) => hub.line({ who: line.role === "user" ? "caller" : "agent", text: line.text }),
+        speaking: (who) => hub.speaking(who),
         dropped: () => {
           const limit = hub.session.limitMs;
-          if (limit !== null && now() - startedAt >= limit - tolerance) hub.state("ended");
+          if (limit !== null && now() - startedAt >= limit - tolerance) hub.state("ended", { reason: "limit" });
           else hub.state("error", { reason: "connection_lost" });
         },
       });
@@ -81,6 +97,19 @@ export function createVoxStartTest<P extends object>(opts: VoxTestOptions<P>, de
     hub.setLimitMs(limitMs);
     startedAt = now();
     hub.state("live");
-    return hub.session;
+    const opened = mic;
+    if (!opened.setMuted) return hub.session;
+    return {
+      get limitMs() {
+        return hub.session.limitMs;
+      },
+      onLine: hub.session.onLine,
+      onState: hub.session.onState,
+      onSpeaking: hub.session.onSpeaking,
+      stop: hub.session.stop,
+      setMuted: (muted: boolean) => {
+        if (!hub.stopped) opened.setMuted?.(muted);
+      },
+    };
   };
 }

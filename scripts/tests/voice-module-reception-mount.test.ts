@@ -69,7 +69,7 @@ async function main() {
           onChange: () => {},
           isAdmin: over.isAdmin ?? false,
           developerMode: over.developerMode ?? false,
-          dirty: over.dirty ?? false,
+          voiceDirty: over.dirty ?? false,
           startTest: noTest,
         }),
       ),
@@ -117,9 +117,11 @@ async function main() {
     assert.doesNotMatch(render({ isAdmin: true }), /data-voice-row="engine"/, "reception admin: still no engine ROW (engineRow off, as today)");
   });
 
-  await test("unsaved changes: the « save first » line, as the panel showed it (presence: absent when clean)", () => {
-    assert.match(render({ dirty: true }), /data-reception-save-first[^>]*>Sauvegardez pour tester vos changements\./);
-    assert.doesNotMatch(render(), /data-reception-save-first/);
+  await test("unsaved changes (#765): the voice tile tests the DRAFT, the card says so as on vox (presence: absent when clean)", () => {
+    const dirty = render({ dirty: true });
+    assert.match(dirty, /data-vm-test-honest="draft"[^>]*>Vous testez vos réglages actuels, pas encore enregistrés\./);
+    assert.doesNotMatch(dirty, /data-vm-test-honest="saved"/, "no « saved settings » line any more on the voice tile");
+    assert.doesNotMatch(render(), /data-vm-test-honest/);
   });
 
   await test("pace / voice / preset: the SAME next voice and voicePatch (the PUT body) as VoiceBrick's apply()", () => {

@@ -11,7 +11,11 @@ export type LiveTestErrorCode =
   | "forbidden"
   | "plan_required"
   | "connect_failed"
-  | "failed";
+  | "failed"
+  // #765: a reception DRAFT test's refusals (only when a `profile` was sent; the panel never sends one).
+  | "not_testable"
+  | "invalid_voice_config"
+  | "admin_only";
 
 export class LiveTestError extends Error {
   readonly code: LiveTestErrorCode;
@@ -62,6 +66,10 @@ export function liveTestErrorFromResponse(
   retryAfter: string | null | undefined,
 ): LiveTestError {
   const error = errorField(bodyText ?? "");
+  // #765 (lib/live-test/handler.ts): a draft test's refusals, by their code (lib/live-test/policy.ts draftRefusal).
+  if (error === "not_testable") return new LiveTestError("not_testable");
+  if (error === "admin_only") return new LiveTestError("admin_only");
+  if (error === "invalid_voice_config") return new LiveTestError("invalid_voice_config");
   // PR #305's body is { error: "not_configured" }; main today still says it
   // in words ("... not configured"), so keep that fallback.
   if (error === "not_configured" || /\bnot configured\b/i.test(error)) {
@@ -103,6 +111,9 @@ export function liveTestErrorMessage(err: LiveTestError): {
     case "connect_failed":
       return { key: "errors.connectFailed" };
     case "forbidden":
+    case "not_testable":
+    case "invalid_voice_config":
+    case "admin_only":
     case "failed":
     default:
       return { key: "errors.failed" };

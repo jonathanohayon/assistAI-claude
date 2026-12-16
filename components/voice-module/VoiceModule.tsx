@@ -1,8 +1,10 @@
 "use client";
 
 // The ONE voice module's root (contract and final layout: ./types.ts). Top to bottom:
-//   engine row (capability engineRow) · call-language row (capability languageRow) · the voice cards (capability
-//   voiceChoice, absent = on; off → the voiceChoiceNote line instead) · <StyleSection> · <TestCard> (capability micTest + a startTest).
+//   the summary line (Q1: voice · style · rhythm · language, live from the draft; ./VoiceSummary; it omits what a
+//   capability hides) · engine row (capability engineRow) · call-language row (capability languageRow) · the voice
+//   cards (capability voiceChoice, absent = on; off → the voiceChoiceNote line instead) · <StyleSection> ·
+//   <TestCard> (capability micTest + a startTest).
 // The split keys on the MODULE's own width, never the viewport (reception mounts it in a ~33rem tile at any
 // viewport): the root is a size container (`@container`); from 48rem (`@3xl`) the panel sits on the start side
 // and the test card in a sticky 22rem column on the end side; narrower: the test card under the panel. 48rem =
@@ -25,6 +27,7 @@ import { StyleSection } from "./StyleSection";
 import { TestCard } from "./TestCard";
 import type { ModuleOption, VoiceModuleCapabilities, VoiceModuleProps } from "./types";
 import { VoiceCards } from "./VoiceCards";
+import { VoiceSummary } from "./VoiceSummary";
 
 export { stopVoicePreview } from "./VoiceCards";
 
@@ -68,6 +71,15 @@ export function VoiceModule(props: VoiceModuleProps) {
 
   const panel = (
     <div className="@container col-span-2 flex min-w-0 flex-col gap-5 @3xl:col-span-1" data-voice-panel>
+      <VoiceSummary
+        locale={locale}
+        capabilities={capabilities}
+        voices={props.voices}
+        languages={languages}
+        value={value}
+        currentVoiceOutsideList={props.currentVoiceOutsideList}
+        dirty={props.dirty}
+      />
       {engines.length > 0 && (
         <Row
           testId="engine"
@@ -186,7 +198,14 @@ export function VoiceModule(props: VoiceModuleProps) {
       {panel}
       {showTest && (
         <div className="@container col-span-2 min-w-0 @3xl:sticky @3xl:top-4 @3xl:col-span-1 @3xl:w-[22rem]" data-voice-test-column>
-          <TestCard locale={locale} startTest={startTest} disabled={disabled} />
+          <TestCard
+            locale={locale}
+            startTest={startTest}
+            draft={value}
+            disabled={disabled}
+            {...(props.testUsesDraft !== undefined ? { testUsesDraft: props.testUsesDraft } : {})}
+            {...(props.dirty !== undefined ? { dirty: props.dirty } : {})}
+          />
         </div>
       )}
     </div>

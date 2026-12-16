@@ -18,6 +18,15 @@ import { connectTestRoom } from "../../components/live-test/connect-test-room";
 import { createReceptionStartTest, type ReceptionTestDeps } from "../../components/voice-module-adapters/reception-test";
 import { createVoxStartTest } from "../../components/voice-module-adapters/vox-test";
 import { createLiveMicTransport, type LiveMicDeps } from "../../components/vox/mic-transport";
+import { joinMicRoom, MIC_TRANSCRIPT_MAX_CHARS, parseMicTranscript, type MicRoomEnv, type MicRoomLike, type MicRoomSdk } from "../../components/vox/mic-room-core";
+import { receptionTestProfile, receptionVoiceDirty } from "../../components/voice-module-adapters/reception-test";
+import { CLIENT_DEFAULT_VOICE, type ClientVoice } from "../../components/bricks/voice/voice-client";
+import { micProfileFor, stateForView, voxApply, voxDraft, type VoiceStyleState } from "../../components/voice-module-adapters/vox";
+import { tenantVoiceProfile, toBrowserView, type BrowserVoiceView } from "../../lib/voice/connector-voice-view";
+import { DEFAULT_VOICE_V2, PACE_TO_SPEED_STOP, parseVoiceV2 } from "tamara-voice";
+import { scaleState, styleControls, type StyleViewer } from "tamara-voice/ui-core/voice-style";
+import { VOICE_PACES } from "../../lib/voice/public";
+import type { VoiceModuleDraft } from "../../components/voice-module/types";
 import { TEST_CARD_MESSAGES, VoiceTestError } from "../../components/voice-module/test-messages";
 import { TestCardView, useTestCard, type TestCardClock, type TestCardModel, type TestCardProps } from "../../components/voice-module/TestCard";
 import type { VoiceModuleLocale, VoiceTestSession, VoiceTestState } from "../../components/voice-module/types";
@@ -145,7 +154,7 @@ test("lines: rendered in order, agent / caller, trimmed; empty hint before any l
   s.line("caller", "   ");
   await settle();
   const h = html();
-  const got = [...h.matchAll(/data-vm-line="(agent|caller)"[^>]*><span[^>]*>([^<]*)</g)].map((x) => `${x[1]}:${x[2]}`);
+  const got = [...h.matchAll(/data-vm-line="(agent|caller)"[^>]*><span[^>]*>[^<]*<\/span><p[^>]*>([^<]*)</g)].map((x) => `${x[1]}:${x[2]}`);
   assert.deepEqual(got, ["agent:Bonjour, ici Tamara.", "caller:Je voudrais un rendez-vous", "agent:Bien sûr."]);
   assert.ok(!h.includes(TEST_CARD_MESSAGES.fr.emptyLive));
   m.unmount();
@@ -243,17 +252,19 @@ test("errors: a rejected start shows the module's sentence; a mid-session error 
   m.unmount();
 });
 
-test("state: aria-live polite on the state line; ended from the session goes back to « Prêt »", async () => {
+test("state: aria-live polite on the state line; ended from the session reads « Terminé » + its reason (never « Prêt »)", async () => {
   const s = fakeSession(null);
   const { m, html } = mountCard({ locale: "fr", startTest: async () => s });
   assert.match(html(), /role="status" aria-live="polite"[^>]*>.*Prêt/);
   m.result.start();
   await settle();
-  assert.match(html(), /aria-live="polite"[^>]*>.*En ligne — parlez/);
+  assert.match(html(), /aria-live="polite"[^>]*>.*Tamara vous écoute/);
   s.state("ended");
   await settle();
   assert.equal(m.result.phase, "ended");
-  assert.match(html(), /aria-live="polite"[^>]*>.*Prêt/);
+  assert.match(html(), /aria-live="polite"[^>]*>.*Terminé/);
+  assert.doesNotMatch(html(), /aria-live="polite"[^>]*>.*Prêt/);
+  assert.match(html(), /data-vm-test-end="remote"[^>]*>Tamara a mis fin au test\./);
   m.unmount();
 });
 
@@ -266,8 +277,8 @@ test("he: the card speaks Hebrew (title, state, error) and a Hebrew line is dir=
   s.line("agent", "שלום, כאן תמרה");
   await settle();
   const h = html();
-  assert.ok(h.includes("מחובר — דברו"));
-  assert.match(h, /dir="rtl" lang="he"[^>]*>שלום, כאן תמרה</);
+  assert.ok(h.includes("Tamara מקשיבה"));
+  assert.match(h, /data-vm-line="agent"[^>]*><span[^>]*>Tamara<\/span><p dir="auto"[^>]*>שלום, כאן תמרה</);
   assert.equal(countdownOf(h), "2:00");
   m.unmount();
   const e = mountCard({ locale: "he", startTest: () => Promise.reject(new VoiceTestError("no_microphone")) });
@@ -386,7 +397,7 @@ test("reception adapter: maxSeconds 120 → limitMs 120000; absent → null; lin
   }
 });
 
-test("reception adapter: setMuted toggles the room's local microphone (as LiveTestPanelLK); vox has no setMuted", async () => {
+test("reception adapter: setMuted toggles the room's local microphone (as LiveTestPanelLK)", async () => {
   const mic: boolean[] = [];
   const deps: ReceptionTestDeps = {
     createAudio: () => null,
@@ -404,8 +415,6 @@ test("reception adapter: setMuted toggles the room's local microphone (as LiveTe
   session.stop();
   session.setMuted!(true);
   assert.deepEqual(mic, [false, true], "after stop: no call");
-  const vox = await createVoxStartTest({ connectorId: "conn-example", profile: {} }, voxDeps([], 200, { ...TOKEN, maxSeconds: 120 }, { stops: 0 }))();
-  assert.equal(vox.setMuted, undefined, "vox: no mute (its transport has none)");
 });
 
 test("reception: the real connectTestRoom hands its 200 to onTokenBody (maxSeconds read from the route's answer)", async () => {
@@ -466,7 +475,7 @@ function voxDeps(calls: Call[], status: number, body: unknown, room: { stops: nu
   };
 }
 
-test("vox adapter: maxSeconds 120 → limitMs 120000; absent → null; no lines; stop + drop states", async () => {
+test("vox adapter: maxSeconds 120 → limitMs 120000; absent → null; stop + drop states", async () => {
   for (const [body, expected] of [
     [{ ...TOKEN, maxSeconds: 120 }, 120_000],
     [{ ...TOKEN }, null],
@@ -527,6 +536,408 @@ test("vox adapter: the request body is byte-identical to createLiveMicTransport'
   await assert.rejects(createVoxStartTest({ connectorId: "c", profile: {} }, denied)(), (e: unknown) => e instanceof VoiceTestError && e.reason === "mic_refused");
   const none: LiveMicDeps = { ...denied, getUserMedia: async () => Promise.reject(Object.assign(new Error("x"), { name: "NotFoundError" })) };
   await assert.rejects(createVoxStartTest({ connectorId: "c", profile: {} }, none)(), (e: unknown) => e instanceof VoiceTestError && e.reason === "no_microphone");
+});
+
+// ── Q1: vox gets the transcript + mute (receive only), and tests what is on screen ─────────────────────────────
+
+const enc = (x: unknown) => new TextEncoder().encode(typeof x === "string" ? x : JSON.stringify(x));
+const PUBLISHING = /publish|unpublish|setMetadata|setAttributes|setName|sendText|streamText|sendFile|sendChatMessage|performRpc|registerRpcMethod|createDataStream|streamBytes/;
+
+/** A room SDK fake that records EVERY call on the room and its local participant (the methods a publish would use exist on it). */
+function spyingSdk() {
+  const calls: string[] = [];
+  const handlers = new Map<string, (...a: unknown[]) => void>();
+  const record = <T extends object>(target: T, prefix: string): T =>
+    new Proxy(target, {
+      get(t, k) {
+        const v = (t as Record<string | symbol, unknown>)[k];
+        if (typeof v === "function") return (...a: unknown[]) => (calls.push(`${prefix}${String(k)}(${a.filter((x) => typeof x !== "function").map((x) => JSON.stringify(x)).join(",")})`), (v as (...x: unknown[]) => unknown).apply(t, a));
+        if (v && typeof v === "object" && k === "localParticipant") return record(v as object, `${prefix}${String(k)}.`);
+        return v;
+      },
+    });
+  const noop = async () => undefined;
+  class FakeRoom {
+    localParticipant = {
+      setMicrophoneEnabled: async () => ({ track: { mediaStreamTrack: { id: "local-mic" } as unknown as MediaStreamTrack } }),
+      publishData: noop,
+      publishTrack: noop,
+      unpublishTrack: noop,
+      setMetadata: noop,
+      setAttributes: noop,
+      setName: noop,
+      sendText: noop,
+      streamText: noop,
+      performRpc: noop,
+      registerRpcMethod: () => {},
+    };
+    constructor() {
+      return record(this, "");
+    }
+    on(event: string, fn: (...a: unknown[]) => void) {
+      handlers.set(event, fn);
+      return this;
+    }
+    async connect() {}
+    async disconnect() {}
+  }
+  const sdk = {
+    Room: FakeRoom as unknown as MicRoomSdk["Room"],
+    RoomEvent: { TrackSubscribed: "trackSubscribed", Disconnected: "disconnected", DataReceived: "dataReceived" },
+    Track: { Kind: { Audio: "audio" } },
+  } as MicRoomSdk;
+  const env: MicRoomEnv = { meter: () => ({ level: () => 0, stop: () => {} }), setInterval: () => 1, clearInterval: () => {} };
+  return { sdk, env, calls, handlers, data: (x: unknown) => handlers.get("dataReceived")!(x) };
+}
+
+function voxRealRoomDeps(spy: ReturnType<typeof spyingSdk>, calls: Call[] = []): LiveMicDeps {
+  return {
+    fetch: mockFetch(calls, 200, { ...TOKEN, maxSeconds: 120 }),
+    getUserMedia: async () => ({ getTracks: () => [] }) as unknown as MediaStream,
+    loadRoom: async () => (token, listeners) => joinMicRoom(spy.sdk, token, listeners, spy.env),
+  };
+}
+
+test("vox transcript: valid turns arrive in order with the right speaker; every malformed payload is ignored", async () => {
+  const spy = spyingSdk();
+  const session = await createVoxStartTest({ connectorId: "conn-example", profile: {} }, voxRealRoomDeps(spy))();
+  assert.equal(session.limitMs, 120_000, "caps unchanged: 120 s from maxSeconds");
+  const got: string[] = [];
+  session.onLine((l) => got.push(`${l.who}:${l.text}`));
+  spy.data(enc({ type: "transcript", role: "user", text: " Bonjour " }));
+  spy.data(enc("{not json"));                                            // malformed JSON
+  spy.data(enc({ type: "chat", role: "user", text: "foreign type" }));     // a foreign type
+  spy.data(enc({ type: "transcript", role: "system", text: "unknown" }));  // an unknown role
+  spy.data(enc({ type: "transcript", role: "assistant", text: 42 }));      // a non-string text
+  spy.data(enc({ type: "transcript", role: "assistant", text: "   " }));   // blank
+  spy.data("not bytes");                                                   // not a byte payload
+  spy.data(enc({ type: "transcript", role: "assistant", text: "Bonjour, ici Tamara." }));
+  spy.data(enc({ type: "transcript", role: "user", text: "x".repeat(MIC_TRANSCRIPT_MAX_CHARS + 50) }));
+  assert.deepEqual(got.slice(0, 2), ["caller:Bonjour", "agent:Bonjour, ici Tamara."]);
+  assert.equal(got.length, 3, "only the three valid turns");
+  assert.equal(got[2], `caller:${"x".repeat(MIC_TRANSCRIPT_MAX_CHARS)}`, "a long turn is cut to the cap");
+  session.stop();
+  spy.data(enc({ type: "transcript", role: "user", text: "after stop" }));
+  assert.equal(got.length, 3, "nothing after stop");
+  // The parser alone (each planted case → null; the valid one → a line).
+  assert.deepEqual(parseMicTranscript(enc({ type: "transcript", role: "assistant", text: "ok" })), { role: "assistant", text: "ok" });
+  for (const bad of [enc("{"), enc({ type: "x", role: "user", text: "a" }), enc({ type: "transcript", role: "bot", text: "a" }), enc({ type: "transcript", role: "user", text: ["a"] }), enc(null), enc([1])]) {
+    assert.equal(parseMicTranscript(bad), null);
+  }
+});
+
+test("vox mute: setMuted → setMicrophoneEnabled(false) then (true); a no-op after stop; NOTHING is published all session", async () => {
+  const spy = spyingSdk();
+  const session = await createVoxStartTest({ connectorId: "conn-example", profile: {} }, voxRealRoomDeps(spy))();
+  assert.equal(typeof session.setMuted, "function");
+  spy.data(enc({ type: "transcript", role: "user", text: "allo" }));
+  session.setMuted!(true);
+  session.setMuted!(false);
+  const mic = () => spy.calls.filter((c) => c.startsWith("localParticipant.setMicrophoneEnabled"));
+  assert.deepEqual(mic(), ["localParticipant.setMicrophoneEnabled(true)", "localParticipant.setMicrophoneEnabled(false)", "localParticipant.setMicrophoneEnabled(true)"]);
+  session.stop();
+  session.setMuted!(true);
+  await settle();
+  assert.equal(mic().length, 3, "no call after stop");
+  assert.ok(spy.calls.includes('on("dataReceived")'), "the receive handler is registered");
+  assert.deepEqual(spy.calls.filter((c) => PUBLISHING.test(c.split("(")[0])), [], "nothing published (data, metadata, attributes, tracks, text, RPC)");
+  // Presence control: the same sensor sees a publish when one happens.
+  const probe = spyingSdk();
+  const room = new probe.sdk.Room() as MicRoomLike & { localParticipant: { publishData: (d: Uint8Array) => Promise<void>; setAttributes: (a: object) => Promise<void> } };
+  await room.localParticipant.publishData(new Uint8Array([1]));
+  await room.localParticipant.setAttributes({});
+  assert.equal(probe.calls.filter((c) => PUBLISHING.test(c.split("(")[0])).length, 2, "the sensor sees publishData / setAttributes");
+});
+
+test("vox card: the module's card shows the mute toggle and the transcript over the vox adapter", async () => {
+  const spy = spyingSdk();
+  const { m, html } = mountCard({ locale: "fr", startTest: createVoxStartTest({ connectorId: "conn-example", profile: {} }, voxRealRoomDeps(spy)) });
+  m.result.start();
+  await settle();
+  assert.equal(m.result.phase, "live");
+  assert.equal(m.result.canMute, true);
+  spy.data(enc({ type: "transcript", role: "assistant", text: "Bonjour" }));
+  await settle();
+  const h = html();
+  assert.match(h, /data-vm-test-mute[^>]*>Couper le micro</);
+  assert.match(h, /data-vm-line="agent"[^>]*><span[^>]*>Tamara<\/span><p[^>]*>Bonjour</);
+  assert.match(h, /data-vm-test-countdown[^>]*>2:00</);
+  m.result.toggleMute();
+  await settle();
+  assert.ok(spy.calls.includes("localParticipant.setMicrophoneEnabled(false)"));
+  m.unmount();
+});
+
+// ── Q1: « test what you see » ──────────────────────────────────────────────────────────────────────────────
+
+function voxView(viewer: StyleViewer): BrowserVoiceView {
+  const r = parseVoiceV2({ ...DEFAULT_VOICE_V2, engine: "openai", voiceId: "dana", style: { speed: 2, warmth: 2 } });
+  assert.ok(r.ok);
+  const voice = r.value;
+  const controls = styleControls("openai", viewer, {}).flatMap((c) => {
+    const st = scaleState(voice, c.key);
+    return st ? [{ key: c.key, inTest: c.inTest, stop: st.stop, isDefault: st.isDefault, fromPreset: st.fromPreset }] : [];
+  });
+  return toBrowserView({
+    profile: tenantVoiceProfile(voice),
+    engine: "openai",
+    model: "mock-model-1",
+    ifMatch: "0000000000000001",
+    display: { controls, languages: [{ code: "fr", isDefault: true }, { code: "en", isDefault: false }] },
+  });
+}
+
+function edited(viewer: StyleViewer): VoiceStyleState {
+  let st = stateForView(voxView(viewer), "dana", false);
+  const d = (): VoiceModuleDraft => voxDraft(st);
+  st = voxApply(st, { ...d(), voiceId: "liat" }, { kind: "voice" });
+  st = voxApply(st, { ...d(), pace: 4 }, { kind: "pace" });
+  st = voxApply(st, { ...d(), language: "en" }, { kind: "language" });
+  st = voxApply(st, { ...d(), scales: { ...d().scales, warmth: 4 } }, { kind: "scale", key: "warmth" });
+  st = voxApply(st, { ...d(), scales: { ...d().scales, emotion: 0 } }, { kind: "scale", key: "emotion" });
+  return st;
+}
+
+test("vox profile: the request body carries the draft's voiceId / style / language; capability-off keys never", async () => {
+  // The tenant's view shows the speed scale only: warmth / emotion are capability-off.
+  const st = edited("tenant");
+  const calls: Call[] = [];
+  const startTest = createVoxStartTest({ connectorId: "conn-example", profile: () => micProfileFor(st) }, voxRealRoomDeps(spyingSdk(), calls));
+  const session = await startTest(voxDraft(st));
+  session.stop();
+  const body = JSON.parse(calls[0].body) as { connectorId: string; profile: { voiceId?: string; style?: Record<string, number>; language?: { preferred: string } } };
+  assert.equal(body.connectorId, "conn-example");
+  assert.equal(body.profile.voiceId, "liat");
+  assert.deepEqual(body.profile.style, { speed: 4 });
+  assert.deepEqual(body.profile.language, { preferred: "en" });
+  assert.ok(!("warmth" in (body.profile.style ?? {})) && !("emotion" in (body.profile.style ?? {})), "capability-off scales never sent");
+  assert.deepEqual(Object.keys(body).sort(), ["connectorId", "profile"], "the route's shape: { connectorId, profile } only");
+  // Presence control: an admin's view shows warmth (in test), so the same edit IS sent.
+  const admin = micProfileFor(edited("admin"));
+  assert.equal(admin.style?.warmth, 4, "the sensor sees warmth when its control is on");
+  // Nothing edited → {} (the saved voice), as before.
+  assert.deepEqual(micProfileFor(stateForView(voxView("tenant"), "dana", false)), {});
+});
+
+test("card: startTest receives the module's live draft; the honest line by site (vox draft / reception saved), only when dirty", async () => {
+  const seen: unknown[] = [];
+  const draft: VoiceModuleDraft = { engineId: null, language: "fr", voiceId: "liat", preset: null, pace: 3, scales: {} };
+  const { m } = mountCard({ locale: "fr", draft, startTest: async (d) => (seen.push(d), fakeSession(null)) });
+  m.result.start();
+  await settle();
+  assert.deepEqual(seen, [draft]);
+  m.unmount();
+  const view = (testUsesDraft: boolean | undefined, dirty: boolean, locale: VoiceModuleLocale = "fr") =>
+    renderToStaticMarkup(
+      createElement(TestCardView, {
+        locale,
+        ...(testUsesDraft !== undefined ? { testUsesDraft } : {}),
+        dirty,
+        model: { phase: "idle", lines: [], failure: null, remainingMs: null, start() {}, stop() {}, canMute: false, muted: false, toggleMute() {} },
+      }),
+    );
+  assert.match(view(true, true), /data-vm-test-honest="draft"[^>]*>Vous testez vos réglages actuels, pas encore enregistrés\.</);
+  assert.match(view(false, true), /data-vm-test-honest="saved"[^>]*><p[^>]*>Le test utilise vos réglages enregistrés, pas vos modifications\.<\/p><p[^>]*>Sauvegardez pour tester vos changements\.</);
+  assert.match(view(undefined, true), /data-vm-test-honest="saved"/, "absent = reception's (saved)");
+  assert.doesNotMatch(view(true, false), /data-vm-test-honest/, "clean: no line");
+  assert.doesNotMatch(view(false, false), /data-vm-test-honest/);
+  assert.ok(view(true, true, "he").includes(TEST_CARD_MESSAGES.he.testsDraft));
+  assert.ok(view(false, true, "en").includes("Save to test your changes."));
+});
+
+test("reception: receptionTestProfile = voiceId + style.speed only (warmth / emotion / language absent)", async () => {
+  // The pace notch IS the speed stop (tamara-voice's own mapping).
+  VOICE_PACES.forEach((p, i) => assert.equal(PACE_TO_SPEED_STOP[p], i, p));
+  const draft: VoiceModuleDraft = { engineId: "std", language: "he", voiceId: "liat", preset: "warm", pace: 1, scales: { warmth: 4, emotion: 0 } };
+  assert.deepEqual(receptionTestProfile(draft), { voiceId: "liat", style: { speed: 1 } });
+  assert.deepEqual(receptionTestProfile({ ...draft, pace: null, voiceId: "" }), {});
+});
+
+// ── #765: the reception flip (the token route takes the draft) ───────────────────────────────────────────────
+
+const RX_DRAFT: VoiceModuleDraft = { engineId: "std", language: "he", voiceId: "liat", preset: "warm", pace: 3, scales: { warmth: 4, emotion: 0 } };
+type RxStart = (d?: VoiceModuleDraft) => Promise<VoiceTestSession>;
+
+/** The token body the adapter sends for these options + draft (a 500 stops it before any room). */
+async function rxBody(opts: Parameters<typeof createReceptionStartTest>[0], draft: VoiceModuleDraft | undefined = RX_DRAFT): Promise<string> {
+  const calls: Call[] = [];
+  await withGlobalFetch(mockFetch(calls, 500, { error: "x" }), async () => {
+    await assert.rejects((createReceptionStartTest(opts) as RxStart)(draft));
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "/api/live-test/token");
+  return calls[0].body;
+}
+/** Today's body, from today's client (connectTestRoom with no profile). */
+async function todayBody(opts: { asUserId?: string; agentId?: string }): Promise<string> {
+  const calls: Call[] = [];
+  await withGlobalFetch(mockFetch(calls, 500, { error: "x" }), async () => {
+    await assert.rejects(connectTestRoom({ ...opts, audioEl: () => null, onTranscript: () => {}, onDisconnected: () => {}, onCreated: () => {} }));
+  });
+  return calls[0].body;
+}
+
+test("reception flip: dirty → the body carries profile {voiceId, style:{speed}} and nothing else", async () => {
+  for (const asUserId of [undefined, "user-example"]) {
+    const body = JSON.parse(await rxBody({ asUserId, dirty: true })) as Record<string, unknown>;
+    assert.deepEqual(body, { ...(asUserId ? { asUserId } : {}), profile: { voiceId: "liat", style: { speed: 3 } } });
+    const p = body.profile as Record<string, unknown>;
+    assert.deepEqual(Object.keys(p).sort(), ["style", "voiceId"], "no warmth / emotion / language / engine");
+    assert.deepEqual(Object.keys(p.style as object), ["speed"]);
+  }
+});
+
+test("reception flip: untouched → the body is byte-identical to today's; agentId → never a profile, even dirty", async () => {
+  for (const opts of [{}, { asUserId: "user-example" }]) {
+    assert.equal(await rxBody({ ...opts, dirty: false }), await todayBody(opts), `clean ${JSON.stringify(opts)}`);
+    assert.equal(await rxBody({ ...opts }), await todayBody(opts), `dirty absent ${JSON.stringify(opts)}`);
+  }
+  for (const opts of [{ agentId: "agent-example" }, { asUserId: "user-example", agentId: "agent-example" }]) {
+    const sent = await rxBody({ ...opts, dirty: true });
+    assert.equal(sent, await todayBody(opts), `agentId dirty ${JSON.stringify(opts)}`);
+    assert.ok(!sent.includes("profile"));
+  }
+  // The client alone: connectTestRoom never sends a profile beside an agentId.
+  const calls: Call[] = [];
+  await withGlobalFetch(mockFetch(calls, 500, { error: "x" }), async () => {
+    await assert.rejects(connectTestRoom({ agentId: "agent-example", profile: { voiceId: "liat" }, audioEl: () => null, onTranscript: () => {}, onDisconnected: () => {}, onCreated: () => {} }));
+  });
+  assert.equal(calls[0].body, JSON.stringify({ agentId: "agent-example" }));
+  // Presence control: the same sensor sees the profile when dirty without agentId.
+  assert.ok((await rxBody({ dirty: true })).includes('"profile"'));
+});
+
+test("reception flip: each draft refusal → its own sentence (fr / en / he); the card shows it", async () => {
+  const cases: [number, unknown, string][] = [
+    [409, { error: "not_testable" }, "not_testable"],
+    [400, { error: "invalid_voice_config", fields: ["voice.warmth"] }, "invalid_voice_config"],
+    [403, { error: "admin_only", fields: ["voice.voiceId"] }, "admin_only"],
+    [400, { error: "invalid_voice_config", fields: ["profile"] }, "invalid_voice_config"],
+  ];
+  for (const [status, body, reason] of cases) {
+    await withGlobalFetch(mockFetch([], status, body), async () => {
+      await assert.rejects((createReceptionStartTest({ dirty: true }) as RxStart)(RX_DRAFT), (e: unknown) => e instanceof VoiceTestError && e.reason === reason);
+    });
+  }
+  for (const reason of ["not_testable", "invalid_voice_config", "admin_only"] as const) {
+    const sentences = (["fr", "en", "he"] as const).map((l) => TEST_CARD_MESSAGES[l].errors[reason]);
+    assert.ok(sentences.every((x) => typeof x === "string" && x.length > 10), reason);
+    assert.notEqual(sentences[0], TEST_CARD_MESSAGES.fr.errors.failed, `${reason}: not the generic sentence`);
+  }
+  assert.equal(TEST_CARD_MESSAGES.fr.errors.invalid_voice_config, "Ces réglages ne peuvent pas être testés ici.");
+  // The card: a 409 reads its sentence (he).
+  await withGlobalFetch(mockFetch([], 409, { error: "not_testable" }), async () => {
+    const { m, html } = mountCard({ locale: "he", draft: RX_DRAFT, startTest: createReceptionStartTest({ dirty: true }) as RxStart });
+    m.result.start();
+    await settle();
+    assert.equal(m.result.phase, "error");
+    assert.ok(html().includes(TEST_CARD_MESSAGES.he.errors.not_testable));
+    m.unmount();
+  });
+  // A non-draft 400 / 403 (no draft code) keeps today's mapping (generic failed).
+  await withGlobalFetch(mockFetch([], 403, { error: "Forbidden" }), async () => {
+    await assert.rejects((createReceptionStartTest({}) as RxStart)(RX_DRAFT), (e: unknown) => e instanceof VoiceTestError && e.reason === "failed");
+  });
+});
+
+test("reception flip: the card's line on reception, dirty = the vox draft sentence", async () => {
+  const line = (locale: VoiceModuleLocale) =>
+    renderToStaticMarkup(
+      createElement(TestCardView, {
+        locale,
+        testUsesDraft: true,
+        dirty: true,
+        model: { phase: "idle", lines: [], failure: null, remainingMs: null, start() {}, stop() {}, canMute: false, muted: false, toggleMute() {} } as never,
+      }),
+    );
+  for (const l of ["fr", "en", "he"] as const) assert.ok(line(l).includes(TEST_CARD_MESSAGES[l].testsDraft.replace(/'/g, "&#x27;")), l);
+  const { readFileSync } = await import("node:fs");
+  const path = await import("node:path");
+  const src = readFileSync(path.resolve(__dirname, "../../components/bricks/voice/ReceptionVoiceModule.tsx"), "utf8");
+  assert.match(src, /testUsesDraft=\{true\}/, "the reception voice tile passes testUsesDraft");
+  assert.match(src, /createReceptionStartTest\(\{ asUserId: asUserId \?\? undefined, dirty: voiceDirty \}\)/, "its VOICE dirtiness to the adapter");
+  assert.match(src, /\bdirty=\{voiceDirty\}/, "and to the card");
+});
+
+test("reception flip, VOICE-only dirty: a non-voice edit → no profile, no draft line; a voice edit → both; reverted → clean", async () => {
+  const saved: ClientVoice = { ...CLIENT_DEFAULT_VOICE, voiceId: "liat", style: "warm", pace: "normal" };
+  const line = (dirty: boolean) =>
+    renderToStaticMarkup(
+      createElement(TestCardView, {
+        locale: "fr",
+        testUsesDraft: true,
+        dirty,
+        model: { phase: "idle", lines: [], failure: null, remainingMs: null, start() {}, stop() {}, canMute: false, muted: false, toggleMute() {} } as never,
+      }),
+    );
+  // The tile's path (ReceptionVoiceModule): voiceDirty = receptionVoiceDirty(saved, current) → the adapter's dirty AND the card's dirty.
+  const scenario = async (current: ClientVoice) => {
+    const voiceDirty = receptionVoiceDirty(saved, current);
+    return { voiceDirty, body: await rxBody({ dirty: voiceDirty }), html: line(voiceDirty) };
+  };
+  // 1. Only a non-voice field changed (hours, persona…: not in the voice): the form is dirty, the voice is not.
+  const hoursOnly = await scenario({ ...saved });
+  assert.equal(hoursOnly.voiceDirty, false);
+  assert.equal(hoursOnly.body, await todayBody({}), "no profile: today's body");
+  assert.doesNotMatch(hoursOnly.html, /data-vm-test-honest/, "no draft line (and no « save first » line)");
+  // 2. A voice change: profile + the draft line.
+  const faster = await scenario({ ...saved, pace: "fast" });
+  assert.equal(faster.voiceDirty, true);
+  assert.deepEqual(JSON.parse(faster.body), { profile: { voiceId: "liat", style: { speed: 3 } } });
+  assert.match(faster.html, /data-vm-test-honest="draft"[^>]*>Vous testez vos réglages actuels, pas encore enregistrés\./);
+  assert.doesNotMatch(faster.html, /Sauvegardez pour tester/);
+  // 3. Changed, then put back to the saved value: clean again.
+  const reverted = await scenario({ ...{ ...saved, pace: "fast" }, pace: "normal" });
+  assert.equal(reverted.voiceDirty, false);
+  assert.equal(reverted.body, await todayBody({}));
+  assert.doesNotMatch(reverted.html, /data-vm-test-honest/);
+  // An advanced (developer) key counts too, as in the save's voicePatch.
+  assert.equal(receptionVoiceDirty(saved, { ...saved, advanced: { ...saved.advanced, speed: 1.1 } }), true);
+});
+
+test("reception 400 invalid_voice_config: the save refuses the same draft but SHOWS NO field error → the neutral sentence only (no « Enregistrez-les… »)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const path = await import("node:path");
+  const { planReceptionDraft } = await import("../../lib/live-test/reception-draft");
+  const { planReceptionVoiceV2Write } = await import("../../lib/voice/reception-v2-write");
+  const { setVoiceContractFallbackSink } = await import("../../lib/voice/read");
+  setVoiceContractFallbackSink(() => {});
+  const COLUMNS = { voice: "marin", model: "gpt-realtime-2", speed: 1, realtimeProvider: null, voiceProfile: null, noiseReductionLevel: 8 };
+  // The same invalid draft through the REAL gates: the token route's dry run and the save (PUT /api/dashboard/config
+  // → lib/voice/route-writes.ts inboundVoiceConfigUpdates → the same planReceptionVoiceV2Write).
+  const profile = receptionTestProfile({ engineId: null, language: null, voiceId: "no-such-voice-xyz", preset: null, pace: 2, scales: {} });
+  const test400 = planReceptionDraft({ profile, storedVoiceConfig: null, storedColumns: COLUMNS, actor: "tenant" });
+  const save400 = planReceptionVoiceV2Write({ storedVoiceConfig: null, storedColumns: COLUMNS, v1Patch: { voiceId: "no-such-voice-xyz", pace: "normal" }, actor: "tenant" });
+  assert.ok(!test400.ok && !save400.ok);
+  assert.equal(test400.status, 400);
+  assert.deepEqual(test400.body, save400.body, "the save refuses it too, same { error, fields }");
+  assert.equal((save400.body as { error: string }).error, "invalid_voice_config");
+  assert.ok(((save400.body as { fields: string[] }).fields ?? []).length > 0, "the save's 400 carries field paths");
+  // …but the config form shows the owner ONE generic sentence for it, never the fields (config-form.tsx, the voice save branch).
+  const form = readFileSync(path.resolve(__dirname, "../../app/[locale]/dashboard/config-form.tsx"), "utf8");
+  assert.match(form, /data\?\.error === "invalid_voice_config"[\s\S]{0,120}\? t\("errVoiceSave"\)/, "the save's 400 → errVoiceSave");
+  const voiceBranch = form.slice(form.indexOf('data?.error === "invalid_voice_config"') - 400, form.indexOf('t("errVoiceSave")') + 40);
+  assert.doesNotMatch(voiceBranch, /fields/, "the voice save's error reads no fields");
+  for (const l of ["fr", "en", "he"]) {
+    const m = JSON.parse(readFileSync(path.resolve(__dirname, `../../messages/${l}.json`), "utf8"));
+    assert.doesNotMatch(m.DashboardConfig.errVoiceSave, /\{/, `${l}: errVoiceSave names no field`);
+  }
+  // So the VP's addition does NOT apply: the card shows only the neutral sentence.
+  assert.equal(TEST_CARD_MESSAGES.fr.errors.invalid_voice_config, "Ces réglages ne peuvent pas être testés ici.");
+  assert.equal(TEST_CARD_MESSAGES.en.errors.invalid_voice_config, "These settings can't be tested here.");
+  for (const l of ["fr", "en", "he"] as const) {
+    const x = TEST_CARD_MESSAGES[l].errors.invalid_voice_config;
+    assert.ok(!/Enregistrez-les|Save them|שמרו אותן/.test(x), `${l}: no « save to see » addition`);
+  }
+  await withGlobalFetch(mockFetch([], 400, test400.body), async () => {
+    const { m, html } = mountCard({ locale: "fr", draft: RX_DRAFT, startTest: createReceptionStartTest({ dirty: true }) as RxStart });
+    m.result.start();
+    await settle();
+    const h = html().replace(/&#x27;/g, "'");
+    assert.ok(h.includes("Ces réglages ne peuvent pas être testés ici."));
+    assert.ok(!h.includes("Enregistrez-les"));
+    m.unmount();
+  });
 });
 
 (async () => {
