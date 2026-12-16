@@ -161,7 +161,7 @@ export function createReceptionAdminKit(o: ReceptionAdminKitOptions): ReceptionA
         { type: "note", id: `samples.${e}.title`, text: `${tP("samplesTitle")} · ${tP(`engine.${e}`)}` },
         { type: "action", id: `samples.${e}`, label: busy === e ? tP("samplesRunning") : tP("samplesGenerate"), status: { kind, text: line, live: "polite" }, disabled },
       ];
-      if (missingKey) out.push({ type: "note", id: `samples.${e}.missingKey`, text: tP.markup("samplesMissingKey", { env: missingKey, k: (c) => c }), role: "note", tone: "warning" });
+      if (missingKey) out.push({ type: "note", id: `samples.${e}.missingKey`, text: tP.markup("samplesMissingKey", { env: missingKey, k: (c) => c }), role: "note", tone: "warningStrong" });
       for (const fl of p?.failed ?? [])
         out.push({
           type: "note",

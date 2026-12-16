@@ -67,10 +67,18 @@ export function DescribedFields({ set, value, onChange, disabled }: DescribedFie
   );
 }
 
+/** Each note tone's colour token (a site theme sets its value: reception keeps its exact hex per line). */
+export const NOTE_TONE_TOKEN = {
+  muted: "--vm-muted",
+  warning: "--vm-warning-text",
+  warningStrong: "--vm-warning-strong-text",
+  danger: "--vm-status-danger-text",
+} as const;
 const NOTE_TONE = {
   muted: "text-[var(--vm-muted)]",
   warning: "font-semibold text-[var(--vm-warning-text)]",
-  danger: "text-[var(--vm-danger-text)]",
+  warningStrong: "font-semibold text-[var(--vm-warning-strong-text)]",
+  danger: "text-[var(--vm-status-danger-text)]",
 } as const;
 
 function NoteLine({ f }: { f: Extract<AdminField, { type: "note" }> }) {
