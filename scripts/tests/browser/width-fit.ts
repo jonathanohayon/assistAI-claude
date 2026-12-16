@@ -146,6 +146,11 @@ export async function fitCheck(page: Page, scope: string, headroom: number, sele
           let worst = 0;
           for (const t of texts) {
             for (let p = t.parentElement; p; p = p.parentElement) {
+              // A DELIBERATE truncation (text-overflow: ellipsis on a clipping box, or a line clamp) shows « … »:
+              // not a clip, and it shields every box above it.
+              const pcs = getComputedStyle(p);
+              const clamp = pcs.getPropertyValue("-webkit-line-clamp");
+              if ((pcs.textOverflow === "ellipsis" && pcs.overflowX !== "visible") || (clamp && clamp !== "none")) break;
               if (clipping(p)) {
                 const b = p.getBoundingClientRect();
                 const left = b.left + p.clientLeft;
@@ -223,24 +228,31 @@ export async function fitPresence(page: Page): Promise<string[]> {
     c.setAttribute("dir", "rtl");
     c.style.cssText = "position:fixed;top:0;inset-inline-start:0;width:320px;z-index:2147483647;background:#fff;";
     c.innerHTML =
-      '<a href="#" id="fp-cut" style="display:block;width:60px;overflow:hidden;white-space:nowrap">להתחיל בחינם בלי כרטיס אשראי</a>' +
-      '<a href="#" id="fp-glow" style="display:block;position:relative;overflow:hidden;white-space:nowrap;width:200px"><span aria-hidden="true" style="position:absolute;inset-block:0;inset-inline-start:-300px;width:700px"></span>להתחיל בחינם</a>' +
+      '<a href="#" role="button" id="fp-cut" style="display:block;width:60px;overflow:hidden;white-space:nowrap">להתחיל בחינם בלי כרטיס אשראי</a>' +
+      '<button type="button" id="fp-nodots" style="display:block;width:120px;overflow:hidden;white-space:nowrap">Sans nom lun.–jeu. 09:00–18:00, ven. 09:00–13:00</button>' +
+      '<button type="button" id="fp-dots" style="display:block;width:120px"><span style="display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">Avec nom lun.–jeu. 09:00–18:00, ven. 09:00–13:00</span></button>' +
+      '<a href="#" role="button" id="fp-glow" style="display:block;position:relative;overflow:hidden;white-space:nowrap;width:200px"><span aria-hidden="true" style="position:absolute;inset-block:0;inset-inline-start:-300px;width:700px"></span>להתחיל בחינם</a>' +
       '<span id="fp-badge" class="rounded-full" style="display:inline-flex;width:90px">סיסמאות לעולם לא נשמרות כטקסט גלוי</span>' +
       '<span id="fp-badge-cut" class="rounded-full" style="display:block;width:50px;overflow:hidden;white-space:nowrap">סיסמאות לעולם לא נשמרות</span>';
     document.body.append(c);
   });
   try {
     const { rows } = await fitCheck(page, "#fit-presence", FIT_HEADROOM, FIT_SELECTOR_WIDE);
-    const by = (t: string) => rows.find((r) => r.text.startsWith(t));
     const problems: string[] = [];
-    const cut = by("להתחיל בחינם בלי");
-    const glow = rows.find((r) => r.text === "להתחיל בחינם");
-    const badge = rows.find((r) => r.text.startsWith("סיסמאות לעולם לא נשמרות כ"));
-    const badgeCut = rows.find((r) => r.text === "סיסמאות לעולם לא נשמרות");
-    if (!cut || cut.ok) problems.push(`presence: an RTL link cut by its 60 px box must be RED: ${JSON.stringify(cut)}`);
-    if (!glow || !glow.ok) problems.push(`presence: an RTL link with a 700 px decorative child must be GREEN: ${JSON.stringify(glow)}`);
-    if (!badge || !badge.ok) problems.push(`presence: a static badge that wraps must be GREEN: ${JSON.stringify(badge)}`);
-    if (!badgeCut || badgeCut.ok) problems.push(`presence: a badge cut by its box must be RED: ${JSON.stringify(badgeCut)}`);
+    // Every plant must be SEEN before its verdict counts (a plant outside the selector reads as "undefined").
+    const plants: [string, (t: string) => boolean, boolean][] = [
+      ["an RTL link cut by its 60 px box", (t) => t.startsWith("להתחיל בחינם בלי"), false],
+      ["an RTL link with a 700 px decorative child", (t) => t === "להתחיל בחינם", true],
+      ["a static badge that wraps", (t) => t.startsWith("סיסמאות לעולם לא נשמרות כ"), true],
+      ["a badge cut by its box", (t) => t === "סיסמאות לעולם לא נשמרות", false],
+      ["a button cut with NO ellipsis", (t) => t.startsWith("Sans nom"), false],
+      ["a button whose label ends in an ellipsis", (t) => t.startsWith("Avec nom"), true],
+    ];
+    for (const [what, match, green] of plants) {
+      const seen = rows.filter((r) => match(r.text));
+      if (seen.length < 1) problems.push(`presence: ${what} was not measured (${rows.length} row(s): ${rows.map((r) => r.what).join(", ")})`);
+      else if (seen[0].ok !== green) problems.push(`presence: ${what} must be ${green ? "GREEN" : "RED"}: ${JSON.stringify(seen[0])}`);
+    }
     return problems;
   } finally {
     await page.evaluate(() => document.getElementById("fit-presence")?.remove());
