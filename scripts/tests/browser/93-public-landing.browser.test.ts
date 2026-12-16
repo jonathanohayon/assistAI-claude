@@ -164,7 +164,7 @@ import { effectiveEngineVoiceName } from "../../../lib/voice/choice";
 import { DEFAULT_VOICE } from "../../../lib/voice/contract";
 import { voiceSlug } from "../../../lib/voice/voice-label";
 import { installSrgb } from "./focus-measure";
-import { fmt, wordmarkContrast } from "./wordmark-measure";
+import { WORDMARK_HOOK, fmt, isOpaqueWhite, wordmarkContrast, wordmarkOf } from "./wordmark-measure";
 import { ACCOUNTS, BASE, ENGINE, SHIFT_TAB_KEY, TAB_KEY, accountEmail, assert, blocked, captureForReview, networkQuiet, newSession, ok, psql, runSuite, signIn, signInVox, until, waitUntil, type Locale, type Width } from "./helpers";
 import { WEBKIT_ESCAPE_ROUNDS_FLOOR, knownFinding } from "./known-findings";
 
@@ -1467,11 +1467,26 @@ void runSuite(async () => {
     await load(page, `${BASE()}/fr`, "presence landing");
     // The white variant forced in-page AFTER the scroll (on the nav's real white bar).
     await scrollPastHero(page);
-    await page.evaluate(() => {
-      const w = [...document.querySelectorAll("header span.font-display")].find((e) => e.textContent === "Tamara") as HTMLElement;
-      w.style.setProperty("color", "#ffffff", "important");
-    });
+    // Planted through a STYLESHEET on the Logo's hook (a re-render can't drop it), transitions off so the
+    // computed colour is the end value at once (the old inline plant was read mid-transition off macOS:
+    // 4.15:1 = the violet it replaced). The measurer's inline `color: transparent !important` (the surface
+    // capture) still wins over this sheet: inline !important beats a sheet's !important.
+    await page.addStyleTag({ content: `${WORDMARK_HOOK} { color: #ffffff !important; transition: none !important; }` });
+    // Proven BEFORE measuring: the hook is the element the measurer reads, and it paints white.
+    const paint = await waitUntil(`the planted wordmark to paint white (${ENGINE}/${process.platform})`, () =>
+      page.evaluate((hook) => {
+        const e = document.querySelector(hook);
+        if (!e) return null;
+        const cs = getComputedStyle(e);
+        return { color: cs.color, fill: cs.getPropertyValue("-webkit-text-fill-color"), text: e.textContent };
+      }, WORDMARK_HOOK).then((p) => (p && isOpaqueWhite(p.color) && isOpaqueWhite(p.fill) ? p : null)),
+    );
+    assert.ok(
+      await wordmarkOf(page).evaluate((e, hook) => e === document.querySelector(hook), WORDMARK_HOOK),
+      `presence (${ENGINE}/${process.platform}): the wordmark the sensor measures is not the planted ${WORDMARK_HOOK}`,
+    );
     const planted = await wordmarkContrast(page, scratch);
+    assert.ok(planted.hooked && isOpaqueWhite(planted.text), `presence (${ENGINE}/${process.platform}): the plant is not applied where measured: ${fmt(planted)} (before: ${JSON.stringify(paint)})`);
     contrastSensorRed = planted.p05 < MIN_GRAPHIC_RATIO;
     if (contrastSensorRed) ok(`presence: the white wordmark forced after the scroll (on the white bar) is RED: ${fmt(planted)}`);
     else console.log(knownFinding("V6", `contrast: not proven on ${ENGINE}/${process.platform}: the presence control measured ${fmt(planted)} (must be < ${MIN_GRAPHIC_RATIO}:1); (c) and (d) count no verdict on this run`));
