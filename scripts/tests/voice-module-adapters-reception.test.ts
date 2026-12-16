@@ -43,11 +43,11 @@ console.log("voice module × reception adapter");
 test("capabilities = TODAY's VoiceBrick gating (tenant, tenant in developer mode, admin; showPace)", () => {
   assert.equal(STYLE_SELECTOR_TENANT_VISIBLE, false, "the premise: the style selector is closed to tenants today");
   const tenant = receptionCapabilities({ isAdmin: false, developerMode: false, showPace: true });
-  assert.deepEqual(tenant, { engineRow: false, languageRow: false, presets: false, presetsAdminOnly: false, pace: true, fineScales: [], moreSettings: true, developer: false, admin: false, micTest: true });
+  assert.deepEqual(tenant, { engineRow: false, languageRow: false, presets: false, presetsAdminOnly: false, pace: true, fineScales: [], moreSettings: true, developer: false, admin: false, micTest: true, devLimits: false, devSpeed: false, adminLanguageHint: false, adminFillers: false, adminSpeakingStyle: false });
   const dev = receptionCapabilities({ isAdmin: false, developerMode: true, showPace: true });
-  assert.deepEqual(dev, { ...tenant, developer: true }, "developer mode opens level 3 only (showLevel3), never the presets");
+  assert.deepEqual(dev, { ...tenant, developer: true, devLimits: true, devSpeed: true }, "developer mode opens level 3 only (showLevel3), never the presets");
   const admin = receptionCapabilities({ isAdmin: true, developerMode: false, showPace: true });
-  assert.deepEqual(admin, { ...tenant, presets: true, presetsAdminOnly: true, developer: true, admin: true }, "an admin: presets (with the badge), level 3");
+  assert.deepEqual(admin, { ...tenant, presets: true, presetsAdminOnly: true, developer: true, admin: true, devLimits: true, devSpeed: true, adminLanguageHint: true, adminFillers: true, adminSpeakingStyle: true }, "an admin: presets (with the badge), level 3");
   assert.equal(receptionCapabilities({ isAdmin: false, developerMode: false }).pace, false, "no showPace → no pace (VoiceBrick's default)");
   // Presence control: a mutant opening the presets to an owner differs from the real gating.
   const mutant = { ...tenant, presets: true };

@@ -72,9 +72,9 @@ async function main() {
 
   await test("capabilities: languages, pace, fine scales from the SERVER's controls; presets off; developer = admin; micTest = the page's rule", () => {
     const tenant = stateOf(viewOf(OPENAI, "openai", "tenant"));
-    assert.deepEqual(voxCapabilities(tenant, { admin: false, micTest: false }), { engineRow: false, languageRow: true, presets: false, pace: true, fineScales: [], moreSettings: false, developer: false, admin: false, micTest: false });
+    assert.deepEqual(voxCapabilities(tenant, { admin: false, micTest: false }), { engineRow: false, languageRow: true, presets: false, pace: true, fineScales: [], moreSettings: false, developer: false, admin: false, micTest: false, devLimits: false, devSpeed: false, adminLanguageHint: false, adminFillers: false, adminSpeakingStyle: false });
     const admin = stateOf(viewOf(OPENAI, "openai", "admin"));
-    assert.deepEqual(voxCapabilities(admin, { admin: true, micTest: true }), { engineRow: false, languageRow: true, presets: false, pace: true, fineScales: ["warmth", "emotion"], moreSettings: true, developer: true, admin: true, micTest: true });
+    assert.deepEqual(voxCapabilities(admin, { admin: true, micTest: true }), { engineRow: false, languageRow: true, presets: false, pace: true, fineScales: ["warmth", "emotion"], moreSettings: true, developer: true, admin: true, micTest: true, devLimits: false, devSpeed: false, adminLanguageHint: false, adminFillers: false, adminSpeakingStyle: false });
     const opened = stateOf(viewOf(OPENAI, "openai", "tenant", LANGS, { openai: ["warmth"] }));
     assert.deepEqual(voxCapabilities(opened, VIEWER).fineScales, ["warmth"], "a style the admin opened: that one only");
     const grok = stateOf(viewOf(stored({ engine: "xai", style: { warmth: 4 } }), "xai", "tenant"), "ella");
