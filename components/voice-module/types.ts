@@ -158,9 +158,34 @@ export interface VoiceTestSession {
   stop(): void;
   /** Mutes / unmutes the caller's microphone. Optional: the card shows its mute toggle ONLY when the session has it. */
   setMuted?(muted: boolean): void;
+  /**
+   * Q1: who is speaking now, from the room's ACTIVE-SPEAKER signal (received, client-side; nothing is published):
+   * "agent" when a remote participant speaks, "caller" when only the local one does, null when nobody does.
+   * Optional: absent → the card's pill only ever says « Tamara vous écoute » (a speaking state is never guessed).
+   */
+  onSpeaking?(listener: (who: VoiceTestSpeaker) => void): () => void;
 }
 
+export type VoiceTestSpeaker = "agent" | "caller" | null;
+
+/**
+ * onState's states. "ended" carries detail.reason: "limit" (the server's limit was reached) or "remote" (the other
+ * side ended the session); "error" carries a reason key (./test-messages VoiceTestReason, e.g. "connection_lost").
+ */
 export type VoiceTestState = "connecting" | "live" | "ended" | "error";
+
+/** The phases a site's transport goes through BEFORE startTest() resolves (Q1, a UI-only contract addition). */
+export type VoiceTestPhase = "mic" | "connecting";
+
+/** startTest()'s optional second argument. */
+export interface VoiceTestStartOptions {
+  /**
+   * Called by the adapter around its steps: "mic" right before the browser's microphone prompt (getUserMedia, or
+   * the room's microphone publish), "connecting" right before the session token / the room connect. Without it the
+   * card goes straight to « Connexion… », as before.
+   */
+  onPhase?: (phase: VoiceTestPhase) => void;
+}
 
 export interface VoiceModuleProps {
   locale: VoiceModuleLocale;
@@ -179,11 +204,12 @@ export interface VoiceModuleProps {
    * anything else reads as "failed". It receives the module's live `value` (VP « test what you see »): a site whose
    * route takes a profile builds it from that draft; one whose route does not yet ignores it.
    */
-  startTest?: (draft: VoiceModuleDraft) => Promise<VoiceTestSession>;
+  startTest?: (draft: VoiceModuleDraft, options?: VoiceTestStartOptions) => Promise<VoiceTestSession>;
   /**
    * DATA for the test card's honest line when `dirty`: true → the test runs the CURRENT (unsaved) settings
    * (« Vous testez vos réglages actuels, pas encore enregistrés. », vox); false / absent → it runs the SAVED ones
-   * (LiveTest.saveFirst, reception).
+   * (« Le test utilise vos réglages enregistrés, pas vos modifications. » + LiveTest.saveFirst, reception). THE
+   * flip: reception sets it to true in the PR that makes its token route take the draft's profile.
    */
   testUsesDraft?: boolean;
   /** The site has unsaved changes (the honest line shows only then). */

@@ -13,12 +13,15 @@
 //     endToleranceMs of the server's limit (the worker stops at ITS clock: the normal end) → "ended".
 //   - mute (Q1): setMuted → the vox session's setMuted (localParticipant.setMicrophoneEnabled(!muted) on the
 //     microphone already published); a no-op after stop.
+//   - phases (Q1): onPhase("mic") right before the browser's microphone prompt, onPhase("connecting") right before
+//     the token / room; a drop at the limit is "ended" { reason: "limit" };
+//   - who speaks (Q1): the room's active speakers (mic-room-core, received only) → session.onSpeaking;
 //   - failures: MicTransportError kinds → the module's reason keys. The 429 carries no minutes figure (vox's
 //     one-sentence rule, VP 07/12).
 
 import { browserDeps, createLiveMicTransport, micFailureKind, type LiveMicDeps, type MicSession } from "../vox/mic-transport";
 import { VoiceTestError } from "../voice-module/test-messages";
-import type { VoiceModuleDraft, VoiceTestSession } from "../voice-module/types";
+import type { VoiceModuleDraft, VoiceTestSession, VoiceTestStartOptions } from "../voice-module/types";
 import { createSessionHub, limitMsFromBody } from "./session-hub";
 
 export type VoxTestOptions<P extends object> = {
@@ -51,10 +54,10 @@ export function withLimitRead(base: LiveMicDeps, onLimit: (limitMs: number | nul
 export function createVoxStartTest<P extends object>(
   opts: VoxTestOptions<P>,
   deps: LiveMicDeps = browserDeps(),
-): (draft?: VoiceModuleDraft) => Promise<VoiceTestSession> {
+): (draft?: VoiceModuleDraft, options?: VoiceTestStartOptions) => Promise<VoiceTestSession> {
   const now = opts.now ?? (() => Date.now());
   const tolerance = opts.endToleranceMs ?? 0;
-  return async (draft) => {
+  return async (draft, options) => {
     const profile = typeof opts.profile === "function" ? opts.profile(draft) : opts.profile;
     let limitMs: number | null = null;
     const transport = createLiveMicTransport<P>(
@@ -63,6 +66,7 @@ export function createVoxStartTest<P extends object>(
         limitMs = v;
       }),
     );
+    options?.onPhase?.("mic");
     try {
       await transport.askMicrophone();
     } catch (e) {
@@ -71,13 +75,15 @@ export function createVoxStartTest<P extends object>(
     let mic: MicSession | null = null;
     let startedAt = 0;
     const hub = createSessionHub(() => mic?.stop());
+    options?.onPhase?.("connecting");
     try {
       mic = await transport.connect(profile, {
         level: () => {},
         transcript: (line) => hub.line({ who: line.role === "user" ? "caller" : "agent", text: line.text }),
+        speaking: (who) => hub.speaking(who),
         dropped: () => {
           const limit = hub.session.limitMs;
-          if (limit !== null && now() - startedAt >= limit - tolerance) hub.state("ended");
+          if (limit !== null && now() - startedAt >= limit - tolerance) hub.state("ended", { reason: "limit" });
           else hub.state("error", { reason: "connection_lost" });
         },
       });
@@ -98,6 +104,7 @@ export function createVoxStartTest<P extends object>(
       },
       onLine: hub.session.onLine,
       onState: hub.session.onState,
+      onSpeaking: hub.session.onSpeaking,
       stop: hub.session.stop,
       setMuted: (muted: boolean) => {
         if (!hub.stopped) opened.setMuted?.(muted);

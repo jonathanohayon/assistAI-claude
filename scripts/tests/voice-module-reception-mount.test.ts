@@ -117,8 +117,11 @@ async function main() {
     assert.doesNotMatch(render({ isAdmin: true }), /data-voice-row="engine"/, "reception admin: still no engine ROW (engineRow off, as today)");
   });
 
-  await test("unsaved changes: the « save first » line, as the panel showed it (presence: absent when clean)", () => {
-    assert.match(render({ dirty: true }), /data-vm-test-honest="saved"[^>]*>Sauvegardez pour tester vos changements\./);
+  await test("unsaved changes: the « saved settings » line + « save first » in bold (presence: absent when clean)", () => {
+    assert.match(
+      render({ dirty: true }),
+      /data-vm-test-honest="saved"[^>]*><p[^>]*>Le test utilise vos réglages enregistrés, pas vos modifications\.<\/p><p[^>]*font-semibold[^>]*>Sauvegardez pour tester vos changements\./,
+    );
     assert.doesNotMatch(render(), /data-vm-test-honest/);
   });
 

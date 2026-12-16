@@ -1,6 +1,7 @@
 "use client";
 
 // The ONE voice module's root (contract and final layout: ./types.ts). Top to bottom:
+//   the summary line (Q1: voice · style · rhythm · language, live from the draft; ./VoiceSummary) ·
 //   engine row (capability engineRow) · call-language row (capability languageRow) · the voice cards ·
 //   <StyleSection> · <TestCard> (capability micTest + a startTest).
 // Desktop (≥ 64rem, Tailwind `lg`): the panel on the start side, the test card in a sticky column on the end
@@ -17,6 +18,7 @@ import { StyleSection } from "./StyleSection";
 import { TestCard } from "./TestCard";
 import type { ModuleOption, VoiceModuleCapabilities, VoiceModuleProps } from "./types";
 import { VoiceCards } from "./VoiceCards";
+import { VoiceSummary } from "./VoiceSummary";
 
 export { stopVoicePreview } from "./VoiceCards";
 
@@ -58,6 +60,15 @@ export function VoiceModule(props: VoiceModuleProps) {
 
   const panel = (
     <div className="flex min-w-0 flex-col gap-5" data-voice-panel>
+      <VoiceSummary
+        locale={locale}
+        capabilities={capabilities}
+        voices={props.voices}
+        languages={languages}
+        value={value}
+        currentVoiceOutsideList={props.currentVoiceOutsideList}
+        dirty={props.dirty}
+      />
       {engines.length > 0 && (
         <Row
           testId="engine"

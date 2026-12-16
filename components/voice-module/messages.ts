@@ -42,6 +42,11 @@ export interface VoiceModuleMessages {
   listenHintMic: string;
   testing: string;
   testingHint: string;
+  // ── The summary line (Q1, spec item 6) ──
+  /** Read before the line by a screen reader only. */
+  summaryPrefix: string;
+  /** The tag beside the line while the site has unsaved changes (`dirty`). */
+  unsaved: string;
 }
 
 const fr: VoiceModuleMessages = {
@@ -71,6 +76,8 @@ const fr: VoiceModuleMessages = {
   listenHintMic: "«\u202fÉcouter\u202f» fait entendre la voix seule\u202f; le style s'entend au micro.", // Vox.account.voiceStyle.voiceHintMic
   testing: "en test", // Vox.account.voiceStyle.inTest
   testingHint: "en test\u202f: visible par les administrateurs uniquement, pas encore proposé aux clients", // Vox.account.voiceStyle.inTestHint
+  summaryPrefix: "Réglage actuel\u202f:", // NEW (Q1)
+  unsaved: "Non enregistré", // NEW (Q1)
 };
 
 const en: VoiceModuleMessages = {
@@ -100,6 +107,8 @@ const en: VoiceModuleMessages = {
   listenHintMic: "“Listen” plays the voice on its own; the style is heard at the microphone.", // Vox.account.voiceStyle.voiceHintMic
   testing: "in test", // Vox.account.voiceStyle.inTest
   testingHint: "in test: visible to admins only, not offered to customers yet", // Vox.account.voiceStyle.inTestHint
+  summaryPrefix: "Current setting:", // NEW (Q1)
+  unsaved: "Unsaved", // NEW (Q1)
 };
 
 // Vox has no Hebrew catalogue (messages/vox/ holds fr + en only): the three vox-only labels are NEW here.
@@ -131,6 +140,8 @@ const he: VoiceModuleMessages = {
   listenHintMic: "«האזנה» משמיעה את הקול בלבד; את הסגנון שומעים במיקרופון.", // NEW
   testing: "בבדיקה", // NEW
   testingHint: "בבדיקה: גלוי למנהלים בלבד, עדיין לא מוצע ללקוחות", // NEW
+  summaryPrefix: "ההגדרה הנוכחית:", // NEW (Q1)
+  unsaved: "לא נשמר", // NEW (Q1)
 };
 
 export const VOICE_MODULE_MESSAGES: Record<VoiceModuleLocale, VoiceModuleMessages> = { fr, en, he };

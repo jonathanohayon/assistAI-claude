@@ -38,6 +38,8 @@ export type MicListeners = {
   dropped: () => void;
   /** A conversation turn the worker sent (receive only: the browser publishes nothing). Optional. */
   transcript?: (line: MicTranscriptLine) => void;
+  /** Q1: who speaks now, from the room's active speakers (received only): a remote participant = the agent. Optional. */
+  speaking?: (who: "agent" | "caller" | null) => void;
 };
 
 export type MicSession = {

@@ -2,15 +2,20 @@
 // (components/live-test/connect-test-room: POST /api/live-test/token, body unchanged, then the room).
 //   - limitMs: the token route's top-level `maxSeconds` × 1000; absent → null (the card shows no countdown);
 //   - lines: the worker's transcript data messages (role user → caller, assistant → agent);
-//   - state: resolves once connected (= live); the room's Disconnected → "ended" (reception went back to idle);
+//   - state: resolves once connected (= live); the room's Disconnected → "ended" { reason: "limit" } when it lands
+//     within endToleranceMs of the server's limit, "ended" { reason: "remote" } when the server side closed it
+//     (room deleted / closed, participant removed), else "error" connection_lost (Q1: ended always says why);
+//   - phases (Q1): onPhase("connecting") before the token / room, onPhase("mic") right before the microphone is
+//     published (the browser's prompt); a refused microphone → mic_refused, none → no_microphone;
+//   - who speaks (Q1): the room's active speakers (received only) → session.onSpeaking;
 //   - mute: setMuted(m) → the room's local microphone (setMicrophoneEnabled(!m)), as LiveTestPanelLK does;
 //   - failures: LiveTestError codes → the module's reason keys (no server text).
 // The room SDK stays out of the page's chunks: connect-test-room is loaded with a dynamic import at the click.
 
-import type { connectTestRoom as ConnectTestRoom, TestRoom } from "../live-test/connect-test-room";
+import type { connectTestRoom as ConnectTestRoom, TestRoom, TestRoomEnd } from "../live-test/connect-test-room";
 import { LiveTestError, type LiveTestErrorCode } from "../live-test/live-test-error";
 import { VoiceTestError, type VoiceTestReason } from "../voice-module/test-messages";
-import type { VoiceModuleDraft, VoiceTestSession } from "../voice-module/types";
+import type { VoiceModuleDraft, VoiceTestSession, VoiceTestStartOptions } from "../voice-module/types";
 import { createSessionHub, limitMsFromBody } from "./session-hub";
 
 export type ReceptionTestDeps = {
@@ -18,6 +23,8 @@ export type ReceptionTestDeps = {
   load: () => Promise<typeof ConnectTestRoom>;
   /** The agent's audio sink (not in the DOM: an audio element plays detached). */
   createAudio: () => HTMLAudioElement | null;
+  /** The clock the « dropped at the limit » rule reads (default Date.now). */
+  now?: () => number;
 };
 
 const browserReceptionDeps = (): ReceptionTestDeps => ({
@@ -65,11 +72,15 @@ export function receptionTestProfile(draft: VoiceModuleDraft): ReceptionTestProf
 
 /** The site passes what LiveTestPanelLK passed (asUserId for an admin's view, agentId for an outbound agent). */
 export function createReceptionStartTest(
-  opts: { asUserId?: string; agentId?: string },
+  opts: { asUserId?: string; agentId?: string; /** A drop this close to the limit (ms) is the normal end. Default 2000. */ endToleranceMs?: number },
   deps: ReceptionTestDeps = browserReceptionDeps(),
-): () => Promise<VoiceTestSession> {
-  return async () => {
+): (draft?: VoiceModuleDraft, options?: VoiceTestStartOptions) => Promise<VoiceTestSession> {
+  const now = deps.now ?? (() => Date.now());
+  const tolerance = opts.endToleranceMs ?? 2000;
+  return async (_draft, options) => {
     let room: TestRoom | null = null;
+    let micFailure: "refused" | "no_microphone" | null = null;
+    let startedAt: number | null = null;
     let audio: HTMLAudioElement | null = null;
     const hub = createSessionHub(() => {
       const r = room;
@@ -83,22 +94,36 @@ export function createReceptionStartTest(
     } catch {
       throw new VoiceTestError("failed");
     }
+    const ended = (how?: TestRoomEnd) => {
+      const limit = hub.session.limitMs;
+      if (startedAt !== null && limit !== null && now() - startedAt >= limit - tolerance) hub.state("ended", { reason: "limit" });
+      else if (how === "lost") hub.state("error", { reason: "connection_lost" });
+      else hub.state("ended", { reason: "remote" });
+    };
+    options?.onPhase?.("connecting");
     try {
       await connect({
         asUserId: opts.asUserId,
         agentId: opts.agentId,
         audioEl: () => (audio ??= deps.createAudio()),
         onTranscript: (line) => hub.line({ who: line.role === "user" ? "caller" : "agent", text: line.text }),
-        onDisconnected: () => hub.state("ended"),
+        onDisconnected: ended,
         onCreated: (r) => {
           room = r;
         },
         onTokenBody: (body) => hub.setLimitMs(limitMsFromBody(body)),
+        onMicPrompt: () => options?.onPhase?.("mic"),
+        onMicFailure: (kind) => {
+          micFailure = kind;
+        },
+        onActiveSpeaker: (who) => hub.speaking(who),
       });
     } catch (e) {
       hub.session.stop();
+      if (micFailure) throw new VoiceTestError(micFailure === "refused" ? "mic_refused" : "no_microphone");
       throw receptionTestFailure(e);
     }
+    startedAt = now();
     hub.state("live");
     return {
       get limitMs() {
@@ -106,6 +131,7 @@ export function createReceptionStartTest(
       },
       onLine: hub.session.onLine,
       onState: hub.session.onState,
+      onSpeaking: hub.session.onSpeaking,
       stop: hub.session.stop,
       setMuted: (muted: boolean) => {
         if (room && !hub.stopped) void room.setMicrophoneEnabled(!muted).catch(() => {});

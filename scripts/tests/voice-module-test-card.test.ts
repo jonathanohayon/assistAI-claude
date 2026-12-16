@@ -153,7 +153,7 @@ test("lines: rendered in order, agent / caller, trimmed; empty hint before any l
   s.line("caller", "   ");
   await settle();
   const h = html();
-  const got = [...h.matchAll(/data-vm-line="(agent|caller)"[^>]*><span[^>]*>([^<]*)</g)].map((x) => `${x[1]}:${x[2]}`);
+  const got = [...h.matchAll(/data-vm-line="(agent|caller)"[^>]*><span[^>]*>[^<]*<\/span><p[^>]*>([^<]*)</g)].map((x) => `${x[1]}:${x[2]}`);
   assert.deepEqual(got, ["agent:Bonjour, ici Tamara.", "caller:Je voudrais un rendez-vous", "agent:Bien sûr."]);
   assert.ok(!h.includes(TEST_CARD_MESSAGES.fr.emptyLive));
   m.unmount();
@@ -251,17 +251,19 @@ test("errors: a rejected start shows the module's sentence; a mid-session error 
   m.unmount();
 });
 
-test("state: aria-live polite on the state line; ended from the session goes back to « Prêt »", async () => {
+test("state: aria-live polite on the state line; ended from the session reads « Terminé » + its reason (never « Prêt »)", async () => {
   const s = fakeSession(null);
   const { m, html } = mountCard({ locale: "fr", startTest: async () => s });
   assert.match(html(), /role="status" aria-live="polite"[^>]*>.*Prêt/);
   m.result.start();
   await settle();
-  assert.match(html(), /aria-live="polite"[^>]*>.*En ligne — parlez/);
+  assert.match(html(), /aria-live="polite"[^>]*>.*Tamara vous écoute/);
   s.state("ended");
   await settle();
   assert.equal(m.result.phase, "ended");
-  assert.match(html(), /aria-live="polite"[^>]*>.*Prêt/);
+  assert.match(html(), /aria-live="polite"[^>]*>.*Terminé/);
+  assert.doesNotMatch(html(), /aria-live="polite"[^>]*>.*Prêt/);
+  assert.match(html(), /data-vm-test-end="remote"[^>]*>Tamara a mis fin à l&#x27;appel\./);
   m.unmount();
 });
 
@@ -274,8 +276,8 @@ test("he: the card speaks Hebrew (title, state, error) and a Hebrew line is dir=
   s.line("agent", "שלום, כאן תמרה");
   await settle();
   const h = html();
-  assert.ok(h.includes("מחובר — דברו"));
-  assert.match(h, /dir="rtl" lang="he"[^>]*>שלום, כאן תמרה</);
+  assert.ok(h.includes("Tamara מקשיבה"));
+  assert.match(h, /data-vm-line="agent"[^>]*><span[^>]*>Tamara<\/span><p dir="auto"[^>]*>שלום, כאן תמרה</);
   assert.equal(countdownOf(h), "2:00");
   m.unmount();
   const e = mountCard({ locale: "he", startTest: () => Promise.reject(new VoiceTestError("no_microphone")) });
@@ -657,7 +659,7 @@ test("vox card: the module's card shows the mute toggle and the transcript over 
   await settle();
   const h = html();
   assert.match(h, /data-vm-test-mute[^>]*>Couper le micro</);
-  assert.match(h, /data-vm-line="agent"[^>]*><span[^>]*>Bonjour</);
+  assert.match(h, /data-vm-line="agent"[^>]*><span[^>]*>Tamara<\/span><p[^>]*>Bonjour</);
   assert.match(h, /data-vm-test-countdown[^>]*>2:00</);
   m.result.toggleMute();
   await settle();
@@ -734,7 +736,7 @@ test("card: startTest receives the module's live draft; the honest line by site 
       }),
     );
   assert.match(view(true, true), /data-vm-test-honest="draft"[^>]*>Vous testez vos réglages actuels, pas encore enregistrés\.</);
-  assert.match(view(false, true), /data-vm-test-honest="saved"[^>]*>Sauvegardez pour tester vos changements\.</);
+  assert.match(view(false, true), /data-vm-test-honest="saved"[^>]*><p[^>]*>Le test utilise vos réglages enregistrés, pas vos modifications\.<\/p><p[^>]*>Sauvegardez pour tester vos changements\.</);
   assert.match(view(undefined, true), /data-vm-test-honest="saved"/, "absent = reception's (saved)");
   assert.doesNotMatch(view(true, false), /data-vm-test-honest/, "clean: no line");
   assert.doesNotMatch(view(false, false), /data-vm-test-honest/);
