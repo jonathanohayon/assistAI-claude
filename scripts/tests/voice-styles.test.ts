@@ -82,11 +82,11 @@ for (const engine of ENGINES) {
     assert.match(VOICE_STYLE_PRESETS.dynamic[e].instruction, /brisk pace/, e);
     assert.match(VOICE_STYLE_PRESETS.calm[e].instruction, /Speak slowly/, e);
   }
-  // a kept custom speed wins: served as is, pace normal (no preset stop), the tenant's own line kept
+  // a kept custom speed is the base speed; the preset's stop applies on top (as its factor did), the tenant's own line kept
   const custom: Voice = { ...DEFAULT_VOICE, style: "calm", advanced: { ...DEFAULT_VOICE.advanced, speed: 1.1, speakingStyle: "Mock line." } };
   const c = toEngineSettings(custom, ctx);
   assert.equal(c.speed, 1.1);
-  assert.equal(c.voiceProfile.pace, "normal");
+  assert.equal(c.voiceProfile.pace, "slow");
   assert.equal(c.voiceProfile.speakingStyle, `${VOICE_STYLE_PRESETS.calm.openai.instruction} Mock line.`);
   // a picked pace wins over the preset's stop
   assert.equal(toEngineSettings({ ...withStyle(DEFAULT_VOICE, "dynamic", "openai"), pace: "very_slow" }, ctx).voiceProfile.pace, "very_slow");

@@ -425,7 +425,7 @@
           "minInterruptionMs": 500,
           "idleHangupSec": 30,
           "maxDurationMin": 30,
-          "pace": "normal",
+          "pace": "slow",
           "pronunciations": [],
           "fillers": true,
           "speakingStyle": "Sound calm, soft and reassuring; leave short pauses and never rush. Mock line.",

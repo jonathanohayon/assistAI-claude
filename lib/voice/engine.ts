@@ -104,7 +104,10 @@ export function withCallLanguageHint(e: EngineSettings, call: { language: string
 }
 
 /**
- * The v2 language sentence, only when it says what the prompt already says.
+ * The v2 language sentence (voice v2 / tamara-voice 0.6.0: always "", the
+ * module's languageInstructions returns "" — the ONE language rule lives in
+ * the prompt's language block, lib/persona/languages.ts). Kept for its tests
+ * and a mixed-version window. Before: only when it said what the prompt said.
  * ONE source: the stored preferred language must BE the call's effective
  * primaryLanguage (effectiveCallLanguage: on a connector call whose agent
  * names a start language, that language IS the call's primary; elsewhere the
@@ -184,13 +187,14 @@ export function servedV1Speed(v: Voice): number {
 
 /**
  * The served pace stop of a v1 voice. The voice's own pace when it is not
- * "normal"; at "normal" with no custom speed, an old style preset that
- * carries a speed (dynamic / calm) serves its stop (tamara-voice
- * STYLE_PRESET_STOPS: dynamic = fast, calm = slow). `applyStyle` false = the
- * legacy column write: the voice's own pace, no preset.
+ * "normal"; at "normal", an old style preset that carries a speed (dynamic /
+ * calm) serves its stop (tamara-voice STYLE_PRESET_STOPS: dynamic = fast,
+ * calm = slow), on top of a kept custom speed as the preset's factor was
+ * before; the same rule as tamara-voice callStyle for a stored voice.
+ * `applyStyle` false = the legacy column write: the voice's own pace, no preset.
  */
 export function servedV1Pace(v: Voice, applyStyle = true): VoicePace {
-  if (!applyStyle || v.pace !== "normal" || v.advanced.speed !== null) return v.pace;
+  if (!applyStyle || v.pace !== "normal") return v.pace;
   return SPEED_STOP_TO_PACE[STYLE_PRESET_STOPS[v.style].speed];
 }
 

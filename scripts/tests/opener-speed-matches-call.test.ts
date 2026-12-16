@@ -138,7 +138,9 @@ async function main() {
 
   // ── 3. The fallback rule: three cases ─────────────────────────────────────────────
   {
-    const fast = row(1, "fast", null); // switch off, pace fast → the call speaks 1.15
+    const fast = row(1, "fast", null); // switch off, pace fast → the call speaks the fast stop
+    const FAST = withEnv(OFF, () => workerSpeed(fast));
+    assert.equal(FAST, 1.05, "voice v2: the fast stop on OpenAI (tamara-voice OPENAI_SPEED_BY_STOP[3])");
     const oldKey = keyOf({ userId: UID, textHash: openerHash(TEXT), voice: "marin", language: "fr" });
     const store = new Map([[oldKey, Buffer.from("old-1.0")]]);
     await onFakes(
@@ -148,10 +150,10 @@ async function main() {
         assert.equal(a.hit, null, "(a) speed != 1.0, only the old 1.0 row cached: nothing served (204)");
         assert.ok(!f.gets.includes(oldKey), "(a) the old 1.0 row is never even looked up");
         await a.pending;
-        assert.deepEqual(f.renders, [{ text: TEXT, voice: "marin", model: "gpt-realtime-2", speed: 1.15 }], "(a) the background render started once, at 1.15");
+        assert.deepEqual(f.renders, [{ text: TEXT, voice: "marin", model: "gpt-realtime-2", speed: FAST }], "(a) the background render started once, at the call's speed");
         // (b) after the background render completes → served, at the matched speed.
         const b = await withEnv(OFF, () => resolveOpenerAudio({ config: fast, userId: UID, text: TEXT, language: "fr" }));
-        assert.equal(b.hit?.audioPcm.toString(), "speed=1.15", "(b) after the render: served, at the matched speed");
+        assert.equal(b.hit?.audioPcm.toString(), `speed=${FAST}`, "(b) after the render: served, at the matched speed");
         assert.equal(b.pending, null);
         assert.equal(f.renders.length, 1, "(b) no second render");
         // (c) speed 1.0 / default pace → today's row, the same key, byte-identical.
