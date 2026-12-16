@@ -187,18 +187,20 @@ const digest = (s: string) => createHash("sha256").update(s).digest("hex").slice
  * The off pages' structure digests: main's own render (origin/main 09d8e32b,
  * with #732's sample address in the editor and the wizard; no shell code) with
  * the mock data above. Off must stay exactly this. Re-record only from main's
- * tree, never from this branch's own render.
+ * tree, never from this branch's own render. EXCEPTION, VP 16/12: the agent page's digest is re-recorded once
+ * for the ONE voice module (« Voix et style » = VoxVoiceSection, one save bar under it, no header mic): a
+ * deliberate structure change of that page only; every other page's digest is main's.
  */
 const OFF_SNAPSHOT: Record<string, string> = {
   "fr:agents": "de39202e0f0ccb40",
-  "fr:agent": "366b824c9ff6b9f4",
+  "fr:agent": "ab5402abe144ffb9",
   "fr:wizard": "c893aa4214123c21",
   "fr:calls": "bd98b12a0214f7a4",
   "fr:call": "5ed548135ade6dfe",
   "fr:billing": "b04c6d2bf461e6fb",
   "fr:settings": "a4126a8f482b5cf1",
   "en:agents": "de39202e0f0ccb40",
-  "en:agent": "366b824c9ff6b9f4",
+  "en:agent": "ab5402abe144ffb9",
   "en:wizard": "c893aa4214123c21",
   "en:calls": "bd98b12a0214f7a4",
   "en:call": "5ed548135ade6dfe",

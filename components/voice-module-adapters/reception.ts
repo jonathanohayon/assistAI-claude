@@ -3,7 +3,8 @@
 //   receptionModuleProps: what config-form.tsx passes VoiceBrick today (value, choice, isAdmin, developer mode,
 //     showPace, availableVoices, primaryLanguage…) → the module's { voices, value, capabilities, previewRate }.
 //     The capabilities reproduce TODAY's VoiceBrick gating exactly, nothing newly opened to an owner:
-//       presets   = isAdmin || STYLE_SELECTOR_TENANT_VISIBLE (lib/voice/public.ts, false today);
+//       presets   = isAdmin || STYLE_SELECTOR_TENANT_VISIBLE (lib/voice/public.ts, false today); presetsAdminOnly =
+//                   isAdmin && !STYLE_SELECTOR_TENANT_VISIBLE (VoiceBrick's AdminBadge on the chips);
 //       pace      = showPace (the receptionist's call honours pace, V9);
 //       engineRow = false (reception's engine stays inside the admin developer fields, VoiceAdminFields);
 //       languageRow = false; fineScales = []; moreSettings = true (patience, barge-in… go in its slot);
@@ -55,6 +56,8 @@ export function receptionCapabilities(input: Pick<ReceptionModuleInput, "isAdmin
     engineRow: false,
     languageRow: false,
     presets: input.isAdmin || STYLE_SELECTOR_TENANT_VISIBLE,
+    // VoiceBrick's AdminBadge on the chips: shown while the selector is closed to tenants.
+    presetsAdminOnly: input.isAdmin && !STYLE_SELECTOR_TENANT_VISIBLE,
     pace: input.showPace === true,
     fineScales: [],
     moreSettings: true,

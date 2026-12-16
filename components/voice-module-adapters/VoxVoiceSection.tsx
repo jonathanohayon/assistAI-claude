@@ -5,10 +5,11 @@
 // 409's saved view, every sentence unchanged), the same leave warning.
 // NO save button here (VP 16/12): the section reports { dirty, canSave, busy, save } to the agent editor's bar
 // (components/vox/voice-dirty.ts), and that ONE bar saves the agent and the voice. « Enregistrer la voix » is gone.
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 
-import type { VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale, VoiceModuleProps, VoiceTestSession } from "@/components/voice-module/types";
+import type { VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale, VoiceTestSession } from "@/components/voice-module/types";
+import { VoiceModule } from "@/components/voice-module/VoiceModule";
 import type { BrowserVoiceView } from "@/lib/voice/connector-voice-view";
 import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
 
@@ -17,6 +18,7 @@ import { useReportVoiceSave } from "@/components/vox/voice-dirty";
 import { sentenceKey, voiceStyleIO, type VoiceRouteTarget, type VoiceStyleIO } from "@/components/vox/voice-style-client";
 import type { VoxVoiceChoice } from "@/components/vox/voices";
 
+import { createVoxStartTest } from "./vox-test";
 import { initialPick, saveVoxVoice, stateDirty, stateForView, voxApply, voxModuleProps, voxNoteKeys, voxSaveBody, type VoiceStyleState } from "./vox";
 
 export type VoxVoiceSectionProps = {
@@ -34,28 +36,24 @@ export type VoxVoiceSectionProps = {
   write: boolean;
   /** The I/O (tests inject fakes); default: same-origin fetch. */
   io?: VoiceStyleIO;
-  /** The page's mic rule (VOX_MIC_TEST=on, the tenant's own session): the mic card shows only with `startTest` too. */
+  /** The page's mic rule (VOX_MIC_TEST=on, the tenant's own session that may write): the module's mic card. */
   micTest?: boolean;
-  /** The mic test's transport (the mic adapter's; absent = no mic card). */
+  /** The mic test's transport (tests inject one); default: the mic adapter's (./vox-test.ts, the live vox transport). */
   startTest?: () => Promise<VoiceTestSession>;
   /** M3: VOX_ENGINE_CHOICE=on and the view carries the engine choice: the engine row. Absent = none. */
   engineChoiceOn?: true;
 };
 
-/**
- * TODO(integrator): components/voice-module/VoiceModule.tsx does not exist on this branch's base yet. Replace this
- * body with `return <VoiceModule {...props} />` (import { VoiceModule } from "@/components/voice-module/VoiceModule").
- */
-function VoiceModuleMount(props: VoiceModuleProps): ReactNode {
-  void props;
-  return null;
-}
+/** What the mic sends as `profile`: {} = the SAVED voice and style (the route reads the stored voice), as the header's mic did. */
+const SAVED_MIC_PROFILE = {};
 
-export function VoxVoiceSection({ locale, connectorId, target, view: initialView, voiceChoice, samples, write, io, micTest = false, startTest, engineChoiceOn }: VoxVoiceSectionProps) {
+export function VoxVoiceSection({ locale, connectorId, target, view: initialView, voiceChoice, samples, write, io, micTest = false, startTest: injectedStart, engineChoiceOn }: VoxVoiceSectionProps) {
   const t = useTranslations("Vox");
   const targetKey = target.viewer === "admin" ? `admin:${target.userId}` : "tenant";
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the target is keyed by its value
   const client = useMemo(() => io ?? voiceStyleIO(target), [io, targetKey]);
+  // The mic: only with the page's rule (never opened wider); the transport is the mic adapter's.
+  const startTest = useMemo(() => (micTest ? (injectedStart ?? createVoxStartTest({ connectorId, profile: SAVED_MIC_PROFILE })) : undefined), [micTest, injectedStart, connectorId]);
   const [state, setState] = useState<VoiceStyleState>(() => stateForView(initialView, initialPick(voiceChoice), engineChoiceOn === true));
   // The controls edited since the last saved (or reset) view: the body keeps only theirs (v2 rule).
   const [edits, setEdits] = useState<VoiceModuleEdit[]>([]);
@@ -65,21 +63,18 @@ export function VoxVoiceSection({ locale, connectorId, target, view: initialView
 
   useLeaveWarning(dirty);
 
-  // The bar calls the latest state's save (a ref: the handle stays the same function between renders).
-  const latest = useRef({ state, edits, busy });
-  latest.current = { state, edits, busy };
+  // The bar calls this state's save (a new handle whenever the state changes: the report follows it).
   const save = useCallback(async () => {
-    const cur = latest.current;
-    if (cur.busy) return;
+    if (busy) return;
     setBusy(true);
     setState((s) => ({ ...s, status: null }));
-    const next = await saveVoxVoice(cur.state, cur.edits, { io: client, connectorId });
+    const next = await saveVoxVoice(state, edits, { io: client, connectorId });
     setBusy(false);
     if (!next) return;
     setState(next);
     // A new saved view (200, or a 409's): the draft was rebuilt from it, so no edit is pending any more.
-    if (next.view !== cur.state.view) setEdits([]);
-  }, [client, connectorId]);
+    if (next.view !== state.view) setEdits([]);
+  }, [busy, state, edits, client, connectorId]);
   useReportVoiceSave({ dirty, canSave, busy, save });
 
   const data = voxModuleProps(state, voiceChoice, samples, {
@@ -97,7 +92,7 @@ export function VoxVoiceSection({ locale, connectorId, target, view: initialView
 
   return (
     <div className="vx-acct-voice" data-voice-style>
-      <VoiceModuleMount
+      <VoiceModule
         locale={locale}
         capabilities={data.capabilities}
         voices={data.voices}
