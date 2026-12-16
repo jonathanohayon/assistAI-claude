@@ -10,6 +10,7 @@ import type { BusinessConfig } from "@/lib/business";
 import { sheetFromBusiness } from "@/lib/knowledge/adapters";
 import { isEmailShaped } from "@/lib/email-shape";
 import type { CompanySheet } from "@/lib/knowledge/contract";
+import { sheetFieldIdOf } from "@/lib/knowledge/field-ids";
 import { capScannedLocations } from "@/lib/locations-cap";
 
 export { businessFromSheet, sheetFromBusiness } from "@/lib/knowledge/adapters";
@@ -100,18 +101,67 @@ export function sheetSaveIssues(
   return sheetIssues(body?.fields ?? [], sheet);
 }
 
+/** The first id that appears twice (the save route's own check, lib/knowledge/store.ts). */
+function firstDuplicate(ids: string[]): string | undefined {
+  return ids.find((id, i) => ids.indexOf(id) !== i);
+}
+
+/** Every service row that points at a location the sheet does not have, with the first such id (as the route checks). */
+function unknownLocationRows(sheet: CompanySheet): { service: string; id: string }[] {
+  const known = new Set(sheet.locations.map((l) => l.id));
+  const out: { service: string; id: string }[] = [];
+  for (const s of sheet.services) {
+    if (s.locationIds === "all") continue;
+    const bad = s.locationIds.find((id) => !known.has(id));
+    if (bad !== undefined) out.push({ service: s.name, id: bad });
+  }
+  return out;
+}
+
+/**
+ * The 400 `fields` of a refused company-sheet save → translatable messages.
+ * The field is read with sheetFieldIdOf, which accepts both wire forms: the
+ * neutral id an owner gets (« companySheet.services.locationIds », no index,
+ * no value) and the full text an admin gets. The message itself is REBUILT
+ * from the sheet this client sent (the server no longer names the duplicated
+ * id, the service or the unknown location to an owner); when that sheet does
+ * not show the fault, the generic message. An unknown or root id → generic.
+ */
 export function sheetIssues(fields: string[], sheet: CompanySheet): SheetIssue[] {
-  return fields.map((f): SheetIssue => {
-    let m = /^companySheet\.locations: duplicate id "(.*)"$/.exec(f);
-    if (m) return { key: "duplicateLocation", params: { id: m[1] } };
-    m = /^companySheet\.services: duplicate id "(.*)"$/.exec(f);
-    if (m) return { key: "duplicateService", params: { id: m[1] } };
-    m = /^companySheet\.services\.(\d+)\.locationIds: unknown location "(.*)"$/.exec(f);
-    if (m) return { key: "unknownLocation", params: { service: sheet.services[Number(m[1])]?.name ?? "", id: m[2] } };
-    if (f.startsWith("companySheet.identity.email")) return { key: "invalidEmail", params: {} };
-    if (f.startsWith("companySheet.notes")) return { key: "notesTooLong", params: {} };
-    return { key: "invalid", params: {} };
-  });
+  const out: SheetIssue[] = [];
+  const seen = new Set<string>();
+  const push = (issue: SheetIssue) => {
+    const k = JSON.stringify(issue);
+    if (!seen.has(k)) {
+      seen.add(k);
+      out.push(issue);
+    }
+  };
+  const invalid: SheetIssue = { key: "invalid", params: {} };
+  for (const raw of fields) {
+    const f = typeof raw === "string" ? raw : "";
+    const id = sheetFieldIdOf(f);
+    // The pre-#781 admin text named the array, not its id field.
+    const dupText = /: duplicate id /.test(f);
+    if (id === "locations.id" || (id === "locations" && dupText)) {
+      const dup = firstDuplicate(sheet.locations.map((l) => l.id));
+      push(dup !== undefined ? { key: "duplicateLocation", params: { id: dup } } : invalid);
+    } else if (id === "services.id" || (id === "services" && dupText)) {
+      const dup = firstDuplicate(sheet.services.map((s) => s.id));
+      push(dup !== undefined ? { key: "duplicateService", params: { id: dup } } : invalid);
+    } else if (id === "services.locationIds") {
+      const rows = unknownLocationRows(sheet);
+      if (rows.length === 0) push(invalid);
+      for (const r of rows) push({ key: "unknownLocation", params: r });
+    } else if (id === "identity.email") {
+      push({ key: "invalidEmail", params: {} });
+    } else if (id === "notes") {
+      push({ key: "notesTooLong", params: {} });
+    } else {
+      push(invalid);
+    }
+  }
+  return out;
 }
 
 /** Locale date of a learned site ("" when unknown). */
