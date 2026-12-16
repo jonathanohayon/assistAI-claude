@@ -13,20 +13,28 @@
 //      page draws the public header, main and footer itself (VoxStatusFrame) — before: a bare page;
 //      on a public page and inside the shell it adds nothing (no second main);
 //   6. the copy keys exist in fr and en (same shape, non-empty, no supplier word);
-//   7. mutants: the 404 outside the shell, a 404 that leaves a destination current, a second h1,
+//   7. unknown /compte paths (compte/[...rest]): signed out → the pages' sign-in redirect (never a
+//      404 that tells which paths exist), signed in → notFound() (the shell 404); every REAL /compte
+//      route, enumerated from the route tree, still resolves to its own page under Next's route
+//      order (sorted-routes + route-regex), never to a catch-all; unknown paths → compte/[...rest],
+//      not the vox root one (control: without compte/[...rest], /compte/nope → the root catch-all);
+//   8. mutants: the 404 outside the shell, a 404 that leaves a destination current, a second h1,
 //      a lost link, a printed error detail → RED.
 // Mock data only (example.test, +33 1 00 00 00 0x), no DB, no network.
 // Run with:  npx tsx scripts/tests/vox-shell-errors.test.ts
 import "./lib/site-render-harness";
 
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
 import { AppRouterContext, LayoutRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { getRouteRegex } from "next/dist/shared/lib/router/utils/route-regex";
+import { getSortedRoutes } from "next/dist/shared/lib/router/utils/sorted-routes";
 import { createElement, useContext, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { renderAccountCatchAll } from "../../app/vox-site/[locale]/compte/catch-all";
 import VoxAccountErrorPage from "../../app/vox-site/[locale]/compte/error";
 import VoxAccountNotFoundPage from "../../app/vox-site/[locale]/compte/not-found";
 import { voxShellAgents, voxShellProps } from "../../app/vox-site/[locale]/compte/shell-source";
@@ -194,7 +202,55 @@ async function main() {
   assert.equal(VOX_MESSAGES.fr.Vox.status.account.error.retry, "Réessayer");
   ok("copy: Vox.status.account in fr and en, same keys, plain");
 
-  // ── 7. Mutants ────────────────────────────────────────────────────────────
+  // ── 7. Unknown /compte paths: the gate, then the shell 404; no real route shadowed ─
+  {
+    const digest = async (fn: () => Promise<unknown>) => {
+      try {
+        await fn();
+        return "";
+      } catch (e) {
+        return String((e as { digest?: string })?.digest ?? e);
+      }
+    };
+    for (const l of VOX_LOCALES) {
+      const out = await digest(() => renderAccountCatchAll(l, { userId: async () => null }));
+      assert.match(out, new RegExp(`^NEXT_REDIRECT;[a-z]+;/${l}/connexion;`), `${l}: signed out → the sign-in redirect (got ${out})`);
+      const inn = await digest(() => renderAccountCatchAll(l, { userId: async () => "user-mock" }));
+      assert.match(inn, /NEXT_HTTP_ERROR_FALLBACK;404/, `${l}: signed in → 404 (got ${inn})`);
+    }
+    assert.match(code(`${dir}/[...rest]/page.tsx`), /renderAccountCatchAll\(\(await params\)\.locale, await defaultVoxAccountDeps\(\)\)/, "the page runs the gate with the pages' own deps");
+
+    // The vox route tree, as Next's router sees it (private _folders out, (groups) dropped).
+    const walk = (d: string): string[] =>
+      readdirSync(d).flatMap((n) => {
+        const f = path.join(d, n);
+        if (!statSync(f).isDirectory()) return n === "page.tsx" ? [d] : [];
+        return n.startsWith("_") ? [] : walk(f);
+      });
+    const routeOf = (d: string) =>
+      "/" +
+      path
+        .relative(path.join(ROOT, "app"), d)
+        .split(path.sep)
+        .filter((s) => !/^\(.*\)$/.test(s))
+        .join("/");
+    const routes = walk(path.join(ROOT, "app/vox-site")).map(routeOf);
+    const resolve = (list: string[], url: string) => getSortedRoutes(list).find((r) => getRouteRegex(r).re.test(url)) ?? null;
+    const sample = (r: string) => r.replace("[locale]", "fr").replace("[...rest]", "nope").replace(/\[[a-z]+\]/g, UNKNOWN);
+    const real = routes.filter((r) => r.startsWith("/vox-site/[locale]/compte") && !r.includes("[..."));
+    for (const r of ["/vox-site/[locale]/compte", "/vox-site/[locale]/compte/agents", "/vox-site/[locale]/compte/agents/nouveau", "/vox-site/[locale]/compte/agents/[id]", "/vox-site/[locale]/compte/appels", "/vox-site/[locale]/compte/appels/[id]", "/vox-site/[locale]/compte/facturation", "/vox-site/[locale]/compte/parametres"]) {
+      assert.ok(real.includes(r), `the enumeration finds ${r}`);
+    }
+    for (const r of real) assert.equal(resolve(routes, sample(r)), r, `${sample(r)} resolves to its own page`);
+    const CA = "/vox-site/[locale]/compte/[...rest]";
+    assert.ok(routes.includes(CA), "compte/[...rest] is a route");
+    for (const u of ["/vox-site/fr/compte/nope", "/vox-site/en/compte/a/b", `/vox-site/fr/compte/agents/${UNKNOWN}/extra`, "/vox-site/fr/compte/appels/x/y"]) assert.equal(resolve(routes, u), CA, `${u} → compte/[...rest]`);
+    assert.equal(resolve(routes, "/vox-site/fr/nope"), "/vox-site/[locale]/[...rest]", "a public unknown path keeps the root catch-all");
+    assert.equal(resolve(routes.filter((r) => r !== CA), "/vox-site/fr/compte/nope"), "/vox-site/[locale]/[...rest]", "control: without compte/[...rest], /compte/nope falls to the root catch-all");
+    ok(`unknown /compte paths: signed out → sign-in redirect, signed in → 404; ${real.length} real /compte routes resolve to their own page; unknown → compte/[...rest]`);
+  }
+
+  // ── 8. Mutants ────────────────────────────────────────────────────────────
   const l: VoxLocale = "fr";
   const S = VOX_MESSAGES[l].Vox.status.account;
   const good = inShell(l, ["agents", UNKNOWN], h(VoxAccountNotFoundPage));
