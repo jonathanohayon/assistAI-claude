@@ -39,6 +39,23 @@ import {
   type ServedVoiceChoice,
 } from "@/components/bricks/voice/voice-ui";
 
+/**
+ * What differs between the surfaces that mount reception's voice data (the SAME ClientVoice, the same save path):
+ * reception's tile (here), the outbound agent editor (./outbound-agent.ts), the dashboard « wow » preview
+ * (./wow-preview.ts). Each is the props VoiceBrick got on that surface, as data.
+ */
+export interface ReceptionSurface {
+  /** VoiceBrick's showPace on that surface. */
+  showPace: boolean;
+  /** The mic test card (VoiceBrick's liveTestLink → the live-test panel it pointed to). */
+  micTest: boolean;
+  /** The live test's outbound agent (LiveTestPanelLK's agentId): the token request carries it, body unchanged. */
+  agentId?: string;
+}
+
+/** Reception's tile: config-form.tsx passed showPace and a liveTestLink to its page's live-test column. */
+export const RECEPTION_SURFACE: ReceptionSurface = { showPace: true, micTest: true };
+
 /** What config-form.tsx hands VoiceBrick today (app/[locale]/dashboard/config-form.tsx), plus the viewer's developer mode. */
 export interface ReceptionModuleInput {
   value: ClientVoice;
@@ -47,6 +64,11 @@ export interface ReceptionModuleInput {
   developerMode: boolean;
   /** Only where the call honours pace (the receptionist). Default false, as VoiceBrick. */
   showPace?: boolean;
+  /**
+   * The mic test card. Default true (reception: its live-test room). A surface with no live test today turns it
+   * off: the outbound editor before its agent is saved, the dashboard « wow » preview (mock, no test at all).
+   */
+  micTest?: boolean;
   /** V8c: the server's voice choice for the account's engine (our ids). Absent: today's slug list. */
   choice?: ServedVoiceChoice | null;
   /** The slugs offered without a choice (default: all, as VoiceBrick). */
@@ -72,7 +94,7 @@ const isPreset = (s: string): s is StylePresetId => (STYLE_PRESET_IDS as readonl
 const defaultName = (idOrSlug: string): string => voiceName(idOrSlug) ?? voiceName(catalogueIdOfSlug(idOrSlug) ?? "") ?? idOrSlug;
 
 /** TODAY's VoiceBrick gating, exactly. */
-export function receptionCapabilities(input: Pick<ReceptionModuleInput, "isAdmin" | "developerMode" | "showPace">): VoiceModuleCapabilities {
+export function receptionCapabilities(input: Pick<ReceptionModuleInput, "isAdmin" | "developerMode" | "showPace" | "micTest">): VoiceModuleCapabilities {
   const level3 = showLevel3({ isAdmin: input.isAdmin, developerMode: input.developerMode });
   return {
     engineRow: false,
@@ -85,7 +107,7 @@ export function receptionCapabilities(input: Pick<ReceptionModuleInput, "isAdmin
     moreSettings: true,
     developer: level3,
     admin: input.isAdmin,
-    micTest: true,
+    micTest: input.micTest !== false,
     // « Plus de réglages » (VoiceBrick level 2): every field, for every viewer, as today.
     patience: true,
     bargeIn: true,
