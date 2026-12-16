@@ -7,6 +7,8 @@
 //     stream, no RPC »), so this transport has no transcript today: onLine never fires.
 //   - state: resolves once connected (= live); a drop → "error" connection_lost, unless it lands within
 //     endToleranceMs of the server's limit (the worker stops at ITS clock: the normal end) → "ended".
+//   - mute: NONE (setMuted omitted). The vox MicSession has only stop(): muting would need a transport
+//     contract change, so the card shows no mute toggle on vox.
 //   - failures: MicTransportError kinds → the module's reason keys. The 429 carries no minutes figure (vox's
 //     one-sentence rule, VP 07/12).
 

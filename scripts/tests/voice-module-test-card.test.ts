@@ -290,6 +290,43 @@ test("standalone: the module's files import nothing from the sites and no room S
   }
 });
 
+test("mute: the toggle shows (aria-pressed) and calls setMuted only when the session has it; absent otherwise", async () => {
+  // Presence: a session WITH setMuted.
+  const calls: boolean[] = [];
+  const s = Object.assign(fakeSession(120_000), { setMuted: (v: boolean) => void calls.push(v) });
+  const { m, html } = mountCard({ locale: "fr", startTest: async () => s });
+  assert.ok(!html().includes("data-vm-test-mute"), "idle: no toggle");
+  m.result.start();
+  await settle();
+  let h = html();
+  assert.match(h, /aria-pressed="false" data-vm-test-mute[^>]*>Couper le micro</);
+  m.result.toggleMute();
+  await settle();
+  h = html();
+  assert.match(h, /aria-pressed="true" data-vm-test-mute[^>]*>Micro coupé</);
+  m.result.toggleMute();
+  await settle();
+  assert.deepEqual(calls, [true, false]);
+  m.unmount();
+  // he label
+  const he = mountCard({ locale: "he", startTest: async () => Object.assign(fakeSession(null), { setMuted: () => {} }) });
+  he.m.result.start();
+  await settle();
+  assert.ok(he.html().includes(">השתקת המיקרופון<"));
+  he.m.unmount();
+  // Absence: the same render path, a session WITHOUT setMuted.
+  const bare = fakeSession(120_000);
+  const b = mountCard({ locale: "fr", startTest: async () => bare });
+  b.m.result.start();
+  await settle();
+  assert.equal(b.m.result.phase, "live", "control: live like the presence case");
+  assert.equal(b.m.result.canMute, false);
+  assert.ok(!b.html().includes("data-vm-test-mute"), "no toggle without setMuted");
+  assert.ok(!b.html().includes("Couper le micro"));
+  b.m.result.toggleMute(); // no-op, no throw
+  b.m.unmount();
+});
+
 // ── the adapters ─────────────────────────────────────────────────────────────
 
 type Call = { url: string; body: string };
@@ -347,6 +384,28 @@ test("reception adapter: maxSeconds 120 → limitMs 120000; absent → null; lin
     await settle();
     assert.equal(disconnected, 1, "stop disconnects once");
   }
+});
+
+test("reception adapter: setMuted toggles the room's local microphone (as LiveTestPanelLK); vox has no setMuted", async () => {
+  const mic: boolean[] = [];
+  const deps: ReceptionTestDeps = {
+    createAudio: () => null,
+    load: async () => async (o) => {
+      const room = { disconnect: async () => {}, setMicrophoneEnabled: async (on: boolean) => void mic.push(on) };
+      o.onCreated(room);
+      return room;
+    },
+  };
+  const session = await createReceptionStartTest({}, deps)();
+  assert.equal(typeof session.setMuted, "function");
+  session.setMuted!(true);
+  session.setMuted!(false);
+  assert.deepEqual(mic, [false, true], "mute → mic off, unmute → mic on");
+  session.stop();
+  session.setMuted!(true);
+  assert.deepEqual(mic, [false, true], "after stop: no call");
+  const vox = await createVoxStartTest({ connectorId: "conn-example", profile: {} }, voxDeps([], 200, { ...TOKEN, maxSeconds: 120 }, { stops: 0 }))();
+  assert.equal(vox.setMuted, undefined, "vox: no mute (its transport has none)");
 });
 
 test("reception: the real connectTestRoom hands its 200 to onTokenBody (maxSeconds read from the route's answer)", async () => {

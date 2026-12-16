@@ -3,6 +3,7 @@
 //   - limitMs: the token route's top-level `maxSeconds` × 1000; absent → null (the card shows no countdown);
 //   - lines: the worker's transcript data messages (role user → caller, assistant → agent);
 //   - state: resolves once connected (= live); the room's Disconnected → "ended" (reception went back to idle);
+//   - mute: setMuted(m) → the room's local microphone (setMicrophoneEnabled(!m)), as LiveTestPanelLK does;
 //   - failures: LiveTestError codes → the module's reason keys (no server text).
 // The room SDK stays out of the page's chunks: connect-test-room is loaded with a dynamic import at the click.
 
@@ -83,6 +84,16 @@ export function createReceptionStartTest(
       throw receptionTestFailure(e);
     }
     hub.state("live");
-    return hub.session;
+    return {
+      get limitMs() {
+        return hub.session.limitMs;
+      },
+      onLine: hub.session.onLine,
+      onState: hub.session.onState,
+      stop: hub.session.stop,
+      setMuted: (muted: boolean) => {
+        if (room && !hub.stopped) void room.setMicrophoneEnabled(!muted).catch(() => {});
+      },
+    };
   };
 }
