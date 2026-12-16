@@ -84,7 +84,7 @@ export interface TestCardMessages {
   remaining: string;
   /** The conversation box's accessible name. */
   transcript: string;
-  errors: Record<Exclude<VoiceTestReason, "rate_limited">, string> & { rateLimited: string; rateLimitedNoTime: string };
+  errors: Record<Exclude<VoiceTestReason, "rate_limited">, string> & { rateLimited: string; rateLimitedNoTime: string; connectionLostMetered: string };
 }
 
 export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
@@ -139,7 +139,8 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
       mic_refused: "Le micro est bloqué pour ce site.", // Vox.account.voiceStyle.mic.error.refused, 1st sentence (the how-to: ./mic-help)
       no_microphone: "Aucun micro n'a été trouvé. Branchez-en un, puis réessayez.", // Vox.account.voiceStyle.mic.error.noMicrophone
       connector_off: "Cet agent est désactivé : réactivez-le dans ses réglages pour le tester au micro.", // Vox.account.voiceStyle.mic.error.connectorOff
-      connection_lost: "La connexion s'est interrompue.", // VP 16/12: « counted against what? » dropped until tamaraVlad says which tests are metered
+      connection_lost: "La connexion s'est interrompue.", // VP 16/12: an UNMETERED test
+      connectionLostMetered: "La connexion s'est interrompue. Seul le temps écoulé est décompté de vos minutes.", // VP 16/12: a metered test (session.metered)
     },
   },
   en: {
@@ -194,6 +195,7 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
       no_microphone: "No microphone was found. Plug one in, then try again.", // Vox.account.voiceStyle.mic.error.noMicrophone
       connector_off: "This agent is off: turn it back on in its settings to test it with your microphone.", // Vox.account.voiceStyle.mic.error.connectorOff
       connection_lost: "The connection dropped.", // VP 16/12 (see fr)
+      connectionLostMetered: "The connection dropped. Only the elapsed time counts toward your minutes.", // VP 16/12 (see fr)
     },
   },
   he: {
@@ -248,13 +250,15 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
       no_microphone: "לא נמצא מיקרופון. חברו מיקרופון ונסו שוב.", // NEW
       connector_off: "הסוכן הזה כבוי: הפעילו אותו מחדש בהגדרות שלו כדי לבדוק אותו במיקרופון.", // NEW
       connection_lost: "החיבור נקטע.", // VP 16/12 (see fr)
+      connectionLostMetered: "החיבור נקטע. רק הזמן שחלף נספר מהדקות שלכם.", // NEW he (VP to read)
     },
   },
 };
 
 /** The sentence for a failure, in the card's locale. */
-export function voiceTestErrorMessage(locale: VoiceModuleLocale, reason: VoiceTestReason, minutes: number | null): string {
+export function voiceTestErrorMessage(locale: VoiceModuleLocale, reason: VoiceTestReason, minutes: number | null, metered = false): string {
   const e = TEST_CARD_MESSAGES[locale].errors;
+  if (reason === "connection_lost") return metered ? e.connectionLostMetered : e.connection_lost;
   if (reason === "rate_limited") {
     return minutes != null && minutes > 0 ? e.rateLimited.replace("{minutes}", String(minutes)) : e.rateLimitedNoTime;
   }

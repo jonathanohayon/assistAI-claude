@@ -25,7 +25,7 @@ import { createVoxStartTest } from "../../components/voice-module-adapters/vox-t
 import { joinMicRoom, micSpeaker, type MicRoomEnv, type MicRoomSdk } from "../../components/vox/mic-room-core";
 import type { LiveMicDeps } from "../../components/vox/mic-transport";
 import { detectMicHelpTarget, micHelpKey, micHelpSentence, MIC_HELP } from "../../components/voice-module/mic-help";
-import { TEST_CARD_MESSAGES, VoiceTestError, voiceTestEndMessage } from "../../components/voice-module/test-messages";
+import { TEST_CARD_MESSAGES, VoiceTestError, voiceTestEndMessage, voiceTestErrorMessage } from "../../components/voice-module/test-messages";
 import { TestCardLineView, TestCardView, useTestCard, type TestCardClock, type TestCardModel, type TestCardProps } from "../../components/voice-module/TestCard";
 import type {
   VoiceModuleCapabilities,
@@ -649,6 +649,28 @@ test("connection lost is ONE sentence until tamaraVlad says which tests are mete
   assert.equal(TEST_CARD_MESSAGES.fr.errors.connection_lost, "La connexion s'est interrompue.");
   assert.equal(TEST_CARD_MESSAGES.en.errors.connection_lost, "The connection dropped.");
   assert.equal(TEST_CARD_MESSAGES.he.errors.connection_lost, "החיבור נקטע.");
+});
+
+test("« connection lost » names the minutes ONLY on a metered test: data from the adapter (VP / tamaraVlad 16/12)", () => {
+  // The sentence per case.
+  assert.equal(voiceTestErrorMessage("fr", "connection_lost", null, true), "La connexion s'est interrompue. Seul le temps écoulé est décompté de vos minutes.");
+  assert.equal(voiceTestErrorMessage("fr", "connection_lost", null, false), "La connexion s'est interrompue.");
+  assert.equal(voiceTestErrorMessage("fr", "connection_lost", null), "La connexion s'est interrompue.", "absent = not metered");
+  assert.equal(voiceTestErrorMessage("en", "connection_lost", null, true), "The connection dropped. Only the elapsed time counts toward your minutes.");
+  assert.equal(voiceTestErrorMessage("he", "connection_lost", null, true), "החיבור נקטע. רק הזמן שחלף נספר מהדקות שלכם.");
+  // metered never leaks into another reason's sentence.
+  assert.equal(voiceTestErrorMessage("fr", "failed", null, true), TEST_CARD_MESSAGES.fr.errors.failed);
+});
+
+test("both site adapters declare their tests METERED; the hub default is not (tamaraVlad 16/12, from code)", async () => {
+  const { createSessionHub } = await import("../../components/voice-module-adapters/session-hub");
+  assert.equal(createSessionHub(() => {}).session.metered, false, "default: not metered");
+  assert.equal(createSessionHub(() => {}, { metered: true }).session.metered, true, "presence: the flag is carried");
+  const { readFileSync } = await import("node:fs");
+  for (const f of ["components/voice-module-adapters/reception-test.ts", "components/voice-module-adapters/vox-test.ts"]) {
+    const src = readFileSync(f, "utf8");
+    assert.match(src, /createSessionHub\([\s\S]*?\{ metered: true \}\)/, `${f} declares metered: true`);
+  }
 });
 
 (async () => {

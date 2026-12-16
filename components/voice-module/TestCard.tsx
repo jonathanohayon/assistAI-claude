@@ -78,7 +78,7 @@ export const TEST_CARD_ANNOUNCE_MS = 30_000;
 export interface TestCardModel {
   phase: TestCardPhase;
   lines: readonly TestCardLine[];
-  failure: { reason: VoiceTestReason; minutes: number | null } | null;
+  failure: { reason: VoiceTestReason; minutes: number | null; metered?: boolean } | null;
   /** Why the last session ended normally (phase "ended"). */
   end: VoiceTestEnd | null;
   /** Who speaks now (live only; the session's onSpeaking). */
@@ -117,6 +117,7 @@ export function useTestCard(props: TestCardProps, clock: TestCardClock = BROWSER
   // The phase ahead of the render (a second click, a late callback see it).
   const phaseRef = useRef<TestCardPhase>("idle");
   const limitRef = useRef<number | null>(null);
+  const meteredRef = useRef(false);
   const sessionRef = useRef<VoiceTestSession | null>(null);
   const unsubsRef = useRef<(() => void)[]>([]);
   // Bumped by every start / stop / unmount: a late startTest() result or callback from an earlier run is dropped.
@@ -138,7 +139,7 @@ export function useTestCard(props: TestCardProps, clock: TestCardClock = BROWSER
     go("ended");
   };
   const fail = (f: { reason: VoiceTestReason; minutes: number | null }) => {
-    setFailure(f);
+    setFailure({ ...f, metered: meteredRef.current });
     go("error");
   };
   /** The card's own end: the user's « stop » (default), or its countdown reaching the server's limit. */
@@ -161,6 +162,7 @@ export function useTestCard(props: TestCardProps, clock: TestCardClock = BROWSER
     setSpeaking(null);
     setLimitMs(null);
     limitRef.current = null;
+    meteredRef.current = false;
     setStartedAt(null);
     setCanMute(false);
     setMuted(false);
@@ -184,6 +186,7 @@ export function useTestCard(props: TestCardProps, clock: TestCardClock = BROWSER
         const limit = typeof session.limitMs === "number" && Number.isFinite(session.limitMs) && session.limitMs > 0 ? session.limitMs : null;
         setLimitMs(limit);
         limitRef.current = limit;
+        meteredRef.current = session.metered === true;
         setCanMute(typeof session.setMuted === "function");
         const t0 = clockRef.current.now();
         setStartedAt(t0);
@@ -393,7 +396,7 @@ export function TestCardView({
           data-vm-test-error={failure.reason}
           className="m-0 rounded-2xl border border-[var(--vm-danger)] border-s-4 px-3 py-2 text-start text-sm leading-snug text-[var(--vm-danger-text)]"
         >
-          {voiceTestErrorMessage(locale, failure.reason, failure.minutes)}
+          {voiceTestErrorMessage(locale, failure.reason, failure.minutes, failure.metered === true)}
         </p>
       );
     }

@@ -87,7 +87,7 @@ export function createReceptionStartTest(
       room = null;
       if (r) void r.disconnect().catch(() => {});
       if (audio) audio.srcObject = null;
-    });
+    }, { metered: true }); // Metered: a live / draft test writes a calls row every minute counter sums (app/api/calls/end/route.ts).
     let connect: typeof ConnectTestRoom;
     try {
       connect = await deps.load();

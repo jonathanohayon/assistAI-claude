@@ -74,7 +74,8 @@ export function createVoxStartTest<P extends object>(
     }
     let mic: MicSession | null = null;
     let startedAt = 0;
-    const hub = createSessionHub(() => mic?.stop());
+    // Metered: the vox mic test writes a calls row (worker postVoiceTestEnd) that every minute counter sums.
+    const hub = createSessionHub(() => mic?.stop(), { metered: true });
     options?.onPhase?.("connecting");
     try {
       mic = await transport.connect(profile, {

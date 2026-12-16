@@ -13,7 +13,7 @@ export function limitMsFromBody(body: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) && v > 0 ? v * 1000 : null;
 }
 
-export function createSessionHub(stopTransport: () => void) {
+export function createSessionHub(stopTransport: () => void, opts: { metered?: boolean } = {}) {
   const lines: TestLine[] = [];
   let last: { state: VoiceTestState; detail?: { reason?: string } } | null = null;
   const lineListeners = new Set<(l: TestLine) => void>();
@@ -24,6 +24,7 @@ export function createSessionHub(stopTransport: () => void) {
   let limitMs: number | null = null;
 
   const session: VoiceTestSession = {
+    metered: opts.metered === true,
     get limitMs() {
       return limitMs;
     },

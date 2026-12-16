@@ -151,6 +151,12 @@ export interface VoiceTestSession {
    * countdown (never a guessed number).
    */
   limitMs: number | null;
+  /**
+   * The test's elapsed time counts against the account's minutes (trial / included). DATA from the site's
+   * adapter (tamaraVlad 16/12, from code: every minute counter sums all calls rows, tests included), so
+   * « connection lost » can say so ONLY where true. Absent = not metered.
+   */
+  metered?: boolean;
   /** Subscribe to the conversation lines (the box under the mic card). Returns an unsubscribe. */
   onLine(listener: (line: { who: "agent" | "caller"; text: string }) => void): () => void;
   /** Subscribe to state changes ("connecting" | "live" | "ended" | "error"). Returns an unsubscribe. */
