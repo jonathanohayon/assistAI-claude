@@ -286,18 +286,26 @@ assert.deepEqual(mergeSectionOrder(["voice"], ["prompt"]), ["voice", "prompt"]);
   assert.match(form, /const TILES = ALL_TILES\.filter\(\(tile\) => tileInSection\(tile\.id, section\)\);/);
   assert.match(form, /OPENABLE\.includes\(tileParam\) && tileInSection\(tileParam, section\)/, "?tile= opens only this page's tiles");
   assert.match(form, /\{sectionShowsHero\(section\) && \(/);
-  // The live-test column: the section's rule (sectionShowsLiveTest / sectionLiveTestBesideTiles), except while
-  // the voice tile is open (the voice module owns its test card): liveTestColumn, pinned below.
-  assert.match(form, /const \{ shown: liveTestShown, beside: liveTestBeside \} = liveTestColumn\(section, activeTile\);/);
+  // The live-test column: the LAYOUT is the section's rule (sectionShowsLiveTest / sectionLiveTestBesideTiles)
+  // with ANY tile open, the voice tile included (suite 91: re-flowing the grid on the voice tile moved its
+  // heading ~590 px at 1280); only the PANEL is left out on the voice tile (the module owns its test card).
+  assert.match(form, /const \{ shown: liveTestShown, beside: liveTestBeside, panel: liveTestPanel \} = liveTestColumn\(section, activeTile\);/);
   assert.match(form, /\{liveTestShown && \(/);
   for (const s of ["reception", "agent", "sales", undefined] as const)
-    for (const tile of [null, "persona", "business", "tools", "channels", "notifs", "prompt", "campaigns"])
-      assert.deepEqual(liveTestColumn(s, tile), { shown: sectionShowsLiveTest(s), beside: sectionLiveTestBesideTiles(s) }, `${s}/${tile}: as before`);
-  assert.deepEqual(liveTestColumn("agent", "voice"), { shown: false, beside: false }, "the voice tile: no second test card");
+    for (const tile of [null, "voice", "persona", "business", "tools", "channels", "notifs", "prompt", "campaigns"]) {
+      const c = liveTestColumn(s, tile);
+      assert.deepEqual({ shown: c.shown, beside: c.beside }, { shown: sectionShowsLiveTest(s), beside: sectionLiveTestBesideTiles(s) }, `${s}/${tile}: the grid never depends on the tile`);
+      assert.equal(c.panel, tile !== "voice", `${s}/${tile}: the panel only off on the voice tile`);
+    }
+  // Presence: the previous rule (column hidden on the voice tile) changes the grid there → this pin is RED for it.
+  const old = (s: "agent", tile: string) => ({ shown: sectionShowsLiveTest(s) && tile !== "voice", beside: sectionLiveTestBesideTiles(s) && tile !== "voice" });
+  assert.notDeepEqual(old("agent", "voice"), { shown: sectionShowsLiveTest("agent"), beside: sectionLiveTestBesideTiles("agent") }, "presence: the old rule re-flows the grid on the voice tile");
+  // The panel (and its #live-test anchor) only when liveTestPanel; the empty cell keeps the xl track, hidden below xl.
+  assert.match(form, /\{liveTestPanel && \(\s*<div id="live-test" className="scroll-mt-24">\s*<LiveTestPanelLK dirty=\{dirty\} asUserId=\{asUserId\} \/>/);
   assert.match(form, /\{sectionShowsTiles\(section\) && \(\s*<section ref=\{tilesRef\}/);
   // The two-column layout and the sticky right column follow the same rule (Mon agent: as before).
   assert.match(form, /<div className=\{`relative \$\{liveTestBeside \? "xl:grid xl:grid-cols-\[minmax\(0,1fr\)_360px\] xl:gap-8" : ""\}`\}>/);
-  assert.match(form, /<aside className=\{`card-hover anim-fade-up mb-8 \$\{liveTestBeside \? "xl:col-start-2 xl:row-start-2 xl:mb-0" : ""\}`\}>/);
+  assert.match(form, /<aside className=\{`card-hover anim-fade-up mb-8 \$\{liveTestBeside \? "xl:col-start-2 xl:row-start-2 xl:mb-0" : ""\} \$\{liveTestPanel \? "" : liveTestBeside \? "max-xl:hidden" : "hidden"\}`\}>/);
   assert.match(form, /<div className=\{liveTestBeside \? "xl:sticky xl:top-24" : undefined\}>/);
   assert.match(form, /\{sectionShowsSaveDock\(section\) && \(/);
 }

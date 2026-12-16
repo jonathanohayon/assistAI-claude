@@ -83,14 +83,14 @@ async function main() {
     assert.equal(count(html, /data-voice-module(?=[\s>=])/g), 1, "one module");
     assert.equal(count(html, /data-vm-test=/g), 1, "one test card (the module's)");
     assert.equal(count(html, /data-voice-test-column/g), 1, "the card sits in the module's test column");
-    // The page's live-test column (LiveTestPanelLK) is what liveTestColumn gates.
-    assert.deepEqual(liveTestColumn("agent", "voice"), { shown: false, beside: false }, "voice open: no page column");
-    assert.deepEqual(liveTestColumn(undefined, "voice"), { shown: false, beside: false });
-    // Presence control: every other tile, and no tile, keeps it exactly as before.
+    // The page's LiveTestPanelLK is what liveTestColumn's `panel` gates; the grid (shown / beside) never moves.
+    assert.deepEqual(liveTestColumn("agent", "voice"), { shown: true, beside: true, panel: false }, "voice open: the grid stays, no page panel");
+    assert.deepEqual(liveTestColumn(undefined, "voice"), { shown: true, beside: true, panel: false });
+    // Presence control: every other tile, and no tile, keeps the panel.
     for (const tile of [null, "persona", "business", "tools", "channels", "notifs", "prompt"])
-      assert.deepEqual(liveTestColumn("agent", tile), { shown: true, beside: true }, `${tile}: the column stays`);
-    assert.deepEqual(liveTestColumn("reception", null), { shown: true, beside: false }, "reception (no tile): the column, not beside");
-    assert.deepEqual(liveTestColumn("sales", null), { shown: false, beside: false });
+      assert.deepEqual(liveTestColumn("agent", tile), { shown: true, beside: true, panel: true }, `${tile}: the panel stays`);
+    assert.deepEqual(liveTestColumn("reception", null), { shown: true, beside: false, panel: true }, "reception (no tile): the panel, not beside");
+    assert.deepEqual(liveTestColumn("sales", null), { shown: false, beside: false, panel: true });
   });
 
   await test("owner: no preset chips, no « Réglages développeur », no engine row; admin: chips + developer (presence)", () => {
@@ -167,6 +167,48 @@ async function main() {
     const a = mount.indexOf('from "@/components/voice-module/VoiceModule"');
     const b = mount.indexOf('import "./voice-module-theme.reception.css"');
     assert.ok(a > 0 && b > a, "the reception theme is imported after the module (CSS order)");
+  });
+
+  await test("a tile open writes NO inner scroll: the test boxes scroll only when a NEW line arrives (suite 91)", () => {
+    const card = read("components/voice-module/TestCard.tsx");
+    const effect = card.slice(card.indexOf("const shown = useRef(count);"), card.indexOf("}, [count]);"));
+    assert.match(effect, /const grew = count > shown\.current;/, "TestCard: a new line = the count grew since the last render");
+    assert.match(effect, /if \(grew && el\) el\.scrollTop = el\.scrollHeight;/, "TestCard: the write only on a new line (never on mount)");
+    assert.equal((card.match(/scrollTop\s*=/g) ?? []).length, 1, "TestCard: one scrollTop writer, the guarded one");
+    const panel = read("components/LiveTestPanelLK.tsx");
+    assert.match(panel, /if \(el && transcript\.length > 0\) el\.scrollTop = el\.scrollHeight;/, "LiveTestPanelLK: nothing on (re)mount, an empty transcript");
+    assert.equal((panel.match(/scrollTop\s*=/g) ?? []).length, 1);
+    // The cards never scroll on their own: focus moves only inside the key handler (rAF after an arrow key).
+    for (const f of ["VoiceCards.tsx", "radio-keys.ts", "VoiceModule.tsx", "StyleSection.tsx", "PaceSlider.tsx", "PresetChips.tsx", "Disclosure.tsx"]) {
+      const src = read(`components/voice-module/${f}`);
+      assert.doesNotMatch(src, /scrollIntoView|scrollTo\(|scrollTop\s*=/, `${f}: no scroll write`);
+    }
+  });
+
+  await test("the mic button's focus sign: the app's ring + band, the ring outside the halo, >= 3:1 on the card", () => {
+    const card = read("components/voice-module/TestCard.tsx");
+    const tag = card.slice(card.indexOf("data-vm-test-button"), card.indexOf(">", card.indexOf("className={`inline-flex h-24 w-24")));
+    assert.match(tag, /\$\{FOCUS\}/, "FOCUS = focus-visible:focus-ring (the app's ring + white band)");
+    assert.doesNotMatch(tag, /focus-visible:outline-/, "no own outline that skips the band");
+    const halo = Number(/\bring-(\d+)\b/.exec(tag)?.[1]);
+    const band = Number(/\[--focus-band-width:(\d+)px\]/.exec(tag)?.[1]);
+    assert.ok(halo > 0 && band > halo, `the ring is drawn past the ${halo}px halo (band ${band}px)`);
+    const theme = read("components/bricks/voice/voice-module-theme.reception.css");
+    const tok = (k: string) => new RegExp(`--${k}:\\s*(#[0-9a-f]{6})`, "i").exec(theme)?.[1] ?? "";
+    const lum = (hex: string) => {
+      const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    };
+    const ratio = (a: string, b: string) => {
+      const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+      return (x + 0.05) / (y + 0.05);
+    };
+    const ring = tok("vm-ring"), surface = tok("vm-surface");
+    assert.ok(ring && surface, "reception's ring + surface tokens");
+    assert.ok(ratio(ring, surface) >= 3, `reception: ring ${ring} on the card ${surface}: ${ratio(ring, surface).toFixed(2)}:1`);
+    // Presence: the old placement (outline-offset 2 over the 40% halo) is the < 3:1 case suite 90 reported.
+    const haloOnSurface = "#" + [1, 3, 5].map((i) => Math.round(0.4 * parseInt(ring.slice(i, i + 2), 16) + 0.6 * parseInt(surface.slice(i, i + 2), 16)).toString(16).padStart(2, "0")).join("");
+    assert.ok(band <= halo || ratio(ring, haloOnSurface) < ratio(ring, surface), "presence: the halo lowers the ring's contrast");
   });
 
   console.log(`\n${passed} passed`);

@@ -3,8 +3,12 @@
 // The ONE voice module's root (contract and final layout: ./types.ts). Top to bottom:
 //   engine row (capability engineRow) · call-language row (capability languageRow) · the voice cards ·
 //   <StyleSection> · <TestCard> (capability micTest + a startTest).
-// Desktop (≥ 64rem, Tailwind `lg`): the panel on the start side, the test card in a sticky column on the end
-// side; narrower: the test card under the panel. Every colour is a --vm-* token (./voice-module.css), every
+// The split keys on the MODULE's own width, never the viewport (reception mounts it in a ~33rem tile at any
+// viewport): the root is a size container (`@container`); from 48rem (`@3xl`) the panel sits on the start side
+// and the test card in a sticky 22rem column on the end side; narrower: the test card under the panel. 48rem =
+// the panel's designed minimum (~24.5rem: the two card columns with « Écouter », the pace row and its three
+// labels) + the gap (1.5rem) + the test column (22rem). The grid is always 2 tracks [1fr | auto]: below 48rem both
+// children span them (the auto track then holds nothing and collapses), from 48rem each takes its own. Every colour is a --vm-* token (./voice-module.css), every
 // string the module's own (./messages.ts). No save here: each site saves with its own bar.
 
 import { useId, type ReactNode } from "react";
@@ -22,7 +26,7 @@ export { stopVoicePreview } from "./VoiceCards";
 
 const FOCUS = "focus-visible:focus-ring";
 const LABEL = "text-sm font-semibold text-[var(--vm-text)]";
-const SELECT = `vm-select min-h-11 w-full min-w-0 cursor-pointer rounded-[var(--vm-radius-field)] border border-[var(--vm-border)] bg-[var(--vm-surface)] px-3 text-sm text-[var(--vm-text)] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:max-w-72 ${FOCUS}`;
+const SELECT = `vm-select min-h-11 w-full min-w-0 cursor-pointer rounded-[var(--vm-radius-field)] border border-[var(--vm-border)] bg-[var(--vm-surface)] px-3 text-sm text-[var(--vm-text)] disabled:cursor-not-allowed disabled:opacity-60 @md:w-auto @md:max-w-72 ${FOCUS}`;
 
 /**
  * The engine options this viewer may see: admin-only ones only for an admin, except the one already selected
@@ -38,7 +42,7 @@ export function visibleEngines(
 
 function Row({ label, children, testId }: { label: ReactNode; children: ReactNode; testId: string }) {
   return (
-    <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4" data-voice-row={testId}>
+    <div className="flex flex-col gap-1.5 @md:flex-row @md:items-center @md:justify-between @md:gap-4" data-voice-row={testId}>
       {label}
       {children}
     </div>
@@ -57,7 +61,7 @@ export function VoiceModule(props: VoiceModuleProps) {
   const testing = capabilities.admin ? (props.testingScales ?? []).filter((k) => capabilities.fineScales.includes(k)) : [];
 
   const panel = (
-    <div className="flex min-w-0 flex-col gap-5" data-voice-panel>
+    <div className="col-span-2 flex min-w-0 flex-col gap-5 @3xl:col-span-1" data-voice-panel>
       {engines.length > 0 && (
         <Row
           testId="engine"
@@ -160,11 +164,11 @@ export function VoiceModule(props: VoiceModuleProps) {
   return (
     <div
       data-voice-module
-      className={`vm-module font-[family-name:var(--vm-font)] text-[var(--vm-text)] ${showTest ? "grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] lg:items-start" : ""}`}
+      className={`vm-module @container font-[family-name:var(--vm-font)] text-[var(--vm-text)] ${showTest ? "grid grid-cols-[minmax(0,1fr)_auto] items-start gap-6" : ""}`}
     >
       {panel}
       {showTest && (
-        <div className="min-w-0 lg:sticky lg:top-4" data-voice-test-column>
+        <div className="col-span-2 min-w-0 @3xl:sticky @3xl:top-4 @3xl:col-span-1 @3xl:w-[22rem]" data-voice-test-column>
           <TestCard locale={locale} startTest={startTest} disabled={disabled} />
         </div>
       )}
