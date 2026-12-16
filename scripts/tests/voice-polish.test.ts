@@ -1,4 +1,7 @@
-// Voice brick polish (Jonathan's three asks + the Live Test honesty check).
+// Voice brick polish (Jonathan's three asks + the Live Test honesty check). Since the voice module (follow-up PR,
+// VoiceBrick / VoiceAdminFields deleted) the pins read the module (components/voice-module/), its reception mount
+// (ReceptionVoiceModule) and reception's admin kit (reception-admin-fields.ts); the rendered order is
+// scripts/tests/voice-module-{reception,outbound,wow}-order.test.ts.
 // Mock data only.  Run with:  npx tsx scripts/tests/voice-polish.test.ts
 
 import assert from "node:assert/strict";
@@ -7,64 +10,78 @@ import { join } from "node:path";
 
 const ROOT = new URL("../../", import.meta.url).pathname;
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
-const brick = read("components/bricks/voice/VoiceBrick.tsx");
-const admin = read("components/bricks/voice/VoiceAdminFields.tsx");
+const cards = read("components/voice-module/VoiceCards.tsx");
+const mount = read("components/bricks/voice/ReceptionVoiceModule.tsx");
+const kit = read("components/bricks/voice/reception-admin-fields.ts");
+const adminChunk = read("components/voice-module/dev-fields/AdminFields.tsx");
+const devFields = read("components/voice-module/dev-fields/DevFields.tsx");
 const inbound = read("app/[locale]/dashboard/config-form.tsx");
 const outbound = read("app/[locale]/dashboard/campaigns/agents/agent-editor.tsx");
 const workspace = read("app/[locale]/dashboard/campaigns/agents/agents-workspace.tsx");
 
 // 1. No "Try it" anywhere; Listen stays (only with a sample); a quiet link to the Live Test where it isn't beside the brick.
-for (const [f, src] of [["VoiceBrick", brick], ["config-form", inbound], ["agent-editor", outbound]] as const)
+for (const [f, src] of [["VoiceCards", cards], ["ReceptionVoiceModule", mount], ["config-form", inbound], ["agent-editor", outbound]] as const)
   assert.doesNotMatch(src, /testAction|tryIt/, `${f}: no Try it`);
 for (const l of ["fr", "en", "he"]) {
   const vb = JSON.parse(read(`messages/${l}.json`)).VoiceBrick;
   assert.equal(vb.tryIt, undefined, `${l}: tryIt copy removed`);
   assert.ok(vb.liveTestLink && vb.listen, `${l}: link + listen copy`);
 }
-assert.match(brick, /\{sample && \(\s*<button/, "Listen only with a sample");
+assert.match(cards, /\{v\.sampleUrl && \(\s*<button/, "Listen only with a sample");
 // Inbound: the voice tile is the voice module, with its OWN test card; the page column is not rendered then
 // (liveTestColumn), so no link to it either.
 assert.doesNotMatch(inbound, /liveTestLink/, "inbound: no link (the module's test card is on the tile)");
 assert.match(inbound, /liveTestColumn\(section, activeTile\)/, "inbound: the page column yields to the voice tile");
-assert.match(outbound, /liveTestLink=\{draft\.id \? \{ targetId: "agent-live-test", direction: "down" \} : undefined\}/, "outbound: down, saved agents");
+// Outbound: the same (the voice module with its own test card, saved agents only); the Live Test yields to the voice tile.
+assert.doesNotMatch(outbound, /liveTestLink/, "outbound: no link (the module's test card is on the tile)");
+assert.match(outbound, /surface=\{outboundAgentSurface\(draft\.id\)\}/, "outbound: the card for a saved agent");
+assert.match(outbound, /activeTile !== "voice" && \(\s*<div id="agent-live-test"/, "outbound: the Live Test yields to the voice tile");
 
 // 2. Live Test honesty: it runs on the SAVED config, so it says so while there are unsaved changes — on both screens.
 assert.match(inbound, /<LiveTestPanelLK dirty=\{dirty\}/);
 // The voice tile's test card: the same « save first » line (ReceptionVoiceModule, rendered in
 // scripts/tests/voice-module-reception-mount.test.ts).
 assert.match(inbound, /<ReceptionVoiceModule[\s\S]*?\bdirty=\{dirty\}[\s\S]*?\/>/);
-assert.match(read("components/bricks/voice/ReceptionVoiceModule.tsx"), /\{dirty && \([\s\S]*?tl\("saveFirst"\)/);
+assert.match(mount, /\{dirty && surface\.micTest && \([\s\S]*?tl\("saveFirst"\)/);
 assert.match(outbound, /<LiveTestPanelLK dirty=\{dirty\}/);
+assert.match(outbound, /<ReceptionVoiceModule[\s\S]*?\bdirty=\{dirty\}[\s\S]*?\/>/, "outbound: the voice tile's card says it too");
 assert.doesNotMatch(outbound, /dirty=\{false\}/);
 assert.match(workspace, /setSavedKey\(\(n\) => n \+ 1\);\s*setDirty\(false\);/, "saved → clean");
 for (const l of ["fr", "en", "he"]) assert.ok(JSON.parse(read(`messages/${l}.json`)).LiveTest.saveFirst, `${l}: save-first line`);
 
-// 3. Developer settings order (admin): engine + engine settings, then the call limits, then the samples LAST.
+// 3. Developer settings order (admin): engine + engine settings, then the call limits, then the samples LAST
+//    (rendered: scripts/tests/voice-module-reception-order.test.ts, « Réglages développeur » in today's order).
 {
-  const row = brick.slice(brick.indexOf("<MoreSettings level={3}>"));
-  const a = row.indexOf("<VoiceAdminFields"), b = row.indexOf("OUR_ADVANCED_FIELDS.map"), c = row.indexOf("<VoiceSamplesAdmin");
-  assert.ok(a > 0 && a < b && b < c, `order engine(${a}) < limits(${b}) < samples(${c})`);
-  const fields = admin.slice(admin.indexOf("export function VoiceAdminFields"), admin.indexOf("export function VoiceSamplesAdmin"));
-  assert.doesNotMatch(fields, /<GenerateSamples \/>/, "samples are no longer at the top of the engine block");
-  assert.ok(fields.indexOf('label={tE("label")}') < fields.indexOf("voiceOverrides"), "engine first, then its settings");
-  assert.match(admin, /export function VoiceSamplesAdmin[\s\S]*<AdminBadge size="xs" \/>[\s\S]*<GenerateSamples key=/, "samples keep the ADMIN badge");
-  // Both admin parts stay dynamic imports (supplier names never in a tenant bundle).
-  assert.equal(brick.match(/dynamic\(\(\) => import\("\.\/VoiceAdminFields"\)/g)?.length, 2);
+  // The module: the admin block, then `middle` (our limits + speed), then the described tail (the samples).
+  const a = adminChunk.lastIndexOf("<DescribedFields"), b = adminChunk.indexOf("{middle}"), c = adminChunk.indexOf('data-vm-dev="admin-tail"');
+  assert.ok(a > 0 && adminChunk.indexOf("<DescribedFields") < b && b < c, `order engine(${a}) < limits(${b}) < samples(${c})`);
+  assert.match(devFields, /middle=\{middle\}/, "the limits are the admin chunk's middle");
+  // The kit: the samples only in the tail; the engine select first, then its settings.
+  assert.match(kit, /return \{ fields: out, tail: sampleRows\(voice\) \};/, "samples are no longer at the top of the engine block");
+  assert.ok(kit.indexOf('id: "engine"') > 0 && kit.indexOf('id: "engine"') < kit.indexOf("voiceOverride"), "engine first, then its settings");
+  assert.match(adminChunk, /data-vm-dev="admin-tail"[\s\S]*?<AdminBadge label=\{s\.admin\}/, "samples keep the ADMIN badge");
+  // The admin parts stay lazy (supplier names never in a tenant bundle): the kit only through import().
+  assert.match(mount, /await import\("\.\/reception-admin-fields"\)/);
+  assert.doesNotMatch(mount, /^import \{[^}]*\} from "\.\/reception-admin-fields"/m);
+  assert.match(devFields, /lazy\(\(\) => import\("\.\/AdminFields"\)/);
 }
 
 // 4. Gender colours: tints + words, AA contrast, never a pink→cyan gradient.
 {
-  const tones = brick.slice(brick.indexOf("const GENDER_TONE"), brick.indexOf("} as const;", brick.indexOf("const GENDER_TONE")));
+  const tones = cards.slice(cards.indexOf("const GENDER_TONE"), cards.indexOf("} as const;", cards.indexOf("const GENDER_TONE")));
+  assert.ok(tones.length > 50, "sensor: GENDER_TONE found");
   assert.doesNotMatch(tones, /from-|to-|gradient/, "no gradient between the gender colours");
-  // Each card's tint follows its gender (by slug in the list, #666; by the server's gender in choice mode).
-  assert.match(brick, /gender: genderOf\(v\)/);
-  assert.match(brick, /const tone = GENDER_TONE\[v\.gender\];/);
-  // The gender words stay on every card (never colour alone): the second line.
-  assert.match(brick, /\{v\.sub\}<\/span>/);
-  // Both lists (VP 15/12, no tone word): the name on the lead line, the gender word under it
-  // (rendered card by card in scripts/tests/reception-voice-names.test.ts).
-  assert.match(brick, /sub: genderOf\(v\) === "m" \? t\("genderM"\) : t\("genderF"\)/, "today's list: the gender word");
-  assert.match(brick, /sub: o\.gender === "m" \? t\("genderM"\) : t\("genderF"\)/, "choice: the gender word");
+  // Each card's tint follows its gender (the adapter's gender: by slug in the list, #666; the server's in choice mode).
+  assert.match(read("components/voice-module-adapters/reception.ts"), /gender: genderOf\(slug\) === "m" \? "male" : "female"/);
+  assert.match(cards, /const tone = GENDER_TONE\[v\.gender\];/);
+  // The gender words stay on every card (never colour alone): the second line, for both lists.
+  assert.match(cards, /<span className=\{`block truncate text-xs font-medium \$\{tone\.text\}`\}>\{sub\}<\/span>/);
+  assert.match(cards, /const sub = genderWord\(v\.gender\);/);
+  // Reception's tints (its theme): the colours below are the ones checked for contrast.
+  const theme = read("components/bricks/voice/voice-module-theme.reception.css");
+  for (const [k, v] of [["--vm-female-text", "#9d174d"], ["--vm-female-bg", "#fdf2f8"], ["--vm-male-text", "#155e75"], ["--vm-male-bg", "#ecfeff"], ["--vm-text", "#18181b"], ["--vm-female-chip", "#be185d"], ["--vm-male-chip", "#0e7490"], ["--vm-segment-bg", "#f1f5f9"]] as const)
+    assert.match(theme, new RegExp(`${k}: ${v};`), `reception theme: ${k} = ${v}`);
+  assert.doesNotMatch(theme, /gradient/, "no gradient in reception's theme");
   const lum = (hex: string) => {
     const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];

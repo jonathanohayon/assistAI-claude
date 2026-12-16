@@ -6,9 +6,17 @@
 // blanked first):
 //   1. `role="switch"` (any spelling: role="switch", role={"switch"},
 //      role: "switch", setAttribute("role", "switch")) appears ONLY in the
-//      allowed files (TRANSITIONAL, 16/12: two before the voice module, three now; the voice-module follow-up PR,
-//      the one that deletes VoiceBrick, collapses this back to ONE switch, the module's, used by bricks and vox,
-//      or states why it can't; board item « Switch: collapse to one component »):
+//      allowed files (TRANSITIONAL, 16/12: two before the voice module, three now; board item « Switch: collapse
+//      to one component »). The voice-module follow-up PR (the one that deletes VoiceBrick) tried the collapse to
+//      the module's switch and STOPPED, for these reasons (so the three files stay):
+//        - bricks: its markup has what the module's switch has not: aria-busy (a save in flight), the
+//          data-switch-track / data-switch-knob hooks unit suites match, a layout className; and its look is
+//          not expressible on the module's markup in CSS alone (the "on" track is a background-IMAGE gradient +
+//          a glow per tone, the module's track paints a background-COLOR from --vm-accent; size lg);
+//        - vox: its markup is another component: the visible label and the state words ("Activé" / "Désactivé")
+//          are text INSIDE the button (its accessible name), the track is a child span, and it is uncontrolled
+//          (defaultChecked) — the module's switch is a bare controlled track named by aria-label / -labelledby;
+//          the `vx` focus system targets .vx-switch / .vx-switch__track, which the module's markup does not carry.
 //        - components/bricks/Switch.tsx (THE switch);
 //        - components/vox/Switch.tsx: the vox site's own kit (its own brand
 //          and its own `vx` focus system, out of the focus-ring guard too);

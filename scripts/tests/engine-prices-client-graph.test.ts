@@ -2,23 +2,22 @@
 // price is the server's `cost` field (admin endpoints), labelled by ONE
 // module, lib/admin-engine-cost.ts (no figure), called by the admin
 // dropdowns (app/admin/engine-override/*) and by the « Moteur vocal » select
-// (components/bricks/voice/VoiceAdminFields.tsx: a next/dynamic chunk the
-// tenant dashboard loads for ADMINS only). The module holds no figure. The
+// (reception's described admin kit, components/bricks/voice/reception-admin-fields.ts: a dynamic import() the
+// voice module's reception mount runs for ADMINS only; VoiceAdminFields.tsx before the follow-up PR deleted it). The module holds no figure. The
 // vox EngineSelect (shared with tenants) is price-free and never reaches it.
 // The rate card is server-side; the reception select's costs loader
-// (reception-engine-costs.ts, the admin catalogue fetch) only in the admin chunks: VoiceAdminFields and, since
-// VP 16/12, reception's described admin kit (reception-admin-fields.ts, a dynamic import() for admins only).
+// (reception-engine-costs.ts, the admin catalogue fetch) only in that admin chunk.
 // A static proof on the REAL import graph (no build), the walker of
 // voice-style-opened-graph.test.ts with type-only imports skipped and
 // dynamic imports followed:
 //   1. No CUSTOMER entry's client graph reaches engine-ui.ts,
 //      EngineChoiceRow.tsx or lib/finance/rates.ts; it reaches the label
-//      module and the costs loader ONLY through VoiceAdminFields (cut it →
+//      module and the costs loader ONLY through the admin kit (cut it →
 //      none); the vox EngineSelect reaches neither.
 //   2. PRESENCE controls: the uncut graph DOES reach the label module from
 //      a customer page (through that chunk: the walker follows); an admin
 //      page reaches engine-ui.ts; a planted import of the label module in a
-//      customer client file (VoiceBrick) → RED.
+//      customer client file (the module's VoiceCards) → RED.
 // The built scans (scripts/check-tenant-bundle.mjs) get no new rule: proved here.
 // Run with:  npx tsx scripts/tests/engine-prices-client-graph.test.ts
 
@@ -94,15 +93,15 @@ const RATES = path.join(ROOT, "lib/finance/rates.ts");
 const LABELS = path.join(ROOT, "lib/admin-engine-cost.ts");
 const ENGINE_UI = path.join(ROOT, "app/admin/engine-override/engine-ui.ts");
 const DROPDOWN = path.join(ROOT, "app/admin/engine-override/EngineChoiceRow.tsx");
-const ADMIN_CHUNK = path.join(ROOT, "components/bricks/voice/VoiceAdminFields.tsx");
 // VP 16/12 (« described admin fields »): the reception mount's admin kit, reached ONLY through the dynamic import()
-// inside ReceptionVoiceModule's loader (admins only: capability adminEngine): the second admin-only chunk.
+// inside ReceptionVoiceModule's loader (admins only: capability adminEngine): the admin-only chunk.
 const ADMIN_KIT = path.join(ROOT, "components/bricks/voice/reception-admin-fields.ts");
 const RECEPTION_MOUNT = path.join(ROOT, "components/bricks/voice/ReceptionVoiceModule.tsx");
-const TENANT_BRICK = path.join(ROOT, "components/bricks/voice/VoiceBrick.tsx");
+// A customer client file every voice surface reaches (reception, the outbound editor, the « wow » preview).
+const TENANT_BRICK = path.join(ROOT, "components/voice-module/VoiceCards.tsx");
 const VOX_SELECT = path.join(ROOT, "components/vox/EngineSelect.tsx");
 const COSTS_LOADER = path.join(ROOT, "components/bricks/voice/reception-engine-costs.ts");
-for (const f of [RATES, LABELS, ENGINE_UI, DROPDOWN, ADMIN_CHUNK, ADMIN_KIT, RECEPTION_MOUNT, TENANT_BRICK, VOX_SELECT, COSTS_LOADER]) assert.ok(known.has(f), `${rel(f)} exists`);
+for (const f of [RATES, LABELS, ENGINE_UI, DROPDOWN, ADMIN_KIT, RECEPTION_MOUNT, TENANT_BRICK, VOX_SELECT, COSTS_LOADER]) assert.ok(known.has(f), `${rel(f)} exists`);
 
 // The detectors themselves.
 assert.equal(stripTypeOnly('import type { EngineCost } from "@/lib/admin-engine-cost";\nimport { x } from "./y";').includes("admin-engine-cost"), false, "type-only import skipped");
@@ -121,27 +120,24 @@ for (const target of [ENGINE_UI, DROPDOWN, RATES]) {
   const offenders = customer.filter((e) => clientGraph(e).has(target)).map(rel);
   assert.deepEqual(offenders, [], `a customer page's client graph reaches ${rel(target)}`);
 }
-// The label module: only through the two callers; the costs loader: only through the admin chunk.
+// The label module: only through the admin kit; the costs loader: only through the admin chunk.
 const cut = new Map(edges);
-cut.set(ADMIN_CHUNK, []);
 cut.set(ADMIN_KIT, []);
 const outsideChunk = customer.filter((e) => clientGraph(e, cut).has(LABELS)).map(rel);
-assert.deepEqual(outsideChunk, [], "a customer page reaches lib/admin-engine-cost.ts outside the admin-only chunks (VoiceAdminFields, reception-admin-fields)");
+assert.deepEqual(outsideChunk, [], "a customer page reaches lib/admin-engine-cost.ts outside the admin-only chunk (reception-admin-fields)");
 assert.ok(!reach(VOX_SELECT).has(LABELS), "the vox EngineSelect (price-free) reaches the label module");
 const cutLoader = new Map(edges);
-cutLoader.set(ADMIN_CHUNK, []);
 cutLoader.set(ADMIN_KIT, []);
 assert.deepEqual(customer.filter((e) => clientGraph(e, cutLoader).has(COSTS_LOADER)).map(rel), [], "a customer page reaches the catalogue costs loader outside the admin chunk");
 
 // 2. Presence controls.
 const viaChunk = customer.filter((e) => clientGraph(e).has(LABELS)).map(rel);
 assert.ok(viaChunk.some((e) => e.startsWith("app/[locale]/dashboard/")), "the walker follows a tenant page into the admin chunk down to the label module");
-console.log(`  ✓ ${customer.length} customer entries: none reaches engine-ui.ts, EngineChoiceRow.tsx or lib/finance/rates.ts; ${viaChunk.length} reach lib/admin-engine-cost.ts and the costs loader ONLY via the admin-only chunks (VoiceAdminFields, reception-admin-fields); EngineSelect reaches neither`);
-// The kit is a real path (the walker follows ReceptionVoiceModule's import()): cutting VoiceAdminFields alone, a
-// tenant page still reaches the label module, through the kit; and the mount itself never value-imports it.
-const onlyOld = new Map(edges);
-onlyOld.set(ADMIN_CHUNK, []);
-assert.ok(customer.some((e) => clientGraph(e, onlyOld).has(LABELS)), "presence: the walker reaches the label module through the reception admin kit's import()");
+console.log(`  ✓ ${customer.length} customer entries: none reaches engine-ui.ts, EngineChoiceRow.tsx or lib/finance/rates.ts; ${viaChunk.length} reach lib/admin-engine-cost.ts and the costs loader ONLY via the admin-only chunk (reception-admin-fields); EngineSelect reaches neither`);
+// The kit is a real path (the walker follows ReceptionVoiceModule's import()): uncut, a tenant page reaches the
+// label module through the kit; and the mount itself never value-imports it.
+assert.ok(customer.some((e) => clientGraph(e).has(LABELS)), "presence: the walker reaches the label module through the reception admin kit's import()");
+assert.ok(customer.some((e) => clientGraph(e).has(TENANT_BRICK)), "presence: a customer page reaches the module's VoiceCards (the planted file below is live)");
 assert.doesNotMatch(stripTypeOnly(stripComments(readFileSync(RECEPTION_MOUNT, "utf8"))), /from\s*["']\.\/reception-admin-fields["']/, "ReceptionVoiceModule never value-imports the kit (dynamic import() only)");
 const plantedMount = new Map(cut);
 plantedMount.set(RECEPTION_MOUNT, [...(cut.get(RECEPTION_MOUNT) ?? []), LABELS]);
@@ -151,7 +147,7 @@ assert.ok(adminUser.length > 0, "an admin page's client graph reaches engine-ui.
 const planted = new Map(cut);
 planted.set(TENANT_BRICK, [...(cut.get(TENANT_BRICK) ?? []), LABELS]);
 const plantedOffenders = customer.filter((e) => clientGraph(e, planted).has(LABELS));
-assert.ok(plantedOffenders.length > 0, "RED: a planted value import of the label module in a customer client file (VoiceBrick) is caught");
-console.log(`  ✓ presence: admin ${adminUser[0]} reaches engine-ui.ts; a planted import in VoiceBrick → ${plantedOffenders.length} customer entries RED`);
+assert.ok(plantedOffenders.length > 0, "RED: a planted value import of the label module in a customer client file (VoiceCards) is caught");
+console.log(`  ✓ presence: admin ${adminUser[0]} reaches engine-ui.ts; a planted import in VoiceCards → ${plantedOffenders.length} customer entries RED`);
 
 console.log("engine-prices-client-graph: all assertions passed");

@@ -17,6 +17,8 @@
 //      comparison sees it.
 // Source + render only, no DB, no network. Mock data only.
 // Run with:  npx tsx scripts/tests/reception-voice-names.test.ts
+// The harness first: Node loads no CSS (the reception voice module imports its theme).
+import "./lib/voice-order-harness";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -35,7 +37,10 @@ import { currentInboundVoice } from "../../lib/voice/store";
 import { receptionVoiceSummary, storedVoiceLabel, voiceCatalogueId } from "../../lib/voice/reception-voice-label";
 import { DEFAULT_VOICE_CATALOGUE_ID, LRI, PDI, VOICE_DISPLAY_ORDER, voiceLabel, voiceName } from "../../lib/voice/voice-label";
 import { choiceVoices, hydrateVoice } from "../../components/bricks/voice/voice-ui";
-import { VoiceBrick } from "../../components/bricks/voice/VoiceBrick";
+import { ReceptionVoiceModule } from "../../components/bricks/voice/ReceptionVoiceModule";
+import { WOW_PREVIEW_SURFACE } from "../../components/voice-module-adapters/wow-preview";
+import { outboundAgentSurface } from "../../components/voice-module-adapters/outbound-agent";
+import { vmText } from "../../components/voice-module/messages";
 import { VoicePicker } from "../../components/vox/VoicePicker";
 import { voxMessages } from "../../components/vox/i18n";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
@@ -280,12 +285,12 @@ export function rtlProblem(label: string, name: string): string | null {
 
 // ── 5. The pickers' stable value: the voice's NAME SLUG (« liat »), no engine ──
 const SUPPLIER_NAMES = VOICE_CATALOGUE.map((v) => v.name);
-/** The voice cards of a rendered VoiceBrick: [data-id, aria-label, lead line, second line] (the gender filter's radios excluded). */
+/** The voice cards of a rendered voice module (VoiceBrick's before the follow-up PR): [data-voice-id, aria-label, lead line, second line]. */
 function voiceCards(html: string): string[][] {
   const unesc = (x: string) => x.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
   return [
     ...html.matchAll(
-      /<button[^>]*role="radio"[^>]*aria-label="([^"]*)"[^>]*data-id="([^"]*)"[^>]*><span class="min-w-0 flex-1"><span class="block truncate text-sm font-semibold">([^<]*)<\/span><span class="block truncate text-xs font-medium[^"]*">([^<]*)<\/span>/g,
+      /<button[^>]*role="radio"[^>]*aria-label="([^"]*)"[^>]*data-voice-id="([^"]*)"[^>]*><span class="min-w-0 flex-1"><span class="block truncate text-sm font-semibold">([^<]*)<\/span><span class="block truncate text-xs font-medium[^"]*">([^<]*)<\/span>/g,
     ),
   ].map((m) => [m[2], unesc(m[1]), unesc(m[3]), unesc(m[4])]);
 }
@@ -293,7 +298,8 @@ function voiceCards(html: string): string[][] {
 /** A rendered picker's problems: every value / data-voice / data-listen / data-id must be a known slug; no our-id, no supplier name, anywhere. */
 export function pickerProblems(html: string, slugs: ReadonlySet<string>): string[] {
   const out: string[] = [];
-  for (const m of html.matchAll(/\b(value|data-voice|data-listen|data-id)="([^"]*)"/g)) {
+  // The module's card attributes too (data-voice-id / data-voice-card / data-voice-listen), never its other data-voice-*.
+  for (const m of html.matchAll(/\b(value|data-voice|data-listen|data-id|data-voice-id|data-voice-card|data-voice-listen)="([^"]*)"/g)) {
     if (m[1] === "value" && !/type="radio"/.test(html.slice(Math.max(0, m.index - 120), m.index))) continue;
     if (!slugs.has(m[2])) out.push(`${m[1]}="${m[2]}" is not a voice's name slug`);
   }
@@ -308,7 +314,8 @@ export function pickerProblems(html: string, slugs: ReadonlySet<string>): string
   for (const v of VOICE_CATALOGUE) assert.match(voiceSlug(v.id), /^[a-z]+$/, `${v.id}: lower-case ASCII`);
   assert.equal(voiceSlug("voice-101"), "liat");
   let pickers = 0;
-  const GENDER_FILTER = new Set(["all", "f", "m"]);
+  // The module's gender filter (its data-id): all / female / male.
+  const GENDER_FILTER = new Set(["all", "female", "male"]);
   const receptionSet = new Set([...slugSet, ...GENDER_FILTER]);
   for (const engine of ["openai", "gemini", "xai"] as const) {
     const served = tenantVoiceChoice(DEFAULT_VOICE, engine);
@@ -325,26 +332,29 @@ export function pickerProblems(html: string, slugs: ReadonlySet<string>): string
     }
     // reception (fr / en / he): the receptionist's picker, every voice shown.
     for (const l of LOCALES) {
-      const html = wrap(l, createElement(VoiceBrick, { value: hydrateVoice(null), onChange() {}, isAdmin: false, choice: served }));
-      // The voice cards (the gender filter's own radios, all / f / m, are not voices).
-      const cards = [...html.matchAll(/role="radio"[^>]*data-id="([^"]*)"/g)].map((m) => m[1]).filter((x) => !GENDER_FILTER.has(x));
+      const html = wrap(l, createElement(ReceptionVoiceModule, { value: hydrateVoice(null), onChange() {}, isAdmin: false, choice: served }));
+      // The voice cards (the gender filter's own radios, all / female / male, are not voices).
+      const cards = [...html.matchAll(/role="radio"[^>]*data-voice-id="([^"]*)"/g)].map((m) => m[1]).filter((x) => !GENDER_FILTER.has(x));
+      assert.ok(cards.length >= 4, `sensor: reception ${engine} ${l}: the cards are read (${cards.length})`);
       assert.deepEqual(cards, choiceVoices(served, { gender: "all", showAll: false, selected: null }).map((o) => voiceSlug(o.id)), `reception ${engine} ${l}: each card's data-id == its voice's slug`);
       assert.deepEqual(pickerProblems(html, receptionSet), [], `reception ${engine} ${l}`);
       // Each card (VP 15/12): the NAME on the lead line, the gender under it, no tone word; the radio's
       // accessible name reads « Liat, Féminine ».
-      const vb = messagesFor(l).VoiceBrick;
       const want = choiceVoices(served, { gender: "all", showAll: false, selected: null }).map((o) => {
         const name = l === "he" ? `${LRI}${voiceName(o.id)}${PDI}` : voiceName(o.id)!;
-        const gender = o.gender === "m" ? vb.genderM : vb.genderF;
+        const gender = vmText(l, o.gender === "m" ? "genderMale" : "genderFemale");
         return [voiceSlug(o.id), `${name}, ${gender}`, name, gender];
       });
       assert.deepEqual(voiceCards(html), want, `reception ${engine} ${l}: each card is name + gender`);
       pickers++;
     }
   }
-  // The outbound list (VoiceBrick without a choice: stored OpenAI voices): the slug, never the supplier name.
-  const outbound = wrap("fr", createElement(VoiceBrick, { value: hydrateVoice(null), onChange() {}, isAdmin: false }));
-  assert.ok(/data-id="liat"/.test(outbound), "outbound: « marin » is drawn as data-id=\"liat\"");
+  // The outbound list (no choice: stored OpenAI voices; the outbound editor's and the « wow » preview's surfaces):
+  // the slug, never the supplier name.
+  const outbound = wrap("fr", createElement(ReceptionVoiceModule, { value: hydrateVoice(null), onChange() {}, isAdmin: false, surface: outboundAgentSurface(null) }));
+  assert.ok(/data-voice-id="liat"/.test(outbound), "outbound: « marin » is drawn as data-voice-id=\"liat\"");
+  const wow = wrap("fr", createElement(ReceptionVoiceModule, { value: hydrateVoice(null), onChange() {}, isAdmin: false, surface: WOW_PREVIEW_SURFACE }));
+  assert.deepEqual(pickerProblems(wow, receptionSet), [], "wow preview");
   assert.deepEqual(pickerProblems(outbound, receptionSet), [], "outbound");
   const liat = voiceCards(outbound).find((c) => c[0] === "liat");
   assert.deepEqual(liat, ["liat", "Liat, Féminine", "Liat", "Féminine"], "outbound: the card is name + gender too");

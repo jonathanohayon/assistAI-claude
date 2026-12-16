@@ -1,4 +1,5 @@
-// Proof for V3: every voice screen is the ONE VoiceBrick module, and no other
+// Proof for V3: every voice screen is the ONE voice module (components/voice-module, through ReceptionVoiceModule;
+// VoiceBrick before the follow-up PR deleted it), and no other
 // voice UI remains. Also: the screens never send legacy voice fields next to
 // voiceConfig (400 voice_config_conflict).
 // Run with:  npx tsx scripts/tests/voice-brick-single-screen.test.ts
@@ -15,26 +16,23 @@ const ROOT = new URL("../../", import.meta.url).pathname;
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
 const BRICK_IMPORT = /from "@\/components\/bricks\/voice\/VoiceBrick"/;
 
-// 1. Each voice screen renders the brick, from the same module; the receptionist renders the ONE voice module
-//    (components/voice-module) through ReceptionVoiceModule, never VoiceBrick.
+// 1. Each voice screen renders the ONE voice module (components/voice-module) through ReceptionVoiceModule, each
+//    with its own surface (the follow-up PR); VoiceBrick no longer exists.
 const SCREENS = [
   "app/[locale]/dashboard/config-form.tsx", // receptionist (tenant + admin view)
   "app/[locale]/dashboard/campaigns/agents/agent-editor.tsx", // outbound agents
   "app/[locale]/dashboard-preview/wow/client.tsx", // public mock dashboard
 ];
-const RECEPTION = SCREENS[0];
-for (const f of SCREENS.slice(1)) {
+for (const f of SCREENS) {
   const src = read(f);
-  assert.match(src, BRICK_IMPORT, `${f} imports the VoiceBrick module`);
-  assert.match(src, /<VoiceBrick\b/, `${f} renders <VoiceBrick>`);
+  assert.doesNotMatch(src, BRICK_IMPORT, `${f} no longer imports VoiceBrick`);
+  assert.match(src, /from "@\/components\/bricks\/voice\/ReceptionVoiceModule"/, `${f} imports the module's mount`);
+  assert.equal((src.match(/<ReceptionVoiceModule\b/g) ?? []).length, 1, `${f} renders the voice module's mount once`);
 }
-{
-  const src = read(RECEPTION);
-  assert.doesNotMatch(src, BRICK_IMPORT, "reception no longer imports VoiceBrick");
-  assert.match(src, /from "@\/components\/bricks\/voice\/ReceptionVoiceModule"/);
-  assert.match(src, /<ReceptionVoiceModule\b/, "reception renders the voice module's mount");
-  assert.match(read("components/bricks/voice/ReceptionVoiceModule.tsx"), /from "@\/components\/voice-module\/VoiceModule"[\s\S]*<VoiceModule\b/, "…which renders <VoiceModule>");
-}
+assert.match(read("app/[locale]/dashboard/campaigns/agents/agent-editor.tsx"), /surface=\{outboundAgentSurface\(draft\.id\)\}/, "outbound: its own surface");
+assert.match(read("app/[locale]/dashboard-preview/wow/client.tsx"), /surface=\{WOW_PREVIEW_SURFACE\}/, "wow: its own surface");
+assert.match(read("components/bricks/voice/ReceptionVoiceModule.tsx"), /from "@\/components\/voice-module\/VoiceModule"[\s\S]*<VoiceModule\b/, "…which renders <VoiceModule>");
+assert.ok(!existsSync(join(ROOT, "components/bricks/voice/VoiceBrick.tsx")), "VoiceBrick.tsx was removed");
 
 // 2. The old voice UIs are gone.
 for (const f of [

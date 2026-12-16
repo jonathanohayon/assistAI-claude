@@ -1,6 +1,7 @@
 // Issue #670: each option of the ADMIN engine dropdowns (the catalogue
 // « Moteur imposé » lines and the tenant banner's, both EngineChoiceRow, and
-// the « Moteur vocal » select, VoiceAdminFields: ONE formatter,
+// the « Moteur vocal » select, reception's described admin fields
+// (components/bricks/voice/reception-admin-fields.ts, VoiceAdminFields before the voice module): ONE formatter,
 // lib/admin-engine-cost.ts) shows its per-minute cost from ONE source: the server's `cost` field
 // (tamaraVlad's PerMinuteDisplay, branch feat/per-minute-estimates), never a
 // figure computed in the browser, never costPerMinUsd.
@@ -18,11 +19,13 @@
 //   3. ONE SOURCE (source scan): the admin dropdown files never import the
 //      rate card nor compute with perMinuteUsdFor (mutants RED).
 //   4. CUSTOMER pickers price-free: the vox EngineSelect (fr / en) and the
-//      reception VoiceBrick (tenant) × 3 engines (fr / en / he): no « ≈ »,
+//      reception voice module (ReceptionVoiceModule, tenant) × 3 engines (fr / en / he): no « ≈ »,
 //      currency, per-minute unit, nor the line; presence control: the admin
 //      labels trip the detector.
 // Mock data only, no network, no DB.
 // Run with:  npx tsx scripts/tests/admin-engine-prices.test.ts
+// The harness first: Node loads no CSS (the reception voice module imports its theme).
+import "./lib/voice-order-harness";
 import type { PerMinuteDisplay } from "../../lib/finance/rates";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -53,8 +56,9 @@ import { servedNow } from "../../components/vox/engine-choice";
 import { voxMessages } from "../../components/vox/i18n";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
-import { VoiceBrick } from "../../components/bricks/voice/VoiceBrick";
-import { VoiceAdminFields } from "../../components/bricks/voice/VoiceAdminFields";
+import { ReceptionVoiceModule } from "../../components/bricks/voice/ReceptionVoiceModule";
+import type { AdminFieldSet } from "../../components/voice-module/types";
+import { field, kitDescriptors, noteText } from "./lib/reception-admin-kit-fixture";
 import {
   ENGINE_SHORT_NAME,
   RECEPTION_COSTS_URL,
@@ -434,42 +438,19 @@ function labelProblems(
   );
 }
 
-// ── 2b. The « Moteur vocal » select (VoiceAdminFields): the same formatter ──
-{
-  const Intl_ = NextIntlClientProvider as unknown as ComponentType<{
-    locale: string;
-    messages: unknown;
-    timeZone?: string;
-    children?: ReactNode;
-  }>;
-  const render = (props: Record<string, unknown>) =>
-    unescape(
-      renderToStaticMarkup(
-        h(
-          Intl_,
-          { locale: "fr", messages: messagesFor("fr"), timeZone: "UTC" },
-          h(VoiceAdminFields, {
-            value: DEFAULT_VOICE,
-            onPatch() {},
-            primaryLanguage: "fr",
-            ...props,
-          }),
-        ),
-      ),
-    );
-  const engineSelect = (html: string) => {
-    const i = html.indexOf('value="openai-default"');
-    assert.ok(i > 0, "the « Moteur vocal » select rendered");
-    return html.slice(
-      html.lastIndexOf("<select", i),
-      html.indexOf("</select>", i),
-    );
-  };
+// ── 2b. The « Moteur vocal » select (reception's described admin fields): the same formatter ──
+// (VoiceAdminFields' markup before the voice module; now the kit's descriptors: the select's options, the compact
+// list = the notes price.<id> in order, the line = the note prices-note with its « Finance » link.)
+const section2b = (async () => {
+  const render = async (props: { engineCosts?: Record<string, unknown>; asUserId?: string }): Promise<AdminFieldSet> =>
+    (await kitDescriptors({ voice: DEFAULT_VOICE as never, engineCosts: props.engineCosts, asUserId: props.asUserId ?? null })).set;
   const fr = messagesFor("fr").AdminEngine as Record<string, string>;
-  const texts = (html: string) =>
-    [...engineSelect(html).matchAll(/<option[^>]*>([^<]*)<\/option>/g)].map(
-      (m) => m[1]!,
-    );
+  const texts = (set: AdminFieldSet) => {
+    const f = field(set, "engine");
+    assert.ok(f && f.type === "select", "the « Moteur vocal » select rendered");
+    return f.options.map((o) => o.label);
+  };
+  const priceIds = (set: AdminFieldSet) => set.fields.filter((f) => f.id.startsWith("price.")).map((f) => f.id);
   const NAMES = [
     fr.optionOpenaiDefault!,
     fr.optionOpenai21!,
@@ -477,11 +458,12 @@ function labelProblems(
     fr.optionXai!,
   ];
   // No costs (before the fetch answers / a failed fetch): the select renders normally, no price, no line.
-  const pending = render({});
+  const pending = await render({});
   assert.deepEqual(texts(pending), NAMES);
-  assert.doesNotMatch(pending, /data-prices-note|prix inconnu/);
+  assert.equal(field(pending, "prices-note"), undefined, "no costs → no line");
+  assert.doesNotMatch(JSON.stringify(pending), /prix inconnu/);
   // With costs: the SAME labels as EngineChoiceRow (one formatter).
-  const priced = render({
+  const priced = await render({
     engineCosts: {
       "openai-2.1": FLOOR,
       gemini: SMALL_FLOOR,
@@ -555,12 +537,16 @@ function labelProblems(
     );
   }
   // #684: the COMPACT list, before the line: one row per priced option, the options' order, short names, the same figures.
-  const listRows = (html: string) =>
-    [
-      ...html.matchAll(
-        /<li data-engine-price="([^"]+)"[^>]*><span[^>]*>([^<]*)<\/span><span[^>]*>([^<]*)<\/span><\/li>/g,
-      ),
-    ].map((m) => ({ id: m[1]!, name: m[2]!, price: m[3]! }));
+  const listRows = (set: AdminFieldSet) =>
+    priceIds(set)
+      .filter((id) => id !== "price.openai-live")
+      .map((id) => {
+        const k = id.slice("price.".length) as keyof typeof ENGINE_SHORT_NAME;
+        const t = noteText(field(set, id));
+        const name = ENGINE_SHORT_NAME[k];
+        assert.ok(t.startsWith(`${name} `), `${id}: starts with its short name (${t})`);
+        return { id: k as string, name, price: t.slice(name.length + 1) };
+      });
   const rows = listRows(priced);
   assert.deepEqual(
     rows.map((r) => [r.id, r.name]),
@@ -611,22 +597,23 @@ function labelProblems(
     "RED: a list figure that differs from its option",
   );
   // The list sits before the line; nothing without keys.
+  const order = priced.fields.map((f) => f.id);
   assert.ok(
-    priced.indexOf("data-engine-price-list") <
-      priced.indexOf("data-prices-note"),
+    order.indexOf("price.openai-default") >= 0 && order.indexOf("price.xai") < order.indexOf("prices-note"),
     "the list before the line",
   );
-  assert.doesNotMatch(pending, /data-engine-price-list/, "no keys → no list");
+  assert.deepEqual(priceIds(pending), [], "no keys → no list");
   // The line under it, « Finance » linked to the account.
-  assert.match(
-    priced,
-    /<p data-prices-note[^>]*>Prix du moteur seul[^<]*<a [^>]*href="\/admin\/users\/u1\/finance"[^>]*>Finance<\/a>\.<\/p>/,
-  );
+  const line = field(priced, "prices-note");
+  assert.ok(line && line.type === "note");
+  assert.match(line.text, /^Prix du moteur seul/);
+  assert.deepEqual(line.link, { href: "/admin/users/u1/finance", label: "Finance" });
+  assert.equal(line.after, ".");
   // One formatter, two callers: both import lib/admin-engine-cost.ts; the copy lives only there.
   const strip = (x: string) =>
     x.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
   assert.match(
-    read("components/bricks/voice/VoiceAdminFields.tsx"),
+    read("components/bricks/voice/reception-admin-fields.ts"),
     /from "@\/lib\/admin-engine-cost"/,
   );
   assert.match(
@@ -636,7 +623,7 @@ function labelProblems(
   const copyHomes = [
     "app/admin/engine-override/engine-ui.ts",
     "app/admin/engine-override/EngineChoiceRow.tsx",
-    "components/bricks/voice/VoiceAdminFields.tsx",
+    "components/bricks/voice/reception-admin-fields.ts",
     "lib/admin-engine-cost.ts",
   ].filter((f) => strip(read(f)).includes("réglé dans la grille de coûts"));
   assert.deepEqual(
@@ -647,7 +634,7 @@ function labelProblems(
   ok(
     "« Moteur vocal » select: SHORT option labels + the compact list (order, names, same figures, mutant RED) through the same formatter (no costs → names alone, no line), stored wins; the line + Finance link; the copy in ONE module",
   );
-}
+})();
 
 // ── 2c. The reception select's costs: the catalogue response, the mapping, the fetch ──
 const fetchChecks = (async () => {
@@ -771,92 +758,71 @@ const fetchChecks = (async () => {
   assert.equal(calls, 5);
 
   // An ADMIN with a FAILING fetch: the select works (4 options, selectable), no price, no line.
+  // (The described admin fields over the kit's own fetch: VoiceAdminFields was handed loadReceptionEngineCosts' result.)
+  const adminSet = async (o: { engineCosts?: Record<string, unknown>; catalogueBody?: unknown }) =>
+    (await kitDescriptors({ voice: DEFAULT_VOICE as never, ...o })).set;
+  const fr = messagesFor("fr").AdminEngine as Record<string, string>;
+  const selectOf = (set: AdminFieldSet) => {
+    const f = field(set, "engine");
+    assert.ok(f && f.type === "select", "the « Moteur vocal » select");
+    return f.options;
+  };
+  const failed = await adminSet({});
+  assert.deepEqual(
+    selectOf(failed).map((o) => o.label),
+    [fr.optionOpenaiDefault, fr.optionOpenai21, fr.optionGemini, fr.optionXai],
+    "failed fetch: the names alone",
+  );
+  assert.ok(
+    selectOf(failed).every((o) => !("disabled" in o)),
+    "failed fetch: every option selectable",
+  );
+  assert.ok(
+    selectOf(failed).every((o) => !/ — /.test(o.label)),
+    "failed fetch: no price in the select",
+  );
+  assert.doesNotMatch(
+    JSON.stringify(failed),
+    /prix inconnu|"prices-note"/,
+    "failed fetch: no price, no line",
+  );
+  // Mutant: a failure turned into all-null costs → « prix inconnu » shows → RED.
+  const failureAsNull = await adminSet({
+    engineCosts: {
+      "openai-default": null,
+      "openai-2.1": null,
+      gemini: null,
+      xai: null,
+    },
+  });
+  assert.match(
+    JSON.stringify(failureAsNull),
+    /prix inconnu/,
+    "RED: a failure shown as « prix inconnu » is caught",
+  );
+  // An ADMIN with a good response → the labels.
+  const goodRender = await adminSet({ catalogueBody: good });
+  const goodLabels = selectOf(goodRender).map((o) => o.label).join("\n");
+  assert.match(
+    goodLabels,
+    new RegExp(
+      `${fr.optionXai!.replace(/[()]/g, "\\$&")} — 0,08\\s\\$US / min`,
+    ),
+  );
+  assert.match(
+    goodLabels,
+    new RegExp(
+      `${fr.optionOpenaiDefault!.replace(/[()]/g, "\\$&")} — prix inconnu`,
+    ),
+  );
+  assert.ok(field(goodRender, "prices-note"), "the line");
+
   const Intl_ = NextIntlClientProvider as unknown as ComponentType<{
     locale: string;
     messages: unknown;
     timeZone?: string;
     children?: ReactNode;
   }>;
-  const renderAdmin = (engineCosts: unknown) =>
-    unescape(
-      renderToStaticMarkup(
-        h(
-          Intl_,
-          { locale: "fr", messages: messagesFor("fr"), timeZone: "UTC" },
-          h(VoiceAdminFields, {
-            value: DEFAULT_VOICE,
-            onPatch() {},
-            primaryLanguage: "fr",
-            ...(engineCosts ? { engineCosts } : {}),
-          }),
-        ),
-      ),
-    );
-  const fr = messagesFor("fr").AdminEngine as Record<string, string>;
-  const selectOf = (html: string) =>
-    html.slice(
-      html.lastIndexOf("<select", html.indexOf('value="openai-default"')),
-      html.indexOf("</select>", html.indexOf('value="openai-default"')),
-    );
-  const failed = renderAdmin(
-    (await loadReceptionEngineCosts(
-      fake(async () => new Response("{}", { status: 500 })),
-    )) ?? undefined,
-  );
-  const failedOpts = [
-    ...selectOf(failed).matchAll(/<option([^>]*)>([^<]*)<\/option>/g),
-  ];
-  assert.deepEqual(
-    failedOpts.map((m) => m[2]),
-    [fr.optionOpenaiDefault, fr.optionOpenai21, fr.optionGemini, fr.optionXai],
-    "failed fetch: the names alone",
-  );
-  assert.ok(
-    failedOpts.every((m) => !/disabled/.test(m[1]!)),
-    "failed fetch: every option selectable",
-  );
-  assert.doesNotMatch(
-    selectOf(failed),
-    / — /,
-    "failed fetch: no price in the select",
-  );
-  assert.doesNotMatch(
-    failed,
-    /prix inconnu|data-prices-note/,
-    "failed fetch: no price, no line",
-  );
-  // Mutant: a failure turned into all-null costs → « prix inconnu » shows → RED.
-  const failureAsNull = renderAdmin({
-    "openai-default": null,
-    "openai-2.1": null,
-    gemini: null,
-    xai: null,
-  });
-  assert.match(
-    failureAsNull,
-    /prix inconnu/,
-    "RED: a failure shown as « prix inconnu » is caught",
-  );
-  // An ADMIN with a good response → the labels.
-  const goodRender = renderAdmin(
-    await loadReceptionEngineCosts(
-      fake(async () => new Response(JSON.stringify(good), { status: 200 })),
-    ),
-  );
-  assert.match(
-    selectOf(goodRender),
-    new RegExp(
-      `${fr.optionXai!.replace(/[()]/g, "\\$&")} — 0,08\\s\\$US / min`,
-    ),
-  );
-  assert.match(
-    selectOf(goodRender),
-    new RegExp(
-      `${fr.optionOpenaiDefault!.replace(/[()]/g, "\\$&")} — prix inconnu`,
-    ),
-  );
-  assert.match(goodRender, /data-prices-note/);
-
   // A TENANT render makes ZERO requests to the catalogue; the fetch lives only in the admin-only component.
   const realFetch = globalThis.fetch;
   let tenantCalls = 0;
@@ -870,7 +836,7 @@ const fetchChecks = (async () => {
         h(
           Intl_,
           { locale: "fr", messages: messagesFor("fr"), timeZone: "UTC" },
-          h(VoiceBrick, {
+          h(ReceptionVoiceModule, {
             value: hydrateVoice(null),
             onChange() {},
             isAdmin: false,
@@ -893,7 +859,8 @@ const fetchChecks = (async () => {
       )
       .map(([f]) => f);
   const SHARED = [
-    "components/bricks/voice/VoiceBrick.tsx",
+    "components/bricks/voice/ReceptionVoiceModule.tsx",
+    "components/voice-module-adapters/reception.ts",
     "components/bricks/voice/voice-ui.ts",
     "app/[locale]/dashboard/config-form.tsx",
   ];
@@ -904,23 +871,23 @@ const fetchChecks = (async () => {
     "a shared file loads the catalogue costs",
   );
   assert.match(
-    read("components/bricks/voice/VoiceAdminFields.tsx"),
+    read("components/bricks/voice/reception-admin-fields.ts"),
     /from "\.\/reception-engine-costs"/,
-    "presence: the admin component loads them",
+    "presence: the admin kit loads them",
   );
   // Mutant: the fetch moved to shared code → RED.
   assert.deepEqual(
     sharedLoaders({
       ...shared,
-      "components/bricks/voice/VoiceBrick.tsx":
-        shared["components/bricks/voice/VoiceBrick.tsx"] +
+      "components/bricks/voice/ReceptionVoiceModule.tsx":
+        shared["components/bricks/voice/ReceptionVoiceModule.tsx"] +
         '\nimport { loadReceptionEngineCosts } from "./reception-engine-costs";',
     }),
-    ["components/bricks/voice/VoiceBrick.tsx"],
+    ["components/bricks/voice/ReceptionVoiceModule.tsx"],
     "RED: the fetch in shared code",
   );
   ok(
-    "reception select costs: the 4 matches pinned (mismatch RED); fetch good → labels, failures (network / 500 / 403 / bad JSON) → no price, no line, options selectable (failure as « prix inconnu » RED); a tenant render: 0 catalogue requests, the loader only in VoiceAdminFields (moved to shared code RED)",
+    "reception select costs: the 4 matches pinned (mismatch RED); fetch good → labels, failures (network / 500 / 403 / bad JSON) → no price, no line, options selectable (failure as « prix inconnu » RED); a tenant render: 0 catalogue requests, the loader only in the admin kit (moved to shared code RED)",
   );
 })();
 
@@ -932,7 +899,7 @@ const fetchChecks = (async () => {
     "app/admin/engine-override/ProductCatalogueForm.tsx",
     "app/admin/users/[userId]/EngineOverrideLine.tsx",
     "lib/admin-engine-cost.ts",
-    "components/bricks/voice/VoiceAdminFields.tsx",
+    "components/bricks/voice/reception-admin-fields.ts",
     "components/bricks/voice/reception-engine-costs.ts",
     "components/vox/EngineSelect.tsx",
   ];
@@ -1007,7 +974,7 @@ const PRICE_ON_SCREEN =
         h(
           Intl_,
           { locale: l, messages: messagesFor(l), timeZone: "UTC" },
-          h(VoiceBrick, {
+          h(ReceptionVoiceModule, {
             value: hydrateVoice(null),
             onChange() {},
             isAdmin: false,
@@ -1017,18 +984,18 @@ const PRICE_ON_SCREEN =
       );
       assert.match(
         html,
-        /role="radio"/,
-        `${l} ${engine}: the reception picker rendered`,
+        /role="radio"[^>]*data-voice-id=|data-voice-id=[^>]*role="radio"/,
+        `${l} ${engine}: the reception picker (the module's cards) rendered`,
       );
       assert.doesNotMatch(
         text(html),
         PRICE_ON_SCREEN,
-        `reception VoiceBrick ${l} ${engine} shows a price`,
+        `reception voice module ${l} ${engine} shows a price`,
       );
       assert.doesNotMatch(
         html,
         /data-prices-note|Prix du moteur seul|Engine price only/,
-        `reception VoiceBrick ${l} ${engine}: the admin line`,
+        `reception voice module ${l} ${engine}: the admin line`,
       );
       rendered++;
     }
@@ -1097,11 +1064,11 @@ const PRICE_ON_SCREEN =
         `${l} ${JSON.stringify(c)}: the detector sees it`,
       );
   ok(
-    `customer pickers price-free: ${rendered} renders (vox EngineSelect fr/en + reception VoiceBrick × 3 engines fr/en/he), no line; presence: every admin label trips the detector`,
+    `customer pickers price-free: ${rendered} renders (vox EngineSelect fr/en + reception voice module × 3 engines fr/en/he), no line; presence: every admin label trips the detector`,
   );
 }
 
-fetchChecks.then(
+Promise.all([section2b, fetchChecks]).then(
   () =>
     console.log(
       `admin-engine-prices: all assertions passed (${passed} groups)`,

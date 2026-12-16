@@ -2506,26 +2506,11 @@
     "developerSettings": "הגדרות מפתח"
   },
   "VoiceBrick": {
-    "voiceLabel": "קול",
-    "genderFilter": "הצגת קולות",
-    "genderAll": "הכול",
-    "genderF": "נשי",
-    "genderM": "גברי",
-    "allVoices": "להצגת כל {count} הקולות",
-    "styleLabel": "סגנון",
-    "style": {
-      "warm": "חם",
-      "professional": "מקצועי",
-      "dynamic": "דינמי",
-      "calm": "רגוע"
-    },
     "listen": "האזנה",
     "stop": "עצירה",
     "invalid": "לא ניתן לשמור את הערך הזה. בדקו את השדה ונסו שוב.",
     "ownVoiceAgentsNote": "סוכנים עם קול משלהם אינם מושפעים מהשינוי הזה.",
     "paceLabel": "קצב דיבור",
-    "paceReset": "איפוס",
-    "speedFollowsPace": "לפי הקצב",
     "pace": {
       "very_slow": "איטי מאוד",
       "slow": "איטי",
@@ -2535,49 +2520,14 @@
       "custom": "מותאם אישית"
     },
     "patienceLabel": "סבלנות לפני תשובה",
-    "patienceHint": "כמה זמן Tamara מחכה שהמתקשר יסיים לפני שהיא עונה.",
     "patienceMin": "עונה מהר",
     "patienceMax": "מחכה יותר",
     "bargeInLabel": "המתקשר יכול לקטוע",
     "languageLockLabel": "להישאר בשפת ברירת המחדל",
     "noiseLabel": "הפחתת רעשי רקע",
-    "noiseHint": "ערך גבוה מסנן יותר רעשי רחוב ומספרה. גבוה מדי עלול לחתוך קולות שקטים.",
     "noiseMin": "קלה",
     "noiseMax": "חזקה",
-    "keyTermsLabel": "מילים לזיהוי",
-    "keyTermsHint": "שמות ש-Tamara צריכה להבין ולאיית נכון: מותגים, טיפולים, רחובות.",
-    "keyTermsPlaceholder": "למשל שם מותג",
-    "add": "הוספה",
-    "remove": "הסרת {item}",
-    "pronunciationsLabel": "הגייה",
-    "pronunciationsHint": "איך Tamara צריכה לומר מילה בקול.",
-    "termLabel": "מילה",
-    "sayAsLabel": "לבטא כ־",
-    "saidAs": "נאמר „{sayAs}”",
-    "developerHint": "מגבלות זמן לכל שיחה. ברירות המחדל מתאימות לרוב העסקים.",
-    "advanced": {
-      "minInterruptionMs": "משך דיבור מינימלי לקטיעה",
-      "idleHangupSec": "שקט לפני ניתוק",
-      "maxDurationMin": "משך שיחה מרבי",
-      "speed": "מהירות מדויקת"
-    },
-    "unit": {
-      "ms": "מ״ש",
-      "s": "שנ׳",
-      "min": "דק׳"
-    },
     "voiceRefused": "לא ניתן להשתמש בקול הזה עבור הסוכן. בחרו קול אחר מהרשימה.",
-    "fewerVoices": "להצגת פחות",
-    "bargeInOn": "Tamara עוצרת ברגע שהמתקשר מדבר.",
-    "bargeInOff": "Tamara תמיד מסיימת את המשפט.",
-    "languageLockOn": "Tamara תמיד עונה בשפת ברירת המחדל שלכם.",
-    "languageLockOff": "Tamara עונה בשפה של המתקשר.",
-    "advancedHint": {
-      "minInterruptionMs": "אם המתקשר מדבר פחות מזה, Tamara ממשיכה במשפט.",
-      "idleHangupSec": "אחרי שקט כזה, Tamara נפרדת ומנתקת.",
-      "maxDurationMin": "כשמגיעים למשך הזה, Tamara מסיימת את השיחה בנימוס.",
-      "speed": "ריק: לפי הקצב שנבחר. מספר (למשל 1.1) מחליף אותו, והקצב יוצג כ„מותאם אישית”."
-    },
     "liveTestLink": "בדיקה חיה"
   },
   "PersonaBrick": {

@@ -29,7 +29,7 @@ import { RECEPTION_OPTION_MATCH } from "../../components/bricks/voice/reception-
 import { engineOptionPatch } from "../../components/bricks/voice/voice-admin";
 import { generateAllSamples } from "../../components/bricks/voice/generate-samples";
 import { getSamples, loadSamples, __resetSamples } from "../../components/bricks/voice/voice-samples-store";
-import { sampleEngineOf } from "../../components/bricks/voice/VoiceAdminFields";
+import { sampleEngineOf } from "../../components/bricks/voice/sample-engines";
 import { CLIENT_DEFAULT_VOICE, mergeClientVoice, type ClientVoice } from "../../components/bricks/voice/voice-client";
 import { voicePatch } from "../../components/bricks/voice/voice-ui";
 import { draftFromView } from "../../components/vox/voice-style-draft";
@@ -269,10 +269,9 @@ async function main() {
     const mutant = mergeClientVoice(ADMIN_VOICE, { advanced: { openaiReasoning: "high" } });
     const real = mergeClientVoice(ADMIN_VOICE, kit.patch("openaiNoiseReduction", "far_field", ADMIN_VOICE)!);
     assert.ok(mutant.ok && real.ok && JSON.stringify(mutant.value) !== JSON.stringify(real.value), "mutant → RED");
-    // The source the old path sends, pinned (the expectations above are VoiceAdminFields' own expressions).
-    const src = read("components/bricks/voice/VoiceAdminFields.tsx");
-    for (const re of [/if \(id !== "custom"\) onPatch\(engineOptionPatch\(/, /adv\(\{ model: model \|\| null \}\)/, /if \(v\.trim\(\)\) next\[eng\] = v\.trim\(\);\s*else delete next\[eng\];\s*adv\(\{ voiceOverrides: next \}\)/])
-      assert.match(src, re);
+    // The expectations above are VoiceAdminFields' own expressions (`if (id !== "custom") onPatch(engineOptionPatch(id))`,
+    // `adv({ model: model || null })`, `if (v.trim()) next[eng] = v.trim(); else delete next[eng]; adv({ voiceOverrides: next })`),
+    // pinned against its source until it was deleted with VoiceBrick (git show ac369ba7:components/bricks/voice/VoiceAdminFields.tsx).
     // The descriptors: engine-dependent fields as VoiceAdminFields showed them.
     const openai = kit.fields(ADMIN_VOICE);
     for (const id of ["engine", "model", "voiceOverride.openai", "voiceOverride.gemini", "voiceOverride.xai", "openaiTurnMode", "openaiNoiseReduction", "openaiReasoning", "changes-voice", "prices-note"])

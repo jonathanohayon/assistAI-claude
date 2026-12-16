@@ -1,6 +1,9 @@
 // The voice module's OWN strings (no next-intl: the module is mounted whole by reception and by vox, each with
-// its own message catalogue). Every label is copied verbatim from the key the two screens use today; the source
-// key is cited per line. « NEW » marks a string that had no existing translation in that locale.
+// its own message catalogue). The module is the SINGLE source of its strings (VP, the follow-up PR that deleted
+// VoiceBrick): a string copied from a site key that nothing else reads is the original now (its key and citation
+// are gone, scripts/tests/voice-module-strings-single-source.test.ts); a citation left on a line names a key that
+// something else still reads (kept in its catalogue, same wording). « NEW » marks a string that had no existing
+// translation in that locale.
 //
 // Placeholders: {name}, {count}; filled by vmText().
 
@@ -47,14 +50,14 @@ export interface VoiceModuleMessages {
 const fr: VoiceModuleMessages = {
   engineLabel: "Moteur vocal", // AdminEngine.label (= Vox.settings.engine)
   adminOnly: "(réglage administrateur)", // Vox.account.engineSelect.adminOnly
-  languageLabel: "Langue de l'appel", // Vox.account.voiceStyle.languageLabel
-  voiceLabel: "Voix", // VoiceBrick.voiceLabel
-  genderFilter: "Afficher les voix", // VoiceBrick.genderFilter
-  genderAll: "Toutes", // VoiceBrick.genderAll
-  genderFemale: "Féminine", // VoiceBrick.genderF
-  genderMale: "Masculine", // VoiceBrick.genderM
-  allVoices: "Voir les {count} voix", // VoiceBrick.allVoices
-  fewerVoices: "Voir moins", // VoiceBrick.fewerVoices
+  languageLabel: "Langue de l'appel",
+  voiceLabel: "Voix",
+  genderFilter: "Afficher les voix",
+  genderAll: "Toutes",
+  genderFemale: "Féminine",
+  genderMale: "Masculine",
+  allVoices: "Voir les {count} voix",
+  fewerVoices: "Voir moins",
   listenTo: "Écouter {name}", // Vox.account.voiceName.listen
   autoMeans: "Avec cette langue, les appels utilisent actuellement <engine>{name}</engine>.", // Vox.account.engineSelect.autoMeans
   storedMismatch: "La langue enregistrée ({language}) n'est pas parlée par ce moteur\u202f: les appels utilisent actuellement <engine>{name}</engine>. Choisissez une langue, ou «\u202fComme le compte\u202f».", // Vox.account.engineSelect.storedMismatch
@@ -70,20 +73,20 @@ const fr: VoiceModuleMessages = {
   listenHint: "«\u202fÉcouter\u202f» fait entendre la voix seule.", // Vox.account.voiceStyle.voiceHint
   listenHintMic: "«\u202fÉcouter\u202f» fait entendre la voix seule\u202f; le style s'entend au micro.", // Vox.account.voiceStyle.voiceHintMic
   testing: "en test", // Vox.account.voiceStyle.inTest
-  testingHint: "en test\u202f: visible par les administrateurs uniquement, pas encore proposé aux clients", // Vox.account.voiceStyle.inTestHint
+  testingHint: "en test\u202f: visible par les administrateurs uniquement, pas encore proposé aux clients",
 };
 
 const en: VoiceModuleMessages = {
   engineLabel: "Voice engine", // AdminEngine.label (= Vox.settings.engine)
   adminOnly: "(admin setting)", // Vox.account.engineSelect.adminOnly
-  languageLabel: "Call language", // Vox.account.voiceStyle.languageLabel
-  voiceLabel: "Voice", // VoiceBrick.voiceLabel
-  genderFilter: "Show voices", // VoiceBrick.genderFilter
-  genderAll: "All", // VoiceBrick.genderAll
-  genderFemale: "Female", // VoiceBrick.genderF
-  genderMale: "Male", // VoiceBrick.genderM
-  allVoices: "See all {count} voices", // VoiceBrick.allVoices
-  fewerVoices: "See fewer", // VoiceBrick.fewerVoices
+  languageLabel: "Call language",
+  voiceLabel: "Voice",
+  genderFilter: "Show voices",
+  genderAll: "All",
+  genderFemale: "Female",
+  genderMale: "Male",
+  allVoices: "See all {count} voices",
+  fewerVoices: "See fewer",
   listenTo: "Listen to {name}", // Vox.account.voiceName.listen
   autoMeans: "With this language, calls currently use <engine>{name}</engine>.", // Vox.account.engineSelect.autoMeans
   storedMismatch: "The saved language ({language}) is not spoken by this engine: calls currently use <engine>{name}</engine>. Choose a language, or “As the account”.", // Vox.account.engineSelect.storedMismatch
@@ -99,22 +102,22 @@ const en: VoiceModuleMessages = {
   listenHint: "“Listen” plays the voice on its own.", // Vox.account.voiceStyle.voiceHint
   listenHintMic: "“Listen” plays the voice on its own; the style is heard at the microphone.", // Vox.account.voiceStyle.voiceHintMic
   testing: "in test", // Vox.account.voiceStyle.inTest
-  testingHint: "in test: visible to admins only, not offered to customers yet", // Vox.account.voiceStyle.inTestHint
+  testingHint: "in test: visible to admins only, not offered to customers yet",
 };
 
 // Vox has no Hebrew catalogue (messages/vox/ holds fr + en only): the three vox-only labels are NEW here.
 const he: VoiceModuleMessages = {
   engineLabel: "מנוע קולי", // AdminEngine.label
   adminOnly: "(הגדרת מנהל)", // NEW (no he for Vox.account.engineSelect.adminOnly)
-  languageLabel: "שפת השיחה", // NEW (no he for Vox.account.voiceStyle.languageLabel)
-  voiceLabel: "קול", // VoiceBrick.voiceLabel
-  genderFilter: "הצגת קולות", // VoiceBrick.genderFilter
-  genderAll: "הכול", // VoiceBrick.genderAll
-  genderFemale: "נשי", // VoiceBrick.genderF
-  genderMale: "גברי", // VoiceBrick.genderM
-  allVoices: "להצגת כל {count} הקולות", // VoiceBrick.allVoices
-  fewerVoices: "להצגת פחות", // VoiceBrick.fewerVoices
-  listenTo: "האזנה ל-{name}", // NEW (no he for Vox.account.voiceName.listen; « האזנה » = VoiceBrick.listen)
+  languageLabel: "שפת השיחה", // NEW
+  voiceLabel: "קול",
+  genderFilter: "הצגת קולות",
+  genderAll: "הכול",
+  genderFemale: "נשי",
+  genderMale: "גברי",
+  allVoices: "להצגת כל {count} הקולות",
+  fewerVoices: "להצגת פחות",
+  listenTo: "האזנה ל-{name}", // NEW (no he for Vox.account.voiceName.listen; « האזנה » = the reception listen word)
   // NEW (vox has no Hebrew catalogue): every line below is a new Hebrew translation of the vox key cited in fr.
   autoMeans: "בשפה זו, השיחות משתמשות כרגע ב-<engine>{name}</engine>.", // NEW
   storedMismatch: "השפה השמורה ({language}) אינה נתמכת במנוע זה: השיחות משתמשות כרגע ב-<engine>{name}</engine>. בחרו שפה, או «כמו בחשבון».", // NEW

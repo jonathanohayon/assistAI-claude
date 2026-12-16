@@ -1,7 +1,7 @@
 // Test fake for "next/dynamic": the component loads through React.lazy + Suspense, so a prerender
 // (react-dom/static, which WAITS for Suspense) draws it as the browser would after its chunk arrives
 // (next/dynamic's ssr:false would draw nothing on the server). `fakeDynamicProps` lets a test hand a loaded
-// component extra props by its name (e.g. VoiceAdminFields' engineCosts / gptLive, which it would fetch).
+// component extra props by its name (by its component name; VoiceAdminFields used it before the voice module).
 import { createElement, lazy, Suspense, type ComponentType } from "react";
 
 export const fakeDynamicProps: Record<string, Record<string, unknown>> = {};
