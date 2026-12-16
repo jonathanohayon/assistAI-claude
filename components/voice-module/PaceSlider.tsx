@@ -1,0 +1,91 @@
+"use client";
+
+// « Rythme de parole »: five notches, Very slow … Very fast, Normal marked in the centre; the value in words, never
+// a number (cf. components/bricks/voice/VoiceBrick.tsx PaceSlider). Native range input: in right-to-left it runs
+// from the right and the arrow keys follow what the eye sees. The fill goes from the centre mark to the thumb with
+// LOGICAL offsets (inset-inline-start), so it mirrors with the direction. Hook-free: the input sits inside its label.
+import { HINT, LABEL, FOCUS } from "./style-classes";
+import { PACE_NOTCHES, PACE_NORMAL, paceFill, paceIndex, paceResettable } from "./style-edits";
+import { PACE_WORD_KEYS, type PaceWordKey } from "./style-messages";
+
+const THUMB = [
+  "[&::-webkit-slider-runnable-track]:bg-transparent [&::-moz-range-track]:bg-transparent",
+  "[&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-[var(--vm-surface)] [&::-webkit-slider-thumb]:bg-[var(--vm-accent)] [&::-webkit-slider-thumb]:shadow",
+  "[&::-moz-range-thumb]:h-5 [&::-moz-range-thumb]:w-5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-[var(--vm-surface)] [&::-moz-range-thumb]:bg-[var(--vm-accent)] [&::-moz-range-thumb]:shadow",
+].join(" ");
+
+export function PaceSlider({
+  label,
+  words,
+  resetLabel,
+  value,
+  disabled,
+  onPace,
+  onReset,
+}: {
+  label: string;
+  words: Record<PaceWordKey, string>;
+  resetLabel: string;
+  /** 0..4 or null (not set → shows Normal). */
+  value: number | null;
+  disabled?: boolean;
+  onPace: (notch: number) => void;
+  onReset: () => void;
+}) {
+  const index = paceIndex(value);
+  const current = words[PACE_WORD_KEYS[index] ?? "normal"];
+  return (
+    <div data-vm-pace>
+      <div className="flex items-baseline justify-between gap-3">
+        {/* The visible label; the range's accessible name is the sr-only one inside its <label>. */}
+        <span className={LABEL} aria-hidden>
+          {label}
+        </span>
+        <div className="flex items-baseline gap-3">
+          <span className="text-sm font-semibold text-[var(--vm-text,#18181b)]" aria-hidden>
+            {current}
+          </span>
+          {paceResettable(value) && (
+            <button
+              type="button"
+              data-vm-pace-reset
+              disabled={disabled}
+              onClick={onReset}
+              className={`min-h-11 cursor-pointer rounded-lg px-1 text-sm font-semibold text-[var(--vm-accent)] underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS}`}
+            >
+              {resetLabel}
+            </button>
+          )}
+        </div>
+      </div>
+      <label className="relative mt-1 block h-11">
+        <span className="sr-only">{label}</span>
+        <span aria-hidden className="absolute inset-x-2.5 top-1/2 block h-1.5 -translate-y-1/2 rounded-full bg-[var(--vm-border)]">
+          <span data-vm-pace-fill className="absolute inset-y-0 block rounded-full bg-[var(--vm-accent)]" style={paceFill(index)} />
+        </span>
+        <input
+          type="range"
+          min={0}
+          max={PACE_NOTCHES - 1}
+          step={1}
+          value={index}
+          disabled={disabled}
+          aria-valuetext={current}
+          onChange={(e) => onPace(Number(e.currentTarget.value))}
+          className={`relative h-11 w-full cursor-pointer appearance-none bg-transparent disabled:cursor-not-allowed disabled:opacity-60 ${THUMB} ${FOCUS}`}
+        />
+      </label>
+      {/* Notches under the track, aligned with the thumb stops; Normal's is taller and darker. */}
+      <div aria-hidden className="flex justify-between px-2.5">
+        {PACE_WORD_KEYS.map((p, i) => (
+          <span key={p} className={i === PACE_NORMAL ? "h-3 w-0.5 rounded bg-[var(--vm-text,#18181b)]" : "h-2 w-px bg-[var(--vm-muted)]"} />
+        ))}
+      </div>
+      <div aria-hidden className={`mt-1 grid grid-cols-3 ${HINT}`}>
+        <span className="text-start">{words.very_slow}</span>
+        <span className="text-center">{words.normal}</span>
+        <span className="text-end">{words.very_fast}</span>
+      </div>
+    </div>
+  );
+}
