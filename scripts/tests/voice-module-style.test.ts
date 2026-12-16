@@ -9,7 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { Disclosure } from "../../components/voice-module/Disclosure";
 import { StyleSection, type StyleSectionProps } from "../../components/voice-module/StyleSection";
-import { editPace, paceFill, paceTouch, radioKeyTarget, resetPace } from "../../components/voice-module/style-edits";
+import { editPace, paceFill, paceTouch, paceTouchKey, radioKeyTarget, resetPace } from "../../components/voice-module/style-edits";
 import { receptionApply, receptionDraft } from "../../components/voice-module-adapters/reception";
 import { CLIENT_DEFAULT_VOICE, mergeClientVoice, VOICE_PACES, type ClientVoice } from "../../components/bricks/voice/voice-client";
 import { voicePatch } from "../../components/bricks/voice/voice-ui";
@@ -273,21 +273,50 @@ const find = (hs: Host[], pred: (h: Host) => boolean, what: string) => {
     assert.equal(paceTouch(true, false, 3), 3);
     assert.equal(paceTouch(true, true, 3), null, "the gesture already emitted");
   }
-  // « PR 1 keeps VoiceBrick: a Tab key-up clears the exact speed (Q1 changes this) ».
+  // Q1 (VP item 1), flipping PR 1's pin « PR 1 keeps VoiceBrick: a Tab key-up clears the exact speed (Q1 changes
+  // this) »: a key-up is a touch only for a key that CHANGES the value; Tab (tabbing onto the slider), Shift and the
+  // modifiers leave the exact speed alone. Presence control: an ArrowRight key-up still clears it.
   {
-    const calls: Call[] = [];
     const saved: ClientVoice = { ...CLIENT_DEFAULT_VOICE, voiceId: "liat", style: "warm", pace: "normal", advanced: { ...CLIENT_DEFAULT_VOICE.advanced, speed: 1.14 } };
     const shown = receptionDraft(saved);
-    const r = range(shown, calls);
-    (r.props.onKeyUp as (e: unknown) => void)({ currentTarget: { value: String(shown.pace), dataset: {} }, key: "Tab" });
-    assert.equal(calls.length, 1, "PR 1 keeps VoiceBrick: a Tab key-up is ONE edit");
-    assert.deepEqual(calls[0].edit, { kind: "pace", clearsExactSpeed: true }, "PR 1 keeps VoiceBrick: a Tab key-up clears the exact speed (Q1 changes this)");
-    assert.equal(calls[0].next.dev?.speed, null, "the speed cleared");
-    const mod = receptionApply(saved, calls[0].next, calls[0].edit);
-    const brick = mergeClientVoice(saved, { pace: VOICE_PACES[shown.pace as number] });
-    assert.ok(mod.ok && brick.ok);
-    assert.equal(mod.value.advanced.speed, null);
-    assert.equal(JSON.stringify(voicePatch(saved, mod.value)), JSON.stringify(voicePatch(saved, brick.value)), "Tab key-up: the same PUT body as mergeClientVoice(saved, { pace })");
+    for (const key of ["Tab", "Shift", "Control", "Alt", "Meta", "Escape", "Enter", " "]) {
+      const calls: Call[] = [];
+      const r = range(shown, calls);
+      (r.props.onKeyUp as (e: unknown) => void)({ currentTarget: { value: String(shown.pace), dataset: {} }, key });
+      assert.equal(calls.length, 0, `Q1: a ${JSON.stringify(key)} key-up is no edit: the exact speed stays`);
+    }
+    // A Tab key-up between a gesture's change and its own value key-up does not eat the « moved » mark: still ONE edit.
+    {
+      const calls: Call[] = [];
+      const r = range(shown, calls);
+      const target = { value: "4", dataset: {} as Record<string, string> };
+      (r.props.onChange as (e: unknown) => void)({ currentTarget: target });
+      (r.props.onKeyUp as (e: unknown) => void)({ currentTarget: target, key: "Tab" });
+      (r.props.onKeyUp as (e: unknown) => void)({ currentTarget: target, key: "ArrowRight" });
+      assert.equal(calls.length, 1, "change + Tab key-up + ArrowRight key-up: one edit");
+    }
+    // Presence: every value key's key-up is still a touch that clears it, with VoiceBrick's PUT body.
+    for (const key of ["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"]) {
+      const calls: Call[] = [];
+      const r = range(shown, calls);
+      (r.props.onKeyUp as (e: unknown) => void)({ currentTarget: { value: String(shown.pace), dataset: {} }, key });
+      assert.equal(calls.length, 1, `presence: a ${key} key-up is ONE edit`);
+      assert.deepEqual(calls[0].edit, { kind: "pace", clearsExactSpeed: true }, `presence: a ${key} key-up clears the exact speed`);
+      assert.equal(calls[0].next.dev?.speed, null, "the speed cleared");
+      const mod = receptionApply(saved, calls[0].next, calls[0].edit);
+      const brick = mergeClientVoice(saved, { pace: VOICE_PACES[shown.pace as number] });
+      assert.ok(mod.ok && brick.ok);
+      assert.equal(mod.value.advanced.speed, null);
+      assert.equal(JSON.stringify(voicePatch(saved, mod.value)), JSON.stringify(voicePatch(saved, brick.value)), `${key} key-up: the same PUT body as mergeClientVoice(saved, { pace })`);
+    }
+    // The pointer is unchanged: a pointer-up still clears it.
+    {
+      const calls: Call[] = [];
+      (range(shown, calls).props.onPointerUp as (e: unknown) => void)({ currentTarget: { value: String(shown.pace), dataset: {} } });
+      assert.equal(calls.length, 1, "a pointer-up is still a touch");
+    }
+    assert.equal(paceTouchKey("Tab"), false);
+    assert.equal(paceTouchKey("ArrowRight"), true);
   }
   // Reset clears it too.
   assert.deepEqual(resetPace(exact), [{ ...exact, pace: null, dev: { speed: null } }, { kind: "paceReset", clearsExactSpeed: true }]);

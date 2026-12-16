@@ -49,7 +49,8 @@ const voice = (pace: string, speed: number | null): ClientVoice =>
   const slider = read("components/voice-module/PaceSlider.tsx");
   assert.match(slider, /\{paceResettable\(value, custom\) && \(/);
   assert.match(slider, /onPointerUp=\{touch\}/);
-  assert.match(slider, /onKeyUp=\{touch\}/);
+  assert.match(slider, /onKeyUp=\{keyTouch\}/);
+  assert.match(slider, /if \(paceTouchKey\(e\.key\)\) touch\(e\);/, "Q1: a key-up touches only for a value key (behaviour: voice-module-style.test.ts)");
   assert.match(slider, /const notch = paceTouch\(custom, moved, Number\(el\.value\)\);/);
 }
 

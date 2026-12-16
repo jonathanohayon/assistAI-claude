@@ -45,10 +45,20 @@ export const paceIndex = (pace: number | null): number => (pace === null ? PACE_
 export const paceResettable = (pace: number | null, custom = false): boolean => custom || (pace !== null && pace !== PACE_NORMAL);
 
 /**
- * The slider's « touch » (pointer-up / key-up) while « Custom » shows: VoiceBrick committed the notch under the
- * thumb even when it didn't move, which clears the exact speed. ONE edit per gesture: when the gesture already
- * moved the notch (its change event emitted the edit), the touch emits nothing. ANY key-up is a touch, Tab
- * included, exactly as VoiceBrick (PR 1 is a pure move; Q1 changes this). Returns the notch to commit, or null.
+ * The keys that CHANGE a range's value (the native slider's own keyboard): only their key-up is a « touch ».
+ * Q1 (VP item 1): VoiceBrick took ANY key-up, so tabbing ONTO the slider (Tab's key-up lands on it) or pressing
+ * Shift / a modifier there cleared the exact speed; now those leave it alone.
+ */
+export const PACE_VALUE_KEYS: ReadonlySet<string> = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"]);
+
+/** A key-up is a touch only for a value key (a pointer-up always is). */
+export const paceTouchKey = (key: string): boolean => PACE_VALUE_KEYS.has(key);
+
+/**
+ * The slider's « touch » (pointer-up, or the key-up of a value key: paceTouchKey) while « Custom » shows: as
+ * VoiceBrick, it commits the notch under the thumb even when it didn't move, which clears the exact speed. ONE edit
+ * per gesture: when the gesture already moved the notch (its change event emitted the edit), the touch emits
+ * nothing. Returns the notch to commit, or null.
  */
 export function paceTouch(custom: boolean, alreadyCommitted: boolean, notch: number): number | null {
   if (!custom || alreadyCommitted) return null;

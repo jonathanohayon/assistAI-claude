@@ -6,11 +6,12 @@
 // LOGICAL offsets (inset-inline-start), so it mirrors with the direction. Hook-free: the input sits inside its label.
 // An exact speed (« Vitesse exacte ») sits on its nearest notch and reads « Custom » until the slider or Reset is
 // touched; touching the slider commits the notch under the thumb even when it doesn't move (VoiceBrick's `touch`),
-// ONE edit per gesture (the gesture's own change event, else its pointer-up / key-up).
-import type { SyntheticEvent } from "react";
+// ONE edit per gesture (the gesture's own change event, else its pointer-up / key-up). Q1: a key-up is a touch only
+// for a key that changes the value (arrows, Home / End / PageUp / PageDown), never Tab / Shift / a modifier.
+import type { KeyboardEvent, SyntheticEvent } from "react";
 
 import { HINT, LABEL, FOCUS } from "./style-classes";
-import { PACE_NOTCHES, PACE_NORMAL, paceFill, paceIndex, paceResettable, paceTouch } from "./style-edits";
+import { PACE_NOTCHES, PACE_NORMAL, paceFill, paceIndex, paceResettable, paceTouch, paceTouchKey } from "./style-edits";
 import { PACE_WORD_KEYS, type PaceWordKey } from "./style-messages";
 
 const THUMB = [
@@ -50,6 +51,10 @@ export function PaceSlider({
     delete el.dataset[MOVED];
     const notch = paceTouch(custom, moved, Number(el.value));
     if (notch !== null) onPace(notch);
+  };
+  // Q1: Tab / Shift / a modifier key-up is no touch (and leaves the gesture's « moved » mark to its own key-up).
+  const keyTouch = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (paceTouchKey(e.key)) touch(e);
   };
   return (
     <div data-vm-pace data-vm-pace-custom={custom ? "" : undefined}>
@@ -93,7 +98,7 @@ export function PaceSlider({
             onPace(Number(e.currentTarget.value));
           }}
           onPointerUp={touch}
-          onKeyUp={touch}
+          onKeyUp={keyTouch}
           className={`relative h-11 w-full cursor-pointer appearance-none bg-transparent disabled:cursor-not-allowed disabled:opacity-60 ${THUMB} ${FOCUS}`}
         />
       </label>
