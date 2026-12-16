@@ -19,7 +19,6 @@ import {
   type InboundPersonaColumns,
   type OutboundPersonaColumns,
 } from "@/lib/persona/adapters";
-import { personaWireId, refusalFields } from "@/lib/api/refusal";
 import { personaToInboundColumns, personaToOutboundColumns } from "@/lib/persona/columns";
 import {
   LANGUAGES_TENANT_EDITABLE,
@@ -72,12 +71,7 @@ function plan(
   // a tenant change. An explicit `languages` keeps the rules below as they are.
   const base = withoutNewPrimary(current, body.personaConfig);
   const merged = mergePersona(base, body.personaConfig);
-  // The validator's text reaches an admin only; a tenant gets the neutral ids
-  // (lib/persona/field-ids.ts through the shared builder), unlisted dropped.
-  if (!merged.ok) {
-    const fields = refusalFields([merged.error], isAdmin ? "admin" : "tenant", personaWireId);
-    return { error: { status: 400, body: { error: "invalid_persona_config", fields } } };
-  }
+  if (!merged.ok) return { error: { status: 400, body: { error: "invalid_persona_config", fields: [merged.error] } } };
   // P4 gate: SETTING a non-empty spoken-languages list is admin-only for now
   // (a tenant saving other fields under an admin-set list is fine).
   const languagesChanged = JSON.stringify(merged.value.languages) !== JSON.stringify(base.languages);
