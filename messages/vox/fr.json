@@ -221,7 +221,7 @@
         "numbers": {
           "title": "Un numéro par agent",
           "text": "Rangé dans vos contacts, comme un collègue.",
-          "label": "Vos agents, chacun avec son numéro"
+          "label": "Vos agents et leurs numéros"
         },
         "contract": {
           "title": "Un POST signé, un JSON en retour",
@@ -336,7 +336,7 @@
     "phone": {
       "title": "Contacts",
       "subtitle": "mes agents",
-      "listLabel": "Vos agents, chacun avec son numéro",
+      "listLabel": "Vos agents et leurs numéros",
       "agents": {
         "sales": "Agent commercial",
         "support": "Agent support",
