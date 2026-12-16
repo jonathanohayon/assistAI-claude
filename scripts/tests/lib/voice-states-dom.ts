@@ -175,6 +175,7 @@ export class FakeComment extends FakeNode {
 
 export class FakeElement extends FakeNode {
   attrs = new Map<string, string>();
+  dataset: Record<string, string | undefined>;
   style: Record<string, unknown> & { setProperty(k: string, v: string): void; removeProperty(k: string): void };
   // Plain instance fields (NOT prototype accessors): React then installs no value tracker, so a test's
   // `el.value = …` + an input event reads as a user edit (a browser's native setter bypasses the tracker too).
@@ -192,6 +193,22 @@ export class FakeElement extends FakeNode {
     Object.defineProperty(style, "setProperty", { value: (k: string, v: string) => ((style as Record<string, unknown>)[k] = v) });
     Object.defineProperty(style, "removeProperty", { value: (k: string) => delete (style as Record<string, unknown>)[k] });
     this.style = style;
+    // `el.dataset` as a browser gives it: data-* attributes, camelCase keys (the module's pace slider marks its
+    // gesture there). Without it a handler reading dataset threw, and React reported the error nowhere (see
+    // installDom: reportError).
+    const attrOf = (k: string) => `data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
+    this.dataset = new Proxy({} as Record<string, string>, {
+      get: (_t, k) => (typeof k === "string" ? (this.attrs.get(attrOf(k)) ?? undefined) : undefined),
+      set: (_t, k, v) => {
+        if (typeof k === "string") this.attrs.set(attrOf(k), String(v));
+        return true;
+      },
+      deleteProperty: (_t, k) => {
+        if (typeof k === "string") this.attrs.delete(attrOf(k));
+        return true;
+      },
+      has: (_t, k) => typeof k === "string" && this.attrs.has(attrOf(k)),
+    });
     if (tagName === "option") {
       // An option's value: what React set, else its value attribute, else its text (as a browser).
       let own: string | undefined;
@@ -380,6 +397,13 @@ export class FakeAudio {
 
 let installed: FakeDocument | null = null;
 
+/**
+ * Errors thrown inside event handlers / effects that React reports through the global reportError (a browser
+ * logs them). Without a reportError in Node, react-dom fell back to process.emit("uncaughtException") with no
+ * listener: a throwing handler was SILENT. A test asserts this list stays empty.
+ */
+export const DOM_ERRORS: unknown[] = [];
+
 /** Installs window / document / Audio / rAF globals (idempotent). Call BEFORE importing react-dom/client. */
 export function installDom(): FakeDocument {
   if (installed) return installed;
@@ -405,6 +429,8 @@ export function installDom(): FakeDocument {
   for (const [k, v] of Object.entries(win)) if (!(k in g) || k === "document") g[k] = v;
   g.window = g;
   g.IS_REACT_ACT_ENVIRONMENT = true;
+  // react-dom reads reportError at load: installDom() runs before it is required.
+  g.reportError = (e: unknown) => DOM_ERRORS.push(e);
   g.CSS = { escape: (s: string) => s };
   installed = doc;
   return doc;
