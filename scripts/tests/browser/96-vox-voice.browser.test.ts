@@ -34,6 +34,8 @@
 //      px (width-fit.ts fitCheck, the Linux-font check); the test card sits UNDER the panel. PRESENCE:
 //      at 1280 the same sensor reads the test card BESIDE the panel (lg grid).
 //   6. --captures: vox-voice-1280-fr.png, vox-voice-390-fr.png (VP's side-by-side with reception).
+//   7. #794 « Tamara prête sa voix »: the role select (live, no save) hides the voice controls, keeps the language row
+//      + the mic test + the honest line; back in « lead » the controls return. --captures: per-role viewport shots.
 // « Tester » (the agent test) and the mic button are NEVER clicked; the mic route gets 0 requests.
 // `timing: vox-voice · <section> <s>` per section.
 import { readFileSync } from "node:fs";
@@ -218,6 +220,10 @@ void runSuite(async () => {
 
   // What the saves will change, exactly as it is now (NULL kept as NULL): put back in the finally.
   const NULL_MARK = "<<NULL>>";
+  // The seeded agent is in the « voice » role (seed.sql), where #794 hides the voice controls: this suite drives
+  // them, so its agent runs in « lead » (the default role) and the role is put back in the finally.
+  const modeBefore = psql("select mode from connectors where id = :'id';", { id: agentId }).trim();
+  psql("update connectors set mode = 'lead' where id = :'id';", { id: agentId });
   const [nameBefore, voiceBefore] = psql("select name || E'\\t' || coalesce(voice_config::text, :'n') from connectors where id = :'id';", { id: agentId, n: NULL_MARK }).split("\t");
   let t = Date.now();
   const planted = plantSamples();
@@ -451,6 +457,56 @@ void runSuite(async () => {
     if (process.env.BROWSER_CAPTURES_DIR) await captureForReview(page, "390-fr", { fullPage: true });
     timing("5. 390", t);
 
+    // ── 7. « Tamara prête sa voix » (#794, VP 16/12): the role select hides what changes nothing audible ──
+    // Live in the editor (no save): role « voice » → no engine row, no voice cards / « Écouter », no pace, no
+    // « Plus de réglages »; the honest line in place of the cards; the call-language row and the mic test kept.
+    // Back to « lead » → the controls return with the STORED voice. --captures: viewport shots per role.
+    t = Date.now();
+    const role = page.locator('select[id$="-mode"]');
+    const roleShots = async (tag: string) => {
+      if (!process.env.BROWSER_CAPTURES_DIR) return;
+      await page.locator(MODULE).scrollIntoViewIfNeeded();
+      await captureForReview(page, tag);
+    };
+    const lendState = async () =>
+      page.evaluate((m) => {
+        const root = document.querySelector(m);
+        return {
+          cards: !!root?.querySelector("[data-voice-cards]"),
+          listen: !!root?.querySelector("[data-voice-listen]"),
+          engine: !!root?.querySelector('[data-voice-row="engine"]'),
+          pace: !!root?.querySelector("[data-vm-pace]"),
+          more: !!root?.querySelector('[data-vm-disclosure="more"]'),
+          note: root?.querySelector('[data-voice-choice-note="lendVoice"]')?.textContent?.trim() ?? null,
+          language: !!root?.querySelector("[data-voice-language], [data-voice-language-text]"),
+          mic: !!root?.querySelector("[data-vm-test]"),
+        };
+      }, MODULE);
+    for (const [w, l] of [[1280, "fr"], [1280, "en"], [390, "fr"]] as const) {
+      await setViewport(page, w);
+      await until(`#794 ${l} ${w}: the agent page`, page.goto(agentUrl.replace("/fr/", `/${l}/`), { waitUntil: "load" }));
+      await until(`#794 ${l} ${w}: the module`, page.locator(MODULE).waitFor());
+      // Presence first: in « lead » every control is there.
+      const lead = await lendState();
+      assert.ok(lead.cards && lead.pace && lead.mic && lead.note === null, `#794 ${l} ${w}: presence: lead shows the cards, pace and mic, no lend line (${JSON.stringify(lead)})`);
+      await role.selectOption("voice");
+      await until(`#794 ${l} ${w}: the lend line`, page.locator(`${MODULE} [data-voice-choice-note="lendVoice"]`).waitFor());
+      const lend = await lendState();
+      assert.deepEqual(
+        { cards: lend.cards, listen: lend.listen, engine: lend.engine, pace: lend.pace, more: lend.more },
+        { cards: false, listen: false, engine: false, pace: false, more: false },
+        `#794 ${l} ${w}: lend-voice hides the cards, « Écouter », the engine row, pace and « Plus de réglages » (${JSON.stringify(lend)})`,
+      );
+      assert.ok(lend.note && lend.language && lend.mic, `#794 ${l} ${w}: lend-voice keeps the line, the language row and the mic test (${JSON.stringify(lend)})`);
+      ok(`#794 ${l} ${w}: « Tamara prête sa voix » → the voice controls gone, « ${lend.note} », the language row + the mic test kept`);
+      await roleShots(`lend-voice-${w}-${l}`);
+      await role.selectOption("lead");
+      await until(`#794 ${l} ${w}: the cards back`, page.locator(`${MODULE} [data-voice-cards]`).waitFor());
+      assert.equal(await page.locator(`${MODULE} [data-voice-choice-note="lendVoice"]`).count(), 0, `#794 ${l} ${w}: back in lead, no lend line`);
+      if (w === 1280 && l === "fr") await roleShots("lead-back-1280-fr");
+    }
+    timing("7. lend-voice role", t);
+
     const mic = sent.filter((s) => s.path === MIC_PATH);
     assert.deepEqual(mic, [], `no mic session was asked (« Tester » never clicked): ${JSON.stringify(mic)}`);
     ok(`no request to ${MIC_PATH} (the mic card never clicked)`);
@@ -463,6 +519,7 @@ void runSuite(async () => {
       "update connectors set name = :'name', voice_config = nullif(:'vc', :'n')::jsonb where id = :'id';",
       { id: agentId, name: nameBefore, vc: voiceBefore, n: NULL_MARK },
     );
+    psql("update connectors set mode = :'m' where id = :'id';", { id: agentId, m: modeBefore });
     const back = psql("select name || E'\\t' || coalesce(voice_config::text, :'n') from connectors where id = :'id';", { id: agentId, n: NULL_MARK });
     assert.equal(back, `${nameBefore}\t${voiceBefore}`, "the agent's name and voice_config put back exactly");
   }
