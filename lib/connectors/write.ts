@@ -550,17 +550,7 @@ async function siteRefusal(userId: string, id: string | null): Promise<WriteOutc
 
 // ── PATCH /api/dashboard/connectors/[id] ────────────────────────────────
 
-/**
- * The one-request save (app/api/vox/connectors/[id]/save): a step run INSIDE
- * this PATCH's transaction, after the connector's own checks and write, with
- * the connector's id. "rollback" rolls the WHOLE transaction back (the
- * connector's write too) and the PATCH answers PATCH_ROLLED_BACK; the caller
- * answers its own refusal instead.
- */
-export type PatchInTx = (tx: Tx, connectorId: string) => Promise<"commit" | "rollback">;
-export const PATCH_ROLLED_BACK = { ok: false, status: 409, body: { error: "rolled_back" } } as const satisfies WriteOutcome;
-
-export async function patchConnector(a: ConnectorActor, id: string, patch: ConnectorPatch, check?: CheckOptions, inTx?: PatchInTx): Promise<WriteOutcome> {
+export async function patchConnector(a: ConnectorActor, id: string, patch: ConnectorPatch, check?: CheckOptions): Promise<WriteOutcome> {
   if (id !== LEGACY_CONNECTOR_ID && !isConnectorUuid(id)) return { ok: false, status: 404, body: { error: "not_found" } };
   const legacyGone = await siteRefusal(a.userId, id);
   if (legacyGone) return legacyGone;
@@ -620,17 +610,15 @@ export async function patchConnector(a: ConnectorActor, id: string, patch: Conne
         ...(secret ? ["secretRotated"] : []),
         ...(testCleared ? ["testCleared"] : []),
       );
-      if (Object.keys(set).length) await tx.update(connectors).set({ ...set, updatedAt: new Date() }).where(eq(connectors.id, row!.id));
-      if (inTx && (await inTx(tx, row!.id)) === "rollback") throw new Refusal(PATCH_ROLLED_BACK);
+      if (!Object.keys(set).length) return;
+      await tx.update(connectors).set({ ...set, updatedAt: new Date() }).where(eq(connectors.id, row!.id));
     });
     return { ok: true, status: 200, body: {} };
   });
   if (!out.ok) return out;
   const c = converted as { id: string; phoneNumberId: string | null } | null;
   if (c) await logConverted(a, c.id, c.phoneNumberId, "patch_legacy");
-  // The one-request save with an untouched agent (a voice-only save) logs no
-  // connector edit: today's voice PATCH logs none.
-  if (!(inTx && changed.length === 0)) await logEvent({
+  await logEvent({
     source: source(a),
     event: "connector_updated",
     message: "Connecteur modifié",
