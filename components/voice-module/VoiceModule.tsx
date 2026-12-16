@@ -12,6 +12,7 @@ import { useId, type ReactNode } from "react";
 import "./voice-module.css";
 
 import { vmText } from "./messages";
+import { EngineStatusLines, NoteLine, voiceNoteKey } from "./notes";
 import { StyleSection } from "./StyleSection";
 import { TestCard } from "./TestCard";
 import type { ModuleOption, VoiceModuleCapabilities, VoiceModuleProps } from "./types";
@@ -45,13 +46,15 @@ function Row({ label, children, testId }: { label: ReactNode; children: ReactNod
 }
 
 export function VoiceModule(props: VoiceModuleProps) {
-  const { locale, capabilities, value, onChange, disabled, slots, startTest } = props;
+  const { locale, capabilities, value, onChange, disabled, startTest } = props;
   const engineId = useId();
   const languageId = useId();
 
   const engines = capabilities.engineRow ? visibleEngines(props.engines, capabilities, value.engineId) : [];
   const languages = capabilities.languageRow ? (props.languages ?? []) : [];
   const showTest = capabilities.micTest && startTest !== undefined;
+  // « en test »: an admin's view only (as today), and only on a scale the module shows.
+  const testing = capabilities.admin ? (props.testingScales ?? []).filter((k) => capabilities.fineScales.includes(k)) : [];
 
   const panel = (
     <div className="flex min-w-0 flex-col gap-5" data-voice-panel>
@@ -84,7 +87,7 @@ export function VoiceModule(props: VoiceModuleProps) {
           </select>
         </Row>
       )}
-      {engines.length > 0 && slots?.engineNote ? <div data-voice-engine-note>{slots.engineNote}</div> : null}
+      {engines.length > 0 && props.engineStatus ? <EngineStatusLines locale={locale} status={props.engineStatus} /> : null}
 
       {languages.length >= 2 && (
         <Row
@@ -123,6 +126,8 @@ export function VoiceModule(props: VoiceModuleProps) {
         </Row>
       )}
 
+      {languages.length > 0 && props.languageNote ? <NoteLine locale={locale} k="chooseLanguage" attr="data-voice-language-note" /> : null}
+
       <VoiceCards
         locale={locale}
         voices={props.voices}
@@ -130,8 +135,12 @@ export function VoiceModule(props: VoiceModuleProps) {
         onChange={onChange}
         disabled={disabled}
         previewRate={props.previewRate}
+        outside={props.currentVoiceOutsideList}
       />
-      {slots?.voiceNote ? <div data-voice-note-slot>{slots.voiceNote}</div> : null}
+      {props.voiceNote ? <NoteLine locale={locale} k={voiceNoteKey(props.voiceNote, props.voices.find((v) => v.id === value.voiceId))} attr="data-voice-note" /> : null}
+      {props.listenHint && (props.voices.some((v) => v.sampleUrl) || props.currentVoiceOutsideList?.sampleUrl) ? (
+        <NoteLine locale={locale} k={showTest ? "listenHintMic" : "listenHint"} attr="data-voice-listen-hint" />
+      ) : null}
 
       <StyleSection
         locale={locale}
@@ -140,9 +149,7 @@ export function VoiceModule(props: VoiceModuleProps) {
         onChange={onChange}
         disabled={disabled}
         presetsAdminOnly={capabilities.admin && capabilities.presetsAdminOnly === true}
-        moreSettingsSlot={slots?.moreSettings}
-        developerSlot={slots?.developer}
-        scaleTags={props.scaleTags}
+        {...(testing.length ? { moreSettingsSlot: <NoteLine locale={locale} k="testingHint" attr="data-voice-testing-hint" />, scaleTags: Object.fromEntries(testing.map((k) => [k, vmText(locale, "testing")])) } : {})}
       />
     </div>
   );
@@ -155,7 +162,7 @@ export function VoiceModule(props: VoiceModuleProps) {
       {panel}
       {showTest && (
         <div className="min-w-0 lg:sticky lg:top-4" data-voice-test-column>
-          <TestCard locale={locale} startTest={startTest} disabled={disabled} note={slots?.testNote} />
+          <TestCard locale={locale} startTest={startTest} disabled={disabled} />
         </div>
       )}
     </div>

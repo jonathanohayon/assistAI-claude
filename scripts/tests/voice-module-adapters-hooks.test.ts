@@ -1,12 +1,10 @@
-// The voice module's site hooks (VP 16/12: nothing a vox owner or admin sees today is lost), each present when
-// given and absent when not:
-//   (a) slots.engineNote under the engine row (only when that row shows);
-//   (b) scaleTags: a small label beside a shown fine scale (« en test »);
-//   (c) slots.voiceNote under the cards;
-//   (d) stopVoicePreview(): stops every registered « Écouter » player; the bar's save stops playback BEFORE the PATCH;
-//   plus the vox adapter's content for them (voxExtras + VoxVoiceSection): EngineSelect's autoMeans hint,
-//   storedMismatch line and admin-pin tag; the current voice outside the list; the « Écouter » hint; « en test »
-//   for an admin's view only, with today's words.
+// The voice module's own lines from DATA (VP 16/12: no site JSX; nothing a vox owner or admin sees today is lost),
+// each shown when its data is given and absent when not, its words in fr / en / he (./messages.ts):
+//   engineStatus (autoMeans, storedMismatch, adminPinned) under the engine row; languageNote; voiceNote (its
+//   « Écoutez-la » form only with a sample on the selected card); currentVoiceOutsideList (+ its « Écouter »);
+//   listenHint (its mic form with the mic card); testingScales (« en test »: admins only);
+//   stopVoicePreview(): the bar's save stops playback BEFORE the PATCH;
+//   the vox adapter fills that data from the view (voxModuleProps); reception passes none.
 // Mock data only. Run with:  npx tsx scripts/tests/voice-module-adapters-hooks.test.ts
 import "./lib/site-render-harness";
 
@@ -19,8 +17,11 @@ import { scaleState, styleControls, type StyleViewer } from "tamara-voice/ui-cor
 
 import { registerVoicePreview, stopVoicePreview } from "../../components/voice-module/VoiceCards";
 import { VoiceModule } from "../../components/voice-module/VoiceModule";
+import { VOICE_MODULE_MESSAGES } from "../../components/voice-module/messages";
+import { receptionModuleProps } from "../../components/voice-module-adapters/reception";
+import { CLIENT_DEFAULT_VOICE } from "../../components/bricks/voice/voice-client";
 import type { VoiceModuleCapabilities, VoiceModuleDraft } from "../../components/voice-module/types";
-import { saveVoxVoice, stateForView, voxApply, voxDraft, voxExtras, type VoiceStyleState } from "../../components/voice-module-adapters/vox";
+import { saveVoxVoice, stateForView, voxApply, voxDraft, voxModuleProps, type VoiceStyleState } from "../../components/voice-module-adapters/vox";
 import { VoxVoiceSection } from "../../components/voice-module-adapters/VoxVoiceSection";
 import { voxMessages } from "../../components/vox/i18n";
 import type { VoiceStyleIO } from "../../components/vox/voice-style-client";
@@ -44,9 +45,7 @@ const VOICES = [{ id: "liat", name: "Liat", gender: "female" as const, featured:
 const ENGINES = [{ id: "std", label: "Standard" }];
 const mod = (over: Record<string, unknown> = {}, cap: Partial<VoiceModuleCapabilities> = {}) =>
   renderToStaticMarkup(h(VoiceModule, { locale: "fr", capabilities: { ...CAP, ...cap }, voices: VOICES, engines: ENGINES, value: DRAFT, onChange() {}, ...over }));
-const NOTE = h("p", { "data-mock-note": "" }, "NOTE-MOCK");
 const wrap = (node: ReactNode) => renderToStaticMarkup(h(VoxIntlProvider, { locale: "fr", messages: voxMessages("fr") }, node));
-const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/[ \t\n\r]+/g, " ");
 
 const stored = (over: Record<string, unknown> = {}) => {
   const r = parseVoiceV2({ ...DEFAULT_VOICE_V2, ...over });
@@ -70,27 +69,63 @@ const CHOICE: VoxVoiceChoice = {
 };
 
 async function main() {
-  console.log("voice module site hooks");
+  console.log("voice module lines from data");
+  const LOCALES = ["fr", "en", "he"] as const;
+  const plain = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
 
-  await test("(a) slots.engineNote: under the engine row when given; absent when not given or without the row", () => {
-    const on = mod({ slots: { engineNote: NOTE } });
-    assert.ok(on.includes("data-voice-engine-note") && on.includes("NOTE-MOCK"));
-    assert.ok(on.indexOf("data-voice-engine-note") > on.indexOf('data-voice-row="engine"') && on.indexOf("data-voice-engine-note") < on.indexOf("data-voice-cards"), "under the engine row, above the cards");
-    assert.ok(!mod().includes("data-voice-engine-note"), "not given → nothing");
-    assert.ok(!mod({ slots: { engineNote: NOTE } }, { engineRow: false }).includes("NOTE-MOCK"), "no engine row → no note");
+  await test("engineStatus: each line only when given, under the engine row, in fr / en / he; none without the row", () => {
+    for (const l of LOCALES) {
+      const m = VOICE_MODULE_MESSAGES[l];
+      const html = (st: object, cap: Partial<VoiceModuleCapabilities> = {}) => renderToStaticMarkup(h(VoiceModule, { locale: l, capabilities: { ...CAP, ...cap }, voices: VOICES, engines: ENGINES, value: DRAFT, onChange() {}, engineStatus: st }));
+      const auto = html({ autoMeans: "Engine-Mock 1" });
+      assert.ok(plain(auto).includes(m.autoMeans.replace(/<\/?engine>/g, "").replace("{name}", "Engine-Mock 1")), `${l}: autoMeans`);
+      assert.ok(auto.includes("data-voice-engine-name") && !auto.includes("data-voice-stored-mismatch") && !auto.includes("data-voice-admin-pinned"), `${l}: only that line`);
+      assert.ok(auto.indexOf("data-voice-engine-status") > auto.indexOf('data-voice-row="engine"') && auto.indexOf("data-voice-engine-status") < auto.indexOf("data-voice-cards"), `${l}: under the engine row`);
+      const mis = html({ storedMismatch: { language: "LANG-MOCK", engine: "Engine-Mock 2" } });
+      assert.ok(mis.includes("data-voice-stored-mismatch") && plain(mis).includes("LANG-MOCK") && plain(mis).includes("Engine-Mock 2"), `${l}: storedMismatch`);
+      const pin = html({ adminPinned: true });
+      assert.ok(pin.includes("data-voice-admin-pinned") && plain(pin).includes(m.adminOnly), `${l}: the admin-pin tag`);
+      assert.ok(!html({}).includes("data-voice-engine-status"), `${l}: empty status → nothing`);
+      assert.ok(!mod().includes("data-voice-engine-status"), `${l}: not given → nothing`);
+      assert.ok(!html({ autoMeans: "X" }, { engineRow: false }).includes("data-voice-engine-status"), `${l}: no engine row → nothing`);
+    }
   });
 
-  await test("(b) scaleTags: a tag beside a SHOWN fine scale when given; none otherwise", () => {
-    const on = mod({ scaleTags: { warmth: "TAG-MOCK" } });
-    assert.match(on, /data-vm-scale="warmth"[\s\S]*?data-vm-scale-tag="true"[^>]*>TAG-MOCK</);
-    assert.ok(!mod().includes("data-vm-scale-tag"), "not given → none");
-    assert.ok(!mod({ scaleTags: { emotion: "TAG-MOCK" } }).includes("TAG-MOCK"), "a tag for a scale not shown → none");
+  await test("languageNote / voiceNote / currentVoiceOutsideList / listenHint: each only when given, in fr / en / he", () => {
+    const SAMPLED = [{ ...VOICES[0], sampleUrl: "/s/liat" }];
+    for (const l of LOCALES) {
+      const m = VOICE_MODULE_MESSAGES[l];
+      const r = (over: Record<string, unknown>, voices: object[] = VOICES, cap: Partial<VoiceModuleCapabilities> = {}) =>
+        plain(renderToStaticMarkup(h(VoiceModule, { locale: l, capabilities: { ...CAP, languageRow: true, ...cap }, voices, engines: ENGINES, languages: [{ id: "fr", label: "FR" }, { id: "en", label: "EN" }], value: DRAFT, onChange() {}, ...over })));
+      assert.ok(r({ languageNote: "chooseLanguage" }).includes(m.chooseLanguage) && !r({}).includes(m.chooseLanguage), `${l}: languageNote`);
+      assert.ok(r({ voiceNote: "closestLanguage" }, SAMPLED).includes(m.closestLanguage), `${l}: closest (language), with a sample`);
+      assert.ok(r({ voiceNote: "closestLanguage" }).includes(m.closestLanguageNoSample), `${l}: closest (language), no sample`);
+      assert.ok(r({ voiceNote: "closestEngine" }, SAMPLED).includes(m.closestEngine) && r({ voiceNote: "closestEngine" }).includes(m.closestEngineNoSample), `${l}: closest (engine)`);
+      assert.ok(r({ voiceNote: "chooseVoice" }).includes(m.chooseVoice), `${l}: choose a voice`);
+      assert.ok(![m.chooseVoice, m.closestLanguageNoSample, m.closestEngineNoSample].some((x) => r({}).includes(x)), `${l}: no voiceNote → none`);
+      const outside = r({ currentVoiceOutsideList: { name: "Dana", gender: "female", sampleUrl: "/s/dana" } });
+      assert.ok(outside.includes(m.currentVoice.replace("{name}", "Dana")), `${l}: the outside voice`);
+      assert.ok(renderToStaticMarkup(h(VoiceModule, { locale: l, capabilities: CAP, voices: VOICES, value: DRAFT, onChange() {}, currentVoiceOutsideList: { name: "Dana", gender: "female", sampleUrl: "/s/dana" } })).includes('data-voice-listen="__current-outside__"'), `${l}: its « Écouter »`);
+      assert.ok(!renderToStaticMarkup(h(VoiceModule, { locale: l, capabilities: CAP, voices: VOICES, value: DRAFT, onChange() {}, currentVoiceOutsideList: { name: "Dana", gender: "female" } })).includes("data-voice-listen"), `${l}: no sample → no « Écouter »`);
+      assert.ok(!r({}).includes(m.currentVoice.replace("{name}", "Dana")), `${l}: not given → none`);
+      assert.ok(r({ listenHint: true }, SAMPLED).includes(m.listenHint), `${l}: the listen hint with a sample`);
+      assert.ok(!r({ listenHint: true }).includes(m.listenHint), `${l}: no sample → no hint`);
+      assert.ok(!r({}, SAMPLED).includes(m.listenHint), `${l}: not given → no hint`);
+      assert.ok(r({ listenHint: true, startTest: async () => assert.fail("never") }, SAMPLED, { micTest: true }).includes(m.listenHintMic), `${l}: its mic form with the mic card`);
+    }
   });
 
-  await test("(c) slots.voiceNote: under the cards when given; absent when not", () => {
-    const on = mod({ slots: { voiceNote: NOTE } });
-    assert.ok(on.includes("data-voice-note-slot") && on.indexOf("NOTE-MOCK") > on.indexOf("data-voice-cards"));
-    assert.ok(!mod().includes("data-voice-note-slot"));
+  await test("testingScales: « en test » tags + the hint ONLY for an admin, only on a shown scale, in fr / en / he", () => {
+    for (const l of LOCALES) {
+      const m = VOICE_MODULE_MESSAGES[l];
+      const r = (over: Record<string, unknown>, cap: Partial<VoiceModuleCapabilities> = {}) => renderToStaticMarkup(h(VoiceModule, { locale: l, capabilities: { ...CAP, ...cap }, voices: VOICES, value: DRAFT, onChange() {}, ...over }));
+      const admin = r({ testingScales: ["warmth"] }, { admin: true });
+      assert.match(admin, new RegExp(`data-vm-scale-tag="true"[^>]*>${m.testing}<`), `${l}: the tag`);
+      assert.ok(plain(admin).includes(m.testingHint) && admin.includes("data-voice-testing-hint"), `${l}: the hint`);
+      assert.ok(!r({ testingScales: ["warmth"] }).includes("data-vm-scale-tag"), `${l}: a non-admin never sees it`);
+      assert.ok(!r({}, { admin: true }).includes("data-vm-scale-tag"), `${l}: not given → none`);
+      assert.ok(!r({ testingScales: ["emotion"] }, { admin: true }).includes("data-vm-scale-tag"), `${l}: a scale not shown → none`);
+    }
   });
 
   await test("(d) stopVoicePreview stops every registered player; the bar's save stops playback BEFORE the PATCH", async () => {
@@ -111,48 +146,28 @@ async function main() {
     reg();
   });
 
-  await test("vox engine note: autoMeans only on « Comme le compte »; the legacy mismatch line; the admin-pin tag (today's words)", () => {
+  await test("the vox adapter fills the data from the view; reception passes none", () => {
     const base: BrowserVoiceView = { ...viewOf(OPENAI, "tenant"), engineChoice: MOCK_ENGINE_CHOICE, byOption: MOCK_BY_OPTION, byLanguage: MOCK_BY_OPTION[OPT_A].byLanguage as BrowserVoiceView["byLanguage"] };
-    const auto = voxExtras(stateForView(base, "liat", true), null, {}, false);
-    assert.ok(auto.engine?.autoMeans && !auto.engine.mismatch && !auto.engine.adminPin);
-    const explicit = voxExtras(stateForView({ ...base, engineChoice: { ...MOCK_ENGINE_CHOICE, current: OPT_B } }, "liat", true), null, {}, false);
-    assert.equal(explicit.engine?.autoMeans, null, "an explicit option → no hint");
-    assert.equal(voxExtras(stateForView(base, "liat", false), null, {}, false).engine, null, "no engine row → no note");
+    const V = (s: VoiceStyleState, choice: VoxVoiceChoice | null = null, samples = {}, admin = false) => voxModuleProps(s, choice, samples, { admin, micTest: false, labels: { autoEngine: "AUTO", language: (c) => `LANG-${c}` } });
+    assert.ok(V(stateForView(base, "liat", true)).engineStatus?.autoMeans, "« Comme le compte » → autoMeans");
+    assert.equal(V(stateForView({ ...base, engineChoice: { ...MOCK_ENGINE_CHOICE, current: OPT_B } }, "liat", true)).engineStatus?.autoMeans, undefined, "explicit → none");
+    assert.equal(V(stateForView(base, "liat", false)).engineStatus, undefined, "switch off → no status");
     const pinned = { ...base, engineChoice: { ...MOCK_ENGINE_CHOICE, current: OPT_B, options: MOCK_ENGINE_CHOICE.options.map((o) => (o.key === OPT_B ? { ...o, adminOnly: true as const } : o)) } };
-    assert.equal(voxExtras(stateForView(pinned, "liat", true), null, {}, false).engine?.adminPin, true);
+    assert.equal(V(stateForView(pinned, "liat", true)).engineStatus?.adminPinned, true);
     const legacy = { ...base, profile: { voiceId: "ella", language: { preferred: "he" as const } }, display: { controls: [], languages: (["fr", "en"] as const).map((code) => ({ code, isDefault: code === "fr" })) }, engineChoice: MOCK_LEGACY_CHOICE, byLanguage: MOCK_BY_OPTION[OPT_B].byLanguage as BrowserVoiceView["byLanguage"] };
-    assert.ok(voxExtras(stateForView(legacy, "ella", true), null, {}, false).engine?.mismatch, "legacy → the mismatch line");
-    const html = wrap(h(VoxVoiceSection, { locale: "fr", connectorId: "c-mock", target: { viewer: "tenant" }, view: pinned, voiceChoice: null, samples: {}, write: true, engineChoiceOn: true }));
-    assert.ok(html.includes("data-engine-admin-only") && text(html).includes("(réglage administrateur)"), "the pin tag in the engine note");
-    const legacyHtml = wrap(h(VoxVoiceSection, { locale: "fr", connectorId: "c-mock", target: { viewer: "tenant" }, view: legacy, voiceChoice: null, samples: {}, write: true, engineChoiceOn: true }));
-    assert.ok(text(legacyHtml).includes("La langue enregistrée (Hébreu) n'est pas parlée par ce moteur"), "the mismatch line");
-  });
-
-  await test("vox voice note: the current voice outside the list (+ its « Écouter »), the « Écouter » hint only with a sample", () => {
+    assert.equal(V(stateForView(legacy, "ella", true)).engineStatus?.storedMismatch?.language, "LANG-he", "legacy → the mismatch line (the language's site label)");
     const v = viewOf(OPENAI, "tenant");
     const s: VoiceStyleState = { view: v, draft: draftFromView(v, ""), status: null };
-    const x = voxExtras(s, CHOICE, { dana: { fr: "/s/dana/fr" } }, false);
-    assert.equal(x.outside?.voice.slug, "dana");
-    assert.equal(x.outside?.sampleUrl, "/s/dana/fr");
-    assert.equal(x.voiceHintKey, "account.voiceStyle.voiceHint");
-    assert.equal(voxExtras(s, CHOICE, {}, false).voiceHintKey, null, "no sample → no hint");
-    assert.equal(voxExtras(s, CHOICE, { liat: { fr: "/s" } }, true).voiceHintKey, "account.voiceStyle.voiceHintMic", "with the mic: its form");
-    assert.equal(voxExtras(s, { ...CHOICE, current: "liat" }, {}, false).outside, null, "a listed current voice → no line");
-    const html = wrap(h(VoxVoiceSection, { locale: "fr", connectorId: "c-mock", target: { viewer: "tenant" }, view: v, voiceChoice: CHOICE, samples: { dana: { fr: "/s/dana/fr" } }, write: true }));
-    assert.ok(html.includes("data-voice-outside") && html.includes('data-listen="dana"'), "the outside row + its listen, in the voiceNote slot");
-    assert.ok(text(html).includes("fait entendre la voix seule"), "the hint");
-  });
-
-  await test("vox « en test »: tags + the hint for an admin's view only (the server sends inTest controls to an admin)", () => {
+    assert.deepEqual(V(s, CHOICE, { dana: { fr: "/s/dana/fr" } }).currentVoiceOutsideList, { name: "Dana", gender: "female", sampleUrl: "/s/dana/fr" });
+    assert.equal(V(s, { ...CHOICE, current: "liat" }).currentVoiceOutsideList, undefined, "a listed current voice → none");
+    assert.equal(V(s).listenHint, true, "vox: the hint (the module shows it only with a sample)");
     const admin = viewOf(OPENAI, "admin");
-    assert.deepEqual(voxExtras({ view: admin, draft: draftFromView(admin, "liat"), status: null }, null, {}, false).inTest, ["warmth", "emotion"]);
-    const tenant = viewOf(OPENAI, "tenant");
-    assert.deepEqual(voxExtras({ view: tenant, draft: draftFromView(tenant, "liat"), status: null }, null, {}, false).inTest, []);
+    assert.deepEqual(V({ view: admin, draft: draftFromView(admin, "liat"), status: null }, null, {}, true).testingScales, ["warmth", "emotion"]);
+    assert.equal(V(s).testingScales, undefined, "a tenant's view: none");
     const html = wrap(h(VoxVoiceSection, { locale: "fr", connectorId: "c-mock", target: { viewer: "admin", userId: "u-mock" }, view: admin, voiceChoice: null, samples: {}, write: true }));
-    assert.equal((html.match(/data-vm-scale-tag/g) ?? []).length, 2, "two « en test » tags");
-    assert.ok((text(html).match(/visible par les administrateurs uniquement/g) ?? []).length === 1, "the hint once");
-    const tHtml = wrap(h(VoxVoiceSection, { locale: "fr", connectorId: "c-mock", target: { viewer: "tenant" }, view: tenant, voiceChoice: null, samples: {}, write: true }));
-    assert.ok(!tHtml.includes("data-vm-scale-tag") && !tHtml.includes("data-in-test-hint"), "a tenant: none");
+    assert.equal((html.match(/data-vm-scale-tag/g) ?? []).length, 2, "the section: two « en test » tags for an admin");
+    const rec = receptionModuleProps({ value: CLIENT_DEFAULT_VOICE, isAdmin: true, developerMode: true, showPace: true }) as unknown as Record<string, unknown>;
+    for (const k of ["engineStatus", "languageNote", "voiceNote", "currentVoiceOutsideList", "listenHint", "testingScales"]) assert.ok(!(k in rec), `reception passes no ${k}`);
   });
 
   console.log(`voice-module-adapters-hooks: ${passed} passed`);

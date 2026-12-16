@@ -137,9 +137,9 @@ async function main() {
     const block = html.slice(html.indexOf("data-voice-style"));
     const at = (n: string) => block.indexOf(n);
     assert.ok(at('data-voice-row="engine"') > 0 && at('data-voice-row="engine"') < at('data-voice-row="language"') && at('data-voice-row="language"') < at("data-voice-cards"), "engine → language → voices");
-    // EngineSelect's hint, now in the module's engineNote slot, same words.
+    // EngineSelect's hint, now the module's own engine-status line (data: engineStatus.autoMeans), same words.
     assert.ok(text(block).includes("Avec cette langue, les appels utilisent actuellement xAI · Grok Voice 3.0."), "the hint for fr (« Comme le compte »)");
-    assert.ok(at("data-voice-engine-note") > at('data-voice-row="engine"') && at("data-voice-engine-note") < at('data-voice-row="language"'), "under the engine row");
+    assert.ok(at("data-voice-engine-status") > at('data-voice-row="engine"') && at("data-voice-engine-status") < at('data-voice-row="language"'), "under the engine row");
     // On with a view that carries NO choice (the server's off state): today's block.
     const plain = elements(await renderAgentPage("fr", connector.id, deps(true, fullView(false))));
     assert.ok(!("engineChoiceOn" in plain.find((e) => e.type === "VoxVoiceSection")!.props), "no choice in the view → no engine row");
@@ -200,7 +200,7 @@ async function main() {
     const block = html.slice(html.indexOf("data-voice-style"));
     assert.ok(block.includes(`<option value="${OPT_B}" selected="">`));
     assert.match(block, /<option value="" selected=""><\/option><option value="fr">/);
-    assert.ok(text(block).includes("La langue enregistrée (Hébreu) n'est pas parlée par ce moteur"), "the storedMismatch line (engineNote slot)");
+    assert.ok(text(block).includes("La langue enregistrée (Hébreu) n'est pas parlée par ce moteur"), "the storedMismatch line (engineStatus.storedMismatch)");
     assert.ok(!html.includes("data-unsaved"), "no unsaved marker at load");
     const legacy = toBrowserView(fullView(true, true), "vox");
     const s = stateForView(legacy, "ella", true);
@@ -270,9 +270,9 @@ async function main() {
       const html = wrap(l, await renderAgentPage(l, connector.id, deps(true, pinned)));
       // A tenant: the selected pin reads its full label (the module keeps a selected adminOnly option); another
       // adminOnly option is NOT offered to a tenant (visibleEngines); no suffix on an offered option.
-      // The « (réglage administrateur) » tag: the engineNote slot, as under EngineSelect.
+      // The « (réglage administrateur) » tag: engineStatus.adminPinned, under the select as with EngineSelect.
       assert.ok(html.includes(`<option value="${OPT_B}" selected="">xAI · Grok Voice 3.0</option>`), `${l}: the selected pin reads its full label`);
-      assert.ok(html.includes(`<span class="vx-acct-engine-tag" data-engine-admin-only="true">${suffix}</span>`), `${l}: the marker as a tag under the select`);
+      assert.match(html, new RegExp(`data-voice-admin-pinned="true">\\${suffix.slice(0, -1)}\\)</span>`), `${l}: the marker as a tag under the select`);
       assert.ok(!html.includes(`value="${PIN2}"`), `${l}: another adminOnly option is not offered to a tenant`);
       assert.ok(html.includes(`<option value="${OPT_A}">OpenAI · GPT Realtime 2</option>`), `${l}: no suffix on an offered option`);
     }

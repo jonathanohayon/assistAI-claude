@@ -17,7 +17,7 @@
 //   voxApply: one module edit → the next state through the SAME draft operations the block used.
 //   voxSaveBody: the PATCH body (bodyFor: saveBody / engineSaveBody, editedProfile), kept to the v2 rule « a setting
 //     changes only when its own control was edited »: every key whose control has no edit is dropped; nothing → null.
-import type { FineScaleKey, ModuleOption, VoiceModuleCapabilities, VoiceModuleDraft, VoiceModuleEdit, VoiceOption } from "@/components/voice-module/types";
+import type { FineScaleKey, ModuleOption, VoiceEngineStatus, VoiceModuleCapabilities, VoiceModuleDraft, VoiceModuleEdit, VoiceOption } from "@/components/voice-module/types";
 import type { BrowserVoiceView } from "@/lib/voice/connector-voice-view";
 import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
 
@@ -147,6 +147,13 @@ export interface VoxModuleProps {
   languages?: ModuleOption[];
   value: VoiceModuleDraft;
   capabilities: VoiceModuleCapabilities;
+  // The module's own lines, as DATA (VoiceModuleProps; the module words them, fr / en / he).
+  engineStatus?: VoiceEngineStatus;
+  languageNote?: "chooseLanguage";
+  voiceNote?: "closestLanguage" | "closestEngine" | "chooseVoice";
+  currentVoiceOutsideList?: { name: string; gender: "female" | "male"; sampleUrl?: string };
+  listenHint?: boolean;
+  testingScales?: FineScaleKey[];
 }
 
 const FINE: readonly FineScaleKey[] = ["warmth", "emotion"];
@@ -208,6 +215,23 @@ export function voxModuleProps(state: VoiceStyleState, voiceChoice: VoxVoiceChoi
     out.engines = [{ id: "auto", label: viewer.labels.autoEngine }, ...choice.options.map((o) => ({ id: o.key, label: optionText(o), ...(o.adminOnly ? { adminOnly: true } : {}) }))];
   }
   if (capabilities.languageRow) out.languages = view.display.languages.map((l) => ({ id: l.code, label: viewer.labels.language(l.code) }));
+  // Today's lines (the block's and EngineSelect's), as data.
+  const x = voxExtras(state, voiceChoice, samples, viewer.micTest);
+  if (x.engine && (x.engine.autoMeans || x.engine.mismatch || x.engine.adminPin)) {
+    out.engineStatus = {
+      ...(x.engine.autoMeans ? { autoMeans: optionText(x.engine.autoMeans) } : {}),
+      ...(x.engine.mismatch ? { storedMismatch: { language: viewer.labels.language(x.engine.mismatch.language), engine: optionText(x.engine.mismatch.served) } } : {}),
+      ...(x.engine.adminPin ? { adminPinned: true } : {}),
+    };
+  }
+  if (draft.languageNote === "choose") out.languageNote = "chooseLanguage";
+  if (draft.voiceNote) out.voiceNote = draft.voiceNote === "choose" ? "chooseVoice" : draft.voiceNote === "closestEngine" ? "closestEngine" : "closestLanguage";
+  if (x.outside) {
+    const o = x.outside;
+    out.currentVoiceOutsideList = { name: o.voice.label, gender: o.voice.gender === "m" ? "male" : "female", ...(o.sampleUrl ? { sampleUrl: o.sampleUrl } : {}) };
+  }
+  out.listenHint = true;
+  if (x.inTest.length) out.testingScales = x.inTest;
   return out;
 }
 
