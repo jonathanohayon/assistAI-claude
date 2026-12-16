@@ -74,7 +74,6 @@ async function main() {
       declineOne: "Pour toute autre demande, dis en une seule phrase que, dans cette démo, tu ne parles que du salon et de Tamara, puis reviens à la démo.",
       noPersonalData: "Ne collecte jamais de données personnelles : ne demande ni nom, ni numéro, ni e-mail. Si la personne donne son nom ou un numéro, ne le répète pas et ne demande rien de plus.",
       demoOnce: "Tu ne redis plus ensuite que c'est une démo.",
-      pricing: "Si on te demande comment avoir Tamara ou combien ça coûte : dis que l'on peut créer un compte et l'essayer gratuitement sur ce site, et que les tarifs sont sur la page Tarifs. Ne cite aucun prix.",
       firstNothingBefore: `Ta toute première réponse est cette phrase, mot pour mot, sans rien dire avant : « ${VOICE_TRY_OPENING.fr} »`,
     },
     en: {
@@ -83,7 +82,6 @@ async function main() {
       declineOne: "For any other request, say in one sentence that in this demo you only talk about the salon and Tamara, then return to the demo.",
       noPersonalData: "Never collect personal data: never ask for a name, a number or an e-mail. If the caller gives their name or a number, don't repeat it and don't ask for anything more.",
       demoOnce: "After that, you never say again that this is a demo.",
-      pricing: "If asked how to get Tamara or what it costs: say they can create an account and try it for free on this website, and that prices are on the Pricing page. Never quote a price.",
       firstNothingBefore: `Your very first reply is this sentence, word for word, with nothing said before it: "${VOICE_TRY_OPENING.en}"`,
     },
   } as const;
