@@ -1,0 +1,394 @@
+// Vox's SITE ADAPTER for the ONE voice module (components/voice-module/types.ts). Pure and client-safe.
+//
+// The state is « Voix et style »'s own (moved here from the deleted components/vox/VoiceStyleBlock.tsx, unchanged):
+// the SAVED view (lib/voice/connector-voice-view.ts toBrowserView), the draft over it (components/vox/
+// voice-style-draft.ts) and, under M3 (VOX_ENGINE_CHOICE on + the view's engine choice), the engine option on
+// screen (components/vox/engine-change.ts). Every rule stays in those files; this adapter only maps:
+//   voxModuleProps: the state → the module's { voices, engines, languages, value, capabilities, previewRate }:
+//     engineRow   = the state carries the engine choice (the page's engineChoiceOn: render.tsx, the ONE reader
+//                   lib/voice/engine-choice-switch.ts + view.engineChoice + view.byOption);
+//     languageRow = the view on screen offers call languages (display.languages);
+//     fineScales  = the controls the SERVER shows for that engine / language (display / byLanguage controls, the
+//                   hidden-control rule) ∩ { warmth, emotion }: a control hidden for an engine stays hidden;
+//     pace        = that view shows `speed` (its stop 0..4 = the notch);
+//     presets     = false (step 2 opens them, not now); moreSettings = fineScales.length > 0;
+//     patience / bargeIn / languageLock / noise / keyTerms / pronunciations = false (reception's fields, never vox's);
+//     developer = admin = the viewer is an admin; micTest = the page's mic rule (VOX_MIC_TEST on, the tenant's own
+//                   session) AND a test transport (today's gating: never opened wider).
+//   voxApply: one module edit → the next state through the SAME draft operations the block used.
+//   voxSaveBody: the PATCH body (bodyFor: saveBody / engineSaveBody, editedProfile), kept to the v2 rule « a setting
+//     changes only when its own control was edited »: every key whose control has no edit is dropped; nothing → null.
+import type { FineScaleKey, ModuleOption, VoiceEngineStatus, VoiceModuleCapabilities, VoiceModuleDraft, VoiceModuleEdit, VoiceOption } from "@/components/voice-module/types";
+import type { BrowserVoiceView } from "@/lib/voice/connector-voice-view";
+import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
+
+import { changeEngine, engineSaveBody, initialEngineState, viewForOption, type EngineSaveBody } from "@/components/vox/engine-change";
+import { optionText, servedNow, type EngineName } from "@/components/vox/engine-choice";
+import { runVoiceSave, type VoiceSaveOutcome, type VoiceStyleIO, type VoiceStyleSentence } from "@/components/vox/voice-style-client";
+import {
+  changeLanguage,
+  draftDirty,
+  draftFromView,
+  editDraftScale,
+  editedProfile,
+  effectiveLanguage,
+  languageEntry,
+  pickVoice,
+  saveBody,
+  type StyleStop,
+  type VoiceEditProfile,
+  type VoiceSaveBody,
+  type VoiceStyleDraft,
+} from "@/components/vox/voice-style-draft";
+import { voxCurrentOutsideList, voxPickableVoices, type VoxVoiceChoice, type VoxVoiceOption } from "@/components/vox/voices";
+
+// ── The state (moved unchanged from VoiceStyleBlock.tsx) ─────────────────────
+
+/** What « Tester au micro » sends: the save's edited keys, + (M3, switch on) the draft engineOption, exactly as the save sends it. */
+export type MicProfile = VoiceEditProfile & { engineOption?: string };
+
+export type VoiceStyleStatus = { kind: "saved" } | { kind: "error"; sentence: VoiceStyleSentence } | null;
+
+/** The section's state: the SAVED view, the draft over it, the last answer's line; M3 (engine row on): the option on screen and the saved one. */
+export type VoiceStyleState = { view: BrowserVoiceView; draft: VoiceStyleDraft; status: VoiceStyleStatus; engine?: { option: string; savedOption: string } };
+
+/** A fresh state for a view (render, a 200, a 409's view); M3 when `engineOn` and the view carries the choice (the legacy state included). */
+export function stateForView(view: BrowserVoiceView, pick: string, engineOn: boolean, status: VoiceStyleStatus = null): VoiceStyleState {
+  if (engineOn && view.engineChoice && view.byOption) {
+    const e = initialEngineState(view, view.engineChoice, pick);
+    return { view, draft: e.draft, status, engine: { option: e.option, savedOption: e.savedOption } };
+  }
+  return { view, draft: draftFromView(view, pick), status };
+}
+
+/** The view the screen shows: the saved view, or (M3) the chosen option's. */
+export function shownView(state: VoiceStyleState): BrowserVoiceView {
+  const { view, engine } = state;
+  if (!engine || !view.engineChoice || !view.byOption) return view;
+  return viewForOption(view, view.engineChoice, view.byOption, engine.option, engine.savedOption);
+}
+
+/** Every key the draft would send: { profile, engineTag, ifMatch } (+ engineOption under M3, when changed); null = nothing. */
+export function bodyFor(state: VoiceStyleState): VoiceSaveBody | EngineSaveBody | null {
+  const { view, engine, draft } = state;
+  if (engine && view.engineChoice && view.byOption) return engineSaveBody(view, view.engineChoice, view.byOption, { ...engine, draft });
+  return saveBody(view, draft);
+}
+
+/** The mic's profile: the edited keys of the view on screen; under M3 the DRAFT engineOption (only when it differs from the saved one). */
+export function micProfileFor(state: VoiceStyleState): MicProfile {
+  const profile = editedProfile(shownView(state), state.draft) ?? {};
+  const e = state.engine;
+  return e && e.option !== e.savedOption ? { ...profile, engineOption: e.option } : profile;
+}
+
+/** Unsaved changes on screen (the editor's marker, the leave warning). */
+export function stateDirty(state: VoiceStyleState): boolean {
+  if (!state.engine) return draftDirty(state.view, state.draft);
+  return bodyFor(state) !== null || state.engine.option !== state.engine.savedOption || draftDirty(shownView(state), state.draft);
+}
+
+/** M3: the engine select changes (decisions 6-7, the block's own voice rule). */
+export function withEngine(state: VoiceStyleState, key: string): VoiceStyleState {
+  const { view, engine } = state;
+  if (!engine || !view.engineChoice || !view.byOption) return state;
+  const next = changeEngine(view, view.engineChoice, view.byOption, { ...engine, draft: state.draft }, key);
+  return { ...state, draft: next.draft, engine: { option: next.option, savedOption: next.savedOption }, status: null };
+}
+
+/**
+ * The state after a save's answer. 200: the answer's view, the draft rebuilt from it (never the old draft), the
+ * saved line. A refusal with a view (409): that SAVED view in place, the draft reset to it, its sentence. Any other
+ * refusal: the draft is kept, its sentence.
+ */
+export function stateAfterSave(prev: VoiceStyleState, out: VoiceSaveOutcome): VoiceStyleState {
+  const engineOn = !!prev.engine;
+  if (out.kind === "saved") return stateForView(out.view, prev.draft.pick, engineOn, { kind: "saved" });
+  if (out.view) return stateForView(out.view, prev.draft.savedPick, engineOn, { kind: "error", sentence: out.sentence });
+  return { ...prev, status: { kind: "error", sentence: out.sentence } };
+}
+
+/** The picker's value for a view: the server's current voice when the picker lists it, else "" (none). */
+export function initialPick(choice: VoxVoiceChoice | null): string {
+  const listed = voxPickableVoices(choice);
+  return choice?.current && listed.some((v) => v.slug === choice.current) ? choice.current : "";
+}
+
+/** The URL « Écouter » plays for a voice: its sample in the selected call language, else none. */
+export function listenUrl(samples: VoiceSampleUrls, slug: string, language: string | null): string | null {
+  return language ? (samples[slug]?.[language] ?? null) : null;
+}
+
+/**
+ * The voices listed for the DRAFT language (#598): that language's served engine's (view.byLanguage), the saved
+ * voice as « current » only on the saved language; without an entry, the server's voiceChoice.
+ */
+export function voiceChoiceFor(view: BrowserVoiceView, draft: VoiceStyleDraft, voiceChoice: VoxVoiceChoice | null): VoxVoiceChoice | null {
+  const entry = languageEntry(view, draft.language);
+  if (!entry) return voiceChoice;
+  const onSaved = draft.language === effectiveLanguage(view);
+  return { current: onSaved ? (voiceChoice?.current ?? null) : null, options: entry.voices.map((v) => ({ ...v })) };
+}
+
+// ── Module props ────────────────────────────────────────────────────────────
+
+/** Who looks, and what the page allows (computed on the server: render.tsx). */
+export interface VoxViewer {
+  /** An admin viewing the account (the admin twin route). */
+  admin: boolean;
+  /** The page's mic rule (VOX_MIC_TEST on, the tenant's own session that may write) AND a test transport exists. */
+  micTest: boolean;
+  /** The words the module shows that are vox's own copy: « Comme le compte (recommandé) », a call language's name. */
+  labels: { autoEngine: string; language: (code: string) => string };
+}
+
+export interface VoxModuleProps {
+  voices: VoiceOption[];
+  engines?: ModuleOption[];
+  languages?: ModuleOption[];
+  value: VoiceModuleDraft;
+  capabilities: VoiceModuleCapabilities;
+  // The module's own lines, as DATA (VoiceModuleProps; the module words them, fr / en / he).
+  engineStatus?: VoiceEngineStatus;
+  languageNote?: "chooseLanguage";
+  voiceNote?: "closestLanguage" | "closestEngine" | "chooseVoice";
+  currentVoiceOutsideList?: { name: string; gender: "female" | "male"; sampleUrl?: string };
+  listenHint?: boolean;
+  testingScales?: FineScaleKey[];
+}
+
+const FINE: readonly FineScaleKey[] = ["warmth", "emotion"];
+
+/** The fine scales the SERVER shows on screen for that engine and language, in its order (the hidden-control rule). */
+export function voxFineScales(state: VoiceStyleState): FineScaleKey[] {
+  return state.draft.scales.map((s) => s.key).filter((k): k is FineScaleKey => (FINE as readonly string[]).includes(k));
+}
+
+/** The view on screen shows the speed scale (« Rythme de parole »). */
+export function voxPaceShown(state: VoiceStyleState): boolean {
+  return state.draft.scales.some((s) => s.key === "speed");
+}
+
+export function voxCapabilities(state: VoiceStyleState, viewer: Pick<VoxViewer, "admin" | "micTest">): VoiceModuleCapabilities {
+  const fineScales = voxFineScales(state);
+  return {
+    engineRow: !!(state.engine && state.view.engineChoice && state.view.byOption),
+    languageRow: shownView(state).display.languages.length > 0,
+    presets: false,
+    pace: voxPaceShown(state),
+    fineScales,
+    moreSettings: fineScales.length > 0,
+    developer: viewer.admin,
+    admin: viewer.admin,
+    micTest: viewer.micTest,
+    // Reception's « Plus de réglages » fields: never on vox (no new control for a vox owner, no contract change).
+    patience: false,
+    bargeIn: false,
+    languageLock: false,
+    noise: false,
+    keyTerms: false,
+    pronunciations: false,
+    // Reception's « Réglages développeur » fields: none on vox (no new control for owners, no contract change).
+    devLimits: false,
+    devSpeed: false,
+    adminLanguageHint: false,
+    adminFillers: false,
+    adminSpeakingStyle: false,
+    adminEngine: false,
+  };
+}
+
+/** The module's draft for a state: the engine option, the call language, the pick, the speed stop, the fine stops. */
+export function voxDraft(state: VoiceStyleState): VoiceModuleDraft {
+  const { draft } = state;
+  const scales: VoiceModuleDraft["scales"] = {};
+  let pace: number | null = null;
+  for (const s of draft.scales) {
+    if (s.key === "speed") pace = s.stop;
+    else scales[s.key] = s.stop;
+  }
+  return { engineId: state.engine ? state.engine.option : null, language: draft.language, voiceId: draft.pick, preset: null, pace, scales };
+}
+
+/** The state → the module's data (the cards, the engine and language rows, the draft, the capabilities). */
+export function voxModuleProps(state: VoiceStyleState, voiceChoice: VoxVoiceChoice | null, samples: VoiceSampleUrls, viewer: VoxViewer): VoxModuleProps {
+  const view = shownView(state);
+  const { draft } = state;
+  const capabilities = voxCapabilities(state, viewer);
+  // VP (decision 6): the voices stay hidden until a language is picked (the legacy / engine-change state).
+  const awaitingLanguage = view.display.languages.length > 0 && !draft.language && !!draft.languageNote;
+  // The cards: the recommended voices of the DRAFT language's engine (voxPickableVoices), as the block did.
+  const listed = awaitingLanguage ? [] : voxPickableVoices(voiceChoiceFor(view, draft, voiceChoice));
+  const voices: VoiceOption[] = listed.map((v) => {
+    const url = listenUrl(samples, v.slug, draft.language);
+    return { id: v.slug, name: v.label || v.slug, gender: v.gender === "m" ? "male" : "female", ...(url ? { sampleUrl: url } : {}), featured: true };
+  });
+  const out: VoxModuleProps = { voices, value: voxDraft(state), capabilities };
+  const choice = state.view.engineChoice;
+  if (capabilities.engineRow && choice) {
+    // EngineSelect's options: « Comme le compte » first, then every option the server listed (adminOnly flagged).
+    out.engines = [{ id: "auto", label: viewer.labels.autoEngine }, ...choice.options.map((o) => ({ id: o.key, label: optionText(o), ...(o.adminOnly ? { adminOnly: true } : {}) }))];
+  }
+  if (capabilities.languageRow) out.languages = view.display.languages.map((l) => ({ id: l.code, label: viewer.labels.language(l.code) }));
+  // Today's lines (the block's and EngineSelect's), as data.
+  const x = voxExtras(state, voiceChoice, samples, viewer.micTest);
+  if (x.engine && (x.engine.autoMeans || x.engine.mismatch || x.engine.adminPin)) {
+    out.engineStatus = {
+      ...(x.engine.autoMeans ? { autoMeans: optionText(x.engine.autoMeans) } : {}),
+      ...(x.engine.mismatch ? { storedMismatch: { language: viewer.labels.language(x.engine.mismatch.language), engine: optionText(x.engine.mismatch.served) } } : {}),
+      ...(x.engine.adminPin ? { adminPinned: true } : {}),
+    };
+  }
+  if (draft.languageNote === "choose") out.languageNote = "chooseLanguage";
+  if (draft.voiceNote) out.voiceNote = draft.voiceNote === "choose" ? "chooseVoice" : draft.voiceNote === "closestEngine" ? "closestEngine" : "closestLanguage";
+  if (x.outside) {
+    const o = x.outside;
+    out.currentVoiceOutsideList = { name: o.voice.label, gender: o.voice.gender === "m" ? "male" : "female", ...(o.sampleUrl ? { sampleUrl: o.sampleUrl } : {}) };
+  }
+  out.listenHint = true;
+  if (x.inTest.length) out.testingScales = x.inTest;
+  return out;
+}
+
+/**
+ * The lines the block showed under its rows, as Vox message keys (the module has no slot for them yet: the
+ * integrator renders them, e.g. under the module, until the contract carries a note). null = no line.
+ *   voice: the equivalent pre-selected after a language / engine change (« Écoutez-la » only with a sample of that
+ *          voice in the DRAFT language), or « choose a voice »;
+ *   language: « Choisissez une langue pour ce moteur. » while an engine change cleared the language.
+ */
+export function voxNoteKeys(state: VoiceStyleState, samples: VoiceSampleUrls): { voice: string | null; language: string | null } {
+  const d = state.draft;
+  let voice: string | null = null;
+  if (d.voiceNote === "choose") voice = "account.voiceStyle.chooseVoice";
+  else if (d.voiceNote) voice = `account.voiceStyle.${d.voiceNote === "closestEngine" ? "closestEngineVoice" : "closestVoice"}${listenUrl(samples, d.pick, d.language) ? "" : "NoSample"}`;
+  return { voice, language: d.languageNote === "choose" ? "account.engineSelect.chooseLanguage" : null };
+}
+
+/**
+ * Everything else the deleted block and EngineSelect showed, as data for the module's slots (nothing a vox owner or
+ * admin sees today is lost; VoxVoiceSection words it with today's keys):
+ *   engine (slots.engineNote, only with the engine row): « Comme le compte » → the model a call in the DRAFT
+ *     language uses (autoMeans); the legacy stored-language line while no language is picked (storedMismatch);
+ *     the selected option is an admin's pin (adminPin);
+ *   voice (slots.voiceNote): the current voice outside the list (+ its sample in the draft language); the
+ *     « Écouter » hint when any shown voice has a sample (its mic form with the mic);
+ *   « en test » (scaleTags + the hint in « Plus de réglages »): the scales the SERVER marked inTest (an admin's view only).
+ */
+export interface VoxExtras {
+  engine: null | { autoMeans: EngineName | null; mismatch: { language: string; served: EngineName } | null; adminPin: boolean };
+  outside: null | { voice: VoxVoiceOption; sampleUrl: string | null };
+  voiceHintKey: string | null;
+  inTest: FineScaleKey[];
+}
+
+export function voxExtras(state: VoiceStyleState, voiceChoice: VoxVoiceChoice | null, samples: VoiceSampleUrls, micTest: boolean): VoxExtras {
+  const view = shownView(state);
+  const { draft } = state;
+  const saved = state.view;
+  let engine: VoxExtras["engine"] = null;
+  if (state.engine && saved.engineChoice && saved.byOption) {
+    const choice = saved.engineChoice;
+    const served = state.engine.option === "auto" ? servedNow(saved.byOption, draft.language) : null;
+    const mismatch = choice.storedMismatch && draft.languageNote === "mismatch" ? { language: choice.storedMismatch.language, served: choice.storedMismatch.served } : null;
+    engine = { autoMeans: served, mismatch, adminPin: !!choice.options.find((o) => o.key === state.engine!.option)?.adminOnly };
+  }
+  const awaitingLanguage = view.display.languages.length > 0 && !draft.language && !!draft.languageNote;
+  const listChoice = voiceChoiceFor(view, draft, voiceChoice);
+  const out = awaitingLanguage ? null : voxCurrentOutsideList(listChoice);
+  const listed = awaitingLanguage ? [] : voxPickableVoices(listChoice);
+  const anySample = listed.some((v) => listenUrl(samples, v.slug, draft.language)) || (out ? listenUrl(samples, out.slug, draft.language) !== null : false);
+  return {
+    engine,
+    outside: out ? { voice: out, sampleUrl: listenUrl(samples, out.slug, draft.language) } : null,
+    voiceHintKey: anySample ? (micTest ? "account.voiceStyle.voiceHintMic" : "account.voiceStyle.voiceHint") : null,
+    inTest: draft.scales.filter((sc) => sc.inTest).map((sc) => sc.key).filter((k): k is FineScaleKey => (FINE as readonly string[]).includes(k)),
+  };
+}
+
+// ── Edits ───────────────────────────────────────────────────────────────────
+
+const isStop = (n: unknown): n is StyleStop => typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 4;
+
+/**
+ * One module edit → the next state, through the block's own draft operations (pickVoice, changeLanguage,
+ * editDraftScale, withEngine). Only the EDITED control is read from `next`; an edit with no vox control (a preset,
+ * step 2) or an out-of-range value returns the state unchanged.
+ */
+export function voxApply(state: VoiceStyleState, next: VoiceModuleDraft, edit: VoiceModuleEdit): VoiceStyleState {
+  const view = shownView(state);
+  const { draft } = state;
+  const withDraft = (d: VoiceStyleDraft): VoiceStyleState => (d === draft ? state : { ...state, draft: d, status: null });
+  switch (edit.kind) {
+    case "engine":
+      return next.engineId ? withEngine(state, next.engineId) : state;
+    case "language":
+      return next.language ? withDraft(changeLanguage(view, draft, next.language as NonNullable<VoiceStyleDraft["language"]>)) : state;
+    case "voice":
+      return next.voiceId && next.voiceId !== draft.pick ? withDraft(pickVoice(draft, next.voiceId)) : state;
+    case "pace":
+      return isStop(next.pace) ? withDraft(editDraftScale(view, draft, "speed", next.pace)) : state;
+    case "paceReset":
+      // « Réinitialiser »: back to the middle notch (normal).
+      return withDraft(editDraftScale(view, draft, "speed", 2));
+    case "scale": {
+      const stop = next.scales[edit.key];
+      return isStop(stop) ? withDraft(editDraftScale(view, draft, edit.key, stop)) : state;
+    }
+    default:
+      return state;
+  }
+}
+
+/** The edited-control set: which body keys the edits since the last save allow. */
+function allowedKeys(edits: readonly VoiceModuleEdit[]) {
+  const kinds = new Set(edits.map((e) => e.kind));
+  const scales = new Set(edits.flatMap((e) => (e.kind === "scale" ? [e.key] : [])));
+  // A language or an engine change may pre-select the equivalent voice (decision 7): that voiceId belongs to it.
+  const voice = kinds.has("voice") || kinds.has("language") || kinds.has("engine");
+  // An engine change may clear the language (decision 6); a new language is then a language edit.
+  const language = kinds.has("language");
+  const speed = kinds.has("pace") || kinds.has("paceReset");
+  return { voice, language, speed, scales, engine: kinds.has("engine") };
+}
+
+/**
+ * The PATCH body the editor's bar sends: bodyFor (saveBody / engineSaveBody over editedProfile), then ONLY the keys
+ * whose own control was edited (v2: « a setting changes only when its own control was edited »). null = nothing to
+ * send (no edit, or nothing savable: a language without a voice, a cleared language).
+ */
+export function voxSaveBody(seed: Omit<VoiceStyleState, "draft" | "status">, draft: VoiceStyleDraft, edits: readonly VoiceModuleEdit[]): VoiceSaveBody | EngineSaveBody | null {
+  if (!edits.length) return null;
+  const body = bodyFor({ ...seed, draft, status: null });
+  if (!body) return null;
+  const ok = allowedKeys(edits);
+  const p = body.profile;
+  const profile: VoiceEditProfile = {};
+  if (p.voiceId !== undefined && ok.voice) profile.voiceId = p.voiceId;
+  if (p.style) {
+    const style: NonNullable<VoiceEditProfile["style"]> = {};
+    for (const [k, v] of Object.entries(p.style) as [keyof typeof p.style, StyleStop][]) {
+      if (k === "speed" ? ok.speed : ok.scales.has(k as FineScaleKey)) style[k] = v;
+    }
+    if (Object.keys(style).length) profile.style = style;
+  }
+  if (p.language && ok.language) profile.language = p.language;
+  const engineOption = "engineOption" in body && body.engineOption !== undefined && ok.engine ? body.engineOption : undefined;
+  if (!Object.keys(profile).length && engineOption === undefined) return null;
+  return { profile, engineTag: body.engineTag, ifMatch: body.ifMatch, ...(engineOption !== undefined ? { engineOption } : {}) };
+}
+
+/**
+ * One save from the editor's bar: playback stops FIRST, then the PATCH (voice-style-client runVoiceSave: ifMatch and
+ * the 409 handling unchanged), then the state from the answer. null = nothing to send.
+ */
+export async function saveVoxVoice(
+  state: VoiceStyleState,
+  edits: readonly VoiceModuleEdit[],
+  deps: { io: VoiceStyleIO; connectorId: string; stopPlayback?: () => void },
+): Promise<VoiceStyleState | null> {
+  deps.stopPlayback?.();
+  const body = voxSaveBody(state, state.draft, edits);
+  if (!body) return null;
+  return stateAfterSave(state, await runVoiceSave(deps.io, deps.connectorId, body));
+}

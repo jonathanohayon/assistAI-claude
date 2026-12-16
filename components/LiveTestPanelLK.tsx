@@ -50,10 +50,11 @@ export function LiveTestPanelLK({ dirty, asUserId, agentId }: Props) {
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const transcriptRef = useRef<HTMLDivElement | null>(null);
 
-  // Auto-scroll bottom on new turn
+  // Auto-scroll bottom on new turn; nothing on mount (an empty transcript): the panel remounts when the voice
+  // tile closes, and a tile open must make exactly one page scroll write, the reveal (suite 91).
   useEffect(() => {
     const el = transcriptRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el && transcript.length > 0) el.scrollTop = el.scrollHeight;
   }, [transcript]);
 
   const teardown = useCallback(async () => {

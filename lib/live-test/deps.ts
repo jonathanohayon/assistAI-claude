@@ -6,10 +6,10 @@ import { auth } from "@/auth";
 import { resolveScopeUserId } from "@/lib/admin-impersonate";
 import { outboundCampaignsGate } from "@/lib/campaigns/plan-gate";
 import { db } from "@/lib/db";
-import { agentConfigs, outboundAgents } from "@/lib/db/schema";
+import { agentConfigs, outboundAgents, users } from "@/lib/db/schema";
 import type { LiveTestDeps } from "@/lib/live-test/handler";
 import { liveTestMaxSeconds } from "@/lib/live-test/max-seconds";
-import { mintLiveTestToken } from "@/lib/live-test/mint";
+import { mintLiveTestToken, mintReceptionDraftToken } from "@/lib/live-test/mint";
 import {
   LIVE_TEST_BUCKET,
   LIVE_TEST_GLOBAL_LIMIT,
@@ -66,6 +66,32 @@ export const liveTestDeps: LiveTestDeps = {
       .where(eq(agentConfigs.userId, userId))
       .limit(1);
     return liveTestMaxSeconds(row?.voiceProfile ?? null);
+  },
+  // The reception draft test: the account's stored voice + columns + role, one read (never written).
+  receptionDraftRow: async (userId) => {
+    const [row] = await db
+      .select({
+        voice: agentConfigs.voice,
+        model: agentConfigs.model,
+        speed: agentConfigs.speed,
+        realtimeProvider: agentConfigs.realtimeProvider,
+        voiceProfile: agentConfigs.voiceProfile,
+        noiseReductionLevel: agentConfigs.noiseReductionLevel,
+        voiceConfig: agentConfigs.voiceConfig,
+        role: users.role,
+      })
+      .from(agentConfigs)
+      .innerJoin(users, eq(users.id, agentConfigs.userId))
+      .where(eq(agentConfigs.userId, userId))
+      .limit(1);
+    if (!row) return null;
+    const { voiceConfig, role, ...columns } = row;
+    return { voiceConfig, columns, role: role ?? null };
+  },
+  mintReceptionDraft: async (input) => {
+    const c = creds();
+    if (!c) throw new Error("live-test signer not configured");
+    return mintReceptionDraftToken(c, input);
   },
   logLimiterError: (userId, e) =>
     logEvent({

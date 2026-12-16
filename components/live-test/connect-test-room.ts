@@ -32,6 +32,8 @@ export async function connectTestRoom(opts: {
   onTranscript: (line: TranscriptLine) => void;
   onDisconnected: () => void;
   onCreated: (room: TestRoom) => void;
+  /** The token route's parsed 200, as received (the voice module's adapter reads `maxSeconds` from it). */
+  onTokenBody?: (body: unknown) => void;
 }): Promise<TestRoom> {
   // Every failure leaves here as a LiveTestError (a code, no server text).
   let res: Response;
@@ -54,7 +56,9 @@ export async function connectTestRoom(opts: {
   let url: string;
   let token: string;
   try {
-    ({ url, token } = (await res.json()) as WebTokenResponse);
+    const body = (await res.json()) as WebTokenResponse;
+    ({ url, token } = body);
+    opts.onTokenBody?.(body);
   } catch {
     throw new LiveTestError("failed");
   }

@@ -1,0 +1,41 @@
+/* The voice module's STRUCTURE sheet: no colour, radius or font VALUE lives here or anywhere under
+ * components/voice-module/ (scripts/tests/voice-module-boundary.test.ts). Every look is a token a SITE theme sets on
+ * [data-voice-module]:
+ *   reception: components/bricks/voice/voice-module-theme.reception.css
+ *   vox:       app/vox-site/voice-module-theme.vox.css
+ * Each theme must define EVERY token below (test-enforced). The components read them through Tailwind arbitrary
+ * values (bg-[var(--vm-surface)]). Stable class names a theme may scope to: vm-module (root), vm-select, vm-filter,
+ * vm-card, vm-listen, vm-chip, vm-slider, vm-scale, vm-disclosure, vm-test.
+ *
+ * Token → role
+ *   --vm-text                 body text, labels, card names
+ *   --vm-muted                hints, inactive filter options, the scales' ticks
+ *   --vm-accent               « Voir les N voix », the listen icon, the selected chip / scale stop, the pace fill,
+ *                             the test card's button, caller bubbles, countdown
+ *   --vm-accent-ink           text / icon ON an accent fill
+ *   --vm-surface              selects, listen button, disclosures, test card, agent bubbles
+ *   --vm-border               borders, the pace track, the scales' line
+ *   --vm-ring                 the keyboard focus ring (fed to the app's focus-ring utility below)
+ *   --vm-selected             the selected card's ring + check
+ *   --vm-selected-offset      the gap between the selected card and its ring
+ *   --vm-admin / --vm-admin-bg   the admin badge's text / fill
+ *   --vm-danger               the test card's error dot, stop button, error border
+ *   --vm-danger-text          the test card's error sentence
+ *   --vm-warning-text         a described admin note's warning tone (bold)
+ *   --vm-warning-strong-text  a described admin note's warningStrong tone (bold)
+ *   --vm-status-danger-text   a described admin note's danger tone
+ *   --vm-segment-bg / --vm-segment-active-bg   the gender filter's track / active option
+ *   --vm-female-bg / --vm-female-border / --vm-female / --vm-female-text / --vm-female-chip
+ *   --vm-male-bg   / --vm-male-border   / --vm-male   / --vm-male-text   / --vm-male-chip
+ *                             a card's tint / border / start edge + filter dot / second line / filter option text
+ *   --vm-test-shadow / --vm-test-button-shadow   the test card's and its round button's shadow (box-shadow values)
+ *   --vm-radius-card          voice cards, the gender filter
+ *   --vm-radius-chip          preset chips
+ *   --vm-radius-field         selects
+ *   --vm-radius-panel         the test card
+ *   --vm-font                 the module's font-family (`inherit` keeps the page's own, e.g. reception's Hebrew stack)
+ */
+[data-voice-module] {
+  /* The app's `focus-visible:focus-ring` utility reads --focus-ring-color: the module's ring feeds it. */
+  --focus-ring-color: var(--vm-ring);
+}

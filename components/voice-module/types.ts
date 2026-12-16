@@ -1,0 +1,346 @@
+// The ONE voice module's contract (Jonathan 16/12: « everything should be common, it is only one module
+// standalone, even the test microphone, the dev collapsable »). Mounted WHOLE by reception and by vox.
+//
+// STANDALONE: nothing in components/voice-module/ imports from app/, components/vox/, components/bricks/ or a
+// site's messages (scripts/tests/voice-module-boundary.test.ts). Each site passes DATA + CAPABILITIES + two
+// callbacks (onChange, startTest) and maps the draft to its OWN existing save body (no contract change in step 1).
+//
+// LAYOUT, final from day one (VP 16/12; step 2, tamaraVlad, changes data, not layout), top to bottom:
+//   engine row · call-language row (when their capability is on)
+//   voice cards, 2 columns by gender + « Toutes / Féminine / Masculine » + « Voir les N voix », « Écouter » per card
+//   style PRESET chips (Chaleureux / Professionnel / Dynamique / Posé) + « Rythme de parole » slider (+ Réinitialiser)
+//   « Plus de réglages » (collapsible): the fine scales (warmth, emotion) the engine's hidden-control rule allows,
+//       then the site's own extra fields (slot)
+//   « Réglages développeur » (collapsible, its capability): the site's developer / admin fields (slot)
+//   the mic test card + its conversation box (beside the panel on desktop, under it at 390)
+// NO save button: each site saves with its own existing bar (reception: the config form's dock; vox: the agent
+// editor's dirty / save bar).
+
+export type VoiceModuleLocale = "fr" | "en" | "he";
+
+export type VoiceGender = "female" | "male";
+
+/** One voice card. */
+export interface VoiceOption {
+  id: string;
+  /** The voice's display name (« Liat »). */
+  name: string;
+  gender: VoiceGender;
+  /** A same-origin sample for « Écouter »; absent → no listen button on that card. */
+  sampleUrl?: string;
+  /** Shown first, before « Voir les N voix ». */
+  featured?: boolean;
+}
+
+/** Today's vox engine lines (EngineSelect), as data. Engine names are display labels (the bundle guard's cut-out). */
+export interface VoiceEngineStatus {
+  /** « Comme le compte » is selected: the engine a call in the draft language uses now. */
+  autoMeans?: string;
+  /** The saved language is not spoken by the selected engine (legacy): that language's label + what calls use. */
+  storedMismatch?: { language: string; engine: string };
+  /** The selected option is an admin's pin: the « (réglage administrateur) » tag under the select. */
+  adminPinned?: boolean;
+}
+
+/** A select option (engine, call language). */
+export interface ModuleOption {
+  id: string;
+  label: string;
+  /** Shown only to an admin (the capability `admin`); never offered to an owner otherwise. */
+  adminOnly?: boolean;
+}
+
+/** The fine scales the engine's hidden-control rule may show (tamara-voice ui-core voice-style). */
+export type FineScaleKey = "warmth" | "emotion";
+
+export const STYLE_PRESET_IDS = ["warm", "professional", "dynamic", "calm"] as const;
+export type StylePresetId = (typeof STYLE_PRESET_IDS)[number];
+
+/**
+ * What THIS site / viewer / engine may see. Computed by the site from its own rules (the hidden-per-engine
+ * rule, the admin gating, the plan), never inside the module: a control is shown only when its flag is true,
+ * so the module can never open a control a site didn't allow.
+ */
+export interface VoiceModuleCapabilities {
+  engineRow: boolean;
+  languageRow: boolean;
+  /** The preset chips (reception step 1: admin only, as today; vox: step 2). */
+  presets: boolean;
+  /** The chips are shown ONLY because the viewer is an admin (reception step 1): they carry the admin badge. */
+  presetsAdminOnly?: boolean;
+  /** « Rythme de parole ». */
+  pace: boolean;
+  /** The fine scales the engine allows for this viewer; [] → none. */
+  fineScales: readonly FineScaleKey[];
+  /** « Plus de réglages » is rendered (it holds the fine scales and / or the site's extra-fields slot). It also
+   *  renders whenever a fine scale or one of the « Plus de réglages » field capabilities below is on. */
+  moreSettings: boolean;
+  /** « Réglages développeur » is rendered (developer mode or admin, the site decides). */
+  developer: boolean;
+  /** The viewer is an admin (adminOnly options, the admin badge). */
+  admin: boolean;
+  /** The mic test card is shown. */
+  micTest: boolean;
+  // ── « Plus de réglages » fields (reception's VoiceBrick level 2). Each one is its OWN capability: off or
+  // absent → that control is not in the DOM and its draft key is never written. Reception: on, as VoiceBrick shows
+  // them today (unconditionally); vox: off. Any of them on also renders « Plus de réglages » (./more-fields).
+  /** « Patience avant de répondre » (1..5 slider). */
+  patience?: boolean;
+  /** « Le client peut couper la parole » (toggle). */
+  bargeIn?: boolean;
+  /** « Rester dans la langue par défaut » (toggle). */
+  languageLock?: boolean;
+  /** « Réduction du bruit de fond » (1..10 slider). */
+  noise?: boolean;
+  /** « Mots à bien reconnaître » (a list, 50 × 40 chars). */
+  keyTerms?: boolean;
+  /** « Prononciations » (term → say-as, 50 × 40 / 80 chars). */
+  pronunciations?: boolean;
+}
+
+/** One « Prononciations » entry. */
+export interface VoicePronunciation {
+  term: string;
+  sayAs: string;
+}
+
+/** The editable state. `null` = « not set » (the stored default applies). */
+export interface VoiceModuleDraft {
+  engineId: string | null;
+  language: string | null;
+  voiceId: string;
+  preset: StylePresetId | null;
+  /** 0..4, the slider's notch; 2 = normal. */
+  pace: number | null;
+  scales: Partial<Record<FineScaleKey, number>>;
+  // ── « Plus de réglages » fields: present only when the site turns their capability on (absent = not offered).
+  /** 1..5 AS SHOWN: 1 = answers quickly … 5 = waits longest (the site maps its own stored scale). */
+  patience?: number;
+  bargeIn?: boolean;
+  languageLock?: boolean;
+  /** 1..10, higher filters more. */
+  noiseReduction?: number;
+  keyTerms?: readonly string[];
+  pronunciations?: readonly VoicePronunciation[];
+}
+
+/** Which control the user just edited: the site's adapter keeps the « only what was edited » rule with it. */
+export type VoiceModuleEdit =
+  | { kind: "engine" }
+  | { kind: "language" }
+  | { kind: "voice" }
+  | { kind: "preset" }
+  /** `clearsExactSpeed`: the draft had an exact speed (dev.speed, « Vitesse exacte »); this touch cleared it (the
+   *  next draft's dev.speed is null), as VoiceBrick's slider did. Absent = there was none. */
+  | { kind: "pace"; clearsExactSpeed?: true }
+  | { kind: "paceReset"; clearsExactSpeed?: true }
+  | { kind: "scale"; key: FineScaleKey }
+  // « Plus de réglages » fields (one kind per capability).
+  | { kind: "patience" }
+  | { kind: "bargeIn" }
+  | { kind: "languageLock" }
+  | { kind: "noise" }
+  | { kind: "keyTerms" }
+  | { kind: "pronunciations" }
+  | VoiceModuleDevEdit
+  | VoiceModuleAdminEdit;
+
+/** A running mic test, from the site's own transport. */
+export interface VoiceTestSession {
+  /**
+   * The limit the SERVER enforces for this session (ms), from the session's own answer (its 200's top-level
+   * `maxSeconds` × 1000): never a client constant. `null` = the server did not say → the card shows NO
+   * countdown (never a guessed number).
+   */
+  limitMs: number | null;
+  /** Subscribe to the conversation lines (the box under the mic card). Returns an unsubscribe. */
+  onLine(listener: (line: { who: "agent" | "caller"; text: string }) => void): () => void;
+  /** Subscribe to state changes ("connecting" | "live" | "ended" | "error"). Returns an unsubscribe. */
+  onState(listener: (state: VoiceTestState, detail?: { reason?: string }) => void): () => void;
+  stop(): void;
+  /** Mutes / unmutes the caller's microphone. Optional: the card shows its mute toggle ONLY when the session has it. */
+  setMuted?(muted: boolean): void;
+}
+
+export type VoiceTestState = "connecting" | "live" | "ended" | "error";
+
+export interface VoiceModuleProps {
+  locale: VoiceModuleLocale;
+  capabilities: VoiceModuleCapabilities;
+  voices: readonly VoiceOption[];
+  /** The engine row's options (capability engineRow). */
+  engines?: readonly ModuleOption[];
+  /** The call-language row's options (capability languageRow). */
+  languages?: readonly ModuleOption[];
+  value: VoiceModuleDraft;
+  /** Every edit: the new draft + which control changed. No save here. */
+  onChange(next: VoiceModuleDraft, edit: VoiceModuleEdit): void;
+  /**
+   * Starts a mic test with the site's own transport (capability micTest). Resolves once the session is LIVE.
+   * Rejects with a VoiceTestError (./test-messages: a reason key the module words itself) or a bare reason key;
+   * anything else reads as "failed".
+   */
+  startTest?: () => Promise<VoiceTestSession>;
+  /** Disables every control (a save in flight). */
+  disabled?: boolean;
+  /** Site-only fields rendered INSIDE the module's collapsibles (reception's patience, barge-in…; admin fields). */
+  /**
+   * DATA for the module's own lines (no site JSX, VP 16/12; the module words them from ./messages.ts in fr / en / he).
+   * Each is drawn only when given; reception passes none.
+   */
+  /** Under the engine row (only when it shows): today's vox EngineSelect lines. */
+  engineStatus?: VoiceEngineStatus;
+  /** Under the language row: an engine change cleared the language (« Choisissez une langue pour ce moteur. »). */
+  languageNote?: "chooseLanguage";
+  /**
+   * Under the cards, after a language / engine change: the equivalent voice pre-selected (« …pour cette langue » /
+   * « …pour ce moteur », its « Écoutez-la » form only when the SELECTED card has a sample), or « choose a voice ».
+   */
+  voiceNote?: "closestLanguage" | "closestEngine" | "chooseVoice";
+  /** The voice the calls use now is not among the cards: « Voix actuelle : {name} » + its « Écouter » when it has a sample. */
+  currentVoiceOutsideList?: { name: string; gender: VoiceGender; sampleUrl?: string };
+  /** « Écouter » fait entendre la voix seule (its mic form with the mic card), shown only when a voice has a sample. */
+  listenHint?: boolean;
+  /** Fine scales still « en test »: a tag on each + the hint once, shown ONLY when capabilities.admin. */
+  testingScales?: readonly FineScaleKey[];
+  /** The playback rate « Écouter » applies (the pace's preview), default 1. */
+  previewRate?: number;
+}
+
+// ── « Réglages développeur »: the module-owned developer / admin fields ─────────────────────────────────────────
+// Ported from reception's VoiceBrick level 3 (developer mode: « our limits » + the exact speed; admins: the voice
+// profile fields of VoiceAdminFields that name no supplier). Each control renders ONLY when its own capability is
+// on AND `capabilities.developer` is on (it sits inside that disclosure): off → absent from the DOM. A site that
+// never sets them (vox) gets none, and its draft never carries `dev`. Declared as interface MERGES so this block
+// stays additive (the capabilities, the draft and the props above gain optional members).
+
+/** « our limits », in reception's order (components/bricks/voice/voice-ui.ts OUR_ADVANCED_FIELDS). */
+export const DEV_LIMIT_KEYS = ["minInterruptionMs", "idleHangupSec", "maxDurationMin"] as const;
+export type DevLimitKey = (typeof DEV_LIMIT_KEYS)[number];
+
+/** A limit's range: the SITE's own validation data (reception: voice-ui.ts ADVANCED_LIMITS), never a module constant. */
+export interface DevLimitRange {
+  min: number;
+  max: number;
+  step: number;
+  unit: "ms" | "s" | "min";
+}
+
+/** The language hint's values (lib/voice-profile.ts LANGUAGE_HINTS, pinned by scripts/tests/voice-module-dev-fields.test.ts). */
+export const LANGUAGE_HINT_IDS = ["auto", "fr", "he", "en"] as const;
+export type LanguageHintId = (typeof LANGUAGE_HINT_IDS)[number];
+
+export interface VoiceModuleCapabilities {
+  /** « our limits »: the three call limits + their hint (reception: developer mode or admin, showLevel3). */
+  devLimits?: boolean;
+  /** « Vitesse exacte »: the exact speed, empty = follows the pace (reception: showLevel3). */
+  devSpeed?: boolean;
+  /** « Indice de langue » (admin). */
+  adminLanguageHint?: boolean;
+  /** « Mots de remplissage » (admin). */
+  adminFillers?: boolean;
+  /** « Style de parole », free text (admin). */
+  adminSpeakingStyle?: boolean;
+}
+
+/** The developer fields' values. A field absent = the site has none to show (its control stays absent). */
+export interface VoiceModuleDevDraft {
+  limits?: Record<DevLimitKey, number>;
+  /** The exact speed; null = follows the pace. */
+  speed?: number | null;
+  languageHint?: LanguageHintId;
+  fillers?: boolean;
+  speakingStyle?: string;
+}
+
+export interface VoiceModuleDraft {
+  /** The developer fields (only a site that turns them on fills it). */
+  dev?: VoiceModuleDevDraft;
+}
+
+export type VoiceModuleDevEdit =
+  | { kind: "devLimit"; key: DevLimitKey }
+  | { kind: "devSpeed" }
+  | { kind: "adminLanguageHint" }
+  | { kind: "adminFillers" }
+  | { kind: "adminSpeakingStyle" };
+
+/** The site's validation data for the developer fields (required when devLimits / devSpeed is on). */
+export interface VoiceModuleDevData {
+  limitRanges: Record<DevLimitKey, DevLimitRange>;
+  /** The exact speed's clamp (reception: voice-ui.ts SPEED_LIMITS). */
+  speedRange: { min: number; max: number };
+}
+
+export interface VoiceModuleProps {
+  devFields?: VoiceModuleDevData;
+}
+
+// ── « Réglages développeur »: the DESCRIBED admin fields (VP 16/12, « described admin fields ») ─────────────────
+// Reception's admin engine block (engine, its prices and lines, model, voice per engine, engine-dependent selects,
+// the voice samples) names suppliers, so neither the module nor reception's always-loaded adapter may spell it. The
+// site describes it instead: a CLOSED union of exactly five field types (no custom render, no ReactNode, no HTML
+// string), loaded by the site's own `loadAdminFields` (its supplier words travel only in the site's lazy chunk).
+// Capability `adminEngine` off → the loader is never called and nothing renders.
+
+export type AdminNoteTone = "warning" | "warningStrong" | "danger";
+
+export type AdminFieldStatusKind = "idle" | "busy" | "done" | "error";
+
+export type AdminField =
+  | { type: "select"; id: string; label: string; value: string; options: Array<{ value: string; label: string }>; hint?: string }
+  /** maxLength: the site's own input limit (e.g. 40 for a voice id), kept from today's field. */
+  | { type: "text"; id: string; label: string; value: string; hint?: string; maxLength?: number }
+  | { type: "toggle"; id: string; label: string; value: boolean; hint?: string }
+  /**
+   * A button. `busy` disables it; `done` / `error` / `idle` only show the status (VoiceSamplesAdmin's button stayed
+   * clickable after a run). `disabled`: the site's own rule (e.g. no key, all ready before any run).
+   * `status.live`: the status line is announced (aria-live).
+   */
+  | { type: "action"; id: string; label: string; status: { kind: AdminFieldStatusKind; text?: string; live?: "polite" }; disabled?: boolean }
+  /**
+   * A line of text, optionally followed by ONE same-origin link (a path starting with « / », drawn as a plain <a>;
+   * any other href is refused: not drawn) and then `after` (the sentence's end after the link). `live`: announced.
+   * `tone` (default: a muted line), each its own token so a site keeps its exact colours:
+   *   warning = bold, --vm-warning-text; warningStrong = bold, --vm-warning-strong-text; danger = --vm-status-danger-text.
+   * `role`: the line's role (note: an advisory; status: announced as a status).
+   */
+  | {
+      type: "note";
+      id: string;
+      text: string;
+      link?: { href: string; label: string };
+      after?: string;
+      live?: "polite";
+      tone?: AdminNoteTone;
+      role?: "note" | "status";
+    };
+
+export type AdminFieldType = AdminField["type"];
+
+export interface AdminFieldSet {
+  fields: AdminField[];
+  /**
+   * Fields drawn LAST in the developer panel, after our limits and the exact speed (reception: the voice samples,
+   * last today as « maintenance »). Same five types.
+   */
+  tail?: AdminField[];
+}
+
+export interface VoiceModuleCapabilities {
+  /** The described admin fields (reception: admins; vox: never). */
+  adminEngine?: boolean;
+}
+
+export type VoiceModuleAdminEdit = { kind: "adminField"; id: string; value: string | boolean } | { kind: "adminAction"; id: string };
+
+export interface VoiceModuleProps {
+  /**
+   * Called ONCE, on mount of the developer panel (the module keeps it mounted, closed: VoiceBrick's level 3 mounted
+   * its admin block the same way), and only when capabilities.adminEngine AND capabilities.developer are on.
+   * Its result is shown until the site passes `adminFields`.
+   */
+  loadAdminFields?: () => Promise<AdminFieldSet>;
+  /** The site's CURRENT descriptors (after the first load): they win over the loader's result. */
+  adminFields?: AdminFieldSet;
+}

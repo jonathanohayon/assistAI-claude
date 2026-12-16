@@ -58,6 +58,39 @@ export function sectionLiveTestBesideTiles(section: ConfigSection | undefined): 
   return sectionShowsLiveTest(section) && sectionShowsTiles(section);
 }
 
+/**
+ * The page's live-test column, given the open tile. The LAYOUT never depends on the tile: `shown` / `beside`
+ * are the section's rules, so the page grid (the tiles' width, every panel's heading) is the same with any tile
+ * open, from the first frame (suite 91: hiding the column on the voice tile re-flowed the grid, the voice
+ * heading landed ~590 px lower at 1280 and every open next to it moved). Only the PANEL inside the column
+ * follows the tile: the voice tile mounts the voice module, which owns its own mic test card
+ * (components/bricks/voice/ReceptionVoiceModule.tsx), so `panel` is false while it is open (exactly ONE test
+ * card on that tile); the column's cell stays (empty) beside the tiles, and below xl the empty column is hidden.
+ */
+export function liveTestColumn(
+  section: ConfigSection | undefined,
+  activeTile: string | null,
+): { shown: boolean; beside: boolean; panel: boolean; span: boolean } {
+  const beside = sectionLiveTestBesideTiles(section);
+  const panel = activeTile !== "voice";
+  return {
+    shown: sectionShowsLiveTest(section),
+    beside,
+    panel,
+    // The open voice panel takes the (then empty) column's room at xl: OPEN_PANEL_SPAN.
+    span: beside && !panel,
+  };
+}
+
+/**
+ * The open panel spanning the tile column + the live-test column at xl (VP 16/12: the voice tile's module then
+ * has the room to put its own test card BESIDE its panel, by its own container query). The column's track keeps
+ * its width (the grid, so every tile and heading, does not move); only the open panel's box grows over the
+ * column's empty cell, by the column's width + the grid's gap. These two numbers are the page grid's:
+ * `xl:grid-cols-[minmax(0,1fr)_360px] xl:gap-8` (config-form.tsx). margin-inline-end: mirrored in RTL.
+ */
+export const OPEN_PANEL_SPAN = "xl:-me-[calc(360px+2rem)]";
+
 /** The tile grid (heading, tiles, open panel): not on a page with no tile. */
 export function sectionShowsTiles(section: ConfigSection | undefined): boolean {
   return section === undefined || SECTION_TILES[section].length > 0;
