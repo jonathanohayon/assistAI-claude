@@ -126,18 +126,20 @@ async function main() {
   setRequestHeaders({ [SITE_HEADER]: "vox" });
   console.log("vox « Voix et style » block");
 
-  await test("Grok tenant: voice + language only, no style row, no style heading, no placeholder", () => {
+  // Voice v2 (tamara-voice 0.6.0, VP): Grok honours the speed natively → its tenant gets the speed
+  // scale (like OpenAI); warmth / emotion stay closed (the stored warmth is not shown).
+  await test("Grok tenant: voice + language + the speed scale only (warmth / emotion closed)", () => {
     const v = viewOf(GROK_STORED, "xai", "tenant");
-    assert.deepEqual(v.display.controls, [], "ui-core shows a Grok tenant no style control");
+    assert.deepEqual(v.display.controls.map((c) => c.key), ["speed"], "ui-core shows a Grok tenant the speed control only");
     for (const l of ["fr", "en"] as const) {
       const html = render(l, stateOf(v, GROK_CHOICE), { choice: GROK_CHOICE });
       const tx = text(html);
       assert.ok(html.includes('role="radiogroup"') && html.includes("vx-voices"), `${l}: the voice picker`);
       assert.ok(html.includes("data-language-select"), `${l}: the language select`);
-      assert.ok(!html.includes("data-scale"), `${l}: no scale`);
-      for (const w of l === "fr" ? ["Débit", "Chaleur", "Expressivité", "Style"] : ["Pace", "Warmth", "Expressiveness", "Style"]) assert.ok(!tx.includes(w), `${l}: no « ${w} »`);
+      assert.ok(html.includes("data-scale"), `${l}: the speed scale`);
+      assert.ok(tx.includes(l === "fr" ? "Débit" : "Pace"), `${l}: the speed's name`);
+      for (const w of l === "fr" ? ["Chaleur", "Expressivité"] : ["Warmth", "Expressiveness"]) assert.ok(!tx.includes(w), `${l}: no « ${w} »`);
       assert.ok(!html.includes("data-in-test"), `${l}: no « en test »`);
-      assert.equal((html.match(/class="vx-panel__row"/g) ?? []).length, 2, `${l}: exactly two rows (voice, language)`);
     }
   });
 
@@ -162,7 +164,7 @@ async function main() {
     assert.match(render("en", stateOf(v)), /data-in-test-hint="true">in test: visible to admins only, not offered to customers yet</);
     assert.ok(!render("fr", stateOf(viewOf(OPENAI_STORED, "openai", "tenant"))).includes("data-in-test-hint"), "a tenant: no line");
     const g = viewOf(GROK_STORED, "xai", "admin");
-    assert.deepEqual(g.display.controls.map((c) => c.key), ["warmth", "emotion"], "Grok admin: no speed");
+    assert.deepEqual(g.display.controls.map((c) => c.key), ["speed", "warmth", "emotion"], "Grok admin: the speed too (voice v2)");
   });
 
   await test("unresolvable engine: no style, no language row", () => {
