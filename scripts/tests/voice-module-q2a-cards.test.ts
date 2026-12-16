@@ -37,7 +37,7 @@ async function main() {
   const { createRoot } = req("react-dom/client") as typeof import("react-dom/client");
   const cards = req("../../components/voice-module/VoiceCards") as typeof import("../../components/voice-module/VoiceCards");
   const { VoiceModule } = req("../../components/voice-module/VoiceModule") as typeof import("../../components/voice-module/VoiceModule");
-  const { summaryParts } = req("../../components/voice-module/VoiceSummary") as typeof import("../../components/voice-module/VoiceSummary");
+  const { summaryParts, summaryLine, summaryRepeatsPanel } = req("../../components/voice-module/VoiceSummary") as typeof import("../../components/voice-module/VoiceSummary");
   const reception = req("../../components/voice-module-adapters/reception") as typeof import("../../components/voice-module-adapters/reception");
   const { outboundAgentCapabilities, outboundAgentSurface } = req("../../components/voice-module-adapters/outbound-agent") as typeof import("../../components/voice-module-adapters/outbound-agent");
   const { wowPreviewCapabilities, WOW_PREVIEW_SURFACE } = req("../../components/voice-module-adapters/wow-preview") as typeof import("../../components/voice-module-adapters/wow-preview");
@@ -393,6 +393,33 @@ async function main() {
     // The host's header (collapsed AND open tile): receptionVoiceSummary still names the voice.
     const t = (k: string, v?: Record<string, string | number>) => (k === "display" ? `${v?.name} · ${v?.gender}` : k);
     assert.match(receptionVoiceSummary(t, false, null, "liat"), /Liat/, "the tile's subtitle names the voice");
+  });
+
+  await test("state it ONCE: lend-voice (vox, voiceChoice false) draws NO summary line (only the language, already on its row); lead keeps it", () => {
+    const LANGS = [
+      { id: "fr", label: "Français" },
+      { id: "en", label: "Anglais" },
+    ];
+    const LEAD: Caps = { engineRow: false, languageRow: true, presets: false, pace: true, fineScales: [], moreSettings: false, developer: false, admin: false, micTest: false };
+    const LEND: Caps = { ...LEAD, voiceChoice: false, pace: false };
+    const value = { ...DRAFT, language: "fr", pace: 3 };
+    const render = (cap: Caps, languages = LANGS) =>
+      renderToStaticMarkup(createElement(VoiceModule, { locale: "fr", capabilities: cap, voices: cap.voiceChoice === false ? [] : VOICES, languages, value, onChange() {}, dirty: true, voiceChoiceNote: cap.voiceChoice === false ? "lendVoice" : undefined } as never));
+    // lend-voice: the parts would be the language only → no line at all (no empty line, no prefix, no tag).
+    assert.deepEqual(summaryParts({ locale: "fr", capabilities: LEND, voices: [], languages: LANGS, value }), ["Français"], "sensor: the line would read « Français » alone");
+    assert.deepEqual(summaryLine({ locale: "fr", capabilities: LEND, voices: [], languages: LANGS, value }), []);
+    const lend = render(LEND);
+    assert.doesNotMatch(lend, /data-vm-summary|Réglage actuel/, "lend-voice: no summary line, no prefix");
+    assert.match(lend, /data-voice-language/, "the language row is there (the one place it is stated)");
+    // lead: voice · rhythm · language.
+    const lead = render(LEAD);
+    assert.match(lead, /data-vm-summary/);
+    assert.deepEqual([...lead.matchAll(/data-vm-summary-part="true">([^<]*)</g)].map((x) => x[1]), ["Liat", "Rapide", "Français"], "lead: voice · rhythm · language");
+    // Presence: the same lend mount WITHOUT a language row → the rule does not fire (nothing repeated).
+    assert.equal(summaryRepeatsPanel(["Français"], "Français", false), false, "no language row shown → the language stays in the line");
+    assert.equal(summaryRepeatsPanel(["Français"], "Français", true), true, "sensor: with the row → omitted");
+    assert.equal(summaryRepeatsPanel(["Rapide", "Français"], "Français", true), false, "another part (rhythm) → the line stays");
+    assert.match(render({ ...LEND, pace: true }), /data-vm-summary-part="true">Rapide</, "lend + a visible pace: the line stays (it says the rhythm)");
   });
 
   console.log(`\nvoice-module-q2a-cards: ${passed} passed`);

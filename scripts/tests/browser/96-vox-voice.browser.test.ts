@@ -36,7 +36,7 @@
 //      at 1280 the same sensor reads the test card BESIDE the panel (lg grid).
 //   6. --captures: vox-voice-1280-fr.png, vox-voice-390-fr.png (VP's side-by-side with reception).
 //   7. #794 « Tamara prête sa voix »: the role select (live, no save) hides the voice controls, keeps the language row
-//      + the mic test + the honest line; back in « lead » the controls return. --captures: per-role viewport shots.
+//      + the mic test + the honest line, and draws NO summary line (Q2: it would only repeat the language row); back in « lead » the controls return. --captures: per-role viewport shots.
 // « Tester » (the agent test) and the mic button are NEVER clicked; the mic route gets 0 requests.
 // `timing: vox-voice · <section> <s>` per section.
 import { readFileSync } from "node:fs";
@@ -495,6 +495,7 @@ void runSuite(async () => {
           language: !!root?.querySelector("[data-voice-language], [data-voice-language-text]"),
           mic: !!root?.querySelector("[data-vm-test]"),
           summary: [...(root?.querySelectorAll("[data-vm-summary-part]") ?? [])].map((e) => e.textContent?.trim() ?? ""),
+          summaryLine: !!root?.querySelector("[data-vm-summary]"),
         };
       }, MODULE);
     for (const [w, l] of [[1280, "fr"], [1280, "en"], [390, "fr"]] as const) {
@@ -513,10 +514,10 @@ void runSuite(async () => {
         `#794 ${l} ${w}: lend-voice hides the cards, « Écouter », the engine row, pace and « Plus de réglages » (${JSON.stringify(lend)})`,
       );
       assert.ok(lend.note && lend.language && lend.mic, `#794 ${l} ${w}: lend-voice keeps the line, the language row and the mic test (${JSON.stringify(lend)})`);
-      // Q1's summary line omits what a capability hides: in lend-voice at most the call language, never the voice
-      // name (presence: lead's line starts with it).
-      assert.ok(lead.summary.length >= 2, `#794 ${l} ${w}: presence: lead's summary line has the voice and more (${JSON.stringify(lead.summary)})`);
-      assert.ok(lend.summary.length <= 1 && !lend.summary.includes(lead.summary[0]), `#794 ${l} ${w}: lend-voice's summary = the language only (${JSON.stringify(lend.summary)})`);
+      // Q2 (« state it ONCE »): in lend-voice the summary would only repeat the language row right under it, so NO
+      // summary line at all (presence: lead's line is there, with the voice and more).
+      assert.ok(lead.summaryLine && lead.summary.length >= 2, `#794 ${l} ${w}: presence: lead's summary line has the voice and more (${JSON.stringify(lead.summary)})`);
+      assert.ok(!lend.summaryLine && lend.summary.length === 0, `#794 ${l} ${w}: no summary line in lend-voice (${JSON.stringify(lend.summary)})`);
       ok(`#794 ${l} ${w}: « Tamara prête sa voix » → the voice controls gone, « ${lend.note} », the language row + the mic test kept`);
       await roleShots(`lend-voice-${w}-${l}`);
       await role.selectOption("lead");
