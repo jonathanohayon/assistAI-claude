@@ -153,12 +153,14 @@ export const VOICE_FIELD_SENTENCES: Record<string, FieldSentence> = {
   "advanced.eagerness": ADVANCED_ENUM,
   "advanced.noiseSuppression": ADVANCED_ENUM,
   "advanced.reasoning": ADVANCED_ENUM,
-  // NEW: the live test's draft refusal (« profile: reception only »): not a save field, never on a control.
+  // VP 17/12: no special line for « profile » (the live test's draft refusal, never on a control): the SAME generic
+  // voice-save sentence a site shows for an unknown id (reception's DashboardConfig.errVoiceSave, word for word).
   profile: {
-    fr: "Ces réglages ne peuvent pas encore être testés avant d'être enregistrés : enregistrez-les, puis relancez le test.",
-    en: "These settings can't be tested before they're saved yet: save them, then start the test again.",
-    he: "עדיין לא ניתן לבדוק את ההגדרות האלה לפני שהן נשמרות: שמרו אותן והפעילו את הבדיקה שוב.",
+    fr: "Les réglages de voix n'ont pas pu être enregistrés. Vérifiez les valeurs et réessayez.",
+    en: "The voice settings could not be saved. Check the highlighted values and try again.",
+    he: "לא ניתן היה לשמור את הגדרות הקול. בדקו את הערכים ונסו שוב.",
   },
+
 };
 
 /** The sentence for a neutral field id in `locale`; null for an id the map does not know. */

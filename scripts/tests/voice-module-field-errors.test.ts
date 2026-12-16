@@ -80,6 +80,7 @@ async function main() {
   type ClientVoice = import("../../components/bricks/voice/voice-client").ClientVoice;
   type BrowserVoiceView = import("../../lib/voice/connector-voice-view").BrowserVoiceView;
   const LOCALES = ["fr", "en", "he"] as const;
+  const RX0 = receptionModuleProps({ value: CLIENT_DEFAULT_VOICE as ClientVoice, isAdmin: false, developerMode: false, showPace: true });
 
   console.log("voice module × refused save fields + failure states (Q2 part B)");
 
@@ -97,6 +98,14 @@ async function main() {
     for (const bad of ["סרגל", "החליפו אותה שוב", "הדגם", "דגם אחר"]) assert.ok(!he.some((s) => s.includes(bad)), `no « ${bad} »`);
     // Presence: the words VP chose are there.
     assert.ok(he.some((s) => s.includes("מחוון")) && he.some((s) => s.includes("הפעילו או כבו אותה שוב")) && he.some((s) => s.includes("המודל")));
+  });
+
+  await test("« profile » (VP 17/12) = the generic voice-save sentence, word for word (reception's errVoiceSave), no line of its own", () => {
+    for (const l of LOCALES) {
+      const generic = (JSON.parse(readFileSync(join(ROOT, `messages/${l}.json`), "utf8")) as { DashboardConfig: { errVoiceSave: string } }).DashboardConfig.errVoiceSave;
+      assert.equal(VOICE_FIELD_SENTENCES.profile[l], generic, l);
+    }
+    assert.equal(fe.controlFor("profile", { ...RX0 }), null, "never placed on a control");
   });
 
   // ── 2. Quoted label = the control's label ─────────────────────────────────────────────────────────────────────
@@ -404,7 +413,8 @@ async function main() {
       const root = createRoot(container as never);
       const voices = [{ id: "liat", name: "Liat", gender: "female" as const, sampleUrl: "/mock/samples/liat.mp3", featured: true }];
       const value = { engineId: null, language: null, voiceId: "liat", preset: null, pace: 2, scales: {} };
-      await act(async () => root.render(h(VoiceCards, { locale: "fr", voices, value, onChange: () => {} })));
+      // With Q2a's one-language line on screen too: the toggle is described by BOTH (one space-separated list).
+      await act(async () => root.render(h(VoiceCards, { locale: "fr", voices, value, onChange: () => {}, sampleLanguage: "he" })));
       assert.equal(container.querySelector("[data-voice-listen-failed]"), null, "nothing before a click");
       const button = container.querySelector('[data-voice-listen="liat"]')!;
       await act(async () => fire(button, "click"));
@@ -414,6 +424,8 @@ async function main() {
       assert.equal(line!.textContent, VOICE_MODULE_MESSAGES.fr.listenFailed.replace("{name}", "Liat"));
       assert.equal(line!.getAttribute("role"), "status");
       assert.ok((button.getAttribute("aria-describedby") ?? "").split(" ").includes(line!.getAttribute("id")!), "tied to its « Écouter »");
+      const langLine = container.querySelector("[data-voice-sample-language]")!;
+      assert.deepEqual((button.getAttribute("aria-describedby") ?? "").split(" "), [langLine.getAttribute("id"), line!.getAttribute("id")], "the language line AND the failure, one list");
       assert.equal(button.getAttribute("data-state"), "idle", "not shown as playing (Q2a's toggle state)");
       // A new click clears the line (then fails again, here).
       g.Audio = class {

@@ -37,6 +37,13 @@
 //   6. --captures: vox-voice-1280-fr.png, vox-voice-390-fr.png (VP's side-by-side with reception).
 //   7. #794 « Tamara prête sa voix »: the role select (live, no save) hides the voice controls, keeps the language row
 //      + the mic test + the honest line, and draws NO summary line (Q2: it would only repeat the language row); back in « lead » the controls return. --captures: per-role viewport shots.
+//   8. --captures ONLY (VP 17/12, Q2), each shot ASSERTED: q2-refusal-vox-{1280,390} (the voice PATCH answered
+//      400 { error: "invalid_profile", fields: ["voice.voiceId"] } by a TEST-ONLY page.route, nothing reaches the
+//      server: the cards' group aria-invalid + described by its sentence, the focus on its tab stop, no generic
+//      status line); q2-filter-female-vox-{1280,390} (+ -expanded when the list is collapsed: « Voir les N voix
+//      féminines »; vox lists its recommended voices only, all shown, so no count button there: asserted and said);
+//      q2-playing-vox-1280 (a card PLAYING: data-state, the stop name, the progress ring; the audio paused by the
+//      test to hold the shot); q2-lend-voice-summary-vox-1280 (lend-voice: no summary line).
 // « Tester » (the agent test) and the mic button are NEVER clicked; the mic route gets 0 requests.
 // `timing: vox-voice · <section> <s>` per section.
 import { readFileSync } from "node:fs";
@@ -45,6 +52,8 @@ import path from "node:path";
 import type { Page, Request } from "playwright-core";
 
 import { VOX_PATHS } from "../../../components/vox/routes";
+import { VOICE_FIELD_SENTENCES } from "../../../components/voice-module/field-sentences";
+import { VOICE_MODULE_MESSAGES } from "../../../components/voice-module/messages";
 import { recommendedVoices } from "../../../lib/voice/catalogue";
 import { VOICE_SAMPLE_VERSION } from "../../../lib/voice/samples";
 import { FIT_HEADROOM, fitCheck, fitLine } from "./width-fit";
@@ -526,6 +535,94 @@ void runSuite(async () => {
       if (w === 1280 && l === "fr") await roleShots("lead-back-1280-fr");
     }
     timing("7. lend-voice role", t);
+
+    // ── 8. --captures only: Q2 (VP 17/12), each shot ASSERTED ──
+    if (process.env.BROWSER_CAPTURES_DIR) {
+      t = Date.now();
+      const M = VOICE_MODULE_MESSAGES.fr;
+      const reload = async (w: 1280 | 390, what: string) => {
+        await setViewport(page, w);
+        await until(`q2 ${what} ${w}: the agent page`, page.goto(agentUrl, { waitUntil: "load" }));
+        await until(`q2 ${what} ${w}: the module`, page.locator(`${MODULE} [data-voice-cards]`).waitFor());
+        await networkQuiet(page, `q2 ${what} ${w}`, 300, 20_000);
+      };
+      const ROUTE = `**${VOICE_PATH}`;
+      for (const w of [1280, 390] as const) {
+        // The refusal, ON the control, focused.
+        await reload(w, "refusal");
+        let intercepted = 0;
+        await page.route(ROUTE, (route) => {
+          if (route.request().method() !== "PATCH") return route.continue();
+          intercepted++;
+          return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "invalid_profile", fields: ["voice.voiceId"] }) });
+        });
+        await page.locator(`${RADIOS}[aria-checked="false"]`).first().click();
+        await waitUntil(`q2 refusal ${w}: « ${C.save} » enabled`, () => save.isEnabled());
+        await save.click();
+        const line = page.locator(`${MODULE} [data-vm-field-error="voiceId"]`);
+        await until(`q2 refusal ${w}: the voice sentence`, line.waitFor());
+        await waitUntil(`q2 refusal ${w}: the cards' tab stop focused`, () => page.evaluate((sel) => !!(document.activeElement as Element | null)?.matches(`${sel} [role="radio"][tabindex="0"]`), CARD_GROUP));
+        const group = await page.locator(CARD_GROUP).evaluate((el) => ({ invalid: el.getAttribute("aria-invalid"), describedBy: el.getAttribute("aria-describedby") ?? "" }));
+        const lineId = await line.getAttribute("id");
+        assert.equal(intercepted, 1, `q2 refusal ${w}: the PATCH answered by the test's route (nothing reached the server)`);
+        assert.equal(group.invalid, "true", `q2 refusal ${w}: the cards' group is aria-invalid`);
+        assert.ok(lineId && group.describedBy.split(" ").includes(lineId), `q2 refusal ${w}: described by its sentence (${group.describedBy})`);
+        assert.equal((await line.textContent())?.trim(), VOICE_FIELD_SENTENCES.voiceId.fr, `q2 refusal ${w}: the module's sentence`);
+        assert.equal(((await page.locator('[data-voice-site="vox"] [data-voice-status]').textContent()) ?? "").trim(), "", `q2 refusal ${w}: every id placed → no generic status line`);
+        await page.mouse.move(0, 0);
+        await captureForReview(page, `q2-refusal-vox-${w}`);
+        await page.unroute(ROUTE);
+        ok(`q2-refusal-vox-${w}: PATCH intercepted (400 voice.voiceId) → the cards' group aria-invalid, « ${VOICE_FIELD_SENTENCES.voiceId.fr} », the tab stop focused, no generic`);
+
+        // The list filtered to « Féminine ».
+        await reload(w, "filter");
+        await page.locator(`${MODULE} [data-voice-filter] [role="radio"][data-id="female"]`).click();
+        await waitUntil(`q2 filter ${w}: « ${M.genderFemale} » selected`, async () => (await page.locator(`${MODULE} [data-voice-filter] [role="radio"][data-id="female"]`).getAttribute("aria-checked")) === "true");
+        const labels = () => page.locator(RADIOS).evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? ""));
+        const more = page.locator(`${MODULE} [data-voice-show-all]`);
+        const top = page.locator(`${MODULE} [data-voice-cards]`);
+        await top.evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
+        await page.mouse.move(0, 0);
+        const shown = await labels();
+        assert.ok(shown.length > 0 && shown.every((x) => x.endsWith(`, ${M.genderFemale}`)), `q2 filter ${w}: every card shown is female (${shown.join(" | ")})`);
+        await captureForReview(page, `q2-filter-female-vox-${w}`);
+        if ((await more.count()) > 0) {
+          const label = ((await more.textContent()) ?? "").trim();
+          const m = new RegExp(`^${M.allVoicesFemale.replace("{count}", "(\\d+)")}$`).exec(label);
+          assert.ok(m, `q2 filter ${w}: the button reads « ${M.allVoicesFemale} » (got « ${label} »)`);
+          await more.click();
+          const all = await labels();
+          assert.equal(all.length, Number(m![1]), `q2 filter ${w}: expanded to ${m![1]} cards (got ${all.length})`);
+          await top.evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
+          await captureForReview(page, `q2-filter-female-vox-${w}-expanded`);
+          ok(`q2-filter-female-vox-${w}: « ${label} » → ${all.length} female cards`);
+        } else ok(`q2-filter-female-vox-${w}: ${shown.length} female card(s), all shown (vox lists its recommended voices only: no « Voir les N voix féminines »)`);
+      }
+
+      // A card PLAYING.
+      await reload(1280, "playing");
+      const listen = page.locator(LISTEN).first();
+      await listen.click();
+      await waitUntil("q2 playing: data-state « playing » with its ring", async () => (await listen.getAttribute("data-state")) === "playing" && (await listen.locator("[data-vm-listen-progress]").count()) === 1);
+      await page.evaluate(() => ((window as unknown as { __vmAudios?: HTMLMediaElement[] }).__vmAudios ?? []).forEach((a) => a.pause()));
+      const stopName = (await listen.getAttribute("aria-label")) ?? "";
+      assert.ok(stopName.startsWith(M.stopListen.split("{name}")[0]), `q2 playing: named « ${M.stopListen} » (got « ${stopName} »)`);
+      await listen.evaluate((el) => el.closest("[data-voice-card]")?.scrollIntoView({ block: "center", behavior: "instant" }));
+      await page.mouse.move(0, 0);
+      await captureForReview(page, "q2-playing-vox-1280");
+      ok(`q2-playing-vox-1280: « ${stopName} », playing, progress ${await listen.locator("[data-vm-listen-progress]").getAttribute("data-vm-listen-progress")} %`);
+      await listen.click();
+
+      // Lend-voice: the summary line omitted.
+      await role.selectOption("voice");
+      await until("q2 lend-voice: the lend line", page.locator(`${MODULE} [data-voice-choice-note="lendVoice"]`).waitFor());
+      assert.equal(await page.locator(`${MODULE} [data-vm-summary]`).count(), 0, "q2 lend-voice: no summary line");
+      await page.locator(MODULE).scrollIntoViewIfNeeded();
+      await captureForReview(page, "q2-lend-voice-summary-vox-1280");
+      ok("q2-lend-voice-summary-vox-1280: lend-voice, no summary line");
+      await role.selectOption("lead");
+      timing("8. Q2 captures", t);
+    }
 
     const mic = sent.filter((s) => s.path === MIC_PATH);
     assert.deepEqual(mic, [], `no mic session was asked (« Tester » never clicked): ${JSON.stringify(mic)}`);

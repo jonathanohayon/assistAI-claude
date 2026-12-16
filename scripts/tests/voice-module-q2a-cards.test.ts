@@ -332,7 +332,10 @@ async function main() {
   await test("one-language samples (data): the line under the cards says which, in fr / en / he, unless it is the call language on screen", () => {
     assert.equal(cards.sampleLanguageLine("fr", "he", undefined), "Les extraits «\u202fÉcouter\u202f» sont en hébreu.");
     assert.equal(cards.sampleLanguageLine("en", "fr", undefined), "“Listen” samples are in French.");
-    assert.equal(cards.sampleLanguageLine("he", "en", undefined), "קטעי «האזנה» הם באנגלית.");
+    // VP 17/12: the Hebrew wording; the language name takes ב with no space (all three names).
+    assert.equal(cards.sampleLanguageLine("he", "fr", undefined), "דוגמאות הקול מושמעות בצרפתית.");
+    assert.equal(cards.sampleLanguageLine("he", "en", undefined), "דוגמאות הקול מושמעות באנגלית.");
+    assert.equal(cards.sampleLanguageLine("he", "he", "fr"), "דוגמאות הקול מושמעות בעברית.");
     assert.equal(cards.sampleLanguageLine("fr", "he", "he"), null, "the samples ARE the call language on screen → no line");
     assert.equal(cards.sampleLanguageLine("fr", undefined, "he"), null, "no data → no line (vox: the samples follow the call language)");
     const CAP: Caps = { engineRow: false, languageRow: false, presets: false, pace: true, fineScales: [], moreSettings: false, developer: false, admin: false, micTest: false };

@@ -97,6 +97,7 @@ import {
   runSuite,
   signIn,
   until,
+  waitUntil,
   type Locale,
   type Width,
 } from "./helpers";
@@ -109,6 +110,9 @@ import { DEFAULT_VOICE } from "../../../lib/voice/contract";
 import { voiceSlug } from "../../../lib/voice/voice-label";
 import { RECOMMENDED_VOICE_IDS } from "../../../lib/voice/stored-defaults";
 import { VOICE_SAMPLE_VERSION } from "../../../lib/voice/samples";
+import { VOICE_FIELD_SENTENCES } from "../../../components/voice-module/field-sentences";
+import { VOICE_MODULE_MESSAGES } from "../../../components/voice-module/messages";
+import { receptionServesEquivalent } from "../../../components/voice-module-adapters/reception";
 import path from "node:path";
 
 import type { BrowserContext, Locator, Page } from "playwright-core";
@@ -832,6 +836,9 @@ void runSuite(async () => {
     // ── 8. --captures only: the sample agent's address row, note and saved marker ──
     await sampleAddressCaptures();
     timing("tile-open · 8. reception sample address (--captures only)");
+    // ── 9. --captures only: Q2 (VP 17/12), each shot ASSERTED ──
+    await q2ReceptionCaptures();
+    timing("tile-open · 9. Q2 reception captures (--captures only)");
     } finally {
       removeReceptionSamples(planted);
     }
@@ -2101,5 +2108,194 @@ async function sampleAddressCaptures(): Promise<void> {
     else psql("update agent_configs set tools_config = :'t'::jsonb where user_id = (select id from users where email = :'email');", { email, t: toolsBefore });
     if (productsBefore === "") psql("update users set products = null where email = :'email';", { email });
     else psql("update users set products = :'p'::jsonb where email = :'email';", { email, p: productsBefore });
+  }
+}
+
+// ── 9. Q2 (VP 17/12) reception captures (--captures only, never in the default run) ──
+// Each shot ASSERTS its state (a failure is RECORDED: captures runs only), fr, on ACCOUNTS["tile-open"][0]'s
+// /fr/dashboard/my-agent?tile=voice, with the mock samples section 5 planted. Files (the suite's prefix +):
+//   q2-refusal-reception-{1280,390}       a save REFUSED, intercepted IN THE TEST ONLY (page.route answers the PUT
+//                                          400 { error: "invalid_voice_config", fields: ["voice.patience"] }, nothing
+//                                          reaches the server): « Patience avant de répondre » aria-invalid, described
+//                                          by its sentence, FOCUSED, « Plus de réglages » open, no generic sentence;
+//   q2-filter-female-reception-{1280,390} (+ -expanded) the list filtered to « Féminine », its « Voir les N voix
+//                                          féminines », then expanded: every card shown is female;
+//   q2-playing-reception-1280             a card PLAYING: data-state « playing », the stop icon's name, the
+//                                          progress ring (the audio paused right there by a test hook, so the shot
+//                                          holds the state; then stopped);
+//   q2-voice-once-reception-1280          the open tile: the header names the voice, the summary line does not;
+//   q2-equivalent-reception-1280          « Voix équivalente pour cette langue… »: a STATE set by SQL on the run's
+//                                          throwaway DB (agent_configs realtime_provider / primary_language, the
+//                                          engine × language guard serving the calls on another engine), the first
+//                                          candidate whose served config (GET /api/dashboard/config, read through
+//                                          the adapter's own receptionServesEquivalent) has the saved voice not
+//                                          offered; every column put back in the finally.
+const Q2_AUDIO_HOOK = `(() => {
+  const P = HTMLMediaElement.prototype;
+  const play = P.play;
+  window.__q2Audios = [];
+  P.play = function () { if (!window.__q2Audios.includes(this)) window.__q2Audios.push(this); return play.call(this); };
+})();`;
+
+async function q2ReceptionCaptures(): Promise<void> {
+  const tenant = ACCOUNTS["tile-open"][0];
+  const M = VOICE_MODULE_MESSAGES.fr;
+  const open = async (w: Width, hook = false) => {
+    const s = await newSession("fr", w);
+    if (hook) await s.context.addInitScript(Q2_AUDIO_HOOK);
+    await signIn(s.page, "fr", tenant);
+    await s.page.goto(`${BASE()}/fr/dashboard/my-agent?tile=voice`);
+    await until("q2: the voice module", s.page.locator(VOICE_MODULE).waitFor());
+    await networkQuiet(s.page, "q2: ?tile=voice");
+    return s;
+  };
+  const cardGroup = (page: Page) => page.locator(`${VOICE_MODULE} [data-voice-cards] [role="radiogroup"]:has([data-voice-id])`);
+
+  // ── The refusal, ON the control, focused ──
+  for (const w of WIDTHS) {
+    const name = `q2-refusal-reception-${w}`;
+    const { context, page } = await open(w);
+    try {
+      await step(page, `${name}: a refused save marks « patience » and focuses it`, async () => {
+        let intercepted = 0;
+        await page.route("**/api/dashboard/config", (route) => {
+          if (route.request().method() !== "PUT") return route.continue();
+          intercepted++;
+          return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "invalid_voice_config", fields: ["voice.patience"] }) });
+        });
+        // An edit (another card) makes the form dirty, then the dock saves.
+        await cardGroup(page).locator('[role="radio"][aria-checked="false"]').first().click();
+        await saveButton(page).click();
+        const line = page.locator(`${VOICE_MODULE} [data-vm-field-error="patience"]`);
+        await until(`${name}: the patience sentence`, line.waitFor());
+        const slider = page.locator(`${VOICE_MODULE} [data-vm-field="patience"] input[type="range"]`);
+        await waitUntil(`${name}: the patience slider focused`, () => slider.evaluate((el) => document.activeElement === el));
+        const read = await slider.evaluate((el) => ({ invalid: el.getAttribute("aria-invalid"), describedBy: el.getAttribute("aria-describedby") ?? "" }));
+        const lineId = await line.getAttribute("id");
+        assert.equal(intercepted, 1, "the PUT was answered by the test's route (nothing reached the server)");
+        assert.equal(read.invalid, "true", "the slider is aria-invalid");
+        assert.ok(lineId && read.describedBy.split(" ").includes(lineId), `the slider is described by its sentence (${read.describedBy})`);
+        assert.equal((await line.textContent())?.trim(), VOICE_FIELD_SENTENCES.patience.fr, "the sentence is the module's");
+        assert.equal(await page.locator('[data-vm-disclosure="more"] > h3 > button').getAttribute("aria-expanded"), "true", "« Plus de réglages » opened");
+        const generic = locale("fr").DC.errVoiceSave;
+        assert.equal(await saveDock(page).getByText(generic, { exact: true }).count(), 0, "every id placed: no generic sentence");
+        await page.mouse.move(0, 0);
+        await reviewCapture(page, name);
+        ok(`${name}: PUT intercepted (400 voice.patience) → slider aria-invalid, described by « ${VOICE_FIELD_SENTENCES.patience.fr} », focused, its disclosure open, no generic`);
+        await page.unroute("**/api/dashboard/config");
+      });
+    } finally {
+      await context.close();
+    }
+  }
+
+  // ── The list filtered to « Féminine », its count, expanded ──
+  for (const w of WIDTHS) {
+    const name = `q2-filter-female-reception-${w}`;
+    const { context, page } = await open(w);
+    try {
+      await step(page, `${name}: « ${M.genderFemale} » + « Voir les N voix féminines » → expanded, all female`, async () => {
+        await page.locator(`${VOICE_MODULE} [data-voice-filter] [role="radio"][data-id="female"]`).click();
+        const more = page.locator(`${VOICE_MODULE} [data-voice-show-all]`);
+        await until(`${name}: the show-all button`, more.waitFor());
+        const label = (await more.textContent())?.trim() ?? "";
+        const m = new RegExp(`^${M.allVoicesFemale.replace("{count}", "(\\d+)")}$`).exec(label);
+        assert.ok(m, `the button reads « ${M.allVoicesFemale} » (got « ${label} »)`);
+        const top = cardGroup(page).locator("..");
+        await top.evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
+        await page.mouse.move(0, 0);
+        await reviewCapture(page, name);
+        await more.click();
+        await until(`${name}: expanded`, page.locator(`${VOICE_MODULE} [data-voice-show-all][aria-expanded="true"]`).waitFor());
+        const labels = await cardGroup(page).locator('[role="radio"][data-voice-id]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? ""));
+        assert.equal(labels.length, Number(m![1]), `expanded: ${m![1]} cards (got ${labels.length})`);
+        assert.ok(labels.every((x) => x.endsWith(`, ${M.genderFemale}`)), `every card is female (${labels.join(" | ")})`);
+        await top.evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
+        await page.mouse.move(0, 0);
+        await reviewCapture(page, `${name}-expanded`);
+        ok(`${name}: « ${label} » → ${labels.length} female cards`);
+      });
+    } finally {
+      await context.close();
+    }
+  }
+
+  // ── A card playing, the voice named once ──
+  {
+    const { context, page } = await open(1280, true);
+    try {
+      await step(page, "q2-playing-reception-1280: a card PLAYING (stop + progress ring)", async () => {
+        const listen = page.locator(`${VOICE_MODULE} [data-voice-listen]`).first();
+        await until("q2: an « Écouter » (samples planted)", listen.waitFor());
+        await listen.click();
+        await waitUntil("q2: the toggle reads « playing » with its ring", async () => (await listen.getAttribute("data-state")) === "playing" && (await listen.locator("[data-vm-listen-progress]").count()) === 1);
+        // Hold the state for the shot: the playing audio paused by the test (the player still shows it playing).
+        await page.evaluate(() => ((window as unknown as { __q2Audios?: HTMLMediaElement[] }).__q2Audios ?? []).forEach((a) => a.pause()));
+        const nameAttr = (await listen.getAttribute("aria-label")) ?? "";
+        assert.ok(nameAttr.startsWith(M.stopListen.split("{name}")[0]), `the toggle is named « ${M.stopListen} » (got « ${nameAttr} »)`);
+        await listen.evaluate((el) => el.closest("[data-voice-card]")?.scrollIntoView({ block: "center", behavior: "instant" }));
+        await page.mouse.move(0, 0);
+        await reviewCapture(page, "q2-playing-reception-1280");
+        ok(`q2-playing-reception-1280: « ${nameAttr} », data-state playing, progress ${await listen.locator("[data-vm-listen-progress]").getAttribute("data-vm-listen-progress")} %`);
+        await listen.click();
+      });
+      await step(page, "q2-voice-once-reception-1280: the header names the voice, the summary does not", async () => {
+        await page.goto(`${BASE()}/fr/dashboard/my-agent?tile=voice`);
+        await until("q2: the voice module", page.locator(VOICE_MODULE).waitFor());
+        await networkQuiet(page, "q2: voice once");
+        const checked = ((await cardGroup(page).locator('[role="radio"][aria-checked="true"]').getAttribute("aria-label")) ?? "").split(",")[0].trim();
+        assert.ok(checked, "a card is checked");
+        const header = ((await page.locator('[data-tile-panel="voice"] [data-tile-heading] p').first().textContent()) ?? "").trim();
+        const parts = await page.locator(`${VOICE_MODULE} [data-vm-summary-part]`).allTextContents();
+        assert.ok(header.includes(checked), `the header names « ${checked} » (« ${header} »)`);
+        assert.ok(!parts.some((x) => x.includes(checked)), `the summary line does not repeat it (${JSON.stringify(parts)})`);
+        await page.locator('[data-tile-panel="voice"]').evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
+        await page.mouse.move(0, 0);
+        await reviewCapture(page, "q2-voice-once-reception-1280");
+        ok(`q2-voice-once-reception-1280: header « ${header} », summary ${JSON.stringify(parts)}`);
+      });
+    } finally {
+      await context.close();
+    }
+  }
+
+  // ── « Voix équivalente pour cette langue » (a SQL state, put back) ──
+  const email = accountEmail(tenant);
+  const cols = "coalesce(realtime_provider, '<<NULL>>') || E'\\t' || primary_language";
+  const before = psql(`select ${cols} from agent_configs where user_id = (select id from users where email = :'email');`, { email });
+  const [rpBefore, plBefore] = before.split("\t");
+  const CANDIDATES = [
+    { realtime_provider: "xai", primary_language: "he" },
+    { realtime_provider: "gemini", primary_language: "he" },
+  ];
+  const { context, page } = await newSession("fr", 1280);
+  try {
+    await signIn(page, "fr", tenant);
+    await step(page, "q2-equivalent-reception-1280: « voix équivalente » on reception", async () => {
+      const tried: string[] = [];
+      for (const c of CANDIDATES) {
+        psql(`update agent_configs set realtime_provider = :'rp', primary_language = :'pl' where user_id = (select id from users where email = :'email');`, { rp: c.realtime_provider, pl: c.primary_language, email });
+        const served = await page.evaluate(async () => (await fetch("/api/dashboard/config", { cache: "no-store" })).json());
+        const hit = receptionServesEquivalent(served.voiceConfig ?? { voiceId: "" }, served.voiceChoice ?? null);
+        tried.push(`${JSON.stringify(c)} → voiceId ${served.voiceConfig?.voiceId}, current ${served.voiceChoice?.current}: ${hit ? "equivalent" : "offered"}`);
+        if (!hit) continue;
+        await page.goto(`${BASE()}/fr/dashboard/my-agent?tile=voice`);
+        const note = page.locator(`${VOICE_MODULE} [data-voice-note^="closestLanguage"]`);
+        await until("q2: the equivalent-voice line", note.waitFor());
+        const key = (await note.getAttribute("data-voice-note")) as "closestLanguage" | "closestLanguageNoSample";
+        assert.equal((await note.textContent())?.trim(), M[key], "the module's own sentence (the same on vox)");
+        await networkQuiet(page, "q2: equivalent");
+        await note.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+        await page.mouse.move(0, 0);
+        await reviewCapture(page, "q2-equivalent-reception-1280");
+        ok(`q2-equivalent-reception-1280: ${tried.at(-1)}; « ${M[key]} »`);
+        return;
+      }
+      throw new Error(`no candidate state served an equivalent voice:\n${tried.join("\n")}`);
+    });
+  } finally {
+    await context.close();
+    psql(`update agent_configs set realtime_provider = nullif(:'rp', '<<NULL>>'), primary_language = :'pl' where user_id = (select id from users where email = :'email');`, { rp: rpBefore, pl: plBefore, email });
+    assert.equal(psql(`select ${cols} from agent_configs where user_id = (select id from users where email = :'email');`, { email }), before, "q2: agent_configs put back exactly");
   }
 }

@@ -163,7 +163,7 @@ const he: VoiceModuleMessages = {
   fewerVoices: "להצגת פחות",
   listenTo: "האזנה ל-{name}", // NEW (no he for Vox.account.voiceName.listen; « האזנה » = the reception listen word)
   stopListen: "עצירת {name}", // NEW (Q2)
-  sampleLanguage: "קטעי «האזנה» הם ב{language}.", // NEW (Q2)
+  sampleLanguage: "דוגמאות הקול מושמעות ב{language}.", // NEW (Q2; VP 17/12 wording, the name takes ב with no space)
   langFr: "צרפתית", // NEW (Q2)
   langEn: "אנגלית", // NEW (Q2)
   langHe: "עברית", // NEW (Q2)
