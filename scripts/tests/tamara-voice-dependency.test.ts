@@ -128,6 +128,8 @@ const ALLOWED_IMPORTERS: Record<string, string[]> = {
   "lib/voice/connector-voice-save.ts": ["tamara-voice", "tamara-voice/ui-core/voice-style"],
   // #581 (B3): the vox microphone test's adapter over the shared edit (lib/voice/voice-edit.ts): type-only.
   "lib/live-test/voice-test-profile.ts": ["tamara-voice/ui-core/voice-style"],
+  // The reception live test's real time limit: the worker's own profile reader, server-side.
+  "lib/live-test/max-seconds.ts": ["tamara-voice/engine"],
   // OpenAI's default model = the supplier's latest offered one (offeredModels("openai")[0]), SERVER-ONLY.
   // #671: GPT-Live's languages + model id (the one web importer for them).
   "lib/gpt-live.ts": ["tamara-voice/catalogue"],
