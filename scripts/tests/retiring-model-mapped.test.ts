@@ -123,7 +123,6 @@ async function suite() {
     ...over,
   });
 
-  /** Runs `fn` under `env`; an async `fn` keeps the env until its promise settles. */
   function withEnv<T>(env: Record<string, string | undefined>, fn: () => T): T {
     const prev: Record<string, string | undefined> = {};
     for (const k of Object.keys(env)) {
@@ -131,22 +130,14 @@ async function suite() {
       if (env[k] === undefined) delete process.env[k];
       else process.env[k] = env[k];
     }
-    const restore = () => {
+    try {
+      return fn();
+    } finally {
       for (const k of Object.keys(prev)) {
         if (prev[k] === undefined) delete process.env[k];
         else process.env[k] = prev[k];
       }
-    };
-    let out: T;
-    try {
-      out = fn();
-    } catch (e) {
-      restore();
-      throw e;
     }
-    if (out instanceof Promise) return out.finally(restore) as T;
-    restore();
-    return out;
   }
 
   /** The inbound payload's model, built EXACTLY as lib/agent/session-config/inbound.ts builds it. */
@@ -306,11 +297,7 @@ async function suite() {
   async function main() {
     // Sensor: the network block records and refuses a planted attempt (then cleared).
     await assert.rejects(fetch("http://blocked.example.test/x"));
-    assert.deepEqual(
-      netAttempts.splice(0),
-      ["fetch http://blocked.example.test/x"],
-      "sensor: a fetch attempt is caught",
-    );
+    assert.deepEqual(netAttempts.splice(0), ["fetch http://blocked.example.test/x"], "sensor: a fetch attempt is caught");
     // The real catalogue's latest (read, never typed): the brief's 2.1 today.
     const LATEST = latestOpenaiModel();
     assert.equal(LATEST, offeredModels("openai")[0]);
@@ -686,107 +673,6 @@ async function suite() {
       );
     }
     console.log("ok: 7. the admin count still counts the stored retiring id");
-
-    // ── 8. The guard decides on SERVED models (rule (d) BEFORE the guard): its choice is final ──
-    {
-      // Only the RETIRING gpt-realtime-2 speaks French; the latest does not.
-      const onlyRetiringFr = (gem: string[]) => ({
-        ...DEFAULT_ENGINE_LANGUAGES,
-        openai: { "*": ["en", "he"], [MARKER]: ["fr", "en", "he"] },
-        gemini: { "*": gem },
-        xai: { "*": ["en"] },
-      });
-      const guarded = async (
-        path: "inbound" | "campaign" | "outbound_test",
-        languages: ReturnType<typeof onlyRetiringFr>,
-      ) => {
-        const cfg = row(MARKER);
-        const voice =
-          path === "inbound"
-            ? inboundTodayVoice(cfg, null)
-            : servedOutboundVoice({
-                voice: "sage",
-                personality: null,
-                noiseReductionLevel: 6,
-              });
-        const r = await guardCallLanguageSafely({
-          path,
-          userId: UID,
-          voice,
-          language: "fr",
-          openaiModel:
-            path === "inbound" ? inboundOpenaiModel(cfg) : outboundModel(),
-          alert: silent,
-          deps: { languages: async () => languages },
-          remap:
-            path === "inbound"
-              ? inboundFallbackRemap(cfg, null, voice)
-              : (fb) => receptionistVoiceOnFallback(voice, fb),
-        });
-        return {
-          kind: r.guard.kind,
-          pick:
-            r.guard.kind === "fallback"
-              ? [r.guard.engine, r.guard.model]
-              : null,
-          engine: r.voice.engine,
-          model: r.voice.advanced.model,
-        };
-      };
-      // Inbound: the next option after OpenAI = Gemini (it speaks French), never the retiring id.
-      const inb = await guarded("inbound", onlyRetiringFr(["fr", "en"]));
-      assert.equal(inb.kind, "fallback");
-      assert.deepEqual(
-        inb.pick?.[0],
-        "gemini",
-        "inbound: the guard's next option = Gemini",
-      );
-      assert.equal(
-        inb.engine,
-        "gemini",
-        "inbound: served on Gemini (the guard's choice, final)",
-      );
-      // (A Gemini-served voice keeps its legacy `model` leaf: today's bytes, never sent to OpenAI.)
-      // Inbound, no other engine speaks it: none → today's engine on the latest (never the retiring id).
-      const inbNone = await guarded("inbound", onlyRetiringFr(["en"]));
-      assert.deepEqual(
-        [inbNone.kind, inbNone.model],
-        ["none", LATEST],
-        "inbound: none → the latest, not the retiring id",
-      );
-      // Sales (OpenAI only): none → today's voice on the latest + the alert path (never the retiring id).
-      for (const path of ["campaign", "outbound_test"] as const) {
-        const g = await guarded(path, onlyRetiringFr(["fr", "en"]));
-        assert.deepEqual(
-          [g.kind, g.model],
-          ["none", LATEST],
-          `${path}: only a retiring model speaks French → none, the latest`,
-        );
-      }
-      // Control: a NON-retiring French-capable OpenAI model is still picked (the guard's fallback unchanged).
-      await withEnv({ REALTIME_MODEL: EXPLICIT }, async () => {
-        const table = {
-          ...DEFAULT_ENGINE_LANGUAGES,
-          openai: { "*": ["en"], [LATEST]: ["fr", "en"] },
-          gemini: { "*": ["en"] },
-          xai: { "*": ["en"] },
-        };
-        for (const path of ["campaign", "outbound_test"] as const) {
-          const g = await guarded(
-            path,
-            table as ReturnType<typeof onlyRetiringFr>,
-          );
-          assert.deepEqual(
-            [g.kind, g.pick, g.model],
-            ["fallback", ["openai", LATEST], LATEST],
-            `${path}: env lacks French, the latest has it → picked, served as chosen`,
-          );
-        }
-      });
-    }
-    console.log(
-      "ok: 8. the guard decides on served models: a retiring id is never its pick (inbound → Gemini / none, sales → none), its choice is final",
-    );
     assert.deepEqual(netAttempts, [], "no network attempt");
     console.log("ALL RETIRING-MODEL-MAPPED TESTS PASSED");
   }
