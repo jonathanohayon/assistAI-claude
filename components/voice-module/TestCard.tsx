@@ -17,11 +17,16 @@ import {
   voiceTestErrorMessage,
   type VoiceTestReason,
 } from "./test-messages";
-import type { VoiceModuleLocale, VoiceTestSession, VoiceTestState } from "./types";
+import type { VoiceModuleDraft, VoiceModuleLocale, VoiceTestSession, VoiceTestState } from "./types";
 
 export interface TestCardProps {
   locale: VoiceModuleLocale;
-  startTest: () => Promise<VoiceTestSession>;
+  startTest: (draft: VoiceModuleDraft) => Promise<VoiceTestSession>;
+  /** The module's live value, handed to startTest at each start. */
+  draft?: VoiceModuleDraft;
+  /** The honest line's data (VoiceModuleProps.testUsesDraft / dirty). */
+  testUsesDraft?: boolean;
+  dirty?: boolean;
   disabled?: boolean;
   note?: ReactNode;
 }
@@ -112,7 +117,8 @@ export function useTestCard(props: TestCardProps, clock: TestCardClock = BROWSER
     setCanMute(false);
     setMuted(false);
     go("connecting");
-    propsRef.current.startTest().then(
+    const p0 = propsRef.current;
+    (p0.draft ? p0.startTest(p0.draft) : (p0.startTest as (d?: VoiceModuleDraft) => Promise<VoiceTestSession>)()).then(
       (session) => {
         if (!alive()) {
           // Stopped, restarted or unmounted while it connected: close it now.
@@ -202,7 +208,9 @@ export function useTestCard(props: TestCardProps, clock: TestCardClock = BROWSER
 
 export function TestCard(props: TestCardProps) {
   const model = useTestCard(props);
-  return <TestCardView locale={props.locale} disabled={props.disabled} note={props.note} model={model} />;
+  return (
+    <TestCardView locale={props.locale} disabled={props.disabled} note={props.note} testUsesDraft={props.testUsesDraft} dirty={props.dirty} model={model} />
+  );
 }
 
 const HEBREW_OR_ARABIC = /[֐-׿؀-ۿיִ-ﭏ]/;
@@ -211,11 +219,15 @@ export function TestCardView({
   locale,
   disabled,
   note,
+  testUsesDraft,
+  dirty,
   model,
 }: {
   locale: VoiceModuleLocale;
   disabled?: boolean;
   note?: ReactNode;
+  testUsesDraft?: boolean;
+  dirty?: boolean;
   model: Pick<TestCardModel, "phase" | "lines" | "failure" | "remainingMs" | "start" | "stop" | "canMute" | "muted" | "toggleMute">;
 }) {
   const m = TEST_CARD_MESSAGES[locale];
@@ -258,6 +270,14 @@ export function TestCardView({
         </p>
       </header>
 
+      {dirty ? (
+        <p
+          data-vm-test-honest={testUsesDraft ? "draft" : "saved"}
+          className="mb-4 rounded-2xl border border-[var(--vm-border)] px-3 py-2 text-[11px] leading-snug text-[var(--vm-muted)]"
+        >
+          {testUsesDraft ? m.testsDraft : m.saveFirst}
+        </p>
+      ) : null}
       {note ? <div className="mb-4">{note}</div> : null}
 
       <div className="flex flex-col gap-5">

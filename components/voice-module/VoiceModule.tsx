@@ -165,7 +165,14 @@ export function VoiceModule(props: VoiceModuleProps) {
       {panel}
       {showTest && (
         <div className="min-w-0 lg:sticky lg:top-4" data-voice-test-column>
-          <TestCard locale={locale} startTest={startTest} disabled={disabled} />
+          <TestCard
+            locale={locale}
+            startTest={startTest}
+            draft={value}
+            disabled={disabled}
+            {...(props.testUsesDraft !== undefined ? { testUsesDraft: props.testUsesDraft } : {})}
+            {...(props.dirty !== undefined ? { dirty: props.dirty } : {})}
+          />
         </div>
       )}
     </div>

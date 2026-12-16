@@ -118,8 +118,8 @@ async function main() {
   });
 
   await test("unsaved changes: the « save first » line, as the panel showed it (presence: absent when clean)", () => {
-    assert.match(render({ dirty: true }), /data-reception-save-first[^>]*>Sauvegardez pour tester vos changements\./);
-    assert.doesNotMatch(render(), /data-reception-save-first/);
+    assert.match(render({ dirty: true }), /data-vm-test-honest="saved"[^>]*>Sauvegardez pour tester vos changements\./);
+    assert.doesNotMatch(render(), /data-vm-test-honest/);
   });
 
   await test("pace / voice / preset: the SAME next voice and voicePatch (the PUT body) as VoiceBrick's apply()", () => {

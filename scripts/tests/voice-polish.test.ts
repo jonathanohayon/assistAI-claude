@@ -33,7 +33,9 @@ assert.match(inbound, /<LiveTestPanelLK dirty=\{dirty\}/);
 // The voice tile's test card: the same « save first » line (ReceptionVoiceModule, rendered in
 // scripts/tests/voice-module-reception-mount.test.ts).
 assert.match(inbound, /<ReceptionVoiceModule[\s\S]*?\bdirty=\{dirty\}[\s\S]*?\/>/);
-assert.match(read("components/bricks/voice/ReceptionVoiceModule.tsx"), /\{dirty && \([\s\S]*?tl\("saveFirst"\)/);
+// Q1: the line is the module's test card's own (test-messages saveFirst = LiveTest.saveFirst), fed as DATA:
+// reception's test runs the SAVED config, so testUsesDraft={false}.
+assert.match(read("components/bricks/voice/ReceptionVoiceModule.tsx"), /<VoiceModule[\s\S]*?\bdirty=\{dirty\}[\s\S]*?\btestUsesDraft=\{false\}[\s\S]*?\/>/);
 assert.match(outbound, /<LiveTestPanelLK dirty=\{dirty\}/);
 assert.doesNotMatch(outbound, /dirty=\{false\}/);
 assert.match(workspace, /setSavedKey\(\(n\) => n \+ 1\);\s*setDirty\(false\);/, "saved → clean");

@@ -51,6 +51,10 @@ export interface TestCardMessages {
   status: { idle: string; connecting: string; live: string; ended: string; error: string };
   startAria: string;
   stopAria: string;
+  /** dirty + the test runs the SAVED settings (reception). */
+  saveFirst: string;
+  /** dirty + the test runs the CURRENT draft (vox). */
+  testsDraft: string;
   mute: string;
   muted: string;
   hintLive: string;
@@ -77,6 +81,8 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
     },
     startAria: "Démarrer le test vocal", // LiveTest.startAria
     stopAria: "Arrêter le test", // LiveTest.stopAria
+    saveFirst: "Sauvegardez pour tester vos changements.", // LiveTest.saveFirst
+    testsDraft: "Vous testez vos réglages actuels, pas encore enregistrés.", // NEW (VP wording)
     mute: "Couper le micro", // LiveTest.mute
     muted: "Micro coupé", // LiveTest.muted
     hintLive: "Parlez, ou cliquez pour arrêter", // LiveTest.hintLive
@@ -113,6 +119,8 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
     },
     startAria: "Start the voice test", // LiveTest.startAria
     stopAria: "Stop the test", // LiveTest.stopAria
+    saveFirst: "Save to test your changes.", // LiveTest.saveFirst
+    testsDraft: "You're testing your current settings, not saved yet.", // NEW
     mute: "Mute mic", // LiveTest.mute
     muted: "Mic muted", // LiveTest.muted
     hintLive: "Speak, or click to stop", // LiveTest.hintLive
@@ -149,6 +157,8 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
     },
     startAria: "התחלת בדיקה קולית", // LiveTest.startAria
     stopAria: "עצירת הבדיקה", // LiveTest.stopAria
+    saveFirst: "שמרו כדי לבדוק את השינויים שלכם.", // LiveTest.saveFirst
+    testsDraft: "אתם בודקים את ההגדרות הנוכחיות שלכם, שעדיין לא נשמרו.", // NEW
     mute: "השתקת המיקרופון", // LiveTest.mute
     muted: "המיקרופון מושתק", // LiveTest.muted
     hintLive: "דברו, או לחצו כדי לעצור", // LiveTest.hintLive

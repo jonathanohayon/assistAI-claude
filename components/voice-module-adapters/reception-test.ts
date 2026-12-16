@@ -10,7 +10,7 @@
 import type { connectTestRoom as ConnectTestRoom, TestRoom } from "../live-test/connect-test-room";
 import { LiveTestError, type LiveTestErrorCode } from "../live-test/live-test-error";
 import { VoiceTestError, type VoiceTestReason } from "../voice-module/test-messages";
-import type { VoiceTestSession } from "../voice-module/types";
+import type { VoiceModuleDraft, VoiceTestSession } from "../voice-module/types";
 import { createSessionHub, limitMsFromBody } from "./session-hub";
 
 export type ReceptionTestDeps = {
@@ -45,6 +45,22 @@ const REASON: Record<LiveTestErrorCode, VoiceTestReason> = {
 export function receptionTestFailure(e: unknown): VoiceTestError {
   if (e instanceof LiveTestError) return new VoiceTestError(REASON[e.code] ?? "failed", e.code === "rate_limited" ? e.minutes : null);
   return new VoiceTestError("failed");
+}
+
+/**
+ * The profile reception's token route WILL take (tamaraVlad: vox's mic-session shape, honouring ONLY voiceId +
+ * style.speed; warmth / emotion / language → 400). NOT SENT YET: the request body stays today's until the route
+ * lands. The pace notch IS the speed stop: reception's notch indexes VOICE_PACES, and tamara-voice's
+ * PACE_TO_SPEED_STOP maps VOICE_PACES[i] → i (asserted by scripts/tests/voice-module-test-card.test.ts).
+ */
+export type ReceptionTestProfile = { voiceId?: string; style?: { speed: 0 | 1 | 2 | 3 | 4 } };
+
+export function receptionTestProfile(draft: VoiceModuleDraft): ReceptionTestProfile {
+  const out: ReceptionTestProfile = {};
+  if (typeof draft.voiceId === "string" && draft.voiceId) out.voiceId = draft.voiceId;
+  const p = draft.pace;
+  if (p === 0 || p === 1 || p === 2 || p === 3 || p === 4) out.style = { speed: p };
+  return out;
 }
 
 /** The site passes what LiveTestPanelLK passed (asUserId for an admin's view, agentId for an outbound agent). */

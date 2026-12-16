@@ -176,9 +176,18 @@ export interface VoiceModuleProps {
   /**
    * Starts a mic test with the site's own transport (capability micTest). Resolves once the session is LIVE.
    * Rejects with a VoiceTestError (./test-messages: a reason key the module words itself) or a bare reason key;
-   * anything else reads as "failed".
+   * anything else reads as "failed". It receives the module's live `value` (VP « test what you see »): a site whose
+   * route takes a profile builds it from that draft; one whose route does not yet ignores it.
    */
-  startTest?: () => Promise<VoiceTestSession>;
+  startTest?: (draft: VoiceModuleDraft) => Promise<VoiceTestSession>;
+  /**
+   * DATA for the test card's honest line when `dirty`: true → the test runs the CURRENT (unsaved) settings
+   * (« Vous testez vos réglages actuels, pas encore enregistrés. », vox); false / absent → it runs the SAVED ones
+   * (LiveTest.saveFirst, reception).
+   */
+  testUsesDraft?: boolean;
+  /** The site has unsaved changes (the honest line shows only then). */
+  dirty?: boolean;
   /** Disables every control (a save in flight). */
   disabled?: boolean;
   /** Site-only fields rendered INSIDE the module's collapsibles (reception's patience, barge-in…; admin fields). */

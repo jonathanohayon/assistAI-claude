@@ -117,7 +117,6 @@ export function ReceptionVoiceModule({
   adminKit,
 }: ReceptionVoiceModuleProps) {
   const t = useTranslations("VoiceBrick");
-  const tl = useTranslations("LiveTest");
   const locale = moduleLocale(useLocale());
   const dev = useDeveloperMode(asUserId);
   const sampleLanguage = primaryLanguage === "he" || primaryLanguage === "en" ? primaryLanguage : "fr";
@@ -179,11 +178,6 @@ export function ReceptionVoiceModule({
 
   return (
     <div data-voice-site="reception" className="flex flex-col gap-5">
-      {dirty && (
-        <p data-reception-save-first className="rounded-2xl border border-[#fde68a] bg-[#fef3c7]/60 px-3 py-2 text-[11px] leading-snug text-[#92400e]">
-          {tl("saveFirst")}
-        </p>
-      )}
       <VoiceModule
         locale={locale}
         {...props}
@@ -203,6 +197,10 @@ export function ReceptionVoiceModule({
           }
         }}
         startTest={startTest}
+        // The honest line is the card's own (LiveTest.saveFirst wording): reception's test runs the SAVED config
+        // until its token route takes a profile (reception-test.ts receptionTestProfile, not sent yet).
+        dirty={dirty}
+        testUsesDraft={false}
       />
       <OwnVoiceAgentsNote show={showOwnVoiceAgentsNote({ isAdmin, asUserId, hasOwnVoiceAgents })} />
       {error && (
