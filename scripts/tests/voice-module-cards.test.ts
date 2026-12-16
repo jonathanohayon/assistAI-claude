@@ -58,14 +58,14 @@ assert.equal((html.match(/data-voice-id="/g) ?? []).length, 3, "three cards befo
 assert.match(html, /Voir les 6 voix/, "the toggle counts every voice");
 assert.match(html, /role="radio" aria-checked="true" aria-label="Liat, Féminine" data-voice-id="liat" tabindex="0"/, "the selected card: checked, the one tab stop");
 assert.match(html, /aria-pressed="false" aria-label="Écouter Liat" data-voice-listen="liat"/, "« Écouter » inside the card, named after the voice");
-assert.match(html, />Toutes<.*>Féminine<.*>Masculine</s, "the filter: Toutes / Féminine / Masculine");
+assert.match(html, />Toutes<[\s\S]*>Féminine<[\s\S]*>Masculine</, "the filter: Toutes / Féminine / Masculine");
 // Never a button inside a button: each radio closes before its card's listen toggle opens.
-for (const m of html.matchAll(/<div data-voice-card="[^"]+"[^>]*>(.*?)<\/div>/gs)) {
+for (const m of html.matchAll(/<div data-voice-card="[^"]+"[^>]*>([\s\S]*?)<\/div>/g)) {
   const inner = m[1];
   const opened = (inner.match(/<button/g) ?? []).length;
   const closed = (inner.match(/<\/button>/g) ?? []).length;
   assert.equal(opened, closed, "buttons balanced in a card");
-  assert.ok(!/<button[^>]*>(?:(?!<\/button>).)*<button/s.test(inner), "no nested button in a card");
+  assert.ok(!/<button[^>]*>(?:(?!<\/button>)[\s\S])*<button/.test(inner), "no nested button in a card");
 }
 const he = renderToStaticMarkup(createElement(VoiceCards, { locale: "he", voices: VOICES, value: DRAFT, onChange: () => {} }));
 assert.match(he, /להצגת כל 6 הקולות/, "the module's own Hebrew strings");
