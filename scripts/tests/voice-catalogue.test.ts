@@ -87,7 +87,7 @@ const tenantScan = scanSources(["app/[locale]", "components"], { ext: /\.(ts|tsx
 assertScanRead(tenantScan, "voice-catalogue tenant scan", {
   minFiles: 100,
   minPerRoot: 30,
-  sentinels: ["app/[locale]/dashboard/config-form.tsx", "components/bricks/voice/VoiceBrick.tsx"],
+  sentinels: ["app/[locale]/dashboard/config-form.tsx", "components/bricks/voice/ReceptionVoiceModule.tsx"],
 });
 const tenantFiles = tenantScan.files;
 const IMPORT_RE = /(?:from\s*|import\s*\(?\s*)["'][^"']*\bvoice\/catalogue["']/;

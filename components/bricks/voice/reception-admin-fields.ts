@@ -28,7 +28,7 @@ import { GROK_REASONING, OPENAI_EAGERNESS, OPENAI_NOISE, OPENAI_REASONING, OPENA
 import { generateAllSamples, type GenerateProgress, type GenerateResponse } from "./generate-samples";
 import { ENGINE_SHORT_NAME, loadReceptionEngineCosts, loadReceptionGptLive } from "./reception-engine-costs";
 import { ADMIN_ENGINE_OPTIONS, engineOptionOf, engineOptionPatch } from "./voice-admin";
-import { SAMPLE_TOTALS, sampleEngineOf } from "./VoiceAdminFields";
+import { SAMPLE_TOTALS, sampleEngineOf } from "./sample-engines";
 import { getSamples, loadSamples, subscribeSamples } from "./voice-samples-store";
 import type { ClientVoice } from "./voice-client";
 

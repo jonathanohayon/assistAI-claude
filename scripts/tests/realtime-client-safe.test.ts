@@ -91,6 +91,16 @@ assert.deepEqual(offenders, [], "client code value-imports lib/realtime.ts or li
 //    means a new client path to model ids: check it is admin-only first.
 //    The admin engine override screens no longer reach it: their costs are
 //    the server's `cost` field (issue #670), no client-side rate card.
-assert.deepEqual(providerReach.sort(), ["components/bricks/voice/VoiceAdminFields.tsx"]);
+//    Since the voice module (follow-up PR): the admin voice UI is reception's described admin fields
+//    (components/bricks/voice/reception-admin-fields.ts, not a "use client" file), reached from client code ONLY
+//    through ReceptionVoiceModule's dynamic import() (never a static value import): no client file reaches the
+//    catalogue statically any more (VoiceAdminFields.tsx, the old admin chunk, was the one entry).
+assert.deepEqual(providerReach.sort(), []);
+// Presence: the admin kit does reach it (so the scan above would see a client file importing the kit statically).
+const KIT = join(ROOT, "components/bricks/voice/reception-admin-fields.ts");
+assert.ok(reach(KIT).has(PROVIDER_CATALOGUE), "presence: the admin kit reaches lib/realtime-provider.ts");
+const mount = readFileSync(join(ROOT, "components/bricks/voice/ReceptionVoiceModule.tsx"), "utf8");
+assert.ok(!valueImports(mount).some((s) => s.endsWith("reception-admin-fields")), "the mount never value-imports the kit");
+assert.match(mount, /await import\("\.\/reception-admin-fields"\)/, "presence: the mount reaches the kit through import()");
 
 console.log(`realtime-client-safe: ok (${clientFiles.length} client files)`);

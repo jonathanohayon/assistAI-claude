@@ -1330,7 +1330,6 @@
         "chooseVoice": "Choose a voice for this language.",
         "voiceHintMic": "“Listen” plays the voice on its own; the style is heard at the microphone.",
         "listenStop": "Stop",
-        "stop": "{label}: {n} of {total}",
         "speed": "Pace",
         "speedLow": "steady",
         "speedHigh": "brisk",
@@ -1341,10 +1340,7 @@
         "emotionLow": "restrained",
         "emotionHigh": "expressive",
         "default": "default",
-        "stopDefault": "{label}: default",
         "inTest": "in test",
-        "inTestHint": "in test: visible to admins only, not offered to customers yet",
-        "languageLabel": "Call language",
         "languages": {
           "fr": "French",
           "en": "English",

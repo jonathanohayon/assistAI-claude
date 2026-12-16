@@ -1330,7 +1330,6 @@
         "chooseVoice": "Choisissez une voix pour cette langue.",
         "voiceHintMic": "« Écouter » fait entendre la voix seule ; le style s'entend au micro.",
         "listenStop": "Arrêter",
-        "stop": "{label} : {n} sur {total}",
         "speed": "Débit",
         "speedLow": "posé",
         "speedHigh": "rapide",
@@ -1341,10 +1340,7 @@
         "emotionLow": "sobre",
         "emotionHigh": "expressive",
         "default": "par défaut",
-        "stopDefault": "{label} : par défaut",
         "inTest": "en test",
-        "inTestHint": "en test : visible par les administrateurs uniquement, pas encore proposé aux clients",
-        "languageLabel": "Langue de l'appel",
         "languages": {
           "fr": "Français",
           "en": "Anglais",
