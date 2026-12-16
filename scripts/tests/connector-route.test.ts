@@ -217,17 +217,24 @@ async function wrapper() {
   // The ONE connector-name read on the call path (the language-fallback admin
   // alert's label): visible to this guard, and only ever an alert argument.
   //   - inbound.ts names it exactly twice: its import, and the pinnedConnector
-  //     argument of guardCallLanguageSafely (never in the served body);
+  //     argument of inboundServedVoice (lib/agent/inbound-served-engine.ts,
+  //     which hands it to guardCallLanguageSafely only; never in the served body);
   //   - nothing else imports the alert-name module;
   //   - in the guard module the label is read in alertLanguage only, into the
   //     alert body (never returned).
   const uses = [...inbound.matchAll(/connectorAlertLabel/g)].length;
   assert.equal(uses, 2, "connectorAlertLabel: its import + the alert argument, nothing else");
   assert.match(inbound, /^import \{ connectorAlertLabel \} from "@\/lib\/connectors\/alert-name";$/m, "use 1: the import");
-  const guardCall = /await guardCallLanguageSafely\(\{([\s\S]*?)\n  \}\);/.exec(inbound)?.[1] ?? "";
-  assert.match(guardCall, /pinnedConnector: \{ id: route\.connectorId, name: \(\) => connectorAlertLabel\(route\.connectorId\) \}/, "use 2: inside the guard call's argument");
+  const guardCall = /await inboundServedVoice\(\{([\s\S]*?)\n  \}\);/.exec(inbound)?.[1] ?? "";
+  assert.match(guardCall, /pinnedConnector: \(decidedVoice\) =>[\s\S]*\? \{ id: route\.connectorId, name: \(\) => connectorAlertLabel\(route\.connectorId\) \}\s+: undefined,/, "use 2: inside the guard call's argument");
+  // ... and the shared resolver hands it to the guard only.
+  const shared = readFileSync(new URL("../../lib/agent/inbound-served-engine.ts", import.meta.url), "utf8").replace(/\/\/.*$/gm, "");
+  assert.equal([...shared.matchAll(/pinnedConnector/g)].length, 4, "inbound-served-engine.ts: its type (twice), its call, the guard argument");
+  assert.match(shared, /const pinned = i\.pinnedConnector\?\.\(decidedVoice\);[\s\S]*await guardCallLanguageSafely\(\{[\s\S]*\.\.\.\(pinned \? \{ pinnedConnector: pinned \} : \{\}\),/, "the pin goes to the guard's argument");
+  assert.doesNotMatch(shared, /return \{[^}]*pinned/, "the pin is never returned");
   // Voice v2: the guard's engine × language table is also taken (the prompt's language block names the served engine's languages).
-  assert.match(inbound, /const \{ voice: voiceConfig, languages: engineLanguageTable \} = await guardCallLanguageSafely\(/, "only the voice and the language table are taken from the guard's result");
+  assert.match(inbound, /const \{ voice: voiceConfig, languages: engineLanguageTable \} = await inboundServedVoice\(/, "only the voice and the language table are taken from the guard's result");
+  assert.match(shared, /const \{ voice, languages \} = await guardCallLanguageSafely\(\{[\s\S]*?\n  \}\);\n  return \{ voice, languages \};/, "the shared resolver returns the guard's voice and table only");
   assert.doesNotMatch(inbound.slice(inbound.lastIndexOf("return NextResponse.json({")), /engineLanguageTable/, "the table is never served");
   const served = inbound.slice(inbound.lastIndexOf("return NextResponse.json({"));
   assert.doesNotMatch(served, /connectorAlertLabel|pinnedConnector|alert-name/, "never in the served body");
