@@ -2230,6 +2230,7 @@
     "optionGemini": "Gemini 3.8 Live (experimental)",
     "optionXai": "Grok Voice 3.0 (no Hebrew)",
     "optionCustom": "Custom: {model}",
+    "storedServed": "stored: {stored} · served: {served}",
     "advancedModel": "Advanced: other OpenAI model",
     "advancedModelHint": "For cross-model testing. A model outside the list shows as \"Custom\" above.",
     "geminiHint": "Experimental: known upstream issues (silent replies, slow first answer).",
