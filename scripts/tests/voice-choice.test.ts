@@ -27,7 +27,7 @@ const grokId = (n: string) => catalogueIdFor("xai", n)!;
 // (1) a tenant's DIRECT write → 403 naming the field
 const direct = save(row("xai"), { advanced: { voiceOverrides: { xai: "ara" } } });
 assert.ok(direct && "error" in direct && direct.error.status === 403, JSON.stringify(direct));
-assert.ok("error" in direct! && direct.error.body.fields?.includes("voice.advanced.voiceOverride"));
+assert.ok("error" in direct! && direct.error.body.fields?.includes("advanced.voiceOverrides"));
 // (2) a tenant saving another field, or re-sending the unchanged overrides → passes
 const admSet = row("xai", "ash", { voiceOverrides: { xai: "zagan" } });
 assert.ok(save(admSet, { noiseReduction: 5 }) && "updates" in save(admSet, { noiseReduction: 5 })!);
