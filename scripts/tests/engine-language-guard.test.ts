@@ -257,19 +257,33 @@ async function main() {
   console.log("ok: 3. speaks → same voice, no alert; fallback / none → one alert per account per day; every throw → today's voice + one guard-failed alert");
 
   // ── 4. Source guard: every call path goes through the wrapper ─────────
-  const PATHS = ["lib/agent/session-config/inbound.ts", "lib/agent/session-config/campaign.ts", "lib/agent/session-config/outbound-test.ts"];
+  // Inbound: the steps run in lib/agent/inbound-served-engine.ts (shared with the prompt preview);
+  // inbound.ts serves what it returns.
+  const PATHS = ["lib/agent/inbound-served-engine.ts", "lib/agent/session-config/campaign.ts", "lib/agent/session-config/outbound-test.ts"];
   for (const f of PATHS) {
     const c = code(f);
+    const served = f === PATHS[0] ? "voice" : "voiceConfig";
     assert.equal((c.match(/guardCallLanguageSafely\(/g) ?? []).length, 1, `${f}: one guard call`);
     assert.doesNotMatch(c, /guardCallLanguage\(/, `${f}: never the unwrapped guard`);
     assert.doesNotMatch(c, /languageGuard\(/, `${f}: never the pure decision directly`);
     const iDecide = c.indexOf("decideEngineSafely(");
     const iGuard = c.indexOf("guardCallLanguageSafely(");
-    const iEngine = c.indexOf("toEngineSettings(voiceConfig");
+    const iEngine = c.indexOf(`toEngineSettings(${served}`);
     assert.ok(iDecide > 0 && iDecide < iGuard && iGuard < iEngine, `${f}: override decision → language guard → toEngineSettings`);
     // Voice v2: the guard's engine × language table rides along (the prompt's language block names the served engine's languages).
-    assert.match(c, /const \{ voice: voiceConfig(?:, languages: engineLanguageTable)? \} = await guardCallLanguageSafely\(/, `${f}: the served voiceConfig IS the guard's`);
+    if (f === PATHS[0]) assert.match(c, /const \{ voice, languages \} = await guardCallLanguageSafely\(/, `${f}: the served voice IS the guard's`);
+    else assert.match(c, /const \{ voice: voiceConfig(?:, languages: engineLanguageTable)? \} = await guardCallLanguageSafely\(/, `${f}: the served voiceConfig IS the guard's`);
     assert.equal((c.match(/toEngineSettings\(/g) ?? []).length, 1, `${f}: one engine-settings build`);
+  }
+  {
+    // The inbound handler: the shared resolver's voice is the served voiceConfig, its engine settings the payload's.
+    const c = code("lib/agent/session-config/inbound.ts");
+    assert.doesNotMatch(c, /guardCallLanguage(Safely)?\(|languageGuard\(|toEngineSettings\(|decideEngineSafely\(/, "inbound.ts: no second guard / decision / engine build");
+    assert.match(c, /const \{ voice: voiceConfig, languages: engineLanguageTable \} = await inboundServedVoice\(/, "inbound.ts: the served voiceConfig IS the guard's");
+    const iVoice = c.indexOf("await inboundServedVoice(");
+    const iEngine = c.indexOf("inboundServedEngine(voiceConfig");
+    assert.ok(iVoice > 0 && iVoice < iEngine, "inbound.ts: served voice → engine settings");
+    assert.equal((c.match(/inboundServed(Voice|Engine)\(/g) ?? []).length, 2, "inbound.ts: one call each");
   }
   // Every session-config origin is served by one of those three handlers.
   const sc = code("app/api/agent/session-config/route.ts") + code("lib/agent/session-config/origin.ts");
