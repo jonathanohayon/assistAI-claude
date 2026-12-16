@@ -2670,7 +2670,14 @@ void runSuite(async () => {
             if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
             await block.locator('[data-vm-scale] [role="radio"][aria-checked="false"]').first().click();
           }
-          if (await saveBtn().isDisabled()) {
+          // The save bar re-renders AFTER the edit: wait (bounded) for it to enable instead of reading it at once
+          // (16/12: a 1280 run read it before React's update → a false « nothing to save »). Still disabled after the
+          // wait = truly nothing to save (the gemini / xai « no tenant control » path).
+          const btn = await saveBtn().elementHandle({ timeout: 2000 });
+          const enabled = btn
+            ? await page.waitForFunction((el) => !(el as HTMLButtonElement).disabled, btn, { timeout: 2000 }).then(() => true, () => false)
+            : false;
+          if (!enabled) {
             assert.ok(await saveBtn().isDisabled(), `${what}: nothing to save → the button stays disabled`);
             return false;
           }
