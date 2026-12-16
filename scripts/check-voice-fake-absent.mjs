@@ -3,7 +3,7 @@
 // (components/voice-module-adapters/test-fake-transport.ts, reached only through test-fake-gate.ts, whose
 // constant is false in the tree). Scans EVERY file of the build's static/ and server/ (on-demand chunks
 // included: a dynamic import is a file there even when no page loads it) for FAKE_WORDS: the fake's
-// unique marker and its module name.
+// unique marker and its module name (in a source map, the marker only: see scanBuild).
 //
 //   node scripts/check-voice-fake-absent.mjs <.next dir>                    a real build: 0 hits → PASS
 //   node scripts/check-voice-fake-absent.mjs <.next dir> --expect-present   the harness's fake build: the marker → PASS
@@ -48,7 +48,10 @@ export function scanBuild(buildDir, words = FAKE_WORDS) {
       files++;
       // latin1: byte-exact for the ASCII words, whatever the file's encoding (binary files included).
       const text = readFileSync(f).toString("latin1");
-      for (const w of words) if (text.includes(w)) hits.push({ file: path.relative(buildDir, f), word: w });
+      // A server source map (.map) embeds the GATE's source text, which names the fake's module in its dead
+      // branch (measured 17/12 on a real build: one .js.map under server/, nothing under static/): in a map
+      // only the MARKER counts (a map of the fake module itself carries it in its sourcesContent).
+      for (const w of f.endsWith(".map") ? words.slice(0, 1) : words) if (text.includes(w)) hits.push({ file: path.relative(buildDir, f), word: w });
     }
   }
   return { files, hits };

@@ -161,7 +161,9 @@ async function main() {
     assert.match(verdict(b).line, /nothing scanned/);
     plant("static/chunks/app.js", 'self.a=function(){return "real transport"};');
     plant("server/chunks/ssr/page.js", "module.exports={};");
-    assert.equal(verdict(b).pass, true, "a clean build passes");
+    // A server source map carrying the GATE's source (its dead branch names the fake's module): not the fake.
+    plant("server/chunks/ssr/voice.js.map", JSON.stringify({ sourcesContent: ['if (VOICE_TEST_FAKE) return async () => (await import("./test-fake-transport"))'] }));
+    assert.equal(verdict(b).pass, true, "a clean build passes (a source map naming the module through the gate's text included)");
     assert.equal(verdict(b, "present").pass, false, "--expect-present on a clean build: FAIL (not the fake app)");
     plant("server/chunks/ssr/on-demand.js", 'self.b=()=>import("./test-fake-transport");');
     assert.equal(verdict(b).pass, false, "a planted import in an on-demand server chunk: RED");
@@ -171,6 +173,10 @@ async function main() {
     assert.equal(v.pass, false, "a planted marker chunk: RED");
     assert.match(v.line, /static\/chunks\/lazy\.js/);
     assert.equal(verdict(b, "present").pass, true, "--expect-present: the marker → PASS");
+    plant("server/chunks/ssr/fake.js.map", JSON.stringify({ sourcesContent: [`export const FAKE_MARKER = "${FAKE_MARKER}";`] }));
+    rmSync(path.join(b, "static/chunks/lazy.js"));
+    assert.equal(verdict(b).pass, false, "a source map of the fake module itself (its marker): RED");
+    rmSync(path.join(b, "server/chunks/ssr/fake.js.map"));
     assert.equal(scanBuild(b).files, 3);
     console.log("ok: build scan: canary seen, blinded → FAIL, clean → PASS, planted marker / import (on-demand) → RED, empty → FAIL, --expect-present needs the marker");
   } finally {
