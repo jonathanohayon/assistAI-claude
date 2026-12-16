@@ -108,10 +108,10 @@ async function main() {
     assert.match(noAdminValue, /data-vm-dev="speed"/, "presence control: the speed still renders");
   });
 
-  // Since the follow-up PR the module is the SINGLE source of these strings: the VoiceBrick / AdminVoiceProfile keys
-  // they were copied from are gone (scripts/tests/voice-module-strings-single-source.test.ts). Pinned here: every
-  // string present in every locale, and the catalogues no longer carry the copies.
-  await test("the module's strings: fr / en / he, the module the single source (VoiceBrick, AdminVoiceProfile copies gone)", async () => {
+  // Since the follow-up PR the module is the SINGLE source of its developer strings: the VoiceBrick keys they were
+  // copied from are gone (scripts/tests/voice-module-strings-single-source.test.ts). The AdminVoiceProfile keys stay
+  // (read elsewhere), so the admin words stay pinned equal to them.
+  await test("the module's strings: fr / en / he; VoiceBrick copies gone (single source), AdminVoiceProfile copies equal (kept)", async () => {
     for (const l of ["fr", "en", "he"] as const) {
       const msgs = (await import(`../../messages/${l}.json`, { with: { type: "json" } })).default as Record<string, Record<string, unknown>>;
       const vb = msgs.VoiceBrick as Record<string, unknown>;
@@ -121,11 +121,15 @@ async function main() {
       assert.ok(d.hint && d.speedFollowsPace, `${l}: hint + speedFollowsPace`);
       assert.ok(filled(d.label, [...DEV_LIMIT_KEYS, "speed"]) && filled(d.hintOf, [...DEV_LIMIT_KEYS, "speed"]) && filled(d.unit, ["ms", "s", "min"]), `${l}: labels, hints, units`);
       for (const k of ["developerHint", "advanced", "advancedHint", "unit", "speedFollowsPace"]) assert.ok(!(k in vb), `${l}: VoiceBrick.${k} gone`);
+      // AdminVoiceProfile stays (the voice-profile copy contract reads it): the admin words stay EQUAL to it.
       const a = ADMIN_MESSAGES[l];
-      assert.ok(a.title && a.languageHint && a.fillers && a.on && a.off && a.speakingStyle, `${l}: the admin words`);
-      assert.deepEqual(Object.keys(a.languageHintOptions).sort(), [...LANGUAGE_HINT_IDS].sort(), `${l}: one option per hint`);
-      assert.ok(!("title" in p) && !("on" in p) && !("off" in p) && !("languageHint" in (p.options ?? {})), `${l}: AdminVoiceProfile copies gone`);
-      assert.ok(!("label" in (p.fields?.languageHint ?? {})) && !("label" in (p.fields?.fillers ?? {})) && !("label" in (p.fields?.speakingStyle ?? {})), `${l}: AdminVoiceProfile field labels gone`);
+      assert.equal(a.title, p.title);
+      assert.equal(a.languageHint, p.fields.languageHint.label);
+      assert.deepEqual(a.languageHintOptions, p.options.languageHint);
+      assert.equal(a.fillers, p.fields.fillers.label);
+      assert.equal(a.on, p.on);
+      assert.equal(a.off, p.off);
+      assert.equal(a.speakingStyle, p.fields.speakingStyle.label);
     }
     const he = await render({ ...BASE_CAPS, ...Object.fromEntries(DEV_KEYS.map((o) => [o, true])) }, receptionDraft(ADMIN_VOICE), "he");
     assert.match(he, /פרופיל קולי/);

@@ -69,6 +69,7 @@ export const FORMER_SOURCES: readonly string[] = [
   "VoiceBrick.pace.normal",
   "VoiceBrick.pace.fast",
   "VoiceBrick.pace.very_fast",
+  "VoiceBrick.pace.custom",
   "VoiceBrick.paceReset",
   "Bricks.moreSettings",
   "Bricks.developerSettings",
@@ -127,6 +128,15 @@ export const STILL_USED: Readonly<Record<string, string>> = {
   "Bricks.developerSettings": "components/bricks/MoreSettings.tsx (the persona / knowledge / tools bricks)",
   "LiveTest.*": "components/LiveTestPanelLK.tsx (the page's live-test column) and components/preview/LiveTestPreview.tsx",
   "ToolsBrick.loading": "the tools brick (components/bricks/tools)",
+  // The admin voice-profile copy: one label / option per lib/voice-profile field, in fr / en / he
+  // (scripts/tests/voice-profile-copy.test.ts pins that contract for every field; the admin kit reads the namespace).
+  "AdminVoiceProfile.title": "the voice-profile copy contract (voice-profile-copy.test.ts « sections and shared strings »)",
+  "AdminVoiceProfile.on": "the voice-profile copy contract (shared strings)",
+  "AdminVoiceProfile.off": "the voice-profile copy contract (shared strings)",
+  "AdminVoiceProfile.fields.languageHint.label": "the voice-profile copy contract (every lib/voice-profile field has its label)",
+  "AdminVoiceProfile.fields.fillers.label": "the voice-profile copy contract (every lib/voice-profile field has its label)",
+  "AdminVoiceProfile.fields.speakingStyle.label": "the voice-profile copy contract (every lib/voice-profile field has its label)",
+  "AdminVoiceProfile.options.languageHint.*": "the voice-profile copy contract (every option has its label)",
   // The home's Features mock (components/marketing/feature-mock-settings.ts, FeatureBentoSection: getTranslations("VoiceBrick")).
   "VoiceBrick.paceLabel": "the home's Features mock (feature-mock-settings.ts)",
   "VoiceBrick.pace.*": "the home's Features mock (feature-mock-settings.ts: pace.very_slow / normal / very_fast + pace.${default})",
@@ -199,7 +209,7 @@ const loaded: Record<string, unknown> = Object.fromEntries([...CATALOGUES.site, 
 assert.equal(new Set(FORMER_SOURCES).size, FORMER_SOURCES.length, "no key listed twice");
 assert.ok(FORMER_SOURCES.length >= 100, `the former sources are read (${FORMER_SOURCES.length})`);
 const removed = FORMER_SOURCES.filter((k) => !stillUsed(k));
-assert.ok(removed.length >= 50, `sensor: the removed set is not empty (${removed.length})`);
+assert.ok(removed.length >= 40, `sensor: the removed set is not empty (${removed.length})`);
 
 // 1 + 2. The real catalogues.
 const real = problems(loaded);

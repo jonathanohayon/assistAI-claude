@@ -115,7 +115,8 @@ const choice: ServedVoiceChoice = {
   const src = read("components/voice-module/dev-fields/DescribedFields.tsx");
   const action = src.slice(src.indexOf("function ActionField"));
   assert.ok(action.length > 100, "sensor: ActionField found");
-  assert.match(action, /className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3"/);
+  // Column → row at the module's own container width (@sm: the module splits on its container, not the viewport).
+  assert.match(action, /className="flex flex-col items-start gap-2 @sm:flex-row @sm:items-center @sm:justify-between @sm:gap-3"/);
   assert.doesNotMatch(action, /flex-wrap/);
   assert.match(action, /min-h-11 shrink-0 cursor-pointer/, "the button never shrinks");
 }

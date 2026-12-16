@@ -2250,7 +2250,10 @@
     "languageRowsInvalid": "Languages: the stored table is invalid, defaults in force"
   },
   "AdminVoiceProfile": {
+    "title": "Voice profile",
     "resetAll": "Reset all to defaults",
+    "on": "On",
+    "off": "Off",
     "none": "none",
     "add": "Add",
     "remove": "Remove {item}",
@@ -2300,6 +2303,7 @@
         "placeholder": "e.g. keratin"
       },
       "languageHint": {
+        "label": "Language hint",
         "what": "Language Tamara expects at the start of the call. \"Automatic\" = the business language. The caller can still switch unless the language is locked.",
         "tip": "Keep \"Automatic\" unless your callers almost all open in a different language from the business."
       },
@@ -2329,10 +2333,12 @@
         "tip": "Spell it as it sounds: \"SPA\" → \"spa\", \"Dr Levy\" → \"doctor Levy\"."
       },
       "fillers": {
+        "label": "Filler words",
         "what": "Allows short fillers like \"let me check\" while Tamara looks something up.",
         "tip": "Keep it on to avoid silences during a calendar lookup; off, she stays silent until she has the answer."
       },
       "speakingStyle": {
+        "label": "Speaking style",
         "what": "Free-form guidance on tone: warm, sober, upbeat…",
         "tip": "One or two sentences is enough, e.g. \"Warm and smiling, short sentences\".",
         "placeholder": "e.g. Warm and smiling, short sentences."
@@ -2380,6 +2386,12 @@
       }
     },
     "options": {
+      "languageHint": {
+        "auto": "Automatic",
+        "fr": "French",
+        "he": "Hebrew",
+        "en": "English"
+      },
       "openaiTurnMode": {
         "server_vad": "Silence (default)",
         "semantic_vad": "Semantic"

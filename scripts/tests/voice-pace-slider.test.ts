@@ -44,10 +44,13 @@ const voice = (pace: string, speed: number | null): ClientVoice =>
   const r = mergeClientVoice(voice("normal", 1.13), { pace: "normal" });
   assert.ok(r.ok && r.value.advanced.speed === null && r.value.pace === "normal");
   // The module's « Réinitialiser » (reception's only pace surface): shown off Normal; the reception adapter sends
-  // { pace: "normal" } (voice-module-adapters-reception.test.ts). VoiceBrick's « touch without moving clears a custom
-  // speed » (onPointerUp / onKeyUp) was not carried by the module (PR 1, reception): see the follow-up PR report.
+  // { pace: "normal" } (voice-module-adapters-reception.test.ts). An exact speed reads « Custom » and the first touch
+  // clears it (paceTouch; rendered in voice-module-reception-states.test.ts « pace-custom-touched »).
   const slider = read("components/voice-module/PaceSlider.tsx");
-  assert.match(slider, /\{paceResettable\(value\) && \(/);
+  assert.match(slider, /\{paceResettable\(value, custom\) && \(/);
+  assert.match(slider, /onPointerUp=\{touch\}/);
+  assert.match(slider, /onKeyUp=\{touch\}/);
+  assert.match(slider, /const notch = paceTouch\(custom, moved, Number\(el\.value\)\);/);
 }
 
 // 4. Words, never a number; no chips; level 1; native range (RTL mirrors it)
@@ -60,7 +63,7 @@ const voice = (pace: string, speed: number | null): ClientVoice =>
   assert.doesNotMatch(style, /paceLabel[^\n]*options=/, "no pace chips");
   for (const l of ["fr", "en", "he"] as const) {
     const m = STYLE_MESSAGES[l];
-    for (const p of VOICE_PACES) assert.ok(m.pace[p] && !/\d/.test(m.pace[p]), `${l} pace.${p} in words`);
+    for (const p of [...VOICE_PACES, "custom"] as const) assert.ok(m.pace[p] && !/\d/.test(m.pace[p]), `${l} pace.${p} in words`);
     assert.ok(m.paceReset && DEV_MESSAGES[l].label.speed && DEV_MESSAGES[l].hintOf.speed && DEV_MESSAGES[l].speedFollowsPace, l);
   }
 }

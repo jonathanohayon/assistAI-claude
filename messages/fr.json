@@ -2250,7 +2250,10 @@
     "languageRowsInvalid": "Langues : la table enregistrée est invalide, valeurs par défaut en vigueur"
   },
   "AdminVoiceProfile": {
+    "title": "Profil vocal",
     "resetAll": "Tout remettre par défaut",
+    "on": "Activé",
+    "off": "Désactivé",
     "none": "aucun",
     "add": "Ajouter",
     "remove": "Retirer {item}",
@@ -2300,6 +2303,7 @@
         "placeholder": "ex. kératine"
       },
       "languageHint": {
+        "label": "Indice de langue",
         "what": "Langue attendue au début de l'appel. « Automatique » = la langue de l'entreprise. L'appelant peut changer de langue, sauf si la langue est verrouillée.",
         "tip": "Gardez « Automatique » sauf si vos appelants commencent presque tous dans une autre langue que celle de l'entreprise."
       },
@@ -2329,10 +2333,12 @@
         "tip": "Écrivez la prononciation comme elle se lit : « SPA » → « spa », « Dr Lévy » → « docteur Lévy »."
       },
       "fillers": {
+        "label": "Mots de remplissage",
         "what": "Autorise de courtes phrases comme « je regarde » pendant que Tamara cherche une information.",
         "tip": "Laissez activé pour éviter les silences pendant une recherche d'agenda ; désactivé, elle reste silencieuse jusqu'à avoir la réponse."
       },
       "speakingStyle": {
+        "label": "Style de parole",
         "what": "Consigne libre sur le ton : chaleureux, sobre, enjoué…",
         "tip": "Une ou deux phrases suffisent, ex. « Chaleureuse et souriante, phrases courtes ».",
         "placeholder": "ex. Chaleureuse et souriante, phrases courtes."
@@ -2380,6 +2386,12 @@
       }
     },
     "options": {
+      "languageHint": {
+        "auto": "Automatique",
+        "fr": "Français",
+        "he": "Hébreu",
+        "en": "Anglais"
+      },
       "openaiTurnMode": {
         "server_vad": "Silence (par défaut)",
         "semantic_vad": "Sémantique"
