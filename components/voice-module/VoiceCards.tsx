@@ -16,6 +16,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { vmText } from "./messages";
+import { radioKeyTarget } from "./style-edits";
 import { applyPreviewRate, createSamplePlayer, type RateAudio, type SampleAudio, type SamplePlayer } from "./sample-player";
 import type { VoiceGender, VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale, VoiceOption } from "./types";
 
@@ -85,32 +86,6 @@ export function pickCard(
   if (disabled || voiceId === value.voiceId) return;
   const [next, edit] = pickVoice(value, voiceId);
   onChange(next, edit);
-}
-
-/**
- * Radio group keyboard pattern (WAI-ARIA, reception's radioKeyTarget): arrows move AND select, mirrored in
- * right-to-left, Home / End jump to the ends. Returns the id to select, or null when the key isn't handled.
- */
-export function radioKeyTarget(key: string, ids: readonly string[], current: string, rtl: boolean): string | null {
-  if (ids.length === 0) return null;
-  const i = Math.max(0, ids.indexOf(current));
-  const next = (d: number) => ids[(i + d + ids.length) % ids.length];
-  switch (key) {
-    case "ArrowDown":
-      return next(1);
-    case "ArrowUp":
-      return next(-1);
-    case "ArrowRight":
-      return next(rtl ? -1 : 1);
-    case "ArrowLeft":
-      return next(rtl ? 1 : -1);
-    case "Home":
-      return ids[0];
-    case "End":
-      return ids[ids.length - 1];
-    default:
-      return null;
-  }
 }
 
 /** The audio the listen toggle drives (an HTMLAudioElement in the browser, a fake in the units). */
@@ -216,7 +191,7 @@ export function VoiceCardsView(p: VoiceCardsViewProps) {
               key={v.id}
               data-voice-card={v.id}
               className={`relative flex min-h-12 items-center rounded-xl border border-s-4 text-[var(--vm-text)] transition-shadow duration-150 ${tone.card} ${
-                active ? "ring-2 ring-[var(--vm-ring)] ring-offset-2 ring-offset-[var(--vm-ring-offset)]" : "hover:shadow-sm"
+                active ? "ring-2 ring-[var(--vm-selected)] ring-offset-2 ring-offset-[var(--vm-selected-offset)]" : "hover:shadow-sm"
               }`}
             >
               <button
@@ -238,7 +213,7 @@ export function VoiceCardsView(p: VoiceCardsViewProps) {
                 </span>
                 {/* Selected: one treatment on both tints (dark ring + check). */}
                 {active && (
-                  <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0 text-[var(--vm-ring)]">
+                  <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0 text-[var(--vm-selected)]">
                     <path d="M20 6 9 17l-5-5" />
                   </svg>
                 )}
@@ -251,7 +226,7 @@ export function VoiceCardsView(p: VoiceCardsViewProps) {
                   data-voice-listen={v.id}
                   disabled={p.disabled}
                   onClick={() => p.onListen(v)}
-                  className={`me-1.5 inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--vm-border)] bg-[var(--vm-card-bg)] text-[var(--vm-accent)] hover:border-[var(--vm-accent)]/40 disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS}`}
+                  className={`me-1.5 inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--vm-border)] bg-[var(--vm-surface)] text-[var(--vm-accent)] hover:border-[var(--vm-accent)]/40 disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS}`}
                 >
                   <svg aria-hidden viewBox="0 0 24 24" fill="currentColor" className="h-3.5 w-3.5">
                     {listening ? <path d="M7 5h4v14H7zM13 5h4v14h-4z" /> : <path d="M8 5v14l11-7z" />}

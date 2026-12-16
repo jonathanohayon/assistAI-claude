@@ -1,5 +1,5 @@
 /* The voice module's theme: every colour it paints is one of these custom properties, read by the components
- * through Tailwind arbitrary values (bg-[var(--vm-card-bg)]). The DEFAULTS are reception's current hex values
+ * through Tailwind arbitrary values (bg-[var(--vm-surface)]). The DEFAULTS are reception's current hex values
  * (components/bricks/voice/VoiceBrick.tsx GENDER_TONE / PickerGrid / TestActions, components/bricks/controls.tsx
  * Segmented / LABEL / HINT). A site re-themes the module by overriding them on its own wrapper, e.g.
  * `.vx-acct [data-voice-module] { --vm-accent: … }` (a more specific selector wins over these defaults).
@@ -9,16 +9,26 @@
   --vm-text: #18181b; /* LABEL, card title */
   --vm-muted: #475569; /* HINT, inactive filter option */
 
-  /* Accent: « Voir les N voix », the « Écouter » icon, hover borders */
+  /* Accent: « Voir les N voix », the « Écouter » icon, the selected preset chip's fill, the pace fill */
   --vm-accent: #be185d;
+  /* The TEXT on an accent fill (reception's SELECTED chip: white) */
+  --vm-accent-ink: #ffffff;
 
-  /* Neutral surfaces: selects, the « Écouter » button */
-  --vm-card-bg: #ffffff;
+  /* Neutral surfaces: selects, the « Écouter » button, disclosures */
+  --vm-surface: #ffffff;
   --vm-border: #e2e8f0;
 
+  /* The keyboard focus ring (the app's --focus-ring-color default, app/globals.css), fed to focus-ring below */
+  --vm-ring: #0e7490;
+  --focus-ring-color: var(--vm-ring);
+
   /* The selected card: a dark ring + a check, the same on both tints */
-  --vm-ring: #18181b;
-  --vm-ring-offset: #ffffff;
+  --vm-selected: #18181b;
+  --vm-selected-offset: #ffffff;
+
+  /* The admin badge (the style section's AdminBadge) */
+  --vm-admin: #6d28d9;
+  --vm-admin-bg: #ede9fe;
 
   /* The gender filter (Segmented) */
   --vm-segment-bg: #f1f5f9;

@@ -19,7 +19,7 @@ import { VoiceCards } from "./VoiceCards";
 
 const FOCUS = "focus-visible:focus-ring";
 const LABEL = "text-sm font-semibold text-[var(--vm-text)]";
-const SELECT = `min-h-11 w-full min-w-0 cursor-pointer rounded-xl border border-[var(--vm-border)] bg-[var(--vm-card-bg)] px-3 text-sm text-[var(--vm-text)] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:max-w-72 ${FOCUS}`;
+const SELECT = `min-h-11 w-full min-w-0 cursor-pointer rounded-xl border border-[var(--vm-border)] bg-[var(--vm-surface)] px-3 text-sm text-[var(--vm-text)] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:max-w-72 ${FOCUS}`;
 
 /**
  * The engine options this viewer may see: admin-only ones only for an admin, except the one already selected
@@ -135,6 +135,7 @@ export function VoiceModule(props: VoiceModuleProps) {
         value={value}
         onChange={onChange}
         disabled={disabled}
+        presetsAdminOnly={capabilities.admin && capabilities.presetsAdminOnly === true}
         moreSettingsSlot={slots?.moreSettings}
         developerSlot={slots?.developer}
       />

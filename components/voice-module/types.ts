@@ -58,6 +58,8 @@ export interface VoiceModuleCapabilities {
   languageRow: boolean;
   /** The preset chips (reception step 1: admin only, as today; vox: step 2). */
   presets: boolean;
+  /** The chips are shown ONLY because the viewer is an admin (reception step 1): they carry the admin badge. */
+  presetsAdminOnly?: boolean;
   /** « Rythme de parole ». */
   pace: boolean;
   /** The fine scales the engine allows for this viewer; [] → none. */
