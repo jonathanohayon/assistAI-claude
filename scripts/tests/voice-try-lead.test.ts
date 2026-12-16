@@ -23,6 +23,7 @@ import { DEFAULT_PROMPT_BLOCK_ORDER } from "../../lib/agent-prompt-defaults";
 import { inboundSessionInstructions } from "../../lib/agent/session-instructions";
 import { effectiveGreeting } from "../../lib/ai-disclosure";
 import { parseCompanySheet } from "../../lib/knowledge/contract";
+import { PLANS } from "../../lib/plans";
 import { mintVoiceTryToken } from "../../lib/live-test/mint";
 import { voiceTestVoiceSafely, type VoiceTestCallDeps } from "../../lib/live-test/voice-test-call";
 import { decideRateLimit, refundRateLimitEntry, type RateLimitLedger } from "../../lib/rate-limit-db-core";
@@ -228,12 +229,15 @@ async function main() {
     assert.ok(control.length > 0 && /intelligence artificielle/.test(control), "presence: disclosure ON = a French sentence");
   });
 
-  await test("the per-plan greeting template (an admin's « Bonjour, cabinet X » for essential) is NEVER served to the try account (any id case): its served greeting and fallback stay empty, so its first line is its instructions' opening line; presence control: another account on the same plan IS served it", () => {
-    const byPlan = { essential: "Bonjour, cabinet X", premium: "Bonjour, cabinet Y" };
-    assert.equal(servedGreetingFallbackTemplate(TRY_ACCOUNT_ID, byPlan, "essential"), "");
-    assert.equal(servedGreetingFallbackTemplate(TRY_ACCOUNT_ID.toUpperCase(), byPlan, "premium"), "");
-    assert.equal(servedGreetingFallbackTemplate("00000000-0000-4000-8000-000000000001", byPlan, "essential"), "Bonjour, cabinet X", "presence: a customer gets the template");
-    assert.equal(servedGreetingFallbackTemplate("00000000-0000-4000-8000-000000000001", {}, "essential"), "");
+  await test("the per-plan greeting template (an admin's « Bonjour, cabinet X » on every plan) is NEVER served to the try account (any id case): its served greeting and fallback stay empty, so its first line is its instructions' opening line; presence control: another account on the same plan IS served it", () => {
+    // Keyed by the REAL plan keys (lib/plans.ts PLANS; an unknown stored plan resolves to PLANS[0]).
+    const byPlan = Object.fromEntries(PLANS.map((p) => [p.key, "Bonjour, cabinet X"]));
+    for (const p of PLANS) {
+      assert.equal(servedGreetingFallbackTemplate(TRY_ACCOUNT_ID, byPlan, p.key), "", p.key);
+      assert.equal(servedGreetingFallbackTemplate(TRY_ACCOUNT_ID.toUpperCase(), byPlan, p.key), "", `${p.key} (upper-case id)`);
+      assert.equal(servedGreetingFallbackTemplate("00000000-0000-4000-8000-000000000001", byPlan, p.key), "Bonjour, cabinet X", `presence: a customer on ${p.key} gets the template`);
+    }
+    assert.equal(servedGreetingFallbackTemplate("00000000-0000-4000-8000-000000000001", {}, PLANS[0].key), "");
     // What the worker then does (agent.ts: empty greeting + empty template → generateReply() with no
     // override): the try's first line is the opening line its served instructions impose.
     assert.ok(served(seededConfigRow(), "fr").includes(RULES.fr.firstNothingBefore));

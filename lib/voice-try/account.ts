@@ -219,7 +219,16 @@ export async function ensureTryAccount(): Promise<EnsureTryAccountResult> {
         id: TRY_AGENT_CONFIG_ID,
         userId: TRY_ACCOUNT_ID,
         agentName: DEFAULT_AGENT_NAME,
-        ...seed.agentConfig,
+        // A readable literal payload (scripts/tests/agent-config-contract-writes.test.ts):
+        // voice_config / persona_config are NOT written, so the stored contracts stay
+        // NULL and are derived from these columns, as for every new row.
+        instructions: seed.agentConfig.instructions,
+        greetingInstructions: seed.agentConfig.greetingInstructions,
+        primaryLanguage: seed.agentConfig.primaryLanguage,
+        voice: seed.agentConfig.voice,
+        aiDisclosureEnabled: seed.agentConfig.aiDisclosureEnabled,
+        inheritAdminGlobals: seed.agentConfig.inheritAdminGlobals,
+        business: seed.agentConfig.business,
       })
       .onConflictDoNothing({ target: agentConfigs.id });
     await tx

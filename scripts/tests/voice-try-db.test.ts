@@ -260,8 +260,12 @@ async function main() {
       // The per-plan greeting template SET by an admin (« Bonjour, cabinet X » for every plan):
       // the try is never served it; presence control: a customer on the same setup IS.
       // PROVOKED DB STATE (declared): app_settings greeting_fallback_template_by_plan set, then deleted.
+      // Keyed by EVERY real plan key (lib/plans.ts PLANS: getGreetingFallbackTemplateByPlan keeps those
+      // only), so whatever plan an account resolves to (an unknown stored plan, e.g. the seeded
+      // « essential », falls back to PLANS[0]) is served the template.
       const TEMPLATE = "Bonjour, cabinet X";
-      await db.execute(sql`INSERT INTO app_settings (key, value) VALUES ('greeting_fallback_template_by_plan', ${JSON.stringify({ essential: TEMPLATE, premium: TEMPLATE, pro: TEMPLATE })})
+      const { PLANS } = await import("../../lib/plans");
+      await db.execute(sql`INSERT INTO app_settings (key, value) VALUES ('greeting_fallback_template_by_plan', ${JSON.stringify(Object.fromEntries(PLANS.map((p) => [p.key, TEMPLATE])))})
         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`);
       try {
         const t = await mintVoiceTryToken({ url: "wss://mock.invalid", apiKey: "mock_key", apiSecret: "mock_secret_0123456789abcdef0123456789" }, { locale: "fr" });
