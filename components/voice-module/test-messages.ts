@@ -20,7 +20,7 @@ export const VOICE_TEST_REASONS = [
   "no_microphone",
   "connector_off",
   "connection_lost",
-  // #765: a reception draft test refused by the route.
+  // PR 765: a reception draft test refused by the route.
   "not_testable",
   "invalid_voice_config",
   "admin_only",
@@ -140,9 +140,9 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
       unauthorized: "Votre session a expiré. Reconnectez-vous.", // LiveTest.errors.unauthorized
       connect_failed: "La connexion n'a pas abouti. Vérifiez votre réseau et votre micro, puis réessayez.", // LiveTest.errors.connectFailed
       failed: "Le test n'a pas pu démarrer. Réessayez.", // LiveTest.errors.failed
-      not_testable: "Rien à tester pour l'instant : enregistrez d'abord les réglages de votre agent.", // NEW (#765 409)
-      invalid_voice_config: "Ces réglages ne peuvent pas être testés ici.", // NEW (#765 400, neutral)
-      admin_only: "Un de ces réglages ne peut être changé que par notre équipe : il ne peut pas être testé ici.", // NEW (#765 403)
+      not_testable: "Rien à tester pour l'instant : enregistrez d'abord les réglages de votre agent.", // NEW (PR 765 409)
+      invalid_voice_config: "Ces réglages ne peuvent pas être testés ici.", // NEW (PR 765 400, neutral)
+      admin_only: "Un de ces réglages ne peut être changé que par notre équipe : il ne peut pas être testé ici.", // NEW (PR 765 403)
       mic_refused: "Le micro est bloqué pour ce site.", // Vox.account.voiceStyle.mic.error.refused, 1st sentence (the how-to: ./mic-help)
       no_microphone: "Aucun micro n'a été trouvé. Branchez-en un, puis réessayez.", // Vox.account.voiceStyle.mic.error.noMicrophone
       connector_off: "Cet agent est désactivé : réactivez-le dans ses réglages pour le tester au micro.", // Vox.account.voiceStyle.mic.error.connectorOff
