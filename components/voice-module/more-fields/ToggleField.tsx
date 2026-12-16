@@ -1,60 +1,41 @@
 "use client";
 
 // An on / off field with its label and the hint for the CURRENT state (barge-in, language lock), as VoiceBrick's
-// ToggleRow (components/bricks/controls.tsx). The module is standalone, so it cannot render THE app switch
-// (components/bricks/Switch.tsx), and a second role="switch" is refused by scripts/tests/switch-one-component.test.ts:
-// the control is a NATIVE checkbox (keyboard + checked state for free), drawn as a track and a knob by its sibling
-// spans (peer-checked), the knob mirrored in right-to-left. The label's text is part of the target.
+// ToggleRow (components/bricks/controls.tsx): the label and the hint as text, the module's own switch (../Switch.tsx,
+// role="switch") named by the label and described by the hint.
 import { useId } from "react";
 
-import { FOCUS, HINT, LABEL } from "./classes";
+import { Switch } from "../Switch";
+import { HINT, LABEL } from "./classes";
 
-export function ToggleField({
-  field,
-  label,
-  hint,
-  checked,
-  disabled,
-  onChange,
-}: {
+export interface ToggleFieldProps {
   field: string;
   label: string;
   hint: string;
   checked: boolean;
   disabled?: boolean;
   onChange: (v: boolean) => void;
-}) {
-  const id = useId();
-  const hintId = useId();
+}
+
+/** Hook-free view (the ids come from ToggleField), so a unit can walk it and press its switch. */
+export function ToggleFieldView({ field, label, hint, checked, disabled, onChange, labelId, hintId }: ToggleFieldProps & { labelId: string; hintId: string }) {
   return (
     <div data-vm-field={field} className="flex items-start justify-between gap-4">
       <div className="min-w-0">
-        <label htmlFor={id} className={`${LABEL} cursor-pointer`}>
+        <p id={labelId} className={LABEL}>
           {label}
-        </label>
+        </p>
         <p id={hintId} className={HINT}>
           {hint}
         </p>
       </div>
-      <span className="relative mt-0.5 inline-flex h-6 w-11 shrink-0">
-        <input
-          id={id}
-          type="checkbox"
-          checked={checked}
-          disabled={disabled}
-          aria-describedby={hintId}
-          onChange={(e) => onChange(e.currentTarget.checked)}
-          className={`peer absolute inset-0 z-10 m-0 h-6 w-11 cursor-pointer appearance-none rounded-full bg-transparent disabled:cursor-not-allowed ${FOCUS}`}
-        />
-        <span
-          aria-hidden
-          className="block h-6 w-11 rounded-full bg-[var(--vm-muted)] transition-colors duration-200 peer-checked:bg-[var(--vm-accent)] peer-disabled:opacity-50 motion-reduce:transition-none"
-        />
-        <span
-          aria-hidden
-          className="pointer-events-none absolute start-0.5 top-0.5 block h-5 w-5 rounded-full bg-[var(--vm-surface)] transition-transform duration-200 peer-checked:translate-x-5 motion-reduce:transition-none rtl:peer-checked:-translate-x-5"
-        />
-      </span>
+      <Switch checked={checked} disabled={disabled} onCheckedChange={(next) => onChange(next)} aria-labelledby={labelId} aria-describedby={hintId} />
     </div>
   );
+}
+
+export function ToggleField(props: ToggleFieldProps) {
+  const labelId = useId();
+  const hintId = useId();
+  return <ToggleFieldView {...props} labelId={labelId} hintId={hintId} />;
 }
