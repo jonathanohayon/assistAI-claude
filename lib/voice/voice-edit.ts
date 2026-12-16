@@ -50,6 +50,7 @@ import { editModels } from "@/lib/voice/engine-choice";
 import { resolveVoiceChoice } from "@/lib/voice/choice";
 import { parseVoice, type Voice } from "@/lib/voice/contract";
 import type { ConnectorVoiceView } from "@/lib/voice/connector-voice-view";
+import { refusalPaths } from "@/lib/voice/refusal-fields";
 import { planVoiceWrite } from "@/lib/voice/store";
 
 const voiceModule = () => import("tamara-voice");
@@ -144,7 +145,7 @@ export async function resolveProfileVoice(
   };
 }
 
-export type ConnectorVoiceEditResult = { ok: true; value: ConnectorVoiceEdit } | { ok: false };
+export type ConnectorVoiceEditResult = { ok: true; value: ConnectorVoiceEdit } | { ok: false; fields: string[] };
 
 /**
  * `profile` over `saved` → the voice to store, or a refusal. `resolvedEngine`
@@ -160,14 +161,15 @@ export async function applyConnectorVoiceEdit(
   viewer: StyleViewer,
   opened: OpenedStyles,
 ): Promise<ConnectorVoiceEditResult> {
-  if (!profile || typeof profile !== "object" || Array.isArray(profile)) return { ok: false };
-  if (viewer !== "tenant" && viewer !== "admin") return { ok: false };
+  if (!profile || typeof profile !== "object" || Array.isArray(profile)) return { ok: false, fields: [] };
+  if (viewer !== "tenant" && viewer !== "admin") return { ok: false, fields: [] };
   try {
     const { applyTenantVoiceEdit, parseVoiceV2, toVoiceV1, TENANT_VOICE_KEYS } = await voiceModule();
     const { styleControls } = await uiCoreModule();
     const original = profile as Record<string, unknown>;
     const resolved = await resolveProfileVoice(saved, original, resolvedEngine, viewer);
-    if (!resolved) return { ok: false };
+    // resolveProfileVoice refuses only a voice choice (or an unreadable saved voice).
+    if (!resolved) return { ok: false, fields: typeof original.voiceId === "string" ? ["voice.voiceId"] : [] };
     saved = resolved.saved;
     profile = resolved.profile;
     // The controls the screen shows: those of the engine the call is SERVED on
@@ -177,15 +179,15 @@ export async function applyConnectorVoiceEdit(
     // An admin may also pin the admin picker's models (M3 (iii), the admin twin route).
     const models = editModels(viewer);
     const draft = applyTenantVoiceEdit(saved, profile, { models });
-    if (!draft.ok) return { ok: false };
+    if (!draft.ok) return { ok: false, fields: refusalPaths(draft.error) };
     const before = parseVoiceV2(saved);
-    if (!before.ok) return { ok: false };
+    if (!before.ok) return { ok: false, fields: [] };
     const engine = editServedEngine(before.value.engine, draft.value.engine, resolvedEngine);
     const visibleControls = styleControls(engine, viewer, opened).map((c) => c.key);
     const r = applyTenantVoiceEdit(saved, profile, { visibleControls, models });
-    if (!r.ok) return { ok: false };
+    if (!r.ok) return { ok: false, fields: refusalPaths(r.error) };
     const v1 = parseVoice(toVoiceV1(r.value));
-    if (!v1.ok) return { ok: false };
+    if (!v1.ok) return { ok: false, fields: [] };
     const tenantKeys: Record<string, unknown> = {};
     // The tenant keys AS SENT (our catalogue id, not the resolved name).
     const p = original;
@@ -194,6 +196,6 @@ export async function applyConnectorVoiceEdit(
     }
     return { ok: true, value: { v2: r.value, v1: v1.value, tenantKeys } };
   } catch {
-    return { ok: false };
+    return { ok: false, fields: [] };
   }
 }

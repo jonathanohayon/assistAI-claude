@@ -51,7 +51,7 @@ assert.deepEqual(voiceAfterEngineSwitch(custom, "xai", "gemini"), custom);
 
 // ── 3 cases on the admin-only engine (voiceConfig path) ────────────────
 const tenantSwitch = inboundVoiceConfigUpdates({ voiceConfig: { engine: "xai" } }, row(null), false, voicesFor);
-assert.ok(tenantSwitch && "error" in tenantSwitch && tenantSwitch.error.status === 403 && tenantSwitch.error.body.fields?.includes("engine"), JSON.stringify(tenantSwitch));
+assert.ok(tenantSwitch && "error" in tenantSwitch && tenantSwitch.error.status === 403 && tenantSwitch.error.body.fields?.includes("voice.engine"), JSON.stringify(tenantSwitch));
 const tenantSame = inboundVoiceConfigUpdates({ voiceConfig: { engine: "xai" } }, row("xai"), false, voicesFor);
 assert.ok(tenantSame && "updates" in tenantSame, "re-sending the unchanged engine passes");
 assert.equal(((tenantSame.updates.voiceProfile ?? {}) as { voiceOverrides?: object }).voiceOverrides && JSON.stringify((tenantSame.updates.voiceProfile as { voiceOverrides: object }).voiceOverrides), "{}", "…and writes no override");
