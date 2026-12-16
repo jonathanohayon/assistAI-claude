@@ -59,7 +59,9 @@ const voice = (pace: string, speed: number | null): ClientVoice =>
 
 // 5. Receptionist only; outbound shows no pace control (its call doesn't read `pace`)
 {
-  assert.match(read("app/[locale]/dashboard/config-form.tsx"), /<VoiceBrick[\s\S]*?\bshowPace\b[\s\S]*?\/>/);
+  // Reception mounts the voice module (ReceptionVoiceModule), which asks the adapter for the pace control.
+  assert.match(read("app/[locale]/dashboard/config-form.tsx"), /<ReceptionVoiceModule\b/);
+  assert.match(read("components/bricks/voice/ReceptionVoiceModule.tsx"), /receptionModuleProps\(\{[\s\S]*?\bshowPace: true,[\s\S]*?\}\)/);
   assert.doesNotMatch(read("app/[locale]/dashboard/campaigns/agents/agent-editor.tsx"), /showPace/);
   assert.match(read("components/bricks/voice/VoiceBrick.tsx"), /showPace = false/);
 }

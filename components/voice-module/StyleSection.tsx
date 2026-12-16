@@ -2,7 +2,9 @@
 
 // The style section of the ONE voice module (types.ts header, VP 16/12), top to bottom:
 //   the style PRESET chips + « Rythme de parole » (+ Réinitialiser)
-//   « Plus de réglages » (collapsible): the fine scales the engine allows (capabilities.fineScales), then the site's slot
+//   « Plus de réglages » (collapsible): the fine scales the engine allows (capabilities.fineScales), then the module's
+//       own « Plus de réglages » fields, each behind its capability (./more-fields), then the site's slot. It renders
+//       when capabilities.moreSettings OR any of those field capabilities is on.
 //   « Réglages développeur » (collapsible): the module's developer fields (./dev-fields/, each behind its own
 //       capability), then the site's developer slot
 // Each control renders ONLY when its capability is on: nothing of a control that is off is in the DOM.
@@ -13,6 +15,7 @@ import type { ReactNode } from "react";
 import { DevFields } from "./dev-fields/DevFields";
 import { Disclosure } from "./Disclosure";
 import { FineScale } from "./FineScale";
+import { anyMoreField, MoreFields } from "./more-fields/MoreFields";
 import { PaceSlider } from "./PaceSlider";
 import { PresetChips } from "./PresetChips";
 import { editPace, editPreset, editScale, resetPace } from "./style-edits";
@@ -116,10 +119,11 @@ export function StyleSection({
         />
       )}
 
-      {cap.moreSettings && (
+      {(cap.moreSettings || anyMoreField(cap)) && (
         <Disclosure name="more" title={m.moreSettings}>
-          {fine}
-          {moreSettingsSlot}
+          {cap.moreSettings && fine}
+          {anyMoreField(cap) && <MoreFields locale={locale} capabilities={cap} value={value} onChange={onChange} disabled={disabled} />}
+          {cap.moreSettings && moreSettingsSlot}
         </Disclosure>
       )}
 

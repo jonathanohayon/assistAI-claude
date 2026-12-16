@@ -58,6 +58,22 @@ export function sectionLiveTestBesideTiles(section: ConfigSection | undefined): 
   return sectionShowsLiveTest(section) && sectionShowsTiles(section);
 }
 
+/**
+ * The page's live-test column, given the open tile: the voice tile mounts the voice module, which owns its own
+ * mic test card (components/bricks/voice/ReceptionVoiceModule.tsx), so the column is not rendered while it is
+ * open: exactly ONE test card on that tile. Every other tile (and no tile) keeps the column as before.
+ */
+export function liveTestColumn(
+  section: ConfigSection | undefined,
+  activeTile: string | null,
+): { shown: boolean; beside: boolean } {
+  const voiceOpen = activeTile === "voice";
+  return {
+    shown: sectionShowsLiveTest(section) && !voiceOpen,
+    beside: sectionLiveTestBesideTiles(section) && !voiceOpen,
+  };
+}
+
 /** The tile grid (heading, tiles, open panel): not on a page with no tile. */
 export function sectionShowsTiles(section: ConfigSection | undefined): boolean {
   return section === undefined || SECTION_TILES[section].length > 0;

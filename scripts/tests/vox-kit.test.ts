@@ -404,9 +404,24 @@ for (const [rel, src] of [
   ["app/vox-site/[locale]/page.tsx", `import L from "../../[locale]/layout";`],
   ["app/vox-site/[locale]/page.tsx", `import "../vox.css";`],
   ["app/vox-site/vox.css", `@import "../globals.css";`],
+  // The voice-module exception stays narrow: reception's adapter, any other adapter file, and the Tailwind
+  // sub-imports in any OTHER vox sheet are still refused.
+  ["components/vox/X.tsx", `import { receptionApply } from "@/components/voice-module-adapters/reception";`],
+  ["components/vox/X.tsx", `import x from "@/components/voice-module-adapters/reception-test";`],
+  ["app/vox-site/vox.css", `@import "tailwindcss/utilities.css";`],
+  ["app/vox-site/voice-module-utilities.vox.css", `@import "tailwindcss/preflight.css";`],
 ] as const) {
   assert.ok(voxImportOffenders(ROOT, F(rel, src)).length >= 1, `import mutant ${rel}: ${src}`);
 }
+// Presence of the exception: the shared voice module and the vox-side adapters ARE allowed.
+assert.deepEqual(
+  voxImportOffenders(ROOT, [
+    ...F("components/vox/X.tsx", `import { VoiceModule } from "@/components/voice-module/VoiceModule";\nimport { VoxVoiceSection } from "@/components/voice-module-adapters/VoxVoiceSection";`),
+    ...F("app/vox-site/voice-module-utilities.vox.css", `@import "tailwindcss/theme.css" layer(theme);\n@import "tailwindcss/utilities.css" layer(utilities) source(none);`),
+  ]),
+  [],
+  "the voice module, the vox-side adapters and the module's utilities sheet are allowed",
+);
 assert.deepEqual(
   voxImportOffenders(ROOT, F("app/vox-site/[locale]/layout.tsx", `import "../vox.css";\nimport { Archivo } from "next/font/google";\nimport x from "@/components/vox/Pill";\nimport y from "@/messages/vox/fr.json";\nimport z from "@/lib/connectors/types";`)),
   [],
