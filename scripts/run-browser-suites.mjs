@@ -844,10 +844,8 @@ try {
         },
       });
       const ms = Date.now() - ts;
-      if (!s.control && !dryPass) {
-        flowsMs += ms;
-        suiteMs.set(s.name, ms);
-      }
+      if (!s.control && !dryPass) flowsMs += ms;
+      if (!s.control && !dryPass) suiteMs.set(s.name, ms);
       if (dryPass) numbersDryMs += ms;
       let rep = null;
       try {
