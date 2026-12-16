@@ -180,7 +180,7 @@ function usage(msg) {
   );
   process.exit(1);
 }
-const opts = { list: false, only: "", baseUrl: "", mainBaseUrl: "", micOffBaseUrl: "", voiceTryBaseUrl: "", planCheckoutBaseUrl: "", appShellBaseUrl: "", appShell: false, appShellPort: 0, databaseUrl: "", authSecretFile: "", port: 0, pgPort: 0, skipBuild: false, captures: "", engine: "chromium", passes: [DEFAULT_PASS], numbersDry: false, voiceFake: false, voiceFakePort: 0, voiceFakeBaseUrl: "" };
+const opts = { list: false, only: "", baseUrl: "", mainBaseUrl: "", micOffBaseUrl: "", voiceTryBaseUrl: "", planCheckoutBaseUrl: "", appShellBaseUrl: "", appShell: false, appShellPort: 0, voiceFake: false, voiceFakePort: 0, voiceFakeBaseUrl: "", databaseUrl: "", authSecretFile: "", port: 0, pgPort: 0, skipBuild: false, captures: "", engine: "chromium", passes: [DEFAULT_PASS], numbersDry: false };
 {
   const a = process.argv.slice(2);
   for (let i = 0; i < a.length; i++) {
