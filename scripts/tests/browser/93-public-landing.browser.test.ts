@@ -1498,8 +1498,9 @@ void runSuite(async () => {
     const planted = await wordmarkContrast(page, scratch);
     assert.ok(planted.hooked && isOpaqueWhite(planted.text), `presence (${ENGINE}/${process.platform}): the plant is not applied where measured: ${fmt(planted)} (before: ${JSON.stringify(paint)})`);
     contrastSensorRed = planted.p05 < MIN_GRAPHIC_RATIO;
-    if (contrastSensorRed) ok(`presence: the white wordmark forced after the scroll (on the white bar) is RED: ${fmt(planted)}`);
-    else console.log(knownFinding("V6", `contrast: not proven on ${ENGINE}/${process.platform}: the presence control measured ${fmt(planted)} (must be < ${MIN_GRAPHIC_RATIO}:1); (c) and (d) count no verdict on this run`));
+    // V6 FIXED (#757): the plant is applied and verified before measuring, so a non-RED presence means a broken sensor.
+    assert.ok(contrastSensorRed, `presence: the white wordmark forced on the scrolled white bar must be RED on ${ENGINE}/${process.platform}, measured ${fmt(planted)}`);
+    ok(`presence: the white wordmark forced after the scroll (on the white bar) is RED: ${fmt(planted)}`);
     await context.close();
   }
   const combos: [Locale, Width][] = [
@@ -1594,7 +1595,6 @@ void runSuite(async () => {
 
 
   // (d) counts only where (c)'s contrast presence went RED on this engine / OS (V6, above).
-  if (!contrastSensorRed) console.log(knownFinding("V6", `contrast: (d) the header after a Tab-driven scroll: not measured on ${ENGINE}/${process.platform} (the contrast presence was not RED)`));
   if (contrastSensorRed) {
   // ── (d) The header after a Tab-driven scroll to the live demo ───────────
   // The branch's header logic IS main's (components/marketing/Nav.tsx,

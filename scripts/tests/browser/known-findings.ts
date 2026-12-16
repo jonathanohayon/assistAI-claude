@@ -4,16 +4,12 @@
  * so a date that turns the suite red for declined work was removed). Fixing a finding = deleting its entry here.
  */
 
-export type KnownFindingId = "V5" | "V6";
+export type KnownFindingId = "V5";
 
 export const KNOWN_FINDINGS: Record<KnownFindingId, { what: string; board: string }> = {
   V5: {
     what: "suite 93's Escape rounds can't keep the role note hover-open after ~16 rounds (harness)",
     board: "Project 2: « [FE] V5 WebKit harness: suite 93's Escape rounds can't keep the role note hover-open after ~16 rounds » (PVTI_lAHOAGGAo84Bpr8OzhRpFtQ)",
-  },
-  V6: {
-    what: "the contrast sensor's presence plant (a white wordmark on the white bar) does not read RED off macOS Chromium (WebKit, Linux Chromium: 4.15:1), so contrast is not proven there",
-    board: "Project 2: « [FE] V6 contrast sensor: its presence plant does not go RED off macOS Chromium » (PVTI_lAHOAGGAo84Bpr8OzhRtijE)",
   },
 };
 
