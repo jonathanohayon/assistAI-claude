@@ -436,6 +436,15 @@ async function vpCaptures(page: Page, l: Locale): Promise<void> {
   try {
     await page.goto(`${BASE()}/${l}/dashboard/my-agent?tile=notifs`);
     await pageReady(page, `${l} 390 notifs (VP capture)`);
+    // #762: the transfer number's country-prefix select (« +972 ») with its room at 390.
+    {
+      const prefix = page.locator("select").filter({ hasText: "+972" }).first();
+      if (await prefix.count()) {
+        await prefix.evaluate((e) => e.scrollIntoView({ block: "center" }));
+        await frames(page);
+        await captureForReview(page, `vp390-${l}-transfer-prefix`);
+      } else console.log(`note: VP capture ${l}: no « +972 » prefix select on the notifs tile; not captured`);
+    }
     await page.addStyleTag({ content: OLD_CYAN });
     const it = tabToSwitches(page);
     const sw = (await it.next()).value as ElementHandle<Element> | undefined;
