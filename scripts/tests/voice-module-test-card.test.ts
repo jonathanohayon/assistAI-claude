@@ -263,7 +263,7 @@ test("state: aria-live polite on the state line; ended from the session reads «
   assert.equal(m.result.phase, "ended");
   assert.match(html(), /aria-live="polite"[^>]*>.*Terminé/);
   assert.doesNotMatch(html(), /aria-live="polite"[^>]*>.*Prêt/);
-  assert.match(html(), /data-vm-test-end="remote"[^>]*>Tamara a mis fin à l&#x27;appel\./);
+  assert.match(html(), /data-vm-test-end="remote"[^>]*>Tamara a mis fin au test\./);
   m.unmount();
 });
 

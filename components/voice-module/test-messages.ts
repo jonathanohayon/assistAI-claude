@@ -111,7 +111,7 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
       limit: "Le test s'est arrêté : la limite de {m} min est atteinte.", // NEW (Q1)
       limitNoTime: "Le test s'est arrêté : la limite de temps est atteinte.", // NEW (Q1)
       stopped: "Vous avez arrêté le test.", // NEW (Q1)
-      remote: "Tamara a mis fin à l'appel.", // NEW (Q1)
+      remote: "Tamara a mis fin au test.", // NEW (Q1)
     },
     thirtySeconds: "Plus que 30 secondes.", // NEW (Q1)
     testsSaved: "Le test utilise vos réglages enregistrés, pas vos modifications.", // NEW (Q1 spec item 1)
@@ -164,7 +164,7 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
       limit: "The test stopped: the {m}-minute limit was reached.", // NEW (Q1)
       limitNoTime: "The test stopped: the time limit was reached.", // NEW (Q1)
       stopped: "You stopped the test.", // NEW (Q1)
-      remote: "Tamara ended the call.", // NEW (Q1)
+      remote: "Tamara ended the test.", // NEW (Q1)
     },
     thirtySeconds: "30 seconds left.", // NEW (Q1)
     testsSaved: "The test uses your saved settings, not your changes.", // NEW (Q1)
@@ -217,7 +217,7 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
       limit: "הבדיקה נעצרה: הגעתם למגבלה של {m} דקות.", // NEW (Q1)
       limitNoTime: "הבדיקה נעצרה: הגעתם למגבלת הזמן.", // NEW (Q1)
       stopped: "עצרתם את הבדיקה.", // NEW (Q1)
-      remote: "Tamara סיימה את השיחה.", // NEW (Q1)
+      remote: "Tamara סיימה את הבדיקה.", // NEW (Q1)
     },
     thirtySeconds: "נותרו 30 שניות.", // NEW (Q1)
     testsSaved: "הבדיקה משתמשת בהגדרות השמורות, לא בשינויים שלכם.", // NEW (Q1)

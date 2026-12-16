@@ -187,7 +187,7 @@ const ENDED: Array<{ name: string; run: (s: FakeSession, m: { result: TestCardMo
   { name: "the card's countdown reaches the limit", run: (_s, _m, c) => c.advance(120_000), pill: "Terminé", sentence: "Le test s'est arrêté : la limite de 2 min est atteinte.", alert: false },
   { name: "the session says limit", run: (s) => s.state("ended", { reason: "limit" }), pill: "Terminé", sentence: "Le test s'est arrêté : la limite de 2 min est atteinte.", alert: false },
   { name: "you stopped", run: (_s, m) => m.result.stop(), pill: "Terminé", sentence: "Vous avez arrêté le test.", alert: false },
-  { name: "the other side ended it", run: (s) => s.state("ended", { reason: "remote" }), pill: "Terminé", sentence: "Tamara a mis fin à l'appel.", alert: false },
+  { name: "the other side ended it", run: (s) => s.state("ended", { reason: "remote" }), pill: "Terminé", sentence: "Tamara a mis fin au test.", alert: false },
   { name: "connection lost", run: (s) => s.state("error", { reason: "connection_lost" }), pill: "Interrompu", sentence: "La connexion s'est interrompue. Seul le temps écoulé est compté.", alert: true },
   { name: "an error", run: (s) => s.state("error", { reason: "unavailable" }), pill: "Interrompu", sentence: TEST_CARD_MESSAGES.fr.errors.unavailable, alert: true },
 ];
@@ -617,6 +617,17 @@ test("vox adapter: a drop at the limit → ended { reason: limit }", async () =>
   t = 119_000;
   room.handlers.get("disconnected")!();
   assert.deepEqual(states, ["live:", "ended:limit"]);
+});
+
+test("every ended sentence says « test », never call / appel / שיחה (VP 16/12)", () => {
+  for (const loc of ["fr", "en", "he"] as const) {
+    const ended = TEST_CARD_MESSAGES[loc].ended as Record<string, string>;
+    for (const [k, v] of Object.entries(ended)) {
+      assert.ok(!/\bappel\b|\bcall\b|שיחה/i.test(v), `${loc} ended.${k} says call: « ${v} »`);
+    }
+  }
+  // Presence: the matcher sees the old wording.
+  assert.ok(/\bappel\b|\bcall\b|שיחה/i.test("Tamara a mis fin à l'appel."), "the sensor sees « appel »");
 });
 
 (async () => {
