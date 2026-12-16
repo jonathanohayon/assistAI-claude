@@ -1,0 +1,66 @@
+// Where the ONE voice module is mounted, and what still uses the old reception panel (16/12, VP's conditions).
+//   1. VoiceBrick's remaining importers are EXACTLY the two surfaces the follow-up PR moves onto the module:
+//      the outbound agent editor and the dashboard « wow » preview. A third importer → RED. (This check is
+//      deleted together with VoiceBrick in the follow-up.)
+//   2. LiveTestPanelLK's importers are exactly the outbound editor (follow-up) and reception's config form
+//      (its page column, hidden on the voice tile, where the module owns the test card).
+//   3. The theme-bleed premise: the reception mount lives only under app/[locale]/ and the vox mount only under
+//      app/vox-site/. These are two ROOT layouts (app/[locale]/layout.tsx, app/vox-site/[locale]/layout.tsx), and
+//      Next navigates across root layouts with a FULL page load, never a client navigation
+//      (node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/layout.md:145). So the two themes
+//      can never share a document. If a mount ever moves under the other root, this goes RED and the bleed must
+//      be re-examined.
+// Each check proves its sensor on a planted extra file list.
+// Run with: npx tsx scripts/tests/voice-module-mounts.test.ts
+
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+
+const ROOT = path.resolve(__dirname, "..", "..");
+
+function importers(pattern: string): string[] {
+  let out = "";
+  try {
+    out = execFileSync("git", ["grep", "-lE", pattern, "--", "app", "components"], { cwd: ROOT, encoding: "utf8" });
+  } catch (e) {
+    // git grep exits 1 when nothing matches.
+    if ((e as { status?: number }).status !== 1) throw e;
+  }
+  return out.split("\n").filter(Boolean).sort();
+}
+
+const VOICE_BRICK = `/VoiceBrick["']`;
+const LIVE_PANEL = `/LiveTestPanelLK["']`;
+const RECEPTION_MOUNT = `ReceptionVoiceModule["']`;
+const VOX_MOUNT = `voice-module-adapters/VoxVoiceSection["']`;
+
+const FOLLOW_UP = ["app/[locale]/dashboard-preview/wow/client.tsx", "app/[locale]/dashboard/campaigns/agents/agent-editor.tsx"];
+
+/** The judgements, pure over file lists, so the sensors can be fed planted lists. */
+const sameSet = (got: string[], want: string[]) => JSON.stringify([...got].sort()) === JSON.stringify([...want].sort());
+const allUnder = (files: string[], dir: string) => files.length > 0 && files.every((f) => f.startsWith(dir));
+
+// 1. VoiceBrick.
+const brick = importers(VOICE_BRICK);
+assert.ok(sameSet(brick, FOLLOW_UP), `VoiceBrick's importers are exactly the two follow-up surfaces; got ${JSON.stringify(brick)}`);
+assert.ok(!sameSet([...brick, "app/[locale]/dashboard/other.tsx"], FOLLOW_UP), "presence: a third importer is refused");
+console.log(`ok: VoiceBrick is imported only by the two follow-up surfaces (${brick.join(", ")})`);
+
+// 2. LiveTestPanelLK.
+const panel = importers(LIVE_PANEL);
+const PANEL_WANT = ["app/[locale]/dashboard/campaigns/agents/agent-editor.tsx", "app/[locale]/dashboard/config-form.tsx"];
+assert.ok(sameSet(panel, PANEL_WANT), `LiveTestPanelLK's importers: the outbound editor + the config form's page column; got ${JSON.stringify(panel)}`);
+assert.ok(!sameSet([...panel, "components/vox/X.tsx"], PANEL_WANT), "presence: another importer is refused");
+console.log("ok: LiveTestPanelLK is imported only by the outbound editor and the config form's page column");
+
+// 3. The two mounts stay under their own root layouts.
+const reception = importers(RECEPTION_MOUNT).filter((f) => !f.startsWith("components/bricks/voice/ReceptionVoiceModule"));
+const vox = importers(VOX_MOUNT).filter((f) => !f.startsWith("components/voice-module-adapters/"));
+assert.ok(allUnder(reception, "app/[locale]/"), `the reception mount lives under app/[locale]/ only; got ${JSON.stringify(reception)}`);
+assert.ok(allUnder(vox, "app/vox-site/"), `the vox mount lives under app/vox-site/ only; got ${JSON.stringify(vox)}`);
+assert.ok(!allUnder([...vox, "app/[locale]/dashboard/x.tsx"], "app/vox-site/"), "presence: a vox mount under reception's root is refused");
+assert.ok(!allUnder([], "app/vox-site/"), "presence: no mount at all is refused (the check is not vacuous)");
+console.log(`ok: reception mounts under app/[locale]/ (${reception.join(", ")}), vox under app/vox-site/ (${vox.join(", ")}): separate root layouts, never one document`);
+
+console.log("voice-module-mounts: all passed");

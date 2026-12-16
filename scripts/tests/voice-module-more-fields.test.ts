@@ -26,7 +26,8 @@ import { MORE_FIELDS_MESSAGES } from "../../components/voice-module/more-fields/
 import { anyMoreField, MORE_FIELD_CAPABILITIES, MoreFields } from "../../components/voice-module/more-fields/MoreFields";
 import { PronunciationsField } from "../../components/voice-module/more-fields/PronunciationsField";
 import { RangeField } from "../../components/voice-module/more-fields/RangeField";
-import { ToggleField } from "../../components/voice-module/more-fields/ToggleField";
+import { ToggleField, ToggleFieldView } from "../../components/voice-module/more-fields/ToggleField";
+import { Switch } from "../../components/voice-module/Switch";
 import { StyleSection } from "../../components/voice-module/StyleSection";
 import type { VoiceModuleCapabilities, VoiceModuleDraft, VoiceModuleEdit } from "../../components/voice-module/types";
 import { receptionApply, receptionCapabilities, receptionDraft } from "../../components/voice-module-adapters/reception";
@@ -223,6 +224,45 @@ async function main() {
     assert.equal(find(section, (el) => el.type === MoreFields).length, 1, "MoreFields mounted when a field is on");
     const sectionOff = StyleSection({ locale: "fr", capabilities: OFF, value: d, onChange: () => {} });
     assert.equal(find(sectionOff, (el) => el.type === MoreFields).length, 0, "absence: not mounted when all are off");
+  });
+
+  // ── 4b. The toggles are switches: role="switch", aria-checked follows the value, a press emits the kind ──
+  await test("barge-in and language lock: role=switch, aria-checked toggles, a press emits bargeIn / languageLock", () => {
+    const markup = (d: VoiceModuleDraft) => renderToStaticMarkup(createElement(MoreFields, { locale: "fr", capabilities: RECEPTION_CAP, value: d, onChange: () => {} }));
+    const switchOf = (html: string, field: string) => {
+      const m = html.match(new RegExp(`data-vm-field="${field}"[\\s\\S]*?(<button[^>]*role="switch"[^>]*>)`));
+      assert.ok(m, `${field}: a role="switch" button`);
+      return m[1];
+    };
+    let d = receptionDraft(BASE); // bargeIn true, languageLock false
+    let html = markup(d);
+    assert.equal((html.match(/role="switch"/g) ?? []).length, 2, "exactly two switches (barge-in, language lock)");
+    assert.doesNotMatch(html, /type="checkbox"/, "no checkbox stand-in left");
+    assert.match(switchOf(html, "bargeIn"), /aria-checked="true"/);
+    assert.match(switchOf(html, "languageLock"), /aria-checked="false"/);
+    assert.match(switchOf(html, "bargeIn"), /type="button"/, "a native button: Space / Enter for free, never a submit");
+    assert.match(switchOf(html, "bargeIn"), /aria-labelledby="[^"]+"[^>]*aria-describedby="[^"]+"/, "named by the label, described by the hint");
+    assert.match(switchOf(html, "bargeIn"), /focus-visible:focus-ring/);
+    for (const [field, kind, key] of [["bargeIn", "bargeIn", "bargeIn"], ["languageLock", "languageLock", "languageLock"]] as const) {
+      const got: Array<[VoiceModuleDraft, VoiceModuleEdit]> = [];
+      const before = d[key] as boolean;
+      // The chain the browser runs: the field's view → its Switch → the button's onClick.
+      const tree = MoreFields({ locale: "fr", capabilities: RECEPTION_CAP, value: d, onChange: (n, e) => got.push([n, e]) });
+      const fieldEl = find(tree, (el) => el.props.field === field)[0];
+      const view = ToggleFieldView({ ...(fieldEl.props as unknown as Parameters<typeof ToggleFieldView>[0]), labelId: "l", hintId: "h" });
+      const sw = find(view, (el) => el.type === Switch)[0];
+      const button = Switch(sw.props as unknown as Parameters<typeof Switch>[0]) as El;
+      assert.equal(button.props.role, "switch");
+      assert.equal(button.props["aria-checked"], before);
+      (button.props.onClick as () => void)();
+      assert.equal(got.length, 1, `${field}: one edit`);
+      assert.equal(got[0][1].kind, kind, `${field}: its kind`);
+      assert.equal(got[0][0][key], !before, `${field}: toggled`);
+      d = got[0][0];
+      html = markup(d);
+      assert.match(switchOf(html, field), new RegExp(`aria-checked="${!before}"`), `${field}: aria-checked follows`);
+    }
+    assert.match(markup({ ...d, bargeIn: false }), /Tamara finit toujours sa phrase\./, "barge-in off → its « off » hint");
   });
 
   // ── 5. Reception: byte-identical to VoiceBrick's own path ───────────────
