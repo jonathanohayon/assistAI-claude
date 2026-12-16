@@ -55,7 +55,7 @@ export function TransferNumberField({
           aria-label={t("transferPrefixAria")}
           value={prefix}
           onChange={(e) => apply(e.target.value as TransferPrefix, local)}
-          className="rounded-xl border border-[var(--color-border)] bg-white px-2 py-2 text-sm tabular-nums"
+          className="min-w-[6rem] rounded-xl border border-[var(--color-border)] bg-white px-2 py-2 text-sm tabular-nums"
         >
           {TRANSFER_PREFIXES.map((p) => (
             <option key={p} value={p}>

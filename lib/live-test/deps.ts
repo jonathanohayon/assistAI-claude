@@ -6,8 +6,9 @@ import { auth } from "@/auth";
 import { resolveScopeUserId } from "@/lib/admin-impersonate";
 import { outboundCampaignsGate } from "@/lib/campaigns/plan-gate";
 import { db } from "@/lib/db";
-import { outboundAgents } from "@/lib/db/schema";
+import { agentConfigs, outboundAgents } from "@/lib/db/schema";
 import type { LiveTestDeps } from "@/lib/live-test/handler";
+import { liveTestMaxSeconds } from "@/lib/live-test/max-seconds";
 import { mintLiveTestToken } from "@/lib/live-test/mint";
 import {
   LIVE_TEST_BUCKET,
@@ -54,6 +55,17 @@ export const liveTestDeps: LiveTestDeps = {
     const c = creds();
     if (!c) throw new Error("live-test signer not configured");
     return mintLiveTestToken(c, input);
+  },
+  // Reception: the account's stored voice profile (one read); an outbound-agent
+  // test serves no profile, so the default cap (lib/live-test/max-seconds.ts).
+  maxSeconds: async (userId, testAgentId) => {
+    if (testAgentId) return liveTestMaxSeconds(null);
+    const [row] = await db
+      .select({ voiceProfile: agentConfigs.voiceProfile })
+      .from(agentConfigs)
+      .where(eq(agentConfigs.userId, userId))
+      .limit(1);
+    return liveTestMaxSeconds(row?.voiceProfile ?? null);
   },
   logLimiterError: (userId, e) =>
     logEvent({

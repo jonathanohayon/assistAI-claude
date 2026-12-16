@@ -112,6 +112,7 @@ import path from "node:path";
 import type { BrowserContext, Locator, Page } from "playwright-core";
 
 import { FailureList } from "./failure-list";
+import { FitReport } from "./width-fit";
 import { LANDING_CEILING_MS, OLD_ENDING_LATE_MS, OLD_ENDING_STEP_PX, SMOOTH_MS, settleVerdict } from "./settle-verdict";
 import { isRtlDesktop, movedSkipLine, runsDefault, tileOpenComboRuns, tileOpenPresenceRuns, tileOpenWritePresenceAt } from "../../lib/browser-passes.mjs";
 
@@ -368,6 +369,8 @@ async function named<T>(page: Page, ctx: string, fn: () => Promise<T>): Promise<
 
 /** Every check after the presence controls: a failure is RECORDED (named, captured) and the suite continues. */
 const failures = new FailureList();
+/** The width check's offenders, every tile of every 390 combo: ONE failure at the end lists them all. */
+const fitReport = new FitReport();
 async function step(page: Page, ctx: string, fn: () => Promise<void>): Promise<boolean> {
   try {
     await fn();
@@ -688,6 +691,8 @@ void runSuite(async () => {
             }));
             coldLog.push(`  ${l} ${w} ${id} #${k + 1}: final ${fmt(lastTop(r) - r.header)} px, title ${titleVisible(r) ? "visible" : "NOT visible"}; extra writes after the reveal ${log.corrections.length}${log.corrections.length ? ` (${log.corrections.join(", ")} px)` : ""}; writes ${log.writes.length} [${log.writes.join(" ")}]; shifts ${log.shifts.length}${log.shifts.length ? ": " + log.shifts.map((x) => `${x.t}ms v${x.value} y${x.y} {${x.sources.join("; ")}}`).join(" | ") : ""}`);
           });
+          // The Linux-font width check on this same load (390 only, the first cold load of each tile; no extra navigation).
+          if (w === 390 && k === 0) await step(page, `${l} ${w} · width fit ?tile=${id}`, async () => void (await fitReport.page(page, `${l} 390 ?tile=${id}`)));
           // Section 4 on this same load (no extra navigation).
           if (id === "persona" && k === 0 && GRID_HOLD_READS.has(`${l} ${w} ?tile=persona`)) await gridHoldStep(page, l, w, "?tile=persona");
         }
@@ -804,6 +809,8 @@ void runSuite(async () => {
     timing("tile-open · 8. reception sample address (--captures only)");
   }
 
+  console.log(fitReport.timingLine("tile-open"));
+  if (fitReport.lines.length) failures.record("width fit at 390", new Error(fitReport.message()));
   // The ONE final verdict: every recorded failure, listed.
   failures.throwIfAny();
 });

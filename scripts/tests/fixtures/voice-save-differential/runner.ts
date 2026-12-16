@@ -43,7 +43,12 @@ async function main() {
       for (const [reqName, body] of Object.entries(requests)) {
         const w = rw.inboundVoiceConfigUpdates(body, row, false, realtime.voicesFor);
         const updates = w ? ("error" in w ? { error: w.error } : w.updates) : rw.inboundLegacyVoiceUpdates(row, {});
-        record(`reception ${engine ?? "openai"} | ${seedName} | ${reqName}`, { ...row, ...updates });
+        // The receptionist panel now stores its voice as v2 (lib/voice/reception-v2-write.ts): the
+        // stored voice is compared by its v1 view (lossless: toVoiceV1(voiceV1ToV2(v)) = v); the
+        // columns stay byte for byte.
+        const stored: any = { ...row, ...updates };
+        if (stored.voiceConfig?.version === 2) stored.voiceConfig = tv.toVoiceV1(stored.voiceConfig);
+        record(`reception ${engine ?? "openai"} | ${seedName} | ${reqName}`, stored);
       }
     }
   }
