@@ -1,5 +1,8 @@
-// Spoken languages (Persona P4): lib/persona/languages.ts. EMPTY list or the
-// switch OFF = today's prompts, byte-identical. Mock data only.
+// Spoken languages (Persona P4) + voice v2's ONE language rule:
+// lib/persona/languages.ts. Every call's language block = the tenant's header
+// line + tamara-voice languageRule (block B) in the prompt's language (fr),
+// naming the supported languages; a call language outside fr / en / he keeps
+// the text before voice v2. Mock data only.
 // Run with:  npx tsx scripts/tests/persona-languages.test.ts
 
 import assert from "node:assert/strict";
@@ -12,24 +15,51 @@ import {
   inboundLanguageDirective,
   outboundLanguageBlock,
   withOutboundLanguages,
+  PROMPT_LANGUAGE,
+  supportedCallLanguages,
 } from "../../lib/persona/languages";
+import { languageRule } from "tamara-voice/engine";
 
-// Today's receptionist directive, copied verbatim from /api/agent/config on main.
+// The receptionist directive BEFORE voice v2, copied verbatim (kept for a call language outside fr / en / he).
 const TODAY = (label: string, code: string) => `LANGUE PAR DÉFAUT DU TENANT : ${label} (code: ${code}).
 - Utilise cette langue UNIQUEMENT pour le tout premier message d'accueil.
 - Dès que ton interlocuteur parle, détecte sa langue et réponds STRICTEMENT dans la sienne.
 - S'il/elle bascule à une autre langue, suis-le/la immédiatement.`;
+const RULE = (call: string, supported: string[], lock = false) => languageRule({ call, supported, lock, lang: "fr" });
+const HEADER = (label: string, code: string) => `LANGUE PAR DÉFAUT DU TENANT : ${label} (code: ${code}).`;
 
-// empty list = today, every primary language (and an unknown one, as today)
-assert.equal(inboundLanguageDirective("fr", []), TODAY("français", "fr"));
-assert.equal(inboundLanguageDirective("he", []), TODAY("hébreu", "he"));
-assert.equal(inboundLanguageDirective("en", []), TODAY("anglais (US)", "en"));
+assert.equal(PROMPT_LANGUAGE, "fr", "our prompts are French: the block is rendered in French (VP Q10)");
+// No rule given (a caller that doesn't know the served engine): the call's own languages only, no lock.
+assert.equal(inboundLanguageDirective("fr", []), `${HEADER("français", "fr")}\n${RULE("fr", ["fr"])}`);
+assert.equal(inboundLanguageDirective("he", []), `${HEADER("hébreu", "he")}\n${RULE("he", ["he"])}`);
+assert.equal(inboundLanguageDirective("en", []), `${HEADER("anglais (US)", "en")}\n${RULE("en", ["en"])}`);
+// The old « détecte / suis-le/la immédiatement » rule is gone (absence), the header kept (presence control).
+for (const l of ["fr", "he", "en"]) {
+  const d = inboundLanguageDirective(l, []);
+  assert.ok(d.startsWith("LANGUE PAR DÉFAUT DU TENANT : "), `${l}: the header line kept`);
+  assert.ok(!d.includes("suis-le/la immédiatement") && !d.includes("détecte sa langue"), `${l}: the old rule is gone`);
+}
+assert.ok(TODAY("français", "fr").includes("suis-le/la immédiatement"), "presence control: the sensor sees the old rule");
+// A call language outside fr / en / he: the text before voice v2.
 assert.equal(inboundLanguageDirective("xx", []), TODAY("français", "xx"));
-// a list that only repeats the primary = empty
-assert.equal(inboundLanguageDirective("fr", ["fr"]), TODAY("français", "fr"));
-// outbound: no block today
-assert.equal(outboundLanguageBlock("fr", []), "");
-assert.equal(withOutboundLanguages("Mock instructions", "fr", []), "Mock instructions");
+// The served rule: the engine's supported languages, the lock variant (with the VP's added sentence).
+assert.equal(inboundLanguageDirective("fr", [], { supported: ["fr", "en", "he"], lock: false }), `${HEADER("français", "fr")}\n${RULE("fr", ["fr", "en", "he"])}`);
+assert.match(inboundLanguageDirective("fr", [], { supported: ["fr", "en", "he"], lock: false }), /seulement vers : français, anglais, hébreu\./);
+const locked = inboundLanguageDirective("he", [], { supported: ["he", "fr"], lock: true });
+assert.equal(locked, `${HEADER("hébreu", "he")}\n${RULE("he", ["he", "fr"], true)}`);
+assert.match(locked, /parle uniquement en hébreu pendant tout l'appel/);
+assert.match(locked, /dis-lui une seule fois, poliment, que tu ne peux répondre qu'en hébreu, puis continue en hébreu\./);
+// Outbound: the rule on EVERY call now (voice v2), appended to the instructions.
+assert.equal(outboundLanguageBlock("fr", []), RULE("fr", ["fr"]));
+assert.equal(withOutboundLanguages("Mock instructions", "fr", []), `Mock instructions\n\n${RULE("fr", ["fr"])}`);
+assert.equal(withOutboundLanguages("Mock instructions", "fr", [], { supported: ["fr", "en", "he"], lock: false }), `Mock instructions\n\n${RULE("fr", ["fr", "en", "he"])}`);
+// …outside fr / en / he with no list: no block (as before).
+assert.equal(withOutboundLanguages("Mock instructions", "xx", []), "Mock instructions");
+// The supported list: the persona list when set, else the served engine's, ∩ fr / en / he, call first.
+assert.deepEqual(supportedCallLanguages("fr", [], ["fr", "en", "he"]), ["fr", "en", "he"]);
+assert.deepEqual(supportedCallLanguages("he", [], ["fr", "en", "he"]), ["he", "fr", "en"]);
+assert.deepEqual(supportedCallLanguages("fr", [], ["fr", "en", "es"]), ["fr", "en"], "∩ fr / en / he");
+assert.deepEqual(supportedCallLanguages("fr", ["en"], ["fr", "en", "he"]), ["fr", "en"], "the persona's list wins");
 
 // the stored list (P3) is what the prompts use
 const stored = { ...DEFAULT_PERSONA, languages: ["he", "en"] };
@@ -56,14 +86,14 @@ assert.deepEqual(effectiveSpokenLanguages(DEFAULT_PERSONA), [], "default persona
   assert.ok(!("error" in (inboundPersonaUpdates({ personaConfig: { name: "Tamara" } }, inRow, false) ?? {})));
 }
 
-// filled list: languages named, other languages fall back to the primary
+// filled list (no served rule): the list named, the rest the rule's
 {
   const d = inboundLanguageDirective("fr", ["he", "en"]);
-  assert.match(d, /LANGUES PARLÉES : français \(fr\), hébreu \(he\), anglais \(US\) \(en\)/);
-  assert.match(d, /réponds poliment en français/);
-  assert.notEqual(d, TODAY("français", "fr"));
+  assert.equal(d, `${HEADER("français", "fr")}\n${RULE("fr", ["fr", "he", "en"])}`);
+  assert.match(d, /seulement vers : français, hébreu, anglais\./);
   const o = withOutboundLanguages("Mock instructions", "he", ["fr"]);
-  assert.match(o, /^Mock instructions\n\nLANGUES PARLÉES : hébreu \(he\), français \(fr\)\. Commence en hébreu\./);
+  assert.equal(o, `Mock instructions\n\n${RULE("he", ["he", "fr"])}`);
+  assert.match(o, /commence l'appel en hébreu\./);
 }
 
 // A call's spoken list (a connector agent's own language, lib/voice/engine.ts effectiveCallLanguage).
@@ -78,8 +108,8 @@ assert.deepEqual(effectiveSpokenLanguages(DEFAULT_PERSONA), [], "default persona
   // The directive then names ONE primary (the call's), the account's language still allowed.
   const d = inboundLanguageDirective("en", callSpokenLanguages(["he"], "fr", "en"));
   assert.match(d, /^LANGUE PAR DÉFAUT DU TENANT : anglais \(US\) \(code: en\)\./);
-  assert.match(d, /LANGUES PARLÉES : anglais \(US\) \(en\), français \(fr\), hébreu \(he\)\./);
-  assert.match(d, /réponds poliment en anglais \(US\)\.$/);
+  assert.match(d, /commence l'appel en anglais\./);
+  assert.match(d, /seulement vers : anglais, français, hébreu\./);
 }
 
 console.log("ALL PERSONA-LANGUAGES TESTS PASSED");

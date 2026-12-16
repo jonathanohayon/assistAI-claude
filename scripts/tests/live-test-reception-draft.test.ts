@@ -69,12 +69,12 @@ async function main() {
   // ── 1. The draft shape ──────────────────────────────────────────────────
   await test("1. warmth / emotion / language → 400 not served on this line (refused, never dropped)", () => {
     const cases: Array<[unknown, string[]]> = [
-      [{ style: { warmth: 3 } }, [NOT_SERVED("warmth")]],
-      [{ style: { emotion: 1 } }, [NOT_SERVED("emotion")]],
+      [{ style: { warmth: 3 } }, [NOT_SERVED("style.warmth")]],
+      [{ style: { emotion: 1 } }, [NOT_SERVED("style.emotion")]],
       [{ language: { preferred: "fr" } }, [NOT_SERVED("language")]],
       // Even at the middle stop, even next to honoured keys.
-      [{ voiceId: "cedar", style: { speed: 3, warmth: 2 } }, [NOT_SERVED("warmth")]],
-      [{ voiceId: "cedar", style: { speed: 3, warmth: 1, emotion: 4 }, language: { preferred: "en" } }, [NOT_SERVED("language"), NOT_SERVED("warmth"), NOT_SERVED("emotion")]],
+      [{ voiceId: "cedar", style: { speed: 3, warmth: 2 } }, [NOT_SERVED("style.warmth")]],
+      [{ voiceId: "cedar", style: { speed: 3, warmth: 1, emotion: 4 }, language: { preferred: "en" } }, [NOT_SERVED("language"), NOT_SERVED("style.warmth"), NOT_SERVED("style.emotion")]],
     ];
     for (const [profile, fields] of cases) {
       const r = receptionDraftV1Patch(profile);

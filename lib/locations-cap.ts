@@ -8,6 +8,7 @@
 // location: they may only add, within the room left under the cap.
 
 import { sanitizeBusinessConfig, type BusinessConfig } from "@/lib/business";
+import type { Audience } from "@/lib/api/refusal";
 import { currentCompanySheet, planSheetWrite, type SheetWrite } from "@/lib/knowledge/store";
 import { PLANS, type PlanKey } from "@/lib/plans";
 
@@ -112,13 +113,15 @@ export function planConfigBusinessWrite(
  * PUT /api/dashboard/company-sheet: the account row (sheet, business, plan)
  * + the body's `companySheet` patch → the sheet write, the 400 of the sheet
  * contract, or the 403. Under ?asUserId= the row is the TENANT's, so the cap
- * is the tenant's plan, whoever edits.
+ * is the tenant's plan, whoever edits. Audience: the 400's `fields` are
+ * neutral ids for a tenant, the full text for an admin (planSheetWrite).
  */
 export function planCappedSheetWrite(
   row: { companySheet: unknown; business: unknown; plan: string | null | undefined },
   patch: unknown,
+  audience: Audience = "tenant",
 ): SheetWrite | { ok: false; status: 403; body: LocationCapRefusal } {
-  const write = planSheetWrite(currentCompanySheet(row.companySheet, row.business), patch);
+  const write = planSheetWrite(currentCompanySheet(row.companySheet, row.business), patch, audience);
   if (!write.ok) return write;
   const stored = sanitizeBusinessConfig(row.business).centres.length;
   const check = checkLocationCount(write.business.centres.length, stored, locationCapFor(row.plan));

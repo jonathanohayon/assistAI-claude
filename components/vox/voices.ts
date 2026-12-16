@@ -16,8 +16,8 @@
 import type { TenantVoiceChoice } from "@/lib/voice/choice";
 import { voiceDisplayRank, voiceName, voiceSlug } from "@/lib/voice/voice-label";
 
-/** A voice as the page receives it: slug (« liat »), name (« Liat »; "" = none), gender, recommended, its own sample. */
-export type VoxVoiceOption = { slug: string; label: string; gender: "f" | "m"; recommended: boolean; sampleUrl?: string };
+/** A voice as the page receives it: slug (« liat »), name (« Liat »; "" = none), gender, recommended, the « Recommandée » badge (only when true), its own sample. */
+export type VoxVoiceOption = { slug: string; label: string; gender: "f" | "m"; recommended: boolean; best?: true; sampleUrl?: string };
 /** `current`: the SLUG of the voice the calls use now (null = not in the catalogue). */
 export type VoxVoiceChoice = { current: string | null; options: VoxVoiceOption[] };
 
@@ -32,6 +32,7 @@ export function voxVoiceChoiceView(choice: TenantVoiceChoice | null | undefined)
       label: voiceName(o.id) ?? "",
       gender: o.gender === "m" ? "m" : "f",
       recommended: o.recommended,
+      ...(o.best === true ? { best: true as const } : {}),
       // Only a same-origin path: the vox CSP allows nothing else.
       ...(typeof o.sampleUrl === "string" && o.sampleUrl.startsWith("/") && !o.sampleUrl.startsWith("//") ? { sampleUrl: o.sampleUrl } : {}),
     })),

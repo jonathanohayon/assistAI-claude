@@ -137,7 +137,8 @@ async function main() {
   assert.deepEqual(ev[0]!.metadata, { engine: "openai", key: "warmth", from: "closed", to: "open", adminId: ADMIN });
   assert.deepEqual(await mod.getStyleOpened(), { openai: ["warmth"] }, "the next request sees the flip, no restart");
   assert.deepEqual(styleControls("openai", "tenant", await mod.getStyleOpened()).map((c) => c.key), ["speed", "warmth"]);
-  assert.deepEqual(styleControls("gemini", "tenant", await mod.getStyleOpened()).map((c) => c.key), [], "another engine stays closed");
+  // Voice v2 (tamara-voice 0.6.0): the speed control shows on every engine; the opened warmth stays OpenAI's.
+  assert.deepEqual(styleControls("gemini", "tenant", await mod.getStyleOpened()).map((c) => c.key), ["speed"], "another engine stays closed (warmth not opened there)");
   // An unchanged re-send: 200, nothing rewritten, no event.
   r = await put(openWarmth);
   assert.deepEqual(r.body, { ok: true, changed: false, from: "open", to: "open", opened: { openai: ["warmth"] } });

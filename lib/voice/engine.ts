@@ -2,17 +2,20 @@
 //
 // These are exactly the fields the worker reads to build the voice engine
 // (config-fetcher → agent.ts): realtimeProvider, model, voice, speed (the
-// BASE speed: the worker multiplies it by the pace factor itself),
-// noiseReductionLevel and the full voiceProfile. Until worker V2 lands, the
-// web keeps serving these legacy fields; they must stay byte-identical.
+// BASE speed: the legacy custom speed, else 1), noiseReductionLevel and the
+// full voiceProfile. Voice v2: the web serves the pace STOP (5 values,
+// voiceProfile.pace) and the worker maps it per engine (tamara-voice
+// speedFor): a native speed where the engine has one, a pacing sentence
+// where it does not. The web no longer folds the two end paces.
 
 import { VOICE_STYLE_PRESETS, type Voice } from "@/lib/voice/contract";
+import { SPEED_STOP_TO_PACE, STYLE_PRESET_STOPS } from "tamara-voice";
 import { isCallStartLanguage } from "tamara-voice/catalogue";
 import { ADMIN_STYLE_MAX, mapOpenAI, resolveVoiceProfile } from "tamara-voice/engine";
 
 import { reportVoiceContractFallback, voiceModule, type StoredVoiceRow, type VoiceV2 } from "@/lib/voice/read";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
-import { PACE_SPEED } from "@/lib/voice/public";
+import type { VoicePace } from "@/lib/voice/public";
 import { DEFAULT_VOICE_PROFILE, type VoiceProfile } from "@/lib/voice-profile";
 
 export interface EngineSettings {
@@ -49,19 +52,6 @@ export interface EngineContext {
    * (languageSentenceForCall). Absent = no language sentence.
    */
   callLanguage?: { primary: string; spoken: readonly string[] };
-}
-
-/** Base speed × style factor, rounded like the stored speeds (3 decimals). */
-type EndPace = "very_slow" | "very_fast";
-const isEndPace = (p: string): p is EndPace => p === "very_slow" || p === "very_fast";
-/** Gemini / Grok: stronger than the worker's slow / fast sentences. Provisional until heard. */
-export const END_PACE_WORDS: Record<EndPace, string> = {
-  very_slow: "Speak very slowly and clearly, with a short pause between sentences.",
-  very_fast: "Speak fast and keep every sentence short, without rushing the words.",
-};
-
-function styledSpeed(base: number, factor: number): number {
-  return factor === 1 ? base : Math.round(base * factor * 1000) / 1000;
 }
 
 /**
@@ -114,7 +104,10 @@ export function withCallLanguageHint(e: EngineSettings, call: { language: string
 }
 
 /**
- * The v2 language sentence, only when it says what the prompt already says.
+ * The v2 language sentence (voice v2 / tamara-voice 0.6.0: always "", the
+ * module's languageInstructions returns "" — the ONE language rule lives in
+ * the prompt's language block, lib/persona/languages.ts). Kept for its tests
+ * and a mixed-version window. Before: only when it said what the prompt said.
  * ONE source: the stored preferred language must BE the call's effective
  * primaryLanguage (effectiveCallLanguage: on a connector call whose agent
  * names a start language, that language IS the call's primary; elsewhere the
@@ -150,24 +143,15 @@ function v2EngineSettings(v: Voice, stored: VoiceV2, ctx: EngineContext): Engine
   ) {
     throw new StoredMismatch();
   }
-  // ONE speed form (tamara-voice callStyle): a kept v1 pace keeps today's
-  // pace words / factor; an edited speed slider serves pace "normal" with the
-  // speed in the instruction (gemini / xai) or the factor (openai).
+  // ONE speed form (tamara-voice callStyle): the pace STOP is served as is
+  // (5 values, no end-pace fold: the slider stop, a kept v1 pace, a kept
+  // preset speed or the preset's own stop); the speed is the base speed only
+  // (today's v1EngineSettings), never a style factor.
   const cs = voiceModule.callStyle(stored, provider);
   if (cs.version === 0) throw new StoredMismatch();
-  const pace = cs.pace;
-  // The end-pace fold, exactly as today (v1EngineSettings).
-  const folded = isEndPace(pace);
-  const paceWords = folded && provider !== "openai" ? END_PACE_WORDS[pace as EndPace] : "";
-  const styleLine = servedStyleLine(cs.instruction, languageSentenceForCall(stored, ctx.callLanguage), a.speakingStyle);
-  const speakingStyle = paceWords ? [paceWords, styleLine.trim()].filter(Boolean).join(" ") : styleLine;
-  const baseSpeed = styledSpeed(a.speed ?? 1, cs.speedFactor);
+  const speakingStyle = servedStyleLine(cs.instruction, languageSentenceForCall(stored, ctx.callLanguage), a.speakingStyle);
   const today = v1EngineSettings(v, { ...ctx, stored: null });
-  return {
-    ...today,
-    speed: folded && provider === "openai" ? styledSpeed(baseSpeed, PACE_SPEED[pace]) : baseSpeed,
-    voiceProfile: { ...today.voiceProfile, pace: folded ? "normal" : pace, speakingStyle },
-  };
+  return { ...today, voiceProfile: { ...today.voiceProfile, pace: cs.pace, speakingStyle } };
 }
 
 /**
@@ -191,26 +175,35 @@ export function toEngineSettings(v: Voice, ctx: EngineContext): EngineSettings {
 }
 
 /**
- * The served speed of a v1 voice on `provider`: the base speed × the style
- * preset's factor, and on OpenAI the end-pace fold (V9a). THE computation
- * v1EngineSettings serves as the payload's `speed` (moved verbatim). It is
- * NOT the speed an OpenAI call speaks: the worker still multiplies it by the
- * pace factor and clamps it (servedCallSpeedOpenai below).
- * `applyStyle` false = the legacy column write (warm preset, no fold).
+ * The served speed of a v1 voice: the BASE speed only, i.e. the legacy custom
+ * speed, else 1 (voice v2: the pace travels as the stop, voiceProfile.pace,
+ * and the worker maps it per engine; no style factor, no end-pace fold). It
+ * is NOT the speed an OpenAI call speaks: the worker still applies the stop
+ * and clamps it (servedCallSpeedOpenai below). The same on every engine.
  */
-export function servedV1Speed(v: Voice, provider: RealtimeProvider, applyStyle = true): number {
-  const preset = applyStyle ? VOICE_STYLE_PRESETS[v.style][provider] : VOICE_STYLE_PRESETS.warm[provider];
-  const folded = applyStyle && isEndPace(v.pace);
-  const baseSpeed = styledSpeed(v.advanced.speed ?? 1, preset.speedFactor);
-  return folded && provider === "openai" ? styledSpeed(baseSpeed, PACE_SPEED[v.pace]) : baseSpeed;
+export function servedV1Speed(v: Voice): number {
+  return v.advanced.speed ?? 1;
+}
+
+/**
+ * The served pace stop of a v1 voice. The voice's own pace when it is not
+ * "normal"; at "normal", an old style preset that carries a speed (dynamic /
+ * calm) serves its stop (tamara-voice STYLE_PRESET_STOPS: dynamic = fast,
+ * calm = slow), on top of a kept custom speed as the preset's factor was
+ * before; the same rule as tamara-voice callStyle for a stored voice.
+ * `applyStyle` false = the legacy column write: the voice's own pace, no preset.
+ */
+export function servedV1Pace(v: Voice, applyStyle = true): VoicePace {
+  if (!applyStyle || v.pace !== "normal") return v.pace;
+  return SPEED_STOP_TO_PACE[STYLE_PRESET_STOPS[v.style].speed];
 }
 
 /**
  * The speed an OpenAI call served `v` really speaks: the payload this file
- * builds for it (v1EngineSettings: `speed` and the folded voiceProfile.pace),
- * read by tamara-voice's OWN mapOpenAI, the function the worker runs
- * (base x style factor x PACE_FACTOR, rounded to 2 decimals, clamped to
- * [0.5, 1.5]). Never a second copy of the formula, so it cannot drift from
+ * builds for it (v1EngineSettings: the base `speed` and the voiceProfile.pace
+ * stop), read by tamara-voice's OWN mapOpenAI, the function the worker runs
+ * (v0.6.0: base x the stop's OpenAI factor, clamped to the OpenAI band
+ * 0.90-1.10, Q8). Never a second copy of the formula, so it cannot drift from
  * the call. Read by the pre-rendered opener (lib/voice/reception-stored-voice.ts).
  */
 export function servedCallSpeedOpenai(v: Voice): number {
@@ -224,25 +217,20 @@ export function servedCallSpeedOpenai(v: Voice): number {
 function v1EngineSettings(v: Voice, ctx: EngineContext): EngineSettings {
   const a = v.advanced;
   const provider: RealtimeProvider = v.engine === "auto" ? "openai" : v.engine;
+  const applyStyle = ctx.applyStyle !== false;
   // Style preset (V6). "warm" is empty on every engine = today, unchanged.
-  const preset =
-    ctx.applyStyle === false ? VOICE_STYLE_PRESETS.warm[provider] : VOICE_STYLE_PRESETS[v.style][provider];
-  // V9a: the two new pace ends are FOLDED into fields the live worker reads
-  // (it knows only slow / normal / fast): served pace "normal" + the factor in
-  // the OpenAI speed, or a stronger sentence for Gemini / Grok. Only when
-  // serving — the legacy columns keep the real pace (applyStyle: false).
-  const folded = ctx.applyStyle !== false && isEndPace(v.pace);
-  const paceWords = folded && provider !== "openai" ? END_PACE_WORDS[v.pace as EndPace] : "";
+  // Voice v2: the preset's TEXT is its openai column on every engine (no
+  // speed words); its speed travels as the pace stop (servedV1Pace).
+  const preset = applyStyle ? VOICE_STYLE_PRESETS[v.style].openai : VOICE_STYLE_PRESETS.warm.openai;
   // No preset text → the tenant's line verbatim (byte-identical to today).
-  const styleLine = preset.instruction
+  const speakingStyle = preset.instruction
     ? [preset.instruction, a.speakingStyle.trim()].filter(Boolean).join(" ")
     : a.speakingStyle;
-  const speakingStyle = paceWords ? [paceWords, styleLine.trim()].filter(Boolean).join(" ") : styleLine;
   return {
     realtimeProvider: provider,
     model: a.model ?? ctx.defaultModel,
     voice: v.voiceId,
-    speed: servedV1Speed(v, provider, ctx.applyStyle !== false),
+    speed: servedV1Speed(v),
     noiseReductionLevel: v.noiseReduction,
     voiceProfile: {
       ...DEFAULT_VOICE_PROFILE,
@@ -254,7 +242,7 @@ function v1EngineSettings(v: Voice, ctx: EngineContext): EngineSettings {
       minInterruptionMs: a.minInterruptionMs,
       idleHangupSec: a.idleHangupSec,
       maxDurationMin: a.maxDurationMin,
-      pace: folded ? "normal" : v.pace,
+      pace: servedV1Pace(v, applyStyle),
       pronunciations: v.pronunciations,
       fillers: a.fillers,
       speakingStyle,

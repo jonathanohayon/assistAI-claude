@@ -267,7 +267,8 @@ async function main() {
     const iGuard = c.indexOf("guardCallLanguageSafely(");
     const iEngine = c.indexOf("toEngineSettings(voiceConfig");
     assert.ok(iDecide > 0 && iDecide < iGuard && iGuard < iEngine, `${f}: override decision → language guard → toEngineSettings`);
-    assert.match(c, /const \{ voice: voiceConfig \} = await guardCallLanguageSafely\(/, `${f}: the served voiceConfig IS the guard's`);
+    // Voice v2: the guard's engine × language table rides along (the prompt's language block names the served engine's languages).
+    assert.match(c, /const \{ voice: voiceConfig(?:, languages: engineLanguageTable)? \} = await guardCallLanguageSafely\(/, `${f}: the served voiceConfig IS the guard's`);
     assert.equal((c.match(/toEngineSettings\(/g) ?? []).length, 1, `${f}: one engine-settings build`);
   }
   // Every session-config origin is served by one of those three handlers.

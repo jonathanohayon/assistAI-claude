@@ -15,6 +15,7 @@ import { reportTenantFallback } from "@/lib/tenant-fallback";
 import { resolveInboundTenantWith } from "@/lib/tenant-resolution";
 import { workerRuntimeConfig } from "@/lib/agent/worker-runtime-config";
 import { inboundSessionInstructions } from "@/lib/agent/session-instructions";
+import { servedLanguageRule } from "@/lib/agent/call-language-rule";
 import { effectiveCallLanguage, toEngineSettings, withCallLanguageHint } from "@/lib/voice/engine";
 import { callSpokenLanguages, effectiveSpokenLanguages } from "@/lib/persona/languages";
 import { storedVoiceRow } from "@/lib/voice/read";
@@ -389,25 +390,6 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     callLanguage.language,
   );
 
-  // The session instructions: ONE pure function (also used by the prompt
-  // preview). Block order, admin blocks (blanked when inheritAdminGlobals is
-  // false), knowledge, language, capabilities.
-  const mergedInstructions = inboundSessionInstructions({
-    config,
-    callLanguage: { primary: callLanguage.language, spoken: callSpoken },
-    planKey,
-    directives: {
-      globalByPlan,
-      spokenTimeByPlan,
-      spokenPhoneByPlan,
-      hangupByPlan,
-      configBlocksByPlan,
-      blockOrderByPlan,
-      capabilitiesByPlan,
-    },
-    capabilities: { calendar: features.calendar, crm: features.crm, orders: ordersEnabled },
-  });
-
   // Strip internal IDs — the agent only needs the runtime values.
   // personaConfig (P3) stays out of the worker payload: calls still read the
   // legacy persona columns until the reader switch. Same for the Tools
@@ -604,7 +586,7 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   // The guard's voice is also the model by the SERVED engine (VP 2026-12-08,
   // lib/engine-language-voice.ts servedOn): OpenAI + the default model → the
   // latest offered; Gemini / Grok or an explicit model → today's bytes.
-  const { voice: voiceConfig } = await guardCallLanguageSafely({
+  const { voice: voiceConfig, languages: engineLanguageTable } = await guardCallLanguageSafely({
     path: "inbound",
     userId: tenant.user.id,
     voice: decidedVoice,
@@ -640,6 +622,44 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     servedEngine: engine.realtimeProvider,
     language: callLanguage.language,
   });
+  // The language of the agent wins over an admin languageHint (withCallLanguageHint).
+  const servedEngine = onGptLive(withCallLanguageHint(engine, callLanguage), liveDecision);
+
+  // The session instructions: ONE pure function (also used by the prompt
+  // preview). Block order, admin blocks (blanked when inheritAdminGlobals is
+  // false), knowledge, language, capabilities. Built AFTER the engine
+  // decision (voice v2): the language block will name the languages of the
+  // SERVED engine. Pure, and its inputs (config, the call's language and
+  // spoken list, the plan, the directives, the tools) are all read above and
+  // never written in between, so the text is the same as when it was built
+  // before the voice steps (its builders contain no throw).
+  const mergedInstructions = inboundSessionInstructions({
+    config,
+    callLanguage: {
+      primary: callLanguage.language,
+      spoken: callSpoken,
+      // Voice v2: the rule names the SERVED engine's languages (GPT-Live included) and the admin's lock.
+      rule: servedLanguageRule({
+        primary: callLanguage.language,
+        spoken: callSpoken,
+        engine: servedEngine.realtimeProvider,
+        model: servedEngine.model,
+        table: engineLanguageTable,
+        lock: servedEngine.voiceProfile.languageLock,
+      }),
+    },
+    planKey,
+    directives: {
+      globalByPlan,
+      spokenTimeByPlan,
+      spokenPhoneByPlan,
+      hangupByPlan,
+      configBlocksByPlan,
+      blockOrderByPlan,
+      capabilitiesByPlan,
+    },
+    capabilities: { calendar: features.calendar, crm: features.crm, orders: ordersEnabled },
+  });
 
   return NextResponse.json({
     ...runtime,
@@ -655,7 +675,7 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     // when the marker's profile was applied; every other payload: absent.
     ...(testVoice ? { voiceTestVoice: testVoice.v2 } : {}),
     // The language of the agent wins over an admin languageHint (withCallLanguageHint).
-    ...onGptLive(withCallLanguageHint(engine, callLanguage), liveDecision),
+    ...servedEngine,
     // Call transfer target ('' = none): the worker registers transfer_call only if set.
     transferNumber: tenant.config.transferNumber ?? "",
     // Greeting the worker speaks verbatim, AI disclosure included — the SAME

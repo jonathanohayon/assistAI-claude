@@ -17,6 +17,7 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 
 import { dropAddedSincePin } from "../payload-added-since-pin.mjs";
+import { alignVoiceV2SincePin } from "../voice-v2-since-pin.mjs";
 
 const [mode, mainFile, branchFile, today, latest, listed, envToday, envListed] = process.argv.slice(2);
 const envCases = new Set((envListed ?? "").split(",").filter(Boolean));
@@ -64,9 +65,9 @@ assert.deepEqual(Object.keys(a).sort(), Object.keys(b).sort(), "the same cases")
 const changed = [];
 for (const k of Object.keys(a).sort()) {
   if (a[k].status !== b[k].status) problems.push(`${k}: status ${a[k].status} → ${b[k].status}`);
-  const x = body(a[k].text);
-  // Keys added after the pin (canDeliverOwnerRecap), checked then set aside.
-  const y = dropAddedSincePin(x, body(b[k].text));
+  // Keys added after the pin (canDeliverOwnerRecap), checked then set aside; then the voice v2
+  // changes (the language block, the outbound temperature / reactivite), on their path only.
+  const [x, y] = alignVoiceV2SincePin(body(a[k].text), dropAddedSincePin(body(a[k].text), body(b[k].text)));
   if (mode === "identical") {
     try {
       assert.deepEqual(y, x);

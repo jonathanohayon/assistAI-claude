@@ -2324,7 +2324,7 @@
       },
       "pace": {
         "label": "Débit de parole",
-        "what": "Débit de parole de Tamara. OpenAI l'applique comme réglage de vitesse ; Gemini et Grok le suivent comme consigne de parole.",
+        "what": "Débit de parole de Tamara. Appliqué sur tous les moteurs : comme réglage de vitesse quand le moteur en a un, comme consigne de parole sinon.",
         "tip": "« Lent » pour un public âgé ou des lignes de mauvaise qualité ; « Rapide » pour des échanges très courts."
       },
       "pronunciations": {
@@ -2365,7 +2365,7 @@
       },
       "openaiReasoning": {
         "label": "Raisonnement",
-        "what": "Effort de réflexion d'OpenAI avant chaque réponse. « Selon le modèle » = aucun sur gpt-realtime-2, bas sur 2.1.",
+        "what": "Effort de réflexion d'OpenAI avant chaque réponse. « Selon le modèle » et « Défaut du fournisseur » = bas, sur tous les modèles.",
         "tip": "Plus haut = meilleur sur les demandes complexes mais réponses plus lentes ; gardez « Selon le modèle » pour la prise de rendez-vous."
       },
       "noiseReduction": {
@@ -2408,11 +2408,11 @@
         "far_field": "Champ lointain (haut-parleur, voiture)"
       },
       "openaiReasoning": {
-        "none": "Aucun",
+        "none": "Défaut du fournisseur (= bas)",
         "low": "Bas",
         "medium": "Moyen",
         "high": "Haut",
-        "default": "Selon le modèle"
+        "default": "Selon le modèle (bas)"
       },
       "pace": {
         "very_slow": "Très lent",

@@ -370,16 +370,18 @@ async function main() {
   {
     const tenantKeys = async (engine: string, stored: string | null) =>
       styleControls(engine, "tenant", await resolveOnce(stored)).map((c) => c.key);
+    // Voice v2 (tamara-voice 0.6.0): the speed control on every engine; warmth / emotion follow the opened gate.
     assert.deepEqual(await tenantKeys("openai", null), ["speed"]);
-    assert.deepEqual(await tenantKeys("gemini", null), []);
+    assert.deepEqual(await tenantKeys("gemini", null), ["speed"]);
     const opened = JSON.stringify({ gemini: ["warmth"] });
-    assert.deepEqual(await tenantKeys("gemini", opened), ["warmth"], "gemini warmth opened");
+    assert.deepEqual(await tenantKeys("gemini", opened), ["speed", "warmth"], "gemini warmth opened");
     assert.deepEqual(await tenantKeys("openai", opened), ["speed"], "openai still closed");
-    assert.deepEqual(await tenantKeys("xai", opened), [], "xai still closed");
-    assert.deepEqual(await tenantKeys("gemini", CORRUPT), [], "unreadable → closed");
+    assert.deepEqual(await tenantKeys("xai", opened), ["speed"], "xai still closed");
+    assert.deepEqual(await tenantKeys("gemini", CORRUPT), ["speed"], "unreadable → closed");
     // An admin always sees them, inTest until opened.
     const admin = styleControls("gemini", "admin", await resolveOnce(opened)).map((c) => [c.key, c.inTest]);
     assert.deepEqual(admin, [
+      ["speed", false],
       ["warmth", false],
       ["emotion", true],
     ]);

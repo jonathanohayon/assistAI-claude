@@ -86,6 +86,7 @@ import {
 } from "@/lib/voice/connector-voice-view";
 import { isStoredV2, readStoredVoice, storedVersion, storedVoiceRow } from "@/lib/voice/read";
 import { voxEngineChoiceEnabled } from "@/lib/voice/engine-choice-switch";
+import { ownerRefusal } from "@/lib/api/refusal";
 import { applyConnectorVoiceEdit, engineForEdit } from "@/lib/voice/voice-edit";
 import { withWireVoiceId } from "@/lib/voice/voice-slugs";
 
@@ -143,6 +144,12 @@ const NO_STORE = { "cache-control": "no-store" };
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   Response.json(body, { status, headers: { ...NO_STORE, ...headers } });
 export const notFound = () => new Response(null, { status: 404, headers: NO_STORE });
+/**
+ * A 400 body: a tenant gets `fields` as neutral ids (lib/api/refusal.ts); an admin
+ * viewer's bodies stay exactly as before (no `fields`).
+ */
+const voiceRefusal = (error: "invalid_profile" | "invalid_body", fields: string[], viewer: StyleViewer) =>
+  viewer === "admin" ? { error } : ownerRefusal(error, fields, "tenant");
 const unavailable = () => json({ error: "unavailable" }, 503);
 
 export type VoiceSaveBody = { profile: Record<string, unknown>; engineTag: string; ifMatch: string; engineOption?: string };
@@ -153,7 +160,7 @@ export type VoiceSaveBody = { profile: Record<string, unknown>; engineTag: strin
  * option key or "auto", a string of 1..64 chars); otherwise a 4th key is
  * refused exactly as today.
  */
-export async function readVoiceSaveBody(req: Request, allowEngineOption = false): Promise<VoiceSaveBody | null> {
+export async function readVoiceSaveBody(req: Request, allowEngineOption = false, refused?: { fields: string[] }): Promise<VoiceSaveBody | null> {
   const declared = Number(req.headers.get("content-length") ?? "0");
   if (Number.isFinite(declared) && declared > CONNECTOR_VOICE_MAX_BODY_BYTES) return null;
   let text: string;
@@ -177,7 +184,11 @@ export async function readVoiceSaveBody(req: Request, allowEngineOption = false)
   const { profile, engineTag, ifMatch } = b;
   if (!profile || typeof profile !== "object" || Array.isArray(profile)) return null;
   // The engine and the model never come from the browser.
-  if ("engine" in profile || "model" in profile) return null;
+  if ("engine" in profile || "model" in profile) {
+    // The paths the browser may not send (schema paths only).
+    if (refused) refused.fields = ["engine" in profile ? "voice.engine" : "", "model" in profile ? "voice.advanced.model" : ""].filter(Boolean);
+    return null;
+  }
   if (typeof engineTag !== "string" || typeof ifMatch !== "string") return null;
   if (withOption) {
     const o = b.engineOption;
@@ -300,8 +311,9 @@ export async function prepareConnectorVoiceSave(
 ): Promise<{ ok: true; plan: ConnectorVoiceSavePlan } | { ok: false; response: Response }> {
   const no = (response: Response) => ({ ok: false as const, response });
   const choiceOn = (deps.engineChoiceOn ?? voxEngineChoiceEnabled)();
-  const read0 = await readVoiceSaveBody(req, choiceOn && t.site === "vox");
-  if (!read0) return no(json({ error: "invalid_body" }, 400));
+  const refused: { fields: string[] } = { fields: [] };
+  const read0 = await readVoiceSaveBody(req, choiceOn && t.site === "vox", refused);
+  if (!read0) return no(json(voiceRefusal("invalid_body", refused.fields, t.viewer), 400));
   let body = read0;
   if (!UUID.test(t.userId) || !UUID.test(t.connectorId)) return no(notFound());
   try {
@@ -341,7 +353,7 @@ export async function prepareConnectorVoiceSave(
     // M3: the engine option (switch on, vox): which option the save lands on and its profile keys.
     const choice = body.engineOption !== undefined || (choiceOn && t.site === "vox") ? engineOptionEdit(view, body) : null;
     if (choice && !choice.ok) {
-      if (choice.error === "invalid_profile") return no(json({ error: "invalid_profile" }, 400));
+      if (choice.error === "invalid_profile") return no(json(voiceRefusal("invalid_profile", ["voice.voiceId"], t.viewer), 400));
       return no(await conflict(choice.error));
     }
     const post = choice?.ok && choice.post ? choice.post : engineForEdit(view, body.profile)!;
@@ -356,7 +368,7 @@ export async function prepareConnectorVoiceSave(
 
     const profile = choice?.ok ? { ...body.profile, ...choice.keys } : body.profile;
     const edit = await applyConnectorVoiceEdit(saved, profile, post.engine, t.viewer, opened);
-    if (!edit.ok) return no(json({ error: "invalid_profile" }, 400));
+    if (!edit.ok) return no(json(voiceRefusal("invalid_profile", edit.fields, t.viewer), 400));
 
     const plan: ConnectorVoiceSavePlan = {
       stored,
