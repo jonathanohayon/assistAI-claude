@@ -1453,6 +1453,20 @@
         "retry": "Réessayer",
         "home": "Retour à l'accueil",
         "help": "Lire l'aide"
+      },
+      "account": {
+        "notFound": {
+          "title": "Introuvable · Vox Tamara",
+          "h1": "Cette page n'existe pas",
+          "lede": "Ce que vous cherchez n'existe pas, ou n'est pas dans votre compte."
+        },
+        "error": {
+          "title": "Erreur · Vox Tamara",
+          "h1": "Cette page n'a pas pu s'afficher",
+          "lede": "Un problème est survenu de notre côté. Réessayez dans un instant.",
+          "retry": "Réessayer"
+        },
+        "agents": "Retour à Mes agents"
       }
     },
     "start": {
