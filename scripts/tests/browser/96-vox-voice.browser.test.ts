@@ -55,7 +55,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import type { Page, Request } from "playwright-core";
+import type { Locator, Page, Request } from "playwright-core";
 
 import { VOX_PATHS } from "../../../components/vox/routes";
 import { VOICE_FIELD_SENTENCES } from "../../../components/voice-module/field-sentences";
@@ -225,6 +225,29 @@ function testPlace(page: Page): Promise<{ panel: { left: number; right: number; 
   }, MODULE);
 }
 const under = (p: NonNullable<Awaited<ReturnType<typeof testPlace>>>) => p.test.top >= p.panel.bottom - 0.5;
+
+/**
+ * Test-only (VP 17/12): hold a PLAYING sample at ~40 % for the shot: the live audio paused, then seeked to 40 % of
+ * its duration (a seek fires timeupdate, which the module's ring reads); returns the ring's value once it is 20–80.
+ */
+async function holdAtForty(page: Page, audios: "__q2Audios" | "__vmAudios", ring: Locator): Promise<number> {
+  await page.evaluate(async (key) => {
+    const list = ((window as unknown as Record<string, HTMLMediaElement[] | undefined>)[key] ?? []).filter((a) => !a.paused || a.currentTime > 0);
+    for (const a of list) {
+      a.pause();
+      if (!Number.isFinite(a.duration) || a.duration <= 0) await new Promise((r) => a.addEventListener("loadedmetadata", r, { once: true }));
+      await new Promise<void>((r) => {
+        a.addEventListener("seeked", () => r(), { once: true });
+        a.currentTime = a.duration * 0.4;
+      });
+      a.dispatchEvent(new Event("timeupdate"));
+    }
+  }, audios);
+  return (await waitUntil("the ring between 20 and 80 %", async () => {
+    const v = Number(await ring.getAttribute("data-vm-listen-progress"));
+    return v >= 20 && v <= 80 ? v : null;
+  }))!;
+}
 
 void runSuite(async () => {
   const tFlow = Date.now();
@@ -558,9 +581,10 @@ void runSuite(async () => {
         `#794 ${l} ${w}: lend-voice hides the cards, « Écouter », the engine row, pace and « Plus de réglages » (${JSON.stringify(lend)})`,
       );
       assert.ok(lend.note && lend.language && lend.mic, `#794 ${l} ${w}: lend-voice keeps the line, the language row and the mic test (${JSON.stringify(lend)})`);
-      // Q2 (« state it ONCE »): in lend-voice the summary would only repeat the language row right under it, so NO
-      // summary line at all (presence: lead's line is there, with the voice and more).
-      assert.ok(lead.summaryLine && lead.summary.length >= 2, `#794 ${l} ${w}: presence: lead's summary line has the voice and more (${JSON.stringify(lead.summary)})`);
+      // Q2 (VP 17/12, « state it ONCE » as a rule): every part the line would say is on its own row (lead: the cards,
+      // the pace, the language row; lend-voice: the language row), so NO in-panel line in either role (presence:
+      // those rows ARE drawn: lead's cards / pace and lend's language row are asserted above).
+      assert.ok(!lead.summaryLine && lead.summary.length === 0, `#794 ${l} ${w}: no summary line in lead (${JSON.stringify(lead.summary)})`);
       assert.ok(!lend.summaryLine && lend.summary.length === 0, `#794 ${l} ${w}: no summary line in lend-voice (${JSON.stringify(lend.summary)})`);
       ok(`#794 ${l} ${w}: « Tamara prête sa voix » → the voice controls gone, « ${lend.note} », the language row + the mic test kept`);
       await roleShots(`lend-voice-${w}-${l}`);
@@ -597,12 +621,32 @@ void runSuite(async () => {
         const line = page.locator(`${MODULE} [data-vm-field-error="voiceId"]`);
         await until(`q2 refusal ${w}: the voice sentence`, line.waitFor());
         await waitUntil(`q2 refusal ${w}: the cards' tab stop focused`, () => page.evaluate((sel) => !!(document.activeElement as Element | null)?.matches(`${sel} [role="radio"][tabindex="0"]`), CARD_GROUP));
-        const group = await page.locator(CARD_GROUP).evaluate((el) => ({ invalid: el.getAttribute("aria-invalid"), describedBy: el.getAttribute("aria-describedby") ?? "" }));
+        const group = await page.locator(CARD_GROUP).evaluate((el) => {
+          const probe = document.createElement("span");
+          probe.style.color = "var(--vm-danger)";
+          el.appendChild(probe);
+          const danger = getComputedStyle(probe).color;
+          probe.remove();
+          const focused = document.activeElement;
+          return {
+            invalid: el.getAttribute("aria-invalid"),
+            describedBy: el.getAttribute("aria-describedby") ?? "",
+            vmInvalid: el.getAttribute("data-vm-invalid"),
+            border: getComputedStyle(el).borderTopColor,
+            danger,
+            forceRing: focused?.getAttribute("data-vm-force-ring") ?? null,
+            outline: focused ? getComputedStyle(focused).outlineStyle : "",
+          };
+        });
         const lineId = await line.getAttribute("id");
         assert.equal(intercepted, 1, `q2 refusal ${w}: the PATCH answered by the test's route (nothing reached the server)`);
         assert.equal(group.invalid, "true", `q2 refusal ${w}: the cards' group is aria-invalid`);
         assert.ok(lineId && group.describedBy.split(" ").includes(lineId), `q2 refusal ${w}: described by its sentence (${group.describedBy})`);
         assert.equal((await line.textContent())?.trim(), VOICE_FIELD_SENTENCES.voiceId.fr, `q2 refusal ${w}: the module's sentence`);
+        assert.equal(group.vmInvalid, "", `q2 refusal ${w}: data-vm-invalid on the cards' group`);
+        assert.equal(group.border, group.danger, `q2 refusal ${w}: the group's border is the danger token (${group.border} vs ${group.danger})`);
+        assert.equal(group.forceRing, "", `q2 refusal ${w}: the focused card carries data-vm-force-ring`);
+        assert.equal(group.outline, "solid", `q2 refusal ${w}: the forced ring is drawn`);
         assert.equal(((await page.locator('[data-voice-site="vox"] [data-voice-status]').textContent()) ?? "").trim(), "", `q2 refusal ${w}: every id placed → no generic status line`);
         await page.mouse.move(0, 0);
         await captureForReview(page, `q2-refusal-vox-${w}`);
@@ -639,13 +683,14 @@ void runSuite(async () => {
       const listen = page.locator(LISTEN).first();
       await listen.click();
       await waitUntil("q2 playing: data-state « playing » with its ring", async () => (await listen.getAttribute("data-state")) === "playing" && (await listen.locator("[data-vm-listen-progress]").count()) === 1);
-      await page.evaluate(() => ((window as unknown as { __vmAudios?: HTMLMediaElement[] }).__vmAudios ?? []).forEach((a) => a.pause()));
+      const at = await holdAtForty(page, "__vmAudios", listen.locator("[data-vm-listen-progress]"));
+      assert.equal(await listen.getAttribute("data-state"), "playing", "q2 playing: still « playing » for the shot");
       const stopName = (await listen.getAttribute("aria-label")) ?? "";
       assert.ok(stopName.startsWith(M.stopListen.split("{name}")[0]), `q2 playing: named « ${M.stopListen} » (got « ${stopName} »)`);
       await listen.evaluate((el) => el.closest("[data-voice-card]")?.scrollIntoView({ block: "center", behavior: "instant" }));
       await page.mouse.move(0, 0);
       await captureForReview(page, "q2-playing-vox-1280");
-      ok(`q2-playing-vox-1280: « ${stopName} », playing, progress ${await listen.locator("[data-vm-listen-progress]").getAttribute("data-vm-listen-progress")} %`);
+      ok(`q2-playing-vox-1280: « ${stopName} », playing, the ring at ${at} % (held 20–80)`);
       await listen.click();
 
       // Lend-voice: the summary line omitted.

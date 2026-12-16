@@ -99,6 +99,7 @@ export function PaceSlider({
           disabled={disabled}
           aria-valuetext={current}
           aria-invalid={ariaInvalid(error)}
+          data-vm-invalid={ariaInvalid(error) ? "" : undefined}
           aria-describedby={describedBy(error?.domId)}
           onChange={(e) => {
             e.currentTarget.dataset[MOVED] = "1";

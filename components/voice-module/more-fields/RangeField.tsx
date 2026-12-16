@@ -52,6 +52,7 @@ export function RangeField({
         value={value}
         disabled={disabled}
         aria-invalid={ariaInvalid(error)}
+        data-vm-invalid={ariaInvalid(error) ? "" : undefined}
         aria-describedby={describedBy(hintId, error?.domId)}
         aria-valuetext={`${value} / ${max}`}
         onChange={(e) => onChange(Number(e.currentTarget.value))}

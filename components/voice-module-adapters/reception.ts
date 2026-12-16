@@ -22,6 +22,8 @@ import type { StylePresetId, VoiceModuleCapabilities, VoiceModuleDevData, VoiceM
 import { LANGUAGE_HINT_IDS, STYLE_PRESET_IDS } from "@/components/voice-module/types";
 import { catalogueIdOfSlug, voiceName, voiceSlug } from "@/lib/voice/voice-label";
 import { neutralFieldIds } from "./field-ids";
+import { voiceSummaryText } from "@/components/voice-module/VoiceSummary";
+import type { VoiceModuleLocale } from "@/components/voice-module/types";
 
 import { mergeClientVoice, STYLE_SELECTOR_TENANT_VISIBLE, VOICE_PACES, VOICE_SLUGS, VOICE_STYLES, type ClientVoice, type ClientVoiceParse } from "@/components/bricks/voice/voice-client";
 import {
@@ -101,12 +103,6 @@ export interface ReceptionModuleProps {
   previewRate: number;
   /** The developer fields' validation data: VoiceBrick's own ADVANCED_LIMITS / SPEED_LIMITS. */
   devFields: VoiceModuleDevData;
-  /**
-   * Q2 (VP, one sentence on both sites): the voice saved is not offered for the language the calls run in (the
-   * served choice's engine × language guard), so the calls use its equivalent (`choice.current`, the selected
-   * card): the module's « Voix équivalente pour cette langue… » line, as vox. Before: no line on reception.
-   */
-  voiceNote?: "closestLanguage";
   /** The samples' one language (data, VoiceModuleProps.sampleLanguage). */
   sampleLanguage?: VoiceSampleLanguage;
 }
@@ -225,16 +221,18 @@ export function receptionModuleProps(input: ReceptionModuleInput): ReceptionModu
     capabilities: receptionCapabilities(input),
     previewRate: listenPlaybackRate(choice, value),
     devFields: { limitRanges: ADVANCED_LIMITS, speedRange: SPEED_LIMITS },
-    ...(receptionServesEquivalent(value, choice) ? { voiceNote: "closestLanguage" as const } : {}),
     ...(input.sampleLanguage ? { sampleLanguage: input.sampleLanguage } : {}),
   };
 }
 
-/** The saved voice is not among the served options and the calls use another one (`current`): its equivalent. */
-export function receptionServesEquivalent(value: Pick<ClientVoice, "voiceId">, choice: ServedVoiceChoice | null | undefined): boolean {
-  if (!choice || choice.current === null || !value.voiceId) return false;
-  if (choice.options.some((o) => voiceSlug(o.id) === value.voiceId)) return false;
-  return voiceSlug(choice.current) !== value.voiceId;
+/**
+ * Q2 (VP 17/12): THE voice summary string for reception's host (the voice tile's subtitle, closed and open, and the
+ * hero's « Voix » line: one value, they cannot disagree): the MODULE's string (voiceSummaryText, one source) over
+ * the receptionist's module data: « Liat · Normal » (no gender), the style too for an admin (the chips).
+ */
+export function receptionSummaryText(locale: VoiceModuleLocale, input: Pick<ReceptionModuleInput, "value" | "isAdmin" | "choice" | "nameOf">): string {
+  const p = receptionModuleProps({ ...input, developerMode: false, showPace: true });
+  return voiceSummaryText({ locale, capabilities: p.capabilities, voices: p.voices, value: p.value });
 }
 
 /**

@@ -21,7 +21,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import "./voice-module.css";
 
-import { isNewRefusal, NO_FIELD_ERRORS, planFieldErrors, visibleEngines, type FieldErrorMap } from "./field-errors";
+import { forceFocusRing, isNewRefusal, NO_FIELD_ERRORS, planFieldErrors, visibleEngines, type FieldErrorMap } from "./field-errors";
 import { ariaInvalid, describedBy, FieldErrorLine } from "./FieldErrorLine";
 import { vmText } from "./messages";
 import { EngineStatusLines, NoteLine, voiceNoteKey } from "./notes";
@@ -87,7 +87,15 @@ export function VoiceModule(props: VoiceModuleProps) {
     // After the disclosures opened (their render): the first control in error, in document order. The ONE focus the
     // module moves outside a user event, and only behind isNewRefusal(): the owner's own save was just refused
     // (scripts/tests/voice-module-scroll-writers.test.ts allows exactly that).
-    const frame = requestAnimationFrame(() => firstInvalidTarget(root.current)?.focus());
+    // VP 17/12: the person SEES where they are taken, on every browser: the forced ring (data-vm-force-ring, removed on
+    // the control's next input / blur) + the error border (data-vm-invalid). `focusVisible` is passed too (harmless
+    // where unsupported, never relied on; TS's FocusOptions lacks the key: a widened type).
+    const frame = requestAnimationFrame(() => {
+      const target = firstInvalidTarget(root.current);
+      if (!target) return;
+      forceFocusRing(target);
+      target.focus({ focusVisible: true } as FocusOptions & { focusVisible: boolean });
+    });
     return () => cancelAnimationFrame(frame);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per reveal (a new refusal), never per re-render
   }, [reveal]);
@@ -119,6 +127,7 @@ export function VoiceModule(props: VoiceModuleProps) {
             disabled={disabled}
             data-voice-engine
             aria-invalid={ariaInvalid(errors.engine)}
+            data-vm-invalid={ariaInvalid(errors.engine) ? "" : undefined}
             aria-describedby={describedBy(errors.engine?.domId)}
             onChange={(e) => {
               const id = e.target.value;
@@ -153,6 +162,7 @@ export function VoiceModule(props: VoiceModuleProps) {
             disabled={disabled}
             data-voice-language
             aria-invalid={ariaInvalid(errors.language)}
+            data-vm-invalid={ariaInvalid(errors.language) ? "" : undefined}
             aria-describedby={describedBy(errors.language?.domId)}
             onChange={(e) => {
               const id = e.target.value;

@@ -330,6 +330,7 @@ export function VoiceCardsView(p: VoiceCardsViewProps) {
         role="radiogroup"
         aria-labelledby={p.labelId}
         aria-invalid={p.errorId ? true : undefined}
+        data-vm-invalid={p.errorId ? "" : undefined}
         aria-describedby={p.errorId}
         onKeyDown={p.onCardKeys}
         onBlur={p.onCardsBlur}

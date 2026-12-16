@@ -73,6 +73,7 @@ export function KeyTermsField({
           }}
           placeholder={m.keyTermsPlaceholder}
           aria-invalid={ariaInvalid(error)}
+          data-vm-invalid={ariaInvalid(error) ? "" : undefined}
           aria-describedby={describedBy(error?.domId)}
           disabled={disabled || value.length >= KEY_TERM_MAX.items}
           className={`flex-1 ${INPUT}`}

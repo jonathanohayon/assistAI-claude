@@ -11,7 +11,7 @@
 //   5. vox: the PATCH's 400 fields → the adapter's state → the module (aria-invalid + sentence + focus on the pace
 //      slider); the status line's generic only when an id is unplaced (unknown → both);
 //   6. « Écouter » that can't load → a one-line reason tied to its button (both a refused play and a load error);
-//   7. the equivalent voice: the SAME module sentence on both sites.
+//   7. the equivalent voice: vox's module sentence; reception emits none (its language case is unreachable).
 // Mock data only (example ids, /mock/ urls), no network. Run with:  npx tsx scripts/tests/voice-module-field-errors.test.ts
 import "./lib/voice-order-harness";
 
@@ -68,14 +68,13 @@ async function main() {
   const { VoiceCards } = req("../../components/voice-module/VoiceCards") as typeof import("../../components/voice-module/VoiceCards");
   const { ReceptionVoiceModule } = req("../../components/bricks/voice/ReceptionVoiceModule") as typeof import("../../components/bricks/voice/ReceptionVoiceModule");
   const { CLIENT_DEFAULT_VOICE } = req("../../components/bricks/voice/voice-client") as typeof import("../../components/bricks/voice/voice-client");
-  const { receptionModuleProps, receptionVoiceFieldErrors, receptionServesEquivalent } = req("../../components/voice-module-adapters/reception") as typeof import("../../components/voice-module-adapters/reception");
+  const { receptionModuleProps, receptionVoiceFieldErrors } = req("../../components/voice-module-adapters/reception") as typeof import("../../components/voice-module-adapters/reception");
   const { neutralFieldIds, UNKNOWN_FIELD } = req("../../components/voice-module-adapters/field-ids") as typeof import("../../components/voice-module-adapters/field-ids");
   const vox = req("../../components/voice-module-adapters/vox") as typeof import("../../components/voice-module-adapters/vox");
   const { runVoiceSave } = req("../../components/vox/voice-style-client") as typeof import("../../components/vox/voice-style-client");
   const { draftFromView } = req("../../components/vox/voice-style-draft") as typeof import("../../components/vox/voice-style-draft");
   const { __resetSamples } = req("../../components/bricks/voice/voice-samples-store") as typeof import("../../components/bricks/voice/voice-samples-store");
   const { __resetDeveloperModeStore } = req("../../components/bricks/developer-mode-store") as typeof import("../../components/bricks/developer-mode-store");
-  const { voiceSlug } = req("../../lib/voice/voice-label") as typeof import("../../lib/voice/voice-label");
   type VoiceModuleProps = import("../../components/voice-module/types").VoiceModuleProps;
   type ClientVoice = import("../../components/bricks/voice/voice-client").ClientVoice;
   type BrowserVoiceView = import("../../lib/voice/connector-voice-view").BrowserVoiceView;
@@ -182,6 +181,19 @@ async function main() {
     assert.equal(fe.isNewRefusal(["voiceId"], []), false);
   });
 
+  await test("forceFocusRing: set once, cleared by input / change / click / blur, listeners removed", () => {
+    for (const ev of ["input", "change", "click", "blur"]) {
+      const el = doc.createElement("input");
+      fe.forceFocusRing(el as never);
+      assert.equal(el.getAttribute(fe.FORCE_RING_ATTR), "", `${ev}: set`);
+      fire(el, ev);
+      assert.equal(el.getAttribute(fe.FORCE_RING_ATTR), null, `${ev}: cleared`);
+      el.setAttribute(fe.FORCE_RING_ATTR, "planted");
+      fire(el, "input");
+      assert.equal(el.getAttribute(fe.FORCE_RING_ATTR), "planted", `${ev}: the listeners went with the clear`);
+    }
+  });
+
   await test("the adapters map the wire through fieldIdOf: « voice.<id> », indexes, the tail; unlisted → unknown", () => {
     assert.deepEqual(receptionVoiceFieldErrors(400, { error: "invalid_voice_config", fields: ["voice.patience", "voice.keyTerms.3", "voice.zzz", "voice.patience"] }), ["patience", "keyTerms", UNKNOWN_FIELD]);
     assert.equal(receptionVoiceFieldErrors(409, { error: "invalid_voice_config", fields: ["voice.patience"] }), null, "not a 400");
@@ -268,6 +280,9 @@ async function main() {
     assert.equal(line.textContent, VOICE_FIELD_SENTENCES.patience.fr);
     assert.ok((slider.getAttribute("aria-describedby") ?? "").split(" ").includes(line.getAttribute("id")!), "aria-describedby → the sentence");
     assert.equal(doc.activeElement, slider, "the focus is on the first control in error");
+    // VP 17/12: visible without :focus-visible: the error border attribute + the FORCED ring, set by the move.
+    assert.equal(slider.getAttribute("data-vm-invalid"), "", "data-vm-invalid (the danger border)");
+    assert.equal(slider.getAttribute("data-vm-force-ring"), "", "data-vm-force-ring set on the refusal's focus move");
     assert.equal(m.container.querySelector('[data-vm-disclosure="more"]')!.querySelector("button")!.getAttribute("aria-expanded"), "true", "« Plus de réglages » opened");
     assert.equal(live(m.container), VOICE_FIELD_SENTENCES.patience.fr, "announced once (polite)");
     assert.equal(m.container.querySelector("[data-vm-field-errors-live]")!.getAttribute("aria-live"), "polite");
@@ -278,6 +293,8 @@ async function main() {
     await settle();
     assert.deepEqual(m.changes.at(-1), [], "the edit cleared patience");
     assert.equal(invalid(m.container).length, 0);
+    assert.equal(slider.getAttribute("data-vm-force-ring"), null, "the forced ring cleared by the control's input");
+    assert.equal(slider.getAttribute("data-vm-invalid"), null, "the error border gone with the error");
     assert.deepEqual(DOM_ERRORS.splice(0).map(String), []);
     await m.unmount();
   });
@@ -301,6 +318,11 @@ async function main() {
     assert.equal(errorLine(m.container, "voiceId")!.textContent, VOICE_FIELD_SENTENCES.voiceId.fr);
     const focused = doc.activeElement as FakeElement | null;
     assert.ok(focused && focused.getAttribute("role") === "radio" && focused.getAttribute("tabindex") === "0", "the group's tab stop has the focus");
+    assert.equal(bad[0].getAttribute("data-vm-invalid"), "", "the cards' group carries the danger border");
+    assert.equal(focused!.getAttribute("data-vm-force-ring"), "", "the focused card radio carries the forced ring");
+    await act(async () => fire(focused!, "blur"));
+    assert.equal(focused!.getAttribute("data-vm-force-ring"), null, "blur clears the forced ring");
+    assert.equal(bad[0].getAttribute("data-vm-invalid"), "", "…the error border stays while the error stands");
     assert.deepEqual(m.unplaced.at(-1), [UNKNOWN_FIELD]);
     // A list that only SHRANK (the unknown dropped by the form) neither re-focuses nor re-announces.
     doc.activeElement = null;
@@ -447,26 +469,20 @@ async function main() {
     for (const l of LOCALES) assert.ok(VOICE_MODULE_MESSAGES[l].listenFailed.includes("{name}"), `${l}: names the voice`);
   });
 
-  // ── 7. The equivalent voice: one sentence, both sites ─────────────────────────────────────────────────────────
-  await test("the equivalent voice: reception and vox show the SAME module sentence (before: reception had none)", () => {
-    // Reception: the saved voice is not offered in the language the calls run in; the calls use `current`.
-    const choice = { current: "voice-101", options: [{ id: "voice-101", gender: "f" as const, recommended: true }, { id: "voice-102", gender: "m" as const, recommended: true }] };
-    const saved = { ...(CLIENT_DEFAULT_VOICE as ClientVoice), voiceId: "mock-not-offered" };
-    assert.equal(receptionServesEquivalent(saved, choice), true);
-    assert.equal(receptionServesEquivalent({ voiceId: voiceSlug("voice-102") }, choice), false, "an offered voice: no line");
-    assert.equal(receptionServesEquivalent(saved, null), false, "no served choice: no line");
-    const rx = receptionModuleProps({ value: saved, isAdmin: false, developerMode: false, showPace: true, choice });
-    assert.equal(rx.voiceNote, "closestLanguage");
-    // Vox: the draft after a language change pre-selected the equivalent.
+  // ── 7. The equivalent voice: vox only (reception can't reach the « language » case) ──
+  await test("the equivalent voice: vox words it with the module's sentence; reception emits NO voice note (no reachable language case)", () => {
+    // Reception's language guard serves an OpenAI voice ON the stored voiceId (an OpenAI name), which its choice always
+    // offers, so « the saved voice not offered for the call's language » never happens there (see the Q2 report).
+    const choice = { current: "voice-101", options: [{ id: "voice-101", gender: "f" as const, recommended: true }] };
+    const rx = receptionModuleProps({ value: { ...(CLIENT_DEFAULT_VOICE as ClientVoice), voiceId: "mock-not-offered" }, isAdmin: false, developerMode: false, showPace: true, choice });
+    assert.equal((rx as { voiceNote?: unknown }).voiceNote, undefined, "reception: no voice note");
     const s = voxState();
     const vx = voxProps({ ...s, draft: { ...s.draft, voiceNote: "closest" } });
     assert.equal(vx.voiceNote, "closestLanguage");
     for (const l of LOCALES) {
-      const line = (html: string) => /data-voice-note="[^"]*"[^>]*>([^<]*)</.exec(html)?.[1]?.replace(/&#x27;/g, "'");
-      const a = line(renderToStaticMarkup(h(VoiceModule, { locale: l, onChange: () => {}, ...rx } as VoiceModuleProps)));
-      const b = line(renderToStaticMarkup(h(VoiceModule, { locale: l, onChange: () => {}, ...vx } as VoiceModuleProps)));
-      assert.ok(a && a.startsWith(VOICE_MODULE_MESSAGES[l].closestLanguageNoSample.slice(0, 12)), `${l}: reception shows it (${a})`);
-      assert.equal(a, b, `${l}: the same sentence on both sites`);
+      const html = renderToStaticMarkup(h(VoiceModule, { locale: l, onChange: () => {}, ...vx } as VoiceModuleProps));
+      const line = /data-voice-note="[^"]*"[^>]*>([^<]*)</.exec(html)?.[1]?.replace(/&#x27;/g, "'");
+      assert.ok(line && (line === VOICE_MODULE_MESSAGES[l].closestLanguage || line === VOICE_MODULE_MESSAGES[l].closestLanguageNoSample), `${l}: vox shows the module's sentence (${line})`);
     }
   });
 

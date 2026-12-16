@@ -210,3 +210,22 @@ export function isNewRefusal(prev: readonly string[] | undefined, next: readonly
   const p = new Set(unique(prev ?? []));
   return !(n.length < p.size && n.every((id) => p.has(id)));
 }
+
+/** The attribute that draws THE focus ring without :focus-visible (voice-module.css). */
+export const FORCE_RING_ATTR = "data-vm-force-ring";
+const FORCE_RING_CLEARS = ["input", "change", "click", "blur"] as const;
+
+/**
+ * VP 17/12: the refusal's programmatic focus move must SHOW where it took the person, on every browser (the focus()
+ * option `focusVisible` is recent and a focus after a mouse click shows no ring otherwise). Sets FORCE_RING_ATTR on
+ * the control, removed on its next input / change / click / blur (once; the listeners go with it). Returns the clear.
+ */
+export function forceFocusRing(el: Pick<HTMLElement, "setAttribute" | "removeAttribute" | "addEventListener" | "removeEventListener">): () => void {
+  el.setAttribute(FORCE_RING_ATTR, "");
+  const clear = () => {
+    el.removeAttribute(FORCE_RING_ATTR);
+    for (const t of FORCE_RING_CLEARS) el.removeEventListener(t, clear);
+  };
+  for (const t of FORCE_RING_CLEARS) el.addEventListener(t, clear);
+  return clear;
+}

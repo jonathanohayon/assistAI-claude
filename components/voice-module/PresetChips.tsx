@@ -43,6 +43,7 @@ export function PresetChips({
         role="radiogroup"
         aria-label={label}
         aria-invalid={ariaInvalid(error)}
+        data-vm-invalid={ariaInvalid(error) ? "" : undefined}
         aria-describedby={describedBy(error?.domId)}
         onKeyDown={disabled ? undefined : radioKeys(STYLE_PRESET_IDS, value, rtl, onPick)}
         className="mt-2 flex flex-wrap gap-2"

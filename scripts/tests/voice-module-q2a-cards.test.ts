@@ -16,6 +16,8 @@ import "./lib/voice-order-harness";
 
 import assert from "node:assert/strict";
 import Module from "node:module";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -33,18 +35,16 @@ async function test(name: string, fn: () => void | Promise<void>) {
 async function main() {
   // Loaded AFTER the fake DOM (react-dom reads window / document at load).
   const req = Module.createRequire(import.meta.url);
+  const ROOT = new URL("../../", import.meta.url).pathname;
   const React = req("react") as typeof import("react");
   const { createRoot } = req("react-dom/client") as typeof import("react-dom/client");
   const cards = req("../../components/voice-module/VoiceCards") as typeof import("../../components/voice-module/VoiceCards");
   const { VoiceModule } = req("../../components/voice-module/VoiceModule") as typeof import("../../components/voice-module/VoiceModule");
-  const { summaryParts, summaryLine, summaryRepeatsPanel } = req("../../components/voice-module/VoiceSummary") as typeof import("../../components/voice-module/VoiceSummary");
+  const { summaryLine, summaryPartsOnRows, lineFromParts, voiceSummaryText } = req("../../components/voice-module/VoiceSummary") as typeof import("../../components/voice-module/VoiceSummary");
   const reception = req("../../components/voice-module-adapters/reception") as typeof import("../../components/voice-module-adapters/reception");
-  const { outboundAgentCapabilities, outboundAgentSurface } = req("../../components/voice-module-adapters/outbound-agent") as typeof import("../../components/voice-module-adapters/outbound-agent");
-  const { wowPreviewCapabilities, WOW_PREVIEW_SURFACE } = req("../../components/voice-module-adapters/wow-preview") as typeof import("../../components/voice-module-adapters/wow-preview");
   const { listenUrl } = req("../../components/voice-module-adapters/vox") as typeof import("../../components/voice-module-adapters/vox");
   const { radioKeys } = req("../../components/voice-module/radio-keys") as typeof import("../../components/voice-module/radio-keys");
   const { CLIENT_DEFAULT_VOICE } = req("../../components/bricks/voice/voice-client") as typeof import("../../components/bricks/voice/voice-client");
-  const { receptionVoiceSummary } = req("../../lib/voice/reception-voice-label") as typeof import("../../lib/voice/reception-voice-label");
   type Draft = import("../../components/voice-module/types").VoiceModuleDraft;
   type Edit = import("../../components/voice-module/types").VoiceModuleEdit;
   type Option = import("../../components/voice-module/types").VoiceOption;
@@ -374,31 +374,8 @@ async function main() {
     assert.doesNotMatch(renderToStaticMarkup(createElement(VoiceModule, { locale: "fr", capabilities: CAP, voices: VOICES, value: DRAFT, onChange() {} } as never)), /data-voice-listen-hint/, "presence: not given → no hint");
   });
 
-  // ── D. The voice named once on reception's open tile ──────────────────────────────────────────────────────────
-  await test("reception's tile: the summary leaves the voice out (its header names it); outbound / wow / vox-like mounts keep it", () => {
-    const tile = reception.receptionCapabilities({ isAdmin: false, developerMode: false, showPace: true, hostNamesVoice: reception.RECEPTION_SURFACE.hostNamesVoice });
-    assert.equal(tile.summaryVoice, false, "reception's tile: summaryVoice false");
-    const base = { locale: "fr" as const, voices: VOICES, languages: [], value: { ...DRAFT, pace: 3 } };
-    assert.deepEqual(summaryParts({ ...base, capabilities: tile }), ["Rapide"], "reception's tile: no voice in the line (the rhythm stays)");
-    for (const [name, caps] of [
-      ["outbound editor", outboundAgentCapabilities({ isAdmin: false, developerMode: false, agentId: "agent-example" })],
-      ["wow preview", wowPreviewCapabilities({ developerMode: false })],
-      ["a site without the flag (vox)", { engineRow: false, languageRow: false, presets: false, pace: true, fineScales: [], moreSettings: false, developer: false, admin: false, micTest: false } as Caps],
-    ] as const) {
-      assert.equal(summaryParts({ ...base, capabilities: caps })[0], "Liat", `${name}: the summary names the voice`);
-    }
-    assert.ok(!outboundAgentSurface("agent-example").hostNamesVoice && !WOW_PREVIEW_SURFACE.hostNamesVoice, "only reception's tile surface says its host names the voice");
-    // Rendered: the tile's module line without « Liat », the other mount's with it.
-    const CAP: Caps = { engineRow: false, languageRow: false, presets: false, pace: true, fineScales: [], moreSettings: false, developer: false, admin: false, micTest: false };
-    const line = (cap: Caps) => /<div data-vm-summary[^>]*>([\s\S]*?)<\/p>/.exec(renderToStaticMarkup(createElement(VoiceModule, { ...base, capabilities: cap, onChange() {} } as never)))![1];
-    assert.doesNotMatch(line({ ...CAP, summaryVoice: false }), /Liat/);
-    assert.match(line(CAP), /Liat/, "presence: the flag absent → the voice is in the line");
-    // The host's header (collapsed AND open tile): receptionVoiceSummary still names the voice.
-    const t = (k: string, v?: Record<string, string | number>) => (k === "display" ? `${v?.name} · ${v?.gender}` : k);
-    assert.match(receptionVoiceSummary(t, false, null, "liat"), /Liat/, "the tile's subtitle names the voice");
-  });
-
-  await test("state it ONCE: lend-voice (vox, voiceChoice false) draws NO summary line (only the language, already on its row); lead keeps it", () => {
+  // ── D. The summary, as a RULE (VP 17/12): in the panel only when a part is NOT on its own row; the host's string ──
+  await test("summary rule: each part on its row → omitted; a part off its row → kept; lend-voice: none", () => {
     const LANGS = [
       { id: "fr", label: "Français" },
       { id: "en", label: "Anglais" },
@@ -406,23 +383,42 @@ async function main() {
     const LEAD: Caps = { engineRow: false, languageRow: true, presets: false, pace: true, fineScales: [], moreSettings: false, developer: false, admin: false, micTest: false };
     const LEND: Caps = { ...LEAD, voiceChoice: false, pace: false };
     const value = { ...DRAFT, language: "fr", pace: 3 };
-    const render = (cap: Caps, languages = LANGS) =>
-      renderToStaticMarkup(createElement(VoiceModule, { locale: "fr", capabilities: cap, voices: cap.voiceChoice === false ? [] : VOICES, languages, value, onChange() {}, dirty: true, voiceChoiceNote: cap.voiceChoice === false ? "lendVoice" : undefined } as never));
-    // lend-voice: the parts would be the language only → no line at all (no empty line, no prefix, no tag).
-    assert.deepEqual(summaryParts({ locale: "fr", capabilities: LEND, voices: [], languages: LANGS, value }), ["Français"], "sensor: the line would read « Français » alone");
-    assert.deepEqual(summaryLine({ locale: "fr", capabilities: LEND, voices: [], languages: LANGS, value }), []);
-    const lend = render(LEND);
-    assert.doesNotMatch(lend, /data-vm-summary|Réglage actuel/, "lend-voice: no summary line, no prefix");
-    assert.match(lend, /data-voice-language/, "the language row is there (the one place it is stated)");
-    // lead: voice · rhythm · language.
-    const lead = render(LEAD);
-    assert.match(lead, /data-vm-summary/);
-    assert.deepEqual([...lead.matchAll(/data-vm-summary-part="true">([^<]*)</g)].map((x) => x[1]), ["Liat", "Rapide", "Français"], "lead: voice · rhythm · language");
-    // Presence: the same lend mount WITHOUT a language row → the rule does not fire (nothing repeated).
-    assert.equal(summaryRepeatsPanel(["Français"], "Français", false), false, "no language row shown → the language stays in the line");
-    assert.equal(summaryRepeatsPanel(["Français"], "Français", true), true, "sensor: with the row → omitted");
-    assert.equal(summaryRepeatsPanel(["Rapide", "Français"], "Français", true), false, "another part (rhythm) → the line stays");
-    assert.match(render({ ...LEND, pace: true }), /data-vm-summary-part="true">Rapide</, "lend + a visible pace: the line stays (it says the rhythm)");
+    const props = (cap: Caps) => ({ locale: "fr" as const, capabilities: cap, voices: cap.voiceChoice === false ? [] : VOICES, languages: LANGS, value });
+    // Each part's row: voice ↔ the cards with the checked one, rhythm ↔ the pace row, language ↔ the language row.
+    assert.deepEqual(summaryPartsOnRows(props(LEAD)), [
+      { part: "voice", text: "Liat", onRow: true },
+      { part: "pace", text: "Rapide", onRow: true },
+      { part: "language", text: "Français", onRow: true },
+    ]);
+    assert.deepEqual(summaryPartsOnRows(props({ ...LEAD, presets: true })).find((p) => p.part === "style"), undefined, "no preset picked: no style part");
+    assert.deepEqual(summaryPartsOnRows({ ...props({ ...LEAD, presets: true }), value: { ...value, preset: "warm" } }).find((p) => p.part === "style"), { part: "style", text: "Chaleureux", onRow: true });
+    assert.deepEqual(summaryLine(props(LEAD)), [], "vox lead: voice · rhythm · language all on rows → no line");
+    assert.deepEqual(summaryLine(props(LEND)), [], "lend-voice: the language alone, on its row → no line");
+    // Presence: a part planted OFF its row keeps the whole line.
+    assert.deepEqual(lineFromParts([{ text: "Liat", onRow: true }, { text: "Rapide", onRow: false }]), ["Liat", "Rapide"], "a part off its row → the line is kept");
+    assert.deepEqual(lineFromParts([{ text: "Liat", onRow: true }]), []);
+    const render = (cap: Caps, dirty = true) =>
+      renderToStaticMarkup(createElement(VoiceModule, { ...props(cap), onChange() {}, dirty, voiceChoiceNote: cap.voiceChoice === false ? "lendVoice" : undefined } as never));
+    for (const cap of [LEAD, LEND]) {
+      const h = render(cap);
+      assert.doesNotMatch(h, /data-vm-summary[ =>]|data-vm-summary-part|Réglage actuel/, "no in-panel line");
+      assert.match(h, /data-vm-summary-unsaved/, "dirty: the « Non enregistré » tag alone");
+      assert.doesNotMatch(render(cap, false), /data-vm-summary/, "clean: nothing");
+    }
+  });
+
+  await test("the HOST string is the module's (one source): no gender; reception's tile subtitle = « Liat · Normal »", () => {
+    const CAP: Caps = { engineRow: false, languageRow: false, presets: false, pace: true, fineScales: [], moreSettings: false, developer: false, admin: false, micTest: false, summaryVoice: false };
+    assert.equal(voiceSummaryText({ locale: "fr", capabilities: CAP, voices: VOICES, value: { ...DRAFT, pace: null } }), "Liat · Normal", "summaryVoice false only keeps the voice out of the in-panel line");
+    assert.equal(voiceSummaryText({ locale: "fr", capabilities: CAP, voices: VOICES, value: { ...DRAFT, pace: 3 } }), "Liat · Rapide");
+    // Reception: its tile subtitle / hero line = receptionSummaryText = the module's string over its data.
+    const v = { ...CLIENT_DEFAULT_VOICE, voiceId: "liat" } as never;
+    const text = reception.receptionSummaryText("fr", { value: v, isAdmin: false, choice: null, nameOf: () => "Liat" });
+    assert.match(text, /^Liat · (Très lent|Lent|Normal|Rapide|Très rapide)$/, `no gender (« ${text} »)`);
+    assert.doesNotMatch(text, /féminine|Féminine/);
+    const form = readFileSync(join(ROOT, "app/[locale]/dashboard/config-form.tsx"), "utf8");
+    assert.match(form, /const voiceSummary = receptionSummaryText\(moduleLocale\(locale\), \{ value: voice, isAdmin, choice: voiceChoice, nameOf: voiceNameOf \}\);/, "config-form's tile subtitle (and the hero) read it");
+    assert.match(form, /summary: voiceSummary,/);
   });
 
   console.log(`\nvoice-module-q2a-cards: ${passed} passed`);

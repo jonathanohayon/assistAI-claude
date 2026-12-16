@@ -45,6 +45,7 @@ export function Switch(p: VmSwitchProps) {
       aria-labelledby={p["aria-labelledby"]}
       aria-describedby={p["aria-describedby"]}
       aria-invalid={p["aria-invalid"]}
+      data-vm-invalid={p["aria-invalid"] ? "" : undefined}
       disabled={p.disabled}
       className={`${TRACK} ${p.checked ? "bg-[var(--vm-accent)]" : "bg-[var(--vm-muted)]"}`}
       id={p.id}

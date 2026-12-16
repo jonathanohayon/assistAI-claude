@@ -67,7 +67,7 @@ export function PronunciationsField({
           <label htmlFor={termId} className="sr-only">
             {m.termLabel}
           </label>
-          <input id={termId} value={term} maxLength={PRONUNCIATION_MAX.term} disabled={disabled} onChange={(e) => setTerm(e.currentTarget.value)} placeholder={m.termLabel} className={INPUT} aria-invalid={ariaInvalid(error)} aria-describedby={describedBy(error?.domId)} />
+          <input id={termId} value={term} maxLength={PRONUNCIATION_MAX.term} disabled={disabled} onChange={(e) => setTerm(e.currentTarget.value)} placeholder={m.termLabel} className={INPUT} aria-invalid={ariaInvalid(error)} data-vm-invalid={ariaInvalid(error) ? "" : undefined} aria-describedby={describedBy(error?.domId)} />
         </div>
         <div className="min-w-0">
           <label htmlFor={sayId} className="sr-only">

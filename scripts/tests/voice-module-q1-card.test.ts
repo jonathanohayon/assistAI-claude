@@ -37,7 +37,7 @@ import type {
   VoiceTestStartOptions,
   VoiceTestState,
 } from "../../components/voice-module/types";
-import { summaryParts } from "../../components/voice-module/VoiceSummary";
+import { summaryParts, voiceSummaryText } from "../../components/voice-module/VoiceSummary";
 import { createRuntime, settle } from "./fixtures/headless-hooks/hook-runtime";
 
 const REPO = join(__dirname, "..", "..");
@@ -351,19 +351,17 @@ test("summary: voice · style · rhythm · language, live from the draft; no gen
     "lend-voice: the voice name is hidden with its cards",
   );
   assert.deepEqual(summaryParts({ ...base, capabilities: { ...CAPS, voiceChoice: true } }).slice(0, 1), ["Liat"], "voiceChoice on: the name is back");
+  // Q2 (VP 17/12, « state it ONCE » as a rule): every part here is on its own row (cards, chips, pace, language), so
+  // the panel draws NO line; the « Non enregistré » tag stays alone. The string is the HOST's (voiceSummaryText).
   const h = renderToStaticMarkup(createElement(VoiceModule, { ...base, engines: [{ id: "std", label: "Standard" }], onChange: () => {}, dirty: true, startTest: async () => fakeSession(null) }));
-  const summary = /<div data-vm-summary[^>]*>(.*?)<\/div>/.exec(h)?.[1] ?? "";
-  assert.ok(summary, "rendered");
-  assert.doesNotMatch(summary, /Féminine|Masculine|—/, "no gender, never « — »");
-  assert.match(summary, /<span class="sr-only">Réglage actuel : <\/span>/);
-  assert.match(summary, /data-vm-summary-unsaved[^>]*>.*Non enregistré/);
-  assert.equal(summary.match(/data-vm-summary-part/g)?.length, 4);
-  assert.doesNotMatch(summary, /aria-live|role="status"/, "not a live region");
+  assert.doesNotMatch(h, /data-vm-summary[ =>]|data-vm-summary-part/, "no in-panel line: every part is on its row");
+  assert.match(h, /data-vm-summary-unsaved[^>]*>.*Non enregistré/, "the unsaved tag stays");
+  assert.equal(voiceSummaryText(base), "Liat · Chaleureux · Lent · Français", "the host's string: no gender, never « — »");
 });
 
 // ── access ───────────────────────────────────────────────────────────────────
 
-test("focus order over the module's markup: summary → engine / language rows → cards → style → test card; no positive tabindex", () => {
+test("focus order over the module's markup: engine / language rows → cards → style → test card; no positive tabindex", () => {
   const props: VoiceModuleProps = { locale: "fr", capabilities: CAPS, voices: VOICES, engines: [{ id: "std", label: "Standard" }], languages: LANGS, value: DRAFT, onChange: () => {}, startTest: async () => fakeSession(null) };
   const h = renderToStaticMarkup(createElement(VoiceModule, props));
   const at = (re: RegExp) => {
@@ -371,13 +369,12 @@ test("focus order over the module's markup: summary → engine / language rows �
     assert.ok(i >= 0, `present: ${re}`);
     return i;
   };
-  const order = [/data-vm-summary/, /data-voice-row="engine"/, /data-voice-row="language"/, /data-voice-cards/, /data-vm-style/, /data-vm-test=/].map(at);
+  const order = [/data-voice-row="engine"/, /data-voice-row="language"/, /data-voice-cards/, /data-vm-style/, /data-vm-test=/].map(at);
   assert.deepEqual([...order].sort((a, b) => a - b), order, "DOM order = the reading / tab order");
   assert.doesNotMatch(h, /tabindex="[1-9]/, "no positive tabindex reorders it");
-  const summary = /<div data-vm-summary[^>]*>(.*?)<\/div>/.exec(h)?.[1] ?? "";
-  assert.doesNotMatch(summary, /<button|<a |<input|<select|tabindex/, "the summary holds no tab stop");
+  assert.doesNotMatch(h, /data-vm-summary-part/, "Q2: no in-panel summary line (every part on its row)");
   // The card's own focusables, in order: the mic button, then the conversation box (scrollable by keyboard).
-  const card = h.slice(order[5]);
+  const card = h.slice(order[4]);
   assert.ok(card.indexOf("data-vm-test-button") < card.indexOf('role="log"'));
   assert.match(card, /role="log" aria-labelledby="[^"]+" tabindex="0"/);
 });

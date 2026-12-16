@@ -134,6 +134,7 @@ function SelectField({ f, disabled, onPick, error, line }: { f: Extract<AdminFie
         disabled={disabled}
         aria-describedby={describedBy(f.hint ? `${id}-hint` : null, error?.domId)}
         aria-invalid={error ? true : undefined}
+        data-vm-invalid={error ? "" : undefined}
         onChange={(e) => onPick(e.target.value)}
         className={`vm-select mt-1 cursor-pointer ${FIELD_INPUT}`}
       >
@@ -163,6 +164,7 @@ function TextField({ f, disabled, onText, error, line }: { f: Extract<AdminField
         disabled={disabled}
         aria-describedby={describedBy(f.hint ? `${id}-hint` : null, error?.domId)}
         aria-invalid={error ? true : undefined}
+        data-vm-invalid={error ? "" : undefined}
         onChange={(e) => onText(e.target.value)}
         className={`mt-1 ${FIELD_INPUT}`}
       />

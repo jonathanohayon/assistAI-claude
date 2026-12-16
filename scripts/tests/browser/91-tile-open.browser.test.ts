@@ -118,7 +118,6 @@ import { RECOMMENDED_VOICE_IDS } from "../../../lib/voice/stored-defaults";
 import { VOICE_SAMPLE_VERSION } from "../../../lib/voice/samples";
 import { VOICE_FIELD_SENTENCES } from "../../../components/voice-module/field-sentences";
 import { VOICE_MODULE_MESSAGES } from "../../../components/voice-module/messages";
-import { receptionServesEquivalent } from "../../../components/voice-module-adapters/reception";
 import path from "node:path";
 
 import type { BrowserContext, Locator, Page } from "playwright-core";
@@ -2153,12 +2152,29 @@ async function sampleAddressCaptures(): Promise<void> {
 //                                          progress ring (the audio paused right there by a test hook, so the shot
 //                                          holds the state; then stopped);
 //   q2-voice-once-reception-1280          the open tile: the header names the voice, the summary line does not;
-//   q2-equivalent-reception-1280          « Voix équivalente pour cette langue… »: a STATE set by SQL on the run's
-//                                          throwaway DB (agent_configs realtime_provider / primary_language, the
-//                                          engine × language guard serving the calls on another engine), the first
-//                                          candidate whose served config (GET /api/dashboard/config, read through
-//                                          the adapter's own receptionServesEquivalent) has the saved voice not
-//                                          offered; every column put back in the finally.
+/**
+ * Test-only (VP 17/12): hold a PLAYING sample at ~40 % for the shot: the live audio paused, then seeked to 40 % of
+ * its duration (a seek fires timeupdate, which the module's ring reads); returns the ring's value once it is 20–80.
+ */
+async function holdAtForty(page: Page, audios: "__q2Audios" | "__vmAudios", ring: Locator): Promise<number> {
+  await page.evaluate(async (key) => {
+    const list = ((window as unknown as Record<string, HTMLMediaElement[] | undefined>)[key] ?? []).filter((a) => !a.paused || a.currentTime > 0);
+    for (const a of list) {
+      a.pause();
+      if (!Number.isFinite(a.duration) || a.duration <= 0) await new Promise((r) => a.addEventListener("loadedmetadata", r, { once: true }));
+      await new Promise<void>((r) => {
+        a.addEventListener("seeked", () => r(), { once: true });
+        a.currentTime = a.duration * 0.4;
+      });
+      a.dispatchEvent(new Event("timeupdate"));
+    }
+  }, audios);
+  return (await waitUntil("the ring between 20 and 80 %", async () => {
+    const v = Number(await ring.getAttribute("data-vm-listen-progress"));
+    return v >= 20 && v <= 80 ? v : null;
+  }))!;
+}
+
 const Q2_AUDIO_HOOK = `(() => {
   const P = HTMLMediaElement.prototype;
   const play = P.play;
@@ -2199,18 +2215,40 @@ async function q2ReceptionCaptures(): Promise<void> {
         await until(`${name}: the patience sentence`, line.waitFor());
         const slider = page.locator(`${VOICE_MODULE} [data-vm-field="patience"] input[type="range"]`);
         await waitUntil(`${name}: the patience slider focused`, () => slider.evaluate((el) => document.activeElement === el));
-        const read = await slider.evaluate((el) => ({ invalid: el.getAttribute("aria-invalid"), describedBy: el.getAttribute("aria-describedby") ?? "" }));
+        const read = await slider.evaluate((el) => {
+          // The danger token resolved in the control's own scope (a probe), against its drawn border.
+          const probe = document.createElement("span");
+          probe.style.color = "var(--vm-danger)";
+          el.parentElement!.appendChild(probe);
+          const danger = getComputedStyle(probe).color;
+          probe.remove();
+          return {
+            invalid: el.getAttribute("aria-invalid"),
+            describedBy: el.getAttribute("aria-describedby") ?? "",
+            vmInvalid: el.getAttribute("data-vm-invalid"),
+            forceRing: el.getAttribute("data-vm-force-ring"),
+            border: getComputedStyle(el).borderTopColor,
+            borderWidth: getComputedStyle(el).borderTopWidth,
+            outline: getComputedStyle(el).outlineStyle,
+            danger,
+          };
+        });
         const lineId = await line.getAttribute("id");
         assert.equal(intercepted, 1, "the PUT was answered by the test's route (nothing reached the server)");
         assert.equal(read.invalid, "true", "the slider is aria-invalid");
         assert.ok(lineId && read.describedBy.split(" ").includes(lineId), `the slider is described by its sentence (${read.describedBy})`);
         assert.equal((await line.textContent())?.trim(), VOICE_FIELD_SENTENCES.patience.fr, "the sentence is the module's");
+        // VP 17/12: visible WITHOUT :focus-visible: the error border (data-vm-invalid, the danger token) + the forced ring.
+        assert.equal(read.vmInvalid, "", "data-vm-invalid on the slider");
+        assert.equal(read.border, read.danger, `the slider's border is the danger token (${read.border} vs ${read.danger}, ${read.borderWidth})`);
+        assert.equal(read.forceRing, "", "data-vm-force-ring set by the refusal's focus move");
+        assert.equal(read.outline, "solid", "the forced ring is drawn (outline solid)");
         assert.equal(await page.locator('[data-vm-disclosure="more"] > h3 > button').getAttribute("aria-expanded"), "true", "« Plus de réglages » opened");
         const generic = locale("fr").DC.errVoiceSave;
         assert.equal(await saveDock(page).getByText(generic, { exact: true }).count(), 0, "every id placed: no generic sentence");
         await page.mouse.move(0, 0);
         await reviewCapture(page, name);
-        ok(`${name}: PUT intercepted (400 voice.patience) → slider aria-invalid, described by « ${VOICE_FIELD_SENTENCES.patience.fr} », focused, its disclosure open, no generic`);
+        ok(`${name}: PUT intercepted (400 voice.patience) → slider aria-invalid + data-vm-invalid (border ${read.border} = --vm-danger), described by « ${VOICE_FIELD_SENTENCES.patience.fr} », focused with the forced ring, its disclosure open, no generic`);
         await page.unroute("**/api/dashboard/config");
       });
     } finally {
@@ -2258,14 +2296,15 @@ async function q2ReceptionCaptures(): Promise<void> {
         await until("q2: an « Écouter » (samples planted)", listen.waitFor());
         await listen.click();
         await waitUntil("q2: the toggle reads « playing » with its ring", async () => (await listen.getAttribute("data-state")) === "playing" && (await listen.locator("[data-vm-listen-progress]").count()) === 1);
-        // Hold the state for the shot: the playing audio paused by the test (the player still shows it playing).
-        await page.evaluate(() => ((window as unknown as { __q2Audios?: HTMLMediaElement[] }).__q2Audios ?? []).forEach((a) => a.pause()));
+        // Hold the state for the shot at ~40 % (test only: paused + seeked; the player still shows it playing).
+        const at = await holdAtForty(page, "__q2Audios", listen.locator("[data-vm-listen-progress]"));
+        assert.equal(await listen.getAttribute("data-state"), "playing", "still « playing » for the shot");
         const nameAttr = (await listen.getAttribute("aria-label")) ?? "";
         assert.ok(nameAttr.startsWith(M.stopListen.split("{name}")[0]), `the toggle is named « ${M.stopListen} » (got « ${nameAttr} »)`);
         await listen.evaluate((el) => el.closest("[data-voice-card]")?.scrollIntoView({ block: "center", behavior: "instant" }));
         await page.mouse.move(0, 0);
         await reviewCapture(page, "q2-playing-reception-1280");
-        ok(`q2-playing-reception-1280: « ${nameAttr} », data-state playing, progress ${await listen.locator("[data-vm-listen-progress]").getAttribute("data-vm-listen-progress")} %`);
+        ok(`q2-playing-reception-1280: « ${nameAttr} », data-state playing, the ring at ${at} % (held 20–80)`);
         await listen.click();
       });
       await step(page, "q2-voice-once-reception-1280: the header names the voice, the summary does not", async () => {
@@ -2276,8 +2315,9 @@ async function q2ReceptionCaptures(): Promise<void> {
         assert.ok(checked, "a card is checked");
         const header = ((await page.locator('[data-tile-panel="voice"] [data-tile-heading] p').first().textContent()) ?? "").trim();
         const parts = await page.locator(`${VOICE_MODULE} [data-vm-summary-part]`).allTextContents();
-        assert.ok(header.includes(checked), `the header names « ${checked} » (« ${header} »)`);
-        assert.ok(!parts.some((x) => x.includes(checked)), `the summary line does not repeat it (${JSON.stringify(parts)})`);
+        assert.ok(header.startsWith(`${checked} · `), `the header is the module's string, the voice first (« ${header} »)`);
+        assert.doesNotMatch(header, /féminine|masculine/i, "no gender in the header (VP)");
+        assert.deepEqual(parts, [], `no in-panel summary line: every part is on its own row (${JSON.stringify(parts)})`);
         await page.locator('[data-tile-panel="voice"]').evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
         await page.mouse.move(0, 0);
         await reviewCapture(page, "q2-voice-once-reception-1280");
@@ -2288,43 +2328,6 @@ async function q2ReceptionCaptures(): Promise<void> {
     }
   }
 
-  // ── « Voix équivalente pour cette langue » (a SQL state, put back) ──
-  const email = accountEmail(tenant);
-  const cols = "coalesce(realtime_provider, '<<NULL>>') || E'\\t' || primary_language";
-  const before = psql(`select ${cols} from agent_configs where user_id = (select id from users where email = :'email');`, { email });
-  const [rpBefore, plBefore] = before.split("\t");
-  const CANDIDATES = [
-    { realtime_provider: "xai", primary_language: "he" },
-    { realtime_provider: "gemini", primary_language: "he" },
-  ];
-  const { context, page } = await newSession("fr", 1280);
-  try {
-    await signIn(page, "fr", tenant);
-    await step(page, "q2-equivalent-reception-1280: « voix équivalente » on reception", async () => {
-      const tried: string[] = [];
-      for (const c of CANDIDATES) {
-        psql(`update agent_configs set realtime_provider = :'rp', primary_language = :'pl' where user_id = (select id from users where email = :'email');`, { rp: c.realtime_provider, pl: c.primary_language, email });
-        const served = await page.evaluate(async () => (await fetch("/api/dashboard/config", { cache: "no-store" })).json());
-        const hit = receptionServesEquivalent(served.voiceConfig ?? { voiceId: "" }, served.voiceChoice ?? null);
-        tried.push(`${JSON.stringify(c)} → voiceId ${served.voiceConfig?.voiceId}, current ${served.voiceChoice?.current}: ${hit ? "equivalent" : "offered"}`);
-        if (!hit) continue;
-        await page.goto(`${BASE()}/fr/dashboard/my-agent?tile=voice`);
-        const note = page.locator(`${VOICE_MODULE} [data-voice-note^="closestLanguage"]`);
-        await until("q2: the equivalent-voice line", note.waitFor());
-        const key = (await note.getAttribute("data-voice-note")) as "closestLanguage" | "closestLanguageNoSample";
-        assert.equal((await note.textContent())?.trim(), M[key], "the module's own sentence (the same on vox)");
-        await networkQuiet(page, "q2: equivalent");
-        await note.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
-        await page.mouse.move(0, 0);
-        await reviewCapture(page, "q2-equivalent-reception-1280");
-        ok(`q2-equivalent-reception-1280: ${tried.at(-1)}; « ${M[key]} »`);
-        return;
-      }
-      throw new Error(`no candidate state served an equivalent voice:\n${tried.join("\n")}`);
-    });
-  } finally {
-    await context.close();
-    psql(`update agent_configs set realtime_provider = nullif(:'rp', '<<NULL>>'), primary_language = :'pl' where user_id = (select id from users where email = :'email');`, { rp: rpBefore, pl: plBefore, email });
-    assert.equal(psql(`select ${cols} from agent_configs where user_id = (select id from users where email = :'email');`, { email }), before, "q2: agent_configs put back exactly");
-  }
+  // (No « voix équivalente » shot on reception: Q2 found its language case unreachable there, so the adapter emits
+  // no voice note; vox's line is unchanged. See the Q2 report.)
 }

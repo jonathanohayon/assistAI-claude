@@ -25,7 +25,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 
 import { LiveTestPanelLK } from "@/components/LiveTestPanelLK";
 import { WHATSAPP_VOICE_AVAILABLE } from "@/lib/channels/contract";
-import { receptionVoiceSummary } from "@/lib/voice/reception-voice-label";
 import type { PromptBlock } from "@/lib/agent-prompt-preview";
 
 import { PromptPreview } from "./prompt-preview";
@@ -75,8 +74,9 @@ import type {
   DashboardStats,
   FormState,
 } from "./config/types";
-import { ReceptionVoiceModule } from "@/components/bricks/voice/ReceptionVoiceModule";
-import { receptionVoiceFieldErrors } from "@/components/voice-module-adapters/reception";
+import { moduleLocale, ReceptionVoiceModule } from "@/components/bricks/voice/ReceptionVoiceModule";
+import { receptionSummaryText, receptionVoiceFieldErrors } from "@/components/voice-module-adapters/reception";
+import { useVoiceName } from "@/lib/use-voice-label";
 import {
   LEGACY_INBOUND_PERSONA_FIELDS,
   personaPatch,
@@ -174,7 +174,7 @@ export function ConfigForm({
   const tPersona = useTranslations("PersonaBrick");
   const tKnowledge = useTranslations("KnowledgeBrick");
   const tTools = useTranslations("ToolsBrick");
-  const tVoices = useTranslations("Voices");
+  const voiceNameOf = useVoiceName();
   const tPlans = useTranslations("Plans");
   const locale = useLocale();
 
@@ -754,9 +754,9 @@ export function ConfigForm({
   };
 
   // ─── TILES — métadata + summary dynamiques ───────────────────────────
-  // The receptionist's voice by its NAME, as the picker shows it; the hero's
-  // status card shows this SAME label (one helper: they cannot disagree).
-  const voiceSummary = receptionVoiceSummary(tVoices, locale === "he", voiceChoice, voice.voiceId);
+  // The voice module's OWN summary string (Q2, VP 17/12: one source, no gender: « Liat · Normal »), over the
+  // receptionist's module data; the hero's status card shows this SAME value (they cannot disagree).
+  const voiceSummary = receptionSummaryText(moduleLocale(locale), { value: voice, isAdmin, choice: voiceChoice, nameOf: voiceNameOf });
   const ALL_TILES = [
     {
       id: "voice",

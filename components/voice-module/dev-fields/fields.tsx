@@ -74,7 +74,7 @@ export function LimitField({
             }
           }}
           dir="ltr"
-          aria-invalid={ariaInvalid(error)} aria-describedby={describedBy(`${id}-hint`, error?.domId)}
+          aria-invalid={ariaInvalid(error)} data-vm-invalid={ariaInvalid(error) ? "" : undefined} aria-describedby={describedBy(`${id}-hint`, error?.domId)}
           className={`${FIELD_INPUT} tabular-nums`}
         />
         <span className="shrink-0 text-xs text-[var(--vm-muted)]">{unit}</span>
@@ -127,7 +127,7 @@ export function SpeedField({
         value={draft}
         placeholder={placeholder}
         disabled={disabled}
-        aria-invalid={ariaInvalid(error)} aria-describedby={describedBy(`${id}-hint`, error?.domId)}
+        aria-invalid={ariaInvalid(error)} data-vm-invalid={ariaInvalid(error) ? "" : undefined} aria-describedby={describedBy(`${id}-hint`, error?.domId)}
         onChange={(e) => setEditing(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {

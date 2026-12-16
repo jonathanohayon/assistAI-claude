@@ -25,8 +25,13 @@
 //     enregistré » tag are module ADDITIONS (lines today lacks are not compared); sizes are not in a signature.
 //   - Q2 part B (refused-save field errors, failure states) needs NO edit (every fixture green on the unedited
 //     record): no fixture refuses a save (aria-invalid / the sentences appear only with `fieldErrors`); the
-//     « Écouter » failure line is an empty role="status" until a sample fails (no text, not a line); the
-//     equivalent-voice line shows only when the saved voice is not offered (choice-mode's is: no line).
+//     « Écouter » failure line is an empty role="status" until a sample fails (no text, not a line).
+//   - Q2 VP 17/12 (« state it ONCE » as a rule), DECLARED, NO record edit: the in-panel summary line is omitted when
+//     every part is on its own row (reception's tile: always: the cards + the pace row), so the module draws none; the
+//     line was a module ADDITION (never in the record), so no recorded state changes. The tile's SUBTITLE and the
+//     hero's « Voix » line (outside the compared panel) now read the module's string (« Liat · Normal », no gender;
+//     before: « Liat · féminine »). A refused control's data-vm-invalid / data-vm-force-ring appear only with
+//     `fieldErrors` (no fixture refuses a save).
 // « Nothing lost », the STATES pass (VP's ruling 16/12, after the order unit missed the pace « Personnalisé » state):
 // every reception control VoiceBrick / VoiceAdminFields / VoiceSamplesAdmin draw TODAY, in each of its states, must
 // draw the same state on the module mount (ReceptionVoiceModule → VoiceModule + the described admin kit).

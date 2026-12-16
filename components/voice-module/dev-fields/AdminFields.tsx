@@ -171,7 +171,7 @@ function Select({
       <label htmlFor={id} className={FIELD_LABEL}>
         {label}
       </label>
-      <select id={id} value={value} disabled={disabled} aria-invalid={ariaInvalid(error)} aria-describedby={describedBy(error?.domId)} onChange={(e) => onChange(e.target.value)} className={`vm-select mt-1 cursor-pointer ${FIELD_INPUT}`}>
+      <select id={id} value={value} disabled={disabled} aria-invalid={ariaInvalid(error)} data-vm-invalid={ariaInvalid(error) ? "" : undefined} aria-describedby={describedBy(error?.domId)} onChange={(e) => onChange(e.target.value)} className={`vm-select mt-1 cursor-pointer ${FIELD_INPUT}`}>
         {options.map((o) => (
           <option key={o.id} value={o.id}>
             {o.label}
@@ -197,6 +197,7 @@ function SpeakingStyle({ label, value, disabled, onChange, error }: { label: str
         rows={3}
         disabled={disabled}
         aria-invalid={ariaInvalid(error)}
+        data-vm-invalid={ariaInvalid(error) ? "" : undefined}
         aria-describedby={describedBy(error?.domId)}
         onChange={(e) => onChange(e.target.value)}
         className={`mt-1 py-2 ${FIELD_INPUT}`}

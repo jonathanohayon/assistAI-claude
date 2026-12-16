@@ -63,6 +63,7 @@ export function FineScale({
           role="radiogroup"
           aria-label={label}
           aria-invalid={ariaInvalid(error)}
+          data-vm-invalid={ariaInvalid(error) ? "" : undefined}
           aria-describedby={describedBy(error?.domId)}
           onKeyDown={disabled ? undefined : radioKeys(IDS, String(current), rtl, pick)}
           className="vm-scale relative flex flex-1 items-center justify-between"
