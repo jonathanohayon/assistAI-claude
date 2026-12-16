@@ -88,7 +88,7 @@ async function gate(): Promise<void> {
     const c = golden.cases[id];
     const s = golden.stored[c.stored];
     const actual = mod.planReceptionVoiceV2Write({ storedVoiceConfig: json(s.voiceConfig), storedColumns: json(s.columns), v1Patch: json(golden.patches[c.patch]), actor: c.actor });
-    divergences.push(...columnsDivergence(id, c.result, actual));
+    divergences.push(...columnsDivergence(id, c.result, actual, c.actor));
   }
   if (divergences.length) console.error(divergences.slice(0, 40).join("\n"));
   assert.equal(divergences.length, 0, `${divergences.length} divergence(s) from today's columns`);

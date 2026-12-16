@@ -11,7 +11,7 @@
 //     mint unbounded live tests.
 //   - a global ceiling across all accounts.
 
-import { draftFieldPaths } from "@/lib/voice/refusal-fields";
+import { ownerRefusal } from "@/lib/api/refusal";
 
 /** Shared limiter bucket (lib/rate-limit-db.ts). */
 export const LIVE_TEST_BUCKET = "live_test";
@@ -29,17 +29,16 @@ export const LIVE_TEST_WINDOW_MS = 60 * 60_000;
 export const LIVE_TEST_ERRORS = ["Unauthorized", "Forbidden", "not_configured", "rate_limited", "unavailable"] as const;
 /**
  * The reception draft test's refusals (#765): neutral codes only, and their
- * `fields` reduced to schema PATHS (no message text), so no response can
- * carry a supplier word or a free-text message.
+ * `fields` reduced to NEUTRAL field ids by the shared builder
+ * (lib/api/refusal.ts): no message text, no supplier-named path.
  */
 export const LIVE_TEST_DRAFT_ERRORS = ["invalid_voice_config", "admin_only", "not_testable"] as const;
 export type LiveTestDraftError = (typeof LIVE_TEST_DRAFT_ERRORS)[number];
-export { draftFieldPaths };
-/** A refusal body from the save gate → a listed code (else invalid_voice_config) + paths only. */
+/** A refusal body from the save gate → a listed neutral code + neutral field ids (the shared builder, tenant audience). */
 export function draftRefusal(body: unknown): { error: LiveTestDraftError; fields: string[] } {
   const b = (body && typeof body === "object" ? body : {}) as { error?: unknown; fields?: unknown };
   const error = (LIVE_TEST_DRAFT_ERRORS as readonly unknown[]).includes(b.error) ? (b.error as LiveTestDraftError) : "invalid_voice_config";
-  return { error, fields: draftFieldPaths(b.fields) };
+  return { ...ownerRefusal(error, b.fields, "tenant"), error };
 }
 export type LiveTestError = (typeof LIVE_TEST_ERRORS)[number];
 
