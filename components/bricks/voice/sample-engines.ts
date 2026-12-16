@@ -1,4 +1,4 @@
-// ADMIN-ONLY (imported by reception-admin-fields.ts, reached only through ReceptionVoiceModule's dynamic import()):
+// ADMIN-ONLY (imported by reception-admin-fields.ts, reached only through the reception mount's dynamic import()):
 // which engine a listed voice sample belongs to, and how many samples each engine has by default. Moved unchanged
 // from VoiceAdminFields.tsx (deleted with VoiceBrick, the follow-up PR of the voice module).
 import { ANY_MODEL, DEFAULT_ENGINE_LANGUAGES } from "@/lib/engine-languages";
