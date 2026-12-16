@@ -177,14 +177,15 @@ async function main() {
     // The landing demo (app/api/session): the STORED value goes through the
     // resolver, never the env fallback. With the REAL catalogue: no demo
     // account (null) / blank → the latest (read from the catalogue); the
-    // un-versioned "gpt-realtime" is NOT a default marker, so it is an
-    // explicit id and stays as is; the fallback only comes back on a throw.
+    // un-versioned "gpt-realtime" is NOT a default marker, but it is a listed
+    // retiring id (2026-12-16, rule (d)): the latest too; the fallback only
+    // comes back on a throw.
     const realLatest = offeredModels("openai")[0];
     for (const stored of [null, undefined, "", "   "]) {
       assert.equal(servedOpenaiModelOr(stored, "gpt-realtime"), realLatest, `${JSON.stringify(stored)} → the latest, not the fallback`);
     }
     assert.equal(tvIsDefault("gpt-realtime"), false, "gpt-realtime is not a default marker");
-    assert.equal(servedOpenaiModelOr("gpt-realtime", "mock-today"), "gpt-realtime", "an explicit gpt-realtime stays as is");
+    assert.equal(servedOpenaiModelOr("gpt-realtime", "mock-today"), realLatest, "a stored gpt-realtime (retiring) → the latest");
     assert.equal(tvResolve("gpt-realtime"), "gpt-realtime");
     // The console line names the value ACTUALLY served (the caller's today), not a fixed id.
     const logged: string[] = [];
@@ -289,11 +290,12 @@ async function main() {
   }
   console.log("ok: 3. inbound model, today's choice, served voice, language fallback follow the catalogue");
 
-  // ── 3b. SALES keeps today's fallback (VP: sales is not in this change) ──
+  // ── 3b. SALES: the fallback's default candidate ──
+  // DECLARED edit 2026-12-16 (rule (d)): sales used the legacy id gpt-realtime-2 as its default
+  // candidate; that id is on the retiring list, so it is now mapped BEFORE the guard decides: the
+  // default candidate is the latest offered on every path, and the guard never picks a retiring id.
   {
-    // main 4f59e38: fallbackCandidates(openaiModel) with REALTIME_PROVIDER_MODEL.openai = "gpt-realtime-2"
-    // (lib/realtime-provider.ts:14, lib/engine-language-guard.ts:66-71), reproduced as a fixture.
-    const MAIN_DEFAULT = "gpt-realtime-2";
+    const MAIN_DEFAULT = MOCK;
     const mainCandidates = (openaiModel: string) => [
       ...[...new Set([openaiModel.trim() || MAIN_DEFAULT, MAIN_DEFAULT])].map((model) => ({ engine: "openai", model })),
       { engine: "gemini", model: REALTIME_PROVIDER_MODEL.gemini },
@@ -302,29 +304,30 @@ async function main() {
     const restore = setOpenaiCatalogueForTests({ resolve: mockLatestResolver(MOCK), alert: async () => undefined });
     try {
       for (const path of ["campaign", "outbound_test"] as const) {
-        assert.equal(fallbackOpenaiDefault(path), "gpt-realtime-2", `${path}: today's default candidate, never the resolver`);
-        for (const env of ["gpt-realtime", "gpt-realtime-2", "gpt-realtime-2.1", "gpt-realtime-mini", "", "  ", "gpt-mock-env"]) {
-          assert.deepEqual(fallbackCandidates(env, fallbackOpenaiDefault(path)), mainCandidates(env), `${path} env ${JSON.stringify(env)}: main's candidates`);
+        assert.equal(fallbackOpenaiDefault(path), MOCK, `${path}: the default candidate = the latest (the legacy id mapped before the guard)`);
+        for (const env of ["gpt-realtime-2.1", "gpt-realtime-mini", "", "  ", "gpt-mock-env"]) {
+          assert.deepEqual(fallbackCandidates(env, fallbackOpenaiDefault(path)), mainCandidates(env), `${path} env ${JSON.stringify(env)}: the candidates`);
         }
-        // Behavioural: the env model lacks French, only gpt-realtime-2 has it → that model (main's), not the latest.
+        // Behavioural: the env model lacks French, the latest has it → the latest is the guard's verdict
+        // (gpt-realtime-2 speaking French too is never picked: it is not a candidate any more).
         const table = { ...DEFAULT_ENGINE_LANGUAGES, openai: { "*": ["en", "he"], "gpt-realtime-2": ["fr", "en", "he"], [MOCK]: ["fr", "en", "he"] } };
         const g = languageGuardedVoice({
           path,
-          voice: { ...DEFAULT_VOICE, engine: "auto", advanced: { ...DEFAULT_VOICE.advanced, model: "gpt-realtime" } },
+          voice: { ...DEFAULT_VOICE, engine: "auto", advanced: { ...DEFAULT_VOICE.advanced, model: "gpt-mock-env" } },
           language: "fr",
-          openaiModel: "gpt-realtime",
+          openaiModel: "gpt-mock-env",
           languages: table,
           remap: (fb) => ({ ...DEFAULT_VOICE, engine: fb.engine, advanced: { ...DEFAULT_VOICE.advanced, model: fb.model } }),
         });
-        assert.deepEqual(g.guard.kind === "fallback" ? [g.guard.engine, g.guard.model] : g.guard.kind, ["openai", "gpt-realtime-2"], `${path}: today's fallback model`);
-        assert.equal(g.voice.advanced.model, "gpt-realtime-2", `${path}: the served voice untouched by the served-engine step`);
+        assert.deepEqual(g.guard.kind === "fallback" ? [g.guard.engine, g.guard.model] : g.guard.kind, ["openai", MOCK], `${path}: the guard picks the latest, never the retiring id`);
+        assert.equal(g.voice.advanced.model, MOCK, `${path}: the served voice = the guard's choice`);
       }
       assert.equal(fallbackOpenaiDefault("inbound"), MOCK, "inbound: the latest offered");
     } finally {
       restore();
     }
   }
-  console.log("ok: 3b. sales: the fallback candidates are main's for every env model; inbound: the latest");
+  console.log("ok: 3b. sales: the default candidate is the latest (the retiring legacy id mapped before the guard); inbound: the latest");
 
   // ── 4. The admin picker ───────────────────────────────────────────────
   {

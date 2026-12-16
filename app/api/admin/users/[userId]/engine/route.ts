@@ -17,7 +17,7 @@ import { getMeasuredPerMinute } from "@/lib/finance/measured-per-minute-storage"
 import { accountProducts } from "@/lib/products";
 import { entryOf, type Product, type ProductEntry } from "@/lib/product-values";
 import { outboundModel } from "@/lib/voice/serve";
-import { LEGACY_DEFAULT_OPENAI_MODEL, servedModelOn, servedOpenaiModel } from "@/lib/openai-latest-model";
+import { LEGACY_DEFAULT_OPENAI_MODEL, servedModelForRetiring, servedModelOn, servedOpenaiModel } from "@/lib/openai-latest-model";
 
 // GET /api/admin/users/[userId]/engine — ADMIN ONLY. The engine each of the
 // account's products runs on, for the tenant banner, plus the account's own
@@ -27,7 +27,8 @@ import { LEGACY_DEFAULT_OPENAI_MODEL, servedModelOn, servedOpenaiModel } from "@
 // here (the call path raises it). Explicit column picks only.
 //
 // Response: { userId, salesOverride, products: [{ entry, product, language, resolved, ignored?, costPerMinUsd, cost, byLanguage? }] }
-//   resolved  { engine, model, source: "client" | "product" | "default" } | null (connect: not resolved here)
+//   resolved  { engine, model, source: "client" | "product" | "default", storedModel? } | null (connect: not resolved here)
+//             storedModel: present only when the STORED OpenAI id is a retiring realtime id the call maps to `model`
 //   ignored   { reason: "language" | "not_honoured", wanted: { source, engine, model } } — the override skipped,
 //             or (reason "language") the decided engine that does not speak the language: `resolved` is then the
 //             language fallback the call runs on (lib/engine-language-guard.ts)
@@ -47,7 +48,8 @@ import { LEGACY_DEFAULT_OPENAI_MODEL, servedModelOn, servedOpenaiModel } from "@
 //   Response: { ok: true, salesOverride }.
 type Row = {
   language: string;
-  resolved: { engine: string; model: string; source: string };
+  /** storedModel: the stored retiring realtime id the call maps to `model` (absent otherwise; admin display only). */
+  resolved: { engine: string; model: string; source: string; storedModel?: string };
   ignored?: EngineForCall["ignored"] | { reason: "language"; wanted: { source: string; engine: string; model: string } };
   languageFallback?: "applied" | "none";
   costPerMinUsd: number | null;
@@ -70,16 +72,19 @@ export async function GET(_req: Request, { params }: { params: Promise<{ userId:
   // doesn't speak the language → the fallback engine is shown, with
   // `ignored.reason: "language"` (noLanguageFallback: no engine speaks it).
   const row = (language: string, d: EngineForCall, product: Product, openaiModel: string): Row => {
-    // The model by the SERVED engine: on OpenAI the default marker is the latest offered (as the
-    // inbound call). Sales: today's values (sales is not in this change, as the call path).
+    // The model by the SERVED engine: on OpenAI the default marker / a retiring id is the latest
+    // offered (as the call, inbound and sales: rule (d), mapped before the guard decides).
     const sales = product === "sales";
-    const dModel = sales ? d.model : servedModelOn(d.engine, d.model);
+    const dModel = servedModelOn(d.engine, d.model);
     const g = languageGuard({ engine: d.engine, model: dModel, openaiModel, openaiDefaultModel: fallbackOpenaiDefault(sales ? "campaign" : "inbound"), language, languages, honoured: honouredOptions(product) });
     const engine = g.kind === "fallback" ? g.engine : d.engine;
     const model = g.kind === "fallback" ? g.model : dModel;
+    // VP 16/12: a STORED retiring realtime id shown with what the call serves (resolved.model): `storedModel`
+    // rides next to it, only when the decided OpenAI model is shown (no language fallback) and the call maps it.
+    const storedModel = d.engine === "openai" && g.kind !== "fallback" && servedModelForRetiring(d.model) === dModel ? d.model : null;
     return {
       language,
-      resolved: { engine, model, source: d.source },
+      resolved: { engine, model, source: d.source, ...(storedModel !== null ? { storedModel } : {}) },
       ...(g.kind !== "speaks"
         ? {
             ignored: { reason: "language" as const, wanted: { source: d.source, ...g.ignored.wanted } },

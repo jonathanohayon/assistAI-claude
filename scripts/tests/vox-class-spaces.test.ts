@@ -58,7 +58,6 @@ const cssOffenders = (overrides: Overrides = new Map()) => {
     ["components/vox/AccountSettings.tsx", "account"],
     ["components/vox/AccountNav.tsx", "account"],
     ["components/vox/AgentEditor.tsx", "account"],
-    ["components/vox/MicTest.tsx", "account"],
     ["app/vox-site/[locale]/compte/billing-render.tsx", "account"],
     ["components/vox/Button.tsx", "kit"],
     ["components/vox/Panel.tsx", "kit"],

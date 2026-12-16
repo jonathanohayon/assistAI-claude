@@ -778,6 +778,27 @@ async function main() {
     assert.deepEqual([...on.html.matchAll(INTERNAL_WORDS)].map((m) => m[0]), [], "no supplier / model word with the mic on");
   });
 
+  await test("the agent page: the role comes from the editor (lend-voice stopgap): « voice » hides the voice controls, keeps the language and the mic", async () => {
+    const page = async (mode: "lead" | "voice") => {
+      const c = connector({ mode });
+      const deps = pageDeps(c, false, [], fullViewOf(OPENAI_STORED, "openai", "tenant"));
+      const html = wrap("fr", await renderAgentPage("fr", c.id, { ...deps, env: { ...deps.env, VOX_MIC_TEST: "on" } }));
+      return html.slice(html.indexOf("data-voice-style"));
+    };
+    const lead = await page("lead");
+    const lend = await page("voice");
+    for (const [name, re] of [["cards", /data-voice-id="/], ["« Écouter »", /data-voice-listen="/], ["pace", /data-vm-pace(?!-)/]] as const) {
+      assert.match(lead, re, `lead: ${name}`);
+      assert.doesNotMatch(lend, re, `voice: no ${name}`);
+    }
+    for (const [name, html] of [["lead", lead], ["voice", lend]] as const) {
+      assert.match(html, /data-voice-language(?!-)/, `${name}: the call language`);
+      assert.match(html, /data-vm-test(?!-)/, `${name}: the mic test`);
+    }
+    assert.doesNotMatch(lead, /data-voice-choice-note/);
+    assert.match(lend, /data-voice-choice-note="lendVoice"/, "voice: the module's line");
+  });
+
   await test("micProfileFor stays the save's profile (the mic adapter's input)", () => {
     const o = viewOf(OPENAI_STORED, "openai", "tenant");
     const edited = { ...stateOf(o), draft: editDraftScale(o, draftFromView(o, "liat"), "speed", 4) };

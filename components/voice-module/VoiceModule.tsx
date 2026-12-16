@@ -1,8 +1,8 @@
 "use client";
 
 // The ONE voice module's root (contract and final layout: ./types.ts). Top to bottom:
-//   engine row (capability engineRow) · call-language row (capability languageRow) · the voice cards ·
-//   <StyleSection> · <TestCard> (capability micTest + a startTest).
+//   engine row (capability engineRow) · call-language row (capability languageRow) · the voice cards (capability
+//   voiceChoice, absent = on; off → the voiceChoiceNote line instead) · <StyleSection> · <TestCard> (capability micTest + a startTest).
 // The split keys on the MODULE's own width, never the viewport (reception mounts it in a ~33rem tile at any
 // viewport): the root is a size container (`@container`); from 48rem (`@3xl`) the panel sits on the start side
 // and the test card in a sticky 22rem column on the end side; narrower: the test card under the panel. 48rem =
@@ -61,6 +61,8 @@ export function VoiceModule(props: VoiceModuleProps) {
   const engines = capabilities.engineRow ? visibleEngines(props.engines, capabilities, value.engineId) : [];
   const languages = capabilities.languageRow ? (props.languages ?? []) : [];
   const showTest = capabilities.micTest && startTest !== undefined;
+  // The voice cards and their lines (absent capability = on; vox's lend-voice role turns it off).
+  const voiceChoice = capabilities.voiceChoice !== false;
   // « en test »: an admin's view only (as today), and only on a scale the module shows.
   const testing = capabilities.admin ? (props.testingScales ?? []).filter((k) => capabilities.fineScales.includes(k)) : [];
 
@@ -136,18 +138,29 @@ export function VoiceModule(props: VoiceModuleProps) {
 
       {languages.length > 0 && props.languageNote ? <NoteLine locale={locale} k="chooseLanguage" attr="data-voice-language-note" /> : null}
 
-      <VoiceCards
-        locale={locale}
-        voices={props.voices}
-        value={value}
-        onChange={onChange}
-        disabled={disabled}
-        previewRate={props.previewRate}
-        outside={props.currentVoiceOutsideList}
-      />
-      {props.voiceNote ? <NoteLine locale={locale} k={voiceNoteKey(props.voiceNote, props.voices.find((v) => v.id === value.voiceId))} attr="data-voice-note" /> : null}
-      {props.listenHint && (props.voices.some((v) => v.sampleUrl) || props.currentVoiceOutsideList?.sampleUrl) ? (
-        <NoteLine locale={locale} k={showTest ? "listenHintMic" : "listenHint"} attr="data-voice-listen-hint" />
+      {voiceChoice ? (
+        <>
+          <VoiceCards
+            locale={locale}
+            voices={props.voices}
+            value={value}
+            onChange={onChange}
+            disabled={disabled}
+            previewRate={props.previewRate}
+            outside={props.currentVoiceOutsideList}
+          />
+          {props.voiceNote ? <NoteLine locale={locale} k={voiceNoteKey(props.voiceNote, props.voices.find((v) => v.id === value.voiceId))} attr="data-voice-note" /> : null}
+          {props.listenHint && (props.voices.some((v) => v.sampleUrl) || props.currentVoiceOutsideList?.sampleUrl) ? (
+            <NoteLine locale={locale} k={showTest ? "listenHintMic" : "listenHint"} attr="data-voice-listen-hint" />
+          ) : null}
+        </>
+      ) : props.voiceChoiceNote === "lendVoice" ? (
+        // The panel's ONLY content in that role (VP): body text (the panel's size and --vm-text) in a plain bordered
+        // box, the panel column's full width. No info-note box exists in the module: the box is the « Plus de
+        // réglages » disclosure's (Disclosure.tsx: rounded-2xl, --vm-border, --vm-surface, px-4 py-4).
+        <p role="note" data-voice-choice-note="lendVoice" className="m-0 rounded-2xl border border-[var(--vm-border)] bg-[var(--vm-surface)] px-4 py-4 text-sm text-[var(--vm-text)]">
+          {vmText(locale, "lendVoice")}
+        </p>
       ) : null}
 
       <StyleSection

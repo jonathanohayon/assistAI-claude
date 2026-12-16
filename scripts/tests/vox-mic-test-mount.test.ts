@@ -2,8 +2,8 @@
 // it into « Voix et style » on the agent page, behind VOX_MIC_TEST=on).
 // Walks the import graph from every file under app/ (relative and "@/"
 // specifiers, static and dynamic, transitively):
-//   - the mic's files (MicTest, use-mic-test, mic-transport, mic-room,
-//     mic-room-core) are reachable from app/ ONLY through the voice module's vox
+//   - the mic's files (use-mic-test, mic-transport, mic-room, mic-room-core; the
+//     view MicTest is deleted, its matcher kept) are reachable from app/ ONLY through the voice module's vox
 //     test adapter (components/voice-module-adapters/vox-test.ts; VP 16/12: the
 //     mic card lives in the ONE voice module), vox-test is imported ONLY by
 //     VoxVoiceSection, and VoxVoiceSection ONLY by the agent page's renderer
@@ -110,7 +110,7 @@ function offenders(edges: [string, string][]): string[] {
   return [...new Set(out)].sort();
 }
 
-// Self-check of the matcher.
+// Self-check of the matcher (MicTest.tsx is deleted; a re-added one would still be a mic file).
 for (const yes of ["@/components/vox/MicTest", "./MicTest", "./use-mic-test", "./mic-transport", "./mic-room", "components/vox/mic-room-core.ts"]) {
   assert.ok(MIC.test(yes), `matcher catches ${yes}`);
 }
@@ -135,14 +135,14 @@ assert.deepEqual(specsOf(path.join(ROOT, "components/voice-module-adapters/vox.t
 const transportSrc = stripComments(readFileSync(path.join(ROOT, "components/vox/mic-transport.ts"), "utf8"));
 assert.ok(/\bimport\(\s*["']\.\/mic-room["']\s*\)/.test(transportSrc), "mic-transport loads ./mic-room with a dynamic import()");
 assert.ok(!/^\s*import\s[^;]*["']\.\/mic-room["']/m.test(transportSrc), "no static import of ./mic-room");
-for (const f of ["components/vox/MicTest.tsx", "components/vox/use-mic-test.ts", "components/vox/mic-transport.ts", "components/vox/mic-room-core.ts", WITH_MIC]) {
+for (const f of ["components/vox/use-mic-test.ts", "components/vox/mic-transport.ts", "components/vox/mic-room-core.ts", WITH_MIC]) {
   assert.ok(!/livekit/i.test(stripComments(readFileSync(path.join(ROOT, f), "utf8"))), `${f}: no SDK import (only mic-room binds it)`);
 }
 
 // Mutants: another page importing the mic, the block importing it, a second
 // importer of the mount: each is an offender.
 const page = path.join(ROOT, "app", "vox-site", "[locale]", "compte", "page.tsx");
-assert.deepEqual(offenders([[rel(page), "components/vox/MicTest.tsx"]]), ["app/vox-site/[locale]/compte/page.tsx imports components/vox/MicTest.tsx"], "mutant: another page importing MicTest");
+assert.deepEqual(offenders([[rel(page), "components/vox/use-mic-test.ts"]]), ["app/vox-site/[locale]/compte/page.tsx imports components/vox/use-mic-test.ts"], "mutant: another page importing the mic hook");
 assert.deepEqual(offenders([["components/voice-module-adapters/vox.ts", "components/vox/use-mic-test.ts"]]).length, 1, "mutant: the adapter's state importing the mic");
 assert.deepEqual(offenders([["components/vox/AgentEditor.tsx", WITH_MIC]]).length, 1, "mutant: a second importer of the mount");
 assert.deepEqual(offenders([["components/vox/AgentEditor.tsx", SECTION]]).length, 1, "mutant: a second importer of the section");

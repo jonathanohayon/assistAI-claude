@@ -172,7 +172,6 @@ export const STILL_USED: Readonly<Record<string, string>> = {
   "Vox.account.voiceStyle.emotion": "tamara-voice ui-core's scale message keys",
   "Vox.account.voiceStyle.emotionLow": "tamara-voice ui-core's scale message keys",
   "Vox.account.voiceStyle.emotionHigh": "tamara-voice ui-core's scale message keys",
-  "Vox.account.voiceStyle.mic.error.*": "components/vox/MicTest.tsx (tamara-voice ui-core micMessage keys + connectorOff)",
 };
 
 const covers = (pattern: string, key: string) => (pattern.endsWith(".*") ? key.startsWith(pattern.slice(0, -1)) : pattern === key);

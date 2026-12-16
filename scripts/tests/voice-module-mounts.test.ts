@@ -11,6 +11,8 @@
 //      (node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/layout.md:145). So the two themes
 //      can never share a document. If a mount ever moves under the other root, this goes RED and the bleed must
 //      be re-examined.
+//   4. components/vox/MicTest.tsx does not exist (deleted: unmounted since the module's own mic card, VP 16/12) and
+//      nothing under app/ or components/ imports a vox MicTest (static, dynamic or require; "@/…", relative).
 // Each check proves its sensor on a planted extra file list.
 // Run with: npx tsx scripts/tests/voice-module-mounts.test.ts
 
@@ -69,5 +71,29 @@ assert.ok(allUnder(vox, "app/vox-site/"), `the vox mount lives under app/vox-sit
 assert.ok(!allUnder([...vox, "app/[locale]/dashboard/x.tsx"], "app/vox-site/"), "presence: a vox mount under reception's root is refused");
 assert.ok(!allUnder([], "app/vox-site/"), "presence: no mount at all is refused (the check is not vacuous)");
 console.log(`ok: reception mounts under app/[locale]/ (${reception.join(", ")}), vox under app/vox-site/ (${vox.join(", ")}): separate root layouts, never one document`);
+
+// 4. The vox MicTest view is gone, and nothing imports it.
+// POSIX ERE (git grep -E has no « (?: »): plain groups only.
+const MIC_TEST = `(/|["'])\\.?/?MicTest(\\.tsx)?["']`;
+const micTestRe = new RegExp(MIC_TEST);
+assert.ok(!existsSync(path.join(ROOT, "components/vox/MicTest.tsx")), "components/vox/MicTest.tsx does not exist");
+const micImporters = importers(MIC_TEST);
+assert.deepEqual(micImporters, [], `nothing imports a vox MicTest; got ${JSON.stringify(micImporters)}`);
+// Presence: the pattern catches each planted import form (git grep -E and the RegExp read the same pattern), and
+// the existence check sees a real file.
+for (const planted of [
+  'import { MicTest } from "@/components/vox/MicTest";',
+  "import { MicTest } from './MicTest';",
+  'import { MicTestView } from "../vox/MicTest.tsx";',
+  'const m = await import("@/components/vox/MicTest");',
+  'require("./MicTest")',
+]) {
+  assert.ok(micTestRe.test(planted), `RED on a planted import: ${planted}`);
+}
+for (const fine of ['import { useMicTest } from "./use-mic-test";', 'import { MicTestNote } from "./MicTestNote";', "// the deleted MicTest view"]) {
+  assert.ok(!micTestRe.test(fine), `not a MicTest import: ${fine}`);
+}
+assert.ok(existsSync(path.join(ROOT, "components/vox/use-mic-test.ts")), "presence: the mic hook (a different file) stays");
+console.log("ok: components/vox/MicTest.tsx does not exist and nothing imports a vox MicTest (planted imports RED)");
 
 console.log("voice-module-mounts: all passed");

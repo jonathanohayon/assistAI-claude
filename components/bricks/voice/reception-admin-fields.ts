@@ -185,18 +185,26 @@ export function createReceptionAdminKit(o: ReceptionAdminKitOptions): ReceptionA
 
   const fields = (voice: ClientVoice, saved?: ClientVoice): AdminFieldSet => {
     const value = voice as unknown as Voice;
-    const a = value.advanced;
+    const a: Voice["advanced"] & { servedModel?: string } = value.advanced;
+    const onOpenai = value.engine === "auto" || value.engine === "openai";
+    // VP 16/12: a stored retiring id is shown as « stored: <id> · served: <latest> » (the server's servedModel,
+    // lib/voice/store.ts voiceForViewer). Only while the model on screen is still the one the server computed it
+    // for (as opened / last saved): a model picked since then has no served value yet, so no stale pair is shown.
+    const ref = ((saved ?? o.opened) as unknown as ClientVoice).advanced;
+    const servedPair =
+      onOpenai && typeof a.model === "string" && a.servedModel !== undefined && a.servedModel !== a.model && ref.model === a.model && ref.servedModel === a.servedModel
+        ? tE("storedServed", { stored: a.model, served: a.servedModel })
+        : null;
     const option = engineOptionOf(value);
     const savedOption = saved ? engineOptionOf(saved as unknown as Voice) : openedOption;
     const liveLine = gptLiveUnderSelect({ gptLive, asUserId: o.asUserId, option, savedOption });
     const costOf = (id: string) => (Object.prototype.hasOwnProperty.call(engineCosts, id) ? { cost: engineCosts[id] } : {});
     const engineOptions: Array<{ id: string; label: string; cost?: EngineCost | null }> = [
       ...ADMIN_ENGINE_OPTIONS.map((x) => ({ id: x.id as string, label: tE.has(OPTION_KEY[x.id]) ? tE(OPTION_KEY[x.id]) : x.label, ...costOf(x.id) })),
-      ...(option === "custom" ? [{ id: "custom", label: tE("optionCustom", { model: a.model ?? "" }), ...costOf("custom") }] : []),
+      ...(option === "custom" ? [{ id: "custom", label: servedPair ?? tE("optionCustom", { model: a.model ?? "" }), ...costOf("custom") }] : []),
     ];
     const priced = engineOptions.some((x) => "cost" in x && x.cost !== undefined);
     const note = pricesNote(engineOptions.map((x) => x.cost), costLocale);
-    const onOpenai = value.engine === "auto" || value.engine === "openai";
 
     const out: AdminField[] = [
       {
@@ -240,7 +248,13 @@ export function createReceptionAdminKit(o: ReceptionAdminKitOptions): ReceptionA
         id: "model",
         label: tE("advancedModel"),
         value: a.model ?? "",
-        options: [{ value: "", label: tP("none") }, ...models.map((m) => ({ value: m, label: m }))],
+        // The stored retiring id stays selected (never rewritten): its option reads « stored · served », listed even
+        // when the catalogue no longer offers it.
+        options: [
+          { value: "", label: tP("none") },
+          ...(servedPair !== null && !models.includes(a.model as string) ? [{ value: a.model as string, label: servedPair }] : []),
+          ...models.map((m) => ({ value: m, label: servedPair !== null && m === a.model ? servedPair : m })),
+        ],
       });
     }
     for (const eng of OVERRIDE_ENGINES) {

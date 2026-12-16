@@ -6,7 +6,10 @@
 //      column, never the gender fallback), ONE deduplicated alert per
 //      account per day; campaigns / outbound tests with OpenAI's env model
 //      lacking French → an OpenAI model that has it (model leaves only), or,
-//      when none does, today's bytes + the alert; fail-open: the guard's
+//      when none does, today's bytes + the alert; (2026-12-16) when the ONLY
+//      French-capable OpenAI model is a RETIRING id (gpt-realtime-2), the
+//      guard never picks it (rule (d), mapped before the guard decides): the
+//      guard's NEXT option on sales = none → today's bytes + the alert; fail-open: the guard's
 //      table read throwing → today's bytes + one guard-failed alert;
 //   2. save time, through the real routes, tenant AND admin, the 4 gate
 //      cases each (allowed / refused, nothing written / unchanged re-send
@@ -150,18 +153,24 @@ async function main() {
     assert.deepEqual(await ledgerKeys("engine_language_fallback:"), delivered ? [engineLanguageFallbackAlertKey(A)] : [], "one ledger entry, for a only");
     assert.equal(await sentCount(engineLanguageFallbackAlertKey(A)), delivered ? 1 : 0, "ONE alert for 3 calls (24 h dedup)");
   }
-  // Sales: OpenAI's env model lacks French, gpt-realtime-2 has it → that model, model leaves only.
+  // DECLARED edit (2026-12-16, rule (d)): OpenAI's env model (the latest) lacks French and ONLY the
+  // RETIRING gpt-realtime-2 has it. Before: the guard picked gpt-realtime-2. Now every OpenAI candidate
+  // is the SERVED model (the retiring id → the latest, which lacks French), so the guard never picks
+  // the retiring id; its NEXT option on sales (OpenAI only) is none → today's bytes (the latest, never
+  // a model the table says lacks French chosen AS a fallback, never the retiring id) + the alert.
   await clearSettings();
   await setTable({ openai: { "*": ["en", "he"], "gpt-realtime-2": ["fr", "en", "he"] }, gemini: { "*": ["fr", "en"] }, xai: { "*": ["fr", "en"] } });
   {
     const t = await campaign("d1", "e1");
-    assert.notEqual(t, todayCampaign);
-    // Today's sales model = the latest offered (lib/voice/serve.ts outboundModel, no longer a typed id).
-    const salesToday = JSON.stringify(latestOpenaiModel());
-    assert.equal(t.replaceAll('"gpt-realtime-2"', salesToday), todayCampaign, "campaign: only the model leaves move (to gpt-realtime-2)");
+    assert.equal(t, todayCampaign, "campaign: only a retiring model speaks French → none → today's bytes");
+    assert.doesNotMatch(t, /"gpt-realtime-2"/, "campaign: the retiring id is never served");
     assert.doesNotMatch(t, /realtimeProvider/, "no new served field on sales payloads");
     const o = await otest("c1");
-    assert.equal(o.replaceAll('"gpt-realtime-2"', salesToday), todayOtest, "outbound test: same");
+    assert.equal(o, todayOtest, "outbound test: same");
+    assert.doesNotMatch(o, /"gpt-realtime-2"/, "outbound test: the retiring id is never served");
+    await new Promise((r) => setTimeout(r, 200));
+    const delivered = shouldDeliver("warning", new Date());
+    assert.deepEqual(await ledgerKeys("engine_language_fallback:"), delivered ? [engineLanguageFallbackAlertKey(A)] : [], "the guard's verdict (none) alerts, once");
   }
   // Sales: no OpenAI model speaks French → today's bytes (never a failed call) + the alert.
   await clearSettings();

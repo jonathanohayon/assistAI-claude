@@ -45,6 +45,7 @@ import assert from "node:assert/strict";
 import { mapOpenAI, resolveVoiceProfile } from "tamara-voice/engine";
 
 import { agentFromReceptionist } from "../../lib/agent/adapters";
+import { latestOpenaiModel } from "../../lib/openai-latest-model";
 import { DEFAULT_ENGINE_LANGUAGES } from "../../lib/engine-languages";
 import type { EngineForCall } from "../../lib/engine-override";
 import { REALTIME_PROVIDER_MODEL } from "../../lib/realtime-provider";
@@ -303,10 +304,11 @@ const CASES: Record<string, { r: Row; onLeaves: string[] }> = {
       }
     }
   }
-  // OFF: the opener is today's columns, verbatim (voice AND model).
+  // OFF: the opener is today's voice column, verbatim; its model is the one the CALL is served
+  // (2026-12-16: servedOpenaiModel, the column default → the latest offered), never the raw column.
   const drift = CASES["drifted voice id (column marin, stored cedar)"].r;
-  assert.deepEqual(withEnv(OFF, () => receptionistOpenerVoice(drift)), { voice: "marin", model: "gpt-realtime-2", style: null, speed: 1 });
-  assert.deepEqual(withEnv(ON, () => receptionistOpenerVoice(drift)), { voice: "cedar", model: "gpt-realtime-2", style: null, speed: 1 });
+  assert.deepEqual(withEnv(OFF, () => receptionistOpenerVoice(drift)), { voice: "marin", model: latestOpenaiModel(), style: null, speed: 1 });
+  assert.deepEqual(withEnv(ON, () => receptionistOpenerVoice(drift)), { voice: "cedar", model: latestOpenaiModel(), style: null, speed: 1 });
   console.log("ok: 5. the opener's voice = the call's served voice in every case (off, on, read throwing)");
 }
 

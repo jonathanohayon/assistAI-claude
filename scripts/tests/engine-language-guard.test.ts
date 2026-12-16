@@ -200,11 +200,11 @@ async function main() {
     const { calls, alert } = recorder();
     const r = await guardCallLanguageSafely(base({ path, alert }));
     assert.equal(r.voice, marin, `${path}: speaks → the SAME voice object (today's bytes)`);
-    // The column default marker on OpenAI: inbound serves the latest offered model; sales untouched.
+    // The column default marker on OpenAI: inbound serves the latest offered model; sales too since
+    // 2026-12-16 (the marker is ALSO a listed retiring id: rule (d), lib/openai-latest-model.ts).
     const marker: Voice = { ...marin, advanced: { ...marin.advanced, model: "gpt-realtime-2" } };
     const m = await guardCallLanguageSafely(base({ path, voice: marker, alert: async () => true }));
-    if (path === "inbound") assert.equal(m.voice.advanced.model, latestOpenaiModel(), "inbound: the marker → the latest offered");
-    else assert.equal(m.voice, marker, `${path}: untouched`);
+    assert.equal(m.voice.advanced.model, latestOpenaiModel(), `${path}: the marker (a retiring id) → the latest offered`);
     assert.deepEqual(r.guard, { kind: "speaks" });
     assert.equal(calls.length, 0, `${path}: speaks → no alert`);
   }
