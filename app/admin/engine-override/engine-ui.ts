@@ -78,7 +78,8 @@ export type IgnoredChoice = {
 };
 export type ResolvedRow = {
   language: string;
-  resolved: { engine: RealtimeProvider; model: string; source: EngineSource };
+  /** storedModel: the stored retiring realtime id the call serves as `model` (absent otherwise). */
+  resolved: { engine: RealtimeProvider; model: string; source: EngineSource; storedModel?: string };
   ignored?: IgnoredChoice;
   /** ENGINE × LANGUAGE: the decided engine doesn't speak the language ("applied" = resolved is the fallback). */
   languageFallback?: "applied" | "none";
@@ -109,6 +110,17 @@ export function modelLabel(model: string | null): string {
 
 export function engineChoiceLabel(engine: RealtimeProvider, model: string | null): string {
   return `${ENGINE_LABEL[engine]} · ${modelLabel(model)}`;
+}
+
+/**
+ * The banner's resolved engine (VP 16/12): a stored retiring id reads « OpenAI · enregistré : <stored> · servi :
+ * <served> »; otherwise engineChoiceLabel. The banner is French (as SOURCE_LABEL); the words are messages/fr.json
+ * AdminEngine.storedServed, pinned equal by scripts/tests/admin-model-stored-served.test.ts.
+ */
+export const STORED_SERVED_FR = "enregistré : {stored} · servi : {served}";
+export function resolvedEngineLabel(r: { engine: RealtimeProvider; model: string; storedModel?: string }): string {
+  if (r.storedModel === undefined || r.storedModel === r.model) return engineChoiceLabel(r.engine, r.model);
+  return `${ENGINE_LABEL[r.engine]} · ${STORED_SERVED_FR.replace("{stored}", r.storedModel).replace("{served}", r.model)}`;
 }
 
 // ── Per-minute cost labels: lib/admin-engine-cost.ts (shared with the
