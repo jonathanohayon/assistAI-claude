@@ -263,8 +263,9 @@ assert.equal(outboundVoiceFromWire("nobody"), null);
   // The route sends THESE, and the line shows the server's label, else the copy « Voix personnalisée ».
   const route = readFileSync(path.resolve(__dirname, "..", "..", "app/api/admin/voice-samples/generate/route.ts"), "utf8");
   assert.equal((route.match(/NextResponse\.json\(forBrowser\(await generateMissing(?:Engine)?Samples\(/g) ?? []).length, 2, "both engine paths go through failuresForBrowser");
-  const admin = readFileSync(path.resolve(__dirname, "..", "..", "components/bricks/voice/VoiceAdminFields.tsx"), "utf8");
-  assert.match(admin, /<span data-sample-failure-voice>\{f\.label \?\? tVoices\("custom"\)\}<\/span>/, "the line: the server's label, else « Voix personnalisée »");
+  // The line: reception's described admin fields (reception-admin-fields.ts; VoiceAdminFields before the voice module).
+  const admin = readFileSync(path.resolve(__dirname, "..", "..", "components/bricks/voice/reception-admin-fields.ts"), "utf8");
+  assert.match(admin, /text: `\$\{fl\.label \?\? tVoices\("custom"\)\} · /, "the line: the server's label, else « Voix personnalisée »");
   assert.doesNotMatch(admin, /voiceLabel\(f\.voiceId\)|useVoiceLabel/, "mutant: no client-side labelling of a key");
 }
 

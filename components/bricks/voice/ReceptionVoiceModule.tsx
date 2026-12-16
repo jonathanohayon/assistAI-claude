@@ -1,7 +1,9 @@
 "use client";
 
 // Reception's voice tile: the ONE voice module (components/voice-module) mounted whole, over reception's own data
-// and save. It replaces the VoiceBrick mount in app/[locale]/dashboard/config-form.tsx:
+// and save. It replaced VoiceBrick (deleted) on the three surfaces that hold reception's voice data: the config form
+// (app/[locale]/dashboard/config-form.tsx), the outbound agent editor and the « wow » preview, each with its own
+// `surface` (voice-module-adapters/{reception,outbound-agent,wow-preview}.ts). On the config form:
 //   - props: receptionModuleProps (components/voice-module-adapters/reception.ts) = TODAY's VoiceBrick gating;
 //   - edits: receptionApply → mergeClientVoice, so the form's voicePatch and the PUT body are unchanged;
 //   - NO slots (VP 16/12): the module renders no site JSX; its level-2 / level-3 controls are the module's own,

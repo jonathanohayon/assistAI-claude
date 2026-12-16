@@ -98,7 +98,8 @@ async function main() {
     assert.match(admin, /accountHasOwnVoiceAgents\(userId\)/);
     assert.match(admin, /hasOwnVoiceAgents=\{hasOwnVoiceAgents\}/);
     assert.match(read("app/[locale]/dashboard/config-form.tsx"), /hasOwnVoiceAgents=\{hasOwnVoiceAgents\}/, "the form forwards it to the voice brick");
-    assert.match(read("components/bricks/voice/VoiceBrick.tsx"), /<OwnVoiceAgentsNote show=\{showOwnVoiceAgentsNote\(\{ isAdmin, asUserId, hasOwnVoiceAgents \}\)\} \/>/);
+    // The voice tile is the reception voice module (VoiceBrick before the follow-up PR): it draws the line.
+    assert.match(read("components/bricks/voice/ReceptionVoiceModule.tsx"), /<OwnVoiceAgentsNote show=\{showOwnVoiceAgentsNote\(\{ isAdmin, asUserId, hasOwnVoiceAgents \}\)\} \/>/);
   }
 
   // 6. Every locale renders its line (the admin console itself is FR-only; HE proves the copy).

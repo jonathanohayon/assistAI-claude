@@ -2409,7 +2409,7 @@ void runSuite(async () => {
   //   reception-engine-select-admin  the RECEPTION select (prices on admin places only): the seeded
   //           admin (browser-23, ACCOUNTS.admin) on
   //           /admin/users/<browser-29's id>/my-agent?tile=voice, « Réglages développeur » → the
-  //           « Moteur vocal » select (VoiceAdminFields, each option « name — its cost » + the line).
+  //           « Moteur vocal » select (the described admin fields, each option « name — its cost » + the line).
   // Each select is shown as a list (size = its option count): a DOM attribute only, no change event.
   if (process.env.BROWSER_CAPTURES_DIR) {
     const shot = async (root: Locator, select: Locator, name: string): Promise<void> => {

@@ -949,7 +949,7 @@ function inPlaceProblem(r: OpenRead, want: string): string | null {
 //   home      the public landing's #features mock
 //   hero      /<l>/dashboard/reception: the status card's « Voix » meta (hero-section.tsx)
 //   tile      /<l>/dashboard/my-agent: the voice tile's summary (config-form.tsx)
-//   picker    /<l>/dashboard/my-agent?tile=voice: the picker's cards (VoiceBrick.tsx), full page
+//   picker    /<l>/dashboard/my-agent?tile=voice: the picker's cards (the voice module's VoiceCards.tsx), full page
 //   admin     /admin/users/<id>/my-agent?tile=voice: the admin's view of the same account, full page
 //   admin-engine-prices-voice-select  (#670 / #684, fr only, 390 + 1280) … the « Moteur vocal »
 //             select OPEN (short « name — cost » options), its compact price list and the line
@@ -1440,7 +1440,8 @@ async function voiceSlugProof(): Promise<void> {
         await admin.page.getByRole("button", { name: L.CAMP.saveCta, exact: true }).first().click();
         await networkQuiet(admin.page, `#666 outbound ${w} saved`);
       };
-      const oChecked = () => admin.page.locator('[role="radio"][data-id="noam"][aria-checked="true"]');
+      // The outbound editor's voice tile is the voice module (follow-up PR): its cards carry data-voice-id.
+      const oChecked = () => admin.page.locator('[data-voice-module] [role="radio"][data-voice-id="noam"][aria-checked="true"]');
       const oBefore = outboundVoice();
       await openEditor();
       await until("outbound: the stored voice « noam » selected", oChecked().first().waitFor());
@@ -1568,8 +1569,8 @@ async function voiceCardCaptures(): Promise<void> {
           await page.mouse.move(0, 0);
           const all = await group.locator('[role="radio"][data-voice-id]').count();
           await reviewCapture(page, `${name}-expanded`, { fullPage: true });
-          console.log(`capture ${name}-expanded: the same page after a click on « ${L.VB.allVoices} » (UI only, no save); ${all} voice cards; full page`);
-        } else console.log(`capture ${name}: the list is not collapsed (no « ${L.VB.allVoices} »): no -expanded shot`);
+          console.log(`capture ${name}-expanded: the same page after a click on the module's show-all button (UI only, no save); ${all} voice cards; full page`);
+        } else console.log(`capture ${name}: the list is not collapsed (no show-all button): no -expanded shot`);
       } catch (e) {
         console.log(`capture missing: ${name}: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
       } finally {

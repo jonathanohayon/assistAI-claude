@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { MORE_FIELDS_MESSAGES } from "../../components/voice-module/more-fields/messages";
 
 const ROOT = new URL("../../", import.meta.url).pathname;
 type Messages = { PersonaBrick: Record<string, string>; VoiceBrick: Record<string, string> };
@@ -56,10 +57,16 @@ for (const [locale, want] of Object.entries(EXPECTED)) {
 }
 
 // One name for one idea (VP review): no dashboard screen still says "main/primary language".
-for (const locale of ["fr", "en", "he"]) {
+for (const locale of ["fr", "en", "he"] as const) {
   const m = load(locale) as unknown as Record<string, Record<string, string>>;
-  for (const [ns, k] of [["VoiceBrick", "languageLockLabel"], ["VoiceBrick", "languageLockOn"], ["PersonaBrick", "languageHint"], ["WebsiteScan", "applyLanguage"]])
-    assert.doesNotMatch(m[ns][k], /langue principale|main language|primary language|השפה הראשית|שפה ראשית/, `${locale} ${ns}.${k}`);
+  const NOT_MAIN = /langue principale|main language|primary language|השפה הראשית|שפה ראשית/;
+  for (const [ns, k] of [["VoiceBrick", "languageLockLabel"], ["PersonaBrick", "languageHint"], ["WebsiteScan", "applyLanguage"]]) {
+    assert.ok(m[ns][k], `${locale} ${ns}.${k} exists`);
+    assert.doesNotMatch(m[ns][k], NOT_MAIN, `${locale} ${ns}.${k}`);
+  }
+  // The language-lock switch's « on » line: the voice module's own string since the follow-up PR (its VoiceBrick key is gone).
+  assert.ok(MORE_FIELDS_MESSAGES[locale].languageLockOn, `${locale} module languageLockOn exists`);
+  assert.doesNotMatch(MORE_FIELDS_MESSAGES[locale].languageLockOn, NOT_MAIN, `${locale} module languageLockOn`);
 }
 
 console.log("ALL PERSONA-LANGUAGES-COPY TESTS PASSED");
