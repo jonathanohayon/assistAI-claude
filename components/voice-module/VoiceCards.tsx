@@ -2,23 +2,30 @@
 
 // The voice cards (reception's PickerGrid, components/bricks/voice/VoiceBrick.tsx, made standalone):
 //   - « Toutes / Féminine / Masculine » filter, 2 columns, female | male interleaved per row;
-//   - the featured voices first, the rest behind « Voir les N voix » (N = every voice); the selected voice
-//     always shows;
-//   - a radiogroup with roving arrows (mirrored in RTL, Home / End), each card `data-voice-id`;
-//   - a small « Écouter » toggle INSIDE each card that has a sample (aria-pressed, named after the voice): one
-//     Audio at a time (./sample-player.ts), at the module's previewRate. Listening never touches the draft;
-//     picking a card calls onChange({...value, voiceId}, { kind: "voice" }).
+//   - the featured voices first, the rest behind « Voir les N voix » (Q2, VP: N = the voices of the CURRENT filter,
+//     the toggle shows only when that filter hides some); the selected voice always shows, and expanding scrolls it
+//     into view ({ block: "nearest" }) — on that click only, never on mount (suite 91 counts the scroll writes);
+//   - a radiogroup (Q2, VP « arrows move, space selects »): ONE tab stop (the roving card: the selected one, else the
+//     first); the arrows (mirrored in RTL, wrapping) and Home / End MOVE THE FOCUS only, never the selection; Space /
+//     Enter (the card button's own activation, a click) SELECT: a selection is a draft edit, so it is deliberate;
+//   - « Écouter » per card that has a sample: a SIBLING button (never a button in a button), roving with the cards:
+//     only the focused card's toggle is a tab stop (Tab from the card lands on it), every other one is tabindex -1.
+//     Named « Écouter {name} » idle and « Arrêter {name} » while loading / playing (no aria-pressed: a changing name
+//     and a pressed state would be read twice); while playing, a ring shows the progress (aria-hidden, visual only).
+//     One Audio at a time (./sample-player.ts), at the module's previewRate. Listening never touches the draft;
+//   - the samples' language (data, VoiceCardsProps.sampleLanguage): when the site's samples are in one language that
+//     is not the call language on screen, one line under the cards says which, and every toggle is described by it.
 // The card is a wrapper holding TWO sibling buttons (the radio, the listen toggle): never a button in a button.
 //
 // VoiceCardsView is stateless and renders host elements only (the units call it directly and walk its tree);
-// VoiceCards holds the filter, the « show all » flag and the player.
+// VoiceCards holds the filter, the « show all » flag, the roving focus, the player and its progress.
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 
-import { vmText } from "./messages";
+import { vmText, type VoiceModuleMessages } from "./messages";
 import { radioKeyTarget } from "./style-edits";
 import { applyPreviewRate, createSamplePlayer, type RateAudio, type SampleAudio, type SamplePlayer } from "./sample-player";
-import type { VoiceGender, VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale, VoiceOption } from "./types";
+import type { VoiceGender, VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale, VoiceOption, VoiceSampleLanguage } from "./types";
 
 export type GenderFilter = "all" | VoiceGender;
 
@@ -40,10 +47,12 @@ const GENDER_TONE = {
 
 // ── Pure rules (unit-tested) ────────────────────────────────────────────
 
+const inFilter = (v: VoiceOption, gender: GenderFilter) => gender === "all" || v.gender === gender;
+
 /**
  * The cards on screen (reception's choiceVoices): the featured voices, female | male per row, then, with
- * showAll, the others in their order; the selected voice always shows (when it passes the filter). No voice
- * featured: every voice is the short list (nothing hidden behind « Voir les N voix »).
+ * showAll, the others in their order; the selected voice always shows (when it passes the filter), even when it
+ * is one of the voices behind « Voir les N voix ». No voice featured: every voice is the short list (nothing hidden).
  */
 export function cardVoices(
   voices: readonly VoiceOption[],
@@ -51,7 +60,7 @@ export function cardVoices(
 ): VoiceOption[] {
   const anyFeatured = voices.some((v) => v.featured);
   const isFeatured = (v: VoiceOption) => !anyFeatured || v.featured === true;
-  const inGender = (v: VoiceOption) => opts.gender === "all" || v.gender === opts.gender;
+  const inGender = (v: VoiceOption) => inFilter(v, opts.gender);
   const featured = voices.filter((v) => isFeatured(v) && inGender(v));
   const f = featured.filter((v) => v.gender === "female");
   const m = featured.filter((v) => v.gender === "male");
@@ -66,9 +75,20 @@ export function cardVoices(
   return list;
 }
 
-/** How many voices « Voir les N voix » would add (reception: every voice minus the unfiltered short list). */
-export function hiddenCount(voices: readonly VoiceOption[], selected: string | null): number {
-  return voices.length - cardVoices(voices, { gender: "all", showAll: false, selected }).length;
+/** « Voir les N voix »'s N (Q2, VP): every voice that passes the CURRENT filter. */
+export function filterCount(voices: readonly VoiceOption[], gender: GenderFilter = "all"): number {
+  return voices.filter((v) => inFilter(v, gender)).length;
+}
+
+/** How many voices of the CURRENT filter « Voir les N voix » would add (0 → no toggle). */
+export function hiddenCount(voices: readonly VoiceOption[], selected: string | null, gender: GenderFilter = "all"): number {
+  return filterCount(voices, gender) - cardVoices(voices, { gender, showAll: false, selected }).length;
+}
+
+/** The show-all toggle's words: the current filter's own form (« Voir les 4 voix féminines »), or « Voir moins ». */
+export function showAllKey(gender: GenderFilter, showAll: boolean): keyof VoiceModuleMessages {
+  if (showAll) return "fewerVoices";
+  return gender === "female" ? "allVoicesFemale" : gender === "male" ? "allVoicesMale" : "allVoices";
 }
 
 /** A card picked: the new draft + the edit kind the site's adapter keys its « only what was edited » rule on. */
@@ -86,6 +106,43 @@ export function pickCard(
   if (disabled || voiceId === value.voiceId) return;
   const [next, edit] = pickVoice(value, voiceId);
   onChange(next, edit);
+}
+
+/** The card that holds the roving focus (the one tab stop): the focused one, else the selected one, else the first. */
+export function rovingCard(ids: readonly string[], focused: string | null, selected: string | null): string | null {
+  if (focused && ids.includes(focused)) return focused;
+  if (selected && ids.includes(selected)) return selected;
+  return ids[0] ?? null;
+}
+
+/**
+ * The cards' keyboard (Q2, VP « arrows move, space selects »): an arrow / Home / End MOVES the focus to the target
+ * card (onMove + focus), never onPick; every other key (Space, Enter: the button's own activation → its click → the
+ * pick) is left to the browser. Hook-free: the units drive it with a fake event.
+ */
+export function cardKeys(ids: readonly string[], current: string | null, onMove: (id: string) => void) {
+  return (e: KeyboardEvent<HTMLElement>) => {
+    const rtl = getComputedStyle(e.currentTarget).direction === "rtl";
+    const target = radioKeyTarget(e.key, ids, current, rtl);
+    if (target === null) return;
+    e.preventDefault();
+    onMove(target);
+    e.currentTarget.querySelector<HTMLElement>(`[role="radio"][data-voice-id="${CSS.escape(target)}"]`)?.focus();
+  };
+}
+
+/**
+ * The samples' language line (Q2 « Écouter » honesty): shown when the site says its samples are in ONE language
+ * (data) and that language is not the call language selected on the visible language row. null = no line.
+ */
+export function sampleLanguageLine(
+  locale: VoiceModuleLocale,
+  sampleLanguage: VoiceSampleLanguage | undefined,
+  callLanguage: string | null | undefined,
+): string | null {
+  if (!sampleLanguage || sampleLanguage === callLanguage) return null;
+  const name = vmText(locale, sampleLanguage === "he" ? "langHe" : sampleLanguage === "en" ? "langEn" : "langFr");
+  return vmText(locale, "sampleLanguage", { language: name });
 }
 
 /** The audio the listen toggle drives (an HTMLAudioElement in the browser, a fake in the units). */
@@ -110,6 +167,14 @@ export function toggleListen<A extends PreviewAudio>(
   });
 }
 
+/** A sample's progress 0..1 from its Audio (no / unknown duration → 0). */
+export function sampleProgress(a: { currentTime?: number; duration?: number }): number {
+  const d = a.duration;
+  const t = a.currentTime ?? 0;
+  if (typeof d !== "number" || !Number.isFinite(d) || d <= 0) return 0;
+  return Math.min(1, Math.max(0, t / d));
+}
+
 // ── The view (stateless) ────────────────────────────────────────────────
 
 export interface VoiceCardsViewProps {
@@ -120,17 +185,26 @@ export interface VoiceCardsViewProps {
   selected: string | null;
   gender: GenderFilter;
   showAll: boolean;
-  /** « Voir les N voix »: N = every voice; the toggle shows only when some are hidden. */
+  /** « Voir les N voix »: N = the voices of the current filter (filterCount); the toggle shows only when some are hidden. */
   total: number;
   hidden: number;
-  /** The voice whose sample is playing (pending counts), or null. */
+  /** The card that holds the roving focus (rovingCard); default: the selected one, else the first. */
+  focusId?: string | null;
+  /** The voice whose sample is loading or playing, or null. */
   playing: string | null;
+  /** The playing sample's progress 0..1; null while it loads. */
+  progress?: number | null;
+  /** The samples' language line (sampleLanguageLine), or null. */
+  languageLine?: string | null;
   disabled?: boolean;
   onPick(voiceId: string): void;
   onGender(g: GenderFilter): void;
-  onShowAll(next: boolean): void;
+  /** `from`: the toggle (VoiceCards scrolls the selected card into view from there on expand). */
+  onShowAll(next: boolean, from?: HTMLElement): void;
   onListen(voice: VoiceOption): void;
   onCardKeys?(e: KeyboardEvent<HTMLElement>): void;
+  onCardFocus?(voiceId: string): void;
+  onCardsBlur?(e: FocusEvent<HTMLElement>): void;
   onFilterKeys?(e: KeyboardEvent<HTMLElement>): void;
   /** The current voice when it is not among the cards (VoiceModuleProps.currentVoiceOutsideList). */
   outside?: VoiceOption;
@@ -139,10 +213,69 @@ export interface VoiceCardsViewProps {
 /** The id the outside voice plays under (never a card id). */
 export const OUTSIDE_ID = "__current-outside__";
 
+const LISTEN_BASE = `vm-listen relative inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS}`;
+
+/**
+ * The listen toggle's three looks: idle (play), loading (stop in a turning arc), playing (stop + the progress ring).
+ * A plain function returning host elements (called, not mounted: the view stays host elements only).
+ */
+function listenToggle(p: {
+  id: string;
+  name: string;
+  locale: VoiceModuleLocale;
+  state: "idle" | "loading" | "playing";
+  progress: number;
+  tabIndex?: number;
+  describedBy?: string;
+  disabled?: boolean;
+  className?: string;
+  onClick(): void;
+}) {
+  const busy = p.state !== "idle";
+  // The ring: r = 20 in a 44 box; the dash offset leaves the unplayed part.
+  const C = 2 * Math.PI * 20;
+  return (
+    <button
+      type="button"
+      aria-label={vmText(p.locale, busy ? "stopListen" : "listenTo", { name: p.name })}
+      {...(p.describedBy ? { "aria-describedby": p.describedBy } : {})}
+      data-voice-listen={p.id}
+      data-state={p.state}
+      {...(p.tabIndex !== undefined ? { tabIndex: p.tabIndex } : {})}
+      disabled={p.disabled}
+      onClick={p.onClick}
+      className={`${LISTEN_BASE} ${
+        p.state === "playing"
+          ? "border-[var(--vm-accent)] bg-[var(--vm-accent)] text-[var(--vm-accent-ink)]"
+          : "border-[var(--vm-border)] bg-[var(--vm-surface)] text-[var(--vm-accent)] hover:border-[var(--vm-accent)]/40"
+      } ${p.className ?? ""}`}
+    >
+      {p.state === "loading" && (
+        <svg aria-hidden viewBox="0 0 44 44" fill="none" className="pointer-events-none absolute inset-0 h-full w-full motion-safe:animate-spin" data-vm-listen-arc>
+          <circle cx="22" cy="22" r="20" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeDasharray={`${C / 4} ${C}`} />
+        </svg>
+      )}
+      {p.state === "playing" && (
+        // Progress from the top, clockwise; mirrored in right-to-left. Steps with timeupdate, no transition.
+        <svg aria-hidden viewBox="0 0 44 44" fill="none" className="pointer-events-none absolute inset-0 h-full w-full -rotate-90 rtl:-scale-y-100" data-vm-listen-progress={Math.round(p.progress * 100)}>
+          <circle cx="22" cy="22" r="20" stroke="var(--vm-accent-ink)" strokeOpacity="0.35" strokeWidth="2.5" />
+          <circle cx="22" cy="22" r="20" stroke="var(--vm-accent-ink)" strokeWidth="2.5" strokeDasharray={C} strokeDashoffset={C * (1 - p.progress)} />
+        </svg>
+      )}
+      <svg aria-hidden viewBox="0 0 24 24" fill="currentColor" className="h-3.5 w-3.5">
+        {busy ? <path d="M6 6h12v12H6z" /> : <path d="M8 5v14l11-7z" />}
+      </svg>
+    </button>
+  );
+}
+
 export function VoiceCardsView(p: VoiceCardsViewProps) {
-  const t = (key: Parameters<typeof vmText>[1], vars?: Record<string, string | number>) => vmText(p.locale, key, vars);
-  const focusId = p.selected && p.items.some((v) => v.id === p.selected) ? p.selected : p.items[0]?.id;
+  const t = (key: keyof VoiceModuleMessages, vars?: Record<string, string | number>) => vmText(p.locale, key, vars);
+  const focusId = rovingCard(p.items.map((v) => v.id), p.focusId ?? null, p.selected);
   const genderWord = (g: VoiceGender) => (g === "female" ? t("genderFemale") : t("genderMale"));
+  const languageId = `${p.labelId}-sample-language`;
+  const describedBy = p.languageLine ? languageId : undefined;
+  const listenState = (id: string): "idle" | "loading" | "playing" => (p.playing !== id ? "idle" : p.progress == null ? "loading" : "playing");
   const filters: Array<{ id: GenderFilter; label: string; accent?: { text: string; dot: string } }> = [
     { id: "all", label: t("genderAll") },
     { id: "female", label: t("genderFemale"), accent: GENDER_TONE.female.chip },
@@ -173,7 +306,7 @@ export function VoiceCardsView(p: VoiceCardsViewProps) {
                 data-id={o.id}
                 tabIndex={active ? 0 : -1}
                 onClick={() => p.onGender(o.id)}
-                className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${FOCUS} ${
+                className={`inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${FOCUS} ${
                   active ? "bg-[var(--vm-segment-active-bg)] shadow-sm" : "hover:bg-[var(--vm-segment-active-bg)]/60"
                 } ${o.accent ? o.accent.text : active ? "text-[var(--vm-text)]" : "text-[var(--vm-muted)] hover:text-[var(--vm-text)]"}`}
               >
@@ -185,12 +318,19 @@ export function VoiceCardsView(p: VoiceCardsViewProps) {
         </div>
       </div>
 
-      <div role="radiogroup" aria-labelledby={p.labelId} onKeyDown={p.onCardKeys} className="mt-3 grid grid-cols-2 gap-2">
+      <div
+        role="radiogroup"
+        aria-labelledby={p.labelId}
+        onKeyDown={p.onCardKeys}
+        onBlur={p.onCardsBlur}
+        className="mt-3 grid grid-cols-2 gap-2"
+        data-voice-card-group
+      >
         {p.items.map((v) => {
           const active = v.id === p.selected;
+          const roving = v.id === focusId;
           const tone = GENDER_TONE[v.gender];
           const sub = genderWord(v.gender);
-          const listening = p.playing === v.id;
           return (
             <div
               key={v.id}
@@ -205,9 +345,10 @@ export function VoiceCardsView(p: VoiceCardsViewProps) {
                 aria-checked={active}
                 aria-label={`${v.name}, ${sub}`}
                 data-voice-id={v.id}
-                tabIndex={v.id === focusId ? 0 : -1}
+                tabIndex={roving ? 0 : -1}
                 disabled={p.disabled}
                 onClick={() => p.onPick(v.id)}
+                onFocus={() => p.onCardFocus?.(v.id)}
                 className={`flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-[var(--vm-radius-card)] py-2 ps-3 text-start disabled:cursor-not-allowed ${
                   v.sampleUrl ? "pe-1" : "pe-3"
                 } ${FOCUS}`}
@@ -216,27 +357,26 @@ export function VoiceCardsView(p: VoiceCardsViewProps) {
                   <span className="block truncate text-sm font-semibold">{v.name}</span>
                   <span className={`block truncate text-xs font-medium ${tone.text}`}>{sub}</span>
                 </span>
-                {/* Selected: one treatment on both tints (dark ring + check). */}
+                {/* Selected: one treatment on both tints (dark ring + check): readable without colour. */}
                 {active && (
-                  <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0 text-[var(--vm-selected)]">
+                  <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0 text-[var(--vm-selected)]" data-vm-check>
                     <path d="M20 6 9 17l-5-5" />
                   </svg>
                 )}
               </button>
               {v.sampleUrl && (
-                <button
-                  type="button"
-                  aria-pressed={listening}
-                  aria-label={t("listenTo", { name: v.name })}
-                  data-voice-listen={v.id}
-                  disabled={p.disabled}
-                  onClick={() => p.onListen(v)}
-                  className={`vm-listen me-1.5 inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--vm-border)] bg-[var(--vm-surface)] text-[var(--vm-accent)] hover:border-[var(--vm-accent)]/40 disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS}`}
-                >
-                  <svg aria-hidden viewBox="0 0 24 24" fill="currentColor" className="h-3.5 w-3.5">
-                    {listening ? <path d="M7 5h4v14H7zM13 5h4v14h-4z" /> : <path d="M8 5v14l11-7z" />}
-                  </svg>
-                </button>
+                listenToggle({
+                  id: v.id,
+                  name: v.name,
+                  locale: p.locale,
+                  state: listenState(v.id),
+                  progress: p.progress ?? 0,
+                  tabIndex: roving ? 0 : -1,
+                  describedBy,
+                  disabled: p.disabled,
+                  className: "me-1",
+                  onClick: () => p.onListen(v),
+                })
               )}
             </div>
           );
@@ -249,32 +389,35 @@ export function VoiceCardsView(p: VoiceCardsViewProps) {
             {t("currentVoice", { name: p.outside.name || t(p.outside.gender === "male" ? "unnamedMale" : "unnamedFemale") })}
           </p>
           {p.outside.sampleUrl && (
-            <button
-              type="button"
-              aria-pressed={p.playing === OUTSIDE_ID}
-              aria-label={t("listenTo", { name: p.outside.name })}
-              data-voice-listen={OUTSIDE_ID}
-              disabled={p.disabled}
-              onClick={() => p.onListen(p.outside!)}
-              className={`inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--vm-border)] bg-[var(--vm-surface)] text-[var(--vm-accent)] disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS}`}
-            >
-              <svg aria-hidden viewBox="0 0 24 24" fill="currentColor" className="h-3.5 w-3.5">
-                {p.playing === OUTSIDE_ID ? <path d="M7 5h4v14H7zM13 5h4v14h-4z" /> : <path d="M8 5v14l11-7z" />}
-              </svg>
-            </button>
+            listenToggle({
+              id: OUTSIDE_ID,
+              name: p.outside.name,
+              locale: p.locale,
+              state: listenState(OUTSIDE_ID),
+              progress: p.progress ?? 0,
+              describedBy,
+              disabled: p.disabled,
+              onClick: () => p.onListen(p.outside!),
+            })
           )}
         </div>
       )}
 
+      {p.languageLine && (p.items.some((v) => v.sampleUrl) || p.outside?.sampleUrl) ? (
+        <p id={languageId} className="m-0 mt-2 text-xs text-[var(--vm-muted)]" data-voice-sample-language>
+          {p.languageLine}
+        </p>
+      ) : null}
+
       {p.hidden > 0 && (
         <button
           type="button"
-          onClick={() => p.onShowAll(!p.showAll)}
+          onClick={(e) => p.onShowAll(!p.showAll, e.currentTarget)}
           aria-expanded={p.showAll}
           data-voice-show-all
           className={`mt-2 min-h-11 cursor-pointer rounded-lg px-1 text-sm font-semibold text-[var(--vm-accent)] underline-offset-4 hover:underline ${FOCUS}`}
         >
-          {p.showAll ? t("fewerVoices") : t("allVoices", { count: p.total })}
+          {t(showAllKey(p.gender, p.showAll), { count: p.total })}
         </button>
       )}
     </div>
@@ -310,10 +453,15 @@ export interface VoiceCardsProps {
   previewRate?: number;
   /** The current voice outside the cards (its line + « Écouter »). */
   outside?: { name: string; gender: VoiceGender; sampleUrl?: string };
+  /** VoiceModuleProps.sampleLanguage: the ONE language the site's samples are in (data). */
+  sampleLanguage?: VoiceSampleLanguage;
+  /** The call language selected on the module's visible language row (none shown → undefined). */
+  callLanguage?: string | null;
 }
 
-/** Arrow keys on a radiogroup of buttons (roving tabindex); focus follows the pick on the next frame. */
-function rovingKeys(ids: readonly string[], current: string, attr: string, onPick: (id: string) => void) {
+/** Arrow keys on the gender filter (roving tabindex): arrows move AND select (a filter is not a draft edit). */
+function filterKeys(current: GenderFilter, onPick: (g: GenderFilter) => void) {
+  const ids: GenderFilter[] = ["all", "female", "male"];
   return (e: KeyboardEvent<HTMLElement>) => {
     const rtl = getComputedStyle(e.currentTarget).direction === "rtl";
     const target = radioKeyTarget(e.key, ids, current, rtl);
@@ -321,21 +469,26 @@ function rovingKeys(ids: readonly string[], current: string, attr: string, onPic
     e.preventDefault();
     onPick(target);
     const group = e.currentTarget;
-    requestAnimationFrame(() => group.querySelector<HTMLElement>(`[role="radio"][${attr}="${CSS.escape(target)}"]`)?.focus());
+    requestAnimationFrame(() => group.querySelector<HTMLElement>(`[role="radio"][data-id="${CSS.escape(target)}"]`)?.focus());
   };
 }
 
-export function VoiceCards({ locale, voices, value, onChange, disabled, previewRate, outside }: VoiceCardsProps) {
+/** The listen toggle's Audio events (an HTMLAudioElement; a unit's fake may lack them). */
+type ProgressAudio = { currentTime?: number; duration?: number; addEventListener?(t: string, f: () => void): void; removeEventListener?(t: string, f: () => void): void };
+
+export function VoiceCards({ locale, voices, value, onChange, disabled, previewRate, outside, sampleLanguage, callLanguage }: VoiceCardsProps) {
   const labelId = useId();
   const [gender, setGender] = useState<GenderFilter>("all");
   const [showAll, setShowAll] = useState(false);
   const [playing, setPlaying] = useState<string | null>(null);
+  const [progress, setProgress] = useState<{ audio: unknown; at: number } | null>(null);
+  const [focused, setFocused] = useState<string | null>(null);
   const [player] = useState(() => createSamplePlayer<HTMLAudioElement>({ onChange: setPlaying }));
 
   const selected = value.voiceId || null;
   const items = cardVoices(voices, { gender, showAll, selected });
   const ids = items.map((v) => v.id);
-  const focusId = selected && ids.includes(selected) ? selected : (ids[0] ?? "");
+  const focusId = rovingCard(ids, focused, selected);
 
   // Registered for stopVoicePreview(); unmount: nothing keeps playing out of reach.
   useEffect(() => {
@@ -350,6 +503,19 @@ export function VoiceCards({ locale, voices, value, onChange, disabled, previewR
     const a = player.current();
     if (a) applyPreviewRate(a, previewRate);
   }, [player, previewRate]);
+  // The playing sample's progress: null (loading) until it plays, then currentTime / duration at each timeupdate.
+  // Keyed by the Audio itself: a new play (even of the same voice) starts at « loading ».
+  useEffect(() => {
+    const a = (playing ? player.current() : null) as ProgressAudio | null;
+    if (!a?.addEventListener) return;
+    const tick = () => setProgress({ audio: a, at: sampleProgress(a) });
+    a.addEventListener("playing", tick);
+    a.addEventListener("timeupdate", tick);
+    return () => {
+      a.removeEventListener?.("playing", tick);
+      a.removeEventListener?.("timeupdate", tick);
+    };
+  }, [player, playing]);
   // The playing voice's sample changed or left the list (e.g. another call language): stop it.
   const heard = useRef<{ id: string; url: string | null } | null>(null);
   const currentUrl = playing ? (voices.find((v) => v.id === playing)?.sampleUrl ?? null) : null;
@@ -369,17 +535,31 @@ export function VoiceCards({ locale, voices, value, onChange, disabled, previewR
       selected={selected}
       gender={gender}
       showAll={showAll}
-      total={voices.length}
-      hidden={hiddenCount(voices, selected)}
+      total={filterCount(voices, gender)}
+      hidden={hiddenCount(voices, selected, gender)}
+      focusId={focusId}
       playing={playing}
+      progress={playing && progress && progress.audio === player.current() ? progress.at : null}
+      languageLine={sampleLanguageLine(locale, sampleLanguage, callLanguage)}
       disabled={disabled}
       onPick={pick}
       onGender={setGender}
-      onShowAll={setShowAll}
+      onShowAll={(next, from) => {
+        setShowAll(next);
+        // A user's expand only (never on mount): the selected card stays in view.
+        if (!next || !selected || !from) return;
+        const cards = from.closest("[data-voice-cards]");
+        requestAnimationFrame(() => cards?.querySelector(`[data-voice-card="${CSS.escape(selected)}"]`)?.scrollIntoView({ block: "nearest" }));
+      }}
       onListen={(v) => toggleListen(player, v, previewRate, (url) => new Audio(url))}
       {...(outside ? { outside: { id: OUTSIDE_ID, name: outside.name, gender: outside.gender, ...(outside.sampleUrl ? { sampleUrl: outside.sampleUrl } : {}) } } : {})}
-      onCardKeys={disabled ? undefined : rovingKeys(ids, focusId, "data-voice-id", pick)}
-      onFilterKeys={rovingKeys(["all", "female", "male"], gender, "data-id", (g) => setGender(g as GenderFilter))}
+      onCardKeys={disabled ? undefined : cardKeys(ids, focusId, setFocused)}
+      onCardFocus={setFocused}
+      onCardsBlur={(e) => {
+        // Focus left the cards (not to a card's own « Écouter »): the tab stop goes back to the selected card.
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(null);
+      }}
+      onFilterKeys={filterKeys(gender, setGender)}
     />
   );
 }

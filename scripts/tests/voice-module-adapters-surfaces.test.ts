@@ -70,6 +70,7 @@ async function main() {
 
   console.log("voice module × the outbound editor and the « wow » preview (reception's data)");
 
+  const saved0 = () => outboundAgentCapabilities({ isAdmin: false, developerMode: false, agentId: "agent-example" }) as unknown as Record<string, unknown>;
   await test("outbound: TODAY's gating — reception's rules, no pace, the test card only for a saved agent", () => {
     for (const isAdmin of [false, true])
       for (const developerMode of [false, true]) {
@@ -81,7 +82,9 @@ async function main() {
       }
     assert.deepEqual(outboundAgentSurface("agent-example"), { showPace: false, micTest: true, agentId: "agent-example" });
     assert.deepEqual(outboundAgentSurface(undefined), { showPace: false, micTest: false });
-    assert.deepEqual(RECEPTION_SURFACE, { showPace: true, micTest: true }, "reception's own surface unchanged");
+    // Q2 (VP D): reception's tile header names the voice, so the module's summary leaves it out there (only there).
+    assert.deepEqual(RECEPTION_SURFACE, { showPace: true, micTest: true, hostNamesVoice: true }, "reception's own surface: + hostNamesVoice (Q2)");
+    assert.ok(!("hostNamesVoice" in outboundAgentSurface("agent-example")) && !("summaryVoice" in saved0()), "the outbound editor names the voice in its summary (no host header)");
     const mutant = { ...outboundAgentCapabilities({ isAdmin: false, developerMode: false, agentId: "a" }), pace: true };
     assert.ok(!same(mutant, outboundAgentCapabilities({ isAdmin: false, developerMode: false, agentId: "a" })), "mutant: pace opened on outbound → RED");
   });

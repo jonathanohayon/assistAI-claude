@@ -10,6 +10,15 @@
 //     pace-custom-speed's recorded signature (same props, untouched): « Personnalisé », nothing handed to the form.
 //     Its presence twin pace-custom-arrow-keyup (a value key still touches) records pace-custom-touched's signature
 //     unchanged (VoiceBrick's key-up = its pointer-up), no edit.
+//   - Q2 part A (VP 17/12, decisions A « play becomes stop » + B « Écouter » honesty), 2 fixtures, 2 controls:
+//       · listen · top · « Arrêter » (the selected card's toggle, playing) · aria-pressed "true" → absent (the NAME
+//         carries the state: « Arrêter Liat », compared as « Arrêter (selected) » by N1; a changing name and a pressed
+//         state would be read twice) · VP A;
+//       · choice-mode · top · « Écouter » (the selected card's toggle, idle) · aria-pressed "false" → absent · VP A;
+//       · both · hint (aria-describedby) null → « Les extraits « Écouter » sont en français. » (reception's samples
+//         are in ONE language, the account's: the module says which, under the cards) · VP B.
+//     NO other record edit: the summary line without the voice on reception's tile (VP D) is a module addition (not
+//     compared); the 44 px targets, the progress ring and the roving tab stops are not in a signature.
 //   - Q1's other reception visuals need NO edit (checked on the Q1 integration, every fixture green on the
 //     unedited record): the test card (its designed states, labels, mic-help, transcript, ≥ 44 px targets) is
 //     outside the compared region (renderSide: the module's panel only); the summary line and its « Non
@@ -199,16 +208,18 @@ function normalise(side: "today" | "module", snap: Snapshot): Snapshot {
   const s = structuredClone(snap);
   for (const sec of SECTIONS) {
     const sc = s.sections[sec];
-    // (N1) « Écouter »: today ONE button for the selected voice (text « Écouter » / « Arrêter » + aria-pressed); the
-    // module puts the toggle INSIDE each card that has a sample, named « Écouter {voice} » (icon only, aria-pressed).
-    // Same state carried by aria-pressed; the cards' extra toggles are module additions. Compared: today's button ↔
-    // the module's toggle of the SELECTED card, by name « Écouter (selected) », its aria-pressed and disabled.
+    // (N1) « Écouter »: today ONE button for the selected voice (text « Écouter » / « Arrêter »); the module puts the
+    // toggle INSIDE each card that has a sample, named « Écouter {voice} » idle and « Arrêter {voice} » while it
+    // loads / plays (icon only; Q2: no aria-pressed, see the declared edits). The cards' extra toggles are module
+    // additions. Compared: today's button ↔ the module's toggle of the SELECTED card, by its VERB (« Écouter
+    // (selected) » / « Arrêter (selected) »: the playing state), its hint and disabled.
     if (side === "today")
-      for (const c of sc.controls) if (c.role === "button" && (c.name === "Écouter" || c.name === "Arrêter")) c.name = "Écouter (selected)";
+      for (const c of sc.controls) if (c.role === "button" && (c.name === "Écouter" || c.name === "Arrêter")) c.name = `${c.name} (selected)`;
     if (side === "module") {
       const selected = sc.controls.find((c) => c.role === "radio" && c.state["aria-checked"] === "true" && c.name.includes(", "));
-      const listen = selected && sc.controls.find((c) => c.role === "button" && c.name === `Écouter ${selected.name.split(", ")[0]}`);
-      if (listen) listen.name = "Écouter (selected)";
+      const voice = selected?.name.split(", ")[0];
+      const listen = voice && sc.controls.find((c) => c.role === "button" && (c.name === `Écouter ${voice}` || c.name === `Arrêter ${voice}`));
+      if (listen) listen.name = `${listen.name.split(" ")[0]} (selected)`;
     }
     // (N6) « Tester en direct » (today's liveTestLink, config-form: below xl, a jump to the page's Live Test panel):
     // REPLACED by the module's own mic test card on the tile (ReceptionVoiceModule: the page's live-test column is
@@ -615,11 +626,11 @@ async function main() {
     },
     {
       name: "listen",
-      states: "« Écouter » shown (the selected voice has a sample), then playing (aria-pressed)",
+      states: "« Écouter » shown (the selected voice has a sample), then playing (its name « Arrêter », Q2)",
       props: { ...ADMIN, value: BASE },
       net: { costs: "priced", keys: ALL_KEYS, samples: [{ voiceId: "liat", style: "warm", language: "fr", url: "/mock/samples/liat.mp3" }] },
       actions: async (c) => click(c, c.side === "today" ? c.find("button", "Écouter") : c.find("button", "Écouter Liat")),
-      sensor: (t) => t.sections.top.controls.some((c) => c.name === "Arrêter" && c.state["aria-pressed"] === "true"),
+      sensor: (t) => t.sections.top.controls.some((c) => c.name === "Arrêter"),
     },
     {
       name: "voices-all-and-filter",

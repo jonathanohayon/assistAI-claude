@@ -3,8 +3,8 @@
 // The ONE voice module's root (contract and final layout: ./types.ts). Top to bottom:
 //   the summary line (Q1: voice · style · rhythm · language, live from the draft; ./VoiceSummary; it omits what a
 //   capability hides) · engine row (capability engineRow) · call-language row (capability languageRow) · the voice
-//   cards (capability voiceChoice, absent = on; off → the voiceChoiceNote line instead) · <StyleSection> ·
-//   <TestCard> (capability micTest + a startTest).
+//   cards (capability voiceChoice, absent = on; off → the voiceChoiceNote line instead) · <StyleSection> · the
+//   « Écouter » hint (Q2: under the style it speaks of) · <TestCard> (capability micTest + a startTest).
 // The split keys on the MODULE's own width, never the viewport (reception mounts it in a ~33rem tile at any
 // viewport): the root is a size container (`@container`); from 48rem (`@3xl`) the panel sits on the start side
 // and the test card in a sticky 22rem column on the end side; narrower: the test card under the panel. 48rem =
@@ -160,11 +160,10 @@ export function VoiceModule(props: VoiceModuleProps) {
             disabled={disabled}
             previewRate={props.previewRate}
             outside={props.currentVoiceOutsideList}
+            sampleLanguage={props.sampleLanguage}
+            callLanguage={languages.length > 0 ? value.language : undefined}
           />
           {props.voiceNote ? <NoteLine locale={locale} k={voiceNoteKey(props.voiceNote, props.voices.find((v) => v.id === value.voiceId))} attr="data-voice-note" /> : null}
-          {props.listenHint && (props.voices.some((v) => v.sampleUrl) || props.currentVoiceOutsideList?.sampleUrl) ? (
-            <NoteLine locale={locale} k={showTest ? "listenHintMic" : "listenHint"} attr="data-voice-listen-hint" />
-          ) : null}
         </>
       ) : props.voiceChoiceNote === "lendVoice" ? (
         // The panel's ONLY content in that role (VP): body text (the panel's size and --vm-text) in a plain bordered
@@ -187,6 +186,10 @@ export function VoiceModule(props: VoiceModuleProps) {
         adminFields={props.adminFields}
         {...(testing.length ? { moreSettingsSlot: <NoteLine locale={locale} k="testingHint" attr="data-voice-testing-hint" />, scaleTags: Object.fromEntries(testing.map((k) => [k, vmText(locale, "testing")])) } : {})}
       />
+      {/* Q2 (VP): « Écouter » plays the voice alone; the style is heard at the mic: ONE sentence, UNDER the style. */}
+      {voiceChoice && props.listenHint && (props.voices.some((v) => v.sampleUrl) || props.currentVoiceOutsideList?.sampleUrl) ? (
+        <NoteLine locale={locale} k={showTest ? "listenHintMic" : "listenHint"} attr="data-voice-listen-hint" />
+      ) : null}
     </div>
   );
 

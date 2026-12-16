@@ -10,10 +10,11 @@
 //      read through a probe in the card's own scope; the vox token must be defined there). PRESENCE: the
 //      reception theme's values, read from its CSS file (--vm-text, --vm-female-bg, --vm-male-bg), DIFFER
 //      from vox's, so an equality with vox's can't pass by sharing reception's colours.
-//   2. The card radiogroup: real Tab from the gender filter → exactly ONE card radio is a Tab stop (the
-//      checked one) before focus leaves the cards; ArrowRight then ArrowDown move the selection (aria-checked
-//      and focus follow); Space on another card selects it. PRESENCE: tabindex=0 planted on every card →
-//      the same walk counts > 1 stop → RED. Owner capabilities: NO preset chips, NO developer section, NO
+//   2. The card radiogroup (Q2, VP « arrows move, space selects »): real Tab from the gender filter → exactly ONE
+//      card radio is a Tab stop (the checked one) and at most ONE « Écouter » (that card's) before focus leaves the
+//      cards; ArrowRight then ArrowDown MOVE THE FOCUS only (aria-checked unchanged); Space on the focused card
+//      selects it, Enter on the next one too. PRESENCE: tabindex=0 planted on every card → the same walk counts
+//      > 1 stop → RED. Owner capabilities: NO preset chips, NO developer section, NO
 //      admin fields in the module. PRESENCE: a PLANTED element carrying every one of those attributes is
 //      counted by the same selectors (reception's admin view shows the real ones in suite 91's --captures
 //      only, so the plant is the every-run proof).
@@ -22,13 +23,13 @@
 //      (b) nothing edited → « Enregistrer les réglages » disabled, no « Modifications non enregistrées ».
 //      (a) the voice untouched + the agent's name edited → save → the agent PATCH goes, the voice route
 //          (/api/vox/connectors/:id/voice) gets NO request at all (the unit: no body → no PATCH).
-//          PRESENCE: after the keyboard picks of 2 → save → the voice PATCH IS sent, its profile holds
+//          PRESENCE: after the keyboard selections (Space, Enter) → save → the voice PATCH IS sent, its profile holds
 //          ONLY voiceId, and no agent PATCH goes with it.
 //   4. « Écouter »: mock samples planted (6 s of silence per recommended voice of each engine, fr/en/he,
 //      only missing keys, removed after). The module's player is read through a play/pause hook (play's
 //      own promise answered at once, so a headless audio sink can't flip the state): a card's listen →
-//      ONE live audio, its aria-pressed true, its sample answered 200/206; another card's → still ONE, the
-//      first released and unpressed; the same again → none. PRESENCE: a planted second (muted) Audio
+//      ONE live audio, its toggle busy (Q2: data-state loading / playing, named « Arrêter … »; no aria-pressed),
+//      its sample answered 200/206; another card's → still ONE, the first released and idle; the same again → none. PRESENCE: a planted second (muted) Audio
 //      playing → the sensor counts 2 → RED.
 //   5. 390 (same page, resized, reloaded): no horizontal scroll; the module's controls keep FIT_HEADROOM
 //      px (width-fit.ts fitCheck, the Linux-font check); the test card sits UNDER the panel. PRESENCE:
@@ -146,31 +147,37 @@ function radios(page: Page): Promise<Radios> {
   }, RADIOS);
 }
 
-/** Real Tab presses from the gender filter's stop until focus leaves the cards: the card radios reached. */
-async function radioTabStops(page: Page): Promise<string[]> {
+/** Real Tab presses from the gender filter's stop until focus leaves the cards: the card radios reached (and, in
+ *  `listens`, the « Écouter » toggles reached: Q2, only the roving card's). */
+async function radioTabStops(page: Page, listens: string[] = []): Promise<string[]> {
   await page.locator(`${MODULE} [data-voice-filter] [role="radio"][tabindex="0"]`).focus();
   const stops: string[] = [];
   for (let i = 0; i < 40; i++) {
     await page.keyboard.press(TAB_KEY);
     const f = await page.evaluate(() => {
       const a = document.activeElement;
-      return { inCards: !!a?.closest("[data-voice-cards]"), radio: a?.matches('[role="radio"][data-voice-id]') ? a.getAttribute("data-voice-id") : null };
+      return {
+        inCards: !!a?.closest("[data-voice-cards]"),
+        radio: a?.matches('[role="radio"][data-voice-id]') ? a.getAttribute("data-voice-id") : null,
+        listen: a?.getAttribute("data-voice-listen") ?? null,
+      };
     });
     if (!f.inCards) return stops;
     if (f.radio) stops.push(f.radio);
+    if (f.listen) listens.push(f.listen);
   }
   throw new Error("40 Tab presses never left the voice cards");
 }
 
-/** An arrow key on the focused card: the NEXT card (DOM order, wrapping) becomes checked and focused. */
+/** An arrow key on the focused card (Q2): the NEXT card (DOM order, wrapping) becomes FOCUSED; the checked card stays. */
 async function arrowStep(page: Page, key: "ArrowRight" | "ArrowDown"): Promise<string> {
   const s = await radios(page);
   assert.ok(s.focused, `${key}: the focus is on a card radio before the key`);
   const want = s.ids[(s.ids.indexOf(s.focused) + 1) % s.ids.length];
   await page.keyboard.press(key);
-  await waitUntil(`${key}: « ${want} » checked and focused`, async () => {
+  await waitUntil(`${key}: « ${want} » focused, the selection unchanged (${s.checked.join(", ") || "none"})`, async () => {
     const n = await radios(page);
-    return n.checked.length === 1 && n.checked[0] === want && n.focused === want;
+    return n.focused === want && JSON.stringify(n.checked) === JSON.stringify(s.checked);
   });
   return want;
 }
@@ -349,15 +356,15 @@ void runSuite(async () => {
     await a.click();
     const firstLive = await waitUntil(`« Écouter » ${aId}: one live audio, pressed`, async () => {
       const live = await liveAudios(page);
-      return live.length === 1 && (await a.getAttribute("aria-pressed")) === "true" ? live : null;
+      return live.length === 1 && (await a.getAttribute("data-state")) !== "idle" ? live : null;
     });
     const firstAnswer = await waitUntil(`${aId}'s sample answered`, () => sampleAnswers.find((x) => x.path === firstLive![0]) ?? null);
     assert.ok(firstAnswer!.status === 200 || firstAnswer!.status === 206, `${aId}'s sample ${firstAnswer!.path} answered ${firstAnswer!.status}`);
     await b.click();
     const secondLive = await waitUntil(`« Écouter » ${bId}: still ONE live audio, ${aId} released`, async () => {
       const live = await liveAudios(page);
-      const pressed = [await a.getAttribute("aria-pressed"), await b.getAttribute("aria-pressed")];
-      return live.length === 1 && live[0] !== firstLive![0] && pressed[0] === "false" && pressed[1] === "true" ? live : null;
+      const state = [await a.getAttribute("data-state"), await b.getAttribute("data-state")];
+      return live.length === 1 && live[0] !== firstLive![0] && state[0] === "idle" && state[1] !== "idle" ? live : null;
     });
     // Presence: a second audio playing beside the player's → the same sensor counts 2.
     await page.evaluate(async (src) => {
@@ -374,8 +381,8 @@ void runSuite(async () => {
     });
     assert.equal(withPlant, 2, `presence: a planted second audio playing must read as 2 live audios (got ${withPlant})`);
     await b.click();
-    await waitUntil(`« Écouter » ${bId} again: nothing live, unpressed`, async () => (await liveAudios(page)).length === 0 && (await b.getAttribute("aria-pressed")) === "false");
-    ok(`« Écouter »: ${aId} → 1 live audio (sample ${firstAnswer!.status}), pressed; ${bId} → still 1, ${aId} released + unpressed; ${bId} again → 0; presence: a planted 2nd audio → 2 → RED`);
+    await waitUntil(`« Écouter » ${bId} again: nothing live, idle`, async () => (await liveAudios(page)).length === 0 && (await b.getAttribute("data-state")) === "idle");
+    ok(`« Écouter »: ${aId} → 1 live audio (sample ${firstAnswer!.status}), busy; ${bId} → still 1, ${aId} released + idle; ${bId} again → 0; presence: a planted 2nd audio → 2 → RED`);
     timing("4. Écouter", t);
 
     // ── 2. The card radiogroup (keyboard) ───────────────────────────────
@@ -383,9 +390,11 @@ void runSuite(async () => {
     const initial = await radios(page);
     assert.ok(initial.ids.length >= 3, `at least 3 voice cards (got ${initial.ids.length})`);
     assert.ok(initial.checked.length <= 1, `at most one card checked (got ${initial.checked.join(", ")})`);
-    const stops = await radioTabStops(page);
+    const listenStops: string[] = [];
+    const stops = await radioTabStops(page, listenStops);
     assert.equal(stops.length, 1, `ONE Tab stop among the card radios (got ${stops.length}: ${stops.join(", ")})`);
     assert.equal(stops[0], initial.checked[0] ?? initial.ids[0], "the Tab stop is the checked card (or the first)");
+    assert.ok(listenStops.length <= 1 && listenStops.every((id) => id === stops[0]), `at most ONE « Écouter » Tab stop, the roving card's (got ${listenStops.join(", ") || "none"})`);
     // Presence: every card made a Tab stop → the same walk counts them all.
     const saved = await page.evaluate((sel) => [...document.querySelectorAll<HTMLElement>(sel)].map((r) => {
       const v = r.getAttribute("tabindex");
@@ -399,16 +408,21 @@ void runSuite(async () => {
     await page.locator(`${RADIOS}[tabindex="0"]`).focus();
     const right = await arrowStep(page, "ArrowRight");
     const down = await arrowStep(page, "ArrowDown");
-    const now = await radios(page);
-    const spaceTarget = now.ids.find((id) => id !== down && id !== initial.checked[0]);
-    assert.ok(spaceTarget, "a third card to select with Space");
-    await page.locator(`${RADIOS}[data-voice-id="${spaceTarget}"]`).focus();
+    // Space selects the FOCUSED card (the arrows only moved the focus), Enter the next one.
+    const spaceTarget = down;
+    assert.notEqual(spaceTarget, initial.checked[0], "the focused card is not the checked one before Space");
     await page.keyboard.press("Space");
     await waitUntil(`Space: « ${spaceTarget} » checked`, async () => {
       const n = await radios(page);
       return n.checked.length === 1 && n.checked[0] === spaceTarget;
     });
-    ok(`radiogroup: 1 Tab stop (« ${stops[0]} »; presence: tabindex planted → ${plantedStops.length} stops → RED); ArrowRight → « ${right} », ArrowDown → « ${down} », Space → « ${spaceTarget} », aria-checked following (exactly one)`);
+    const enterTarget = await arrowStep(page, "ArrowRight");
+    await page.keyboard.press("Enter");
+    await waitUntil(`Enter: « ${enterTarget} » checked`, async () => {
+      const n = await radios(page);
+      return n.checked.length === 1 && n.checked[0] === enterTarget;
+    });
+    ok(`radiogroup: 1 Tab stop (« ${stops[0]} »; presence: tabindex planted → ${plantedStops.length} stops → RED), « Écouter » stops ${listenStops.length}; ArrowRight → focus « ${right} », ArrowDown → focus « ${down} » (selection unchanged), Space → « ${spaceTarget} », Enter → « ${enterTarget} », aria-checked following (exactly one)`);
     timing("2. radiogroup", t);
 
     // ── 3(a) presence: the voice edited → the voice PATCH carries ONLY voiceId ──

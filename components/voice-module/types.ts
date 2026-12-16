@@ -20,6 +20,9 @@ export type VoiceModuleLocale = "fr" | "en" | "he";
 
 export type VoiceGender = "female" | "male";
 
+/** A language the « Écouter » samples can be recorded in (lib/voice/public.ts SAMPLE_LANGUAGES). */
+export type VoiceSampleLanguage = "fr" | "en" | "he";
+
 /** One voice card. */
 export interface VoiceOption {
   id: string;
@@ -89,6 +92,12 @@ export interface VoiceModuleCapabilities {
    * them off too).
    */
   voiceChoice?: boolean;
+  /**
+   * The summary line names the voice (absent = true). false where the HOST already names the voice right above the
+   * module (reception's open tile: its header's « Liat · féminine »), so the voice is named ONCE (Q2, VP decision D).
+   * The rest of the line (style · rhythm · language, « Non enregistré ») stays.
+   */
+  summaryVoice?: boolean;
   // ── « Plus de réglages » fields (reception's VoiceBrick level 2). Each one is its OWN capability: off or
   // absent → that control is not in the DOM and its draft key is never written. Reception: on, as VoiceBrick shows
   // them today (unconditionally); vox: off. Any of them on also renders « Plus de réglages » (./more-fields).
@@ -254,6 +263,13 @@ export interface VoiceModuleProps {
   testingScales?: readonly FineScaleKey[];
   /** The playback rate « Écouter » applies (the pace's preview), default 1. */
   previewRate?: number;
+  /**
+   * DATA (Q2, « Écouter » honesty): the ONE language every `sampleUrl` is recorded in, when the site has a single
+   * language's samples (reception: the account's language). Absent = the samples follow the call language selected
+   * on the language row (vox: each sampleUrl is the DRAFT language's, none when that language has no sample). When
+   * given and not the call language on screen, the module says it under the cards (« Les extraits … sont en hébreu. »).
+   */
+  sampleLanguage?: VoiceSampleLanguage;
   /** In place of the voice cards when capabilities.voiceChoice is false: the module's own line saying why. */
   voiceChoiceNote?: "lendVoice";
 }

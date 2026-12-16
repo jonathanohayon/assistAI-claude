@@ -15,8 +15,9 @@ export function summaryParts(
 ): string[] {
   const { locale, capabilities, value } = props;
   const out: string[] = [];
-  // The voice cards hidden (capability voiceChoice false: vox's lend-voice role) → no voice name either.
-  if (capabilities.voiceChoice !== false) {
+  // The voice cards hidden (capability voiceChoice false: vox's lend-voice role) → no voice name either. The host
+  // already names the voice (capability summaryVoice false: reception's open tile header) → named once, there.
+  if (capabilities.voiceChoice !== false && capabilities.summaryVoice !== false) {
     const card = props.voices.find((v) => v.id === value.voiceId);
     const outside = props.currentVoiceOutsideList;
     const voice = card?.name || outside?.name || (outside ? vmText(locale, outside.gender === "male" ? "unnamedMale" : "unnamedFemale") : "");
