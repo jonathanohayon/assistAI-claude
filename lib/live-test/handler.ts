@@ -12,10 +12,27 @@
 //   429 { error: "rate_limited", scope: "account" | "global" } + Retry-After
 //   500 { error: "not_configured" }          signer not configured
 //   503 { error: "unavailable" }             limiter unavailable (fails closed)
+//
+// Optional `profile` (the reception panel's UNSAVED draft, « test what you
+// see », lib/live-test/reception-draft.ts): the vox mic test's draft shape
+// { voiceId?, style?: { speed? } }. Absent → everything above, byte for byte.
+// Present → validated by THE reception save's gate in DRY RUN (nothing is
+// stored), BEFORE anything is counted or signed:
+//   400 / 403 { error, fields }              exactly the save's refusal (and
+//                                            warmth / emotion / language:
+//                                            "not served on this line")
+//   400 { error: "invalid_voice_config", fields: ["profile: reception only"] }
+//                                            with an outbound agentId
+//   409 { error: "not_testable" }            no agent settings to test over
+// then a voice_test token (lib/live-test/mint.ts mintReceptionDraftToken),
+// TTL = the account's cap + the join margin; `maxSeconds` = that cap.
 
 import { NextResponse, type NextRequest } from "next/server";
 
-import type { LiveTestError } from "@/lib/live-test/policy";
+import { liveTestMaxSeconds } from "@/lib/live-test/max-seconds";
+import { draftRefusal, VOICE_TEST_JOIN_MARGIN_SEC, type LiveTestError } from "@/lib/live-test/policy";
+import { planReceptionDraft, receptionDraftActor } from "@/lib/live-test/reception-draft";
+import type { InboundColumns } from "@/lib/voice/reception-v2-write";
 import type { RateLimitResult, RateLimitScope } from "@/lib/rate-limit-db-core";
 
 export interface LiveTestTokenResponse {
@@ -50,9 +67,19 @@ export interface LiveTestDeps {
    * Optional and fail-open: a throw omits the field, never fails the token.
    */
   maxSeconds?(userId: string, testAgentId: string | null): Promise<number>;
+  /**
+   * The reception draft test's inputs (one read of agent_configs + the
+   * account's role); null = no agent settings. Only called with a `profile`.
+   */
+  receptionDraftRow?(userId: string): Promise<{ voiceConfig: unknown; columns: InboundColumns; role: string | null } | null>;
+  /** Signs the reception draft's voice_test token (lib/live-test/mint.ts mintReceptionDraftToken). */
+  mintReceptionDraft?(input: { userId: string; email: string | null; profile: Record<string, unknown>; ttlSec: number }): Promise<LiveTestTokenResponse>;
   /** Server-side log of a limiter failure (no response detail). */
   logLimiterError(userId: string, e: unknown): Promise<void>;
 }
+
+/** The draft test's refusals: a listed neutral code + schema paths only (policy.ts draftRefusal). */
+const failDraft = (status: number, body: unknown) => NextResponse.json(draftRefusal(body), { status });
 
 const fail = (error: LiveTestError, status: number, scope?: RateLimitScope, retryAfterSec?: number) =>
   NextResponse.json(scope ? { error, scope } : { error }, {
@@ -66,7 +93,7 @@ export async function handleLiveTestToken(req: NextRequest, deps: LiveTestDeps):
 
   // Optional body: empty = test the scoped tenant's inbound agent.
   // asUserId: admins may test another tenant (403 otherwise).
-  const body = (await req.json().catch(() => ({}))) as { asUserId?: string; agentId?: string };
+  const body = (await req.json().catch(() => ({}))) as { asUserId?: string; agentId?: string; profile?: unknown };
   const scope = await deps.resolveScope(session.userId, body.asUserId ?? null);
   if ("forbidden" in scope) return fail("Forbidden", 403);
   const userId = scope.userId;
@@ -79,6 +106,10 @@ export async function handleLiveTestToken(req: NextRequest, deps: LiveTestDeps):
     const planGate = await deps.outboundGate();
     if (planGate) return planGate;
   }
+  // The reception DRAFT test: validated before the signer config and before
+  // anything is counted (a refused draft costs nothing). No profile → today.
+  const wantsDraft = !!body && typeof body === "object" && "profile" in body;
+  if (wantsDraft) return handleReceptionDraft(session, userId, body.profile, wantsAgent, deps);
   if (!deps.configured()) return fail("not_configured", 500);
 
   // Counted BEFORE signing, atomically, against the tenant the token is for.
@@ -103,4 +134,47 @@ export async function handleLiveTestToken(req: NextRequest, deps: LiveTestDeps):
     maxSeconds = undefined;
   }
   return NextResponse.json(Number.isInteger(maxSeconds) ? { ...minted, maxSeconds } : minted);
+}
+
+/** The reception draft test (see the top of this file). Nothing is stored. */
+async function handleReceptionDraft(
+  session: { userId: string; email: string | null },
+  userId: string,
+  profile: unknown,
+  wantsAgent: boolean,
+  deps: LiveTestDeps,
+): Promise<NextResponse> {
+  if (wantsAgent) return failDraft(400, { error: "invalid_voice_config", fields: ["profile: reception only"] });
+  if (!deps.receptionDraftRow || !deps.mintReceptionDraft) return fail("not_configured", 500);
+  const row = await deps.receptionDraftRow(userId);
+  if (!row) return failDraft(409, { error: "not_testable" });
+  // THE reception save's gate, in dry run: its 400 / 403 status and code, its fields as paths only.
+  const planned = planReceptionDraft({
+    profile,
+    storedVoiceConfig: row.voiceConfig,
+    storedColumns: row.columns,
+    actor: receptionDraftActor(row.role),
+  });
+  if (!planned.ok) return failDraft(planned.status, planned.body);
+  if (!deps.configured()) return fail("not_configured", 500);
+
+  let verdict: RateLimitResult;
+  try {
+    verdict = await deps.claim(userId);
+  } catch (e) {
+    await deps.logLimiterError(userId, e).catch(() => {});
+    return fail("unavailable", 503);
+  }
+  if (!verdict.ok) return fail("rate_limited", 429, verdict.scope, verdict.retryAfterSec);
+
+  // The account's cap: the session config serves the stored voice profile's
+  // (the draft never touches its duration), the same read as `maxSeconds`.
+  const maxSeconds = liveTestMaxSeconds(row.columns.voiceProfile ?? null);
+  const minted = await deps.mintReceptionDraft({
+    userId,
+    email: session.email,
+    profile: planned.draft,
+    ttlSec: maxSeconds + VOICE_TEST_JOIN_MARGIN_SEC,
+  });
+  return NextResponse.json({ ...minted, maxSeconds });
 }

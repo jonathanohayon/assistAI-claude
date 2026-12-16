@@ -9,7 +9,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { Disclosure } from "../../components/voice-module/Disclosure";
 import { StyleSection, type StyleSectionProps } from "../../components/voice-module/StyleSection";
-import { paceFill, radioKeyTarget } from "../../components/voice-module/style-edits";
+import { editPace, paceFill, paceTouch, radioKeyTarget, resetPace } from "../../components/voice-module/style-edits";
+import { receptionApply, receptionDraft } from "../../components/voice-module-adapters/reception";
+import { CLIENT_DEFAULT_VOICE, mergeClientVoice, VOICE_PACES, type ClientVoice } from "../../components/bricks/voice/voice-client";
+import { voicePatch } from "../../components/bricks/voice/voice-ui";
 import { STYLE_MESSAGES } from "../../components/voice-module/style-messages";
 import type { VoiceModuleCapabilities, VoiceModuleDraft, VoiceModuleEdit } from "../../components/voice-module/types";
 
@@ -134,7 +137,7 @@ const find = (hs: Host[], pred: (h: Host) => boolean, what: string) => {
   assert.deepEqual(calls.at(-1), { next: { ...base, preset: "dynamic" }, edit: { kind: "preset" } });
 
   const range = find(hs, (h) => h.type === "input" && h.props.type === "range", "pace range");
-  (range.props.onChange as (e: unknown) => void)({ currentTarget: { value: "0" } });
+  (range.props.onChange as (e: unknown) => void)({ currentTarget: { value: "0", dataset: {} } });
   assert.deepEqual(calls.at(-1), { next: { ...base, pace: 0 }, edit: { kind: "pace" } });
 
   const reset = find(hs, (h) => h.props["data-vm-pace-reset"] !== undefined, "reset");
@@ -216,6 +219,109 @@ const find = (hs: Host[], pred: (h: Host) => boolean, what: string) => {
   const out = html(props({ presetsAdminOnly: true }));
   const raw = [...out.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].filter((x) => !/var\(--vm-[a-z-]+,$/.test(out.slice(Math.max(0, x.index - 30), x.index)));
   assert.deepEqual(raw.map((x) => x[0]), [], "raw colours");
+}
+
+// 9. « Custom » (PR 1 regression): an exact speed (dev.speed, « Vitesse exacte ») reads « Custom »; the first touch
+//    emits ONE edit that clears it and sets the notch; reception's PUT body is VoiceBrick's, byte for byte.
+{
+  const CUSTOM_WORD = { fr: "Personnalisé", en: "Custom", he: "מותאם אישית" } as const;
+  const exact: VoiceModuleDraft = { ...DRAFT, pace: 3, dev: { speed: 1.14 } };
+  for (const locale of ["fr", "en", "he"] as const) {
+    const on = html(props({ locale, value: exact }));
+    assert.match(on, /data-vm-pace-custom/, `${locale}: custom state`);
+    assert.ok(on.includes(`aria-valuetext="${CUSTOM_WORD[locale]}"`), `${locale}: « ${CUSTOM_WORD[locale]} » in words`);
+    // Presence both ways: no exact speed (null, or no dev at all) → the notch's own word, no custom state.
+    for (const dev of [{ speed: null }, undefined]) {
+      const off = html(props({ locale, value: { ...DRAFT, pace: 3, dev } }));
+      assert.doesNotMatch(off, /data-vm-pace-custom/, `${locale}: no custom state`);
+      assert.ok(!off.includes(CUSTOM_WORD[locale]), `${locale}: no « Custom » word`);
+      assert.ok(off.includes(`aria-valuetext="${STYLE_MESSAGES[locale].pace.fast}"`), `${locale}: the notch's word`);
+    }
+  }
+  assert.match(html(props({ locale: "he", value: exact })), /^<div data-vm-style="true" dir="rtl"/, "he: right-to-left");
+  // Reset shows on an exact speed even on the Normal notch (VoiceBrick: pace !== normal || speed !== null).
+  assert.match(html(props({ value: { ...DRAFT, pace: 2, dev: { speed: 1.02 } } })), /data-vm-pace-reset/);
+  assert.doesNotMatch(html(props({ value: { ...DRAFT, pace: 2, dev: { speed: null } } })), /data-vm-pace-reset/);
+
+  // The real handlers: a touch that doesn't move the thumb (pointer-up) → ONE edit, the exact speed cleared.
+  const range = (v: VoiceModuleDraft, calls: Call[]) => find(tree(props({ value: v }, calls)), (h) => h.type === "input" && h.props.type === "range", "range");
+  {
+    const calls: Call[] = [];
+    const r = range(exact, calls);
+    (r.props.onPointerUp as (e: unknown) => void)({ currentTarget: { value: "3", dataset: {} } });
+    assert.equal(calls.length, 1, "one edit");
+    assert.deepEqual(calls[0], { next: { ...exact, pace: 3, dev: { speed: null } }, edit: { kind: "pace", clearsExactSpeed: true } });
+  }
+  // A drag / arrow key that moves the notch: change + pointer-up / key-up of the same gesture → still ONE edit.
+  for (const up of ["onPointerUp", "onKeyUp"] as const) {
+    const calls: Call[] = [];
+    const r = range(exact, calls);
+    const target = { value: "4", dataset: {} as Record<string, string> };
+    (r.props.onChange as (e: unknown) => void)({ currentTarget: target });
+    (r.props[up] as (e: unknown) => void)({ currentTarget: target, key: "ArrowRight" });
+    assert.equal(calls.length, 1, `${up}: one edit per gesture`);
+    assert.deepEqual(calls[0].edit, { kind: "pace", clearsExactSpeed: true });
+    assert.equal(calls[0].next.pace, 4);
+    assert.equal(calls[0].next.dev?.speed, null);
+  }
+  // Without an exact speed a touch emits nothing (only a move does).
+  {
+    const calls: Call[] = [];
+    const r = range({ ...DRAFT, pace: 3, dev: { speed: null } }, calls);
+    (r.props.onPointerUp as (e: unknown) => void)({ currentTarget: { value: "3", dataset: {} } });
+    assert.equal(calls.length, 0, "no exact speed → a touch is no edit");
+    assert.equal(paceTouch(true, false, 3), 3);
+    assert.equal(paceTouch(true, true, 3), null, "the gesture already emitted");
+  }
+  // « PR 1 keeps VoiceBrick: a Tab key-up clears the exact speed (Q1 changes this) ».
+  {
+    const calls: Call[] = [];
+    const saved: ClientVoice = { ...CLIENT_DEFAULT_VOICE, voiceId: "liat", style: "warm", pace: "normal", advanced: { ...CLIENT_DEFAULT_VOICE.advanced, speed: 1.14 } };
+    const shown = receptionDraft(saved);
+    const r = range(shown, calls);
+    (r.props.onKeyUp as (e: unknown) => void)({ currentTarget: { value: String(shown.pace), dataset: {} }, key: "Tab" });
+    assert.equal(calls.length, 1, "PR 1 keeps VoiceBrick: a Tab key-up is ONE edit");
+    assert.deepEqual(calls[0].edit, { kind: "pace", clearsExactSpeed: true }, "PR 1 keeps VoiceBrick: a Tab key-up clears the exact speed (Q1 changes this)");
+    assert.equal(calls[0].next.dev?.speed, null, "the speed cleared");
+    const mod = receptionApply(saved, calls[0].next, calls[0].edit);
+    const brick = mergeClientVoice(saved, { pace: VOICE_PACES[shown.pace as number] });
+    assert.ok(mod.ok && brick.ok);
+    assert.equal(mod.value.advanced.speed, null);
+    assert.equal(JSON.stringify(voicePatch(saved, mod.value)), JSON.stringify(voicePatch(saved, brick.value)), "Tab key-up: the same PUT body as mergeClientVoice(saved, { pace })");
+  }
+  // Reset clears it too.
+  assert.deepEqual(resetPace(exact), [{ ...exact, pace: null, dev: { speed: null } }, { kind: "paceReset", clearsExactSpeed: true }]);
+
+  // Reception: the module's touch → receptionApply → the SAME ClientVoice and voicePatch (PUT body) as VoiceBrick's
+  // touch (onPace(PACES[i]) → apply → mergeClientVoice), byte for byte, on every notch, moved or not.
+  const saved: ClientVoice = { ...CLIENT_DEFAULT_VOICE, voiceId: "liat", style: "warm", pace: "normal", advanced: { ...CLIENT_DEFAULT_VOICE.advanced, speed: 1.14 } };
+  const shown = receptionDraft(saved);
+  assert.equal(shown.dev?.speed, 1.14, "the reception draft carries the exact speed");
+  assert.match(html(props({ value: shown })), /data-vm-pace-custom/, "reception shows « Custom »");
+  VOICE_PACES.forEach((pace, i) => {
+    const [next, edit] = editPace(shown, i);
+    assert.deepEqual(edit, { kind: "pace", clearsExactSpeed: true });
+    const mod = receptionApply(saved, next, edit);
+    const brick = mergeClientVoice(saved, { pace });
+    assert.ok(mod.ok && brick.ok);
+    assert.equal(JSON.stringify(mod.value), JSON.stringify(brick.value), `${pace}: the same ClientVoice`);
+    assert.equal(JSON.stringify(voicePatch(saved, mod.value)), JSON.stringify(voicePatch(saved, brick.value)), `${pace}: the same PUT body`);
+    assert.equal(mod.value.advanced.speed, null, `${pace}: the exact speed cleared`);
+    assert.equal(receptionDraft(mod.value).dev?.speed, null, `${pace}: « Custom » gone on the next render`);
+  });
+  {
+    const [next, edit] = resetPace(shown);
+    const mod = receptionApply(saved, next, edit);
+    const brick = mergeClientVoice(saved, { pace: "normal" });
+    assert.ok(mod.ok && brick.ok);
+    assert.equal(JSON.stringify(voicePatch(saved, mod.value)), JSON.stringify(voicePatch(saved, brick.value)), "reset: the same PUT body");
+  }
+
+  // Vox: no exact speed exists (its draft has no dev) → never « Custom », the pace edit is the plain one.
+  const voxLike: VoiceModuleDraft = { engineId: null, language: "fr", voiceId: "liat", preset: null, pace: 3, scales: { warmth: 4, emotion: 2 } };
+  assert.doesNotMatch(html(props({ value: voxLike })), /data-vm-pace-custom/);
+  assert.deepEqual(editPace(voxLike, 1), [{ ...voxLike, pace: 1 }, { kind: "pace" }], "vox: unchanged edit");
+  assert.deepEqual(resetPace(voxLike), [{ ...voxLike, pace: null }, { kind: "paceReset" }]);
 }
 
 console.log("voice-module-style: all passed");

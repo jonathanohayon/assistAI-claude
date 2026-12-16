@@ -2405,7 +2405,9 @@ void runSuite(async () => {
   // ── issue #670, ONLY with --captures: the « Moteur vocal » selects, FR × 390 + 1280. Read-only: page
   // loads and a disclosure click, no write.
   //   vox-engine-select-tenant  the CONTROL: browser-29 (ACCOUNTS.vox[1], a customer) on its own vox
-  //           agent page: the vox EngineSelect, price-free (no price, no line).
+  //           agent page: the voice module's engine row (data-voice-row="engine", its select[data-voice-engine]),
+  //           price-free (no price, no line); « Comme le compte » first, then the owner's options; no supplier word
+  //           in « Voix et style » outside that select and the engine status lines (the bundle guard's two places).
   //   reception-engine-select-admin  the RECEPTION select (prices on admin places only): the seeded
   //           admin (browser-23, ACCOUNTS.admin) on
   //           /admin/users/<browser-29's id>/my-agent?tile=voice, « Réglages développeur » → the
@@ -2432,10 +2434,29 @@ void runSuite(async () => {
         });
         if (!href) throw new Error("no agent listed");
         await load(t.page, `${VOX}${href}`, `vox agent page fr ${w} (#670 ${name})`);
-        const root = t.page.locator("[data-vx-engine-select]").first();
+        const root = t.page.locator('[data-voice-style] [data-voice-row="engine"]').first();
         await root.waitFor({ timeout: 15_000 });
-        await shot(root, root.locator("select[data-engine-select]"), name);
+        const select = root.locator("select[data-voice-engine]");
+        const auto = (JSON.parse(readFileSync(path.join(__dirname, "..", "..", "..", "messages", "vox", "fr.json"), "utf8")) as { Vox: { account: { engineSelect: { auto: string } } } }).Vox.account.engineSelect.auto;
+        const facts = await t.page.evaluate(() => {
+          const block = document.querySelector<HTMLElement>("[data-voice-style]")!;
+          const sel = block.querySelector<HTMLSelectElement>('[data-voice-row="engine"] select[data-voice-engine]')!;
+          const options = [...sel.options].map((o) => ({ value: o.value, text: o.text.trim() }));
+          // The block's text with the select and the engine status lines cut out (the only places a supplier name renders).
+          const copy = block.cloneNode(true) as HTMLElement;
+          copy.querySelectorAll("select[data-voice-engine], [data-voice-engine-status]").forEach((n) => n.remove());
+          return { options, outside: (copy.textContent ?? "").replace(/\s+/g, " "), row: (sel.closest('[data-voice-row="engine"]')?.textContent ?? "").replace(/\s+/g, " ") };
+        });
+        assert.ok(facts.options.length >= 2, `${name}: the owner's options (${JSON.stringify(facts.options)})`);
+        assert.deepEqual(facts.options[0], { value: "auto", text: auto }, `${name}: « ${auto} » first (the default)`);
+        assert.ok(facts.outside.length > 0, `${name}: sensor: the block's text was read`);
+        assert.doesNotMatch(facts.outside, /\b(?:OpenAI|Gemini|Grok|xAI)\b/i, `${name}: a supplier word outside the select`);
+        assert.doesNotMatch(facts.row + " " + facts.options.map((o) => o.text).join(" | "), /\$|US\s*\/\s*min|\/ ?min\b/, `${name}: price-free (no price on the row or its options)`);
+        console.log(`#670 ${name}: ${facts.options.map((o) => o.text).join(" | ")}`);
+        await shot(root, select, name);
       } catch (e) {
+        // A broken FACT is red, never a « capture missing » line.
+        if (e instanceof Error && e.name === "AssertionError") throw e;
         console.log(`capture missing: ${name}: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
       } finally {
         await t.context.close();
@@ -2524,7 +2545,7 @@ void runSuite(async () => {
           await reloadAgent("as seeded");
           await head("setup");
           await near("[data-agent-calls]", "vox-agent-calls-no-number");
-          if ((await page.locator("[data-voice-style] .vx-voices").count()) > 0) await near("[data-voice-style] .vx-voices", "vox-agent-voices");
+          if ((await page.locator("[data-voice-style] [data-voice-cards]").count()) > 0) await near("[data-voice-style] [data-voice-cards]", "vox-agent-voices");
           else console.log(`captures ${l} ${w}: no « Voix et style » list on this agent: the voice names are not captured here`);
           // off.
           agentSql("enabled = false");
@@ -2627,16 +2648,28 @@ void runSuite(async () => {
         await networkQuiet(page, `#666 vox ${w} « Mes agents »`, 500, 20_000);
         const href = await page.evaluate(() => [...document.querySelectorAll<HTMLAnchorElement>('a[href*="/compte/agents/"]')].map((a) => a.getAttribute("href") ?? "").find((h) => /\/compte\/agents\/[^/?#]+$/.test(h) && !/\/nouveau$/.test(h)) ?? null);
         assert.ok(href, `#666 vox ${w}: the seeded agent`);
+        // « Voix et style » is the voice module (components/voice-module-adapters/VoxVoiceSection.tsx): the voice is a
+        // card [role=radio][data-voice-id=<slug>] with aria-checked; the agent editor's ONE save bar saves it.
         const block = page.locator("[data-voice-style]");
-        const picked = (slug: string) => block.locator(`input[type="radio"][value="${slug}"]:checked`);
-        const unchecked = () => block.locator('[data-scale] input[type="radio"]:not(:checked)').first();
-        const saveBtn = () => block.locator("[data-voice-save]");
+        const picked = (slug: string) => block.locator(`[role="radio"][data-voice-id="${slug}"][aria-checked="true"]`);
+        const saveBtn = () => page.locator("[data-save-bar] [data-save-all]");
         /**
-         * A save that does not touch the voice: one style stop, when the engine shows one; then « Enregistrer »
-         * ONLY when the block enables it (no change → disabled: asserted, and nothing saved). true = saved.
+         * A save that does not touch the voice: one style stop, when the engine shows one (« Rythme de parole »'s
+         * slider one notch by the keyboard, else one fine-scale stop in « Plus de réglages »); then the bar's
+         * « Enregistrer » ONLY when it is enabled (no change → disabled: asserted, and nothing saved). true = saved.
          */
         const saveWithoutVoice = async (what: string): Promise<boolean> => {
-          if ((await block.locator('[data-scale] input[type="radio"]:not(:checked)').count()) > 0) await unchecked().check({ force: true });
+          const pace = block.locator('[data-vm-pace] input[type="range"]');
+          if ((await pace.count()) > 0) {
+            const v0 = Number(await pace.first().inputValue());
+            await pace.first().focus();
+            await page.keyboard.press(v0 < 4 ? "ArrowRight" : "ArrowLeft");
+            assert.notEqual(Number(await pace.first().inputValue()), v0, `${what}: the speed moved one notch`);
+          } else if ((await block.locator('[data-vm-scale] [role="radio"][aria-checked="false"]').count()) > 0) {
+            const more = block.locator('[data-vm-disclosure="more"] button[aria-expanded]').first();
+            if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
+            await block.locator('[data-vm-scale] [role="radio"][aria-checked="false"]').first().click();
+          }
           if (await saveBtn().isDisabled()) {
             assert.ok(await saveBtn().isDisabled(), `${what}: nothing to save → the button stays disabled`);
             return false;
@@ -2648,7 +2681,7 @@ void runSuite(async () => {
         await load(page, `${VOX}${href}`, `#666 vox ${w} agent page`);
         assert.equal(await block.count(), 1, `#666 vox ${w}: « Voix et style » is on the page`);
         await until(`#666 vox ${w}: the stored voice « dana » selected`, picked("dana").waitFor({ state: "attached" }));
-        await block.locator(".vx-voices").scrollIntoViewIfNeeded();
+        await block.locator("[data-voice-cards]").scrollIntoViewIfNeeded();
         await captureForReview(page, `vp${w}-fr-666-vox-picker`);
         // A save that does not touch the voice: one speed stop (the agent's FIRST own voice = the account's + the edit,
         // exactly as main stores it: scripts/voice-save-differential.mjs « vox openai | own voice NULL | a style edit only »).

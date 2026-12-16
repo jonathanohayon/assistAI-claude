@@ -26,18 +26,27 @@
 
 import type { OpenedStyles } from "tamara-voice/ui-core/voice-style";
 
+import { RECEPTION_DRAFT_SCOPE } from "@/lib/live-test/policy";
 import { engineOptionEdit, followingAccount } from "@/lib/voice/connector-voice-save";
 import { voxEngineChoiceEnabled } from "@/lib/voice/engine-choice-switch";
 import { isStoredV2, readStoredVoice, storedVersion, storedVoiceRow } from "@/lib/voice/read";
 import type { ConnectorVoiceView } from "@/lib/voice/connector-voice-view";
 import { applyConnectorVoiceEdit, engineForEdit, type ConnectorVoiceEdit } from "@/lib/voice/voice-edit";
 
-/** The worker's query parameter: base64url(JSON.stringify({ connectorId?, profile })), at most 2 048 JSON bytes. */
+/** The worker's query parameter: base64url(JSON.stringify({ connectorId?, profile, scope? })), at most 2 048 JSON bytes. */
 export const VOICE_TEST_PARAM = "voiceTest";
 export const VOICE_TEST_PARAM_MAX_JSON_BYTES = 2048;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type VoiceTestMarker = { connectorId: string | null; profile: Record<string, unknown> };
+export type VoiceTestMarker = {
+  connectorId: string | null;
+  profile: Record<string, unknown>;
+  /**
+   * "reception" = the receptionist's draft voice (lib/live-test/reception-draft.ts),
+   * never with a connectorId. Absent on every other marker (today's shape exactly).
+   */
+  scope?: "reception";
+};
 
 /**
  * The `voiceTest` param → the marker, or null (absent, not base64url JSON,
@@ -57,11 +66,14 @@ export function parseVoiceTestParam(raw: string | null | undefined): VoiceTestMa
   }
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
   const o = v as Record<string, unknown>;
-  if (Object.keys(o).some((k) => k !== "connectorId" && k !== "profile")) return null;
+  if (Object.keys(o).some((k) => k !== "connectorId" && k !== "profile" && k !== "scope")) return null;
   const p = o.profile;
   if (!p || typeof p !== "object" || Array.isArray(p)) return null;
   if (o.connectorId !== undefined && (typeof o.connectorId !== "string" || !UUID.test(o.connectorId))) return null;
-  return { connectorId: typeof o.connectorId === "string" ? o.connectorId.toLowerCase() : null, profile: p as Record<string, unknown> };
+  // The scope is a CLOSED enum ("reception" only), and a reception draft never names a connector.
+  if ("scope" in o && (o.scope !== RECEPTION_DRAFT_SCOPE || o.connectorId !== undefined)) return null;
+  const marker: VoiceTestMarker = { connectorId: typeof o.connectorId === "string" ? o.connectorId.toLowerCase() : null, profile: p as Record<string, unknown> };
+  return "scope" in o ? { ...marker, scope: RECEPTION_DRAFT_SCOPE } : marker;
 }
 
 /** The edit, plus the draft engine option it ran on (M3; absent = none). */

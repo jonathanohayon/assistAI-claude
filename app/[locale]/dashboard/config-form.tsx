@@ -46,6 +46,7 @@ import {
   sectionShowsSaveDock,
   sectionShowsTiles,
   liveTestColumn,
+  OPEN_PANEL_SPAN,
   tileInSection,
   type ConfigSection,
 } from "./config/sections";
@@ -914,7 +915,7 @@ export function ConfigForm({
 
   // The page's live-test column: the grid never changes with the open tile; only its panel is left out while
   // the voice tile (the module, with its own test card) is open.
-  const { shown: liveTestShown, beside: liveTestBeside, panel: liveTestPanel } = liveTestColumn(section, activeTile);
+  const { shown: liveTestShown, beside: liveTestBeside, panel: liveTestPanel, span: openPanelSpans } = liveTestColumn(section, activeTile);
 
   return (
     // The bottom room follows the save dock's REAL height (--save-dock-h, set
@@ -1027,7 +1028,8 @@ export function ConfigForm({
             // The reveal's room: its min-height lets even a short panel's
             // heading scroll up under the header (config/tile-reveal.ts).
             // Positioned, so it is the heading's offsetParent.
-            <div ref={panelRoomRef} className="relative mt-5">
+            // On the voice tile at xl the open panel also covers the live-test column's (empty) cell: OPEN_PANEL_SPAN.
+            <div ref={panelRoomRef} className={`relative mt-5 ${openPanelSpans ? OPEN_PANEL_SPAN : ""}`}>
             <div
               key={activeTile}
               {...{ [TILE_PANEL_ATTR]: activeTile }}
