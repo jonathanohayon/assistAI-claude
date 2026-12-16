@@ -25,7 +25,7 @@ import { createVoxStartTest } from "../../components/voice-module-adapters/vox-t
 import { joinMicRoom, micSpeaker, type MicRoomEnv, type MicRoomSdk } from "../../components/vox/mic-room-core";
 import type { LiveMicDeps } from "../../components/vox/mic-transport";
 import { detectMicHelpTarget, micHelpKey, micHelpSentence, MIC_HELP } from "../../components/voice-module/mic-help";
-import { TEST_CARD_MESSAGES, VoiceTestError } from "../../components/voice-module/test-messages";
+import { TEST_CARD_MESSAGES, VoiceTestError, voiceTestEndMessage } from "../../components/voice-module/test-messages";
 import { TestCardLineView, TestCardView, useTestCard, type TestCardClock, type TestCardModel, type TestCardProps } from "../../components/voice-module/TestCard";
 import type {
   VoiceModuleCapabilities,
@@ -188,7 +188,7 @@ const ENDED: Array<{ name: string; run: (s: FakeSession, m: { result: TestCardMo
   { name: "the session says limit", run: (s) => s.state("ended", { reason: "limit" }), pill: "Terminé", sentence: "Le test s'est arrêté : la limite de 2 min est atteinte.", alert: false },
   { name: "you stopped", run: (_s, m) => m.result.stop(), pill: "Terminé", sentence: "Vous avez arrêté le test.", alert: false },
   { name: "the other side ended it", run: (s) => s.state("ended", { reason: "remote" }), pill: "Terminé", sentence: "Tamara a mis fin au test.", alert: false },
-  { name: "connection lost", run: (s) => s.state("error", { reason: "connection_lost" }), pill: "Interrompu", sentence: "La connexion s'est interrompue. Seul le temps écoulé est compté.", alert: true },
+  { name: "connection lost", run: (s) => s.state("error", { reason: "connection_lost" }), pill: "Interrompu", sentence: "La connexion s'est interrompue.", alert: true },
   { name: "an error", run: (s) => s.state("error", { reason: "unavailable" }), pill: "Interrompu", sentence: TEST_CARD_MESSAGES.fr.errors.unavailable, alert: true },
 ];
 
@@ -628,6 +628,27 @@ test("every ended sentence says « test », never call / appel / שיחה (VP 16
   }
   // Presence: the matcher sees the old wording.
   assert.ok(/\bappel\b|\bcall\b|שיחה/i.test("Tamara a mis fin à l'appel."), "the sensor sees « appel »");
+});
+
+test("the limit sentence agrees with its number: m = 1, 2, 30 in fr / en / he (VP 16/12: never « 1 דקות »)", () => {
+  const at = (loc: "fr" | "en" | "he", m: number) => voiceTestEndMessage(loc, { kind: "limit", limitMs: m * 60_000 });
+  assert.equal(at("fr", 1), "Le test s'est arrêté : la limite de 1 min est atteinte.");
+  assert.equal(at("fr", 2), "Le test s'est arrêté : la limite de 2 min est atteinte.");
+  assert.equal(at("fr", 30), "Le test s'est arrêté : la limite de 30 min est atteinte.");
+  assert.equal(at("en", 1), "The test stopped: the 1-minute limit was reached.");
+  assert.equal(at("en", 2), "The test stopped: the 2-minute limit was reached.");
+  assert.equal(at("en", 30), "The test stopped: the 30-minute limit was reached.");
+  assert.equal(at("he", 1), "הבדיקה נעצרה: הגעתם למגבלה של דקה אחת.");
+  assert.equal(at("he", 2), "הבדיקה נעצרה: הגעתם למגבלה של 2 דקות.");
+  assert.equal(at("he", 30), "הבדיקה נעצרה: הגעתם למגבלה של 30 דקות.");
+  // Presence: the old form is the one this test exists to refuse.
+  assert.notEqual(at("he", 1), "הבדיקה נעצרה: הגעתם למגבלה של 1 דקות.");
+});
+
+test("connection lost is ONE sentence until tamaraVlad says which tests are metered (VP 16/12)", () => {
+  assert.equal(TEST_CARD_MESSAGES.fr.errors.connection_lost, "La connexion s'est interrompue.");
+  assert.equal(TEST_CARD_MESSAGES.en.errors.connection_lost, "The connection dropped.");
+  assert.equal(TEST_CARD_MESSAGES.he.errors.connection_lost, "החיבור נקטע.");
 });
 
 (async () => {

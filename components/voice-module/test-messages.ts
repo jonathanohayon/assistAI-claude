@@ -64,7 +64,7 @@ export interface TestCardMessages {
   /** Who said a line (above each bubble). */
   who: { agent: string; caller: string };
   /** Why a test ended normally ({m} = the server's limit in minutes). */
-  ended: { limit: string; limitNoTime: string; stopped: string; remote: string };
+  ended: { limit: string; limitOne: string; limitNoTime: string; stopped: string; remote: string };
   /** Announced once (the card's status region) when 30 s are left. */
   thirtySeconds: string;
   /** dirty + the test runs the SAVED settings (reception): line 1; line 2 (bold) is saveFirst. */
@@ -109,6 +109,7 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
     who: { agent: "Tamara", caller: "Vous" }, // NEW (Q1)
     ended: {
       limit: "Le test s'est arrêté : la limite de {m} min est atteinte.", // NEW (Q1)
+      limitOne: "Le test s'est arrêté : la limite de 1 min est atteinte.", // NEW (Q1; « 1 min » reads fine)
       limitNoTime: "Le test s'est arrêté : la limite de temps est atteinte.", // NEW (Q1)
       stopped: "Vous avez arrêté le test.", // NEW (Q1)
       remote: "Tamara a mis fin au test.", // NEW (Q1)
@@ -138,7 +139,7 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
       mic_refused: "Le micro est bloqué pour ce site.", // Vox.account.voiceStyle.mic.error.refused, 1st sentence (the how-to: ./mic-help)
       no_microphone: "Aucun micro n'a été trouvé. Branchez-en un, puis réessayez.", // Vox.account.voiceStyle.mic.error.noMicrophone
       connector_off: "Cet agent est désactivé : réactivez-le dans ses réglages pour le tester au micro.", // Vox.account.voiceStyle.mic.error.connectorOff
-      connection_lost: "La connexion s'est interrompue. Seul le temps écoulé est compté.", // Vox.account.voiceStyle.mic.error.connectionLost
+      connection_lost: "La connexion s'est interrompue.", // VP 16/12: « counted against what? » dropped until tamaraVlad says which tests are metered
     },
   },
   en: {
@@ -162,6 +163,7 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
     who: { agent: "Tamara", caller: "You" }, // NEW (Q1)
     ended: {
       limit: "The test stopped: the {m}-minute limit was reached.", // NEW (Q1)
+      limitOne: "The test stopped: the 1-minute limit was reached.", // NEW (Q1)
       limitNoTime: "The test stopped: the time limit was reached.", // NEW (Q1)
       stopped: "You stopped the test.", // NEW (Q1)
       remote: "Tamara ended the test.", // NEW (Q1)
@@ -191,7 +193,7 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
       mic_refused: "The microphone is blocked for this site.", // Vox.account.voiceStyle.mic.error.refused, 1st sentence
       no_microphone: "No microphone was found. Plug one in, then try again.", // Vox.account.voiceStyle.mic.error.noMicrophone
       connector_off: "This agent is off: turn it back on in its settings to test it with your microphone.", // Vox.account.voiceStyle.mic.error.connectorOff
-      connection_lost: "The connection dropped. Only the elapsed time is counted.", // Vox.account.voiceStyle.mic.error.connectionLost
+      connection_lost: "The connection dropped.", // VP 16/12 (see fr)
     },
   },
   he: {
@@ -215,6 +217,7 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
     who: { agent: "Tamara", caller: "אתם" }, // NEW (Q1)
     ended: {
       limit: "הבדיקה נעצרה: הגעתם למגבלה של {m} דקות.", // NEW (Q1)
+      limitOne: "הבדיקה נעצרה: הגעתם למגבלה של דקה אחת.", // NEW (Q1; VP 16/12: never « 1 דקות »)
       limitNoTime: "הבדיקה נעצרה: הגעתם למגבלת הזמן.", // NEW (Q1)
       stopped: "עצרתם את הבדיקה.", // NEW (Q1)
       remote: "Tamara סיימה את הבדיקה.", // NEW (Q1)
@@ -244,7 +247,7 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
       mic_refused: "המיקרופון חסום לאתר הזה.", // NEW (vox has no he)
       no_microphone: "לא נמצא מיקרופון. חברו מיקרופון ונסו שוב.", // NEW
       connector_off: "הסוכן הזה כבוי: הפעילו אותו מחדש בהגדרות שלו כדי לבדוק אותו במיקרופון.", // NEW
-      connection_lost: "החיבור נקטע. רק הזמן שחלף נספר.", // NEW
+      connection_lost: "החיבור נקטע.", // VP 16/12 (see fr)
     },
   },
 };
@@ -268,6 +271,7 @@ export function voiceTestEndMessage(locale: VoiceModuleLocale, end: VoiceTestEnd
   if (end.kind === "remote") return e.remote;
   if (end.limitMs === null || !(end.limitMs > 0)) return e.limitNoTime;
   const m = Math.round((end.limitMs / 60_000) * 10) / 10;
+  if (m === 1) return e.limitOne;
   const shown = Number.isInteger(m) ? String(m) : locale === "fr" ? String(m).replace(".", ",") : String(m);
   return e.limit.replace("{m}", shown);
 }
