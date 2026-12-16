@@ -23,6 +23,7 @@ export const FLOWS = [
   { name: "public-landing" },
   { name: "modal-trap" },
   { name: "app-shell" },
+  { name: "vox-voice" },
 ];
 
 /**

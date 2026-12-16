@@ -1,0 +1,527 @@
+// THE VOX VOICE SECTION (« Voix et style » on /compte/agents/[id]): the ONE voice module
+// (components/voice-module/) mounted by components/voice-module-adapters/VoxVoiceSection.tsx, saved by the
+// agent editor's ONE bar (components/vox/AgentEditor.tsx, components/vox/voice-dirty.ts). Signed in on
+// vox.localhost as the seeded vox OWNER (ACCOUNTS["vox-voice"]: browser-36, one mock agent, no number,
+// the account's voice at its column default; the run's server has prod's switches, so VOX_MIC_TEST=on
+// and VOX_ENGINE_CHOICE=on: the owner sees the mic card, never clicked here). fr, ONE sign-in, ONE page:
+// 1280 first, then the same page resized to 390 and reloaded.
+//   1. The module is there ([data-voice-site="vox"] [data-voice-module]) and wears VOX's theme: a card's
+//      text colour = the resolved --vx-on-surface, its background = the resolved --vx-surface-raised (each
+//      read through a probe in the card's own scope; the vox token must be defined there). PRESENCE: the
+//      reception theme's values, read from its CSS file (--vm-text, --vm-female-bg, --vm-male-bg), DIFFER
+//      from vox's, so an equality with vox's can't pass by sharing reception's colours.
+//   2. The card radiogroup: real Tab from the gender filter → exactly ONE card radio is a Tab stop (the
+//      checked one) before focus leaves the cards; ArrowRight then ArrowDown move the selection (aria-checked
+//      and focus follow); Space on another card selects it. PRESENCE: tabindex=0 planted on every card →
+//      the same walk counts > 1 stop → RED. Owner capabilities: NO preset chips, NO developer section, NO
+//      admin fields in the module. PRESENCE: a PLANTED element carrying every one of those attributes is
+//      counted by the same selectors (reception's admin view shows the real ones in suite 91's --captures
+//      only, so the plant is the every-run proof).
+//   3. THE ONE SAVE BAR, by the page's own requests (page.on("request")); the run's DB is throwaway and the
+//      agent's name and voice_config are put back in the finally.
+//      (b) nothing edited → « Enregistrer les réglages » disabled, no « Modifications non enregistrées ».
+//      (a) the voice untouched + the agent's name edited → save → the agent PATCH goes, the voice route
+//          (/api/vox/connectors/:id/voice) gets NO request at all (the unit: no body → no PATCH).
+//          PRESENCE: after the keyboard picks of 2 → save → the voice PATCH IS sent, its profile holds
+//          ONLY voiceId, and no agent PATCH goes with it.
+//   4. « Écouter »: mock samples planted (6 s of silence per recommended voice of each engine, fr/en/he,
+//      only missing keys, removed after). The module's player is read through a play/pause hook (play's
+//      own promise answered at once, so a headless audio sink can't flip the state): a card's listen →
+//      ONE live audio, its aria-pressed true, its sample answered 200/206; another card's → still ONE, the
+//      first released and unpressed; the same again → none. PRESENCE: a planted second (muted) Audio
+//      playing → the sensor counts 2 → RED.
+//   5. 390 (same page, resized, reloaded): no horizontal scroll; the module's controls keep FIT_HEADROOM
+//      px (width-fit.ts fitCheck, the Linux-font check); the test card sits UNDER the panel. PRESENCE:
+//      at 1280 the same sensor reads the test card BESIDE the panel (lg grid).
+//   6. --captures: vox-voice-1280-fr.png, vox-voice-390-fr.png (VP's side-by-side with reception).
+//   7. #794 « Tamara prête sa voix »: the role select (live, no save) hides the voice controls, keeps the language row
+//      + the mic test + the honest line; back in « lead » the controls return. --captures: per-role viewport shots.
+// « Tester » (the agent test) and the mic button are NEVER clicked; the mic route gets 0 requests.
+// `timing: vox-voice · <section> <s>` per section.
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+import type { Page, Request } from "playwright-core";
+
+import { VOX_PATHS } from "../../../components/vox/routes";
+import { recommendedVoices } from "../../../lib/voice/catalogue";
+import { VOICE_SAMPLE_VERSION } from "../../../lib/voice/samples";
+import { FIT_HEADROOM, fitCheck, fitLine } from "./width-fit";
+import { ACCOUNTS, BASE, TAB_KEY, accountEmail, assert, captureForReview, networkQuiet, newSession, ok, psql, runSuite, setViewport, signInVox, until, waitUntil } from "./helpers";
+
+const ROOT = path.join(__dirname, "..", "..", "..");
+const secs = (t: number) => `${((Date.now() - t) / 1000).toFixed(1)}s`;
+const timing = (what: string, t: number) => console.log(`timing: vox-voice · ${what} ${secs(t)}`);
+
+const MODULE = '[data-voice-site="vox"] [data-voice-module]';
+const CARD_GROUP = `${MODULE} [data-voice-cards] [role="radiogroup"]:has([data-voice-id])`;
+const RADIOS = `${CARD_GROUP} [role="radio"][data-voice-id]`;
+const LISTEN = `${MODULE} [data-voice-listen]`;
+
+/** What the owner must NOT see in the module, by what it is. */
+const OWNER_ABSENT: Record<string, readonly string[]> = {
+  "preset chips": ["[data-vm-presets]"],
+  "developer section": ['[data-vm-disclosure="developer"]', "[data-vm-dev-fields]", "[data-vm-dev]"],
+  "admin fields": ["[data-vm-dev-admin]", "[data-vm-admin-field]", "[data-vm-admin-described]", "[data-vm-admin-badge]"],
+};
+
+type AgentCopy = { name: string; save: string; unsaved: string };
+/** The agent editor's words, read from the vox messages (never typed here). */
+function agentCopy(): AgentCopy {
+  const m = (JSON.parse(readFileSync(path.join(ROOT, "messages", "vox", "fr.json"), "utf8")) as { Vox: { account: { agent: AgentCopy } } }).Vox.account.agent;
+  return { name: m.name, save: m.save, unsaved: m.unsaved };
+}
+
+/** Reception's theme value of a module token, read from its CSS file (the presence of the theme check). */
+function receptionToken(name: string): string {
+  const css = readFileSync(path.join(ROOT, "components", "bricks", "voice", "voice-module-theme.reception.css"), "utf8");
+  const m = new RegExp(`${name}:\\s*([^;]+);`).exec(css);
+  assert.ok(m, `reception's theme defines ${name}`);
+  return m[1].trim();
+}
+
+// ── « Écouter »: the planted samples and the player hook ────────────────
+const SAMPLE_LANGUAGES = ["fr", "en", "he"] as const;
+/** 6 s of 16-bit silence at 24 kHz: long enough that no sample ends inside the check. */
+const SAMPLE_BYTES = 24000 * 2 * 6;
+/** The sample keys of every engine's recommended voices: OpenAI by name, Gemini / Grok by our id (connector-voice-samples.ts). */
+const SAMPLE_KEYS = [...new Set((["openai", "gemini", "xai"] as const).flatMap((e) => recommendedVoices(e).map((v) => (e === "openai" ? v.name : v.id))))];
+
+/** Plants the missing (voice, warm, language) samples; returns the ids of the rows IT inserted (removed after). */
+function plantSamples(): string[] {
+  const out = psql(
+    `insert into voice_samples (voice_id, style, language, version, audio_pcm, sample_rate)
+     select k.voice, 'warm', l.lang, :v, decode(repeat('00', :n), 'hex'), 24000
+       from unnest(string_to_array(:'ids', ',')) as k(voice)
+      cross join unnest(string_to_array(:'langs', ',')) as l(lang)
+      where not exists (select 1 from voice_samples s where s.voice_id = k.voice and s.style = 'warm' and s.language = l.lang and s.version = :v)
+     returning id;`,
+    { v: VOICE_SAMPLE_VERSION, n: SAMPLE_BYTES, ids: SAMPLE_KEYS.join(","), langs: SAMPLE_LANGUAGES.join(",") },
+  );
+  return out ? out.split("\n").filter(Boolean) : [];
+}
+function removeSamples(rowIds: string[]): void {
+  if (rowIds.length) psql(`delete from voice_samples where id::text = any(string_to_array(:'ids', ','));`, { ids: rowIds.join(",") });
+}
+
+/**
+ * Every media element the page plays, and whether the PLAYER still holds it: play() marks it live (the real
+ * play runs, its refusal swallowed, and the caller gets a resolved promise so a headless audio sink never flips
+ * the player's state), pause() unmarks it. Live = marked, src attribute not cleared (the player's release), not ended.
+ */
+const PLAYER_HOOK = `(() => {
+  const P = HTMLMediaElement.prototype;
+  const play = P.play;
+  const pause = P.pause;
+  window.__vmAudios = [];
+  P.play = function () {
+    if (!window.__vmAudios.includes(this)) window.__vmAudios.push(this);
+    this.__vmLive = true;
+    try { const r = play.call(this); if (r && r.catch) r.catch(() => {}); } catch (e) {}
+    return Promise.resolve();
+  };
+  P.pause = function () { this.__vmLive = false; return pause.call(this); };
+})();`;
+
+/** The live audios (see PLAYER_HOOK): count and their sample paths. */
+function liveAudios(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    ((window as unknown as { __vmAudios?: (HTMLMediaElement & { __vmLive?: boolean })[] }).__vmAudios ?? [])
+      .filter((a) => a.__vmLive && (a.getAttribute("src") ?? "") !== "" && !a.ended)
+      .map((a) => new URL(a.getAttribute("src") ?? "", location.href).pathname),
+  );
+}
+
+// ── The card radiogroup ─────────────────────────────────────────────────
+type Radios = { ids: string[]; checked: string[]; focused: string | null };
+function radios(page: Page): Promise<Radios> {
+  return page.evaluate((sel) => {
+    const r = [...document.querySelectorAll<HTMLElement>(sel)];
+    const id = (x: Element | null) => x?.getAttribute("data-voice-id") ?? null;
+    return {
+      ids: r.map((x) => id(x) ?? ""),
+      checked: r.filter((x) => x.getAttribute("aria-checked") === "true").map((x) => id(x) ?? ""),
+      focused: r.includes(document.activeElement as HTMLElement) ? id(document.activeElement) : null,
+    };
+  }, RADIOS);
+}
+
+/** Real Tab presses from the gender filter's stop until focus leaves the cards: the card radios reached. */
+async function radioTabStops(page: Page): Promise<string[]> {
+  await page.locator(`${MODULE} [data-voice-filter] [role="radio"][tabindex="0"]`).focus();
+  const stops: string[] = [];
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press(TAB_KEY);
+    const f = await page.evaluate(() => {
+      const a = document.activeElement;
+      return { inCards: !!a?.closest("[data-voice-cards]"), radio: a?.matches('[role="radio"][data-voice-id]') ? a.getAttribute("data-voice-id") : null };
+    });
+    if (!f.inCards) return stops;
+    if (f.radio) stops.push(f.radio);
+  }
+  throw new Error("40 Tab presses never left the voice cards");
+}
+
+/** An arrow key on the focused card: the NEXT card (DOM order, wrapping) becomes checked and focused. */
+async function arrowStep(page: Page, key: "ArrowRight" | "ArrowDown"): Promise<string> {
+  const s = await radios(page);
+  assert.ok(s.focused, `${key}: the focus is on a card radio before the key`);
+  const want = s.ids[(s.ids.indexOf(s.focused) + 1) % s.ids.length];
+  await page.keyboard.press(key);
+  await waitUntil(`${key}: « ${want} » checked and focused`, async () => {
+    const n = await radios(page);
+    return n.checked.length === 1 && n.checked[0] === want && n.focused === want;
+  });
+  return want;
+}
+
+/** The page's /api/ requests (method, path, JSON body), for the save-bar checks. */
+type Sent = { method: string; path: string; body: unknown };
+function recordApi(page: Page): Sent[] {
+  const sent: Sent[] = [];
+  page.on("request", (r: Request) => {
+    const u = new URL(r.url());
+    if (!u.pathname.startsWith("/api/")) return;
+    let body: unknown = null;
+    try {
+      body = r.postData() ? JSON.parse(r.postData() ?? "") : null;
+    } catch {
+      body = r.postData();
+    }
+    sent.push({ method: r.method(), path: u.pathname, body });
+  });
+  return sent;
+}
+
+/** The test column's place against the panel. */
+function testPlace(page: Page): Promise<{ panel: { left: number; right: number; bottom: number }; test: { left: number; top: number } } | null> {
+  return page.evaluate((mod) => {
+    const panel = document.querySelector(`${mod} [data-voice-panel]`)?.getBoundingClientRect();
+    const test = document.querySelector(`${mod} [data-voice-test-column]`)?.getBoundingClientRect();
+    return panel && test ? { panel: { left: panel.left, right: panel.right, bottom: panel.bottom }, test: { left: test.left, top: test.top } } : null;
+  }, MODULE);
+}
+const under = (p: NonNullable<Awaited<ReturnType<typeof testPlace>>>) => p.test.top >= p.panel.bottom - 0.5;
+
+void runSuite(async () => {
+  const tFlow = Date.now();
+  const [owner] = ACCOUNTS["vox-voice"];
+  const email = accountEmail(owner);
+  const vox = new URL(BASE());
+  vox.hostname = "vox.localhost";
+  const VOX = vox.origin;
+  const C = agentCopy();
+  const agentId = psql("select c.id from connectors c join users u on u.id = c.user_id where u.email = :'email' and c.deleted_at is null order by c.created_at limit 1;", { email }).trim();
+  assert.ok(agentId, `${email} has its seeded mock agent (fixtures/seed.sql)`);
+  const agentUrl = `${VOX}/fr${VOX_PATHS.agents}/${encodeURIComponent(agentId)}`;
+  const VOICE_PATH = `/api/vox/connectors/${agentId}/voice`;
+  const AGENT_PATH = `/api/dashboard/connectors/${agentId}`;
+  const MIC_PATH = "/api/vox/mic-session";
+
+  // What the saves will change, exactly as it is now (NULL kept as NULL): put back in the finally.
+  const NULL_MARK = "<<NULL>>";
+  // The seeded agent is in the « voice » role (seed.sql), where #794 hides the voice controls: this suite drives
+  // them, so its agent runs in « lead » (the default role) and the role is put back in the finally.
+  const modeBefore = psql("select mode from connectors where id = :'id';", { id: agentId }).trim();
+  psql("update connectors set mode = 'lead' where id = :'id';", { id: agentId });
+  const [nameBefore, voiceBefore] = psql("select name || E'\\t' || coalesce(voice_config::text, :'n') from connectors where id = :'id';", { id: agentId, n: NULL_MARK }).split("\t");
+  let t = Date.now();
+  const planted = plantSamples();
+  timing(`samples planted (${planted.length} rows, ${SAMPLE_KEYS.length} voices × ${SAMPLE_LANGUAGES.length} languages, missing keys only)`, t);
+
+  const { context, page } = await newSession("fr", 1280);
+  try {
+    await context.addInitScript(PLAYER_HOOK);
+    // A leave warning (an unsaved section) must never hold a reload: accept it.
+    page.on("dialog", (d) => void d.accept());
+    const sent = recordApi(page);
+    const sampleAnswers: { path: string; status: number }[] = [];
+    page.on("response", (r) => {
+      const p = new URL(r.url()).pathname;
+      if (p.startsWith("/api/voice/samples/")) sampleAnswers.push({ path: p, status: r.status() });
+    });
+
+    t = Date.now();
+    await signInVox(page, "fr", owner, VOX);
+    await until("the agent page", page.goto(agentUrl, { waitUntil: "load" }));
+    await until("the vox voice module", page.locator(MODULE).waitFor());
+    await networkQuiet(page, "the agent page 1280", 300, 20_000);
+    timing("sign-in + agent page 1280", t);
+
+    // ── 1. The module + vox's theme ─────────────────────────────────────
+    t = Date.now();
+    assert.equal(await page.locator(MODULE).count(), 1, "ONE voice module inside the vox voice section");
+    const engineRow = (await page.locator(`${MODULE} [data-voice-engine]`).count()) > 0;
+    const micCard = (await page.locator(`${MODULE} [data-vm-test-button]`).count()) > 0;
+    const rec = { text: receptionToken("--vm-text"), bgF: receptionToken("--vm-female-bg"), bgM: receptionToken("--vm-male-bg") };
+    const theme = await page.evaluate(
+      ([sel, r]) => {
+        const card = document.querySelector<HTMLElement>(sel)!;
+        const host = card.parentElement!;
+        const probe = (prop: string, value: string) => {
+          const s = document.createElement("span");
+          s.style.setProperty(prop, value);
+          host.appendChild(s);
+          const v = getComputedStyle(s).getPropertyValue(prop);
+          s.remove();
+          return v;
+        };
+        const cs = getComputedStyle(card);
+        return {
+          text: cs.color,
+          bg: cs.backgroundColor,
+          tokenText: cs.getPropertyValue("--vx-on-surface").trim(),
+          tokenBg: cs.getPropertyValue("--vx-surface-raised").trim(),
+          voxText: probe("color", "var(--vx-on-surface)"),
+          voxBg: probe("background-color", "var(--vx-surface-raised)"),
+          recText: probe("color", r.text),
+          recBgF: probe("background-color", r.bgF),
+          recBgM: probe("background-color", r.bgM),
+        };
+      },
+      [`${MODULE} [data-voice-card]`, rec] as const,
+    );
+    assert.ok(theme.tokenText && theme.tokenBg, `vox's tokens are defined in the card's scope (--vx-on-surface « ${theme.tokenText} », --vx-surface-raised « ${theme.tokenBg} »)`);
+    assert.notEqual(theme.voxText, theme.recText, `presence: vox's text colour (${theme.voxText}) differs from reception's --vm-text (${rec.text} → ${theme.recText})`);
+    assert.ok(theme.voxBg !== theme.recBgF && theme.voxBg !== theme.recBgM, `presence: vox's card background (${theme.voxBg}) differs from reception's (${theme.recBgF} / ${theme.recBgM})`);
+    assert.equal(theme.text, theme.voxText, `a card's text colour is vox's --vx-on-surface (${theme.voxText}), got ${theme.text}`);
+    assert.equal(theme.bg, theme.voxBg, `a card's background is vox's --vx-surface-raised (${theme.voxBg}), got ${theme.bg}`);
+    ok(`1280: the module in [data-voice-site="vox"] (engine row ${engineRow ? "on" : "off"}, mic card ${micCard ? "on" : "off"}); a card's text ${theme.text} = --vx-on-surface, background ${theme.bg} = --vx-surface-raised; presence: reception's ${theme.recText} / ${theme.recBgF} / ${theme.recBgM} differ`);
+    assert.ok(micCard, "the owner's page shows the mic card (VOX_MIC_TEST=on, prod's switch): the 390 y-order needs it");
+
+    // Owner capabilities: none of the preset / developer / admin parts.
+    const countAbsent = () =>
+      page.evaluate(
+        ([mod, groups]) => Object.fromEntries(Object.entries(groups).map(([k, sels]) => [k, sels.reduce((n, s) => n + document.querySelectorAll(`${mod} ${s}`).length, 0)])),
+        [MODULE, OWNER_ABSENT] as const,
+      );
+    const absent = await countAbsent();
+    for (const [k, n] of Object.entries(absent)) assert.equal(n, 0, `the owner's module shows no ${k} (found ${n})`);
+    await page.evaluate((mod) => {
+      const d = document.createElement("div");
+      d.id = "planted-owner-absent";
+      for (const a of ["data-vm-presets", "data-vm-dev-fields", "data-vm-dev", "data-vm-dev-admin", "data-vm-admin-field", "data-vm-admin-described", "data-vm-admin-badge"]) d.setAttribute(a, "");
+      d.setAttribute("data-vm-disclosure", "developer");
+      document.querySelector(mod)!.appendChild(d);
+    }, MODULE);
+    const plantedSeen = await countAbsent();
+    await page.evaluate(() => document.getElementById("planted-owner-absent")?.remove());
+    for (const [k, n] of Object.entries(plantedSeen)) assert.ok(n > 0, `presence: a planted element is counted as ${k} by the same selectors (got ${n})`);
+    ok(`1280: no preset chips, no developer section, no admin fields for the owner; presence: a planted element → ${Object.entries(plantedSeen).map(([k, n]) => `${k} ${n}`).join(", ")} → RED`);
+    timing("1. module + theme + capabilities", t);
+
+    // ── 3(b). Nothing edited: the ONE bar is disabled ───────────────────
+    t = Date.now();
+    const save = page.locator("main").getByRole("button", { name: C.save, exact: true });
+    const unsaved = page.locator("main [data-unsaved]");
+    assert.equal(await save.count(), 1, `ONE « ${C.save} » on the page`);
+    assert.ok(await save.isDisabled(), `nothing edited → « ${C.save} » disabled`);
+    assert.equal(await unsaved.count(), 0, `nothing edited → no « ${C.unsaved} »`);
+    ok(`(b) nothing edited → « ${C.save} » disabled, no « ${C.unsaved} » (presence: the same reads flip with an edit, (a))`);
+
+    // ── 3(a). The voice untouched + the agent's name edited → no voice request ──
+    const nameField = page.locator('main input[id$="-name"]');
+    const newName = `${nameBefore} (voix)`;
+    await nameField.fill(newName);
+    await waitUntil(`the name edit → « ${C.save} » enabled and « ${C.unsaved} » shown`, async () => (await save.isEnabled()) && (await unsaved.count()) === 1);
+    ok(`presence of (b): a name edit → « ${C.save} » enabled, « ${C.unsaved} » shown`);
+    const agentSave = page.waitForResponse((r) => r.request().method() === "PATCH" && new URL(r.url()).pathname === AGENT_PATH);
+    await save.click();
+    const agentRes = await until("the agent PATCH's answer", agentSave);
+    assert.equal(agentRes.status(), 200, `the agent PATCH answered ${agentRes.status()}`);
+    await until("the agent saved", page.locator('main [data-status="saved"]').waitFor());
+    // saveAll sends the voice right after the agent's answer (same click): a quiet network means nothing more is coming.
+    await networkQuiet(page, "after the agent save", 500);
+    const voiceAfterAgent = sent.filter((s) => s.path === VOICE_PATH);
+    assert.deepEqual(voiceAfterAgent, [], `the voice untouched → NO request to ${VOICE_PATH} (got ${JSON.stringify(voiceAfterAgent)})`);
+    const agentBody = sent.find((s) => s.method === "PATCH" && s.path === AGENT_PATH)?.body;
+    ok(`(a) the voice untouched + a name edit → save: PATCH ${AGENT_PATH} ${JSON.stringify(agentBody)} → 200; 0 requests to the voice route`);
+    timing("3. save bar (b) + (a)", t);
+
+    // ── 4. « Écouter » ──────────────────────────────────────────────────
+    t = Date.now();
+    const listens = page.locator(LISTEN);
+    const nListen = await listens.count();
+    assert.ok(nListen >= 2, `« Écouter » on at least 2 cards with the planted samples (found ${nListen}; planted keys: ${SAMPLE_KEYS.join(", ")} × ${SAMPLE_LANGUAGES.join("/")})`);
+    const [a, b] = [listens.nth(0), listens.nth(1)];
+    const [aId, bId] = [await a.getAttribute("data-voice-listen"), await b.getAttribute("data-voice-listen")];
+    assert.equal((await liveAudios(page)).length, 0, "no audio live before « Écouter »");
+    await a.click();
+    const firstLive = await waitUntil(`« Écouter » ${aId}: one live audio, pressed`, async () => {
+      const live = await liveAudios(page);
+      return live.length === 1 && (await a.getAttribute("aria-pressed")) === "true" ? live : null;
+    });
+    const firstAnswer = await waitUntil(`${aId}'s sample answered`, () => sampleAnswers.find((x) => x.path === firstLive![0]) ?? null);
+    assert.ok(firstAnswer!.status === 200 || firstAnswer!.status === 206, `${aId}'s sample ${firstAnswer!.path} answered ${firstAnswer!.status}`);
+    await b.click();
+    const secondLive = await waitUntil(`« Écouter » ${bId}: still ONE live audio, ${aId} released`, async () => {
+      const live = await liveAudios(page);
+      const pressed = [await a.getAttribute("aria-pressed"), await b.getAttribute("aria-pressed")];
+      return live.length === 1 && live[0] !== firstLive![0] && pressed[0] === "false" && pressed[1] === "true" ? live : null;
+    });
+    // Presence: a second audio playing beside the player's → the same sensor counts 2.
+    await page.evaluate(async (src) => {
+      const x = new Audio(src);
+      x.muted = true;
+      (window as unknown as { __vmPlanted?: HTMLAudioElement }).__vmPlanted = x;
+      await x.play();
+    }, secondLive![0]);
+    const withPlant = (await liveAudios(page)).length;
+    await page.evaluate(() => {
+      const x = (window as unknown as { __vmPlanted?: HTMLAudioElement }).__vmPlanted;
+      x?.pause();
+      x?.removeAttribute("src");
+    });
+    assert.equal(withPlant, 2, `presence: a planted second audio playing must read as 2 live audios (got ${withPlant})`);
+    await b.click();
+    await waitUntil(`« Écouter » ${bId} again: nothing live, unpressed`, async () => (await liveAudios(page)).length === 0 && (await b.getAttribute("aria-pressed")) === "false");
+    ok(`« Écouter »: ${aId} → 1 live audio (sample ${firstAnswer!.status}), pressed; ${bId} → still 1, ${aId} released + unpressed; ${bId} again → 0; presence: a planted 2nd audio → 2 → RED`);
+    timing("4. Écouter", t);
+
+    // ── 2. The card radiogroup (keyboard) ───────────────────────────────
+    t = Date.now();
+    const initial = await radios(page);
+    assert.ok(initial.ids.length >= 3, `at least 3 voice cards (got ${initial.ids.length})`);
+    assert.ok(initial.checked.length <= 1, `at most one card checked (got ${initial.checked.join(", ")})`);
+    const stops = await radioTabStops(page);
+    assert.equal(stops.length, 1, `ONE Tab stop among the card radios (got ${stops.length}: ${stops.join(", ")})`);
+    assert.equal(stops[0], initial.checked[0] ?? initial.ids[0], "the Tab stop is the checked card (or the first)");
+    // Presence: every card made a Tab stop → the same walk counts them all.
+    const saved = await page.evaluate((sel) => [...document.querySelectorAll<HTMLElement>(sel)].map((r) => {
+      const v = r.getAttribute("tabindex");
+      r.setAttribute("tabindex", "0");
+      return v;
+    }), RADIOS);
+    const plantedStops = await radioTabStops(page);
+    await page.evaluate(([sel, vals]) => [...document.querySelectorAll<HTMLElement>(sel)].forEach((r, i) => (vals[i] === null ? r.removeAttribute("tabindex") : r.setAttribute("tabindex", vals[i]!))), [RADIOS, saved] as const);
+    assert.ok(plantedStops.length > 1, `presence: tabindex=0 planted on every card → more than one stop (got ${plantedStops.length})`);
+    // Back on the one stop, then the arrows.
+    await page.locator(`${RADIOS}[tabindex="0"]`).focus();
+    const right = await arrowStep(page, "ArrowRight");
+    const down = await arrowStep(page, "ArrowDown");
+    const now = await radios(page);
+    const spaceTarget = now.ids.find((id) => id !== down && id !== initial.checked[0]);
+    assert.ok(spaceTarget, "a third card to select with Space");
+    await page.locator(`${RADIOS}[data-voice-id="${spaceTarget}"]`).focus();
+    await page.keyboard.press("Space");
+    await waitUntil(`Space: « ${spaceTarget} » checked`, async () => {
+      const n = await radios(page);
+      return n.checked.length === 1 && n.checked[0] === spaceTarget;
+    });
+    ok(`radiogroup: 1 Tab stop (« ${stops[0]} »; presence: tabindex planted → ${plantedStops.length} stops → RED); ArrowRight → « ${right} », ArrowDown → « ${down} », Space → « ${spaceTarget} », aria-checked following (exactly one)`);
+    timing("2. radiogroup", t);
+
+    // ── 3(a) presence: the voice edited → the voice PATCH carries ONLY voiceId ──
+    t = Date.now();
+    await waitUntil(`the voice edit → « ${C.save} » enabled and « ${C.unsaved} » shown`, async () => (await save.isEnabled()) && (await unsaved.count()) === 1);
+    const agentPatches = sent.filter((s) => s.method === "PATCH" && s.path === AGENT_PATH).length;
+    const voiceSave = page.waitForResponse((r) => r.request().method() === "PATCH" && new URL(r.url()).pathname === VOICE_PATH);
+    await save.click();
+    const voiceRes = await until("the voice PATCH's answer", voiceSave);
+    const voiceReqs = sent.filter((s) => s.path === VOICE_PATH);
+    assert.equal(voiceReqs.length, 1, `ONE request to ${VOICE_PATH} (got ${voiceReqs.length})`);
+    const body = voiceReqs[0].body as { profile?: Record<string, unknown> } | null;
+    assert.deepEqual(Object.keys(body?.profile ?? {}), ["voiceId"], `the voice PATCH's profile holds ONLY voiceId (got ${JSON.stringify(body)})`);
+    assert.equal(voiceRes.status(), 200, `the voice PATCH answered ${voiceRes.status()}`);
+    await until("the voice saved", page.locator('[data-voice-site="vox"] [data-voice-status="saved"]').waitFor());
+    await networkQuiet(page, "after the voice save", 300);
+    assert.equal(sent.filter((s) => s.method === "PATCH" && s.path === AGENT_PATH).length, agentPatches, "the voice-only save sends no agent PATCH");
+    ok(`presence of (a): the voice edited → save → PATCH ${VOICE_PATH} → ${voiceRes.status()}, profile ${JSON.stringify(body?.profile)} (only voiceId), no agent PATCH`);
+    timing("3. save bar presence (voice)", t);
+
+    // The 1280 layout: the test card BESIDE the panel (the presence of the 390 y-order sensor).
+    const wide = await testPlace(page);
+    assert.ok(wide, "1280: the panel and the test column are on the page");
+    assert.ok(!under(wide) && wide.test.left >= wide.panel.right - 0.5, `presence: at 1280 the test card sits beside the panel (test top ${wide.test.top.toFixed(0)}, left ${wide.test.left.toFixed(0)}; panel bottom ${wide.panel.bottom.toFixed(0)}, right ${wide.panel.right.toFixed(0)})`);
+    ok(`1280: the test card beside the panel (left ${wide.test.left.toFixed(0)} >= panel right ${wide.panel.right.toFixed(0)}): the y-order sensor reads « not under »`);
+    if (process.env.BROWSER_CAPTURES_DIR) {
+      await page.locator(MODULE).scrollIntoViewIfNeeded();
+      await captureForReview(page, "1280-fr");
+    }
+
+    // ── 5. 390: the same page, resized and reloaded ─────────────────────
+    t = Date.now();
+    await setViewport(page, 390);
+    await until("the agent page at 390", page.reload({ waitUntil: "load" }));
+    await until("the vox voice module at 390", page.locator(MODULE).waitFor());
+    await networkQuiet(page, "the agent page 390", 300, 20_000);
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert.ok(over <= 0, `390: the page scrolls horizontally by ${over} px`);
+    const fit = await fitCheck(page, MODULE, FIT_HEADROOM);
+    const tight = fit.rows.filter((r) => !r.ok).map((r) => fitLine("390 vox voice module", r));
+    assert.deepEqual(tight, [], `390: module controls without ${FIT_HEADROOM} px to spare (Linux fonts render wider):\n${tight.join("\n")}`);
+    const narrow = await testPlace(page);
+    assert.ok(narrow, "390: the panel and the test column are on the page");
+    assert.ok(under(narrow), `390: the test card sits UNDER the panel (test top ${narrow.test.top.toFixed(0)} < panel bottom ${narrow.panel.bottom.toFixed(0)})`);
+    ok(`390: no horizontal scroll; ${fit.rows.length} module control(s) keep ${FIT_HEADROOM} px to spare (${fit.iconOnly} icon-only); the test card under the panel (top ${narrow.test.top.toFixed(0)} >= ${narrow.panel.bottom.toFixed(0)})`);
+    if (process.env.BROWSER_CAPTURES_DIR) await captureForReview(page, "390-fr", { fullPage: true });
+    timing("5. 390", t);
+
+    // ── 7. « Tamara prête sa voix » (#794, VP 16/12): the role select hides what changes nothing audible ──
+    // Live in the editor (no save): role « voice » → no engine row, no voice cards / « Écouter », no pace, no
+    // « Plus de réglages »; the honest line in place of the cards; the call-language row and the mic test kept.
+    // Back to « lead » → the controls return with the STORED voice. --captures: viewport shots per role.
+    t = Date.now();
+    const role = page.locator('select[id$="-mode"]');
+    const roleShots = async (tag: string) => {
+      if (!process.env.BROWSER_CAPTURES_DIR) return;
+      await page.locator(MODULE).scrollIntoViewIfNeeded();
+      await captureForReview(page, tag);
+    };
+    const lendState = async () =>
+      page.evaluate((m) => {
+        const root = document.querySelector(m);
+        return {
+          cards: !!root?.querySelector("[data-voice-cards]"),
+          listen: !!root?.querySelector("[data-voice-listen]"),
+          engine: !!root?.querySelector('[data-voice-row="engine"]'),
+          pace: !!root?.querySelector("[data-vm-pace]"),
+          more: !!root?.querySelector('[data-vm-disclosure="more"]'),
+          note: root?.querySelector('[data-voice-choice-note="lendVoice"]')?.textContent?.trim() ?? null,
+          language: !!root?.querySelector("[data-voice-language], [data-voice-language-text]"),
+          mic: !!root?.querySelector("[data-vm-test]"),
+        };
+      }, MODULE);
+    for (const [w, l] of [[1280, "fr"], [1280, "en"], [390, "fr"]] as const) {
+      await setViewport(page, w);
+      await until(`#794 ${l} ${w}: the agent page`, page.goto(agentUrl.replace("/fr/", `/${l}/`), { waitUntil: "load" }));
+      await until(`#794 ${l} ${w}: the module`, page.locator(MODULE).waitFor());
+      // Presence first: in « lead » every control is there.
+      const lead = await lendState();
+      assert.ok(lead.cards && lead.pace && lead.mic && lead.note === null, `#794 ${l} ${w}: presence: lead shows the cards, pace and mic, no lend line (${JSON.stringify(lead)})`);
+      await role.selectOption("voice");
+      await until(`#794 ${l} ${w}: the lend line`, page.locator(`${MODULE} [data-voice-choice-note="lendVoice"]`).waitFor());
+      const lend = await lendState();
+      assert.deepEqual(
+        { cards: lend.cards, listen: lend.listen, engine: lend.engine, pace: lend.pace, more: lend.more },
+        { cards: false, listen: false, engine: false, pace: false, more: false },
+        `#794 ${l} ${w}: lend-voice hides the cards, « Écouter », the engine row, pace and « Plus de réglages » (${JSON.stringify(lend)})`,
+      );
+      assert.ok(lend.note && lend.language && lend.mic, `#794 ${l} ${w}: lend-voice keeps the line, the language row and the mic test (${JSON.stringify(lend)})`);
+      ok(`#794 ${l} ${w}: « Tamara prête sa voix » → the voice controls gone, « ${lend.note} », the language row + the mic test kept`);
+      await roleShots(`lend-voice-${w}-${l}`);
+      await role.selectOption("lead");
+      await until(`#794 ${l} ${w}: the cards back`, page.locator(`${MODULE} [data-voice-cards]`).waitFor());
+      assert.equal(await page.locator(`${MODULE} [data-voice-choice-note="lendVoice"]`).count(), 0, `#794 ${l} ${w}: back in lead, no lend line`);
+      if (w === 1280 && l === "fr") await roleShots("lead-back-1280-fr");
+    }
+    timing("7. lend-voice role", t);
+
+    const mic = sent.filter((s) => s.path === MIC_PATH);
+    assert.deepEqual(mic, [], `no mic session was asked (« Tester » never clicked): ${JSON.stringify(mic)}`);
+    ok(`no request to ${MIC_PATH} (the mic card never clicked)`);
+  } finally {
+    await context.close();
+    removeSamples(planted);
+    psql(
+      // nullif, not CASE: Postgres folds `(:'vc')::jsonb` on the literal at plan time, so a CASE still cast the
+      // null marker and failed (« invalid input syntax for type json »).
+      "update connectors set name = :'name', voice_config = nullif(:'vc', :'n')::jsonb where id = :'id';",
+      { id: agentId, name: nameBefore, vc: voiceBefore, n: NULL_MARK },
+    );
+    psql("update connectors set mode = :'m' where id = :'id';", { id: agentId, m: modeBefore });
+    const back = psql("select name || E'\\t' || coalesce(voice_config::text, :'n') from connectors where id = :'id';", { id: agentId, n: NULL_MARK });
+    assert.equal(back, `${nameBefore}\t${voiceBefore}`, "the agent's name and voice_config put back exactly");
+  }
+  timing("flow", tFlow);
+});

@@ -20,7 +20,7 @@ group_suites() {
   case "$1" in
     focus) echo "focus-visible" ;;
     tile) echo "tile-open" ;;
-    switches) echo "switches app-shell" ;;
+    switches) echo "switches app-shell vox-voice" ;;
     landing) echo "public-landing modal-trap" ;;
     flows) echo "no-accidental-save silent-save-block scan-x save-bar-390 glow-controls scan-dialog-a11y url-field-focus session-renewal" ;;
     *) return 1 ;;
@@ -36,6 +36,8 @@ GROUPS_ALL="focus tile switches landing flows"
 # with the shell's code constant ON in the tree (#750) that build IS the
 # shell-ON app (no second build, the 300 s ceiling); while it is off the suite
 # prints « not run » and is green. Its --captures part stays local.
+# vox-voice (suite 96, the vox agent page's voice module + its ONE save bar)
+# runs in the switches group too: a vox page on the job's one build, ~15 s.
 LOCAL_ONLY=""
 
 if [ "${1:-}" = "--check" ]; then
