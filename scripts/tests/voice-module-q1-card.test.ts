@@ -657,7 +657,7 @@ test("« connection lost » names the minutes ONLY on a metered test: data from 
   assert.equal(voiceTestErrorMessage("fr", "connection_lost", null, false), "La connexion s'est interrompue.");
   assert.equal(voiceTestErrorMessage("fr", "connection_lost", null), "La connexion s'est interrompue.", "absent = not metered");
   assert.equal(voiceTestErrorMessage("en", "connection_lost", null, true), "The connection dropped. Only the elapsed time counts toward your minutes.");
-  assert.equal(voiceTestErrorMessage("he", "connection_lost", null, true), "החיבור נקטע. רק הזמן שחלף נספר מהדקות שלכם.");
+  assert.equal(voiceTestErrorMessage("he", "connection_lost", null, true), "החיבור נקטע. רק הזמן שחלף ירד מהדקות שלכם.");
   // metered never leaks into another reason's sentence.
   assert.equal(voiceTestErrorMessage("fr", "failed", null, true), TEST_CARD_MESSAGES.fr.errors.failed);
 });

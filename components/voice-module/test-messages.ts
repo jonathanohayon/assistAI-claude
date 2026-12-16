@@ -250,7 +250,7 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
       no_microphone: "לא נמצא מיקרופון. חברו מיקרופון ונסו שוב.", // NEW
       connector_off: "הסוכן הזה כבוי: הפעילו אותו מחדש בהגדרות שלו כדי לבדוק אותו במיקרופון.", // NEW
       connection_lost: "החיבור נקטע.", // VP 16/12 (see fr)
-      connectionLostMetered: "החיבור נקטע. רק הזמן שחלף נספר מהדקות שלכם.", // NEW he (VP to read)
+      connectionLostMetered: "החיבור נקטע. רק הזמן שחלף ירד מהדקות שלכם.", // NEW he (VP to read)
     },
   },
 };
