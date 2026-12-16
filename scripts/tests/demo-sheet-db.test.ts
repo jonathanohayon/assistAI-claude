@@ -232,13 +232,6 @@ async function main() {
       assert.equal(rest.model, latest, `${key}: no demo account → the latest offered model`);
       rest.model = mainRest.model;
     }
-    // DECLARED edit 2026-12-16 (rule (d), lib/openai-latest-model.ts): the demo account stores the
-    // RETIRING "gpt-realtime", now served as the latest offered model; ONLY `model` moves (exact values).
-    if (key.startsWith("configured")) {
-      assert.equal(mainRest.model, "gpt-realtime", `${key}: main sent the stored retiring id`);
-      assert.equal(rest.model, latest, `${key}: the stored retiring id → the latest offered model`);
-      rest.model = mainRest.model;
-    }
     assert.deepEqual(rest, mainRest, `${key}: model/voice/tools/audio differ from main`);
     // Without a demo account, main's prompt was already all code: the branch's
     // differs only by the persona's TON paragraph and the sheet.
@@ -249,9 +242,9 @@ async function main() {
       assert.equal(instructions, expected, `${key}: instructions differ from main beyond persona + sheet`);
     }
   }
-  // The account's voice and model still apply (the stored retiring model AS SERVED: the latest).
+  // The account's voice and model still apply.
   assert.equal((now["configured:fr"]!.session.audio as { output: { voice: string } }).output.voice, "coral");
-  assert.equal(now["configured:fr"]!.session.model, latest);
+  assert.equal(now["configured:fr"]!.session.model, "gpt-realtime");
 
   // Non-demo path: a tenant with the same stored text still gets its own
   // business and persona (dashboard prompt preview = /api/agent/config builder).

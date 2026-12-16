@@ -9,8 +9,7 @@
 // outgoing client_secrets body. No real provider call.
 //   DEMO_LATEST_PHASE=main    run from the PINNED pre-change tree: records the bodies;
 //   DEMO_LATEST_PHASE=branch  this tree, three passes against main's bodies:
-//     real catalogue  → the default cases (and, since 2026-12-16, a stored RETIRING
-//                       id: rule (d)) differ ONLY in `model` (today's →
+//     real catalogue  → the default cases differ ONLY in `model` (today's →
 //                       offeredModels("openai")[0], read, never typed); every
 //                       other case byte-identical;
 //     mock latest     → the same, with a mock latest (the rule, not a coincidence);
@@ -44,7 +43,7 @@ process.env.DATABASE_URL = url;
 const LANGS = ["fr", "he"] as const;
 // What the demo account stores in agent_configs.model (NOT NULL column).
 // `undefined` = the row is inserted without a model: the column default.
-const STORED: Array<{ key: string; model: string | undefined; isDefault: boolean; retiring?: boolean }> = [
+const STORED: Array<{ key: string; model: string | undefined; isDefault: boolean }> = [
   { key: "column-default", model: undefined, isDefault: true },
   { key: "empty", model: "", isDefault: true },
   { key: "blank", model: "   ", isDefault: true },
@@ -52,9 +51,7 @@ const STORED: Array<{ key: string; model: string | undefined; isDefault: boolean
   { key: "padded-marker", model: " gpt-realtime-2 ", isDefault: false },
   { key: "explicit-2.1", model: "gpt-realtime-2.1", isDefault: false },
   { key: "explicit-mini", model: "gpt-realtime-mini", isDefault: false },
-  // DECLARED edit 2026-12-16 (rule (d)): a stored RETIRING id is served as the latest, like the
-  // default (ONLY `model` + the SDP model move; resolver throw → today's value, byte-identical).
-  { key: "explicit-gpt-realtime", model: "gpt-realtime", isDefault: false, retiring: true },
+  { key: "explicit-gpt-realtime", model: "gpt-realtime", isDefault: false },
   { key: "explicit-unknown", model: "gpt-mock-unknown-id", isDefault: false },
   { key: "explicit-grok", model: "grok-voice-think-fast-1.0", isDefault: false },
 ];
@@ -168,8 +165,6 @@ async function main() {
     return STORED.find((s) => s.key === c)?.isDefault ?? false;
   };
   const isDemoKey = (key: string) => !key.startsWith("dashboard:");
-  // A demo account stored on a retiring realtime id (rule (d)): served as the latest.
-  const isRetiringKey = (key: string): boolean => STORED.find((s) => s.key === key.split(":")[0])?.retiring === true;
   // E0 (no retired model as a default): the sessions where NOTHING names a
   // model (an empty / blank demo model, no demo account, the dashboard with no
   // body model) used main's env default, the literal "gpt-realtime"; they now
@@ -222,10 +217,8 @@ async function main() {
 
   // The real / mock passes: every default demo case and the dashboard with no model → the latest.
   const toLatest = (latest: string) => (key: string) =>
-    (isDemoKey(key) && (isDefaultKey(key) || isRetiringKey(key))) || isEnvDefaultKey(key) ? latest : null;
-  const defaultKeys = Object.keys(base).filter((k) => (isDemoKey(k) && (isDefaultKey(k) || isRetiringKey(k))) || isEnvDefaultKey(k)).length;
-  // Presence: the retiring cases are really in the moved set (fr + he).
-  assert.equal(Object.keys(base).filter((k) => isDemoKey(k) && isRetiringKey(k)).length, 2, "the retiring demo cases are compared as moved");
+    (isDemoKey(key) && isDefaultKey(key)) || isEnvDefaultKey(key) ? latest : null;
+  const defaultKeys = Object.keys(base).filter((k) => (isDemoKey(k) && isDefaultKey(k)) || isEnvDefaultKey(k)).length;
   // Sanity: main's demo ran the legacy column default / the env default on these.
   assert.equal((base["column-default:fr"]!.sent as { session: { model: string } }).session.model, "gpt-realtime-2");
 
