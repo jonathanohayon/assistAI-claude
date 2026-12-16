@@ -81,6 +81,19 @@
 //                      EVERY standalone run scans its own build: no trace of the fake
 //                      (scripts/check-voice-fake-absent.mjs, canary first); a hit fails the run.
 //   --only <name>      one flow suite (the presence controls always run first)
+//   --group <name>     THE LOCAL WAY TO RUN THE BROWSER SUITES (VP 17/12): only
+//                      the suites of these CI groups (repeatable or a comma list:
+//                      focus, tile, switches, landing, flows), the SAME map as
+//                      CI's jobs (scripts/lib/browser-groups.mjs, read by
+//                      scripts/ci/browser-group.sh too). Prints each group's
+//                      « flows » time and FAILS a group over 120 s. Not with
+//                      --only (a group is several suites) nor the fake-transport
+//                      pass. Without --group (the full run, mainly for
+//                      --captures): no summed ceiling; each group's time and the
+//                      rule are printed, and a WARNING when the 1-min load is high
+//                      at the start (the full run must not run beside other
+//                      heavy jobs). The proof is CI's per-group jobs (each 300 s,
+//                      an ALERT line over 150 s).
 //   --pass <list>      the NAMED PASSES (scripts/lib/browser-passes.mjs): a
 //                      comma list of `default`, `save-dock`, `rtl-desktop`, or
 //                      `all` (every named pass). Without it: the default run
@@ -101,7 +114,7 @@
 //                      internal loopback port (scripts/lib/browser-tls.mjs).
 //   --captures <dir>   save captures there (outside the repo, or git-ignored);
 //                      never committed. Default: no captures.
-//   --numbers-dry      OPT-IN, standalone only, outside the ceiling (like
+//   --numbers-dry      OPT-IN, standalone only, outside the flows' time (like
 //                      --captures): after the run, ONE more server start with
 //                      CONNECTOR_NUMBERS=dry (not prod's value) runs suite 93's
 //                      number-list section alone, as a customer
@@ -132,6 +145,7 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statfsSync, writeFileSync, openSync } from "node:fs";
 import { createRequire } from "node:module";
 import net from "node:net";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -143,6 +157,7 @@ import { headlessShellStatus, missingBrowserSentence, webkitStatus } from "./lib
 import { secretLeaks } from "./lib/browser-secret-scan.mjs";
 import { FLOWS, flowListProblems, suiteVerdict } from "./lib/browser-verdict.mjs";
 import { discoverBrowserSuites } from "./lib/test-discovery.mjs";
+import { GROUP_FLAG, LOCAL_RULE_LINE, groupNames, groupOf, groupSuites, groupTimeLine, highLoadWarning, localGroupFailure, parseGroupList, BROWSER_GROUPS } from "./lib/browser-groups.mjs";
 import { DEFAULT_PASS, PASS_FLAG, PASSES, parsePassList, passFlowSuites, passSuiteEnv } from "./lib/browser-passes.mjs";
 import { NUMBERS_DRY_BANNER, NUMBERS_DRY_FLAG, numbersDrySuiteEnv, numbersDrySuites, withNumbersDry } from "./lib/numbers-dry.mjs";
 import { withProdSwitches } from "./lib/prod-switches.mjs";
@@ -175,12 +190,12 @@ const secs = (ms) => `${(ms / 1000).toFixed(1)}s`;
 function usage(msg) {
   if (msg) console.error(msg);
   console.error(
-    "usage: run-browser-suites.mjs [--list] [--only <name>] [--pass default|save-dock|rtl-desktop|all[,…]] [--captures <dir>] [--numbers-dry]\n" +
+    "usage: run-browser-suites.mjs [--list] [--group <name>[,…] | --only <name>] [--pass default|save-dock|rtl-desktop|all[,…]] [--captures <dir>] [--numbers-dry]\n" +
       "         (--base-url <url> --database-url <url> [--auth-secret-file <path>] [--main-base-url <url>] [--mic-off-base-url <url>] [--voice-try-base-url <url>] [--plan-checkout-base-url <url>] [--app-shell-base-url <url>] [--voice-fake-base-url <url>]) | (--port <web> --pg-port <pg> [--skip-build] [--app-shell --app-shell-port <port>] [--voice-fake --voice-fake-port <port>])",
   );
   process.exit(1);
 }
-const opts = { list: false, only: "", baseUrl: "", mainBaseUrl: "", micOffBaseUrl: "", voiceTryBaseUrl: "", planCheckoutBaseUrl: "", appShellBaseUrl: "", appShell: false, appShellPort: 0, voiceFake: false, voiceFakePort: 0, voiceFakeBaseUrl: "", databaseUrl: "", authSecretFile: "", port: 0, pgPort: 0, skipBuild: false, captures: "", engine: "chromium", passes: [DEFAULT_PASS], numbersDry: false };
+const opts = { list: false, only: "", groupArgs: [], groups: [], baseUrl: "", mainBaseUrl: "", micOffBaseUrl: "", voiceTryBaseUrl: "", planCheckoutBaseUrl: "", appShellBaseUrl: "", appShell: false, appShellPort: 0, voiceFake: false, voiceFakePort: 0, voiceFakeBaseUrl: "", databaseUrl: "", authSecretFile: "", port: 0, pgPort: 0, skipBuild: false, captures: "", engine: "chromium", passes: [DEFAULT_PASS], numbersDry: false };
 {
   const a = process.argv.slice(2);
   for (let i = 0; i < a.length; i++) {
@@ -188,6 +203,7 @@ const opts = { list: false, only: "", baseUrl: "", mainBaseUrl: "", micOffBaseUr
     switch (a[i]) {
       case "--list": opts.list = true; break;
       case "--only": opts.only = v(); break;
+      case GROUP_FLAG: opts.groupArgs.push(v()); break;
       case PASS_FLAG:
         try {
           opts.passes = parsePassList(v());
@@ -219,9 +235,19 @@ const opts = { list: false, only: "", baseUrl: "", mainBaseUrl: "", micOffBaseUr
   }
 }
 
+// --group: the CI groups' suites (scripts/lib/browser-groups.mjs, the one map); not with --only.
+if (opts.groupArgs.length) {
+  try {
+    opts.groups = parseGroupList(opts.groupArgs);
+  } catch (e) {
+    usage(e.message);
+  }
+  if (opts.only) usage(`${GROUP_FLAG} and --only are exclusive: ${GROUP_FLAG} runs whole CI groups (groups: ${groupNames().join(", ")}), --only one suite`);
+}
+const inGroups = opts.groups.length ? groupSuites(opts.groups) : null;
 const suites = discoverBrowserSuites(ROOT);
 if (opts.list) {
-  for (const s of suites) console.log(`${s.name}${s.control ? " (presence control, always run)" : ""}`);
+  for (const s of suites) if (s.control || !inGroups || inGroups.has(s.name)) console.log(`${s.name}${s.control ? " (presence control, always run)" : ""}`);
   process.exit(0);
 }
 const flows = suites.filter((s) => !s.control);
@@ -245,7 +271,15 @@ for (const [n, p] of Object.entries(PASSES)) {
 const passOnly = !opts.passes.includes(DEFAULT_PASS);
 // The fake-transport pass: only the suites holding a live-states section (each runs only that section).
 const fakePass = opts.voiceFake || !!opts.voiceFakeBaseUrl;
-const passFlows = fakePass ? flows.filter((s) => VOICE_FAKE_SUITES.includes(s.name)) : passFlowSuites(flows, opts.passes);
+if (fakePass && opts.groups.length) usage(`${GROUP_FLAG} is not for the fake-transport pass (it starts suites ${VOICE_FAKE_SUITES.join(", ")} only)`);
+const passFlows = (fakePass ? flows.filter((s) => VOICE_FAKE_SUITES.includes(s.name)) : passFlowSuites(flows, opts.passes)).filter((s) => !inGroups || inGroups.has(s.name));
+if (inGroups) {
+  if (!passFlows.length) {
+    console.error(`${GROUP_FLAG} ${opts.groups.join(",")}: no suite of that group holds the passes ${opts.passes.join(", ")}`);
+    process.exit(1);
+  }
+  for (const g of opts.groups) console.log(`group ${g}: suites ${BROWSER_GROUPS[g].join(", ")} (scripts/lib/browser-groups.mjs, the same map as CI's job)`);
+}
 if (fakePass) console.log(`fake-transport pass: suites ${VOICE_FAKE_SUITES.join(", ")}, their live-states section only (NOT the default run)`);
 if (passOnly) {
   for (const n of opts.passes) console.log(`pass ${n}: suites ${PASSES[n].suites.join(", ")}, their moved sections only (${PASSES[n].sections.join("; ")}; measured ${PASSES[n].measured})`);
@@ -663,10 +697,22 @@ let voiceFakeOrigin = "";
 const blockedByHost = new Map();
 let flowsMs = 0;
 let numbersDryMs = 0;
+/** Each flow suite's time (ms), for the per-group lines. */
+const suiteMs = new Map();
+/** The full run: no --group, no --only (mainly for --captures). */
+const fullRun = !opts.groups.length && !opts.only;
 
 try {
   // ── 2. The lock: one browser run per machine ───────────────────────────
   state.lock = await acquireBrowserLock({ worktree: ROOT });
+  // The machine's load at the start (the full run must not run beside other heavy jobs).
+  {
+    const load1 = os.loadavg()[0];
+    const cores = os.availableParallelism();
+    console.log(`load: 1-min ${load1.toFixed(2)} on ${cores} cores`);
+    const w = fullRun ? highLoadWarning(load1, cores) : "";
+    if (w) console.log(w);
+  }
   mkdirSync(RUN_DIR, { recursive: true });
   chmodSync(RUN_DIR, 0o700);
 
@@ -798,7 +844,10 @@ try {
         },
       });
       const ms = Date.now() - ts;
-      if (!s.control && !dryPass) flowsMs += ms;
+      if (!s.control && !dryPass) {
+        flowsMs += ms;
+        suiteMs.set(s.name, ms);
+      }
       if (dryPass) numbersDryMs += ms;
       let rep = null;
       try {
@@ -893,9 +942,36 @@ for (const v of verdicts) console.log(`  ${v}`);
 for (const f of FLOWS.filter((x) => x.deferred)) console.log(`  DEFERRED ${f.name}: ${f.deferred}`);
 if (fakePass) console.log(`  (fake-transport pass: suites ${VOICE_FAKE_SUITES.join(", ")}, their live-states section only, NOT the default run)`);
 if (opts.only) console.log(`  (--only ${opts.only}: the other flows were not selected; this is not a full browser run)`);
-if (passOnly) console.log(`  (${PASS_FLAG} ${opts.passes.join(",")}: the named pass(es) only, NOT the default run; the 300 s ceiling is the default run's « flows » line)`);
-else if (opts.passes.length > 1) console.log(`  (${PASS_FLAG} ${opts.passes.join(",")}: the default run PLUS named pass(es): this « flows » line is not the default run's, the 300 s ceiling is measured without ${PASS_FLAG})`);
+if (passOnly) console.log(`  (${PASS_FLAG} ${opts.passes.join(",")}: the named pass(es) only, NOT the default run; a group's 120 s local limit is measured without ${PASS_FLAG})`);
+else if (opts.passes.length > 1) console.log(`  (${PASS_FLAG} ${opts.passes.join(",")}: the default run PLUS named pass(es): these times are not the default run's, a group's 120 s local limit is measured without ${PASS_FLAG})`);
 if (opts.numbersDry) console.log(`  (${NUMBERS_DRY_FLAG}: suite 93's number list ran on a second server, ${NUMBERS_DRY_BANNER}, ${secs(numbersDryMs)}, NOT in the flows' time)`);
+// Each group's « flows » time (VP 17/12): every group whose suites all ran in
+// this run's default pass. Under --group, a group over 120 s FAILS the run.
+{
+  const timed = !passOnly && opts.passes.length === 1 && !fakePass;
+  const lines = [];
+  for (const g of groupNames()) {
+    const ran = BROWSER_GROUPS[g].filter((n) => suiteMs.has(n));
+    if (!ran.length) continue;
+    const sec = ran.reduce((t, n) => t + suiteMs.get(n), 0) / 1000;
+    const whole = ran.length === BROWSER_GROUPS[g].length;
+    lines.push(`  ${groupTimeLine(g, sec)}${whole ? "" : ` (${ran.length} of its ${BROWSER_GROUPS[g].length} suites)`}${timed ? "" : " (not the default run)"}`);
+    if (opts.groups.includes(g) && timed && whole) {
+      const f = localGroupFailure(g, sec);
+      if (f) {
+        lines.push(`  ${f}`);
+        failed++;
+      }
+    }
+  }
+  const unGrouped = [...suiteMs.keys()].filter((n) => !groupOf(n));
+  if (unGrouped.length) lines.push(`  (not in a CI group: ${unGrouped.join(", ")})`);
+  if (lines.length) {
+    console.log("Browser groups (scripts/lib/browser-groups.mjs):");
+    for (const l of lines) console.log(l);
+    console.log(`  ${LOCAL_RULE_LINE}${opts.groups.length ? "; a group's flows over 120 s fail the local run" : fullRun ? "; this full run enforces no summed ceiling" : ""}`);
+  }
+}
 const hosts = [...blockedByHost.entries()].sort((a, b) => b[1] - a[1]);
 console.log(
   `Blocked requests to non-local hosts: ${hosts.reduce((n, [, c]) => n + c, 0)}` +

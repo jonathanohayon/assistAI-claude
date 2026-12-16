@@ -86,7 +86,7 @@ contexts set `ignoreHTTPSErrors`. Chromium runs are unchanged, on http),
 `--only <name>` (one flow; the presence controls always run
 first), `--captures <dir>` (screenshots, outside the repo or git-ignored;
 never committed; default: none), `--numbers-dry` (OPT-IN, standalone
-only, outside the ceiling: after the run, ONE more server start with
+only, outside the flows' time: after the run, ONE more server start with
 `CONNECTOR_NUMBERS=dry`, NOT prod's value, runs suite 93's number list alone
 as a customer; banner « numbers: dry (not prod's value) »; the create,
 propose and claim stay routed in-page; with `--captures` too, the list
@@ -95,10 +95,38 @@ already runs suite 93's routed number list (fr, 1280) as a customer; the dry
 pass keeps the empty / error / refused states and the captures), `--list`.
 
 The run prints each suite's verdict and time, the **blocked requests by
-host**, and the flows' duration (target ≤ 3 min). Suites 90 and 91 also
-print `timing: <section> <s>` lines, one per section.
+host**, the flows' duration and **each CI group's « flows » time**. Suites
+90 and 91 also print `timing: <section> <s>` lines, one per section.
 
-**RTL subset (10/12, the 5-min ceiling: the « flows » line <= 300 s).**
+**THE TIMING RULE (VP 17/12; it replaces the old « default local flows
+≤ 270 s / ≤ 300 s summed » rule).**
+1. **CI's five browser group jobs are the pre-merge proof**
+   (`.github/workflows/ci.yml` matrix `focus, tile, switches, landing,
+   flows`; `scripts/ci/browser-group.sh`). Each keeps its 300 s hard limit.
+   A group whose flows pass 150 s (half) prints an ALERT line, not a
+   failure: `ALERT browser group <g>: flows <n> s > 150 s (half of 300)`.
+2. **Locally, run only the group(s) you changed:**
+   `npm run test:browser -- --port <web> --pg-port <pg> --group <name>`
+   (repeatable or a comma list). It runs only those groups' suites (plus the
+   presence controls) and prints `group <g>: flows <n> s` for each; a group
+   whose flows take **more than 120 s FAILS the local run** with a sentence
+   naming the group, its time and the 120 s rule. `--group` and `--only` are
+   exclusive (an error says so); `--group` is not for the fake-transport
+   pass; with `--pass <name>` it runs the pass's suites inside the group
+   (those times are not the default run's: the 120 s rule is not applied).
+3. **The full run (no `--group`)** stays available, mainly for `--captures`.
+   It enforces NO summed ceiling: it prints each group's time and the rule
+   « the proof is CI's per-group jobs; locally run only the group(s) you
+   changed (--group) », and a WARNING (not a failure) when the machine's
+   1-min load is high at its start (≥ 0.75 × the cores): the full run must
+   not run beside other heavy jobs.
+4. The group → suites map is defined ONCE, in `scripts/lib/browser-groups.mjs`:
+   the CI script reads it through that module's CLI, the runner imports it;
+   `bash scripts/ci/browser-group.sh --check` (CI) fails when a flow is in 0
+   or 2 groups. No suite moves out of the default CI groups.
+
+**RTL subset (10/12, then under the old 5-min summed ceiling, since replaced
+by the per-group rule of 17/12 above).**
 Suite 90 walks its focus signs in FULL in fr; in he an RTL subset. Kept in
 he because they FAILED in he, each by the suite that found it:
 - the persona radio under the save dock at he 390: suite 90's 390 save-dock
@@ -108,14 +136,15 @@ he because they FAILED in he, each by the suite that found it:
 - the centre drawer's Saturday switch under its footer: `92-switches`' he
   passes (the business tile's centre drawer).
 
-**Named passes (VP 15/12: the default « flows » line ≤ 270 s, the ceiling
-stays 300 s).** Checks moved OUT of the default run into a named pass;
+**Named passes (VP 15/12; timing now by the per-group rule of VP 17/12
+above: CI's group jobs are the proof, a group's flows stay ≤ 120 s locally,
+CI's per-group ceiling stays 300 s).** Checks moved OUT of the default run into a named pass;
 nothing is deleted. The default run SKIPS each moved section with ONE line
 `skipped: <section>: moved to the pass « <name> » …`, never silently.
 `--pass <name>` runs the suites holding that pass and, in them, ONLY its
 sections (plus the presence controls they need); `--pass all` = every named
 pass; `--pass default,save-dock` = the default run plus a pass (that « flows »
-line is not the ceiling's). Definitions: `scripts/lib/browser-passes.mjs`.
+line is not the default run's). Definitions: `scripts/lib/browser-passes.mjs`.
 
 | pass | moved from the default run | measured (15/12 default run) |
 | --- | --- | --- |
@@ -152,8 +181,8 @@ plus every `/api/` route those files can request (the list in the module);
 after `/login`), so they share ONE area (`rtl-desktop` adds the routes of
 suite 92's `/settings` and `/clients`), and it covers most FE code
 (`components/**`, `lib/**`, the dashboard, the routes it calls): most FE PRs
-run BOTH passes before merge. The default run gains headroom under its 300 s
-ceiling; the total browser time of such a PR does not shrink.
+run BOTH passes before merge. The default run's groups gain headroom; the
+total browser time of such a PR does not shrink.
 
 **Repeats are kept where a result can vary, trimmed where it is
 deterministic** (10/12): suite 91 opens each tile 2× and cold-loads it 2×

@@ -1,6 +1,7 @@
 // The browser run's NAMED PASSES (VP 15/12): checks moved OUT of the default
-// run (`npm run test:browser`, whose « flows » line must stay <= 300 s) into a
-// named pass (`npm run test:browser -- --pass <name>`). Nothing is deleted: a
+// run (`npm run test:browser`; its timing: the per-group rule of VP 17/12 in
+// scripts/lib/browser-groups.mjs) into a named pass
+// (`npm run test:browser -- --pass <name>`). Nothing is deleted: a
 // moved section is SKIPPED in the default run with ONE log line naming its
 // pass, and runs under `--pass <name>` (or `--pass all`).
 //
