@@ -1453,6 +1453,20 @@
         "retry": "Try again",
         "home": "Back to the home page",
         "help": "Read the help"
+      },
+      "account": {
+        "notFound": {
+          "title": "Not found · Vox Tamara",
+          "h1": "This page does not exist",
+          "lede": "What you are looking for does not exist, or is not in your account."
+        },
+        "error": {
+          "title": "Error · Vox Tamara",
+          "h1": "This page could not be shown",
+          "lede": "Something went wrong on our side. Try again in a moment.",
+          "retry": "Try again"
+        },
+        "agents": "Back to My agents"
       }
     },
     "start": {
