@@ -31,11 +31,18 @@
 }
 
 /* The focus-ring inputs globals.css sets on :root for today's site, scoped to vox's module (data-voice-site, set
- * by VoxVoiceSection; the colour is --vm-ring, wired by components/voice-module/voice-module.css). */
+ * by VoxVoiceSection). They reproduce VOX'S OWN focus sign (vox.css « Focus (sheet 1.5) », :focus-visible): a
+ * --vx-focus-ring ring TOUCHING the element (the utility's band: a box-shadow of --focus-band-width), then a
+ * --vx-focus-outline outline just outside it (the utility's outline, offset = the band's width). The outline is
+ * the sign that reads >= 3:1 on vox's surfaces (ink on white / paper; light ink on the dark proof); the yellow
+ * alone on white was ~1.4:1 (scripts/tests/voice-module-vox-focus.test.ts). This overrides the module's default
+ * --focus-ring-color (var(--vm-ring), set at zero specificity in voice-module.css); --vm-ring itself (the mic's
+ * halo, the status dot) is unchanged. */
 [data-voice-site="vox"] [data-voice-module] {
+  --focus-ring-color: var(--vx-focus-outline);
   --focus-ring-width: var(--vx-focus-w);
   --focus-band-width: var(--vx-focus-offset);
-  --focus-band-color: var(--vx-surface);
+  --focus-band-color: var(--vx-focus-ring);
   /* Tailwind v4's default `transition` list minus box-shadow (globals.css): the band never fades in. */
   --focus-transition-property:
     color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from,
