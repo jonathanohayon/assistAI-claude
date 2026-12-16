@@ -35,7 +35,9 @@ function logVoiceTryEvent(e: VoiceTryEvent): Promise<void> {
         source: "web",
         level: "error",
         event: "voice_try_account_drift",
-        message: "Voice try: the try account differs from what the code expects; tries refused until fixed",
+        message: e.metadata.tables.includes("try_rows_old_mode")
+          ? "Voice try: the try account's rows are in the OLD shape (connector in voice mode); tries refused until a human updates or deletes them"
+          : "Voice try: the try account differs from what the code expects; tries refused until fixed",
         metadata,
       });
   }

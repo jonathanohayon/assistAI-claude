@@ -53,6 +53,7 @@ import {
   VOICE_TRY_VISITOR_WINDOW_HOURS,
 } from "../../lib/voice-try/policy";
 import { notTryAccount } from "../../lib/voice-try/predicate";
+import { voiceTryConnectorVoice } from "../../lib/voice-try/seed";
 import { pruneLedger, runVoiceTryCleanup, VOICE_TRY_HISTORY_HOUR_UTC, VOICE_TRY_PURGE_BATCH } from "../../lib/voice-try/purge";
 
 for (const k of Object.keys(process.env)) assert.ok(!k.startsWith("LIVEKIT"), "run without any signer env");
@@ -644,9 +645,10 @@ async function main() {
     ];
     for (const e of edits) assert.equal(tryUserMatches({ ...user, ...e } as never), false, JSON.stringify(e));
     assert.equal(tryUserMatches(undefined), false);
-    const conn = { userId: TRY_ACCOUNT_ID, url: SAMPLE_AGENT_URL, mode: "voice", enabled: true, deletedAt: null, phoneNumberId: null, secret: "sealed", voiceConfig: null };
+    // The try moved to the Realtime engine (lib/voice-try/seed.ts): the connector is in LEAD mode with the try's voice.
+    const conn = { userId: TRY_ACCOUNT_ID, url: SAMPLE_AGENT_URL, mode: "lead", enabled: true, deletedAt: null, phoneNumberId: null, secret: "sealed", voiceConfig: voiceTryConnectorVoice() };
     assert.equal(tryConnectorMatches(conn), true);
-    for (const e of [{ url: "https://agent.example.com/ask" }, { mode: "lead" }, { enabled: false }, { deletedAt: new Date(0) }, { phoneNumberId: "00000000-0000-4000-8000-000000000009" }, { secret: null }, { secret: "" }, { voiceConfig: {} }, { userId: "00000000-0000-4000-8000-000000000001" }]) {
+    for (const e of [{ url: "https://agent.example.com/ask" }, { mode: "voice" }, { enabled: false }, { deletedAt: new Date(0) }, { phoneNumberId: "00000000-0000-4000-8000-000000000009" }, { secret: null }, { secret: "" }, { voiceConfig: {} }, { voiceConfig: null }, { userId: "00000000-0000-4000-8000-000000000001" }]) {
       assert.equal(tryConnectorMatches({ ...conn, ...e } as never), false, JSON.stringify(e));
     }
   });
