@@ -5,12 +5,16 @@
 // fields that name no supplier): the « Profil vocal » title + the admin badge, then « Indice de langue » and
 // « Mots de remplissage » side by side from sm, then « Style de parole » (free text, 300 characters).
 // Same behaviour: each select change and each keystroke is one edit (VoiceAdminFields onPatch).
-import { useId } from "react";
+// Before them, the DESCRIBED admin fields (capabilities.adminEngine): the site's loader runs ONCE on mount (the
+// module keeps the developer panel mounted while closed, as VoiceBrick's level 3 mounted VoiceAdminFields: the
+// closest to today's timing), its result shows until the site passes its current `adminFields`.
+import { useEffect, useId, useRef, useState } from "react";
 
 import { STYLE_MESSAGES } from "../style-messages";
 import { AdminBadge } from "../StyleSection";
-import { LANGUAGE_HINT_IDS, type LanguageHintId, type VoiceModuleDraft, type VoiceModuleEdit, type VoiceModuleLocale } from "../types";
+import { LANGUAGE_HINT_IDS, type AdminFieldSet, type LanguageHintId, type VoiceModuleDraft, type VoiceModuleEdit, type VoiceModuleLocale } from "../types";
 import { ADMIN_MESSAGES } from "./admin-messages";
+import { DescribedFields } from "./DescribedFields";
 import { editFillers, editLanguageHint, editSpeakingStyle } from "./dev-edits";
 import { FIELD_INPUT, FIELD_LABEL } from "./fields";
 
@@ -21,10 +25,50 @@ export interface AdminFieldsProps {
   value: VoiceModuleDraft;
   onChange(next: VoiceModuleDraft, edit: VoiceModuleEdit): void;
   disabled?: boolean;
+  /** capabilities.adminEngine: the described admin fields (types.ts AdminField). */
+  described?: boolean;
+  /** The site's loader (called once, on mount, only when `described`). */
+  load?: () => Promise<AdminFieldSet>;
+  /** The site's current descriptors: they win over the loader's result. */
+  fields?: AdminFieldSet;
 }
 
-export function AdminFields({ locale, shown, value, onChange, disabled }: AdminFieldsProps) {
+export type AdminLoadState = { status: "idle" } | { status: "loading" } | { status: "error" } | { status: "loaded"; set: AdminFieldSet };
+
+/**
+ * The ONE place the site's loader is called: only when the described fields are on, a loader exists and it was
+ * not called yet (`called`, one call per mount). Reports loading, then the result or the error.
+ * Returns whether it called the loader.
+ */
+export function startAdminLoad(opts: {
+  described: boolean;
+  load: (() => Promise<AdminFieldSet>) | undefined;
+  called: { current: boolean };
+  report: (s: AdminLoadState) => void;
+}): boolean {
+  if (!opts.described || !opts.load || opts.called.current) return false;
+  opts.called.current = true;
+  opts.report({ status: "loading" });
+  opts.load().then(
+    (set) => opts.report({ status: "loaded", set }),
+    () => opts.report({ status: "error" }),
+  );
+  return true;
+}
+
+export function AdminFields({ locale, shown, value, onChange, disabled, described = false, load, fields }: AdminFieldsProps) {
   const m = ADMIN_MESSAGES[locale];
+  const [loadState, setLoadState] = useState<AdminLoadState>({ status: "idle" });
+  const called = useRef(false);
+  const live = useRef(true);
+  useEffect(() => {
+    live.current = true;
+    startAdminLoad({ described, load, called, report: (st) => live.current && setLoadState(st) });
+    return () => {
+      live.current = false;
+    };
+  }, [described, load]);
+  const set = described ? (fields ?? (loadState.status === "loaded" ? loadState.set : null)) : null;
   const s = STYLE_MESSAGES[locale];
   const dev = value.dev ?? {};
   const emit = ([next, edit]: readonly [VoiceModuleDraft, VoiceModuleEdit]) => onChange(next, edit);
@@ -34,6 +78,17 @@ export function AdminFields({ locale, shown, value, onChange, disabled }: AdminF
         <h4 className="m-0 text-sm font-semibold text-[var(--vm-text)]">{m.title}</h4>
         <AdminBadge label={s.admin} title={s.adminTitle} />
       </div>
+      {described && set && <DescribedFields set={set} value={value} onChange={onChange} disabled={disabled} />}
+      {described && !set && loadState.status === "loading" && (
+        <p data-vm-admin-loading role="status" className="m-0 text-xs text-[var(--vm-muted)]">
+          {m.loading}
+        </p>
+      )}
+      {described && !set && loadState.status === "error" && (
+        <p data-vm-admin-load-error role="alert" className="m-0 text-xs font-semibold text-[var(--vm-danger-text)]">
+          {m.loadError}
+        </p>
+      )}
       {(shown.languageHint || shown.fillers) && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {shown.languageHint && (

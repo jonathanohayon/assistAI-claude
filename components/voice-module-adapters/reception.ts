@@ -12,7 +12,8 @@
 //       « Plus de réglages » fields: patience, bargeIn, languageLock, noise, keyTerms, pronunciations = true (VoiceBrick's
 //       level 2 renders all six for every viewer, unconditionally).
 //       devLimits = devSpeed = showLevel3 (our limits + the exact speed); adminLanguageHint / adminFillers /
-//       adminSpeakingStyle = isAdmin (VoiceAdminFields' supplier-free fields).
+//       adminSpeakingStyle = isAdmin (VoiceAdminFields' supplier-free fields); adminEngine = isAdmin (the described
+//       admin fields: edits adminField / adminAction are mapped by ReceptionVoiceModule through the lazy kit).
 //   receptionApply: one module edit → the next ClientVoice through the SAME path VoiceBrick uses
 //     (apply() → mergeClientVoice, voice-client.ts), so the form's voicePatch (voice-ui.ts) and the PUT body stay
 //     byte-identical. Pace notch 0..4 ↔ VOICE_PACES; the module's preset ids ARE reception's style values
@@ -99,6 +100,9 @@ export function receptionCapabilities(input: Pick<ReceptionModuleInput, "isAdmin
     adminLanguageHint: input.isAdmin,
     adminFillers: input.isAdmin,
     adminSpeakingStyle: input.isAdmin,
+    // The described admin engine block (VoiceAdminFields' engine part + VoiceSamplesAdmin): admins only; its
+    // descriptors come from the site's lazily loaded components/bricks/voice/reception-admin-fields.ts.
+    adminEngine: input.isAdmin,
   };
 }
 

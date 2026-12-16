@@ -194,6 +194,7 @@ export function voxCapabilities(state: VoiceStyleState, viewer: Pick<VoxViewer, 
     adminLanguageHint: false,
     adminFillers: false,
     adminSpeakingStyle: false,
+    adminEngine: false,
   };
 }
 

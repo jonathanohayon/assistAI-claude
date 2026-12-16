@@ -1,7 +1,7 @@
 "use client";
 
 // « Réglages développeur »'s module-owned fields (types.ts, the dev block), in reception's order (VoiceBrick level 3):
-//   1. the admin voice-profile fields (adminLanguageHint / adminFillers / adminSpeakingStyle): a LAZY chunk
+//   1. the admin block: the DESCRIBED admin fields (adminEngine, ./DescribedFields.tsx), then the voice-profile fields (adminLanguageHint / adminFillers / adminSpeakingStyle): a LAZY chunk
 //      (./AdminFields.tsx via React.lazy), fetched only when one of them is on, so its words never load otherwise;
 //   2. « our limits » (devLimits): the hint, then the three numbers, ranges from the SITE (devFields.limitRanges);
 //   3. « Vitesse exacte » (devSpeed): empty = follows the pace, clamp from the site (devFields.speedRange).
@@ -10,7 +10,7 @@
 import { lazy, Suspense, type ReactNode } from "react";
 
 import { HINT } from "../style-classes";
-import type { DevLimitKey, VoiceModuleCapabilities, VoiceModuleDevData, VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale } from "../types";
+import type { AdminFieldSet, DevLimitKey, VoiceModuleCapabilities, VoiceModuleDevData, VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale } from "../types";
 import { DEV_LIMIT_KEYS } from "../types";
 import { editLimit, editSpeed } from "./dev-edits";
 import { DEV_MESSAGES } from "./dev-messages";
@@ -25,7 +25,14 @@ export interface DevFieldsProps {
   onChange(next: VoiceModuleDraft, edit: VoiceModuleEdit): void;
   data?: VoiceModuleDevData;
   disabled?: boolean;
+  /** The described admin fields (capabilities.adminEngine): the site's loader / current descriptors. */
+  loadAdminFields?: () => Promise<AdminFieldSet>;
+  adminFields?: AdminFieldSet;
 }
+
+/** The described admin fields render: capability on AND the site gives a loader or descriptors. */
+export const describedShown = (cap: VoiceModuleCapabilities, p: Pick<DevFieldsProps, "loadAdminFields" | "adminFields">): boolean =>
+  cap.adminEngine === true && (p.loadAdminFields !== undefined || p.adminFields !== undefined);
 
 /** Which admin fields show: capability on AND a value to show. */
 export function adminFieldsShown(cap: VoiceModuleCapabilities, value: VoiceModuleDraft) {
@@ -37,11 +44,12 @@ export function adminFieldsShown(cap: VoiceModuleCapabilities, value: VoiceModul
   };
 }
 
-export function DevFields({ locale, capabilities: cap, value, onChange, data, disabled }: DevFieldsProps) {
+export function DevFields({ locale, capabilities: cap, value, onChange, data, disabled, loadAdminFields, adminFields }: DevFieldsProps) {
   const m = DEV_MESSAGES[locale];
   const dev = value.dev;
   const shown = adminFieldsShown(cap, value);
-  const anyAdmin = shown.languageHint || shown.fillers || shown.speakingStyle;
+  const described = describedShown(cap, { loadAdminFields, adminFields });
+  const anyAdmin = described || shown.languageHint || shown.fillers || shown.speakingStyle;
   const limits = cap.devLimits === true && dev?.limits !== undefined && data !== undefined ? dev.limits : null;
   const speed = cap.devSpeed === true && dev?.speed !== undefined && data !== undefined;
   if (!anyAdmin && !limits && !speed) return null;
@@ -68,7 +76,7 @@ export function DevFields({ locale, capabilities: cap, value, onChange, data, di
       {anyAdmin && (
         <div data-vm-dev="admin" className={limits || speed ? "border-b border-[var(--vm-border)] pb-5" : undefined}>
           <Suspense fallback={null}>
-            <AdminFields locale={locale} shown={shown} value={value} onChange={onChange} disabled={disabled} />
+            <AdminFields locale={locale} shown={shown} value={value} onChange={onChange} disabled={disabled} described={described} load={loadAdminFields} fields={adminFields} />
           </Suspense>
         </div>
       )}

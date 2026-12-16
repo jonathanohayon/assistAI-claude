@@ -1078,6 +1078,7 @@ export function ConfigForm({
                     choice={voiceChoice}
                     hasOwnVoiceAgents={hasOwnVoiceAgents}
                     dirty={dirty}
+                    savedValue={voiceBase}
                   />
                 )}
                 {activeTile === "persona" && (

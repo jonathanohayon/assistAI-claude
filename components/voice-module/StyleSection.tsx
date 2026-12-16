@@ -20,7 +20,7 @@ import { PaceSlider } from "./PaceSlider";
 import { PresetChips } from "./PresetChips";
 import { editPace, editPreset, editScale, resetPace } from "./style-edits";
 import { STYLE_MESSAGES, dirOf } from "./style-messages";
-import type { FineScaleKey, VoiceModuleCapabilities, VoiceModuleDevData, VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale } from "./types";
+import type { AdminFieldSet, FineScaleKey, VoiceModuleCapabilities, VoiceModuleDevData, VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale } from "./types";
 
 const FINE_SCALE_KEYS: readonly FineScaleKey[] = ["warmth", "emotion"];
 
@@ -39,6 +39,9 @@ export interface StyleSectionProps {
   scaleTags?: Partial<Record<FineScaleKey, string>>;
   /** The developer fields' validation data (types.ts VoiceModuleDevData), from the site. */
   devFields?: VoiceModuleDevData;
+  /** The described admin fields (types.ts VoiceModuleProps.loadAdminFields / adminFields). */
+  loadAdminFields?: () => Promise<AdminFieldSet>;
+  adminFields?: AdminFieldSet;
 }
 
 /** The violet « ADMIN » badge (cf. app/[locale]/dashboard/config/shared-ui.tsx AdminBadge, size xs). */
@@ -65,6 +68,8 @@ export function StyleSection({
   presetsAdminOnly = false,
   scaleTags,
   devFields,
+  loadAdminFields,
+  adminFields,
 }: StyleSectionProps) {
   const m = STYLE_MESSAGES[locale];
   const dir = dirOf(locale);
@@ -129,7 +134,7 @@ export function StyleSection({
 
       {cap.developer && (
         <Disclosure name="developer" title={m.developerSettings}>
-          <DevFields locale={locale} capabilities={cap} value={value} onChange={onChange} data={devFields} disabled={disabled} />
+          <DevFields locale={locale} capabilities={cap} value={value} onChange={onChange} data={devFields} disabled={disabled} loadAdminFields={loadAdminFields} adminFields={adminFields} />
           {developerSlot}
         </Disclosure>
       )}

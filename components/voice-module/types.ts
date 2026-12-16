@@ -140,7 +140,8 @@ export type VoiceModuleEdit =
   | { kind: "noise" }
   | { kind: "keyTerms" }
   | { kind: "pronunciations" }
-  | VoiceModuleDevEdit;
+  | VoiceModuleDevEdit
+  | VoiceModuleAdminEdit;
 
 /** A running mic test, from the site's own transport. */
 export interface VoiceTestSession {
@@ -271,4 +272,46 @@ export interface VoiceModuleDevData {
 
 export interface VoiceModuleProps {
   devFields?: VoiceModuleDevData;
+}
+
+// ── « Réglages développeur »: the DESCRIBED admin fields (VP 16/12, « described admin fields ») ─────────────────
+// Reception's admin engine block (engine, its prices and lines, model, voice per engine, engine-dependent selects,
+// the voice samples) names suppliers, so neither the module nor reception's always-loaded adapter may spell it. The
+// site describes it instead: a CLOSED union of exactly five field types (no custom render, no ReactNode, no HTML
+// string), loaded by the site's own `loadAdminFields` (its supplier words travel only in the site's lazy chunk).
+// Capability `adminEngine` off → the loader is never called and nothing renders.
+
+export type AdminFieldStatusKind = "idle" | "busy" | "done" | "error";
+
+export type AdminField =
+  | { type: "select"; id: string; label: string; value: string; options: Array<{ value: string; label: string }>; hint?: string }
+  /** maxLength: the site's own input limit (e.g. 40 for a voice id), kept from today's field. */
+  | { type: "text"; id: string; label: string; value: string; hint?: string; maxLength?: number }
+  | { type: "toggle"; id: string; label: string; value: boolean; hint?: string }
+  /** A button; `busy` and `done` disable it; `status.text` is its live line. */
+  | { type: "action"; id: string; label: string; status: { kind: AdminFieldStatusKind; text?: string } }
+  | { type: "note"; id: string; text: string };
+
+export type AdminFieldType = AdminField["type"];
+
+export interface AdminFieldSet {
+  fields: AdminField[];
+}
+
+export interface VoiceModuleCapabilities {
+  /** The described admin fields (reception: admins; vox: never). */
+  adminEngine?: boolean;
+}
+
+export type VoiceModuleAdminEdit = { kind: "adminField"; id: string; value: string | boolean } | { kind: "adminAction"; id: string };
+
+export interface VoiceModuleProps {
+  /**
+   * Called ONCE, on mount of the developer panel (the module keeps it mounted, closed: VoiceBrick's level 3 mounted
+   * its admin block the same way), and only when capabilities.adminEngine AND capabilities.developer are on.
+   * Its result is shown until the site passes `adminFields`.
+   */
+  loadAdminFields?: () => Promise<AdminFieldSet>;
+  /** The site's CURRENT descriptors (after the first load): they win over the loader's result. */
+  adminFields?: AdminFieldSet;
 }
