@@ -2,7 +2,18 @@
 // every reception control VoiceBrick / VoiceAdminFields / VoiceSamplesAdmin draw TODAY, in each of its states, must
 // draw the same state on the module mount (ReceptionVoiceModule → VoiceModule + the described admin kit).
 //
-// How: each FIXTURE (props + mocked network + optional user actions) is rendered BOTH ways CLIENT-SIDE
+// TODAY = VoiceBrick's render, FROZEN: VoiceBrick was deleted by the voice-module follow-up PR, so today's state
+// signatures were RECORDED from it (VM_STATES_RECORD, below) on main f9027f72, where VoiceBrick and its messages
+// still existed, into scripts/tests/fixtures/voice-brick-states/today.json, same fixtures, same signature shape
+// (raw, before the normalisations). This unit renders the MODULE side and compares it with that record; every
+// fixture must be in the record (none skipped), and each fixture's sensor runs on the recorded signature.
+// To re-record: restore VoiceBrick and its messages from f9027f72 (a detached worktree of that commit), copy this
+// file there, run it with VM_STATES_RECORD=<path of today.json>.
+// Since the follow-up PR the fixtures also cover the OUTBOUND agent editor (VoiceBrick without showPace, its link
+// only for a saved agent) and the dashboard « wow » preview (<VoiceBrick isAdmin={false} />), each module side
+// mounted with that surface's own `surface` (voice-module-adapters/outbound-agent.ts, wow-preview.ts).
+//
+// How (recording): each FIXTURE (props + mocked network + optional user actions) was rendered CLIENT-SIDE
 // (react-dom/client over ./lib/voice-states-dom.ts, so effects run: developer mode loaded, samples listed, the admin
 // chunks resolved, a run's status line, the invalid-merge alert), inside a host that keeps the voice like
 // config-form does (onChange → setVoice). Then a STATE SIGNATURE is extracted per section (top / « Plus de
@@ -220,6 +231,10 @@ interface Fixture {
   actions?: (c: Ctx) => Promise<void>;
   /** A sensor on TODAY's render: the fixture really produced its state (else the comparison is vacuous). */
   sensor?: (today: Snapshot) => boolean;
+  /** VoiceBrick's surface props TODAY (default: reception's config-form: showPace + the « Tester en direct » link). */
+  todayProps?: Record<string, unknown>;
+  /** The module mount's surface props (default: reception's). */
+  moduleProps?: Record<string, unknown>;
 }
 
 async function main() {
@@ -229,7 +244,11 @@ async function main() {
   const React = req("react") as typeof import("react");
   const { createRoot } = req("react-dom/client") as typeof import("react-dom/client");
   const { NextIntlClientProvider } = req("next-intl") as typeof import("next-intl");
-  const { VoiceBrick } = req("../../components/bricks/voice/VoiceBrick") as typeof import("../../components/bricks/voice/VoiceBrick");
+  // RECORD mode only (VoiceBrick exists only where the record is made; see the header).
+  const RECORD = process.env.VM_STATES_RECORD;
+  const VoiceBrick = RECORD ? (req(["../../components/bricks/voice", "VoiceBrick"].join("/")) as { VoiceBrick: unknown }).VoiceBrick : null;
+  const surfaces = RECORD ? null : (req("../../components/voice-module-adapters/outbound-agent") as typeof import("../../components/voice-module-adapters/outbound-agent"));
+  const wow = RECORD ? null : (req("../../components/voice-module-adapters/wow-preview") as typeof import("../../components/voice-module-adapters/wow-preview"));
   const { ReceptionVoiceModule } = req("../../components/bricks/voice/ReceptionVoiceModule") as typeof import("../../components/bricks/voice/ReceptionVoiceModule");
   const { RECEPTION_OPTION_MATCH } = req("../../components/bricks/voice/reception-engine-costs") as typeof import("../../components/bricks/voice/reception-engine-costs");
   const { CLIENT_DEFAULT_VOICE } = req("../../components/bricks/voice/voice-client") as typeof import("../../components/bricks/voice/voice-client");
@@ -595,6 +614,45 @@ async function main() {
       },
       sensor: (t) => t.emitted.length === 1 && t.emitted[0].includes('"idleHangupSec":'),
     },
+    // ── The outbound agent editor (agent-editor.tsx: no showPace; « Tester en direct » to its Live Test only for a
+    //    saved agent, replaced by the module's card: N6) and the « wow » preview (isAdmin false, nothing else) ──
+    {
+      name: "outbound-admin-saved",
+      states: "outbound editor, admin, saved agent: no pace, every dev / admin field, priced engine list",
+      props: { ...ADMIN, value: BASE },
+      net: { costs: "priced", gptLive: { on: false, servable: true, cost: COST }, keys: ALL_KEYS },
+      todayProps: { liveTestLink: { targetId: "agent-live-test", direction: "down" } },
+      moduleProps: { surface: surfaces?.outboundAgentSurface("agent-example") },
+      sensor: (t) => !t.sections.top.controls.some((c) => c.role === "slider") && t.sections.developer.controls.some((c) => c.name === "Moteur vocal"),
+    },
+    {
+      name: "outbound-tenant-new",
+      states: "outbound editor, a tenant, NEW agent (no link, no test): no pace, no presets, no developer section",
+      props: { isAdmin: false, asUserId: null, primaryLanguage: "he", value: BASE },
+      net: { dev: false },
+      todayProps: {},
+      moduleProps: { surface: surfaces?.outboundAgentSurface(null) },
+      sensor: (t) => t.sections.developer.controls.length === 0 && !t.sections.top.controls.some((c) => c.role === "slider"),
+    },
+    {
+      name: "outbound-tenant-developer",
+      states: "outbound editor, a tenant in developer mode, saved agent: our limits + exact speed, no pace",
+      props: { isAdmin: false, asUserId: null, primaryLanguage: "fr", value: BASE },
+      net: { dev: true },
+      todayProps: { liveTestLink: { targetId: "agent-live-test", direction: "down" } },
+      moduleProps: { surface: surfaces?.outboundAgentSurface("agent-example") },
+      actions: async (c) => click(c, byName(c, "switch", "Le client peut couper la parole")),
+      sensor: (t) => t.sections.developer.controls.some((c) => c.role === "spinbutton") && t.emitted.length === 1,
+    },
+    {
+      name: "wow-preview",
+      states: "the « wow » preview: <VoiceBrick isAdmin={false} /> on the default voice, developer mode off",
+      props: { isAdmin: false, value: CLIENT_DEFAULT_VOICE },
+      net: { dev: false },
+      todayProps: {},
+      moduleProps: { isAdmin: wow?.WOW_PREVIEW_IS_ADMIN, surface: wow?.WOW_PREVIEW_SURFACE },
+      sensor: (t) => t.sections.developer.controls.length === 0 && !t.sections.top.controls.some((c) => c.role === "slider"),
+    },
   ];
 
   function findText(c: Ctx, re: RegExp): string {
@@ -643,9 +701,10 @@ async function main() {
         setV(next);
       };
       return side === "today"
-        ? h(VoiceBrick, { ...(rest as object), value: v, onChange, showPace: true, liveTestLink: { targetId: "live-test", direction: "up", className: "xl:hidden" } } as never)
+        ? h(VoiceBrick as never, { ...(rest as object), value: v, onChange, ...(f.todayProps ?? { showPace: true, liveTestLink: { targetId: "live-test", direction: "up", className: "xl:hidden" } }) } as never)
         : h(ReceptionVoiceModule, {
             ...(rest as object),
+            ...(f.moduleProps ?? {}),
             value: v,
             onChange,
             startTest: async () => {
@@ -696,10 +755,22 @@ async function main() {
 
   // ── Run every fixture ─────────────────────────────────────────────────────────────────────────────────────────
   console.log("voice module × reception: every state today's VoiceBrick draws, on the module mount");
+  if (RECORD) {
+    const record: Record<string, Snapshot> = {};
+    for (const f of FIXTURES) {
+      record[f.name] = (await renderSide("today", f)).snap;
+      console.log(`  recorded ${f.name}`);
+    }
+    const { writeFileSync } = req("node:fs") as typeof import("node:fs");
+    writeFileSync(RECORD, JSON.stringify({ recordedFrom: process.env.VM_STATES_FROM ?? "?", fixtures: record }, null, 1) + "\n");
+    return;
+  }
+  const RECORDED = JSON.parse(readFileSync(join(ROOT, "scripts/tests/fixtures/voice-brick-states/today.json"), "utf8")) as { recordedFrom: string; fixtures: Record<string, Snapshot> };
+  assert.deepEqual(Object.keys(RECORDED.fixtures).sort(), FIXTURES.map((f) => f.name).sort(), "the record holds exactly this unit's fixtures (none skipped, none stale)");
   const all: string[] = [];
   const snaps: Record<string, { today: Snapshot; module: Snapshot }> = {};
   for (const f of FIXTURES) {
-    const today = await renderSide("today", f);
+    const today = { snap: RECORDED.fixtures[f.name], html: "(recorded: VoiceBrick no longer exists)" };
     const mod = await renderSide("module", f);
     if (process.env.VM_STATES_DUMP === f.name) console.log(`--- today\n${today.html}\n--- module\n${mod.html}`);
     if (process.env.VM_STATES_SNAP === f.name) console.log(JSON.stringify({ today: today.snap, module: mod.snap }, null, 1));

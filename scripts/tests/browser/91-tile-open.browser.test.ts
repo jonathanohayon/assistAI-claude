@@ -990,6 +990,53 @@ function besideProblem(b: { panel: DOMRect | null; test: DOMRect | null }, rtl: 
 }
 
 /**
+ * The OUTBOUND agent editor at 1280 (follow-up PR: VoiceBrick → the module there). The editor is one column (no
+ * live-test column beside the tiles: its Live Test sits UNDER the editor at every width, and today's voice tile only
+ * linked down to it), so no open-panel span: the module's own container query (@container ≥ 48rem: the editor is
+ * max-w-5xl) puts its test card BESIDE its panel. REAL check on the untouched page, then the PRESENCE: the module's
+ * root narrowed in-page to 40rem (below its split) → the card stacks under → RED.
+ */
+async function outboundTestCardBeside(page: Page): Promise<void> {
+  const ROOT_SEL = "[data-voice-module]";
+  const boxes = () =>
+    page.evaluate((rootSel) => {
+      const box = (sel: string) => {
+        const el = document.querySelector(`${rootSel} ${sel}`);
+        return el ? (el.getBoundingClientRect().toJSON() as DOMRect) : null;
+      };
+      return { panel: box("[data-voice-panel]"), test: box("[data-voice-test-column]") };
+    }, ROOT_SEL);
+  const b = await boxes();
+  const problem = besideProblem(b, false);
+  assert.equal(problem, null, `outbound 1280: ${problem ?? ""}`);
+  ok(`fr 1280 outbound editor: the module's test card is beside its panel (panel ${Math.round(b.panel!.left)}–${Math.round(b.panel!.right)} px, card ${Math.round(b.test!.left)}–${Math.round(b.test!.right)} px)`);
+  const before = await page.evaluate((rootSel) => {
+    const root = document.querySelector(rootSel) as HTMLElement | null;
+    if (!root) return null;
+    const was = root.style.getPropertyValue("max-width");
+    root.style.setProperty("max-width", "40rem", "important");
+    return was;
+  }, ROOT_SEL);
+  assert.ok(before !== null, "sensor: the outbound module's root");
+  try {
+    await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+    const planted = besideProblem(await boxes(), false);
+    assert.ok(planted && !planted.startsWith("sensor"), `PRESENCE: the outbound module narrowed below its split must stack its card (RED); read: ${planted ?? "beside"}`);
+    ok(`fr 1280 outbound editor: presence: the module narrowed to 40rem → the test card stacks (${planted})`);
+  } finally {
+    await page.evaluate(
+      ([rootSel, was]) => {
+        const root = document.querySelector(rootSel) as HTMLElement | null;
+        if (!root) return;
+        if (was) root.style.setProperty("max-width", was);
+        else root.style.removeProperty("max-width");
+      },
+      [ROOT_SEL, before ?? ""] as const,
+    );
+  }
+}
+
+/**
  * 1280 (fr; he in the rtl-desktop pass), on the ?tile=voice cold load (VP 16/12): the open voice panel spans the
  * tile column + the (empty) live-test column, so the module puts its test card BESIDE its panel by its own
  * container query (as « Tester en direct » sat beside the tile before). The REAL check first on the untouched page, then the PRESENCE: the open
@@ -1655,6 +1702,7 @@ async function voiceSlugProof(): Promise<void> {
       await openEditor();
       await until("outbound: the stored voice « noam » selected", oChecked().first().waitFor());
       await reviewCapture(admin.page, `vp${w}-fr-666-outbound-picker`, { fullPage: true });
+      if (w === 1280) await outboundTestCardBeside(admin.page);
       await save();
       const oAfter1 = outboundVoice();
       await openEditor();
