@@ -480,6 +480,7 @@ void runSuite(async () => {
           note: root?.querySelector('[data-voice-choice-note="lendVoice"]')?.textContent?.trim() ?? null,
           language: !!root?.querySelector("[data-voice-language], [data-voice-language-text]"),
           mic: !!root?.querySelector("[data-vm-test]"),
+          summary: [...(root?.querySelectorAll("[data-vm-summary-part]") ?? [])].map((e) => e.textContent?.trim() ?? ""),
         };
       }, MODULE);
     for (const [w, l] of [[1280, "fr"], [1280, "en"], [390, "fr"]] as const) {
@@ -498,6 +499,10 @@ void runSuite(async () => {
         `#794 ${l} ${w}: lend-voice hides the cards, « Écouter », the engine row, pace and « Plus de réglages » (${JSON.stringify(lend)})`,
       );
       assert.ok(lend.note && lend.language && lend.mic, `#794 ${l} ${w}: lend-voice keeps the line, the language row and the mic test (${JSON.stringify(lend)})`);
+      // Q1's summary line omits what a capability hides: in lend-voice at most the call language, never the voice
+      // name (presence: lead's line starts with it).
+      assert.ok(lead.summary.length >= 2, `#794 ${l} ${w}: presence: lead's summary line has the voice and more (${JSON.stringify(lead.summary)})`);
+      assert.ok(lend.summary.length <= 1 && !lend.summary.includes(lead.summary[0]), `#794 ${l} ${w}: lend-voice's summary = the language only (${JSON.stringify(lend.summary)})`);
       ok(`#794 ${l} ${w}: « Tamara prête sa voix » → the voice controls gone, « ${lend.note} », the language row + the mic test kept`);
       await roleShots(`lend-voice-${w}-${l}`);
       await role.selectOption("lead");
