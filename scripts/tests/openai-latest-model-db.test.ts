@@ -13,7 +13,10 @@
 //   3. the view (lib/voice/connector-voice-view.ts loadConnectorVoiceView)
 //      names the same model as the call (default account; Grok + he fallback);
 //   4. a product override stored as {openai, 'gpt-realtime-2'} (or null)
-//      serves the latest; 2.1 / mini kept.
+//      serves the latest; 2.1 / mini kept;
+//   5. (2026-12-16, rule (d)) an account STORED on the retiring 'gpt-realtime'
+//      (declared test data, inserted here): its call payload AND its greeting
+//      render request carry the latest; the admin count still counts it.
 // The payload snapshots main vs branch run in scripts/openai-latest-model-db.sh.
 // Plain `npm test` skips it. Run it with:  bash scripts/openai-latest-model-db.sh
 // Only a 127.0.0.1/localhost URL; mock data only.
@@ -227,6 +230,62 @@ async function main() {
     }
   }
   console.log("ok: 4. a product override {openai, gpt-realtime-2} serves the latest; any other id kept");
+
+  // ── 5. A stored retiring id (rule (d)): call + greeting on the latest, still counted ──
+  {
+    const { agentConfigs } = await import("../../lib/db/schema");
+    const { eq } = await import("drizzle-orm");
+    const { countRetiringModelAccounts } = await import("../../lib/admin/voice-counts");
+    const { openerDeps, resolveOpenerAudio } = await import("../../lib/greeting-opener");
+    const { latestOpenaiModel } = await import("../../lib/openai-latest-model");
+    const RET = id("1a7");
+    const RETIRING = "gpt-realtime"; // listed, shutdown 2027-01-20
+    const countBefore = await countRetiringModelAccounts();
+    // Declared test data: one account stored on the retiring id.
+    await db.execute(sql`INSERT INTO users (id, email, password_hash, display_name, subscription_plan, email_verified) VALUES (${RET}, 'retiring@openai21.example.com', 'x', 'Mock Retiring', 'premium', true)`);
+    await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, agent_name, voice, primary_language, model) VALUES (${RET}, 'Tu es Mia, réceptionniste mock.', 'Bonjour !', 'Mia', 'marin', 'fr', ${RETIRING})`);
+    assert.equal(await columnModel(RET), RETIRING, "sensor: the row is stored on the retiring id");
+    assert.equal(await countRetiringModelAccounts(), countBefore + 1, "the admin count still counts the STORED retiring account");
+    const greetingModel = async (): Promise<string> => {
+      const [cfg] = await db.select().from(agentConfigs).where(eq(agentConfigs.userId, RET)).limit(1);
+      const saved = { ...openerDeps };
+      const renders: string[] = [];
+      openerDeps.get = async () => null;
+      openerDeps.put = async () => {};
+      openerDeps.render = async (o) => {
+        renders.push(o.model);
+        return { pcm: Buffer.alloc(2), sampleRate: 24000 } as never;
+      };
+      openerDeps.renderFailed = async () => {};
+      try {
+        const r = await resolveOpenerAudio({ config: cfg, userId: RET, text: "Bonjour !", language: "fr" });
+        await r.pending;
+      } finally {
+        Object.assign(openerDeps, saved);
+      }
+      assert.equal(renders.length, 1, "sensor: one render requested on a miss");
+      return renders[0];
+    };
+    // The real catalogue, then a mock latest.
+    // Each catalogue is installed lazily, inside its own iteration.
+    for (const [label, want, install] of [
+      ["real catalogue", latestOpenaiModel(), () => () => {}],
+      ["mock latest", MOCK, () => setOpenaiCatalogueForTests({ resolve: mockLatestResolver(MOCK), alert: async () => undefined })],
+    ] as const) {
+      const restore = install();
+      try {
+        const p = await payload(RET);
+        assert.equal(p.realtimeProvider, "openai", `${label}: OpenAI`);
+        assert.equal(p.model, want, `${label}: the call's model = the latest, never gpt-realtime`);
+        assert.equal(p.voiceConfig?.advanced?.model, want, `${label}: the served voice's model`);
+        assert.equal(await greetingModel(), want, `${label}: the greeting render = the call's model`);
+      } finally {
+        restore();
+      }
+    }
+    assert.equal(await columnModel(RET), RETIRING, "the stored row is never rewritten (no data step)");
+  }
+  console.log("ok: 5. a stored gpt-realtime account: call + greeting on the latest, still counted, row untouched");
   console.log("ALL OPENAI-LATEST-MODEL DB TESTS PASSED");
   process.exit(0);
 }
