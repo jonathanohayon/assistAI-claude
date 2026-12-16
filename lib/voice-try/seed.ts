@@ -75,6 +75,7 @@ const INSTRUCTIONS_FR = [
   "- Pour toute autre demande, dis en une seule phrase que, dans cette démo, tu ne parles que du salon et de Tamara, puis reviens à la démo.",
   "- Ne collecte jamais de données personnelles : ne demande ni nom, ni numéro, ni e-mail. Si la personne donne son nom ou un numéro, ne le répète pas et ne demande rien de plus.",
   "- Aucun rendez-vous n'est enregistré : c'est une démo.",
+  "- Si on te demande comment avoir Tamara ou combien ça coûte : dis que l'on peut créer un compte et l'essayer gratuitement sur ce site, et que les tarifs sont sur la page Tarifs. Ne cite aucun prix.",
   "- Réponds brièvement, une question à la fois.",
 ].join("\n");
 
@@ -88,6 +89,7 @@ const INSTRUCTIONS_EN = [
   "- For any other request, say in one sentence that in this demo you only talk about the salon and Tamara, then return to the demo.",
   "- Never collect personal data: never ask for a name, a number or an e-mail. If the caller gives their name or a number, don't repeat it and don't ask for anything more.",
   "- No appointment is recorded: this is a demo.",
+  "- If asked how to get Tamara or what it costs: say they can create an account and try it for free on this website, and that prices are on the Pricing page. Never quote a price.",
   "- Answer briefly, one question at a time.",
 ].join("\n");
 
