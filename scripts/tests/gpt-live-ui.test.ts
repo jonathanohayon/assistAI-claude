@@ -13,6 +13,8 @@
 //      import its copy.
 // Mock data only, no network, no DB.
 // Run with:  npx tsx scripts/tests/gpt-live-ui.test.ts
+// The harness first: Node loads no CSS (the reception voice module imports its theme).
+import "./lib/voice-order-harness";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -26,7 +28,7 @@ import { formatUsdPerMinute, type EngineCost } from "../../app/admin/engine-over
 import { createReceptionAdminKit } from "../../components/bricks/voice/reception-admin-fields";
 import { DescribedFields } from "../../components/voice-module/dev-fields/DescribedFields";
 import type { ClientVoice } from "../../components/bricks/voice/voice-client";
-import { VoiceBrick } from "../../components/bricks/voice/VoiceBrick";
+import { ReceptionVoiceModule } from "../../components/bricks/voice/ReceptionVoiceModule";
 import { RECEPTION_OPTION_MATCH, receptionGptLive } from "../../components/bricks/voice/reception-engine-costs";
 import { hydrateVoice } from "../../components/bricks/voice/voice-ui";
 import { GPT_LIVE_ADMIN_LINE, GPT_LIVE_COPY, GPT_LIVE_SERVED, gptLivePriceLabel, gptLiveUnderSelect, type GptLiveBanner } from "../../lib/gpt-live-copy";
@@ -117,8 +119,10 @@ async function saves() {
   assert.ok(!text(sw(OFF, null, true)).includes(GPT_LIVE_COPY.notServedYet));
   // The default prop IS the constant.
   assert.match(unescape(renderToStaticMarkup(h(GptLiveSwitch, { userId: "u1", state: OFF }))), /disabled=""/, "the default follows GPT_LIVE_SERVED (false)");
-  assert.ok(GPT_LIVE_ADMIN_LINE.fr.endsWith("pas d'hébreu, débit de parole non réglable."), GPT_LIVE_ADMIN_LINE.fr);
-  ok("not served yet: off disabled + « Pas encore actif … », on can go off; served: switchable; the VP line ends « débit de parole non réglable »");
+  // Voice v2 block D: the voice follows the call's language; the pace is now adjustable (no « non réglable »).
+  assert.equal(GPT_LIVE_ADMIN_LINE.fr, "Expérimental : voix choisie d'après la langue de l'appel et la voix du compte, phrases parfois reformulées, pas d'hébreu.");
+  for (const l of ["fr", "en", "he"] as const) assert.ok(!/non réglable|not adjustable|אינו ניתן לכוונון|deux voix|two voices/.test(GPT_LIVE_ADMIN_LINE[l]), `${l}: the old claims are gone`);
+  ok("not served yet: off disabled + « Pas encore actif … », on can go off; served: switchable; the VP line = block D");
 }
 
 // ── 2. The reception block ───────────────────────────────────────────────
@@ -259,9 +263,10 @@ async function reception() {
 {
   for (const engine of ["openai", "gemini", "xai"] as const) {
     const html = renderToStaticMarkup(
-      h(Intl_, { locale: "fr", messages: messagesFor("fr"), timeZone: "UTC" }, h(VoiceBrick, { value: hydrateVoice(null), onChange() {}, isAdmin: false, choice: tenantVoiceChoice(DEFAULT_VOICE, engine) })),
+      h(Intl_, { locale: "fr", messages: messagesFor("fr"), timeZone: "UTC" }, h(ReceptionVoiceModule, { value: hydrateVoice(null), onChange() {}, isAdmin: false, choice: tenantVoiceChoice(DEFAULT_VOICE, engine) })),
     );
     assert.match(html, /role="radio"/, "sensor: the tenant picker rendered");
+    assert.match(html, /data-voice-module/, `tenant ${engine}: the reception voice module rendered`);
     assert.doesNotMatch(text(html), /GPT-Live|gpt-live|modèle de fond/, `tenant ${engine}: nothing of GPT-Live`);
   }
   // Presence: the admin block DOES trip the detector.
@@ -280,7 +285,6 @@ async function reception() {
   assert.deepEqual(importers.sort(), [
     "app/admin/engine-override/engine-ui.ts",
     "app/admin/users/[userId]/GptLiveSwitch.tsx",
-    "components/bricks/voice/VoiceAdminFields.tsx",
     "components/bricks/voice/reception-admin-fields.ts",
     "components/bricks/voice/reception-engine-costs.ts",
     "lib/gpt-live.ts",

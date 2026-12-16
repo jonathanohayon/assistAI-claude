@@ -79,7 +79,8 @@ async function main() {
   const { LEGACY_DEFAULT_OPENAI_MODEL, latestOpenaiModel } = await import("../../lib/openai-latest-model");
   const { DEFAULT_VOICE } = await import("../../lib/voice/contract");
   const { CALL_LANGUAGES, DEFAULT_VOICE_V2, parseVoiceV2 } = await import("tamara-voice");
-  const { profileInstructions, resolveVoiceProfile } = await import("tamara-voice/engine");
+  const { languageRule, profileInstructions, resolveVoiceProfile } = await import("tamara-voice/engine");
+  const { servedLanguageRule } = await import("../../lib/agent/call-language-rule");
   const { DEFAULT_PERSONA } = await import("../../lib/persona/contract");
   const { languageStatements } = await import("./fixtures/call-language-statements");
   type Effects = typeof DRY_INBOUND_EFFECTS;
@@ -297,9 +298,18 @@ async function main() {
               if (fromAgent || !hintNamesOther) {
                 assert.deepEqual([...new Set(languageStatements(prompt))], [effective], `${label}: exactly one language, effectiveLanguage\n${prompt}`);
               }
+              // Voice v2: never a language sentence in the style line (the prompt's language block carries the ONE rule).
               const sentence = /Start the call in/.test((prof as { speakingStyle: string }).speakingStyle);
-              assert.equal(sentence, fromAgent && !languageLock && !others, `${label}: the sentence only from the agent's language`);
-              if (!fromAgent) assert.equal(p.instructions, rec.instructions, `${label}: the receptionist's instructions, byte for byte`);
+              assert.equal(sentence, false, `${label}: no language sentence in the style line`);
+              if (!fromAgent) {
+                // Voice v2: the receptionist's instructions byte for byte, EXCEPT the language rule, which is the
+                // CALL's: the served engine's languages (a pinned Gemini / Grok names no hébreu) and the agent's lock.
+                const RULE_RE = /\nLangue : [^\n]*(?:\n- [^\n]*)*/;
+                const served = servedLanguageRule({ primary: effective, spoken: others ? [other] : [], engine: String(p.realtimeProvider), model: String(p.model), lock: languageLock });
+                const callRule = `\n${languageRule({ call: effective, supported: served.supported, lock: languageLock, lang: "fr" })}`;
+                assert.ok(RULE_RE.test(rec.instructions as string), `${label}: the receptionist has a language rule (presence control)`);
+                assert.equal(p.instructions, (rec.instructions as string).replace(RULE_RE, () => callRule), `${label}: the receptionist's instructions, byte for byte except the call's language rule`);
+              }
               n++;
               }
       }

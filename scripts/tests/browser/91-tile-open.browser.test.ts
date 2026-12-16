@@ -103,10 +103,12 @@ import {
 import { mkdirSync, readFileSync } from "node:fs";
 import { failuresForBrowser } from "../../../lib/voice/voice-slugs";
 import { SAMPLE_AGENT_URL } from "../../../lib/sample-agent";
-import { catalogueIdFor } from "../../../lib/voice/catalogue";
+import { catalogueIdFor, engineVoices } from "../../../lib/voice/catalogue";
 import { effectiveEngineVoiceName } from "../../../lib/voice/choice";
 import { DEFAULT_VOICE } from "../../../lib/voice/contract";
 import { voiceSlug } from "../../../lib/voice/voice-label";
+import { RECOMMENDED_VOICE_IDS } from "../../../lib/voice/stored-defaults";
+import { VOICE_SAMPLE_VERSION } from "../../../lib/voice/samples";
 import path from "node:path";
 
 import type { BrowserContext, Locator, Page } from "playwright-core";
@@ -707,7 +709,10 @@ void runSuite(async () => {
           // The Linux-font width check on this same load (390 only, the first cold load of each tile; no extra navigation).
           if (w === 390 && k === 0) await step(page, `${l} ${w} · width fit ?tile=${id}`, async () => void (await fitReport.page(page, `${l} 390 ?tile=${id}`)));
           // The voice module at 1280 in the voice tile, on this same load (no extra navigation).
-          if (w === 1280 && id === "voice" && k === 0) await moduleFitStep(page, l);
+          if (w === 1280 && id === "voice" && k === 0) {
+            await moduleFitStep(page, l);
+            await testCardBesideStep(page, l);
+          }
           // Section 4 on this same load (no extra navigation).
           if (id === "persona" && k === 0 && GRID_HOLD_READS.has(`${l} ${w} ?tile=persona`)) await gridHoldStep(page, l, w, "?tile=persona");
         }
@@ -807,6 +812,11 @@ void runSuite(async () => {
 
   // ── 5. --captures only: TODAY's reception voice labels, for review ────
   if (process.env.BROWSER_CAPTURES_DIR && !WEBKIT) {
+    // Reception's per-card « Écouter » in every capture: mock samples planted for the missing keys only, removed after.
+    const planted = plantReceptionSamples();
+    try {
+    await receptionVoiceViewportCaptures();
+    timing("tile-open · 5a. reception voice viewport, the dock vs the mic (--captures only)");
     await receptionVoiceCaptures();
     timing("tile-open · 5. reception voice captures (--captures only)");
     // ── 6. --captures only: the #666 slug proof (reception + outbound), with writes ──
@@ -822,6 +832,9 @@ void runSuite(async () => {
     // ── 8. --captures only: the sample agent's address row, note and saved marker ──
     await sampleAddressCaptures();
     timing("tile-open · 8. reception sample address (--captures only)");
+    } finally {
+      removeReceptionSamples(planted);
+    }
   }
 
   console.log(fitReport.timingLine("tile-open"));
@@ -956,6 +969,115 @@ async function moduleFitStep(page: Page, l: Locale): Promise<void> {
   });
 }
 
+/** The voice module's panel and its test card, as boxes (pure reads). */
+async function moduleBoxes(page: Page): Promise<{ panel: DOMRect | null; test: DOMRect | null }> {
+  return page.evaluate((rootSel) => {
+    const box = (sel: string) => {
+      const el = document.querySelector(`${rootSel} ${sel}`);
+      return el ? (el.getBoundingClientRect().toJSON() as DOMRect) : null;
+    };
+    return { panel: box("[data-voice-panel]"), test: box("[data-voice-test-column]") };
+  }, VOICE_MODULE);
+}
+
+/** null = the test card sits BESIDE the panel (after it in reading order: right in LTR, left in RTL); else why not. */
+function besideProblem(b: { panel: DOMRect | null; test: DOMRect | null }, rtl: boolean): string | null {
+  if (!b.panel || !b.test) return `sensor: panel ${b.panel ? "found" : "missing"}, test card ${b.test ? "found" : "missing"}`;
+  const side = rtl ? b.test.right <= b.panel.left + 0.5 : b.test.left >= b.panel.right - 0.5;
+  const sameRow = b.test.top < b.panel.bottom;
+  if (side && sameRow) return null;
+  return `the test card is not beside the panel: panel x ${Math.round(b.panel.left)}–${Math.round(b.panel.right)} y ${Math.round(b.panel.top)}–${Math.round(b.panel.bottom)}, test card x ${Math.round(b.test.left)}–${Math.round(b.test.right)} y ${Math.round(b.test.top)}`;
+}
+
+/**
+ * The OUTBOUND agent editor at 1280 (follow-up PR: VoiceBrick → the module there). The editor is one column (no
+ * live-test column beside the tiles: its Live Test sits UNDER the editor at every width, and today's voice tile only
+ * linked down to it), so no open-panel span: the module's own container query (@container ≥ 48rem: the editor is
+ * max-w-5xl) puts its test card BESIDE its panel. REAL check on the untouched page, then the PRESENCE: the module's
+ * root narrowed in-page to 40rem (below its split) → the card stacks under → RED.
+ */
+async function outboundTestCardBeside(page: Page): Promise<void> {
+  const ROOT_SEL = "[data-voice-module]";
+  const boxes = () =>
+    page.evaluate((rootSel) => {
+      const box = (sel: string) => {
+        const el = document.querySelector(`${rootSel} ${sel}`);
+        return el ? (el.getBoundingClientRect().toJSON() as DOMRect) : null;
+      };
+      return { panel: box("[data-voice-panel]"), test: box("[data-voice-test-column]") };
+    }, ROOT_SEL);
+  const b = await boxes();
+  const problem = besideProblem(b, false);
+  assert.equal(problem, null, `outbound 1280: ${problem ?? ""}`);
+  ok(`fr 1280 outbound editor: the module's test card is beside its panel (panel ${Math.round(b.panel!.left)}–${Math.round(b.panel!.right)} px, card ${Math.round(b.test!.left)}–${Math.round(b.test!.right)} px)`);
+  const before = await page.evaluate((rootSel) => {
+    const root = document.querySelector(rootSel) as HTMLElement | null;
+    if (!root) return null;
+    const was = root.style.getPropertyValue("max-width");
+    root.style.setProperty("max-width", "40rem", "important");
+    return was;
+  }, ROOT_SEL);
+  assert.ok(before !== null, "sensor: the outbound module's root");
+  try {
+    await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+    const planted = besideProblem(await boxes(), false);
+    assert.ok(planted && !planted.startsWith("sensor"), `PRESENCE: the outbound module narrowed below its split must stack its card (RED); read: ${planted ?? "beside"}`);
+    ok(`fr 1280 outbound editor: presence: the module narrowed to 40rem → the test card stacks (${planted})`);
+  } finally {
+    await page.evaluate(
+      ([rootSel, was]) => {
+        const root = document.querySelector(rootSel) as HTMLElement | null;
+        if (!root) return;
+        if (was) root.style.setProperty("max-width", was);
+        else root.style.removeProperty("max-width");
+      },
+      [ROOT_SEL, before ?? ""] as const,
+    );
+  }
+}
+
+/**
+ * 1280 (fr; he in the rtl-desktop pass), on the ?tile=voice cold load (VP 16/12): the open voice panel spans the
+ * tile column + the (empty) live-test column, so the module puts its test card BESIDE its panel by its own
+ * container query (as « Tester en direct » sat beside the tile before). The REAL check first on the untouched page, then the PRESENCE: the open
+ * panel's span removed in-page (margin-inline-end 0, the pre-span width) → the card stacks under → RED.
+ */
+async function testCardBesideStep(page: Page, l: Locale): Promise<void> {
+  const rtl = l === "he";
+  await step(page, `${l} 1280 · the test card beside the voice panel`, async () => {
+    const b = await moduleBoxes(page);
+    const problem = besideProblem(b, rtl);
+    assert.equal(problem, null, problem ?? "");
+    ok(`${l} 1280: the module's test card is beside its panel (panel ${Math.round(b.panel!.left)}–${Math.round(b.panel!.right)} px, card ${Math.round(b.test!.left)}–${Math.round(b.test!.right)} px)`);
+  });
+  await named(page, `${l} 1280 · PRESENCE: the open panel without its span`, async () => {
+    const before = await page.evaluate(() => {
+      // From the module itself up to ITS open panel, then the panel's room (the element carrying the span): a bare
+      // [data-tile-panel] query can match another element first.
+      const panel = document.querySelector("[data-voice-module]")?.closest("[data-tile-panel]");
+      const room = panel?.parentElement as HTMLElement | undefined;
+      if (!room) return null;
+      const was = room.style.getPropertyValue("margin-inline-end");
+      room.style.setProperty("margin-inline-end", "0px", "important");
+      return was;
+    });
+    assert.ok(before !== null, "sensor: the open panel's room");
+    try {
+      await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+      const planted = besideProblem(await moduleBoxes(page), rtl);
+      assert.ok(planted && !planted.startsWith("sensor"), `PRESENCE: without the span the card must stack (RED); read: ${planted ?? "beside"}`);
+      ok(`${l} 1280: presence: the open panel without its span → the test card stacks (${planted})`);
+    } finally {
+      await page.evaluate((was) => {
+        const room = document.querySelector("[data-voice-module]")?.closest("[data-tile-panel]")?.parentElement as HTMLElement | undefined;
+        if (!room) return;
+        if (was) room.style.setProperty("margin-inline-end", was);
+        else room.style.removeProperty("margin-inline-end");
+      }, before ?? "");
+    }
+  });
+}
+
 /**
  * Opens `id` (a real click) and judges it: exactly ONE page scroll write
  * since the click (the reveal), and none of the reveal's listeners attached
@@ -1065,7 +1187,7 @@ function inPlaceProblem(r: OpenRead, want: string): string | null {
 //   home      the public landing's #features mock
 //   hero      /<l>/dashboard/reception: the status card's « Voix » meta (hero-section.tsx)
 //   tile      /<l>/dashboard/my-agent: the voice tile's summary (config-form.tsx)
-//   picker    /<l>/dashboard/my-agent?tile=voice: the picker's cards (VoiceBrick.tsx), full page
+//   picker    /<l>/dashboard/my-agent?tile=voice: the picker's cards (the voice module's VoiceCards.tsx), full page
 //   admin     /admin/users/<id>/my-agent?tile=voice: the admin's view of the same account, full page
 //   admin-engine-prices-voice-select  (#670 / #684, fr only, 390 + 1280) … the « Moteur vocal »
 //             select OPEN (short « name — cost » options), its compact price list and the line
@@ -1574,11 +1696,13 @@ async function voiceSlugProof(): Promise<void> {
         await admin.page.getByRole("button", { name: L.CAMP.saveCta, exact: true }).first().click();
         await networkQuiet(admin.page, `#666 outbound ${w} saved`);
       };
-      const oChecked = () => admin.page.locator('[role="radio"][data-id="noam"][aria-checked="true"]');
+      // The outbound editor's voice tile is the voice module (follow-up PR): its cards carry data-voice-id.
+      const oChecked = () => admin.page.locator('[data-voice-module] [role="radio"][data-voice-id="noam"][aria-checked="true"]');
       const oBefore = outboundVoice();
       await openEditor();
       await until("outbound: the stored voice « noam » selected", oChecked().first().waitFor());
       await reviewCapture(admin.page, `vp${w}-fr-666-outbound-picker`, { fullPage: true });
+      if (w === 1280) await outboundTestCardBeside(admin.page);
       await save();
       const oAfter1 = outboundVoice();
       await openEditor();
@@ -1665,6 +1789,68 @@ async function adminSampleFailureCapture(): Promise<void> {
   }
 }
 
+// ── 5a. The voice tile's viewport: the save dock vs the mic button (--captures only) ──
+// VP 16/12: VIEWPORT shots (not full page) at 1280×800 and 390×844, fr, ACCOUNTS["tile-open"][0] as seeded (no
+// write), ?tile=voice scrolled so the module's mic button is in view: vp1280-fr-reception-voice-viewport /
+// vp390-fr-reception-voice-viewport, both boxes printed. At 1280 the fixed dock's box must NOT intersect the mic
+// button's (recorded as a failure); at 390 it is captured and printed only.
+async function receptionVoiceViewportCaptures(): Promise<void> {
+  const tenant = ACCOUNTS["tile-open"][0];
+  for (const w of [1280, 390] as Width[]) {
+    const name = `vp${w}-fr-reception-voice-viewport`;
+    const { context, page } = await newSession("fr", w);
+    try {
+      await signIn(page, "fr", tenant);
+      await page.goto(`${BASE()}/fr/dashboard/my-agent?tile=voice`);
+      const mic = page.locator(`${VOICE_MODULE} [data-vm-test-button]`);
+      await until(`${name}: the module's mic button`, mic.waitFor());
+      await networkQuiet(page, `${name}: ?tile=voice`);
+      await mic.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+      await page.mouse.move(0, 0);
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const micBox = await mic.boundingBox();
+      const dock = saveDock(page);
+      const dockBox = (await dock.count()) > 0 && (await dock.first().isVisible()) ? await dock.first().boundingBox() : null;
+      await reviewCapture(page, name);
+      const fmtBox = (b: { x: number; y: number; width: number; height: number } | null) => (b ? `x ${Math.round(b.x)}–${Math.round(b.x + b.width)} y ${Math.round(b.y)}–${Math.round(b.y + b.height)}` : "none");
+      console.log(`capture ${name}: viewport ${w}×${w === 1280 ? 800 : 844}; mic button ${fmtBox(micBox)}; save dock ${fmtBox(dockBox)}`);
+      if (w === 1280)
+        await step(page, `fr 1280 · the save dock does not cover the voice module's mic button`, async () => {
+          assert.ok(micBox, "sensor: the mic button's box");
+          const hit = !!dockBox && micBox.x < dockBox.x + dockBox.width && dockBox.x < micBox.x + micBox.width && micBox.y < dockBox.y + dockBox.height && dockBox.y < micBox.y + micBox.height;
+          assert.ok(!hit, `the save dock (${fmtBox(dockBox)}) intersects the mic button (${fmtBox(micBox)})`);
+          ok(`fr 1280: the save dock (${fmtBox(dockBox)}) does not intersect the mic button (${fmtBox(micBox)})`);
+        });
+    } catch (e) {
+      console.log(`capture missing: ${name}: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+    } finally {
+      await context.close();
+    }
+  }
+}
+
+/** The mock samples the captures plant (warm, fr, as suite 10): the OpenAI recommended voices by name, every Grok voice by our id. */
+const RECEPTION_SAMPLE_IDS = [...RECOMMENDED_VOICE_IDS, ...engineVoices("xai").map((v) => v.id)];
+
+/** Plants 1 s of silence per MISSING key only; returns the ids of the rows it inserted (removed after). */
+function plantReceptionSamples(): string[] {
+  const out = psql(
+    `insert into voice_samples (voice_id, style, language, version, audio_pcm, sample_rate)
+     select k.voice, 'warm', 'fr', :v, decode(repeat('00', 48000), 'hex'), 24000
+       from unnest(string_to_array(:'ids', ',')) as k(voice)
+      where not exists (select 1 from voice_samples s where s.voice_id = k.voice and s.style = 'warm' and s.language = 'fr' and s.version = :v)
+     returning id;`,
+    { v: VOICE_SAMPLE_VERSION, ids: RECEPTION_SAMPLE_IDS.join(",") },
+  );
+  const ids = out ? out.split("\n").filter(Boolean) : [];
+  console.log(`captures: ${ids.length} reception mock sample(s) planted (missing keys only), removed after`);
+  return ids;
+}
+
+function removeReceptionSamples(rowIds: string[]): void {
+  if (rowIds.length) psql(`delete from voice_samples where id::text = any(string_to_array(:'ids', ','));`, { ids: rowIds.join(",") });
+}
+
 // ── 7. The reception voice cards (--captures only, never in the default run) ──
 // VP 15/12 (#697): each card shows the voice's NAME on the lead line and its gender under it (no
 // tone word); « Écouter » stays where it was, under the list. fr / en / he × 390 / 1280 (he = RTL),
@@ -1706,8 +1892,8 @@ async function voiceCardCaptures(): Promise<void> {
           await page.mouse.move(0, 0);
           const all = await group.locator('[role="radio"][data-voice-id]').count();
           await reviewCapture(page, `${name}-expanded`, { fullPage: true });
-          console.log(`capture ${name}-expanded: the same page after a click on « ${L.VB.allVoices} » (UI only, no save); ${all} voice cards; full page`);
-        } else console.log(`capture ${name}: the list is not collapsed (no « ${L.VB.allVoices} »): no -expanded shot`);
+          console.log(`capture ${name}-expanded: the same page after a click on the module's show-all button (UI only, no save); ${all} voice cards; full page`);
+        } else console.log(`capture ${name}: the list is not collapsed (no show-all button): no -expanded shot`);
       } catch (e) {
         console.log(`capture missing: ${name}: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
       } finally {

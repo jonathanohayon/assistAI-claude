@@ -3,6 +3,7 @@
 // fields): ONE place that knows how the bricks become today's payload.
 
 import type { ResolvedCall } from "@/lib/agent/contract";
+import { servedLanguageRule } from "@/lib/agent/call-language-rule";
 import { outboundSessionInstructions } from "@/lib/agent/session-instructions";
 import { inboundInstructionsBlock, inboundKnowledgeBlock } from "@/lib/knowledge/render";
 import { outboundKnowledgeText } from "@/lib/knowledge/outbound-sheet";
@@ -34,6 +35,22 @@ export function brickFields(r: ResolvedCall) {
   };
 }
 
+/**
+ * Voice v2: the call's language rule from the agent's own voice (its engine,
+ * the default engine × language table, its lock), as a call that no
+ * override or language fallback moves serves it.
+ */
+function voiceLanguageRule(r: ResolvedCall) {
+  const { voice, persona } = r.agent;
+  return servedLanguageRule({
+    primary: persona.primaryLanguage,
+    spoken: persona.languages,
+    engine: voice.engine === "auto" ? "openai" : voice.engine,
+    model: voice.advanced.model,
+    lock: voice.languageLock,
+  });
+}
+
 /** Receptionist: the prompt blocks the bricks own (knowledge, persona, language). */
 export function receptionistBlocks(r: ResolvedCall) {
   const { agent, account } = r;
@@ -41,7 +58,7 @@ export function receptionistBlocks(r: ResolvedCall) {
   return {
     knowledge: inboundKnowledgeBlock(sheetAsBusiness),
     persona: inboundInstructionsBlock(agent.knowledge),
-    language: inboundLanguageDirective(agent.persona.primaryLanguage, agent.persona.languages),
+    language: inboundLanguageDirective(agent.persona.primaryLanguage, agent.persona.languages, voiceLanguageRule(r)),
   };
 }
 
@@ -86,6 +103,7 @@ export function outboundPrompt(
       spokenLanguages: p.languages,
       baseGreeting,
       disclosure: p.aiDisclosure,
+      languageRule: voiceLanguageRule(r),
     }),
     greetingInstructions: outboundGreetingWithDisclosure(baseGreeting, p.aiDisclosure, {
       language: p.primaryLanguage,

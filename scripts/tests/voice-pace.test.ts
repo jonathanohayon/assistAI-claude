@@ -1,16 +1,16 @@
-// Unit tests for the 5-notch pace (V9a): today's 3 paces unchanged, the two
-// ends folded into fields the live worker reads, the clamp respected.
+// Unit tests for the 5-notch pace (V9a), voice v2: the web serves the STOP
+// (all 5 values, no end-pace fold, no pace words, the base speed); the
+// worker maps it per engine (tamara-voice speedFor).
 // Run with:  npx tsx scripts/tests/voice-pace.test.ts
 import assert from "node:assert/strict";
 
 import { DEFAULT_VOICE, mergeVoice, VOICE_STYLES, type Voice } from "../../lib/voice/contract";
-import { END_PACE_WORDS, toEngineSettings } from "../../lib/voice/engine";
+import { toEngineSettings } from "../../lib/voice/engine";
 import { inboundColumnsFromVoice } from "../../lib/voice/store";
 import { fromInboundColumns } from "../../lib/voice/adapters";
 import { PACE_SPEED, VOICE_PACES } from "../../lib/voice/public";
 
 const WORKER_PACE_FACTOR = { slow: 0.9, normal: 1, fast: 1.15 } as const; // worker src/voice-profile.ts
-const clamp = (s: number) => Math.min(1.5, Math.max(0.5, Math.round(s * 100) / 100)); // worker clampSpeed
 const ctx = { defaultModel: "gpt-realtime-2" };
 const voice = (pace: string, engine: Voice["engine"] = "auto", extra: Partial<Voice> = {}): Voice => {
   const m = mergeVoice({ ...DEFAULT_VOICE, engine, ...extra }, { pace });
@@ -24,34 +24,23 @@ for (const p of ["slow", "normal", "fast"] as const) assert.equal(PACE_SPEED[p],
 const f = VOICE_PACES.map((p) => PACE_SPEED[p]);
 assert.ok(f.every((x, i) => i === 0 || x > f[i - 1]), "factors increase very_slow → very_fast");
 
-// slow / normal / fast: served exactly as before (pace as is, base speed, the worker applies the factor).
+// Every pace, every engine: the stop as is, the base speed, no pace words.
+for (const p of VOICE_PACES) {
+  for (const engine of ["auto", "openai", "gemini", "xai"] as const) {
+    const e = toEngineSettings(voice(p, engine, { advanced: { ...DEFAULT_VOICE.advanced, speakingStyle: "Ton chaleureux." } }), ctx);
+    assert.equal(e.voiceProfile.pace, p, `${engine} ${p}: the stop served`);
+    assert.equal(e.speed, 1, `${engine} ${p}: the base speed`);
+    assert.equal(e.voiceProfile.speakingStyle, "Ton chaleureux.", `${engine} ${p}: no pace words`);
+  }
+}
+// slow / normal / fast without a speaking style: byte-identical to before.
 for (const p of ["slow", "normal", "fast"] as const) {
   for (const engine of ["auto", "gemini", "xai"] as const) {
-    const e = toEngineSettings(voice(p, engine), ctx);
-    assert.equal(e.voiceProfile.pace, p);
-    assert.equal(e.speed, 1);
-    assert.equal(e.voiceProfile.speakingStyle, "");
+    assert.equal(toEngineSettings(voice(p, engine), ctx).voiceProfile.speakingStyle, "");
   }
 }
 
-// The two ends, OpenAI: served pace "normal" + the factor in the speed → the
-// live worker produces exactly base × factor.
-for (const p of ["very_slow", "very_fast"] as const) {
-  const e = toEngineSettings(voice(p), ctx);
-  assert.equal(e.voiceProfile.pace, "normal");
-  assert.equal(clamp(e.speed * WORKER_PACE_FACTOR[e.voiceProfile.pace as "normal"]), PACE_SPEED[p]);
-}
-// …Gemini / Grok: pace "normal" + the stronger sentence first in the style line; speed untouched.
-for (const engine of ["gemini", "xai"] as const) {
-  for (const p of ["very_slow", "very_fast"] as const) {
-    const e = toEngineSettings(voice(p, engine, { advanced: { ...DEFAULT_VOICE.advanced, speakingStyle: "Ton chaleureux." } }), ctx);
-    assert.equal(e.voiceProfile.pace, "normal");
-    assert.equal(e.voiceProfile.speakingStyle, `${END_PACE_WORDS[p]} Ton chaleureux.`);
-    assert.equal(e.speed, 1);
-  }
-}
-
-// The legacy columns keep the REAL pace (folded only when serving), and read back exactly.
+// The legacy columns keep the REAL pace, and read back exactly.
 for (const p of VOICE_PACES) {
   const cols = inboundColumnsFromVoice(voice(p), "gpt-realtime-2");
   assert.equal((cols.voiceProfile as { pace: string }).pace, p);
@@ -67,19 +56,15 @@ for (const speed of [1.13, 0.87, 1.5]) {
   assert.equal(voice("very_fast", "auto", { advanced: v.advanced }).advanced.speed, null);
 }
 
-// The worst combinations stay inside the worker's 0.5–1.5 clamp (preset base speed, every style).
-let lo = Infinity;
-let hi = -Infinity;
+// Every style × pace: the base speed; the pace stop is the voice's own,
+// or at "normal" the speed-carrying preset's stop (dynamic fast, calm slow).
 for (const style of VOICE_STYLES) {
   for (const p of VOICE_PACES) {
     const e = toEngineSettings(voice(p, "auto", { style }), ctx);
-    const finalSpeed = e.speed * WORKER_PACE_FACTOR[e.voiceProfile.pace as keyof typeof WORKER_PACE_FACTOR];
-    lo = Math.min(lo, finalSpeed);
-    hi = Math.max(hi, finalSpeed);
-    assert.ok(finalSpeed >= 0.5 && finalSpeed <= 1.5, `${style} + ${p} = ${finalSpeed}`);
+    assert.equal(e.speed, 1, `${style} + ${p}`);
+    const want = p !== "normal" ? p : style === "dynamic" ? "fast" : style === "calm" ? "slow" : "normal";
+    assert.equal(e.voiceProfile.pace, want, `${style} + ${p}`);
   }
 }
-assert.equal(Math.round(hi * 1000) / 1000, 1.404, "very_fast + dynamic");
-assert.equal(Math.round(lo * 1000) / 1000, 0.736, "very_slow + calm");
 
 console.log("ALL VOICE-PACE TESTS PASSED");

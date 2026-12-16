@@ -1,8 +1,10 @@
 // The home's Features mocks show real dashboard settings, in the dashboard's
 // own words, at the product's defaults (components/marketing/feature-mock-settings.ts):
 //   - every message key the mocks read is one the Voice / Personality tile
-//     reads, and exists in fr/en/he;
-//   - the slider ranges are the tile's, the positions the product defaults;
+//     reads, and exists in fr/en/he. The Voice tile is the voice module since
+//     the follow-up PR (its own strings): each VoiceBrick key the mock reads
+//     must carry, in every locale, the module's own wording of that control;
+//   - the slider ranges are the tile's (the module's), the positions the product defaults;
 //   - the client component hard-codes no setting label.
 // Run with:  npx tsx scripts/tests/feature-mock-settings.test.ts
 
@@ -19,34 +21,56 @@ import {
   VOICE_MOCK_KEYS,
 } from "../../components/marketing/feature-mock-settings";
 
+import { MORE_FIELDS_MESSAGES } from "../../components/voice-module/more-fields/messages";
+import { NOISE_RANGE as MODULE_NOISE, PATIENCE_RANGE as MODULE_PATIENCE } from "../../components/voice-module/more-fields/limits";
+import { STYLE_MESSAGES } from "../../components/voice-module/style-messages";
+import type { VoiceModuleLocale } from "../../components/voice-module/types";
+
 const ROOT = new URL("../../", import.meta.url).pathname;
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
-const VOICE_TILE = read("components/bricks/voice/VoiceBrick.tsx");
 const PERSONA_TILE = read("components/bricks/persona/PersonaBrick.tsx");
-const TILE: Record<string, string> = { VoiceBrick: VOICE_TILE, PersonaBrick: PERSONA_TILE };
+/** The voice module's wording of each VoiceBrick key the mock reads (the tile's own copy, per locale). */
+const MODULE_WORD: Record<string, (l: VoiceModuleLocale) => string> = {
+  paceLabel: (l) => STYLE_MESSAGES[l].paceLabel,
+  "pace.very_slow": (l) => STYLE_MESSAGES[l].pace.very_slow,
+  "pace.slow": (l) => STYLE_MESSAGES[l].pace.slow,
+  "pace.normal": (l) => STYLE_MESSAGES[l].pace.normal,
+  "pace.fast": (l) => STYLE_MESSAGES[l].pace.fast,
+  "pace.very_fast": (l) => STYLE_MESSAGES[l].pace.very_fast,
+  patienceLabel: (l) => MORE_FIELDS_MESSAGES[l].patienceLabel,
+  patienceMin: (l) => MORE_FIELDS_MESSAGES[l].patienceMin,
+  patienceMax: (l) => MORE_FIELDS_MESSAGES[l].patienceMax,
+  noiseLabel: (l) => MORE_FIELDS_MESSAGES[l].noiseLabel,
+  noiseMin: (l) => MORE_FIELDS_MESSAGES[l].noiseMin,
+  noiseMax: (l) => MORE_FIELDS_MESSAGES[l].noiseMax,
+  bargeInLabel: (l) => MORE_FIELDS_MESSAGES[l].bargeInLabel,
+  languageLockLabel: (l) => MORE_FIELDS_MESSAGES[l].languageLockLabel,
+};
 
 // --- Keys: the tile's own, present in every locale -----------------------
 const keys: [string, string][] = [
   ...Object.values(VOICE_MOCK_KEYS).flatMap((k) => Object.values(k).map((key): [string, string] => ["VoiceBrick", key])),
   ...CONFIG_MOCK_SWITCHES.map((s): [string, string] => [s.ns, s.key]),
 ];
-for (const [ns, key] of keys) {
-  assert.ok(TILE[ns].includes(`t("${key}")`), `${ns} tile reads t("${key}")`);
-  for (const l of ["fr", "en", "he"]) {
+// The mock's pace word (`pace.${default}`) is read too.
+const paceDefaultKey = `pace.${featureMockLabels((k) => k, (k) => k).sliders.find((x) => x.id === "pace")!.value!.replace(/^pace\./, "")}`;
+for (const [ns, key] of [...keys, ["VoiceBrick", paceDefaultKey] as [string, string]]) {
+  if (ns === "VoiceBrick") assert.ok(MODULE_WORD[key], `VoiceBrick.${key}: the voice module has that control's word`);
+  else assert.ok(PERSONA_TILE.includes(`t("${key}")`), `${ns} tile reads t("${key}")`);
+  for (const l of ["fr", "en", "he"] as const) {
     const m = JSON.parse(read(`messages/${l}.json`));
     const v = key.split(".").reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], m[ns]);
     assert.equal(typeof v, "string", `${l}: ${ns}.${key} exists`);
+    if (ns === "VoiceBrick") assert.equal(v, MODULE_WORD[key](l), `${l}: ${ns}.${key} = the voice module's own word (no drift)`);
   }
 }
+// Presence: a drifted catalogue word is caught.
+assert.notEqual("Rythme", MODULE_WORD.paceLabel("fr"), "sensor: a different word differs");
 
-// --- Ranges: the tile's <Slider min max> ---------------------------------
-const range = (labelKey: string) => {
-  const m = VOICE_TILE.match(new RegExp(`label=\\{t\\("${labelKey}"\\)\\}[\\s\\S]*?min=\\{(\\d+)\\}[\\s\\S]*?max=\\{(\\d+)\\}`));
-  assert.ok(m, `${labelKey} slider found in the tile`);
-  return { min: Number(m[1]), max: Number(m[2]) };
-};
-assert.deepEqual(range(VOICE_MOCK_KEYS.patience.label), { ...PATIENCE_RANGE });
-assert.deepEqual(range(VOICE_MOCK_KEYS.noise.label), { ...NOISE_RANGE });
+// --- Ranges: the tile's sliders ----------------------------------------
+// The module's own ranges (components/voice-module/more-fields/limits.ts, the sliders' min / max).
+assert.deepEqual({ ...MODULE_PATIENCE }, { ...PATIENCE_RANGE });
+assert.deepEqual({ ...MODULE_NOISE }, { ...NOISE_RANGE });
 
 // --- AI disclosure default: the column's ----------------------------------
 assert.ok(

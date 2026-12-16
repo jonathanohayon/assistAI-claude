@@ -27,7 +27,7 @@ const grokId = (n: string) => catalogueIdFor("xai", n)!;
 // (1) a tenant's DIRECT write → 403 naming the field
 const direct = save(row("xai"), { advanced: { voiceOverrides: { xai: "ara" } } });
 assert.ok(direct && "error" in direct && direct.error.status === 403, JSON.stringify(direct));
-assert.ok("error" in direct! && direct.error.body.fields?.includes("advanced.voiceOverrides"));
+assert.ok("error" in direct! && direct.error.body.fields?.includes("voice.advanced.voiceOverride"));
 // (2) a tenant saving another field, or re-sending the unchanged overrides → passes
 const admSet = row("xai", "ash", { voiceOverrides: { xai: "zagan" } });
 assert.ok(save(admSet, { noiseReduction: 5 }) && "updates" in save(admSet, { noiseReduction: 5 })!);
@@ -129,6 +129,9 @@ console.log("ALL VOICE-CHOICE TESTS PASSED");
   assert.ok(!gm.options.some((o) => o.sampleUrl?.includes("marin")));
   const xa = tenantVoiceChoice(currentInboundVoice(null, row("xai", "marin")), "xai", lookup);
   assert.ok(xa.options.every((o) => !("sampleUrl" in o)), "no Grok recording yet → no Écouter");
-  for (const o of oa.options) for (const k of Object.keys(o)) assert.ok(["id", "gender", "recommended", "sampleUrl"].includes(k), k);
+  for (const o of oa.options) for (const k of Object.keys(o)) assert.ok(["id", "gender", "recommended", "best", "sampleUrl"].includes(k), k);
+  // Voice v2 (e): `best` (the « Recommandée » badge) only on OpenAI marin / cedar, only when true.
+  assert.deepEqual(oa.options.filter((o) => "best" in o).map((o) => [o.id, o.best]), [[catalogueIdFor("openai", "marin"), true], [catalogueIdFor("openai", "cedar"), true]].sort((x, y) => String(x[0]).localeCompare(String(y[0]))));
+  assert.ok([...gm.options, ...xa.options].every((o) => !("best" in o)), "no best on Gemini / Grok");
   console.log("ALL VOICE-CHOICE V8c TESTS PASSED");
 }

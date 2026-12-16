@@ -77,8 +77,8 @@ export type VoiceViewControl = {
 
 export type VoiceViewLanguage = { code: CallLanguage; isDefault: boolean };
 
-/** A voice the picker offers (VoxVoiceOption's shape without a sample: our catalogue id, never a supplier name). */
-export type LanguageVoiceOption = { id: string; gender: "f" | "m"; recommended: boolean };
+/** A voice the picker offers (VoxVoiceOption's shape without a sample: our catalogue id, never a supplier name). `best` = the « Recommandée » badge, present only when true. */
+export type LanguageVoiceOption = { id: string; gender: "f" | "m"; recommended: boolean; best?: true };
 
 /**
  * What the screen shows for ONE call language, on the engine a call in that
@@ -434,7 +434,7 @@ export async function loadConnectorVoiceView(
     const lists = new Map<CallLanguage, { s: Served; voices: LanguageVoiceOption[] }>();
     for (const l of offered) {
       const s = served[l]!;
-      const voices = tenantVoiceChoice(s.voice, s.engine).options.map((o) => ({ id: o.id, gender: o.gender, recommended: o.recommended }));
+      const voices = tenantVoiceChoice(s.voice, s.engine).options.map((o) => ({ id: o.id, gender: o.gender, recommended: o.recommended, ...(o.best ? { best: true as const } : {}) }));
       lists.set(l, { s, voices });
     }
     const keys = [...new Set([...[...lists.values()].flatMap((x) => x.voices.map((v) => v.id)), ...(storedId ? [storedId] : [])])];
@@ -560,7 +560,7 @@ export type BrowserVoiceProfile = Omit<TenantVoiceProfile, "engine" | "model">;
  * A voice as a browser receives it (issue #666): its name SLUG (« liat ») and
  * its name (« Liat »), never our catalogue id nor a supplier voice name.
  */
-export type BrowserVoiceOption = { slug: string; label: string; gender: "f" | "m"; recommended: boolean };
+export type BrowserVoiceOption = { slug: string; label: string; gender: "f" | "m"; recommended: boolean; best?: true };
 
 /** A language entry as a browser receives it: voices by slug, equivalentOf keyed (and valued) by slug. */
 export type BrowserLanguageEntry = Omit<VoiceLanguageEntry, "voices" | "equivalentOf"> & {
@@ -590,7 +590,7 @@ export function slugEntry(e: VoiceLanguageEntry): BrowserLanguageEntry {
   for (const [k, v] of Object.entries(e.equivalentOf)) equivalentOf[slugForVoice(k)!] = v === null ? null : slugForVoice(v);
   return {
     ...e,
-    voices: byDisplayOrder(e.voices).map((v) => ({ ...slugOption(v.id), gender: v.gender, recommended: v.recommended })),
+    voices: byDisplayOrder(e.voices).map((v) => ({ ...slugOption(v.id), gender: v.gender, recommended: v.recommended, ...(v.best ? { best: true as const } : {}) })),
     equivalentOf,
   };
 }

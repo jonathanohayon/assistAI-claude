@@ -3,6 +3,7 @@
 // set by an admin → allowed, value untouched. Mock data only.
 // Run with:  npx tsx scripts/tests/voice-gates.test.ts
 
+import { fieldIdOf } from "../../lib/voice/field-ids";
 import assert from "node:assert/strict";
 
 import { DEFAULT_VOICE, STYLE_SELECTOR_TENANT_VISIBLE, type Voice } from "../../lib/voice/contract";
@@ -57,12 +58,12 @@ for (const [patch, field] of [
   [{ advanced: { voiceOverrides: {} } }, "advanced.voiceOverrides"],
 ] as const) {
   const r = planVoiceWrite(adminSet, patch, false);
-  assert.ok(!r.ok && r.status === 403 && r.error === "admin_only" && r.fields?.includes(field), `${field}`);
+  assert.ok(!r.ok && r.status === 403 && r.error === "admin_only" && r.fields?.includes(`voice.${fieldIdOf(field)}`), `${field}`);
 }
 // from the defaults: a tenant can't pick a non-warm style either
 {
   const r = planVoiceWrite(DEFAULT_VOICE, { style: "professional" }, false);
-  assert.ok(!r.ok && r.fields?.includes("style"));
+  assert.ok(!r.ok && r.fields?.includes("voice.style"));
 }
 // admins can change everything
 assert.ok(planVoiceWrite(adminSet, { engine: "openai", style: "warm", advanced: { model: "gpt-realtime-2" } }, true).ok);

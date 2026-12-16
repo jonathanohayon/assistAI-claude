@@ -2324,7 +2324,7 @@
       },
       "pace": {
         "label": "Débit de parole",
-        "what": "Débit de parole de Tamara. OpenAI l'applique comme réglage de vitesse ; Gemini et Grok le suivent comme consigne de parole.",
+        "what": "Débit de parole de Tamara. Appliqué sur tous les moteurs : comme réglage de vitesse quand le moteur en a un, comme consigne de parole sinon.",
         "tip": "« Lent » pour un public âgé ou des lignes de mauvaise qualité ; « Rapide » pour des échanges très courts."
       },
       "pronunciations": {
@@ -2365,7 +2365,7 @@
       },
       "openaiReasoning": {
         "label": "Raisonnement",
-        "what": "Effort de réflexion d'OpenAI avant chaque réponse. « Selon le modèle » = aucun sur gpt-realtime-2, bas sur 2.1.",
+        "what": "Effort de réflexion d'OpenAI avant chaque réponse. « Selon le modèle » et « Défaut du fournisseur » = bas, sur tous les modèles.",
         "tip": "Plus haut = meilleur sur les demandes complexes mais réponses plus lentes ; gardez « Selon le modèle » pour la prise de rendez-vous."
       },
       "noiseReduction": {
@@ -2408,11 +2408,11 @@
         "far_field": "Champ lointain (haut-parleur, voiture)"
       },
       "openaiReasoning": {
-        "none": "Aucun",
+        "none": "Défaut du fournisseur (= bas)",
         "low": "Bas",
         "medium": "Moyen",
         "high": "Haut",
-        "default": "Selon le modèle"
+        "default": "Selon le modèle (bas)"
       },
       "pace": {
         "very_slow": "Très lent",
@@ -2506,26 +2506,11 @@
     "developerSettings": "Réglages développeur"
   },
   "VoiceBrick": {
-    "voiceLabel": "Voix",
-    "genderFilter": "Afficher les voix",
-    "genderAll": "Toutes",
-    "genderF": "Féminine",
-    "genderM": "Masculine",
-    "allVoices": "Voir les {count} voix",
-    "styleLabel": "Style",
-    "style": {
-      "warm": "Chaleureux",
-      "professional": "Professionnel",
-      "dynamic": "Dynamique",
-      "calm": "Posé"
-    },
     "listen": "Écouter",
     "stop": "Arrêter",
     "invalid": "Cette valeur ne peut pas être enregistrée. Vérifiez le champ et réessayez.",
     "ownVoiceAgentsNote": "Les agents qui ont leur propre voix ne suivent pas ce changement.",
     "paceLabel": "Rythme de parole",
-    "paceReset": "Réinitialiser",
-    "speedFollowsPace": "Suit le rythme",
     "pace": {
       "very_slow": "Très lent",
       "slow": "Lent",
@@ -2535,49 +2520,14 @@
       "custom": "Personnalisé"
     },
     "patienceLabel": "Patience avant de répondre",
-    "patienceHint": "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
     "patienceMin": "Répond vite",
     "patienceMax": "Attend plus",
     "bargeInLabel": "Le client peut couper la parole",
     "languageLockLabel": "Rester dans la langue par défaut",
     "noiseLabel": "Réduction du bruit de fond",
-    "noiseHint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
     "noiseMin": "Légère",
     "noiseMax": "Forte",
-    "keyTermsLabel": "Mots à bien reconnaître",
-    "keyTermsHint": "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
-    "keyTermsPlaceholder": "ex. un nom de marque",
-    "add": "Ajouter",
-    "remove": "Retirer {item}",
-    "pronunciationsLabel": "Prononciations",
-    "pronunciationsHint": "Comment Tamara doit dire un mot à voix haute.",
-    "termLabel": "Mot",
-    "sayAsLabel": "À prononcer",
-    "saidAs": "dit « {sayAs} »",
-    "developerHint": "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
-    "advanced": {
-      "minInterruptionMs": "Durée minimale pour couper la parole",
-      "idleHangupSec": "Silence avant de raccrocher",
-      "maxDurationMin": "Durée maximale d'un appel",
-      "speed": "Vitesse exacte"
-    },
-    "unit": {
-      "ms": "ms",
-      "s": "s",
-      "min": "min"
-    },
     "voiceRefused": "Cette voix ne peut pas être utilisée pour cet agent. Choisissez-en une autre dans la liste.",
-    "fewerVoices": "Voir moins",
-    "bargeInOn": "Tamara s'arrête dès que la personne parle.",
-    "bargeInOff": "Tamara finit toujours sa phrase.",
-    "languageLockOn": "Tamara répond toujours dans votre langue par défaut.",
-    "languageLockOff": "Tamara suit la langue de la personne qui appelle.",
-    "advancedHint": {
-      "minInterruptionMs": "Si la personne parle moins longtemps, Tamara continue sa phrase.",
-      "idleHangupSec": "Après ce silence, Tamara dit au revoir et raccroche.",
-      "maxDurationMin": "Arrivé à cette durée, Tamara conclut l'appel poliment.",
-      "speed": "Vide : suit le rythme choisi. Un nombre (ex. 1,1) le remplace, et le rythme affiche « Personnalisé »."
-    },
     "liveTestLink": "Tester en direct"
   },
   "PersonaBrick": {

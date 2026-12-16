@@ -1,4 +1,4 @@
-// Build-time proof: tamara-voice is installed from the v0.5.0 release asset
+// Build-time proof: tamara-voice is installed from the v0.6.0 release asset
 // (resolved over https, integrity pinned, no git or ssh), and the web imports
 // it only from the files listed in ALLOWED_IMPORTERS below (a new importer
 // is added there consciously). A client component imports it only when listed
@@ -16,7 +16,7 @@ const ROOT = path.resolve(__dirname, "..", "..");
 const rootRequire = createRequire(path.join(ROOT, "package.json"));
 
 const ASSET_URL =
-  "https://github.com/jonathanohayon/tamara-voice/releases/download/v0.5.0/tamara-voice-0.5.0.tgz";
+  "https://github.com/jonathanohayon/tamara-voice/releases/download/v0.6.0/tamara-voice-0.6.0.tgz";
 
 // ── The installed package ───────────────────────────────────────────────
 const pkgPath = rootRequire.resolve("tamara-voice/package.json");
@@ -27,7 +27,7 @@ const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as {
   exports: Record<string, { import?: string } | string>;
 };
 assert.equal(pkg.name, "tamara-voice");
-assert.equal(pkg.version, "0.5.0");
+assert.equal(pkg.version, "0.6.0");
 
 // Its dist entry ships in the tarball (no build step on install).
 const rootExport = pkg.exports["."];
@@ -52,10 +52,10 @@ const lock = JSON.parse(lockText) as {
 assert.equal(lock.packages[""].dependencies?.["tamara-voice"], ASSET_URL, "root dependency is the release asset");
 const locked = lock.packages["node_modules/tamara-voice"];
 assert.ok(locked, "lock has node_modules/tamara-voice");
-assert.equal(locked.version, "0.5.0");
+assert.equal(locked.version, "0.6.0");
 assert.equal(locked.resolved, ASSET_URL);
-// #671: the v0.5.0 asset (GPT-Live), its sha512 as computed on the downloaded release asset.
-assert.match(locked.integrity ?? "", /^sha512-RJUkITJ6kzl3CTGccNLB3/);
+// Voice v2: the v0.6.0 asset (75063 bytes), its sha512 as computed on the downloaded release asset.
+assert.equal(locked.integrity, "sha512-8O8RdWQ32tnTfWavTSfytqfVITCU/CADsu8mO5fWSQrAxqZFkzi6xFptkFVgSvx8FvzyxHDwvWA2xgjA6aJ4pA==");
 assert.equal(lock.packages["node_modules/tamara-voice/node_modules/zod"], undefined, "no nested zod copy");
 assert.ok(!lockText.includes("git+ssh"), "no git+ssh anywhere in the lock");
 assert.ok(!/"resolved":\s*"git\+/.test(lockText), "no git-resolved package in the lock");
@@ -116,7 +116,10 @@ for (const no of [
 // exact specifiers each imports. Any other importer, or a new specifier, fails.
 const ALLOWED_IMPORTERS: Record<string, string[]> = {
   // #582 (the v2 reader): the style / language applier and the stored-voice reader, server-side.
-  "lib/voice/engine.ts": ["tamara-voice/catalogue", "tamara-voice/engine"],
+  // Voice v2: + the root's STYLE_PRESET_STOPS / SPEED_STOP_TO_PACE (a preset's speed served as its stop).
+  "lib/voice/engine.ts": ["tamara-voice", "tamara-voice/catalogue", "tamara-voice/engine"],
+  // Voice v2 (4): the ONE language rule (languageRule, block B) in the prompt's language block, server-side.
+  "lib/persona/languages.ts": ["tamara-voice/engine"],
   "lib/voice/read.ts": ["tamara-voice", "tamara-voice/engine"],
   // #764: reception writes the v2 voice (mergeVoiceV2 / voiceV1ToV2 / toVoiceV1), and the route writes call it.
   "lib/voice/reception-v2-write.ts": ["tamara-voice"],
@@ -142,8 +145,8 @@ const ALLOWED_IMPORTERS: Record<string, string[]> = {
   // M3 (v0.4.3): the engine options and the served model's public name, SERVER-ONLY
   // (MODEL_DISPLAY / modelDisplay / offeredModels); the browser gets the computed fields, never the catalogue.
   "lib/voice/engine-choice.ts": ["tamara-voice/catalogue"],
-  // B4: the vox test microphone, the mic state machine (ui-core only; client components, see CLIENT_IMPORTERS).
-  "components/vox/MicTest.tsx": ["tamara-voice/ui-core"],
+  // B4: the vox test microphone's hook, the mic state machine (ui-core only; a client file, see CLIENT_IMPORTERS).
+  // Its view (components/vox/MicTest.tsx) is deleted: the voice module's mic card replaced it (VP 16/12).
   "components/vox/use-mic-test.ts": ["tamara-voice/ui-core"],
   // #669: the home try card's voice row, the same machine (ui-core only; client files, see CLIENT_IMPORTERS).
   "components/vox/VoiceTry.tsx": ["tamara-voice/ui-core"],
@@ -159,7 +162,6 @@ const ALLOWED_IMPORTERS: Record<string, string[]> = {
 // supplier-free slider rule). A listed file is checked as a client file even
 // without "use client" (the draft is a plain module the block imports).
 const CLIENT_ENTRIES: Record<string, string> = {
-  "components/vox/MicTest.tsx": "tamara-voice/ui-core",
   "components/vox/use-mic-test.ts": "tamara-voice/ui-core",
   "components/vox/VoiceTry.tsx": "tamara-voice/ui-core",
   "components/vox/voice-try.ts": "tamara-voice/ui-core",
@@ -205,16 +207,17 @@ for (const f of CLIENT_IMPORTERS) assert.deepEqual(specifiers(f), [CLIENT_ENTRIE
   const uiCore = readFileSync(path.join(path.dirname(pkgPath), (pkg.exports["./ui-core"] as { import: string }).import), "utf8");
   for (const m of stripComments(uiCore).matchAll(/\bfrom\s*["']([^"']+)["']/g)) assert.ok(m[1].startsWith("./"), `ui-core re-exports its own files only (${m[1]})`);
 }
-// Mutants on the REAL MicTest source: importing "tamara-voice/ui-core/voice-style" or the
+// Mutants on the REAL mic hook source (components/vox/use-mic-test.ts, the remaining ui-core client importer of
+// the mic test; re-homed from the deleted MicTest.tsx): importing "tamara-voice/ui-core/voice-style" or the
 // root "tamara-voice" fails; the same import from an unlisted client file fails.
 {
-  const MIC = "components/vox/MicTest.tsx";
+  const MIC = "components/vox/use-mic-test.ts";
   const mic = readFileSync(path.join(ROOT, MIC), "utf8");
-  assert.deepEqual(clientOffenders(MIC, mic), [], "the real MicTest passes");
+  assert.deepEqual(clientOffenders(MIC, mic), [], "the real mic hook passes");
   const withImport = (spec: string) => mic.replace(/^(import [^\n]*\n)/m, `$1import { x } from "${spec}";\n`);
   assert.ok(withImport("tamara-voice/ui-core/voice-style").includes('"tamara-voice/ui-core/voice-style"'), "the mutant source holds the import");
-  assert.deepEqual(clientOffenders(MIC, withImport("tamara-voice/ui-core/voice-style")), [`${MIC}: a client importer imports ${CLIENT_ENTRY} only, not tamara-voice/ui-core/voice-style`], "mutant: MicTest importing tamara-voice/ui-core/voice-style fails");
-  assert.deepEqual(clientOffenders(MIC, withImport("tamara-voice")), [`${MIC}: a client importer imports ${CLIENT_ENTRY} only, not tamara-voice`], "mutant: MicTest importing the root fails");
+  assert.deepEqual(clientOffenders(MIC, withImport("tamara-voice/ui-core/voice-style")), [`${MIC}: a client importer imports ${CLIENT_ENTRY} only, not tamara-voice/ui-core/voice-style`], "mutant: the mic hook importing tamara-voice/ui-core/voice-style fails");
+  assert.deepEqual(clientOffenders(MIC, withImport("tamara-voice")), [`${MIC}: a client importer imports ${CLIENT_ENTRY} only, not tamara-voice`], "mutant: the mic hook importing the root fails");
   assert.equal(clientOffenders("components/vox/VoiceStyleBlock.tsx", mic).length, 1, "mutant: an unlisted client importer fails");
 }
 // Mutants on the REAL draft source: importing "tamara-voice/ui-core/voice-style" (the engine-naming

@@ -21,6 +21,7 @@ import type { DecideDeps, EngineAlert } from "@/lib/engine-override-load";
 import type { LanguageGuard } from "@/lib/engine-language-guard";
 import { languageGuardedVoice, servedOn } from "@/lib/engine-language-voice";
 import { getEngineLanguages } from "@/lib/engine-languages-storage";
+import type { EngineLanguages } from "@/lib/engine-languages";
 import type { Voice } from "@/lib/voice/contract";
 import type { LanguageFallbackTarget } from "@/lib/voice/language-fallback-voice";
 
@@ -69,6 +70,12 @@ export type CallLanguageGuardInput = {
 export type CallLanguageResult = {
   voice: Voice;
   guard: LanguageGuard | { kind: "failed" };
+  /**
+   * The engine × language table the guard read (voice v2: the prompt's
+   * language block names the served engine's languages from it). Absent when
+   * the guard failed (the caller then uses the defaults).
+   */
+  languages?: EngineLanguages;
 };
 
 /**
@@ -118,12 +125,12 @@ export async function guardCallLanguage(input: CallLanguageGuardInput): Promise<
   // The pure core, shared with the voice picker (lib/voice/inbound-call-voice.ts).
   // The remap runs before the alert: a remap that throws alerts once (failed).
   const { voice, guard: g } = languageGuardedVoice({ ...input, languages });
-  if (g.kind === "speaks") return { voice, guard: g };
+  if (g.kind === "speaks") return { voice, guard: g, languages };
   console.warn(
     `[engine-language] ${input.path} ${input.userId}: ${g.ignored.wanted.engine} does not speak ${input.language}; ${g.kind === "fallback" ? `fallback ${g.engine}` : "no fallback, today's engine kept"}`,
   );
   await alertLanguage(input, g);
-  return { voice, guard: g };
+  return { voice, guard: g, languages };
 }
 
 /**

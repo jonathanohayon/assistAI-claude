@@ -81,6 +81,14 @@ export interface VoiceModuleCapabilities {
   admin: boolean;
   /** The mic test card is shown. */
   micTest: boolean;
+  /**
+   * The voice cards (+ « Écouter », the voice notes, « Voix actuelle », the listen hint). Absent = true (reception,
+   * vox's « Tamara mène »). false = none of them is in the DOM, and `voiceChoiceNote` (when given) says why
+   * (vox's « Tamara prête sa voix »: the worker speaks every line with one fixed voice, so a voice choice would
+   * change nothing audible; VP 16/12 stopgap). The style controls follow their OWN capabilities (the site turns
+   * them off too).
+   */
+  voiceChoice?: boolean;
   // ── « Plus de réglages » fields (reception's VoiceBrick level 2). Each one is its OWN capability: off or
   // absent → that control is not in the DOM and its draft key is never written. Reception: on, as VoiceBrick shows
   // them today (unconditionally); vox: off. Any of them on also renders « Plus de réglages » (./more-fields).
@@ -205,6 +213,8 @@ export interface VoiceModuleProps {
   testingScales?: readonly FineScaleKey[];
   /** The playback rate « Écouter » applies (the pace's preview), default 1. */
   previewRate?: number;
+  /** In place of the voice cards when capabilities.voiceChoice is false: the module's own line saying why. */
+  voiceChoiceNote?: "lendVoice";
 }
 
 // ── « Réglages développeur »: the module-owned developer / admin fields ─────────────────────────────────────────

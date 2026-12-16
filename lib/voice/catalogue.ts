@@ -41,6 +41,8 @@ export interface CatalogueVoice {
   descriptor: string | null;
   /** Rank among the engine's recommended voices of that gender (1–3), null = not recommended. */
   recommendedRank: 1 | 2 | 3 | null;
+  /** The supplier's own « best quality » pick (the « Recommandée » badge): OpenAI marin / cedar only. */
+  best: boolean;
   /**
    * Usable on a live call. OpenAI's realtime API doesn't offer fable, onyx
    * or nova (lib/realtime.ts allow-list): never offered, never an
@@ -53,6 +55,10 @@ export interface CatalogueVoice {
 const OPENAI_ORDER = VOICE_IDS;
 /** Recommended, per gender, in rank order (aligned across engines: rank r ↔ rank r). */
 const OPENAI_REC: Record<VoiceGender, string[]> = { f: ["marin", "coral", "sage"], m: ["cedar", "ballad", "ash"] };
+// OpenAI's own pick, Realtime voice guide: « For best quality, we recommend
+// using `marin` or `cedar`. » (the « Recommandée » badge). A flag on top of
+// OPENAI_REC, which stays as is (3 F + 3 M, rank-aligned across engines).
+const OPENAI_BEST: ReadonlySet<string> = new Set(["marin", "cedar"]);
 
 const GEMINI = SUPPLIER_VOICES.gemini as [string, VoiceGender, string][];
 // marin→Sulafat (Warm), cedar→Achird (Friendly), coral→Aoede (Breezy) are
@@ -73,13 +79,14 @@ export const VOICE_CATALOGUE: readonly CatalogueVoice[] = [
   ...OPENAI_ORDER.map((name, i) => ({
     id: `voice-${101 + i}`, engine: "openai" as const, name, gender: VOICE_GENDER[name], descriptor: null,
     recommendedRank: rank(OPENAI_REC, VOICE_GENDER[name], name),
+    best: OPENAI_BEST.has(name),
     available: PROVIDERS.openai.voices.includes(name),
   })),
   ...GEMINI.map(([name, gender, descriptor], i) => ({
-    id: `voice-${201 + i}`, engine: "gemini" as const, name, gender, descriptor, recommendedRank: rank(GEMINI_REC, gender, name), available: true,
+    id: `voice-${201 + i}`, engine: "gemini" as const, name, gender, descriptor, recommendedRank: rank(GEMINI_REC, gender, name), best: false, available: true,
   })),
   ...GROK.map(([name, gender], i) => ({
-    id: `voice-${301 + i}`, engine: "xai" as const, name, gender, descriptor: null, recommendedRank: rank(GROK_REC, gender, name), available: true,
+    id: `voice-${301 + i}`, engine: "xai" as const, name, gender, descriptor: null, recommendedRank: rank(GROK_REC, gender, name), best: false, available: true,
   })),
 ];
 

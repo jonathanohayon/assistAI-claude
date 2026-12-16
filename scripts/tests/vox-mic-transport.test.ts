@@ -245,7 +245,7 @@ async function main() {
 
   // ── 4. No data publishing of any kind in the mic's files ──────────────────
   const MIC_FILES = [
-    "components/vox/MicTest.tsx",
+    // (components/vox/MicTest.tsx, the old view, is deleted: the voice module's mic card replaced it.)
     "components/vox/use-mic-test.ts",
     "components/vox/mic-transport.ts",
     "components/vox/mic-transport-mock.ts",

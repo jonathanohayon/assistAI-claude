@@ -108,17 +108,20 @@ async function main() {
     assert.match(noAdminValue, /data-vm-dev="speed"/, "presence control: the speed still renders");
   });
 
-  await test("the module's strings: fr / en / he copied from today's keys (VoiceBrick, AdminVoiceProfile)", async () => {
+  // Since the follow-up PR the module is the SINGLE source of its developer strings: the VoiceBrick keys they were
+  // copied from are gone (scripts/tests/voice-module-strings-single-source.test.ts). The AdminVoiceProfile keys stay
+  // (read elsewhere), so the admin words stay pinned equal to them.
+  await test("the module's strings: fr / en / he; VoiceBrick copies gone (single source), AdminVoiceProfile copies equal (kept)", async () => {
     for (const l of ["fr", "en", "he"] as const) {
       const msgs = (await import(`../../messages/${l}.json`, { with: { type: "json" } })).default as Record<string, Record<string, unknown>>;
-      const vb = msgs.VoiceBrick as Record<string, Record<string, string> & string>;
+      const vb = msgs.VoiceBrick as Record<string, unknown>;
       const p = msgs.AdminVoiceProfile as Record<string, Record<string, Record<string, string>> & string>;
       const d = DEV_MESSAGES[l];
-      assert.equal(d.hint, vb.developerHint);
-      assert.deepEqual(d.label, vb.advanced);
-      assert.deepEqual(d.hintOf, vb.advancedHint);
-      assert.deepEqual(d.unit, vb.unit);
-      assert.equal(d.speedFollowsPace, vb.speedFollowsPace);
+      const filled = (o: Record<string, string>, keys: readonly string[]) => keys.every((k) => typeof o[k] === "string" && o[k].length > 0);
+      assert.ok(d.hint && d.speedFollowsPace, `${l}: hint + speedFollowsPace`);
+      assert.ok(filled(d.label, [...DEV_LIMIT_KEYS, "speed"]) && filled(d.hintOf, [...DEV_LIMIT_KEYS, "speed"]) && filled(d.unit, ["ms", "s", "min"]), `${l}: labels, hints, units`);
+      for (const k of ["developerHint", "advanced", "advancedHint", "unit", "speedFollowsPace"]) assert.ok(!(k in vb), `${l}: VoiceBrick.${k} gone`);
+      // AdminVoiceProfile stays (the voice-profile copy contract reads it): the admin words stay EQUAL to it.
       const a = ADMIN_MESSAGES[l];
       assert.equal(a.title, p.title);
       assert.equal(a.languageHint, p.fields.languageHint.label);

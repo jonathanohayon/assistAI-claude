@@ -5,6 +5,8 @@
 // reports its handle (null again when it goes away). No provider = nothing.
 import { createContext, useContext, useEffect } from "react";
 
+import type { ConnectorMode } from "@/lib/connectors/types";
+
 /** What the voice section hands the editor's bar. */
 export type VoiceSaveHandle = {
   /** Unsaved changes on screen (the « Modifications non enregistrées » marker). */
@@ -27,3 +29,9 @@ export function useReportVoiceSave(handle: VoiceSaveHandle): void {
   }, [report, dirty, canSave, busy, save]);
   useEffect(() => () => report?.(null), [report]);
 }
+
+/**
+ * The agent's role as the editor's role select holds it NOW (its draft, unsaved included): « Voix et style » reacts
+ * live (lend-voice hides the voice controls, VP 16/12 stopgap). No provider = null (the section reads "lead").
+ */
+export const VoiceAgentRole = createContext<ConnectorMode | null>(null);

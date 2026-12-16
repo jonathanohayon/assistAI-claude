@@ -30,6 +30,7 @@ import { voicesFor } from "@/lib/realtime";
 import { fromInboundColumns, type InboundVoiceColumns } from "@/lib/voice/adapters";
 import { resolveVoiceChoice, voiceAfterEngineSwitch, voiceEngineOf } from "@/lib/voice/choice";
 import { DEFAULT_VOICE_STYLE, type Voice } from "@/lib/voice/contract";
+import { refusalFields } from "@/lib/api/refusal";
 import { isStoredV2, readStoredVoice, storedVoiceRow } from "@/lib/voice/read";
 import { inboundColumnsFromVoice, inboundVoiceAfterLegacyWrite, planVoiceWrite } from "@/lib/voice/store";
 import { withWireVoiceId } from "@/lib/voice/voice-slugs";
@@ -161,7 +162,7 @@ export function planReceptionVoiceV2WriteWith(
   let unchanged = false;
   if (isStoredV2(read)) {
     const merged = mergeV1ChangeIntoV2(read.v2, read.v1, planned);
-    if (!merged.ok) return { ok: false, status: 400, body: { error: "invalid_voice_config", fields: [merged.error] } };
+    if (!merged.ok) return { ok: false, status: 400, body: { error: "invalid_voice_config", fields: refusalFields([merged.error], isAdmin ? "admin" : "tenant") } };
     voiceConfig = merged.value;
     voice = toVoiceV1(merged.value);
     unchanged = same(merged.value, read.v2);
@@ -177,7 +178,7 @@ export function planReceptionVoiceV2WriteWith(
   // #671: a save that does not pick an engine keeps GPT-Live.
   const columns = isGptLiveStored(row.realtimeProvider) && !patchSetsEngine(v1Patch) ? { ...built, realtimeProvider: GPT_LIVE } : built;
   if (!allowedVoices(columns.model).includes(columns.voice)) {
-    return { ok: false, status: 400, body: { error: "invalid_voice_config", fields: ["voice.voiceId: not supported by this model"] } };
+    return { ok: false, status: 400, body: { error: "invalid_voice_config", fields: refusalFields(["voice.voiceId: not supported by this model"], isAdmin ? "admin" : "tenant") } };
   }
   return { ok: true, voiceConfig, columns, unchanged };
 }

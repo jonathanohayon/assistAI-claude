@@ -12,6 +12,7 @@
 import { readFileSync } from "node:fs";
 
 import { dropAddedSincePin } from "../payload-added-since-pin.mjs";
+import { alignVoiceV2SincePin } from "../voice-v2-since-pin.mjs";
 
 const [mode, aFile, bFile, expFile] = process.argv.slice(2);
 const load = (f) => JSON.parse(readFileSync(f, "utf8"));
@@ -52,7 +53,7 @@ function leaves(u, v, p = "") {
 }
 
 /** Per case: the changed leaves (status as the "<status>" leaf). */
-function diff(a, b) {
+function diff(a, b, align = true) {
   const out = {};
   const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])].sort();
   for (const k of keys) {
@@ -60,9 +61,11 @@ function diff(a, b) {
       out[k] = ["<case missing>"];
       continue;
     }
-    // Keys added after the pin (canDeliverOwnerRecap), checked then set aside.
-    const x = body(a[k].text);
-    const l = leaves(x, dropAddedSincePin(x, body(b[k].text)));
+    // Keys added after the pin (canDeliverOwnerRecap), checked then set aside; then the voice v2
+    // language block, on its path only (scripts/tests/fixtures/voice-v2-since-pin.mjs).
+    const y0 = dropAddedSincePin(body(a[k].text), body(b[k].text));
+    const [x, y] = align ? alignVoiceV2SincePin(body(a[k].text), y0) : [body(a[k].text), y0];
+    const l = leaves(x, y);
     if (a[k].status !== b[k].status) l.unshift("<status>");
     out[k] = l;
   }
@@ -77,12 +80,12 @@ if (mode === "selfcheck") {
   const b = JSON.parse(planted[first].text);
   b.voiceProfile = { ...(b.voiceProfile ?? {}), speakingStyle: "planted" };
   planted[first].text = JSON.stringify(b);
-  const d = diff(a, planted);
+  const d = diff(a, planted, false);
   const changed = Object.entries(d).filter(([, l]) => l.length);
   if (changed.length !== 1 || changed[0][0] !== first || JSON.stringify(changed[0][1]) !== JSON.stringify(["voiceProfile.speakingStyle"])) {
     problems.push(`selfcheck: the planted leaf was not detected exactly: ${JSON.stringify(changed)}`);
   }
-  const same = Object.values(diff(a, a)).filter((l) => l.length).length;
+  const same = Object.values(diff(a, a, false)).filter((l) => l.length).length;
   if (same) problems.push("selfcheck: identical snapshots reported a change");
   if (!problems.length) console.log(`selfcheck: the planted one-leaf change is detected (${first} voiceProfile.speakingStyle); identical = no change`);
 } else {

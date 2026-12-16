@@ -2324,7 +2324,7 @@
       },
       "pace": {
         "label": "Speaking pace",
-        "what": "How fast Tamara speaks. OpenAI applies it as a speed setting; Gemini and Grok follow it as a speaking instruction.",
+        "what": "How fast Tamara speaks. Applied on every engine: as a speed setting where the engine has one, as a spoken instruction where it does not.",
         "tip": "\"Slow\" for older callers or poor lines; \"Fast\" for very short exchanges."
       },
       "pronunciations": {
@@ -2365,7 +2365,7 @@
       },
       "openaiReasoning": {
         "label": "Reasoning",
-        "what": "OpenAI thinking effort before each answer. \"By model\" = none on gpt-realtime-2, low on 2.1.",
+        "what": "OpenAI thinking effort before each answer. \"By model\" and \"Supplier default\" = low, on every model.",
         "tip": "Higher = better on complex requests but slower replies; keep \"By model\" for booking appointments."
       },
       "noiseReduction": {
@@ -2408,11 +2408,11 @@
         "far_field": "Far field (speakerphone, car)"
       },
       "openaiReasoning": {
-        "none": "None",
+        "none": "Supplier default (= low)",
         "low": "Low",
         "medium": "Medium",
         "high": "High",
-        "default": "By model"
+        "default": "By model (low)"
       },
       "pace": {
         "very_slow": "Very slow",
@@ -2506,26 +2506,11 @@
     "developerSettings": "Developer settings"
   },
   "VoiceBrick": {
-    "voiceLabel": "Voice",
-    "genderFilter": "Show voices",
-    "genderAll": "All",
-    "genderF": "Female",
-    "genderM": "Male",
-    "allVoices": "See all {count} voices",
-    "styleLabel": "Style",
-    "style": {
-      "warm": "Warm",
-      "professional": "Professional",
-      "dynamic": "Dynamic",
-      "calm": "Calm"
-    },
     "listen": "Listen",
     "stop": "Stop",
     "invalid": "This value can't be saved. Check the field and try again.",
     "ownVoiceAgentsNote": "Agents that have their own voice do not follow this change.",
     "paceLabel": "Speaking pace",
-    "paceReset": "Reset",
-    "speedFollowsPace": "Follows the pace",
     "pace": {
       "very_slow": "Very slow",
       "slow": "Slow",
@@ -2535,49 +2520,14 @@
       "custom": "Custom"
     },
     "patienceLabel": "Patience before answering",
-    "patienceHint": "How long Tamara waits after the caller stops before she answers.",
     "patienceMin": "Answers quickly",
     "patienceMax": "Waits longer",
     "bargeInLabel": "Callers can interrupt",
     "languageLockLabel": "Stay in the default language",
     "noiseLabel": "Background noise reduction",
-    "noiseHint": "Higher filters more street and salon noise. Too high can clip quiet voices.",
     "noiseMin": "Light",
     "noiseMax": "Strong",
-    "keyTermsLabel": "Words to recognise",
-    "keyTermsHint": "Names Tamara must understand and spell right: brands, treatments, streets.",
-    "keyTermsPlaceholder": "e.g. a brand name",
-    "add": "Add",
-    "remove": "Remove {item}",
-    "pronunciationsLabel": "Pronunciations",
-    "pronunciationsHint": "How Tamara should say a word out loud.",
-    "termLabel": "Word",
-    "sayAsLabel": "Say it as",
-    "saidAs": "said “{sayAs}”",
-    "developerHint": "Time limits for every call. The defaults suit most businesses.",
-    "advanced": {
-      "minInterruptionMs": "Shortest speech that interrupts",
-      "idleHangupSec": "Silence before hanging up",
-      "maxDurationMin": "Longest call",
-      "speed": "Exact speed"
-    },
-    "unit": {
-      "ms": "ms",
-      "s": "s",
-      "min": "min"
-    },
     "voiceRefused": "This voice can't be used for this agent. Choose another one from the list.",
-    "fewerVoices": "See fewer",
-    "bargeInOn": "Tamara stops as soon as the caller speaks.",
-    "bargeInOff": "Tamara always finishes her sentence.",
-    "languageLockOn": "Tamara always answers in your default language.",
-    "languageLockOff": "Tamara follows the caller's language.",
-    "advancedHint": {
-      "minInterruptionMs": "If the caller speaks for less than this, Tamara keeps talking.",
-      "idleHangupSec": "After this much silence, Tamara says goodbye and hangs up.",
-      "maxDurationMin": "At this length, Tamara politely wraps up the call.",
-      "speed": "Empty: follows the pace. A number (e.g. 1.1) replaces it, and the pace reads “Custom”."
-    },
     "liveTestLink": "Test it live"
   },
   "PersonaBrick": {

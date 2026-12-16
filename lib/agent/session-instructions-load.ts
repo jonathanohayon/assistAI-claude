@@ -14,7 +14,11 @@ import { knowledgeFromOutbound } from "@/lib/knowledge/adapters";
 import { outboundKnowledgeText } from "@/lib/knowledge/outbound-sheet";
 import { accountSheetForOutbound } from "@/lib/knowledge/outbound-sheet-load";
 import { outboundKnowledgeParts } from "@/lib/knowledge/render";
+import { servedLanguageRule } from "@/lib/agent/call-language-rule";
+import { accountCallLanguageRule } from "@/lib/agent/inbound-served-engine";
+import { getEngineLanguages } from "@/lib/engine-languages-storage";
 import { effectiveSpokenLanguages } from "@/lib/persona/languages";
+import { outboundModel } from "@/lib/voice/serve";
 import { effectiveOutboundDisclosure, outboundGreetingWithDisclosure } from "@/lib/persona/outbound-disclosure";
 import { featuresForPlan } from "@/lib/plan-features";
 import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
@@ -53,9 +57,17 @@ export async function loadInboundInstructionsInput(
       ? (tenant.user.subscriptionPlan as PlanKey)
       : PLANS[0].key;
   const planFeatures = featuresForPlan(planMatrix, tenant.user.subscriptionPlan);
+  // Voice v2: the language rule of the account's own reception call, from
+  // the engine that call is SERVED (the engine override, the language
+  // guard's fallback, GPT-Live), by the call path's own resolver
+  // (lib/agent/inbound-served-engine.ts): the preview never names other
+  // languages than the call. The preview is not a call: no admin alert
+  // (an ignored override / a fallback is alerted by the calls).
+  const { primary, spoken, rule } = await accountCallLanguageRule(tenant.user.id, tenant.config);
   return {
     input: {
       config: tenant.config,
+      callLanguage: { primary, spoken, rule },
       planKey,
       directives: { globalByPlan, spokenTimeByPlan, spokenPhoneByPlan, hangupByPlan, configBlocksByPlan, blockOrderByPlan, capabilitiesByPlan },
       capabilities: {
@@ -101,6 +113,15 @@ export async function loadOutboundTestInstructionsInput(
       spokenLanguages: effectiveSpokenLanguages(agent.personaConfig),
       baseGreeting,
       disclosure,
+      // Voice v2: sales calls run on OpenAI with the default voice profile (no lock).
+      languageRule: servedLanguageRule({
+        primary: persona.language || "fr",
+        spoken: effectiveSpokenLanguages(agent.personaConfig),
+        engine: "openai",
+        model: outboundModel(),
+        table: await getEngineLanguages(),
+        lock: false,
+      }),
     },
     greeting: outboundGreetingWithDisclosure(baseGreeting, disclosure, {
       language: persona.language || "fr",

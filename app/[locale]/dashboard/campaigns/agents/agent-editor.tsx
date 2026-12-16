@@ -6,7 +6,8 @@ import { useTranslations } from "next-intl";
 import { Switch } from "@/components/bricks/Switch";
 
 import { LiveTestPanelLK } from "@/components/LiveTestPanelLK";
-import { VoiceBrick } from "@/components/bricks/voice/VoiceBrick";
+import { ReceptionVoiceModule } from "@/components/bricks/voice/ReceptionVoiceModule";
+import { outboundAgentSurface } from "@/components/voice-module-adapters/outbound-agent";
 import { PersonaBrick } from "@/components/bricks/persona/PersonaBrick";
 import { KnowledgeBrick } from "@/components/bricks/knowledge/KnowledgeBrick";
 import { SessionPreview } from "@/components/bricks/knowledge/SessionPreview";
@@ -206,14 +207,16 @@ export function AgentEditor({
           </header>
           <div className="px-5 py-6 sm:px-7">
             {active.id === "voice" && (
-              <VoiceBrick
+              // The ONE voice module (components/voice-module), reception's data and save path; a saved agent's
+              // mic test is the module's own card (agentId), so the Live Test below is not rendered on this tile.
+              <ReceptionVoiceModule
                 value={voice}
                 onChange={onVoiceChange}
                 isAdmin={isAdmin}
                 asUserId={asUserId ?? null}
                 primaryLanguage={draft.language}
-                // The agent's Live Test is below the editor at every width; a new agent has none yet.
-                liveTestLink={draft.id ? { targetId: "agent-live-test", direction: "down" } : undefined}
+                dirty={dirty}
+                surface={outboundAgentSurface(draft.id)}
               />
             )}
             {active.id === "persona" && (
@@ -275,9 +278,12 @@ export function AgentEditor({
       {/* Tester en live — même panneau que les appels entrants. Disponible une
        *  fois l'agent enregistré (le worker lit la config depuis la base). */}
       {draft.id ? (
+        // The voice tile has its own test card (the module's): the panel stays for every other tile.
+        activeTile !== "voice" && (
         <div id="agent-live-test" className="scroll-mt-24 overflow-hidden rounded-[2rem] border border-white/40 bg-white/70 p-4 shadow-[0_4px_24px_-8px_rgba(99,102,241,0.18)] backdrop-blur-xl sm:p-5">
           <LiveTestPanelLK dirty={dirty} asUserId={asUserId} agentId={draft.id} />
         </div>
+        )
       ) : (
         <p className="rounded-2xl border border-dashed border-[#cbd5e1] bg-[#f8fafc] px-4 py-4 text-center text-[12px] text-[#64748b]">
           {t("agentTestSaveFirst")}

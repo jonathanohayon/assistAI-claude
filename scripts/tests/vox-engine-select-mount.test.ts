@@ -233,7 +233,7 @@ async function main() {
       return h("div", { className: "vx-panel__row" }, h("dt", null, label, hint ? h("small", null, hint) : null), h("dd", null, children));
     }
     // A representative set of the shapes every vox panel passes (AgentEditor, AccountSettings, AgentWizard,
-    // billing, help, « Voix et style », MicTest): a string / a <label> / a fragment label, with and without a
+    // billing, help, « Voix et style »): a string / a <label> / a fragment label, with and without a
     // hint (string or element), text / element / several children.
     const shapes: { label: ReactNode; hint?: ReactNode; children: ReactNode }[] = [
       { label: "Nom", children: "agent-commandes" },

@@ -44,6 +44,8 @@ export interface ServedVoiceOption {
   id: string;
   gender: VoiceGender;
   recommended: boolean;
+  /** The « Recommandée » badge (the supplier's best-quality pick). Present only when true. */
+  best?: true;
   /** Only when it plays the voice the calls really use. */
   sampleUrl?: string;
 }

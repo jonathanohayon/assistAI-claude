@@ -5,7 +5,7 @@
 // 409's saved view, every sentence unchanged), the same leave warning.
 // NO save button here (VP 16/12): the section reports { dirty, canSave, busy, save } to the agent editor's bar
 // (components/vox/voice-dirty.ts), and that ONE bar saves the agent and the voice. « Enregistrer la voix » is gone.
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useContext, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 
 import type { VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale, VoiceTestSession } from "@/components/voice-module/types";
@@ -18,12 +18,12 @@ import type { BrowserVoiceView } from "@/lib/voice/connector-voice-view";
 import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
 
 import { useLeaveWarning } from "@/components/vox/leave-warning";
-import { useReportVoiceSave } from "@/components/vox/voice-dirty";
+import { useReportVoiceSave, VoiceAgentRole } from "@/components/vox/voice-dirty";
 import { sentenceKey, voiceStyleIO, type VoiceRouteTarget, type VoiceStyleIO } from "@/components/vox/voice-style-client";
 import type { VoxVoiceChoice } from "@/components/vox/voices";
 
 import { createVoxStartTest } from "./vox-test";
-import { initialPick, saveVoxVoice, stateDirty, stateForView, voxApply, voxModuleProps, voxSaveBody, type VoiceStyleState } from "./vox";
+import { initialPick, lendsVoice, saveVoxVoice, stateDirty, stateForView, voxAcceptsEdit, voxApply, voxModuleProps, voxSaveBody, type VoiceStyleState } from "./vox";
 
 export type VoxVoiceSectionProps = {
   locale: VoiceModuleLocale;
@@ -62,8 +62,11 @@ export function VoxVoiceSection({ locale, connectorId, target, view: initialView
   // The controls edited since the last saved (or reset) view: the body keeps only theirs (v2 rule).
   const [edits, setEdits] = useState<VoiceModuleEdit[]>([]);
   const [busy, setBusy] = useState(false);
-  const dirty = write && stateDirty(state);
-  const canSave = write && voxSaveBody(state, state.draft, edits) !== null;
+  // The agent's role, live from the editor's role select (no editor = "lead"). Lend-voice: the voice controls are
+  // hidden, so only what that role may save counts as unsaved (a voice edit made before the flip waits, unsent).
+  const role = useContext(VoiceAgentRole) ?? "lead";
+  const canSave = write && voxSaveBody(state, state.draft, edits, role) !== null;
+  const dirty = write && (lendsVoice(role) ? canSave : stateDirty(state));
 
   useLeaveWarning(dirty);
 
@@ -73,22 +76,24 @@ export function VoxVoiceSection({ locale, connectorId, target, view: initialView
     setBusy(true);
     setState((s) => ({ ...s, status: null }));
     // Playback stops FIRST (every « Écouter » of the module), then the PATCH (saveVoxVoice's order).
-    const next = await saveVoxVoice(state, edits, { io: client, connectorId, stopPlayback: stopVoicePreview });
+    const next = await saveVoxVoice(state, edits, { io: client, connectorId, stopPlayback: stopVoicePreview, role });
     setBusy(false);
     if (!next) return;
     setState(next);
     // A new saved view (200, or a 409's): the draft was rebuilt from it, so no edit is pending any more.
     if (next.view !== state.view) setEdits([]);
-  }, [busy, state, edits, client, connectorId]);
+  }, [busy, state, edits, client, connectorId, role]);
   useReportVoiceSave({ dirty, canSave, busy, save });
 
   const data = voxModuleProps(state, voiceChoice, samples, {
     admin: target.viewer === "admin",
     micTest: micTest && !!startTest,
     labels: { autoEngine: t("account.engineSelect.auto"), language: (code) => t(`account.voiceStyle.languages.${code}`) },
-  });
+  }, role);
   const onChange = (next: VoiceModuleDraft, edit: VoiceModuleEdit) => {
-    setState((s) => voxApply(s, next, edit));
+    // Lend-voice: a control it hides is never applied nor recorded (only the language).
+    if (!voxAcceptsEdit(role, edit)) return;
+    setState((s) => voxApply(s, next, edit, role));
     setEdits((list) => [...list, edit]);
   };
   const { status } = state;
@@ -110,6 +115,7 @@ export function VoxVoiceSection({ locale, connectorId, target, view: initialView
         {...(data.currentVoiceOutsideList ? { currentVoiceOutsideList: data.currentVoiceOutsideList } : {})}
         {...(data.listenHint ? { listenHint: true } : {})}
         {...(data.testingScales ? { testingScales: data.testingScales } : {})}
+        {...(data.voiceChoiceNote ? { voiceChoiceNote: data.voiceChoiceNote } : {})}
       />
       <p className={status?.kind === "error" ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-voice-status={status ? (status.kind === "saved" ? "saved" : sentenceKey(status.sentence)) : ""}>
         {status?.kind === "saved" ? t("account.voiceStyle.saved") : status?.kind === "error" ? t(sentenceKey(status.sentence)) : ""}

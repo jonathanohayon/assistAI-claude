@@ -16,14 +16,15 @@ import { assertScanRead, scanSources } from "./helpers/source-scan";
 
 const ROOT = new URL("../../", import.meta.url).pathname;
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
+// The voice brick is gone (follow-up PR of the voice module): its level 2 / 3 are the module's own disclosure,
+// pinned in section 3 below.
 const BRICKS = [
-  "components/bricks/voice/VoiceBrick.tsx",
   "components/bricks/persona/PersonaBrick.tsx",
   "components/bricks/knowledge/KnowledgeBrick.tsx",
   "components/bricks/tools/ToolsBrick.tsx",
 ];
 
-// 1. One shared component: the 4 bricks import it and put level 3 in it.
+// 1. One shared component: the 3 bricks import it and put level 3 in it.
 for (const f of BRICKS) {
   const src = read(f);
   assert.match(src, /import \{ MoreSettings \} from "@\/components\/bricks\/MoreSettings";/, `${f}: imports MoreSettings`);
@@ -68,5 +69,16 @@ assert.match(
   renderToStaticMarkup(createElement(Intl, { locale: "fr", messages: messages("fr"), timeZone: "UTC" }, createElement(More, {}, "x"))),
   /aria-expanded="false"[^>]*>(?:<span[^>]*>)?Plus de réglages/,
 );
+
+// 3. The voice module (every voice surface): its two disclosures are ONE component, closed on every mount, the
+//    content in a hidden region (the same rule as MoreSettings); rendered closed in the module's own units.
+{
+  const d = read("components/voice-module/Disclosure.tsx");
+  assert.match(d, /const \[open, setOpen\] = useState\(false\);/, "the module's disclosure starts closed");
+  assert.match(d, /role="region"[^>]*hidden=\{!open\}/, "its content in a hidden region");
+  assert.doesNotMatch(d, /defaultOpen/);
+  const style = read("components/voice-module/StyleSection.tsx");
+  assert.ok((style.match(/<Disclosure\b/g) ?? []).length >= 2, "both « Plus de réglages » and « Réglages développeur » are that component");
+}
 
 console.log("ALL BRICK-DISCLOSURE TESTS PASSED");

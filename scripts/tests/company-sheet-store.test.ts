@@ -54,16 +54,20 @@ assert.deepEqual(currentCompanySheet({ broken: true }, business), sheetFromBusin
 {
   const cur = currentCompanySheet(null, business);
   const loc = cur.locations[0]!;
-  for (const [patch, needle] of [
-    [{ locations: [loc, loc] }, "duplicate id"],
-    [{ services: [cur.services[0]!, cur.services[0]!] }, "duplicate id"],
-    [{ services: [{ ...cur.services[0]!, locationIds: ["nope"] }] }, 'unknown location "nope"'],
-    [{ identity: { email: "not-an-email" } }, "identity.email"],
-    [{ notes: "x".repeat(6001) }, "notes: max 6000"],
+  // [patch, admin text (full detail), tenant neutral id]
+  for (const [patch, needle, neutral] of [
+    [{ locations: [loc, loc] }, "duplicate id", "companySheet.locations.id"],
+    [{ services: [cur.services[0]!, cur.services[0]!] }, "duplicate id", "companySheet.services.id"],
+    [{ services: [{ ...cur.services[0]!, locationIds: ["nope"] }] }, 'unknown location "nope"', "companySheet.services.locationIds"],
+    [{ identity: { email: "not-an-email" } }, "identity.email", "companySheet.identity.email"],
+    [{ notes: "x".repeat(6001) }, "notes: max 6000", "companySheet.notes"],
   ] as const) {
-    const w = planSheetWrite(cur, patch);
+    const w = planSheetWrite(cur, patch, "admin");
     assert.ok(!w.ok && w.status === 400 && w.error === "invalid_company_sheet", JSON.stringify(patch).slice(0, 60));
     assert.ok(w.fields.some((f) => f.includes(needle)), `${needle}: ${w.fields}`);
+    const t = planSheetWrite(cur, patch);
+    assert.ok(!t.ok && t.status === 400 && t.error === "invalid_company_sheet", `tenant: ${JSON.stringify(patch).slice(0, 60)}`);
+    assert.deepEqual(t.fields, [neutral], `tenant: the neutral id only (${t.fields})`);
   }
   // schema errors too (strict, version can't be changed)
   const bad = planSheetWrite(cur, { extra: 1 });

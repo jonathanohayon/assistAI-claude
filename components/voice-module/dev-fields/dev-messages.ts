@@ -1,6 +1,5 @@
-// The developer fields' own words (the module is standalone: no next-intl, no site messages). Copied VERBATIM
-// from messages/{fr,en,he}.json VoiceBrick: developerHint → hint, advanced.* → label.*, advancedHint.* → hintOf.*,
-// unit.* → unit.*, speedFollowsPace. No new string in any locale.
+// The developer fields' own words (the module is standalone: no next-intl, no site messages). The module is the
+// single source of these strings (the follow-up PR that deleted VoiceBrick): their old VoiceBrick keys are gone.
 import type { DevLimitKey, VoiceModuleLocale } from "../types";
 
 export interface DevMessages {

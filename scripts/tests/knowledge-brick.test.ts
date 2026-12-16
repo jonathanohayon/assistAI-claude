@@ -77,24 +77,98 @@ const SHEET: CompanySheet = {
   assert.deepEqual(withSource(SHEET.sources, "  ", "x"), SHEET.sources);
 }
 
-// 4. Every 400 the server can send maps to a translated message
+// 4. Every 400 the server can send maps to a translated message. An owner
+//    gets neutral ids only (#781: no index, no id, no name); an admin gets the
+//    full text. The client rebuilds the SAME message from the sheet it sent,
+//    whichever form arrives (and from the pre-#781 admin text too).
 {
-  const bad: CompanySheet = {
+  const both = (sent: CompanySheet, patch: Record<string, unknown>) => {
+    const tenant = planSheetWrite(SHEET, patch, "tenant");
+    const admin = planSheetWrite(SHEET, patch, "admin");
+    assert.ok(!tenant.ok && !admin.ok);
+    return { tenant: tenant.ok ? [] : tenant.fields, admin: admin.ok ? [] : admin.fields, sent };
+  };
+
+  // unknownLocation: service #1 ("Couleur") points at "nope"
+  const badSvc: CompanySheet = {
     ...SHEET,
     services: [...SHEET.services, { ...SHEET.services[0], id: "s2", name: "Couleur", locationIds: ["nope"] }],
   };
-  const plan = planSheetWrite(SHEET, { services: bad.services });
-  assert.ok(!plan.ok);
-  if (!plan.ok) {
-    assert.deepEqual(sheetIssues(plan.fields, bad), [{ key: "unknownLocation", params: { service: "Couleur", id: "nope" } }]);
-  }
-  const dupLoc = planSheetWrite(SHEET, { locations: [SHEET.locations[0], SHEET.locations[0]] });
-  assert.ok(!dupLoc.ok && sheetIssues(dupLoc.fields, SHEET)[0].key === "duplicateLocation");
-  const email = planSheetWrite(SHEET, { identity: { email: "nope" } });
-  assert.ok(!email.ok && sheetIssues(email.fields, SHEET)[0].key === "invalidEmail");
-  const notes = planSheetWrite(SHEET, { notes: "x".repeat(6001) });
-  assert.ok(!notes.ok && sheetIssues(notes.fields, SHEET)[0].key === "notesTooLong");
-  assert.equal(sheetIssues(["companySheet.faq.0.q: too small"], SHEET)[0].key, "invalid");
+  const unk = both(badSvc, { services: badSvc.services });
+  assert.deepEqual(unk.tenant, ["companySheet.services.locationIds"]);
+  assert.deepEqual(unk.admin, ['companySheet.services.1.locationIds: unknown location "nope"']);
+  const unkWant = [{ key: "unknownLocation", params: { service: "Couleur", id: "nope" } }];
+  assert.deepEqual(sheetIssues(unk.tenant, badSvc), unkWant);
+  assert.deepEqual(sheetIssues(unk.admin, badSvc), unkWant);
+
+  // duplicateLocation: two locations with id "l1"
+  const dupLocSheet: CompanySheet = { ...SHEET, locations: [SHEET.locations[0], SHEET.locations[0]] };
+  const dupLoc = both(dupLocSheet, { locations: dupLocSheet.locations });
+  assert.deepEqual(dupLoc.tenant, ["companySheet.locations.id"]);
+  assert.deepEqual(dupLoc.admin, ['companySheet.locations.id: duplicate id "l1"']);
+  const dupLocWant = [{ key: "duplicateLocation", params: { id: "l1" } }];
+  assert.deepEqual(sheetIssues(dupLoc.tenant, dupLocSheet), dupLocWant);
+  assert.deepEqual(sheetIssues(dupLoc.admin, dupLocSheet), dupLocWant);
+  assert.deepEqual(sheetIssues(['companySheet.locations: duplicate id "l1"'], dupLocSheet), dupLocWant);
+
+  // duplicateService: two services with id "s1"
+  const dupSvcSheet: CompanySheet = { ...SHEET, services: [SHEET.services[0], { ...SHEET.services[0], name: "Coupe bis" }] };
+  const dupSvc = both(dupSvcSheet, { services: dupSvcSheet.services });
+  assert.deepEqual(dupSvc.tenant, ["companySheet.services.id"]);
+  assert.deepEqual(dupSvc.admin, ['companySheet.services.id: duplicate id "s1"']);
+  const dupSvcWant = [{ key: "duplicateService", params: { id: "s1" } }];
+  assert.deepEqual(sheetIssues(dupSvc.tenant, dupSvcSheet), dupSvcWant);
+  assert.deepEqual(sheetIssues(dupSvc.admin, dupSvcSheet), dupSvcWant);
+  assert.deepEqual(sheetIssues(['companySheet.services: duplicate id "s1"'], dupSvcSheet), dupSvcWant);
+
+  // invalidEmail (the one field the brick highlights) and notesTooLong
+  const emailSheet: CompanySheet = { ...SHEET, identity: { ...SHEET.identity, email: "nope" } };
+  const email = both(emailSheet, { identity: { email: "nope" } });
+  assert.deepEqual(email.tenant, ["companySheet.identity.email"]);
+  for (const f of [email.tenant, email.admin]) assert.deepEqual(sheetIssues(f, emailSheet), [{ key: "invalidEmail", params: {} }]);
+  const notesSheet: CompanySheet = { ...SHEET, notes: "x".repeat(6001) };
+  const notes = both(notesSheet, { notes: notesSheet.notes });
+  assert.deepEqual(notes.tenant, ["companySheet.notes"]);
+  for (const f of [notes.tenant, notes.admin]) assert.deepEqual(sheetIssues(f, notesSheet), [{ key: "notesTooLong", params: {} }]);
+
+  // Unknown top-level key → the bare root → generic; any other id → generic
+  const root = both(SHEET, { zzz: 1 });
+  assert.deepEqual(root.tenant, ["companySheet"]);
+  const generic = [{ key: "invalid", params: {} }];
+  for (const f of [root.tenant, root.admin]) assert.deepEqual(sheetIssues(f, SHEET), generic);
+  assert.deepEqual(sheetIssues(["companySheet.faq.q"], SHEET), generic);
+  assert.deepEqual(sheetIssues(["companySheet.faq.0.q: too small"], SHEET), generic);
+  // Planted unknown / malformed ids: generic, never a crash
+  assert.deepEqual(sheetIssues(["companySheet.PLANT_unknown_id"], SHEET), generic);
+  assert.deepEqual(sheetIssues(["persona.greeting.mode"], SHEET), generic);
+  assert.deepEqual(sheetIssues([""], SHEET), generic);
+  assert.deepEqual(sheetIssues([42 as unknown as string], SHEET), generic);
+  // A neutral id the sent sheet does not explain (e.g. a zod error on an
+  // id, which maps to the same wire id) → generic, not an invented message.
+  assert.deepEqual(sheetIssues(["companySheet.locations.id"], SHEET), generic);
+  assert.deepEqual(sheetIssues(["companySheet.services.id"], SHEET), generic);
+  assert.deepEqual(sheetIssues(["companySheet.services.locationIds"], SHEET), generic);
+  // A bare « locations » without the duplicate text stays generic even with a duplicate in the sheet
+  assert.deepEqual(sheetIssues(["companySheet.locations"], dupLocSheet), generic);
+
+  // Index collapsed, two candidate rows: both services are found
+  const two: CompanySheet = {
+    ...SHEET,
+    services: [
+      SHEET.services[0],
+      { ...SHEET.services[0], id: "s2", name: "Couleur", locationIds: ["l1", "nope"] },
+      { ...SHEET.services[0], id: "s3", name: "Brushing", locationIds: ["gone"] },
+    ],
+  };
+  const twoRef = both(two, { services: two.services });
+  assert.deepEqual(twoRef.tenant, ["companySheet.services.locationIds"]);
+  assert.equal(twoRef.admin.length, 2);
+  const twoWant = [
+    { key: "unknownLocation", params: { service: "Couleur", id: "nope" } },
+    { key: "unknownLocation", params: { service: "Brushing", id: "gone" } },
+  ];
+  assert.deepEqual(sheetIssues(twoRef.tenant, two), twoWant);
+  assert.deepEqual(sheetIssues(twoRef.admin, two), twoWant);
 }
 
 // 5. Editors work on the business shape: a round trip changes nothing, FAQ/sources/rules kept

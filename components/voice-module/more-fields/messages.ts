@@ -1,9 +1,8 @@
 // The « Plus de réglages » fields' own words (the module is standalone: no next-intl, no site messages).
-// COPIED verbatim from messages/{fr,en,he}.json, namespace VoiceBrick, keys: patienceLabel, patienceHint,
-// patienceMin, patienceMax, bargeInLabel, bargeInOn, bargeInOff, languageLockLabel, languageLockOn,
-// languageLockOff, noiseLabel, noiseHint, noiseMin, noiseMax, keyTermsLabel, keyTermsHint, keyTermsPlaceholder,
-// remove ({item}), add, pronunciationsLabel, pronunciationsHint, saidAs ({sayAs}), termLabel, sayAsLabel.
-// No new string (Hebrew included). scripts/tests/voice-module-more-fields.test.ts pins each to its source key.
+// The module is the single source of these strings (the follow-up PR that deleted VoiceBrick): they are the
+// originals. Kept in messages/{fr,en,he}.json VoiceBrick with the same wording ONLY because the home's Features mock
+// reads them (components/marketing/feature-mock-settings.ts): patienceLabel, patienceMin, patienceMax, bargeInLabel,
+// languageLockLabel, noiseLabel, noiseMin, noiseMax (scripts/tests/feature-mock-settings.test.ts pins them equal).
 import type { VoiceModuleLocale } from "../types";
 
 export interface MoreFieldsMessages {
