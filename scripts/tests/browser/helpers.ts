@@ -294,6 +294,9 @@ export const ACCOUNTS = {
   // « Mes agents », (c) adds four long-named ones at run time), 35 none (the
   // new-agent wizard's captures).
   "app-shell": [34, 35],
+  // Suite 96 (vox-voice): a vox owner with ONE mock agent; the agent page's
+  // voice module and its ONE save bar (name and voice put back after).
+  "vox-voice": [36],
 } as const;
 
 /**
