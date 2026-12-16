@@ -3,7 +3,8 @@
 // write. Pure: the routes do the I/O and spread the result into their own
 // single update. The helper pair is the dashboard's and admin config's own:
 //   voice   → lib/voice/route-writes.ts inboundLegacyVoiceUpdates (style kept,
-//             a stored v2 voice left as stored, an engine switch carried);
+//             a stored v2 voice mirrors the columns, its v2 keys kept:
+//             lib/voice/reception-v2-write.ts; an engine switch carried);
 //   persona → lib/persona/store.ts inboundPersonaAfterLegacy (an "auto"
 //             greeting's sentence and spoken `languages` kept).
 // Every agent_configs write touching a voice or persona column goes through

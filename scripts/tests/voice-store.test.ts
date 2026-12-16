@@ -52,7 +52,8 @@ assert.deepEqual(currentInboundVoice({ broken: true }, inboundRow), fromInboundC
   assert.ok(tenant && "error" in tenant && tenant.error.status === 403, "tenant can't pick a style");
   assert.ok(r && !("error" in r));
   const { voiceConfig, ...cols } = r.updates as Record<string, unknown>;
-  assert.equal((voiceConfig as Voice).style, "calm", "style stored in voice_config");
+  // The receptionist panel writes the v2 profile: v1 style = v2 sampleStyle.
+  assert.equal((voiceConfig as { sampleStyle?: unknown }).sampleStyle, "calm", "style stored in voice_config");
   assert.deepEqual(cols.voice, "cedar");
   assert.deepEqual(cols.realtimeProvider, null, "engine auto = NULL as today");
   // what today's readers will serve after the write = the stored voice's BASE
