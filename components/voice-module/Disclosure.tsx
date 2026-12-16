@@ -38,7 +38,7 @@ export function Disclosure({ title, name, children }: { title: string; name: str
           </svg>
         </button>
       </h3>
-      <div id={panelId} role="region" aria-labelledby={buttonId} hidden={!open} className="space-y-5 border-t border-[var(--vm-border)] px-4 py-4">
+      <div id={panelId} role="region" aria-labelledby={buttonId} hidden={!open} className="@container space-y-5 border-t border-[var(--vm-border)] px-4 py-4">
         {children}
       </div>
     </div>

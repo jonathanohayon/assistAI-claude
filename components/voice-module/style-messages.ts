@@ -5,7 +5,7 @@
 import type { FineScaleKey, StylePresetId, VoiceModuleLocale } from "./types";
 
 export const PACE_WORD_KEYS = ["very_slow", "slow", "normal", "fast", "very_fast"] as const;
-export type PaceWordKey = (typeof PACE_WORD_KEYS)[number];
+export type PaceWordKey = (typeof PACE_WORD_KEYS)[number] | "custom";
 
 export interface StyleMessages {
   styleLabel: string;
@@ -29,7 +29,7 @@ export const STYLE_MESSAGES: Record<VoiceModuleLocale, StyleMessages> = {
     styleLabel: "Style",
     preset: { warm: "Chaleureux", professional: "Professionnel", dynamic: "Dynamique", calm: "Posé" },
     paceLabel: "Rythme de parole",
-    pace: { very_slow: "Très lent", slow: "Lent", normal: "Normal", fast: "Rapide", very_fast: "Très rapide" },
+    pace: { very_slow: "Très lent", slow: "Lent", normal: "Normal", fast: "Rapide", very_fast: "Très rapide", custom: "Personnalisé" },
     paceReset: "Réinitialiser",
     moreSettings: "Plus de réglages",
     developerSettings: "Réglages développeur",
@@ -47,7 +47,7 @@ export const STYLE_MESSAGES: Record<VoiceModuleLocale, StyleMessages> = {
     styleLabel: "Style",
     preset: { warm: "Warm", professional: "Professional", dynamic: "Dynamic", calm: "Calm" },
     paceLabel: "Speaking pace",
-    pace: { very_slow: "Very slow", slow: "Slow", normal: "Normal", fast: "Fast", very_fast: "Very fast" },
+    pace: { very_slow: "Very slow", slow: "Slow", normal: "Normal", fast: "Fast", very_fast: "Very fast", custom: "Custom" },
     paceReset: "Reset",
     moreSettings: "More settings",
     developerSettings: "Developer settings",
@@ -65,7 +65,7 @@ export const STYLE_MESSAGES: Record<VoiceModuleLocale, StyleMessages> = {
     styleLabel: "סגנון",
     preset: { warm: "חם", professional: "מקצועי", dynamic: "דינמי", calm: "רגוע" },
     paceLabel: "קצב דיבור",
-    pace: { very_slow: "איטי מאוד", slow: "איטי", normal: "רגיל", fast: "מהיר", very_fast: "מהיר מאוד" },
+    pace: { very_slow: "איטי מאוד", slow: "איטי", normal: "רגיל", fast: "מהיר", very_fast: "מהיר מאוד", custom: "מותאם אישית" },
     paceReset: "איפוס",
     moreSettings: "הגדרות נוספות",
     developerSettings: "הגדרות מפתח",

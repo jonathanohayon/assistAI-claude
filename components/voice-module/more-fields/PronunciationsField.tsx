@@ -58,7 +58,7 @@ export function PronunciationsField({
           ))}
         </ul>
       )}
-      <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto]">
+      <div className="mt-2 grid grid-cols-1 gap-2 @sm:grid-cols-[1fr_1fr_auto]">
         <div className="min-w-0">
           <label htmlFor={termId} className="sr-only">
             {m.termLabel}

@@ -21,6 +21,9 @@
  *   --vm-admin / --vm-admin-bg   the admin badge's text / fill
  *   --vm-danger               the test card's error dot, stop button, error border
  *   --vm-danger-text          the test card's error sentence
+ *   --vm-warning-text         a described admin note's warning tone (bold)
+ *   --vm-warning-strong-text  a described admin note's warningStrong tone (bold)
+ *   --vm-status-danger-text   a described admin note's danger tone
  *   --vm-segment-bg / --vm-segment-active-bg   the gender filter's track / active option
  *   --vm-female-bg / --vm-female-border / --vm-female / --vm-female-text / --vm-female-chip
  *   --vm-male-bg   / --vm-male-border   / --vm-male   / --vm-male-text   / --vm-male-chip

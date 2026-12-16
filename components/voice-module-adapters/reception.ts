@@ -207,10 +207,12 @@ export function receptionPatch(draft: VoiceModuleDraft, edit: VoiceModuleEdit, c
     case "pace": {
       const i = draft.pace;
       // PaceSlider: onPace(PACES[i]); touching the slider on the same notch also clears a custom speed (merge rule).
+      // `clearsExactSpeed` (the module's « Custom » touch) maps to the SAME { pace }: mergeClientVoice clears
+      // advanced.speed whenever a pace is written without a speed, exactly as VoiceBrick's touch → apply({ pace }).
       return typeof i === "number" && Number.isInteger(i) && i >= 0 && i < VOICE_PACES.length ? { pace: VOICE_PACES[i] } : null;
     }
     case "paceReset":
-      // « Réinitialiser »: onPace("normal").
+      // « Réinitialiser »: onPace("normal") (clears a custom speed the same way, with or without clearsExactSpeed).
       return { pace: "normal" };
     // « Plus de réglages »: the value VoiceBrick's level-2 control hands apply().
     case "patience":

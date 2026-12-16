@@ -4,8 +4,13 @@
 // a number (cf. components/bricks/voice/VoiceBrick.tsx PaceSlider). Native range input: in right-to-left it runs
 // from the right and the arrow keys follow what the eye sees. The fill goes from the centre mark to the thumb with
 // LOGICAL offsets (inset-inline-start), so it mirrors with the direction. Hook-free: the input sits inside its label.
+// An exact speed (« Vitesse exacte ») sits on its nearest notch and reads « Custom » until the slider or Reset is
+// touched; touching the slider commits the notch under the thumb even when it doesn't move (VoiceBrick's `touch`),
+// ONE edit per gesture (the gesture's own change event, else its pointer-up / key-up).
+import type { SyntheticEvent } from "react";
+
 import { HINT, LABEL, FOCUS } from "./style-classes";
-import { PACE_NOTCHES, PACE_NORMAL, paceFill, paceIndex, paceResettable } from "./style-edits";
+import { PACE_NOTCHES, PACE_NORMAL, paceFill, paceIndex, paceResettable, paceTouch } from "./style-edits";
 import { PACE_WORD_KEYS, type PaceWordKey } from "./style-messages";
 
 const THUMB = [
@@ -19,6 +24,7 @@ export function PaceSlider({
   words,
   resetLabel,
   value,
+  custom = false,
   disabled,
   onPace,
   onReset,
@@ -28,14 +34,25 @@ export function PaceSlider({
   resetLabel: string;
   /** 0..4 or null (not set → shows Normal). */
   value: number | null;
+  /** An exact speed is set: the slider reads « Custom » and its first touch clears it. */
+  custom?: boolean;
   disabled?: boolean;
   onPace: (notch: number) => void;
   onReset: () => void;
 }) {
   const index = paceIndex(value);
-  const current = words[PACE_WORD_KEYS[index] ?? "normal"];
+  const current = custom ? words.custom : words[PACE_WORD_KEYS[index] ?? "normal"];
+  // The gesture already emitted through its change event (a mark on the input itself: no hook).
+  const MOVED = "vmPaceMoved";
+  const touch = (e: SyntheticEvent<HTMLInputElement>) => {
+    const el = e.currentTarget;
+    const moved = el.dataset[MOVED] === "1";
+    delete el.dataset[MOVED];
+    const notch = paceTouch(custom, moved, Number(el.value));
+    if (notch !== null) onPace(notch);
+  };
   return (
-    <div data-vm-pace>
+    <div data-vm-pace data-vm-pace-custom={custom ? "" : undefined}>
       <div className="flex items-baseline justify-between gap-3">
         {/* The visible label; the range's accessible name is the sr-only one inside its <label>. */}
         <span className={LABEL} aria-hidden>
@@ -45,7 +62,7 @@ export function PaceSlider({
           <span className="text-sm font-semibold text-[var(--vm-text)]" aria-hidden>
             {current}
           </span>
-          {paceResettable(value) && (
+          {paceResettable(value, custom) && (
             <button
               type="button"
               data-vm-pace-reset
@@ -71,7 +88,12 @@ export function PaceSlider({
           value={index}
           disabled={disabled}
           aria-valuetext={current}
-          onChange={(e) => onPace(Number(e.currentTarget.value))}
+          onChange={(e) => {
+            e.currentTarget.dataset[MOVED] = "1";
+            onPace(Number(e.currentTarget.value));
+          }}
+          onPointerUp={touch}
+          onKeyUp={touch}
           className={`relative h-11 w-full cursor-pointer appearance-none bg-transparent disabled:cursor-not-allowed disabled:opacity-60 ${THUMB} ${FOCUS}`}
         />
       </label>

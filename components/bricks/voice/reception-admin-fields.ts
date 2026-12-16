@@ -161,12 +161,15 @@ export function createReceptionAdminKit(o: ReceptionAdminKitOptions): ReceptionA
         { type: "note", id: `samples.${e}.title`, text: `${tP("samplesTitle")} · ${tP(`engine.${e}`)}` },
         { type: "action", id: `samples.${e}`, label: busy === e ? tP("samplesRunning") : tP("samplesGenerate"), status: { kind, text: line, live: "polite" }, disabled },
       ];
-      if (missingKey) out.push({ type: "note", id: `samples.${e}.missingKey`, text: tP.markup("samplesMissingKey", { env: missingKey, k: (c) => c }) });
+      if (missingKey) out.push({ type: "note", id: `samples.${e}.missingKey`, text: tP.markup("samplesMissingKey", { env: missingKey, k: (c) => c }), role: "note", tone: "warningStrong" });
       for (const fl of p?.failed ?? [])
         out.push({
           type: "note",
           id: `samples.${e}.failed.${fl.voiceId}/${fl.style}/${fl.language}`,
           text: `${fl.label ?? tVoices("custom")} · ${fl.style} · ${fl.language.toUpperCase()} — ${fl.error}`,
+          // VoiceSamplesAdmin: the failures' list is role="status", red.
+          role: "status",
+          tone: "danger",
         });
       return out;
     });
@@ -230,7 +233,7 @@ export function createReceptionAdminKit(o: ReceptionAdminKitOptions): ReceptionA
       );
     }
     out.push({ type: "note", id: "changes-voice", text: tE("changesVoice") });
-    if (value.engine === "xai" && o.primaryLanguage === "he") out.push({ type: "note", id: "xai-hebrew", text: tE("xaiHebrewWarning") });
+    if (value.engine === "xai" && o.primaryLanguage === "he") out.push({ type: "note", id: "xai-hebrew", text: tE("xaiHebrewWarning"), role: "note", tone: "warning" });
     if (onOpenai && models.length > 0) {
       out.push({
         type: "select",

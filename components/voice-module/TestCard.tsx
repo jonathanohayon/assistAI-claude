@@ -210,6 +210,15 @@ export function TestCard(props: TestCardProps) {
 
 const HEBREW_OR_ARABIC = /[֐-׿؀-ۿיִ-ﭏ]/;
 
+/**
+ * The transcript box follows the latest line ONLY when a NEW line arrived since the last render (`count` > the count
+ * it last showed). On mount the two are equal → false: the module writes no scroll on mount or hydration (suite 91:
+ * a tile open makes exactly one page scroll write, the reveal). Pure (scripts/tests/voice-module-scroll-writers.test.ts).
+ */
+export function transcriptFollows(shown: number, count: number): boolean {
+  return count > shown;
+}
+
 export function TestCardView({
   locale,
   disabled,
@@ -228,7 +237,7 @@ export function TestCardView({
   const count = model.lines.length;
   const shown = useRef(count);
   useEffect(() => {
-    const grew = count > shown.current;
+    const grew = transcriptFollows(shown.current, count);
     shown.current = count;
     const el = boxRef.current;
     if (grew && el) el.scrollTop = el.scrollHeight;
@@ -250,7 +259,7 @@ export function TestCardView({
   return (
     <section
       data-vm-test={phase}
-      className="vm-test relative overflow-hidden rounded-[var(--vm-radius-panel)] border border-[var(--vm-border)] bg-[var(--vm-surface)] p-5 shadow-[var(--vm-test-shadow)] sm:p-6"
+      className="vm-test relative overflow-hidden rounded-[var(--vm-radius-panel)] border border-[var(--vm-border)] bg-[var(--vm-surface)] p-5 shadow-[var(--vm-test-shadow)] @xs:p-6"
     >
       <header className="mb-5 flex items-center justify-between gap-3">
         <h3 className="min-w-0 font-display text-xl tracking-tight">{m.title}</h3>
