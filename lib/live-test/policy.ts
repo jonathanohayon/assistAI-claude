@@ -11,8 +11,6 @@
 //     mint unbounded live tests.
 //   - a global ceiling across all accounts.
 
-import { draftFieldPaths } from "@/lib/voice/refusal-fields";
-
 /** Shared limiter bucket (lib/rate-limit-db.ts). */
 export const LIVE_TEST_BUCKET = "live_test";
 /** Max tokens per account in a rolling hour (the 21st gets 429 scope "account"). */
@@ -34,7 +32,17 @@ export const LIVE_TEST_ERRORS = ["Unauthorized", "Forbidden", "not_configured", 
  */
 export const LIVE_TEST_DRAFT_ERRORS = ["invalid_voice_config", "admin_only", "not_testable"] as const;
 export type LiveTestDraftError = (typeof LIVE_TEST_DRAFT_ERRORS)[number];
-export { draftFieldPaths };
+/** A field path: our schema keys only (e.g. "voice.voiceId", "profile"). */
+const FIELD_PATH = /^(voice|profile)(\.[A-Za-z][A-Za-z0-9_]*)*$/;
+/** « voice.voiceId: not supported by this model » → "voice.voiceId"; anything not a path → dropped. */
+export function draftFieldPaths(fields: unknown): string[] {
+  if (!Array.isArray(fields)) return [];
+  const paths = fields
+    .filter((f): f is string => typeof f === "string")
+    .map((f) => f.split(":")[0].trim())
+    .filter((f) => FIELD_PATH.test(f));
+  return [...new Set(paths)];
+}
 /** A refusal body from the save gate → a listed code (else invalid_voice_config) + paths only. */
 export function draftRefusal(body: unknown): { error: LiveTestDraftError; fields: string[] } {
   const b = (body && typeof body === "object" ? body : {}) as { error?: unknown; fields?: unknown };
