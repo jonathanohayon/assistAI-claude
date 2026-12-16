@@ -1381,13 +1381,6 @@
             "user": "Test terminé : {duration}, comptée dans vos minutes d'appel.",
             "timeLimit": "Test terminé : {duration}, comptée dans vos minutes d'appel."
           },
-          "error": {
-            "refused": "Le micro est bloqué pour ce site. Autorisez-le dans les réglages du navigateur (l'icône à gauche de l'adresse), puis réessayez.",
-            "noMicrophone": "Aucun micro n'a été trouvé. Branchez-en un, puis réessayez.",
-            "connectionLost": "La connexion s'est interrompue. Seul le temps écoulé est compté. Réessayez.",
-            "connectorOff": "Cet agent est désactivé : réactivez-le dans ses réglages pour le tester au micro.",
-            "startFailed": "Le test n'a pas pu démarrer. Réessayez dans un instant."
-          },
           "unsavedVoice": "Des changements ne sont pas enregistrés : le test utilise la voix enregistrée.",
           "callsEmpty": "En attendant, parlez-lui au micro, en haut de la page.",
           "limitCost": "{minutes, plural, one {# minute maximum, décomptée de vos minutes d'appel.} other {# minutes maximum, décomptées de vos minutes d'appel.}}",
