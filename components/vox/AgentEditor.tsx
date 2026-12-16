@@ -22,9 +22,9 @@
 //
 // PR 4b layout (VP 14/12): an ULTRAMARINE header card first (the status dot,
 // the name as the page's h1, the number in yellow, the state's word and its
-// ONE way-forward line, and « Tester au micro », the header's one action, when
-// the server mounts it), then the settings, « Voix et style », the last test,
-// the documentation links and the calls. The dot pulses only for an online
+// ONE way-forward line), then the settings, « Voix et style » (the ONE voice
+// module, its mic card inside it), the ONE save bar (agent + voice, VP 16/12),
+// the last test, the documentation links and the calls. The dot pulses only for an online
 // agent with a success (connectorSuccessSeen: a passed test or a reached call);
 // online with no signal yet, it stays still and says « Pas encore testé ».
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -58,7 +58,7 @@ import { testStateMessage } from "./test-result";
 import { ListenButton } from "./ListenButton";
 import { fillSampleAgent, isSampleAgentUrl } from "./sample-agent";
 import { VoicePicker } from "./VoicePicker";
-import { VoiceDirtyReport } from "./voice-dirty";
+import { VoiceSaveReport, type VoiceSaveHandle } from "./voice-dirty";
 import { voxVoiceCurrent, voxVoiceLabel } from "./voice-label";
 import { voxCurrentOutsideList, voxPickableVoices, type VoxVoiceChoice } from "./voices";
 import { useToast } from "./Toast";
@@ -78,14 +78,17 @@ export type AgentEditorProps = {
   savedUrl: string | null;
   /** #483: this agent's voice choice (its own, or the account's); null = no picker. */
   voiceChoice: VoxVoiceChoice | null;
-  /** « Voix et style » (the page's VoiceStyleBlock), drawn under the settings and above the delete action. */
+  /**
+   * « Voix et style » (the page's VoxVoiceSection: the ONE voice module), drawn under the settings. It has no save
+   * button: it reports its unsaved state and its save() (./voice-dirty.ts) and the editor's ONE bar saves both.
+   */
   voiceStyle?: ReactNode;
   /** M3: « Voix et style » carries the « Moteur vocal » row (switch on + the view's engine choice): no read-only engine row here. */
   engineInVoiceStyle?: boolean;
   /** The « i » notes (address, role, secret), built on the server from the contract facts (compte/agent-tips.ts); absent = none. */
   tips?: VoxAgentTips;
-  /** « Tester au micro » (the server's mount, VOX_MIC_TEST=on, the tenant's own session): the header's one action. Absent = no mic anywhere. */
-  micTest?: ReactNode;
+  /** VOX_MIC_TEST=on for this tenant session (the mic card lives in the voice module): the calls card's mic line. */
+  micOn?: boolean;
   /** The documentation card's three links (compte/agent-tips.ts voxAgentDocLinks); absent / empty = no card. */
   docLinks?: readonly { href: string; text: string }[];
   /** CONNECTOR_NUMBERS open for this session (the calls card's no-number line). */
@@ -141,7 +144,7 @@ function statusKey(s: EditorStatus): string | null {
   return s.kind === "saved" ? "saved" : `refused.${s.refused}`;
 }
 
-export function AgentEditor({ locale, timeZone, agent, write, lastCallText, lastTestText, savedUrl, voiceChoice, voiceStyle, engineInVoiceStyle = false, tips, micTest, docLinks = [], numbersOpen = false, sampleAgent = false }: AgentEditorProps) {
+export function AgentEditor({ locale, timeZone, agent, write, lastCallText, lastTestText, savedUrl, voiceChoice, voiceStyle, engineInVoiceStyle = false, tips, micOn = false, docLinks = [], numbersOpen = false, sampleAgent = false }: AgentEditorProps) {
   const t = useTranslations("Vox");
   const router = useRouter();
   const toast = useToast();
@@ -171,7 +174,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
     onChanged: refreshRail,
   });
   const c = e.connector;
-  // The browser's own leave warning while THIS panel has unsaved changes (the voice block registers its own).
+  // The browser's own leave warning while THIS panel has unsaved changes (the voice section registers its own).
   useLeaveWarning(canWrite && e.dirty);
   const st = statusKey(e.status);
   // Task C: the marker follows the STORED address (the page's savedUrl), never the draft.
@@ -199,8 +202,17 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
   const line = canWrite ? headLine(look, { setupLine: agent.setupLine, setupIssue: c.setupIssue, lastTestAt: c.lastTestAt, success }) : null;
   const dot = useRef<HTMLElement>(null);
   useEffect(() => (pulse && dot.current ? dotPulse(window, dot.current) : undefined), [pulse]);
-  // « Voix et style » reports its unsaved changes: the mic test says it uses the saved voice.
-  const [voiceDirty, setVoiceDirty] = useState(false);
+  // « Voix et style » reports its unsaved state and its save(): the ONE bar below saves the agent AND the voice.
+  const [voice, setVoice] = useState<VoiceSaveHandle | null>(null);
+  const voiceDirty = canWrite && !!voice?.dirty;
+  const busy = e.busy || !!voice?.busy;
+  const unsaved = e.dirty || voiceDirty;
+  const canSave = (e.dirty || (canWrite && !!voice?.canSave)) && !busy;
+  const saveAll = async () => {
+    // The agent first (its own PATCH), then the voice (its own PATCH, ifMatch): two resources, one click.
+    if (e.dirty) await e.save();
+    if (voice?.canSave) await voice.save();
+  };
   // The success check draws itself once, as it appears (none under reduced motion: DrawnCheck → drawCheck).
   const drawCheck = useRef(true);
   const passed = !!lastTestShown && c.lastTestOk === true;
@@ -274,16 +286,6 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
           </p>
         ) : null}
       </div>
-      {micTest ? (
-        <div className="vx-agent-head__mic" data-agent-mic="">
-          {micTest}
-          {voiceDirty ? (
-            <p className="vx-agent-head__unsaved" data-mic-unsaved="">
-              {t("account.voiceStyle.mic.unsavedVoice")}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
     </div>
   );
 
@@ -291,7 +293,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
   const callsLabel = t("account.nav.calls");
 
   return (
-    <VoiceDirtyReport.Provider value={setVoiceDirty}>
+    <VoiceSaveReport.Provider value={setVoice}>
       <div className="vx-editor" data-agent-page="" data-write={write ? "on" : "off"}>
         {!write ? (
           <p className="vx-note vx-account__readonly" data-readonly>
@@ -461,12 +463,15 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
           </PanelRow>
         </Panel>
 
+        {voiceStyle ?? null}
+
+        {/* The ONE save bar (VP 16/12): the agent's settings AND « Voix et style ». */}
         {canWrite ? (
-          <div className="vx-editor__actions">
-            <Button onClick={() => void e.save()} disabled={!e.dirty || e.busy}>
-              {e.busy ? t("account.agent.saving") : t("account.agent.save")}
+          <div className="vx-editor__actions" data-save-bar="">
+            <Button onClick={() => void saveAll()} disabled={!canSave} data-save-all="">
+              {busy ? t("account.agent.saving") : t("account.agent.save")}
             </Button>
-            {e.dirty && !e.busy ? (
+            {unsaved && !busy ? (
               <span className="vx-note" data-unsaved>
                 {t("account.agent.unsaved")}
               </span>
@@ -476,8 +481,6 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
         <p className={e.status?.kind === "refused" ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-status={st ?? ""}>
           {st ? t(`account.agent.${st}`) : ""}
         </p>
-
-        {voiceStyle ?? null}
 
         {/* The last test: « Dernier test réussi » only with a stored pass (its check draws itself once). */}
         <Card title={t("account.agent.lastTest")} className="vx-agent-test" id={AGENT_TEST_ANCHOR} data-agent-test="">
@@ -525,7 +528,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
               <p className="vx-note" data-calls-empty={callsEmptyKey(look, !!number, numbersOpen).split(".").pop()}>
                 {t.rich(callsEmptyKey(look, !!number, numbersOpen), { callsLabel, calls: callsLink })}
               </p>
-              {!number && micTest ? <p className="vx-note" data-calls-mic="">{t("account.voiceStyle.mic.callsEmpty")}</p> : null}
+              {!number && micOn ? <p className="vx-note" data-calls-mic="">{t("account.voiceStyle.mic.callsEmpty")}</p> : null}
             </>
           )}
         </Card>
@@ -583,6 +586,6 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
           </>
         ) : null}
       </div>
-    </VoiceDirtyReport.Provider>
+    </VoiceSaveReport.Provider>
   );
 }
