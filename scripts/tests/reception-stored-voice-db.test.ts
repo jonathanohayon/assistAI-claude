@@ -345,7 +345,8 @@ async function main() {
       if (o(a) && o(b)) return [...new Set([...Object.keys(a), ...Object.keys(b)])].sort().flatMap((k) => changed(a[k], b[k], p ? `${p}.${k}` : k));
       return [p || "<root>"];
     };
-    assert.deepEqual(changed(off, on), ["speed", "voiceConfig.style", "voiceProfile.speakingStyle"], "the account's stored dynamic style, exactly");
+    // Voice v2: the dynamic preset is served as its pace stop (fast), no longer as a speed factor.
+    assert.deepEqual(changed(off, on), ["voiceConfig.style", "voiceProfile.pace", "voiceProfile.speakingStyle"], "the account's stored dynamic style, exactly");
     setSwitch({ stored: false });
   }
   console.log("ok: F. a connector without its own voice follows the account's STORED voice (switch on)");

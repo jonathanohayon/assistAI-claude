@@ -71,6 +71,11 @@ console.log("ok: 3. temperature + reactivite set aside together only; nested val
     writeFileSync(path.join(dir, "c.json"), JSON.stringify(snap({ "config web a": b.replace("Mock persona.", "Other."), "config web b": a })));
     const run = (x: string, y: string) => execFileSync("node", ["scripts/tests/fixtures/engine-override/rule-lists.mjs", path.join(dir, x), path.join(dir, y)], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
     assert.equal(run("a.json", "b.json"), "config web a\tfrançais, anglais → français, anglais, hébreu");
+    // A nested text (the prompt preview's admin.instructions) is read too, named by its path.
+    const nested = (instructions: string) => ({ "preview inbound a": { status: 200, text: JSON.stringify({ admin: { instructions } }) } });
+    writeFileSync(path.join(dir, "pa.json"), JSON.stringify(nested(a)));
+    writeFileSync(path.join(dir, "pb.json"), JSON.stringify(nested(b)));
+    assert.equal(run("pa.json", "pb.json"), "preview inbound a\tadmin.instructions: français, anglais → français, anglais, hébreu");
     assert.equal(run("a.json", "a.json"), "", "identical → nothing");
     assert.throws(() => run("a.json", "c.json"), "a change beyond the list fails");
   } finally {

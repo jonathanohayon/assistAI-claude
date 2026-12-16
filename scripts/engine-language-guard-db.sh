@@ -65,13 +65,20 @@ set_table '{"openai":{"*":["fr","en","he"]},"gemini":{"*":["fr","en","he"]},"xai
 snapshot all-speak.json
 # Voice v2: the prompt's language rule names the SERVED engine's languages from the table, so the
 # Grok-served account a (fr) now lists hébreu too: its `instructions` leaves, the rule's list only
-# (checked by rule-lists.mjs); every other byte identical.
+# (checked by rule-lists.mjs), and a's prompt preview the same; every other byte identical.
 T=$'\t'
 A_CASES=("config phone a" "config web a" "session call_me a" "session phone a" "session web a")
 RULE_LIST="scripts/tests/fixtures/engine-override/rule-lists.mjs"
-BWANT=""; BLISTS=""
-for c in "${A_CASES[@]}"; do BWANT+="${c}${T}instructions"$'\n'; BLISTS+="${c}${T}français, anglais → français, anglais, hébreu"$'\n'; done
-BWANT="$(printf '%s' "$BWANT" | LC_ALL=C sort)"; BLISTS="$(printf '%s' "$BLISTS" | LC_ALL=C sort)"
+CALL_LISTS=""
+for c in "${A_CASES[@]}"; do CALL_LISTS+="${c}${T}français, anglais → français, anglais, hébreu"$'\n'; done
+CALL_LISTS="$(printf '%s' "$CALL_LISTS" | LC_ALL=C sort)"
+# (b) also moves the admin prompt PREVIEW of a (it computes the rule on the account's stored engine
+# with the same table): its admin.instructions, the same list change.
+BWANT=""
+for c in "${A_CASES[@]}"; do BWANT+="${c}${T}instructions"$'\n'; done
+BWANT+="preview inbound a${T}admin.instructions"$'\n'
+BWANT="$(printf '%s' "$BWANT" | LC_ALL=C sort)"
+BLISTS="$(printf '%s\n%s' "$CALL_LISTS" "preview inbound a${T}admin.instructions: français, anglais → français, anglais, hébreu" | LC_ALL=C sort)"
 if [ "$(node "$DIFF" "$TMP/absent.json" "$TMP/all-speak.json")" != "$BWANT" ] || [ "$(node "$RULE_LIST" "$TMP/absent.json" "$TMP/all-speak.json")" != "$BLISTS" ]; then
   echo "(b) payloads, default table vs every engine speaking every language: unexpected diff:" >&2
   node "$DIFF" "$TMP/absent.json" "$TMP/all-speak.json" >&2
@@ -92,8 +99,10 @@ for c in "config phone a" "config web a" "session call_me a" "session phone a" "
   WANT+="${c}${T}realtimeProvider"$'\n'"${c}${T}voiceConfig.engine"$'\n'"${c}${T}model"$'\n'"${c}${T}voiceConfig.advanced.model"$'\n'"${c}${T}instructions"$'\n'
 done
 WANT="$(printf '%s' "$WANT" | LC_ALL=C sort)"
-if [ "$(node "$RULE_LIST" "$TMP/absent.json" "$TMP/c-xai-no-fr.json")" != "$BLISTS" ]; then
-  echo "(c) Grok without French: the rule's list must move Grok's → OpenAI's on account a only:" >&2
+# The calls of a move to OpenAI's list; a's prompt PREVIEW stays on its stored engine (Grok: fr / en
+# with this table) and does NOT move (the preview follow-up: the preview shows the stored engine).
+if [ "$(node "$RULE_LIST" "$TMP/absent.json" "$TMP/c-xai-no-fr.json")" != "$CALL_LISTS" ]; then
+  echo "(c) Grok without French: the rule's list must move Grok's → OpenAI's on account a's calls only:" >&2
   node "$RULE_LIST" "$TMP/absent.json" "$TMP/c-xai-no-fr.json" >&2 || true
   exit 1
 fi
