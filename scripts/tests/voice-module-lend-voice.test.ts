@@ -149,6 +149,12 @@ async function main() {
     }
     assert.doesNotMatch(lead, /data-voice-choice-note/, "lead: no lend-voice line");
     assert.match(lend, /data-voice-choice-note="lendVoice"/, "lend-voice: the line");
+    // VP: the line is the panel's only content: body text (--vm-text, text-sm) in a bordered box, role="note",
+    // never the muted footnote style.
+    const box = /<p role="note" data-voice-choice-note="lendVoice" class="([^"]+)">/.exec(lend);
+    assert.ok(box, "the line is a role=note paragraph");
+    for (const c of ["border", "border-[var(--vm-border)]", "bg-[var(--vm-surface)]", "rounded-2xl", "text-sm", "text-[var(--vm-text)]"]) assert.ok(box![1].split(" ").includes(c), `the box carries ${c}`);
+    assert.ok(!box![1].includes("--vm-muted") && !box![1].split(" ").includes("text-xs"), "not the muted footnote style");
     assert.ok(lend.includes("Dans ce rôle, Tamara lit les réponses de votre agent avec une voix unique. Le choix de la voix arrive bientôt."), "fr");
     assert.ok(renderRole(st, "voice", "en").includes("In this role, Tamara reads your agent&#x27;s replies with a single voice. Voice choice is coming soon."), "en");
     const he = renderRole(st, "voice", "he");

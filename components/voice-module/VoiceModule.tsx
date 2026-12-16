@@ -155,7 +155,12 @@ export function VoiceModule(props: VoiceModuleProps) {
           ) : null}
         </>
       ) : props.voiceChoiceNote === "lendVoice" ? (
-        <NoteLine locale={locale} k="lendVoice" attr="data-voice-choice-note" />
+        // The panel's ONLY content in that role (VP): body text (the panel's size and --vm-text) in a plain bordered
+        // box, the panel column's full width. No info-note box exists in the module: the box is the « Plus de
+        // réglages » disclosure's (Disclosure.tsx: rounded-2xl, --vm-border, --vm-surface, px-4 py-4).
+        <p role="note" data-voice-choice-note="lendVoice" className="m-0 rounded-2xl border border-[var(--vm-border)] bg-[var(--vm-surface)] px-4 py-4 text-sm text-[var(--vm-text)]">
+          {vmText(locale, "lendVoice")}
+        </p>
       ) : null}
 
       <StyleSection
