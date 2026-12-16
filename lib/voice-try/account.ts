@@ -5,14 +5,20 @@
 // A signed-out visitor has no account, and a voice session needs one (the
 // worker loads the config by userId). Every try therefore runs on THIS
 // account: its ONE connector is the vox sample agent (lib/sample-agent.ts) in
-// VOICE mode, so the visitor hears the sample's scripted answers and nothing
-// from the browser chooses an agent, a URL or a profile beyond the language.
+// LEAD mode (Tamara's model talks on the Realtime engine, the sample answers
+// its questions about the fictional business), with a minimal company sheet
+// and the try's own instructions (lib/voice-try/seed.ts). Nothing from the
+// browser chooses an agent, a URL or a profile beyond the language.
 //
 // The rows are created by code, at the first mint (ensureTryAccount): no
 // migration, no data step. Re-running writes nothing (INSERT ... ON CONFLICT
 // DO NOTHING on fixed ids). Rows that exist but differ from what this file
 // expects (someone edited them) are NEVER overwritten: the result is a drift,
 // and the route refuses to mint (fails closed) until a human fixes it.
+// Rows still in the OLD shape (the connector in « voice » mode: the seed
+// before the try moved to the Realtime engine) are their own drift kind,
+// "try_rows_old_mode", so the admin event says exactly that; they are never
+// migrated by code (no data step): a human updates or deletes them.
 //
 // INERT everywhere: ONE predicate, keyed on the FIXED id (never on the e-mail
 // pattern): isTryAccount(id) in code, notTryAccount(column) in SQL. Wired into
@@ -25,12 +31,13 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { agentConfigs, connectors, users } from "@/lib/db/schema";
 import { sealForStorage } from "@/lib/crypto/secret-box";
-import { neutralSeed } from "@/lib/neutral-seed";
+import { DEFAULT_AGENT_NAME } from "@/lib/neutral-seed";
 import { SAMPLE_AGENT_URL } from "@/lib/sample-agent";
 import { generateClientAgentSecret } from "@/lib/tools/client-agent-secret";
 
 import { isTryAccount, TRY_ACCOUNT_ID, TRY_AGENT_CONFIG_ID, TRY_CONNECTOR_ID } from "@/lib/voice-try/ids";
 import { notTryAccount } from "@/lib/voice-try/predicate";
+import { sameJson, VOICE_TRY_OLD_CONNECTOR_MODE, voiceTrySeed, type VoiceTrySeed } from "@/lib/voice-try/seed";
 
 export { isTryAccount, notTryAccount, TRY_ACCOUNT_ID, TRY_AGENT_CONFIG_ID, TRY_CONNECTOR_ID };
 
@@ -47,8 +54,11 @@ export const TRY_CONNECTOR_NAME = "Essai voix";
 /** The products record that lets the connector serve on vox (lib/auth/provision-tenant.ts VOX_SIGNUP_PRODUCTS). */
 export const TRY_ACCOUNT_PRODUCTS = { base: "connect", addons: [] as string[] } as const;
 
-/** Which table drifted (names only, never a value). */
-export type TryAccountDrift = "users" | "agent_configs" | "connectors";
+/**
+ * Which table drifted (names only, never a value), or "try_rows_old_mode":
+ * the rows are the OLD seed's (connector in « voice » mode), reported alone.
+ */
+export type TryAccountDrift = "users" | "agent_configs" | "connectors" | "try_rows_old_mode";
 export type EnsureTryAccountResult = { ok: true } | { ok: false; drift: TryAccountDrift[] };
 
 type UserRow = {
@@ -98,18 +108,56 @@ export function tryUserMatches(u: UserRow | undefined): boolean {
 }
 
 /** The connector row as this file wrote it (its secret: any non-empty value, it is random). */
-export function tryConnectorMatches(c: ConnectorRow | undefined): boolean {
+export function tryConnectorMatches(c: ConnectorRow | undefined, seed: VoiceTrySeed = voiceTrySeed()): boolean {
   if (!c) return false;
   return (
     c.userId === TRY_ACCOUNT_ID &&
     c.url === SAMPLE_AGENT_URL &&
-    c.mode === "voice" &&
+    c.mode === seed.connector.mode &&
     c.enabled === true &&
     c.deletedAt === null &&
     c.phoneNumberId === null &&
     typeof c.secret === "string" &&
     c.secret !== "" &&
-    (c.voiceConfig === null || c.voiceConfig === undefined)
+    sameJson(c.voiceConfig, seed.connector.voiceConfig)
+  );
+}
+
+/**
+ * The try's rows are the OLD seed's: its ONE connector (the fixed id) is
+ * still in « voice » mode. Checked BEFORE the other drifts, so the admin
+ * event names this state instead of a generic "connectors" drift.
+ */
+export function tryRowsOldMode(conns: ReadonlyArray<{ id: string; mode: string }>): boolean {
+  return conns.length === 1 && conns[0].id === TRY_CONNECTOR_ID && conns[0].mode === VOICE_TRY_OLD_CONNECTOR_MODE;
+}
+
+type AgentConfigRow = {
+  id: string;
+  instructions: string;
+  greetingInstructions: string;
+  primaryLanguage: string;
+  agentName: string;
+  voice: string;
+  aiDisclosureEnabled: boolean;
+  inheritAdminGlobals: boolean;
+  business: unknown;
+};
+
+/** The agent_configs row as this file wrote it (its content: lib/voice-try/seed.ts). */
+export function tryAgentConfigMatches(c: AgentConfigRow | undefined, seed: VoiceTrySeed = voiceTrySeed()): boolean {
+  if (!c) return false;
+  const a = seed.agentConfig;
+  return (
+    c.id === TRY_AGENT_CONFIG_ID &&
+    c.instructions === a.instructions &&
+    c.greetingInstructions === a.greetingInstructions &&
+    c.primaryLanguage === a.primaryLanguage &&
+    c.agentName === DEFAULT_AGENT_NAME &&
+    c.voice === a.voice &&
+    c.aiDisclosureEnabled === a.aiDisclosureEnabled &&
+    c.inheritAdminGlobals === a.inheritAdminGlobals &&
+    sameJson(c.business, a.business)
   );
 }
 
@@ -120,6 +168,7 @@ export function tryConnectorMatches(c: ConnectorRow | undefined): boolean {
  * error (the route answers 503); a drift is a result, never a write.
  */
 export async function ensureTryAccount(): Promise<EnsureTryAccountResult> {
+  const seed = voiceTrySeed();
   return db.transaction(async (tx) => {
     // No conflict target: ANY conflict (the fixed id, or another row already
     // holding this site + e-mail) inserts nothing, and the check below then
@@ -141,6 +190,7 @@ export async function ensureTryAccount(): Promise<EnsureTryAccountResult> {
         autoRenew: false,
         paidUntil: null,
         products: { base: TRY_ACCOUNT_PRODUCTS.base, addons: [] },
+        companySheet: seed.companySheet,
       })
       .onConflictDoNothing();
     const [u] = await tx
@@ -155,6 +205,7 @@ export async function ensureTryAccount(): Promise<EnsureTryAccountResult> {
         emailVerified: users.emailVerified,
         autoRenew: users.autoRenew,
         products: users.products,
+        companySheet: users.companySheet,
       })
       .from(users)
       .where(eq(users.id, TRY_ACCOUNT_ID))
@@ -162,15 +213,22 @@ export async function ensureTryAccount(): Promise<EnsureTryAccountResult> {
     // Without its own users row nothing else can be written (foreign keys).
     if (!tryUserMatches(u)) return { ok: false, drift: ["users"] };
 
-    const seed = neutralSeed("fr");
     await tx
       .insert(agentConfigs)
       .values({
         id: TRY_AGENT_CONFIG_ID,
         userId: TRY_ACCOUNT_ID,
-        instructions: seed.instructions,
-        greetingInstructions: seed.greeting,
-        primaryLanguage: seed.primaryLanguage,
+        agentName: DEFAULT_AGENT_NAME,
+        // A readable literal payload (scripts/tests/agent-config-contract-writes.test.ts):
+        // voice_config / persona_config are NOT written, so the stored contracts stay
+        // NULL and are derived from these columns, as for every new row.
+        instructions: seed.agentConfig.instructions,
+        greetingInstructions: seed.agentConfig.greetingInstructions,
+        primaryLanguage: seed.agentConfig.primaryLanguage,
+        voice: seed.agentConfig.voice,
+        aiDisclosureEnabled: seed.agentConfig.aiDisclosureEnabled,
+        inheritAdminGlobals: seed.agentConfig.inheritAdminGlobals,
+        business: seed.agentConfig.business,
       })
       .onConflictDoNothing({ target: agentConfigs.id });
     await tx
@@ -180,19 +238,17 @@ export async function ensureTryAccount(): Promise<EnsureTryAccountResult> {
         userId: TRY_ACCOUNT_ID,
         name: TRY_CONNECTOR_NAME,
         url: SAMPLE_AGENT_URL,
-        mode: "voice",
+        mode: seed.connector.mode,
         // A connector without a secret is never served (lib/agent/session-config/inbound.ts:
         // client_agent_no_secret). The sample ignores the signature; the secret is random,
         // sealed like every connector's (lib/crypto/secret-box.ts), never shown.
         secret: sealForStorage(generateClientAgentSecret()),
-        voiceConfig: null,
+        // The try's voice on the try's engine (lib/voice-try/seed.ts VOICE_TRY_VOICE / VOICE_TRY_ENGINE).
+        voiceConfig: seed.connector.voiceConfig,
         enabled: true,
       })
       .onConflictDoNothing({ target: connectors.id });
 
-    const drift: TryAccountDrift[] = [];
-    const configs = await tx.select({ id: agentConfigs.id }).from(agentConfigs).where(eq(agentConfigs.userId, TRY_ACCOUNT_ID));
-    if (configs.length !== 1 || configs[0].id !== TRY_AGENT_CONFIG_ID) drift.push("agent_configs");
     const conns = await tx
       .select({
         id: connectors.id,
@@ -207,8 +263,31 @@ export async function ensureTryAccount(): Promise<EnsureTryAccountResult> {
       })
       .from(connectors)
       .where(and(eq(connectors.userId, TRY_ACCOUNT_ID)));
+    // The OLD seed's rows (written before the try moved to the Realtime
+    // engine): their own kind, alone. Nothing was written above (every
+    // insert conflicted), nothing is written here.
+    if (tryRowsOldMode(conns)) return { ok: false, drift: ["try_rows_old_mode"] };
+
+    const drift: TryAccountDrift[] = [];
+    // The users row's identity matched above; its company sheet is checked here.
+    if (!sameJson(u!.companySheet, seed.companySheet)) drift.push("users");
+    const configs = await tx
+      .select({
+        id: agentConfigs.id,
+        instructions: agentConfigs.instructions,
+        greetingInstructions: agentConfigs.greetingInstructions,
+        primaryLanguage: agentConfigs.primaryLanguage,
+        agentName: agentConfigs.agentName,
+        voice: agentConfigs.voice,
+        aiDisclosureEnabled: agentConfigs.aiDisclosureEnabled,
+        inheritAdminGlobals: agentConfigs.inheritAdminGlobals,
+        business: agentConfigs.business,
+      })
+      .from(agentConfigs)
+      .where(eq(agentConfigs.userId, TRY_ACCOUNT_ID));
+    if (configs.length !== 1 || !tryAgentConfigMatches(configs[0], seed)) drift.push("agent_configs");
     // Exactly ONE connector: a second one (live or deleted) is a drift too.
-    if (conns.length !== 1 || conns[0].id !== TRY_CONNECTOR_ID || !tryConnectorMatches(conns[0])) drift.push("connectors");
+    if (conns.length !== 1 || conns[0].id !== TRY_CONNECTOR_ID || !tryConnectorMatches(conns[0], seed)) drift.push("connectors");
     return drift.length ? { ok: false, drift } : { ok: true };
   });
 }
