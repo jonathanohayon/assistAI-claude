@@ -109,6 +109,15 @@ async function main() {
   assert.deepEqual(overlap(withPlantedClass), ["components/vox/__planted__.tsx: hidden"], "sensor: a planted bare `hidden` in vox markup is reported");
   console.log(`✓ ${generated.length} generated utilities, none used unprefixed by the ${voxScan.files.length} vox / adapter files`);
 
+  // ── The vox mount imports, in order: the module, then this utilities sheet, then vox's token theme ──
+  const section = readFileSync(join(REPO_ROOT, "components/voice-module-adapters/VoxVoiceSection.tsx"), "utf8");
+  const at = (spec: string) => section.indexOf(`"${spec}"`);
+  const order = ["@/components/voice-module/VoiceModule", "@/app/vox-site/voice-module-utilities.vox.css", "@/app/vox-site/voice-module-theme.vox.css"];
+  for (const spec of order) assert.ok(at(spec) >= 0, `VoxVoiceSection imports ${spec}`);
+  assert.ok(at(order[0]) < at(order[1]) && at(order[1]) < at(order[2]), "import order: module → utilities → theme");
+  assert.match(section, /data-voice-site="vox"/, "VoxVoiceSection's outer element carries data-voice-site=\"vox\" (the themes' scope)");
+  console.log("✓ VoxVoiceSection: module → utilities → theme, wrapper scoped data-voice-site=\"vox\"");
+
   console.log("\nvoice-module-vox-css: all passed");
 }
 

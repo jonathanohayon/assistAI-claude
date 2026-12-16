@@ -6,7 +6,7 @@
  *  - `source(none)` + one @source: candidates come only from components/voice-module/, so no utility exists
  *    here for a class the module does not use (scripts/tests/voice-module-vox-css.test.ts compiles this sheet).
  * Layer syntax: Tailwind v4's split import (theme.css / utilities.css, the same layers as tailwindcss/index.css).
- * Imported by vox's voice section only, next to ./voice-module-theme.vox.css (wired at integration).
+ * Imported by vox's voice section (VoxVoiceSection.tsx): the module, then this sheet, then ./voice-module-theme.vox.css.
  */
 @layer theme, base, components, utilities;
 
@@ -30,9 +30,9 @@
   transition-property: var(--focus-transition-property);
 }
 
-/* The focus-ring inputs globals.css sets on :root for today's site, scoped to the module on vox (the colour is
- * --vm-ring, wired by components/voice-module/voice-module.css). */
-[data-voice-module] {
+/* The focus-ring inputs globals.css sets on :root for today's site, scoped to vox's module (data-voice-site, set
+ * by VoxVoiceSection; the colour is --vm-ring, wired by components/voice-module/voice-module.css). */
+[data-voice-site="vox"] [data-voice-module] {
   --focus-ring-width: var(--vx-focus-w);
   --focus-band-width: var(--vx-focus-offset);
   --focus-band-color: var(--vx-surface);

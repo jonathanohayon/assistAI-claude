@@ -10,6 +10,10 @@ import { useTranslations } from "next-intl";
 
 import type { VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale, VoiceTestSession } from "@/components/voice-module/types";
 import { stopVoicePreview, VoiceModule } from "@/components/voice-module/VoiceModule";
+// Vox's CSS for the module, in this order after the module: its utilities (vox's own Tailwind build is prefix(vx)
+// and never scans the module), then vox's token theme. Both scope themselves to data-voice-site="vox" below.
+import "@/app/vox-site/voice-module-utilities.vox.css";
+import "@/app/vox-site/voice-module-theme.vox.css";
 import type { BrowserVoiceView } from "@/lib/voice/connector-voice-view";
 import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
 
@@ -89,7 +93,7 @@ export function VoxVoiceSection({ locale, connectorId, target, view: initialView
   };
   const { status } = state;
   return (
-    <div className="vx-acct-voice" data-voice-style>
+    <div className="vx-acct-voice" data-voice-style data-voice-site="vox">
       <VoiceModule
         locale={locale}
         capabilities={data.capabilities}
