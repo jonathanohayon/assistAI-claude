@@ -26,7 +26,7 @@ export type MockSlider = {
 export type MockSwitch = { id: string; label: string; on: boolean };
 export type FeatureMockLabels = { sliders: MockSlider[]; switches: MockSwitch[] };
 
-// The Voice tile's sliders (components/bricks/voice/VoiceBrick.tsx): keys in
+// The Voice tile's sliders (the voice module, components/voice-module; its words = these keys): keys in
 // the VoiceBrick namespace, ranges as the tile's <Slider min max>.
 export const VOICE_MOCK_KEYS = {
   pace: { label: "paceLabel", min: "pace.very_slow", mid: "pace.normal", max: "pace.very_fast" },

@@ -29,6 +29,8 @@ import {
   showLevel3,
 } from "../../components/bricks/voice/voice-ui";
 import { engineOptionOf, engineOptionPatch } from "../../components/bricks/voice/voice-admin";
+import { MORE_FIELDS_MESSAGES } from "../../components/voice-module/more-fields/messages";
+import { VOICE_MODULE_MESSAGES } from "../../components/voice-module/messages";
 
 const read = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
 
@@ -78,20 +80,24 @@ for (const id of ["openai-default", "openai-2.1", "gemini", "xai"] as const) {
 assert.equal(engineOptionOf({ engine: "openai", advanced: { ...DEFAULT_VOICE.advanced, model: "gpt-mock-x" } }), "custom");
 
 // no supplier name reaches tenant code: brick + its copy
+// (The voice tile is the reception voice module since the follow-up PR: its mount + the surfaces' adapters.)
 const tenantSources = [
-  "components/bricks/voice/VoiceBrick.tsx",
+  "components/bricks/voice/ReceptionVoiceModule.tsx",
+  "components/voice-module-adapters/reception.ts",
+  "components/voice-module-adapters/outbound-agent.ts",
+  "components/voice-module-adapters/wow-preview.ts",
   "components/bricks/voice/voice-ui.ts",
   "components/bricks/MoreSettings.tsx",
   "components/bricks/DeveloperModeSwitch.tsx",
 ];
 const SUPPLIER = /\b(openai|gemini|grok|xai|gpt-realtime)\b/i;
 for (const f of tenantSources) {
-  const code = read(f).replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, "").replace(/import\(".\/VoiceAdminFields"\)/, "");
+  const code = read(f).replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, "").replace(/import\("\.\/reception-admin-fields"\)/g, "");
   assert.doesNotMatch(code, SUPPLIER, `${f} must not name a supplier`);
 }
-// admin fields are only reachable through next/dynamic
-assert.match(read("components/bricks/voice/VoiceBrick.tsx"), /dynamic\(\(\) => import\("\.\/VoiceAdminFields"\)/);
-assert.doesNotMatch(read("components/bricks/voice/VoiceBrick.tsx"), /from "\.\/voice-admin"|from "\.\/VoiceAdminFields"/);
+// admin fields are only reachable through a dynamic import() (reception's described admin kit)
+assert.match(read("components/bricks/voice/ReceptionVoiceModule.tsx"), /await import\("\.\/reception-admin-fields"\)/);
+assert.doesNotMatch(read("components/bricks/voice/ReceptionVoiceModule.tsx"), /from "\.\/voice-admin"|^import \{[^}]*\} from "\.\/reception-admin-fields"/m);
 
 // copy: same keys in FR/EN/HE, no supplier names, no "coming soon"
 const keys = (o: unknown, p = ""): string[] =>
@@ -109,10 +115,14 @@ for (const l of ["en", "fr", "he"]) {
 // keeps VoiceBrick.desc / voiceDesc from coming back without a listening note.
 for (const l of ["en", "fr", "he"]) assert.ok(!("desc" in copy(l)) && !("voiceDesc" in copy(l)), `${l}: no VoiceBrick.desc / voiceDesc`);
 
-// switch helpers describe the current state, one string per state
-for (const l of ["en", "fr", "he"]) {
+// switch helpers describe the current state, one string per state (the voice module's own strings since the
+// follow-up PR; their VoiceBrick keys are gone: voice-module-strings-single-source.test.ts)
+for (const l of ["en", "fr", "he"] as const) {
   const c = copy(l);
-  for (const k of ["bargeInOn", "bargeInOff", "languageLockOn", "languageLockOff", "fewerVoices"]) assert.ok(c[k], `${l}: ${k}`);
+  const more = MORE_FIELDS_MESSAGES[l];
+  for (const k of ["bargeInOn", "bargeInOff", "languageLockOn", "languageLockOff"] as const) assert.ok(more[k], `${l}: ${k}`);
+  assert.notEqual(more.bargeInOn, more.bargeInOff, `${l}: one string per state`);
+  assert.ok(VOICE_MODULE_MESSAGES[l].fewerVoices, `${l}: fewerVoices`);
   assert.ok(!("bargeInHint" in c) && !("languageLockHint" in c), `${l}: old two-state hints removed`);
 }
 
@@ -187,7 +197,10 @@ for (const l of ["en", "fr", "he"]) {
 // tenant modules never import the full contract or supplier modules at runtime
 {
   const TENANT_MODULES = [
-    "components/bricks/voice/VoiceBrick.tsx",
+    "components/bricks/voice/ReceptionVoiceModule.tsx",
+    "components/voice-module-adapters/reception.ts",
+    "components/voice-module-adapters/outbound-agent.ts",
+    "components/voice-module-adapters/wow-preview.ts",
     "components/bricks/voice/voice-ui.ts",
     "components/bricks/voice/voice-client.ts",
     "components/bricks/voice/legacy-fields.ts",

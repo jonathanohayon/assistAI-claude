@@ -127,19 +127,30 @@ async function main() {
   });
 
   // ── 2. Strings = their source keys ─────────────────────────────────────
-  await test("every fr / en / he string equals messages/{locale}.json VoiceBrick.<key>", () => {
+  // Since the follow-up PR the module is the SINGLE source of these strings: a VoiceBrick key that nothing else reads
+  // is gone (scripts/tests/voice-module-strings-single-source.test.ts); one still read elsewhere (the home's Features
+  // mock) stays, with the module's exact wording.
+  await test("every fr / en / he string: its VoiceBrick key equal where still kept, absent where gone (single source)", () => {
     for (const locale of ["fr", "en", "he"] as const) {
       const src = JSON.parse(readFileSync(path.join(ROOT, "messages", `${locale}.json`), "utf8")).VoiceBrick as Record<string, string>;
       const m = MORE_FIELDS_MESSAGES[locale];
       let n = 0;
+      let kept = 0;
       for (const [k, v] of Object.entries(m)) {
         if (typeof v === "function") continue;
-        assert.equal(v, src[k], `${locale} ${k}`);
+        assert.ok(typeof v === "string" && v.length > 0, `${locale} ${k}: the module's string`);
+        if (k in src) {
+          assert.equal(v, src[k], `${locale} ${k}: the kept key has the module's wording`);
+          kept++;
+        }
         n++;
       }
       assert.equal(n, 22, `${locale}: 22 plain keys checked (presence control)`);
-      assert.equal(m.remove("Botox"), src.remove.replace("{item}", "Botox"), `${locale} remove`);
-      assert.equal(m.saidAs("bo-tox"), src.saidAs.replace("{sayAs}", "bo-tox"), `${locale} saidAs`);
+      assert.equal(kept, 8, `${locale}: the 8 keys the Features mock reads are kept, equal`);
+      assert.ok(!("remove" in src) && !("saidAs" in src), `${locale}: remove / saidAs: gone from the catalogue`);
+      // The last catalogue wording (frozen: the keys are gone), placeholders filled.
+      assert.equal(m.remove("Botox"), { fr: "Retirer Botox", en: "Remove Botox", he: "הסרת Botox" }[locale], `${locale} remove`);
+      assert.equal(m.saidAs("bo-tox"), { fr: "dit « bo-tox »", en: "said “bo-tox”", he: "נאמר „bo-tox”" }[locale], `${locale} saidAs`);
     }
   });
 

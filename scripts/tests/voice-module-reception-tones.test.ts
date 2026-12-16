@@ -2,7 +2,7 @@
 // (VoiceAdminFields' Grok + Hebrew warning, VoiceSamplesAdmin's missing-key line and failed-sample lines) are drawn
 // on the module mount with the tone the kit sets; that tone's token, as reception's theme sets it, must COMPUTE to
 // today's hex (read from today's source, not typed here), and its emphasis (bold or not) must match too.
-//   1. today's hex + weight per line, read from VoiceAdminFields.tsx (sensor: each found);
+//   1. today's hex + weight per line, read from VoiceAdminFields.tsx's lines (frozen since its deletion; sensor: each found);
 //   2. the kit's descriptors for those lines (mocked fetch / fixtures): their tone + role;
 //   3. the module's class for that tone → its token → reception's theme value (var() chains resolved) = today's hex;
 //      vox maps the same tokens onto --vx-* (defined in vox.css);
@@ -27,7 +27,13 @@ const settle = async () => {
 };
 
 // ── 1. Today's colour + weight per line, from VoiceAdminFields.tsx ─────────────────────────────────────────────
-const src = read("components/bricks/voice/VoiceAdminFields.tsx");
+// VoiceAdminFields.tsx was deleted by the voice-module follow-up PR: its three lines are FROZEN here verbatim, as
+// `git show f9027f72:components/bricks/voice/VoiceAdminFields.tsx` draws them (the same anchors read them).
+const src = [
+  `<p role="note" className="text-xs font-semibold text-[#b45309]">\n          {tE("xaiHebrewWarning")}`,
+  `<p role="note" className="mt-1 text-xs font-semibold text-[#92400e]">\n              {tP.rich("samplesMissingKey"`,
+  `<ul className="mt-2 space-y-1 text-xs text-[#b91c1c]" role="status">`,
+].join("\n");
 function todayOf(anchor: RegExp, what: string): { hex: string; bold: boolean } {
   const m = anchor.exec(src);
   assert.ok(m, `sensor: today's ${what} found in VoiceAdminFields.tsx`);

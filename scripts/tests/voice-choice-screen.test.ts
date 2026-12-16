@@ -1,4 +1,7 @@
-// Voice brick V8c: the receptionist picker reads the server's voice choice.
+// Voice brick V8c: the receptionist picker reads the server's voice choice. Since the voice module (follow-up PR,
+// VoiceBrick / VoiceAdminFields deleted): the picker is the module's cards fed by components/voice-module-adapters/
+// reception.ts, the admin samples block is reception's described admin fields (reception-admin-fields.ts, drawn by
+// the module's DescribedFields).
 // Mock data only. Run with:  npx tsx scripts/tests/voice-choice-screen.test.ts
 
 import assert from "node:assert/strict";
@@ -12,7 +15,7 @@ import { engineSamplePlan } from "../../lib/voice/engine-samples";
 import { ANY_MODEL, DEFAULT_ENGINE_LANGUAGES } from "../../lib/engine-languages";
 import { defaultEngineSamplePlan } from "../../lib/voice/default-sample-plan";
 import { defaultEngineSampleCount } from "../../lib/voice/sample-plans";
-import { SAMPLE_TOTALS, sampleEngineOf } from "../../components/bricks/voice/VoiceAdminFields";
+import { SAMPLE_TOTALS, sampleEngineOf } from "../../components/bricks/voice/sample-engines";
 
 const ROOT = new URL("../../", import.meta.url).pathname;
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
@@ -51,16 +54,25 @@ const choice: ServedVoiceChoice = {
 {
   const served = tenantVoiceChoice(DEFAULT_VOICE, "openai");
   for (const o of served.options) assert.equal("number" in o, false, `${o.id}: no number served`);
-  const brick = read("components/bricks/voice/VoiceBrick.tsx");
-  assert.match(brick.slice(brick.indexOf("function ChoicePicker")), /title: voiceName\(o\.id\)/, "the card reads the option's name");
-  assert.doesNotMatch(brick.slice(brick.indexOf("function ChoicePicker")), /indexOf\(|n: i\b|i \+ 1|\.number\b/, "no numbering");
+  // The module's cards in choice mode (reception.ts receptionModuleProps, VoiceBrick's ChoicePicker before).
+  const adapter = read("components/voice-module-adapters/reception.ts");
+  const choiceBranch = adapter.slice(adapter.indexOf("if (choice) {"), adapter.indexOf("} else {", adapter.indexOf("if (choice) {")));
+  assert.ok(choiceBranch.length > 50, "sensor: the choice branch is found");
+  assert.match(choiceBranch, /name: nameOf\(o\.id\)/, "the card reads the option's name");
+  assert.doesNotMatch(choiceBranch, /indexOf\(|n: i\b|i \+ 1|\.number\b/, "no numbering");
 }
 
 // 5. Listen only with the server's sample (the real voice); receptionist only; tenant-safe imports
 {
-  const brick = read("components/bricks/voice/VoiceBrick.tsx");
-  assert.match(brick, /choice\s*\n?\s*\? \(choice\.options\.find\(\(o\) => o\.id === chosen\)\?\.sampleUrl \?\? null\)/);
-  assert.doesNotMatch(brick + read("components/bricks/voice/voice-ui.ts"), /from "@\/lib\/voice\/(choice|catalogue|choice-load)"/);
+  // Choice mode: each card's « Écouter » plays only the server's sample for that option (none → no listen button).
+  const adapter = read("components/voice-module-adapters/reception.ts");
+  const choiceBranch = adapter.slice(adapter.indexOf("if (choice) {"), adapter.indexOf("} else {", adapter.indexOf("if (choice) {")));
+  assert.match(choiceBranch, /\.\.\.\(o\.sampleUrl \? \{ sampleUrl: o\.sampleUrl \} : \{\}\)/);
+  assert.doesNotMatch(choiceBranch, /sampleUrl\?\.\(|input\.sampleUrl/, "choice mode never reads the listed samples");
+  assert.doesNotMatch(
+    adapter + read("components/bricks/voice/ReceptionVoiceModule.tsx") + read("components/bricks/voice/voice-ui.ts"),
+    /from "@\/lib\/voice\/(choice|catalogue|choice-load)"/,
+  );
   assert.match(read("app/[locale]/dashboard/config-form.tsx"), /choice=\{voiceChoice\}/);
   assert.match(read("app/[locale]/dashboard/config-form.tsx"), /setVoiceChoice\(saved\.voiceChoice\)/, "a save refreshes the choice");
   // The tile summary names the same voice as the picker (one helper), and the hero shows that SAME label.
@@ -73,7 +85,7 @@ const choice: ServedVoiceChoice = {
 
 // 6. Admin engine picker: one line saying the voice follows the engine (admin-only file, every language)
 {
-  assert.match(read("components/bricks/voice/VoiceAdminFields.tsx"), /\{tE\("changesVoice"\)\}/);
+  assert.match(read("components/bricks/voice/reception-admin-fields.ts"), /\{ type: "note", id: "changes-voice", text: tE\("changesVoice"\) \}/);
   for (const l of ["fr", "en", "he"]) assert.ok(JSON.parse(read(`messages/${l}.json`)).AdminEngine.changesVoice, l);
 }
 
@@ -86,22 +98,27 @@ const choice: ServedVoiceChoice = {
   for (const k of defaultEngineSamplePlan(T, ANY_MODEL)) assert.equal(sampleEngineOf(k.voiceId), "openai");
   // The listed samples name a voice by SLUG (#666): the block is read through the name map.
   assert.deepEqual(["liat", "alma", "ella", "unnamed"].map(sampleEngineOf), ["openai", "gemini", "xai", "openai"]);
-  const src = read("components/bricks/voice/VoiceAdminFields.tsx");
+  const src = read("components/bricks/voice/reception-admin-fields.ts");
   assert.match(src, /engine === "openai" \? "" : `&engine=\$\{engine\}`/, "OpenAI = the endpoint's default");
-  assert.match(src, /order\.map\(\(e\) => \(\s*<GenerateSamples key=\{e\} engine=\{e\}/, "one button per engine");
+  assert.match(src, /return order\.flatMap\(\(e\): AdminField\[\] => \{/, "one row per engine");
+  assert.match(src, /\{ type: "action", id: `samples\.\$\{e\}`/, "one button per engine");
   // A missing key says which variable to set; its NAME comes from the server (no supplier word in messages, which ship to tenants).
-  assert.match(src, /keyInfo && !keyInfo\.keySet \? keyInfo\.env : refusedEnv/);
-  assert.match(src, /json\?\.error === "missing_key" && json\.env\) setRefusedEnv\(json\.env\)/, "the route's refusal shows the same line");
+  assert.match(src, /keys\[e\] && !keys\[e\]!\.keySet \? keys\[e\]!\.env : \(refusedEnv\[e\] \?\? null\)/);
+  assert.match(src, /json\?\.error === "missing_key" && json\.env\) set\(\(\) => \(refusedEnv\[engine\] = json\.env!\)\)/, "the route's refusal shows the same line");
   for (const l of ["fr", "en", "he"]) assert.match(JSON.parse(read(`messages/${l}.json`)).AdminVoiceProfile.samplesMissingKey, /<k>\{env\}<\/k>/, l);
-  assert.match(read("components/bricks/voice/VoiceBrick.tsx"), /<VoiceSamplesAdmin engine=/, "the account's engine by default");
+  assert.match(src, /const first = sampleEngine\(\(voice as \{ engine\?: string \}\)\.engine\);\s*const order = \[first, \.\.\.SAMPLE_ENGINES\.filter/, "the account's engine first");
 }
 
-// 8. Design review: every engine row has the same layout (no flex-wrap, so text length can't move the button)
+// 8. Design review: every engine row has the same layout (no flex-wrap, so text length can't move the button).
+//    The row is the module's described action (components/voice-module/dev-fields/DescribedFields.tsx ActionField).
 {
-  const src = read("components/bricks/voice/VoiceAdminFields.tsx");
-  assert.match(src, /data-samples-row className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between"/);
-  assert.doesNotMatch(src.slice(src.indexOf("function GenerateSamples")), /flex-wrap/);
-  assert.match(src, /min-h-11 shrink-0 cursor-pointer/, "the button never shrinks");
+  const src = read("components/voice-module/dev-fields/DescribedFields.tsx");
+  const action = src.slice(src.indexOf("function ActionField"));
+  assert.ok(action.length > 100, "sensor: ActionField found");
+  // Column → row at the module's own container width (@sm: the module splits on its container, not the viewport).
+  assert.match(action, /className="flex flex-col items-start gap-2 @sm:flex-row @sm:items-center @sm:justify-between @sm:gap-3"/);
+  assert.doesNotMatch(action, /flex-wrap/);
+  assert.match(action, /min-h-11 shrink-0 cursor-pointer/, "the button never shrinks");
 }
 
 console.log("ALL VOICE-CHOICE-SCREEN TESTS PASSED");

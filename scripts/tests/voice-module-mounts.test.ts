@@ -1,9 +1,10 @@
 // Where the ONE voice module is mounted, and what still uses the old reception panel (16/12, VP's conditions).
-//   1. VoiceBrick's remaining importers are EXACTLY the two surfaces the follow-up PR moves onto the module:
-//      the outbound agent editor and the dashboard « wow » preview. A third importer → RED. (This check is
-//      deleted together with VoiceBrick in the follow-up.)
-//   2. LiveTestPanelLK's importers are exactly the outbound editor (follow-up) and reception's config form
-//      (its page column, hidden on the voice tile, where the module owns the test card).
+//   1. VoiceBrick does not exist (deleted by the follow-up PR, which moved the outbound agent editor and the
+//      dashboard « wow » preview onto the module) and nothing imports it; the reception mount's importers are
+//      exactly the three voice surfaces (reception's config form, the outbound editor, the « wow » preview).
+//   2. LiveTestPanelLK's importers are exactly the outbound editor and reception's config form: each one's PAGE
+//      column, not rendered on the voice tile, where the module owns the test card; the panel stays for every
+//      other tile.
 //   3. The theme-bleed premise: the reception mount lives only under app/[locale]/ and the vox mount only under
 //      app/vox-site/. These are two ROOT layouts (app/[locale]/layout.tsx, app/vox-site/[locale]/layout.tsx), and
 //      Next navigates across root layouts with a FULL page load, never a client navigation
@@ -15,6 +16,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import path from "node:path";
 
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -35,24 +37,29 @@ const LIVE_PANEL = `/LiveTestPanelLK["']`;
 const RECEPTION_MOUNT = `ReceptionVoiceModule["']`;
 const VOX_MOUNT = `voice-module-adapters/VoxVoiceSection["']`;
 
-const FOLLOW_UP = ["app/[locale]/dashboard-preview/wow/client.tsx", "app/[locale]/dashboard/campaigns/agents/agent-editor.tsx"];
+const SURFACES = ["app/[locale]/dashboard-preview/wow/client.tsx", "app/[locale]/dashboard/campaigns/agents/agent-editor.tsx", "app/[locale]/dashboard/config-form.tsx"];
 
 /** The judgements, pure over file lists, so the sensors can be fed planted lists. */
 const sameSet = (got: string[], want: string[]) => JSON.stringify([...got].sort()) === JSON.stringify([...want].sort());
 const allUnder = (files: string[], dir: string) => files.length > 0 && files.every((f) => f.startsWith(dir));
 
-// 1. VoiceBrick.
+// 1. VoiceBrick is gone; the three voice surfaces mount the module.
+assert.ok(!existsSync(path.join(ROOT, "components/bricks/voice/VoiceBrick.tsx")), "VoiceBrick does not exist");
+assert.ok(!existsSync(path.join(ROOT, "components/bricks/voice/VoiceAdminFields.tsx")), "VoiceAdminFields does not exist");
 const brick = importers(VOICE_BRICK);
-assert.ok(sameSet(brick, FOLLOW_UP), `VoiceBrick's importers are exactly the two follow-up surfaces; got ${JSON.stringify(brick)}`);
-assert.ok(!sameSet([...brick, "app/[locale]/dashboard/other.tsx"], FOLLOW_UP), "presence: a third importer is refused");
-console.log(`ok: VoiceBrick is imported only by the two follow-up surfaces (${brick.join(", ")})`);
+assert.deepEqual(brick, [], `nothing imports VoiceBrick; got ${JSON.stringify(brick)}`);
+assert.ok(existsSync(path.join(ROOT, "components/bricks/voice/ReceptionVoiceModule.tsx")), "presence: the existence check sees an existing file");
+const surfaces = importers(RECEPTION_MOUNT).filter((f) => !f.startsWith("components/bricks/voice/ReceptionVoiceModule"));
+assert.ok(sameSet(surfaces, SURFACES), `the reception mount's importers are the three voice surfaces; got ${JSON.stringify(surfaces)}`);
+assert.ok(!sameSet([...surfaces, "app/[locale]/dashboard/other.tsx"], SURFACES), "presence: a fourth importer is refused");
+console.log(`ok: VoiceBrick does not exist; the voice module is mounted by ${surfaces.join(", ")}`);
 
 // 2. LiveTestPanelLK.
 const panel = importers(LIVE_PANEL);
 const PANEL_WANT = ["app/[locale]/dashboard/campaigns/agents/agent-editor.tsx", "app/[locale]/dashboard/config-form.tsx"];
-assert.ok(sameSet(panel, PANEL_WANT), `LiveTestPanelLK's importers: the outbound editor + the config form's page column; got ${JSON.stringify(panel)}`);
+assert.ok(sameSet(panel, PANEL_WANT), `LiveTestPanelLK's importers: the outbound editor's and the config form's page columns; got ${JSON.stringify(panel)}`);
 assert.ok(!sameSet([...panel, "components/vox/X.tsx"], PANEL_WANT), "presence: another importer is refused");
-console.log("ok: LiveTestPanelLK is imported only by the outbound editor and the config form's page column");
+console.log("ok: LiveTestPanelLK is imported only by the outbound editor's and the config form's page columns");
 
 // 3. The two mounts stay under their own root layouts.
 const reception = importers(RECEPTION_MOUNT).filter((f) => !f.startsWith("components/bricks/voice/ReceptionVoiceModule"));

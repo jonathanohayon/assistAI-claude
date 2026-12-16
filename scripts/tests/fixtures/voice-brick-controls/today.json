@@ -1,0 +1,671 @@
+{
+  "recordedFrom": "components/bricks/voice/VoiceBrick.tsx at ac369ba7 (git show <commit>:components/bricks/voice/VoiceBrick.tsx), by scripts/tests/record-voice-brick-controls.ts",
+  "fixtures": {
+    "receptionAdmin": [
+      {
+        "role": "radio",
+        "name": "Toutes"
+      },
+      {
+        "role": "radio",
+        "name": "Féminine"
+      },
+      {
+        "role": "radio",
+        "name": "Masculine"
+      },
+      {
+        "role": "radio",
+        "name": "Liat, Féminine"
+      },
+      {
+        "role": "radio",
+        "name": "Noam, Masculine"
+      },
+      {
+        "role": "radio",
+        "name": "Dana, Féminine"
+      },
+      {
+        "role": "radio",
+        "name": "Adam, Masculine"
+      },
+      {
+        "role": "radio",
+        "name": "Shani, Féminine"
+      },
+      {
+        "role": "radio",
+        "name": "David, Masculine"
+      },
+      {
+        "role": "button",
+        "name": "Voir les 13 voix"
+      },
+      {
+        "role": "radio",
+        "name": "Chaleureux"
+      },
+      {
+        "role": "radio",
+        "name": "Professionnel"
+      },
+      {
+        "role": "radio",
+        "name": "Dynamique"
+      },
+      {
+        "role": "radio",
+        "name": "Posé"
+      },
+      {
+        "role": "button",
+        "name": "Réinitialiser"
+      },
+      {
+        "role": "slider",
+        "name": "Rythme de parole"
+      },
+      {
+        "role": "button",
+        "name": "Plus de réglages"
+      },
+      {
+        "role": "slider",
+        "name": "Patience avant de répondre"
+      },
+      {
+        "role": "switch",
+        "name": "Le client peut couper la parole"
+      },
+      {
+        "role": "switch",
+        "name": "Rester dans la langue par défaut"
+      },
+      {
+        "role": "slider",
+        "name": "Réduction du bruit de fond"
+      },
+      {
+        "role": "button",
+        "name": "Retirer kératine"
+      },
+      {
+        "role": "textbox",
+        "name": "Mots à bien reconnaître"
+      },
+      {
+        "role": "button",
+        "name": "Ajouter"
+      },
+      {
+        "role": "button",
+        "name": "Retirer SPA"
+      },
+      {
+        "role": "textbox",
+        "name": "Mot"
+      },
+      {
+        "role": "textbox",
+        "name": "À prononcer"
+      },
+      {
+        "role": "button",
+        "name": "Ajouter"
+      },
+      {
+        "role": "button",
+        "name": "Réglages développeur"
+      },
+      {
+        "role": "combobox",
+        "name": "Moteur vocal"
+      },
+      {
+        "role": "link",
+        "name": "Finance"
+      },
+      {
+        "role": "link",
+        "name": "Page du compte"
+      },
+      {
+        "role": "combobox",
+        "name": "Avancé : autre modèle OpenAI"
+      },
+      {
+        "role": "textbox",
+        "name": "Voix exacte par moteur · OpenAI"
+      },
+      {
+        "role": "textbox",
+        "name": "Voix exacte par moteur · Gemini"
+      },
+      {
+        "role": "textbox",
+        "name": "Voix exacte par moteur · Grok"
+      },
+      {
+        "role": "combobox",
+        "name": "Détection de fin de tour"
+      },
+      {
+        "role": "combobox",
+        "name": "Empressement"
+      },
+      {
+        "role": "combobox",
+        "name": "Réduction de bruit OpenAI"
+      },
+      {
+        "role": "combobox",
+        "name": "Raisonnement"
+      },
+      {
+        "role": "combobox",
+        "name": "Indice de langue"
+      },
+      {
+        "role": "combobox",
+        "name": "Mots de remplissage"
+      },
+      {
+        "role": "textbox",
+        "name": "Style de parole"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Durée minimale pour couper la parole"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Silence avant de raccrocher"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Durée maximale d'un appel"
+      },
+      {
+        "role": "textbox",
+        "name": "Vitesse exacte"
+      },
+      {
+        "role": "button",
+        "name": "Générer les extraits de voix"
+      },
+      {
+        "role": "button",
+        "name": "Générer les extraits de voix"
+      },
+      {
+        "role": "button",
+        "name": "Générer les extraits de voix"
+      }
+    ],
+    "outboundAdminSaved": [
+      {
+        "role": "radio",
+        "name": "Toutes"
+      },
+      {
+        "role": "radio",
+        "name": "Féminine"
+      },
+      {
+        "role": "radio",
+        "name": "Masculine"
+      },
+      {
+        "role": "radio",
+        "name": "Liat, Féminine"
+      },
+      {
+        "role": "radio",
+        "name": "Noam, Masculine"
+      },
+      {
+        "role": "radio",
+        "name": "Dana, Féminine"
+      },
+      {
+        "role": "radio",
+        "name": "Adam, Masculine"
+      },
+      {
+        "role": "radio",
+        "name": "Shani, Féminine"
+      },
+      {
+        "role": "radio",
+        "name": "David, Masculine"
+      },
+      {
+        "role": "button",
+        "name": "Voir les 13 voix"
+      },
+      {
+        "role": "radio",
+        "name": "Chaleureux"
+      },
+      {
+        "role": "radio",
+        "name": "Professionnel"
+      },
+      {
+        "role": "radio",
+        "name": "Dynamique"
+      },
+      {
+        "role": "radio",
+        "name": "Posé"
+      },
+      {
+        "role": "link",
+        "name": "Tester en direct"
+      },
+      {
+        "role": "button",
+        "name": "Plus de réglages"
+      },
+      {
+        "role": "slider",
+        "name": "Patience avant de répondre"
+      },
+      {
+        "role": "switch",
+        "name": "Le client peut couper la parole"
+      },
+      {
+        "role": "switch",
+        "name": "Rester dans la langue par défaut"
+      },
+      {
+        "role": "slider",
+        "name": "Réduction du bruit de fond"
+      },
+      {
+        "role": "button",
+        "name": "Retirer kératine"
+      },
+      {
+        "role": "textbox",
+        "name": "Mots à bien reconnaître"
+      },
+      {
+        "role": "button",
+        "name": "Ajouter"
+      },
+      {
+        "role": "button",
+        "name": "Retirer SPA"
+      },
+      {
+        "role": "textbox",
+        "name": "Mot"
+      },
+      {
+        "role": "textbox",
+        "name": "À prononcer"
+      },
+      {
+        "role": "button",
+        "name": "Ajouter"
+      },
+      {
+        "role": "button",
+        "name": "Réglages développeur"
+      },
+      {
+        "role": "combobox",
+        "name": "Moteur vocal"
+      },
+      {
+        "role": "link",
+        "name": "Finance"
+      },
+      {
+        "role": "link",
+        "name": "Page du compte"
+      },
+      {
+        "role": "combobox",
+        "name": "Avancé : autre modèle OpenAI"
+      },
+      {
+        "role": "textbox",
+        "name": "Voix exacte par moteur · OpenAI"
+      },
+      {
+        "role": "textbox",
+        "name": "Voix exacte par moteur · Gemini"
+      },
+      {
+        "role": "textbox",
+        "name": "Voix exacte par moteur · Grok"
+      },
+      {
+        "role": "combobox",
+        "name": "Détection de fin de tour"
+      },
+      {
+        "role": "combobox",
+        "name": "Empressement"
+      },
+      {
+        "role": "combobox",
+        "name": "Réduction de bruit OpenAI"
+      },
+      {
+        "role": "combobox",
+        "name": "Raisonnement"
+      },
+      {
+        "role": "combobox",
+        "name": "Indice de langue"
+      },
+      {
+        "role": "combobox",
+        "name": "Mots de remplissage"
+      },
+      {
+        "role": "textbox",
+        "name": "Style de parole"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Durée minimale pour couper la parole"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Silence avant de raccrocher"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Durée maximale d'un appel"
+      },
+      {
+        "role": "textbox",
+        "name": "Vitesse exacte"
+      },
+      {
+        "role": "button",
+        "name": "Générer les extraits de voix"
+      },
+      {
+        "role": "button",
+        "name": "Générer les extraits de voix"
+      },
+      {
+        "role": "button",
+        "name": "Générer les extraits de voix"
+      }
+    ],
+    "outboundOwnerSaved": [
+      {
+        "role": "radio",
+        "name": "Toutes"
+      },
+      {
+        "role": "radio",
+        "name": "Féminine"
+      },
+      {
+        "role": "radio",
+        "name": "Masculine"
+      },
+      {
+        "role": "radio",
+        "name": "Liat, Féminine"
+      },
+      {
+        "role": "radio",
+        "name": "Noam, Masculine"
+      },
+      {
+        "role": "radio",
+        "name": "Dana, Féminine"
+      },
+      {
+        "role": "radio",
+        "name": "Adam, Masculine"
+      },
+      {
+        "role": "radio",
+        "name": "Shani, Féminine"
+      },
+      {
+        "role": "radio",
+        "name": "David, Masculine"
+      },
+      {
+        "role": "button",
+        "name": "Voir les 13 voix"
+      },
+      {
+        "role": "link",
+        "name": "Tester en direct"
+      },
+      {
+        "role": "button",
+        "name": "Plus de réglages"
+      },
+      {
+        "role": "slider",
+        "name": "Patience avant de répondre"
+      },
+      {
+        "role": "switch",
+        "name": "Le client peut couper la parole"
+      },
+      {
+        "role": "switch",
+        "name": "Rester dans la langue par défaut"
+      },
+      {
+        "role": "slider",
+        "name": "Réduction du bruit de fond"
+      },
+      {
+        "role": "button",
+        "name": "Retirer kératine"
+      },
+      {
+        "role": "textbox",
+        "name": "Mots à bien reconnaître"
+      },
+      {
+        "role": "button",
+        "name": "Ajouter"
+      },
+      {
+        "role": "button",
+        "name": "Retirer SPA"
+      },
+      {
+        "role": "textbox",
+        "name": "Mot"
+      },
+      {
+        "role": "textbox",
+        "name": "À prononcer"
+      },
+      {
+        "role": "button",
+        "name": "Ajouter"
+      }
+    ],
+    "outboundOwnerNew": [
+      {
+        "role": "radio",
+        "name": "Toutes"
+      },
+      {
+        "role": "radio",
+        "name": "Féminine"
+      },
+      {
+        "role": "radio",
+        "name": "Masculine"
+      },
+      {
+        "role": "radio",
+        "name": "Liat, Féminine"
+      },
+      {
+        "role": "radio",
+        "name": "Noam, Masculine"
+      },
+      {
+        "role": "radio",
+        "name": "Dana, Féminine"
+      },
+      {
+        "role": "radio",
+        "name": "Adam, Masculine"
+      },
+      {
+        "role": "radio",
+        "name": "Shani, Féminine"
+      },
+      {
+        "role": "radio",
+        "name": "David, Masculine"
+      },
+      {
+        "role": "button",
+        "name": "Voir les 13 voix"
+      },
+      {
+        "role": "button",
+        "name": "Plus de réglages"
+      },
+      {
+        "role": "slider",
+        "name": "Patience avant de répondre"
+      },
+      {
+        "role": "switch",
+        "name": "Le client peut couper la parole"
+      },
+      {
+        "role": "switch",
+        "name": "Rester dans la langue par défaut"
+      },
+      {
+        "role": "slider",
+        "name": "Réduction du bruit de fond"
+      },
+      {
+        "role": "button",
+        "name": "Retirer kératine"
+      },
+      {
+        "role": "textbox",
+        "name": "Mots à bien reconnaître"
+      },
+      {
+        "role": "button",
+        "name": "Ajouter"
+      },
+      {
+        "role": "button",
+        "name": "Retirer SPA"
+      },
+      {
+        "role": "textbox",
+        "name": "Mot"
+      },
+      {
+        "role": "textbox",
+        "name": "À prononcer"
+      },
+      {
+        "role": "button",
+        "name": "Ajouter"
+      }
+    ],
+    "wow": [
+      {
+        "role": "radio",
+        "name": "Toutes"
+      },
+      {
+        "role": "radio",
+        "name": "Féminine"
+      },
+      {
+        "role": "radio",
+        "name": "Masculine"
+      },
+      {
+        "role": "radio",
+        "name": "Liat, Féminine"
+      },
+      {
+        "role": "radio",
+        "name": "Noam, Masculine"
+      },
+      {
+        "role": "radio",
+        "name": "Dana, Féminine"
+      },
+      {
+        "role": "radio",
+        "name": "Adam, Masculine"
+      },
+      {
+        "role": "radio",
+        "name": "Shani, Féminine"
+      },
+      {
+        "role": "radio",
+        "name": "David, Masculine"
+      },
+      {
+        "role": "button",
+        "name": "Voir les 13 voix"
+      },
+      {
+        "role": "button",
+        "name": "Plus de réglages"
+      },
+      {
+        "role": "slider",
+        "name": "Patience avant de répondre"
+      },
+      {
+        "role": "switch",
+        "name": "Le client peut couper la parole"
+      },
+      {
+        "role": "switch",
+        "name": "Rester dans la langue par défaut"
+      },
+      {
+        "role": "slider",
+        "name": "Réduction du bruit de fond"
+      },
+      {
+        "role": "textbox",
+        "name": "Mots à bien reconnaître"
+      },
+      {
+        "role": "button",
+        "name": "Ajouter"
+      },
+      {
+        "role": "textbox",
+        "name": "Mot"
+      },
+      {
+        "role": "textbox",
+        "name": "À prononcer"
+      },
+      {
+        "role": "button",
+        "name": "Ajouter"
+      }
+    ]
+  }
+}

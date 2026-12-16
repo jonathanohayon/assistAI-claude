@@ -1,8 +1,10 @@
 // The admin developer fields' own words, loaded ONLY with the admin chunk (./AdminFields.tsx, React.lazy).
 // Copied VERBATIM from messages/{fr,en,he}.json AdminVoiceProfile: title, fields.languageHint.label →
 // languageHint, options.languageHint.* → languageHintOptions.*, fields.fillers.label → fillers, on, off,
-// fields.speakingStyle.label → speakingStyle; loading ← ToolsBrick.loading. loadError is NEW in every locale (no
-// existing key says it; the he one is NEW too, flagged for review).
+// fields.speakingStyle.label → speakingStyle; loading ← ToolsBrick.loading. Those keys stay in the catalogues (the
+// voice-profile copy contract and the tools brick read them; voice-module-strings-single-source.test.ts lists them),
+// so the copies stay pinned equal (voice-module-dev-fields.test.ts). loadError is NEW in every locale (the he one is
+// NEW too, flagged for review).
 import type { LanguageHintId, VoiceModuleLocale } from "../types";
 
 export interface AdminMessages {
