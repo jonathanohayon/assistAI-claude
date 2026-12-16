@@ -365,8 +365,15 @@ async function main() {
       await cat(ADMIN, "PUT", { catalogue: { reception: { engineOverride: { engine: "xai", model: null } }, sales: { engineOverride: { engine: "openai", model: "gpt-realtime-mini" } } } });
       assert.equal(await sinkOnly(), baseB, "alert sink throwing on the ignored alert (inbound) → identical");
       const noFr: Deps = { languages: async () => ({ openai: { "*": ["en"] }, gemini: { "*": ["fr", "en"] }, xai: { "*": ["fr", "en"] } }) };
-      assert.equal(await run.campaign(noFr, throwingSink), base.campaign, "alert sink throwing on the ignored alert (campaign) → identical");
-      assert.equal(await run.outbound_test(noFr, throwingSink), base.outbound_test, "alert sink throwing on the ignored alert (outbound_test) → identical");
+      // Voice v2: the prompt's language rule names the served engine's languages FROM the table the guard
+      // read: with this table (OpenAI: en only) the list is « français, anglais » (the call's language
+      // first); everything else is the no-override response, byte for byte.
+      const LIST_RE = /seulement vers : ([^.]+)\./;
+      for (const k of ["campaign", "outbound_test"] as const) {
+        const got = await run[k](noFr, throwingSink);
+        assert.deepEqual([LIST_RE.exec(base[k])?.[1], LIST_RE.exec(got)?.[1]], ["français, anglais, hébreu", "français, anglais"], `${k}: the rule's list follows the table`);
+        assert.equal(got.replace(LIST_RE, "seulement vers : français, anglais, hébreu."), base[k], `alert sink throwing on the ignored alert (${k}) → identical (but the rule's list)`);
+      }
     }
     await clear();
     console.log(`ok: fail-open (5 failure points × inbound / campaign / outbound_test → today's bytes; ${delivered ? "one deduplicated alert per product" : "no alert in quiet hours"})`);

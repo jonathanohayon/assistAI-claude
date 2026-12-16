@@ -266,11 +266,12 @@ async function main() {
     for (const name of ["null", "warm", "dynamic", "drift"]) assert.ok(seen[`${name}:false`].startsWith("200:"), `${name}: played (off)`);
     assert.ok(seen["grok-fr-calm:false"].startsWith("204"), "Grok-served: not played (#618)");
     assert.deepEqual([seen["drift:false"], seen["drift:true"]], ["200:marin", "200:cedar"], "the drifted account's opener follows the voice the call speaks");
-    // The dynamic account, switch on: its call speaks at 1.08 (the dynamic style factor) and only the
-    // 1.0 neutral row is seeded, so it answers 204: the 1.0 row is NEVER served at 1.08 (explicit, not excluded).
+    // The dynamic account, switch on: its call speaks the FAST stop on OpenAI (voice v2: 1.05,
+    // tamara-voice OPENAI_SPEED_BY_STOP[3]; was the 1.08 style factor) and only the 1.0 neutral row is
+    // seeded, so it answers 204: the 1.0 row is NEVER served at 1.05 (explicit, not excluded).
     assert.equal(speeds["dynamic:false"], 1, "dynamic, switch off: the columns' speed 1");
-    assert.equal(speeds["dynamic:true"], 1.08, "dynamic, switch on: the call's speed 1.08");
-    assert.equal(seen["dynamic:true"], "204:", "dynamic, switch on: 204, the 1.0 row is never served at 1.08");
+    assert.equal(speeds["dynamic:true"], 1.05, "dynamic, switch on: the call's speed 1.05 (the fast stop)");
+    assert.equal(seen["dynamic:true"], "204:", "dynamic, switch on: 204, the 1.0 row is never served at 1.05");
     // A speed-1 account keeps today's row, byte-identical (the 200 branch checked its bytes).
     assert.equal(speeds["warm:true"], 1, "warm, switch on: speed 1");
     assert.ok(seen["warm:true"].startsWith("200:"), "warm, switch on: today's row served");

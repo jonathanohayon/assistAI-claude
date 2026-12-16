@@ -15,7 +15,7 @@
 #      (a) switch OFF: byte-identical to main, every case;
 #      (b) switch ON: per case, the changed leaves EQUAL
 #          scripts/tests/fixtures/reception-stored-voice/expected-on.json
-#          (a non-warm style: its words + the OpenAI speed factor; a drifted
+#          (a non-warm style: its words + its pace stop (voice v2); a drifted
 #          voice id; a connector WITHOUT its own voice = the account's; the
 #          OPENER: a non-warm account's styled audio, the drifted voice);
 #          NULL / warm in sync / unreadable / the language fallback: unchanged,

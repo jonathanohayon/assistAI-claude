@@ -131,13 +131,18 @@ async function main() {
     const bv = before as { model: string; voiceConfig: { advanced: { model: string } } };
     assert.deepEqual([bv.model, bv.voiceConfig.advanced.model], [LEGACY_DEFAULT_OPENAI_MODEL, LEGACY_DEFAULT_OPENAI_MODEL], "Grok-served today: today's value");
     assert.deepEqual([pv.model, pv.voiceConfig.advanced.model], [latestOpenaiModel(), latestOpenaiModel()], "OpenAI-served fallback: the latest offered");
+    // Voice v2: the language rule names the SERVED engine's languages: Grok's today, OpenAI's on the fallback.
+    const LIST_RE = /seulement vers : ([^.]+)\./;
+    assert.equal(LIST_RE.exec(before.instructions as string)?.[1], "français, anglais", "Grok-served today: Grok's languages named");
+    assert.equal(LIST_RE.exec(p.instructions as string)?.[1], "français, anglais, hébreu", "OpenAI-served fallback: OpenAI's languages named");
     const withTodayModel = (x: Record<string, unknown>) => {
       const c = structuredClone(x) as Record<string, unknown> & { voiceConfig: { advanced: Record<string, unknown> } };
       c.model = LEGACY_DEFAULT_OPENAI_MODEL;
       c.voiceConfig.advanced.model = LEGACY_DEFAULT_OPENAI_MODEL;
+      c.instructions = (c.instructions as string).replace(LIST_RE, "seulement vers : français, anglais.");
       return c;
     };
-    assert.deepEqual(strip(withTodayModel(p)), strip(before), "only the engine / voice leaves change (and the model, above)");
+    assert.deepEqual(strip(withTodayModel(p)), strip(before), "only the engine / voice leaves change (and the model and the language rule's list, above)");
     assert.equal(await inbound(B), todayB, "b (OpenAI, he) speaks: byte-identical");
     assert.equal(await campaign("d1", "e1"), todayCampaign, "sales on OpenAI (fr): byte-identical");
     await new Promise((r) => setTimeout(r, 200));
