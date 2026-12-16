@@ -58,6 +58,8 @@ export interface VoiceModuleCapabilities {
   languageRow: boolean;
   /** The preset chips (reception step 1: admin only, as today; vox: step 2). */
   presets: boolean;
+  /** The chips are shown ONLY because the viewer is an admin (reception step 1): they carry the admin badge. */
+  presetsAdminOnly?: boolean;
   /** « Rythme de parole ». */
   pace: boolean;
   /** The fine scales the engine allows for this viewer; [] → none. */
@@ -95,13 +97,19 @@ export type VoiceModuleEdit =
 
 /** A running mic test, from the site's own transport. */
 export interface VoiceTestSession {
-  /** The limit the SERVER enforces for this session (ms), from the session's own answer: never a client constant. */
-  limitMs: number;
+  /**
+   * The limit the SERVER enforces for this session (ms), from the session's own answer (its 200's top-level
+   * `maxSeconds` × 1000): never a client constant. `null` = the server did not say → the card shows NO
+   * countdown (never a guessed number).
+   */
+  limitMs: number | null;
   /** Subscribe to the conversation lines (the box under the mic card). Returns an unsubscribe. */
   onLine(listener: (line: { who: "agent" | "caller"; text: string }) => void): () => void;
   /** Subscribe to state changes ("connecting" | "live" | "ended" | "error"). Returns an unsubscribe. */
   onState(listener: (state: VoiceTestState, detail?: { reason?: string }) => void): () => void;
   stop(): void;
+  /** Mutes / unmutes the caller's microphone. Optional: the card shows its mute toggle ONLY when the session has it. */
+  setMuted?(muted: boolean): void;
 }
 
 export type VoiceTestState = "connecting" | "live" | "ended" | "error";
@@ -117,7 +125,11 @@ export interface VoiceModuleProps {
   value: VoiceModuleDraft;
   /** Every edit: the new draft + which control changed. No save here. */
   onChange(next: VoiceModuleDraft, edit: VoiceModuleEdit): void;
-  /** Starts a mic test with the site's own transport (capability micTest). Rejects with a user-facing reason key. */
+  /**
+   * Starts a mic test with the site's own transport (capability micTest). Resolves once the session is LIVE.
+   * Rejects with a VoiceTestError (./test-messages: a reason key the module words itself) or a bare reason key;
+   * anything else reads as "failed".
+   */
   startTest?: () => Promise<VoiceTestSession>;
   /** Disables every control (a save in flight). */
   disabled?: boolean;
