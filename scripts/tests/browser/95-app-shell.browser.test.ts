@@ -64,7 +64,8 @@
 //       /fr/compte/nope (compte/[...rest]) → response.status() 404, the shell (1280: the rail's
 //       nav; 390: « Menu » and the drawer), exactly ONE h1 (the 404's), ZERO aria-current in the
 //       shell's nav after the 404's layout effect (and in the opened drawer), the link « Retour à
-//       Mes agents » in the main; the link → /fr/compte/agents, where aria-current is back on
+//       Mes agents » in the main; at 390 the top bar's height = « Mes agents »' ± 2 px (a short
+//       page never stretches it; presence: `.vx-app{grid-template-rows:1fr 1fr}` planted → RED); the link → /fr/compte/agents, where aria-current is back on
 //       « Mes agents » (presence: the zero-count sensor is live). Signed out (a fresh context):
 //       /fr/compte/nope → the sign-in page by a redirect, as /fr/compte/agents, never a 404.
 //   1280, browser-35 (the rail's re-read, #725 follow-up): the wizard's REAL
@@ -160,7 +161,10 @@ const SHELL_CURRENT = "[data-app-shell] nav [aria-current]";
  * nav once the 404's layout effect has run (a destination the URL alone would mark: /compte/appels
  * reads « Appels »). Returns its time in ms.
  */
-async function proveShell404(page: Page, S: StatusCopy, href: string, agentsHref: string, what: string, w: 390 | 1280): Promise<number> {
+const barHeight = (page: Page) => page.locator(".vx-app__bar").evaluate((b) => b.getBoundingClientRect().height);
+/** The 404's short content never stretches the 390 top bar: its height = « Mes agents »' (± 2 px). */
+const BAR_SLACK_PX = 2;
+async function proveShell404(page: Page, S: StatusCopy, href: string, agentsHref: string, what: string, w: 390 | 1280, barRef?: number): Promise<number> {
   const t0 = Date.now();
   const res = await until(`${what}: the page`, page.goto(href, { waitUntil: "load" }));
   assert.equal(res?.status(), 404, `${what}: the response is a 404 (got ${res?.status()})`);
@@ -172,6 +176,8 @@ async function proveShell404(page: Page, S: StatusCopy, href: string, agentsHref
   else {
     const menu = page.locator(".vx-app__bar .vx-app__menu");
     assert.ok(await menu.isVisible(), `${what}: the top bar's « Menu » is visible`);
+    const bar = await barHeight(page);
+    assert.ok(barRef !== undefined && Math.abs(bar - barRef) <= BAR_SLACK_PX, `${what}: the top bar is ${bar.toFixed(1)} px tall, « Mes agents »' is ${barRef?.toFixed(1)} px (± ${BAR_SLACK_PX}): a short page stretched it`);
     await menu.click();
     await waitUntil(`${what}: the drawer open`, () => page.locator("dialog.vx-app__drawer").evaluate((d) => (d as HTMLDialogElement).open));
     assert.equal(await page.locator("dialog.vx-app__drawer nav [aria-current]").count(), 0, `${what}: nothing current in the drawer either`);
@@ -1028,8 +1034,22 @@ void runSuite(async () => {
     const agentsHref = `/fr${VOX_PATHS.agents}`;
     for (const w of [390, 1280] as const) {
       await page.setViewportSize({ width: w, height: w === 390 ? 844 : 800 });
+      // 390: the top bar's normal height, on « Mes agents » (the 404 must match it).
+      let barRef: number | undefined;
+      if (w === 390) {
+        await loadShellPage(page, url("fr", VOX_PATHS.agents), "« Mes agents » 390 (the bar's height)");
+        barRef = await barHeight(page);
+      }
       for (const p of [`${VOX_PATHS.agents}/${randomUUID()}`, "/compte/nope"]) {
-        const ms = await proveShell404(page, S, url("fr", p), agentsHref, `${w} /fr${p}`, w);
+        const ms = await proveShell404(page, S, url("fr", p), agentsHref, `${w} /fr${p}`, w, barRef);
+        if (w === 390 && p === "/compte/nope") {
+          // Presence: the rows planted equal (the bug: the bar's row stretched) → the bar outgrows its normal height → RED.
+          await plantRule(page, "planted-equal-rows", ".vx-app{grid-template-rows:1fr 1fr !important}");
+          const planted = await barHeight(page);
+          await unplant(page, "planted-equal-rows");
+          assert.ok(planted > barRef! + BAR_SLACK_PX, `presence: with equal rows planted the 404's bar must read as stretched (${planted.toFixed(1)} vs ${barRef!.toFixed(1)} px)`);
+          ok(`390: the 404's top bar keeps « Mes agents »' height (${barRef!.toFixed(1)} px ± ${BAR_SLACK_PX}); presence: equal rows planted → ${planted.toFixed(1)} px → RED`);
+        }
         ok(`${w} /fr${p}: 404, in the shell (${w === 1280 ? "the rail" : "« Menu » + the drawer"}), one h1 « ${S.notFoundH1} », zero aria-current, the link « ${S.back} » (${ms} ms)`);
         if (CAPTURES) await captureForReview(page, `vp${w}-fr-shell-404${p === "/compte/nope" ? "-unknown-path" : ""}`, { fullPage: w === 390 });
       }
