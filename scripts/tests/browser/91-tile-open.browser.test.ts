@@ -997,9 +997,11 @@ async function showSelectOpen(select: Locator): Promise<void> {
   });
 }
 
-/** The « Moteur vocal » select (VoiceAdminFields, « Developer settings ») OPEN, each option « name — cost »; returns its block (select + the line under it). */
+/** The « Moteur vocal » select (« Developer settings ») OPEN, each option « name — cost »; returns its block (select + the line under it).
+ *  Reception's voice tile is the voice module: its « Réglages développeur » is the module's disclosure. */
 async function adminVoiceEngineSelectOpen(page: Page, L: ReturnType<typeof locale>): Promise<Locator> {
-  const dev = page.getByRole("button", { name: L.BR.developerSettings, exact: true }).first();
+  const dev = page.locator('[data-voice-module] [data-vm-disclosure="developer"] button[aria-expanded]').first();
+  await until(`the voice module's « ${L.BR.developerSettings} »`, dev.waitFor());
   if ((await dev.getAttribute("aria-expanded")) !== "true") await dev.click();
   const select = page.locator("select").filter({ has: page.locator('option[value="openai-default"]') }).first();
   await showSelectOpen(select);
@@ -1360,7 +1362,8 @@ async function voiceSlugProof(): Promise<void> {
     assert.equal(mainWrite(before, after1), null, `${what}: save 1 (before ${before} → after ${after1})`);
     assert.equal(tupleProblem(after1, after2), null, `${what}: save 2 (before ${after1} → after ${after2})`);
   };
-  const checked = (page: Page, slug: string) => page.locator(`[data-tile-panel="voice"] [role="radio"][data-id="${slug}"][aria-checked="true"]`);
+  // Reception's voice tile is the voice module: each card is a role=radio with data-voice-id (= the slug).
+  const checked = (page: Page, slug: string) => page.locator(`[data-tile-panel="voice"] [data-voice-module] [role="radio"][data-voice-id="${slug}"][aria-checked="true"]`);
   /** A save that does not touch the voice, possible on every engine: the persona's name (the persona tile). */
   const saveWithoutVoice = async (page: Page, name: string, what: string) => {
     const L = locale("fr");
@@ -1499,7 +1502,10 @@ async function adminSampleFailureCapture(): Promise<void> {
     await admin.page.goto(`${BASE()}/admin/users/${tenantId}/my-agent?tile=voice`);
     await admin.page.locator('[data-tile-panel="voice"]').waitFor();
     await networkQuiet(admin.page, "#666 admin voice tile");
-    await admin.page.getByRole("button", { name: L.BR.developerSettings, exact: true }).first().click();
+    // Reception's voice tile is the voice module: its « Réglages développeur » disclosure.
+    const dev = admin.page.locator('[data-voice-module] [data-vm-disclosure="developer"] button[aria-expanded]').first();
+    await until(`#666 admin: the voice module's « ${L.BR.developerSettings} »`, dev.waitFor());
+    await dev.click();
     await admin.page.getByRole("button", { name: fr.AdminVoiceProfile.samplesGenerate, exact: true }).first().click();
     const voices = admin.page.locator("[data-sample-failure-voice]");
     await until("#666 admin: the failure line", voices.first().waitFor());
@@ -1535,24 +1541,25 @@ async function voiceCardCaptures(): Promise<void> {
         const panel = page.locator('[data-tile-panel="voice"]');
         await until(`${name}: the voice panel`, panel.waitFor());
         await networkQuiet(page, `${name}: ?tile=voice`);
-        const group = panel.locator('[role="radiogroup"]').first();
+        // The voice module's cards: the radiogroup holding data-voice-id cards (the gender filter is a radiogroup too).
+        const group = panel.locator('[data-voice-module] [role="radiogroup"]:has([data-voice-id])').first();
         await until(`${name}: the voice list`, group.waitFor());
         // The list's heading (« Voix ») and its gender filter sit just above the radiogroup: start there.
         const top = group.locator("..");
         await top.evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
         await page.mouse.move(0, 0);
-        const cards = await group.locator('[role="radio"]').count();
-        const listen = panel.getByRole("button", { name: L.VB.listen, exact: true }).first();
+        const cards = await group.locator('[role="radio"][data-voice-id]').count();
+        const listen = panel.locator("[data-voice-module] [data-voice-listen]").first();
         const listenInView = (await listen.count()) > 0 && (await listen.isVisible()) && (await listen.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight));
         await reviewCapture(page, name);
         console.log(`capture ${name}: ${accountEmail(tenant)}'s receptionist as seeded (no write), ?tile=voice, the list at the top; ${cards} voice cards; « ${L.VB.listen} » ${listenInView ? "in view" : "below the fold"}`);
-        const more = panel.locator('button[aria-expanded="false"]').filter({ hasText: L.VB.allVoices.split("{count}")[0].trim() || L.VB.allVoices }).first();
+        const more = panel.locator('[data-voice-module] [data-voice-show-all][aria-expanded="false"]').first();
         if ((await more.count()) > 0) {
           await more.click();
-          await until(`${name}: the list expanded`, panel.locator('button[aria-expanded="true"]').filter({ hasText: L.VB.fewerVoices }).first().waitFor());
+          await until(`${name}: the list expanded`, panel.locator('[data-voice-module] [data-voice-show-all][aria-expanded="true"]').first().waitFor());
           await top.evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
           await page.mouse.move(0, 0);
-          const all = await group.locator('[role="radio"]').count();
+          const all = await group.locator('[role="radio"][data-voice-id]').count();
           await reviewCapture(page, `${name}-expanded`, { fullPage: true });
           console.log(`capture ${name}-expanded: the same page after a click on « ${L.VB.allVoices} » (UI only, no save); ${all} voice cards; full page`);
         } else console.log(`capture ${name}: the list is not collapsed (no « ${L.VB.allVoices} »): no -expanded shot`);

@@ -43,10 +43,9 @@ import {
   sectionGridClass,
   sectionTileSize,
   sectionShowsHero,
-  sectionShowsLiveTest,
   sectionShowsSaveDock,
   sectionShowsTiles,
-  sectionLiveTestBesideTiles,
+  liveTestColumn,
   tileInSection,
   type ConfigSection,
 } from "./config/sections";
@@ -75,7 +74,7 @@ import type {
   DashboardStats,
   FormState,
 } from "./config/types";
-import { VoiceBrick } from "@/components/bricks/voice/VoiceBrick";
+import { ReceptionVoiceModule } from "@/components/bricks/voice/ReceptionVoiceModule";
 import {
   LEGACY_INBOUND_PERSONA_FIELDS,
   personaPatch,
@@ -913,6 +912,9 @@ export function ConfigForm({
     persistTileOrder(next);
   };
 
+  // The page's live-test column: not while the voice tile (the module, with its own test card) is open.
+  const { shown: liveTestShown, beside: liveTestBeside } = liveTestColumn(section, activeTile);
+
   return (
     // The bottom room follows the save dock's REAL height (--save-dock-h, set
     // below; it grows when the dock's message wraps): the last control can
@@ -932,7 +934,7 @@ export function ConfigForm({
        *  - Tile section dans la colonne gauche row 2.
        *  En dessous de xl : ordre DOM (hero → LiveTest → tiles), comportement
        *  inline classique sans sticky. */}
-      <div className={`relative ${sectionLiveTestBesideTiles(section) ? "xl:grid xl:grid-cols-[minmax(0,1fr)_360px] xl:gap-8" : ""}`}>
+      <div className={`relative ${liveTestBeside ? "xl:grid xl:grid-cols-[minmax(0,1fr)_360px] xl:gap-8" : ""}`}>
         {/* ── HERO + LIVE STATUS ──────────────────────────────────────── */}
         {sectionShowsHero(section) && (
         <HeroSection
@@ -951,13 +953,13 @@ export function ConfigForm({
         {/* < xl : inline sous le hero (comportement historique).
          *  xl+  : positionné dans la col droite, row 2, sticky sous le
          *         header pendant le scroll. */}
-        {sectionShowsLiveTest(section) && (
-        <aside className={`card-hover anim-fade-up mb-8 ${sectionLiveTestBesideTiles(section) ? "xl:col-start-2 xl:row-start-2 xl:mb-0" : ""}`}>
+        {liveTestShown && (
+        <aside className={`card-hover anim-fade-up mb-8 ${liveTestBeside ? "xl:col-start-2 xl:row-start-2 xl:mb-0" : ""}`}>
           {/* Sticky just below the header. The previous centring trick
            *  (mt-[280px] + -translate-y-1/2) moved the panel up visually but
            *  its layout box still reserved the 280 px, leaving an empty band
            *  under the tiles at the bottom of the page. */}
-          <div className={sectionLiveTestBesideTiles(section) ? "xl:sticky xl:top-24" : undefined}>
+          <div className={liveTestBeside ? "xl:sticky xl:top-24" : undefined}>
             <div id="live-test" className="scroll-mt-24">
               <LiveTestPanelLK dirty={dirty} asUserId={asUserId} />
             </div>
@@ -1062,7 +1064,9 @@ export function ConfigForm({
 
               <div className="px-6 py-6 sm:px-8 sm:py-7">
                 {activeTile === "voice" && (
-                  <VoiceBrick
+                  // The ONE voice module (components/voice-module), with its own mic test card: the page's
+                  // live-test column is not rendered while this tile is open (one test card on the tile).
+                  <ReceptionVoiceModule
                     value={voice}
                     onChange={(next) => {
                       setVoice(next);
@@ -1072,13 +1076,8 @@ export function ConfigForm({
                     asUserId={asUserId ?? null}
                     primaryLanguage={form.primaryLanguage}
                     choice={voiceChoice}
-                    // #671: the voice as last SAVED (admin GPT-Live line: re-read after each save).
-                    savedValue={voiceBase}
                     hasOwnVoiceAgents={hasOwnVoiceAgents}
-                    // The receptionist's call honours pace (V9).
-                    showPace
-                    // Below xl the Live Test sits above the tiles; from xl it is beside them (no link).
-                    liveTestLink={{ targetId: "live-test", direction: "up", className: "xl:hidden" }}
+                    dirty={dirty}
                   />
                 )}
                 {activeTile === "persona" && (

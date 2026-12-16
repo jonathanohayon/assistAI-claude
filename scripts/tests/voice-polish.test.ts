@@ -22,11 +22,18 @@ for (const l of ["fr", "en", "he"]) {
   assert.ok(vb.liveTestLink && vb.listen, `${l}: link + listen copy`);
 }
 assert.match(brick, /\{sample && \(\s*<button/, "Listen only with a sample");
-assert.match(inbound, /liveTestLink=\{\{ targetId: "live-test", direction: "up", className: "xl:hidden" \}\}/, "inbound: up, hidden from xl (panel beside)");
+// Inbound: the voice tile is the voice module, with its OWN test card; the page column is not rendered then
+// (liveTestColumn), so no link to it either.
+assert.doesNotMatch(inbound, /liveTestLink/, "inbound: no link (the module's test card is on the tile)");
+assert.match(inbound, /liveTestColumn\(section, activeTile\)/, "inbound: the page column yields to the voice tile");
 assert.match(outbound, /liveTestLink=\{draft\.id \? \{ targetId: "agent-live-test", direction: "down" \} : undefined\}/, "outbound: down, saved agents");
 
 // 2. Live Test honesty: it runs on the SAVED config, so it says so while there are unsaved changes — on both screens.
 assert.match(inbound, /<LiveTestPanelLK dirty=\{dirty\}/);
+// The voice tile's test card: the same « save first » line (ReceptionVoiceModule, rendered in
+// scripts/tests/voice-module-reception-mount.test.ts).
+assert.match(inbound, /<ReceptionVoiceModule[\s\S]*?\bdirty=\{dirty\}[\s\S]*?\/>/);
+assert.match(read("components/bricks/voice/ReceptionVoiceModule.tsx"), /\{dirty && \([\s\S]*?tl\("saveFirst"\)/);
 assert.match(outbound, /<LiveTestPanelLK dirty=\{dirty\}/);
 assert.doesNotMatch(outbound, /dirty=\{false\}/);
 assert.match(workspace, /setSavedKey\(\(n\) => n \+ 1\);\s*setDirty\(false\);/, "saved → clean");

@@ -38,6 +38,7 @@ import {
   sectionTileSize,
   sectionShowsHero,
   sectionShowsLiveTest,
+  liveTestColumn,
   sectionShowsSaveDock,
   tileInSection,
 } from "../../app/[locale]/dashboard/config/sections";
@@ -285,12 +286,19 @@ assert.deepEqual(mergeSectionOrder(["voice"], ["prompt"]), ["voice", "prompt"]);
   assert.match(form, /const TILES = ALL_TILES\.filter\(\(tile\) => tileInSection\(tile\.id, section\)\);/);
   assert.match(form, /OPENABLE\.includes\(tileParam\) && tileInSection\(tileParam, section\)/, "?tile= opens only this page's tiles");
   assert.match(form, /\{sectionShowsHero\(section\) && \(/);
-  assert.match(form, /\{sectionShowsLiveTest\(section\) && \(/);
+  // The live-test column: the section's rule (sectionShowsLiveTest / sectionLiveTestBesideTiles), except while
+  // the voice tile is open (the voice module owns its test card): liveTestColumn, pinned below.
+  assert.match(form, /const \{ shown: liveTestShown, beside: liveTestBeside \} = liveTestColumn\(section, activeTile\);/);
+  assert.match(form, /\{liveTestShown && \(/);
+  for (const s of ["reception", "agent", "sales", undefined] as const)
+    for (const tile of [null, "persona", "business", "tools", "channels", "notifs", "prompt", "campaigns"])
+      assert.deepEqual(liveTestColumn(s, tile), { shown: sectionShowsLiveTest(s), beside: sectionLiveTestBesideTiles(s) }, `${s}/${tile}: as before`);
+  assert.deepEqual(liveTestColumn("agent", "voice"), { shown: false, beside: false }, "the voice tile: no second test card");
   assert.match(form, /\{sectionShowsTiles\(section\) && \(\s*<section ref=\{tilesRef\}/);
   // The two-column layout and the sticky right column follow the same rule (Mon agent: as before).
-  assert.match(form, /<div className=\{`relative \$\{sectionLiveTestBesideTiles\(section\) \? "xl:grid xl:grid-cols-\[minmax\(0,1fr\)_360px\] xl:gap-8" : ""\}`\}>/);
-  assert.match(form, /<aside className=\{`card-hover anim-fade-up mb-8 \$\{sectionLiveTestBesideTiles\(section\) \? "xl:col-start-2 xl:row-start-2 xl:mb-0" : ""\}`\}>/);
-  assert.match(form, /<div className=\{sectionLiveTestBesideTiles\(section\) \? "xl:sticky xl:top-24" : undefined\}>/);
+  assert.match(form, /<div className=\{`relative \$\{liveTestBeside \? "xl:grid xl:grid-cols-\[minmax\(0,1fr\)_360px\] xl:gap-8" : ""\}`\}>/);
+  assert.match(form, /<aside className=\{`card-hover anim-fade-up mb-8 \$\{liveTestBeside \? "xl:col-start-2 xl:row-start-2 xl:mb-0" : ""\}`\}>/);
+  assert.match(form, /<div className=\{liveTestBeside \? "xl:sticky xl:top-24" : undefined\}>/);
   assert.match(form, /\{sectionShowsSaveDock\(section\) && \(/);
 }
 
