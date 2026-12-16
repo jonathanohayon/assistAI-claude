@@ -61,12 +61,58 @@ const NOT_SERVED = (k: string) => `voice.${k}: not served on this line`;
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o), "utf8").toString("base64url");
 const claims = (token: string) => JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8")) as Record<string, unknown>;
 
+// ONE clock for a token mint. The LiveKit SDK (livekit-server-sdk AccessToken.toJwt → jose) reads
+// the clock TWICE: setExpirationTime(ttl) = now + ttl, then setNotBefore(new Date()) = now again. If
+// a whole second ticks between the two reads, exp - nbf = ttl - 1 (main's red, 1829 !== 1830 on
+// 890e47a0). `withClock` makes every zero-argument `new Date()` / `Date.now()` return the next value
+// of `ticks` (the last one repeats), so a mint sees exactly the instants the test chooses.
+async function withClock<T>(ticks: readonly number[], fn: () => Promise<T>): Promise<T> {
+  const RealDate = globalThis.Date;
+  let i = 0;
+  const next = () => ticks[Math.min(i++, ticks.length - 1)];
+  class ClockDate extends RealDate {
+    constructor(...args: unknown[]) {
+      if (args.length === 0) super(next());
+      else super(...(args as [string | number | Date]));
+    }
+    static now() {
+      return next();
+    }
+  }
+  globalThis.Date = ClockDate as DateConstructor;
+  try {
+    return await fn();
+  } finally {
+    globalThis.Date = RealDate;
+  }
+}
+/** A frozen instant, well inside a second (no boundary can be crossed). */
+const FROZEN = Date.UTC(2026, 11, 17, 10, 0, 0, 500);
+
 function test(name: string, fn: () => void | Promise<void>) {
   return Promise.resolve(fn()).then(() => console.log(`  ok - ${name}`));
 }
 
 async function main() {
   // ── 1. The draft shape ──────────────────────────────────────────────────
+  await test("0. the token's TTL with one clock vs a clock that ticks a second mid-mint (main's red on 890e47a0)", async () => {
+    const input = { userId: TENANT, email: null, profile: {}, ttlSec: 1830 };
+    const ttlOf = (t: { token: string }) => {
+      const c = claims(t.token);
+      return Number(c.exp) - Number(c.nbf);
+    };
+    // The mint reads the clock 3 times: the room name (Date.now), then the SDK's exp (now + ttl) and
+    // its nbf (now). 1 ms before a second boundary, then the boundary: exp's second ≠ nbf's second.
+    const BOUNDARY = Date.UTC(2026, 11, 17, 10, 0, 1, 0);
+    const straddling = await withClock([BOUNDARY - 1, BOUNDARY - 1, BOUNDARY], () => mintReceptionDraftToken(DUMMY, input));
+    assert.equal(ttlOf(straddling), 1829, "REPRODUCED: two clock reads across a second → exp - nbf = ttl - 1 (CI's 1829 !== 1830)");
+    // The same mint on ONE frozen instant: exactly the TTL.
+    const frozen = await withClock([FROZEN], () => mintReceptionDraftToken(DUMMY, input));
+    assert.equal(ttlOf(frozen), 1830, "one clock → exp - nbf = ttl exactly");
+    // Product note: a real token can be 1 s short the same way (the SDK's two reads): harmless (the
+    // session's own cap is maxSeconds, enforced by the worker; the token only bounds the join).
+  });
+
   await test("1. warmth / emotion / language → 400 not served on this line (refused, never dropped)", () => {
     const cases: Array<[unknown, string[]]> = [
       [{ style: { warmth: 3 } }, [NOT_SERVED("style.warmth")]],
@@ -241,7 +287,8 @@ async function main() {
         [{ maxDurationMin: 5 }, liveTestMaxSeconds({ maxDurationMin: 5 })],
       ] as const) {
         const w = world({ voiceProfile });
-        const r = await post(w, { profile });
+        // One frozen clock for the whole mint: exp and nbf come from the same instant.
+        const r = await withClock([FROZEN], () => post(w, { profile }));
         assert.equal(r.status, 200, r.text);
         const json = JSON.parse(r.text) as Record<string, unknown>;
         assert.deepEqual(Object.keys(json), ["url", "token", "roomName", "identity", "maxSeconds"]);
