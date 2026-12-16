@@ -174,12 +174,14 @@ async function main() {
   {
     await resetRow(K.a3);
     const ev0 = await events(A, "connector_updated");
-    const r = await save(K.a3, { agent: { name: "Both", enabled: false }, voice: await fromScreen(K.a3, { style: { speed: 2 } }) });
+    // Stop 3, not 2: the middle stop (2) is stored ABSENT by tamara-voice (« normal = absent »), so it
+    // can't show that the voice was written.
+    const r = await save(K.a3, { agent: { name: "Both", enabled: false }, voice: await fromScreen(K.a3, { style: { speed: 3 } }) });
     assert.equal(r.status, 200);
     const after = await row(K.a3);
     assert.equal(after.name, "Both");
     assert.equal(after.enabled, false);
-    assert.deepEqual((JSON.parse(after.v!) as { style: unknown }).style, { speed: 2 }, "the voice written");
+    assert.deepEqual((JSON.parse(after.v!) as { style: unknown }).style, { speed: 3 }, "the voice written");
     assert.equal(await events(A, "connector_updated"), ev0 + 1, "one connector_updated event");
     assert.equal((r.body!.view as { ifMatch: string }).ifMatch, (await getVoice(K.a3)).ifMatch, "view = the saved state");
     console.log("ok: 3. agent + voice: both written");
