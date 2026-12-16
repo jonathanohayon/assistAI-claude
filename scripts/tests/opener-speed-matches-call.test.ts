@@ -36,7 +36,6 @@ import {
   type OpenerRenderFailure,
 } from "../../lib/greeting-opener";
 import { openerHash } from "../../lib/opener";
-import { servedOpenaiModel } from "../../lib/openai-latest-model";
 import { servedCallSpeedOpenai, servedV1Speed } from "../../lib/voice/engine";
 import { receptionistServedVoice } from "../../lib/voice/reception-stored-voice";
 // The 46-case table and the worker-side speed: shared (the « Écouter » preview reuses them).
@@ -128,8 +127,7 @@ async function main() {
       await pending;
       const todayKey = keyOf({ userId: UID, textHash: openerHash(TEXT), voice: "marin", language: "fr" });
       assert.deepEqual(f.gets, [todayKey], `${label}: today's key, exactly`);
-      // 2026-12-16: the opener renders with the call's SERVED model (servedOpenaiModel of the column), read from the resolver.
-      assert.deepEqual(f.renders, [{ text: TEXT, voice: "marin", model: servedOpenaiModel(r.model) }], `${label}: today's render options (the served model), no speed field`);
+      assert.deepEqual(f.renders, [{ text: TEXT, voice: "marin", model: "gpt-realtime-2" }], `${label}: today's render options, no speed field`);
       assert.deepEqual([...f.store.keys()], [todayKey]);
     });
   }
@@ -152,7 +150,7 @@ async function main() {
         assert.equal(a.hit, null, "(a) speed != 1.0, only the old 1.0 row cached: nothing served (204)");
         assert.ok(!f.gets.includes(oldKey), "(a) the old 1.0 row is never even looked up");
         await a.pending;
-        assert.deepEqual(f.renders, [{ text: TEXT, voice: "marin", model: servedOpenaiModel(fast.model), speed: FAST }], "(a) the background render started once, at the call's speed (the served model)");
+        assert.deepEqual(f.renders, [{ text: TEXT, voice: "marin", model: "gpt-realtime-2", speed: FAST }], "(a) the background render started once, at the call's speed");
         // (b) after the background render completes → served, at the matched speed.
         const b = await withEnv(OFF, () => resolveOpenerAudio({ config: fast, userId: UID, text: TEXT, language: "fr" }));
         assert.equal(b.hit?.audioPcm.toString(), `speed=${FAST}`, "(b) after the render: served, at the matched speed");
