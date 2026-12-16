@@ -17,6 +17,9 @@ import {
   voiceTestErrorMessage,
   type VoiceTestReason,
 } from "./test-messages";
+// The mic button's focus sign: the app's ring + band (FOCUS), the band widened to 6px so the ring is drawn
+// OUTSIDE the button's 4px halo (ring-4 at 40%), on the card's surface (suite 90: on the halo it was < 3:1).
+import { FOCUS } from "./style-classes";
 import type { VoiceModuleLocale, VoiceTestSession, VoiceTestState } from "./types";
 
 export interface TestCardProps {
@@ -219,12 +222,16 @@ export function TestCardView({
   model: Pick<TestCardModel, "phase" | "lines" | "failure" | "remainingMs" | "start" | "stop" | "canMute" | "muted" | "toggleMute">;
 }) {
   const m = TEST_CARD_MESSAGES[locale];
-  // The box scrolls to the latest line.
+  // The box scrolls to the latest line, only when a NEW line arrives: nothing is written on mount (a tile open
+  // must make exactly one page scroll write, the reveal: suite 91).
   const boxRef = useRef<HTMLDivElement | null>(null);
   const count = model.lines.length;
+  const shown = useRef(count);
   useEffect(() => {
+    const grew = count > shown.current;
+    shown.current = count;
     const el = boxRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (grew && el) el.scrollTop = el.scrollHeight;
   }, [count]);
   const { phase, lines, failure, remainingMs } = model;
   const live = phase === "live";
@@ -268,7 +275,7 @@ export function TestCardView({
             disabled={connecting || (!live && disabled)}
             aria-label={live ? m.stopAria : m.startAria}
             data-vm-test-button
-            className={`inline-flex h-24 w-24 items-center justify-center rounded-full text-[var(--vm-accent-ink)] shadow-[var(--vm-test-button-shadow)] ring-4 ring-[var(--vm-ring)]/40 transition-transform duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--vm-ring)] disabled:cursor-not-allowed disabled:opacity-80 motion-safe:hover:scale-[1.06] motion-safe:active:scale-95 ${
+            className={`inline-flex h-24 w-24 items-center justify-center rounded-full text-[var(--vm-accent-ink)] shadow-[var(--vm-test-button-shadow)] ring-4 ring-[var(--vm-ring)]/40 transition-transform duration-300 [--focus-band-width:6px] ${FOCUS} disabled:cursor-not-allowed disabled:opacity-80 motion-safe:hover:scale-[1.06] motion-safe:active:scale-95 ${
               connecting ? "bg-[var(--vm-muted)]" : live ? "bg-[var(--vm-danger)]" : "bg-[var(--vm-accent)]"
             }`}
           >
