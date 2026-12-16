@@ -59,6 +59,7 @@ import { KNOWN_FOCUS_SIGNS, parseSignBaseline, STEP1_BASELINE_90 } from "./focus
 import { fmtSign, installSrgb, signListProblems, tabWalk } from "./focus-measure";
 import { pageReady, presence, sessionEmail } from "./focus-probes";
 import { landingProblems, type VariantLandings } from "./landing-equal";
+import { FitReport } from "./width-fit";
 import type { Page } from "playwright-core";
 import { focusVisibleDockRuns, movedSkipLine, runsDefault, runsPass } from "../../lib/browser-passes.mjs";
 
@@ -328,11 +329,20 @@ const dockHeights = (page: Page) =>
     scrollH: document.documentElement.scrollHeight,
   }));
 
+/** The Linux-font width check's offenders on the reception's calls / billing pages (390, fr + he): ONE assert at the end of the suite. */
+const fitReport = new FitReport();
+
 async function dockCheck(l: Locale, account: number): Promise<number> {
   const L = locale(l);
   const { context, page } = await newSession(l, 390);
   await context.addInitScript(FOCUS_LOG);
   await signIn(page, l, account);
+  // The pages no other suite loads at 390 (before the tiles dirty a form: no « leave the page? »): 2 loads, 1 check each.
+  for (const p of ["calls", "billing"]) {
+    await page.goto(`${BASE()}/${l}/dashboard/${p}`);
+    await pageReady(page, `${l} 390 ${p} (width fit)`);
+    await fitReport.page(page, `${l} 390 ${p}`);
+  }
   // the longest tile: its LAST focusable must also scroll clear (VP condition a)
   const heights: [string, number][] = [];
   const tileOpenScroll = new Map<string, ScrollRead>();
@@ -627,4 +637,6 @@ void runSuite(async () => {
     console.log(movedSkipLine("save-dock", LANDINGS_SECTION));
     knownListVerdict?.();
   }
+  console.log(fitReport.timingLine("focus-visible"));
+  assert.deepEqual(fitReport.lines, [], fitReport.message());
 });

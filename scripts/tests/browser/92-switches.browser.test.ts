@@ -72,6 +72,7 @@ import {
 } from "./helpers";
 import { fmtSign, installSrgb, keyboardFocus, measureFocused, type Sign } from "./focus-measure";
 import { pageReady } from "./focus-probes";
+import { FitReport } from "./width-fit";
 import { leaves, saveDiff, saveProblem, type Write } from "./switch-save-diff";
 import { newWalk, walkStep } from "./tab-walk-step";
 import type { ElementHandle, Page, Request } from "playwright-core";
@@ -494,6 +495,7 @@ void runSuite(async () => {
     return false;
   });
   const failures: string[] = [];
+  const fitReport = new FitReport();
   const numbers: string[] = [];
   let reached = 0;
   for (const { l, w, full, presence: probe } of combos) {
@@ -533,6 +535,8 @@ void runSuite(async () => {
       }
       if (where.open) await where.open(page, L);
       if (where.scope && w === 390) await hoursFit(page, l, w, probe, failures);
+      // The Linux-font width check on this same page / tile (390 only; no extra load): offenders collected, asserted once at the end.
+      if (w === 390) await fitReport.page(page, `${l} 390 ${where.name}`);
       if (where.scope && probe) await drawerPresence(page, l, w);
       let n = 0;
       for await (const sw of tabToSwitches(page, { fromHere: !!where.scope, scope: where.scope })) {
@@ -614,6 +618,9 @@ void runSuite(async () => {
   console.log(`focus sign of the switches, before vs after (the notifs tile's first switch, on its own white card):\n  ${numbers.join("\n  ")}`);
   console.log("not reachable on the tenant pages (no tenant check here): the wow demo (admin only), agent-editor (premium / admin), ConnectorsList (CLIENT_AGENT unset)");
   assert.ok(reached >= combos.length * 14, `the sweep reaches the switches (${reached} over ${combos.length} locale × width runs)`);
+  console.log(fitReport.timingLine("switches"));
+  // The width check's offenders ride along with the switch failures: ONE run lists both.
+  if (fitReport.lines.length) failures.push(fitReport.message());
   assert.deepEqual(failures, [], `switch failures (${failures.length}):\n${failures.join("\n")}`);
   ok(`${reached} switches reached by Tab (${combos.map((c) => `${c.l} ${c.w} ${c.full ? "full" : "one pass"}`).join(", ")}): every focus sign >= 3:1, aria-checked flips${combos.some((c) => c.full) ? ", the same requests as main (fr 390)" : ""}`);
 });
