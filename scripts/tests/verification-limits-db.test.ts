@@ -159,13 +159,19 @@ async function main() {
     VALUES (${`rate_limit:${P.RESEND_GLOBAL_BUCKET}`}, ${JSON.stringify({ all: Array(P.RESEND_GLOBAL_PER_HOUR).fill(await dbNow()) })}, now())
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`);
   await db.execute(sql`UPDATE email_verifications SET created_at = created_at - interval '2 minutes'`);
-  assert.equal(b(await resendCode("burst-1@example.com")), OK);
+  // The burst above creates only SIGNUP_PER_IP_PER_HOUR of its 20 parallel sign-ups, and WHICH ones
+  // win is a race (burst-0 / burst-1 are not guaranteed). Use addresses that really exist, so
+  // « nothing sent » / « one sent » are about the limiter, never about a missing account.
+  const burstUsers = (await rows(sql`SELECT email FROM users WHERE email LIKE 'burst-%' ORDER BY email`)).map((r) => String(r.email));
+  assert.equal(burstUsers.length, P.SIGNUP_PER_IP_PER_HOUR, "presence: the burst created its accounts");
+  const [ceilingAddr, parallelAddr] = burstUsers;
+  assert.equal(b(await resendCode(ceilingAddr)), OK);
   assert.equal(sent.length, 0);
 
   // Concurrency on one address: 10 parallel resends → all 200, exactly one code sent.
   await reset();
   await db.execute(sql`UPDATE email_verifications SET created_at = created_at - interval '2 minutes'`);
-  const par = await Promise.all(Array.from({ length: 10 }, (_, i) => resendCode("burst-0@example.com", `192.0.2.${50 + i}`)));
+  const par = await Promise.all(Array.from({ length: 10 }, (_, i) => resendCode(parallelAddr, `192.0.2.${50 + i}`)));
   assert.ok(par.every((x) => b(x) === OK));
   assert.equal(sent.length, 1);
   console.log("resend DB part passed");
