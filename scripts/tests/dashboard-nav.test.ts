@@ -39,6 +39,7 @@ import {
   sectionShowsHero,
   sectionShowsLiveTest,
   liveTestColumn,
+  OPEN_PANEL_SPAN,
   sectionShowsSaveDock,
   tileInSection,
 } from "../../app/[locale]/dashboard/config/sections";
@@ -289,14 +290,19 @@ assert.deepEqual(mergeSectionOrder(["voice"], ["prompt"]), ["voice", "prompt"]);
   // The live-test column: the LAYOUT is the section's rule (sectionShowsLiveTest / sectionLiveTestBesideTiles)
   // with ANY tile open, the voice tile included (suite 91: re-flowing the grid on the voice tile moved its
   // heading ~590 px at 1280); only the PANEL is left out on the voice tile (the module owns its test card).
-  assert.match(form, /const \{ shown: liveTestShown, beside: liveTestBeside, panel: liveTestPanel \} = liveTestColumn\(section, activeTile\);/);
+  assert.match(form, /const \{ shown: liveTestShown, beside: liveTestBeside, panel: liveTestPanel, span: openPanelSpans \} = liveTestColumn\(section, activeTile\);/);
   assert.match(form, /\{liveTestShown && \(/);
   for (const s of ["reception", "agent", "sales", undefined] as const)
     for (const tile of [null, "voice", "persona", "business", "tools", "channels", "notifs", "prompt", "campaigns"]) {
       const c = liveTestColumn(s, tile);
       assert.deepEqual({ shown: c.shown, beside: c.beside }, { shown: sectionShowsLiveTest(s), beside: sectionLiveTestBesideTiles(s) }, `${s}/${tile}: the grid never depends on the tile`);
       assert.equal(c.panel, tile !== "voice", `${s}/${tile}: the panel only off on the voice tile`);
+      assert.equal(c.span, sectionLiveTestBesideTiles(s) && tile === "voice", `${s}/${tile}: the open panel spans the column only on the voice tile, beside`);
     }
+  // The span: the open panel's room grows by the column's track + the grid's gap (the same two numbers), mirrored in RTL.
+  assert.equal(OPEN_PANEL_SPAN, "xl:-me-[calc(360px+2rem)]");
+  assert.match(form, /xl:grid-cols-\[minmax\(0,1fr\)_360px\] xl:gap-8/, "the span's numbers are the grid's: 360px track, gap-8 = 2rem");
+  assert.match(form, /<div ref=\{panelRoomRef\} className=\{`relative mt-5 \$\{openPanelSpans \? OPEN_PANEL_SPAN : ""\}`\}>/, "only the open panel's room spans (the tiles stay in their column)");
   // Presence: the previous rule (column hidden on the voice tile) changes the grid there → this pin is RED for it.
   const old = (s: "agent", tile: string) => ({ shown: sectionShowsLiveTest(s) && tile !== "voice", beside: sectionLiveTestBesideTiles(s) && tile !== "voice" });
   assert.notDeepEqual(old("agent", "voice"), { shown: sectionShowsLiveTest("agent"), beside: sectionLiveTestBesideTiles("agent") }, "presence: the old rule re-flows the grid on the voice tile");

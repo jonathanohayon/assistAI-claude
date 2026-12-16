@@ -84,13 +84,13 @@ async function main() {
     assert.equal(count(html, /data-vm-test=/g), 1, "one test card (the module's)");
     assert.equal(count(html, /data-voice-test-column/g), 1, "the card sits in the module's test column");
     // The page's LiveTestPanelLK is what liveTestColumn's `panel` gates; the grid (shown / beside) never moves.
-    assert.deepEqual(liveTestColumn("agent", "voice"), { shown: true, beside: true, panel: false }, "voice open: the grid stays, no page panel");
-    assert.deepEqual(liveTestColumn(undefined, "voice"), { shown: true, beside: true, panel: false });
+    assert.deepEqual(liveTestColumn("agent", "voice"), { shown: true, beside: true, panel: false, span: true }, "voice open: the grid stays, no page panel");
+    assert.deepEqual(liveTestColumn(undefined, "voice"), { shown: true, beside: true, panel: false, span: true });
     // Presence control: every other tile, and no tile, keeps the panel.
     for (const tile of [null, "persona", "business", "tools", "channels", "notifs", "prompt"])
-      assert.deepEqual(liveTestColumn("agent", tile), { shown: true, beside: true, panel: true }, `${tile}: the panel stays`);
-    assert.deepEqual(liveTestColumn("reception", null), { shown: true, beside: false, panel: true }, "reception (no tile): the panel, not beside");
-    assert.deepEqual(liveTestColumn("sales", null), { shown: false, beside: false, panel: true });
+      assert.deepEqual(liveTestColumn("agent", tile), { shown: true, beside: true, panel: true, span: false }, `${tile}: the panel stays`);
+    assert.deepEqual(liveTestColumn("reception", null), { shown: true, beside: false, panel: true, span: false }, "reception (no tile): the panel, not beside");
+    assert.deepEqual(liveTestColumn("sales", null), { shown: false, beside: false, panel: true, span: false });
   });
 
   await test("owner: no preset chips, no « Réglages développeur », no engine row; admin: chips + developer (presence)", () => {
