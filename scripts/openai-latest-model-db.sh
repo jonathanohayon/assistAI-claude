@@ -5,10 +5,7 @@
 #   1. scripts/tests/openai-latest-model-db.test.ts: every admin picker option
 #      saved through the real admin route sends exactly its model (real
 #      buildInboundConfig); fail-open (an unusable catalogue → today's payload,
-#      one alert); the view names the call's model; (2026-12-16) an account
-#      stored on the retiring 'gpt-realtime' (declared, inserted by the test,
-#      not in the seed: the snapshots below stay as they were) → its call and
-#      greeting render on the latest, still counted by the admin count;
+#      one alert); the view names the call's model;
 #   2. payload SNAPSHOTS main vs branch (scripts/openai-latest-model-snapshot.ts
 #      on fresh databases seeded with scripts/fixtures/openai-latest-model-seed.sql;
 #      "main" = a throwaway `git worktree` of the PINNED pre-change commit
