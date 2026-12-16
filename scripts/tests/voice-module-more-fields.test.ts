@@ -152,8 +152,8 @@ async function main() {
     const all = render(RECEPTION_CAP);
     for (const f of Object.values(FIELD_OF)) assert.match(all, new RegExp(`data-vm-field="${f}"`), `presence control: ${f} on → present`);
     assert.match(all, /Patience avant de répondre[\s\S]*Le client peut couper la parole[\s\S]*Rester dans la langue par défaut[\s\S]*Réduction du bruit de fond[\s\S]*Mots à bien reconnaître[\s\S]*Prononciations/, "VoiceBrick's order");
-    assert.match(all, /type="range" min="1" max="5" step="1" value="4"/, "patience 2 stored → 4 on screen");
-    assert.match(all, /type="range" min="1" max="10" step="1" value="6"/, "noise 6");
+    assert.match(all, /type="range" min="1" max="5" step="1"[^>]*aria-valuetext="4 \/ 5"[^>]*value="4"/, "patience 2 stored → 4 on screen");
+    assert.match(all, /type="range" min="1" max="10" step="1"[^>]*aria-valuetext="6 \/ 10"[^>]*value="6"/, "noise 6");
     assert.match(all, />Example Spa</, "the key term chip");
     assert.match(all, /aria-label="Retirer Example Spa"/);
     assert.match(all, /dit « ex-am-pul »/, "the pronunciation entry");
@@ -325,8 +325,11 @@ async function main() {
     for (const k of NEW_KEYS) assert.ok(!json.includes(`"${k}"`), `vox save body has no ${k}`);
   });
 
-  // Silence unused-import lint for the pure module namespace (its functions are exercised through MoreFields).
-  assert.equal(typeof edits.editPatience, "function");
+  // The pure edits: VoiceBrick's out-of-range guard (its sliders never emit one; a forged value changes nothing).
+  const d0 = receptionDraft(BASE);
+  assert.equal(edits.editNoise(d0, 0), null);
+  assert.equal(edits.editPatience(d0, 6), null);
+  assert.deepEqual(edits.editNoise(d0, 10)?.[1], { kind: "noise" }, "presence control: in range → an edit");
 
   console.log(`\nvoice-module-more-fields: ${passed} passed`);
 }
