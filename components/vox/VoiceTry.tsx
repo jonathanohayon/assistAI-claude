@@ -197,7 +197,7 @@ export function VoiceTryView({
     buttonLabel: t("tip.button"),
     closeLabel: tKit("close"),
     // VP 15/12: what is not kept and the try's record (at most VOICE_TRY_RECORD_MAX_DAYS), THEN the fingerprint sentence.
-    lines: [t("tip.relay"), t("tip.record", { days: VOICE_TRY_RECORD_MAX_DAYS }), t("tip.kept", { hours: VOICE_TRY_IP_HASH_MAX_HOURS })],
+    lines: [t("tip.relay", { seconds: VOICE_TRY_MAX_SECONDS }), t("tip.record", { days: VOICE_TRY_RECORD_MAX_DAYS }), t("tip.kept", { hours: VOICE_TRY_IP_HASH_MAX_HOURS })],
     links: [],
   };
   const link = (chunks: ReactNode) => (linkTaken ? <>{chunks}</> : <a href={signupHref}>{chunks}</a>);
@@ -253,7 +253,7 @@ export function VoiceTryView({
               className={buttonClass("primary", "md", "vx-try-voice__go")}
               aria-disabled={disabled || undefined}
               aria-busy={face.face === "asking" || face.face === "connecting" || undefined}
-              aria-describedby={`${id}-limit`}
+              aria-describedby={`${id}-demo ${id}-limit`}
               onClick={() => {
                 if (disabled) return;
                 if (live) onStop();
@@ -266,6 +266,10 @@ export function VoiceTryView({
             </button>
             <InfoTip content={tip} topic="voice-try" />
           </div>
+          {/* VP 16/12: the CARD itself says it's a demo with an AI voice, never left to the model's opening line. */}
+          <p className="vx-try-voice__limit" id={`${id}-demo`} data-vx-try-voice-demo="">
+            {t("demo")}
+          </p>
           <p className="vx-try-voice__limit" id={`${id}-limit`}>
             {t("limit", { seconds: VOICE_TRY_MAX_SECONDS })}
           </p>

@@ -282,12 +282,13 @@
       },
       "voice": {
         "or": "or",
-        "start": "Talk to the sample agent",
+        "start": "Try Tamara's voice",
         "limit": "A voice try of {seconds} s at most, with your browser's microphone.",
+        "demo": "Demo: you're talking to Tamara, an AI voice answering the phone of a fictional hair salon.",
         "tip": {
           "title": "During the try",
           "button": "Help: the voice try",
-          "relay": "You speak, the sample agent answers, and Tamara speaks its answer.",
+          "relay": "You talk, Tamara answers. {seconds} seconds, no account.",
           "record": "During the try, your voice is processed live by our voice suppliers. We keep the try's date and length, for at most {days} days.",
           "kept": "To apply the try limit, we use a fingerprint of your connection address, which cannot be read back, kept for at most {hours} hours."
         },
