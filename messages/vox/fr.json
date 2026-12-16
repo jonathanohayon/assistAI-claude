@@ -282,12 +282,13 @@
       },
       "voice": {
         "or": "ou",
-        "start": "Parler à l'agent d'exemple",
+        "start": "Essayer la voix de Tamara",
         "limit": "Un essai à la voix de {seconds} s au plus, avec le microphone de votre navigateur.",
+        "demo": "Démo : vous parlez à Tamara, une voix d'intelligence artificielle, qui répond au téléphone d'un salon de coiffure fictif.",
         "tip": {
           "title": "Pendant l'essai",
           "button": "Aide : l'essai à la voix",
-          "relay": "Vous parlez, l'agent d'exemple répond, et Tamara dit sa réponse.",
+          "relay": "Vous parlez, Tamara vous répond. {seconds} secondes, sans compte.",
           "record": "Pendant l'essai, votre voix est traitée en direct par nos fournisseurs de voix. Nous gardons la date et la durée de l'essai, au plus {days} jours.",
           "kept": "Pour appliquer la limite d'essais, nous utilisons une empreinte de votre adresse de connexion, qui ne permet pas de la relire, conservée au plus {hours} heures."
         },

@@ -616,6 +616,22 @@ async function main() {
       assert.doesNotMatch(v.tip.record, /Rien n'est enregistré/, `${l}: never « Rien n'est enregistré »`);
       assert.deepEqual(copyFigureOffenders(l, leaves(v)), [], `${l}: no figure in the voice copy`);
       for (const s of leaves(v)) assert.doesNotMatch(s.replace(/\{\w+\}/g, ""), /\d/, `${l}: « ${s} » carries no digit`);
+      // VP 16/12 (the try now runs in « lead »: Tamara answers herself): the try card's words, verbatim as RENDERED.
+      const VP_TRY = {
+        fr: {
+          start: "Essayer la voix de Tamara",
+          demo: "Démo : vous parlez à Tamara, une voix d'intelligence artificielle, qui répond au téléphone d'un salon de coiffure fictif.",
+          relay: "Vous parlez, Tamara vous répond. 60 secondes, sans compte.",
+        },
+        en: {
+          start: "Try Tamara's voice",
+          demo: "Demo: you're talking to Tamara, an AI voice answering the phone of a fictional hair salon.",
+          relay: "You talk, Tamara answers. 60 seconds, no account.",
+        },
+      } as const;
+      assert.equal(v.start, VP_TRY[l].start, `${l}: VP's title, verbatim`);
+      assert.equal(v.demo, VP_TRY[l].demo, `${l}: VP's demo line, verbatim`);
+      assert.equal(fill(v.tip.relay, { seconds: VOICE_TRY_MAX_SECONDS }), VP_TRY[l].relay, `${l}: VP's relay line, verbatim as rendered`);
       assert.match(v.limit, /\{seconds\}/);
       assert.match(v.ended.timeLimit, /\{seconds\}/);
       assert.match(v.warn, /\{seconds\}/);
@@ -624,7 +640,7 @@ async function main() {
       assert.ok(textOf(idle).includes(fill(v.limit, { seconds: VOICE_TRY_MAX_SECONDS })), `${l}: the limit = VOICE_TRY_MAX_SECONDS`);
       assert.ok(dec(idle).includes(fill(FINAL[l], { hours: VOICE_TRY_IP_HASH_MAX_HOURS })), `${l}: the « i » holds the kept line with VOICE_TRY_IP_HASH_MAX_HOURS`);
       const note = [...dec(idle).matchAll(/<p class="vx-infotip__line">([\s\S]*?)<\/p>/g)].map((m) => m[1]);
-      assert.deepEqual(note, [v.tip.relay, fill(RECORD[l], { days: VOICE_TRY_RECORD_MAX_DAYS }), fill(FINAL[l], { hours: VOICE_TRY_IP_HASH_MAX_HOURS })], `${l}: the « i »: relay, then the record (VOICE_TRY_RECORD_MAX_DAYS), THEN the fingerprint`);
+      assert.deepEqual(note, [fill(v.tip.relay, { seconds: VOICE_TRY_MAX_SECONDS }), fill(RECORD[l], { days: VOICE_TRY_RECORD_MAX_DAYS }), fill(FINAL[l], { hours: VOICE_TRY_IP_HASH_MAX_HOURS })], `${l}: the « i »: relay, then the record (VOICE_TRY_RECORD_MAX_DAYS), THEN the fingerprint`);
       assert.notDeepEqual(copyFigureOffenders(l, [v.tip.record.replace("{days}", "31")]), [], `${l}: mutant (a typed 31) RED`);
       assert.ok(textOf(viewOf(l, VOICE_TRY_FACES.liveLastSeconds.face)).includes(fill(v.warn, { seconds: VOICE_TRY_WARN_SECONDS })));
       // mutants: a typed figure in the copy
