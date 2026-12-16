@@ -12,6 +12,7 @@
 //                   hidden-control rule) ∩ { warmth, emotion }: a control hidden for an engine stays hidden;
 //     pace        = that view shows `speed` (its stop 0..4 = the notch);
 //     presets     = false (step 2 opens them, not now); moreSettings = fineScales.length > 0;
+//     patience / bargeIn / languageLock / noise / keyTerms / pronunciations = false (reception's fields, never vox's);
 //     developer = admin = the viewer is an admin; micTest = the page's mic rule (VOX_MIC_TEST on, the tenant's own
 //                   session) AND a test transport (today's gating: never opened wider).
 //   voxApply: one module edit → the next state through the SAME draft operations the block used.
@@ -180,6 +181,13 @@ export function voxCapabilities(state: VoiceStyleState, viewer: Pick<VoxViewer, 
     developer: viewer.admin,
     admin: viewer.admin,
     micTest: viewer.micTest,
+    // Reception's « Plus de réglages » fields: never on vox (no new control for a vox owner, no contract change).
+    patience: false,
+    bargeIn: false,
+    languageLock: false,
+    noise: false,
+    keyTerms: false,
+    pronunciations: false,
   };
 }
 

@@ -72,7 +72,8 @@ export interface VoiceModuleCapabilities {
   pace: boolean;
   /** The fine scales the engine allows for this viewer; [] → none. */
   fineScales: readonly FineScaleKey[];
-  /** « Plus de réglages » is rendered (it holds the fine scales and / or the site's extra-fields slot). */
+  /** « Plus de réglages » is rendered (it holds the fine scales and / or the site's extra-fields slot). It also
+   *  renders whenever a fine scale or one of the « Plus de réglages » field capabilities below is on. */
   moreSettings: boolean;
   /** « Réglages développeur » is rendered (developer mode or admin, the site decides). */
   developer: boolean;
@@ -80,6 +81,27 @@ export interface VoiceModuleCapabilities {
   admin: boolean;
   /** The mic test card is shown. */
   micTest: boolean;
+  // ── « Plus de réglages » fields (reception's VoiceBrick level 2). Each one is its OWN capability: off or
+  // absent → that control is not in the DOM and its draft key is never written. Reception: on, as VoiceBrick shows
+  // them today (unconditionally); vox: off. Any of them on also renders « Plus de réglages » (./more-fields).
+  /** « Patience avant de répondre » (1..5 slider). */
+  patience?: boolean;
+  /** « Le client peut couper la parole » (toggle). */
+  bargeIn?: boolean;
+  /** « Rester dans la langue par défaut » (toggle). */
+  languageLock?: boolean;
+  /** « Réduction du bruit de fond » (1..10 slider). */
+  noise?: boolean;
+  /** « Mots à bien reconnaître » (a list, 50 × 40 chars). */
+  keyTerms?: boolean;
+  /** « Prononciations » (term → say-as, 50 × 40 / 80 chars). */
+  pronunciations?: boolean;
+}
+
+/** One « Prononciations » entry. */
+export interface VoicePronunciation {
+  term: string;
+  sayAs: string;
 }
 
 /** The editable state. `null` = « not set » (the stored default applies). */
@@ -91,6 +113,15 @@ export interface VoiceModuleDraft {
   /** 0..4, the slider's notch; 2 = normal. */
   pace: number | null;
   scales: Partial<Record<FineScaleKey, number>>;
+  // ── « Plus de réglages » fields: present only when the site turns their capability on (absent = not offered).
+  /** 1..5 AS SHOWN: 1 = answers quickly … 5 = waits longest (the site maps its own stored scale). */
+  patience?: number;
+  bargeIn?: boolean;
+  languageLock?: boolean;
+  /** 1..10, higher filters more. */
+  noiseReduction?: number;
+  keyTerms?: readonly string[];
+  pronunciations?: readonly VoicePronunciation[];
 }
 
 /** Which control the user just edited: the site's adapter keeps the « only what was edited » rule with it. */
@@ -101,7 +132,14 @@ export type VoiceModuleEdit =
   | { kind: "preset" }
   | { kind: "pace" }
   | { kind: "paceReset" }
-  | { kind: "scale"; key: FineScaleKey };
+  | { kind: "scale"; key: FineScaleKey }
+  // « Plus de réglages » fields (one kind per capability).
+  | { kind: "patience" }
+  | { kind: "bargeIn" }
+  | { kind: "languageLock" }
+  | { kind: "noise" }
+  | { kind: "keyTerms" }
+  | { kind: "pronunciations" };
 
 /** A running mic test, from the site's own transport. */
 export interface VoiceTestSession {
