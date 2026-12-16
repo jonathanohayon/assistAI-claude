@@ -309,6 +309,12 @@ async function main() {
     await clear();
     const base = { inbound: await run.inbound(), campaign: await run.campaign(), outbound_test: await run.outbound_test() };
     for (const k of Object.keys(base) as Array<keyof typeof base>) assert.match(base[k], /"voiceConfig"/, `${k}: a real payload`);
+    // Voice v2 (5a, VP Q3): the outbound payloads serve no temperature / reactivite; speed is still served.
+    for (const k of ["campaign", "outbound_test"] as const) {
+      const body = JSON.parse(base[k]) as Record<string, unknown>;
+      assert.ok(!("temperature" in body) && !("reactivite" in body), `${k}: no temperature / reactivite`);
+      assert.equal(typeof body.speed, "number", `${k}: speed still served (presence control)`);
+    }
     // Both products overridden: without a failure every path's payload changes.
     // (Sales: mini, not 2.1: 2.1 is now today's sales model, so a 2.1 override moves nothing.)
     await cat(ADMIN, "PUT", { catalogue: { reception: { engineOverride: { engine: "xai", model: null } }, sales: { engineOverride: { engine: "openai", model: "gpt-realtime-mini" } } } });

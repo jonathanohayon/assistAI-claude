@@ -388,25 +388,6 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     callLanguage.language,
   );
 
-  // The session instructions: ONE pure function (also used by the prompt
-  // preview). Block order, admin blocks (blanked when inheritAdminGlobals is
-  // false), knowledge, language, capabilities.
-  const mergedInstructions = inboundSessionInstructions({
-    config,
-    callLanguage: { primary: callLanguage.language, spoken: callSpoken },
-    planKey,
-    directives: {
-      globalByPlan,
-      spokenTimeByPlan,
-      spokenPhoneByPlan,
-      hangupByPlan,
-      configBlocksByPlan,
-      blockOrderByPlan,
-      capabilitiesByPlan,
-    },
-    capabilities: { calendar: features.calendar, crm: features.crm, orders: ordersEnabled },
-  });
-
   // Strip internal IDs — the agent only needs the runtime values.
   // personaConfig (P3) stays out of the worker payload: calls still read the
   // legacy persona columns until the reader switch. Same for the Tools
@@ -629,6 +610,30 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     micTest: !!testVoice,
     servedEngine: engine.realtimeProvider,
     language: callLanguage.language,
+  });
+
+  // The session instructions: ONE pure function (also used by the prompt
+  // preview). Block order, admin blocks (blanked when inheritAdminGlobals is
+  // false), knowledge, language, capabilities. Built AFTER the engine
+  // decision (voice v2): the language block will name the languages of the
+  // SERVED engine. Pure, and its inputs (config, the call's language and
+  // spoken list, the plan, the directives, the tools) are all read above and
+  // never written in between, so the text is the same as when it was built
+  // before the voice steps (its builders contain no throw).
+  const mergedInstructions = inboundSessionInstructions({
+    config,
+    callLanguage: { primary: callLanguage.language, spoken: callSpoken },
+    planKey,
+    directives: {
+      globalByPlan,
+      spokenTimeByPlan,
+      spokenPhoneByPlan,
+      hangupByPlan,
+      configBlocksByPlan,
+      blockOrderByPlan,
+      capabilitiesByPlan,
+    },
+    capabilities: { calendar: features.calendar, crm: features.crm, orders: ordersEnabled },
   });
 
   return NextResponse.json({

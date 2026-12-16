@@ -17,7 +17,8 @@ import { buildCampaignGreeting } from "@/lib/campaigns/prompt";
 import { db } from "@/lib/db";
 import { outboundAgents } from "@/lib/db/schema";
 import { getCampaignGoalFramings } from "@/lib/settings";
-import { personalityToRealtime, type AgentPersonality } from "@/lib/voice-tuning";
+import type { AgentPersonality } from "@/lib/voice-tuning";
+import { outboundEngineFields } from "@/lib/agent/session-config/outbound-engine-fields";
 import { outboundModel, servedOutboundVoice } from "@/lib/voice/serve";
 import { outboundCallFeatures, outboundToolFields } from "@/lib/tools/adapters";
 import { capabilityInputsFor } from "@/lib/tools/load";
@@ -85,19 +86,6 @@ export async function handleOutboundTestConfig(req: NextRequest, engineFx: Engin
     language: persona.language || "fr",
     agentName: (persona.agentName || "Sarah").trim(),
   });
-  // The session instructions: ONE pure function (also used by the prompt
-  // preview). No campaign in a test → "sales" preset, no contact.
-  const instructions = outboundSessionInstructions({
-    campaign: { goalPreset: goal.goalPreset, objective: goal.objective, persona },
-    contact: {},
-    framings,
-    primaryLanguage: persona.language || "fr",
-    spokenLanguages: effectiveSpokenLanguages(agent.personaConfig),
-    baseGreeting,
-    disclosure,
-  });
-
-  const tuning = personalityToRealtime(agent.personality, agent.noiseReductionLevel);
 
   // Voice contract (V2), served as `voiceConfig` (`voice` is the legacy voice
   // id the live worker reads). The legacy fields stay until worker V2 is live.
@@ -133,19 +121,29 @@ export async function handleOutboundTestConfig(req: NextRequest, engineFx: Engin
 
   const engine = toEngineSettings(voiceConfig, { defaultModel: outboundModel() });
 
+  // The session instructions: ONE pure function (also used by the prompt
+  // preview). No campaign in a test → "sales" preset, no contact.
+  // Built AFTER the engine decision (voice v2: the language block will name
+  // the languages of the SERVED engine). Pure; its inputs are all read above
+  // and never written in between, so the text is unchanged.
+  const instructions = outboundSessionInstructions({
+    campaign: { goalPreset: goal.goalPreset, objective: goal.objective, persona },
+    contact: {},
+    framings,
+    primaryLanguage: persona.language || "fr",
+    spokenLanguages: effectiveSpokenLanguages(agent.personaConfig),
+    baseGreeting,
+    disclosure,
+  });
+
   return NextResponse.json({
     voiceConfig,
     instructions,
     greetingInstructions,
     agentName: (persona.agentName || "Sarah").trim(),
     // Legacy engine fields, built through the contract (identical to before).
-    model: engine.model,
-    voice: engine.voice,
-    temperature: tuning.temperature,
-    speed: engine.speed,
-    reactivite: tuning.reactivite,
-    maxResponseTokens: 320,
-    noiseReductionLevel: engine.noiseReductionLevel,
+    // Voice v2 (5a): no `temperature` / `reactivite` (dead, read by no worker); stored values kept.
+    ...outboundEngineFields(engine),
     primaryLanguage: persona.language || "fr",
     greetingFallbackTemplate: "",
     features: outboundCallFeatures(capabilities),
