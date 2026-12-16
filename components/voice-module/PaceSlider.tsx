@@ -42,7 +42,7 @@ export function PaceSlider({
           {label}
         </span>
         <div className="flex items-baseline gap-3">
-          <span className="text-sm font-semibold text-[var(--vm-text,#18181b)]" aria-hidden>
+          <span className="text-sm font-semibold text-[var(--vm-text)]" aria-hidden>
             {current}
           </span>
           {paceResettable(value) && (
@@ -58,7 +58,7 @@ export function PaceSlider({
           )}
         </div>
       </div>
-      <label className="relative mt-1 block h-11">
+      <label className="vm-slider relative mt-1 block h-11">
         <span className="sr-only">{label}</span>
         <span aria-hidden className="absolute inset-x-2.5 top-1/2 block h-1.5 -translate-y-1/2 rounded-full bg-[var(--vm-border)]">
           <span data-vm-pace-fill className="absolute inset-y-0 block rounded-full bg-[var(--vm-accent)]" style={paceFill(index)} />
@@ -78,7 +78,7 @@ export function PaceSlider({
       {/* Notches under the track, aligned with the thumb stops; Normal's is taller and darker. */}
       <div aria-hidden className="flex justify-between px-2.5">
         {PACE_WORD_KEYS.map((p, i) => (
-          <span key={p} className={i === PACE_NORMAL ? "h-3 w-0.5 rounded bg-[var(--vm-text,#18181b)]" : "h-2 w-px bg-[var(--vm-muted)]"} />
+          <span key={p} className={i === PACE_NORMAL ? "h-3 w-0.5 rounded bg-[var(--vm-text)]" : "h-2 w-px bg-[var(--vm-muted)]"} />
         ))}
       </div>
       <div aria-hidden className={`mt-1 grid grid-cols-3 ${HINT}`}>

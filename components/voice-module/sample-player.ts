@@ -10,7 +10,7 @@
  *
  * Self-contained (no imports): scripts/tests/voice-module-sample-player.test.ts
  * loads mutated copies of this file. Moved here from components/bricks/voice/
- * (reception's « Écouter », #746) so both sites share it through the voice module.
+ * (reception's « Écouter », PR 746) so both sites share it through the voice module.
  */
 
 /** The slice of HTMLAudioElement the player uses (fakes in the unit test). */

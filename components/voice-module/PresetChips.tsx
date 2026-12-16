@@ -52,10 +52,10 @@ export function PresetChips({
               tabIndex={id === tabStop ? 0 : -1}
               disabled={disabled}
               onClick={() => onPick(id)}
-              className={`min-h-11 cursor-pointer rounded-full border px-4 text-sm font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS} ${
+              className={`vm-chip min-h-11 cursor-pointer rounded-[var(--vm-radius-chip)] border px-4 text-sm font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS} ${
                 on
                   ? "border-transparent bg-[var(--vm-accent)] text-[var(--vm-accent-ink)]"
-                  : "border-[var(--vm-border)] bg-[var(--vm-surface)] text-[var(--vm-text,#18181b)] hover:border-[var(--vm-accent)]"
+                  : "border-[var(--vm-border)] bg-[var(--vm-surface)] text-[var(--vm-text)] hover:border-[var(--vm-accent)]"
               }`}
             >
               {labels[id]}
