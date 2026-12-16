@@ -1,5 +1,5 @@
 // « Écouter » sample player: one live Audio at most, a click counts from the click.
-// Run with:  npx tsx scripts/tests/voice-sample-player.test.ts
+// Run with:  npx tsx scripts/tests/voice-module-sample-player.test.ts
 //
 // Each scenario runs on the real module, then on mutated copies of it: every
 // mutant must turn at least one scenario RED (the scenarios can see the bug).
@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import type { createSamplePlayer as CreateSamplePlayer } from "../../components/bricks/voice/sample-player";
+import type { createSamplePlayer as CreateSamplePlayer } from "../../components/voice-module/sample-player";
 
 type Create = typeof CreateSamplePlayer;
 
@@ -160,7 +160,7 @@ const SCENARIOS: Scenario[] = [
   },
 ];
 
-const SOURCE = "components/bricks/voice/sample-player.ts"; // npm test runs from the repo root
+const SOURCE = "components/voice-module/sample-player.ts"; // npm test runs from the repo root
 
 /** Mutants: each replacement must apply, and the result must fail a scenario. */
 const MUTANTS: { name: string; edits: [string, string][] }[] = [
@@ -195,7 +195,7 @@ async function runAll(create: Create): Promise<{ name: string; error?: unknown }
 }
 
 async function main() {
-  const real = (await import("../../components/bricks/voice/sample-player")).createSamplePlayer;
+  const real = (await import("../../components/voice-module/sample-player")).createSamplePlayer;
   const results = await runAll(real);
   for (const r of results) {
     if (r.error) {
@@ -204,6 +204,19 @@ async function main() {
     }
     console.log(`✓ ${r.name}`);
   }
+
+  // previewRate (the module's prop): both rates set, the pitch kept; a bad rate plays at 1.
+  const { applyPreviewRate } = await import("../../components/voice-module/sample-player");
+  const a = { playbackRate: 1, defaultPlaybackRate: 1, preservesPitch: false };
+  applyPreviewRate(a, 1.25);
+  assert.deepEqual(a, { playbackRate: 1.25, defaultPlaybackRate: 1.25, preservesPitch: true, webkitPreservesPitch: true });
+  for (const bad of [undefined, 0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    const b = { playbackRate: 2, defaultPlaybackRate: 2 };
+    applyPreviewRate(b, bad);
+    assert.equal(b.playbackRate, 1, `rate ${bad} plays at 1`);
+    assert.equal(b.defaultPlaybackRate, 1, `rate ${bad}: default rate 1`);
+  }
+  console.log("✓ applyPreviewRate: the rate on both fields, pitch kept, a bad rate → 1");
 
   const src = readFileSync(SOURCE, "utf8");
   const dir = mkdtempSync(join(tmpdir(), "sample-player-mutant-"));
@@ -224,7 +237,7 @@ async function main() {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-  console.log("\nvoice-sample-player: all passed");
+  console.log("\nvoice-module-sample-player: all passed");
 }
 
 main().catch((e) => {

@@ -101,7 +101,7 @@ export type LiveMicDeps = {
   loadRoom: () => Promise<MicRoomJoin>;
 };
 
-const browserDeps = (): LiveMicDeps => ({
+export const browserDeps = (): LiveMicDeps => ({
   fetch: (...a) => fetch(...a),
   getUserMedia: (c) => navigator.mediaDevices.getUserMedia(c),
   loadRoom: () => import("./mic-room").then((m) => m.joinMicRoomWithSdk),

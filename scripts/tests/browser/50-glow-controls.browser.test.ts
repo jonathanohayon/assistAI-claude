@@ -4,7 +4,8 @@
 // a trial reception account), its close control is the element at its own
 // centre (elementFromPoint), and a REAL click there closes it. fr × 1280 / 390.
 //   - login « already registered » notice (/login?notice=exists): « Compris ».
-// The live-test call button (two -z-10 halos inside it) is on top too.
+// The live-test call button (two -z-10 halos inside it) is on top too, and on the voice tile the voice
+// module's own mic test button (the page's live-test column is not rendered there).
 // Cannot open today: the campaigns upsell (no opener for this account: a
 // tripwire below fails the day it shows); the campaigns workspace modal, its
 // analytics modal, the agents workspace (premium / admin gates); the
@@ -75,6 +76,16 @@ void runSuite(async () => {
     const c = await topAtCentre(call);
     assert.ok(c.top, `live test ${w}: the call button is covered at its centre by ${c.hit}`);
     ok(`live test ${w}: the call button (two halos inside it) is on top at its centre`);
+
+    // The voice tile: the voice module owns the ONE test card there (the page column is not rendered); its
+    // mic button is on top at its centre too.
+    await page.goto(`${BASE()}/fr/dashboard/my-agent?tile=voice`);
+    const mic = page.locator("[data-voice-module] [data-vm-test-button]");
+    await mic.scrollIntoViewIfNeeded();
+    await settle(mic, `the voice module's mic test button (${w})`);
+    const m = await topAtCentre(mic);
+    assert.ok(m.top, `voice tile ${w}: the module's mic test button is covered at its centre by ${m.hit}`);
+    ok(`voice tile ${w}: the module's mic test button is on top at its centre`);
   }
   await context.close();
 });

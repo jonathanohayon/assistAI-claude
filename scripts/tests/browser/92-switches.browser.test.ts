@@ -131,9 +131,17 @@ const openMoreSettings = async (page: Page, L: L) => {
   await until(`« ${L.BR.moreSettings} » open`, page.locator('button[aria-expanded="true"]').filter({ hasText: L.BR.moreSettings }).first().waitFor());
 };
 
+/** The voice tile is the voice module: its « Plus de réglages » is the module's disclosure (data-vm-disclosure="more"). */
+const openVoiceMoreSettings = async (page: Page, L: L) => {
+  const b = page.locator('[data-voice-module] [data-vm-disclosure="more"] button[aria-expanded]').first();
+  await until(`the voice module's « ${L.BR.moreSettings} »`, b.waitFor());
+  if ((await b.getAttribute("aria-expanded")) === "false") await b.click();
+  await until(`the voice module's « ${L.BR.moreSettings} » open`, page.locator('[data-voice-module] [data-vm-disclosure="more"] button[aria-expanded="true"]').first().waitFor());
+};
+
 const FORM: Save = { kind: "form" };
 const WHERE: Where[] = [
-  { name: "voice tile (ToggleRow)", path: "dashboard/my-agent?tile=voice", tile: "voice", min: 2, save: FORM, open: openMoreSettings },
+  { name: "voice tile (ToggleRow)", path: "dashboard/my-agent?tile=voice", tile: "voice", min: 2, save: FORM, open: openVoiceMoreSettings },
   // The AI-disclosure ToggleRow lives in the persona tile's « Plus de réglages » (PersonaBrick.tsx:182-186, DisclosureFields).
   { name: "persona tile (ToggleRow)", path: "dashboard/my-agent?tile=persona", tile: "persona", min: 1, save: FORM, open: openMoreSettings },
   // Per plan: 0 is reported, not failed.
@@ -472,7 +480,7 @@ async function formSave(page: Page, l: Locale, failures: string[]): Promise<void
   const L = locale(l);
   await page.goto(`${BASE()}/${l}/dashboard/my-agent?tile=voice`);
   await pageReady(page, `${l} 390 voice (save)`);
-  await openMoreSettings(page, L);
+  await openVoiceMoreSettings(page, L);
   const it = tabToSwitches(page);
   const sw = (await it.next()).value as ElementHandle<Element> | undefined;
   await it.return(undefined);

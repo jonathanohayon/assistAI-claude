@@ -1,0 +1,44 @@
+/* Vox's theme for the ONE voice module (components/voice-module/, token list in voice-module.css): every token
+ * mapped onto vox's own --vx-* tokens (./vox.css), so the module follows vox's sheet (and its dark theme) with no
+ * new colour. Imported by vox's voice section (components/voice-module-adapters/VoxVoiceSection.tsx), scoped to
+ * its data-voice-site: a global sheet stays loaded across client navigations (Next 16 docs), so a bare
+ * [data-voice-module] rule could reach the other site's module. */
+[data-voice-site="vox"] [data-voice-module] {
+  --vm-text: var(--vx-on-surface);
+  --vm-muted: var(--vx-on-surface-muted);
+  --vm-accent: var(--vx-accent);
+  --vm-accent-ink: var(--vx-on-accent);
+  --vm-surface: var(--vx-surface-raised);
+  --vm-border: var(--vx-line);
+  --vm-ring: var(--vx-focus-ring);
+  --vm-selected: var(--vx-line-strong);
+  --vm-selected-offset: var(--vx-surface);
+  --vm-admin: var(--vx-on-signal);
+  --vm-admin-bg: var(--vx-signal);
+  --vm-danger: var(--vx-danger);
+  --vm-danger-text: var(--vx-danger);
+  /* No amber in vox's sheet (its yellow signal fails as text): the warning reads as bold ink. */
+  --vm-warning-text: var(--vx-on-surface);
+  --vm-warning-strong-text: var(--vx-on-surface);
+  --vm-status-danger-text: var(--vx-danger);
+  --vm-segment-bg: var(--vx-surface-inset);
+  --vm-segment-active-bg: var(--vx-surface-raised);
+  /* Gender: blue / yellow edges on raised cards; the second line names the gender (never colour alone). */
+  --vm-female-bg: var(--vx-surface-raised);
+  --vm-female-border: var(--vx-line);
+  --vm-female: var(--vx-accent);
+  --vm-female-text: var(--vx-on-surface-muted);
+  --vm-female-chip: var(--vx-accent);
+  --vm-male-bg: var(--vx-surface-raised);
+  --vm-male-border: var(--vx-line);
+  --vm-male: var(--vx-signal);
+  --vm-male-text: var(--vx-on-surface-muted);
+  --vm-male-chip: var(--vx-on-surface);
+  --vm-test-shadow: var(--vx-shadow-card);
+  --vm-test-button-shadow: var(--vx-shadow-primary);
+  --vm-radius-card: var(--vx-radius-row);
+  --vm-radius-chip: var(--vx-radius-pill);
+  --vm-radius-field: var(--vx-radius-field);
+  --vm-radius-panel: var(--vx-radius-card);
+  --vm-font: var(--vx-font-text);
+}

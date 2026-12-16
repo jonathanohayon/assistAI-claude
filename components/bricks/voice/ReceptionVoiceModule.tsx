@@ -1,0 +1,215 @@
+"use client";
+
+// Reception's voice tile: the ONE voice module (components/voice-module) mounted whole, over reception's own data
+// and save. It replaces the VoiceBrick mount in app/[locale]/dashboard/config-form.tsx:
+//   - props: receptionModuleProps (components/voice-module-adapters/reception.ts) = TODAY's VoiceBrick gating;
+//   - edits: receptionApply → mergeClientVoice, so the form's voicePatch and the PUT body are unchanged;
+//   - NO slots (VP 16/12): the module renders no site JSX; its level-2 / level-3 controls are the module's own,
+//     behind capabilities mapped by reception.ts;
+//   - the mic test: the module's card over the existing live-test transport (reception-test.ts); the page's own
+//     live-test column is not rendered while this tile is open (exactly one test card on the tile).
+// No save here: the config form's dock saves, as before. No className on the module: its colours come from
+// ./voice-module-theme.reception.css (only CSS differs between the two sites, Jonathan 16/12).
+
+import { useLocale, useMessages, useTranslations } from "next-intl";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+
+import { VoiceModule } from "@/components/voice-module/VoiceModule";
+// Reception's colours for the module. Imported AFTER the module (which imports its own voice-module.css) so it
+// comes later in the merged CSS (Next 16 docs, CSS « Ordering and Merging »). Global CSS stays loaded across
+// client navigations (same docs), so the theme should scope itself to this mount's [data-voice-site="reception"].
+import "./voice-module-theme.reception.css";
+import type { AdminFieldSet, VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale, VoiceTestSession } from "@/components/voice-module/types";
+import { receptionApply, receptionModuleProps } from "@/components/voice-module-adapters/reception";
+import { createReceptionStartTest } from "@/components/voice-module-adapters/reception-test";
+import { useDeveloperMode } from "@/components/bricks/use-developer-mode";
+import { useVoiceName } from "@/lib/use-voice-label";
+import { voiceSlug } from "@/lib/voice/voice-label";
+
+import { OwnVoiceAgentsNote, showOwnVoiceAgentsNote } from "./OwnVoiceAgentsNote";
+import { useVoiceSample } from "./use-voice-samples";
+import type { ReceptionAdminKit } from "./reception-admin-fields";
+import { mergeClientVoice, type ClientVoice, type ClientVoiceParse } from "./voice-client";
+import type { ServedVoiceChoice } from "./voice-ui";
+
+export interface ReceptionVoiceModuleProps {
+  value: ClientVoice;
+  /** Every accepted edit: the next voice (the form sets it and marks itself dirty). */
+  onChange: (next: ClientVoice) => void;
+  isAdmin: boolean;
+  /** Admin acting on a tenant: that tenant's developer mode and live test. */
+  asUserId?: string | null;
+  primaryLanguage?: string | null;
+  /** V8c: the server's voice choice for the account's engine. */
+  choice?: ServedVoiceChoice | null;
+  hasOwnVoiceAgents?: boolean;
+  /** Unsaved changes: the test runs on the SAVED config, so the tile says so (LiveTest.saveFirst, as the panel did). */
+  dirty?: boolean;
+  /** Tests: the mic test's transport (default: the live-test room). */
+  startTest?: () => Promise<VoiceTestSession>;
+  /** Tests: the developer mode (default: the account's, useDeveloperMode). */
+  developerMode?: boolean;
+  /**
+   * #671 (admin only): the voice as last SAVED, a new object after each save (VoiceBrick's savedValue): the admin
+   * block re-reads the account's GPT-Live state then, and compares the engine select with the SAVED engine.
+   */
+  savedValue?: ClientVoice;
+  /** Tests: an admin kit already loaded (default: loaded by the module's loader, admins only). */
+  adminKit?: ReceptionAdminKit;
+}
+
+/**
+ * The described admin fields' loader (capability adminEngine, admins only): the admin kit is reached ONLY through
+ * this dynamic import(), so its supplier words stay in that chunk. Called by the module once, on mount of its
+ * developer panel. Exported for the units.
+ */
+export async function loadReceptionAdminKit(opts: Parameters<typeof import("./reception-admin-fields").createReceptionAdminKit>[0]): Promise<ReceptionAdminKit> {
+  const m = await import("./reception-admin-fields");
+  return m.createReceptionAdminKit(opts);
+}
+
+/**
+ * One described-admin edit → the form's next voice (the kit's patch through mergeClientVoice, VoiceAdminFields'
+ * onPatch → VoiceBrick apply()); null = no change. An adminAction runs on the kit and changes no voice.
+ */
+export function receptionAdminEdit(kit: ReceptionAdminKit | null, prev: ClientVoice, edit: VoiceModuleEdit): ClientVoiceParse | null {
+  if (!kit) return null;
+  if (edit.kind === "adminAction") {
+    void kit.action(edit.id);
+    return null;
+  }
+  if (edit.kind !== "adminField") return null;
+  const patch = kit.patch(edit.id, edit.value, prev);
+  return patch ? mergeClientVoice(prev, patch) : null;
+}
+
+const MODULE_LOCALES: readonly VoiceModuleLocale[] = ["fr", "en", "he"];
+
+export const moduleLocale = (l: string): VoiceModuleLocale =>
+  (MODULE_LOCALES as readonly string[]).includes(l) ? (l as VoiceModuleLocale) : "fr";
+
+/**
+ * One module edit → the form's next voice; null = the edit has no reception control (nothing changes, nothing
+ * dirty). The voice as served goes back when the customer re-picks the voice the calls use (VoiceBrick's servedName).
+ */
+export function receptionModuleEdit(
+  prev: ClientVoice,
+  draft: VoiceModuleDraft,
+  edit: VoiceModuleEdit,
+  ctx: { choice?: ServedVoiceChoice | null; servedVoiceId?: string },
+): ClientVoiceParse | null {
+  const r = receptionApply(prev, draft, edit, ctx);
+  return r.ok && r.value === prev ? null : r;
+}
+
+export function ReceptionVoiceModule({
+  value,
+  onChange,
+  isAdmin,
+  asUserId,
+  primaryLanguage,
+  choice,
+  hasOwnVoiceAgents = false,
+  dirty = false,
+  startTest: givenStartTest,
+  developerMode,
+  savedValue,
+  adminKit,
+}: ReceptionVoiceModuleProps) {
+  const t = useTranslations("VoiceBrick");
+  const tl = useTranslations("LiveTest");
+  const locale = moduleLocale(useLocale());
+  const dev = useDeveloperMode(asUserId);
+  const sampleLanguage = primaryLanguage === "he" || primaryLanguage === "en" ? primaryLanguage : "fr";
+  const sampleFor = useVoiceSample(sampleLanguage);
+  const nameOf = useVoiceName();
+  const [error, setError] = useState<string | null>(null);
+  const messages = useMessages() as Record<string, unknown>;
+  const appLocale = useLocale();
+
+  // The described admin fields: the kit (lazy) once the module asked for it; every kit change re-renders.
+  const [kit, setKit] = useState<ReceptionAdminKit | null>(adminKit ?? null);
+  const [, bump] = useReducer((n: number) => n + 1, 0);
+  const opened = useRef(value);
+  const latest = useRef({ value, savedValue });
+  useEffect(() => {
+    latest.current = { value, savedValue };
+  });
+  const loadAdminFields = useCallback(async (): Promise<AdminFieldSet> => {
+    const k = await loadReceptionAdminKit({ locale: appLocale, messages, asUserId: asUserId ?? null, primaryLanguage: primaryLanguage ?? null, opened: opened.current });
+    k.subscribe(bump);
+    setKit(k);
+    return k.fields(latest.current.value, latest.current.savedValue);
+  }, [appLocale, messages, asUserId, primaryLanguage]);
+  useEffect(() => () => kit?.dispose(), [kit]);
+  // #671: a new saved voice → re-read GPT-Live (VoiceAdminFields' effect on savedValue).
+  const firstSaved = useRef(true);
+  useEffect(() => {
+    if (firstSaved.current) {
+      firstSaved.current = false;
+      return;
+    }
+    kit?.refreshAfterSave();
+  }, [savedValue, kit]);
+
+  // Choice mode: the voice as served (VoiceBrick's servedName), refreshed when a new choice is served.
+  const servedName = useRef(value.voiceId);
+  useEffect(() => {
+    if (choice && !choice.options.some((o) => voiceSlug(o.id) === value.voiceId)) servedName.current = value.voiceId;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when a new choice is served
+  }, [choice]);
+
+  const startTest = useMemo(
+    () => givenStartTest ?? createReceptionStartTest({ asUserId: asUserId ?? undefined }),
+    [givenStartTest, asUserId],
+  );
+
+  const props = receptionModuleProps({
+    value,
+    isAdmin,
+    developerMode: developerMode ?? dev.on,
+    // The receptionist's call honours pace (V9).
+    showPace: true,
+    choice,
+    sampleUrl: sampleFor,
+    nameOf,
+  });
+
+  const adminFields = kit ? kit.fields(value, savedValue) : undefined;
+
+  return (
+    <div data-voice-site="reception" className="flex flex-col gap-5">
+      {dirty && (
+        <p data-reception-save-first className="rounded-2xl border border-[#fde68a] bg-[#fef3c7]/60 px-3 py-2 text-[11px] leading-snug text-[#92400e]">
+          {tl("saveFirst")}
+        </p>
+      )}
+      <VoiceModule
+        locale={locale}
+        {...props}
+        loadAdminFields={loadAdminFields}
+        adminFields={adminFields}
+        onChange={(draft, edit) => {
+          const r =
+            edit.kind === "adminField" || edit.kind === "adminAction"
+              ? receptionAdminEdit(kit, value, edit)
+              : receptionModuleEdit(value, draft, edit, { choice, servedVoiceId: servedName.current });
+          if (!r) return;
+          if (r.ok) {
+            setError(null);
+            onChange(r.value);
+          } else {
+            setError(r.error);
+          }
+        }}
+        startTest={startTest}
+      />
+      <OwnVoiceAgentsNote show={showOwnVoiceAgentsNote({ isAdmin, asUserId, hasOwnVoiceAgents })} />
+      {error && (
+        <p role="alert" className="text-xs font-semibold text-[#b91c1c]">
+          {t("invalid")}
+        </p>
+      )}
+    </div>
+  );
+}

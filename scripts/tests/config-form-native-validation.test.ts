@@ -167,11 +167,22 @@ const REVIEWED: { file: string; count: number; reason: string; holds: (src: stri
     reason: 'type={inputType}: the prop is typed "tel" | "text", neither of which the browser checks on submit',
     holds: (src) => /inputType: "tel" \| "text";/.test(src),
   },
+
   {
-    file: "components/bricks/voice/VoiceBrick.tsx",
+    // The voice module's developer limit field (moved from VoiceBrick's NumberField in the voice-module PR, #772): the
+    // SAME handling as before. commit() on blur / Enter (Enter's submit prevented) runs commitLimit, which clamps to
+    // [min, max] on the step with VoiceBrick's exact formula (dev-fields/dev-edits.ts); only the clamped value
+    // reaches the voice config, so the browser's native bubble never decides.
+    file: "components/voice-module/dev-fields/fields.tsx",
     count: 1,
-    reason: "NumberField: commit() on blur / Enter clamps to [min, max] on the step; only the clamped value reaches the voice config",
-    holds: (src) => /Math\.min\(max, Math\.max\(min, Math\.round\(n \/ step\) \* step\)\)/.test(src),
+    reason: "LimitField: commit() on blur / Enter runs commitLimit, which clamps to [min, max] on the step; only the clamped value reaches the voice config",
+    holds: (src) =>
+      /onBlur=\{commit\}/.test(src) &&
+      /e\.key === "Enter"[\s\S]{0,80}e\.preventDefault\(\);[\s\S]{0,40}commit\(\)/.test(src) &&
+      /commitLimit\(draft, value, range\)/.test(src) &&
+      /Math\.min\(range\.max, Math\.max\(range\.min, Math\.round\(n \/ range\.step\) \* range\.step\)\)/.test(
+        readFileSync(path.join(ROOT, "components/voice-module/dev-fields/dev-edits.ts"), "utf8"),
+      ),
   },
 ];
 

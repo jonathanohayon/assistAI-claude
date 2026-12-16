@@ -11,8 +11,7 @@ import { voxT } from "@/components/vox/i18n";
 import { voxHref } from "@/components/vox/routes";
 import { voxTrialReused } from "@/components/vox/trial-reused";
 import { TrialReusedLine } from "@/components/vox/TrialReusedLine";
-import { VoiceStyleBlock } from "@/components/vox/VoiceStyleBlock";
-import { AgentMicTest } from "@/components/vox/VoiceStyleWithMic";
+import { VoxVoiceSection } from "@/components/voice-module-adapters/VoxVoiceSection";
 import { voxVoiceChoiceView } from "@/components/vox/voices";
 import { voiceSlug } from "@/lib/voice/voice-label";
 import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
@@ -192,8 +191,8 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
   const canWrite = access.write && !(agent.derived && !agent.enabled);
   // « Tester au micro » (the mic route, POST /api/vox/mic-session): ONLY behind the server switch
   // VOX_MIC_TEST=on (the route's own reader: ONE source), for the tenant's own session that may write (the route serves the session's own
-  // connectors; an admin viewing a tenant has no mic route). VP 14/12: it is the HEADER's one action, with the saved
-  // voice and style; « Voix et style » keeps the voice choice. Switch unset → no mic anywhere on the page.
+  // connectors; an admin viewing a tenant has no mic route). VP 16/12: the mic card lives INSIDE the voice module
+  // (its capability micTest; the transport is the mic adapter's). Switch unset → no mic anywhere on the page.
   const mic = block && voxMicTestEnabled(deps.env) && !isAdmin && canWrite;
   // M3: the « Moteur vocal » row mounts as the FIRST row of « Voix et style » ONLY with VOX_ENGINE_CHOICE=on (the ONE
   // reader) AND a view carrying the engine choice; off, the props are exactly today's (no engineChoiceOn key).
@@ -201,6 +200,7 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
   const engineRow = !!browserView?.engineChoice && !!browserView.byOption && voxEngineChoiceEnabled(deps.env);
   const blockProps = block
     ? {
+        locale: l,
         connectorId: agent.id,
         target: isAdmin ? ({ viewer: "admin", userId } as const) : ({ viewer: "tenant" } as const),
         view: browserView!,
@@ -230,8 +230,8 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
           {...(engineRow ? { engineInVoiceStyle: true } : {})}
           tips={voxAgentTips(l, { sampleAgent: VOX_SAMPLE_AGENT_LIVE })}
           sampleAgent={VOX_SAMPLE_AGENT_LIVE}
-          voiceStyle={blockProps ? <VoiceStyleBlock {...blockProps} {...(mic ? { micTest: true } : {})} /> : undefined}
-          micTest={mic ? <AgentMicTest connectorId={agent.id} mode={agent.mode} /> : undefined}
+          voiceStyle={blockProps ? <VoxVoiceSection {...blockProps} {...(mic ? { micTest: true } : {})} /> : undefined}
+          {...(mic ? { micOn: true } : {})}
           docLinks={voxAgentDocLinks(l)}
           numbersOpen={numbersOpen}
         />

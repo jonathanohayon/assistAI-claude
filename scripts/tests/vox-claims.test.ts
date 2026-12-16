@@ -356,7 +356,7 @@ check("Path 2 step 6 mutants: a dangling connector and an ungated clause are RED
 check("C7: the gated places read the switch; mutant: a new promise is RED", () => {
   const grid = read("components/vox/FeatureGrid.tsx");
   assert.ok(grid.indexOf("{micTest ? (") >= 0 && grid.indexOf("{micTest ? (") < grid.indexOf('data-vx-feat="mic"'), "FeatureGrid: the mic card only under micTest");
-  assert.match(read("components/vox/VoiceStyleBlock.tsx"), /t\(micTest \? "account\.voiceStyle\.voiceHintMic"/, "the hint only with the mic test");
+  assert.match(read("components/voice-module-adapters/VoxVoiceSection.tsx"), /micTest \? \(injectedStart \?\? createVoxStartTest\(/, "the module's mic card only with the mic test (VoxVoiceSection)");
   const home = read("app/vox-site/[locale]/page.tsx");
   assert.match(home, /const micTest = voxMicTestEnabled\(\);/, "the home reads the one reader");
   assert.match(home, /voiceWay=\{micTest \? \{/, "the try card's invitation only with the mic test (AgentTester renders tryAgent.hear only with voiceWay)");

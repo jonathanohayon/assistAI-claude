@@ -1,0 +1,63 @@
+// The module's own lines drawn from DATA (VoiceModuleProps.engineStatus, languageNote, voiceNote, listenHint,
+// testingScales): the strings are ./messages.ts (copied from today's vox keys, cited there), never site JSX.
+// Hook-free; every colour a bare --vm-* token.
+import type { ReactNode } from "react";
+
+import { vmText, type VoiceModuleMessages } from "./messages";
+import type { VoiceEngineStatus, VoiceModuleLocale, VoiceModuleProps, VoiceOption } from "./types";
+
+const NOTE = "m-0 text-xs text-[var(--vm-muted)]";
+
+/** A template with one <engine>…</engine> span: the engine's name never breaks inside itself. */
+export function withEngineName(template: string): ReactNode[] {
+  const m = /^([\s\S]*?)<engine>([\s\S]*?)<\/engine>([\s\S]*)$/.exec(template);
+  if (!m) return [template];
+  return [
+    m[1],
+    <span key="engine" className="whitespace-nowrap" data-voice-engine-name>
+      {m[2]}
+    </span>,
+    m[3],
+  ];
+}
+
+/**
+ * Today's EngineSelect lines under the engine row. The wrapper carries data-voice-engine-status: the bundle guard
+ * (scripts/tenant-bundle-match.mjs) cuts it out with the engine <select>, the only places engine names render.
+ */
+export function EngineStatusLines({ locale, status }: { locale: VoiceModuleLocale; status: VoiceEngineStatus }) {
+  if (!status.adminPinned && !status.autoMeans && !status.storedMismatch) return null;
+  return (
+    <div className="flex flex-col gap-1" data-voice-engine-status>
+      {status.adminPinned ? (
+        <span className="text-xs font-semibold text-[var(--vm-admin)]" data-voice-admin-pinned>
+          {vmText(locale, "adminOnly")}
+        </span>
+      ) : null}
+      {status.autoMeans ? (
+        <p className={NOTE} data-voice-auto-means>
+          {withEngineName(vmText(locale, "autoMeans", { name: status.autoMeans }))}
+        </p>
+      ) : null}
+      {status.storedMismatch ? (
+        <p className={NOTE} data-voice-stored-mismatch>
+          {withEngineName(vmText(locale, "storedMismatch", { name: status.storedMismatch.engine, language: status.storedMismatch.language }))}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** The voice note's message key: the « Écoutez-la » form only when the SELECTED card has a sample. */
+export function voiceNoteKey(note: NonNullable<VoiceModuleProps["voiceNote"]>, selected: VoiceOption | undefined): keyof VoiceModuleMessages {
+  if (note === "chooseVoice") return "chooseVoice";
+  return selected?.sampleUrl ? note : note === "closestEngine" ? "closestEngineNoSample" : "closestLanguageNoSample";
+}
+
+export function NoteLine({ locale, k, attr }: { locale: VoiceModuleLocale; k: keyof VoiceModuleMessages; attr: string }) {
+  return (
+    <p className={NOTE} {...{ [attr]: k }}>
+      {vmText(locale, k)}
+    </p>
+  );
+}

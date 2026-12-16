@@ -7,6 +7,10 @@
 //   - a CSS import anywhere but `../vox.css` in the vox root layout;
 //   - next/font anywhere but the vox root layout;
 //   - a CSS @import in a vox stylesheet other than Tailwind itself.
+// ONE deliberate exception (16/12, Jonathan « one module, only CSS separate »): the shared voice module
+// components/voice-module/** (itself boundary-tested: it imports nothing site-specific) and its three vox-side
+// adapter files; plus Tailwind's theme / utilities sub-imports in the ONE sheet that builds the module's
+// utilities for vox (app/vox-site/voice-module-utilities.vox.css). Nothing else is opened.
 // Pure over (path, source) pairs so the tests can feed it mutants.
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -23,9 +27,17 @@ export function voxFiles(root: string): string[] {
   );
 }
 
+const SHARED_VOICE_ADAPTERS = new Set(["VoxVoiceSection", "vox", "vox-test", "session-hub"]);
+const VOICE_UTILITIES_SHEET = path.join("app", "vox-site", "voice-module-utilities.vox.css");
+const VOICE_UTILITIES_IMPORTS = new Set(["tailwindcss/theme.css", "tailwindcss/utilities.css"]);
+
 function forbiddenTarget(root: string, target: string): boolean {
   const rel = path.relative(root, target);
   const parts = rel.split(path.sep);
+  if (parts[0] === "components" && parts[1] === "voice-module") return false;
+  if (parts[0] === "components" && parts[1] === "voice-module-adapters" && parts.length === 3) {
+    if (SHARED_VOICE_ADAPTERS.has(parts[2].replace(/\.(ts|tsx)$/, ""))) return false;
+  }
   if (parts[0] === "components" && parts[1] !== "vox") return true;
   if (parts[0] === "app" && parts[1] !== "vox-site") return true;
   if (parts[0] === "i18n") return true;
@@ -44,7 +56,9 @@ export function voxImportOffenders(root: string, files: readonly { file: string;
     const src = strip(raw);
     if (file.endsWith(".css")) {
       for (const m of src.matchAll(/@import\s+(?:url\()?["']([^"']+)["']/g)) {
-        if (m[1] !== "tailwindcss") out.push(`${rel}: @import ${m[1]}`);
+        if (m[1] === "tailwindcss") continue;
+        if (rel === VOICE_UTILITIES_SHEET && VOICE_UTILITIES_IMPORTS.has(m[1])) continue;
+        out.push(`${rel}: @import ${m[1]}`);
       }
       continue;
     }

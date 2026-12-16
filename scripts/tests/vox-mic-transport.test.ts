@@ -251,7 +251,7 @@ async function main() {
     "components/vox/mic-transport-mock.ts",
     "components/vox/mic-room.ts",
     "components/vox/mic-room-core.ts",
-    "components/vox/VoiceStyleWithMic.tsx",
+    "components/voice-module-adapters/vox-test.ts",
   ];
   const DATA_API = /publishData|sendText|streamText|performRpc|registerRpcMethod|setMetadata|setAttributes|lk\.chat/g;
   const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
