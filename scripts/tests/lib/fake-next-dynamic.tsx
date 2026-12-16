@@ -11,7 +11,11 @@ export default function dynamic<P extends object>(loader: () => Promise<Componen
     const m = await loader();
     const C = (typeof m === "function" ? m : (m as { default: ComponentType<P> }).default) as ComponentType<P>;
     const extra = fakeDynamicProps[C.name] ?? {};
-    return { default: (p: P) => createElement(C, { ...p, ...extra }) };
+    const Loaded = (p: P) => createElement(C, { ...p, ...extra });
+    Loaded.displayName = `FakeDynamicLoaded(${C.name})`;
+    return { default: Loaded };
   });
-  return (p: P) => createElement(Suspense, { fallback: null }, createElement(L as unknown as ComponentType<P>, p));
+  const Dynamic = (p: P) => createElement(Suspense, { fallback: null }, createElement(L as unknown as ComponentType<P>, p));
+  Dynamic.displayName = "FakeDynamic";
+  return Dynamic;
 }
