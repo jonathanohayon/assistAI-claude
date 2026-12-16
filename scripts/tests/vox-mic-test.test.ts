@@ -1,31 +1,24 @@
-// B4: « Tester au micro » (components/vox/MicTest.tsx + use-mic-test.ts), on
-// the MOCK transport (components/vox/mic-transport-mock.ts), fr and en:
-//   1. each of the nine states renders its approved sentence (errors as calm
-//      role="alert" lines), the four stated lines (one relay line per
-//      role, VP 14/12), the yellow pill and the still bars of the header, French typography (U+202F), and the limit's
-//      sentence = the agent test's 429 sentence (one budget, one sentence);
+// B4: « Tester au micro »'s HOOK (components/vox/use-mic-test.ts, also the home's voice try's: VoiceTry.tsx), on
+// the MOCK transport (components/vox/mic-transport-mock.ts). Its view (components/vox/MicTest.tsx) is DELETED: the
+// voice module's own mic card replaced it (VP 16/12); the view's rendering checks went with it, and the hook's
+// checks read the hook's STATE (phase, clock, error code + startFailure) instead of the view's sentences:
+//   1. the record line (#687) and the mic strings' French typography, as stored in messages/vox;
 //   2. the REAL hook (driven by the no-DOM hook runtime) with the mock:
-//      idle → asking → connecting → live → ended, and every error; nothing is
-//      asked before the click; the timer ticks from the hook's own clock and
-//      AUTO-ENDS at 2:00 (fake clock), closing the session; « Terminer »
-//      stops; leaving the page and unmounting disconnect;
-//   3. mutants: the permission asked at mount, no auto-end, an error showing
-//      raw text: each fails its check.
+//      idle → asking → connecting → live → ended, and every error (its code and start failure, never raw text);
+//      nothing is asked before the click; the timer ticks from the hook's own clock and AUTO-ENDS at 2:00 (fake
+//      clock), closing the session; « Terminer » stops; leaving the page and unmounting disconnect;
+//   3. mutants: the permission asked at mount, no auto-end, a wrong error outcome: each fails its check.
 // Mock data only; no room, no SDK, no network.
 // Run with:  npx tsx scripts/tests/vox-mic-test.test.ts
 import assert from "node:assert/strict";
 
-import { createElement, useEffect, type ReactElement, type ReactNode } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { createMicState, micReduce, type MicEvent, type MicState } from "tamara-voice/ui-core";
+import { useEffect } from "react";
+import { micClock, type MicErrorCode, type MicState } from "tamara-voice/ui-core";
 
-import { voxClientMessages } from "../../components/vox/client-messages";
 import { VOX_MESSAGES } from "../../components/vox/i18n";
 import type { VoxLocale } from "../../components/vox/locales";
-import { MicTestView, type MicTestMode } from "../../components/vox/MicTest";
 import { createMockMicTransport, type MockMicTransport } from "../../components/vox/mic-transport-mock";
 import { useMicTest, type MicClock, type MicStartFailure, type UseMicTest } from "../../components/vox/use-mic-test";
-import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import { createRuntime, settle } from "./fixtures/headless-hooks/hook-runtime";
 import { retentionClaimOffenders } from "./false-retention-claims";
 
@@ -33,7 +26,6 @@ import { retentionClaimOffenders } from "./false-retention-claims";
 // resolves natively under tsx (CommonJS), with no resolver shim.
 assert.match(require.resolve("tamara-voice/ui-core"), /node_modules\/tamara-voice\/dist\/ui-core\/index\.js$/);
 
-const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
 const N = " ";
 
 // ── The browser the hook sees: pagehide listeners only ──────────────────────
@@ -48,80 +40,8 @@ const listeners = new Map<string, Set<Listener>>();
 };
 const firePagehide = () => [...(listeners.get("pagehide") ?? [])].forEach((fn) => fn());
 
-// ── Rendering ───────────────────────────────────────────────────────────────
-const decode = (s: string) =>
-  s.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
-const text = (html: string) => decode(html.replace(/<[^>]+>/g, " ")).replace(/[ \t\n]+/g, " ").trim();
-const alertsOf = (html: string) => [...html.matchAll(/<p[^>]*role="alert"[^>]*>([\s\S]*?)<\/p>/g)].map((m) => text(m[1]));
-
-function view(locale: VoxLocale, state: MicState, mode: MicTestMode = "voice", startFailure: MicStartFailure | null = null) {
-  return renderToStaticMarkup(
-    h(VoxIntlProvider, { locale, timeZone: "UTC", messages: voxClientMessages(locale, "account") }, h(MicTestView, { state, startFailure, mode, onStart() {}, onStop() {} })),
-  );
-}
-
 const T0 = 1_000_000;
-const run = (...events: MicEvent[]) => events.reduce(micReduce, createMicState());
-const LIVE: MicEvent[] = [{ type: "start" }, { type: "permission_granted" }, { type: "connected", now: T0 }];
-const STATES: Record<string, MicState> = {
-  idle: createMicState(),
-  asking: run({ type: "start" }),
-  connecting: run({ type: "start" }, { type: "permission_granted" }),
-  live: run(...LIVE, { type: "level", value: 0.5 }, { type: "tick", now: T0 + 42_000 }),
-  ended: run(...LIVE, { type: "stop", now: T0 + 72_000 }),
-  refused: run({ type: "start" }, { type: "permission_failed", reason: "refused" }),
-  noMicrophone: run({ type: "start" }, { type: "permission_failed", reason: "no_microphone" }),
-  connectionLost: run(...LIVE, { type: "disconnected", now: T0 + 5_000 }),
-  limit: run({ type: "start" }, { type: "limited", retryAfterMinutes: 20 }),
-};
-
-/** The approved sentence of each state (the proposal's table), per locale. */
-const EXPECT: Record<VoxLocale, Record<string, string[]>> = {
-  fr: {
-    idle: ["Tester au micro"],
-    asking: ["Autorisez le micro dans la fenêtre de votre navigateur."],
-    connecting: ["Connexion à votre agent…"],
-    live: ["0:42 / 2:00", `Parlez${N}: votre agent vous écoute.`, "Terminer le test"],
-    ended: [`Test terminé${N}: 1 min 12 s, comptée dans vos minutes d'appel.`, "Tester encore"],
-    refused: ["Le micro est bloqué pour ce site. Autorisez-le dans les réglages du navigateur (l'icône à gauche de l'adresse), puis réessayez."],
-    noMicrophone: ["Aucun micro n'a été trouvé. Branchez-en un, puis réessayez."],
-    connectionLost: ["La connexion s'est interrompue. Seul le temps écoulé est compté. Réessayez."],
-    limit: ["Trop de tests d'affilée. Réessayez dans quelques minutes."],
-    startFailed: ["Le test n'a pas pu démarrer. Réessayez dans un instant."],
-    connectorOff: [`Cet agent est désactivé${N}: réactivez-le dans ses réglages pour le tester au micro.`],
-  },
-  en: {
-    idle: ["Test with your microphone"],
-    asking: ["Allow the microphone in your browser's prompt."],
-    connecting: ["Connecting to your agent…"],
-    live: ["0:42 / 2:00", "Speak: your agent is listening.", "End the test"],
-    ended: ["Test ended: 1 min 12 s, counted in your call minutes.", "Test again"],
-    refused: ["The microphone is blocked for this site. Allow it in the browser's settings (the icon next to the address), then try again."],
-    noMicrophone: ["No microphone was found. Plug one in, then try again."],
-    connectionLost: ["The connection dropped. Only the elapsed time is counted. Try again."],
-    limit: ["Too many tests in a row. Try again in a few minutes."],
-    startFailed: ["The test couldn't start. Try again in a moment."],
-    connectorOff: ["This agent is off: turn it back on in its settings to test it with your microphone."],
-  },
-};
-// French typography (U+202F before « : »), as every mic line. VP 15/12 interim: ONLY what is true today. The worker's
-// logs may carry the caller's words (tamaraVlad's audit), so no « ni vos mots » claim until the log fix + the LiveKit check.
 const RECORD_LINE_FR = `Nous gardons la date et la durée du test${N}: il compte dans vos minutes d'appel et n'apparaît pas dans vos appels.`;
-const LINES: Record<VoxLocale, { stated: string[]; relay: string; relayLead: string }> = {
-  fr: {
-    // VP 14/12: ONE limit + cost line under the button; the record line (#687) and the relay line in the « i ».
-    stated: ["2 minutes maximum, décomptées de vos minutes d'appel.", RECORD_LINE_FR],
-    relay: `Chaque phrase que vous dites part vers votre agent${N}; Tamara dit sa réponse.`,
-    relayLead: "Tamara répond, et interroge votre agent quand il le faut.",
-  },
-  en: {
-    stated: ["2 minutes at most, counted in your call minutes.", "We keep the test's date and length: it counts in your call minutes and doesn't appear in your calls."],
-    relay: "Everything you say goes to your agent; Tamara speaks its answer.",
-    relayLead: "Tamara answers, and asks your agent when needed.",
-  },
-};
-const ERRORS = new Set(["refused", "noMicrophone", "connectionLost", "limit"]);
-
 /** #687: the mic test's record line, as stored in messages/vox. */
 const RECORD_LINE: Record<VoxLocale, string> = {
   fr: RECORD_LINE_FR,
@@ -139,80 +59,12 @@ function recordLineOffenders(locale: VoxLocale, line: string): string[] {
   return out;
 }
 
-/** The error check: exactly one role="alert" line, and it IS the approved sentence. */
-function checkError(html: string, sentence: string) {
-  assert.deepEqual(alertsOf(html), [sentence], "one calm alert line with the approved sentence");
-}
-
-/** The 429 check: the agent test's sentence, and no figure in it. */
-function checkLimit(html: string, agent429: string) {
-  checkError(html, agent429);
-  assert.ok(!/\d/.test(alertsOf(html)[0]), "the 429 sentence carries no minutes figure");
-}
-
-/** The voice bars at rest: none (VP 14/12: a still, tall, uneven meter reads as a frozen live one). */
-function idleMeterOffenders(html: string, live: boolean): string[] {
-  const bars = /<span class="vx-bars vx-acct-mic__bars"[^>]*>/.test(html);
-  if (live) return bars ? [] : ["live: no bars"];
-  return bars ? ["at rest: voice bars drawn (a frozen live meter)"] : [];
-}
-assert.deepEqual(idleMeterOffenders('<div><span class="vx-bars vx-acct-mic__bars" data-vx-bars="driven" aria-hidden="true"><i></i><i></i></span></div>', false).length, 1, "mutant: bars at rest (the uneven still meter) are RED");
-
-// ── 1. Every state's sentence, fr and en ────────────────────────────────────
-for (const locale of ["fr", "en"] as const) {
-  for (const [name, state] of Object.entries(STATES)) {
-    const html = view(locale, state);
-    const body = text(html);
-    for (const s of EXPECT[locale][name]) assert.ok(body.includes(s), `${locale} ${name}: shows « ${s} » in: ${body}`);
-    for (const s of LINES[locale].stated) assert.ok(body.includes(s), `${locale} ${name}: states « ${s} »`);
-    if (ERRORS.has(name)) checkError(html, EXPECT[locale][name][0]);
-    else assert.deepEqual(alertsOf(html), [], `${locale} ${name}: no alert`);
-  }
-  // VP 14/12: one relay line PER ROLE (voice: each sentence goes to the agent; lead: Tamara asks it when needed).
-  assert.ok(text(view(locale, STATES.idle, "voice")).includes(LINES[locale].relay));
-  assert.ok(!text(view(locale, STATES.idle, "voice")).includes(LINES[locale].relayLead), `${locale}: voice → not the lead line`);
-  assert.ok(text(view(locale, STATES.idle, "lead")).includes(LINES[locale].relayLead), `${locale}: lead → its own line`);
-  assert.ok(!text(view(locale, STATES.idle, "lead")).includes(LINES[locale].relay), `${locale}: lead → not the voice line`);
-  // The header's one action is the yellow pill (on the ultramarine header); the « i » beside it holds the relay
-  // and the record lines; under it, only the hint and the ONE limit + cost line.
-  for (const [name, st] of Object.entries(STATES)) {
-    const html = view(locale, st);
-    for (const b of html.match(/<button class="vx-btn[^>]*>|<button type="button" class="vx-btn[^>]*>/g) ?? []) assert.match(b, /vx-btn--signal/, `${locale} ${name}: a yellow pill: ${b}`);
-    assert.match(html, /data-infotip="mic"/, `${locale} ${name}: the « i » beside the button`);
-    const note = /<div[^>]*data-infotip-note="mic"[\s\S]*?<\/div>/.exec(html)?.[0] ?? "";
-    assert.ok(text(note).includes(LINES[locale].relay) && text(note).includes(LINES[locale].stated[1]), `${locale} ${name}: relay + the record line in the note`);
-    const under = html.slice(html.indexOf("vx-acct-mic__hint"));
-    assert.equal((under.match(/<p /g) ?? []).length, 1, `${locale} ${name}: under the button, the hint + one line only`);
-    // VP 14/12: no bars at rest (a frozen tall meter reads as live); bars only while a session is live.
-    assert.deepEqual(idleMeterOffenders(html, name === "live"), [], `${locale} ${name}: bars only while live`);
-  }
-  // The plural: a 1-minute limit reads in the singular.
-  const one = text(view(locale, { ...STATES.idle, limitMs: 60_000 } as MicState));
-  assert.ok(one.includes(locale === "fr" ? "1 minute maximum, décomptée de vos minutes d'appel." : "1 minute at most, counted in your call minutes."), `${locale}: the singular`);
-  // The meter: half the bars lit at level 0.5, an accessible meter + timer.
-  const live = view(locale, STATES.live);
-  assert.equal((live.match(/<i data-on=""><\/i>/g) ?? []).length, 4, "level 0.5 → 4 of 7 bars");
-  assert.match(live, /role="meter"[^>]*aria-valuenow="50"/);
-  assert.match(live, /role="timer"/);
-  // The 429 (VP 07/12: one budget, one sentence): with Retry-After = without =
-  // the agent test's rate_limited sentence, word for word; no minutes figure.
-  const agent429 = (VOX_MESSAGES[locale].Vox.account as unknown as { agent: { refused: { rate_limited: string } } }).agent.refused.rate_limited;
-  const withRetry = view(locale, STATES.limit);
-  const noRetry = view(locale, run({ type: "start" }, { type: "limited" }));
-  checkLimit(withRetry, agent429);
-  checkLimit(noRetry, agent429);
-  assert.deepEqual(alertsOf(withRetry), alertsOf(noRetry), `${locale}: the 429 reads the same with or without Retry-After`);
-  const minutesBearing = locale === "fr" ? "Trop de tests d'affilée. Réessayez dans 20 minutes." : "Too many tests in a row. Try again in 20 minutes.";
-  assert.throws(
-    () => checkLimit(withRetry.replace(/(role="alert"[^>]*>)[^<]*/, (_, open: string) => open + minutesBearing), agent429),
-    /approved sentence|minutes figure/,
-    `${locale}: mutant: a minutes-bearing limit sentence is caught`,
-  );
-  // The auto-end's sentence and the short durations.
-  const timeUp = text(view(locale, run(...LIVE, { type: "tick", now: T0 + 120_000 })));
-  assert.ok(timeUp.includes(locale === "fr" ? `Test terminé${N}: 2 min, comptée` : "Test ended: 2 min, counted"), `${locale}: the auto-end sentence: ${timeUp}`);
-  const short = text(view(locale, run(...LIVE, { type: "stop", now: T0 + 9_400 })));
-  assert.ok(short.includes(locale === "fr" ? `Test terminé${N}: 9 s,` : "Test ended: 9 s,"), `${locale}: seconds only: ${short}`);
+/** An error's outcome as the hook leaves it: the machine's code and the start failure (the site words them). */
+type ErrorOutcome = { code: MicErrorCode; startFailure: MicStartFailure | null };
+function checkErrorOutcome(r: UseMicTest, want: ErrorOutcome, label: string) {
+  assert.equal(r.state.phase, "error", `${label}: error`);
+  const got = r.state.phase === "error" ? { code: r.state.code, startFailure: r.startFailure } : null;
+  assert.deepEqual(got, want, `${label}: the error outcome`);
 }
 
 // French typography: a narrow no-break space before « ; : ? ! » and inside « ».
@@ -229,7 +81,7 @@ for (const l of ["fr", "en"] as const) {
   assert.equal(hint, l === "fr" ? "Avec la voix et le style enregistrés, sans passer par le numéro." : "With the saved voice and style, without going through the number.", `${l}: the hint`);
 }
 assert.deepEqual(typographyOffenders(["Parlez : votre agent", "Parlez: votre agent", "« micro »"]).length, 3, "mutant: the typography check catches a plain space, none, and bare guillemets");
-console.log("✓ view: the nine states' sentences (fr, en), the stated lines, calm alerts, the 429 sentence, typography");
+console.log("✓ the mic strings (messages/vox): French typography, the hint");
 
 // ── 2. The real hook on the mock transport ──────────────────────────────────
 type FakeClock = MicClock & { advance: (ms: number) => void; active: () => number };
@@ -341,7 +193,7 @@ async function main() {
     await step(() => m.mock.level(0.5));
     assert.equal(m.result.state.phase === "live" && m.result.state.level, 0.5);
     await step(() => m.clock.advance(42_000));
-    assert.ok(text(view("fr", m.result.state)).includes("0:42 / 2:00"), "the hook's clock drives the timer");
+    assert.ok(m.result.state.phase === "live" && micClock(m.result.state.elapsedMs) === "0:42" && micClock(m.result.state.limitMs) === "2:00", "the hook's clock drives the timer (0:42 / 2:00)");
     // A second click while live starts nothing.
     await click(m, "start");
     assert.equal(m.mock.calls.asked, 1);
@@ -350,7 +202,8 @@ async function main() {
     assert.equal(phase(m), "ended");
     assert.equal(m.mock.calls.stops, 1, "« Terminer » disconnects");
     assert.equal(m.clock.active(), 0, "the timer stops");
-    assert.ok(text(view("fr", m.result.state)).includes(`Test terminé${N}: 1 min 12 s, comptée dans vos minutes d'appel.`));
+    const ended = m.result.state as MicState; // read again after the stop (no narrowing from the live checks)
+    assert.ok(ended.phase === "ended" && ended.reason === "user" && ended.elapsedMs === 72_000, "ended by the user after 1 min 12 s");
     // « Tester encore » starts a new session.
     await click(m, "start");
     assert.equal(phase(m), "asking");
@@ -358,25 +211,22 @@ async function main() {
     m.unmount();
   }
   // Each error, its sentence, and the way back.
-  const errorCases: [string, (m: Mounted) => Promise<void>, string][] = [
-    ["refused", async (m) => step(m.mock.refuse), "refused"],
-    ["noMicrophone", async (m) => step(m.mock.noMicrophone), "noMicrophone"],
-    ["connect fails", async (m) => (await step(m.mock.grant), step(m.mock.connectFails)), "startFailed"],
-    ["connector off (409)", async (m) => (await step(m.mock.grant), step(m.mock.connectorOff)), "connectorOff"],
-    ["limit 20 min", async (m) => (await step(m.mock.grant), step(() => m.mock.limited(20))), "limit"],
-    ["dropped while live", async (m) => (await step(m.mock.grant), await step(m.mock.connected), await step(() => m.clock.advance(5_000)), step(m.mock.drop)), "connectionLost"],
-    ["an SDK's raw error", async (m) => (await step(m.mock.grant), step(() => m.mock.connectThrowsRaw("ECONNRESET wss://sdk.example internal"))), "startFailed"],
+  const errorCases: [string, (m: Mounted) => Promise<void>, ErrorOutcome][] = [
+    ["refused", async (m) => step(m.mock.refuse), { code: "refused", startFailure: null }],
+    ["noMicrophone", async (m) => step(m.mock.noMicrophone), { code: "no_microphone", startFailure: null }],
+    ["connect fails", async (m) => (await step(m.mock.grant), step(m.mock.connectFails)), { code: "connection_lost", startFailure: "start_failed" }],
+    ["connector off (409)", async (m) => (await step(m.mock.grant), step(m.mock.connectorOff)), { code: "connection_lost", startFailure: "connector_off" }],
+    ["limit 20 min", async (m) => (await step(m.mock.grant), step(() => m.mock.limited(20))), { code: "limit", startFailure: null }],
+    ["dropped while live", async (m) => (await step(m.mock.grant), await step(m.mock.connected), await step(() => m.clock.advance(5_000)), step(m.mock.drop)), { code: "connection_lost", startFailure: null }],
+    ["an SDK's raw error", async (m) => (await step(m.mock.grant), step(() => m.mock.connectThrowsRaw("ECONNRESET wss://sdk.example internal"))), { code: "connection_lost", startFailure: "start_failed" }],
   ];
   for (const [label, act, expected] of errorCases) {
     const m = await mountMic();
     await click(m, "start");
     await act(m);
-    assert.equal(phase(m), "error", `${label}: error`);
-    for (const locale of ["fr", "en"] as const) {
-      const html = view(locale, m.result.state, "voice", m.result.startFailure);
-      checkError(html, EXPECT[locale][expected][0]);
-      assert.ok(!html.includes("ECONNRESET") && !html.includes("sdk.example"), `${label}: no raw text`);
-    }
+    checkErrorOutcome(m.result, expected, label);
+    const kept = JSON.stringify({ state: m.result.state, startFailure: m.result.startFailure });
+    assert.ok(!kept.includes("ECONNRESET") && !kept.includes("sdk.example"), `${label}: no raw text kept`);
     // Back to a fresh attempt from the error.
     await click(m, "start");
     assert.equal(phase(m), "asking", `${label}: « Tester encore » asks again`);
@@ -453,10 +303,17 @@ async function main() {
   const silent = fakeClock();
   const noTick: FakeClock = { ...silent, setInterval: () => 0, clearInterval: () => {} };
   await assert.rejects(checkAutoEnd(noTick), /auto-ended at the limit/, "mutant: no auto-end is caught");
-  // An error showing raw text instead of the approved sentence.
-  const raw = view("fr", STATES.refused).replace(/(role="alert"[^>]*>)[^<]*/, "$1NotAllowedError: Permission denied");
-  assert.throws(() => checkError(raw, EXPECT.fr.refused[0]), /approved sentence/, "mutant: a raw error text is caught");
-  console.log("✓ mutants: permission at mount, no auto-end, raw error text: each caught");
+  // A wrong error outcome (a connector-off start read as a plain lost connection, or the wrong code).
+  {
+    const m = await mountMic();
+    await click(m, "start");
+    await step(m.mock.grant);
+    await step(m.mock.connectorOff);
+    assert.throws(() => checkErrorOutcome(m.result, { code: "connection_lost", startFailure: null }, "mutant"), /the error outcome/, "mutant: a lost start failure is caught");
+    assert.throws(() => checkErrorOutcome(m.result, { code: "refused", startFailure: "connector_off" }, "mutant"), /the error outcome/, "mutant: a wrong code is caught");
+    m.unmount();
+  }
+  console.log("✓ mutants: permission at mount, no auto-end, a wrong error outcome: each caught");
 }
 
 main().then(

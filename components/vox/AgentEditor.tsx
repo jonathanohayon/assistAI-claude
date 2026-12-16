@@ -58,7 +58,7 @@ import { testStateMessage } from "./test-result";
 import { ListenButton } from "./ListenButton";
 import { fillSampleAgent, isSampleAgentUrl } from "./sample-agent";
 import { VoicePicker } from "./VoicePicker";
-import { VoiceSaveReport, type VoiceSaveHandle } from "./voice-dirty";
+import { VoiceAgentRole, VoiceSaveReport, type VoiceSaveHandle } from "./voice-dirty";
 import { voxVoiceCurrent, voxVoiceLabel } from "./voice-label";
 import { voxCurrentOutsideList, voxPickableVoices, type VoxVoiceChoice } from "./voices";
 import { useToast } from "./Toast";
@@ -463,7 +463,8 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
           </PanelRow>
         </Panel>
 
-        {voiceStyle ?? null}
+        {/* The role select's draft: « Voix et style » follows it live (lend-voice hides the voice controls). */}
+        <VoiceAgentRole.Provider value={e.draft.mode}>{voiceStyle ?? null}</VoiceAgentRole.Provider>
 
         {/* The ONE save bar (VP 16/12): the agent's settings AND « Voix et style ». */}
         {canWrite ? (

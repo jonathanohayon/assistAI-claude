@@ -135,10 +135,9 @@ export const UNROUTED_KIT: readonly string[] = [
 export const UNROUTED_ACCOUNT: readonly string[] = [
   // (B4's MicTest left this list when the agent page mounted it, behind VOX_MIC_TEST.)
   // (M3's EngineSelect left this list when « Voix et style » mounted it, behind VOX_ENGINE_CHOICE.)
-  // VP 16/12: « Voix et style » is the ONE voice module now (its own engine row and mic card): EngineSelect and
-  // MicTest are no longer mounted (kept: their units, the bundle allowance), back on this list.
+  // VP 16/12: « Voix et style » is the ONE voice module now (its own engine row and mic card): EngineSelect is no
+  // longer mounted (kept: its units, the bundle allowance), back on this list. MicTest, unmounted too, is deleted.
   "components/vox/EngineSelect.tsx",
-  "components/vox/MicTest.tsx",
 ];
 
 /** Whether any vox route file reaches `file` through runtime imports. */

@@ -1,8 +1,10 @@
 // The mic test card's OWN strings (the module is standalone: no next-intl, no site messages).
 // Copied verbatim from the current wording, keys cited per line:
 //   reception: messages/{fr,en,he}.json → LiveTest.*
-//   vox:       messages/vox/{fr,en}.json → Vox.account.voiceStyle.mic.error.* (vox has no he file: the he lines
-//              marked NEW below are new translations, not copies)
+//   vox:       the mic error lines (mic_refused, no_microphone, connector_off, connection_lost) were copied from
+//              Vox.account.voiceStyle.mic.error.*, removed with their last reader (components/vox/MicTest.tsx): the
+//              module's lines are the originals now (vox has no he file: the he lines marked NEW below are new
+//              translations, not copies)
 // A transport's or a browser's own text never reaches the screen: the card shows a sentence for a REASON KEY.
 
 import type { VoiceModuleLocale } from "./types";
@@ -96,10 +98,10 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
       connect_failed: "La connexion n'a pas abouti. Vérifiez votre réseau et votre micro, puis réessayez.", // LiveTest.errors.connectFailed
       failed: "Le test n'a pas pu démarrer. Réessayez.", // LiveTest.errors.failed
       mic_refused:
-        "Le micro est bloqué pour ce site. Autorisez-le dans les réglages du navigateur (l'icône à gauche de l'adresse), puis réessayez.", // Vox.account.voiceStyle.mic.error.refused
-      no_microphone: "Aucun micro n'a été trouvé. Branchez-en un, puis réessayez.", // Vox.account.voiceStyle.mic.error.noMicrophone
-      connector_off: "Cet agent est désactivé : réactivez-le dans ses réglages pour le tester au micro.", // Vox.account.voiceStyle.mic.error.connectorOff
-      connection_lost: "La connexion s'est interrompue. Seul le temps écoulé est compté. Réessayez.", // Vox.account.voiceStyle.mic.error.connectionLost
+        "Le micro est bloqué pour ce site. Autorisez-le dans les réglages du navigateur (l'icône à gauche de l'adresse), puis réessayez.",
+      no_microphone: "Aucun micro n'a été trouvé. Branchez-en un, puis réessayez.",
+      connector_off: "Cet agent est désactivé : réactivez-le dans ses réglages pour le tester au micro.",
+      connection_lost: "La connexion s'est interrompue. Seul le temps écoulé est compté. Réessayez.",
     },
   },
   en: {
@@ -132,10 +134,10 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
       connect_failed: "The connection didn't go through. Check your network and microphone, then try again.", // LiveTest.errors.connectFailed
       failed: "The test couldn't start. Please try again.", // LiveTest.errors.failed
       mic_refused:
-        "The microphone is blocked for this site. Allow it in the browser's settings (the icon next to the address), then try again.", // Vox.account.voiceStyle.mic.error.refused
-      no_microphone: "No microphone was found. Plug one in, then try again.", // Vox.account.voiceStyle.mic.error.noMicrophone
-      connector_off: "This agent is off: turn it back on in its settings to test it with your microphone.", // Vox.account.voiceStyle.mic.error.connectorOff
-      connection_lost: "The connection dropped. Only the elapsed time is counted. Try again.", // Vox.account.voiceStyle.mic.error.connectionLost
+        "The microphone is blocked for this site. Allow it in the browser's settings (the icon next to the address), then try again.",
+      no_microphone: "No microphone was found. Plug one in, then try again.",
+      connector_off: "This agent is off: turn it back on in its settings to test it with your microphone.",
+      connection_lost: "The connection dropped. Only the elapsed time is counted. Try again.",
     },
   },
   he: {

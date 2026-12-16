@@ -890,7 +890,7 @@ async function main() {
   // réglages » turns an agent back on with the switch on its page (« Agent activé »), something the site does
   // today; the billing reason above does not apply. By exact key path only, and only for a sentence that names
   // the settings (« réglages ») and no offer / plan: « Réactivez votre offre » in these keys is still RED.
-  const ACTIVATE_AGENT_SWITCH: readonly string[] = ["account.agent.way.off", "account.voiceStyle.mic.error.connectorOff"];
+  const ACTIVATE_AGENT_SWITCH: readonly string[] = ["account.agent.way.off"]; // (mic.error.connectorOff left with MicTest.tsx)
   const agentSwitchSentence = (k: string, v: string) => ACTIVATE_AGENT_SWITCH.includes(k) && /\bréglages\b/i.test(v) && !/\boffre\b|\bplan\b/i.test(v);
   const ACTIVATE_FR = /(?<!\bvous\s)\b(?:r[ée])?activez\b/i;
   const ACTIVATE_EN = /(?:^|[.!?:;]\s+|\bplease\s+)(?:re)?activate\b/i;

@@ -18,6 +18,15 @@
 //   voxApply: one module edit → the next state through the SAME draft operations the block used.
 //   voxSaveBody: the PATCH body (bodyFor: saveBody / engineSaveBody, editedProfile), kept to the v2 rule « a setting
 //     changes only when its own control was edited »: every key whose control has no edit is dropped; nothing → null.
+//
+// THE AGENT'S ROLE (VP 16/12 stopgap, « Tamara prête sa voix »): in the role "voice" (lib/connectors/types.ts
+// ConnectorMode; the agent editor's live draft.mode, components/vox/voice-dirty.ts VoiceAgentRole) the worker speaks
+// every line with ONE fixed voice, so nothing of the voice is audible. In that role: voiceChoice / engineRow /
+// presets / pace / fineScales / moreSettings / developer are off (the call language and the mic stay), the module
+// shows its « lendVoice » line instead of the cards, only a LANGUAGE edit applies (the pick is kept as it was), and
+// the save body never carries a voice key (voiceId, style, engineOption). The stored voice is never written by a
+// role change; back in "lead" the controls show again with the draft as it was.
+import type { ConnectorMode } from "@/lib/connectors/types";
 import type { FineScaleKey, ModuleOption, VoiceEngineStatus, VoiceModuleCapabilities, VoiceModuleDraft, VoiceModuleEdit, VoiceOption } from "@/components/voice-module/types";
 import type { BrowserVoiceView } from "@/lib/voice/connector-voice-view";
 import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
@@ -155,6 +164,8 @@ export interface VoxModuleProps {
   currentVoiceOutsideList?: { name: string; gender: "female" | "male"; sampleUrl?: string };
   listenHint?: boolean;
   testingScales?: FineScaleKey[];
+  /** The lend-voice role: the module's line in place of the cards. */
+  voiceChoiceNote?: "lendVoice";
 }
 
 const FINE: readonly FineScaleKey[] = ["warmth", "emotion"];
@@ -169,7 +180,28 @@ export function voxPaceShown(state: VoiceStyleState): boolean {
   return state.draft.scales.some((s) => s.key === "speed");
 }
 
-export function voxCapabilities(state: VoiceStyleState, viewer: Pick<VoxViewer, "admin" | "micTest">): VoiceModuleCapabilities {
+/** The role in which Tamara only lends her voice: nothing of the voice section is audible (the header's stopgap). */
+export const lendsVoice = (role: ConnectorMode | null | undefined): boolean => role === "voice";
+
+/**
+ * Lend-voice ignores an unsaved engine choice (the engine row is hidden and no engineOption is sent): the state over
+ * the STORED engine option, so the language row, a language edit and the save's engineTag are the stored engine's
+ * (an unsaved option's tag would be refused by the route as 409 engine_changed). No engine state → unchanged.
+ */
+export function lendState<S extends Omit<VoiceStyleState, "draft" | "status">>(state: S): S {
+  const e = state.engine;
+  return e && e.option !== e.savedOption ? { ...state, engine: { ...e, option: e.savedOption } } : state;
+}
+
+/** The controls the lend-voice role turns off (the call language, the mic test and the admin flag stay). */
+const LEND_VOICE_OFF = { voiceChoice: false, engineRow: false, presets: false, pace: false, moreSettings: false, developer: false } as const;
+
+export function voxCapabilities(state: VoiceStyleState, viewer: Pick<VoxViewer, "admin" | "micTest">, role: ConnectorMode = "lead"): VoiceModuleCapabilities {
+  if (!lendsVoice(role)) return voxLeadCapabilities(state, viewer);
+  return { ...voxLeadCapabilities(lendState(state), viewer), ...LEND_VOICE_OFF, fineScales: [] };
+}
+
+function voxLeadCapabilities(state: VoiceStyleState, viewer: Pick<VoxViewer, "admin" | "micTest">): VoiceModuleCapabilities {
   const fineScales = voxFineScales(state);
   return {
     engineRow: !!(state.engine && state.view.engineChoice && state.view.byOption),
@@ -211,10 +243,17 @@ export function voxDraft(state: VoiceStyleState): VoiceModuleDraft {
 }
 
 /** The state → the module's data (the cards, the engine and language rows, the draft, the capabilities). */
-export function voxModuleProps(state: VoiceStyleState, voiceChoice: VoxVoiceChoice | null, samples: VoiceSampleUrls, viewer: VoxViewer): VoxModuleProps {
-  const view = shownView(state);
+export function voxModuleProps(state: VoiceStyleState, voiceChoice: VoxVoiceChoice | null, samples: VoiceSampleUrls, viewer: VoxViewer, role: ConnectorMode = "lead"): VoxModuleProps {
+  const view = shownView(lendsVoice(role) ? lendState(state) : state);
   const { draft } = state;
-  const capabilities = voxCapabilities(state, viewer);
+  const capabilities = voxCapabilities(state, viewer, role);
+  if (lendsVoice(role)) {
+    // No card, no engine, no voice / engine line: the call language (+ its « choose a language » line) and the mic.
+    const lend: VoxModuleProps = { voices: [], value: voxDraft(state), capabilities, voiceChoiceNote: "lendVoice" };
+    if (capabilities.languageRow) lend.languages = view.display.languages.map((l) => ({ id: l.code, label: viewer.labels.language(l.code) }));
+    if (draft.languageNote === "choose") lend.languageNote = "chooseLanguage";
+    return lend;
+  }
   // VP (decision 6): the voices stay hidden until a language is picked (the legacy / engine-change state).
   const awaitingLanguage = view.display.languages.length > 0 && !draft.language && !!draft.languageNote;
   // The cards: the recommended voices of the DRAFT language's engine (voxPickableVoices), as the block did.
@@ -315,10 +354,16 @@ const isStop = (n: unknown): n is StyleStop => typeof n === "number" && Number.i
  * editDraftScale, withEngine). Only the EDITED control is read from `next`; an edit with no vox control (a preset,
  * step 2) or an out-of-range value returns the state unchanged.
  */
-export function voxApply(state: VoiceStyleState, next: VoiceModuleDraft, edit: VoiceModuleEdit): VoiceStyleState {
+export function voxApply(state: VoiceStyleState, next: VoiceModuleDraft, edit: VoiceModuleEdit, role: ConnectorMode = "lead"): VoiceStyleState {
   const view = shownView(state);
   const { draft } = state;
   const withDraft = (d: VoiceStyleDraft): VoiceStyleState => (d === draft ? state : { ...state, draft: d, status: null });
+  if (lendsVoice(role)) {
+    // Lend-voice: the language only, and the pick stays as it was (no equivalent pre-selected: no voice change).
+    if (!voxAcceptsEdit(role, edit) || !next.language) return state;
+    const moved = changeLanguage(shownView(lendState(state)), draft, next.language as NonNullable<VoiceStyleDraft["language"]>);
+    return moved === draft ? state : withDraft({ ...moved, pick: draft.pick, pickAuto: draft.pickAuto, voiceNote: draft.voiceNote });
+  }
   switch (edit.kind) {
     case "engine":
       return next.engineId ? withEngine(state, next.engineId) : state;
@@ -340,6 +385,11 @@ export function voxApply(state: VoiceStyleState, next: VoiceModuleDraft, edit: V
   }
 }
 
+/** An edit the role lets through (lend-voice: the language only; the section records no other). */
+export function voxAcceptsEdit(role: ConnectorMode, edit: VoiceModuleEdit): boolean {
+  return !lendsVoice(role) || edit.kind === "language";
+}
+
 /** The edited-control set: which body keys the edits since the last save allow. */
 function allowedKeys(edits: readonly VoiceModuleEdit[]) {
   const kinds = new Set(edits.map((e) => e.kind));
@@ -357,11 +407,16 @@ function allowedKeys(edits: readonly VoiceModuleEdit[]) {
  * whose own control was edited (v2: « a setting changes only when its own control was edited »). null = nothing to
  * send (no edit, or nothing savable: a language without a voice, a cleared language).
  */
-export function voxSaveBody(seed: Omit<VoiceStyleState, "draft" | "status">, draft: VoiceStyleDraft, edits: readonly VoiceModuleEdit[]): VoiceSaveBody | EngineSaveBody | null {
+export function voxSaveBody(seed: Omit<VoiceStyleState, "draft" | "status">, draft: VoiceStyleDraft, edits: readonly VoiceModuleEdit[], role: ConnectorMode = "lead"): VoiceSaveBody | EngineSaveBody | null {
   if (!edits.length) return null;
-  const body = bodyFor({ ...seed, draft, status: null });
+  // Lend-voice: the body over the STORED engine option (its engineTag, no engineOption) and the saved voice (no
+  // voice key travels, so a pick cleared before the flip never blocks a language save).
+  const body = lendsVoice(role)
+    ? bodyFor({ ...lendState(seed), draft: { ...draft, pick: draft.savedPick, pickAuto: false }, status: null })
+    : bodyFor({ ...seed, draft, status: null });
   if (!body) return null;
-  const ok = allowedKeys(edits);
+  // Lend-voice: never a voice key (voiceId, style, engineOption), whatever was edited before the role changed.
+  const ok = lendsVoice(role) ? { voice: false, language: edits.some((e) => e.kind === "language"), speed: false, scales: new Set<FineScaleKey>(), engine: false } : allowedKeys(edits);
   const p = body.profile;
   const profile: VoiceEditProfile = {};
   if (p.voiceId !== undefined && ok.voice) profile.voiceId = p.voiceId;
@@ -385,10 +440,13 @@ export function voxSaveBody(seed: Omit<VoiceStyleState, "draft" | "status">, dra
 export async function saveVoxVoice(
   state: VoiceStyleState,
   edits: readonly VoiceModuleEdit[],
-  deps: { io: VoiceStyleIO; connectorId: string; stopPlayback?: () => void },
+  deps: { io: VoiceStyleIO; connectorId: string; stopPlayback?: () => void; role?: ConnectorMode },
 ): Promise<VoiceStyleState | null> {
   deps.stopPlayback?.();
-  const body = voxSaveBody(state, state.draft, edits);
+  const role = deps.role ?? "lead";
+  const body = voxSaveBody(state, state.draft, edits, role);
   if (!body) return null;
-  return stateAfterSave(state, await runVoiceSave(deps.io, deps.connectorId, body));
+  // Lend-voice sent no voice: the answer's state picks the SAVED voice (never a pick made before the role flip).
+  const prev = lendsVoice(role) ? { ...state, draft: { ...state.draft, pick: state.draft.savedPick } } : state;
+  return stateAfterSave(prev, await runVoiceSave(deps.io, deps.connectorId, body));
 }

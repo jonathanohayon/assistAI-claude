@@ -5089,87 +5089,6 @@
     white-space: nowrap;
   }
 
-  /* [space: account] */
-  /* ── B4: « Tester au micro » (components/vox/MicTest.tsx; M2 routes it).
-     Tokens only; the meter's 6 px bars, 36 px height and bar heights are
-     layout sizes. Buttons are the kit's (44 px). No breakpoint of its own. */
-  .vx-acct-mic {
-    display: grid;
-    gap: var(--vx-space-3);
-  }
-  .vx-acct-mic__lede,
-  .vx-acct-mic__line {
-    margin: 0;
-    color: var(--vx-on-surface);
-  }
-  .vx-acct-mic__lines {
-    display: grid;
-    gap: var(--vx-space-1);
-    margin: 0;
-    padding-inline-start: var(--vx-space-5);
-    font-size: var(--vx-text-body-sm);
-    color: var(--vx-on-surface-muted);
-  }
-  .vx-acct-mic__stage {
-    display: grid;
-    gap: var(--vx-space-3);
-    justify-items: start;
-  }
-  .vx-acct-mic__line--err {
-    padding: var(--vx-space-2) var(--vx-space-3);
-    color: var(--vx-danger);
-    background: var(--vx-danger-tint);
-    border-inline-start: var(--vx-border-heavy-w) solid var(--vx-danger);
-  }
-  .vx-acct-mic__live {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--vx-space-4);
-    min-height: var(--vx-hit);
-  }
-  .vx-acct-mic__meter {
-    display: flex;
-    align-items: flex-end;
-    gap: var(--vx-space-1);
-    block-size: 36px;
-  }
-  .vx-acct-mic__meter i {
-    inline-size: 6px;
-    block-size: 30%;
-    background: var(--vx-line);
-  }
-  .vx-acct-mic__meter i:nth-child(2) {
-    block-size: 42%;
-  }
-  .vx-acct-mic__meter i:nth-child(3) {
-    block-size: 54%;
-  }
-  .vx-acct-mic__meter i:nth-child(4) {
-    block-size: 66%;
-  }
-  .vx-acct-mic__meter i:nth-child(5) {
-    block-size: 78%;
-  }
-  .vx-acct-mic__meter i:nth-child(6) {
-    block-size: 90%;
-  }
-  .vx-acct-mic__meter i:nth-child(7) {
-    block-size: 100%;
-  }
-  .vx-acct-mic__meter i[data-on] {
-    background: var(--vx-accent);
-  }
-  .vx-acct-mic__timer {
-    font-family: var(--vx-font-mono);
-    font-size: var(--vx-text-data-lg);
-    font-variant-numeric: tabular-nums;
-    color: var(--vx-on-surface);
-  }
-  .vx-acct-mic__max {
-    font-size: var(--vx-text-body-sm);
-    color: var(--vx-on-surface-muted);
-  }
 
   /* [space: account] */
   /* ── PR 4b (VP 14/12): the agent page's ULTRAMARINE header card
@@ -5289,30 +5208,6 @@
       padding: var(--vx-space-8);
     }
   }
-  /* the mic test on the header's ultramarine */
-  .vx-acct-mic--head .vx-acct-mic__stage {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-  }
-  .vx-acct-mic--head .vx-acct-mic__line,
-  .vx-acct-mic--head .vx-acct-mic__timer {
-    color: var(--vx-on-ground);
-  }
-  .vx-acct-mic--head .vx-acct-mic__hint {
-    margin: 0;
-    font-size: var(--vx-text-body-sm);
-    color: var(--vx-on-ground);
-  }
-  .vx-acct-mic--head .vx-acct-mic__max {
-    color: var(--vx-on-accent-muted);
-  }
-  /* the one limit + cost line under the hint */
-  .vx-acct-mic__limit {
-    margin: 0;
-    font-size: var(--vx-text-body-sm);
-    color: var(--vx-on-accent-muted);
-  }
   /* the « i » on ultramarine (the mic's note): the ground's own white, ring and glyph
      (10.40 on ultramarine, vox-tokens § 7); open = the white disc, ultramarine glyph */
   [data-ground="accent"] .vx-infotip__btn {
@@ -5321,16 +5216,6 @@
   [data-ground="accent"] .vx-infotip__btn[aria-expanded="true"] > span {
     background: var(--vx-on-ground);
     color: var(--vx-ground);
-  }
-  .vx-acct-mic--head .vx-acct-mic__meter i {
-    background: var(--vx-line-on-accent);
-  }
-  .vx-acct-mic--head .vx-acct-mic__meter i[data-on] {
-    background: var(--vx-on-accent-number);
-  }
-  .vx-acct-mic__bars {
-    height: 28px;
-    color: var(--vx-on-accent-number);
   }
   /* the last test, the documentation links, the calls */
   .vx-agent-test__line {

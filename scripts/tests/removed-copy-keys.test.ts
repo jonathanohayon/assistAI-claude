@@ -102,9 +102,11 @@ const REMOVED: Array<[namespace: string, key: string]> = [
 // account.voiceStyle.mic.lines.{autoStop,counted}: VP 14/12 merged them into ONE line (mic.limitCost).
 // account.voiceStyle.mic.lines.notRecorded: #687 replaced it with mic.lines.record (« not recorded » was untrue:
 // a mic test keeps an is_test calls row with its date and length).
+// account.voiceStyle.mic.error.*: their one reader, components/vox/MicTest.tsx (unmounted since the voice module's
+// mic card, VP 16/12), is deleted; the module words those errors itself (components/voice-module/test-messages.ts).
 // account.wizard.details.{sampleAgentQuestion,sampleAgentUse}: VP 15/12 replaced the wizard's « Pas encore
 // d'agent ? Utiliser l'agent d'exemple » with ONE offer, the sample address row (account.sampleAddress.*).
-const VOX_REMOVED = ["account.wizard.details.sampleAgentQuestion", "account.wizard.details.sampleAgentUse", "tryAgent.note", "tryAgent.noteSample", "account.agents.unreachable", "account.voiceStyle.mic.title", "account.voiceStyle.mic.rowLabel", "account.voiceStyle.mic.lede", "account.voiceStyle.mic.lines.autoStop", "account.voiceStyle.mic.lines.counted", "account.voiceStyle.mic.lines.notRecorded"];
+const VOX_REMOVED = ["account.wizard.details.sampleAgentQuestion", "account.wizard.details.sampleAgentUse", "tryAgent.note", "tryAgent.noteSample", "account.agents.unreachable", "account.voiceStyle.mic.title", "account.voiceStyle.mic.rowLabel", "account.voiceStyle.mic.lede", "account.voiceStyle.mic.lines.autoStop", "account.voiceStyle.mic.lines.counted", "account.voiceStyle.mic.lines.notRecorded", "account.voiceStyle.mic.error"];
 // Whole namespaces removed: no translator may be bound to them.
 const REMOVED_NAMESPACES = ["HowItWorks", "AgentBrain"];
 const at = (m: Record<string, unknown>, path: string) =>

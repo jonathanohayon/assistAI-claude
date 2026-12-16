@@ -1381,13 +1381,6 @@
             "user": "Test ended: {duration}, counted in your call minutes.",
             "timeLimit": "Test ended: {duration}, counted in your call minutes."
           },
-          "error": {
-            "refused": "The microphone is blocked for this site. Allow it in the browser's settings (the icon next to the address), then try again.",
-            "noMicrophone": "No microphone was found. Plug one in, then try again.",
-            "connectionLost": "The connection dropped. Only the elapsed time is counted. Try again.",
-            "connectorOff": "This agent is off: turn it back on in its settings to test it with your microphone.",
-            "startFailed": "The test couldn't start. Try again in a moment."
-          },
           "unsavedVoice": "Some changes are not saved: the test uses the saved voice.",
           "callsEmpty": "Meanwhile, talk to it with your microphone, at the top of the page.",
           "limitCost": "{minutes, plural, one {# minute at most, counted in your call minutes.} other {# minutes at most, counted in your call minutes.}}",

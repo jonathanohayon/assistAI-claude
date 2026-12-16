@@ -2402,6 +2402,32 @@ void runSuite(async () => {
     timing("task A review captures");
   }
 
+  /**
+   * #794 (lend-voice stopgap): in the agent role « voice » the voice module hides the cards, the pace and the
+   * engine row. A block that DRIVES those controls puts the account's live agents in « lead » for its run: the
+   * roles are read first (exactly, per connector), « lead » is set and asserted, and restore() writes each one back
+   * (nullif, never a CASE) and checks the rows are byte-for-byte what was read. The shared seed is not changed.
+   */
+  const agentRolesLead = (email: string, what: string): { restore: () => void } => {
+    const NULL_ROLE = "<<NULL>>";
+    const read = () => psql("select id::text || E'\\t' || coalesce(mode, :'n') from connectors where user_id = (select id from users where email = :'email') and deleted_at is null order by id;", { email, n: NULL_ROLE });
+    const before = read();
+    const rows = before.split("\n").filter(Boolean).map((line) => line.split("\t") as [string, string]);
+    assert.ok(rows.length > 0, `${what}: the account has an agent to put in « lead »`);
+    const restore = () => {
+      for (const [id, mode] of rows) psql("update connectors set mode = nullif(:'m', :'n') where id = :'id';", { id, m: mode, n: NULL_ROLE });
+      assert.equal(read(), before, `${what}: the agents' roles restored exactly`);
+    };
+    try {
+      psql("update connectors set mode = 'lead' where user_id = (select id from users where email = :'email') and deleted_at is null;", { email });
+      assert.deepEqual(read().split("\n").filter(Boolean).map((line) => line.split("\t")[1]), rows.map(() => "lead"), `${what}: the agent is in « lead » (the voice controls show)`);
+    } catch (e) {
+      restore();
+      throw e;
+    }
+    return { restore };
+  };
+
   // ── issue #670, ONLY with --captures: the « Moteur vocal » selects, FR × 390 + 1280. Read-only: page
   // loads and a disclosure click, no write.
   //   vox-engine-select-tenant  the CONTROL: browser-29 (ACCOUNTS.vox[1], a customer) on its own vox
@@ -2413,6 +2439,9 @@ void runSuite(async () => {
   //           /admin/users/<browser-29's id>/my-agent?tile=voice, « Réglages développeur » → the
   //           « Moteur vocal » select (the described admin fields, each option « name — its cost » + the line).
   // Each select is shown as a list (size = its option count): a DOM attribute only, no change event.
+  // #794 (lend-voice stopgap): the seed puts browser-29's agent in the « voice » role, where the module hides the
+  // engine row; this block's PURPOSE is that row, so its agent is in « lead » for the block (asserted), the role
+  // read before and put back in the finally (checked).
   if (process.env.BROWSER_CAPTURES_DIR) {
     const shot = async (root: Locator, select: Locator, name: string): Promise<void> => {
       await select.evaluate((el) => {
@@ -2468,6 +2497,8 @@ void runSuite(async () => {
     } catch (e) {
       console.log(`capture missing: reception-engine-select-admin: browser-29's id: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
     }
+    const roles = agentRolesLead(accountEmail(ACCOUNTS.vox[1]), "#670");
+    try {
     for (const w of [390, 1280] as Width[]) {
       await voxEngineSelect(ACCOUNTS.vox[1], w, `vp${w}-fr-vox-engine-select-tenant`);
       // The reception select: browser-23 on the admin view of browser-29's account.
@@ -2489,6 +2520,9 @@ void runSuite(async () => {
       } finally {
         await a.context.close();
       }
+    }
+    } finally {
+      roles.restore();
     }
     timing("#670 engine select captures (tenant / admin)");
   }
@@ -2623,8 +2657,11 @@ void runSuite(async () => {
   // default) → a reload still shows it. Then an OLD / UNKNOWN stored value: the page opens, and a save
   // never writes the default. The page gets the voice by SLUG from SERVER-built props (render.tsx:
   // toBrowserView / voxVoiceChoiceView); no client module maps a stored name. Put back in the finally.
+  // #794 (lend-voice stopgap): the seed's « voice » role hides the cards and the pace this block drives; its PURPOSE
+  // is those controls, so the agent is in « lead » for the block (asserted), its role put back in the finally (checked).
   if (process.env.BROWSER_CAPTURES_DIR) {
     const email = accountEmail(ACCOUNTS.vox[1]);
+    const roles = agentRolesLead(email, "#666 vox");
     // EXACTLY what is there now, read before any change (no assumed seed state): the account's
     // voice column and every live connector's voice_config, NULL kept as NULL (a sentinel).
     const NULL_MARK = "<<NULL>>";
@@ -2734,6 +2771,8 @@ void runSuite(async () => {
         await context.close();
       }
     } finally {
+      // The role first: a failed check below must not leave the agent in « lead ».
+      roles.restore();
       psql("update agent_configs set voice = nullif(:'v', :'n'), realtime_provider = nullif(:'p', :'n') where user_id = (select id from users where email = :'email');", { email, v: accountVoiceBefore, p: providerBefore, n: NULL_MARK });
       for (const [id, config] of connectorsBefore) psql("update connectors set voice_config = nullif(:'c', :'n')::jsonb where id = :'id';", { id, c: config, n: NULL_MARK });
       // The restore itself is checked: the rows are byte-for-byte what was read.

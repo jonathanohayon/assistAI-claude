@@ -45,6 +45,8 @@ export interface VoiceModuleMessages {
   listenHintMic: string;
   testing: string;
   testingHint: string;
+  /** In place of the voice cards (capabilities.voiceChoice false, voiceChoiceNote "lendVoice"). */
+  lendVoice: string;
 }
 
 const fr: VoiceModuleMessages = {
@@ -74,6 +76,7 @@ const fr: VoiceModuleMessages = {
   listenHintMic: "«\u202fÉcouter\u202f» fait entendre la voix seule\u202f; le style s'entend au micro.", // Vox.account.voiceStyle.voiceHintMic
   testing: "en test", // Vox.account.voiceStyle.inTest
   testingHint: "en test\u202f: visible par les administrateurs uniquement, pas encore proposé aux clients",
+  lendVoice: "Dans ce rôle, Tamara lit les réponses de votre agent avec une voix unique. Le choix de la voix arrive bientôt.", // NEW (VP 16/12, the lend-voice stopgap)
 };
 
 const en: VoiceModuleMessages = {
@@ -103,6 +106,7 @@ const en: VoiceModuleMessages = {
   listenHintMic: "“Listen” plays the voice on its own; the style is heard at the microphone.", // Vox.account.voiceStyle.voiceHintMic
   testing: "in test", // Vox.account.voiceStyle.inTest
   testingHint: "in test: visible to admins only, not offered to customers yet",
+  lendVoice: "In this role, Tamara reads your agent's replies with a single voice. Voice choice is coming soon.", // NEW (VP 16/12, the lend-voice stopgap)
 };
 
 // Vox has no Hebrew catalogue (messages/vox/ holds fr + en only): the three vox-only labels are NEW here.
@@ -134,6 +138,7 @@ const he: VoiceModuleMessages = {
   listenHintMic: "«האזנה» משמיעה את הקול בלבד; את הסגנון שומעים במיקרופון.", // NEW
   testing: "בבדיקה", // NEW
   testingHint: "בבדיקה: גלוי למנהלים בלבד, עדיין לא מוצע ללקוחות", // NEW
+  lendVoice: "בתפקיד זה, Tamara מקריאה את התשובות של הסוכן שלכם בקול אחד. בחירת הקול תגיע בקרוב.", // NEW (draft, for VP to read)
 };
 
 export const VOICE_MODULE_MESSAGES: Record<VoiceModuleLocale, VoiceModuleMessages> = { fr, en, he };
