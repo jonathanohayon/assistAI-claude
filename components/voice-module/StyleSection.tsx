@@ -30,6 +30,8 @@ export interface StyleSectionProps {
   /** The presets are shown only because the viewer is an admin (reception step 1): an ADMIN badge marks them
    *  when capabilities.admin. The site still decides whether they show (capabilities.presets). */
   presetsAdminOnly?: boolean;
+  /** A small label beside a fine scale's name (the site's « en test »), per shown scale. */
+  scaleTags?: Partial<Record<FineScaleKey, string>>;
 }
 
 /** The violet « ADMIN » badge (cf. app/[locale]/dashboard/config/shared-ui.tsx AdminBadge, size xs). */
@@ -38,7 +40,7 @@ export function AdminBadge({ label, title }: { label: string; title: string }) {
     <span
       data-vm-admin-badge
       title={title}
-      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--vm-admin-bg,#ede9fe)] px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider text-[var(--vm-admin,#6d28d9)]"
+      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--vm-admin-bg)] px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider text-[var(--vm-admin)]"
     >
       {label}
     </span>
@@ -54,6 +56,7 @@ export function StyleSection({
   moreSettingsSlot,
   developerSlot,
   presetsAdminOnly = false,
+  scaleTags,
 }: StyleSectionProps) {
   const m = STYLE_MESSAGES[locale];
   const dir = dirOf(locale);
@@ -69,6 +72,7 @@ export function StyleSection({
       key={k}
       scaleKey={k}
       label={m.scale[k].label}
+      tag={scaleTags?.[k]}
       low={m.scale[k].low}
       high={m.scale[k].high}
       defaultWord={m.scaleDefault}

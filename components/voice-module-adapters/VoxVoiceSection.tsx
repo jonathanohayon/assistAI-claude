@@ -9,7 +9,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 
 import type { VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale, VoiceTestSession } from "@/components/voice-module/types";
-import { VoiceModule } from "@/components/voice-module/VoiceModule";
+import { stopVoicePreview, VoiceModule } from "@/components/voice-module/VoiceModule";
 import type { BrowserVoiceView } from "@/lib/voice/connector-voice-view";
 import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
 
@@ -19,7 +19,7 @@ import { sentenceKey, voiceStyleIO, type VoiceRouteTarget, type VoiceStyleIO } f
 import type { VoxVoiceChoice } from "@/components/vox/voices";
 
 import { createVoxStartTest } from "./vox-test";
-import { initialPick, saveVoxVoice, stateDirty, stateForView, voxApply, voxModuleProps, voxNoteKeys, voxSaveBody, type VoiceStyleState } from "./vox";
+import { initialPick, saveVoxVoice, stateDirty, stateForView, voxApply, voxModuleProps, voxSaveBody, type VoiceStyleState } from "./vox";
 
 export type VoxVoiceSectionProps = {
   locale: VoiceModuleLocale;
@@ -68,7 +68,8 @@ export function VoxVoiceSection({ locale, connectorId, target, view: initialView
     if (busy) return;
     setBusy(true);
     setState((s) => ({ ...s, status: null }));
-    const next = await saveVoxVoice(state, edits, { io: client, connectorId });
+    // Playback stops FIRST (every « Écouter » of the module), then the PATCH (saveVoxVoice's order).
+    const next = await saveVoxVoice(state, edits, { io: client, connectorId, stopPlayback: stopVoicePreview });
     setBusy(false);
     if (!next) return;
     setState(next);
@@ -87,9 +88,6 @@ export function VoxVoiceSection({ locale, connectorId, target, view: initialView
     setEdits((list) => [...list, edit]);
   };
   const { status } = state;
-  // The block's lines after a language / engine change (the module has no slot for them yet: drawn under it).
-  const notes = voxNoteKeys(state, samples);
-
   return (
     <div className="vx-acct-voice" data-voice-style>
       <VoiceModule
@@ -102,17 +100,13 @@ export function VoxVoiceSection({ locale, connectorId, target, view: initialView
         onChange={onChange}
         {...(data.capabilities.micTest && startTest ? { startTest } : {})}
         disabled={!write || busy}
+        {...(data.engineStatus ? { engineStatus: data.engineStatus } : {})}
+        {...(data.languageNote ? { languageNote: data.languageNote } : {})}
+        {...(data.voiceNote ? { voiceNote: data.voiceNote } : {})}
+        {...(data.currentVoiceOutsideList ? { currentVoiceOutsideList: data.currentVoiceOutsideList } : {})}
+        {...(data.listenHint ? { listenHint: true } : {})}
+        {...(data.testingScales ? { testingScales: data.testingScales } : {})}
       />
-      {notes.language ? (
-        <p className="vx-note" data-language-note="choose">
-          {t(notes.language)}
-        </p>
-      ) : null}
-      {notes.voice ? (
-        <p className="vx-note" data-voice-note={state.draft.voiceNote ?? ""}>
-          {t(notes.voice)}
-        </p>
-      ) : null}
       <p className={status?.kind === "error" ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-voice-status={status ? (status.kind === "saved" ? "saved" : sentenceKey(status.sentence)) : ""}>
         {status?.kind === "saved" ? t("account.voiceStyle.saved") : status?.kind === "error" ? t(sentenceKey(status.sentence)) : ""}
       </p>

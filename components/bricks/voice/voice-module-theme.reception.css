@@ -1,0 +1,37 @@
+/* Reception's theme for the ONE voice module (components/voice-module/, token list in voice-module.css): the
+ * look reception had before the module (VoiceBrick.tsx GENDER_TONE / PickerGrid / TestActions, controls.tsx,
+ * the mic card). Imported by reception's mount only (wired at integration). */
+[data-voice-module] {
+  --vm-text: #18181b;
+  --vm-muted: #475569;
+  --vm-accent: #be185d;
+  --vm-accent-ink: #ffffff;
+  --vm-surface: #ffffff;
+  --vm-border: #e2e8f0;
+  --vm-ring: #0e7490; /* the app's focus colour (app/globals.css --focus-ring-color) */
+  --vm-selected: #18181b;
+  --vm-selected-offset: #ffffff;
+  --vm-admin: #6d28d9;
+  --vm-admin-bg: #ede9fe;
+  --vm-danger: #dc2626;
+  --vm-danger-text: #991b1b;
+  --vm-segment-bg: #f1f5f9;
+  --vm-segment-active-bg: #ffffff;
+  --vm-female-bg: #fdf2f8;
+  --vm-female-border: #fbcfe8;
+  --vm-female: #db2777;
+  --vm-female-text: #9d174d;
+  --vm-female-chip: #be185d;
+  --vm-male-bg: #ecfeff;
+  --vm-male-border: #a5f3fc;
+  --vm-male: #0e7490;
+  --vm-male-text: #155e75;
+  --vm-male-chip: #0e7490;
+  --vm-test-shadow: 0 8px 40px -12px rgba(14, 116, 144, 0.25);
+  --vm-test-button-shadow: 0 12px 48px -8px rgba(14, 116, 144, 0.65);
+  --vm-radius-card: 0.75rem;
+  --vm-radius-chip: 9999px;
+  --vm-radius-field: 0.75rem;
+  --vm-radius-panel: 2rem;
+  --vm-font: inherit; /* the page's own stack (globals.css switches it for Hebrew) */
+}
