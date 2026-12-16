@@ -535,7 +535,7 @@ engineSwitchSkipsV2().then(
   },
 );
 assert.deepEqual(take(), []);
-console.log("ok: 5. every v1 write path over a stored v2 voice: kept as stored or refused 409, never downgraded");
+console.log("ok: 5. every write path over a stored v2 voice: reception merged into v2 (no 409), outbound / connector kept as stored or refused 409, never downgraded");
 
 // ── The served speakingStyle's length (the worker keeps 300 characters) ─
 let longest = 0;
