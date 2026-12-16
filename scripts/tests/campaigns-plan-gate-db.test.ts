@@ -339,7 +339,7 @@ async function main() {
     const before = JSON.stringify(await rows(sql`SELECT id, voice, voice_config::text FROM outbound_agents ORDER BY id`));
     const bad = await create("nobody");
     assert.equal(bad.status, 400);
-    assert.deepEqual(bad.body, { error: "invalid_voice_config", fields: ["voice.voiceId"] });
+    assert.deepEqual(bad.body, { error: "invalid_voice_config", fields: ["voice.voiceId: unknown voice"] });
     assert.equal(JSON.stringify(await rows(sql`SELECT id, voice, voice_config::text FROM outbound_agents ORDER BY id`)), before, "nothing written");
     // PATCH: a slug, the old name, an unknown slug.
     const patch = async (aid: string, voiceId: string) => read(R.agent.PATCH(req(`/api/dashboard/outbound-agents/${aid}`, "PATCH", { voiceConfig: { voiceId } }), ctx(aid)));
@@ -382,7 +382,7 @@ async function main() {
     const keptOdd = JSON.stringify(await agentRow(aName.id));
     const toBad = await patch(aName.id, "nobody");
     assert.equal(toBad.status, 400, "changed to an invalid voice → 400");
-    assert.deepEqual(toBad.body, { error: "invalid_voice_config", fields: ["voice.voiceId"] }, "the code the form turns into its line (VoiceBrick.voiceRefused)");
+    assert.deepEqual(toBad.body, { error: "invalid_voice_config", fields: ["voice.voiceId: unknown voice"] }, "the code the form turns into its line (VoiceBrick.voiceRefused)");
     assert.equal(JSON.stringify(await agentRow(aName.id)), keptOdd, "nothing written");
     const toGood = await patch(aName.id, "noam");
     assert.equal(toGood.status, 200, "changed to a valid voice → saves");

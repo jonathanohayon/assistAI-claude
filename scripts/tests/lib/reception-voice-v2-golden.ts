@@ -27,7 +27,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { ownerRefusal } from "../../../lib/api/refusal";
+import { draftFieldPaths } from "../../../lib/voice/refusal-fields";
 import { defaultEngineLanguages } from "../../../lib/engine-languages";
 import { gptLiveServeDecision, onGptLive } from "../../../lib/gpt-live";
 import { LEGACY_DEFAULT_OPENAI_MODEL } from "../../../lib/openai-latest-model";
@@ -332,18 +332,17 @@ export const sameBytes = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.
  * body. Returns the divergence lines ([] = identical).
  */
 /**
- * Declared edit (neutral refusals): the golden records main's OLD behaviour, so a
- * TENANT's 400 invalid_voice_config / 403 admin_only body is reduced to the
- * neutral field ids (lib/api/refusal.ts) at compare time; an ADMIN's body
- * stays verbatim (admins keep the full detail). Every other body is verbatim.
+ * Declared edit (paths-only refusals): the golden records main's OLD behaviour,
+ * so a 400 invalid_voice_config body is reduced to its field PATHS (the part
+ * before « : ») at compare time. Every other body is compared verbatim.
  */
-export function pathsOnly(body: unknown, actor: "admin" | "tenant" = "tenant"): unknown {
+export function pathsOnly(body: unknown): unknown {
   const b = body as { error?: unknown; fields?: unknown } | null;
-  if (actor === "admin" || !b || (b.error !== "invalid_voice_config" && b.error !== "admin_only")) return body;
-  return ownerRefusal(b.error, b.fields, "tenant");
+  if (!b || b.error !== "invalid_voice_config") return body;
+  return { ...b, fields: draftFieldPaths(b.fields) };
 }
 
-export function columnsDivergence(id: string, golden: WriteResult, actual: { ok: boolean; status?: number; body?: unknown; columns?: unknown }, actor: "admin" | "tenant" = "tenant"): string[] {
+export function columnsDivergence(id: string, golden: WriteResult, actual: { ok: boolean; status?: number; body?: unknown; columns?: unknown }): string[] {
   if (golden.ok) {
     if (!actual.ok) return [`${id}: today wrote columns, the new path refused ${actual.status} ${JSON.stringify(actual.body)}`];
     const out: string[] = [];
@@ -356,7 +355,7 @@ export function columnsDivergence(id: string, golden: WriteResult, actual: { ok:
     return out;
   }
   if (actual.ok) return [`${id}: today refused ${golden.status}, the new path wrote`];
-  const expected = pathsOnly(golden.body, actor);
+  const expected = pathsOnly(golden.body);
   if (actual.status !== golden.status || !sameBytes(json(actual.body), expected)) {
     return [`${id}: refusal: golden ${golden.status} ${JSON.stringify(expected)} != new ${actual.status} ${JSON.stringify(actual.body)}`];
   }

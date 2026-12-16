@@ -2,7 +2,6 @@
 // route glue (lib/voice/route-writes.ts inboundVoiceConfigUpdates / inboundLegacyVoiceUpdates).
 // Pure: no database, no env, mock values only.
 // Run with:  npx tsx scripts/tests/reception-voice-v2-write.test.ts
-import { fieldIdOf } from "../../lib/voice/field-ids";
 import assert from "node:assert/strict";
 
 import { DEFAULT_VOICE_V2, mergeVoiceV2, PACE_TO_SPEED_STOP, toVoiceV1, voiceV1ToV2, type VoiceV2 } from "tamara-voice";
@@ -145,7 +144,7 @@ for (const [name, stored] of Object.entries(V2_ROWS)) {
         assert.ok(t.ok, J(t));
         continue;
       }
-      assert.deepEqual(t, { ok: false, status: 403, body: { error: "admin_only", fields: [`voice.${fieldIdOf(path)}`] } }, `tenant ${path} on ${J(stored)?.slice(0, 40)}: 403`);
+      assert.deepEqual(t, { ok: false, status: 403, body: { error: "admin_only", fields: [path] } }, `tenant ${path} on ${J(stored)?.slice(0, 40)}: 403`);
       // Presence control: the same write by an admin goes through (the gate, not the value, refused it).
       if (path !== "advanced.model") assert.ok(write(stored, p, "admin").ok, `admin ${path}: allowed`);
     }
@@ -174,7 +173,7 @@ for (const [name, stored] of Object.entries(V2_ROWS)) {
   assert.ok(okv(write(V2_TONED, { pace: "normal" }), "same pace").unchanged, "a re-sent value: unchanged");
   // Today's refusals before the write: a conflict, the gate.
   assert.deepEqual(inboundVoiceConfigUpdates({ voiceConfig: { patience: 2 }, speed: 1.2 }, row, true, voicesFor), { error: { status: 400, body: { error: "voice_config_conflict", fields: ["speed"] } } });
-  assert.deepEqual(inboundVoiceConfigUpdates({ voiceConfig: { engine: "xai" } }, row, false, voicesFor), { error: { status: 403, body: { error: "admin_only", fields: ["voice.engine"] } } });
+  assert.deepEqual(inboundVoiceConfigUpdates({ voiceConfig: { engine: "xai" } }, row, false, voicesFor), { error: { status: 403, body: { error: "admin_only", fields: ["engine"] } } });
   console.log("ok: 4. a stored v2 voice: merged and written (no 409), no-op writes nothing, refusals unchanged");
 }
 
