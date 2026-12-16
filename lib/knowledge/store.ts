@@ -13,6 +13,7 @@
 //   a save never loses data without saying so.
 // - No admin-only field in the sheet: every field is the tenant's.
 
+import { type Audience, refusalFields, sheetWireId } from "@/lib/api/refusal";
 import { sanitizeBusinessConfig, type BusinessConfig } from "@/lib/business";
 import { businessFromSheet, sheetFromBusiness } from "@/lib/knowledge/adapters";
 import { isEmailShaped } from "@/lib/email-shape";
@@ -43,9 +44,9 @@ function silentDrops(s: CompanySheet): string[] {
   const out: string[] = [];
   const dup = (ids: string[]) => ids.find((id, i) => ids.indexOf(id) !== i);
   const dl = dup(s.locations.map((l) => l.id));
-  if (dl) out.push(`companySheet.locations: duplicate id "${dl}"`);
+  if (dl) out.push(`companySheet.locations.id: duplicate id "${dl}"`);
   const ds = dup(s.services.map((x) => x.id));
-  if (ds) out.push(`companySheet.services: duplicate id "${ds}"`);
+  if (ds) out.push(`companySheet.services.id: duplicate id "${ds}"`);
   const known = new Set(s.locations.map((l) => l.id));
   s.services.forEach((x, i) => {
     if (x.locationIds !== "all") {
@@ -58,14 +59,18 @@ function silentDrops(s: CompanySheet): string[] {
   return out;
 }
 
-export function planSheetWrite(current: CompanySheet, patch: unknown): SheetWrite {
-  if (!patch || typeof patch !== "object") {
-    return { ok: false, status: 400, error: "invalid_company_sheet", fields: ["companySheet: invalid"] };
-  }
+/**
+ * Audience: "tenant" (the default) → `fields` are the neutral ids of
+ * lib/knowledge/field-ids.ts (« companySheet.<path> », indexes collapsed, no
+ * validator text, no reflected id); "admin" → the full text as before.
+ */
+export function planSheetWrite(current: CompanySheet, patch: unknown, audience: Audience = "tenant"): SheetWrite {
+  const refused = (raw: string[]): SheetWrite => ({ ok: false, status: 400, error: "invalid_company_sheet", fields: refusalFields(raw, audience, sheetWireId) });
+  if (!patch || typeof patch !== "object") return refused(["companySheet: invalid"]);
   const parsed = parseCompanySheet(merge(current, patch as Record<string, unknown>));
-  if (!parsed.ok) return { ok: false, status: 400, error: "invalid_company_sheet", fields: [parsed.error] };
+  if (!parsed.ok) return refused([parsed.error]);
   const drops = silentDrops(parsed.value);
-  if (drops.length) return { ok: false, status: 400, error: "invalid_company_sheet", fields: drops };
+  if (drops.length) return refused(drops);
   // The business the calls will read, and the sheet stored = exactly that
   // business (normalized: trimmed strings, valid hours) + FAQ and sources.
   const business = sanitizeBusinessConfig(businessFromSheet(parsed.value));
