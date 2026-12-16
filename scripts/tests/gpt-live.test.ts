@@ -59,14 +59,8 @@ ok("onGptLive: realtimeProvider only; otherwise the same object");
 assert.deepEqual(gptLiveLanguages(), ["fr", "en"], "the package's table");
 assert.equal(gptLiveSpeaks("he"), false);
 assert.equal(gptLiveSpeaks("fr"), true);
-// Voice v2 block D (VP-approved, 16/12): the voice follows the call's language; no « two voices » any more.
-assert.deepEqual(GPT_LIVE_ADMIN_LINE, {
-  fr: "Expérimental : voix choisie d'après la langue de l'appel et la voix du compte, phrases parfois reformulées, pas d'hébreu.",
-  en: "Experimental: the voice follows the call's language and the account's voice, sentences may be rephrased, no Hebrew.",
-  he: "ניסיוני: הקול נבחר לפי שפת השיחה והקול של החשבון, משפטים עשויים להיות מנוסחים מחדש, ללא עברית.",
-});
 for (const l of ["fr", "en", "he"] as const) {
-  assert.doesNotMatch(GPT_LIVE_ADMIN_LINE[l], /deux voix|two voices|שני קולות/, `${l}: the old « two voices » claim is gone`);
+  assert.match(GPT_LIVE_ADMIN_LINE[l], /2|two|deux|שני/);
   for (const name of ["marin", "cedar", "beacon", "cinder", "stone", "vesper", "OpenAI", "GPT"]) assert.ok(!GPT_LIVE_ADMIN_LINE[l].includes(name), `${l}: no supplier / voice name (${name})`);
 }
 ok("languages fr / en from the package; the admin line names no supplier or voice");

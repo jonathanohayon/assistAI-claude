@@ -78,8 +78,6 @@ export interface VoiceOption {
   id: string;
   gender: VoiceGender;
   recommended: boolean;
-  /** The supplier's own « best quality » pick (the « Recommandée » badge). Present only when true. */
-  best?: true;
   /** Only when the sample IS the voice the calls use (a recording of this engine's real voice). */
   sampleUrl?: string;
 }
@@ -117,8 +115,7 @@ export function tenantVoiceChoice(voice: Voice, engine: RealtimeProvider, sample
       .filter((v) => voiceSpeakableLive(v.id, engine))
       .map((v) => {
         const url = sample(v);
-        // `best` only when true: every other option is byte-identical to before.
-        return { id: v.id, gender: v.gender, recommended: v.recommendedRank !== null, ...(v.best ? { best: true as const } : {}), ...(url ? { sampleUrl: url } : {}) };
+        return { id: v.id, gender: v.gender, recommended: v.recommendedRank !== null, ...(url ? { sampleUrl: url } : {}) };
       }),
   };
 }

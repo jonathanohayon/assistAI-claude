@@ -309,12 +309,6 @@ async function main() {
     await clear();
     const base = { inbound: await run.inbound(), campaign: await run.campaign(), outbound_test: await run.outbound_test() };
     for (const k of Object.keys(base) as Array<keyof typeof base>) assert.match(base[k], /"voiceConfig"/, `${k}: a real payload`);
-    // Voice v2 (5a, VP Q3): the outbound payloads serve no temperature / reactivite; speed is still served.
-    for (const k of ["campaign", "outbound_test"] as const) {
-      const body = JSON.parse(base[k]) as Record<string, unknown>;
-      assert.ok(!("temperature" in body) && !("reactivite" in body), `${k}: no temperature / reactivite`);
-      assert.equal(typeof body.speed, "number", `${k}: speed still served (presence control)`);
-    }
     // Both products overridden: without a failure every path's payload changes.
     // (Sales: mini, not 2.1: 2.1 is now today's sales model, so a 2.1 override moves nothing.)
     await cat(ADMIN, "PUT", { catalogue: { reception: { engineOverride: { engine: "xai", model: null } }, sales: { engineOverride: { engine: "openai", model: "gpt-realtime-mini" } } } });
@@ -365,15 +359,8 @@ async function main() {
       await cat(ADMIN, "PUT", { catalogue: { reception: { engineOverride: { engine: "xai", model: null } }, sales: { engineOverride: { engine: "openai", model: "gpt-realtime-mini" } } } });
       assert.equal(await sinkOnly(), baseB, "alert sink throwing on the ignored alert (inbound) → identical");
       const noFr: Deps = { languages: async () => ({ openai: { "*": ["en"] }, gemini: { "*": ["fr", "en"] }, xai: { "*": ["fr", "en"] } }) };
-      // Voice v2: the prompt's language rule names the served engine's languages FROM the table the guard
-      // read: with this table (OpenAI: en only) the list is « français, anglais » (the call's language
-      // first); everything else is the no-override response, byte for byte.
-      const LIST_RE = /seulement vers : ([^.]+)\./;
-      for (const k of ["campaign", "outbound_test"] as const) {
-        const got = await run[k](noFr, throwingSink);
-        assert.deepEqual([LIST_RE.exec(base[k])?.[1], LIST_RE.exec(got)?.[1]], ["français, anglais, hébreu", "français, anglais"], `${k}: the rule's list follows the table`);
-        assert.equal(got.replace(LIST_RE, "seulement vers : français, anglais, hébreu."), base[k], `alert sink throwing on the ignored alert (${k}) → identical (but the rule's list)`);
-      }
+      assert.equal(await run.campaign(noFr, throwingSink), base.campaign, "alert sink throwing on the ignored alert (campaign) → identical");
+      assert.equal(await run.outbound_test(noFr, throwingSink), base.outbound_test, "alert sink throwing on the ignored alert (outbound_test) → identical");
     }
     await clear();
     console.log(`ok: fail-open (5 failure points × inbound / campaign / outbound_test → today's bytes; ${delivered ? "one deduplicated alert per product" : "no alert in quiet hours"})`);

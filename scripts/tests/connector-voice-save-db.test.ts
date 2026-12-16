@@ -236,7 +236,7 @@ async function main() {
   const payload = async (phone: string) => {
     const res = await buildInboundConfig(new URLSearchParams({ phone }), fx);
     assert.equal(res.status, 200);
-    return (await res.json()) as WorkerPayload & { clientAgent?: { url: string } | null; primaryLanguage: string; instructions: string; voiceProfile: { speakingStyle: string } };
+    return (await res.json()) as WorkerPayload & { clientAgent?: { url: string } | null; primaryLanguage: string; voiceProfile: { speakingStyle: string } };
   };
   const setOpen = async (engine: Engine, key: "warmth" | "emotion", open: boolean) => {
     await flipStyleOpened({ engine, key, open }, ADMIN);
@@ -335,20 +335,16 @@ async function main() {
   // ── 3. "auto" on a Grok account ───────────────────────────────────────
   const vx = await view(E.xai, KE("xai", 3));
   assert.equal((await fullView(E.xai, KE("xai", 3))).engine, "xai", "the resolved engine (server side)");
-  // Voice v2 (tamara-voice 0.6.0, VP): Grok honours the speed natively → the speed control ONLY;
-  // warmth / emotion stay hidden (gated) on Grok (presence check below).
-  assert.deepEqual(vx.display.controls.map((c) => c.key), ["speed"], "a tenant on Grok: the speed control only");
+  assert.deepEqual(vx.display.controls, [], "a tenant on Grok: no control");
   before = await snapshot();
   session = E.xai;
-  assert.equal((await patchAs(E.xai, KE("xai", 3), { profile: { style: { warmth: 3 } }, engineTag: vx.engineTag, ifMatch: vx.ifMatch })).status, 400, "warmth hidden on Grok: refused");
+  assert.equal((await patchAs(E.xai, KE("xai", 3), { profile: { style: { speed: 3 } }, engineTag: vx.engineTag, ifMatch: vx.ifMatch })).status, 400, "speed hidden on Grok: refused");
   assert.equal(await snapshot(), before, "nothing written");
-  assert.equal((await patchAs(E.xai, KE("xai", 3), { profile: { style: { speed: 3 } }, engineTag: vx.engineTag, ifMatch: vx.ifMatch })).status, 200, "speed on Grok: saved");
-  const vx2 = await view(E.xai, KE("xai", 3));
-  assert.equal((await patchAs(E.xai, KE("xai", 3), { profile: { voiceId: "voice-302" }, engineTag: vx2.engineTag, ifMatch: vx2.ifMatch })).status, 200);
+  assert.equal((await patchAs(E.xai, KE("xai", 3), { profile: { voiceId: "voice-302" }, engineTag: vx.engineTag, ifMatch: vx.ifMatch })).status, 200);
   const sx = (await stored(KE("xai", 3)))!;
-  assert.deepEqual(sx.style, { speed: 3 }, "only the speed stop stored on Grok");
+  assert.equal(sx.style, undefined, "no style stop stored on Grok");
   assert.equal(sx.engine, "auto", "still follows the account's engine");
-  console.log("ok: 3. auto on Grok: the resolved engine's view, the speed control only, never a hidden control");
+  console.log("ok: 3. auto on Grok: the resolved engine's view, never a hidden control");
 
   // ── 4 + 5. Admin « en test », tenant gated per engine × key, CLOSE ─────
   assert.deepEqual(await getStyleOpened(), {}, "nothing opened at start");
@@ -417,8 +413,7 @@ async function main() {
   assert.equal(on.clientAgent?.url, HOOK, "on: the call reaches the agent");
   assert.equal(workerSpeaks(on).voice, "sage", "on: the saved voice");
   assert.equal(on.primaryLanguage, "he", "on: the saved language (effectiveLanguage; the account's is fr)");
-  // Voice v2: the language rule lives in the prompt's language block (French text, naming the call's language).
-  assert.match(on.instructions, /commence l'appel en hébreu\./, "on: the language rule starts the call in Hebrew");
+  assert.ok(/Start the call in Hebrew/.test(on.voiceProfile.speakingStyle), "on: the v2 language sentence");
   assert.equal((await getAs(A, K.del)).status, 404, "a deleted agent stays 404");
   console.log("ok: 7. off agent saved, its next call (on) speaks the saved voice and language; deleted stays 404");
 
@@ -585,8 +580,7 @@ async function main() {
   // ── 14. Presets: only the edited key ─────────────────────────────────
   {
     const { DEFAULT_VOICE } = await import("../../lib/voice/contract");
-    const { presetSpeedWords, presetToneWords } = await import("tamara-voice/engine");
-    const { SPEED_STOP_TO_PACE, STYLE_PRESET_STOPS } = await import("tamara-voice");
+    const { presetSpeedWords, presetToneWords, SPEED_STOP_FACTOR } = await import("tamara-voice/engine");
     const PRESETS = ["dynamic", "calm", "professional"] as const;
     const P: Record<Engine, string> = { openai: id(0xa6), gemini: id(0xa7), xai: id(0xa8) };
     const KP = (e: Engine, preset: number, i: number) => id(0x3000 + ENGINES.indexOf(e) * 256 + preset * 16 + i);
@@ -626,12 +620,11 @@ async function main() {
       assert.equal(st.presetSpeed, undefined, `${preset}: no presetSpeed (OpenAI shows the speed)`);
       const c = await callOf(phoneOf(cid));
       assert.ok(c.prof.speakingStyle.includes(tone), `${preset}: the call keeps the preset's tone words\n${c.prof.speakingStyle}`);
-      // Voice v2 (tamara-voice 0.6.0): the stop is served as the pace, the speed is the base (never a style factor).
-      assert.equal(c.speed, 1, `${preset}: the base speed (× 1, not × the preset's)`);
-      assert.equal(c.prof.pace, SPEED_STOP_TO_PACE[4], `${preset}: the new stop served as the pace`);
+      assert.equal(c.speed, SPEED_STOP_FACTOR[4], `${preset}: the new speed factor alone (× 1, not × the preset's)`);
+      assert.equal(c.prof.pace, "normal", `${preset}: no pace served next to the factor`);
       assert.ok(!speedSentences.some((x) => c.prof.speakingStyle.includes(x)), `${preset}: no speed sentence on OpenAI (one speed form)`);
     }
-    console.log("ok: 14a. OpenAI presets, tenant speed only: preset dropped, presetTone kept, the call = tone words + the stop as the pace");
+    console.log("ok: 14a. OpenAI presets, tenant speed only: preset dropped, presetTone kept, the call = tone words + one speed factor");
 
     // (b) OpenAI with warmth OPENED: the first warmth edit writes both tone stops.
     await setOpen("openai", "warmth", true);
@@ -651,32 +644,28 @@ async function main() {
     await setOpen("openai", "warmth", false);
     console.log("ok: 14b. OpenAI, warmth opened: the first warmth edit writes both tone stops, presetTone dropped");
 
-    // (c) Gemini / Grok, warmth opened. Voice v2 (tamara-voice 0.6.0): the speed control shows on these
-    // engines too, so the first edit writes the preset's speed STOP (as on OpenAI); no presetSpeed, no
-    // speed words; the call serves that stop as its pace.
+    // (c) Gemini / Grok, warmth opened: presetSpeed kept, the preset's speed words served.
     for (const e of ["gemini", "xai"] as const) {
       await setOpen(e, "warmth", true);
       for (const [pi, preset] of PRESETS.entries()) {
         const cid = KP(e, pi, 1);
-        const stop = STYLE_PRESET_STOPS[preset].speed;
+        const words = presetSpeedWords(preset, e);
         const r = await patchAs(P[e], cid, await fromScreen(P[e], cid, { style: { warmth: 4 } }));
         assert.equal(r.status, 200, `${e} ${preset}: the warmth saved`);
         const st = (await stored(cid))! as Record<string, unknown> & { style?: Record<string, number> };
-        assert.equal(st.style!.speed, stop === 2 ? undefined : stop, `${e} ${preset}: the preset's speed stop written (the middle stop stays absent)`);
+        assert.equal(st.style!.speed, undefined, `${e} ${preset}: the hidden speed stays absent`);
         assert.equal(st.style!.warmth, 4);
-        assert.equal(st.presetSpeed, undefined, `${e} ${preset}: no presetSpeed (the speed control shows)`);
+        assert.equal(st.presetSpeed, words ? preset : undefined, `${e} ${preset}: presetSpeed kept when the preset has speed words`);
         const c = await callOf(phoneOf(cid));
         assert.equal(c.engine, e);
-        assert.equal(c.prof.pace, SPEED_STOP_TO_PACE[stop], `${e} ${preset}: the preset's stop served as the pace`);
-        assert.equal(presetSpeedWords(preset, e), "", `${e} ${preset}: no preset speed words any more`);
-        for (const w of ["Speak at a brisk pace.", "Speak slowly."]) assert.ok(!c.prof.speakingStyle.includes(w), `${e} ${preset}: no speed words in the style line`);
-        assert.ok(!speedSentences.some((x) => c.prof.speakingStyle.includes(x)), `${e} ${preset}: no speed sentence in the style line (one speed form: the stop)`);
+        if (words) assert.ok(c.prof.speakingStyle.includes(words), `${e} ${preset}: the call keeps the preset's speed words\n${c.prof.speakingStyle}`);
+        assert.ok(!speedSentences.some((x) => c.prof.speakingStyle.includes(x)), `${e} ${preset}: no stop speed sentence next to the preset's words (one speed form)`);
         assert.ok(c.prof.speakingStyle.includes(STYLE_SENTENCES.warmth[4]), `${e} ${preset}: the warmth sentence`);
       }
       await setOpen(e, "warmth", false);
     }
     assert.deepEqual(await getStyleOpened(), {}, "everything closed again");
-    console.log("ok: 14c. Gemini / Grok, warmth opened: the preset's speed stop written and served as the pace, no speed words");
+    console.log("ok: 14c. Gemini / Grok, warmth opened: presetSpeed kept, the call keeps the preset's speed words");
   }
 
   // ── 15. The served engine: a Hebrew agent pinned to Grok ───────────────
@@ -743,7 +732,7 @@ async function main() {
   // ── 16–20. byLanguage: every servable language, the POST-edit engine ────
   {
     const { parseVoiceV2, applyTenantVoiceEdit, DEFAULT_VOICE_V2 } = await import("tamara-voice");
-    const { SPEED_STOP_TO_PACE } = await import("tamara-voice");
+    const { SPEED_STOP_FACTOR } = await import("tamara-voice/engine");
     const { hits } = await import("../tenant-bundle-match.mjs");
     const { connectorVoiceChoice } = await import("../../lib/connectors/voice-choice");
     const { catalogueIdFor, catalogueVoice, equivalentVoice } = await import("../../lib/voice/catalogue");
@@ -763,11 +752,7 @@ async function main() {
       assert.ok(!/voice-\d{3}/.test(JSON.stringify(raw)), "the browser's view carries no id of ours (#666)");
       const byLanguage: Record<string, Entry> = {};
       for (const [l, e] of Object.entries(raw.byLanguage)) {
-        for (const v of e.voices) {
-          // Voice v2 (e): + `best` (the « Recommandée » badge), present only when true.
-          assert.deepEqual(Object.keys(v).filter((k) => k !== "best").sort(), ["gender", "label", "recommended", "slug"], `${l}: a voice = slug, label, gender, recommended (+ best)`);
-          if ("best" in v) assert.equal((v as { best?: unknown }).best, true, `${l}: best only when true`);
-        }
+        for (const v of e.voices) assert.deepEqual(Object.keys(v).sort(), ["gender", "label", "recommended", "slug"], `${l}: a voice = slug, label, gender, recommended`);
         byLanguage[l] = {
           ...e,
           voices: e.voices.map(({ slug, label: _label, ...rest }) => (void _label, { id: idOf(slug), ...rest })),
@@ -800,8 +785,7 @@ async function main() {
     assert.equal((await stored(KH2))!.style!.speed, 4);
     const callH = await payload(phoneH2);
     assert.equal(workerSpeaks(callH).engine, "openai");
-    // Voice v2: the stop travels as the pace (the worker maps it), the speed stays the base.
-    assert.deepEqual([(callH as unknown as { speed: number }).speed, (callH.voiceProfile as unknown as { pace: string }).pace], [1, SPEED_STOP_TO_PACE[4]], "the call carries the new stop");
+    assert.equal((callH as unknown as { speed: number }).speed, SPEED_STOP_FACTOR[4], "the call carries the new speed");
     console.log("ok: 16. pinned Grok + he (served on OpenAI): speed shown and saved; the call carries it");
 
     // 17. VP's anti-loop: the same agent, French is served on Grok.
@@ -843,7 +827,7 @@ async function main() {
     assert.deepEqual(Object.keys(g0.byLanguage), ["fr", "en", "he"]);
     assert.ok(g0.byLanguage.fr.voices.length === 28 && g0.byLanguage.fr.voices.every((v) => engineOf(v.id) === "xai"), "fr: the Grok voices");
     assert.ok(g0.byLanguage.he.voices.length === 10 && g0.byLanguage.he.voices.every((v) => engineOf(v.id) === "openai"), "he: the OpenAI voices");
-    assert.deepEqual(g0.byLanguage.fr.controls.map((c) => c.key), ["speed"], "fr: Grok's controls (voice v2: the speed only for a tenant)");
+    assert.deepEqual(g0.byLanguage.fr.controls.map((c) => c.key), [], "fr: Grok's controls (none for a tenant)");
     assert.deepEqual(g0.byLanguage.he.controls.map((c) => c.key), ["speed"], "he: OpenAI's controls (speed appears)");
     assert.equal(g0.byLanguage.fr.engineTag, g0.engineTag);
     // equivalentOf: the call path's own mapping, null exactly when no live equivalent.
@@ -878,7 +862,7 @@ async function main() {
     let call = await payload(phoneG);
     assert.deepEqual([workerSpeaks(call).engine, workerSpeaks(call).voice], ["openai", catalogueVoice(heVoice)!.name], "the call on OpenAI speaks it");
     assert.equal(call.primaryLanguage, "he");
-    assert.match(call.instructions, /commence l'appel en hébreu\./, "the language rule starts the call in Hebrew");
+    assert.ok(/Start the call in Hebrew/.test(call.voiceProfile.speakingStyle), "the Hebrew start sentence");
     // Back to fr with a Grok voice, in ONE save.
     await unlimit();
     const g1 = await lview(G, KG);
@@ -930,7 +914,7 @@ async function main() {
     const mic = async (uid: string, marker: unknown) => {
       const res = await buildInboundConfig(new URLSearchParams({ userId: uid, [VOICE_TEST_PARAM]: b64(marker) }), fx);
       assert.equal(res.status, 200);
-      return (await res.json()) as WorkerPayload & { primaryLanguage: string; instructions: string; voiceProfile: { speakingStyle: string }; voiceTestVoice?: { language?: { preferred?: string } } };
+      return (await res.json()) as WorkerPayload & { primaryLanguage: string; voiceProfile: { speakingStyle: string }; voiceTestVoice?: { language?: { preferred?: string } } };
     };
     // (b) A default Grok account (fr): draft « he » + the pre-selected OpenAI voice. The marker
     // is built here as the mic ROUTE builds it (lib/live-test/voice-test.ts: the slug already
@@ -947,7 +931,7 @@ async function main() {
     const mb = await mic(G2, { connectorId: KG2, profile: { language: { preferred: "he" }, voiceId: pre } });
     assert.deepEqual([workerSpeaks(mb).engine, workerSpeaks(mb).voice], ["openai", catalogueVoice(pre)!.name], "the mic session: OpenAI + the pre-selected voice");
     assert.equal(mb.primaryLanguage, "he");
-    assert.match(mb.instructions, /commence l'appel en hébreu\./, "the language rule starts the call in Hebrew");
+    assert.ok(/Start the call in Hebrew/.test(mb.voiceProfile.speakingStyle), "the Hebrew start sentence");
     assert.equal(await storedText(KG2), rowBefore, "a test writes nothing");
     // (c) The mirror: a Hebrew agent (auto, on a Grok account: served on OpenAI), draft « fr » + a Grok voice.
     const H3 = id(0xae);
@@ -966,8 +950,7 @@ async function main() {
     const mc = await mic(H3, { connectorId: KH3, profile: { language: { preferred: "fr" }, voiceId: grokPick } });
     assert.deepEqual([workerSpeaks(mc).engine, workerSpeaks(mc).voice], ["xai", catalogueVoice(grokPick)!.name], "the mic session: Grok + that voice");
     assert.equal(mc.primaryLanguage, "fr");
-    assert.match(mc.instructions, /commence l'appel en français\./, "the language rule starts the call in French");
-    assert.ok(!/hébreu/.test(/seulement vers : ([^.]+)\./.exec(mc.instructions)?.[1] ?? "hébreu"), "Grok: hébreu never offered as a switch target");
+    assert.ok(/Start the call in French/.test(mc.voiceProfile.speakingStyle), "the French start sentence");
     assert.equal(await storedText(KH3), rowBefore, "a test writes nothing");
     console.log("ok: 21. the mic before saving: Grok account + draft he + equivalentOf → OpenAI in Hebrew; Hebrew agent + draft fr + a Grok voice → Grok in French");
   }

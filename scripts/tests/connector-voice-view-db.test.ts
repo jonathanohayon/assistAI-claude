@@ -87,10 +87,9 @@ async function main() {
   for (const id of [C_OWN, C_NULL]) {
     const v = await loadConnectorVoiceView(A, id, "tenant");
     assert.equal(v?.engine, "xai", `${id}: the account's Grok`);
-    // Voice v2 (tamara-voice 0.6.0, VP): the speed control on Grok; warmth / emotion stay hidden to a tenant.
-    assert.deepEqual(v?.display.controls.map((c) => c.key), ["speed"], `${id}: a tenant on Grok sees the speed control only`);
+    assert.deepEqual(v?.display.controls, [], `${id}: a tenant on Grok sees no control`);
     const adm = await loadConnectorVoiceView(A, id, "admin");
-    assert.deepEqual(adm?.display.controls.map((c) => [c.key, c.inTest]), [["speed", false], ["warmth", true], ["emotion", true]]);
+    assert.deepEqual(adm?.display.controls.map((c) => [c.key, c.inTest]), [["warmth", true], ["emotion", true]]);
   }
   console.log("ok: 2. engine from the real rows");
 

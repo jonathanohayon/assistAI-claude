@@ -103,7 +103,6 @@ async function main() {
   const { getGreetingAudio, putGreetingAudio } = await import("../../lib/greeting-audio-storage");
   const { openerDeps, openerCacheHash, openerNeutralHash } = await import("../../lib/greeting-opener");
   const { receptionistOpenerVoice } = await import("../../lib/voice/reception-stored-voice");
-  const { mapOpenAI, resolveVoiceProfile } = await import("tamara-voice/engine");
   const session = await import("../../app/api/agent/session-config/route");
   const opener = await import("../../app/api/agent/greeting-audio/route");
   // The picker's fail-open alert is never sent from a test.
@@ -267,12 +266,11 @@ async function main() {
     for (const name of ["null", "warm", "dynamic", "drift"]) assert.ok(seen[`${name}:false`].startsWith("200:"), `${name}: played (off)`);
     assert.ok(seen["grok-fr-calm:false"].startsWith("204"), "Grok-served: not played (#618)");
     assert.deepEqual([seen["drift:false"], seen["drift:true"]], ["200:marin", "200:cedar"], "the drifted account's opener follows the voice the call speaks");
-    // The dynamic account, switch on: its call speaks the FAST stop on OpenAI (voice v2: 1.05,
-    // tamara-voice OPENAI_SPEED_BY_STOP[3]; was the 1.08 style factor) and only the 1.0 neutral row is
-    // seeded, so it answers 204: the 1.0 row is NEVER served at 1.05 (explicit, not excluded).
+    // The dynamic account, switch on: its call speaks at 1.08 (the dynamic style factor) and only the
+    // 1.0 neutral row is seeded, so it answers 204: the 1.0 row is NEVER served at 1.08 (explicit, not excluded).
     assert.equal(speeds["dynamic:false"], 1, "dynamic, switch off: the columns' speed 1");
-    assert.equal(speeds["dynamic:true"], 1.05, "dynamic, switch on: the call's speed 1.05 (the fast stop)");
-    assert.equal(seen["dynamic:true"], "204:", "dynamic, switch on: 204, the 1.0 row is never served at 1.05");
+    assert.equal(speeds["dynamic:true"], 1.08, "dynamic, switch on: the call's speed 1.08");
+    assert.equal(seen["dynamic:true"], "204:", "dynamic, switch on: 204, the 1.0 row is never served at 1.08");
     // A speed-1 account keeps today's row, byte-identical (the 200 branch checked its bytes).
     assert.equal(speeds["warm:true"], 1, "warm, switch on: speed 1");
     assert.ok(seen["warm:true"].startsWith("200:"), "warm, switch on: today's row served");
@@ -346,8 +344,7 @@ async function main() {
       if (o(a) && o(b)) return [...new Set([...Object.keys(a), ...Object.keys(b)])].sort().flatMap((k) => changed(a[k], b[k], p ? `${p}.${k}` : k));
       return [p || "<root>"];
     };
-    // Voice v2: the dynamic preset is served as its pace stop (fast), no longer as a speed factor.
-    assert.deepEqual(changed(off, on), ["voiceConfig.style", "voiceProfile.pace", "voiceProfile.speakingStyle"], "the account's stored dynamic style, exactly");
+    assert.deepEqual(changed(off, on), ["speed", "voiceConfig.style", "voiceProfile.speakingStyle"], "the account's stored dynamic style, exactly");
     setSwitch({ stored: false });
   }
   console.log("ok: F. a connector without its own voice follows the account's STORED voice (switch on)");
@@ -390,23 +387,7 @@ async function main() {
     assert.equal(renders.length, 1);
     const speakingStyle = (callOn.voiceProfile as { speakingStyle: string }).speakingStyle;
     assert.ok(renders[0].tone && speakingStyle.startsWith(renders[0].tone), "the opener's style words = the call's");
-    // Voice v2: the payload's `speed` is the BASE speed (1) and the calm preset travels as
-    // voiceProfile.pace (slow). The speed the caller HEARS is the worker's OpenAI speed, computed
-    // exactly as the worker does (worker main 7fa81a7, agent.ts:671-685
-    //   const profile = resolveVoiceProfile(cfg.voiceProfile);
-    //   const mapCtx = { model: cfg.model, speed: cfg.speed, primaryLanguage: cfg.primaryLanguage, webhookMode, … };
-    // then src/openai-session-options.ts:28,38
-    //   const oaMapped = mapOpenAI(input.profile, { ...input.mapCtx, model: input.model }); … speed: oaMapped.speed,
-    // ): the opener renders at THAT effective speed, so the greeting and the call sound the same.
-    assert.equal(callOn.realtimeProvider, "openai", "the calm account is OpenAI-served (the opener's only engine)");
-    const callSpeaks = mapOpenAI(resolveVoiceProfile(callOn.voiceProfile), {
-      model: callOn.model as string,
-      speed: callOn.speed as number,
-      primaryLanguage: (callOn.primaryLanguage as string | null) ?? null,
-      webhookMode: false,
-    }).speed;
-    assert.notEqual(callSpeaks, callOn.speed, "sensor: the effective speed is NOT the payload's base speed (the calm stop applies)");
-    assert.equal(renders[0].speed, callSpeaks, "the opener's speed = the call's EFFECTIVE speed (the worker's mapOpenAI)");
+    assert.equal(renders[0].speed, callOn.speed, "the opener's speed = the call's");
     const styled = await get();
     assert.equal(Buffer.from(await styled.arrayBuffer()).toString(), "fake-styled", "the styled opener is served");
     // 3. Switch off: the call speaks at speed 1 (the columns), but the only neutral row was rendered

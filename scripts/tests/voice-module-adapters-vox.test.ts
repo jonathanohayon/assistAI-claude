@@ -81,8 +81,7 @@ async function main() {
     const opened = stateOf(viewOf(OPENAI, "openai", "tenant", LANGS, { openai: ["warmth"] }));
     assert.deepEqual(voxCapabilities(opened, VIEWER).fineScales, ["warmth"], "a style the admin opened: that one only");
     const grok = stateOf(viewOf(stored({ engine: "xai", style: { warmth: 4 } }), "xai", "tenant"), "ella");
-    // Voice v2 (tamara-voice 0.6.0): the server view shows the speed on Grok (native speed) → the pace; warmth stays hidden.
-    assert.deepEqual([voxCapabilities(grok, VIEWER).pace, voxCapabilities(grok, VIEWER).fineScales], [true, []], "Grok tenant: the pace, no scale (a stored warmth stays hidden)");
+    assert.deepEqual([voxCapabilities(grok, VIEWER).pace, voxCapabilities(grok, VIEWER).fineScales], [false, []], "Grok tenant: no pace, no scale (a stored warmth stays hidden)");
     const none = stateOf(viewOf(OPENAI, null, "tenant"));
     assert.equal(voxCapabilities(none, VIEWER).languageRow, false, "no language offered → no row");
     // The draft the module shows.

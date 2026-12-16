@@ -79,7 +79,7 @@ export type VoiceProfile = z.infer<typeof voiceProfileSchema>;
 
 /** Today's exact behaviour (worker on 2026-11-03). */
 export const DEFAULT_VOICE_PROFILE: VoiceProfile = {
-  turnSensitivity: 3, // = server_vad threshold 0.75, prefix 300 ms (voice v2: 300 at every level), silence 350 ms
+  turnSensitivity: 3, // = server_vad threshold 0.75, prefix 150 ms, silence 350 ms
   bargeIn: true,
   keyTerms: [],
   languageHint: "auto", // = the tenant's primaryLanguage, caller can switch
@@ -95,7 +95,7 @@ export const DEFAULT_VOICE_PROFILE: VoiceProfile = {
   openaiTurnMode: "server_vad",
   openaiEagerness: "auto",
   openaiNoiseReduction: "off", // ai-coustics cleans the audio before the model
-  openaiReasoning: "default", // = by model: low on every model (nothing sent on gpt-realtime-2 = the supplier default, low)
+  openaiReasoning: "default", // = by model: none on gpt-realtime-2, low on 2.1
   grokReasoning: "high", // xAI default
 };
 
@@ -142,7 +142,7 @@ export const VOICE_PROFILE_FIELDS: ReadonlyArray<VoiceProfileField> = [
   {
     key: "languageHint", section: "all", engines: ALL, kind: "select", options: LANGUAGE_HINTS,
     default: D.languageHint,
-    doc: "Language the agent expects at the start of the call. 'auto' uses the business language. The caller can switch only with a full sentence in a supported language, unless the language is locked.",
+    doc: "Language the agent expects at the start of the call. 'auto' uses the business language. The caller can still switch unless the language is locked.",
   },
   {
     key: "voiceOverrides", section: "all", engines: ALL, kind: "text", default: D.voiceOverrides,
@@ -165,7 +165,7 @@ export const VOICE_PROFILE_FIELDS: ReadonlyArray<VoiceProfileField> = [
   },
   {
     key: "pace", section: "ours", engines: ALL, kind: "select", options: PACES, default: D.pace,
-    doc: "Speaking pace. Applied on every engine: as a speed setting where the engine has one, as a spoken instruction where it does not.",
+    doc: "Speaking pace. OpenAI applies it as a speed setting; Gemini and Grok follow it as a speaking instruction.",
   },
   {
     key: "pronunciations", section: "ours", engines: ALL, kind: "list", list: "pronunciations",
@@ -184,7 +184,7 @@ export const VOICE_PROFILE_FIELDS: ReadonlyArray<VoiceProfileField> = [
   },
   {
     key: "languageLock", section: "ours", engines: ALL, kind: "toggle", default: D.languageLock,
-    doc: "Never switches language, even on request.",
+    doc: "Keeps the agent in the business language even if the caller switches language.",
   },
   {
     key: "openaiTurnMode", section: "engine", engines: ["openai"], kind: "select", options: OPENAI_TURN_MODES,
@@ -204,7 +204,7 @@ export const VOICE_PROFILE_FIELDS: ReadonlyArray<VoiceProfileField> = [
   {
     key: "openaiReasoning", section: "engine", engines: ["openai"], kind: "select", options: OPENAI_REASONING,
     default: D.openaiReasoning,
-    doc: "OpenAI thinking effort. 'default' and 'none' = low, the supplier's default (nothing is sent on gpt-realtime-2, 'low' on 2.1). Higher = better on complex requests, slower replies.",
+    doc: "OpenAI gpt-realtime-2.1 thinking effort. 'default' = none on gpt-realtime-2, low on 2.1. Higher = better on complex requests, slower replies.",
   },
   {
     key: "grokReasoning", section: "engine", engines: ["xai"], kind: "select", options: GROK_REASONING,

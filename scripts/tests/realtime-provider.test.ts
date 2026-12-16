@@ -50,7 +50,7 @@ assert.equal(visible.voice, "marin");
 // display models (cited in lib/realtime-provider.ts)
 assert.deepEqual(REALTIME_PROVIDER_MODEL, {
   openai: "gpt-realtime-2",
-  gemini: "gemini-4-live", // voice v2, item 7 (= tamara-voice DEFAULT_GEMINI_LIVE_MODEL)
+  gemini: "gemini-3.8-live",
   xai: "grok-voice-3.0",
 });
 

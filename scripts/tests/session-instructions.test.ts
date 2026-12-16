@@ -4,8 +4,6 @@
 
 import assert from "node:assert/strict";
 
-import { languageRule } from "tamara-voice/engine";
-
 import { BLOCK_SEPARATOR, inboundSessionInstructions, outboundSessionInstructions } from "../../lib/agent/session-instructions";
 import { buildCampaignInstructions } from "../../lib/campaigns/prompt";
 
@@ -39,32 +37,17 @@ const caps = { calendar: true, crm: false, orders: false };
 // unknown plan → no block order → capabilities only (the default template)
 assert.ok(inboundSessionInstructions({ config, planKey: "unknown", directives, capabilities: caps }).length > 0);
 
-// outbound: no languages, disclosure off = buildCampaignInstructions verbatim + the ONE language rule (voice v2: every call)
+// outbound: no languages, disclosure off = buildCampaignInstructions verbatim
 {
   const campaign = { goalPreset: "sales", objective: "", persona: { agentName: "Dana", instructions: "x" } };
   const base = buildCampaignInstructions(campaign, { contactName: "Mock Contact" }, undefined);
-  const rule = { supported: ["fr", "en", "he"], lock: false };
   assert.equal(
-    outboundSessionInstructions({ campaign, contact: { contactName: "Mock Contact" }, framings: undefined, primaryLanguage: "fr", spokenLanguages: [], baseGreeting: "", disclosure: { enabled: false, text: "" }, languageRule: rule }),
-    `${base}\n\n${languageRule({ call: "fr", supported: rule.supported, lock: false, lang: "fr" })}`,
+    outboundSessionInstructions({ campaign, contact: { contactName: "Mock Contact" }, framings: undefined, primaryLanguage: "fr", spokenLanguages: [], baseGreeting: "", disclosure: { enabled: false, text: "" } }),
+    base,
   );
   const on = outboundSessionInstructions({ campaign, contact: {}, framings: undefined, primaryLanguage: "fr", spokenLanguages: ["en"], baseGreeting: "", disclosure: { enabled: true, text: "" } });
-  assert.match(on, /seulement vers : français, anglais\./);
+  assert.match(on, /LANGUES PARLÉES : français \(fr\), anglais \(US\) \(en\)/);
   assert.match(on, /ANNONCE IA/);
-}
-// inbound: the served rule reaches the language block (the served engine's languages, the lock)
-{
-  const sections = (rule?: { supported: string[]; lock: boolean }) =>
-    inboundSessionInstructions({ config, planKey: "premium", directives, capabilities: caps, callLanguage: { primary: "fr", spoken: [], ...(rule ? { rule } : {}) } });
-  assert.match(sections({ supported: ["fr", "en", "he"], lock: false }), /seulement vers : français, anglais, hébreu\./);
-  assert.match(sections({ supported: ["fr", "en"], lock: true }), /parle uniquement en français pendant tout l'appel/);
-  // No rule (a caller that doesn't know the engine): the call's own language only.
-  assert.match(sections(), /seulement vers : français\./);
-  // Only the language block differs: every other block byte-identical.
-  const a = sections({ supported: ["fr", "en", "he"], lock: false }).split(BLOCK_SEPARATOR);
-  const b = sections({ supported: ["fr"], lock: true }).split(BLOCK_SEPARATOR);
-  assert.equal(a.length, b.length);
-  assert.deepEqual(a.map((x, i) => (x === b[i] ? null : i)).filter((i) => i !== null), [5], "only block 5 (language) differs");
 }
 
 console.log("ALL SESSION-INSTRUCTIONS TESTS PASSED");

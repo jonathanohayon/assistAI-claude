@@ -226,9 +226,7 @@ async function wrapper() {
   assert.match(inbound, /^import \{ connectorAlertLabel \} from "@\/lib\/connectors\/alert-name";$/m, "use 1: the import");
   const guardCall = /await guardCallLanguageSafely\(\{([\s\S]*?)\n  \}\);/.exec(inbound)?.[1] ?? "";
   assert.match(guardCall, /pinnedConnector: \{ id: route\.connectorId, name: \(\) => connectorAlertLabel\(route\.connectorId\) \}/, "use 2: inside the guard call's argument");
-  // Voice v2: the guard's engine × language table is also taken (the prompt's language block names the served engine's languages).
-  assert.match(inbound, /const \{ voice: voiceConfig, languages: engineLanguageTable \} = await guardCallLanguageSafely\(/, "only the voice and the language table are taken from the guard's result");
-  assert.doesNotMatch(inbound.slice(inbound.lastIndexOf("return NextResponse.json({")), /engineLanguageTable/, "the table is never served");
+  assert.match(inbound, /const \{ voice: voiceConfig \} = await guardCallLanguageSafely\(/, "only the voice is taken from the guard's result");
   const served = inbound.slice(inbound.lastIndexOf("return NextResponse.json({"));
   assert.doesNotMatch(served, /connectorAlertLabel|pinnedConnector|alert-name/, "never in the served body");
   assert.doesNotMatch(inbound, /\.\.\.\s*(pinnedConnector|guardCall|languageGuard)\b/, "nothing of the guard spread into the payload");

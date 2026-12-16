@@ -156,19 +156,9 @@ check multi-openai '{"reception_multi":{"engine":"openai","model":"gpt-realtime-
 # The model leaves move too: c's baseline is SERVED ON OpenAI with the default model (the latest
 # offered, VP 2026-12-08); served on Grok it keeps today's value (the legacy column default, as main
 # serves it): checked by value below.
-# Voice v2: + c's `instructions` leaf, the rule's list only (OpenAI's languages → Grok's; checked below).
 check multi-xai '{"reception_multi":{"engine":"xai","model":null}}' "$(printf '%s\n' \
-  "config phone c${T}instructions" \
   "config phone c${T}model" "config phone c${T}realtimeProvider" "config phone c${T}voiceConfig.advanced.model" "config phone c${T}voiceConfig.advanced.voiceOverrides.xai" "config phone c${T}voiceConfig.engine" "config phone c${T}voiceProfile.voiceOverrides.xai" \
-  "session phone c${T}instructions" \
   "session phone c${T}model" "session phone c${T}realtimeProvider" "session phone c${T}voiceConfig.advanced.model" "session phone c${T}voiceConfig.advanced.voiceOverrides.xai" "session phone c${T}voiceConfig.engine" "session phone c${T}voiceProfile.voiceOverrides.xai")"
-RULE_LIST="scripts/tests/fixtures/engine-override/rule-lists.mjs"
-LWANT="$(printf '%s\n' "config phone c${T}anglais, français, hébreu → anglais, français" "session phone c${T}anglais, français, hébreu → anglais, français" | LC_ALL=C sort)"
-if [ "$(node "$RULE_LIST" "$TMP/absent.json" "$TMP/c-multi-xai.json")" != "$LWANT" ]; then
-  echo "(c) multi-xai: the rule's list must move OpenAI's → Grok's on c only:" >&2
-  node "$RULE_LIST" "$TMP/absent.json" "$TMP/c-multi-xai.json" >&2 || true
-  exit 1
-fi
 MODELS="$("${CLEAN[@]}" npx tsx scripts/tests/fixtures/openai-latest-model/models.ts)"
 node -e '
   const [today, latest] = process.argv[3].split("\n");

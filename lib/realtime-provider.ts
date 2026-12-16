@@ -17,10 +17,8 @@ export type RealtimeProvider = (typeof REALTIME_PROVIDERS)[number];
  */
 export const REALTIME_PROVIDER_MODEL: Record<RealtimeProvider, string> = {
   openai: "gpt-realtime-2",
-  // https://aistudio.google.com/docs/models/gemini-4-live (voice v2, item 7:
-  // « Gemini 4 Live replaces both Gemini 3.8 Live and Gemini 3.8 Live Extended
-  // Thinking »; = tamara-voice DEFAULT_GEMINI_LIVE_MODEL, the worker's default).
-  gemini: "gemini-4-live",
+  // https://ai.google.dev/gemini-api/docs/models/gemini-3.8-live
+  gemini: "gemini-3.8-live",
   // https://docs.x.ai/developers/model-capabilities/audio/voice-agent
   // (grok-voice-latest is an alias of grok-voice-3.0)
   xai: "grok-voice-3.0",

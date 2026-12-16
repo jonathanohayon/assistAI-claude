@@ -399,10 +399,9 @@ async function main() {
     assert.equal(await status({ openai: ["warmth"] }, { style: { warmth: 4 } }), 200, "warmth opened on OpenAI");
     assert.equal(await status({ openai: ["warmth"] }, { style: { emotion: 0 } }), 400, "only what is opened");
     assert.equal(await status({ gemini: ["warmth"] }, { style: { warmth: 4 } }), 400, "opened on another engine only");
-    // Speed (voice v2, tamara-voice 0.6.0): honoured on every engine (a native speed or a pacing sentence).
+    // Speed: native on OpenAI only.
     assert.equal(await status({}, { style: { speed: 4 } }), 200);
-    assert.equal(await status({}, { style: { speed: 4 } }, "gemini"), 200, "the speed control on Gemini too");
-    assert.equal(await status({}, { style: { warmth: 4 } }, "gemini"), 400, "presence: warmth still hidden on Gemini");
+    assert.equal(await status({}, { style: { speed: 4 } }, "gemini"), 400, "no speed control on Gemini");
   });
 
   await test("a malformed body / a client-supplied metadata → 400 invalid_body, never reaches the token", async () => {

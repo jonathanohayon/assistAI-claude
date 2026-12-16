@@ -1,8 +1,8 @@
 // The « Voix et style » read (lib/voice/connector-voice-view.ts), with
 // injected deps (no database, no network). Mock data only.
 //   1. the engine: an account on "auto" under each call default (openai /
-//      xai / gemini) → that engine, and that engine's controls (voice v2:
-//      speed only for a tenant, on every engine); a connector's own engine;
+//      xai / gemini) → that engine, and that engine's controls (OpenAI: speed
+//      only for a tenant; Grok / Gemini: none); a connector's own engine;
 //      unresolvable → null, no controls, no languages;
 //   2. not this account's / deleted / unknown / malformed connector → null;
 //   3. ifMatch: stable, changes with the voice, not with name / number,
@@ -129,8 +129,7 @@ async function main() {
 
   // ── 1. The engine ─────────────────────────────────────────────────────
   // VP condition: an account on "auto" under each call default.
-  // Voice v2 (tamara-voice 0.6.0): the speed control on every engine.
-  const expectTenant: Record<RealtimeProvider, string[]> = { openai: ["speed"], gemini: ["speed"], xai: ["speed"] };
+  const expectTenant: Record<RealtimeProvider, string[]> = { openai: ["speed"], gemini: [], xai: [] };
   for (const e of ["openai", "xai", "gemini"] as const) {
     for (const id of [C_OWN, C_NULL]) {
       reset();
@@ -141,13 +140,14 @@ async function main() {
       assert.deepEqual(keys(v), expectTenant[e], `${e}/${id}: the tenant controls of ${e}`);
     }
   }
-  // A Grok account (its own setting) shows the speed row to a tenant (voice v2: Grok's native speed), nothing else.
+  // A Grok account (its own setting) shows NO speed row to a tenant.
   reset();
   cfg = account("xai");
   decideEngine = "xai";
   let v = await view(C_OWN);
   assert.equal(v?.engine, "xai");
-  assert.deepEqual(keys(v), ["speed"], "tenant on Grok: the speed row only");
+  assert.deepEqual(v?.display.controls, [], "tenant on Grok: no control at all on day one");
+  assert.ok(!keys(v)!.includes("speed"), "Grok: no speed row");
   // The engine is never "auto".
   assert.notEqual(v?.engine, "auto");
 
@@ -271,19 +271,18 @@ async function main() {
     reset();
     decideEngine = e;
     v = await view(C_OWN, "admin");
-    // Voice v2: the speed row on every engine.
-    const want = [["speed", false], ["warmth", true], ["emotion", true]];
+    const want = e === "openai" ? [["speed", false], ["warmth", true], ["emotion", true]] : [["warmth", true], ["emotion", true]];
     assert.deepEqual(v?.display.controls.map((c) => [c.key, c.inTest]), want, `admin on ${e}: warmth / emotion « en test »`);
   }
   // The server opens warmth on xai: a tenant sees it, an admin no longer « en test ».
   reset();
   decideEngine = "xai";
   opened = { xai: ["warmth"] };
-  assert.deepEqual(keys(await view(C_OWN)), ["speed", "warmth"]);
-  assert.deepEqual((await view(C_OWN, "admin"))?.display.controls.map((c) => [c.key, c.inTest]), [["speed", false], ["warmth", false], ["emotion", true]]);
+  assert.deepEqual(keys(await view(C_OWN)), ["warmth"]);
+  assert.deepEqual((await view(C_OWN, "admin"))?.display.controls.map((c) => [c.key, c.inTest]), [["warmth", false], ["emotion", true]]);
   // Opened on another engine changes nothing here.
   opened = { gemini: ["warmth", "emotion"] };
-  assert.deepEqual(keys(await view(C_OWN)), ["speed"]);
+  assert.deepEqual(keys(await view(C_OWN)), []);
   console.log("ok: 6. admin « en test » flags, the opened gate");
 
   // ── 7. Languages: call-start only ─────────────────────────────────────
@@ -411,10 +410,7 @@ async function main() {
     if (e !== "openai") assert.notEqual(voiceSlug(catalogueIdFor(e, effectiveEngineVoiceName(DEFAULT_VOICE, e))!), "liat", `${e}: mutant (the resolved engine's voice) → another slug`);
     assert.equal(server.profile?.voiceId, "marin", `${e}: the server view keeps the stored value`);
     assert.ok(!/voice-\d{3}/.test(JSON.stringify(b)), `${e}: no id of ours in the browser view (#666)`);
-    for (const entry of Object.values(b.byLanguage)) for (const v of entry!.voices) {
-      assert.deepEqual(Object.keys(v).filter((k) => k !== "best").sort(), ["gender", "label", "recommended", "slug"], `${e}: a browser voice = slug, label, gender, recommended (+ best)`);
-      if ("best" in v) assert.equal(v.best, true, `${e}: best only when true`);
-    }
+    for (const entry of Object.values(b.byLanguage)) for (const v of entry!.voices) assert.deepEqual(Object.keys(v).sort(), ["gender", "label", "recommended", "slug"], `${e}: a browser voice = slug, label, gender, recommended`);
     assert.deepEqual(b.display, server.display);
     assert.equal(b.ifMatch, server.ifMatch);
     assert.equal(leaks(b), null, `${e}: no supplier / internal word in the browser view`);

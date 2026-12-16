@@ -1,4 +1,4 @@
-// Build-time proof: tamara-voice is installed from the v0.6.0 release asset
+// Build-time proof: tamara-voice is installed from the v0.5.0 release asset
 // (resolved over https, integrity pinned, no git or ssh), and the web imports
 // it only from the files listed in ALLOWED_IMPORTERS below (a new importer
 // is added there consciously). A client component imports it only when listed
@@ -16,7 +16,7 @@ const ROOT = path.resolve(__dirname, "..", "..");
 const rootRequire = createRequire(path.join(ROOT, "package.json"));
 
 const ASSET_URL =
-  "https://github.com/jonathanohayon/tamara-voice/releases/download/v0.6.0/tamara-voice-0.6.0.tgz";
+  "https://github.com/jonathanohayon/tamara-voice/releases/download/v0.5.0/tamara-voice-0.5.0.tgz";
 
 // ── The installed package ───────────────────────────────────────────────
 const pkgPath = rootRequire.resolve("tamara-voice/package.json");
@@ -27,7 +27,7 @@ const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as {
   exports: Record<string, { import?: string } | string>;
 };
 assert.equal(pkg.name, "tamara-voice");
-assert.equal(pkg.version, "0.6.0");
+assert.equal(pkg.version, "0.5.0");
 
 // Its dist entry ships in the tarball (no build step on install).
 const rootExport = pkg.exports["."];
@@ -52,10 +52,10 @@ const lock = JSON.parse(lockText) as {
 assert.equal(lock.packages[""].dependencies?.["tamara-voice"], ASSET_URL, "root dependency is the release asset");
 const locked = lock.packages["node_modules/tamara-voice"];
 assert.ok(locked, "lock has node_modules/tamara-voice");
-assert.equal(locked.version, "0.6.0");
+assert.equal(locked.version, "0.5.0");
 assert.equal(locked.resolved, ASSET_URL);
-// Voice v2: the v0.6.0 asset (75063 bytes), its sha512 as computed on the downloaded release asset.
-assert.equal(locked.integrity, "sha512-8O8RdWQ32tnTfWavTSfytqfVITCU/CADsu8mO5fWSQrAxqZFkzi6xFptkFVgSvx8FvzyxHDwvWA2xgjA6aJ4pA==");
+// #671: the v0.5.0 asset (GPT-Live), its sha512 as computed on the downloaded release asset.
+assert.match(locked.integrity ?? "", /^sha512-RJUkITJ6kzl3CTGccNLB3/);
 assert.equal(lock.packages["node_modules/tamara-voice/node_modules/zod"], undefined, "no nested zod copy");
 assert.ok(!lockText.includes("git+ssh"), "no git+ssh anywhere in the lock");
 assert.ok(!/"resolved":\s*"git\+/.test(lockText), "no git-resolved package in the lock");
@@ -116,10 +116,7 @@ for (const no of [
 // exact specifiers each imports. Any other importer, or a new specifier, fails.
 const ALLOWED_IMPORTERS: Record<string, string[]> = {
   // #582 (the v2 reader): the style / language applier and the stored-voice reader, server-side.
-  // Voice v2: + the root's STYLE_PRESET_STOPS / SPEED_STOP_TO_PACE (a preset's speed served as its stop).
-  "lib/voice/engine.ts": ["tamara-voice", "tamara-voice/catalogue", "tamara-voice/engine"],
-  // Voice v2 (4): the ONE language rule (languageRule, block B) in the prompt's language block, server-side.
-  "lib/persona/languages.ts": ["tamara-voice/engine"],
+  "lib/voice/engine.ts": ["tamara-voice/catalogue", "tamara-voice/engine"],
   "lib/voice/read.ts": ["tamara-voice", "tamara-voice/engine"],
   // #764: reception writes the v2 voice (mergeVoiceV2 / voiceV1ToV2 / toVoiceV1), and the route writes call it.
   "lib/voice/reception-v2-write.ts": ["tamara-voice"],

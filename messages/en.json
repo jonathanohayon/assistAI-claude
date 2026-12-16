@@ -2324,7 +2324,7 @@
       },
       "pace": {
         "label": "Speaking pace",
-        "what": "How fast Tamara speaks. Applied on every engine: as a speed setting where the engine has one, as a spoken instruction where it does not.",
+        "what": "How fast Tamara speaks. OpenAI applies it as a speed setting; Gemini and Grok follow it as a speaking instruction.",
         "tip": "\"Slow\" for older callers or poor lines; \"Fast\" for very short exchanges."
       },
       "pronunciations": {
@@ -2365,7 +2365,7 @@
       },
       "openaiReasoning": {
         "label": "Reasoning",
-        "what": "OpenAI thinking effort before each answer. \"By model\" and \"Supplier default\" = low, on every model.",
+        "what": "OpenAI thinking effort before each answer. \"By model\" = none on gpt-realtime-2, low on 2.1.",
         "tip": "Higher = better on complex requests but slower replies; keep \"By model\" for booking appointments."
       },
       "noiseReduction": {
@@ -2408,11 +2408,11 @@
         "far_field": "Far field (speakerphone, car)"
       },
       "openaiReasoning": {
-        "none": "Supplier default (= low)",
+        "none": "None",
         "low": "Low",
         "medium": "Medium",
         "high": "High",
-        "default": "By model (low)"
+        "default": "By model"
       },
       "pace": {
         "very_slow": "Very slow",
