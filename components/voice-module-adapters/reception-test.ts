@@ -1,5 +1,7 @@
 // Reception's side of the voice module's mic test: startTest() over the EXISTING live-test transport
-// (components/live-test/connect-test-room: POST /api/live-test/token, body unchanged, then the room).
+// (components/live-test/connect-test-room: POST /api/live-test/token, then the room). Body: today's, byte for byte,
+// unless the reception section is dirty (#765): then + `profile` (receptionTestProfile of the draft); never with an
+// agentId. The draft refusals (409 not_testable, 400 invalid_voice_config, 403 admin_only) → their own sentences.
 //   - limitMs: the token route's top-level `maxSeconds` × 1000; absent → null (the card shows no countdown);
 //   - lines: the worker's transcript data messages (role user → caller, assistant → agent);
 //   - state: resolves once connected (= live); the room's Disconnected → "ended" { reason: "limit" } when it lands
@@ -47,6 +49,9 @@ const REASON: Record<LiveTestErrorCode, VoiceTestReason> = {
   plan_required: "plan_required",
   connect_failed: "connect_failed",
   failed: "failed",
+  not_testable: "not_testable",
+  invalid_voice_config: "invalid_voice_config",
+  admin_only: "admin_only",
 };
 
 export function receptionTestFailure(e: unknown): VoiceTestError {
@@ -55,9 +60,9 @@ export function receptionTestFailure(e: unknown): VoiceTestError {
 }
 
 /**
- * The profile reception's token route WILL take (tamaraVlad: vox's mic-session shape, honouring ONLY voiceId +
- * style.speed; warmth / emotion / language → 400). NOT SENT YET: the request body stays today's until the route
- * lands. The pace notch IS the speed stop: reception's notch indexes VOICE_PACES, and tamara-voice's
+ * The profile reception's token route takes (#765: vox's mic-session shape, honouring ONLY voiceId + style.speed;
+ * warmth / emotion / language → 400). Sent only when the reception section is DIRTY and never with an agentId
+ * (createReceptionStartTest); untouched → today's body, byte for byte. The pace notch IS the speed stop: reception's notch indexes VOICE_PACES, and tamara-voice's
  * PACE_TO_SPEED_STOP maps VOICE_PACES[i] → i (asserted by scripts/tests/voice-module-test-card.test.ts).
  */
 export type ReceptionTestProfile = { voiceId?: string; style?: { speed: 0 | 1 | 2 | 3 | 4 } };
@@ -70,14 +75,24 @@ export function receptionTestProfile(draft: VoiceModuleDraft): ReceptionTestProf
   return out;
 }
 
-/** The site passes what LiveTestPanelLK passed (asUserId for an admin's view, agentId for an outbound agent). */
+/**
+ * The site passes what LiveTestPanelLK passed (asUserId for an admin's view, agentId for an outbound agent), and
+ * `dirty` (#765, « test what you see »): the reception section has unsaved changes → the draft's
+ * receptionTestProfile rides in the token body; clean → no profile (today's body). NEVER with an agentId.
+ */
 export function createReceptionStartTest(
-  opts: { asUserId?: string; agentId?: string; /** A drop this close to the limit (ms) is the normal end. Default 2000. */ endToleranceMs?: number },
+  opts: {
+    asUserId?: string;
+    agentId?: string;
+    dirty?: boolean;
+    /** A drop this close to the limit (ms) is the normal end. Default 2000. */ endToleranceMs?: number;
+  },
   deps: ReceptionTestDeps = browserReceptionDeps(),
 ): (draft?: VoiceModuleDraft, options?: VoiceTestStartOptions) => Promise<VoiceTestSession> {
   const now = deps.now ?? (() => Date.now());
   const tolerance = opts.endToleranceMs ?? 2000;
-  return async (_draft, options) => {
+  return async (draft, options) => {
+    const profile = opts.dirty && !opts.agentId && draft ? receptionTestProfile(draft) : undefined;
     let room: TestRoom | null = null;
     let micFailure: "refused" | "no_microphone" | null = null;
     let startedAt: number | null = null;
@@ -105,6 +120,7 @@ export function createReceptionStartTest(
       await connect({
         asUserId: opts.asUserId,
         agentId: opts.agentId,
+        ...(profile ? { profile } : {}),
         audioEl: () => (audio ??= deps.createAudio()),
         onTranscript: (line) => hub.line({ who: line.role === "user" ? "caller" : "agent", text: line.text }),
         onDisconnected: ended,

@@ -117,11 +117,10 @@ async function main() {
     assert.doesNotMatch(render({ isAdmin: true }), /data-voice-row="engine"/, "reception admin: still no engine ROW (engineRow off, as today)");
   });
 
-  await test("unsaved changes: the « saved settings » line + « save first » in bold (presence: absent when clean)", () => {
-    assert.match(
-      render({ dirty: true }),
-      /data-vm-test-honest="saved"[^>]*><p[^>]*>Le test utilise vos réglages enregistrés, pas vos modifications\.<\/p><p[^>]*font-semibold[^>]*>Sauvegardez pour tester vos changements\./,
-    );
+  await test("unsaved changes (#765): the voice tile tests the DRAFT, the card says so as on vox (presence: absent when clean)", () => {
+    const dirty = render({ dirty: true });
+    assert.match(dirty, /data-vm-test-honest="draft"[^>]*>Vous testez vos réglages actuels, pas encore enregistrés\./);
+    assert.doesNotMatch(dirty, /data-vm-test-honest="saved"/, "no « saved settings » line any more on the voice tile");
     assert.doesNotMatch(render(), /data-vm-test-honest/);
   });
 

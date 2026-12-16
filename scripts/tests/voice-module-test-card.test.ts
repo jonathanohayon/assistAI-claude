@@ -744,18 +744,117 @@ test("card: startTest receives the module's live draft; the honest line by site 
   assert.ok(view(false, true, "en").includes("Save to test your changes."));
 });
 
-test("reception: receptionTestProfile = voiceId + style.speed only (warmth / emotion / language absent); not sent yet", async () => {
+test("reception: receptionTestProfile = voiceId + style.speed only (warmth / emotion / language absent)", async () => {
   // The pace notch IS the speed stop (tamara-voice's own mapping).
   VOICE_PACES.forEach((p, i) => assert.equal(PACE_TO_SPEED_STOP[p], i, p));
   const draft: VoiceModuleDraft = { engineId: "std", language: "he", voiceId: "liat", preset: "warm", pace: 1, scales: { warmth: 4, emotion: 0 } };
   assert.deepEqual(receptionTestProfile(draft), { voiceId: "liat", style: { speed: 1 } });
   assert.deepEqual(receptionTestProfile({ ...draft, pace: null, voiceId: "" }), {});
-  // Not sent yet: the token body ignores the draft (byte-identical to connectTestRoom's, above).
+});
+
+// ── #765: the reception flip (the token route takes the draft) ───────────────────────────────────────────────
+
+const RX_DRAFT: VoiceModuleDraft = { engineId: "std", language: "he", voiceId: "liat", preset: "warm", pace: 3, scales: { warmth: 4, emotion: 0 } };
+type RxStart = (d?: VoiceModuleDraft) => Promise<VoiceTestSession>;
+
+/** The token body the adapter sends for these options + draft (a 500 stops it before any room). */
+async function rxBody(opts: Parameters<typeof createReceptionStartTest>[0], draft: VoiceModuleDraft | undefined = RX_DRAFT): Promise<string> {
   const calls: Call[] = [];
   await withGlobalFetch(mockFetch(calls, 500, { error: "x" }), async () => {
-    await assert.rejects((createReceptionStartTest({}) as (d: VoiceModuleDraft) => Promise<VoiceTestSession>)(draft));
+    await assert.rejects((createReceptionStartTest(opts) as RxStart)(draft));
   });
-  assert.equal(calls[0].body, "{}");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "/api/live-test/token");
+  return calls[0].body;
+}
+/** Today's body, from today's client (connectTestRoom with no profile). */
+async function todayBody(opts: { asUserId?: string; agentId?: string }): Promise<string> {
+  const calls: Call[] = [];
+  await withGlobalFetch(mockFetch(calls, 500, { error: "x" }), async () => {
+    await assert.rejects(connectTestRoom({ ...opts, audioEl: () => null, onTranscript: () => {}, onDisconnected: () => {}, onCreated: () => {} }));
+  });
+  return calls[0].body;
+}
+
+test("reception flip: dirty → the body carries profile {voiceId, style:{speed}} and nothing else", async () => {
+  for (const asUserId of [undefined, "user-example"]) {
+    const body = JSON.parse(await rxBody({ asUserId, dirty: true })) as Record<string, unknown>;
+    assert.deepEqual(body, { ...(asUserId ? { asUserId } : {}), profile: { voiceId: "liat", style: { speed: 3 } } });
+    const p = body.profile as Record<string, unknown>;
+    assert.deepEqual(Object.keys(p).sort(), ["style", "voiceId"], "no warmth / emotion / language / engine");
+    assert.deepEqual(Object.keys(p.style as object), ["speed"]);
+  }
+});
+
+test("reception flip: untouched → the body is byte-identical to today's; agentId → never a profile, even dirty", async () => {
+  for (const opts of [{}, { asUserId: "user-example" }]) {
+    assert.equal(await rxBody({ ...opts, dirty: false }), await todayBody(opts), `clean ${JSON.stringify(opts)}`);
+    assert.equal(await rxBody({ ...opts }), await todayBody(opts), `dirty absent ${JSON.stringify(opts)}`);
+  }
+  for (const opts of [{ agentId: "agent-example" }, { asUserId: "user-example", agentId: "agent-example" }]) {
+    const sent = await rxBody({ ...opts, dirty: true });
+    assert.equal(sent, await todayBody(opts), `agentId dirty ${JSON.stringify(opts)}`);
+    assert.ok(!sent.includes("profile"));
+  }
+  // The client alone: connectTestRoom never sends a profile beside an agentId.
+  const calls: Call[] = [];
+  await withGlobalFetch(mockFetch(calls, 500, { error: "x" }), async () => {
+    await assert.rejects(connectTestRoom({ agentId: "agent-example", profile: { voiceId: "liat" }, audioEl: () => null, onTranscript: () => {}, onDisconnected: () => {}, onCreated: () => {} }));
+  });
+  assert.equal(calls[0].body, JSON.stringify({ agentId: "agent-example" }));
+  // Presence control: the same sensor sees the profile when dirty without agentId.
+  assert.ok((await rxBody({ dirty: true })).includes('"profile"'));
+});
+
+test("reception flip: each draft refusal → its own sentence (fr / en / he); the card shows it", async () => {
+  const cases: [number, unknown, string][] = [
+    [409, { error: "not_testable" }, "not_testable"],
+    [400, { error: "invalid_voice_config", fields: ["voice.warmth"] }, "invalid_voice_config"],
+    [403, { error: "admin_only", fields: ["voice.voiceId"] }, "admin_only"],
+    [400, { error: "invalid_voice_config", fields: ["profile"] }, "invalid_voice_config"],
+  ];
+  for (const [status, body, reason] of cases) {
+    await withGlobalFetch(mockFetch([], status, body), async () => {
+      await assert.rejects((createReceptionStartTest({ dirty: true }) as RxStart)(RX_DRAFT), (e: unknown) => e instanceof VoiceTestError && e.reason === reason);
+    });
+  }
+  for (const reason of ["not_testable", "invalid_voice_config", "admin_only"] as const) {
+    const sentences = (["fr", "en", "he"] as const).map((l) => TEST_CARD_MESSAGES[l].errors[reason]);
+    assert.ok(sentences.every((x) => typeof x === "string" && x.length > 10), reason);
+    assert.notEqual(sentences[0], TEST_CARD_MESSAGES.fr.errors.failed, `${reason}: not the generic sentence`);
+  }
+  assert.equal(TEST_CARD_MESSAGES.fr.errors.invalid_voice_config, "Ces réglages ne peuvent pas être testés ici.");
+  // The card: a 409 reads its sentence (he).
+  await withGlobalFetch(mockFetch([], 409, { error: "not_testable" }), async () => {
+    const { m, html } = mountCard({ locale: "he", draft: RX_DRAFT, startTest: createReceptionStartTest({ dirty: true }) as RxStart });
+    m.result.start();
+    await settle();
+    assert.equal(m.result.phase, "error");
+    assert.ok(html().includes(TEST_CARD_MESSAGES.he.errors.not_testable));
+    m.unmount();
+  });
+  // A non-draft 400 / 403 (no draft code) keeps today's mapping (generic failed).
+  await withGlobalFetch(mockFetch([], 403, { error: "Forbidden" }), async () => {
+    await assert.rejects((createReceptionStartTest({}) as RxStart)(RX_DRAFT), (e: unknown) => e instanceof VoiceTestError && e.reason === "failed");
+  });
+});
+
+test("reception flip: the card's line on reception, dirty = the vox draft sentence", async () => {
+  const line = (locale: VoiceModuleLocale) =>
+    renderToStaticMarkup(
+      createElement(TestCardView, {
+        locale,
+        testUsesDraft: true,
+        dirty: true,
+        model: { phase: "idle", lines: [], failure: null, remainingMs: null, start() {}, stop() {}, canMute: false, muted: false, toggleMute() {} } as never,
+      }),
+    );
+  for (const l of ["fr", "en", "he"] as const) assert.ok(line(l).includes(TEST_CARD_MESSAGES[l].testsDraft.replace(/'/g, "&#x27;")), l);
+  const { readFileSync } = await import("node:fs");
+  const path = await import("node:path");
+  const src = readFileSync(path.resolve(__dirname, "../../components/bricks/voice/ReceptionVoiceModule.tsx"), "utf8");
+  assert.match(src, /testUsesDraft=\{true\}/, "the reception voice tile passes testUsesDraft");
+  assert.match(src, /createReceptionStartTest\(\{ asUserId: asUserId \?\? undefined, dirty \}\)/, "and its dirty to the adapter");
 });
 
 (async () => {

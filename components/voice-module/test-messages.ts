@@ -20,6 +20,10 @@ export const VOICE_TEST_REASONS = [
   "no_microphone",
   "connector_off",
   "connection_lost",
+  // #765: a reception draft test refused by the route.
+  "not_testable",
+  "invalid_voice_config",
+  "admin_only",
 ] as const;
 export type VoiceTestReason = (typeof VOICE_TEST_REASONS)[number];
 
@@ -136,6 +140,9 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
       unauthorized: "Votre session a expiré. Reconnectez-vous.", // LiveTest.errors.unauthorized
       connect_failed: "La connexion n'a pas abouti. Vérifiez votre réseau et votre micro, puis réessayez.", // LiveTest.errors.connectFailed
       failed: "Le test n'a pas pu démarrer. Réessayez.", // LiveTest.errors.failed
+      not_testable: "Rien à tester pour l'instant : enregistrez d'abord les réglages de votre agent.", // NEW (#765 409)
+      invalid_voice_config: "Ces réglages ne peuvent pas être testés ici.", // NEW (#765 400, neutral)
+      admin_only: "Un de ces réglages ne peut être changé que par notre équipe : il ne peut pas être testé ici.", // NEW (#765 403)
       mic_refused: "Le micro est bloqué pour ce site.", // Vox.account.voiceStyle.mic.error.refused, 1st sentence (the how-to: ./mic-help)
       no_microphone: "Aucun micro n'a été trouvé. Branchez-en un, puis réessayez.", // Vox.account.voiceStyle.mic.error.noMicrophone
       connector_off: "Cet agent est désactivé : réactivez-le dans ses réglages pour le tester au micro.", // Vox.account.voiceStyle.mic.error.connectorOff
@@ -191,6 +198,9 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
       unauthorized: "Your session has expired. Please sign in again.", // LiveTest.errors.unauthorized
       connect_failed: "The connection didn't go through. Check your network and microphone, then try again.", // LiveTest.errors.connectFailed
       failed: "The test couldn't start. Please try again.", // LiveTest.errors.failed
+      not_testable: "Nothing to test yet: save your agent's settings first.", // NEW
+      invalid_voice_config: "These settings can't be tested here.", // NEW
+      admin_only: "One of these settings can only be changed by our team, so it can't be tested here.", // NEW
       mic_refused: "The microphone is blocked for this site.", // Vox.account.voiceStyle.mic.error.refused, 1st sentence
       no_microphone: "No microphone was found. Plug one in, then try again.", // Vox.account.voiceStyle.mic.error.noMicrophone
       connector_off: "This agent is off: turn it back on in its settings to test it with your microphone.", // Vox.account.voiceStyle.mic.error.connectorOff
@@ -246,6 +256,9 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
       unauthorized: "פג תוקף החיבור שלכם. התחברו מחדש.", // LiveTest.errors.unauthorized
       connect_failed: "החיבור לא הצליח. בדקו את הרשת ואת המיקרופון ונסו שוב.", // LiveTest.errors.connectFailed
       failed: "לא ניתן היה להתחיל את הבדיקה. נסו שוב.", // LiveTest.errors.failed
+      not_testable: "אין עדיין מה לבדוק: שמרו קודם את הגדרות הסוכן שלכם.", // NEW
+      invalid_voice_config: "לא ניתן לבדוק כאן את ההגדרות האלה.", // NEW
+      admin_only: "אחת מההגדרות האלה ניתנת לשינוי רק על ידי הצוות שלנו, ולכן אי אפשר לבדוק אותה כאן.", // NEW
       mic_refused: "המיקרופון חסום לאתר הזה.", // NEW (vox has no he)
       no_microphone: "לא נמצא מיקרופון. חברו מיקרופון ונסו שוב.", // NEW
       connector_off: "הסוכן הזה כבוי: הפעילו אותו מחדש בהגדרות שלו כדי לבדוק אותו במיקרופון.", // NEW

@@ -43,10 +43,13 @@ export interface ReceptionVoiceModuleProps {
   /** V8c: the server's voice choice for the account's engine. */
   choice?: ServedVoiceChoice | null;
   hasOwnVoiceAgents?: boolean;
-  /** Unsaved changes: the test runs on the SAVED config, so the tile says so (LiveTest.saveFirst, as the panel did). */
+  /**
+   * Unsaved changes (#765, « test what you see »): the test then plays the DRAFT voice (receptionTestProfile in the
+   * token body) and the card says so (the module's draft sentence, as vox); clean → today's token body.
+   */
   dirty?: boolean;
   /** Tests: the mic test's transport (default: the live-test room). */
-  startTest?: () => Promise<VoiceTestSession>;
+  startTest?: (draft: VoiceModuleDraft) => Promise<VoiceTestSession>;
   /** Tests: the developer mode (default: the account's, useDeveloperMode). */
   developerMode?: boolean;
   /**
@@ -159,8 +162,8 @@ export function ReceptionVoiceModule({
   }, [choice]);
 
   const startTest = useMemo(
-    () => givenStartTest ?? createReceptionStartTest({ asUserId: asUserId ?? undefined }),
-    [givenStartTest, asUserId],
+    () => givenStartTest ?? createReceptionStartTest({ asUserId: asUserId ?? undefined, dirty }),
+    [givenStartTest, asUserId, dirty],
   );
 
   const props = receptionModuleProps({
@@ -197,10 +200,10 @@ export function ReceptionVoiceModule({
           }
         }}
         startTest={startTest}
-        // The honest line is the card's own (LiveTest.saveFirst wording): reception's test runs the SAVED config
-        // until its token route takes a profile (reception-test.ts receptionTestProfile, not sent yet).
+        // #765: the reception voice tile tests the DRAFT when dirty (receptionTestProfile in the token body), so the
+        // card shows the same draft sentence as vox. The outbound editor keeps LiveTestPanelLK (no profile, ever).
         dirty={dirty}
-        testUsesDraft={false}
+        testUsesDraft={true}
       />
       <OwnVoiceAgentsNote show={showOwnVoiceAgentsNote({ isAdmin, asUserId, hasOwnVoiceAgents })} />
       {error && (

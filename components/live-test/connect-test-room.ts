@@ -47,6 +47,8 @@ export type TestRoom = {
 export async function connectTestRoom(opts: {
   asUserId?: string;
   agentId?: string;
+  /** #765: the reception draft to test (vox's mic shape). Absent → today's body, byte for byte. Never with agentId. */
+  profile?: Record<string, unknown>;
   audioEl: () => HTMLAudioElement | null;
   onTranscript: (line: TranscriptLine) => void;
   /** The room ended; `how` (optional to read): remote (the server side ended it) or lost. */
@@ -70,6 +72,7 @@ export async function connectTestRoom(opts: {
       body: JSON.stringify({
         ...(opts.asUserId ? { asUserId: opts.asUserId } : {}),
         ...(opts.agentId ? { agentId: opts.agentId } : {}),
+        ...(opts.profile && !opts.agentId ? { profile: opts.profile } : {}),
       }),
     });
   } catch {
