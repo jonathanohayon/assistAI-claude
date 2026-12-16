@@ -17,6 +17,8 @@ import { TestCard } from "./TestCard";
 import type { ModuleOption, VoiceModuleCapabilities, VoiceModuleProps } from "./types";
 import { VoiceCards } from "./VoiceCards";
 
+export { stopVoicePreview } from "./VoiceCards";
+
 const FOCUS = "focus-visible:focus-ring";
 const LABEL = "text-sm font-semibold text-[var(--vm-text)]";
 const SELECT = `min-h-11 w-full min-w-0 cursor-pointer rounded-xl border border-[var(--vm-border)] bg-[var(--vm-surface)] px-3 text-sm text-[var(--vm-text)] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:max-w-72 ${FOCUS}`;
@@ -82,6 +84,7 @@ export function VoiceModule(props: VoiceModuleProps) {
           </select>
         </Row>
       )}
+      {engines.length > 0 && slots?.engineNote ? <div data-voice-engine-note>{slots.engineNote}</div> : null}
 
       {languages.length >= 2 && (
         <Row
@@ -128,6 +131,7 @@ export function VoiceModule(props: VoiceModuleProps) {
         disabled={disabled}
         previewRate={props.previewRate}
       />
+      {slots?.voiceNote ? <div data-voice-note-slot>{slots.voiceNote}</div> : null}
 
       <StyleSection
         locale={locale}
@@ -138,6 +142,7 @@ export function VoiceModule(props: VoiceModuleProps) {
         presetsAdminOnly={capabilities.admin && capabilities.presetsAdminOnly === true}
         moreSettingsSlot={slots?.moreSettings}
         developerSlot={slots?.developer}
+        scaleTags={props.scaleTags}
       />
     </div>
   );

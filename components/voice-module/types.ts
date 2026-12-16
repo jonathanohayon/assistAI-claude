@@ -134,7 +134,20 @@ export interface VoiceModuleProps {
   /** Disables every control (a save in flight). */
   disabled?: boolean;
   /** Site-only fields rendered INSIDE the module's collapsibles (reception's patience, barge-in…; admin fields). */
-  slots?: { moreSettings?: ReactNode; developer?: ReactNode; testNote?: ReactNode };
+  slots?: {
+    moreSettings?: ReactNode;
+    developer?: ReactNode;
+    testNote?: ReactNode;
+    /** Under the engine row (only when that row shows): the site's own lines about the engine choice. */
+    engineNote?: ReactNode;
+    /** Under the voice cards: the site's own lines about the voice (a current voice outside the list, a hint…). */
+    voiceNote?: ReactNode;
+  };
+  /**
+   * A small label beside a fine scale's name (« en test »). The site decides who sees it: the module renders a
+   * tag only for a scale it shows and only when given.
+   */
+  scaleTags?: Partial<Record<FineScaleKey, string>>;
   /** The playback rate « Écouter » applies (the pace's preview), default 1. */
   previewRate?: number;
 }

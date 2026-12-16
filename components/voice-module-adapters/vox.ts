@@ -22,7 +22,7 @@ import type { BrowserVoiceView } from "@/lib/voice/connector-voice-view";
 import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
 
 import { changeEngine, engineSaveBody, initialEngineState, viewForOption, type EngineSaveBody } from "@/components/vox/engine-change";
-import { optionText } from "@/components/vox/engine-choice";
+import { optionText, servedNow, type EngineName } from "@/components/vox/engine-choice";
 import { runVoiceSave, type VoiceSaveOutcome, type VoiceStyleIO, type VoiceStyleSentence } from "@/components/vox/voice-style-client";
 import {
   changeLanguage,
@@ -39,7 +39,7 @@ import {
   type VoiceSaveBody,
   type VoiceStyleDraft,
 } from "@/components/vox/voice-style-draft";
-import { voxPickableVoices, type VoxVoiceChoice } from "@/components/vox/voices";
+import { voxCurrentOutsideList, voxPickableVoices, type VoxVoiceChoice, type VoxVoiceOption } from "@/components/vox/voices";
 
 // ── The state (moved unchanged from VoiceStyleBlock.tsx) ─────────────────────
 
@@ -224,6 +224,47 @@ export function voxNoteKeys(state: VoiceStyleState, samples: VoiceSampleUrls): {
   if (d.voiceNote === "choose") voice = "account.voiceStyle.chooseVoice";
   else if (d.voiceNote) voice = `account.voiceStyle.${d.voiceNote === "closestEngine" ? "closestEngineVoice" : "closestVoice"}${listenUrl(samples, d.pick, d.language) ? "" : "NoSample"}`;
   return { voice, language: d.languageNote === "choose" ? "account.engineSelect.chooseLanguage" : null };
+}
+
+/**
+ * Everything else the deleted block and EngineSelect showed, as data for the module's slots (nothing a vox owner or
+ * admin sees today is lost; VoxVoiceSection words it with today's keys):
+ *   engine (slots.engineNote, only with the engine row): « Comme le compte » → the model a call in the DRAFT
+ *     language uses (autoMeans); the legacy stored-language line while no language is picked (storedMismatch);
+ *     the selected option is an admin's pin (adminPin);
+ *   voice (slots.voiceNote): the current voice outside the list (+ its sample in the draft language); the
+ *     « Écouter » hint when any shown voice has a sample (its mic form with the mic);
+ *   « en test » (scaleTags + the hint in « Plus de réglages »): the scales the SERVER marked inTest (an admin's view only).
+ */
+export interface VoxExtras {
+  engine: null | { autoMeans: EngineName | null; mismatch: { language: string; served: EngineName } | null; adminPin: boolean };
+  outside: null | { voice: VoxVoiceOption; sampleUrl: string | null };
+  voiceHintKey: string | null;
+  inTest: FineScaleKey[];
+}
+
+export function voxExtras(state: VoiceStyleState, voiceChoice: VoxVoiceChoice | null, samples: VoiceSampleUrls, micTest: boolean): VoxExtras {
+  const view = shownView(state);
+  const { draft } = state;
+  const saved = state.view;
+  let engine: VoxExtras["engine"] = null;
+  if (state.engine && saved.engineChoice && saved.byOption) {
+    const choice = saved.engineChoice;
+    const served = state.engine.option === "auto" ? servedNow(saved.byOption, draft.language) : null;
+    const mismatch = choice.storedMismatch && draft.languageNote === "mismatch" ? { language: choice.storedMismatch.language, served: choice.storedMismatch.served } : null;
+    engine = { autoMeans: served, mismatch, adminPin: !!choice.options.find((o) => o.key === state.engine!.option)?.adminOnly };
+  }
+  const awaitingLanguage = view.display.languages.length > 0 && !draft.language && !!draft.languageNote;
+  const listChoice = voiceChoiceFor(view, draft, voiceChoice);
+  const out = awaitingLanguage ? null : voxCurrentOutsideList(listChoice);
+  const listed = awaitingLanguage ? [] : voxPickableVoices(listChoice);
+  const anySample = listed.some((v) => listenUrl(samples, v.slug, draft.language)) || (out ? listenUrl(samples, out.slug, draft.language) !== null : false);
+  return {
+    engine,
+    outside: out ? { voice: out, sampleUrl: listenUrl(samples, out.slug, draft.language) } : null,
+    voiceHintKey: anySample ? (micTest ? "account.voiceStyle.voiceHintMic" : "account.voiceStyle.voiceHint") : null,
+    inTest: draft.scales.filter((sc) => sc.inTest).map((sc) => sc.key).filter((k): k is FineScaleKey => (FINE as readonly string[]).includes(k)),
+  };
 }
 
 // ── Edits ───────────────────────────────────────────────────────────────────

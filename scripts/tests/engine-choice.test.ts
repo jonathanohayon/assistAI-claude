@@ -246,6 +246,12 @@ async function main() {
   assert.ok(outsideEngineSelect(html, { component: ENGINE_DISPLAY_COMPONENT }).includes("<p>after</p>"), "the rest of the page is kept");
   const outside = html.replace("<p>after</p>", "<p>via xAI</p>");
   assert.deepEqual(words(hits(outsideEngineSelect(outside, { component: ENGINE_DISPLAY_COMPONENT }))), ["xai"], "a word OUTSIDE the select is caught");
+  // VP 16/12: the voice module's engine <select data-voice-engine> is cut out too (EngineSelect's root still is).
+  const mod = `<main><div data-voice-row="engine"><label>Moteur vocal</label><select id="e" data-voice-engine=""><option>OpenAI · GPT Realtime 2</option><option>xAI · Grok Voice 3.0</option></select></div><p>after</p></main>`;
+  assert.deepEqual(words(hits(outsideEngineSelect(mod, { component: ENGINE_DISPLAY_COMPONENT }))), [], "the module's select subtree is exempt");
+  assert.deepEqual(words(hits(outsideEngineSelect(html + mod, { component: ENGINE_DISPLAY_COMPONENT }))), [], "both subtrees on one page");
+  assert.deepEqual(words(hits(outsideEngineSelect(mod.replace("<p>after</p>", "<p>via xAI</p>"), { component: ENGINE_DISPLAY_COMPONENT }))), ["xai"], "presence control: a name OUTSIDE the module's select still fails");
+  assert.deepEqual(words(hits(outsideEngineSelect(mod.replace("<label>Moteur vocal</label>", "<label>OpenAI</label>"), { component: ENGINE_DISPLAY_COMPONENT }))), ["openai"], "presence control: a name in the row but outside the select still fails");
   console.log("ok: 8. the allow-list: component AND field path; everything else still gives words");
 
   // ── 9. Decision 5: agent choice > product override (behind the switch) ──

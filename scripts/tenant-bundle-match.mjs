@@ -313,7 +313,9 @@ const baseHits = (text) => {
 // On vox, the developer sees the REAL supplier and model of an agent's
 // engine (VP 08/12). Those words may appear ONLY:
 //   - in the vox engine select component (ENGINE_DISPLAY_COMPONENT; its
-//     rendered root carries ENGINE_DISPLAY_ROOT_ATTR), and
+//     rendered root carries ENGINE_DISPLAY_ROOT_ATTR), and, since VP 16/12, in
+//     the ONE voice module's engine <select> (ENGINE_DISPLAY_MODULE_ATTR) and
+//     the vox section's engine note under it (it carries ENGINE_DISPLAY_ROOT_ATTR), and
 //   - only in these view fields (the « Voix et style » view, lib/voice/
 //     connector-voice-view.ts toBrowserView, vox only, VOX_ENGINE_CHOICE=on):
 //       engineChoice.options[].{supplier,name,version,raw}
@@ -325,6 +327,9 @@ const baseHits = (text) => {
 // public page and every other vox page / payload still give words = [].
 export const ENGINE_DISPLAY_COMPONENT = "components/vox/EngineSelect.tsx";
 export const ENGINE_DISPLAY_ROOT_ATTR = "data-vx-engine-select";
+/** The voice module's engine <select> (components/voice-module/VoiceModule.tsx): its subtree is cut out the same way. */
+export const ENGINE_DISPLAY_MODULE_ATTR = "data-voice-engine";
+const ENGINE_DISPLAY_ATTRS = `(?:${ENGINE_DISPLAY_ROOT_ATTR}|${ENGINE_DISPLAY_MODULE_ATTR})`;
 export const ENGINE_DISPLAY_FIELDS = ["supplier", "name", "version", "raw"];
 const F = `(?:${ENGINE_DISPLAY_FIELDS.join("|")})`;
 export const ENGINE_DISPLAY_PATHS = [
@@ -370,8 +375,8 @@ export const payloadHits = (value, { component = null } = {}) => {
 };
 
 /**
- * Rendered HTML minus the engine select's own subtree(s) (the element that
- * carries ENGINE_DISPLAY_ROOT_ATTR, to its matching close tag), when
+ * Rendered HTML minus the engine select's own subtree(s) (each element that
+ * carries ENGINE_DISPLAY_ROOT_ATTR or ENGINE_DISPLAY_MODULE_ATTR, to its matching close tag), when
  * `component` is the engine select; else the HTML unchanged. Run hits() on it.
  */
 /** @type {(html: string, opts?: { component?: string | null }) => string} */
@@ -380,7 +385,7 @@ export const outsideEngineSelect = (html, { component = null } = {}) => {
   let rest = html;
   let out = "";
   for (;;) {
-    const at = rest.search(new RegExp(`<([a-zA-Z][a-zA-Z0-9-]*)\\b[^>]*\\s${ENGINE_DISPLAY_ROOT_ATTR}(?:=|[\\s>/])`));
+    const at = rest.search(new RegExp(`<([a-zA-Z][a-zA-Z0-9-]*)\\b[^>]*\\s${ENGINE_DISPLAY_ATTRS}(?:=|[\\s>/])`));
     if (at < 0) return out + rest;
     const tag = /^<([a-zA-Z][a-zA-Z0-9-]*)/.exec(rest.slice(at))[1];
     out += rest.slice(0, at);

@@ -255,6 +255,23 @@ export function VoiceCardsView(p: VoiceCardsViewProps) {
 
 // ── The stateful component ──────────────────────────────────────────────
 
+/** Every mounted card list's player: stopVoicePreview() stops them all. */
+const LIVE_PLAYERS = new Set<{ stop(): void }>();
+
+/**
+ * Stops any « Écouter » sample playing in a mounted voice module (a site calls it when its own bar saves, so no
+ * sample keeps playing over the save). Nothing playing → nothing.
+ */
+export function stopVoicePreview(): void {
+  for (const p of LIVE_PLAYERS) p.stop();
+}
+
+/** Registers a player for stopVoicePreview(); returns the unregister. */
+export function registerVoicePreview(player: { stop(): void }): () => void {
+  LIVE_PLAYERS.add(player);
+  return () => void LIVE_PLAYERS.delete(player);
+}
+
 export interface VoiceCardsProps {
   locale: VoiceModuleLocale;
   voices: readonly VoiceOption[];
@@ -290,8 +307,14 @@ export function VoiceCards({ locale, voices, value, onChange, disabled, previewR
   const ids = items.map((v) => v.id);
   const focusId = selected && ids.includes(selected) ? selected : (ids[0] ?? "");
 
-  // Unmount: nothing keeps playing out of reach.
-  useEffect(() => () => player.stop(), [player]);
+  // Registered for stopVoicePreview(); unmount: nothing keeps playing out of reach.
+  useEffect(() => {
+    const unregister = registerVoicePreview(player);
+    return () => {
+      unregister();
+      player.stop();
+    };
+  }, [player]);
   // The rate moved while a sample plays: the playing sample follows.
   useEffect(() => {
     const a = player.current();
