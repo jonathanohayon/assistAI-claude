@@ -130,8 +130,10 @@ export type VoiceModuleEdit =
   | { kind: "language" }
   | { kind: "voice" }
   | { kind: "preset" }
-  | { kind: "pace" }
-  | { kind: "paceReset" }
+  /** `clearsExactSpeed`: the draft had an exact speed (dev.speed, « Vitesse exacte »); this touch cleared it (the
+   *  next draft's dev.speed is null), as VoiceBrick's slider did. Absent = there was none. */
+  | { kind: "pace"; clearsExactSpeed?: true }
+  | { kind: "paceReset"; clearsExactSpeed?: true }
   | { kind: "scale"; key: FineScaleKey }
   // « Plus de réglages » fields (one kind per capability).
   | { kind: "patience" }

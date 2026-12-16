@@ -86,6 +86,8 @@ async function main() {
     assert.equal(voxCapabilities(none, VIEWER).languageRow, false, "no language offered → no row");
     // The draft the module shows.
     assert.deepEqual(voxDraft(admin), { engineId: null, language: "fr", voiceId: "liat", preset: null, pace: 3, scales: { warmth: 4, emotion: 2 } });
+    // No exact speed on vox: the draft has no dev → the pace slider never reads « Custom » (voice-module-style.test.ts 9).
+    assert.equal("dev" in voxDraft(admin), false, "vox draft: no exact speed");
   });
 
   await test("engine row: only with the engine-choice state; a control hidden for the chosen engine stays hidden", () => {

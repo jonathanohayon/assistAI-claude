@@ -13,13 +13,24 @@ export const SCALE_DEFAULT = 2;
 
 export const editPreset = (value: VoiceModuleDraft, preset: StylePresetId): StyleEditResult => [{ ...value, preset }, { kind: "preset" }];
 
+/** An exact speed is set (the developer field « Vitesse exacte », dev.speed): the slider reads « Custom »
+ *  (cf. components/bricks/voice/voice-ui.ts paceNotch `custom` / voice-client.ts isCustomPace). */
+export const hasExactSpeed = (value: Pick<VoiceModuleDraft, "dev">): boolean => typeof value.dev?.speed === "number";
+
+/** The next draft without its exact speed (VoiceBrick's merge rule: picking a pace clears a kept custom speed). */
+const clearExactSpeed = (next: VoiceModuleDraft): VoiceModuleDraft => ({ ...next, dev: { ...next.dev, speed: null } });
+
 export const editPace = (value: VoiceModuleDraft, notch: number): StyleEditResult => {
   const pace = Math.min(PACE_NOTCHES - 1, Math.max(0, Math.round(notch)));
-  return [{ ...value, pace }, { kind: "pace" }];
+  const next = { ...value, pace };
+  return hasExactSpeed(value) ? [clearExactSpeed(next), { kind: "pace", clearsExactSpeed: true }] : [next, { kind: "pace" }];
 };
 
-/** « Réinitialiser »: back to « not set » (the stored default applies). */
-export const resetPace = (value: VoiceModuleDraft): StyleEditResult => [{ ...value, pace: null }, { kind: "paceReset" }];
+/** « Réinitialiser »: back to « not set » (the stored default applies); an exact speed is cleared too (VoiceBrick: onPace("normal")). */
+export const resetPace = (value: VoiceModuleDraft): StyleEditResult => {
+  const next = { ...value, pace: null };
+  return hasExactSpeed(value) ? [clearExactSpeed(next), { kind: "paceReset", clearsExactSpeed: true }] : [next, { kind: "paceReset" }];
+};
 
 export const editScale = (value: VoiceModuleDraft, key: FineScaleKey, stop: number): StyleEditResult => [
   { ...value, scales: { ...value.scales, [key]: stop } },
@@ -29,8 +40,21 @@ export const editScale = (value: VoiceModuleDraft, key: FineScaleKey, stop: numb
 /** The notch the slider shows: unset → Normal. */
 export const paceIndex = (pace: number | null): number => (pace === null ? PACE_NORMAL : pace);
 
-/** « Réinitialiser » shows only off plain Normal (cf. components/bricks/voice/voice-ui.ts paceResettable). */
-export const paceResettable = (pace: number | null): boolean => pace !== null && pace !== PACE_NORMAL;
+/** « Réinitialiser » shows only off plain Normal: a pace off Normal, or an exact speed even on the Normal notch
+ *  (cf. components/bricks/voice/voice-ui.ts paceResettable: pace !== "normal" || speed !== null). */
+export const paceResettable = (pace: number | null, custom = false): boolean => custom || (pace !== null && pace !== PACE_NORMAL);
+
+/**
+ * The slider's « touch » (pointer-up / key-up) while « Custom » shows: VoiceBrick committed the notch under the
+ * thumb even when it didn't move, which clears the exact speed. ONE edit per gesture: when the gesture already
+ * moved the notch (its change event emitted the edit), the touch emits nothing. Tab / Shift (focus moves) are not
+ * a touch. Returns the notch to commit, or null.
+ */
+export function paceTouch(custom: boolean, alreadyCommitted: boolean, notch: number, key?: string): number | null {
+  if (!custom || alreadyCommitted) return null;
+  if (key === "Tab" || key === "Shift") return null;
+  return notch;
+}
 
 /**
  * The filled part of the pace track: from the centre (Normal) to the notch, as LOGICAL offsets so right-to-left
