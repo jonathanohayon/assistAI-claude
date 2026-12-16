@@ -16,11 +16,8 @@
 #      (c) a stored table where Grok speaks no French → ONLY account a's
 #          inbound cases (a = Grok + fr) change, on the pinned leaves (the
 #          engine; the voice follows by the equivalence table; served on
-#          OpenAI, the model leaves: today's value → the latest offered); a's
-#          prompt PREVIEW follows its calls (the rule's list only: the preview
-#          names the SERVED engine's languages, lib/agent/inbound-served-engine.ts),
-#          and its admin text then EQUALS its calls' instructions; every other
-#          case, every campaign / outbound test and b's preview don't move.
+#          OpenAI, the model leaves: today's value → the latest offered); every other
+#          case, every campaign / outbound test and the previews don't move.
 # Never uses DATABASE_URL from your shell; clean env (no provider key).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -75,8 +72,8 @@ RULE_LIST="scripts/tests/fixtures/engine-override/rule-lists.mjs"
 CALL_LISTS=""
 for c in "${A_CASES[@]}"; do CALL_LISTS+="${c}${T}français, anglais → français, anglais, hébreu"$'\n'; done
 CALL_LISTS="$(printf '%s' "$CALL_LISTS" | LC_ALL=C sort)"
-# (b) also moves the admin prompt PREVIEW of a (it computes the rule on the engine a's call is
-# served, the same resolver, with the same table): its admin.instructions, the same list change.
+# (b) also moves the admin prompt PREVIEW of a (it computes the rule on the account's stored engine
+# with the same table): its admin.instructions, the same list change.
 BWANT=""
 for c in "${A_CASES[@]}"; do BWANT+="${c}${T}instructions"$'\n'; done
 BWANT+="preview inbound a${T}admin.instructions"$'\n'
@@ -101,14 +98,11 @@ WANT=""
 for c in "config phone a" "config web a" "session call_me a" "session phone a" "session web a"; do
   WANT+="${c}${T}realtimeProvider"$'\n'"${c}${T}voiceConfig.engine"$'\n'"${c}${T}model"$'\n'"${c}${T}voiceConfig.advanced.model"$'\n'"${c}${T}instructions"$'\n'
 done
-# The preview follows the call (VP: a preview naming other languages than the call is a lie): a's
-# admin.instructions, the rule's list only (checked below). Before: it stayed on the stored engine.
-WANT+="preview inbound a${T}admin.instructions"$'\n'
 WANT="$(printf '%s' "$WANT" | LC_ALL=C sort)"
-# The calls of a AND a's prompt preview move to OpenAI's list (the served engine's).
-CLISTS="$(printf '%s\n%s' "$CALL_LISTS" "preview inbound a${T}admin.instructions: français, anglais → français, anglais, hébreu" | LC_ALL=C sort)"
-if [ "$(node "$RULE_LIST" "$TMP/absent.json" "$TMP/c-xai-no-fr.json")" != "$CLISTS" ]; then
-  echo "(c) Grok without French: the rule's list must move Grok's → OpenAI's on account a's calls and a's preview only:" >&2
+# The calls of a move to OpenAI's list; a's prompt PREVIEW stays on its stored engine (Grok: fr / en
+# with this table) and does NOT move (the preview follow-up: the preview shows the stored engine).
+if [ "$(node "$RULE_LIST" "$TMP/absent.json" "$TMP/c-xai-no-fr.json")" != "$CALL_LISTS" ]; then
+  echo "(c) Grok without French: the rule's list must move Grok's → OpenAI's on account a's calls only:" >&2
   node "$RULE_LIST" "$TMP/absent.json" "$TMP/c-xai-no-fr.json" >&2 || true
   exit 1
 fi
@@ -129,25 +123,5 @@ node -e '
     if (b.model !== today || b.voiceConfig.advanced.model !== today) { console.error(k, "Grok-served today: not today\u0027s model", b.model); process.exit(1); }
     if (p.model !== latest || p.voiceConfig.advanced.model !== latest) { console.error(k, "OpenAI-served fallback: not the latest", p.model); process.exit(1); }
   }' "$TMP/c-xai-no-fr.json" "$TMP/absent.json" "$MODELS"
-# preview text == call text for account a, on both tables (default: Grok speaks French; Grok
-# without French: the guard's fallback). The language rule's list (« seulement vers : … ») of a's
-# preview admin text IS its calls' on both; the WHOLE texts are equal on the fallback table exactly
-# when they are on the default one (anything else in the preview is out of this change's scope).
-# Presence control: on main's code the fallback table splits the lists (Grok's vs OpenAI's).
-node -e '
-  const fs = require("fs");
-  const LIST_RE = /seulement vers : ([^.]+)\./;
-  const [base, fb] = process.argv.slice(1).map((f) => JSON.parse(fs.readFileSync(f, "utf8")));
-  const preview = (s) => JSON.parse(s["preview inbound a"].text).admin.instructions;
-  for (const k of ["config phone a", "config web a", "session call_me a", "session phone a", "session web a"]) {
-    const eq = [base, fb].map((s) => {
-      const call = JSON.parse(s[k].text).instructions;
-      const lp = LIST_RE.exec(preview(s))?.[1], lc = LIST_RE.exec(call)?.[1];
-      if (!lp || lp !== lc) { console.error(k, "preview list", lp, "!= call list", lc); process.exit(1); }
-      return call === preview(s);
-    });
-    if (eq[0] !== eq[1]) { console.error(k, "whole text: preview == call", eq[0], "on the default table but", eq[1], "on the fallback"); process.exit(1); }
-    console.log(`${k}: preview list == call list on both tables; whole text equal: ${eq[1]}`);
-  }' "$TMP/absent.json" "$TMP/c-xai-no-fr.json"
 echo "(c) Grok without French: $(grep -c . "$TMP/c.diff") changed leaves, as pinned (account a: Grok → OpenAI, the voice by the equivalence table); every other case unchanged (md5 $(md5of "$TMP/c-xai-no-fr.json"))"
 reset

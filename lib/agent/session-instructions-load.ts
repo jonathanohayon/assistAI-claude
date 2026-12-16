@@ -15,9 +15,11 @@ import { outboundKnowledgeText } from "@/lib/knowledge/outbound-sheet";
 import { accountSheetForOutbound } from "@/lib/knowledge/outbound-sheet-load";
 import { outboundKnowledgeParts } from "@/lib/knowledge/render";
 import { servedLanguageRule } from "@/lib/agent/call-language-rule";
-import { accountCallLanguageRule } from "@/lib/agent/inbound-served-engine";
 import { getEngineLanguages } from "@/lib/engine-languages-storage";
+import { GPT_LIVE, gptLiveSpeaks, isGptLiveStored } from "@/lib/gpt-live";
 import { effectiveSpokenLanguages } from "@/lib/persona/languages";
+import { effectiveRealtimeProvider } from "@/lib/realtime-provider";
+import { effectiveVoiceProfile } from "@/lib/voice-profile";
 import { outboundModel } from "@/lib/voice/serve";
 import { effectiveOutboundDisclosure, outboundGreetingWithDisclosure } from "@/lib/persona/outbound-disclosure";
 import { featuresForPlan } from "@/lib/plan-features";
@@ -40,7 +42,7 @@ import { getTileToggles } from "@/lib/tile-toggles";
 export async function loadInboundInstructionsInput(
   tenant: ResolvedTenant,
 ): Promise<{ input: InboundInstructionsInput; greeting: string }> {
-  const [globalByPlan, planMatrix, spokenTimeByPlan, spokenPhoneByPlan, hangupByPlan, configBlocksByPlan, blockOrderByPlan, capabilitiesByPlan, tileToggles] =
+  const [globalByPlan, planMatrix, spokenTimeByPlan, spokenPhoneByPlan, hangupByPlan, configBlocksByPlan, blockOrderByPlan, capabilitiesByPlan, tileToggles, engineLanguages] =
     await Promise.all([
       getGlobalInstructionsByPlan(),
       getPlanFeatureMatrix(),
@@ -51,19 +53,28 @@ export async function loadInboundInstructionsInput(
       getPromptBlockOrderByPlan(),
       getCapabilitiesDirectiveByPlan(),
       getTileToggles(tenant.user.id),
+      getEngineLanguages(),
     ]);
   const planKey: PlanKey =
     tenant.user.subscriptionPlan && PLANS.some((p) => p.key === tenant.user.subscriptionPlan)
       ? (tenant.user.subscriptionPlan as PlanKey)
       : PLANS[0].key;
   const planFeatures = featuresForPlan(planMatrix, tenant.user.subscriptionPlan);
-  // Voice v2: the language rule of the account's own reception call, from
-  // the engine that call is SERVED (the engine override, the language
-  // guard's fallback, GPT-Live), by the call path's own resolver
-  // (lib/agent/inbound-served-engine.ts): the preview never names other
-  // languages than the call. The preview is not a call: no admin alert
-  // (an ignored override / a fallback is alerted by the calls).
-  const { primary, spoken, rule } = await accountCallLanguageRule(tenant.user.id, tenant.config);
+  // Voice v2: the language rule of the account's own reception call, on its
+  // STORED engine (GPT-Live when stored and it speaks the language). A call
+  // moved by an engine override or the language guard may name other
+  // languages: the preview shows the account's own engine.
+  const primary = tenant.config.primaryLanguage ?? "fr";
+  const spoken = effectiveSpokenLanguages(tenant.config.personaConfig);
+  const live = isGptLiveStored(tenant.config.realtimeProvider) && gptLiveSpeaks(primary);
+  const rule = servedLanguageRule({
+    primary,
+    spoken,
+    engine: live ? GPT_LIVE : effectiveRealtimeProvider(tenant.config.realtimeProvider),
+    model: tenant.config.model,
+    table: engineLanguages,
+    lock: effectiveVoiceProfile(tenant.config.voiceProfile).languageLock,
+  });
   return {
     input: {
       config: tenant.config,

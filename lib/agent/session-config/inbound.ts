@@ -2,6 +2,7 @@
 // legacy route and the single session-config route run the SAME code: the
 // legacy response stays byte-identical. SERVER-ONLY.
 
+import { gptLiveServeDecision, onGptLive } from "@/lib/gpt-live";
 import { NextRequest, NextResponse } from "next/server";
 
 import { requireInternalSecret } from "@/lib/api/auth-guards";
@@ -14,9 +15,20 @@ import { reportTenantFallback } from "@/lib/tenant-fallback";
 import { resolveInboundTenantWith } from "@/lib/tenant-resolution";
 import { workerRuntimeConfig } from "@/lib/agent/worker-runtime-config";
 import { inboundSessionInstructions } from "@/lib/agent/session-instructions";
+import { servedLanguageRule } from "@/lib/agent/call-language-rule";
+import { effectiveCallLanguage, toEngineSettings, withCallLanguageHint } from "@/lib/voice/engine";
+import { callSpokenLanguages, effectiveSpokenLanguages } from "@/lib/persona/languages";
 import { storedVoiceRow } from "@/lib/voice/read";
-import type { DecideDeps } from "@/lib/engine-override-load";
-import { inboundCallLanguages, inboundServedEngine, inboundServedVoice } from "@/lib/agent/inbound-served-engine";
+import { decideEngineSafely, decideInboundEngine, inboundToday, type DecideDeps } from "@/lib/engine-override-load";
+import { guardCallLanguageSafely } from "@/lib/engine-language-guard-load";
+import {
+  inboundCallLanguage,
+  inboundDecidedVoice,
+  inboundFallbackRemap,
+  inboundOpenaiModel,
+  inboundTodayModel,
+  inboundTodayVoice,
+} from "@/lib/voice/inbound-call-voice";
 import { getClientProfile } from "@/lib/loyalty-profile";
 import { effectiveGreeting } from "@/lib/ai-disclosure";
 import { markForwardingTestCall } from "@/lib/forwarding-test-db";
@@ -47,6 +59,7 @@ import { CLIENT_AGENT_OFF } from "@/lib/tools/contract";
 import { inboundTestVoice, type VoiceTestResolution } from "@/lib/live-test/voice-test-call";
 import { parseVoiceTestParam, VOICE_TEST_PARAM } from "@/lib/live-test/voice-test-profile";
 import { receptionDraftSessionRow } from "@/lib/live-test/reception-draft";
+import { agentChoiceDecision } from "@/lib/voice/agent-choice-precedence";
 import {
   getCapabilitiesDirectiveByPlan,
   getConfigBlocksDirectiveByPlan,
@@ -370,8 +383,12 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   // no voice); a microphone test's edited v2 in its place (no test: today's).
   const savedAgentVoiceV2 = route.kind === "connector" && route.serving.voice ? (route.serving.voiceV2 ?? null) : null;
   const agentVoiceV2 = testVoice ? testVoice.v2 : savedAgentVoiceV2;
-  // (lib/agent/inbound-served-engine.ts, also the prompt preview's.)
-  const { callLanguage, callSpoken } = inboundCallLanguages(config, agentVoiceV2);
+  const callLanguage = effectiveCallLanguage(agentVoiceV2, config.primaryLanguage);
+  const callSpoken = callSpokenLanguages(
+    effectiveSpokenLanguages(config.personaConfig),
+    config.primaryLanguage ?? "fr",
+    callLanguage.language,
+  );
 
   // Strip internal IDs — the agent only needs the runtime values.
   // personaConfig (P3) stays out of the worker payload: calls still read the
@@ -551,10 +568,15 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   // The test voice takes the tested connector's voice slot; no test voice =
   // today's line exactly.
   const connectorVoice = testVoice ? testVoice.v1 : savedConnectorVoice;
-  // The steps (lib/agent/inbound-served-engine.ts, ALSO run by the prompt
-  // preview): today's voice → the engine override (fail-open: a throw → apply
-  // false, today's bytes, + one alert) → M3 decision 5 (VOX_ENGINE_CHOICE on
-  // only: the agent's EXPLICIT engine beats the product override) → the
+  const todayVoice = inboundTodayVoice(voiceRow, connectorVoice);
+  // Fail-open: a throw inside the decision → apply false (today's bytes) + one alert.
+  const { decision: engineDecision } = await decideEngineSafely(
+    () => decideInboundEngine(tenant.user.id, tenant.config, fx.alertAdmins, fx.engineDeps),
+    { path: "inbound", alert: fx.alertAdmins, today: inboundToday(tenant.config) },
+  );
+  // M3 decision 5 (VOX_ENGINE_CHOICE on only): the agent's EXPLICIT engine beats the
+  // product override; switch unset, or no explicit choice → the decision as is. Fail-open inside.
+  const decidedVoice = inboundDecidedVoice(todayVoice, agentChoiceDecision(engineDecision, connectorVoice, tenant.user.id));
   // ENGINE × LANGUAGE guard (VP rule): the resolved engine does not speak the
   // language of the call (that of the connector agent when it wins, else that
   // of the account) → the first engine of the fixed order that does, the
@@ -564,36 +586,44 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   // The guard's voice is also the model by the SERVED engine (VP 2026-12-08,
   // lib/engine-language-voice.ts servedOn): OpenAI + the default model → the
   // latest offered; Gemini / Grok or an explicit model → today's bytes.
-  const { voice: voiceConfig, languages: engineLanguageTable } = await inboundServedVoice({
+  const { voice: voiceConfig, languages: engineLanguageTable } = await guardCallLanguageSafely({
+    path: "inbound",
     userId: tenant.user.id,
-    config: tenant.config,
-    voiceRow,
-    connectorVoice,
-    agentVoiceV2,
+    voice: decidedVoice,
+    language: inboundCallLanguage(tenant.config, agentVoiceV2),
+    openaiModel: inboundOpenaiModel(tenant.config),
     alert: fx.alertAdmins,
     deps: fx.engineDeps,
     // The engine came from the connector's admin pin (not the account's): the alert names the connector.
-    pinnedConnector: (decidedVoice) =>
-      route.kind === "connector" && route.serving.voice && route.serving.voice.engine !== "auto" && voiceEngineOf(decidedVoice) === route.serving.voice.engine
-        ? { id: route.connectorId, name: () => connectorAlertLabel(route.connectorId) }
-        : undefined,
+    ...(route.kind === "connector" && route.serving.voice && route.serving.voice.engine !== "auto" && voiceEngineOf(decidedVoice) === route.serving.voice.engine
+      ? { pinnedConnector: { id: route.connectorId, name: () => connectorAlertLabel(route.connectorId) } }
+      : {}),
+    remap: inboundFallbackRemap(voiceRow, connectorVoice, decidedVoice),
   });
-  // The served engine settings (a connector's stored v2 voice applied; the
-  // agent's language over an admin languageHint; #671 GPT-Live for the
-  // account's own reception only) and the prompt's language rule of THAT engine.
-  const { servedEngine, rule: callLanguageRule } = inboundServedEngine(voiceConfig, {
-    config: tenant.config,
-    callLanguage,
-    callSpoken,
+  // A connector's stored voice read as v2 (lib/voice/read.ts): its style and
+  // language are applied by toEngineSettings, under the prompt's own language
+  // rules (primaryLanguage, the spoken languages). A v1 voice, the account's
+  // voice (built from the columns) → today's bytes. Fail-soft inside.
+  const engine = toEngineSettings(voiceConfig, {
+    defaultModel: inboundTodayModel(tenant.config),
+    // M4: a microphone test's edited v2 voice (its style / language) in place of the saved one.
+    stored: route.kind === "connector" && connectorVoice ? (testVoice?.v2 ?? route.serving.voiceV2 ?? null) : null,
+    ...(route.kind === "connector" ? { storedRow: storedVoiceRow("connector", null, { id: route.connectorId, userId: tenant.user.id }) } : {}),
+    callLanguage: { primary: callLanguage.language, spoken: callSpoken },
+  });
+  // #671 GPT-Live (admin-only, the account's own reception only): the payload
+  // above is an OpenAI account's; only `realtimeProvider` becomes
+  // "openai_live", when lib/gpt-live.ts says so (stored, no connector / mic
+  // test, OpenAI served, fr / en). Every other account: this is `engine` as is.
+  const liveDecision = gptLiveServeDecision({
+    stored: tenant.config.realtimeProvider,
     route: route.kind === "connector" ? "connector" : "account",
     micTest: !!testVoice,
-    // M4: a microphone test's edited v2 voice (its style / language) in place of the saved one.
-    stored: {
-      stored: route.kind === "connector" && connectorVoice ? (testVoice?.v2 ?? route.serving.voiceV2 ?? null) : null,
-      ...(route.kind === "connector" ? { storedRow: storedVoiceRow("connector", null, { id: route.connectorId, userId: tenant.user.id }) } : {}),
-    },
-    table: engineLanguageTable,
+    servedEngine: engine.realtimeProvider,
+    language: callLanguage.language,
   });
+  // The language of the agent wins over an admin languageHint (withCallLanguageHint).
+  const servedEngine = onGptLive(withCallLanguageHint(engine, callLanguage), liveDecision);
 
   // The session instructions: ONE pure function (also used by the prompt
   // preview). Block order, admin blocks (blanked when inheritAdminGlobals is
@@ -609,7 +639,14 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
       primary: callLanguage.language,
       spoken: callSpoken,
       // Voice v2: the rule names the SERVED engine's languages (GPT-Live included) and the admin's lock.
-      rule: callLanguageRule,
+      rule: servedLanguageRule({
+        primary: callLanguage.language,
+        spoken: callSpoken,
+        engine: servedEngine.realtimeProvider,
+        model: servedEngine.model,
+        table: engineLanguageTable,
+        lock: servedEngine.voiceProfile.languageLock,
+      }),
     },
     planKey,
     directives: {

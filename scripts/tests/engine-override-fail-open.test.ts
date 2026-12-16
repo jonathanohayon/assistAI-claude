@@ -146,9 +146,7 @@ async function main() {
   console.log("ok: the ignored-override alert throwing never changes the decision");
 
   // ── 4. Source guard: decide* only through the safe wrapper ─────────────
-  // Inbound: the decision runs in lib/agent/inbound-served-engine.ts (shared with the prompt preview); inbound.ts has none of its own.
-  assert.doesNotMatch(code("lib/agent/session-config/inbound.ts"), /decide(Inbound|Sales)Engine\s*\(|engineForCall\s*\(/, "inbound.ts: no decide* of its own");
-  for (const f of ["lib/agent/inbound-served-engine.ts", "lib/agent/session-config/campaign.ts", "lib/agent/session-config/outbound-test.ts"]) {
+  for (const f of ["lib/agent/session-config/inbound.ts", "lib/agent/session-config/campaign.ts", "lib/agent/session-config/outbound-test.ts"]) {
     const c = code(f);
     const bare = (c.match(/decide(Inbound|Sales)Engine\s*\(/g) ?? []).length;
     const wrapped = (c.match(/decideEngineSafely\(\s*\(\) => decide(Inbound|Sales)Engine\s*\(/g) ?? []).length;

@@ -165,9 +165,7 @@ for (const f of ["app/api/admin/configs/[userId]/route.ts", "app/api/dashboard/c
 }
 // #765: the row is `voiceRow` = a reception draft test's row, else `tenant.config` (today's row, exactly).
 assert.match(src("lib/agent/session-config/inbound.ts"), /const voiceRow = receptionDraftRow \?\? tenant\.config;/);
-// (the steps run in lib/agent/inbound-served-engine.ts, shared with the prompt preview: inbound.ts hands it voiceRow + connectorVoice)
-assert.match(src("lib/agent/session-config/inbound.ts"), /inboundServedVoice\(\{[^}]*voiceRow,\s+connectorVoice,/);
-assert.match(src("lib/agent/inbound-served-engine.ts"), /inboundTodayVoice\(i\.voiceRow, i\.connectorVoice\)/);
+assert.match(src("lib/agent/session-config/inbound.ts"), /inboundTodayVoice\(voiceRow, connectorVoice\)/);
 assert.match(src("lib/voice/inbound-call-voice.ts"), /servedConnectorVoice\(connectorVoice, [^\n]*effectiveRealtimeProvider\(config\.realtimeProvider\)\)/);
 const vc = src("lib/connectors/voice-choice.ts");
 assert.match(vc, /import \{ accountVoiceChoiceWithoutRate, callVoiceForChoice, voiceChoiceOn \} from "@\/lib\/voice\/choice-load";/, "the connector choice reuses the receptionist's loader (without the receptionist's « Écouter » rate)");
