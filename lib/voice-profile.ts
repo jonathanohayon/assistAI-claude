@@ -79,7 +79,7 @@ export type VoiceProfile = z.infer<typeof voiceProfileSchema>;
 
 /** Today's exact behaviour (worker on 2026-11-03). */
 export const DEFAULT_VOICE_PROFILE: VoiceProfile = {
-  turnSensitivity: 3, // = server_vad threshold 0.75, prefix 150 ms, silence 350 ms
+  turnSensitivity: 3, // = server_vad threshold 0.75, prefix 300 ms (voice v2: 300 at every level), silence 350 ms
   bargeIn: true,
   keyTerms: [],
   languageHint: "auto", // = the tenant's primaryLanguage, caller can switch
@@ -142,7 +142,7 @@ export const VOICE_PROFILE_FIELDS: ReadonlyArray<VoiceProfileField> = [
   {
     key: "languageHint", section: "all", engines: ALL, kind: "select", options: LANGUAGE_HINTS,
     default: D.languageHint,
-    doc: "Language the agent expects at the start of the call. 'auto' uses the business language. The caller can still switch unless the language is locked.",
+    doc: "Language the agent expects at the start of the call. 'auto' uses the business language. The caller can switch only with a full sentence in a supported language, unless the language is locked.",
   },
   {
     key: "voiceOverrides", section: "all", engines: ALL, kind: "text", default: D.voiceOverrides,
@@ -184,7 +184,7 @@ export const VOICE_PROFILE_FIELDS: ReadonlyArray<VoiceProfileField> = [
   },
   {
     key: "languageLock", section: "ours", engines: ALL, kind: "toggle", default: D.languageLock,
-    doc: "Keeps the agent in the business language even if the caller switches language.",
+    doc: "Never switches language, even on request.",
   },
   {
     key: "openaiTurnMode", section: "engine", engines: ["openai"], kind: "select", options: OPENAI_TURN_MODES,

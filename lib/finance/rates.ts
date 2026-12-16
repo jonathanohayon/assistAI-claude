@@ -246,8 +246,19 @@ export const PER_MINUTE_CODE_FIGURES: Readonly<Record<RealtimeProvider, Readonly
   },
   gemini: {
     // The model we run (lib/realtime-provider.ts REALTIME_PROVIDER_MODEL.gemini).
-    // Google calls 3.8 Live « previous-generation … we recommend updating to
-    // Gemini 4 Live » (same audio prices).
+    // Google: « Token pricing stays the same » as 3.8 Live (G-4, read
+    // 2026-12-16): the same per-minute floor. TO RE-READ on the 4 Live page's
+    // audio prices before merge (spec item 7).
+    "gemini-4-live": {
+      usd: 0.014,
+      kind: "floor",
+      source: "https://aistudio.google.com/docs/models/gemini-4-live",
+      readOn: "2026-12-16",
+      assumption:
+        "audio only, the same per-minute audio prices as Gemini 3.8 Live (Google: « Token pricing stays the same »): input « $0.005/min » for the whole minute + output « $0.018/min » for half of it = $0.005 + $0.009; EXCLUDES text / instructions tokens and any context billing (not stated by Google)",
+    },
+    // The previous model: kept so older calls still price. Google calls 3.8
+    // Live « previous-generation … we recommend updating to Gemini 4 Live ».
     "gemini-3.8-live": {
       usd: 0.014,
       kind: "floor",
