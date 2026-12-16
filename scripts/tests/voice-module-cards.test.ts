@@ -57,7 +57,9 @@ const html = renderToStaticMarkup(createElement(VoiceCards, { locale: "fr", voic
 assert.equal((html.match(/data-voice-id="/g) ?? []).length, 3, "three cards before « Voir les N voix »");
 assert.match(html, /Voir les 6 voix/, "the toggle counts every voice");
 assert.match(html, /role="radio" aria-checked="true" aria-label="Liat, Féminine" data-voice-id="liat" tabindex="0"/, "the selected card: checked, the one tab stop");
-assert.match(html, /aria-pressed="false" aria-label="Écouter Liat" data-voice-listen="liat"/, "« Écouter » inside the card, named after the voice");
+// Q2: no aria-pressed (the name says « Écouter » / « Arrêter »); the roving card's toggle is the one listen tab stop.
+assert.match(html, /aria-label="Écouter Liat" data-voice-listen="liat" data-state="idle" tabindex="0"/, "« Écouter » inside the card, named after the voice");
+assert.doesNotMatch(html, /aria-pressed/, "Q2: no aria-pressed on the cards' toggles");
 assert.match(html, />Toutes<[\s\S]*>Féminine<[\s\S]*>Masculine</, "the filter: Toutes / Féminine / Masculine");
 // Never a button inside a button: each radio closes before its card's listen toggle opens.
 for (const m of html.matchAll(/<div data-voice-card="[^"]+"[^>]*>([\s\S]*?)<\/div>/g)) {

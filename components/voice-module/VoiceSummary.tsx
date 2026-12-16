@@ -15,8 +15,9 @@ export function summaryParts(
 ): string[] {
   const { locale, capabilities, value } = props;
   const out: string[] = [];
-  // The voice cards hidden (capability voiceChoice false: vox's lend-voice role) → no voice name either.
-  if (capabilities.voiceChoice !== false) {
+  // The voice cards hidden (capability voiceChoice false: vox's lend-voice role) → no voice name either. The host
+  // already names the voice (capability summaryVoice false: reception's open tile header) → named once, there.
+  if (capabilities.voiceChoice !== false && capabilities.summaryVoice !== false) {
     const card = props.voices.find((v) => v.id === value.voiceId);
     const outside = props.currentVoiceOutsideList;
     const voice = card?.name || outside?.name || (outside ? vmText(locale, outside.gender === "male" ? "unnamedMale" : "unnamedFemale") : "");
@@ -32,8 +33,26 @@ export function summaryParts(
   return out;
 }
 
-export function VoiceSummary(props: Parameters<typeof summaryParts>[0] & { dirty?: boolean }) {
+/**
+ * Q2 (VP, « state it ONCE »): the line is OMITTED when everything it would say is already shown on its own row in the
+ * panel: its only part is the call language while the language row shows it (vox's lend-voice role: « Français »
+ * right above « Langue de l'appel · Français »). `languageRowShown`: the module draws that row (VoiceModule: the
+ * capability + at least one option). Any other part (voice, style, rhythm) keeps the line. Pure: the units read it.
+ */
+export function summaryRepeatsPanel(parts: readonly string[], languageLabel: string | null, languageRowShown: boolean): boolean {
+  return languageRowShown && languageLabel !== null && parts.length === 1 && parts[0] === languageLabel;
+}
+
+/** The line's parts as drawn: summaryParts, or none when the line would only repeat the panel. */
+export function summaryLine(props: Parameters<typeof summaryParts>[0]): string[] {
   const parts = summaryParts(props);
+  const languages = props.capabilities.languageRow ? (props.languages ?? []) : [];
+  const label = props.value.language !== null ? (languages.find((o) => o.id === props.value.language)?.label ?? null) : null;
+  return summaryRepeatsPanel(parts, label, languages.length > 0) ? [] : parts;
+}
+
+export function VoiceSummary(props: Parameters<typeof summaryParts>[0] & { dirty?: boolean }) {
+  const parts = summaryLine(props);
   if (parts.length === 0) return null;
   return (
     <div data-vm-summary className="vm-summary flex flex-wrap items-center gap-x-3 gap-y-1">

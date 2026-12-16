@@ -23,11 +23,22 @@ export interface VoiceModuleMessages {
   genderAll: string;
   genderFemale: string;
   genderMale: string;
-  /** « Voir les {count} voix ». */
+  /** « Voir les {count} voix » ({count} = the voices of the current filter, Q2). */
   allVoices: string;
+  /** The same with the « Féminine » / « Masculine » filter on (Q2). */
+  allVoicesFemale: string;
+  allVoicesMale: string;
   fewerVoices: string;
-  /** The per-card « Écouter » button's accessible name (constant: aria-pressed says whether it plays). */
+  /** The per-card « Écouter » button's accessible name while idle. */
   listenTo: string;
+  /** Its name while the sample loads or plays (Q2: the toggle becomes « stop »; no aria-pressed). */
+  stopListen: string;
+  /** Under the cards when the site's samples are in ONE language that is not the call language on screen (Q2). */
+  sampleLanguage: string;
+  /** {language} in sampleLanguage. */
+  langFr: string;
+  langEn: string;
+  langHe: string;
   // ── Engine status (data: VoiceModuleProps.engineStatus) ── <engine>…</engine> = the engine's name, no-wrap.
   autoMeans: string;
   storedMismatch: string;
@@ -66,8 +77,15 @@ const fr: VoiceModuleMessages = {
   genderFemale: "Féminine",
   genderMale: "Masculine",
   allVoices: "Voir les {count} voix",
+  allVoicesFemale: "Voir les {count} voix féminines", // NEW (Q2)
+  allVoicesMale: "Voir les {count} voix masculines", // NEW (Q2)
   fewerVoices: "Voir moins",
   listenTo: "Écouter {name}", // Vox.account.voiceName.listen
+  stopListen: "Arrêter {name}", // NEW (Q2)
+  sampleLanguage: "Les extraits «\u202fÉcouter\u202f» sont en {language}.", // NEW (Q2)
+  langFr: "français", // NEW (Q2)
+  langEn: "anglais", // NEW (Q2)
+  langHe: "hébreu", // NEW (Q2)
   autoMeans: "Avec cette langue, les appels utilisent actuellement <engine>{name}</engine>.", // Vox.account.engineSelect.autoMeans
   storedMismatch: "La langue enregistrée ({language}) n'est pas parlée par ce moteur\u202f: les appels utilisent actuellement <engine>{name}</engine>. Choisissez une langue, ou «\u202fComme le compte\u202f».", // Vox.account.engineSelect.storedMismatch
   chooseLanguage: "Choisissez une langue pour ce moteur.", // Vox.account.engineSelect.chooseLanguage
@@ -99,8 +117,15 @@ const en: VoiceModuleMessages = {
   genderFemale: "Female",
   genderMale: "Male",
   allVoices: "See all {count} voices",
+  allVoicesFemale: "See all {count} female voices", // NEW (Q2)
+  allVoicesMale: "See all {count} male voices", // NEW (Q2)
   fewerVoices: "See fewer",
   listenTo: "Listen to {name}", // Vox.account.voiceName.listen
+  stopListen: "Stop {name}", // NEW (Q2)
+  sampleLanguage: "“Listen” samples are in {language}.", // NEW (Q2)
+  langFr: "French", // NEW (Q2)
+  langEn: "English", // NEW (Q2)
+  langHe: "Hebrew", // NEW (Q2)
   autoMeans: "With this language, calls currently use <engine>{name}</engine>.", // Vox.account.engineSelect.autoMeans
   storedMismatch: "The saved language ({language}) is not spoken by this engine: calls currently use <engine>{name}</engine>. Choose a language, or “As the account”.", // Vox.account.engineSelect.storedMismatch
   chooseLanguage: "Choose a language for this engine.", // Vox.account.engineSelect.chooseLanguage
@@ -133,8 +158,15 @@ const he: VoiceModuleMessages = {
   genderFemale: "נשי",
   genderMale: "גברי",
   allVoices: "להצגת כל {count} הקולות",
+  allVoicesFemale: "להצגת כל {count} הקולות הנשיים", // NEW (Q2)
+  allVoicesMale: "להצגת כל {count} הקולות הגבריים", // NEW (Q2)
   fewerVoices: "להצגת פחות",
   listenTo: "האזנה ל-{name}", // NEW (no he for Vox.account.voiceName.listen; « האזנה » = the reception listen word)
+  stopListen: "עצירת {name}", // NEW (Q2)
+  sampleLanguage: "קטעי «האזנה» הם ב{language}.", // NEW (Q2)
+  langFr: "צרפתית", // NEW (Q2)
+  langEn: "אנגלית", // NEW (Q2)
+  langHe: "עברית", // NEW (Q2)
   // NEW (vox has no Hebrew catalogue): every line below is a new Hebrew translation of the vox key cited in fr.
   autoMeans: "בשפה זו, השיחות משתמשות כרגע ב-<engine>{name}</engine>.", // NEW
   storedMismatch: "השפה השמורה ({language}) אינה נתמכת במנוע זה: השיחות משתמשות כרגע ב-<engine>{name}</engine>. בחרו שפה, או «כמו בחשבון».", // NEW

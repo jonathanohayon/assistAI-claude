@@ -200,8 +200,14 @@ async function main() {
     const panel = read("components/LiveTestPanelLK.tsx");
     assert.match(panel, /if \(el && transcript\.length > 0\) el\.scrollTop = el\.scrollHeight;/, "LiveTestPanelLK: nothing on (re)mount, an empty transcript");
     assert.equal((panel.match(/scrollTop\s*=/g) ?? []).length, 1);
-    // The cards never scroll on their own: focus moves only inside the key handler (rAF after an arrow key).
-    for (const f of ["VoiceCards.tsx", "radio-keys.ts", "VoiceModule.tsx", "StyleSection.tsx", "PaceSlider.tsx", "PresetChips.tsx", "Disclosure.tsx"]) {
+    // The cards never scroll on their own: focus moves only inside the key handler (an arrow key). Q2: ONE scroll
+    // write in VoiceCards, the « Voir les N voix » click's (the selected card into view, a user action; the
+    // scroll-writers unit classifies it as inside a user handler).
+    const cardsSrc = read("components/voice-module/VoiceCards.tsx").replace(/^\s*(\/\/|\*|\/\*\*).*$/gm, "");
+    assert.equal((cardsSrc.match(/scrollIntoView\(/g) ?? []).length, 1, "VoiceCards: one scrollIntoView");
+    assert.match(cardsSrc, /onShowAll=\{\(next, from\) => \{[^]*?if \(!next \|\| !selected \|\| !from\) return;[^]*?scrollIntoView\(\{ block: "nearest" \}\)/, "VoiceCards: the scroll is the expand click's, never on mount");
+    assert.doesNotMatch(cardsSrc, /scrollTo\(|scrollTop\s*=/, "VoiceCards: no other scroll write");
+    for (const f of ["radio-keys.ts", "VoiceModule.tsx", "StyleSection.tsx", "PaceSlider.tsx", "PresetChips.tsx", "Disclosure.tsx"]) {
       const src = read(`components/voice-module/${f}`);
       assert.doesNotMatch(src, /scrollIntoView|scrollTo\(|scrollTop\s*=/, `${f}: no scroll write`);
     }

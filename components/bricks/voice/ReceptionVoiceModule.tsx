@@ -22,7 +22,7 @@ import { fieldErrorPlacement, remainingFieldErrors } from "@/components/voice-mo
 // comes later in the merged CSS (Next 16 docs, CSS « Ordering and Merging »). Global CSS stays loaded across
 // client navigations (same docs), so the theme should scope itself to this mount's [data-voice-site="reception"].
 import "./voice-module-theme.reception.css";
-import type { AdminFieldSet, VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale, VoiceTestSession } from "@/components/voice-module/types";
+import type { AdminFieldSet, VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale, VoiceSampleLanguage, VoiceTestSession } from "@/components/voice-module/types";
 import { RECEPTION_SURFACE, receptionApply, receptionModuleProps, type ReceptionSurface } from "@/components/voice-module-adapters/reception";
 import { createReceptionStartTest } from "@/components/voice-module-adapters/reception-test";
 import { useDeveloperMode } from "@/components/bricks/use-developer-mode";
@@ -155,7 +155,7 @@ export function ReceptionVoiceModule({
   const t = useTranslations("VoiceBrick");
   const locale = moduleLocale(useLocale());
   const dev = useDeveloperMode(asUserId);
-  const sampleLanguage = primaryLanguage === "he" || primaryLanguage === "en" ? primaryLanguage : "fr";
+  const sampleLanguage: VoiceSampleLanguage = primaryLanguage === "he" || primaryLanguage === "en" ? primaryLanguage : "fr";
   const sampleFor = useVoiceSample(sampleLanguage);
   const nameOf = useVoiceName();
   const [error, setError] = useState<string | null>(null);
@@ -213,6 +213,9 @@ export function ReceptionVoiceModule({
     choice,
     sampleUrl: sampleFor,
     nameOf,
+    // Q2: the samples' one language, said under the cards; the voice named once where the host's header names it.
+    sampleLanguage,
+    hostNamesVoice: surface.hostNamesVoice === true,
   });
 
   const adminFields = kit ? kit.fields(value, savedValue) : undefined;

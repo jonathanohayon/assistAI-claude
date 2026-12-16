@@ -17228,7 +17228,7 @@
        "name": "Arrêter",
        "state": {
         "disabled": "false",
-        "aria-pressed": "true"
+        "hint": "Les extraits « Écouter » sont en français."
        }
       },
       {
@@ -18274,7 +18274,7 @@
        "name": "Écouter",
        "state": {
         "disabled": "false",
-        "aria-pressed": "false"
+        "hint": "Les extraits « Écouter » sont en français."
        }
       },
       {

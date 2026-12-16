@@ -178,19 +178,20 @@ async function listenOnce(n: number, L: L, opts: { presence?: boolean } = {}): P
   if (opts.presence) {
     // Presence: the same click with the rate forced to 1 in-page (as if the brick never set it).
     // First let the first playback finish (the 1 s sample ended, or play()
-    // refused) and the button read « Écouter » again. Reading aria-pressed
+    // refused) and the button read « Écouter » again. Reading its state
     // while play() is still pending raced: the read said "false", play()
     // resolved before the click landed, and the click STOPPED the sample
     // instead of replaying it (CI run 49547056187: the forced replay never came).
-    // The same card's toggle (the module keeps its label and flips aria-pressed).
+    // The same card's toggle (Q2: its name flips « Écouter » / « Arrêter » and data-state idle / loading / playing;
+    // no aria-pressed).
     const toggle = listen.first();
-    await waitUntil(`the first playback over and « ${L.VB.listen} » not pressed (account ${n})`, async () => {
+    await waitUntil(`the first playback over and « ${L.VB.listen} » idle (account ${n})`, async () => {
       const over = await page.evaluate(() => {
         const list = (window as unknown as { __listenPlayed?: HTMLMediaElement[] }).__listenPlayed ?? [];
         const a = list[list.length - 1];
         return !!a && (a.ended || a.paused);
       });
-      return over && (await toggle.getAttribute("aria-pressed")) === "false";
+      return over && (await toggle.getAttribute("data-state")) === "idle";
     });
     await page.evaluate(() => void ((window as unknown as { __forceRate1?: boolean }).__forceRate1 = true));
     await toggle.click();

@@ -413,8 +413,8 @@ async function main() {
       assert.ok(line, `${mode}: the reason line shows`);
       assert.equal(line!.textContent, VOICE_MODULE_MESSAGES.fr.listenFailed.replace("{name}", "Liat"));
       assert.equal(line!.getAttribute("role"), "status");
-      assert.equal(button.getAttribute("aria-describedby"), line!.getAttribute("id"), "tied to its « Écouter »");
-      assert.equal(button.getAttribute("aria-pressed"), "false", "not shown as playing");
+      assert.ok((button.getAttribute("aria-describedby") ?? "").split(" ").includes(line!.getAttribute("id")!), "tied to its « Écouter »");
+      assert.equal(button.getAttribute("data-state"), "idle", "not shown as playing (Q2a's toggle state)");
       // A new click clears the line (then fails again, here).
       g.Audio = class {
         src = "";

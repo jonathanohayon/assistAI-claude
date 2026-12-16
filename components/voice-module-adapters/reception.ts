@@ -18,7 +18,7 @@
 //     (apply() → mergeClientVoice, voice-client.ts), so the form's voicePatch (voice-ui.ts) and the PUT body stay
 //     byte-identical. Pace notch 0..4 ↔ VOICE_PACES; the module's preset ids ARE reception's style values
 //     (VOICE_STYLES = warm / professional / dynamic / calm = STYLE_PRESET_IDS, pinned by the unit).
-import type { StylePresetId, VoiceModuleCapabilities, VoiceModuleDevData, VoiceModuleDevDraft, VoiceModuleDraft, VoiceModuleEdit, VoiceOption } from "@/components/voice-module/types";
+import type { StylePresetId, VoiceModuleCapabilities, VoiceModuleDevData, VoiceModuleDevDraft, VoiceModuleDraft, VoiceModuleEdit, VoiceOption, VoiceSampleLanguage } from "@/components/voice-module/types";
 import { LANGUAGE_HINT_IDS, STYLE_PRESET_IDS } from "@/components/voice-module/types";
 import { catalogueIdOfSlug, voiceName, voiceSlug } from "@/lib/voice/voice-label";
 import { neutralFieldIds } from "./field-ids";
@@ -52,10 +52,16 @@ export interface ReceptionSurface {
   micTest: boolean;
   /** The live test's outbound agent (LiveTestPanelLK's agentId): the token request carries it, body unchanged. */
   agentId?: string;
+  /**
+   * The HOST names the voice right above the module (reception's open tile header: « Voix / Liat · féminine »): the
+   * module's summary line then leaves the voice out (capability summaryVoice false), so it is named once (Q2, VP D).
+   */
+  hostNamesVoice?: boolean;
 }
 
-/** Reception's tile: config-form.tsx passed showPace and a liveTestLink to its page's live-test column. */
-export const RECEPTION_SURFACE: ReceptionSurface = { showPace: true, micTest: true };
+/** Reception's tile: config-form.tsx passed showPace and a liveTestLink to its page's live-test column; its header
+ *  subtitle (receptionVoiceSummary) names the voice, collapsed and open. */
+export const RECEPTION_SURFACE: ReceptionSurface = { showPace: true, micTest: true, hostNamesVoice: true };
 
 /** What config-form.tsx hands VoiceBrick today (app/[locale]/dashboard/config-form.tsx), plus the viewer's developer mode. */
 export interface ReceptionModuleInput {
@@ -78,6 +84,13 @@ export interface ReceptionModuleInput {
   sampleUrl?: (voiceId: string, style: ClientVoice["style"]) => string | null;
   /** The card name (the page passes useVoiceName()); default: the one name map. */
   nameOf?: (idOrSlug: string) => string;
+  /** ReceptionSurface.hostNamesVoice: the summary line leaves the voice out (capability summaryVoice false). */
+  hostNamesVoice?: boolean;
+  /**
+   * The ONE language every sample is in (useVoiceSample's language; the served choice's samples use the same rule,
+   * lib/voice/choice-load.ts choiceSampleLanguage): the module says it under the cards (Q2, « Écouter » honesty).
+   */
+  sampleLanguage?: VoiceSampleLanguage;
 }
 
 export interface ReceptionModuleProps {
@@ -94,6 +107,8 @@ export interface ReceptionModuleProps {
    * card): the module's « Voix équivalente pour cette langue… » line, as vox. Before: no line on reception.
    */
   voiceNote?: "closestLanguage";
+  /** The samples' one language (data, VoiceModuleProps.sampleLanguage). */
+  sampleLanguage?: VoiceSampleLanguage;
 }
 
 const isPreset = (s: string): s is StylePresetId => (STYLE_PRESET_IDS as readonly string[]).includes(s);
@@ -101,7 +116,7 @@ const isPreset = (s: string): s is StylePresetId => (STYLE_PRESET_IDS as readonl
 const defaultName = (idOrSlug: string): string => voiceName(idOrSlug) ?? voiceName(catalogueIdOfSlug(idOrSlug) ?? "") ?? idOrSlug;
 
 /** TODAY's VoiceBrick gating, exactly. */
-export function receptionCapabilities(input: Pick<ReceptionModuleInput, "isAdmin" | "developerMode" | "showPace" | "micTest">): VoiceModuleCapabilities {
+export function receptionCapabilities(input: Pick<ReceptionModuleInput, "isAdmin" | "developerMode" | "showPace" | "micTest" | "hostNamesVoice">): VoiceModuleCapabilities {
   const level3 = showLevel3({ isAdmin: input.isAdmin, developerMode: input.developerMode });
   return {
     engineRow: false,
@@ -132,6 +147,8 @@ export function receptionCapabilities(input: Pick<ReceptionModuleInput, "isAdmin
     // The described admin engine block (VoiceAdminFields' engine part + VoiceSamplesAdmin): admins only; its
     // descriptors come from the site's lazily loaded components/bricks/voice/reception-admin-fields.ts.
     adminEngine: input.isAdmin,
+    // Q2 (VP D): the voice named once, by the host's header, where the host shows it.
+    ...(input.hostNamesVoice ? { summaryVoice: false } : {}),
   };
 }
 
@@ -209,6 +226,7 @@ export function receptionModuleProps(input: ReceptionModuleInput): ReceptionModu
     previewRate: listenPlaybackRate(choice, value),
     devFields: { limitRanges: ADVANCED_LIMITS, speedRange: SPEED_LIMITS },
     ...(receptionServesEquivalent(value, choice) ? { voiceNote: "closestLanguage" as const } : {}),
+    ...(input.sampleLanguage ? { sampleLanguage: input.sampleLanguage } : {}),
   };
 }
 
