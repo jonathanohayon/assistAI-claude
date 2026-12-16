@@ -5,14 +5,20 @@
  * la tuile "Centre d'appels sortant". Met en avant le plan premium ("Centre
  * d'appels pro") + CTA vers /dashboard/billing. Même chrome que les autres
  * modals du dashboard (backdrop blur + spring), accent chaud orange→rose.
+ *
+ * A modal dialog through lib/use-modal-dialog.ts: focus on its close button,
+ * every Tab trapped, Escape closes, focus back on the tile that opened it, the
+ * page behind inert. It closes by Escape, its X, « Later », or the backdrop.
  */
 
 import { AnimatePresence, motion } from "motion/react";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
+import { useRef } from "react";
 
 import { OUTBOUND_UPSELL_PLAN_KEY, outboundPlanName } from "@/lib/outbound-plan";
 import { planByKey } from "@/lib/plans";
+import { useModalDialog } from "@/lib/use-modal-dialog";
 
 function Bullet({ children }: { children: React.ReactNode }) {
   return (
@@ -40,6 +46,9 @@ export function UpsellModal({
   const premium = planByKey(OUTBOUND_UPSELL_PLAN_KEY);
   // One plan name everywhere (tile, checklist step, this modal): lib/outbound-plan.ts.
   const planName = outboundPlanName((k) => (tPlans.has(k) ? tPlans(k) : null));
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const closeRef = useRef<HTMLButtonElement | null>(null);
+  useModalDialog(open, dialogRef, onClose, closeRef);
 
   return (
     <AnimatePresence>
@@ -53,8 +62,11 @@ export function UpsellModal({
             onClick={onClose}
           />
           <motion.div
+            ref={dialogRef}
             role="dialog"
             aria-modal="true"
+            aria-labelledby="upsell-modal-title"
+            tabIndex={-1}
             initial={{ opacity: 0, y: 24, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 24, scale: 0.98 }}
@@ -74,7 +86,7 @@ export function UpsellModal({
                     </svg>
                     {t("upsellKicker")}
                   </div>
-                  <h3 className="mt-1.5 text-xl font-extrabold tracking-tight">
+                  <h3 id="upsell-modal-title" className="mt-1.5 text-xl font-extrabold tracking-tight">
                     {t("upsellTitle")}
                   </h3>
                   <p className="mt-1 text-[13px] text-white/85">
@@ -82,6 +94,7 @@ export function UpsellModal({
                   </p>
                 </div>
                 <button
+                  ref={closeRef}
                   type="button"
                   onClick={onClose}
                   className="rounded-full p-1.5 text-white/80 transition hover:bg-white/15 hover:text-white"

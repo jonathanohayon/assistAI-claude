@@ -1,3 +1,4 @@
+import { VoxStatusFrame } from "@/components/vox/BodyChrome";
 import { VoxNotFound } from "@/components/vox/StatusPage";
 
 // Task G: every 404 of the vox tree, inside the vox shell (this segment's
@@ -11,6 +12,12 @@ import { VoxNotFound } from "@/components/vox/StatusPage";
 // dir or data-site, empty body); the browser then renders this page in the vox
 // layout from the inlined payload. Status 404 + noindex are correct. Accepted
 // (VP): Suspense would make it a 200, global-not-found covers unmatched URLs only.
+// A /compte page's 404 renders in the shell (compte/not-found.tsx); one from the /compte layout
+// lands here with no shell: VoxStatusFrame draws the public chrome around it.
 export default function VoxNotFoundPage() {
-  return <VoxNotFound />;
+  return (
+    <VoxStatusFrame>
+      <VoxNotFound />
+    </VoxStatusFrame>
+  );
 }

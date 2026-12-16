@@ -42,6 +42,7 @@ import { voxAgentOf, voxAgentsView } from "../../components/vox/agents";
 import { AgentWizard } from "../../components/vox/AgentWizard";
 import { ClaimNotice } from "../../components/vox/ClaimNotice";
 import { CLAIM_SEE_PLAN, createSeesPlan } from "../../lib/connectors/client/claim-see-plan";
+import { DEFAULT_CONNECTOR_LIMITS } from "../../lib/connectors/limits";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { ToastProvider } from "../../components/vox/Toast";
@@ -308,6 +309,14 @@ async function main() {
       assert.ok(props, "the open wizard page draws AgentWizard");
       return props.supportUrl;
     };
+    // The create's trial_limit sentence names the limit: the page hands the view's max (page.limits.max) to the wizard as agentMax.
+    {
+      const trialOfTwo: ConnectorsPageView = { ...pageOf([conn()], { ok: true, price: null }, true), limits: { max: DEFAULT_CONNECTOR_LIMITS.trial, used: 1, inTrial: true } };
+      assert.equal(wizardProps(await renderWizardPage("fr", deps(trialOfTwo, DRY), null))?.agentMax, 2, "a trial with 1 of 2 agents: the wizard opens, agentMax = 2");
+      const trialOfThree: ConnectorsPageView = { ...trialOfTwo, limits: { max: 3, used: 1, inTrial: true } };
+      assert.equal(wizardProps(await renderWizardPage("fr", deps(trialOfThree, DRY), null))?.agentMax, 3, "agentMax follows the page's limit (mutated)");
+      assert.match(code("components/vox/AgentWizard.tsx"), /t\(k, \{ ports, max: agentMax \}\)/, "the form's sentences are formatted with the limit");
+    }
     assert.equal(await phoneOf({}), null, "SUPPORT_WHATSAPP unset → null");
     for (const bad of ["", "abc", "155500", "+1 555 000 0000"]) assert.equal(await phoneOf({ SUPPORT_WHATSAPP: bad }), null, `SUPPORT_WHATSAPP ${JSON.stringify(bad)} → null`);
     assert.equal(await phoneOf({ SUPPORT_WHATSAPP: " +15550000000 " }), supportWhatsappUrl("vox", "fr", { SUPPORT_WHATSAPP: "15550000000" }), "SUPPORT_WHATSAPP set → the vox link");
@@ -788,7 +797,7 @@ async function main() {
     orders_closed: true, max_reached: true, extra_number_unavailable: true, number_taken: true, account_inactive: true, claim_in_progress: true,
     claim_released: true, daily_purchase_cap: true, number_entitlement_plan_full: true, number_entitlement_trial_used: true, number_entitlement_none: true, purchase_failed: true, offer_stale: true, country_unavailable: true, invalid: true, rate_limited: true, network: true, generic: true,
   };
-  const ALL_PROPOSE: Record<ProposeRefusal, true> = { numbers_off: true, write_off: true, rate_limited: true, country_unavailable: true, search_failed: true, generic: true };
+  const ALL_PROPOSE: Record<ProposeRefusal, true> = { numbers_off: true, write_off: true, rate_limited: true, country_unavailable: true, contains_invalid: true, search_failed: true, generic: true };
   const ALL_CREATE: Record<CreateRefusal, true> = {
     write_off: true, unsafe_url: true, invalid: true, legacy_unacknowledged: true, first_connector_active: true, legacy_not_deletable: true, not_found: true,
     rate_limited: true, generic: true, voice: true, trial_limit: true, max_reached: true, orders_closed: true, unavailable: true,
@@ -907,12 +916,27 @@ async function main() {
       assert.ok(inactive.includes(`data-claim-error="account_inactive">${INACTIVE}</p>`), `${l}: account_inactive sentence`);
       assert.ok(inactive.includes(`data-see-plan="true"><a class="vx-lnk" href="/${l}/compte/facturation">`), `${l}: account_inactive → facturation`);
       assert.doesNotMatch(inactive, /r[ée]activ/i, `${l}: no « réactivez »`);
-      // trial_limit, both steps (VP 05/12): the trial's one agent / number is used; the offer is the way on, never « Activez ».
+      // trial_limit, both steps (VP 05/12): the trial's agents (the LIMIT, 2 by default since 16/12) / its one number are used; the offer is the way on, never « Activez ».
       const TL = {
-        fr: { agent: "Votre essai compte déjà son agent. L'ajout d'agents fait partie de l'offre.", number: "Votre essai inclut déjà son numéro. Un numéro de plus fait partie de l'offre." },
-        en: { agent: "Your trial already has its agent. Adding agents is part of the plan.", number: "Your trial already includes its number. One more number is part of the plan." },
+        fr: {
+          agent: "Votre essai compte déjà {max, plural, one {son agent} other {ses # agents}}. L'ajout d'agents fait partie de l'offre.",
+          agent2: "Votre essai compte déjà ses 2 agents. L'ajout d'agents fait partie de l'offre.",
+          agent1: "Votre essai compte déjà son agent. L'ajout d'agents fait partie de l'offre.",
+          number: "Votre essai inclut déjà son numéro. Un numéro de plus fait partie de l'offre.",
+        },
+        en: {
+          agent: "Your trial already has {max, plural, one {its agent} other {its # agents}}. Adding agents is part of the plan.",
+          agent2: "Your trial already has its 2 agents. Adding agents is part of the plan.",
+          agent1: "Your trial already has its agent. Adding agents is part of the plan.",
+          number: "Your trial already includes its number. One more number is part of the plan.",
+        },
       }[l];
       assert.equal(W.details.problem.form.trial_limit, TL.agent, `${l}: create trial_limit wording`);
+      // The sentence names the limit it was given (the wizard passes the server's page.limits.max as `max`).
+      const tl = (max: number) => voxT(l)("account.wizard.details.problem.form.trial_limit", { ports: "443", max });
+      assert.equal(tl(DEFAULT_CONNECTOR_LIMITS.trial), TL.agent2, `${l}: a trial's 3rd agent → the refusal names 2`);
+      assert.equal(tl(1), TL.agent1, `${l}: a limit of 1 → the singular`);
+      assert.notEqual(tl(1), TL.agent2, `${l}: mutant (the old limit 1) → not the « 2 agents » sentence`);
       assert.equal(W.number.claim.trial_limit, TL.number, `${l}: claim trial_limit wording`);
       const tlClaim = wrap(l, h(ClaimNotice, { locale: l, claiming: false, claimError: "trial_limit", supportEmail: null, supportUrl: null }));
       assert.ok(tlClaim.includes(`data-claim-error="trial_limit">${esc(TL.number)}</p>`), `${l}: claim trial_limit sentence`);

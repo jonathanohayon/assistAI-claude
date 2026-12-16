@@ -14,8 +14,8 @@
 // nextConnectorPrice: "paid with 0 connectors → the first one is included").
 // fr and en are both shown in EUR. MONTHLY prices only: no yearly price is
 // shown while online payment is closed (VP).
-// The free trial (VP: 14 days or 100 minutes, 1 agent with its number, no
-// card) is the account sign-up trial (lib/trial.ts TRIAL_DURATION_MS /
+// The free trial (VP: 14 days or 100 minutes, no card; Jonathan 16/12: 2
+// agents, ONE number, the minutes shared by the agents) is the account sign-up trial (lib/trial.ts TRIAL_DURATION_MS /
 // TRIAL_MINUTES_INCLUDED, through lib/trial-copy.ts TRIAL_COPY_VALUES) and
 // the trial connector limit (connectorLimits.trial, the same one
 // lib/connectors/entitlement.ts applies to an account in trial).

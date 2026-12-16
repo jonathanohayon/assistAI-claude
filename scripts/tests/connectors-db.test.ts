@@ -10,7 +10,7 @@
 //   3. the legacy card: zero rows + enabled legacy → one derived card on the
 //      OLDEST number; zero rows + off → none; >= 1 row → rows only;
 //   4. lastCallAt from calls.connector_id; limits from the stored catalogue
-//      row (trial 1 / paid 5 defaults, a stored paid 7), orders_closed;
+//      row (trial 2 / paid 5 defaults since 16/12, a stored paid 7), orders_closed;
 //   5. the admin catalogue PUT: omitted connectorLimits keeps the stored
 //      value, a valid one is written, > 10 is refused with nothing written.
 //   5b. C1b: the extra-connector price (absent = identical row bytes and no
@@ -176,8 +176,8 @@ async function main() {
   assert.deepEqual(tr.body!.connectors.map((c) => [c.id, c.derived, c.enabled, c.state, c.numberE164]), [["legacy", true, false, "off", null]], "zero rows + off with an address → an off derived card");
   assert.deepEqual(
     { limits: tr.body!.limits, canAdd: tr.body!.canAdd, legacyConversion: tr.body!.legacyConversion },
-    { limits: { max: 1, used: 1, inTrial: true }, canAdd: { ok: false, reason: "trial_limit", price: null }, legacyConversion: { willConvert: false, numberE164: null } },
-    "the off card counts as used; trial → no price; an off card never converts",
+    { limits: { max: 2, used: 1, inTrial: true }, canAdd: { ok: true, price: null }, legacyConversion: { willConvert: false, numberE164: null } },
+    "the off card counts as used (1 of the trial's 2); trial → no price; an off card never converts",
   );
 
   // Admin via asUserId: the target's rows (the legacy setting is ignored when rows exist).
@@ -374,31 +374,32 @@ async function main() {
   as(TENANT);
   assert.equal((await put({ connectorLimits: { paid: 7 } })).status, 403, "a tenant cannot write the catalogue");
   as(ADMIN);
-  assert.deepEqual(await getConnectorLimits(), { trial: 1, paid: 5 }, "no row → defaults");
+  assert.deepEqual(await getConnectorLimits(), { trial: 2, paid: 5 }, "no row → defaults (the trial: 2 agents since 16/12)");
   const g0 = (await (await adminCatalogue.GET()).json()) as Record<string, unknown>;
   assert.deepEqual(Object.keys(g0), ["catalogue", "engineOverrides", "engineOptions", "wouldFallBack"], "nothing stored → the pre-B1 keys (+ wouldFallBack)");
   const p0 = await put({ catalogue: { connect: { EUR: { monthly: 49 } } } });
   assert.deepEqual(Object.keys(p0.body), ["ok", "catalogue", "engineOverrides"], "PUT without limits → the pre-B1 keys");
   const p1 = await put({ connectorLimits: { paid: 7 } });
   assert.equal(p1.status, 200);
-  assert.deepEqual(p1.body.connectorLimits, { trial: 1, paid: 7 });
-  assert.deepEqual(JSON.parse((await stored())!).connectorLimits, { trial: 1, paid: 7 }, "written");
+  // A paid-only PUT starts from the limits in force: the default trial (2) is written with it.
+  assert.deepEqual(p1.body.connectorLimits, { trial: 2, paid: 7 });
+  assert.deepEqual(JSON.parse((await stored())!).connectorLimits, { trial: 2, paid: 7 }, "written");
   const p2 = await put({ catalogue: { connect: { EUR: { monthly: 49 } } } });
   assert.equal(p2.status, 200);
-  assert.deepEqual(p2.body.connectorLimits, { trial: 1, paid: 7 }, "omitted → unchanged");
+  assert.deepEqual(p2.body.connectorLimits, { trial: 2, paid: 7 }, "omitted → unchanged");
   const s2 = await stored();
   const p3 = await put({ connectorLimits: { paid: 11 } });
   assert.deepEqual([p3.status, p3.body], [400, { error: "invalid_catalogue", fields: ["connectorLimits.paid"] }], "> 10 refused");
   assert.equal(await stored(), s2, "the refusal wrote nothing");
   const p4 = await put({ catalogue: { connect: { EUR: { monthly: 59 } } } });
   assert.equal(p4.status, 200);
-  assert.deepEqual(JSON.parse((await stored())!).connectorLimits, { trial: 1, paid: 7 }, "a price-only write keeps the limits");
+  assert.deepEqual(JSON.parse((await stored())!).connectorLimits, { trial: 2, paid: 7 }, "a price-only write keeps the limits");
   await put({ catalogue: { connect: { EUR: { monthly: 49 } } } });
   as(ADMIN);
   const a3 = await get(`?asUserId=${ROWS}`);
   assert.deepEqual(a3.body!.limits, { max: 7, used: 2, inTrial: false }, "the page reads the stored limits");
   const ga = await adminCatalogue.GET();
-  assert.deepEqual(((await ga.json()) as Record<string, unknown>).connectorLimits, { trial: 1, paid: 7 }, "admin GET shows the limits");
+  assert.deepEqual(((await ga.json()) as Record<string, unknown>).connectorLimits, { trial: 2, paid: 7 }, "admin GET shows the limits");
   console.log("ok: lastCallAt, stored limits, admin PUT gate cases (omitted kept, valid written, > 10 refused)");
 
   // ── 5b. C1b: the extra-connector price (admin PUT gate cases) ──────────
@@ -416,7 +417,7 @@ async function main() {
   assert.equal(q2.status, 200);
   assert.deepEqual(q2.body.connectorExtraMonthly, { EUR: 25, ILS: 79 }, "partial: ILS keeps the default");
   assert.deepEqual(JSON.parse((await stored())!).connectorExtraMonthly, { EUR: 25, ILS: 79 }, "written");
-  assert.deepEqual(JSON.parse((await stored())!).connectorLimits, { trial: 1, paid: 7 }, "the limits are kept");
+  assert.deepEqual(JSON.parse((await stored())!).connectorLimits, { trial: 2, paid: 7 }, "the limits are kept");
   const q3 = await put({ connectorLimits: { paid: 7 } });
   assert.deepEqual(q3.body.connectorExtraMonthly, { EUR: 25, ILS: 79 }, "omitted → unchanged");
   const sPrice = await stored();

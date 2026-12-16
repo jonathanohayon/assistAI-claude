@@ -221,7 +221,7 @@
         "numbers": {
           "title": "One number per agent",
           "text": "Saved in your contacts, like a colleague.",
-          "label": "Your agents, each with its number"
+          "label": "Your agents and their numbers"
         },
         "contract": {
           "title": "A signed POST, a JSON back",
@@ -336,7 +336,7 @@
     "phone": {
       "title": "Contacts",
       "subtitle": "my agents",
-      "listLabel": "Your agents, each with its number",
+      "listLabel": "Your agents and their numbers",
       "agents": {
         "sales": "Sales agent",
         "support": "Support agent",
@@ -462,6 +462,10 @@
     "roles": {
       "lead": "Tamara leads the conversation",
       "voice": "Tamara only lends her voice"
+    },
+    "roleOption": {
+      "lead": "Tamara leads the conversation",
+      "voice": "Tamara lends her voice"
     },
     "settings": {
       "rail": "Settings per agent",
@@ -621,8 +625,8 @@
       "photoCaption": "A call to your agent, between two meetings."
     },
     "trial": {
-      "hero": "Free trial: {days} days or {minutes} minutes, {agents, plural, one {# agent with its number} other {# agents, each with its number}}, no card.",
-      "full": "The trial lasts {days} days or {minutes} call minutes, whichever comes first. It includes {agents, plural, one {# agent with its number} other {# agents, each with its number}}, and asks for no card."
+      "hero": "Free trial: {days} days or {minutes} minutes, {agents, plural, one {# agent with its number} other {# agents and one number}}, no card.",
+      "full": "The trial lasts {days} days or {minutes} call minutes, whichever comes first. It includes {agents, plural, one {# agent with its number} other {# agents and one number}}, and asks for no card."
     },
     "contractShort": {
       "rail": "The contract",
@@ -852,7 +856,18 @@
         "calls": "Calls",
         "settings": "Settings",
         "billing": "Billing",
-        "docs": "Documentation"
+        "docs": "Documentation",
+        "menu": "Menu"
+      },
+      "shell": {
+        "menuTitle": "Your space's menu",
+        "close": "Close the menu",
+        "collapse": "Collapse the menu",
+        "expand": "Expand the menu",
+        "statePrefix": "state:",
+        "newAgent": "New agent",
+        "trialShort": "Trial · {days, plural, one {# day} other {# days}}",
+        "trialMinutesOut": "Trial · minutes used up"
       },
       "agents": {
         "h1": "My agents",
@@ -1038,7 +1053,7 @@
               "unsafe_url": "This address can't be used. The help lists the accepted addresses.",
               "invalid": "A field is not valid. Check them.",
               "voice": "Pick one of the voices offered.",
-              "trial_limit": "Your trial already has its agent. Adding agents is part of the plan.",
+              "trial_limit": "Your trial already has {max, plural, one {its agent} other {its # agents}}. Adding agents is part of the plan.",
               "max_reached": "Your account has reached its number of agents.",
               "orders_closed": "Adding agents opens soon.",
               "legacy_unacknowledged": "Your current agent must first be saved in its settings.",
@@ -1079,6 +1094,13 @@
           "taking": "Assigning the number…",
           "loading": "Looking for a number…",
           "none": "No number is available right now. Try again later.",
+          "noneContains": "No available number contains “{digits}”. Try other digits or clear the field.",
+          "contains": {
+            "label": "Contains",
+            "hint": "Optional: digits the number must contain ({min} to {max}), without the leading zero.",
+            "search": "Search",
+            "invalid": "Enter {min} to {max} digits, or clear the field."
+          },
           "off": "Numbers open soon. Your agent is saved: you will give it its number from My agents.",
           "resumed": "This agent is saved without a number. Give it its number so it can answer.",
           "claimed": "Your agent's number",
@@ -1096,6 +1118,7 @@
             "write_off": "Changes are not open on your account yet.",
             "rate_limited": "Too many searches in a row. Try again in a few minutes.",
             "country_unavailable": "Numbers are not offered in this country yet.",
+            "contains_invalid": "Enter {min} to {max} digits, or clear the field.",
             "search_failed": "The number search failed. Try again.",
             "generic": "The number search could not start. Try again."
           },
@@ -1379,7 +1402,7 @@
         }
       },
       "engineSelect": {
-        "auto": "As the account (recommended)",
+        "auto": "As the account",
         "autoMeans": "With this language, calls currently use <engine>{name}</engine>.",
         "chooseLanguage": "Choose a language for this engine.",
         "storedMismatch": "The saved language ({language}) is not spoken by this engine: calls currently use <engine>{name}</engine>. Choose a language, or “As the account”.",
@@ -1430,6 +1453,20 @@
         "retry": "Try again",
         "home": "Back to the home page",
         "help": "Read the help"
+      },
+      "account": {
+        "notFound": {
+          "title": "Not found · Vox Tamara",
+          "h1": "This page does not exist",
+          "lede": "What you are looking for does not exist, or is not in your account."
+        },
+        "error": {
+          "title": "Error · Vox Tamara",
+          "h1": "This page could not be shown",
+          "lede": "Something went wrong on our side. Try again in a moment.",
+          "retry": "Try again"
+        },
+        "agents": "Back to My agents"
       }
     },
     "start": {

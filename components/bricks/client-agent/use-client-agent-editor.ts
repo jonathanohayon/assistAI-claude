@@ -22,6 +22,8 @@
 
 import { useEffect, useState } from "react";
 
+import { fillSampleAgent, isSampleAgentUrl, VOX_SAMPLE_AGENT_LIVE } from "@/components/vox/sample-agent";
+
 import {
   clientAgentRowVisible,
   clientAgentSaveRefusal,
@@ -205,7 +207,23 @@ export type UseClientAgentSettingsInput = {
   /** The secret the server generated in the last save's answer (memory only). */
   generated: string | null;
   onGeneratedDone?: () => void;
+  /** The sample agent is live (VOX_SAMPLE_AGENT_LIVE; tests pass false). */
+  sampleAgent?: boolean;
 };
+
+/**
+ * What the address field says about the sample agent: "offer" (empty field,
+ * the sample is live: the one-tap « Utiliser » row), "note" (the field HOLDS
+ * the sample, typed or tapped: this is a try-out agent, the live calls would
+ * ask it), or nothing. Never a prefill: the field stays the tenant's.
+ */
+export type SampleAgentHint = "offer" | "note" | null;
+export function sampleAgentHint(url: string, live: boolean): SampleAgentHint {
+  const u = url.trim();
+  if (isSampleAgentUrl(u)) return "note";
+  if (u === "" && live) return "offer";
+  return null;
+}
 
 export type UseClientAgentSettings = {
   /** The draft's clientAgent settings. */
@@ -222,6 +240,12 @@ export type UseClientAgentSettings = {
   test: TestWords | "running" | null;
   /** Changed address + kept secret: the test would run unsigned, save first. */
   testBlocked: boolean;
+  /** The sample agent's row or note under the address field (sampleAgentHint). */
+  sampleHint: SampleAgentHint;
+  /** The STORED address is the sample's: the saved row's « Agent d'exemple » marker. */
+  savedIsSample: boolean;
+  /** « Utiliser »: the sample's address into the draft, through setUrl. Never saves. */
+  fillSample: () => void;
   setUrl: (url: string) => void;
   setMode: (mode: ClientAgentMode) => void;
   /** "Générer" (no secret) or "Régénérer" (asks to confirm first). */
@@ -249,6 +273,7 @@ export function useClientAgentSettings({
   sampleTest,
   generated,
   onGeneratedDone,
+  sampleAgent = VOX_SAMPLE_AGENT_LIVE,
 }: UseClientAgentSettingsInput): UseClientAgentSettings {
   const ca = tools.clientAgent;
   const [confirming, setConfirming] = useState(false);
@@ -300,6 +325,11 @@ export function useClientAgentSettings({
     }
   };
 
+  const setUrl = (url: string) => {
+    setTest(null);
+    set({ url });
+  };
+
   return {
     ca,
     secret,
@@ -308,10 +338,10 @@ export function useClientAgentSettings({
     copied,
     test,
     testBlocked,
-    setUrl: (url) => {
-      setTest(null);
-      set({ url });
-    },
+    sampleHint: sampleAgentHint(ca.url, sampleAgent),
+    savedIsSample: isSampleAgentUrl(storedUrl),
+    fillSample: () => fillSampleAgent(setUrl),
+    setUrl,
     setMode: (mode) => set({ mode }),
     // Regenerating breaks the secret the customer's agent uses: ask first.
     requestSecret: () => (secret === "set" ? setConfirming(true) : generate()),

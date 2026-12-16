@@ -223,6 +223,18 @@ jobs:
       - uses: ./.github/actions/ci-setup
       - name: Postgres server binaries on PATH (the runner starts its own throwaway server)
         run: echo "$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)" >> "$GITHUB_PATH"
+      # The runner image ships a Microsoft apt source; when it answers 403,
+      # `--with-deps` (apt-get update) fails before any test (runs 49578832309,
+      # 49827462334). Chromium's deps come from Ubuntu's own archive, so that
+      # source is moved aside for this job only (names printed, no retry).
+      - name: Drop the runner's Microsoft apt source (not needed for Chromium's deps)
+        run: |
+          set -euo pipefail
+          files=$(grep -rlsE 'packages\.microsoft\.com' /etc/apt/sources.list /etc/apt/sources.list.d/ || true)
+          if [ -z "$files" ]; then echo "apt: no Microsoft source configured"; exit 0; fi
+          for f in $files; do echo "apt: moving aside $f"; sudo mv "$f" "$f.disabled-by-ci"; done
+          if grep -rlsE 'packages\.microsoft\.com' /etc/apt/sources.list /etc/apt/sources.list.d/ | grep -v '\.disabled-by-ci$'; then echo "apt: a Microsoft source is still active"; exit 1; fi
+          echo "apt: Microsoft source disabled for this job"
       - name: Chromium headless shell (the pinned playwright-core's revision)
         run: bash scripts/ci/run-logged.sh browser-install npx playwright-core install --with-deps chromium-headless-shell
       - name: Production build (the runner's clean env, no provider key)

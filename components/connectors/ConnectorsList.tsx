@@ -28,6 +28,7 @@ import {
 } from "@/lib/connectors/list-view";
 import { menuKeyAction } from "@/lib/connectors/menu-keys";
 import type { ConnectorsPageView } from "@/lib/connectors/types";
+import { useModalDialog } from "@/lib/use-modal-dialog";
 
 export type ConnectorsListCallbacks = {
   onToggle?: (id: string, enabled: boolean) => void;
@@ -345,7 +346,9 @@ export function CardMenu({ label, onDelete, defaultOpen = false }: { label: stri
             role="menuitem"
             className={`${DANGER} w-full justify-start`}
             onClick={() => {
-              setOpen(false);
+              // Focus back on « … » first: it is the delete dialog's trigger (useModalDialog returns
+              // focus there on close), not this item, which leaves with the menu.
+              close(true);
               onDelete();
             }}
             data-delete
@@ -565,18 +568,22 @@ export function DeleteConnectorDialog({
   onConfirm: () => void;
 }) {
   const t = useTranslations("ConnectorsList.deleteDialog");
+  // A modal dialog through lib/use-modal-dialog.ts (mounted = open): focus on Cancel, every Tab
+  // trapped, Escape cancels, focus back on the card's « … » button, the page behind inert.
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  useModalDialog(true, dialogRef, onCancel, cancelRef);
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#0f172a]/40 p-4 sm:items-center" onClick={onCancel}>
       <div
+        ref={dialogRef}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="connector-delete-title"
         aria-describedby="connector-delete-body"
+        tabIndex={-1}
         className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") onCancel();
-        }}
         data-delete-dialog
       >
         <h2 id="connector-delete-title" className="font-display text-lg text-[#18181b]">
@@ -593,7 +600,7 @@ export function DeleteConnectorDialog({
         </div>
         <div className="mt-5 flex flex-wrap justify-end gap-2">
           {/* Cancel first and focused: deleting is the deliberate choice. */}
-          <button type="button" className={BUTTON} onClick={onCancel} autoFocus>
+          <button ref={cancelRef} type="button" className={BUTTON} onClick={onCancel}>
             {t("cancel")}
           </button>
           <button

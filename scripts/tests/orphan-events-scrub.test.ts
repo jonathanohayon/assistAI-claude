@@ -12,7 +12,11 @@
 //        account → out of scope (null);
 //      - idempotent: a decided row, once applied, no longer changes.
 //   2. The switch: exactly "on" writes; anything else counts only.
-//   3. The summary line's exact strings.
+//   3. The summary line's exact strings: the TOTAL of in-scope candidates
+//      (not the capped sample N), "examined N = the cap" only when the sample
+//      was cut, ceil(total / cap) daily passes, the unclassified NAMES
+//      (sanitized, distinct, sorted, 20 then "(+k more)"); mutant: N reported
+//      as the total → RED.
 //   4. The step through the route (fake DB): its hour only; a throw is
 //      fail-open (200, other phases ran, one orphan_events_scrub_failed).
 //   5. Mutants: (a) the cutoff dropped, (b) admin messages blanked too,
@@ -52,6 +56,9 @@ import {
   orphanMessageKept,
   orphanMessageKeptByLists,
   orphanEventsSummary,
+  orphanScrubPasses,
+  ORPHAN_EVENTS_SCRUB_CAP,
+  type OrphanEventsScrubResult,
   parseOrphanEventsScrubSwitch,
   type OrphanEventChange,
   type OrphanEventRow,
@@ -182,11 +189,50 @@ for (const v of [undefined, null, "", "ON", " on", "on ", "true", "1", "off", "c
 ok("switch: exactly \"on\" writes; unset / anything else counts only");
 
 // ── 3. the summary line ────────────────────────────────────────────────────
-assert.equal(orphanEventsSummary({ state: "counted", examined: 5000, wouldChange: 812, unclassified: 40 }), "orphan events to scrub: 5000 (would change 812, of which unclassified: 40)");
-assert.equal(orphanEventsSummary({ state: "scrubbed", changed: 812, unclassified: 40, remaining: 3 }), "orphan events scrubbed: 812 (of which unclassified: 40; remaining: 3)");
+assert.equal(ORPHAN_EVENTS_SCRUB_CAP, 5000);
+type Line = (r: OrphanEventsScrubResult) => string;
+const UNC = ["worker_event_unclassified", "some_future_event", "worker_event_unclassified"];
+function checkLines(line: Line) {
+  // total > cap (prod's first line had N = the cap): the total, the sample note, the passes, the names.
+  assert.equal(
+    line({ state: "counted", examined: 5000, wouldChange: 4726, unclassified: 5, total: 12345, unclassifiedNames: UNC }),
+    "orphan events to scrub: 12345 in scope (examined 5000 = the cap, would change 4726 of them, of which unclassified: 5 [some_future_event, worker_event_unclassified]; ~3 daily passes at 5000/run)",
+    "total > cap",
+  );
+  // total <= cap and the sample not cut: no "examined" wording.
+  assert.equal(
+    line({ state: "counted", examined: 812, wouldChange: 700, unclassified: 0, total: 700, unclassifiedNames: [] }),
+    "orphan events to scrub: 700 in scope (would change 700, of which unclassified: 0; ~1 daily pass at 5000/run)",
+    "total <= cap",
+  );
+  assert.equal(
+    line({ state: "counted", examined: 0, wouldChange: 0, unclassified: 0, total: 0, unclassifiedNames: [] }),
+    "orphan events to scrub: 0 in scope (would change 0, of which unclassified: 0; ~0 daily passes at 5000/run)",
+    "nothing in scope",
+  );
+  assert.equal(
+    line({ state: "scrubbed", changed: 812, unclassified: 2, remaining: 3, unclassifiedNames: UNC }),
+    "orphan events scrubbed: 812 (of which unclassified: 2 [some_future_event, worker_event_unclassified]; remaining: 3)",
+    "write mode names them too",
+  );
+}
+checkLines(orphanEventsSummary);
+assert.deepEqual([0, 1, 4999, 5000, 5001, 12345].map((t) => orphanScrubPasses(t)), [0, 1, 1, 1, 2, 3], "passes = ceil(total / cap)");
+// Names: sanitized (charset, 64 max), distinct, sorted.
+const sanitized = orphanEventsSummary({ state: "scrubbed", changed: 5, unclassified: 5, remaining: 0, unclassifiedNames: ["bad name!", "x".repeat(65), "ok.name:v-1", "ok.name:v-1", "", "<script>", "x".repeat(64)] });
+assert.equal(sanitized, `orphan events scrubbed: 5 (of which unclassified: 5 [[unnamed], ok.name:v-1, ${"x".repeat(64)}]; remaining: 0)`, "names sanitized");
+assert.ok(!sanitized.includes("bad name") && !sanitized.includes("<script>") && !sanitized.includes("x".repeat(65)), "no unsafe name leaks (presence: the 64-char one IS shown)");
+// The 20-name cap.
+const many = Array.from({ length: 25 }, (_, i) => `n${String(i).padStart(2, "0")}`).reverse();
+const capped = orphanEventsSummary({ state: "scrubbed", changed: 25, unclassified: 25, remaining: 0, unclassifiedNames: many });
+assert.equal(capped, `orphan events scrubbed: 25 (of which unclassified: 25 [${many.slice().sort().slice(0, 20).join(", ")} (+5 more)]; remaining: 0)`, "20 names then (+k more)");
+assert.equal(orphanEventsSummary({ state: "scrubbed", changed: 20, unclassified: 20, remaining: 0, unclassifiedNames: many.slice(0, 20) }).includes("more"), false, "exactly 20: no (+k more)");
+// MUTANT: the capped sample N reported as the total → RED.
+const nAsTotal: Line = (r) => orphanEventsSummary(r.state === "counted" ? { ...r, total: r.examined } : r);
+assert.throws(() => checkLines(nAsTotal), /total > cap/, "mutant: N reported as the total is RED");
 assert.equal(orphanEventsSummary({ state: "skipped" }), "orphan events: skipped");
 assert.equal(orphanEventsSummary({ state: "failed" }), "orphan events: failed");
-ok("summary: the exact strings in both modes, skipped, failed");
+ok("summary: the total (not N), sample note, passes, sanitized / capped unclassified names in both modes; skipped, failed; mutant N-as-total RED");
 
 // ── 5. mutants ─────────────────────────────────────────────────────────────
 // (a) the cutoff dropped: every user-less row is in scope.
@@ -233,7 +279,7 @@ async function routePart() {
 
   // The default hook: its hour → a count-only run (switch unset; fake DB: no row) and NO write.
   const inHour = await defaultRun(at(ORPHAN_EVENTS_SCRUB_HOUR_UTC));
-  assert.deepEqual(inHour, { state: "counted", examined: 0, wouldChange: 0, unclassified: 0 });
+  assert.deepEqual(inHour, { state: "counted", examined: 0, wouldChange: 0, unclassified: 0, total: 0, unclassifiedNames: [] });
   assert.ok(fake.fakeDbOps().some((o) => o.kind === "select" && o.table === "events"), "presence: the count run read events");
   assert.ok(!fake.fakeDbOps().some((o) => o.kind === "update" || o.kind === "execute" || o.kind === "delete"), "count-only writes nothing");
   fake.resetFakeDbOps();
@@ -241,10 +287,10 @@ async function routePart() {
   assert.equal(fake.fakeDbOps().length, 0, "another hour: no query at all");
 
   // Presence: a passing step's line is in the answer, no failure event.
-  orphan.orphanEventsScrubHook.run = async () => ({ state: "counted", examined: 7, wouldChange: 2, unclassified: 1 });
+  orphan.orphanEventsScrubHook.run = async () => ({ state: "counted", examined: 7, wouldChange: 2, unclassified: 1, total: 2, unclassifiedNames: ["some_future_event"] });
   const good = await call();
   assert.equal(good.status, 200);
-  assert.equal(good.body.orphanEvents, "orphan events to scrub: 7 (would change 2, of which unclassified: 1)");
+  assert.equal(good.body.orphanEvents, "orphan events to scrub: 2 in scope (would change 2, of which unclassified: 1 [some_future_event]; ~1 daily pass at 5000/run)");
   assert.equal(good.failures.length, 0);
 
   // The step THROWS: 200, the other phases ran as before, one admin event, "failed".

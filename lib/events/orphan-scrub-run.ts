@@ -9,7 +9,14 @@
 // Two modes (ORPHAN_EVENTS_SCRUB, parseOrphanEventsScrubSwitch):
 //   - COUNT-ONLY (default): reads up to ORPHAN_EVENTS_SCRUB_CAP in-scope rows
 //     (by id), decides each one, writes NOTHING; reports N examined / M that
-//     would change / U of those under an unclassified name;
+//     would change / U of those under an unclassified name (+ their names),
+//     and the TOTAL of in-scope candidates (the SQL candidate filter's
+//     count(*), the same query as write mode's `remaining`): N is the cap
+//     when the backlog is bigger, so M / U are then a sample, the total is not.
+//     COST [INF, unmeasured]: the scope's leading `user_id IS NULL` can use
+//     events_user_event_created_idx (user_id, event, created_at), but every
+//     in-scope row's heap tuple is read for the message / jsonpath test, so
+//     the count is one pass over all user-less pre-cutoff rows, once a day;
 //   - WRITE ("on"): selects up to the cap rows the SQL candidate filter marks
 //     personal, decides each one with the same pure function, rewrites only
 //     the ones that change (message blanked only where decided, metadata
@@ -71,12 +78,32 @@ export function orphanCandidateSql(): SQL {
 type Row = { id: string; userId: string | null; createdAt: Date; eventName: string; message: string; metadata: unknown };
 const rowFields = { id: events.id, userId: events.userId, createdAt: events.createdAt, eventName: events.event, message: events.message, metadata: events.metadata };
 
+/** In-scope candidate rows, ALL of them: count-only's total and write mode's `remaining` (one query). */
+async function countOrphanCandidates(): Promise<number> {
+  const [left] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(events)
+    .where(and(inScope(), orphanCandidateSql()));
+  return Number(left?.n ?? 0);
+}
+
 /** One run in `mode`. Throws on a DB error (orphanEventsScrubSafely reports it). */
 export async function runOrphanEventsScrub(mode: OrphanEventsScrubMode): Promise<OrphanEventsScrubResult> {
   if (mode !== "on") {
     const rows: Row[] = await db.select(rowFields).from(events).where(inScope()).orderBy(asc(events.id)).limit(ORPHAN_EVENTS_SCRUB_CAP);
-    const decided = rows.map((r) => decideOrphanEventScrub(r)).filter((c) => c !== null);
-    return { state: "counted", examined: rows.length, wouldChange: decided.length, unclassified: decided.filter((c) => c.unclassified).length };
+    const decided = rows.flatMap((r) => {
+      const c = decideOrphanEventScrub(r);
+      return c ? [{ ...c, eventName: r.eventName }] : [];
+    });
+    const unclassified = decided.filter((c) => c.unclassified);
+    return {
+      state: "counted",
+      examined: rows.length,
+      wouldChange: decided.length,
+      unclassified: unclassified.length,
+      total: await countOrphanCandidates(),
+      unclassifiedNames: unclassified.map((c) => c.eventName),
+    };
   }
 
   const rows: Row[] = await db
@@ -87,10 +114,11 @@ export async function runOrphanEventsScrub(mode: OrphanEventsScrubMode): Promise
     .limit(ORPHAN_EVENTS_SCRUB_CAP);
   const changes = rows.flatMap((r) => {
     const c = decideOrphanEventScrub(r);
-    return c ? [{ id: r.id, ...c }] : [];
+    return c ? [{ id: r.id, eventName: r.eventName, ...c }] : [];
   });
   let changed = 0;
   let unclassified = 0;
+  const unclassifiedNames: string[] = [];
   for (let i = 0; i < changes.length; i += UPDATE_CHUNK) {
     const chunk = changes.slice(i, i + UPDATE_CHUNK);
     const values = sql.join(
@@ -107,13 +135,13 @@ export async function runOrphanEventsScrub(mode: OrphanEventsScrubMode): Promise
       RETURNING e.id::text AS id`);
     const doneIds = new Set((Array.isArray(done) ? done : (done as { rows: unknown[] }).rows).map((r) => String((r as { id: unknown }).id)));
     changed += doneIds.size;
-    unclassified += chunk.filter((c) => c.unclassified && doneIds.has(c.id)).length;
+    for (const c of chunk) {
+      if (!c.unclassified || !doneIds.has(c.id)) continue;
+      unclassified++;
+      unclassifiedNames.push(c.eventName);
+    }
   }
-  const [left] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(events)
-    .where(and(inScope(), orphanCandidateSql()));
-  return { state: "scrubbed", changed, unclassified, remaining: Number(left?.n ?? 0) };
+  return { state: "scrubbed", changed, unclassified, remaining: await countOrphanCandidates(), unclassifiedNames };
 }
 
 const errorClass = (e: unknown) => (e instanceof Error && /^[A-Za-z]{1,64}$/.test(e.name) ? e.name : "unknown");

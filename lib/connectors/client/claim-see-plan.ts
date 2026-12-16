@@ -5,7 +5,7 @@
 //     lib/connectors/number-entitlement.ts), account_inactive (no active
 //     plan, returning e-mails included) and trial_limit (the trial's one
 //     number is used);
-//   create (step 1, the form's refusal): trial_limit (the trial's one agent).
+//   create (step 1, the form's refusal): trial_limit (the trial's agents are all used).
 export const CLAIM_SEE_PLAN = ["number_entitlement_plan_full", "number_entitlement_trial_used", "number_entitlement_none", "account_inactive", "trial_limit"] as const;
 export const CREATE_SEE_PLAN = ["trial_limit"] as const;
 

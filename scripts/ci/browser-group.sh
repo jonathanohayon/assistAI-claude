@@ -20,19 +20,23 @@ group_suites() {
   case "$1" in
     focus) echo "focus-visible" ;;
     tile) echo "tile-open" ;;
-    switches) echo "switches" ;;
-    landing) echo "modal-trap" ;;
+    switches) echo "switches app-shell" ;;
+    landing) echo "public-landing modal-trap" ;;
     flows) echo "no-accidental-save silent-save-block scan-x save-bar-390 glow-controls scan-dialog-a11y url-field-focus session-renewal" ;;
     *) return 1 ;;
   esac
 }
 GROUPS_ALL="focus tile switches landing flows"
-# Flows kept LOCAL (macOS Chromium), each with its reason. public-landing
-# measures rendered text widths against fixed room (the 390 select fit) and
-# those widths come from the platform's fonts: on the Linux runner the first
-# run measured the sample label at 303 px for 296 px of room, while macOS
-# passes. Not faked green here; the Linux reading is reported as a finding.
-LOCAL_ONLY="public-landing"
+# Flows kept LOCAL (macOS Chromium), each with its reason.
+# public-landing runs here: its Linux reading of the 390 select fit (303 px of
+# text in 296 px) was a real overflow, fixed by #735. Its opt-in parts stay
+# local because the CI run never passes their flags: --captures (screenshots
+# for review), --numbers-dry (a second server start) and --engine webkit.
+# app-shell (suite 95) runs in the switches group against the job's ONE build:
+# with the shell's code constant ON in the tree (#750) that build IS the
+# shell-ON app (no second build, the 300 s ceiling); while it is off the suite
+# prints « not run » and is green. Its --captures part stays local.
+LOCAL_ONLY=""
 
 if [ "${1:-}" = "--check" ]; then
   flows=()
@@ -50,7 +54,7 @@ if [ "${1:-}" = "--check" ]; then
     [ "$n" -eq 1 ] || { echo "FAIL CI group names $s, not a flow of the runner"; bad=1; }
   done
   [ "${#flows[@]}" -gt 0 ] || { echo "FAIL the runner listed no flow"; bad=1; }
-  [ "$bad" -eq 0 ] && echo "browser groups: PASS, ${#flows[@]} flows, each in exactly one group or local-only ($LOCAL_ONLY)" || exit 1
+  [ "$bad" -eq 0 ] && echo "browser groups: PASS, ${#flows[@]} flows, each in exactly one group or local-only (${LOCAL_ONLY:-none})" || exit 1
   exit 0
 fi
 

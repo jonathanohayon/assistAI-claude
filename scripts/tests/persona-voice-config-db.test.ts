@@ -203,7 +203,9 @@ async function main() {
     assert.deepEqual(pa.personaConfig, (await cfgOf(d)).personaConfig, "C/G: persona identical to the dashboard's");
   }
 
-  // ── D. stored v2 voice: kept as stored ───────────────────────────────────
+  // ── D. stored v2 voice: kept, its voice MIRRORED from the moved column ──
+  // (#764, the drift closure: before it, the v2 voiceId stayed on the old
+  // voice while the column moved; the style / everything else is kept.)
   {
     const p = await seed();
     const d = await seed();
@@ -220,10 +222,11 @@ async function main() {
     await ok(await dashPut(d, { voice: TO }), "D dashboard");
     const pa = await cfgOf(p);
     assert.equal(pa.voice, TO, "D: the column moved");
-    assert.deepEqual(pa.voiceConfig, before, "D: the stored v2 voice kept exactly");
+    assert.equal((before as { voiceId: string }).voiceId, FROM, "D: presence: the stored v2 voice started on the old voice");
+    assert.deepEqual(pa.voiceConfig, { ...(before as object), voiceId: TO }, "D: the stored v2 voice kept, its voiceId mirrored from the column");
     const da = await cfgOf(d);
     assert.equal(da.voice, TO);
-    assert.deepEqual(da.voiceConfig, before, "D: the dashboard route keeps it too");
+    assert.deepEqual(da.voiceConfig, { ...(before as object), voiceId: TO }, "D: the dashboard route mirrors it the same way");
   }
 
   // ── E. the gate is unchanged ─────────────────────────────────────────────

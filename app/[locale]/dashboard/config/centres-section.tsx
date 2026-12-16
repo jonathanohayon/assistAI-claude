@@ -5,11 +5,18 @@
  * name, address and the weekly hours grid (WeeklyHoursGrid: open/closed
  * toggle, times, "apply to the other days").
  *
+ * A modal dialog through lib/use-modal-dialog.ts: focus on (and the text of)
+ * its first field, every Tab trapped, Escape closes, focus back on the row
+ * that opened it, the page behind inert. It closes by Escape, its X, Done, or
+ * a click on the backdrop.
+ *
  * Used by: components/bricks/knowledge/SheetCard.tsx.
  */
 
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+
+import { useModalDialog } from "@/lib/use-modal-dialog";
 
 import { Switch } from "@/components/bricks/Switch";
 import { trackBarHeights } from "@/lib/ui/bar-height-vars";
@@ -56,23 +63,13 @@ export function CentreEditDrawer({
   }, []);
   const titleId = `centre-drawer-title-${centre.id}`;
 
-  // Focus first input on mount.
+  // Escape, the Tab trap, focus in on the first field and back on the opener, the page behind inert:
+  // the shared hook. Mounted = open.
+  useModalDialog(true, panelRef, onClose, firstInputRef);
+  // The first field's text selected on open (the hook has focused it).
   useEffect(() => {
-    firstInputRef.current?.focus();
     firstInputRef.current?.select();
   }, []);
-
-  // ESC closes.
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    document.addEventListener("keydown", handler);
-    return () => document.removeEventListener("keydown", handler);
-  }, [onClose]);
 
   const patchHours = (day: WeekDay, partial: Partial<DayHours>) => {
     onPatch({
@@ -107,6 +104,7 @@ export function CentreEditDrawer({
         ref={panelRef}
         role="dialog"
         aria-modal="true"
+        tabIndex={-1}
         aria-labelledby={titleId}
         data-drawer-scroll=""
         className="drawer-anim fixed right-0 top-0 flex h-full w-full max-w-[520px] scroll-pt-[var(--drawer-head-h,0px)] scroll-pb-[var(--drawer-foot-h,0px)] flex-col overflow-y-auto bg-white shadow-2xl"
@@ -129,7 +127,7 @@ export function CentreEditDrawer({
             type="button"
             onClick={onClose}
             aria-label={t("businessDrawerCloseAria")}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-[#475569] transition-all hover:bg-[#fee2e2] hover:text-[#dc2626] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0e7490]"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-[#475569] transition-all hover:bg-[#fee2e2] hover:text-[#dc2626] focus-visible:focus-ring"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" className="h-4 w-4">
               <path d="M18 6 6 18M6 6l12 12" />
@@ -149,7 +147,7 @@ export function CentreEditDrawer({
                 value={centre.name}
                 onChange={(e) => onPatch({ name: e.target.value })}
                 placeholder={t("businessDrawerNamePlaceholder")}
-                className="w-full min-h-[44px] rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-sm text-[#18181b] shadow-xs transition-colors placeholder:text-[#cbd5e1] focus:border-[#f59e0b] focus:outline-none focus:ring-4 focus:ring-[#f59e0b]/15"
+                className="w-full min-h-[44px] rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-sm text-[#18181b] shadow-xs transition-colors placeholder:text-[#cbd5e1] focus:border-[#f59e0b] focus-visible:focus-ring"
               />
             </div>
 
@@ -162,7 +160,7 @@ export function CentreEditDrawer({
                 value={centre.address}
                 onChange={(e) => onPatch({ address: e.target.value })}
                 placeholder={t("businessDrawerAddressPlaceholder")}
-                className="w-full min-h-[44px] rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-sm text-[#18181b] shadow-xs transition-colors placeholder:text-[#cbd5e1] focus:border-[#f59e0b] focus:outline-none focus:ring-4 focus:ring-[#f59e0b]/15"
+                className="w-full min-h-[44px] rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-sm text-[#18181b] shadow-xs transition-colors placeholder:text-[#cbd5e1] focus:border-[#f59e0b] focus-visible:focus-ring"
               />
             </div>
           </div>
@@ -229,8 +227,19 @@ export function CentreEditDrawer({
 }
 
 // ─── WeeklyHoursGrid ─────────────────────────────────────────────────────
+//
+// Fit at 390 (VP 15/12): each time input is at least 6.5rem (104 px) wide.
+// Its content box (104 - px-2 16 - border 2 = 86 px) holds « 00:00 » in the
+// 12 px mono font (5 × 0.6em = 36 px; Linux DejaVu Sans Mono 0.602em: 36.1 px)
+// + Chromium's clock icon (~26 px: the old 55 px box showed 4 of the 5 glyphs)
+// + 24 px headroom for wider fonts. Two of them do not fit beside the label,
+// the switch, the arrow and the copy button below 640 px (a 390 drawer row has
+// 324 px; that needs 2 × 104 + 177), so below `sm` the times wrap to their own
+// row under the day label (order-last + basis-full) and the copy button stays
+// on the first row, at its end (ms-auto: mirrored in RTL). From `sm` one row.
+// The times are LTR in every locale (dir="ltr": the mono font in Hebrew too).
 
-function WeeklyHoursGrid({
+export function WeeklyHoursGrid({
   hours,
   onPatch,
   onApplyToOthers,
@@ -256,7 +265,7 @@ function WeeklyHoursGrid({
                 : "border-[#f1f5f9] bg-[#f8fafc]"
             } ${!valid ? "border-[#dc2626] bg-[#fef2f2]" : ""}`}
           >
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
               <span className="w-9 shrink-0 text-[11px] font-bold uppercase tracking-wider text-[#475569]">
                 {labels.short}
               </span>
@@ -268,23 +277,27 @@ function WeeklyHoursGrid({
                 tone="green"
               />
 
-              <input
-                type="time"
-                value={day.openTime}
-                onChange={(e) => onPatch(d, { openTime: e.target.value })}
-                disabled={!day.open}
-                aria-label={t("businessHoursOpenTimeAria", { day: labels.long })}
-                className="min-h-[40px] min-w-0 flex-1 rounded-lg border border-[#e2e8f0] bg-white px-2 py-1.5 text-xs font-mono text-[#18181b] shadow-xs transition-colors focus:border-[#f59e0b] focus:outline-none focus:ring-2 focus:ring-[#f59e0b]/30 disabled:cursor-not-allowed disabled:bg-[#f1f5f9] disabled:opacity-50"
-              />
-              <span className="text-[11px] text-[#94a3b8]">→</span>
-              <input
-                type="time"
-                value={day.closeTime}
-                onChange={(e) => onPatch(d, { closeTime: e.target.value })}
-                disabled={!day.open}
-                aria-label={t("businessHoursCloseTimeAria", { day: labels.long })}
-                className="min-h-[40px] min-w-0 flex-1 rounded-lg border border-[#e2e8f0] bg-white px-2 py-1.5 text-xs font-mono text-[#18181b] shadow-xs transition-colors focus:border-[#f59e0b] focus:outline-none focus:ring-2 focus:ring-[#f59e0b]/30 disabled:cursor-not-allowed disabled:bg-[#f1f5f9] disabled:opacity-50"
-              />
+              <div data-hours-times="" className="order-last flex basis-full items-center gap-2.5 sm:order-none sm:flex-1">
+                <input
+                  type="time"
+                  dir="ltr"
+                  value={day.openTime}
+                  onChange={(e) => onPatch(d, { openTime: e.target.value })}
+                  disabled={!day.open}
+                  aria-label={t("businessHoursOpenTimeAria", { day: labels.long })}
+                  className="min-h-[40px] min-w-[6.5rem] flex-1 rounded-lg border border-[#e2e8f0] bg-white px-2 py-1.5 text-xs font-mono text-[#18181b] shadow-xs transition-colors focus:border-[#f59e0b] focus-visible:focus-ring disabled:cursor-not-allowed disabled:bg-[#f1f5f9] disabled:opacity-50"
+                />
+                <span aria-hidden="true" className="inline-block text-[11px] text-[#94a3b8] rtl:rotate-180">→</span>
+                <input
+                  type="time"
+                  dir="ltr"
+                  value={day.closeTime}
+                  onChange={(e) => onPatch(d, { closeTime: e.target.value })}
+                  disabled={!day.open}
+                  aria-label={t("businessHoursCloseTimeAria", { day: labels.long })}
+                  className="min-h-[40px] min-w-[6.5rem] flex-1 rounded-lg border border-[#e2e8f0] bg-white px-2 py-1.5 text-xs font-mono text-[#18181b] shadow-xs transition-colors focus:border-[#f59e0b] focus-visible:focus-ring disabled:cursor-not-allowed disabled:bg-[#f1f5f9] disabled:opacity-50"
+                />
+              </div>
 
               <button
                 type="button"
@@ -292,7 +305,7 @@ function WeeklyHoursGrid({
                 disabled={!day.open}
                 title={t("businessHoursApplyToOthersTitle")}
                 aria-label={t("businessHoursApplyToOthersAria", { day: labels.long })}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#e2e8f0] bg-white text-[#0e7490] transition-colors hover:border-[#0e7490] hover:bg-[#ecfeff] disabled:cursor-not-allowed disabled:opacity-30"
+                className="ms-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#e2e8f0] bg-white text-[#0e7490] transition-colors hover:border-[#0e7490] hover:bg-[#ecfeff] disabled:cursor-not-allowed disabled:opacity-30 sm:ms-0"
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
                   <rect x="9" y="9" width="13" height="13" rx="2" />

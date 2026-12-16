@@ -78,7 +78,10 @@ try {
     assert.match(src, /import \{ removeBuildDir \} from "\.\/lib\/browser-build-dir\.mjs";/);
     const skip = src.indexOf("if (opts.skipBuild)");
     const removal = src.indexOf("removeBuildDir(ROOT)");
-    const build = src.indexOf('run("node", [next, "build"]');
+    // The MAIN build (its own build.log), not the --app-shell copy's build (build-app-shell.log, run in the copy).
+    const build = src.indexOf('run("node", [next, "build"], { env: cleanEnv(), log: path.join(RUN_DIR, "build.log")');
+    const copyBuild = src.indexOf('log: path.join(RUN_DIR, "build-app-shell.log")');
+    assert.ok(copyBuild > 0 && /cwd: state\.shellCopy/.test(src.slice(copyBuild, copyBuild + 200)), "the app-shell copy builds in its own tree (cwd: the copy), never the checkout's .next");
     assert.ok(skip > 0 && removal > skip && build > removal, "the removal sits in the non --skip-build branch, before `next build`");
     assert.equal(src.match(/removeBuildDir\(/g)?.length, 1, "removed in one place only");
     assert.match(src, /removed \.next \(fresh build\)/);

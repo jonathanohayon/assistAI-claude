@@ -169,7 +169,9 @@ const wrap = (locale: VoxLocale, node: ReactNode) =>
   renderToStaticMarkup(
     h(AppRouterContext.Provider, { value: ROUTER }, h(VoxIntlProvider, { locale, messages: voxMessages(locale) }, h(ToastProvider, null, node))),
   );
-const page = async (locale: VoxLocale, d: VoxBillingDeps) => wrap(locale, await renderBillingPage(locale, d));
+// The page with the account TABS (the shell OFF): this test checks the page and its tab bar; the shell-ON page
+// (no tabs, the rail marks the current item) is covered by vox-app-shell-pages / suite 95.
+const page = async (locale: VoxLocale, d: VoxBillingDeps) => wrap(locale, await renderBillingPage(locale, d, false));
 
 async function thrown(fn: () => Promise<unknown>): Promise<string> {
   try {
@@ -411,7 +413,7 @@ async function main() {
 
     // ── 9. The account tabs ──────────────────────────────────────────────────
     assert.match(paid, current(voxHref(l, "billing")), `${l}: Facturation is the current tab`);
-    const agents = wrap(l, await renderAgentsPage(l, deps()));
+    const agents = wrap(l, await renderAgentsPage(l, deps(), false)); // the tab bar (shell OFF)
     assert.match(agents, current(voxHref(l, "agents")), `${l}: Mes agents is the current tab on the list`);
     assert.ok(agents.includes(`href="${voxHref(l, "billing")}"`), `${l}: the list links to Facturation`);
   }
@@ -426,14 +428,14 @@ async function main() {
       return m ? Number(m[1]) : null;
     };
     const cases: [string, VoxBillingAccount, number, number][] = [
-      // [name, account, limit with the defaults {1, 5}, limit with the row {trial: 2, paid: 7}]
-      ["trialing", TRIAL, 1, 2],
-      ["paused trial", { ...TRIAL, subscriptionStatus: "trial_paused" }, 1, 2],
+      // [name, account, limit with the defaults {2, 5} (Jonathan 16/12: the trial has 2 agents), limit with the row {trial: 3, paid: 7}]
+      ["trialing", TRIAL, 2, 3],
+      ["paused trial", { ...TRIAL, subscriptionStatus: "trial_paused" }, 2, 3],
       ["active", PAID, 5, 7],
       ["expired", { ...PAID, subscriptionStatus: "expired" }, 5, 7],
       ["admin in trial", { ...TRIAL, role: "admin" }, 5, 7],
     ];
-    const mutatedRow: ConnectorLimits = { trial: 2, paid: 7 };
+    const mutatedRow: ConnectorLimits = { trial: 3, paid: 7 };
     for (const [name, account, byDefault, byRow] of cases) {
       const who = { subscriptionStatus: account.subscriptionStatus, role: account.role, site: account.site };
       assert.equal(byDefault, maxConnectors(who, defaultConnectorLimits()), `${name}: the expectation is the server's own maxConnectors`);
@@ -443,14 +445,17 @@ async function main() {
     // The site rule reaches the decision: a leads account has no account trial (lib/trial.ts) → the paid cap.
     const leads = { ...TRIAL, site: "leads" };
     assert.equal(await limitShown(leads), maxConnectors({ subscriptionStatus: "trialing", role: "user", site: "leads" }, defaultConnectorLimits()), `${l}: the site reaches maxConnectors`);
+    // The trial's figure is the LIMIT, never a literal: the default reads 2, a stored { trial: 1 } row reads 1 (an old literal 1, or a literal 2, is caught by one of them).
+    assert.equal(await limitShown(TRIAL), 2, `${l}: a trial reads 2 agents from the default limits`);
+    assert.equal(await limitShown(TRIAL, { trial: 1, paid: 5 }), 1, `${l}: a stored trial limit of 1 reads 1`);
     // A failed catalogue read → no limit row (never a default figure).
     assert.equal(await limitShown(PAID, null), null, `${l}: no limits → no row`);
-    // Mutant: the paid cap for everyone (what pricing.maxAgents shows) → a trial reads 5, not 1: caught above.
+    // Mutant: the paid cap for everyone (what pricing.maxAgents shows) → a trial reads 5, not 2: caught above.
     assert.equal(await limitShown(TRIAL, { trial: 5, paid: 5 }), 5);
     assert.notEqual(pricingOf().maxAgents, 1, "mutant: the paid cap (pricing.maxAgents) is not the trial cap");
     assert.doesNotMatch(readFileSync(path.join(ROOT, "app/vox-site/[locale]/compte/billing-render.tsx"), "utf8"), /maxAgents/, "the billing page never shows the hard-coded paid cap");
   }
-  console.log("  ✓ agent limit: maxConnectors (trialing 1, paused 1, active 5, expired 5, admin paid, site), catalogue-mutated, hard-coded-paid mutant caught");
+  console.log("  ✓ agent limit: maxConnectors (trialing 2, paused 2, active 5, expired 5, admin paid, site), catalogue-mutated, hard-coded-paid mutant caught");
 
   // ── 13. Two minute facts: the trial cap vs the plan's included minutes ───
   for (const l of VOX_LOCALES) {

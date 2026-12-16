@@ -76,7 +76,9 @@ const wrap = (locale: VoxLocale, node: ReactNode) =>
   renderToStaticMarkup(
     h(AppRouterContext.Provider, { value: ROUTER }, h(VoxIntlProvider, { locale, messages: voxMessages(locale) }, h(ToastProvider, null, node))),
   );
-const page = async (locale: VoxLocale, d: VoxSettingsDeps) => wrap(locale, await renderSettingsPage(locale, d));
+// The page with the account TABS (the shell OFF): this test checks the page and its tab bar; the shell-ON page
+// (no tabs; the rail marks the current item) is covered by vox-app-shell-pages / suite 95.
+const page = async (locale: VoxLocale, d: VoxSettingsDeps) => wrap(locale, await renderSettingsPage(locale, d, false));
 const settingsOf = (locale: VoxLocale) => VOX_MESSAGES[locale].Vox.account.settings;
 
 async function thrown(fn: () => Promise<unknown>): Promise<string> {

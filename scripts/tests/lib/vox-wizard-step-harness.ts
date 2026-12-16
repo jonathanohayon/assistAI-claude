@@ -14,4 +14,4 @@ M._resolveFilename = function (req: string, ...rest: unknown[]) {
   return /[\\/]lib[\\/]connectors[\\/]client[\\/]use-wizard\.tsx?$/.test(file) ? FAKE : file;
 };
 
-export { setFakeWizardStep } from "./vox-fake-use-wizard";
+export { setFakeWizardProblem, setFakeWizardStep } from "./vox-fake-use-wizard";

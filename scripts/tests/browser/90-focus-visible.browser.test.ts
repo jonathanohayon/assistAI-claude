@@ -30,6 +30,11 @@
 //     it FAILS, named "teal only": the known degradation, never a pass;
 //   - `focus-visible:focus-ring` on an outline-none button on violet → PASSES;
 //   - outline-none and nothing else → no sign at all.
+//
+// The he 390 save-dock walk and (c) landings (fr 390) are the NAMED PASS
+// `save-dock` (scripts/lib/browser-passes.mjs, VP 15/12): the default run
+// skips each with one line naming the pass (the fr 390 save-dock walk stays);
+// `--pass save-dock` runs them alone (none of the default sections above).
 import {
   accountEmail,
   ACCOUNTS,
@@ -55,6 +60,7 @@ import { fmtSign, installSrgb, signListProblems, tabWalk } from "./focus-measure
 import { pageReady, presence, sessionEmail } from "./focus-probes";
 import { landingProblems, type VariantLandings } from "./landing-equal";
 import type { Page } from "playwright-core";
+import { focusVisibleDockRuns, movedSkipLine, runsDefault, runsPass } from "../../lib/browser-passes.mjs";
 
 const LOCALES: Locale[] = ["fr", "he"];
 /**
@@ -526,10 +532,16 @@ function timing(section: string): void {
   mark = now;
 }
 
-void runSuite(async () => {
-  mark = Date.now();
-  const accounts = ACCOUNTS["focus-visible"];
-  probeScanLimit(accounts);
+/** The 390 save-dock walk's section name (its `timing:` line). */
+const dockSection = (l: Locale) => `focus-visible · ${l} · 390 save-dock walk (${TILES.length} tiles + presence + radio + long message)`;
+
+/**
+ * The default run's sections: per locale the probes, the tenant and public
+ * walks, the 390 save-dock walk; the VP captures (--captures only); the
+ * known list, whose verdict the caller asserts AFTER (c) (so a known-list red
+ * never hides (c) in a run with both). Not run under `--pass save-dock` alone.
+ */
+async function defaultSections(accounts: readonly number[]): Promise<() => void> {
   // key → the most failing elements with that key in one locale
   const failing = new Map<string, number>();
   const lines: string[] = [];
@@ -570,28 +582,49 @@ void runSuite(async () => {
       await context.close();
       timing(`focus-visible · ${l} · public walk (${pp.length} pages)`);
     }
-    // ── 390: the save dock never covers a control reached by Tab ──
-    await dockCheck(l, accounts[i]);
-    timing(`focus-visible · ${l} · 390 save-dock walk (${TILES.length} tiles + presence + radio + long message)`);
+    // ── 390: the save dock never covers a control reached by Tab (he 390: the pass `save-dock`) ──
+    if (focusVisibleDockRuns(l)) {
+      await dockCheck(l, accounts[i]);
+      timing(dockSection(l));
+    } else console.log(movedSkipLine("save-dock", dockSection(l)));
     for (const [k, n] of perKey) failing.set(k, Math.max(failing.get(k) ?? 0, n));
     ok(`${l}: ${[...perKey.values()].reduce((a, b) => a + b, 0)} focus signs below 3:1 across ${perKey.size} keys`);
   }
   if (notes.length) console.log(`pages that never stopped moving under reduced motion (measured anyway; a product finding):\n  ${notes.join("\n  ")}`);
   if (lines.length) console.log(`focus signs below 3:1 (known or not):\n${lines.join("\n")}`);
   const problems = signListProblems(failing, KNOWN_FOCUS_SIGNS, baseline);
-  // Printed now: (c)'s fail-fast presence control below must not hide it.
-  if (problems.length) console.log(`the known-list verdict (asserted after (c)):\n  ${problems.join("\n  ")}`);
-  // (c) LAST, so its verdict cannot block he 390, the known list or the
-  // captures above; it still counts in the suite's verdict (below).
+  if (problems.length) console.log(`the known-list verdict (asserted after (c) when it runs):\n  ${problems.join("\n  ")}`);
   // The VP's context captures are captures ONLY (never a check): without a
   // captures folder nothing would be written, so they are not walked.
   if (process.env.BROWSER_CAPTURES_DIR) {
     await vpContextCaptures(accounts[0]);
     timing("focus-visible · the VP's 390 context captures");
   } else console.log("VP captures: no captures folder (--captures), not walked");
-  const added = await landingCheck("fr", accounts[0]);
-  timing(`focus-visible · (c) landings (${TILES.length} tiles × ${LANDING_VARIANTS.length} variants, 1 load each, + 1 presence load)`);
-  assert.deepEqual(problems, [], `every focus sign below 3:1 is a KNOWN one (focus-visible-known-failures.ts), and the list only shrinks:\n${problems.join("\n")}`);
-  ok(`every failing focus sign is known (${[...failing.values()].reduce((a, b) => a + b, 0)} across ${failing.size} keys); the list only shrinks`);
-  assert.deepEqual(added, [], `fr 390: (c) step 1 changes a tile's landing (the landings differ across the CSS variants: a real side effect):\n${added.join("\n")}`);
+  return () => {
+    assert.deepEqual(problems, [], `every focus sign below 3:1 is a KNOWN one (focus-visible-known-failures.ts), and the list only shrinks:\n${problems.join("\n")}`);
+    ok(`every failing focus sign is known (${[...failing.values()].reduce((a, b) => a + b, 0)} across ${failing.size} keys); the list only shrinks`);
+  };
+}
+
+void runSuite(async () => {
+  mark = Date.now();
+  const accounts = ACCOUNTS["focus-visible"];
+  probeScanLimit(accounts);
+  const knownListVerdict = runsDefault() ? await defaultSections(accounts) : null;
+  // `--pass save-dock` without the default run: its he 390 save-dock walk here (with the default, inside defaultSections).
+  if (!runsDefault() && focusVisibleDockRuns("he")) {
+    await dockCheck("he", accounts[LOCALES.indexOf("he")]);
+    timing(dockSection("he"));
+  }
+  // (c) LAST: the named pass `save-dock` (moved out of the default run, VP 15/12).
+  const LANDINGS_SECTION = `focus-visible · (c) landings (${TILES.length} tiles × ${LANDING_VARIANTS.length} variants, 1 load each, + 1 presence load)`;
+  if (runsPass("save-dock")) {
+    const added = await landingCheck("fr", accounts[0]);
+    timing(LANDINGS_SECTION);
+    knownListVerdict?.();
+    assert.deepEqual(added, [], `fr 390: (c) step 1 changes a tile's landing (the landings differ across the CSS variants: a real side effect):\n${added.join("\n")}`);
+  } else {
+    console.log(movedSkipLine("save-dock", LANDINGS_SECTION));
+    knownListVerdict?.();
+  }
 });

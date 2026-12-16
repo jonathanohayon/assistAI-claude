@@ -33,6 +33,7 @@ export function Logo({
         </svg>
       </span>
       <span
+        data-wordmark=""
         className={`font-display text-xl leading-none tracking-tight transition-colors duration-300 ${
           tone === "onDark" ? "text-white" : "text-[#8b5cf6]"
         }`}

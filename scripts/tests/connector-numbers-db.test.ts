@@ -5,7 +5,8 @@
 //      written, the fakes never even loaded; CONNECTOR_NUMBERS=dry with
 //      CONNECTORS_WRITE unset → 404 connectors_write_off;
 //   2. dry, the WHOLE flow: a connector created WITHOUT a number (201; a
-//      trial's 2nd create → 409 trial_limit), tested (mocked agent), then
+//      trial's 2nd create → 201, its 3rd → 409 trial_limit: the trial has 2 agents
+//      since 16/12), tested (mocked agent), then
 //      claim { connectorId } → the number attached (connectors.phone_number_id),
 //      deterministic +1555 mock numbers, the same DB rows (sid ""), delete
 //      releases; a deleted connector → 404; ZERO real calls: the fake
@@ -351,7 +352,9 @@ async function main() {
     ["setup_incomplete", "no_number", false],
     "B7: a connector created without a number shows setup_incomplete / no_number (never online), nothing to release",
   );
-  assert.deepEqual(await createDraft(2), { status: 409, body: { error: "trial_limit" } }, "the numberless 1st counts: a trial's 2nd create → 409 trial_limit");
+  // The trial has 2 agents (Jonathan 16/12): the numberless ones count, the 3rd create is refused.
+  draftId(await createDraft(2));
+  assert.deepEqual(await createDraft(24), { status: 409, body: { error: "trial_limit" } }, "the numberless ones count: a trial's 3rd create → 409 trial_limit");
   agentTests().length = 0;
   const tvTest = await testConn(tvConn);
   assert.deepEqual([tvTest.status, tvTest.body.ok], [200, true], "the test works on the numberless connector (mocked agent)");

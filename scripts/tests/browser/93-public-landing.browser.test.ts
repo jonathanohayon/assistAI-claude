@@ -164,7 +164,8 @@ import { effectiveEngineVoiceName } from "../../../lib/voice/choice";
 import { DEFAULT_VOICE } from "../../../lib/voice/contract";
 import { voiceSlug } from "../../../lib/voice/voice-label";
 import { installSrgb } from "./focus-measure";
-import { fmt, wordmarkContrast } from "./wordmark-measure";
+import { WORDMARK_HOOK, fmt, isOpaqueWhite, wordmarkContrast, wordmarkOf } from "./wordmark-measure";
+import { FitReport, fitPresence } from "./width-fit";
 import { ACCOUNTS, BASE, ENGINE, SHIFT_TAB_KEY, TAB_KEY, accountEmail, assert, blocked, captureForReview, networkQuiet, newSession, ok, psql, runSuite, signIn, signInVox, until, waitUntil, type Locale, type Width } from "./helpers";
 import { WEBKIT_ESCAPE_ROUNDS_FLOOR, knownFinding } from "./known-findings";
 
@@ -177,6 +178,9 @@ const MIN_GRAPHIC_RATIO = 3;
 
 const t0 = Date.now();
 const timing = (what: string) => console.log(`timing: ${what} ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+/** The Linux-font width check's offenders on the 390 loads below (no extra load): ONE assert at the end of the suite. */
+const fitReport = new FitReport();
+let fitPresenceDone = false;
 
 /** The approved publisher sentence of a locale, read from the messages (never typed here). */
 const publisherOf = (l: Locale): string =>
@@ -454,7 +458,41 @@ async function tipState(page: Page, selector: string): Promise<TipState> {
 /** A press on the wizard's step heading: outside every « i », a link-free spot (also the Tab start point). */
 const NEUTRAL = "h2.vx-account__title";
 async function pressNeutral(page: Page): Promise<void> {
-  await page.locator(NEUTRAL).click();
+  // A REAL press on a point of the heading that is not covered (an open note can sit over part of it in the app
+  // shell's layout): scan the heading's box for a point whose topmost element is the heading itself.
+  await page.locator(NEUTRAL).scrollIntoViewIfNeeded();
+  const pt = await page.evaluate((sel) => {
+    const h = document.querySelector(sel);
+    if (!h) return null;
+    const r = h.getBoundingClientRect();
+    for (const fy of [0.5, 0.2, 0.8]) {
+      for (let fx = 0.05; fx <= 0.95; fx += 0.05) {
+        const x = r.left + r.width * fx;
+        const y = r.top + r.height * fy;
+        const top = document.elementFromPoint(x, y);
+        if (top && h.contains(top)) return { x, y };
+      }
+    }
+    return null;
+  }, NEUTRAL);
+  // The heading fully covered (an open note over it): any point of the page that is outside every « i » / note and
+  // on nothing interactive (no link, button, field, label) is the same « press outside ».
+  const at =
+    pt ??
+    (await page.evaluate(() => {
+      const bad = 'a, button, input, select, textarea, label, summary, [role="button"], [tabindex]:not([tabindex="-1"]), [data-infotip]';
+      for (let y = 0.15; y <= 0.95; y += 0.1) {
+        for (let x = 0.02; x <= 0.98; x += 0.04) {
+          const px = window.innerWidth * x;
+          const py = window.innerHeight * y;
+          const top = document.elementFromPoint(px, py);
+          if (top && !top.closest(bad) && !top.closest("dialog, header, .vx-app__bar")) return { x: px, y: py };
+        }
+      }
+      return null;
+    }));
+  if (!at) throw new Error(`pressNeutral: no uncovered, non-interactive point on screen`);
+  await page.mouse.click(at.x, at.y);
 }
 
 /** Real Tab presses from the step heading until `selector` has focus (false: never reached). */
@@ -1011,6 +1049,12 @@ void runSuite(async () => {
       const s = await settleOf(page);
       assert.ok(s.settled, `${what}: never settled within ${SETTLE_MS / 1000}s under reduced motion; still moving: ${s.moving.join("; ") || "(none named)"}`);
       ok(`${what}: settled under reduced motion in ${(s.ms / 1000).toFixed(1)}s (no animation, no script style write for ${QUIET_MS} ms)`);
+      if (!fitPresenceDone) {
+        fitPresenceDone = true;
+        assert.deepEqual(await fitPresence(page), [], "the width sensor's presence controls (RTL clip, decorative child, badge wrap)");
+        ok("presence: width sensor: an RTL link cut by its box RED, a roomy one with a 700 px decorative child GREEN, a wrapping badge GREEN, a cut badge RED");
+      }
+      await fitReport.page(page, `fr 390 ${what}`);
     }
     // ── (g) the vox home, direction C: the page above IS vox /fr (the loop's last), 390, reduced motion ──
     {
@@ -1416,10 +1460,13 @@ void runSuite(async () => {
     timing("no non-local request");
   }
 
-  // Contrast is measured on Chromium only until the contrast sensor's PRESENCE control goes red on WebKit
-  // (VP 15/12, V6: on WebKit the planted white-on-white wordmark measured 4.15:1, not RED, so a pass there
-  // would prove nothing). WebKit runs say so instead of measuring.
-  if (ENGINE !== "webkit") {
+  /** Set by (c)'s presence control: true only when the planted white-on-white wordmark reads RED here. */
+  let contrastSensorRed = false;
+  // Contrast counts only where the contrast sensor's PRESENCE control goes RED on this engine / OS (V6,
+  // VP 15/12): on WebKit and on Linux Chromium (CI) the planted white-on-white wordmark measured 4.15:1, not
+  // RED, so a pass there would prove nothing. The presence runs on EVERY engine; when it isn't RED, the
+  // sections (c) and (d) record V6 (knownFinding: board item, expiry) and count no verdict.
+  {
   // ── (c) The wordmark's contrast ─────────────────────────────────────────
   {
     // Presence: a white wordmark on a planted white bar is RED.
@@ -1430,12 +1477,29 @@ void runSuite(async () => {
     await load(page, `${BASE()}/fr`, "presence landing");
     // The white variant forced in-page AFTER the scroll (on the nav's real white bar).
     await scrollPastHero(page);
-    await page.evaluate(() => {
-      const w = [...document.querySelectorAll("header span.font-display")].find((e) => e.textContent === "Tamara") as HTMLElement;
-      w.style.setProperty("color", "#ffffff", "important");
-    });
+    // Planted through a STYLESHEET on the Logo's hook (a re-render can't drop it), transitions off so the
+    // computed colour is the end value at once (the old inline plant was read mid-transition off macOS:
+    // 4.15:1 = the violet it replaced). The measurer's inline `color: transparent !important` (the surface
+    // capture) still wins over this sheet: inline !important beats a sheet's !important.
+    await page.addStyleTag({ content: `${WORDMARK_HOOK} { color: #ffffff !important; transition: none !important; }` });
+    // Proven BEFORE measuring: the hook is the element the measurer reads, and it paints white.
+    const paint = await waitUntil(`the planted wordmark to paint white (${ENGINE}/${process.platform})`, () =>
+      page.evaluate((hook) => {
+        const e = document.querySelector(hook);
+        if (!e) return null;
+        const cs = getComputedStyle(e);
+        return { color: cs.color, fill: cs.getPropertyValue("-webkit-text-fill-color"), text: e.textContent };
+      }, WORDMARK_HOOK).then((p) => (p && isOpaqueWhite(p.color) && isOpaqueWhite(p.fill) ? p : null)),
+    );
+    assert.ok(
+      await wordmarkOf(page).evaluate((e, hook) => e === document.querySelector(hook), WORDMARK_HOOK),
+      `presence (${ENGINE}/${process.platform}): the wordmark the sensor measures is not the planted ${WORDMARK_HOOK}`,
+    );
     const planted = await wordmarkContrast(page, scratch);
-    assert.ok(planted.p05 < MIN_GRAPHIC_RATIO, `presence: the white wordmark forced on the scrolled white bar must be RED, measured ${fmt(planted)}`);
+    assert.ok(planted.hooked && isOpaqueWhite(planted.text), `presence (${ENGINE}/${process.platform}): the plant is not applied where measured: ${fmt(planted)} (before: ${JSON.stringify(paint)})`);
+    contrastSensorRed = planted.p05 < MIN_GRAPHIC_RATIO;
+    // V6 FIXED (#757): the plant is applied and verified before measuring, so a non-RED presence means a broken sensor.
+    assert.ok(contrastSensorRed, `presence: the white wordmark forced on the scrolled white bar must be RED on ${ENGINE}/${process.platform}, measured ${fmt(planted)}`);
     ok(`presence: the white wordmark forced after the scroll (on the white bar) is RED: ${fmt(planted)}`);
     await context.close();
   }
@@ -1454,8 +1518,10 @@ void runSuite(async () => {
       for (const state of ["hero", "scrolled"] as const) {
         if (state === "scrolled") await scrollPastHero(page);
         const c = await wordmarkContrast(page, scratch);
-        assert.ok(c.p05 >= MIN_GRAPHIC_RATIO, `${l} × ${w} ${state}: the wordmark is under ${MIN_GRAPHIC_RATIO}:1 against its surface: ${fmt(c)}`);
-        ok(`${l} × ${w} ${state}: wordmark ${fmt(c)} >= ${MIN_GRAPHIC_RATIO}`);
+        if (contrastSensorRed) {
+          assert.ok(c.p05 >= MIN_GRAPHIC_RATIO, `${l} × ${w} ${state}: the wordmark is under ${MIN_GRAPHIC_RATIO}:1 against its surface: ${fmt(c)}`);
+          ok(`${l} × ${w} ${state}: wordmark ${fmt(c)} >= ${MIN_GRAPHIC_RATIO}`);
+        } else console.log(`V6 (not counted): ${l} × ${w} ${state}: wordmark measured ${fmt(c)}`);
         if (w === 390) await captureForReview(page, `vp390-${l}-${state}`);
       }
       // (e) The publisher line in the he 390 footer, on this same load (no extra page).
@@ -1514,7 +1580,7 @@ void runSuite(async () => {
   }
   timing("wordmark contrast");
 
-  } else console.log("(c) the wordmark's contrast: contrast: Chromium only (V6: the sensor's presence control is not RED on WebKit yet)");
+  }
   // ── (e) The legal notice answers on aitamara (ONE extra load) ───────────
   {
     const { context, page } = await newSession("fr", 390);
@@ -1528,10 +1594,8 @@ void runSuite(async () => {
   timing("legal notice");
 
 
-  // Contrast is measured on Chromium only until the contrast sensor's PRESENCE control goes red on WebKit
-  // (VP 15/12, V6: on WebKit the planted white-on-white wordmark measured 4.15:1, not RED, so a pass there
-  // would prove nothing). WebKit runs say so instead of measuring.
-  if (ENGINE !== "webkit") {
+  // (d) counts only where (c)'s contrast presence went RED on this engine / OS (V6, above).
+  if (contrastSensorRed) {
   // ── (d) The header after a Tab-driven scroll to the live demo ───────────
   // The branch's header logic IS main's (components/marketing/Nav.tsx,
   // lib/marketing/nav-tone.ts, components/ui/Logo.tsx, Hero.tsx: no diff
@@ -1561,7 +1625,7 @@ void runSuite(async () => {
     }
     await context.close();
   }
-  } else console.log("(d) the header after a Tab-driven scroll: contrast: Chromium only (V6: the sensor's presence control is not RED on WebKit yet)");
+  }
   timing("header after a Tab-driven scroll");
 
   // ── (f) The vox wizard's « i » notes + « Documentation » ────────────────
@@ -1584,13 +1648,25 @@ void runSuite(async () => {
       assert.equal(res.status(), 500, `a FOREIGN Origin on the vox sign-in action must be refused (500), got ${res.status()}`);
       ok("negative: the vox sign-in action with a FOREIGN Origin is refused (500): the action-origin check is alive");
     }
-    const docs = page.locator("a[data-docs]");
-    assert.equal(await docs.count(), 1, `vox account nav: one « Documentation » link (at ${page.url()})`);
+    // The account's « Documentation » link, wherever the served UI puts it: the app shell (#725, served ON) holds it
+    // in the 390 drawer, opened from « Menu »; the tab bar (shell OFF) shows it inline. Either way EXACTLY ONE
+    // reachable link (the rail's copy is display:none at 390 and the closed <dialog>'s is not rendered).
+    const shell = (await page.locator("[data-app-shell]").count()) > 0;
+    if (shell) await page.locator(".vx-app__bar .vx-app__menu").click();
+    const docs = shell ? page.locator("dialog[open] [data-docs] a") : page.locator("a[data-docs]");
+    assert.equal(await docs.count(), 1, `vox account nav: one « Documentation » link${shell ? " in the open drawer" : ""} (at ${page.url()})`);
     assert.equal(await docs.getAttribute("href"), "/fr/aide", "« Documentation » → /fr/aide");
     assert.ok(await docs.isVisible(), "« Documentation » visible at 390");
-    ok("vox 390: the account nav shows « Documentation » → /fr/aide");
+    const reachable = await page.locator("[data-docs] a, a[data-docs]").evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent !== null || (e as HTMLElement).getClientRects().length > 0).length);
+    assert.equal(reachable, 1, `exactly one REACHABLE « Documentation » link at 390, got ${reachable}`);
+    if (shell) {
+      await page.keyboard.press("Escape");
+      await waitUntil("the shell's drawer closed", () => page.evaluate(() => !document.querySelector("dialog[open]")));
+    }
+    ok(`vox 390: ${shell ? "the app shell's drawer" : "the account nav"} shows « Documentation » → /fr/aide (exactly one reachable)`);
 
     await load(page, `${VOX}/fr/compte/agents/nouveau`, "vox wizard 390");
+    await fitReport.page(page, "fr 390 vox wizard (step 1)");
     const BTN = '[data-infotip-button="address"]';
     const kind = await page.evaluate(() => document.querySelector("[data-wizard]")?.getAttribute("data-wizard") ?? null);
     assert.equal(
@@ -1909,8 +1985,15 @@ void runSuite(async () => {
     // A click opens and pins it (the mouse leaving keeps it); a press outside closes it.
     await pressNeutral(page);
     await page.locator(BTN).click();
-    // The mouse leaves; then waits past the hover-out delay (InfoTip HOVER_OUT_MS = 200), measured in-page.
-    await page.locator(NEUTRAL).hover();
+    // The mouse leaves (to the viewport's bottom-left corner: the step heading can sit UNDER the open note in the
+    // app shell's layout, and a hover there would never leave the tip); then waits past the hover-out delay
+    // (InfoTip HOVER_OUT_MS = 200), measured in-page.
+    {
+      const vp = page.viewportSize() ?? { width: 390, height: 844 };
+      await page.mouse.move(2, vp.height - 2, { steps: 2 });
+      const under = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("[data-infotip]") !== null, [2, vp.height - 2]);
+      assert.equal(under, false, "the leave point is outside every « i » and note");
+    }
     const left = await page.evaluate(() => performance.now());
     await waitUntil("300 ms after the mouse left the « i »", () => page.evaluate((t) => performance.now() - t >= 300, left));
     const clicked = await tipState(page, BTN);
@@ -2187,7 +2270,8 @@ void runSuite(async () => {
     const same = (a: { left: number; right: number }, b: { left: number; right: number }) => Math.abs(a.left - b.left) <= 1 && Math.abs(a.right - b.right) <= 1;
     assert.ok(same(edges1, edges2), `vox wizard 1280: the stepper's edges on step 2 = step 1's (${JSON.stringify(edges1)} / ${JSON.stringify(edges2)})`);
     // Presence: a planted narrower step-2 wizard (the old rule's effect) moves the edges → RED.
-    await plantRule(page, "planted-step2-narrow", '.vx-editor.vx-wizard[data-step="test"] { max-width: 56rem !important; }');
+    // 40rem: narrower than the wizard in every layout (the app shell's content column already makes it 56rem wide).
+    await plantRule(page, "planted-step2-narrow", '.vx-editor.vx-wizard[data-step="test"] { max-width: 40rem !important; }');
     const narrowed = await stepperEdges(page);
     assert.ok(!same(edges1, narrowed), `presence: a planted narrower step 2 must move the stepper (${JSON.stringify(edges1)} / ${JSON.stringify(narrowed)})`);
     await unplant(page, "planted-step2-narrow");
@@ -2945,4 +3029,6 @@ void runSuite(async () => {
     ok("captures: #669 the voice row × fr + en × 390 + 1280: idle, asking, connecting, capped visitor / active / global, off, mic refused (real flows: fake prompt, routed POST); live, live in the last seconds, ended user / time limit, connection lost, start failed (RENDERED FACES, not a live session: files *-rendered-face)");
     timing("vox voice try captures");
   } else if (process.env.BROWSER_CAPTURES_DIR) console.log("capture skipped: the voice row (no --voice-try-base-url)");
+  console.log(fitReport.timingLine("public-landing"));
+  assert.deepEqual(fitReport.lines, [], fitReport.message());
 });

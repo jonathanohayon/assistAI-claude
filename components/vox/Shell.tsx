@@ -12,9 +12,10 @@ import { LanguageSwitch } from "./LanguageSwitch";
 import type { VoxLocale } from "./locales";
 import { NavHowLink } from "./NavHowLink";
 import { voxHref } from "./routes";
+import { VOX_MAIN_ID } from "./shell-ids";
 import { Wordmark } from "./skin";
 
-export const VOX_MAIN_ID = "vx-main";
+export { VOX_MAIN_ID };
 
 export function SkipLink({ locale }: { locale: VoxLocale }) {
   const t = voxT(locale);

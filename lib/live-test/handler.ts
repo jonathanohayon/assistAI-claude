@@ -4,7 +4,7 @@
 //
 // Responses (neutral strings only: no supplier name, no configuration name,
 // no raw error):
-//   200 { url, token, roomName, identity }   unchanged from before the limit
+//   200 { url, token, roomName, identity, maxSeconds? }  maxSeconds = the real session cap
 //   401 { error: "Unauthorized" }            no session
 //   403 { error: "Forbidden" }               ?asUserId by a non-admin
 //   403 { error: "plan_feature_required", feature: "outbound_campaigns" }
@@ -23,6 +23,8 @@ export interface LiveTestTokenResponse {
   token: string;
   roomName: string;
   identity: string;
+  /** The session's real time limit in seconds (reception tests; absent when it could not be resolved). */
+  maxSeconds?: number;
 }
 
 export interface LiveTestDeps {
@@ -43,6 +45,11 @@ export interface LiveTestDeps {
   findOutboundAgent(agentId: string, userId: string): Promise<string | null>;
   /** Signs the room token (lib/live-test/mint.ts). */
   mint(input: { userId: string; email: string | null; testAgentId: string | null }): Promise<LiveTestTokenResponse>;
+  /**
+   * The session's real time limit in seconds (lib/live-test/max-seconds.ts).
+   * Optional and fail-open: a throw omits the field, never fails the token.
+   */
+  maxSeconds?(userId: string, testAgentId: string | null): Promise<number>;
   /** Server-side log of a limiter failure (no response detail). */
   logLimiterError(userId: string, e: unknown): Promise<void>;
 }
@@ -87,5 +94,13 @@ export async function handleLiveTestToken(req: NextRequest, deps: LiveTestDeps):
   // Live test of an OUTBOUND agent: only one that belongs to the scoped tenant.
   const testAgentId = wantsAgent ? await deps.findOutboundAgent(body.agentId as string, userId) : null;
 
-  return NextResponse.json(await deps.mint({ userId, email: session.email, testAgentId }));
+  const minted = await deps.mint({ userId, email: session.email, testAgentId });
+  // The session's REAL limit (additive field). Fail-open: any failure omits it.
+  let maxSeconds: number | undefined;
+  try {
+    maxSeconds = await deps.maxSeconds?.(userId, testAgentId);
+  } catch {
+    maxSeconds = undefined;
+  }
+  return NextResponse.json(Number.isInteger(maxSeconds) ? { ...minted, maxSeconds } : minted);
 }

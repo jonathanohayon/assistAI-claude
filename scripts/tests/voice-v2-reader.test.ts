@@ -477,16 +477,29 @@ console.log("ok: 4. unreadable / version 3 / throws → today's v1 + exactly one
 const stored2 = v2({ engine: "openai", style: { warmth: 3 }, language: { preferred: "fr" } });
 const inRow = { ...CONFIG, voiceConfig: stored2 };
 const allowAll = () => ["marin", "cedar", "coral", "sage", "alloy", "ash", "ballad", "echo", "shimmer", "verse"];
-// voiceConfig writes (dashboard + admin config routes): no change → nothing written; a change → 409.
+// voiceConfig writes (dashboard + admin config routes): no change → nothing written; a change →
+// merged into the stored v2 voice (the receptionist panel writes v2: lib/voice/reception-v2-write.ts), its v2 keys kept.
 assert.deepEqual(inboundVoiceConfigUpdates({ voiceConfig: {} }, inRow, true, allowAll), { updates: {}, voice: toVoiceV1(stored2) }, "inbound no-op: kept");
-assert.deepEqual(inboundVoiceConfigUpdates({ voiceConfig: { patience: 2 } }, inRow, true, allowAll), { error: { status: 409, body: { error: "voice_v2_stored" } } }, "inbound change: refused");
+{
+  const w = inboundVoiceConfigUpdates({ voiceConfig: { patience: 2 } }, inRow, true, allowAll);
+  assert.ok(w && "updates" in w, "inbound change: written, no 409");
+  assert.equal(J(w.updates.voiceConfig), J({ ...stored2, patience: 2 }), "inbound change: merged into v2, warmth / language kept");
+}
 const outRow = { voice: "marin", personality: null, noiseReductionLevel: 8, voiceConfig: stored2 };
 assert.deepEqual(outboundVoiceConfigUpdates({ voiceConfig: { patience: 2 } }, outRow, true), { error: { status: 409, body: { error: "voice_v2_stored" } } }, "outbound change: refused");
 assert.deepEqual(outboundVoiceConfigUpdates({ voiceConfig: {} }, outRow, true), { updates: {}, voice: toVoiceV1(stored2) }, "outbound no-op: kept");
-// Legacy saves (any other config save): the stored v2 voice is never rewritten.
-assert.deepEqual(inboundLegacyVoiceUpdates(inRow, { voice: "cedar" }), {}, "inbound legacy save: voiceConfig untouched");
+// Legacy saves (any other config save): an inbound stored v2 voice MIRRORS the next columns
+// (refreshReceptionVoiceV2), its v2 keys kept; the outbound one is never rewritten.
+// (CONFIG's columns hold engine auto and the model column: mirrored too.)
+assert.equal(
+  J(inboundLegacyVoiceUpdates(inRow, { voice: "cedar" })),
+  J({ voiceConfig: { ...stored2, voiceId: "cedar", engine: "auto", advanced: { ...stored2.advanced, model: MODEL } } }),
+  "inbound legacy save: v2 mirrors the columns",
+);
 const sw = inboundLegacyVoiceUpdates(inRow, { realtimeProvider: "xai" });
-assert.ok(!("voiceConfig" in sw) && "voice" in sw && "voiceProfile" in sw, "inbound engine switch: the columns follow, voiceConfig untouched");
+assert.ok("voice" in sw && "voiceProfile" in sw, "inbound engine switch: the columns follow");
+assert.equal((sw.voiceConfig as VoiceV2).engine, "xai", "inbound engine switch: v2 mirrors the engine");
+assert.equal(J((sw.voiceConfig as VoiceV2).language), J(stored2.language), "inbound engine switch: v2 keys kept");
 assert.deepEqual(outboundLegacyVoiceFields(outRow, { voice: "coral" }), {}, "outbound legacy save: voiceConfig untouched");
 // A v1 row: today's behaviour (a voiceConfig refreshed).
 assert.ok("voiceConfig" in inboundLegacyVoiceUpdates({ ...CONFIG, voiceConfig: DEFAULT_VOICE }, { voice: "cedar" }));
@@ -522,7 +535,7 @@ engineSwitchSkipsV2().then(
   },
 );
 assert.deepEqual(take(), []);
-console.log("ok: 5. every v1 write path over a stored v2 voice: kept as stored or refused 409, never downgraded");
+console.log("ok: 5. every write path over a stored v2 voice: reception merged into v2 (no 409), outbound / connector kept as stored or refused 409, never downgraded");
 
 // ── The served speakingStyle's length (the worker keeps 300 characters) ─
 let longest = 0;

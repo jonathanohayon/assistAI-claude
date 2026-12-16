@@ -5,13 +5,18 @@
 // the white band) on the button, which IS the track.
 //
 // fr 390 in FULL, fr 1280 / he 1280 / he 390 in ONE PASS (the trim: COMBOS
-// below), its own accounts (ACCOUNTS.switches), on every tenant
+// below). he 1280 is the NAMED PASS `rtl-desktop` (scripts/lib/browser-passes.mjs,
+// VP 15/12): the default run skips it with one line naming the pass (its
+// presence controls still run on fr 390); `--pass rtl-desktop` runs it alone,
+// with its own presence controls. Its own accounts (ACCOUNTS.switches), on every tenant
 // page that shows a migrated switch:
 //   - my-agent ?tile=voice (ToggleRow ×2), ?tile=persona (ToggleRow),
 //     ?tile=tools (CapabilityRow, per plan), ?tile=notifs (NotifChannelCard,
 //     the J-1 reminder, the owner digest, the owner e-mail card when loaded);
 //   - ?tile=business, « Remplir à la main » + « Ajouter un établissement »:
-//     the centre drawer's 7 day switches (centres-section);
+//     the centre drawer's 7 day switches (centres-section); at 390 (fr, he)
+//     also its 14 time inputs: each value + the clock icon + 24 px fits its
+//     content box (VP 15/12, hoursFit: « 09:0 » was cut);
 //   - settings (DeveloperModeSwitch); clients (crm AgentToggle, when loaded).
 // NOT reachable here (said, not skipped silently): the wow demo
 // (dashboard-preview: admin only), agent-editor (campaign agents: premium /
@@ -39,7 +44,8 @@
 // no focus sign (the definition removed, outline-none) → RED, nothing seen;
 // the switch as shipped → PASS with the teal ring + the white band in its
 // computed style (the AFTER number); the centre drawer without its
-// scroll-padding → its last day's switch under the footer. Then every
+// scroll-padding → its last day's switch under the footer; the drawer's time
+// inputs with a planted 60 px width → their text cut (hoursFit). Then every
 // failure is COLLECTED (and captured with --captures) and the suite fails
 // once at the end, listing them.
 import {
@@ -66,9 +72,11 @@ import {
 } from "./helpers";
 import { fmtSign, installSrgb, keyboardFocus, measureFocused, type Sign } from "./focus-measure";
 import { pageReady } from "./focus-probes";
+import { FitReport } from "./width-fit";
 import { leaves, saveDiff, saveProblem, type Write } from "./switch-save-diff";
 import { newWalk, walkStep } from "./tab-walk-step";
 import type { ElementHandle, Page, Request } from "playwright-core";
+import { isRtlDesktop, movedSkipLine, switchesComboRuns } from "../../lib/browser-passes.mjs";
 
 /**
  * The trim (VP, 10/12, the #632 way; the browser step under 5 min): FULL
@@ -77,7 +85,8 @@ import type { ElementHandle, Page, Request } from "playwright-core";
  * other three: ONE PASS per switch (Tab focus, the drawer's not-covered
  * check, the focus sign, one Space flip of aria-checked; an immediate switch
  * (settings / clients) is flipped back so the account's state is unchanged).
- * The presence controls (fail fast) run on fr 390 and he 1280: both locales,
+ * The presence controls (fail fast) run on fr 390 and he 1280 (he 1280: with the
+ * pass `rtl-desktop` only; the default run keeps fr 390): both locales,
  * both widths. fr 390 first, so they stop the run before anything else.
  */
 type Combo = { l: Locale; w: Width; full: boolean; presence: boolean };
@@ -308,8 +317,14 @@ async function clearOfDrawerBars(page: Page, sw: ElementHandle<Element>): Promis
 
 /**
  * Presence control (fail fast): the fix removed in-page (scroll-padding 0 on
- * the drawer's scroll container) → Tab to the LAST day's switch → it IS under
- * the footer. Then the fix is back, and the walk starts again from the first field.
+ * the drawer's scroll container) → Tab through the drawer → the LOWEST control
+ * Tab reached, the last day's closing time, IS under the footer. Below sm the
+ * times sit on a second row under the day's switch (hours fit, VP 15/12): Tab
+ * goes on from Saturday's switch to Saturday's times and scrolls the panel one
+ * row further, so the switch itself ends above the footer; the times row is
+ * the one the padding must keep clear (at 1280, one row: the same row as the
+ * switch). Then the fix is back: the same control focused again is CLEAR of
+ * both bars (the positive control), and the walk starts again from the first field.
  */
 async function drawerPresence(page: Page, l: Locale, w: Width): Promise<void> {
   const reset = () =>
@@ -326,14 +341,93 @@ async function drawerPresence(page: Page, l: Locale, w: Width): Promise<void> {
   assert.ok(parseFloat(vars.foot) > 0 && vars.pb === vars.foot, `${l} ${w}: the drawer's scroll-padding-bottom (${vars.pb}) is its footer's real height (--drawer-foot-h ${vars.foot})`);
   await page.evaluate(() => document.querySelector<HTMLElement>("[data-drawer-scroll]")?.style.setProperty("scroll-padding", "0px", "important"));
   await reset();
-  let last: ElementHandle<Element> | undefined;
-  for await (const sw of tabToSwitches(page, { fromHere: true, scope: '[role="dialog"][aria-modal="true"]' })) last = sw;
-  assert.ok(last, `${l} ${w}: presence: the drawer's day switches reached by Tab`);
-  const covered = await clearOfDrawerBars(page, last);
-  assert.ok(covered?.startsWith("sticky footer"), `${l} ${w}: presence: WITHOUT the scroll-padding, the last day's switch must sit under the drawer's footer (got: ${covered ?? "clear"})`);
-  ok(`${l} ${w}: presence: without the drawer's scroll-padding, « ${await nameOf(last)} » is under the ${covered}; with it (${vars.pb} = the footer's height) see the walk`);
+  let switches = 0;
+  for await (const sw of tabToSwitches(page, { fromHere: true, scope: '[role="dialog"][aria-modal="true"]' })) if (sw) switches++;
+  assert.ok(switches > 0, `${l} ${w}: presence: the drawer's day switches reached by Tab`);
+  // The lowest control of the last day: its closing time (on the times row below sm, on the switch's row from sm).
+  const lowest = (await page.evaluateHandle(() => [...document.querySelectorAll<HTMLInputElement>('[role="dialog"][aria-modal="true"] input[type="time"]')].filter((i) => !i.disabled).at(-1) ?? null)).asElement();
+  assert.ok(lowest, `${l} ${w}: presence: the lowest ENABLED closing time (a closed day's times are disabled: not focusable)`);
+  const name = await nameOf(lowest);
+  // The SAME action in both arms, the way a keyboard user gets there: from the top, focus the control just before the
+  // lowest one WITHOUT scrolling, then a REAL Tab onto it (keyboard focus scrolls it to the nearest edge, honouring
+  // scroll-padding; a script focus() centres it instead, which would hide the difference). The Tab walk above stops at
+  // the last switch, so the closing time was never focused by it.
+  // Brought to the drawer's BOTTOM edge, the way a keyboard user scrolling down meets it: scrollIntoView({block:"end"})
+  // honours scroll-padding exactly as the browser's focus scroll does. Without the padding the control ends under the
+  // sticky footer; with it, clear. (A from-the-top Tab / focus() lands it mid-panel, which hides the difference.)
+  const tabOnto = async () => {
+    await reset();
+    await lowest.evaluate((el) => el.scrollIntoView({ block: "end", behavior: "instant" }));
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))));
+  };
+  await tabOnto();
+  const covered = await clearOfDrawerBars(page, lowest);
+  assert.ok(covered?.startsWith("sticky footer"), `${l} ${w}: presence: WITHOUT the scroll-padding, the last day's closing time (the lowest control Tab reached) must sit under the drawer's footer (got: ${covered ?? "clear"})`);
   await page.evaluate(() => document.querySelector<HTMLElement>("[data-drawer-scroll]")?.style.removeProperty("scroll-padding"));
+  // Positive control: the padding back, the same control reached the same way is clear of both bars.
+  await tabOnto();
+  const clear = await clearOfDrawerBars(page, lowest);
+  assert.equal(clear, null, `${l} ${w}: WITH the scroll-padding (${vars.pb}), the last day's closing time focused must be clear of the drawer's bars (got: ${clear})`);
+  ok(`${l} ${w}: presence: without the drawer's scroll-padding, « ${name} » (the lowest control Tab reached) is under the ${covered}; with it (${vars.pb} = the footer's height) it is clear`);
   await reset();
+}
+
+// ── The centre drawer's times fit at 390 (VP 15/12: « 09:0 », the last digit under the clock icon) ──
+// Every visible time input of the drawer: its value's text, in its own computed
+// font (canvas measureText, suite 93's selectFit way), + the native clock icon
+// + HOURS_FIT_HEADROOM must fit its content box (clientWidth - padding). The
+// fix (centres-section.tsx): min-w-[6.5rem] and, below sm, the two times on
+// their own row. Presence (the presence combo, fail fast): a planted
+// `width: 60px !important` on the time inputs → RED.
+/** Chromium's clock icon and its gap before the text (the old 55 px box showed 4 of « 09:00 »'s 5 glyphs: ~26 px). */
+const HOURS_PICKER_ALLOWANCE = 28;
+/** Spare room for font differences (Linux fonts measure wider than macOS). */
+const HOURS_FIT_HEADROOM = 24;
+const DRAWER_TIMES = '[role="dialog"][aria-modal="true"] input[type="time"]';
+
+type TimeFit = { label: string; value: string; textW: number; roomW: number; fits: boolean };
+async function timeFits(page: Page): Promise<TimeFit[]> {
+  return page.evaluate(({ sel, icon, head }) => {
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    return [...document.querySelectorAll<HTMLInputElement>(sel)]
+      .filter((i) => i.getBoundingClientRect().width > 0)
+      .map((i) => {
+        const cs = getComputedStyle(i);
+        ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        const textW = Math.ceil(ctx.measureText(i.value).width);
+        const roomW = i.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        return { label: i.getAttribute("aria-label") ?? "", value: i.value, textW, roomW, fits: textW + icon + head <= roomW };
+      });
+  }, { sel: DRAWER_TIMES, icon: HOURS_PICKER_ALLOWANCE, head: HOURS_FIT_HEADROOM });
+}
+
+async function hoursFit(page: Page, l: Locale, w: Width, probe: boolean, failures: string[]): Promise<void> {
+  // --captures only: the drawer's weekly hours as the owner sees them at this width (VP 15/12: « 09:0 »).
+  if (process.env.BROWSER_CAPTURES_DIR) {
+    await page.evaluate(() => document.querySelector('[role="dialog"][aria-modal="true"] input[type="time"]')?.scrollIntoView({ block: "start", behavior: "instant" }));
+    await captureForReview(page, `vp${w}-${l}-centre-drawer-hours`);
+  }
+  const fits = await timeFits(page);
+  if (fits.length < 14) await fail(page, failures, `${l} ${w} centre drawer: ${fits.length} visible time input(s), want 14 (7 days × 2)`);
+  for (const f of fits.filter((x) => !x.fits)) {
+    await fail(page, failures, `${l} ${w} centre drawer « ${f.label} »: « ${f.value} » does not fit (${f.textW} + ${HOURS_PICKER_ALLOWANCE} icon + ${HOURS_FIT_HEADROOM} px in ${f.roomW} px)`);
+  }
+  const tight = fits.reduce((m, f) => (f.roomW - f.textW < m.roomW - m.textW ? f : m), fits[0]);
+  if (tight && fits.every((f) => f.fits)) ok(`${l} ${w} centre drawer: ${fits.length} time inputs, each value fits with the icon + ${HOURS_FIT_HEADROOM} px to spare (tightest: « ${tight.value} » ${tight.textW} + ${HOURS_PICKER_ALLOWANCE} + ${HOURS_FIT_HEADROOM} px in ${tight.roomW} px)`);
+  if (!probe) return;
+  // The plant: 60 px wide (min-width and flex released too, or the fix's min-w / flex-1 would win over `width`).
+  await page.evaluate((css) => {
+    const st = document.createElement("style");
+    st.id = "planted-time-w";
+    st.textContent = css;
+    document.head.append(st);
+  }, `${DRAWER_TIMES}{width:60px !important;min-width:0 !important;flex:none !important}`);
+  const cut = await timeFits(page);
+  await page.evaluate(() => document.getElementById("planted-time-w")?.remove());
+  assert.ok(cut.length > 0 && cut.every((f) => !f.fits), `${l} ${w}: presence: a planted 60 px width on the time inputs must fail the fit check (${cut.filter((f) => f.fits).length}/${cut.length} still fit)`);
+  ok(`${l} ${w}: presence: a planted 60 px width → every time input cut → RED (« ${cut[0].value} » ${cut[0].textW} px in ${cut[0].roomW} px)`);
+  const back = await timeFits(page);
+  assert.ok(back.every((f) => f.fits), `${l} ${w}: the planted width removed, the times fit again`);
 }
 
 /** The VP's 390 captures: the notifs tile's first switch focused by Tab, before (the old cyan ring) / after. */
@@ -342,6 +436,15 @@ async function vpCaptures(page: Page, l: Locale): Promise<void> {
   try {
     await page.goto(`${BASE()}/${l}/dashboard/my-agent?tile=notifs`);
     await pageReady(page, `${l} 390 notifs (VP capture)`);
+    // #762: the transfer number's country-prefix select (« +972 ») with its room at 390.
+    {
+      const prefix = page.locator("select").filter({ hasText: "+972" }).first();
+      if (await prefix.count()) {
+        await prefix.evaluate((e) => e.scrollIntoView({ block: "center" }));
+        await frames(page);
+        await captureForReview(page, `vp390-${l}-transfer-prefix`);
+      } else console.log(`note: VP capture ${l}: no « +972 » prefix select on the notifs tile; not captured`);
+    }
     await page.addStyleTag({ content: OLD_CYAN });
     const it = tabToSwitches(page);
     const sw = (await it.next()).value as ElementHandle<Element> | undefined;
@@ -394,10 +497,17 @@ async function formSave(page: Page, l: Locale, failures: string[]): Promise<void
 
 void runSuite(async () => {
   const accounts = ACCOUNTS.switches;
+  // The combos of this run's passes: he 1280 is `rtl-desktop`, one skip line when it does not run.
+  const combos = COMBOS.filter(({ l, w, full }) => {
+    if (switchesComboRuns(l, w)) return true;
+    if (isRtlDesktop(l, w)) console.log(movedSkipLine("rtl-desktop", `switches · ${l} ${w} (${full ? "full" : "one pass"})`));
+    return false;
+  });
   const failures: string[] = [];
+  const fitReport = new FitReport();
   const numbers: string[] = [];
   let reached = 0;
-  for (const { l, w, full, presence: probe } of COMBOS) {
+  for (const { l, w, full, presence: probe } of combos) {
     const i = l === "fr" ? 0 : 1;
     const L = locale(l);
     const combo = `${l} ${w} (${full ? "full" : "one pass"})`;
@@ -433,6 +543,9 @@ void runSuite(async () => {
         await pageReady(page, `${l} ${w} ${where.name}`);
       }
       if (where.open) await where.open(page, L);
+      if (where.scope && w === 390) await hoursFit(page, l, w, probe, failures);
+      // The Linux-font width check on this same page / tile (390 only; no extra load): offenders collected, asserted once at the end.
+      if (w === 390) await fitReport.page(page, `${l} 390 ${where.name}`);
       if (where.scope && probe) await drawerPresence(page, l, w);
       let n = 0;
       for await (const sw of tabToSwitches(page, { fromHere: !!where.scope, scope: where.scope })) {
@@ -513,7 +626,10 @@ void runSuite(async () => {
   }
   console.log(`focus sign of the switches, before vs after (the notifs tile's first switch, on its own white card):\n  ${numbers.join("\n  ")}`);
   console.log("not reachable on the tenant pages (no tenant check here): the wow demo (admin only), agent-editor (premium / admin), ConnectorsList (CLIENT_AGENT unset)");
-  assert.ok(reached >= COMBOS.length * 14, `the sweep reaches the switches (${reached} over ${COMBOS.length} locale × width runs)`);
+  assert.ok(reached >= combos.length * 14, `the sweep reaches the switches (${reached} over ${combos.length} locale × width runs)`);
+  console.log(fitReport.timingLine("switches"));
+  // The width check's offenders ride along with the switch failures: ONE run lists both.
+  if (fitReport.lines.length) failures.push(fitReport.message());
   assert.deepEqual(failures, [], `switch failures (${failures.length}):\n${failures.join("\n")}`);
-  ok(`${reached} switches reached by Tab (fr 390 full; fr 1280, he 1280, he 390 one pass): every focus sign >= 3:1, aria-checked flips, the same requests as main (fr 390)`);
+  ok(`${reached} switches reached by Tab (${combos.map((c) => `${c.l} ${c.w} ${c.full ? "full" : "one pass"}`).join(", ")}): every focus sign >= 3:1, aria-checked flips${combos.some((c) => c.full) ? ", the same requests as main (fr 390)" : ""}`);
 });

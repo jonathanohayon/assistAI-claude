@@ -168,6 +168,33 @@ export const inBase64Run = (text, index, length) => {
     (run.match(/[0-9]/g) ?? []).length >= 2
   );
 };
+// A React element's random KEY in a serialized RSC tuple `["$",TYPE,"KEY",{…}]`: React / Next generate
+// 20–24-character ids (letters, digits, "-", "_"), and one began with "XAI" (#750's CI, 15/12:
+// …["$","$L11","XAIpIkCe12vaYnh-Fte4iv",{…). Skipped ONLY when the match is inside that exact key slot AND
+// the key looks random: 16–32 token characters, at least 2 upper, 2 lower and 2 digits, and no
+// separator-joined word (so a real key such as "engine-xai" or "xai_agent" is still caught).
+export const inRscElementKey = (text, index, length) => {
+  let s = index, e = index + length;
+  while (s > 0 && /[A-Za-z0-9_-]/.test(text[s - 1])) s--;
+  while (e < text.length && /[A-Za-z0-9_-]/.test(text[e])) e++;
+  const key = text.slice(s, e);
+  if (text[s - 1] !== '"' || text[e] !== '"') return false;
+  // The tuple's shape right before the key: ["$","<type>","
+  const before = text.slice(Math.max(0, s - 80), s);
+  if (!/\["\$","[^"]{1,60}",\s*"$/.test(before)) return false;
+  // …and a props object (or null) right after it.
+  if (!/^"\s*,\s*(?:\{|null)/.test(text.slice(e, e + 8))) return false;
+  return (
+    key.length >= 16 &&
+    key.length <= 32 &&
+    // Lowercase words joined by "-" / "_" (engine-xai, xai_agent) make a real key; a random id's mixed-case
+    // runs around a "-" (…vaYnh-Fte…) do not.
+    !/[a-z]{3,}[_-][a-z]{3,}/.test(key) &&
+    (key.match(/[A-Z]/g) ?? []).length >= 2 &&
+    (key.match(/[a-z]/g) ?? []).length >= 2 &&
+    (key.match(/[0-9]/g) ?? []).length >= 2
+  );
+};
 // The same for base64url tokens (per-request ids, nonces: "-" and "_" instead
 // of "+" and "/"): "…3xTeA6OxAiOLnwd7L79P0…" flaked on a settings page. A run
 // of 40+ token characters with no separator word in it is random, not copy.
@@ -273,6 +300,7 @@ const baseHits = (text) => {
   for (const m of text.matchAll(PATTERN)) {
     if (inBase64Run(text, m.index, m[0].length)) continue;
     if (inBase64UrlRun(text, m.index, m[0].length)) continue;
+    if (inRscElementKey(text, m.index, m[0].length)) continue;
     const ctx = text.slice(Math.max(0, m.index - 30), m.index + m[0].length + 30).replace(/\s+/g, " ");
     const key = m[0].toLowerCase();
     if (!out.has(key)) out.set(key, []);

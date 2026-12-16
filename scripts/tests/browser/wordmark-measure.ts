@@ -12,22 +12,45 @@ import type { Page } from "playwright-core";
 /** The share of the wordmark's surface pixels allowed under the floor. */
 export const PERCENTILE = 0.05;
 
-export type Contrast = { p05: number; min: number; median: number; text: string; pixels: number };
+export type Contrast = {
+  p05: number;
+  min: number;
+  median: number;
+  text: string;
+  pixels: number;
+  /** The measured element carries the Logo's `data-wordmark` hook (false on a build without it). */
+  hooked: boolean;
+};
 
 export const wordmarkOf = (page: Page) => page.locator("header span.font-display", { hasText: "Tamara" }).first();
+
+/** The wordmark's stable hook (components/ui/Logo.tsx), inside the nav. */
+export const WORDMARK_HOOK = "header [data-wordmark]";
+
+/** True when a computed CSS colour (rgb()/rgba()/color(srgb …)) is opaque white. */
+export function isOpaqueWhite(css: string): boolean {
+  const n = css.match(/[\d.]+/g)?.map(Number) ?? [];
+  if (css.startsWith("color(")) return n.length >= 3 && n.slice(0, 3).every((v) => v === 1) && (n.length < 4 || n[3] === 1);
+  return n.length >= 3 && n.slice(0, 3).every((v) => v === 255) && (n.length < 4 || n[3] === 1);
+}
 
 /** Per-pixel ratios of the wordmark's computed colour against the surface behind it (its own box, text made transparent). */
 export async function wordmarkContrast(page: Page, scratch: Page, selector?: string): Promise<Contrast> {
   const el = selector ? page.locator(selector).first() : wordmarkOf(page);
   await el.waitFor({ state: "visible", timeout: 15_000 });
-  const text = await el.evaluate((e) => (globalThis as unknown as { __srgb: (c: string) => string }).__srgb(getComputedStyle(e).color));
+  // Transitions OFF before the colour is read: the wordmark has
+  // `transition-colors` (0.01ms under reduced motion), and a colour change not
+  // yet ticked reads its START value (V6: a white plant read as the violet it
+  // replaced, 4.15:1, off macOS). `transition: none` cancels a running one, so
+  // the computed colour is the end value.
+  await el.evaluate((e) => (e as HTMLElement).style.setProperty("transition", "none", "important"));
+  const { text, hooked } = await el.evaluate((e) => ({
+    text: (globalThis as unknown as { __srgb: (c: string) => string }).__srgb(getComputedStyle(e).color),
+    hooked: e.hasAttribute("data-wordmark"),
+  }));
   const box = await el.boundingBox();
   assert.ok(box && box.width > 4 && box.height > 4, "the wordmark has a box");
-  await el.evaluate((e) => {
-    const s = (e as HTMLElement).style;
-    s.setProperty("transition", "none", "important");
-    s.setProperty("color", "transparent", "important");
-  });
+  await el.evaluate((e) => (e as HTMLElement).style.setProperty("color", "transparent", "important"));
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const surface = await page.screenshot({ clip: box!, animations: "disabled", caret: "hide" });
   await el.evaluate((e) => {
@@ -60,7 +83,7 @@ export async function wordmarkContrast(page: Page, scratch: Page, selector?: str
     },
     { png: surface.toString("base64"), color: text, pct: PERCENTILE },
   );
-  return { ...r, text };
+  return { ...r, text, hooked };
 }
 
 export const fmt = (c: Contrast) => `p05 ${c.p05.toFixed(2)}:1 (min ${c.min.toFixed(2)}, median ${c.median.toFixed(2)}; text ${c.text}; ${c.pixels} px)`;

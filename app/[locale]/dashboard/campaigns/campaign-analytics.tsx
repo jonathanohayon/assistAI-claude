@@ -10,7 +10,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useTranslations } from "next-intl";
 
 import { useDataFetch } from "@/components/preview/preview-context";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Bar,
@@ -28,6 +28,7 @@ import {
 } from "recharts";
 
 import { TranscriptBubbles } from "@/components/calls/TranscriptBubbles";
+import { useModalDialog } from "@/lib/use-modal-dialog";
 import type { CapturedView } from "@/lib/campaigns/capture";
 import type { ExtractionField } from "@/lib/campaigns/constants";
 
@@ -137,15 +138,20 @@ export function CampaignAnalytics({
     }
   }, [campaignId, asUserId, dataFetch]);
 
+  // A modal dialog through lib/use-modal-dialog.ts (mounted = open): focus on its close button, every
+  // Tab trapped, Escape closes, focus back on the « analytics » button that opened it, and everything
+  // behind inert: the campaigns workspace too when it opens over it (a stacked dialog).
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const closeRef = useRef<HTMLButtonElement | null>(null);
+  useModalDialog(mounted, dialogRef, onClose, closeRef);
+
+  // Open: lock the page scroll.
   useEffect(() => {
     document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = "";
-      document.removeEventListener("keydown", onKey);
     };
-  }, [onClose]);
+  }, []);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -193,8 +199,11 @@ export function CampaignAnalytics({
           onClick={onClose}
         />
         <motion.div
+          ref={dialogRef}
           role="dialog"
           aria-modal="true"
+          aria-label={campaignName}
+          tabIndex={-1}
           initial={{ opacity: 0, y: 24, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ type: "spring", stiffness: 300, damping: 30 }}
@@ -214,6 +223,8 @@ export function CampaignAnalytics({
                 </h3>
               </div>
               <button
+                ref={closeRef}
+                type="button"
                 onClick={onClose}
                 aria-label={t("close")}
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white/80 transition hover:bg-white/15 hover:text-white"
