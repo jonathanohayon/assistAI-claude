@@ -160,16 +160,55 @@ export const ORPHAN_NESTED_PAIRS_JSONPATH = `lax $.** ? (@.type() == "object").k
 export type OrphanEventsScrubResult =
   | { state: "skipped" }
   | { state: "failed" }
-  | { state: "counted"; examined: number; wouldChange: number; unclassified: number }
-  | { state: "scrubbed"; changed: number; unclassified: number; remaining: number };
+  | {
+      state: "counted";
+      /** In-scope rows the decision read (up to the cap): a SAMPLE when it equals the cap. */
+      examined: number;
+      wouldChange: number;
+      unclassified: number;
+      /** ALL in-scope candidate rows (the SQL candidate filter's count(*), write mode's `remaining` query). */
+      total: number;
+      /** The event names of the rows counted in `unclassified` (names only). */
+      unclassifiedNames: readonly string[];
+    }
+  | { state: "scrubbed"; changed: number; unclassified: number; remaining: number; unclassifiedNames: readonly string[] };
 
-/** The cron summary's `orphanEvents` field: counts only, never an id. */
+/** At most this many unclassified names in the line; the rest is "(+k more)". */
+export const ORPHAN_UNCLASSIFIED_NAMES_SHOWN = 20;
+const SAFE_NAME = /^[A-Za-z0-9_.:-]{1,64}$/;
+
+/**
+ * The unclassified names as the line shows them: each sanitized (only
+ * [A-Za-z0-9_.:-], at most 64 chars, else "[unnamed]"), distinct, sorted,
+ * at most ORPHAN_UNCLASSIFIED_NAMES_SHOWN then "(+k more)". "" when none.
+ */
+export function unclassifiedNamesPart(names: readonly string[]): string {
+  const clean = [...new Set(names.map((n) => (SAFE_NAME.test(n) ? n : "[unnamed]")))].sort();
+  if (clean.length === 0) return "";
+  const shown = clean.slice(0, ORPHAN_UNCLASSIFIED_NAMES_SHOWN).join(", ");
+  const more = clean.length - ORPHAN_UNCLASSIFIED_NAMES_SHOWN;
+  return ` [${shown}${more > 0 ? ` (+${more} more)` : ""}]`;
+}
+
+/** Daily passes a full scrub takes at the cap. */
+export function orphanScrubPasses(total: number, cap = ORPHAN_EVENTS_SCRUB_CAP): number {
+  return Math.ceil(total / cap);
+}
+
+/** The cron summary's `orphanEvents` field: counts and event names only, never an id or a payload. */
 export function orphanEventsSummary(r: OrphanEventsScrubResult): string {
   switch (r.state) {
-    case "counted":
-      return `orphan events to scrub: ${r.examined} (would change ${r.wouldChange}, of which unclassified: ${r.unclassified})`;
+    case "counted": {
+      // The sample note only when the sample was cut at the cap (then M / U describe those rows only).
+      const sample = r.examined >= ORPHAN_EVENTS_SCRUB_CAP ? `examined ${r.examined} = the cap, ` : "";
+      const p = orphanScrubPasses(r.total);
+      return (
+        `orphan events to scrub: ${r.total} in scope (${sample}would change ${r.wouldChange}${sample ? " of them" : ""}, ` +
+        `of which unclassified: ${r.unclassified}${unclassifiedNamesPart(r.unclassifiedNames)}; ~${p} daily pass${p === 1 ? "" : "es"} at ${ORPHAN_EVENTS_SCRUB_CAP}/run)`
+      );
+    }
     case "scrubbed":
-      return `orphan events scrubbed: ${r.changed} (of which unclassified: ${r.unclassified}; remaining: ${r.remaining})`;
+      return `orphan events scrubbed: ${r.changed} (of which unclassified: ${r.unclassified}${unclassifiedNamesPart(r.unclassifiedNames)}; remaining: ${r.remaining})`;
     default:
       return `orphan events: ${r.state}`;
   }
