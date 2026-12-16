@@ -110,10 +110,11 @@ import type { BrowserContext, Locator, Page } from "playwright-core";
 import { VOX_PATHS } from "../../../components/vox/routes";
 import { VOX_APP_SHELL_SERVED } from "../../../lib/vox-app-shell-switch";
 import { statusPageHtml } from "./status-page-html";
+import { FIT_HEADROOM, fitCheck, fitLine } from "./width-fit";
 import { ACCOUNTS, ENGINE, SHIFT_TAB_KEY, TAB_KEY, accountEmail, assert, captureForReview, networkQuiet, newSession, ok, psql, runSuite, signInVox, until, waitUntil, type Locale } from "./helpers";
 
-/** The room a label keeps in its box for wider (Linux) fonts. */
-const SHELL_FIT_HEADROOM = 24;
+/** The room a label keeps in its box for wider (Linux) fonts (the shared check: width-fit.ts). */
+const SHELL_FIT_HEADROOM = FIT_HEADROOM;
 /** « Documentation » sits apart: at least this far below the last destination. */
 const DOCS_GAP_MIN = 24;
 /** The seeded long agents' address: the marker the cleanup deletes by (example.com: the fixtures guard). */
@@ -247,97 +248,6 @@ function contentNames(page: Page, sel: string): Promise<{ what: string; name: st
       title: el.getAttribute("title"),
     }));
   }, sel);
-}
-
-type FitRow = { what: string; text: string; ok: boolean; why: string };
-/**
- * THE LINUX-FONT WIDTH CHECK on every visible button / select / pill / .vx-btn
- * under `scope` (closed dialogs and visually hidden elements skipped).
- *   select: its selected option's text (canvas, its own font) + headroom <= its content box;
- *   others: a `headroom`-px inline spacer added right after its last visible text node must
- *     keep its line count (when it was one line), clip nothing (the element and its text's
- *     own box: scrollWidth <= clientWidth), stay inside the viewport and not overflow the page.
- * Icon-only controls (no visible text) are counted apart.
- */
-function fitCheck(page: Page, scope: string, headroom: number): Promise<{ rows: FitRow[]; iconOnly: number }> {
-  return page.evaluate(
-    ([scopeSel, H]) => {
-      const root = document.querySelector(scopeSel) ?? document.body;
-      const all = [...root.querySelectorAll<HTMLElement>('button, select, [role="button"], .vx-pill, .vx-btn')];
-      const shown = (el: HTMLElement) => {
-        if (el.closest("dialog:not([open])")) return false;
-        const r = el.getBoundingClientRect();
-        if (r.width <= 1 || r.height <= 1) return false;
-        return getComputedStyle(el).visibility !== "hidden";
-      };
-      const desc = (el: Element) => `${el.tagName.toLowerCase()}.${String(el.getAttribute("class") ?? "").split(/\s+/).slice(0, 2).join(".")}`;
-      const ctx = document.createElement("canvas").getContext("2d")!;
-      const rows: { what: string; text: string; ok: boolean; why: string }[] = [];
-      let iconOnly = 0;
-      const pageOver = () => document.documentElement.scrollWidth - document.documentElement.clientWidth;
-      for (const el of all.filter(shown)) {
-        if (el instanceof HTMLSelectElement) {
-          const cs = getComputedStyle(el);
-          ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-          const text = el.options[el.selectedIndex]?.text ?? "";
-          const textW = Math.ceil(ctx.measureText(text).width);
-          const room = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-          rows.push({ what: desc(el), text, ok: textW + H <= room, why: `${textW} px text + ${H} in ${room} px` });
-          continue;
-        }
-        // The visible text nodes: not inside an aria-hidden / visually hidden (<= 1 px) box below el.
-        const texts: Text[] = [];
-        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-          if (!(n.textContent ?? "").trim()) continue;
-          let hidden = false;
-          for (let p = n.parentElement; p && p !== el.parentElement; p = p.parentElement) {
-            const r = p.getBoundingClientRect();
-            if (r.width <= 1 || r.height <= 1 || getComputedStyle(p).display === "none") hidden = true;
-          }
-          if (!hidden) texts.push(n as Text);
-        }
-        if (texts.length === 0) {
-          iconOnly++;
-          continue;
-        }
-        const text = texts.map((t) => t.textContent ?? "").join("").replace(/\s+/g, " ").trim();
-        const lines = () => {
-          const tops = new Set<number>();
-          for (const t of texts) {
-            const rg = document.createRange();
-            rg.selectNodeContents(t);
-            for (const r of Array.from(rg.getClientRects())) if (r.width > 0) tops.add(Math.round(r.top));
-          }
-          return tops.size;
-        };
-        const clip = () => {
-          let worst = el.scrollWidth - el.clientWidth;
-          for (const t of texts) {
-            const p = t.parentElement;
-            if (p && p !== el) worst = Math.max(worst, p.scrollWidth - p.clientWidth);
-          }
-          return worst;
-        };
-        const before = { lines: lines(), clip: clip(), right: el.getBoundingClientRect().right - innerWidth, over: pageOver() };
-        const last = texts[texts.length - 1];
-        const spacer = document.createElement("span");
-        spacer.setAttribute("data-fit-spacer", "");
-        spacer.style.cssText = `display:inline-block;width:${H}px;height:1px;`;
-        last.parentNode!.insertBefore(spacer, last.nextSibling);
-        const after = { lines: lines(), clip: clip(), right: el.getBoundingClientRect().right - innerWidth, over: pageOver() };
-        spacer.remove();
-        const why: string[] = [];
-        if (before.lines === 1 && after.lines !== 1) why.push(`wraps to ${after.lines} lines`);
-        if (after.clip > 0.5) why.push(`clipped by ${after.clip} px`);
-        if (after.right > 0.5) why.push(`${after.right.toFixed(1)} px past the viewport`);
-        if (after.over > 0) why.push(`page overflows by ${after.over} px`);
-        rows.push({ what: desc(el), text, ok: why.length === 0, why: why.length ? why.join(", ") : `${before.lines} line(s), no clip` });
-      }
-      return { rows, iconOnly };
-    },
-    [scope, headroom] as const,
-  );
 }
 
 /** The rail's agent rows: each one's content name and its dot's state. */
@@ -1018,7 +928,7 @@ void runSuite(async () => {
       assert.ok(over <= 0, `390 ${what}: the page scrolls horizontally by ${over} px`);
       const fit = await fitCheck(page, "body", SHELL_FIT_HEADROOM);
       const bad = fit.rows.filter((r) => !r.ok);
-      for (const r of bad) tightLabels.push(`390 ${what}: ${r.what} « ${r.text} »: ${r.why}`);;
+      for (const r of bad) tightLabels.push(fitLine(`390 ${what}`, r));
       if (p === agentPath) await proveInfoTipPlace(page, "390 the agent page", true);
       ok(`390 ${what}: no horizontal scroll; ${fit.rows.length - bad.length} of ${fit.rows.length} button/select/pill label(s) keep ${SHELL_FIT_HEADROOM} px to spare (${fit.iconOnly} icon-only)`);
       timing(`390 ${what}`, tp);
