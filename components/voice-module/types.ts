@@ -16,8 +16,6 @@
 // NO save button: each site saves with its own existing bar (reception: the config form's dock; vox: the agent
 // editor's dirty / save bar).
 
-import type { ReactNode } from "react";
-
 export type VoiceModuleLocale = "fr" | "en" | "he";
 
 export type VoiceGender = "female" | "male";
@@ -32,6 +30,16 @@ export interface VoiceOption {
   sampleUrl?: string;
   /** Shown first, before « Voir les N voix ». */
   featured?: boolean;
+}
+
+/** Today's vox engine lines (EngineSelect), as data. Engine names are display labels (the bundle guard's cut-out). */
+export interface VoiceEngineStatus {
+  /** « Comme le compte » is selected: the engine a call in the draft language uses now. */
+  autoMeans?: string;
+  /** The saved language is not spoken by the selected engine (legacy): that language's label + what calls use. */
+  storedMismatch?: { language: string; engine: string };
+  /** The selected option is an admin's pin: the « (réglage administrateur) » tag under the select. */
+  adminPinned?: boolean;
 }
 
 /** A select option (engine, call language). */
@@ -172,7 +180,25 @@ export interface VoiceModuleProps {
   /** Disables every control (a save in flight). */
   disabled?: boolean;
   /** Site-only fields rendered INSIDE the module's collapsibles (reception's patience, barge-in…; admin fields). */
-  slots?: { moreSettings?: ReactNode; developer?: ReactNode; testNote?: ReactNode };
+  /**
+   * DATA for the module's own lines (no site JSX, VP 16/12; the module words them from ./messages.ts in fr / en / he).
+   * Each is drawn only when given; reception passes none.
+   */
+  /** Under the engine row (only when it shows): today's vox EngineSelect lines. */
+  engineStatus?: VoiceEngineStatus;
+  /** Under the language row: an engine change cleared the language (« Choisissez une langue pour ce moteur. »). */
+  languageNote?: "chooseLanguage";
+  /**
+   * Under the cards, after a language / engine change: the equivalent voice pre-selected (« …pour cette langue » /
+   * « …pour ce moteur », its « Écoutez-la » form only when the SELECTED card has a sample), or « choose a voice ».
+   */
+  voiceNote?: "closestLanguage" | "closestEngine" | "chooseVoice";
+  /** The voice the calls use now is not among the cards: « Voix actuelle : {name} » + its « Écouter » when it has a sample. */
+  currentVoiceOutsideList?: { name: string; gender: VoiceGender; sampleUrl?: string };
+  /** « Écouter » fait entendre la voix seule (its mic form with the mic card), shown only when a voice has a sample. */
+  listenHint?: boolean;
+  /** Fine scales still « en test »: a tag on each + the hint once, shown ONLY when capabilities.admin. */
+  testingScales?: readonly FineScaleKey[];
   /** The playback rate « Écouter » applies (the pace's preview), default 1. */
   previewRate?: number;
 }

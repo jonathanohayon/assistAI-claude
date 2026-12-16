@@ -12,6 +12,7 @@ const IDS = SCALE_STOPS.map(String);
 export function FineScale({
   scaleKey,
   label,
+  tag,
   low,
   high,
   defaultWord,
@@ -24,6 +25,8 @@ export function FineScale({
 }: {
   scaleKey: string;
   label: string;
+  /** A small label beside the name (the site's « en test »); absent → none. */
+  tag?: string;
   low: string;
   high: string;
   defaultWord: string;
@@ -39,7 +42,14 @@ export function FineScale({
   const pick = (id: string) => onPick(Number(id));
   return (
     <div data-vm-scale={scaleKey}>
-      <p className={LABEL}>{label}</p>
+      <p className={LABEL}>
+        {label}
+        {tag ? (
+          <span data-vm-scale-tag className="ms-2 inline-flex rounded-full border border-[var(--vm-border)] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--vm-muted)]">
+            {tag}
+          </span>
+        ) : null}
+      </p>
       <div className="mt-2 flex items-center gap-3">
         <span className={HINT} aria-hidden>
           {low}
@@ -48,7 +58,7 @@ export function FineScale({
           role="radiogroup"
           aria-label={label}
           onKeyDown={disabled ? undefined : radioKeys(IDS, String(current), rtl, pick)}
-          className="relative flex flex-1 items-center justify-between"
+          className="vm-scale relative flex flex-1 items-center justify-between"
         >
           <span aria-hidden className="absolute inset-x-5 top-1/2 block h-px -translate-y-1/2 bg-[var(--vm-border)]" />
           {SCALE_STOPS.map((s) => {

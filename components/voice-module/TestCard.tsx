@@ -233,17 +233,17 @@ export function TestCardView({
 
   const dot =
     phase === "error"
-      ? "bg-[var(--vm-danger,#dc2626)]"
+      ? "bg-[var(--vm-danger)]"
       : connecting
-        ? "bg-[var(--vm-muted,#475569)] motion-safe:animate-pulse"
+        ? "bg-[var(--vm-muted)] motion-safe:animate-pulse"
         : live
-          ? "bg-[var(--vm-ring,#22d3ee)] motion-safe:animate-pulse"
-          : "bg-[var(--vm-ring,#22d3ee)]";
+          ? "bg-[var(--vm-ring)] motion-safe:animate-pulse"
+          : "bg-[var(--vm-ring)]";
 
   return (
     <section
       data-vm-test={phase}
-      className="relative overflow-hidden rounded-[2rem] border border-[var(--vm-border,#e2e8f0)] bg-[var(--vm-surface,#ffffff)] p-5 shadow-[0_8px_40px_-12px_rgba(14,116,144,0.25)] sm:p-6"
+      className="vm-test relative overflow-hidden rounded-[var(--vm-radius-panel)] border border-[var(--vm-border)] bg-[var(--vm-surface)] p-5 shadow-[var(--vm-test-shadow)] sm:p-6"
     >
       <header className="mb-5 flex items-center justify-between gap-3">
         <h3 className="min-w-0 font-display text-xl tracking-tight">{m.title}</h3>
@@ -251,7 +251,7 @@ export function TestCardView({
           role="status"
           aria-live="polite"
           data-vm-test-state
-          className="inline-flex shrink-0 items-center gap-2 rounded-full bg-[var(--vm-surface,#ffffff)] px-2.5 py-1 text-[10px] font-semibold text-[var(--vm-accent,#0e7490)] ring-1 ring-inset ring-[var(--vm-ring,#22d3ee)]"
+          className="inline-flex shrink-0 items-center gap-2 rounded-full bg-[var(--vm-surface)] px-2.5 py-1 text-[10px] font-semibold text-[var(--vm-accent)] ring-1 ring-inset ring-[var(--vm-ring)]"
         >
           <span aria-hidden className={`h-2 w-2 rounded-full ${dot}`} />
           {m.status[phase]}
@@ -268,8 +268,8 @@ export function TestCardView({
             disabled={connecting || (!live && disabled)}
             aria-label={live ? m.stopAria : m.startAria}
             data-vm-test-button
-            className={`inline-flex h-24 w-24 items-center justify-center rounded-full text-white shadow-[0_12px_48px_-8px_rgba(14,116,144,0.65)] ring-4 ring-[var(--vm-ring,#22d3ee)]/40 transition-transform duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--vm-ring,#22d3ee)] disabled:cursor-not-allowed disabled:opacity-80 motion-safe:hover:scale-[1.06] motion-safe:active:scale-95 ${
-              connecting ? "bg-[var(--vm-muted,#475569)]" : live ? "bg-[var(--vm-danger,#dc2626)]" : "bg-[var(--vm-accent,#0e7490)]"
+            className={`inline-flex h-24 w-24 items-center justify-center rounded-full text-[var(--vm-accent-ink)] shadow-[var(--vm-test-button-shadow)] ring-4 ring-[var(--vm-ring)]/40 transition-transform duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--vm-ring)] disabled:cursor-not-allowed disabled:opacity-80 motion-safe:hover:scale-[1.06] motion-safe:active:scale-95 ${
+              connecting ? "bg-[var(--vm-muted)]" : live ? "bg-[var(--vm-danger)]" : "bg-[var(--vm-accent)]"
             }`}
           >
             {connecting ? (
@@ -289,7 +289,7 @@ export function TestCardView({
             )}
           </button>
 
-          <p className="max-w-[200px] text-center text-xs font-medium leading-relaxed text-[var(--vm-muted,#475569)]">
+          <p className="max-w-[200px] text-center text-xs font-medium leading-relaxed text-[var(--vm-muted)]">
             {live ? m.hintLive : m.hintIdle}
           </p>
 
@@ -299,8 +299,8 @@ export function TestCardView({
               onClick={model.toggleMute}
               aria-pressed={model.muted}
               data-vm-test-mute
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold ring-1 ring-inset ring-[var(--vm-border,#e2e8f0)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--vm-ring,#22d3ee)] ${
-                model.muted ? "bg-[var(--vm-accent,#0e7490)] text-white" : "bg-[var(--vm-surface,#ffffff)] text-[var(--vm-muted,#475569)]"
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold ring-1 ring-inset ring-[var(--vm-border)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--vm-ring)] ${
+                model.muted ? "bg-[var(--vm-accent)] text-[var(--vm-accent-ink)]" : "bg-[var(--vm-surface)] text-[var(--vm-muted)]"
               }`}
             >
               {model.muted ? m.muted : m.mute}
@@ -313,7 +313,7 @@ export function TestCardView({
               aria-label={m.remaining}
               data-vm-test-countdown
               dir="ltr"
-              className="font-mono text-sm tabular-nums text-[var(--vm-accent,#0e7490)]"
+              className="font-mono text-sm tabular-nums text-[var(--vm-accent)]"
             >
               {formatClock(remainingMs)}
             </p>
@@ -321,25 +321,25 @@ export function TestCardView({
         </div>
 
         <div>
-          <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--vm-accent,#0e7490)]">{m.conversation}</p>
+          <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--vm-accent)]">{m.conversation}</p>
           <div
             ref={boxRef}
             role="log"
             aria-label={m.transcript}
             data-vm-test-box
-            className="flex max-h-[280px] min-h-[180px] flex-col gap-2 overflow-y-auto rounded-2xl border border-[var(--vm-border,#e2e8f0)] bg-[var(--vm-surface,#ffffff)] p-3"
+            className="flex max-h-[280px] min-h-[180px] flex-col gap-2 overflow-y-auto rounded-2xl border border-[var(--vm-border)] bg-[var(--vm-surface)] p-3"
           >
             {errorLine ? (
               <p
                 role="alert"
                 data-vm-test-error
-                className="rounded-lg border border-[var(--vm-danger,#dc2626)] px-3 py-2 text-start text-xs text-[var(--vm-danger,#991b1b)]"
+                className="rounded-lg border border-[var(--vm-danger)] px-3 py-2 text-start text-xs text-[var(--vm-danger-text)]"
               >
                 {errorLine}
               </p>
             ) : null}
             {lines.length === 0 && !errorLine ? (
-              <p className="m-auto text-center text-xs leading-snug text-[var(--vm-muted,#94a3b8)]">{live ? m.emptyLive : m.emptyIdle}</p>
+              <p className="m-auto text-center text-xs leading-snug text-[var(--vm-muted)]">{live ? m.emptyLive : m.emptyIdle}</p>
             ) : (
               lines.map((line, i) => {
                 const rtl = HEBREW_OR_ARABIC.test(line.text);
@@ -352,8 +352,8 @@ export function TestCardView({
                       style={{ unicodeBidi: "plaintext" }}
                       className={`max-w-[80%] whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-[13px] leading-snug ${
                         caller
-                          ? "bg-[var(--vm-accent,#0e7490)] text-white"
-                          : "border border-[var(--vm-border,#e2e8f0)] bg-[var(--vm-surface,#ffffff)]"
+                          ? "bg-[var(--vm-accent)] text-[var(--vm-accent-ink)]"
+                          : "border border-[var(--vm-border)] bg-[var(--vm-surface)]"
                       }`}
                     >
                       {line.text}

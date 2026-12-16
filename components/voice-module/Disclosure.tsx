@@ -13,7 +13,7 @@ export function Disclosure({ title, name, children }: { title: string; name: str
   const panelId = useId();
   const buttonId = useId();
   return (
-    <div data-vm-disclosure={name} className="rounded-2xl border border-[var(--vm-border)] bg-[var(--vm-surface)]">
+    <div data-vm-disclosure={name} className="vm-disclosure rounded-2xl border border-[var(--vm-border)] bg-[var(--vm-surface)]">
       <h3 className="m-0">
         <button
           id={buttonId}
@@ -21,7 +21,7 @@ export function Disclosure({ title, name, children }: { title: string; name: str
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => setOpen((o) => !o)}
-          className={`flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-2xl px-4 py-3 text-start text-sm font-semibold text-[var(--vm-text,#18181b)] ${FOCUS}`}
+          className={`flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-2xl px-4 py-3 text-start text-sm font-semibold text-[var(--vm-text)] ${FOCUS}`}
         >
           <span className="min-w-0 flex-1">{title}</span>
           <svg
