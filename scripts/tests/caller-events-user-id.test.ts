@@ -14,9 +14,11 @@
 //                    phone*, fromNumber, email*, … or a hash / last-4 helper's
 //                    output: phoneFields / callerFields / emailFields / piiHash /
 //                    last4 / a `…Hash:` / `…Last4:` key) → it passes a top-level
-//                    `userId`, OR all its names are in ACCOUNTLESS_EVENTS
-//                    (lib/event-classes.ts, each with its reason) AND it holds
-//                    no RAW caller value (hash helpers only).
+//                    `userId` UNCONDITIONALLY. A listed account-less name
+//                    (ACCOUNTLESS_EVENTS, lib/event-classes.ts, each with its
+//                    reason) may be written without one only when it carries
+//                    NO caller-derived value at all (no raw value, no hash, no
+//                    last 4): such a row is reached by no scrub.
 //   R2 class rule  : a "tenant"-class literal name (lib/event-classes.ts) with no
 //                    `userId` → listed in ACCOUNTLESS_EVENTS.
 //   R3 dynamic     : a name the scan cannot read (a variable, a member) with no
@@ -55,9 +57,12 @@ const listed = (n: string) => Object.prototype.hasOwnProperty.call(ACCOUNTLESS_E
 function problems(objs: Finding[]): string[] {
   const out: string[] = [];
   for (const o of objs) {
-    if (o.userId) continue;
     const names = namesOf(o.event);
     const at = `${o.file}:${o.line} ${o.event}`;
+    // A conditional userId (a spread) leaves some paths account-less: a
+    // listed name there still carries no caller-derived value.
+    if (o.userIdConditional && o.refs.length > 0 && names.some(listed)) out.push(`${at}: an account-less path carries caller-derived values (${o.refs.join(", ")})`);
+    if (o.userId) continue;
     if (names.length === 0) {
       if (!REVIEWED_DYNAMIC[`${o.file}|${o.event}`]) out.push(`${at}: a name the scan cannot read, no userId, not reviewed`);
       continue;
@@ -65,7 +70,7 @@ function problems(objs: Finding[]): string[] {
     const unlisted = names.filter((n) => !listed(n));
     if (o.refs.length > 0) {
       if (unlisted.length > 0) out.push(`${at}: caller data (${o.refs.join(", ")}) with no userId`);
-      else if (o.raw.length > 0) out.push(`${at}: an account-less event holds RAW caller values (${o.raw.join(", ")})`);
+      else out.push(`${at}: an account-less event holds caller-derived values (${o.refs.join(", ")})`);
     }
     const tenantUnlisted = unlisted.filter((n) => eventClass(n) === "tenant");
     if (tenantUnlisted.length > 0) out.push(`${at}: tenant-class ${tenantUnlisted.join(", ")} with no userId`);
@@ -92,13 +97,17 @@ function problems(objs: Finding[]): string[] {
   assert.equal(run('logEvent({ source: "agent", event: "some_admin_thing_x", message: "m", metadata: { fromLast4: x } });').length, 1, "a hand-written …Last4 key counts (unclassified name: caller rule only)");
   // Comments and string TEXT are not references.
   assert.deepEqual(run('logEvent({ source: "sheets", event: "contact_misconfigured", userId: u, message: "name phone email" /* name */ });'), [], "words in strings / comments are not references");
-  // An allow-listed (account-less) name: passes with hashes only…
+  // An allow-listed (account-less) name: passes with NO caller-derived value…
   assert.ok(listed("login_failed"));
-  assert.deepEqual(run('deps.log({ source: "auth", event: "login_failed", message: "Login refusé", metadata: emailFields(email) });'), [], "listed name, hash only: passes");
-  // …but never with a raw caller value.
-  const raw = run('deps.log({ source: "auth", event: "login_failed", message: `Login refusé ${email}`, metadata: emailFields(email) });');
-  assert.equal(raw.length, 1, `listed name with a raw value → red: ${JSON.stringify(raw)}`);
-  assert.match(raw[0], /RAW caller values \(email\)/);
+  assert.deepEqual(run('deps.log({ source: "auth", event: "login_failed", message: "Login refusé", level: "warn" });'), [], "listed name, no personal field: passes");
+  // …but not with a hash (the dropped emailHash, planted back)…
+  const hashed = run('deps.log({ source: "auth", event: "login_failed", message: "Login refusé", metadata: emailFields(email) });');
+  assert.deepEqual(hashed, ['planted.ts:1 "login_failed": an account-less event holds caller-derived values (emailFields())'], "listed name with a hash → red");
+  // …nor a raw value…
+  assert.equal(run('deps.log({ source: "auth", event: "login_failed", message: `Login refusé ${email}` });').length, 1, "listed name with a raw value → red");
+  // …nor on the account-less path of a conditional userId.
+  assert.equal(run('deps.log({ source: "auth", event: "login_rate_limited", message: "m", ...(user ? { userId: user.id } : {}), metadata: emailFields(email) });').length, 1, "conditional userId + hash → red");
+  assert.deepEqual(run('deps.log({ source: "auth", event: "login_rate_limited", message: "m", ...(user ? { userId: user.id } : {}) });'), [], "conditional userId, nothing personal: passes");
   // The class rule alone: a tenant name with no caller data and no userId.
   assert.deepEqual(run('logEvent({ source: "calendar", event: "cancel_failed", message: "m", metadata: { eventId } });'), ['planted.ts:1 "cancel_failed": tenant-class cancel_failed with no userId']);
   // A ternary of names: each branch checked.
@@ -143,9 +152,9 @@ assert.deepEqual(report, [], `caller / tenant events with no account:\n${report.
 for (const name of Object.keys(ACCOUNTLESS_EVENTS)) {
   assert.ok(isClassifiedEventName(name), `ACCOUNTLESS_EVENTS.${name}: a classified name`);
   assert.ok(ACCOUNTLESS_EVENTS[name].trim().length >= 20, `ACCOUNTLESS_EVENTS.${name}: has its written reason`);
-  assert.ok(all.some((o) => !o.userId && namesOf(o.event).includes(name)), `ACCOUNTLESS_EVENTS.${name}: stale (no site writes it without a userId)`);
+  assert.ok(all.some((o) => (!o.userId || o.userIdConditional) && namesOf(o.event).includes(name)), `ACCOUNTLESS_EVENTS.${name}: stale (no site writes it without a userId)`);
 }
 const seenDynamic = new Set(all.filter((o) => !o.userId && namesOf(o.event).length === 0).map((o) => `${o.file}|${o.event}`));
 for (const k of Object.keys(REVIEWED_DYNAMIC)) assert.ok(seenDynamic.has(k), `stale reviewed dynamic site: ${k}`);
 
-console.log(`ok: ${all.length} event objects scanned, ${callerSites.length} carry caller data; every one passes userId or is a listed account-less name with hashes only; every tenant-class name has its account`);
+console.log(`ok: ${all.length} event objects scanned, ${callerSites.length} carry caller data; every one passes userId; a listed account-less name carries none; every tenant-class name has its account`);

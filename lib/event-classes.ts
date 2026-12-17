@@ -401,15 +401,17 @@ export function intakeEventName(
  * account's deletion: no account; #708 orphan scrub: created after its
  * cutoff), so caller data in it would stay forever.
  * Enforced by lib/logger.ts (accountlessViolation: throws in development /
- * test, an admin-only event in production) and statically by
- * scripts/tests/caller-events-user-id.test.ts. A listed name never carries a
- * raw caller value (hash helpers only).
+ * test; in production the row is stripped by lib/events/scrub.ts and an
+ * admin-only event reports it) and statically by
+ * scripts/tests/caller-events-user-id.test.ts. A listed name carries NO
+ * caller-derived value at all (no raw value, no hash, no last 4).
  */
 export const ACCOUNTLESS_EVENTS: Readonly<Record<string, string>> = {
-  login_failed: "the unknown-address branch: no account has that address (the wrong-password branch passes userId); metadata is the attempted address's hash only",
-  password_reset_refused: "the token matched no account (invalid / expired / used / other site): there is no account to attribute; metadata { site } only",
-  set_password_refused: "the setup link matched no account (invalid / used / expired / other site): there is no account to attribute; metadata { site } only",
-  self_account_deleted: "logged AFTER the account is deleted (events.user_id is a FK: the account id would make the insert fail); the deletion audit, deletedUserId + the owner's own address hash, no caller data",
+  login_failed: "the unknown-address branch: no account has that address (the wrong-password branch passes userId); no personal field at all",
+  login_rate_limited: "the limiter refused an address that matches no account (a known one passes userId); no personal field at all",
+  password_reset_refused: "the token matched no account (invalid / expired / used / other site): there is no account to attribute; metadata { site } only, no personal field",
+  set_password_refused: "the setup link matched no account (invalid / used / expired / other site): there is no account to attribute; metadata { site } only, no personal field",
+  self_account_deleted: "logged AFTER the account is deleted (events.user_id is a FK: the account id would make the insert fail); the deletion audit: deletedUserId and release counts, no personal field at all",
 };
 
 /**
