@@ -19,16 +19,17 @@ const ROOT = new URL("../../", import.meta.url).pathname;
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
 
 // Exactly what the worker's remoteLog sends (src/remote-log.ts, finalMetadata):
-// the caller's metadata, then origin and callId injected from the session
-// context. A campaign session's origin comes from the room name
+// the caller's metadata, then origin, callId and job_id injected from the
+// session context. A campaign session's origin comes from the room name
 // (src/origin.ts campaignFromRoomName): userId is '' there.
 function workerFinalMetadata(
   metadata: Record<string, unknown>,
-  ctx: { origin?: Record<string, unknown>; callId?: string },
+  ctx: { origin?: Record<string, unknown>; callId?: string; jobId?: string },
 ): Record<string, unknown> {
   const finalMetadata: Record<string, unknown> = { ...metadata };
   if (ctx.origin && finalMetadata["origin"] === undefined) finalMetadata["origin"] = ctx.origin;
   if (ctx.callId && finalMetadata["callId"] === undefined) finalMetadata["callId"] = ctx.callId;
+  if (ctx.jobId && finalMetadata["job_id"] === undefined) finalMetadata["job_id"] = ctx.jobId;
   return finalMetadata;
 }
 
@@ -107,6 +108,10 @@ async function sqlPart(url: string) {
   const { logEvent } = await import("../../lib/logger");
 
   const tag = `live-console-test-${randomUUID()}`; // every row carries it, for cleanup
+  // A tenant-class worker row keeps only the worker's keys for its name
+  // (lib/events/worker-intake.ts): testTag is dropped there, so worker posts
+  // also carry the tag as their session job_id (a key every worker event keeps).
+  const tagged = sql`(${events.metadata}->>'testTag' = ${tag} OR ${events.metadata}->>'job_id' = ${tag})`;
   const campaignA = randomUUID();
   const campaignB = randomUUID();
   const contactA = randomUUID();
@@ -127,7 +132,7 @@ async function sqlPart(url: string) {
       level,
       metadata: workerFinalMetadata(
         { ...metadata, testTag: tag },
-        { origin: campaignOrigin(campaignId, contactId), callId: `call-${contactId}` },
+        { origin: campaignOrigin(campaignId, contactId), callId: `call-${contactId}`, jobId: tag },
       ),
     };
     const res = await postEvent(
@@ -146,7 +151,7 @@ async function sqlPart(url: string) {
     await logEvent({ source: "web", event: "campaign_dial", message: "mock dial", metadata: { campaignId: campaignB, contactId: contactB, attempt: 1, testTag: tag } });
     // Worker events of both campaigns.
     await postWorker("call_started", campaignA, contactA, { roomName: `campaign__${campaignA}__${contactA}__1` });
-    await postWorker("call_transfer", campaignA, contactA, { requested: "mock" });
+    await postWorker("call_transfer", campaignA, contactA, { reason: "caller_asked_for_person" });
     await postWorker("call_started", campaignB, contactB, { roomName: `campaign__${campaignB}__${contactB}__1` });
     // Worker noise for campaign A: hidden, unless level = error.
     await postWorker("chatctx_snapshot", campaignA, contactA, { items: ["mock"] });
@@ -158,17 +163,18 @@ async function sqlPart(url: string) {
     await logEvent({ source: "agent", event: "call_started", message: "mock sip", metadata: { origin: { kind: "sip", campaignId: campaignA }, testTag: tag } });
     await logEvent({ source: "agent", event: "config_loaded", message: "mock no origin", metadata: { testTag: tag } });
 
-    // The stored shape is the posted shape (lib/logger.ts keeps metadata as-is).
+    // The stored shape is the posted shape reduced to the worker's keys for
+    // call_transfer (lib/events/worker-intake.ts): testTag is dropped.
     const [stored] = await db
       .select({ metadata: events.metadata, userId: events.userId })
       .from(events)
-      .where(and(sql`${events.metadata}->>'testTag' = ${tag}`, eq(events.event, "call_transfer")));
+      .where(and(tagged, eq(events.event, "call_transfer")));
     assert.equal(stored.metadata.campaignId, undefined, "worker event has no top-level campaignId");
     assert.deepEqual(stored.metadata, {
-      requested: "mock",
-      testTag: tag,
+      reason: "caller_asked_for_person",
       origin: { kind: "campaign", campaignId: campaignA, contactId: contactA, userId: "" },
       callId: `call-${contactA}`,
+      job_id: tag,
     });
     assert.equal(stored.userId, null, "origin.userId '' resolves no user");
 
@@ -176,7 +182,7 @@ async function sqlPart(url: string) {
       db
         .select({ event: events.event, metadata: events.metadata })
         .from(events)
-        .where(and(where, sql`${events.metadata}->>'testTag' = ${tag}`))
+        .where(and(where, tagged))
         .orderBy(desc(events.createdAt))
         .limit(100);
 
@@ -192,7 +198,7 @@ async function sqlPart(url: string) {
     const keptConfig = await db
       .select({ level: events.level, source: events.source })
       .from(events)
-      .where(and(campaignEventsWhere(campaignA), eq(events.event, "config_loaded"), sql`${events.metadata}->>'testTag' = ${tag}`));
+      .where(and(campaignEventsWhere(campaignA), eq(events.event, "config_loaded"), tagged));
     assert.deepEqual(
       keptConfig.map((r) => `${r.source}:${r.level}`).sort(),
       ["agent:error", "web:info"],
@@ -234,7 +240,7 @@ async function sqlPart(url: string) {
     assert.match(plan, /events_campaign_created_idx/, plan);
     assert.match(plan, /events_origin_campaign_created_idx/, plan);
   } finally {
-    await db.delete(events).where(sql`${events.metadata}->>'testTag' = ${tag}`);
+    await db.delete(events).where(tagged);
   }
   console.log("live-console-events: pure + SQL checks ok");
   process.exit(0); // the lazy postgres-js pool keeps the event loop alive
