@@ -54,9 +54,10 @@ export async function releaseAllTwilioNumbersFor(
       await logEvent({
         source: "web",
         event: "twilio_number_released",
-        message: `Numéro libéré côté Twilio (SID ${n.twilioSid})`,
+        message: "twilio_number_released",
         userId,
-        metadata: { tenantLine: n.phoneNumber, sid: n.twilioSid },
+        // Audit row (lib/events/audit-events.ts): the provider SID only.
+        metadata: { sid: n.twilioSid },
       });
       // Also drop it from the LiveKit inbound trunk allowlist. This was never
       // called: every released number stayed on the trunk (14 of 15 at the
@@ -64,17 +65,15 @@ export async function releaseAllTwilioNumbersFor(
       // release already happened; scripts/livekit-trunk-cleanup.ts reconciles.
       try {
         await removeNumberFromTrunk(n.phoneNumber);
-      } catch (trunkErr) {
+      } catch {
         await logEvent({
           source: "web",
           event: "livekit_trunk_remove_failed",
-          message: `Numéro libéré chez Twilio mais pas retiré du trunk LiveKit (SID ${n.twilioSid})`,
+          message: "livekit_trunk_remove_failed",
           level: "warn",
           userId,
-          metadata: {
-            tenantLine: n.phoneNumber,
-            error: trunkErr instanceof Error ? trunkErr.message : String(trunkErr),
-          },
+          // Audit row: the SID only, no error text (VP 17/12).
+          metadata: { sid: n.twilioSid },
         });
       }
     } catch (e) {
@@ -84,10 +83,11 @@ export async function releaseAllTwilioNumbersFor(
       await logEvent({
         source: "web",
         event: "twilio_number_release_failed",
-        message: `Échec libération (SID ${n.twilioSid}) : ${msg.slice(0, 200)}`,
+        message: "twilio_number_release_failed",
         level: "error",
         userId,
-        metadata: { tenantLine: n.phoneNumber, sid: n.twilioSid, error: msg },
+        // Audit row: the SID only, no error text (VP 17/12; the text stays in summary.errors).
+        metadata: { sid: n.twilioSid },
       });
     }
   }

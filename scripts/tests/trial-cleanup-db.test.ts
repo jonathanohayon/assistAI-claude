@@ -196,7 +196,7 @@ async function main() {
     assert.equal(warnings.length, 0, `switch ${JSON.stringify(sw)}: nobody is in the warning window`);
     // The response shape, key for key (#689 added the voice-try steps' two summary counts, always present;
     // #708 added the orphan-events step's summary line, always present).
-    assert.deepEqual(Object.keys(body), ["ok", "warnedCount", "pausedCount", "numbersReleasedCount", "tryRowsPurged", "ledgerPruned", "orphanEvents", "warned", "paused", "released"]);
+    assert.deepEqual(Object.keys(body), ["ok", "warnedCount", "pausedCount", "numbersReleasedCount", "tryRowsPurged", "ledgerPruned", "orphanEvents", "unresolvedNumberReleases", "warned", "paused", "released"]);
     assert.equal(typeof body.orphanEvents, "string", "the orphan-events summary is a line");
     assert.deepEqual(sorted(body.paused as string[]), [emailOf(1), emailOf(2), emailOf(8)], "off: only the expired trials are paused");
     assert.equal((await user(1)).subscription_status, "trial_paused");

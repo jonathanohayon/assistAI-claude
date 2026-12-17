@@ -6,6 +6,7 @@ import type { Period } from "@/lib/billing-pricing";
 import { db } from "@/lib/db";
 import { paymentOrders, users } from "@/lib/db/schema";
 import { sendSubscriptionConfirmationEmail } from "@/lib/email";
+import { auditCode } from "@/lib/events/audit-events";
 import { extractCardFromVerify, verifyPayment } from "@/lib/hyp";
 import { logEvent } from "@/lib/logger";
 import { accountBillingPathLocalized, SIGNED_OUT_PAYMENT, signedOutPaymentPath } from "@/lib/site-paths";
@@ -111,10 +112,10 @@ export async function GET(req: NextRequest) {
     await logEvent({
       source: "auth",
       event: "subscription_payment_failed",
-      message: `Paiement HYP refusé (order ${orderId}, ccode ${verify.ccode ?? "?"})`,
+      message: "subscription_payment_failed",
       level: "warn",
       userId: order.userId,
-      metadata: { orderId, ccode: verify.ccode },
+      metadata: { orderId, ccode: auditCode(verify.ccode) },
     });
     return billing("?payment=failed");
   }
@@ -131,10 +132,11 @@ export async function GET(req: NextRequest) {
     await logEvent({
       source: "auth",
       event: "subscription_payment_rejected",
-      message: `Order HYP incohérent (attendu ${orderId}, reçu ${verify.raw.Order})`,
+      message: "subscription_payment_rejected",
       level: "warn",
       userId: order.userId,
-      metadata: { orderId, returnedOrder: verify.raw.Order },
+      // Audit row: a closed code, never HYP's echoed value.
+      metadata: { orderId, reason: "order_mismatch" },
     });
     return billing("?payment=failed");
   }
@@ -163,10 +165,12 @@ export async function GET(req: NextRequest) {
     await logEvent({
       source: "auth",
       event: "subscription_payment_rejected",
-      message: `Validation paiement HYP échouée (order ${orderId}) : ${check.reason ?? "?"}`,
+      message: "subscription_payment_rejected",
       level: "warn",
       userId: order.userId,
-      metadata: { orderId, reason: check.reason },
+      // Audit row: the closed prefix of validateHypReturn's reason (amount_mismatch, coin_mismatch,
+      // bad_status, expired, missing_amount), never the amounts / coin HYP returned.
+      metadata: { orderId, reason: auditCode((check.reason ?? "unknown").split(":")[0]) },
     });
     return billing("?payment=failed");
   }
@@ -253,10 +257,10 @@ export async function GET(req: NextRequest) {
       await logEvent({
         source: "auth",
         event: "subscription_payment_duplicate",
-        message: `Transaction HYP déjà utilisée (order ${orderId}, txn ${txnId ?? "?"})`,
+        message: "subscription_payment_duplicate",
         level: "warn",
         userId: order.userId,
-        metadata: { orderId, txnId },
+        metadata: { orderId, txnId: auditCode(txnId) },
       });
       return billing("?payment=failed");
     }
@@ -266,14 +270,16 @@ export async function GET(req: NextRequest) {
   await logEvent({
     source: "auth",
     event: "subscription_paid",
-    message: `Abonnement activé (${order.planKey} / ${order.period}) pour user ${order.userId}`,
+    message: "subscription_paid",
     userId: order.userId,
+    // Audit row (lib/events/audit-events.ts): proof only, it survives the account.
     metadata: {
+      orderId: order.id,
       plan: order.planKey,
       period: order.period,
       amount: order.expectedAmount,
       currency: order.currency,
-      txnId,
+      txnId: auditCode(txnId),
     },
   });
 
