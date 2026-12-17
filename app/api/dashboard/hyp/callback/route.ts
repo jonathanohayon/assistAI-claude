@@ -58,7 +58,7 @@ export async function GET(req: NextRequest) {
   const orderId = params.Order;
   if (!orderId) return billing("?payment=failed");
 
-  const [order] = await db
+  const [row] = await db
     .select({
       id: paymentOrders.id,
       userId: paymentOrders.userId,
@@ -74,7 +74,12 @@ export async function GET(req: NextRequest) {
     .from(paymentOrders)
     .where(eq(paymentOrders.id, orderId))
     .limit(1);
-  if (!order) return billing("?payment=failed");
+  if (!row) return billing("?payment=failed");
+  // user_id NULL = the account was deleted (migration 0079: the order row
+  // outlives it as a payment record): there is no account to activate, so
+  // the order is never verified nor changed.
+  if (row.userId === null) return billing("?payment=failed");
+  const order = { ...row, userId: row.userId };
 
   if (order.period !== "monthly" && order.period !== "annual") {
     return billing("?payment=failed");
