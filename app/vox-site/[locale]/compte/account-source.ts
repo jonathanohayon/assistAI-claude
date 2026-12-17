@@ -83,7 +83,7 @@ export type VoxAccountDeps = {
 
 /** The real dependencies, loaded on first use (tests inject their own). */
 export async function defaultVoxAccountDeps(): Promise<VoxAccountDeps> {
-  const [{ auth }, { sessionIsAdmin }, { loadConnectorsPage }, { loadConnectorDetail }, { accountVoiceChoice, connectorVoiceChoice }, { trialStateFor }, { numberReleasedAtPause }, { loadConnectorVoiceView }, { connectorVoiceSamples }] =
+  const [{ auth }, { sessionIsAdmin }, { loadConnectorsPage }, { loadConnectorDetail }, { accountVoiceChoice, connectorVoiceChoice }, { trialStateFor }, { numberReleasedAtPause }, { connectorVoiceViewDeps, loadConnectorVoiceView }, { connectorVoiceSamples }, { getStyleOpened }] =
     await Promise.all([
       import("@/auth"),
       import("@/lib/api/auth-guards"),
@@ -94,6 +94,7 @@ export async function defaultVoxAccountDeps(): Promise<VoxAccountDeps> {
       import("@/lib/connectors/trial-end-number"),
       import("@/lib/voice/connector-voice-view"),
       import("@/lib/voice/connector-voice-samples"),
+      import("@/lib/voice/style-opened"),
     ]);
   return {
     userId: async () => (await auth())?.user?.id ?? null,
@@ -105,8 +106,10 @@ export async function defaultVoxAccountDeps(): Promise<VoxAccountDeps> {
       const admin = await sessionIsAdmin();
       return connectorId ? connectorVoiceChoice(userId, connectorId, admin) : accountVoiceChoice(userId, admin);
     },
-    // The rollout gate (`opened`) stays the view's default ({}) until its switch lands.
-    loadVoiceView: (userId, connectorId, viewer) => loadConnectorVoiceView(userId, connectorId, viewer),
+    // The rollout gate (`opened`): getStyleOpened(), per request — the same read the save passes
+    // (lib/voice/connector-voice-deps.ts), so the first render and the save agree.
+    loadVoiceView: (userId, connectorId, viewer) =>
+      loadConnectorVoiceView(userId, connectorId, viewer, { ...connectorVoiceViewDeps, opened: () => getStyleOpened() }),
     loadVoiceSamples: (engine, optionIds, languages, isAdmin) => connectorVoiceSamples(engine, optionIds, languages, isAdmin),
     loadTrialState: trialStateFor,
     loadNumberReleasedAtPause: numberReleasedAtPause,

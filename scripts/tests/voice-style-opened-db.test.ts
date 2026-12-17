@@ -18,10 +18,22 @@
 //   5. the unreadable state on the REAL stores (app_settings) and the REAL
 //      ledger: a corrupt row → one alert, the state row stored; a restart (a
 //      fresh module instance) → no new alert; an admin flip rewrites a valid
-//      set → the next read clears the state with ONE « readable again ».
+//      set → the next read clears the state with ONE « readable again »;
+//   6. a tenant's events route never returns the flip events;
+//   7. the vox agent page's FIRST render, called the way the page does: the
+//      REAL defaultVoxAccountDeps().loadVoiceView
+//      (app/vox-site/[locale]/compte/account-source.ts: the real readers, the
+//      real switch read) on a seeded connector: switch opened (openai warmth
+//      + emotion) → the tenant's display.controls carry them, with the stored
+//      stops; switch absent → speed only (an admin still sees them « en
+//      test »: the stops exist, the gate hid them); the save's opened
+//      (connectorVoiceDbDeps.opened) reads the same value. A mutant (the
+//      page's loadVoiceView without `opened`, the view's fail-closed
+//      default) fails the opened case.
 // Provoked DB states (declared): a corrupt `voice_style_opened_v1` row ("{not
 // json"); an agent_configs.voice_config holding a v2 voice with style.warmth
-// set (mock). The session is a module double. Plain `npm test` skips it. Run
+// set (mock); a connectors row holding that same v2 voice (mock, section 7);
+// the `voice_style_opened_v1` row deleted (section 7: the switch absent). The session is a module double. Plain `npm test` skips it. Run
 // it with:  bash scripts/voice-style-opened-db.sh
 // Only a 127.0.0.1/localhost URL is accepted; mock data only (example.com).
 
@@ -299,6 +311,45 @@ async function main() {
   assert.equal(adminView.status, 200);
   assert.ok(adminView.text.includes("voice_style_opened_changed"), "an admin sees the flip event (the filter, not an empty table, hid it)");
   console.log("ok: GET /api/dashboard/events as the tenant: no voice_style_ event, no admin e-mail / id (an admin sees it: positive control)");
+
+  // ── 7. The agent page's first render reads the switch (default deps) ─────
+  const { defaultVoxAccountDeps } = await import("../../app/vox-site/[locale]/compte/account-source");
+  const { connectorVoiceDbDeps } = await import("../../lib/voice/connector-voice-deps");
+  const { choiceEngineDeps } = await import("../../lib/voice/choice-load");
+  // The engine decision's fail-open alert is never sent from a test.
+  choiceEngineDeps.alert = async () => true;
+  const C_VIEW = id(0xc70);
+  // Provoked: a live connector of the tenant holding the warm v2 voice (openai).
+  await db.execute(sql`UPDATE agent_configs SET realtime_provider = NULL, primary_language = 'fr' WHERE user_id = ${TENANT}`);
+  await db.execute(sql`INSERT INTO connectors (id, user_id, name, url, mode, voice_config) VALUES
+    (${C_VIEW}, ${TENANT}, 'Mock agent', 'https://agent.example.com/hook', 'voice', ${VOICE}::jsonb)`);
+  const page = await defaultVoxAccountDeps();
+  assert.ok(page.loadVoiceView, "the page wires loadVoiceView");
+  const firstRender = (viewer: "tenant" | "admin") => page.loadVoiceView!(TENANT, C_VIEW, viewer);
+  // Opened: openai warmth + emotion (the admin's flip, the real setting row).
+  await setSetting(SETTING_KEYS.STYLE_OPENED, JSON.stringify({ openai: ["warmth", "emotion"] }));
+  let fv = await firstRender("tenant");
+  assert.ok(fv, "a view of the seeded connector");
+  assert.equal(fv.engine, "openai");
+  assert.deepEqual(
+    fv.display.controls.map((c) => [c.key, c.inTest]),
+    [["speed", false], ["warmth", false], ["emotion", false]],
+    "opened → the tenant's FIRST render shows warmth / emotion",
+  );
+  const stopOf = (k: string) => fv!.display.controls.find((c) => c.key === k)?.stop;
+  assert.equal(stopOf("warmth"), 4, "the stored warmth stop");
+  assert.equal(stopOf("emotion"), 1, "the stored emotion stop");
+  assert.deepEqual(await connectorVoiceDbDeps.opened(), { openai: ["warmth", "emotion"] }, "the save reads the same switch");
+  // Closed: the setting absent.
+  await db.execute(sql`DELETE FROM app_settings WHERE key = ${SETTING_KEYS.STYLE_OPENED}`);
+  assert.equal(await stored(), null, "the switch is absent");
+  fv = await firstRender("tenant");
+  assert.deepEqual(fv?.display.controls.map((c) => c.key), ["speed"], "absent → speed only for the tenant");
+  assert.deepEqual(await connectorVoiceDbDeps.opened(), {}, "the save reads nothing opened too");
+  // Positive control: the stops exist, the gate hid them (an admin sees them « en test »).
+  const adm = await firstRender("admin");
+  assert.deepEqual(adm?.display.controls.map((c) => [c.key, c.inTest]), [["speed", false], ["warmth", true], ["emotion", true]]);
+  console.log("ok: 7. the page's first render (defaultVoxAccountDeps().loadVoiceView) follows the switch: opened → warmth / emotion, absent → speed only; the save reads the same");
 }
 
 main()
