@@ -8,10 +8,11 @@ import { paymentOrders, users } from "@/lib/db/schema";
 import { sendSubscriptionConfirmationEmail } from "@/lib/email";
 import { extractCardFromVerify, verifyPayment } from "@/lib/hyp";
 import { logEvent } from "@/lib/logger";
-import { accountBillingPathLocalized } from "@/lib/site-paths";
+import { accountBillingPathLocalized, accountGoneSignInPath } from "@/lib/site-paths";
 import { resolveSite } from "@/lib/site-resolve";
 import { accountSite } from "@/lib/site-url";
 import { activateProductsOrder } from "@/lib/order-activation";
+import { reportPaymentForDeletedAccount } from "@/lib/payment-deleted-account";
 
 export const dynamic = "force-dynamic";
 
@@ -38,8 +39,8 @@ export async function GET(req: NextRequest) {
   // site: reception → /<locale>/dashboard/billing (as before), vox → its own
   // billing page (lib/site-paths.ts).
   const site = resolveSite(req.headers).site;
-  const billing = (q: string) => {
-    const target = accountBillingPathLocalized(site, locale) + q;
+  const billing = (q: string) => breakOut(accountBillingPathLocalized(site, locale) + q);
+  function breakOut(target: string) {
     const html =
       '<!doctype html><html><head><meta charset="utf-8"></head><body><script>' +
       "var t=" +
@@ -50,7 +51,7 @@ export async function GET(req: NextRequest) {
       status: 200,
       headers: { "content-type": "text/html; charset=utf-8" },
     });
-  };
+  }
 
   // Annulation explicite (cancelUrl de HYP) — pas de paiement à vérifier.
   if (params.cancelled === "1") return billing("?payment=cancelled");
@@ -77,8 +78,16 @@ export async function GET(req: NextRequest) {
   if (!row) return billing("?payment=failed");
   // user_id NULL = the account was deleted (migration 0079: the order row
   // outlives it as a payment record): there is no account to activate, so
-  // the order is never verified nor changed.
-  if (row.userId === null) return billing("?payment=failed");
+  // the order is never verified nor changed. One admin-only event + one admin
+  // alert (a refund may be due); never throws. The visitor has no session
+  // any more (a billing page would bounce to sign-in and lose the message):
+  // the SIGNED-OUT sign-in page of this site (the same resolveSite as the
+  // billing return) and the same whitelisted locale, with
+  // ?payment=account_gone (lib/site-paths.ts accountGoneSignInPath).
+  if (row.userId === null) {
+    await reportPaymentForDeletedAccount(row, params);
+    return breakOut(accountGoneSignInPath(site, locale));
+  }
   const order = { ...row, userId: row.userId };
 
   if (order.period !== "monthly" && order.period !== "annual") {

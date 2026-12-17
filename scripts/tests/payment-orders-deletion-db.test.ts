@@ -13,13 +13,20 @@
 //      period, kind, currency, coin, expected_amount, status,
 //      hyp_transaction_id, dates, products) byte-identical to before;
 //   c. another account's order: untouched (user_id and raw_response kept);
-//   d. the HYP callback on the orphan order (user_id NULL) → the billing page
-//      with payment=failed, NO provider request (fetch never called), the
+//   d. the HYP callback on an orphan order (user_id NULL) → the SIGNED-OUT
+//      sign-in page of the request's site and whitelisted locale with
+//      ?payment=account_gone (reception /<fr|he|en>/login, vox
+//      /<fr|en>/connexion), ONE admin-only payment_for_deleted_account event
+//      (metadata orderId / txnId / amount / currency / ccode only, user_id
+//      NULL) and ONE alert (a double) per return, NO provider request, the
 //      row byte-identical;
+//  d2. every other failure (no Order, an unknown order, a cancel) keeps its
+//      billing-page return, no account-gone event;
 //   e. no network request at all.
 // Test data the suite PROVOKES (declared): users and payment_orders rows
 // inserted by SQL (mock values: example.com, "mock-txn-…", a mock provider
-// payload); nothing else is seeded.
+// payload); SITE_HOSTS set to two mock example.com hosts in this process;
+// the events the routes write. Nothing else is seeded.
 // Plain `npm test` skips it. Run it with:  bash scripts/payment-orders-deletion-db.sh
 // Only a 127.0.0.1/localhost URL; DATABASE_URL never read from the shell.
 
@@ -52,6 +59,10 @@ if (Object.keys(process.env).some((k) => /^(LIVEKIT|TWILIO|RESEND|WHATSAPP|GOOGL
 if (!(globalThis as { __delacctHooks?: boolean }).__delacctHooks) throw new Error("module hooks missing: run through scripts/payment-orders-deletion-db.sh");
 process.env.DATABASE_URL = url;
 process.env.INTERNAL_SECRET = "mock-internal-secret";
+// Two sites on mock hosts: the callback resolves the payer's site from Host.
+const RECEPTION_HOST = "reception.example.com";
+const VOX_HOST = "vox.example.com";
+process.env.SITE_HOSTS = `reception=${RECEPTION_HOST};vox=${VOX_HOST}`;
 
 const g = globalThis as { __delacctSession?: { user: { id: string; email?: string } } | null };
 const PAYER = "00000000-0000-4000-8000-0000000000a1";
@@ -71,6 +82,13 @@ async function main() {
   const { trialHistoryDeps } = await import("../../lib/trial-history");
   const deleteRoute = await import("../../app/api/dashboard/delete-account/route");
   const callback = await import("../../app/api/dashboard/hyp/callback/route");
+  const { paymentDeletedAccountDeps } = await import("../../lib/payment-deleted-account");
+  // The account-gone admin alert: a double that records its key, never sent.
+  const deletedAlerts: string[] = [];
+  paymentDeletedAccountDeps.alert = async (a) => {
+    deletedAlerts.push(a.key);
+    return true;
+  };
 
   // The trial-history alert (no key in this env) is recorded, never sent.
   const alerts: string[] = [];
@@ -124,10 +142,10 @@ async function main() {
   // ── b. The paying account deleted through the real route ──────────────
   g.__delacctSession = { user: { id: PAYER, email: mail(PAYER) } };
   const res = await deleteRoute.POST(
-    new NextRequest("http://localhost/api/dashboard/delete-account", {
+    new NextRequest(`http://${RECEPTION_HOST}/api/dashboard/delete-account`, {
       method: "POST",
       body: JSON.stringify({ confirmEmail: mail(PAYER) }),
-      headers: { "content-type": "application/json" },
+      headers: { host: RECEPTION_HOST, "content-type": "application/json" },
     }),
   );
   const body = (await res.json()) as { ok?: boolean };
@@ -162,19 +180,75 @@ async function main() {
   assert.equal(other.kept, before.other.kept);
   console.log("ok: c. another account's order untouched");
 
-  // ── d. The HYP callback on the orphan order ───────────────────────────
+  // ── d. The HYP callback on the orphan orders ──────────────────────────
+  // The account-gone return: the SIGNED-OUT sign-in page of the request's
+  // site (resolveSite, the same as the billing return) and whitelisted
+  // locale, ?payment=account_gone; ONE admin-only event + ONE alert (a
+  // double) per return; no provider request; the row unchanged. Every other
+  // failure keeps its billing-page return.
+  const target = async (r: Response) => {
+    assert.equal(r.status, 200);
+    const m = /var t=("[^"]*")/.exec(await r.text());
+    assert.ok(m, "the break-out page");
+    return JSON.parse(m[1]) as string;
+  };
+  const cb = (query: string, hostName: string) =>
+    callback.GET(new NextRequest(`http://${hostName}/api/dashboard/hyp/callback?${query}`, { headers: { host: hostName } }));
+  const paidQuery = (locale: string) => `Order=${ORDER_PAID}&CCode=0&Id=mock-txn-a1&Amount=89&L4digit=9876&ClientName=MockPayerName&locale=${encodeURIComponent(locale)}`;
+  const deletedEvents = () =>
+    rows<{ user_id: string | null; level: string; metadata: Record<string, unknown>; message: string }>(
+      sql`SELECT user_id, level, metadata, message FROM events WHERE event = 'payment_for_deleted_account' ORDER BY created_at, id`,
+    );
   const netBefore = network.length;
-  const cb = await callback.GET(
-    new NextRequest(`http://localhost/api/dashboard/hyp/callback?Order=${ORDER_PAID}&CCode=0&Id=mock-txn-a1&Amount=89&locale=fr`),
-  );
-  assert.equal(cb.status, 200);
-  assert.match(await cb.text(), /payment=failed/, "an orphan order → payment failed");
+  const accountGone: Array<[string, string, string]> = [
+    // [host, locale param, the exact target]
+    [RECEPTION_HOST, "he", "/he/login?payment=account_gone"],
+    [RECEPTION_HOST, "fr", "/fr/login?payment=account_gone"],
+    [RECEPTION_HOST, "en", "/en/login?payment=account_gone"],
+    [RECEPTION_HOST, "//evil.example.com", "/fr/login?payment=account_gone"], // the locale whitelist
+    [VOX_HOST, "en", "/en/connexion?payment=account_gone"],
+    [VOX_HOST, "fr", "/fr/connexion?payment=account_gone"],
+    [VOX_HOST, "he", "/fr/connexion?payment=account_gone"], // vox speaks fr / en
+  ];
+  for (const [h, l, want] of accountGone) {
+    assert.equal(await target(await cb(paidQuery(l), h)), want, `${h} locale ${l}`);
+  }
+  // The failed order (also orphan), no txn id in the redirect.
+  assert.equal(await target(await cb(`Order=${ORDER_FAILED}&CCode=33&locale=fr`, VOX_HOST)), "/fr/connexion?payment=account_gone");
+  const n = accountGone.length + 1;
   assert.equal(network.length, netBefore, "no provider request (never verified)");
-  const orphan = await order(ORDER_PAID);
-  assert.equal(orphan.user_id, null);
-  assert.equal(orphan.raw_response, null);
-  assert.equal(orphan.kept, before.paid.kept, "the orphan order unchanged by the callback");
-  console.log("ok: d. the HYP callback on an orphan order → failed, no provider request, the row unchanged");
+  const evs = await deletedEvents();
+  assert.equal(evs.length, n, "one event per return");
+  for (const e of evs) {
+    assert.equal(e.user_id, null);
+    assert.equal(e.level, "error");
+  }
+  assert.deepEqual(evs[0].metadata, { orderId: ORDER_PAID, txnId: "mock-txn-a1", amount: 89, currency: "EUR", ccode: "0" }, "ids / amount only");
+  assert.deepEqual(evs[n - 1].metadata, { orderId: ORDER_FAILED, amount: 6490, currency: "ILS", ccode: "33" }, "no txnId when HYP gave none");
+  assert.ok(!JSON.stringify(evs).includes("9876") && !JSON.stringify(evs).includes("MockPayerName"), "no payload field in the event rows");
+  assert.equal(deletedAlerts.length, n, "one alert call per return (the ledger dedups per key)");
+  assert.deepEqual([...new Set(deletedAlerts)], [`payment_for_deleted_account:${ORDER_PAID}`, `payment_for_deleted_account:${ORDER_FAILED}`]);
+  for (const [name, id] of [
+    ["paid", ORDER_PAID],
+    ["failed", ORDER_FAILED],
+  ] as const) {
+    const o = await order(id);
+    assert.equal(o.user_id, null);
+    assert.equal(o.raw_response, null);
+    assert.equal(o.kept, before[name].kept, `the ${name} orphan order unchanged by the callback`);
+  }
+  console.log("ok: d. the callback on an orphan order → the signed-out sign-in page of its site + locale with ?payment=account_gone (reception /<l>/login, vox /<fr|en>/connexion), one admin-only event (ids / amount) + one alert per return, no provider request, the row unchanged");
+
+  // ── d2. Every other failure: today's billing-page return ──────────────
+  const evCount = (await deletedEvents()).length;
+  const UNKNOWN = "00000000-0000-4000-9000-0000000000ff";
+  assert.equal(await target(await cb(`locale=fr`, RECEPTION_HOST)), "/fr/dashboard/billing?payment=failed", "no Order");
+  assert.equal(await target(await cb(`Order=${UNKNOWN}&CCode=0&locale=he`, RECEPTION_HOST)), "/he/dashboard/billing?payment=failed", "an unknown order");
+  assert.equal(await target(await cb(`Order=${UNKNOWN}&CCode=0&locale=en`, VOX_HOST)), "/en/compte/facturation?payment=failed", "an unknown order (vox)");
+  assert.equal(await target(await cb(`cancelled=1&Order=${ORDER_PAID}&locale=fr`, RECEPTION_HOST)), "/fr/dashboard/billing?payment=cancelled", "a cancel");
+  assert.equal((await deletedEvents()).length, evCount, "no account-gone event for them");
+  assert.equal(network.length, netBefore, "still no provider request");
+  console.log("ok: d2. other failures keep their billing-page return (no Order, unknown order, cancel), no account-gone event");
 
   // ── e. No network ─────────────────────────────────────────────────────
   assert.deepEqual(network, [], "no network request");

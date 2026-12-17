@@ -15,7 +15,7 @@
 // A source guard (scripts/tests/site-paths-guard.test.ts) keeps every
 // "/dashboard" account link of the e-mail / digest / payment builders here.
 import { VOX_PATHS } from "../components/vox/routes";
-import { voxSignInLocale } from "./auth/sign-in-path";
+import { signInPath, voxSignInLocale } from "./auth/sign-in-path";
 import type { Site } from "./sites";
 
 const RECEPTION_HOME = "/dashboard";
@@ -47,4 +47,16 @@ export function accountBillingPath(site: Site, locale: string | null | undefined
 export function accountBillingPathLocalized(site: Site, locale: string): string {
   if (site === "vox") return accountBillingPath(site, locale);
   return `/${locale}${RECEPTION_BILLING}`;
+}
+
+/**
+ * Where the HYP return sends the payer of an order whose account was DELETED
+ * (no session any more: a billing page would bounce to sign-in and lose the
+ * message): the SIGNED-OUT sign-in page of the same site and locale, with
+ * ?payment=account_gone (the page renders the sentence). Reception / leads:
+ * /<locale>/login?payment=account_gone; vox: /<fr|en>/connexion?payment=account_gone.
+ * `locale` is the caller's already-validated reception locale (fr, he, en).
+ */
+export function accountGoneSignInPath(site: Site, locale: string): string {
+  return `${signInPath(site, locale)}?payment=account_gone`;
 }

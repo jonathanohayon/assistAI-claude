@@ -16,7 +16,11 @@
 #      deleted through the REAL POST /api/dashboard/delete-account → its order
 #      rows survive, user_id NULL, raw_response NULL, every other column
 #      byte-identical; another account's order untouched; the HYP callback on
-#      an orphan order → failed, no provider call, the row unchanged.
+#      an orphan order → the signed-out sign-in page of its site + locale with
+#      ?payment=account_gone (reception /<l>/login, vox /<fr|en>/connexion),
+#      one admin-only payment_for_deleted_account event (ids / amount) + one
+#      alert (a double), no provider call, the row unchanged; every other
+#      failure keeps its billing-page return.
 # Never uses DATABASE_URL from your shell; clean env (no provider key).
 set -euo pipefail
 cd "$(dirname "$0")/.."

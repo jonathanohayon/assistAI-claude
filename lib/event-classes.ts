@@ -207,6 +207,7 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   password_reset_sent: "tenant", // web
   password_set: "tenant", // web
   password_set_refused: "tenant", // web
+  payment_for_deleted_account: "admin", // web; NEW admin: a HYP return for an order whose account was deleted (lib/payment-deleted-account.ts), a manual refund to check (ops)
   persona_reset_neutral: "tenant", // web
   persona_reset_undone: "tenant", // web
   provider_key_missing: "admin", // worker
