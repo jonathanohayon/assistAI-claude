@@ -103,7 +103,7 @@ export async function renderSignInPage(locale: string, search: VoxSignInSearch, 
           </>
         ) : null}
         {/* A payment for an account that no longer exists (the HYP callback, PR 2): the fixed token only. */}
-        {showsAccountGone(search.payment) ? <VoxAccountGone text={t("auth.signIn.paymentAccountGone")} /> : null}
+        {showsAccountGone(search.payment) ? <VoxAccountGone withContact={t("auth.signIn.paymentAccountGone")} withoutContact={t("auth.signIn.paymentAccountGoneNoContact")} /> : null}
         {showsPaymentFailed(search.payment) ? (
           <AuthNotice tone="info">
             <span data-vox-payment-failed>{t("auth.signIn.paymentFailed")}</span>
@@ -192,21 +192,24 @@ export async function renderVerifyPage(locale: string, search: VoxVerifySearch =
   );
 }
 
-/** The account-gone payment line + vox's support E-MAIL (a mailto: V4 keeps vox's auth pages free of messaging-app
- *  and third-party links). No address set → the sentence alone (it already says « Contactez-nous »). */
-function VoxAccountGone({ text }: { text: string }) {
+/** The account-gone payment line. With vox's support e-mail set: the sentence + a mailto (V4 keeps vox's
+ *  auth pages free of messaging-app and third-party links). Unset (prod today): the sentence WITHOUT its
+ *  contact clause (VP 18/12): nothing to contact, and the admin alert triggers the refund from our side. */
+function VoxAccountGone({ withContact, withoutContact }: { withContact: string; withoutContact: string }) {
   const email = voxSupportEmail();
+  if (!email) {
+    return (
+      <AuthNotice tone="info">
+        <span data-vox-account-gone>{withoutContact}</span>
+      </AuthNotice>
+    );
+  }
   return (
     <AuthNotice tone="info">
-      <span data-vox-account-gone>{text}</span>
-      {email ? (
-        <>
-          {" "}
-          <a href={`mailto:${email}`} data-vox-account-gone-contact>
-            {email}
-          </a>
-        </>
-      ) : null}
+      <span data-vox-account-gone>{withContact}</span>{" "}
+      <a href={`mailto:${email}`} data-vox-account-gone-contact>
+        {email}
+      </a>
     </AuthNotice>
   );
 }

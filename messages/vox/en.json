@@ -62,6 +62,7 @@
         "signUpLink": "Create an account",
         "googleHint": "Signed up with Google? Use the Google button.",
         "paymentAccountGone": "This account no longer exists: this payment can't activate a subscription. Contact us to get a refund.",
+        "paymentAccountGoneNoContact": "This account no longer exists: this payment can't activate a subscription.",
         "paymentFailed": "The payment didn't go through.",
         "errors": {
           "credentials": "Wrong e-mail address or password.",

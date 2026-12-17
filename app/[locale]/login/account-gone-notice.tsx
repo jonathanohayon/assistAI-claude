@@ -2,8 +2,10 @@ import type { SupportContact } from "@/lib/support-contact";
 
 export { ACCOUNT_GONE_PAYMENT, PAYMENT_FAILED, showsAccountGone, showsPaymentFailed } from "@/lib/payment-account-gone";
 
-/** The notice: the catalogue sentence + the support link the public pages show (no link while unset). */
-export function AccountGoneNotice({ text, contact }: { text: string; contact: SupportContact | null }) {
+/** The notice: the catalogue sentence + the support link the public pages show. No support contact set →
+ *  the sentence WITHOUT its contact clause (never « Contactez-nous » with no way to). */
+export function AccountGoneNotice({ withContact, withoutContact, contact }: { withContact: string; withoutContact: string; contact: SupportContact | null }) {
+  const text = contact ? withContact : withoutContact;
   return (
     <p
       role="status"

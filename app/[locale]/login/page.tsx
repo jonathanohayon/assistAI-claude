@@ -142,7 +142,11 @@ export default async function LoginPage(props: {
           )}
           {/* A payment for an account that no longer exists (the HYP callback): the fixed token only. */}
           {showsAccountGone(payment) && !error && (
-            <AccountGoneNotice text={t("paymentAccountGone")} contact={supportContact("reception", locale)} />
+            <AccountGoneNotice
+              withContact={t("paymentAccountGone")}
+              withoutContact={t("paymentAccountGoneNoContact")}
+              contact={supportContact("reception", locale)}
+            />
           )}
           {showsPaymentFailed(payment) && !error && (
             <p role="status" data-login-payment-failed className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">

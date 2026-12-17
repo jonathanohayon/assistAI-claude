@@ -72,6 +72,16 @@ async function main() {
     const html = await renderLogin(l, { payment: ACCOUNT_GONE_PAYMENT });
     assert.equal(html.split(esc(SENTENCE[l])).length - 1, 1, `reception ${l}: the sentence once`);
     assert.ok(html.includes("data-login-account-gone-contact") && html.includes(esc(c.whatsappUrl)) && html.includes(esc(c.label)), `reception ${l}: the support link`);
+    {
+      // SUPPORT_WHATSAPP unset → the sentence WITHOUT its contact clause, no link.
+      const NO_CONTACT = { fr: "Ce compte n'existe plus : ce paiement ne peut pas activer d'abonnement.", en: "This account no longer exists: this payment can't activate a subscription.", he: "החשבון הזה כבר לא קיים: התשלום הזה לא יכול להפעיל מנוי." } as const;
+      const saved = process.env.SUPPORT_WHATSAPP;
+      delete process.env.SUPPORT_WHATSAPP;
+      const bare = await renderLogin(l, { payment: ACCOUNT_GONE_PAYMENT });
+      process.env.SUPPORT_WHATSAPP = saved;
+      assert.ok(bare.includes(esc(NO_CONTACT[l])) && !bare.includes("data-login-account-gone-contact"), `reception ${l}: unset → the no-contact sentence, no link`);
+      assert.ok(!bare.includes(esc(SENTENCE[l])), `reception ${l}: unset → never « Contactez-nous »`);
+    }
     // Presence: the same page without the token has neither.
     assert.ok(!html.includes(esc(FAILED[l])), `reception ${l}: account_gone shows no failed line`);
     const failed = await renderLogin(l, { payment: PAYMENT_FAILED });
@@ -108,12 +118,17 @@ async function main() {
     assert.ok(html.includes('href="mailto:support@example.com"') && html.includes("data-vox-account-gone-contact"), `vox ${l}: vox's support e-mail`);
     assert.doesNotMatch(html, /wa\.me|whatsapp/i, `vox ${l}: no WhatsApp (V4)`);
     {
-      // No address set → the sentence alone, no link.
+      // VOX_SUPPORT_EMAIL unset (prod today): the sentence WITHOUT its contact clause, no link (VP 18/12).
+      const NO_CONTACT = { fr: "Ce compte n'existe plus : ce paiement ne peut pas activer d'abonnement.", en: "This account no longer exists: this payment can't activate a subscription." } as const;
+      assert.equal(VOX_MESSAGES[l].Vox.auth.signIn.paymentAccountGoneNoContact, NO_CONTACT[l], `vox ${l}: VP's no-contact sentence`);
       const saved = process.env.VOX_SUPPORT_EMAIL;
       delete process.env.VOX_SUPPORT_EMAIL;
       const bare = await renderVox(l, { payment: ACCOUNT_GONE_PAYMENT });
       process.env.VOX_SUPPORT_EMAIL = saved;
-      assert.ok(bare.includes(esc(SENTENCE[l])) && !bare.includes("data-vox-account-gone-contact"), `vox ${l}: no address → the sentence alone`);
+      assert.ok(bare.includes(esc(NO_CONTACT[l])) && !bare.includes("data-vox-account-gone-contact") && !bare.includes("mailto:"), `vox ${l}: unset → the no-contact sentence, no link`);
+      // Presence: unset must never promise a contact it can't give.
+      assert.ok(!bare.includes(esc(SENTENCE[l])), `vox ${l}: unset → never « Contactez-nous »`);
+      assert.ok(html.includes(esc(SENTENCE[l])) && !html.includes(`>${esc(NO_CONTACT[l])}<`), `vox ${l}: set → the contact sentence`);
     }
     assert.equal(VOX_MESSAGES[l].Vox.auth.signIn.paymentFailed, FAILED[l], `vox ${l}: the same failed line`);
     assert.ok(!html.includes(esc(FAILED[l])), `vox ${l}: account_gone shows no failed line`);
