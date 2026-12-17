@@ -554,6 +554,13 @@
       "when": 1797334931007,
       "tag": "0078_calls_user_id_created_at",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1797483519129,
+      "tag": "0079_payment_orders_survive_deletion",
+      "breakpoints": true
     }
   ]
 }

@@ -924,9 +924,12 @@ export const connectorNumberClaims = pgTable("connector_number_claims", {
 export const paymentOrders = pgTable("payment_orders", {
   // Order opaque envoyé à HYP (param `Order`).
   id: uuid("id").primaryKey().defaultRandom(),
-  userId: uuid("user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
+  // NULL = the account was deleted (migration 0079): the order is our record
+  // of what was paid, so it OUTLIVES the account (ON DELETE SET NULL, never
+  // cascade). lib/release-user.ts fullyDeleteUser nulls raw_response (the
+  // provider's payload: card digits, payer name) before the users row goes;
+  // amounts, status, transaction id, plan / period and dates stay.
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
   // Plan/période achetés — figés au moment de la création de l'ordre.
   planKey: text("plan_key").notNull(),
   period: text("period").notNull(), // 'monthly' | 'annual'
@@ -941,7 +944,8 @@ export const paymentOrders = pgTable("payment_orders", {
   status: text("status").notNull().default("pending"),
   // Référence transaction HYP (Id) posée à l'activation. Unique → idempotence.
   hypTransactionId: text("hyp_transaction_id").unique(),
-  // Réponse VERIFY brute (debug / audit / litige).
+  // Réponse VERIFY brute (debug / audit / litige). PERSONAL (card digits,
+  // payer name): set NULL when the account is deleted (fullyDeleteUser).
   rawResponse: jsonb("raw_response").$type<Record<string, unknown>>(),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
