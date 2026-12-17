@@ -1313,10 +1313,6 @@
           "annual": "annuelle"
         }
       },
-      "trialDeferred": {
-        "line": "Votre essai n'a pas encore pu démarrer. Notre équipe s'en occupe : <contact>contactez-nous</contact> si vous êtes pressé.",
-        "lineNoContact": "Votre essai n'a pas encore pu démarrer. Notre équipe s'en occupe."
-      },
       "trialReused": {
         "line": "Votre essai a déjà été utilisé avec cette adresse.",
         "seePlan": "Voir votre offre",

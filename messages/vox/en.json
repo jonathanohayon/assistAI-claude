@@ -1313,10 +1313,6 @@
           "annual": "yearly"
         }
       },
-      "trialDeferred": {
-        "line": "Your trial couldn't start yet. Our team is on it: <contact>contact us</contact> if you're in a hurry.",
-        "lineNoContact": "Your trial couldn't start yet. Our team is on it."
-      },
       "trialReused": {
         "line": "Your trial has already been used with this address.",
         "seePlan": "See your plan",

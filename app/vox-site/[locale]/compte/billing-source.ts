@@ -35,7 +35,6 @@ import { firstConnectorId, type FirstConnectorRow } from "@/lib/connectors/first
 import { defaultConnectorLimits, type ConnectorLimits } from "@/lib/connectors/limits";
 import { expiredGraceState, expiredGraceView, type ExpiredGraceView } from "@/lib/expired-grace";
 import type { CatalogueRow } from "@/lib/product-catalogue-row";
-import type { TrialDeferred } from "@/lib/trial-history";
 import { TRIAL_DURATION_MS, TRIAL_MINUTES_INCLUDED } from "@/lib/trial";
 import type { UsageByProduct } from "@/lib/usage-by-product";
 import { supportWhatsappUrl } from "@/lib/support-contact";
@@ -278,8 +277,6 @@ export type VoxBillingData = {
    * false otherwise, and on a read error.
    */
   trialReused: boolean;
-  /** VP 17/12: the trial is DEFERRED (an admin starts it); { cause } | null. The account loader's (loadTrialState.deferred). */
-  trialDeferred: TrialDeferred;
   /**
    * The expired-subscription grace (lib/expired-grace.ts, the call gate's own
    * rule) for the owner banner: inGrace (expired, calls still served),
@@ -331,7 +328,6 @@ export async function loadVoxBilling(locale: VoxLocale, deps: VoxBillingDeps): P
     trialTerms: deps.trialTerms ?? voxTrialTerms(),
     numberReleasedAtPause,
     trialReused: account.trialReused,
-    trialDeferred: account.trialDeferred,
     expiredGrace: expiredGraceView(expiredGraceState(row, deps.now())),
   };
 }

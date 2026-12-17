@@ -1,11 +1,9 @@
 // ONE TRIAL PER VERIFIED E-MAIL, the pure parts (no database):
 //   1. the normalisation (lib/trial-email.ts);
 //   2. the keyed hash + the key's fingerprint (lib/trial-history.ts);
-//   3. the fail mode (VP 17/12, fail CLOSED): a missing / short key → the
-//      lookup answers { unknown: "key_missing" } without touching the
-//      database; a lookup error → { unknown: "lookup_failed" }; the lookup
-//      itself raises no alert (the caller's deferred alert does:
-//      scripts/tests/trial-deferred.test.ts); a write error still alerts.
+//   3. the fail mode: a missing / short key → the lookup answers "no history"
+//      (fail OPEN: today's trial), never touches the database, and raises the
+//      missing-key alert (one key, a day's dedup).
 // The DB behaviour is scripts/tests/trial-once-db.test.ts. The key is random,
 // generated at run time; mock addresses only (example.com).
 // Run with:  npx tsx scripts/tests/trial-once.test.ts
@@ -21,6 +19,7 @@ import {
   TRIAL_EMAIL_KEY_ENV,
   TRIAL_EMAIL_KEY_MIN_BYTES,
   TRIAL_ONCE_ALERT_KEYS,
+  TRIAL_ONCE_ON_FAILURE,
   trialEmailHash,
   trialEmailKey,
   trialEmailKeyFingerprint,
@@ -73,15 +72,15 @@ assert.equal(trialOnceSite("reception"), true);
 assert.equal(trialOnceSite("vox"), true);
 assert.equal(trialOnceSite("leads"), false, "leads' one trial is its sales trial: not remembered here");
 assert.equal(trialOnceSite("nope"), false);
-assert.equal(hadTrial({ emailVerified: true, role: "user", site: "vox", trialDeferredAt: null }), true);
-assert.equal(hadTrial({ emailVerified: false, role: "user", site: "vox", trialDeferredAt: null }), false, "unverified: its life never started");
-assert.equal(hadTrial({ emailVerified: true, role: "admin", site: "reception", trialDeferredAt: null }), false, "admin: internal");
-assert.equal(hadTrial({ emailVerified: true, role: null, site: "leads", trialDeferredAt: null }), false);
-assert.equal(hadTrial({ emailVerified: true, role: "user", site: "vox", trialDeferredAt: new Date() }), false, "deferred: its trial never started");
+assert.equal(hadTrial({ emailVerified: true, role: "user", site: "vox" }), true);
+assert.equal(hadTrial({ emailVerified: false, role: "user", site: "vox" }), false, "unverified: its life never started");
+assert.equal(hadTrial({ emailVerified: true, role: "admin", site: "reception" }), false, "admin: internal");
+assert.equal(hadTrial({ emailVerified: true, role: null, site: "leads" }), false);
 console.log("ok: trial-once sites (reception, vox) and hadTrial");
 
 // ── 3. The fail mode ──────────────────────────────────────────────────────
 async function failMode() {
+  assert.equal(TRIAL_ONCE_ON_FAILURE, "fresh_trial", "VP: fail OPEN for the customer");
   const alerts: Array<{ key: string; dedupMs: number; severity: string; subject: string; body: string }> = [];
   trialHistoryDeps.alert = async (a) => {
     alerts.push(a);
@@ -92,13 +91,23 @@ async function failMode() {
       throw new Error("the database must not be asked without a key");
     },
   } as unknown as Parameters<typeof isReturningTrialEmail>[0];
-  assert.deepEqual(await isReturningTrialEmail(runner, "ana@example.com", "vox", {}), { unknown: "key_missing" }, "no key → unknown (never a fresh trial)");
-  assert.deepEqual(await isReturningTrialEmail(runner, "ana@example.com", "reception", { [TRIAL_EMAIL_KEY_ENV]: "short" }), { unknown: "key_missing" }, "short key → unknown");
-  // A lookup error → unknown lookup_failed.
-  assert.deepEqual(await isReturningTrialEmail(runner, "ana@example.com", "vox", env), { unknown: "lookup_failed" }, "a DB error → unknown");
-  assert.equal(alerts.length, 0, "the lookup raises no alert itself (the caller's deferred alert does)");
+  assert.equal(await isReturningTrialEmail(runner, "ana@example.com", "vox", {}), false, "no key → no history: today's trial");
+  assert.equal(await isReturningTrialEmail(runner, "ana@example.com", "reception", { [TRIAL_EMAIL_KEY_ENV]: "short" }), false, "short key → today's trial");
+  assert.equal(alerts.length, 2, "each attempt asks for the alert (the ledger dedups to one a day)");
+  for (const a of alerts) {
+    assert.equal(a.key, TRIAL_ONCE_ALERT_KEYS.missingKey, "one dedup key");
+    assert.equal(a.dedupMs, 24 * 3600_000, "a day");
+    assert.equal(a.severity, "critical");
+    assert.ok(!`${a.subject}${a.body}`.includes("example.com"), "no address in the alert");
+  }
+  // A lookup error → today's trial + the "unavailable" alert.
+  alerts.length = 0;
+  assert.equal(await isReturningTrialEmail(runner, "ana@example.com", "vox", env), false, "a DB error → today's trial");
+  assert.deepEqual(alerts.map((a) => a.key), [TRIAL_ONCE_ALERT_KEYS.unavailable]);
+  assert.ok(!`${alerts[0].subject}${alerts[0].body}`.includes(K), "the key never appears in an alert");
   // leads is never asked.
-  assert.equal(await isReturningTrialEmail(runner, "ana@example.com", "leads", env), "fresh");
+  alerts.length = 0;
+  assert.equal(await isReturningTrialEmail(runner, "ana@example.com", "leads", env), false);
   assert.equal(alerts.length, 0);
   // A write whose users read fails (no DATABASE_URL here) → never throws, alerts.
   const saved = process.env.DATABASE_URL;
@@ -106,9 +115,7 @@ async function failMode() {
   assert.equal(await recordTrialHistory("00000000-0000-4000-8000-000000000001", "deletion", env), "failed", "a failing write never throws");
   if (saved !== undefined) process.env.DATABASE_URL = saved;
   assert.deepEqual(alerts.map((a) => a.key), [TRIAL_ONCE_ALERT_KEYS.unavailable]);
-  assert.equal(alerts[0].dedupMs, 24 * 3600_000, "a day");
-  assert.ok(!`${alerts[0].subject}${alerts[0].body}`.includes(K), "the key never appears in an alert");
-  console.log("ok: fail mode = closed; missing / short key → unknown key_missing (no DB), a lookup error → unknown lookup_failed, a write error → failed + a daily critical alert");
+  console.log("ok: fail mode = fresh_trial; missing / short key and a lookup or write error → today's trial + a daily critical alert");
 }
 
 // ── The call gate's count: with trial_restarted_at NULL, the SQL is main's ──

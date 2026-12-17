@@ -11,10 +11,7 @@
 //     entitlementCounts: ONE more number) and so does the trial MINUTES
 //     count (lib/agent/session-config/trial-gate.ts signupTrialSecondsUsed);
 //   - the event trial_override_granted is written IN the transaction (the
-//     audit trail; nothing reads it back);
-//   - a DEFERRED account (the history could not be asked at verification,
-//     lib/trial-history.ts): its marker trial_deferred_at / _cause is
-//     CLEARED in the same UPDATE: this is how an admin starts its trial.
+//     audit trail; nothing reads it back).
 // trial_history is untouched: the e-mail stays remembered.
 
 import { sql } from "drizzle-orm";
@@ -39,16 +36,8 @@ export type FreshTrialResult =
 /** The audit event of a fresh trial (target = the account). */
 export const TRIAL_OVERRIDE_EVENT = "trial_override_granted";
 
-/** db itself (the route) or a test's fake: only its .transaction is used. */
-type FreshTrialRunner = Pick<typeof db, "transaction">;
-
-export async function grantFreshTrial(
-  userId: string,
-  adminId: string,
-  env: Record<string, string | undefined> = process.env,
-  runner: FreshTrialRunner = db,
-): Promise<FreshTrialResult> {
-  return runner.transaction(async (tx) => {
+export async function grantFreshTrial(userId: string, adminId: string, env: Record<string, string | undefined> = process.env): Promise<FreshTrialResult> {
+  return db.transaction(async (tx) => {
     const [u] = rowsOf(
       (await tx.execute(sql`SELECT id, site, door, role, subscription_status FROM users WHERE id = ${userId} FOR UPDATE`)) as Rows,
     ) as { id: string; site: string; door: string | null; role: string | null; subscription_status: string }[];
@@ -61,7 +50,7 @@ export async function grantFreshTrial(
       .update(users)
       // trial_restarted_at on the DATABASE clock (as calls / claims created_at):
       // the trial minutes and the number lifetime count from it.
-      .set({ subscriptionStatus: "trialing", trialEndsAt, trialWarningSentAt: null, trialRestartedAt: sql`now()`, trialDeferredAt: null, trialDeferredCause: null })
+      .set({ subscriptionStatus: "trialing", trialEndsAt, trialWarningSentAt: null, trialRestartedAt: sql`now()` })
       .where(sql`${users.id} = ${u.id}`);
     const door: Door | null = u.door === "reception" || u.door === "sales" || u.door === "connect" ? u.door : null;
     await tx.delete(accountProductTrials).where(sql`${accountProductTrials.userId} = ${u.id}`);

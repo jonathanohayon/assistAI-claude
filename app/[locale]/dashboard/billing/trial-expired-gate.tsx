@@ -60,41 +60,6 @@ export function gateHeadingKey(paused: boolean, kind: GateKind = "trial"): "gate
 }
 
 /**
- * The DEFERRED gate's body (VP 17/12: the trial could not start, an admin starts it): the approved
- * sentence's contact clause only with a way to contact (the house rule: never « contactez-nous »
- * without one); without a support link, the sentence without that clause.
- */
-export function gateDeferredBodyKey(supportUrl: string | null): "gateDeferredBody" | "gateDeferredBodyNoContact" {
-  return supportUrl ? "gateDeferredBody" : "gateDeferredBodyNoContact";
-}
-
-/**
- * The deferred variant: heading + body + the support link when set. No plans, no pay button, no
- * checkout line, and NO status pill (VP 17/12: one clear state, « not started yet »; « En pause »
- * read as terminal / paused by us). It takes no cause: the layout hands the gate a boolean only.
- */
-function DeferredGateBody({ supportUrl }: { supportUrl: string | null }) {
-  const t = useTranslations("DashboardBilling");
-  const tSupport = useTranslations("Support");
-  return (
-    <div className="text-center" data-gate="deferred">
-      <h2 className="font-display text-2xl tracking-tight text-[var(--color-foreground)]">{t("gateDeferredHeading")}</h2>
-      <p className="mt-1 text-sm text-[var(--color-muted-foreground)]">{t(gateDeferredBodyKey(supportUrl))}</p>
-      {supportUrl && (
-        <a
-          href={supportUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-5 inline-flex min-h-11 items-center justify-center rounded-full bg-gradient-to-br from-[var(--color-primary)] to-[#be185d] px-5 py-2 text-sm font-medium text-white shadow-md transition-transform hover:scale-[1.02]"
-        >
-          {tSupport("waLabel")}
-        </a>
-      )}
-    </div>
-  );
-}
-
-/**
  * Gate bloquant affiché par le layout dashboard quand l'essai gratuit est
  * terminé et que le compte n'est pas payé (subscription "expired"). Force le
  * choix d'une formule puis la saisie CB via l'iframe de paiement HYP — c'est
@@ -111,7 +76,6 @@ export function TrialExpiredGate({
   logoutAction,
   supportUrl,
   gateKind = "trial",
-  trialDeferred = false,
 }: {
   plans: Plan[];
   /**
@@ -120,11 +84,6 @@ export function TrialExpiredGate({
    * with its own wording: gateHeadingKey / gateSubtitle).
    */
   gateKind?: DashboardGateKind;
-  /**
-   * VP 17/12: the account's trial is DEFERRED (it could not start; an admin starts it). A BOOLEAN
-   * decided on the server: the cause never reaches the browser. Only for the "trial" gate.
-   */
-  trialDeferred?: boolean;
   /** Trial ended and the account is paused (number kept, never deleted). */
   paused?: boolean;
   pricing: PlanPricingMap;
@@ -185,19 +144,7 @@ export function TrialExpiredGate({
         transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
         className="my-auto w-full max-w-2xl rounded-3xl border border-[var(--color-border)] bg-white p-6 shadow-2xl sm:p-8"
       >
-        {trialDeferred && gateKind === "trial" ? (
-          <>
-            <DeferredGateBody supportUrl={supportUrl} />
-            <form action={logoutAction} className="mt-5 text-center">
-              <button
-                type="submit"
-                className="text-xs text-[var(--color-muted-foreground)] underline-offset-2 hover:underline"
-              >
-                {t("gateLogout")}
-              </button>
-            </form>
-          </>
-        ) : payUrl ? (
+        {payUrl ? (
           <div className="space-y-4">
             <button
               type="button"

@@ -43,7 +43,6 @@
 // Only a 127.0.0.1/localhost URL is accepted. Mock data only (example.com, +1555).
 
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
@@ -59,11 +58,6 @@ if (Object.keys(process.env).some((k) => /HYP|^(LIVEKIT|TWILIO|RESEND|WHATSAPP|G
 }
 if (!(globalThis as { __voxRoutesHooks?: boolean }).__voxRoutesHooks) throw new Error("module hooks missing: run through scripts/vox-reception-routes-db.sh");
 process.env.DATABASE_URL = url;
-// VP 17/12: one trial per e-mail fails CLOSED without TRIAL_EMAIL_KEY (a
-// verified account's trial is DEFERRED). A run-time key keeps this suite's
-// sign-ups on today's fresh trial (no trial_history row exists here).
-// Random, never printed.
-process.env.TRIAL_EMAIL_KEY = randomBytes(32).toString("hex");
 globalThis.fetch = (async () => {
   throw new Error("network is disabled in this test");
 }) as typeof fetch;

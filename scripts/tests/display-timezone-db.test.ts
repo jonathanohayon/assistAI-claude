@@ -24,7 +24,6 @@
 // the shell. Mock data only (example.com).
 
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
 
 const url = process.env.DISPLAY_TZ_DB_TEST_URL;
 if (!url) {
@@ -38,11 +37,6 @@ if (Object.keys(process.env).some((k) => /^(LIVEKIT|TWILIO|RESEND|WHATSAPP|GOOGL
   throw new Error("refusing to run with provider env set");
 }
 process.env.DATABASE_URL = url;
-// VP 17/12: one trial per e-mail fails CLOSED without TRIAL_EMAIL_KEY (a
-// verified account's trial is DEFERRED). A run-time key keeps this suite's
-// sign-ups on today's fresh trial (no trial_history row exists here).
-// Random, never printed.
-process.env.TRIAL_EMAIL_KEY = randomBytes(32).toString("hex");
 
 type Site = "reception" | "vox" | "leads";
 const g = globalThis as { __campgateSession?: { user: { id: string } } | null };

@@ -290,7 +290,6 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   test_session_recorded: "tenant", // web
   tool_outcome: "admin", // worker; NEW admin: a tool outcome class per account x family (lib/agent/tool-outcome-alert.ts), platform health only
   tools_updated: "tenant", // web
-  trial_deferred: "admin", // web; NEW admin: the trial history could not be asked at verification (lib/trial-history.ts), internal cause
   trial_exhausted_block: "tenant", // web
   trial_number_release_failed: "admin", // web; W2 admin: carrier release failure (supplier ops)
   trial_number_released: "tenant", // web

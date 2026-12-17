@@ -10,7 +10,6 @@
 // Only a 127.0.0.1/localhost URL is accepted. Mock data only (example.com).
 
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 
 (globalThis as { AsyncLocalStorage?: unknown }).AsyncLocalStorage ??= AsyncLocalStorage;
@@ -27,11 +26,6 @@ if (Object.keys(process.env).some((k) => /^(LIVEKIT|TWILIO|RESEND|WHATSAPP|GOOGL
 }
 if (!(globalThis as { __site3AuthHooks?: boolean }).__site3AuthHooks) throw new Error("run with --import scripts/tests/fixtures/site3-auth/hooks.mjs");
 process.env.DATABASE_URL = url;
-// VP 17/12: one trial per e-mail fails CLOSED without TRIAL_EMAIL_KEY (a
-// verified account's trial is DEFERRED). A run-time key keeps this suite's
-// sign-ups on today's fresh trial (no trial_history row exists here).
-// Random, never printed.
-process.env.TRIAL_EMAIL_KEY = randomBytes(32).toString("hex");
 process.env.SITE_HOSTS = "reception=aitamara.example.com;leads=leads.aitamara.example.com;vox=vox.aitamara.example.com";
 process.env.SITE_PROXY_SECRET = "site3-mock-proxy-secret";
 delete process.env.AUTH_URL;
