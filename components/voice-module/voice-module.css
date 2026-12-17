@@ -75,6 +75,14 @@
   }
 }
 
+/* Post-Q3 (VP): the engine-hidden slots' height transition (./CollapseSlot.tsx, which already skips it under reduced
+ * motion; this is the belt): none under prefers-reduced-motion. */
+@media (prefers-reduced-motion: reduce) {
+  [data-voice-module] [data-vm-slot] {
+    transition: none !important;
+  }
+}
+
 /* Q2 (VP 17/12): a control a refused save names. Two signs that need NO :focus-visible support (the focus() option
  * `focusVisible` is recent: Chrome 145, Firefox 104, Safari 18.4; older browsers ignore it):
  *   [data-vm-invalid]     set with aria-invalid: the danger token's border, for as long as the error stands;
