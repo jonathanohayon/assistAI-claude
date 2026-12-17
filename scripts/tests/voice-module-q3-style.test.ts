@@ -343,7 +343,7 @@ async function main() {
   });
 
   // ── 9 ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-  await test("9: the player module is not in the module's static graph; it loads on the FIRST « Écouter »", async () => {
+  await test("9: the player module is not in the module's static graph; it loads on the FIRST « Écouter »; the rate is set once, never after play()", async () => {
     const cards = readFileSync(join(ROOT, "components/voice-module/VoiceCards.tsx"), "utf8");
     const staticImports = [...cards.matchAll(/^import (?!type )[^;]*from "([^"]+)";/gm)].map((m) => m[1]);
     assert.ok(!staticImports.includes("./sample-player"), `VoiceCards imports no VALUE from ./sample-player (static: ${staticImports.join(", ")})`);
@@ -369,6 +369,38 @@ async function main() {
     assert.equal(cached(), true, "the first « Écouter » loaded it");
     assert.deepEqual(FakeAudio.played, ["/mock/a.mp3"], "and played the clicked sample once it arrived");
     await act(async () => root.unmount());
+    // The rate: set ONCE when the Audio is made, never re-written after play() (suite 10's presence forces 1 inside
+    // play(); Q3's first cut re-applied the rate on each play state and blinded it, CI run 49961768286).
+    const made: Array<{ playbackRate: number }> = [];
+    const proto = FakeAudio.prototype as unknown as { play: () => Promise<void> };
+    const origPlay = proto.play;
+    let force = false;
+    proto.play = function (this: { playbackRate: number }) {
+      if (force) this.playbackRate = 1;
+      made.push(this);
+      return origPlay.call(this);
+    };
+    try {
+      for (const f of [false, true]) {
+        force = false;
+        const root3 = createRoot(container as never);
+        await act(async () => root3.render(h(VoiceModule, { locale: "fr", capabilities: { ...CAPS, developer: false }, voices, value: { ...SAVED, voiceId: "v-a" }, onChange: () => {}, previewRate: 1.5 })));
+        const tap = async () => {
+          await act(async () => fire(container.querySelector('[data-voice-listen="v-a"]')!, "click"));
+          for (let i = 0; i < 6; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+        };
+        // As suite 10: a first play (the player loaded), stop, then the SAME card again (idle → playing).
+        await tap();
+        await tap();
+        force = f;
+        await tap();
+        const a = made[made.length - 1];
+        assert.equal(a.playbackRate, f ? 1 : 1.5, f ? "presence: a rate forced to 1 inside play() STAYS 1 (the module writes no rate after play)" : "the sample plays at the preview rate 1.5");
+        await act(async () => root3.unmount());
+      }
+    } finally {
+      proto.play = origPlay;
+    }
     container.parentNode?.removeChild(container);
     assert.deepEqual(DOM_ERRORS.splice(0).map(String), []);
   });

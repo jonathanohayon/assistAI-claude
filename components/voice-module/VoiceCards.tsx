@@ -518,11 +518,13 @@ export function VoiceCards({ locale, voices, value, onChange, disabled, previewR
       stop();
     };
   }, []);
-  // The rate moved while a sample plays: the playing sample follows.
+  // The rate moved while a sample plays: the playing sample follows. ONLY on a rate change (as before Q3): a new
+  // sample gets its rate once, when its Audio is made (toggleListen); re-applying it on each play state would write the
+  // rate again after play() (suite 10's presence forces 1 in play(): it went blind when Q3 keyed this on `playing`).
   useEffect(() => {
     const a = lib.current?.player.current();
     if (a) lib.current!.mod.applyPreviewRate(a, previewRate);
-  }, [previewRate, playing]);
+  }, [previewRate]);
   // The playing sample's progress: null (loading) until it plays, then currentTime / duration at each timeupdate.
   // Keyed by the Audio itself: a new play (even of the same voice) starts at « loading ».
   useEffect(() => {
