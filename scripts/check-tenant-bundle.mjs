@@ -38,7 +38,7 @@ const nodeRequire = createRequire(import.meta.url);
 const nextRscHash = nodeRequire("next/dist/shared/lib/router/utils/cache-busting-search-param.js");
 export const nextRscParam = nodeRequire("next/dist/client/components/router-reducer/set-cache-busting-search-param.js");
 import { pathToFileURL } from "node:url";
-import { buildValueList, hits, readBuildValues, rscHits } from "./tenant-bundle-match.mjs";
+import { buildBound, hits, rscHits } from "./tenant-bundle-match.mjs";
 
 // NextAuth basePath (auth.ts).
 const AUTH = "/api/admin/auth";
@@ -246,9 +246,16 @@ const canaryLine = (c) =>
   `canary: HTML "${CANARY_WORDS.html}" ${seenWord(c.htmlSeen)}, chunk "${CANARY_WORDS.chunk}" ${seenWord(c.chunkSeen)}, inline payload "${CANARY_WORDS.payload}" ${seenWord(c.payloadSeen)}, RSC fetch "${CANARY_WORDS.rsc}" ${seenWord(c.rscSeen)}`;
 
 /** The command; returns the exit code. */
-export async function main(argv, { canary = runCanary, realCanary = runRealRscCanary } = {}) {
-  const c = await canary();
+export async function main(argv, { canary = runCanary, realCanary = runRealRscCanary, buildDir } = {}) {
+  // The ONE build-bound matcher (the build id only), used by the canaries AND the pages; its rails refuse to run.
+  const bb = buildBound(buildDir);
+  if (bb.rail) {
+    console.log(`FAIL: the build-value rails refuse to run: ${bb.rail}`);
+    return 1;
+  }
+  const c = await canary({ match: bb.hits, matchRsc: bb.rscHits });
   console.log(canaryLine(c));
+  console.log(bb.line);
   if (!c.seen) {
     console.log("FAIL: the canary words were not reported by the check's own fetch + match path (0 pages, 0 chunks scanned)");
     return 1;
@@ -264,13 +271,8 @@ export async function main(argv, { canary = runCanary, realCanary = runRealRscCa
     return 2;
   }
   const client = createClient(base);
-  // The values the build itself generated (its id, its static file paths), excluded by exact string.
-  const bv = readBuildValues();
-  const buildValues = buildValueList(bv);
-  console.log(`build values excluded: BUILD_ID ${bv.buildId ?? "(none: nothing excluded)"} + ${bv.hashes.length} generated file-name hashes`);
-
   // The presence control on the REAL app, before any page: the RSC read must see a planted word.
-  const rc = await realCanary(createClient(base));
+  const rc = await realCanary(createClient(base), { match: bb.hits, matchRsc: bb.rscHits });
   console.log(realCanaryLine(rc));
   if (!rc.seen) {
     console.log("FAIL: the RSC canary was not seen on the real app (its inline payload and its RSC fetch must both report it)");
@@ -297,7 +299,7 @@ export async function main(argv, { canary = runCanary, realCanary = runRealRscCa
   let payloads = 0;
   const chunks = new Set();
   for (const page of PAGES) {
-    const r = await scanPage(client, page, { cache, match: (t) => hits(t, { buildValues }), matchRsc: (t, o) => rscHits(t, { ...o, buildValues }) });
+    const r = await scanPage(client, page, { cache, match: bb.hits, matchRsc: bb.rscHits });
     if (!r) continue;
     pages++;
     if (r.rscRead) payloads++;
