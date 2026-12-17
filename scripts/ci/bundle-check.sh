@@ -83,7 +83,7 @@ up=0
 for _ in $(seq 1 60); do curl -s -o /dev/null "http://localhost:$PORT" && { up=1; break; }; sleep 1; done
 [ "$up" = 1 ] || { log "FAIL: next start did not answer within 60 s"; tail -30 "$WORK/server.log"; exit 1; }
 
-CANARY_MATCH="$(node --input-type=module -e 'const {hits}=await import(process.argv[1]); const h=hits("<p>canary OpenAI gpt-realtime-2 xai</p>"); process.stdout.write(h.size>0?"SEEN":"MISSED")' "file://$WT/scripts/tenant-bundle-match.mjs" 2>/dev/null || echo ERROR)"
+CANARY_MATCH="$(node --input-type=module -e 'const m=await import(process.argv[1]); const bb=m.buildBound(process.argv[2]); if (bb.rail) { process.stdout.write("RAIL: "+bb.rail); process.exit(0); } const h=bb.hits("<p>canary OpenAI gpt-realtime-2 xai</p>"); process.stdout.write(h.size>0?"SEEN":"MISSED")' "file://$WT/scripts/tenant-bundle-match.mjs" "$WT/.next" 2>/dev/null || echo ERROR)"
 log "canary matcher: $CANARY_MATCH"
 
 set +e
