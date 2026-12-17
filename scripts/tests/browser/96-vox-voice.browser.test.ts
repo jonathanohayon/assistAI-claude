@@ -10,10 +10,11 @@
 //      read through a probe in the card's own scope; the vox token must be defined there). PRESENCE: the
 //      reception theme's values, read from its CSS file (--vm-text, --vm-female-bg, --vm-male-bg), DIFFER
 //      from vox's, so an equality with vox's can't pass by sharing reception's colours.
-//   2. The card radiogroup: real Tab from the gender filter → exactly ONE card radio is a Tab stop (the
-//      checked one) before focus leaves the cards; ArrowRight then ArrowDown move the selection (aria-checked
-//      and focus follow); Space on another card selects it. PRESENCE: tabindex=0 planted on every card →
-//      the same walk counts > 1 stop → RED. Owner capabilities: NO preset chips, NO developer section, NO
+//   2. The card radiogroup (Q2, VP « arrows move, space selects »): real Tab from the gender filter → exactly ONE
+//      card radio is a Tab stop (the checked one) and at most ONE « Écouter » (that card's) before focus leaves the
+//      cards; ArrowRight then ArrowDown MOVE THE FOCUS only (aria-checked unchanged); Space on the focused card
+//      selects it, Enter on the next one too. PRESENCE: tabindex=0 planted on every card → the same walk counts
+//      > 1 stop → RED. Owner capabilities: NO preset chips, NO developer section, NO
 //      admin fields in the module. PRESENCE: a PLANTED element carrying every one of those attributes is
 //      counted by the same selectors (reception's admin view shows the real ones in suite 91's --captures
 //      only, so the plant is the every-run proof).
@@ -22,34 +23,43 @@
 //      (b) nothing edited → « Enregistrer les réglages » disabled, no « Modifications non enregistrées ».
 //      (a) the voice untouched + the agent's name edited → save → the agent PATCH goes, the voice route
 //          (/api/vox/connectors/:id/voice) gets NO request at all (the unit: no body → no PATCH).
-//          PRESENCE: after the keyboard picks of 2 → save → the voice PATCH IS sent, its profile holds
+//          PRESENCE: after the keyboard selections (Space, Enter) → save → the voice PATCH IS sent, its profile holds
 //          ONLY voiceId, and no agent PATCH goes with it.
 //   4. « Écouter »: mock samples planted (6 s of silence per recommended voice of each engine, fr/en/he,
 //      only missing keys, removed after). The module's player is read through a play/pause hook (play's
 //      own promise answered at once, so a headless audio sink can't flip the state): a card's listen →
-//      ONE live audio, its aria-pressed true, its sample answered 200/206; another card's → still ONE, the
-//      first released and unpressed; the same again → none. PRESENCE: a planted second (muted) Audio
+//      ONE live audio, its toggle busy (Q2: data-state loading / playing, named « Arrêter … »; no aria-pressed),
+//      its sample answered 200/206; another card's → still ONE, the first released and idle; the same again → none. PRESENCE: a planted second (muted) Audio
 //      playing → the sensor counts 2 → RED.
 //   5. 390 (same page, resized, reloaded): no horizontal scroll; the module's controls keep FIT_HEADROOM
 //      px (width-fit.ts fitCheck, the Linux-font check); the test card sits UNDER the panel. PRESENCE:
 //      at 1280 the same sensor reads the test card BESIDE the panel (lg grid).
 //   6. --captures: vox-voice-1280-fr.png, vox-voice-390-fr.png (VP's side-by-side with reception).
 //   7. #794 « Tamara prête sa voix »: the role select (live, no save) hides the voice controls, keeps the language row
-//      + the mic test + the honest line; back in « lead » the controls return. --captures: per-role viewport shots.
+//      + the mic test + the honest line, and draws NO summary line (Q2: it would only repeat the language row); back in « lead » the controls return. --captures: per-role viewport shots.
 //   8. LIVE STATES (the fake-transport pass ONLY: run-browser-suites.mjs --voice-fake, BROWSER_VOICE_FAKE_BASE_URL):
 //      on the fake app the suite runs THIS section alone (sections 1–7 are the default run's), fr × 1280 + 390:
 //      the mic card's asking / « Tamara parle » + remaining time / ended × {stopped, limit, remote, lost metered} /
 //      « Micro bloqué » + the Chrome help, asserted; --captures: live-<state>-vox-<width>.png
 //      (./voice-live-fake.ts). Without a fake app: one « skipped » line.
+//   9. --captures ONLY (VP 17/12, Q2), each shot ASSERTED: q2-refusal-vox-{1280,390} (the voice PATCH answered
+//      400 { error: "invalid_profile", fields: ["voice.voiceId"] } by a TEST-ONLY page.route, nothing reaches the
+//      server: the cards' group aria-invalid + described by its sentence, the focus on its tab stop, no generic
+//      status line); q2-filter-female-vox-{1280,390} (+ -expanded when the list is collapsed: « Voir les N voix
+//      féminines »; vox lists its recommended voices only, all shown, so no count button there: asserted and said);
+//      q2-playing-vox-1280 (a card PLAYING: data-state, the stop name, the progress ring; the audio paused by the
+//      test to hold the shot); q2-lend-voice-summary-vox-1280 (lend-voice: no summary line).
 // « Tester » (the agent test) and the mic button are NEVER clicked; the mic route gets 0 requests. (sections 1–7: the real app;
 // section 8 clicks it only on the fake app, whose transport opens nothing).
 // `timing: vox-voice · <section> <s>` per section.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import type { Page, Request } from "playwright-core";
+import type { Locator, Page, Request } from "playwright-core";
 
 import { VOX_PATHS } from "../../../components/vox/routes";
+import { VOICE_FIELD_SENTENCES } from "../../../components/voice-module/field-sentences";
+import { VOICE_MODULE_MESSAGES } from "../../../components/voice-module/messages";
 import { recommendedVoices } from "../../../lib/voice/catalogue";
 import { VOICE_SAMPLE_VERSION } from "../../../lib/voice/samples";
 import { FIT_HEADROOM, fitCheck, fitLine } from "./width-fit";
@@ -153,31 +163,37 @@ function radios(page: Page): Promise<Radios> {
   }, RADIOS);
 }
 
-/** Real Tab presses from the gender filter's stop until focus leaves the cards: the card radios reached. */
-async function radioTabStops(page: Page): Promise<string[]> {
+/** Real Tab presses from the gender filter's stop until focus leaves the cards: the card radios reached (and, in
+ *  `listens`, the « Écouter » toggles reached: Q2, only the roving card's). */
+async function radioTabStops(page: Page, listens: string[] = []): Promise<string[]> {
   await page.locator(`${MODULE} [data-voice-filter] [role="radio"][tabindex="0"]`).focus();
   const stops: string[] = [];
   for (let i = 0; i < 40; i++) {
     await page.keyboard.press(TAB_KEY);
     const f = await page.evaluate(() => {
       const a = document.activeElement;
-      return { inCards: !!a?.closest("[data-voice-cards]"), radio: a?.matches('[role="radio"][data-voice-id]') ? a.getAttribute("data-voice-id") : null };
+      return {
+        inCards: !!a?.closest("[data-voice-cards]"),
+        radio: a?.matches('[role="radio"][data-voice-id]') ? a.getAttribute("data-voice-id") : null,
+        listen: a?.getAttribute("data-voice-listen") ?? null,
+      };
     });
     if (!f.inCards) return stops;
     if (f.radio) stops.push(f.radio);
+    if (f.listen) listens.push(f.listen);
   }
   throw new Error("40 Tab presses never left the voice cards");
 }
 
-/** An arrow key on the focused card: the NEXT card (DOM order, wrapping) becomes checked and focused. */
+/** An arrow key on the focused card (Q2): the NEXT card (DOM order, wrapping) becomes FOCUSED; the checked card stays. */
 async function arrowStep(page: Page, key: "ArrowRight" | "ArrowDown"): Promise<string> {
   const s = await radios(page);
   assert.ok(s.focused, `${key}: the focus is on a card radio before the key`);
   const want = s.ids[(s.ids.indexOf(s.focused) + 1) % s.ids.length];
   await page.keyboard.press(key);
-  await waitUntil(`${key}: « ${want} » checked and focused`, async () => {
+  await waitUntil(`${key}: « ${want} » focused, the selection unchanged (${s.checked.join(", ") || "none"})`, async () => {
     const n = await radios(page);
-    return n.checked.length === 1 && n.checked[0] === want && n.focused === want;
+    return n.focused === want && JSON.stringify(n.checked) === JSON.stringify(s.checked);
   });
   return want;
 }
@@ -209,6 +225,36 @@ function testPlace(page: Page): Promise<{ panel: { left: number; right: number; 
   }, MODULE);
 }
 const under = (p: NonNullable<Awaited<ReturnType<typeof testPlace>>>) => p.test.top >= p.panel.bottom - 0.5;
+
+/**
+ * Test-only (VP 17/12): hold a PLAYING sample at a mid point for the shot: each live audio is paused at its first
+ * timeupdate past 30 % of its duration (in the page, so no tick is missed; capped at 8 s, never hangs), then the
+ * module's ring is read until it shows 20–80 %.
+ */
+async function holdAtForty(page: Page, audios: "__q2Audios" | "__vmAudios", ring: Locator): Promise<number> {
+  await page.evaluate(async (key) => {
+    const live = ((window as unknown as Record<string, HTMLMediaElement[] | undefined>)[key] ?? []).filter((a) => !a.paused && (a.getAttribute("src") ?? "") !== "");
+    const held = live.map(
+      (a) =>
+        new Promise<void>((resolve) => {
+          const check = () => {
+            if (Number.isFinite(a.duration) && a.duration > 0 && a.currentTime / a.duration >= 0.3) {
+              a.removeEventListener("timeupdate", check);
+              a.pause();
+              resolve();
+            }
+          };
+          a.addEventListener("timeupdate", check);
+          check();
+        }),
+    );
+    await Promise.race([Promise.all(held), new Promise((r) => setTimeout(r, 8000))]);
+  }, audios);
+  return (await waitUntil("the ring between 20 and 80 %", async () => {
+    const v = Number(await ring.getAttribute("data-vm-listen-progress"));
+    return v >= 20 && v <= 80 ? v : null;
+  }))!;
+}
 
 void runSuite(async () => {
   const tFlow = Date.now();
@@ -384,15 +430,15 @@ void runSuite(async () => {
     await a.click();
     const firstLive = await waitUntil(`« Écouter » ${aId}: one live audio, pressed`, async () => {
       const live = await liveAudios(page);
-      return live.length === 1 && (await a.getAttribute("aria-pressed")) === "true" ? live : null;
+      return live.length === 1 && (await a.getAttribute("data-state")) !== "idle" ? live : null;
     });
     const firstAnswer = await waitUntil(`${aId}'s sample answered`, () => sampleAnswers.find((x) => x.path === firstLive![0]) ?? null);
     assert.ok(firstAnswer!.status === 200 || firstAnswer!.status === 206, `${aId}'s sample ${firstAnswer!.path} answered ${firstAnswer!.status}`);
     await b.click();
     const secondLive = await waitUntil(`« Écouter » ${bId}: still ONE live audio, ${aId} released`, async () => {
       const live = await liveAudios(page);
-      const pressed = [await a.getAttribute("aria-pressed"), await b.getAttribute("aria-pressed")];
-      return live.length === 1 && live[0] !== firstLive![0] && pressed[0] === "false" && pressed[1] === "true" ? live : null;
+      const state = [await a.getAttribute("data-state"), await b.getAttribute("data-state")];
+      return live.length === 1 && live[0] !== firstLive![0] && state[0] === "idle" && state[1] !== "idle" ? live : null;
     });
     // Presence: a second audio playing beside the player's → the same sensor counts 2.
     await page.evaluate(async (src) => {
@@ -409,8 +455,8 @@ void runSuite(async () => {
     });
     assert.equal(withPlant, 2, `presence: a planted second audio playing must read as 2 live audios (got ${withPlant})`);
     await b.click();
-    await waitUntil(`« Écouter » ${bId} again: nothing live, unpressed`, async () => (await liveAudios(page)).length === 0 && (await b.getAttribute("aria-pressed")) === "false");
-    ok(`« Écouter »: ${aId} → 1 live audio (sample ${firstAnswer!.status}), pressed; ${bId} → still 1, ${aId} released + unpressed; ${bId} again → 0; presence: a planted 2nd audio → 2 → RED`);
+    await waitUntil(`« Écouter » ${bId} again: nothing live, idle`, async () => (await liveAudios(page)).length === 0 && (await b.getAttribute("data-state")) === "idle");
+    ok(`« Écouter »: ${aId} → 1 live audio (sample ${firstAnswer!.status}), busy; ${bId} → still 1, ${aId} released + idle; ${bId} again → 0; presence: a planted 2nd audio → 2 → RED`);
     timing("4. Écouter", t);
 
     // ── 2. The card radiogroup (keyboard) ───────────────────────────────
@@ -418,9 +464,11 @@ void runSuite(async () => {
     const initial = await radios(page);
     assert.ok(initial.ids.length >= 3, `at least 3 voice cards (got ${initial.ids.length})`);
     assert.ok(initial.checked.length <= 1, `at most one card checked (got ${initial.checked.join(", ")})`);
-    const stops = await radioTabStops(page);
+    const listenStops: string[] = [];
+    const stops = await radioTabStops(page, listenStops);
     assert.equal(stops.length, 1, `ONE Tab stop among the card radios (got ${stops.length}: ${stops.join(", ")})`);
     assert.equal(stops[0], initial.checked[0] ?? initial.ids[0], "the Tab stop is the checked card (or the first)");
+    assert.ok(listenStops.length <= 1 && listenStops.every((id) => id === stops[0]), `at most ONE « Écouter » Tab stop, the roving card's (got ${listenStops.join(", ") || "none"})`);
     // Presence: every card made a Tab stop → the same walk counts them all.
     const saved = await page.evaluate((sel) => [...document.querySelectorAll<HTMLElement>(sel)].map((r) => {
       const v = r.getAttribute("tabindex");
@@ -434,16 +482,21 @@ void runSuite(async () => {
     await page.locator(`${RADIOS}[tabindex="0"]`).focus();
     const right = await arrowStep(page, "ArrowRight");
     const down = await arrowStep(page, "ArrowDown");
-    const now = await radios(page);
-    const spaceTarget = now.ids.find((id) => id !== down && id !== initial.checked[0]);
-    assert.ok(spaceTarget, "a third card to select with Space");
-    await page.locator(`${RADIOS}[data-voice-id="${spaceTarget}"]`).focus();
+    // Space selects the FOCUSED card (the arrows only moved the focus), Enter the next one.
+    const spaceTarget = down;
+    assert.notEqual(spaceTarget, initial.checked[0], "the focused card is not the checked one before Space");
     await page.keyboard.press("Space");
     await waitUntil(`Space: « ${spaceTarget} » checked`, async () => {
       const n = await radios(page);
       return n.checked.length === 1 && n.checked[0] === spaceTarget;
     });
-    ok(`radiogroup: 1 Tab stop (« ${stops[0]} »; presence: tabindex planted → ${plantedStops.length} stops → RED); ArrowRight → « ${right} », ArrowDown → « ${down} », Space → « ${spaceTarget} », aria-checked following (exactly one)`);
+    const enterTarget = await arrowStep(page, "ArrowRight");
+    await page.keyboard.press("Enter");
+    await waitUntil(`Enter: « ${enterTarget} » checked`, async () => {
+      const n = await radios(page);
+      return n.checked.length === 1 && n.checked[0] === enterTarget;
+    });
+    ok(`radiogroup: 1 Tab stop (« ${stops[0]} »; presence: tabindex planted → ${plantedStops.length} stops → RED), « Écouter » stops ${listenStops.length}; ArrowRight → focus « ${right} », ArrowDown → focus « ${down} » (selection unchanged), Space → « ${spaceTarget} », Enter → « ${enterTarget} », aria-checked following (exactly one)`);
     timing("2. radiogroup", t);
 
     // ── 3(a) presence: the voice edited → the voice PATCH carries ONLY voiceId ──
@@ -516,6 +569,8 @@ void runSuite(async () => {
           language: !!root?.querySelector("[data-voice-language], [data-voice-language-text]"),
           mic: !!root?.querySelector("[data-vm-test]"),
           summary: [...(root?.querySelectorAll("[data-vm-summary-part]") ?? [])].map((e) => e.textContent?.trim() ?? ""),
+          summaryLine: !!root?.querySelector("[data-vm-summary]"),
+          unsavedTag: !!root?.querySelector("[data-vm-summary-unsaved]"),
         };
       }, MODULE);
     for (const [w, l] of [[1280, "fr"], [1280, "en"], [390, "fr"]] as const) {
@@ -534,10 +589,13 @@ void runSuite(async () => {
         `#794 ${l} ${w}: lend-voice hides the cards, « Écouter », the engine row, pace and « Plus de réglages » (${JSON.stringify(lend)})`,
       );
       assert.ok(lend.note && lend.language && lend.mic, `#794 ${l} ${w}: lend-voice keeps the line, the language row and the mic test (${JSON.stringify(lend)})`);
-      // Q1's summary line omits what a capability hides: in lend-voice at most the call language, never the voice
-      // name (presence: lead's line starts with it).
-      assert.ok(lead.summary.length >= 2, `#794 ${l} ${w}: presence: lead's summary line has the voice and more (${JSON.stringify(lead.summary)})`);
-      assert.ok(lend.summary.length <= 1 && !lend.summary.includes(lead.summary[0]), `#794 ${l} ${w}: lend-voice's summary = the language only (${JSON.stringify(lend.summary)})`);
+      // Q2 (VP 17/12, « each fact once »): every part the line would say is on its own row (lead: the cards, the pace,
+      // the language row; lend-voice: the language row) and the editor's bar says unsaved, so the module draws NO
+      // summary line and NO « Non enregistré » tag in either role (presence: those rows ARE drawn, asserted above;
+      // the role switch made the editor dirty, so a tag would show if it still existed).
+      assert.ok(!lead.summaryLine && lead.summary.length === 0, `#794 ${l} ${w}: no summary line in lead (${JSON.stringify(lead.summary)})`);
+      assert.ok(!lend.summaryLine && lend.summary.length === 0, `#794 ${l} ${w}: no summary line in lend-voice (${JSON.stringify(lend.summary)})`);
+      assert.ok(!lend.unsavedTag && !lead.unsavedTag, `#794 ${l} ${w}: no « Non enregistré » tag in the module (the editor's bar says it)`);
       ok(`#794 ${l} ${w}: « Tamara prête sa voix » → the voice controls gone, « ${lend.note} », the language row + the mic test kept`);
       await roleShots(`lend-voice-${w}-${l}`);
       await role.selectOption("lead");
@@ -546,6 +604,116 @@ void runSuite(async () => {
       if (w === 1280 && l === "fr") await roleShots("lead-back-1280-fr");
     }
     timing("7. lend-voice role", t);
+
+    // ── 9. --captures only: Q2 (VP 17/12), each shot ASSERTED ──
+    if (process.env.BROWSER_CAPTURES_DIR) {
+      t = Date.now();
+      const M = VOICE_MODULE_MESSAGES.fr;
+      const reload = async (w: 1280 | 390, what: string) => {
+        await setViewport(page, w);
+        await until(`q2 ${what} ${w}: the agent page`, page.goto(agentUrl, { waitUntil: "load" }));
+        await until(`q2 ${what} ${w}: the module`, page.locator(`${MODULE} [data-voice-cards]`).waitFor());
+        await networkQuiet(page, `q2 ${what} ${w}`, 300, 20_000);
+      };
+      const ROUTE = `**${VOICE_PATH}`;
+      for (const w of [1280, 390] as const) {
+        // The refusal, ON the control, focused.
+        await reload(w, "refusal");
+        let intercepted = 0;
+        await page.route(ROUTE, (route) => {
+          if (route.request().method() !== "PATCH") return route.continue();
+          intercepted++;
+          return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "invalid_profile", fields: ["voice.voiceId"] }) });
+        });
+        await page.locator(`${RADIOS}[aria-checked="false"]`).first().click();
+        await waitUntil(`q2 refusal ${w}: « ${C.save} » enabled`, () => save.isEnabled());
+        await save.click();
+        const line = page.locator(`${MODULE} [data-vm-field-error="voiceId"]`);
+        await until(`q2 refusal ${w}: the voice sentence`, line.waitFor());
+        await waitUntil(`q2 refusal ${w}: the cards' tab stop focused`, () => page.evaluate((sel) => !!(document.activeElement as Element | null)?.matches(`${sel} [role="radio"][tabindex="0"]`), CARD_GROUP));
+        const group = await page.locator(CARD_GROUP).evaluate((el) => {
+          const probe = document.createElement("span");
+          probe.style.color = "var(--vm-danger)";
+          el.appendChild(probe);
+          const danger = getComputedStyle(probe).color;
+          probe.remove();
+          const focused = document.activeElement;
+          return {
+            invalid: el.getAttribute("aria-invalid"),
+            describedBy: el.getAttribute("aria-describedby") ?? "",
+            vmInvalid: el.getAttribute("data-vm-invalid"),
+            border: getComputedStyle(el).borderTopColor,
+            danger,
+            forceRing: focused?.getAttribute("data-vm-force-ring") ?? null,
+            outline: focused ? getComputedStyle(focused).outlineStyle : "",
+          };
+        });
+        const lineId = await line.getAttribute("id");
+        assert.equal(intercepted, 1, `q2 refusal ${w}: the PATCH answered by the test's route (nothing reached the server)`);
+        assert.equal(group.invalid, "true", `q2 refusal ${w}: the cards' group is aria-invalid`);
+        assert.ok(lineId && group.describedBy.split(" ").includes(lineId), `q2 refusal ${w}: described by its sentence (${group.describedBy})`);
+        assert.equal((await line.textContent())?.trim(), VOICE_FIELD_SENTENCES.voiceId.fr, `q2 refusal ${w}: the module's sentence`);
+        assert.equal(group.vmInvalid, "", `q2 refusal ${w}: data-vm-invalid on the cards' group`);
+        assert.equal(group.border, group.danger, `q2 refusal ${w}: the group's border is the danger token (${group.border} vs ${group.danger})`);
+        assert.equal(group.forceRing, "", `q2 refusal ${w}: the focused card carries data-vm-force-ring`);
+        assert.equal(group.outline, "solid", `q2 refusal ${w}: the forced ring is drawn`);
+        assert.equal(((await page.locator('[data-voice-site="vox"] [data-voice-status]').textContent()) ?? "").trim(), "", `q2 refusal ${w}: every id placed → no generic status line`);
+        await page.mouse.move(0, 0);
+        await captureForReview(page, `q2-refusal-vox-${w}`);
+        await page.unroute(ROUTE);
+        ok(`q2-refusal-vox-${w}: PATCH intercepted (400 voice.voiceId) → the cards' group aria-invalid, « ${VOICE_FIELD_SENTENCES.voiceId.fr} », the tab stop focused, no generic`);
+
+        // The list filtered to « Féminine ».
+        await reload(w, "filter");
+        await page.locator(`${MODULE} [data-voice-filter] [role="radio"][data-id="female"]`).click();
+        await waitUntil(`q2 filter ${w}: « ${M.genderFemale} » selected`, async () => (await page.locator(`${MODULE} [data-voice-filter] [role="radio"][data-id="female"]`).getAttribute("aria-checked")) === "true");
+        const labels = () => page.locator(RADIOS).evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? ""));
+        const more = page.locator(`${MODULE} [data-voice-show-all]`);
+        const top = page.locator(`${MODULE} [data-voice-cards]`);
+        await top.evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
+        await page.mouse.move(0, 0);
+        const shown = await labels();
+        assert.ok(shown.length > 0 && shown.every((x) => x.endsWith(`, ${M.genderFemale}`)), `q2 filter ${w}: every card shown is female (${shown.join(" | ")})`);
+        await captureForReview(page, `q2-filter-female-vox-${w}`);
+        if ((await more.count()) > 0) {
+          const label = ((await more.textContent()) ?? "").trim();
+          const m = new RegExp(`^${M.allVoicesFemale.replace("{count}", "(\\d+)")}$`).exec(label);
+          assert.ok(m, `q2 filter ${w}: the button reads « ${M.allVoicesFemale} » (got « ${label} »)`);
+          await more.click();
+          const all = await labels();
+          assert.equal(all.length, Number(m![1]), `q2 filter ${w}: expanded to ${m![1]} cards (got ${all.length})`);
+          await top.evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
+          await captureForReview(page, `q2-filter-female-vox-${w}-expanded`);
+          ok(`q2-filter-female-vox-${w}: « ${label} » → ${all.length} female cards`);
+        } else ok(`q2-filter-female-vox-${w}: ${shown.length} female card(s), all shown (vox lists its recommended voices only: no « Voir les N voix féminines »)`);
+      }
+
+      // A card PLAYING.
+      await reload(1280, "playing");
+      const listen = page.locator(LISTEN).first();
+      await listen.click();
+      await waitUntil("q2 playing: data-state « playing » with its ring", async () => (await listen.getAttribute("data-state")) === "playing" && (await listen.locator("[data-vm-listen-progress]").count()) === 1);
+      const at = await holdAtForty(page, "__vmAudios", listen.locator("[data-vm-listen-progress]"));
+      assert.equal(await listen.getAttribute("data-state"), "playing", "q2 playing: still « playing » for the shot");
+      const stopName = (await listen.getAttribute("aria-label")) ?? "";
+      assert.ok(stopName.startsWith(M.stopListen.split("{name}")[0]), `q2 playing: named « ${M.stopListen} » (got « ${stopName} »)`);
+      await listen.evaluate((el) => el.closest("[data-voice-card]")?.scrollIntoView({ block: "center", behavior: "instant" }));
+      await page.mouse.move(0, 0);
+      await captureForReview(page, "q2-playing-vox-1280");
+      ok(`q2-playing-vox-1280: « ${stopName} », playing, the ring at ${at} % (held 20–80)`);
+      await listen.click();
+
+      // Lend-voice: the summary line omitted.
+      await role.selectOption("voice");
+      await until("q2 lend-voice: the lend line", page.locator(`${MODULE} [data-voice-choice-note="lendVoice"]`).waitFor());
+      assert.equal(await page.locator(`${MODULE} [data-vm-summary]`).count(), 0, "q2 lend-voice: no summary line");
+      assert.equal(await page.locator(`${MODULE} [data-vm-summary-unsaved]`).count(), 0, "q2 lend-voice (dirty: the role changed): no « Non enregistré » tag in the module");
+      await page.locator(MODULE).scrollIntoViewIfNeeded();
+      await captureForReview(page, "q2-lend-voice-summary-vox-1280");
+      ok("q2-lend-voice-summary-vox-1280: lend-voice, no summary line");
+      await role.selectOption("lead");
+      timing("9. Q2 captures", t);
+    }
 
     const mic = sent.filter((s) => s.path === MIC_PATH);
     assert.deepEqual(mic, [], `no mic session was asked (« Tester » never clicked): ${JSON.stringify(mic)}`);

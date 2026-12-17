@@ -5,6 +5,8 @@
 // labels / hints wiring. Colours, radius: --vm-* tokens only (voice-module.css).
 import { useId, useState } from "react";
 
+import type { FieldErrorInfo } from "../field-errors";
+import { ariaInvalid, describedBy, FieldErrorLine } from "../FieldErrorLine";
 import { FOCUS } from "../style-classes";
 import type { DevLimitRange } from "../types";
 import { commitLimit, commitSpeed } from "./dev-edits";
@@ -22,6 +24,7 @@ export function LimitField({
   value,
   disabled,
   onCommit,
+  error,
 }: {
   name: string;
   label: string;
@@ -31,6 +34,7 @@ export function LimitField({
   value: number;
   disabled?: boolean;
   onCommit: (n: number) => void;
+  error?: FieldErrorInfo;
 }) {
   const id = useId();
   // null while not editing → the field shows the stored value.
@@ -70,11 +74,12 @@ export function LimitField({
             }
           }}
           dir="ltr"
-          aria-describedby={`${id}-hint`}
+          aria-invalid={ariaInvalid(error)} data-vm-invalid={ariaInvalid(error) ? "" : undefined} aria-describedby={describedBy(`${id}-hint`, error?.domId)}
           className={`${FIELD_INPUT} tabular-nums`}
         />
         <span className="shrink-0 text-xs text-[var(--vm-muted)]">{unit}</span>
       </div>
+      <FieldErrorLine error={error} />
     </div>
   );
 }
@@ -87,6 +92,7 @@ export function SpeedField({
   value,
   disabled,
   onCommit,
+  error,
 }: {
   label: string;
   hint: string;
@@ -95,6 +101,7 @@ export function SpeedField({
   value: number | null;
   disabled?: boolean;
   onCommit: (speed: number | null) => void;
+  error?: FieldErrorInfo;
 }) {
   const id = useId();
   const [editing, setEditing] = useState<string | null>(null);
@@ -120,7 +127,7 @@ export function SpeedField({
         value={draft}
         placeholder={placeholder}
         disabled={disabled}
-        aria-describedby={`${id}-hint`}
+        aria-invalid={ariaInvalid(error)} data-vm-invalid={ariaInvalid(error) ? "" : undefined} aria-describedby={describedBy(`${id}-hint`, error?.domId)}
         onChange={(e) => setEditing(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
@@ -128,6 +135,7 @@ export function SpeedField({
         }}
         className={`mt-1 ${FIELD_INPUT}`}
       />
+      <FieldErrorLine error={error} />
     </div>
   );
 }

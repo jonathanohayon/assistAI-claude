@@ -27,7 +27,8 @@ for (const l of ["fr", "en", "he"]) {
   assert.equal(vb.tryIt, undefined, `${l}: tryIt copy removed`);
   assert.ok(vb.liveTestLink && vb.listen, `${l}: link + listen copy`);
 }
-assert.match(cards, /\{v\.sampleUrl && \(\s*<button/, "Listen only with a sample");
+// Q2a: the toggle is drawn by listenToggle(...) (play becomes stop), still only for a card with a sample.
+assert.match(cards, /\{v\.sampleUrl && \(\s*(?:<button|listenToggle\()/, "Listen only with a sample");
 // Inbound: the voice tile is the voice module, with its OWN test card; the page column is not rendered then
 // (liveTestColumn), so no link to it either.
 assert.doesNotMatch(inbound, /liveTestLink/, "inbound: no link (the module's test card is on the tile)");

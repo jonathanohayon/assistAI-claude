@@ -5,6 +5,8 @@
 // role="switch") named by the label and described by the hint.
 import { useId } from "react";
 
+import type { FieldErrorInfo } from "../field-errors";
+import { describedBy, FieldErrorLine } from "../FieldErrorLine";
 import { Switch } from "../Switch";
 import { HINT, LABEL } from "./classes";
 
@@ -15,10 +17,12 @@ export interface ToggleFieldProps {
   checked: boolean;
   disabled?: boolean;
   onChange: (v: boolean) => void;
+  /** A refused save names this setting (../field-errors.ts). */
+  error?: FieldErrorInfo;
 }
 
 /** Hook-free view (the ids come from ToggleField), so a unit can walk it and press its switch. */
-export function ToggleFieldView({ field, label, hint, checked, disabled, onChange, labelId, hintId }: ToggleFieldProps & { labelId: string; hintId: string }) {
+export function ToggleFieldView({ field, label, hint, checked, disabled, onChange, labelId, hintId, error }: ToggleFieldProps & { labelId: string; hintId: string }) {
   return (
     <div data-vm-field={field} className="flex items-start justify-between gap-4">
       <div className="min-w-0">
@@ -28,8 +32,16 @@ export function ToggleFieldView({ field, label, hint, checked, disabled, onChang
         <p id={hintId} className={HINT}>
           {hint}
         </p>
+        <FieldErrorLine error={error} />
       </div>
-      <Switch checked={checked} disabled={disabled} onCheckedChange={(next) => onChange(next)} aria-labelledby={labelId} aria-describedby={hintId} />
+      <Switch
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={(next) => onChange(next)}
+        aria-labelledby={labelId}
+        aria-describedby={describedBy(hintId, error?.domId)}
+        {...(error ? { "aria-invalid": true as const } : {})}
+      />
     </div>
   );
 }

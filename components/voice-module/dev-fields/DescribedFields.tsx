@@ -6,6 +6,8 @@
 // Every edit: onChange(sameDraft, { kind: "adminField", id, value }) or { kind: "adminAction", id }; the site maps it.
 import { useId } from "react";
 
+import { describedKey, NO_FIELD_ERRORS, type FieldErrorInfo, type FieldErrorMap } from "../field-errors";
+import { describedBy, FieldErrorLine } from "../FieldErrorLine";
 import { Switch } from "../Switch";
 import { FOCUS } from "../style-classes";
 import type { AdminField, AdminFieldSet, AdminFieldType, VoiceModuleDraft, VoiceModuleEdit } from "../types";
@@ -42,21 +44,33 @@ export interface DescribedFieldsProps {
   value: VoiceModuleDraft;
   onChange(next: VoiceModuleDraft, edit: VoiceModuleEdit): void;
   disabled?: boolean;
+  /** A refused save's errors per control (../field-errors.ts): a field carrying `fieldId` shows its id's error. */
+  errors?: FieldErrorMap;
 }
 
-export function DescribedFields({ set, value, onChange, disabled }: DescribedFieldsProps) {
+export function DescribedFields({ set, value, onChange, disabled, errors = NO_FIELD_ERRORS }: DescribedFieldsProps) {
   const fields = drawableAdminFields(set);
+  // Several fields may edit one id (one voice override per engine): all invalid, the sentence under the first.
+  const drawn = new Set<string>();
+  const errorOf = (f: AdminField): { error?: FieldErrorInfo; line: boolean } => {
+    const id = "fieldId" in f && typeof f.fieldId === "string" ? f.fieldId : null;
+    const error = id ? errors[describedKey(id)] : undefined;
+    if (!error) return { line: false };
+    const line = !drawn.has(error.domId);
+    drawn.add(error.domId);
+    return { error, line };
+  };
   const field = (id: string, v: string | boolean) => onChange(value, { kind: "adminField", id, value: v });
   return (
     <div data-vm-admin-described className="flex flex-col gap-3">
       {fields.map((f) => {
         switch (f.type) {
           case "select":
-            return <SelectField key={f.id} f={f} disabled={disabled} onPick={(v) => field(f.id, v)} />;
+            return <SelectField key={f.id} f={f} disabled={disabled} onPick={(v) => field(f.id, v)} {...errorOf(f)} />;
           case "text":
-            return <TextField key={f.id} f={f} disabled={disabled} onText={(v) => field(f.id, v)} />;
+            return <TextField key={f.id} f={f} disabled={disabled} onText={(v) => field(f.id, v)} {...errorOf(f)} />;
           case "toggle":
-            return <ToggleField key={f.id} f={f} disabled={disabled} onToggle={(v) => field(f.id, v)} />;
+            return <ToggleField key={f.id} f={f} disabled={disabled} onToggle={(v) => field(f.id, v)} {...errorOf(f)} />;
           case "action":
             return <ActionField key={f.id} f={f} disabled={disabled} onRun={() => onChange(value, { kind: "adminAction", id: f.id })} />;
           case "note":
@@ -105,7 +119,9 @@ function Hint({ id, text }: { id: string; text?: string }) {
   ) : null;
 }
 
-function SelectField({ f, disabled, onPick }: { f: Extract<AdminField, { type: "select" }>; disabled?: boolean; onPick: (v: string) => void }) {
+type FieldError = { error?: FieldErrorInfo; line?: boolean };
+
+function SelectField({ f, disabled, onPick, error, line }: { f: Extract<AdminField, { type: "select" }>; disabled?: boolean; onPick: (v: string) => void } & FieldError) {
   const id = useId();
   return (
     <div data-vm-admin-field={f.id}>
@@ -116,7 +132,9 @@ function SelectField({ f, disabled, onPick }: { f: Extract<AdminField, { type: "
         id={id}
         value={f.value}
         disabled={disabled}
-        aria-describedby={f.hint ? `${id}-hint` : undefined}
+        aria-describedby={describedBy(f.hint ? `${id}-hint` : null, error?.domId)}
+        aria-invalid={error ? true : undefined}
+        data-vm-invalid={error ? "" : undefined}
         onChange={(e) => onPick(e.target.value)}
         className={`vm-select mt-1 cursor-pointer ${FIELD_INPUT}`}
       >
@@ -127,11 +145,12 @@ function SelectField({ f, disabled, onPick }: { f: Extract<AdminField, { type: "
         ))}
       </select>
       <Hint id={`${id}-hint`} text={f.hint} />
+      {line && <FieldErrorLine error={error} />}
     </div>
   );
 }
 
-function TextField({ f, disabled, onText }: { f: Extract<AdminField, { type: "text" }>; disabled?: boolean; onText: (v: string) => void }) {
+function TextField({ f, disabled, onText, error, line }: { f: Extract<AdminField, { type: "text" }>; disabled?: boolean; onText: (v: string) => void } & FieldError) {
   const id = useId();
   return (
     <div data-vm-admin-field={f.id}>
@@ -143,16 +162,19 @@ function TextField({ f, disabled, onText }: { f: Extract<AdminField, { type: "te
         value={f.value}
         maxLength={f.maxLength}
         disabled={disabled}
-        aria-describedby={f.hint ? `${id}-hint` : undefined}
+        aria-describedby={describedBy(f.hint ? `${id}-hint` : null, error?.domId)}
+        aria-invalid={error ? true : undefined}
+        data-vm-invalid={error ? "" : undefined}
         onChange={(e) => onText(e.target.value)}
         className={`mt-1 ${FIELD_INPUT}`}
       />
       <Hint id={`${id}-hint`} text={f.hint} />
+      {line && <FieldErrorLine error={error} />}
     </div>
   );
 }
 
-function ToggleField({ f, disabled, onToggle }: { f: Extract<AdminField, { type: "toggle" }>; disabled?: boolean; onToggle: (v: boolean) => void }) {
+function ToggleField({ f, disabled, onToggle, error, line }: { f: Extract<AdminField, { type: "toggle" }>; disabled?: boolean; onToggle: (v: boolean) => void } & FieldError) {
   const id = useId();
   return (
     <div data-vm-admin-field={f.id} className="flex items-center justify-between gap-3">
@@ -161,8 +183,16 @@ function ToggleField({ f, disabled, onToggle }: { f: Extract<AdminField, { type:
           {f.label}
         </span>
         <Hint id={`${id}-hint`} text={f.hint} />
+        {line && <FieldErrorLine error={error} />}
       </div>
-      <Switch aria-labelledby={`${id}-label`} aria-describedby={f.hint ? `${id}-hint` : undefined} checked={f.value} disabled={disabled} onCheckedChange={onToggle} />
+      <Switch
+        aria-labelledby={`${id}-label`}
+        aria-describedby={describedBy(f.hint ? `${id}-hint` : null, error?.domId)}
+        {...(error ? { "aria-invalid": true as const } : {})}
+        checked={f.value}
+        disabled={disabled}
+        onCheckedChange={onToggle}
+      />
     </div>
   );
 }

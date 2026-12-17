@@ -2,7 +2,8 @@
 // route glue (lib/voice/route-writes.ts inboundVoiceConfigUpdates / inboundLegacyVoiceUpdates).
 // Pure: no database, no env, mock values only.
 // Run with:  npx tsx scripts/tests/reception-voice-v2-write.test.ts
-import { fieldIdOf } from "../../lib/voice/field-ids";
+// DECLARED edit: the internal-path map moved server-side (lib/voice/field-ids-internal.ts).
+import { internalFieldIdOf as fieldIdOf } from "../../lib/voice/field-ids-internal";
 import assert from "node:assert/strict";
 
 import { DEFAULT_VOICE_V2, mergeVoiceV2, PACE_TO_SPEED_STOP, toVoiceV1, voiceV1ToV2, type VoiceV2 } from "tamara-voice";

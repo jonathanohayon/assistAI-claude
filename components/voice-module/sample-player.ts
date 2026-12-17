@@ -36,6 +36,11 @@ export function createSamplePlayer<A extends SampleAudio>(opts: {
   onChange(sample: string | null): void;
   /** The Audio failed to load (e.g. a 404): the sample is gone. */
   onMissing?(sample: string): void;
+  /**
+   * Q2 (VP, failure states): the sample could not be heard, for any reason (a load error, or play() refused while
+   * it was still the live one): the button says so in one line, never a silent nothing.
+   */
+  onFailed?(sample: string): void;
 }): SamplePlayer<A> {
   let live: { audio: A; sample: string } | null = null;
   // What the button shows (and what a click is judged against).
@@ -83,6 +88,7 @@ export function createSamplePlayer<A extends SampleAudio>(opts: {
       live = null;
       report(null);
       opts.onMissing?.(sample);
+      opts.onFailed?.(sample);
     };
     live = { audio: made, sample };
     report(sample); // pending counts as playing
@@ -95,6 +101,7 @@ export function createSamplePlayer<A extends SampleAudio>(opts: {
         live = null;
         release(a);
         report(null);
+        opts.onFailed?.(sample);
       },
     );
   };

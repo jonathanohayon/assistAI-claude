@@ -10,6 +10,8 @@
 // for a key that changes the value (arrows, Home / End / PageUp / PageDown), never Tab / Shift / a modifier.
 import type { KeyboardEvent, SyntheticEvent } from "react";
 
+import type { FieldErrorInfo } from "./field-errors";
+import { ariaInvalid, describedBy, FieldErrorLine } from "./FieldErrorLine";
 import { HINT, LABEL, FOCUS } from "./style-classes";
 import { PACE_NOTCHES, PACE_NORMAL, paceFill, paceIndex, paceResettable, paceTouch, paceTouchKey } from "./style-edits";
 import { PACE_WORD_KEYS, type PaceWordKey } from "./style-messages";
@@ -29,6 +31,7 @@ export function PaceSlider({
   disabled,
   onPace,
   onReset,
+  error,
 }: {
   label: string;
   words: Record<PaceWordKey, string>;
@@ -40,6 +43,8 @@ export function PaceSlider({
   disabled?: boolean;
   onPace: (notch: number) => void;
   onReset: () => void;
+  /** A refused save names the pace (./field-errors.ts). */
+  error?: FieldErrorInfo;
 }) {
   const index = paceIndex(value);
   const current = custom ? words.custom : words[PACE_WORD_KEYS[index] ?? "normal"];
@@ -93,6 +98,9 @@ export function PaceSlider({
           value={index}
           disabled={disabled}
           aria-valuetext={current}
+          aria-invalid={ariaInvalid(error)}
+          data-vm-invalid={ariaInvalid(error) ? "" : undefined}
+          aria-describedby={describedBy(error?.domId)}
           onChange={(e) => {
             e.currentTarget.dataset[MOVED] = "1";
             onPace(Number(e.currentTarget.value));
@@ -113,6 +121,7 @@ export function PaceSlider({
         <span className="text-center">{words.normal}</span>
         <span className="text-end">{words.very_fast}</span>
       </div>
+      <FieldErrorLine error={error} />
     </div>
   );
 }

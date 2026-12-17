@@ -25,7 +25,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 
 import { LiveTestPanelLK } from "@/components/LiveTestPanelLK";
 import { WHATSAPP_VOICE_AVAILABLE } from "@/lib/channels/contract";
-import { receptionVoiceSummary } from "@/lib/voice/reception-voice-label";
 import type { PromptBlock } from "@/lib/agent-prompt-preview";
 
 import { PromptPreview } from "./prompt-preview";
@@ -75,7 +74,9 @@ import type {
   DashboardStats,
   FormState,
 } from "./config/types";
-import { ReceptionVoiceModule } from "@/components/bricks/voice/ReceptionVoiceModule";
+import { moduleLocale, ReceptionVoiceModule } from "@/components/bricks/voice/ReceptionVoiceModule";
+import { receptionSummaryText, receptionVoiceFieldErrors } from "@/components/voice-module-adapters/reception";
+import { useVoiceName } from "@/lib/use-voice-label";
 import {
   LEGACY_INBOUND_PERSONA_FIELDS,
   personaPatch,
@@ -173,7 +174,7 @@ export function ConfigForm({
   const tPersona = useTranslations("PersonaBrick");
   const tKnowledge = useTranslations("KnowledgeBrick");
   const tTools = useTranslations("ToolsBrick");
-  const tVoices = useTranslations("Voices");
+  const voiceNameOf = useVoiceName();
   const tPlans = useTranslations("Plans");
   const locale = useLocale();
 
@@ -227,6 +228,8 @@ export function ConfigForm({
   }, [asUserId]);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Q2 (VP): the last refused voice save's neutral field ids, shown ON their controls by the voice module.
+  const [voiceFieldErrors, setVoiceFieldErrors] = useState<readonly string[]>([]);
   const [dirty, setDirty] = useState(false);
 
   // Unsaved settings are lost on a reload, tab close or full navigation:
@@ -565,6 +568,7 @@ export function ConfigForm({
   const onSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setVoiceFieldErrors([]);
     // Never save a first sentence with braces that would be read aloud.
     if (personaSaveIssue(persona, GREETING_VARIABLES.inbound)) {
       setError(tPersona("saveBlocked"));
@@ -690,6 +694,14 @@ export function ConfigForm({
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
+        // Q2 (VP): a voice 400 names its fields → the module shows each sentence on its control (the voice tile
+        // opens); the ids it cannot place bring back the generic sentence (onUnplacedFieldErrors, below).
+        const voiceFields = receptionVoiceFieldErrors(res.status, data);
+        if (voiceFields && voiceFields.length > 0) {
+          setVoiceFieldErrors(voiceFields);
+          setActiveTile("voice");
+          return;
+        }
         setError(
           data?.error === "invalid_voice_config" || data?.error === "admin_only" || data?.error === "voice_config_conflict"
             ? t("errVoiceSave")
@@ -742,9 +754,9 @@ export function ConfigForm({
   };
 
   // ─── TILES — métadata + summary dynamiques ───────────────────────────
-  // The receptionist's voice by its NAME, as the picker shows it; the hero's
-  // status card shows this SAME label (one helper: they cannot disagree).
-  const voiceSummary = receptionVoiceSummary(tVoices, locale === "he", voiceChoice, voice.voiceId);
+  // The voice module's OWN summary string (Q2, VP 17/12: one source, no gender: « Liat · Normal »), over the
+  // receptionist's module data; the hero's status card shows this SAME value (they cannot disagree).
+  const voiceSummary = receptionSummaryText(moduleLocale(locale), { value: voice, isAdmin, choice: voiceChoice, nameOf: voiceNameOf });
   const ALL_TILES = [
     {
       id: "voice",
@@ -1086,6 +1098,9 @@ export function ConfigForm({
                     hasOwnVoiceAgents={hasOwnVoiceAgents}
                     voiceDirty={receptionVoiceDirty(voiceBase, voice)}
                     savedValue={voiceBase}
+                    fieldErrors={voiceFieldErrors}
+                    onFieldErrorsChange={setVoiceFieldErrors}
+                    onUnplacedFieldErrors={(unplaced) => setError(unplaced.length > 0 ? t("errVoiceSave") : null)}
                   />
                 )}
                 {activeTile === "persona" && (

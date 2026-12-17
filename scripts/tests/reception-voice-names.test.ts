@@ -34,7 +34,9 @@ import { tenantVoiceChoice } from "../../lib/voice/choice";
 import { VOICE_DISPLAY_NAMES } from "../../lib/voice/display-names";
 import { VOICE_GENDER, VOICE_IDS } from "../../lib/voice/stored-voice-names";
 import { currentInboundVoice } from "../../lib/voice/store";
-import { receptionVoiceSummary, storedVoiceLabel, voiceCatalogueId } from "../../lib/voice/reception-voice-label";
+import { receptionSummaryText } from "../../components/voice-module-adapters/reception";
+import { CLIENT_DEFAULT_VOICE } from "../../components/bricks/voice/voice-client";
+import { storedVoiceLabel, voiceCatalogueId } from "../../lib/voice/reception-voice-label";
 import { DEFAULT_VOICE_CATALOGUE_ID, LRI, PDI, VOICE_DISPLAY_ORDER, voiceLabel, voiceName } from "../../lib/voice/voice-label";
 import { choiceVoices, hydrateVoice } from "../../components/bricks/voice/voice-ui";
 import { ReceptionVoiceModule } from "../../components/bricks/voice/ReceptionVoiceModule";
@@ -253,7 +255,8 @@ export function rtlProblem(label: string, name: string): string | null {
     voice, model: "gpt-realtime-2", speed: 1, realtimeProvider: engine, voiceProfile: null, noiseReductionLevel: 8, voiceConfig: null,
   });
   const form = read("app/[locale]/dashboard/config-form.tsx");
-  assert.match(form, /const voiceSummary = receptionVoiceSummary\(tVoices, locale === "he", voiceChoice, voice\.voiceId\);/, "the tile's summary: the helper");
+  // Q2 (VP 17/12): the tile's summary is the voice MODULE's string (one source, no gender), the hero shows the same.
+  assert.match(form, /const voiceSummary = receptionSummaryText\(moduleLocale\(locale\), \{ value: voice, isAdmin, choice: voiceChoice, nameOf: voiceNameOf \}\);/, "the tile's summary: the module's string");
   assert.match(form, /summary: voiceSummary,/, "the tile shows it");
   assert.match(form, /voiceLabel=\{voiceSummary\}/, "the hero shows the SAME value");
   assert.doesNotMatch(read("app/[locale]/dashboard/config/hero-section.tsx"), /useVoiceLabel\(|from "@\/lib\/(?:use-voice-label|voice\/voice-label)"/, "the hero computes no label of its own");
@@ -267,7 +270,7 @@ export function rtlProblem(label: string, name: string): string | null {
         const voice = currentInboundVoice(null, row(engine, stored));
         const choice = tenantVoiceChoice(voice, engine);
         // The browser holds the stored voice by its slug (config-page.tsx browserVoice).
-        const tile = receptionVoiceSummary(t, rtl, choice, slugForVoice(voice.voiceId)!);
+        const tile = receptionSummaryText(l, { value: { ...CLIENT_DEFAULT_VOICE, voiceId: slugForVoice(voice.voiceId)! }, isAdmin: false, choice });
         // The hero renders what config-form hands it: the tile's summary.
         const hero = wrap(l, createElement(HeroSection, { supportUrl: null, primaryPhone: null, lastUpdatedLabel: "", planLabel: "Pro", voiceLabel: tile, currentLangLabel: "—" }));
         assert.ok(hero.includes(tile.replace(/&/g, "&amp;")), `${l} ${engine} ${stored}: the hero shows the tile's label « ${tile} »`);

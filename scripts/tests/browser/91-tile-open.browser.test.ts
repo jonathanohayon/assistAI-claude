@@ -102,6 +102,7 @@ import {
   runSuite,
   signIn,
   until,
+  waitUntil,
   type Locale,
   type Width,
 } from "./helpers";
@@ -115,6 +116,8 @@ import { DEFAULT_VOICE } from "../../../lib/voice/contract";
 import { voiceSlug } from "../../../lib/voice/voice-label";
 import { RECOMMENDED_VOICE_IDS } from "../../../lib/voice/stored-defaults";
 import { VOICE_SAMPLE_VERSION } from "../../../lib/voice/samples";
+import { VOICE_FIELD_SENTENCES } from "../../../components/voice-module/field-sentences";
+import { VOICE_MODULE_MESSAGES } from "../../../components/voice-module/messages";
 import path from "node:path";
 
 import type { BrowserContext, Locator, Page } from "playwright-core";
@@ -881,6 +884,9 @@ void runSuite(async () => {
     // ── 8. --captures only: the sample agent's address row, note and saved marker ──
     await sampleAddressCaptures();
     timing("tile-open · 8. reception sample address (--captures only)");
+    // ── 9. --captures only: Q2 (VP 17/12), each shot ASSERTED ──
+    await q2ReceptionCaptures();
+    timing("tile-open · 9. Q2 reception captures (--captures only)");
     } finally {
       removeReceptionSamples(planted);
     }
@@ -2182,4 +2188,250 @@ async function sampleAddressCaptures(): Promise<void> {
     if (productsBefore === "") psql("update users set products = null where email = :'email';", { email });
     else psql("update users set products = :'p'::jsonb where email = :'email';", { email, p: productsBefore });
   }
+}
+
+// ── 9. Q2 (VP 17/12) reception captures (--captures only, never in the default run) ──
+// Each shot ASSERTS its state (a failure is RECORDED: captures runs only), fr, on ACCOUNTS["tile-open"][0]'s
+// /fr/dashboard/my-agent?tile=voice, with the mock samples section 5 planted. Files (the suite's prefix +):
+//   q2-refusal-reception-{1280,390}       a save REFUSED, intercepted IN THE TEST ONLY (page.route answers the PUT
+//                                          400 { error: "invalid_voice_config", fields: ["voice.patience"] }, nothing
+//                                          reaches the server): « Patience avant de répondre » aria-invalid, described
+//                                          by its sentence, FOCUSED, « Plus de réglages » open, no generic sentence;
+//   q2-filter-female-reception-{1280,390} (+ -expanded) the list filtered to « Féminine », its « Voir les N voix
+//                                          féminines », then expanded: every card shown is female;
+//   q2-playing-reception-1280             a card PLAYING: data-state « playing », the stop icon's name, the
+//                                          progress ring (the audio paused right there by a test hook, so the shot
+//                                          holds the state; then stopped);
+//   q2-voice-once-reception-1280          the open tile: the header names the voice, the summary line does not;
+/**
+ * Test-only (VP 17/12): hold a PLAYING sample at a mid point for the shot: each live audio is paused at its first
+ * timeupdate past 30 % of its duration (in the page, so no tick is missed; capped at 8 s, never hangs), then the
+ * module's ring is read until it shows 20–80 %.
+ */
+async function holdAtForty(page: Page, audios: "__q2Audios" | "__vmAudios", ring: Locator): Promise<number> {
+  await page.evaluate(async (key) => {
+    const live = ((window as unknown as Record<string, HTMLMediaElement[] | undefined>)[key] ?? []).filter((a) => !a.paused && (a.getAttribute("src") ?? "") !== "");
+    const held = live.map(
+      (a) =>
+        new Promise<void>((resolve) => {
+          const check = () => {
+            if (Number.isFinite(a.duration) && a.duration > 0 && a.currentTime / a.duration >= 0.3) {
+              a.removeEventListener("timeupdate", check);
+              a.pause();
+              resolve();
+            }
+          };
+          a.addEventListener("timeupdate", check);
+          check();
+        }),
+    );
+    await Promise.race([Promise.all(held), new Promise((r) => setTimeout(r, 8000))]);
+  }, audios);
+  return (await waitUntil("the ring between 20 and 80 %", async () => {
+    const v = Number(await ring.getAttribute("data-vm-listen-progress"));
+    return v >= 20 && v <= 80 ? v : null;
+  }))!;
+}
+
+const Q2_AUDIO_HOOK = `(() => {
+  const P = HTMLMediaElement.prototype;
+  const play = P.play;
+  window.__q2Audios = [];
+  P.play = function () { if (!window.__q2Audios.includes(this)) window.__q2Audios.push(this); return play.call(this); };
+})();`;
+
+async function q2ReceptionCaptures(): Promise<void> {
+  const tenant = ACCOUNTS["tile-open"][0];
+  const M = VOICE_MODULE_MESSAGES.fr;
+  const open = async (w: Width, hook = false) => {
+    const s = await newSession("fr", w);
+    if (hook) await s.context.addInitScript(Q2_AUDIO_HOOK);
+    await signIn(s.page, "fr", tenant);
+    await s.page.goto(`${BASE()}/fr/dashboard/my-agent?tile=voice`);
+    await until("q2: the voice module", s.page.locator(VOICE_MODULE).waitFor());
+    await networkQuiet(s.page, "q2: ?tile=voice");
+    return s;
+  };
+  const cardGroup = (page: Page) => page.locator(`${VOICE_MODULE} [data-voice-cards] [role="radiogroup"]:has([data-voice-id])`);
+
+  // ── The refusal, ON the control, focused ──
+  for (const w of WIDTHS) {
+    const name = `q2-refusal-reception-${w}`;
+    const { context, page } = await open(w);
+    try {
+      await step(page, `${name}: a refused save marks « patience » and focuses it`, async () => {
+        let intercepted = 0;
+        await page.route("**/api/dashboard/config", (route) => {
+          if (route.request().method() !== "PUT") return route.continue();
+          intercepted++;
+          return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "invalid_voice_config", fields: ["voice.patience"] }) });
+        });
+        // An edit (another card) makes the form dirty, then the dock saves.
+        await cardGroup(page).locator('[role="radio"][aria-checked="false"]').first().click();
+        await saveButton(page).click();
+        const line = page.locator(`${VOICE_MODULE} [data-vm-field-error="patience"]`);
+        await until(`${name}: the patience sentence`, line.waitFor());
+        const slider = page.locator(`${VOICE_MODULE} [data-vm-field="patience"] input[type="range"]`);
+        await waitUntil(`${name}: the patience slider focused`, () => slider.evaluate((el) => document.activeElement === el));
+        const read = await slider.evaluate((el) => {
+          // The danger token resolved in the control's own scope (a probe), against its drawn border.
+          const probe = document.createElement("span");
+          probe.style.color = "var(--vm-danger)";
+          el.parentElement!.appendChild(probe);
+          const danger = getComputedStyle(probe).color;
+          probe.remove();
+          return {
+            invalid: el.getAttribute("aria-invalid"),
+            describedBy: el.getAttribute("aria-describedby") ?? "",
+            vmInvalid: el.getAttribute("data-vm-invalid"),
+            forceRing: el.getAttribute("data-vm-force-ring"),
+            // A native range paints no border: the danger mark is its holder's outline (voice-module.css).
+            border: getComputedStyle(el.parentElement!).outlineColor,
+            borderWidth: getComputedStyle(el).borderTopWidth,
+            outline: getComputedStyle(el).outlineStyle,
+            danger,
+          };
+        });
+        const lineId = await line.getAttribute("id");
+        assert.equal(intercepted, 1, "the PUT was answered by the test's route (nothing reached the server)");
+        assert.equal(read.invalid, "true", "the slider is aria-invalid");
+        assert.ok(lineId && read.describedBy.split(" ").includes(lineId), `the slider is described by its sentence (${read.describedBy})`);
+        assert.equal((await line.textContent())?.trim(), VOICE_FIELD_SENTENCES.patience.fr, "the sentence is the module's");
+        // VP 17/12: visible WITHOUT :focus-visible: the error border (data-vm-invalid, the danger token) + the forced ring.
+        assert.equal(read.vmInvalid, "", "data-vm-invalid on the slider");
+        assert.equal(read.border, read.danger, `the slider's field is outlined in the danger token (${read.border} vs ${read.danger})`);
+        assert.equal(read.forceRing, "", "data-vm-force-ring set by the refusal's focus move");
+        assert.equal(read.outline, "solid", "the forced ring is drawn (outline solid)");
+        assert.equal(await page.locator('[data-vm-disclosure="more"] > h3 > button').getAttribute("aria-expanded"), "true", "« Plus de réglages » opened");
+        const generic = locale("fr").DC.errVoiceSave;
+        assert.equal(await saveDock(page).getByText(generic, { exact: true }).count(), 0, "every id placed: no generic sentence");
+        // The form is dirty here: the dock says unsaved, the module draws no « Non enregistré » tag of its own (VP: once).
+        assert.equal(await page.locator(`${VOICE_MODULE} [data-vm-summary-unsaved], ${VOICE_MODULE} [data-vm-summary]`).count(), 0, "no module summary / unsaved tag");
+        await page.mouse.move(0, 0);
+        await reviewCapture(page, name);
+        ok(`${name}: PUT intercepted (400 voice.patience) → slider aria-invalid + data-vm-invalid (its field outlined ${read.border} = --vm-danger), described by « ${VOICE_FIELD_SENTENCES.patience.fr} », focused with the forced ring, its disclosure open, no generic`);
+        await page.unroute("**/api/dashboard/config");
+      });
+    } finally {
+      await context.close();
+    }
+  }
+
+  // ── The list filtered to « Féminine », its count, expanded ──
+  for (const w of WIDTHS) {
+    const name = `q2-filter-female-reception-${w}`;
+    const { context, page } = await open(w);
+    try {
+      await step(page, `${name}: « ${M.genderFemale} » + « Voir les N voix féminines » → expanded, all female`, async () => {
+        await page.locator(`${VOICE_MODULE} [data-voice-filter] [role="radio"][data-id="female"]`).click();
+        const more = page.locator(`${VOICE_MODULE} [data-voice-show-all]`);
+        await until(`${name}: the show-all button`, more.waitFor());
+        const label = (await more.textContent())?.trim() ?? "";
+        const m = new RegExp(`^${M.allVoicesFemale.replace("{count}", "(\\d+)")}$`).exec(label);
+        assert.ok(m, `the button reads « ${M.allVoicesFemale} » (got « ${label} »)`);
+        const top = cardGroup(page).locator("..");
+        await top.evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
+        await page.mouse.move(0, 0);
+        await reviewCapture(page, name);
+        await more.click();
+        await until(`${name}: expanded`, page.locator(`${VOICE_MODULE} [data-voice-show-all][aria-expanded="true"]`).waitFor());
+        const labels = await cardGroup(page).locator('[role="radio"][data-voice-id]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? ""));
+        assert.equal(labels.length, Number(m![1]), `expanded: ${m![1]} cards (got ${labels.length})`);
+        assert.ok(labels.every((x) => x.endsWith(`, ${M.genderFemale}`)), `every card is female (${labels.join(" | ")})`);
+        await top.evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
+        await page.mouse.move(0, 0);
+        await reviewCapture(page, `${name}-expanded`);
+        ok(`${name}: « ${label} » → ${labels.length} female cards`);
+      });
+    } finally {
+      await context.close();
+    }
+  }
+
+  // ── A card playing, the voice named once ──
+  {
+    const { context, page } = await open(1280, true);
+    try {
+      await step(page, "q2-playing-reception-1280: a card PLAYING (stop + progress ring)", async () => {
+        const listen = page.locator(`${VOICE_MODULE} [data-voice-listen]`).first();
+        await until("q2: an « Écouter » (samples planted)", listen.waitFor());
+        await listen.click();
+        await waitUntil("q2: the toggle reads « playing » with its ring", async () => (await listen.getAttribute("data-state")) === "playing" && (await listen.locator("[data-vm-listen-progress]").count()) === 1);
+        // Hold the state for the shot mid-sample (test only: paused past 30 %; the player still shows it playing).
+        const at = await holdAtForty(page, "__q2Audios", listen.locator("[data-vm-listen-progress]"));
+        assert.equal(await listen.getAttribute("data-state"), "playing", "still « playing » for the shot");
+        const nameAttr = (await listen.getAttribute("aria-label")) ?? "";
+        assert.ok(nameAttr.startsWith(M.stopListen.split("{name}")[0]), `the toggle is named « ${M.stopListen} » (got « ${nameAttr} »)`);
+        await listen.evaluate((el) => el.closest("[data-voice-card]")?.scrollIntoView({ block: "center", behavior: "instant" }));
+        await page.mouse.move(0, 0);
+        await reviewCapture(page, "q2-playing-reception-1280");
+        ok(`q2-playing-reception-1280: « ${nameAttr} », data-state playing, the ring at ${at} % (held 20–80)`);
+        await listen.click();
+      });
+      await step(page, "q2-voice-once-reception-1280: the header names the voice, the summary does not", async () => {
+        await page.goto(`${BASE()}/fr/dashboard/my-agent?tile=voice`);
+        await until("q2: the voice module", page.locator(VOICE_MODULE).waitFor());
+        await networkQuiet(page, "q2: voice once");
+        const checked = ((await cardGroup(page).locator('[role="radio"][aria-checked="true"]').getAttribute("aria-label")) ?? "").split(",")[0].trim();
+        assert.ok(checked, "a card is checked");
+        const header = ((await page.locator('[data-tile-panel="voice"] [data-tile-heading] p').first().textContent()) ?? "").trim();
+        const parts = await page.locator(`${VOICE_MODULE} [data-vm-summary-part]`).allTextContents();
+        assert.ok(header.startsWith(`${checked} · `), `the header is the module's string, the voice first (« ${header} »)`);
+        assert.doesNotMatch(header, /féminine|masculine/i, "no gender in the header (VP)");
+        assert.deepEqual(parts, [], `no in-panel summary line: every part is on its own row (${JSON.stringify(parts)})`);
+        await page.locator('[data-tile-panel="voice"]').evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
+        await page.mouse.move(0, 0);
+        await reviewCapture(page, "q2-voice-once-reception-1280");
+        ok(`q2-voice-once-reception-1280: header « ${header} », summary ${JSON.stringify(parts)}`);
+      });
+    } finally {
+      await context.close();
+    }
+  }
+
+  // ── q2-grok-account-reception-1280: a Grok account whose STORED voice is « liat » (OpenAI's voice-101) ──
+  // State by SQL on the run's throwaway DB (agent_configs: realtime_provider 'xai', voice_config NULL, the voice
+  // column 'marin' = liat), every column put back + asserted in the finally. ASSERTED: the checked card, the voice
+  // tile's header subtitle and the hero's « Voix » value name the SAME served voice, and « Liat » is nowhere in the
+  // tile or the header. They differing is the contradiction VP asks about: the step then FAILS with all three.
+  {
+    const email = accountEmail(tenant);
+    const where = "user_id = (select id from users where email = :'email')";
+    const cols = "coalesce(realtime_provider, '<<NULL>>') || E'\\t' || voice || E'\\t' || coalesce(voice_config::text, '<<NULL>>')";
+    const before = psql(`select ${cols} from agent_configs where ${where};`, { email });
+    const [rp, vc, cfg] = before.split("\t");
+    const { context, page } = await newSession("fr", 1280);
+    try {
+      await signIn(page, "fr", tenant);
+      psql(`update agent_configs set realtime_provider = 'xai', voice = 'marin', voice_config = null where ${where};`, { email });
+      await step(page, "q2-grok-account-reception-1280: card, tile header and hero name the SAME served voice, never « Liat »", async () => {
+        const served = await page.evaluate(async () => (await fetch("/api/dashboard/config", { cache: "no-store" })).json());
+        assert.equal(served.voiceConfig?.voiceId, "liat", `the stored voice is liat (served voiceConfig.voiceId ${served.voiceConfig?.voiceId})`);
+        await page.goto(`${BASE()}/fr/dashboard/my-agent?tile=voice`);
+        await until("q2 grok: the voice module", page.locator(VOICE_MODULE).waitFor());
+        await networkQuiet(page, "q2 grok: ?tile=voice");
+        const card = ((await cardGroup(page).locator('[role="radio"][aria-checked="true"]').getAttribute("aria-label")) ?? "").split(",")[0].trim();
+        const header = ((await page.locator('[data-tile-panel="voice"] [data-tile-heading] p').first().textContent()) ?? "").trim();
+        const tileText = (await page.locator('[data-tile-panel="voice"]').innerText()) ?? "";
+        await page.locator('[data-tile-panel="voice"]').evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
+        await page.mouse.move(0, 0);
+        await reviewCapture(page, "q2-grok-account-reception-1280");
+        await page.goto(`${BASE()}/fr/dashboard/reception`);
+        const label = page.getByText(locale("fr").DC.heroVoiceLabel, { exact: true }).first();
+        await until("q2 grok: the hero's « Voix »", label.waitFor());
+        const hero = ((await label.locator("xpath=following-sibling::p[1]").textContent()) ?? "").trim();
+        const three = `card « ${card} », tile header « ${header} », hero « ${hero} »`;
+        assert.ok(card && header.split(" · ")[0] === card && hero.split(" · ")[0] === card, `the three differ: ${three}`);
+        assert.ok(!/\bLiat\b/.test(tileText) && !/\bLiat\b/.test(header) && !/\bLiat\b/.test(hero), `« Liat » shows somewhere: ${three}`);
+        ok(`q2-grok-account-reception-1280: xai + stored liat → ${three}; « Liat » nowhere`);
+      });
+    } finally {
+      await context.close();
+      psql(`update agent_configs set realtime_provider = nullif(:'rp', '<<NULL>>'), voice = :'v', voice_config = nullif(:'c', '<<NULL>>')::jsonb where ${where};`, { rp, v: vc, c: cfg, email });
+      assert.equal(psql(`select ${cols} from agent_configs where ${where};`, { email }), before, "q2 grok: agent_configs put back exactly");
+    }
+  }
+
+  // (No « voix équivalente » shot on reception: Q2 found its language case unreachable there, so the adapter emits
+  // no voice note; vox's line is unchanged. See the Q2 report.)
 }

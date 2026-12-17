@@ -20,6 +20,8 @@ export type VmSwitchProps = SwitchName & {
   /** Called with the next state on a click, Space or Enter. */
   onCheckedChange: (next: boolean) => void;
   "aria-describedby"?: string;
+  /** A refused save names this setting (../field-errors.ts). */
+  "aria-invalid"?: true;
   disabled?: boolean;
   id?: string;
 };
@@ -42,6 +44,8 @@ export function Switch(p: VmSwitchProps) {
       aria-label={p["aria-label"]}
       aria-labelledby={p["aria-labelledby"]}
       aria-describedby={p["aria-describedby"]}
+      aria-invalid={p["aria-invalid"]}
+      data-vm-invalid={p["aria-invalid"] ? "" : undefined}
       disabled={p.disabled}
       className={`${TRACK} ${p.checked ? "bg-[var(--vm-accent)]" : "bg-[var(--vm-muted)]"}`}
       id={p.id}

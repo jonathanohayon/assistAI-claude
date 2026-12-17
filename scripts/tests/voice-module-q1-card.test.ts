@@ -37,7 +37,7 @@ import type {
   VoiceTestStartOptions,
   VoiceTestState,
 } from "../../components/voice-module/types";
-import { summaryParts } from "../../components/voice-module/VoiceSummary";
+import { summaryParts, voiceSummaryText } from "../../components/voice-module/summary";
 import { createRuntime, settle } from "./fixtures/headless-hooks/hook-runtime";
 
 const REPO = join(__dirname, "..", "..");
@@ -351,19 +351,18 @@ test("summary: voice · style · rhythm · language, live from the draft; no gen
     "lend-voice: the voice name is hidden with its cards",
   );
   assert.deepEqual(summaryParts({ ...base, capabilities: { ...CAPS, voiceChoice: true } }).slice(0, 1), ["Liat"], "voiceChoice on: the name is back");
+  // Q2 (VP 17/12, « each fact once »): every part is on its own row (cards, chips, pace, language) and the site's save
+  // bar already says « Modifications non enregistrées », so the module draws NO summary line and NO « Non enregistré »
+  // tag, even dirty (the in-panel rendering is deleted). The string is the HOST's (voiceSummaryText).
   const h = renderToStaticMarkup(createElement(VoiceModule, { ...base, engines: [{ id: "std", label: "Standard" }], onChange: () => {}, dirty: true, startTest: async () => fakeSession(null) }));
-  const summary = /<div data-vm-summary[^>]*>(.*?)<\/div>/.exec(h)?.[1] ?? "";
-  assert.ok(summary, "rendered");
-  assert.doesNotMatch(summary, /Féminine|Masculine|—/, "no gender, never « — »");
-  assert.match(summary, /<span class="sr-only">Réglage actuel : <\/span>/);
-  assert.match(summary, /data-vm-summary-unsaved[^>]*>.*Non enregistré/);
-  assert.equal(summary.match(/data-vm-summary-part/g)?.length, 4);
-  assert.doesNotMatch(summary, /aria-live|role="status"/, "not a live region");
+  assert.match(h, /data-voice-cards/, "presence: the module rendered (dirty)");
+  assert.doesNotMatch(h, /data-vm-summary|Réglage actuel|Non enregistré/, "no in-panel line and no unsaved tag, even dirty");
+  assert.equal(voiceSummaryText(base), "Liat · Chaleureux · Lent · Français", "the host's string: no gender, never « — »");
 });
 
 // ── access ───────────────────────────────────────────────────────────────────
 
-test("focus order over the module's markup: summary → engine / language rows → cards → style → test card; no positive tabindex", () => {
+test("focus order over the module's markup: engine / language rows → cards → style → test card; no positive tabindex", () => {
   const props: VoiceModuleProps = { locale: "fr", capabilities: CAPS, voices: VOICES, engines: [{ id: "std", label: "Standard" }], languages: LANGS, value: DRAFT, onChange: () => {}, startTest: async () => fakeSession(null) };
   const h = renderToStaticMarkup(createElement(VoiceModule, props));
   const at = (re: RegExp) => {
@@ -371,13 +370,12 @@ test("focus order over the module's markup: summary → engine / language rows �
     assert.ok(i >= 0, `present: ${re}`);
     return i;
   };
-  const order = [/data-vm-summary/, /data-voice-row="engine"/, /data-voice-row="language"/, /data-voice-cards/, /data-vm-style/, /data-vm-test=/].map(at);
+  const order = [/data-voice-row="engine"/, /data-voice-row="language"/, /data-voice-cards/, /data-vm-style/, /data-vm-test=/].map(at);
   assert.deepEqual([...order].sort((a, b) => a - b), order, "DOM order = the reading / tab order");
   assert.doesNotMatch(h, /tabindex="[1-9]/, "no positive tabindex reorders it");
-  const summary = /<div data-vm-summary[^>]*>(.*?)<\/div>/.exec(h)?.[1] ?? "";
-  assert.doesNotMatch(summary, /<button|<a |<input|<select|tabindex/, "the summary holds no tab stop");
+  assert.doesNotMatch(h, /data-vm-summary-part/, "Q2: no in-panel summary line (every part on its row)");
   // The card's own focusables, in order: the mic button, then the conversation box (scrollable by keyboard).
-  const card = h.slice(order[5]);
+  const card = h.slice(order[4]);
   assert.ok(card.indexOf("data-vm-test-button") < card.indexOf('role="log"'));
   assert.match(card, /role="log" aria-labelledby="[^"]+" tabindex="0"/);
 });
@@ -396,8 +394,9 @@ test("reduced motion: the module CSS stops the card's animations and transitions
   assert.doesNotMatch(card, /(?<!motion-safe:)\banimate-(pulse|spin)\b/, "every Tailwind animation is motion-safe too");
 });
 
-test("targets ≥ 44 px and no text under 12 px in the card and the summary (mute was ~28 px; the pill / label were 10 px)", () => {
-  for (const f of ["TestCard.tsx", "VoiceSummary.tsx"]) {
+test("targets ≥ 44 px and no text under 12 px in the card (mute was ~28 px; the pill / label were 10 px)", () => {
+  // (Q2: the module's summary line and tag are deleted, so VoiceSummary.tsx is gone; its string is summary.ts, no UI.)
+  for (const f of ["TestCard.tsx"]) {
     const src = readFileSync(join(REPO, "components/voice-module", f), "utf8");
     assert.doesNotMatch(src, /text-\[(?:[0-9]|1[01])px\]|text-\[0?\.[0-6]\d*rem\]/, `${f}: no text under 12 px`);
   }

@@ -74,3 +74,31 @@
     transform: none !important;
   }
 }
+
+/* Q2 (VP 17/12): a control a refused save names. Two signs that need NO :focus-visible support (the focus() option
+ * `focusVisible` is recent: Chrome 145, Firefox 104, Safari 18.4; older browsers ignore it):
+ *   [data-vm-invalid]     set with aria-invalid: the danger token's border, for as long as the error stands;
+ *   [data-vm-force-ring]  set by the refusal's ONE programmatic focus move (field-errors.ts forceFocusRing) and
+ *                         removed on the control's next input / change / click / blur: THE focus ring, the same
+ *                         values as the app's focus-ring utility (app/globals.css; vox's inputs scoped in
+ *                         app/vox-site/voice-module-utilities.vox.css). */
+[data-voice-module] [data-vm-invalid] {
+  border-style: solid;
+  border-width: 2px;
+  border-color: var(--vm-danger) !important;
+  border-radius: var(--vm-radius-field);
+}
+/* A native range input paints no border (Chromium: the computed red never shows), so a refused SLIDER marks its
+ * own box instead: the danger outline on the element holding it (RangeField's field, the pace slider's label). */
+[data-voice-module] :has(> input[type="range"][data-vm-invalid]) {
+  outline: 2px solid var(--vm-danger);
+  outline-offset: 4px;
+  border-radius: var(--vm-radius-field);
+}
+[data-voice-module] [data-vm-force-ring] {
+  outline-style: solid;
+  outline-color: var(--focus-ring-color);
+  outline-width: var(--focus-ring-width);
+  outline-offset: var(--focus-band-width);
+  box-shadow: 0 0 0 var(--focus-band-width) var(--focus-band-color);
+}

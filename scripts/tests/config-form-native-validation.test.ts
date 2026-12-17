@@ -168,22 +168,9 @@ const REVIEWED: { file: string; count: number; reason: string; holds: (src: stri
     holds: (src) => /inputType: "tel" \| "text";/.test(src),
   },
 
-  {
-    // The voice module's developer limit field (moved from VoiceBrick's NumberField in the voice-module PR, #772): the
-    // SAME handling as before. commit() on blur / Enter (Enter's submit prevented) runs commitLimit, which clamps to
-    // [min, max] on the step with VoiceBrick's exact formula (dev-fields/dev-edits.ts); only the clamped value
-    // reaches the voice config, so the browser's native bubble never decides.
-    file: "components/voice-module/dev-fields/fields.tsx",
-    count: 1,
-    reason: "LimitField: commit() on blur / Enter runs commitLimit, which clamps to [min, max] on the step; only the clamped value reaches the voice config",
-    holds: (src) =>
-      /onBlur=\{commit\}/.test(src) &&
-      /e\.key === "Enter"[\s\S]{0,80}e\.preventDefault\(\);[\s\S]{0,40}commit\(\)/.test(src) &&
-      /commitLimit\(draft, value, range\)/.test(src) &&
-      /Math\.min\(range\.max, Math\.max\(range\.min, Math\.round\(n \/ range\.step\) \* range\.step\)\)/.test(
-        readFileSync(path.join(ROOT, "components/voice-module/dev-fields/dev-edits.ts"), "utf8"),
-      ),
-  },
+  // (Q2 part B: the voice module's developer limit field, components/voice-module/dev-fields/fields.tsx LimitField, is
+  // no longer listed here: it now carries aria-invalid (a refused save's field error, ON the control), so the
+  // scanner counts it as handled. Its clamp on commit is unchanged and pinned by voice-module-dev-fields.test.ts.)
 ];
 
 // ── The scanner sees each kind of constraint, and only those ─────────────────

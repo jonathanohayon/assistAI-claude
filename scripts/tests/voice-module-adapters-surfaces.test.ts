@@ -70,6 +70,7 @@ async function main() {
 
   console.log("voice module × the outbound editor and the « wow » preview (reception's data)");
 
+  const saved0 = () => outboundAgentCapabilities({ isAdmin: false, developerMode: false, agentId: "agent-example" }) as unknown as Record<string, unknown>;
   await test("outbound: TODAY's gating — reception's rules, no pace, the test card only for a saved agent", () => {
     for (const isAdmin of [false, true])
       for (const developerMode of [false, true]) {
@@ -81,7 +82,9 @@ async function main() {
       }
     assert.deepEqual(outboundAgentSurface("agent-example"), { showPace: false, micTest: true, agentId: "agent-example" });
     assert.deepEqual(outboundAgentSurface(undefined), { showPace: false, micTest: false });
-    assert.deepEqual(RECEPTION_SURFACE, { showPace: true, micTest: true }, "reception's own surface unchanged");
+    // Q2 (VP 17/12): the module draws no summary line any more, so no surface needs hostNamesVoice / summaryVoice.
+    assert.deepEqual(RECEPTION_SURFACE, { showPace: true, micTest: true }, "reception's own surface: no summary flag (Q2 removed it)");
+    assert.ok(!("summaryVoice" in saved0()), "no summaryVoice capability anywhere");
     const mutant = { ...outboundAgentCapabilities({ isAdmin: false, developerMode: false, agentId: "a" }), pace: true };
     assert.ok(!same(mutant, outboundAgentCapabilities({ isAdmin: false, developerMode: false, agentId: "a" })), "mutant: pace opened on outbound → RED");
   });

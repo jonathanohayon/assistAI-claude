@@ -18,9 +18,12 @@
 //     (apply() → mergeClientVoice, voice-client.ts), so the form's voicePatch (voice-ui.ts) and the PUT body stay
 //     byte-identical. Pace notch 0..4 ↔ VOICE_PACES; the module's preset ids ARE reception's style values
 //     (VOICE_STYLES = warm / professional / dynamic / calm = STYLE_PRESET_IDS, pinned by the unit).
-import type { StylePresetId, VoiceModuleCapabilities, VoiceModuleDevData, VoiceModuleDevDraft, VoiceModuleDraft, VoiceModuleEdit, VoiceOption } from "@/components/voice-module/types";
+import type { StylePresetId, VoiceModuleCapabilities, VoiceModuleDevData, VoiceModuleDevDraft, VoiceModuleDraft, VoiceModuleEdit, VoiceOption, VoiceSampleLanguage } from "@/components/voice-module/types";
 import { LANGUAGE_HINT_IDS, STYLE_PRESET_IDS } from "@/components/voice-module/types";
 import { catalogueIdOfSlug, voiceName, voiceSlug } from "@/lib/voice/voice-label";
+import { neutralFieldIds } from "./field-ids";
+import { voiceSummaryText } from "@/components/voice-module/summary";
+import type { VoiceModuleLocale } from "@/components/voice-module/types";
 
 import { mergeClientVoice, STYLE_SELECTOR_TENANT_VISIBLE, VOICE_PACES, VOICE_SLUGS, VOICE_STYLES, type ClientVoice, type ClientVoiceParse } from "@/components/bricks/voice/voice-client";
 import {
@@ -53,7 +56,8 @@ export interface ReceptionSurface {
   agentId?: string;
 }
 
-/** Reception's tile: config-form.tsx passed showPace and a liveTestLink to its page's live-test column. */
+/** Reception's tile: config-form.tsx passed showPace and a liveTestLink to its page's live-test column; its header
+ *  subtitle (receptionSummaryText, the module's string) names the voice, collapsed and open. */
 export const RECEPTION_SURFACE: ReceptionSurface = { showPace: true, micTest: true };
 
 /** What config-form.tsx hands VoiceBrick today (app/[locale]/dashboard/config-form.tsx), plus the viewer's developer mode. */
@@ -77,6 +81,11 @@ export interface ReceptionModuleInput {
   sampleUrl?: (voiceId: string, style: ClientVoice["style"]) => string | null;
   /** The card name (the page passes useVoiceName()); default: the one name map. */
   nameOf?: (idOrSlug: string) => string;
+  /**
+   * The ONE language every sample is in (useVoiceSample's language; the served choice's samples use the same rule,
+   * lib/voice/choice-load.ts choiceSampleLanguage): the module says it under the cards (Q2, « Écouter » honesty).
+   */
+  sampleLanguage?: VoiceSampleLanguage;
 }
 
 export interface ReceptionModuleProps {
@@ -87,6 +96,8 @@ export interface ReceptionModuleProps {
   previewRate: number;
   /** The developer fields' validation data: VoiceBrick's own ADVANCED_LIMITS / SPEED_LIMITS. */
   devFields: VoiceModuleDevData;
+  /** The samples' one language (data, VoiceModuleProps.sampleLanguage). */
+  sampleLanguage?: VoiceSampleLanguage;
 }
 
 const isPreset = (s: string): s is StylePresetId => (STYLE_PRESET_IDS as readonly string[]).includes(s);
@@ -125,6 +136,7 @@ export function receptionCapabilities(input: Pick<ReceptionModuleInput, "isAdmin
     // The described admin engine block (VoiceAdminFields' engine part + VoiceSamplesAdmin): admins only; its
     // descriptors come from the site's lazily loaded components/bricks/voice/reception-admin-fields.ts.
     adminEngine: input.isAdmin,
+    // Q2 (VP D): the voice named once, by the host's header, where the host shows it.
   };
 }
 
@@ -201,7 +213,29 @@ export function receptionModuleProps(input: ReceptionModuleInput): ReceptionModu
     capabilities: receptionCapabilities(input),
     previewRate: listenPlaybackRate(choice, value),
     devFields: { limitRanges: ADVANCED_LIMITS, speedRange: SPEED_LIMITS },
+    ...(input.sampleLanguage ? { sampleLanguage: input.sampleLanguage } : {}),
   };
+}
+
+/**
+ * Q2 (VP 17/12): THE voice summary string for reception's host (the voice tile's subtitle, closed and open, and the
+ * hero's « Voix » line: one value, they cannot disagree): the MODULE's string (voiceSummaryText, one source) over
+ * the receptionist's module data: « Liat · Normal » (no gender), the style too for an admin (the chips).
+ */
+export function receptionSummaryText(locale: VoiceModuleLocale, input: Pick<ReceptionModuleInput, "value" | "isAdmin" | "choice" | "nameOf">): string {
+  const p = receptionModuleProps({ ...input, developerMode: false, showPace: true });
+  return voiceSummaryText({ locale, capabilities: p.capabilities, voices: p.voices, value: p.value });
+}
+
+/**
+ * Q2 (VP): a refused voice save's NEUTRAL field ids, for the module (VoiceModuleProps.fieldErrors). Only the save's
+ * 400 invalid_voice_config names fields (« voice.<id> », lib/api/refusal.ts); each goes through fieldIdOf (unlisted
+ * → UNKNOWN_FIELD, which the module never places: the generic sentence shows), duplicates dropped. null = not that refusal (the form's other sentences apply).
+ */
+export function receptionVoiceFieldErrors(status: number, body: unknown): string[] | null {
+  const b = body && typeof body === "object" ? (body as { error?: unknown; fields?: unknown }) : null;
+  if (status !== 400 || b?.error !== "invalid_voice_config") return null;
+  return neutralFieldIds(b.fields);
 }
 
 /** What receptionApply needs besides the edit: the served choice and the voice AS SERVED (VoiceBrick's servedName). */

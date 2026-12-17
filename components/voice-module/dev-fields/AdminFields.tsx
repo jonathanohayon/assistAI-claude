@@ -11,6 +11,8 @@
 // samples) is drawn LAST, after `middle` (our limits + speed): VoiceBrick level 3's order.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
+import { NO_FIELD_ERRORS, type FieldErrorInfo, type FieldErrorMap } from "../field-errors";
+import { ariaInvalid, describedBy, FieldErrorLine } from "../FieldErrorLine";
 import { STYLE_MESSAGES } from "../style-messages";
 import { AdminBadge } from "../StyleSection";
 import { LANGUAGE_HINT_IDS, type AdminFieldSet, type LanguageHintId, type VoiceModuleDraft, type VoiceModuleEdit, type VoiceModuleLocale } from "../types";
@@ -34,6 +36,8 @@ export interface AdminFieldsProps {
   fields?: AdminFieldSet;
   /** The module's own fields drawn between the admin block and the described `tail` (our limits + speed). */
   middle?: ReactNode;
+  /** A refused save's errors per control (../field-errors.ts). */
+  errors?: FieldErrorMap;
 }
 
 export type AdminLoadState = { status: "idle" } | { status: "loading" } | { status: "error" } | { status: "loaded"; set: AdminFieldSet };
@@ -59,7 +63,7 @@ export function startAdminLoad(opts: {
   return true;
 }
 
-export function AdminFields({ locale, shown, value, onChange, disabled, described = false, load, fields, middle = null }: AdminFieldsProps) {
+export function AdminFields({ locale, shown, value, onChange, disabled, described = false, load, fields, middle = null, errors = NO_FIELD_ERRORS }: AdminFieldsProps) {
   const m = ADMIN_MESSAGES[locale];
   const [loadState, setLoadState] = useState<AdminLoadState>({ status: "idle" });
   const called = useRef(false);
@@ -84,7 +88,7 @@ export function AdminFields({ locale, shown, value, onChange, disabled, describe
             <h4 className="m-0 text-sm font-semibold text-[var(--vm-text)]">{m.title}</h4>
             <AdminBadge label={s.admin} title={s.adminTitle} />
           </div>
-          {described && set && <DescribedFields set={set} value={value} onChange={onChange} disabled={disabled} />}
+          {described && set && <DescribedFields set={set} value={value} onChange={onChange} disabled={disabled} errors={errors} />}
           {described && !set && loadState.status === "loading" && (
             <p data-vm-admin-loading role="status" className="m-0 text-xs text-[var(--vm-muted)]">
               {m.loading}
@@ -100,6 +104,7 @@ export function AdminFields({ locale, shown, value, onChange, disabled, describe
               {shown.languageHint && (
                 <Select
                   name="languageHint"
+                  error={errors["admin.languageHint"]}
                   label={m.languageHint}
                   value={dev.languageHint as string}
                   disabled={disabled}
@@ -112,6 +117,7 @@ export function AdminFields({ locale, shown, value, onChange, disabled, describe
               {shown.fillers && (
                 <Select
                   name="fillers"
+                  error={errors["admin.fillers"]}
                   label={m.fillers}
                   value={dev.fillers ? "on" : "off"}
                   disabled={disabled}
@@ -125,7 +131,7 @@ export function AdminFields({ locale, shown, value, onChange, disabled, describe
             </div>
           )}
           {shown.speakingStyle && (
-            <SpeakingStyle label={m.speakingStyle} value={dev.speakingStyle ?? ""} disabled={disabled} onChange={(t) => emit(editSpeakingStyle(value, t))} />
+            <SpeakingStyle error={errors["admin.speakingStyle"]} label={m.speakingStyle} value={dev.speakingStyle ?? ""} disabled={disabled} onChange={(t) => emit(editSpeakingStyle(value, t))} />
           )}
         </div>
       </div>
@@ -135,7 +141,7 @@ export function AdminFields({ locale, shown, value, onChange, disabled, describe
           <div className="flex items-center gap-2">
             <AdminBadge label={s.admin} title={s.adminTitle} />
           </div>
-          <DescribedFields set={tail} value={value} onChange={onChange} disabled={disabled} />
+          <DescribedFields set={tail} value={value} onChange={onChange} disabled={disabled} errors={errors} />
         </div>
       )}
     </>
@@ -149,6 +155,7 @@ function Select({
   options,
   disabled,
   onChange,
+  error,
 }: {
   name: string;
   label: string;
@@ -156,6 +163,7 @@ function Select({
   options: Array<{ id: string; label: string }>;
   disabled?: boolean;
   onChange: (v: string) => void;
+  error?: FieldErrorInfo;
 }) {
   const id = useId();
   return (
@@ -163,18 +171,19 @@ function Select({
       <label htmlFor={id} className={FIELD_LABEL}>
         {label}
       </label>
-      <select id={id} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} className={`vm-select mt-1 cursor-pointer ${FIELD_INPUT}`}>
+      <select id={id} value={value} disabled={disabled} aria-invalid={ariaInvalid(error)} data-vm-invalid={ariaInvalid(error) ? "" : undefined} aria-describedby={describedBy(error?.domId)} onChange={(e) => onChange(e.target.value)} className={`vm-select mt-1 cursor-pointer ${FIELD_INPUT}`}>
         {options.map((o) => (
           <option key={o.id} value={o.id}>
             {o.label}
           </option>
         ))}
       </select>
+      <FieldErrorLine error={error} />
     </div>
   );
 }
 
-function SpeakingStyle({ label, value, disabled, onChange }: { label: string; value: string; disabled?: boolean; onChange: (v: string) => void }) {
+function SpeakingStyle({ label, value, disabled, onChange, error }: { label: string; value: string; disabled?: boolean; onChange: (v: string) => void; error?: FieldErrorInfo }) {
   const id = useId();
   return (
     <div data-vm-dev="speakingStyle">
@@ -187,9 +196,13 @@ function SpeakingStyle({ label, value, disabled, onChange }: { label: string; va
         maxLength={300}
         rows={3}
         disabled={disabled}
+        aria-invalid={ariaInvalid(error)}
+        data-vm-invalid={ariaInvalid(error) ? "" : undefined}
+        aria-describedby={describedBy(error?.domId)}
         onChange={(e) => onChange(e.target.value)}
         className={`mt-1 py-2 ${FIELD_INPUT}`}
       />
+      <FieldErrorLine error={error} />
     </div>
   );
 }

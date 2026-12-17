@@ -143,10 +143,10 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
       connect_failed: "La connexion n'a pas abouti. Vérifiez votre réseau et votre micro, puis réessayez.", // LiveTest.errors.connectFailed
       failed: "Le test n'a pas pu démarrer. Réessayez.", // LiveTest.errors.failed
       not_testable: "Rien à tester pour l'instant : enregistrez d'abord les réglages de votre agent.", // NEW (PR 765 409)
-      // NEW (PR 765 400, neutral). VP's « Enregistrez-les pour voir ce qui doit être corrigé. » is NOT appended: the
-      // save refuses the same draft, but the config form shows one generic sentence (DashboardConfig.errVoiceSave),
-      // never the field (scripts/tests/voice-module-test-card.test.ts pins both facts).
-      invalid_voice_config: "Ces réglages ne peuvent pas être testés ici.",
+      // NEW (PR 765 400, neutral) + VP's addition, now TRUE (Q2): the save refuses the same draft and shows each
+      // field's sentence on its control (the module's fieldErrors), so saving tells what to fix
+      // (scripts/tests/voice-module-test-card.test.ts pins both facts).
+      invalid_voice_config: "Ces réglages ne peuvent pas être testés ici. Enregistrez-les pour voir ce qui doit être corrigé.",
       admin_only: "Un de ces réglages ne peut être changé que par notre équipe : il ne peut pas être testé ici.", // NEW (PR 765 403)
       mic_refused: "Le micro est bloqué pour ce site.", // Q1: 1st sentence only (the how-to: ./mic-help)
       no_microphone: "Aucun micro n'a été trouvé. Branchez-en un, puis réessayez.",
@@ -204,7 +204,7 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
       connect_failed: "The connection didn't go through. Check your network and microphone, then try again.", // LiveTest.errors.connectFailed
       failed: "The test couldn't start. Please try again.", // LiveTest.errors.failed
       not_testable: "Nothing to test yet: save your agent's settings first.", // NEW
-      invalid_voice_config: "These settings can't be tested here.", // NEW
+      invalid_voice_config: "These settings can't be tested here. Save them to see what needs fixing.", // NEW (+ Q2 addition)
       admin_only: "One of these settings can only be changed by our team, so it can't be tested here.", // NEW
       mic_refused: "The microphone is blocked for this site.", // Q1: 1st sentence only (see fr)
       no_microphone: "No microphone was found. Plug one in, then try again.",
@@ -262,7 +262,7 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
       connect_failed: "החיבור לא הצליח. בדקו את הרשת ואת המיקרופון ונסו שוב.", // LiveTest.errors.connectFailed
       failed: "לא ניתן היה להתחיל את הבדיקה. נסו שוב.", // LiveTest.errors.failed
       not_testable: "אין עדיין מה לבדוק: שמרו קודם את הגדרות הסוכן שלכם.", // NEW
-      invalid_voice_config: "לא ניתן לבדוק כאן את ההגדרות האלה.", // NEW
+      invalid_voice_config: "לא ניתן לבדוק כאן את ההגדרות האלה. שמרו אותן כדי לראות מה צריך לתקן.", // NEW (+ Q2 addition)
       admin_only: "אחת מההגדרות האלה ניתנת לשינוי רק על ידי הצוות שלנו, ולכן אי אפשר לבדוק אותה כאן.", // NEW
       mic_refused: "המיקרופון חסום לאתר הזה.", // NEW (vox has no he)
       no_microphone: "לא נמצא מיקרופון. חברו מיקרופון ונסו שוב.", // NEW

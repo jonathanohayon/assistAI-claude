@@ -23,11 +23,22 @@ export interface VoiceModuleMessages {
   genderAll: string;
   genderFemale: string;
   genderMale: string;
-  /** « Voir les {count} voix ». */
+  /** « Voir les {count} voix » ({count} = the voices of the current filter, Q2). */
   allVoices: string;
+  /** The same with the « Féminine » / « Masculine » filter on (Q2). */
+  allVoicesFemale: string;
+  allVoicesMale: string;
   fewerVoices: string;
-  /** The per-card « Écouter » button's accessible name (constant: aria-pressed says whether it plays). */
+  /** The per-card « Écouter » button's accessible name while idle. */
   listenTo: string;
+  /** Its name while the sample loads or plays (Q2: the toggle becomes « stop »; no aria-pressed). */
+  stopListen: string;
+  /** Under the cards when the site's samples are in ONE language that is not the call language on screen (Q2). */
+  sampleLanguage: string;
+  /** {language} in sampleLanguage. */
+  langFr: string;
+  langEn: string;
+  langHe: string;
   // ── Engine status (data: VoiceModuleProps.engineStatus) ── <engine>…</engine> = the engine's name, no-wrap.
   autoMeans: string;
   storedMismatch: string;
@@ -45,13 +56,10 @@ export interface VoiceModuleMessages {
   listenHintMic: string;
   testing: string;
   testingHint: string;
-  // ── The summary line (Q1, spec item 6) ──
-  /** Read before the line by a screen reader only. */
-  summaryPrefix: string;
-  /** The tag beside the line while the site has unsaved changes (`dirty`). */
-  unsaved: string;
   /** In place of the voice cards (capabilities.voiceChoice false, voiceChoiceNote "lendVoice"). */
   lendVoice: string;
+  /** Q2 (failure states): « Écouter » could not play that voice's sample (a load error, a refused play). */
+  listenFailed: string;
 }
 
 const fr: VoiceModuleMessages = {
@@ -64,8 +72,15 @@ const fr: VoiceModuleMessages = {
   genderFemale: "Féminine",
   genderMale: "Masculine",
   allVoices: "Voir les {count} voix",
+  allVoicesFemale: "Voir les {count} voix féminines", // NEW (Q2)
+  allVoicesMale: "Voir les {count} voix masculines", // NEW (Q2)
   fewerVoices: "Voir moins",
   listenTo: "Écouter {name}", // Vox.account.voiceName.listen
+  stopListen: "Arrêter {name}", // NEW (Q2)
+  sampleLanguage: "Les extraits «\u202fÉcouter\u202f» sont en {language}.", // NEW (Q2)
+  langFr: "français", // NEW (Q2)
+  langEn: "anglais", // NEW (Q2)
+  langHe: "hébreu", // NEW (Q2)
   autoMeans: "Avec cette langue, les appels utilisent actuellement <engine>{name}</engine>.", // Vox.account.engineSelect.autoMeans
   storedMismatch: "La langue enregistrée ({language}) n'est pas parlée par ce moteur\u202f: les appels utilisent actuellement <engine>{name}</engine>. Choisissez une langue, ou «\u202fComme le compte\u202f».", // Vox.account.engineSelect.storedMismatch
   chooseLanguage: "Choisissez une langue pour ce moteur.", // Vox.account.engineSelect.chooseLanguage
@@ -81,9 +96,8 @@ const fr: VoiceModuleMessages = {
   listenHintMic: "«\u202fÉcouter\u202f» fait entendre la voix seule\u202f; le style s'entend au micro.", // Vox.account.voiceStyle.voiceHintMic
   testing: "en test", // Vox.account.voiceStyle.inTest
   testingHint: "en test\u202f: visible par les administrateurs uniquement, pas encore proposé aux clients",
-  summaryPrefix: "Réglage actuel\u202f:", // NEW (Q1)
-  unsaved: "Non enregistré", // NEW (Q1)
   lendVoice: "Dans ce rôle, Tamara lit les réponses de votre agent avec une voix unique. Le choix de la voix arrive bientôt.", // NEW (VP 16/12, the lend-voice stopgap)
+  listenFailed: "L'extrait de {name} n'a pas pu être chargé. Réessayez plus tard.", // NEW (Q2)
 };
 
 const en: VoiceModuleMessages = {
@@ -96,8 +110,15 @@ const en: VoiceModuleMessages = {
   genderFemale: "Female",
   genderMale: "Male",
   allVoices: "See all {count} voices",
+  allVoicesFemale: "See all {count} female voices", // NEW (Q2)
+  allVoicesMale: "See all {count} male voices", // NEW (Q2)
   fewerVoices: "See fewer",
   listenTo: "Listen to {name}", // Vox.account.voiceName.listen
+  stopListen: "Stop {name}", // NEW (Q2)
+  sampleLanguage: "“Listen” samples are in {language}.", // NEW (Q2)
+  langFr: "French", // NEW (Q2)
+  langEn: "English", // NEW (Q2)
+  langHe: "Hebrew", // NEW (Q2)
   autoMeans: "With this language, calls currently use <engine>{name}</engine>.", // Vox.account.engineSelect.autoMeans
   storedMismatch: "The saved language ({language}) is not spoken by this engine: calls currently use <engine>{name}</engine>. Choose a language, or “As the account”.", // Vox.account.engineSelect.storedMismatch
   chooseLanguage: "Choose a language for this engine.", // Vox.account.engineSelect.chooseLanguage
@@ -113,9 +134,8 @@ const en: VoiceModuleMessages = {
   listenHintMic: "“Listen” plays the voice on its own; the style is heard at the microphone.", // Vox.account.voiceStyle.voiceHintMic
   testing: "in test", // Vox.account.voiceStyle.inTest
   testingHint: "in test: visible to admins only, not offered to customers yet",
-  summaryPrefix: "Current setting:", // NEW (Q1)
-  unsaved: "Unsaved", // NEW (Q1)
   lendVoice: "In this role, Tamara reads your agent's replies with a single voice. Voice choice is coming soon.", // NEW (VP 16/12, the lend-voice stopgap)
+  listenFailed: "{name}'s sample couldn't be loaded. Try again later.", // NEW (Q2)
 };
 
 // Vox has no Hebrew catalogue (messages/vox/ holds fr + en only): the three vox-only labels are NEW here.
@@ -129,8 +149,15 @@ const he: VoiceModuleMessages = {
   genderFemale: "נשי",
   genderMale: "גברי",
   allVoices: "להצגת כל {count} הקולות",
+  allVoicesFemale: "להצגת כל {count} הקולות הנשיים", // NEW (Q2)
+  allVoicesMale: "להצגת כל {count} הקולות הגבריים", // NEW (Q2)
   fewerVoices: "להצגת פחות",
   listenTo: "האזנה ל-{name}", // NEW (no he for Vox.account.voiceName.listen; « האזנה » = the reception listen word)
+  stopListen: "עצירת {name}", // NEW (Q2)
+  sampleLanguage: "דוגמאות הקול מושמעות ב{language}.", // NEW (Q2; VP 17/12 wording, the name takes ב with no space)
+  langFr: "צרפתית", // NEW (Q2)
+  langEn: "אנגלית", // NEW (Q2)
+  langHe: "עברית", // NEW (Q2)
   // NEW (vox has no Hebrew catalogue): every line below is a new Hebrew translation of the vox key cited in fr.
   autoMeans: "בשפה זו, השיחות משתמשות כרגע ב-<engine>{name}</engine>.", // NEW
   storedMismatch: "השפה השמורה ({language}) אינה נתמכת במנוע זה: השיחות משתמשות כרגע ב-<engine>{name}</engine>. בחרו שפה, או «כמו בחשבון».", // NEW
@@ -147,9 +174,8 @@ const he: VoiceModuleMessages = {
   listenHintMic: "«האזנה» משמיעה את הקול בלבד; את הסגנון שומעים במיקרופון.", // NEW
   testing: "בבדיקה", // NEW
   testingHint: "בבדיקה: גלוי למנהלים בלבד, עדיין לא מוצע ללקוחות", // NEW
-  summaryPrefix: "ההגדרה הנוכחית:", // NEW (Q1)
-  unsaved: "לא נשמר", // NEW (Q1)
   lendVoice: "בתפקיד זה, Tamara מקריאה את התשובות של הסוכן שלכם בקול אחד. בחירת הקול תגיע בקרוב.", // NEW (draft, for VP to read)
+  listenFailed: "לא ניתן לטעון את הדוגמה של {name}. נסו שוב מאוחר יותר.", // NEW (Q2, for VP to read)
 };
 
 export const VOICE_MODULE_MESSAGES: Record<VoiceModuleLocale, VoiceModuleMessages> = { fr, en, he };

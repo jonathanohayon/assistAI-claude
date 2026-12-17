@@ -5,6 +5,8 @@
 // aria-label. Colours only through the module's CSS variables.
 import type { ReactNode } from "react";
 
+import type { FieldErrorInfo } from "./field-errors";
+import { ariaInvalid, describedBy, FieldErrorLine } from "./FieldErrorLine";
 import { radioKeys } from "./radio-keys";
 import { LABEL, FOCUS } from "./style-classes";
 import { STYLE_PRESET_IDS, type StylePresetId } from "./types";
@@ -17,6 +19,7 @@ export function PresetChips({
   disabled,
   badge,
   onPick,
+  error,
 }: {
   label: string;
   labels: Record<StylePresetId, string>;
@@ -25,6 +28,8 @@ export function PresetChips({
   disabled?: boolean;
   badge?: ReactNode;
   onPick: (preset: StylePresetId) => void;
+  /** A refused save names the style (./field-errors.ts). */
+  error?: FieldErrorInfo;
 }) {
   // One tab stop: the selected chip, or the first one when none is.
   const tabStop = value ?? STYLE_PRESET_IDS[0];
@@ -37,6 +42,9 @@ export function PresetChips({
       <div
         role="radiogroup"
         aria-label={label}
+        aria-invalid={ariaInvalid(error)}
+        data-vm-invalid={ariaInvalid(error) ? "" : undefined}
+        aria-describedby={describedBy(error?.domId)}
         onKeyDown={disabled ? undefined : radioKeys(STYLE_PRESET_IDS, value, rtl, onPick)}
         className="mt-2 flex flex-wrap gap-2"
       >
@@ -63,6 +71,7 @@ export function PresetChips({
           );
         })}
       </div>
+      <FieldErrorLine error={error} />
     </div>
   );
 }

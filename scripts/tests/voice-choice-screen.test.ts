@@ -77,7 +77,8 @@ const choice: ServedVoiceChoice = {
   assert.match(read("app/[locale]/dashboard/config-form.tsx"), /setVoiceChoice\(saved\.voiceChoice\)/, "a save refreshes the choice");
   // The tile summary names the same voice as the picker (one helper), and the hero shows that SAME label.
   assert.match(read("app/[locale]/dashboard/config-form.tsx"), /summary: voiceSummary/);
-  assert.match(read("app/[locale]/dashboard/config-form.tsx"), /receptionVoiceSummary\(tVoices, locale === "he", voiceChoice, voice\.voiceId\)/);
+  // Q2 (VP 17/12): the module's summary string over the served choice (one source, no gender).
+  assert.match(read("app/[locale]/dashboard/config-form.tsx"), /receptionSummaryText\(moduleLocale\(locale\), \{ value: voice, isAdmin, choice: voiceChoice, nameOf: voiceNameOf \}\)/);
   assert.match(read("app/[locale]/dashboard/config-form.tsx"), /voiceLabel=\{voiceSummary\}/);
   assert.doesNotMatch(read("app/[locale]/dashboard/campaigns/agents/agent-editor.tsx"), /choice=/, "outbound keeps today's list");
   for (const p of ["app/[locale]/dashboard/config/config-page.tsx", "app/admin/users/[userId]/admin-config-page.tsx"]) assert.match(read(p), /voiceChoice: await voiceChoiceFor\(config,/, p);

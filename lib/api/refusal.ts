@@ -14,7 +14,8 @@
 
 import { COMPANY_SHEET_FIELD_IDS, COMPANY_SHEET_FIELD_WIRE_PREFIX, COMPANY_SHEET_ROOT_WIRE_ID, sheetFieldIdOf } from "@/lib/knowledge/field-ids";
 import { PERSONA_FIELD_IDS, PERSONA_FIELD_WIRE_PREFIX, PERSONA_ROOT_WIRE_ID, personaFieldIdOf } from "@/lib/persona/field-ids";
-import { fieldIdOf, PROFILE_WIRE_ID, VOICE_FIELD_IDS, VOICE_FIELD_WIRE_PREFIX } from "@/lib/voice/field-ids";
+import { PROFILE_WIRE_ID, VOICE_FIELD_IDS, VOICE_FIELD_WIRE_PREFIX } from "@/lib/voice/field-ids";
+import { internalFieldIdOf } from "@/lib/voice/field-ids-internal";
 
 export type Audience = "tenant" | "admin";
 
@@ -29,7 +30,7 @@ export const REFUSAL_FIELD_IDS: readonly string[] = [...VOICE_FIELD_IDS.map((i) 
 export function neutralFieldId(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   if (raw.split(":")[0].trim() === PROFILE_WIRE_ID) return PROFILE_WIRE_ID;
-  const id = fieldIdOf(raw);
+  const id = internalFieldIdOf(raw);
   return id ? VOICE_FIELD_WIRE_PREFIX + id : null;
 }
 

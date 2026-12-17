@@ -3,6 +3,8 @@
 // A five-stop fine scale (warmth, emotion): a radio group (one tab stop, arrows move and select, mirrored in
 // right-to-left), the plain words at its two ENDS only, the middle stop marked « par défaut »
 // (cf. components/vox/StyleScale.tsx). Hook-free: role="radio" buttons, the group is named by aria-label.
+import type { FieldErrorInfo } from "./field-errors";
+import { ariaInvalid, describedBy, FieldErrorLine } from "./FieldErrorLine";
 import { radioKeys } from "./radio-keys";
 import { LABEL, FOCUS, HINT } from "./style-classes";
 import { SCALE_DEFAULT, SCALE_STOPS } from "./style-edits";
@@ -22,6 +24,7 @@ export function FineScale({
   rtl,
   disabled,
   onPick,
+  error,
 }: {
   scaleKey: string;
   label: string;
@@ -37,6 +40,8 @@ export function FineScale({
   rtl: boolean;
   disabled?: boolean;
   onPick: (stop: number) => void;
+  /** A refused save names this scale (./field-errors.ts). */
+  error?: FieldErrorInfo;
 }) {
   const current = value ?? SCALE_DEFAULT;
   const pick = (id: string) => onPick(Number(id));
@@ -57,6 +62,9 @@ export function FineScale({
         <div
           role="radiogroup"
           aria-label={label}
+          aria-invalid={ariaInvalid(error)}
+          data-vm-invalid={ariaInvalid(error) ? "" : undefined}
+          aria-describedby={describedBy(error?.domId)}
           onKeyDown={disabled ? undefined : radioKeys(IDS, String(current), rtl, pick)}
           className="vm-scale relative flex flex-1 items-center justify-between"
         >
@@ -96,6 +104,7 @@ export function FineScale({
       <p aria-hidden className={`mt-0.5 text-center ${HINT}`}>
         {defaultWord}
       </p>
+      <FieldErrorLine error={error} />
     </div>
   );
 }

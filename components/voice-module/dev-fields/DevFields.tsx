@@ -9,6 +9,7 @@
 // Hook-free on purpose (each field keeps its own typing state), so a unit can walk its element tree.
 import { lazy, Suspense, type ReactNode } from "react";
 
+import { NO_FIELD_ERRORS, type FieldErrorMap } from "../field-errors";
 import { HINT } from "../style-classes";
 import type { AdminFieldSet, DevLimitKey, VoiceModuleCapabilities, VoiceModuleDevData, VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale } from "../types";
 import { DEV_LIMIT_KEYS } from "../types";
@@ -28,6 +29,8 @@ export interface DevFieldsProps {
   /** The described admin fields (capabilities.adminEngine): the site's loader / current descriptors. */
   loadAdminFields?: () => Promise<AdminFieldSet>;
   adminFields?: AdminFieldSet;
+  /** A refused save's errors per control (../field-errors.ts). */
+  errors?: FieldErrorMap;
 }
 
 /** The described admin fields render: capability on AND the site gives a loader or descriptors. */
@@ -44,7 +47,7 @@ export function adminFieldsShown(cap: VoiceModuleCapabilities, value: VoiceModul
   };
 }
 
-export function DevFields({ locale, capabilities: cap, value, onChange, data, disabled, loadAdminFields, adminFields }: DevFieldsProps) {
+export function DevFields({ locale, capabilities: cap, value, onChange, data, disabled, loadAdminFields, adminFields, errors = NO_FIELD_ERRORS }: DevFieldsProps) {
   const m = DEV_MESSAGES[locale];
   const dev = value.dev;
   const shown = adminFieldsShown(cap, value);
@@ -67,6 +70,7 @@ export function DevFields({ locale, capabilities: cap, value, onChange, data, di
           value={limits[k]}
           disabled={disabled}
           onCommit={(n) => emit(editLimit(value, k, n))}
+          error={errors[`dev.${k}`]}
         />
       ))
     : [];
@@ -91,6 +95,7 @@ export function DevFields({ locale, capabilities: cap, value, onChange, data, di
               value={dev!.speed as number | null}
               disabled={disabled}
               onCommit={(s) => emit(editSpeed(value, s))}
+              error={errors["dev.speed"]}
             />
           )}
         </div>
@@ -114,6 +119,7 @@ export function DevFields({ locale, capabilities: cap, value, onChange, data, di
             load={loadAdminFields}
             fields={adminFields}
             middle={middle}
+            errors={errors}
           />
         </Suspense>
       ) : (
