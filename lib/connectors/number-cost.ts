@@ -56,6 +56,13 @@ export type NumberStandingFacts = {
   site: string;
   trialEndsAt: Date | null;
   trialRestartedAt: Date | null;
+  /**
+   * VP 17/12: the trial is DEFERRED (users.trial_deferred_at / _cause: the
+   * trial history could not be asked at verification), « essai différé »;
+   * the fresh-trial button starts it. { cause } | null. Optional for pure
+   * callers; the loader always sets it.
+   */
+  trialDeferred?: { cause: "key_missing" | "lookup_failed" } | null;
   /** entitlementCounts: lifetime = since trial_restarted_at when set; held = now. */
   counts: { lifetime: number; held: number };
   /** numberStanding from the SAME facts (the gate's verdict and the cost line). */
@@ -69,11 +76,12 @@ export type NumberStandingFacts = {
  * stays importable without one. A vanished account → null.
  */
 async function readNumberStandingFacts(userId: string, now: Date): Promise<NumberStandingFacts | null> {
-  const [{ db }, { users }, { eq }, { entitlementCounts }] = await Promise.all([
+  const [{ db }, { users }, { eq }, { entitlementCounts }, { trialDeferredFrom }] = await Promise.all([
     import("@/lib/db"),
     import("@/lib/db/schema"),
     import("drizzle-orm"),
     import("./number-entitlement"),
+    import("@/lib/trial-history"),
   ]);
   const [account] = await db
     .select({
@@ -83,6 +91,8 @@ async function readNumberStandingFacts(userId: string, now: Date): Promise<Numbe
       products: users.products,
       trialRestartedAt: users.trialRestartedAt,
       site: users.site,
+      trialDeferredAt: users.trialDeferredAt,
+      trialDeferredCause: users.trialDeferredCause,
     })
     .from(users)
     .where(eq(users.id, userId))
@@ -95,6 +105,7 @@ async function readNumberStandingFacts(userId: string, now: Date): Promise<Numbe
     site: account.site,
     trialEndsAt: account.trialEndsAt,
     trialRestartedAt: account.trialRestartedAt,
+    trialDeferred: trialDeferredFrom(account),
     counts,
     standing: numberStanding(account, counts, now),
   };

@@ -18,8 +18,16 @@ import {
   getOnboardingGreetingByPlan,
   getOnboardingTemplateByPlan,
 } from "@/lib/settings";
-import { signupTrialEndsAt, siteTrialTerms } from "@/lib/trial";
-import { endedProductTrialWindow, endedTrialFields, isReturningTrialEmail, trialReusedEvent } from "@/lib/trial-history";
+import { siteTrialTerms } from "@/lib/trial";
+import {
+  alertTrialDeferred,
+  endedProductTrialWindow,
+  isReturningTrialEmail,
+  signupTrialStart,
+  trialDeferredEvent,
+  trialReusedEvent,
+  type TrialDeferredCause,
+} from "@/lib/trial-history";
 
 interface ProvisionTenantInput {
   email: string;
@@ -103,20 +111,42 @@ export function signupTrialProducts(site: Site, door: Door | null, env: Record<s
   return doorTrial && siteAllows(site, offerOfProduct(doorTrial)) ? [doorTrial] : [];
 }
 
+/** Test seam: the alert sender (default the real alertAdmins and its ledger). */
+export const signupAlertDeps: { alert: (a: { key: string; subject: string; body: string; dedupMs: number }) => Promise<unknown> } = {
+  alert: (a) => alertAdmins(a),
+};
+
 /** The founder's "New trial signup" alert: ONE per account, sent when the account is VERIFIED. */
-export async function alertNewTrialSignup(u: { id: string; email: string; displayName?: string | null; plan: string; locale?: string | null; trialEndsAt: Date; site: Site; returningEmail?: boolean }) {
+export async function alertNewTrialSignup(u: {
+  id: string;
+  email: string;
+  displayName?: string | null;
+  plan: string;
+  locale?: string | null;
+  trialEndsAt: Date;
+  site: Site;
+  returningEmail?: boolean;
+  trialDeferredCause?: TrialDeferredCause | null;
+}) {
   // The founder calls every new trial within 48 h (2026-11 plan): one
   // WhatsApp per signup (and email when Resend is set). Best-effort;
   // alertAdmins never throws.
-  await alertAdmins({
+  await signupAlertDeps.alert({
     key: `trial_signup:${u.id}`,
     // ONE TRIAL PER VERIFIED E-MAIL: a returning e-mail's account started
-    // with its trial ENDED; the subject says so (no more of the address than
-    // the body already shows).
-    subject: u.returningEmail ? "New trial signup (returning e-mail: no new trial)" : "New trial signup",
+    // with its trial ENDED; a deferred one (the history could not be asked)
+    // with its trial DEFERRED, never called « returning ». The subject says
+    // so (no more of the address than the body already shows).
+    subject: newTrialSignupSubject(u),
     body: signupNotice(u),
     dedupMs: 365 * 24 * 3600_000,
   });
+}
+
+/** The founder's alert subject: deferred wins (it is never « returning »). */
+export function newTrialSignupSubject(u: { returningEmail?: boolean; trialDeferredCause?: TrialDeferredCause | null }): string {
+  if (u.trialDeferredCause) return `New trial signup: trial deferred (${u.trialDeferredCause}), no trial until an admin starts it`;
+  return u.returningEmail ? "New trial signup (returning e-mail: no new trial)" : "New trial signup";
 }
 
 export async function provisionTenant(
@@ -147,11 +177,13 @@ export async function provisionTenant(
   const signedUpAt = new Date();
   // ONE TRIAL PER VERIFIED E-MAIL (lib/trial-history.ts): a VERIFIED account
   // (Google) whose address already had a trial on this site is created with
-  // its trial ALREADY ENDED, as verifyAccountInTx does for the other paths.
-  // An unverified sign-up is asked at its verification. Fails open.
-  const returningEmail = emailVerified ? await isReturningTrialEmail(db, email, input.site, env) : false;
-  const trial = returningEmail ? endedTrialFields(signedUpAt) : { subscriptionStatus: "trialing", trialEndsAt: signupTrialEndsAt(input.site, signedUpAt) };
-  const trialEndsAt = trial.trialEndsAt;
+  // its trial ALREADY ENDED, as verifyAccountInTx does for the other paths;
+  // the history cannot be asked → its trial DEFERRED (signupTrialStart).
+  // An unverified sign-up is asked at its verification ("fresh" here: its
+  // provisional clock, restarted then).
+  const start = signupTrialStart(emailVerified ? await isReturningTrialEmail(db, email, input.site, env) : "fresh", input.site, signedUpAt);
+  const { returning: returningEmail, deferredCause } = start;
+  const trialEndsAt = start.fields.trialEndsAt;
 
   const [created] = await db
     .insert(users)
@@ -160,11 +192,11 @@ export async function provisionTenant(
       passwordHash,
       displayName,
       role: "user",
-      subscriptionStatus: trial.subscriptionStatus,
-      // The returning account's flag (trialReused); absent otherwise (as before).
-      ...(returningEmail ? { trialReusedAt: signedUpAt } : {}),
+      // The trial's status and end; the returning account's flag
+      // (trial_reused_at) or the deferred account's marker (trial_deferred_at
+      // / _cause); neither otherwise (as before).
+      ...start.fields,
       subscriptionPlan: plan,
-      trialEndsAt,
       emailVerified,
       locale,
       // SITE10: a leads account's door is "sales" (its only product), so
@@ -180,15 +212,17 @@ export async function provisionTenant(
   // SITE10 (leads: the sales trial, its ONE trial), P3 (reception: the
   // door's product trial when startable).
   for (const product of signupTrialProducts(input.site, input.door ?? null, env)) {
-    if (returningEmail) {
+    if (start.productTrialsEnded) {
       await db.insert(accountProductTrials).values({ userId: created.id, product, ...endedProductTrialWindow(signedUpAt, product) });
     } else {
       await insertProductTrial(created.id, product, signedUpAt);
     }
   }
 
-  // The returning account's marker (the vox pages' trialReused), once.
+  // The returning account's marker (the vox pages' trialReused) or the
+  // deferred account's event, once.
   if (returningEmail) await db.insert(events).values(scrubbedEventRow(trialReusedEvent(created.id, input.site)));
+  if (deferredCause) await db.insert(events).values(scrubbedEventRow(trialDeferredEvent(created.id, deferredCause)));
 
   // Reception only: the door's product is NOT usable yet → its
   // "prévenez-moi" row now. FAIL-OPEN, idempotent (ON CONFLICT).
@@ -208,8 +242,10 @@ export async function provisionTenant(
   // The alert counts REAL accounts: a verified one (Google) now; an e-mail
   // sign-up's at verification (lib/auth/activate-account.ts).
   if (emailVerified) {
-    await alertNewTrialSignup({ id: created.id, email, displayName, plan, locale, trialEndsAt, site: input.site, returningEmail });
+    await alertNewTrialSignup({ id: created.id, email, displayName, plan, locale, trialEndsAt, site: input.site, returningEmail, trialDeferredCause: deferredCause });
   }
+  // The deferred trial's admin alert (dedup per UTC day / hour), once the account exists.
+  if (deferredCause) await alertTrialDeferred(deferredCause);
 
   return created;
 }

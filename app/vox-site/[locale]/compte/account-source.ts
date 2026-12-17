@@ -22,7 +22,7 @@ import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
 import { connectorsWriteAllowed, connectorsWriteMode } from "@/lib/connectors/write-switch";
 import type { NumberStanding } from "@/lib/connectors/number-cost-kind";
 import type { ConnectorDetail, ConnectorsPageView } from "@/lib/connectors/types";
-import type { TrialState } from "@/lib/trial-history";
+import type { TrialDeferred, TrialState } from "@/lib/trial-history";
 import type { TenantVoiceChoice } from "@/lib/voice/choice";
 import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
 import type { ConnectorVoiceView } from "@/lib/voice/connector-voice-view";
@@ -59,10 +59,13 @@ export type VoxAccountDeps = {
    *            trial ALREADY ENDED (a returning e-mail): the pages say
    *            « Votre essai a déjà été utilisé. »;
    *   paused = the trial is over (trial_paused): the add line says adding
-   *            is part of the plan, not « pendant l'essai ».
-   * Omitted, or a read error = both false.
+   *            is part of the plan, not « pendant l'essai »;
+   *   deferred = VP 17/12: the history could not be asked at verification:
+   *            the trial is DEFERRED (paused, not started) until an admin
+   *            starts it; { cause } | null. Never « reused ».
+   * Omitted, or a read error = false / null.
    */
-  loadTrialState?: (userId: string) => Promise<TrialState>;
+  loadTrialState?: (userId: string) => Promise<Omit<TrialState, "deferred"> & { deferred?: TrialDeferred }>;
   /**
    * VP 04/12: paused (trial_paused) AND its agent number released at the pause
    * (lib/connectors/trial-end-number.ts numberReleasedAtPause, the paused
@@ -147,6 +150,15 @@ export type VoxAccountData = {
   /** A returning e-mail's account (its trial was already used). false otherwise, and on a read error. */
   trialReused: boolean;
   /**
+   * VP 17/12: the account's trial is DEFERRED (users.trial_deferred_at: the
+   * trial history could not be asked at verification); an admin starts it
+   * with the fresh trial. { cause } | null; null on a read error. A deferred
+   * account is NEVER trialReused (it never had a trial). Data only: the
+   * owner's line is the FE's (no e-mail is promised: the admin action sends
+   * none).
+   */
+  trialDeferred: TrialDeferred;
+  /**
    * VP 04/12: the account is paused (trial_paused) AND its agent number was
    * released at the pause (a paused vox account lands on /compte/agents).
    * false otherwise, and on a read error (the page never breaks). The card
@@ -163,14 +175,22 @@ export type VoxAccountData = {
   trialPaused: boolean;
 };
 
-const NO_TRIAL_STATE: TrialState = { paused: false, reused: false };
+const NO_TRIAL_STATE: TrialState = { paused: false, reused: false, deferred: null };
 
-/** Fail-open: no loader, a rejection or a throw → both false; only strict `true` counts. */
+/** A loader's `deferred`, kept only when well-formed (a known cause). */
+function deferredOf(v: unknown): TrialDeferred {
+  const cause = v && typeof v === "object" ? (v as { cause?: unknown }).cause : undefined;
+  return cause === "key_missing" || cause === "lookup_failed" ? { cause } : null;
+}
+
+/** Fail-open: no loader, a rejection or a throw → false / null; only strict `true` counts. */
 async function trialStateOf(userId: string, deps: Pick<VoxAccountDeps, "loadTrialState">): Promise<TrialState> {
   if (!deps.loadTrialState) return NO_TRIAL_STATE;
   try {
     const s = await deps.loadTrialState(userId);
-    return { paused: s?.paused === true, reused: s?.reused === true };
+    const deferred = deferredOf(s?.deferred);
+    // A deferred account never had a trial: never « reused ».
+    return { paused: s?.paused === true, reused: s?.reused === true && deferred === null, deferred };
   } catch {
     return NO_TRIAL_STATE;
   }
@@ -215,6 +235,7 @@ export async function loadVoxAccount(locale: VoxLocale, deps: VoxAccountDeps): P
   const access = voxAccess(deps.env, isAdmin);
   const numberReleasedAtPause = await releasedAtPause(userId, page, deps);
   const trialReused = trial.reused;
-  const trialPaused = page.limits.inTrial && (trial.paused || trial.reused);
-  return { userId, isAdmin, access, page, view: voxAgentsView(page, access), trialReused, timeZone, numberReleasedAtPause, trialPaused };
+  const trialDeferred = trial.deferred;
+  const trialPaused = page.limits.inTrial && (trial.paused || trial.reused || trial.deferred !== null);
+  return { userId, isAdmin, access, page, view: voxAgentsView(page, access), trialReused, trialDeferred, timeZone, numberReleasedAtPause, trialPaused };
 }
