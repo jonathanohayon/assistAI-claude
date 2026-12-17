@@ -141,7 +141,7 @@ console.log(`ok: 1. ${scan.files.length} files, ${literalSites} event sites, eve
   assert.deepEqual(direct, [], "a direct insert(events) must go through scrubbedEventRow (lib/event-pii.ts) or logEvent");
   for (const f of Object.keys(REVIEWED_DIRECT)) assert.equal(unscrubbed(scan.text.get(f) ?? "").length, 1, `${f}: its one reviewed insert`);
   for (const f of Object.keys(REVIEWED_DIRECT)) assert.match(scan.text.get(f) ?? "", /eventForStorage\(/, `${f}: applies the scrub`);
-  assert.equal(scrubbedSites, 5, "the 5 routed inserts: trial-override, number-claims, fallback-event, provision-tenant, signup-setup");
+  assert.equal(scrubbedSites, 7, "the 7 routed inserts: trial-override, number-claims, fallback-event, provision-tenant ×2, signup-setup ×2 (trial_reused / trial_deferred)");
   // Mutant: a new direct insert → red.
   assert.equal(unscrubbed('await tx.insert(events).values({ level: "info", source: "web", event: "x", message: "m" });').length, 1);
   assert.equal(unscrubbed("await tx.insert(events).values(scrubbedEventRow({ message: 'm' }));").length, 0);

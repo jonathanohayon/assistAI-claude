@@ -299,6 +299,9 @@ export const ACCOUNTS = {
   // Suite 96 (vox-voice): a vox owner with ONE mock agent; the agent page's
   // voice module and its ONE save bar (name and voice put back after).
   "vox-voice": [36],
+  // Suite 94 (modal-trap) (f): a reception account whose trial is DEFERRED
+  // (seed: trial_paused + trial_deferred_at); its dashboard's gate, read-only.
+  "trial-deferred": [37],
 } as const;
 
 /**

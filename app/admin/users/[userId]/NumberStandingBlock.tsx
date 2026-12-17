@@ -12,6 +12,17 @@ export function tenantNumberSentence(key: string | null): string | null {
   return typeof node === "string" ? node : null;
 }
 
+/** VP 17/12: why a deferred trial could not start, in the admin's French (the admin pages are not i18n). */
+export const TRIAL_DEFERRED_CAUSE_TEXT: Readonly<Record<NonNullable<NumberStandingView["trialDeferred"]>["cause"], string>> = {
+  key_missing: "clé de configuration manquante",
+  lookup_failed: "échec de la vérification de l'historique d'essai",
+};
+
+/** The admin's « Essai différé » line, or null when the trial is not deferred. */
+export function trialDeferredLine(deferred: NumberStandingView["trialDeferred"]): string | null {
+  return deferred ? `Essai différé : ${TRIAL_DEFERRED_CAUSE_TEXT[deferred.cause]}.` : null;
+}
+
 /**
  * Admin-only, READ-ONLY (but for the fresh-trial button): why this account
  * can or cannot take a phone number, from the claim gate's own facts
@@ -21,6 +32,7 @@ export function tenantNumberSentence(key: string | null): string | null {
  */
 export function NumberStandingBlock({ userId, siteName, view }: { userId: string; siteName: string; view: NumberStandingView }) {
   const sentence = tenantNumberSentence(view.tenantKey);
+  const deferred = trialDeferredLine(view.trialDeferred);
   return (
     <section
       aria-labelledby="number-standing-title"
@@ -44,6 +56,12 @@ export function NumberStandingBlock({ userId, siteName, view }: { userId: string
       {sentence && (
         <p className="mt-1 text-xs" data-tenant-sentence="">
           {view.verdict.kind === "refused" ? "Le client voit dans l'assistant : " : "Le client voit sous le numéro : "}« {sentence} »
+        </p>
+      )}
+      {/* VP 17/12: the trial could not start (admin only: the cause never reaches the owner); the fresh trial starts it. */}
+      {deferred && view.trialDeferred && (
+        <p className="mt-3 font-semibold text-amber-700" data-trial-deferred={view.trialDeferred.cause}>
+          {deferred}
         </p>
       )}
       {view.freshTrial && (

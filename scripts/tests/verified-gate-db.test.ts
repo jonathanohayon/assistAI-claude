@@ -16,6 +16,7 @@
 // the double's session stands for the cookie). Mock data only (example.com,
 // documentation IPs). Skipped in a plain `npm test`.
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 
 const url = process.env.VERIFIED_GATE_DB_URL;
 if (!url) {
@@ -25,6 +26,11 @@ if (!url) {
 const host = new URL(url).hostname;
 if (host !== "127.0.0.1" && host !== "localhost") throw new Error(`refusing non-local database host ${host}`);
 process.env.DATABASE_URL = url;
+// VP 17/12: one trial per e-mail fails CLOSED without TRIAL_EMAIL_KEY (a
+// verified account's trial is DEFERRED). A run-time key keeps this suite's
+// sign-ups on today's fresh trial (no trial_history row exists here).
+// Random, never printed.
+process.env.TRIAL_EMAIL_KEY = randomBytes(32).toString("hex");
 // The sign-up code is keyed per address under AUTH_SECRET (mock value).
 process.env.AUTH_SECRET ??= "verified-gate-mock-auth-secret";
 for (const k of Object.keys(process.env)) if (/^(RESEND|EMAIL_FROM|TWILIO|LIVEKIT|OPENAI)/i.test(k)) delete process.env[k];

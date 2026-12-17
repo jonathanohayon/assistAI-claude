@@ -7,6 +7,7 @@
 // Only a 127.0.0.1/localhost URL is accepted. Mock data only (example.com).
 
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 
 const url = process.env.GOOGLE_LINK_PASSWORD_DB_URL;
 if (!url) {
@@ -20,6 +21,11 @@ if (Object.keys(process.env).some((k) => /^(LIVEKIT|TWILIO|RESEND|WHATSAPP|GOOGL
 }
 if (!(globalThis as { __campgateHooks?: boolean }).__campgateHooks) throw new Error("module hooks missing: run through scripts/google-link-password-db.sh");
 process.env.DATABASE_URL = url;
+// VP 17/12: one trial per e-mail fails CLOSED without TRIAL_EMAIL_KEY (a
+// verified account's trial is DEFERRED). A run-time key keeps this suite's
+// sign-ups on today's fresh trial (no trial_history row exists here).
+// Random, never printed.
+process.env.TRIAL_EMAIL_KEY = randomBytes(32).toString("hex");
 // The sign-in guess limiter keys its counters with an HMAC derived from
 // AUTH_SECRET; without one every sign-in is refused (fail closed).
 process.env.AUTH_SECRET = "db-test-secret-not-a-real-one";

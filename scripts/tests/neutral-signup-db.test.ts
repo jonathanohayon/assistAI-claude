@@ -30,6 +30,7 @@
 // Only a 127.0.0.1/localhost URL is accepted; DATABASE_URL is never read.
 
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 
 const url = process.env.NEUTRAL_SIGNUP_DB_URL;
 if (!url) {
@@ -42,6 +43,11 @@ if (Object.keys(process.env).some((k) => /^(LIVEKIT|TWILIO|RESEND|WHATSAPP|GOOGL
   throw new Error("refusing to run with provider env set");
 }
 process.env.DATABASE_URL = url;
+// VP 17/12: one trial per e-mail fails CLOSED without TRIAL_EMAIL_KEY (a
+// verified account's trial is DEFERRED). A run-time key keeps this suite's
+// sign-ups on today's fresh trial (no trial_history row exists here).
+// Random, never printed.
+process.env.TRIAL_EMAIL_KEY = randomBytes(32).toString("hex");
 process.env.AUTH_SECRET ??= "neutral-signup-mock-auth-secret";
 
 async function main() {
