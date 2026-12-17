@@ -14,7 +14,10 @@ import { Logo } from "@/components/ui/Logo";
 import { Link } from "@/i18n/navigation";
 import { signupTrialSecondsUsed } from "@/lib/agent/session-config/trial-gate";
 import { db } from "@/lib/db";
+import { displayTimeZone } from "@/lib/display-timezone";
 import { resolveDoor } from "@/lib/door";
+import { expiredGraceState, expiredGraceView } from "@/lib/expired-grace";
+import { isSite } from "@/lib/sites";
 import { users } from "@/lib/db/schema";
 import { featuresForPlan } from "@/lib/plan-features";
 import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
@@ -186,6 +189,16 @@ async function DashboardShell({
       new Date(),
     ).kind === "expired";
   const gatePricing = trialOver ? await getPlanPricingMap() : null;
+  // The expired-subscription grace (lib/expired-grace.ts, the call gate's own
+  // rule) for the OWNER BANNER: { inGrace, graceEndsAt (ISO), refused } and
+  // the zone to show graceEndsAt in (the account's display zone). Data only:
+  // the banner itself is the FE's (rendered from this field).
+  const expiredGrace = me
+    ? {
+        ...expiredGraceView(expiredGraceState(me, new Date())),
+        timeZone: displayTimeZone({ timeZone: me.timeZone, site: isSite(me.site) ? me.site : "reception" }),
+      }
+    : null;
   // PLAN_CHECKOUT (lib/plan-checkout-switch.ts) decided HERE: the gate only
   // gets the boolean, never the env.
   const planCheckoutOpen = planCheckoutAllowed(planCheckoutMode(), me?.role === "admin");

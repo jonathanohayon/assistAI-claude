@@ -8,6 +8,7 @@ import { callMeAccess, callMeAllowed, callMeMode, callMeTarget } from "@/lib/cal
 import { callMeRoomName, dialCallMe } from "@/lib/campaigns/dial";
 import { db } from "@/lib/db";
 import { agentConfigs, events } from "@/lib/db/schema";
+import { expiredGraceRefused, SUBSCRIPTION_EXPIRED } from "@/lib/expired-grace-gate";
 import { oldestTenantNumber } from "@/lib/phone/oldest-number";
 import { accountTransferNumber } from "@/lib/tools/store";
 import { logEvent } from "@/lib/logger";
@@ -22,6 +23,7 @@ export const maxDuration = 60;
 // CALL_ME (off | admin | all), OFF by default until worker #33 is live.
 //   200 { ok: true }
 //   403 call_me_disabled (switch off) · admin_only (switch = admin, tenant)
+//   403 subscription_expired (expired past its grace, lib/expired-grace.ts: nothing dialled)
 //   400 invalid_phone (not one of the account's numbers) · no_tenant_number (no line to call from)
 //   429 too_soon (one call-back every 2 min) · 502 call_failed (no answer / busy / trunk)
 // No supplier name in the response.
@@ -38,6 +40,9 @@ export async function POST(req: NextRequest) {
   const mode = callMeMode();
   const denied = callMeAccess(mode, mode === "admin" ? await sessionIsAdmin() : false);
   if (denied) return NextResponse.json({ error: denied }, { status: 403 });
+  // An expired subscription past its grace places nothing (the agent would
+  // refuse the call anyway: the owner's phone would ring for nothing).
+  if (await expiredGraceRefused(r.userId)) return NextResponse.json({ error: SUBSCRIPTION_EXPIRED }, { status: 403 });
   const body = (await req.json().catch(() => ({}))) as { phoneNumber?: unknown };
 
   const [cfg] = await db
