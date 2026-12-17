@@ -2536,7 +2536,7 @@
     "patienceLabel": "Patience avant de répondre",
     "patienceMin": "Répond vite",
     "patienceMax": "Attend plus",
-    "bargeInLabel": "Le client peut couper la parole",
+    "bargeInLabel": "L'appelant peut couper la parole",
     "languageLockLabel": "Rester dans la langue par défaut",
     "noiseLabel": "Réduction du bruit de fond",
     "noiseMin": "Légère",

@@ -76,7 +76,7 @@
       },
       {
         "role": "switch",
-        "name": "Le client peut couper la parole"
+        "name": "L'appelant peut couper la parole"
       },
       {
         "role": "switch",
@@ -274,7 +274,7 @@
       },
       {
         "role": "switch",
-        "name": "Le client peut couper la parole"
+        "name": "L'appelant peut couper la parole"
       },
       {
         "role": "switch",
@@ -456,7 +456,7 @@
       },
       {
         "role": "switch",
-        "name": "Le client peut couper la parole"
+        "name": "L'appelant peut couper la parole"
       },
       {
         "role": "switch",
@@ -546,7 +546,7 @@
       },
       {
         "role": "switch",
-        "name": "Le client peut couper la parole"
+        "name": "L'appelant peut couper la parole"
       },
       {
         "role": "switch",
@@ -636,7 +636,7 @@
       },
       {
         "role": "switch",
-        "name": "Le client peut couper la parole"
+        "name": "L'appelant peut couper la parole"
       },
       {
         "role": "switch",

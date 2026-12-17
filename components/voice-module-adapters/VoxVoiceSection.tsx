@@ -24,6 +24,7 @@ import { sentenceKey, voiceStyleIO, type VoiceRouteTarget, type VoiceStyleIO } f
 import type { VoxVoiceChoice } from "@/components/vox/voices";
 
 import { createVoxStartTest } from "./vox-test";
+import { VOX_DEV_FIELDS, VOX_TEST_CARRIES } from "./vox-more";
 import { initialPick, lendsVoice, micProfileFor, saveVoxVoice, stateDirty, stateForView, voxAcceptsEdit, voxApply, voxModuleProps, voxSaveBody, voxStatusLine, type VoiceStyleState } from "./vox";
 
 export type VoxVoiceSectionProps = {
@@ -117,7 +118,8 @@ export function VoxVoiceSection({ locale, connectorId, target, view: initialView
         {...(data.languages ? { languages: data.languages } : {})}
         value={data.value}
         onChange={onChange}
-        {...(data.capabilities.micTest && startTest ? { startTest, testUsesDraft: true, dirty } : {})}
+        {...(data.capabilities.devLimits || data.capabilities.devSpeed ? { devFields: VOX_DEV_FIELDS } : {})}
+        {...(data.capabilities.micTest && startTest ? { startTest, testUsesDraft: true, testCarries: VOX_TEST_CARRIES, dirty } : {})}
         disabled={!write || busy}
         {...(data.engineStatus ? { engineStatus: data.engineStatus } : {})}
         {...(data.languageNote ? { languageNote: data.languageNote } : {})}

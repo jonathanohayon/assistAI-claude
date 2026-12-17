@@ -79,6 +79,13 @@ export interface TestCardMessages {
   saveFirst: string;
   /** dirty + the test runs the CURRENT draft (vox). */
   testsDraft: string;
+  /** VP 18/12: some edited controls aren't carried by the test: « Le test utilise {list} affichés. » + saveOthers. */
+  testsUses: string;
+  saveOthers: string;
+  /** VP 18/12: only controls the test doesn't carry were edited. */
+  saveThese: string;
+  /** The carried categories' nouns, as the « testsUses » list writes them (fr / en: « et » / "and"; he: « ו »). */
+  carryNouns: Record<"voice" | "language" | "engine" | "pace" | "style", string>;
   mute: string;
   muted: string;
   hintLive: string;
@@ -124,6 +131,10 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
     testsSaved: "Le test utilise vos réglages enregistrés, pas vos modifications.", // NEW (Q1 spec item 1)
     saveFirst: "Sauvegardez pour tester vos changements.", // LiveTest.saveFirst
     testsDraft: "Vous testez vos réglages actuels, pas encore enregistrés.", // NEW (VP wording)
+    testsUses: "Le test utilise {list} affichés.", // NEW (VP 18/12)
+    saveOthers: "Enregistrez pour tester vos autres changements.", // NEW (VP 18/12)
+    saveThese: "Enregistrez pour tester ces changements.", // NEW (VP 18/12)
+    carryNouns: { voice: "la voix", language: "la langue", engine: "le moteur", pace: "le rythme", style: "le style" }, // NEW
     mute: "Couper le micro", // LiveTest.mute
     muted: "Micro coupé", // LiveTest.muted
     hintLive: "Parlez, ou cliquez pour arrêter", // LiveTest.hintLive
@@ -185,6 +196,10 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
     testsSaved: "The test uses your saved settings, not your changes.", // NEW (Q1)
     saveFirst: "Save to test your changes.", // LiveTest.saveFirst
     testsDraft: "You're testing your current settings, not saved yet.", // NEW
+    testsUses: "The test uses the {list} shown.", // NEW (VP 18/12)
+    saveOthers: "Save to test your other changes.", // NEW (VP 18/12)
+    saveThese: "Save to test these changes.", // NEW (VP 18/12)
+    carryNouns: { voice: "voice", language: "language", engine: "engine", pace: "pace", style: "style" }, // NEW
     mute: "Mute mic", // LiveTest.mute
     muted: "Mic muted", // LiveTest.muted
     hintLive: "Speak, or click to stop", // LiveTest.hintLive
@@ -243,6 +258,10 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
     testsSaved: "הבדיקה משתמשת בהגדרות השמורות, לא בשינויים שלכם.", // NEW (Q1)
     saveFirst: "שמרו כדי לבדוק את השינויים שלכם.", // LiveTest.saveFirst
     testsDraft: "אתם בודקים את ההגדרות הנוכחיות שלכם, שעדיין לא נשמרו.", // NEW
+    testsUses: "הבדיקה משתמשת {list} המוצגים.", // NEW (VP 18/12)
+    saveOthers: "שמרו כדי לבדוק את שאר השינויים.", // NEW (VP 18/12)
+    saveThese: "שמרו כדי לבדוק את השינויים האלה.", // NEW (VP 18/12)
+    carryNouns: { voice: "בקול", language: "בשפה", engine: "במנוע", pace: "בקצב", style: "בסגנון" }, // NEW
     mute: "השתקת המיקרופון", // LiveTest.mute
     muted: "המיקרופון מושתק", // LiveTest.muted
     hintLive: "דברו, או לחצו כדי לעצור", // LiveTest.hintLive
@@ -304,4 +323,13 @@ export function formatClock(ms: number): string {
   const m = Math.floor(total / 60);
   const s = total % 60;
   return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+/** The « testsUses » list: fr « a, b et c », en "a, b and c", he « a, b וc » (the « ו » joined to the last noun). */
+export function carryList(locale: "fr" | "en" | "he", nouns: readonly string[]): string {
+  if (nouns.length <= 1) return nouns.join("");
+  const head = nouns.slice(0, -1).join(", ");
+  const last = nouns[nouns.length - 1];
+  if (locale === "he") return `${head} ו${last}`;
+  return `${head} ${locale === "fr" ? "et" : "and"} ${last}`;
 }

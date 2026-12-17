@@ -100,7 +100,9 @@ async function main() {
   });
 
   await test("the vox adapter's capability table per role", () => {
-    const LEND_OFF = { voiceChoice: false, engineRow: false, presets: false, pace: false, fineScales: [], moreSettings: false, developer: false };
+    // DECLARED CHANGE (VP 18/12): « Plus de réglages » + « Réglages développeur » now STAY on in lend-voice (the
+    // listening fields + the limits still matter); only pronunciations and the exact speed go off with the voice.
+    const LEND_OFF = { voiceChoice: false, engineRow: false, presets: false, pace: false, fineScales: [], pronunciations: false, devSpeed: false };
     const cases: [string, VoiceStyleState, { admin: boolean; micTest: boolean }][] = [
       ["tenant, no engine row, no mic", stateOf(viewOf(OPENAI, "openai", "tenant")), { admin: false, micTest: false }],
       ["admin, fine scales, mic", stateOf(viewOf(OPENAI, "openai", "admin")), { admin: true, micTest: true }],
@@ -111,7 +113,9 @@ async function main() {
       assert.deepEqual(lead, voxCapabilities(st, viewer), `${name}: "lead" = the adapter's table unchanged (the default)`);
       assert.equal("voiceChoice" in lead, false, `${name}: lead never sets voiceChoice (absent = on)`);
       const lend = voxCapabilities(st, viewer, "voice");
-      assert.deepEqual(lend, { ...lead, ...LEND_OFF }, `${name}: lend-voice = lead with the voice controls off, nothing else changed`);
+      // The two sections show in lend-voice iff the view carries their values (vox-more.ts), whatever lead shows.
+      const sections = { moreSettings: !!st.more, developer: !!st.more };
+      assert.deepEqual(lend, { ...lead, ...LEND_OFF, ...sections }, `${name}: lend-voice = lead with the voice controls off, nothing else changed`);
       assert.equal(lend.languageRow, true, `${name}: the call language stays`);
       assert.equal(lend.micTest, viewer.micTest, `${name}: the mic test follows the page's rule in both roles`);
     }
@@ -122,7 +126,7 @@ async function main() {
     assert.deepEqual([fine.fineScales.length > 0, fine.moreSettings], [true, true]);
   });
 
-  await test("the module per role: lead shows every voice control; lend-voice only the language, the mic and its line", () => {
+  await test("the module per role: lead shows every voice control; lend-voice only the language, the mic and its line", async () => {
     // Two states between them turn every vox control on in lead: the engine row (the engine choice) and the fine
     // scales (the admin's openai view); each role's HTML is both renders.
     const states = [engineState(), stateOf(viewOf(OPENAI, "openai", "admin"))];
@@ -138,9 +142,33 @@ async function main() {
     };
     const lead = states.map((x) => renderRole(x, "lead")).join("");
     const lend = states.map((x) => renderRole(x, "voice")).join("");
+    // DECLARED CHANGE (VP 18/12): « Plus de réglages » + « Réglages développeur » STAY in lend-voice when the view
+    // carries their values (the listening fields + the limits); every voice control still goes.
+    const KEPT_IN_LEND = new Set(["moreSettings", "developer"]);
+    const lendKeeps = states.some((x) => !!x.more);
     for (const [k, re] of Object.entries(markers)) {
       assert.match(lead, re, `lead: ${k} present`);
-      assert.doesNotMatch(lend, re, `lend-voice: ${k} absent`);
+      if (KEPT_IN_LEND.has(k) && lendKeeps) assert.match(lend, re, `lend-voice: ${k} kept (VP 18/12)`);
+      else assert.doesNotMatch(lend, re, `lend-voice: ${k} absent`);
+    }
+    if (lendKeeps) {
+      // Inside them, lend-voice still hides pronunciations and the exact speed. A server render can't open a
+      // disclosure, so DisclosurePrimed mounts their content (closed) for these checks.
+      const { DisclosurePrimed } = await import("../../components/voice-module/Disclosure");
+      const { VOX_DEV_FIELDS } = await import("../../components/voice-module-adapters/vox-more");
+      const primedRole = (x: VoiceStyleState, role: ConnectorMode) => {
+        const p = voxModuleProps(x, CHOICE, SAMPLES, { admin: true, micTest: true, labels: LABELS }, role);
+        return renderToStaticMarkup(
+          createElement(DisclosurePrimed.Provider, { value: true }, createElement(VoiceModule, { locale: "fr", onChange: () => {}, startTest: async () => fakeSession, ...p, devFields: VOX_DEV_FIELDS })),
+        );
+      };
+      const withMore = states.find((x) => !!x.more)!;
+      const lead = primedRole(withMore, "lead");
+      const lend = primedRole(withMore, "voice");
+      assert.doesNotMatch(lend, /data-vm-field="pronunciations"/, "lend-voice: no pronunciations");
+      assert.doesNotMatch(lend, /data-vm-dev="speed"/, "lend-voice: no exact speed");
+      assert.match(lend, /data-vm-dev="limit"/, "presence: lend-voice DOES draw the limits (so the speed check reads a drawn panel)");
+      assert.match(lead, /data-vm-dev="speed"/, "presence: lead draws the exact speed");
     }
     assert.doesNotMatch(lead, /data-vm-presets/, "presets: vox has none in either role (step 2)");
     for (const [name, html] of [["lead", lead], ["lend-voice", lend]] as const) {

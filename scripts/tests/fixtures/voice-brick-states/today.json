@@ -177,7 +177,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -203,7 +203,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -267,16 +267,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -502,7 +502,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -702,7 +702,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -728,7 +728,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -792,16 +792,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -1017,7 +1017,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -1217,7 +1217,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -1243,7 +1243,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -1307,16 +1307,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -1532,7 +1532,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -1732,7 +1732,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -1758,7 +1758,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -1822,16 +1822,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -2047,7 +2047,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -2249,7 +2249,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -2275,7 +2275,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -2339,16 +2339,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -2564,7 +2564,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -2764,7 +2764,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -2790,7 +2790,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -2854,16 +2854,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -3079,7 +3079,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -3274,7 +3274,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -3300,7 +3300,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -3364,16 +3364,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -3589,7 +3589,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -3782,7 +3782,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -3808,7 +3808,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -3872,16 +3872,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -4097,7 +4097,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -4261,7 +4261,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -4287,7 +4287,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -4351,16 +4351,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -4515,7 +4515,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -4541,7 +4541,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -4605,16 +4605,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -4674,7 +4674,7 @@
       }
      ],
      "lines": [
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -4868,7 +4868,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -4894,7 +4894,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -4958,16 +4958,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -5183,7 +5183,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -5383,7 +5383,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "false",
@@ -5409,7 +5409,7 @@
         "max": "10",
         "step": "1",
         "value": "3",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -5473,16 +5473,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara finit toujours sa phrase.",
       "Rester dans la langue par défaut",
       "Tamara répond toujours dans votre langue par défaut.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -5698,7 +5698,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -5898,7 +5898,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -5924,7 +5924,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -6331,16 +6331,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "mock-term-0",
       "mock-term-1",
       "mock-term-2",
@@ -6605,7 +6605,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -6805,7 +6805,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -6831,7 +6831,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -6881,16 +6881,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
       "Mot",
@@ -7103,7 +7103,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -7303,7 +7303,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -7329,7 +7329,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -7393,16 +7393,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -7618,7 +7618,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -7818,7 +7818,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -7844,7 +7844,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -7908,16 +7908,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -8133,7 +8133,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -8333,7 +8333,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -8359,7 +8359,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -8430,16 +8430,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
       "Prononciations",
@@ -8656,7 +8656,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -8858,7 +8858,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -8884,7 +8884,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -9291,16 +9291,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -9614,7 +9614,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -9814,7 +9814,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -9840,7 +9840,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -9904,16 +9904,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -10129,7 +10129,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -10332,7 +10332,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -10358,7 +10358,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -10422,16 +10422,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -10647,7 +10647,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -10847,7 +10847,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -10873,7 +10873,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -10937,16 +10937,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -11123,7 +11123,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -11323,7 +11323,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -11349,7 +11349,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -11413,16 +11413,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -11588,7 +11588,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -11788,7 +11788,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -11814,7 +11814,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -11878,16 +11878,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -12093,7 +12093,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -12293,7 +12293,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -12319,7 +12319,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -12383,16 +12383,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -12608,7 +12608,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -12808,7 +12808,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -12834,7 +12834,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -12898,16 +12898,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -13110,7 +13110,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -13310,7 +13310,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -13336,7 +13336,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -13400,16 +13400,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -13627,7 +13627,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -13827,7 +13827,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -13853,7 +13853,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -13917,16 +13917,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -14094,7 +14094,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -14296,7 +14296,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -14322,7 +14322,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -14386,16 +14386,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -14611,7 +14611,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -14812,7 +14812,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -14838,7 +14838,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -14902,16 +14902,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -15127,7 +15127,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -15327,7 +15327,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -15353,7 +15353,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -15417,16 +15417,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -15642,7 +15642,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -15843,7 +15843,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -15869,7 +15869,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -15933,16 +15933,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -16158,7 +16158,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -16358,7 +16358,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -16384,7 +16384,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -16448,16 +16448,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -16673,7 +16673,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -16873,7 +16873,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -16899,7 +16899,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -16963,16 +16963,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -17188,7 +17188,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -17396,7 +17396,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -17422,7 +17422,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -17486,16 +17486,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -17711,7 +17711,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -17927,7 +17927,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -17953,7 +17953,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -18017,16 +18017,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -18242,7 +18242,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -18450,7 +18450,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -18476,7 +18476,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -18540,16 +18540,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -18765,7 +18765,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -18965,7 +18965,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -18991,7 +18991,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -19055,16 +19055,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -19280,7 +19280,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -19458,7 +19458,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -19484,7 +19484,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -19548,16 +19548,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -19783,7 +19783,7 @@
       "Indice de langue",
       "Mots de remplissage",
       "Style de parole",
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -19913,7 +19913,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -19939,7 +19939,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -20003,16 +20003,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -20143,7 +20143,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "false",
@@ -20169,7 +20169,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -20233,16 +20233,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara finit toujours sa phrase.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "kératine",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
@@ -20302,7 +20302,7 @@
       }
      ],
      "lines": [
-      "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
+      "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
       "Durée minimale pour couper la parole",
       "Si la personne parle moins longtemps, Tamara continue sa phrase.",
       "ms",
@@ -20427,7 +20427,7 @@
       },
       {
        "role": "switch",
-       "name": "Le client peut couper la parole",
+       "name": "L'appelant peut couper la parole",
        "state": {
         "disabled": "false",
         "aria-checked": "true",
@@ -20453,7 +20453,7 @@
         "max": "10",
         "step": "1",
         "value": "8",
-        "hint": "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles."
+        "hint": "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles."
        }
       },
       {
@@ -20503,16 +20503,16 @@
       "Combien de temps Tamara attend que la personne ait fini avant de répondre.",
       "Répond vite",
       "Attend plus",
-      "Le client peut couper la parole",
+      "L'appelant peut couper la parole",
       "Tamara s'arrête dès que la personne parle.",
       "Rester dans la langue par défaut",
       "Tamara suit la langue de la personne qui appelle.",
       "Réduction du bruit de fond",
-      "Plus haut filtre davantage la rue et le salon. Trop haut peut couper les voix faibles.",
+      "Plus haut filtre davantage le bruit autour de la personne qui appelle. Trop haut peut couper les voix faibles.",
       "Légère",
       "Forte",
       "Mots à bien reconnaître",
-      "Les noms que Tamara doit comprendre et écrire juste : marques, soins, rues.",
+      "Les noms que Tamara doit comprendre et écrire juste : marques, produits, noms de rue.",
       "Prononciations",
       "Comment Tamara doit dire un mot à voix haute.",
       "Mot",
