@@ -163,7 +163,7 @@ async function main() {
   await test("each field renders ONLY with its own capability; any one on renders « Plus de réglages »", () => {
     const all = render(RECEPTION_CAP);
     for (const f of Object.values(FIELD_OF)) assert.match(all, new RegExp(`data-vm-field="${f}"`), `presence control: ${f} on → present`);
-    assert.match(all, /Patience avant de répondre[\s\S]*L(?:'|&#x27;)appelant peut couper la parole[\s\S]*Rester dans la langue par défaut[\s\S]*Réduction du bruit de fond[\s\S]*Mots à bien reconnaître[\s\S]*Prononciations/, "VoiceBrick's order");
+    assert.match(all, /Patience avant de répondre[\s\S]*Le client peut couper la parole[\s\S]*Rester dans la langue par défaut[\s\S]*Réduction du bruit de fond[\s\S]*Mots à bien reconnaître[\s\S]*Prononciations/, "VoiceBrick's order");
     assert.match(all, /type="range" min="1" max="5" step="1"[^>]*aria-valuetext="4 \/ 5"[^>]*value="4"/, "patience 2 stored → 4 on screen");
     assert.match(all, /type="range" min="1" max="10" step="1"[^>]*aria-valuetext="6 \/ 10"[^>]*value="6"/, "noise 6");
     assert.match(all, />Example Spa</, "the key term chip");

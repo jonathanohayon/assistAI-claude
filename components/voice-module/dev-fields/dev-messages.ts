@@ -16,7 +16,7 @@ export interface DevMessages {
 
 export const DEV_MESSAGES: Record<VoiceModuleLocale, DevMessages> = {
   fr: {
-    hint: "Durées limites de chaque appel. Les valeurs par défaut conviennent dans la plupart des cas.",
+    hint: "Durées limites de chaque appel. Les valeurs par défaut conviennent à la plupart des commerces.",
     label: {
       minInterruptionMs: "Durée minimale pour couper la parole",
       idleHangupSec: "Silence avant de raccrocher",
@@ -41,7 +41,7 @@ export const DEV_MESSAGES: Record<VoiceModuleLocale, DevMessages> = {
     adminLoading: "Chargement…",
   },
   en: {
-    hint: "Time limits for each call. The defaults suit most cases.",
+    hint: "Time limits for every call. The defaults suit most businesses.",
     label: {
       minInterruptionMs: "Shortest speech that interrupts",
       idleHangupSec: "Silence before hanging up",
@@ -67,7 +67,7 @@ export const DEV_MESSAGES: Record<VoiceModuleLocale, DevMessages> = {
     adminLoading: "Loading…",
   },
   he: {
-    hint: "מגבלות זמן לכל שיחה. ברירות המחדל מתאימות לרוב המקרים.",
+    hint: "מגבלות זמן לכל שיחה. ברירות המחדל מתאימות לרוב העסקים.",
     label: {
       minInterruptionMs: "משך דיבור מינימלי לקטיעה",
       idleHangupSec: "שקט לפני ניתוק",

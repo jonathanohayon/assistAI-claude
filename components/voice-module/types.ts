@@ -97,7 +97,7 @@ export interface VoiceModuleCapabilities {
   // them today (unconditionally); vox: off. Any of them on also renders « Plus de réglages » (./more-fields).
   /** « Patience avant de répondre » (1..5 slider). */
   patience?: boolean;
-  /** « L'appelant peut couper la parole » (toggle). */
+  /** « Le client peut couper la parole » (toggle). */
   bargeIn?: boolean;
   /** « Rester dans la langue par défaut » (toggle). */
   languageLock?: boolean;

@@ -2536,7 +2536,7 @@
     "patienceLabel": "Patience before answering",
     "patienceMin": "Answers quickly",
     "patienceMax": "Waits longer",
-    "bargeInLabel": "The caller can interrupt",
+    "bargeInLabel": "Callers can interrupt",
     "languageLockLabel": "Stay in the default language",
     "noiseLabel": "Background noise reduction",
     "noiseMin": "Light",

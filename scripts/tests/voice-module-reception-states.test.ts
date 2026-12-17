@@ -1,10 +1,5 @@
 // DECLARED EDITS to the frozen record (fixtures/voice-brick-states/today.json), each a deliberate product change on
 // main AFTER the recording, never a move loss:
-//   - VP 18/12 (« only CSS may differ »: ONE neutral string each, both sites), text only, no structure: the barge-in
-//     label « Le client peut couper la parole » → « L'appelant peut couper la parole »; the noise hint « …la rue et
-//     le salon… » → « …le bruit autour de la personne qui appelle… »; the key-terms hint « …marques, soins, rues. » →
-//     « …marques, produits, noms de rue. »; the developer hint « …à la plupart des commerces. » → « …dans la plupart
-//     des cas. ». The same four strings in fixtures/voice-brick-controls/today.json.
 //   - #776 (ce7031b0, « reasoning none / default … say what they do »): the admin « Raisonnement » options read
 //     « Selon le modèle (bas) | Défaut du fournisseur (= bas) | Bas | Moyen | Haut » (were « Selon le modèle | Aucun | … »),
 //     31 fixtures.
@@ -544,7 +539,7 @@ async function main() {
       states: "the invalid-merge alert (a stored voice the merge refuses: any edit → role=alert line, nothing handed to the form)",
       props: { ...ADMIN, value: voice({ keyTerms: ["y".repeat(41)] }) },
       net: { costs: "priced", keys: ALL_KEYS },
-      actions: async (c) => click(c, byName(c, "switch", "L'appelant peut couper la parole")),
+      actions: async (c) => click(c, byName(c, "switch", "Le client peut couper la parole")),
       sensor: (t) => t.sections.top.lines.some((l) => l.startsWith("[alert]")),
     },
     {
@@ -726,7 +721,7 @@ async function main() {
       net: { dev: true },
       todayProps: { liveTestLink: { targetId: "agent-live-test", direction: "down" } },
       moduleProps: { surface: surfaces?.outboundAgentSurface("agent-example") },
-      actions: async (c) => click(c, byName(c, "switch", "L'appelant peut couper la parole")),
+      actions: async (c) => click(c, byName(c, "switch", "Le client peut couper la parole")),
       sensor: (t) => t.sections.developer.controls.some((c) => c.role === "spinbutton") && t.emitted.length === 1,
     },
     {

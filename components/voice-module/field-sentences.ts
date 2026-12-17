@@ -59,8 +59,8 @@ export const VOICE_FIELD_SENTENCES: Record<string, FieldSentence> = {
     he: "לא ניתן לשמור את הסבלנות לפני תשובה: בחרו ערך במחוון.",
   },
   bargeIn: {
-    fr: "Le réglage « L'appelant peut couper la parole » n'a pas pu être enregistré : basculez-le de nouveau.",
-    en: "The “The caller can interrupt” setting couldn't be saved: switch it again.",
+    fr: "Le réglage « Le client peut couper la parole » n'a pas pu être enregistré : basculez-le de nouveau.",
+    en: "The “Callers can interrupt” setting couldn't be saved: switch it again.",
     he: "לא ניתן לשמור את ההגדרה «המתקשר יכול לקטוע»: הפעילו או כבו אותה שוב.",
   },
   keyTerms: {
