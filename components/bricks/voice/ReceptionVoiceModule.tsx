@@ -35,6 +35,9 @@ import type { ReceptionAdminKit } from "./reception-admin-fields";
 import { mergeClientVoice, type ClientVoice, type ClientVoiceParse } from "./voice-client";
 import type { ServedVoiceChoice } from "./voice-ui";
 
+/** What reception's test draft carries (its token body: voiceId + speed). */
+const RECEPTION_TEST_CARRIES = ["voice", "pace"] as const;
+
 export interface ReceptionVoiceModuleProps {
   value: ClientVoice;
   /** Every accepted edit: the next voice (the form sets it and marks itself dirty). */
@@ -262,7 +265,13 @@ export function ReceptionVoiceModule({
         // (agentId) runs the SAVED agent: the card's own honest line (« tests saved » + LiveTest.saveFirst) when the
         // editor is dirty; it replaces the site's former « save first » paragraph (no site JSX around the module).
         {...(surface.micTest
-          ? { startTest, dirty: agentId ? dirty : voiceDirty, testUsesDraft: !agentId }
+          ? {
+              startTest,
+              dirty: agentId ? dirty : voiceDirty,
+              testUsesDraft: !agentId,
+              // VP 18/12: reception's test draft carries the voice + the pace (voiceId + speed), nothing else.
+              testCarries: RECEPTION_TEST_CARRIES,
+            }
           : {})}
       />
       <OwnVoiceAgentsNote show={showOwnVoiceAgentsNote({ isAdmin, asUserId, hasOwnVoiceAgents })} />

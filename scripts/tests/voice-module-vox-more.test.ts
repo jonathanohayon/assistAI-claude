@@ -69,12 +69,15 @@ const VIEWER = { admin: false, micTest: false, labels: LABELS };
 const MORE = { patience: 3, bargeIn: true, noiseReduction: 8, languageLock: false, keyTerms: ["Prestige"], pronunciations: [{ term: "SAV", sayAs: "S A V" }], advanced: { minInterruptionMs: 400, idleHangupSec: 30, maxDurationMin: 15, speed: null } };
 const withMore = (v: BrowserVoiceView): BrowserVoiceView => ({ ...v, profile: { ...(v.profile as object), ...MORE } as unknown as BrowserVoiceView["profile"] });
 const BASE = viewOf(stored(), "openai", "tenant");
+// A view WITHOUT the stored keys (a back end that doesn't send them): both sections must stay off.
+const KEYS = ["patience", "bargeIn", "noiseReduction", "languageLock", "keyTerms", "pronunciations", "advanced"];
+const bare = (v: BrowserVoiceView): BrowserVoiceView => ({ ...v, profile: Object.fromEntries(Object.entries(v.profile ?? {}).filter(([k]) => !KEYS.includes(k))) as unknown as BrowserVoiceView["profile"] });
 const S = (v: BrowserVoiceView = withMore(BASE)): VoiceStyleState => stateForView(v, "liat", false);
 const apply = (s: VoiceStyleState, over: Partial<VoiceModuleDraft>, e: VoiceModuleEdit, role: "lead" | "voice" = "lead") => voxApply(s, { ...voxDraft(s), ...over }, e, role);
 
 async function main() {
   await test("no stored keys in the view (back end not there yet) → both sections OFF, nothing half-works", () => {
-    const s = S(BASE);
+    const s = S(bare(BASE));
     assert.equal(s.more, null);
     const c = voxCapabilities(s, VIEWER, "lead");
     assert.equal(c.moreSettings, false);

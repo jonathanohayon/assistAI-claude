@@ -30,6 +30,10 @@ export type VoxMoreValues = {
   speed: number | null;
 };
 
+/** What vox's mic-test draft carries (micProfileFor: voice, language, engine option, the style's stops incl. speed).
+ *  NOT the « Plus de réglages » / developer keys (the test's validator doesn't take them yet: tamaraVlad). */
+export const VOX_TEST_CARRIES = ["voice", "language", "engine", "pace", "style"] as const;
+
 /** The developer fields' validation data: the SAME ranges reception uses. */
 export const VOX_DEV_FIELDS: VoiceModuleDevData = { limitRanges: ADVANCED_LIMITS, speedRange: SPEED_LIMITS };
 

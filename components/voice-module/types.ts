@@ -231,6 +231,12 @@ export interface VoiceModuleProps {
    * flip: reception sets it to true in the PR that makes its token route take the draft's profile.
    */
   testUsesDraft?: boolean;
+  /**
+   * VP 18/12: what the test's DRAFT carries (reception: voice + pace; vox: voice, language, engine, pace, style).
+   * With testUsesDraft, the honest line then says « all / some / none » of the edits are in the test
+   * (./test-coverage.ts). Absent → today's single sentence.
+   */
+  testCarries?: readonly ("voice" | "language" | "engine" | "pace" | "style")[];
   /** The site has unsaved changes (the honest line shows only then). */
   dirty?: boolean;
   /** Disables every control (a save in flight). */
