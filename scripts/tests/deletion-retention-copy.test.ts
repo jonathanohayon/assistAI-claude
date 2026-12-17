@@ -10,14 +10,14 @@ import he from "../../messages/he.json";
 const SENTENCE = {
   fr: "Les enregistrements de vos paiements et de vos numéros (montants, dates, références de transaction) sont conservés, sans votre nom ni votre adresse e-mail.",
   en: "Your payment and number records (amounts, dates, transaction references) are kept, without your name or e-mail address.",
-  he: "רישומי התשלומים והמספרים שלך (סכומים, תאריכים ואסמכתאות עסקה) נשמרים, ללא שמך וללא כתובת האימייל שלך.",
+  he: "רישומי התשלומים והמספרים שלך (סכומים, תאריכים ואסמכתאות עסקה) נשמרים, ללא שמך וללא כתובת המייל שלך.",
 } as const;
 // VP 18/12: the e-mail fingerprint (trial_history keeps an HMAC of the address, no id: tamaraVlad's list),
 // after the payment / number sentence, before the closing « irreversible » one.
 const FINGERPRINT = {
   fr: "Une empreinte codée de votre adresse e-mail est conservée, uniquement pour qu'elle ne puisse pas ouvrir un nouvel essai.",
   en: "A coded fingerprint of your e-mail address is kept, only so that it can't start a new trial.",
-  he: "טביעת אצבע מקודדת של כתובת האימייל שלך נשמרת, רק כדי שלא ניתן יהיה לפתוח איתה תקופת ניסיון חדשה.",
+  he: "טביעת אצבע מקודדת של כתובת המייל שלך נשמרת, רק כדי שלא ניתן יהיה לפתוח איתה תקופת ניסיון חדשה.",
 } as const;
 // VP 18/12: the box is TWO paragraphs: the warning (dangerDesc), ending on the irreversible sentence, then
 // what survives (dangerKept: the payment / number records, then the e-mail fingerprint), smaller and muted.
