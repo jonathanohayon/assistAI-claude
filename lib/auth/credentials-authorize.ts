@@ -133,7 +133,8 @@ export async function credentialsAuthorize(
       event: "login_failed",
       message: "Login refusé — email inconnu",
       level: "warn",
-      metadata: emailFields(email),
+      // No account, so no personal field at all: this row is reached by no
+      // scrub (ACCOUNTLESS_EVENTS). Nothing reads the address hash.
     });
     return null;
   }

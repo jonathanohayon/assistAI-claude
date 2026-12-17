@@ -118,6 +118,9 @@ export async function POST(req: NextRequest) {
       source: "sheets",
       event: "call_log_added",
       message: `Appel loggé dans Sheets : ${body.callerName || "?"}`,
+      // The caller's data belongs to the account: an events row without a
+      // user_id is reached by neither scrub (#706 at deletion, #708 orphans).
+      userId: caller.mode === "tenant" ? caller.userId : null,
       metadata: {
         ...callerFields(body.fromNumber),
         callerName: body.callerName,
@@ -134,6 +137,7 @@ export async function POST(req: NextRequest) {
       event: "call_log_failed",
       message: `Push appel échoué : ${msg.slice(0, 200)}`,
       level: "error",
+      userId: caller.mode === "tenant" ? caller.userId : null,
       metadata: { ...callerFields(body.fromNumber), error: msg },
     });
     return NextResponse.json({ error: msg }, { status: 500 });
