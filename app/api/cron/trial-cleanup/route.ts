@@ -65,11 +65,17 @@ import {
 //      03 UTC, bounded). Fail-safe: a failure is one admin event
 //      (voice_try_purge_failed), never a failed cron.
 //   5) The events left unscrubbed by accounts deleted before #706 (#708,
-//      lib/events/orphan-scrub-run.ts): once a day (04 UTC), user-less
-//      events created before the cutoff, content-gated (the #706 scrub;
-//      message blanked unless a known admin class vouches for the name). ORPHAN_EVENTS_SCRUB=on
-//      writes (5,000 rows a run); anything else only counts. Fail-safe: a
-//      failure is one admin event (orphan_events_scrub_failed).
+//      lib/events/orphan-scrub-run.ts): user-less events created before the
+//      cutoff, content-gated (the #706 scrub; message blanked unless a known
+//      admin class vouches for the name). ORPHAN_EVENTS_SCRUB=on writes EVERY
+//      hour: passes of 5,000 rows (keyset-paged, ≤ 500-row autocommit
+//      UPDATEs), up to 12 passes / 45 s of passes, and no new pass once this
+//      route has run 60 s (from `startedAt`, passed in); one admin line
+//      (orphan_events_scrub_run) per write run. Once drained, an app_settings
+//      marker makes the hourly run ONE key read; the 04 UTC write run
+//      re-verifies the whole scope daily. Anything else only counts,
+//      once a day (04 UTC). Fail-safe: a failure is one admin event
+//      (orphan_events_scrub_failed).
 //
 // Schedule (ops fact, not in any config file of this repo): a Railway cron
 // service, `0 * * * *` (hourly), read in prod 2026-12-14.
@@ -393,7 +399,8 @@ export async function GET(req: NextRequest) {
 
   // ─── Phase 5 : pre-#706 orphan events (#708) ─────────────────────────
   // Never throws (orphanEventsScrubSafely reports orphan_events_scrub_failed).
-  const orphanEvents = orphanEventsSummary(await orphanEventsScrubSafely(now));
+  // `startedAt`: the route's own start, so the step's route budget counts the phases above.
+  const orphanEvents = orphanEventsSummary(await orphanEventsScrubSafely(now, startedAt));
 
   return NextResponse.json({
     ok: true,
@@ -402,7 +409,7 @@ export async function GET(req: NextRequest) {
     numbersReleasedCount: released.length,
     // #689: the try's two steps, ALWAYS (0 when none; "skipped" outside the history hour; "failed" on a failure).
     ...voiceTrySummary(voiceTryRun),
-    // #708: ALWAYS, one string (counts only): "orphan events: skipped" outside its hour.
+    // #708: ALWAYS, one string (counts only): "orphan events: skipped" when it does not run (count-only outside its hour).
     orphanEvents,
     // VP 17/12: ALWAYS, the numbers still unreleased after a failure (counts only), or "failed".
     unresolvedNumberReleases,
