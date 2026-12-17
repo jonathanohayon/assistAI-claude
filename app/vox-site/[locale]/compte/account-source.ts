@@ -105,7 +105,7 @@ export async function defaultVoxAccountDeps(): Promise<VoxAccountDeps> {
       const admin = await sessionIsAdmin();
       return connectorId ? connectorVoiceChoice(userId, connectorId, admin) : accountVoiceChoice(userId, admin);
     },
-    // The rollout gate (`opened`) stays the view's default ({}) until its switch lands.
+    // The rollout gate (`opened`): the view's default, getStyleOpened() — the same read as the save.
     loadVoiceView: (userId, connectorId, viewer) => loadConnectorVoiceView(userId, connectorId, viewer),
     loadVoiceSamples: (engine, optionIds, languages, isAdmin) => connectorVoiceSamples(engine, optionIds, languages, isAdmin),
     loadTrialState: trialStateFor,
