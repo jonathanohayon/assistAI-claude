@@ -100,8 +100,6 @@ async function main() {
   ];
   async function seed() {
     await db.execute(sql`DELETE FROM events`);
-    // payment_orders survive a user delete since #822 (0079): delete the suite's own orders explicitly
-    await db.execute(sql`DELETE FROM payment_orders WHERE id::text LIKE '00000000-0000-4000-8000-%' OR user_id::text LIKE '00000000-0000-4000-8000-%'`);
     await db.execute(sql`DELETE FROM users WHERE id::text LIKE '00000000-0000-4000-8000-%'`);
     for (const u of users) {
       await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, subscription_status, subscription_period, paid_until, locale,

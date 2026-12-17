@@ -8,12 +8,10 @@ import { paymentOrders, users } from "@/lib/db/schema";
 import { sendSubscriptionConfirmationEmail } from "@/lib/email";
 import { extractCardFromVerify, verifyPayment } from "@/lib/hyp";
 import { logEvent } from "@/lib/logger";
-import { accountBillingPathLocalized, SIGNED_OUT_PAYMENT, signedOutPaymentPath } from "@/lib/site-paths";
+import { accountBillingPathLocalized } from "@/lib/site-paths";
 import { resolveSite } from "@/lib/site-resolve";
 import { accountSite } from "@/lib/site-url";
 import { activateProductsOrder } from "@/lib/order-activation";
-import { isUuid } from "@/lib/uuid";
-import { HYP_CCODE_SUCCESS, reportPaymentForDeletedAccount } from "@/lib/payment-deleted-account";
 
 export const dynamic = "force-dynamic";
 
@@ -40,8 +38,8 @@ export async function GET(req: NextRequest) {
   // site: reception → /<locale>/dashboard/billing (as before), vox → its own
   // billing page (lib/site-paths.ts).
   const site = resolveSite(req.headers).site;
-  const billing = (q: string) => breakOut(accountBillingPathLocalized(site, locale) + q);
-  function breakOut(target: string) {
+  const billing = (q: string) => {
+    const target = accountBillingPathLocalized(site, locale) + q;
     const html =
       '<!doctype html><html><head><meta charset="utf-8"></head><body><script>' +
       "var t=" +
@@ -52,17 +50,15 @@ export async function GET(req: NextRequest) {
       status: 200,
       headers: { "content-type": "text/html; charset=utf-8" },
     });
-  }
+  };
 
   // Annulation explicite (cancelUrl de HYP) — pas de paiement à vérifier.
   if (params.cancelled === "1") return billing("?payment=cancelled");
 
   const orderId = params.Order;
-  // A crafted Order that is not a uuid never reaches the DB (the uuid column
-  // would throw → a 500): it is an unknown order, today's plain failed return.
-  if (!orderId || !isUuid(orderId)) return billing("?payment=failed");
+  if (!orderId) return billing("?payment=failed");
 
-  const [row] = await db
+  const [order] = await db
     .select({
       id: paymentOrders.id,
       userId: paymentOrders.userId,
@@ -78,22 +74,7 @@ export async function GET(req: NextRequest) {
     .from(paymentOrders)
     .where(eq(paymentOrders.id, orderId))
     .limit(1);
-  if (!row) return billing("?payment=failed");
-  // user_id NULL = the account was deleted (migration 0079: the order row
-  // outlives it as a payment record). Nothing to activate: never verified
-  // nor changed. One admin-only event + one alert per order (a refund may be
-  // due; never throws). The visitor has no session any more (a billing page
-  // would bounce to sign-in and lose the message): the SIGNED-OUT sign-in
-  // page of this site (the same resolveSite as the billing return) and the
-  // same whitelisted locale. HYP's redirect announcing success (CCode 0, a
-  // claim: not verified) → ?payment=account_gone (the refund sentence); any
-  // other or no CCode → ?payment=failed (lib/site-paths.ts).
-  if (row.userId === null) {
-    await reportPaymentForDeletedAccount(row, params);
-    const outcome = params.CCode === HYP_CCODE_SUCCESS ? SIGNED_OUT_PAYMENT.accountGone : SIGNED_OUT_PAYMENT.failed;
-    return breakOut(signedOutPaymentPath(site, locale, outcome));
-  }
-  const order = { ...row, userId: row.userId };
+  if (!order) return billing("?payment=failed");
 
   if (order.period !== "monthly" && order.period !== "annual") {
     return billing("?payment=failed");

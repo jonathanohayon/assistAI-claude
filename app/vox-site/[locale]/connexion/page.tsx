@@ -16,7 +16,7 @@ export default async function VoxSignInPage({
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ notice?: string | string[]; error?: string | string[]; callbackUrl?: string | string[]; payment?: string | string[] }>;
+  searchParams: Promise<{ notice?: string | string[]; error?: string | string[]; callbackUrl?: string | string[] }>;
 }) {
   return renderSignInPage((await params).locale, await searchParams, await defaultVoxAuthPageDeps());
 }
