@@ -157,7 +157,7 @@ const WORKER_NAMES = [
   "call_ended", "config_fallback_used", "failover_openai_model_fallback", "realtime_provider_fallback",
   "realtime_provider_fallback_failed", "realtime_provider_refused", "provider_refusal_message_played",
   "infra_region_probe", "agent_webhook_unsafe_url", "client_agent_unsafe_url", "provider_probe_unreachable",
-  "provider_probe_recovered",
+  "provider_probe_recovered", "sip_room_unsuffixed",
 ];
 for (const n of WORKER_NAMES) assert.ok(eventClass(n), `worker name ${n} is classified`);
 for (const n of ["failover_openai_model_fallback", "provider_probe_unreachable", "provider_probe_recovered"]) assert.equal(eventClass(n), "admin", `${n}: admin (names the supplier)`);
