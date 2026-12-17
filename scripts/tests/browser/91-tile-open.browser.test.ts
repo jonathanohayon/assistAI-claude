@@ -2389,6 +2389,49 @@ async function q2ReceptionCaptures(): Promise<void> {
     }
   }
 
+  // ── q2-grok-account-reception-1280: a Grok account whose STORED voice is « liat » (OpenAI's voice-101) ──
+  // State by SQL on the run's throwaway DB (agent_configs: realtime_provider 'xai', voice_config NULL, the voice
+  // column 'marin' = liat), every column put back + asserted in the finally. ASSERTED: the checked card, the voice
+  // tile's header subtitle and the hero's « Voix » value name the SAME served voice, and « Liat » is nowhere in the
+  // tile or the header. They differing is the contradiction VP asks about: the step then FAILS with all three.
+  {
+    const email = accountEmail(tenant);
+    const where = "user_id = (select id from users where email = :'email')";
+    const cols = "coalesce(realtime_provider, '<<NULL>>') || E'\\t' || voice || E'\\t' || coalesce(voice_config::text, '<<NULL>>')";
+    const before = psql(`select ${cols} from agent_configs where ${where};`, { email });
+    const [rp, vc, cfg] = before.split("\t");
+    const { context, page } = await newSession("fr", 1280);
+    try {
+      await signIn(page, "fr", tenant);
+      psql(`update agent_configs set realtime_provider = 'xai', voice = 'marin', voice_config = null where ${where};`, { email });
+      await step(page, "q2-grok-account-reception-1280: card, tile header and hero name the SAME served voice, never « Liat »", async () => {
+        const served = await page.evaluate(async () => (await fetch("/api/dashboard/config", { cache: "no-store" })).json());
+        assert.equal(served.voiceConfig?.voiceId, "liat", `the stored voice is liat (served voiceConfig.voiceId ${served.voiceConfig?.voiceId})`);
+        await page.goto(`${BASE()}/fr/dashboard/my-agent?tile=voice`);
+        await until("q2 grok: the voice module", page.locator(VOICE_MODULE).waitFor());
+        await networkQuiet(page, "q2 grok: ?tile=voice");
+        const card = ((await cardGroup(page).locator('[role="radio"][aria-checked="true"]').getAttribute("aria-label")) ?? "").split(",")[0].trim();
+        const header = ((await page.locator('[data-tile-panel="voice"] [data-tile-heading] p').first().textContent()) ?? "").trim();
+        const tileText = (await page.locator('[data-tile-panel="voice"]').innerText()) ?? "";
+        await page.locator('[data-tile-panel="voice"]').evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
+        await page.mouse.move(0, 0);
+        await reviewCapture(page, "q2-grok-account-reception-1280");
+        await page.goto(`${BASE()}/fr/dashboard/reception`);
+        const label = page.getByText(locale("fr").DC.heroVoiceLabel, { exact: true }).first();
+        await until("q2 grok: the hero's « Voix »", label.waitFor());
+        const hero = ((await label.locator("xpath=following-sibling::p[1]").textContent()) ?? "").trim();
+        const three = `card « ${card} », tile header « ${header} », hero « ${hero} »`;
+        assert.ok(card && header.split(" · ")[0] === card && hero.split(" · ")[0] === card, `the three differ: ${three}`);
+        assert.ok(!/\bLiat\b/.test(tileText) && !/\bLiat\b/.test(header) && !/\bLiat\b/.test(hero), `« Liat » shows somewhere: ${three}`);
+        ok(`q2-grok-account-reception-1280: xai + stored liat → ${three}; « Liat » nowhere`);
+      });
+    } finally {
+      await context.close();
+      psql(`update agent_configs set realtime_provider = nullif(:'rp', '<<NULL>>'), voice = :'v', voice_config = nullif(:'c', '<<NULL>>')::jsonb where ${where};`, { rp, v: vc, c: cfg, email });
+      assert.equal(psql(`select ${cols} from agent_configs where ${where};`, { email }), before, "q2 grok: agent_configs put back exactly");
+    }
+  }
+
   // (No « voix équivalente » shot on reception: Q2 found its language case unreachable there, so the adapter emits
   // no voice note; vox's line is unchanged. See the Q2 report.)
 }
