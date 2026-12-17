@@ -27,6 +27,7 @@ M._resolveFilename = function (req: string, ...rest: unknown[]) {
 };
 // Mock support number (public repo: +33 1 99 00 …), so the link renders.
 process.env.SUPPORT_WHATSAPP = "+33199000123";
+process.env.VOX_SUPPORT_EMAIL = "support@example.com";
 
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/'/g, "&#x27;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -101,10 +102,19 @@ async function main() {
     );
   for (const l of ["fr", "en"] as const) {
     assert.equal(VOX_MESSAGES[l].Vox.auth.signIn.paymentAccountGone, SENTENCE[l], `vox ${l}: the same sentence as reception (VP)`);
-    const c = supportContact("vox", l)!;
     const html = await renderVox(l, { payment: ACCOUNT_GONE_PAYMENT });
     assert.equal(html.split(esc(SENTENCE[l])).length - 1, 1, `vox ${l}: the sentence once`);
-    assert.ok(html.includes("data-vox-account-gone-contact") && html.includes(esc(c.whatsappUrl)) && html.includes(esc(c.label)), `vox ${l}: vox's support link`);
+    // V4 (vox-auth.test §8): vox's auth pages carry no WhatsApp and no absolute URL: the contact is vox's support e-mail.
+    assert.ok(html.includes('href="mailto:support@example.com"') && html.includes("data-vox-account-gone-contact"), `vox ${l}: vox's support e-mail`);
+    assert.doesNotMatch(html, /wa\.me|whatsapp/i, `vox ${l}: no WhatsApp (V4)`);
+    {
+      // No address set → the sentence alone, no link.
+      const saved = process.env.VOX_SUPPORT_EMAIL;
+      delete process.env.VOX_SUPPORT_EMAIL;
+      const bare = await renderVox(l, { payment: ACCOUNT_GONE_PAYMENT });
+      process.env.VOX_SUPPORT_EMAIL = saved;
+      assert.ok(bare.includes(esc(SENTENCE[l])) && !bare.includes("data-vox-account-gone-contact"), `vox ${l}: no address → the sentence alone`);
+    }
     assert.equal(VOX_MESSAGES[l].Vox.auth.signIn.paymentFailed, FAILED[l], `vox ${l}: the same failed line`);
     assert.ok(!html.includes(esc(FAILED[l])), `vox ${l}: account_gone shows no failed line`);
     const failed = await renderVox(l, { payment: PAYMENT_FAILED });
@@ -118,7 +128,7 @@ async function main() {
       assert.ok(!other.includes(esc(PLANTED)), `vox ${l}: no URL text shown`);
     }
   }
-  console.log("ok: vox /connexion: the sentence + vox's link only for ?payment=account_gone (fr / en); 6 other values → nothing");
+  console.log("ok: vox /connexion: the sentence + vox's support e-mail only for ?payment=account_gone (fr / en); 6 other values → nothing");
 }
 
 main().then(

@@ -22,7 +22,7 @@ import type { VoxLocale } from "@/components/vox/locales";
 import { ResetPasswordForm } from "@/components/vox/ResetPasswordForm";
 import { VoxMessagesScope } from "@/components/vox/MessagesScope";
 import { showsAccountGone, showsPaymentFailed } from "@/lib/payment-account-gone";
-import { supportContact } from "@/lib/support-contact";
+import { voxSupportEmail } from "@/lib/vox-support-email";
 import { voxHref } from "@/components/vox/routes";
 import { PageHead } from "@/components/vox/Section";
 import { SignInForm } from "@/components/vox/SignInForm";
@@ -103,7 +103,7 @@ export async function renderSignInPage(locale: string, search: VoxSignInSearch, 
           </>
         ) : null}
         {/* A payment for an account that no longer exists (the HYP callback, PR 2): the fixed token only. */}
-        {showsAccountGone(search.payment) ? <VoxAccountGone locale={l} text={t("auth.signIn.paymentAccountGone")} /> : null}
+        {showsAccountGone(search.payment) ? <VoxAccountGone text={t("auth.signIn.paymentAccountGone")} /> : null}
         {showsPaymentFailed(search.payment) ? (
           <AuthNotice tone="info">
             <span data-vox-payment-failed>{t("auth.signIn.paymentFailed")}</span>
@@ -192,17 +192,18 @@ export async function renderVerifyPage(locale: string, search: VoxVerifySearch =
   );
 }
 
-/** The account-gone payment line + vox's support link (no link while SUPPORT_WHATSAPP is unset). */
-function VoxAccountGone({ locale, text }: { locale: string; text: string }) {
-  const contact = supportContact("vox", locale);
+/** The account-gone payment line + vox's support E-MAIL (a mailto: V4 keeps vox's auth pages free of messaging-app
+ *  and third-party links). No address set → the sentence alone (it already says « Contactez-nous »). */
+function VoxAccountGone({ text }: { text: string }) {
+  const email = voxSupportEmail();
   return (
     <AuthNotice tone="info">
       <span data-vox-account-gone>{text}</span>
-      {contact ? (
+      {email ? (
         <>
           {" "}
-          <a href={contact.whatsappUrl} target="_blank" rel="noopener noreferrer" data-vox-account-gone-contact>
-            {contact.label}
+          <a href={`mailto:${email}`} data-vox-account-gone-contact>
+            {email}
           </a>
         </>
       ) : null}
