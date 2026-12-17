@@ -24,7 +24,7 @@
 //   6. The SQL lists (ORPHAN_MESSAGE_KEPT_LISTS) say the same as the decision
 //      for every table name, the prefix families and unknown names.
 //   7. The four RETIRED names prod's first count met unclassified
-//      (contact_added, signup_cancelled: tenant; reasoning_effort_*: tenant, by « if unsure, blank »):
+//      (contact_added, signup_cancelled: tenant; reasoning_effort_*: admin):
 //      each classified, its sample row's decision; a planted unknown name
 //      is still unclassified (presence control).
 // lib/db is the fake database for part 4 (no Postgres); network off. Mock data only.
@@ -200,15 +200,15 @@ ok("decision: tenant + unclassified scrubbed + message \"\" (U = unclassified on
     {
       // worker agent.ts @ba07fac: fixed param-path labels.
       row: { userId: null, createdAt: BEFORE, eventName: "reasoning_effort_exhausted", message: "Toutes les variantes (4) ont été rejetées par OpenAI Realtime", metadata: { variants: ["session.reasoning_effort", "session.reasoning.effort"] } },
-      cls: "tenant",
-      blank: true,
+      cls: "admin",
+      blank: false,
       metadata: {},
     },
     {
       // worker agent.ts @ba07fac: a fixed label + the supplier's error text about our session.update.
       row: { userId: null, createdAt: BEFORE, eventName: "reasoning_effort_rejected", message: "session.reasoning_effort rejeté : Unknown parameter: 'session.reasoning_effort'.", metadata: { variant: "session.reasoning_effort", param: "session.reasoning_effort", error: "Unknown parameter" } },
-      cls: "tenant",
-      blank: true,
+      cls: "admin",
+      blank: false,
       metadata: {},
     },
   ];
@@ -235,7 +235,7 @@ ok("decision: tenant + unclassified scrubbed + message \"\" (U = unclassified on
     orphanEventsSummary({ state: "counted", examined: 4, wouldChange: fourChanges.length, unclassified: u, total: 4, unclassifiedNames: [] }),
     "orphan events to scrub: 4 in scope (would change 4, of which unclassified: 0; ~1 daily pass at 5000/run)",
   );
-  ok("retired names: contact_added + signup_cancelled tenant (message \"\", metadata {}), reasoning_effort_* tenant too (message blanked, metadata {}: « if unsure, blank »); a planted unknown name still unclassified");
+  ok("retired names: contact_added + signup_cancelled tenant (message \"\", metadata {}), reasoning_effort_* admin (message kept, metadata {}); a planted unknown name still unclassified");
 }
 function isDeepEqualEmpty(m: Record<string, unknown> | null): boolean {
   return !!m && Object.keys(m).length === 0;
