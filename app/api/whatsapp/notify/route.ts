@@ -6,7 +6,7 @@ import { logEvent } from "@/lib/logger";
 import { last4, phoneFields } from "@/lib/event-pii";
 import { outboundCallerUserId } from "@/lib/call-direction";
 import { resolveTenant, resolveTenantByUserId } from "@/lib/tenant";
-import { failureOf, sendWhatsApp } from "@/lib/whatsapp";
+import { sendWhatsApp } from "@/lib/whatsapp";
 
 // Real-time WhatsApp notification from the agent during a call. Used when
 // the caller leaves a message instead of booking — the agent collects the
@@ -94,11 +94,10 @@ export async function POST(req: NextRequest) {
     await logEvent({
       source: "whatsapp",
       event: "notify_failed",
-      // The event code + a closed `failure`: never the provider text.
-      message: "notify_failed",
+      message: `Envoi WhatsApp échoué : ${result.error}`,
       level: "error",
       userId: tenant.user.id,
-      metadata: { ...phoneFields("owner", ownerWa), callerName, ...phoneFields("caller", callerPhone), failure: failureOf(result) },
+      metadata: { ...phoneFields("owner", ownerWa), callerName, ...phoneFields("caller", callerPhone), error: result.error },
     });
     return NextResponse.json(
       { error: result.error ?? "envoi WhatsApp échoué" },

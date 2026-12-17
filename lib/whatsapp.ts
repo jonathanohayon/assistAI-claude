@@ -34,109 +34,7 @@ import { normalizeE164 } from "@/lib/phone-utils";
 export interface WhatsAppResult {
   ok: boolean;
   sid?: string;
-  /**
-   * The provider's error text (built from its response body). INTERNAL only:
-   * it can name the supplier, carry its docs URL or echo the number. Never
-   * put it in a tenant-visible event: use `failure`.
-   */
   error?: string;
-  /** On failure: the closed code, derived from numbers only (never the text). */
-  failure?: WhatsAppFailure;
-}
-
-/**
- * Closed failure codes of a WhatsApp send, safe to store and show to the
- * account owner (the console renders a localized sentence from them).
- */
-export type WhatsAppFailure =
-  | "invalid_number"
-  | "not_on_whatsapp"
-  | "outside_window"
-  | "template_rejected"
-  | "rate_limited"
-  | "provider_error";
-
-export const WHATSAPP_FAILURES: readonly WhatsAppFailure[] = [
-  "invalid_number",
-  "not_on_whatsapp",
-  "outside_window",
-  "template_rejected",
-  "rate_limited",
-  "provider_error",
-];
-
-/**
- * Twilio's NUMERIC error codes (the `code` of its REST error JSON
- * {code, message, more_info, status}) → our closed code. Each one checked
- * against Twilio's error dictionary (https://www.twilio.com/docs/api/errors/<code>,
- * read 2026-12-17). Any code not listed here → provider_error.
- */
-const TWILIO_CODE_FAILURES: Readonly<Record<number, WhatsAppFailure>> = {
-  // 21211 "Invalid 'To' Phone Number" — https://www.twilio.com/docs/api/errors/21211
-  21211: "invalid_number",
-  // 21614 "'To' number is not a valid mobile number" — https://www.twilio.com/docs/api/errors/21614
-  21614: "invalid_number",
-  // 63003 "Channel could not find To address" — https://www.twilio.com/docs/api/errors/63003
-  63003: "not_on_whatsapp",
-  // 63024 "Invalid message recipient" (Meta flags the recipient as an
-  // invalid WhatsApp user) — https://www.twilio.com/docs/api/errors/63024
-  63024: "not_on_whatsapp",
-  // 63016 "Outside messaging window. For WhatsApp, use a Message Template
-  // instead" (a free-form message after the 24 h window closed; not a
-  // template rejection) — https://www.twilio.com/docs/api/errors/63016
-  63016: "outside_window",
-  // 63027 "Template does not exist for a language and locale" — https://www.twilio.com/docs/api/errors/63027
-  63027: "template_rejected",
-  // 21656 "The ContentVariables Parameter is invalid" — https://www.twilio.com/docs/api/errors/21656
-  21656: "template_rejected",
-  // 20429 "Too many requests" (HTTP 429) — https://www.twilio.com/docs/api/errors/20429
-  20429: "rate_limited",
-  // 63018 "Rate limit exceeded for Channel" — https://www.twilio.com/docs/api/errors/63018
-  63018: "rate_limited",
-};
-
-/**
- * The closed failure code of a refused send, from NUMBERS only: the numeric
- * `code` of the provider's JSON error body, then the HTTP status (429 →
- * rate_limited). The body's text is never returned. A body that is not JSON,
- * or has no known numeric code (Meta's nested {error:{code}} included) →
- * provider_error.
- */
-export function whatsAppFailureFrom(httpStatus: number, body: string): WhatsAppFailure {
-  let code: number | null = null;
-  try {
-    const parsed: unknown = JSON.parse(body);
-    const raw = parsed && typeof parsed === "object" ? (parsed as { code?: unknown }).code : undefined;
-    if (typeof raw === "number" && Number.isInteger(raw)) code = raw;
-    else if (typeof raw === "string" && /^\d{1,6}$/.test(raw)) code = Number(raw);
-  } catch {
-    // Not JSON: no numeric code.
-  }
-  const known = twilioCodeFailure(code);
-  if (known) return known;
-  if (httpStatus === 429) return "rate_limited";
-  return "provider_error";
-}
-
-function twilioCodeFailure(code: number | null | undefined): WhatsAppFailure | null {
-  if (typeof code !== "number" || !Number.isInteger(code)) return null;
-  return Object.prototype.hasOwnProperty.call(TWILIO_CODE_FAILURES, code) ? TWILIO_CODE_FAILURES[code] : null;
-}
-
-/**
- * The closed code of a message Twilio later reported failed / undelivered,
- * from the Message resource's numeric `error_code` only ("The error code
- * returned if the Message status is failed or undelivered", linked to the
- * same error dictionary: https://www.twilio.com/docs/messaging/api/message-resource).
- * Never its `error_message`. Unknown or absent → provider_error.
- */
-export function whatsAppDeliveryFailure(errorCode: number | null | undefined): WhatsAppFailure {
-  return twilioCodeFailure(errorCode) ?? "provider_error";
-}
-
-/** The closed code of a failed result (provider_error when the sender set none). */
-export function failureOf(r: Pick<WhatsAppResult, "failure">): WhatsAppFailure {
-  return r.failure && WHATSAPP_FAILURES.includes(r.failure) ? r.failure : "provider_error";
 }
 
 export interface WhatsAppOptions {
@@ -197,7 +95,6 @@ async function sendViaMeta(
   if (!phoneId || !token) {
     return {
       ok: false,
-      failure: "provider_error",
       error:
         "Meta WhatsApp non configuré (WHATSAPP_PHONE_NUMBER_ID / WHATSAPP_ACCESS_TOKEN manquant)",
     };
@@ -228,7 +125,7 @@ async function sendViaMeta(
     if (isWindowError && ownerTemplateFallback) {
       return sendOwnerTemplate(e164, body);
     }
-    return { ok: false, error: `${res.status}: ${errBody.slice(0, 300)}`, failure: whatsAppFailureFrom(res.status, errBody) };
+    return { ok: false, error: `${res.status}: ${errBody.slice(0, 300)}` };
   }
 
   const data = (await res.json()) as {
@@ -253,7 +150,6 @@ async function sendOwnerTemplate(
   if (!tplName) {
     return {
       ok: false,
-      failure: "provider_error",
       error:
         "Hors fenêtre 24h et WHATSAPP_OWNER_TEMPLATE_NAME non configuré (template Meta requis)",
     };
@@ -289,7 +185,7 @@ async function sendOwnerTemplate(
 
   if (!res.ok) {
     const err = await res.text();
-    return { ok: false, error: `template ${res.status}: ${err.slice(0, 300)}`, failure: whatsAppFailureFrom(res.status, err) };
+    return { ok: false, error: `template ${res.status}: ${err.slice(0, 300)}` };
   }
   const data = (await res.json()) as {
     messages?: Array<{ id?: string }>;
@@ -310,7 +206,6 @@ async function sendViaTwilio(
   if (!accountSid || !authToken || !from) {
     return {
       ok: false,
-      failure: "provider_error",
       error:
         "Twilio WhatsApp non configuré (TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN / TWILIO_WHATSAPP_FROM manquant)",
     };
@@ -377,7 +272,6 @@ async function sendViaTwilio(
         return {
           ok: false,
           error: `template ${res.status}: ${errBody.slice(0, 300)}`,
-          failure: whatsAppFailureFrom(res.status, errBody),
         };
       }
       console.warn(
@@ -408,7 +302,7 @@ async function sendViaTwilio(
 
   if (!res.ok) {
     const errBody = await res.text();
-    return { ok: false, error: `${res.status}: ${errBody.slice(0, 300)}`, failure: whatsAppFailureFrom(res.status, errBody) };
+    return { ok: false, error: `${res.status}: ${errBody.slice(0, 300)}` };
   }
 
   const data = (await res.json()) as { sid?: string };

@@ -25,7 +25,6 @@ import {
   resolveReminderTemplateSid,
 } from "@/lib/reminders";
 import { JERUSALEM_TZ } from "@/lib/tz";
-import { failureOf, type WhatsAppFailure } from "@/lib/whatsapp";
 import { withCallUsLine } from "@/lib/whatsapp-call-line";
 
 export const REMINDERS_RATE_BUCKET = "appointment_reminders";
@@ -46,10 +45,7 @@ export interface ReminderCalendarEvent {
 export interface ReminderSendResult {
   ok: boolean;
   sid?: string;
-  /** Provider text: internal only, never stored (see `failure`). */
   error?: string;
-  /** The closed failure code (lib/whatsapp.ts whatsAppFailureFrom). */
-  failure?: WhatsAppFailure;
 }
 
 export interface ReminderLogEvent {
@@ -203,8 +199,7 @@ export async function remindTenant(
         eventId: e.eventId,
         status: r.ok ? "sent" : "failed",
         clientPhone: phone,
-        // The closed code, never the provider text (it can name the supplier).
-        error: r.ok ? "" : failureOf(r),
+        error: r.ok ? "" : (r.error ?? "").slice(0, 500),
         appointmentStart: e.startISO ? new Date(e.startISO) : null,
       });
     }
@@ -216,8 +211,7 @@ export async function remindTenant(
       await deps.log({
         source: "whatsapp",
         event: "appointment_reminder_sent",
-        // The event code: the console renders its own sentence (no number in the text).
-        message: "appointment_reminder_sent",
+        message: `Rappel J-1 → ${phone} (${tomorrow} ${time})`,
         userId: tenant.id,
         metadata: { eventId: first.eventId, phone, sid: r.sid, ...extraMeta },
       });
@@ -226,11 +220,10 @@ export async function remindTenant(
       await deps.log({
         source: "whatsapp",
         event: "appointment_reminder_failed",
-        // The event code + a closed `failure`: never the provider text.
-        message: "appointment_reminder_failed",
+        message: `Rappel J-1 KO → ${phone} : ${(r.error ?? "").slice(0, 150)}`,
         level: "warn",
         userId: tenant.id,
-        metadata: { eventId: first.eventId, phone, failure: failureOf(r), ...extraMeta },
+        metadata: { eventId: first.eventId, phone, error: r.error, ...extraMeta },
       });
     }
   }
