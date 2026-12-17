@@ -33,6 +33,11 @@
 //     read). The 04 UTC write run is the daily RE-VERIFY: it ignores the
 //     marker, reads the scope in full, and clears the marker if it finds
 //     candidates.
+//   - BOTH modes report « tenant events written without an account (last
+//     24 h) » (#818's tenant_event_without_account rows, by originalEvent:
+//     what would refill the scope) on the count line / the admin line; ONE
+//     read on events_user_event_created_idx; a failed read is « (count
+//     unavailable) », never a throw.
 //
 // BATCH SELECTION (write mode): the candidate filter is the scrub's own rule
 // as a jsonpath predicate (+ "a non-empty message under a name whose message
@@ -47,7 +52,7 @@
 // covered (scrubbed rows the filter rejects one by one: measured, a 5,000 pass
 // went from ~0.3 s to 2.6 s as the backlog drained without it).
 
-import { and, asc, eq, isNull, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { appSettings, events } from "@/lib/db/schema";
@@ -55,7 +60,9 @@ import { getSetting, setSetting } from "@/lib/settings";
 import { logEvent } from "@/lib/logger";
 import { SCRUBBED_MESSAGE } from "@/lib/events/scrub";
 import {
+  accountlessTenantEventsPart,
   decideOrphanEventScrub,
+  type AccountlessTenantEvents,
   ORPHAN_EVENTS_CUTOFF,
   ORPHAN_EVENTS_SCRUB_CAP,
   ORPHAN_EVENTS_SCRUB_HOUR_UTC,
@@ -154,6 +161,33 @@ export type OrphanScrubRunOptions = {
   verify?: boolean;
 };
 
+const DAY_MS = 24 * 3600 * 1000;
+
+/**
+ * The tenant_event_without_account rows (#818) since `since`, by
+ * metadata.originalEvent. ONE read on events_user_event_created_idx
+ * (user_id, event, created_at): user_id IS NULL + event = + created_at >=.
+ */
+export function accountlessTenantEventsQuery(since: Date) {
+  const name = sql<string | null>`${events.metadata}->>'originalEvent'`;
+  return db
+    .select({ name, n: sql<number>`count(*)::int` })
+    .from(events)
+    .where(and(isNull(events.userId), eq(events.event, "tenant_event_without_account"), gte(events.createdAt, since)))
+    .groupBy(name);
+}
+
+/** The last 24 h's count; null when the read fails (never throws: the run goes on). */
+export async function countAccountlessTenantEvents(nowMs: number): Promise<AccountlessTenantEvents | null> {
+  try {
+    const rows = await accountlessTenantEventsQuery(new Date(nowMs - DAY_MS));
+    const byName = rows.map((r) => ({ name: r.name ?? null, n: Number(r.n) }));
+    return { total: byName.reduce((t, r) => t + r.n, 0), byName };
+  } catch {
+    return null;
+  }
+}
+
 /** One run in `mode`. Throws on a DB error (orphanEventsScrubSafely reports it). */
 export async function runOrphanEventsScrub(mode: OrphanEventsScrubMode, opts: OrphanScrubRunOptions = {}): Promise<OrphanEventsScrubResult> {
   if (mode !== "on") {
@@ -170,18 +204,20 @@ export async function runOrphanEventsScrub(mode: OrphanEventsScrubMode, opts: Or
       unclassified: unclassified.length,
       total: await countOrphanCandidates(),
       unclassifiedNames: unclassified.map((c) => c.eventName),
+      accountless: await countAccountlessTenantEvents((opts.clock ?? Date.now)()),
     };
   }
 
   const r = await runOrphanScrubWriteLoop(opts.ops ?? orphanScrubDbOps, { routeStartMs: opts.routeStartMs, clock: opts.clock, verify: opts.verify });
   const overBudget = orphanScrubOverBudget(r);
+  const accountless = await countAccountlessTenantEvents((opts.clock ?? Date.now)());
   // ONE admin line per write run: counts and times only (no id, no name, no payload).
   await logEvent({
     source: "web",
     level: overBudget ? "warn" : "info",
     event: "orphan_events_scrub_run",
-    message: orphanScrubRunLine(r),
-    metadata: { changed: r.changed, elapsedMs: r.elapsedMs, passes: r.passes, remaining: r.remaining, routeElapsedMs: r.routeElapsedMs, stoppedBy: r.stoppedBy, overBudget, verify: r.verify, marker: r.marker.action, markerAt: r.marker.at },
+    message: `${orphanScrubRunLine(r)}; ${accountlessTenantEventsPart(accountless)}`,
+    metadata: { changed: r.changed, elapsedMs: r.elapsedMs, passes: r.passes, remaining: r.remaining, routeElapsedMs: r.routeElapsedMs, stoppedBy: r.stoppedBy, overBudget, verify: r.verify, marker: r.marker.action, markerAt: r.marker.at, accountless: accountless?.total ?? null },
   }).catch(() => {});
   return r;
 }

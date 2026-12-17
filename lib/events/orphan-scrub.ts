@@ -191,6 +191,32 @@ export const ORPHAN_NESTED_PAIRS_JSONPATH = `lax $.** ? (@.type() == "object").k
 
 // ─── The summary line ────────────────────────────────────────────────────
 
+/**
+ * The admin-only `tenant_event_without_account` rows (lib/logger.ts, #818: a
+ * tenant-class event written with no account) of the last 24 h, by
+ * metadata.originalEvent. Reported on the 04 UTC count line and on every
+ * write run's admin line: the source that would refill the orphan scope.
+ */
+export type AccountlessTenantEvents = { total: number; byName: ReadonlyArray<{ name: string | null; n: number }> };
+/** At most this many originalEvent names shown; the rest is "… (+k more)". */
+export const ACCOUNTLESS_NAMES_SHOWN = 10;
+
+/** "tenant events written without an account (last 24 h): N [name × n, …]"; "(count unavailable)" when the read failed. */
+export function accountlessTenantEventsPart(a: AccountlessTenantEvents | null): string {
+  const head = "tenant events written without an account (last 24 h): ";
+  if (a === null) return `${head}(count unavailable)`;
+  if (a.total === 0) return `${head}0`;
+  const merged = new Map<string, number>();
+  for (const { name, n } of a.byName) {
+    const k = name !== null && SAFE_NAME.test(name) ? name : "[unnamed]";
+    merged.set(k, (merged.get(k) ?? 0) + n);
+  }
+  const sorted = [...merged].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0));
+  const shown = sorted.slice(0, ACCOUNTLESS_NAMES_SHOWN).map(([name, n]) => `${name} × ${n}`);
+  const more = sorted.length - ACCOUNTLESS_NAMES_SHOWN;
+  return `${head}${a.total} [${shown.join(", ")}${more > 0 ? `, … (+${more} more)` : ""}]`;
+}
+
 /** Why a write run stopped starting passes (null: the scope was drained first). */
 export type OrphanScrubStop = "passes" | "scrub-time" | "route-time";
 
@@ -232,6 +258,8 @@ export type OrphanEventsScrubResult =
       total: number;
       /** The event names of the rows counted in `unclassified` (names only). */
       unclassifiedNames: readonly string[];
+      /** tenant_event_without_account rows of the last 24 h (null: the read failed). */
+      accountless: AccountlessTenantEvents | null;
     }
   | OrphanEventsScrubbed;
 
@@ -273,7 +301,8 @@ export function orphanEventsSummary(r: OrphanEventsScrubResult): string {
       return (
         `orphan events to scrub: ${r.total} in scope (${sample}would change ${r.wouldChange}${sample ? " of them" : ""}, ` +
         `of which unclassified: ${r.unclassified}${unclassifiedNamesPart(r.unclassifiedNames)}; ` +
-        `when on: ~${p} pass${p === 1 ? "" : "es"} of ${ORPHAN_EVENTS_SCRUB_CAP}, up to ${ORPHAN_EVENTS_SCRUB_MAX_PASSES} per hourly run: ~${h} hourly run${h === 1 ? "" : "s"})`
+        `when on: ~${p} pass${p === 1 ? "" : "es"} of ${ORPHAN_EVENTS_SCRUB_CAP}, up to ${ORPHAN_EVENTS_SCRUB_MAX_PASSES} per hourly run: ~${h} hourly run${h === 1 ? "" : "s"}); ` +
+        accountlessTenantEventsPart(r.accountless)
       );
     }
     case "scrubbed":

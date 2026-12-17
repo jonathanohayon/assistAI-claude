@@ -34,7 +34,9 @@
 //      ONE key read (no events read, no UPDATE); the 04 UTC re-verify ignores
 //      it, clears it (before any UPDATE) when it finds candidates; another
 //      cutoff's marker is never read; mutants keyset-removed, no-op-UPDATE,
-//      marker-ignored: RED.
+//      marker-ignored: RED. (#818) The « tenant events written without an
+//      account (last 24 h) » part: 0, 2 names by count, the 10-name cap,
+//      [unnamed], a failed read → « (count unavailable) », never a throw.
 //   7. The four RETIRED names prod's first count met unclassified
 //      (contact_added, signup_cancelled: tenant; reasoning_effort_*: tenant, by « if unsure, blank »):
 //      each classified, its sample row's decision; a planted unknown name
@@ -80,6 +82,8 @@ import {
   orphanScrubRunLine,
   orphanScrubRunsAt,
   orphanScrubDrainedKey,
+  accountlessTenantEventsPart,
+  ACCOUNTLESS_NAMES_SHOWN,
   runOrphanScrubWriteLoop,
   ORPHAN_EVENTS_ROUTE_BUDGET_MS,
   ORPHAN_EVENTS_SCRUB_BUDGET_MS,
@@ -259,8 +263,8 @@ ok("decision: tenant + unclassified scrubbed + message \"\" (U = unclassified on
   const fourChanges = retired.map(({ row }) => decideOrphanEventScrub(row)!);
   const u = fourChanges.filter((c) => c.unclassified).length;
   assert.equal(
-    orphanEventsSummary({ state: "counted", examined: 4, wouldChange: fourChanges.length, unclassified: u, total: 4, unclassifiedNames: [] }),
-    "orphan events to scrub: 4 in scope (would change 4, of which unclassified: 0; when on: ~1 pass of 5000, up to 12 per hourly run: ~1 hourly run)",
+    orphanEventsSummary({ state: "counted", examined: 4, wouldChange: fourChanges.length, unclassified: u, total: 4, unclassifiedNames: [], accountless: { total: 0, byName: [] } }),
+    "orphan events to scrub: 4 in scope (would change 4, of which unclassified: 0; when on: ~1 pass of 5000, up to 12 per hourly run: ~1 hourly run); tenant events written without an account (last 24 h): 0",
   );
   ok("retired names: contact_added + signup_cancelled tenant (message \"\", metadata {}), reasoning_effort_* tenant too (message blanked, metadata {}: « if unsure, blank »); a planted unknown name still unclassified");
 }
@@ -291,19 +295,19 @@ const RUN = { passes: 1, elapsedMs: 10, routeElapsedMs: 20, stoppedBy: null, ver
 function checkLines(line: Line) {
   // total > cap (prod's first line had N = the cap): the total, the sample note, the passes, the names.
   assert.equal(
-    line({ state: "counted", examined: 5000, wouldChange: 4726, unclassified: 5, total: 12345, unclassifiedNames: UNC }),
-    "orphan events to scrub: 12345 in scope (examined 5000 = the cap, would change 4726 of them, of which unclassified: 5 [some_future_event, worker_event_unclassified]; when on: ~3 passes of 5000, up to 12 per hourly run: ~1 hourly run)",
+    line({ state: "counted", examined: 5000, wouldChange: 4726, unclassified: 5, total: 12345, unclassifiedNames: UNC, accountless: { total: 5, byName: [{ name: "book_success", n: 2 }, { name: "client_added", n: 3 }] } }),
+    "orphan events to scrub: 12345 in scope (examined 5000 = the cap, would change 4726 of them, of which unclassified: 5 [some_future_event, worker_event_unclassified]; when on: ~3 passes of 5000, up to 12 per hourly run: ~1 hourly run); tenant events written without an account (last 24 h): 5 [client_added × 3, book_success × 2]",
     "total > cap",
   );
   // total <= cap and the sample not cut: no "examined" wording.
   assert.equal(
-    line({ state: "counted", examined: 812, wouldChange: 700, unclassified: 0, total: 700, unclassifiedNames: [] }),
-    "orphan events to scrub: 700 in scope (would change 700, of which unclassified: 0; when on: ~1 pass of 5000, up to 12 per hourly run: ~1 hourly run)",
+    line({ state: "counted", examined: 812, wouldChange: 700, unclassified: 0, total: 700, unclassifiedNames: [], accountless: null }),
+    "orphan events to scrub: 700 in scope (would change 700, of which unclassified: 0; when on: ~1 pass of 5000, up to 12 per hourly run: ~1 hourly run); tenant events written without an account (last 24 h): (count unavailable)",
     "total <= cap",
   );
   assert.equal(
-    line({ state: "counted", examined: 0, wouldChange: 0, unclassified: 0, total: 0, unclassifiedNames: [] }),
-    "orphan events to scrub: 0 in scope (would change 0, of which unclassified: 0; when on: ~0 passes of 5000, up to 12 per hourly run: ~0 hourly runs)",
+    line({ state: "counted", examined: 0, wouldChange: 0, unclassified: 0, total: 0, unclassifiedNames: [], accountless: { total: 0, byName: [] } }),
+    "orphan events to scrub: 0 in scope (would change 0, of which unclassified: 0; when on: ~0 passes of 5000, up to 12 per hourly run: ~0 hourly runs); tenant events written without an account (last 24 h): 0",
     "nothing in scope",
   );
   assert.equal(
@@ -592,6 +596,27 @@ async function writeModePart() {
     "Orphan events scrub (write, daily re-verify): 0 rows changed in 2400 ms over 1 pass (remaining: 0); scope drained: marker recorded (2026-12-18T04:10:02.400Z)",
   );
   assert.equal(eventClass("orphan_events_scrub_run"), "admin", "the run line's event is admin-only");
+
+  // The accountless-tenant-events part (#818's tenant_event_without_account, last 24 h).
+  assert.equal(eventClass("tenant_event_without_account"), "admin", "fixture: the counted event is admin-only");
+  assert.equal(accountlessTenantEventsPart({ total: 0, byName: [] }), "tenant events written without an account (last 24 h): 0");
+  assert.equal(accountlessTenantEventsPart(null), "tenant events written without an account (last 24 h): (count unavailable)");
+  assert.equal(
+    accountlessTenantEventsPart({ total: 5, byName: [{ name: "book_success", n: 2 }, { name: "client_added", n: 3 }] }),
+    "tenant events written without an account (last 24 h): 5 [client_added × 3, book_success × 2]",
+    "2 names, by count desc",
+  );
+  const twelve = Array.from({ length: 12 }, (_, i) => ({ name: `ev_${String(i).padStart(2, "0")}`, n: i + 1 }));
+  assert.equal(
+    accountlessTenantEventsPart({ total: 78, byName: twelve }),
+    `tenant events written without an account (last 24 h): 78 [${twelve.slice().reverse().slice(0, ACCOUNTLESS_NAMES_SHOWN).map((x) => `${x.name} × ${x.n}`).join(", ")}, … (+2 more)]`,
+    "the cap: 10 names, then … (+k more)",
+  );
+  assert.equal(
+    accountlessTenantEventsPart({ total: 4, byName: [{ name: null, n: 1 }, { name: "bad name!", n: 1 }, { name: "b_ev", n: 1 }, { name: "a_ev", n: 1 }] }),
+    "tenant events written without an account (last 24 h): 4 [[unnamed] × 2, a_ev × 1, b_ev × 1]",
+    "a missing / unsafe name is [unnamed]; ties by name",
+  );
   ok("write mode: every hour (count-only its hour only); keyset (no re-read), 500-row statements, budget 12 passes / 45 s / route 60 s (injected clock), cut inside and between passes (all-or-nothing, next run continues), empty scope = one read, no UPDATE, no count, marker recorded; marker set → hourly = ONE marker read (no events read), 04 re-verify ignores it and clears it on candidates (before any UPDATE), another cutoff's marker ignored; mutant marker-ignored RED; admin line wording incl. budget hit / over; mutants keyset-removed + no-op-UPDATE RED");
 }
 
@@ -620,7 +645,7 @@ async function routePart() {
 
   // The default hook: its hour → a count-only run (switch unset; fake DB: no row) and NO write.
   const inHour = await defaultRun(at(ORPHAN_EVENTS_SCRUB_HOUR_UTC));
-  assert.deepEqual(inHour, { state: "counted", examined: 0, wouldChange: 0, unclassified: 0, total: 0, unclassifiedNames: [] });
+  assert.deepEqual(inHour, { state: "counted", examined: 0, wouldChange: 0, unclassified: 0, total: 0, unclassifiedNames: [], accountless: { total: 0, byName: [] } });
   assert.ok(fake.fakeDbOps().some((o) => o.kind === "select" && o.table === "events"), "presence: the count run read events");
   assert.ok(!fake.fakeDbOps().some((o) => o.kind === "update" || o.kind === "execute" || o.kind === "delete"), "count-only writes nothing");
   fake.resetFakeDbOps();
@@ -638,13 +663,13 @@ async function routePart() {
     assert.deepEqual([wr.changed, wr.remaining, wr.passes, wr.stoppedBy], [0, 0, 1, null]);
     assert.ok(wr.routeElapsedMs >= 1000, "the route start passed in is the one the budget counts from");
     const wops = fake.fakeDbOps();
-    assert.equal(wops.filter((o) => o.kind === "select" && o.table === "events").length, 1, "no-op: ONE read of events");
+    assert.equal(wops.filter((o) => o.kind === "select" && o.table === "events").length, 2, "no-op: the scope's ONE read + the accountless count's one read");
     assert.ok(!wops.some((o) => o.kind === "update" || o.kind === "execute" || o.kind === "delete"), "no-op: NO UPDATE");
     const lines = wops.filter((o) => o.kind === "insert" && o.table === "events").map((o) => o.values as { event: string; level: string; message: string; metadata: Record<string, unknown>; userId?: unknown });
     assert.equal(lines.length, 1, "ONE admin line");
     assert.equal(lines[0]!.event, "orphan_events_scrub_run");
-    assert.match(lines[0]!.message, /^Orphan events scrub \(write\): 0 rows changed in \d+ ms over 1 pass \(remaining: 0\); scope drained: marker recorded \(\d{4}-\d\d-\d\dT[\d:.]+Z\)$/);
-    assert.deepEqual(Object.keys(lines[0]!.metadata).sort(), ["changed", "elapsedMs", "marker", "markerAt", "overBudget", "passes", "remaining", "routeElapsedMs", "stoppedBy", "verify"], "counts, times and the marker only");
+    assert.match(lines[0]!.message, /^Orphan events scrub \(write\): 0 rows changed in \d+ ms over 1 pass \(remaining: 0\); scope drained: marker recorded \(\d{4}-\d\d-\d\dT[\d:.]+Z\); tenant events written without an account \(last 24 h\): 0$/);
+    assert.deepEqual(Object.keys(lines[0]!.metadata).sort(), ["accountless", "changed", "elapsedMs", "marker", "markerAt", "overBudget", "passes", "remaining", "routeElapsedMs", "stoppedBy", "verify"], "counts, times and the marker only");
     assert.ok(wops.some((o) => o.kind === "insert" && o.table === "app_settings"), "the empty scope records the drained marker");
 
     // Marker SET, another hour: ONE app_settings read, NO events read, no write; the line says drained.
@@ -667,19 +692,19 @@ async function routePart() {
       const dops = fake.fakeDbOps();
       assert.deepEqual(
         [dops.filter((o) => o.kind === "select" && o.table === "app_settings").length, dops.filter((o) => o.table === "events" && o.kind !== "insert").length, dops.filter((o) => o.kind === "execute" || o.kind === "update" || o.kind === "delete").length],
-        [1, 0, 0],
-        "marker set, hourly: 1 settings read, 0 events reads, 0 updates",
+        [1, 1, 0],
+        "marker set, hourly: 1 settings read, 0 scope reads (the 1 events read is the accountless count), 0 updates",
       );
       assert.deepEqual([dr.marker.action, dr.passes], ["drained", 0]);
       const dl = dops.filter((o) => o.kind === "insert" && o.table === "events").map((o) => o.values as { event: string; message: string });
-      assert.deepEqual(dl.map((l) => l.message), [`Orphan events scrub (write): drained (marker ${MARK}), nothing read`]);
+      assert.deepEqual(dl.map((l) => l.message), [`Orphan events scrub (write): drained (marker ${MARK}), nothing read; tenant events written without an account (last 24 h): 0`]);
 
       // At 04 UTC the marker is IGNORED (the daily re-verify reads the scope); drained → the marker recorded again.
       fake.resetFakeDbOps();
       const v = (await defaultRun(at(ORPHAN_EVENTS_SCRUB_HOUR_UTC), Date.now())) as OrphanEventsScrubbed;
       const vops = fake.fakeDbOps();
       assert.equal(vops.filter((o) => o.kind === "select" && o.table === "app_settings").length, 0, "04: the marker is not read");
-      assert.equal(vops.filter((o) => o.kind === "select" && o.table === "events").length, 1, "04: the scope is read");
+      assert.equal(vops.filter((o) => o.kind === "select" && o.table === "events").length, 2, "04: the scope is read (+ the accountless count)");
       assert.deepEqual([v.verify, v.marker.action], [true, "recorded"]);
 
       // At 04 with candidates: the marker is CLEARED (a delete on app_settings) before the UPDATE.
@@ -691,6 +716,24 @@ async function routePart() {
       const iUpd = cops.findIndex((o) => o.kind === "execute");
       assert.ok(iDel >= 0 && iUpd > iDel, "04 with candidates: the marker cleared, before the UPDATE");
       assert.deepEqual([c.marker.action, c.marker.at], ["cleared", MARK]);
+    } finally {
+      setFakeDb(() => []);
+    }
+
+    // The accountless count's read FAILS: never a throw; the run goes on and its line says "(count unavailable)".
+    setFakeDb((op) => {
+      if (op.kind === "select" && op.table === "events") throw fake.drizzleQueryError("select ... from events", []);
+      return [];
+    });
+    try {
+      assert.equal(await orphan.countAccountlessTenantEvents(Date.now()), null, "a failed read → null, no throw");
+      const noop: OrphanScrubWriteOps = { selectPass: async () => [], updateChunk: async () => new Set(), countRemaining: async () => 0, readMarker: async () => null, recordMarker: async () => {}, clearMarker: async () => null };
+      fake.resetFakeDbOps();
+      const fr = await orphan.runOrphanEventsScrub("on", { ops: noop });
+      assert.equal(fr.state, "scrubbed", "the run completes");
+      const fl = fake.fakeDbOps().filter((o) => o.kind === "insert" && o.table === "events").map((o) => o.values as { message: string });
+      assert.equal(fl.length, 1);
+      assert.ok(fl[0]!.message.endsWith("; tenant events written without an account (last 24 h): (count unavailable)"), fl[0]!.message);
     } finally {
       setFakeDb(() => []);
     }
@@ -713,10 +756,10 @@ async function routePart() {
   assert.ok(typeof seenStart === "number" && seenStart >= beforeCall && seenStart <= Date.now(), "the route's start reaches the step");
 
   // Presence: a passing step's line is in the answer, no failure event.
-  orphan.orphanEventsScrubHook.run = async () => ({ state: "counted", examined: 7, wouldChange: 2, unclassified: 1, total: 2, unclassifiedNames: ["some_future_event"] });
+  orphan.orphanEventsScrubHook.run = async () => ({ state: "counted", examined: 7, wouldChange: 2, unclassified: 1, total: 2, unclassifiedNames: ["some_future_event"], accountless: { total: 0, byName: [] } });
   const good = await call();
   assert.equal(good.status, 200);
-  assert.equal(good.body.orphanEvents, "orphan events to scrub: 2 in scope (would change 2, of which unclassified: 1 [some_future_event]; when on: ~1 pass of 5000, up to 12 per hourly run: ~1 hourly run)");
+  assert.equal(good.body.orphanEvents, "orphan events to scrub: 2 in scope (would change 2, of which unclassified: 1 [some_future_event]; when on: ~1 pass of 5000, up to 12 per hourly run: ~1 hourly run); tenant events written without an account (last 24 h): 0");
   assert.equal(good.failures.length, 0);
 
   // The step THROWS: 200, the other phases ran as before, one admin event, "failed".
@@ -732,7 +775,7 @@ async function routePart() {
   assert.deepEqual(ko.failures[0].metadata, { mode: "count", errorClass: "RangeError" });
   assert.ok(!ko.failures[0].userId, "no account on the event");
   assert.equal(eventClass("orphan_events_scrub_failed"), "admin", "the failure event is admin-only");
-  ok("route: count-only its hour only (writes nothing), write mode every hour (empty scope: one read, no UPDATE, one admin line, marker recorded; marker set: 1 settings read, 0 events reads, 0 updates; at 04 the marker ignored, cleared on candidates before the UPDATE), the route start passed in, a throw is fail-open (200, one admin orphan_events_scrub_failed, \"failed\")");
+  ok("route: count-only its hour only (writes nothing), write mode every hour (empty scope: one read, no UPDATE, one admin line, marker recorded; marker set: 1 settings read, 0 scope reads, 0 updates (+ the accountless count's 1 read); at 04 the marker ignored, cleared on candidates before the UPDATE), the route start passed in, a throw is fail-open (200, one admin orphan_events_scrub_failed, \"failed\")");
 }
 
 writeModePart()
