@@ -23,19 +23,40 @@ export function gatePlanGridClass(count: number): string {
   return "mt-5 grid gap-3 sm:grid-cols-3";
 }
 
+/** Which gate: a trial that ended (today's), or a PAID subscription past its grace (VP 18/12). */
+export type GateKind = "trial" | "subscription";
+
+type GateKey =
+  | "gateSubtitle"
+  | "gatePausedSubtitle"
+  | "gatePausedSubtitleClosed"
+  | "gateSubscriptionSubtitle"
+  | "gateSubscriptionSubtitleClosed";
+
 /**
  * The gate's subtitle. When the checkout is open: exactly the original
  * strings. While it is closed, the expired gate has NO subtitle (its heading
  * says why, and the closed notice below carries "write to us" + the support
  * link); the paused gate keeps only the retention fact.
+ * The SUBSCRIPTION gate (a paid account past its grace) never says « essai » and promises nothing about
+ * the number (no release rule exists yet): calls stopped, settings kept, and « choose a plan » only
+ * while the checkout is open.
  */
 export function gateSubtitle(
   paused: boolean,
   planCheckoutOpen: boolean,
-  t: (key: "gateSubtitle" | "gatePausedSubtitle" | "gatePausedSubtitleClosed") => string,
+  t: (key: GateKey) => string,
+  kind: GateKind = "trial",
 ): string | null {
+  if (kind === "subscription") return planCheckoutOpen ? t("gateSubscriptionSubtitle") : t("gateSubscriptionSubtitleClosed");
   if (planCheckoutOpen) return paused ? t("gatePausedSubtitle") : t("gateSubtitle");
   return paused ? t("gatePausedSubtitleClosed") : null;
+}
+
+/** The gate's heading key: the subscription gate has its own; a trial keeps today's two. */
+export function gateHeadingKey(paused: boolean, kind: GateKind = "trial"): "gateHeading" | "gatePausedHeading" | "gateSubscriptionHeading" {
+  if (kind === "subscription") return "gateSubscriptionHeading";
+  return paused ? "gatePausedHeading" : "gateHeading";
 }
 
 /**
@@ -54,6 +75,7 @@ export function TrialExpiredGate({
   planCheckoutOpen,
   logoutAction,
   supportUrl,
+  gateKind = "trial",
 }: {
   plans: Plan[];
   /**
@@ -70,6 +92,8 @@ export function TrialExpiredGate({
   logoutAction: () => Promise<void>;
   /** The support WhatsApp link, built on the server (lib/support-contact.ts); null → no link, no "write to us". */
   supportUrl: string | null;
+  /** Which gate (the layout's dashboardGateKind): a paid subscription past its grace gets its own wording. */
+  gateKind?: GateKind;
 }) {
   const t = useTranslations("DashboardBilling");
   const tPlans = useTranslations("Plans");
@@ -112,7 +136,7 @@ export function TrialExpiredGate({
   };
 
   const sym = currencySymbol(currency);
-  const subtitle = gateSubtitle(paused, planCheckoutOpen, t);
+  const subtitle = gateSubtitle(paused, planCheckoutOpen, t, gateKind);
 
   return (
     <div className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-[#1e2937]/70 p-4 backdrop-blur-md sm:items-center">
@@ -143,10 +167,10 @@ export function TrialExpiredGate({
           <>
             <div className="text-center">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700 ring-1 ring-amber-200">
-                {paused ? t("statusPaused") : t("statusExpired")}
+                {paused && gateKind === "trial" ? t("statusPaused") : t("statusExpired")}
               </span>
               <h2 className="mt-3 font-display text-2xl tracking-tight text-[var(--color-foreground)]">
-                {paused ? t("gatePausedHeading") : t("gateHeading")}
+                {t(gateHeadingKey(paused, gateKind))}
               </h2>
               {subtitle && (
                 <p className="mt-1 text-sm text-[var(--color-muted-foreground)]">{subtitle}</p>

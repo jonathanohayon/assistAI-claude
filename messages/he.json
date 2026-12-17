@@ -1872,7 +1872,10 @@
     "pausedSince": "מושהה מאז {date}",
     "gatePausedHeading": "תקופת הניסיון שלכם הסתיימה",
     "gatePausedSubtitle": "הצטרפו לתוכנית כדי להפעיל את Tamara מחדש. ההגדרות שלכם נשארות, והמספר שלכם נשמר למשך 30 יום לאחר ההשהיה.",
-    "gatePausedSubtitleClosed": "ההגדרות שלכם נשארות, והמספר שלכם נשמר למשך 30 יום לאחר ההשהיה."
+    "gatePausedSubtitleClosed": "ההגדרות שלכם נשארות, והמספר שלכם נשמר למשך 30 יום לאחר ההשהיה.",
+    "gateSubscriptionHeading": "תוקף המנוי שלכם פג",
+    "gateSubscriptionSubtitle": "העוזר שלכם כבר לא עונה לשיחות. בחרו חבילה כדי להפעיל אותו מחדש. ההגדרות שלכם נשמרות.",
+    "gateSubscriptionSubtitleClosed": "העוזר שלכם כבר לא עונה לשיחות. ההגדרות שלכם נשמרות."
   },
   "DashboardLogs": {
     "metaTitle": "שיחות · Tamara",
