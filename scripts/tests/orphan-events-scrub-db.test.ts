@@ -142,7 +142,8 @@ async function main() {
   const LB = ORPHAN_SCOPE_LABELS.B;
   const LT = ORPHAN_SCOPE_LABELS.T;
   /** The B / T parts of a count line while both are empty. */
-  const BT0 = `; ${LB}: 0 in scope; ${LT}: 0 in scope`;
+  // T's count is timed on the 04 line (« (scan N ms) », VP 18/12): the expected part takes the run's own scanTMs.
+  const BT0 = (scanTMs: number | null | undefined) => `; ${LB}: 0 in scope; ${LT}: 0 in scope (scan ${scanTMs} ms)`;
   /** The B / T parts of a write summary while both changed nothing. */
   const BT_DONE = `; ${LB}: 0 (of which unclassified: 0; remaining: 0); ${LT}: 0 (of which unclassified: 0; remaining: 0)`;
 
@@ -158,8 +159,10 @@ async function main() {
   /** Scope A's run (a whole write run, or A's run already taken out of one) without its wall-clock fields. */
   const stable = (r: OrphanEventsScrubResult | OrphanEventsScrubbed) => {
     // The marker (with its wall-clock time) and the verify flag are asserted apart, where they matter.
-    const { elapsedMs, routeElapsedMs, verify: _verify, marker: _marker, scope: _scope, ...rest } = "scopes" in r || r.state !== "scrubbed" ? A(r as OrphanEventsScrubResult) : r;
+    const { elapsedMs, routeElapsedMs, verify: _verify, marker: _marker, scope: _scope, scanMs, ...rest } = ("scopes" in r || r.state !== "scrubbed" ? A(r as OrphanEventsScrubResult) : r) as OrphanEventsScrubbed & { scanMs?: number };
     assert.ok(elapsedMs >= 0 && routeElapsedMs >= elapsedMs, "the times are measured");
+    // T's scan time (VP 18/12) rides on every scope's result: measured, whole ms; asserted apart.
+    assert.ok(scanMs === undefined || (Number.isInteger(scanMs) && scanMs >= 0), "scanMs is whole ms");
     return rest;
   };
   const MARKER_KEY = orphanScrubDrainedKey();
@@ -223,7 +226,7 @@ async function main() {
   assert.deepEqual(countedRest, { state: "counted", examined: inScopeCount, wouldChange: expectedSet.length, unclassified: unclassifiedCount, total: sqlSet.length, totalB: 0, totalT: 0 });
   assert.equal(sqlSet.length, 13);
   assert.deepEqual([...countedNames].sort(), UNCLASSIFIED_NAMES, "U's names = the seeded unclassified names");
-  assert.equal(orphanEventsSummary(counted), `orphan events to scrub: ${LA}: 13 in scope (would change 13, of which unclassified: 2 [some_future_event, worker_event_unclassified]; when on: ~1 pass of 5000, up to 12 per hourly run: ~1 hourly run)${BT0}` + NO_ACC);
+  assert.equal(orphanEventsSummary(counted), `orphan events to scrub: ${LA}: 13 in scope (would change 13, of which unclassified: 2 [some_future_event, worker_event_unclassified]; when on: ~1 pass of 5000, up to 12 per hourly run: ~1 hourly run)${BT0(countedScan)}` + NO_ACC);
   assert.deepEqual(await snapshot(), before, "count-only: the WHOLE events table byte-identical");
   ok(`count-only: « ${orphanEventsSummary(counted)} », the events table byte-identical`);
 
@@ -319,7 +322,7 @@ async function main() {
   assert.equal(big.unclassified, 0);
   assert.equal(
     orphanEventsSummary(big),
-    `orphan events to scrub: ${LA}: ${extra} in scope (examined ${ORPHAN_EVENTS_SCRUB_CAP} = the cap, would change ${big.wouldChange} of them, of which unclassified: 0; when on: ~2 passes of ${ORPHAN_EVENTS_SCRUB_CAP}, up to 12 per hourly run: ~1 hourly run)${BT0}${NO_ACC}`,
+    `orphan events to scrub: ${LA}: ${extra} in scope (examined ${ORPHAN_EVENTS_SCRUB_CAP} = the cap, would change ${big.wouldChange} of them, of which unclassified: 0; when on: ~2 passes of ${ORPHAN_EVENTS_SCRUB_CAP}, up to 12 per hourly run: ~1 hourly run)${BT0((big as { scanTMs?: number }).scanTMs)}${NO_ACC}`,
   );
   ok(`count-only beyond the cap: « ${orphanEventsSummary(big)} »`);
   // ONE write run: 2 passes (5,000, then the 3 past the keyset cursor), remaining 0; then a run changes 0.
