@@ -185,13 +185,18 @@ type ColdTrace = { prevY: number | null; prevUrl: string; nav: string; restorati
 const RECORDER = `(() => {
   const s = (globalThis.__tileOpen = { frames: [], done: true, traceMs: 0, want: null, yBefore: 0, t0: 0 });
   const heading = (id) => document.querySelector('[data-tile-panel="' + id + '"] [data-tile-heading]');
+  // ONE frame reader: the per-frame recorder and the settled read after the fade (__tileFrame) both use it.
+  const frame = (id, t0) => {
+    const h = heading(id);
+    return { t: Math.round(performance.now() - t0), top: h ? Math.round(h.getBoundingClientRect().top * 10) / 10 : NaN, y: Math.round(scrollY) };
+  };
+  globalThis.__tileFrame = () => frame(s.want, s.t0);
   globalThis.__tileRecord = (id) => {
     s.frames = []; s.done = false; s.want = id; s.yBefore = Math.round(scrollY);
     const t0 = performance.now();
     s.t0 = t0;
     const step = () => {
-      const h = heading(id);
-      s.frames.push({ t: Math.round(performance.now() - t0), top: h ? Math.round(h.getBoundingClientRect().top * 10) / 10 : NaN, y: Math.round(scrollY) });
+      s.frames.push(frame(id, t0));
       const n = s.frames.length, elapsed = performance.now() - t0;
       const stop = s.traceMs > 0 ? elapsed >= s.traceMs : n >= 4 && s.frames[n - 1].top === s.frames[n - 2].top && s.frames[n - 1].y === s.frames[n - 2].y;
       if (stop || elapsed > 5000) { s.done = true; return; }
@@ -755,8 +760,9 @@ void runSuite(async () => {
 
   // ── 3. Normal motion: animated; at most ONE page scroll write after
   //    300 ms and it is the landing (ceiling 400 ms); the heading in the band
-  //    after the fade. PRESENCE first (fr 1280): the OLD animation's ending
-  //    re-planted (two timed scrollTo writes past 300 ms) → the settle verdict must be RED.
+  //    after the fade (WAITED for, bounded by FADE_WAIT_MS, then read once more). PRESENCE first
+  //    (fr 1280): the OLD animation's ending re-planted (two timed scrollTo writes past 300 ms) → the
+  //    settle verdict must be RED; an endless animation planted on the panel → the fade check RED.
   const MOTION_RUNS: [Locale, Width, boolean][] = WEBKIT ? [] : [["fr", 1280, true], ...LOCALES.flatMap((x) => WIDTHS.map((y): [Locale, Width, boolean] => [x, y, false]))];
   for (const [l, w, plantOld] of MOTION_RUNS) {
     // The plant (a presence control) runs whenever a sensor it proves runs.
@@ -806,7 +812,12 @@ void runSuite(async () => {
       if (plantOld) await until(`${what}: the planted old ending's two late writes`, page.waitForFunction(() => (globalThis as unknown as { __oldEndingDone?: boolean }).__oldEndingDone === true, undefined, { timeout: 10_000 }));
       const sp = sensorProblem(r, "business");
       assert.equal(sp, null, sp ?? "");
-      const fadeRunning = await page.evaluate(() => document.querySelector("[data-tile-panel]")?.getAnimations().filter((x) => x.playState === "running").length ?? -1);
+      // The trace's length is fixed (ms after the click); on a slow runner the fade starts late and is still
+      // running at its last frame (main 16/12, CI run 49932797392). So: WAIT for the panel's own fade to end
+      // (bounded), then read the heading ONCE more through the recorder's own frame reader, as the trace's
+      // final frame: the settle verdict judges the page AFTER the fade, at any runner speed.
+      const fade = await fadeSettled(page, "business");
+      r.frames.push(await settledFrame(page));
       // The page's scroll writes since the click, in ms since the click (the
       // recorder's t0), each with the scrollY it writes.
       const clickT0 = await page.evaluate(() => (globalThis as unknown as { __tileOpen: { t0: number } }).__tileOpen.t0);
@@ -823,9 +834,18 @@ void runSuite(async () => {
         // The late-write sensor itself saw them (not only the heading's band): both planted writes past SMOOTH_MS.
         assert.ok(v.after >= 2, `PRESENCE: the settle verdict must count the plant's two writes after ${SMOOTH_MS} ms; it counted ${v.after}: ${v.line}`);
         ok(`presence: ${what}: the settle verdict is RED (${v.problem.split(" (")[0]})`);
+        // PRESENCE for the bounded wait: an animation on the panel that never ends (planted, infinite) is
+        // still running after the wait's bound → the fade check is RED (the wait never hides it).
+        await page.evaluate(() => { document.querySelector('[data-tile-panel="business"]')?.animate([{ opacity: 1 }, { opacity: 0.99 }], { duration: 1000, iterations: Infinity, id: "planted-endless" }); });
+        const stuck = await fadeSettled(page, "business");
+        await page.evaluate(() => document.querySelector('[data-tile-panel="business"]')?.getAnimations().filter((x) => x.id === "planted-endless").forEach((x) => x.cancel()));
+        const stuckWhy = fadeProblem(stuck);
+        assert.ok(stuckWhy && stuck.waited >= FADE_WAIT_MS - 50, `PRESENCE: an endless animation on the panel must keep the fade check RED after the ${FADE_WAIT_MS} ms wait; read ${JSON.stringify(stuck)}`);
+        ok(`presence: ${what}: a planted endless animation on the panel is RED after the bounded wait (${stuckWhy})`);
       } else {
-        // The heading is judged AFTER the panel's 600 ms fade-up: none running at the final read.
-        assert.equal(fadeRunning, 0, `the panel's fade is still running at the final read (${fadeRunning})`);
+        // The heading is judged AFTER the panel's 600 ms fade-up: none running after the bounded wait.
+        const fadeWhy = fadeProblem(fade);
+        assert.equal(fadeWhy, null, fadeWhy ?? "");
         assert.equal(v.problem, null, v.problem ?? "");
         ok(`${what}: animated over ${v.distinct} positions; ${v.after} write(s) after ${SMOOTH_MS} ms, the landing write at ${v.landing} ms on the final scrollY (the write before at ${v.preLanding} ms; ≤ ${LANDING_CEILING_MS} ceiling), heading ${fmt(v.final - r.header)} px under the header after the fade (no animation running)`);
       }
@@ -1176,6 +1196,37 @@ async function gridHoldStep(page: Page, l: Locale, w: Width, query: string): Pro
   });
   gridMs += Date.now() - t;
 }
+
+/** The bound on the wait for the open panel's fade (its fade-up is 600 ms): a fade still running after it is RED. */
+const FADE_WAIT_MS = 3000;
+type FadeRead = { running: number; waited: number };
+
+/**
+ * Waits for the animations of panel `id` (its own, the fade-up) to finish, at most FADE_WAIT_MS, then counts
+ * those still running (-1 = no panel). `waited` = the ms it waited. Never a fixed sleep: it returns as soon
+ * as the fade ends (at once when none runs).
+ */
+function fadeSettled(page: Page, id: string): Promise<FadeRead> {
+  return page.evaluate(
+    async ([want, bound]) => {
+      const el = document.querySelector(`[data-tile-panel="${want}"]`);
+      if (!el) return { running: -1, waited: 0 };
+      const t = performance.now();
+      const ends = el.getAnimations().map((a) => a.finished.catch(() => undefined));
+      await Promise.race([Promise.all(ends), new Promise((res) => setTimeout(res, bound))]);
+      return { running: el.getAnimations().filter((x) => x.playState === "running").length, waited: Math.round(performance.now() - t) };
+    },
+    [id, FADE_WAIT_MS] as const,
+  );
+}
+
+/** null = the panel's fade has ended; else the sentence (the same one main used, plus the wait). */
+function fadeProblem(f: FadeRead): string | null {
+  return f.running === 0 ? null : `the panel's fade is still running at the final read (${f.running}) after waiting ${f.waited} ms`;
+}
+
+/** One more frame of the last open, read by the recorder's own frame reader (ms since the click). */
+const settledFrame = (page: Page) => page.evaluate(() => (globalThis as unknown as { __tileFrame: () => Frame }).__tileFrame());
 
 async function setTrace(page: Page, ms: number): Promise<void> {
   await page.evaluate((v) => ((globalThis as unknown as { __tileOpen: { traceMs: number } }).__tileOpen.traceMs = v), ms);
