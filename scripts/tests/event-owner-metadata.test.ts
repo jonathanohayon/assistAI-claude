@@ -9,17 +9,34 @@
 //   b) an unlisted / never-seen event name → metadata {}.
 //   c) valid values of the listed keys are kept (the allow-list is not a blank).
 //   d) the logs view renders no raw event name for an owner, and does for an admin.
+//   e) the owner's MESSAGE: a supplier word planted in the stored message, or a
+//      message equal to the event's own code → the rendered line has 0 hits and
+//      is never a snake_case code (the fail-closed net, the generic line).
+//      Presence: the old pass-through hits.
+//   f) the 8 coded WhatsApp / reminder events: their sentence for every failure
+//      in fr / en / he, EXACTLY ONE colon and a final full stop; an unknown
+//      failure → the sentence with no colon. Presence: a bad sentence is caught.
+//   g) a rebuilt theirs line carrying a supplier word (calendar_selected's
+//      calendarId) → the generic line.
 // Mock values only (+33 1 99 00 …, example.com).
 // Run with:  npx tsx scripts/tests/event-owner-metadata.test.ts
 import assert from "node:assert/strict";
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { createElement } from "react";
+import { createTranslator } from "use-intl/core";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { renderEventRow, type EventRow } from "../../app/[locale]/dashboard/logs/logs-view";
+import { CODED_EVENTS, FAILURE_KEYS } from "../../lib/console-coded-events";
+import { CONSOLE_EVENTS_NAMESPACE, type ConsoleText } from "../../lib/console-theirs-events";
 import { eventsForViewer, stripEngineFromMetadata } from "../../lib/engine-visibility";
 import { EVENT_CLASSES } from "../../lib/event-classes";
-import { OWNER_EVENT_METADATA, ownerEventMetadata, type OwnerKeySpec } from "../../lib/event-owner-metadata";
+import { OWNER_EVENT_METADATA, OWNER_WHATSAPP_FAILURES, ownerEventMetadata, type OwnerKeySpec } from "../../lib/event-owner-metadata";
+import { messageForDisplay } from "../../lib/monitoring-label";
+import { isSnakeCaseCode } from "../../lib/supplier-words";
 import { hits } from "../tenant-bundle-match.mjs";
 
 const supplierHits = (text: string): string[] => [...hits(text).keys()].map(String);
@@ -154,6 +171,108 @@ function rowsFor(value: unknown) {
     owners++;
   }
   console.log(`d) ${owners} event names hidden from the owner's row, shown to the admin`);
+}
+
+const ROOT = new URL("../../", import.meta.url).pathname;
+const LOCALES = ["fr", "en", "he"] as const;
+type Locale = (typeof LOCALES)[number];
+const catalogue = (l: Locale) =>
+  (JSON.parse(readFileSync(join(ROOT, `messages/${l}.json`), "utf8")) as Record<string, Record<string, string>>)[CONSOLE_EVENTS_NAMESPACE];
+const textFor = (l: Locale): ConsoleText => {
+  const t = createTranslator({ locale: l, messages: { [CONSOLE_EVENTS_NAMESPACE]: catalogue(l) } as never, namespace: CONSOLE_EVENTS_NAMESPACE as never }) as unknown as (
+    k: string,
+    v?: Record<string, string>,
+  ) => string;
+  return (k, v) => t(k, v as Record<string, string>);
+};
+
+// e) the owner's message: planted supplier words / the event's own code → never shown
+{
+  const PLANTED_MESSAGES = (event: string) => [
+    "Erreur twilio 21211 : le fournisseur openai a refusé",
+    "Échec LIVEKIT (room +33 1 99 00 01 23)",
+    "tool book_appointment failed",
+    event,
+    `  ${event}  `,
+  ];
+  let checked = 0;
+  for (const l of LOCALES) {
+    const text = textFor(l);
+    const generic = catalogue(l).generic;
+    for (const event of TENANT_EVENTS) {
+      for (const message of PLANTED_MESSAGES(event)) {
+        for (const level of ["info", "warn", "error"] as const) {
+          const r = { ...row(event, { ...FORBIDDEN }, message), level };
+          const [v] = eventsForViewer([r], false, { consoleText: text });
+          if (!v) continue;
+          const rendered = messageForDisplay(v.message);
+          assert.deepEqual(supplierHits(rendered), [], `${event} (${l}, ${level}): rendered line supplier-free: « ${rendered} »`);
+          assert.ok(!isSnakeCaseCode(rendered), `${event} (${l}, ${level}): rendered line is not a code: « ${rendered} »`);
+          assert.ok(rendered.trim() !== "", `${event}: a line is shown`);
+          checked++;
+        }
+      }
+      // Presence: the old pass-through showed the stored text as is.
+      assert.ok(supplierHits(messageForDisplay(PLANTED_MESSAGES(event)[0])).length > 0, "presence: the stored text hits");
+      assert.ok(isSnakeCaseCode(messageForDisplay(event)) || !event.includes("_"), `presence: ${event} as a message is a code`);
+    }
+    // Presence: a plain stored line is kept, not replaced by the generic one.
+    const [plain] = eventsForViewer([row("book_success", {}, "Rendez-vous confirmé pour demain")], false, { consoleText: text });
+    assert.equal(plain.message, "Rendez-vous confirmé pour demain", `${l}: a clean line is kept`);
+    const [code] = eventsForViewer([row("book_success", {}, "book_success")], false, { consoleText: text });
+    assert.equal(code.message, generic, `${l}: a code becomes the generic line`);
+  }
+  console.log(`e) ${checked} owner lines with planted words / codes: 0 hits, never a code`);
+}
+
+// f) the coded events: one sentence per (event × failure × locale)
+const colons = (s: string) => (s.match(/:/g) ?? []).length;
+const wellFormed = (s: string, withReason: boolean) => colons(s) === (withReason ? 1 : 0) && s.endsWith(".");
+{
+  // Presence: the checker catches a missing full stop and a second colon.
+  assert.ok(!wellFormed("Le rappel n'a pas pu être envoyé : numéro invalide", true), "presence: no full stop → caught");
+  assert.ok(!wellFormed("Le rappel : n'a pas pu être envoyé : numéro invalide.", true), "presence: two colons → caught");
+  assert.ok(!wellFormed("Le rappel n'a pas pu être envoyé : .", false), "presence: a colon without a reason → caught");
+  let pairs = 0;
+  for (const l of LOCALES) {
+    const c = catalogue(l);
+    const text = textFor(l);
+    for (const event of CODED_EVENTS) {
+      for (const failure of OWNER_WHATSAPP_FAILURES) {
+        const stored = row(event, { failure, sid: "SM00000000000000000000000000000000", errorCode: 63016, callerName: "Ana Exemple", toHash: "abcd", toLast4: "0123" }, event);
+        const [v] = eventsForViewer([stored], false, { consoleText: text });
+        const reason = c[FAILURE_KEYS[failure]];
+        assert.ok(reason && reason.trim(), `${l}: ${failure} has a reason`);
+        const expected = c[event].replace("{reason}", event === "appointment_reminder_sent" ? "" : c.reason_suffix.replace("{reason}", reason));
+        assert.equal(v.message, expected, `${event} × ${failure} (${l})`);
+        assert.ok(wellFormed(v.message, event !== "appointment_reminder_sent"), `${event} × ${failure} (${l}): one colon, final full stop: « ${v.message} »`);
+        assert.deepEqual(v.metadata, event === "appointment_reminder_sent" ? {} : { failure }, `${event}: the failure code only`);
+        assert.deepEqual(supplierHits(JSON.stringify(v)), []);
+        pairs++;
+      }
+      for (const unknown of ["twilio_63016", "other", undefined, 42]) {
+        const [v] = eventsForViewer([row(event, { failure: unknown, provider: "twilio" }, `${event}`)], false, { consoleText: text });
+        assert.equal(v.message, c[event].replace("{reason}", ""), `${event} (${l}): an unknown failure → no reason`);
+        assert.ok(wellFormed(v.message, false), `${event} (${l}): no colon, final full stop: « ${v.message} »`);
+        assert.deepEqual(v.metadata, {}, `${event}: an unknown failure is not kept`);
+      }
+    }
+  }
+  // Presence: the admin keeps the stored code and every field.
+  const raw = row("whatsapp_undelivered_owner", { failure: "outside_window", sid: "SM1", errorCode: 63016 }, "whatsapp_undelivered_owner");
+  assert.deepEqual(eventsForViewer([raw], true)[0], raw);
+  console.log(`f) ${pairs} (event × failure × locale) sentences: one colon, final full stop; unknown failures: no reason`);
+}
+
+// g) a rebuilt theirs line carrying a supplier word → the generic line
+{
+  for (const l of LOCALES) {
+    const text = textFor(l);
+    const [bad] = eventsForViewer([row("calendar_selected", { calendarId: "twilio-cal" }, "x")], false, { consoleText: text });
+    assert.equal(bad.message, catalogue(l).generic, `${l}: a calendar name with a supplier word → generic`);
+    const [good] = eventsForViewer([row("calendar_selected", { calendarId: "primary" }, "x")], false, { consoleText: text });
+    assert.equal(good.message, catalogue(l).calendar_selected.replace("{name}", "primary"), `${l}: presence, a clean calendar name is shown`);
+  }
 }
 
 console.log("event-owner-metadata: OK");

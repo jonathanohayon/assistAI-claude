@@ -19,6 +19,9 @@
 //   - call_received: toNumber (the tenant's own line), fromLast4 (the caller's
 //     last 4 digits), fromNumber (legacy rows: the screen keeps its last 4,
 //     lib/event-display.ts masks it before it leaves the server).
+//   - the WhatsApp / reminder events with a stored failure code (lib/whatsapp.ts
+//     WhatsAppFailure): `failure` only, a code from the closed list. The owner's
+//     line is rebuilt from it (lib/console-coded-events.ts).
 // NEVER listed: provider, sid, twilioSid, any *Sid, engine, model, topology,
 // usage, or any key whose values can carry a supplier name (free text).
 // Unit-tested in scripts/tests/event-owner-metadata.test.ts. Import-free.
@@ -33,6 +36,10 @@ export type OwnerKeySpec = OwnerValue | { readonly [subKey: string]: OwnerKeySpe
 /** The call origin kinds (lib/agent/contract.ts CallOrigin, plus the worker's "sip"). */
 export const OWNER_ORIGIN_KINDS = ["sip", "phone", "web", "call_me", "campaign", "outbound_test", "vox"] as const;
 
+/** lib/whatsapp.ts WHATSAPP_FAILURES (copied: this module stays import-free; a test pins the two equal). */
+export const OWNER_WHATSAPP_FAILURES = ["invalid_number", "not_on_whatsapp", "outside_window", "template_rejected", "rate_limited", "provider_error"] as const;
+export type OwnerWhatsAppFailure = (typeof OWNER_WHATSAPP_FAILURES)[number];
+
 /** A phone number: digits with an optional leading "+", 6 to 15 digits (E.164 or a local line). */
 const PHONE = /^\+?[0-9]{6,15}$/;
 /** Our own web test room (lib/live-test/mint.ts): "livetest-" + the account's uuid + a base-36 time. */
@@ -42,6 +49,8 @@ export const phoneValue: OwnerValue = (v) => (typeof v === "string" && PHONE.tes
 export const last4Value: OwnerValue = (v) => (typeof v === "string" && /^\d{4}$/.test(v) ? v : undefined);
 export const originKindValue: OwnerValue = (v) =>
   typeof v === "string" && (OWNER_ORIGIN_KINDS as readonly string[]).includes(v) ? v : undefined;
+export const whatsappFailureValue: OwnerValue = (v) =>
+  typeof v === "string" && (OWNER_WHATSAPP_FAILURES as readonly string[]).includes(v) ? v : undefined;
 export const livetestRoomValue: OwnerValue = (v) => (typeof v === "string" && LIVETEST_ROOM.test(v) ? v : undefined);
 
 /**
@@ -58,6 +67,15 @@ export const OWNER_EVENT_METADATA: Readonly<Record<string, { readonly [key: stri
     fromLast4: last4Value,
     fromNumber: phoneValue,
   },
+  // The coded WhatsApp / reminder events: the failure code only (never the
+  // sid, the error code, a hash, a last 4 or the caller's name).
+  appointment_reminder_failed: { failure: whatsappFailureValue },
+  whatsapp_failed_owner: { failure: whatsappFailureValue },
+  notify_failed: { failure: whatsappFailureValue },
+  whatsapp_failed_client: { failure: whatsappFailureValue },
+  owner_digest_failed: { failure: whatsappFailureValue },
+  whatsapp_undelivered_owner: { failure: whatsappFailureValue },
+  whatsapp_undelivered_client: { failure: whatsappFailureValue },
 };
 
 function pick(value: unknown, spec: { readonly [key: string]: OwnerKeySpec }): Meta {

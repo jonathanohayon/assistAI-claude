@@ -13,9 +13,12 @@
 //                 lib/engine-visibility.ts eventsForViewer (the owner allow-list,
 //                 lib/event-owner-metadata.ts). Route test: owner body 0
 //                 supplier hits; presence: the admin body keeps them.
-//   - derived:    reads event metadata server-side and returns only closed
-//                 facts (enums, validated dates, booleans). Test: planted rows,
-//                 0 hits; presence: the planted rows were read.
+//   - derived:    « derived, closed outputs »: reads event metadata server-side
+//                 and returns only closed facts. Test: planted rows, 0 hits;
+//                 presence: the planted rows were read; AND its OUTPUT SCHEMA
+//                 PINNED (VP 17/12): the EXACT set of output keys, each value's
+//                 closed type (enum / regex / boolean). A new field → RED
+//                 (presence: a planted extra key is caught).
 //   - projection: never selects metadata or message (ids, times, counts). Test:
 //                 the recorded projections on `events` hold no metadata /
 //                 message / event column; the output holds 0 hits.
@@ -48,9 +51,9 @@ const READERS: Reader[] = [
   // ── owner-facing ──
   { file: "app/api/dashboard/events/route.ts", kind: "rows", returns: "owner: event rows (message + allow-listed metadata) for the developer console log (logs-view.tsx)" },
   { file: "app/api/dashboard/call-metrics/route.ts", kind: "rows", returns: "owner: latency points from call_metrics rows read through eventsForViewer (LatencyChart)" },
-  { file: "lib/calls/query.ts", kind: "derived", returns: "owner: GET /api/dashboard/calls, /calls/[id], vox « Appels »: outcome / actions / empty reason (closed facts)" },
-  { file: "lib/owner-recap/deps.ts", kind: "derived", returns: "owner (WhatsApp / e-mail recap): a dedup boolean and the unconfirmed-write line keys" },
-  { file: "lib/call-type-db.ts", kind: "derived", returns: "owner (via calls.call_type): one CallType enum value, computed at call end" },
+  { file: "lib/calls/query.ts", kind: "derived", returns: "derived, closed outputs (schema pinned below). owner: GET /api/dashboard/calls, /calls/[id], vox « Appels »: outcome / actions / empty reason (closed facts)" },
+  { file: "lib/owner-recap/deps.ts", kind: "derived", returns: "derived, closed outputs (schema pinned below). owner (WhatsApp / e-mail recap): a dedup boolean and the unconfirmed-write line keys" },
+  { file: "lib/call-type-db.ts", kind: "derived", returns: "derived, closed outputs (schema pinned below). owner (via calls.call_type): one CallType enum value, computed at call end" },
   { file: "lib/dashboard-stats.ts", kind: "projection", returns: "owner: dashboard home KPIs (book_success count + first date)" },
   { file: "lib/owner-digest-run.ts", kind: "projection", returns: "owner (daily digest): booking / transfer counts; an already-sent boolean" },
   { file: "lib/owner-recap-email-send.ts", kind: "projection", returns: "owner (recap e-mail): a recently-sent boolean" },
@@ -106,6 +109,91 @@ function walk(dir: string, out: string[] = []): string[] {
   }
   console.log(`registry: ${found.length} readers of events, all classified`);
 }
+
+
+// ── Output schemas of the derived readers (exact keys, closed values) ──
+type Check = (v: unknown) => boolean;
+type Field = Check | { optional: true; check: Check };
+type Schema = Record<string, Field>;
+const oneOf = (...xs: unknown[]): Check => (v) => xs.includes(v);
+const re = (r: RegExp): Check => (v) => typeof v === "string" && r.test(v);
+const orNull = (c: Check): Check => (v) => v === null || c(v);
+const bool: Check = (v) => typeof v === "boolean";
+const int: Check = (v) => typeof v === "number" && Number.isInteger(v) && v >= 0;
+const str: Check = (v) => typeof v === "string";
+const obj: Check = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const opt = (check: Check): Field => ({ optional: true, check });
+const ISO = re(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+const UUID = re(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+const DATE = re(/^\d{4}-\d{2}-\d{2}$/);
+const TIME = re(/^\d{2}:\d{2}$/);
+/** Throws unless `v` has EXACTLY the schema's keys (optional ones may be absent), each value passing. */
+function pinSchema(label: string, v: unknown, schema: Schema) {
+  assert.ok(obj(v), `${label}: an object`);
+  const o = v as Record<string, unknown>;
+  const extra = Object.keys(o).filter((k) => !(k in schema));
+  assert.deepEqual(extra, [], `${label}: no key outside the pinned schema`);
+  for (const [k, f] of Object.entries(schema)) {
+    const optional = typeof f !== "function";
+    const check = typeof f === "function" ? f : f.check;
+    if (!(k in o)) {
+      assert.ok(optional, `${label}: ${k} missing`);
+      continue;
+    }
+    assert.ok(check(o[k]), `${label}: ${k} = ${JSON.stringify(o[k])} is outside its closed type`);
+  }
+}
+const OUTCOMES = ["booked", "cancelled", "rescheduled", "transferred", "conversation"];
+const CALL_LINE: Schema = {
+  id: UUID,
+  createdAt: ISO,
+  fromNumber: str,
+  toNumber: str,
+  contactName: orNull(str),
+  outcome: oneOf(...OUTCOMES),
+  durationSeconds: orNull(int),
+  hasTranscript: bool,
+  hasSummary: bool,
+  direction: oneOf("ltr", "rtl"),
+  emptyReason: opt(oneOf("unavailable", "no_conversation")),
+};
+const LIST_RESPONSE: Schema = {
+  items: Array.isArray,
+  nextCursor: orNull(str),
+  period: obj,
+  figures: obj,
+  accountLanguage: re(/^[a-z]{2}$/),
+  outcome: opt(oneOf(...OUTCOMES)),
+  connectorId: opt(UUID),
+};
+const LIST_ITEM: Schema = { ...CALL_LINE, responseSummary: orNull(obj) };
+const FIGURES: Schema = { callsReceived: int, booked: int, transferred: int };
+const PERIOD: Schema = { since: ISO, until: ISO };
+const detailSchema = (admin: boolean): Schema => ({
+  ...CALL_LINE,
+  summary: orNull(str),
+  transcript: Array.isArray,
+  transcriptRaw: orNull(str),
+  actions: Array.isArray,
+  responseTimes: orNull(obj),
+  ...(admin ? { adminTurnMetrics: orNull(obj) } : {}),
+});
+const ACTION: Record<string, Schema> = {
+  booked: { at: ISO, kind: oneOf("booked"), date: orNull(DATE), time: orNull(TIME) },
+  cancelled: { at: ISO, kind: oneOf("cancelled") },
+  rescheduled: { at: ISO, kind: oneOf("rescheduled"), date: orNull(DATE), time: orNull(TIME) },
+  transferred: { at: ISO, kind: oneOf("transferred"), ok: bool },
+  whatsapp_recap: { at: ISO, kind: oneOf("whatsapp_recap"), recipient: oneOf("caller", "owner"), status: oneOf("sent", "undelivered", "failed") },
+};
+const pinAction = (label: string, a: unknown) => {
+  const kind = (a as { kind?: unknown }).kind;
+  assert.ok(typeof kind === "string" && kind in ACTION, `${label}: action kind ${JSON.stringify(kind)} is pinned`);
+  pinSchema(`${label} (${kind})`, a, ACTION[kind as string]);
+};
+const LINE_KEYS = ["BOOK_DONE", "BOOK_NOT_KNOWN", "CANCEL_DONE", "CANCEL_NOT_KNOWN", "MOVE_DONE", "MOVE_NOT_KNOWN", "ORDER_NOT_RECORDED"];
+const UNCONFIRMED_LINE: Schema = { key: oneOf(...LINE_KEYS), date: opt(DATE), time: opt(TIME) };
+const CALL_TYPES = ["Annulation", "Modification", "Message", "RDV", "Transfert", "Info"];
+const throwsSchema = (fn: () => void) => assert.throws(fn, assert.AssertionError);
 
 // ── Seeded rows (mock) ──
 const PLANT = { provider: "twilio", twilioSid: "PN00000000000000000000000000000000", engine: "openai", model: "gpt-realtime-mock", usage: { provider: "openai", totalTokens: 9 } };
@@ -210,16 +298,36 @@ async function main() {
       seed([], execute);
       const l = await body(await list(new NextRequest(`http://localhost/api/dashboard/calls?since=2026-11-01T00:00:00.000Z&until=2026-11-30T00:00:00.000Z&${as}`)));
       assert.deepEqual(supplierHits(l), [], `calls list: 0 supplier hits: ${l}`);
-      assert.equal((JSON.parse(l) as { items: unknown[] }).items.length, 1, "presence: the call is listed");
+      const listBody = JSON.parse(l) as { items: unknown[]; figures: unknown; period: unknown };
+      assert.equal(listBody.items.length, 1, "presence: the call is listed");
+      pinSchema("calls list", listBody, LIST_RESPONSE);
+      pinSchema("calls list figures", listBody.figures, FIGURES);
+      pinSchema("calls list period", listBody.period, PERIOD);
+      for (const it of listBody.items) pinSchema("calls list item", it, LIST_ITEM);
+      // Presence: a new field on an item / the response → RED.
+      throwsSchema(() => pinSchema("planted", { ...(listBody.items[0] as object), provider: "x" }, LIST_ITEM));
+      throwsSchema(() => pinSchema("planted", { ...listBody, debug: {} }, LIST_RESPONSE));
+      throwsSchema(() => pinSchema("planted", { ...(listBody.items[0] as object), outcome: "twilio" }, LIST_ITEM));
       seed([], execute);
       const d = await body(await detail(new NextRequest(`http://localhost/api/dashboard/calls/${CALL_ID}?${as}`), { params: Promise.resolve({ id: CALL_ID }) }));
       assert.deepEqual(supplierHits(d), [], `call detail: 0 supplier hits: ${d}`);
-      const actions = (JSON.parse(d) as { actions: Array<{ kind: string; date?: string | null; status?: string }> }).actions;
+      const detailBody = JSON.parse(d) as { actions: Array<{ kind: string; date?: string | null; status?: string }> };
+      const isAdminView = as !== "";
+      pinSchema("call detail", detailBody, detailSchema(isAdminView));
+      const actions = detailBody.actions;
+      for (const a of actions) pinAction("call detail action", a);
+      throwsSchema(() => pinSchema("planted", { ...detailBody, errorCode: 63016 }, detailSchema(isAdminView)));
+      throwsSchema(() => pinAction("planted", { ...actions[0], sid: "SM1" }));
+      throwsSchema(() => pinAction("planted", { at: "2026-11-15T10:00:00.000Z", kind: "provider_call" }));
       assert.ok(actions.length >= 4, `presence: the planted events were read (${actions.length} actions)`);
       assert.equal(actions.find((a) => a.kind === "booked")!.date, null, "a planted date is not a date");
       assert.equal(actions.find((a) => a.kind === "rescheduled")!.date, "2026-11-20");
       assert.equal(actions.find((a) => a.kind === "whatsapp_recap")!.status, "undelivered", "the sid joins server-side, never served");
     }
+    // The vox « Appels » pages read the SAME two readers, never the admin field.
+    const vox = readFileSync(join(ROOT, "app/vox-site/[locale]/compte/_calls/source.ts"), "utf8");
+    assert.match(vox, /listCalls\(\{ userId, period, limit: DEFAULT_LIMIT, cursor, outcome: null \}\)/, "vox list = listCalls (schema pinned above)");
+    assert.match(vox, /getCallDetail\(userId, id, \{ admin: false \}\)/, "vox detail = getCallDetail, admin false (schema pinned above, owner shape)");
     tested.add("lib/calls/query.ts");
   }
 
@@ -233,6 +341,7 @@ async function main() {
     const recent = await ownerRecapRunDeps.recentOwnerEvents(OWNER_ID, new Date(0));
     assert.equal(recent.length, 1, "presence: the planted row was read");
     assert.equal(recentOwnerMessageExists(recent), true, "the reader's output is a boolean");
+    assert.ok(bool(recentOwnerMessageExists(recent)), "pinned: a boolean");
     seed([ev("owner_recap_lines_sent", { workerCallId: "worker-call-1", ...PLANT })]);
     assert.equal(await ownerRecapRunDeps.linesAlreadySent(OWNER_ID, "worker-call-1"), true, "linesAlreadySent: a boolean");
     const lines = resolveUnconfirmedLines(
@@ -240,6 +349,11 @@ async function main() {
       [{ event: "book_success", metadata: { date: "2026-11-15", time: "10:00", ...PLANT } }],
     );
     assert.deepEqual(lines, [{ key: "BOOK_DONE", date: "2026-11-15", time: "10:00" }], "presence: the event proved the write");
+    for (const line of [...lines, ...resolveUnconfirmedLines([{ tool: "order", outcome: "not_known" }, { tool: "move", outcome: "not_known" }], [])]) {
+      pinSchema("unconfirmed line", line, UNCONFIRMED_LINE);
+    }
+    throwsSchema(() => pinSchema("planted", { ...lines[0], provider: "twilio" }, UNCONFIRMED_LINE));
+    throwsSchema(() => pinSchema("planted", { ...lines[0], date: "twilio" }, UNCONFIRMED_LINE));
     assert.deepEqual(supplierHits(JSON.stringify(lines)), []);
     tested.add("lib/owner-recap/deps.ts");
   }
@@ -251,6 +365,8 @@ async function main() {
     seed([ev("book_success", { date: "twilio", ...PLANT })]);
     const t = await callTypeForCall({ userId: OWNER_ID, endedAt: new Date(Date.UTC(2026, 10, 15, 10, 2)), callId: null, durationSeconds: 120, summary: "", transcript: [] });
     assert.equal(t, "RDV", "presence: the planted book_success decided the type");
+    assert.ok(oneOf(...CALL_TYPES)(t), "pinned: one CallType");
+    assert.ok(!oneOf(...CALL_TYPES)("twilio"), "presence: a value outside the enum is caught");
     assert.deepEqual(supplierHits(t), []);
     tested.add("lib/call-type-db.ts");
   }
