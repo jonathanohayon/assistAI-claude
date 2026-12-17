@@ -119,12 +119,13 @@ export async function GET(req: NextRequest) {
       // console (vox has none): the reception default, Asia/Jerusalem. Never throws.
       const timeZone = await loadDisplayTimeZone(scope.userId, "reception");
       const plans = await getTranslations({ locale, namespace: "Plans" });
-      const billing = await getTranslations({ locale, namespace: "DashboardBilling" });
+      const events = await getTranslations({ locale, namespace: "ConsoleEvents" });
       ownerFormat = {
         locale,
         timeZone,
         planName: (key) => (plans.has(`${key}.name` as never) ? plans(`${key}.name` as never) : undefined),
-        periodWord: (p) => (p === "monthly" || p === "annual" ? billing(p) : undefined),
+        // Lower-case words for mid-sentence use (« Paiement reçu : …, annuel, … »), not the billing page's labels.
+        periodWord: (p) => (p === "monthly" ? events("period_monthly") : p === "annual" ? events("period_annual") : undefined),
       };
     } catch {
       ownerFormat = undefined;

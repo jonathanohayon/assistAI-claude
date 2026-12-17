@@ -118,6 +118,8 @@ export const CONSOLE_EVENTS_FR = {
   trial_paused: "Votre essai a pris fin.",
   trial_override_granted: "Votre essai a été activé jusqu'au {date}.",
   trial_override_granted_bare: "Votre essai a été activé.",
+  period_monthly: "mensuel",
+  period_annual: "annuel",
   subscription_cancelled: "Abonnement résilié : il reste actif jusqu'au {date}.",
   subscription_cancelled_bare: "Abonnement résilié.",
   subscription_resumed: "Résiliation annulée.",

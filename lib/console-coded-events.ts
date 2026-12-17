@@ -11,7 +11,7 @@
 // (AUDIT_LABELS), its parameters built ONLY from the allow-listed, validated
 // keys (lib/event-owner-metadata.ts OWNER_AUDIT_SENTENCE_KEYS):
 //   {plan}   the plan's display name (Plans.<key>.name, via OwnerFormat.planName);
-//   {period} the monthly / annual word (DashboardBilling.monthly / .annual);
+//   {period} the lower-case monthly / annual word (ConsoleEvents.period_monthly / _annual);
 //   {amount} Intl currency format in the viewer's locale (amount + currency);
 //   {date}   Intl long date in the ACCOUNT's time zone (OwnerFormat.timeZone).
 // A missing / invalid parameter: a single-parameter sentence falls back to its
@@ -101,7 +101,7 @@ export interface OwnerFormat {
   timeZone: string;
   /** Plans.<key>.name in the viewer's language; undefined → missing. */
   planName?: (key: string) => string | undefined;
-  /** DashboardBilling.monthly / .annual in the viewer's language; undefined → missing. */
+  /** ConsoleEvents.period_monthly / _annual (lower case, mid-sentence) in the viewer's language; undefined → missing. */
   periodWord?: (period: string) => string | undefined;
 }
 export const DEFAULT_OWNER_FORMAT: OwnerFormat = { locale: "fr", timeZone: JERUSALEM_TZ };

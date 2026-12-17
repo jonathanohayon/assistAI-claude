@@ -40,17 +40,26 @@ const textFor = (l: Locale): ConsoleText => {
   const t = createTranslator({ locale: l, messages: messages(l) as never, namespace: CONSOLE_EVENTS_NAMESPACE as never }) as unknown as (k: string, v?: Record<string, string>) => string;
   return (k, v) => t(k, v as Record<string, string>);
 };
-/** The route's OwnerFormat, from the same catalogues (Plans.<key>.name, DashboardBilling.monthly / .annual). */
+/** The route's OwnerFormat, from the same catalogues (Plans.<key>.name, ConsoleEvents.period_monthly / _annual: lower case, mid-sentence). */
 const formatFor = (l: Locale, timeZone = "Asia/Jerusalem"): OwnerFormat => {
   const m = messages(l);
   return {
     locale: l,
     timeZone,
     planName: (k) => ((m.Plans[k] as { name?: string } | undefined)?.name),
-    periodWord: (p) => (p === "monthly" || p === "annual" ? (m.DashboardBilling[p] as string) : undefined),
+    periodWord: (p) => (p === "monthly" || p === "annual" ? (m.ConsoleEvents[`period_${p}`] as string) : undefined),
   };
 };
 const LABELLED = Object.keys(AUDIT_LABELS) as AuditLabelEvent[];
+// The period word is lower case mid-sentence (« Paiement reçu : Réceptionniste, annuel, … »); presence: the
+// billing page's capitalized label would fail this.
+for (const l of ["fr", "en"] as const) {
+  for (const p of ["monthly", "annual"] as const) {
+    const w = formatFor(l).periodWord!(p)!;
+    assert.equal(w, w.toLowerCase(), `${l} ${p}: the period word is lower case (${w})`);
+  }
+  assert.notEqual(String(messages(l).DashboardBilling.annual), String(messages(l).DashboardBilling.annual).toLowerCase(), `presence ${l}: the billing label IS capitalized`);
+}
 
 // ── 1. Registry: every audit name is labelled (tenant) or label-less (admin) ──
 function registryProblems(names: readonly string[], classes: Record<string, EventClass>, labels: Record<string, unknown>, cats: Record<Locale, Record<string, string>>): string[] {
@@ -149,14 +158,15 @@ const SLOTS: Record<string, string[][]> = {
   subscription_paid: [["plan"], ["period"], ["amount", "currency"]],
 };
 const RAW = [...OWNER_PLAN_KEYS, "monthly", "annual", "ILS", "2026-12-31", "T21:30"];
-function problems(s: string, generic: string): string[] {
+// A raw value is flagged unless it IS the locale's own word for it (English's period words equal their codes).
+function problems(s: string, generic: string, ownWords: readonly string[] = []): string[] {
   const out: string[] = [];
   if (!s.endsWith(".")) out.push("no final full stop");
   if (/,\s*,|,\s*\.|:\s*[.,]|\s\.$|\s,|\{|\}/.test(s)) out.push("an empty slot");
   if (/ {2}/.test(s)) out.push("a double space");
   if (/\b(?:le|on|until|for|to|jusqu'au|à|ב-|עד|ל-)\s*\.$/.test(s) || /(?:ב-|ל-)\.$/.test(s)) out.push("a dangling word before the full stop");
   if (isSnakeCaseCode(s) || /[a-z]+_[a-z_]+/.test(s)) out.push("a raw code");
-  for (const r of RAW) if (s.includes(r)) out.push(`raw value ${r}`);
+  for (const r of RAW) if (s.includes(r) && !ownWords.includes(r)) out.push(`raw value ${r}`);
   if (supplierHits(s).length) out.push(`supplier ${supplierHits(s).join(",")}`);
   if (s === generic) out.push("the generic line");
   return out;
@@ -191,7 +201,7 @@ function problems(s: string, generic: string): string[] {
         // Through the real owner read: stored message = the code, plus forbidden keys.
         const row = { id: e, event: e, level: "info", message: e, metadata: { ...meta, orderId: "o-1", txnId: "t-1", provider: "twilio", by: "admin-1" } };
         const [v] = eventsForViewer([row], false, { consoleText: text, ownerFormat: f });
-        assert.deepEqual(problems(v.message, generic), [], `${e} (${l}, ${label}): « ${v.message} »`);
+        assert.deepEqual(problems(v.message, generic, [f.periodWord!("monthly")!, f.periodWord!("annual")!]), [], `${e} (${l}, ${label}): « ${v.message} »`);
         assert.deepEqual(supplierHits(JSON.stringify(v)), [], `${e} (${l}, ${label}): the row is supplier-free`);
         rendered++;
       }

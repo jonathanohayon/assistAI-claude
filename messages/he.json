@@ -3151,6 +3151,8 @@
     "signup_google": "החשבון נוצר עם Google.",
     "trial_paused": "תקופת הניסיון שלכם הסתיימה.",
     "trial_override_granted_bare": "תקופת הניסיון שלכם הופעלה.",
+    "period_monthly": "חודשי",
+    "period_annual": "שנתי",
     "subscription_cancelled": "המנוי בוטל: הוא נשאר פעיל עד {date}.",
     "subscription_cancelled_bare": "המנוי בוטל.",
     "subscription_resumed": "בקשת הביטול הוסרה.",

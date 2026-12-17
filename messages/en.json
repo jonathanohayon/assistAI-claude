@@ -3151,6 +3151,8 @@
     "signup_google": "Account created with Google.",
     "trial_paused": "Your trial ended.",
     "trial_override_granted_bare": "Your trial was activated.",
+    "period_monthly": "monthly",
+    "period_annual": "annual",
     "subscription_cancelled": "Subscription cancelled: it stays active until {date}.",
     "subscription_cancelled_bare": "Subscription cancelled.",
     "subscription_resumed": "Cancellation undone.",
