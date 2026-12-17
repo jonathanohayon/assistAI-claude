@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { AGENT_CALLER_UNAUTHORIZED_BODY, resolveAgentCallerGoogle } from "@/lib/google";
+import { classifyGoogleFailure } from "@/lib/google-failure";
 import { logEvent } from "@/lib/logger";
 import { callerFields } from "@/lib/event-pii";
 import {
@@ -132,13 +133,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Erreur Sheets";
+    // A closed code (lib/google-failure.ts), never the error's text: Google's
+    // message may quote the request (the caller's name, number, address).
+    const outcome = classifyGoogleFailure(err, "sheet");
     await logEvent({
       source: "sheets",
       event: "call_log_failed",
-      message: `Push appel échoué : ${msg.slice(0, 200)}`,
+      message: `Push appel échoué : ${outcome}`,
       level: "error",
       userId: caller.mode === "tenant" ? caller.userId : null,
-      metadata: { ...callerFields(body.fromNumber), error: msg },
+      metadata: { ...callerFields(body.fromNumber), outcome },
     });
     return NextResponse.json({ error: msg }, { status: 500 });
   }
