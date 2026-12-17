@@ -70,6 +70,12 @@
 //    must show the 20 px shift ("main: Δ N px"; else "the cause is
 //    elsewhere", fail-fast); the branch's read prints "branch: Δ N px".
 //    "timing: tile-open · grid holds still …" = the time of all its checks.
+// 4b. THE VOICE MODULE MOUNTS WITHOUT LAYOUT SHIFT (Q3, VP item 9, a CLS-style check): on the first cold load of
+//    ?tile=voice of every combo (no extra load), MODULE_SAMPLER reads [data-voice-module]'s height on every frame
+//    from the first frame it exists until it held still MODULE_STILL_MS (cap MODULE_CAP_MS from the document's
+//    start), then once more settled; nobody touches the page meanwhile (no user action), so every read must be within
+//    1 px of the first-paint one. Presence (fr 390, fail-fast, one load): a 24 px element planted INSIDE the module
+//    500 ms after it first exists (a late-growing element) → RED.
 // 7. --captures ONLY (VP 15/12, #697): the reception voice cards (name on the lead line, gender
 //    under it, no tone word) fr / en / he × 390 / 1280, collapsed and expanded; the connectors
 //    list's red line under an UNREACHABLE connector, per role (lead / voice), fr × 390 / 1280 +
@@ -307,6 +313,48 @@ const GRID_SAMPLER = `(() => {
   requestAnimationFrame(step);
 })();`;
 
+/** 4b: the module sampler stops once its height held still this long, or at the cap (ms from the document's start). */
+const MODULE_STILL_MS = 1000;
+const MODULE_CAP_MS = 4000;
+/** 4b: the voice module's height on every frame from its first one (Q3, VP item 9: no shift after first paint). */
+const MODULE_SAMPLER = `(() => {
+  const s = (globalThis.__vmHeights = []);
+  globalThis.__vmDone = false;
+  const t0 = performance.now();
+  let last = NaN, still = NaN;
+  const step = () => {
+    const now = performance.now();
+    const m = document.querySelector("[data-voice-module]");
+    if (m) {
+      const h = Math.round(m.getBoundingClientRect().height * 10) / 10;
+      s.push({ t: Math.round(now - t0), h });
+      if (!(Math.abs(h - last) <= 1)) { still = now; last = h; }
+    }
+    if ((m && now - still >= ${MODULE_STILL_MS}) || now - t0 >= ${MODULE_CAP_MS}) { globalThis.__vmDone = true; return; }
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+})();`;
+
+type ModuleHold = { problem: string | null; line: string };
+/** 4b: the current document's module heights (MODULE_SAMPLER) + a settled read; problem null = all within 1 px of the first. */
+async function moduleHoldRead(page: Page, what: string): Promise<ModuleHold> {
+  await until(`${what}: the module sampler to stop`, page.waitForFunction(() => (globalThis as unknown as { __vmDone?: boolean }).__vmDone === true, undefined, { timeout: MODULE_CAP_MS + 10_000 }));
+  await networkQuiet(page, `${what}: settled`, 300);
+  const r = await page.evaluate(() => ({
+    samples: ((globalThis as unknown as { __vmHeights?: { t: number; h: number }[] }).__vmHeights ?? []).slice(),
+    settled: Math.round((document.querySelector("[data-voice-module]")?.getBoundingClientRect().height ?? Number.NaN) * 10) / 10,
+  }));
+  const first = r.samples[0];
+  if (!first) return { problem: "the voice module was never sampled", line: "no samples" };
+  const reads = [...r.samples, { t: Number.NaN, h: r.settled }];
+  const worst = reads.reduce((a, b) => (Math.abs(b.h - first.h) > Math.abs(a.h - first.h) ? b : a), first);
+  const delta = Math.round(Math.abs(worst.h - first.h) * 10) / 10;
+  const line = `first paint ${first.h} px (at ${first.t} ms) → settled ${r.settled} px; largest Δ ${delta} px${Number.isFinite(worst.t) ? ` at ${worst.t} ms` : " (the settled read)"} over ${r.samples.length} frames`;
+  if (!Number.isFinite(r.settled)) return { problem: "no module at the settled read", line };
+  return { problem: delta > 1 ? `the voice module's height changed ${delta} px after its first paint (no user action)` : null, line };
+}
+
 type Write = { t: number; kind: string; y?: number; top?: number };
 /** The page's scroll writes since `t` (performance.now()), and its intent listeners added since `t` still attached. */
 const writesSince = (page: Page, t: number) => page.evaluate((since) => ((globalThis as unknown as { __writes: Write[] }).__writes ?? []).filter((w) => w.t >= since), t);
@@ -435,6 +483,7 @@ async function session(l: Locale, w: Width, account: number, motion: "reduce" | 
   await s.context.addInitScript(INSTRUMENT);
   await s.context.addInitScript(RECORDER);
   await s.context.addInitScript(GRID_SAMPLER);
+  await s.context.addInitScript(MODULE_SAMPLER);
   if (motion !== "reduce") await s.page.emulateMedia({ reducedMotion: motion });
   await signIn(s.page, l, account);
   return s;
@@ -579,6 +628,30 @@ void runSuite(async () => {
       ok(`presence (d): a late +4 px move of the grid (margin 20 px collapsing with the 16 px above) is seen RED (${v.problem}; ${v.line})`);
     });
     gridMs += Date.now() - t;
+
+    // (e) 4b's module sensor (Q3): a 24 px element planted inside the voice module 500 ms after it first exists → RED.
+    const growing = await context.newPage();
+    await named(growing, "fr 390 · presence (e): a late-growing element in the voice module", async () => {
+      await growing.addInitScript(() => {
+        const wait = () => {
+          const m = document.querySelector("[data-voice-module]");
+          if (!m) {
+            requestAnimationFrame(wait);
+            return;
+          }
+          setTimeout(() => {
+            const x = document.createElement("div");
+            x.style.height = "24px";
+            m.appendChild(x);
+          }, 500);
+        };
+        requestAnimationFrame(wait);
+      });
+      await growing.goto(`${BASE()}/fr/dashboard/my-agent?tile=voice`);
+      const v = await moduleHoldRead(growing, "presence (e)");
+      assert.ok(v.problem, `PRESENCE: a late 24 px element in the module must be RED; it passed: ${v.line}`);
+      ok(`presence (e): a late-growing element in the voice module is seen RED (${v.problem}; ${v.line})`);
+    });
     await context.close();
     timing("tile-open · 1. presence controls (fr 390)");
   }
@@ -746,6 +819,13 @@ void runSuite(async () => {
           // The Linux-font width check on this same load (390 only, the first cold load of each tile; no extra navigation).
           if (w === 390 && k === 0) await step(page, `${l} ${w} · width fit ?tile=${id}`, async () => void (await fitReport.page(page, `${l} 390 ?tile=${id}`)));
           // The voice module at 1280 in the voice tile, on this same load (no extra navigation).
+          // 4b (Q3): the module mounted without a layout shift, on this same load (every combo).
+          if (id === "voice" && k === 0)
+            await step(page, `${l} ${w} · the voice module mounts without layout shift`, async () => {
+              const v = await moduleHoldRead(page, `${l} ${w} module hold`);
+              assert.equal(v.problem, null, `${v.problem} ${v.line}`);
+              ok(`${l} ${w}: the voice module holds its height from its first paint: ${v.line}`);
+            });
           if (w === 1280 && id === "voice" && k === 0) {
             await moduleFitStep(page, l);
             await testCardBesideStep(page, l);

@@ -3,7 +3,7 @@
 // « Mots à bien reconnaître », as VoiceBrick's KeyTerms (components/bricks/voice/VoiceBrick.tsx): the terms as
 // removable chips (none → no list), one input (max 40 chars, disabled at 50 terms, Enter adds), « Ajouter »
 // disabled while the input is blank. The input text is local; the list is the draft's.
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 import type { FieldErrorInfo } from "../field-errors";
 import { ariaInvalid, describedBy, FieldErrorLine } from "../FieldErrorLine";
@@ -18,7 +18,10 @@ export function KeyTermsField({
   onAdd,
   onRemove,
   error,
+  action,
 }: {
+  /** Q3: this field's own « Réinitialiser » (to the saved value), in its label row; absent = none. */
+  action?: ReactNode;
   m: MoreFieldsMessages;
   value: readonly string[];
   disabled?: boolean;
@@ -35,9 +38,12 @@ export function KeyTermsField({
   };
   return (
     <div data-vm-field="keyTerms">
-      <label htmlFor={id} className={LABEL}>
-        {m.keyTermsLabel}
-      </label>
+      <div className="flex items-center justify-between gap-3">
+        <label htmlFor={id} className={LABEL}>
+          {m.keyTermsLabel}
+        </label>
+        {action}
+      </div>
       <p className={HINT}>{m.keyTermsHint}</p>
       {value.length > 0 && (
         <ul className="mt-2 flex flex-wrap gap-2" data-vm-key-terms>

@@ -91,6 +91,14 @@ insert into connectors (user_id, name, url, mode)
 select id, 'Agent exemple', 'https://agent.example.com/vox', 'voice'
 from users where email = 'browser-36@example.com';
 
+-- Q3 (VP 17/12, item 7): the style switch OPENS warmth + emotion on OpenAI only (app_settings
+-- 'voice_style_opened_v1', lib/voice/style-opened.ts; read per request). The vox voice view then shows
+-- them on browser-36's « Comme le compte » (OpenAI) and NOT on its Grok option (closed there), so suite 96
+-- section 10 switches engines onto a REAL hidden control (the held slot + the module's sentence). The
+-- premise is pinned by scripts/tests/voice-module-q3-seed-premise.test.ts. Throwaway database only.
+insert into app_settings (key, value) values ('voice_style_opened_v1', '{"openai":["warmth","emotion"]}')
+on conflict (key) do update set value = excluded.value, updated_at = now();
+
 insert into agent_configs (user_id, instructions, greeting_instructions)
 select id, '', '' from users where email like 'browser-%@example.com';
 

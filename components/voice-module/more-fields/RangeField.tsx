@@ -2,7 +2,7 @@
 
 // A 1..N slider with a hint and its two end words (patience, noise), as VoiceBrick's Slider
 // (components/bricks/voice/VoiceBrick.tsx): native range, step 1, aria-valuetext « n / max ».
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 
 import type { FieldErrorInfo } from "../field-errors";
 import { ariaInvalid, describedBy, FieldErrorLine } from "../FieldErrorLine";
@@ -20,7 +20,10 @@ export function RangeField({
   disabled,
   onChange,
   error,
+  action,
 }: {
+  /** Q3: this field's own « Réinitialiser » (to the saved value), in its label row; absent = none. */
+  action?: ReactNode;
   field: string;
   label: string;
   hint: string;
@@ -37,9 +40,12 @@ export function RangeField({
   const hintId = useId();
   return (
     <div data-vm-field={field}>
-      <label htmlFor={id} className={LABEL}>
-        {label}
-      </label>
+      <div className="flex items-center justify-between gap-3">
+        <label htmlFor={id} className={LABEL}>
+          {label}
+        </label>
+        {action}
+      </div>
       <p id={hintId} className={HINT}>
         {hint}
       </p>

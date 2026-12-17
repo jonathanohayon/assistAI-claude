@@ -23,7 +23,7 @@ import { fieldErrorPlacement, remainingFieldErrors } from "@/components/voice-mo
 // client navigations (same docs), so the theme should scope itself to this mount's [data-voice-site="reception"].
 import "./voice-module-theme.reception.css";
 import type { AdminFieldSet, VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale, VoiceSampleLanguage, VoiceTestSession } from "@/components/voice-module/types";
-import { RECEPTION_SURFACE, receptionApply, receptionModuleProps, type ReceptionSurface } from "@/components/voice-module-adapters/reception";
+import { RECEPTION_SURFACE, receptionApply, receptionDraft, receptionModuleProps, type ReceptionSurface } from "@/components/voice-module-adapters/reception";
 import { createReceptionStartTest } from "@/components/voice-module-adapters/reception-test";
 import { useDeveloperMode } from "@/components/bricks/use-developer-mode";
 import { useVoiceName } from "@/lib/use-voice-label";
@@ -91,8 +91,8 @@ export interface ReceptionVoiceModuleProps {
 
 /**
  * The described admin fields' loader (capability adminEngine, admins only): the admin kit is reached ONLY through
- * this dynamic import(), so its supplier words stay in that chunk. Called by the module once, on mount of its
- * developer panel. Exported for the units.
+ * this dynamic import(), so its supplier words stay in that chunk. Called by the module once, on the FIRST OPEN of
+ * its developer disclosure (Q3, VP item 9; before Q3: on mount). Exported for the units.
  */
 export async function loadReceptionAdminKit(opts: Parameters<typeof import("./reception-admin-fields").createReceptionAdminKit>[0]): Promise<ReceptionAdminKit> {
   const m = await import("./reception-admin-fields");
@@ -236,6 +236,9 @@ export function ReceptionVoiceModule({
         {...props}
         loadAdminFields={loadAdminFields}
         adminFields={adminFields}
+        // Q3 (VP item 5c): the voice as last SAVED, mapped like the value: « Modifié » per section and each changed
+        // control's « Réinitialiser » (back to it). Absent (the outbound editor, the « wow » preview) → neither.
+        {...(savedValue ? { saved: receptionDraft(savedValue, choice) } : {})}
         {...(fieldErrors?.length ? { fieldErrors } : {})}
         onChange={(draft, edit) => {
           if (fieldErrors?.length && onFieldErrorsChange) {

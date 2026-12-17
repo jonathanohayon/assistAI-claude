@@ -8,6 +8,9 @@
 // touched; touching the slider commits the notch under the thumb even when it doesn't move (VoiceBrick's `touch`),
 // ONE edit per gesture (the gesture's own change event, else its pointer-up / key-up). Q1: a key-up is a touch only
 // for a key that changes the value (arrows, Home / End / PageUp / PageDown), never Tab / Shift / a modifier.
+// Q3 (VP item 5b, verified): five LABELLED stops (the notches; Très lent / Normal / Très rapide written under the
+// track), the native range's own keys (arrows one stop, Home / End the ends, PageUp / PageDown), and the value
+// ANNOUNCED as the stop's word (aria-valuetext = « Lent », « Personnalisé »…, never the number).
 import type { KeyboardEvent, SyntheticEvent } from "react";
 
 import type { FieldErrorInfo } from "./field-errors";

@@ -35,6 +35,23 @@
 //   - Q2 VP 17/12 (« each fact once »), DECLARED, NO record edit: the module's « Non enregistré » tag and its in-panel
 //     summary rendering are DELETED (the save dock says « Modifications non enregistrées »); both were module
 //     additions, never in the record.
+//   - Q3 (VP 17/12 items 5 + 9), 36 fixtures (every one that shows the preset chips: the admin views), 1 control
+//     group, ONE record edit:
+//       · preset chips · radio « Chaleureux » / « Professionnel » / « Dynamique » / « Posé » · hint (aria-describedby)
+//         null → its one line, VP's wording (17/12, verbatim): « Une voix douce et accueillante. » / « Un ton net et
+//         courtois, qui va droit au but. » / « Une voix pleine d'énergie et d'entrain. » / « Une voix tranquille, qui
+//         prend son temps. » · VP item 5a (144 controls = 36 fixtures × 4 chips; nothing else in the record changed).
+//         (A first Q3 draft recorded « Le client entend … »; VP rewrote it before merge: the record holds the final.)
+//     DECLARED, NO record edit:
+//       · « Réglages développeur » · item 9: the admin chunk (and the described fields' loader) mount on the
+//         developer disclosure's FIRST OPEN, no longer with the module. The MODULE side now opens that disclosure with
+//         one real click before the fixture's actions and its snapshot (renderSide), as an admin does to reach those
+//         fields, so the same recorded states are compared (unchanged). Only the disclosure button's aria-expanded
+//         changes, and the disclosure buttons are not part of a signature.
+//       · the disclosures' « Modifié » and the per-control « Réinitialiser » (item 5c) appear only with the module's
+//         `saved`; no fixture passes savedValue to ReceptionVoiceModule (the config form does), so no recorded state
+//         changes. The pace's own « Réinitialiser » keeps today's meaning (→ Normal) and its recorded states.
+//       · the engine's hidden-control sentence (items 5d/e) is vox's (engineHidden); reception passes none.
 // « Nothing lost », the STATES pass (VP's ruling 16/12, after the order unit missed the pace « Personnalisé » state):
 // every reception control VoiceBrick / VoiceAdminFields / VoiceSamplesAdmin draw TODAY, in each of its states, must
 // draw the same state on the module mount (ReceptionVoiceModule → VoiceModule + the described admin kit).
@@ -794,6 +811,13 @@ async function main() {
       names: () => scopeEls().filter(isControl).map((e) => nameOf(e, container)),
       settle,
     };
+    // Q3 (VP item 9, DECLARED in the header): the admin chunk mounts on the developer disclosure's FIRST OPEN. The
+    // module side opens « Réglages développeur » (one real click) before the fixture's actions and its snapshot, as an
+    // admin does to reach those fields; the disclosure buttons are not in a signature (snapshot skips them).
+    if (side === "module") {
+      const dev = scopeEls().find((e) => e.tagName === "button" && norm(e.textContent) === "Réglages développeur");
+      if (dev) await click(ctx, dev);
+    }
     if (f.actions) await f.actions(ctx);
     // No handler / effect may have thrown (React reports those through reportError, a browser logs them).
     assert.deepEqual(DOM_ERRORS.splice(0).map(String), [], `${f.name} (${side}): no error thrown in a handler or effect`);

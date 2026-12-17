@@ -49,6 +49,19 @@
 //      féminines »; vox lists its recommended voices only, all shown, so no count button there: asserted and said);
 //      q2-playing-vox-1280 (a card PLAYING: data-state, the stop name, the progress ring; the audio paused by the
 //      test to hold the shot); q2-lend-voice-summary-vox-1280 (lend-voice: no summary line).
+//  10. Q3 (VP item 5d/e): AN ENGINE CHANGE HOLDS THE PLACE of a style control the new engine does not set. 1280,
+//      the page reloaded (nothing saved), « Plus de réglages » opened (its scales measured): the geometry of the
+//      style slots is read (each [data-vm-slot]'s height, and the style section's bottom relative to the pace slot's
+//      top), then each other engine option is chosen (a draft edit, never saved) until one shows the module's
+//      sentence ([data-vm-engine-hidden]); its slots and the bottom must be within 1 px of before (no timing: the
+//      geometry before / after), the sentence the module's own. PRESENCE: the held slot's min-height removed in
+//      page → the same read differs → RED. The original option is put back. The page's first render keeps the style
+//      rollout gate closed (account-source.ts, `opened` {} until its switch lands); the voice route's answers honour
+//      it, so the section first SAVES one voice change (another card; voice_config put back in the finally) and works
+//      on the view that save returns. The CASE IS SEEDED (VP 17/12 item 7:
+//      seed.sql opens warmth + emotion on OpenAI only, so « Comme le compte » shows them and the Grok option does
+//      not; pinned by scripts/tests/voice-module-q3-seed-premise.test.ts): no option hiding a control → RED (the
+//      check may never run empty).
 // « Tester » (the agent test) and the mic button are NEVER clicked; the mic route gets 0 requests. (sections 1–7: the real app;
 // section 8 clicks it only on the fake app, whose transport opens nothing).
 // `timing: vox-voice · <section> <s>` per section.
@@ -60,6 +73,7 @@ import type { Locator, Page, Request } from "playwright-core";
 import { VOX_PATHS } from "../../../components/vox/routes";
 import { VOICE_FIELD_SENTENCES } from "../../../components/voice-module/field-sentences";
 import { VOICE_MODULE_MESSAGES } from "../../../components/voice-module/messages";
+import { STYLE_MESSAGES } from "../../../components/voice-module/style-messages";
 import { recommendedVoices } from "../../../lib/voice/catalogue";
 import { VOICE_SAMPLE_VERSION } from "../../../lib/voice/samples";
 import { FIT_HEADROOM, fitCheck, fitLine } from "./width-fit";
@@ -604,6 +618,81 @@ void runSuite(async () => {
       if (w === 1280 && l === "fr") await roleShots("lead-back-1280-fr");
     }
     timing("7. lend-voice role", t);
+
+    // ── 10. Q3: an engine change holds the place of a control the engine does not set ──
+    t = Date.now();
+    {
+      await setViewport(page, 1280);
+      await until("q3 engine: the agent page", page.reload({ waitUntil: "load" }));
+      await until("q3 engine: the module", page.locator(MODULE).waitFor());
+      await networkQuiet(page, "q3 engine 1280", 300, 20_000);
+      // The page's first render keeps the style rollout gate closed (account-source.ts: `opened` stays {} until its
+      // switch lands); the voice route's answers honour it (connector-voice-deps.ts getStyleOpened). So ONE voice save
+      // (another card, put back in the finally with the rest of voice_config) brings the seeded switch on screen.
+      await page.locator(`${RADIOS}[aria-checked="false"]`).first().click();
+      await waitUntil("q3 engine: « Enregistrer » enabled", () => save.isEnabled());
+      const patched = page.waitForResponse((r) => new URL(r.url()).pathname === VOICE_PATH && r.request().method() === "PATCH");
+      await save.click();
+      assert.equal((await patched).status(), 200, "q3 engine: the voice save answered 200 (its view carries the opened controls)");
+      await networkQuiet(page, "q3 engine: after the save", 300, 10_000);
+      const engine = page.locator(`${MODULE} [data-voice-engine]`);
+      assert.ok((await engine.count()) > 0, "q3 engine: the engine row (VOX_ENGINE_CHOICE=on, prod's switch)");
+      {
+        const more = page.locator(`${MODULE} [data-vm-disclosure="more"] button[aria-expanded]`);
+        if ((await more.count()) > 0 && (await more.getAttribute("aria-expanded")) === "false") await more.click();
+        type Geo = { slots: Record<string, number>; below: number; hidden: string[] };
+        const geo = () =>
+          page.evaluate((mod): Geo => {
+            const root = document.querySelector(mod)!;
+            const slots: Record<string, number> = {};
+            for (const el of root.querySelectorAll<HTMLElement>("[data-vm-slot]")) slots[el.dataset.vmSlot!] = Math.round(el.getBoundingClientRect().height * 10) / 10;
+            const pace = root.querySelector("[data-vm-slot]")?.getBoundingClientRect().top ?? Number.NaN;
+            const style = root.querySelector("[data-vm-style]")!.getBoundingClientRect().bottom;
+            return { slots, below: Math.round((style - pace) * 10) / 10, hidden: [...root.querySelectorAll("[data-vm-engine-hidden]")].map((e) => `${e.getAttribute("data-vm-engine-hidden")}: ${e.textContent}`) };
+          }, MODULE);
+        const differs = (a: Geo, b: Geo) =>
+          [...new Set([...Object.keys(a.slots), ...Object.keys(b.slots)])].filter((k) => !(Math.abs((a.slots[k] ?? -99) - (b.slots[k] ?? 99)) <= 1)).map((k) => `slot ${k} ${a.slots[k]} → ${b.slots[k]} px`).concat(Math.abs(a.below - b.below) <= 1 ? [] : [`the style section's bottom (from the first slot) ${a.below} → ${b.below} px`]);
+        const original = await engine.inputValue();
+        const all = (await engine.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))).filter(Boolean);
+        // Each option once (draft edits, never saved), « Plus de réglages » opened each time (it may remount closed).
+        const read = async (o: string): Promise<Geo> => {
+          if ((await engine.inputValue()) !== o) await engine.selectOption(o);
+          await networkQuiet(page, `q3 engine → ${o}`, 300, 10_000);
+          if ((await more.count()) > 0 && (await more.getAttribute("aria-expanded")) === "false") await more.click();
+          return geo();
+        };
+        const hidesFine = (g: Geo) => g.hidden.some((h) => h.startsWith("warmth") || h.startsWith("emotion"));
+        let show: string | null = null;
+        let hide: string | null = null;
+        const seen: string[] = [];
+        for (const o of all) {
+          const g = await read(o);
+          seen.push(`${o}: slots ${JSON.stringify(g.slots)} hidden [${g.hidden.length}]`);
+          if (!show && g.slots["scale.warmth"] && g.slots["scale.emotion"] && !hidesFine(g)) show = o;
+          if (!hide && hidesFine(g)) hide = o;
+        }
+        assert.ok(show, `q3 engine: the seeded switch shows warmth + emotion on one option (${seen.join(" | ")})`);
+        assert.ok(hide, `q3 engine: one option hides warmth / emotion (the seed's premise): none did (${seen.join(" | ")})`);
+        const before = await read(show);
+        const found = { option: hide, after: await read(hide) };
+        {
+          const d = differs(before, found.after);
+          assert.deepEqual(d, [], `q3 engine → ${found.option}: the place is held (before ${JSON.stringify(before)}, after ${JSON.stringify(found.after)})`);
+          const words = Object.values(STYLE_MESSAGES.fr.engineHidden);
+          for (const h of found.after.hidden) assert.ok(words.some((w) => h.endsWith(w)), `q3 engine: the module's sentence (${h})`);
+          // Presence: the held slot's min-height removed → the same read differs → RED.
+          await page.evaluate((mod) => {
+            for (const el of document.querySelectorAll<HTMLElement>(`${mod} [data-vm-slot-held]`)) el.style.minHeight = "0px";
+          }, MODULE);
+          const planted = differs(before, await geo());
+          assert.ok(planted.length > 0, "presence: the held slot released in page → the geometry read differs → RED");
+          ok(`q3 engine: ${show} → ${found.option} hides ${found.after.hidden.join(" | ")}; every slot and the style section's bottom within 1 px (${JSON.stringify(before.slots)}, below ${before.below} → ${found.after.below} px); presence: the hold released → ${planted.join("; ")} → RED`);
+        }
+        await engine.selectOption(original);
+        await networkQuiet(page, "q3 engine: back to the original option", 300, 10_000);
+      }
+    }
+    timing("10. Q3 engine change holds the place", t);
 
     // ── 9. --captures only: Q2 (VP 17/12), each shot ASSERTED ──
     if (process.env.BROWSER_CAPTURES_DIR) {

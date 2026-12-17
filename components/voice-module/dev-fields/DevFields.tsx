@@ -2,7 +2,9 @@
 
 // « Réglages développeur »'s module-owned fields (types.ts, the dev block), in reception's order (VoiceBrick level 3):
 //   1. the admin block: the DESCRIBED admin fields (adminEngine, ./DescribedFields.tsx), then the voice-profile fields (adminLanguageHint / adminFillers / adminSpeakingStyle): a LAZY chunk
-//      (./AdminFields.tsx via React.lazy), fetched only when one of them is on, so its words never load otherwise;
+//      (./AdminFields.tsx via React.lazy), fetched only when one of them is on AND the developer disclosure has been
+//      opened once (`adminOpened`, Q3 VP item 9: before Q3 it was fetched, and the site's loader called, on mount);
+//      while it loads, the fallback draws the same frame (title + badge) and the module's loading line;
 //   2. « our limits » (devLimits): the hint, then the three numbers, ranges from the SITE (devFields.limitRanges);
 //   3. « Vitesse exacte » (devSpeed): empty = follows the pace, clamp from the site (devFields.speedRange).
 // Each control renders ONLY when its capability is on (and its value / data exist): off → nothing in the DOM.
@@ -15,7 +17,9 @@ import type { AdminFieldSet, DevLimitKey, VoiceModuleCapabilities, VoiceModuleDe
 import { DEV_LIMIT_KEYS } from "../types";
 import { editLimit, editSpeed } from "./dev-edits";
 import { DEV_MESSAGES } from "./dev-messages";
-import { LimitField, SpeedField } from "./fields";
+import { AdminBadge } from "../AdminBadge";
+import { STYLE_MESSAGES } from "../style-messages";
+import { AdminBlockFrame, AdminLoadingLine, LimitField, SpeedField } from "./fields";
 
 const AdminFields = lazy(() => import("./AdminFields").then((m) => ({ default: m.AdminFields })));
 
@@ -31,6 +35,8 @@ export interface DevFieldsProps {
   adminFields?: AdminFieldSet;
   /** A refused save's errors per control (../field-errors.ts). */
   errors?: FieldErrorMap;
+  /** The developer disclosure has been opened once (Disclosure's `opened`): only then the admin chunk mounts. */
+  adminOpened?: boolean;
 }
 
 /** The described admin fields render: capability on AND the site gives a loader or descriptors. */
@@ -47,7 +53,7 @@ export function adminFieldsShown(cap: VoiceModuleCapabilities, value: VoiceModul
   };
 }
 
-export function DevFields({ locale, capabilities: cap, value, onChange, data, disabled, loadAdminFields, adminFields, errors = NO_FIELD_ERRORS }: DevFieldsProps) {
+export function DevFields({ locale, capabilities: cap, value, onChange, data, disabled, loadAdminFields, adminFields, errors = NO_FIELD_ERRORS, adminOpened = false }: DevFieldsProps) {
   const m = DEV_MESSAGES[locale];
   const dev = value.dev;
   const shown = adminFieldsShown(cap, value);
@@ -105,10 +111,20 @@ export function DevFields({ locale, capabilities: cap, value, onChange, data, di
   // Reception's order (VoiceBrick level 3): the admin block (described fields, then the voice-profile fields), our
   // limits + speed, then the described `tail` (the samples). The admin chunk draws all three around `middle`; while
   // it loads, `middle` alone shows.
+  // The admin chunk's fallback (its first open): the same frame, the loading line, then our limits + speed.
+  const s = STYLE_MESSAGES[locale];
+  const loading = (
+    <>
+      <AdminBlockFrame title={m.adminTitle} badge={<AdminBadge label={s.admin} title={s.adminTitle} />} below={middle !== null}>
+        <AdminLoadingLine text={m.adminLoading} />
+      </AdminBlockFrame>
+      {middle}
+    </>
+  );
   return (
     <div data-vm-dev-fields className="flex flex-col gap-4">
-      {anyAdmin ? (
-        <Suspense fallback={middle}>
+      {anyAdmin && adminOpened ? (
+        <Suspense fallback={loading}>
           <AdminFields
             locale={locale}
             shown={shown}

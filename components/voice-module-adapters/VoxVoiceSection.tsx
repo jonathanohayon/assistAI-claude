@@ -127,6 +127,8 @@ export function VoxVoiceSection({ locale, connectorId, target, view: initialView
         {...(data.testingScales ? { testingScales: data.testingScales } : {})}
         {...(data.voiceChoiceNote ? { voiceChoiceNote: data.voiceChoiceNote } : {})}
         {...(fieldErrors.length ? { fieldErrors } : {})}
+        {...(data.saved ? { saved: data.saved } : {})}
+        {...(data.engineHidden ? { engineHidden: data.engineHidden } : {})}
       />
       <p className={status?.kind === "error" ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-voice-status={status ? (status.kind === "saved" ? "saved" : sentenceKey(status.sentence)) : ""}>
         {line === "saved" ? t("account.voiceStyle.saved") : line === "error" && status?.kind === "error" ? t(sentenceKey(status.sentence)) : ""}

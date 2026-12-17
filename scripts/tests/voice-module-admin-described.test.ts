@@ -187,13 +187,17 @@ async function main() {
     ];
     const { VoiceModule } = await import("../../components/voice-module/VoiceModule");
     const { prerenderToNodeStream } = await import("react-dom/static");
+    // Q3 (VP item 9): the admin chunk mounts on the developer disclosure's first open; a server render cannot click,
+    // so DisclosurePrimed mounts it (closed): OFF must still draw nothing, ON must draw (the presence below).
+    const { DisclosurePrimed } = await import("../../components/voice-module/Disclosure");
+    const primed = (el: ReturnType<typeof createElement>) => createElement(DisclosurePrimed.Provider, { value: true }, el);
     for (const [who, caps] of offCases) {
       assert.equal(caps.adminEngine, false, `${who}: adminEngine off`);
       assert.equal(describedShown(caps, { loadAdminFields: spy }), false, `${who}: the described block is not shown`);
       const st: AdminLoadState[] = [];
       assert.equal(startAdminLoad({ described: describedShown(caps, { loadAdminFields: spy }), load: spy, called: { current: false }, report: (s) => st.push(s) }), false);
       const { prelude } = await prerenderToNodeStream(
-        createElement(VoiceModule, { locale: "fr", capabilities: caps, voices: [], value: receptionDraft(ADMIN_VOICE), onChange: () => {}, loadAdminFields: spy }),
+        primed(createElement(VoiceModule, { locale: "fr", capabilities: caps, voices: [], value: receptionDraft(ADMIN_VOICE), onChange: () => {}, loadAdminFields: spy })),
       );
       let html = "";
       for await (const c of prelude) html += c.toString();
@@ -222,7 +226,7 @@ async function main() {
     assert.deepEqual(sites, ["components/voice-module/dev-fields/AdminFields.tsx"], "the loader is called only in startAdminLoad");
     // With descriptors given (ON), the described fields render: the presence control for the DOM check above.
     const { prelude } = await prerenderToNodeStream(
-      createElement(VoiceModule, { locale: "fr", capabilities: admin, voices: [], value: receptionDraft(ADMIN_VOICE), onChange: () => {}, adminFields: { fields: [{ type: "note", id: "n", text: "N" }] } }),
+      primed(createElement(VoiceModule, { locale: "fr", capabilities: admin, voices: [], value: receptionDraft(ADMIN_VOICE), onChange: () => {}, adminFields: { fields: [{ type: "note", id: "n", text: "N" }] } })),
     );
     let html = "";
     for await (const c of prelude) html += c.toString();

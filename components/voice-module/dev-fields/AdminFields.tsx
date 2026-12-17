@@ -5,21 +5,23 @@
 // fields that name no supplier): the « Profil vocal » title + the admin badge, then « Indice de langue » and
 // « Mots de remplissage » side by side from sm, then « Style de parole » (free text, 300 characters).
 // Same behaviour: each select change and each keystroke is one edit (VoiceAdminFields onPatch).
-// Before them, the DESCRIBED admin fields (capabilities.adminEngine): the site's loader runs ONCE on mount (the
-// module keeps the developer panel mounted while closed, as VoiceBrick's level 3 mounted VoiceAdminFields: the
-// closest to today's timing), its result shows until the site passes its current `adminFields`. Its `tail` (the
-// samples) is drawn LAST, after `middle` (our limits + speed): VoiceBrick level 3's order.
+// Before them, the DESCRIBED admin fields (capabilities.adminEngine): the site's loader runs ONCE, when this chunk
+// mounts, which is the developer disclosure's FIRST OPEN (Q3, VP item 9; before Q3: on the module's mount); its
+// result shows until the site passes its current `adminFields`. Its `tail` (the samples) is drawn LAST, after
+// `middle` (our limits + speed): VoiceBrick level 3's order. The title / badge frame and the loading line are the
+// fallback's too (./fields.tsx AdminBlockFrame), so the chunk's arrival moves nothing.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { NO_FIELD_ERRORS, type FieldErrorInfo, type FieldErrorMap } from "../field-errors";
 import { ariaInvalid, describedBy, FieldErrorLine } from "../FieldErrorLine";
 import { STYLE_MESSAGES } from "../style-messages";
-import { AdminBadge } from "../StyleSection";
+import { AdminBadge } from "../AdminBadge";
 import { LANGUAGE_HINT_IDS, type AdminFieldSet, type LanguageHintId, type VoiceModuleDraft, type VoiceModuleEdit, type VoiceModuleLocale } from "../types";
 import { ADMIN_MESSAGES } from "./admin-messages";
 import { DescribedFields } from "./DescribedFields";
 import { editFillers, editLanguageHint, editSpeakingStyle } from "./dev-edits";
-import { FIELD_INPUT, FIELD_LABEL } from "./fields";
+import { DEV_MESSAGES } from "./dev-messages";
+import { AdminBlockFrame, AdminLoadingLine, FIELD_INPUT, FIELD_LABEL } from "./fields";
 
 export interface AdminFieldsProps {
   locale: VoiceModuleLocale;
@@ -30,7 +32,7 @@ export interface AdminFieldsProps {
   disabled?: boolean;
   /** capabilities.adminEngine: the described admin fields (types.ts AdminField). */
   described?: boolean;
-  /** The site's loader (called once, on mount, only when `described`). */
+  /** The site's loader (called once, when this chunk mounts = the developer disclosure's first open, only when `described`). */
   load?: () => Promise<AdminFieldSet>;
   /** The site's current descriptors: they win over the loader's result. */
   fields?: AdminFieldSet;
@@ -65,7 +67,8 @@ export function startAdminLoad(opts: {
 
 export function AdminFields({ locale, shown, value, onChange, disabled, described = false, load, fields, middle = null, errors = NO_FIELD_ERRORS }: AdminFieldsProps) {
   const m = ADMIN_MESSAGES[locale];
-  const [loadState, setLoadState] = useState<AdminLoadState>({ status: "idle" });
+  // A loader about to run reads « loading » from the first frame (the fallback's line, held: no blink).
+  const [loadState, setLoadState] = useState<AdminLoadState>(() => (described && load && !fields ? { status: "loading" } : { status: "idle" }));
   const called = useRef(false);
   const live = useRef(true);
   useEffect(() => {
@@ -77,23 +80,15 @@ export function AdminFields({ locale, shown, value, onChange, disabled, describe
   }, [described, load]);
   const set = described ? (fields ?? (loadState.status === "loaded" ? loadState.set : null)) : null;
   const s = STYLE_MESSAGES[locale];
+  const d = DEV_MESSAGES[locale];
   const dev = value.dev ?? {};
   const emit = ([next, edit]: readonly [VoiceModuleDraft, VoiceModuleEdit]) => onChange(next, edit);
   const tail = set?.tail?.length ? set.tail : null;
   return (
     <>
-      <div data-vm-dev="admin" className={middle ? "border-b border-[var(--vm-border)] pb-5" : undefined}>
-        <div data-vm-dev-admin className="flex flex-col gap-4">
-          <div className="flex items-center gap-2">
-            <h4 className="m-0 text-sm font-semibold text-[var(--vm-text)]">{m.title}</h4>
-            <AdminBadge label={s.admin} title={s.adminTitle} />
-          </div>
+      <AdminBlockFrame title={d.adminTitle} badge={<AdminBadge label={s.admin} title={s.adminTitle} />} below={middle !== null}>
           {described && set && <DescribedFields set={set} value={value} onChange={onChange} disabled={disabled} errors={errors} />}
-          {described && !set && loadState.status === "loading" && (
-            <p data-vm-admin-loading role="status" className="m-0 text-xs text-[var(--vm-muted)]">
-              {m.loading}
-            </p>
-          )}
+          {described && !set && loadState.status === "loading" && <AdminLoadingLine text={d.adminLoading} />}
           {described && !set && loadState.status === "error" && (
             <p data-vm-admin-load-error role="alert" className="m-0 text-xs font-semibold text-[var(--vm-danger-text)]">
               {m.loadError}
@@ -133,8 +128,7 @@ export function AdminFields({ locale, shown, value, onChange, disabled, describe
           {shown.speakingStyle && (
             <SpeakingStyle error={errors["admin.speakingStyle"]} label={m.speakingStyle} value={dev.speakingStyle ?? ""} disabled={disabled} onChange={(t) => emit(editSpeakingStyle(value, t))} />
           )}
-        </div>
-      </div>
+      </AdminBlockFrame>
       {middle}
       {tail && (
         <div data-vm-dev="admin-tail" className="flex flex-col gap-2 border-t border-[var(--vm-border)] pt-4">

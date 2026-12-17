@@ -10,18 +10,36 @@
 // Each control renders ONLY when its capability is on: nothing of a control that is off is in the DOM.
 // Every edit calls onChange(next, edit) with its exact kind (preset / pace / paceReset / scale + key).
 // Hook-free on purpose (the disclosures keep their own open state), so a unit can walk its element tree.
+// Q3 (VP item 5):
+//   (a) each preset chip carries its one line (STYLE_MESSAGES presetHint);
+//   (c) with the SAVED value (`saved`): the « Modifié » mark of the two DISCLOSURES only (« Plus de réglages » /
+//       « Réglages développeur », in the button: the only sign while closed; VP 17/12 dropped the Style one, its
+//       per-control reset already says where) and each changed preset /
+//       fine scale / « Plus de réglages » field's own « Réinitialiser » (to the saved value, ./saved-diff.ts); the
+//       pace keeps its own « Réinitialiser » (→ Normal, today's meaning);
+//   (d)(e) a control the engine does not set (`engineHidden`): one sentence in its place, in a slot that holds the
+//       control's height (./HeldSlot.tsx: given `engineHidden`, even [], the pace and the fine scales sit in slots,
+//       so an engine change never moves what is below); « Plus de réglages » stays while it holds such a sentence.
+// Item 9: the developer disclosure mounts its admin chunk only from its first open (DevFields adminOpened).
 import type { ReactNode } from "react";
 
+import { AdminBadge } from "./AdminBadge";
 import { DevFields } from "./dev-fields/DevFields";
+
+export { AdminBadge };
 import { Disclosure } from "./Disclosure";
 import { NO_FIELD_ERRORS, type FieldErrorMap } from "./field-errors";
 import { FineScale } from "./FineScale";
+import { HeldSlot } from "./HeldSlot";
+import { MORE_FIELDS_MESSAGES } from "./more-fields/messages";
 import { anyMoreField, MoreFields } from "./more-fields/MoreFields";
 import { PaceSlider } from "./PaceSlider";
 import { PresetChips } from "./PresetChips";
+import { ModifiedMark, ResetControl } from "./ResetControl";
+import { changedControls, modifiedSections, resetToSaved, type ResettableKey } from "./saved-diff";
 import { editPace, editPreset, editScale, hasExactSpeed, resetPace } from "./style-edits";
 import { STYLE_MESSAGES, dirOf } from "./style-messages";
-import type { AdminFieldSet, FineScaleKey, VoiceModuleCapabilities, VoiceModuleDevData, VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale } from "./types";
+import type { AdminFieldSet, EngineHiddenControl, FineScaleKey, VoiceModuleCapabilities, VoiceModuleDevData, VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale } from "./types";
 
 const FINE_SCALE_KEYS: readonly FineScaleKey[] = ["warmth", "emotion"];
 
@@ -47,6 +65,12 @@ export interface StyleSectionProps {
   errors?: FieldErrorMap;
   /** Bumped on a NEW refusal: a disclosure holding a control in error opens. 0 = never. */
   reveal?: number;
+  /** Q3: the draft as last saved (VoiceModuleProps.saved): « Modifié » + the per-control resets. Absent = none. */
+  saved?: VoiceModuleDraft;
+  /** Q3: the controls the engine does not set (VoiceModuleProps.engineHidden). Given (even []) = held slots. */
+  engineHidden?: readonly EngineHiddenControl[];
+  /** A unique prefix for the ids the section draws (the preset chips' name / line). */
+  idBase?: string;
 }
 
 const MORE_KEYS = ["scale.warmth", "scale.emotion", "patience", "bargeIn", "languageLock", "noise", "keyTerms", "pronunciations"];
@@ -54,18 +78,6 @@ const MORE_KEYS = ["scale.warmth", "scale.emotion", "patience", "bargeIn", "lang
 const revealFor = (reveal: number, errors: FieldErrorMap, inside: (key: string) => boolean): number =>
   reveal > 0 && Object.keys(errors).some(inside) ? reveal : 0;
 
-/** The violet « ADMIN » badge (cf. app/[locale]/dashboard/config/shared-ui.tsx AdminBadge, size xs). */
-export function AdminBadge({ label, title }: { label: string; title: string }) {
-  return (
-    <span
-      data-vm-admin-badge
-      title={title}
-      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--vm-admin-bg)] px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider text-[var(--vm-admin)]"
-    >
-      {label}
-    </span>
-  );
-}
 
 export function StyleSection({
   locale,
@@ -82,6 +94,9 @@ export function StyleSection({
   adminFields,
   errors = NO_FIELD_ERRORS,
   reveal = 0,
+  saved,
+  engineHidden,
+  idBase = "vm-style",
 }: StyleSectionProps) {
   const m = STYLE_MESSAGES[locale];
   const dir = dirOf(locale);
@@ -92,7 +107,37 @@ export function StyleSection({
     (a, b) => cap.fineScales.indexOf(a) - cap.fineScales.indexOf(b),
   );
 
-  const fine: ReactNode[] = scales.map((k) => (
+  // Q3 (c): what differs from the saved value.
+  const changed = changedControls(value, saved, cap);
+  const sections = modifiedSections(changed);
+  const mark = (section: "more" | "developer") => (sections.has(section) ? <ModifiedMark section={section} text={m.modified} /> : null);
+  const reset = (key: ResettableKey, label: string) => {
+    if (!changed.has(key)) return null;
+    const r = resetToSaved(value, saved, key);
+    return r ? <ResetControl control={key} text={m.paceReset} name={m.resetControl(label)} disabled={disabled} onReset={() => emit(r)} /> : null;
+  };
+  // Q3 (d)(e): the controls the engine does not set (only when their capability is off: a shown control wins).
+  const held = engineHidden !== undefined;
+  const hidden = engineHidden ?? [];
+  const hiddenPace = !cap.pace && hidden.includes("pace");
+  const hiddenFine = FINE_SCALE_KEYS.filter((k) => !scales.includes(k) && hidden.includes(k));
+  const hiddenLine = (k: EngineHiddenControl) => (
+    <p role="note" data-vm-engine-hidden={k} className="m-0 text-xs text-[var(--vm-muted)]">
+      {m.engineHidden[k]}
+    </p>
+  );
+  const slot = (name: string, isHeld: boolean, child: ReactNode) =>
+    held ? (
+      <HeldSlot key={name} name={name} held={isHeld}>
+        {child}
+      </HeldSlot>
+    ) : (
+      child
+    );
+
+  // Held slots keep ONE order whatever the engine shows (the module's: warmth, emotion), so a slot never moves.
+  const fineKeys: readonly FineScaleKey[] = held ? FINE_SCALE_KEYS.filter((k) => scales.includes(k) || hiddenFine.includes(k)) : scales;
+  const fine: ReactNode[] = fineKeys.map((k) => slot(`scale.${k}`, !scales.includes(k), !scales.includes(k) ? hiddenLine(k) : (
     <FineScale
       key={k}
       scaleKey={k}
@@ -108,8 +153,18 @@ export function StyleSection({
       disabled={disabled}
       onPick={(stop) => emit(editScale(value, k, stop))}
       error={errors[`scale.${k}`]}
+      reset={reset(`scale.${k}`, m.scale[k].label)}
     />
-  ));
+  )));
+  const m2 = MORE_FIELDS_MESSAGES[locale];
+  const moreResets = {
+    patience: reset("patience", m2.patienceLabel),
+    bargeIn: reset("bargeIn", m2.bargeInLabel),
+    languageLock: reset("languageLock", m2.languageLockLabel),
+    noise: reset("noise", m2.noiseLabel),
+    keyTerms: reset("keyTerms", m2.keyTermsLabel),
+    pronunciations: reset("pronunciations", m2.pronunciationsLabel),
+  };
 
   return (
     <div data-vm-style dir={dir} className="space-y-5">
@@ -117,6 +172,9 @@ export function StyleSection({
         <PresetChips
           label={m.styleLabel}
           labels={m.preset}
+          hints={m.presetHint}
+          idBase={`${idBase}-preset`}
+          reset={reset("preset", m.styleLabel)}
           value={value.preset}
           rtl={rtl}
           disabled={disabled}
@@ -126,7 +184,7 @@ export function StyleSection({
         />
       )}
 
-      {cap.pace && (
+      {(cap.pace || hiddenPace) && slot("pace", !cap.pace, !cap.pace ? hiddenLine("pace") : (
         <PaceSlider
           label={m.paceLabel}
           words={m.pace}
@@ -138,20 +196,24 @@ export function StyleSection({
           onReset={() => emit(resetPace(value))}
           error={errors.pace}
         />
-      )}
+      ))}
 
-      {(cap.moreSettings || anyMoreField(cap)) && (
-        <Disclosure name="more" title={m.moreSettings} reveal={revealFor(reveal, errors, (k) => MORE_KEYS.includes(k))}>
-          {cap.moreSettings && fine}
-          {anyMoreField(cap) && <MoreFields locale={locale} capabilities={cap} value={value} onChange={onChange} disabled={disabled} errors={errors} />}
+      {(cap.moreSettings || anyMoreField(cap) || hiddenFine.length > 0) && (
+        <Disclosure name="more" title={m.moreSettings} reveal={revealFor(reveal, errors, (k) => MORE_KEYS.includes(k))} mark={mark("more")}>
+          {(cap.moreSettings || hiddenFine.length > 0) && fine}
+          {anyMoreField(cap) && <MoreFields locale={locale} capabilities={cap} value={value} onChange={onChange} disabled={disabled} errors={errors} resets={moreResets} />}
           {cap.moreSettings && moreSettingsSlot}
         </Disclosure>
       )}
 
       {cap.developer && (
-        <Disclosure name="developer" title={m.developerSettings} reveal={revealFor(reveal, errors, (k) => /^(dev|admin|described)\./.test(k))}>
-          <DevFields locale={locale} capabilities={cap} value={value} onChange={onChange} data={devFields} disabled={disabled} loadAdminFields={loadAdminFields} adminFields={adminFields} errors={errors} />
-          {developerSlot}
+        <Disclosure name="developer" title={m.developerSettings} reveal={revealFor(reveal, errors, (k) => /^(dev|admin|described)\./.test(k))} mark={mark("developer")}>
+          {(opened: boolean) => (
+            <>
+              <DevFields locale={locale} capabilities={cap} value={value} onChange={onChange} data={devFields} disabled={disabled} loadAdminFields={loadAdminFields} adminFields={adminFields} errors={errors} adminOpened={opened} />
+              {developerSlot}
+            </>
+          )}
         </Disclosure>
       )}
     </div>

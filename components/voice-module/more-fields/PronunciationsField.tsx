@@ -3,7 +3,7 @@
 // « Prononciations », as VoiceBrick's Pronunciations (components/bricks/voice/VoiceBrick.tsx): the entries
 // « term dit « sayAs » » with a remove button (none → no list), two inputs (40 / 80 chars, labelled for screen
 // readers), « Ajouter » disabled while either is blank or at 50 entries. The input texts are local.
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 import type { VoicePronunciation } from "../types";
 import type { FieldErrorInfo } from "../field-errors";
@@ -19,7 +19,10 @@ export function PronunciationsField({
   onAdd,
   onRemove,
   error,
+  action,
 }: {
+  /** Q3: this field's own « Réinitialiser » (to the saved value), in its label row; absent = none. */
+  action?: ReactNode;
   m: MoreFieldsMessages;
   value: readonly VoicePronunciation[];
   disabled?: boolean;
@@ -37,8 +40,10 @@ export function PronunciationsField({
     setSayAs("");
   };
   return (
-    <fieldset data-vm-field="pronunciations" className="m-0 min-w-0 border-0 p-0">
+    <fieldset data-vm-field="pronunciations" className="relative m-0 min-w-0 border-0 p-0">
       <legend className={LABEL}>{m.pronunciationsLabel}</legend>
+      {/* Outside the legend (its text names the group): on the legend's line, at the end. */}
+      {action ? <div className="absolute end-0 top-0 flex h-5 items-center">{action}</div> : null}
       <p className={HINT}>{m.pronunciationsHint}</p>
       {value.length > 0 && (
         <ul className="mt-2 space-y-1.5" data-vm-pronunciations>

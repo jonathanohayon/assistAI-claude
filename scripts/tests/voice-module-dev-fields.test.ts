@@ -69,8 +69,11 @@ async function render(caps: VoiceModuleCapabilities, value: VoiceModuleDraft = r
   const { VoiceModule } = await import("../../components/voice-module/VoiceModule");
   const { prerenderToNodeStream } = await import("react-dom/static");
   const props: VoiceModuleProps = { locale, capabilities: caps, voices: [], value, onChange: () => {}, devFields: { limitRanges: ADVANCED_LIMITS, speedRange: SPEED_LIMITS } };
-  // prerender WAITS for the lazy admin chunk (renderToStaticMarkup would print its fallback).
-  const { prelude } = await prerenderToNodeStream(createElement(VoiceModule, props));
+  // prerender WAITS for the lazy admin chunk (renderToStaticMarkup would print its fallback). Q3 (VP item 9): the
+  // chunk mounts on the developer disclosure's first open; a server render cannot click, so DisclosurePrimed mounts it
+  // (the disclosure stays closed). The click path itself: scripts/tests/voice-module-q3-style.test.ts.
+  const { DisclosurePrimed } = await import("../../components/voice-module/Disclosure");
+  const { prelude } = await prerenderToNodeStream(createElement(DisclosurePrimed.Provider, { value: true }, createElement(VoiceModule, props)));
   let html = "";
   for await (const c of prelude) html += c.toString();
   return html;
@@ -123,7 +126,8 @@ async function main() {
       for (const k of ["developerHint", "advanced", "advancedHint", "unit", "speedFollowsPace"]) assert.ok(!(k in vb), `${l}: VoiceBrick.${k} gone`);
       // AdminVoiceProfile stays (the voice-profile copy contract reads it): the admin words stay EQUAL to it.
       const a = ADMIN_MESSAGES[l];
-      assert.equal(a.title, p.title);
+      // Q3: the title moved to DEV_MESSAGES (drawn by the admin chunk's fallback too), same words.
+      assert.equal(d.adminTitle, p.title);
       assert.equal(a.languageHint, p.fields.languageHint.label);
       assert.deepEqual(a.languageHintOptions, p.options.languageHint);
       assert.equal(a.fillers, p.fields.fillers.label);

@@ -10,6 +10,7 @@ import { createElement, type ComponentType, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { prerenderToNodeStream } from "react-dom/static";
 
+import { DisclosurePrimed } from "../../../components/voice-module/Disclosure";
 import { createReceptionAdminKit, type ReceptionAdminKit } from "../../../components/bricks/voice/reception-admin-fields";
 import { RECEPTION_OPTION_MATCH } from "../../../components/bricks/voice/reception-engine-costs";
 import { CLIENT_DEFAULT_VOICE, type ClientVoice } from "../../../components/bricks/voice/voice-client";
@@ -41,8 +42,11 @@ export const VOICE = {
 /** The « wow » preview's own state: the default voice. */
 export const WOW_VOICE: ClientVoice = CLIENT_DEFAULT_VOICE;
 
+// Q3 (VP item 9): the admin chunk now mounts on the developer disclosure's FIRST OPEN; a server render cannot click,
+// so the order units render with DisclosurePrimed (the lazy children mounted, the disclosure still closed): the same
+// markup as before Q3, where it mounted with the module.
 export async function render(el: ReactNode): Promise<string> {
-  const tree = createElement(Intl, { locale: "fr", messages, timeZone: "UTC" }, el);
+  const tree = createElement(DisclosurePrimed.Provider, { value: true }, createElement(Intl, { locale: "fr", messages, timeZone: "UTC" }, el));
   const { prelude } = await prerenderToNodeStream(tree);
   for await (const chunk of prelude) void chunk;
   return renderToStaticMarkup(tree);

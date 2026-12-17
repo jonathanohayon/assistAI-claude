@@ -4,6 +4,8 @@
 // lock, noise reduction, key terms, pronunciations. Each renders ONLY when its own capability is on: a field that
 // is off is not in the DOM, and no edit of it can be emitted. Every edit calls onChange(next, edit) with its kind
 // (./edits.ts). Hook-free on purpose (the fields keep their own input state), so a unit can walk its element tree.
+import type { ReactNode } from "react";
+
 import { NO_FIELD_ERRORS, type FieldErrorMap } from "../field-errors";
 import type { VoiceModuleCapabilities, VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale } from "../types";
 import {
@@ -37,6 +39,7 @@ export function MoreFields({
   onChange,
   disabled,
   errors = NO_FIELD_ERRORS,
+  resets = {},
 }: {
   locale: VoiceModuleLocale;
   capabilities: VoiceModuleCapabilities;
@@ -45,6 +48,8 @@ export function MoreFields({
   disabled?: boolean;
   /** A refused save's errors per control (../field-errors.ts). */
   errors?: FieldErrorMap;
+  /** Q3: each changed field's own « Réinitialiser » (StyleSection draws them from the saved value). */
+  resets?: Partial<Record<MoreFieldCapability, ReactNode>>;
 }) {
   const m = MORE_FIELDS_MESSAGES[locale];
   const emit = (r: FieldEditResult | null) => {
@@ -66,6 +71,7 @@ export function MoreFields({
           disabled={disabled}
           onChange={(screen) => emit(editPatience(value, screen))}
           error={errors.patience}
+          action={resets.patience}
         />
       )}
       {cap.bargeIn === true && (
@@ -77,6 +83,7 @@ export function MoreFields({
           disabled={disabled}
           onChange={(on) => emit(editBargeIn(value, on))}
           error={errors.bargeIn}
+          action={resets.bargeIn}
         />
       )}
       {cap.languageLock === true && (
@@ -88,6 +95,7 @@ export function MoreFields({
           disabled={disabled}
           onChange={(on) => emit(editLanguageLock(value, on))}
           error={errors.languageLock}
+          action={resets.languageLock}
         />
       )}
       {cap.noise === true && (
@@ -102,6 +110,7 @@ export function MoreFields({
           disabled={disabled}
           onChange={(level) => emit(editNoise(value, level))}
           error={errors.noise}
+          action={resets.noise}
         />
       )}
       {cap.keyTerms === true && (
@@ -112,6 +121,7 @@ export function MoreFields({
           onAdd={(raw) => emit(editAddKeyTerm(value, raw))}
           onRemove={(term) => emit(editRemoveKeyTerm(value, term))}
           error={errors.keyTerms}
+          action={resets.keyTerms}
         />
       )}
       {cap.pronunciations === true && (
@@ -122,6 +132,7 @@ export function MoreFields({
           onAdd={(term, sayAs) => emit(editAddPronunciation(value, term, sayAs))}
           onRemove={(term) => emit(editRemovePronunciation(value, term))}
           error={errors.pronunciations}
+          action={resets.pronunciations}
         />
       )}
     </>

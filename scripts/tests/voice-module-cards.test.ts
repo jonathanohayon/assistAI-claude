@@ -7,7 +7,8 @@ import Module from "node:module";
 import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { createSamplePlayer } from "../../components/voice-module/sample-player";
+// Q3: toggleListen moved to the player's own chunk (VoiceCards imports it with import() on the first « Écouter »).
+import { createSamplePlayer, toggleListen } from "../../components/voice-module/sample-player";
 import type { VoiceModuleDraft, VoiceModuleEdit, VoiceOption } from "../../components/voice-module/types";
 import {
   VoiceCards,
@@ -15,7 +16,6 @@ import {
   cardVoices,
   hiddenCount,
   pickCard,
-  toggleListen,
   type VoiceCardsViewProps,
 } from "../../components/voice-module/VoiceCards";
 import type { VoiceModuleCapabilities } from "../../components/voice-module/types";
