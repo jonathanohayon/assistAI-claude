@@ -33,7 +33,7 @@ select format('browser-%s@example.com', lpad(n::text, 2, '0')),
        'trialing',
        now() + interval '10 days',
        'Europe/Paris'
-from generate_series(1, 36) as n;
+from generate_series(1, 37) as n;
 
 -- browser-23: the admin mock account (helpers.ts ACCOUNTS.admin).
 update users set role = 'admin' where email = 'browser-23@example.com';
@@ -90,6 +90,18 @@ update users set site = 'vox' where email = 'browser-36@example.com';
 insert into connectors (user_id, name, url, mode)
 select id, 'Agent exemple', 'https://agent.example.com/vox', 'voice'
 from users where email = 'browser-36@example.com';
+
+-- browser-37: suite 94's DEFERRED-trial account (helpers.ts ACCOUNTS["trial-deferred"]):
+-- the trial could not start (VP 17/12), so the account is paused with
+-- users.trial_deferred_at / trial_deferred_cause set (exactly what
+-- lib/trial-history.ts trialDeferredFrom reads; a mock cause). Its dashboard
+-- shows the gate's deferred variant. Read-only: suite 94 (f) only looks.
+update users
+   set subscription_status = 'trial_paused',
+       trial_ends_at = now(),
+       trial_deferred_at = now(),
+       trial_deferred_cause = 'key_missing'
+ where email = 'browser-37@example.com';
 
 -- Q3 (VP 17/12, item 7): the style switch OPENS warmth + emotion on OpenAI only (app_settings
 -- 'voice_style_opened_v1', lib/voice/style-opened.ts; read per request). The vox voice view then shows

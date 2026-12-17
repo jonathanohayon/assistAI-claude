@@ -21,6 +21,7 @@
 // the env checks.
 
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 
 const url = process.env.SITE6_DB_TEST_URL;
 if (!url) {
@@ -34,6 +35,11 @@ if (Object.keys(process.env).some((k) => /^(LIVEKIT|TWILIO|RESEND|WHATSAPP|GOOGL
 }
 if (!(globalThis as { __site6Hooks?: boolean }).__site6Hooks) throw new Error("module hooks missing: run through scripts/site6-provisioning-db.sh");
 process.env.DATABASE_URL = url;
+// VP 17/12: one trial per e-mail fails CLOSED without TRIAL_EMAIL_KEY (a
+// verified account's trial is DEFERRED). A run-time key keeps this suite's
+// sign-ups on today's fresh trial (no trial_history row exists here).
+// Random, never printed.
+process.env.TRIAL_EMAIL_KEY = randomBytes(32).toString("hex");
 
 const g = globalThis as {
   __campgateSession?: { user: { id: string; email?: string } } | null;
@@ -84,7 +90,9 @@ async function main() {
       { email, displayName: "Mock Co", plan: TRIAL_PLAN_KEY, locale: "en", emailVerified: true, passwordHash: "mock-hash", door, site },
       // Every door product usable: a door trial WOULD start on reception; never on vox.
       // SITES_LIVE=leads: the leads site is open (SITE10); it changes nothing for reception / vox.
-      { env: { CAMPAIGN_DISPATCH: "on", CLIENT_AGENT: "all", SITES_LIVE: "leads" }, recordNotify: async () => assert.fail("no notify record expected") },
+      // The env seam REPLACES process.env for provisionTenant, so the trial key must be in it too
+      // (one trial per e-mail fails closed without it: the sign-up would be deferred).
+      { env: { CAMPAIGN_DISPATCH: "on", CLIENT_AGENT: "all", SITES_LIVE: "leads", TRIAL_EMAIL_KEY: process.env.TRIAL_EMAIL_KEY }, recordNotify: async () => assert.fail("no notify record expected") },
     );
 
   const before = Date.now();

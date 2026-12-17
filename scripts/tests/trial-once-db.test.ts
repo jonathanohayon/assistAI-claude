@@ -23,9 +23,18 @@
 //   7. the monitor: same key → nothing; another key with rows → ONE
 //      "TRIAL_EMAIL_KEY changed" alert a day; missing key → ONLY the
 //      missing-key alert;
-//   8. missing key → a normal trial (fail open) + exactly ONE alert a day
-//      (the real alertAdmins ledger, a FIXED instant, then +25 h), nothing
-//      remembered at deletion;
+//   8. VP 17/12, FAIL CLOSED: missing key → the trial DEFERRED (password path
+//      AND a new Google account: trial_paused, trial_ends_at = now, the
+//      marker trial_deferred_at / _cause key_missing, NO trial_reused_at, the
+//      per-product trials ended, ONE `trial_deferred` event, the founder's
+//      subject « trial deferred (key_missing) », never « returning e-mail »;
+//      the call gate refuses it: inboundTrialRefusal cause "paused"; the
+//      loaders' deferred) + exactly ONE `trial_deferred:key_missing:<UTC day>`
+//      alert a day (the real ledger, a FIXED instant, then +25 h); a lookup
+//      error (provoked) → deferred lookup_failed + ONE alert an hour; a
+//      deferred account's deletion (key SET) remembers nothing;
+//   9b. the admin's fresh trial on a deferred account → trialing, the marker
+//      cleared; its deletion then remembers the e-mail (it had a trial);
 //   9. the admin override → a fresh trial (today's length) + ONE number, then
 //      the second is refused (number_entitlement_trial_used); non-admin 403;
 //      an admin / paid account 409.
@@ -43,7 +52,8 @@
 //      right after its creation and 31 days later), never deleted.
 // Provoked DB states (declared): trial_ends_at moved into the past for the
 // trial-end account (the cron's input) and 31 days back for the returning
-// account (Phase 3's input); calls rows inserted (the minutes used); a `role = 'admin'` row inserted
+// account (Phase 3's input); trial_history RENAMED away and back (section
+// 8's lookup error, restored in a finally); calls rows inserted (the minutes used); a `role = 'admin'` row inserted
 // directly (the override's caller); one account set to 'active' (the paid
 // refusal); claims' rows never edited.
 // Plain `npm test` skips it. Run it with:  bash scripts/trial-once-db.sh
@@ -437,24 +447,98 @@ async function main() {
   assert.deepEqual([...new Set(attempted.map((a) => a.key))], [K.missingKey], "missing key: ONLY the missing-key alert");
   console.log("ok: monitor: same key → nothing; another key with rows → one 'key changed' alert a day; missing key → only the missing-key alert");
 
-  // ── 8. Missing key → a normal trial + exactly one alert a day ───────────
+  // ── 8. Missing key → the trial DEFERRED + one alert a UTC day (VP 17/12) ─
   // (still unset; the missing-key alert of the tick above was delivered at DAYTIME.)
+  type DeferredRow = { subscription_status: string; trial_ends_at: Date; trial_reused_at: Date | null; trial_deferred_at: Date | null; trial_deferred_cause: string | null; email_verified: boolean };
+  const assertDeferred = async (uid: string, cause: "key_missing" | "lookup_failed", label: string, startedBefore: number) => {
+    const [r] = await rows<DeferredRow>(
+      sql`SELECT subscription_status, trial_ends_at, trial_reused_at, trial_deferred_at, trial_deferred_cause, email_verified FROM users WHERE id = ${uid}`,
+    );
+    assert.equal(r.subscription_status, "trial_paused", `${label}: trial_paused (never a fresh trial)`);
+    const end = new Date(r.trial_ends_at).getTime();
+    assert.ok(end >= startedBefore - 1000 && end <= Date.now() + 1000, `${label}: trial_ends_at = now`);
+    assert.ok(r.trial_deferred_at, `${label}: trial_deferred_at set`);
+    assert.equal(r.trial_deferred_cause, cause, `${label}: trial_deferred_cause`);
+    assert.equal(r.trial_reused_at, null, `${label}: NO trial_reused_at`);
+    assert.equal(r.email_verified, true, `${label}: verified (signed in)`);
+    for (const p of await productTrials(uid)) {
+      assert.equal(new Date(p.ends_at).getTime(), new Date(p.started_at).getTime(), `${label}: ${p.product} trial started and ended now`);
+    }
+    const ev = await rows<{ event: string; metadata: Record<string, unknown>; message: string }>(
+      sql`SELECT event, metadata, message FROM events WHERE user_id = ${uid} AND event IN ('trial_deferred', 'trial_reused')`,
+    );
+    assert.deepEqual(ev.map((e) => e.event), ["trial_deferred"], `${label}: ONE trial_deferred event, NO trial_reused`);
+    assert.deepEqual(ev[0].metadata, { cause });
+    assert.ok(!ev[0].message.includes("@"), "no address in the event");
+    const subject = await signupAlertSubject(uid);
+    assert.match(subject, new RegExp(`trial deferred \\(${cause}\\)`), `${label}: the founder's subject names the deferral`);
+    assert.doesNotMatch(subject, /returning/i, `${label}: never « returning e-mail »`);
+    // The call gate, on the loaded users row (inbound.ts's own call).
+    const [loaded] = await db.select().from(users).where(eq(users.id, uid)).limit(1);
+    assert.equal((await inboundTrialRefusal(loaded))?.cause, "paused", `${label}: the call gate refuses (paused)`);
+    // The vox loaders' flags (account + billing read the same row).
+    const st = await accountDeps.loadTrialState!(uid);
+    assert.deepEqual(st.deferred, { cause }, `${label}: the loaders' trialDeferred`);
+    assert.equal(st.reused, false, `${label}: never « already used »`);
+    assert.equal(await reusedFlag(uid), false);
+  };
+  const DAY_KEY = (at: number) => `trial_deferred:key_missing:${new Date(at).toISOString().slice(0, 10)}`;
+  const HOUR_KEY = (at: number) => `trial_deferred:lookup_failed:${new Date(at).toISOString().slice(0, 13)}`;
   const n8 = await historyCount();
-  const open1 = await signupPassword("returner+open@example.com", "vox");
-  await assertFresh(await userBy("returner+open@example.com", "vox"), "missing key: today's trial although the address is remembered");
-  assert.equal(open1.returningEmail, false);
-  await signupPassword("returner+open2@example.com", "vox");
-  assert.equal(ofKey(attempted, K.missingKey).length, 3, "every attempt asks (the tick + two sign-ups)");
-  assert.equal(ofKey(delivered, K.missingKey).length, 1, "exactly ONE delivered that day");
-  await fullyDeleteUser(open1.id);
-  assert.equal(await historyCount(), n8, "nothing remembered without a key");
+  const before8 = Date.now();
+  const def1 = await signupPassword("returner+open@example.com", "vox");
+  assert.equal(def1.returningEmail, false, "not « returning »");
+  assert.equal(def1.trialDeferredCause, "key_missing");
+  await assertDeferred(def1.id, "key_missing", "missing key, password path (an address already remembered)", before8);
+  const before8g = Date.now();
+  const defG = await googleNew("deferred.google@example.com", "vox");
+  await assertDeferred(defG.id, "key_missing", "missing key, a NEW Google account (provisionTenant)", before8g);
+  assert.equal(ofKey(attempted, K.missingKey).length, 1, "the sign-ups raise no missing-key alert (only the tick did)");
+  assert.equal(ofKey(attempted, DAY_KEY(DAYTIME)).length, 2, "each deferred sign-up asks for its alert");
+  assert.equal(ofKey(delivered, DAY_KEY(DAYTIME)).length, 1, "exactly ONE delivered that UTC day");
+  const dAlert = ofKey(delivered, DAY_KEY(DAYTIME))[0];
+  assert.match(dAlert.subject, /Trial deferred \(key_missing\)/);
+  assert.match(dAlert.body, /fresh-trial control/);
+  assert.ok(!`${dAlert.subject}${dAlert.body}`.includes("example.com") && !`${dAlert.subject}${dAlert.body}`.includes(def1.id), "no address, no account id");
+  // The next UTC day: one more (a new key).
   alertNow = DAYTIME + 25 * 3600_000;
-  await signupPassword("returner+open3@example.com", "vox");
-  assert.equal(ofKey(delivered, K.missingKey).length, 2, "the next day: one more");
+  const def3 = await signupPassword("returner+open3@example.com", "vox");
+  assert.equal(ofKey(delivered, DAY_KEY(alertNow)).length, 1, "the next day: one more");
   alertNow = DAYTIME;
+  // Deletion of a deferred account, WITH the key set: nothing remembered (it
+  // never had a trial). A NEW address, so an upsert onto an existing row
+  // cannot hide a write (the +tag accounts above share returner@'s row).
+  const defD = await signupPassword("neverstarted@example.com", "vox");
   process.env.TRIAL_EMAIL_KEY = KEY;
-  console.log("ok: missing key → a normal trial (fail open), nothing remembered, exactly one critical alert a day");
-  await assertLedgerOnSuiteClock("after the missing-key section");
+  await fullyDeleteUser(defD.id);
+  await fullyDeleteUser(def1.id);
+  await fullyDeleteUser(def3.id);
+  assert.equal(await historyOf("neverstarted@example.com", "vox"), undefined, "a deferred account's deletion writes NO trial_history row");
+  assert.equal(await historyCount(), n8, "nothing written at all");
+  console.log("ok: missing key → the trial DEFERRED (password + new Google): paused, marker, no reused flag, one trial_deferred event, call gate paused; one alert a UTC day; deletion remembers nothing");
+
+  // A lookup ERROR (provoked: the table renamed away) → deferred lookup_failed, one alert an hour.
+  attempted.length = 0;
+  delivered.length = 0;
+  await db.execute(sql`ALTER TABLE trial_history RENAME TO trial_history_provoked_off`); // provoked: the lookup fails
+  try {
+    const before8l = Date.now();
+    const lf = await signupPassword("lookupfail@example.com", "vox");
+    assert.equal(lf.trialDeferredCause, "lookup_failed");
+    await signupPassword("lookupfail2@example.com", "vox");
+    assert.equal(ofKey(delivered, HOUR_KEY(DAYTIME)).length, 1, "ONE delivered that UTC hour");
+    assert.equal(ofKey(attempted, HOUR_KEY(DAYTIME)).length, 2);
+    alertNow = DAYTIME + 3600_000;
+    await signupPassword("lookupfail3@example.com", "vox");
+    assert.equal(ofKey(delivered, HOUR_KEY(alertNow)).length, 1, "the next hour: one more");
+    alertNow = DAYTIME;
+    await db.execute(sql`ALTER TABLE trial_history_provoked_off RENAME TO trial_history`);
+    await assertDeferred(lf.id, "lookup_failed", "a lookup error, password path", before8l);
+  } finally {
+    await db.execute(sql`ALTER TABLE IF EXISTS trial_history_provoked_off RENAME TO trial_history`);
+  }
+  console.log("ok: a lookup error → the trial DEFERRED (lookup_failed), one alert a UTC hour");
+  await assertLedgerOnSuiteClock("after the deferred section");
 
   // ── 9. The admin override → a fresh trial + ONE number ──────────────────
   await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_status, email_verified, site) VALUES (${ADMIN}, 'admin@example.test', 'x', 'admin', 'active', true, 'reception')`); // provoked: the caller
@@ -497,6 +581,19 @@ async function main() {
   assert.equal(await reusedFlag(again.id), false, "after a fresh trial: no longer 'already used'");
   console.log("ok: admin override → a fresh 14-day trial + one number (then trial_used); tenant 403; admin / paid account 409");
 
+  // ── 9b. The admin's fresh trial STARTS a deferred account's trial ──────
+  as(ADMIN);
+  assert.equal((await res(await post(defG.id))).status, 200, "the fresh trial accepts a deferred (trial_paused) account");
+  const [g9] = await rows<DeferredRow>(sql`SELECT subscription_status, trial_ends_at, trial_reused_at, trial_deferred_at, trial_deferred_cause, email_verified FROM users WHERE id = ${defG.id}`);
+  assert.equal(g9.subscription_status, "trialing");
+  assert.equal(g9.trial_deferred_at, null, "trial_deferred_at cleared");
+  assert.equal(g9.trial_deferred_cause, null, "trial_deferred_cause cleared");
+  assert.equal((await accountDeps.loadTrialState!(defG.id)).deferred, null, "the loaders: no longer deferred");
+  const n9b = await historyCount();
+  await fullyDeleteUser(defG.id);
+  assert.equal(await historyCount(), n9b + 1, "once started, its deletion remembers the e-mail (it had a trial)");
+  console.log("ok: the fresh trial starts a deferred account's trial (marker cleared); its deletion then remembers it");
+
   // ── 10. The override restarts the trial MINUTES (VP point 4), through the
   // CALL GATE on the loaded users row (inboundTrialRefusal, inbound.ts) ──────
   const userRowOf = async (uid: string) => (await db.select().from(users).where(eq(users.id, uid)).limit(1))[0];
@@ -532,7 +629,7 @@ async function main() {
   // ── 11. Neither new column reaches a worker payload ──────────────────────
   // Both columns set on `again` (reused at creation, restarted by the override);
   // `mins` restarted. The real config routes, every web origin.
-  const leakWords = ["trialRestartedAt", "trial_restarted_at", "trialReusedAt", "trial_reused_at"];
+  const leakWords = ["trialRestartedAt", "trial_restarted_at", "trialReusedAt", "trial_reused_at", "trialDeferredAt", "trial_deferred_at", "trialDeferredCause", "trial_deferred_cause"];
   const bothRow = await userRowOf(again.id);
   assert.ok(bothRow.trialReusedAt && bothRow.trialRestartedAt, "precondition: both columns set");
   // trial_reused_at equals trial_ends_at by construction (both = the creation instant), so only the

@@ -109,6 +109,23 @@ async function main() {
     const c1 = await checksums(sql);
     runMigrate("fresh", ADMIN_ENV);
     assert.deepEqual(await checksums(sql), c1, "fresh: the second run writes nothing");
+    // 0080 (the deferred trial): both users columns exist, nullable, NULL on
+    // the seeded admin; the cause's CHECK is in place.
+    const cols = await sql<{ column_name: string; is_nullable: string; data_type: string }[]>`
+      select column_name, is_nullable, data_type from information_schema.columns
+      where table_schema = 'public' and table_name = 'users' and column_name in ('trial_deferred_at', 'trial_deferred_cause') order by 1`;
+    assert.deepEqual(
+      cols.map((c) => [c.column_name, c.is_nullable, c.data_type]),
+      [
+        ["trial_deferred_at", "YES", "timestamp with time zone"],
+        ["trial_deferred_cause", "YES", "text"],
+      ],
+      "0080: both columns, nullable",
+    );
+    const [{ n: deferredRows }] = await sql<{ n: number }[]>`select count(*)::int as n from users where trial_deferred_at is not null or trial_deferred_cause is not null`;
+    assert.equal(deferredRows, 0, "0080: no row written (no data step)");
+    const [{ n: checks }] = await sql<{ n: number }[]>`select count(*)::int as n from pg_constraint where conname = 'users_trial_deferred_cause_check'`;
+    assert.equal(checks, 1, "0080: the cause CHECK exists");
     await sql.end();
     console.log("migrate-startup: A fresh DB ok");
   }

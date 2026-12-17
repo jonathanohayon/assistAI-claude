@@ -36,6 +36,7 @@ import { NUMBER_COST_KINDS, NUMBER_GATE_REFUSALS, type NumberStanding } from "@/
 import { connectorNumbersOpen } from "@/lib/connectors/numbers-switch";
 import type { WizardResume } from "@/lib/connectors/client/wizard-store";
 import { ALLOWED_PORTS } from "@/lib/net/safe-url";
+import type { TrialDeferred } from "@/lib/trial-history";
 
 import { loadVoxAccount, type VoxAccountDeps } from "./account-source";
 
@@ -107,13 +108,13 @@ export function voxWizardView(
   };
 }
 
-/** The wizard's view and the account's trialReused (#562, loadVoxAccount's one read; read `=== true`). */
-export type VoxWizardPage = VoxWizardView & { trialReused: boolean };
+/** The wizard's view and the account's trialReused (#562, loadVoxAccount's one read; read `=== true`) and trialDeferred (VP 17/12; { cause } | null). */
+export type VoxWizardPage = VoxWizardView & { trialReused: boolean; trialDeferred: TrialDeferred };
 
 export async function loadVoxWizard(locale: VoxLocale, deps: VoxAccountDeps, resumeId: string | null): Promise<VoxWizardPage> {
-  const { view, userId, trialPaused, trialReused } = await loadVoxAccount(locale, deps);
+  const { view, userId, trialPaused, trialReused, trialDeferred } = await loadVoxAccount(locale, deps);
   const w = voxWizardView(view, deps.env, await deps.isAdmin(), resumeId, locale, trialPaused);
-  if (w.kind !== "wizard") return { ...w, trialReused };
+  if (w.kind !== "wizard") return { ...w, trialReused, trialDeferred };
   // The voice choice is read on the server (the same reader as GET
   // …/connectors/voice-choice, or the resumed agent's own as GET [id]).
   const [choice, detail, standing] = await Promise.all([
@@ -123,7 +124,7 @@ export async function loadVoxWizard(locale: VoxLocale, deps: VoxAccountDeps, res
     wizardNumberStanding(userId, w.numbersOpen, deps),
   ]);
   const resume = w.resume && detail?.url ? { ...w.resume, url: detail.url } : w.resume;
-  return { ...w, resume, voiceChoice: voxVoiceChoiceView(choice), trialReused, numberCost: standing.cost, numberRefusal: standing.refusal };
+  return { ...w, resume, voiceChoice: voxVoiceChoiceView(choice), trialReused, numberCost: standing.cost, numberRefusal: standing.refusal, trialDeferred };
 }
 
 const NO_STANDING: NumberStanding = { cost: null, refusal: null };

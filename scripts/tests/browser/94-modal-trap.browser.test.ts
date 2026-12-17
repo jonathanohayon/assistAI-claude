@@ -23,6 +23,12 @@
 //   upsell (no opener under today's gates: suite 50's tripwire), the campaign
 //   analytics (needs a campaign row), the connector delete dialog (needs
 //   connect owned + a deletable connector).
+//   (f) VP 17/12: the reception gate's DEFERRED variant (the trial could not
+//       start yet), fr + he × 390, ACCOUNTS["trial-deferred"] (browser-37,
+//       seeded deferred; read-only): EVERY run asserts its heading and that
+//       it shows no plan card, no pay button and no status pill (presence: a
+//       planted plan price inside the gate → RED); --captures adds the VP
+//       shots vp390-<l>-trial-deferred-gate. Not a modal: no trap measured.
 //   (b) the billing payment dialog: only with --plan-checkout-base-url (an app
 //       with PLAN_CHECKOUT=on: prod leaves it unset, so the dialog cannot open
 //       on the run's app); its create-payment POST is answered in-page
@@ -42,7 +48,7 @@ import path from "node:path";
 
 import type { ElementHandle, Locator, Page } from "playwright-core";
 
-import { ACCOUNTS, BASE, ENGINE, accountEmail, assert, capture, locale, newSession, ok, psql, runSuite, signIn, until, waitUntil } from "./helpers";
+import { ACCOUNTS, BASE, ENGINE, accountEmail, assert, capture, captureForReview, locale, newSession, ok, psql, runSuite, signIn, until, waitUntil } from "./helpers";
 
 const MODAL = '[role="dialog"][aria-modal="true"]';
 // The trap's keys: plain Tab on every engine (see the header).
@@ -273,6 +279,53 @@ void runSuite(async () => {
     ok("admin confirmations: no reset POST sent (opened and cancelled only)");
     await context.close();
     console.log(`timing: modal-trap · (d)+(e) admin page: centre drawer + service modal + 2 confirmations ${secs(t)}`);
+  }
+
+  // ── (f) The reception gate's DEFERRED variant (fr + he × 390) ──────────
+  {
+    const t = Date.now();
+    for (const l of ["fr", "he"] as const) {
+      const B = (JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "..", "messages", `${l}.json`), "utf8")) as Record<string, Record<string, string>>).DashboardBilling;
+      const { context, page } = await newSession(l, 390);
+      await signIn(page, l, ACCOUNTS["trial-deferred"][0]);
+      if (!/\/dashboard(\/|$)/.test(new URL(page.url()).pathname)) await page.goto(`${BASE()}/${l}/dashboard`);
+      const gate = page.locator('[data-gate="deferred"]');
+      await until(`${l}: the deferred gate`, gate.waitFor());
+      /** What the gate's overlay shows: its heading, and any plan card / pay button / status pill text. */
+      const read = () =>
+        page.evaluate((B) => {
+          const g = document.querySelector('[data-gate="deferred"]');
+          const overlay = g?.closest(".fixed") ?? g;
+          const tx = (overlay?.textContent ?? "").replace(/\s+/g, " ");
+          const found = [B.gatePerMonth, B.gateSelect, B.monthly, B.annual, B.statusPaused, B.statusExpired, B.gatePausedHeading, B.gateHeading].filter((s) => s && tx.includes(s));
+          return { heading: overlay?.querySelector("h2")?.textContent?.trim() ?? "", found, checkout: !!overlay?.querySelector('[data-testid="checkout-closed"], iframe') };
+        }, B);
+      const r = await read();
+      assert.equal(r.heading, B.gateDeferredHeading, `${l}: the deferred gate's heading`);
+      assert.deepEqual(r.found, [], `${l}: the deferred gate shows no plan card / pay button / status pill (${r.found.join(" · ")})`);
+      assert.equal(r.checkout, false, `${l}: no checkout notice, no payment frame`);
+      // Presence: a planted plan price inside the gate reads as a plan card.
+      await page.evaluate((s) => {
+        const p = document.createElement("p");
+        p.id = "planted-plan";
+        p.textContent = `49 ${s}`;
+        document.querySelector('[data-gate="deferred"]')?.appendChild(p);
+      }, B.gatePerMonth);
+      const planted = await read();
+      await page.evaluate(() => document.getElementById("planted-plan")?.remove());
+      assert.ok(planted.found.includes(B.gatePerMonth), `presence ${l}: a planted plan price must be seen`);
+      ok(`${l} 390: the deferred gate reads « ${r.heading} », no plan card, no pay button, no pill; presence: a planted plan price → RED`);
+      // The card fades in (motion, 0.35 s): the shot waits for it to stand still at full opacity.
+      await waitUntil(`${l}: the deferred gate's card at full opacity`, () =>
+        page.evaluate(() => {
+          const card = document.querySelector('[data-gate="deferred"]')?.parentElement;
+          return !!card && getComputedStyle(card).opacity === "1" && !card.getAnimations({ subtree: false }).some((a) => a.playState === "running");
+        }),
+      );
+      await captureForReview(page, `vp390-${l}-trial-deferred-gate`);
+      await context.close();
+    }
+    console.log(`timing: modal-trap · (f) deferred trial gate fr + he ${secs(t)}`);
   }
 
   // ── (b) The billing payment dialog (PLAN_CHECKOUT=on app only) ─────────

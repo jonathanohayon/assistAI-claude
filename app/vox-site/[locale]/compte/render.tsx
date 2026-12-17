@@ -12,6 +12,8 @@ import { Button, TextLink } from "@/components/vox/Button";
 import { voxT } from "@/components/vox/i18n";
 import { voxHref } from "@/components/vox/routes";
 import { voxTrialReused } from "@/components/vox/trial-reused";
+import { voxTrialDeferred } from "@/components/vox/trial-deferred";
+import { TrialDeferredLine } from "@/components/vox/TrialDeferredLine";
 import { TrialReusedLine } from "@/components/vox/TrialReusedLine";
 import { VoxVoiceSection } from "@/components/voice-module-adapters/VoxVoiceSection";
 import { voxVoiceChoiceView } from "@/components/vox/voices";
@@ -67,6 +69,7 @@ export async function renderAgentsPage(locale: string, deps: VoxAccountDeps, she
           numberReleased={numberReleasedAtPause === true}
           paused={trialPaused === true}
           trialReused={voxTrialReused(account)}
+          trialDeferred={voxTrialDeferred(account)}
           supportUrl={supportWhatsappUrl("vox", l, deps.env)}
         />
       </div>
@@ -83,13 +86,16 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
   const t = voxT(l);
   const w = await loadVoxWizard(l, deps, resumeId);
   // #562: a returning e-mail's account has no trial: its sentence + « Voir votre offre », never a trial promise.
-  const reused = voxTrialReused(w);
+  // VP 17/12: a deferred trial (a boolean here: the cause stays in the loader) → its line in place of the reused / paused ones.
+  const deferred = voxTrialDeferred(w);
+  const reused = voxTrialReused(w) && !deferred;
+  const supportUrl = supportWhatsappUrl("vox", l, deps.env);
   const back = (
     <div className="vx-wrap vx-account__back">
       <TextLink href={voxHref(l, "agents")}>{t("account.wizard.back")}</TextLink>
     </div>
   );
-  const head = <PageHead label={voxAccountHeadLabel(t, shell)} title={t("account.wizard.h1")} lede={w.kind === "wizard" && !reused ? t("account.wizard.lede") : undefined} />;
+  const head = <PageHead label={voxAccountHeadLabel(t, shell)} title={t("account.wizard.h1")} lede={w.kind === "wizard" && !reused && !deferred ? t("account.wizard.lede") : undefined} />;
   if (w.kind !== "wizard") {
     return (
       <>
@@ -104,7 +110,11 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
             ) : (
               <>
                 {/* #562: a reused account at the trial cap: its sentence + « Voir votre offre », never "pendant l'essai". */}
-                {reused && w.add.kind === "trial" ? <TrialReusedLine t={t} locale={l} /> : <AddLine add={w.add} locale={l} t={t} paused={w.paused === true} planLink={false} />}
+                {deferred && w.add.kind === "trial" ? (
+                  <TrialDeferredLine t={t} waUrl={supportUrl} />
+                ) : reused && w.add.kind === "trial" ? (
+                  <TrialReusedLine t={t} locale={l} />
+                ) : <AddLine add={w.add} locale={l} t={t} paused={w.paused === true} planLink={false} />}
                 {/* Never a dead end: at the trial limit, back to the agent and to the offer;
                     at the paid maximum, the offer (the back link is the list). */}
                 {w.add.kind === "trial" || w.add.kind === "max" ? (
@@ -114,8 +124,8 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
                         {t("account.agents.resumeYours")}
                       </Button>
                     ) : null}
-                    {/* The reused line already carries « Voir votre offre ». */}
-                    {reused && w.add.kind === "trial" ? null : <TextLink href={voxHref(l, "billing")}>{t("account.agents.seePlan")}</TextLink>}
+                    {/* The reused line already carries « Voir votre offre »; the deferred line pushes no plan. */}
+                    {(reused || deferred) && w.add.kind === "trial" ? null : <TextLink href={voxHref(l, "billing")}>{t("account.agents.seePlan")}</TextLink>}
                   </div>
                 ) : null}
               </>
@@ -130,7 +140,7 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
       {back}
       {head}
       <div className="vx-wrap vx-account__wrap">
-        {reused ? <TrialReusedLine t={t} locale={l} /> : null}
+        {deferred ? <TrialDeferredLine t={t} waUrl={supportUrl} /> : reused ? <TrialReusedLine t={t} locale={l} /> : null}
         <AgentWizard locale={l} numbersOpen={w.numbersOpen} allowedPorts={w.allowedPorts} resume={w.resume} supportEmail={voxSupportEmail(deps.env)} supportUrl={supportWhatsappUrl("vox", l, deps.env)} voiceChoice={w.voiceChoice} engineChoice={voxEngineChoiceEnabled(deps.env)} tips={voxAgentTips(l, { sampleAgent: VOX_SAMPLE_AGENT_LIVE })} sampleAgent={VOX_SAMPLE_AGENT_LIVE} contract={voxWizardContract(l)} numberCost={w.numberCost} numberRefusal={w.numberRefusal} agentMax={w.agentMax} />
       </div>
     </>
