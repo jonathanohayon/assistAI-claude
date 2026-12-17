@@ -38,7 +38,7 @@ const nodeRequire = createRequire(import.meta.url);
 const nextRscHash = nodeRequire("next/dist/shared/lib/router/utils/cache-busting-search-param.js");
 export const nextRscParam = nodeRequire("next/dist/client/components/router-reducer/set-cache-busting-search-param.js");
 import { pathToFileURL } from "node:url";
-import { hits, rscHits } from "./tenant-bundle-match.mjs";
+import { buildValueList, hits, readBuildValues, rscHits } from "./tenant-bundle-match.mjs";
 
 // NextAuth basePath (auth.ts).
 const AUTH = "/api/admin/auth";
@@ -264,6 +264,10 @@ export async function main(argv, { canary = runCanary, realCanary = runRealRscCa
     return 2;
   }
   const client = createClient(base);
+  // The values the build itself generated (its id, its static file paths), excluded by exact string.
+  const bv = readBuildValues();
+  const buildValues = buildValueList(bv);
+  console.log(`build values excluded: BUILD_ID ${bv.buildId ?? "(none: nothing excluded)"} + ${bv.hashes.length} generated file-name hashes`);
 
   // The presence control on the REAL app, before any page: the RSC read must see a planted word.
   const rc = await realCanary(createClient(base));
@@ -293,7 +297,7 @@ export async function main(argv, { canary = runCanary, realCanary = runRealRscCa
   let payloads = 0;
   const chunks = new Set();
   for (const page of PAGES) {
-    const r = await scanPage(client, page, { cache });
+    const r = await scanPage(client, page, { cache, match: (t) => hits(t, { buildValues }), matchRsc: (t, o) => rscHits(t, { ...o, buildValues }) });
     if (!r) continue;
     pages++;
     if (r.rscRead) payloads++;

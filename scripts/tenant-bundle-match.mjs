@@ -7,6 +7,8 @@
 //     prompt, which the server sets on the session (lib/demo-session.ts).
 // Also run on the public pages by scripts/check-public-bundle.mjs.
 // Pure, so scripts/tests/tenant-bundle-match.test.ts can probe it.
+import fs from "node:fs";
+import path from "node:path";
 import SUPPLIER_VOICES from "../lib/voice/supplier-voices.json" with { type: "json" };
 
 // Every company behind the product (package.json dependencies, env var
@@ -150,8 +152,10 @@ export const MODEL_IDS = ["gpt-[0-9a-z]"];
 // Tool names and model ids are whole words; supplier names and instruction
 // markers match anywhere.
 const escapeRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// Supplier DOMAINS, matched literally (escaped), kept apart from SUPPLIERS, which other tests read as plain words.
+export const SUPPLIER_DOMAINS = ["x.ai"];
 export const PATTERN = new RegExp(
-  `${[...INSTRUCTION_MARKERS, ...ADMIN_ONLY_MARKERS, ...TEST_ONLY_MARKERS].map(escapeRe).join("|")}|${supplierAlternatives.join("|")}|\\b(?:${MODEL_IDS.join("|")})|\\b(?:${TOOL_NAMES.join("|")})\\b`,
+  `${[...INSTRUCTION_MARKERS, ...ADMIN_ONLY_MARKERS, ...TEST_ONLY_MARKERS].map(escapeRe).join("|")}|${supplierAlternatives.join("|")}|${SUPPLIER_DOMAINS.map(escapeRe).join("|")}|\\b(?:${MODEL_IDS.join("|")})|\\b(?:${TOOL_NAMES.join("|")})\\b`,
   "gi",
 );
 
@@ -261,7 +265,72 @@ const payloadOnly = (h, prefix, exempt) => {
   return out;
 };
 /** hits() of a fetched RSC payload (text/x-component), keys prefixed "rsc "; voice names per payloadVoiceNamesExempt. */
-export const rscHits = (text, { exempt = payloadVoiceNamesExempt() } = {}) => payloadOnly(baseHits(text), "rsc ", exempt);
+// ── Values the BUILD itself generates, excluded by their EXACT string ──────
+// The match stays as broad as it is (a supplier word inside a camelCase key, « openaiTurnMode »,
+// is a real leak). What is excluded is only a GENERATED value the build names, read from the build
+// directory, never a « looks random » pattern, never a source name:
+//   - Next's build id (.next/BUILD_ID), serialized into every page's RSC payload, e.g.
+//     "b":"gsjX9bZiHmVrR5XAI7Aey" (main's red on 0c92564e);
+//   - the content HASHES in the build's static file names. Measured on Next 16.4.6 / Turbopack
+//     (17/12, 138 files): static/chunks/<hash>.js (98, flat: the WHOLE name is a hash, no route
+//     segment); static/media/<first>.<hash>…<ext> (37: fonts « <fonthash>-s.<hash>.woff2 », but
+//     « icon.<hash>.svg » keeps a SOURCE name). So: a flat chunk's whole name is blanked; any other
+//     file keeps its folders and its FIRST name segment scanned and only the later segments (the
+//     hashes Next appends) are blanked.
+// Each occurrence is blanked with "#" of the same length. No build directory / no BUILD_ID →
+// nothing excluded (the scan is as strict as before, never weaker).
+export function readBuildValues(nextDir = path.join(process.cwd(), ".next")) {
+  let buildId = null;
+  try {
+    buildId = fs.readFileSync(path.join(nextDir, "BUILD_ID"), "utf8").trim() || null;
+  } catch {
+    buildId = null;
+  }
+  const staticPaths = [];
+  const walk = (dir, rel) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) walk(path.join(dir, e.name), r);
+      else staticPaths.push(`static/${r}`);
+    }
+  };
+  walk(path.join(nextDir, "static"), "");
+  return { buildId, staticPaths, hashes: generatedHashes(staticPaths) };
+}
+/** The generated hash segments of the build's static file names (see above). Pure. */
+export function generatedHashes(staticPaths) {
+  const out = new Set();
+  for (const p of staticPaths) {
+    const parts = p.split("/");
+    const base = parts[parts.length - 1];
+    const dot = base.lastIndexOf(".");
+    const stem = dot > 0 ? base.slice(0, dot) : base;
+    if (parts.length === 3 && parts[1] === "chunks") {
+      out.add(stem); // static/chunks/<hash>.js: the whole name is the content hash
+    } else {
+      const segs = stem.split(".");
+      for (const seg of segs.slice(1)) if (seg.length > 0) out.add(seg); // keep the first (maybe a source name)
+    }
+  }
+  return [...out];
+}
+/** The exact strings to blank: the build id + the generated hashes (longest first). */
+export const buildValueList = (v) => [...(v?.buildId ? [v.buildId] : []), ...(v?.hashes ?? generatedHashes(v?.staticPaths ?? []))].filter((x) => x.length > 0).sort((a, b) => b.length - a.length);
+/** @param {string} text @param {string[]} [values] @returns {string} */
+export const stripBuildValues = (text, values = []) => {
+  let out = text;
+  for (const v of values) if (out.includes(v)) out = out.split(v).join("#".repeat(v.length));
+  return out;
+};
+/** @param {string} text @param {{ exempt?: boolean, buildValues?: string[] }} [opts] */
+export const rscHits = (text, { exempt = payloadVoiceNamesExempt(), buildValues = /** @type {string[]} */ ([]) } = {}) =>
+  payloadOnly(baseHits(stripBuildValues(text, buildValues)), "rsc ", exempt);
 /** hits() of the decoded inline payload of `html`, keys prefixed "payload ". */
 export const inlinePayloadHits = (html, { exempt = payloadVoiceNamesExempt() } = {}) => {
   const decoded = inlinePayload(html);
@@ -273,7 +342,9 @@ export const inlinePayloadHits = (html, { exempt = payloadVoiceNamesExempt() } =
  * inline payload (inlinePayloadHits), so every scan that calls hits() on a
  * page (tenant, public, the gate's public-pages-check) reads it.
  */
-export const hits = (text) => {
+/** @param {string} rawText @param {{ buildValues?: string[] }} [opts] */
+export const hits = (rawText, { buildValues = /** @type {string[]} */ ([]) } = {}) => {
+  const text = stripBuildValues(rawText, buildValues);
   const out = baseHits(text);
   for (const [k, ctx] of inlinePayloadHits(text)) out.set(k, ctx);
   return out;
