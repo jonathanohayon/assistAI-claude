@@ -1803,7 +1803,7 @@
     "paymentSuccess": "Paiement réussi — votre abonnement est actif.",
     "paymentFailed": "Le paiement a échoué. Merci de réessayer.",
     "paymentCancelled": "Paiement annulé.",
-    "graceText": "Votre abonnement a expiré. Vos appels sont encore pris en charge jusqu'au {date} : renouvelez-le pour qu'ils ne s'interrompent pas.",
+    "graceText": "Votre abonnement a expiré. Votre assistant répond encore aux appels entrants jusqu'au {date} : renouvelez-le pour qu'ils ne s'interrompent pas.",
     "graceRenew": "Renouveler l'abonnement",
     "graceContact": "Contactez-nous pour le renouveler",
     "billingToggleAria": "Période de facturation",

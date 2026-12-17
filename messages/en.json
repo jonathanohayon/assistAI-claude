@@ -1803,7 +1803,7 @@
     "paymentSuccess": "Payment successful — your subscription is active.",
     "paymentFailed": "Payment failed. Please try again.",
     "paymentCancelled": "Payment cancelled.",
-    "graceText": "Your subscription has expired. Your calls are still answered until {date}: renew it so they don't stop.",
+    "graceText": "Your subscription has expired. Your assistant still answers incoming calls until {date}: renew it so they don't stop.",
     "graceRenew": "Renew the subscription",
     "graceContact": "Contact us to renew it",
     "billingToggleAria": "Billing period",

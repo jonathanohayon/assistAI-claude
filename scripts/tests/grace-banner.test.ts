@@ -31,12 +31,12 @@ assert.equal(graceAction(false, "/fr/dashboard/billing", null), null);
 // 3. VP's wording, verbatim (he plural, « תוקף המנוי שלכם פג »); vox = the same fr / en.
 const W = {
   fr: {
-    graceText: "Votre abonnement a expiré. Vos appels sont encore pris en charge jusqu'au {date} : renouvelez-le pour qu'ils ne s'interrompent pas.",
+    graceText: "Votre abonnement a expiré. Votre assistant répond encore aux appels entrants jusqu'au {date} : renouvelez-le pour qu'ils ne s'interrompent pas.",
     graceRenew: "Renouveler l'abonnement",
     graceContact: "Contactez-nous pour le renouveler",
   },
-  en: { graceText: "Your subscription has expired. Your calls are still answered until {date}: renew it so they don't stop.", graceRenew: "Renew the subscription", graceContact: "Contact us to renew it" },
-  he: { graceText: "תוקף המנוי שלכם פג. השיחות שלכם עדיין נענות עד {date}: חדשו אותו כדי שלא ייפסקו.", graceRenew: "חידוש המנוי", graceContact: "צרו איתנו קשר כדי לחדש אותו" },
+  en: { graceText: "Your subscription has expired. Your assistant still answers incoming calls until {date}: renew it so they don't stop.", graceRenew: "Renew the subscription", graceContact: "Contact us to renew it" },
+  he: { graceText: "תוקף המנוי שלכם פג. העוזר שלכם עדיין עונה לשיחות נכנסות עד {date}: חדשו אותו כדי שלא ייפסקו.", graceRenew: "חידוש המנוי", graceContact: "צרו איתנו קשר כדי לחדש אותו" },
 } as const;
 const RECEPTION = { fr: fr.DashboardBilling, en: en.DashboardBilling, he: he.DashboardBilling };
 for (const l of ["fr", "en", "he"] as const) for (const k of ["graceText", "graceRenew", "graceContact"] as const) assert.equal(RECEPTION[l][k], W[l][k], `reception ${l} ${k}`);
