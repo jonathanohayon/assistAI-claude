@@ -21,7 +21,7 @@ import { voxT, type VoxMessages } from "@/components/vox/i18n";
 import type { VoxLocale } from "@/components/vox/locales";
 import { ResetPasswordForm } from "@/components/vox/ResetPasswordForm";
 import { VoxMessagesScope } from "@/components/vox/MessagesScope";
-import { showsAccountGone } from "@/lib/payment-account-gone";
+import { showsAccountGone, showsPaymentFailed } from "@/lib/payment-account-gone";
 import { supportContact } from "@/lib/support-contact";
 import { voxHref } from "@/components/vox/routes";
 import { PageHead } from "@/components/vox/Section";
@@ -104,6 +104,11 @@ export async function renderSignInPage(locale: string, search: VoxSignInSearch, 
         ) : null}
         {/* A payment for an account that no longer exists (the HYP callback, PR 2): the fixed token only. */}
         {showsAccountGone(search.payment) ? <VoxAccountGone locale={l} text={t("auth.signIn.paymentAccountGone")} /> : null}
+        {showsPaymentFailed(search.payment) ? (
+          <AuthNotice tone="info">
+            <span data-vox-payment-failed>{t("auth.signIn.paymentFailed")}</span>
+          </AuthNotice>
+        ) : null}
         <SignInForm
           locale={l}
           action={deps.signInAction(l)}

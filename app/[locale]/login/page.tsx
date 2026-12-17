@@ -13,7 +13,7 @@ import { withDoorParam } from "@/lib/doors-ui";
 import { currentSite } from "@/lib/site-from-headers";
 import { supportContact } from "@/lib/support-contact";
 
-import { AccountGoneNotice, showsAccountGone } from "./account-gone-notice";
+import { AccountGoneNotice, showsAccountGone, showsPaymentFailed } from "./account-gone-notice";
 import { AlreadyRegisteredModal } from "./already-registered-modal";
 import { LoginGoogleBlock } from "./google-block";
 
@@ -143,6 +143,11 @@ export default async function LoginPage(props: {
           {/* A payment for an account that no longer exists (the HYP callback): the fixed token only. */}
           {showsAccountGone(payment) && !error && (
             <AccountGoneNotice text={t("paymentAccountGone")} contact={supportContact("reception", locale)} />
+          )}
+          {showsPaymentFailed(payment) && !error && (
+            <p role="status" data-login-payment-failed className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              {t("paymentFailed")}
+            </p>
           )}
           {/* After a password reset (components/password-reset/ResetPasswordForm.tsx):
               not signed in, a neutral notice. */}

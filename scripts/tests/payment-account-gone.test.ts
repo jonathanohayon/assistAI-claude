@@ -14,7 +14,7 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import { createElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { ACCOUNT_GONE_PAYMENT, showsAccountGone } from "../../lib/payment-account-gone";
+import { ACCOUNT_GONE_PAYMENT, PAYMENT_FAILED, showsAccountGone, showsPaymentFailed } from "../../lib/payment-account-gone";
 import { setRequestHeaders } from "./lib/site-render-harness";
 
 // "@/auth" is replaced by a fake: nobody signed in.
@@ -37,15 +37,24 @@ const SENTENCE = {
   en: "This account no longer exists: this payment can't activate a subscription. Contact us to get a refund.",
   he: "החשבון הזה כבר לא קיים: התשלום הזה לא יכול להפעיל מנוי. צור איתנו קשר כדי לקבל החזר.",
 } as const;
+// VP 18/12: an orphan order whose HYP code isn't a success → the plain failed line (no retry, no refund claim).
+const FAILED = { fr: "Le paiement n'a pas abouti.", en: "The payment didn't go through.", he: "התשלום לא הושלם." } as const;
 // Values that must render NOTHING: near misses, arbitrary text, an injected sentence, an array.
 const PLANTED = "Votre compte a été piraté";
-const OTHERS: (string | string[])[] = ["failed", "account_gone ", "ACCOUNT_GONE", "account-gone", PLANTED, [ACCOUNT_GONE_PAYMENT]];
+const OTHERS: (string | string[])[] = ["failure", "Failed", "account_gone ", "ACCOUNT_GONE", "account-gone", PLANTED, [ACCOUNT_GONE_PAYMENT]];
 
 async function main() {
   // ── 0. The token rule ──────────────────────────────────────────────────
   assert.equal(ACCOUNT_GONE_PAYMENT, "account_gone");
   assert.equal(showsAccountGone("account_gone"), true);
-  for (const v of [...OTHERS, undefined, null, ""]) assert.equal(showsAccountGone(v), false, `token: ${JSON.stringify(v)} → nothing`);
+  assert.equal(PAYMENT_FAILED, "failed");
+  assert.equal(showsPaymentFailed("failed"), true);
+  assert.equal(showsAccountGone("failed"), false, "the two tokens never overlap");
+  assert.equal(showsPaymentFailed("account_gone"), false);
+  for (const v of [...OTHERS, undefined, null, ""]) {
+    assert.equal(showsAccountGone(v), false, `token: ${JSON.stringify(v)} → nothing`);
+    assert.equal(showsPaymentFailed(v), false, `failed token: ${JSON.stringify(v)} → nothing`);
+  }
 
   // ── 1. reception /login ────────────────────────────────────────────────
   const LocaleLayout = (await import("../../app/[locale]/layout")).default;
@@ -63,11 +72,15 @@ async function main() {
     assert.equal(html.split(esc(SENTENCE[l])).length - 1, 1, `reception ${l}: the sentence once`);
     assert.ok(html.includes("data-login-account-gone-contact") && html.includes(esc(c.whatsappUrl)) && html.includes(esc(c.label)), `reception ${l}: the support link`);
     // Presence: the same page without the token has neither.
+    assert.ok(!html.includes(esc(FAILED[l])), `reception ${l}: account_gone shows no failed line`);
+    const failed = await renderLogin(l, { payment: PAYMENT_FAILED });
+    assert.equal(failed.split(esc(FAILED[l])).length - 1, 1, `reception ${l}: « failed » → the plain failed line once`);
+    assert.ok(!failed.includes(esc(SENTENCE[l])) && !failed.includes("data-login-account-gone"), `reception ${l}: « failed » → no refund sentence`);
     const plain = await renderLogin(l, {});
-    assert.ok(!plain.includes(esc(SENTENCE[l])) && !plain.includes("data-login-account-gone"), `reception ${l}: no token → nothing`);
+    assert.ok(!plain.includes(esc(SENTENCE[l])) && !plain.includes("data-login-account-gone") && !plain.includes("data-login-payment-failed"), `reception ${l}: no token → nothing`);
     for (const v of OTHERS) {
       const other = await renderLogin(l, { payment: v });
-      assert.ok(!other.includes(esc(SENTENCE[l])) && !other.includes("data-login-account-gone"), `reception ${l}: ?payment=${JSON.stringify(v)} → nothing`);
+      assert.ok(!other.includes(esc(SENTENCE[l])) && !other.includes("data-login-account-gone") && !other.includes("data-login-payment-failed"), `reception ${l}: ?payment=${JSON.stringify(v)} → nothing`);
       assert.ok(!other.includes(esc(PLANTED)), `reception ${l}: no URL text shown`);
     }
   }
@@ -92,11 +105,16 @@ async function main() {
     const html = await renderVox(l, { payment: ACCOUNT_GONE_PAYMENT });
     assert.equal(html.split(esc(SENTENCE[l])).length - 1, 1, `vox ${l}: the sentence once`);
     assert.ok(html.includes("data-vox-account-gone-contact") && html.includes(esc(c.whatsappUrl)) && html.includes(esc(c.label)), `vox ${l}: vox's support link`);
+    assert.equal(VOX_MESSAGES[l].Vox.auth.signIn.paymentFailed, FAILED[l], `vox ${l}: the same failed line`);
+    assert.ok(!html.includes(esc(FAILED[l])), `vox ${l}: account_gone shows no failed line`);
+    const failed = await renderVox(l, { payment: PAYMENT_FAILED });
+    assert.equal(failed.split(esc(FAILED[l])).length - 1, 1, `vox ${l}: « failed » → the plain failed line once`);
+    assert.ok(!failed.includes(esc(SENTENCE[l])), `vox ${l}: « failed » → no refund sentence`);
     const plain = await renderVox(l, {});
-    assert.ok(!plain.includes(esc(SENTENCE[l])) && !plain.includes("data-vox-account-gone"), `vox ${l}: no token → nothing`);
+    assert.ok(!plain.includes(esc(SENTENCE[l])) && !plain.includes("data-vox-account-gone") && !plain.includes("data-vox-payment-failed"), `vox ${l}: no token → nothing`);
     for (const v of OTHERS) {
       const other = await renderVox(l, { payment: v });
-      assert.ok(!other.includes(esc(SENTENCE[l])) && !other.includes("data-vox-account-gone"), `vox ${l}: ?payment=${JSON.stringify(v)} → nothing`);
+      assert.ok(!other.includes(esc(SENTENCE[l])) && !other.includes("data-vox-account-gone") && !other.includes("data-vox-payment-failed"), `vox ${l}: ?payment=${JSON.stringify(v)} → nothing`);
       assert.ok(!other.includes(esc(PLANTED)), `vox ${l}: no URL text shown`);
     }
   }

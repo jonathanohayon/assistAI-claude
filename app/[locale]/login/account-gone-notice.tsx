@@ -1,6 +1,6 @@
 import type { SupportContact } from "@/lib/support-contact";
 
-export { ACCOUNT_GONE_PAYMENT, showsAccountGone } from "@/lib/payment-account-gone";
+export { ACCOUNT_GONE_PAYMENT, PAYMENT_FAILED, showsAccountGone, showsPaymentFailed } from "@/lib/payment-account-gone";
 
 /** The notice: the catalogue sentence + the support link the public pages show (no link while unset). */
 export function AccountGoneNotice({ text, contact }: { text: string; contact: SupportContact | null }) {

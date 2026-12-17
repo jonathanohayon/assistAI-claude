@@ -62,6 +62,7 @@
         "signUpLink": "Créer un compte",
         "googleHint": "Vous vous êtes inscrit avec Google ? Utilisez le bouton Google.",
         "paymentAccountGone": "Ce compte n'existe plus : ce paiement ne peut pas activer d'abonnement. Contactez-nous pour être remboursé.",
+        "paymentFailed": "Le paiement n'a pas abouti.",
         "errors": {
           "credentials": "Adresse e-mail ou mot de passe incorrect.",
           "missing": "Saisissez votre adresse e-mail et votre mot de passe.",
