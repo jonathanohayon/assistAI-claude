@@ -118,7 +118,9 @@ async function main() {
   assert.deepEqual(await refusal(await patch(ok({ style: { warmth: 4 } })), 400, "invalid_profile"), ["voice.style.warmth"]);
   assert.deepEqual(await refusal(await patch(ok({ style: { emotion: 4 } })), 400, "invalid_profile"), ["voice.style.emotion"]);
   assert.deepEqual(await refusal(await patch(ok({ language: { preferred: "zz" } })), 400, "invalid_profile"), ["voice.language.preferred"]);
-  assert.deepEqual(await refusal(await patch(ok({ patience: 1 })), 400, "invalid_profile"), ["voice.patience"]);
+  // patience is an owner key since the vox more settings (VP 17/12): over its limit → its id; an engine key → its NEUTRAL id.
+  assert.deepEqual(await refusal(await patch(ok({ patience: 9 })), 400, "invalid_profile"), ["voice.patience"]);
+  assert.deepEqual(await refusal(await patch(ok({ advanced: { openaiTurnMode: "semantic_vad" } })), 400, "invalid_profile"), ["voice.advanced.turnMode"]);
   assert.deepEqual(await refusal(await patch(ok({ engine: "openai" })), 400, "invalid_body"), ["voice.engine"]);
   assert.deepEqual(await refusal(await patch(ok({ model: null })), 400, "invalid_body"), ["voice.advanced.model"]);
   assert.deepEqual(await refusal(await patch(null, "{nope"), 400, "invalid_body"), [], "structural body error: no field");
