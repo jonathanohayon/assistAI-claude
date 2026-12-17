@@ -10,7 +10,9 @@ import { CONSOLE_EVENTS_NAMESPACE, type ConsoleText } from "@/lib/console-theirs
 import { CONSOLE_INTERNAL_KEY, SAFE_ERRORS_NAMESPACE } from "@/lib/safe-error-codes";
 import { db } from "@/lib/db";
 import { resolveRequestLocale } from "@/lib/request-locale";
-import { events } from "@/lib/db/schema";
+import { events, users } from "@/lib/db/schema";
+import { accountTimeZone, DEFAULT_TIME_ZONE } from "@/lib/account-timezone";
+import { isAuditLabelEvent, type OwnerFormat } from "@/lib/console-coded-events";
 
 // GET /api/dashboard/events?since=<iso>&source=<csv>&level=<csv>&limit=200&asUserId=<uuid>
 // Returns rows newer than `since` (exclusive) so the dashboard can poll
@@ -104,11 +106,43 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  // The audit events' owner sentences: plan names, period words, amounts and
+  // dates in the viewer's language, dates in the ACCOUNT's time zone
+  // (lib/account-timezone.ts; none stored → Asia/Jerusalem). Fail-open: any
+  // error leaves the parameter missing (the sentence's parameter-free form).
+  let ownerFormat: OwnerFormat | undefined;
+  if (!viewerIsAdmin && filtered.some((r) => isAuditLabelEvent(r.event))) {
+    try {
+      const locale = await resolveRequestLocale();
+      let timeZone = DEFAULT_TIME_ZONE;
+      try {
+        const [account] = await db
+          .select({ id: users.id, timeZone: users.timeZone, site: users.site })
+          .from(users)
+          .where(eq(users.id, scope.userId))
+          .limit(1);
+        if (account) timeZone = accountTimeZone(account);
+      } catch {
+        timeZone = DEFAULT_TIME_ZONE;
+      }
+      const plans = await getTranslations({ locale, namespace: "Plans" });
+      const billing = await getTranslations({ locale, namespace: "DashboardBilling" });
+      ownerFormat = {
+        locale,
+        timeZone,
+        planName: (key) => (plans.has(`${key}.name` as never) ? plans(`${key}.name` as never) : undefined),
+        periodWord: (p) => (p === "monthly" || p === "annual" ? billing(p) : undefined),
+      };
+    } catch {
+      ownerFormat = undefined;
+    }
+  }
+
   return NextResponse.json({
     // Server-side PII mask on every row, old and new, before the JSON leaves
     // (lib/event-display.ts): no caller number, email or `*Hash` reaches the
     // browser, even in devtools. Read-time only: stored rows are unchanged.
-    events: eventRowsForBrowser(eventsForViewer(filtered, viewerIsAdmin, { unavailableMessage, internalErrorMessage, consoleText })),
+    events: eventRowsForBrowser(eventsForViewer(filtered, viewerIsAdmin, { unavailableMessage, internalErrorMessage, consoleText, ownerFormat })),
     serverTime: new Date().toISOString(),
   });
 }
