@@ -7,6 +7,7 @@ import { parseJsonBody } from "@/lib/api/request-parsing";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
+import { emailFields } from "@/lib/event-pii";
 import { fullyDeleteUser } from "@/lib/release-user";
 
 // POST /api/dashboard/delete-account
@@ -63,13 +64,11 @@ export async function POST(req: NextRequest) {
     event: "self_account_deleted",
     message: `Self-suppression compte ${me.id} · Twilio: ${release.releasedCount} libérés, ${release.failedCount} échecs`,
     metadata: {
-      // No personal field at all: the account is gone, this row is reached by
-      // no scrub (ACCOUNTLESS_EVENTS). Ids and counts only: the address hash
-      // is read by nothing, and each failed release has its own event
-      // (twilio_number_release_failed, on the account before deletion).
       deletedUserId: me.id,
+      ...emailFields(me.email),
       twilioReleased: release.releasedCount,
       twilioFailed: release.failedCount,
+      twilioErrors: release.errors,
     },
   });
 
