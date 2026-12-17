@@ -1,7 +1,6 @@
 // The « Voix et style » READ of one connector: what the screen shows and what
-// a later GET / PATCH 200 serves. SERVER-ONLY (the vox agent page's first
-// render, app/vox-site/[locale]/compte/account-source.ts, and the save's
-// re-read, lib/voice/connector-voice-deps.ts). Returns
+// a later GET / PATCH 200 serves. SERVER-ONLY, UNMOUNTED (no page or route
+// uses it yet). Returns
 //   { profile, engine, model, ifMatch, display: { controls, languages } }
 // and, for the browser, toBrowserView (no engine / model: an opaque engineTag).
 // or null when `connectorId` is not a LIVE connector of `userId` (the
@@ -22,8 +21,7 @@
 //     connectors.voice_config); NULL → the hash of "null". Only the voice
 //     column is hashed, so a name / number edit never changes it.
 //   - display.controls: ui-core styleControls(engine, viewer, opened), each
-//     with its own `inTest` flag and scaleState(stored, key). `opened` =
-//     getStyleOpened() by default (the save's own read: one source).
+//     with its own `inTest` flag and scaleState(stored, key).
 //   - display.languages: ui-core callLanguages(engine, the voice the calls
 //     speak there, catalogue, account language): the engine's catalogue
 //     voices (tamara-voice) each speak every call language, so the engine /
@@ -181,11 +179,8 @@ export type ConnectorVoiceViewDeps = {
   engineLanguages: () => Promise<EngineLanguages>;
   /**
    * The style settings opened to tenants per engine (the rollout gate, a
-   * SERVER switch). Default: getStyleOpened() (lib/voice/style-opened.ts),
-   * read per request, fail-closed ({} on absent / unreadable / a database
-   * error), never throws: THE same read the save passes
-   * (lib/voice/connector-voice-deps.ts), so the first render and the save
-   * agree.
+   * SERVER switch). Default: nothing opened. The real reader is wired when
+   * that switch lands.
    */
   opened: () => Promise<OpenedStyles> | OpenedStyles;
   /**
@@ -214,9 +209,7 @@ export const connectorVoiceViewDeps: ConnectorVoiceViewDeps = {
   account: (userId) => accountConfig(userId),
   connector: (userId, connectorId) => liveConnectorVoiceConfig(userId, connectorId),
   engineLanguages: () => choiceEngineDeps.languages(),
-  // Lazy: style-opened pulls the alert senders (lib/alerts: e-mail, WhatsApp)
-  // for its unreadable alert; the view's static import graph stays as it was.
-  opened: async () => (await import("@/lib/voice/style-opened")).getStyleOpened(),
+  opened: () => ({}),
   voiceLanguages: (engine) => Object.fromEntries(ENGINE_CATALOGUE_VOICES[engine].map((id) => [id, [...CALL_LANGUAGES]])),
 };
 
