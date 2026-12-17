@@ -342,6 +342,15 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   whatsapp_undelivered_client: "tenant", // web family
   whatsapp_undelivered_owner: "tenant", // web family
   worker_event_unclassified: "admin", // web; NEW admin: intake wrapper for a worker name the table does not know (original name in metadata.originalEvent)
+
+  // RETIRED names (#708): no code logs them any more, but rows under them are
+  // still stored (the pre-#706 orphan-events scrub, lib/events/orphan-scrub.ts,
+  // met them). Classified by what they carried WHEN logged (git history), so
+  // that scrub decides them; every one was logged without a userId.
+  contact_added: "tenant", // RETIRED web, 2026-05-10 → 05-11 (7936fdbb → f97cd14d, app/api/sheets/contact/route.ts): message "Contact ajouté : <name> · <phone>", metadata { name, phone, email, notes } of the CALLER
+  reasoning_effort_exhausted: "tenant", // TENANT by the « if unsure, blank » rule (TL 17/12: OpenAI's error text can echo request content; a 7-month-old probe diagnostic). Was: RETIRED worker, 2026-05-12 → 05-13 (ba07fac → 4c88acc, agent.ts): a probe of OpenAI session params; message = the variant count, metadata { variants: fixed param-path labels }
+  reasoning_effort_rejected: "tenant", // TENANT by the « if unsure, blank » rule (TL 17/12: OpenAI's error text can echo request content; a 7-month-old probe diagnostic). Was: RETIRED worker, same probe: message "<fixed param path> rejeté : <OpenAI error text>", metadata { variant, param, error } (supplier text about OUR session.update; same content class as realtime_server_error)
+  signup_cancelled: "tenant", // RETIRED web, 2026-05-11 → 12-04 (30bf2a28 → 4357d7e2, app/api/auth/cancel-signup/route.ts): message held the account's E-MAIL until a160bb95 (11-15), then its user id; metadata { email } then { emailHash }
 };
 
 /**
