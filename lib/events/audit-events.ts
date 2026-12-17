@@ -65,7 +65,7 @@ export const AUDIT_EVENTS = {
   connector_number_released: { reason: "a connector number released", keep: ["claimId", "connectorId", "provider", "after", "accountId"] },
   connector_number_released_trial_end: { reason: "a connector number released at the trial's end", keep: ["claimId"] },
   connector_number_release_queued: { reason: "a connector number queued for release (trial end / deletion)", keep: ["claimId", "reason"] },
-  connector_number_release_failed: { reason: "a connector number NOT released yet (retried by the cleanup)", keep: ["claimId", "connectorId", "accountId"] },
+  connector_number_release_failed: { reason: "a connector number NOT released yet (retried by the cleanup)", keep: ["claimId", "connectorId", "accountId", "outcome"] },
   connector_deleted: { reason: "a connector removed and what happened to its number", keep: ["connectorId", "claimId", "release"] },
 } as const satisfies Record<string, AuditSpec>;
 

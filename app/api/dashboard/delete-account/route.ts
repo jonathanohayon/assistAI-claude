@@ -64,6 +64,10 @@ export async function POST(req: NextRequest) {
     message: "self_account_deleted",
     // Audit row (lib/events/audit-events.ts): the deletion record, no e-mail, no error text.
     metadata: {
+      // No personal field at all: the account is gone, this row is reached by
+      // no scrub (ACCOUNTLESS_EVENTS). Ids and counts only: the address hash
+      // is read by nothing, and each failed release has its own event
+      // (twilio_number_release_failed, on the account before deletion).
       deletedUserId: me.id,
       twilioReleased: release.releasedCount,
       twilioFailed: release.failedCount,

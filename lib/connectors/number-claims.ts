@@ -44,6 +44,7 @@ import type { ProviderKind } from "@/lib/phone/provider";
 
 import { claimConnectorId, claimUnlinkedSql } from "./claim-connector";
 import { numberProvider } from "./numbers-provider";
+import { classifyReleaseFailure } from "./release-failure";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Reader = Tx | typeof db;
@@ -243,14 +244,15 @@ export async function releaseClaim(claimId: string): Promise<"released" | "faile
     await provider.removeFromTrunk(c.e164);
   } catch (e) {
     const owner = await claimEventUserId(c);
+    // A closed code (./release-failure.ts), never the provider's text.
     await logEvent({
       source: "web",
       event: "connector_number_release_failed",
       message: "connector_number_release_failed",
       level: "error",
       userId: owner.userId,
-      // Audit row (lib/events/audit-events.ts): ids only, no error text (the admin alert below carries the case).
-      metadata: { claimId: c.id, accountId: owner.metadata.accountId, connectorId: claimConnectorId(c) },
+      // Audit row (lib/events/audit-events.ts): ids + a closed code, no error text (the admin alert below carries the case).
+      metadata: { claimId: c.id, accountId: owner.metadata.accountId, connectorId: claimConnectorId(c), outcome: classifyReleaseFailure(e) },
     });
     await noteFailedAttempt(c.id, "A claimed connector number could not be released at the provider or removed from the LiveKit trunk.");
     return "failed";
@@ -392,13 +394,14 @@ export async function retryFailedRelease(claimId: string): Promise<"released" | 
     await provider.removeFromTrunk(c.e164);
   } catch (e) {
     const owner = await claimEventUserId(c);
+    // A closed code (./release-failure.ts), never the provider's text.
     await logEvent({
       source: "web",
       event: "connector_number_release_failed",
       message: "connector_number_release_failed",
       level: "error",
       userId: owner.userId,
-      metadata: { claimId: c.id, accountId: owner.metadata.accountId, connectorId: claimConnectorId(c) },
+      metadata: { claimId: c.id, accountId: owner.metadata.accountId, connectorId: claimConnectorId(c), outcome: classifyReleaseFailure(e) },
     });
     await noteFailedAttempt(c.id, "A rolled-back connector number purchase could not be released at the provider.");
     return "failed";
