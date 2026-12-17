@@ -59,7 +59,7 @@
 //      hiding them are found; on the hiding one, « Plus de réglages » holds the ONE combined sentence (« Ce moteur ne
 //      règle ni la chaleur ni l'expressivité de la voix. ») and no scale; on both, NOTHING OVERLAPS (the boxes of the
 //      style section's children and of the open region's children are pairwise disjoint). PRESENCE: a planted overlap
-//      (the sentence's slot pulled 40 px up) → RED. --captures: q3-hidden-sentence-vox-1280. The no-layout-shift-on-
+//      (« Plus de réglages », holding the sentence, pulled 60 px up onto the child before it) → RED. --captures: q3-hidden-sentence-vox-1280. The no-layout-shift-on-
 //      MOUNT check is suite 91's (4b), unchanged. The original option is put back. The CASE IS SEEDED (VP 17/12 item 7:
 //      seed.sql opens warmth + emotion on OpenAI only, so « Comme le compte » shows them and the Grok option does
 //      not; pinned by scripts/tests/voice-module-q3-seed-premise.test.ts): no option hiding a control → RED (the
@@ -730,14 +730,15 @@ void runSuite(async () => {
             await page.locator(`${MODULE} [data-vm-engine-hidden]`).last().scrollIntoViewIfNeeded();
             await captureForReview(page, "q3-hidden-sentence-vox-1280");
           }
-          // Presence: a planted overlap (the sentence's slot pulled up onto its neighbour) → the same read → RED.
+          // Presence: a planted overlap (« Plus de réglages », the box holding the sentence, pulled 60 px up onto the
+          // style section's child before it) → the same read → RED.
           await page.evaluate((mod) => {
-            const s = document.querySelector<HTMLElement>(`${mod} [data-vm-slot="fine"]`);
-            if (s) s.style.marginTop = "-40px";
+            const s = document.querySelector<HTMLElement>(`${mod} [data-vm-disclosure="more"]`);
+            if (s) s.style.marginTop = "-60px";
           }, MODULE);
           const planted = (await geo()).overlaps;
           await page.evaluate((mod) => {
-            const s = document.querySelector<HTMLElement>(`${mod} [data-vm-slot="fine"]`);
+            const s = document.querySelector<HTMLElement>(`${mod} [data-vm-disclosure="more"]`);
             if (s) s.style.marginTop = "";
           }, MODULE);
           assert.ok(planted.length > 0, "presence: a planted overlap → the overlap read is RED");

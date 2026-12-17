@@ -185,10 +185,13 @@ export type MicBlockedUaCombo = Omit<LiveCombo, "userAgent"> & {
 };
 
 /**
- * ONLY the mic_refused scenario under `userAgent`, on the fake app. TRAP: Chromium keeps navigator.userAgentData
- * (brand « Chromium ») when the UA string is overridden, and the module reads uaData first; a real Safari has none.
- * So an init script makes navigator.userAgentData undefined (and maxTouchPoints `touchPoints`), checked in the page.
- * Asserted: the module's own detection of that UA (no uaData) gives `want`, the card shows that key and its sentence.
+ * ONLY the mic_refused scenario under `userAgent`, on the fake app. Chromium keeps navigator.userAgentData when the
+ * UA string is overridden (a real Safari has none), so an init script makes it undefined (and maxTouchPoints
+ * `touchPoints`), checked in the page: the page is what a Safari visitor's is. Asserted: the module's own detection of
+ * that UA (no uaData) gives `want`, the card shows that key and its sentence. MEASURED (17/12): this headless
+ * Chromium's brands are HeadlessChrome / Chromium (no « Google Chrome »), so even WITHOUT the init script the
+ * detection falls through to the UA string and reads Safari (printed as a line, never assumed); the PRESENCE for
+ * the key is therefore the same card under headed Chrome's UA reading « desktopIcon » (liveStates' mic-blocked).
  */
 export async function micBlockedUnderUa(c: MicBlockedUaCombo): Promise<void> {
   const tag = `${c.site} ${c.l} ${c.w} ${c.tag}`;
