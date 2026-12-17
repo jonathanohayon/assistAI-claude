@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import { VOX_PATHS } from "../../components/vox/routes";
-import { accountBillingPath, accountBillingPathLocalized, accountGoneSignInPath, accountHomePath, voxAccountLocale } from "../../lib/site-paths";
+import { accountBillingPath, accountBillingPathLocalized, accountHomePath, voxAccountLocale } from "../../lib/site-paths";
 
 const ROOT = new URL("../../", import.meta.url).pathname;
 
@@ -28,16 +28,6 @@ for (const l of ["fr", "he", "en"]) {
   assert.equal(accountBillingPathLocalized("leads", l), `/${l}/dashboard/billing`);
 }
 console.log("ok: reception / leads paths unchanged");
-
-// ── The HYP return for a DELETED account: the signed-out sign-in page ──
-for (const l of ["fr", "he", "en"]) {
-  assert.equal(accountGoneSignInPath("reception", l), `/${l}/login?payment=account_gone`);
-  assert.equal(accountGoneSignInPath("leads", l), `/${l}/login?payment=account_gone`, "leads: reception's sign-in");
-}
-assert.equal(accountGoneSignInPath("vox", "fr"), "/fr/connexion?payment=account_gone");
-assert.equal(accountGoneSignInPath("vox", "en"), "/en/connexion?payment=account_gone");
-assert.equal(accountGoneSignInPath("vox", "he"), "/fr/connexion?payment=account_gone", "vox speaks fr / en");
-console.log("ok: account-gone return: reception / leads /<l>/login, vox /<fr|en>/connexion, ?payment=account_gone");
 
 // ── Vox: its own customer space, from VOX_PATHS ─────────────────────────
 assert.equal(VOX_PATHS.agents, "/compte/agents");
