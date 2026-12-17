@@ -28,7 +28,7 @@ import { clientAgentEnabled, clientAgentMode } from "@/lib/tools/client-agent-sw
 import { checkAgentUrl, type CheckOptions, type Resolver } from "@/lib/net/safe-url";
 import { reportUnreadableSecret, type UnreadableReporter } from "@/lib/crypto/unreadable-secret";
 import type { OnFallback } from "@/lib/tenant-resolution";
-import { inboundTrialRefusal } from "@/lib/agent/session-config/trial-gate";
+import { inboundTrialRefusal, trialExhaustedBody } from "@/lib/agent/session-config/trial-gate";
 import { receptionistCapabilities } from "@/lib/tools/store";
 import { featuresForPlan } from "@/lib/plan-features";
 import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
@@ -198,24 +198,31 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   // refused too, so it can't skip this block on its status.
   // The decision lives in lib/agent/session-config/trial-gate.ts, shared with
   // the dashboard's agentState (lib/agent-state/compute.ts).
+  // An EXPIRED paid account is refused the same way once its grace
+  // (lib/expired-grace.ts EXPIRED_GRACE_DAYS after paid_until) is over: the
+  // same 403 body (the worker hangs up on 403 trial_exhausted), the event's
+  // `cause` says why ("expired").
+  // The body carries the account's call language (fr / en / he, else no key):
+  // the worker plays its refusal recording in it.
   {
     const refusal = await inboundTrialRefusal(tenant.user);
     if (refusal) {
-      const { trialSecondsUsed } = refusal;
+      const { trialSecondsUsed, cause } = refusal;
       await fx.logEvent({
         source: "tenant",
         event: "trial_exhausted_block",
-        message: `Appel refusé : essai épuisé (${Math.round(
-          trialSecondsUsed / 60,
-        )} min utilisées) pour ${tenant.user.id}`,
+        message:
+          cause === "expired"
+            ? `Appel refusé : abonnement expiré, délai de grâce terminé, pour ${tenant.user.id}`
+            : `Appel refusé : essai épuisé (${Math.round(trialSecondsUsed / 60)} min utilisées) pour ${tenant.user.id}`,
         level: "warn",
         userId: tenant.user.id,
-        metadata: {
-          trialSecondsUsed,
-          trialEndsAt: tenant.user.trialEndsAt,
-        },
+        metadata:
+          cause === "expired"
+            ? { cause, paidUntil: tenant.user.paidUntil }
+            : { cause, trialSecondsUsed, trialEndsAt: tenant.user.trialEndsAt },
       });
-      return NextResponse.json({ error: "trial_exhausted" }, { status: 403 });
+      return NextResponse.json(trialExhaustedBody(tenant.config), { status: 403 });
     }
   }
 

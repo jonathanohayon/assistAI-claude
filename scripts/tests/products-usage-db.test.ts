@@ -178,7 +178,7 @@ async function main() {
     await db.execute(sql`INSERT INTO calls (user_id, from_number, to_number, duration_seconds, product, created_at) VALUES (${TRIAL}, '+15550000103', '+15550000104', ${80 * 60}, NULL, ${old})`);
     const gateSeconds = await signupTrialSecondsUsedById(TRIAL);
     assert.equal(gateSeconds, (30 + 5 + 80) * 60, "gate count: every calls row, all time");
-    const refusal = await inboundTrialRefusal({ id: TRIAL, subscriptionStatus: "trialing", trialEndsAt: ends, role: "user", trialRestartedAt: null });
+    const refusal = await inboundTrialRefusal({ id: TRIAL, subscriptionStatus: "trialing", trialEndsAt: ends, role: "user", trialRestartedAt: null, paidUntil: null });
     assert.equal(refusal?.cause, "minutes", "115 min > 100: the gate refuses");
     assert.equal(refusal?.trialSecondsUsed, gateSeconds, "the gate reports the same count");
     type Entry = Record<string, unknown> & { entry: string };

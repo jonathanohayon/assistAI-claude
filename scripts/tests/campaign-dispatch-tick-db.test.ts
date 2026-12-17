@@ -183,6 +183,32 @@ async function main() {
   assert.deepEqual(Object.keys(onTick), ["at", "source", "claimed", "dialed", "failed", "mode", "runningCampaigns"]);
   console.log(`  ok on: 2 dialled (injected dialer), tick ${JSON.stringify(onRest)}`);
 
+  // 3b. EXPIRED subscription (lib/expired-grace.ts, the REAL default expiredGate):
+  //     past the 3-day grace → nothing dialled, the claim undone, the skip logged
+  //     with reason subscription_expired; within the grace → dialled as before.
+  await seed();
+  reset();
+  await db.execute(sql`UPDATE users SET subscription_status = 'expired', paid_until = now() - interval '4 days' WHERE id = ${TENANT}`);
+  const past = await dispatchDueJobs(10, "cron", deps("on"));
+  assert.equal(dials, 0, "expired past the grace: no dial");
+  assert.equal(past.dialed, 0);
+  const pastContacts = await rows(sql`SELECT status, attempts FROM campaign_contacts WHERE campaign_id = ${OPEN}`);
+  assert.ok(pastContacts.every((c) => c.status === "queued" && c.attempts === 0), "expired past the grace: every contact queued again, no attempt counted");
+  const skipped = await rows(sql`SELECT metadata->>'reason' AS reason FROM events WHERE event = 'campaign_dial_skipped' AND user_id = ${TENANT}`);
+  assert.deepEqual(skipped.map((r) => r.reason), ["subscription_expired"], "one skip event per account per tick, reason subscription_expired");
+  await seed();
+  reset();
+  await db.execute(sql`UPDATE users SET subscription_status = 'expired', paid_until = now() - interval '1 day' WHERE id = ${TENANT}`);
+  const inGrace = await dispatchDueJobs(10, "cron", deps("on"));
+  assert.equal(dials, 2, "expired within the grace: dialled as before");
+  assert.equal(inGrace.dialed, 2);
+  await seed();
+  reset();
+  await db.execute(sql`UPDATE users SET subscription_status = 'expired', paid_until = NULL WHERE id = ${TENANT}`);
+  await dispatchDueJobs(10, "cron", deps("on"));
+  assert.equal(dials, 0, "expired without paid_until: fail closed, no dial");
+  console.log("  ok expired: past the grace / no paid_until 0 dials + skip event subscription_expired; within the grace dialled");
+
   // 4. GET /api/dashboard/campaigns carries dispatchMode (self + admin ?asUserId),
   //    the other keys unchanged.
   await seed();
