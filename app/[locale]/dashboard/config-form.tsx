@@ -67,7 +67,7 @@ import {
 import { parseRecapEmailConfirmation, type RecapEmailConfirmation } from "./config/owner-email-confirm";
 import { PersonaPanel } from "./config/persona-panel";
 import { personaTileSummary } from "./config/persona-tile-summary";
-import { INTENT_EVENTS, STICKY_HEADER_ATTR, TILE_HEADING_ATTR, TILE_PANEL_ATTR, liveRevealTarget, planTileReveal, revealDurationMs, revealFinalFrame, revealScrollAt, shouldReveal, yieldsToIntent } from "./config/tile-reveal";
+import { INTENT_EVENTS, STICKY_HEADER_ATTR, TILE_HEADING_ATTR, TILE_PANEL_ATTR, holdStep, liveRevealTarget, planTileReveal, revealDurationMs, revealFinalFrame, revealScrollAt, shouldReveal, yieldsToIntent } from "./config/tile-reveal";
 import { AdminBadge, Tile, type TileDef } from "./config/shared-ui";
 import type {
   ChannelNumber,
@@ -280,14 +280,16 @@ export function ConfigForm({
   // effect, after the commit that mounts the panel and before paint, so the
   // scroll is computed against the committed layout. Only an explicit open
   // (a tile click, a ?tile= link) reveals: a refused save's own effect above
-  // brings its field into view instead.
+  // brings its field into view instead. A ?tile= link's open (a cold load,
+  // the page still settling) then holds the heading on target until it stays
+  // put (config/tile-reveal.ts holdStep, #693); a click's open does not.
   const panelRoomRef = useRef<HTMLDivElement | null>(null);
-  const [revealRequest, setRevealRequest] = useState<{ seq: number; tile: string } | null>(null);
+  const [revealRequest, setRevealRequest] = useState<{ seq: number; tile: string; link: boolean } | null>(null);
   const lastRevealedSeq = useRef(0);
   const revealAnim = useRef<(() => void) | null>(null);
-  const openTile = useCallback((id: string) => {
+  const openTile = useCallback((id: string, link = false) => {
     setActiveTile(id);
-    setRevealRequest((r) => ({ seq: (r?.seq ?? 0) + 1, tile: id }));
+    setRevealRequest((r) => ({ seq: (r?.seq ?? 0) + 1, tile: id, link }));
   }, []);
   useLayoutEffect(() => {
     const room = panelRoomRef.current;
@@ -325,14 +327,16 @@ export function ConfigForm({
     // Room first (a short panel near the page end), then the one scroll.
     room.style.minHeight = `${plan.wrapperMinHeight}px`;
     const duration = revealDurationMs(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-    if (duration === 0) {
-      // Reduced motion: one instant write, nothing left running or listening.
+    const link = revealRequest?.link === true;
+    if (duration === 0 && !link) {
+      // Reduced motion, a click's open: one instant write, nothing left running or listening.
       window.scrollTo({ top: plan.scrollTo, behavior: "instant" });
       return;
     }
-    // A bounded smooth scroll (the browser's own has no bounded duration).
-    // The first sign of the user's intent stops it for good; its listeners
-    // live only while it runs (removed on its last frame or on stop).
+    // A bounded smooth scroll (the browser's own has no bounded duration),
+    // then, for a ?tile= link's open only, the hold (config/tile-reveal.ts
+    // holdStep). The first sign of the user's intent stops both for good;
+    // their listeners live only while they run (removed on stop).
     let frame = 0;
     let stopped = false;
     const onIntent = (e: Event) => {
@@ -349,13 +353,48 @@ export function ConfigForm({
     };
     for (const ev of INTENT_EVENTS) window.addEventListener(ev, onIntent, { capture: true, passive: true });
     revealAnim.current = stop;
+    // The link open's hold: every frame, re-aim if the page's layout moved the
+    // heading (instant, only for a drift), until it held its place.
+    const hold = () => {
+      const start = performance.now();
+      let stillSince = start;
+      let lastScrollTo = Math.round(window.scrollY);
+      let prevScrollY = window.scrollY;
+      let prevDocTop = headingTop() + prevScrollY;
+      const step = () => {
+        if (stopped || !heading.isConnected) return stop();
+        const top = headingTop();
+        const scrollY = window.scrollY;
+        const next = holdStep({ nowMs: performance.now(), startMs: start, stillSinceMs: stillSince, headingTop: top, targetTop: plan.targetTop, scrollY, prevScrollY, prevDocTop, lastScrollTo });
+        if (next.kind === "stop") return stop();
+        prevDocTop = top + scrollY;
+        prevScrollY = scrollY;
+        if (next.kind === "correct") {
+          window.scrollTo({ top: next.scrollTo, behavior: "instant" });
+          lastScrollTo = next.scrollTo;
+          prevScrollY = window.scrollY;
+        }
+        stillSince = next.stillSinceMs;
+        frame = requestAnimationFrame(step);
+      };
+      frame = requestAnimationFrame(step);
+    };
+    if (duration === 0) {
+      // Reduced motion, a link's open: the one instant write, then the hold.
+      window.scrollTo({ top: plan.scrollTo, behavior: "instant" });
+      hold();
+      return;
+    }
     const from = window.scrollY;
     const t0 = performance.now();
     let expected = from;
     let prevNow = 0;
     const animate = () => {
-      // Someone else scrolled during the animation, or the panel went: yield.
-      if (stopped || Math.abs(window.scrollY - expected) > 0.5 || !heading.isConnected) return stop();
+      if (stopped || !heading.isConnected) return stop();
+      // Someone else scrolled during the animation: a click's open yields; a
+      // link's open hands over to the hold (on a cold page that is the
+      // browser's scroll anchoring reacting to the layout still settling).
+      if (Math.abs(window.scrollY - expected) > 0.5) return link ? hold() : stop();
       const now = performance.now();
       const elapsed = now - t0;
       const dt = prevNow ? now - prevNow : 0;
@@ -366,8 +405,9 @@ export function ConfigForm({
       const last = revealFinalFrame(elapsed, dt, duration);
       window.scrollTo({ top: last ? target : revealScrollAt(from, target, elapsed, duration), behavior: "instant" });
       expected = window.scrollY;
-      if (last) stop();
-      else frame = requestAnimationFrame(animate);
+      if (!last) frame = requestAnimationFrame(animate);
+      else if (link) hold();
+      else stop();
     };
     frame = requestAnimationFrame(animate);
   }, [revealRequest, activeTile]);
@@ -417,7 +457,7 @@ export function ConfigForm({
       // The panel's reveal (above) is the only scroll of this open: the grid
       // is no longer scrolled a frame later (that second writer raced it).
       // eslint-disable-next-line react-hooks/set-state-in-effect -- ouverture pilotée par l'URL (deep-link), pattern voulu
-      openTile(linkTile);
+      openTile(linkTile, true);
       setLinkOpened(true);
     }
   }, [linkTile, openTile]);

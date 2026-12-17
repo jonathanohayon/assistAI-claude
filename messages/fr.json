@@ -3122,6 +3122,22 @@
     "calendar_selected_admin": "Agenda sélectionné : {name} par l'administration",
     "trial_override_granted": "Un nouvel essai a été accordé par l'administration",
     "calendar_selected_unnamed": "Agenda sélectionné",
-    "calendar_selected_unnamed_admin": "Agenda sélectionné par l'administration"
+    "calendar_selected_unnamed_admin": "Agenda sélectionné par l'administration",
+    "generic": "Un événement a été enregistré.",
+    "appointment_reminder_sent": "Rappel de rendez-vous envoyé au client.",
+    "appointment_reminder_failed": "Le rappel de rendez-vous n'a pas pu être envoyé au client{reason}.",
+    "whatsapp_failed_owner": "Le résumé d'appel n'a pas pu vous être envoyé sur WhatsApp{reason}.",
+    "notify_failed": "La notification n'a pas pu vous être envoyée sur WhatsApp{reason}.",
+    "whatsapp_failed_client": "Le message WhatsApp au client n'a pas pu être envoyé{reason}.",
+    "owner_digest_failed": "Votre récapitulatif n'a pas pu vous être envoyé{reason}.",
+    "whatsapp_undelivered_owner": "Un message WhatsApp ne vous a pas été remis{reason}.",
+    "whatsapp_undelivered_client": "Un message WhatsApp n'a pas été remis au client{reason}.",
+    "reason_suffix": " : {reason}",
+    "failure_invalid_number": "numéro invalide",
+    "failure_not_on_whatsapp": "ce numéro n'utilise pas WhatsApp",
+    "failure_outside_window": "délai de réponse de 24 h de WhatsApp dépassé",
+    "failure_template_rejected": "modèle de message refusé",
+    "failure_rate_limited": "trop d'envois en peu de temps",
+    "failure_provider_error": "erreur du service d'envoi"
   }
 }

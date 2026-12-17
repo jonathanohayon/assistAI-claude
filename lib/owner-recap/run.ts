@@ -23,7 +23,7 @@ import type { OwnerRecapEmailInput, OwnerRecapEmailOutcome } from "@/lib/owner-r
 import { ownerRecapChannels, type OwnerRecapConfig } from "@/lib/owner-recap-gates";
 import { toRecapLocale, type sendOwnerRecapWhatsApp } from "@/lib/owner-recap-whatsapp";
 import type { Site } from "@/lib/sites";
-import type { WhatsAppResult } from "@/lib/whatsapp";
+import { failureOf, type WhatsAppResult } from "@/lib/whatsapp";
 
 import {
   resolveUnconfirmedLines,
@@ -195,10 +195,11 @@ export async function runOwnerRecap(input: OwnerRecapRunInput, deps: OwnerRecapR
       await deps.log({
         source: "whatsapp",
         event: "whatsapp_failed_owner",
-        message: `WhatsApp owner échoué : ${r.error?.slice(0, 200)}`,
+        // The event code + a closed `failure`: never the provider text.
+        message: "whatsapp_failed_owner",
         level: "error",
         userId,
-        metadata: { callId: input.callRowId, ...phoneFields("to", cfg.ownerWhatsapp), error: r.error },
+        metadata: { callId: input.callRowId, ...phoneFields("to", cfg.ownerWhatsapp), failure: failureOf(r) },
       });
     }
   }

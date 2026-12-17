@@ -6,7 +6,7 @@ import { requireAdmin, resolveTargetUserId } from "@/lib/api/auth-guards";
 import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { eventRowsForBrowser } from "@/lib/event-display";
 import { eventsForViewer, isConsoleErrorEvent, REFUSAL_PLAYED_EVENT } from "@/lib/engine-visibility";
-import { CONSOLE_EVENTS_NAMESPACE, THEIRS_EVENTS, type ConsoleText } from "@/lib/console-theirs-events";
+import { CONSOLE_EVENTS_NAMESPACE, type ConsoleText } from "@/lib/console-theirs-events";
 import { CONSOLE_INTERNAL_KEY, SAFE_ERRORS_NAMESPACE } from "@/lib/safe-error-codes";
 import { db } from "@/lib/db";
 import { resolveRequestLocale } from "@/lib/request-locale";
@@ -91,10 +91,11 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  // The localized lines of the allow-listed rows (manual_sync, calendar_selected,
-  // trial_override_granted…), in the viewer's language. Fail-open: the (fr) default.
+  // The localized lines of the owner's rows (the allow-listed theirs events, the
+  // coded WhatsApp / reminder events, and the generic line of the fail-closed
+  // net, which any row may get), in the viewer's language. Fail-open: the (fr) default.
   let consoleText: ConsoleText | undefined;
-  if (!viewerIsAdmin && filtered.some((r) => r.event in THEIRS_EVENTS)) {
+  if (!viewerIsAdmin && filtered.length > 0) {
     try {
       const t = await getTranslations({ locale: await resolveRequestLocale(), namespace: CONSOLE_EVENTS_NAMESPACE });
       consoleText = (key, values) => t(key, values);

@@ -16,7 +16,6 @@ import { getTenantGoogleClients } from "@/lib/google";
 import { classifyGoogleFailure } from "@/lib/google-failure";
 import { logEvent } from "@/lib/logger";
 import { callReceivedEvent } from "@/lib/call-received-event";
-import { phoneFields } from "@/lib/event-pii";
 import { clientConfirmDeps } from "@/lib/client-confirm/deps";
 import { sendClientConfirm } from "@/lib/client-confirm/run";
 import { featuresForPlan } from "@/lib/plan-features";
@@ -33,7 +32,7 @@ import { summarizeCall, summarySignature } from "@/lib/summarize";
 import { accountSite } from "@/lib/site-url";
 import { resolveTenant, resolveTenantByUserId } from "@/lib/tenant";
 import { checkTwilioMessageStatus } from "@/lib/whatsapp";
-import { familyEvent } from "@/lib/event-classes";
+import { verifyWhatsAppDelivery } from "@/lib/whatsapp-delivery-check";
 
 const APPELS_SHEET_TITLE = "Appels";
 const APPELS_HEADERS = [
@@ -61,24 +60,10 @@ async function verifyDelivery(
   userId: string,
   callId: string,
 ): Promise<void> {
-  await new Promise((r) => setTimeout(r, 8000));
-  const status = await checkTwilioMessageStatus(sid);
-  if (!status) return;
-  const ok = ["queued", "sent", "delivered", "read", "accepted"].includes(
-    status.status,
+  await verifyWhatsAppDelivery(
+    { sid, recipient, to, userId, callId },
+    { sleep: (ms) => new Promise((r) => setTimeout(r, ms)), check: checkTwilioMessageStatus, log: logEvent },
   );
-  if (!ok) {
-    await logEvent({
-      source: "whatsapp",
-      event: familyEvent("whatsapp_undelivered", recipient),
-      message: `WhatsApp ${recipient} non livré (status=${status.status}${
-        status.errorCode ? ` code=${status.errorCode}` : ""
-      })${status.errorMessage ? ` : ${status.errorMessage.slice(0, 150)}` : ""}`,
-      level: "error",
-      userId,
-      metadata: { callId, sid, ...phoneFields("to", to), ...status },
-    });
-  }
 }
 
 /**

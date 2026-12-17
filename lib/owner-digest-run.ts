@@ -18,7 +18,7 @@ import {
 } from "@/lib/owner-digest";
 import { accountHomePath } from "@/lib/site-paths";
 import { accountSite, siteAppUrl } from "@/lib/site-url";
-import { sendWhatsApp } from "@/lib/whatsapp";
+import { failureOf, sendWhatsApp, type WhatsAppOptions, type WhatsAppResult } from "@/lib/whatsapp";
 import { notTryAccount } from "@/lib/voice-try/predicate";
 
 export interface OwnerDigestRunResult {
@@ -86,6 +86,47 @@ async function alreadySent(userId: string, day: string): Promise<boolean> {
   return Boolean(row);
 }
 
+/** The digest's send + its event; injected so tests drive it without a provider or a DB. */
+export const ownerDigestDeliveryDeps = {
+  send: sendWhatsApp as (opts: WhatsAppOptions) => Promise<WhatsAppResult>,
+  log: logEvent,
+};
+
+/** Sends one tenant's digest and logs owner_digest_sent / owner_digest_failed. True = sent. */
+export async function deliverOwnerDigest(
+  input: { userId: string; to: string; body: string; templateSid: string | undefined; day: string; stats: DigestStats },
+  deps = ownerDigestDeliveryDeps,
+): Promise<boolean> {
+  const { userId, body, templateSid, day, stats } = input;
+  const r = await deps.send({
+    to: input.to,
+    body,
+    templateSid,
+    templateVariables: templateSid ? { "1": body.slice(0, 1000) } : undefined,
+    ownerTemplateFallback: true,
+  });
+  if (r.ok) {
+    await deps.log({
+      source: "whatsapp",
+      event: "owner_digest_sent",
+      message: `Daily digest sent to the owner (${stats.calls} calls on ${day})`,
+      userId,
+      metadata: { day, ...stats, sid: r.sid },
+    });
+    return true;
+  }
+  await deps.log({
+    source: "whatsapp",
+    event: "owner_digest_failed",
+    level: "error",
+    // The event code + a closed `failure`: never the provider text.
+    message: "owner_digest_failed",
+    userId,
+    metadata: { day, failure: failureOf(r) },
+  });
+  return false;
+}
+
 export async function runOwnerDigests(now = new Date()): Promise<OwnerDigestRunResult> {
   const { day, start, end } = yesterdayWindow(now);
   const tenants = await db
@@ -134,33 +175,16 @@ export async function runOwnerDigests(now = new Date()): Promise<OwnerDigestRunR
       const template =
         process.env[`WHATSAPP_OWNER_TEMPLATE_SID_${language.toUpperCase()}`] ||
         process.env.WHATSAPP_OWNER_TEMPLATE_SID;
-      const r = await sendWhatsApp({
+      const delivered = await deliverOwnerDigest({
+        userId: t.userId,
         to: t.ownerWhatsapp,
         body,
         templateSid: template || undefined,
-        templateVariables: template ? { "1": body.slice(0, 1000) } : undefined,
-        ownerTemplateFallback: true,
+        day,
+        stats,
       });
-      if (r.ok) {
-        result.sent++;
-        await logEvent({
-          source: "whatsapp",
-          event: "owner_digest_sent",
-          message: `Daily digest sent to the owner (${stats.calls} calls on ${day})`,
-          userId: t.userId,
-          metadata: { day, ...stats, sid: r.sid },
-        });
-      } else {
-        result.failed++;
-        await logEvent({
-          source: "whatsapp",
-          event: "owner_digest_failed",
-          level: "error",
-          message: `Daily digest failed: ${r.error?.slice(0, 200)}`,
-          userId: t.userId,
-          metadata: { day, error: r.error },
-        });
-      }
+      if (delivered) result.sent++;
+      else result.failed++;
     } catch (e) {
       result.failed++;
       console.error("[owner-digest]", t.userId, e);
