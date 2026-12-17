@@ -88,6 +88,13 @@
   border-color: var(--vm-danger) !important;
   border-radius: var(--vm-radius-field);
 }
+/* A native range input paints no border (Chromium: the computed red never shows), so a refused SLIDER marks its
+ * own box instead: the danger outline on the element holding it (RangeField's field, the pace slider's label). */
+[data-voice-module] :has(> input[type="range"][data-vm-invalid]) {
+  outline: 2px solid var(--vm-danger);
+  outline-offset: 4px;
+  border-radius: var(--vm-radius-field);
+}
 [data-voice-module] [data-vm-force-ring] {
   outline-style: solid;
   outline-color: var(--focus-ring-color);

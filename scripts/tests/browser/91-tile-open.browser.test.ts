@@ -2234,7 +2234,8 @@ async function q2ReceptionCaptures(): Promise<void> {
             describedBy: el.getAttribute("aria-describedby") ?? "",
             vmInvalid: el.getAttribute("data-vm-invalid"),
             forceRing: el.getAttribute("data-vm-force-ring"),
-            border: getComputedStyle(el).borderTopColor,
+            // A native range paints no border: the danger mark is its holder's outline (voice-module.css).
+            border: getComputedStyle(el.parentElement!).outlineColor,
             borderWidth: getComputedStyle(el).borderTopWidth,
             outline: getComputedStyle(el).outlineStyle,
             danger,
@@ -2247,7 +2248,7 @@ async function q2ReceptionCaptures(): Promise<void> {
         assert.equal((await line.textContent())?.trim(), VOICE_FIELD_SENTENCES.patience.fr, "the sentence is the module's");
         // VP 17/12: visible WITHOUT :focus-visible: the error border (data-vm-invalid, the danger token) + the forced ring.
         assert.equal(read.vmInvalid, "", "data-vm-invalid on the slider");
-        assert.equal(read.border, read.danger, `the slider's border is the danger token (${read.border} vs ${read.danger}, ${read.borderWidth})`);
+        assert.equal(read.border, read.danger, `the slider's field is outlined in the danger token (${read.border} vs ${read.danger})`);
         assert.equal(read.forceRing, "", "data-vm-force-ring set by the refusal's focus move");
         assert.equal(read.outline, "solid", "the forced ring is drawn (outline solid)");
         assert.equal(await page.locator('[data-vm-disclosure="more"] > h3 > button').getAttribute("aria-expanded"), "true", "« Plus de réglages » opened");
@@ -2255,7 +2256,7 @@ async function q2ReceptionCaptures(): Promise<void> {
         assert.equal(await saveDock(page).getByText(generic, { exact: true }).count(), 0, "every id placed: no generic sentence");
         await page.mouse.move(0, 0);
         await reviewCapture(page, name);
-        ok(`${name}: PUT intercepted (400 voice.patience) → slider aria-invalid + data-vm-invalid (border ${read.border} = --vm-danger), described by « ${VOICE_FIELD_SENTENCES.patience.fr} », focused with the forced ring, its disclosure open, no generic`);
+        ok(`${name}: PUT intercepted (400 voice.patience) → slider aria-invalid + data-vm-invalid (its field outlined ${read.border} = --vm-danger), described by « ${VOICE_FIELD_SENTENCES.patience.fr} », focused with the forced ring, its disclosure open, no generic`);
         await page.unroute("**/api/dashboard/config");
       });
     } finally {
