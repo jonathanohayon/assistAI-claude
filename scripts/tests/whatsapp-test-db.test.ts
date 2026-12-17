@@ -7,6 +7,7 @@
 // Otherwise skipped, so plain `npm test` never touches a database.
 
 import assert from "node:assert/strict";
+import { leavesContaining, parsedOrText } from "./fixtures/leaf-strings";
 
 const url = process.env.WHATSAPP_TEST_DB_URL;
 if (!url) {
@@ -103,9 +104,19 @@ async function main() {
   assert.deepEqual((await post(OWNER, null, {})).body, { error: "rate_limited", scope: "global" });
   console.log("  ✓ global ceiling → 429 scope global");
 
-  // What the ledger stores: account ids and timestamps, never a number.
+  // What the ledger stores: account ids and timestamps, never a phone number. Checked on the PARSED
+  // ledger (keys + string leaves), never a regex over its text: a timestamp such as 1797465155595
+  // contains « 1555 » (#804's CI red, run 49935496570).
+  const PHONES = ["+15550009999", "+15550001111", "+15550002222", "+15550003333"];
+  // Each phone is searched with and without its « + »; a leaf is reported once.
+  const leaks = (value: string) => [...new Set(PHONES.flatMap((ph) => [ph, ph.slice(1)].flatMap((n) => leavesContaining(parsedOrText(value), n))))];
   const stored = (await exec(sql`SELECT value FROM app_settings WHERE key LIKE 'rate_limit:%'`)) as unknown as { value: string }[];
-  for (const r of stored) assert.doesNotMatch(r.value, /1555/);
+  assert.ok(stored.length > 0, "presence: the ledger rows exist");
+  for (const r of stored) assert.deepEqual(leaks(r.value), [], "no phone number in the stored ledger");
+  // Presence control: the same check SEES a phone stored as a key or a string, and ignores a timestamp that contains « 1555 ».
+  assert.deepEqual(leaks(JSON.stringify({ "+15550001111": [1797465155595] })), ["+15550001111"]);
+  assert.deepEqual(leaks(JSON.stringify({ acct: ["15550003333"] })), ["15550003333"]);
+  assert.deepEqual(leaks(JSON.stringify({ acct: [1797465155595, 15550001111] })), [], "numbers (timestamps) are not leaks");
 
   console.log("ALL WHATSAPP-TEST DB TESTS PASSED");
   process.exit(0);
