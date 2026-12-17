@@ -51,6 +51,7 @@
 // Only a 127.0.0.1/localhost URL is accepted. Mock data only (example.com, +1555).
 
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 
 const url = process.env.SITE11_DB_TEST_URL;
 if (!url) {
@@ -64,6 +65,11 @@ if (Object.keys(process.env).some((k) => /HYP|^(LIVEKIT|TWILIO|RESEND|WHATSAPP|G
 }
 if (!(globalThis as { __campgateHooks?: boolean }).__campgateHooks) throw new Error("module hooks missing: run through scripts/site11-reception-db.sh");
 process.env.DATABASE_URL = url;
+// VP 17/12: one trial per e-mail fails CLOSED without TRIAL_EMAIL_KEY (a
+// verified account's trial is DEFERRED). A run-time key keeps this suite's
+// sign-ups on today's fresh trial (no trial_history row exists here).
+// Random, never printed.
+process.env.TRIAL_EMAIL_KEY = randomBytes(32).toString("hex");
 process.env.INTERNAL_SECRET = "site11-mock-internal-secret";
 process.env.CLIENT_AGENT = "all"; // prod's value
 process.env.CONNECTORS_WRITE = "on";

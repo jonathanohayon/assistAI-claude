@@ -21,6 +21,7 @@
 // the env checks.
 
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 
 const url = process.env.SITE6_DB_TEST_URL;
 if (!url) {
@@ -34,6 +35,11 @@ if (Object.keys(process.env).some((k) => /^(LIVEKIT|TWILIO|RESEND|WHATSAPP|GOOGL
 }
 if (!(globalThis as { __site6Hooks?: boolean }).__site6Hooks) throw new Error("module hooks missing: run through scripts/site6-provisioning-db.sh");
 process.env.DATABASE_URL = url;
+// VP 17/12: one trial per e-mail fails CLOSED without TRIAL_EMAIL_KEY (a
+// verified account's trial is DEFERRED). A run-time key keeps this suite's
+// sign-ups on today's fresh trial (no trial_history row exists here).
+// Random, never printed.
+process.env.TRIAL_EMAIL_KEY = randomBytes(32).toString("hex");
 
 const g = globalThis as {
   __campgateSession?: { user: { id: string; email?: string } } | null;
