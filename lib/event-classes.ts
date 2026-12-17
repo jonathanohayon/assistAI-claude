@@ -169,6 +169,7 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   google_oauth_no_refresh: "tenant", // web
   greeting_prerender_failed: "admin", // worker; W2 admin: worker TTS internals (W1: ours)
   infra_region_probe: "admin", // worker
+  internal_subscription_set: "admin", // web; NEW admin: an ops (INTERNAL_SECRET) status / plan / trial-dates change on an account; an AUDIT event (lib/events/audit-events.ts)
   live_test_rate_limit_failed: "admin", // web; W2 admin: our rate limiter failing (infra)
   livekit_trunk_remove_failed: "admin", // web; NEW admin: names the supplier (LiveKit trunk)
   login_failed: "tenant", // web
@@ -229,6 +230,7 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   realtime_provider_fallback: "admin", // worker
   realtime_provider_fallback_failed: "admin", // worker
   realtime_provider_refused: "admin", // worker
+  sip_room_unsuffixed: "admin", // worker; NEW admin: an inbound SIP room name arrived without LiveKit's random suffix (dispatch rule config)
   realtime_provider_sample_render_usage: "admin", // web
   realtime_server_error: "admin", // worker
   realtime_server_warning: "admin", // worker

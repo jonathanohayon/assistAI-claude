@@ -1,7 +1,7 @@
 // agentState against a THROWAWAY Postgres seeded with mock accounts:
 //   - the state table (to_activate / live / attention:trial_ended /
 //     attention:trial_minutes_exhausted / attention:config_unavailable /
-//     attention:engine_unreachable) from the
+//     attention:engine_unreachable / attention:subscription_inactive) from the
 //     REAL inbound resolver, run dry, for each worker heartbeat (absent,
 //     unparseable, fresh, stale);
 //   - the dry run has no side effect: every table byte-identical before/after
@@ -81,6 +81,13 @@ async function main() {
   const D = id("d1"); // paid, number, NO agent config → config_unavailable
   const E = id("e1"); // admin, trialing with no end date → live
   const F = id("f1"); // trial running, external brain url (DNS path) → live
+  // EXPIRED paid accounts (lib/expired-grace.ts, EXPIRED_GRACE_DAYS = 3 after paid_until):
+  const X1 = id("e01"); // expired 1 day ago (in grace) → live, served
+  const X2 = id("e02"); // expired 4 days ago (past grace) → subscription_inactive, 403
+  const X3 = id("e03"); // expired, NO paid_until (fail closed) → subscription_inactive, 403
+  const X4 = id("e04"); // ADMIN, expired 4 days ago → live (admins exempt)
+  const X5 = id("e05"); // expired 4 days ago, call language he → 403 { language: "he" }
+  const X6 = id("e06"); // expired 4 days ago, call language "ar" (no recording) → 403 without language
   const NUM: Record<string, string> = {
     [B]: "+15555550101",
     [C]: "+15555550102",
@@ -91,6 +98,12 @@ async function main() {
     [F]: "+15555550107",
     [C4]: "+15555550108",
     [G]: "+15555550109",
+    [X1]: "+15555550111",
+    [X2]: "+15555550112",
+    [X3]: "+15555550113",
+    [X4]: "+15555550114",
+    [X5]: "+15555550115",
+    [X6]: "+15555550116",
   };
   const DAY = 24 * 60 * 60 * 1000;
   const past = new Date(Date.now() - DAY).toISOString();
@@ -107,6 +120,12 @@ async function main() {
     [F, "user", "trialing", future, "global", true],
     [C4, "user", "trialing", past, "global", true],
     [G, "user", "active", null, "global", true],
+    [X1, "user", "expired", null, "global", true],
+    [X2, "user", "expired", null, "global", true],
+    [X3, "user", "expired", null, "global", true],
+    [X4, "admin", "expired", null, "global", true],
+    [X5, "user", "expired", null, "global", true],
+    [X6, "user", "expired", null, "global", true],
   ];
   for (const [uid, role, status, ends, plan, hasConfig] of accounts) {
     await exec(sql`INSERT INTO users (id, email, password_hash, role, subscription_status, trial_ends_at, subscription_plan, display_name)
@@ -117,6 +136,11 @@ async function main() {
     }
     if (NUM[uid]) await exec(sql`INSERT INTO phone_numbers (user_id, phone_number) VALUES (${uid}, ${NUM[uid]})`);
   }
+  // The expired accounts' paid_until (X3 keeps NULL) and call languages.
+  await exec(sql`UPDATE users SET paid_until = now() - interval '1 day' WHERE id = ${X1}`);
+  await exec(sql`UPDATE users SET paid_until = now() - interval '4 days' WHERE id IN (${X2}, ${X4}, ${X5}, ${X6})`);
+  await exec(sql`UPDATE agent_configs SET primary_language = 'he' WHERE user_id = ${X5}`);
+  await exec(sql`UPDATE agent_configs SET primary_language = 'ar' WHERE user_id = ${X6}`);
   // B: an open forwarding test window (a live phone call would verify it).
   await exec(sql`UPDATE agent_configs SET forwarding_test_started_at = now() WHERE user_id = ${B}`);
   // C3: 100 min of calls (the trial cap). B: calls + bookings for the hero stats.
@@ -149,6 +173,12 @@ async function main() {
     [D]: { state: "attention", reason: "config_unavailable" },
     [E]: { state: "live", reason: null },
     [F]: { state: "live", reason: null },
+    [X1]: { state: "live", reason: null },
+    [X2]: { state: "attention", reason: "subscription_inactive" },
+    [X3]: { state: "attention", reason: "subscription_inactive" },
+    [X4]: { state: "live", reason: null },
+    [X5]: { state: "attention", reason: "subscription_inactive" },
+    [X6]: { state: "attention", reason: "subscription_inactive" },
   };
   const unreachable = { state: "attention", reason: "engine_unreachable" };
   const MIN = 60_000;
@@ -158,7 +188,7 @@ async function main() {
     { name: "absent (never recorded → skipped)", value: null, expected: expectedAbsent },
     { name: "unparseable at (→ never recorded → skipped)", value: JSON.stringify({ at: "yesterday", agentName: "mock-agent" }), expected: expectedAbsent },
     { name: "fresh (2 min)", value: heartbeatRow(2 * MIN), expected: expectedAbsent },
-    { name: "stale (13 min)", value: heartbeatRow(13 * MIN), expected: { ...expectedAbsent, [B]: unreachable, [E]: unreachable, [F]: unreachable, [G]: unreachable } },
+    { name: "stale (13 min)", value: heartbeatRow(13 * MIN), expected: { ...expectedAbsent, [B]: unreachable, [E]: unreachable, [F]: unreachable, [G]: unreachable, [X1]: unreachable, [X4]: unreachable } },
   ];
   const setHeartbeat = async (value: string | null) => {
     await exec(sql`DELETE FROM app_settings WHERE key = 'worker_heartbeat'`);
@@ -220,8 +250,42 @@ async function main() {
   for (const uid of [C, C2, C3, C4]) {
     const res = await call(`phone=${encodeURIComponent(NUM[uid])}`);
     assert.equal(res.status, 403, `live handler refuses ${uid}`);
-    assert.equal(await res.text(), JSON.stringify({ error: "trial_exhausted" }), `same 403 body for ${uid}`);
+    // The body carries the account's call language (primary_language 'fr' here) and nothing else.
+    assert.equal(await res.text(), JSON.stringify({ error: "trial_exhausted", language: "fr" }), `same 403 body for ${uid}`);
   }
+  // Expired paid accounts: within the grace served, past it (or no paid_until) refused with
+  // the SAME body (the worker hangs up on 403 trial_exhausted); an admin is exempt.
+  assert.equal((await call(`phone=${encodeURIComponent(NUM[X1])}`)).status, 200, "expired 1 day ago: within the grace, served");
+  assert.equal((await call(`phone=${encodeURIComponent(NUM[X4])}`)).status, 200, "admin expired past the grace: exempt, served");
+  for (const uid of [X2, X3]) {
+    const res = await call(`phone=${encodeURIComponent(NUM[uid])}`);
+    assert.equal(res.status, 403, `expired past the grace / no paid_until refuses ${uid}`);
+    assert.equal(await res.text(), JSON.stringify({ error: "trial_exhausted", language: "fr" }), `expired 403 body for ${uid}`);
+  }
+  // The web live test / call-me path (?userId=) goes through the same gate.
+  assert.equal((await call(`userId=${X2}`)).status, 403, "expired past the grace: the web / call-me config is refused too");
+  assert.equal((await call(`userId=${X1}`)).status, 200, "expired within the grace: the web / call-me config is served");
+  const resHe = await call(`phone=${encodeURIComponent(NUM[X5])}`);
+  assert.equal(resHe.status, 403);
+  assert.equal(await resHe.text(), JSON.stringify({ error: "trial_exhausted", language: "he" }), "the call language he");
+  const resAr = await call(`phone=${encodeURIComponent(NUM[X6])}`);
+  assert.equal(resAr.status, 403);
+  assert.equal(await resAr.text(), JSON.stringify({ error: "trial_exhausted" }), "a language without a recording: no language key");
+  // The 403's language = the primaryLanguage the 200 config serves for the SAME account.
+  await exec(sql`UPDATE users SET subscription_status = 'active', paid_until = now() + interval '20 days' WHERE id = ${X5}`);
+  const served = await call(`phone=${encodeURIComponent(NUM[X5])}`);
+  assert.equal(served.status, 200, "X5 active: served");
+  assert.equal(((await served.json()) as { primaryLanguage?: string }).primaryLanguage, "he", "the 200 serves the same language as the 403 carried");
+  await exec(sql`UPDATE users SET subscription_status = 'expired', paid_until = now() - interval '4 days' WHERE id = ${X5}`);
+  // The event names the cause.
+  await new Promise((r) => setTimeout(r, 300));
+  const expiredEvents = rows<{ uid: string; cause: string | null }>(
+    await exec(sql`SELECT user_id AS uid, metadata->>'cause' AS cause FROM events WHERE event = 'trial_exhausted_block' AND user_id IN (${X2}, ${X3})`),
+  );
+  assert.ok(expiredEvents.length >= 3 && expiredEvents.every((e) => e.cause === "expired"), `expired refusals logged with cause "expired" (got ${JSON.stringify(expiredEvents)})`);
+  const trialEvents = rows<{ cause: string | null }>(await exec(sql`SELECT metadata->>'cause' AS cause FROM events WHERE event = 'trial_exhausted_block' AND user_id = ${C2}`));
+  assert.deepEqual(trialEvents.map((e) => e.cause), ["paused"], "a paused trial's event names its own cause");
+  console.log("expired: in grace served, past grace / no paid_until refused (same 403 + language), admin exempt, cause logged");
   assert.equal((await call(`phone=${encodeURIComponent(NUM[G])}`)).status, 200, "paid over the trial minutes is served");
   assert.equal((await call(`phone=${encodeURIComponent(NUM[D])}`)).status, 404);
   await new Promise((r) => setTimeout(r, 300));

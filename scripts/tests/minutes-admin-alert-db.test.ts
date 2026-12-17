@@ -291,10 +291,11 @@ async function main() {
   const cfg = (uid: string) => buildInboundConfig(new URLSearchParams({ userId: uid }), DRY_INBOUND_EFFECTS);
   const res = await cfg(VOX_TRIAL);
   assert.equal(res.status, 403);
-  assert.equal(await res.text(), JSON.stringify({ error: "trial_exhausted" }));
+  // The 403 body carries the account's call language (agent_configs.primary_language, default fr).
+  assert.equal(await res.text(), JSON.stringify({ error: "trial_exhausted", language: "fr" }));
   const [u] = await rows<{ id: string; subscription_status: string; trial_ends_at: Date | null; role: string; site: string }>(sql`SELECT id, subscription_status, trial_ends_at, role, site FROM users WHERE id = ${VOX_TRIAL}`);
   assert.equal(u.site, "vox");
-  const refusal = await inboundTrialRefusal({ id: u.id, subscriptionStatus: u.subscription_status, trialEndsAt: u.trial_ends_at ? new Date(u.trial_ends_at) : null, role: u.role, trialRestartedAt: null });
+  const refusal = await inboundTrialRefusal({ id: u.id, subscriptionStatus: u.subscription_status, trialEndsAt: u.trial_ends_at ? new Date(u.trial_ends_at) : null, role: u.role, trialRestartedAt: null, paidUntil: null });
   assert.deepEqual(refusal, { trialSecondsUsed: 101 * 60, cause: "minutes" });
   const under = await cfg(VOX_TRIAL_UNDER);
   assert.notEqual(under.status, 403, "under 100 min the vox trial is served");

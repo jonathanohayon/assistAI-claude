@@ -54,8 +54,9 @@ export async function POST(req: NextRequest) {
     await logEvent({
       source: "auth",
       event: "subscription_schedule_cleared",
-      message: "Changement de plan programmé annulé",
+      message: "subscription_schedule_cleared",
       userId: guard.userId,
+      metadata: { cause: "customer" },
     });
     return NextResponse.json({ ok: true, cleared: true });
   }
@@ -87,6 +88,14 @@ export async function POST(req: NextRequest) {
       .update(users)
       .set({ scheduledPlan: null, scheduledPlanPeriod: null, scheduledPlanAt: null })
       .where(eq(users.id, guard.userId));
+    // Audit (VP 17/12): every lifecycle transition writes its event.
+    await logEvent({
+      source: "auth",
+      event: "subscription_schedule_cleared",
+      message: "subscription_schedule_cleared",
+      userId: guard.userId,
+      metadata: { cause: "same_plan" },
+    });
     return NextResponse.json({ ok: true, cleared: true });
   }
   if (change === "upgrade") {
@@ -127,7 +136,7 @@ export async function POST(req: NextRequest) {
   await logEvent({
     source: "auth",
     event: "subscription_downgrade_scheduled",
-    message: `Downgrade ${currentPlan} → ${nextPlan} programmé pour le ${effectiveAt.toISOString()}`,
+    message: "subscription_downgrade_scheduled",
     userId: guard.userId,
     metadata: { from: currentPlan, to: nextPlan, period, effectiveAt: effectiveAt.toISOString() },
   });

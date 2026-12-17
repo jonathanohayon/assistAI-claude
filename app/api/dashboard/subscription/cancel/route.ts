@@ -37,7 +37,7 @@ export async function POST(req: Request) {
   await logEvent({
     source: "auth",
     event: "subscription_cancelled",
-    message: `Abonnement annulé (accès jusqu'au ${me.paidUntil?.toISOString() ?? "?"})`,
+    message: "subscription_cancelled",
     userId: guard.userId,
     metadata: { paidUntil: me.paidUntil?.toISOString() ?? null },
   });

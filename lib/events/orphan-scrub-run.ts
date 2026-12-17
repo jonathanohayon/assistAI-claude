@@ -39,6 +39,9 @@
 //     read on events_user_event_created_idx; a failed read is « (count
 //     unavailable) », never a throw.
 //
+// AUDIT names (lib/events/audit-events.ts): decided and selected by their own
+// keep spec (auditCandidateSql), excluded from the generic branch.
+//
 // BATCH SELECTION (write mode): the candidate filter is the scrub's own rule
 // as a jsonpath predicate (+ "a non-empty message under a name whose message
 // is not kept": tenant or unclassified), built from the same constants and
@@ -61,6 +64,8 @@ import { logEvent } from "@/lib/logger";
 import { SCRUBBED_MESSAGE } from "@/lib/events/scrub";
 import {
   accountlessTenantEventsPart,
+  AUDIT_BAD_VALUE_JSONPATH,
+  AUDIT_KEEP_SPEC,
   decideOrphanEventScrub,
   type AccountlessTenantEvents,
   ORPHAN_EVENTS_CUTOFF,
@@ -93,12 +98,38 @@ function messageKeptSql(): SQL {
   return sql`(${inList(L.keptTableNames)} OR (NOT ${inList(L.tableNames)} AND (${prefixed})))`;
 }
 
+/** SQL: the keys an audit row keeps, by its name (AUDIT_KEEP_SPEC), as text[]. */
+function auditKeepKeysSql(): SQL {
+  const arr = (keys: readonly string[]) => (keys.length ? sql`ARRAY[${sql.join(keys.map((k) => sql`${k}`), sql`, `)}]::text[]` : sql`'{}'::text[]`);
+  const whens = sql.join(AUDIT_KEEP_SPEC.map((a) => sql`WHEN ${a.name} THEN ${arr(a.keep)}`), sql` `);
+  return sql`(CASE ${events.event} ${whens} ELSE '{}'::text[] END)`;
+}
+
+/**
+ * An AUDIT row (by name) is a candidate when scrubAuditEvent would change it:
+ * its message is not its code, or its metadata is not an object, holds a
+ * key outside the spec, or a value the spec drops (the decision's rule).
+ */
+export function auditCandidateSql(): SQL {
+  return sql`(${inList(ORPHAN_MESSAGE_KEPT_LISTS.auditNames)} AND (
+    ${events.message} <> ${events.event}
+    OR CASE WHEN jsonb_typeof(${events.metadata}) <> 'object' THEN true
+            ELSE (${events.metadata} - ${auditKeepKeysSql()}) <> '{}'::jsonb
+                 OR jsonb_path_exists(${events.metadata}, ${AUDIT_BAD_VALUE_JSONPATH}::jsonpath) END))`;
+}
+
 export function orphanCandidateSql(): SQL {
   return or(
-    sql`(${events.message} <> ${SCRUBBED_MESSAGE} AND NOT ${messageKeptSql()})`,
-    sql`jsonb_typeof(${events.metadata}) <> 'object'`,
-    sql`jsonb_path_exists(${events.metadata}, ${ORPHAN_ROOT_PAIRS_JSONPATH}::jsonpath)`,
-    sql`jsonb_path_exists(${events.metadata}, ${ORPHAN_NESTED_PAIRS_JSONPATH}::jsonpath)`,
+    auditCandidateSql(),
+    and(
+      sql`NOT ${inList(ORPHAN_MESSAGE_KEPT_LISTS.auditNames)}`,
+      or(
+        sql`(${events.message} <> ${SCRUBBED_MESSAGE} AND NOT ${messageKeptSql()})`,
+        sql`jsonb_typeof(${events.metadata}) <> 'object'`,
+        sql`jsonb_path_exists(${events.metadata}, ${ORPHAN_ROOT_PAIRS_JSONPATH}::jsonpath)`,
+        sql`jsonb_path_exists(${events.metadata}, ${ORPHAN_NESTED_PAIRS_JSONPATH}::jsonpath)`,
+      ),
+    ),
   )!;
 }
 
@@ -126,16 +157,17 @@ export const orphanScrubDbOps: OrphanScrubWriteOps = {
       .limit(limit),
   updateChunk: async (chunk: readonly OrphanScrubChange[]) => {
     const values = sql.join(
-      chunk.map((c) => sql`(${c.id}::uuid, ${c.blankMessage}::boolean, ${c.metadata ? JSON.stringify(c.metadata) : null}::jsonb)`),
+      chunk.map((c) => sql`(${c.id}::uuid, ${c.message}::text, ${c.metadata ? JSON.stringify(c.metadata) : null}::jsonb)`),
       sql`, `,
     );
     // ONE autocommit statement (atomic: all of the chunk or none of it).
     // The scope again in the WHERE: a row linked or re-dated meanwhile is never touched.
     const done = await db.execute(sql`
       UPDATE events AS e
-      SET message = CASE WHEN v.blank THEN ${SCRUBBED_MESSAGE} ELSE e.message END,
+      -- The new message (SCRUBBED_MESSAGE, or an audit row's code: #840), or NULL = kept.
+      SET message = COALESCE(v.msg, e.message),
           metadata = COALESCE(v.m, e.metadata)
-      FROM (VALUES ${values}) AS v(id, blank, m)
+      FROM (VALUES ${values}) AS v(id, msg, m)
       WHERE e.id = v.id AND e.user_id IS NULL AND e.created_at < ${ORPHAN_EVENTS_CUTOFF.toISOString()}::timestamptz
       RETURNING e.id::text AS id`);
     return new Set((Array.isArray(done) ? done : (done as { rows: unknown[] }).rows).map((r) => String((r as { id: unknown }).id)));

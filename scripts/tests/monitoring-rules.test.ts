@@ -46,6 +46,10 @@ assert.equal(EVENT_ALERTS.gemini_silent_gen?.severity, "warning");
 assert.equal(EVENT_ALERTS.realtime_zombie_detected?.severity, "warning");
 assert.match(EVENT_ALERTS.realtime_fatal_error!.subject("invalid_api_key"), /invalid_api_key/);
 assert.equal(EVENT_ALERTS.call_started, undefined); // ordinary events never alert
+// The worker's SIP room-name guard: critical, once a day, no code in the subject.
+assert.equal(EVENT_ALERTS.sip_room_unsuffixed?.severity, "critical");
+assert.equal(EVENT_ALERTS.sip_room_unsuffixed?.dedupMs, 24 * 3600_000);
+assert.match(EVENT_ALERTS.sip_room_unsuffixed!.hint, /no_randomness/);
 
 // digest text
 const text = formatDigest({

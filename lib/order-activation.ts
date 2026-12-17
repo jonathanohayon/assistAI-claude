@@ -28,6 +28,7 @@ import type { Period } from "@/lib/billing-pricing";
 import { db } from "@/lib/db";
 import { paymentOrders, users } from "@/lib/db/schema";
 import { sendOrderConfirmationEmail } from "@/lib/email";
+import { auditCode } from "@/lib/events/audit-events";
 import { extractCardFromVerify } from "@/lib/hyp";
 import { logEvent } from "@/lib/logger";
 import { accountSite } from "@/lib/site-url";
@@ -66,7 +67,7 @@ export async function activateProductsOrder(opts: {
     await logEvent({
       source: "auth",
       event: "subscription_payment_rejected",
-      message: `Lignes de commande illisibles (order ${order.id})`,
+      message: "subscription_payment_rejected",
       level: "warn",
       userId: order.userId,
       metadata: { orderId: order.id, reason: "invalid_lines" },
@@ -158,10 +159,10 @@ export async function activateProductsOrder(opts: {
       await logEvent({
         source: "auth",
         event: "subscription_payment_duplicate",
-        message: `Transaction HYP déjà utilisée (order ${order.id}, txn ${txnId ?? "?"})`,
+        message: "subscription_payment_duplicate",
         level: "warn",
         userId: order.userId,
-        metadata: { orderId: order.id, txnId },
+        metadata: { orderId: order.id, txnId: auditCode(txnId) },
       });
       return "?payment=failed";
     }
@@ -174,10 +175,11 @@ export async function activateProductsOrder(opts: {
     await logEvent({
       source: "auth",
       event: "subscription_payment_rejected",
-      message: `Dépassement déjà facturé (order ${order.id}) : remboursement à faire`,
+      message: "subscription_payment_rejected",
       level: "warn",
       userId: order.userId,
-      metadata: { orderId: order.id, reason: "overage_already_billed", keys: result.keys },
+      // Audit row (lib/events/audit-events.ts): the overage keys are in the admin alert below.
+      metadata: { orderId: order.id, reason: "overage_already_billed" },
     });
     await alertAdmins({
       key: `payment_needs_review:${order.id}`,
@@ -191,14 +193,16 @@ export async function activateProductsOrder(opts: {
   await logEvent({
     source: "auth",
     event: "subscription_paid",
-    message: `Abonnement activé (${order.planKey} / ${order.period}, ${lines.length} lignes) pour user ${order.userId}`,
+    message: "subscription_paid",
     userId: order.userId,
+    // Audit row (lib/events/audit-events.ts): proof only, it survives the account.
     metadata: {
+      orderId: order.id,
       plan: order.planKey,
       period: order.period,
       amount: order.expectedAmount,
       currency: order.currency,
-      txnId,
+      txnId: auditCode(txnId),
       lines: lines.map((l) => l.kind),
     },
   });

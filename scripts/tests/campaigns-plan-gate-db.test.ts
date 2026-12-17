@@ -391,6 +391,40 @@ async function main() {
     console.log("  ok #666: outbound POST / PATCH take a slug (same bytes as the name), the name still saves, unknown → 400; responses serve the slug; an UNCHANGED invalid stored voice saves, a NEW invalid one → 400");
   }
 
+  // 6. EXPIRED subscription (lib/expired-grace.ts): the campaign test call. Past the
+  //    3-day grace (or no paid_until) → 403 subscription_expired, no test contact,
+  //    no dial; within the grace → dialled as before; an admin acting for an
+  //    expired tenant is refused too (the ACCOUNT's state decides).
+  {
+    await seed();
+    const testCallAs = async (session: string, target: string) => {
+      as(session);
+      const cid = id(0xc9);
+      await exec(sql`DELETE FROM campaigns WHERE id = ${cid}`);
+      await exec(sql`INSERT INTO campaigns (id, user_id, name, status, from_number) VALUES (${cid}, ${target}, 'Mock expired campaign', 'draft', '+15550100002')`);
+      const before = g.__campgateDials!.length;
+      const r = await read(R.testCall.POST(req(`/api/dashboard/campaigns/${cid}/test-call`, "POST", { phoneNumber: "+15550109003" }, session === target ? "" : `?asUserId=${target}`), ctx(cid)));
+      const [k] = await rows(sql`SELECT count(*)::int AS n FROM campaign_contacts WHERE campaign_id = ${cid}`);
+      return { r, dials: g.__campgateDials!.length - before, contacts: k.n };
+    };
+    const expiredRefusal = { status: 403, body: { error: "subscription_expired" }, retryAfter: null };
+    await exec(sql`UPDATE users SET subscription_status = 'expired', paid_until = now() - interval '4 days' WHERE id = ${ENTITLED}`);
+    let t = await testCallAs(ENTITLED, ENTITLED);
+    assert.deepEqual(t.r, expiredRefusal, "expired past the grace: test call refused");
+    assert.deepEqual([t.dials, t.contacts], [0, 0], "nothing dialled, no test contact written");
+    t = await testCallAs(ADMIN, ENTITLED);
+    assert.deepEqual(t.r, expiredRefusal, "an admin acting for the expired tenant: refused too");
+    await exec(sql`UPDATE users SET paid_until = NULL WHERE id = ${ENTITLED}`);
+    t = await testCallAs(ENTITLED, ENTITLED);
+    assert.deepEqual(t.r, expiredRefusal, "expired without paid_until: fail closed");
+    await exec(sql`UPDATE users SET paid_until = now() - interval '1 day' WHERE id = ${ENTITLED}`);
+    t = await testCallAs(ENTITLED, ENTITLED);
+    assert.equal(t.r.status, 200, `expired within the grace: dialled as before (${JSON.stringify(t.r.body)})`);
+    assert.equal(t.dials, 1);
+    g.__campgateSession = null;
+    console.log("  ok expired: test call 403 subscription_expired past the grace / no paid_until (0 dials, 0 contacts, admin ?asUserId too); within the grace dialled");
+  }
+
   console.log("ALL CAMPAIGNS PLAN GATE DB TESTS PASSED");
   process.exit(0);
 }

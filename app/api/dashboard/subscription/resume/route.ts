@@ -40,7 +40,7 @@ export async function POST(req: Request) {
   await logEvent({
     source: "auth",
     event: "subscription_resumed",
-    message: "Renouvellement auto réactivé",
+    message: "subscription_resumed",
     userId: guard.userId,
   });
 

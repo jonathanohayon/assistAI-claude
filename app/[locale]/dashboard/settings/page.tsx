@@ -185,6 +185,11 @@ export default async function SettingsPage(props: {
           <p className="mt-1 text-sm text-red-800/80">
             {t("dangerDesc")}
           </p>
+          {/* VP 18/12: what survives a deletion, in its own smaller, muted paragraph, so the warning above
+              ends on « Action irréversible. » (text-xs = the page's small size; slate-600 ≥ 4.5:1 here). */}
+          <p className="mt-2 text-xs text-slate-600" data-danger-kept>
+            {t("dangerKept")}
+          </p>
           {isAdmin ? (
             <p className="mt-4 rounded-lg bg-white/60 px-3 py-2 text-xs text-red-800 ring-1 ring-inset ring-red-200">
               {t("adminCannotDelete")}
