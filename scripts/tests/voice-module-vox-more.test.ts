@@ -15,7 +15,7 @@ import { DEFAULT_VOICE_V2, parseVoiceV2 } from "tamara-voice";
 import { scaleState, styleControls, type OpenedStyles, type StyleViewer } from "tamara-voice/ui-core/voice-style";
 
 import type { VoiceModuleDraft, VoiceModuleEdit } from "../../components/voice-module/types";
-import { stateDirty, stateForView, voxAcceptsEdit, voxApply, voxCapabilities, voxDraft, voxSaveBody, type VoiceStyleState } from "../../components/voice-module-adapters/vox";
+import { micProfileFor, stateDirty, stateForView, voxAcceptsEdit, voxApply, voxCapabilities, voxDraft, voxSaveBody, type VoiceStyleState } from "../../components/voice-module-adapters/vox";
 import { patienceToScreen, screenToPatience } from "../../components/bricks/voice/voice-ui";
 import type { VoxVoiceChoice } from "../../components/vox/voices";
 import type { RealtimeProvider } from "../../lib/realtime-provider";
@@ -142,6 +142,16 @@ async function main() {
     assert.equal(stateDirty(s2), false);
     const saved = S(withMore({ ...BASE, ifMatch: "00000000000000ff" }));
     assert.equal(saved.more!.bargeIn, true);
+  });
+  await test("the MIC TEST's draft never carries the owner keys (its validator doesn't take them yet: tamaraVlad)", () => {
+    let s = S();
+    s = apply(s, { patience: 5 }, { kind: "patience" });
+    s = apply(s, { keyTerms: ["Prestige", "Ashdod"] }, { kind: "keyTerms" });
+    s = apply(s, { dev: { limits: { minInterruptionMs: 400, idleHangupSec: 60, maxDurationMin: 15 }, speed: 1.2 } }, { kind: "devSpeed" });
+    s = apply(s, { voiceId: "noam" }, { kind: "voice" });
+    const mic = micProfileFor(s) as Record<string, unknown>;
+    for (const k of ["patience", "bargeIn", "noiseReduction", "languageLock", "keyTerms", "pronunciations", "advanced"]) assert.ok(!(k in mic), `mic draft: no ${k}`);
+    assert.equal(mic.voiceId, "noam", "presence: the mic draft DOES carry the voice edit");
   });
   console.log(`voice-module-vox-more: ${passed} passed`);
 }
