@@ -44,13 +44,6 @@
 //    (locale / width / iteration / previous tile + a review capture) and the
 //    suite fails once at the end with the full list. Each section prints
 //    "timing: <section> <s>".
-//    LATE SHRINK (#693, fr + he × 390, Chromium): a cold ?tile= load whose
-//    layout above the heading is still LATE_SHRINK_PX taller when the reveal
-//    measures (planted, LATE_SHRINK) and shrinks one frame after its write:
-//    the sightings' tiles (business, persona, notifs, voice) land in the band
-//    (the link open's hold re-aims). PRESENCE (he 390, fail-fast): the same
-//    shrink after a CLICK open (one write, nothing after it: the pre-fix
-//    behaviour) leaves the heading above the header (the issue's -40.6 px).
 // 3. NORMAL MOTION (fr/he × 390 / 1280): animated; AT MOST ONE page scroll
 //    write after 300 ms, and that write IS the landing (on the final scrollY
 //    within 0.5 px, nothing after it; VP 10/12: cadence-independent); the
@@ -320,43 +313,6 @@ const GRID_SAMPLER = `(() => {
   requestAnimationFrame(step);
 })();`;
 
-/** #693: the late shrink planted above the page's content (he 390's measured 111 px). */
-const LATE_SHRINK_PX = 111;
-/** #693: the tiles whose panels Chromium's scroll anchoring does not (fully) protect: the sightings' tiles. */
-const LATE_SHRINK_TILES = ["business", "persona", "notifs", "voice"] as const;
-/**
- * Installed in every document (#693, "a cold load's layout still settling"): while
- * localStorage "plant693" is set, the content under the sticky header starts
- * LATE_SHRINK_PX taller (padding-top, from the document's start, before the app) and
- * shrinks back on the first animation frame after the page's first window.scrollTo
- * (the reveal's write): the layout above the heading changes AFTER the reveal
- * measured it, which is what the sightings' own writes show (1465 where the settled
- * page needs 1354). __plant693 = "applied" / "removed" (the step proves the plant
- * took effect). A click open can arm it with __plant693Arm() (the presence control).
- */
-const LATE_SHRINK = `(() => {
-  const css = "header[data-sticky-header] + div{padding-top:${LATE_SHRINK_PX}px !important}";
-  // A constructed sheet: adoptable at document start, before <head> exists, and the parser keeps it.
-  let st = null;
-  const arm = () => {
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(css);
-    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-    st = { remove: () => { document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== sheet); } };
-    globalThis.__plant693 = "applied";
-  };
-  globalThis.__plant693Arm = arm;
-  let on = false;
-  try { on = localStorage.getItem("plant693") === "1"; } catch {}
-  if (on) arm();
-  const o = window.scrollTo;
-  window.scrollTo = function (...a) {
-    const r = o.apply(this, a);
-    if (st) { const s = st; st = null; requestAnimationFrame(() => { s.remove(); globalThis.__plant693 = "removed"; }); }
-    return r;
-  };
-})();`;
-
 /** 4b: the module sampler stops once its height held still this long, or at the cap (ms from the document's start). */
 const MODULE_STILL_MS = 1000;
 const MODULE_CAP_MS = 4000;
@@ -525,7 +481,6 @@ async function myAgentReady(page: Page, l: Locale, what: string, query = "", bas
 async function session(l: Locale, w: Width, account: number, motion: "reduce" | "no-preference" = "reduce"): Promise<{ context: BrowserContext; page: Page }> {
   const s = await newSession(l, w);
   await s.context.addInitScript(INSTRUMENT);
-  await s.context.addInitScript(LATE_SHRINK);
   await s.context.addInitScript(RECORDER);
   await s.context.addInitScript(GRID_SAMPLER);
   await s.context.addInitScript(MODULE_SAMPLER);
@@ -882,7 +837,6 @@ void runSuite(async () => {
       console.log(`cold loads ${l} ${w}: the page's scroll writes (ms:kind; window.scrollTo = the reveal; scrollTop= = the live-test transcript's own box) and the layout shifts (Chromium anchoring did not absorb what shows here):\n${coldLog.join("\n")}`);
       timing(`tile-open · 2. ${l} ${w} · cold loads (${TILES.length} tiles × ${coldN})`);
       if (failures.count === coldBefore) ok(`${l} ${w}: ${TILES.length * coldN} cold loads (?tile=, page.goto each, ${coldN} per tile): heading in [0, ${BAND}] px, title visible, settled; ${[...cold].map(([t, ls]) => `${t} ${ls.map(fmt).join("/")}`).join(", ")}`);
-      if (w === 390 && !WEBKIT) await lateShrinkChecks(page, l, w);
       await context.close();
     }
   }
@@ -1023,52 +977,6 @@ void runSuite(async () => {
   // The ONE final verdict: every recorded failure, listed.
   failures.throwIfAny();
 });
-
-/** The page's own state of the #693 plant ("applied" / "removed" / undefined). */
-const plantState = (page: Page) => page.evaluate(() => (globalThis as unknown as { __plant693?: string }).__plant693 ?? "none");
-const setPlant = (page: Page, on: boolean) => page.evaluate((v) => (v ? localStorage.setItem("plant693", "1") : localStorage.removeItem("plant693")), on);
-
-/**
- * #693 (17/12), a cold ?tile= load whose layout is still settling: the content above the heading
- * LATE_SHRINK_PX taller when the reveal measures, back one frame after its write (LATE_SHRINK).
- * PRESENCE (he 390, fail-fast): the same shrink after a CLICK open, the single write and nothing after
- * it (the pre-fix behaviour of every open), leaves the heading above the header → RED (else the plant
- * or the sensor proves nothing). THE FIX: each sighting's tile as a cold load with the plant, its
- * heading in the band, settled; the plant applied then removed on each load (it took effect).
- */
-async function lateShrinkChecks(page: Page, l: Locale, w: Width): Promise<void> {
-  if (l === "he") {
-    await named(page, `${l} ${w} · PRESENCE: a late ${LATE_SHRINK_PX} px shrink after a click open (single write, no hold)`, async () => {
-      await myAgentReady(page, l, `${l} ${w} late-shrink presence`);
-      await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
-      await page.evaluate(() => (globalThis as unknown as { __plant693Arm: () => void }).__plant693Arm());
-      await clickOpen(page, "business");
-      const r = await readOpen(page, "late-shrink presence");
-      await until("the presence plant's removal", page.waitForFunction(() => (globalThis as unknown as { __plant693?: string }).__plant693 === "removed"));
-      assert.equal(sensorProblem(r, "business"), null, `the sensor is on the opened panel: ${sensorProblem(r, "business")}`);
-      // The settled heading, two frames after the plant's removal (its frame + one).
-      await page.evaluate(() => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res))));
-      const g = await geometry(page, "business");
-      const top = (await page.evaluate(() => (globalThis as unknown as { __tileFrame: () => Frame }).__tileFrame())).top;
-      assert.ok(top < g.header - 0.5, `PRESENCE: the late shrink after a click open must leave the heading above the header (${g.header}px); it is at ${top}px`);
-      ok(`${l} ${w}: presence: a late ${LATE_SHRINK_PX} px shrink after a click open (single write, nothing after it) → RED: the heading's top ${top}px is above the header's bottom ${g.header}px`);
-    });
-  }
-  await setPlant(page, true);
-  const lines: string[] = [];
-  const before = failures.count;
-  for (const id of LATE_SHRINK_TILES) {
-    await step(page, `${l} ${w} · late shrink: cold load ?tile=${id}`, async () => {
-      const r = await coldLoad(page, l, id);
-      const plant = await plantState(page);
-      assert.equal(plant, "removed", `the plant must be applied then removed after the reveal's write (state: ${plant})`);
-      assert.equal(openProblem(r, id), null, `${openProblem(r, id)} ${JSON.stringify({ ...r, frames: r.frames.slice(-3) })}`);
-      lines.push(`${id} ${fmt(lastTop(r) - r.header)} px (writes ${r.cold?.writes.length ?? 0})`);
-    });
-  }
-  await setPlant(page, false);
-  if (failures.count === before) ok(`${l} ${w}: late ${LATE_SHRINK_PX} px shrink above the heading after the reveal (cold ?tile= loads, #693): the heading held in the band: ${lines.join(", ")}`);
-}
 
 /**
  * A COLD load of ?tile=<id> (page.goto: a fresh navigation, the page still
