@@ -67,7 +67,7 @@ const VIEWER = { admin: false, micTest: false, labels: LABELS };
 // pronunciations, advanced { minInterruptionMs, idleHangupSec, maxDurationMin, speed }); here they are planted on a
 // view the server builds today, exactly as his view will carry them.
 const MORE = { patience: 3, bargeIn: true, noiseReduction: 8, languageLock: false, keyTerms: ["Prestige"], pronunciations: [{ term: "SAV", sayAs: "S A V" }], advanced: { minInterruptionMs: 400, idleHangupSec: 30, maxDurationMin: 15, speed: null } };
-const withMore = (v: BrowserVoiceView): BrowserVoiceView => ({ ...v, profile: { ...(v.profile as object), ...MORE } as BrowserVoiceView["profile"] });
+const withMore = (v: BrowserVoiceView): BrowserVoiceView => ({ ...v, profile: { ...(v.profile as object), ...MORE } as unknown as BrowserVoiceView["profile"] });
 const BASE = viewOf(stored(), "openai", "tenant");
 const S = (v: BrowserVoiceView = withMore(BASE)): VoiceStyleState => stateForView(v, "liat", false);
 const apply = (s: VoiceStyleState, over: Partial<VoiceModuleDraft>, e: VoiceModuleEdit, role: "lead" | "voice" = "lead") => voxApply(s, { ...voxDraft(s), ...over }, e, role);
