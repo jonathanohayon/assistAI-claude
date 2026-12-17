@@ -34,6 +34,7 @@ import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
 
 import { changeEngine, engineSaveBody, initialEngineState, viewForOption, type EngineSaveBody } from "@/components/vox/engine-change";
 import { optionText, servedNow, type EngineName } from "@/components/vox/engine-choice";
+import { engineTagFor } from "@/components/vox/voice-style-draft";
 import { runVoiceSave, type VoiceSaveOutcome, type VoiceStyleIO, type VoiceStyleSentence } from "@/components/vox/voice-style-client";
 import {
   changeLanguage,
@@ -53,6 +54,7 @@ import {
 import { voxCurrentOutsideList, voxPickableVoices, type VoxVoiceChoice, type VoxVoiceOption } from "@/components/vox/voices";
 
 import { neutralFieldIds } from "./field-ids";
+import { VOX_MORE_EDITS, voxMoreAccepts, voxMoreApply, voxMoreCapabilities, voxMoreDirty, voxMoreDraft, voxMoreFromProfile, voxMoreProfile, type VoxMoreValues } from "./vox-more";
 
 // ── The state (moved unchanged from VoiceStyleBlock.tsx) ─────────────────────
 
@@ -63,15 +65,22 @@ export type MicProfile = VoiceEditProfile & { engineOption?: string };
 export type VoiceStyleStatus = { kind: "saved" } | { kind: "error"; sentence: VoiceStyleSentence; fields?: string[] } | null;
 
 /** The section's state: the SAVED view, the draft over it, the last answer's line; M3 (engine row on): the option on screen and the saved one. */
-export type VoiceStyleState = { view: BrowserVoiceView; draft: VoiceStyleDraft; status: VoiceStyleStatus; engine?: { option: string; savedOption: string } };
+export type VoiceStyleState = {
+  view: BrowserVoiceView;
+  draft: VoiceStyleDraft;
+  status: VoiceStyleStatus;
+  engine?: { option: string; savedOption: string };
+  /** « Plus de réglages » + « Réglages développeur » (vox-more.ts); null / absent = the view carries none (sections off). */
+  more?: VoxMoreValues | null;
+};
 
 /** A fresh state for a view (render, a 200, a 409's view); M3 when `engineOn` and the view carries the choice (the legacy state included). */
 export function stateForView(view: BrowserVoiceView, pick: string, engineOn: boolean, status: VoiceStyleStatus = null): VoiceStyleState {
   if (engineOn && view.engineChoice && view.byOption) {
     const e = initialEngineState(view, view.engineChoice, pick);
-    return { view, draft: e.draft, status, engine: { option: e.option, savedOption: e.savedOption } };
+    return { view, draft: e.draft, status, engine: { option: e.option, savedOption: e.savedOption }, more: voxMoreFromProfile(view.profile) };
   }
-  return { view, draft: draftFromView(view, pick), status };
+  return { view, draft: draftFromView(view, pick), status, more: voxMoreFromProfile(view.profile) };
 }
 
 /** The view the screen shows: the saved view, or (M3) the chosen option's. */
@@ -97,6 +106,7 @@ export function micProfileFor(state: VoiceStyleState): MicProfile {
 
 /** Unsaved changes on screen (the editor's marker, the leave warning). */
 export function stateDirty(state: VoiceStyleState): boolean {
+  if (voxMoreDirty(state.more ?? null, voxMoreFromProfile(state.view.profile))) return true;
   if (!state.engine) return draftDirty(state.view, state.draft);
   return bodyFor(state) !== null || state.engine.option !== state.engine.savedOption || draftDirty(shownView(state), state.draft);
 }
@@ -218,7 +228,7 @@ const LEND_VOICE_OFF = { voiceChoice: false, engineRow: false, presets: false, p
 
 export function voxCapabilities(state: VoiceStyleState, viewer: Pick<VoxViewer, "admin" | "micTest">, role: ConnectorMode = "lead"): VoiceModuleCapabilities {
   if (!lendsVoice(role)) return voxLeadCapabilities(state, viewer);
-  return { ...voxLeadCapabilities(lendState(state), viewer), ...LEND_VOICE_OFF, fineScales: [] };
+  return { ...voxLeadCapabilities(lendState(state), viewer), ...LEND_VOICE_OFF, fineScales: [], ...voxMoreCapabilities(state.more ?? null, role) };
 }
 
 function voxLeadCapabilities(state: VoiceStyleState, viewer: Pick<VoxViewer, "admin" | "micTest">): VoiceModuleCapabilities {
@@ -247,6 +257,8 @@ function voxLeadCapabilities(state: VoiceStyleState, viewer: Pick<VoxViewer, "ad
     adminFillers: false,
     adminSpeakingStyle: false,
     adminEngine: false,
+    // VP 18/12: « Plus de réglages » + « Réglages développeur » for every vox owner when the view carries their values.
+    ...voxMoreCapabilities(state.more ?? null, "lead"),
   };
 }
 
@@ -286,7 +298,7 @@ export function voxDraft(state: VoiceStyleState): VoiceModuleDraft {
     if (s.key === "speed") pace = s.stop;
     else scales[s.key] = s.stop;
   }
-  return { engineId: state.engine ? state.engine.option : null, language: draft.language, voiceId: draft.pick, preset: null, pace, scales };
+  return { engineId: state.engine ? state.engine.option : null, language: draft.language, voiceId: draft.pick, preset: null, pace, scales, ...voxMoreDraft(state.more ?? null) };
 }
 
 /** The state → the module's data (the cards, the engine and language rows, the draft, the capabilities). */
@@ -406,6 +418,12 @@ export function voxApply(state: VoiceStyleState, next: VoiceModuleDraft, edit: V
   const view = shownView(state);
   const { draft } = state;
   const withDraft = (d: VoiceStyleDraft): VoiceStyleState => (d === draft ? state : { ...state, draft: d, status: null });
+  // « Plus de réglages » / « Réglages développeur »: their own values (vox-more.ts), within the role's rule.
+  if (VOX_MORE_EDITS.has(edit.kind)) {
+    if (!state.more || !voxMoreAccepts(role, edit)) return state;
+    const more = voxMoreApply(state.more, next, edit);
+    return more === state.more ? state : { ...state, more, status: null };
+  }
   if (lendsVoice(role)) {
     // Lend-voice: the language only, and the pick stays as it was (no equivalent pre-selected: no voice change).
     if (!voxAcceptsEdit(role, edit) || !next.language) return state;
@@ -435,6 +453,7 @@ export function voxApply(state: VoiceStyleState, next: VoiceModuleDraft, edit: V
 
 /** An edit the role lets through (lend-voice: the language only; the section records no other). */
 export function voxAcceptsEdit(role: ConnectorMode, edit: VoiceModuleEdit): boolean {
+  if (VOX_MORE_EDITS.has(edit.kind)) return voxMoreAccepts(role, edit);
   return !lendsVoice(role) || edit.kind === "language";
 }
 
@@ -457,12 +476,20 @@ function allowedKeys(edits: readonly VoiceModuleEdit[]) {
  */
 export function voxSaveBody(seed: Omit<VoiceStyleState, "draft" | "status">, draft: VoiceStyleDraft, edits: readonly VoiceModuleEdit[], role: ConnectorMode = "lead"): VoiceSaveBody | EngineSaveBody | null {
   if (!edits.length) return null;
+  // « Plus de réglages » / « Réglages développeur »: ONLY the edited keys, within the role's rule (vox-more.ts).
+  const more = voxMoreProfile(seed.more ?? null, edits, role);
   // Lend-voice: the body over the STORED engine option (its engineTag, no engineOption) and the saved voice (no
   // voice key travels, so a pick cleared before the flip never blocks a language save).
   const body = lendsVoice(role)
     ? bodyFor({ ...lendState(seed), draft: { ...draft, pick: draft.savedPick, pickAuto: false }, status: null })
     : bodyFor({ ...seed, draft, status: null });
-  if (!body) return null;
+  if (!body) {
+    // Nothing of the voice itself to send: the extra keys alone, over the stored engine tag (no engineOption).
+    if (!Object.keys(more).length) return null;
+    const view = shownView(lendsVoice(role) ? lendState(seed as VoiceStyleState) : (seed as VoiceStyleState));
+    const engineTag = engineTagFor(view, draft.language) ?? view.engineTag;
+    return engineTag ? ({ profile: more, engineTag, ifMatch: view.ifMatch } as VoiceSaveBody) : null;
+  }
   // Lend-voice: never a voice key (voiceId, style, engineOption), whatever was edited before the role changed.
   const ok = lendsVoice(role) ? { voice: false, language: edits.some((e) => e.kind === "language"), speed: false, scales: new Set<FineScaleKey>(), engine: false } : allowedKeys(edits);
   const p = body.profile;
@@ -476,6 +503,7 @@ export function voxSaveBody(seed: Omit<VoiceStyleState, "draft" | "status">, dra
     if (Object.keys(style).length) profile.style = style;
   }
   if (p.language && ok.language) profile.language = p.language;
+  Object.assign(profile, more);
   const engineOption = "engineOption" in body && body.engineOption !== undefined && ok.engine ? body.engineOption : undefined;
   if (!Object.keys(profile).length && engineOption === undefined) return null;
   return { profile, engineTag: body.engineTag, ifMatch: body.ifMatch, ...(engineOption !== undefined ? { engineOption } : {}) };
