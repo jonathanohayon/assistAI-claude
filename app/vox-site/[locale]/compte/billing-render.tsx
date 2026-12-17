@@ -332,7 +332,7 @@ export async function renderBillingPage(locale: string, deps: VoxBillingDeps, sh
       <AccountNav locale={l} current="billing" shell={shell} />
       <div className="vx-wrap vx-account__wrap">
         <div className="vx-billing" data-billing>
-          <VoxGraceBanner data={data} locale={l} t={t} />
+          <VoxGraceBanner grace={data.expiredGrace} timeZone={data.account.timeZone} ordersOn={data.ordersOn} supportUrl={data.supportUrl} onBilling locale={l} t={t} />
           <PlanPanel plan={data.plan} numberReleased={data.numberReleasedAtPause} locale={l} timeZone={data.account.timeZone} t={t} reused={reused} supportUrl={data.supportUrl} />
           {reused ? (
             <ReusedOfferPanel data={data} locale={l} t={t} />
@@ -354,19 +354,43 @@ export async function renderBillingPage(locale: string, deps: VoxBillingDeps, sh
 }
 
 /**
- * The grace banner on vox's billing page (VP 18/12): an expired PAID subscription whose assistant still
- * answers incoming calls until graceEndsAt, in the account's zone. The banner sits ON the billing page,
- * so checkout open → no « renew » link (the page itself is where one pays); closed → vox's support
- * contact; neither → the sentence alone.
+ * The grace banner on vox (VP 18/12): an expired PAID subscription whose assistant still answers incoming
+ * calls until graceEndsAt, in the account's zone. On the billing page AND on the « Mes agents » landing
+ * (an owner may never open billing during the 3 days).
+ *   checkout open → on the landing, a SAME-SITE link to the billing page; on billing itself, no link
+ *                   (the page is where one pays);
+ *   closed        → vox's support contact; neither → the sentence alone.
  */
-export function VoxGraceBanner({ data, locale, t }: { data: VoxBillingData; locale: VoxLocale; t: T }) {
-  const g = data.expiredGrace;
-  if (!g.inGrace || !g.graceEndsAt) return null;
-  const action = graceAction(data.ordersOn, voxHref(locale, "billing"), data.supportUrl);
+export function VoxGraceBanner({
+  grace,
+  timeZone,
+  ordersOn,
+  supportUrl,
+  onBilling,
+  locale,
+  t,
+}: {
+  grace: { inGrace: boolean; graceEndsAt: string | null };
+  timeZone: string;
+  ordersOn: boolean;
+  supportUrl: string | null;
+  onBilling: boolean;
+  locale: VoxLocale;
+  t: T;
+}) {
+  if (!grace.inGrace || !grace.graceEndsAt) return null;
+  const action = graceAction(ordersOn, voxHref(locale, "billing"), supportUrl);
   return (
     <p className="vx-note vx-billing__grace" role="status" data-grace-banner>
-      {t("account.billing.plan.graceText", { date: graceEndsLabel(g.graceEndsAt, locale, data.account.timeZone) })}
-      {action?.kind === "contact" ? (
+      {t("account.billing.plan.graceText", { date: graceEndsLabel(grace.graceEndsAt, locale, timeZone) })}
+      {action?.kind === "renew" && !onBilling ? (
+        <>
+          {" "}
+          <a href={action.href} data-grace-action="renew">
+            {t("account.billing.plan.graceRenew")}
+          </a>
+        </>
+      ) : action?.kind === "contact" ? (
         <>
           {" "}
           <a href={action.href} target="_blank" rel="noopener noreferrer" data-grace-action="contact">
