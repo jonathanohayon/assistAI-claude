@@ -29,8 +29,6 @@
 //      removed or released: the caller records it for its cleanup. The
 //      add's late completion is ignored (persist never runs after it).
 // Imports no client: the provider is passed in (dry never loads Twilio).
-import { classifyReleaseFailure } from "@/lib/connectors/release-failure";
-
 import type { NumberProvider, PurchasedNumber } from "./provider";
 import { isPurchaseUnknown } from "./purchase-unknown";
 
@@ -177,8 +175,7 @@ export async function provisionNumber<T>(args: ProvisionArgs<T>): Promise<Provis
       discarded = await args.discard(purchased).then(
         () => true,
         (err) => {
-          // A closed outcome, never the error text (it can quote the number or the supplier).
-          console.error("[provision] rollback discard failed:", classifyReleaseFailure(err));
+          console.error("[provision] rollback discard failed:", err instanceof Error ? err.message : "error");
           return false;
         },
       );
@@ -187,8 +184,7 @@ export async function provisionNumber<T>(args: ProvisionArgs<T>): Promise<Provis
     const released = await provider.release(purchased.sid).then(
       () => true,
       (err) => {
-        // Default report: a closed outcome, never the provider's error (its text can quote the number).
-        (args.onReleaseError ?? ((x) => console.error("[provision] rollback release failed:", classifyReleaseFailure(x))))(err);
+        (args.onReleaseError ?? ((x) => console.error("[provision] rollback release failed:", x)))(err);
         return false;
       },
     );

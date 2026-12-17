@@ -79,7 +79,7 @@ export interface OwnerRecapRunInput {
 
 export interface OwnerRecapRunResult {
   ownerSid: string | null;
-  /** "owner: <closed WhatsApp failure code>" when the WhatsApp send failed, else null. */
+  /** "owner: <error>" when the WhatsApp send failed, else null. */
   ownerError: string | null;
   /** The unconfirmed-write lines the recap carried (0 = none). */
   lines: number;
@@ -191,8 +191,7 @@ export async function runOwnerRecap(input: OwnerRecapRunInput, deps: OwnerRecapR
       });
       deps.verifyDelivery(r.sid);
     } else {
-      // The closed failure code (stored in calls.whatsapp_error), never the provider text.
-      result.ownerError = `owner: ${failureOf(r)}`;
+      result.ownerError = `owner: ${r.error}`;
       await deps.log({
         source: "whatsapp",
         event: "whatsapp_failed_owner",
