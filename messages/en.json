@@ -3122,6 +3122,22 @@
     "calendar_selected_admin": "Calendar selected: {name} by the administration",
     "trial_override_granted": "A new trial was granted by the administration",
     "calendar_selected_unnamed": "Calendar selected",
-    "calendar_selected_unnamed_admin": "Calendar selected by the administration"
+    "calendar_selected_unnamed_admin": "Calendar selected by the administration",
+    "generic": "An event was recorded.",
+    "appointment_reminder_sent": "Appointment reminder sent to the client.",
+    "appointment_reminder_failed": "The appointment reminder couldn't be sent to the client{reason}.",
+    "whatsapp_failed_owner": "The call summary couldn't be sent to you on WhatsApp{reason}.",
+    "notify_failed": "The notification couldn't be sent to you on WhatsApp{reason}.",
+    "whatsapp_failed_client": "The WhatsApp message to the client couldn't be sent{reason}.",
+    "owner_digest_failed": "Your summary couldn't be sent to you{reason}.",
+    "whatsapp_undelivered_owner": "A WhatsApp message wasn't delivered to you{reason}.",
+    "whatsapp_undelivered_client": "A WhatsApp message wasn't delivered to the client{reason}.",
+    "reason_suffix": ": {reason}",
+    "failure_invalid_number": "invalid number",
+    "failure_not_on_whatsapp": "this number doesn't use WhatsApp",
+    "failure_outside_window": "WhatsApp's 24-hour reply window has passed",
+    "failure_template_rejected": "message template rejected",
+    "failure_rate_limited": "too many messages in a short time",
+    "failure_provider_error": "sending service error"
   }
 }

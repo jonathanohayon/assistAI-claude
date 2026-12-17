@@ -90,8 +90,13 @@ const NEW_RECEIVED = row(
   assert.equal(r.metadata!["fromHash"], undefined);
   assert.equal(r.metadata!["fromLast4"], "0123");
   assert.equal(r.metadata!["toNumber"], TENANT_LINE);
-  assert.equal(r.metadata!["callId"], "c-new");
-  assert.equal(r.metadata!["transcriptEntries"], 3);
+  // The owner allow-list (lib/event-owner-metadata.ts) keeps only what the
+  // screen reads: the call id and the transcript count reach the admin only.
+  assert.equal(r.metadata!["callId"], undefined, "owner: no callId");
+  assert.equal(r.metadata!["transcriptEntries"], undefined, "owner: no transcriptEntries");
+  const a = response([NEW_STARTED, NEW_RECEIVED], true).events.find((e) => e.event === "call_received")!;
+  assert.equal(a.metadata!["callId"], "c-new", "admin: callId kept");
+  assert.equal(a.metadata!["transcriptEntries"], 3, "admin: transcriptEntries kept");
 }
 
 // 3. Monitoring's grouping and SIP label still work on the masked response
