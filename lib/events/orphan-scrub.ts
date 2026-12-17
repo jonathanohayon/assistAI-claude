@@ -39,6 +39,18 @@ import { PERSONAL_KEY_RE, SCRUB_KEEP_STRING_KEYS, SCRUBBED_MESSAGE, scrubEventMe
  */
 export const ORPHAN_EVENTS_CUTOFF = new Date("2026-12-15T04:14:00Z");
 
+/**
+ * The « drained » marker's app_settings key (key / value rows, no migration).
+ * The scope is CLOSED (created_at < a past cutoff; a later deletion is
+ * scrubbed at source since #706), so once a write run finds no candidate the
+ * hourly write runs read this ONE primary-key row instead of the events. The
+ * key ENCODES the cutoff it vouches for: a later scope with another cutoff
+ * reads another key and never inherits it. Value: the ISO time it was recorded.
+ */
+export function orphanScrubDrainedKey(cutoff: Date = ORPHAN_EVENTS_CUTOFF): string {
+  return `orphan_events_scrub_drained:${cutoff.toISOString()}`;
+}
+
 /** At most this many rows examined (count-only, one per run) or selected per PASS (write mode). */
 export const ORPHAN_EVENTS_SCRUB_CAP = 5000;
 
@@ -196,6 +208,15 @@ export type OrphanEventsScrubbed = {
   /** The route's time when the step ended (from the route's start), ms. */
   routeElapsedMs: number;
   stoppedBy: OrphanScrubStop | null;
+  /** The daily re-verify run (04 UTC): the marker was not read, the scope was. */
+  verify: boolean;
+  /**
+   * The drained marker: "drained" = set, so the run read nothing else and
+   * returned; "recorded" = the first (cursor-less) pass found nothing, marker
+   * written; "cleared" = the re-verify found candidates, the marker removed
+   * before scrubbing them; "none" = not touched. `at` = the marker's time.
+   */
+  marker: { action: "none" | "drained" | "recorded" | "cleared"; at: string | null };
 };
 
 export type OrphanEventsScrubResult =
@@ -279,8 +300,14 @@ export function orphanEventsSummary(r: OrphanEventsScrubResult): string {
 //     ORPHAN_EVENTS_SCRUB_BUDGET_MS of passes, or the route at
 //     ORPHAN_EVENTS_ROUTE_BUDGET_MS since its start;
 //   - `remaining` is counted ONCE at the end, except when the FIRST pass (no
-//     cursor, the count's own WHERE) found nothing: then it IS 0, so a
-//     drained scope costs ONE read and no write (no UPDATE, no count).
+//     cursor, the count's own WHERE) found nothing: then it IS 0;
+//   - the DRAINED MARKER (orphanScrubDrainedKey): a run whose first pass
+//     found nothing records it; an HOURLY run reads it first (ONE
+//     primary-key read on app_settings) and, when set, returns at once (no
+//     events read, no UPDATE, no count): the hourly no-op is O(1). The daily
+//     re-verify (`verify`, 04 UTC) ignores it and reads the scope in full;
+//     when it finds candidates it CLEARS the marker (before writing) and
+//     scrubs them.
 
 /** Which budget stops the next pass from starting, or null. */
 export function orphanScrubBudgetStop(s: { passes: number; scrubElapsedMs: number; routeElapsedMs: number }): OrphanScrubStop | null {
@@ -300,16 +327,32 @@ export interface OrphanScrubWriteOps {
   updateChunk(chunk: readonly OrphanScrubChange[]): Promise<ReadonlySet<string>>;
   /** Every in-scope candidate left (the count-only total's query). */
   countRemaining(): Promise<number>;
+  /** The marker under `key` (one primary-key read), or null. */
+  readMarker(key: string): Promise<string | null>;
+  /** Records (upserts) the marker under `key`. */
+  recordMarker(key: string, at: string): Promise<void>;
+  /** Removes the marker under `key`: its previous value, or null when there was none. */
+  clearMarker(key: string): Promise<string | null>;
 }
 
 /** One write run. Throws on a DB error (the caller reports it); what was written before stays written. */
 export async function runOrphanScrubWriteLoop(
   ops: OrphanScrubWriteOps,
-  opts: { routeStartMs?: number; clock?: () => number } = {},
+  opts: { routeStartMs?: number; clock?: () => number; verify?: boolean } = {},
 ): Promise<OrphanEventsScrubbed> {
   const clock = opts.clock ?? Date.now;
   const startMs = clock();
   const routeStartMs = opts.routeStartMs ?? startMs;
+  const verify = opts.verify === true;
+  const key = orphanScrubDrainedKey();
+  if (!verify) {
+    const at = await ops.readMarker(key);
+    if (at !== null) {
+      const end = clock();
+      return { state: "scrubbed", changed: 0, unclassified: 0, remaining: 0, unclassifiedNames: [], passes: 0, elapsedMs: end - startMs, routeElapsedMs: end - routeStartMs, stoppedBy: null, verify, marker: { action: "drained", at } };
+    }
+  }
+  let marker: OrphanEventsScrubbed["marker"] = { action: "none", at: null };
   let passes = 0;
   let changed = 0;
   let unclassified = 0;
@@ -324,6 +367,11 @@ export async function runOrphanScrubWriteLoop(
     const rows = await ops.selectPass(afterId, ORPHAN_EVENTS_SCRUB_CAP);
     passes++;
     if (passes === 1 && rows.length === 0) firstPassEmpty = true;
+    // The re-verify found candidates: the marker goes BEFORE any write (a cut run never leaves a stale marker).
+    if (verify && passes === 1 && rows.length > 0) {
+      const was = await ops.clearMarker(key);
+      if (was !== null) marker = { action: "cleared", at: was };
+    }
     const changes = rows.flatMap((r) => {
       const c = decideOrphanEventScrub(r);
       return c ? [{ id: r.id, eventName: r.eventName, ...c }] : [];
@@ -343,19 +391,37 @@ export async function runOrphanScrubWriteLoop(
     afterId = rows[rows.length - 1]!.id;
   }
   const remaining = passes === 0 ? null : firstPassEmpty ? 0 : await ops.countRemaining();
+  if (firstPassEmpty) {
+    const at = new Date(clock()).toISOString();
+    await ops.recordMarker(key, at);
+    marker = { action: "recorded", at };
+  }
   const end = clock();
-  return { state: "scrubbed", changed, unclassified, remaining, unclassifiedNames, passes, elapsedMs: end - startMs, routeElapsedMs: end - routeStartMs, stoppedBy };
+  return { state: "scrubbed", changed, unclassified, remaining, unclassifiedNames, passes, elapsedMs: end - startMs, routeElapsedMs: end - routeStartMs, stoppedBy, verify, marker };
 }
 
 /** Did the run hit or exceed a budget (stopped by one, or its last pass ran past one)? */
 export function orphanScrubOverBudget(r: OrphanEventsScrubbed): boolean {
+  if (r.marker.action === "drained") return false;
   return r.stoppedBy !== null || r.elapsedMs >= ORPHAN_EVENTS_SCRUB_BUDGET_MS || r.routeElapsedMs >= ORPHAN_EVENTS_ROUTE_BUDGET_MS;
 }
 
 /** The ONE admin line every write run logs (orphan_events_scrub_run): counts and times only. */
 export function orphanScrubRunLine(r: OrphanEventsScrubbed): string {
+  if (r.marker.action === "drained") return `Orphan events scrub (write): drained (marker ${r.marker.at}), nothing read`;
+  const head = `Orphan events scrub (write${r.verify ? ", daily re-verify" : ""}): `;
+  const note =
+    r.marker.action === "recorded"
+      ? `; scope drained: marker recorded (${r.marker.at})`
+      : r.marker.action === "cleared"
+        ? `; the daily re-verify found candidates: drained marker (${r.marker.at}) cleared`
+        : "";
+  return orphanScrubRunLineBody(r, head) + note;
+}
+
+function orphanScrubRunLineBody(r: OrphanEventsScrubbed, head: string): string {
   const base =
-    `Orphan events scrub (write): ${r.changed} row${r.changed === 1 ? "" : "s"} changed in ${r.elapsedMs} ms over ` +
+    `${head}${r.changed} row${r.changed === 1 ? "" : "s"} changed in ${r.elapsedMs} ms over ` +
     `${r.passes} pass${r.passes === 1 ? "" : "es"} (remaining: ${r.remaining ?? "not counted"})`;
   switch (r.stoppedBy) {
     case "passes":

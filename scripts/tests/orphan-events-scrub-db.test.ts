@@ -25,7 +25,16 @@
 //     scrubbed) and between chunks: the next run finishes; the drained scope
 //     is a NO-OP: one read, no UPDATE statement (a statement-level trigger
 //     counts them), no count, its duration MEASURED and printed; every write
-//     run logs ONE admin line orphan_events_scrub_run.
+//     run logs ONE admin line orphan_events_scrub_run;
+//   - the DRAINED MARKER (app_settings, key = the cutoff's): recorded by a run
+//     whose first pass is empty; then an hourly run = ONE key read, no events
+//     read (MEASURED, printed); the 04 UTC re-verify ignores it and reads the
+//     whole scope (MEASURED, printed with the in-scope row count: the
+//     once-a-day cost); candidates found there → the marker CLEARED, rows
+//     scrubbed; another cutoff's marker is never read.
+// Test-only: seeding pre-cutoff rows AFTER the scope drained is something
+// prod cannot do (the scope is closed), so seed() also deletes the marker
+// (reopen()), as the 04 re-verify would on finding them.
 //   - the line's TOTAL = the real count of candidates, U's names = the seeded
 //     unclassified names.
 // Plain `npm test` skips it. Run it with:  bash scripts/orphan-events-scrub-db.sh
@@ -110,7 +119,7 @@ async function main() {
   const { sql, and, isNull, lt } = await import("drizzle-orm");
   const { db } = await import("../../lib/db");
   const { events } = await import("../../lib/db/schema");
-  const { decideOrphanEventScrub, ORPHAN_EVENTS_CUTOFF, ORPHAN_EVENTS_SCRUB_CAP, ORPHAN_EVENTS_SCRUB_HOUR_UTC, orphanEventsSummary, orphanScrubRunLine } = await import("../../lib/events/orphan-scrub");
+  const { decideOrphanEventScrub, ORPHAN_EVENTS_CUTOFF, ORPHAN_EVENTS_SCRUB_CAP, ORPHAN_EVENTS_SCRUB_HOUR_UTC, orphanEventsSummary, orphanScrubDrainedKey, orphanScrubRunLine } = await import("../../lib/events/orphan-scrub");
   const { orphanCandidateSql, orphanEventsScrubHook, orphanScrubDbOps, runOrphanEventsScrub } = await import("../../lib/events/orphan-scrub-run");
 
   assert.equal(ORPHAN_EVENTS_CUTOFF.toISOString(), "2026-12-15T04:14:00.000Z");
@@ -119,9 +128,17 @@ async function main() {
   /** A write result without its wall-clock fields (elapsedMs, routeElapsedMs), for exact comparisons. */
   const stable = (r: OrphanEventsScrubResult) => {
     assert.equal(r.state, "scrubbed");
-    const { elapsedMs, routeElapsedMs, ...rest } = r as OrphanEventsScrubbed;
+    // The marker (with its wall-clock time) and the verify flag are asserted apart, where they matter.
+    const { elapsedMs, routeElapsedMs, verify: _verify, marker: _marker, ...rest } = r as OrphanEventsScrubbed;
     assert.ok(elapsedMs >= 0 && routeElapsedMs >= elapsedMs, "the times are measured");
     return rest;
+  };
+  const MARKER_KEY = orphanScrubDrainedKey();
+  const markerValue = async () =>
+    ((await db.execute(sql`SELECT value FROM app_settings WHERE key = ${MARKER_KEY}`)) as unknown as Array<{ value: string }>)[0]?.value ?? null;
+  /** Test-only: rows were planted in the (closed) scope after it drained: drop its marker. */
+  const reopen = async () => {
+    await db.execute(sql`DELETE FROM app_settings WHERE key = ${MARKER_KEY}`);
   };
   const RUN_EVENT = "orphan_events_scrub_run";
   await db.execute(sql`INSERT INTO users (id, email, password_hash, role) VALUES (${LIVE}, 'live@orphan.example.test', 'x', 'user')`);
@@ -198,7 +215,7 @@ async function main() {
     assert.match(line.message, /^Orphan events scrub \(write\): 13 rows changed in \d+ ms over 1 pass \(remaining: 0\)$/);
     assert.equal(line.level, "info");
     assert.equal(line.user_id, null, "no account on the line");
-    assert.deepEqual(Object.keys(JSON.parse(line.m)).sort(), ["changed", "elapsedMs", "overBudget", "passes", "remaining", "routeElapsedMs", "stoppedBy"], "counts and times only");
+    assert.deepEqual(Object.keys(JSON.parse(line.m)).sort(), ["changed", "elapsedMs", "marker", "markerAt", "overBudget", "passes", "remaining", "routeElapsedMs", "stoppedBy", "verify"], "counts, times and the marker only");
   }
   assert.deepEqual([...wroteNames].sort(), UNCLASSIFIED_NAMES, "write mode: U's names = the seeded unclassified names");
   assert.equal(orphanEventsSummary(wrote), "orphan events scrubbed: 13 (of which unclassified: 2 [some_future_event, worker_event_unclassified]; remaining: 0)");
@@ -235,12 +252,15 @@ async function main() {
   const again = await runOrphanEventsScrub("on");
   assert.deepEqual(stable(again), { state: "scrubbed", changed: 0, unclassified: 0, remaining: 0, unclassifiedNames: [], passes: 1, stoppedBy: null });
   assert.deepEqual(await snapshot(), after, "a second run rewrites nothing");
+  assert.equal((again as OrphanEventsScrubbed).marker.action, "recorded", "its empty first pass records the drained marker");
+  assert.equal(await markerValue(), (again as OrphanEventsScrubbed).marker.at, "the marker row is in app_settings under the cutoff's key");
   ok(`idempotent: « ${orphanEventsSummary(again)} », table unchanged`);
 
   // ── the cap: a backlog drains, then 0 ───────────────────────────────────
   const extra = ORPHAN_EVENTS_SCRUB_CAP + 3;
   await db.execute(sql`INSERT INTO events (user_id, source, event, message, metadata, created_at)
     SELECT NULL, 'web', 'client_added', 'Client added: planted-name-8812', '{"name":"planted-name-8812"}'::jsonb, ${BEFORE}::timestamptz FROM generate_series(1, ${extra})`);
+  await reopen();
   // Count-only over a backlog bigger than the cap: N is the cap (a sample), the TOTAL is the real backlog.
   const big = await runOrphanEventsScrub("count");
   assert.ok(big.state === "counted");
@@ -262,9 +282,12 @@ async function main() {
   ok(`cap: ${extra} more rows drain in ONE run of 2 passes (${ORPHAN_EVENTS_SCRUB_CAP} + 3), then 0`);
 
   // ── helpers for the write-mode parts ───────────────────────────────────
-  const seed = async (n: number) =>
-    db.execute(sql`INSERT INTO events (user_id, source, event, message, metadata, created_at)
+  /** Plants n changeable rows; `keepMarker` leaves the drained marker in place (the re-verify test). */
+  const seed = async (n: number, keepMarker = false) => {
+    await db.execute(sql`INSERT INTO events (user_id, source, event, message, metadata, created_at)
       SELECT NULL, 'web', 'client_added', 'Client added: planted-name-8812', '{"name":"planted-name-8812"}'::jsonb, ${BEFORE}::timestamptz FROM generate_series(1, ${n})`);
+    if (!keepMarker) await reopen();
+  };
   /** The candidates, in the passes' order (ORDER BY id). */
   const candidateIds = async () => (await orphanScrubDbOps.selectPass(null, 1_000_000)).map((r) => r.id);
   type Row3 = { id: string; message: string; m: string };
@@ -276,7 +299,7 @@ async function main() {
   const scrubbedRow = (r: Row3) => r.message === "" && r.m === "{}";
   /** The real DB operations, observed: every select / UPDATE statement / count; optional cut and clock. */
   const spy = (o: { cutAtUpdate?: number; perPassMs?: number; clock?: { t: number } } = {}) => {
-    const log = { selects: [] as Array<{ afterId: string | null; ids: string[] }>, updates: [] as number[], counts: 0 };
+    const log = { selects: [] as Array<{ afterId: string | null; ids: string[] }>, updates: [] as number[], counts: 0, markerReads: 0 };
     const ops: OrphanScrubWriteOps = {
       selectPass: async (afterId, limit) => {
         if (o.clock) o.clock.t += o.perPassMs ?? 0;
@@ -293,6 +316,12 @@ async function main() {
         log.counts++;
         return orphanScrubDbOps.countRemaining();
       },
+      readMarker: async (key) => {
+        log.markerReads++;
+        return orphanScrubDbOps.readMarker(key);
+      },
+      recordMarker: (key, at) => orphanScrubDbOps.recordMarker(key, at),
+      clearMarker: (key) => orphanScrubDbOps.clearMarker(key),
     };
     return { ops, log };
   };
@@ -304,7 +333,13 @@ async function main() {
     const other = (ORPHAN_EVENTS_SCRUB_HOUR_UTC + 7) % 24;
     try {
       process.env.ORPHAN_EVENTS_SCRUB = "on";
-      assert.deepEqual(stable(await orphanEventsScrubHook.run(at(other), Date.now())), { state: "scrubbed", changed: 0, unclassified: 0, remaining: 0, unclassifiedNames: [], passes: 1, stoppedBy: null }, "write runs at another hour");
+      // The scope is drained and its marker set (the cap section's last run): the hourly write run reads nothing else.
+      const h = await orphanEventsScrubHook.run(at(other), Date.now());
+      assert.deepEqual(stable(h), { state: "scrubbed", changed: 0, unclassified: 0, remaining: 0, unclassifiedNames: [], passes: 0, stoppedBy: null }, "write runs at another hour");
+      assert.deepEqual([(h as OrphanEventsScrubbed).verify, (h as OrphanEventsScrubbed).marker.action], [false, "drained"]);
+      // The write run AT the count hour is the daily re-verify: it reads the scope despite the marker.
+      const v = await orphanEventsScrubHook.run(at(ORPHAN_EVENTS_SCRUB_HOUR_UTC), Date.now());
+      assert.deepEqual([stable(v).passes, (v as OrphanEventsScrubbed).verify, (v as OrphanEventsScrubbed).marker.action], [1, true, "recorded"], "04 UTC write: the re-verify");
       delete process.env.ORPHAN_EVENTS_SCRUB;
       assert.deepEqual(await orphanEventsScrubHook.run(at(other), Date.now()), { state: "skipped" }, "count-only skips another hour");
       assert.equal((await orphanEventsScrubHook.run(at(ORPHAN_EVENTS_SCRUB_HOUR_UTC), Date.now())).state, "counted", "count-only runs at its hour");
@@ -393,7 +428,7 @@ async function main() {
     ok("cut: mid-statement (chunk all-or-nothing) and between statements (earlier chunks kept): the next run continues to 0");
   }
 
-  // ── the drained scope: a NO-OP (one read, no UPDATE, no count), measured ──
+  // ── the drained scope: the hourly NO-OP (the marker: ONE key read) and the daily re-verify, measured ──
   {
     await db.execute(sql.raw(`CREATE TABLE test_update_statements (n int)`));
     await db.execute(sql.raw(`CREATE FUNCTION test_count_update() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO test_update_statements VALUES (1); RETURN NULL; END $$`));
@@ -404,22 +439,75 @@ async function main() {
     assert.equal(stable(await runOrphanEventsScrub("on")).changed, 3);
     assert.equal(await statements(), 1, "sensor: a write run's UPDATE statement is counted");
     await db.execute(sql`DELETE FROM test_update_statements`);
+    assert.equal(await markerValue(), null, "no marker yet (the last run's first pass had rows)");
     const [{ n: inScopeRows }] = (await db.execute(sql`SELECT count(*)::int AS n FROM events WHERE user_id IS NULL AND created_at < ${ORPHAN_EVENTS_CUTOFF.toISOString()}::timestamptz`)) as unknown as Array<{ n: number }>;
-    const ms: number[] = [];
     let lines = (await adminLines()).length;
+    const median = (xs: number[]) => [...xs].sort((x, y) => x - y)[xs.length >> 1]!;
+    const fmt = (xs: number[]) => xs.map((x) => x.toFixed(1)).join(" / ");
+
+    // Another cutoff's marker (a later scope B) is never read: the hourly run reads the scope and records ITS OWN marker.
+    const otherKey = orphanScrubDrainedKey(new Date("2027-01-01T00:00:00Z"));
+    await db.execute(sql`INSERT INTO app_settings (key, value) VALUES (${otherKey}, '2027-01-02T00:00:00.000Z')`);
+    const first = spy();
+    const f = (await runOrphanEventsScrub("on", { ops: first.ops })) as OrphanEventsScrubbed;
+    assert.deepEqual([first.log.markerReads, first.log.selects.length, first.log.updates.length, first.log.counts, f.marker.action], [1, 1, 0, 0, "recorded"], "another cutoff's marker ignored: one full read, no UPDATE, no count, own marker recorded");
+    assert.equal(await markerValue(), f.marker.at);
+    await db.execute(sql`DELETE FROM app_settings WHERE key = ${otherKey}`);
+    await newLine(lines++);
+
+    // The HOURLY no-op = the marker path: ONE app_settings key read, nothing else read, no write. Measured.
+    const hourlyMs: number[] = [];
     for (let i = 0; i < 5; i++) {
       const k = spy();
       const t0 = performance.now();
-      const r = await runOrphanEventsScrub("on", { ops: k.ops });
-      ms.push(performance.now() - t0);
-      assert.deepEqual(stable(r), { state: "scrubbed", changed: 0, unclassified: 0, remaining: 0, unclassifiedNames: [], passes: 1, stoppedBy: null });
-      assert.deepEqual([k.log.selects.length, k.log.updates.length, k.log.counts], [1, 0, 0], "no-op: ONE read, no UPDATE call, no count");
-      assert.equal((await newLine(lines++)).level, "info", "the no-op logs its admin line too");
+      const r = (await runOrphanEventsScrub("on", { ops: k.ops })) as OrphanEventsScrubbed;
+      hourlyMs.push(performance.now() - t0);
+      assert.deepEqual(stable(r), { state: "scrubbed", changed: 0, unclassified: 0, remaining: 0, unclassifiedNames: [], passes: 0, stoppedBy: null });
+      assert.deepEqual([k.log.markerReads, k.log.selects.length, k.log.updates.length, k.log.counts], [1, 0, 0, 0], "hourly no-op: 1 marker read, 0 events reads, 0 UPDATE, 0 count");
+      assert.deepEqual([r.marker.action, r.marker.at], ["drained", f.marker.at]);
+      const line = await newLine(lines++);
+      assert.equal(line.message, `Orphan events scrub (write): drained (marker ${f.marker.at}), nothing read`);
+      assert.equal(line.level, "info");
     }
-    assert.equal(await statements(), 0, "no-op: NO UPDATE statement reached Postgres");
+
+    // The DAILY re-verify (04 UTC write run) on the drained scope: the marker ignored, the FULL read. Measured.
+    const verifyMs: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      const k = spy();
+      const t0 = performance.now();
+      const r = (await runOrphanEventsScrub("on", { ops: k.ops, verify: true })) as OrphanEventsScrubbed;
+      verifyMs.push(performance.now() - t0);
+      assert.deepEqual([k.log.markerReads, k.log.selects.length, k.log.updates.length, k.log.counts], [0, 1, 0, 0], "re-verify: marker not read, ONE full read, 0 UPDATE, 0 count");
+      assert.deepEqual([r.verify, r.marker.action, r.changed], [true, "recorded", 0]);
+      assert.match((await newLine(lines++)).message, /^Orphan events scrub \(write, daily re-verify\): 0 rows changed in \d+ ms over 1 pass \(remaining: 0\); scope drained: marker recorded /);
+    }
+    assert.equal(await statements(), 0, "no-op and re-verify on a drained scope: NO UPDATE statement reached Postgres");
     for (const q of [`DROP TRIGGER test_count_update ON events`, `DROP FUNCTION test_count_update()`, `DROP TABLE test_update_statements`]) await db.execute(sql.raw(q));
-    const sorted = [...ms].sort((x, y) => x - y);
-    ok(`no-op: ${inScopeRows} in-scope rows (all scrubbed), 5 write runs: 1 read, 0 UPDATE, 0 count each; MEASURED ${ms.map((x) => x.toFixed(1)).join(" / ")} ms (median ${sorted[2]!.toFixed(1)} ms, incl. the admin line's INSERT)`);
+    ok(
+      `drained scope: hourly no-op = 1 app_settings key read, 0 events read, 0 UPDATE: MEASURED ${fmt(hourlyMs)} ms (median ${median(hourlyMs).toFixed(1)} ms); ` +
+        `daily 04 re-verify over ${inScopeRows} in-scope rows (all scrubbed) = 1 full read, 0 UPDATE: MEASURED ${fmt(verifyMs)} ms (median ${median(verifyMs).toFixed(1)} ms); both incl. the admin line's INSERT`,
+    );
+  }
+
+  // ── the re-verify finds candidates (the marker set): it CLEARS the marker and scrubs them ──
+  {
+    const AT = await markerValue();
+    assert.ok(AT, "the marker is set");
+    await seed(4, true);
+    let lines = (await adminLines()).length;
+    // The hourly run trusts the marker (reads nothing): the rows wait for the daily re-verify.
+    assert.equal(((await runOrphanEventsScrub("on")) as OrphanEventsScrubbed).marker.action, "drained");
+    await newLine(lines++);
+    assert.equal((await candidateIds()).length, 4, "presence: the 4 candidates are still there");
+    const v = (await runOrphanEventsScrub("on", { verify: true })) as OrphanEventsScrubbed;
+    assert.deepEqual([v.changed, v.remaining, v.marker.action, v.marker.at], [4, 0, "cleared", AT], "re-verify: marker cleared, the 4 scrubbed");
+    assert.equal(await markerValue(), null, "the marker row is gone");
+    const line = await newLine(lines++);
+    assert.equal(line.message, `Orphan events scrub (write, daily re-verify): 4 rows changed in ${v.elapsedMs} ms over 1 pass (remaining: 0); the daily re-verify found candidates: drained marker (${AT}) cleared`);
+    // The next hourly run reads the scope again (no marker), finds it empty, records a new marker.
+    const n = (await runOrphanEventsScrub("on")) as OrphanEventsScrubbed;
+    assert.deepEqual([n.passes, n.changed, n.marker.action], [1, 0, "recorded"]);
+    ok("re-verify: with the marker set and candidates present, the hourly run trusts the marker, the 04 run clears it and scrubs them; the next hourly run re-records it");
   }
 
   assert.equal(networkAttempts, 0, "no network attempt");

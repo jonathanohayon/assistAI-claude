@@ -27,6 +27,12 @@
 //     as they are), in autocommit UPDATE statements of at most 500 rows; then
 //     what remains is counted once. Every write run logs ONE admin line
 //     `orphan_events_scrub_run` (rows changed, ms, passes, budget hit).
+//     DRAINED MARKER (app_settings, key orphanScrubDrainedKey(): it encodes
+//     the cutoff): recorded when a run's first pass finds nothing; an hourly
+//     run that finds it returns after that ONE primary-key read (no events
+//     read). The 04 UTC write run is the daily RE-VERIFY: it ignores the
+//     marker, reads the scope in full, and clears the marker if it finds
+//     candidates.
 //
 // BATCH SELECTION (write mode): the candidate filter is the scrub's own rule
 // as a jsonpath predicate (+ "a non-empty message under a name whose message
@@ -41,16 +47,18 @@
 // covered (scrubbed rows the filter rejects one by one: measured, a 5,000 pass
 // went from ~0.3 s to 2.6 s as the backlog drained without it).
 
-import { and, asc, isNull, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 
 import { db } from "@/lib/db";
-import { events } from "@/lib/db/schema";
+import { appSettings, events } from "@/lib/db/schema";
+import { getSetting, setSetting } from "@/lib/settings";
 import { logEvent } from "@/lib/logger";
 import { SCRUBBED_MESSAGE } from "@/lib/events/scrub";
 import {
   decideOrphanEventScrub,
   ORPHAN_EVENTS_CUTOFF,
   ORPHAN_EVENTS_SCRUB_CAP,
+  ORPHAN_EVENTS_SCRUB_HOUR_UTC,
   ORPHAN_MESSAGE_KEPT_LISTS,
   ORPHAN_NESTED_PAIRS_JSONPATH,
   ORPHAN_ROOT_PAIRS_JSONPATH,
@@ -126,6 +134,13 @@ export const orphanScrubDbOps: OrphanScrubWriteOps = {
     return new Set((Array.isArray(done) ? done : (done as { rows: unknown[] }).rows).map((r) => String((r as { id: unknown }).id)));
   },
   countRemaining: countOrphanCandidates,
+  // The drained marker: app_settings, by its primary key.
+  readMarker: (key) => getSetting(key),
+  recordMarker: (key, at) => setSetting(key, at),
+  clearMarker: async (key) => {
+    const [was] = await db.delete(appSettings).where(eq(appSettings.key, key)).returning({ value: appSettings.value });
+    return was?.value ?? null;
+  },
 };
 
 export type OrphanScrubRunOptions = {
@@ -135,6 +150,8 @@ export type OrphanScrubRunOptions = {
   clock?: () => number;
   /** Injected write operations (tests). */
   ops?: OrphanScrubWriteOps;
+  /** The daily re-verify (the 04 UTC write run): ignore the drained marker, read the scope. */
+  verify?: boolean;
 };
 
 /** One run in `mode`. Throws on a DB error (orphanEventsScrubSafely reports it). */
@@ -156,7 +173,7 @@ export async function runOrphanEventsScrub(mode: OrphanEventsScrubMode, opts: Or
     };
   }
 
-  const r = await runOrphanScrubWriteLoop(opts.ops ?? orphanScrubDbOps, { routeStartMs: opts.routeStartMs, clock: opts.clock });
+  const r = await runOrphanScrubWriteLoop(opts.ops ?? orphanScrubDbOps, { routeStartMs: opts.routeStartMs, clock: opts.clock, verify: opts.verify });
   const overBudget = orphanScrubOverBudget(r);
   // ONE admin line per write run: counts and times only (no id, no name, no payload).
   await logEvent({
@@ -164,7 +181,7 @@ export async function runOrphanEventsScrub(mode: OrphanEventsScrubMode, opts: Or
     level: overBudget ? "warn" : "info",
     event: "orphan_events_scrub_run",
     message: orphanScrubRunLine(r),
-    metadata: { changed: r.changed, elapsedMs: r.elapsedMs, passes: r.passes, remaining: r.remaining, routeElapsedMs: r.routeElapsedMs, stoppedBy: r.stoppedBy, overBudget },
+    metadata: { changed: r.changed, elapsedMs: r.elapsedMs, passes: r.passes, remaining: r.remaining, routeElapsedMs: r.routeElapsedMs, stoppedBy: r.stoppedBy, overBudget, verify: r.verify, marker: r.marker.action, markerAt: r.marker.at },
   }).catch(() => {});
   return r;
 }
@@ -174,14 +191,15 @@ const errorClass = (e: unknown) => (e instanceof Error && /^[A-Za-z]{1,64}$/.tes
 /**
  * The seam trial-cleanup calls through (a test swaps `run`). The default, in
  * the mode the env switch gives: WRITE every hour, COUNT-ONLY in
- * ORPHAN_EVENTS_SCRUB_HOUR_UTC only (orphanScrubRunsAt). `routeStartMs`: the
- * route's own start, for the route budget.
+ * ORPHAN_EVENTS_SCRUB_HOUR_UTC only (orphanScrubRunsAt). The write run IN
+ * that hour is the daily re-verify (ignores the drained marker).
+ * `routeStartMs`: the route's own start, for the route budget.
  */
 export const orphanEventsScrubHook: { run: (now: Date, routeStartMs?: number) => Promise<OrphanEventsScrubResult> } = {
   run: async (now, routeStartMs) => {
     const mode = parseOrphanEventsScrubSwitch(process.env.ORPHAN_EVENTS_SCRUB);
     if (!orphanScrubRunsAt(mode, now)) return { state: "skipped" };
-    return runOrphanEventsScrub(mode, { routeStartMs });
+    return runOrphanEventsScrub(mode, { routeStartMs, verify: now.getUTCHours() === ORPHAN_EVENTS_SCRUB_HOUR_UTC });
   },
 };
 

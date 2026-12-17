@@ -70,7 +70,9 @@ import {
 //      hour: passes of 5,000 rows (keyset-paged, ≤ 500-row autocommit
 //      UPDATEs), up to 12 passes / 45 s of passes, and no new pass once this
 //      route has run 60 s (from `startedAt`, passed in); one admin line
-//      (orphan_events_scrub_run) per write run. Anything else only counts,
+//      (orphan_events_scrub_run) per write run. Once drained, an app_settings
+//      marker makes the hourly run ONE key read; the 04 UTC write run
+//      re-verifies the whole scope daily. Anything else only counts,
 //      once a day (04 UTC). Fail-safe: a failure is one admin event
 //      (orphan_events_scrub_failed).
 //
