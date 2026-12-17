@@ -8,7 +8,11 @@
 // touched; touching the slider commits the notch under the thumb even when it doesn't move (VoiceBrick's `touch`),
 // ONE edit per gesture (the gesture's own change event, else its pointer-up / key-up). Q1: a key-up is a touch only
 // for a key that changes the value (arrows, Home / End / PageUp / PageDown), never Tab / Shift / a modifier.
-import type { KeyboardEvent, SyntheticEvent } from "react";
+// Q3 (VP item 5b, verified): five LABELLED stops (the notches; Très lent / Normal / Très rapide written under the
+// track), the native range's own keys (arrows one stop, Home / End the ends, PageUp / PageDown), and the value
+// ANNOUNCED as the stop's word (aria-valuetext = « Lent », « Personnalisé »…, never the number). Q3 (item 5c): the
+// label row also holds the Style section's « Modifié » mark when there are no preset chips to carry it (`mark`).
+import type { KeyboardEvent, ReactNode, SyntheticEvent } from "react";
 
 import type { FieldErrorInfo } from "./field-errors";
 import { ariaInvalid, describedBy, FieldErrorLine } from "./FieldErrorLine";
@@ -32,8 +36,11 @@ export function PaceSlider({
   onPace,
   onReset,
   error,
+  mark,
 }: {
   label: string;
+  /** Q3: the Style section's « Modifié » mark (only when no preset chips carry it). */
+  mark?: ReactNode;
   words: Record<PaceWordKey, string>;
   resetLabel: string;
   /** 0..4 or null (not set → shows Normal). */
@@ -65,8 +72,11 @@ export function PaceSlider({
     <div data-vm-pace data-vm-pace-custom={custom ? "" : undefined}>
       <div className="flex items-baseline justify-between gap-3">
         {/* The visible label; the range's accessible name is the sr-only one inside its <label>. */}
-        <span className={LABEL} aria-hidden>
-          {label}
+        <span className="flex items-center gap-2">
+          <span className={LABEL} aria-hidden>
+            {label}
+          </span>
+          {mark}
         </span>
         <div className="flex items-baseline gap-3">
           <span className="text-sm font-semibold text-[var(--vm-text)]" aria-hidden>

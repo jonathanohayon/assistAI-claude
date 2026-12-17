@@ -11,6 +11,10 @@
  * Self-contained (no imports): scripts/tests/voice-module-sample-player.test.ts
  * loads mutated copies of this file. Moved here from components/bricks/voice/
  * (reception's « Écouter », PR 746) so both sites share it through the voice module.
+ *
+ * Q3 (VP item 9): its OWN chunk. ./VoiceCards.tsx imports it only with import() on the
+ * first « Écouter » (types only otherwise), so nothing of the player loads with the module;
+ * toggleListen moved here from VoiceCards for that reason (the same function).
  */
 
 /** The slice of HTMLAudioElement the player uses (fakes in the unit test). */
@@ -127,4 +131,26 @@ export function applyPreviewRate(a: RateAudio, rate: number | undefined): void {
   // The default too: a media load resets playbackRate to defaultPlaybackRate.
   a.defaultPlaybackRate = r;
   a.playbackRate = r;
+}
+
+/** The audio the listen toggle drives (an HTMLAudioElement in the browser, a fake in the units). */
+export type PreviewAudio = SampleAudio & RateAudio;
+
+/**
+ * « Écouter » on a card: toggles that voice's sample through the ONE player (a second click stops it; another
+ * card's click stops the first), the new Audio at the preview rate. Keyed by voice id. (Moved from VoiceCards, Q3.)
+ */
+export function toggleListen<A extends PreviewAudio>(
+  player: SamplePlayer<A>,
+  voice: { id: string; sampleUrl?: string },
+  rate: number | undefined,
+  make: (url: string) => A,
+): void {
+  const url = voice.sampleUrl;
+  if (!url) return;
+  player.toggle(voice.id, () => {
+    const a = make(url);
+    applyPreviewRate(a, rate);
+    return a;
+  });
 }

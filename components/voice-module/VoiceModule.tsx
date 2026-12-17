@@ -4,6 +4,9 @@
 //   (no summary line: VP 17/12, each fact once; the summary STRING is ./summary.ts, for a host) · engine row (capability engineRow) · call-language row (capability languageRow) · the voice
 //   cards (capability voiceChoice, absent = on; off → the voiceChoiceNote line instead) · <StyleSection> · the
 //   « Écouter » hint (Q2: under the style it speaks of) · <TestCard> (capability micTest + a startTest).
+// Q3 (VP items 5, 9): `saved` (« Modifié » per section + « Réinitialiser » per control) and `engineHidden` (one
+// sentence in a held slot) go to <StyleSection>; the « Écouter » player and the admin chunk load on first use only
+// (VoiceCards: the player module on the first « Écouter »; the developer disclosure: the admin chunk on its first open).
 // The split keys on the MODULE's own width, never the viewport (reception mounts it in a ~33rem tile at any
 // viewport): the root is a size container (`@container`); from 48rem (`@3xl`) the panel sits on the start side
 // and the test card in a sticky 22rem column on the end side; narrower: the test card under the panel. 48rem =
@@ -51,6 +54,7 @@ export function VoiceModule(props: VoiceModuleProps) {
   const { locale, capabilities, value, onChange, disabled, startTest } = props;
   const engineId = useId();
   const languageId = useId();
+  const styleId = useId();
 
   const engines = capabilities.engineRow ? visibleEngines(props.engines, capabilities, value.engineId) : [];
   const languages = capabilities.languageRow ? (props.languages ?? []) : [];
@@ -216,6 +220,9 @@ export function VoiceModule(props: VoiceModuleProps) {
         adminFields={props.adminFields}
         errors={errors}
         reveal={reveal}
+        idBase={styleId}
+        {...(props.saved ? { saved: props.saved } : {})}
+        {...(props.engineHidden ? { engineHidden: props.engineHidden } : {})}
         {...(testing.length ? { moreSettingsSlot: <NoteLine locale={locale} k="testingHint" attr="data-voice-testing-hint" />, scaleTags: Object.fromEntries(testing.map((k) => [k, vmText(locale, "testing")])) } : {})}
       />
       {/* Q2 (VP): « Écouter » plays the voice alone; the style is heard at the mic: ONE sentence, UNDER the style. */}

@@ -1,0 +1,398 @@
+// Q3 (VP 17/12, items 5 and 9) on the ONE voice module, each with its presence control:
+//   5a  one line per preset chip (fr / en / he, no supplier name): the chip's NAME stays its name, the line is its
+//       description;
+//   5b  the pace slider: five labelled stops, the native range's keys (arrows / Home / End), the value announced as
+//       the stop's word (aria-valuetext), « Personnalisé » for an exact speed;
+//   5c  with `saved`: the per-SECTION « Modifié » mark and each changed control's own « Réinitialiser » (to the SAVED
+//       value, with the control's own edit kind; the pace keeps its own reset → Normal); reception's adapter turns a
+//       reset into the saved voice's values;
+//   5d/e a control the engine does not set: one sentence in its place, in a slot that holds the control's last height
+//       (measured on the fake DOM: an engine change keeps the slot's height); « Plus de réglages » stays; vox's
+//       adapter computes the hidden list from the view;
+//   9   nothing of the « Écouter » player and nothing of the admin chunk loads on mount: the player module arrives on
+//       the first « Écouter » (require.cache), the admin loader runs on the developer disclosure's FIRST open only
+//       (once), with the module's loading line drawn by the fallback; presence: DisclosurePrimed mounts it → called.
+// Mock data only (example ids, /mock/ urls). Run with:  npx tsx scripts/tests/voice-module-q3-style.test.ts
+import "./lib/voice-order-harness";
+
+import assert from "node:assert/strict";
+import Module from "node:module";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { DOM_ERRORS, fire, installDom, type FakeElement } from "./lib/voice-states-dom";
+
+const ROOT = new URL("../../", import.meta.url).pathname;
+const doc = installDom();
+const req = Module.createRequire(import.meta.url);
+
+let failed = 0;
+async function test(name: string, fn: () => Promise<void> | void) {
+  try {
+    await fn();
+    console.log(`  ✓ ${name}`);
+  } catch (e) {
+    failed++;
+    console.log(`  ✗ ${name}\n    ${e instanceof Error ? e.message.split("\n").join("\n    ") : String(e)}`);
+  }
+}
+
+const SUPPLIERS = /openai|gemini|google|grok|xai|elevenlabs|cartesia|azure|deepgram|anthropic|gpt/i;
+
+async function main() {
+  console.log("voice module × Q3 (items 5 + 9)");
+  const React = req("react") as typeof import("react");
+  const { act, createElement: h } = React;
+  const { createRoot } = req("react-dom/client") as typeof import("react-dom/client");
+  const { renderToStaticMarkup } = req("react-dom/server") as typeof import("react-dom/server");
+  const { STYLE_MESSAGES } = req("../../components/voice-module/style-messages") as typeof import("../../components/voice-module/style-messages");
+  const { StyleSection } = req("../../components/voice-module/StyleSection") as typeof import("../../components/voice-module/StyleSection");
+  const { PaceSlider } = req("../../components/voice-module/PaceSlider") as typeof import("../../components/voice-module/PaceSlider");
+  const { PACE_VALUE_KEYS } = req("../../components/voice-module/style-edits") as typeof import("../../components/voice-module/style-edits");
+  const { PACE_WORD_KEYS } = req("../../components/voice-module/style-messages") as typeof import("../../components/voice-module/style-messages");
+  const sd = req("../../components/voice-module/saved-diff") as typeof import("../../components/voice-module/saved-diff");
+  const { heldStyle } = req("../../components/voice-module/HeldSlot") as typeof import("../../components/voice-module/HeldSlot");
+  const { STYLE_PRESET_IDS } = req("../../components/voice-module/types") as typeof import("../../components/voice-module/types");
+  type Caps = import("../../components/voice-module/types").VoiceModuleCapabilities;
+  type Draft = import("../../components/voice-module/types").VoiceModuleDraft;
+  type Edit = import("../../components/voice-module/types").VoiceModuleEdit;
+
+  const CAPS: Caps = {
+    engineRow: false,
+    languageRow: false,
+    presets: true,
+    pace: true,
+    fineScales: ["warmth", "emotion"],
+    moreSettings: true,
+    developer: true,
+    admin: true,
+    micTest: false,
+    patience: true,
+    bargeIn: true,
+    languageLock: true,
+    noise: true,
+    keyTerms: true,
+    pronunciations: true,
+    devLimits: true,
+    devSpeed: true,
+  };
+  const SAVED: Draft = {
+    engineId: null,
+    language: null,
+    voiceId: "v-mock",
+    preset: "warm",
+    pace: 2,
+    scales: { warmth: 2, emotion: 3 },
+    patience: 3,
+    bargeIn: true,
+    languageLock: false,
+    noiseReduction: 8,
+    keyTerms: ["mock-term"],
+    pronunciations: [{ term: "MOCK", sayAs: "mock" }],
+    dev: { limits: { minInterruptionMs: 400, idleHangupSec: 20, maxDurationMin: 10 }, speed: null },
+  };
+  const DEV_DATA = {
+    limitRanges: { minInterruptionMs: { min: 100, max: 2000, step: 50, unit: "ms" as const }, idleHangupSec: { min: 5, max: 120, step: 5, unit: "s" as const }, maxDurationMin: { min: 1, max: 60, step: 1, unit: "min" as const } },
+    speedRange: { min: 0.5, max: 2 },
+  };
+  const html = (p: Partial<import("../../components/voice-module/StyleSection").StyleSectionProps>) =>
+    renderToStaticMarkup(h(StyleSection, { locale: "fr", capabilities: CAPS, value: SAVED, onChange: () => {}, devFields: DEV_DATA, ...p }));
+
+  // ── 5a ────────────────────────────────────────────────────────────────────────────────────────────────────────
+  await test("5a: one line per preset chip, fr / en / he, plain words, no supplier; the chip's name stays its name", () => {
+    for (const l of ["fr", "en", "he"] as const) {
+      const m = STYLE_MESSAGES[l];
+      for (const id of STYLE_PRESET_IDS) {
+        const line = m.presetHint[id];
+        assert.ok(line && line.length >= 10 && line.length <= 80, `${l} ${id}: one short line (« ${line} »)`);
+        assert.doesNotMatch(line, SUPPLIERS, `${l} ${id}: no supplier name`);
+        assert.ok(!/\n/.test(line), `${l} ${id}: one line`);
+      }
+      assert.equal(new Set(Object.values(m.presetHint)).size, 4, `${l}: four different lines`);
+    }
+    const out = html({});
+    for (const id of STYLE_PRESET_IDS) {
+      const chip = new RegExp(`<button[^>]*data-id="${id}"[^>]*aria-labelledby="([^"]+)"[^>]*aria-describedby="([^"]+)"`).exec(out);
+      assert.ok(chip, `${id}: labelled by its name, described by its line`);
+      assert.match(out, new RegExp(`id="${chip[1]}">${STYLE_MESSAGES.fr.preset[id]}</span>`), `${id}: the name span holds the name only`);
+      assert.match(out, new RegExp(`id="${chip[2]}"[^>]*>${STYLE_MESSAGES.fr.presetHint[id].replace(/'/g, "&#x27;")}</span>`), `${id}: the line`);
+    }
+    // Presence: presets off → no line in the markup.
+    assert.doesNotMatch(html({ capabilities: { ...CAPS, presets: false } }), /data-vm-preset-hint/, "presets off → no line");
+  });
+
+  // ── 5b ────────────────────────────────────────────────────────────────────────────────────────────────────────
+  await test("5b: pace — 5 labelled stops, arrows / Home / End are value keys, aria-valuetext = the stop's word (fr / en / he)", () => {
+    for (const k of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]) assert.ok(PACE_VALUE_KEYS.has(k), `${k} moves the slider`);
+    assert.ok(!PACE_VALUE_KEYS.has("Tab"), "presence: Tab is not a value key");
+    for (const l of ["fr", "en", "he"] as const) {
+      const m = STYLE_MESSAGES[l];
+      for (let n = 0; n < 5; n++) {
+        const out = renderToStaticMarkup(h(PaceSlider, { label: m.paceLabel, words: m.pace, resetLabel: m.paceReset, value: n, onPace: () => {}, onReset: () => {} }));
+        const input = /<input[^>]*type="range"[^>]*>/.exec(out)?.[0] ?? "";
+        assert.match(input, /min="0"/);
+        assert.match(input, /max="4"/);
+        assert.match(input, /step="1"/);
+        const word = m.pace[PACE_WORD_KEYS[n]];
+        assert.ok(input.includes(`aria-valuetext="${word}"`), `${l} notch ${n}: announced « ${word} » (${input})`);
+        assert.equal((out.match(/h-3 w-0\.5|h-2 w-px/g) ?? []).length, 5, `${l}: five stops drawn`);
+        for (const w of [m.pace.very_slow, m.pace.normal, m.pace.very_fast]) assert.ok(out.includes(`>${w}<`), `${l}: the stop label « ${w} » is written`);
+      }
+      const custom = renderToStaticMarkup(h(PaceSlider, { label: m.paceLabel, words: m.pace, resetLabel: m.paceReset, value: 3, custom: true, onPace: () => {}, onReset: () => {} }));
+      assert.ok(custom.includes(`aria-valuetext="${m.pace.custom}"`), `${l}: an exact speed is announced « ${m.pace.custom} »`);
+    }
+  });
+
+  // ── 5c ────────────────────────────────────────────────────────────────────────────────────────────────────────
+  await test("5c: changed controls → their section's « Modifié » + each one's « Réinitialiser » (to SAVED); none when equal", () => {
+    assert.equal(sd.changedControls(SAVED, SAVED, CAPS).size, 0, "draft = saved → nothing changed");
+    assert.equal(sd.changedControls({ ...SAVED, preset: "calm" }, undefined, CAPS).size, 0, "no saved → nothing compared");
+    const clean = html({ saved: SAVED });
+    assert.doesNotMatch(clean, /data-vm-modified|data-vm-reset/, "equal → no mark, no reset");
+    // Unset vs shown default: an unset scale / field is its default on screen, not a change.
+    assert.equal(sd.changedControls({ ...SAVED, scales: { emotion: 3 } }, SAVED, CAPS).size, 0, "warmth unset = its default stop 2 = saved 2");
+    // Style.
+    const presetEdit = { ...SAVED, preset: "dynamic" as const };
+    const a = html({ saved: SAVED, value: presetEdit });
+    assert.match(a, /data-vm-modified="style"/, "the Style mark");
+    assert.match(a, /data-vm-reset="preset"[^>]*aria-label="Réinitialiser Style"/, "the style's own reset, named");
+    assert.doesNotMatch(a, /data-vm-modified="(more|developer)"/, "only its section");
+    // The pace: marks Style, keeps its OWN reset only (→ Normal), no second one.
+    const paceEdit = html({ saved: SAVED, value: { ...SAVED, pace: 4 } });
+    assert.match(paceEdit, /data-vm-modified="style"/);
+    assert.match(paceEdit, /data-vm-pace-reset/, "the pace's own « Réinitialiser » (today's)");
+    assert.doesNotMatch(paceEdit, /data-vm-reset="pace"/, "no saved-value reset on the pace");
+    // No presets (vox): the Style mark goes on the pace's label row.
+    const noPresets = html({ capabilities: { ...CAPS, presets: false }, saved: SAVED, value: { ...SAVED, pace: 0 } });
+    assert.match(noPresets, /data-vm-pace[\s\S]*data-vm-modified="style"/, "the mark on the pace row");
+    // « Plus de réglages »: a scale and each field.
+    const more = html({ saved: SAVED, value: { ...SAVED, scales: { warmth: 4, emotion: 3 }, patience: 1, bargeIn: false, languageLock: true, noiseReduction: 2, keyTerms: [], pronunciations: [] } });
+    assert.match(more, /aria-expanded="false"[^>]*>[\s\S]{0,200}Plus de réglages<\/span><span data-vm-modified="more"/, "the mark in the disclosure's button");
+    for (const k of ["scale.warmth", "patience", "bargeIn", "languageLock", "noise", "keyTerms", "pronunciations"]) assert.match(more, new RegExp(`data-vm-reset="${k}"`), `${k}: its reset`);
+    assert.doesNotMatch(more, /data-vm-reset="scale\.emotion"/, "an unchanged scale: no reset");
+    // Developer.
+    const dev = html({ saved: SAVED, value: { ...SAVED, dev: { ...SAVED.dev, speed: 1.2 } } });
+    assert.match(dev, /data-vm-modified="developer"/, "the developer mark");
+    assert.deepEqual([...sd.modifiedSections(sd.changedControls({ ...SAVED, dev: { ...SAVED.dev, speed: 1.2 } }, SAVED, CAPS))], ["developer"]);
+  });
+
+  await test("5c: « Réinitialiser » emits the SAVED value with the control's own edit kind; reception's adapter maps it back", () => {
+    const edits: Array<[Draft, Edit]> = [];
+    const value: Draft = { ...SAVED, preset: "calm", scales: { warmth: 0, emotion: 3 }, patience: 5, keyTerms: ["other"] };
+    const tree = StyleSection({ locale: "fr", capabilities: CAPS, value, onChange: (n, e) => edits.push([n, e]), saved: SAVED, devFields: DEV_DATA });
+    const buttons: Array<Record<string, unknown>> = [];
+    const walk = (n: unknown): void => {
+      if (Array.isArray(n)) return n.forEach(walk);
+      if (!React.isValidElement(n)) return;
+      const el = n as React.ReactElement<Record<string, unknown>>;
+      if (typeof el.type === "string") {
+        if (el.props["data-vm-reset"]) buttons.push(el.props);
+        walk(el.props.children);
+      } else if (typeof el.type === "function" && !/Disclosure|HeldSlot|KeyTermsField|PronunciationsField|RangeField|ToggleField$/.test(el.type.name)) walk((el.type as (p: unknown) => unknown)(el.props));
+      else {
+        for (const v of Object.values(el.props)) if (React.isValidElement(v)) walk(v);
+        walk(typeof el.props.children === "function" ? null : el.props.children);
+      }
+    };
+    walk(tree);
+    const ids = buttons.map((b) => b["data-vm-reset"]);
+    assert.deepEqual(ids.sort(), ["keyTerms", "patience", "preset", "scale.warmth"], `the changed controls' resets (${ids.join(", ")})`);
+    for (const b of buttons) (b.onClick as () => void)();
+    const byKind = Object.fromEntries(edits.map(([n, e]) => [e.kind === "scale" ? `scale.${e.key}` : e.kind, n]));
+    assert.equal(byKind.preset.preset, "warm");
+    assert.equal(byKind["scale.warmth"].scales.warmth, 2);
+    assert.equal(byKind.patience.patience, 3);
+    assert.deepEqual(byKind.keyTerms.keyTerms, ["mock-term"]);
+    // Reception: the reset edit through the real adapter gives the saved voice's own values back.
+    const { receptionApply, receptionDraft } = req("../../components/voice-module-adapters/reception") as typeof import("../../components/voice-module-adapters/reception");
+    const { CLIENT_DEFAULT_VOICE, mergeClientVoice } = req("../../components/bricks/voice/voice-client") as typeof import("../../components/bricks/voice/voice-client");
+    const savedVoice = CLIENT_DEFAULT_VOICE;
+    const edited = mergeClientVoice(savedVoice, { patience: 1, style: "dynamic", keyTerms: ["x-mock"] } as never);
+    assert.ok(edited.ok, "the edited voice merges");
+    const recSaved = receptionDraft(savedVoice);
+    let cur = edited.value;
+    for (const key of ["patience", "preset", "keyTerms"] as const) {
+      const r = sd.resetToSaved(receptionDraft(cur), recSaved, key);
+      assert.ok(r, `${key}: a reset`);
+      const out = receptionApply(cur, r[0], r[1], {});
+      assert.ok(out.ok, `${key}: applied`);
+      cur = out.value;
+    }
+    assert.equal(cur.patience, savedVoice.patience, "patience back to the saved");
+    assert.equal(cur.style, savedVoice.style, "style back to the saved");
+    assert.deepEqual(cur.keyTerms, savedVoice.keyTerms, "key terms back to the saved");
+  });
+
+  // ── 5d / 5e ───────────────────────────────────────────────────────────────────────────────────────────────────
+  await test("5d/e: a control the engine does not set → its sentence in place; « Plus de réglages » stays; slots in one order", () => {
+    for (const l of ["fr", "en", "he"] as const) for (const k of ["pace", "warmth", "emotion"] as const) assert.ok(STYLE_MESSAGES[l].engineHidden[k].length > 10, `${l} ${k}`);
+    assert.equal(STYLE_MESSAGES.fr.engineHidden.warmth, "Ce moteur ne règle pas la chaleur de la voix.", "VP's sentence");
+    const vox: Caps = { ...CAPS, presets: false, patience: false, bargeIn: false, languageLock: false, noise: false, keyTerms: false, pronunciations: false, developer: false };
+    const all = html({ capabilities: vox, engineHidden: [] });
+    assert.match(all, /data-vm-slot="pace"[\s\S]*data-vm-slot="scale\.warmth"[\s\S]*data-vm-slot="scale\.emotion"/, "held slots, given engineHidden");
+    assert.doesNotMatch(all, /data-vm-engine-hidden/, "presence: nothing hidden → no sentence");
+    const none = html({ capabilities: { ...vox, pace: false, fineScales: [], moreSettings: false }, engineHidden: ["pace", "warmth", "emotion"] });
+    assert.match(none, /data-vm-slot="pace" data-vm-slot-held=""[^>]*><p role="note" data-vm-engine-hidden="pace"[^>]*>Ce moteur ne règle pas le rythme de parole\.<\/p>/);
+    assert.match(none, /data-vm-disclosure="more"/, "« Plus de réglages » stays while it holds a sentence");
+    assert.match(none, /data-vm-slot="scale\.warmth"[^>]*><p[^>]*data-vm-engine-hidden="warmth"[\s\S]*data-vm-slot="scale\.emotion"[^>]*><p[^>]*data-vm-engine-hidden="emotion"/, "warmth then emotion, in place");
+    assert.doesNotMatch(none, /data-vm-scale=|data-vm-pace[ >]/, "the controls themselves are absent");
+    const mixed = html({ capabilities: { ...vox, fineScales: ["emotion"] }, engineHidden: ["warmth"] });
+    assert.match(mixed, /data-vm-engine-hidden="warmth"[\s\S]*data-vm-scale="emotion"/, "the hidden warmth keeps its place BEFORE emotion");
+    // A shown control wins over the list.
+    assert.doesNotMatch(html({ capabilities: vox, engineHidden: ["warmth"] }), /data-vm-engine-hidden/, "shown → no sentence");
+    // Reception (no engineHidden): no slot wrapper at all.
+    assert.doesNotMatch(html({}), /data-vm-slot/, "absent → no slot");
+    assert.deepEqual(heldStyle(true, 124), { minHeight: "124px" });
+    assert.equal(heldStyle(false, 124), undefined);
+    assert.equal(heldStyle(true, 0), undefined, "never measured → nothing held");
+  });
+
+  await test("5d: an engine change keeps the slot's height (fake DOM, measured 124 px: held while hidden, released when back)", async () => {
+    const proto = Object.getPrototypeOf(doc.createElement("div")) as { getBoundingClientRect: () => DOMRect };
+    const real = proto.getBoundingClientRect;
+    proto.getBoundingClientRect = function (this: FakeElement) {
+      return { ...real.call(this), height: this.getAttribute?.("data-vm-slot") === "pace" ? 124 : 0 } as DOMRect;
+    };
+    try {
+      const vox: Caps = { ...CAPS, presets: false, fineScales: [], moreSettings: false, developer: false, patience: false, bargeIn: false, languageLock: false, noise: false, keyTerms: false, pronunciations: false };
+      const container = doc.createElement("div");
+      doc.body.appendChild(container);
+      const root = createRoot(container as never);
+      const draw = (paceOn: boolean) => act(async () => root.render(h(StyleSection, { locale: "fr", capabilities: { ...vox, pace: paceOn }, value: SAVED, onChange: () => {}, engineHidden: paceOn ? [] : ["pace"] })));
+      await draw(true);
+      const slot = () => container.querySelector('[data-vm-slot="pace"]')!;
+      assert.equal(slot().style.minHeight, undefined, "shown: nothing held");
+      await draw(false);
+      assert.equal(slot().style.minHeight, "124px", "hidden by the engine: the slot holds the pace's 124 px");
+      assert.ok(slot().querySelector('[data-vm-engine-hidden="pace"]'), "the sentence in it");
+      await draw(true);
+      assert.ok(!slot().style.minHeight, "back: released (the control fills it)");
+      assert.ok(slot().querySelector("[data-vm-pace]"), "the control back in the SAME slot");
+      // Presence: a slot that never measured (hidden from the first render) holds nothing.
+      await act(async () => root.unmount());
+      const root2 = createRoot(container as never);
+      await act(async () => root2.render(h(StyleSection, { locale: "fr", capabilities: { ...vox, pace: false }, value: SAVED, onChange: () => {}, engineHidden: ["pace"] })));
+      assert.ok(!container.querySelector('[data-vm-slot="pace"]')!.style.minHeight, "hidden from the start → nothing held");
+      await act(async () => root2.unmount());
+      container.parentNode?.removeChild(container);
+    } finally {
+      proto.getBoundingClientRect = real;
+    }
+    assert.deepEqual(DOM_ERRORS.splice(0).map(String), []);
+  });
+
+  await test("5d/e: vox's adapter — the controls another engine option sets that the one on screen does not", () => {
+    const { voxEngineHidden } = req("../../components/voice-module-adapters/vox") as typeof import("../../components/voice-module-adapters/vox");
+    const c = (key: string) => ({ key, inTest: false, stop: 2, isDefault: true, fromPreset: false });
+    const entry = (keys: string[]) => ({ controls: keys.map(c) });
+    const state = (shown: string[], engine = true) =>
+      ({
+        view: {
+          display: { controls: [c("speed")], languages: [{ code: "fr", isDefault: true }] },
+          byLanguage: { fr: entry(["speed"]) },
+          engineChoice: engine ? { options: [] } : undefined,
+          byOption: engine ? { auto: { byLanguage: { fr: entry(["speed"]) } }, "mock-b": { byLanguage: { fr: entry(["speed", "warmth", "emotion"]) } } } : undefined,
+        },
+        draft: { language: "fr", languageNote: null, scales: shown.map(c) },
+        status: null,
+        ...(engine ? { engine: { option: "auto", savedOption: "auto" } } : {}),
+      }) as never;
+    assert.deepEqual(voxEngineHidden(state(["speed"])), ["warmth", "emotion"], "auto shows speed only; mock-b sets warmth + emotion");
+    assert.deepEqual(voxEngineHidden(state(["speed", "warmth", "emotion"])), [], "presence: all shown → none");
+    assert.deepEqual(voxEngineHidden(state([])), ["pace", "warmth", "emotion"]);
+    assert.deepEqual(voxEngineHidden(state(["speed"], false)), [], "no engine row → none");
+  });
+
+  // ── 9 ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+  await test("9: the player module is not in the module's static graph; it loads on the FIRST « Écouter »", async () => {
+    const cards = readFileSync(join(ROOT, "components/voice-module/VoiceCards.tsx"), "utf8");
+    const staticImports = [...cards.matchAll(/^import (?!type )[^;]*from "([^"]+)";/gm)].map((m) => m[1]);
+    assert.ok(!staticImports.includes("./sample-player"), `VoiceCards imports no VALUE from ./sample-player (static: ${staticImports.join(", ")})`);
+    assert.match(cards, /import\("\.\/sample-player"\)/, "it loads it with import()");
+    const cached = () => Object.keys(req.cache).some((k) => k.endsWith("components/voice-module/sample-player.ts"));
+    const { VoiceModule } = req("../../components/voice-module/VoiceModule") as typeof import("../../components/voice-module/VoiceModule");
+    assert.equal(cached(), false, "the module graph loaded: the player module is NOT loaded");
+    const container = doc.createElement("div");
+    doc.body.appendChild(container);
+    const root = createRoot(container as never);
+    const voices = [
+      { id: "v-a", name: "Mock A", gender: "female" as const, sampleUrl: "/mock/a.mp3", featured: true },
+      { id: "v-b", name: "Mock B", gender: "male" as const, sampleUrl: "/mock/b.mp3", featured: true },
+    ];
+    await act(async () => root.render(h(VoiceModule, { locale: "fr", capabilities: { ...CAPS, developer: false }, voices, value: { ...SAVED, voiceId: "v-a" }, onChange: () => {} })));
+    assert.equal(cached(), false, "mounted: still not loaded");
+    const listen = container.querySelector('[data-voice-listen="v-a"]');
+    assert.ok(listen, "« Écouter » on the card");
+    const { FakeAudio } = req("./lib/voice-states-dom") as typeof import("./lib/voice-states-dom");
+    FakeAudio.played = [];
+    await act(async () => fire(listen, "click"));
+    for (let i = 0; i < 6; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+    assert.equal(cached(), true, "the first « Écouter » loaded it");
+    assert.deepEqual(FakeAudio.played, ["/mock/a.mp3"], "and played the clicked sample once it arrived");
+    await act(async () => root.unmount());
+    container.parentNode?.removeChild(container);
+    assert.deepEqual(DOM_ERRORS.splice(0).map(String), []);
+  });
+
+  await test("9: the admin loader runs on the developer disclosure's FIRST open (once), the loading line first; presence: primed → on mount", async () => {
+    const { VoiceModule } = req("../../components/voice-module/VoiceModule") as typeof import("../../components/voice-module/VoiceModule");
+    const { DisclosurePrimed } = req("../../components/voice-module/Disclosure") as typeof import("../../components/voice-module/Disclosure");
+    const { DEV_MESSAGES } = req("../../components/voice-module/dev-fields/dev-messages") as typeof import("../../components/voice-module/dev-fields/dev-messages");
+    let calls = 0;
+    let resolveLoad: (v: import("../../components/voice-module/types").AdminFieldSet) => void = () => {};
+    const load = () => {
+      calls++;
+      return new Promise<import("../../components/voice-module/types").AdminFieldSet>((r) => (resolveLoad = r));
+    };
+    const caps: Caps = { ...CAPS, adminEngine: true };
+    const settle = async () => {
+      for (let i = 0; i < 6; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+    };
+    const container = doc.createElement("div");
+    doc.body.appendChild(container);
+    const root = createRoot(container as never);
+    await act(async () => root.render(h(VoiceModule, { locale: "fr", capabilities: caps, voices: [], value: SAVED, onChange: () => {}, devFields: DEV_DATA, loadAdminFields: load })));
+    await settle();
+    assert.equal(calls, 0, "mounted (closed): the loader is NOT called");
+    assert.equal(container.querySelector("[data-vm-dev-admin]"), null, "no admin block before the first open");
+    const button = container.all().find((e) => e.tagName === "button" && e.textContent.trim().startsWith("Réglages développeur"))!;
+    await act(async () => fire(button, "click"));
+    const loading = container.querySelector("[data-vm-admin-loading]");
+    assert.ok(loading && loading.textContent === DEV_MESSAGES.fr.adminLoading, "the first open: the module's loading line at once");
+    await settle();
+    assert.equal(calls, 1, "the chunk mounted: the loader called once");
+    assert.ok(container.querySelector("[data-vm-admin-loading]"), "still loading: the same line");
+    await act(async () => resolveLoad({ fields: [{ type: "note", id: "n", text: "N-mock" }] }));
+    await settle();
+    assert.ok(container.querySelector("[data-vm-admin-described]"), "loaded: the described fields");
+    assert.equal(container.querySelector("[data-vm-admin-loading]"), null, "the loading line gone");
+    await act(async () => fire(button, "click"));
+    await act(async () => fire(button, "click"));
+    await settle();
+    assert.equal(calls, 1, "closed and reopened: not called again");
+    await act(async () => root.unmount());
+    // Presence: the same mount primed (as the render units are) calls it without a click → the sensor sees calls.
+    calls = 0;
+    const root2 = createRoot(container as never);
+    await act(async () => root2.render(h(DisclosurePrimed.Provider, { value: true }, h(VoiceModule, { locale: "fr", capabilities: caps, voices: [], value: SAVED, onChange: () => {}, devFields: DEV_DATA, loadAdminFields: load }))));
+    await settle();
+    assert.equal(calls, 1, "presence: primed → the loader runs on mount, counted");
+    await act(async () => root2.unmount());
+    container.parentNode?.removeChild(container);
+    assert.deepEqual(DOM_ERRORS.splice(0).map(String), []);
+  });
+
+  if (failed) {
+    console.log(`\n${failed} failed`);
+    process.exit(1);
+  }
+  console.log("\nvoice-module-q3-style: all passed");
+}
+
+main().then(
+  () => process.exit(0),
+  (e) => {
+    console.error(e);
+    process.exit(1);
+  },
+);

@@ -28,7 +28,7 @@
 // role change; back in "lead" the controls show again with the draft as it was.
 import type { ConnectorMode } from "@/lib/connectors/types";
 import { fieldErrorPlacement, type FieldErrorScreen } from "@/components/voice-module/field-errors";
-import type { FineScaleKey, ModuleOption, VoiceEngineStatus, VoiceModuleCapabilities, VoiceModuleDraft, VoiceModuleEdit, VoiceOption } from "@/components/voice-module/types";
+import type { EngineHiddenControl, FineScaleKey, ModuleOption, VoiceEngineStatus, VoiceModuleCapabilities, VoiceModuleDraft, VoiceModuleEdit, VoiceOption } from "@/components/voice-module/types";
 import type { BrowserVoiceView } from "@/lib/voice/connector-voice-view";
 import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
 
@@ -182,6 +182,10 @@ export interface VoxModuleProps {
   testingScales?: FineScaleKey[];
   /** The lend-voice role: the module's line in place of the cards. */
   voiceChoiceNote?: "lendVoice";
+  /** Q3 (VP item 5c): the draft as last saved (voxSavedDraft): « Modifié » + the fine scales' « Réinitialiser ». */
+  saved?: VoiceModuleDraft;
+  /** Q3 (VP items 5d/e): with the engine row, the style controls another engine sets and this one does not ([] = none, the slots still held). */
+  engineHidden?: EngineHiddenControl[];
 }
 
 const FINE: readonly FineScaleKey[] = ["warmth", "emotion"];
@@ -246,6 +250,33 @@ function voxLeadCapabilities(state: VoiceStyleState, viewer: Pick<VoxViewer, "ad
   };
 }
 
+/** Q3 (VP item 5c): the module's draft of the SAVED view (the state a 200 / a fresh render would show). */
+export function voxSavedDraft(state: VoiceStyleState): VoiceModuleDraft {
+  return voxDraft(stateForView(state.view, state.draft.savedPick, !!state.engine));
+}
+
+const HIDEABLE: ReadonlyArray<[string, EngineHiddenControl]> = [
+  ["speed", "pace"],
+  ["warmth", "warmth"],
+  ["emotion", "emotion"],
+];
+
+/**
+ * Q3 (VP items 5d/e): under the engine row (M3), the style controls some engine option of this view sets (any option,
+ * any language: the server's per-option entries) that the view ON SCREEN does not show: the module says « Ce moteur
+ * ne règle pas … » in their place. No engine row, or a language still to choose (no scale shows yet) → none.
+ */
+export function voxEngineHidden(state: VoiceStyleState): EngineHiddenControl[] {
+  const { view, engine, draft } = state;
+  if (!engine || !view.engineChoice || !view.byOption) return [];
+  if (!draft.language && draft.languageNote) return [];
+  const offered = new Set<string>(view.display.controls.map((c) => c.key));
+  const entries = [view.byLanguage, ...Object.values(view.byOption).map((o) => o.byLanguage)];
+  for (const byLanguage of entries) for (const e of Object.values(byLanguage)) for (const c of e?.controls ?? []) offered.add(c.key);
+  const shown = new Set<string>(draft.scales.map((sc) => sc.key));
+  return HIDEABLE.filter(([key]) => offered.has(key) && !shown.has(key)).map(([, control]) => control);
+}
+
 /** The module's draft for a state: the engine option, the call language, the pick, the speed stop, the fine stops. */
 export function voxDraft(state: VoiceStyleState): VoiceModuleDraft {
   const { draft } = state;
@@ -278,7 +309,8 @@ export function voxModuleProps(state: VoiceStyleState, voiceChoice: VoxVoiceChoi
     const url = listenUrl(samples, v.slug, draft.language);
     return { id: v.slug, name: v.label || v.slug, gender: v.gender === "m" ? "male" : "female", ...(url ? { sampleUrl: url } : {}), featured: true };
   });
-  const out: VoxModuleProps = { voices, value: voxDraft(state), capabilities };
+  const out: VoxModuleProps = { voices, value: voxDraft(state), capabilities, saved: voxSavedDraft(state) };
+  if (capabilities.engineRow) out.engineHidden = voxEngineHidden(state);
   const choice = state.view.engineChoice;
   if (capabilities.engineRow && choice) {
     // EngineSelect's options: « Comme le compte » first, then every option the server listed (adminOnly flagged).

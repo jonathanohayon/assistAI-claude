@@ -12,7 +12,10 @@
 //     only the focused card's toggle is a tab stop (Tab from the card lands on it), every other one is tabindex -1.
 //     Named « Écouter {name} » idle and « Arrêter {name} » while loading / playing (no aria-pressed: a changing name
 //     and a pressed state would be read twice); while playing, a ring shows the progress (aria-hidden, visual only).
-//     One Audio at a time (./sample-player.ts), at the module's previewRate. Listening never touches the draft;
+//     One Audio at a time (./sample-player.ts), at the module's previewRate. Listening never touches the draft.
+//     Q3 (VP item 9): the player module is fetched with import() on the FIRST « Écouter » (nothing of it loads with
+//     the module); that click shows « loading » at once and plays when it arrives (a second click meanwhile stops
+//     it, another card's takes over: the click counts from the moment it happens);
 //   - the samples' language (data, VoiceCardsProps.sampleLanguage): when the site's samples are in one language that
 //     is not the call language on screen, one line under the cards says which, and every toggle is described by it.
 // The card is a wrapper holding TWO sibling buttons (the radio, the listen toggle): never a button in a button.
@@ -24,7 +27,7 @@ import { useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent
 
 import { vmText, type VoiceModuleMessages } from "./messages";
 import { radioKeyTarget } from "./style-edits";
-import { applyPreviewRate, createSamplePlayer, type RateAudio, type SampleAudio, type SamplePlayer } from "./sample-player";
+import type { PreviewAudio, SamplePlayer } from "./sample-player";
 import type { VoiceGender, VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale, VoiceOption, VoiceSampleLanguage } from "./types";
 
 export type GenderFilter = "all" | VoiceGender;
@@ -145,27 +148,8 @@ export function sampleLanguageLine(
   return vmText(locale, "sampleLanguage", { language: name });
 }
 
-/** The audio the listen toggle drives (an HTMLAudioElement in the browser, a fake in the units). */
-export type PreviewAudio = SampleAudio & RateAudio;
-
-/**
- * « Écouter » on a card: toggles that voice's sample through the ONE player (a second click stops it; another
- * card's click stops the first), the new Audio at the preview rate. Keyed by voice id.
- */
-export function toggleListen<A extends PreviewAudio>(
-  player: SamplePlayer<A>,
-  voice: VoiceOption,
-  rate: number | undefined,
-  make: (url: string) => A,
-): void {
-  const url = voice.sampleUrl;
-  if (!url) return;
-  player.toggle(voice.id, () => {
-    const a = make(url);
-    applyPreviewRate(a, rate);
-    return a;
-  });
-}
+/** Moved to ./sample-player.ts (its own chunk, Q3): re-exported as TYPES only, never a value import here. */
+export type { PreviewAudio };
 
 /** A sample's progress 0..1 from its Audio (no / unknown duration → 0). */
 export function sampleProgress(a: { currentTime?: number; duration?: number }): number {
@@ -503,30 +487,46 @@ export function VoiceCards({ locale, voices, value, onChange, disabled, previewR
   const [focused, setFocused] = useState<string | null>(null);
   // Q2: the voice whose sample could not be heard (cleared by the next « Écouter »).
   const [failed, setFailed] = useState<string | null>(null);
-  const [player] = useState(() => createSamplePlayer<HTMLAudioElement>({ onChange: setPlaying, onFailed: setFailed }));
+  // Q3: the player module arrives with the first « Écouter » (import()); until then `lib` is null and a click waits
+  // in `pending` (shown as « loading » at once).
+  const lib = useRef<{ mod: typeof import("./sample-player"); player: SamplePlayer<HTMLAudioElement> } | null>(null);
+  const pending = useRef<VoiceOption | null>(null);
+  // The player's live Audio (pending or playing), as state: what the progress ring is checked against.
+  const [audio, setAudio] = useState<HTMLAudioElement | null>(null);
 
   const selected = value.voiceId || null;
   const items = cardVoices(voices, { gender, showAll, selected });
   const ids = items.map((v) => v.id);
   const focusId = rovingCard(ids, focused, selected);
 
-  // Registered for stopVoicePreview(); unmount: nothing keeps playing out of reach.
+  const rate = useRef(previewRate);
   useEffect(() => {
-    const unregister = registerVoicePreview(player);
+    rate.current = previewRate;
+  });
+  // Registered for stopVoicePreview(); unmount: nothing keeps playing out of reach (a waiting click is dropped too).
+  useEffect(() => {
+    const stop = () => {
+      if (pending.current) {
+        pending.current = null;
+        setPlaying(null);
+      }
+      lib.current?.player.stop();
+    };
+    const unregister = registerVoicePreview({ stop });
     return () => {
       unregister();
-      player.stop();
+      stop();
     };
-  }, [player]);
+  }, []);
   // The rate moved while a sample plays: the playing sample follows.
   useEffect(() => {
-    const a = player.current();
-    if (a) applyPreviewRate(a, previewRate);
-  }, [player, previewRate]);
+    const a = lib.current?.player.current();
+    if (a) lib.current!.mod.applyPreviewRate(a, previewRate);
+  }, [previewRate, playing]);
   // The playing sample's progress: null (loading) until it plays, then currentTime / duration at each timeupdate.
   // Keyed by the Audio itself: a new play (even of the same voice) starts at « loading ».
   useEffect(() => {
-    const a = (playing ? player.current() : null) as ProgressAudio | null;
+    const a = (playing ? audio : null) as ProgressAudio | null;
     if (!a?.addEventListener) return;
     const tick = () => setProgress({ audio: a, at: sampleProgress(a) });
     a.addEventListener("playing", tick);
@@ -535,15 +535,59 @@ export function VoiceCards({ locale, voices, value, onChange, disabled, previewR
       a.removeEventListener?.("playing", tick);
       a.removeEventListener?.("timeupdate", tick);
     };
-  }, [player, playing]);
+  }, [playing, audio]);
   // The playing voice's sample changed or left the list (e.g. another call language): stop it.
   const heard = useRef<{ id: string; url: string | null } | null>(null);
   const currentUrl = playing ? (voices.find((v) => v.id === playing)?.sampleUrl ?? null) : null;
   useEffect(() => {
     const prev = heard.current;
-    if (playing && prev && prev.id === playing && prev.url !== currentUrl) player.stop();
+    if (playing && prev && prev.id === playing && prev.url !== currentUrl) {
+      pending.current = null;
+      if (lib.current) lib.current.player.stop();
+      else setPlaying(null);
+    }
     heard.current = playing ? { id: playing, url: currentUrl } : null;
-  }, [player, playing, currentUrl]);
+  }, [playing, currentUrl]);
+  const listen = (v: VoiceOption) => {
+    setFailed(null);
+    if (lib.current) {
+      lib.current.mod.toggleListen(lib.current.player, v, rate.current, (url) => new Audio(url));
+      return;
+    }
+    // The first « Écouter »: fetch the player. A click on the waiting voice cancels; another voice takes over.
+    if (pending.current?.id === v.id) {
+      pending.current = null;
+      setPlaying(null);
+      return;
+    }
+    const first = pending.current === null;
+    pending.current = v;
+    setPlaying(v.id);
+    if (!first) return;
+    void import("./sample-player").then(
+      (mod) => {
+        if (!lib.current) {
+          const player = mod.createSamplePlayer<HTMLAudioElement>({
+            onChange: (sample) => {
+              setPlaying(sample);
+              setAudio(player.current());
+            },
+            onFailed: setFailed,
+          });
+          lib.current = { mod, player };
+        }
+        const waiting = pending.current;
+        pending.current = null;
+        if (waiting) mod.toggleListen(lib.current.player, waiting, rate.current, (url) => new Audio(url));
+      },
+      () => {
+        const waiting = pending.current;
+        pending.current = null;
+        setPlaying(null);
+        if (waiting) setFailed(waiting.id);
+      },
+    );
+  };
 
   const pick = (id: string) => pickCard(value, id, onChange, disabled);
 
@@ -559,7 +603,7 @@ export function VoiceCards({ locale, voices, value, onChange, disabled, previewR
       hidden={hiddenCount(voices, selected, gender)}
       focusId={focusId}
       playing={playing}
-      progress={playing && progress && progress.audio === player.current() ? progress.at : null}
+      progress={playing && progress && progress.audio === audio ? progress.at : null}
       languageLine={sampleLanguageLine(locale, sampleLanguage, callLanguage)}
       disabled={disabled}
       onPick={pick}
@@ -571,10 +615,7 @@ export function VoiceCards({ locale, voices, value, onChange, disabled, previewR
         const cards = from.closest("[data-voice-cards]");
         requestAnimationFrame(() => cards?.querySelector(`[data-voice-card="${CSS.escape(selected)}"]`)?.scrollIntoView({ block: "nearest" }));
       }}
-      onListen={(v) => {
-        setFailed(null);
-        toggleListen(player, v, previewRate, (url) => new Audio(url));
-      }}
+      onListen={listen}
       failed={failed}
       {...(outside ? { outside: { id: OUTSIDE_ID, name: outside.name, gender: outside.gender, ...(outside.sampleUrl ? { sampleUrl: outside.sampleUrl } : {}) } } : {})}
       onCardKeys={disabled ? undefined : cardKeys(ids, focusId, setFocused)}

@@ -408,11 +408,33 @@ export type VoiceModuleAdminEdit = { kind: "adminField"; id: string; value: stri
 
 export interface VoiceModuleProps {
   /**
-   * Called ONCE, on mount of the developer panel (the module keeps it mounted, closed: VoiceBrick's level 3 mounted
-   * its admin block the same way), and only when capabilities.adminEngine AND capabilities.developer are on.
-   * Its result is shown until the site passes `adminFields`.
+   * Called ONCE, on the developer disclosure's FIRST OPEN (Q3, VP item 9: the admin chunk and its loader wait until
+   * the admin opens « Réglages développeur »; before Q3 it ran on mount), and only when capabilities.adminEngine AND
+   * capabilities.developer are on. Its result is shown until the site passes `adminFields`.
    */
   loadAdminFields?: () => Promise<AdminFieldSet>;
   /** The site's CURRENT descriptors (after the first load): they win over the loader's result. */
   adminFields?: AdminFieldSet;
+}
+
+// ── Q3 (VP item 5): the saved value (« modifié » + per-control « Réinitialiser ») and the engine's hidden controls ──
+
+/** A style control the ENGINE on screen does not set, though another engine does (vox's engine row). */
+export type EngineHiddenControl = "pace" | FineScaleKey;
+
+export interface VoiceModuleProps {
+  /**
+   * DATA: the draft as last SAVED (the site's own saved value, mapped like `value`). Given → each section whose
+   * controls differ from it shows the module's « Modifié » mark, and each changed preset / fine scale / « Plus de
+   * réglages » field shows its own « Réinitialiser » (back to THIS saved value). Absent → neither (e.g. a surface
+   * that has no saved value to compare with). The pace keeps its own « Réinitialiser » (→ Normal), unchanged.
+   */
+  saved?: VoiceModuleDraft;
+  /**
+   * DATA: the style controls the engine on screen does not set while another engine the site offers does (vox's
+   * engine row). Each one keeps its place: the module draws one sentence there (« Ce moteur ne règle pas … »)
+   * instead of the control, in a slot that holds the control's last height (no jump on an engine change). The
+   * control itself stays behind its capability (off here). Absent / [] = none.
+   */
+  engineHidden?: readonly EngineHiddenControl[];
 }

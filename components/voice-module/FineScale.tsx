@@ -3,6 +3,8 @@
 // A five-stop fine scale (warmth, emotion): a radio group (one tab stop, arrows move and select, mirrored in
 // right-to-left), the plain words at its two ENDS only, the middle stop marked « par défaut »
 // (cf. components/vox/StyleScale.tsx). Hook-free: role="radio" buttons, the group is named by aria-label.
+import type { ReactNode } from "react";
+
 import type { FieldErrorInfo } from "./field-errors";
 import { ariaInvalid, describedBy, FieldErrorLine } from "./FieldErrorLine";
 import { radioKeys } from "./radio-keys";
@@ -25,8 +27,11 @@ export function FineScale({
   disabled,
   onPick,
   error,
+  reset,
 }: {
   scaleKey: string;
+  /** Q3: this scale's own « Réinitialiser » (to the saved value), in its label row; absent = none. */
+  reset?: ReactNode;
   label: string;
   /** A small label beside the name (the site's « en test »); absent → none. */
   tag?: string;
@@ -47,14 +52,17 @@ export function FineScale({
   const pick = (id: string) => onPick(Number(id));
   return (
     <div data-vm-scale={scaleKey}>
-      <p className={LABEL}>
-        {label}
-        {tag ? (
-          <span data-vm-scale-tag className="ms-2 inline-flex rounded-full border border-[var(--vm-border)] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--vm-muted)]">
-            {tag}
-          </span>
-        ) : null}
-      </p>
+      <div className="flex items-center justify-between gap-3">
+        <p className={LABEL}>
+          {label}
+          {tag ? (
+            <span data-vm-scale-tag className="ms-2 inline-flex rounded-full border border-[var(--vm-border)] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--vm-muted)]">
+              {tag}
+            </span>
+          ) : null}
+        </p>
+        {reset}
+      </div>
       <div className="mt-2 flex items-center gap-3">
         <span className={HINT} aria-hidden>
           {low}

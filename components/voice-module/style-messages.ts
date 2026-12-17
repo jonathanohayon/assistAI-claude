@@ -5,7 +5,10 @@
 // developerSettings (MoreSettings), Vox.account.voiceStyle warmth / emotion + low / high (tamara-voice's scale keys);
 // the stops' wording (« {label} : n sur total », « par défaut ») is the original now.
 // Hebrew for the fine scales is new (vox has no he file).
-import type { FineScaleKey, StylePresetId, VoiceModuleLocale } from "./types";
+// Q3 (VP item 5), NEW in every locale, listed for the VP's review before merge: presetHint (one line per preset
+// chip: what the caller hears, no supplier name), modified (the per-section mark), resetControl (the per-control
+// « Réinitialiser »'s accessible name), engineHidden (the sentence in place of a control the engine does not set).
+import type { EngineHiddenControl, FineScaleKey, StylePresetId, VoiceModuleLocale } from "./types";
 
 export const PACE_WORD_KEYS = ["very_slow", "slow", "normal", "fast", "very_fast"] as const;
 export type PaceWordKey = (typeof PACE_WORD_KEYS)[number] | "custom";
@@ -25,6 +28,14 @@ export interface StyleMessages {
   stopDefault: (label: string) => string;
   admin: string;
   adminTitle: string;
+  /** Q3: one line under each preset chip, what it changes for the caller. */
+  presetHint: Record<StylePresetId, string>;
+  /** Q3: a section's controls differ from the saved value. */
+  modified: string;
+  /** Q3: a per-control « Réinitialiser »'s accessible name (its visible text is paceReset). */
+  resetControl: (label: string) => string;
+  /** Q3: in place of a control the engine on screen does not set. */
+  engineHidden: Record<EngineHiddenControl, string>;
 }
 
 export const STYLE_MESSAGES: Record<VoiceModuleLocale, StyleMessages> = {
@@ -45,6 +56,19 @@ export const STYLE_MESSAGES: Record<VoiceModuleLocale, StyleMessages> = {
     stopDefault: (label) => `${label} : par défaut`,
     admin: "ADMIN",
     adminTitle: "Visible uniquement par l'admin",
+    presetHint: {
+      warm: "Le client entend une voix douce et accueillante.",
+      professional: "Le client entend un ton net et courtois, droit au but.",
+      dynamic: "Le client entend une voix pleine d'énergie et d'entrain.",
+      calm: "Le client entend une voix tranquille, qui prend son temps.",
+    },
+    modified: "Modifié",
+    resetControl: (label) => `Réinitialiser ${label}`,
+    engineHidden: {
+      pace: "Ce moteur ne règle pas le rythme de parole.",
+      warmth: "Ce moteur ne règle pas la chaleur de la voix.",
+      emotion: "Ce moteur ne règle pas l'expressivité de la voix.",
+    },
   },
   en: {
     styleLabel: "Style",
@@ -63,6 +87,19 @@ export const STYLE_MESSAGES: Record<VoiceModuleLocale, StyleMessages> = {
     stopDefault: (label) => `${label}: default`,
     admin: "ADMIN",
     adminTitle: "Visible to the admin only",
+    presetHint: {
+      warm: "Callers hear a soft, welcoming voice.",
+      professional: "Callers hear a crisp, courteous tone that gets to the point.",
+      dynamic: "Callers hear an upbeat, energetic voice.",
+      calm: "Callers hear a calm voice that takes its time.",
+    },
+    modified: "Changed",
+    resetControl: (label) => `Reset ${label}`,
+    engineHidden: {
+      pace: "This engine doesn't adjust the speaking pace.",
+      warmth: "This engine doesn't adjust the voice's warmth.",
+      emotion: "This engine doesn't adjust the voice's expressiveness.",
+    },
   },
   he: {
     styleLabel: "סגנון",
@@ -81,6 +118,19 @@ export const STYLE_MESSAGES: Record<VoiceModuleLocale, StyleMessages> = {
     stopDefault: (label) => `${label}: ברירת מחדל`,
     admin: "ADMIN",
     adminTitle: "גלוי למנהל בלבד",
+    presetHint: {
+      warm: "המתקשרים שומעים קול רך ומזמין.",
+      professional: "המתקשרים שומעים טון ענייני ואדיב, ישר לעניין.",
+      dynamic: "המתקשרים שומעים קול אנרגטי ומלא חיים.",
+      calm: "המתקשרים שומעים קול רגוע שלא ממהר.",
+    },
+    modified: "שונה",
+    resetControl: (label) => `איפוס ${label}`,
+    engineHidden: {
+      pace: "המנוע הזה לא מכוון את קצב הדיבור.",
+      warmth: "המנוע הזה לא מכוון את חום הקול.",
+      emotion: "המנוע הזה לא מכוון את ההבעה של הקול.",
+    },
   },
 };
 

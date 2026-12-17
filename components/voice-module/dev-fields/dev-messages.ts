@@ -8,6 +8,10 @@ export interface DevMessages {
   hintOf: Record<DevLimitKey | "speed", string>;
   unit: Record<"ms" | "s" | "min", string>;
   speedFollowsPace: string;
+  /** Q3 (VP item 9): MOVED here from ./admin-messages.ts (same words): the admin block's title and its loading line
+   *  are drawn while the admin chunk loads on the developer disclosure's first open, so they travel with the module. */
+  adminTitle: string;
+  adminLoading: string;
 }
 
 export const DEV_MESSAGES: Record<VoiceModuleLocale, DevMessages> = {
@@ -33,6 +37,8 @@ export const DEV_MESSAGES: Record<VoiceModuleLocale, DevMessages> = {
       min: "min",
     },
     speedFollowsPace: "Suit le rythme",
+    adminTitle: "Profil vocal",
+    adminLoading: "Chargement…",
   },
   en: {
     hint: "Time limits for every call. The defaults suit most businesses.",
@@ -57,6 +63,8 @@ export const DEV_MESSAGES: Record<VoiceModuleLocale, DevMessages> = {
       min: "min",
     },
     speedFollowsPace: "Follows the pace",
+    adminTitle: "Voice profile",
+    adminLoading: "Loading…",
   },
   he: {
     hint: "מגבלות זמן לכל שיחה. ברירות המחדל מתאימות לרוב העסקים.",
@@ -79,5 +87,7 @@ export const DEV_MESSAGES: Record<VoiceModuleLocale, DevMessages> = {
       min: "דק׳",
     },
     speedFollowsPace: "לפי הקצב",
+    adminTitle: "פרופיל קולי",
+    adminLoading: "טוען…",
   },
 };

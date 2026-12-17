@@ -60,7 +60,9 @@ const voice = (pace: string, speed: number | null): ClientVoice =>
   assert.match(src, /aria-valuetext=\{current\}/);
   assert.match(src, /type="range"\s*min=\{0\}\s*max=\{PACE_NOTCHES - 1\}/);
   const style = read("components/voice-module/StyleSection.tsx");
-  assert.ok(style.indexOf("{cap.pace && (") > 0 && style.indexOf("{cap.pace && (") < style.indexOf('<Disclosure name="more"'), "pace is level 1 (before « Plus de réglages »)");
+  // Q3: the pace sits in its (held) slot: `{(cap.pace || hiddenPace) && slot("pace", …`.
+  const at = style.indexOf('{(cap.pace || hiddenPace) && slot("pace"');
+  assert.ok(at > 0 && at < style.indexOf('<Disclosure name="more"'), "pace is level 1 (before « Plus de réglages »)");
   assert.doesNotMatch(style, /paceLabel[^\n]*options=/, "no pace chips");
   for (const l of ["fr", "en", "he"] as const) {
     const m = STYLE_MESSAGES[l];
