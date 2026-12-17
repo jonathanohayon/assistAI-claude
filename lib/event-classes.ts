@@ -346,6 +346,8 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   whatsapp_skipped_owner_dedup: "tenant", // web
   whatsapp_undelivered_client: "tenant", // web family
   whatsapp_undelivered_owner: "tenant", // web family
+  worker_event_keys_dropped: "admin", // web; NEW admin: metadata keys dropped from a tenant-class worker post (lib/events/worker-intake.ts); the key NAMES only
+  worker_event_rejected: "admin", // web; NEW admin: a worker post under an audit name refused at the intake (lib/events/worker-intake.ts); its name + a reason code only
   worker_event_unclassified: "admin", // web; NEW admin: intake wrapper for a worker name the table does not know (original name in metadata.originalEvent)
 
   // RETIRED names (#708): no code logs them any more, but rows under them are
