@@ -75,11 +75,7 @@ import {
 //      marker makes the hourly run ONE key read; the 04 UTC write run
 //      re-verifies the whole scope daily. Anything else only counts,
 //      once a day (04 UTC). Fail-safe: a failure is one admin event
-//      (orphan_events_scrub_failed). The same step, same budget, also takes
-//      scope B (user-less tenant / unclassified events of [cutoff,
-//      2026-12-17T05:20Z): written between #706 and #818) and the
-//      tenant_deleted rows of the pre-#840 shape (on the admin's row), each
-//      with its own drained marker and its own count on both lines.
+//      (orphan_events_scrub_failed).
 //
 // Schedule (ops fact, not in any config file of this repo): a Railway cron
 // service, `0 * * * *` (hourly), read in prod 2026-12-14.

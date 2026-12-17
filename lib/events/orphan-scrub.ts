@@ -47,31 +47,6 @@ import { PERSONAL_KEY_RE, SCRUB_KEEP_STRING_KEYS, SCRUBBED_MESSAGE, scrubEventMe
 export const ORPHAN_EVENTS_CUTOFF = new Date("2026-12-15T04:14:00Z");
 
 /**
- * Scope B's upper bound (strict <): VP VERBATIM « CUTOFF2 = 2026-12-17T05:20:00Z ».
- * Deliberately a few minutes AFTER the VP's own observation of #818's
- * deployment (from #818 on, a tenant-class event written without an account
- * is stripped at write: lib/logger.ts accountlessViolation): a later bound
- * is the safe side (a row written just after #818 is already clean, so
- * including it changes nothing; an earlier bound could miss a dirty one).
- */
-export const ORPHAN_EVENTS_CUTOFF2 = new Date("2026-12-17T05:20:00Z");
-
-/** Scope T's one name (VP: ONLY tenant_deleted, not the other admin audit rows). */
-export const TENANT_DELETED_EVENT = "tenant_deleted";
-
-/** A: user-less before CUTOFF; B: user-less tenant / unclassified in [CUTOFF, CUTOFF2); T: tenant_deleted of the old shape. */
-export type OrphanScope = "A" | "B" | "T";
-/** The order a write run takes them in (the shared budget goes to A first). */
-export const ORPHAN_SCOPES: readonly OrphanScope[] = ["A", "B", "T"];
-
-/** Each scope's name in the lines. */
-export const ORPHAN_SCOPE_LABELS: Readonly<Record<OrphanScope, string>> = {
-  A: `scope A (user-less, before ${ORPHAN_EVENTS_CUTOFF.toISOString()})`,
-  B: `scope B (user-less tenant / unclassified, ${ORPHAN_EVENTS_CUTOFF.toISOString()} to before ${ORPHAN_EVENTS_CUTOFF2.toISOString()})`,
-  T: `${TENANT_DELETED_EVENT} (old shape)`,
-};
-
-/**
  * The « drained » marker's app_settings key (key / value rows, no migration).
  * The scope is CLOSED (created_at < a past cutoff; a later deletion is
  * scrubbed at source since #706), so once a write run finds no candidate the
@@ -81,23 +56,6 @@ export const ORPHAN_SCOPE_LABELS: Readonly<Record<OrphanScope, string>> = {
  */
 export function orphanScrubDrainedKey(cutoff: Date = ORPHAN_EVENTS_CUTOFF): string {
   return `orphan_events_scrub_drained:${cutoff.toISOString()}`;
-}
-
-/**
- * Each scope's OWN marker (B drains apart from A): A keeps the key above
- * (unchanged); B's key encodes both its bounds; T's (closed by SHAPE: every
- * tenant_deleted written since #840 is already of the spec's shape) encodes
- * the keep spec it vouches for, so a changed spec reads another key.
- */
-export function orphanScopeDrainedKey(scope: OrphanScope): string {
-  switch (scope) {
-    case "A":
-      return orphanScrubDrainedKey(ORPHAN_EVENTS_CUTOFF);
-    case "B":
-      return `orphan_events_scrub_drained:B:${ORPHAN_EVENTS_CUTOFF.toISOString()}..${ORPHAN_EVENTS_CUTOFF2.toISOString()}`;
-    case "T":
-      return `orphan_events_scrub_drained:${TENANT_DELETED_EVENT}:${(AUDIT_EVENTS[TENANT_DELETED_EVENT].keep as readonly string[]).join(",")}`;
-  }
 }
 
 /** At most this many rows examined (count-only, one per run) or selected per PASS (write mode). */
@@ -151,32 +109,9 @@ export interface OrphanEventRow {
   metadata: unknown;
 }
 
-/**
- * In `scope` (A by default: no account, created before the cutoff). B: no
- * account, CUTOFF <= created < CUTOFF2 (strict), a tenant or unclassified
- * name (orphanMessageKept false) or an audit name. T: tenant_deleted, except
- * the rows A / B cover (user-less, before CUTOFF2): the scopes are disjoint.
- */
-export function isOrphanEventInScope(row: Pick<OrphanEventRow, "userId" | "createdAt" | "eventName">, scope: OrphanScope = "A"): boolean {
-  const t = row.createdAt.getTime();
-  switch (scope) {
-    case "A":
-      return row.userId === null && t < ORPHAN_EVENTS_CUTOFF.getTime();
-    case "B":
-      return (
-        row.userId === null &&
-        t >= ORPHAN_EVENTS_CUTOFF.getTime() &&
-        t < ORPHAN_EVENTS_CUTOFF2.getTime() &&
-        (isAuditEvent(row.eventName) || !orphanMessageKept(row.eventName))
-      );
-    case "T":
-      return row.eventName === TENANT_DELETED_EVENT && !(row.userId === null && t < ORPHAN_EVENTS_CUTOFF2.getTime());
-  }
-}
-
-/** The scope a row belongs to (at most one: they are disjoint), or null. */
-export function orphanScopeOf(row: Pick<OrphanEventRow, "userId" | "createdAt" | "eventName">): OrphanScope | null {
-  return ORPHAN_SCOPES.find((s) => isOrphanEventInScope(row, s)) ?? null;
+/** In scope: no account, and created before the cutoff. */
+export function isOrphanEventInScope(row: Pick<OrphanEventRow, "userId" | "createdAt">): boolean {
+  return row.userId === null && row.createdAt.getTime() < ORPHAN_EVENTS_CUTOFF.getTime();
 }
 
 /** What changes in one row: null = nothing (out of scope, or nothing personal). */
@@ -191,13 +126,9 @@ export type OrphanEventChange = {
   metadata: Record<string, unknown> | null;
 };
 
-/**
- * The pure decision: does this row change, and to what, in `scope` (A by
- * default). The same content rules in every scope: B only differs by which
- * rows it reaches; T's rows are all tenant_deleted (the audit branch: by shape).
- */
-export function decideOrphanEventScrub(row: OrphanEventRow, scope: OrphanScope = "A"): OrphanEventChange | null {
-  if (!isOrphanEventInScope(row, scope)) return null;
+/** The pure decision: does this row change, and to what. */
+export function decideOrphanEventScrub(row: OrphanEventRow): OrphanEventChange | null {
+  if (!isOrphanEventInScope(row)) return null;
   if (isAuditEvent(row.eventName)) {
     // An audit name: its own keep spec (never blanked, never the generic scrub).
     const a = scrubAuditEvent(row.eventName, row.metadata);
@@ -333,11 +264,8 @@ export function accountlessTenantEventsPart(a: AccountlessTenantEvents | null): 
 /** Why a write run stopped starting passes (null: the scope was drained first). */
 export type OrphanScrubStop = "passes" | "scrub-time" | "route-time";
 
-/** ONE scope's write run (runOrphanScrubWriteLoop). */
 export type OrphanEventsScrubbed = {
   state: "scrubbed";
-  /** The scope this run wrote (A when the caller named none). */
-  scope?: OrphanScope;
   changed: number;
   unclassified: number;
   /** The in-scope candidates left, counted ONCE at the end; null when no pass ran (the route was already over its budget). */
@@ -345,14 +273,8 @@ export type OrphanEventsScrubbed = {
   unclassifiedNames: readonly string[];
   /** Passes run (a pass = one keyset page of at most ORPHAN_EVENTS_SCRUB_CAP rows). */
   passes: number;
-  /** This scope's own time (its passes + the final count), ms. */
+  /** The step's own time (its passes + the final count), ms. */
   elapsedMs: number;
-  /**
-   * The time its candidate SELECTs took (all passes, not the final count),
-   * whole ms; unset when nothing was read (drained). Shown for T on the
-   * daily re-verify (its full scan: a growing events table shows there).
-   */
-  scanMs?: number;
   /** The route's time when the step ended (from the route's start), ms. */
   routeElapsedMs: number;
   stoppedBy: OrphanScrubStop | null;
@@ -367,47 +289,23 @@ export type OrphanEventsScrubbed = {
   marker: { action: "none" | "drained" | "recorded" | "cleared"; at: string | null };
 };
 
-/** One WRITE run over the three scopes (runOrphanScrubAllScopes), under one shared budget. */
-export type OrphanEventsWriteRun = {
-  state: "scrubbed";
-  /** Each scope's run (a scope the budget never reached: passes 0, remaining null). */
-  scopes: Readonly<Record<OrphanScope, OrphanEventsScrubbed>>;
-  /** Rows changed, all scopes. */
-  changed: number;
-  /** Passes run, all scopes (the shared ORPHAN_EVENTS_SCRUB_MAX_PASSES cap). */
-  passes: number;
-  /** The step's own time (all scopes), ms. */
-  elapsedMs: number;
-  /** The route's time when the step ended (from the route's start), ms. */
-  routeElapsedMs: number;
-  /** The first budget stop met (A's, else B's, else T's), or null. */
-  stoppedBy: OrphanScrubStop | null;
-  verify: boolean;
-};
-
 export type OrphanEventsScrubResult =
   | { state: "skipped" }
   | { state: "failed" }
   | {
       state: "counted";
-      /** Scope A: in-scope rows the decision read (up to the cap): a SAMPLE when it equals the cap. */
+      /** In-scope rows the decision read (up to the cap): a SAMPLE when it equals the cap. */
       examined: number;
       wouldChange: number;
       unclassified: number;
-      /** Scope A: ALL in-scope candidate rows (the SQL candidate filter's count(*), write mode's `remaining` query). */
+      /** ALL in-scope candidate rows (the SQL candidate filter's count(*), write mode's `remaining` query). */
       total: number;
       /** The event names of the rows counted in `unclassified` (names only). */
       unclassifiedNames: readonly string[];
-      /** Scope B: all its candidate rows (the same count(*) under B's scope). */
-      totalB: number;
-      /** Scope T: all old-shape tenant_deleted rows (the same count(*) under T's scope); null when that read failed. */
-      totalT: number | null;
-      /** How long T's count (a full scan: no index serves it) took, whole ms; null when it failed (unset in hand-built results). */
-      scanTMs?: number | null;
       /** tenant_event_without_account rows of the last 24 h (null: the read failed). */
       accountless: AccountlessTenantEvents | null;
     }
-  | OrphanEventsWriteRun;
+  | OrphanEventsScrubbed;
 
 /** At most this many unclassified names in the line; the rest is "(+k more)". */
 export const ORPHAN_UNCLASSIFIED_NAMES_SHOWN = 20;
@@ -424,22 +322,6 @@ export function unclassifiedNamesPart(names: readonly string[]): string {
   const shown = clean.slice(0, ORPHAN_UNCLASSIFIED_NAMES_SHOWN).join(", ");
   const more = clean.length - ORPHAN_UNCLASSIFIED_NAMES_SHOWN;
   return ` [${shown}${more > 0 ? ` (+${more} more)` : ""}]`;
-}
-
-/** T's count on the count line: "N in scope (scan M ms)", or "scan failed" when its read failed. */
-export function orphanScanCountPart(total: number | null, scanMs: number | null | undefined): string {
-  if (total === null) return "scan failed";
-  return `${total} in scope${typeof scanMs === "number" ? ` (scan ${scanMs} ms)` : ""}`;
-}
-
-/** Whole, non-negative ms between two clock readings. */
-export function orphanScanMs(fromMs: number, toMs: number): number {
-  return Math.max(0, Math.round(toMs - fromMs));
-}
-
-/** One scope's part of the write summary: "N (of which unclassified: U [names]; remaining: R)". */
-export function orphanScopeSummary(r: OrphanEventsScrubbed): string {
-  return `${r.changed} (of which unclassified: ${r.unclassified}${unclassifiedNamesPart(r.unclassifiedNames)}; remaining: ${r.remaining ?? "not counted"})`;
 }
 
 /** Write-mode passes a full scrub takes at the cap. */
@@ -461,15 +343,14 @@ export function orphanEventsSummary(r: OrphanEventsScrubResult): string {
       const p = orphanScrubPasses(r.total);
       const h = orphanScrubHourlyRuns(r.total);
       return (
-        `orphan events to scrub: ${ORPHAN_SCOPE_LABELS.A}: ${r.total} in scope (${sample}would change ${r.wouldChange}${sample ? " of them" : ""}, ` +
+        `orphan events to scrub: ${r.total} in scope (${sample}would change ${r.wouldChange}${sample ? " of them" : ""}, ` +
         `of which unclassified: ${r.unclassified}${unclassifiedNamesPart(r.unclassifiedNames)}; ` +
         `when on: ~${p} pass${p === 1 ? "" : "es"} of ${ORPHAN_EVENTS_SCRUB_CAP}, up to ${ORPHAN_EVENTS_SCRUB_MAX_PASSES} per hourly run: ~${h} hourly run${h === 1 ? "" : "s"}); ` +
-        `${ORPHAN_SCOPE_LABELS.B}: ${r.totalB} in scope; ${ORPHAN_SCOPE_LABELS.T}: ${orphanScanCountPart(r.totalT, r.scanTMs)}; ` +
         accountlessTenantEventsPart(r.accountless)
       );
     }
     case "scrubbed":
-      return `orphan events scrubbed: ${ORPHAN_SCOPES.map((s) => `${ORPHAN_SCOPE_LABELS[s]}: ${orphanScopeSummary(r.scopes[s])}`).join("; ")}`;
+      return `orphan events scrubbed: ${r.changed} (of which unclassified: ${r.unclassified}${unclassifiedNamesPart(r.unclassifiedNames)}; remaining: ${r.remaining ?? "not counted"})`;
     default:
       return `orphan events: ${r.state}`;
   }
@@ -527,37 +408,21 @@ export interface OrphanScrubWriteOps {
   clearMarker(key: string): Promise<string | null>;
 }
 
-export type OrphanScrubLoopOptions = {
-  routeStartMs?: number;
-  clock?: () => number;
-  verify?: boolean;
-  /** The scope this run writes (default A): its decision and its own drained marker. */
-  scope?: OrphanScope;
-  /** SHARED budget: the step's start (the 45 s of passes count from it; default: this run's start). */
-  stepStartMs?: number;
-  /** SHARED budget: passes the earlier scopes of this step already ran (the 12-pass cap counts them). */
-  passesBefore?: number;
-  /** The clock the SELECT durations (scanMs) are read on: `clock` when injected, else performance.now(). */
-  scanClock?: () => number;
-};
-
-/** One scope's write run. Throws on a DB error (the caller reports it); what was written before stays written. */
-export async function runOrphanScrubWriteLoop(ops: OrphanScrubWriteOps, opts: OrphanScrubLoopOptions = {}): Promise<OrphanEventsScrubbed> {
+/** One write run. Throws on a DB error (the caller reports it); what was written before stays written. */
+export async function runOrphanScrubWriteLoop(
+  ops: OrphanScrubWriteOps,
+  opts: { routeStartMs?: number; clock?: () => number; verify?: boolean } = {},
+): Promise<OrphanEventsScrubbed> {
   const clock = opts.clock ?? Date.now;
   const startMs = clock();
   const routeStartMs = opts.routeStartMs ?? startMs;
-  const budgetStartMs = opts.stepStartMs ?? startMs;
-  const passesBefore = opts.passesBefore ?? 0;
   const verify = opts.verify === true;
-  const scope = opts.scope ?? "A";
-  const scanClock = opts.scanClock ?? opts.clock ?? (() => performance.now());
-  let scanMs = 0;
-  const key = orphanScopeDrainedKey(scope);
+  const key = orphanScrubDrainedKey();
   if (!verify) {
     const at = await ops.readMarker(key);
     if (at !== null) {
       const end = clock();
-      return { state: "scrubbed", scope, changed: 0, unclassified: 0, remaining: 0, unclassifiedNames: [], passes: 0, elapsedMs: end - startMs, routeElapsedMs: end - routeStartMs, stoppedBy: null, verify, marker: { action: "drained", at } };
+      return { state: "scrubbed", changed: 0, unclassified: 0, remaining: 0, unclassifiedNames: [], passes: 0, elapsedMs: end - startMs, routeElapsedMs: end - routeStartMs, stoppedBy: null, verify, marker: { action: "drained", at } };
     }
   }
   let marker: OrphanEventsScrubbed["marker"] = { action: "none", at: null };
@@ -570,11 +435,9 @@ export async function runOrphanScrubWriteLoop(ops: OrphanScrubWriteOps, opts: Or
   let firstPassEmpty = false;
   for (;;) {
     const now = clock();
-    stoppedBy = orphanScrubBudgetStop({ passes: passesBefore + passes, scrubElapsedMs: now - budgetStartMs, routeElapsedMs: now - routeStartMs });
+    stoppedBy = orphanScrubBudgetStop({ passes, scrubElapsedMs: now - startMs, routeElapsedMs: now - routeStartMs });
     if (stoppedBy) break;
-    const s0 = scanClock();
     const rows = await ops.selectPass(afterId, ORPHAN_EVENTS_SCRUB_CAP);
-    scanMs += scanClock() - s0;
     passes++;
     if (passes === 1 && rows.length === 0) firstPassEmpty = true;
     // The re-verify found candidates: the marker goes BEFORE any write (a cut run never leaves a stale marker).
@@ -583,7 +446,7 @@ export async function runOrphanScrubWriteLoop(ops: OrphanScrubWriteOps, opts: Or
       if (was !== null) marker = { action: "cleared", at: was };
     }
     const changes = rows.flatMap((r) => {
-      const c = decideOrphanEventScrub(r, scope);
+      const c = decideOrphanEventScrub(r);
       return c ? [{ id: r.id, eventName: r.eventName, ...c }] : [];
     });
     for (let i = 0; i < changes.length; i += ORPHAN_EVENTS_UPDATE_CHUNK) {
@@ -607,42 +470,7 @@ export async function runOrphanScrubWriteLoop(ops: OrphanScrubWriteOps, opts: Or
     marker = { action: "recorded", at };
   }
   const end = clock();
-  return { state: "scrubbed", scope, changed, unclassified, remaining, unclassifiedNames, passes, elapsedMs: end - startMs, routeElapsedMs: end - routeStartMs, scanMs: orphanScanMs(0, scanMs), stoppedBy, verify, marker };
-}
-
-/**
- * One WRITE run over the three scopes, A then B then T, under ONE budget
- * (ORPHAN_EVENTS_SCRUB_MAX_PASSES passes and ORPHAN_EVENTS_SCRUB_BUDGET_MS of
- * passes for the whole step, the route's ORPHAN_EVENTS_ROUTE_BUDGET_MS from
- * its start): a scope the budget does not reach runs no pass (remaining:
- * not counted) and waits for the next hour. Each scope reads / records its
- * OWN drained marker. Throws on a DB error (what was written stays written).
- */
-export async function runOrphanScrubAllScopes(
-  opsFor: (scope: OrphanScope) => OrphanScrubWriteOps,
-  opts: { routeStartMs?: number; clock?: () => number; verify?: boolean } = {},
-): Promise<OrphanEventsWriteRun> {
-  const clock = opts.clock ?? Date.now;
-  const stepStartMs = clock();
-  const routeStartMs = opts.routeStartMs ?? stepStartMs;
-  const scopes = {} as Record<OrphanScope, OrphanEventsScrubbed>;
-  let passes = 0;
-  for (const scope of ORPHAN_SCOPES) {
-    const r = await runOrphanScrubWriteLoop(opsFor(scope), { routeStartMs, clock, verify: opts.verify, scope, stepStartMs, passesBefore: passes });
-    passes += r.passes;
-    scopes[scope] = r;
-  }
-  const end = clock();
-  return {
-    state: "scrubbed",
-    scopes,
-    changed: ORPHAN_SCOPES.reduce((n, s) => n + scopes[s].changed, 0),
-    passes,
-    elapsedMs: end - stepStartMs,
-    routeElapsedMs: end - routeStartMs,
-    stoppedBy: ORPHAN_SCOPES.map((s) => scopes[s].stoppedBy).find((x) => x !== null) ?? null,
-    verify: opts.verify === true,
-  };
+  return { state: "scrubbed", changed, unclassified, remaining, unclassifiedNames, passes, elapsedMs: end - startMs, routeElapsedMs: end - routeStartMs, stoppedBy, verify, marker };
 }
 
 /** Did the run hit or exceed a budget (stopped by one, or its last pass ran past one)? */
@@ -651,45 +479,23 @@ export function orphanScrubOverBudget(r: OrphanEventsScrubbed): boolean {
   return r.stoppedBy !== null || r.elapsedMs >= ORPHAN_EVENTS_SCRUB_BUDGET_MS || r.routeElapsedMs >= ORPHAN_EVENTS_ROUTE_BUDGET_MS;
 }
 
-/** ONE scope's run as a line (its part of the admin line, with the head). */
+/** The ONE admin line every write run logs (orphan_events_scrub_run): counts and times only. */
 export function orphanScrubRunLine(r: OrphanEventsScrubbed): string {
-  if (r.marker.action === "drained") return `Orphan events scrub (write): ${orphanScrubScopePart(r)}`;
-  return `Orphan events scrub (write${r.verify ? ", daily re-verify" : ""}): ${orphanScrubScopePart(r)}`;
-}
-
-/** One scope's part: "drained (marker …), nothing read", or its rows / ms / passes / remaining (+ budget, + marker note). */
-export function orphanScrubScopePart(r: OrphanEventsScrubbed): string {
-  if (r.marker.action === "drained") return `drained (marker ${r.marker.at}), nothing read`;
+  if (r.marker.action === "drained") return `Orphan events scrub (write): drained (marker ${r.marker.at}), nothing read`;
+  const head = `Orphan events scrub (write${r.verify ? ", daily re-verify" : ""}): `;
   const note =
     r.marker.action === "recorded"
       ? `; scope drained: marker recorded (${r.marker.at})`
       : r.marker.action === "cleared"
         ? `; the daily re-verify found candidates: drained marker (${r.marker.at}) cleared`
         : "";
-  return orphanScrubRunLineBody(r, "") + note;
-}
-
-/** Did any scope of the run hit or exceed a budget? */
-export function orphanScrubRunOverBudget(r: OrphanEventsWriteRun): boolean {
-  return ORPHAN_SCOPES.some((s) => orphanScrubOverBudget(r.scopes[s]));
-}
-
-/**
- * The ONE admin line every write run logs (orphan_events_scrub_run): counts
- * and times only, EACH scope's part, separated by " | ":
- *   Orphan events scrub (write[, daily re-verify]): scope A (…): <part> | scope B (…): <part> | tenant_deleted (old shape): <part>
- */
-export function orphanScrubRunLineAll(r: OrphanEventsWriteRun): string {
-  const head = `Orphan events scrub (write${r.verify ? ", daily re-verify" : ""}): `;
-  return head + ORPHAN_SCOPES.map((s) => `${ORPHAN_SCOPE_LABELS[s]}: ${orphanScrubScopePart(r.scopes[s])}`).join(" | ");
+  return orphanScrubRunLineBody(r, head) + note;
 }
 
 function orphanScrubRunLineBody(r: OrphanEventsScrubbed, head: string): string {
   const base =
     `${head}${r.changed} row${r.changed === 1 ? "" : "s"} changed in ${r.elapsedMs} ms over ` +
-    `${r.passes} pass${r.passes === 1 ? "" : "es"} (remaining: ${r.remaining ?? "not counted"})` +
-    // T's full scan, on the daily re-verify's line (VP 17/12: a growing events table shows there).
-    (r.scope === "T" && r.verify && r.passes > 0 && typeof r.scanMs === "number" ? ` (scan ${r.scanMs} ms)` : "");
+    `${r.passes} pass${r.passes === 1 ? "" : "es"} (remaining: ${r.remaining ?? "not counted"})`;
   switch (r.stoppedBy) {
     case "passes":
       return `${base}; BUDGET HIT: stopped at the ${ORPHAN_EVENTS_SCRUB_MAX_PASSES}-pass cap`;
