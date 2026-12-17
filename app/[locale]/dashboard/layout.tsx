@@ -18,6 +18,7 @@ import { db } from "@/lib/db";
 import { displayTimeZone } from "@/lib/display-timezone";
 import { resolveDoor } from "@/lib/door";
 import { expiredGraceState, expiredGraceView } from "@/lib/expired-grace";
+import { graceAction, graceEndsLabel, type GraceLocale } from "@/lib/grace-banner";
 import { isSite } from "@/lib/sites";
 import { users } from "@/lib/db/schema";
 import { featuresForPlan } from "@/lib/plan-features";
@@ -39,6 +40,7 @@ import { navBlocks } from "@/lib/dashboard-nav";
 import { accountProductNav } from "@/lib/product-gates";
 import { UserMenu } from "./user-menu";
 import { TrialExpiredGate } from "./billing/trial-expired-gate";
+import { GraceBanner } from "./grace-banner";
 import { billingPlanCards } from "./billing/plan-cards";
 import { TrialSupportLink } from "./trial-support-link";
 import { WhatsappPlanBanner } from "./whatsapp-plan-banner";
@@ -214,6 +216,7 @@ async function DashboardShell({
   const menuBlocks = navBlocks(resolveDoor(me?.door ?? null), nav.menu, null, nav.trials, me?.site, nav.moved);
 
   const t = await getTranslations({ locale, namespace: "Dashboard" });
+  const tBilling = await getTranslations({ locale, namespace: "DashboardBilling" });
 
   async function handleLogout() {
     "use server";
@@ -294,6 +297,17 @@ async function DashboardShell({
           </div>
         </div>
       )}
+
+      {/* VP 18/12: an expired PAID subscription in its grace: the assistant still answers incoming calls
+          until graceEndsAt (the account's zone); the gate waits for refused (gateKind). */}
+      {expiredGrace?.inGrace && expiredGrace.graceEndsAt ? (
+        <GraceBanner
+          text={tBilling("graceText", { date: graceEndsLabel(expiredGrace.graceEndsAt, locale as GraceLocale, expiredGrace.timeZone) })}
+          action={graceAction(planCheckoutOpen, `/${locale}/dashboard/billing`, supportUrl)}
+          renewLabel={tBilling("graceRenew")}
+          contactLabel={tBilling("graceContact")}
+        />
+      ) : null}
 
       {/* Checkout closed: the banner without its upgrade link (whatsapp-plan-banner.tsx). */}
       {me?.subscriptionPlan === "whatsapp" && <WhatsappPlanBanner planCheckoutOpen={planCheckoutOpen} />}

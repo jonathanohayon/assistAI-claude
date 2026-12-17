@@ -23,8 +23,8 @@ export function gatePlanGridClass(count: number): string {
   return "mt-5 grid gap-3 sm:grid-cols-3";
 }
 
-/** Which gate: a trial that ended (today's), or a PAID subscription past its grace (VP 18/12). */
-export type GateKind = "trial" | "subscription";
+/** Which gate: a trial that ended (today's), or a PAID subscription past its grace (VP 18/12). ONE union: lib/dashboard-gate.ts. */
+export type GateKind = DashboardGateKind;
 
 type GateKey =
   | "gateSubtitle"
@@ -80,8 +80,8 @@ export function TrialExpiredGate({
   plans: Plan[];
   /**
    * Which gate (lib/dashboard-gate.ts dashboardGateKind): "trial" (an ended /
-   * paused trial) or "subscription" (an expired paid account past its grace).
-   * Not read yet: both render today's gate until the subscription variant's copy lands.
+   * paused trial) or "subscription" (an expired paid account past its grace,
+   * with its own wording: gateHeadingKey / gateSubtitle).
    */
   gateKind?: DashboardGateKind;
   /** Trial ended and the account is paused (number kept, never deleted). */
@@ -92,8 +92,6 @@ export function TrialExpiredGate({
   logoutAction: () => Promise<void>;
   /** The support WhatsApp link, built on the server (lib/support-contact.ts); null → no link, no "write to us". */
   supportUrl: string | null;
-  /** Which gate (the layout's dashboardGateKind): a paid subscription past its grace gets its own wording. */
-  gateKind?: GateKind;
 }) {
   const t = useTranslations("DashboardBilling");
   const tPlans = useTranslations("Plans");

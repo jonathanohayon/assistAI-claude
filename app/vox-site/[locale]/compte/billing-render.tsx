@@ -21,6 +21,7 @@ import { NumberReleasedNotice } from "@/components/vox/NumberReleasedNotice";
 import { Panel, PanelRow } from "@/components/vox/Panel";
 import { formatVoxMoney } from "@/components/vox/pricing";
 import { voxHref } from "@/components/vox/routes";
+import { graceAction, graceEndsLabel } from "@/lib/grace-banner";
 import { voxAccountHeadLabel } from "@/components/vox/app-shell-switch";
 import { VOX_APP_SHELL_SERVED } from "@/lib/vox-app-shell-switch";
 import { PageHead } from "@/components/vox/Section";
@@ -331,6 +332,7 @@ export async function renderBillingPage(locale: string, deps: VoxBillingDeps, sh
       <AccountNav locale={l} current="billing" shell={shell} />
       <div className="vx-wrap vx-account__wrap">
         <div className="vx-billing" data-billing>
+          <VoxGraceBanner data={data} locale={l} t={t} />
           <PlanPanel plan={data.plan} numberReleased={data.numberReleasedAtPause} locale={l} timeZone={data.account.timeZone} t={t} reused={reused} supportUrl={data.supportUrl} />
           {reused ? (
             <ReusedOfferPanel data={data} locale={l} t={t} />
@@ -348,5 +350,30 @@ export async function renderBillingPage(locale: string, deps: VoxBillingDeps, sh
         </div>
       </div>
     </>
+  );
+}
+
+/**
+ * The grace banner on vox's billing page (VP 18/12): an expired PAID subscription whose assistant still
+ * answers incoming calls until graceEndsAt, in the account's zone. The banner sits ON the billing page,
+ * so checkout open → no « renew » link (the page itself is where one pays); closed → vox's support
+ * contact; neither → the sentence alone.
+ */
+export function VoxGraceBanner({ data, locale, t }: { data: VoxBillingData; locale: VoxLocale; t: T }) {
+  const g = data.expiredGrace;
+  if (!g.inGrace || !g.graceEndsAt) return null;
+  const action = graceAction(data.ordersOn, voxHref(locale, "billing"), data.supportUrl);
+  return (
+    <p className="vx-note vx-billing__grace" role="status" data-grace-banner>
+      {t("account.billing.plan.graceText", { date: graceEndsLabel(g.graceEndsAt, locale, data.account.timeZone) })}
+      {action?.kind === "contact" ? (
+        <>
+          {" "}
+          <a href={action.href} target="_blank" rel="noopener noreferrer" data-grace-action="contact">
+            {t("account.billing.plan.graceContact")}
+          </a>
+        </>
+      ) : null}
+    </p>
   );
 }
