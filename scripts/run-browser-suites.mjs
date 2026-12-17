@@ -945,8 +945,10 @@ else if (opts.passes.length > 1) console.log(`  (${PASS_FLAG} ${opts.passes.join
 if (opts.numbersDry) console.log(`  (${NUMBERS_DRY_FLAG}: suite 93's number list ran on a second server, ${NUMBERS_DRY_BANNER}, ${secs(numbersDryMs)}, NOT in the flows' time)`);
 // Each group's « flows » time (VP 17/12): every group whose suites all ran in
 // this run's default pass. Under --group, a group over 120 s FAILS the run.
+// A --captures run is NOT the default run: it adds the captures-only sections (VP 17/12: the full / captures run
+// stays available and is not held to the 120 s local limit), so its group times are printed, never judged.
 {
-  const timed = !passOnly && opts.passes.length === 1 && !fakePass;
+  const timed = !passOnly && opts.passes.length === 1 && !fakePass && !opts.captures;
   const lines = [];
   for (const g of groupNames()) {
     const ran = BROWSER_GROUPS[g].filter((n) => suiteMs.has(n));
