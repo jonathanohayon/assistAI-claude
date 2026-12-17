@@ -288,6 +288,38 @@ async function main() {
   setEnv("CALL_ME", undefined);
   setEnv("CLIENT_AGENT", undefined);
 
+  // ── 1b. Call-me refuses BEFORE dialling what the agent would refuse ─────
+  //    (lib/call-me-gate.ts: the inbound gate's rule). REC's status is
+  //    rewritten per case (declared), then restored to active.
+  {
+    setEnv("CALL_ME", "all");
+    const callMe = ROUTES.find((r) => r.name === "call-me POST")!;
+    const callMeCase = async (label: string, setup: ReturnType<typeof sql>, want: { status: number; error?: string }) => {
+      await db.execute(setup);
+      await resetLedgers();
+      as(REC);
+      clearEffects();
+      const a = await callMe.run("");
+      const dials = effects().filter((e) => e.kind === "dial").length;
+      assert.equal(a.status, want.status, `call-me ${label}: ${a.text}`);
+      if (want.error) assert.equal(JSON.parse(a.text).error, want.error, `call-me ${label}`);
+      assert.equal(dials, want.status === 200 ? 1 : 0, `call-me ${label}: ${want.status === 200 ? "one dial" : "no dial"}`);
+    };
+    await callMeCase("trial_paused", sql`UPDATE users SET subscription_status = 'trial_paused', trial_ends_at = now() - interval '1 day', paid_until = NULL WHERE id = ${REC}`, { status: 403, error: "trial_exhausted" });
+    await callMeCase("trialing, past its end", sql`UPDATE users SET subscription_status = 'trialing', trial_ends_at = now() - interval '1 hour' WHERE id = ${REC}`, { status: 403, error: "trial_exhausted" });
+    await callMeCase("trialing, within its limits", sql`UPDATE users SET subscription_status = 'trialing', trial_ends_at = now() + interval '5 days' WHERE id = ${REC}`, { status: 200 });
+    await db.execute(sql`INSERT INTO calls (user_id, duration_seconds) VALUES (${REC}, 6000)`);
+    await callMeCase("trialing, minutes used up", sql`UPDATE users SET subscription_status = 'trialing' WHERE id = ${REC}`, { status: 403, error: "trial_exhausted" });
+    await db.execute(sql`DELETE FROM calls WHERE user_id = ${REC} AND duration_seconds = 6000`);
+    await callMeCase("expired within the grace", sql`UPDATE users SET subscription_status = 'expired', trial_ends_at = NULL, paid_until = now() - interval '1 day' WHERE id = ${REC}`, { status: 200 });
+    await callMeCase("expired past the grace", sql`UPDATE users SET paid_until = now() - interval '4 days' WHERE id = ${REC}`, { status: 403, error: "subscription_expired" });
+    await callMeCase("expired without paid_until", sql`UPDATE users SET paid_until = NULL WHERE id = ${REC}`, { status: 403, error: "subscription_expired" });
+    await callMeCase("active", sql`UPDATE users SET subscription_status = 'active', paid_until = NULL WHERE id = ${REC}`, { status: 200 });
+    await resetLedgers();
+    setEnv("CALL_ME", undefined);
+    console.log("ok: call-me refuses before dialling: paused / ended / out of minutes → 403 trial_exhausted, expired past grace / no paid_until → 403 subscription_expired (0 dials); running trial / expired in grace / active dial");
+  }
+
   // ── 2. The website scan's rate limit ────────────────────────────────────
   assert.deepEqual({ ...WEBSITE_SCAN_LIMITS }, { bucket: "website_scan", windowMs: 3_600_000, perAccount: 5, global: 100 });
   await resetLedgers();

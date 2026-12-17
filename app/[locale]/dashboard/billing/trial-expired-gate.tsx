@@ -4,6 +4,7 @@ import { motion } from "motion/react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 
+import type { DashboardGateKind } from "@/lib/dashboard-gate";
 import { currencyForLocale } from "@/lib/hyp";
 import { currencySymbol, resolvePrice, type PlanPricingMap } from "@/lib/plan-pricing";
 import { type Plan, type PlanKey } from "@/lib/plans";
@@ -55,6 +56,12 @@ export function TrialExpiredGate({
   supportUrl,
 }: {
   plans: Plan[];
+  /**
+   * Which gate (lib/dashboard-gate.ts dashboardGateKind): "trial" (an ended /
+   * paused trial) or "subscription" (an expired paid account past its grace).
+   * Not read yet: both render today's gate until the subscription variant's copy lands.
+   */
+  gateKind?: DashboardGateKind;
   /** Trial ended and the account is paused (number kept, never deleted). */
   paused?: boolean;
   pricing: PlanPricingMap;

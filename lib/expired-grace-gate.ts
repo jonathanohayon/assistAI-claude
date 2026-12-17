@@ -1,6 +1,7 @@
 // The expired-subscription gate for the paths that PLACE a call (outbound):
-// campaign dispatch, the campaign test call, call-me and the outbound agent
-// live test's config. SERVER-ONLY. ONE primary-key read of the users row,
+// campaign dispatch, the campaign test call and the outbound agent live
+// test's config (call-me goes through the full inbound rule instead:
+// lib/call-me-gate.ts). SERVER-ONLY. ONE primary-key read of the users row,
 // then the pure rule (lib/expired-grace.ts expiredGraceState). The inbound
 // config applies the same rule on its own, already-loaded row
 // (lib/agent/session-config/trial-gate.ts inboundTrialRefusal).

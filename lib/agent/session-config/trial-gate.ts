@@ -22,6 +22,8 @@ export interface TrialGateUser {
   trialRestartedAt: Date | null;
   /** users.paid_until: an EXPIRED account's grace counts from it (lib/expired-grace.ts). */
   paidUntil: Date | null;
+  /** users.site: the account trial's rule depends on it (lib/trial.ts signupTrialGateApplies); absent = reception. */
+  site?: string | null;
 }
 
 /**
@@ -81,10 +83,12 @@ export async function signupTrialSecondsUsedById(userId: string): Promise<number
 export async function inboundTrialRefusal(
   user: TrialGateUser,
   now: Date = new Date(),
+  /** The trial count (tests inject one); unset = the real read, signupTrialSecondsUsed. */
+  countSeconds: (user: TrialGateUser) => Promise<number> = signupTrialSecondsUsed,
 ): Promise<{ trialSecondsUsed: number; cause: InboundRefusalCause } | null> {
   if (expiredGraceState(user, now).refused) return { trialSecondsUsed: 0, cause: "expired" };
   if (!signupTrialGateApplies(user)) return null;
-  const trialSecondsUsed = await signupTrialSecondsUsed(user);
+  const trialSecondsUsed = await countSeconds(user);
   const cause = trialExhaustionCause({
     subscriptionStatus: user.subscriptionStatus,
     trialEndsAt: user.trialEndsAt,

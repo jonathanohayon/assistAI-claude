@@ -10,8 +10,9 @@
 //     paused trial: every inbound call (phone / WhatsApp / web live test /
 //     call-me) gets the 403 trial_exhausted (lib/agent/session-config/
 //     trial-gate.ts), and nothing outbound is placed (campaign dispatch,
-//     campaign test call, call-me, outbound agent live test:
-//     lib/expired-grace-gate.ts).
+//     campaign test call, outbound agent live test: lib/expired-grace-gate.ts;
+//     call-me: lib/call-me-gate.ts). The reception dashboard's full-screen
+//     gate waits for the end of the grace too (lib/dashboard-gate.ts).
 //   - an `expired` account with NO paid_until is refused at once: FAIL
 //     CLOSED (there is no period end to count a grace from; the cron only
 //     ever expires a row WITH paid_until, so this is a hand-edited row).
