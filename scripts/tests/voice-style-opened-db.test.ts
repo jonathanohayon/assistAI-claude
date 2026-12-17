@@ -20,16 +20,14 @@
 //      fresh module instance) → no new alert; an admin flip rewrites a valid
 //      set → the next read clears the state with ONE « readable again »;
 //   6. a tenant's events route never returns the flip events;
-//   7. the vox agent page's FIRST render, called the way the page does: the
-//      REAL defaultVoxAccountDeps().loadVoiceView
-//      (app/vox-site/[locale]/compte/account-source.ts: the real readers, the
-//      real switch read) on a seeded connector: switch opened (openai warmth
-//      + emotion) → the tenant's display.controls carry them, with the stored
+//   7. the vox agent page's FIRST render: the REAL loadConnectorVoiceView with
+//      its DEFAULT deps (as app/vox-site/[locale]/compte/account-source.ts
+//      calls it) on a seeded connector: switch opened (openai warmth +
+//      emotion) → the tenant's display.controls carry them, with the stored
 //      stops; switch absent → speed only (an admin still sees them « en
 //      test »: the stops exist, the gate hid them); the save's opened
 //      (connectorVoiceDbDeps.opened) reads the same value. A mutant (the
-//      page's loadVoiceView without `opened`, the view's fail-closed
-//      default) fails the opened case.
+//      view's default `opened: () => ({})`) fails the opened case.
 // Provoked DB states (declared): a corrupt `voice_style_opened_v1` row ("{not
 // json"); an agent_configs.voice_config holding a v2 voice with style.warmth
 // set (mock); a connectors row holding that same v2 voice (mock, section 7);
@@ -313,7 +311,7 @@ async function main() {
   console.log("ok: GET /api/dashboard/events as the tenant: no voice_style_ event, no admin e-mail / id (an admin sees it: positive control)");
 
   // ── 7. The agent page's first render reads the switch (default deps) ─────
-  const { defaultVoxAccountDeps } = await import("../../app/vox-site/[locale]/compte/account-source");
+  const { loadConnectorVoiceView } = await import("../../lib/voice/connector-voice-view");
   const { connectorVoiceDbDeps } = await import("../../lib/voice/connector-voice-deps");
   const { choiceEngineDeps } = await import("../../lib/voice/choice-load");
   // The engine decision's fail-open alert is never sent from a test.
@@ -323,9 +321,7 @@ async function main() {
   await db.execute(sql`UPDATE agent_configs SET realtime_provider = NULL, primary_language = 'fr' WHERE user_id = ${TENANT}`);
   await db.execute(sql`INSERT INTO connectors (id, user_id, name, url, mode, voice_config) VALUES
     (${C_VIEW}, ${TENANT}, 'Mock agent', 'https://agent.example.com/hook', 'voice', ${VOICE}::jsonb)`);
-  const page = await defaultVoxAccountDeps();
-  assert.ok(page.loadVoiceView, "the page wires loadVoiceView");
-  const firstRender = (viewer: "tenant" | "admin") => page.loadVoiceView!(TENANT, C_VIEW, viewer);
+  const firstRender = (viewer: "tenant" | "admin") => loadConnectorVoiceView(TENANT, C_VIEW, viewer);
   // Opened: openai warmth + emotion (the admin's flip, the real setting row).
   await setSetting(SETTING_KEYS.STYLE_OPENED, JSON.stringify({ openai: ["warmth", "emotion"] }));
   let fv = await firstRender("tenant");
@@ -349,7 +345,7 @@ async function main() {
   // Positive control: the stops exist, the gate hid them (an admin sees them « en test »).
   const adm = await firstRender("admin");
   assert.deepEqual(adm?.display.controls.map((c) => [c.key, c.inTest]), [["speed", false], ["warmth", true], ["emotion", true]]);
-  console.log("ok: 7. the page's first render (defaultVoxAccountDeps().loadVoiceView) follows the switch: opened → warmth / emotion, absent → speed only; the save reads the same");
+  console.log("ok: 7. the first render (default deps) follows the switch: opened → warmth / emotion, absent → speed only; the save reads the same");
 }
 
 main()
