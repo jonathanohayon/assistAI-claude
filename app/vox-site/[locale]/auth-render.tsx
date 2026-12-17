@@ -11,7 +11,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
-import { AuthOr, AuthPanel } from "@/components/vox/AuthPanel";
+import { AuthNotice, AuthOr, AuthPanel } from "@/components/vox/AuthPanel";
 import type { VoxFormAction, VoxSignInState, VoxSignUpState } from "@/components/vox/auth-state";
 import { safeVoxCallback, signInHasAuthError, signInNotice, signUpUnavailableNotice } from "@/components/vox/auth-state";
 import { TextLink } from "@/components/vox/Button";
@@ -21,6 +21,8 @@ import { voxT, type VoxMessages } from "@/components/vox/i18n";
 import type { VoxLocale } from "@/components/vox/locales";
 import { ResetPasswordForm } from "@/components/vox/ResetPasswordForm";
 import { VoxMessagesScope } from "@/components/vox/MessagesScope";
+import { showsAccountGone } from "@/lib/payment-account-gone";
+import { supportContact } from "@/lib/support-contact";
 import { voxHref } from "@/components/vox/routes";
 import { PageHead } from "@/components/vox/Section";
 import { SignInForm } from "@/components/vox/SignInForm";
@@ -80,7 +82,7 @@ function Aside({ text, href, link }: { text: string; href: string; link: string 
   );
 }
 
-export type VoxSignInSearch = { notice?: string | string[]; error?: string | string[]; callbackUrl?: string | string[] };
+export type VoxSignInSearch = { notice?: string | string[]; error?: string | string[]; callbackUrl?: string | string[]; payment?: string | string[] };
 
 export async function renderSignInPage(locale: string, search: VoxSignInSearch, deps: VoxAuthPageDeps) {
   const l = await requireVox(locale);
@@ -100,6 +102,8 @@ export async function renderSignInPage(locale: string, search: VoxSignInSearch, 
             <AuthOr label={t("auth.or")} />
           </>
         ) : null}
+        {/* A payment for an account that no longer exists (the HYP callback, PR 2): the fixed token only. */}
+        {showsAccountGone(search.payment) ? <VoxAccountGone locale={l} text={t("auth.signIn.paymentAccountGone")} /> : null}
         <SignInForm
           locale={l}
           action={deps.signInAction(l)}
@@ -180,5 +184,23 @@ export async function renderVerifyPage(locale: string, search: VoxVerifySearch =
     <VoxMessagesScope locale={l} scope="auth">
       <VerifyEmailForm {...p} />
     </VoxMessagesScope>
+  );
+}
+
+/** The account-gone payment line + vox's support link (no link while SUPPORT_WHATSAPP is unset). */
+function VoxAccountGone({ locale, text }: { locale: string; text: string }) {
+  const contact = supportContact("vox", locale);
+  return (
+    <AuthNotice tone="info">
+      <span data-vox-account-gone>{text}</span>
+      {contact ? (
+        <>
+          {" "}
+          <a href={contact.whatsappUrl} target="_blank" rel="noopener noreferrer" data-vox-account-gone-contact>
+            {contact.label}
+          </a>
+        </>
+      ) : null}
+    </AuthNotice>
   );
 }

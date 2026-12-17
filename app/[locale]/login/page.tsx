@@ -11,7 +11,9 @@ import { FORGOT_PASSWORD_PATH } from "@/lib/auth/sign-in-path";
 import { Link } from "@/i18n/navigation";
 import { withDoorParam } from "@/lib/doors-ui";
 import { currentSite } from "@/lib/site-from-headers";
+import { supportContact } from "@/lib/support-contact";
 
+import { AccountGoneNotice, showsAccountGone } from "./account-gone-notice";
 import { AlreadyRegisteredModal } from "./already-registered-modal";
 import { LoginGoogleBlock } from "./google-block";
 
@@ -29,6 +31,7 @@ export default async function LoginPage(props: {
     reason?: string;
     notice?: string;
     door?: string;
+    payment?: string | string[];
   }>;
 }) {
   const { locale } = await props.params;
@@ -42,6 +45,7 @@ export default async function LoginPage(props: {
     reason,
     notice,
     door,
+    payment,
   } = await props.searchParams;
   const t = await getTranslations({ locale, namespace: "Login" });
   // Computed on the server for the request's site (proxy header).
@@ -135,6 +139,10 @@ export default async function LoginPage(props: {
             >
               {t("idleNotice")}
             </p>
+          )}
+          {/* A payment for an account that no longer exists (the HYP callback): the fixed token only. */}
+          {showsAccountGone(payment) && !error && (
+            <AccountGoneNotice text={t("paymentAccountGone")} contact={supportContact("reception", locale)} />
           )}
           {/* After a password reset (components/password-reset/ResetPasswordForm.tsx):
               not signed in, a neutral notice. */}
