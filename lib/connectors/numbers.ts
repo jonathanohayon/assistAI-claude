@@ -521,17 +521,19 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
     await logEvent({
       source: source(a),
       event: result.stage === "purchase" ? "connector_number_purchase_failed" : "connector_number_rollback",
-      message: result.stage === "purchase" ? "Achat du numéro échoué" : "Achat du numéro annulé (numéro libéré)",
+      message: result.stage === "purchase" ? "connector_number_purchase_failed" : "connector_number_rollback",
       level: "error",
       userId: a.userId,
+      // Audit row (lib/events/audit-events.ts): ids + codes only; the provider's
+      // error text goes to the server log only (below), never to the row.
       metadata: {
         claimId,
         connectorId: input.connectorId,
         provider: kind,
-        error: result.error.slice(0, 200),
-        ...(result.stage === "rollback" ? { released: result.released } : {}),
+        released: result.stage === "rollback" ? result.released : undefined,
       },
     });
+    console.error(`[connector-numbers] claim ${claimId} ${result.stage} failed:`, result.error.slice(0, 200));
     if (result.stage === "rollback" && !result.released) {
       await alertReleaseFailed(claimId, result.purchased.phoneNumber, "A connector number purchase was rolled back but its release failed.");
     }
@@ -540,9 +542,10 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
   await logEvent({
     source: source(a),
     event: "connector_number_claimed",
-    message: "Numéro de connecteur pris et rattaché à son connecteur",
+    message: "connector_number_claimed",
     userId: a.userId,
-    metadata: { claimId, connectorId: input.connectorId, phoneNumberId: result.value, provider: kind, country: input.country },
+    // Audit row (lib/events/audit-events.ts): the number bought, by its claim (the number itself is on the claim row).
+    metadata: { claimId, connectorId: input.connectorId, provider: kind },
   });
   if (watched) {
     await safeAlert(

@@ -130,34 +130,26 @@
         "source": "web",
         "event": "subscription_checkout_started",
         "level": "info",
-        "message": "Checkout HYP : global / monthly → 89 EUR (locale fr)",
+        "message": "subscription_checkout_started",
         "metadata": {
-          "eur": {
-            "annual": 890,
-            "monthly": 89
-          },
-          "ils": {
-            "annual": 3490,
-            "monthly": 349
-          },
           "plan": "global",
           "amount": 89,
-          "locale": "fr",
           "period": "monthly",
-          "currency": "EUR",
-          "userLocale": "fr"
+          "orderId": "<order>",
+          "currency": "EUR"
         }
       },
       {
         "source": "auth",
         "event": "subscription_paid",
         "level": "info",
-        "message": "Abonnement activé (global / monthly) pour user <user>",
+        "message": "subscription_paid",
         "metadata": {
           "plan": "global",
           "txnId": "mock-txn-c001",
           "amount": 89,
           "period": "monthly",
+          "orderId": "<order>",
           "currency": "EUR"
         }
       }
@@ -362,34 +354,26 @@
         "source": "web",
         "event": "subscription_checkout_started",
         "level": "info",
-        "message": "Checkout HYP : premium / annual → 6490 ILS (locale he)",
+        "message": "subscription_checkout_started",
         "metadata": {
-          "eur": {
-            "annual": 1690,
-            "monthly": 169
-          },
-          "ils": {
-            "annual": 6490,
-            "monthly": 649
-          },
           "plan": "premium",
           "amount": 6490,
-          "locale": "he",
           "period": "annual",
-          "currency": "ILS",
-          "userLocale": "he"
+          "orderId": "<order>",
+          "currency": "ILS"
         }
       },
       {
         "source": "auth",
         "event": "subscription_paid",
         "level": "info",
-        "message": "Abonnement activé (premium / annual) pour user <user>",
+        "message": "subscription_paid",
         "metadata": {
           "plan": "premium",
           "txnId": "mock-txn-c002",
           "amount": 6490,
           "period": "annual",
+          "orderId": "<order>",
           "currency": "ILS"
         }
       }
@@ -595,34 +579,26 @@
         "source": "web",
         "event": "subscription_checkout_started",
         "level": "info",
-        "message": "Checkout HYP : premium / monthly → 169 EUR (locale en)",
+        "message": "subscription_checkout_started",
         "metadata": {
-          "eur": {
-            "annual": 1690,
-            "monthly": 169
-          },
-          "ils": {
-            "annual": 6490,
-            "monthly": 649
-          },
           "plan": "premium",
           "amount": 169,
-          "locale": "en",
           "period": "monthly",
-          "currency": "EUR",
-          "userLocale": "en"
+          "orderId": "<order>",
+          "currency": "EUR"
         }
       },
       {
         "source": "auth",
         "event": "subscription_paid",
         "level": "info",
-        "message": "Abonnement activé (premium / monthly) pour user <user>",
+        "message": "subscription_paid",
         "metadata": {
           "plan": "premium",
           "txnId": "mock-txn-c003",
           "amount": 169,
           "period": "monthly",
+          "orderId": "<order>",
           "currency": "EUR"
         }
       }

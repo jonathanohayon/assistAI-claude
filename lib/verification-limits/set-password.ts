@@ -111,7 +111,8 @@ export async function handleSetPassword(input: { body: unknown; headers: Headers
   await deps.log({
     source: "auth",
     event: "signup_verified",
-    message: session ? "Account verified, password set, signed in" : "Account verified, password set; the session could not be started",
+    // Audit row (lib/events/audit-events.ts): the code only; the session outcome is the level.
+    message: "signup_verified",
     level: session ? "info" : "error",
     userId: account.id,
   });

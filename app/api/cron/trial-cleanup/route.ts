@@ -1,9 +1,10 @@
-import { and, eq, gt, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { db } from "@/lib/db";
 import { numberReleasedAtPause, releaseTrialEndedNumbers } from "@/lib/connectors/trial-end-number";
+import { countUnresolvedClaimReleases } from "@/lib/connectors/number-claims";
 import { calls, connectorNumberClaims, paymentOrders, phoneNumbers, users } from "@/lib/db/schema";
 import { signupTrialSecondsUsed } from "@/lib/agent/session-config/trial-gate";
 import { logEvent } from "@/lib/logger";
@@ -215,7 +216,7 @@ export async function GET(req: NextRequest) {
       await logEvent({
         source: "auth",
         event: "trial_paused",
-        message: `Essai terminé : compte ${u.id} mis en pause (données et numéro conservés)`,
+        message: "trial_paused",
         userId: u.id,
         metadata: { trialEndsAt: u.trialEndsAt },
       });
@@ -228,7 +229,7 @@ export async function GET(req: NextRequest) {
     await logEvent({
       source: "auth",
       event: "trial_paused",
-      message: `Essai terminé : compte ${u.id} mis en pause (données et numéro conservés)`,
+      message: "trial_paused",
       userId: u.id,
       metadata: { trialEndsAt: u.trialEndsAt, cause: "time" },
     });
@@ -270,7 +271,7 @@ export async function GET(req: NextRequest) {
       await logEvent({
         source: "auth",
         event: "trial_paused",
-        message: `Minutes d'essai épuisées : compte ${u.id} mis en pause (données et numéro conservés)`,
+        message: "trial_paused",
         userId: u.id,
         metadata: { trialEndsAt: now, previousTrialEndsAt: u.trialEndsAt, cause: "minutes", trialSecondsUsed },
       });
@@ -329,6 +330,7 @@ export async function GET(req: NextRequest) {
       ),
     );
   const released: Array<{ email: string; released: number; failed: number }> = [];
+  const legacyDueIds: string[] = [];
   for (const u of toRelease) {
     if (!isTrialNumberReleaseDue({ ...u, now })) continue;
     const [hasNumber] = await db
@@ -337,6 +339,7 @@ export async function GET(req: NextRequest) {
       .where(eq(phoneNumbers.userId, u.id))
       .limit(1);
     if (!hasNumber) continue; // already released
+    legacyDueIds.push(u.id);
     try {
       const r = await trialCleanupDeps.releaseNumbers(u.id);
       if (r.failedCount === 0) {
@@ -346,10 +349,12 @@ export async function GET(req: NextRequest) {
       await logEvent({
         source: "auth",
         event: "trial_number_released",
-        message: `Essai en pause depuis 30 j : numéro(s) de ${u.id} libéré(s) · ${r.releasedCount} ok, ${r.failedCount} échec(s) — compte conservé`,
+        message: "trial_number_released",
         level: r.failedCount ? "warn" : "info",
         userId: u.id,
-        metadata: { released: r.releasedCount, failed: r.failedCount, errors: r.errors },
+        // Audit row (lib/events/audit-events.ts): counts only; each failure is its own
+        // twilio_number_release_failed { sid } row (lib/release-user.ts).
+        metadata: { released: r.releasedCount, failed: r.failedCount },
       });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "release failed";
@@ -363,6 +368,20 @@ export async function GET(req: NextRequest) {
       });
     }
   }
+
+  // ─── Unresolved number releases (VP 17/12) ───────────────────────────
+  // Every hour, how many numbers are still NOT released after a failure:
+  //   - claims: connector numbers (connector_number_claims "releasing", or
+  //     "failed" with a SID and no released_at), any account, deleted ones
+  //     included (the claim rows outlive the account);
+  //   - legacy: phone_numbers rows of the accounts Phase 3 just tried to
+  //     release that are STILL there (Phase 3 deletes them only when every
+  //     release succeeded). A DELETED account's legacy failure is not
+  //     counted: its phone_numbers rows are gone with it and only its
+  //     twilio_number_release_failed { sid } event remains (counting those
+  //     hourly would scan the events table: no index on the name).
+  // Fail-open: a DB error gives "failed", the run goes on.
+  const unresolvedNumberReleases = await unresolvedNumberReleasesSafely(legacyDueIds);
 
   // ─── Phase 4 : the vox try's cleanup (#669) ──────────────────────────
   // Never throws, whatever happens inside (voiceTryCleanupSafely catches and
@@ -385,6 +404,8 @@ export async function GET(req: NextRequest) {
     ...voiceTrySummary(voiceTryRun),
     // #708: ALWAYS, one string (counts only): "orphan events: skipped" outside its hour.
     orphanEvents,
+    // VP 17/12: ALWAYS, the numbers still unreleased after a failure (counts only), or "failed".
+    unresolvedNumberReleases,
     elapsedMs: Date.now() - startedAt,
     warned,
     paused,
@@ -399,6 +420,24 @@ export async function GET(req: NextRequest) {
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────
+
+/** The hourly count of numbers still unreleased after a failure (see Phase "Unresolved number releases"). Never throws. */
+async function unresolvedNumberReleasesSafely(legacyDueIds: readonly string[]): Promise<{ claims: number; legacy: number } | "failed"> {
+  try {
+    const claims = await countUnresolvedClaimReleases();
+    let legacy = 0;
+    if (legacyDueIds.length > 0) {
+      const [r] = await db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(phoneNumbers)
+        .where(inArray(phoneNumbers.userId, [...legacyDueIds]));
+      legacy = Number(r?.n ?? 0);
+    }
+    return { claims, legacy };
+  } catch {
+    return "failed";
+  }
+}
 
 /**
  * SITE10: only accounts the ACCOUNT trial applies to (lib/trial.ts

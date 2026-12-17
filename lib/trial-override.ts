@@ -64,7 +64,7 @@ export async function grantFreshTrial(userId: string, adminId: string, env: Reco
         level: "info",
         source: "admin",
         event: TRIAL_OVERRIDE_EVENT,
-        message: `Admin ${adminId} granted a fresh trial to ${u.id}`,
+        message: TRIAL_OVERRIDE_EVENT,
         userId: u.id,
         metadata: { by: adminId, trialEndsAt: trialEndsAt.toISOString() },
       }),

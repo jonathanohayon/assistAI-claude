@@ -7,7 +7,6 @@ import { parseJsonBody } from "@/lib/api/request-parsing";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
-import { emailFields } from "@/lib/event-pii";
 import { isValidPlanKey } from "@/lib/plans";
 import { fullyDeleteUser } from "@/lib/release-user";
 import { offerOfPlan, siteAllows, WRONG_SITE } from "@/lib/site-offers";
@@ -90,7 +89,8 @@ export async function PATCH(
   if (tzWrite.kind === "invalid") return NextResponse.json({ error: tzWrite.error }, { status: 400 });
   if (tzWrite.kind === "set") {
     updates.timeZone = tzWrite.value;
-    changed.push(`time_zone=${tzWrite.value ?? "(default)"}`);
+    // The field's code only (audit row: never the value).
+    changed.push("time_zone");
   }
 
   if (changed.length === 0) {
@@ -111,7 +111,7 @@ export async function PATCH(
   await logEvent({
     source: "web",
     event: "admin_subscription_set",
-    message: `Admin ${me.id} → ${target.id} : ${changed.join(", ")}`,
+    message: "admin_subscription_set",
     userId: me.id,
     metadata: { targetUserId: userId, changed },
   });
@@ -163,14 +163,13 @@ export async function DELETE(
   await logEvent({
     source: "web",
     event: "tenant_deleted",
-    message: `Admin ${me.id} a supprimé le tenant ${userId} · Twilio: ${release.releasedCount} libérés, ${release.failedCount} échecs`,
+    message: "tenant_deleted",
     userId: me.id,
+    // Audit row (lib/events/audit-events.ts, VP 17/12): the target's id + counts, never its e-mail.
     metadata: {
       deletedUserId: userId,
-      ...emailFields(email),
       twilioReleased: release.releasedCount,
       twilioFailed: release.failedCount,
-      twilioErrors: release.errors,
     },
   });
 

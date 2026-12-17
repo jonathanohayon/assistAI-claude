@@ -6,6 +6,8 @@ import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
+import { auditCode } from "@/lib/events/audit-events";
+import { logEvent } from "@/lib/logger";
 import { offerOfPlan, siteAllows, WRONG_SITE } from "@/lib/site-offers";
 
 // Internal-only setter pour piloter l'état d'abonnement d'un user sans
@@ -105,6 +107,18 @@ export async function POST(req: NextRequest) {
       trialEndsAt: users.trialEndsAt,
       trialWarningSentAt: users.trialWarningSentAt,
     });
+
+  // Audit (VP 17/12): every lifecycle transition writes its event, on the
+  // account's row (lib/events/audit-events.ts): codes only.
+  if (updated) {
+    await logEvent({
+      source: "admin",
+      event: "internal_subscription_set",
+      message: "internal_subscription_set",
+      userId: updated.id,
+      metadata: { status: auditCode(body.status), plan: auditCode(body.plan), clearTrialDates: body.clearTrialDates === true },
+    });
+  }
 
   return NextResponse.json({ ok: true, user: updated });
 }

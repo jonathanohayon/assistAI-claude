@@ -157,8 +157,10 @@ export async function googleSignIn(
   await logEvent({
     source: "auth",
     event: "signup_google",
-    message: `Signup Google (plan ${plan})`,
+    message: "signup_google",
     userId: created.id,
+    // Audit row (lib/events/audit-events.ts): the account's creation = its trial start.
+    metadata: { plan },
   });
   return true;
 }
