@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { agentRouteErrorResponse } from "@/lib/api/safe-error";
 import { AGENT_CALLER_UNAUTHORIZED_BODY, requireAgentCaller, resolveAgentCallerGoogle } from "@/lib/google";
+import { classifyGoogleFailure } from "@/lib/google-failure";
 import { logEvent } from "@/lib/logger";
 import { emailFields, phoneFields } from "@/lib/event-pii";
 import {
@@ -64,6 +65,7 @@ export async function POST(req: NextRequest) {
       event: "contact_misconfigured",
       message: "Sheet ID manquant pour ce compte",
       level: "error",
+      userId: caller.mode === "tenant" ? caller.userId : null,
     });
     return NextResponse.json(
       { error: "Aucun Google Sheet configuré pour ce compte." },
@@ -124,6 +126,9 @@ export async function POST(req: NextRequest) {
       source: "sheets",
       event: result.action === "inserted" ? "client_added" : "client_updated",
       message: `Client ${result.action === "inserted" ? "ajouté" : "mis à jour"} : ${name}`,
+      // The caller's data belongs to the account: an events row without a
+      // user_id is reached by neither scrub (#706 at deletion, #708 orphans).
+      userId: caller.mode === "tenant" ? caller.userId : null,
       // #702: the caller's free-text NOTES are not kept in the journal (the contact itself holds them).
       metadata: { name, ...phoneFields("phone", phone), ...emailFields(email), action: result.action },
     });
@@ -138,12 +143,16 @@ export async function POST(req: NextRequest) {
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Erreur Sheets";
+    // A closed code (lib/google-failure.ts), never the error's text: Google's
+    // message may quote the request (the caller's name, number, address).
+    const outcome = classifyGoogleFailure(err, "sheet");
     await logEvent({
       source: "sheets",
       event: "contact_failed",
-      message: `Upsert client échoué : ${msg.slice(0, 200)}`,
+      message: `Upsert client échoué : ${outcome}`,
       level: "error",
-      metadata: { name, ...phoneFields("phone", phone), error: msg },
+      userId: caller.mode === "tenant" ? caller.userId : null,
+      metadata: { name, ...phoneFields("phone", phone), outcome },
     });
     // W2: a tenant session gets a fixed code (detail to the log + the admin-only
     // event); the worker keeps today's body byte-identical (call path).

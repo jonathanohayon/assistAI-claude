@@ -277,6 +277,7 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   summary_failed: "tenant", // web
   summary_generated: "tenant", // web
   tenant_deleted: "admin", // web; W2 admin: an admin deletion audit
+  tenant_event_without_account: "admin", // web; NEW admin: a tenant event written with no account (lib/logger.ts accountlessViolation); its name only
   tenant_fallback_used: "admin", // web; W2 admin: platform call routing fallback
   tenant_not_found: "admin", // web; W2 admin: platform call routing miss
   tenant_sync_errors: "tenant", // web
@@ -341,6 +342,15 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   whatsapp_undelivered_client: "tenant", // web family
   whatsapp_undelivered_owner: "tenant", // web family
   worker_event_unclassified: "admin", // web; NEW admin: intake wrapper for a worker name the table does not know (original name in metadata.originalEvent)
+
+  // RETIRED names (#708): no code logs them any more, but rows under them are
+  // still stored (the pre-#706 orphan-events scrub, lib/events/orphan-scrub.ts,
+  // met them). Classified by what they carried WHEN logged (git history), so
+  // that scrub decides them; every one was logged without a userId.
+  contact_added: "tenant", // RETIRED web, 2026-05-10 → 05-11 (7936fdbb → f97cd14d, app/api/sheets/contact/route.ts): message "Contact ajouté : <name> · <phone>", metadata { name, phone, email, notes } of the CALLER
+  reasoning_effort_exhausted: "tenant", // TENANT by the « if unsure, blank » rule (TL 17/12: OpenAI's error text can echo request content; a 7-month-old probe diagnostic). Was: RETIRED worker, 2026-05-12 → 05-13 (ba07fac → 4c88acc, agent.ts): a probe of OpenAI session params; message = the variant count, metadata { variants: fixed param-path labels }
+  reasoning_effort_rejected: "tenant", // TENANT by the « if unsure, blank » rule (TL 17/12: OpenAI's error text can echo request content; a 7-month-old probe diagnostic). Was: RETIRED worker, same probe: message "<fixed param path> rejeté : <OpenAI error text>", metadata { variant, param, error } (supplier text about OUR session.update; same content class as realtime_server_error)
+  signup_cancelled: "tenant", // RETIRED web, 2026-05-11 → 12-04 (30bf2a28 → 4357d7e2, app/api/auth/cancel-signup/route.ts): message held the account's E-MAIL until a160bb95 (11-15), then its user id; metadata { email } then { emailHash }
 };
 
 /**
@@ -391,4 +401,35 @@ export function intakeEventName(
 ): { event: string; metadata?: Record<string, unknown> } {
   if (isClassifiedEventName(posted.event, classes)) return { event: posted.event, metadata: posted.metadata };
   return { event: WORKER_EVENT_UNCLASSIFIED, metadata: { ...(posted.metadata ?? {}), originalEvent: posted.event } };
+}
+
+/**
+ * The event names that may LEGITIMATELY be written with no account (user_id
+ * NULL), each with its reason. Every other "tenant" name must reach its row
+ * with a user_id: such a row is reached by neither scrub (#706 at the
+ * account's deletion: no account; #708 orphan scrub: created after its
+ * cutoff), so caller data in it would stay forever.
+ * Enforced by lib/logger.ts (accountlessViolation: throws in development /
+ * test; in production the row is stripped by lib/events/scrub.ts and an
+ * admin-only event reports it) and statically by
+ * scripts/tests/caller-events-user-id.test.ts. A listed name carries NO
+ * caller-derived value at all (no raw value, no hash, no last 4).
+ */
+export const ACCOUNTLESS_EVENTS: Readonly<Record<string, string>> = {
+  login_failed: "the unknown-address branch: no account has that address (the wrong-password branch passes userId); no personal field at all",
+  login_rate_limited: "the limiter refused an address that matches no account (a known one passes userId); no personal field at all",
+  password_reset_refused: "the token matched no account (invalid / expired / used / other site): there is no account to attribute; metadata { site } only, no personal field",
+  set_password_refused: "the setup link matched no account (invalid / used / expired / other site): there is no account to attribute; metadata { site } only, no personal field",
+  connector_number_released: "a connector number claim OUTLIVES its deleted account (the hourly cleanup retries the release after deletion: lib/connectors/number-claims.ts claimEventUserId); events.user_id is a FK, so the deleted account's id goes in metadata.accountId; ids only (claimId, accountId, connectorId, provider), no personal field. A live account's release passes userId",
+  self_account_deleted: "logged AFTER the account is deleted (events.user_id is a FK: the account id would make the insert fail); the deletion audit: deletedUserId and release counts, no personal field at all",
+};
+
+/**
+ * True when writing `event` with no account breaks the rule above: a "tenant"
+ * name, not listed in ACCOUNTLESS_EVENTS, with no user id.
+ */
+export function accountlessViolation(event: string, userId: string | null | undefined): boolean {
+  if (userId) return false;
+  if (Object.prototype.hasOwnProperty.call(ACCOUNTLESS_EVENTS, event)) return false;
+  return eventClass(event) === "tenant";
 }

@@ -271,12 +271,12 @@ const payloadOnly = (h, prefix, exempt) => {
 // directory, never a « looks random » pattern, never a source name:
 //   - Next's build id (.next/BUILD_ID), serialized into every page's RSC payload, e.g.
 //     "b":"gsjX9bZiHmVrR5XAI7Aey" (main's red on 0c92564e);
-//   - the content HASHES in the build's static file names. Measured on Next 16.4.6 / Turbopack
-//     (17/12, 138 files): static/chunks/<hash>.js (98, flat: the WHOLE name is a hash, no route
-//     segment); static/media/<first>.<hash>…<ext> (37: fonts « <fonthash>-s.<hash>.woff2 », but
-//     « icon.<hash>.svg » keeps a SOURCE name). So: a flat chunk's whole name is blanked; any other
-//     file keeps its folders and its FIRST name segment scanned and only the later segments (the
-//     hashes Next appends) are blanked.
+//   - NOTHING else. #812 also excluded the hash segments of static file names; that class took
+//     Next's font PRELOAD marker « p » (« <fonthash>-s.p.<hash>.woff2 ») as a hash and blanked every
+//     « p » on every page (the inline payload stopped parsing; « deepgram » stopped matching). VP 17/12:
+//     one exclusion per PROVEN false positive, never a class in advance; buildValueRails refuses to run
+//     on any value < 12 characters or not verbatim the BUILD_ID, and re-checks every supplier word
+//     (HTML + inline payload) AFTER blanking. Pages and canaries share ONE matcher: buildBound().
 // Each occurrence is blanked with "#" of the same length. No build directory / no BUILD_ID →
 // nothing excluded (the scan is as strict as before, never weaker).
 export function readBuildValues(nextDir = path.join(process.cwd(), ".next")) {
@@ -286,42 +286,11 @@ export function readBuildValues(nextDir = path.join(process.cwd(), ".next")) {
   } catch {
     buildId = null;
   }
-  const staticPaths = [];
-  const walk = (dir, rel) => {
-    let entries;
-    try {
-      entries = fs.readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const e of entries) {
-      const r = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory()) walk(path.join(dir, e.name), r);
-      else staticPaths.push(`static/${r}`);
-    }
-  };
-  walk(path.join(nextDir, "static"), "");
-  return { buildId, staticPaths, hashes: generatedHashes(staticPaths) };
+  return { buildId, nextDir };
 }
-/** The generated hash segments of the build's static file names (see above). Pure. */
-export function generatedHashes(staticPaths) {
-  const out = new Set();
-  for (const p of staticPaths) {
-    const parts = p.split("/");
-    const base = parts[parts.length - 1];
-    const dot = base.lastIndexOf(".");
-    const stem = dot > 0 ? base.slice(0, dot) : base;
-    if (parts.length === 3 && parts[1] === "chunks") {
-      out.add(stem); // static/chunks/<hash>.js: the whole name is the content hash
-    } else {
-      const segs = stem.split(".");
-      for (const seg of segs.slice(1)) if (seg.length > 0) out.add(seg); // keep the first (maybe a source name)
-    }
-  }
-  return [...out];
-}
-/** The exact strings to blank: the build id + the generated hashes (longest first). */
-export const buildValueList = (v) => [...(v?.buildId ? [v.buildId] : []), ...(v?.hashes ?? generatedHashes(v?.staticPaths ?? []))].filter((x) => x.length > 0).sort((a, b) => b.length - a.length);
+/** The exact strings to blank: the build id only (VP 17/12: one exclusion per PROVEN false positive;
+ *  the file-name hash class of #812 excluded Next's font marker « p » and blanked every « p »). */
+export const buildValueList = (v) => (v?.buildId ? [v.buildId] : []);
 /** @param {string} text @param {string[]} [values] @returns {string} */
 export const stripBuildValues = (text, values = []) => {
   let out = text;
@@ -484,3 +453,46 @@ export const outsideEngineSelect = (html, { component = null } = {}) => {
     rest = rest.slice(end);
   }
 };
+
+// ── The build-bound matcher: the ONE matcher pages AND canaries use, with its rails ──────────────
+/** No excluded value may be shorter than this (a short value blanks letters of real words). */
+export const MIN_EXCLUDED_LENGTH = 12;
+/** Every scanned supplier word must survive the blanking (VP 17/12). */
+export const RAIL_WORDS = ["openai", "xai", "gemini", "grok", "deepgram", "elevenlabs", "livekit"];
+const escapeOne = (w) => `${w[0]}\\u${w.charCodeAt(1).toString(16).padStart(4, "0")}${w.slice(2)}`;
+/** The rails over a set of excluded values. Returns null when sound, else the reason (the caller REFUSES TO RUN).
+ *  1. each value ≥ MIN_EXCLUDED_LENGTH and verbatim the build's BUILD_ID (re-read from its file);
+ *  2. after blanking, every RAIL_WORD is still caught in HTML, and inside an inline RSC payload
+ *     (spelled with an escape, so only the decoded `self.__next_f.push` string can catch it). */
+export function buildValueRails(values, nextDir) {
+  let fileId = null;
+  try {
+    fileId = fs.readFileSync(path.join(nextDir, "BUILD_ID"), "utf8").trim() || null;
+  } catch {
+    fileId = null;
+  }
+  for (const v of values) {
+    if (typeof v !== "string" || v.length < MIN_EXCLUDED_LENGTH) return `excluded value ${JSON.stringify(v)} is shorter than ${MIN_EXCLUDED_LENGTH} characters`;
+    if (v !== fileId) return `excluded value ${JSON.stringify(v)} is not verbatim the build's BUILD_ID (${nextDir}/BUILD_ID)`;
+  }
+  const id = values[0] ?? "";
+  for (const w of RAIL_WORDS) {
+    if (hits(`<p>${id} canary ${w} ${id}</p>`, { buildValues: values }).size === 0) return `after blanking, the word « ${w} » is no longer caught in HTML`;
+    const inline = `<p>${id}</p><script>self.__next_f.push([1,"5:{\\"b\\":\\"${id}\\",\\"w\\":\\"${escapeOne(w)}\\"}"])</script>`;
+    if (![...hits(inline, { buildValues: values }).keys()].some((k) => k.startsWith("payload "))) return `after blanking, the inline RSC payload no longer yields « ${w} » (the self.__next_f.push parse is broken)`;
+  }
+  return null;
+}
+/** The build-bound matcher for a build directory: its values, its rails, and hits / rscHits bound to them. */
+export function buildBound(nextDir = path.join(process.cwd(), ".next")) {
+  const bv = readBuildValues(nextDir);
+  const values = buildValueList(bv);
+  return {
+    buildId: bv.buildId,
+    values,
+    rail: buildValueRails(values, nextDir),
+    hits: (t, o = {}) => hits(t, { ...o, buildValues: values }),
+    rscHits: (t, o = {}) => rscHits(t, { ...o, buildValues: values }),
+    line: `build values excluded: ${bv.buildId ? `BUILD_ID ${bv.buildId} (only)` : "none (no BUILD_ID)"}`,
+  };
+}

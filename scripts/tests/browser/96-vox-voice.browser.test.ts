@@ -41,7 +41,9 @@
 //      on the fake app the suite runs THIS section alone (sections 1–7 are the default run's), fr × 1280 + 390:
 //      the mic card's asking / « Tamara parle » + remaining time / ended × {stopped, limit, remote, lost metered} /
 //      « Micro bloqué » + the Chrome help, asserted; --captures: live-<state>-vox-<width>.png
-//      (./voice-live-fake.ts). Without a fake app: one « skipped » line.
+//      (./voice-live-fake.ts). Then « Micro bloqué » under SAFARI (VP 17/12): macOS Safari 1280 → safariDesktop, iOS
+//      Safari 390 → iosSafari (navigator.userAgentData removed, 5 touch points on iOS), shots
+//      live-mic-blocked-safari-vox-1280 / live-mic-blocked-safari-ios-vox-390. Without a fake app: one « skipped » line.
 //   9. --captures ONLY (VP 17/12, Q2), each shot ASSERTED: q2-refusal-vox-{1280,390} (the voice PATCH answered
 //      400 { error: "invalid_profile", fields: ["voice.voiceId"] } by a TEST-ONLY page.route, nothing reaches the
 //      server: the cards' group aria-invalid + described by its sentence, the focus on its tab stop, no generic
@@ -49,16 +51,16 @@
 //      féminines »; vox lists its recommended voices only, all shown, so no count button there: asserted and said);
 //      q2-playing-vox-1280 (a card PLAYING: data-state, the stop name, the progress ring; the audio paused by the
 //      test to hold the shot); q2-lend-voice-summary-vox-1280 (lend-voice: no summary line).
-//  10. Q3 (VP item 5d/e): AN ENGINE CHANGE HOLDS THE PLACE of a style control the new engine does not set. 1280,
-//      the page reloaded (nothing saved), « Plus de réglages » opened (its scales measured): the geometry of the
-//      style slots is read (each [data-vm-slot]'s height, and the style section's bottom relative to the pace slot's
-//      top), then each other engine option is chosen (a draft edit, never saved) until one shows the module's
-//      sentence ([data-vm-engine-hidden]); its slots and the bottom must be within 1 px of before (no timing: the
-//      geometry before / after), the sentence the module's own. PRESENCE: the held slot's min-height removed in
-//      page → the same read differs → RED. The original option is put back. The page's first render keeps the style
-//      rollout gate closed (account-source.ts, `opened` {} until its switch lands); the voice route's answers honour
-//      it, so the section first SAVES one voice change (another card; voice_config put back in the finally) and works
-//      on the view that save returns. The CASE IS SEEDED (VP 17/12 item 7:
+//  10. Q3 (VP item 5d/e, post-#809 rework « my original instruction was wrong »): AN ENGINE CHANGE COLLAPSES a style
+//      control the new engine does not set to JUST its sentence (no held height; ONE sentence per section, built from
+//      the hidden set). 1280, the page reloaded, one voice save first (another card; voice_config put back in the
+//      finally), « Plus de réglages » opened. Each engine option is chosen (a draft edit, never saved), the slots'
+//      short transition waited out (bounded: no inline height left): the option showing warmth + emotion and the one
+//      hiding them are found; on the hiding one, « Plus de réglages » holds the ONE combined sentence (« Ce moteur ne
+//      règle ni la chaleur ni l'expressivité de la voix. ») and no scale; on both, NOTHING OVERLAPS (the boxes of the
+//      style section's children and of the open region's children are pairwise disjoint). PRESENCE: a planted overlap
+//      (« Plus de réglages », holding the sentence, pulled 60 px up onto the child before it) → RED. --captures: q3-hidden-sentence-vox-1280. The no-layout-shift-on-
+//      MOUNT check is suite 91's (4b), unchanged. The original option is put back. The CASE IS SEEDED (VP 17/12 item 7:
 //      seed.sql opens warmth + emotion on OpenAI only, so « Comme le compte » shows them and the Grok option does
 //      not; pinned by scripts/tests/voice-module-q3-seed-premise.test.ts): no option hiding a control → RED (the
 //      check may never run empty).
@@ -73,11 +75,11 @@ import type { Locator, Page, Request } from "playwright-core";
 import { VOX_PATHS } from "../../../components/vox/routes";
 import { VOICE_FIELD_SENTENCES } from "../../../components/voice-module/field-sentences";
 import { VOICE_MODULE_MESSAGES } from "../../../components/voice-module/messages";
-import { STYLE_MESSAGES } from "../../../components/voice-module/style-messages";
+import { engineHiddenSentence } from "../../../components/voice-module/style-messages";
 import { recommendedVoices } from "../../../lib/voice/catalogue";
 import { VOICE_SAMPLE_VERSION } from "../../../lib/voice/samples";
 import { FIT_HEADROOM, fitCheck, fitLine } from "./width-fit";
-import { headedChromeUa, liveStates, voiceFakeBase, voiceFakeSkipLine } from "./voice-live-fake";
+import { headedChromeUa, liveStates, micBlockedUnderUa, SAFARI_UA, voiceFakeBase, voiceFakeSkipLine } from "./voice-live-fake";
 import { ACCOUNTS, BASE, TAB_KEY, accountEmail, assert, captureForReview, networkQuiet, newSession, ok, psql, runSuite, setViewport, signInVox, until, waitUntil } from "./helpers";
 
 const ROOT = path.join(__dirname, "..", "..", "..");
@@ -294,6 +296,28 @@ void runSuite(async () => {
         open: async (page) => {
           await until(`fake app: the agent page ${w}`, page.goto(`${fakeVox.origin}/fr${VOX_PATHS.agents}/${encodeURIComponent(id)}`, { waitUntil: "load" }));
           await until(`fake app: the mic card ${w}`, page.locator(`${MODULE} [data-vm-test-button]`).waitFor());
+        },
+      });
+    }
+    // VP 17/12 (post-Q3): « Micro bloqué » under SAFARI, a real screen: macOS Safari 1280 (safariDesktop), iOS
+    // Safari 390 (iosSafari), the module's own detection (voice-live-fake.ts micBlockedUnderUa).
+    for (const [w, ua, touchPoints, want, tag] of [
+      [1280, SAFARI_UA.desktop, 0, "safariDesktop", "safari"],
+      [390, SAFARI_UA.ios, 5, "iosSafari", "safari-ios"],
+    ] as const) {
+      await micBlockedUnderUa({
+        site: "vox",
+        l: "fr",
+        w,
+        userAgent: ua,
+        touchPoints,
+        want,
+        tag,
+        card: `${MODULE} [data-vm-test]`,
+        signIn: (page) => signInVox(page, "fr", owner, fakeVox.origin),
+        open: async (page) => {
+          await until(`fake app: the agent page ${w} (${tag})`, page.goto(`${fakeVox.origin}/fr${VOX_PATHS.agents}/${encodeURIComponent(id)}`, { waitUntil: "load" }));
+          await until(`fake app: the mic card ${w} (${tag})`, page.locator(`${MODULE} [data-vm-test-button]`).waitFor());
         },
       });
     }
@@ -619,7 +643,7 @@ void runSuite(async () => {
     }
     timing("7. lend-voice role", t);
 
-    // ── 10. Q3: an engine change holds the place of a control the engine does not set ──
+    // ── 10. Q3 (post-#809 rework): an engine change collapses a control the engine does not set to its sentence ──
     t = Date.now();
     {
       await setViewport(page, 1280);
@@ -639,19 +663,36 @@ void runSuite(async () => {
       assert.ok((await engine.count()) > 0, "q3 engine: the engine row (VOX_ENGINE_CHOICE=on, prod's switch)");
       {
         const more = page.locator(`${MODULE} [data-vm-disclosure="more"] button[aria-expanded]`);
-        if ((await more.count()) > 0 && (await more.getAttribute("aria-expanded")) === "false") await more.click();
-        type Geo = { slots: Record<string, number>; below: number; hidden: string[] };
+        type Geo = { scales: string[]; hidden: string[]; overlaps: string[] };
+        // The style section's children and the open « Plus de réglages » region's children: their boxes, pairwise
+        // DISJOINT (nothing overlaps); the scales shown; the module's engine sentences.
         const geo = () =>
           page.evaluate((mod): Geo => {
             const root = document.querySelector(mod)!;
-            const slots: Record<string, number> = {};
-            for (const el of root.querySelectorAll<HTMLElement>("[data-vm-slot]")) slots[el.dataset.vmSlot!] = Math.round(el.getBoundingClientRect().height * 10) / 10;
-            const pace = root.querySelector("[data-vm-slot]")?.getBoundingClientRect().top ?? Number.NaN;
-            const style = root.querySelector("[data-vm-style]")!.getBoundingClientRect().bottom;
-            return { slots, below: Math.round((style - pace) * 10) / 10, hidden: [...root.querySelectorAll("[data-vm-engine-hidden]")].map((e) => `${e.getAttribute("data-vm-engine-hidden")}: ${e.textContent}`) };
+            const style = root.querySelector("[data-vm-style]")!;
+            const region = root.querySelector('[data-vm-disclosure="more"] [role="region"]:not([hidden])');
+            const overlaps: string[] = [];
+            for (const parent of [style, region]) {
+              if (!parent) continue;
+              const boxes = [...parent.children].map((c) => ({ c, r: c.getBoundingClientRect() })).filter((x) => x.r.height > 0);
+              for (let i = 0; i < boxes.length; i++)
+                for (let j = i + 1; j < boxes.length; j++) {
+                  const a = boxes[i].r;
+                  const b = boxes[j].r;
+                  const y = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+                  const x = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+                  if (y > 0.5 && x > 0.5) overlaps.push(`${boxes[i].c.tagName}[${i}] ∩ ${boxes[j].c.tagName}[${j}] ${y.toFixed(1)} px`);
+                }
+            }
+            return {
+              scales: [...root.querySelectorAll("[data-vm-scale]")].map((e) => e.getAttribute("data-vm-scale")!),
+              hidden: [...root.querySelectorAll("[data-vm-engine-hidden]")].map((e) => `${e.getAttribute("data-vm-engine-hidden")}: ${e.textContent}`),
+              overlaps,
+            };
           }, MODULE);
-        const differs = (a: Geo, b: Geo) =>
-          [...new Set([...Object.keys(a.slots), ...Object.keys(b.slots)])].filter((k) => !(Math.abs((a.slots[k] ?? -99) - (b.slots[k] ?? 99)) <= 1)).map((k) => `slot ${k} ${a.slots[k]} → ${b.slots[k]} px`).concat(Math.abs(a.below - b.below) <= 1 ? [] : [`the style section's bottom (from the first slot) ${a.below} → ${b.below} px`]);
+        // The collapse's short transition over (bounded, no sleep): no slot carries an inline height any more.
+        const settled = () =>
+          waitUntil("q3 engine: the slots' transition over", () => page.evaluate((mod) => [...document.querySelectorAll<HTMLElement>(`${mod} [data-vm-slot]`)].every((s) => !s.style.height), MODULE));
         const original = await engine.inputValue();
         const all = (await engine.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))).filter(Boolean);
         // Each option once (draft edits, never saved), « Plus de réglages » opened each time (it may remount closed).
@@ -659,40 +700,55 @@ void runSuite(async () => {
           if ((await engine.inputValue()) !== o) await engine.selectOption(o);
           await networkQuiet(page, `q3 engine → ${o}`, 300, 10_000);
           if ((await more.count()) > 0 && (await more.getAttribute("aria-expanded")) === "false") await more.click();
+          await settled();
           return geo();
         };
-        const hidesFine = (g: Geo) => g.hidden.some((h) => h.startsWith("warmth") || h.startsWith("emotion"));
+        const hidesFine = (g: Geo) => g.hidden.some((h) => /^(warmth|emotion)/.test(h));
         let show: string | null = null;
         let hide: string | null = null;
         const seen: string[] = [];
         for (const o of all) {
           const g = await read(o);
-          seen.push(`${o}: slots ${JSON.stringify(g.slots)} hidden [${g.hidden.length}]`);
-          if (!show && g.slots["scale.warmth"] && g.slots["scale.emotion"] && !hidesFine(g)) show = o;
+          seen.push(`${o}: scales [${g.scales.join(",")}] hidden [${g.hidden.length}]`);
+          if (!show && g.scales.includes("warmth") && g.scales.includes("emotion")) show = o;
           if (!hide && hidesFine(g)) hide = o;
         }
         assert.ok(show, `q3 engine: the seeded switch shows warmth + emotion on one option (${seen.join(" | ")})`);
         assert.ok(hide, `q3 engine: one option hides warmth / emotion (the seed's premise): none did (${seen.join(" | ")})`);
         const before = await read(show);
-        const found = { option: hide, after: await read(hide) };
+        assert.deepEqual(before.overlaps, [], `q3 engine → ${show}: nothing overlaps (${before.overlaps.join("; ")})`);
+        const after = await read(hide);
         {
-          const d = differs(before, found.after);
-          assert.deepEqual(d, [], `q3 engine → ${found.option}: the place is held (before ${JSON.stringify(before)}, after ${JSON.stringify(found.after)})`);
-          const words = Object.values(STYLE_MESSAGES.fr.engineHidden);
-          for (const h of found.after.hidden) assert.ok(words.some((w) => h.endsWith(w)), `q3 engine: the module's sentence (${h})`);
-          // Presence: the held slot's min-height removed → the same read differs → RED.
+          // Both scales hidden by that engine → the ONE combined sentence (built from the set), the module's own words.
+          const combined = engineHiddenSentence("fr", ["warmth", "emotion"]);
+          const fine = after.hidden.filter((h) => /^(warmth|emotion)/.test(h));
+          assert.deepEqual(fine, [`warmth emotion: ${combined}`], `q3 engine → ${hide}: ONE combined sentence for « Plus de réglages » (${after.hidden.join(" | ")})`);
+          assert.deepEqual(after.scales, [], `q3 engine → ${hide}: the scales themselves are gone`);
+          assert.deepEqual(after.overlaps, [], `q3 engine → ${hide}: nothing overlaps (${after.overlaps.join("; ")})`);
+          // VP's post-merge capture: the hidden sentence (renamed q3-hidden-sentence), BEFORE the presence plant.
+          if (process.env.BROWSER_CAPTURES_DIR) {
+            await page.locator(`${MODULE} [data-vm-engine-hidden]`).last().scrollIntoViewIfNeeded();
+            await captureForReview(page, "q3-hidden-sentence-vox-1280");
+          }
+          // Presence: a planted overlap (« Plus de réglages », the box holding the sentence, pulled 60 px up onto the
+          // style section's child before it) → the same read → RED.
           await page.evaluate((mod) => {
-            for (const el of document.querySelectorAll<HTMLElement>(`${mod} [data-vm-slot-held]`)) el.style.minHeight = "0px";
+            const s = document.querySelector<HTMLElement>(`${mod} [data-vm-disclosure="more"]`);
+            if (s) s.style.marginTop = "-60px";
           }, MODULE);
-          const planted = differs(before, await geo());
-          assert.ok(planted.length > 0, "presence: the held slot released in page → the geometry read differs → RED");
-          ok(`q3 engine: ${show} → ${found.option} hides ${found.after.hidden.join(" | ")}; every slot and the style section's bottom within 1 px (${JSON.stringify(before.slots)}, below ${before.below} → ${found.after.below} px); presence: the hold released → ${planted.join("; ")} → RED`);
+          const planted = (await geo()).overlaps;
+          await page.evaluate((mod) => {
+            const s = document.querySelector<HTMLElement>(`${mod} [data-vm-disclosure="more"]`);
+            if (s) s.style.marginTop = "";
+          }, MODULE);
+          assert.ok(planted.length > 0, "presence: a planted overlap → the overlap read is RED");
+          ok(`q3 engine: ${show} (scales ${before.scales.join(", ")}) → ${hide}: « ${combined} » (ONE sentence for the section), the scales gone, nothing overlaps in the style section or « Plus de réglages »; presence: a planted overlap → ${planted.join("; ")} → RED`);
         }
         await engine.selectOption(original);
         await networkQuiet(page, "q3 engine: back to the original option", 300, 10_000);
       }
     }
-    timing("10. Q3 engine change holds the place", t);
+    timing("10. Q3 engine change: the hidden controls' sentence", t);
 
     // ── 9. --captures only: Q2 (VP 17/12), each shot ASSERTED ──
     if (process.env.BROWSER_CAPTURES_DIR) {

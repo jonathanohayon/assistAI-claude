@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { agentRouteErrorResponse } from "@/lib/api/safe-error";
 import { AGENT_CALLER_UNAUTHORIZED_BODY, requireAgentCaller, resolveAgentCallerGoogle } from "@/lib/google";
+import { classifyGoogleFailure } from "@/lib/google-failure";
 import { logEvent } from "@/lib/logger";
 import { callIdMeta } from "@/lib/call-id";
 import { cancelledAppointmentMeta } from "@/lib/client-confirm/core";
@@ -65,12 +66,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true, message: "RDV annulé." });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Erreur annulation";
+    // A closed code (lib/google-failure.ts), never the error's text: Google's
+    // message may quote the request (the caller's name, number, address).
+    const outcome = classifyGoogleFailure(err, "calendar");
     await logEvent({
       source: "calendar",
       event: "cancel_failed",
-      message: `Annulation échouée : ${msg.slice(0, 200)}`,
+      message: `Annulation échouée : ${outcome}`,
       level: "error",
-      metadata: { eventId, error: msg },
+      userId: caller.mode === "tenant" ? caller.userId : null,
+      metadata: { eventId, outcome },
     });
     // W2: a tenant session gets a fixed code (detail to the log + the admin-only
     // event); the worker keeps today's body byte-identical (call path).
