@@ -208,27 +208,13 @@ async function main() {
     return { status: res.status, bytes: callId ? text.replaceAll(callId, "<call-row-id>") : text };
   };
   const settle = () => new Promise((r) => setTimeout(r, 400)); // the email is fire-and-forget
-  let errorTextSeenOnMain = false;
   const sameAsMain = async (userId: string, label: string, t = transcript) => {
     const a = await post(mine, userId, t);
     await settle();
     const b = await post(main, userId, t);
     await settle();
     assert.equal(a.status, b.status, `${label}: same status as ${ref}`);
-    // fix/provider-text-to-codes (DECLARED edit): calls/end's `error` now carries
-    // closed codes ("owner: provider_error"), never the supplier's text. Every
-    // other byte must stay identical to ${ref}; each `error` segment of this
-    // route must be "<part>: <code>", and the same parts as the pinned route.
-    const segCodes = (bytes: string) => {
-      const j = JSON.parse(bytes) as { error?: string | null };
-      const segs = typeof j.error === "string" ? j.error.split(" | ") : null;
-      return { rest: JSON.stringify({ ...j, error: segs ? segs.map((x) => x.split(":")[0]) : j.error }), segs };
-    };
-    const ca = segCodes(a.bytes);
-    const cb = segCodes(b.bytes);
-    assert.equal(ca.rest, cb.rest, `${label}: response bytes identical to ${ref} (error text → codes aside)`);
-    for (const x of ca.segs ?? []) assert.match(x, /^(summary|client|owner): [a-z_]+$/, `${label}: error segment is a closed code: ${x}`);
-    if (cb.segs) errorTextSeenOnMain ||= cb.segs.some((x) => !/^(summary|client|owner): [a-z_]+$/.test(x));
+    assert.equal(a.bytes, b.bytes, `${label}: response bytes identical to ${ref}`);
     return a;
   };
 
@@ -241,7 +227,6 @@ async function main() {
     const r = await sameAsMain(u, label);
     assert.equal(r.status, 200);
   }
-  assert.ok(errorTextSeenOnMain, `presence control: ${ref}'s route answered supplier text in \`error\``);
   assert.equal(sends.length, 0, "0 emails for accounts that did not switch it on");
   assert.equal((await rows(sql`SELECT 1 FROM events WHERE source = 'email'`)).length, 0, "no email event either");
 
