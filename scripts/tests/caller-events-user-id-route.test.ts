@@ -1,0 +1,267 @@
+// Behavioural half of the caller-event guard (the static half:
+// scripts/tests/caller-events-user-id.test.ts).
+//
+// The REAL routes (sheets/contact, sheets/call-log, calendar/book) and the
+// REAL lib/logger.ts run; only the database is a recording double
+// (fixtures/caller-events/mock-db.ts, mapped on "@/lib/db" by a module hook
+// registered BEFORE anything imports it), the caller lookups are swapped
+// through lib/google.ts agentCallerDeps, and the tenant's Google clients are
+// in-memory fakes. Outbound HTTP / fetch are blocked first: a network attempt
+// fails the test.
+//   1. A tenant caller (the worker dialling the tenant's line, and a tenant
+//      session): every row carrying the caller's data is written with
+//      user_id = that account (client_added / client_updated, contact_failed,
+//      call_log_added, call_log_failed, book_conflict, book_failed, book_past,
+//      book_invalid). book_failed stores a closed code, never the error text.
+//   2. No account (an unknown dialled number): book_past / book_invalid
+//      write NO row (no caller data on an account-less row).
+//   3. lib/logger.ts accountlessViolation: a "tenant" name without a user id
+//      throws in test (nothing written); production writes the row and an
+//      admin-only tenant_event_without_account (its name only); a listed
+//      account-less name and an admin name pass (presence controls).
+// Mock data only (+1555, example.test). No DB, no network.
+// Run with:  npx tsx scripts/tests/caller-events-user-id-route.test.ts
+
+import assert from "node:assert/strict";
+import http from "node:http";
+import https from "node:https";
+import * as nodeModule from "node:module";
+
+// ── Network blocked before any driver / route is imported ─────────────────
+const outbound: string[] = [];
+const block = (mod: typeof http | typeof https, proto: string) => {
+  const deny = ((...args: unknown[]) => {
+    const a = args[0] as { hostname?: string; host?: string } | string | URL;
+    const host = typeof a === "string" ? a : a instanceof URL ? a.host : (a?.hostname ?? a?.host ?? "?");
+    outbound.push(`${proto}${host}`);
+    throw new Error(`outbound request blocked in test: ${proto}${host}`);
+  }) as typeof http.request;
+  mod.request = deny;
+  mod.get = deny as unknown as typeof http.get;
+};
+block(http, "http://");
+block(https, "https://");
+globalThis.fetch = (async (input: unknown) => {
+  outbound.push(`fetch:${String(input)}`);
+  throw new Error(`outbound fetch blocked in test: ${String(input)}`);
+}) as typeof fetch;
+
+// registerHooks (Node >= 22.15) is missing from the repo's @types/node.
+type ResolveHook = (specifier: string, context: unknown, next: (specifier: string, context: unknown) => unknown) => unknown;
+const { registerHooks } = nodeModule as unknown as { registerHooks: (hooks: { resolve: ResolveHook }) => void };
+const MOCK_DB = new URL("./fixtures/caller-events/mock-db.ts", import.meta.url).href;
+registerHooks({
+  resolve(specifier, context, next) {
+    return specifier === "@/lib/db" ? { url: MOCK_DB, shortCircuit: true } : next(specifier, context);
+  },
+});
+
+const SECRET = "test-internal-secret";
+const env = process.env as Record<string, string | undefined>;
+for (const k of Object.keys(env)) if (/^DATABASE_URL$|^BOOKING_HOURS$|^EVENT_PII_HASH_KEY$|^SECRETS_KEY$/.test(k)) delete env[k];
+env.INTERNAL_SECRET = SECRET;
+// Strict mode for the whole run: a tenant event with no account THROWS.
+env.NODE_ENV = "test";
+
+const PHONE_OK = "+15555550100";
+const PHONE_UNKNOWN = "+15555550199";
+const USER_OK = "00000000-0000-4000-8000-0000000000c1";
+const SESSION_USER = "00000000-0000-4000-8000-0000000000c2";
+const CALLER_NAME = "Mock Client";
+const CALLER_PHONE = "+15555550123";
+const CALLER_EMAIL = "mock.client@example.test";
+
+type Fail = { api: string; error: () => Error } | null;
+/** googleapis-shaped failure (GaxiosError: message + response); mock text quoting the caller. */
+const invalidGrant = () =>
+  Object.assign(new Error(`invalid_grant for ${CALLER_NAME} ${CALLER_PHONE}`), { response: { status: 400, data: { error: "invalid_grant" } } });
+
+function fakeGoogle(userId: string, fail: Fail) {
+  const rec = (api: string, data: unknown) => async () => {
+    if (fail && fail.api === api) throw fail.error();
+    return { data };
+  };
+  return {
+    calendar: {
+      events: {
+        list: rec("calendar.events.list", {
+          items: [{ id: "evt-1", summary: "RDV", start: { dateTime: "2030-01-07T11:00:00+02:00" }, end: { dateTime: "2030-01-07T11:30:00+02:00" } }],
+        }),
+        insert: rec("calendar.events.insert", { id: "evt-new", htmlLink: "https://calendar.example.test/evt-new" }),
+      },
+    },
+    sheets: {
+      spreadsheets: {
+        get: rec("sheets.spreadsheets.get", { sheets: [{ properties: { title: "Clients", sheetId: 11 } }, { properties: { title: "Appels", sheetId: 12 } }] }),
+        batchUpdate: rec("sheets.spreadsheets.batchUpdate", { replies: [] }),
+        values: {
+          get: rec("sheets.spreadsheets.values.get", { values: [["Nom", "Téléphone"]] }),
+          update: rec("sheets.spreadsheets.values.update", {}),
+          append: rec("sheets.spreadsheets.values.append", {}),
+        },
+      },
+    },
+    calendarId: `cal-${userId}`,
+    sheetId: `sheet-${userId}`,
+    timeZone: null,
+    site: "reception",
+  };
+}
+
+async function main() {
+  const { NextRequest } = await import("next/server");
+  const { writtenRows } = (await import(MOCK_DB)) as typeof import("./fixtures/caller-events/mock-db");
+  const google = await import("../../lib/google");
+  const { logEvent } = await import("../../lib/logger");
+
+  let fail: Fail = null;
+  let sessionUser: string | null = null;
+  const deps = google.agentCallerDeps as unknown as Record<string, unknown>;
+  deps.auth = async () => (sessionUser ? { user: { id: sessionUser }, expires: "2099-01-01T00:00:00.000Z" } : null);
+  deps.emailVerified = async () => true;
+  deps.resolveTenantByPhone = async (phone: string) => (phone === PHONE_OK ? { user: { id: USER_OK } } : null);
+  deps.getTenantGoogleClients = async (userId: string) => (userId === USER_OK || userId === SESSION_USER ? fakeGoogle(userId, fail) : null);
+
+  const contact = await import("../../app/api/sheets/contact/route");
+  const callLog = await import("../../app/api/sheets/call-log/route");
+  const book = await import("../../app/api/calendar/book/route");
+
+  type Who = "worker" | "session" | "unknown";
+  const call = async (POST: (r: InstanceType<typeof NextRequest>) => Promise<Response>, route: string, who: Who, body: unknown, f: Fail = null) => {
+    fail = f;
+    sessionUser = who === "session" ? SESSION_USER : null;
+    writtenRows().length = 0;
+    const headers: Record<string, string> = { "content-type": "application/json" };
+    if (who !== "session") {
+      headers["x-internal-secret"] = SECRET;
+      headers["x-tenant-phone"] = who === "unknown" ? PHONE_UNKNOWN : PHONE_OK;
+    }
+    const res = await POST(new NextRequest(`https://example.test/api/${route}`, { method: "POST", headers, body: JSON.stringify(body) }));
+    return { status: res.status, rows: writtenRows().map((w) => w.row) };
+  };
+  const one = (rows: Record<string, unknown>[], event: string) => {
+    const got = rows.filter((r) => r.event === event);
+    assert.equal(got.length, 1, `exactly one ${event} row (rows: ${rows.map((r) => r.event).join(", ")})`);
+    return got[0];
+  };
+
+  let checks = 0;
+  const CONTACT = { name: CALLER_NAME, phone: CALLER_PHONE, email: CALLER_EMAIL, notes: "first" };
+  for (const [who, account] of [["worker", USER_OK], ["session", SESSION_USER]] as const) {
+    // ── sheets/contact ──
+    {
+      const r = await call(contact.POST, "sheets/contact", who, CONTACT);
+      assert.equal(r.status, 200, `contact ${who}: 200`);
+      const row = one(r.rows, "client_added");
+      assert.equal(row.userId, account, `client_added (${who}): user_id = the caller's account`);
+      assert.ok((row.metadata as Record<string, unknown>).phoneHash, "client_added carries the caller's phone hash (the data this guard is about)");
+      checks++;
+    }
+    {
+      const r = await call(contact.POST, "sheets/contact", who, CONTACT, { api: "sheets.spreadsheets.values.get", error: invalidGrant });
+      assert.equal(r.status, 500, `contact failure ${who}: 500`);
+      assert.equal(one(r.rows, "contact_failed").userId, account, `contact_failed (${who}): user_id = the caller's account`);
+      checks++;
+    }
+    // ── calendar/book ──
+    const BOOK = { name: CALLER_NAME, phone: CALLER_PHONE, date: "2030-01-07", time: "14:00", duration: 30 };
+    {
+      const r = await call(book.POST, "calendar/book", who, BOOK, { api: "calendar.events.insert", error: invalidGrant });
+      assert.equal(r.status, 500, `book failure ${who}: 500`);
+      const row = one(r.rows, "book_failed");
+      assert.equal(row.userId, account, `book_failed (${who}): user_id = the caller's account`);
+      const meta = row.metadata as Record<string, unknown>;
+      assert.equal(meta.outcome, "token", "book_failed: the closed code (lib/google-failure.ts)");
+      assert.equal("error" in meta, false, "book_failed: no error text in metadata");
+      assert.equal(row.message, "Réservation échouée : token", "book_failed: the message carries the code, not the error text");
+      assert.ok(!String(row.message).includes("invalid_grant for"), "book_failed: Google's text is not in the message");
+      checks++;
+    }
+    {
+      const r = await call(book.POST, "calendar/book", who, { ...BOOK, time: "11:00" });
+      assert.equal(r.status, 409, `book conflict ${who}: 409`);
+      assert.equal(one(r.rows, "book_conflict").userId, account, `book_conflict (${who}): user_id`);
+      checks++;
+    }
+    {
+      // The clock is real: a 2001 slot is always past.
+      const r = await call(book.POST, "calendar/book", who, { ...BOOK, date: "2001-01-08" });
+      assert.equal(r.status, 400, `book past ${who}: 400`);
+      assert.equal(one(r.rows, "book_past").userId, account, `book_past (${who}): user_id`);
+      checks++;
+    }
+    {
+      const r = await call(book.POST, "calendar/book", who, { name: CALLER_NAME });
+      assert.equal(r.status, 400, `book invalid ${who}: 400`);
+      assert.equal(one(r.rows, "book_invalid").userId, account, `book_invalid (${who}): user_id`);
+      checks++;
+    }
+  }
+
+  // ── sheets/call-log (worker only: requireInternalSecret) ──
+  {
+    const body = { fromNumber: CALLER_PHONE, callerName: CALLER_NAME, durationSeconds: 61, type: "info" };
+    const ok = await call(callLog.POST, "sheets/call-log", "worker", body);
+    assert.equal(ok.status, 200, "call-log: 200");
+    assert.equal(one(ok.rows, "call_log_added").userId, USER_OK, "call_log_added: user_id = the caller's account");
+    const ko = await call(callLog.POST, "sheets/call-log", "worker", body, { api: "sheets.spreadsheets.batchUpdate", error: invalidGrant });
+    assert.equal(ko.status, 500, "call-log failure: 500");
+    assert.equal(one(ko.rows, "call_log_failed").userId, USER_OK, "call_log_failed: user_id = the caller's account");
+    checks += 2;
+  }
+
+  // ── No account: no caller data on an account-less row ──
+  {
+    const past = await call(book.POST, "calendar/book", "unknown", { name: CALLER_NAME, phone: CALLER_PHONE, date: "2001-01-08", time: "14:00", duration: 30 });
+    assert.equal(past.status, 400, "unknown tenant, past slot: 400 as before");
+    assert.deepEqual(past.rows, [], "unknown tenant, past slot: no row at all (no account to attribute the caller's data to)");
+    const invalid = await call(book.POST, "calendar/book", "unknown", { name: CALLER_NAME });
+    assert.equal(invalid.status, 400, "unknown tenant, invalid body: 400 as before");
+    assert.deepEqual(invalid.rows, [], "unknown tenant, invalid body: no row");
+    checks += 2;
+  }
+
+  // ── lib/logger.ts accountlessViolation ──
+  {
+    writtenRows().length = 0;
+    await assert.rejects(
+      logEvent({ source: "calendar", event: "book_conflict", message: "m", metadata: { date: "2030-01-07" } }),
+      /tenant event "book_conflict" written with no account/,
+      "test mode: a tenant name with no user id throws",
+    );
+    assert.deepEqual(writtenRows(), [], "test mode: nothing is written");
+    // Presence controls: the same event WITH a user id is written; a listed
+    // account-less name and an admin name without one are written.
+    await logEvent({ source: "calendar", event: "book_conflict", message: "m", userId: USER_OK });
+    await logEvent({ source: "auth", event: "login_failed", message: "Login refusé — email inconnu", level: "warn" });
+    await logEvent({ source: "tenant", event: "unknown_dialed_number", message: "m", metadata: { toNumber: PHONE_UNKNOWN } });
+    assert.deepEqual(writtenRows().map((w) => [w.row.event, w.row.userId]), [["book_conflict", USER_OK], ["login_failed", null], ["unknown_dialed_number", null]]);
+    checks += 2;
+
+    env.NODE_ENV = "production";
+    writtenRows().length = 0;
+    const errors: unknown[][] = [];
+    const realError = console.error;
+    console.error = (...a: unknown[]) => void errors.push(a);
+    try {
+      await logEvent({ source: "calendar", event: "book_conflict", message: `refused for ${CALLER_NAME}`, metadata: { name: CALLER_NAME } });
+    } finally {
+      console.error = realError;
+      env.NODE_ENV = "test";
+    }
+    const rows = writtenRows().map((w) => w.row);
+    assert.deepEqual(rows.map((r) => [r.event, r.userId]), [["tenant_event_without_account", null], ["book_conflict", null]], "production: never throws; the admin-only report, then the row as before");
+    assert.deepEqual(rows[0].metadata, { originalEvent: "book_conflict" }, "the report carries the name only");
+    assert.ok(!JSON.stringify(rows[0]).includes(CALLER_NAME), "the report carries no caller data");
+    assert.ok(errors.some((a) => String(a[0]).includes('tenant event "book_conflict" written with no account')), "production: a server-log line");
+    checks++;
+  }
+
+  assert.deepEqual(outbound, [], `no network attempt: ${outbound.join(", ")}`);
+  console.log(`ok: ${checks} caller-event checks (rows on the caller's account; none without one; the logger's class assert)`);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

@@ -277,6 +277,7 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   summary_failed: "tenant", // web
   summary_generated: "tenant", // web
   tenant_deleted: "admin", // web; W2 admin: an admin deletion audit
+  tenant_event_without_account: "admin", // web; NEW admin: a tenant event written with no account (lib/logger.ts accountlessViolation); its name only
   tenant_fallback_used: "admin", // web; W2 admin: platform call routing fallback
   tenant_not_found: "admin", // web; W2 admin: platform call routing miss
   tenant_sync_errors: "tenant", // web
@@ -391,4 +392,32 @@ export function intakeEventName(
 ): { event: string; metadata?: Record<string, unknown> } {
   if (isClassifiedEventName(posted.event, classes)) return { event: posted.event, metadata: posted.metadata };
   return { event: WORKER_EVENT_UNCLASSIFIED, metadata: { ...(posted.metadata ?? {}), originalEvent: posted.event } };
+}
+
+/**
+ * The event names that may LEGITIMATELY be written with no account (user_id
+ * NULL), each with its reason. Every other "tenant" name must reach its row
+ * with a user_id: such a row is reached by neither scrub (#706 at the
+ * account's deletion: no account; #708 orphan scrub: created after its
+ * cutoff), so caller data in it would stay forever.
+ * Enforced by lib/logger.ts (accountlessViolation: throws in development /
+ * test, an admin-only event in production) and statically by
+ * scripts/tests/caller-events-user-id.test.ts. A listed name never carries a
+ * raw caller value (hash helpers only).
+ */
+export const ACCOUNTLESS_EVENTS: Readonly<Record<string, string>> = {
+  login_failed: "the unknown-address branch: no account has that address (the wrong-password branch passes userId); metadata is the attempted address's hash only",
+  password_reset_refused: "the token matched no account (invalid / expired / used / other site): there is no account to attribute; metadata { site } only",
+  set_password_refused: "the setup link matched no account (invalid / used / expired / other site): there is no account to attribute; metadata { site } only",
+  self_account_deleted: "logged AFTER the account is deleted (events.user_id is a FK: the account id would make the insert fail); the deletion audit, deletedUserId + the owner's own address hash, no caller data",
+};
+
+/**
+ * True when writing `event` with no account breaks the rule above: a "tenant"
+ * name, not listed in ACCOUNTLESS_EVENTS, with no user id.
+ */
+export function accountlessViolation(event: string, userId: string | null | undefined): boolean {
+  if (userId) return false;
+  if (Object.prototype.hasOwnProperty.call(ACCOUNTLESS_EVENTS, event)) return false;
+  return eventClass(event) === "tenant";
 }

@@ -21,6 +21,7 @@ import { eq } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { events, phoneNumbers } from "@/lib/db/schema";
+import { accountlessViolation } from "@/lib/event-classes";
 import { eventForStorage } from "@/lib/event-pii";
 import { recordLogFailure } from "@/lib/log-failures";
 
@@ -106,6 +107,29 @@ export async function resolveEventUserId(
 
 export async function logEvent(ev: LogEvent): Promise<void> {
   const resolvedUserId = await resolveEventUserId(ev);
+
+  // A "tenant" event must reach its row with an account (lib/event-classes.ts
+  // ACCOUNTLESS_EVENTS lists the few that legitimately have none): a row with
+  // user_id NULL is reached by neither scrub (#706 at deletion, #708 orphans),
+  // so caller data in it would stay forever.
+  //   development / test : throws, nothing is written (the bug shows at once);
+  //   anything else      : never throws; the row is written as before and an
+  //                        admin-only event names the offending event (its
+  //                        name only, no message, no metadata).
+  if (accountlessViolation(ev.event, resolvedUserId)) {
+    const env = process.env.NODE_ENV;
+    if (env === "development" || env === "test") {
+      throw new Error(`[logger] tenant event "${ev.event}" written with no account (pass userId, or list it in ACCOUNTLESS_EVENTS with its reason)`);
+    }
+    console.error(`[logger] tenant event "${ev.event}" written with no account`);
+    await logEvent({
+      source: ev.source,
+      event: "tenant_event_without_account",
+      message: `Tenant event written with no account: ${ev.event}`,
+      level: "error",
+      metadata: { originalEvent: ev.event },
+    });
+  }
 
   // No caller number or email address in clear (lib/event-pii.ts): the
   // tenant was resolved above from the raw values; what is stored and
