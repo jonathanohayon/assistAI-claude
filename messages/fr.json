@@ -564,10 +564,7 @@
     "alreadyRegisteredOk": "Compris",
     "backHome": "← Retour",
     "forgotLink": "Mot de passe oublié ?",
-    "resetNotice": "Votre mot de passe est changé. Connectez-vous.",
-    "paymentAccountGone": "Ce compte n'existe plus : ce paiement ne peut pas activer d'abonnement. Contactez-nous pour être remboursé.",
-    "paymentAccountGoneNoContact": "Ce compte n'existe plus : ce paiement ne peut pas activer d'abonnement.",
-    "paymentFailed": "Le paiement n'a pas abouti."
+    "resetNotice": "Votre mot de passe est changé. Connectez-vous."
   },
   "PasswordReset": {
     "forgot": {

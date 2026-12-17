@@ -11,7 +11,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
-import { AuthNotice, AuthOr, AuthPanel } from "@/components/vox/AuthPanel";
+import { AuthOr, AuthPanel } from "@/components/vox/AuthPanel";
 import type { VoxFormAction, VoxSignInState, VoxSignUpState } from "@/components/vox/auth-state";
 import { safeVoxCallback, signInHasAuthError, signInNotice, signUpUnavailableNotice } from "@/components/vox/auth-state";
 import { TextLink } from "@/components/vox/Button";
@@ -21,8 +21,6 @@ import { voxT, type VoxMessages } from "@/components/vox/i18n";
 import type { VoxLocale } from "@/components/vox/locales";
 import { ResetPasswordForm } from "@/components/vox/ResetPasswordForm";
 import { VoxMessagesScope } from "@/components/vox/MessagesScope";
-import { showsAccountGone, showsPaymentFailed } from "@/lib/payment-account-gone";
-import { voxSupportEmail } from "@/lib/vox-support-email";
 import { voxHref } from "@/components/vox/routes";
 import { PageHead } from "@/components/vox/Section";
 import { SignInForm } from "@/components/vox/SignInForm";
@@ -82,7 +80,7 @@ function Aside({ text, href, link }: { text: string; href: string; link: string 
   );
 }
 
-export type VoxSignInSearch = { notice?: string | string[]; error?: string | string[]; callbackUrl?: string | string[]; payment?: string | string[] };
+export type VoxSignInSearch = { notice?: string | string[]; error?: string | string[]; callbackUrl?: string | string[] };
 
 export async function renderSignInPage(locale: string, search: VoxSignInSearch, deps: VoxAuthPageDeps) {
   const l = await requireVox(locale);
@@ -101,13 +99,6 @@ export async function renderSignInPage(locale: string, search: VoxSignInSearch, 
             <p className="vx-note">{t("auth.signIn.googleHint")}</p>
             <AuthOr label={t("auth.or")} />
           </>
-        ) : null}
-        {/* A payment for an account that no longer exists (the HYP callback, PR 2): the fixed token only. */}
-        {showsAccountGone(search.payment) ? <VoxAccountGone withContact={t("auth.signIn.paymentAccountGone")} withoutContact={t("auth.signIn.paymentAccountGoneNoContact")} /> : null}
-        {showsPaymentFailed(search.payment) ? (
-          <AuthNotice tone="info">
-            <span data-vox-payment-failed>{t("auth.signIn.paymentFailed")}</span>
-          </AuthNotice>
         ) : null}
         <SignInForm
           locale={l}
@@ -189,27 +180,5 @@ export async function renderVerifyPage(locale: string, search: VoxVerifySearch =
     <VoxMessagesScope locale={l} scope="auth">
       <VerifyEmailForm {...p} />
     </VoxMessagesScope>
-  );
-}
-
-/** The account-gone payment line. With vox's support e-mail set: the sentence + a mailto (V4 keeps vox's
- *  auth pages free of messaging-app and third-party links). Unset (prod today): the sentence WITHOUT its
- *  contact clause (VP 18/12): nothing to contact, and the admin alert triggers the refund from our side. */
-function VoxAccountGone({ withContact, withoutContact }: { withContact: string; withoutContact: string }) {
-  const email = voxSupportEmail();
-  if (!email) {
-    return (
-      <AuthNotice tone="info">
-        <span data-vox-account-gone>{withoutContact}</span>
-      </AuthNotice>
-    );
-  }
-  return (
-    <AuthNotice tone="info">
-      <span data-vox-account-gone>{withContact}</span>{" "}
-      <a href={`mailto:${email}`} data-vox-account-gone-contact>
-        {email}
-      </a>
-    </AuthNotice>
   );
 }

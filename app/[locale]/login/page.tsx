@@ -11,9 +11,7 @@ import { FORGOT_PASSWORD_PATH } from "@/lib/auth/sign-in-path";
 import { Link } from "@/i18n/navigation";
 import { withDoorParam } from "@/lib/doors-ui";
 import { currentSite } from "@/lib/site-from-headers";
-import { supportContact } from "@/lib/support-contact";
 
-import { AccountGoneNotice, showsAccountGone, showsPaymentFailed } from "./account-gone-notice";
 import { AlreadyRegisteredModal } from "./already-registered-modal";
 import { LoginGoogleBlock } from "./google-block";
 
@@ -31,7 +29,6 @@ export default async function LoginPage(props: {
     reason?: string;
     notice?: string;
     door?: string;
-    payment?: string | string[];
   }>;
 }) {
   const { locale } = await props.params;
@@ -45,7 +42,6 @@ export default async function LoginPage(props: {
     reason,
     notice,
     door,
-    payment,
   } = await props.searchParams;
   const t = await getTranslations({ locale, namespace: "Login" });
   // Computed on the server for the request's site (proxy header).
@@ -138,19 +134,6 @@ export default async function LoginPage(props: {
               className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
             >
               {t("idleNotice")}
-            </p>
-          )}
-          {/* A payment for an account that no longer exists (the HYP callback): the fixed token only. */}
-          {showsAccountGone(payment) && !error && (
-            <AccountGoneNotice
-              withContact={t("paymentAccountGone")}
-              withoutContact={t("paymentAccountGoneNoContact")}
-              contact={supportContact("reception", locale)}
-            />
-          )}
-          {showsPaymentFailed(payment) && !error && (
-            <p role="status" data-login-payment-failed className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-              {t("paymentFailed")}
             </p>
           )}
           {/* After a password reset (components/password-reset/ResetPasswordForm.tsx):

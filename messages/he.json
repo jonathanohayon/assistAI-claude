@@ -564,10 +564,7 @@
     "alreadyRegisteredOk": "הבנתי",
     "backHome": "→ חזרה",
     "forgotLink": "שכחתם את הסיסמה?",
-    "resetNotice": "הסיסמה שונתה. אפשר להתחבר.",
-    "paymentAccountGone": "החשבון הזה כבר לא קיים: התשלום הזה לא יכול להפעיל מנוי. צור איתנו קשר כדי לקבל החזר.",
-    "paymentAccountGoneNoContact": "החשבון הזה כבר לא קיים: התשלום הזה לא יכול להפעיל מנוי.",
-    "paymentFailed": "התשלום לא הושלם."
+    "resetNotice": "הסיסמה שונתה. אפשר להתחבר."
   },
   "PasswordReset": {
     "forgot": {

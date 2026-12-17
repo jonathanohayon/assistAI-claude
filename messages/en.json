@@ -564,10 +564,7 @@
     "alreadyRegisteredOk": "Got it",
     "backHome": "← Back",
     "forgotLink": "Forgot your password?",
-    "resetNotice": "Your password has been changed. Sign in.",
-    "paymentAccountGone": "This account no longer exists: this payment can't activate a subscription. Contact us to get a refund.",
-    "paymentAccountGoneNoContact": "This account no longer exists: this payment can't activate a subscription.",
-    "paymentFailed": "The payment didn't go through."
+    "resetNotice": "Your password has been changed. Sign in."
   },
   "PasswordReset": {
     "forgot": {
