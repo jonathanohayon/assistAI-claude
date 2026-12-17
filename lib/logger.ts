@@ -23,7 +23,6 @@ import { db } from "@/lib/db";
 import { events, phoneNumbers } from "@/lib/db/schema";
 import { accountlessViolation } from "@/lib/event-classes";
 import { eventForStorage } from "@/lib/event-pii";
-import { SCRUBBED_MESSAGE, scrubEventMetadata } from "@/lib/events/scrub";
 import { recordLogFailure } from "@/lib/log-failures";
 
 export type LogLevel = "info" | "warn" | "error";
@@ -114,13 +113,10 @@ export async function logEvent(ev: LogEvent): Promise<void> {
   // user_id NULL is reached by neither scrub (#706 at deletion, #708 orphans),
   // so caller data in it would stay forever.
   //   development / test : throws, nothing is written (the bug shows at once);
-  //   anything else      : never throws (call path); the row is written
-  //                        STRIPPED by the account-deletion scrub's own rule
-  //                        (lib/events/scrub.ts: no message, ids / codes /
-  //                        numbers only), and an admin-only event names the
-  //                        offending event (its name only).
-  const strip = accountlessViolation(ev.event, resolvedUserId);
-  if (strip) {
+  //   anything else      : never throws; the row is written as before and an
+  //                        admin-only event names the offending event (its
+  //                        name only, no message, no metadata).
+  if (accountlessViolation(ev.event, resolvedUserId)) {
     const env = process.env.NODE_ENV;
     if (env === "development" || env === "test") {
       throw new Error(`[logger] tenant event "${ev.event}" written with no account (pass userId, or list it in ACCOUNTLESS_EVENTS with its reason)`);
@@ -138,8 +134,7 @@ export async function logEvent(ev: LogEvent): Promise<void> {
   // No caller number or email address in clear (lib/event-pii.ts): the
   // tenant was resolved above from the raw values; what is stored and
   // mirrored is the scrubbed copy.
-  const scrubbed = eventForStorage(ev);
-  const stored = strip ? { message: SCRUBBED_MESSAGE, metadata: scrubEventMetadata(scrubbed.metadata) } : scrubbed;
+  const stored = eventForStorage(ev);
 
   try {
     await db.insert(events).values({

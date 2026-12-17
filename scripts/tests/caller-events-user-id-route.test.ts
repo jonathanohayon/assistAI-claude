@@ -16,11 +16,9 @@
 //   2. No account (an unknown dialled number): book_past / book_invalid
 //      write NO row (no caller data on an account-less row).
 //   3. lib/logger.ts accountlessViolation: a "tenant" name without a user id
-//      throws in test (nothing written); production never throws, writes the
-//      row STRIPPED by lib/events/scrub.ts (no message, ids / codes / numbers
-//      only: no name, hash, last 4 or free text) and an admin-only
-//      tenant_event_without_account (its name only); a listed account-less
-//      name and an admin name pass (presence controls).
+//      throws in test (nothing written); production writes the row and an
+//      admin-only tenant_event_without_account (its name only); a listed
+//      account-less name and an admin name pass (presence controls).
 // Mock data only (+1555, example.test). No DB, no network.
 // Run with:  npx tsx scripts/tests/caller-events-user-id-route.test.ts
 
@@ -246,36 +244,17 @@ async function main() {
     const realError = console.error;
     console.error = (...a: unknown[]) => void errors.push(a);
     try {
-      await logEvent({
-        source: "calendar",
-        event: "book_conflict",
-        message: `Réservation refusée pour ${CALLER_NAME} (${CALLER_PHONE})`,
-        level: "warn",
-        metadata: { eventId: "evt-1", outcome: "token", duration: 30, name: CALLER_NAME, phone: CALLER_PHONE, email: CALLER_EMAIL, note: `rappeler ${CALLER_NAME}`, nested: { callerName: CALLER_NAME, fromLast4: "0123" } },
-      });
-      // Control: the same event WITH its account is written whole, no report.
-      await logEvent({ source: "calendar", event: "book_conflict", message: `Réservation refusée pour ${CALLER_NAME}`, userId: USER_OK, metadata: { name: CALLER_NAME } });
+      await logEvent({ source: "calendar", event: "book_conflict", message: `refused for ${CALLER_NAME}`, metadata: { name: CALLER_NAME } });
     } finally {
       console.error = realError;
       env.NODE_ENV = "test";
     }
-    const control = writtenRows().map((w) => w.row).slice(2);
-    assert.deepEqual(control.map((r) => [r.event, r.userId, r.message]), [["book_conflict", USER_OK, `Réservation refusée pour ${CALLER_NAME}`]], "control: an event with its account is neither stripped nor reported");
-    writtenRows().splice(2);
     const rows = writtenRows().map((w) => w.row);
-    assert.deepEqual(rows.map((r) => [r.event, r.userId]), [["tenant_event_without_account", null], ["book_conflict", null]], "production: never throws; the admin-only report, then the stripped row");
+    assert.deepEqual(rows.map((r) => [r.event, r.userId]), [["tenant_event_without_account", null], ["book_conflict", null]], "production: never throws; the admin-only report, then the row as before");
     assert.deepEqual(rows[0].metadata, { originalEvent: "book_conflict" }, "the report carries the name only");
-    const stripped = rows[1];
-    assert.equal(stripped.message, "", "the stripped row: no free-text message (SCRUBBED_MESSAGE)");
-    assert.equal(stripped.level, "warn", "the stripped row keeps its level");
-    assert.equal(stripped.source, "calendar", "the stripped row keeps its source");
-    assert.deepEqual(stripped.metadata, { eventId: "evt-1", outcome: "token", duration: 30 }, "the stripped row: ids / codes / numbers only");
-    for (const r of rows) {
-      const text = JSON.stringify(r);
-      for (const bit of [CALLER_NAME, "Mock", "0123", "Hash", "Last4", "rappeler", "example.test"]) assert.ok(!text.includes(bit), `no caller-derived value (${bit}) in ${r.event}`);
-    }
+    assert.ok(!JSON.stringify(rows[0]).includes(CALLER_NAME), "the report carries no caller data");
     assert.ok(errors.some((a) => String(a[0]).includes('tenant event "book_conflict" written with no account')), "production: a server-log line");
-    checks += 2;
+    checks++;
   }
 
   assert.deepEqual(outbound, [], `no network attempt: ${outbound.join(", ")}`);

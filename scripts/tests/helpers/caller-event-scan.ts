@@ -227,16 +227,7 @@ function entryValue(src: string, code: string, open: number, close: number, key:
   return "(no event key)";
 }
 
-export type Finding = {
-  file: string;
-  line: number;
-  event: string;
-  refs: string[];
-  raw: string[];
-  userId: boolean;
-  /** The userId comes only through a conditional spread (`...(x ? { userId } : {})`): absent on some paths. */
-  userIdConditional: boolean;
-};
+export type Finding = { file: string; line: number; event: string; refs: string[]; raw: string[]; userId: boolean };
 
 /**
  * Every EVENT OBJECT of a file (an object literal holding `source:` AND
@@ -264,7 +255,6 @@ export function eventObjects(file: string, source: string): Finding[] {
       refs: callerRefs(obj),
       raw: rawCallerRefs(obj),
       userId: passesUserId(entries),
-      userIdConditional: passesUserId(entries) && !entries.some((e) => /^userId\s*(?::|$)/.test(e)),
     });
   }
   return out;
