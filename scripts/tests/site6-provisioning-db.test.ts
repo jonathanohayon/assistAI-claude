@@ -90,7 +90,9 @@ async function main() {
       { email, displayName: "Mock Co", plan: TRIAL_PLAN_KEY, locale: "en", emailVerified: true, passwordHash: "mock-hash", door, site },
       // Every door product usable: a door trial WOULD start on reception; never on vox.
       // SITES_LIVE=leads: the leads site is open (SITE10); it changes nothing for reception / vox.
-      { env: { CAMPAIGN_DISPATCH: "on", CLIENT_AGENT: "all", SITES_LIVE: "leads" }, recordNotify: async () => assert.fail("no notify record expected") },
+      // The env seam REPLACES process.env for provisionTenant, so the trial key must be in it too
+      // (one trial per e-mail fails closed without it: the sign-up would be deferred).
+      { env: { CAMPAIGN_DISPATCH: "on", CLIENT_AGENT: "all", SITES_LIVE: "leads", TRIAL_EMAIL_KEY: process.env.TRIAL_EMAIL_KEY }, recordNotify: async () => assert.fail("no notify record expected") },
     );
 
   const before = Date.now();
