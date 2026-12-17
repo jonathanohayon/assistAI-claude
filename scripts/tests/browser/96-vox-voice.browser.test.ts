@@ -680,6 +680,11 @@ void runSuite(async () => {
           assert.deepEqual(d, [], `q3 engine → ${found.option}: the place is held (before ${JSON.stringify(before)}, after ${JSON.stringify(found.after)})`);
           const words = Object.values(STYLE_MESSAGES.fr.engineHidden);
           for (const h of found.after.hidden) assert.ok(words.some((w) => h.endsWith(w)), `q3 engine: the module's sentence (${h})`);
+          // VP's post-merge capture (#809): the held slot with its sentence, taken BEFORE the presence plant alters it.
+          if (process.env.BROWSER_CAPTURES_DIR) {
+            await page.locator(`${MODULE} [data-vm-slot-held]`).first().scrollIntoViewIfNeeded();
+            await captureForReview(page, "q3-held-slot-vox-1280");
+          }
           // Presence: the held slot's min-height removed → the same read differs → RED.
           await page.evaluate((mod) => {
             for (const el of document.querySelectorAll<HTMLElement>(`${mod} [data-vm-slot-held]`)) el.style.minHeight = "0px";
