@@ -276,7 +276,15 @@ async function main() {
     assert.equal(client()[0].vars!["1"], `Votre rendez-vous du jeudi 19 novembre à 10:30 est confirmé. · — Demo Salon · ${callLine}`);
     assert.equal(owner().length, 0, `owner recap still skipped (${scenario})`);
     assert.equal(onBranch.status, onPrev.status, scenario);
-    assert.equal(norm(onBranch.json), norm(onPrev.json), `same route response (${scenario})`);
+    if (scenario === "summary_failed") {
+      // fix/provider-text-to-codes (DECLARED edit): the answer's `error` is now
+      // the closed code, never the summary supplier's text; every other byte as before.
+      assert.equal(onBranch.json.error, "summary: provider_error", "the answer carries the code");
+      assert.ok(String(onPrev.json.error).includes("OpenAI"), "presence control: the previous route answered the supplier text");
+      assert.equal(norm({ ...onBranch.json, error: "<code>" }), norm({ ...onPrev.json, error: "<code>" }), `same route response (${scenario}, error text → code aside)`);
+    } else {
+      assert.equal(norm(onBranch.json), norm(onPrev.json), `same route response (${scenario})`);
+    }
     const [row] = rows<{ s: string | null; e: string | null }>(
       await exec(sql`SELECT whatsapp_client_sid AS s, whatsapp_error AS e FROM calls`),
     );
@@ -288,7 +296,13 @@ async function main() {
     const quiet = await run(branch, false);
     assert.equal(sent.length, 0, `nothing sent without a proven event (${scenario})`);
     assert.equal(quiet.status, quietPrev.status);
-    assert.equal(norm(quiet.json), norm(quietPrev.json));
+    if (scenario === "summary_failed") {
+      // fix/provider-text-to-codes (DECLARED edit): same as above, error text → code.
+      assert.equal(quiet.json.error, "summary: provider_error");
+      assert.equal(norm({ ...quiet.json, error: "<code>" }), norm({ ...quietPrev.json, error: "<code>" }));
+    } else {
+      assert.equal(norm(quiet.json), norm(quietPrev.json));
+    }
   }
 
   // ═══ A. The cancel stores the appointment's date; the confirm states it ═══
