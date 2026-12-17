@@ -51,6 +51,12 @@
 //    (the link open's hold re-aims). PRESENCE (he 390, fail-fast): the same
 //    shrink after a CLICK open (one write, nothing after it: the pre-fix
 //    behaviour) leaves the heading above the header (the issue's -40.6 px).
+//    Each corrected load: the correction instant (reduced motion, nothing
+//    animating) and the diagnostics naming the planted element. THE USER WINS
+//    (he 390): a wheel, a touch, a scroll key, a bare page scroll (scrollbar
+//    drag) during the hold → no write after it; control: no action → one.
+//    DIAGNOSTICS (HOLD_DIAG, test-side only): every cold load the hold
+//    corrects prints "hold corrected (#693 diagnostics) …" naming the element.
 // 3. NORMAL MOTION (fr/he × 390 / 1280): animated; AT MOST ONE page scroll
 //    write after 300 ms, and that write IS the landing (on the final scrollY
 //    within 0.5 px, nothing after it; VP 10/12: cadence-independent); the
@@ -240,7 +246,8 @@ const INSTRUMENT = `(() => {
   const wrap = (obj, name, kind) => {
     const orig = obj[name];
     if (typeof orig !== "function") return;
-    obj[name] = function (...a) { const o = a[0]; writes.push({ t: now(), kind, y: Math.round(scrollY), top: o && typeof o === "object" ? o.top : typeof o === "number" ? a[1] : undefined }); return orig.apply(this, a); };
+    // after: scrollY right after the call (an instant write is already there; a smooth one is not).
+    obj[name] = function (...a) { const o = a[0]; const w = { t: now(), kind, y: Math.round(scrollY), top: o && typeof o === "object" ? o.top : typeof o === "number" ? a[1] : undefined, behavior: o && typeof o === "object" ? o.behavior : undefined }; writes.push(w); const r = orig.apply(this, a); w.after = Math.round(scrollY); return r; };
   };
   wrap(window, "scrollTo", "window.scrollTo");
   wrap(window, "scroll", "window.scroll");
@@ -346,14 +353,74 @@ const LATE_SHRINK = `(() => {
     globalThis.__plant693 = "applied";
   };
   globalThis.__plant693Arm = arm;
-  let on = false;
-  try { on = localStorage.getItem("plant693") === "1"; } catch {}
-  if (on) arm();
+  // "1": the shrink one frame after the reveal's write; "manual": the shrink when the test calls __plant693Release().
+  let mode = null;
+  try { mode = localStorage.getItem("plant693"); } catch {}
+  if (mode === "1" || mode === "manual") arm();
+  globalThis.__plant693Release = () => { if (st) { st.remove(); st = null; globalThis.__plant693 = "removed"; } };
   const o = window.scrollTo;
   window.scrollTo = function (...a) {
     const r = o.apply(this, a);
-    if (st) { const s = st; st = null; requestAnimationFrame(() => { s.remove(); globalThis.__plant693 = "removed"; }); }
+    if (st && mode === "manual") globalThis.__plant693 = "wrote";
+    else if (st) { const s = st; st = null; requestAnimationFrame(() => { s.remove(); globalThis.__plant693 = "removed"; }); }
     return r;
+  };
+})();`;
+
+/**
+ * #693 DIAGNOSTICS (test-side only, never in the product: scripts/tests/tile-reveal-scroll-writers.test.ts
+ * checks the product sources carry none of it). Installed in every ?tile= document (a cold link load): at the
+ * page's first window.scrollTo (the reveal's write) it snapshots every element above the opened heading (the
+ * panel's own content excluded): its height, or, for an element that CONTAINS the heading, its part above the
+ * heading (a padding / margin change inside it). At every later window.scrollTo (the hold's correction) it
+ * diffs and records the DEEPEST element with the largest change: __holdDiag = ["<selector> Δ <px> …"]. The
+ * cold-load read prints ONE line per load the hold corrected, so the next natural sighting names its cause.
+ */
+const HOLD_DIAG = `(() => {
+  if (!/[?&]tile=/.test(location.search)) return;
+  globalThis.__holdDiag = [];
+  const label = (el) => el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\\s+/).slice(0, 3).join(".") : "");
+  const depth = (el) => { let d = 0; for (let n = el; n; n = n.parentElement) d++; return d; };
+  const take = () => {
+    const heading = document.querySelector("[data-tile-panel] [data-tile-heading]");
+    if (!heading || !document.body) return null;
+    const headingTop = heading.getBoundingClientRect().top + scrollY;
+    const m = new Map();
+    for (const el of document.body.querySelectorAll("*")) {
+      if (el.closest("[data-tile-panel]")) continue;
+      const r = el.getBoundingClientRect();
+      const top = r.top + scrollY;
+      if (top >= headingTop) continue;
+      const contains = el.contains(heading);
+      m.set(el, { contains, v: contains ? headingTop - top : r.height, top });
+    }
+    return m;
+  };
+  let snap = null;
+  const o = window.scrollTo;
+  window.scrollTo = function (...a) {
+    try {
+      if (!snap) snap = take();
+      else {
+        const heading = document.querySelector("[data-tile-panel] [data-tile-heading]");
+        const headingTop = heading ? heading.getBoundingClientRect().top + scrollY : NaN;
+        const changes = [];
+        for (const [el, s] of snap) {
+          if (!el.isConnected) { if (s.v > 0.5) changes.push({ el, d: -s.v, s, gone: true }); continue; }
+          const r = el.getBoundingClientRect();
+          const v = s.contains ? headingTop - (r.top + scrollY) : r.height;
+          if (Math.abs(v - s.v) > 0.5) changes.push({ el, d: v - s.v, s, gone: false });
+        }
+        if (!changes.length) globalThis.__holdDiag.push("no element above the heading changed (a move without a resize)");
+        else {
+          const max = Math.max(...changes.map((c) => Math.abs(c.d)));
+          const c = changes.filter((x) => Math.abs(x.d) >= max - 1).sort((x, y) => depth(y.el) - depth(x.el))[0];
+          globalThis.__holdDiag.push(label(c.el) + (c.gone ? " (removed)" : "") + " Δ " + Math.round(c.d) + " px (" + (c.s.contains ? "its part above the heading" : "its height") + ", doc top " + Math.round(c.s.top) + ")");
+        }
+        snap = take();
+      }
+    } catch (e) { globalThis.__holdDiag.push("diagnostics failed: " + e); }
+    return o.apply(this, a);
   };
 })();`;
 
@@ -399,7 +466,7 @@ async function moduleHoldRead(page: Page, what: string): Promise<ModuleHold> {
   return { problem: delta > 1 ? `the voice module's height changed ${delta} px after its first paint (no user action)` : null, line };
 }
 
-type Write = { t: number; kind: string; y?: number; top?: number };
+type Write = { t: number; kind: string; y?: number; top?: number; behavior?: string; after?: number };
 /** The page's scroll writes since `t` (performance.now()), and its intent listeners added since `t` still attached. */
 const writesSince = (page: Page, t: number) => page.evaluate((since) => ((globalThis as unknown as { __writes: Write[] }).__writes ?? []).filter((w) => w.t >= since), t);
 const listenersSince = (page: Page, t: number) => page.evaluate((since) => (globalThis as unknown as { __listenersSince: (t: number) => number }).__listenersSince(since), t);
@@ -525,6 +592,7 @@ async function myAgentReady(page: Page, l: Locale, what: string, query = "", bas
 async function session(l: Locale, w: Width, account: number, motion: "reduce" | "no-preference" = "reduce"): Promise<{ context: BrowserContext; page: Page }> {
   const s = await newSession(l, w);
   await s.context.addInitScript(INSTRUMENT);
+  await s.context.addInitScript(HOLD_DIAG);
   await s.context.addInitScript(LATE_SHRINK);
   await s.context.addInitScript(RECORDER);
   await s.context.addInitScript(GRID_SAMPLER);
@@ -1026,7 +1094,81 @@ void runSuite(async () => {
 
 /** The page's own state of the #693 plant ("applied" / "removed" / undefined). */
 const plantState = (page: Page) => page.evaluate(() => (globalThis as unknown as { __plant693?: string }).__plant693 ?? "none");
-const setPlant = (page: Page, on: boolean) => page.evaluate((v) => (v ? localStorage.setItem("plant693", "1") : localStorage.removeItem("plant693")), on);
+const setPlant = (page: Page, on: boolean | "manual") => page.evaluate((v) => (v ? localStorage.setItem("plant693", v === "manual" ? "manual" : "1") : localStorage.removeItem("plant693")), on);
+const windowWrites = async (page: Page, since = 0) => (await writesSince(page, since)).filter((x) => x.kind === "window.scrollTo");
+
+/** The user's actions during a link open's hold (#693 condition 2): each must stop it for good. */
+type HoldAction = { name: string; act: (page: Page) => Promise<void>; seen: (page: Page) => Promise<string | null> };
+const HOLD_ACTIONS: HoldAction[] = [
+  {
+    // A real wheel whose default (the scroll) a later, non-passive listener cancels: the wheel EVENT reaches
+    // the page and nothing scrolls, so only the intent listener can stop the hold (not the "page scrolled" path).
+    name: "a wheel (its scroll cancelled)",
+    act: async (page) => {
+      await page.evaluate(() => document.addEventListener("wheel", (e) => e.preventDefault(), { capture: true, passive: false }));
+      await page.mouse.move(195, 500);
+      await page.mouse.wheel(0, 40);
+    },
+    seen: async (page) => ((await page.evaluate(() => (globalThis as unknown as { __wheelSeen: number }).__wheelSeen)) > 0 ? null : "no wheel event reached the page"),
+  },
+  {
+    // A real touch (CDP Input.dispatchTouchEvent: touchstart, then touchend; no move, nothing scrolls).
+    name: "a touch (touchstart)",
+    act: async (page) => {
+      await page.evaluate(() => window.addEventListener("touchstart", () => ((globalThis as unknown as { __touchSeen: number }).__touchSeen = 1), { capture: true, passive: true }));
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 195, y: 500 }] });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await cdp.detach();
+    },
+    seen: async (page) => ((await page.evaluate(() => (globalThis as unknown as { __touchSeen?: number }).__touchSeen ?? 0)) > 0 ? null : "no touchstart reached the page"),
+  },
+  {
+    // A real PageDown whose default (the scroll) a later listener cancels: only the key itself can stop the hold.
+    name: "a keyboard scroll key (PageDown, its scroll cancelled)",
+    act: async (page) => {
+      await page.evaluate(() => {
+        (document.activeElement as HTMLElement | null)?.blur?.();
+        document.addEventListener("keydown", (e) => { (globalThis as unknown as { __keySeen: string }).__keySeen = e.key; e.preventDefault(); }, { capture: true });
+      });
+      await page.keyboard.press("PageDown");
+    },
+    seen: async (page) => ((await page.evaluate(() => (globalThis as unknown as { __keySeen?: string }).__keySeen)) === "PageDown" ? null : "no PageDown reached the page"),
+  },
+  {
+    // A scrollbar drag fires no wheel / key / touch / pointer event on the page: the page just scrolls. The hold
+    // must read it as a scroll its layout did not cause and stop (holdStep: scrolled, layout unmoved).
+    name: "a scrollbar drag (a page scroll with no input event)",
+    act: async (page) => {
+      await page.evaluate(() => {
+        (globalThis as unknown as { __noInput: number }).__noInput = 0;
+        for (const ev of ["wheel", "touchstart", "touchmove", "pointerdown", "keydown", "focusin"]) window.addEventListener(ev, () => (globalThis as unknown as { __noInput: number }).__noInput++, { capture: true, passive: true });
+        document.documentElement.scrollTop += 40;
+      });
+    },
+    seen: async (page) => ((await page.evaluate(() => (globalThis as unknown as { __noInput: number }).__noInput)) === 0 ? null : "an input event fired: not a bare scroll"),
+  },
+];
+
+/**
+ * One cold ?tile=business load with the shrink held back (plant "manual"): as soon as the reveal wrote,
+ * `action` (or nothing, the control), then the shrink; returns the window.scrollTo writes after the action
+ * and the settled heading. The hold is alive at the action's time iff the control (no action) corrects.
+ */
+async function holdActionRun(page: Page, l: Locale, action: HoldAction | null): Promise<{ writes: Write[]; top: number; header: number; seen: string | null }> {
+  await page.goto(`${BASE()}/${l}/dashboard/my-agent?tile=business`);
+  await until("the reveal's write (manual plant)", page.waitForFunction(() => (globalThis as unknown as { __plant693?: string }).__plant693 === "wrote", undefined, { polling: "raf" }));
+  const t0 = await pageNow(page);
+  if (action) await action.act(page);
+  const seen = action ? await action.seen(page) : null;
+  await page.evaluate(() => (globalThis as unknown as { __plant693Release: () => void }).__plant693Release());
+  // The hold's step runs on the next frame; four frames leave it room to correct (or not).
+  await page.evaluate(() => new Promise((res) => { let n = 0; const f = () => (++n >= 4 ? res(null) : requestAnimationFrame(f)); requestAnimationFrame(f); }));
+  const writes = await windowWrites(page, t0);
+  const g = await geometry(page, "business");
+  const top = (await page.evaluate(() => { const h = document.querySelector('[data-tile-panel="business"] [data-tile-heading]'); return h ? Math.round(h.getBoundingClientRect().top * 10) / 10 : Number.NaN; }));
+  return { writes, top, header: g.header, seen };
+}
 
 /**
  * #693 (17/12), a cold ?tile= load whose layout is still settling: the content above the heading
@@ -1063,10 +1205,45 @@ async function lateShrinkChecks(page: Page, l: Locale, w: Width): Promise<void> 
       const plant = await plantState(page);
       assert.equal(plant, "removed", `the plant must be applied then removed after the reveal's write (state: ${plant})`);
       assert.equal(openProblem(r, id), null, `${openProblem(r, id)} ${JSON.stringify({ ...r, frames: r.frames.slice(-3) })}`);
+      // Reduced motion (the suite's default): the hold's correction is INSTANT (behavior "instant", the page is
+      // at its target when the call returns), the page's scroll-behavior is auto, nothing left animating.
+      const ws = await windowWrites(page);
+      assert.ok(ws.length >= 2, `the hold corrected (a write after the reveal's): ${JSON.stringify(ws)}`);
+      for (const x of ws.slice(1)) {
+        assert.equal(x.behavior, "instant", `the hold's write is instant: ${JSON.stringify(x)}`);
+        assert.equal(x.after, x.top, `the page is at the hold's target when the write returns (no smooth scroll): ${JSON.stringify(x)}`);
+      }
+      const motion = await page.evaluate(() => ({ reduce: matchMedia("(prefers-reduced-motion: reduce)").matches, behavior: getComputedStyle(document.documentElement).scrollBehavior, running: document.getAnimations().filter((a) => a.playState === "running").length }));
+      assert.deepEqual(motion, { reduce: true, behavior: "auto", running: 0 }, "reduced motion: scroll-behavior auto, nothing animating");
+      // Diagnostics (test-side): the correction names the element that moved the heading: the planted one.
+      const diag = await page.evaluate(() => (globalThis as unknown as { __holdDiag?: string[] }).__holdDiag ?? []);
+      assert.match(diag[0] ?? "", new RegExp(`^div\\.relative\\.z-10\\.mx-auto Δ -${LATE_SHRINK_PX} px`), `the diagnostics name the planted shrink: ${JSON.stringify(diag)}`);
       lines.push(`${id} ${fmt(lastTop(r) - r.header)} px (writes ${r.cold?.writes.length ?? 0})`);
     });
   }
   await setPlant(page, false);
+  if (l === "he") {
+    // #693 condition 2: the user's intent during the hold stops it for good (no correction after it).
+    await setPlant(page, "manual");
+    const intent: string[] = [];
+    const ib = failures.count;
+    await step(page, `${l} ${w} · hold: the control (no action) corrects`, async () => {
+      const c = await holdActionRun(page, l, null);
+      assert.equal(c.writes.length, 1, `the control: the hold alive at the action's time corrects once after the shrink: ${JSON.stringify(c.writes)}`);
+      intent.push(`control: 1 correction, heading ${fmt(c.top - c.header)} px`);
+    });
+    for (const a of HOLD_ACTIONS) {
+      await step(page, `${l} ${w} · hold: ${a.name} stops it`, async () => {
+        const r = await holdActionRun(page, l, a);
+        assert.equal(r.seen, null, `${a.name}: the action took effect`);
+        assert.equal(r.writes.length, 0, `${a.name}: no write after it (the hold stopped): ${JSON.stringify(r.writes)}`);
+        assert.ok(r.top < r.header - 0.5 || a.name.includes("scrollbar"), `${a.name}: the shrink happened and nothing corrected it (heading ${r.top}, header ${r.header})`);
+        intent.push(`${a.name}: 0 writes`);
+      });
+    }
+    await setPlant(page, false);
+    if (failures.count === ib) ok(`${l} ${w}: the link open's hold yields to the user (#693): ${intent.join("; ")}`);
+  }
   if (failures.count === before) ok(`${l} ${w}: late ${LATE_SHRINK_PX} px shrink above the heading after the reveal (cold ?tile= loads, #693): the heading held in the band: ${lines.join(", ")}`);
 }
 
@@ -1102,6 +1279,9 @@ async function coldLoad(page: Page, l: Locale, id: string): Promise<OpenRead> {
       scrolls: (g.__scrolls ?? []).map((x) => `${x.t}:y${x.y}${x.focus ? ` focus ${x.focus}` : ""}`),
     };
   });
+  // #693 diagnostics: ONE line per load the hold corrected (a window.scrollTo after the reveal's), naming what moved.
+  const diag = await page.evaluate(() => (globalThis as unknown as { __holdDiag?: string[] }).__holdDiag ?? []);
+  if (trace.writes.filter((x) => x.includes("window.scrollTo")).length > 1) console.log(`hold corrected (#693 diagnostics) ${l} ?tile=${id}: ${diag.join(" | ") || "no diagnostics recorded"}`);
   // The settled reads only: a cold load is judged once it has settled.
   return { frames: frames.slice(-10), want: id, yBefore: frames[0]?.y ?? 0, ...(await geometry(page, id)), cold: { prevY: prev.y, prevUrl: prev.url, ...trace } };
 }

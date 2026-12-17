@@ -232,4 +232,37 @@ console.log("ok: one reveal per explicit open; none for a served request, a refu
   console.log(`ok: presence: a ${shrink} px shrink after the write leaves the single write's heading at ${single}px (header ${page.header}); the hold brings it to ${settledTop(y)}px`);
 }
 
+// 10. #693 condition 2: the hold yields to the user. Its listeners are the reveal's (INTENT_EVENTS, one stop
+//     for the animation and the hold): wheel, touch (start / move), the scrolling keys stop it; a scrollbar
+//     drag fires none of them, so holdStep stops on a page scroll its layout did not cause.
+{
+  for (const type of ["wheel", "touchstart", "touchmove"] as const) {
+    assert.ok((INTENT_EVENTS as readonly string[]).includes(type), `the hold listens to ${type}`);
+    assert.equal(yieldsToIntent({ type }), true, `${type} stops the hold`);
+  }
+  assert.ok((INTENT_EVENTS as readonly string[]).includes("keydown"), "the hold listens to keydown");
+  for (const key of [" ", "PageDown", "PageUp", "ArrowDown", "ArrowUp", "End", "Home"]) assert.equal(yieldsToIntent({ type: "keydown", key }), true, `the key ${JSON.stringify(key)} stops the hold`);
+  // A scrollbar drag, frame by frame: the page scrolls 40 px per frame, its layout does not move → stop at the
+  // first such frame; a layout shrink that comes after is never corrected (the user has taken over).
+  const target = 69;
+  let y = 1354;
+  let docTop = target + y; // the heading's document position, on target
+  const frames: string[] = [];
+  let still = 0;
+  let stopped = false;
+  for (let t = 16; t <= 160 && !stopped; t += 16) {
+    const prevScrollY = y;
+    const prevDocTop = docTop;
+    if (t === 32) y += 40; // the drag
+    if (t === 64) docTop -= 111; // a later shrink
+    const s = holdStep({ nowMs: t, startMs: 0, stillSinceMs: still, headingTop: docTop - y, targetTop: target, scrollY: y, prevScrollY, prevDocTop, lastScrollTo: 1354 });
+    frames.push(s.kind);
+    if (s.kind === "stop") stopped = true;
+    else if (s.kind === "correct") y = s.scrollTo;
+    else still = s.stillSinceMs;
+  }
+  assert.deepEqual(frames, ["wait", "stop"], "a scrollbar drag (no input event) stops the hold at its first frame; nothing is corrected after");
+  console.log("ok: the hold stops on wheel, touchstart / touchmove, Space / PageDown / PageUp / arrows / End / Home, and on a bare page scroll (a scrollbar drag)");
+}
+
 console.log("ALL TILE-REVEAL TESTS PASSED");

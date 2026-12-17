@@ -147,7 +147,10 @@ export function revealScrollAt(from: number, to: number, elapsedMs: number, dura
  * TILE_REVEAL_HOLD_MAX_MS. It re-aims only for a LAYOUT move (the heading's
  * document position changed): a scroll of the page itself (the user, the
  * browser bringing a focused control into view, a test driver) stops it for
- * good, like the user's first sign of intent.
+ * good, like the user's first sign of intent. It runs under reduced motion
+ * too: its writes are instant (nothing animates), they only put back the
+ * place the link asked for, and without them the heading stays hidden under
+ * the header. Scroll writers and bounds: scripts/tests/tile-reveal-scroll-writers.test.ts.
  * A click open (a settled page) keeps its single write and nothing after it.
  */
 export const TILE_REVEAL_HOLD_STILL_MS = 400;
