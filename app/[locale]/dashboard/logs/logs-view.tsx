@@ -193,7 +193,8 @@ export function LogsView({
   showEngine = false,
 }: {
   asUserId?: string;
-  /** Admins only: show which engine/model handled each call. */
+  /** Admins only (the admin viewer flag): show which engine/model handled
+   *  each call, and each row's raw event name. */
   showEngine?: boolean;
 } = {}) {
   const t = useTranslations("DashboardLogs");
@@ -577,7 +578,7 @@ export function LogsView({
                   <ul className="divide-y divide-[var(--color-border)]/40">
                     {/* Affichage DESC (newest first) inside the group */}
                     {[...group.events].reverse().map((l) =>
-                      renderEventRow(l, expanded, toggleExpand, timeLocale),
+                      renderEventRow(l, expanded, toggleExpand, timeLocale, showEngine),
                     )}
                   </ul>
                 )}
@@ -589,7 +590,7 @@ export function LogsView({
         <div className="overflow-hidden rounded-2xl border border-[var(--color-border)] bg-white shadow-sm">
           <ul className="divide-y divide-[var(--color-border)]/60">
             {filtered.map((l) =>
-              renderEventRow(l, expanded, toggleExpand, timeLocale),
+              renderEventRow(l, expanded, toggleExpand, timeLocale, showEngine),
             )}
           </ul>
         </div>
@@ -601,12 +602,16 @@ export function LogsView({
 /**
  * Render row event partagé entre le mode groupé et le mode flat.
  * Extrait pour ne pas dupliquer 50 lignes de JSX. Renvoie un <li>.
+ * The raw event name (an internal identifier) is shown to an ADMIN viewer
+ * only (`showEventName`); an owner sees the row's message. Exported for
+ * scripts/tests/event-owner-metadata.test.ts (d).
  */
-function renderEventRow(
+export function renderEventRow(
   l: EventRow,
   expanded: Set<string>,
   toggleExpand: (id: string) => void,
   timeLocale: string,
+  showEventName: boolean,
 ) {
   const isExpanded = expanded.has(l.id);
   const hasMetadata = l.metadata && Object.keys(l.metadata).length > 0;
@@ -636,9 +641,11 @@ function renderEventRow(
           >
             {l.source}
           </span>
-          <span className="truncate font-mono text-[10px] text-[var(--color-muted-foreground)]">
-            {l.event}
-          </span>
+          {showEventName && (
+            <span className="truncate font-mono text-[10px] text-[var(--color-muted-foreground)]">
+              {l.event}
+            </span>
+          )}
         </div>
         <span
           className={`min-w-0 flex-1 break-words text-xs sm:text-sm ${LEVEL_BADGE[l.level]}`}

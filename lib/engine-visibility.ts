@@ -6,6 +6,7 @@
 
 import { GOOGLE_MIXED_EVENTS, theirsView, type ConsoleText } from "@/lib/console-theirs-events";
 import { ADMIN_EVENT_NAMES, ADMIN_EVENT_PREFIXES, EVENT_CLASSES, eventClass, type EventClass } from "@/lib/event-classes";
+import { ownerEventMetadata } from "@/lib/event-owner-metadata";
 import { CONSOLE_INTERNAL_FR } from "@/lib/safe-error-codes";
 
 /**
@@ -46,7 +47,9 @@ export const TENANT_UNAVAILABLE_MESSAGE_FR = "L'assistant vocal a été momentan
  *     events below (their message / metadata carry upstream or exception
  *     text) and a failed call transfer (call_transfer at warn). The tenant
  *     sees ONE fixed sentence and no metadata.
- *   - everything else: unchanged (engine fields stripped).
+ *   - everything else: its metadata through the OWNER ALLOW-LIST
+ *     (lib/event-owner-metadata.ts ownerEventMetadata: listed keys only,
+ *     validated; an unlisted event keeps {}). Default deny.
  * The admin viewer (also of a tenant, ?asUserId) keeps every raw row.
  */
 export const CONSOLE_RAW_DETAIL_WARN_EVENTS = new Set([
@@ -71,7 +74,12 @@ export const TENANT_CONSOLE_INTERNAL_FR = CONSOLE_INTERNAL_FR;
 
 type Meta = Record<string, unknown> | null | undefined;
 
-/** Metadata with engine, model and supplier topology removed. */
+/**
+ * Metadata with engine, model and supplier topology removed. A DENY-list,
+ * kept for reference only: the tenant read no longer uses it (a top-level
+ * `provider` or a `twilioSid` passed through it); eventsForViewer applies the
+ * owner allow-list (lib/event-owner-metadata.ts) instead.
+ */
 export function stripEngineFromMetadata(metadata: Meta): Meta {
   if (!metadata || typeof metadata !== "object") return metadata;
   const { engine: _e, model: _m, topology: _t, ...rest } = metadata as Record<string, unknown>;
@@ -118,7 +126,8 @@ export function eventsForViewer<E extends { event: string; metadata: unknown; me
       out.push({ ...r, message: opts.internalErrorMessage || TENANT_CONSOLE_INTERNAL_FR, metadata: {} });
       continue;
     }
-    out.push({ ...r, metadata: stripEngineFromMetadata(r.metadata as Meta) });
+    // Default deny: only the allow-listed, validated keys (lib/event-owner-metadata.ts).
+    out.push({ ...r, metadata: ownerEventMetadata(r.event, r.metadata) });
   }
   return out;
 }
