@@ -23,6 +23,13 @@
 //   6. The unresolved number-release count: its SQL; the trial-cleanup
 //      summary carries it (fake DB), "failed" when its query throws (the
 //      run still 200).
+//   8. The connector purchase-failure path (lib/connectors/numbers.ts
+//      reportClaimPurchaseFailure, what claimNumber runs on a failed
+//      purchase): stage "purchase" and "rollback" (released and not), with a
+//      provider error text carrying a planted number: console.error IS called
+//      (presence), and NO console argument, NO event row, NO claim update and
+//      NO admin alert holds the planted text. A mutant restoring the old
+//      console line (the text as 2nd argument) is run by hand: see the PR body.
 //   7. A lifecycle transition that wrote no event now writes it:
 //      internal-set-subscription → internal_subscription_set { status, plan,
 //      clearTrialDates } on the account's row.
@@ -354,6 +361,50 @@ async function main() {
     assert.ok(!JSON.stringify(evs[0]).includes("example.test"), "no e-mail in the row");
     fake.setFakeDb(() => []);
     ok("lifecycle: internal-set-subscription writes internal_subscription_set { status, plan, clearTrialDates } on the account's row");
+  }
+
+  // ── 8. the connector purchase-failure path: no provider text anywhere ──
+  {
+    const { reportClaimPurchaseFailure } = await import("../../lib/connectors/numbers");
+    const { numberClaimDeps } = await import("../../lib/connectors/number-claims");
+    const PLANTED = "+15550001234 planted-err-7731";
+    const PLANTED_PARTS = ["5550001234", "planted-err-7731"];
+    const alerts: unknown[] = [];
+    numberClaimDeps.alert = async (args) => {
+      alerts.push(args);
+      return true;
+    };
+    const purchased = { phoneNumber: "+15550009999", sid: "PNmock0000000000000000000000000002", friendlyName: `connector claim ${CLAIM}` };
+    const cases = [
+      { label: "purchase", result: { ok: false as const, stage: "purchase" as const, error: `Twilio 21422: ${PLANTED} is not available`, unknown: false } },
+      { label: "rollback released", result: { ok: false as const, stage: "rollback" as const, error: `persist failed for ${PLANTED}`, purchased, released: true, discarded: null } },
+      { label: "rollback NOT released", result: { ok: false as const, stage: "rollback" as const, error: `release failed: ${PLANTED}`, purchased, released: false, discarded: null } },
+    ];
+    const realError = console.error;
+    for (const c of cases) {
+      const consoleArgs: unknown[][] = [];
+      console.error = (...args: unknown[]) => void consoleArgs.push(args);
+      fake.resetFakeDbOps();
+      fake.setFakeDb(() => []);
+      alerts.length = 0;
+      try {
+        await reportClaimPurchaseFailure({ userId: ACCOUNT } as never, "twilio", CLAIM, CONNECTOR, c.result as Parameters<typeof reportClaimPurchaseFailure>[4]);
+      } finally {
+        console.error = realError;
+      }
+      const ops = fake.fakeDbOps();
+      const evs = ops.filter((o) => o.kind === "insert" && o.table === "events").map((o) => o.values as { event: string; message: string; metadata: Record<string, unknown> });
+      assert.equal(evs.length, 1, `${c.label}: one event row`);
+      assert.equal(evs[0].event, c.result.stage === "purchase" ? "connector_number_purchase_failed" : "connector_number_rollback");
+      assert.ok(consoleArgs.length >= 1, `${c.label}: presence: console.error IS called`);
+      assert.ok(consoleArgs.some((args) => args.some((x) => String(x).includes(CLAIM))), `${c.label}: presence: the line names the claim`);
+      const everything = JSON.stringify({ consoleArgs: consoleArgs.map((args) => args.map(String)), evs, ops: ops.map((o) => o.values), alerts });
+      for (const p of PLANTED_PARTS) assert.ok(!everything.includes(p), `${c.label}: « ${p} » in no console argument, event row, claim update or alert`);
+      if (c.label === "rollback NOT released") assert.equal(alerts.length, 1, "presence: the release alert IS raised (without the text)");
+    }
+    // The sensor sees the text when it is there (presence of the check itself).
+    assert.ok(JSON.stringify([[`x`, PLANTED]].map((a) => a.map(String))).includes(PLANTED_PARTS[1]));
+    ok("purchase failure (purchase, rollback released / not): console.error called, the planted provider text in no console arg, event, claim update or alert");
   }
 
   console.log(`audit-events: all assertions passed (${groups} groups)`);
