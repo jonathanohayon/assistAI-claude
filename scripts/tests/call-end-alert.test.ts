@@ -611,13 +611,12 @@ async function main() {
       await callEndAlertsSettled();
       assert.deepEqual(handled, ["acc-origin"], "the account resolved from metadata.origin.userId");
 
-      // Other events are untouched by the reduction (a key the worker sends
-      // on call_ended: lib/events/worker-intake.ts keeps only those).
+      // Other events are untouched by the reduction.
       mirrored.length = 0;
-      await post({ source: "agent", event: "call_ended", message: "posted text", userId: "acc-route", metadata: { transcriptEntries: 12 } });
+      await post({ source: "agent", event: "call_ended", message: "posted text", userId: "acc-route", metadata: { durationSeconds: 12 } });
       const other = mirrored.find((r) => r.tag === "[agent:call_ended]");
       assert.equal(other?.message, "posted text");
-      assert.equal(other?.metadata["transcriptEntries"], 12);
+      assert.equal(other?.metadata["durationSeconds"], 12);
 
       const boom = async () => {
         throw new Error("mock failure");

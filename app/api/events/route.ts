@@ -15,12 +15,6 @@ import {
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { alertAdmins } from "@/lib/alerts";
 import { intakeEventName } from "@/lib/event-classes";
-import {
-  droppedKeysMetric,
-  WORKER_EVENT_KEYS_DROPPED,
-  WORKER_EVENT_REJECTED,
-  workerIntakeDecision,
-} from "@/lib/events/worker-intake";
 import { EVENT_ALERTS } from "@/lib/monitoring-rules";
 import { logEvent, resolveEventUserId, type LogLevel, type LogSource } from "@/lib/logger";
 import {
@@ -29,7 +23,6 @@ import {
   PROVIDER_RECOVERED_EVENT,
   PROVIDER_REFUSED_EVENT,
 } from "@/lib/provider-refused-alert";
-import { recordDailyAdminEvent } from "@/lib/voice/unknown-model-event";
 
 // Internal POST endpoint for the LiveKit agent worker (or any other service)
 // to push events into the centralized log. Gated by INTERNAL_SECRET.
@@ -59,46 +52,12 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Decided at WRITE time (lib/events/worker-intake.ts): an AUDIT name is the
-  // web's proof, never the worker's → refused, nothing stored under it, one
-  // admin-only worker_event_rejected per name per UTC day. A TENANT-class
-  // name keeps only the keys the worker sends for it (the rest dropped, their
-  // names counted on one admin-only worker_event_keys_dropped per name + key
-  // set per UTC day) and a bounded message. Other names: unchanged.
-  const decision = workerIntakeDecision({ name: body.event, message: body.message, metadata: body.metadata });
-  if (decision.kind === "refuse") {
-    const name = body.event;
-    await recordDailyAdminEvent({
-      event: WORKER_EVENT_REJECTED,
-      key: (day) => `${WORKER_EVENT_REJECTED}:${name}:${day}`,
-      message: "A worker post under an audit event name was refused (audit events are written by the web only).",
-      metadata: { originalEvent: name, reason: decision.reason },
-    });
-    return NextResponse.json({ error: "audit event names are written by the web only" }, { status: 422 });
-  }
-  if (decision.dropped.length > 0) {
-    const name = body.event;
-    const metric = droppedKeysMetric(decision.dropped);
-    await recordDailyAdminEvent({
-      event: WORKER_EVENT_KEYS_DROPPED,
-      key: (day) => `${WORKER_EVENT_KEYS_DROPPED}:${name}:${metric.droppedKeys.join(",")}:${day}`,
-      message: "Metadata keys outside the worker's list for this event were dropped before storage.",
-      metadata: { originalEvent: name, ...metric },
-    });
-  }
-  // The account is still resolved from the POSTED values when keys were
-  // dropped (the same resolution logEvent does), so the filter never moves a row.
-  const filteredAccount =
-    decision.dropped.length > 0 && !body.userId
-      ? await resolveEventUserId({ userId: null, metadata: body.metadata }).catch(() => null)
-      : (body.userId ?? null);
-
   // Classified at INTAKE (lib/event-classes.ts): a name the table does not
   // know is stored under the admin-only worker_event_unclassified, the
   // original name in metadata.originalEvent, so it never reaches a tenant,
   // even after that name is classified "tenant" later. The alerts below
   // still read the posted name.
-  const stored = intakeEventName({ event: body.event, metadata: decision.metadata });
+  const stored = intakeEventName({ event: body.event, metadata: body.metadata });
   // A tool outcome (lib/agent/tool-outcome-alert.ts, THE contract) is stored
   // reduced to EXACTLY { family, access, outcome[, kind] } with a fixed
   // message: whatever else the worker sends is dropped. Its account is
@@ -118,9 +77,9 @@ export async function POST(req: NextRequest) {
   await logEvent({
     source: body.source as LogSource,
     event: stored.event,
-    message: reduced ? reduced.message : decision.message,
+    message: reduced ? reduced.message : body.message,
     level: (body.level as LogLevel) ?? "info",
-    userId: reduced ? reducedAccount : filteredAccount,
+    userId: reduced ? reducedAccount : (body.userId ?? null),
     metadata: reduced ? reduced.metadata : stored.metadata,
   });
   // Their per-account state alerts are fired and forgotten: a throwing or
