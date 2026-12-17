@@ -15,13 +15,7 @@ if (!wt || !base) {
   console.error("usage: scripts/ci/public-pages-check.mjs <worktree> <baseUrl>");
   process.exit(2);
 }
-const matcher = await import(pathToFileURL(join(wt, "scripts/tenant-bundle-match.mjs")).href);
-// The values that worktree's build generated (its id, its static file paths), excluded by exact string
-// (an older matcher without readBuildValues: nothing excluded, the scan as strict as before).
-const BV = matcher.readBuildValues ? matcher.readBuildValues(join(wt, ".next")) : null;
-const BUILD_VALUES = BV ? matcher.buildValueList(BV) : [];
-console.log(`build values excluded: BUILD_ID ${BV?.buildId ?? "(none: nothing excluded)"} + ${BV?.hashes?.length ?? 0} generated file-name hashes`);
-const hits = (t) => matcher.hits(t, { buildValues: BUILD_VALUES });
+const { hits } = await import(pathToFileURL(join(wt, "scripts/tenant-bundle-match.mjs")).href);
 
 import { existsSync } from "node:fs";
 // The worktree's own list when it has one (scripts/public-paths.mjs), else the old fixed list.
