@@ -16,7 +16,9 @@ import { DEFAULT_VOICE, type Voice } from "../../lib/voice/contract";
 import { CONNECTOR_VOICE_MAX_BODY_BYTES, saveConnectorVoice, voxConnectorVoice, type VoxConnectorVoiceDeps } from "../../lib/voice/connector-voice-save";
 import { engineTagFor, NULL_VOICE_CONFIG_IF_MATCH, type ConnectorVoiceView } from "../../lib/voice/connector-voice-view";
 import { neutralFieldId, ownerRefusal, REFUSAL_CODES, REFUSAL_FIELD_IDS, refusalFields } from "../../lib/api/refusal";
-import { fieldIdOf, INTERNAL_VOICE_PATHS, PROFILE_WIRE_ID, VOICE_FIELD_IDS } from "../../lib/voice/field-ids";
+// DECLARED edit: the internal-path map moved server-side; the internal-path cases use its mapper.
+import { PROFILE_WIRE_ID, VOICE_FIELD_IDS } from "../../lib/voice/field-ids";
+import { INTERNAL_VOICE_PATHS, internalFieldIdOf as fieldIdOf } from "../../lib/voice/field-ids-internal";
 import { refusalPaths } from "../../lib/voice/refusal-fields";
 import { planReceptionVoiceV2Write } from "../../lib/voice/reception-v2-write";
 import { planVoiceWrite } from "../../lib/voice/store";

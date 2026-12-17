@@ -3,7 +3,8 @@
 // set by an admin → allowed, value untouched. Mock data only.
 // Run with:  npx tsx scripts/tests/voice-gates.test.ts
 
-import { fieldIdOf } from "../../lib/voice/field-ids";
+// DECLARED edit: the internal-path map moved server-side (lib/voice/field-ids-internal.ts).
+import { internalFieldIdOf as fieldIdOf } from "../../lib/voice/field-ids-internal";
 import assert from "node:assert/strict";
 
 import { DEFAULT_VOICE, STYLE_SELECTOR_TENANT_VISIBLE, type Voice } from "../../lib/voice/contract";
