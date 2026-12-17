@@ -51,14 +51,19 @@ export async function POST(req: NextRequest) {
       { status: 400 },
     );
   }
-  const pastResponse = async () => {
-    await logEvent({
-      source: "calendar",
-      event: "reschedule_past",
-      message: `Déplacement refusé : créneau passé (${newDate} ${newTime})`,
-      level: "warn",
-      metadata: { eventId, newDate, newTime },
-    });
+  // A tenant event is written on its account only (#706 / #708 scrubs reach
+  // no row without a user_id). No account resolved → no event.
+  const pastResponse = async (userId: string | null) => {
+    if (userId) {
+      await logEvent({
+        source: "calendar",
+        event: "reschedule_past",
+        message: `Déplacement refusé : créneau passé (${newDate} ${newTime})`,
+        level: "warn",
+        userId,
+        metadata: { eventId, newDate, newTime },
+      });
+    }
     return NextResponse.json(
       {
         error: `Le créneau ${newDate} ${newTime} est déjà passé. Propose un horaire futur.`,
@@ -71,10 +76,10 @@ export async function POST(req: NextRequest) {
   try {
     caller = await resolveAgentCallerGoogle(req);
   } catch (err) {
-    if (pastInDefaultZone) return pastResponse();
+    if (pastInDefaultZone) return pastResponse(null);
     throw err;
   }
-  if (pastInDefaultZone && caller.mode !== "tenant") return pastResponse();
+  if (pastInDefaultZone && caller.mode !== "tenant") return pastResponse(null);
   if (caller.mode === "anonymous") {
     // Unreachable behind the gate above; kept so no path can use a client.
     return NextResponse.json(AGENT_CALLER_UNAUTHORIZED_BODY, { status: 401 });
@@ -94,7 +99,7 @@ export async function POST(req: NextRequest) {
 
   // G2: the account's zone (NULL = Asia/Jerusalem: the verdict above).
   const tz = callerTimeZone(caller);
-  if (tz === JERUSALEM_TZ ? pastInDefaultZone : slotIsPast(newDate, newTime, tz)) return pastResponse();
+  if (tz === JERUSALEM_TZ ? pastInDefaultZone : slotIsPast(newDate, newTime, tz)) return pastResponse(caller.mode === "tenant" ? caller.userId : null);
 
   // G1: the place's opening hours (BOOKING_HOURS; off = today's path, no read).
   const hours = await bookingHoursGate(caller.userId, body, undefined, tz);
