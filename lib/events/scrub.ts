@@ -23,6 +23,11 @@
 //   - arrays keep their numbers only (latency series); anything else in them
 //     goes;
 //   - the free-text `message` becomes "" (the `event` name stays: it IS the code).
+//
+// EXCEPT an AUDIT name (lib/events/audit-events.ts, VP 17/12): its own keep
+// spec instead (scrubEventForDeletion below).
+
+import { isAuditEvent, scrubAuditEvent } from "@/lib/events/audit-events";
 
 /** Keys whose STRING values are ids or closed codes, never personal (reviewed: #702). */
 export const SCRUB_KEEP_STRING_KEYS: ReadonlySet<string> = new Set([
@@ -99,3 +104,15 @@ export function scrubEventMetadata(meta: Record<string, unknown> | null | undefi
 
 /** The message an event keeps after the scrub: none (the event name is its code). */
 export const SCRUBBED_MESSAGE = "";
+
+/**
+ * One row of a deleted account, as the deletion leaves it (VP 17/12): an
+ * AUDIT name (lib/events/audit-events.ts) keeps its code + its spec's keys
+ * (proof of what we did survives the account); every other name loses its
+ * message and keeps ids / codes / numbers only (the rule above).
+ */
+export function scrubEventForDeletion(eventName: string, metadata: unknown): { message: string; metadata: Record<string, Json> } {
+  if (isAuditEvent(eventName)) return scrubAuditEvent(eventName, metadata);
+  const m = metadata && typeof metadata === "object" && !Array.isArray(metadata) ? (metadata as Record<string, unknown>) : null;
+  return { message: SCRUBBED_MESSAGE, metadata: scrubEventMetadata(m) };
+}

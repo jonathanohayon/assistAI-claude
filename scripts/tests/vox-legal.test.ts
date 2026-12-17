@@ -407,11 +407,20 @@ const PRIVACY_REVISED: Revised[] = [
     oldEn: "Your own agent receives the caller's question at the address you gave us.",
   },
   {
+    // DECLARED EDIT 18/12: the payment / number records sentence now sits between the traces and the events.
     what: "after deletion: the two traces, then the events",
-    fr: "Après la suppression du compte, subsistent : une empreinte de votre adresse e-mail, qui ne permet pas de la relire, afin qu'un essai gratuit ne soit accordé qu'une fois par adresse ; le registre technique des numéros de téléphone attribués puis rendus. Des événements techniques subsistent aussi ; ils peuvent encore contenir le numéro de la ligne, une empreinte du numéro de l'appelant et ses quatre derniers chiffres et, pour un rendez-vous ou une commande, le nom saisi.",
-    en: "After the account is deleted, these remain: a fingerprint of your e-mail address, which cannot be read back, so that a free trial is granted once per address; the technical register of the phone numbers assigned and then released. Technical events also remain; they may still contain the line's number, a fingerprint of the caller's number and its last four digits and, for an appointment or an order, the name entered.",
+    fr: "Après la suppression du compte, subsistent : une empreinte de votre adresse e-mail, qui ne permet pas de la relire, afin qu'un essai gratuit ne soit accordé qu'une fois par adresse ; le registre technique des numéros de téléphone attribués puis rendus. Subsistent également les enregistrements de vos paiements et de vos numéros (montants, dates, références de transaction, formule et période, identifiants de commande et de numéro). Ils ne contiennent ni votre nom, ni votre adresse e-mail, ni votre adresse postale, ni votre carte bancaire. Des événements techniques subsistent aussi ; ils peuvent encore contenir le numéro de la ligne, une empreinte du numéro de l'appelant et ses quatre derniers chiffres et, pour un rendez-vous ou une commande, le nom saisi.",
+    en: "After the account is deleted, these remain: a fingerprint of your e-mail address, which cannot be read back, so that a free trial is granted once per address; the technical register of the phone numbers assigned and then released. Your payment and number records also remain (amounts, dates, transaction references, plan and period, order and number identifiers). They contain no name, e-mail address, postal address or bank card. Technical events also remain; they may still contain the line's number, a fingerprint of the caller's number and its last four digits and, for an appointment or an order, the name entered.",
     oldFr: "Trois traces subsistent, sans lien avec votre identité : une empreinte irréversible de votre adresse e-mail (elle ne permet pas de la relire), afin qu'un essai gratuit ne soit accordé qu'une fois par adresse ; le registre technique des numéros de téléphone attribués puis rendus ; des événements techniques détachés de votre compte.",
     oldEn: "Three traces remain, with no link to your identity: an irreversible fingerprint of your e-mail address (it cannot be read back), so that a free trial is granted only once per address; the technical register of the phone numbers assigned and then released; technical events detached from your account.",
+  },
+  {
+    // VP 18/12, with tamaraVlad's PR 1 + PR 2 (payment and number records survive a deletion; HYP's raw reply nulled).
+    what: "after deletion: payment and number records, and what they don't contain",
+    fr: "Subsistent également les enregistrements de vos paiements et de vos numéros (montants, dates, références de transaction, formule et période, identifiants de commande et de numéro). Ils ne contiennent ni votre nom, ni votre adresse e-mail, ni votre adresse postale, ni votre carte bancaire.",
+    en: "Your payment and number records also remain (amounts, dates, transaction references, plan and period, order and number identifiers). They contain no name, e-mail address, postal address or bank card.",
+    oldFr: "",
+    oldEn: "",
   },
   {
     what: "security: passwords",

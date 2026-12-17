@@ -52,6 +52,7 @@ import assert from "node:assert/strict";
 import { NextRequest } from "next/server";
 
 import { ADMIN_EVENT_PREFIXES, EVENT_CLASSES, eventClass, isClassifiedEventName, WORKER_EVENT_UNCLASSIFIED } from "../../lib/event-classes";
+import { isAuditEvent } from "../../lib/events/audit-events";
 import {
   decideOrphanEventScrub,
   ORPHAN_EVENTS_CUTOFF,
@@ -165,7 +166,9 @@ for (const r of [tenantRow, adminRow, systemRow, unclassifiedRow]) {
 // A tenant row already blanked with clean metadata: unchanged.
 assert.equal(decideOrphanEventScrub({ ...tenantRow, message: "", metadata: { callId: "c-1" } }), null);
 // Whole table: a tenant name blanks, a classified admin name keeps; the intake wrapper counts as unclassified.
+// AUDIT names (lib/events/audit-events.ts) follow their own keep spec instead: scripts/tests/audit-events.test.ts.
 for (const [name, cls] of Object.entries(EVENT_CLASSES)) {
+  if (isAuditEvent(name)) continue;
   const c = decideOrphanEventScrub({ ...cleanSystemRow, eventName: name, message: "x" });
   const unclassified = name === WORKER_EVENT_UNCLASSIFIED;
   assert.equal(c?.blankMessage ?? false, cls === "tenant" || unclassified, `${name}: message blanked iff tenant or unclassified`);
@@ -308,8 +311,8 @@ assert.throws(() => checkDecision(noCutoff), /out of scope/, "mutant (a) cutoff 
 // (b) admin messages blanked too.
 const blankAll: Decide = (r) => {
   const c = decideOrphanEventScrub(r);
-  if (!c) return r.userId === null && r.createdAt < ORPHAN_EVENTS_CUTOFF && r.message !== "" ? { blankMessage: true, metadata: null, unclassified: !isClassifiedEventName(r.eventName) } : null;
-  return { ...c, blankMessage: r.message !== "" };
+  if (!c) return r.userId === null && r.createdAt < ORPHAN_EVENTS_CUTOFF && r.message !== "" ? { blankMessage: true, message: "", metadata: null, unclassified: !isClassifiedEventName(r.eventName) } : null;
+  return { ...c, blankMessage: r.message !== "", message: r.message !== "" ? "" : null };
 };
 assert.throws(() => checkDecision(blankAll), /message KEPT/, "mutant (b) admin messages blanked: RED");
 // (c) unclassified messages kept (the pre-decision rule: tenant only).
