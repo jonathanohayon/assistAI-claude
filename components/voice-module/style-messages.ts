@@ -42,6 +42,8 @@ export interface StyleMessages {
   engineHiddenList: (nouns: readonly string[]) => string;
 }
 
+const EN_PACE_NOUN = "speaking pace";
+
 export const STYLE_MESSAGES: Record<VoiceModuleLocale, StyleMessages> = {
   fr: {
     styleLabel: "Style",
@@ -107,9 +109,11 @@ export const STYLE_MESSAGES: Record<VoiceModuleLocale, StyleMessages> = {
       warmth: "This engine doesn't adjust the voice's warmth.",
       emotion: "This engine doesn't adjust the voice's expressiveness.",
     },
-    engineHiddenNoun: { pace: "speaking pace", warmth: "warmth", emotion: "expressiveness" },
+    engineHiddenNoun: { pace: EN_PACE_NOUN, warmth: "warmth", emotion: "expressiveness" },
     // "A or B" (VP verbatim for two); "A, B or C" from three.
-    engineHiddenList: (n) => `This engine doesn't adjust the voice's ${n.length > 1 ? `${n.slice(0, -1).join(", ")} or ${n[n.length - 1]}` : n[0]}.`,
+    // « the voice's » only when every noun is a quality of the voice; with the pace in the list, the plain list (VP 17/12).
+    engineHiddenList: (n) =>
+      `This engine doesn't adjust ${n.includes(EN_PACE_NOUN) ? "" : "the voice's "}${n.length > 1 ? `${n.slice(0, -1).join(", ")} or ${n[n.length - 1]}` : n[0]}.`,
   },
   he: {
     styleLabel: "סגנון",

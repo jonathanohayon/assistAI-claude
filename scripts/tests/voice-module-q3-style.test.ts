@@ -233,7 +233,7 @@ async function main() {
     assert.equal(engineHiddenSentence("he", ["warmth", "emotion"]), "במנוע הזה לא ניתן לכוונן את חום הקול ואת ההבעה שלו.");
     // The three-control form (generated; not reachable today: the pace is in another section).
     assert.equal(engineHiddenSentence("fr", ["pace", "warmth", "emotion"]), "Ce moteur ne règle ni le rythme de parole, ni la chaleur, ni l'expressivité de la voix.");
-    assert.equal(engineHiddenSentence("en", ["pace", "warmth", "emotion"]), "This engine doesn't adjust the voice's speaking pace, warmth or expressiveness.");
+    assert.equal(engineHiddenSentence("en", ["pace", "warmth", "emotion"]), "This engine doesn't adjust speaking pace, warmth or expressiveness.");
     assert.equal(engineHiddenSentence("he", ["pace", "warmth", "emotion"]), "במנוע הזה לא ניתן לכוונן את קצב הדיבור, את חום הקול ואת ההבעה שלו.");
     // Built from the set: a planted noun change shows in the sentence (no hard-coded pair).
     const saved = STYLE_MESSAGES.fr.engineHiddenNoun.warmth;
