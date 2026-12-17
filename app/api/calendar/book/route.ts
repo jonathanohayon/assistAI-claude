@@ -4,7 +4,6 @@ import { agentRouteErrorResponse } from "@/lib/api/safe-error";
 import { parseBookingRequest } from "@/lib/booking-request";
 import { computeFreeSlots, findConflicts } from "@/lib/calendar-conflict";
 import { AGENT_CALLER_UNAUTHORIZED_BODY, requireAgentCaller, resolveAgentCallerGoogle, type AgentCallerGoogle } from "@/lib/google";
-import { classifyGoogleFailure } from "@/lib/google-failure";
 import { logEvent } from "@/lib/logger";
 import { phoneFields } from "@/lib/event-pii";
 import { callIdMeta } from "@/lib/call-id";
@@ -20,20 +19,12 @@ export async function POST(req: NextRequest) {
   const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const parsed = parseBookingRequest(raw);
   if (!parsed.ok) {
-    // A tenant event is written on its account only (#706 / #708 scrubs reach
-    // no row without a user_id): the caller is resolved for the event alone,
-    // the answer stays the 400 below whatever it resolves to. No account → no
-    // event.
-    const who = await resolveAgentCallerGoogle(req).catch(() => null);
-    if (who?.mode === "tenant") {
-      await logEvent({
-        source: "calendar",
-        event: "book_invalid",
-        message: `Réservation refusée — ${parsed.error}`,
-        level: "warn",
-        userId: who.userId,
-      });
-    }
+    await logEvent({
+      source: "calendar",
+      event: "book_invalid",
+      message: `Réservation refusée — ${parsed.error}`,
+      level: "warn",
+    });
     return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
   const { name, phone, email, date, time, duration, description } =
@@ -60,20 +51,14 @@ export async function POST(req: NextRequest) {
       { status: 400 },
     );
   }
-  // The caller's data belongs to the account: an events row without a
-  // user_id is reached by neither scrub (#706 at deletion, #708 orphans).
-  // No account resolved (unknown number, routing error) → no event at all.
-  const pastResponse = async (userId: string | null) => {
-    if (userId) {
-      await logEvent({
-        source: "calendar",
-        event: "book_past",
-        message: `Réservation refusée : créneau dans le passé (${date} ${time})`,
-        level: "warn",
-        userId,
-        metadata: { name, ...phoneFields("phone", phone), date, time },
-      });
-    }
+  const pastResponse = async () => {
+    await logEvent({
+      source: "calendar",
+      event: "book_past",
+      message: `Réservation refusée : créneau dans le passé (${date} ${time})`,
+      level: "warn",
+      metadata: { name, ...phoneFields("phone", phone), date, time },
+    });
     return NextResponse.json(
       {
         error: `Le créneau ${date} ${time} est déjà passé. Propose un horaire futur.`,
@@ -86,10 +71,10 @@ export async function POST(req: NextRequest) {
   try {
     caller = await resolveAgentCallerGoogle(req);
   } catch (err) {
-    if (pastInDefaultZone) return pastResponse(null);
+    if (pastInDefaultZone) return pastResponse();
     throw err;
   }
-  if (pastInDefaultZone && caller.mode !== "tenant") return pastResponse(null);
+  if (pastInDefaultZone && caller.mode !== "tenant") return pastResponse();
   if (caller.mode === "anonymous") {
     // Unreachable behind the gate above; kept so no path can use a client.
     return NextResponse.json(AGENT_CALLER_UNAUTHORIZED_BODY, { status: 401 });
@@ -109,7 +94,7 @@ export async function POST(req: NextRequest) {
 
   // G2: the account's zone (NULL = Asia/Jerusalem: the verdict above).
   const tz = callerTimeZone(caller);
-  if (tz === JERUSALEM_TZ ? pastInDefaultZone : slotIsPast(date, time, tz)) return pastResponse(caller.mode === "tenant" ? caller.userId : null);
+  if (tz === JERUSALEM_TZ ? pastInDefaultZone : slotIsPast(date, time, tz)) return pastResponse();
 
   // G1: the place's opening hours (BOOKING_HOURS; off = today's path, no
   // read). Closed day / outside the hours → 409 before any Google call.
@@ -122,7 +107,6 @@ export async function POST(req: NextRequest) {
       event: "book_outside_hours",
       message: `Réservation refusée : ${String(day.body.error)} (${date} ${time})`,
       level: "warn",
-      userId: caller.mode === "tenant" ? caller.userId : null,
       metadata: { date, time, duration, code: day.body.error },
     });
     return NextResponse.json(day.body, { status: day.status });
@@ -160,7 +144,6 @@ export async function POST(req: NextRequest) {
         event: "book_conflict",
         message: `Réservation refusée : chevauchement (${date} ${time}, ${duration} min)`,
         level: "warn",
-        userId: caller.mode === "tenant" ? caller.userId : null,
         metadata: { name, ...phoneFields("phone", phone), date, time, duration, conflicts },
       });
       return NextResponse.json(
@@ -183,7 +166,6 @@ export async function POST(req: NextRequest) {
       event: "book_conflict_check_failed",
       message: `Vérification créneau échouée : ${msg.slice(0, 200)}`,
       level: "error",
-      userId: caller.mode === "tenant" ? caller.userId : null,
       metadata: { name, ...phoneFields("phone", phone), date, time, duration, error: msg },
     });
     // W2: a tenant session gets a fixed code (detail to the log + the admin-only
@@ -239,18 +221,12 @@ export async function POST(req: NextRequest) {
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Erreur calendrier";
-    // A closed code (lib/google-failure.ts), never the error's text: Google's
-    // message may quote the request (the caller's name, number, address).
-    // The scrubbed detail goes to the admin-only safe_error_detail event
-    // (agentRouteErrorResponse below, for a session) and the server log.
-    const outcome = classifyGoogleFailure(err, "calendar");
     await logEvent({
       source: "calendar",
       event: "book_failed",
-      message: `Réservation échouée : ${outcome}`,
+      message: `Réservation échouée : ${msg.slice(0, 200)}`,
       level: "error",
-      userId: caller.mode === "tenant" ? caller.userId : null,
-      metadata: { name, ...phoneFields("phone", phone), date, time, outcome },
+      metadata: { name, ...phoneFields("phone", phone), date, time, error: msg },
     });
     // W2: a tenant session gets a fixed code (detail to the log + the admin-only
     // event); the worker keeps today's body byte-identical (call path).
