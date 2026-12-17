@@ -25,6 +25,7 @@ import { NumberCopy } from "./NumberCopy";
 import { NumberReleasedNotice } from "./NumberReleasedNotice";
 import { Pill } from "./Pill";
 import { voxAgentHref, voxHref, voxResumeHref } from "./routes";
+import { TrialDeferredLine } from "./TrialDeferredLine";
 import { TrialReusedLine } from "./TrialReusedLine";
 import { ZoneLine } from "./ZoneLine";
 
@@ -187,6 +188,9 @@ function emptyBody(view: VoxAgentsView, numbersOpen: boolean, t: T): string {
  * `trialReused` (#562, a returning e-mail's account, no trial of its own):
  * « Votre essai a déjà été utilisé avec cette adresse. » + « Voir votre
  * offre » under the bar, and no "pendant l'essai" add line. false → unchanged.
+ * `trialDeferred` (VP 17/12, a boolean: the trial could not start yet): its own
+ * line (TrialDeferredLine) in place of the reused line and of the paused add
+ * line; its cards as a reused account's (« En pause », no « Reprendre »).
  */
 export function AgentList({
   view,
@@ -196,6 +200,7 @@ export function AgentList({
   numberReleased = false,
   paused = false,
   trialReused = false,
+  trialDeferred = false,
   supportUrl = null,
 }: {
   view: VoxAgentsView;
@@ -209,11 +214,15 @@ export function AgentList({
   paused?: boolean;
   /** #562: a returning e-mail's account. Its own line WINS over the paused add line (one « Voir votre offre »). */
   trialReused?: boolean;
-  /** The support WhatsApp link (lib/support-contact.ts via the page's server, null while unset): the released notice's link. */
+  /** VP 17/12: the trial is deferred (a boolean, never the cause). Its line WINS over the reused and the paused add lines. */
+  trialDeferred?: boolean;
+  /** The support WhatsApp link (lib/support-contact.ts via the page's server, null while unset): the released notice's and the deferred line's link. */
   supportUrl?: string | null;
 }) {
   const t = voxT(locale);
-  const showAdd = !(trialReused && view.add.kind === "trial");
+  // A deferred account is never « reused » (the loader forces it; kept here too: one line only).
+  const reused = trialReused && !trialDeferred;
+  const showAdd = !((reused || trialDeferred) && view.add.kind === "trial");
   return (
     <div className="vx-account" data-agents={view.kind} data-write={view.readOnly ? "off" : "on"}>
       <div className="vx-account__bar">
@@ -226,7 +235,7 @@ export function AgentList({
           {t("account.agents.readOnly")}
         </p>
       ) : null}
-      {trialReused ? <TrialReusedLine t={t} locale={locale} /> : null}
+      {trialDeferred ? <TrialDeferredLine t={t} waUrl={supportUrl} /> : reused ? <TrialReusedLine t={t} locale={locale} /> : null}
       {view.kind === "empty" ? (
         <EmptyState
           title={t("account.agents.empty.title")}
@@ -249,7 +258,7 @@ export function AgentList({
       ) : (
         <ul className="vx-agents" aria-label={t("account.agents.listLabel")}>
           {view.agents.map((a) => (
-            <AgentCard key={a.id} agent={a} locale={locale} timeZone={timeZone} t={t} numberReleased={numberReleased} trialReused={trialReused} />
+            <AgentCard key={a.id} agent={a} locale={locale} timeZone={timeZone} t={t} numberReleased={numberReleased} trialReused={reused || trialDeferred} />
           ))}
         </ul>
       )}

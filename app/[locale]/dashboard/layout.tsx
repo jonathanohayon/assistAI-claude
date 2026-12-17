@@ -245,6 +245,7 @@ async function DashboardShell({
         <TrialExpiredGate
           plans={billingPlanCards(gatePlanKey)}
           gateKind={gateKind ?? "trial"}
+          trialDeferred={gateKind === "trial" && trialDeferred !== null}
           paused={me?.subscriptionStatus === TRIAL_PAUSED_STATUS}
           pricing={gatePricing}
           planCheckoutOpen={planCheckoutOpen}

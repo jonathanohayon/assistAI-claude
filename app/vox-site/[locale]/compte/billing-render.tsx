@@ -26,6 +26,8 @@ import { voxAccountHeadLabel } from "@/components/vox/app-shell-switch";
 import { VOX_APP_SHELL_SERVED } from "@/lib/vox-app-shell-switch";
 import { PageHead } from "@/components/vox/Section";
 import { SpecTable } from "@/components/vox/SpecTable";
+import { voxTrialDeferred } from "@/components/vox/trial-deferred";
+import { TrialDeferredLine } from "@/components/vox/TrialDeferredLine";
 import { voxTrialReused } from "@/components/vox/trial-reused";
 import { ZoneLine } from "@/components/vox/ZoneLine";
 
@@ -41,6 +43,7 @@ function PlanPanel({
   timeZone,
   t,
   reused = false,
+  deferred = false,
   supportUrl = null,
 }: {
   plan: VoxPlanState;
@@ -49,10 +52,24 @@ function PlanPanel({
   timeZone: string;
   t: T;
   reused?: boolean;
-  /** The support WhatsApp link (lib/support-contact.ts, null while unset): the released notice's link. */
+  /** VP 17/12: the trial is deferred (a boolean, never the cause): its line in place of the state, no trial line. */
+  deferred?: boolean;
+  /** The support WhatsApp link (lib/support-contact.ts, null while unset): the released notice's and the deferred line's link. */
   supportUrl?: string | null;
 }) {
   const B = "account.billing.plan";
+  // VP 17/12: a deferred trial never started: its line (with the support link when set), no « Essai terminé », no trial line.
+  if (deferred) {
+    return (
+      <div data-plan={plan.kind}>
+        <Panel title={t(`${B}.title`)}>
+          <PanelRow label={t(`${B}.state`)}>
+            <TrialDeferredLine t={t} waUrl={supportUrl} inPanel />
+          </PanelRow>
+        </Panel>
+      </div>
+    );
+  }
   // #562: a returning e-mail's account never had a trial: its sentence (no link, this IS the offer page), no trial line.
   if (reused) {
     return (
@@ -325,7 +342,10 @@ export async function renderBillingPage(locale: string, deps: VoxBillingDeps, sh
   const data = await loadVoxBilling(l, deps);
   // #562: a returning e-mail's account in its ended-trial state has NO trial part and
   // NO active offer: the offer it can take (ReusedOfferPanel), nothing billed, no usage.
-  const reused = voxTrialReused(data) && (data.plan.kind === "trial" || data.plan.kind === "trial_over");
+  const inTrial = data.plan.kind === "trial" || data.plan.kind === "trial_over";
+  // VP 17/12: a deferred trial (a boolean here; never « reused »): its line in the plan panel.
+  const deferred = voxTrialDeferred(data) && inTrial;
+  const reused = voxTrialReused(data) && inTrial && !deferred;
   return (
     <>
       <PageHead label={voxAccountHeadLabel(t, shell)} title={t("account.billing.h1")} lede={t(reused ? "account.trialReused.lede" : data.plan.kind === "trial" || data.plan.kind === "trial_over" ? "account.billing.ledeTrial" : "account.billing.lede")} />
@@ -333,7 +353,7 @@ export async function renderBillingPage(locale: string, deps: VoxBillingDeps, sh
       <div className="vx-wrap vx-account__wrap">
         <div className="vx-billing" data-billing>
           <VoxGraceBanner grace={data.expiredGrace} timeZone={data.account.timeZone} ordersOn={data.ordersOn} supportUrl={data.supportUrl} onBilling locale={l} t={t} />
-          <PlanPanel plan={data.plan} numberReleased={data.numberReleasedAtPause} locale={l} timeZone={data.account.timeZone} t={t} reused={reused} supportUrl={data.supportUrl} />
+          <PlanPanel plan={data.plan} numberReleased={data.numberReleasedAtPause} locale={l} timeZone={data.account.timeZone} t={t} reused={reused} deferred={deferred} supportUrl={data.supportUrl} />
           {reused ? (
             <ReusedOfferPanel data={data} locale={l} t={t} />
           ) : (
