@@ -8,11 +8,11 @@ import { paymentOrders, users } from "@/lib/db/schema";
 import { sendSubscriptionConfirmationEmail } from "@/lib/email";
 import { extractCardFromVerify, verifyPayment } from "@/lib/hyp";
 import { logEvent } from "@/lib/logger";
-import { accountBillingPathLocalized, accountGoneSignInPath } from "@/lib/site-paths";
+import { accountBillingPathLocalized, SIGNED_OUT_PAYMENT, signedOutPaymentPath } from "@/lib/site-paths";
 import { resolveSite } from "@/lib/site-resolve";
 import { accountSite } from "@/lib/site-url";
 import { activateProductsOrder } from "@/lib/order-activation";
-import { reportPaymentForDeletedAccount } from "@/lib/payment-deleted-account";
+import { HYP_CCODE_SUCCESS, reportPaymentForDeletedAccount } from "@/lib/payment-deleted-account";
 
 export const dynamic = "force-dynamic";
 
@@ -77,16 +77,18 @@ export async function GET(req: NextRequest) {
     .limit(1);
   if (!row) return billing("?payment=failed");
   // user_id NULL = the account was deleted (migration 0079: the order row
-  // outlives it as a payment record): there is no account to activate, so
-  // the order is never verified nor changed. One admin-only event + one admin
-  // alert (a refund may be due); never throws. The visitor has no session
-  // any more (a billing page would bounce to sign-in and lose the message):
-  // the SIGNED-OUT sign-in page of this site (the same resolveSite as the
-  // billing return) and the same whitelisted locale, with
-  // ?payment=account_gone (lib/site-paths.ts accountGoneSignInPath).
+  // outlives it as a payment record). Nothing to activate: never verified
+  // nor changed. One admin-only event + one alert per order (a refund may be
+  // due; never throws). The visitor has no session any more (a billing page
+  // would bounce to sign-in and lose the message): the SIGNED-OUT sign-in
+  // page of this site (the same resolveSite as the billing return) and the
+  // same whitelisted locale. HYP's redirect announcing success (CCode 0, a
+  // claim: not verified) → ?payment=account_gone (the refund sentence); any
+  // other or no CCode → ?payment=failed (lib/site-paths.ts).
   if (row.userId === null) {
     await reportPaymentForDeletedAccount(row, params);
-    return breakOut(accountGoneSignInPath(site, locale));
+    const outcome = params.CCode === HYP_CCODE_SUCCESS ? SIGNED_OUT_PAYMENT.accountGone : SIGNED_OUT_PAYMENT.failed;
+    return breakOut(signedOutPaymentPath(site, locale, outcome));
   }
   const order = { ...row, userId: row.userId };
 
