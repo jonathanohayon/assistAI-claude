@@ -1,10 +1,11 @@
 // #708: the DB step for the events left unscrubbed by accounts deleted before
 // #706 (the rule, the scope and the decision: lib/events/orphan-scrub.ts).
 // SERVER-ONLY. Run by the EXISTING trial-cleanup cron
-// (app/api/cron/trial-cleanup/route.ts, hourly) in ONE UTC hour of the day
-// (ORPHAN_EVENTS_SCRUB_HOUR_UTC), like the vox try's history purge
-// (lib/voice-try/purge.ts). FAIL-OPEN: never throws into the cron; a failure
-// is one admin event `orphan_events_scrub_failed` (mode + error class only).
+// (app/api/cron/trial-cleanup/route.ts, hourly): WRITE mode EVERY hour,
+// COUNT-ONLY mode in ONE UTC hour of the day (ORPHAN_EVENTS_SCRUB_HOUR_UTC,
+// one count line a day) (orphanScrubRunsAt). FAIL-OPEN: never throws into the
+// cron; a failure is one admin event `orphan_events_scrub_failed` (mode +
+// error class only).
 //
 // Two modes (ORPHAN_EVENTS_SCRUB, parseOrphanEventsScrubSwitch):
 //   - COUNT-ONLY (default): reads up to ORPHAN_EVENTS_SCRUB_CAP in-scope rows
@@ -17,11 +18,15 @@
 //     events_user_event_created_idx (user_id, event, created_at), but every
 //     in-scope row's heap tuple is read for the message / jsonpath test, so
 //     the count is one pass over all user-less pre-cutoff rows, once a day;
-//   - WRITE ("on"): selects up to the cap rows the SQL candidate filter marks
-//     personal, decides each one with the same pure function, rewrites only
-//     the ones that change (message blanked only where decided, metadata
-//     replaced only where decided: other columns and unchanged values are left
-//     to Postgres as they are), then counts what remains.
+//   - WRITE ("on"): passes of up to the cap rows the SQL candidate filter
+//     marks personal (keyset-paged by id within the run, under a pass / time
+//     budget: lib/events/orphan-scrub.ts runOrphanScrubWriteLoop), each row
+//     decided with the same pure function; only the ones that change are
+//     rewritten (message blanked only where decided, metadata replaced only
+//     where decided: other columns and unchanged values are left to Postgres
+//     as they are), in autocommit UPDATE statements of at most 500 rows; then
+//     what remains is counted once. Every write run logs ONE admin line
+//     `orphan_events_scrub_run` (rows changed, ms, passes, budget hit).
 //
 // BATCH SELECTION (write mode): the candidate filter is the scrub's own rule
 // as a jsonpath predicate (+ "a non-empty message under a name whose message
@@ -30,7 +35,11 @@
 // nothing personal never did, so the selection shrinks to empty once every
 // changeable row is done: no run rescans unchangeable rows, and `remaining`
 // reaches 0 (a cursor stored somewhere would be state to keep, and a JS-only
-// decision cannot count what remains without reading every row).
+// decision cannot count what remains without reading every row). The keyset
+// cursor (id > the last selected id) lives WITHIN one run only: it stops a
+// run's later passes from walking the index range its earlier passes already
+// covered (scrubbed rows the filter rejects one by one: measured, a 5,000 pass
+// went from ~0.3 s to 2.6 s as the backlog drained without it).
 
 import { and, asc, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 
@@ -42,16 +51,19 @@ import {
   decideOrphanEventScrub,
   ORPHAN_EVENTS_CUTOFF,
   ORPHAN_EVENTS_SCRUB_CAP,
-  ORPHAN_EVENTS_SCRUB_HOUR_UTC,
   ORPHAN_MESSAGE_KEPT_LISTS,
   ORPHAN_NESTED_PAIRS_JSONPATH,
   ORPHAN_ROOT_PAIRS_JSONPATH,
+  orphanScrubOverBudget,
+  orphanScrubRunLine,
+  orphanScrubRunsAt,
   parseOrphanEventsScrubSwitch,
+  runOrphanScrubWriteLoop,
   type OrphanEventsScrubMode,
   type OrphanEventsScrubResult,
+  type OrphanScrubChange,
+  type OrphanScrubWriteOps,
 } from "@/lib/events/orphan-scrub";
-
-const UPDATE_CHUNK = 500;
 
 /** In scope: no account, created before the cutoff. */
 const inScope = (): SQL => and(isNull(events.userId), lt(events.createdAt, ORPHAN_EVENTS_CUTOFF))!;
@@ -87,8 +99,46 @@ async function countOrphanCandidates(): Promise<number> {
   return Number(left?.n ?? 0);
 }
 
+/** The real write-mode operations (a DB test wraps them to observe the statements). */
+export const orphanScrubDbOps: OrphanScrubWriteOps = {
+  selectPass: async (afterId, limit) =>
+    db
+      .select(rowFields)
+      .from(events)
+      // KEYSET: id > the run's last selected id (uuid order, the primary key's index).
+      .where(and(inScope(), orphanCandidateSql(), afterId === null ? undefined : sql`${events.id} > ${afterId}::uuid`))
+      .orderBy(asc(events.id))
+      .limit(limit),
+  updateChunk: async (chunk: readonly OrphanScrubChange[]) => {
+    const values = sql.join(
+      chunk.map((c) => sql`(${c.id}::uuid, ${c.blankMessage}::boolean, ${c.metadata ? JSON.stringify(c.metadata) : null}::jsonb)`),
+      sql`, `,
+    );
+    // ONE autocommit statement (atomic: all of the chunk or none of it).
+    // The scope again in the WHERE: a row linked or re-dated meanwhile is never touched.
+    const done = await db.execute(sql`
+      UPDATE events AS e
+      SET message = CASE WHEN v.blank THEN ${SCRUBBED_MESSAGE} ELSE e.message END,
+          metadata = COALESCE(v.m, e.metadata)
+      FROM (VALUES ${values}) AS v(id, blank, m)
+      WHERE e.id = v.id AND e.user_id IS NULL AND e.created_at < ${ORPHAN_EVENTS_CUTOFF.toISOString()}::timestamptz
+      RETURNING e.id::text AS id`);
+    return new Set((Array.isArray(done) ? done : (done as { rows: unknown[] }).rows).map((r) => String((r as { id: unknown }).id)));
+  },
+  countRemaining: countOrphanCandidates,
+};
+
+export type OrphanScrubRunOptions = {
+  /** The route's start (Date.now() ms): the route budget counts from it. Default: the step's own start. */
+  routeStartMs?: number;
+  /** Injected clock (tests). */
+  clock?: () => number;
+  /** Injected write operations (tests). */
+  ops?: OrphanScrubWriteOps;
+};
+
 /** One run in `mode`. Throws on a DB error (orphanEventsScrubSafely reports it). */
-export async function runOrphanEventsScrub(mode: OrphanEventsScrubMode): Promise<OrphanEventsScrubResult> {
+export async function runOrphanEventsScrub(mode: OrphanEventsScrubMode, opts: OrphanScrubRunOptions = {}): Promise<OrphanEventsScrubResult> {
   if (mode !== "on") {
     const rows: Row[] = await db.select(rowFields).from(events).where(inScope()).orderBy(asc(events.id)).limit(ORPHAN_EVENTS_SCRUB_CAP);
     const decided = rows.flatMap((r) => {
@@ -106,61 +156,39 @@ export async function runOrphanEventsScrub(mode: OrphanEventsScrubMode): Promise
     };
   }
 
-  const rows: Row[] = await db
-    .select(rowFields)
-    .from(events)
-    .where(and(inScope(), orphanCandidateSql()))
-    .orderBy(asc(events.id))
-    .limit(ORPHAN_EVENTS_SCRUB_CAP);
-  const changes = rows.flatMap((r) => {
-    const c = decideOrphanEventScrub(r);
-    return c ? [{ id: r.id, eventName: r.eventName, ...c }] : [];
-  });
-  let changed = 0;
-  let unclassified = 0;
-  const unclassifiedNames: string[] = [];
-  for (let i = 0; i < changes.length; i += UPDATE_CHUNK) {
-    const chunk = changes.slice(i, i + UPDATE_CHUNK);
-    const values = sql.join(
-      chunk.map((c) => sql`(${c.id}::uuid, ${c.blankMessage}::boolean, ${c.metadata ? JSON.stringify(c.metadata) : null}::jsonb)`),
-      sql`, `,
-    );
-    // The scope again in the WHERE: a row linked or re-dated meanwhile is never touched.
-    const done = await db.execute(sql`
-      UPDATE events AS e
-      SET message = CASE WHEN v.blank THEN ${SCRUBBED_MESSAGE} ELSE e.message END,
-          metadata = COALESCE(v.m, e.metadata)
-      FROM (VALUES ${values}) AS v(id, blank, m)
-      WHERE e.id = v.id AND e.user_id IS NULL AND e.created_at < ${ORPHAN_EVENTS_CUTOFF.toISOString()}::timestamptz
-      RETURNING e.id::text AS id`);
-    const doneIds = new Set((Array.isArray(done) ? done : (done as { rows: unknown[] }).rows).map((r) => String((r as { id: unknown }).id)));
-    changed += doneIds.size;
-    for (const c of chunk) {
-      if (!c.unclassified || !doneIds.has(c.id)) continue;
-      unclassified++;
-      unclassifiedNames.push(c.eventName);
-    }
-  }
-  return { state: "scrubbed", changed, unclassified, remaining: await countOrphanCandidates(), unclassifiedNames };
+  const r = await runOrphanScrubWriteLoop(opts.ops ?? orphanScrubDbOps, { routeStartMs: opts.routeStartMs, clock: opts.clock });
+  const overBudget = orphanScrubOverBudget(r);
+  // ONE admin line per write run: counts and times only (no id, no name, no payload).
+  await logEvent({
+    source: "web",
+    level: overBudget ? "warn" : "info",
+    event: "orphan_events_scrub_run",
+    message: orphanScrubRunLine(r),
+    metadata: { changed: r.changed, elapsedMs: r.elapsedMs, passes: r.passes, remaining: r.remaining, routeElapsedMs: r.routeElapsedMs, stoppedBy: r.stoppedBy, overBudget },
+  }).catch(() => {});
+  return r;
 }
 
 const errorClass = (e: unknown) => (e instanceof Error && /^[A-Za-z]{1,64}$/.test(e.name) ? e.name : "unknown");
 
 /**
- * The seam trial-cleanup calls through (a test swaps `run`). The default runs
- * in ORPHAN_EVENTS_SCRUB_HOUR_UTC only, in the mode the env switch gives.
+ * The seam trial-cleanup calls through (a test swaps `run`). The default, in
+ * the mode the env switch gives: WRITE every hour, COUNT-ONLY in
+ * ORPHAN_EVENTS_SCRUB_HOUR_UTC only (orphanScrubRunsAt). `routeStartMs`: the
+ * route's own start, for the route budget.
  */
-export const orphanEventsScrubHook: { run: (now: Date) => Promise<OrphanEventsScrubResult> } = {
-  run: async (now) => {
-    if (now.getUTCHours() !== ORPHAN_EVENTS_SCRUB_HOUR_UTC) return { state: "skipped" };
-    return runOrphanEventsScrub(parseOrphanEventsScrubSwitch(process.env.ORPHAN_EVENTS_SCRUB));
+export const orphanEventsScrubHook: { run: (now: Date, routeStartMs?: number) => Promise<OrphanEventsScrubResult> } = {
+  run: async (now, routeStartMs) => {
+    const mode = parseOrphanEventsScrubSwitch(process.env.ORPHAN_EVENTS_SCRUB);
+    if (!orphanScrubRunsAt(mode, now)) return { state: "skipped" };
+    return runOrphanEventsScrub(mode, { routeStartMs });
   },
 };
 
 /** Never throws: a failure is one admin event and a "failed" state. */
-export async function orphanEventsScrubSafely(now: Date): Promise<OrphanEventsScrubResult> {
+export async function orphanEventsScrubSafely(now: Date, routeStartMs?: number): Promise<OrphanEventsScrubResult> {
   try {
-    return await orphanEventsScrubHook.run(now);
+    return await orphanEventsScrubHook.run(now, routeStartMs);
   } catch (e) {
     await logEvent({
       source: "web",
