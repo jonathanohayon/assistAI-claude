@@ -1757,7 +1757,7 @@
     "passwordTooManyAttempts": "Trop de tentatives. Réessayez dans 15 minutes.",
     "passwordError": "Erreur. Réessayez.",
     "dangerZone": "Zone dangereuse",
-    "dangerDesc": "Supprimer votre compte est définitif. Vos données (config, appels, contacts, RDV via l'app) seront effacées et vos numéros de téléphone libérés. Action irréversible.",
+    "dangerDesc": "Supprimer votre compte est définitif. Vos données (config, appels, contacts, RDV via l'app) seront effacées et vos numéros de téléphone libérés. Les enregistrements de vos paiements et de vos numéros (montants, dates, références de transaction) sont conservés, sans votre nom ni votre adresse e-mail. Action irréversible.",
     "adminCannotDelete": "⚠️ En tant qu'admin, vous ne pouvez pas vous self-supprimer depuis ce menu (risque de lock-out de l'instance). Demandez à un autre admin de vous supprimer via le panneau /admin.",
     "deleteButton": "Supprimer mon compte",
     "confirmRetypeEmailPre": "Pour confirmer, retapez votre adresse e-mail",

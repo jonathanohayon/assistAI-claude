@@ -1757,7 +1757,7 @@
     "passwordTooManyAttempts": "Too many attempts. Try again in 15 minutes.",
     "passwordError": "Error. Please try again.",
     "dangerZone": "Danger zone",
-    "dangerDesc": "Deleting your account is permanent. Your data (config, calls, contacts, appointments via the app) will be erased and your phone numbers released. Irreversible action.",
+    "dangerDesc": "Deleting your account is permanent. Your data (config, calls, contacts, appointments via the app) will be erased and your phone numbers released. Your payment and number records (amounts, dates, transaction references) are kept, without your name or e-mail address. Irreversible action.",
     "adminCannotDelete": "⚠️ As an admin, you can't self-delete from this menu (risk of locking out the instance). Ask another admin to delete you from the /admin panel.",
     "deleteButton": "Delete my account",
     "confirmRetypeEmailPre": "To confirm, retype your email",
