@@ -20,6 +20,7 @@ import { withProdSwitches } from "../lib/prod-switches.mjs";
 import {
   SUPPORT_CONTACT_BASE_URL_FLAG,
   SUPPORT_CONTACT_ENV,
+  SUPPORT_CONTACT_LINK_PREFIX,
   SUPPORT_CONTACT_MOCK,
   SUPPORT_CONTACT_MOCK_DIGITS,
   SUPPORT_CONTACT_PORT_FLAG,
@@ -81,7 +82,8 @@ const BASE_MODE = ["--base-url", "http://localhost:1", "--database-url", "postgr
   assert.equal(SUPPORT_CONTACT_MOCK_DIGITS, SUPPORT_CONTACT_MOCK.slice(1));
   for (const l of ["fr", "he"]) {
     const url = supportWhatsappUrl("reception", l, second);
-    assert.ok(url?.startsWith(`https://wa.me/${SUPPORT_CONTACT_MOCK_DIGITS}?text=`), `${l}: the app's own builder makes the wa.me link suite 94 expects (${url})`);
+    assert.ok(url?.startsWith(`https://wa.me/${SUPPORT_CONTACT_MOCK_DIGITS}?text=`), `${l}: the app's own builder makes the wa.me link to the mock (${url})`);
+    assert.ok(url?.startsWith(SUPPORT_CONTACT_LINK_PREFIX), `${l}: the prefix suite 94 expects is that link's start`);
     assert.equal(supportWhatsappUrl("reception", l, main), null, `${l}: the main env makes no link`);
   }
   console.log("ok: the second app = prod's switches + the mock SUPPORT_WHATSAPP only; the main env has none; the builder makes wa.me/<mock>");

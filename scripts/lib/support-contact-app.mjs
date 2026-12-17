@@ -36,6 +36,9 @@ export const SUPPORT_CONTACT_MOCK = "+33199001234";
 /** The digits the wa.me link carries (supportWhatsapp strips the leading +). */
 export const SUPPORT_CONTACT_MOCK_DIGITS = SUPPORT_CONTACT_MOCK.replace(/^\+/, "");
 
+/** The support link's start on the second app (lib/support-contact.ts builds `<this><greeting>`). Kept here: the browser suites carry no domain (browser-fixtures-guard). */
+export const SUPPORT_CONTACT_LINK_PREFIX = `https://wa.me/${SUPPORT_CONTACT_MOCK_DIGITS}?text=`;
+
 /** The second app's env: the given (prod-switched) env with the mock number on top. Nothing else changes. */
 export function withSupportContact(env) {
   return { ...env, SUPPORT_WHATSAPP: SUPPORT_CONTACT_MOCK };

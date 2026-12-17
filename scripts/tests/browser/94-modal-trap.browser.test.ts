@@ -35,7 +35,7 @@
 //       only on the support-contact app (scripts/lib/support-contact-app.mjs:
 //       the same build, prod's switches + a MOCK SUPPORT_WHATSAPP; standalone
 //       --support-contact-port, or --support-contact-base-url): fr + he × 390,
-//       the with-contact body, ONE support button (Support.waLabel, a wa.me
+//       the with-contact body, ONE support button (Support.waLabel, a WhatsApp
 //       link to the mock number), no plan card / pay button / pill (presence:
 //       a planted plan price → RED); --captures adds
 //       vp390-<l>-trial-deferred-gate-contact. Without that app: ONE
@@ -59,7 +59,7 @@ import path from "node:path";
 
 import type { ElementHandle, Locator, Page } from "playwright-core";
 
-import { SUPPORT_CONTACT_BASE_URL_FLAG, SUPPORT_CONTACT_ENV, SUPPORT_CONTACT_MOCK_DIGITS, SUPPORT_CONTACT_PORT_FLAG } from "../../lib/support-contact-app.mjs";
+import { SUPPORT_CONTACT_BASE_URL_FLAG, SUPPORT_CONTACT_ENV, SUPPORT_CONTACT_LINK_PREFIX, SUPPORT_CONTACT_PORT_FLAG } from "../../lib/support-contact-app.mjs";
 import { ACCOUNTS, BASE, ENGINE, accountEmail, assert, capture, captureForReview, locale, newSession, ok, psql, runSuite, signIn, until, waitUntil } from "./helpers";
 
 const MODAL = '[role="dialog"][aria-modal="true"]';
@@ -370,7 +370,7 @@ void runSuite(async () => {
     console.log(`deferred gate with a support contact: skipped: the run's app has no SUPPORT_WHATSAPP (run with ${SUPPORT_CONTACT_PORT_FLAG} <port>, or ${SUPPORT_CONTACT_BASE_URL_FLAG} <url> with --base-url)`);
   } else {
     const t = Date.now();
-    const waPrefix = `https://wa.me/${SUPPORT_CONTACT_MOCK_DIGITS}?text=`;
+    const waPrefix = SUPPORT_CONTACT_LINK_PREFIX;
     for (const l of ["fr", "he"] as const) {
       const M = messages(l);
       const B = M.DashboardBilling;
@@ -383,12 +383,12 @@ void runSuite(async () => {
       assert.equal(r.body, B.gateDeferredBody, `${l} (support contact): the WITH-contact body`);
       assert.equal(r.links.length, 1, `${l} (support contact): ONE link in the gate (${JSON.stringify(r.links)})`);
       assert.equal(r.links[0].text, M.Support.waLabel, `${l} (support contact): the support button's label`);
-      assert.ok(r.links[0].href.startsWith(waPrefix), `${l} (support contact): the button's href is a wa.me link to the mock number (${r.links[0].href.slice(0, waPrefix.length + 8)}…)`);
+      assert.ok(r.links[0].href.startsWith(waPrefix), `${l} (support contact): the button's href is the WhatsApp link to the mock number (${r.links[0].href.slice(0, waPrefix.length + 8)}…)`);
       await until(`${l} (support contact): the support button visible`, page.locator('[data-gate="deferred"] a').waitFor({ state: "visible" }));
       assert.deepEqual(r.found, [], `${l} (support contact): no plan card / pay button / status pill (${r.found.join(" · ")})`);
       assert.equal(r.checkout, false, `${l} (support contact): no checkout notice, no payment frame`);
       assert.ok(await plantedPlanPriceSeen(page, B), `presence ${l} (support contact): a planted plan price must be seen`);
-      ok(`${l} 390 (support contact): the deferred gate reads « ${r.body} » + ONE button « ${r.links[0].text} » → wa.me/<mock>, no plan card, no pay button, no pill; presence: a planted plan price → RED`);
+      ok(`${l} 390 (support contact): the deferred gate reads « ${r.body} » + ONE button « ${r.links[0].text} » → WhatsApp <mock number>, no plan card, no pay button, no pill; presence: a planted plan price → RED`);
       await deferredGateStill(page, `${l} (support contact)`);
       await captureForReview(page, `vp390-${l}-trial-deferred-gate-contact`);
       await context.close();
