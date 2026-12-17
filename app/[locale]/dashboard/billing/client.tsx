@@ -23,20 +23,13 @@ import { classifyChange } from "@/lib/subscription";
 import { closedCheckoutView, renewTarget, renewalView, type RenewalView } from "./renewal-view";
 
 import { DeleteAccountSection } from "../settings/delete-account-section";
+import { STATUS_LABEL_KEY } from "./status-label";
 import CallsPerDayChart from "./charts/CallsPerDayChart";
 import { MinutesGauge } from "./charts/MinutesGauge";
 import OutcomeDonut from "./charts/OutcomeDonut";
 import SpendChart from "./charts/SpendChart";
 
-// Explicit map: a raw status like "trial_paused" must never become a missing
-// i18n key ("statusTrial_paused").
-const STATUS_LABEL_KEY = {
-  trialing: "statusTrialing",
-  trial_paused: "statusPaused",
-  active: "statusActive",
-  cancelled: "statusCancelled",
-  expired: "statusExpired",
-} as const;
+// The status → catalogue key map is shared with the settings page (./status-label.ts).
 
 // ─── Types (mirror /api/dashboard/billing-stats) ────────────────────────────
 
