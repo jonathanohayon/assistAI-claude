@@ -265,13 +265,8 @@ export function ReceptionVoiceModule({
         // (agentId) runs the SAVED agent: the card's own honest line (« tests saved » + LiveTest.saveFirst) when the
         // editor is dirty; it replaces the site's former « save first » paragraph (no site JSX around the module).
         {...(surface.micTest
-          ? {
-              startTest,
-              dirty: agentId ? dirty : voiceDirty,
-              testUsesDraft: !agentId,
-              // VP 18/12: reception's test draft carries the voice + the pace (voiceId + speed), nothing else.
-              testCarries: RECEPTION_TEST_CARRIES,
-            }
+          ? // VP 18/12: reception's test draft carries the voice + the pace (voiceId + speed), nothing else.
+            { startTest, dirty: agentId ? dirty : voiceDirty, testUsesDraft: !agentId, testCarries: RECEPTION_TEST_CARRIES }
           : {})}
       />
       <OwnVoiceAgentsNote show={showOwnVoiceAgentsNote({ isAdmin, asUserId, hasOwnVoiceAgents })} />
