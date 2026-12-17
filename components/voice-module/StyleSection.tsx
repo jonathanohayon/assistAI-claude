@@ -17,9 +17,12 @@
 //       per-control reset already says where) and each changed preset /
 //       fine scale / « Plus de réglages » field's own « Réinitialiser » (to the saved value, ./saved-diff.ts); the
 //       pace keeps its own « Réinitialiser » (→ Normal, today's meaning);
-//   (d)(e) a control the engine does not set (`engineHidden`): one sentence in its place, in a slot that holds the
-//       control's height (./HeldSlot.tsx: given `engineHidden`, even [], the pace and the fine scales sit in slots,
-//       so an engine change never moves what is below); « Plus de réglages » stays while it holds such a sentence.
+//   (d)(e) a control the engine does not set (`engineHidden`, VP's post-Q3 rework): JUST one sentence in its place,
+//       the slot collapsing to it (./CollapseSlot.tsx: a short height transition, none under reduced motion); the
+//       controls of ONE section the engine hides share ONE sentence built from that set (engineHiddenSentence:
+//       « Ce moteur ne règle ni la chaleur ni l'expressivité de la voix. »). Given `engineHidden` (even []), the pace
+//       and the fine-scale group sit in slots; « Plus de réglages » stays while it holds such a sentence (never an
+//       empty box, never a disappearing section).
 // Item 9: the developer disclosure mounts its admin chunk only from its first open (DevFields adminOpened).
 import type { ReactNode } from "react";
 
@@ -30,7 +33,7 @@ export { AdminBadge };
 import { Disclosure } from "./Disclosure";
 import { NO_FIELD_ERRORS, type FieldErrorMap } from "./field-errors";
 import { FineScale } from "./FineScale";
-import { HeldSlot } from "./HeldSlot";
+import { CollapseSlot } from "./CollapseSlot";
 import { MORE_FIELDS_MESSAGES } from "./more-fields/messages";
 import { anyMoreField, MoreFields } from "./more-fields/MoreFields";
 import { PaceSlider } from "./PaceSlider";
@@ -38,7 +41,7 @@ import { PresetChips } from "./PresetChips";
 import { ModifiedMark, ResetControl } from "./ResetControl";
 import { changedControls, modifiedSections, resetToSaved, type ResettableKey } from "./saved-diff";
 import { editPace, editPreset, editScale, hasExactSpeed, resetPace } from "./style-edits";
-import { STYLE_MESSAGES, dirOf } from "./style-messages";
+import { engineHiddenSentence, STYLE_MESSAGES, dirOf } from "./style-messages";
 import type { AdminFieldSet, EngineHiddenControl, FineScaleKey, VoiceModuleCapabilities, VoiceModuleDevData, VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale } from "./types";
 
 const FINE_SCALE_KEYS: readonly FineScaleKey[] = ["warmth", "emotion"];
@@ -67,7 +70,7 @@ export interface StyleSectionProps {
   reveal?: number;
   /** Q3: the draft as last saved (VoiceModuleProps.saved): « Modifié » + the per-control resets. Absent = none. */
   saved?: VoiceModuleDraft;
-  /** Q3: the controls the engine does not set (VoiceModuleProps.engineHidden). Given (even []) = held slots. */
+  /** Q3: the controls the engine does not set (VoiceModuleProps.engineHidden). Given (even []) = collapsing slots. */
   engineHidden?: readonly EngineHiddenControl[];
   /** A unique prefix for the ids the section draws (the preset chips' name / line). */
   idBase?: string;
@@ -121,23 +124,20 @@ export function StyleSection({
   const hidden = engineHidden ?? [];
   const hiddenPace = !cap.pace && hidden.includes("pace");
   const hiddenFine = FINE_SCALE_KEYS.filter((k) => !scales.includes(k) && hidden.includes(k));
-  const hiddenLine = (k: EngineHiddenControl) => (
-    <p role="note" data-vm-engine-hidden={k} className="m-0 text-xs text-[var(--vm-muted)]">
-      {m.engineHidden[k]}
+  const hiddenLine = (keys: readonly EngineHiddenControl[]) => (
+    <p role="note" data-vm-engine-hidden={keys.join(" ")} className="m-0 text-xs text-[var(--vm-muted)]">
+      {engineHiddenSentence(locale, keys)}
     </p>
   );
-  const slot = (name: string, isHeld: boolean, child: ReactNode) =>
+  const slot = (name: string, isHidden: boolean, child: ReactNode) =>
     held ? (
-      <HeldSlot key={name} name={name} held={isHeld}>
+      <CollapseSlot key={name} name={name} signature={isHidden ? "hidden" : "shown"}>
         {child}
-      </HeldSlot>
+      </CollapseSlot>
     ) : (
       child
     );
-
-  // Held slots keep ONE order whatever the engine shows (the module's: warmth, emotion), so a slot never moves.
-  const fineKeys: readonly FineScaleKey[] = held ? FINE_SCALE_KEYS.filter((k) => scales.includes(k) || hiddenFine.includes(k)) : scales;
-  const fine: ReactNode[] = fineKeys.map((k) => slot(`scale.${k}`, !scales.includes(k), !scales.includes(k) ? hiddenLine(k) : (
+  const fineScale = (k: FineScaleKey) => (
     <FineScale
       key={k}
       scaleKey={k}
@@ -155,7 +155,23 @@ export function StyleSection({
       error={errors[`scale.${k}`]}
       reset={reset(`scale.${k}`, m.scale[k].label)}
     />
-  )));
+  );
+  // The fine scales: without an engine row, the site's order as before. Under one: ONE slot for the group, in the
+  // module's order (warmth, emotion), the ONE sentence of the hidden ones where the first of them was.
+  let fine: ReactNode;
+  if (!held) fine = scales.map(fineScale);
+  else {
+    const items: ReactNode[] = [];
+    for (const k of FINE_SCALE_KEYS) {
+      if (scales.includes(k)) items.push(fineScale(k));
+      else if (k === hiddenFine[0]) items.push(<div key="hidden">{hiddenLine(hiddenFine)}</div>);
+    }
+    fine = items.length ? (
+      <CollapseSlot name="fine" signature={hiddenFine.join(",") || "shown"} className="space-y-5">
+        {items}
+      </CollapseSlot>
+    ) : null;
+  }
   const m2 = MORE_FIELDS_MESSAGES[locale];
   const moreResets = {
     patience: reset("patience", m2.patienceLabel),
@@ -184,7 +200,7 @@ export function StyleSection({
         />
       )}
 
-      {(cap.pace || hiddenPace) && slot("pace", !cap.pace, !cap.pace ? hiddenLine("pace") : (
+      {(cap.pace || hiddenPace) && slot("pace", hiddenPace, hiddenPace ? hiddenLine(["pace"]) : (
         <PaceSlider
           label={m.paceLabel}
           words={m.pace}
