@@ -524,8 +524,8 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
       message: result.stage === "purchase" ? "connector_number_purchase_failed" : "connector_number_rollback",
       level: "error",
       userId: a.userId,
-      // Audit row (lib/events/audit-events.ts): ids + codes only; the provider's
-      // error text goes to the server log only (below), never to the row.
+      // Audit row (lib/events/audit-events.ts): ids + codes only. The provider's
+      // error text is stored nowhere (row or log).
       metadata: {
         claimId,
         connectorId: input.connectorId,
@@ -533,7 +533,9 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
         released: result.stage === "rollback" ? result.released : undefined,
       },
     });
-    console.error(`[connector-numbers] claim ${claimId} ${result.stage} failed:`, result.error.slice(0, 200));
+    // The provider's error text can carry a phone number and nothing masks the
+    // server log: log the claim and the stage only, never the text.
+    console.error(`[connector-numbers] claim ${claimId} ${result.stage} failed`);
     if (result.stage === "rollback" && !result.released) {
       await alertReleaseFailed(claimId, result.purchased.phoneNumber, "A connector number purchase was rolled back but its release failed.");
     }
