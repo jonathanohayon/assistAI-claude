@@ -641,21 +641,28 @@ void runSuite(async () => {
         const differs = (a: Geo, b: Geo) =>
           [...new Set([...Object.keys(a.slots), ...Object.keys(b.slots)])].filter((k) => !(Math.abs((a.slots[k] ?? -99) - (b.slots[k] ?? 99)) <= 1)).map((k) => `slot ${k} ${a.slots[k]} → ${b.slots[k]} px`).concat(Math.abs(a.below - b.below) <= 1 ? [] : [`the style section's bottom (from the first slot) ${a.below} → ${b.below} px`]);
         const original = await engine.inputValue();
-        const options = (await engine.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))).filter((v) => v && v !== original);
-        const before = await geo();
-        assert.ok(Object.keys(before.slots).length > 0, `q3 engine: the style controls sit in held slots (engine row on): ${JSON.stringify(before)}`);
-        let found: { option: string; after: Geo } | null = null;
-        for (const o of options) {
-          await engine.selectOption(o);
+        const all = (await engine.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))).filter(Boolean);
+        // Each option once (draft edits, never saved), « Plus de réglages » opened each time (it may remount closed).
+        const read = async (o: string): Promise<Geo> => {
+          if ((await engine.inputValue()) !== o) await engine.selectOption(o);
           await networkQuiet(page, `q3 engine → ${o}`, 300, 10_000);
-          const after = await geo();
-          if (after.hidden.length > 0 && Object.keys(after.slots).length === Object.keys(before.slots).length) {
-            found = { option: o, after };
-            break;
-          }
+          if ((await more.count()) > 0 && (await more.getAttribute("aria-expanded")) === "false") await more.click();
+          return geo();
+        };
+        const hidesFine = (g: Geo) => g.hidden.some((h) => h.startsWith("warmth") || h.startsWith("emotion"));
+        let show: string | null = null;
+        let hide: string | null = null;
+        const seen: string[] = [];
+        for (const o of all) {
+          const g = await read(o);
+          seen.push(`${o}: slots ${JSON.stringify(g.slots)} hidden [${g.hidden.length}]`);
+          if (!show && g.slots["scale.warmth"] && g.slots["scale.emotion"] && !hidesFine(g)) show = o;
+          if (!hide && hidesFine(g)) hide = o;
         }
-        assert.ok(before.slots["scale.warmth"] && before.slots["scale.emotion"], `q3 engine: the seeded switch shows warmth + emotion on the original option (slots ${JSON.stringify(before.slots)})`);
-        assert.ok(found, `q3 engine: one of the ${options.length} other option(s) hides a style control (the seed's premise): none did (slots ${JSON.stringify(before.slots)})`);
+        assert.ok(show, `q3 engine: the seeded switch shows warmth + emotion on one option (${seen.join(" | ")})`);
+        assert.ok(hide, `q3 engine: one option hides warmth / emotion (the seed's premise): none did (${seen.join(" | ")})`);
+        const before = await read(show);
+        const found = { option: hide, after: await read(hide) };
         {
           const d = differs(before, found.after);
           assert.deepEqual(d, [], `q3 engine → ${found.option}: the place is held (before ${JSON.stringify(before)}, after ${JSON.stringify(found.after)})`);
@@ -667,7 +674,7 @@ void runSuite(async () => {
           }, MODULE);
           const planted = differs(before, await geo());
           assert.ok(planted.length > 0, "presence: the held slot released in page → the geometry read differs → RED");
-          ok(`q3 engine: ${original} → ${found.option} hides ${found.after.hidden.join(" | ")}; every slot and the style section's bottom within 1 px (${JSON.stringify(before.slots)}, below ${before.below} → ${found.after.below} px); presence: the hold released → ${planted.join("; ")} → RED`);
+          ok(`q3 engine: ${show} → ${found.option} hides ${found.after.hidden.join(" | ")}; every slot and the style section's bottom within 1 px (${JSON.stringify(before.slots)}, below ${before.below} → ${found.after.below} px); presence: the hold released → ${planted.join("; ")} → RED`);
         }
         await engine.selectOption(original);
         await networkQuiet(page, "q3 engine: back to the original option", 300, 10_000);
