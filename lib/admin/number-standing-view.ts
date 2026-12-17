@@ -32,12 +32,6 @@ export type NumberStandingView = {
   tenantKey: string | null;
   /** The fresh-trial button: only where POST …/fresh-trial would accept. */
   freshTrial: boolean;
-  /**
-   * VP 17/12: « essai différé »: the trial history could not be asked at
-   * verification, the trial never started; the fresh-trial button starts it.
-   * { cause } | null. Data only (the block's rendering is the FE's).
-   */
-  trialDeferred: { cause: "key_missing" | "lookup_failed" } | null;
 };
 
 const REFUSAL_TEXT: Readonly<Record<NumberGateRefusal, string>> = {
@@ -65,7 +59,6 @@ export function numberStandingView(f: NumberStandingFacts): NumberStandingView {
     { label: "Numéros détenus", value: String(f.counts.held) },
   ];
   const freshTrial = freshTrialSite(f) !== null;
-  const trialDeferred = f.trialDeferred ?? null;
   if (f.role === "admin") {
     return {
       lines,
@@ -73,12 +66,11 @@ export function numberStandingView(f: NumberStandingFacts): NumberStandingView {
       verdictText: "Compte admin : la vérification des numéros ne s'applique pas (achat test interne).",
       tenantKey: null,
       freshTrial,
-      trialDeferred,
     };
   }
   const { refusal, cost } = f.standing;
   if (refusal) {
-    return { lines, verdict: { kind: "refused", code: refusal }, verdictText: REFUSAL_TEXT[refusal], tenantKey: `claim.${refusal}`, freshTrial, trialDeferred };
+    return { lines, verdict: { kind: "refused", code: refusal }, verdictText: REFUSAL_TEXT[refusal], tenantKey: `claim.${refusal}`, freshTrial };
   }
   return {
     lines,
@@ -86,6 +78,5 @@ export function numberStandingView(f: NumberStandingFacts): NumberStandingView {
     verdictText: cost ? COST_TEXT[cost] : "Autorisé.",
     tenantKey: cost ? `cost.${cost}` : null,
     freshTrial,
-    trialDeferred,
   };
 }

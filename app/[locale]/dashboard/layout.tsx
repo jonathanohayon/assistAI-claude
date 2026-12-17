@@ -24,7 +24,7 @@ import { users } from "@/lib/db/schema";
 import { featuresForPlan } from "@/lib/plan-features";
 import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
 import { planCheckoutAllowed, planCheckoutMode } from "@/lib/plan-checkout-switch";
-import { trialDeferredFrom, trialReusedFrom } from "@/lib/trial-history";
+import { trialReusedFrom } from "@/lib/trial-history";
 import { getPlanPricingMap } from "@/lib/plan-pricing-storage";
 import { DEFAULT_PLAN_KEY, isValidPlanKey } from "@/lib/plans";
 import {
@@ -196,13 +196,7 @@ async function DashboardShell({
   // the SAME row read above: lib/trial-history.ts trialReusedFrom, the vox
   // pages' rule) never had a trial: its ended banner says so instead of
   // trialExpired / trialExpiredClosed.
-  // VP 17/12: a DEFERRED account (users.trial_deferred_at, the same row:
-  // lib/trial-history.ts trialDeferredFrom; the history could not be asked at
-  // verification) is paused with its trial not started: { cause } | null, for
-  // the owner's line (FE). Server-side only (never sent to the browser as
-  // is); it is never « already used »: the reused banner is off for it.
-  const trialDeferred = me ? trialDeferredFrom(me) : null;
-  const trialReusedBanner = !!me && trialDeferred === null && trialReusedFrom(me);
+  const trialReusedBanner = !!me && trialReusedFrom(me);
   // The support WhatsApp link (server env, lib/support-contact.ts); null → no support link and no "write to us".
   const supportUrl = supportWhatsappUrl("reception", locale);
   // The gate lists the same plans as the Billing page (billingPlanCards, the

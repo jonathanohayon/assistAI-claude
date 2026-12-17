@@ -36,15 +36,8 @@ import type { Door } from "@/lib/door-values";
 import { TRIAL_PLAN_KEY } from "@/lib/plans";
 import { productTrialWindow } from "@/lib/product-trials";
 import { isSite, type Site } from "@/lib/sites";
-import {
-  alertTrialDeferred,
-  endedProductTrialWindow,
-  isReturningTrialEmail,
-  signupTrialStart,
-  trialDeferredEvent,
-  trialReusedEvent,
-  type TrialDeferredCause,
-} from "@/lib/trial-history";
+import { signupTrialEndsAt } from "@/lib/trial";
+import { endedProductTrialWindow, endedTrialFields, isReturningTrialEmail, trialReusedEvent } from "@/lib/trial-history";
 
 import { SETUP_TTL_MINUTES } from "@/lib/auth/signup-setup-policy";
 
@@ -94,8 +87,6 @@ export interface Activated {
   trialEndsAt: Date;
   /** ONE TRIAL PER VERIFIED E-MAIL: this e-mail already had a trial on this site → started ENDED. */
   returningEmail: boolean;
-  /** The history could not be asked (lib/trial-history.ts): the trial is DEFERRED, with this cause; null otherwise. */
-  trialDeferredCause: TrialDeferredCause | null;
 }
 
 /**
@@ -116,9 +107,7 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
  * ONE TRIAL PER VERIFIED E-MAIL (lib/trial-history.ts): the verified address
  * already had a trial on this site → the same seed, but the trial ALREADY
  * ENDED (paused, trial_ends_at = now, the per-product trials started and
- * ended now). The history cannot be asked (no key, a lookup error) → the
- * trial DEFERRED (paused, the trial_deferred marker, never « reused »):
- * lib/trial-history.ts signupTrialStart decides all three.
+ * ended now). The lookup fails open (TRIAL_ONCE_ON_FAILURE).
  */
 export async function verifyAccountInTx(
   tx: Tx,
@@ -138,9 +127,9 @@ export async function verifyAccountInTx(
   if (!row) return null;
 
   const now = new Date();
-  const start = signupTrialStart(await isReturningTrialEmail(tx, row.email, site, env), site, now);
-  const { returning: returningEmail, deferredCause } = start;
-  const trialEndsAt = start.fields.trialEndsAt;
+  const returningEmail = await isReturningTrialEmail(tx, row.email, site, env);
+  const trial = returningEmail ? endedTrialFields(now) : { subscriptionStatus: "trialing", trialEndsAt: signupTrialEndsAt(site, now) };
+  const trialEndsAt = trial.trialEndsAt;
   const locale = row.locale ?? "fr";
   const timeZoneWrite = signupTimeZoneValue(site, opts.timeZone);
   const door: Door | null = row.door === "reception" || row.door === "sales" || row.door === "connect" ? row.door : null;
@@ -152,11 +141,11 @@ export async function verifyAccountInTx(
       emailVerified: true,
       displayName: "",
       role: "user",
-      // The trial's status and end; the returning account's flag
-      // (trial_reused_at) or the deferred account's marker (trial_deferred_at /
-      // _cause); neither otherwise (seedReset leaves them NULL).
-      ...start.fields,
+      subscriptionStatus: trial.subscriptionStatus,
+      // The returning account's flag (trialReused); absent otherwise (as before).
+      ...(returningEmail ? { trialReusedAt: now } : {}),
       subscriptionPlan: TRIAL_PLAN_KEY,
+      trialEndsAt,
       products: signupProductsFor(site),
       ...(site === "leads" ? { door: "sales" as const } : {}),
       // F4: the browser's zone, in THIS transaction, on a VOX account only
@@ -172,29 +161,17 @@ export async function verifyAccountInTx(
   await tx.insert(agentConfigs).values({ userId: row.id, ...(await agentConfigSeed(site, TRIAL_PLAN_KEY, locale)) });
   await tx.delete(accountProductTrials).where(sql`${accountProductTrials.userId} = ${row.id}`);
   for (const product of signupTrialProducts(site, door, env)) {
-    const w = start.productTrialsEnded ? endedProductTrialWindow(now, product) : productTrialWindow(now, product);
+    const w = returningEmail ? endedProductTrialWindow(now, product) : productTrialWindow(now, product);
     await tx.insert(accountProductTrials).values({ userId: row.id, product, startedAt: w.startedAt, endsAt: w.endsAt, minutesIncluded: w.minutesIncluded });
   }
-  // The returning account's marker (the vox pages' trialReused) or the
-  // deferred account's event, once, in this transaction.
+  // The returning account's marker (the vox pages' trialReused), once, in this transaction.
   if (returningEmail) await tx.insert(events).values(scrubbedEventRow(trialReusedEvent(row.id, site)));
-  if (deferredCause) await tx.insert(events).values(scrubbedEventRow(trialDeferredEvent(row.id, deferredCause)));
-  return { id: row.id, email: row.email, site, locale, trialEndsAt, returningEmail, trialDeferredCause: deferredCause };
+  return { id: row.id, email: row.email, site, locale, trialEndsAt, returningEmail };
 }
 
-/** The "New trial signup" alert of a just-verified account, and a deferred trial's admin alert (after the commit). */
+/** The "New trial signup" alert of a just-verified account (after the commit). */
 export async function alertActivated(a: Activated): Promise<void> {
-  await alertNewTrialSignup({
-    id: a.id,
-    email: a.email,
-    plan: TRIAL_PLAN_KEY,
-    locale: a.locale,
-    trialEndsAt: a.trialEndsAt,
-    site: a.site,
-    returningEmail: a.returningEmail,
-    trialDeferredCause: a.trialDeferredCause,
-  });
-  if (a.trialDeferredCause) await alertTrialDeferred(a.trialDeferredCause);
+  await alertNewTrialSignup({ id: a.id, email: a.email, plan: TRIAL_PLAN_KEY, locale: a.locale, trialEndsAt: a.trialEndsAt, site: a.site, returningEmail: a.returningEmail });
 }
 
 /** verifyAccountInTx in its own transaction, then its alert. A Google link's path (passwordHash ""). */

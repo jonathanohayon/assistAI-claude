@@ -87,14 +87,6 @@ export const users = pgTable("users", {
   // e-mail; NULL = no). Server-only: never in a worker payload.
   trialRestartedAt: timestamp("trial_restarted_at", { withTimezone: true }),
   trialReusedAt: timestamp("trial_reused_at", { withTimezone: true }),
-  // The account was verified while the trial history could NOT be asked
-  // (lib/trial-history.ts: no TRIAL_EMAIL_KEY, a lookup error): its trial is
-  // DEFERRED (paused, never started) until an admin starts it with the fresh
-  // trial (lib/trial-override.ts clears both). NULL = not deferred. The cause
-  // is one of TRIAL_DEFERRED_CAUSES (key_missing / lookup_failed).
-  // Server-only: never in a worker payload.
-  trialDeferredAt: timestamp("trial_deferred_at", { withTimezone: true }),
-  trialDeferredCause: text("trial_deferred_cause"),
   // Fin de la période payée en cours (posé après un paiement HYP réussi).
   // Null tant que jamais payé. Le renouvellement (one-shot) repousse cette
   // date ; à expiration le compte repasse 'expired'.
@@ -144,8 +136,6 @@ export const users = pgTable("users", {
 }, (t) => [
   check("users_door_check", sql`${t.door} IN ('reception', 'sales', 'connect')`),
   check("users_site_check", sql`${t.site} IN ('reception', 'leads', 'vox')`),
-  // Closed values: lib/trial-history.ts TRIAL_DEFERRED_CAUSES (NULL = not deferred).
-  check("users_trial_deferred_cause_check", sql`${t.trialDeferredCause} IN ('key_missing', 'lookup_failed')`),
   uniqueIndex("users_site_email_unique").on(t.site, sql`lower(${t.email})`),
 ]);
 

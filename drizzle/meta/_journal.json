@@ -561,13 +561,6 @@
       "when": 1797483519129,
       "tag": "0079_payment_orders_survive_deletion",
       "breakpoints": true
-    },
-    {
-      "idx": 80,
-      "version": "7",
-      "when": 1797489774647,
-      "tag": "0080_trial_deferred",
-      "breakpoints": true
     }
   ]
 }

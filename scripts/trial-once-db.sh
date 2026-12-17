@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # ONE TRIAL PER VERIFIED E-MAIL (lib/trial-history.ts) against a THROWAWAY
 # Postgres (127.0.0.1:<free port>, data in the git-ignored .tmp/ folder), then
-# stops it: migration 0074 (a new table, nothing else touched) and 0080 (the
-# deferred trial's two NULL columns + CHECK, no data step), then
+# stops it: migration 0074 (a new table, nothing else touched), then
 # scripts/tests/trial-once-db.test.ts through the real code (the password
 # step, the Google sign-in, the deletion, the trial-cleanup and monitor crons,
 # the claim route, the admin fresh-trial route) over the FAKE Twilio / LiveKit
@@ -62,42 +61,6 @@ snap > "$TMP/work/md5-rerun"
 diff -u "$TMP/work/md5-before" "$TMP/work/md5-rerun" || { echo "a re-run of 0074 changed data" >&2; exit 1; }
 echo "ok: migration 0074 on main's schema: existing columns byte-identical, trial_history empty, new users columns NULL (no backfill), re-run no-op"
 
-# ── 0b. Migration 0080 (VP 17/12, the trial DEFERRED: two NULL users columns
-# + a CHECK on the cause, no data step, no backfill): on main's schema (up to
-# 0079) with a verified account, every row of every table is byte-identical
-# on its existing columns afterwards; the new columns are NULL everywhere; a
-# re-run of the SQL is a no-op; the CHECK refuses a cause outside
-# key_missing / lookup_failed and accepts both.
-migration_sorts_after_all_before 0080_trial_deferred
-M80="$BASE/m80"
-psql -X -q -v ON_ERROR_STOP=1 "$URL" -c "CREATE DATABASE m80"
-migrate_upto 0079_payment_orders_survive_deletion "$M80" "$TMP/work/m79"
-q "$M80" -c "INSERT INTO users (id, email, password_hash, role, subscription_status, email_verified, site, trial_reused_at) VALUES ('00000000-0000-4000-8000-000000000a80', 'm80@example.com', 'x', 'user', 'trial_paused', true, 'vox', now())"
-TABLES80="$(q "$M80" -c "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1")"
-for t in $TABLES80; do
-  q "$M80" -c "SELECT string_agg(quote_ident(column_name), ',' ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = '$t'" > "$TMP/work/cols80-$t"
-done
-snap80() {
-  for t in $TABLES80; do
-    q "$M80" -c "SELECT '$t', count(*), md5(coalesce(string_agg(x::text, E'\n' ORDER BY x::text), '')) FROM (SELECT $(cat "$TMP/work/cols80-$t") FROM \"$t\") x"
-  done
-}
-snap80 > "$TMP/work/md5-80-before"
-migrate_upto 0080_trial_deferred "$M80" "$TMP/work/m80"
-snap80 > "$TMP/work/md5-80-after"
-diff -u "$TMP/work/md5-80-before" "$TMP/work/md5-80-after" || { echo "migration 0080 changed existing data" >&2; exit 1; }
-[ "$(q "$M80" -c "SELECT count(*) FROM users WHERE trial_deferred_at IS NOT NULL OR trial_deferred_cause IS NOT NULL")" = "0" ]
-q "$M80" -f drizzle/0080_trial_deferred.sql
-snap80 > "$TMP/work/md5-80-rerun"
-diff -u "$TMP/work/md5-80-before" "$TMP/work/md5-80-rerun" || { echo "a re-run of 0080 changed data" >&2; exit 1; }
-[ "$(q "$M80" -c "SELECT count(*) FROM pg_constraint WHERE conname = 'users_trial_deferred_cause_check'")" = "1" ]
-if q "$M80" -c "UPDATE users SET trial_deferred_cause = 'nope' WHERE id = '00000000-0000-4000-8000-000000000a80'" 2>/dev/null; then
-  echo "the 0080 CHECK accepted an unknown cause" >&2; exit 1
-fi
-q "$M80" -c "UPDATE users SET trial_deferred_at = now(), trial_deferred_cause = 'key_missing' WHERE id = '00000000-0000-4000-8000-000000000a80'"
-q "$M80" -c "UPDATE users SET trial_deferred_cause = 'lookup_failed' WHERE id = '00000000-0000-4000-8000-000000000a80'"
-echo "ok: migration 0080 on main's schema: existing columns byte-identical, new columns NULL (no backfill), re-run no-op, the cause CHECK closed"
-
 # ── The fresh database: every migration, then the test ─────────────────
 "${CLEAN[@]}" DATABASE_URL="$URL" node scripts/migrate.mjs >/dev/null
 # The trial-cleanup route imports lib/email.ts (next-intl's getTranslations).
@@ -114,7 +77,7 @@ pg_dump -h 127.0.0.1 -p "$PORT" -U postgres --data-only --table=trial_history po
 awk '/^COPY public.trial_history/{f=1;next} /^\\\./{f=0} f' "$TMP/work/trial_history.sql" > "$TMP/work/trial_history.rows"
 rows="$(wc -l < "$TMP/work/trial_history.rows" | tr -d ' ')"
 [ "$rows" -ge 3 ] || { echo "expected the test's trial_history rows in the dump, got $rows" >&2; exit 1; }
-for needle in returner gmailuser freshface trialender neverstarted deferred lookupfail example.com gmail.com googlemail; do
+for needle in returner gmailuser freshface trialender example.com gmail.com googlemail; do
   if grep -qi -- "$needle" "$TMP/work/trial_history.sql"; then
     echo "trial_history dump contains '$needle'" >&2; exit 1
   fi

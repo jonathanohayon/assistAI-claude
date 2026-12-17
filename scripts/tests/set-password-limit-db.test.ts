@@ -13,7 +13,6 @@
 // Mock data only (example.com).
 
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
 import path from "node:path";
 
 import {
@@ -109,11 +108,6 @@ async function db() {
     throw new Error("module hooks missing: run through scripts/set-password-limit-db.sh");
   }
   process.env.DATABASE_URL = url;
-  // VP 17/12: one trial per e-mail fails CLOSED without TRIAL_EMAIL_KEY (a
-  // verified account's trial is DEFERRED). A run-time key keeps this suite's
-  // sign-ups on today's fresh trial (no trial_history row exists here).
-  // Random, never printed.
-  process.env.TRIAL_EMAIL_KEY = randomBytes(32).toString("hex");
   process.env.AUTH_SECRET = "db-test-secret-not-a-real-one";
 
   const g = globalThis as { __campgateSession?: { user: { id: string } } | null };

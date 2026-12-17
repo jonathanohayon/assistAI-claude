@@ -228,9 +228,7 @@ async function main() {
     assert.equal(trialReusedFrom(granted), false, "an admin fresh trial since");
     const layout = read("app/[locale]/dashboard/layout.tsx");
     // The flag on the SAME users read (select() of the whole row: trialReusedAt included), no extra query.
-    // VP 17/12: a DEFERRED account (trial_deferred_at) is never « already used ».
-    assert.match(layout, /const trialDeferred = me \? trialDeferredFrom\(me\) : null;/);
-    assert.match(layout, /const trialReusedBanner = !!me && trialDeferred === null && trialReusedFrom\(me\);/);
+    assert.match(layout, /const trialReusedBanner = !!me && trialReusedFrom\(me\);/);
     assert.equal((layout.match(/\.from\(users\)/g) ?? []).length, 1, "one users read");
     assert.match(layout, /trialReusedBanner\s*\?\s*t\("trialReused"\)\s*:\s*t\(planCheckoutOpen \? "trialExpired" : supportUrl \? "trialExpiredClosed" : "trialExpiredClosedNoContact", TRIAL_END_COPY_VALUES\)/);
     // The banner's line for each case, from the real messages.
