@@ -23,7 +23,12 @@
 //              issue #666; mapped here to our catalogue id, lib/voice/voice-slugs.ts
 //              voiceIdFromWire; our id itself is still taken for one release), style,
 //              language; NEVER engine / model (present → 400 invalid_body;
-//              omitted = the stored values kept)
+//              omitted = the stored values kept); and the OWNER keys
+//              (lib/voice/owner-voice-edit.ts), each only when edited: patience,
+//              bargeIn, noiseReduction, languageLock, keyTerms, pronunciations,
+//              advanced.{minInterruptionMs, idleHangupSec, maxDurationMin, speed}
+//              (voiceProfileSchema's limits); any other advanced key (the engine
+//              settings: admin-only) → 400 invalid_profile, its neutral id
 //   engineTag  the view's `engineTag` (the engine + model the screen showed)
 //   ifMatch    the view's `ifMatch` (NULL_VOICE_CONFIG_IF_MATCH: no own voice yet)
 // M3, ONLY with VOX_ENGINE_CHOICE=on (lib/voice/engine-choice-switch.ts) on a
@@ -87,7 +92,8 @@ import {
 import { isStoredV2, readStoredVoice, storedVersion, storedVoiceRow } from "@/lib/voice/read";
 import { voxEngineChoiceEnabled } from "@/lib/voice/engine-choice-switch";
 import { ownerRefusal } from "@/lib/api/refusal";
-import { applyConnectorVoiceEdit, engineForEdit } from "@/lib/voice/voice-edit";
+import { applyConnectorVoiceEdit, applyOwnerVoiceKeys, engineForEdit } from "@/lib/voice/voice-edit";
+import { splitOwnerKeys } from "@/lib/voice/owner-voice-edit";
 import { withWireVoiceId } from "@/lib/voice/voice-slugs";
 
 export const CONNECTOR_VOICE_MAX_BODY_BYTES = 4096;
@@ -366,13 +372,20 @@ export async function prepareConnectorVoiceSave(
     const saved = read ? stored : followingAccount(await deps.accountVoice(t.userId));
     if (saved == null) return no(await conflict("engine_unresolved"));
 
-    const profile = choice?.ok ? { ...body.profile, ...choice.keys } : body.profile;
+    // The owner keys (lib/voice/owner-voice-edit.ts) leave the profile here: the
+    // shared tenant edit runs on the tenant keys exactly as before, then the
+    // edited owner keys (only those) are merged over its result.
+    const split = splitOwnerKeys(body.profile);
+    if (!split.ok) return no(json(voiceRefusal("invalid_profile", split.fields, t.viewer), 400));
+    const profile = choice?.ok ? { ...split.tenant, ...choice.keys } : split.tenant;
     const edit = await applyConnectorVoiceEdit(saved, profile, post.engine, t.viewer, opened);
     if (!edit.ok) return no(json(voiceRefusal("invalid_profile", edit.fields, t.viewer), 400));
+    const next = split.owner ? await applyOwnerVoiceKeys(edit.value.v2, split.owner) : edit.value.v2;
+    if (!next) return no(json(voiceRefusal("invalid_profile", [], t.viewer), 400));
 
     const plan: ConnectorVoiceSavePlan = {
       stored,
-      next: edit.value.v2,
+      next,
       stale: () => conflict("stale"),
       after: async () => {
         const after = await current();
