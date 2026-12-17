@@ -6,8 +6,9 @@
 //   5c  with `saved`: the DISCLOSURES' « Modifié » mark (VP 17/12: none on Style) and each changed control's own « Réinitialiser » (to the SAVED
 //       value, with the control's own edit kind; the pace keeps its own reset → Normal); reception's adapter turns a
 //       reset into the saved voice's values;
-//   5d/e a control the engine does not set: one sentence in its place, in a slot that holds the control's last height
-//       (measured on the fake DOM: an engine change keeps the slot's height); « Plus de réglages » stays; vox's
+//   5d/e a control the engine does not set (VP's post-Q3 rework): its slot collapses to JUST one sentence (a short
+//       height transition, none under reduced motion; none on mount); the hidden controls of ONE section share ONE
+//       sentence built from the set (1 / 2 / 3 forms, fr / en / he); « Plus de réglages » stays; vox's
 //       adapter computes the hidden list from the view; GATE: the sentences render ONLY with capabilities.engineRow
 //       (a reception owner on a Grok / Gemini account: none, fr / en / he; vox engineRow off + engineHidden: none;
 //       on: the sentence); planted mutant: the gate removed (the section given engineHidden directly) → RED;
@@ -53,7 +54,6 @@ async function main() {
   const { PACE_VALUE_KEYS } = req("../../components/voice-module/style-edits") as typeof import("../../components/voice-module/style-edits");
   const { PACE_WORD_KEYS } = req("../../components/voice-module/style-messages") as typeof import("../../components/voice-module/style-messages");
   const sd = req("../../components/voice-module/saved-diff") as typeof import("../../components/voice-module/saved-diff");
-  const { heldStyle } = req("../../components/voice-module/HeldSlot") as typeof import("../../components/voice-module/HeldSlot");
   const { STYLE_PRESET_IDS } = req("../../components/voice-module/types") as typeof import("../../components/voice-module/types");
   type Caps = import("../../components/voice-module/types").VoiceModuleCapabilities;
   type Draft = import("../../components/voice-module/types").VoiceModuleDraft;
@@ -188,7 +188,7 @@ async function main() {
       if (typeof el.type === "string") {
         if (el.props["data-vm-reset"]) buttons.push(el.props);
         walk(el.props.children);
-      } else if (typeof el.type === "function" && !/Disclosure|HeldSlot|KeyTermsField|PronunciationsField|RangeField|ToggleField$/.test(el.type.name)) walk((el.type as (p: unknown) => unknown)(el.props));
+      } else if (typeof el.type === "function" && !/Disclosure|CollapseSlot|KeyTermsField|PronunciationsField|RangeField|ToggleField$/.test(el.type.name)) walk((el.type as (p: unknown) => unknown)(el.props));
       else {
         for (const v of Object.values(el.props)) if (React.isValidElement(v)) walk(v);
         walk(typeof el.props.children === "function" ? null : el.props.children);
@@ -223,60 +223,98 @@ async function main() {
     assert.deepEqual(cur.keyTerms, savedVoice.keyTerms, "key terms back to the saved");
   });
 
-  // ── 5d / 5e ───────────────────────────────────────────────────────────────────────────────────────────────────
-  await test("5d/e: a control the engine does not set → its sentence in place; « Plus de réglages » stays; slots in one order", () => {
-    for (const l of ["fr", "en", "he"] as const) for (const k of ["pace", "warmth", "emotion"] as const) assert.ok(STYLE_MESSAGES[l].engineHidden[k].length > 10, `${l} ${k}`);
-    assert.equal(STYLE_MESSAGES.fr.engineHidden.warmth, "Ce moteur ne règle pas la chaleur de la voix.", "VP's sentence");
-    const vox: Caps = { ...CAPS, presets: false, patience: false, bargeIn: false, languageLock: false, noise: false, keyTerms: false, pronunciations: false, developer: false };
-    const all = html({ capabilities: vox, engineHidden: [] });
-    assert.match(all, /data-vm-slot="pace"[\s\S]*data-vm-slot="scale\.warmth"[\s\S]*data-vm-slot="scale\.emotion"/, "held slots, given engineHidden");
-    assert.doesNotMatch(all, /data-vm-engine-hidden/, "presence: nothing hidden → no sentence");
-    const none = html({ capabilities: { ...vox, pace: false, fineScales: [], moreSettings: false }, engineHidden: ["pace", "warmth", "emotion"] });
-    assert.match(none, /data-vm-slot="pace" data-vm-slot-held=""[^>]*><p role="note" data-vm-engine-hidden="pace"[^>]*>Ce moteur ne règle pas le rythme de parole\.<\/p>/);
-    assert.match(none, /data-vm-disclosure="more"/, "« Plus de réglages » stays while it holds a sentence");
-    assert.match(none, /data-vm-slot="scale\.warmth"[^>]*><p[^>]*data-vm-engine-hidden="warmth"[\s\S]*data-vm-slot="scale\.emotion"[^>]*><p[^>]*data-vm-engine-hidden="emotion"/, "warmth then emotion, in place");
-    assert.doesNotMatch(none, /data-vm-scale=|data-vm-pace[ >]/, "the controls themselves are absent");
-    const mixed = html({ capabilities: { ...vox, fineScales: ["emotion"] }, engineHidden: ["warmth"] });
-    assert.match(mixed, /data-vm-engine-hidden="warmth"[\s\S]*data-vm-scale="emotion"/, "the hidden warmth keeps its place BEFORE emotion");
-    // A shown control wins over the list.
-    assert.doesNotMatch(html({ capabilities: vox, engineHidden: ["warmth"] }), /data-vm-engine-hidden/, "shown → no sentence");
-    // Reception (no engineHidden): no slot wrapper at all.
-    assert.doesNotMatch(html({}), /data-vm-slot/, "absent → no slot");
-    assert.deepEqual(heldStyle(true, 124), { minHeight: "124px" });
-    assert.equal(heldStyle(false, 124), undefined);
-    assert.equal(heldStyle(true, 0), undefined, "never measured → nothing held");
+  // ── 5d / 5e (VP's post-Q3 rework: collapse to the sentence; one sentence per section, built from the hidden set) ──
+  await test("5d/e: the hidden controls of a section → ONE sentence built from the set (fr / en / he; 1, 2, 3)", () => {
+    const { engineHiddenSentence } = req("../../components/voice-module/style-messages") as typeof import("../../components/voice-module/style-messages");
+    for (const l of ["fr", "en", "he"] as const) for (const k of ["pace", "warmth", "emotion"] as const) assert.equal(engineHiddenSentence(l, [k]), STYLE_MESSAGES[l].engineHidden[k], `${l} ${k}: one → its own sentence`);
+    // VP's two-control wording, verbatim (order-free input: the module's order).
+    assert.equal(engineHiddenSentence("fr", ["emotion", "warmth"]), "Ce moteur ne règle ni la chaleur ni l'expressivité de la voix.");
+    assert.equal(engineHiddenSentence("en", ["warmth", "emotion"]), "This engine doesn't adjust the voice's warmth or expressiveness.");
+    assert.equal(engineHiddenSentence("he", ["warmth", "emotion"]), "במנוע הזה לא ניתן לכוונן את חום הקול ואת ההבעה שלו.");
+    // The three-control form (generated; not reachable today: the pace is in another section).
+    assert.equal(engineHiddenSentence("fr", ["pace", "warmth", "emotion"]), "Ce moteur ne règle ni le rythme de parole, ni la chaleur, ni l'expressivité de la voix.");
+    assert.equal(engineHiddenSentence("en", ["pace", "warmth", "emotion"]), "This engine doesn't adjust the voice's speaking pace, warmth or expressiveness.");
+    assert.equal(engineHiddenSentence("he", ["pace", "warmth", "emotion"]), "במנוע הזה לא ניתן לכוונן את קצב הדיבור, את חום הקול ואת ההבעה שלו.");
+    // Built from the set: a planted noun change shows in the sentence (no hard-coded pair).
+    const saved = STYLE_MESSAGES.fr.engineHiddenNoun.warmth;
+    STYLE_MESSAGES.fr.engineHiddenNoun.warmth = "la tiédeur";
+    try {
+      assert.equal(engineHiddenSentence("fr", ["warmth", "emotion"]), "Ce moteur ne règle ni la tiédeur ni l'expressivité de la voix.", "presence: the sentence follows the nouns");
+    } finally {
+      STYLE_MESSAGES.fr.engineHiddenNoun.warmth = saved;
+    }
+    assert.equal(engineHiddenSentence("fr", []), "", "none → nothing");
   });
 
-  await test("5d: an engine change keeps the slot's height (fake DOM, measured 124 px: held while hidden, released when back)", async () => {
+  await test("5d/e: the slot holds JUST its sentence (no held height); both scales hidden → ONE sentence; « Plus de réglages » stays", () => {
+    const vox: Caps = { ...CAPS, presets: false, patience: false, bargeIn: false, languageLock: false, noise: false, keyTerms: false, pronunciations: false, developer: false };
+    const count = (out: string) => (out.match(/data-vm-engine-hidden=/g) ?? []).length;
+    const all = html({ capabilities: vox, engineHidden: [] });
+    assert.match(all, /data-vm-slot="pace"[\s\S]*data-vm-slot="fine"/, "slots, given engineHidden");
+    assert.equal(count(all), 0, "presence: nothing hidden → no sentence");
+    const none = html({ capabilities: { ...vox, pace: false, fineScales: [], moreSettings: false }, engineHidden: ["pace", "warmth", "emotion"] });
+    assert.match(none, /data-vm-slot="pace" data-vm-slot-state="hidden"><p role="note" data-vm-engine-hidden="pace"[^>]*>Ce moteur ne règle pas le rythme de parole\.<\/p><\/div>/, "the pace slot holds JUST its sentence");
+    assert.doesNotMatch(none, /<div data-vm-slot="[^"]*"[^>]*style=|min-height/, "no held height on any slot");
+    assert.match(none, /data-vm-disclosure="more"/, "« Plus de réglages » stays while it holds the sentence (no disappearing section)");
+    assert.match(none, /data-vm-engine-hidden="warmth emotion"[^>]*>Ce moteur ne règle ni la chaleur ni l&#x27;expressivité de la voix\.</, "ONE combined sentence for the section");
+    assert.equal(count(none), 2, "two sentences: one per section (Style: pace; « Plus de réglages »: warmth + emotion)");
+    assert.doesNotMatch(none, /data-vm-scale=|data-vm-pace[ >]/, "the controls themselves are absent");
+    // Presence for « ONE sentence »: one hidden scale → its own sentence, placed before the shown one.
+    const mixed = html({ capabilities: { ...vox, fineScales: ["emotion"] }, engineHidden: ["warmth"] });
+    assert.match(mixed, /data-vm-engine-hidden="warmth"[^>]*>Ce moteur ne règle pas la chaleur de la voix\.<[\s\S]*data-vm-scale="emotion"/, "one hidden → the single sentence, in place");
+    assert.doesNotMatch(html({ capabilities: vox, engineHidden: ["warmth"] }), /data-vm-engine-hidden/, "shown → no sentence");
+    assert.doesNotMatch(html({}), /data-vm-slot/, "reception (no engineHidden): no slot");
+  });
+
+  await test("5d: an engine change COLLAPSES the slot to its sentence: a short height transition, none under reduced motion", async () => {
+    const { collapseFrames, COLLAPSE_MS } = req("../../components/voice-module/CollapseSlot") as typeof import("../../components/voice-module/CollapseSlot");
+    assert.deepEqual(collapseFrames(124, 16, false), { start: "124px", end: "16px" });
+    assert.equal(collapseFrames(124, 16, true), null, "reduced motion → no transition");
+    assert.equal(collapseFrames(0, 16, false), null, "never measured → none");
+    assert.ok(COLLAPSE_MS > 0 && COLLAPSE_MS <= 250, "short");
     const proto = Object.getPrototypeOf(doc.createElement("div")) as { getBoundingClientRect: () => DOMRect };
     const real = proto.getBoundingClientRect;
+    // The pace slot's natural height: 124 with the slider, 16 with the sentence.
     proto.getBoundingClientRect = function (this: FakeElement) {
-      return { ...real.call(this), height: this.getAttribute?.("data-vm-slot") === "pace" ? 124 : 0 } as DOMRect;
+      const slot = this.getAttribute?.("data-vm-slot") === "pace";
+      return { ...real.call(this), height: slot ? (this.querySelector("[data-vm-pace]") ? 124 : 16) : 0 } as DOMRect;
     };
+    const g = globalThis as unknown as { matchMedia?: (q: string) => { matches: boolean } };
+    const mm = g.matchMedia;
     try {
-      const vox: Caps = { ...CAPS, presets: false, fineScales: [], moreSettings: false, developer: false, patience: false, bargeIn: false, languageLock: false, noise: false, keyTerms: false, pronunciations: false };
+      for (const reduce of [false, true]) {
+        g.matchMedia = () => ({ matches: reduce });
+        const vox: Caps = { ...CAPS, presets: false, fineScales: [], moreSettings: false, developer: false, patience: false, bargeIn: false, languageLock: false, noise: false, keyTerms: false, pronunciations: false };
+        const container = doc.createElement("div");
+        doc.body.appendChild(container);
+        const root = createRoot(container as never);
+        const transitions: string[] = [];
+        const draw = (paceOn: boolean) => act(async () => root.render(h(StyleSection, { locale: "fr", capabilities: { ...vox, pace: paceOn }, value: SAVED, onChange: () => {}, engineHidden: paceOn ? [] : ["pace"] })));
+        await draw(true);
+        const slot = () => container.querySelector('[data-vm-slot="pace"]')!;
+        await draw(false);
+        // Right after the change: with motion, a height transition 124 → 16 px is running; reduced, none.
+        if (slot().style.transition) transitions.push(`${slot().style.transition} ${slot().style.height}`);
+        if (reduce) assert.deepEqual(transitions, [], "reduced motion: no transition");
+        else assert.ok(transitions.length === 1 && /height/.test(transitions[0]) && /16px/.test(transitions[0]), `a short height transition to the sentence's height (${transitions.join(" | ")})`);
+        await act(async () => void (await new Promise((r) => setTimeout(r, COLLAPSE_MS + 100))));
+        assert.ok(!slot().style.height && !slot().style.minHeight, "after it: no fixed height (the slot is JUST its sentence)");
+        assert.ok(slot().querySelector('[data-vm-engine-hidden="pace"]'), "the sentence");
+        await act(async () => root.unmount());
+        container.parentNode?.removeChild(container);
+      }
+      // Presence: on MOUNT nothing transitions (suite 91: no layout shift after first paint).
+      g.matchMedia = () => ({ matches: false });
       const container = doc.createElement("div");
       doc.body.appendChild(container);
       const root = createRoot(container as never);
-      const draw = (paceOn: boolean) => act(async () => root.render(h(StyleSection, { locale: "fr", capabilities: { ...vox, pace: paceOn }, value: SAVED, onChange: () => {}, engineHidden: paceOn ? [] : ["pace"] })));
-      await draw(true);
-      const slot = () => container.querySelector('[data-vm-slot="pace"]')!;
-      assert.equal(slot().style.minHeight, undefined, "shown: nothing held");
-      await draw(false);
-      assert.equal(slot().style.minHeight, "124px", "hidden by the engine: the slot holds the pace's 124 px");
-      assert.ok(slot().querySelector('[data-vm-engine-hidden="pace"]'), "the sentence in it");
-      await draw(true);
-      assert.ok(!slot().style.minHeight, "back: released (the control fills it)");
-      assert.ok(slot().querySelector("[data-vm-pace]"), "the control back in the SAME slot");
-      // Presence: a slot that never measured (hidden from the first render) holds nothing.
+      await act(async () => root.render(h(StyleSection, { locale: "fr", capabilities: { ...CAPS, presets: false, pace: false, fineScales: [], moreSettings: false, developer: false }, value: SAVED, onChange: () => {}, engineHidden: ["pace"] })));
+      assert.ok(!container.querySelector('[data-vm-slot="pace"]')!.style.transition, "mount: no transition");
       await act(async () => root.unmount());
-      const root2 = createRoot(container as never);
-      await act(async () => root2.render(h(StyleSection, { locale: "fr", capabilities: { ...vox, pace: false }, value: SAVED, onChange: () => {}, engineHidden: ["pace"] })));
-      assert.ok(!container.querySelector('[data-vm-slot="pace"]')!.style.minHeight, "hidden from the start → nothing held");
-      await act(async () => root2.unmount());
       container.parentNode?.removeChild(container);
     } finally {
       proto.getBoundingClientRect = real;
+      g.matchMedia = mm;
     }
     assert.deepEqual(DOM_ERRORS.splice(0).map(String), []);
   });
@@ -309,7 +347,8 @@ async function main() {
     const { CLIENT_DEFAULT_VOICE } = req("../../components/bricks/voice/voice-client") as typeof import("../../components/bricks/voice/voice-client");
     const { tenantVoiceChoice } = req("../../lib/voice/choice") as typeof import("../../lib/voice/choice");
     const { DEFAULT_VOICE } = req("../../lib/voice/contract") as typeof import("../../lib/voice/contract");
-    const sentences = (["fr", "en", "he"] as const).flatMap((l) => Object.values(STYLE_MESSAGES[l].engineHidden));
+    const { engineHiddenSentence } = req("../../components/voice-module/style-messages") as typeof import("../../components/voice-module/style-messages");
+    const sentences = (["fr", "en", "he"] as const).flatMap((l) => [...Object.values(STYLE_MESSAGES[l].engineHidden), engineHiddenSentence(l, ["warmth", "emotion"])]);
     const found = (out: string) => sentences.filter((x) => out.includes(x.replace(/'/g, "&#x27;")));
     const mod = (p: Record<string, unknown>) => renderToStaticMarkup(h(VoiceModule, p as never));
     // (1) a reception OWNER on a Grok / Gemini account: no « moteur » sentence, no held slot, fr / en / he — even if

@@ -36,6 +36,10 @@ export interface StyleMessages {
   resetControl: (label: string) => string;
   /** Q3: in place of a control the engine on screen does not set. */
   engineHidden: Record<EngineHiddenControl, string>;
+  /** Post-Q3 (VP 17/12): several controls of ONE section the engine does not set → one sentence listing them
+   *  (built from the hidden set: engineHiddenSentence). Each control's noun, and the list's sentence. */
+  engineHiddenNoun: Record<EngineHiddenControl, string>;
+  engineHiddenList: (nouns: readonly string[]) => string;
 }
 
 export const STYLE_MESSAGES: Record<VoiceModuleLocale, StyleMessages> = {
@@ -69,6 +73,9 @@ export const STYLE_MESSAGES: Record<VoiceModuleLocale, StyleMessages> = {
       warmth: "Ce moteur ne règle pas la chaleur de la voix.",
       emotion: "Ce moteur ne règle pas l'expressivité de la voix.",
     },
+    engineHiddenNoun: { pace: "le rythme de parole", warmth: "la chaleur", emotion: "l'expressivité" },
+    // « ni A ni B » (VP verbatim for two); « ni A, ni B, ni C » from three.
+    engineHiddenList: (n) => `Ce moteur ne règle ${n.map((x) => `ni ${x}`).join(n.length > 2 ? ", " : " ")} de la voix.`,
   },
   en: {
     styleLabel: "Style",
@@ -100,6 +107,9 @@ export const STYLE_MESSAGES: Record<VoiceModuleLocale, StyleMessages> = {
       warmth: "This engine doesn't adjust the voice's warmth.",
       emotion: "This engine doesn't adjust the voice's expressiveness.",
     },
+    engineHiddenNoun: { pace: "speaking pace", warmth: "warmth", emotion: "expressiveness" },
+    // "A or B" (VP verbatim for two); "A, B or C" from three.
+    engineHiddenList: (n) => `This engine doesn't adjust the voice's ${n.length > 1 ? `${n.slice(0, -1).join(", ")} or ${n[n.length - 1]}` : n[0]}.`,
   },
   he: {
     styleLabel: "סגנון",
@@ -131,7 +141,25 @@ export const STYLE_MESSAGES: Record<VoiceModuleLocale, StyleMessages> = {
       warmth: "במנוע הזה לא ניתן לכוונן את חום הקול.",
       emotion: "במנוע הזה לא ניתן לכוונן את ההבעה של הקול.",
     },
+    engineHiddenNoun: { pace: "קצב הדיבור", warmth: "חום הקול", emotion: "ההבעה שלו" },
+    // « את A ואת B » (VP verbatim for two); « את A, את B ואת C » from three.
+    engineHiddenList: (n) => `במנוע הזה לא ניתן לכוונן ${n.length > 1 ? `${n.slice(0, -1).map((x) => `את ${x}`).join(", ")} ואת ${n[n.length - 1]}` : `את ${n[0]}`}.`,
   },
 };
 
 export const dirOf = (locale: VoiceModuleLocale): "rtl" | "ltr" => (locale === "he" ? "rtl" : "ltr");
+
+/** The module's order of the controls an engine can hide (the sentence lists them in it). */
+const ENGINE_HIDDEN_ORDER: readonly EngineHiddenControl[] = ["pace", "warmth", "emotion"];
+
+/**
+ * The ONE sentence for the controls of one section the engine on screen does not set, BUILT FROM THE HIDDEN SET:
+ * one → its own sentence (engineHidden); several → the list sentence over their nouns, in the module's order.
+ */
+export function engineHiddenSentence(locale: VoiceModuleLocale, hidden: readonly EngineHiddenControl[]): string {
+  const m = STYLE_MESSAGES[locale] ?? STYLE_MESSAGES.fr;
+  const keys = ENGINE_HIDDEN_ORDER.filter((k) => hidden.includes(k));
+  if (keys.length === 0) return "";
+  if (keys.length === 1) return m.engineHidden[keys[0]];
+  return m.engineHiddenList(keys.map((k) => m.engineHiddenNoun[k]));
+}

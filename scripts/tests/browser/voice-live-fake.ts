@@ -15,13 +15,16 @@
 // Absence: no request to the real transports' routes (/api/vox/mic-session, /api/live-test/token) on the fake
 // app during the section; presence: the card reached « live », which only the fake can do without them.
 // Shots: viewport, the card in view, `live-<state>-<site>-<width>[-he].png` in the captures folder.
+// micBlockedUnderUa (VP 17/12, post-Q3): « Micro bloqué » ALONE under a given (Safari) UA, the help key the module's
+// OWN detection returns for it (detectMicHelpTarget + micHelpKey, ../../../components/voice-module/mic-help.ts) and its
+// sentence, asserted; shot `live-mic-blocked-<tag>-<site>-<width>`.
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 
 import type { Page } from "playwright-core";
 
 import { FAKE_LIMIT_MS, FAKE_LINES, FAKE_MARKER } from "../../../components/voice-module-adapters/test-fake-transport";
-import { MIC_HELP, micHelpSentence } from "../../../components/voice-module/mic-help";
+import { detectMicHelpTarget, MIC_HELP, micHelpKey, micHelpSentence, type MicHelpKey } from "../../../components/voice-module/mic-help";
 import { TEST_CARD_MESSAGES, voiceTestEndMessage, voiceTestErrorMessage } from "../../../components/voice-module/test-messages";
 import { VOICE_FAKE_ENV } from "../../lib/voice-fake-app.mjs";
 import { assert, newSession, ok, until, type Locale, type Width } from "./helpers";
@@ -160,6 +163,77 @@ export async function liveStates(c: LiveCombo): Promise<void> {
 
     assert.deepEqual(realRoutes, [], `${tag}: the fake app was asked for a real transport's route: ${JSON.stringify(realRoutes)}`);
     ok(`${tag}: 0 requests to ${REAL_TEST_ROUTES.join(" / ")} (the card went live on the fake alone)`);
+  } finally {
+    await context.close();
+  }
+}
+
+/** Real Safari UA strings (macOS Safari 17.5 / iOS Safari 17.5 on an iPhone). */
+export const SAFARI_UA = {
+  desktop: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15",
+  ios: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1",
+} as const;
+
+export type MicBlockedUaCombo = Omit<LiveCombo, "userAgent"> & {
+  userAgent: string;
+  /** navigator.maxTouchPoints in the page (iOS: 5). */
+  touchPoints: number;
+  /** The key the run must read (the Safari one): asserted equal to the module's own detection of this UA. */
+  want: MicHelpKey;
+  /** The shot's tag: live-mic-blocked-<tag>-<site>-<width>. */
+  tag: string;
+};
+
+/**
+ * ONLY the mic_refused scenario under `userAgent`, on the fake app. TRAP: Chromium keeps navigator.userAgentData
+ * (brand « Chromium ») when the UA string is overridden, and the module reads uaData first; a real Safari has none.
+ * So an init script makes navigator.userAgentData undefined (and maxTouchPoints `touchPoints`), checked in the page.
+ * Asserted: the module's own detection of that UA (no uaData) gives `want`, the card shows that key and its sentence.
+ */
+export async function micBlockedUnderUa(c: MicBlockedUaCombo): Promise<void> {
+  const tag = `${c.site} ${c.l} ${c.w} ${c.tag}`;
+  const target = detectMicHelpTarget(c.userAgent, null, c.touchPoints);
+  const key = micHelpKey(target);
+  assert.equal(key, c.want, `${tag}: the module's detection of this UA reads « ${c.want} » (got ${key})`);
+  const sentence = micHelpSentence(c.l, target);
+  assert.ok(sentence.includes("Safari") || c.want !== "safariDesktop", "presence: the desktop Safari sentence names Safari");
+  assert.notEqual(sentence, MIC_HELP[c.l].desktopIcon, "presence: the Safari sentence is not the Chrome icon's");
+  // The trap, measured (not assumed): the SAME UA without the init script — what this Chromium's userAgentData makes
+  // the module's detection read (printed with its key; the Safari key below must come from the init script).
+  {
+    const bare = await newSession(c.l, c.w, { userAgent: c.userAgent });
+    try {
+      await c.signIn(bare.page);
+      const n = await bare.page.evaluate(() => {
+        const d = (navigator as Navigator & { userAgentData?: { brands?: { brand: string }[]; mobile?: boolean; platform?: string } }).userAgentData;
+        return { uaData: d ? { brands: d.brands ?? [], mobile: d.mobile, platform: d.platform } : null, touch: navigator.maxTouchPoints };
+      });
+      const bareKey = micHelpKey(detectMicHelpTarget(c.userAgent, n.uaData, n.touch));
+      console.log(`${tag}: without the init script this Chromium exposes userAgentData ${JSON.stringify(n.uaData)}, ${n.touch} touch points → the module would read « ${bareKey} »`);
+    } finally {
+      await bare.context.close();
+    }
+  }
+  const { context, page } = await newSession(c.l, c.w, { userAgent: c.userAgent });
+  await context.addInitScript(`(() => {
+    try { Object.defineProperty(Navigator.prototype, "userAgentData", { get: () => undefined, configurable: true }); } catch {}
+    try { Object.defineProperty(Navigator.prototype, "maxTouchPoints", { get: () => ${c.touchPoints}, configurable: true }); } catch {}
+  })();`);
+  const card = c.card;
+  try {
+    await c.signIn(page);
+    await c.open(page);
+    const nav = await page.evaluate(() => ({ uaData: (navigator as Navigator & { userAgentData?: unknown }).userAgentData === undefined, touch: navigator.maxTouchPoints, ua: navigator.userAgent }));
+    assert.ok(nav.uaData && nav.touch === c.touchPoints && nav.ua === c.userAgent, `${tag}: the page is Safari-like (no userAgentData, ${c.touchPoints} touch points, the UA): ${JSON.stringify(nav)}`);
+    await page.evaluate(([k, v]) => localStorage.setItem(k, v), [FAKE_MARKER, "mic_refused"] as const);
+    await page.locator(`${card} [data-vm-test-button]`).click();
+    await until(`${tag}: mic_refused`, page.locator(`${card} [data-vm-test-error="mic_refused"]`).waitFor());
+    const help = page.locator(`${card} [data-vm-mic-help]`);
+    assert.equal(await help.getAttribute("data-vm-mic-help"), c.want, `${tag}: the help key`);
+    const shown = ((await help.textContent()) ?? "").replace(/\s+/g, " ").trim();
+    assert.equal(shown, sentence, `${tag}: the Safari sentence`);
+    ok(`${tag} mic-blocked: « ${TEST_CARD_MESSAGES[c.l].status.micBlocked} » + [${c.want}] « ${sentence} » (UA Safari, no userAgentData, ${c.touchPoints} touch points)`);
+    await shot(page, card, `live-mic-blocked-${c.tag}-${c.site}-${c.w}`);
   } finally {
     await context.close();
   }
