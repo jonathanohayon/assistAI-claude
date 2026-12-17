@@ -16,61 +16,32 @@ set -uo pipefail
 cd "$(dirname "$0")/../.."
 LIMIT=300
 
-group_suites() {
-  case "$1" in
-    focus) echo "focus-visible" ;;
-    tile) echo "tile-open" ;;
-    switches) echo "switches app-shell vox-voice" ;;
-    landing) echo "public-landing modal-trap" ;;
-    flows) echo "no-accidental-save silent-save-block scan-x save-bar-390 glow-controls scan-dialog-a11y url-field-focus session-renewal" ;;
-    *) return 1 ;;
-  esac
-}
-GROUPS_ALL="focus tile switches landing flows"
-# Flows kept LOCAL (macOS Chromium), each with its reason.
-# public-landing runs here: its Linux reading of the 390 select fit (303 px of
-# text in 296 px) was a real overflow, fixed by #735. Its opt-in parts stay
-# local because the CI run never passes their flags: --captures (screenshots
-# for review), --numbers-dry (a second server start) and --engine webkit.
-# app-shell (suite 95) runs in the switches group against the job's ONE build:
-# with the shell's code constant ON in the tree (#750) that build IS the
-# shell-ON app (no second build, the 300 s ceiling); while it is off the suite
-# prints « not run » and is green. Its --captures part stays local.
-# vox-voice (suite 96, the vox agent page's voice module + its ONE save bar)
-# runs in the switches group too: a vox page on the job's one build, ~15 s.
-LOCAL_ONLY=""
+# The group → suites map lives in ONE place, scripts/lib/browser-groups.mjs
+# (read here and by the local runner's --group; each LOCAL_ONLY reason is
+# there too). THE RULE (VP 17/12): these per-group jobs are the pre-merge
+# proof; each suite keeps the 300 s hard limit; a group whose flows pass 150 s
+# (half) prints an ALERT line, not a failure.
+GROUPS_LIB=scripts/lib/browser-groups.mjs
 
 if [ "${1:-}" = "--check" ]; then
-  flows=()
-  while IFS= read -r f; do [ -n "$f" ] && flows+=("$f"); done < <(node scripts/run-browser-suites.mjs --list | grep -v "presence control" | awk '{print $1}')
-  listed=()
-  for g in $GROUPS_ALL; do for s in $(group_suites "$g"); do listed+=("$s"); done; done
-  for s in $LOCAL_ONLY; do listed+=("$s"); done
-  bad=0
-  for f in ${flows[@]+"${flows[@]}"}; do
-    n=0; for s in "${listed[@]}"; do [ "$s" = "$f" ] && n=$((n + 1)); done
-    [ "$n" -eq 1 ] || { echo "FAIL browser flow $f is in $n CI groups (scripts/ci/browser-group.sh)"; bad=1; }
-  done
-  for s in "${listed[@]}"; do
-    n=0; for f in ${flows[@]+"${flows[@]}"}; do [ "$s" = "$f" ] && n=1; done
-    [ "$n" -eq 1 ] || { echo "FAIL CI group names $s, not a flow of the runner"; bad=1; }
-  done
-  [ "${#flows[@]}" -gt 0 ] || { echo "FAIL the runner listed no flow"; bad=1; }
-  [ "$bad" -eq 0 ] && echo "browser groups: PASS, ${#flows[@]} flows, each in exactly one group or local-only (${LOCAL_ONLY:-none})" || exit 1
-  exit 0
+  node scripts/run-browser-suites.mjs --list | grep -v "presence control" | awk '{print $1}' | node "$GROUPS_LIB" check
+  exit "${PIPESTATUS[3]}"
 fi
 
 group="${1:?usage: browser-group.sh <group> | --check}"
-suites="$(group_suites "$group")" || { echo "unknown group: $group (groups: $GROUPS_ALL)"; exit 2; }
+suites="$(node "$GROUPS_LIB" suites "$group")" || exit 2
 [ -f .next/BUILD_ID ] || { echo "browser-group: no production build (.next/BUILD_ID): build first"; exit 1; }
 
-passed=0; failed=(); total=0
+passed=0; failed=(); total=0; flows_ms=0
 for s in $suites; do
   total=$((total + 1))
   out="${RUNNER_TEMP:-/tmp}/browser-$s.out"
   t0=$SECONDS
   timeout -k 10 "$LIMIT" node scripts/run-browser-suites.mjs --only "$s" --skip-build --port 3988 --pg-port 21995 2>&1 | tee "$out"
   rc="${PIPESTATUS[0]}"
+  # The suite's « flows » time (the runner's last line; the presence controls are not in it), red or green.
+  f="$(grep -E "^Browser suites: " "$out" | tail -1 | sed -nE 's/.*; flows ([0-9]+(\.[0-9]+)?)s,.*/\1/p')"
+  [ -n "$f" ] && flows_ms=$((flows_ms + $(awk -v x="$f" 'BEGIN { printf "%d", x * 1000 }')))
   if [ "$rc" -eq 0 ] && grep -qE "^Browser suites: 0 failed" "$out" && grep -qE "^  passed +$s " "$out"; then
     passed=$((passed + 1)); echo "SUITE passed $s ($((SECONDS - t0))s)"
   else
@@ -79,5 +50,7 @@ for s in $suites; do
   fi
 done
 echo
-echo "browser group $group: ${passed}/${total} suites passed${failed[*]:+, FAILED: ${failed[*]}}"
+flows_s="$(awk -v m="$flows_ms" 'BEGIN { printf "%.1f", m / 1000 }')"
+echo "browser group $group: ${passed}/${total} suites passed${failed[*]:+, FAILED: ${failed[*]}}; flows ${flows_s} s (ceiling ${LIMIT} s per suite, alert over 150 s)"
+node "$GROUPS_LIB" alert "$group" "$flows_s"
 [ "${#failed[@]}" -eq 0 ]

@@ -308,6 +308,7 @@ function mappingProblems(m: Mapping): string[] {
   assert.ok(readme.includes("most FE PRs\nrun BOTH passes before merge"), "the README states the consequence: most FE PRs run both passes");
   assert.ok(readme.includes("RTL on phone stays in the default run through tile-open's HE 390"), "the README: RTL on a phone stays in the default run");
   assert.ok(readme.includes("node scripts/browser-passes.mjs <base-sha>"), "the README gives the CLI");
-  assert.ok(readme.includes("the ceiling\nstays 300 s"), "the README keeps the 300 s ceiling");
+  assert.ok(readme.includes("CI's per-group ceiling stays 300 s"), "the README keeps CI's 300 s per-group ceiling");
+  assert.ok(!readme.includes("the ceiling\nstays 300 s"), "the old summed-ceiling wording is gone (VP 17/12)");
   console.log("ok: the README documents the passes, the CLI and the rule");
 }
