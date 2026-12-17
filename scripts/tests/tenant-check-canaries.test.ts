@@ -8,6 +8,8 @@
 // Run with:  npx tsx scripts/tests/tenant-check-canaries.test.ts
 
 import assert from "node:assert/strict";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
 import * as bundle from "../check-tenant-bundle.mjs";
@@ -56,6 +58,7 @@ async function main() {
   }
 
   // ── main(): exit code + last line ─────────────────────────────────────────
+  const NO_BUILD = join(tmpdir(), `no-build-${process.pid}`); // never created: no BUILD_ID → nothing excluded
   async function run(main: (argv: string[], o?: object) => Promise<number>, argv: string[], opts?: object) {
     const lines: string[] = [];
     const log = console.log;
@@ -63,7 +66,8 @@ async function main() {
     console.log = (...a: unknown[]) => void lines.push(a.join(" "));
     console.error = console.log;
     try {
-      const code = await main(argv, opts);
+      // FIXTURES only: never the cwd's .next (a real build there changed this unit's verdict, 17/12).
+      const code = await main(argv, { buildDir: NO_BUILD, ...opts });
       return { code, last: lines.at(-1) ?? "", lines };
     } finally {
       console.log = log;
@@ -201,6 +205,16 @@ async function main() {
       assert.equal(f.code, 1, label);
       assert.match(f.last, /^FAIL: (supplier or tool names reach a tenant page|nothing to prove on .*0 RSC payloads)/, label);
       assert.ok(f.lines.some((l) => l.includes("/fr/dashboard RSC")), `${label}: named`);
+    }
+    // The rails REFUSE TO RUN (exit 1, the reason named) on a build whose id would blank letters: never a silent scan.
+    {
+      const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+      const bad = mkdtempSync(join(tmpdir(), "bad-build-"));
+      writeFileSync(join(bad, "BUILD_ID"), "p\n");
+      const r = await run(bundle.main, args("http://127.0.0.1:9"), { buildDir: bad });
+      rmSync(bad, { recursive: true, force: true });
+      assert.equal(r.code, 1, "a 1-character build id → refused");
+      assert.match(r.last, /^FAIL: the build-value rails refuse to run: excluded value "p" is shorter than 12 characters/);
     }
     // A supplier word only in the page's ESCAPED inline payload → FAIL.
     const inline = await mockApp({ "/fr/dashboard": `${html}<script>self.__next_f.push([1,"5:{\\"w\\":\\"${bundle.escapedSpelling("twilio")}\\"}"])</script>` });

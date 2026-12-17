@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 import { anonymousDemoInstructions } from "../../lib/demo-instructions";
 import { REALTIME_INSTRUCTIONS } from "../../lib/realtime";
-import { ADMIN_ONLY_MARKERS, buildValueList, hits, readBuildValues, stripBuildValues, INSTRUCTION_MARKERS, inBase64Run, inBase64UrlRun, inRscElementKey, inlinePayload, inlinePayloadHits, payloadVoiceNamesExempt, rscHits, SUPPLIER_VOICE_NAMES, VOICE_NAME_EXEMPTIONS, exemptionProblems } from "../tenant-bundle-match.mjs";
+import { ADMIN_ONLY_MARKERS, buildBound, buildValueRails, hits, RAIL_WORDS, stripBuildValues, INSTRUCTION_MARKERS, inBase64Run, inBase64UrlRun, inRscElementKey, inlinePayload, inlinePayloadHits, payloadVoiceNamesExempt, rscHits, SUPPLIER_VOICE_NAMES, VOICE_NAME_EXEMPTIONS, exemptionProblems } from "../tenant-bundle-match.mjs";
 import { VOICE_CATALOGUE } from "../../lib/voice/catalogue";
 import { VOICE_IDS } from "../../lib/voice/stored-voice-names";
 import SUPPLIER_VOICES from "../../lib/voice/supplier-voices.json";
@@ -217,30 +217,41 @@ assert.deepEqual(found("/_next/static/chunks/app/openai-abc123DEF456ghi789.js"),
   assert.ok(hits("ab12XAIcd34", { buildValues: [ID] }).size > 0, "a planted id-like token that is NOT the build id: caught");
   // 4. Blanking keeps the length (indexes and boundaries).
   assert.equal(stripBuildValues(`x${ID}y`, [ID]), `x${"#".repeat(ID.length)}y`);
-  // 5. readBuildValues reads THE build: BUILD_ID + the GENERATED hashes of its static file names.
-  //    Layout measured on Next 16.4.6 / Turbopack: flat chunks (whole name = hash); media keep a
-  //    first segment that may be a SOURCE name (« icon.<hash>.svg »).
+  // 5. The build-bound matcher (VP 17/12): the build id ONLY, with rails. FIXTURES only.
   const dir = mkdtempSync(join(tmpdir(), "bundle-build-"));
   try {
-    writeFileSync(join(dir, "BUILD_ID"), `${ID}\n`);
-    mkdirSync(join(dir, "static", "chunks"), { recursive: true });
+    const BID = "gsjX9bZiHmVrR5XAI7Aey"; // carries « XAI »: excluded only as the exact build id
+    writeFileSync(join(dir, "BUILD_ID"), `${BID}\n`);
     mkdirSync(join(dir, "static", "media"), { recursive: true });
-    writeFileSync(join(dir, "static", "chunks", "ab12xaiZ9q.js"), "");
-    writeFileSync(join(dir, "static", "media", "icon.k3xai9z.svg"), "");
-    writeFileSync(join(dir, "static", "media", "openai-logo.q7w8e9.svg"), "");
-    const bv = readBuildValues(dir);
-    assert.equal(bv.buildId, ID);
-    assert.deepEqual([...bv.staticPaths].sort(), ["static/chunks/ab12xaiZ9q.js", "static/media/icon.k3xai9z.svg", "static/media/openai-logo.q7w8e9.svg"]);
-    assert.deepEqual([...bv.hashes].sort(), ["ab12xaiZ9q", "k3xai9z", "q7w8e9"], "a flat chunk's whole name; a media file's later segments only");
-    const list = buildValueList(bv);
-    assert.equal(hits('<script src="/_next/static/chunks/ab12xaiZ9q.js">', { buildValues: list }).size, 0, "a flat chunk's hash name: no hit");
-    assert.ok(hits('<script src="/_next/static/chunks/ab12xaiZ9q.js">').size > 0, "presence: without the build values it IS a hit");
-    assert.equal(hits('<img src="/_next/static/media/icon.k3xai9z.svg">', { buildValues: list }).size, 0, "a media hash segment: no hit");
-    // The PM's control: a SOURCE name with a supplier word, outside the hash, referenced from a page → CAUGHT.
-    assert.ok(hits('<img src="/_next/static/media/openai-logo.q7w8e9.svg">', { buildValues: list }).size > 0, "a source name in a static path is still scanned: CAUGHT");
-    const none = readBuildValues(join(dir, "missing"));
-    assert.deepEqual(none, { buildId: null, staticPaths: [], hashes: [] }, "no build → nothing excluded");
-    assert.deepEqual(buildValueList(none), []);
+    mkdirSync(join(dir, "static", "chunks"), { recursive: true });
+    // Next's real font name: « s » / « p » are markers. #812 excluded « p » from it.
+    writeFileSync(join(dir, "static", "media", "a036da9e181f7bda-s.p.17c61zbdzi3u-.woff2"), "");
+    writeFileSync(join(dir, "static", "chunks", "ab12xaiZ9q3k1.js"), "");
+    const bb = buildBound(dir);
+    assert.deepEqual(bb.values, [BID], "the build id, and ONLY it (no file-name hash class)");
+    assert.equal(bb.rail, null, "a real-shaped build passes the rails");
+    assert.ok(!bb.values.includes("p"), "the font marker « p » is never excluded");
+    assert.ok(bb.hits("<p>deepgram</p>").size > 0, "a « p » word is still caught with the build's values");
+    assert.ok(bb.hits('<script src="/_next/static/chunks/ab12xaiZ9q3k1.js">').size > 0, "a chunk name is no longer excluded (strict)");
+    assert.ok(hits(`0:{"b":"${BID}","f":[]}`).size > 0, "presence: the id alone IS a hit without the build's values");
+    assert.equal(bb.hits(`0:{"b":"${BID}","f":[]}`).size, 0, "the build id itself: excluded");
+    assert.ok(hits(`0:{"b":"${BID}","f":[]}`, { buildValues: ["OTHERbuildId12345678"] }).size > 0, "the same id string under another BUILD_ID: caught");
+    // The inline payload still parses after blanking: the id AND an escaped word inside self.__next_f.push.
+    const inline = `<script>self.__next_f.push([1,"5:{\\"b\\":\\"${BID}\\",\\"w\\":\\"d\\u0065epgram\\"}"])</script>`;
+    assert.ok([...bb.hits(inline).keys()].some((k) => k.startsWith("payload ")), "the escaped word is reported from the decoded inline payload");
+    // Presence: #812's « p » blanking breaks that same parse → the word is no longer reported.
+    assert.ok(![...hits(inline, { buildValues: [BID, "p"] }).keys()].some((k) => k.startsWith("payload ")), "presence: blanking « p » breaks the inline parse (#812's bug)");
+    // Rails: refuse a short value, a value that isn't the BUILD_ID, and a value that eats the inline parse.
+    assert.match(buildValueRails(["p"], dir) ?? "", /shorter than 12/);
+    assert.match(buildValueRails(["gsjX9bZiHmVrR5XAI7Aez"], dir) ?? "", /not verbatim the build's BUILD_ID/);
+    const eater = mkdtempSync(join(tmpdir(), "bundle-eater-"));
+    writeFileSync(join(eater, "BUILD_ID"), "self.__next_f.push\n");
+    assert.match(buildValueRails(["self.__next_f.push"], eater) ?? "", /inline RSC payload no longer yields/, "presence: a value that breaks the parse → refused");
+    rmSync(eater, { recursive: true, force: true });
+    assert.deepEqual(RAIL_WORDS, ["openai", "xai", "gemini", "grok", "deepgram", "elevenlabs", "livekit"]);
+    const none = buildBound(join(dir, "missing"));
+    assert.deepEqual(none.values, [], "no build → nothing excluded");
+    assert.equal(none.rail, null);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -12,13 +12,16 @@
 // Each page's server payload is read too (issue #666): inline (hits() decodes
 // the self.__next_f.push strings) and fetched once with `RSC: 1`, like a
 // client navigation (check-tenant-bundle.mjs fetchRsc).
-import { buildValueList, hits as rawHits, readBuildValues, rscHits as rawRscHits } from "./tenant-bundle-match.mjs";
-// The values the build itself generated (its id, its static file paths), excluded by exact string.
-const BV = readBuildValues();
-const BUILD_VALUES = buildValueList(BV);
-console.log(`build values excluded: BUILD_ID ${BV.buildId ?? "(none: nothing excluded)"} + ${BV.hashes.length} generated file-name hashes`);
-const hits = (t) => rawHits(t, { buildValues: BUILD_VALUES });
-const rscHits = (t) => rawRscHits(t, { buildValues: BUILD_VALUES });
+import { buildBound } from "./tenant-bundle-match.mjs";
+// The ONE build-bound matcher (the build id only) for the pages AND the canary; its rails refuse to run.
+const BB = buildBound();
+console.log(BB.line);
+if (BB.rail) {
+  console.log(`FAIL: the build-value rails refuse to run: ${BB.rail}`);
+  process.exit(1);
+}
+const hits = (t) => BB.hits(t);
+const rscHits = (t) => BB.rscHits(t);
 import { createClient, fetchRsc, realCanaryLine, runRealRscCanary } from "./check-tenant-bundle.mjs";
 import { PUBLIC_PATHS } from "./public-paths.mjs";
 
@@ -43,7 +46,7 @@ const show = (label, h) => {
 
 const rscClient = createClient(base);
 // The presence control on the real app first (check-tenant-bundle.mjs runRealRscCanary).
-const rc = await runRealRscCanary(createClient(base));
+const rc = await runRealRscCanary(createClient(base), { match: BB.hits, matchRsc: BB.rscHits });
 console.log(realCanaryLine(rc));
 if (!rc.seen) {
   console.log("FAIL: the RSC canary was not seen on the real app");
