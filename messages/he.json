@@ -564,7 +564,10 @@
     "alreadyRegisteredOk": "הבנתי",
     "backHome": "→ חזרה",
     "forgotLink": "שכחתם את הסיסמה?",
-    "resetNotice": "הסיסמה שונתה. אפשר להתחבר."
+    "resetNotice": "הסיסמה שונתה. אפשר להתחבר.",
+    "paymentAccountGone": "החשבון הזה כבר לא קיים: התשלום הזה לא יכול להפעיל מנוי. צור איתנו קשר כדי לקבל החזר.",
+    "paymentAccountGoneNoContact": "החשבון הזה כבר לא קיים: התשלום הזה לא יכול להפעיל מנוי.",
+    "paymentFailed": "התשלום לא הושלם."
   },
   "PasswordReset": {
     "forgot": {
@@ -3119,6 +3122,22 @@
     "calendar_selected_admin": "מנהלי המערכת בחרו את היומן: {name}",
     "trial_override_granted": "מנהלי המערכת העניקו תקופת ניסיון חדשה",
     "calendar_selected_unnamed": "נבחר היומן",
-    "calendar_selected_unnamed_admin": "מנהלי המערכת בחרו את היומן"
+    "calendar_selected_unnamed_admin": "מנהלי המערכת בחרו את היומן",
+    "generic": "נרשם אירוע.",
+    "appointment_reminder_sent": "תזכורת לפגישה נשלחה ללקוח.",
+    "appointment_reminder_failed": "לא ניתן היה לשלוח ללקוח את התזכורת לפגישה{reason}.",
+    "whatsapp_failed_owner": "לא ניתן היה לשלוח לכם את סיכום השיחה ב-WhatsApp{reason}.",
+    "notify_failed": "לא ניתן היה לשלוח לכם את ההתראה ב-WhatsApp{reason}.",
+    "whatsapp_failed_client": "לא ניתן היה לשלוח את הודעת ה-WhatsApp ללקוח{reason}.",
+    "owner_digest_failed": "לא ניתן היה לשלוח לכם את הסיכום{reason}.",
+    "whatsapp_undelivered_owner": "הודעת WhatsApp לא נמסרה לכם{reason}.",
+    "whatsapp_undelivered_client": "הודעת WhatsApp לא נמסרה ללקוח{reason}.",
+    "reason_suffix": ": {reason}",
+    "failure_invalid_number": "מספר לא תקין",
+    "failure_not_on_whatsapp": "המספר הזה לא משתמש ב-WhatsApp",
+    "failure_outside_window": "חלון התגובה של 24 שעות ב-WhatsApp חלף",
+    "failure_template_rejected": "תבנית ההודעה נדחתה",
+    "failure_rate_limited": "יותר מדי הודעות בזמן קצר",
+    "failure_provider_error": "שגיאה בשירות השליחה"
   }
 }

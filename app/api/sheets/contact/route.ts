@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { agentRouteErrorResponse } from "@/lib/api/safe-error";
 import { AGENT_CALLER_UNAUTHORIZED_BODY, requireAgentCaller, resolveAgentCallerGoogle } from "@/lib/google";
+import { classifyGoogleFailure } from "@/lib/google-failure";
 import { logEvent } from "@/lib/logger";
 import { emailFields, phoneFields } from "@/lib/event-pii";
 import {
@@ -142,13 +143,16 @@ export async function POST(req: NextRequest) {
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Erreur Sheets";
+    // A closed code (lib/google-failure.ts), never the error's text: Google's
+    // message may quote the request (the caller's name, number, address).
+    const outcome = classifyGoogleFailure(err, "sheet");
     await logEvent({
       source: "sheets",
       event: "contact_failed",
-      message: `Upsert client échoué : ${msg.slice(0, 200)}`,
+      message: `Upsert client échoué : ${outcome}`,
       level: "error",
       userId: caller.mode === "tenant" ? caller.userId : null,
-      metadata: { name, ...phoneFields("phone", phone), error: msg },
+      metadata: { name, ...phoneFields("phone", phone), outcome },
     });
     // W2: a tenant session gets a fixed code (detail to the log + the admin-only
     // event); the worker keeps today's body byte-identical (call path).

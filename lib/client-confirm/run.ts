@@ -23,7 +23,7 @@ import {
 } from "@/lib/client-confirm/core";
 import type { LogEvent } from "@/lib/logger";
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
-import type { WhatsAppOptions, WhatsAppResult } from "@/lib/whatsapp";
+import { failureOf, type WhatsAppOptions, type WhatsAppResult } from "@/lib/whatsapp";
 
 export interface ClientConfirmDeps {
   /** The call's tool events (lib/calls/query.ts loadEventsFor). */
@@ -136,14 +136,16 @@ export async function sendClientConfirm(input: ClientConfirmInput, deps: ClientC
     });
     return { sent: true, sid: r.sid, kind: proven.kind };
   }
+  // Returned to the call-end route only (internal); the event stores the closed code.
   const error = redactNumbers(r.error).slice(0, 200);
   await deps.logEvent({
     source: "whatsapp",
     event: "whatsapp_failed_client",
-    message: `Client WhatsApp confirm failed: ${error}`,
+    // The event code + a closed `failure`: never the provider text.
+    message: "whatsapp_failed_client",
     level: "error",
     userId,
-    metadata: { callId: call.id, kind: proven.kind, mode, error },
+    metadata: { callId: call.id, kind: proven.kind, mode, failure: failureOf(r) },
   });
   return { sent: false, reason: "send_failed", error };
 }

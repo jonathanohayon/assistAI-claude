@@ -86,8 +86,27 @@ export type ConsoleEventKey =
   | "calendar_selected_admin"
   | "calendar_selected_unnamed"
   | "calendar_selected_unnamed_admin"
-  | "trial_override_granted";
-export type ConsoleText = (key: ConsoleEventKey, values?: { name?: string }) => string;
+  | "trial_override_granted"
+  // The owner's neutral line when a stored message cannot be shown (lib/engine-visibility.ts).
+  | "generic"
+  // The coded WhatsApp / reminder events (lib/console-coded-events.ts): a sentence
+  // per event with an optional {reason}, built from reason_suffix + failure_<code>.
+  | "appointment_reminder_sent"
+  | "appointment_reminder_failed"
+  | "whatsapp_failed_owner"
+  | "notify_failed"
+  | "whatsapp_failed_client"
+  | "owner_digest_failed"
+  | "whatsapp_undelivered_owner"
+  | "whatsapp_undelivered_client"
+  | "reason_suffix"
+  | "failure_invalid_number"
+  | "failure_not_on_whatsapp"
+  | "failure_outside_window"
+  | "failure_template_rejected"
+  | "failure_rate_limited"
+  | "failure_provider_error";
+export type ConsoleText = (key: ConsoleEventKey, values?: { name?: string; reason?: string }) => string;
 export const CONSOLE_EVENTS_FR: Record<ConsoleEventKey, string> = {
   manual_sync: "Synchronisation de l'agenda effectuée",
   manual_sync_admin: "Synchronisation de l'agenda effectuée par l'administration",
@@ -97,8 +116,25 @@ export const CONSOLE_EVENTS_FR: Record<ConsoleEventKey, string> = {
   calendar_selected_unnamed: "Agenda sélectionné",
   calendar_selected_unnamed_admin: "Agenda sélectionné par l'administration",
   trial_override_granted: "Un nouvel essai a été accordé par l'administration",
+  generic: "Un événement a été enregistré.",
+  appointment_reminder_sent: "Rappel de rendez-vous envoyé au client.",
+  appointment_reminder_failed: "Le rappel de rendez-vous n'a pas pu être envoyé au client{reason}.",
+  whatsapp_failed_owner: "Le résumé d'appel n'a pas pu vous être envoyé sur WhatsApp{reason}.",
+  notify_failed: "La notification n'a pas pu vous être envoyée sur WhatsApp{reason}.",
+  whatsapp_failed_client: "Le message WhatsApp au client n'a pas pu être envoyé{reason}.",
+  owner_digest_failed: "Votre récapitulatif n'a pas pu vous être envoyé{reason}.",
+  whatsapp_undelivered_owner: "Un message WhatsApp ne vous a pas été remis{reason}.",
+  whatsapp_undelivered_client: "Un message WhatsApp n'a pas été remis au client{reason}.",
+  reason_suffix: " : {reason}",
+  failure_invalid_number: "numéro invalide",
+  failure_not_on_whatsapp: "ce numéro n'utilise pas WhatsApp",
+  failure_outside_window: "délai de réponse de 24 h de WhatsApp dépassé",
+  failure_template_rejected: "modèle de message refusé",
+  failure_rate_limited: "trop d'envois en peu de temps",
+  failure_provider_error: "erreur du service d'envoi",
 };
-export const consoleTextFr: ConsoleText = (key, values) => CONSOLE_EVENTS_FR[key].replace("{name}", values?.name ?? "");
+export const consoleTextFr: ConsoleText = (key, values) =>
+  CONSOLE_EVENTS_FR[key].replace("{name}", values?.name ?? "").replace("{reason}", values?.reason ?? "");
 
 /**
  * call_metrics (W2, VP 09/12): the worker's per-call measures. The tenant

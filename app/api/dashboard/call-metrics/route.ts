@@ -5,6 +5,7 @@ import { requireAdmin, resolveTargetUserId } from "@/lib/api/auth-guards";
 import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { db } from "@/lib/db";
 import { events } from "@/lib/db/schema";
+import { eventsForViewer } from "@/lib/engine-visibility";
 
 // GET /api/dashboard/call-metrics?period=24h|7d|30d&since=<iso>&until=<iso>&asUserId=<uuid>
 //
@@ -112,7 +113,13 @@ export async function GET(req: NextRequest) {
 
   const viewerIsAdmin = (await requireAdmin()).ok;
   const points = rows.map((row) => {
-    const m = (row.metadata ?? {}) as CallMetricsMetadata;
+    const raw = (row.metadata ?? {}) as CallMetricsMetadata;
+    // An owner reads the row through THE tenant filter (lib/engine-visibility.ts
+    // eventsForViewer: call_metrics keeps its validated durations only); the
+    // admin reads the stored row. Only the origin is derived from the stored
+    // row, as one of two words.
+    const [viewed] = eventsForViewer([{ event: "call_metrics", metadata: raw as unknown }], viewerIsAdmin);
+    const m = (viewed?.metadata ?? {}) as CallMetricsMetadata;
     const setup = m.setupMs ?? {};
     const ttfa = m.ttfaMs?.mean ?? null;
     const ttfaP95 = m.ttfaMs?.p95 ?? null;
@@ -130,17 +137,13 @@ export async function GET(req: NextRequest) {
       id: row.id,
       timestamp: row.createdAt.toISOString(),
       // Origin SIP vs Web inférée depuis la présence d'un toNumber SIP
-      origin: m.toNumber ? "sip" : "web",
+      origin: raw.toNumber ? "sip" : "web",
       // 8 hops + total
       latencies: {
         // 1. Phone/web → worker (signaling propagation)
         phoneToWorker: setup.sipWait ?? null,
         // 2. Worker → call server (room connect handshake)
         workerToCallServer: setup.connect ?? null,
-        // Legacy names, served for ONE release while the screen switches to
-        // the neutral ones above — then removed (they name suppliers).
-        twilioToWorker: setup.sipWait ?? null,
-        workerToLivekit: setup.connect ?? null,
         // 3. Worker → web (HTTP /api/agent/config)
         workerToWebConfig: setup.configFetch ?? null,
         // 4. Worker → OpenAI Realtime (WS handshake)

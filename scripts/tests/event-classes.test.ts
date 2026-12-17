@@ -95,7 +95,8 @@ for (const r of REVIEWED_DYNAMIC) assert.ok(seenDynamic.has(`${r.file}|${r.expr}
   }
 }
 // The two former template names now go through familyEvent().
-assert.match(scan.text.get("app/api/calls/end/route.ts") ?? "", /event: familyEvent\("whatsapp_undelivered", recipient\)/);
+// (moved from app/api/calls/end/route.ts to lib/whatsapp-delivery-check.ts)
+assert.match(scan.text.get("lib/whatsapp-delivery-check.ts") ?? "", /event: familyEvent\("whatsapp_undelivered", recipient\)/);
 assert.match(scan.text.get("app/api/dashboard/campaigns/[id]/status/route.ts") ?? "", /event: familyEvent\("campaign", action\)/);
 for (const [fam, members] of Object.entries(EVENT_FAMILIES)) for (const m of members) assert.ok(eventClass(`${fam}_${m}`), `family name ${fam}_${m} is in the table`);
 assert.equal(familyEvent("campaign", "pause"), "campaign_pause");
