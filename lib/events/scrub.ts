@@ -54,6 +54,10 @@ export const SCRUB_KEEP_STRING_KEYS: ReadonlySet<string> = new Set([
   "channel",
   "level",
   "mode",
+  // A WhatsApp send's closed failure code (lib/whatsapp.ts WhatsAppFailure)
+  // and the worker's closed webhook failure (lib/console-theirs-events.ts
+  // WEBHOOK_FAILURES): never free text.
+  "failure",
 ]);
 
 /**

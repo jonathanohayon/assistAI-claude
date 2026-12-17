@@ -1,8 +1,10 @@
 // A refused WhatsApp send reaches the owner-visible events as a CLOSED code,
 // never as the provider's text (lib/whatsapp.ts whatsAppFailureFrom):
+//   0. account deletion keeps `failure` (a closed code) and drops `error`;
 //   1. the mapper: Twilio's numeric error code (each one checked against
 //      https://www.twilio.com/docs/api/errors/<code>) → invalid_number /
-//      not_on_whatsapp / template_rejected / rate_limited; HTTP 429 →
+//      not_on_whatsapp / outside_window / template_rejected / rate_limited;
+//      the Message resource's error_code likewise (whatsAppDeliveryFailure); HTTP 429 →
 //      rate_limited; an unknown code, a Meta-shaped body or a body that is
 //      not JSON → provider_error; the output is never the body's text;
 //   2. the three writers, driven with the REAL sendWhatsApp (Twilio provider,
@@ -12,6 +14,11 @@
 //        - whatsapp_failed_owner (lib/owner-recap/run.ts),
 //        - notify_failed (the REAL app/api/whatsapp/notify route and the
 //          REAL lib/logger.ts; only @/lib/db and @/lib/tenant are doubles);
+//        - whatsapp_failed_client (lib/client-confirm/run.ts),
+//        - owner_digest_failed (lib/owner-digest-run.ts deliverOwnerDigest);
+//      and whatsapp_undelivered_owner / _client (lib/whatsapp-delivery-check.ts)
+//      with the REAL checkTwilioMessageStatus reading a canned Message
+//      resource whose error_message plants the same text;
 //      the stored row (eventForStorage, as lib/logger.ts stores it) holds
 //      none of « twilio », « http », the planted text or the planted digits;
 //      `failure` is the code; there is no `error` key; the message is the
@@ -116,7 +123,7 @@ async function main() {
     [21614, "invalid_number"],
     [63003, "not_on_whatsapp"],
     [63024, "not_on_whatsapp"],
-    [63016, "template_rejected"],
+    [63016, "outside_window"],
     [63027, "template_rejected"],
     [21656, "template_rejected"],
     [20429, "rate_limited"],
@@ -166,6 +173,23 @@ async function main() {
   assert.equal((await sendWhatsApp({ to: "+15550003333", body: "Mock text" })).failure, "provider_error", "not configured");
   env.TWILIO_AUTH_TOKEN = "mock-auth-token";
   ok("sendWhatsApp sets `failure` on the free-form, template and unconfigured paths");
+
+  // The delivery-status mapper: same code space, never the text.
+  const { whatsAppDeliveryFailure } = whatsapp;
+  for (const [code, want] of EXPECTED) assert.equal(whatsAppDeliveryFailure(code), want, `error_code ${code}`);
+  assert.equal(whatsAppDeliveryFailure(null), "provider_error");
+  assert.equal(whatsAppDeliveryFailure(undefined), "provider_error");
+  assert.equal(whatsAppDeliveryFailure(63007), "provider_error", "an unlisted code");
+  ok("whatsAppDeliveryFailure: each listed error_code → its code; null / unknown → provider_error");
+
+  // Account deletion (lib/events/scrub.ts): the closed code survives, the text does not.
+  const { scrubEventMetadata, SCRUB_KEEP_STRING_KEYS } = await import("../../lib/events/scrub");
+  assert.ok(SCRUB_KEEP_STRING_KEYS.has("failure") && SCRUB_KEEP_STRING_KEYS.has("outcome"));
+  assert.deepEqual(
+    scrubEventMetadata({ failure: "outside_window", error: `Twilio ${PLANTED} https://www.twilio.com`, outcome: "send_failed", errorCode: 63016, toLast4: "2222" }),
+    { failure: "outside_window", outcome: "send_failed", errorCode: 63016 },
+  );
+  ok("scrub: `failure` / `outcome` kept, `error` text and last 4 dropped");
 
   /** The real sender behind a recorder: the presence control reads what the writer got. */
   const handed: Array<{ ok: boolean; error?: string }> = [];
@@ -311,6 +335,153 @@ async function main() {
     assert.equal(row.metadata.ownerLast4, "2222");
     assert.equal(row.metadata.callerLast4, "6666");
     ok("notify_failed (real route + logger): stored row clean, failure = invalid_number");
+  }
+
+
+  // ── 2d. whatsapp_failed_client ─────────────────────────────────────────
+  {
+    const { sendClientConfirm } = await import("../../lib/client-confirm/run");
+    const { normalizeE164 } = await import("../../lib/phone-utils");
+    const { decideRateLimit } = await import("../../lib/rate-limit-db-core");
+    type Ledger = Parameters<typeof decideRateLimit>[0];
+    const ledgers = new Map<string, Ledger>();
+    const logs: Array<{ event: string; message: string; metadata?: Record<string, unknown> }> = [];
+    const USER = "00000000-0000-4000-8000-0000000000e3";
+    const t0 = new Date("2030-01-14T10:00:00Z");
+    providerReply = { status: 400, body: providerBody(21211) };
+    const out = await sendClientConfirm(
+      {
+        userId: USER,
+        call: { id: "11111111-1111-4111-8111-1111111111e3", userId: USER, callId: "room-e3", createdAt: t0, durationSeconds: 120 },
+        fromNumber: "+15550007777",
+        enabled: true,
+        channel: "pstn",
+        lang: "en",
+        signature: "Demo Salon",
+        callNumber: async () => "+15550001000",
+        templateSid: undefined,
+      },
+      {
+        loadToolEvents: async () => [
+          {
+            id: "ev-e3",
+            userId: USER,
+            event: "book_success",
+            createdAt: new Date(t0.getTime() - 60_000),
+            metadata: { callId: "room-e3", eventId: "gcal-e3", date: "2030-01-15", time: "10:30" },
+          },
+        ],
+        lastEventOfAppointment: async () => null,
+        consumeRateLimit: async ({ bucket, accountId, windowMs, perAccount, global }) => {
+          const { result, next } = decideRateLimit(ledgers.get(bucket) ?? {}, accountId, t0.getTime(), { windowMs, perAccount, global });
+          ledgers.set(bucket, next);
+          return result;
+        },
+        sendWhatsApp: realSend,
+        logEvent: async (e) => {
+          logs.push(e);
+        },
+        normalizeE164,
+      },
+    );
+    presence("whatsapp_failed_client");
+    assert.equal(out.sent, false);
+    const ev = logs.find((l) => l.event === "whatsapp_failed_client")!;
+    assert.ok(ev, `the failure event is logged (${logs.map((l) => l.event).join(", ")})`);
+    const stored = eventForStorage({ message: ev.message, metadata: ev.metadata });
+    assertClean("whatsapp_failed_client", stored);
+    assert.equal(stored.message, "whatsapp_failed_client");
+    assert.equal(stored.metadata.failure, "invalid_number");
+    assert.ok(!("error" in stored.metadata), "no `error` key");
+    assert.equal(stored.metadata.kind, "booked");
+    ok("whatsapp_failed_client: stored row clean, failure = invalid_number");
+  }
+
+  // ── 2e. owner_digest_failed ────────────────────────────────────────────
+  {
+    const { deliverOwnerDigest } = await import("../../lib/owner-digest-run");
+    const logs: Array<{ event: string; message: string; metadata?: Record<string, unknown> }> = [];
+    providerReply = { status: 400, body: providerBody(63016) };
+    const sentOk = await deliverOwnerDigest(
+      { userId: "00000000-0000-4000-8000-0000000000e4", to: "+15550002222", body: "Mock digest", templateSid: undefined, day: "2030-01-14", stats: { calls: 2, minutes: 3, bookings: 1, messages: 0, transfers: 0 } },
+      {
+        send: realSend,
+        log: async (e) => {
+          logs.push(e);
+        },
+      },
+    );
+    presence("owner_digest_failed");
+    assert.equal(sentOk, false);
+    const ev = logs.find((l) => l.event === "owner_digest_failed")!;
+    assert.ok(ev, "the failure event is logged");
+    const stored = eventForStorage({ message: ev.message, metadata: ev.metadata });
+    assertClean("owner_digest_failed", stored);
+    assert.equal(stored.message, "owner_digest_failed");
+    assert.equal(stored.metadata.failure, "outside_window");
+    assert.ok(!("error" in stored.metadata), "no `error` key");
+    assert.equal(stored.metadata.day, "2030-01-14");
+    ok("owner_digest_failed: stored row clean, failure = outside_window");
+  }
+
+  // ── 2f. whatsapp_undelivered_owner / _client ───────────────────────────
+  {
+    const { verifyWhatsAppDelivery } = await import("../../lib/whatsapp-delivery-check");
+    const handedStatus: Array<Awaited<ReturnType<typeof whatsapp.checkTwilioMessageStatus>>> = [];
+    for (const [recipient, to] of [["owner", "+15550002222"], ["client", null]] as const) {
+      const logs: Array<{ event: string; message: string; metadata?: Record<string, unknown> }> = [];
+      providerReply = {
+        status: 200,
+        body: JSON.stringify({
+          sid: "SMmock00e5",
+          status: "undelivered",
+          error_code: 63016,
+          error_message: `Twilio: outside the window for +1${PLANTED_DIGITS} ${PLANTED}, see https://www.twilio.com/docs/errors/63016`,
+        }),
+      };
+      const slept: number[] = [];
+      await verifyWhatsAppDelivery(
+        { sid: "SMmock00e5", recipient, to, userId: "00000000-0000-4000-8000-0000000000e5", callId: "10000000-0000-4000-8000-0000000000e5" },
+        {
+          sleep: async (ms) => {
+            slept.push(ms);
+          },
+          check: async (sid) => {
+            const st = await whatsapp.checkTwilioMessageStatus(sid);
+            handedStatus.push(st);
+            return st;
+          },
+          log: async (e) => {
+            logs.push(e);
+          },
+        },
+      );
+      const label = `whatsapp_undelivered_${recipient}`;
+      const last = handedStatus[handedStatus.length - 1];
+      assert.ok(last?.errorMessage?.includes(PLANTED), `${label}: presence control (planted text in the status read)`);
+      assert.deepEqual(slept, [8000]);
+      const ev = logs.find((l) => l.event === label)!;
+      assert.ok(ev, `${label} logged`);
+      const stored = eventForStorage({ message: ev.message, metadata: ev.metadata });
+      assertClean(label, stored);
+      assert.equal(stored.message, label);
+      assert.equal(stored.metadata.failure, "outside_window");
+      assert.equal(stored.metadata.errorCode, 63016);
+      assert.equal(stored.metadata.status, "undelivered");
+      assert.equal(stored.metadata.sid, "SMmock00e5");
+      assert.ok(!("errorMessage" in stored.metadata) && !("error" in stored.metadata), "no text key");
+      if (recipient === "owner") assert.equal(stored.metadata.toLast4, "2222");
+      else assert.ok(!("toLast4" in stored.metadata), "the client's number is never logged");
+    }
+    // Delivered: nothing logged.
+    const logs: unknown[] = [];
+    providerReply = { status: 200, body: JSON.stringify({ sid: "SMmock00e6", status: "delivered", error_code: null, error_message: null }) };
+    await verifyWhatsAppDelivery(
+      { sid: "SMmock00e6", recipient: "owner", to: "+15550002222", userId: "00000000-0000-4000-8000-0000000000e5", callId: "c" },
+      { sleep: async () => {}, check: whatsapp.checkTwilioMessageStatus, log: async (e) => void logs.push(e) },
+    );
+    assert.equal(logs.length, 0);
+    ok("whatsapp_undelivered_owner / _client: stored row clean, failure = outside_window; delivered → no event");
   }
 
   providerReply = null;

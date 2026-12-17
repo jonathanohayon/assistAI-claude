@@ -51,6 +51,7 @@ export interface WhatsAppResult {
 export type WhatsAppFailure =
   | "invalid_number"
   | "not_on_whatsapp"
+  | "outside_window"
   | "template_rejected"
   | "rate_limited"
   | "provider_error";
@@ -58,6 +59,7 @@ export type WhatsAppFailure =
 export const WHATSAPP_FAILURES: readonly WhatsAppFailure[] = [
   "invalid_number",
   "not_on_whatsapp",
+  "outside_window",
   "template_rejected",
   "rate_limited",
   "provider_error",
@@ -80,8 +82,9 @@ const TWILIO_CODE_FAILURES: Readonly<Record<number, WhatsAppFailure>> = {
   // invalid WhatsApp user) — https://www.twilio.com/docs/api/errors/63024
   63024: "not_on_whatsapp",
   // 63016 "Outside messaging window. For WhatsApp, use a Message Template
-  // instead" (the free-form message was refused) — https://www.twilio.com/docs/api/errors/63016
-  63016: "template_rejected",
+  // instead" (a free-form message after the 24 h window closed; not a
+  // template rejection) — https://www.twilio.com/docs/api/errors/63016
+  63016: "outside_window",
   // 63027 "Template does not exist for a language and locale" — https://www.twilio.com/docs/api/errors/63027
   63027: "template_rejected",
   // 21656 "The ContentVariables Parameter is invalid" — https://www.twilio.com/docs/api/errors/21656
@@ -109,11 +112,26 @@ export function whatsAppFailureFrom(httpStatus: number, body: string): WhatsAppF
   } catch {
     // Not JSON: no numeric code.
   }
-  if (code !== null && Object.prototype.hasOwnProperty.call(TWILIO_CODE_FAILURES, code)) {
-    return TWILIO_CODE_FAILURES[code];
-  }
+  const known = twilioCodeFailure(code);
+  if (known) return known;
   if (httpStatus === 429) return "rate_limited";
   return "provider_error";
+}
+
+function twilioCodeFailure(code: number | null | undefined): WhatsAppFailure | null {
+  if (typeof code !== "number" || !Number.isInteger(code)) return null;
+  return Object.prototype.hasOwnProperty.call(TWILIO_CODE_FAILURES, code) ? TWILIO_CODE_FAILURES[code] : null;
+}
+
+/**
+ * The closed code of a message Twilio later reported failed / undelivered,
+ * from the Message resource's numeric `error_code` only ("The error code
+ * returned if the Message status is failed or undelivered", linked to the
+ * same error dictionary: https://www.twilio.com/docs/messaging/api/message-resource).
+ * Never its `error_message`. Unknown or absent → provider_error.
+ */
+export function whatsAppDeliveryFailure(errorCode: number | null | undefined): WhatsAppFailure {
+  return twilioCodeFailure(errorCode) ?? "provider_error";
 }
 
 /** The closed code of a failed result (provider_error when the sender set none). */
