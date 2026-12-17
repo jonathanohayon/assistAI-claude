@@ -42,6 +42,25 @@
 // AUDIT names (lib/events/audit-events.ts): decided and selected by their own
 // keep spec (auditCandidateSql), excluded from the generic branch.
 //
+// THREE SCOPES (lib/events/orphan-scrub.ts OrphanScope; orphanScopeSql below),
+// the same candidate filter in each, each with its own drained marker; a write
+// run takes A, then B, then T under ONE budget (12 passes / 45 s of passes /
+// the route's 60 s); count-only counts each one. COST [INF, unmeasured]:
+//   - A: as above;
+//   - B: `user_id IS NULL` leads events_user_event_created_idx (user_id,
+//     event, created_at); the created_at window and the name lists are
+//     filters on it (no skip scan before Postgres 18), so a B read walks the
+//     index's user-less entries (all dates) and reads the heap of the
+//     window's rows only; same order of cost as A's;
+//   - T: `event = 'tenant_deleted'` with ANY user_id: the index leads with
+//     user_id, so NO index range serves it: a T read is a full scan (the
+//     events heap, or that whole index with the event as an index filter),
+//     bounded like A's (ORDER BY id LIMIT the cap, keyset within the run).
+//     Paid: once per write run until T drains (tenant_deleted rows are few:
+//     one admin deletion each, so one pass drains them), then the marker
+//     makes the hourly runs ONE key read; once a day in the 04 UTC re-verify
+//     (one read, no count when empty) and once a day by the count-only count.
+//
 // BATCH SELECTION (write mode): the candidate filter is the scrub's own rule
 // as a jsonpath predicate (+ "a non-empty message under a name whose message
 // is not kept": tenant or unclassified), built from the same constants and
@@ -55,7 +74,7 @@
 // covered (scrubbed rows the filter rejects one by one: measured, a 5,000 pass
 // went from ~0.3 s to 2.6 s as the backlog drained without it).
 
-import { and, asc, eq, gte, isNull, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gte, isNotNull, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { appSettings, events } from "@/lib/db/schema";
@@ -69,27 +88,74 @@ import {
   decideOrphanEventScrub,
   type AccountlessTenantEvents,
   ORPHAN_EVENTS_CUTOFF,
+  ORPHAN_EVENTS_CUTOFF2,
   ORPHAN_EVENTS_SCRUB_CAP,
   ORPHAN_EVENTS_SCRUB_HOUR_UTC,
   ORPHAN_MESSAGE_KEPT_LISTS,
   ORPHAN_NESTED_PAIRS_JSONPATH,
   ORPHAN_ROOT_PAIRS_JSONPATH,
-  orphanScrubOverBudget,
-  orphanScrubRunLine,
+  ORPHAN_SCOPES,
+  orphanScanMs,
+  orphanScrubRunLineAll,
+  orphanScrubRunOverBudget,
   orphanScrubRunsAt,
   parseOrphanEventsScrubSwitch,
-  runOrphanScrubWriteLoop,
+  runOrphanScrubAllScopes,
+  TENANT_DELETED_EVENT,
+  type OrphanScope,
   type OrphanEventsScrubMode,
   type OrphanEventsScrubResult,
   type OrphanScrubChange,
   type OrphanScrubWriteOps,
 } from "@/lib/events/orphan-scrub";
 
-/** In scope: no account, created before the cutoff. */
-const inScope = (): SQL => and(isNull(events.userId), lt(events.createdAt, ORPHAN_EVENTS_CUTOFF))!;
+/** Scope A: no account, created before the cutoff. */
+const inScope = (): SQL => orphanScopeSql("A");
 
 /** SQL: this row carries something the decision would change (see the header). */
 const inList = (names: readonly string[]) => sql`${events.event} IN (${sql.join(names.map((n) => sql`${n}`), sql`, `)})`;
+
+/**
+ * SQL side of isOrphanEventInScope (lib/events/orphan-scrub.ts), per scope:
+ *   A: user_id IS NULL AND created_at < CUTOFF
+ *   B: user_id IS NULL AND created_at >= CUTOFF AND created_at < CUTOFF2
+ *      AND (event IN <audit names> OR NOT <message kept: the admin lists>)
+ *   T: event = 'tenant_deleted' AND (user_id IS NOT NULL OR created_at >= CUTOFF2)
+ *      (the rows A / B cover are theirs: the scopes are disjoint)
+ */
+export function orphanScopeSql(scope: OrphanScope): SQL {
+  switch (scope) {
+    case "A":
+      return and(isNull(events.userId), lt(events.createdAt, ORPHAN_EVENTS_CUTOFF))!;
+    case "B":
+      return and(
+        isNull(events.userId),
+        gte(events.createdAt, ORPHAN_EVENTS_CUTOFF),
+        lt(events.createdAt, ORPHAN_EVENTS_CUTOFF2),
+        sql`(${inList(ORPHAN_MESSAGE_KEPT_LISTS.auditNames)} OR NOT ${messageKeptSql()})`,
+      )!;
+    case "T":
+      return and(eq(events.event, TENANT_DELETED_EVENT), or(isNotNull(events.userId), gte(events.createdAt, ORPHAN_EVENTS_CUTOFF2)))!;
+  }
+}
+
+/**
+ * The UPDATE's re-check of the scope on the row it writes (alias e): a row
+ * linked or re-dated meanwhile is never touched. The name part of B / T is
+ * not repeated (a row's event never changes; the chunk was selected under it).
+ */
+function scopeGuardSql(scope: OrphanScope): SQL {
+  const c1 = ORPHAN_EVENTS_CUTOFF.toISOString();
+  const c2 = ORPHAN_EVENTS_CUTOFF2.toISOString();
+  switch (scope) {
+    case "A":
+      return sql`e.user_id IS NULL AND e.created_at < ${c1}::timestamptz`;
+    case "B":
+      return sql`e.user_id IS NULL AND e.created_at >= ${c1}::timestamptz AND e.created_at < ${c2}::timestamptz`;
+    case "T":
+      return sql`e.event = ${TENANT_DELETED_EVENT} AND (e.user_id IS NOT NULL OR e.created_at >= ${c2}::timestamptz)`;
+  }
+}
 
 /** SQL: the message is kept (orphanMessageKept, from ORPHAN_MESSAGE_KEPT_LISTS; `left` = a literal prefix, no LIKE wildcard). */
 function messageKeptSql(): SQL {
@@ -136,59 +202,66 @@ export function orphanCandidateSql(): SQL {
 type Row = { id: string; userId: string | null; createdAt: Date; eventName: string; message: string; metadata: unknown };
 const rowFields = { id: events.id, userId: events.userId, createdAt: events.createdAt, eventName: events.event, message: events.message, metadata: events.metadata };
 
-/** In-scope candidate rows, ALL of them: count-only's total and write mode's `remaining` (one query). */
-async function countOrphanCandidates(): Promise<number> {
+/** In-scope candidate rows of `scope`, ALL of them: count-only's totals and write mode's `remaining` (one query). */
+async function countOrphanCandidates(scope: OrphanScope): Promise<number> {
   const [left] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(events)
-    .where(and(inScope(), orphanCandidateSql()));
+    .where(and(orphanScopeSql(scope), orphanCandidateSql()));
   return Number(left?.n ?? 0);
 }
 
-/** The real write-mode operations (a DB test wraps them to observe the statements). */
-export const orphanScrubDbOps: OrphanScrubWriteOps = {
-  selectPass: async (afterId, limit) =>
-    db
-      .select(rowFields)
-      .from(events)
-      // KEYSET: id > the run's last selected id (uuid order, the primary key's index).
-      .where(and(inScope(), orphanCandidateSql(), afterId === null ? undefined : sql`${events.id} > ${afterId}::uuid`))
-      .orderBy(asc(events.id))
-      .limit(limit),
-  updateChunk: async (chunk: readonly OrphanScrubChange[]) => {
-    const values = sql.join(
-      chunk.map((c) => sql`(${c.id}::uuid, ${c.message}::text, ${c.metadata ? JSON.stringify(c.metadata) : null}::jsonb)`),
-      sql`, `,
-    );
-    // ONE autocommit statement (atomic: all of the chunk or none of it).
-    // The scope again in the WHERE: a row linked or re-dated meanwhile is never touched.
-    const done = await db.execute(sql`
-      UPDATE events AS e
-      -- The new message (SCRUBBED_MESSAGE, or an audit row's code: #840), or NULL = kept.
-      SET message = COALESCE(v.msg, e.message),
-          metadata = COALESCE(v.m, e.metadata)
-      FROM (VALUES ${values}) AS v(id, msg, m)
-      WHERE e.id = v.id AND e.user_id IS NULL AND e.created_at < ${ORPHAN_EVENTS_CUTOFF.toISOString()}::timestamptz
-      RETURNING e.id::text AS id`);
-    return new Set((Array.isArray(done) ? done : (done as { rows: unknown[] }).rows).map((r) => String((r as { id: unknown }).id)));
-  },
-  countRemaining: countOrphanCandidates,
-  // The drained marker: app_settings, by its primary key.
-  readMarker: (key) => getSetting(key),
-  recordMarker: (key, at) => setSetting(key, at),
-  clearMarker: async (key) => {
-    const [was] = await db.delete(appSettings).where(eq(appSettings.key, key)).returning({ value: appSettings.value });
-    return was?.value ?? null;
-  },
-};
+/** The real write-mode operations of one scope (a DB test wraps them to observe the statements). */
+export function orphanScrubDbOpsFor(scope: OrphanScope): OrphanScrubWriteOps {
+  return {
+    selectPass: async (afterId, limit) =>
+      db
+        .select(rowFields)
+        .from(events)
+        // KEYSET: id > the run's last selected id (uuid order, the primary key's index).
+        .where(and(orphanScopeSql(scope), orphanCandidateSql(), afterId === null ? undefined : sql`${events.id} > ${afterId}::uuid`))
+        .orderBy(asc(events.id))
+        .limit(limit),
+    updateChunk: async (chunk: readonly OrphanScrubChange[]) => {
+      const values = sql.join(
+        chunk.map((c) => sql`(${c.id}::uuid, ${c.message}::text, ${c.metadata ? JSON.stringify(c.metadata) : null}::jsonb)`),
+        sql`, `,
+      );
+      // ONE autocommit statement (atomic: all of the chunk or none of it).
+      // The scope again in the WHERE: a row linked or re-dated meanwhile is never touched.
+      const done = await db.execute(sql`
+        UPDATE events AS e
+        -- The new message (SCRUBBED_MESSAGE, or an audit row's code: #840), or NULL = kept.
+        SET message = COALESCE(v.msg, e.message),
+            metadata = COALESCE(v.m, e.metadata)
+        FROM (VALUES ${values}) AS v(id, msg, m)
+        WHERE e.id = v.id AND ${scopeGuardSql(scope)}
+        RETURNING e.id::text AS id`);
+      return new Set((Array.isArray(done) ? done : (done as { rows: unknown[] }).rows).map((r) => String((r as { id: unknown }).id)));
+    },
+    countRemaining: () => countOrphanCandidates(scope),
+    // The drained marker: app_settings, by its primary key.
+    readMarker: (key) => getSetting(key),
+    recordMarker: (key, at) => setSetting(key, at),
+    clearMarker: async (key) => {
+      const [was] = await db.delete(appSettings).where(eq(appSettings.key, key)).returning({ value: appSettings.value });
+      return was?.value ?? null;
+    },
+  };
+}
+
+/** Scope A's real operations (the DB suite's spy wraps them). */
+export const orphanScrubDbOps: OrphanScrubWriteOps = orphanScrubDbOpsFor("A");
 
 export type OrphanScrubRunOptions = {
   /** The route's start (Date.now() ms): the route budget counts from it. Default: the step's own start. */
   routeStartMs?: number;
   /** Injected clock (tests). */
   clock?: () => number;
-  /** Injected write operations (tests). */
+  /** Injected write operations for scope A only (tests; B and T keep the real ones). */
   ops?: OrphanScrubWriteOps;
+  /** Injected write operations for every scope (tests); wins over `ops`. */
+  opsFor?: (scope: OrphanScope) => OrphanScrubWriteOps;
   /** The daily re-verify (the 04 UTC write run): ignore the drained marker, read the scope. */
   verify?: boolean;
 };
@@ -220,6 +293,22 @@ export async function countAccountlessTenantEvents(nowMs: number): Promise<Accou
   }
 }
 
+/**
+ * T's count (a full scan: no index serves `event =` with any user_id), TIMED
+ * on `clock` (VP 17/12: the 04 line prints it, so a growing events table
+ * shows before it costs; then a partial index). A failed read → totalT
+ * null (« scan failed » on the line), never a throw.
+ */
+export async function countScopeTTimed(clock: () => number): Promise<{ totalT: number | null; scanTMs: number | null }> {
+  const t0 = clock();
+  try {
+    const totalT = await countOrphanCandidates("T");
+    return { totalT, scanTMs: orphanScanMs(t0, clock()) };
+  } catch {
+    return { totalT: null, scanTMs: null };
+  }
+}
+
 /** One run in `mode`. Throws on a DB error (orphanEventsScrubSafely reports it). */
 export async function runOrphanEventsScrub(mode: OrphanEventsScrubMode, opts: OrphanScrubRunOptions = {}): Promise<OrphanEventsScrubResult> {
   if (mode !== "on") {
@@ -234,22 +323,31 @@ export async function runOrphanEventsScrub(mode: OrphanEventsScrubMode, opts: Or
       examined: rows.length,
       wouldChange: decided.length,
       unclassified: unclassified.length,
-      total: await countOrphanCandidates(),
+      total: await countOrphanCandidates("A"),
       unclassifiedNames: unclassified.map((c) => c.eventName),
+      totalB: await countOrphanCandidates("B"),
+      ...(await countScopeTTimed(opts.clock ?? (() => performance.now()))),
       accountless: await countAccountlessTenantEvents((opts.clock ?? Date.now)()),
     };
   }
 
-  const r = await runOrphanScrubWriteLoop(opts.ops ?? orphanScrubDbOps, { routeStartMs: opts.routeStartMs, clock: opts.clock, verify: opts.verify });
-  const overBudget = orphanScrubOverBudget(r);
+  const opsFor = opts.opsFor ?? ((s: OrphanScope) => (s === "A" && opts.ops ? opts.ops : orphanScrubDbOpsFor(s)));
+  const r = await runOrphanScrubAllScopes(opsFor, { routeStartMs: opts.routeStartMs, clock: opts.clock, verify: opts.verify });
+  const overBudget = orphanScrubRunOverBudget(r);
   const accountless = await countAccountlessTenantEvents((opts.clock ?? Date.now)());
-  // ONE admin line per write run: counts and times only (no id, no name, no payload).
+  // ONE admin line per write run: counts and times only (no id, no name, no payload), each scope's part.
+  const scopes = Object.fromEntries(
+    ORPHAN_SCOPES.map((s) => {
+      const x = r.scopes[s];
+      return [s, { changed: x.changed, remaining: x.remaining, passes: x.passes, stoppedBy: x.stoppedBy, marker: x.marker.action, markerAt: x.marker.at, scanMs: x.scanMs ?? null }];
+    }),
+  );
   await logEvent({
     source: "web",
     level: overBudget ? "warn" : "info",
     event: "orphan_events_scrub_run",
-    message: `${orphanScrubRunLine(r)}; ${accountlessTenantEventsPart(accountless)}`,
-    metadata: { changed: r.changed, elapsedMs: r.elapsedMs, passes: r.passes, remaining: r.remaining, routeElapsedMs: r.routeElapsedMs, stoppedBy: r.stoppedBy, overBudget, verify: r.verify, marker: r.marker.action, markerAt: r.marker.at, accountless: accountless?.total ?? null },
+    message: `${orphanScrubRunLineAll(r)}; ${accountlessTenantEventsPart(accountless)}`,
+    metadata: { changed: r.changed, elapsedMs: r.elapsedMs, passes: r.passes, routeElapsedMs: r.routeElapsedMs, stoppedBy: r.stoppedBy, overBudget, verify: r.verify, accountless: accountless?.total ?? null, scopes },
   }).catch(() => {});
   return r;
 }
