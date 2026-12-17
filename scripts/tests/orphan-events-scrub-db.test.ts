@@ -43,7 +43,9 @@
 //     write cleans exactly them (admin B-window rows, rows at / after CUTOFF2,
 //     current tenant_deleted, admin_subscription_set byte-identical); a 2nd
 //     run records B's / T's own markers, a 3rd is drained on all three; the
-//     admin line carries each scope's part; the B / T count plans printed.
+//     admin line carries each scope's part; the B / T count plans printed;
+//     T's scan time: « (scan N ms) » (a non-negative integer) on the 04
+//     count line and on the re-verify's T part, scanMs in its metadata.
 //     (The A-scope seeds AT / after CUTOFF are admin-class since scope B:
 //     a tenant row there is B's now.)
 // Test-only: seeding pre-cutoff rows AFTER the scope drained is something
@@ -214,7 +216,8 @@ async function main() {
   const UNCLASSIFIED_NAMES = ["some_future_event", "worker_event_unclassified"];
   assert.deepEqual(SEEDS.filter((s) => s.changes && s.unclassified).map((s) => s.event).sort(), UNCLASSIFIED_NAMES, "the seeded unclassified names");
   assert.equal(counted.state, "counted");
-  const { unclassifiedNames: countedNames, accountless: countedAccountless, ...countedRest } = counted as Extract<typeof counted, { state: "counted" }>;
+  const { unclassifiedNames: countedNames, accountless: countedAccountless, scanTMs: countedScan, ...countedRest } = counted as Extract<typeof counted, { state: "counted" }>;
+  assert.ok(Number.isInteger(countedScan) && countedScan! >= 0, "T's count timed (whole ms)");
   assert.deepEqual(countedAccountless, { total: 0, byName: [] }, "no accountless tenant event yet");
   // total = the REAL count of candidate rows in the seed (the SQL set above), not N.
   assert.deepEqual(countedRest, { state: "counted", examined: inScopeCount, wouldChange: expectedSet.length, unclassified: unclassifiedCount, total: sqlSet.length, totalB: 0, totalT: 0 });
@@ -660,7 +663,10 @@ async function main() {
     const c = await runOrphanEventsScrub("count");
     assert.ok(c.state === "counted");
     assert.deepEqual([c.total, c.totalB, c.totalT], [0, nB, nT], "count-only: A 0 (drained), B 6, T 2");
-    assert.ok(orphanEventsSummary(c).includes(`; ${LB}: ${nB} in scope; ${LT}: ${nT} in scope; `), orphanEventsSummary(c));
+    // VP 17/12: the 04 line prints T's scan time (a non-negative integer of ms).
+    assert.ok(c.scanTMs !== null && c.scanTMs !== undefined && Number.isInteger(c.scanTMs) && c.scanTMs >= 0, `T's scan time: ${c.scanTMs}`);
+    assert.match(orphanEventsSummary(c), new RegExp(`; ${LB.replace(/[()]/g, "\\$&")}: ${nB} in scope; tenant_deleted \\(old shape\\): ${nT} in scope \\(scan \\d+ ms\\); `), orphanEventsSummary(c));
+    assert.ok(orphanEventsSummary(c).includes(`(scan ${c.scanTMs} ms)`));
     assert.deepEqual(await snapshot(), before, "count-only: the WHOLE events table byte-identical");
     ok(`count-only: « ${orphanEventsSummary(c)} », the table byte-identical`);
 
@@ -705,7 +711,13 @@ async function main() {
     assert.deepEqual(await snapshot(), after, "the drained no-op rewrites nothing");
     const c2 = await runOrphanEventsScrub("count");
     assert.ok(c2.state === "counted" && c2.totalB === 0 && c2.totalT === 0, "count-only after: B 0, T 0");
-    ok("idempotent: the 2nd write run records B's and T's own markers (rewrites nothing), the 3rd is drained on all three scopes; count-only then: B 0, T 0");
+    // The daily RE-VERIFY's line prints T's scan time; scanMs in its metadata.
+    const rv = (await runOrphanEventsScrub("on", { verify: true })) as OrphanEventsWriteRun;
+    const lrv = await newLine(lines++);
+    assert.ok(Number.isInteger(rv.scopes.T.scanMs) && rv.scopes.T.scanMs! >= 0);
+    assert.match(lrv.message, / \| tenant_deleted \(old shape\): 0 rows changed in \d+ ms over 1 pass \(remaining: 0\) \(scan \d+ ms\); scope drained: marker recorded /, lrv.message);
+    assert.equal((JSON.parse(lrv.m) as { scopes: { T: { scanMs: number } } }).scopes.T.scanMs, rv.scopes.T.scanMs, "scanMs in the metadata");
+    ok(`idempotent: the 2nd write run records B's and T's own markers (rewrites nothing), the 3rd is drained on all three scopes; count-only then: B 0, T 0; T's scan: 04 count ${c.scanTMs} ms, re-verify ${rv.scopes.T.scanMs} ms`);
 
     // COST evidence (printed, not asserted): the B and T count plans.
     await db.execute(sql`ANALYZE events`);

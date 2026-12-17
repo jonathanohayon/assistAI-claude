@@ -30,6 +30,9 @@
 //      scope's count; the summary; the marker keys.
 //   7. The SQL (rendered): B's bounds (>= CUTOFF, strict < CUTOFF2) + the
 //      class lists, T's name + the A/B exclusion; count-only reads each scope.
+//   8. T's scan duration (VP 17/12): « (scan N ms) » on the 04 count line and
+//      on the daily re-verify's T part (injected clock: exact), scanMs in the
+//      metadata, « scan failed » on a read error (never a throw).
 // Network is blocked BEFORE any import of a project module or driver (they
 // load in main()); a network attempt fails the test. Mock data only.
 // Run with:  npx tsx scripts/tests/orphan-events-scrub-scope-b.test.ts
@@ -406,13 +409,72 @@ async function main() {
     // Count-only reads each scope (the fake DB serves no row).
     fake.resetFakeDbOps();
     const c = await R.runOrphanEventsScrub("count");
-    assert.deepEqual(c, { state: "counted", examined: 0, wouldChange: 0, unclassified: 0, total: 0, unclassifiedNames: [], totalB: 0, totalT: 0, accountless: { total: 0, byName: [] } });
+    assert.ok(c.state === "counted" && Number.isInteger(c.scanTMs) && c.scanTMs! >= 0, "T's count timed (whole ms)");
+    assert.deepEqual({ ...c, scanTMs: 0 }, { state: "counted", examined: 0, wouldChange: 0, unclassified: 0, total: 0, unclassifiedNames: [], totalB: 0, totalT: 0, scanTMs: 0, accountless: { total: 0, byName: [] } });
     const reads = fake.fakeDbOps().filter((o) => o.kind === "select" && o.table === "events").map((o) => render(o.whereArg).sql);
     assert.equal(reads.length, 5, "count-only: A's sample, A / B / T counts, the accountless count");
     assert.ok(reads.some((s) => s.includes(`"events"."created_at" >= `) && s.includes(`"events"."created_at" < `)), "B's count is read");
     assert.ok(reads.some((s) => /"events"\."event" = \$\d+ and \("events"\."user_id" is not null/.test(s)), "T's count is read");
     assert.ok(!fake.fakeDbOps().some((o) => o.kind === "update" || o.kind === "execute" || o.kind === "delete" || o.kind === "insert"), "count-only writes nothing");
     ok("SQL: B = user-less, >= CUTOFF, strict < CUTOFF2, NOT the admin lists; T = tenant_deleted, not A's / B's rows; count-only reads each scope and writes nothing");
+  }
+
+  // ── 8. T's scan duration (VP 17/12): on the 04 count line and the daily re-verify's admin line ──
+  {
+    const LT = O.ORPHAN_SCOPE_LABELS.T;
+    const render = (q: unknown) => dialect.sqlToQuery(q as Parameters<typeof dialect.sqlToQuery>[0]).sql;
+    const isTCount = (op: { kind: string; table: string | null; whereArg?: unknown }) =>
+      op.kind === "select" && op.table === "events" && op.whereArg !== undefined && /"events"\."event" = \$\d+ and \("events"\."user_id" is not null/.test(render(op.whereArg));
+    // COUNT-ONLY, injected clock: T's count read takes 37 ms → « … (scan 37 ms) ».
+    const clock = { t: 5_000_000 };
+    let tReads = 0;
+    fake.setFakeDb((op) => {
+      if (isTCount(op)) {
+        tReads++;
+        clock.t += 37;
+        return [{ n: 2 }];
+      }
+      return [];
+    });
+    try {
+      const c = await R.runOrphanEventsScrub("count", { clock: () => clock.t });
+      assert.equal(tReads, 1, "presence: T's count read is the timed one");
+      assert.ok(c.state === "counted");
+      assert.deepEqual([c.totalT, c.scanTMs], [2, 37]);
+      assert.ok(O.orphanEventsSummary(c).includes(`; ${LT}: 2 in scope (scan 37 ms); tenant events written without an account`), O.orphanEventsSummary(c));
+      // T's read FAILS: « scan failed », never a throw; the other counts are still there.
+      fake.setFakeDb((op) => {
+        if (isTCount(op)) throw fake.drizzleQueryError("select count(*) from events", []);
+        return [];
+      });
+      const f = await R.runOrphanEventsScrub("count", { clock: () => clock.t });
+      assert.ok(f.state === "counted");
+      assert.deepEqual([f.totalT, f.scanTMs, f.totalB], [null, null, 0]);
+      assert.ok(O.orphanEventsSummary(f).includes(`; ${LT}: scan failed; tenant events written without an account`), O.orphanEventsSummary(f));
+    } finally {
+      fake.setFakeDb(() => []);
+    }
+    assert.equal(O.orphanScanCountPart(5, undefined), "5 in scope", "a hand-built result without a duration: no scan note");
+
+    // WRITE, the daily re-verify (injected clock, 25 ms a SELECT): T's part says « (scan 25 ms) »; scanMs in the metadata.
+    const mk = (key: string, r: Row, i: number) => ({ ...r, metadata: JSON.parse(JSON.stringify(r.metadata)), id: memId(i), key });
+    const rows = [mk("t", tdOld, 1)];
+    const wclock = { t: 9_000_000 };
+    const m = memStore(rows, { clock: wclock, perPassMs: 25 });
+    fake.resetFakeDbOps();
+    const v = (await R.runOrphanEventsScrub("on", { opsFor: m.opsFor, clock: () => wclock.t, verify: true })) as import("../../lib/events/orphan-scrub").OrphanEventsWriteRun;
+    assert.deepEqual([v.scopes.A.scanMs, v.scopes.B.scanMs, v.scopes.T.scanMs, v.scopes.T.changed], [25, 25, 25, 1]);
+    const line = fake.fakeDbOps().filter((o) => o.kind === "insert" && o.table === "events").map((o) => o.values as { message: string; metadata: { scopes: Record<string, { scanMs: number | null }> } });
+    assert.equal(line.length, 1);
+    assert.ok(line[0]!.message.includes(` | ${LT}: 1 row changed in 25 ms over 1 pass (remaining: 0) (scan 25 ms); tenant events written`), line[0]!.message);
+    assert.ok(!line[0]!.message.split(" | ")[0]!.includes("(scan"), "A's / B's parts: no scan note (T's full scan only)");
+    assert.equal(line[0]!.metadata.scopes.T!.scanMs, 25, "scanMs in the metadata");
+    // The same run hourly (not the re-verify): no scan note on the line; still in the metadata.
+    const m2 = memStore([mk("t2", tdOld, 2)], { clock: wclock, perPassMs: 25 });
+    const h = (await R.runOrphanEventsScrub("on", { opsFor: m2.opsFor, clock: () => wclock.t })) as import("../../lib/events/orphan-scrub").OrphanEventsWriteRun;
+    assert.ok(!O.orphanScrubRunLineAll(h).includes("(scan"), "hourly: no scan note");
+    assert.equal(h.scopes.T.scanMs, 25);
+    ok("T's scan time: « (scan 37 ms) » on the count line (injected clock), « scan failed » on a read error (no throw); « (scan 25 ms) » on the re-verify's T part only, scanMs in the metadata");
   }
 
   assert.equal(networkAttempts, 0, "no network attempt");

@@ -95,6 +95,7 @@ import {
   ORPHAN_NESTED_PAIRS_JSONPATH,
   ORPHAN_ROOT_PAIRS_JSONPATH,
   ORPHAN_SCOPES,
+  orphanScanMs,
   orphanScrubRunLineAll,
   orphanScrubRunOverBudget,
   orphanScrubRunsAt,
@@ -292,6 +293,22 @@ export async function countAccountlessTenantEvents(nowMs: number): Promise<Accou
   }
 }
 
+/**
+ * T's count (a full scan: no index serves `event =` with any user_id), TIMED
+ * on `clock` (VP 17/12: the 04 line prints it, so a growing events table
+ * shows before it costs; then a partial index). A failed read → totalT
+ * null (« scan failed » on the line), never a throw.
+ */
+export async function countScopeTTimed(clock: () => number): Promise<{ totalT: number | null; scanTMs: number | null }> {
+  const t0 = clock();
+  try {
+    const totalT = await countOrphanCandidates("T");
+    return { totalT, scanTMs: orphanScanMs(t0, clock()) };
+  } catch {
+    return { totalT: null, scanTMs: null };
+  }
+}
+
 /** One run in `mode`. Throws on a DB error (orphanEventsScrubSafely reports it). */
 export async function runOrphanEventsScrub(mode: OrphanEventsScrubMode, opts: OrphanScrubRunOptions = {}): Promise<OrphanEventsScrubResult> {
   if (mode !== "on") {
@@ -309,7 +326,7 @@ export async function runOrphanEventsScrub(mode: OrphanEventsScrubMode, opts: Or
       total: await countOrphanCandidates("A"),
       unclassifiedNames: unclassified.map((c) => c.eventName),
       totalB: await countOrphanCandidates("B"),
-      totalT: await countOrphanCandidates("T"),
+      ...(await countScopeTTimed(opts.clock ?? (() => performance.now()))),
       accountless: await countAccountlessTenantEvents((opts.clock ?? Date.now)()),
     };
   }
@@ -322,7 +339,7 @@ export async function runOrphanEventsScrub(mode: OrphanEventsScrubMode, opts: Or
   const scopes = Object.fromEntries(
     ORPHAN_SCOPES.map((s) => {
       const x = r.scopes[s];
-      return [s, { changed: x.changed, remaining: x.remaining, passes: x.passes, stoppedBy: x.stoppedBy, marker: x.marker.action, markerAt: x.marker.at }];
+      return [s, { changed: x.changed, remaining: x.remaining, passes: x.passes, stoppedBy: x.stoppedBy, marker: x.marker.action, markerAt: x.marker.at, scanMs: x.scanMs ?? null }];
     }),
   );
   await logEvent({

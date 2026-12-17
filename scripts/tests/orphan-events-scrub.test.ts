@@ -671,7 +671,8 @@ async function routePart() {
 
   // The default hook: its hour → a count-only run (switch unset; fake DB: no row) and NO write.
   const inHour = await defaultRun(at(ORPHAN_EVENTS_SCRUB_HOUR_UTC));
-  assert.deepEqual(inHour, { state: "counted", examined: 0, wouldChange: 0, unclassified: 0, total: 0, unclassifiedNames: [], totalB: 0, totalT: 0, accountless: { total: 0, byName: [] } });
+  assert.ok(inHour.state === "counted" && Number.isInteger(inHour.scanTMs) && inHour.scanTMs! >= 0, "T's count is timed (whole ms)");
+  assert.deepEqual({ ...inHour, scanTMs: 0 }, { state: "counted", examined: 0, wouldChange: 0, unclassified: 0, total: 0, unclassifiedNames: [], totalB: 0, totalT: 0, scanTMs: 0, accountless: { total: 0, byName: [] } });
   assert.ok(fake.fakeDbOps().some((o) => o.kind === "select" && o.table === "events"), "presence: the count run read events");
   assert.ok(!fake.fakeDbOps().some((o) => o.kind === "update" || o.kind === "execute" || o.kind === "delete"), "count-only writes nothing");
   fake.resetFakeDbOps();
@@ -701,7 +702,7 @@ async function routePart() {
     assert.match(lines[0]!.message, new RegExp(`^Orphan events scrub \\(write\\): ${esc(LA)}: ${REC} \\| ${esc(LB)}: ${REC} \\| ${esc(LT)}: ${REC}; tenant events written without an account \\(last 24 h\\): 0$`));
     assert.deepEqual(Object.keys(lines[0]!.metadata).sort(), ["accountless", "changed", "elapsedMs", "overBudget", "passes", "routeElapsedMs", "scopes", "stoppedBy", "verify"], "counts, times and the scopes only");
     assert.deepEqual(Object.keys(lines[0]!.metadata.scopes as object), ["A", "B", "T"]);
-    assert.deepEqual(Object.keys((lines[0]!.metadata.scopes as Record<string, object>).B).sort(), ["changed", "marker", "markerAt", "passes", "remaining", "stoppedBy"], "per scope: counts and the marker only");
+    assert.deepEqual(Object.keys((lines[0]!.metadata.scopes as Record<string, object>).B).sort(), ["changed", "marker", "markerAt", "passes", "remaining", "scanMs", "stoppedBy"], "per scope: counts, the marker and the scan time only");
     assert.ok(wops.some((o) => o.kind === "insert" && o.table === "app_settings"), "the empty scope records the drained marker");
 
     // Marker SET, another hour: ONE app_settings read, NO events read, no write; the line says drained.
