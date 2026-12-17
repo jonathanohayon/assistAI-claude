@@ -127,6 +127,85 @@ export function revealScrollAt(from: number, to: number, elapsedMs: number, dura
   return Math.round(from + (to - from) * (1 - (1 - t) ** 3));
 }
 
+/**
+ * A ?tile= LINK's open (a cold load: e-mails, alerts, the setup checklist)
+ * keeps its heading on target while the page settles (#693, 17/12).
+ *
+ * Why: on a cold load the reveal's one write is computed in the commit that
+ * mounts the panel, but on a loaded machine the layout ABOVE the heading was
+ * still 111 px taller then (he 390; 183 px in the fr voice sighting) than once
+ * settled: the write went to 1465 where the settled page needs 1354, and no
+ * other writer scrolled. Chromium's scroll anchoring does not absorb that
+ * shrink for every panel: business / notifs / voice keep the whole offset
+ * (heading -40.6 px, above the header), persona half of it (46.4 px), tools /
+ * channels none. A planted 111 px shrink above the grid one frame after the
+ * write reproduces those exact numbers (suite 91).
+ *
+ * So, after its landing, a link open watches the heading every frame and
+ * re-aims (an instant write, only on a drift over TILE_REVEAL_HOLD_TOLERANCE_PX)
+ * until the heading has held its place for TILE_REVEAL_HOLD_STILL_MS, at most
+ * TILE_REVEAL_HOLD_MAX_MS. It re-aims only for a LAYOUT move (the heading's
+ * document position changed): a scroll of the page itself (the user, the
+ * browser bringing a focused control into view, a test driver) stops it for
+ * good, like the user's first sign of intent.
+ * A click open (a settled page) keeps its single write and nothing after it.
+ */
+export const TILE_REVEAL_HOLD_STILL_MS = 400;
+
+/** The hold's hard bound after the landing, whatever happens (ms). */
+export const TILE_REVEAL_HOLD_MAX_MS = 2500;
+
+/** A drift up to this (px) is rounding: never corrected (no ping-pong between two sub-pixel positions). */
+export const TILE_REVEAL_HOLD_TOLERANCE_PX = 1;
+
+export type HoldMeasures = {
+  /** performance.now() of this frame. */
+  nowMs: number;
+  /** When the hold started (the landing). */
+  startMs: number;
+  /** Since when the heading has been on target (reset by every correction). */
+  stillSinceMs: number;
+  /** The heading's top now (viewport px, from layout). */
+  headingTop: number;
+  /** Where it belongs (the plan's targetTop). */
+  targetTop: number;
+  /** window.scrollY now. */
+  scrollY: number;
+  /** window.scrollY at the previous frame (after this hold's own write, if any). */
+  prevScrollY: number;
+  /** The heading's document position (headingTop + scrollY) at the previous frame. */
+  prevDocTop: number;
+  /** The last scroll position written for this open (the reveal's, then each correction's). */
+  lastScrollTo: number;
+};
+
+export type HoldStep =
+  | { kind: "stop" }
+  | { kind: "wait"; stillSinceMs: number }
+  | { kind: "correct"; scrollTo: number; stillSinceMs: number };
+
+/**
+ * One frame of a link open's hold: stop at the hard bound, on a scroll of the
+ * page that moved nothing in it, or once the heading held its place
+ * TILE_REVEAL_HOLD_STILL_MS; re-aim on a drift. A target already written (the
+ * page could not get there, e.g. clamped by its end) is never written again:
+ * no write on every frame.
+ */
+export function holdStep(m: HoldMeasures): HoldStep {
+  if (m.nowMs - m.startMs >= TILE_REVEAL_HOLD_MAX_MS) return { kind: "stop" };
+  // Someone else scrolled the page and its layout did not move: never fight it.
+  // (The browser's scroll anchoring answering a layout move changes both.)
+  const scrolled = Math.abs(m.scrollY - m.prevScrollY) > 0.5;
+  const layoutMoved = Math.abs(m.headingTop + m.scrollY - m.prevDocTop) > 0.5;
+  if (scrolled && !layoutMoved) return { kind: "stop" };
+  const scrollTo = liveRevealTarget(m.scrollY, m.headingTop, m.targetTop);
+  if (Math.abs(m.headingTop - m.targetTop) > TILE_REVEAL_HOLD_TOLERANCE_PX && scrollTo !== m.lastScrollTo) {
+    return { kind: "correct", scrollTo, stillSinceMs: m.nowMs };
+  }
+  if (m.nowMs - m.stillSinceMs >= TILE_REVEAL_HOLD_STILL_MS) return { kind: "stop" };
+  return { kind: "wait", stillSinceMs: m.stillSinceMs };
+}
+
 /** The keys that scroll a page (or move focus, which scrolls to it). */
 export const SCROLL_KEYS: ReadonlySet<string> = new Set([" ", "Spacebar", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End", "Tab"]);
 
