@@ -5,8 +5,8 @@
 // developerSettings (MoreSettings), Vox.account.voiceStyle warmth / emotion + low / high (tamara-voice's scale keys);
 // the stops' wording (« {label} : n sur total », « par défaut ») is the original now.
 // Hebrew for the fine scales is new (vox has no he file).
-// Q3 (VP item 5), NEW in every locale, listed for the VP's review before merge: presetHint (one line per preset
-// chip: what the caller hears, no supplier name), modified (the per-section mark), resetControl (the per-control
+// Q3 (VP item 5), NEW in every locale, VP-approved wording 17/12 (verbatim): presetHint (one line per preset
+// chip: the voice itself, no « le client », no supplier name), modified (the per-section mark), resetControl (the per-control
 // « Réinitialiser »'s accessible name), engineHidden (the sentence in place of a control the engine does not set).
 import type { EngineHiddenControl, FineScaleKey, StylePresetId, VoiceModuleLocale } from "./types";
 
@@ -28,9 +28,9 @@ export interface StyleMessages {
   stopDefault: (label: string) => string;
   admin: string;
   adminTitle: string;
-  /** Q3: one line under each preset chip, what it changes for the caller. */
+  /** Q3: one line under each preset chip: the voice it gives (VP wording). */
   presetHint: Record<StylePresetId, string>;
-  /** Q3: a section's controls differ from the saved value. */
+  /** Q3: a closed section's controls differ from the saved value (« Plus de réglages », « Réglages développeur »). */
   modified: string;
   /** Q3: a per-control « Réinitialiser »'s accessible name (its visible text is paceReset). */
   resetControl: (label: string) => string;
@@ -57,10 +57,10 @@ export const STYLE_MESSAGES: Record<VoiceModuleLocale, StyleMessages> = {
     admin: "ADMIN",
     adminTitle: "Visible uniquement par l'admin",
     presetHint: {
-      warm: "Le client entend une voix douce et accueillante.",
-      professional: "Le client entend un ton net et courtois, droit au but.",
-      dynamic: "Le client entend une voix pleine d'énergie et d'entrain.",
-      calm: "Le client entend une voix tranquille, qui prend son temps.",
+      warm: "Une voix douce et accueillante.",
+      professional: "Un ton net et courtois, qui va droit au but.",
+      dynamic: "Une voix pleine d'énergie et d'entrain.",
+      calm: "Une voix tranquille, qui prend son temps.",
     },
     modified: "Modifié",
     resetControl: (label) => `Réinitialiser ${label}`,
@@ -88,10 +88,10 @@ export const STYLE_MESSAGES: Record<VoiceModuleLocale, StyleMessages> = {
     admin: "ADMIN",
     adminTitle: "Visible to the admin only",
     presetHint: {
-      warm: "Callers hear a soft, welcoming voice.",
-      professional: "Callers hear a crisp, courteous tone that gets to the point.",
-      dynamic: "Callers hear an upbeat, energetic voice.",
-      calm: "Callers hear a calm voice that takes its time.",
+      warm: "A soft, welcoming voice.",
+      professional: "A crisp, courteous tone that gets to the point.",
+      dynamic: "An upbeat, energetic voice.",
+      calm: "A calm voice that takes its time.",
     },
     modified: "Changed",
     resetControl: (label) => `Reset ${label}`,
@@ -119,17 +119,17 @@ export const STYLE_MESSAGES: Record<VoiceModuleLocale, StyleMessages> = {
     admin: "ADMIN",
     adminTitle: "גלוי למנהל בלבד",
     presetHint: {
-      warm: "המתקשרים שומעים קול רך ומזמין.",
-      professional: "המתקשרים שומעים טון ענייני ואדיב, ישר לעניין.",
-      dynamic: "המתקשרים שומעים קול אנרגטי ומלא חיים.",
-      calm: "המתקשרים שומעים קול רגוע שלא ממהר.",
+      warm: "קול רך ומזמין.",
+      professional: "טון ענייני ואדיב, ישר לעניין.",
+      dynamic: "קול אנרגטי ומלא חיים.",
+      calm: "קול רגוע, שלא ממהר.",
     },
-    modified: "שונה",
+    modified: "נערך",
     resetControl: (label) => `איפוס ${label}`,
     engineHidden: {
-      pace: "המנוע הזה לא מכוון את קצב הדיבור.",
-      warmth: "המנוע הזה לא מכוון את חום הקול.",
-      emotion: "המנוע הזה לא מכוון את ההבעה של הקול.",
+      pace: "במנוע הזה לא ניתן לכוונן את קצב הדיבור.",
+      warmth: "במנוע הזה לא ניתן לכוונן את חום הקול.",
+      emotion: "במנוע הזה לא ניתן לכוונן את ההבעה של הקול.",
     },
   },
 };

@@ -10,9 +10,8 @@
 // for a key that changes the value (arrows, Home / End / PageUp / PageDown), never Tab / Shift / a modifier.
 // Q3 (VP item 5b, verified): five LABELLED stops (the notches; Très lent / Normal / Très rapide written under the
 // track), the native range's own keys (arrows one stop, Home / End the ends, PageUp / PageDown), and the value
-// ANNOUNCED as the stop's word (aria-valuetext = « Lent », « Personnalisé »…, never the number). Q3 (item 5c): the
-// value row (before the word) also holds the Style section's « Modifié » mark when there are no preset chips to carry it (`mark`).
-import type { KeyboardEvent, ReactNode, SyntheticEvent } from "react";
+// ANNOUNCED as the stop's word (aria-valuetext = « Lent », « Personnalisé »…, never the number).
+import type { KeyboardEvent, SyntheticEvent } from "react";
 
 import type { FieldErrorInfo } from "./field-errors";
 import { ariaInvalid, describedBy, FieldErrorLine } from "./FieldErrorLine";
@@ -36,11 +35,8 @@ export function PaceSlider({
   onPace,
   onReset,
   error,
-  mark,
 }: {
   label: string;
-  /** Q3: the Style section's « Modifié » mark (only when no preset chips carry it). */
-  mark?: ReactNode;
   words: Record<PaceWordKey, string>;
   resetLabel: string;
   /** 0..4 or null (not set → shows Normal). */
@@ -76,7 +72,6 @@ export function PaceSlider({
           {label}
         </span>
         <div className="flex items-baseline gap-3">
-          {mark}
           <span className="text-sm font-semibold text-[var(--vm-text)]" aria-hidden>
             {current}
           </span>

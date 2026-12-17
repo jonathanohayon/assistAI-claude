@@ -55,8 +55,10 @@
 //      top), then each other engine option is chosen (a draft edit, never saved) until one shows the module's
 //      sentence ([data-vm-engine-hidden]); its slots and the bottom must be within 1 px of before (no timing: the
 //      geometry before / after), the sentence the module's own. PRESENCE: the held slot's min-height removed in
-//      page → the same read differs → RED. The original option is put back. No option hiding a control on this
-//      account → one line says so (the unit voice-module-q3-style covers the hold on a fake DOM).
+//      page → the same read differs → RED. The original option is put back. The CASE IS SEEDED (VP 17/12 item 7:
+//      seed.sql opens warmth + emotion on OpenAI only, so « Comme le compte » shows them and the Grok option does
+//      not; pinned by scripts/tests/voice-module-q3-seed-premise.test.ts): no option hiding a control → RED (the
+//      check may never run empty).
 // « Tester » (the agent test) and the mic button are NEVER clicked; the mic route gets 0 requests. (sections 1–7: the real app;
 // section 8 clicks it only on the fake app, whose transport opens nothing).
 // `timing: vox-voice · <section> <s>` per section.
@@ -622,8 +624,8 @@ void runSuite(async () => {
       await until("q3 engine: the module", page.locator(MODULE).waitFor());
       await networkQuiet(page, "q3 engine 1280", 300, 20_000);
       const engine = page.locator(`${MODULE} [data-voice-engine]`);
-      if ((await engine.count()) === 0) ok("q3 engine: no engine row on this run (VOX_ENGINE_CHOICE off): nothing to hold");
-      else {
+      assert.ok((await engine.count()) > 0, "q3 engine: the engine row (VOX_ENGINE_CHOICE=on, prod's switch)");
+      {
         const more = page.locator(`${MODULE} [data-vm-disclosure="more"] button[aria-expanded]`);
         if ((await more.count()) > 0 && (await more.getAttribute("aria-expanded")) === "false") await more.click();
         type Geo = { slots: Record<string, number>; below: number; hidden: string[] };
@@ -652,8 +654,9 @@ void runSuite(async () => {
             break;
           }
         }
-        if (!found) ok(`q3 engine: none of the ${options.length} other option(s) hides a style control on this account (slots ${JSON.stringify(before.slots)}): no case here; the hold is proven on a fake DOM (voice-module-q3-style)`);
-        else {
+        assert.ok(before.slots["scale.warmth"] && before.slots["scale.emotion"], `q3 engine: the seeded switch shows warmth + emotion on the original option (slots ${JSON.stringify(before.slots)})`);
+        assert.ok(found, `q3 engine: one of the ${options.length} other option(s) hides a style control (the seed's premise): none did (slots ${JSON.stringify(before.slots)})`);
+        {
           const d = differs(before, found.after);
           assert.deepEqual(d, [], `q3 engine → ${found.option}: the place is held (before ${JSON.stringify(before)}, after ${JSON.stringify(found.after)})`);
           const words = Object.values(STYLE_MESSAGES.fr.engineHidden);

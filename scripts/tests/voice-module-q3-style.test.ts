@@ -3,12 +3,14 @@
 //       description;
 //   5b  the pace slider: five labelled stops, the native range's keys (arrows / Home / End), the value announced as
 //       the stop's word (aria-valuetext), « Personnalisé » for an exact speed;
-//   5c  with `saved`: the per-SECTION « Modifié » mark and each changed control's own « Réinitialiser » (to the SAVED
+//   5c  with `saved`: the DISCLOSURES' « Modifié » mark (VP 17/12: none on Style) and each changed control's own « Réinitialiser » (to the SAVED
 //       value, with the control's own edit kind; the pace keeps its own reset → Normal); reception's adapter turns a
 //       reset into the saved voice's values;
 //   5d/e a control the engine does not set: one sentence in its place, in a slot that holds the control's last height
 //       (measured on the fake DOM: an engine change keeps the slot's height); « Plus de réglages » stays; vox's
-//       adapter computes the hidden list from the view;
+//       adapter computes the hidden list from the view; GATE: the sentences render ONLY with capabilities.engineRow
+//       (a reception owner on a Grok / Gemini account: none, fr / en / he; vox engineRow off + engineHidden: none;
+//       on: the sentence); planted mutant: the gate removed (the section given engineHidden directly) → RED;
 //   9   nothing of the « Écouter » player and nothing of the admin chunk loads on mount: the player module arrives on
 //       the first « Écouter » (require.cache), the admin loader runs on the developer disclosure's FIRST open only
 //       (once), with the module's loading line drawn by the fallback; presence: DisclosurePrimed mounts it → called.
@@ -109,7 +111,9 @@ async function main() {
         assert.ok(!/\n/.test(line), `${l} ${id}: one line`);
       }
       assert.equal(new Set(Object.values(m.presetHint)).size, 4, `${l}: four different lines`);
+      for (const line of Object.values(m.presetHint)) assert.doesNotMatch(line, /client|caller|מתקשר/i, `${l}: no « le client » (wrong on vox, VP 17/12)`);
     }
+    assert.deepEqual(STYLE_MESSAGES.fr.presetHint, { warm: "Une voix douce et accueillante.", professional: "Un ton net et courtois, qui va droit au but.", dynamic: "Une voix pleine d'énergie et d'entrain.", calm: "Une voix tranquille, qui prend son temps." }, "VP's wording, verbatim");
     const out = html({});
     for (const id of STYLE_PRESET_IDS) {
       const chip = new RegExp(`<button[^>]*data-id="${id}"[^>]*aria-labelledby="([^"]+)"[^>]*aria-describedby="([^"]+)"`).exec(out);
@@ -154,17 +158,13 @@ async function main() {
     // Style.
     const presetEdit = { ...SAVED, preset: "dynamic" as const };
     const a = html({ saved: SAVED, value: presetEdit });
-    assert.match(a, /data-vm-modified="style"/, "the Style mark");
     assert.match(a, /data-vm-reset="preset"[^>]*aria-label="Réinitialiser Style"/, "the style's own reset, named");
-    assert.doesNotMatch(a, /data-vm-modified="(more|developer)"/, "only its section");
-    // The pace: marks Style, keeps its OWN reset only (→ Normal), no second one.
+    assert.doesNotMatch(a, /data-vm-modified/, "VP 17/12: NO « Modifié » on Style (its reset already says where); none elsewhere");
+    // The pace: keeps its OWN reset only (→ Normal), no second one, no mark.
     const paceEdit = html({ saved: SAVED, value: { ...SAVED, pace: 4 } });
-    assert.match(paceEdit, /data-vm-modified="style"/);
+    assert.doesNotMatch(paceEdit, /data-vm-modified/, "no Style mark on a pace change either");
     assert.match(paceEdit, /data-vm-pace-reset/, "the pace's own « Réinitialiser » (today's)");
     assert.doesNotMatch(paceEdit, /data-vm-reset="pace"/, "no saved-value reset on the pace");
-    // No presets (vox): the Style mark goes on the pace's label row.
-    const noPresets = html({ capabilities: { ...CAPS, presets: false }, saved: SAVED, value: { ...SAVED, pace: 0 } });
-    assert.match(noPresets, /data-vm-pace[\s\S]*data-vm-modified="style"/, "the mark on the pace row");
     // « Plus de réglages »: a scale and each field.
     const more = html({ saved: SAVED, value: { ...SAVED, scales: { warmth: 4, emotion: 3 }, patience: 1, bargeIn: false, languageLock: true, noiseReduction: 2, keyTerms: [], pronunciations: [] } });
     assert.match(more, /aria-expanded="false"[^>]*>[\s\S]{0,200}Plus de réglages<\/span><span data-vm-modified="more"/, "the mark in the disclosure's button");
@@ -301,6 +301,45 @@ async function main() {
     assert.deepEqual(voxEngineHidden(state(["speed", "warmth", "emotion"])), [], "presence: all shown → none");
     assert.deepEqual(voxEngineHidden(state([])), ["pace", "warmth", "emotion"]);
     assert.deepEqual(voxEngineHidden(state(["speed"], false)), [], "no engine row → none");
+  });
+
+  await test("5d/e GATE: the « ce moteur » sentence only where an engine row is visible (module gate + reception owner)", () => {
+    const { VoiceModule } = req("../../components/voice-module/VoiceModule") as typeof import("../../components/voice-module/VoiceModule");
+    const { receptionModuleProps } = req("../../components/voice-module-adapters/reception") as typeof import("../../components/voice-module-adapters/reception");
+    const { CLIENT_DEFAULT_VOICE } = req("../../components/bricks/voice/voice-client") as typeof import("../../components/bricks/voice/voice-client");
+    const { tenantVoiceChoice } = req("../../lib/voice/choice") as typeof import("../../lib/voice/choice");
+    const { DEFAULT_VOICE } = req("../../lib/voice/contract") as typeof import("../../lib/voice/contract");
+    const sentences = (["fr", "en", "he"] as const).flatMap((l) => Object.values(STYLE_MESSAGES[l].engineHidden));
+    const found = (out: string) => sentences.filter((x) => out.includes(x.replace(/'/g, "&#x27;")));
+    const mod = (p: Record<string, unknown>) => renderToStaticMarkup(h(VoiceModule, p as never));
+    // (1) a reception OWNER on a Grok / Gemini account: no « moteur » sentence, no held slot, fr / en / he — even if
+    //     an adapter mistakenly passed engineHidden (reception never does: the module ignores it, engineRow off).
+    for (const engine of ["xai", "gemini"] as const) {
+      const choice = tenantVoiceChoice({ ...DEFAULT_VOICE, voiceId: "marin" }, engine);
+      const p = receptionModuleProps({ value: CLIENT_DEFAULT_VOICE, isAdmin: false, developerMode: false, showPace: true, choice });
+      assert.equal(p.capabilities.engineRow, false, "reception: no engine row");
+      assert.deepEqual(p.capabilities.fineScales, [], "reception: warmth / emotion not shown");
+      for (const locale of ["fr", "en", "he"] as const) {
+        const out = mod({ locale, ...p, onChange: () => {}, engineHidden: ["pace", "warmth", "emotion"] });
+        assert.deepEqual(found(out), [], `reception owner ${engine} ${locale}: no engine sentence`);
+        assert.doesNotMatch(out, /data-vm-engine-hidden|data-vm-slot/, `reception owner ${engine} ${locale}: no held slot`);
+      }
+    }
+    const vox: Caps = { ...CAPS, presets: false, pace: true, fineScales: ["emotion"], developer: false, patience: false, bargeIn: false, languageLock: false, noise: false, keyTerms: false, pronunciations: false };
+    const base = { locale: "fr", voices: [], value: SAVED, onChange: () => {}, engines: [{ id: "a", label: "A" }, { id: "b", label: "B" }] };
+    // (2) vox, engineRow OFF + engineHidden → nothing (the module's gate).
+    const off = mod({ ...base, capabilities: { ...vox, engineRow: false }, engineHidden: ["warmth"] });
+    assert.deepEqual(found(off), [], "vox engineRow off: no sentence");
+    assert.doesNotMatch(off, /data-vm-slot/, "vox engineRow off: no held slot (a normal absent control)");
+    // (3) presence: vox, engineRow ON → the sentence.
+    const on = mod({ ...base, capabilities: { ...vox, engineRow: true }, value: { ...SAVED, engineId: "a" }, engineHidden: ["warmth"] });
+    assert.deepEqual(found(on), [STYLE_MESSAGES.fr.engineHidden.warmth], "vox engineRow on: the warmth sentence");
+    // Planted mutant: the gate removed (engineHidden handed straight to the section, as VoiceModule would without its
+    // engineRow check) → case (2) goes RED.
+    const mutant = renderToStaticMarkup(h(StyleSection, { locale: "fr", capabilities: { ...vox, engineRow: false }, value: SAVED, onChange: () => {}, engineHidden: ["warmth"] }));
+    assert.ok(found(mutant).length > 0, "presence: without the gate the engineRow-off case shows the sentence → RED");
+    const src = readFileSync(join(ROOT, "components/voice-module/VoiceModule.tsx"), "utf8");
+    assert.match(src, /capabilities\.engineRow && props\.engineHidden \? \{ engineHidden: props\.engineHidden \}/, "the gate is VoiceModule's");
   });
 
   // ── 9 ─────────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -38,16 +38,17 @@
 //   - Q3 (VP 17/12 items 5 + 9), 36 fixtures (every one that shows the preset chips: the admin views), 1 control
 //     group, ONE record edit:
 //       · preset chips · radio « Chaleureux » / « Professionnel » / « Dynamique » / « Posé » · hint (aria-describedby)
-//         null → its one line: « Le client entend une voix douce et accueillante. » / « … un ton net et courtois,
-//         droit au but. » / « … une voix pleine d'énergie et d'entrain. » / « … une voix tranquille, qui prend son
-//         temps. » · VP item 5a (144 controls = 36 fixtures × 4 chips; nothing else in the record changed).
+//         null → its one line, VP's wording (17/12, verbatim): « Une voix douce et accueillante. » / « Un ton net et
+//         courtois, qui va droit au but. » / « Une voix pleine d'énergie et d'entrain. » / « Une voix tranquille, qui
+//         prend son temps. » · VP item 5a (144 controls = 36 fixtures × 4 chips; nothing else in the record changed).
+//         (A first Q3 draft recorded « Le client entend … »; VP rewrote it before merge: the record holds the final.)
 //     DECLARED, NO record edit:
 //       · « Réglages développeur » · item 9: the admin chunk (and the described fields' loader) mount on the
 //         developer disclosure's FIRST OPEN, no longer with the module. The MODULE side now opens that disclosure with
 //         one real click before the fixture's actions and its snapshot (renderSide), as an admin does to reach those
 //         fields, so the same recorded states are compared (unchanged). Only the disclosure button's aria-expanded
 //         changes, and the disclosure buttons are not part of a signature.
-//       · per-section « Modifié » and the per-control « Réinitialiser » (item 5c) appear only with the module's
+//       · the disclosures' « Modifié » and the per-control « Réinitialiser » (item 5c) appear only with the module's
 //         `saved`; no fixture passes savedValue to ReceptionVoiceModule (the config form does), so no recorded state
 //         changes. The pace's own « Réinitialiser » keeps today's meaning (→ Normal) and its recorded states.
 //       · the engine's hidden-control sentence (items 5d/e) is vox's (engineHidden); reception passes none.

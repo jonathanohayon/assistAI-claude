@@ -2,7 +2,7 @@
 // « Réinitialiser » per control: back to the SAVED value (never a factory default). Pure, hook-free.
 //   - The pace keeps TODAY's meaning (recorded in scripts/tests/voice-module-reception-states.test.ts): its own
 //     « Réinitialiser » goes back to « Normal » (./style-edits.ts resetPace), shown off Normal; it gets no second
-//     reset here. A pace that differs from the saved one still marks the Style section « Modifié ».
+//     reset here.
 //   - Compared the way each control SHOWS its value: an unset scale shows its default stop, an unset « Plus de
 //     réglages » field its fallback (./more-fields/limits.ts FIELD_FALLBACK), an unset pace « Normal ».
 //   - Sections: style (preset, pace), more (the fine scales, the « Plus de réglages » fields), developer (our limits,
@@ -67,7 +67,7 @@ export function sectionOf(key: string): VmSection {
   return "more";
 }
 
-/** The sections that carry the « Modifié » mark. */
+/** The sections whose controls changed (StyleSection draws the « Modifié » mark on the two disclosures only). */
 export function modifiedSections(changed: ReadonlySet<string>): Set<VmSection> {
   return new Set([...changed].map(sectionOf));
 }

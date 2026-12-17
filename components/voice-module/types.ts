@@ -424,7 +424,7 @@ export type EngineHiddenControl = "pace" | FineScaleKey;
 
 export interface VoiceModuleProps {
   /**
-   * DATA: the draft as last SAVED (the site's own saved value, mapped like `value`). Given → each section whose
+   * DATA: the draft as last SAVED (the site's own saved value, mapped like `value`). Given → each DISCLOSURE whose
    * controls differ from it shows the module's « Modifié » mark, and each changed preset / fine scale / « Plus de
    * réglages » field shows its own « Réinitialiser » (back to THIS saved value). Absent → neither (e.g. a surface
    * that has no saved value to compare with). The pace keeps its own « Réinitialiser » (→ Normal), unchanged.
@@ -434,7 +434,8 @@ export interface VoiceModuleProps {
    * DATA: the style controls the engine on screen does not set while another engine the site offers does (vox's
    * engine row). Each one keeps its place: the module draws one sentence there (« Ce moteur ne règle pas … »)
    * instead of the control, in a slot that holds the control's last height (no jump on an engine change). The
-   * control itself stays behind its capability (off here). Absent / [] = none.
+   * control itself stays behind its capability (off here). Absent / [] = none. IGNORED unless capabilities.engineRow
+   * is on (the sentence names « ce moteur »: only where an engine row is visible).
    */
   engineHidden?: readonly EngineHiddenControl[];
 }

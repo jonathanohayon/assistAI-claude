@@ -12,8 +12,9 @@
 // Hook-free on purpose (the disclosures keep their own open state), so a unit can walk its element tree.
 // Q3 (VP item 5):
 //   (a) each preset chip carries its one line (STYLE_MESSAGES presetHint);
-//   (c) with the SAVED value (`saved`): the section's « Modifié » mark (Style: on the chips' label row, else the
-//       pace's; « Plus de réglages » / « Réglages développeur »: in the disclosure's button) and each changed preset /
+//   (c) with the SAVED value (`saved`): the « Modifié » mark of the two DISCLOSURES only (« Plus de réglages » /
+//       « Réglages développeur », in the button: the only sign while closed; VP 17/12 dropped the Style one, its
+//       per-control reset already says where) and each changed preset /
 //       fine scale / « Plus de réglages » field's own « Réinitialiser » (to the saved value, ./saved-diff.ts); the
 //       pace keeps its own « Réinitialiser » (→ Normal, today's meaning);
 //   (d)(e) a control the engine does not set (`engineHidden`): one sentence in its place, in a slot that holds the
@@ -109,7 +110,7 @@ export function StyleSection({
   // Q3 (c): what differs from the saved value.
   const changed = changedControls(value, saved, cap);
   const sections = modifiedSections(changed);
-  const mark = (section: "style" | "more" | "developer") => (sections.has(section) ? <ModifiedMark section={section} text={m.modified} /> : null);
+  const mark = (section: "more" | "developer") => (sections.has(section) ? <ModifiedMark section={section} text={m.modified} /> : null);
   const reset = (key: ResettableKey, label: string) => {
     if (!changed.has(key)) return null;
     const r = resetToSaved(value, saved, key);
@@ -173,7 +174,6 @@ export function StyleSection({
           labels={m.preset}
           hints={m.presetHint}
           idBase={`${idBase}-preset`}
-          mark={mark("style")}
           reset={reset("preset", m.styleLabel)}
           value={value.preset}
           rtl={rtl}
@@ -195,7 +195,6 @@ export function StyleSection({
           onPace={(notch) => emit(editPace(value, notch))}
           onReset={() => emit(resetPace(value))}
           error={errors.pace}
-          mark={cap.presets ? null : mark("style")}
         />
       ))}
 

@@ -5,8 +5,8 @@
 // aria-label; the ids come from the caller (`idBase`). Colours only through the module's CSS variables.
 // Q3 (VP item 5a): each chip carries ONE line saying what it changes for the caller (`hints`): the chip's name stays
 // its name (aria-labelledby → the name span), the line is its description (aria-describedby → the line span).
-// Q3 (item 5c): the label row also holds the section's « Modifié » mark and the style's own « Réinitialiser »
-// (`mark`, `reset`: drawn by StyleSection only when the draft differs from the saved value).
+// Q3 (item 5c): the label row also holds the style's own « Réinitialiser » (`reset`: drawn by StyleSection only when
+// the draft's preset differs from the saved one).
 import type { ReactNode } from "react";
 
 import type { FieldErrorInfo } from "./field-errors";
@@ -24,7 +24,6 @@ export function PresetChips({
   rtl,
   disabled,
   badge,
-  mark,
   reset,
   onPick,
   error,
@@ -35,8 +34,7 @@ export function PresetChips({
   hints?: Record<StylePresetId, string>;
   /** A unique prefix for the chips' name / description ids. */
   idBase?: string;
-  /** The section's « Modifié » mark; the style's « Réinitialiser » (both Q3). */
-  mark?: ReactNode;
+  /** The style's « Réinitialiser » (Q3). */
   reset?: ReactNode;
   value: StylePresetId | null;
   rtl: boolean;
@@ -53,7 +51,6 @@ export function PresetChips({
       <div className="flex min-h-5 items-center gap-2">
         <p className={LABEL}>{label}</p>
         {badge}
-        {mark}
         {reset ? <span className="ms-auto inline-flex">{reset}</span> : null}
       </div>
       <div

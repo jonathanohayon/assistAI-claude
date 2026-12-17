@@ -5,8 +5,8 @@
 //     control's label row. Its visible text is the pace's word (« Réinitialiser »), its accessible name says which
 //     control (« Réinitialiser Chaleur »: the visible word is in the name). A 44 px target that does NOT grow the
 //     label row (negative block margins): it appears on the user's own edit without moving the controls below.
-//   ModifiedMark: the per-SECTION « Modifié » (Style, « Plus de réglages », « Réglages développeur »): WHERE the
-//     unsaved changes are, which the site's save bar (« Modifications non enregistrées ») does not say.
+//   ModifiedMark: the « Modifié » of a DISCLOSURE (« Plus de réglages », « Réglages développeur »): WHERE the unsaved
+//     changes are while it is closed, which the site's save bar (« Modifications non enregistrées ») does not say.
 import { FOCUS } from "./style-classes";
 import type { VmSection } from "./saved-diff";
 
