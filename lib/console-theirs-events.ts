@@ -79,35 +79,7 @@ const forUser = (r: Row) => {
  * to messages/fr.json).
  */
 export const CONSOLE_EVENTS_NAMESPACE = "ConsoleEvents";
-export type ConsoleEventKey =
-  | "manual_sync"
-  | "manual_sync_admin"
-  | "calendar_selected"
-  | "calendar_selected_admin"
-  | "calendar_selected_unnamed"
-  | "calendar_selected_unnamed_admin"
-  | "trial_override_granted"
-  // The owner's neutral line when a stored message cannot be shown (lib/engine-visibility.ts).
-  | "generic"
-  // The coded WhatsApp / reminder events (lib/console-coded-events.ts): a sentence
-  // per event with an optional {reason}, built from reason_suffix + failure_<code>.
-  | "appointment_reminder_sent"
-  | "appointment_reminder_failed"
-  | "whatsapp_failed_owner"
-  | "notify_failed"
-  | "whatsapp_failed_client"
-  | "owner_digest_failed"
-  | "whatsapp_undelivered_owner"
-  | "whatsapp_undelivered_client"
-  | "reason_suffix"
-  | "failure_invalid_number"
-  | "failure_not_on_whatsapp"
-  | "failure_outside_window"
-  | "failure_template_rejected"
-  | "failure_rate_limited"
-  | "failure_provider_error";
-export type ConsoleText = (key: ConsoleEventKey, values?: { name?: string; reason?: string }) => string;
-export const CONSOLE_EVENTS_FR: Record<ConsoleEventKey, string> = {
+export const CONSOLE_EVENTS_FR = {
   manual_sync: "Synchronisation de l'agenda effectuée",
   manual_sync_admin: "Synchronisation de l'agenda effectuée par l'administration",
   calendar_selected: "Agenda sélectionné : {name}",
@@ -115,7 +87,6 @@ export const CONSOLE_EVENTS_FR: Record<ConsoleEventKey, string> = {
   // No clear, safe name: the sentence simply ends (VP).
   calendar_selected_unnamed: "Agenda sélectionné",
   calendar_selected_unnamed_admin: "Agenda sélectionné par l'administration",
-  trial_override_granted: "Un nouvel essai a été accordé par l'administration",
   generic: "Un événement a été enregistré.",
   appointment_reminder_sent: "Rappel de rendez-vous envoyé au client.",
   appointment_reminder_failed: "Le rappel de rendez-vous n'a pas pu être envoyé au client{reason}.",
@@ -132,9 +103,47 @@ export const CONSOLE_EVENTS_FR: Record<ConsoleEventKey, string> = {
   failure_template_rejected: "modèle de message refusé",
   failure_rate_limited: "trop d'envois en peu de temps",
   failure_provider_error: "erreur du service d'envoi",
-};
+  // The audit events' owner sentences (VP 18/12, closed catalogue; lib/console-coded-events.ts):
+  // `<event>` with its parameters, `<event>_bare` the parameter-free form.
+  subscription_checkout_started: "Paiement lancé : {details}.",
+  subscription_checkout_started_bare: "Paiement lancé.",
+  subscription_paid: "Paiement reçu : {details}.",
+  subscription_paid_bare: "Paiement reçu.",
+  subscription_payment_failed: "Le paiement n'a pas abouti.",
+  subscription_payment_rejected: "Le paiement n'a pas été accepté et n'a pas activé d'abonnement.",
+  renewal_reminder_sent: "Rappel de renouvellement envoyé : votre période se termine le {date}.",
+  renewal_reminder_sent_bare: "Rappel de renouvellement envoyé.",
+  signup_verified: "Adresse e-mail confirmée.",
+  signup_google: "Compte créé avec Google.",
+  trial_paused: "Votre essai a pris fin.",
+  trial_override_granted: "Votre essai a été activé jusqu'au {date}.",
+  trial_override_granted_bare: "Votre essai a été activé.",
+  period_monthly: "mensuel",
+  period_annual: "annuel",
+  subscription_cancelled: "Abonnement résilié : il reste actif jusqu'au {date}.",
+  subscription_cancelled_bare: "Abonnement résilié.",
+  subscription_resumed: "Résiliation annulée.",
+  subscription_expired: "Votre abonnement a expiré le {date}.",
+  subscription_expired_bare: "Votre abonnement a expiré.",
+  subscription_downgrade_scheduled: "Passage à {plan} prévu le {date}.",
+  subscription_downgrade_scheduled_bare: "Changement de formule prévu.",
+  subscription_downgrade_applied: "Votre formule est passée à {plan}.",
+  subscription_downgrade_applied_bare: "Votre formule a changé.",
+  subscription_schedule_cleared: "Le changement de formule prévu a été annulé.",
+  self_account_deleted: "Compte supprimé.",
+  provision_success: "Numéro attribué à votre assistant.",
+  connector_number_claimed: "Numéro réservé pour votre agent.",
+  connector_number_purchase_failed: "Le numéro n'a pas pu être attribué à votre agent.",
+  connector_number_released: "Le numéro de votre agent a été libéré.",
+  connector_number_released_trial_end: "Le numéro a été libéré à la fin de l'essai.",
+  trial_number_released: "Le numéro a été libéré à la fin de l'essai.",
+  connector_deleted: "Agent supprimé.",
+} as const;
+export type ConsoleEventKey = keyof typeof CONSOLE_EVENTS_FR;
+export type ConsoleTextValues = { name?: string; reason?: string; date?: string; plan?: string; details?: string };
+export type ConsoleText = (key: ConsoleEventKey, values?: ConsoleTextValues) => string;
 export const consoleTextFr: ConsoleText = (key, values) =>
-  CONSOLE_EVENTS_FR[key].replace("{name}", values?.name ?? "").replace("{reason}", values?.reason ?? "");
+  (CONSOLE_EVENTS_FR[key] as string).replace(/\{(name|reason|date|plan|details)\}/g, (_m, k: keyof ConsoleTextValues) => values?.[k] ?? "");
 
 /**
  * call_metrics (W2, VP 09/12): the worker's per-call measures. The tenant
@@ -278,10 +287,6 @@ export const THEIRS_EVENTS: Record<string, Spec> = {
       if (!name) return text(admin ? "calendar_selected_unnamed_admin" : "calendar_selected_unnamed");
       return text(admin ? "calendar_selected_admin" : "calendar_selected", { name });
     },
-  },
-  trial_override_granted: {
-    pick: (m) => defined({ trialEndsAt: typeof m.trialEndsAt === "string" && /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(m.trialEndsAt) ? m.trialEndsAt : undefined }),
-    message: (_p, _r, text) => text("trial_override_granted"),
   },
   // W2 c: the mixed Google events. `outcome` is classified at the source from
   // the googleapis error's status / reason code (lib/google-failure.ts); the
