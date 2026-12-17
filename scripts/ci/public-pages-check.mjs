@@ -20,7 +20,7 @@ const matcher = await import(pathToFileURL(join(wt, "scripts/tenant-bundle-match
 // (an older matcher without readBuildValues: nothing excluded, the scan as strict as before).
 const BV = matcher.readBuildValues ? matcher.readBuildValues(join(wt, ".next")) : null;
 const BUILD_VALUES = BV ? matcher.buildValueList(BV) : [];
-console.log(`build values excluded: BUILD_ID ${BV?.buildId ?? "(none: nothing excluded)"} + ${BV?.staticPaths.length ?? 0} static paths`);
+console.log(`build values excluded: BUILD_ID ${BV?.buildId ?? "(none: nothing excluded)"} + ${BV?.hashes?.length ?? 0} generated file-name hashes`);
 const hits = (t) => matcher.hits(t, { buildValues: BUILD_VALUES });
 
 import { existsSync } from "node:fs";

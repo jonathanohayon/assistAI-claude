@@ -267,7 +267,7 @@ export async function main(argv, { canary = runCanary, realCanary = runRealRscCa
   // The values the build itself generated (its id, its static file paths), excluded by exact string.
   const bv = readBuildValues();
   const buildValues = buildValueList(bv);
-  console.log(`build values excluded: BUILD_ID ${bv.buildId ?? "(none: nothing excluded)"} + ${bv.staticPaths.length} static paths`);
+  console.log(`build values excluded: BUILD_ID ${bv.buildId ?? "(none: nothing excluded)"} + ${bv.hashes.length} generated file-name hashes`);
 
   // The presence control on the REAL app, before any page: the RSC read must see a planted word.
   const rc = await realCanary(createClient(base));

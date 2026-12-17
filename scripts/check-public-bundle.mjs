@@ -16,7 +16,7 @@ import { buildValueList, hits as rawHits, readBuildValues, rscHits as rawRscHits
 // The values the build itself generated (its id, its static file paths), excluded by exact string.
 const BV = readBuildValues();
 const BUILD_VALUES = buildValueList(BV);
-console.log(`build values excluded: BUILD_ID ${BV.buildId ?? "(none: nothing excluded)"} + ${BV.staticPaths.length} static paths`);
+console.log(`build values excluded: BUILD_ID ${BV.buildId ?? "(none: nothing excluded)"} + ${BV.hashes.length} generated file-name hashes`);
 const hits = (t) => rawHits(t, { buildValues: BUILD_VALUES });
 const rscHits = (t) => rawRscHits(t, { buildValues: BUILD_VALUES });
 import { createClient, fetchRsc, realCanaryLine, runRealRscCanary } from "./check-tenant-bundle.mjs";

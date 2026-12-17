@@ -217,21 +217,29 @@ assert.deepEqual(found("/_next/static/chunks/app/openai-abc123DEF456ghi789.js"),
   assert.ok(hits("ab12XAIcd34", { buildValues: [ID] }).size > 0, "a planted id-like token that is NOT the build id: caught");
   // 4. Blanking keeps the length (indexes and boundaries).
   assert.equal(stripBuildValues(`x${ID}y`, [ID]), `x${"#".repeat(ID.length)}y`);
-  // 5. readBuildValues reads THE build: BUILD_ID + every static path; nothing when there is no build.
+  // 5. readBuildValues reads THE build: BUILD_ID + the GENERATED hashes of its static file names.
+  //    Layout measured on Next 16.4.6 / Turbopack: flat chunks (whole name = hash); media keep a
+  //    first segment that may be a SOURCE name (« icon.<hash>.svg »).
   const dir = mkdtempSync(join(tmpdir(), "bundle-build-"));
   try {
     writeFileSync(join(dir, "BUILD_ID"), `${ID}\n`);
     mkdirSync(join(dir, "static", "chunks"), { recursive: true });
+    mkdirSync(join(dir, "static", "media"), { recursive: true });
     writeFileSync(join(dir, "static", "chunks", "ab12xaiZ9q.js"), "");
+    writeFileSync(join(dir, "static", "media", "icon.k3xai9z.svg"), "");
+    writeFileSync(join(dir, "static", "media", "openai-logo.q7w8e9.svg"), "");
     const bv = readBuildValues(dir);
     assert.equal(bv.buildId, ID);
-    assert.deepEqual(bv.staticPaths, ["static/chunks/ab12xaiZ9q.js"]);
+    assert.deepEqual([...bv.staticPaths].sort(), ["static/chunks/ab12xaiZ9q.js", "static/media/icon.k3xai9z.svg", "static/media/openai-logo.q7w8e9.svg"]);
+    assert.deepEqual([...bv.hashes].sort(), ["ab12xaiZ9q", "k3xai9z", "q7w8e9"], "a flat chunk's whole name; a media file's later segments only");
     const list = buildValueList(bv);
-    assert.deepEqual(list, ["static/chunks/ab12xaiZ9q.js", ID], "longest first");
-    assert.equal(hits('<script src="/_next/static/chunks/ab12xaiZ9q.js">', { buildValues: list }).size, 0, "the build's own chunk path: no hit");
+    assert.equal(hits('<script src="/_next/static/chunks/ab12xaiZ9q.js">', { buildValues: list }).size, 0, "a flat chunk's hash name: no hit");
     assert.ok(hits('<script src="/_next/static/chunks/ab12xaiZ9q.js">').size > 0, "presence: without the build values it IS a hit");
+    assert.equal(hits('<img src="/_next/static/media/icon.k3xai9z.svg">', { buildValues: list }).size, 0, "a media hash segment: no hit");
+    // The PM's control: a SOURCE name with a supplier word, outside the hash, referenced from a page → CAUGHT.
+    assert.ok(hits('<img src="/_next/static/media/openai-logo.q7w8e9.svg">', { buildValues: list }).size > 0, "a source name in a static path is still scanned: CAUGHT");
     const none = readBuildValues(join(dir, "missing"));
-    assert.deepEqual(none, { buildId: null, staticPaths: [] }, "no build → nothing excluded");
+    assert.deepEqual(none, { buildId: null, staticPaths: [], hashes: [] }, "no build → nothing excluded");
     assert.deepEqual(buildValueList(none), []);
   } finally {
     rmSync(dir, { recursive: true, force: true });

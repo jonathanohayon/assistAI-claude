@@ -267,12 +267,18 @@ const payloadOnly = (h, prefix, exempt) => {
 /** hits() of a fetched RSC payload (text/x-component), keys prefixed "rsc "; voice names per payloadVoiceNamesExempt. */
 // ── Values the BUILD itself generates, excluded by their EXACT string ──────
 // The match stays as broad as it is (a supplier word inside a camelCase key, « openaiTurnMode »,
-// is a real leak). What is excluded is a value the build NAMES, read from the build directory,
-// never a « looks random » pattern: Next's build id (.next/BUILD_ID: it is serialized into every
-// page's RSC payload, e.g. "b":"gsjX9bZiHmVrR5XAI7Aey", main's red on 0c92564e), and the relative
-// paths of the build's own static files (their names are generated hashes: static/chunks/<hash>.js).
-// Each occurrence is blanked with "#" of the same length (indexes and boundaries kept). No build
-// directory / no BUILD_ID → nothing excluded (the scan is as strict as before, never weaker).
+// is a real leak). What is excluded is only a GENERATED value the build names, read from the build
+// directory, never a « looks random » pattern, never a source name:
+//   - Next's build id (.next/BUILD_ID), serialized into every page's RSC payload, e.g.
+//     "b":"gsjX9bZiHmVrR5XAI7Aey" (main's red on 0c92564e);
+//   - the content HASHES in the build's static file names. Measured on Next 16.4.6 / Turbopack
+//     (17/12, 138 files): static/chunks/<hash>.js (98, flat: the WHOLE name is a hash, no route
+//     segment); static/media/<first>.<hash>…<ext> (37: fonts « <fonthash>-s.<hash>.woff2 », but
+//     « icon.<hash>.svg » keeps a SOURCE name). So: a flat chunk's whole name is blanked; any other
+//     file keeps its folders and its FIRST name segment scanned and only the later segments (the
+//     hashes Next appends) are blanked.
+// Each occurrence is blanked with "#" of the same length. No build directory / no BUILD_ID →
+// nothing excluded (the scan is as strict as before, never weaker).
 export function readBuildValues(nextDir = path.join(process.cwd(), ".next")) {
   let buildId = null;
   try {
@@ -295,10 +301,27 @@ export function readBuildValues(nextDir = path.join(process.cwd(), ".next")) {
     }
   };
   walk(path.join(nextDir, "static"), "");
-  return { buildId, staticPaths };
+  return { buildId, staticPaths, hashes: generatedHashes(staticPaths) };
 }
-/** The exact strings to blank: the build id + every static path (longest first). */
-export const buildValueList = (v) => [...(v?.buildId ? [v.buildId] : []), ...(v?.staticPaths ?? [])].filter((x) => x.length > 0).sort((a, b) => b.length - a.length);
+/** The generated hash segments of the build's static file names (see above). Pure. */
+export function generatedHashes(staticPaths) {
+  const out = new Set();
+  for (const p of staticPaths) {
+    const parts = p.split("/");
+    const base = parts[parts.length - 1];
+    const dot = base.lastIndexOf(".");
+    const stem = dot > 0 ? base.slice(0, dot) : base;
+    if (parts.length === 3 && parts[1] === "chunks") {
+      out.add(stem); // static/chunks/<hash>.js: the whole name is the content hash
+    } else {
+      const segs = stem.split(".");
+      for (const seg of segs.slice(1)) if (seg.length > 0) out.add(seg); // keep the first (maybe a source name)
+    }
+  }
+  return [...out];
+}
+/** The exact strings to blank: the build id + the generated hashes (longest first). */
+export const buildValueList = (v) => [...(v?.buildId ? [v.buildId] : []), ...(v?.hashes ?? generatedHashes(v?.staticPaths ?? []))].filter((x) => x.length > 0).sort((a, b) => b.length - a.length);
 /** @param {string} text @param {string[]} [values] @returns {string} */
 export const stripBuildValues = (text, values = []) => {
   let out = text;
