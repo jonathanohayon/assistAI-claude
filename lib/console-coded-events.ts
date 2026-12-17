@@ -97,7 +97,7 @@ export const isAuditLabelEvent = (event: string): event is AuditLabelEvent => Ob
 export interface OwnerFormat {
   /** "fr" | "en" | "he" (an Intl locale is derived). */
   locale: string;
-  /** The account's IANA zone (lib/account-timezone.ts accountTimeZone). */
+  /** The account's IANA zone (lib/display-timezone-load.ts loadDisplayTimeZone). */
   timeZone: string;
   /** Plans.<key>.name in the viewer's language; undefined → missing. */
   planName?: (key: string) => string | undefined;
