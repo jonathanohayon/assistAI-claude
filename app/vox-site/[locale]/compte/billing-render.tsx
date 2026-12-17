@@ -21,7 +21,6 @@ import { NumberReleasedNotice } from "@/components/vox/NumberReleasedNotice";
 import { Panel, PanelRow } from "@/components/vox/Panel";
 import { formatVoxMoney } from "@/components/vox/pricing";
 import { voxHref } from "@/components/vox/routes";
-import { graceAction, graceEndsLabel } from "@/lib/grace-banner";
 import { voxAccountHeadLabel } from "@/components/vox/app-shell-switch";
 import { VOX_APP_SHELL_SERVED } from "@/lib/vox-app-shell-switch";
 import { PageHead } from "@/components/vox/Section";
@@ -332,7 +331,6 @@ export async function renderBillingPage(locale: string, deps: VoxBillingDeps, sh
       <AccountNav locale={l} current="billing" shell={shell} />
       <div className="vx-wrap vx-account__wrap">
         <div className="vx-billing" data-billing>
-          <VoxGraceBanner grace={data.expiredGrace} timeZone={data.account.timeZone} ordersOn={data.ordersOn} supportUrl={data.supportUrl} onBilling locale={l} t={t} />
           <PlanPanel plan={data.plan} numberReleased={data.numberReleasedAtPause} locale={l} timeZone={data.account.timeZone} t={t} reused={reused} supportUrl={data.supportUrl} />
           {reused ? (
             <ReusedOfferPanel data={data} locale={l} t={t} />
@@ -350,54 +348,5 @@ export async function renderBillingPage(locale: string, deps: VoxBillingDeps, sh
         </div>
       </div>
     </>
-  );
-}
-
-/**
- * The grace banner on vox (VP 18/12): an expired PAID subscription whose assistant still answers incoming
- * calls until graceEndsAt, in the account's zone. On the billing page AND on the « Mes agents » landing
- * (an owner may never open billing during the 3 days).
- *   checkout open → on the landing, a SAME-SITE link to the billing page; on billing itself, no link
- *                   (the page is where one pays);
- *   closed        → vox's support contact; neither → the sentence alone.
- */
-export function VoxGraceBanner({
-  grace,
-  timeZone,
-  ordersOn,
-  supportUrl,
-  onBilling,
-  locale,
-  t,
-}: {
-  grace: { inGrace: boolean; graceEndsAt: string | null };
-  timeZone: string;
-  ordersOn: boolean;
-  supportUrl: string | null;
-  onBilling: boolean;
-  locale: VoxLocale;
-  t: T;
-}) {
-  if (!grace.inGrace || !grace.graceEndsAt) return null;
-  const action = graceAction(ordersOn, voxHref(locale, "billing"), supportUrl);
-  return (
-    <p className="vx-note vx-billing__grace" role="status" data-grace-banner>
-      {t("account.billing.plan.graceText", { date: graceEndsLabel(grace.graceEndsAt, locale, timeZone) })}
-      {action?.kind === "renew" && !onBilling ? (
-        <>
-          {" "}
-          <a href={action.href} data-grace-action="renew">
-            {t("account.billing.plan.graceRenew")}
-          </a>
-        </>
-      ) : action?.kind === "contact" ? (
-        <>
-          {" "}
-          <a href={action.href} target="_blank" rel="noopener noreferrer" data-grace-action="contact">
-            {t("account.billing.plan.graceContact")}
-          </a>
-        </>
-      ) : null}
-    </p>
   );
 }

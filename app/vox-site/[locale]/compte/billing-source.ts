@@ -33,7 +33,6 @@ import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
 import { connectorsInTrial, maxConnectors } from "@/lib/connectors/entitlement";
 import { firstConnectorId, type FirstConnectorRow } from "@/lib/connectors/first-connector";
 import { defaultConnectorLimits, type ConnectorLimits } from "@/lib/connectors/limits";
-import { expiredGraceState, expiredGraceView, type ExpiredGraceView } from "@/lib/expired-grace";
 import type { CatalogueRow } from "@/lib/product-catalogue-row";
 import { TRIAL_DURATION_MS, TRIAL_MINUTES_INCLUDED } from "@/lib/trial";
 import type { UsageByProduct } from "@/lib/usage-by-product";
@@ -277,14 +276,6 @@ export type VoxBillingData = {
    * false otherwise, and on a read error.
    */
   trialReused: boolean;
-  /**
-   * The expired-subscription grace (lib/expired-grace.ts, the call gate's own
-   * rule) for the owner banner: inGrace (expired, calls still served),
-   * graceEndsAt (ISO: paid_until + EXPIRED_GRACE_DAYS), refused (calls
-   * refused now). All false / null for any other status and for an admin.
-   * Shown in account.timeZone.
-   */
-  expiredGrace: ExpiredGraceView;
 };
 
 /** Session → account row, trial count, connectors, catalogue, usage, paid orders. A vanished account: back to sign-in. */
@@ -328,6 +319,5 @@ export async function loadVoxBilling(locale: VoxLocale, deps: VoxBillingDeps): P
     trialTerms: deps.trialTerms ?? voxTrialTerms(),
     numberReleasedAtPause,
     trialReused: account.trialReused,
-    expiredGrace: expiredGraceView(expiredGraceState(row, deps.now())),
   };
 }
