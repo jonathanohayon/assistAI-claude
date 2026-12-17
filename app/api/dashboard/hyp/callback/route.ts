@@ -12,6 +12,7 @@ import { accountBillingPathLocalized, SIGNED_OUT_PAYMENT, signedOutPaymentPath }
 import { resolveSite } from "@/lib/site-resolve";
 import { accountSite } from "@/lib/site-url";
 import { activateProductsOrder } from "@/lib/order-activation";
+import { isUuid } from "@/lib/uuid";
 import { HYP_CCODE_SUCCESS, reportPaymentForDeletedAccount } from "@/lib/payment-deleted-account";
 
 export const dynamic = "force-dynamic";
@@ -57,7 +58,9 @@ export async function GET(req: NextRequest) {
   if (params.cancelled === "1") return billing("?payment=cancelled");
 
   const orderId = params.Order;
-  if (!orderId) return billing("?payment=failed");
+  // A crafted Order that is not a uuid never reaches the DB (the uuid column
+  // would throw → a 500): it is an unknown order, today's plain failed return.
+  if (!orderId || !isUuid(orderId)) return billing("?payment=failed");
 
   const [row] = await db
     .select({

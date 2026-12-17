@@ -281,12 +281,19 @@ async function main() {
   assert.equal(await target(await cb(`Order=${UNKNOWN}&CCode=0&Id=mock-txn-x&Amount=89&locale=he`, RECEPTION_HOST)), "/he/dashboard/billing?payment=failed", "an unknown order");
   assert.equal(await target(await cb(`Order=${UNKNOWN}&CCode=0&locale=en`, VOX_HOST)), "/en/compte/facturation?payment=failed", "an unknown order (vox)");
   assert.equal(await target(await cb(`locale=fr`, RECEPTION_HOST)), "/fr/dashboard/billing?payment=failed", "no Order");
+  // A crafted Order that is not a uuid (was a 500: the uuid column threw);
+  // target() asserts the 200 break-out page.
+  for (const crafted of ["not-a-uuid", "1' OR '1'='1", "00000000-0000-4000-9000-0000000000ff'; DROP TABLE payment_orders;--"]) {
+    const res = await cb(`Order=${encodeURIComponent(crafted)}&CCode=0&locale=he`, RECEPTION_HOST);
+    assert.equal(await target(res), "/he/dashboard/billing?payment=failed", `a crafted non-uuid Order (${crafted})`);
+  }
+  assert.ok((await rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM payment_orders`))[0].n >= 2, "payment_orders untouched by the crafted strings");
   assert.equal(await target(await cb(`cancelled=1&Order=${ORDER_PAID}&locale=fr`, RECEPTION_HOST)), "/fr/dashboard/billing?payment=cancelled", "a cancel");
   assert.equal((await deletedEvents()).length, evCount, "no deleted-account event for them");
   assert.equal(callsToAlert.length, alertCalls, "no alert for them");
   assert.equal(sentAlerts.length, 2);
   assert.equal(network.length, netBefore, "still no provider request");
-  console.log("ok: d2. an unknown order id → /<l>/dashboard/billing?payment=failed (vox /<l>/compte/facturation?payment=failed), no event, no alert; no Order / cancel unchanged");
+  console.log("ok: d2. an unknown order id (incl. crafted non-uuid / SQL-ish strings) → /<l>/dashboard/billing?payment=failed (vox /<l>/compte/facturation?payment=failed), no event, no alert; no Order / cancel unchanged");
 
   // ── e. No network ─────────────────────────────────────────────────────
   assert.deepEqual(network, [], "no network request");
