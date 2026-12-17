@@ -152,6 +152,18 @@ const flows: string[] = discoverBrowserSuites(ROOT)
   assert.equal(highLoadWarning(7.4, 10), "", "under 0.75 × the cores: no warning");
   assert.match(highLoadWarning(7.5, 10), /^WARNING: the machine's 1-min load is 7\.50 on 10 cores \(>= 7\.5\): a full browser run must not run beside other heavy jobs/);
   assert.match(RUNNER_SRC, /const w = fullRun \? highLoadWarning\(load1, cores\) : "";/, "the warning: full runs only");
+  // A --captures run adds the captures-only sections: its group times are printed, never judged by the 120 s rule
+  // (VP 17/12: the full / captures run stays available). Presence: the condition that judges carries the exemption.
+  assert.match(
+    RUNNER_SRC,
+    /const timed = !passOnly && opts\.passes\.length === 1 && !fakePass && !opts\.captures;/,
+    "a --captures run is never judged by the 120 s local limit",
+  );
+  assert.doesNotMatch(
+    RUNNER_SRC.replace("&& !opts.captures;", ";"),
+    /const timed = [^;]*!opts\.captures;/,
+    "sensor: without the exemption the pattern is gone (the assertion above can fail)",
+  );
   assert.match(RUNNER_SRC, /if \(opts\.groups\.includes\(g\) && timed && whole\) \{\n\s+const f = localGroupFailure\(g, sec\);\n\s+if \(f\) \{\n\s+lines\.push\(`  \$\{f\}`\);\n\s+failed\+\+;/, "under --group, a group over 120 s fails the run");
   console.log("ok: the 120 s local failure sentence, the 150 s CI alert line (not a failure), the full run's load warning");
 }
