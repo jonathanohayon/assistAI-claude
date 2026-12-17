@@ -234,26 +234,14 @@ async function remindOne(deps: RenewalReminderDeps, a: ReminderAccount, now: Dat
   }
   if (r.ok) out.sent++;
   else out.failed++;
-  if (r.ok) {
-    // Audit row (lib/events/audit-events.ts): the notice was sent, for which period end.
-    await safeLog(deps, {
-      source: "email",
-      event: "renewal_reminder_sent",
-      message: "renewal_reminder_sent",
-      level: "info",
-      userId: a.id,
-      metadata: { periodEnd: periodEnd.toISOString() },
-    });
-  } else {
-    await safeLog(deps, {
-      source: "email",
-      event: "renewal_reminder_failed",
-      message: "Renewal reminder not sent",
-      level: "warn",
-      userId: a.id,
-      metadata: { periodEnd: periodEnd.toISOString(), locale, errorClass: sendErrorClass(r.error) },
-    });
-  }
+  await safeLog(deps, {
+    source: "email",
+    event: r.ok ? "renewal_reminder_sent" : "renewal_reminder_failed",
+    message: `Renewal reminder ${r.ok ? "sent" : "not sent"}`,
+    level: r.ok ? "info" : "warn",
+    userId: a.id,
+    metadata: { periodEnd: periodEnd.toISOString(), locale, ...(r.ok ? {} : { errorClass: sendErrorClass(r.error) }) },
+  });
 }
 
 /** Never throws (fail-open): off = nothing read, { enabled: false }. */

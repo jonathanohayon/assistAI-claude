@@ -290,15 +290,17 @@ export async function createProductsOrder(
   await logEvent({
     source: "web",
     event: "subscription_checkout_started",
-    message: "subscription_checkout_started",
+    message: `Checkout HYP : ${sel.selection.base} +${sel.selection.addons.length} / ${p} → ${amount} ${currency} (locale ${locale})`,
     userId,
-    // Audit row (lib/events/audit-events.ts): proof only; the order's lines are on payment_orders.
     metadata: {
-      orderId: order.id,
       plan: planKey,
       period: p,
       currency,
       amount,
+      locale,
+      userLocale: user.locale,
+      products: { base: sel.selection.base, addons: sel.selection.addons },
+      overageLines: lines.filter((l) => l.kind === "overage").length,
     },
   });
 

@@ -248,11 +248,10 @@ export async function releaseClaim(claimId: string): Promise<"released" | "faile
     await logEvent({
       source: "web",
       event: "connector_number_release_failed",
-      message: "connector_number_release_failed",
+      message: "Libération d'un numéro de connecteur échouée (réessai par le nettoyage)",
       level: "error",
       userId: owner.userId,
-      // Audit row (lib/events/audit-events.ts): ids + a closed code, no error text (the admin alert below carries the case).
-      metadata: { claimId: c.id, accountId: owner.metadata.accountId, connectorId: claimConnectorId(c), outcome: classifyReleaseFailure(e) },
+      metadata: { claimId: c.id, ...owner.metadata, connectorId: claimConnectorId(c), outcome: classifyReleaseFailure(e) },
     });
     await noteFailedAttempt(c.id, "A claimed connector number could not be released at the provider or removed from the LiveKit trunk.");
     return "failed";
@@ -278,9 +277,9 @@ export async function releaseClaim(claimId: string): Promise<"released" | "faile
   await logEvent({
     source: "web",
     event: "connector_number_released",
-    message: "connector_number_released",
+    message: "Numéro de connecteur libéré",
     userId: owner.userId,
-    metadata: { claimId: c.id, accountId: owner.metadata.accountId, connectorId: claimConnectorId(c), provider: c.provider },
+    metadata: { claimId: c.id, ...owner.metadata, connectorId: claimConnectorId(c), provider: c.provider },
   });
   // A claim queued by a trial's end (releaseAccountClaims "trial_ended"),
   // released now (at the pause, or LATE by the cleanup's retry): the
@@ -335,7 +334,7 @@ export async function recordTrialEndRelease(userId: string, claimId: string): Pr
           level: "info",
           source: "web",
           event: TRIAL_END_RELEASE_EVENT,
-          message: TRIAL_END_RELEASE_EVENT,
+          message: "Essai terminé : le numéro de l'agent a été libéré",
           userId,
           metadata: { claimId },
         }),
@@ -355,23 +354,6 @@ export async function recordTrialEndRelease(userId: string, claimId: string): Pr
 export function failedUnreleasedSql(): SQL {
   const C = connectorNumberClaims;
   return sql`(${C.status} = 'failed' AND ${C.twilioSid} <> '' AND ${C.releasedAt} IS NULL)`;
-}
-
-/**
- * SQL: a connector number whose release is NOT confirmed yet (VP 17/12, the
- * hourly summary's count): a claim stuck "releasing" (its release failed,
- * retried by the connector-numbers cleanup) or failedUnreleasedSql. The claim
- * rows outlive the account, so a deleted account's failures are counted too.
- */
-export function unresolvedClaimReleaseSql(): SQL {
-  const C = connectorNumberClaims;
-  return sql`(${C.status} = 'releasing' OR ${failedUnreleasedSql()})`;
-}
-
-/** How many connector numbers are still unreleased after a failure (unresolvedClaimReleaseSql). Throws on a DB error. */
-export async function countUnresolvedClaimReleases(): Promise<number> {
-  const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(connectorNumberClaims).where(unresolvedClaimReleaseSql());
-  return Number(r?.n ?? 0);
 }
 
 /**
@@ -398,10 +380,10 @@ export async function retryFailedRelease(claimId: string): Promise<"released" | 
     await logEvent({
       source: "web",
       event: "connector_number_release_failed",
-      message: "connector_number_release_failed",
+      message: "Libération d'un numéro (achat annulé) échouée (réessai par le nettoyage)",
       level: "error",
       userId: owner.userId,
-      metadata: { claimId: c.id, accountId: owner.metadata.accountId, connectorId: claimConnectorId(c), outcome: classifyReleaseFailure(e) },
+      metadata: { claimId: c.id, ...owner.metadata, connectorId: claimConnectorId(c), outcome: classifyReleaseFailure(e) },
     });
     await noteFailedAttempt(c.id, "A rolled-back connector number purchase could not be released at the provider.");
     return "failed";
@@ -415,9 +397,9 @@ export async function retryFailedRelease(claimId: string): Promise<"released" | 
   await logEvent({
     source: "web",
     event: "connector_number_released",
-    message: "connector_number_released",
+    message: "Numéro d'un achat annulé libéré",
     userId: owner.userId,
-    metadata: { claimId: c.id, accountId: owner.metadata.accountId, connectorId: claimConnectorId(c), provider: c.provider, after: "failed" },
+    metadata: { claimId: c.id, ...owner.metadata, connectorId: claimConnectorId(c), provider: c.provider, after: "failed" },
   });
   return "released";
 }
@@ -486,7 +468,7 @@ export async function releaseAccountClaims(
     await logEvent({
       source: "web",
       event: "connector_number_release_queued",
-      message: "connector_number_release_queued",
+      message: why === "trial_ended" ? "Essai terminé sans paiement : numéro de connecteur libéré" : "Compte supprimé : numéro de connecteur libéré",
       userId,
       metadata: { claimId: c.id, reason: why },
     });

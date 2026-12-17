@@ -207,8 +207,7 @@ async function main() {
   assert.equal(ev.length, 1);
   assert.equal(ev[0].event, "renewal_reminder_sent");
   assert.equal(ev[0].user_id, idOf(A.DUE));
-  // Audit row (lib/events/audit-events.ts, VP 17/12): periodEnd only.
-  assert.deepEqual(Object.keys(ev[0].metadata).sort(), ["periodEnd"]);
+  assert.deepEqual(Object.keys(ev[0].metadata).sort(), ["locale", "periodEnd"]);
   await noAddressInEvents();
   // A re-run: none.
   r = await call();

@@ -88,14 +88,6 @@ export async function GET(req: NextRequest) {
         .update(users)
         .set({ scheduledPlan: null, scheduledPlanPeriod: null, scheduledPlanAt: null })
         .where(eq(users.id, u.id));
-      // Audit (VP 17/12): every lifecycle transition writes its event.
-      await logEvent({
-        source: "auth",
-        event: "subscription_schedule_cleared",
-        message: "subscription_schedule_cleared",
-        userId: u.id,
-        metadata: { cause: "invalid_plan" },
-      });
       continue;
     }
     const period =
@@ -114,7 +106,7 @@ export async function GET(req: NextRequest) {
     await logEvent({
       source: "auth",
       event: "subscription_downgrade_applied",
-      message: "subscription_downgrade_applied",
+      message: `Downgrade appliqué : ${u.subscriptionPlan} → ${u.scheduledPlan}`,
       userId: u.id,
       metadata: { from: u.subscriptionPlan, to: u.scheduledPlan, period },
     });
@@ -144,7 +136,7 @@ export async function GET(req: NextRequest) {
     await logEvent({
       source: "auth",
       event: "subscription_expired",
-      message: "subscription_expired",
+      message: `Abonnement expiré (paidUntil ${u.paidUntil?.toISOString() ?? "?"})`,
       userId: u.id,
       metadata: { paidUntil: u.paidUntil?.toISOString() ?? null },
     });

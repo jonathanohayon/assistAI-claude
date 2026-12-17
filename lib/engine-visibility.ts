@@ -4,7 +4,7 @@
 // before sending: a UI-only gate would still leak it in the JSON.
 // Unit-tested in scripts/tests/engine-visibility.test.ts.
 
-import { codedView, isAuditLabelEvent, isCodedEvent, type OwnerFormat } from "@/lib/console-coded-events";
+import { codedView, isCodedEvent } from "@/lib/console-coded-events";
 import { consoleTextFr, GOOGLE_MIXED_EVENTS, theirsView, type ConsoleText } from "@/lib/console-theirs-events";
 import { ADMIN_EVENT_NAMES, ADMIN_EVENT_PREFIXES, EVENT_CLASSES, eventClass, type EventClass } from "@/lib/event-classes";
 import { ownerEventMetadata } from "@/lib/event-owner-metadata";
@@ -68,7 +68,7 @@ export const CALL_TRANSFER_EVENT = "call_transfer";
 
 export function isConsoleErrorEvent(r: { level?: unknown; event: string; metadata?: unknown; message?: string; userId?: unknown }): boolean {
   // A coded event's line is rebuilt from its closed code (lib/console-coded-events.ts).
-  if (isCodedEvent(r.event) || isAuditLabelEvent(r.event)) return false;
+  if (isCodedEvent(r.event)) return false;
   if (theirsView({ event: r.event, metadata: r.metadata, message: r.message, userId: r.userId })) return false;
   if (r.event === CALL_TRANSFER_EVENT) return r.level === "warn" || r.level === "error";
   // W2 c: a mixed Google event that is not the customer's side is "ours" at ANY level.
@@ -121,7 +121,7 @@ export function ownerMessage(message: unknown, text: ConsoleText = consoleTextFr
 export function eventsForViewer<E extends { event: string; metadata: unknown; message?: string; level?: unknown }>(
   rows: E[],
   isAdmin: boolean,
-  opts: { unavailableMessage?: string; internalErrorMessage?: string; consoleText?: ConsoleText; classes?: Record<string, EventClass>; ownerFormat?: OwnerFormat } = {},
+  opts: { unavailableMessage?: string; internalErrorMessage?: string; consoleText?: ConsoleText; classes?: Record<string, EventClass> } = {},
 ): E[] {
   if (isAdmin) return rows;
   const text = opts.consoleText ?? consoleTextFr;
@@ -130,7 +130,7 @@ export function eventsForViewer<E extends { event: string; metadata: unknown; me
 
 function ownerRows<E extends { event: string; metadata: unknown; message?: string; level?: unknown }>(
   rows: E[],
-  opts: { unavailableMessage?: string; internalErrorMessage?: string; consoleText?: ConsoleText; classes?: Record<string, EventClass>; ownerFormat?: OwnerFormat },
+  opts: { unavailableMessage?: string; internalErrorMessage?: string; consoleText?: ConsoleText; classes?: Record<string, EventClass> },
 ): E[] {
   const out: E[] = [];
   for (const r of rows) {
@@ -144,7 +144,7 @@ function ownerRows<E extends { event: string; metadata: unknown; message?: strin
       continue;
     }
     if (isAdminOnlyEvent(r.event, opts.classes)) continue;
-    const coded = codedView(r, opts.consoleText, opts.ownerFormat);
+    const coded = codedView(r, opts.consoleText);
     if (coded) {
       out.push({ ...r, message: coded.message, metadata: coded.metadata });
       continue;

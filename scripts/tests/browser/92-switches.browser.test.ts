@@ -442,18 +442,6 @@ async function hoursFit(page: Page, l: Locale, w: Width, probe: boolean, failure
 async function vpCaptures(page: Page, l: Locale): Promise<void> {
   if (!process.env.BROWSER_CAPTURES_DIR) return;
   try {
-    // VP 18/12: the deletion box with its retention sentences (payment / number records, the e-mail
-    // fingerprint) at 390, to judge it isn't a wall of text.
-    {
-      await page.goto(`${BASE()}/${l}/dashboard/settings`);
-      await pageReady(page, `${l} 390 settings (VP capture)`);
-      const box = page.locator("div.border-red-200").filter({ has: page.locator("h2") }).last();
-      if (await box.count()) {
-        await box.evaluate((e) => e.scrollIntoView({ block: "center" }));
-        await frames(page);
-        await captureForReview(page, `vp390-${l}-deletion-box`);
-      } else console.log(`note: VP capture ${l}: no deletion box on settings; not captured`);
-    }
     await page.goto(`${BASE()}/${l}/dashboard/my-agent?tile=notifs`);
     await pageReady(page, `${l} 390 notifs (VP capture)`);
     // #762: the transfer number's country-prefix select (« +972 ») with its room at 390.

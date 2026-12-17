@@ -16,13 +16,13 @@ export type EventSite =
   | { line: number; kind: "helper"; expr: string }
   | { line: number; kind: "dynamic"; expr: string };
 
-export const stripComments = (t: string) =>
+const stripComments = (t: string) =>
   t
     .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))
     .replace(/(^|[^:"'`\\])\/\/[^\n]*/g, (m, p: string) => p + " ".repeat(m.length - p.length));
 
 /** Index of the `{` that opens the object containing `at`, or -1. */
-export function enclosingOpen(text: string, at: number): number {
+function enclosingOpen(text: string, at: number): number {
   let depth = 0;
   for (let i = at - 1; i >= 0; i--) {
     const ch = text[i];
@@ -34,7 +34,7 @@ export function enclosingOpen(text: string, at: number): number {
   }
   return -1;
 }
-export function matchingClose(text: string, open: number): number {
+function matchingClose(text: string, open: number): number {
   let depth = 0;
   for (let i = open; i < text.length; i++) {
     if (text[i] === "{") depth++;
@@ -46,7 +46,7 @@ export function matchingClose(text: string, open: number): number {
   return text.length;
 }
 /** The value expression after `event:` up to the next top-level `,` or `}`. */
-export function valueExpr(text: string, from: number): string {
+function valueExpr(text: string, from: number): string {
   let depth = 0;
   let quote: string | null = null;
   for (let i = from; i < text.length; i++) {
@@ -67,7 +67,7 @@ export function valueExpr(text: string, from: number): string {
 }
 
 /** The direct (depth-0) keys of an object literal's text. */
-export function topKeys(obj: string): Set<string> {
+function topKeys(obj: string): Set<string> {
   const keys = new Set<string>();
   let depth = 0;
   let quote: string | null = null;

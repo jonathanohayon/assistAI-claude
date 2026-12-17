@@ -22,19 +22,9 @@
 //   - the WhatsApp / reminder events with a stored failure code (lib/whatsapp.ts
 //     WhatsAppFailure): `failure` only, a code from the closed list. The owner's
 //     line is rebuilt from it (lib/console-coded-events.ts).
-//   - the AUDIT events with an owner sentence (lib/console-coded-events.ts):
-//     the keys their sentence uses (OWNER_AUDIT_SENTENCE_KEYS), INTERSECTED
-//     with what the audit spec keeps (lib/events/audit-events.ts
-//     AUDIT_EVENTS[name].keep): a plan key, the period, the amount and its
-//     currency, ISO dates. Never an id, txnId, orderId, sid, provider, reason,
-//     by or targetUserId, even when the spec keeps them for admins.
 // NEVER listed: provider, sid, twilioSid, any *Sid, engine, model, topology,
 // usage, or any key whose values can carry a supplier name (free text).
-// Unit-tested in scripts/tests/event-owner-metadata.test.ts and
-// scripts/tests/audit-owner-labels.test.ts. Imports only the import-free
-// audit spec (its kept keys are read from there, never copied).
-
-import { AUDIT_EVENTS, isAuditEvent } from "@/lib/events/audit-events";
+// Unit-tested in scripts/tests/event-owner-metadata.test.ts. Import-free.
 
 type Meta = Record<string, unknown>;
 
@@ -49,50 +39,6 @@ export const OWNER_ORIGIN_KINDS = ["sip", "phone", "web", "call_me", "campaign",
 /** lib/whatsapp.ts WHATSAPP_FAILURES (copied: this module stays import-free; a test pins the two equal). */
 export const OWNER_WHATSAPP_FAILURES = ["invalid_number", "not_on_whatsapp", "outside_window", "template_rejected", "rate_limited", "provider_error"] as const;
 export type OwnerWhatsAppFailure = (typeof OWNER_WHATSAPP_FAILURES)[number];
-
-/** lib/plans.ts PlanKey (copied; scripts/tests/audit-owner-labels.test.ts pins it equal to PLANS). */
-export const OWNER_PLAN_KEYS = ["whatsapp", "global", "premium"] as const;
-export const OWNER_PERIODS = ["monthly", "annual"] as const;
-const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
-
-export const planKeyValue: OwnerValue = (v) => (typeof v === "string" && (OWNER_PLAN_KEYS as readonly string[]).includes(v) ? v : undefined);
-export const periodValue: OwnerValue = (v) => (typeof v === "string" && (OWNER_PERIODS as readonly string[]).includes(v) ? v : undefined);
-export const amountValue: OwnerValue = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v < 1e9 ? v : undefined);
-export const currencyValue: OwnerValue = (v) => (typeof v === "string" && /^[A-Z]{3}$/.test(v) ? v : undefined);
-export const isoDateValue: OwnerValue = (v) => (typeof v === "string" && ISO_INSTANT.test(v) && !Number.isNaN(Date.parse(v)) ? v : undefined);
-
-/** The closed audit keys a sentence may use, each with its validator. */
-export const OWNER_AUDIT_KEY_VALUES: Readonly<Record<string, OwnerValue>> = {
-  plan: planKeyValue,
-  to: planKeyValue,
-  period: periodValue,
-  amount: amountValue,
-  currency: currencyValue,
-  periodEnd: isoDateValue,
-  trialEndsAt: isoDateValue,
-  paidUntil: isoDateValue,
-  effectiveAt: isoDateValue,
-};
-
-/** Audit event → the keys its OWNER sentence uses (each in OWNER_AUDIT_KEY_VALUES). */
-export const OWNER_AUDIT_SENTENCE_KEYS: Readonly<Record<string, readonly string[]>> = {
-  subscription_checkout_started: ["plan", "period", "amount", "currency"],
-  subscription_paid: ["plan", "period", "amount", "currency"],
-  renewal_reminder_sent: ["periodEnd"],
-  trial_override_granted: ["trialEndsAt"],
-  subscription_cancelled: ["paidUntil"],
-  subscription_expired: ["paidUntil"],
-  subscription_downgrade_scheduled: ["to", "effectiveAt"],
-  subscription_downgrade_applied: ["to"],
-};
-
-/** An audit event's owner allow-list: its sentence's keys ∩ the audit spec's kept keys. */
-function auditOwnerSpec(event: string): { [key: string]: OwnerKeySpec } {
-  if (!isAuditEvent(event)) return {};
-  const kept = AUDIT_EVENTS[event].keep as readonly string[];
-  const used = OWNER_AUDIT_SENTENCE_KEYS[event] ?? [];
-  return Object.fromEntries(used.filter((k) => kept.includes(k)).map((k) => [k, OWNER_AUDIT_KEY_VALUES[k]]));
-}
 
 /** A phone number: digits with an optional leading "+", 6 to 15 digits (E.164 or a local line). */
 const PHONE = /^\+?[0-9]{6,15}$/;
@@ -130,8 +76,6 @@ export const OWNER_EVENT_METADATA: Readonly<Record<string, { readonly [key: stri
   owner_digest_failed: { failure: whatsappFailureValue },
   whatsapp_undelivered_owner: { failure: whatsappFailureValue },
   whatsapp_undelivered_client: { failure: whatsappFailureValue },
-  // The audit events with a parameterised owner sentence (derived, see auditOwnerSpec).
-  ...Object.fromEntries(Object.keys(OWNER_AUDIT_SENTENCE_KEYS).map((e) => [e, auditOwnerSpec(e)])),
 };
 
 function pick(value: unknown, spec: { readonly [key: string]: OwnerKeySpec }): Meta {

@@ -481,8 +481,7 @@ async function main() {
   assert.equal((await del(id(0xbad))).status, 404);
   assert.equal((await del("not-a-uuid")).status, 404);
   const delEvents = await eventsOf(PAID, "connector_deleted");
-  // Audit row (lib/events/audit-events.ts, VP 17/12): the connector id only when no claim (phoneNumberId dropped).
-  assert.deepEqual(delEvents.map((e) => e.metadata), [{ connectorId: D2 }], "connector_deleted, no secret / url");
+  assert.deepEqual(delEvents.map((e) => e.metadata), [{ connectorId: D2, phoneNumberId: num(2) }], "connector_deleted, no secret / url");
   as(ADMIN);
   const viaAdmin = await del(ids[2], PAID);
   assert.equal(viaAdmin.status, 200, "an admin via asUserId");

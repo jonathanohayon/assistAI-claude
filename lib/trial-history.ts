@@ -191,7 +191,7 @@ export function trialReusedEvent(userId: string, site: Site) {
     level: "info",
     source: "auth",
     event: TRIAL_REUSED_EVENT,
-    message: TRIAL_REUSED_EVENT,
+    message: `Account ${userId} started with its trial ended: this e-mail already had a trial on ${site}`,
     userId,
     metadata: { site },
   };

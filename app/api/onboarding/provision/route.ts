@@ -15,7 +15,6 @@ import { twilioProvider } from "@/lib/phone/twilio-provider";
 import { accountSite } from "@/lib/site-url";
 import { featuresForPlan } from "@/lib/plan-features";
 import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
-import { auditCode } from "@/lib/events/audit-events";
 import { computeTrialEndsAt } from "@/lib/trial";
 import { searchAvailableNumbers } from "@/lib/twilio-numbers";
 import { siteOnlyRefusal } from "@/lib/api/site-guard";
@@ -174,7 +173,6 @@ export async function POST(req: NextRequest) {
         .from(users)
         .where(eq(users.id, userId))
         .limit(1);
-      const trialStarted = !!me && !me.trialEndsAt;
       if (me && !me.trialEndsAt) {
         await db
           .update(users)
@@ -188,14 +186,12 @@ export async function POST(req: NextRequest) {
       await logEvent({
         source: "web",
         event: "provision_success",
-        message: "provision_success",
+        message: "Numéro provisionné",
         userId,
-        // Audit row (lib/events/audit-events.ts): the number bought, by its provider SID
-        // (never the number itself, VP 17/12); trialStarted = this provisioning started the trial.
         metadata: {
-          twilioSid: auditCode(purchased.sid),
-          countryCode: auditCode(countryCode),
-          trialStarted,
+          tenantLine: purchased.phoneNumber,
+          twilioSid: purchased.sid,
+          countryCode,
         },
       });
 

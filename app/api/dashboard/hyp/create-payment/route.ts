@@ -161,19 +161,22 @@ export async function POST(req: NextRequest) {
       })
       .returning({ id: paymentOrders.id });
 
-    // Audit row (lib/events/audit-events.ts): what was to be charged, proof
-    // only (no locale, no price grid: it survives the account).
+    // Audit + diagnostic : trace le montant/devise réellement résolus depuis
+    // la grille admin (visible dans /dashboard/logs).
     await logEvent({
       source: "web",
       event: "subscription_checkout_started",
-      message: "subscription_checkout_started",
+      message: `Checkout HYP : ${plan} / ${period} → ${amount} ${currency} (locale ${locale})`,
       userId: guard.userId,
       metadata: {
-        orderId: order.id,
         plan,
         period,
         currency,
         amount,
+        locale,
+        userLocale: user.locale,
+        ils: { monthly: pricing[plan].ilsMonthly, annual: pricing[plan].ilsAnnual },
+        eur: { monthly: pricing[plan].eurMonthly, annual: pricing[plan].eurAnnual },
       },
     });
 

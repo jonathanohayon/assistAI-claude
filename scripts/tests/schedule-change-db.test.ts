@@ -90,24 +90,22 @@ const CASES: Case[] = [
   { name: "upgrade global → premium is upgrade_requires_payment", user: GLOBAL, body: { plan: "premium" }, ...unchanged(400, "upgrade_requires_payment") },
   { name: "upgrade legacy whatsapp → premium is upgrade_requires_payment", user: LEGACY, body: { plan: "premium" }, ...unchanged(400, "upgrade_requires_payment") },
   {
-    name: "plan == current (premium) clears the scheduled change + its event",
+    name: "plan == current (premium) clears the scheduled change, no event",
     user: PREMIUM,
     body: { plan: "premium" },
     status: 200,
     response: { ok: true, cleared: true },
     after: seededWith(PREMIUM, CLEARED),
-    // VP 17/12: every lifecycle transition writes its event (cause "same_plan").
-    events: ["subscription_schedule_cleared"],
+    events: [],
   },
   {
-    name: "plan == current grandfathered whatsapp clears the scheduled change + its event",
+    name: "plan == current grandfathered whatsapp clears the scheduled change, no event",
     user: LEGACY,
     body: { plan: "whatsapp" },
     status: 200,
     response: { ok: true, cleared: true },
     after: seededWith(LEGACY, CLEARED),
-    // VP 17/12: every lifecycle transition writes its event (cause "same_plan").
-    events: ["subscription_schedule_cleared"],
+    events: [],
   },
   ...[
     { name: "plan null clears", body: { plan: null } as unknown },

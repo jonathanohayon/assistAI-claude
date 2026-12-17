@@ -87,7 +87,7 @@ import { connectorNumberClaims, phoneNumbers, users } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
 import type { ProviderKind } from "@/lib/phone/provider";
 import { DRY_PREFIX, isDryNumber } from "@/lib/phone/dry-provider";
-import { boundedTrunkCall, provisionNumber, type ProvisionResult, TRUNK_ADD_TIMEOUT_MS, TRUNK_REMOVE_TIMEOUT_MS } from "@/lib/phone/provision";
+import { boundedTrunkCall, provisionNumber, TRUNK_ADD_TIMEOUT_MS, TRUNK_REMOVE_TIMEOUT_MS } from "@/lib/phone/provision";
 import { getCatalogueRow } from "@/lib/products";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
 import { notTryAccount } from "@/lib/voice-try/predicate";
@@ -507,16 +507,42 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
     return no(409, { error: "claim_in_progress" });
   }
   if (!result.ok) {
-    await reportClaimPurchaseFailure(a, kind, claimId, input.connectorId, result);
+    const now = new Date();
+    await db
+      .update(connectorNumberClaims)
+      .set({
+        status: "failed",
+        updatedAt: now,
+        // A rolled-back purchase keeps its SID; released_at only once the release is CONFIRMED
+        // (else the cleanup retries it: number-claims.ts retryFailedRelease).
+        ...(result.stage === "rollback" ? { twilioSid: result.purchased.sid, ...(result.released ? { releasedAt: now } : {}) } : {}),
+      })
+      .where(eq(connectorNumberClaims.id, claimId));
+    await logEvent({
+      source: source(a),
+      event: result.stage === "purchase" ? "connector_number_purchase_failed" : "connector_number_rollback",
+      message: result.stage === "purchase" ? "Achat du numéro échoué" : "Achat du numéro annulé (numéro libéré)",
+      level: "error",
+      userId: a.userId,
+      metadata: {
+        claimId,
+        connectorId: input.connectorId,
+        provider: kind,
+        error: result.error.slice(0, 200),
+        ...(result.stage === "rollback" ? { released: result.released } : {}),
+      },
+    });
+    if (result.stage === "rollback" && !result.released) {
+      await alertReleaseFailed(claimId, result.purchased.phoneNumber, "A connector number purchase was rolled back but its release failed.");
+    }
     return no(502, { error: "purchase_failed" });
   }
   await logEvent({
     source: source(a),
     event: "connector_number_claimed",
-    message: "connector_number_claimed",
+    message: "Numéro de connecteur pris et rattaché à son connecteur",
     userId: a.userId,
-    // Audit row (lib/events/audit-events.ts): the number bought, by its claim (the number itself is on the claim row).
-    metadata: { claimId, connectorId: input.connectorId, provider: kind },
+    metadata: { claimId, connectorId: input.connectorId, phoneNumberId: result.value, provider: kind, country: input.country },
   });
   if (watched) {
     await safeAlert(
@@ -524,56 +550,6 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
     );
   }
   return claimed(a.userId, { phoneNumberId: result.value, e164: result.purchased.phoneNumber, connectorId: input.connectorId });
-}
-
-/**
- * A failed connector-number purchase ("purchase": nothing bought; "rollback":
- * bought then released / rolled back): the claim marked failed, ONE audit
- * row (ids + codes), one server-log line (claim + stage), the release alert
- * when a rollback could not release. The provider's error text (result.error)
- * is stored NOWHERE: it can carry a phone number and nothing masks the
- * server log (VP 17/12). Exported for its behavioural test
- * (scripts/tests/audit-events.test.ts).
- */
-export async function reportClaimPurchaseFailure(
-  a: ConnectorActor,
-  kind: ProviderKind,
-  claimId: string,
-  connectorId: string,
-  result: Extract<ProvisionResult<unknown>, { ok: false; stage: "purchase" | "rollback" }>,
-): Promise<void> {
-  const now = new Date();
-  await db
-    .update(connectorNumberClaims)
-    .set({
-      status: "failed",
-      updatedAt: now,
-      // A rolled-back purchase keeps its SID; released_at only once the release is CONFIRMED
-      // (else the cleanup retries it: number-claims.ts retryFailedRelease).
-      ...(result.stage === "rollback" ? { twilioSid: result.purchased.sid, ...(result.released ? { releasedAt: now } : {}) } : {}),
-    })
-    .where(eq(connectorNumberClaims.id, claimId));
-  await logEvent({
-    source: source(a),
-    event: result.stage === "purchase" ? "connector_number_purchase_failed" : "connector_number_rollback",
-    message: result.stage === "purchase" ? "connector_number_purchase_failed" : "connector_number_rollback",
-    level: "error",
-    userId: a.userId,
-    // Audit row (lib/events/audit-events.ts): ids + codes only. The provider's
-    // error text is stored nowhere (row or log).
-    metadata: {
-      claimId,
-      connectorId,
-      provider: kind,
-      released: result.stage === "rollback" ? result.released : undefined,
-    },
-  });
-  // The provider's error text can carry a phone number and nothing masks the
-  // server log: log the claim and the stage only, never the text.
-  console.error(`[connector-numbers] claim ${claimId} ${result.stage} failed`);
-  if (result.stage === "rollback" && !result.released) {
-    await alertReleaseFailed(claimId, result.purchased.phoneNumber, "A connector number purchase was rolled back but its release failed.");
-  }
 }
 
 // ── The cleanup ─────────────────────────────────────────────────────────

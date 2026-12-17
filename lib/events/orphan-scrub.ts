@@ -20,17 +20,10 @@
 //     #706's allow-list principle; these rows belong to deleted accounts, so
 //     the default is erase. Ids / codes / numbers stay (metadata scrub as is).
 // A row with nothing to change is never rewritten.
-//
-// AUDIT names (lib/events/audit-events.ts, VP 17/12) are decided by NAME,
-// whatever their class, by their own keep spec instead: message → the code,
-// metadata → the spec's keys (an older row's free text / e-mail goes, the
-// proof stays). The SQL candidate filter applies the SAME spec (built from
-// the same list: AUDIT_KEEP_SPEC below).
 
 import { isDeepStrictEqual } from "node:util";
 
 import { ADMIN_EVENT_PREFIXES, eventClass, EVENT_CLASSES, isClassifiedEventName } from "@/lib/event-classes";
-import { AUDIT_EVENT_NAMES, AUDIT_EVENTS, AUDIT_SAFE_STRING_SOURCE, isAuditEvent, scrubAuditEvent } from "@/lib/events/audit-events";
 import { PERSONAL_KEY_RE, SCRUB_KEEP_STRING_KEYS, SCRUBBED_MESSAGE, scrubEventMetadata } from "@/lib/events/scrub";
 
 /**
@@ -84,8 +77,6 @@ export function isOrphanEventInScope(row: Pick<OrphanEventRow, "userId" | "creat
 export type OrphanEventChange = {
   /** The message becomes SCRUBBED_MESSAGE (a non-empty message under a name whose message is not kept). */
   blankMessage: boolean;
-  /** The new message when it changes (SCRUBBED_MESSAGE, or an audit row's code), else null (kept as is). */
-  message: string | null;
   /** The row's name is unclassified (counted apart in the summary: U). */
   unclassified: boolean;
   /** The scrubbed metadata, or null when the scrub leaves it equal (kept as is). */
@@ -95,19 +86,11 @@ export type OrphanEventChange = {
 /** The pure decision: does this row change, and to what. */
 export function decideOrphanEventScrub(row: OrphanEventRow): OrphanEventChange | null {
   if (!isOrphanEventInScope(row)) return null;
-  if (isAuditEvent(row.eventName)) {
-    // An audit name: its own keep spec (never blanked, never the generic scrub).
-    const a = scrubAuditEvent(row.eventName, row.metadata);
-    const messageChanges = row.message !== a.message;
-    const metaChanges = !isDeepStrictEqual(a.metadata, row.metadata);
-    if (!messageChanges && !metaChanges) return null;
-    return { blankMessage: false, message: messageChanges ? a.message : null, metadata: metaChanges ? a.metadata : null, unclassified: false };
-  }
   const blankMessage = !orphanMessageKept(row.eventName) && row.message !== SCRUBBED_MESSAGE;
   const scrubbed = scrubEventMetadata(isPlainObject(row.metadata) ? row.metadata : null);
   const metadataChanges = !isDeepStrictEqual(scrubbed, row.metadata);
   if (!blankMessage && !metadataChanges) return null;
-  return { blankMessage, message: blankMessage ? SCRUBBED_MESSAGE : null, metadata: metadataChanges ? scrubbed : null, unclassified: !isClassifiedEventName(row.eventName) };
+  return { blankMessage, metadata: metadataChanges ? scrubbed : null, unclassified: !isClassifiedEventName(row.eventName) };
 }
 
 /** A message is kept only under a CLASSIFIED name of the admin class; tenant and unclassified names lose it. */
@@ -129,8 +112,6 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
  * test compares it with orphanMessageKept over every table name.
  */
 export const ORPHAN_MESSAGE_KEPT_LISTS = {
-  /** AUDIT names: decided by their own spec (AUDIT_KEEP_SPEC), never by the generic rule. */
-  auditNames: AUDIT_EVENT_NAMES as readonly string[],
   tableNames: Object.keys(EVENT_CLASSES) as readonly string[],
   keptTableNames: Object.keys(EVENT_CLASSES).filter((n) => orphanMessageKept(n)) as readonly string[],
   prefixes: ADMIN_EVENT_PREFIXES as readonly string[],
@@ -138,31 +119,6 @@ export const ORPHAN_MESSAGE_KEPT_LISTS = {
 export function orphanMessageKeptByLists(name: string, lists = ORPHAN_MESSAGE_KEPT_LISTS): boolean {
   return lists.keptTableNames.includes(name) || (!lists.tableNames.includes(name) && lists.prefixes.some((p) => name.startsWith(p)));
 }
-
-/**
- * The audit keep spec as the SQL filter reads it: name → kept keys, from
- * lib/events/audit-events.ts (never a hand copy). A unit test pins it equal
- * to AUDIT_EVENTS and checks the rendered SQL carries every name and key.
- */
-export const AUDIT_KEEP_SPEC: ReadonlyArray<{ name: string; keep: readonly string[] }> = AUDIT_EVENT_NAMES.map((name) => ({
-  name,
-  keep: AUDIT_EVENTS[name].keep as readonly string[],
-}));
-
-/**
- * SQL side of an audit row's VALUES rule (scrubAuditEvent keepValue): a
- * top-level value the spec would drop (an object; a string not
- * AUDIT_SAFE_STRING; an array holding an object, an array or an unsafe
- * string). Keys outside the spec are tested apart (metadata - keep[]).
- */
-const SAFE_RE_JSONPATH = (() => {
-  if (!/^[\^$A-Za-z0-9_.:=\-[\]{},]+$/.test(AUDIT_SAFE_STRING_SOURCE)) throw new Error("AUDIT_SAFE_STRING_SOURCE is not jsonpath-safe");
-  return AUDIT_SAFE_STRING_SOURCE;
-})();
-export const AUDIT_BAD_VALUE_JSONPATH =
-  `lax $.keyvalue() ? (@.value.type() == "object"` +
-  ` || (@.value.type() == "string" && !(@.value like_regex "${SAFE_RE_JSONPATH}"))` +
-  ` || (@.value.type() == "array" && exists(@.value[*] ? (@.type() == "object" || @.type() == "array" || (@.type() == "string" && !(@ like_regex "${SAFE_RE_JSONPATH}"))))))`;
 
 // ─── The SQL candidate filter (lib/events/orphan-scrub-run.ts) ───────────
 // The SAME rule as scrubEventMetadata, written as a jsonpath predicate, so the

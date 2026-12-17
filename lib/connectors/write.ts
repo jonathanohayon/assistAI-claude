@@ -704,10 +704,9 @@ export async function deleteConnector(a: ConnectorActor, id: string): Promise<Wr
   await logEvent({
     source: source(a),
     event: "connector_deleted",
-    message: "connector_deleted",
+    message: claimId ? "Connecteur supprimé (numéro libéré)" : "Connecteur supprimé (numéro conservé sur le compte)",
     userId: a.userId,
-    // Audit row (lib/events/audit-events.ts): ids + a closed code (release: released | pending; absent = the number kept on the account).
-    metadata: { connectorId: id, claimId: claimId ?? undefined, release: claimId ? (release === "released" ? "released" : "pending") : undefined },
+    metadata: { connectorId: id, phoneNumberId, ...(claimId ? { claimId, numberRelease: release === "released" ? "released" : "pending" } : {}) },
   });
   const { page } = await pageAnd(a, null);
   return {
