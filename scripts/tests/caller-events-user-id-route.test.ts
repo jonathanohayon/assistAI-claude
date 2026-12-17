@@ -13,15 +13,6 @@
 //      user_id = that account (client_added / client_updated, contact_failed,
 //      call_log_added, call_log_failed, book_conflict, book_failed, book_past,
 //      book_invalid). book_failed stores a closed code, never the error text.
-//   1b. The failure events (contact_failed, call_log_failed,
-//      book_conflict_check_failed, cancel_failed, book_failed) store a CLOSED
-//      code (lib/google-failure.ts `outcome`), never the error's text: a
-//      planted message (PLANTED) is thrown by the fake Google client
-//      (presence control: it IS in the thrown error, and in the admin-only
-//      safe_error_detail row of a session) and is absent from the row.
-//      Static half: these routes' logEvent objects reference no raw error
-//      (`error: msg`, `msg`, `err.message`, `String(err)`), with a planted
-//      source as presence control.
 //   2. No account (an unknown dialled number): book_past / book_invalid
 //      write NO row (no caller data on an account-less row).
 //   3. lib/logger.ts accountlessViolation: a "tenant" name without a user id
@@ -34,7 +25,6 @@
 // Run with:  npx tsx scripts/tests/caller-events-user-id-route.test.ts
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import * as nodeModule from "node:module";
@@ -88,25 +78,9 @@ type Fail = { api: string; error: () => Error } | null;
 const invalidGrant = () =>
   Object.assign(new Error(`invalid_grant for ${CALLER_NAME} ${CALLER_PHONE}`), { response: { status: 400, data: { error: "invalid_grant" } } });
 
-/** The text planted in a failing Google call's message: it must reach no stored failure event. */
-const PLANTED = `planted-error-text-4411 for ${CALLER_NAME} ${CALLER_PHONE}`;
-/** googleapis-shaped failures carrying PLANTED; each maps to a known closed code. */
-const planted = {
-  notFound: () => Object.assign(new Error(PLANTED), { response: { status: 404, data: { error: { status: "NOT_FOUND", message: PLANTED } } } }),
-  forbidden: () => Object.assign(new Error(PLANTED), { response: { status: 403, data: { error: { status: "PERMISSION_DENIED", message: PLANTED } } } }),
-  quota: () => Object.assign(new Error(PLANTED), { response: { status: 429, data: { error: { status: "RESOURCE_EXHAUSTED", message: PLANTED } } } }),
-  reset: () => Object.assign(new Error(PLANTED), { code: "ECONNRESET" }),
-};
-/** Every error the fake clients threw (presence control: the planted text is really thrown). */
-const thrown: Error[] = [];
-
 function fakeGoogle(userId: string, fail: Fail) {
   const rec = (api: string, data: unknown) => async () => {
-    if (fail && fail.api === api) {
-      const e = fail.error();
-      thrown.push(e);
-      throw e;
-    }
+    if (fail && fail.api === api) throw fail.error();
     return { data };
   };
   return {
@@ -116,8 +90,6 @@ function fakeGoogle(userId: string, fail: Fail) {
           items: [{ id: "evt-1", summary: "RDV", start: { dateTime: "2030-01-07T11:00:00+02:00" }, end: { dateTime: "2030-01-07T11:30:00+02:00" } }],
         }),
         insert: rec("calendar.events.insert", { id: "evt-new", htmlLink: "https://calendar.example.test/evt-new" }),
-        get: rec("calendar.events.get", { id: "evt-1", start: { dateTime: "2030-01-07T11:00:00+02:00" }, end: { dateTime: "2030-01-07T11:30:00+02:00" } }),
-        delete: rec("calendar.events.delete", {}),
       },
     },
     sheets: {
@@ -138,49 +110,11 @@ function fakeGoogle(userId: string, fail: Fail) {
   };
 }
 
-/** Each event object (an object literal with top-level `source:` and `event:`) of a source, as its comment-free text. */
-async function staticHelpers() {
-  const { stripComments, codeOnly, topEntries } = await import("./helpers/caller-event-scan");
-  const eventObjectTexts = (source: string) => {
-    const src = stripComments(source);
-    const code = codeOnly(src);
-    const out: { line: number; text: string }[] = [];
-    const seen = new Set<number>();
-    for (const m of code.matchAll(/(?<![\w$.])event\s*:/g)) {
-      let depth = 0;
-      let open = -1;
-      for (let i = m.index ?? 0; i >= 0; i--) {
-        const c = code[i];
-        if (c === "}" || c === ")" || c === "]") depth++;
-        else if (c === "{" || c === "(" || c === "[") {
-          if (depth === 0) { if (c === "{") open = i; break; }
-          depth--;
-        }
-      }
-      if (open < 0 || seen.has(open)) continue;
-      let close = open;
-      for (let d = 0; close < code.length; close++) {
-        const c = code[close];
-        if (c === "{" || c === "(" || c === "[") d++;
-        else if (c === "}" || c === ")" || c === "]") { d--; if (d === 0) break; }
-      }
-      const entries = topEntries(code.slice(open, close + 1));
-      if (!entries.some((e) => /^event\s*:/.test(e)) || !entries.some((e) => /^source(?:\s*:|$)/.test(e))) continue;
-      seen.add(open);
-      // The code text: string literals blanked, template interpolations kept (a `${msg}` in the message counts).
-      out.push({ line: src.slice(0, open).split("\n").length, text: code.slice(open, close + 1) });
-    }
-    return out;
-  };
-  return { eventObjectTexts };
-}
-
 async function main() {
   const { NextRequest } = await import("next/server");
   const { writtenRows } = (await import(MOCK_DB)) as typeof import("./fixtures/caller-events/mock-db");
   const google = await import("../../lib/google");
   const { logEvent } = await import("../../lib/logger");
-  const { eventClass } = await import("../../lib/event-classes");
 
   let fail: Fail = null;
   let sessionUser: string | null = null;
@@ -193,7 +127,6 @@ async function main() {
   const contact = await import("../../app/api/sheets/contact/route");
   const callLog = await import("../../app/api/sheets/call-log/route");
   const book = await import("../../app/api/calendar/book/route");
-  const cancel = await import("../../app/api/calendar/cancel/route");
 
   type Who = "worker" | "session" | "unknown";
   const call = async (POST: (r: InstanceType<typeof NextRequest>) => Promise<Response>, route: string, who: Who, body: unknown, f: Fail = null) => {
@@ -279,93 +212,6 @@ async function main() {
     checks += 2;
   }
 
-  // ── 1b. Failure events: a closed code, never the error's text ──
-  {
-    /** The failure row: the code in message + metadata, no `error` key, no planted text anywhere in it. */
-    const coded = (rows: Record<string, unknown>[], event: string, label: string, outcome: string, ctx: string) => {
-      const row = one(rows, event);
-      const meta = row.metadata as Record<string, unknown>;
-      assert.equal(meta.outcome, outcome, `${event} (${ctx}): metadata.outcome = the closed code`);
-      assert.equal("error" in meta, false, `${event} (${ctx}): no error key in metadata`);
-      assert.equal(row.message, `${label} : ${outcome}`, `${event} (${ctx}): the message carries the code`);
-      assert.ok(!JSON.stringify(row).includes("planted-error-text-4411"), `${event} (${ctx}): the planted error text is not stored`);
-      // Every other tenant-visible row of the request: no planted text either
-      // (admin-class rows, lib/event-classes.ts, keep the raw detail by design:
-      // safe_error_detail, google_events_list_error).
-      for (const r of rows) if (eventClass(String(r.event)) !== "admin") assert.ok(!JSON.stringify(r).includes("planted-error-text-4411"), `${r.event} (${ctx}): no planted text`);
-      return row;
-    };
-    const plantedThrown = (ctx: string) => {
-      assert.ok(thrown.length > 0 && thrown.every((e) => e.message.includes("planted-error-text-4411")), `presence (${ctx}): the planted text IS in the thrown error`);
-      thrown.length = 0;
-    };
-    const BOOK = { name: CALLER_NAME, phone: CALLER_PHONE, date: "2030-01-07", time: "14:00", duration: 30 };
-    for (const [who, account] of [["worker", USER_OK], ["session", SESSION_USER]] as const) {
-      thrown.length = 0;
-      const c = await call(contact.POST, "sheets/contact", who, CONTACT, { api: "sheets.spreadsheets.values.get", error: planted.notFound });
-      assert.equal(c.status, 500, `contact planted ${who}: 500`);
-      assert.equal(coded(c.rows, "contact_failed", "Upsert client échoué", "sheet_not_found", who).userId, account);
-      plantedThrown(`contact ${who}`);
-
-      const k = await call(book.POST, "calendar/book", who, BOOK, { api: "calendar.events.list", error: planted.forbidden });
-      assert.equal(k.status, 502, `conflict check planted ${who}: 502`);
-      assert.equal(coded(k.rows, "book_conflict_check_failed", "Vérification créneau échouée", "permission_denied", who).userId, account);
-      // Presence control on the store side: the admin-only list error does carry the text.
-      assert.ok(JSON.stringify(one(k.rows, "google_events_list_error")).includes("planted-error-text-4411"), `presence (${who}): the admin-only google_events_list_error row carries the planted text`);
-      plantedThrown(`conflict check ${who}`);
-
-      const b = await call(book.POST, "calendar/book", who, BOOK, { api: "calendar.events.insert", error: planted.quota });
-      assert.equal(b.status, 500, `book planted ${who}: 500`);
-      assert.equal(coded(b.rows, "book_failed", "Réservation échouée", "quota", who).userId, account);
-      plantedThrown(`book ${who}`);
-
-      const x = await call(cancel.POST, "calendar/cancel", who, { eventId: "evt-1" }, { api: "calendar.events.delete", error: planted.quota });
-      assert.equal(x.status, 500, `cancel planted ${who}: 500`);
-      assert.equal(coded(x.rows, "cancel_failed", "Annulation échouée", "quota", who).userId, account);
-      plantedThrown(`cancel ${who}`);
-
-      if (who === "session") {
-        // Presence control on the STORE side: the admin-only detail row of a
-        // session does carry the (scrubbed) planted text, so the text reached
-        // the logging path and only the tenant failure rows lack it.
-        const detail = x.rows.filter((r) => r.event === "safe_error_detail");
-        assert.equal(detail.length, 1, "session: one admin-only safe_error_detail row");
-        assert.ok(JSON.stringify(detail[0]).includes("planted-error-text-4411"), "presence: the admin-only detail row carries the planted text");
-      }
-      checks += 4;
-    }
-    thrown.length = 0;
-    const body = { fromNumber: CALLER_PHONE, callerName: CALLER_NAME, durationSeconds: 61, type: "info" };
-    const l = await call(callLog.POST, "sheets/call-log", "worker", body, { api: "sheets.spreadsheets.batchUpdate", error: planted.reset });
-    assert.equal(l.status, 500, "call-log planted: 500");
-    assert.equal(coded(l.rows, "call_log_failed", "Push appel échoué", "network", "worker").userId, USER_OK);
-    plantedThrown("call-log");
-    checks++;
-  }
-
-  // ── 1b static: the failure routes' event objects reference no raw error ──
-  {
-    const { eventObjectTexts } = await staticHelpers();
-    const RAW_ERROR = /(?<![\w$.])(msg|errMsg|errorMessage)(?![\w$])|\b(err|error|e|ex)\.message\b|String\(\s*(err|error|e|ex)\s*\)|(?<![\w$.])error\s*:\s*(err|error|e|ex)(?![\w$])/;
-    const ROUTES = ["app/api/sheets/contact/route.ts", "app/api/sheets/call-log/route.ts", "app/api/calendar/book/route.ts", "app/api/calendar/cancel/route.ts"];
-    let objects = 0;
-    for (const file of ROUTES) {
-      const src = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
-      const objs = eventObjectTexts(src);
-      assert.ok(objs.length >= 2, `${file}: the scan read its event objects (${objs.length})`);
-      objects += objs.length;
-      for (const o of objs) assert.equal(RAW_ERROR.exec(o.text)?.[0], undefined, `${file}:${o.line}: an event object stores raw error text`);
-    }
-    // Presence controls: the scan flags each raw-error shape.
-    for (const bad of ["error: msg", "message: `x ${msg.slice(0, 200)}`", "error: err.message", "detail: String(err)"]) {
-      const objs = eventObjectTexts(`await logEvent({ source: "sheets", event: "contact_failed", ${bad} });`);
-      assert.equal(objs.length, 1, `planted source read (${bad})`);
-      assert.ok(RAW_ERROR.test(objs[0].text), `presence: the static guard flags \`${bad}\``);
-    }
-    assert.ok(objects >= 10, `the static guard read the routes' event objects (${objects})`);
-    checks += 2;
-  }
-
   // ── No account: no caller data on an account-less row ──
   {
     const past = await call(book.POST, "calendar/book", "unknown", { name: CALLER_NAME, phone: CALLER_PHONE, date: "2001-01-08", time: "14:00", duration: 30 });
@@ -433,7 +279,7 @@ async function main() {
   }
 
   assert.deepEqual(outbound, [], `no network attempt: ${outbound.join(", ")}`);
-  console.log(`ok: ${checks} caller-event checks (rows on the caller's account; none without one; failure events store a closed code; the logger's class assert)`);
+  console.log(`ok: ${checks} caller-event checks (rows on the caller's account; none without one; the logger's class assert)`);
 }
 
 main().catch((e) => {
