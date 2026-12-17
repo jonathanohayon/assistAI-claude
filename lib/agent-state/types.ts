@@ -26,9 +26,11 @@ export type AgentState = AgentStateToActivate | AgentStateLive | AgentStateAtten
  *   than 12 min old). Only where a heartbeat was ever recorded; see
  *   lib/agent-state/decide.ts for the limits of this check.
  *
- * Paid plans never get a trial reason (no minutes refusal: overage).
- * "subscription_inactive" is deliberately NOT a reason: it is reserved for a
- * future paid-plan check (e.g. a lapsed payment) that does not exist yet.
+ * - subscription_inactive: an EXPIRED paid account past its grace
+ *   (lib/expired-grace.ts: paid_until + EXPIRED_GRACE_DAYS, or no paid_until)
+ *   refuses calls (same gate). Within the grace: no reason (live).
+ *
+ * An active paid plan never gets one of these (no minutes refusal: overage).
  */
-export type AgentStateTrialReason = "trial_ended" | "trial_minutes_exhausted";
+export type AgentStateTrialReason = "trial_ended" | "trial_minutes_exhausted" | "subscription_inactive";
 export type AgentStateReason = AgentStateTrialReason | "config_unavailable" | "engine_unreachable";

@@ -13,6 +13,7 @@
 //           (lib/tools/client-agent-switch.ts). Closed → the read-only state.
 //   PRODUCT_ORDERS is the server's own business: it reaches the page only as
 //           canAdd (loadConnectorsPage → canAddConnector).
+import { expiredGraceState, expiredGraceView, type ExpiredGraceView } from "@/lib/expired-grace";
 import { redirect } from "next/navigation";
 
 import { VOX_APP_SHELL_SERVED } from "@/lib/vox-app-shell-switch";
@@ -66,6 +67,8 @@ export type VoxAccountDeps = {
    * Omitted, or a read error = false / null.
    */
   loadTrialState?: (userId: string) => Promise<Omit<TrialState, "deferred"> & { deferred?: TrialDeferred }>;
+  /** VP 18/12: an expired PAID subscription's grace (lib/expired-grace.ts), for the landing page's banner. Absent / error → not expired. */
+  loadExpiredGrace?: (userId: string) => Promise<ExpiredGraceView>;
   /**
    * VP 04/12: paused (trial_paused) AND its agent number released at the pause
    * (lib/connectors/trial-end-number.ts numberReleasedAtPause, the paused
@@ -115,6 +118,12 @@ export async function defaultVoxAccountDeps(): Promise<VoxAccountDeps> {
       loadConnectorVoiceView(userId, connectorId, viewer, { ...connectorVoiceViewDeps, opened: () => getStyleOpened() }),
     loadVoiceSamples: (engine, optionIds, languages, isAdmin) => connectorVoiceSamples(engine, optionIds, languages, isAdmin),
     loadTrialState: trialStateFor,
+    loadExpiredGrace: async (userId) => {
+      // ONE primary-key read of the row expiredGraceState needs (the call gate's own rule).
+      const [{ db }, { users }, { eq }] = await Promise.all([import("@/lib/db"), import("@/lib/db/schema"), import("drizzle-orm")]);
+      const [row] = await db.select({ subscriptionStatus: users.subscriptionStatus, paidUntil: users.paidUntil, role: users.role }).from(users).where(eq(users.id, userId)).limit(1);
+      return expiredGraceView(expiredGraceState(row ?? null, new Date()));
+    },
     loadNumberReleasedAtPause: numberReleasedAtPause,
     loadTimeZone: (userId) => loadVoxDisplayZone(userId),
     loadNumberStanding: async (userId) => (await import("@/lib/connectors/number-cost")).loadNumberStanding(userId),
@@ -173,9 +182,22 @@ export type VoxAccountData = {
    * reused account is paused too). false otherwise and on a read error.
    */
   trialPaused: boolean;
+  /** VP 18/12: an expired PAID subscription's grace (the landing page's banner). Not expired → inGrace false. */
+  expiredGrace: ExpiredGraceView;
 };
 
 const NO_TRIAL_STATE: TrialState = { paused: false, reused: false, deferred: null };
+
+const NOT_IN_GRACE: ExpiredGraceView = { inGrace: false, graceEndsAt: null, refused: false };
+/** Fail-open: no dep or a read error → not expired (no banner; the call gate decides on its own). */
+async function expiredGraceOf(userId: string, deps: Pick<VoxAccountDeps, "loadExpiredGrace">): Promise<ExpiredGraceView> {
+  if (!deps.loadExpiredGrace) return NOT_IN_GRACE;
+  try {
+    return await deps.loadExpiredGrace(userId);
+  } catch {
+    return NOT_IN_GRACE;
+  }
+}
 
 /** A loader's `deferred`, kept only when well-formed (a known cause). */
 function deferredOf(v: unknown): TrialDeferred {
@@ -224,12 +246,13 @@ export async function voxAccountTimeZone(userId: string, deps: Pick<VoxAccountDe
 /** Session → page → view. A vanished account: back to sign-in. */
 export async function loadVoxAccount(locale: VoxLocale, deps: VoxAccountDeps): Promise<VoxAccountData> {
   const userId = await requireVoxAccount(locale, deps);
-  const [page, isAdmin, trial, timeZone] = await Promise.all([
+  const [page, isAdmin, trial, timeZone, expiredGrace] = await Promise.all([
     deps.loadPage(userId),
     deps.isAdmin(),
     // ONE users-row read for both trial flags; fail-open: a read error never breaks the page (false).
     trialStateOf(userId, deps),
     voxAccountTimeZone(userId, deps),
+    expiredGraceOf(userId, deps),
   ]);
   if (!page) redirect(SIGN_IN_PATH.vox(locale));
   const access = voxAccess(deps.env, isAdmin);
@@ -237,5 +260,5 @@ export async function loadVoxAccount(locale: VoxLocale, deps: VoxAccountDeps): P
   const trialReused = trial.reused;
   const trialDeferred = trial.deferred;
   const trialPaused = page.limits.inTrial && (trial.paused || trial.reused || trial.deferred !== null);
-  return { userId, isAdmin, access, page, view: voxAgentsView(page, access), trialReused, trialDeferred, timeZone, numberReleasedAtPause, trialPaused };
+  return { userId, isAdmin, access, page, view: voxAgentsView(page, access), trialReused, trialDeferred, timeZone, numberReleasedAtPause, trialPaused, expiredGrace };
 }
