@@ -1806,9 +1806,6 @@
     "paymentSuccess": "התשלום בוצע — המנוי שלך פעיל.",
     "paymentFailed": "התשלום נכשל. נסה שוב.",
     "paymentCancelled": "התשלום בוטל.",
-    "graceText": "תוקף המנוי שלכם פג. העוזר שלכם עדיין עונה לשיחות נכנסות עד {date}: חדשו אותו כדי שלא ייפסקו.",
-    "graceRenew": "חידוש המנוי",
-    "graceContact": "צרו איתנו קשר כדי לחדש אותו",
     "billingToggleAria": "תקופת חיוב",
     "monthly": "חודשי",
     "annual": "שנתי",
@@ -1875,10 +1872,7 @@
     "pausedSince": "מושהה מאז {date}",
     "gatePausedHeading": "תקופת הניסיון שלכם הסתיימה",
     "gatePausedSubtitle": "הצטרפו לתוכנית כדי להפעיל את Tamara מחדש. ההגדרות שלכם נשארות, והמספר שלכם נשמר למשך 30 יום לאחר ההשהיה.",
-    "gatePausedSubtitleClosed": "ההגדרות שלכם נשארות, והמספר שלכם נשמר למשך 30 יום לאחר ההשהיה.",
-    "gateSubscriptionHeading": "תוקף המנוי שלכם פג",
-    "gateSubscriptionSubtitle": "העוזר שלכם כבר לא עונה לשיחות. בחרו חבילה כדי להפעיל אותו מחדש. ההגדרות שלכם נשמרות.",
-    "gateSubscriptionSubtitleClosed": "העוזר שלכם כבר לא עונה לשיחות. ההגדרות שלכם נשמרות."
+    "gatePausedSubtitleClosed": "ההגדרות שלכם נשארות, והמספר שלכם נשמר למשך 30 יום לאחר ההשהיה."
   },
   "DashboardLogs": {
     "metaTitle": "שיחות · Tamara",

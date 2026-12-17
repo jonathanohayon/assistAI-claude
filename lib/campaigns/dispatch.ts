@@ -12,7 +12,6 @@ import { dialCallerId } from "@/lib/campaigns/from-number";
 import { dispatchMode, type DryRunCounts } from "@/lib/campaigns/dispatch-mode";
 import type { SalesTrialRefusal } from "@/lib/campaigns/sales-trial-cap";
 import { salesTrialGate } from "@/lib/campaigns/sales-trial-gate";
-import { expiredGraceRefused, SUBSCRIPTION_EXPIRED } from "@/lib/expired-grace-gate";
 import {
   campaignBlockers,
   DISPATCH_TICK_KEY,
@@ -40,19 +39,13 @@ export interface DispatchDeps {
   env: Record<string, string | undefined>;
   /** P3: the sales trial cap (null = dial as before). */
   salesTrialGate: (userId: string) => Promise<SalesTrialRefusal | null>;
-  /** true = the account is expired past its grace (lib/expired-grace.ts): dial nothing. */
-  expiredGate: (userId: string) => Promise<boolean>;
 }
 const DEFAULT_DEPS: DispatchDeps = {
   claim: claimCampaignJobs,
   dial: dialContact,
   env: process.env,
   salesTrialGate: (userId) => salesTrialGate(userId),
-  expiredGate: (userId) => expiredGraceRefused(userId),
 };
-
-/** Why a claimed contact is not dialled: the sales trial cap, or an expired subscription past its grace. */
-export type DialRefusal = SalesTrialRefusal | typeof SUBSCRIPTION_EXPIRED;
 
 async function requeue(contactId: string): Promise<void> {
   await db
@@ -113,16 +106,12 @@ export async function dispatchDueJobs(
 
   // P3 sales trial cap, once per account per tick. An account with no
   // sales trial row (paid, grandfathered) is never refused: unchanged.
-  // Before it, the expired-subscription gate (lib/expired-grace.ts): an
-  // expired account past its grace dials nothing (within the grace: as before).
-  const trialRefusals = new Map<string, DialRefusal | null>();
+  const trialRefusals = new Map<string, SalesTrialRefusal | null>();
   const trialLogged = new Set<string>();
 
   for (const job of jobs) {
     bump(job.campaignId, "claimed");
-    if (!trialRefusals.has(job.userId)) {
-      trialRefusals.set(job.userId, (await d.expiredGate(job.userId)) ? SUBSCRIPTION_EXPIRED : await d.salesTrialGate(job.userId));
-    }
+    if (!trialRefusals.has(job.userId)) trialRefusals.set(job.userId, await d.salesTrialGate(job.userId));
     const refusal = trialRefusals.get(job.userId) ?? null;
     if (refusal) {
       await unclaim(job.contactId);
