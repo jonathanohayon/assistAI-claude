@@ -92,12 +92,6 @@ export interface VoiceModuleCapabilities {
    * them off too).
    */
   voiceChoice?: boolean;
-  /**
-   * The summary line names the voice (absent = true). false where the HOST already names the voice right above the
-   * module (reception's open tile: its header's « Liat · féminine »), so the voice is named ONCE (Q2, VP decision D).
-   * The rest of the line (style · rhythm · language, « Non enregistré ») stays.
-   */
-  summaryVoice?: boolean;
   // ── « Plus de réglages » fields (reception's VoiceBrick level 2). Each one is its OWN capability: off or
   // absent → that control is not in the DOM and its draft key is never written. Reception: on, as VoiceBrick shows
   // them today (unconditionally); vox: off. Any of them on also renders « Plus de réglages » (./more-fields).

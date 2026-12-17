@@ -37,7 +37,7 @@ import type {
   VoiceTestStartOptions,
   VoiceTestState,
 } from "../../components/voice-module/types";
-import { summaryParts, voiceSummaryText } from "../../components/voice-module/VoiceSummary";
+import { summaryParts, voiceSummaryText } from "../../components/voice-module/summary";
 import { createRuntime, settle } from "./fixtures/headless-hooks/hook-runtime";
 
 const REPO = join(__dirname, "..", "..");
@@ -351,11 +351,12 @@ test("summary: voice · style · rhythm · language, live from the draft; no gen
     "lend-voice: the voice name is hidden with its cards",
   );
   assert.deepEqual(summaryParts({ ...base, capabilities: { ...CAPS, voiceChoice: true } }).slice(0, 1), ["Liat"], "voiceChoice on: the name is back");
-  // Q2 (VP 17/12, « state it ONCE » as a rule): every part here is on its own row (cards, chips, pace, language), so
-  // the panel draws NO line; the « Non enregistré » tag stays alone. The string is the HOST's (voiceSummaryText).
+  // Q2 (VP 17/12, « each fact once »): every part is on its own row (cards, chips, pace, language) and the site's save
+  // bar already says « Modifications non enregistrées », so the module draws NO summary line and NO « Non enregistré »
+  // tag, even dirty (the in-panel rendering is deleted). The string is the HOST's (voiceSummaryText).
   const h = renderToStaticMarkup(createElement(VoiceModule, { ...base, engines: [{ id: "std", label: "Standard" }], onChange: () => {}, dirty: true, startTest: async () => fakeSession(null) }));
-  assert.doesNotMatch(h, /data-vm-summary[ =>]|data-vm-summary-part/, "no in-panel line: every part is on its row");
-  assert.match(h, /data-vm-summary-unsaved[^>]*>.*Non enregistré/, "the unsaved tag stays");
+  assert.match(h, /data-voice-cards/, "presence: the module rendered (dirty)");
+  assert.doesNotMatch(h, /data-vm-summary|Réglage actuel|Non enregistré/, "no in-panel line and no unsaved tag, even dirty");
   assert.equal(voiceSummaryText(base), "Liat · Chaleureux · Lent · Français", "the host's string: no gender, never « — »");
 });
 
@@ -393,8 +394,9 @@ test("reduced motion: the module CSS stops the card's animations and transitions
   assert.doesNotMatch(card, /(?<!motion-safe:)\banimate-(pulse|spin)\b/, "every Tailwind animation is motion-safe too");
 });
 
-test("targets ≥ 44 px and no text under 12 px in the card and the summary (mute was ~28 px; the pill / label were 10 px)", () => {
-  for (const f of ["TestCard.tsx", "VoiceSummary.tsx"]) {
+test("targets ≥ 44 px and no text under 12 px in the card (mute was ~28 px; the pill / label were 10 px)", () => {
+  // (Q2: the module's summary line and tag are deleted, so VoiceSummary.tsx is gone; its string is summary.ts, no UI.)
+  for (const f of ["TestCard.tsx"]) {
     const src = readFileSync(join(REPO, "components/voice-module", f), "utf8");
     assert.doesNotMatch(src, /text-\[(?:[0-9]|1[01])px\]|text-\[0?\.[0-6]\d*rem\]/, `${f}: no text under 12 px`);
   }

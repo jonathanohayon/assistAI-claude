@@ -570,6 +570,7 @@ void runSuite(async () => {
           mic: !!root?.querySelector("[data-vm-test]"),
           summary: [...(root?.querySelectorAll("[data-vm-summary-part]") ?? [])].map((e) => e.textContent?.trim() ?? ""),
           summaryLine: !!root?.querySelector("[data-vm-summary]"),
+          unsavedTag: !!root?.querySelector("[data-vm-summary-unsaved]"),
         };
       }, MODULE);
     for (const [w, l] of [[1280, "fr"], [1280, "en"], [390, "fr"]] as const) {
@@ -588,11 +589,13 @@ void runSuite(async () => {
         `#794 ${l} ${w}: lend-voice hides the cards, « Écouter », the engine row, pace and « Plus de réglages » (${JSON.stringify(lend)})`,
       );
       assert.ok(lend.note && lend.language && lend.mic, `#794 ${l} ${w}: lend-voice keeps the line, the language row and the mic test (${JSON.stringify(lend)})`);
-      // Q2 (VP 17/12, « state it ONCE » as a rule): every part the line would say is on its own row (lead: the cards,
-      // the pace, the language row; lend-voice: the language row), so NO in-panel line in either role (presence:
-      // those rows ARE drawn: lead's cards / pace and lend's language row are asserted above).
+      // Q2 (VP 17/12, « each fact once »): every part the line would say is on its own row (lead: the cards, the pace,
+      // the language row; lend-voice: the language row) and the editor's bar says unsaved, so the module draws NO
+      // summary line and NO « Non enregistré » tag in either role (presence: those rows ARE drawn, asserted above;
+      // the role switch made the editor dirty, so a tag would show if it still existed).
       assert.ok(!lead.summaryLine && lead.summary.length === 0, `#794 ${l} ${w}: no summary line in lead (${JSON.stringify(lead.summary)})`);
       assert.ok(!lend.summaryLine && lend.summary.length === 0, `#794 ${l} ${w}: no summary line in lend-voice (${JSON.stringify(lend.summary)})`);
+      assert.ok(!lend.unsavedTag && !lead.unsavedTag, `#794 ${l} ${w}: no « Non enregistré » tag in the module (the editor's bar says it)`);
       ok(`#794 ${l} ${w}: « Tamara prête sa voix » → the voice controls gone, « ${lend.note} », the language row + the mic test kept`);
       await roleShots(`lend-voice-${w}-${l}`);
       await role.selectOption("lead");
@@ -704,6 +707,7 @@ void runSuite(async () => {
       await role.selectOption("voice");
       await until("q2 lend-voice: the lend line", page.locator(`${MODULE} [data-voice-choice-note="lendVoice"]`).waitFor());
       assert.equal(await page.locator(`${MODULE} [data-vm-summary]`).count(), 0, "q2 lend-voice: no summary line");
+      assert.equal(await page.locator(`${MODULE} [data-vm-summary-unsaved]`).count(), 0, "q2 lend-voice (dirty: the role changed): no « Non enregistré » tag in the module");
       await page.locator(MODULE).scrollIntoViewIfNeeded();
       await captureForReview(page, "q2-lend-voice-summary-vox-1280");
       ok("q2-lend-voice-summary-vox-1280: lend-voice, no summary line");

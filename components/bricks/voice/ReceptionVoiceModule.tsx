@@ -215,7 +215,6 @@ export function ReceptionVoiceModule({
     nameOf,
     // Q2: the samples' one language, said under the cards; the voice named once where the host's header names it.
     sampleLanguage,
-    hostNamesVoice: surface.hostNamesVoice === true,
   });
 
   const adminFields = kit ? kit.fields(value, savedValue) : undefined;

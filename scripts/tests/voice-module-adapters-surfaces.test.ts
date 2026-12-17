@@ -82,9 +82,9 @@ async function main() {
       }
     assert.deepEqual(outboundAgentSurface("agent-example"), { showPace: false, micTest: true, agentId: "agent-example" });
     assert.deepEqual(outboundAgentSurface(undefined), { showPace: false, micTest: false });
-    // Q2 (VP D): reception's tile header names the voice, so the module's summary leaves it out there (only there).
-    assert.deepEqual(RECEPTION_SURFACE, { showPace: true, micTest: true, hostNamesVoice: true }, "reception's own surface: + hostNamesVoice (Q2)");
-    assert.ok(!("hostNamesVoice" in outboundAgentSurface("agent-example")) && !("summaryVoice" in saved0()), "the outbound editor names the voice in its summary (no host header)");
+    // Q2 (VP 17/12): the module draws no summary line any more, so no surface needs hostNamesVoice / summaryVoice.
+    assert.deepEqual(RECEPTION_SURFACE, { showPace: true, micTest: true }, "reception's own surface: no summary flag (Q2 removed it)");
+    assert.ok(!("summaryVoice" in saved0()), "no summaryVoice capability anywhere");
     const mutant = { ...outboundAgentCapabilities({ isAdmin: false, developerMode: false, agentId: "a" }), pace: true };
     assert.ok(!same(mutant, outboundAgentCapabilities({ isAdmin: false, developerMode: false, agentId: "a" })), "mutant: pace opened on outbound → RED");
   });

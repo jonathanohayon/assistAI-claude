@@ -32,6 +32,9 @@
 //     hero's « Voix » line (outside the compared panel) now read the module's string (« Liat · Normal », no gender;
 //     before: « Liat · féminine »). A refused control's data-vm-invalid / data-vm-force-ring appear only with
 //     `fieldErrors` (no fixture refuses a save).
+//   - Q2 VP 17/12 (« each fact once »), DECLARED, NO record edit: the module's « Non enregistré » tag and its in-panel
+//     summary rendering are DELETED (the save dock says « Modifications non enregistrées »); both were module
+//     additions, never in the record.
 // « Nothing lost », the STATES pass (VP's ruling 16/12, after the order unit missed the pace « Personnalisé » state):
 // every reception control VoiceBrick / VoiceAdminFields / VoiceSamplesAdmin draw TODAY, in each of its states, must
 // draw the same state on the module mount (ReceptionVoiceModule → VoiceModule + the described admin kit).

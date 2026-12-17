@@ -2305,6 +2305,8 @@ async function q2ReceptionCaptures(): Promise<void> {
         assert.equal(await page.locator('[data-vm-disclosure="more"] > h3 > button').getAttribute("aria-expanded"), "true", "« Plus de réglages » opened");
         const generic = locale("fr").DC.errVoiceSave;
         assert.equal(await saveDock(page).getByText(generic, { exact: true }).count(), 0, "every id placed: no generic sentence");
+        // The form is dirty here: the dock says unsaved, the module draws no « Non enregistré » tag of its own (VP: once).
+        assert.equal(await page.locator(`${VOICE_MODULE} [data-vm-summary-unsaved], ${VOICE_MODULE} [data-vm-summary]`).count(), 0, "no module summary / unsaved tag");
         await page.mouse.move(0, 0);
         await reviewCapture(page, name);
         ok(`${name}: PUT intercepted (400 voice.patience) → slider aria-invalid + data-vm-invalid (its field outlined ${read.border} = --vm-danger), described by « ${VOICE_FIELD_SENTENCES.patience.fr} », focused with the forced ring, its disclosure open, no generic`);

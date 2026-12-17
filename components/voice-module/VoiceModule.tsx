@@ -1,8 +1,7 @@
 "use client";
 
 // The ONE voice module's root (contract and final layout: ./types.ts). Top to bottom:
-//   the summary line (Q1: voice · style · rhythm · language, live from the draft; ./VoiceSummary; it omits what a
-//   capability hides) · engine row (capability engineRow) · call-language row (capability languageRow) · the voice
+//   (no summary line: VP 17/12, each fact once; the summary STRING is ./summary.ts, for a host) · engine row (capability engineRow) · call-language row (capability languageRow) · the voice
 //   cards (capability voiceChoice, absent = on; off → the voiceChoiceNote line instead) · <StyleSection> · the
 //   « Écouter » hint (Q2: under the style it speaks of) · <TestCard> (capability micTest + a startTest).
 // The split keys on the MODULE's own width, never the viewport (reception mounts it in a ~33rem tile at any
@@ -29,7 +28,6 @@ import { StyleSection } from "./StyleSection";
 import { TestCard } from "./TestCard";
 import type { VoiceModuleProps } from "./types";
 import { VoiceCards } from "./VoiceCards";
-import { VoiceSummary } from "./VoiceSummary";
 
 export { stopVoicePreview } from "./VoiceCards";
 
@@ -102,15 +100,6 @@ export function VoiceModule(props: VoiceModuleProps) {
 
   const panel = (
     <div className="@container col-span-2 flex min-w-0 flex-col gap-5 @3xl:col-span-1" data-voice-panel>
-      <VoiceSummary
-        locale={locale}
-        capabilities={capabilities}
-        voices={props.voices}
-        languages={languages}
-        value={value}
-        currentVoiceOutsideList={props.currentVoiceOutsideList}
-        dirty={props.dirty}
-      />
       {engines.length > 0 && (
         <Row
           testId="engine"
