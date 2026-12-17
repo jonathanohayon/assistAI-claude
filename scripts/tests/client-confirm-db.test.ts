@@ -15,6 +15,7 @@
 // Mock data only (+1555…, "Demo Salon").
 
 import assert from "node:assert/strict";
+import { leavesContaining, parsedOrText } from "./fixtures/leaf-strings";
 
 const url = process.env.CLIENT_CONFIRM_DB_URL;
 if (!url) {
@@ -193,12 +194,16 @@ async function main() {
   );
   assert.ok(evs.length > 0);
   for (const e of evs) {
-    assert.doesNotMatch(`${e.message} ${e.m}`, /5555550101/, e.event);
+    // Parsed, never a regex over the text: a timestamp / id number may contain the digits.
+    assert.deepEqual([...leavesContaining(e.message, "5555550101"), ...leavesContaining(parsedOrText(e.m), "5555550101")], [], e.event);
     assert.ok(!`${e.message} ${e.m}`.includes("Votre rendez-vous"), `no message text in ${e.event}`);
   }
   const ledgers = rows<{ key: string; value: string }>(await exec(sql`SELECT key, value FROM app_settings WHERE key LIKE 'rate_limit:client_confirm%'`));
   assert.deepEqual(ledgers.map((l) => l.key).sort(), ["rate_limit:client_confirm", "rate_limit:client_confirm_call"]);
-  for (const l of ledgers) assert.doesNotMatch(l.value, /5555550101/);
+  for (const l of ledgers) assert.deepEqual(leavesContaining(parsedOrText(l.value), "5555550101"), [], l.key);
+  // Presence control: the parsed check SEES the number as a key or a string, ignores it inside a timestamp.
+  assert.deepEqual(leavesContaining(parsedOrText(JSON.stringify({ "+15555550101": [1] })), "5555550101"), ["+15555550101"]);
+  assert.deepEqual(leavesContaining(parsedOrText(JSON.stringify({ a: [17555555501019] })), "5555550101"), []);
 
   // ── whatsapp_confirm=false → nothing, as before ──
   await reset();
