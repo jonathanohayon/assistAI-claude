@@ -423,7 +423,7 @@ const APPROVED: Record<(typeof LOCALES)[number], Record<string, string>> = {
       subscription_payment_rejected: "התשלום לא אושר ולא הפעיל מנוי.",
       renewal_reminder_sent: "נשלחה תזכורת לחידוש: התקופה שלכם מסתיימת ב-{date}.",
       renewal_reminder_sent_bare: "נשלחה תזכורת לחידוש.",
-      signup_verified: "כתובת האימייל אומתה.",
+      signup_verified: "כתובת המייל אומתה.", // the file had « האימייל »: VP 10/12 spelling rule (he-email-spelling.test.ts)
       signup_google: "החשבון נוצר עם Google.",
       trial_paused: "תקופת הניסיון שלכם הסתיימה.",
       trial_override_granted: "תקופת הניסיון שלכם הופעלה עד {date}.",

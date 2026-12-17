@@ -3147,7 +3147,7 @@
     "subscription_payment_rejected": "התשלום לא אושר ולא הפעיל מנוי.",
     "renewal_reminder_sent": "נשלחה תזכורת לחידוש: התקופה שלכם מסתיימת ב-{date}.",
     "renewal_reminder_sent_bare": "נשלחה תזכורת לחידוש.",
-    "signup_verified": "כתובת האימייל אומתה.",
+    "signup_verified": "כתובת המייל אומתה.",
     "signup_google": "החשבון נוצר עם Google.",
     "trial_paused": "תקופת הניסיון שלכם הסתיימה.",
     "trial_override_granted_bare": "תקופת הניסיון שלכם הופעלה.",
