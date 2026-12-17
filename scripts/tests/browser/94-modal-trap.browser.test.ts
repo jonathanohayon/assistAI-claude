@@ -315,6 +315,13 @@ void runSuite(async () => {
       await page.evaluate(() => document.getElementById("planted-plan")?.remove());
       assert.ok(planted.found.includes(B.gatePerMonth), `presence ${l}: a planted plan price must be seen`);
       ok(`${l} 390: the deferred gate reads « ${r.heading} », no plan card, no pay button, no pill; presence: a planted plan price → RED`);
+      // The card fades in (motion, 0.35 s): the shot waits for it to stand still at full opacity.
+      await waitUntil(`${l}: the deferred gate's card at full opacity`, () =>
+        page.evaluate(() => {
+          const card = document.querySelector('[data-gate="deferred"]')?.parentElement;
+          return !!card && getComputedStyle(card).opacity === "1" && !card.getAnimations({ subtree: false }).some((a) => a.playState === "running");
+        }),
+      );
       await captureForReview(page, `vp390-${l}-trial-deferred-gate`);
       await context.close();
     }
