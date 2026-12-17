@@ -3,10 +3,13 @@
 // Run with:  npx tsx scripts/tests/tenant-bundle-match.test.ts
 
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { anonymousDemoInstructions } from "../../lib/demo-instructions";
 import { REALTIME_INSTRUCTIONS } from "../../lib/realtime";
-import { ADMIN_ONLY_MARKERS, hits, INSTRUCTION_MARKERS, inBase64Run, inBase64UrlRun, inRscElementKey, inlinePayload, inlinePayloadHits, payloadVoiceNamesExempt, rscHits, SUPPLIER_VOICE_NAMES, VOICE_NAME_EXEMPTIONS, exemptionProblems } from "../tenant-bundle-match.mjs";
+import { ADMIN_ONLY_MARKERS, buildValueList, hits, readBuildValues, stripBuildValues, INSTRUCTION_MARKERS, inBase64Run, inBase64UrlRun, inRscElementKey, inlinePayload, inlinePayloadHits, payloadVoiceNamesExempt, rscHits, SUPPLIER_VOICE_NAMES, VOICE_NAME_EXEMPTIONS, exemptionProblems } from "../tenant-bundle-match.mjs";
 import { VOICE_CATALOGUE } from "../../lib/voice/catalogue";
 import { VOICE_IDS } from "../../lib/voice/stored-voice-names";
 import SUPPLIER_VOICES from "../../lib/voice/supplier-voices.json";
@@ -191,6 +194,48 @@ assert.deepEqual(found("/_next/static/chunks/app/openai-abc123DEF456ghi789.js"),
   // The table that used to ship (lib/voice/public.ts VOICE_GENDER, now server-only) would be RED.
   const formerTable = `x={${VOICE_IDS.map((n) => `${n}:"f"`).join(",")}}`;
   assert.equal(keys(formerTable).length, VOICE_IDS.length, "every key of the former client table is a hit");
+}
+
+// ── Values the BUILD generates, excluded by EXACT string (main's red on 0c92564e) ──
+// DECLARED addition 2026-12-17: Next's random build id « gsjX9bZiHmVrR5XAI7Aey » (serialized as
+// "b":"…" in every RSC payload) contains « XAI ». The match stays AS BROAD AS BEFORE; only values
+// read from the build (its BUILD_ID, its static file paths) are blanked, never a « looks random » rule.
+{
+  // 1. As broad as before: camelCase keys, values, upper case, the domain.
+  for (const t of ["advanced.openaiTurnMode", '{"grokReasoning":1}', '{"k":"voiceOverrides.xai"}', "<p>XAI</p>", "see docs.x.ai", '{"x":"x.ai"}']) {
+    assert.ok(hits(t).size > 0, `still caught: ${t}`);
+  }
+  // 2. The build id, when passed, is not a hit; the SAME text without it is (presence control).
+  const ID = "gsjX9bZiHmVrR5XAI7Aey";
+  const payload = `0:{"b":"${ID}","f":[]}`;
+  assert.equal(hits(payload).size > 0, true, "presence: the build id alone IS a hit (today's red)");
+  assert.equal(hits(payload, { buildValues: [ID] }).size, 0, "the build's own id, excluded by its exact value → no hit");
+  assert.equal(rscHits(payload, { buildValues: [ID] }).size, 0, "the same for an RSC payload");
+  // 3. Only the EXACT value: a different build id excludes nothing; a supplier word next to the id is still caught.
+  assert.ok(hits(payload, { buildValues: ["someOtherBuildId42"] }).size > 0, "another build's id excludes nothing");
+  assert.ok(hits(`{"b":"${ID}","engine":"xai"}`, { buildValues: [ID] }).size > 0, "a real word beside the build id: still caught");
+  assert.ok(hits("ab12XAIcd34", { buildValues: [ID] }).size > 0, "a planted id-like token that is NOT the build id: caught");
+  // 4. Blanking keeps the length (indexes and boundaries).
+  assert.equal(stripBuildValues(`x${ID}y`, [ID]), `x${"#".repeat(ID.length)}y`);
+  // 5. readBuildValues reads THE build: BUILD_ID + every static path; nothing when there is no build.
+  const dir = mkdtempSync(join(tmpdir(), "bundle-build-"));
+  try {
+    writeFileSync(join(dir, "BUILD_ID"), `${ID}\n`);
+    mkdirSync(join(dir, "static", "chunks"), { recursive: true });
+    writeFileSync(join(dir, "static", "chunks", "ab12xaiZ9q.js"), "");
+    const bv = readBuildValues(dir);
+    assert.equal(bv.buildId, ID);
+    assert.deepEqual(bv.staticPaths, ["static/chunks/ab12xaiZ9q.js"]);
+    const list = buildValueList(bv);
+    assert.deepEqual(list, ["static/chunks/ab12xaiZ9q.js", ID], "longest first");
+    assert.equal(hits('<script src="/_next/static/chunks/ab12xaiZ9q.js">', { buildValues: list }).size, 0, "the build's own chunk path: no hit");
+    assert.ok(hits('<script src="/_next/static/chunks/ab12xaiZ9q.js">').size > 0, "presence: without the build values it IS a hit");
+    const none = readBuildValues(join(dir, "missing"));
+    assert.deepEqual(none, { buildId: null, staticPaths: [] }, "no build → nothing excluded");
+    assert.deepEqual(buildValueList(none), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 console.log("ALL TENANT-BUNDLE-MATCH TESTS PASSED");

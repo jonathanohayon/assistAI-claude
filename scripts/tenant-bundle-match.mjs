@@ -7,6 +7,8 @@
 //     prompt, which the server sets on the session (lib/demo-session.ts).
 // Also run on the public pages by scripts/check-public-bundle.mjs.
 // Pure, so scripts/tests/tenant-bundle-match.test.ts can probe it.
+import fs from "node:fs";
+import path from "node:path";
 import SUPPLIER_VOICES from "../lib/voice/supplier-voices.json" with { type: "json" };
 
 // Every company behind the product (package.json dependencies, env var
@@ -150,8 +152,10 @@ export const MODEL_IDS = ["gpt-[0-9a-z]"];
 // Tool names and model ids are whole words; supplier names and instruction
 // markers match anywhere.
 const escapeRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// Supplier DOMAINS, matched literally (escaped), kept apart from SUPPLIERS, which other tests read as plain words.
+export const SUPPLIER_DOMAINS = ["x.ai"];
 export const PATTERN = new RegExp(
-  `${[...INSTRUCTION_MARKERS, ...ADMIN_ONLY_MARKERS, ...TEST_ONLY_MARKERS].map(escapeRe).join("|")}|${supplierAlternatives.join("|")}|\\b(?:${MODEL_IDS.join("|")})|\\b(?:${TOOL_NAMES.join("|")})\\b`,
+  `${[...INSTRUCTION_MARKERS, ...ADMIN_ONLY_MARKERS, ...TEST_ONLY_MARKERS].map(escapeRe).join("|")}|${supplierAlternatives.join("|")}|${SUPPLIER_DOMAINS.map(escapeRe).join("|")}|\\b(?:${MODEL_IDS.join("|")})|\\b(?:${TOOL_NAMES.join("|")})\\b`,
   "gi",
 );
 
@@ -261,7 +265,49 @@ const payloadOnly = (h, prefix, exempt) => {
   return out;
 };
 /** hits() of a fetched RSC payload (text/x-component), keys prefixed "rsc "; voice names per payloadVoiceNamesExempt. */
-export const rscHits = (text, { exempt = payloadVoiceNamesExempt() } = {}) => payloadOnly(baseHits(text), "rsc ", exempt);
+// ── Values the BUILD itself generates, excluded by their EXACT string ──────
+// The match stays as broad as it is (a supplier word inside a camelCase key, « openaiTurnMode »,
+// is a real leak). What is excluded is a value the build NAMES, read from the build directory,
+// never a « looks random » pattern: Next's build id (.next/BUILD_ID: it is serialized into every
+// page's RSC payload, e.g. "b":"gsjX9bZiHmVrR5XAI7Aey", main's red on 0c92564e), and the relative
+// paths of the build's own static files (their names are generated hashes: static/chunks/<hash>.js).
+// Each occurrence is blanked with "#" of the same length (indexes and boundaries kept). No build
+// directory / no BUILD_ID → nothing excluded (the scan is as strict as before, never weaker).
+export function readBuildValues(nextDir = path.join(process.cwd(), ".next")) {
+  let buildId = null;
+  try {
+    buildId = fs.readFileSync(path.join(nextDir, "BUILD_ID"), "utf8").trim() || null;
+  } catch {
+    buildId = null;
+  }
+  const staticPaths = [];
+  const walk = (dir, rel) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) walk(path.join(dir, e.name), r);
+      else staticPaths.push(`static/${r}`);
+    }
+  };
+  walk(path.join(nextDir, "static"), "");
+  return { buildId, staticPaths };
+}
+/** The exact strings to blank: the build id + every static path (longest first). */
+export const buildValueList = (v) => [...(v?.buildId ? [v.buildId] : []), ...(v?.staticPaths ?? [])].filter((x) => x.length > 0).sort((a, b) => b.length - a.length);
+/** @param {string} text @param {string[]} [values] @returns {string} */
+export const stripBuildValues = (text, values = []) => {
+  let out = text;
+  for (const v of values) if (out.includes(v)) out = out.split(v).join("#".repeat(v.length));
+  return out;
+};
+/** @param {string} text @param {{ exempt?: boolean, buildValues?: string[] }} [opts] */
+export const rscHits = (text, { exempt = payloadVoiceNamesExempt(), buildValues = /** @type {string[]} */ ([]) } = {}) =>
+  payloadOnly(baseHits(stripBuildValues(text, buildValues)), "rsc ", exempt);
 /** hits() of the decoded inline payload of `html`, keys prefixed "payload ". */
 export const inlinePayloadHits = (html, { exempt = payloadVoiceNamesExempt() } = {}) => {
   const decoded = inlinePayload(html);
@@ -273,7 +319,9 @@ export const inlinePayloadHits = (html, { exempt = payloadVoiceNamesExempt() } =
  * inline payload (inlinePayloadHits), so every scan that calls hits() on a
  * page (tenant, public, the gate's public-pages-check) reads it.
  */
-export const hits = (text) => {
+/** @param {string} rawText @param {{ buildValues?: string[] }} [opts] */
+export const hits = (rawText, { buildValues = /** @type {string[]} */ ([]) } = {}) => {
+  const text = stripBuildValues(rawText, buildValues);
   const out = baseHits(text);
   for (const [k, ctx] of inlinePayloadHits(text)) out.set(k, ctx);
   return out;

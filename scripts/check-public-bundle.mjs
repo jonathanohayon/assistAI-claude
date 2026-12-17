@@ -12,7 +12,13 @@
 // Each page's server payload is read too (issue #666): inline (hits() decodes
 // the self.__next_f.push strings) and fetched once with `RSC: 1`, like a
 // client navigation (check-tenant-bundle.mjs fetchRsc).
-import { hits, rscHits } from "./tenant-bundle-match.mjs";
+import { buildValueList, hits as rawHits, readBuildValues, rscHits as rawRscHits } from "./tenant-bundle-match.mjs";
+// The values the build itself generated (its id, its static file paths), excluded by exact string.
+const BV = readBuildValues();
+const BUILD_VALUES = buildValueList(BV);
+console.log(`build values excluded: BUILD_ID ${BV.buildId ?? "(none: nothing excluded)"} + ${BV.staticPaths.length} static paths`);
+const hits = (t) => rawHits(t, { buildValues: BUILD_VALUES });
+const rscHits = (t) => rawRscHits(t, { buildValues: BUILD_VALUES });
 import { createClient, fetchRsc, realCanaryLine, runRealRscCanary } from "./check-tenant-bundle.mjs";
 import { PUBLIC_PATHS } from "./public-paths.mjs";
 
