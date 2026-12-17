@@ -8,7 +8,7 @@
 //      flag's block, after the normal run;
 //   3. only suite 93's number list gets dry: the suite env marker is set in
 //      the dry pass alone, the dry pass runs that one suite, its time is not
-//      the flows' (the ceiling), and suite 93 returns after numbersDryPass.
+//      the flows' (nor a group's), and suite 93 returns after numbersDryPass.
 //   4. prod's "on" (14/12): the default env says "on" (a planted "admin" is
 //      RED), suite 93 no longer calls "admin" prod's value, and its (h) 3 runs
 //      the list through routeWizard (propose / claim fulfilled in-page).
@@ -86,7 +86,8 @@ const run = (...args: string[]) => spawnSync(process.execPath, [RUNNER, ...args]
   assert.equal(numbersDrySuites(suites.map((s) => ({ ...s, name: `${s.name}-x` }))).length, 0);
   assert.match(runner, /await runSuites\(numbersDrySuites\(suites\), true\);/);
   assert.match(runner, /\.\.\.numbersDrySuiteEnv\(dryPass\),/);
-  assert.match(runner, /if \(!s\.control && !dryPass\) flowsMs \+= ms;/, "the dry pass's time is not the flows' (the ceiling)");
+  assert.match(runner, /if \(!s\.control && !dryPass\) flowsMs \+= ms;/, "the dry pass's time is not the flows' (nor a group's)");
+  assert.match(runner, /if \(!s\.control && !dryPass\) suiteMs\.set\(s\.name, ms\);/, "nor in the per-group times");
   const suite = readFileSync(path.join(ROOT, "scripts/tests/browser/93-public-landing.browser.test.ts"), "utf8");
   assert.match(suite, /if \(process\.env\[NUMBERS_DRY_ENV\] === "1"\) \{\n\s*await numbersDryPass\(VOX\);\n\s*return;\n\s*\}/, "suite 93: the dry pass runs ONLY the number list");
   assert.ok(suite.indexOf("await numbersDryPass(VOX);") < suite.indexOf("// ── (a) Settle under reduced motion"), "…before any other section");
