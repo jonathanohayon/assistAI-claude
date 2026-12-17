@@ -216,6 +216,8 @@ export async function releaseNumber(sid: string): Promise<void> {
   });
   if (!res.ok && res.status !== 404) {
     const err = await res.text();
-    throw new Error(`Twilio release ${res.status}: ${err.slice(0, 300)}`);
+    // The status as a field: the release-failure classifier
+    // (lib/connectors/release-failure.ts) reads it, never the text.
+    throw Object.assign(new Error(`Twilio release ${res.status}: ${err.slice(0, 300)}`), { status: res.status });
   }
 }
