@@ -149,6 +149,8 @@ for (const l of RECEPTION_LOCALES) {
     }
     assert.doesNotMatch(html, /data-testid="checkout-closed"|create-payment|<iframe/, `${l} ${what}: no checkout`);
     assert.ok(tx.includes(B.gateLogout), `${l} ${what}: the sign-out stays`);
+    // VP 17/12: ONE clear state, « not started yet »: no « En pause » / « Expiré » pill.
+    for (const k of ["statusPaused", "statusExpired"]) assert.ok(!tx.includes(B[k]), `${l} ${what}: no « ${B[k]} » pill`);
   };
   for (const open of [false, true]) {
     checkDeferredGate(renderGate(l, { trialDeferred: true, planCheckoutOpen: open }), true, `contact, checkout ${open ? "open" : "closed"}`);
@@ -256,6 +258,9 @@ async function vox() {
       assert.ok(!tx.includes(A.trialReused.line), `${l} ${what}: no « already used »`);
       assert.ok(!tx.includes(A.agents.trialPaused), `${l} ${what}: no paused add line`);
       assert.ok(!tx.includes(A.billing.plan.trialOver), `${l} ${what}: no « ${A.billing.plan.trialOver} »`);
+      // VP 17/12: a deferred trial pushes no plan: no activation line (« Le paiement en ligne ouvre bientôt… »).
+      assert.doesNotMatch(html, /data-activate/, `${l} ${what}: no activation line`);
+      assert.ok(!tx.includes(VOX_MESSAGES[l].Vox.activate.text), `${l} ${what}: no « ${VOX_MESSAGES[l].Vox.activate.text} »`);
     };
     for (const contact of [true, false]) {
       for (const cause of CAUSES) {
@@ -292,6 +297,11 @@ async function vox() {
       assert.throws(() => checkDeferred(reusedHtml, contact, "presence"), assert.AssertionError);
       const billingPaused = wrap(l, await renderBillingPage(l, billingDeps({ deferred: null, contact }, [conn()])));
       assert.ok(text(billingPaused).includes(A.billing.plan.trialOver), `presence ${l}: « ${A.billing.plan.trialOver} » when not deferred`);
+      // Presence: the activation line is still there for a paused and for a reused account (not deferred).
+      assert.match(billingPaused, /data-activate/, `presence ${l}: a paused account keeps the activation line`);
+      const billingReused = wrap(l, await renderBillingPage(l, billingDeps({ deferred: null, reused: true, contact }, [conn()])));
+      assert.match(billingReused, /data-activate/, `presence ${l}: a reused account keeps the activation line`);
+      assert.throws(() => checkDeferred(billingPaused, contact, "presence"), assert.AssertionError);
       // Presence: a planted cause attribute is caught.
       const one = wrap(l, await renderAgentsPage(l, accountDeps({ deferred: "key_missing", contact }, [conn()])));
       const planted = one.replace("data-trial-deferred", 'data-trial-deferred="key_missing"');

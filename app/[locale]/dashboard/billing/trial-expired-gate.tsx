@@ -70,17 +70,15 @@ export function gateDeferredBodyKey(supportUrl: string | null): "gateDeferredBod
 
 /**
  * The deferred variant: heading + body + the support link when set. No plans, no pay button, no
- * checkout line. It takes no cause: the layout hands the gate a boolean only.
+ * checkout line, and NO status pill (VP 17/12: one clear state, « not started yet »; « En pause »
+ * read as terminal / paused by us). It takes no cause: the layout hands the gate a boolean only.
  */
 function DeferredGateBody({ supportUrl }: { supportUrl: string | null }) {
   const t = useTranslations("DashboardBilling");
   const tSupport = useTranslations("Support");
   return (
     <div className="text-center" data-gate="deferred">
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700 ring-1 ring-amber-200">
-        {t("statusPaused")}
-      </span>
-      <h2 className="mt-3 font-display text-2xl tracking-tight text-[var(--color-foreground)]">{t("gateDeferredHeading")}</h2>
+      <h2 className="font-display text-2xl tracking-tight text-[var(--color-foreground)]">{t("gateDeferredHeading")}</h2>
       <p className="mt-1 text-sm text-[var(--color-muted-foreground)]">{t(gateDeferredBodyKey(supportUrl))}</p>
       {supportUrl && (
         <a
