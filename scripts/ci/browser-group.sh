@@ -37,7 +37,9 @@ for s in $suites; do
   total=$((total + 1))
   out="${RUNNER_TEMP:-/tmp}/browser-$s.out"
   t0=$SECONDS
-  timeout -k 10 "$LIMIT" node scripts/run-browser-suites.mjs --only "$s" --skip-build --port 3988 --pg-port 21995 2>&1 | tee "$out"
+  # --support-contact-port: the runner starts that second app only before the suite that reads it
+  # (scripts/lib/support-contact-app.mjs), stops it right after; every other suite: no-op.
+  timeout -k 10 "$LIMIT" node scripts/run-browser-suites.mjs --only "$s" --skip-build --port 3988 --pg-port 21995 --support-contact-port 3989 2>&1 | tee "$out"
   rc="${PIPESTATUS[0]}"
   # The suite's « flows » time (the runner's last line; the presence controls are not in it), red or green.
   f="$(grep -E "^Browser suites: " "$out" | tail -1 | sed -nE 's/.*; flows ([0-9]+(\.[0-9]+)?)s,.*/\1/p')"
