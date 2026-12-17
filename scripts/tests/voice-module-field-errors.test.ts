@@ -199,7 +199,12 @@ async function main() {
     assert.equal(receptionVoiceFieldErrors(409, { error: "invalid_voice_config", fields: ["voice.patience"] }), null, "not a 400");
     assert.equal(receptionVoiceFieldErrors(400, { error: "invalid_ai_disclosure_text" }), null, "not the voice refusal");
     assert.deepEqual(receptionVoiceFieldErrors(400, { error: "invalid_voice_config" }), [], "no fields → [] (the generic)");
-    assert.deepEqual(neutralFieldIds(["voice.advanced.openaiTurnMode: Invalid option"]), ["advanced.turnMode"]);
+    // The NEUTRAL wire maps precisely (what tenants receive).
+    assert.deepEqual(neutralFieldIds(["voice.advanced.turnMode"]), ["advanced.turnMode"]);
+    // An INTERNAL, supplier-named path (the admin case) has NO map on the client any more (#808's leak fix: the
+    // supplier-path map is server-side only, lib/voice/field-ids-internal.ts): it reads back as its longest LISTED
+    // prefix, the generic « advanced » sentence. Precision lost for admins, nothing leaked (VP: admins keep full detail).
+    assert.deepEqual(neutralFieldIds(["voice.advanced.openaiTurnMode: Invalid option"]), ["advanced"]);
   });
 
   // ── 4. Reception, mounted ─────────────────────────────────────────────────────────────────────────────────────
