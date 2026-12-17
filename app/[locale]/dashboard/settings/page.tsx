@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import { phoneNumbers, users } from "@/lib/db/schema";
 import { getLocalizedPlan } from "@/lib/plan-i18n";
 
+import { RoleRow, SubscriptionLine } from "./account-lines";
 import { AgentUrlCard } from "./agent-url-section";
 import { ApiKeyCard } from "./api-key-section";
 import { DeleteAccountSection } from "./delete-account-section";
@@ -43,6 +44,7 @@ export default async function SettingsPage(props: {
   const isAdmin = me.role === "admin";
 
   const t = await getTranslations({ locale, namespace: "DashboardSettings" });
+  const tBilling = await getTranslations({ locale, namespace: "DashboardBilling" });
   const dateLocale = locale === "he" ? "he-IL" : locale === "en" ? "en-US" : "fr-FR";
 
   return (
@@ -78,12 +80,7 @@ export default async function SettingsPage(props: {
                 {me.displayName || "—"}
               </dd>
             </div>
-            <div className="flex justify-between gap-4">
-              <dt className="text-[var(--color-muted-foreground)]">{t("profileRole")}</dt>
-              <dd className="text-right capitalize text-[var(--color-foreground)]">
-                {me.role}
-              </dd>
-            </div>
+            <RoleRow role={me.role} label={t("profileRole")} />
             <div className="flex justify-between gap-4">
               <dt className="text-[var(--color-muted-foreground)]">
                 {t("profileSignup")}
@@ -127,13 +124,7 @@ export default async function SettingsPage(props: {
               <h2 className="font-display text-lg text-[var(--color-foreground)]">
                 {t("subscriptionSection")}
               </h2>
-              <p className="mt-1 text-xs text-[var(--color-muted-foreground)]">
-                {t("currentPlan")}{" "}
-                <span className="font-medium text-[var(--color-foreground)]">
-                  {plan.name}
-                </span>{" "}
-                · {me.subscriptionStatus}
-              </p>
+              <SubscriptionLine currentPlanLabel={t("currentPlan")} planName={plan.name} status={me.subscriptionStatus} statusWord={(k) => tBilling(k)} />
             </div>
             <Link
               href="/dashboard/billing"

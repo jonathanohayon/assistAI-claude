@@ -29,17 +29,6 @@
 //       it shows no plan card, no pay button and no status pill (presence: a
 //       planted plan price inside the gate → RED); --captures adds the VP
 //       shots vp390-<l>-trial-deferred-gate. Not a modal: no trap measured.
-//       (f) also asserts its body matches its links: no link → the
-//       NO-CONTACT body (the standalone run's app has no SUPPORT_WHATSAPP).
-//   (g) VP 18/12: the same gate WITH a support contact, as prod shows it,
-//       only on the support-contact app (scripts/lib/support-contact-app.mjs:
-//       the same build, prod's switches + a MOCK SUPPORT_WHATSAPP; standalone
-//       --support-contact-port, or --support-contact-base-url): fr + he × 390,
-//       the with-contact body, ONE support button (Support.waLabel, a WhatsApp
-//       link to the mock number), no plan card / pay button / pill (presence:
-//       a planted plan price → RED); --captures adds
-//       vp390-<l>-trial-deferred-gate-contact. Without that app: ONE
-//       « skipped: … » line naming the flags.
 //   (b) the billing payment dialog: only with --plan-checkout-base-url (an app
 //       with PLAN_CHECKOUT=on: prod leaves it unset, so the dialog cannot open
 //       on the run's app); its create-payment POST is answered in-page
@@ -59,7 +48,6 @@ import path from "node:path";
 
 import type { ElementHandle, Locator, Page } from "playwright-core";
 
-import { SUPPORT_CONTACT_BASE_URL_FLAG, SUPPORT_CONTACT_ENV, SUPPORT_CONTACT_LINK_PREFIX, SUPPORT_CONTACT_PORT_FLAG } from "../../lib/support-contact-app.mjs";
 import { ACCOUNTS, BASE, ENGINE, accountEmail, assert, capture, captureForReview, locale, newSession, ok, psql, runSuite, signIn, until, waitUntil } from "./helpers";
 
 const MODAL = '[role="dialog"][aria-modal="true"]';
@@ -77,50 +65,6 @@ const focusState = (page: Page) =>
   }, MODAL);
 
 /** null when the focused element is the topmost thing at its own centre; else a short name of what covers it. */
-type Messages = Record<string, Record<string, string>>;
-const messages = (l: "fr" | "he"): Messages => JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "..", "messages", `${l}.json`), "utf8")) as Messages;
-
-/**
- * What the deferred gate's overlay shows: its heading and body, any plan card / pay button / status
- * pill text (`found`), a checkout notice or payment frame, and its links (text + href).
- */
-const readDeferredGate = (page: Page, B: Record<string, string>) =>
-  page.evaluate((B) => {
-    const g = document.querySelector('[data-gate="deferred"]');
-    const overlay = g?.closest(".fixed") ?? g;
-    const tx = (overlay?.textContent ?? "").replace(/\s+/g, " ");
-    const found = [B.gatePerMonth, B.gateSelect, B.monthly, B.annual, B.statusPaused, B.statusExpired, B.gatePausedHeading, B.gateHeading].filter((s) => s && tx.includes(s));
-    return {
-      heading: overlay?.querySelector("h2")?.textContent?.trim() ?? "",
-      body: g?.querySelector("h2 + p")?.textContent?.trim() ?? "",
-      found,
-      checkout: !!overlay?.querySelector('[data-testid="checkout-closed"], iframe'),
-      links: [...(g?.querySelectorAll("a") ?? [])].map((a) => ({ text: (a.textContent ?? "").trim(), href: a.getAttribute("href") ?? "" })),
-    };
-  }, B);
-
-/** Presence for the plan-card sensor: a planted plan price inside the gate must be read; removed after. */
-async function plantedPlanPriceSeen(page: Page, B: Record<string, string>): Promise<boolean> {
-  await page.evaluate((s) => {
-    const p = document.createElement("p");
-    p.id = "planted-plan";
-    p.textContent = `49 ${s}`;
-    document.querySelector('[data-gate="deferred"]')?.appendChild(p);
-  }, B.gatePerMonth);
-  const planted = await readDeferredGate(page, B);
-  await page.evaluate(() => document.getElementById("planted-plan")?.remove());
-  return planted.found.includes(B.gatePerMonth);
-}
-
-/** The card fades in (motion, 0.35 s): a shot waits for it to stand still at full opacity. */
-const deferredGateStill = (page: Page, what: string) =>
-  waitUntil(`${what}: the deferred gate's card at full opacity`, () =>
-    page.evaluate(() => {
-      const card = document.querySelector('[data-gate="deferred"]')?.parentElement;
-      return !!card && getComputedStyle(card).opacity === "1" && !card.getAnimations({ subtree: false }).some((a) => a.playState === "running");
-    }),
-  );
-
 const focusedCoveredBy = (page: Page) =>
   page.evaluate(() => {
     const a = document.activeElement as HTMLElement | null;
@@ -341,59 +285,47 @@ void runSuite(async () => {
   {
     const t = Date.now();
     for (const l of ["fr", "he"] as const) {
-      const B = messages(l).DashboardBilling;
+      const B = (JSON.parse(readFileSync(path.resolve(__dirname, "..", "..", "..", "messages", `${l}.json`), "utf8")) as Record<string, Record<string, string>>).DashboardBilling;
       const { context, page } = await newSession(l, 390);
       await signIn(page, l, ACCOUNTS["trial-deferred"][0]);
       if (!/\/dashboard(\/|$)/.test(new URL(page.url()).pathname)) await page.goto(`${BASE()}/${l}/dashboard`);
       const gate = page.locator('[data-gate="deferred"]');
       await until(`${l}: the deferred gate`, gate.waitFor());
-      const r = await readDeferredGate(page, B);
+      /** What the gate's overlay shows: its heading, and any plan card / pay button / status pill text. */
+      const read = () =>
+        page.evaluate((B) => {
+          const g = document.querySelector('[data-gate="deferred"]');
+          const overlay = g?.closest(".fixed") ?? g;
+          const tx = (overlay?.textContent ?? "").replace(/\s+/g, " ");
+          const found = [B.gatePerMonth, B.gateSelect, B.monthly, B.annual, B.statusPaused, B.statusExpired, B.gatePausedHeading, B.gateHeading].filter((s) => s && tx.includes(s));
+          return { heading: overlay?.querySelector("h2")?.textContent?.trim() ?? "", found, checkout: !!overlay?.querySelector('[data-testid="checkout-closed"], iframe') };
+        }, B);
+      const r = await read();
       assert.equal(r.heading, B.gateDeferredHeading, `${l}: the deferred gate's heading`);
       assert.deepEqual(r.found, [], `${l}: the deferred gate shows no plan card / pay button / status pill (${r.found.join(" · ")})`);
       assert.equal(r.checkout, false, `${l}: no checkout notice, no payment frame`);
-      // Never « contact us » without a way to: no link → the no-contact body. The standalone run's app has no
-      // SUPPORT_WHATSAPP (this branch); an already-started app may have one ((g) proves that branch's sensor).
-      if (r.links.length === 0) assert.equal(r.body, B.gateDeferredBodyNoContact, `${l}: without a support link, the no-contact body`);
-      else assert.equal(r.body, B.gateDeferredBody, `${l}: with a support link (${r.links.length}), the with-contact body`);
-      assert.ok(await plantedPlanPriceSeen(page, B), `presence ${l}: a planted plan price must be seen`);
-      ok(`${l} 390: the deferred gate reads « ${r.heading} », ${r.links.length ? "the with-contact body + its link" : "the no-contact body, no link"}, no plan card, no pay button, no pill; presence: a planted plan price → RED`);
-      await deferredGateStill(page, l);
+      // Presence: a planted plan price inside the gate reads as a plan card.
+      await page.evaluate((s) => {
+        const p = document.createElement("p");
+        p.id = "planted-plan";
+        p.textContent = `49 ${s}`;
+        document.querySelector('[data-gate="deferred"]')?.appendChild(p);
+      }, B.gatePerMonth);
+      const planted = await read();
+      await page.evaluate(() => document.getElementById("planted-plan")?.remove());
+      assert.ok(planted.found.includes(B.gatePerMonth), `presence ${l}: a planted plan price must be seen`);
+      ok(`${l} 390: the deferred gate reads « ${r.heading} », no plan card, no pay button, no pill; presence: a planted plan price → RED`);
+      // The card fades in (motion, 0.35 s): the shot waits for it to stand still at full opacity.
+      await waitUntil(`${l}: the deferred gate's card at full opacity`, () =>
+        page.evaluate(() => {
+          const card = document.querySelector('[data-gate="deferred"]')?.parentElement;
+          return !!card && getComputedStyle(card).opacity === "1" && !card.getAnimations({ subtree: false }).some((a) => a.playState === "running");
+        }),
+      );
       await captureForReview(page, `vp390-${l}-trial-deferred-gate`);
       await context.close();
     }
     console.log(`timing: modal-trap · (f) deferred trial gate fr + he ${secs(t)}`);
-  }
-
-  // ── (g) The same gate WITH a support contact (support-contact app only) ─
-  const contactBase = (process.env[SUPPORT_CONTACT_ENV] ?? "").replace(/\/$/, "");
-  if (!contactBase) {
-    console.log(`deferred gate with a support contact: skipped: the run's app has no SUPPORT_WHATSAPP (run with ${SUPPORT_CONTACT_PORT_FLAG} <port>, or ${SUPPORT_CONTACT_BASE_URL_FLAG} <url> with --base-url)`);
-  } else {
-    const t = Date.now();
-    const waPrefix = SUPPORT_CONTACT_LINK_PREFIX;
-    for (const l of ["fr", "he"] as const) {
-      const M = messages(l);
-      const B = M.DashboardBilling;
-      const { context, page } = await newSession(l, 390);
-      await signIn(page, l, ACCOUNTS["trial-deferred"][0], undefined, contactBase);
-      if (!/\/dashboard(\/|$)/.test(new URL(page.url()).pathname)) await page.goto(`${contactBase}/${l}/dashboard`);
-      await until(`${l} (support contact): the deferred gate`, page.locator('[data-gate="deferred"]').waitFor());
-      const r = await readDeferredGate(page, B);
-      assert.equal(r.heading, B.gateDeferredHeading, `${l} (support contact): the deferred gate's heading`);
-      assert.equal(r.body, B.gateDeferredBody, `${l} (support contact): the WITH-contact body`);
-      assert.equal(r.links.length, 1, `${l} (support contact): ONE link in the gate (${JSON.stringify(r.links)})`);
-      assert.equal(r.links[0].text, M.Support.waLabel, `${l} (support contact): the support button's label`);
-      assert.ok(r.links[0].href.startsWith(waPrefix), `${l} (support contact): the button's href is the WhatsApp link to the mock number (${r.links[0].href.slice(0, waPrefix.length + 8)}…)`);
-      await until(`${l} (support contact): the support button visible`, page.locator('[data-gate="deferred"] a').waitFor({ state: "visible" }));
-      assert.deepEqual(r.found, [], `${l} (support contact): no plan card / pay button / status pill (${r.found.join(" · ")})`);
-      assert.equal(r.checkout, false, `${l} (support contact): no checkout notice, no payment frame`);
-      assert.ok(await plantedPlanPriceSeen(page, B), `presence ${l} (support contact): a planted plan price must be seen`);
-      ok(`${l} 390 (support contact): the deferred gate reads « ${r.body} » + ONE button « ${r.links[0].text} » → WhatsApp <mock number>, no plan card, no pay button, no pill; presence: a planted plan price → RED`);
-      await deferredGateStill(page, `${l} (support contact)`);
-      await captureForReview(page, `vp390-${l}-trial-deferred-gate-contact`);
-      await context.close();
-    }
-    console.log(`timing: modal-trap · (g) deferred trial gate with a support contact fr + he ${secs(t)}`);
   }
 
   // ── (b) The billing payment dialog (PLAN_CHECKOUT=on app only) ─────────

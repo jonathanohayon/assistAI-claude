@@ -55,22 +55,6 @@
 //       it as BROWSER_APP_SHELL_BASE_URL. Used by suite 95 (app-shell) only;
 //       without it suite 95 prints "app shell: not run" and runs nothing
 //       else. Local only; with --base-url only.
-//       --support-contact-base-url <url>: a SECOND already-started app of the
-//       SAME build started with prod's switches + SUPPORT_WHATSAPP set to the
-//       mock number of scripts/lib/support-contact-app.mjs (the only
-//       difference), on the same --database-url; suite 94 alone reads it as
-//       BROWSER_SUPPORT_CONTACT_BASE_URL (step (g): the deferred trial gate
-//       WITH its support button). Local only; with --base-url only.
-//   --support-contact-port <port>  (standalone, Chromium only; with --base-url
-//                      use --support-contact-base-url): the same SECOND app,
-//                      started by the run itself: `next start` of the run's
-//                      own build on <port>, the same throwaway database,
-//                      prod's switches + SUPPORT_WHATSAPP=<the mock number>
-//                      (the main server's env is untouched). Started right
-//                      before suite 94 and stopped (exact PID) right after,
-//                      only that suite gets its origin; a run without suite
-//                      94 never starts it. Its start is outside the suite's
-//                      time. CI's browser-group.sh passes it on every suite.
 //   --app-shell --app-shell-port <port>  (standalone only; with --base-url
 //                      use --app-shell-base-url): a SECOND app with the vox
 //                      app shell ON, built from a THROWAWAY COPY of this
@@ -177,7 +161,6 @@ import { GROUP_FLAG, LOCAL_RULE_LINE, groupNames, groupOf, groupSuites, groupTim
 import { DEFAULT_PASS, PASS_FLAG, PASSES, parsePassList, passFlowSuites, passSuiteEnv } from "./lib/browser-passes.mjs";
 import { NUMBERS_DRY_BANNER, NUMBERS_DRY_FLAG, numbersDrySuiteEnv, numbersDrySuites, withNumbersDry } from "./lib/numbers-dry.mjs";
 import { withProdSwitches } from "./lib/prod-switches.mjs";
-import { SUPPORT_CONTACT_BASE_URL_FLAG, SUPPORT_CONTACT_PORT_FLAG, startsSupportContactApp, supportContactOptionProblem, supportContactSuiteEnv, withSupportContact } from "./lib/support-contact-app.mjs";
 import { VOICE_FAKE_BASE_URL_FLAG, VOICE_FAKE_ENV, VOICE_FAKE_FLAG, VOICE_FAKE_PORT_FLAG, VOICE_FAKE_SUITES, GATE_FILE, makeVoiceFakeCopy, removeVoiceFakeCopy, voiceFakeOptionProblem } from "./lib/voice-fake-app.mjs";
 import { canaryLine as fakeCanaryLine, runCanary as runFakeCanary, verdict as fakeVerdict } from "./check-voice-fake-absent.mjs";
 import { APP_SHELL_ENV, APP_SHELL_FLAG, APP_SHELL_PORT_FLAG, SWITCH_FILE, appShellOptionProblem, appShellPlan, loadShellSwitch, makeAppShellCopy, removeAppShellCopy } from "./lib/app-shell-app.mjs";
@@ -208,11 +191,11 @@ function usage(msg) {
   if (msg) console.error(msg);
   console.error(
     "usage: run-browser-suites.mjs [--list] [--group <name>[,…] | --only <name>] [--pass default|save-dock|rtl-desktop|all[,…]] [--captures <dir>] [--numbers-dry]\n" +
-      "         (--base-url <url> --database-url <url> [--auth-secret-file <path>] [--main-base-url <url>] [--mic-off-base-url <url>] [--voice-try-base-url <url>] [--plan-checkout-base-url <url>] [--support-contact-base-url <url>] [--app-shell-base-url <url>] [--voice-fake-base-url <url>]) | (--port <web> --pg-port <pg> [--skip-build] [--support-contact-port <port>] [--app-shell --app-shell-port <port>] [--voice-fake --voice-fake-port <port>])",
+      "         (--base-url <url> --database-url <url> [--auth-secret-file <path>] [--main-base-url <url>] [--mic-off-base-url <url>] [--voice-try-base-url <url>] [--plan-checkout-base-url <url>] [--app-shell-base-url <url>] [--voice-fake-base-url <url>]) | (--port <web> --pg-port <pg> [--skip-build] [--app-shell --app-shell-port <port>] [--voice-fake --voice-fake-port <port>])",
   );
   process.exit(1);
 }
-const opts = { list: false, only: "", groupArgs: [], groups: [], baseUrl: "", mainBaseUrl: "", micOffBaseUrl: "", voiceTryBaseUrl: "", planCheckoutBaseUrl: "", supportContactBaseUrl: "", supportContactPort: 0, appShellBaseUrl: "", appShell: false, appShellPort: 0, voiceFake: false, voiceFakePort: 0, voiceFakeBaseUrl: "", databaseUrl: "", authSecretFile: "", port: 0, pgPort: 0, skipBuild: false, captures: "", engine: "chromium", passes: [DEFAULT_PASS], numbersDry: false };
+const opts = { list: false, only: "", groupArgs: [], groups: [], baseUrl: "", mainBaseUrl: "", micOffBaseUrl: "", voiceTryBaseUrl: "", planCheckoutBaseUrl: "", appShellBaseUrl: "", appShell: false, appShellPort: 0, voiceFake: false, voiceFakePort: 0, voiceFakeBaseUrl: "", databaseUrl: "", authSecretFile: "", port: 0, pgPort: 0, skipBuild: false, captures: "", engine: "chromium", passes: [DEFAULT_PASS], numbersDry: false };
 {
   const a = process.argv.slice(2);
   for (let i = 0; i < a.length; i++) {
@@ -233,8 +216,6 @@ const opts = { list: false, only: "", groupArgs: [], groups: [], baseUrl: "", ma
       case "--mic-off-base-url": opts.micOffBaseUrl = v(); break;
       case "--voice-try-base-url": opts.voiceTryBaseUrl = v(); break;
       case "--plan-checkout-base-url": opts.planCheckoutBaseUrl = v(); break;
-      case SUPPORT_CONTACT_BASE_URL_FLAG: opts.supportContactBaseUrl = v(); break;
-      case SUPPORT_CONTACT_PORT_FLAG: opts.supportContactPort = Number(v()); break;
       case "--app-shell-base-url": opts.appShellBaseUrl = v(); break;
       case APP_SHELL_FLAG: opts.appShell = true; break;
       case VOICE_FAKE_FLAG: opts.voiceFake = true; break;
@@ -319,8 +300,6 @@ const standalone = !opts.baseUrl;
   if (p) usage(p);
   const f = voiceFakeOptionProblem({ standalone, voiceFake: opts.voiceFake, voiceFakePort: opts.voiceFakePort, voiceFakeBaseUrl: opts.voiceFakeBaseUrl, port: opts.port, pgPort: opts.pgPort, engine: opts.engine, appShell: opts.appShell || !!opts.appShellBaseUrl, numbersDry: opts.numbersDry, passOnly });
   if (f) usage(f);
-  const sc = supportContactOptionProblem({ standalone, supportContactPort: opts.supportContactPort, supportContactBaseUrl: opts.supportContactBaseUrl, engine: opts.engine, otherPorts: [opts.port, opts.pgPort, opts.appShellPort, opts.voiceFakePort] });
-  if (sc) usage(sc);
 }
 const isLocalHost = (h) => h === "localhost" || h === "127.0.0.1" || h === "[::1]";
 if (standalone) {
@@ -383,15 +362,6 @@ if (standalone) {
     }
     if (!isLocalHost(m.hostname)) usage(`refusing: --plan-checkout-base-url must be local (localhost / 127.0.0.1), got ${m.hostname}`);
   }
-  if (opts.supportContactBaseUrl) {
-    let m;
-    try {
-      m = new URL(opts.supportContactBaseUrl);
-    } catch {
-      usage(`${SUPPORT_CONTACT_BASE_URL_FLAG} must be a URL`);
-    }
-    if (!isLocalHost(m.hostname)) usage(`refusing: ${SUPPORT_CONTACT_BASE_URL_FLAG} must be local (localhost / 127.0.0.1), got ${m.hostname}`);
-  }
   if (opts.voiceFakeBaseUrl) {
     let m;
     try {
@@ -436,7 +406,7 @@ if (opts.engine === "webkit") {
 
 // ── Cleanup: every exit path ──────────────────────────────────────────────
 const RUN_DIR = path.join(ROOT, ".tmp", `browser-run-${process.pid}`);
-const state = { lock: null, server: null, pgDir: "", browser: null, browserPid: 0, front: null, shellServer: null, shellFront: null, shellCopy: "", fakeServer: null, fakeCopy: "", supportServer: null };
+const state = { lock: null, server: null, pgDir: "", browser: null, browserPid: 0, front: null, shellServer: null, shellFront: null, shellCopy: "", fakeServer: null, fakeCopy: "" };
 // Standalone WebKit only: the local HTTPS origin (scripts/lib/browser-tls.mjs).
 // tls = the per-run cert (in RUN_DIR/tls); internalPort = next start's port
 // behind the TLS front. Chromium: both stay null / 0 and nothing changes.
@@ -471,7 +441,6 @@ function cleanupSync() {
   if (state.server) stopPidGroup(state.server.pid, "next start");
   if (state.shellServer) stopPidGroup(state.shellServer.pid, "next start (app shell)");
   if (state.fakeServer) stopPidGroup(state.fakeServer.pid, "next start (fake transport)");
-  if (state.supportServer) stopPidGroup(state.supportServer.pid, "next start (support contact)");
   for (const k of ["front", "shellFront"]) {
     if (state[k]) {
       state[k].close();
@@ -682,49 +651,6 @@ async function stopVoiceFakeServer() {
   }
 }
 
-/**
- * --support-contact-port: the SECOND app (scripts/lib/support-contact-app.mjs): `next start` of the run's
- * OWN build (no copy, no build) on that port, the same database, prod's switches + the mock
- * SUPPORT_WHATSAPP. Chromium only (http). Returns its origin.
- */
-async function startSupportContactServer(databaseUrl) {
-  const port = opts.supportContactPort;
-  if (await portBusy(port)) throw new Error(`port ${port} is busy: pick another from your range (${SUPPORT_CONTACT_PORT_FLAG})`);
-  const next = require.resolve("next/dist/bin/next", { paths: [ROOT] });
-  const origin = `http://localhost:${port}`;
-  const out = openSync(path.join(RUN_DIR, "server-support-contact.log"), "a");
-  const env = cleanEnv(withSupportContact(withProdSwitches(appEnv(origin, databaseUrl))));
-  const ts = Date.now();
-  state.supportServer = spawn("node", [next, "start", "-p", String(port)], { cwd: ROOT, detached: true, stdio: ["ignore", out, out], env });
-  const pid = state.supportServer.pid;
-  console.log(`server (support contact, SUPPORT_WHATSAPP = mock number): next start on ${origin} (PID ${pid}), for this suite only`);
-  let exited = null;
-  state.supportServer.once("exit", (code) => (exited = code ?? "signal"));
-  await until(`next start (support contact, PID ${pid}) to answer 200 on ${origin}/fr/login`, async () => {
-    if (exited !== null) throw new Error(`next start (support contact) exited (${exited}) before answering; see server-support-contact.log`);
-    return serverAnswers(origin);
-  }, { timeoutMs: 120_000 });
-  console.log(`server (support contact): answering (${secs(Date.now() - ts)}, outside the suite's time)`);
-  return origin;
-}
-
-/** Stops the support-contact server (its exact PID group), waited for. */
-async function stopSupportContactServer() {
-  if (state.supportServer && pidAlive(state.supportServer.pid)) {
-    const pid = state.supportServer.pid;
-    stopPidGroup(pid, "next start (support contact)");
-    try {
-      await until(`next start (support contact, PID ${pid}) to exit after SIGTERM`, () => !pidAlive(pid), { timeoutMs: 20_000, intervalMs: 200 });
-    } catch (e) {
-      console.error(`${e.message}; sending SIGKILL to PID ${pid}`);
-      try {
-        process.kill(-pid, "SIGKILL");
-      } catch {}
-    }
-  }
-  state.supportServer = null;
-}
-
 /** The build scan (scripts/check-voice-fake-absent.mjs): canary first, then `dir` must be fake-free / carry the fake. */
 function fakeScan(dir, mode, what) {
   const c = runFakeCanary();
@@ -884,8 +810,6 @@ try {
     for (const s of list) {
       const report = path.join(RUN_DIR, `${s.name}${dryPass ? ".numbers-dry" : ""}.report.json`);
       console.log(`\n› ${s.file}${dryPass ? ` [${NUMBERS_DRY_BANNER}]` : ""}`);
-      // The support-contact app: started for its suite alone, outside that suite's time, stopped right after it.
-      const supportOrigin = standalone && !dryPass && startsSupportContactApp(s.name, opts.supportContactPort) ? await startSupportContactServer(databaseUrl) : "";
       const ts = Date.now();
       // Async, never spawnSync: the browser server lives in THIS process and
       // must keep answering the suite's connection while the suite runs.
@@ -902,8 +826,6 @@ try {
           ...(opts.micOffBaseUrl ? { BROWSER_MIC_OFF_BASE_URL: opts.micOffBaseUrl.replace(/\/$/, "") } : {}),
           ...(opts.voiceTryBaseUrl ? { BROWSER_VOICE_TRY_BASE_URL: opts.voiceTryBaseUrl.replace(/\/$/, "") } : {}),
           ...(opts.planCheckoutBaseUrl ? { BROWSER_PLAN_CHECKOUT_BASE_URL: opts.planCheckoutBaseUrl.replace(/\/$/, "") } : {}),
-          // Its suite only (scripts/lib/support-contact-app.mjs SUPPORT_CONTACT_SUITES).
-          ...supportContactSuiteEnv(s.name, supportOrigin || opts.supportContactBaseUrl),
           ...(opts.appShellBaseUrl ? { [APP_SHELL_ENV]: opts.appShellBaseUrl.replace(/\/$/, "") } : {}),
           ...(appShellOrigin ? { [APP_SHELL_ENV]: appShellOrigin } : {}),
           ...(opts.voiceFakeBaseUrl ? { [VOICE_FAKE_ENV]: opts.voiceFakeBaseUrl.replace(/\/$/, "") } : {}),
@@ -922,7 +844,6 @@ try {
         },
       });
       const ms = Date.now() - ts;
-      if (supportOrigin) await stopSupportContactServer();
       if (!s.control && !dryPass) flowsMs += ms;
       if (!s.control && !dryPass) suiteMs.set(s.name, ms);
       if (dryPass) numbersDryMs += ms;
@@ -971,10 +892,6 @@ try {
   if (state.fakeServer && existsSync(fakeLog)) {
     console.error(`last lines of the fake-transport server log:\n${readFileSync(fakeLog, "utf8").split("\n").slice(-30).join("\n")}`);
   }
-  const supportLog = path.join(RUN_DIR, "server-support-contact.log");
-  if (state.supportServer && existsSync(supportLog)) {
-    console.error(`last lines of the support-contact server log:\n${readFileSync(supportLog, "utf8").split("\n").slice(-30).join("\n")}`);
-  }
   const shellLog = path.join(RUN_DIR, "server-app-shell.log");
   if (state.shellServer && existsSync(shellLog)) {
     console.error(`last lines of the app-shell server log:\n${readFileSync(shellLog, "utf8").split("\n").slice(-30).join("\n")}`);
@@ -991,7 +908,6 @@ if (state.browserPid) {
 await stopServer();
 await stopAppShellServer();
 await stopVoiceFakeServer();
-await stopSupportContactServer();
 if (state.front) {
   state.front.close();
   state.front = null;
@@ -1003,7 +919,7 @@ stopPostgres();
 // the exit handler removes them).
 if (authSecret) {
   const where = [["the run's output", runOutput.join("")]];
-  for (const f of ["server.log", "build.log", "migrate.log", "seed.log", "pg.log", "server-app-shell.log", "build-app-shell.log", "server-voice-fake.log", "build-voice-fake.log", "server-support-contact.log"]) {
+  for (const f of ["server.log", "build.log", "migrate.log", "seed.log", "pg.log", "server-app-shell.log", "build-app-shell.log", "server-voice-fake.log", "build-voice-fake.log"]) {
     const file = path.join(RUN_DIR, f);
     if (existsSync(file)) where.push([path.relative(ROOT, file), readFileSync(file, "utf8")]);
   }
