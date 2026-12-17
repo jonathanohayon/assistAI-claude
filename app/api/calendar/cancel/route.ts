@@ -70,7 +70,6 @@ export async function POST(req: NextRequest) {
       event: "cancel_failed",
       message: `Annulation échouée : ${msg.slice(0, 200)}`,
       level: "error",
-      userId: caller.mode === "tenant" ? caller.userId : null,
       metadata: { eventId, error: msg },
     });
     // W2: a tenant session gets a fixed code (detail to the log + the admin-only
