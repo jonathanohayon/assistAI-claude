@@ -15,13 +15,11 @@
 // viewer's OWN browser, ./mic-help), any other error. On ended the box keeps the last conversation; with none it is
 // empty, no prompt (« Recommencer » is the instruction).
 
-import type { TestCarry, TestCoverage } from "./test-coverage";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { browserMicHelpTarget, micHelpKey, micHelpSentence, type MicHelpTarget } from "./mic-help";
 import {
   formatClock,
-  carryList,
   TEST_CARD_MESSAGES,
   toVoiceTestFailure,
   voiceTestEndMessage,
@@ -50,9 +48,6 @@ export interface TestCardProps {
   draft?: VoiceModuleDraft;
   /** The honest line's data (VoiceModuleProps.testUsesDraft / dirty). */
   testUsesDraft?: boolean;
-  /** VP 18/12: how many of the edits the draft test carries, and the carried nouns for « some » (./test-coverage.ts). */
-  testCoverage?: TestCoverage;
-  testCarried?: readonly TestCarry[];
   dirty?: boolean;
   disabled?: boolean;
   note?: ReactNode;
@@ -282,7 +277,7 @@ export function useTestCard(props: TestCardProps, clock: TestCardClock = BROWSER
 export function TestCard(props: TestCardProps) {
   const model = useTestCard(props);
   return (
-    <TestCardView locale={props.locale} disabled={props.disabled} note={props.note} testUsesDraft={props.testUsesDraft} testCoverage={props.testCoverage} testCarried={props.testCarried} dirty={props.dirty} model={model} />
+    <TestCardView locale={props.locale} disabled={props.disabled} note={props.note} testUsesDraft={props.testUsesDraft} dirty={props.dirty} model={model} />
   );
 }
 
@@ -335,8 +330,6 @@ export function TestCardView({
   disabled,
   note,
   testUsesDraft,
-  testCoverage = "all",
-  testCarried = [],
   dirty,
   model,
   micHelp,
@@ -345,8 +338,6 @@ export function TestCardView({
   disabled?: boolean;
   note?: ReactNode;
   testUsesDraft?: boolean;
-  testCoverage?: TestCoverage;
-  testCarried?: readonly TestCarry[];
   dirty?: boolean;
   model: Pick<TestCardModel, "phase" | "lines" | "failure" | "remainingMs" | "start" | "stop" | "canMute" | "muted" | "toggleMute"> &
     Partial<Pick<TestCardModel, "end" | "speaking" | "limitMs">>;
@@ -481,14 +472,9 @@ export function TestCardView({
         testUsesDraft ? (
           <p
             data-vm-test-honest="draft"
-            data-vm-test-coverage={testCoverage}
             className="mb-4 rounded-2xl border border-[var(--vm-border)] border-s-4 border-s-[var(--vm-accent)] px-3 py-2 text-xs leading-snug text-[var(--vm-text)]"
           >
-            {testCoverage === "none"
-              ? m.saveThese
-              : testCoverage === "some"
-                ? `${m.testsUses.replace("{list}", carryList(locale, testCarried.map((c) => m.carryNouns[c])))} ${m.saveOthers}`
-                : m.testsDraft}
+            {m.testsDraft}
           </p>
         ) : (
           <div

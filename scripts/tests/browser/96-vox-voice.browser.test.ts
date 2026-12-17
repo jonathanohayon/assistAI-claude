@@ -14,7 +14,7 @@
 //      card radio is a Tab stop (the checked one) and at most ONE « Écouter » (that card's) before focus leaves the
 //      cards; ArrowRight then ArrowDown MOVE THE FOCUS only (aria-checked unchanged); Space on the focused card
 //      selects it, Enter on the next one too. PRESENCE: tabindex=0 planted on every card → the same walk counts
-//      > 1 stop → RED. Owner capabilities: NO preset chips, NO
+//      > 1 stop → RED. Owner capabilities: NO preset chips, NO developer section, NO
 //      admin fields in the module. PRESENCE: a PLANTED element carrying every one of those attributes is
 //      counted by the same selectors (reception's admin view shows the real ones in suite 91's --captures
 //      only, so the plant is the every-run proof).
@@ -94,8 +94,7 @@ const LISTEN = `${MODULE} [data-voice-listen]`;
 /** What the owner must NOT see in the module, by what it is. */
 const OWNER_ABSENT: Record<string, readonly string[]> = {
   "preset chips": ["[data-vm-presets]"],
-  // DECLARED (VP 18/12): the developer SECTION is now an owner's (the limits + the exact speed, section 11); its
-  // ADMIN fields stay absent (below).
+  "developer section": ['[data-vm-disclosure="developer"]', "[data-vm-dev-fields]", "[data-vm-dev]"],
   "admin fields": ["[data-vm-dev-admin]", "[data-vm-admin-field]", "[data-vm-admin-described]", "[data-vm-admin-badge]"],
 };
 
@@ -420,13 +419,14 @@ void runSuite(async () => {
     await page.evaluate((mod) => {
       const d = document.createElement("div");
       d.id = "planted-owner-absent";
-      for (const a of ["data-vm-presets", "data-vm-dev-admin", "data-vm-admin-field", "data-vm-admin-described", "data-vm-admin-badge"]) d.setAttribute(a, "");
+      for (const a of ["data-vm-presets", "data-vm-dev-fields", "data-vm-dev", "data-vm-dev-admin", "data-vm-admin-field", "data-vm-admin-described", "data-vm-admin-badge"]) d.setAttribute(a, "");
+      d.setAttribute("data-vm-disclosure", "developer");
       document.querySelector(mod)!.appendChild(d);
     }, MODULE);
     const plantedSeen = await countAbsent();
     await page.evaluate(() => document.getElementById("planted-owner-absent")?.remove());
     for (const [k, n] of Object.entries(plantedSeen)) assert.ok(n > 0, `presence: a planted element is counted as ${k} by the same selectors (got ${n})`);
-    ok(`1280: no preset chips, no admin fields for the owner (the developer section is the owner's since VP 18/12); presence: a planted element → ${Object.entries(plantedSeen).map(([k, n]) => `${k} ${n}`).join(", ")} → RED`);
+    ok(`1280: no preset chips, no developer section, no admin fields for the owner; presence: a planted element → ${Object.entries(plantedSeen).map(([k, n]) => `${k} ${n}`).join(", ")} → RED`);
     timing("1. module + theme + capabilities", t);
 
     // ── 3(b). Nothing edited: the ONE bar is disabled ───────────────────
@@ -621,11 +621,10 @@ void runSuite(async () => {
       await role.selectOption("voice");
       await until(`#794 ${l} ${w}: the lend line`, page.locator(`${MODULE} [data-voice-choice-note="lendVoice"]`).waitFor());
       const lend = await lendState();
-      // DECLARED (VP 18/12): « Plus de réglages » now STAYS in lend-voice (the listening fields still matter).
       assert.deepEqual(
         { cards: lend.cards, listen: lend.listen, engine: lend.engine, pace: lend.pace, more: lend.more },
-        { cards: false, listen: false, engine: false, pace: false, more: true },
-        `#794 ${l} ${w}: lend-voice hides the cards, « Écouter », the engine row and pace; keeps « Plus de réglages » (${JSON.stringify(lend)})`,
+        { cards: false, listen: false, engine: false, pace: false, more: false },
+        `#794 ${l} ${w}: lend-voice hides the cards, « Écouter », the engine row, pace and « Plus de réglages » (${JSON.stringify(lend)})`,
       );
       assert.ok(lend.note && lend.language && lend.mic, `#794 ${l} ${w}: lend-voice keeps the line, the language row and the mic test (${JSON.stringify(lend)})`);
       // Q2 (VP 17/12, « each fact once »): every part the line would say is on its own row (lead: the cards, the pace,
@@ -643,57 +642,6 @@ void runSuite(async () => {
       if (w === 1280 && l === "fr") await roleShots("lead-back-1280-fr");
     }
     timing("7. lend-voice role", t);
-
-    // ── 11. VP 18/12: « Plus de réglages » + « Réglages développeur » on vox, per role, on the REAL page ──
-    // Lead: every field (pronunciations included) + the limits + the exact speed. Lend-voice: the listening fields +
-    // the limits; no pronunciations, no exact speed. Asserted on every run (default path); --captures: VP's shots.
-    t = Date.now();
-    const openSections = async () => {
-      for (const name of ["more", "developer"]) {
-        const btn = page.locator(`${MODULE} [data-vm-disclosure="${name}"] button[aria-expanded]`).first();
-        if ((await btn.getAttribute("aria-expanded")) !== "true") await btn.click();
-      }
-      await until("the developer fields", page.locator(`${MODULE} [data-vm-dev="limit"]`).first().waitFor());
-    };
-    const fields = async () =>
-      page.evaluate((m) => {
-        const root = document.querySelector(m);
-        return {
-          patience: !!root?.querySelector('[data-vm-field="patience"]'),
-          keyTerms: !!root?.querySelector('[data-vm-field="keyTerms"]'),
-          pronunciations: !!root?.querySelector('[data-vm-field="pronunciations"]'),
-          limits: root?.querySelectorAll('[data-vm-dev="limit"]').length ?? 0,
-          speed: !!root?.querySelector('[data-vm-dev="speed"]'),
-        };
-      }, MODULE);
-    for (const w of [1280, 390] as const) {
-      await setViewport(page, w);
-      await until(`vox more ${w}: the agent page`, page.goto(agentUrl, { waitUntil: "load" }));
-      await until(`vox more ${w}: the module`, page.locator(MODULE).waitFor());
-      await openSections();
-      const lead = await fields();
-      assert.deepEqual(lead, { patience: true, keyTerms: true, pronunciations: true, limits: 3, speed: true }, `vox more ${w}: lead shows every field (${JSON.stringify(lead)})`);
-      if (process.env.BROWSER_CAPTURES_DIR) {
-        await page.locator(`${MODULE} [data-vm-disclosure="more"]`).scrollIntoViewIfNeeded();
-        await captureForReview(page, `vp-vox-more-lead-${w}`);
-        await page.locator(`${MODULE} [data-vm-disclosure="developer"]`).scrollIntoViewIfNeeded();
-        await captureForReview(page, `vp-vox-dev-lead-${w}`);
-      }
-      await role.selectOption("voice");
-      await until(`vox more ${w}: the lend line`, page.locator(`${MODULE} [data-voice-choice-note="lendVoice"]`).waitFor());
-      await openSections();
-      const lend = await fields();
-      assert.deepEqual(lend, { patience: true, keyTerms: true, pronunciations: false, limits: 3, speed: false }, `vox more ${w}: lend-voice: the listening fields + the limits, no pronunciations, no exact speed (${JSON.stringify(lend)})`);
-      if (process.env.BROWSER_CAPTURES_DIR) {
-        await page.locator(`${MODULE} [data-vm-disclosure="more"]`).scrollIntoViewIfNeeded();
-        await captureForReview(page, `vp-vox-more-lend-${w}`);
-        await page.locator(`${MODULE} [data-vm-disclosure="developer"]`).scrollIntoViewIfNeeded();
-        await captureForReview(page, `vp-vox-dev-lend-${w}`);
-      }
-      await role.selectOption("lead");
-      ok(`vox more ${w}: lead = every field + 3 limits + the exact speed; lend-voice = the listening fields + 3 limits (presence: lead's pronunciations / speed ARE drawn)`);
-    }
-    timing("11. vox « Plus de réglages » + developer per role", t);
 
     // ── 10. Q3 (post-#809 rework): an engine change collapses a control the engine does not set to its sentence ──
     t = Date.now();

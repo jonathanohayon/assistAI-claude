@@ -21,7 +21,6 @@
 // breakpoint anywhere in the module (scripts/tests/voice-module-boundary.test.ts). Every colour is a --vm-* token (./voice-module.css), every
 // string the module's own (./messages.ts). No save here: each site saves with its own bar.
 
-import { editedControls, shownCarries, testCoverage } from "./test-coverage";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import "./voice-module.css";
@@ -254,13 +253,6 @@ export function VoiceModule(props: VoiceModuleProps) {
             draft={value}
             disabled={disabled}
             {...(props.testUsesDraft !== undefined ? { testUsesDraft: props.testUsesDraft } : {})}
-            {...(props.testUsesDraft && props.testCarries
-              ? {
-                  // VP 18/12: is every edited control one the test carries? (./test-coverage.ts)
-                  testCoverage: testCoverage(editedControls(props.value, props.saved, props.capabilities), props.testCarries),
-                  testCarried: shownCarries(props.testCarries, props.capabilities),
-                }
-              : {})}
             {...(props.dirty !== undefined ? { dirty: props.dirty } : {})}
           />
         </div>
