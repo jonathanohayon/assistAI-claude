@@ -8,6 +8,7 @@ import { callMeAccess, callMeAllowed, callMeMode, callMeTarget } from "@/lib/cal
 import { callMeRoomName, dialCallMe } from "@/lib/campaigns/dial";
 import { db } from "@/lib/db";
 import { agentConfigs, events } from "@/lib/db/schema";
+import { callMeAccountRefusal } from "@/lib/call-me-gate";
 import { oldestTenantNumber } from "@/lib/phone/oldest-number";
 import { accountTransferNumber } from "@/lib/tools/store";
 import { logEvent } from "@/lib/logger";
@@ -22,6 +23,8 @@ export const maxDuration = 60;
 // CALL_ME (off | admin | all), OFF by default until worker #33 is live.
 //   200 { ok: true }
 //   403 call_me_disabled (switch off) · admin_only (switch = admin, tenant)
+//   403 trial_exhausted (ended / paused / out-of-minutes trial) · subscription_expired
+//       (expired past its grace): the inbound gate's own rule (lib/call-me-gate.ts), nothing dialled
 //   400 invalid_phone (not one of the account's numbers) · no_tenant_number (no line to call from)
 //   429 too_soon (one call-back every 2 min) · 502 call_failed (no answer / busy / trunk)
 // No supplier name in the response.
@@ -38,6 +41,11 @@ export async function POST(req: NextRequest) {
   const mode = callMeMode();
   const denied = callMeAccess(mode, mode === "admin" ? await sessionIsAdmin() : false);
   if (denied) return NextResponse.json({ error: denied }, { status: 403 });
+  // The agent would refuse this call (the inbound gate: an ended / paused /
+  // out-of-minutes trial, an expired subscription past its grace): refused
+  // HERE, before dialling, so the owner's phone never rings for nothing.
+  const accountRefusal = await callMeAccountRefusal(r.userId);
+  if (accountRefusal) return NextResponse.json({ error: accountRefusal }, { status: 403 });
   const body = (await req.json().catch(() => ({}))) as { phoneNumber?: unknown };
 
   const [cfg] = await db

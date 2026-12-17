@@ -1807,6 +1807,9 @@
     "paymentSuccess": "Paiement réussi — votre abonnement est actif.",
     "paymentFailed": "Le paiement a échoué. Merci de réessayer.",
     "paymentCancelled": "Paiement annulé.",
+    "graceText": "Votre abonnement a expiré. Votre assistant répond encore aux appels entrants jusqu'au {date} : renouvelez-le pour qu'ils ne s'interrompent pas.",
+    "graceRenew": "Renouveler l'abonnement",
+    "graceContact": "Contactez-nous pour le renouveler",
     "billingToggleAria": "Période de facturation",
     "monthly": "Mensuel",
     "annual": "Annuel",
@@ -1873,7 +1876,10 @@
     "pausedSince": "En pause depuis le {date}",
     "gatePausedHeading": "Votre essai est terminé",
     "gatePausedSubtitle": "Souscrivez pour réactiver Tamara. Vos réglages restent, et votre numéro est conservé 30 jours après la pause.",
-    "gatePausedSubtitleClosed": "Vos réglages restent, et votre numéro est conservé 30 jours après la pause."
+    "gatePausedSubtitleClosed": "Vos réglages restent, et votre numéro est conservé 30 jours après la pause.",
+    "gateSubscriptionHeading": "Votre abonnement a expiré",
+    "gateSubscriptionSubtitle": "Votre assistant ne répond plus aux appels. Choisissez une formule pour le réactiver. Vos réglages sont conservés.",
+    "gateSubscriptionSubtitleClosed": "Votre assistant ne répond plus aux appels. Vos réglages sont conservés."
   },
   "DashboardLogs": {
     "metaTitle": "Appels · Tamara",

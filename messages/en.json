@@ -1807,6 +1807,9 @@
     "paymentSuccess": "Payment successful — your subscription is active.",
     "paymentFailed": "Payment failed. Please try again.",
     "paymentCancelled": "Payment cancelled.",
+    "graceText": "Your subscription has expired. Your assistant still answers incoming calls until {date}: renew it so they don't stop.",
+    "graceRenew": "Renew the subscription",
+    "graceContact": "Contact us to renew it",
     "billingToggleAria": "Billing period",
     "monthly": "Monthly",
     "annual": "Annual",
@@ -1873,7 +1876,10 @@
     "pausedSince": "Paused since {date}",
     "gatePausedHeading": "Your trial has ended",
     "gatePausedSubtitle": "Subscribe to reactivate Tamara. Your settings stay, and your number is kept for 30 days after the pause.",
-    "gatePausedSubtitleClosed": "Your settings stay, and your number is kept for 30 days after the pause."
+    "gatePausedSubtitleClosed": "Your settings stay, and your number is kept for 30 days after the pause.",
+    "gateSubscriptionHeading": "Your subscription has expired",
+    "gateSubscriptionSubtitle": "Your assistant no longer answers calls. Choose a plan to reactivate it. Your settings are kept.",
+    "gateSubscriptionSubtitleClosed": "Your assistant no longer answers calls. Your settings are kept."
   },
   "DashboardLogs": {
     "metaTitle": "Calls · Tamara",

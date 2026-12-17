@@ -1,5 +1,7 @@
 // V5: the two customer-space pages over injected dependencies (the page
 // files pass the real ones; the tests pass mocks). SERVER ONLY.
+import { VoxGraceBanner } from "./billing-render";
+import { voxOrdersOn } from "../pricing-source";
 import { notFound } from "next/navigation";
 
 import { AccountNav } from "@/components/vox/AccountNav";
@@ -37,7 +39,7 @@ export async function renderAgentsPage(locale: string, deps: VoxAccountDeps, she
   const l = await requireVox(locale);
   const t = voxT(l);
   const account = await loadVoxAccount(l, deps);
-  const { view, isAdmin, timeZone, numberReleasedAtPause, trialPaused } = account;
+  const { view, isAdmin, timeZone, numberReleasedAtPause, trialPaused, expiredGrace } = account;
   // Task G: CONNECTOR_NUMBERS read HERE with the wizard's own rule
   // (wizard-source.ts); the empty state gets the boolean only.
   const numbersOpen = connectorNumbersOpen(isAdmin, deps.env);
@@ -46,6 +48,16 @@ export async function renderAgentsPage(locale: string, deps: VoxAccountDeps, she
       <PageHead label={voxAccountHeadLabel(t, shell)} title={t("account.agents.h1")} lede={t("account.agents.lede")} />
       <AccountNav locale={l} current="agents" shell={shell} />
       <div className="vx-wrap vx-account__wrap">
+        {/* VP 18/12: an expired PAID subscription in its grace: the banner where the owner lands too. */}
+        <VoxGraceBanner
+          grace={expiredGrace}
+          timeZone={timeZone}
+          ordersOn={voxOrdersOn(deps.env)}
+          supportUrl={supportWhatsappUrl("vox", l, deps.env)}
+          onBilling={false}
+          locale={l}
+          t={t}
+        />
         {/* VP 04/12: where a paused account lands; strictly true. #562: a reused account's own line wins over the paused add line. */}
         <AgentList
           view={view}

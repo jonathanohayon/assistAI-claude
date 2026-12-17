@@ -229,6 +229,7 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   realtime_provider_fallback: "admin", // worker
   realtime_provider_fallback_failed: "admin", // worker
   realtime_provider_refused: "admin", // worker
+  sip_room_unsuffixed: "admin", // worker; NEW admin: an inbound SIP room name arrived without LiveKit's random suffix (dispatch rule config)
   realtime_provider_sample_render_usage: "admin", // web
   realtime_server_error: "admin", // worker
   realtime_server_warning: "admin", // worker

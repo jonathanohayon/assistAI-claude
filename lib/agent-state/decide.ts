@@ -4,7 +4,7 @@
 
 import { heartbeatProblem, type WorkerHeartbeat } from "@/lib/monitoring-rules";
 
-import type { TrialExhaustionCause } from "@/lib/trial";
+import type { InboundRefusalCause } from "@/lib/agent/session-config/trial-gate";
 
 import type { AgentState, AgentStateTrialReason } from "./types";
 
@@ -31,13 +31,15 @@ export async function decideAgentState(checks: AgentStateChecks): Promise<AgentS
 }
 
 /**
- * The trial gate's cause (lib/trial.ts trialExhaustionCause) → agentState
- * reason: an ended or paused trial is trial_ended; a running trial out of
- * minutes is trial_minutes_exhausted (time wins when both are up, decided by
- * the cause itself).
+ * The inbound gate's cause (lib/agent/session-config/trial-gate.ts
+ * inboundTrialRefusal) → agentState reason: an ended or paused trial is
+ * trial_ended; a running trial out of minutes is trial_minutes_exhausted
+ * (time wins when both are up, decided by the cause itself); an expired paid
+ * account past its grace is subscription_inactive.
  */
-export function trialReason(cause: TrialExhaustionCause | null | undefined): AgentStateTrialReason | null {
+export function trialReason(cause: InboundRefusalCause | null | undefined): AgentStateTrialReason | null {
   if (!cause) return null;
+  if (cause === "expired") return "subscription_inactive";
   return cause === "minutes" ? "trial_minutes_exhausted" : "trial_ended";
 }
 
