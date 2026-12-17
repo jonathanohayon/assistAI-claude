@@ -291,7 +291,8 @@ async function main() {
   await nothing("over 4 KB", await patchAs(A, K.own, { ...good, profile: { voiceId: "x".repeat(5000) } }), 400, "invalid_body", before);
   await nothing("not JSON", await patchAs(A, K.own, "{nope"), 400, "invalid_body", before);
   await nothing("warmth while closed", await patchAs(A, K.own, { ...good, profile: { style: { warmth: 4 } } }), 400, "invalid_profile", before);
-  await nothing("an admin key", await patchAs(A, K.own, { ...good, profile: { patience: 1 } }), 400, "invalid_profile", before);
+  // patience is an owner key since the vox more settings (VP 17/12); an engine (admin) key stays refused.
+  await nothing("an admin key", await patchAs(A, K.own, { ...good, profile: { advanced: { fillers: false } } }), 400, "invalid_profile", before);
   await nothing("engine changed", await patchAs(A, K.own, { ...good, engineTag: "000000000000" }), 409, "engine_changed", before);
   await nothing("profile.engine", await patchAs(A, K.own, { ...good, profile: { engine: "auto" } }), 400, "invalid_body", before);
   await nothing("profile.model", await patchAs(A, K.own, { ...good, profile: { model: null } }), 400, "invalid_body", before);
