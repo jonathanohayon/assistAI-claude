@@ -23,6 +23,10 @@
 //      (c) unclassified messages kept: RED.
 //   6. The SQL lists (ORPHAN_MESSAGE_KEPT_LISTS) say the same as the decision
 //      for every table name, the prefix families and unknown names.
+//   7. The four RETIRED names prod's first count met unclassified
+//      (contact_added, signup_cancelled: tenant; reasoning_effort_*: admin):
+//      each classified, its sample row's decision; a planted unknown name
+//      is still unclassified (presence control).
 // lib/db is the fake database for part 4 (no Postgres); network off. Mock data only.
 // Run with:  npx tsx scripts/tests/orphan-events-scrub.test.ts
 import Module from "node:module";
@@ -173,6 +177,69 @@ for (const p of ADMIN_EVENT_PREFIXES) assert.equal(decideOrphanEventScrub({ ...c
 const unk = decideOrphanEventScrub({ ...cleanSystemRow, eventName: UNCLASSIFIED_EVENT, message: "x" });
 assert.ok(unk && unk.blankMessage && unk.metadata === null && unk.unclassified, "an unknown name with clean metadata: message alone is a change");
 ok("decision: tenant + unclassified scrubbed + message \"\" (U = unclassified only), admin keys gone + message kept, system unchanged, after-cutoff / linked out of scope, idempotent");
+
+// ── 7. the four RETIRED names prod's first count met unclassified ──────────
+// Each row is shaped like what the name carried WHEN it was logged (git
+// history, lib/event-classes.ts comments), mock data only.
+{
+  const retired: Array<{ row: OrphanEventRow; cls: "tenant" | "admin"; blank: boolean; metadata: Record<string, unknown> | null }> = [
+    {
+      // app/api/sheets/contact/route.ts @7936fdbb: the caller's name, phone, e-mail, notes.
+      row: { userId: null, createdAt: BEFORE, eventName: "contact_added", message: "Contact ajouté : planted-name-8812 · +15550001234", metadata: { name: "planted-name-8812", phone: "+15550001234", email: "planted@example.com", notes: "planted note" } },
+      cls: "tenant",
+      blank: true,
+      metadata: {},
+    },
+    {
+      // app/api/auth/cancel-signup/route.ts @30bf2a28: the e-mail in clear (before a160bb95).
+      row: { userId: null, createdAt: BEFORE, eventName: "signup_cancelled", message: "Signup annulé par planted@example.com avant vérification — compte supprimé", metadata: { email: "planted@example.com" } },
+      cls: "tenant",
+      blank: true,
+      metadata: {},
+    },
+    {
+      // worker agent.ts @ba07fac: fixed param-path labels.
+      row: { userId: null, createdAt: BEFORE, eventName: "reasoning_effort_exhausted", message: "Toutes les variantes (4) ont été rejetées par OpenAI Realtime", metadata: { variants: ["session.reasoning_effort", "session.reasoning.effort"] } },
+      cls: "admin",
+      blank: false,
+      metadata: {},
+    },
+    {
+      // worker agent.ts @ba07fac: a fixed label + the supplier's error text about our session.update.
+      row: { userId: null, createdAt: BEFORE, eventName: "reasoning_effort_rejected", message: "session.reasoning_effort rejeté : Unknown parameter: 'session.reasoning_effort'.", metadata: { variant: "session.reasoning_effort", param: "session.reasoning_effort", error: "Unknown parameter" } },
+      cls: "admin",
+      blank: false,
+      metadata: {},
+    },
+  ];
+  for (const { row, cls, blank, metadata } of retired) {
+    assert.equal(isClassifiedEventName(row.eventName), true, `${row.eventName}: classified`);
+    assert.equal(eventClass(row.eventName), cls, `${row.eventName}: ${cls}`);
+    const c = decideOrphanEventScrub(row);
+    assert.ok(c, `${row.eventName}: the row changes`);
+    assert.equal(c.unclassified, false, `${row.eventName}: no longer counted in U`);
+    assert.equal(c.blankMessage, blank, `${row.eventName}: message ${blank ? "blanked" : "kept"}`);
+    assert.deepEqual(c.metadata, metadata, `${row.eventName}: metadata scrubbed to ${JSON.stringify(metadata)}`);
+    assert.equal(orphanMessageKeptByLists(row.eventName), !blank, `${row.eventName}: the SQL lists agree`);
+  }
+  // The later signup_cancelled shape (a160bb95 → 4357d7e2): the user id in the message, an e-mail hash.
+  const later = decideOrphanEventScrub({ userId: null, createdAt: BEFORE, eventName: "signup_cancelled", message: "Signup annulé par 00000000-0000-4000-8000-00000000000b avant vérification — compte supprimé", metadata: { emailHash: "0123456789ab" } });
+  assert.ok(later && later.blankMessage && isDeepEqualEmpty(later.metadata), "signup_cancelled (later shape): message blanked, emailHash dropped");
+  // Presence control: a planted unknown name is STILL unclassified (blanked + counted in U).
+  const planted = decideOrphanEventScrub({ userId: null, createdAt: BEFORE, eventName: "planted_unknown_event_7731", message: "planted-name-8812", metadata: {} });
+  assert.ok(planted && planted.unclassified && planted.blankMessage, "presence: an unknown name is still unclassified");
+  // The summary over the four: unclassified 0.
+  const fourChanges = retired.map(({ row }) => decideOrphanEventScrub(row)!);
+  const u = fourChanges.filter((c) => c.unclassified).length;
+  assert.equal(
+    orphanEventsSummary({ state: "counted", examined: 4, wouldChange: fourChanges.length, unclassified: u, total: 4, unclassifiedNames: [] }),
+    "orphan events to scrub: 4 in scope (would change 4, of which unclassified: 0; ~1 daily pass at 5000/run)",
+  );
+  ok("retired names: contact_added + signup_cancelled tenant (message \"\", metadata {}), reasoning_effort_* admin (message kept, metadata {}); a planted unknown name still unclassified");
+}
+function isDeepEqualEmpty(m: Record<string, unknown> | null): boolean {
+  return !!m && Object.keys(m).length === 0;
+}
 
 // ── 6. the SQL lists ≡ the decision ────────────────────────────────────────
 const probe = [...Object.keys(EVENT_CLASSES), ...ADMIN_EVENT_PREFIXES.map((p) => `${p}x_future`), UNCLASSIFIED_EVENT, "", "realtime_providerX"];
