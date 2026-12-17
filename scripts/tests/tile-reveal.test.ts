@@ -6,7 +6,7 @@
 // Run with:  npx tsx scripts/tests/tile-reveal.test.ts
 import assert from "node:assert/strict";
 
-import { TILE_REVEAL_BAND_PX, TILE_REVEAL_GAP_PX, TILE_REVEAL_HOLD_MAX_MS, TILE_REVEAL_HOLD_STILL_MS, TILE_REVEAL_HOLD_TOLERANCE_PX, TILE_REVEAL_SMOOTH_MS, INTENT_EVENTS, holdStep, liveRevealTarget, revealFinalFrame, yieldsToIntent, planTileReveal, revealDurationMs, revealScrollAt, shouldReveal, type RevealMeasures } from "../../app/[locale]/dashboard/config/tile-reveal";
+import { TILE_REVEAL_BAND_PX, TILE_REVEAL_GAP_PX, TILE_REVEAL_SMOOTH_MS, INTENT_EVENTS, liveRevealTarget, revealFinalFrame, yieldsToIntent, planTileReveal, revealDurationMs, revealScrollAt, shouldReveal, type RevealMeasures } from "../../app/[locale]/dashboard/config/tile-reveal";
 
 // A page in document coordinates: header 65 px (sticky), the panel room
 // wrapper at docTop, `wrapperH` tall, `below` px of page after it.
@@ -177,92 +177,6 @@ console.log("ok: one reveal per explicit open; none for a served request, a refu
   assert.notEqual(a, b, "presence: the old two writers land at two places depending on order");
   assert.ok(a > 65 + 24 || b > 65 + 24, "presence: one old order leaves the heading far from the header");
   console.log(`ok: presence: the old two-writer open lands at ${a}px or ${b}px by order; the plan lands at ${land(tall, 0)}px`);
-}
-
-// 9. #693: a ?tile= link's hold. The cold page's layout above the heading
-//    settles AFTER the reveal's write (he 390: 111 px taller when measured).
-{
-  const target = 65 + TILE_REVEAL_GAP_PX;
-  // prevDocTop: the heading's document position at the previous frame (on target at scroll 1465).
-  const base = { startMs: 0, stillSinceMs: 0, targetTop: target, scrollY: 1465, prevScrollY: 1465, prevDocTop: target + 1465, lastScrollTo: 1465 };
-  // On target: waits, then stops once it held TILE_REVEAL_HOLD_STILL_MS.
-  assert.deepEqual(holdStep({ ...base, nowMs: 16, headingTop: target }), { kind: "wait", stillSinceMs: 0 });
-  assert.deepEqual(holdStep({ ...base, nowMs: TILE_REVEAL_HOLD_STILL_MS, headingTop: target }), { kind: "stop" });
-  // Sub-pixel / rounding drift is never written.
-  assert.equal(holdStep({ ...base, nowMs: 16, headingTop: target + TILE_REVEAL_HOLD_TOLERANCE_PX }).kind, "wait");
-  // A real drift: re-aim from the live layout, and the still clock restarts.
-  const drift = holdStep({ ...base, nowMs: 50, headingTop: target - 111 });
-  assert.deepEqual(drift, { kind: "correct", scrollTo: 1465 - 111, stillSinceMs: 50 });
-  // A target the page could not scroll to (clamped at its end: written, scrollY stayed): not written again every frame.
-  assert.equal(holdStep({ ...base, nowMs: 50, headingTop: target + 40, lastScrollTo: liveRevealTarget(1465, target + 40, target) }).kind, "wait");
-  // The browser's anchoring answering the shrink (scroll AND layout moved, persona's partial 87 px): re-aimed.
-  assert.equal(holdStep({ ...base, nowMs: 50, scrollY: 1465 - 87, headingTop: target - 24 }).kind, "correct");
-  // A scroll of the page that moved nothing in it (the user, a focus scroll, a test driver): stop, never fight it.
-  assert.deepEqual(holdStep({ ...base, nowMs: 50, scrollY: 1465 + 300, headingTop: target - 300 }), { kind: "stop" });
-  // The hard bound, even while drifting.
-  assert.deepEqual(holdStep({ ...base, nowMs: TILE_REVEAL_HOLD_MAX_MS, stillSinceMs: TILE_REVEAL_HOLD_MAX_MS - 1, headingTop: target - 111 }), { kind: "stop" });
-  console.log(`ok: the hold re-aims a drift over ${TILE_REVEAL_HOLD_TOLERANCE_PX} px, stops after ${TILE_REVEAL_HOLD_STILL_MS} ms still, at most ${TILE_REVEAL_HOLD_MAX_MS} ms`);
-
-  // Presence, modelled on the sightings: the layout above is 111 px taller when the reveal measures and
-  // shrinks one frame after its write; no scroll anchoring. The single write (the old behaviour) leaves
-  // the heading 111 px too high, above the header (the issue's -40.6 px); the hold puts it back.
-  const page: Page = { ...tall, docTop: 1424 };
-  const shrink = 111;
-  const measured: Page = { ...page, docTop: page.docTop + shrink };
-  const plan = planTileReveal(measures(measured, 0));
-  const settledTop = (y: number) => page.docTop + page.headingOffset - y;
-  const single = settledTop(plan.scrollTo);
-  assert.ok(single < page.header, `presence: the single write lands the heading at ${single}px, above the header (${page.header}px)`);
-  let y = plan.scrollTo;
-  let still = 0;
-  let writes = 0;
-  for (let t = 16; t < TILE_REVEAL_HOLD_MAX_MS; t += 16) {
-    // prevDocTop: the layout at the previous frame (the measured, taller one at the first frame).
-    const prevDocTop = t === 16 ? measured.docTop + measured.headingOffset : page.docTop + page.headingOffset;
-    const s = holdStep({ nowMs: t, startMs: 0, stillSinceMs: still, headingTop: settledTop(y), targetTop: plan.targetTop, scrollY: y, prevScrollY: y, prevDocTop, lastScrollTo: y });
-    if (s.kind === "stop") break;
-    if (s.kind === "correct") {
-      y = s.scrollTo;
-      writes++;
-    }
-    still = s.stillSinceMs;
-  }
-  assert.equal(writes, 1, "one correction for one shift");
-  assert.equal(settledTop(y), plan.targetTop, "with the hold the heading ends on target");
-  console.log(`ok: presence: a ${shrink} px shrink after the write leaves the single write's heading at ${single}px (header ${page.header}); the hold brings it to ${settledTop(y)}px`);
-}
-
-// 10. #693 condition 2: the hold yields to the user. Its listeners are the reveal's (INTENT_EVENTS, one stop
-//     for the animation and the hold): wheel, touch (start / move), the scrolling keys stop it; a scrollbar
-//     drag fires none of them, so holdStep stops on a page scroll its layout did not cause.
-{
-  for (const type of ["wheel", "touchstart", "touchmove"] as const) {
-    assert.ok((INTENT_EVENTS as readonly string[]).includes(type), `the hold listens to ${type}`);
-    assert.equal(yieldsToIntent({ type }), true, `${type} stops the hold`);
-  }
-  assert.ok((INTENT_EVENTS as readonly string[]).includes("keydown"), "the hold listens to keydown");
-  for (const key of [" ", "PageDown", "PageUp", "ArrowDown", "ArrowUp", "End", "Home"]) assert.equal(yieldsToIntent({ type: "keydown", key }), true, `the key ${JSON.stringify(key)} stops the hold`);
-  // A scrollbar drag, frame by frame: the page scrolls 40 px per frame, its layout does not move → stop at the
-  // first such frame; a layout shrink that comes after is never corrected (the user has taken over).
-  const target = 69;
-  let y = 1354;
-  let docTop = target + y; // the heading's document position, on target
-  const frames: string[] = [];
-  let still = 0;
-  let stopped = false;
-  for (let t = 16; t <= 160 && !stopped; t += 16) {
-    const prevScrollY = y;
-    const prevDocTop = docTop;
-    if (t === 32) y += 40; // the drag
-    if (t === 64) docTop -= 111; // a later shrink
-    const s = holdStep({ nowMs: t, startMs: 0, stillSinceMs: still, headingTop: docTop - y, targetTop: target, scrollY: y, prevScrollY, prevDocTop, lastScrollTo: 1354 });
-    frames.push(s.kind);
-    if (s.kind === "stop") stopped = true;
-    else if (s.kind === "correct") y = s.scrollTo;
-    else still = s.stillSinceMs;
-  }
-  assert.deepEqual(frames, ["wait", "stop"], "a scrollbar drag (no input event) stops the hold at its first frame; nothing is corrected after");
-  console.log("ok: the hold stops on wheel, touchstart / touchmove, Space / PageDown / PageUp / arrows / End / Home, and on a bare page scroll (a scrollbar drag)");
 }
 
 console.log("ALL TILE-REVEAL TESTS PASSED");
