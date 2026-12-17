@@ -261,7 +261,8 @@ function mainLogicFull(tenantId: string, lang: "fr" | "he" | "en", events: Remin
     logs.push({
       source: "whatsapp",
       event: "appointment_reminder_sent",
-      message: `Rappel J-1 → ${phone} (${TOMORROW} ${time})`,
+      // The event code since the closed-failure change: the number is not in the text.
+      message: "appointment_reminder_sent",
       userId: tenantId,
       metadata: { eventId: ev.id, phone, sid: `SM${sends.length}` },
     });
