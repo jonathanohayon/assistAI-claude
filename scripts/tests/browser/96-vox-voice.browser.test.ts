@@ -55,7 +55,10 @@
 //      top), then each other engine option is chosen (a draft edit, never saved) until one shows the module's
 //      sentence ([data-vm-engine-hidden]); its slots and the bottom must be within 1 px of before (no timing: the
 //      geometry before / after), the sentence the module's own. PRESENCE: the held slot's min-height removed in
-//      page → the same read differs → RED. The original option is put back. The CASE IS SEEDED (VP 17/12 item 7:
+//      page → the same read differs → RED. The original option is put back. The page's first render keeps the style
+//      rollout gate closed (account-source.ts, `opened` {} until its switch lands); the voice route's answers honour
+//      it, so the section first SAVES one voice change (another card; voice_config put back in the finally) and works
+//      on the view that save returns. The CASE IS SEEDED (VP 17/12 item 7:
 //      seed.sql opens warmth + emotion on OpenAI only, so « Comme le compte » shows them and the Grok option does
 //      not; pinned by scripts/tests/voice-module-q3-seed-premise.test.ts): no option hiding a control → RED (the
 //      check may never run empty).
@@ -623,6 +626,15 @@ void runSuite(async () => {
       await until("q3 engine: the agent page", page.reload({ waitUntil: "load" }));
       await until("q3 engine: the module", page.locator(MODULE).waitFor());
       await networkQuiet(page, "q3 engine 1280", 300, 20_000);
+      // The page's first render keeps the style rollout gate closed (account-source.ts: `opened` stays {} until its
+      // switch lands); the voice route's answers honour it (connector-voice-deps.ts getStyleOpened). So ONE voice save
+      // (another card, put back in the finally with the rest of voice_config) brings the seeded switch on screen.
+      await page.locator(`${RADIOS}[aria-checked="false"]`).first().click();
+      await waitUntil("q3 engine: « Enregistrer » enabled", () => save.isEnabled());
+      const patched = page.waitForResponse((r) => new URL(r.url()).pathname === VOICE_PATH && r.request().method() === "PATCH");
+      await save.click();
+      assert.equal((await patched).status(), 200, "q3 engine: the voice save answered 200 (its view carries the opened controls)");
+      await networkQuiet(page, "q3 engine: after the save", 300, 10_000);
       const engine = page.locator(`${MODULE} [data-voice-engine]`);
       assert.ok((await engine.count()) > 0, "q3 engine: the engine row (VOX_ENGINE_CHOICE=on, prod's switch)");
       {
