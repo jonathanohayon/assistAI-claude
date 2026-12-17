@@ -227,21 +227,28 @@ function testPlace(page: Page): Promise<{ panel: { left: number; right: number; 
 const under = (p: NonNullable<Awaited<ReturnType<typeof testPlace>>>) => p.test.top >= p.panel.bottom - 0.5;
 
 /**
- * Test-only (VP 17/12): hold a PLAYING sample at ~40 % for the shot: the live audio paused, then seeked to 40 % of
- * its duration (a seek fires timeupdate, which the module's ring reads); returns the ring's value once it is 20–80.
+ * Test-only (VP 17/12): hold a PLAYING sample at a mid point for the shot: each live audio is paused at its first
+ * timeupdate past 30 % of its duration (in the page, so no tick is missed; capped at 8 s, never hangs), then the
+ * module's ring is read until it shows 20–80 %.
  */
 async function holdAtForty(page: Page, audios: "__q2Audios" | "__vmAudios", ring: Locator): Promise<number> {
   await page.evaluate(async (key) => {
-    const list = ((window as unknown as Record<string, HTMLMediaElement[] | undefined>)[key] ?? []).filter((a) => !a.paused || a.currentTime > 0);
-    for (const a of list) {
-      a.pause();
-      if (!Number.isFinite(a.duration) || a.duration <= 0) await new Promise((r) => a.addEventListener("loadedmetadata", r, { once: true }));
-      await new Promise<void>((r) => {
-        a.addEventListener("seeked", () => r(), { once: true });
-        a.currentTime = a.duration * 0.4;
-      });
-      a.dispatchEvent(new Event("timeupdate"));
-    }
+    const live = ((window as unknown as Record<string, HTMLMediaElement[] | undefined>)[key] ?? []).filter((a) => !a.paused && (a.getAttribute("src") ?? "") !== "");
+    const held = live.map(
+      (a) =>
+        new Promise<void>((resolve) => {
+          const check = () => {
+            if (Number.isFinite(a.duration) && a.duration > 0 && a.currentTime / a.duration >= 0.3) {
+              a.removeEventListener("timeupdate", check);
+              a.pause();
+              resolve();
+            }
+          };
+          a.addEventListener("timeupdate", check);
+          check();
+        }),
+    );
+    await Promise.race([Promise.all(held), new Promise((r) => setTimeout(r, 8000))]);
   }, audios);
   return (await waitUntil("the ring between 20 and 80 %", async () => {
     const v = Number(await ring.getAttribute("data-vm-listen-progress"));
