@@ -36,6 +36,16 @@
 //     originalEvent: 2 rows (2 names) in the window + 1 older → exactly the
 //     two, on the count line and the write run's admin line; none → 0; its
 //     query plan uses events_user_event_created_idx.
+//   - SCOPE B / T (VP 17/12, CUTOFF2 = 2026-12-17T05:20:00Z): user-less tenant /
+//     unclassified (+ audit) rows in [CUTOFF, CUTOFF2) and tenant_deleted rows of
+//     the old shape (on the admin's row, any date): SQL ≡ decision per scope,
+//     the scopes disjoint; count-only counts each (table byte-identical);
+//     write cleans exactly them (admin B-window rows, rows at / after CUTOFF2,
+//     current tenant_deleted, admin_subscription_set byte-identical); a 2nd
+//     run records B's / T's own markers, a 3rd is drained on all three; the
+//     admin line carries each scope's part; the B / T count plans printed.
+//     (The A-scope seeds AT / after CUTOFF are admin-class since scope B:
+//     a tenant row there is B's now.)
 // Test-only: seeding pre-cutoff rows AFTER the scope drained is something
 // prod cannot do (the scope is closed), so seed() also deletes the marker
 // (reopen()), as the 04 re-verify would on finding them.
@@ -46,7 +56,7 @@
 
 import assert from "node:assert/strict";
 
-import type { OrphanEventsScrubbed, OrphanEventsScrubResult, OrphanScrubWriteOps } from "../../lib/events/orphan-scrub";
+import type { OrphanEventsScrubbed, OrphanEventsScrubResult, OrphanEventsWriteRun, OrphanScrubWriteOps } from "../../lib/events/orphan-scrub";
 
 // No network, before any driver is imported (the drivers load in main()); an attempt FAILS the suite at the end.
 let networkAttempts = 0;
@@ -108,8 +118,9 @@ const SEEDS: Seed[] = [
   { key: "adminPrefix", userId: null, at: BEFORE, event: "realtime_provider_future", message: "provider diagnostic", metadata: JSON.stringify({ n: 1 }), changes: false },
   // out of scope: after the cutoff, and a live account's
   { key: "edgeBefore", userId: null, at: EDGE_BEFORE, event: "client_added", message: TENANT_MSG, metadata: JSON.stringify({ name: "planted-name-8812", fromNumber: "+15550001234" }), changes: true },
-  { key: "edgeAt", userId: null, at: EDGE_AT, event: "client_added", message: TENANT_MSG, metadata: JSON.stringify({ name: "planted-name-8812", fromNumber: "+15550001234" }), changes: false },
-  { key: "after", userId: null, at: AFTER, event: "client_added", message: TENANT_MSG, metadata: JSON.stringify({ name: "planted-name-8812", fromNumber: "+15550001234" }), changes: false },
+  // ADMIN-class (scope B, CUTOFF <= created < CUTOFF2, takes TENANT rows there): the personal keys A WOULD drop if its bound let them in.
+  { key: "edgeAt", userId: null, at: EDGE_AT, event: "agent_config_loaded", message: TENANT_MSG, metadata: JSON.stringify({ name: "planted-name-8812", fromNumber: "+15550001234" }), changes: false },
+  { key: "after", userId: null, at: AFTER, event: "agent_config_loaded", message: TENANT_MSG, metadata: JSON.stringify({ name: "planted-name-8812", fromNumber: "+15550001234" }), changes: false },
   { key: "live", userId: LIVE, at: BEFORE, event: "client_added", message: TENANT_MSG, metadata: JSON.stringify({ name: "planted-name-8812", fromNumber: "+15550001234" }), changes: false },
 ];
 
@@ -123,17 +134,29 @@ async function main() {
   const { sql, and, isNull, lt } = await import("drizzle-orm");
   const { db } = await import("../../lib/db");
   const { events } = await import("../../lib/db/schema");
-  const { accountlessTenantEventsPart, decideOrphanEventScrub, ORPHAN_EVENTS_CUTOFF, ORPHAN_EVENTS_SCRUB_CAP, ORPHAN_EVENTS_SCRUB_HOUR_UTC, orphanEventsSummary, orphanScrubDrainedKey, orphanScrubRunLine } = await import("../../lib/events/orphan-scrub");
-  const { accountlessTenantEventsQuery, countAccountlessTenantEvents, orphanCandidateSql, orphanEventsScrubHook, orphanScrubDbOps, runOrphanEventsScrub } = await import("../../lib/events/orphan-scrub-run");
+  const { accountlessTenantEventsPart, decideOrphanEventScrub, ORPHAN_EVENTS_CUTOFF, ORPHAN_EVENTS_CUTOFF2, ORPHAN_EVENTS_SCRUB_CAP, ORPHAN_EVENTS_SCRUB_HOUR_UTC, ORPHAN_SCOPE_LABELS, orphanEventsSummary, orphanScopeDrainedKey, orphanScrubDrainedKey, orphanScrubRunLine } = await import("../../lib/events/orphan-scrub");
+  const { accountlessTenantEventsQuery, countAccountlessTenantEvents, orphanCandidateSql, orphanEventsScrubHook, orphanScopeSql, orphanScrubDbOps, runOrphanEventsScrub } = await import("../../lib/events/orphan-scrub-run");
+  const LA = ORPHAN_SCOPE_LABELS.A;
+  const LB = ORPHAN_SCOPE_LABELS.B;
+  const LT = ORPHAN_SCOPE_LABELS.T;
+  /** The B / T parts of a count line while both are empty. */
+  const BT0 = `; ${LB}: 0 in scope; ${LT}: 0 in scope`;
+  /** The B / T parts of a write summary while both changed nothing. */
+  const BT_DONE = `; ${LB}: 0 (of which unclassified: 0; remaining: 0); ${LT}: 0 (of which unclassified: 0; remaining: 0)`;
 
   assert.equal(ORPHAN_EVENTS_CUTOFF.toISOString(), "2026-12-15T04:14:00.000Z");
   // A write run's admin line (created now()) must be OUT of scope, or the run would scrub its own lines.
   assert.ok(Date.now() > ORPHAN_EVENTS_CUTOFF.getTime(), "the suite clock is after the cutoff");
   /** A write result without its wall-clock fields (elapsedMs, routeElapsedMs), for exact comparisons. */
-  const stable = (r: OrphanEventsScrubResult) => {
+  /** Scope A's run within a write run (the sections before scope B assert A; B / T are asserted in their own section). */
+  const A = (r: OrphanEventsScrubResult): OrphanEventsScrubbed => {
     assert.equal(r.state, "scrubbed");
+    return (r as OrphanEventsWriteRun).scopes.A;
+  };
+  /** Scope A's run (a whole write run, or A's run already taken out of one) without its wall-clock fields. */
+  const stable = (r: OrphanEventsScrubResult | OrphanEventsScrubbed) => {
     // The marker (with its wall-clock time) and the verify flag are asserted apart, where they matter.
-    const { elapsedMs, routeElapsedMs, verify: _verify, marker: _marker, ...rest } = r as OrphanEventsScrubbed;
+    const { elapsedMs, routeElapsedMs, verify: _verify, marker: _marker, scope: _scope, ...rest } = "scopes" in r || r.state !== "scrubbed" ? A(r as OrphanEventsScrubResult) : r;
     assert.ok(elapsedMs >= 0 && routeElapsedMs >= elapsedMs, "the times are measured");
     return rest;
   };
@@ -194,10 +217,10 @@ async function main() {
   const { unclassifiedNames: countedNames, accountless: countedAccountless, ...countedRest } = counted as Extract<typeof counted, { state: "counted" }>;
   assert.deepEqual(countedAccountless, { total: 0, byName: [] }, "no accountless tenant event yet");
   // total = the REAL count of candidate rows in the seed (the SQL set above), not N.
-  assert.deepEqual(countedRest, { state: "counted", examined: inScopeCount, wouldChange: expectedSet.length, unclassified: unclassifiedCount, total: sqlSet.length });
+  assert.deepEqual(countedRest, { state: "counted", examined: inScopeCount, wouldChange: expectedSet.length, unclassified: unclassifiedCount, total: sqlSet.length, totalB: 0, totalT: 0 });
   assert.equal(sqlSet.length, 13);
   assert.deepEqual([...countedNames].sort(), UNCLASSIFIED_NAMES, "U's names = the seeded unclassified names");
-  assert.equal(orphanEventsSummary(counted), "orphan events to scrub: 13 in scope (would change 13, of which unclassified: 2 [some_future_event, worker_event_unclassified]; when on: ~1 pass of 5000, up to 12 per hourly run: ~1 hourly run)" + NO_ACC);
+  assert.equal(orphanEventsSummary(counted), `orphan events to scrub: ${LA}: 13 in scope (would change 13, of which unclassified: 2 [some_future_event, worker_event_unclassified]; when on: ~1 pass of 5000, up to 12 per hourly run: ~1 hourly run)${BT0}` + NO_ACC);
   assert.deepEqual(await snapshot(), before, "count-only: the WHOLE events table byte-identical");
   ok(`count-only: « ${orphanEventsSummary(counted)} », the events table byte-identical`);
 
@@ -212,20 +235,36 @@ async function main() {
     assert.equal(lines.length, beforeCount + 1, "ONE admin line per write run");
     return lines.at(-1)!;
   };
+  /**
+   * A write run's admin line carries each scope's part (" | "); the A-scope
+   * sections compare its A part, as the line read before scope B: the head,
+   * A's part, then the accountless part. B / T: their own section.
+   */
+  const aLine = (m: string) => {
+    const head = /^Orphan events scrub \(write(?:, daily re-verify)?\): /.exec(m);
+    assert.ok(head, m);
+    const rest = m.slice(head[0].length);
+    const iB = rest.indexOf(` | ${LB}: `);
+    const iT = rest.indexOf(` | ${LT}: `);
+    const iAcc = rest.lastIndexOf("; tenant events written without an account");
+    assert.ok(rest.startsWith(`${LA}: `) && iB > 0 && iT > iB && iAcc > iT, `each scope's part, in order: ${m}`);
+    return head[0] + rest.slice(LA.length + 2, iB) + rest.slice(iAcc);
+  };
   const wrote = await runOrphanEventsScrub("on");
   assert.equal(wrote.state, "scrubbed");
   const { unclassifiedNames: wroteNames, ...wroteRest } = stable(wrote);
   assert.deepEqual(wroteRest, { state: "scrubbed", changed: expectedSet.length, unclassified: unclassifiedCount, remaining: 0, passes: 1, stoppedBy: null });
   {
     const line = await newLine(0);
-    assert.equal(line.message, orphanScrubRunLine(wrote as OrphanEventsScrubbed) + NO_ACC);
-    assert.match(line.message, /^Orphan events scrub \(write\): 13 rows changed in \d+ ms over 1 pass \(remaining: 0\); tenant events written without an account \(last 24 h\): 0$/);
+    assert.equal(aLine(line.message), orphanScrubRunLine(A(wrote)) + NO_ACC);
+    assert.match(aLine(line.message), /^Orphan events scrub \(write\): 13 rows changed in \d+ ms over 1 pass \(remaining: 0\); tenant events written without an account \(last 24 h\): 0$/);
     assert.equal(line.level, "info");
     assert.equal(line.user_id, null, "no account on the line");
-    assert.deepEqual(Object.keys(JSON.parse(line.m)).sort(), ["accountless", "changed", "elapsedMs", "marker", "markerAt", "overBudget", "passes", "remaining", "routeElapsedMs", "stoppedBy", "verify"], "counts, times and the marker only");
+    assert.deepEqual(Object.keys(JSON.parse(line.m)).sort(), ["accountless", "changed", "elapsedMs", "overBudget", "passes", "routeElapsedMs", "scopes", "stoppedBy", "verify"], "counts, times and the scopes only");
+    assert.deepEqual(Object.keys(JSON.parse(line.m).scopes).sort(), ["A", "B", "T"]);
   }
   assert.deepEqual([...wroteNames].sort(), UNCLASSIFIED_NAMES, "write mode: U's names = the seeded unclassified names");
-  assert.equal(orphanEventsSummary(wrote), "orphan events scrubbed: 13 (of which unclassified: 2 [some_future_event, worker_event_unclassified]; remaining: 0)");
+  assert.equal(orphanEventsSummary(wrote), `orphan events scrubbed: ${LA}: 13 (of which unclassified: 2 [some_future_event, worker_event_unclassified]; remaining: 0)${BT_DONE}`);
   const after = await snapshot();
   const t = byKey(after, "tenant");
   assert.equal(t.message, "", "tenant: message blanked");
@@ -259,8 +298,8 @@ async function main() {
   const again = await runOrphanEventsScrub("on");
   assert.deepEqual(stable(again), { state: "scrubbed", changed: 0, unclassified: 0, remaining: 0, unclassifiedNames: [], passes: 1, stoppedBy: null });
   assert.deepEqual(await snapshot(), after, "a second run rewrites nothing");
-  assert.equal((again as OrphanEventsScrubbed).marker.action, "recorded", "its empty first pass records the drained marker");
-  assert.equal(await markerValue(), (again as OrphanEventsScrubbed).marker.at, "the marker row is in app_settings under the cutoff's key");
+  assert.equal(A(again).marker.action, "recorded", "its empty first pass records the drained marker");
+  assert.equal(await markerValue(), A(again).marker.at, "the marker row is in app_settings under the cutoff's key");
   ok(`idempotent: « ${orphanEventsSummary(again)} », table unchanged`);
 
   // ── the cap: a backlog drains, then 0 ───────────────────────────────────
@@ -277,7 +316,7 @@ async function main() {
   assert.equal(big.unclassified, 0);
   assert.equal(
     orphanEventsSummary(big),
-    `orphan events to scrub: ${extra} in scope (examined ${ORPHAN_EVENTS_SCRUB_CAP} = the cap, would change ${big.wouldChange} of them, of which unclassified: 0; when on: ~2 passes of ${ORPHAN_EVENTS_SCRUB_CAP}, up to 12 per hourly run: ~1 hourly run)${NO_ACC}`,
+    `orphan events to scrub: ${LA}: ${extra} in scope (examined ${ORPHAN_EVENTS_SCRUB_CAP} = the cap, would change ${big.wouldChange} of them, of which unclassified: 0; when on: ~2 passes of ${ORPHAN_EVENTS_SCRUB_CAP}, up to 12 per hourly run: ~1 hourly run)${BT0}${NO_ACC}`,
   );
   ok(`count-only beyond the cap: « ${orphanEventsSummary(big)} »`);
   // ONE write run: 2 passes (5,000, then the 3 past the keyset cursor), remaining 0; then a run changes 0.
@@ -343,10 +382,10 @@ async function main() {
       // The scope is drained and its marker set (the cap section's last run): the hourly write run reads nothing else.
       const h = await orphanEventsScrubHook.run(at(other), Date.now());
       assert.deepEqual(stable(h), { state: "scrubbed", changed: 0, unclassified: 0, remaining: 0, unclassifiedNames: [], passes: 0, stoppedBy: null }, "write runs at another hour");
-      assert.deepEqual([(h as OrphanEventsScrubbed).verify, (h as OrphanEventsScrubbed).marker.action], [false, "drained"]);
+      assert.deepEqual([A(h).verify, A(h).marker.action], [false, "drained"]);
       // The write run AT the count hour is the daily re-verify: it reads the scope despite the marker.
       const v = await orphanEventsScrubHook.run(at(ORPHAN_EVENTS_SCRUB_HOUR_UTC), Date.now());
-      assert.deepEqual([stable(v).passes, (v as OrphanEventsScrubbed).verify, (v as OrphanEventsScrubbed).marker.action], [1, true, "recorded"], "04 UTC write: the re-verify");
+      assert.deepEqual([stable(v).passes, A(v).verify, A(v).marker.action], [1, true, "recorded"], "04 UTC write: the re-verify");
       delete process.env.ORPHAN_EVENTS_SCRUB;
       assert.deepEqual(await orphanEventsScrubHook.run(at(other), Date.now()), { state: "skipped" }, "count-only skips another hour");
       assert.equal((await orphanEventsScrubHook.run(at(ORPHAN_EVENTS_SCRUB_HOUR_UTC), Date.now())).state, "counted", "count-only runs at its hour");
@@ -389,13 +428,13 @@ async function main() {
     const a = await runOrphanEventsScrub("on", { ops: spy({ clock, perPassMs: 25_000 }).ops, clock: () => clock.t, routeStartMs: clock.t });
     assert.deepEqual(stable(a), { state: "scrubbed", changed: 10_000, unclassified: 0, remaining: 15_000, unclassifiedNames: [], passes: 2, stoppedBy: "scrub-time" });
     const la = await newLine(lines++);
-    assert.equal(la.message, `Orphan events scrub (write): 10000 rows changed in 50000 ms over 2 passes (remaining: 15000); BUDGET HIT: stopped after 45000 ms of passes${NO_ACC}`);
+    assert.equal(aLine(la.message), `Orphan events scrub (write): 10000 rows changed in 50000 ms over 2 passes (remaining: 15000); BUDGET HIT: stopped after 45000 ms of passes${NO_ACC}`);
     assert.equal(la.level, "warn");
     // The route already ran 58 s before the step: 1 s a pass → 2 passes, then the route's 60 s stops the 3rd.
     const b = await runOrphanEventsScrub("on", { ops: spy({ clock, perPassMs: 1000 }).ops, clock: () => clock.t, routeStartMs: clock.t - 58_000 });
     assert.deepEqual(stable(b), { state: "scrubbed", changed: 10_000, unclassified: 0, remaining: 5000, unclassifiedNames: [], passes: 2, stoppedBy: "route-time" });
     const lb = await newLine(lines++);
-    assert.equal(lb.message, `Orphan events scrub (write): 10000 rows changed in 2000 ms over 2 passes (remaining: 5000); BUDGET HIT: the route had run 60000 ms (budget 60000 ms), no new pass started${NO_ACC}`);
+    assert.equal(aLine(lb.message), `Orphan events scrub (write): 10000 rows changed in 2000 ms over 2 passes (remaining: 5000); BUDGET HIT: the route had run 60000 ms (budget 60000 ms), no new pass started${NO_ACC}`);
     // The rest drains without a budget note.
     assert.deepEqual(stable(await runOrphanEventsScrub("on")), { state: "scrubbed", changed: 5000, unclassified: 0, remaining: 0, unclassifiedNames: [], passes: 2, stoppedBy: null });
     const lc = await newLine(lines++);
@@ -456,7 +495,7 @@ async function main() {
     const otherKey = orphanScrubDrainedKey(new Date("2027-01-01T00:00:00Z"));
     await db.execute(sql`INSERT INTO app_settings (key, value) VALUES (${otherKey}, '2027-01-02T00:00:00.000Z')`);
     const first = spy();
-    const f = (await runOrphanEventsScrub("on", { ops: first.ops })) as OrphanEventsScrubbed;
+    const f = A(await runOrphanEventsScrub("on", { ops: first.ops }));
     assert.deepEqual([first.log.markerReads, first.log.selects.length, first.log.updates.length, first.log.counts, f.marker.action], [1, 1, 0, 0, "recorded"], "another cutoff's marker ignored: one full read, no UPDATE, no count, own marker recorded");
     assert.equal(await markerValue(), f.marker.at);
     await db.execute(sql`DELETE FROM app_settings WHERE key = ${otherKey}`);
@@ -467,13 +506,13 @@ async function main() {
     for (let i = 0; i < 5; i++) {
       const k = spy();
       const t0 = performance.now();
-      const r = (await runOrphanEventsScrub("on", { ops: k.ops })) as OrphanEventsScrubbed;
+      const r = A(await runOrphanEventsScrub("on", { ops: k.ops }));
       hourlyMs.push(performance.now() - t0);
       assert.deepEqual(stable(r), { state: "scrubbed", changed: 0, unclassified: 0, remaining: 0, unclassifiedNames: [], passes: 0, stoppedBy: null });
       assert.deepEqual([k.log.markerReads, k.log.selects.length, k.log.updates.length, k.log.counts], [1, 0, 0, 0], "hourly no-op: 1 marker read, 0 events reads, 0 UPDATE, 0 count");
       assert.deepEqual([r.marker.action, r.marker.at], ["drained", f.marker.at]);
       const line = await newLine(lines++);
-      assert.equal(line.message, `Orphan events scrub (write): drained (marker ${f.marker.at}), nothing read${NO_ACC}`);
+      assert.equal(aLine(line.message), `Orphan events scrub (write): drained (marker ${f.marker.at}), nothing read${NO_ACC}`);
       assert.equal(line.level, "info");
     }
 
@@ -482,11 +521,11 @@ async function main() {
     for (let i = 0; i < 3; i++) {
       const k = spy();
       const t0 = performance.now();
-      const r = (await runOrphanEventsScrub("on", { ops: k.ops, verify: true })) as OrphanEventsScrubbed;
+      const r = A(await runOrphanEventsScrub("on", { ops: k.ops, verify: true }));
       verifyMs.push(performance.now() - t0);
       assert.deepEqual([k.log.markerReads, k.log.selects.length, k.log.updates.length, k.log.counts], [0, 1, 0, 0], "re-verify: marker not read, ONE full read, 0 UPDATE, 0 count");
       assert.deepEqual([r.verify, r.marker.action, r.changed], [true, "recorded", 0]);
-      assert.match((await newLine(lines++)).message, /^Orphan events scrub \(write, daily re-verify\): 0 rows changed in \d+ ms over 1 pass \(remaining: 0\); scope drained: marker recorded /);
+      assert.match(aLine((await newLine(lines++)).message), /^Orphan events scrub \(write, daily re-verify\): 0 rows changed in \d+ ms over 1 pass \(remaining: 0\); scope drained: marker recorded /);
     }
     assert.equal(await statements(), 0, "no-op and re-verify on a drained scope: NO UPDATE statement reached Postgres");
     for (const q of [`DROP TRIGGER test_count_update ON events`, `DROP FUNCTION test_count_update()`, `DROP TABLE test_update_statements`]) await db.execute(sql.raw(q));
@@ -503,16 +542,16 @@ async function main() {
     await seed(4, true);
     let lines = (await adminLines()).length;
     // The hourly run trusts the marker (reads nothing): the rows wait for the daily re-verify.
-    assert.equal(((await runOrphanEventsScrub("on")) as OrphanEventsScrubbed).marker.action, "drained");
+    assert.equal(A(await runOrphanEventsScrub("on")).marker.action, "drained");
     await newLine(lines++);
     assert.equal((await candidateIds()).length, 4, "presence: the 4 candidates are still there");
-    const v = (await runOrphanEventsScrub("on", { verify: true })) as OrphanEventsScrubbed;
+    const v = A(await runOrphanEventsScrub("on", { verify: true }));
     assert.deepEqual([v.changed, v.remaining, v.marker.action, v.marker.at], [4, 0, "cleared", AT], "re-verify: marker cleared, the 4 scrubbed");
     assert.equal(await markerValue(), null, "the marker row is gone");
     const line = await newLine(lines++);
-    assert.equal(line.message, `Orphan events scrub (write, daily re-verify): 4 rows changed in ${v.elapsedMs} ms over 1 pass (remaining: 0); the daily re-verify found candidates: drained marker (${AT}) cleared${NO_ACC}`);
+    assert.equal(aLine(line.message), `Orphan events scrub (write, daily re-verify): 4 rows changed in ${v.elapsedMs} ms over 1 pass (remaining: 0); the daily re-verify found candidates: drained marker (${AT}) cleared${NO_ACC}`);
     // The next hourly run reads the scope again (no marker), finds it empty, records a new marker.
-    const n = (await runOrphanEventsScrub("on")) as OrphanEventsScrubbed;
+    const n = A(await runOrphanEventsScrub("on"));
     assert.deepEqual([n.passes, n.changed, n.marker.action], [1, 0, "recorded"]);
     ok("re-verify: with the marker set and candidates present, the hourly run trusts the marker, the 04 run clears it and scrubs them; the next hourly run re-records it");
   }
@@ -548,6 +587,132 @@ async function main() {
     await db.execute(sql`DELETE FROM events WHERE event = 'tenant_event_without_account'`);
     assert.equal(accountlessTenantEventsPart(await countAccountlessTenantEvents(Date.now())), "tenant events written without an account (last 24 h): 0");
     ok(`accountless (#818): « ${PART} » (the 25-h-old row left out), on the count line and the admin line; plan uses events_user_event_created_idx; none → 0`);
+  }
+
+  // ── SCOPE B (user-less tenant / unclassified, CUTOFF <= created < CUTOFF2) and T (tenant_deleted of the old shape) ──
+  {
+    assert.equal(ORPHAN_EVENTS_CUTOFF2.toISOString(), "2026-12-17T05:20:00.000Z");
+    const KEY_B = orphanScopeDrainedKey("B");
+    const KEY_T = orphanScopeDrainedKey("T");
+    // Test-only (as reopen() for A): B / T drained in the sections above; rows are planted in them now.
+    await db.execute(sql`DELETE FROM app_settings WHERE key IN (${KEY_B}, ${KEY_T})`);
+    const ADMIN_ID = "00000000-0000-4000-8000-0000000000ad";
+    const GONE = "00000000-0000-4000-8000-0000000000d1";
+    await db.execute(sql`INSERT INTO users (id, email, password_hash, role) VALUES (${ADMIN_ID}, 'admin@orphan.example.test', 'x', 'admin')`);
+    const IN_B = "2026-12-16T10:00:00Z";
+    const B_LAST = "2026-12-17T05:19:59Z";
+    const AT_C2 = "2026-12-17T05:20:00Z";
+    const AFTER_C2 = "2026-12-17T05:20:01Z";
+    const TD_OLD_MSG = `Admin ${ADMIN_ID} a supprimé le tenant ${GONE} · Twilio: 1 libérés, 0 échecs`;
+    const TD_OLD_META = { deletedUserId: GONE, emailHash: "0123456789ab", twilioReleased: 1, twilioFailed: 0, twilioErrors: [{ sid: "PN0001", error: "planted error text" }] };
+    const TD_SPEC = { deletedUserId: GONE, twilioReleased: 1, twilioFailed: 0 };
+    type SeedBT = { key: string; userId: string | null; at: string; event: string; message: string; metadata: unknown; scope: "B" | "T" | null; to?: { message: string; metadata: unknown }; unclassified?: boolean };
+    const SEEDS_BT: SeedBT[] = [
+      { key: "bTenant", userId: null, at: IN_B, event: "client_added", message: TENANT_MSG, metadata: { callId: "c-b1", name: "planted-name-8812", fromNumber: "+15550001234", costUsd: 0.25 }, scope: "B", to: { message: "", metadata: { callId: "c-b1", costUsd: 0.25 } } },
+      { key: "bLastSecond", userId: null, at: B_LAST, event: "book_success", message: "Booked planted-name-8812", metadata: { callId: "c-b2" }, scope: "B", to: { message: "", metadata: { callId: "c-b2" } } },
+      { key: "bUnknown", userId: null, at: IN_B, event: "some_future_event", message: "free text planted-name-8812", metadata: { n: 1 }, scope: "B", to: { message: "", metadata: { n: 1 } }, unclassified: true },
+      { key: "bWrapper", userId: null, at: IN_B, event: "worker_event_unclassified", message: "Worker said: planted-name-8812", metadata: { originalEvent: "x_ev", callerName: "planted-name-8812", n: 1 }, scope: "B", to: { message: "", metadata: { n: 1 } }, unclassified: true },
+      { key: "bAudit", userId: null, at: IN_B, event: "subscription_paid", message: "Paid by planted@example.test", metadata: { orderId: "o-b1", amount: 89, email: "planted@example.test" }, scope: "B", to: { message: "subscription_paid", metadata: { orderId: "o-b1", amount: 89 } } },
+      { key: "bTdUserless", userId: null, at: IN_B, event: "tenant_deleted", message: TD_OLD_MSG, metadata: TD_OLD_META, scope: "B", to: { message: "tenant_deleted", metadata: TD_SPEC } },
+      // In no scope, or in scope with nothing to change: byte-identical in both modes.
+      { key: "bAdmin", userId: null, at: IN_B, event: "agent_config_loaded", message: ADMIN_MSG, metadata: { callId: "c-b3", calledNumber: 15550009999, latencyMs: 120 }, scope: null },
+      { key: "bAdminPrefix", userId: null, at: IN_B, event: "realtime_provider_future", message: "provider diagnostic planted-name-8812", metadata: { name: "planted-name-8812" }, scope: null },
+      { key: "bAuditCurrent", userId: null, at: IN_B, event: "subscription_paid", message: "subscription_paid", metadata: { orderId: "o-b2", amount: 89 }, scope: null },
+      { key: "atC2", userId: null, at: AT_C2, event: "client_added", message: TENANT_MSG, metadata: { name: "planted-name-8812" }, scope: null },
+      { key: "afterC2", userId: null, at: AFTER_C2, event: "client_added", message: TENANT_MSG, metadata: { name: "planted-name-8812" }, scope: null },
+      { key: "bLinked", userId: LIVE, at: IN_B, event: "client_added", message: TENANT_MSG, metadata: { name: "planted-name-8812" }, scope: null },
+      // T: tenant_deleted by SHAPE, whatever its date / account.
+      { key: "tOld", userId: ADMIN_ID, at: "2026-12-10T09:00:00Z", event: "tenant_deleted", message: TD_OLD_MSG, metadata: TD_OLD_META, scope: "T", to: { message: "tenant_deleted", metadata: TD_SPEC } },
+      { key: "tOldUserlessAfter", userId: null, at: AFTER_C2, event: "tenant_deleted", message: TD_OLD_MSG, metadata: TD_OLD_META, scope: "T", to: { message: "tenant_deleted", metadata: TD_SPEC } },
+      { key: "tCurrent", userId: ADMIN_ID, at: "2026-12-17T09:00:00Z", event: "tenant_deleted", message: "tenant_deleted", metadata: TD_SPEC, scope: null },
+      { key: "tSubSetOld", userId: ADMIN_ID, at: "2026-12-10T09:00:00Z", event: "admin_subscription_set", message: `Admin ${ADMIN_ID} → ${GONE} : time_zone=Asia/Jerusalem`, metadata: { targetUserId: GONE, changed: ["time_zone=Asia/Jerusalem"] }, scope: null },
+    ];
+    const bt: Record<string, string> = {};
+    for (const x of SEEDS_BT) {
+      const [row] = (await db.execute(sql`INSERT INTO events (user_id, source, event, message, metadata, created_at)
+        VALUES (${x.userId}, 'web', ${x.event}, ${x.message}, ${JSON.stringify(x.metadata)}::jsonb, ${x.at}::timestamptz) RETURNING id::text AS id`)) as unknown as Array<{ id: string }>;
+      bt[x.key] = row!.id;
+    }
+    const keyOf = (id: string) => SEEDS_BT.find((x) => bt[x.key] === id)?.key ?? id;
+    const btRow = (rows: Snap[], key: string) => rows.find((r) => r.id === bt[key])!;
+    const before = await snapshot();
+    for (const k of ["bTenant", "bWrapper", "atC2", "afterC2", "bLinked", "bAdminPrefix"]) assert.ok((btRow(before, k).message + btRow(before, k).m).includes("planted-name-8812"), `sensor: the planted name IS in ${k}`);
+    for (const k of ["tOld", "tOldUserlessAfter", "bTdUserless"]) assert.ok(btRow(before, k).m.includes("0123456789ab") && btRow(before, k).m.includes("planted error text"), `sensor: ${k}'s e-mail hash + error text ARE there`);
+
+    // The SQL (scope + candidate filter) ≡ the decision, per scope; no other candidate in the table.
+    for (const s of ["B", "T"] as const) {
+      const inS = await db.select({ id: events.id, userId: events.userId, createdAt: events.createdAt, eventName: events.event, message: events.message, metadata: events.metadata }).from(events).where(orphanScopeSql(s));
+      const js = inS.filter((r) => decideOrphanEventScrub(r, s) !== null).map((r) => keyOf(r.id)).sort();
+      const q = (await db.select({ id: events.id }).from(events).where(and(orphanScopeSql(s), orphanCandidateSql()))).map((r) => keyOf(r.id)).sort();
+      const expected = SEEDS_BT.filter((x) => x.scope === s).map((x) => x.key).sort();
+      assert.deepEqual(js, expected, `${s}: the decision changes exactly the expected rows`);
+      assert.deepEqual(q, expected, `${s}: the SQL selects exactly the rows the decision changes`);
+    }
+    // The scopes are disjoint: no row in two of them.
+    const [{ n: overlap }] = (await db.execute(sql`SELECT count(*)::int AS n FROM events WHERE ((${orphanScopeSql("A")})::int + (${orphanScopeSql("B")})::int + (${orphanScopeSql("T")})::int) > 1`)) as unknown as Array<{ n: number }>;
+    assert.equal(overlap, 0, "no row in two scopes");
+    const nB = SEEDS_BT.filter((x) => x.scope === "B").length;
+    const nT = SEEDS_BT.filter((x) => x.scope === "T").length;
+    assert.deepEqual([nB, nT], [6, 2], "the seed: 6 B candidates, 2 T candidates");
+    ok(`scope B / T: SQL ≡ decision (${nB} B, ${nT} T candidates; admin / prefix / current audit / at + after CUTOFF2 / linked / current tenant_deleted / admin_subscription_set out); disjoint`);
+
+    // COUNT-ONLY: each scope counted; the whole table byte-identical.
+    const c = await runOrphanEventsScrub("count");
+    assert.ok(c.state === "counted");
+    assert.deepEqual([c.total, c.totalB, c.totalT], [0, nB, nT], "count-only: A 0 (drained), B 6, T 2");
+    assert.ok(orphanEventsSummary(c).includes(`; ${LB}: ${nB} in scope; ${LT}: ${nT} in scope; `), orphanEventsSummary(c));
+    assert.deepEqual(await snapshot(), before, "count-only: the WHOLE events table byte-identical");
+    ok(`count-only: « ${orphanEventsSummary(c)} », the table byte-identical`);
+
+    // WRITE: exactly the B and T candidates, to the expected values; everything else byte-identical.
+    let lines = (await adminLines()).length;
+    const w = (await runOrphanEventsScrub("on")) as OrphanEventsWriteRun;
+    assert.equal(w.state, "scrubbed");
+    assert.deepEqual([w.scopes.A.marker.action, w.scopes.B.changed, w.scopes.B.unclassified, [...w.scopes.B.unclassifiedNames].sort(), w.scopes.B.remaining, w.scopes.T.changed, w.scopes.T.remaining], ["drained", nB, 2, ["some_future_event", "worker_event_unclassified"], 0, nT, 0]);
+    const after = await snapshot();
+    for (const x of SEEDS_BT) {
+      const a = btRow(after, x.key);
+      const b = btRow(before, x.key);
+      if (x.to) assert.deepEqual([a.message, JSON.parse(a.m)], [x.to.message, x.to.metadata], `${x.key}: scrubbed to the expected values`);
+      else assert.deepEqual(a, b, `${x.key}: byte-identical`);
+      assert.deepEqual([a.user_id, a.level, a.source, a.event, a.created_at], [b.user_id, b.level, b.source, b.event, b.created_at], `${x.key}: other columns untouched`);
+    }
+    assert.equal(btRow(after, "bLastSecond").m, btRow(before, "bLastSecond").m, "clean metadata: its bytes kept (message only)");
+    const wl = await newLine(lines++);
+    const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const scopePart = (label: string, n: number) => `${esc(label)}: ${n} rows changed in \\d+ ms over 1 pass \\(remaining: 0\\)`;
+    assert.match(wl.message, new RegExp(` \\| ${scopePart(LB, nB)} \\| ${scopePart(LT, nT)}${esc(NO_ACC)}$`), wl.message);
+    const wm = JSON.parse(wl.m) as { changed: number; scopes: Record<string, { changed: number; remaining: number | null }> };
+    assert.deepEqual([wm.changed, wm.scopes.B!.changed, wm.scopes.T!.changed, wm.scopes.B!.remaining, wm.scopes.T!.remaining], [nB + nT, nB, nT, 0, 0], "the admin line's metadata: each scope's counts");
+    assert.equal(orphanEventsSummary(w), `orphan events scrubbed: ${LA}: 0 (of which unclassified: 0; remaining: 0); ${LB}: ${nB} (of which unclassified: 2 [some_future_event, worker_event_unclassified]; remaining: 0); ${LT}: ${nT} (of which unclassified: 0; remaining: 0)`);
+    ok(`write: B ${nB} + T ${nT} rows to their expected values; admin B-window, prefix, current audit, at / after CUTOFF2, linked, current tenant_deleted, admin_subscription_set byte-identical; the line: « ${wl.message} »`);
+
+    // A second write run: B / T first passes empty → each records its OWN marker; nothing rewritten.
+    const w2 = (await runOrphanEventsScrub("on")) as OrphanEventsWriteRun;
+    assert.deepEqual([w2.changed, w2.scopes.B.marker.action, w2.scopes.T.marker.action], [0, "recorded", "recorded"]);
+    assert.deepEqual(await snapshot(), after, "a second write run rewrites nothing");
+    const markerOf = async (k: string) => ((await db.execute(sql`SELECT value FROM app_settings WHERE key = ${k}`)) as unknown as Array<{ value: string }>)[0]?.value ?? null;
+    assert.deepEqual([await markerOf(KEY_B), await markerOf(KEY_T)], [w2.scopes.B.marker.at, w2.scopes.T.marker.at], "B's and T's markers under their own keys");
+    assert.notEqual(KEY_B, MARKER_KEY);
+    await newLine(lines++);
+    // A third: every scope drained → three key reads, the line says so; nothing rewritten.
+    const w3 = (await runOrphanEventsScrub("on")) as OrphanEventsWriteRun;
+    const l3 = await newLine(lines++);
+    assert.equal(
+      l3.message,
+      `Orphan events scrub (write): ${LA}: drained (marker ${w3.scopes.A.marker.at}), nothing read | ${LB}: drained (marker ${w2.scopes.B.marker.at}), nothing read | ${LT}: drained (marker ${w2.scopes.T.marker.at}), nothing read${NO_ACC}`,
+    );
+    assert.deepEqual(await snapshot(), after, "the drained no-op rewrites nothing");
+    const c2 = await runOrphanEventsScrub("count");
+    assert.ok(c2.state === "counted" && c2.totalB === 0 && c2.totalT === 0, "count-only after: B 0, T 0");
+    ok("idempotent: the 2nd write run records B's and T's own markers (rewrites nothing), the 3rd is drained on all three scopes; count-only then: B 0, T 0");
+
+    // COST evidence (printed, not asserted): the B and T count plans.
+    await db.execute(sql`ANALYZE events`);
+    const plan = async (s: "B" | "T") =>
+      ((await db.execute(sql`EXPLAIN SELECT count(*) FROM events WHERE ${and(orphanScopeSql(s), orphanCandidateSql())}`)) as unknown as Array<Record<string, string>>).map((r) => Object.values(r)[0]).join("\n");
+    console.log(`  plan B:\n${await plan("B")}\n  plan T:\n${await plan("T")}`);
+    ok("plans printed for the B and T counts");
   }
 
   assert.equal(networkAttempts, 0, "no network attempt");
