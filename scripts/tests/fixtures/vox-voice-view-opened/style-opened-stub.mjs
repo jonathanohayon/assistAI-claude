@@ -1,5 +1,5 @@
 // A module double of lib/voice/style-opened.ts for
-// scripts/tests/connector-voice-view-opened-default.test.ts ONLY: the injected
+// scripts/tests/vox-voice-view-opened.test.ts ONLY: the injected
 // switch read. getStyleOpened() returns what the test set on
 // globalThis.__viewOpenedStub.value and counts each call (no database).
 export async function getStyleOpened() {
