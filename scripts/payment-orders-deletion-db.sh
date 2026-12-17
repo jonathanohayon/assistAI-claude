@@ -16,11 +16,13 @@
 #      deleted through the REAL POST /api/dashboard/delete-account → its order
 #      rows survive, user_id NULL, raw_response NULL, every other column
 #      byte-identical; another account's order untouched; the HYP callback on
-#      an orphan order → the signed-out sign-in page of its site + locale with
-#      ?payment=account_gone (reception /<l>/login, vox /<fr|en>/connexion),
-#      one admin-only payment_for_deleted_account event (ids / amount) + one
-#      alert (a double), no provider call, the row unchanged; every other
-#      failure keeps its billing-page return.
+#      an orphan order → the signed-out sign-in page of its site + locale
+#      (reception /<l>/login, vox /<fr|en>/connexion), ?payment=account_gone
+#      for an announced CCode 0, ?payment=failed otherwise; one admin-only
+#      payment_for_deleted_account event per return, ONE alert per order
+#      (the real alert ledger over double channels), « non vérifié » text;
+#      no provider call; the row unchanged; an unknown order id keeps the
+#      billing page's failed return with no event and no alert.
 # Never uses DATABASE_URL from your shell; clean env (no provider key).
 set -euo pipefail
 cd "$(dirname "$0")/.."

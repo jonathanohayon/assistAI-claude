@@ -13,20 +13,23 @@
 //      period, kind, currency, coin, expected_amount, status,
 //      hyp_transaction_id, dates, products) byte-identical to before;
 //   c. another account's order: untouched (user_id and raw_response kept);
-//   d. the HYP callback on an orphan order (user_id NULL) → the SIGNED-OUT
-//      sign-in page of the request's site and whitelisted locale with
-//      ?payment=account_gone (reception /<fr|he|en>/login, vox
-//      /<fr|en>/connexion), ONE admin-only payment_for_deleted_account event
-//      (metadata orderId / txnId / amount / currency / ccode only, user_id
-//      NULL) and ONE alert (a double) per return, NO provider request, the
-//      row byte-identical;
-//  d2. every other failure (no Order, an unknown order, a cancel) keeps its
-//      billing-page return, no account-gone event;
+//   d. the HYP callback on an orphan order (exists, user_id NULL) → the
+//      SIGNED-OUT sign-in page of the request's site and whitelisted locale:
+//      CCode "0" announced → ?payment=account_gone, any other / no CCode →
+//      ?payment=failed (reception /<fr|he|en>/login, vox /<fr|en>/connexion);
+//      ONE admin-only payment_for_deleted_account event per return (metadata
+//      ids / amounts only, user_id NULL); ONE alert per ORDER however many
+//      returns (the REAL alertAdmins ledger, over double channels), its text
+//      « non vérifié » with the announced values, nothing stated as fact; NO
+//      provider request; the row byte-identical;
+//  d2. an unknown order id (a crafted URL) → the billing page's plain failed
+//      line as before, no event, no alert; no Order / a cancel unchanged;
 //   e. no network request at all.
 // Test data the suite PROVOKES (declared): users and payment_orders rows
 // inserted by SQL (mock values: example.com, "mock-txn-…", a mock provider
 // payload); SITE_HOSTS set to two mock example.com hosts in this process;
-// the events the routes write. Nothing else is seeded.
+// the events the routes write; alert-ledger rows written by the real
+// alertAdmins (its e-mail / WhatsApp channels are doubles: nothing is sent). Nothing else is seeded.
 // Plain `npm test` skips it. Run it with:  bash scripts/payment-orders-deletion-db.sh
 // Only a 127.0.0.1/localhost URL; DATABASE_URL never read from the shell.
 
@@ -83,11 +86,23 @@ async function main() {
   const deleteRoute = await import("../../app/api/dashboard/delete-account/route");
   const callback = await import("../../app/api/dashboard/hyp/callback/route");
   const { paymentDeletedAccountDeps } = await import("../../lib/payment-deleted-account");
-  // The account-gone admin alert: a double that records its key, never sent.
-  const deletedAlerts: string[] = [];
-  paymentDeletedAccountDeps.alert = async (a) => {
-    deletedAlerts.push(a.key);
-    return true;
+  const { alertAdmins } = await import("../../lib/alerts");
+  // The deleted-account alert: the REAL alertAdmins (its DB ledger is what
+  // dedups per order) over DOUBLE channels: one mock admin address, no
+  // WhatsApp, a recording e-mail sender (never sent).
+  const callsToAlert: string[] = [];
+  const sentAlerts: Array<{ to: string; subject: string; body: string }> = [];
+  paymentDeletedAccountDeps.alert = (a) => {
+    callsToAlert.push(a.key);
+    return alertAdmins(a, {
+      emailRecipients: async () => ["admin-mock@example.com"],
+      whatsappRecipients: async () => [],
+      sendEmail: async (to, msg) => {
+        sentAlerts.push({ to, ...msg });
+        return { ok: true };
+      },
+      sendWhatsApp: async () => false,
+    });
   };
 
   // The trial-history alert (no key in this env) is recorded, never sent.
@@ -181,53 +196,71 @@ async function main() {
   console.log("ok: c. another account's order untouched");
 
   // ── d. The HYP callback on the orphan orders ──────────────────────────
-  // The account-gone return: the SIGNED-OUT sign-in page of the request's
-  // site (resolveSite, the same as the billing return) and whitelisted
-  // locale, ?payment=account_gone; ONE admin-only event + ONE alert (a
-  // double) per return; no provider request; the row unchanged. Every other
-  // failure keeps its billing-page return.
+  // An order that EXISTS with user_id NULL: the SIGNED-OUT sign-in page of
+  // the request's site (resolveSite, the same as the billing return) and
+  // whitelisted locale: CCode "0" announced → ?payment=account_gone; any
+  // other or no CCode → ?payment=failed. ONE admin-only event per return;
+  // ONE alert per order (the real ledger dedups); no provider request; the
+  // row unchanged.
   const target = async (r: Response) => {
     assert.equal(r.status, 200);
-    const m = /var t=("[^"]*")/.exec(await r.text());
-    assert.ok(m, "the break-out page");
-    return JSON.parse(m[1]) as string;
+    const mt = /var t=("[^"]*")/.exec(await r.text());
+    assert.ok(mt, "the break-out page");
+    return JSON.parse(mt[1]) as string;
   };
   const cb = (query: string, hostName: string) =>
     callback.GET(new NextRequest(`http://${hostName}/api/dashboard/hyp/callback?${query}`, { headers: { host: hostName } }));
-  const paidQuery = (locale: string) => `Order=${ORDER_PAID}&CCode=0&Id=mock-txn-a1&Amount=89&L4digit=9876&ClientName=MockPayerName&locale=${encodeURIComponent(locale)}`;
+  const returnQuery = (id: string, ccode: string | null, locale: string) =>
+    `Order=${id}${ccode === null ? "" : `&CCode=${ccode}`}&Id=mock-txn-a1&Amount=89&L4digit=9876&ClientName=MockPayerName&locale=${encodeURIComponent(locale)}`;
   const deletedEvents = () =>
     rows<{ user_id: string | null; level: string; metadata: Record<string, unknown>; message: string }>(
       sql`SELECT user_id, level, metadata, message FROM events WHERE event = 'payment_for_deleted_account' ORDER BY created_at, id`,
     );
   const netBefore = network.length;
-  const accountGone: Array<[string, string, string]> = [
-    // [host, locale param, the exact target]
-    [RECEPTION_HOST, "he", "/he/login?payment=account_gone"],
-    [RECEPTION_HOST, "fr", "/fr/login?payment=account_gone"],
-    [RECEPTION_HOST, "en", "/en/login?payment=account_gone"],
-    [RECEPTION_HOST, "//evil.example.com", "/fr/login?payment=account_gone"], // the locale whitelist
-    [VOX_HOST, "en", "/en/connexion?payment=account_gone"],
-    [VOX_HOST, "fr", "/fr/connexion?payment=account_gone"],
-    [VOX_HOST, "he", "/fr/connexion?payment=account_gone"], // vox speaks fr / en
+  const cases: Array<[string, string, string | null, string]> = [
+    // [host, locale param, CCode (null = absent), the exact target]
+    [RECEPTION_HOST, "he", "0", "/he/login?payment=account_gone"],
+    [RECEPTION_HOST, "fr", "0", "/fr/login?payment=account_gone"],
+    [RECEPTION_HOST, "en", "0", "/en/login?payment=account_gone"],
+    [RECEPTION_HOST, "//evil.example.com", "0", "/fr/login?payment=account_gone"], // the locale whitelist
+    [VOX_HOST, "en", "0", "/en/connexion?payment=account_gone"],
+    [VOX_HOST, "fr", "0", "/fr/connexion?payment=account_gone"],
+    [VOX_HOST, "he", "0", "/fr/connexion?payment=account_gone"], // vox speaks fr / en
+    [RECEPTION_HOST, "he", "33", "/he/login?payment=failed"],
+    [RECEPTION_HOST, "fr", null, "/fr/login?payment=failed"],
+    [VOX_HOST, "en", "33", "/en/connexion?payment=failed"],
+    [VOX_HOST, "fr", null, "/fr/connexion?payment=failed"],
   ];
-  for (const [h, l, want] of accountGone) {
-    assert.equal(await target(await cb(paidQuery(l), h)), want, `${h} locale ${l}`);
+  for (const [h, l, cc, want] of cases) {
+    assert.equal(await target(await cb(returnQuery(ORDER_PAID, cc, l), h)), want, `${h} locale ${l} CCode ${String(cc)}`);
   }
-  // The failed order (also orphan), no txn id in the redirect.
-  assert.equal(await target(await cb(`Order=${ORDER_FAILED}&CCode=33&locale=fr`, VOX_HOST)), "/fr/connexion?payment=account_gone");
-  const n = accountGone.length + 1;
+  // The failed order (also orphan): no txn id, no amount in the redirect.
+  assert.equal(await target(await cb(`Order=${ORDER_FAILED}&CCode=33&locale=fr`, VOX_HOST)), "/fr/connexion?payment=failed");
+  const n = cases.length + 1;
   assert.equal(network.length, netBefore, "no provider request (never verified)");
   const evs = await deletedEvents();
-  assert.equal(evs.length, n, "one event per return");
+  assert.equal(evs.length, n, "one event per return (written on every return)");
   for (const e of evs) {
     assert.equal(e.user_id, null);
     assert.equal(e.level, "error");
+    assert.match(e.message, /non vérifié/);
   }
-  assert.deepEqual(evs[0].metadata, { orderId: ORDER_PAID, txnId: "mock-txn-a1", amount: 89, currency: "EUR", ccode: "0" }, "ids / amount only");
-  assert.deepEqual(evs[n - 1].metadata, { orderId: ORDER_FAILED, amount: 6490, currency: "ILS", ccode: "33" }, "no txnId when HYP gave none");
+  assert.deepEqual(evs[0].metadata, { orderId: ORDER_PAID, txnId: "mock-txn-a1", amount: 89, currency: "EUR", claimedAmount: "89", ccode: "0" }, "ids / amounts only");
+  assert.deepEqual(evs[n - 1].metadata, { orderId: ORDER_FAILED, amount: 6490, currency: "ILS", ccode: "33" }, "no announced txn / amount when the redirect has none");
   assert.ok(!JSON.stringify(evs).includes("9876") && !JSON.stringify(evs).includes("MockPayerName"), "no payload field in the event rows");
-  assert.equal(deletedAlerts.length, n, "one alert call per return (the ledger dedups per key)");
-  assert.deepEqual([...new Set(deletedAlerts)], [`payment_for_deleted_account:${ORDER_PAID}`, `payment_for_deleted_account:${ORDER_FAILED}`]);
+  assert.equal(callsToAlert.length, n, "the alert path is reached on every return");
+  // ONE alert per ORDER: the same orphan order returned 11 times → one e-mail.
+  assert.equal(sentAlerts.length, 2, `one alert per order (${sentAlerts.length} sent for ${n} returns of 2 orders)`);
+  const paidAlert = sentAlerts.find((a) => a.body.includes(ORDER_PAID));
+  const failedAlert = sentAlerts.find((a) => a.body.includes(ORDER_FAILED));
+  assert.ok(paidAlert && failedAlert, "one alert for each order");
+  for (const a of [paidAlert, failedAlert]) {
+    assert.equal(a.subject, "Retour de paiement pour une commande dont le compte n'existe plus (non vérifié : à contrôler chez HYP)");
+    assert.doesNotMatch(`${a.subject}\n${a.body}`, /paiement (reçu|effectué|confirmé)|remboursement (nécessaire|requis|à faire)/i, "nothing stated as fact");
+  }
+  assert.ok(paidAlert.body.includes("txn id annoncé : mock-txn-a1") && paidAlert.body.includes("montant annoncé : 89 EUR") && paidAlert.body.includes("CCode annoncé : 0"));
+  assert.ok(failedAlert.body.includes("txn id annoncé : aucun") && failedAlert.body.includes("montant de la commande : 6490 ILS") && failedAlert.body.includes("CCode annoncé : 33"));
+  assert.ok(!JSON.stringify(sentAlerts).includes("9876") && !JSON.stringify(sentAlerts).includes("MockPayerName"), "no payload field in the alerts");
   for (const [name, id] of [
     ["paid", ORDER_PAID],
     ["failed", ORDER_FAILED],
@@ -237,18 +270,30 @@ async function main() {
     assert.equal(o.raw_response, null);
     assert.equal(o.kept, before[name].kept, `the ${name} orphan order unchanged by the callback`);
   }
-  console.log("ok: d. the callback on an orphan order → the signed-out sign-in page of its site + locale with ?payment=account_gone (reception /<l>/login, vox /<fr|en>/connexion), one admin-only event (ids / amount) + one alert per return, no provider request, the row unchanged");
+  console.log(`ok: d. orphan order → the signed-out sign-in page of its site + locale: CCode 0 → ?payment=account_gone, 33 / none → ?payment=failed (reception /<l>/login, vox /<fr|en>/connexion); ${n} returns → ${n} admin-only events, 2 alerts (one per order, « non vérifié », announced values); no provider request; rows unchanged`);
 
-  // ── d2. Every other failure: today's billing-page return ──────────────
+  // ── d2. An unknown order id and every other failure: today's return ───
+  // An unknown order (a crafted URL) → the BILLING page's plain failed line,
+  // as before; no event, no alert.
   const evCount = (await deletedEvents()).length;
+  const alertCalls = callsToAlert.length;
   const UNKNOWN = "00000000-0000-4000-9000-0000000000ff";
-  assert.equal(await target(await cb(`locale=fr`, RECEPTION_HOST)), "/fr/dashboard/billing?payment=failed", "no Order");
-  assert.equal(await target(await cb(`Order=${UNKNOWN}&CCode=0&locale=he`, RECEPTION_HOST)), "/he/dashboard/billing?payment=failed", "an unknown order");
+  assert.equal(await target(await cb(`Order=${UNKNOWN}&CCode=0&Id=mock-txn-x&Amount=89&locale=he`, RECEPTION_HOST)), "/he/dashboard/billing?payment=failed", "an unknown order");
   assert.equal(await target(await cb(`Order=${UNKNOWN}&CCode=0&locale=en`, VOX_HOST)), "/en/compte/facturation?payment=failed", "an unknown order (vox)");
+  assert.equal(await target(await cb(`locale=fr`, RECEPTION_HOST)), "/fr/dashboard/billing?payment=failed", "no Order");
+  // A crafted Order that is not a uuid (was a 500: the uuid column threw);
+  // target() asserts the 200 break-out page.
+  for (const crafted of ["not-a-uuid", "1' OR '1'='1", "00000000-0000-4000-9000-0000000000ff'; DROP TABLE payment_orders;--"]) {
+    const res = await cb(`Order=${encodeURIComponent(crafted)}&CCode=0&locale=he`, RECEPTION_HOST);
+    assert.equal(await target(res), "/he/dashboard/billing?payment=failed", `a crafted non-uuid Order (${crafted})`);
+  }
+  assert.ok((await rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM payment_orders`))[0].n >= 2, "payment_orders untouched by the crafted strings");
   assert.equal(await target(await cb(`cancelled=1&Order=${ORDER_PAID}&locale=fr`, RECEPTION_HOST)), "/fr/dashboard/billing?payment=cancelled", "a cancel");
-  assert.equal((await deletedEvents()).length, evCount, "no account-gone event for them");
+  assert.equal((await deletedEvents()).length, evCount, "no deleted-account event for them");
+  assert.equal(callsToAlert.length, alertCalls, "no alert for them");
+  assert.equal(sentAlerts.length, 2);
   assert.equal(network.length, netBefore, "still no provider request");
-  console.log("ok: d2. other failures keep their billing-page return (no Order, unknown order, cancel), no account-gone event");
+  console.log("ok: d2. an unknown order id (incl. crafted non-uuid / SQL-ish strings) → /<l>/dashboard/billing?payment=failed (vox /<l>/compte/facturation?payment=failed), no event, no alert; no Order / cancel unchanged");
 
   // ── e. No network ─────────────────────────────────────────────────────
   assert.deepEqual(network, [], "no network request");
