@@ -429,7 +429,12 @@ async function main() {
   reset();
   ownerRecapWhatsAppDeps.send = async () => ({ ok: false, error: "mock failure" });
   r = await runOwnerRecap(input({ summary: null }), deps);
-  assert.equal(r.ownerError, "owner: mock failure");
+  // calls.whatsapp_error gets the closed code, never the provider text (no `failure` → provider_error).
+  assert.equal(r.ownerError, "owner: provider_error");
+  reset();
+  ownerRecapWhatsAppDeps.send = async () => ({ ok: false, error: "Twilio 400: +15550002222 https://www.twilio.com/docs/errors/21211", failure: "invalid_number" });
+  r = await runOwnerRecap(input({ summary: null }), deps);
+  assert.equal(r.ownerError, "owner: invalid_number", "the send's own closed code");
   assert.deepEqual((logs.find((l) => l.event === LINES_SENT_EVENT)!.metadata as { channels: string[] }).channels, ["email"]);
   ownerRecapWhatsAppDeps.send = async (o) => {
     wa.push(o);

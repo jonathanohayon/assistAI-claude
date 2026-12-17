@@ -30,6 +30,7 @@ import { ltrIsolate } from "@/lib/phone-utils";
 import { TRIAL_END_COPY_VALUES } from "@/lib/trial-copy";
 import { planCheckoutAllowed, planCheckoutMode } from "@/lib/plan-checkout-switch";
 import { configuredEmailSender } from "@/lib/email-sender";
+import { errorClassName } from "@/lib/connectors/release-failure";
 import { greetingName } from "@/lib/email-greeting";
 import type { OrderLine } from "@/lib/order-lines";
 import { renderOrderConfirmationEmail, type OrderEmailKey } from "@/lib/order-email";
@@ -73,7 +74,8 @@ const getResend = (): Resend | null => {
   } catch (e) {
     // Clé malformée / SDK qui throw au constructeur → on log et on renvoie
     // null : chaque caller a déjà un fallback console (voir blocs `!client`).
-    console.error("[email] Resend init failed:", e);
+    // The error class only, never its text or stack (supplier text).
+    console.error("[email] Resend init failed:", errorClassName(e));
     return null;
   }
   return resendClient;

@@ -9,6 +9,7 @@ import { inboundContractRefresh } from "@/lib/agent-config-contracts";
 import { agentConfigs, phoneNumbers, users } from "@/lib/db/schema";
 import { sendWelcomeEmail } from "@/lib/email";
 import { logEvent } from "@/lib/logger";
+import { welcomeEmailCrashedEvent, welcomeEmailFailedEvent } from "@/lib/provider-failure-events";
 import { leadsOnboardingBody, onboardingProvisionFor } from "@/lib/onboarding-site";
 import { provisionNumber } from "@/lib/phone/provision";
 import { twilioProvider } from "@/lib/phone/twilio-provider";
@@ -225,10 +226,10 @@ export async function POST(req: NextRequest) {
             await logEvent({
               source: "web",
               event: "welcome_email_failed",
-              message: `Envoi welcome email à ${me.id} échoué : ${res.error?.slice(0, 200) ?? "?"}`,
               level: "warn",
               userId,
-              metadata: { error: res.error },
+              // A closed outcome, never the e-mail supplier's text (lib/provider-failure-events.ts).
+              ...welcomeEmailFailedEvent(me.id, res.error),
             });
           } else {
             await logEvent({
@@ -240,14 +241,13 @@ export async function POST(req: NextRequest) {
             });
           }
         } catch (e) {
-          const msg = e instanceof Error ? e.message : "unknown";
           await logEvent({
             source: "web",
             event: "welcome_email_crashed",
-            message: `Welcome email crashed : ${msg.slice(0, 200)}`,
             level: "error",
             userId,
-            metadata: { error: msg },
+            // A closed outcome, never the thrown text (lib/provider-failure-events.ts).
+            ...welcomeEmailCrashedEvent(e),
           });
         }
       }

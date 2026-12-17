@@ -321,6 +321,14 @@ async function main() {
     assert.equal(f.logs[0].event, "whatsapp_failed_client");
     assertNoNumberNoText(f.logs);
     assert.ok(out.sent === false && !(out.error ?? "").includes("5555550"));
+    // The returned error (stored in calls.whatsapp_error by /api/calls/end) is the
+    // closed code, never the provider text. Presence control: the text named the number.
+    assert.ok(out.sent === false && out.error === "provider_error", `closed code returned: ${out.sent === false ? out.error : ""}`);
+    assert.ok(out.sent === false && !/Twilio|valid/.test(out.error ?? ""), "no provider text returned");
+    const coded = harness({ events: [BOOK], sendOk: false });
+    coded.deps.sendWhatsApp = async () => ({ ok: false, error: "Twilio 400: +15555550101 see https://www.twilio.com/docs/errors/21211", failure: "invalid_number" });
+    const codedOut = await sendClientConfirm(coded.input(), coded.deps);
+    assert.ok(codedOut.sent === false && codedOut.error === "invalid_number", "the send's own closed code is returned");
   }
 
   console.log("ALL CLIENT-CONFIRM TESTS PASSED");
