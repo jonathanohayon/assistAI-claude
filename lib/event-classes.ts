@@ -420,7 +420,6 @@ export const ACCOUNTLESS_EVENTS: Readonly<Record<string, string>> = {
   login_rate_limited: "the limiter refused an address that matches no account (a known one passes userId); no personal field at all",
   password_reset_refused: "the token matched no account (invalid / expired / used / other site): there is no account to attribute; metadata { site } only, no personal field",
   set_password_refused: "the setup link matched no account (invalid / used / expired / other site): there is no account to attribute; metadata { site } only, no personal field",
-  connector_number_released: "a connector number claim OUTLIVES its deleted account (the hourly cleanup retries the release after deletion: lib/connectors/number-claims.ts claimEventUserId); events.user_id is a FK, so the deleted account's id goes in metadata.accountId; ids only (claimId, accountId, connectorId, provider), no personal field. A live account's release passes userId",
   self_account_deleted: "logged AFTER the account is deleted (events.user_id is a FK: the account id would make the insert fail); the deletion audit: deletedUserId and release counts, no personal field at all",
 };
 

@@ -148,27 +148,11 @@ for (const [file, ev] of [
 const report = problems(all);
 assert.deepEqual(report, [], `caller / tenant events with no account:\n${report.join("\n")}`);
 
-// Sites whose `userId` is a VALUE that can be null at runtime (the scan sees a userId key and cannot
-// know): listed with the reason, so an ACCOUNTLESS_EVENTS entry written only there is not « stale ».
-// Key: `<file>|<event>`. Each key must match a real scanned site (else it is stale too).
-const RUNTIME_NULLABLE_USER_ID: Readonly<Record<string, string>> = {
-  "lib/connectors/number-claims.ts|connector_number_released":
-    "userId: owner.userId, where claimEventUserId returns null once the claim's account is deleted (the claim outlives it)",
-};
-const runtimeNullable = (o: (typeof all)[number], name: string) => Object.prototype.hasOwnProperty.call(RUNTIME_NULLABLE_USER_ID, `${o.file}|${name}`);
-for (const k of Object.keys(RUNTIME_NULLABLE_USER_ID)) {
-  const [file, name] = k.split("|");
-  assert.ok(all.some((o) => o.file === file && namesOf(o.event).includes(name)), `stale RUNTIME_NULLABLE_USER_ID entry: ${k}`);
-  assert.ok(RUNTIME_NULLABLE_USER_ID[k].trim().length >= 20, `RUNTIME_NULLABLE_USER_ID ${k}: has its written reason`);
-}
 // No stale list entries.
 for (const name of Object.keys(ACCOUNTLESS_EVENTS)) {
   assert.ok(isClassifiedEventName(name), `ACCOUNTLESS_EVENTS.${name}: a classified name`);
   assert.ok(ACCOUNTLESS_EVENTS[name].trim().length >= 20, `ACCOUNTLESS_EVENTS.${name}: has its written reason`);
-  assert.ok(
-    all.some((o) => (!o.userId || o.userIdConditional || runtimeNullable(o, name)) && namesOf(o.event).includes(name)),
-    `ACCOUNTLESS_EVENTS.${name}: stale (no site writes it without a userId)`,
-  );
+  assert.ok(all.some((o) => (!o.userId || o.userIdConditional) && namesOf(o.event).includes(name)), `ACCOUNTLESS_EVENTS.${name}: stale (no site writes it without a userId)`);
 }
 const seenDynamic = new Set(all.filter((o) => !o.userId && namesOf(o.event).length === 0).map((o) => `${o.file}|${o.event}`));
 for (const k of Object.keys(REVIEWED_DYNAMIC)) assert.ok(seenDynamic.has(k), `stale reviewed dynamic site: ${k}`);
