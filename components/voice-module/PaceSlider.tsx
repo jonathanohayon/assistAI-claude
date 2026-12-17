@@ -11,7 +11,7 @@
 // Q3 (VP item 5b, verified): five LABELLED stops (the notches; Très lent / Normal / Très rapide written under the
 // track), the native range's own keys (arrows one stop, Home / End the ends, PageUp / PageDown), and the value
 // ANNOUNCED as the stop's word (aria-valuetext = « Lent », « Personnalisé »…, never the number). Q3 (item 5c): the
-// label row also holds the Style section's « Modifié » mark when there are no preset chips to carry it (`mark`).
+// value row (before the word) also holds the Style section's « Modifié » mark when there are no preset chips to carry it (`mark`).
 import type { KeyboardEvent, ReactNode, SyntheticEvent } from "react";
 
 import type { FieldErrorInfo } from "./field-errors";
@@ -72,13 +72,11 @@ export function PaceSlider({
     <div data-vm-pace data-vm-pace-custom={custom ? "" : undefined}>
       <div className="flex items-baseline justify-between gap-3">
         {/* The visible label; the range's accessible name is the sr-only one inside its <label>. */}
-        <span className="flex items-center gap-2">
-          <span className={LABEL} aria-hidden>
-            {label}
-          </span>
-          {mark}
+        <span className={LABEL} aria-hidden>
+          {label}
         </span>
         <div className="flex items-baseline gap-3">
+          {mark}
           <span className="text-sm font-semibold text-[var(--vm-text)]" aria-hidden>
             {current}
           </span>
