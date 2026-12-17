@@ -18,7 +18,6 @@ import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { buildCampaignGreeting } from "@/lib/campaigns/prompt";
 import { db } from "@/lib/db";
 import { outboundAgents } from "@/lib/db/schema";
-import { expiredGraceRefused } from "@/lib/expired-grace-gate";
 import { getCampaignGoalFramings } from "@/lib/settings";
 import type { AgentPersonality } from "@/lib/voice-tuning";
 import { outboundEngineFields } from "@/lib/agent/session-config/outbound-engine-fields";
@@ -54,12 +53,6 @@ export async function handleOutboundTestConfig(req: NextRequest, engineFx: Engin
     .limit(1);
   if (!agent) {
     return NextResponse.json({ error: "agent_not_found" }, { status: 404 });
-  }
-  // An expired subscription past its grace (lib/expired-grace.ts): refused
-  // with the inbound gate's 403 body, on which the worker hangs up
-  // (src/config-refusal.ts). No `language` key: the worker's own default.
-  if (await expiredGraceRefused(agent.userId)) {
-    return NextResponse.json({ error: "trial_exhausted" }, { status: 403 });
   }
 
   // Knowledge (brick S1): the agent's facts and instructions through the

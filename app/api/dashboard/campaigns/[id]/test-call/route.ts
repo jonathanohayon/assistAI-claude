@@ -15,7 +15,6 @@ import { logEvent } from "@/lib/logger";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
 import { testCallLimitOpts, testCallRateLimited } from "@/lib/campaigns/test-call-limit";
 import { siteOnlyRefusal } from "@/lib/api/site-guard";
-import { expiredGraceRefused, SUBSCRIPTION_EXPIRED } from "@/lib/expired-grace-gate";
 
 interface Ctx {
   params: Promise<{ id: string }>;
@@ -43,9 +42,6 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   // Plan gate (same rule as the UI): admins, or plans with outbound_campaigns.
   const planGate = await outboundCampaignsGate();
   if (planGate) return planGate;
-  // An expired subscription past its grace (lib/expired-grace.ts) places
-  // nothing, like the dispatcher: 403, no test contact written, no dial.
-  if (await expiredGraceRefused(r.userId)) return NextResponse.json({ error: SUBSCRIPTION_EXPIRED }, { status: 403 });
 
   const { id } = await ctx.params;
   const parsed = await parseJsonBody<{ phoneNumber?: string }>(req);

@@ -13,12 +13,8 @@ import { LocaleSwitcher } from "@/components/marketing/LocaleSwitcher";
 import { Logo } from "@/components/ui/Logo";
 import { Link } from "@/i18n/navigation";
 import { signupTrialSecondsUsed } from "@/lib/agent/session-config/trial-gate";
-import { dashboardGateKind } from "@/lib/dashboard-gate";
 import { db } from "@/lib/db";
-import { displayTimeZone } from "@/lib/display-timezone";
 import { resolveDoor } from "@/lib/door";
-import { expiredGraceState, expiredGraceView } from "@/lib/expired-grace";
-import { isSite } from "@/lib/sites";
 import { users } from "@/lib/db/schema";
 import { featuresForPlan } from "@/lib/plan-features";
 import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
@@ -26,6 +22,7 @@ import { planCheckoutAllowed, planCheckoutMode } from "@/lib/plan-checkout-switc
 import { trialReusedFrom } from "@/lib/trial-history";
 import { getPlanPricingMap } from "@/lib/plan-pricing-storage";
 import { DEFAULT_PLAN_KEY, isValidPlanKey } from "@/lib/plans";
+import { currentPeriodWindow } from "@/lib/subscription";
 import {
   accountTrialApplies,
   TRIAL_PAUSED_STATUS,
@@ -170,23 +167,25 @@ async function DashboardShell({
   const trial = accountTrial ? computeTrialCountdown(me, trialSecondsUsed) : null;
 
   // Essai terminé et compte non payé → gate bloquant (choix formule + CB).
-  // Les admins n'y sont jamais soumis. The decision and its variant live in
-  // lib/dashboard-gate.ts (dashboardGateKind): an EXPIRED paid account gets no
-  // gate during its grace (lib/expired-grace.ts), the "subscription" gate
-  // after it; a trial keeps today's rule (currentPeriodWindow), "trial".
-  const gateKind = accountTrial ? dashboardGateKind(me, new Date()) : null;
-  const trialOver = gateKind !== null;
+  // Les admins n'y sont jamais soumis. Réutilise currentPeriodWindow.
+  const trialOver =
+    !!me &&
+    accountTrial &&
+    me.role !== "admin" &&
+    currentPeriodWindow(
+      {
+        subscriptionStatus: me.subscriptionStatus,
+        subscriptionPlan: me.subscriptionPlan,
+        subscriptionPeriod: me.subscriptionPeriod as
+          | "monthly"
+          | "annual"
+          | null,
+        trialEndsAt: me.trialEndsAt,
+        paidUntil: me.paidUntil,
+      },
+      new Date(),
+    ).kind === "expired";
   const gatePricing = trialOver ? await getPlanPricingMap() : null;
-  // The expired-subscription grace (lib/expired-grace.ts, the call gate's own
-  // rule) for the OWNER BANNER: { inGrace, graceEndsAt (ISO), refused } and
-  // the zone to show graceEndsAt in (the account's display zone). Data only:
-  // the banner itself is the FE's (rendered from this field).
-  const expiredGrace = me
-    ? {
-        ...expiredGraceView(expiredGraceState(me, new Date())),
-        timeZone: displayTimeZone({ timeZone: me.timeZone, site: isSite(me.site) ? me.site : "reception" }),
-      }
-    : null;
   // PLAN_CHECKOUT (lib/plan-checkout-switch.ts) decided HERE: the gate only
   // gets the boolean, never the env.
   const planCheckoutOpen = planCheckoutAllowed(planCheckoutMode(), me?.role === "admin");
@@ -235,7 +234,6 @@ async function DashboardShell({
       {trialOver && gatePricing && (
         <TrialExpiredGate
           plans={billingPlanCards(gatePlanKey)}
-          gateKind={gateKind ?? "trial"}
           paused={me?.subscriptionStatus === TRIAL_PAUSED_STATUS}
           pricing={gatePricing}
           planCheckoutOpen={planCheckoutOpen}
