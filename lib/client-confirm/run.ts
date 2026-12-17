@@ -18,7 +18,6 @@ import {
   clientConfirmText,
   destinationKey,
   lastProvenEvent,
-  redactNumbers,
   type ConfirmKind,
 } from "@/lib/client-confirm/core";
 import type { LogEvent } from "@/lib/logger";
@@ -61,6 +60,7 @@ export interface ClientConfirmInput {
 
 export type ClientConfirmOutcome =
   | { sent: true; sid: string; kind: ConfirmKind }
+  // error (send_failed only): the closed WhatsApp failure code (lib/whatsapp.ts failureOf), never the provider text.
   | { sent: false; reason: "not_applicable" | "no_proven_event" | "duplicate" | "rate_limited" | "limiter_error" | "send_failed"; error?: string };
 
 export async function sendClientConfirm(input: ClientConfirmInput, deps: ClientConfirmDeps): Promise<ClientConfirmOutcome> {
@@ -136,8 +136,9 @@ export async function sendClientConfirm(input: ClientConfirmInput, deps: ClientC
     });
     return { sent: true, sid: r.sid, kind: proven.kind };
   }
-  // Returned to the call-end route only (internal); the event stores the closed code.
-  const error = redactNumbers(r.error).slice(0, 200);
+  // Returned to the call-end route, which stores it in calls.whatsapp_error:
+  // the closed failure code, never the provider text.
+  const error = failureOf(r);
   await deps.logEvent({
     source: "whatsapp",
     event: "whatsapp_failed_client",

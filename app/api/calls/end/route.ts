@@ -15,6 +15,7 @@ import { calls } from "@/lib/db/schema";
 import { getTenantGoogleClients } from "@/lib/google";
 import { classifyGoogleFailure } from "@/lib/google-failure";
 import { logEvent } from "@/lib/logger";
+import { summaryFailedEvent, summaryFailedWhatsappError } from "@/lib/provider-failure-events";
 import { callReceivedEvent } from "@/lib/call-received-event";
 import { clientConfirmDeps } from "@/lib/client-confirm/deps";
 import { sendClientConfirm } from "@/lib/client-confirm/run";
@@ -224,6 +225,7 @@ export async function POST(req: NextRequest) {
       clientSid = confirm.sid;
       void verifyDelivery(confirm.sid, "client", null, user.id, callRow.id);
     } else if (confirm.reason === "send_failed") {
+      // confirm.error is the closed WhatsApp failure code (lib/client-confirm/run.ts).
       waError = `client: ${confirm.error}`;
     }
   }
@@ -312,7 +314,10 @@ export async function POST(req: NextRequest) {
       metadata: { callId: callRow.id },
     });
   } catch (e) {
-    const msg = e instanceof Error ? e.message : "summary failed";
+    // The summary supplier's text is stored and answered NOWHERE: the column,
+    // the event and the worker's answer carry the closed outcome
+    // (lib/provider-failure-events.ts).
+    const summaryError = summaryFailedWhatsappError(e, null);
     if (parsed.unconfirmedWrites.length > 0) {
       const r = await ownerRecap(null);
       ownerSid = r.ownerSid;
@@ -323,7 +328,7 @@ export async function POST(req: NextRequest) {
       .set({
         ...(ownerSid ? { whatsappOwnerSid: ownerSid } : {}),
         whatsappClientSid: clientSid,
-        whatsappError: waError ? `summary: ${msg} | ${waError}` : `summary: ${msg}`,
+        whatsappError: summaryFailedWhatsappError(e, waError),
         callType: await callTypeForCall({
           userId: user.id,
           endedAt: callRow.createdAt,
@@ -337,12 +342,11 @@ export async function POST(req: NextRequest) {
     await logEvent({
       source: "summary",
       event: "summary_failed",
-      message: `Résumé échoué : ${msg.slice(0, 200)}`,
       level: "error",
       userId: user.id,
-      metadata: { callId: callRow.id, error: msg },
+      ...summaryFailedEvent(callRow.id, e),
     });
-    return NextResponse.json({ ok: false, error: msg }, { status: 500 });
+    return NextResponse.json({ ok: false, error: summaryError }, { status: 500 });
   }
 
   // Call type: deterministic tool events first, keywords as fallback.

@@ -8,6 +8,7 @@ import { countUnresolvedClaimReleases } from "@/lib/connectors/number-claims";
 import { calls, connectorNumberClaims, paymentOrders, phoneNumbers, users } from "@/lib/db/schema";
 import { signupTrialSecondsUsed } from "@/lib/agent/session-config/trial-gate";
 import { logEvent } from "@/lib/logger";
+import { trialNumberReleaseFailedEvent, trialWarningFailedEvent } from "@/lib/provider-failure-events";
 import { accountSite } from "@/lib/site-url";
 import {
   isTrialNumberReleaseDue,
@@ -175,10 +176,10 @@ export async function GET(req: NextRequest) {
       await logEvent({
         source: "auth",
         event: "trial_warning_failed",
-        message: `Échec envoi warning trial à ${u.id} : ${res.error?.slice(0, 200) ?? "?"}`,
         level: "error",
         userId: u.id,
-        metadata: { error: res.error },
+        // A closed outcome, never the e-mail supplier's text (lib/provider-failure-events.ts).
+        ...trialWarningFailedEvent(u.id, res.error),
       });
     }
   }
@@ -367,14 +368,13 @@ export async function GET(req: NextRequest) {
         metadata: { released: r.releasedCount, failed: r.failedCount },
       });
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "release failed";
       await logEvent({
         source: "auth",
         event: "trial_number_release_failed",
-        message: `Libération numéro ${u.id} crashed : ${msg.slice(0, 200)}`,
         level: "error",
         userId: u.id,
-        metadata: { error: msg },
+        // A closed outcome, never the provider's text (lib/provider-failure-events.ts).
+        ...trialNumberReleaseFailedEvent(u.id, e),
       });
     }
   }
