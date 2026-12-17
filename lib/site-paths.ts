@@ -15,7 +15,7 @@
 // A source guard (scripts/tests/site-paths-guard.test.ts) keeps every
 // "/dashboard" account link of the e-mail / digest / payment builders here.
 import { VOX_PATHS } from "../components/vox/routes";
-import { voxSignInLocale } from "./auth/sign-in-path";
+import { signInPath, voxSignInLocale } from "./auth/sign-in-path";
 import type { Site } from "./sites";
 
 const RECEPTION_HOME = "/dashboard";
@@ -47,4 +47,27 @@ export function accountBillingPath(site: Site, locale: string | null | undefined
 export function accountBillingPathLocalized(site: Site, locale: string): string {
   if (site === "vox") return accountBillingPath(site, locale);
   return `/${locale}${RECEPTION_BILLING}`;
+}
+
+/**
+ * The ?payment= tokens of the SIGNED-OUT sign-in page (the one place they
+ * are written; the sign-in page reads them):
+ *   account_gone → HYP's redirect announced success (CCode 0) for an order
+ *                  whose account was deleted: the refund sentence;
+ *   failed       → any other / no CCode for such an order: the plain
+ *                  payment-failed line.
+ */
+export const SIGNED_OUT_PAYMENT = { accountGone: "account_gone", failed: "failed" } as const;
+export type SignedOutPayment = (typeof SIGNED_OUT_PAYMENT)[keyof typeof SIGNED_OUT_PAYMENT];
+
+/**
+ * Where the HYP return sends the payer of an order whose account was DELETED
+ * (no session any more: a billing page would bounce to sign-in and lose the
+ * message): the SIGNED-OUT sign-in page of the same site and locale, with
+ * ?payment=<token>. Reception / leads: /<locale>/login?payment=<token>;
+ * vox: /<fr|en>/connexion?payment=<token>. `locale` is the caller's
+ * already-validated reception locale (fr, he, en).
+ */
+export function signedOutPaymentPath(site: Site, locale: string, outcome: SignedOutPayment): string {
+  return `${signInPath(site, locale)}?payment=${outcome}`;
 }
