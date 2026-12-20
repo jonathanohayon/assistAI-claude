@@ -17,12 +17,10 @@
 // model (the worker's failover). GPT-Live when ALL hold:
 //   - the site switch GPT_LIVE_SERVED is on (lib/gpt-live-switch.ts, read by
 //     the caller, lib/agent/inbound-served-engine.ts; off by default);
-//   - the stored value is "openai_live": on the account's own reception,
-//     the account's (agent_configs.realtime_provider); on a connector's
-//     route, the CONNECTOR's own voice engine (connectors.voice_config,
-//     tamara-voice v0.7.0 VOICE_ENGINES) as the pipeline served it, never
-//     the account's (a connector in « auto » on a GPT-Live account → OpenAI);
-//   - not a microphone test;
+//   - the stored value is "openai_live";
+//   - the call is the account's own reception (no connector route, no
+//     microphone test of a connector): a vox connector's « voice » mode can
+//     never reach GPT-Live;
 //   - the engine the pipeline served is OpenAI (no product override or
 //     language fallback moved it elsewhere);
 //   - the call's language is one GPT-Live speaks (fr / en: the package's
@@ -58,12 +56,6 @@ export function gptLiveSpeaks(language: string | null | undefined): boolean {
 export type GptLiveServeInput = {
   /** agent_configs.realtime_provider as stored. */
   stored: string | null | undefined;
-  /**
-   * The connector's own voice engine on a connector's route (the served
-   * voice's engine: the stored one unless the pipeline moved it); ignored on
-   * the account's route.
-   */
-  connectorEngine?: string | null;
   /** The inbound route: the account's own reception, or a connector's. */
   route: "account" | "connector";
   /** A microphone test's voice was applied to this call. */
@@ -79,13 +71,8 @@ export type GptLiveServeDecision =
   | { live: false; reason: "switch_off" | "not_set" | "connector" | "engine_moved" | "language" };
 
 export function gptLiveServeDecision(i: GptLiveServeInput): GptLiveServeDecision {
-  if (i.route === "account") {
-    if (!isGptLiveStored(i.stored)) return { live: false, reason: "not_set" };
-  } else if (!isGptLiveStored(i.connectorEngine)) {
-    // A connector that did not choose GPT-Live: never the account's GPT-Live.
-    return { live: false, reason: isGptLiveStored(i.stored) ? "connector" : "not_set" };
-  }
-  if (i.micTest) return { live: false, reason: "connector" };
+  if (!isGptLiveStored(i.stored)) return { live: false, reason: "not_set" };
+  if (i.route !== "account" || i.micTest) return { live: false, reason: "connector" };
   if (i.servedEngine !== "openai") return { live: false, reason: "engine_moved" };
   if (!gptLiveSpeaks(i.language)) return { live: false, reason: "language" };
   return { live: true };
