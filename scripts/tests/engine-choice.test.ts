@@ -68,8 +68,7 @@ async function main() {
 
   // ── 2. Opaque keys ─────────────────────────────────────────────────────
   const pairs = offeredEnginePairs();
-  // DECLARED (Jonathan 20/12, tamara-voice 0.6.1): Gemini 4 Live is offered; openai_live waits for its own release.
-  assert.deepEqual(pairs.map((p) => p.engine), ["openai", "gemini", "xai"], "OFFERED_MODELS: openai, gemini, xai");
+  assert.deepEqual(pairs.map((p) => p.engine), ["openai", "xai"], "OFFERED_MODELS: openai, xai (gemini offers none: hidden)");
   const keys = pairs.map((p) => optionKeyFor(p.engine, p.model));
   for (const k of keys) {
     assert.match(k, /^o[0-9a-f]{12}$/);
@@ -353,9 +352,7 @@ async function main() {
     assert.ok(!admin.some((p) => p.model === LEGACY_DEFAULT_OPENAI_MODEL), "never the legacy default id");
     assert.deepEqual(admin.map(isOfferedPair), admin.map((p) => offeredModels(p.engine).includes(p.model)), "offered = OFFERED_MODELS, the rest admin-only");
     assert.equal(isOfferedPair({ engine: "openai", model: OAI }), true, "the offered OpenAI model is NOT admin-only");
-    // DECLARED (Jonathan 20/12, tamara-voice 0.6.1): Gemini is offered, so today EVERY admin pair is offered (none
-    // admin-only); the rule itself (offered = OFFERED_MODELS, the rest admin-only) stays pinned by the line above.
-    assert.equal(admin.some((p) => !isOfferedPair(p)), false, "every admin pair is offered (gemini included)");
+    assert.equal(admin.some((p) => !isOfferedPair(p)), true, "at least one admin-only pair (gemini)");
     assert.deepEqual(editModels("tenant"), OFFERED_MODELS, "a tenant: exactly the offered models");
     for (const p of admin) assert.ok(editModels("admin")[p.engine]!.includes(p.model) || p.model === REALTIME_PROVIDER_MODEL[p.engine], `admin may set ${p.engine}`);
     for (const m of OFFERED_MODELS.openai) assert.ok(editModels("admin").openai!.includes(m), "admin keeps the offered models");
