@@ -83,7 +83,7 @@ const take = () => events.splice(0, events.length);
 // is "normal" (a kept custom speed stays the base speed).
 function mainToEngineSettings(v: Voice, ctx: { defaultModel: string; applyStyle?: boolean }): EngineSettings {
   const a = v.advanced;
-  const provider: RealtimeProvider = v.engine === "auto" ? "openai" : v.engine;
+  const provider: RealtimeProvider = v.engine === "auto" || v.engine === "openai_live" ? "openai" : v.engine;
   const applyStyle = ctx.applyStyle !== false;
   const preset = applyStyle ? VOICE_STYLE_PRESETS[v.style].openai : VOICE_STYLE_PRESETS.warm.openai;
   const speakingStyle = preset.instruction
