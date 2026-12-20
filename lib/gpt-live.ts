@@ -30,7 +30,7 @@
 // Until the worker pins tamara-voice v0.5.0, it reads "openai_live" as
 // unknown → OpenAI: the call runs on OpenAI, never silent.
 
-import { DEFAULT_ENGINE_LANGUAGES, DEFAULT_GPT_LIVE_MODEL } from "tamara-voice/catalogue";
+import { DEFAULT_ENGINE_LANGUAGES, DEFAULT_GPT_LIVE_MODEL, MODEL_DISPLAY } from "tamara-voice/catalogue";
 
 import { GPT_LIVE_CODE_FIGURE, type PerMinuteDisplay } from "@/lib/finance/rates";
 
@@ -117,4 +117,31 @@ export function gptLiveState(i: { stored: string | null | undefined; hasReceptio
   const on = isGptLiveStored(i.stored);
   const reason = !i.hasReception ? "no_reception" : !gptLiveSpeaks(i.language || "fr") ? "language" : undefined;
   return { on, servable: !reason, ...(reason ? { reason } : {}), cost: gptLiveCost() };
+}
+
+// ── A GPT-Live model id is NEVER an OpenAI Realtime model ─────────────────
+// (OpenAI rejects it at session start). Where one can be stored: a vox
+// connector's voice {engine "openai_live", advanced.model "gpt-live-1.1"}
+// (the GPT-Live engine option), an account's model column (an admin's free
+// text). The worker never reads a GPT-Live model from the payload: GPT-Live
+// runs tamara-voice gptLiveOptions' model (env GPT_LIVE_MODEL, else
+// DEFAULT_GPT_LIVE_MODEL); the payload's `model` is the OpenAI model, the
+// GPT-Live session's failover (worker src/gpt-live.ts gptLiveModelOptions,
+// agent.ts createFailoverOpenaiModel({ storedModel: cfg.model })). So the call
+// path and the « Voix et style » view read such a voice / column WITHOUT that
+// model: the OpenAI model is filled exactly as for no model.
+
+/** Is `model` a GPT-Live model id (the catalogue's openai_live rows)? */
+export function isGptLiveModel(model: string | null | undefined): boolean {
+  return !!model && Object.prototype.hasOwnProperty.call(MODEL_DISPLAY, model) && MODEL_DISPLAY[model]!.engine === "openai_live";
+}
+
+/** The model as an OpenAI model: a GPT-Live id → null (« the default »), any other value as is. */
+export function openaiModelOrNull(model: string | null | undefined): string | null | undefined {
+  return isGptLiveModel(model) ? null : model;
+}
+
+/** A voice read for the call / the view: a GPT-Live model id dropped (the same object when there is none). */
+export function withoutGptLiveModel<V extends { advanced: { model: string | null } }>(voice: V): V {
+  return isGptLiveModel(voice.advanced.model) ? { ...voice, advanced: { ...voice.advanced, model: null } } : voice;
 }

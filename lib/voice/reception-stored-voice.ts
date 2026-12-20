@@ -41,6 +41,7 @@ import { servedCallSpeedOpenai } from "@/lib/voice/engine";
 import { VOICE_PACES, type VoicePace } from "@/lib/voice/public";
 import { readStoredVoice, storedVoiceRow, type StoredVoiceRead, type StoredVoiceRow } from "@/lib/voice/read";
 import { servedInboundVoice } from "@/lib/voice/serve";
+import { withoutGptLiveModel } from "@/lib/gpt-live";
 import { servedOpenaiModel } from "@/lib/openai-latest-model";
 
 export const RECEPTION_STORED_FAILED_EVENT = "voice_contract_reception_stored_failed";
@@ -127,8 +128,15 @@ export function receptionistServedVoice(row: ReceptionVoiceRow, defaultModel: st
 
 /** receptionistServedVoice on a stored read already done (one read, one possible event). */
 function servedFrom(row: ReceptionVoiceRow, stored: Voice | null, defaultModel: string): Voice {
-  if (!stored) return servedInboundVoice(row, defaultModel);
-  return { ...stored, advanced: { ...stored.advanced, model: stored.advanced.model ?? defaultModel } };
+  // A GPT-Live model id (stored voice or column) is never sent to OpenAI: the default model instead.
+  if (!stored) return withDefaultModel(servedInboundVoice(row, defaultModel), defaultModel);
+  return withDefaultModel({ ...stored, advanced: { ...stored.advanced, model: stored.advanced.model ?? defaultModel } }, defaultModel);
+}
+
+/** `v` with `defaultModel` in place of a GPT-Live model id (the same object otherwise). */
+function withDefaultModel(v: Voice, defaultModel: string): Voice {
+  const w = withoutGptLiveModel(v);
+  return w === v ? v : { ...w, advanced: { ...w.advanced, model: defaultModel } };
 }
 
 /**
