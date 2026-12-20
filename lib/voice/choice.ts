@@ -14,7 +14,7 @@
 
 import type { RealtimeProvider } from "@/lib/realtime-provider";
 import { catalogueIdFor, catalogueVoice, engineVoices, equivalentVoice, voiceSpeakableLive } from "@/lib/voice/catalogue";
-import { voiceSettingsEngine, type Voice } from "@/lib/voice/contract";
+import type { Voice } from "@/lib/voice/contract";
 import { VOICE_GENDER } from "@/lib/voice/stored-voice-names";
 import type { VoiceGender, VoicePace } from "@/lib/voice/public";
 
@@ -127,7 +127,7 @@ export function tenantVoiceChoice(voice: Voice, engine: RealtimeProvider, sample
 
 /** The engine a voice runs on ("auto" = OpenAI, as served). */
 export function voiceEngineOf(voice: Voice): RealtimeProvider {
-  return voiceSettingsEngine(voice.engine);
+  return voice.engine === "auto" ? "openai" : voice.engine;
 }
 
 /**

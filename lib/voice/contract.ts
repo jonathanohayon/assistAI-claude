@@ -94,22 +94,8 @@ export const VOICE_STYLE_PRESETS: Record<VoiceStyle, Record<PresetEngine, StyleP
 
 // ── Engine ──────────────────────────────────────────────────────────────
 
-// "openai_live" = OpenAI GPT-Live (tamara-voice v0.7.0): a stored value parses
-// and reads everywhere; a NEW save choosing it is refused while GPT_LIVE_SERVED
-// is off (lib/voice/ungated-engine.ts), and it is served as "openai" while off
-// (lib/agent/inbound-served-engine.ts).
-export const VOICE_ENGINES = ["auto", "openai", "gemini", "xai", "openai_live"] as const;
+export const VOICE_ENGINES = ["auto", "openai", "gemini", "xai"] as const;
 export type VoiceEngine = (typeof VOICE_ENGINES)[number];
-
-/**
- * The engine a voice's settings are BUILT for: "auto" and "openai_live" are
- * OpenAI (GPT-Live gets an OpenAI account's payload; only the call path's
- * lib/gpt-live.ts decision turns `realtimeProvider` into "openai_live", and
- * only while GPT_LIVE_SERVED is on). Every other engine as is.
- */
-export function voiceSettingsEngine(engine: VoiceEngine): "openai" | "gemini" | "xai" {
-  return engine === "auto" || engine === "openai_live" ? "openai" : engine;
-}
 
 // ── Limits ──────────────────────────────────────────────────────────────
 

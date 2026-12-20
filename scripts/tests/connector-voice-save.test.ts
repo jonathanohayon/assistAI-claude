@@ -59,7 +59,7 @@ async function referenceApplyTestProfile(saved: unknown, profile: unknown, accou
   // The edit's engine: the one the result names, "auto" = the account's.
   const draft = applyTenantVoiceEdit(saved, profile);
   if (!draft.ok) return null;
-  const engine: RealtimeProvider = servedEngine ?? (draft.value.engine === "auto" ? accountEngine : draft.value.engine === "openai_live" ? "openai" : draft.value.engine);
+  const engine: RealtimeProvider = servedEngine ?? (draft.value.engine === "auto" ? accountEngine : draft.value.engine);
   const visibleControls = styleControls(engine, "tenant").map((c) => c.key);
   const r = applyTenantVoiceEdit(saved, profile, { visibleControls });
   if (!r.ok) return null;

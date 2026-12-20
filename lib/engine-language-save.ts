@@ -50,7 +50,7 @@ import { decideInboundEngine, NO_ENGINE_ALERT, type DecideDeps } from "@/lib/eng
 import { effectiveRealtimeProvider, type RealtimeProvider } from "@/lib/realtime-provider";
 import { GPT_LIVE, GPT_LIVE_MODEL, gptLiveSpeaks, isGptLiveStored } from "@/lib/gpt-live";
 import { isDefaultOpenaiModel, servedModelOn, servedOpenaiModel } from "@/lib/openai-latest-model";
-import { voiceSettingsEngine, type Voice } from "@/lib/voice/contract";
+import type { Voice } from "@/lib/voice/contract";
 
 /** The save check's reads: the engine decision's, plus the account's pinned connectors (tests inject them). */
 export type LanguageSaveDeps = DecideDeps & { pinnedConnectors?: (userId: string) => Promise<PinnedConnectorEngine[]> };
@@ -174,12 +174,10 @@ export async function connectorEngineLanguageRefusal(
   deps: Pick<DecideDeps, "languages"> = {},
 ): Promise<LanguageSaveRefusal | null> {
   if (!after || after.engine === "auto") return null;
-  // "openai_live" is checked as the OpenAI it is served as (lib/voice/contract.ts voiceSettingsEngine).
-  const engine = voiceSettingsEngine(after.engine);
-  const model = pinnedModel(engine, after.advanced.model, account.model);
-  if (before && before.engine === after.engine && pinnedModel(engine, before.advanced.model, account.model) === model) return null;
+  const model = pinnedModel(after.engine, after.advanced.model, account.model);
+  if (before && before.engine === after.engine && pinnedModel(before.engine, before.advanced.model, account.model) === model) return null;
   const language = langOf(account.primaryLanguage);
   const languages = await (deps.languages ?? (() => getEngineLanguages()))();
-  if (speaksOn(engine, model, language, languages)) return null;
-  return { status: 409, body: { error: "engine_language_unsupported", language, engine, model } };
+  if (speaksOn(after.engine, model, language, languages)) return null;
+  return { status: 409, body: { error: "engine_language_unsupported", language, engine: after.engine, model } };
 }

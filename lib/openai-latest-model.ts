@@ -45,7 +45,7 @@ import { isDefaultOpenaiModel, LEGACY_DEFAULT_OPENAI_MODEL, resolveOpenaiModel }
 
 import { isRetiringRealtimeOpenaiModel } from "@/lib/openai-retiring-models";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
-import { voiceSettingsEngine, type Voice } from "@/lib/voice/contract";
+import type { Voice } from "@/lib/voice/contract";
 
 // tamara-voice's rule, re-exported for the web's server modules (one importer).
 export { isDefaultOpenaiModel, LEGACY_DEFAULT_OPENAI_MODEL };
@@ -190,7 +190,7 @@ export function servedModelOn(engine: RealtimeProvider, model: string | null | u
  * non-listed explicit model, is returned AS IS (the same object: today's bytes).
  */
 export function openaiServedVoice(voice: Voice): Voice {
-  const engine = voiceSettingsEngine(voice.engine);
+  const engine = voice.engine === "auto" ? "openai" : voice.engine;
   if (engine !== "openai" || !servedAsLatestOpenaiModel(voice.advanced.model)) return voice;
   return { ...voice, advanced: { ...voice.advanced, model: servedOpenaiModel(voice.advanced.model) } };
 }
@@ -203,7 +203,7 @@ export function openaiServedVoice(voice: Voice): Voice {
  * AS IS (the same object: today's bytes; sales keep their own default rule).
  */
 export function openaiRetiringMappedVoice(voice: Voice): Voice {
-  const engine = voiceSettingsEngine(voice.engine);
+  const engine = voice.engine === "auto" ? "openai" : voice.engine;
   if (engine !== "openai" || !isRetiringRealtimeOpenaiModel(voice.advanced.model)) return voice;
   return { ...voice, advanced: { ...voice.advanced, model: servedOpenaiModel(voice.advanced.model) } };
 }

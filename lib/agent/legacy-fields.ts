@@ -11,7 +11,6 @@ import type { CompanySheet } from "@/lib/knowledge/contract";
 import { personaToInbound, personaToOutbound } from "@/lib/persona/engine";
 import { inboundLanguageDirective } from "@/lib/persona/languages";
 import { outboundGreetingWithDisclosure } from "@/lib/persona/outbound-disclosure";
-import { voiceSettingsEngine } from "@/lib/voice/contract";
 import { toEngineSettings } from "@/lib/voice/engine";
 
 /** Voice + persona + account fields, the same for every origin. */
@@ -46,7 +45,7 @@ function voiceLanguageRule(r: ResolvedCall) {
   return servedLanguageRule({
     primary: persona.primaryLanguage,
     spoken: persona.languages,
-    engine: voiceSettingsEngine(voice.engine),
+    engine: voice.engine === "auto" ? "openai" : voice.engine,
     model: voice.advanced.model,
     lock: voice.languageLock,
   });

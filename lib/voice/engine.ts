@@ -8,7 +8,7 @@
 // speedFor): a native speed where the engine has one, a pacing sentence
 // where it does not. The web no longer folds the two end paces.
 
-import { VOICE_STYLE_PRESETS, voiceSettingsEngine, type Voice } from "@/lib/voice/contract";
+import { VOICE_STYLE_PRESETS, type Voice } from "@/lib/voice/contract";
 import { SPEED_STOP_TO_PACE, STYLE_PRESET_STOPS } from "tamara-voice";
 import { isCallStartLanguage } from "tamara-voice/catalogue";
 import { ADMIN_STYLE_MAX, mapOpenAI, resolveVoiceProfile } from "tamara-voice/engine";
@@ -131,7 +131,7 @@ class StoredMismatch extends Error {}
 
 function v2EngineSettings(v: Voice, stored: VoiceV2, ctx: EngineContext): EngineSettings {
   const a = v.advanced;
-  const provider: RealtimeProvider = voiceSettingsEngine(v.engine);
+  const provider: RealtimeProvider = v.engine === "auto" ? "openai" : v.engine;
   // The served voice must be the stored one's v1 view on everything the style reads.
   const view = voiceModule.toVoiceV1(stored);
   if (
@@ -216,7 +216,7 @@ export function servedCallSpeedOpenai(v: Voice): number {
 /** Today's computation (v1), verbatim. */
 function v1EngineSettings(v: Voice, ctx: EngineContext): EngineSettings {
   const a = v.advanced;
-  const provider: RealtimeProvider = voiceSettingsEngine(v.engine);
+  const provider: RealtimeProvider = v.engine === "auto" ? "openai" : v.engine;
   const applyStyle = ctx.applyStyle !== false;
   // Style preset (V6). "warm" is empty on every engine = today, unchanged.
   // Voice v2: the preset's TEXT is its openai column on every engine (no
