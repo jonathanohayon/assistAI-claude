@@ -15,8 +15,6 @@
 // account, then gptLiveServeDecision says whether this call runs on GPT-Live.
 // Only `realtimeProvider` changes ("openai_live"); `model` stays the OpenAI
 // model (the worker's failover). GPT-Live when ALL hold:
-//   - the site switch GPT_LIVE_SERVED is on (lib/gpt-live-switch.ts, read by
-//     the caller, lib/agent/inbound-served-engine.ts; off by default);
 //   - the stored value is "openai_live";
 //   - the call is the account's own reception (no connector route, no
 //     microphone test of a connector): a vox connector's « voice » mode can
@@ -68,7 +66,7 @@ export type GptLiveServeInput = {
 
 export type GptLiveServeDecision =
   | { live: true }
-  | { live: false; reason: "switch_off" | "not_set" | "connector" | "engine_moved" | "language" };
+  | { live: false; reason: "not_set" | "connector" | "engine_moved" | "language" };
 
 export function gptLiveServeDecision(i: GptLiveServeInput): GptLiveServeDecision {
   if (!isGptLiveStored(i.stored)) return { live: false, reason: "not_set" };

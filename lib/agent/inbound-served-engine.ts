@@ -21,8 +21,7 @@ import { servedLanguageRule } from "@/lib/agent/call-language-rule";
 import { guardCallLanguageSafely, type CallLanguageGuardInput } from "@/lib/engine-language-guard-load";
 import type { EngineLanguages } from "@/lib/engine-languages";
 import { decideEngineSafely, decideInboundEngine, inboundToday, NO_ENGINE_ALERT, type DecideDeps, type EngineAlert } from "@/lib/engine-override-load";
-import { gptLiveServeDecision, onGptLive, type GptLiveServeDecision } from "@/lib/gpt-live";
-import { gptLiveServed } from "@/lib/gpt-live-switch";
+import { gptLiveServeDecision, onGptLive } from "@/lib/gpt-live";
 import { callSpokenLanguages, effectiveSpokenLanguages } from "@/lib/persona/languages";
 import { agentChoiceDecision } from "@/lib/voice/agent-choice-precedence";
 import type { Voice } from "@/lib/voice/contract";
@@ -124,17 +123,13 @@ export function inboundServedEngine(voice: Voice, i: InboundServedEngineInput) {
   // above is an OpenAI account's; only `realtimeProvider` becomes
   // "openai_live", when lib/gpt-live.ts says so (stored, no connector / mic
   // test, OpenAI served, fr / en). Every other account: this is `engine` as is.
-  // The site switch GPT_LIVE_SERVED (lib/gpt-live-switch.ts) first: off (the
-  // default) → never "openai_live", the OpenAI payload as built.
-  const liveDecision: GptLiveServeDecision = gptLiveServed()
-    ? gptLiveServeDecision({
-        stored: i.config.realtimeProvider,
-        route: i.route,
-        micTest: i.micTest,
-        servedEngine: engine.realtimeProvider,
-        language: i.callLanguage.language,
-      })
-    : { live: false, reason: "switch_off" };
+  const liveDecision = gptLiveServeDecision({
+    stored: i.config.realtimeProvider,
+    route: i.route,
+    micTest: i.micTest,
+    servedEngine: engine.realtimeProvider,
+    language: i.callLanguage.language,
+  });
   // The language of the agent wins over an admin languageHint (withCallLanguageHint).
   const servedEngine = onGptLive(withCallLanguageHint(engine, i.callLanguage), liveDecision);
   // Voice v2: the rule names the SERVED engine's languages (GPT-Live included) and the admin's lock.

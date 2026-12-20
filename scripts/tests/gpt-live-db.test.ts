@@ -35,9 +35,6 @@ if (Object.keys(process.env).some((k) => /^(LIVEKIT|TWILIO|RESEND|WHATSAPP|GOOGL
 if (!(globalThis as { __campgateHooks?: boolean }).__campgateHooks) throw new Error("module hooks missing: run through scripts/gpt-live-db.sh");
 process.env.DATABASE_URL = url;
 process.env.INTERNAL_SECRET = "mock-internal-secret";
-// GPT-Live is served only with the site switch on (lib/gpt-live-switch.ts): on for this suite;
-// section 1 also proves the switch OFF (unset) serves the OpenAI payload byte for byte.
-process.env.GPT_LIVE_SERVED = "on";
 
 const g = globalThis as { __campgateSession?: { user: { id: string } } | null };
 const sid = (s: string) => `00000000-0000-0000-0000-${s.padStart(12, "0")}`; // the seed's ids
@@ -128,11 +125,6 @@ async function main() {
     [[".realtimeProvider", "openai", "openai_live"]],
     "the payload: ONE leaf (+ the rule's list, above)",
   );
-  // The site switch OFF (unset): the stored GPT-Live account gets the OpenAI payload, byte for byte.
-  delete process.env.GPT_LIVE_SERVED;
-  assert.equal(await inbound(C), payloadBefore, "switch off: the OpenAI payload byte-identical");
-  process.env.GPT_LIVE_SERVED = "on";
-  assert.equal(await inbound(C), payloadLive, "switch back on: the GPT-Live payload");
   const off = await adm(C, { realtimeProvider: "openai" });
   assert.equal(off.status, 200);
   assert.deepEqual(await rowOf(C), rowBefore, "back: the row byte-identical");
