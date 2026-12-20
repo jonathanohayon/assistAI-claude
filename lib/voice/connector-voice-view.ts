@@ -51,8 +51,6 @@ import { voxEngineChoiceEnabled } from "@/lib/voice/engine-choice-switch";
 import { choiceEngineDeps, receptionistServedChoice, type ChoiceAccountRow } from "@/lib/voice/choice-load";
 import { parseVoice, type Voice } from "@/lib/voice/contract";
 import { effectiveCallLanguage } from "@/lib/voice/engine";
-import { GPT_LIVE_MODEL, gptLiveServeDecision } from "@/lib/gpt-live";
-import { gptLiveServed } from "@/lib/gpt-live-switch";
 import { inboundTodayModel } from "@/lib/voice/inbound-call-voice";
 import { servedModelOn } from "@/lib/openai-latest-model";
 import { perMinuteDisplay, type PerMinuteDisplay, type PerMinuteUsd } from "@/lib/finance/rates";
@@ -381,18 +379,7 @@ async function servedOnLanguage(cfg: ChoiceAccountRow, base: unknown, language: 
   if (!v1.ok) return null;
   const voice = await connectorCallVoice(cfg, v1.value, cand.value, effectiveRealtimeProvider(cfg.realtimeProvider));
   const engine = voiceEngineOf(voice);
-  return { engine, model: viewModel(engine, cfg, voice, language === "auto" ? effectiveCallLanguage(null, cfg.primaryLanguage).language : language), voice };
-}
-
-/**
- * The model the view names for a call in `language`: GPT-Live's only where the
- * CALL is served GPT-Live (an "openai_live" agent, through the ONE decision,
- * lib/gpt-live.ts, behind GPT_LIVE_SERVED); otherwise engineModel, the model
- * the call sends (never a GPT-Live id: lib/gpt-live.ts).
- */
-function viewModel(engine: RealtimeProvider, cfg: ChoiceAccountRow, voice: Voice, language: string | null | undefined): string {
-  const live = gptLiveServed() && gptLiveServeDecision({ stored: cfg.realtimeProvider, connectorEngine: voice.engine, route: "connector", micTest: false, servedEngine: engine, language }).live;
-  return live ? GPT_LIVE_MODEL : engineModel(engine, cfg, voice);
+  return { engine, model: engineModel(engine, cfg, voice), voice };
 }
 
 export async function loadConnectorVoiceView(
@@ -422,8 +409,7 @@ export async function loadConnectorVoiceView(
 
   const resolved = await resolveEngine(cfg, connectorId, voiceConfig);
   const engine = resolved?.engine ?? null;
-  // The call's language: the agent's preferred start language, else the account's (effectiveCallLanguage).
-  const model = resolved && cfg ? viewModel(resolved.engine, cfg, resolved.voice, effectiveCallLanguage(own, cfg.primaryLanguage).language) : null;
+  const model = resolved && cfg ? engineModel(resolved.engine, cfg, resolved.voice) : null;
   if (!resolved || !engine || !model || !cfg || !stored || !profile) return { profile, engine, model, ifMatch, display: { controls: [], languages: [] } };
 
   const opened = await deps.opened();

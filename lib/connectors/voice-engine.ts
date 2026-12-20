@@ -15,7 +15,6 @@ import type { RealtimeProvider } from "../realtime-provider";
 import { catalogueIdFor } from "../voice/catalogue";
 import { effectiveEngineVoiceName, voiceAfterEngineSwitch, voiceEngineOf } from "../voice/choice";
 import { voiceSettingsEngine, type Voice } from "../voice/contract";
-import { withoutGptLiveModel } from "../gpt-live";
 
 /** The engine a connector's voice runs on: its own when an admin set one, else the account's. */
 export function connectorEngine(voice: Voice, accountEngine: RealtimeProvider): RealtimeProvider {
@@ -42,11 +41,7 @@ export function connectorVoiceOnAccountEngine(voice: Voice, accountEngine: Realt
  * admin's custom name) is served as stored.
  */
 export function connectorVoiceForCall(voice: Voice, accountEngine: RealtimeProvider): Voice {
-  // A GPT-Live model id (the GPT-Live option: engine "openai_live") is never
-  // sent to OpenAI: read without it, the OpenAI model is filled as for a
-  // voice with no model (lib/gpt-live.ts; GPT-Live itself runs the
-  // worker's own GPT-Live model).
-  const onEngine = connectorVoiceOnAccountEngine(withoutGptLiveModel(voice), accountEngine);
+  const onEngine = connectorVoiceOnAccountEngine(voice, accountEngine);
   const engine = voiceEngineOf(onEngine);
   if (engine === "openai" || onEngine.advanced.voiceOverrides[engine]?.trim()) return onEngine;
   return voiceAfterEngineSwitch(onEngine, "openai", engine);

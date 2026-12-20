@@ -32,7 +32,6 @@ import type { EngineForCall } from "@/lib/engine-override";
 import type { EngineLanguages } from "@/lib/engine-languages";
 import { languageGuardedVoice, type GuardedVoice } from "@/lib/engine-language-voice";
 import { servedConnectorVoice } from "@/lib/connectors/route";
-import { openaiModelOrNull } from "@/lib/gpt-live";
 import { agentChoiceDecision } from "@/lib/voice/agent-choice-precedence";
 import { effectiveRealtimeProvider } from "@/lib/realtime-provider";
 import type { InboundVoiceColumns } from "@/lib/voice/adapters";
@@ -60,8 +59,7 @@ export type InboundCallConfig = InboundVoiceColumns & { primaryLanguage: string 
  * on OpenAI.
  */
 export function inboundTodayModel(config: Pick<InboundCallConfig, "model">): string {
-  // A GPT-Live id in the column (an admin's free text) is never an OpenAI model: the column default.
-  return openaiModelOrNull(config.model) || LEGACY_DEFAULT_OPENAI_MODEL;
+  return config.model || LEGACY_DEFAULT_OPENAI_MODEL;
 }
 
 /**
@@ -71,7 +69,7 @@ export function inboundTodayModel(config: Pick<InboundCallConfig, "model">): str
  * The language fallback's first OpenAI candidate.
  */
 export function inboundOpenaiModel(config: Pick<InboundCallConfig, "model">): string {
-  return servedOpenaiModel(openaiModelOrNull(config.model));
+  return servedOpenaiModel(config.model);
 }
 
 /**
