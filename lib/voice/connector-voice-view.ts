@@ -33,6 +33,7 @@
 //     call-start languages (fr / he / en), never the account's
 //     spoken-languages list.
 
+import { gptLiveServed } from "@/lib/gpt-live-switch";
 import { gptLiveCost, gptLiveSpeaks } from "@/lib/gpt-live";
 import { createHash } from "node:crypto";
 
@@ -518,8 +519,14 @@ export async function loadConnectorVoiceView(
   // GPT-Live (tamara-voice « openai_live »): its pair, listed (and current) when the agent stores it.
   const ownLive = !!own && own.engine === GPT_LIVE_STORED;
   // The pair an explicit agent runs on: its engine, and OpenAI's stored model (else the account's); Gemini / Grok = the worker's.
+  // GPT-Live stored: while GPT_LIVE_SERVED is on it IS the current option; while off its calls are served OpenAI
+  // (lib/agent/inbound-served-engine.ts), so the screen shows THAT pair as current (honest, no « admin » flag), never
+  // a GPT-Live option it can't offer. A re-save without an engine change keeps the stored « openai_live » (chosen ===
+  // current → no engine key), so GPT-Live returns when the switch is back on.
   const currentPair: EnginePair | null = ownLive
-    ? GPT_LIVE_PAIR
+    ? gptLiveServed()
+      ? GPT_LIVE_PAIR
+      : { engine: "openai", model: servedModelOn("openai", inboundTodayModel(cfg)) }
     : ownEngine
     ? { engine: ownEngine, model: ownEngine === "openai" ? servedModelOn("openai", own!.advanced.model || inboundTodayModel(cfg)) : REALTIME_PROVIDER_MODEL[ownEngine] }
     : null;

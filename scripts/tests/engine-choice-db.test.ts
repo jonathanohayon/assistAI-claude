@@ -640,12 +640,20 @@ async function main() {
       const st = (await stored(K.o1))!;
       assert.deepEqual([st.engine, st.advanced.model], ["openai_live", GPT_LIVE_PAIR.model], "on: stored openai_live + its model");
       assert.equal((gr.body as View).engineChoice!.current, GL_KEY, "on: the 200 view: current = GPT-Live");
-      // OFF again: the stored agent still reads back as GPT-Live (current, listed), and a re-save without an engine
-      // change is accepted (#868: an already-stored value is not a new choice).
+      // OFF again (VP rolls the switch back) with the agent STORED on GPT-Live: its calls are served OpenAI, so the view
+      // shows THAT pair as current (honest), never GPT-Live as an option and never an « admin » flag; it renders; a
+      // re-save without an engine change is accepted and KEEPS openai_live (#868: not a new choice).
       delete process.env.GPT_LIVE_SERVED;
+      {
+        const pl = (await payload(phone.o1)) as WorkerPayload & { model?: string };
+        console.log(`MEASURE off + stored openai_live: payload realtimeProvider=${pl.realtimeProvider ?? "openai"} model=${pl.model}; view top engineTag=${(await view(O, K.o1)).engineTag}`);
+      }
       gv = await view(O, K.o1);
-      assert.equal(gv.engineChoice!.current, GL_KEY, "off again: current is still GPT-Live (what is stored)");
-      gr = await patch(O, K.o1, { profile: { style: { speed: 2 } }, engineTag: gv.byOption![GL_KEY].byLanguage.fr.engineTag, ifMatch: gv.ifMatch });
+      assert.ok(!gv.engineChoice!.options.some((o) => o.key === GL_KEY), "off again: GPT-Live is not an option (not even as the current)");
+      assert.equal(gv.engineChoice!.current, OPENAI_KEY, "off again: current = the OpenAI pair the calls are served on");
+      assert.ok(!gv.engineChoice!.options.some((o) => (o as { adminOnly?: boolean }).adminOnly), "off again: no « admin » flag on any option");
+      assert.ok(gv.byOption![OPENAI_KEY].byLanguage.fr, "off again: the current option renders (fr)");
+      gr = await patch(O, K.o1, { profile: { style: { speed: 2 } }, engineTag: gv.byOption![OPENAI_KEY].byLanguage.fr.engineTag, ifMatch: gv.ifMatch });
       assert.equal(gr.status, 200, `off again: a re-save without an engine change → accepted (${JSON.stringify(gr.body?.error)})`);
       assert.equal((await stored(K.o1))!.engine, "openai_live", "off again: still stored GPT-Live");
       // Back to auto (switch on so the view lists its key), leaving the agent as section C left it.
