@@ -120,15 +120,17 @@ export function inboundServedEngine(voice: Voice, i: InboundServedEngineInput) {
     ...(i.stored?.storedRow ? { storedRow: i.stored.storedRow } : {}),
     callLanguage: { primary: i.callLanguage.language, spoken: i.callSpoken },
   });
-  // #671 GPT-Live (admin-only, the account's own reception only): the payload
-  // above is an OpenAI account's; only `realtimeProvider` becomes
-  // "openai_live", when lib/gpt-live.ts says so (stored, no connector / mic
-  // test, OpenAI served, fr / en). Every other account: this is `engine` as is.
+  // #671 GPT-Live (the account's own reception, or a vox connector whose own
+  // voice engine is "openai_live"): the payload above is an OpenAI one; only
+  // `realtimeProvider` becomes "openai_live", when lib/gpt-live.ts says so
+  // (stored, no mic test, OpenAI served, fr / en). Otherwise `engine` as is.
   // The site switch GPT_LIVE_SERVED (lib/gpt-live-switch.ts) first: off (the
   // default) → never "openai_live", the OpenAI payload as built.
   const liveDecision: GptLiveServeDecision = gptLiveServed()
     ? gptLiveServeDecision({
         stored: i.config.realtimeProvider,
+        // A vox connector's own GPT-Live choice (the served voice's engine; the account's voice never carries it).
+        connectorEngine: i.route === "connector" ? voice.engine : null,
         route: i.route,
         micTest: i.micTest,
         servedEngine: engine.realtimeProvider,
