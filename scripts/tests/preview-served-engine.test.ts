@@ -40,6 +40,10 @@ import type { ResolvedTenant } from "../../lib/tenant";
 import { voiceEngineOf } from "../../lib/voice/choice";
 import { inboundCallVoice } from "../../lib/voice/inbound-call-voice";
 
+// GPT-Live is SERVED only with the site switch on (lib/gpt-live-switch.ts); case 3 is about the
+// served engine, so this file runs with it on (switch OFF: scripts/tests/gpt-live-switch.test.ts).
+process.env.GPT_LIVE_SERVED = "on";
+
 const ROOT = new URL("../../", import.meta.url).pathname;
 const code = (f: string) => readFileSync(join(ROOT, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 
