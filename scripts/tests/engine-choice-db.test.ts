@@ -39,7 +39,7 @@
 //      with the picked voice (an OpenAI account); draft "auto" → today's;
 //      nothing written;
 //   K. the ADMIN twin: options carry the admin picker's non-offered pairs
-//      (read from the code: the admin-only OpenAI model; Gemini is offered since 0.6.1) with
+//      (read from the code: the admin-only OpenAI model, gemini) with
 //      adminOnly; an admin pins the admin-only OpenAI model on a v2 agent
 //      (served as the call's model); the tenant then sees it as current,
 //      adminOnly, can RE-SAVE it (option current or omitted: VP (c), the
@@ -270,9 +270,6 @@ async function main() {
   const sorted = (a: string[]) => [...a].sort();
   const OPENAI_KEY = optionKeyFor("openai", OAI);
   const XAI_KEY = optionKeyFor("xai", DEFAULT_GROK_VOICE_MODEL);
-  // DECLARED (Jonathan 20/12, tamara-voice 0.6.1): Gemini 4 Live is OFFERED (was admin-only).
-  const { offeredModels: offeredOf } = await import("tamara-voice/catalogue");
-  const GEMINI_KEY = optionKeyFor("gemini", offeredOf("gemini")[0]);
   const ALL = [["o1", O, K.o1], ["o2", O, K.o2], ["g1", G, K.g1], ["h", H, K.h], ["m", M, K.m]] as const;
 
   // ── A. Switch OFF ──────────────────────────────────────────────────────
@@ -313,14 +310,14 @@ async function main() {
   }
   const g = on.g1;
   const ec = g.engineChoice!;
-  assert.deepEqual(ec.options.map((o) => o.key), [OPENAI_KEY, GEMINI_KEY, XAI_KEY], "options: OFFERED_MODELS, openai, gemini, xai");
-  assert.deepEqual(Object.keys(g.byOption!), ["auto", OPENAI_KEY, GEMINI_KEY, XAI_KEY], "byOption: auto first");
+  assert.deepEqual(ec.options.map((o) => o.key), [OPENAI_KEY, XAI_KEY], "options: OFFERED_MODELS, openai then xai; gemini hidden");
+  assert.deepEqual(Object.keys(g.byOption!), ["auto", OPENAI_KEY, XAI_KEY], "byOption: auto first");
   assert.deepEqual(
     ec.options.map(({ supplier, name, version, known, raw }) => ({ supplier, name, version, known, raw })),
-    [shown(OAI), shown(offeredOf("gemini")[0]), shown(DEFAULT_GROK_VOICE_MODEL)],
+    [shown(OAI), shown(DEFAULT_GROK_VOICE_MODEL)],
     "labels from the catalogue",
   );
-  assert.equal(new Set(ec.options.map((o) => o.group)).size, ec.options.length, "one group per engine");
+  assert.notEqual(ec.options[0].group, ec.options[1].group, "one group per engine");
   assert.equal(ec.current, "auto", "a never-chosen agent follows the account");
   assert.equal(ec.autoMeans, XAI_KEY, "a Grok account: auto means xai (fr)");
   assert.equal(on.o1.engineChoice!.autoMeans, optionKeyFor("openai", ACCT), "an OpenAI account: auto means the account's OpenAI model");
@@ -544,14 +541,14 @@ async function main() {
     const K21 = optionKeyFor("openai", PIN);
     const KGEM = optionKeyFor("gemini", REALTIME_PROVIDER_MODEL.gemini);
     const expected = [
-      ...[[OPENAI_KEY, false], [GEMINI_KEY, false], [XAI_KEY, false]],
+      ...[[OPENAI_KEY, false], [XAI_KEY, false]],
       ...adminEnginePairs().filter((p) => !isOfferedPair(p)).map((p) => [optionKeyFor(p.engine, p.model), true]),
     ];
     assert.deepEqual(av.engineChoice!.options.map((o) => [o.key, (o as { adminOnly?: boolean }).adminOnly ?? false]), expected, "admin: the offered pairs + the admin picker's, adminOnly");
-    assert.ok(expected.some(([k]) => k === KGEM), "Gemini listed (offered now, not adminOnly)");
+    assert.ok(expected.some(([k]) => k === KGEM));
     if (adminOpenaiPin) assert.ok(expected.some(([k]) => k === K21));
     else assert.ok(!expected.some(([k]) => k === K21), "no admin-only OpenAI pair in the admin picker (VP 2026-12-08)");
-    assert.deepEqual(tv.engineChoice!.options.map((o) => o.key), [OPENAI_KEY, GEMINI_KEY, XAI_KEY], "tenant: the offered pairs only");
+    assert.deepEqual(tv.engineChoice!.options.map((o) => o.key), [OPENAI_KEY, XAI_KEY], "tenant: the offered pairs only");
     let r: Awaited<ReturnType<typeof aPatch>>;
     if (adminOpenaiPin) {
       const e21 = av.byOption![K21].byLanguage.fr;
@@ -592,11 +589,8 @@ async function main() {
     }
     tv = await view(O, K.o2);
     const before = await snapshot();
-    // A pair OUTSIDE the offered set (Gemini was the example until 0.6.1 offered it): a model no picker offers.
-    const KNOT = optionKeyFor("gemini", "gemini-not-offered-mock");
-    assert.ok(!tv.engineChoice!.options.some((o) => o.key === KNOT), "presence: that key is not offered");
-    tr = await patch(O, K.o2, { profile: {}, engineTag: tv.engineTag, ifMatch: tv.ifMatch, engineOption: KNOT });
-    assert.deepEqual([tr.status, tr.body?.error], [409, "engine_changed"], "tenant: a pair outside the offered set → refused");
+    tr = await patch(O, K.o2, { profile: {}, engineTag: tv.engineTag, ifMatch: tv.ifMatch, engineOption: KGEM });
+    assert.deepEqual([tr.status, tr.body?.error], [409, "engine_changed"], "tenant: an admin-only pair → refused");
     // Decision 6 for the admin too.
     av = await aGet();
     r = await aPatch({ profile: { voiceId: av.byOption![XAI_KEY].byLanguage.fr.equivalentOf[storedId]!, language: { preferred: "he" } }, engineTag: av.byOption![XAI_KEY].byLanguage.fr.engineTag, ifMatch: av.ifMatch, engineOption: XAI_KEY });
