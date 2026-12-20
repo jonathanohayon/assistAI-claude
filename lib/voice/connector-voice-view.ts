@@ -33,6 +33,8 @@
 //     call-start languages (fr / he / en), never the account's
 //     spoken-languages list.
 
+import { gptLiveServed } from "@/lib/gpt-live-switch";
+import { gptLiveCost, gptLiveSpeaks } from "@/lib/gpt-live";
 import { createHash } from "node:crypto";
 
 import { applyTenantVoiceEdit, CALL_LANGUAGES, toVoiceV1, VOICE_IDS, type CallLanguage, type VoiceStyleStops, type VoiceV2 } from "tamara-voice";
@@ -51,6 +53,7 @@ import { voxEngineChoiceEnabled } from "@/lib/voice/engine-choice-switch";
 import { choiceEngineDeps, receptionistServedChoice, type ChoiceAccountRow } from "@/lib/voice/choice-load";
 import { parseVoice, type Voice } from "@/lib/voice/contract";
 import { effectiveCallLanguage } from "@/lib/voice/engine";
+import { GPT_LIVE_MODEL, gptLiveServeDecision } from "@/lib/gpt-live";
 import { inboundTodayModel } from "@/lib/voice/inbound-call-voice";
 import { servedModelOn } from "@/lib/openai-latest-model";
 import { perMinuteDisplay, type PerMinuteDisplay, type PerMinuteUsd } from "@/lib/finance/rates";
@@ -379,7 +382,18 @@ async function servedOnLanguage(cfg: ChoiceAccountRow, base: unknown, language: 
   if (!v1.ok) return null;
   const voice = await connectorCallVoice(cfg, v1.value, cand.value, effectiveRealtimeProvider(cfg.realtimeProvider));
   const engine = voiceEngineOf(voice);
-  return { engine, model: engineModel(engine, cfg, voice), voice };
+  return { engine, model: viewModel(engine, cfg, voice, language === "auto" ? effectiveCallLanguage(null, cfg.primaryLanguage).language : language), voice };
+}
+
+/**
+ * The model the view names for a call in `language`: GPT-Live's only where the
+ * CALL is served GPT-Live (an "openai_live" agent, through the ONE decision,
+ * lib/gpt-live.ts, behind GPT_LIVE_SERVED); otherwise engineModel, the model
+ * the call sends (never a GPT-Live id: lib/gpt-live.ts).
+ */
+function viewModel(engine: RealtimeProvider, cfg: ChoiceAccountRow, voice: Voice, language: string | null | undefined): string {
+  const live = gptLiveServed() && gptLiveServeDecision({ stored: cfg.realtimeProvider, connectorEngine: voice.engine, route: "connector", micTest: false, servedEngine: engine, language }).live;
+  return live ? GPT_LIVE_MODEL : engineModel(engine, cfg, voice);
 }
 
 export async function loadConnectorVoiceView(
@@ -409,7 +423,8 @@ export async function loadConnectorVoiceView(
 
   const resolved = await resolveEngine(cfg, connectorId, voiceConfig);
   const engine = resolved?.engine ?? null;
-  const model = resolved && cfg ? engineModel(resolved.engine, cfg, resolved.voice) : null;
+  // The call's language: the agent's preferred start language, else the account's (effectiveCallLanguage).
+  const model = resolved && cfg ? viewModel(resolved.engine, cfg, resolved.voice, effectiveCallLanguage(own, cfg.primaryLanguage).language) : null;
   if (!resolved || !engine || !model || !cfg || !stored || !profile) return { profile, engine, model, ifMatch, display: { controls: [], languages: [] } };
 
   const opened = await deps.opened();
@@ -515,7 +530,15 @@ export async function loadConnectorVoiceView(
   // ── M3 (switch on): the engine choice ────────────────────────────────
   const ownEngine = own && (REALTIME_PROVIDERS as readonly string[]).includes(own.engine) ? (own.engine as RealtimeProvider) : null;
   // The pair an explicit agent runs on: its engine, and OpenAI's stored model (else the account's); Gemini / Grok = the worker's.
-  const currentPair: EnginePair | null = ownEngine
+  // GPT-Live stored: while GPT_LIVE_SERVED is on it IS the current option; while off its calls are served OpenAI
+  // (lib/agent/inbound-served-engine.ts), so the screen shows THAT pair as current (honest, no « admin » flag), never
+  // a GPT-Live option it can't offer. A re-save without an engine change keeps the stored « openai_live » (chosen ===
+  // current → no engine key), so GPT-Live returns when the switch is back on.
+  const currentPair: EnginePair | null = ownLive
+    ? gptLiveServed()
+      ? GPT_LIVE_PAIR
+      : { engine: "openai", model: servedModelOn("openai", inboundTodayModel(cfg)) }
+    : ownEngine
     ? { engine: ownEngine, model: ownEngine === "openai" ? servedModelOn("openai", own!.advanced.model || inboundTodayModel(cfg)) : REALTIME_PROVIDER_MODEL[ownEngine] }
     : null;
   // What a call without a preferred language starts in (effectiveCallLanguage: the account's, else fr).
