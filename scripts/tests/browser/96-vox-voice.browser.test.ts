@@ -695,6 +695,59 @@ void runSuite(async () => {
     }
     timing("11. vox « Plus de réglages » + developer per role", t);
 
+    // ── 12. Jonathan 20/12 (tamara-voice 0.6.1): Gemini 4 Live offered to vox developers ──────────
+    // Every run: the engine select offers Gemini next to the others (presence: Grok + GPT Realtime offered too);
+    // choosing it and saving answers 200 and reads back as Gemini, with its call languages listed. --captures:
+    // VP's shots with Gemini selected, lead + lend-voice × 1280 + 390 (the stored engine, lend shows its languages).
+    t = Date.now();
+    {
+      await setViewport(page, 1280);
+      await until("gemini: the agent page", page.goto(agentUrl, { waitUntil: "load" }));
+      await until("gemini: the module", page.locator(MODULE).waitFor());
+      const engine = page.locator(`${MODULE} select[data-voice-engine]`);
+      await until("gemini: the engine row", engine.waitFor());
+      const options = await engine.locator("option").evaluateAll((os) => os.map((o) => ({ value: (o as HTMLOptionElement).value, text: o.textContent?.trim() ?? "" })));
+      const gemini = options.find((o) => /Gemini/.test(o.text));
+      assert.ok(gemini, `gemini: the engine select offers Gemini (${JSON.stringify(options.map((o) => o.text))})`);
+      assert.ok(options.some((o) => /Grok/.test(o.text)) && options.some((o) => /GPT Realtime/.test(o.text)), "presence: Grok and GPT Realtime are offered too");
+      await engine.selectOption(gemini!.value);
+      await networkQuiet(page, "gemini: after the choice", 300, 10_000);
+      // A language for Gemini if the change cleared it (the module's « choose a language » rule).
+      const lang = page.locator(`${MODULE} select[data-voice-language]`);
+      if ((await lang.count()) && !(await lang.inputValue())) {
+        const first = await lang.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).filter(Boolean)[0]);
+        if (first) await lang.selectOption(first);
+      }
+      const languages = (await lang.count()) ? await lang.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).filter(Boolean)) : [];
+      assert.ok(languages.length > 0, `gemini: its call languages are listed (${JSON.stringify(languages)})`);
+      if (!(await save.isEnabled())) await page.locator(`${RADIOS}[aria-checked="false"]`).first().click();
+      await waitUntil("gemini: « Enregistrer » enabled", () => save.isEnabled());
+      const patched = page.waitForResponse((r) => new URL(r.url()).pathname === VOICE_PATH && r.request().method() === "PATCH");
+      await save.click();
+      assert.equal((await patched).status(), 200, "gemini: the save answered 200");
+      await networkQuiet(page, "gemini: after the save", 300, 10_000);
+      await until("gemini: reload", page.reload({ waitUntil: "load" }));
+      await until("gemini: the engine row again", engine.waitFor());
+      const savedText = await engine.evaluate((e) => (e as HTMLSelectElement).selectedOptions[0]?.textContent?.trim() ?? "");
+      assert.match(savedText, /Gemini/, `gemini: the saved engine reads back as Gemini (« ${savedText} »)`);
+      ok(`gemini: offered (${options.length} options), chosen, saved (200), read back « ${savedText} », languages ${languages.join(" / ")}`);
+      if (process.env.BROWSER_CAPTURES_DIR) {
+        for (const w of [1280, 390] as const) {
+          await setViewport(page, w);
+          await until(`gemini ${w}: reload`, page.reload({ waitUntil: "load" }));
+          await until(`gemini ${w}: the module`, page.locator(MODULE).waitFor());
+          await networkQuiet(page, `gemini ${w}`, 300, 10_000);
+          await page.locator(MODULE).scrollIntoViewIfNeeded();
+          await captureForReview(page, `vp-gemini-lead-${w}`);
+          await role.selectOption("voice");
+          await until(`gemini ${w}: the lend line`, page.locator(`${MODULE} [data-voice-choice-note="lendVoice"]`).waitFor());
+          await captureForReview(page, `vp-gemini-lend-${w}`);
+          await role.selectOption("lead");
+        }
+      }
+    }
+    timing("12. Gemini offered and saved", t);
+
     // ── 10. Q3 (post-#809 rework): an engine change collapses a control the engine does not set to its sentence ──
     t = Date.now();
     {

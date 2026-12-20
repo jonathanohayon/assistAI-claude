@@ -1,4 +1,4 @@
-// Build-time proof: tamara-voice is installed from the v0.6.0 release asset
+// Build-time proof: tamara-voice is installed from the v0.6.1 release asset
 // (resolved over https, integrity pinned, no git or ssh), and the web imports
 // it only from the files listed in ALLOWED_IMPORTERS below (a new importer
 // is added there consciously). A client component imports it only when listed
@@ -16,7 +16,7 @@ const ROOT = path.resolve(__dirname, "..", "..");
 const rootRequire = createRequire(path.join(ROOT, "package.json"));
 
 const ASSET_URL =
-  "https://github.com/jonathanohayon/tamara-voice/releases/download/v0.6.0/tamara-voice-0.6.0.tgz";
+  "https://github.com/jonathanohayon/tamara-voice/releases/download/v0.6.1/tamara-voice-0.6.1.tgz";
 
 // ── The installed package ───────────────────────────────────────────────
 const pkgPath = rootRequire.resolve("tamara-voice/package.json");
@@ -27,7 +27,7 @@ const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as {
   exports: Record<string, { import?: string } | string>;
 };
 assert.equal(pkg.name, "tamara-voice");
-assert.equal(pkg.version, "0.6.0");
+assert.equal(pkg.version, "0.6.1");
 
 // Its dist entry ships in the tarball (no build step on install).
 const rootExport = pkg.exports["."];
@@ -52,10 +52,11 @@ const lock = JSON.parse(lockText) as {
 assert.equal(lock.packages[""].dependencies?.["tamara-voice"], ASSET_URL, "root dependency is the release asset");
 const locked = lock.packages["node_modules/tamara-voice"];
 assert.ok(locked, "lock has node_modules/tamara-voice");
-assert.equal(locked.version, "0.6.0");
+assert.equal(locked.version, "0.6.1");
 assert.equal(locked.resolved, ASSET_URL);
-// Voice v2: the v0.6.0 asset (75063 bytes), its sha512 as computed on the downloaded release asset.
-assert.equal(locked.integrity, "sha512-8O8RdWQ32tnTfWavTSfytqfVITCU/CADsu8mO5fWSQrAxqZFkzi6xFptkFVgSvx8FvzyxHDwvWA2xgjA6aJ4pA==");
+// v0.6.1 (Gemini 4 Live offered, 20/12): its sha512, re-hashed on the downloaded release asset by tamaraVlad and
+// verified by `npm ci` against the asset it fetched.
+assert.equal(locked.integrity, "sha512-hGOEjyRpUWl0Ne0oWyrGb7MDDzr/5JCR7p8VVC4guKwR7ybVnOH1uU6qjOK+HBHjmYZKB6RauaIazJu6YU2i3Q==");
 assert.equal(lock.packages["node_modules/tamara-voice/node_modules/zod"], undefined, "no nested zod copy");
 assert.ok(!lockText.includes("git+ssh"), "no git+ssh anywhere in the lock");
 assert.ok(!/"resolved":\s*"git\+/.test(lockText), "no git-resolved package in the lock");
