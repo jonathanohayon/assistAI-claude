@@ -640,13 +640,21 @@ async function main() {
       const st = (await stored(K.o1))!;
       assert.deepEqual([st.engine, st.advanced.model], ["openai_live", GPT_LIVE_PAIR.model], "on: stored openai_live + its model");
       assert.equal((gr.body as View).engineChoice!.current, GL_KEY, "on: the 200 view: current = GPT-Live");
+      {
+        // SERVED (switch on, fr): « openai_live » + an OpenAI model (the failover's; the worker's GPT-Live has its own).
+        const pl = (await payload(phone.o1)) as WorkerPayload & { model?: string };
+        assert.equal(pl.realtimeProvider, "openai_live", "on: the call is served GPT-Live");
+        assert.ok(pl.model && /^gpt-realtime/.test(pl.model), `on: the payload model is an OpenAI realtime one (the failover's), never ${GPT_LIVE_PAIR.model} (${pl.model})`);
+      }
       // OFF again (VP rolls the switch back) with the agent STORED on GPT-Live: its calls are served OpenAI, so the view
       // shows THAT pair as current (honest), never GPT-Live as an option and never an « admin » flag; it renders; a
       // re-save without an engine change is accepted and KEEPS openai_live (#868: not a new choice).
       delete process.env.GPT_LIVE_SERVED;
       {
+        // NOT served (switch off): OpenAI with an OpenAI model, never the GPT-Live model id (#874).
         const pl = (await payload(phone.o1)) as WorkerPayload & { model?: string };
-        console.log(`MEASURE off + stored openai_live: payload realtimeProvider=${pl.realtimeProvider ?? "openai"} model=${pl.model}; view top engineTag=${(await view(O, K.o1)).engineTag}`);
+        assert.equal(pl.realtimeProvider ?? "openai", "openai", "off: the call is served OpenAI");
+        assert.ok(pl.model && /^gpt-realtime/.test(pl.model) && pl.model !== GPT_LIVE_PAIR.model, `off: an OpenAI realtime model, never ${GPT_LIVE_PAIR.model} (${pl.model})`);
       }
       gv = await view(O, K.o1);
       assert.ok(!gv.engineChoice!.options.some((o) => o.key === GL_KEY), "off again: GPT-Live is not an option (not even as the current)");
@@ -666,7 +674,7 @@ async function main() {
       else process.env.GPT_LIVE_SERVED = prevServed;
     }
   }
-  console.log("ok: L. GPT-Live: off → no option, a save naming it 409 nothing written; on → offered fr / en only (never he; presence: OpenAI lists he), saved openai_live; off again → still current, a re-save accepted");
+  console.log("ok: L. GPT-Live: off → no option, a save naming it 409 nothing written; on → offered fr / en only (never he; presence: OpenAI lists he), saved openai_live, served « openai_live » + an OpenAI model; off again → served OpenAI + an OpenAI model (never gpt-live-1.1), current = that OpenAI pair, a re-save keeps openai_live");
 
   // ── I. Decision 5: agent choice > product override (LAST: it sets an override) ──
   {

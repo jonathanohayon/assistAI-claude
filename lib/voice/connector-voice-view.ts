@@ -54,7 +54,6 @@ import { choiceEngineDeps, receptionistServedChoice, type ChoiceAccountRow } fro
 import { parseVoice, type Voice } from "@/lib/voice/contract";
 import { effectiveCallLanguage } from "@/lib/voice/engine";
 import { GPT_LIVE_MODEL, gptLiveServeDecision } from "@/lib/gpt-live";
-import { gptLiveServed } from "@/lib/gpt-live-switch";
 import { inboundTodayModel } from "@/lib/voice/inbound-call-voice";
 import { servedModelOn } from "@/lib/openai-latest-model";
 import { perMinuteDisplay, type PerMinuteDisplay, type PerMinuteUsd } from "@/lib/finance/rates";
