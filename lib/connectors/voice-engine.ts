@@ -14,11 +14,11 @@
 import type { RealtimeProvider } from "../realtime-provider";
 import { catalogueIdFor } from "../voice/catalogue";
 import { effectiveEngineVoiceName, voiceAfterEngineSwitch, voiceEngineOf } from "../voice/choice";
-import type { Voice } from "../voice/contract";
+import { voiceSettingsEngine, type Voice } from "../voice/contract";
 
 /** The engine a connector's voice runs on: its own when an admin set one, else the account's. */
 export function connectorEngine(voice: Voice, accountEngine: RealtimeProvider): RealtimeProvider {
-  return voice.engine === "auto" ? accountEngine : voice.engine;
+  return voice.engine === "auto" ? accountEngine : voiceSettingsEngine(voice.engine);
 }
 
 /**

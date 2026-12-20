@@ -144,7 +144,8 @@ export function planReceptionVoiceV2WriteWith(
   const current = read.v1 ?? fromInboundColumns(row);
   // #666: the browser names the voice by its SLUG (lib/voice/voice-slugs.ts).
   const v1Patch = withWireVoiceId(input.v1Patch, current.voiceId);
-  const plan = planVoiceWrite(current, v1Patch, isAdmin);
+  // #671: a GPT-Live account (the column) re-saving its engine is not a new GPT-Live choice.
+  const plan = planVoiceWrite(current, v1Patch, isAdmin, { storedEngine: row.realtimeProvider });
   if (!plan.ok) return { ok: false, status: plan.status, body: { error: plan.error, fields: plan.fields } };
   // V8e: an engine switch (admin-only, gated above) carries the voice to its
   // equivalent; an override for the target engine written in the same save wins.

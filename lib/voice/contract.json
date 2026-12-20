@@ -27,7 +27,8 @@
     "auto",
     "openai",
     "gemini",
-    "xai"
+    "xai",
+    "openai_live"
   ],
   "fieldLevel": {
     "voiceId": 1,

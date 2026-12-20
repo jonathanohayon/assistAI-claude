@@ -21,7 +21,8 @@ import { mergeVoice, STYLE_SELECTOR_TENANT_VISIBLE, type Voice } from "@/lib/voi
 import { isStoredV2, readStoredVoice, storedVoiceRow, type StoredVoiceRow } from "@/lib/voice/read";
 import { refusalFields } from "@/lib/api/refusal";
 import { toEngineSettings } from "@/lib/voice/engine";
-import type { RealtimeProvider } from "@/lib/realtime-provider";
+import { GPT_LIVE_STORED, type RealtimeProvider, type StoredRealtimeProvider } from "@/lib/realtime-provider";
+import { refuseUngatedEngine, UNGATED_ENGINE_FIELD } from "@/lib/voice/ungated-engine";
 import { isDefaultOpenaiModel, servedModelForRetiring } from "@/lib/openai-latest-model";
 import type { VoiceProfile } from "@/lib/voice-profile";
 import { clamp10, uiFromSpeed, type AgentPersonality } from "@/lib/voice-tuning";
@@ -77,8 +78,19 @@ export function v1WriteOverStored(stored: unknown, where: string, next: Voice, r
   return same(read.v1, next) ? "keep" : "refuse";
 }
 
-/** Partial `voiceConfig` patch onto the current voice, with the admin gate. */
-export function planVoiceWrite(current: Voice, patch: unknown, isAdmin: boolean): VoiceWrite {
+/**
+ * Partial `voiceConfig` patch onto the current voice, with the admin gate and
+ * the GPT-Live gate (lib/voice/ungated-engine.ts: a NEW "openai_live" engine
+ * while GPT_LIVE_SERVED is off → 400 invalid_voice_config ["voice.engine"]).
+ * `storedEngine`: the engine stored outside `current` (the reception's #671
+ * realtime_provider column), so a stored GPT-Live re-saved is not new.
+ */
+export function planVoiceWrite(
+  current: Voice,
+  patch: unknown,
+  isAdmin: boolean,
+  opts: { storedEngine?: string | null; env?: Record<string, string | undefined> } = {},
+): VoiceWrite {
   const merged = mergeVoice(current, patch);
   if (!merged.ok) return { ok: false, status: 400, error: "invalid_voice_config", fields: isAdmin ? [merged.error] : refusalFields([merged.error], "tenant") };
   if (!isAdmin) {
@@ -88,6 +100,10 @@ export function planVoiceWrite(current: Voice, patch: unknown, isAdmin: boolean)
     // Styles stay admin-only until Jonathan has listened (V6).
     if (!STYLE_SELECTOR_TENANT_VISIBLE && merged.value.style !== current.style) changed.push("style");
     if (changed.length) return { ok: false, status: 403, error: "admin_only", fields: refusalFields(changed, "tenant") };
+  }
+  const before = opts.storedEngine === GPT_LIVE_STORED ? GPT_LIVE_STORED : current.engine;
+  if (refuseUngatedEngine(before, merged.value.engine, opts.env)) {
+    return { ok: false, status: 400, error: "invalid_voice_config", fields: refusalFields([UNGATED_ENGINE_FIELD], isAdmin ? "admin" : "tenant") };
   }
   return { ok: true, voice: merged.value };
 }
@@ -106,7 +122,7 @@ export interface InboundLegacyColumns {
   voice: string;
   model: string;
   speed: number;
-  realtimeProvider: RealtimeProvider | null;
+  realtimeProvider: StoredRealtimeProvider | null;
   voiceProfile: VoiceProfile;
   noiseReductionLevel: number;
 }
@@ -122,6 +138,8 @@ export function inboundColumnsFromVoice(v: Voice, currentModel: string): Inbound
     voice: e.voice,
     model: e.model,
     speed: e.speed,
+    // "openai_live" is stored as is: the #671 GPT-Live value of this column
+    // (served "openai" while GPT_LIVE_SERVED is off: lib/agent/inbound-served-engine.ts).
     realtimeProvider: v.engine === "auto" ? null : v.engine,
     voiceProfile: e.voiceProfile,
     noiseReductionLevel: e.noiseReductionLevel,

@@ -10,6 +10,7 @@ import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { connectors } from "@/lib/db/schema";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
+import { voiceSettingsEngine } from "@/lib/voice/contract";
 import { readStoredVoice, storedVoiceRow } from "@/lib/voice/read";
 
 /** A live connector whose engine an admin pinned; `model` = its voice's own model (null = the account's). */
@@ -25,7 +26,7 @@ export async function loadPinnedConnectorEngines(userId: string): Promise<Pinned
     if (r.voiceConfig == null) continue;
     const v = readStoredVoice(r.voiceConfig, "connector_pinned_engines", storedVoiceRow("connector", r, { userId })).v1;
     if (!v || v.engine === "auto") continue;
-    out.push({ id: r.id, engine: v.engine, model: v.advanced.model });
+    out.push({ id: r.id, engine: voiceSettingsEngine(v.engine), model: v.advanced.model });
   }
   return out.sort((a, b) => a.id.localeCompare(b.id));
 }
