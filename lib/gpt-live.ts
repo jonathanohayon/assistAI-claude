@@ -17,10 +17,12 @@
 // model (the worker's failover). GPT-Live when ALL hold:
 //   - the site switch GPT_LIVE_SERVED is on (lib/gpt-live-switch.ts, read by
 //     the caller, lib/agent/inbound-served-engine.ts; off by default);
-//   - the stored value is "openai_live";
-//   - the call is the account's own reception (no connector route, no
-//     microphone test of a connector): a vox connector's « voice » mode can
-//     never reach GPT-Live;
+//   - the stored value is "openai_live": on the account's own reception,
+//     the account's (agent_configs.realtime_provider); on a connector's
+//     route, the CONNECTOR's own voice engine (connectors.voice_config,
+//     tamara-voice v0.7.0 VOICE_ENGINES) as the pipeline served it, never
+//     the account's (a connector in « auto » on a GPT-Live account → OpenAI);
+//   - not a microphone test;
 //   - the engine the pipeline served is OpenAI (no product override or
 //     language fallback moved it elsewhere);
 //   - the call's language is one GPT-Live speaks (fr / en: the package's
@@ -28,7 +30,7 @@
 // Until the worker pins tamara-voice v0.5.0, it reads "openai_live" as
 // unknown → OpenAI: the call runs on OpenAI, never silent.
 
-import { DEFAULT_ENGINE_LANGUAGES, DEFAULT_GPT_LIVE_MODEL } from "tamara-voice/catalogue";
+import { DEFAULT_ENGINE_LANGUAGES, DEFAULT_GPT_LIVE_MODEL, MODEL_DISPLAY } from "tamara-voice/catalogue";
 
 import { GPT_LIVE_CODE_FIGURE, type PerMinuteDisplay } from "@/lib/finance/rates";
 
@@ -56,6 +58,12 @@ export function gptLiveSpeaks(language: string | null | undefined): boolean {
 export type GptLiveServeInput = {
   /** agent_configs.realtime_provider as stored. */
   stored: string | null | undefined;
+  /**
+   * The connector's own voice engine on a connector's route (the served
+   * voice's engine: the stored one unless the pipeline moved it); ignored on
+   * the account's route.
+   */
+  connectorEngine?: string | null;
   /** The inbound route: the account's own reception, or a connector's. */
   route: "account" | "connector";
   /** A microphone test's voice was applied to this call. */
@@ -71,8 +79,13 @@ export type GptLiveServeDecision =
   | { live: false; reason: "switch_off" | "not_set" | "connector" | "engine_moved" | "language" };
 
 export function gptLiveServeDecision(i: GptLiveServeInput): GptLiveServeDecision {
-  if (!isGptLiveStored(i.stored)) return { live: false, reason: "not_set" };
-  if (i.route !== "account" || i.micTest) return { live: false, reason: "connector" };
+  if (i.route === "account") {
+    if (!isGptLiveStored(i.stored)) return { live: false, reason: "not_set" };
+  } else if (!isGptLiveStored(i.connectorEngine)) {
+    // A connector that did not choose GPT-Live: never the account's GPT-Live.
+    return { live: false, reason: isGptLiveStored(i.stored) ? "connector" : "not_set" };
+  }
+  if (i.micTest) return { live: false, reason: "connector" };
   if (i.servedEngine !== "openai") return { live: false, reason: "engine_moved" };
   if (!gptLiveSpeaks(i.language)) return { live: false, reason: "language" };
   return { live: true };
@@ -104,4 +117,31 @@ export function gptLiveState(i: { stored: string | null | undefined; hasReceptio
   const on = isGptLiveStored(i.stored);
   const reason = !i.hasReception ? "no_reception" : !gptLiveSpeaks(i.language || "fr") ? "language" : undefined;
   return { on, servable: !reason, ...(reason ? { reason } : {}), cost: gptLiveCost() };
+}
+
+// ── A GPT-Live model id is NEVER an OpenAI Realtime model ─────────────────
+// (OpenAI rejects it at session start). Where one can be stored: a vox
+// connector's voice {engine "openai_live", advanced.model "gpt-live-1.1"}
+// (the GPT-Live engine option), an account's model column (an admin's free
+// text). The worker never reads a GPT-Live model from the payload: GPT-Live
+// runs tamara-voice gptLiveOptions' model (env GPT_LIVE_MODEL, else
+// DEFAULT_GPT_LIVE_MODEL); the payload's `model` is the OpenAI model, the
+// GPT-Live session's failover (worker src/gpt-live.ts gptLiveModelOptions,
+// agent.ts createFailoverOpenaiModel({ storedModel: cfg.model })). So the call
+// path and the « Voix et style » view read such a voice / column WITHOUT that
+// model: the OpenAI model is filled exactly as for no model.
+
+/** Is `model` a GPT-Live model id (the catalogue's openai_live rows)? */
+export function isGptLiveModel(model: string | null | undefined): boolean {
+  return !!model && Object.prototype.hasOwnProperty.call(MODEL_DISPLAY, model) && MODEL_DISPLAY[model]!.engine === "openai_live";
+}
+
+/** The model as an OpenAI model: a GPT-Live id → null (« the default »), any other value as is. */
+export function openaiModelOrNull(model: string | null | undefined): string | null | undefined {
+  return isGptLiveModel(model) ? null : model;
+}
+
+/** A voice read for the call / the view: a GPT-Live model id dropped (the same object when there is none). */
+export function withoutGptLiveModel<V extends { advanced: { model: string | null } }>(voice: V): V {
+  return isGptLiveModel(voice.advanced.model) ? { ...voice, advanced: { ...voice.advanced, model: null } } : voice;
 }

@@ -385,9 +385,9 @@ console.log("ok: voice follows the engine through the equivalence table");
   // M5: the account's voice through the switch's ONE reader (switch off = servedInboundVoice, behaviour in reception-stored-voice.test.ts).
   assert.match(steps, /return connectorVoice\s+\? servedConnectorVoice\(connectorVoice, inboundTodayModel\(config\), effectiveRealtimeProvider\(config\.realtimeProvider\)\)\s+: receptionistServedVoice\(config, inboundTodayModel\(config\)\);/);
   // OpenAI's default = the supplier's latest offered model (lib/openai-latest-model.ts, behaviour in openai-latest-model*.test.ts).
-  assert.match(steps, /return servedOpenaiModel\(config\.model\);/);
+  assert.match(steps, /return servedOpenaiModel\(openaiModelOrNull\(config\.model\)\);/);
   // Today's value until the served engine is known; step 4 resolves it on OpenAI only.
-  assert.match(steps, /return config\.model \|\| LEGACY_DEFAULT_OPENAI_MODEL;/);
+  assert.match(steps, /return openaiModelOrNull\(config\.model\) \|\| LEGACY_DEFAULT_OPENAI_MODEL;/);
   assert.match(steps, /return decision\.apply \? voiceOnEngine\(today, decision\) : today;/);
   // M3 decision 5 (VOX_ENGINE_CHOICE on only): the agent's explicit engine beats the override, through
     // ONE function shared with the picker's composition (lib/voice/agent-choice-precedence.ts).
