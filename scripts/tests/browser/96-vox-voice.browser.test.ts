@@ -67,6 +67,7 @@
 // « Tester » (the agent test) and the mic button are NEVER clicked; the mic route gets 0 requests. (sections 1–7: the real app;
 // section 8 clicks it only on the fake app, whose transport opens nothing).
 // `timing: vox-voice · <section> <s>` per section.
+import { PROD_SWITCHES } from "../../lib/prod-switches.mjs";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -747,6 +748,59 @@ void runSuite(async () => {
       }
     }
     timing("12. Gemini offered and saved", t);
+
+    // ── 13. GPT-Live (tamara-voice « openai_live », Jonathan 20/12): an engine option ONLY while GPT_LIVE_SERVED is on ──
+    // Every run (the harness mirrors prod: the switch OFF): GPT-Live is NOT in the vox engine select. With the switch on
+    // in scripts/lib/prod-switches.mjs (a LOCAL capture run; prod's value stays off): offered, fr / en only, saved;
+    // --captures: VP's shots, lead + lend-voice × 1280 + 390. (Both states are ALSO proven through the real save route
+    // in scripts/tests/engine-choice-db.test.ts section L.)
+    t = Date.now();
+    {
+      // The SAME switch value the run's server got (the harness mirrors prod: unset = off).
+      const liveOn = String((PROD_SWITCHES as Record<string, string>).GPT_LIVE_SERVED ?? "").trim().toLowerCase() === "on";
+      await setViewport(page, 1280);
+      await until("gpt-live: the agent page", page.goto(agentUrl, { waitUntil: "load" }));
+      await until("gpt-live: the module", page.locator(MODULE).waitFor());
+      const engine = page.locator(`${MODULE} select[data-voice-engine]`);
+      await until("gpt-live: the engine row", engine.waitFor());
+      const options = await engine.locator("option").evaluateAll((os) => os.map((o) => ({ value: (o as HTMLOptionElement).value, text: o.textContent?.trim() ?? "" })));
+      const live = options.find((o) => /GPT-Live/.test(o.text));
+      assert.ok(options.some((o) => /GPT Realtime/.test(o.text)), "presence: the engine select is read (GPT Realtime listed)");
+      if (!liveOn) {
+        assert.equal(live, undefined, `gpt-live: switch OFF (prod) → not offered (${JSON.stringify(options.map((o) => o.text))})`);
+        ok("gpt-live: switch off (prod's) → GPT-Live is not in the vox engine select");
+      } else {
+        assert.ok(live, `gpt-live: switch ON → offered (${JSON.stringify(options.map((o) => o.text))})`);
+        await engine.selectOption(live!.value);
+        await networkQuiet(page, "gpt-live: after the choice", 300, 10_000);
+        const lang = page.locator(`${MODULE} select[data-voice-language]`);
+        const langs = (await lang.count()) ? await lang.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).filter(Boolean)) : [];
+        assert.deepEqual([...langs].sort(), ["en", "fr"], `gpt-live: fr / en only (${JSON.stringify(langs)})`);
+        if (!(await lang.inputValue())) await lang.selectOption("fr");
+        if (!(await save.isEnabled())) await page.locator(`${RADIOS}[aria-checked="false"]`).first().click();
+        await waitUntil("gpt-live: « Enregistrer » enabled", () => save.isEnabled());
+        const patched = page.waitForResponse((r) => new URL(r.url()).pathname === VOICE_PATH && r.request().method() === "PATCH");
+        await save.click();
+        assert.equal((await patched).status(), 200, "gpt-live: the save answered 200");
+        await networkQuiet(page, "gpt-live: after the save", 300, 10_000);
+        ok(`gpt-live: switch on → offered « ${live!.text} », fr / en only, saved (200)`);
+        if (process.env.BROWSER_CAPTURES_DIR) {
+          for (const w of [1280, 390] as const) {
+            await setViewport(page, w);
+            await until(`gpt-live ${w}: reload`, page.reload({ waitUntil: "load" }));
+            await until(`gpt-live ${w}: the module`, page.locator(MODULE).waitFor());
+            await networkQuiet(page, `gpt-live ${w}`, 300, 10_000);
+            await page.locator(MODULE).scrollIntoViewIfNeeded();
+            await captureForReview(page, `vp-gpt-live-lead-${w}`);
+            await role.selectOption("voice");
+            await until(`gpt-live ${w}: the lend line`, page.locator(`${MODULE} [data-voice-choice-note="lendVoice"]`).waitFor());
+            await captureForReview(page, `vp-gpt-live-lend-${w}`);
+            await role.selectOption("lead");
+          }
+        }
+      }
+    }
+    timing("13. GPT-Live offer (switch off by default)", t);
 
     // ── 10. Q3 (post-#809 rework): an engine change collapses a control the engine does not set to its sentence ──
     t = Date.now();

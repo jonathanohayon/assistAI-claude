@@ -16,30 +16,48 @@
 
 import { createHash } from "node:crypto";
 
-import { MODEL_DISPLAY, modelDisplay, OFFERED_MODELS, offeredModels } from "tamara-voice/catalogue";
+import { DEFAULT_GPT_LIVE_MODEL, MODEL_DISPLAY, modelDisplay, OFFERED_MODELS, offeredModels } from "tamara-voice/catalogue";
 
 import { defaultOpenaiModel } from "@/lib/openai-latest-model";
-import { ADMIN_ENGINE_OPTIONS, REALTIME_PROVIDER_MODEL, REALTIME_PROVIDERS, type RealtimeProvider } from "@/lib/realtime-provider";
+import { gptLiveServed } from "@/lib/gpt-live-switch";
+import { ADMIN_ENGINE_OPTIONS, GPT_LIVE_STORED, REALTIME_PROVIDER_MODEL, REALTIME_PROVIDERS, type RealtimeProvider, type StoredRealtimeProvider } from "@/lib/realtime-provider";
 
-/** An offered (engine, model) pair. */
-export type EnginePair = { engine: RealtimeProvider; model: string };
+/** An offered (engine, model) pair. `engine` may be « openai_live » (GPT-Live), offered only while GPT_LIVE_SERVED is on. */
+export type EnginePair = { engine: StoredRealtimeProvider; model: string };
+
+/**
+ * The engine the VOICE layer sees for a pair: GPT-Live speaks with OpenAI's voices and controls (« openai_live » is not
+ * a RealtimeProvider: lib/realtime-provider.ts), so its voices, controls, cost row and engine tag are OpenAI's.
+ */
+export function voiceEngineOf(engine: StoredRealtimeProvider): RealtimeProvider {
+  return engine === GPT_LIVE_STORED ? "openai" : engine;
+}
+
+/** The GPT-Live pair (the model a call sends, from tamara-voice). */
+export const GPT_LIVE_PAIR: EnginePair = { engine: GPT_LIVE_STORED, model: DEFAULT_GPT_LIVE_MODEL };
 
 /** The public name of a served model (the browser's fields, vox only). */
 export type ServedDisplay = { supplier: string; name: string; version: string; known: boolean; raw: string };
 
 /** The opaque key of an (engine, model) option: "o" + 12 hex of sha256. Never names either. */
-export function optionKeyFor(engine: RealtimeProvider, model: string): string {
+export function optionKeyFor(engine: StoredRealtimeProvider, model: string): string {
   return `o${createHash("sha256").update(`engine-option|engine:${engine}|model:${model}`).digest("hex").slice(0, 12)}`;
 }
 
 /** The opaque key of an engine (the options' group): "g" + 12 hex of sha256. */
-export function groupKeyFor(engine: RealtimeProvider): string {
+export function groupKeyFor(engine: StoredRealtimeProvider): string {
   return `g${createHash("sha256").update(`engine-group|engine:${engine}`).digest("hex").slice(0, 12)}`;
 }
 
-/** The offered pairs, in REALTIME_PROVIDERS order (openai, gemini, xai), each engine's models in catalogue order. */
-export function offeredEnginePairs(): EnginePair[] {
-  return REALTIME_PROVIDERS.flatMap((engine) => offeredModels(engine).map((model) => ({ engine, model })));
+/**
+ * The offered pairs, in REALTIME_PROVIDERS order (openai, gemini, xai), each engine's models in catalogue order; then
+ * GPT-Live ONLY while the site switch GPT_LIVE_SERVED is on (read per call, server-side: lib/gpt-live-switch.ts). Off,
+ * it is not an option at all: not in the view, so a save naming its key is refused (engine_changed).
+ */
+export function offeredEnginePairs(env: Record<string, string | undefined> = process.env): EnginePair[] {
+  const pairs: EnginePair[] = REALTIME_PROVIDERS.flatMap((engine) => offeredModels(engine).map((model) => ({ engine, model })));
+  if (gptLiveServed(env)) pairs.push(GPT_LIVE_PAIR);
+  return pairs;
 }
 
 /**
@@ -61,8 +79,15 @@ export function adminEnginePairs(): EnginePair[] {
   return out;
 }
 
-/** Is this pair one of OFFERED_MODELS (what a tenant may pick)? */
+/** Is this pair one of OFFERED_MODELS (what a tenant may pick)? GPT-Live: only while GPT_LIVE_SERVED is on.
+ *  ONE argument on purpose: callers pass it to .map / .filter (an index must never land in an env parameter). */
 export function isOfferedPair(p: EnginePair): boolean {
+  return isOfferedPairIn(p, process.env);
+}
+
+/** isOfferedPair against an explicit env (tests). */
+export function isOfferedPairIn(p: EnginePair, env: Record<string, string | undefined>): boolean {
+  if (p.engine === GPT_LIVE_STORED) return p.model === GPT_LIVE_PAIR.model && gptLiveServed(env);
   return offeredModels(p.engine).includes(p.model);
 }
 
@@ -71,12 +96,14 @@ export function isOfferedPair(p: EnginePair): boolean {
  * applyTenantVoiceEdit options.models): OFFERED_MODELS; an admin also the
  * admin picker's models. Only reached when an engine option names a model.
  */
-export function editModels(viewer: string): Partial<Record<RealtimeProvider, readonly string[]>> {
-  if (viewer !== "admin") return OFFERED_MODELS;
-  const out: Partial<Record<RealtimeProvider, string[]>> = {};
+export function editModels(viewer: string, env: Record<string, string | undefined> = process.env): Partial<Record<StoredRealtimeProvider, readonly string[]>> {
+  // GPT-Live: its model only while GPT_LIVE_SERVED is on (the same gate as the offer), for every viewer.
+  const live: Partial<Record<StoredRealtimeProvider, readonly string[]>> = gptLiveServed(env) ? { [GPT_LIVE_STORED]: [GPT_LIVE_PAIR.model] } : {};
+  if (viewer !== "admin") return { ...OFFERED_MODELS, ...live };
+  const out: Partial<Record<StoredRealtimeProvider, string[]>> = {};
   for (const e of REALTIME_PROVIDERS) out[e] = [...OFFERED_MODELS[e]];
   for (const p of adminEnginePairs()) if (!out[p.engine]!.includes(p.model)) out[p.engine]!.push(p.model);
-  return out;
+  return { ...out, ...live };
 }
 
 /** Tests: the unknown-model sink (default: the deduped admin-only event). */
