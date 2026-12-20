@@ -357,7 +357,7 @@ async function main() {
     // admin-only); the rule itself (offered = OFFERED_MODELS, the rest admin-only) stays pinned by the line above.
     assert.equal(admin.some((p) => !isOfferedPair(p)), false, "every admin pair is offered (gemini included)");
     assert.deepEqual(editModels("tenant"), OFFERED_MODELS, "a tenant: exactly the offered models");
-    for (const p of admin) assert.ok(editModels("admin")[p.engine]!.includes(p.model) || p.model === (REALTIME_PROVIDER_MODEL as Record<string, string>)[p.engine], `admin may set ${p.engine}`);
+    for (const p of admin) assert.ok(editModels("admin")[p.engine]!.includes(p.model) || p.model === REALTIME_PROVIDER_MODEL[p.engine], `admin may set ${p.engine}`);
     for (const m of OFFERED_MODELS.openai) assert.ok(editModels("admin").openai!.includes(m), "admin keeps the offered models");
   }
   console.log("ok: 11. admin pairs: the admin picker's, the non-offered ones admin-only; the edit's models per viewer");

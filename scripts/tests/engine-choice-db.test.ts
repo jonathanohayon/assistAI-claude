@@ -606,60 +606,6 @@ async function main() {
   }
   console.log("ok: K. admin twin: admin pairs adminOnly; a non-offered OpenAI pin (admin-pinned, else provoked by SQL) on a v2 agent and served; tenant sees it adminOnly, keeps it, can't pick another admin pair; decision 6");
 
-  // ── L. GPT-Live (tamara-voice « openai_live »): an option ONLY while GPT_LIVE_SERVED is on (Jonathan 20/12) ──
-  {
-    const { GPT_LIVE_PAIR } = await import("../../lib/voice/engine-choice");
-    const GL_KEY = optionKeyFor(GPT_LIVE_PAIR.engine, GPT_LIVE_PAIR.model);
-    const prevServed = process.env.GPT_LIVE_SERVED;
-    try {
-      // OFF (unset, prod's default): not an option anywhere; a save naming its key → refused, nothing written.
-      delete process.env.GPT_LIVE_SERVED;
-      await unlimit();
-      let gv = await view(O, K.o1);
-      assert.ok(!gv.engineChoice!.options.some((o) => o.key === GL_KEY), "off: GPT-Live is not an option");
-      assert.ok(!(GL_KEY in gv.byOption!), "off: no GPT-Live byOption entry");
-      const before = await snapshot();
-      let gr = await patch(O, K.o1, { profile: { voiceId: storedId, language: { preferred: "fr" } }, engineTag: gv.engineTag, ifMatch: gv.ifMatch, engineOption: GL_KEY });
-      assert.deepEqual([gr.status, gr.body?.error], [409, "engine_changed"], "off: a save naming GPT-Live → refused");
-      assert.equal(await snapshot(), before, "off: nothing written");
-      // ON: offered, fr / en ONLY (tamara-voice gptLiveLanguages, never Hebrew), OpenAI's voices; a save stores it.
-      process.env.GPT_LIVE_SERVED = "on";
-      gv = await view(O, K.o1);
-      const opt = gv.engineChoice!.options.find((o) => o.key === GL_KEY);
-      assert.ok(opt, "on: GPT-Live is an option");
-      assert.equal((opt as { adminOnly?: boolean }).adminOnly ?? false, false, "on: offered to the tenant, not adminOnly");
-      assert.deepEqual([opt!.supplier, opt!.name, opt!.version], ["OpenAI", "GPT-Live", "1.1"], "on: its display from the catalogue");
-      assert.deepEqual(sorted(opt!.languages.map((l) => (typeof l === "string" ? l : (l as { code: string }).code))), ["en", "fr"], "on: fr / en only");
-      assert.deepEqual(sorted(Object.keys(gv.byOption![GL_KEY].byLanguage)), ["en", "fr"], "on: byLanguage fr / en, NEVER he");
-      // Presence: the account's OpenAI option DOES list Hebrew, so the « never he » above is GPT-Live's own rule.
-      assert.ok(Object.keys(gv.byOption![OPENAI_KEY].byLanguage).includes("he"), "presence: OpenAI's option lists he");
-      const glFr = gv.byOption![GL_KEY].byLanguage.fr;
-      const pick = glFr.equivalentOf[storedId] ?? storedId;
-      gr = await patch(O, K.o1, { profile: { voiceId: pick, language: { preferred: "fr" } }, engineTag: glFr.engineTag, ifMatch: gv.ifMatch, engineOption: GL_KEY });
-      assert.equal(gr.status, 200, `on: GPT-Live saved (${JSON.stringify(gr.body)})`);
-      const st = (await stored(K.o1))!;
-      assert.deepEqual([st.engine, st.advanced.model], ["openai_live", GPT_LIVE_PAIR.model], "on: stored openai_live + its model");
-      assert.equal((gr.body as View).engineChoice!.current, GL_KEY, "on: the 200 view: current = GPT-Live");
-      // OFF again: the stored agent still reads back as GPT-Live (current, listed), and a re-save without an engine
-      // change is accepted (#868: an already-stored value is not a new choice).
-      delete process.env.GPT_LIVE_SERVED;
-      gv = await view(O, K.o1);
-      assert.equal(gv.engineChoice!.current, GL_KEY, "off again: current is still GPT-Live (what is stored)");
-      gr = await patch(O, K.o1, { profile: { style: { speed: 2 } }, engineTag: gv.byOption![GL_KEY].byLanguage.fr.engineTag, ifMatch: gv.ifMatch });
-      assert.equal(gr.status, 200, `off again: a re-save without an engine change → accepted (${JSON.stringify(gr.body?.error)})`);
-      assert.equal((await stored(K.o1))!.engine, "openai_live", "off again: still stored GPT-Live");
-      // Back to auto (switch on so the view lists its key), leaving the agent as section C left it.
-      process.env.GPT_LIVE_SERVED = "on";
-      gv = await view(O, K.o1);
-      gr = await patch(O, K.o1, { profile: {}, engineTag: gv.byOption!.auto.byLanguage.fr.engineTag, ifMatch: gv.ifMatch, engineOption: "auto" });
-      assert.equal(gr.status, 200, `back to auto (${JSON.stringify(gr.body?.error)})`);
-    } finally {
-      if (prevServed === undefined) delete process.env.GPT_LIVE_SERVED;
-      else process.env.GPT_LIVE_SERVED = prevServed;
-    }
-  }
-  console.log("ok: L. GPT-Live: off → no option, a save naming it 409 nothing written; on → offered fr / en only (never he; presence: OpenAI lists he), saved openai_live; off again → still current, a re-save accepted");
-
   // ── I. Decision 5: agent choice > product override (LAST: it sets an override) ──
   {
     const { setProductCatalogue } = await import("../../lib/products");

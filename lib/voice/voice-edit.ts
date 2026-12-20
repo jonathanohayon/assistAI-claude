@@ -44,7 +44,7 @@ import { isCallStartLanguage } from "tamara-voice/catalogue";
 import type { OpenedStyles, StyleViewer } from "tamara-voice/ui-core/voice-style";
 
 import { connectorEngine, pinEngineVoice } from "@/lib/connectors/voice-engine";
-import { REALTIME_PROVIDERS, type RealtimeProvider, GPT_LIVE_STORED } from "@/lib/realtime-provider";
+import { REALTIME_PROVIDERS, type RealtimeProvider } from "@/lib/realtime-provider";
 import { voiceSpeakableLive } from "@/lib/voice/catalogue";
 import { editModels } from "@/lib/voice/engine-choice";
 import { resolveVoiceChoice } from "@/lib/voice/choice";
@@ -128,10 +128,7 @@ export async function resolveProfileVoice(
   const base = parseVoice(toVoiceV1(stored.value));
   if (!base.ok) return null;
   // The edit's engine: the profile's, else the saved one's; "auto" = the calls' engine.
-  const asNamed = typeof profile.engine === "string" ? profile.engine : stored.value.engine;
-  // GPT-Live (« openai_live », an M3 option only while GPT_LIVE_SERVED is on) speaks OpenAI's voices: the voice
-  // layer resolves it as « openai »; the profile keeps « openai_live » for the stored engine.
-  const named = asNamed === GPT_LIVE_STORED ? "openai" : asNamed;
+  const named = typeof profile.engine === "string" ? profile.engine : stored.value.engine;
   if (named !== "auto" && !(REALTIME_PROVIDERS as readonly string[]).includes(named)) return null;
   const patch = { voiceId: profile.voiceId };
   const plan = planVoiceWrite(base.value, patch, viewer === "admin");

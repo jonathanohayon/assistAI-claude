@@ -33,7 +33,6 @@
 //     call-start languages (fr / he / en), never the account's
 //     spoken-languages list.
 
-import { gptLiveCost, gptLiveSpeaks } from "@/lib/gpt-live";
 import { createHash } from "node:crypto";
 
 import { applyTenantVoiceEdit, CALL_LANGUAGES, toVoiceV1, VOICE_IDS, type CallLanguage, type VoiceStyleStops, type VoiceV2 } from "tamara-voice";
@@ -44,10 +43,10 @@ import { callLanguages, scaleState, styleControls, type OpenedStyles, type Style
 import { accountConfig, connectorCallVoice, connectorServedVoice, liveConnectorVoiceConfig } from "@/lib/connectors/voice-choice";
 import { speaksOn } from "@/lib/engine-language-guard";
 import { engineLanguagesFor, type EngineLanguages } from "@/lib/engine-languages";
-import { effectiveRealtimeProvider, GPT_LIVE_STORED, REALTIME_PROVIDER_MODEL, REALTIME_PROVIDERS, type RealtimeProvider } from "@/lib/realtime-provider";
+import { effectiveRealtimeProvider, REALTIME_PROVIDER_MODEL, REALTIME_PROVIDERS, type RealtimeProvider } from "@/lib/realtime-provider";
 import { catalogueIdFor, equivalentVoice } from "@/lib/voice/catalogue";
 import { effectiveEngineVoiceName, tenantVoiceChoice, voiceEngineOf } from "@/lib/voice/choice";
-import { adminEnginePairs, GPT_LIVE_PAIR, groupKeyFor, isOfferedPair, offeredEnginePairs, optionKeyFor, servedDisplay, voiceEngineOf as pairVoiceEngine, type EnginePair, type ServedDisplay } from "@/lib/voice/engine-choice";
+import { adminEnginePairs, groupKeyFor, isOfferedPair, offeredEnginePairs, optionKeyFor, servedDisplay, type EnginePair, type ServedDisplay } from "@/lib/voice/engine-choice";
 import { voxEngineChoiceEnabled } from "@/lib/voice/engine-choice-switch";
 import { choiceEngineDeps, receptionistServedChoice, type ChoiceAccountRow } from "@/lib/voice/choice-load";
 import { parseVoice, type Voice } from "@/lib/voice/contract";
@@ -515,12 +514,8 @@ export async function loadConnectorVoiceView(
 
   // ── M3 (switch on): the engine choice ────────────────────────────────
   const ownEngine = own && (REALTIME_PROVIDERS as readonly string[]).includes(own.engine) ? (own.engine as RealtimeProvider) : null;
-  // GPT-Live (tamara-voice « openai_live »): its pair, listed (and current) when the agent stores it.
-  const ownLive = !!own && own.engine === GPT_LIVE_STORED;
   // The pair an explicit agent runs on: its engine, and OpenAI's stored model (else the account's); Gemini / Grok = the worker's.
-  const currentPair: EnginePair | null = ownLive
-    ? GPT_LIVE_PAIR
-    : ownEngine
+  const currentPair: EnginePair | null = ownEngine
     ? { engine: ownEngine, model: ownEngine === "openai" ? servedModelOn("openai", own!.advanced.model || inboundTodayModel(cfg)) : REALTIME_PROVIDER_MODEL[ownEngine] }
     : null;
   // What a call without a preferred language starts in (effectiveCallLanguage: the account's, else fr).
@@ -549,9 +544,8 @@ export async function loadConnectorVoiceView(
   const measured =
     viewer === "admin" ? await (deps.measuredPerMinute ?? (() => getMeasuredPerMinute()))().catch(() => null) : null;
   for (const p of pairs) {
-    const speaks = (l: string) => speaksPair(p, l, table);
-    // GPT-Live speaks with OpenAI's voices and controls (engine-choice.ts voiceEngineOf): the voice layer never sees « openai_live ».
-    const b = await buildLanguages(withEngine(base, pairVoiceEngine(p.engine), p.model), speaks, true);
+    const speaks = (l: string) => speaksOn(p.engine, p.model, l, table);
+    const b = await buildLanguages(withEngine(base, p.engine, p.model), speaks, true);
     const key = optionKeyFor(p.engine, p.model);
     options.push({
       key,
@@ -559,9 +553,7 @@ export async function loadConnectorVoiceView(
       ...servedDisplay(p.model),
       languages: b.offered,
       ...(isOfferedPair(p) ? {} : { adminOnly: true as const }),
-      ...(viewer === "admin"
-        ? { cost: p.engine === GPT_LIVE_STORED ? gptLiveCost() : perMinuteDisplay(storedRates, pairVoiceEngine(p.engine), p.model, undefined, measured) }
-        : {}),
+      ...(viewer === "admin" ? { cost: perMinuteDisplay(storedRates, p.engine, p.model, undefined, measured) } : {}),
     });
     byOption[key] = { byLanguage: b.byLanguage };
     // Server-side: the served pair per saved language the option speaks ("auto" = the account's language).
@@ -579,7 +571,7 @@ export async function loadConnectorVoiceView(
     // The call's own rule (effectiveCallLanguage): the agent's preferred start language, else the account's.
     const language = (effectiveCallLanguage(own, cfg.primaryLanguage).language as CallLanguage) ?? null;
     const actual = served[servedKey(saved)];
-    if (isCallStartLanguage(language) && actual && !speaksPair(currentPair, language, table)) storedMismatch = { language, served: servedDisplay(actual.model) };
+    if (isCallStartLanguage(language) && actual && !speaksOn(currentPair.engine, currentPair.model, language, table)) storedMismatch = { language, served: servedDisplay(actual.model) };
   }
   const engineChoice: EngineChoiceView = {
     current: currentPair ? optionKeyFor(currentPair.engine, currentPair.model) : "auto",
@@ -590,15 +582,6 @@ export async function loadConnectorVoiceView(
   return { ...view, engineChoice, byOption, servedByOption, optionPairs };
 }
 
-
-/**
- * Does this pair speak `language`? GPT-Live: ONLY its own languages from tamara-voice (gptLiveLanguages: fr / en),
- * within OpenAI's; the web's language table would read « openai + gpt-live » as any OpenAI model (Hebrew included).
- */
-function speaksPair(p: EnginePair, language: string, table: Parameters<typeof speaksOn>[3]): boolean {
-  if (p.engine === GPT_LIVE_STORED) return gptLiveSpeaks(language) && speaksOn("openai", p.model, language, table);
-  return speaksOn(p.engine, p.model, language, table);
-}
 // ── What the BROWSER may see ───────────────────────────────────────────────
 
 /**
