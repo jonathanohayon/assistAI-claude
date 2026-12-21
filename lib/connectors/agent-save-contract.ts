@@ -22,7 +22,7 @@
 //       sentenceKey = the vox sentence (namespace "Vox").
 //   Any other refusal: today's status + body of the part that refused (the
 //   agent's first, then the voice's); nothing written.
-import type { BrowserVoiceView, OwnerVoiceSettings } from "@/lib/voice/connector-voice-view";
+import type { BrowserVoiceView } from "@/lib/voice/connector-voice-view";
 
 import type { ConnectorMode, ConnectorsPageView, ConnectorView } from "./types";
 
@@ -37,14 +37,9 @@ export type AgentPatchBody = {
   acknowledgeLegacyConversion?: boolean;
 };
 
-/**
- * The voice PATCH body (today's PATCH /api/vox/connectors/[id]/voice). `profile`
- * carries ONLY the edited keys: the tenant keys and the owner keys
- * (OwnerVoiceSettings, the same shape the view's `profile` carries); an absent
- * key is unchanged.
- */
+/** The voice PATCH body (today's PATCH /api/vox/connectors/[id]/voice). */
 export type AgentVoicePatchBody = {
-  profile: { voiceId?: string; style?: unknown; language?: unknown } & OwnerVoiceSettings;
+  profile: { voiceId?: string; style?: unknown; language?: unknown };
   engineTag: string;
   ifMatch: string;
   engineOption?: string;

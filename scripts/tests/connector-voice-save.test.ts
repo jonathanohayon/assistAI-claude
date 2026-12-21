@@ -422,8 +422,7 @@ async function main() {
   reset();
   await refused("tenant warmth while closed", await patch(ok({ style: { warmth: 4 } })), 400, "invalid_profile");
   reset();
-  // patience is an owner key since the vox more settings (VP 17/12); an engine (admin) key stays refused.
-  await refused("an admin key", await patch(ok({ advanced: { fillers: false } })), 400, "invalid_profile");
+  await refused("an admin key", await patch(ok({ patience: 1 })), 400, "invalid_profile");
   // 401 / 404 site / 404 not the tenant's / deleted
   reset();
   state.session = null;

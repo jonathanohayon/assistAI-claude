@@ -17,8 +17,7 @@
 //   - profile: the stored voice, read by lib/voice/read.ts readStoredVoice
 //     (the connector's own when readable, else the account's: what its
 //     calls speak) as tamara-voice v2,
-//     TENANT keys (voiceId, style, language.preferred, engine, model) + the
-//     OWNER keys (OwnerVoiceSettings: never an engine setting).
+//     TENANT keys only (voiceId, style, language.preferred, engine, model).
 //   - ifMatch: the first 16 hex of sha256(canonical JSON of the stored
 //     connectors.voice_config); NULL → the hash of "null". Only the voice
 //     column is hashed, so a name / number edit never changes it.
@@ -64,32 +63,14 @@ import { readStoredVoice, storedVoiceRow } from "@/lib/voice/read";
 import { currentInboundVoice } from "@/lib/voice/store";
 import { byDisplayOrder, slugForVoice, slugOption } from "@/lib/voice/voice-slugs";
 
-/**
- * The OWNER keys of a stored voice (lib/voice/owner-voice-edit.ts: what an owner
- * may edit on its agent), as stored. Tenant-safe: values only, never an engine
- * setting (model, voice overrides, the engine-specific settings stay out).
- * Optional for a reader; the view always fills them from the stored voice.
- */
-export type OwnerVoiceSettings = {
-  /** 1 waits longest, 5 answers soonest. */
-  patience?: number;
-  bargeIn?: boolean;
-  /** 1..10. */
-  noiseReduction?: number;
-  languageLock?: boolean;
-  keyTerms?: string[];
-  pronunciations?: { term: string; sayAs: string }[];
-  advanced?: { minInterruptionMs?: number; idleHangupSec?: number; maxDurationMin?: number; speed?: number | null };
-};
-
-/** The tenant keys of a stored voice (tamara-voice TENANT_VOICE_KEYS: voiceId, style, language, engine, model) + its owner keys. */
+/** The tenant keys of a stored voice (tamara-voice TENANT_VOICE_KEYS: voiceId, style, language, engine, model). */
 export type TenantVoiceProfile = {
   voiceId: string;
   style?: VoiceStyleStops;
   language?: { preferred: CallLanguage };
   engine: string;
   model: string | null;
-} & OwnerVoiceSettings;
+};
 
 export type VoiceViewControl = {
   key: StyleKey;
@@ -270,19 +251,6 @@ function profileOf(v: VoiceV2): TenantVoiceProfile {
   const profile: TenantVoiceProfile = { voiceId: v.voiceId, engine: v.engine, model: v.advanced.model ?? null };
   if (v.style && Object.keys(v.style).length > 0) profile.style = { ...v.style };
   if (v.language?.preferred) profile.language = { preferred: v.language.preferred };
-  // The owner keys, as stored (copies: the view never shares the stored arrays).
-  profile.patience = v.patience;
-  profile.bargeIn = v.bargeIn;
-  profile.noiseReduction = v.noiseReduction;
-  profile.languageLock = v.languageLock;
-  profile.keyTerms = [...v.keyTerms];
-  profile.pronunciations = v.pronunciations.map((p) => ({ term: p.term, sayAs: p.sayAs }));
-  profile.advanced = {
-    minInterruptionMs: v.advanced.minInterruptionMs,
-    idleHangupSec: v.advanced.idleHangupSec,
-    maxDurationMin: v.advanced.maxDurationMin,
-    speed: v.advanced.speed,
-  };
   return profile;
 }
 
@@ -630,7 +598,7 @@ export function engineTagFor(engine: RealtimeProvider, model: string): string {
   return createHash("sha256").update(`engine:${engine}|model:${model}`).digest("hex").slice(0, 12);
 }
 
-/** The browser's profile: the tenant keys minus the engine and the model, + the owner keys (OwnerVoiceSettings). */
+/** The browser's profile: the tenant keys minus the engine and the model. */
 export type BrowserVoiceProfile = Omit<TenantVoiceProfile, "engine" | "model">;
 
 /**

@@ -52,7 +52,6 @@ import { parseVoice, type Voice } from "@/lib/voice/contract";
 import type { ConnectorVoiceView } from "@/lib/voice/connector-voice-view";
 import { refusalPaths } from "@/lib/voice/refusal-fields";
 import { planVoiceWrite } from "@/lib/voice/store";
-import type { OwnerVoicePatch } from "@/lib/voice/owner-voice-edit";
 
 const voiceModule = () => import("tamara-voice");
 const uiCoreModule = () => import("tamara-voice/ui-core/voice-style");
@@ -201,23 +200,5 @@ export async function applyConnectorVoiceEdit(
     return { ok: true, value: { v2: r.value, v1: v1.value, tenantKeys } };
   } catch {
     return { ok: false, fields: [] };
-  }
-}
-
-/**
- * The OWNER keys (lib/voice/owner-voice-edit.ts splitOwnerKeys, validated)
- * over the voice the shared edit produced: tamara-voice mergeVoiceV2, so only
- * the named keys change (`advanced` key by key) and every other key is kept.
- * null = refused (the result does not read back as a v1-compatible voice:
- * the call path's contract).
- */
-export async function applyOwnerVoiceKeys(v2: VoiceV2, owner: OwnerVoicePatch): Promise<VoiceV2 | null> {
-  try {
-    const { mergeVoiceV2, toVoiceV1 } = await voiceModule();
-    const r = mergeVoiceV2(v2, owner);
-    if (!r.ok) return null;
-    return parseVoice(toVoiceV1(r.value)).ok ? r.value : null;
-  } catch {
-    return null;
   }
 }

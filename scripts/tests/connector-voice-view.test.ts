@@ -95,9 +95,6 @@ const deps: ConnectorVoiceViewDeps = {
   measuredPerMinute: async () => null,
 };
 
-/** A profile's tenant keys only (the owner keys are pinned in section 4). */
-const tenantPart = (p: object | null | undefined) =>
-  p ? Object.fromEntries(Object.entries(p).filter(([k]) => ["voiceId", "style", "language", "engine", "model"].includes(k))) : p;
 const voice = (patch: Partial<Voice> = {}): Voice => ({ ...DEFAULT_VOICE, ...patch, advanced: { ...DEFAULT_VOICE.advanced, ...(patch.advanced ?? {}) } });
 
 function reset(own: unknown = voice()) {
@@ -219,7 +216,7 @@ async function main() {
   assert.equal(n, createHash("sha256").update("null").digest("hex").slice(0, 16), "NULL → hash of \"null\"");
   console.log("ok: 3. ifMatch");
 
-  // ── 4. profile: tenant keys + the owner keys (never an engine setting) ──
+  // ── 4. profile: tenant keys only ──────────────────────────────────────
   reset(
     voice({
       voiceId: "coral",
@@ -231,24 +228,9 @@ async function main() {
     }),
   );
   v = await view(C_OWN, "admin");
-  // The owner keys (lib/voice/owner-voice-edit.ts) are carried as stored (vox more settings, VP 17/12).
-  const D = DEFAULT_VOICE;
-  assert.deepEqual(v?.profile, {
-    voiceId: "coral",
-    engine: "openai",
-    model: "gpt-realtime-2.1",
-    patience: 3,
-    bargeIn: D.bargeIn,
-    noiseReduction: D.noiseReduction,
-    languageLock: D.languageLock,
-    keyTerms: ["Mock term"],
-    pronunciations: [{ term: "Mock", sayAs: "mok" }],
-    advanced: { minInterruptionMs: D.advanced.minInterruptionMs, idleHangupSec: D.advanced.idleHangupSec, maxDurationMin: D.advanced.maxDurationMin, speed: 1.2 },
-  });
-  const OWNER = ["patience", "bargeIn", "noiseReduction", "languageLock", "keyTerms", "pronunciations", "advanced"];
-  for (const k of Object.keys(v!.profile!)) assert.ok(["voiceId", "style", "language", "engine", "model", ...OWNER].includes(k), `tenant / owner key ${k}`);
-  assert.deepEqual(Object.keys(v!.profile!.advanced!).sort(), ["idleHangupSec", "maxDurationMin", "minInterruptionMs", "speed"], "advanced: the owner keys only");
-  assert.doesNotMatch(JSON.stringify(v), /Eve|voiceOverrides|openai[A-Z]|grokReasoning|fillers|speakingStyle|languageHint/, "no engine setting anywhere in the view");
+  assert.deepEqual(v?.profile, { voiceId: "coral", engine: "openai", model: "gpt-realtime-2.1" });
+  for (const k of Object.keys(v!.profile!)) assert.ok(["voiceId", "style", "language", "engine", "model"].includes(k), `tenant key ${k}`);
+  assert.doesNotMatch(JSON.stringify(v), /Mock term|Eve|sayAs|voiceOverrides|keyTerms|patience/, "no admin value anywhere in the view");
   // A connector without its own voice: the account's voice (what its calls speak).
   v = await view(C_NULL);
   assert.equal(v?.profile?.voiceId, "marin");
@@ -387,7 +369,7 @@ async function main() {
     v = await view(C_OFF, viewer);
     assert.ok(v, `${viewer}: a switched-off agent still has a view`);
     assert.equal(v.engine, "openai");
-    assert.deepEqual(tenantPart(v.profile), { voiceId: "marin", engine: "auto", model: null });
+    assert.deepEqual(v.profile, { voiceId: "marin", engine: "auto", model: null });
     assert.equal(v.ifMatch, voiceConfigIfMatch(rows[C_OFF].voiceConfig));
     assert.deepEqual(keys(v), viewer === "tenant" ? ["speed"] : ["speed", "warmth", "emotion"]);
     assert.ok(v.display.controls.every((c) => c.fromPreset), "its calm preset shows");
@@ -425,8 +407,7 @@ async function main() {
     // Here the engine comes from an ENGINE DECISION (an override: choiceEngineDeps.decide → e) over an OpenAI
     // account: the browser names the stored voice on the engine the account CHOSE (OpenAI: marin = « liat »),
     // never the overriding engine's voice (Grok eve « ella », Gemini Sulafat « rose »: the mutant).
-    assert.deepEqual(tenantPart(b.profile), { voiceId: "liat" }, `${e}: no profile.engine / model; the CHOSEN engine's voice as its SLUG (#666)`);
-    assert.equal(b.profile?.patience, DEFAULT_VOICE.patience, `${e}: the owner keys reach the browser`);
+    assert.deepEqual(b.profile, { voiceId: "liat" }, `${e}: no profile.engine / model; the CHOSEN engine's voice as its SLUG (#666)`);
     if (e !== "openai") assert.notEqual(voiceSlug(catalogueIdFor(e, effectiveEngineVoiceName(DEFAULT_VOICE, e))!), "liat", `${e}: mutant (the resolved engine's voice) → another slug`);
     assert.equal(server.profile?.voiceId, "marin", `${e}: the server view keeps the stored value`);
     assert.ok(!/voice-\d{3}/.test(JSON.stringify(b)), `${e}: no id of ours in the browser view (#666)`);
