@@ -25,7 +25,6 @@ import { sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 import { alertAdmins } from "@/lib/alerts";
-import { errorClassName } from "@/lib/connectors/release-failure";
 import { db } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
 
@@ -87,8 +86,7 @@ export async function dialCallerId(input: {
   try {
     owned = await fromNumberDeps.isOwned(input.userId, stored);
   } catch (e) {
-    // The error class only, never its text (a query error quotes its parameters: the number).
-    console.error("[campaigns] caller id check failed, default caller id used:", errorClassName(e));
+    console.error("[campaigns] caller id check failed, default caller id used:", e instanceof Error ? e.message : e);
     return undefined;
   }
   if (owned) return stored;

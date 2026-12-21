@@ -89,7 +89,6 @@ import type { ProviderKind } from "@/lib/phone/provider";
 import { DRY_PREFIX, isDryNumber } from "@/lib/phone/dry-provider";
 import { boundedTrunkCall, provisionNumber, type ProvisionResult, TRUNK_ADD_TIMEOUT_MS, TRUNK_REMOVE_TIMEOUT_MS } from "@/lib/phone/provision";
 import { getCatalogueRow } from "@/lib/products";
-import { connectorNumberLookupFailedEvent, connectorNumberPurchaseUnknownEvent, connectorNumberSearchFailedEvent } from "@/lib/provider-failure-events";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
 import { notTryAccount } from "@/lib/voice-try/predicate";
 
@@ -139,6 +138,7 @@ export const PROPOSE_RATE = { windowMs: 10 * 60_000, perAccount: 60, global: 200
 export const CLAIM_RATE = { windowMs: 60 * 60_000, perAccount: 10, global: 200 };
 
 const source = (a: ConnectorActor) => (a.viaAsUserId ? ("admin" as const) : ("web" as const));
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 200);
 
 /** Whether `kind` could sell this E.164 in this country. */
 function sellable(kind: ProviderKind, country: string, e164: string): boolean {
@@ -205,10 +205,10 @@ export async function proposeNumber(
     await logEvent({
       source: source(a),
       event: "connector_number_search_failed",
+      message: "Recherche de numéro échouée",
       level: "error",
       userId: a.userId,
-      // A closed outcome, never the provider's text (lib/provider-failure-events.ts).
-      ...connectorNumberSearchFailedEvent({ country, provider: kind }, e),
+      metadata: { country, provider: kind, error: errText(e) },
     });
     return no(502, { error: "search_failed" });
   }
@@ -499,10 +499,10 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
     await logEvent({
       source: source(a),
       event: "connector_number_purchase_unknown",
+      message: "Achat du numéro sans réponse : vérification chez l'opérateur par le nettoyage",
       level: "error",
       userId: a.userId,
-      // Ids only: the provider's text (result.error) is stored nowhere (lib/provider-failure-events.ts).
-      ...connectorNumberPurchaseUnknownEvent({ claimId, connectorId: input.connectorId, provider: kind }),
+      metadata: { claimId, connectorId: input.connectorId, provider: kind, error: result.error.slice(0, 200) },
     });
     return no(409, { error: "claim_in_progress" });
   }
@@ -653,10 +653,10 @@ export async function reconcileUnknownClaim(c: typeof connectorNumberClaims.$inf
     await logEvent({
       source: "web",
       event: "connector_number_lookup_failed",
+      message: "Vérification d'un achat sans réponse échouée (réessai)",
       level: "error",
       userId: owner.userId,
-      // A closed outcome, never the provider's text (lib/provider-failure-events.ts).
-      ...connectorNumberLookupFailedEvent({ claimId: c.id, owner: owner.metadata }, e),
+      metadata: { claimId: c.id, ...owner.metadata, error: errText(e) },
     });
     await noteFailedAttempt(c.id, "A connector number purchase that got no answer could not be checked at the provider.");
     return "retry";

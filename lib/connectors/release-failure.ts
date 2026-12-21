@@ -42,13 +42,3 @@ export function classifyReleaseFailure(error: unknown): ReleaseFailureOutcome {
   if (status === 429 || code === "resource_exhausted") return "rate_limited";
   return "provider_error";
 }
-
-/**
- * An error's CLASS name for a server log line ("TypeError", "DrizzleQueryError"),
- * never its message or stack (free text: it may quote a number, an address,
- * a URL or the supplier). Anything that is not an Error, or a name that is
- * not a plain identifier, is "unknown".
- */
-export function errorClassName(error: unknown): string {
-  return error instanceof Error && /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(error.name) ? error.name : "unknown";
-}
