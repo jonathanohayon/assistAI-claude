@@ -59,10 +59,10 @@ export const VOICE_TRY_OLD_CONNECTOR_MODE = "voice" as const;
 /** The fictional business, as the sample agent names it (lib/sample-agent.ts SAMPLE_SCRIPT). */
 export const VOICE_TRY_BUSINESS = { fr: "Salon Exemple", en: "Example Salon" } as const;
 
-/** The opening line, per language (Jonathan's words 21/12): the AI voice disclosed, the demo + the role said once. */
+/** The opening line, per language: the business named, the demo + AI voice said once. */
 export const VOICE_TRY_OPENING = {
-  fr: "Bonjour, je suis Tamara, une voix d'intelligence artificielle. Ceci est une démo : je joue une spécialiste de machines à café, et je peux vous aider à trouver le meilleur modèle pour vos besoins et votre budget.",
-  en: "Hello, I'm Tamara, an AI voice. This is a demo: I'm playing a coffee machine specialist, and I can help you find the best model for your needs and your budget.",
+  fr: "Bonjour, ici Salon Exemple, un salon de coiffure fictif. Ceci est une démo : je suis Tamara, une voix d'intelligence artificielle. Que voulez-vous savoir sur le salon ?",
+  en: "Hello, this is Example Salon, a fictional hair salon. This is a demo: I'm Tamara, an AI voice. What would you like to know about the salon?",
 } as const;
 
 const INSTRUCTIONS_FR = [
