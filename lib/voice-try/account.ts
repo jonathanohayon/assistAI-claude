@@ -15,6 +15,13 @@
 // DO NOTHING on fixed ids). Rows that exist but differ from what this file
 // expects (someone edited them) are NEVER overwritten: the result is a drift,
 // and the route refuses to mint (fails closed) until a human fixes it.
+// ONE exception, a business change (the rollback of #876: the coffee shop → the salon):
+// rows equal to the PREVIOUS seed EXACTLY (lib/voice-try/seed.ts
+// voiceTryPreviousSeed, frozen) are upgraded to today's seed in place, same
+// ids, by conditional updates (WHERE each changed field = its previous value),
+// so concurrent first calls upgrade once; the call that upgraded logs ONE
+// admin event, voice_try_seed_upgraded (table names only). A row equal to
+// neither seed stays a drift.
 // Rows still in the OLD shape (the connector in « voice » mode: the seed
 // before the try moved to the Realtime engine) are their own drift kind,
 // "try_rows_old_mode", so the admin event says exactly that; they are never
@@ -26,18 +33,19 @@
 // lists, and admin Finance (its own line). The inventory of the wired places
 // and the DB suite (scripts/tests/voice-try-db.test.ts) keep it honest.
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { agentConfigs, connectors, users } from "@/lib/db/schema";
 import { sealForStorage } from "@/lib/crypto/secret-box";
 import { DEFAULT_AGENT_NAME } from "@/lib/neutral-seed";
 import { SAMPLE_AGENT_URL } from "@/lib/sample-agent";
+import { logEvent } from "@/lib/logger";
 import { generateClientAgentSecret } from "@/lib/tools/client-agent-secret";
 
 import { isTryAccount, TRY_ACCOUNT_ID, TRY_AGENT_CONFIG_ID, TRY_CONNECTOR_ID } from "@/lib/voice-try/ids";
 import { notTryAccount } from "@/lib/voice-try/predicate";
-import { sameJson, VOICE_TRY_OLD_CONNECTOR_MODE, voiceTrySeed, type VoiceTrySeed } from "@/lib/voice-try/seed";
+import { sameJson, VOICE_TRY_OLD_CONNECTOR_MODE, voiceTryPreviousSeed, voiceTrySeed, type VoiceTrySeed } from "@/lib/voice-try/seed";
 
 export { isTryAccount, notTryAccount, TRY_ACCOUNT_ID, TRY_AGENT_CONFIG_ID, TRY_CONNECTOR_ID };
 
@@ -169,7 +177,8 @@ export function tryAgentConfigMatches(c: AgentConfigRow | undefined, seed: Voice
  */
 export async function ensureTryAccount(): Promise<EnsureTryAccountResult> {
   const seed = voiceTrySeed();
-  return db.transaction(async (tx) => {
+  let upgraded = false;
+  const result = await db.transaction(async (tx): Promise<EnsureTryAccountResult> => {
     // No conflict target: ANY conflict (the fixed id, or another row already
     // holding this site + e-mail) inserts nothing, and the check below then
     // reports the drift instead of throwing.
@@ -268,9 +277,13 @@ export async function ensureTryAccount(): Promise<EnsureTryAccountResult> {
     // insert conflicted), nothing is written here.
     if (tryRowsOldMode(conns)) return { ok: false, drift: ["try_rows_old_mode"] };
 
+    // The PREVIOUS seed (the salon) → today's, in place, only when BOTH rows equal it exactly (each seeded field).
+    if (await upgradePreviousSeed(tx, seed)) upgraded = true;
+    const [now] = await tx.select({ companySheet: users.companySheet }).from(users).where(eq(users.id, TRY_ACCOUNT_ID)).limit(1);
+
     const drift: TryAccountDrift[] = [];
     // The users row's identity matched above; its company sheet is checked here.
-    if (!sameJson(u!.companySheet, seed.companySheet)) drift.push("users");
+    if (!sameJson(now?.companySheet, seed.companySheet)) drift.push("users");
     const configs = await tx
       .select({
         id: agentConfigs.id,
@@ -290,4 +303,71 @@ export async function ensureTryAccount(): Promise<EnsureTryAccountResult> {
     if (conns.length !== 1 || conns[0].id !== TRY_CONNECTOR_ID || !tryConnectorMatches(conns[0], seed)) drift.push("connectors");
     return drift.length ? { ok: false, drift } : { ok: true };
   });
+  // After the commit, by the ONE call whose updates landed. Fail-open: a lost event never refuses a try.
+  if (upgraded) {
+    try {
+      await logEvent({
+        source: "web",
+        level: "info",
+        event: "voice_try_seed_upgraded",
+        message: "Voice try: the try account's rows were on the previous seed; upgraded to today's",
+        metadata: { tables: ["users", "agent_configs"] },
+      });
+    } catch {
+      /* the upgrade itself is committed */
+    }
+  }
+  return result;
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * Rows exactly on the PREVIOUS seed → today's (company sheet, instructions, business: the only fields that changed;
+ * the connector is the same in both). Checked in code first (both rows, every seeded field), then written by
+ * conditional updates, so a concurrent call that lost the race updates nothing (its WHERE no longer matches). The
+ * users row first: it is the lock both callers queue on. True only for the call that wrote.
+ */
+async function upgradePreviousSeed(tx: Tx, seed: VoiceTrySeed): Promise<boolean> {
+  const prev = voiceTryPreviousSeed();
+  const prevSeed: VoiceTrySeed = { ...seed, companySheet: prev.companySheet, agentConfig: { ...seed.agentConfig, instructions: prev.instructions, business: prev.business } };
+  const [u] = await tx.select({ companySheet: users.companySheet }).from(users).where(eq(users.id, TRY_ACCOUNT_ID)).limit(1);
+  if (!u || !sameJson(u.companySheet, prev.companySheet)) return false;
+  const configs = await tx
+    .select({
+      id: agentConfigs.id,
+      instructions: agentConfigs.instructions,
+      greetingInstructions: agentConfigs.greetingInstructions,
+      primaryLanguage: agentConfigs.primaryLanguage,
+      agentName: agentConfigs.agentName,
+      voice: agentConfigs.voice,
+      aiDisclosureEnabled: agentConfigs.aiDisclosureEnabled,
+      inheritAdminGlobals: agentConfigs.inheritAdminGlobals,
+      business: agentConfigs.business,
+    })
+    .from(agentConfigs)
+    .where(eq(agentConfigs.userId, TRY_ACCOUNT_ID));
+  if (configs.length !== 1 || !tryAgentConfigMatches(configs[0], prevSeed)) return false;
+
+  const wroteUser = await tx
+    .update(users)
+    .set({ companySheet: seed.companySheet })
+    .where(and(eq(users.id, TRY_ACCOUNT_ID), sql`${users.companySheet} = ${JSON.stringify(prev.companySheet)}::jsonb`))
+    .returning({ id: users.id });
+  if (!wroteUser.length) return false; // another call upgraded first
+  const wroteConfig = await tx
+    .update(agentConfigs)
+    .set({ instructions: seed.agentConfig.instructions, business: seed.agentConfig.business })
+    .where(
+      and(
+        eq(agentConfigs.id, TRY_AGENT_CONFIG_ID),
+        eq(agentConfigs.userId, TRY_ACCOUNT_ID),
+        eq(agentConfigs.instructions, prev.instructions),
+        sql`${agentConfigs.business} = ${JSON.stringify(prev.business)}::jsonb`,
+      ),
+    )
+    .returning({ id: agentConfigs.id });
+  // Edited between the read and the write (we hold the users row): roll the whole transaction back, never half.
+  if (!wroteConfig.length) throw new Error("voice-try: the agent config changed during the seed upgrade");
+  return true;
 }
