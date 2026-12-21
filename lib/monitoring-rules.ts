@@ -67,16 +67,6 @@ export const EVENT_ALERTS: Record<
     subject: () => "Voice agent: Gemini went silent mid-call",
     hint: "Known upstream bug (agents-js #1450); the reply was re-issued. Frequent = move the tenant off Gemini.",
   },
-  // Worker: an inbound SIP room name arrived WITHOUT LiveKit's random suffix
-  // (the individual dispatch rule's no_randomness turned on). The call id is the
-  // plain sha256/16 of the room name, which then holds only a prefix and the
-  // caller's number: brute-forceable. The event carries no room name / number.
-  sip_room_unsuffixed: {
-    severity: "critical",
-    dedupMs: 24 * 3600_000,
-    subject: () => "Voice agent: SIP room names lost their random suffix",
-    hint: "Call ids become reversible to the caller's number. Turn no_randomness off on the LiveKit individual dispatch rule.",
-  },
   // Worker: the tenant config couldn't be loaded (code = app_url_unset |
   // fetch_failed | http_<status> | missing_instructions). Inbound calls run on
   // the neutral message-taking fallback with no tools; outbound calls drop.
