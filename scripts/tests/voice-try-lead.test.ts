@@ -204,8 +204,8 @@ async function main() {
 
   await test("the seed agrees with the sample agent: the business it names in fr and en is the sample's own (its scripted greeting)", () => {
     for (const lang of VOICE_TRY_LOCALES) {
-      assert.ok(SAMPLE_SCRIPT[lang].greeting.includes(VOICE_TRY_BUSINESS[lang]), `sample ${lang}`);
-      assert.ok(VOICE_TRY_OPENING[lang].includes(VOICE_TRY_BUSINESS[lang]), `opening ${lang} names the business`);
+      assert.equal(VOICE_TRY_BUSINESS[lang], SHOP[lang], `sample ${lang}`);
+      assert.match(VOICE_TRY_OPENING[lang], lang === "fr" ? /^Bonjour, je suis Tamara, une voix d'intelligence artificielle\. Ceci est une démo/ : /^Hello, I'm Tamara, an AI voice\. This is a demo/, `opening ${lang}: the AI voice disclosed first, then the demo (Jonathan's words)`);
     }
   });
 
