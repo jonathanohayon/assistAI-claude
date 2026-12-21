@@ -4179,16 +4179,6 @@
     flex-wrap: wrap;
     gap: var(--vx-space-2);
   }
-  /* a chip is the sample caller's own sentence (VP's words, e.g. « J'ai 400 euros, que me
-     conseillez-vous ? »): at 390 with Linux fonts it is wider than the card, so it WRAPS inside
-     its row (the kit's .vx-btn is nowrap) instead of overflowing the page; one-line chips are
-     unchanged. */
-  .vx-try__chips .vx-btn {
-    white-space: normal;
-    max-inline-size: 100%;
-    min-inline-size: 0;
-    text-align: start;
-  }
   /* the chosen chip: the kit's SELECTED state, as the choice rows
      (.vx-voices__row:has(input:checked)): a yellow fill, ink text, an ink
      edge (drawn as the secondary's ring: no layout shift), no lift. Ink on
