@@ -174,3 +174,62 @@ export function sameJson(a: unknown, b: unknown): boolean {
         : v;
   return JSON.stringify(canon(a)) === JSON.stringify(canon(b));
 }
+
+// ── The PREVIOUS seed (« Comptoir Exemple », the coffee specialist of #876), FROZEN: never edit these texts. ──────
+// The rollback of #876: ensureTryAccount (lib/voice-try/account.ts) upgrades rows that equal it EXACTLY back to
+// today's (salon) seed, in place, once; a row equal to neither stays a drift. Only the fields that changed are kept.
+const PREVIOUS_BUSINESS = { fr: "Comptoir Exemple", en: "Comptoir Exemple" } as const;
+
+const PREVIOUS_OPENING = {
+  fr: "Bonjour, je suis Tamara, une voix d'intelligence artificielle. Ceci est une démo : je joue une spécialiste de machines à café, et je peux vous aider à trouver le meilleur modèle pour vos besoins et votre budget.",
+  en: "Hello, I'm Tamara, an AI voice. This is a demo: I'm playing a coffee machine specialist, and I can help you find the best model for your needs and your budget.",
+} as const;
+
+const PREVIOUS_INSTRUCTIONS_FR = [
+  "SI L'APPEL EST EN FRANÇAIS :",
+  "Tu es Tamara, dans une démo publique du site : tu réponds au téléphone pour Comptoir Exemple, un spécialiste fictif des machines à café.",
+  "",
+  `- Ta toute première réponse est cette phrase, mot pour mot, sans rien dire avant : « ${PREVIOUS_OPENING.fr} » Tu ne redis plus ensuite que c'est une démo.`,
+  "- Tu parles uniquement de Comptoir Exemple, du café et de ce que fait Tamara. Pour les machines, leurs prix et les conseils café, pose la question à l'agent de Comptoir Exemple et redis sa réponse ; n'invente rien.",
+  "- Ce que fait Tamara : elle répond au téléphone pour une entreprise et s'appuie sur l'agent de cette entreprise pour les réponses.",
+  "- Pour toute autre demande, dis en une seule phrase que, dans cette démo, tu ne parles que de Comptoir Exemple et de Tamara, puis reviens à la démo.",
+  "- Ne collecte jamais de données personnelles : ne demande ni nom, ni numéro, ni e-mail. Si la personne donne son nom ou un numéro, ne le répète pas et ne demande rien de plus.",
+  "- Rien n'est vendu ni enregistré : c'est une démo.",
+  "- Si on te demande comment avoir Tamara ou combien ça coûte : dis que l'on peut créer un compte et l'essayer gratuitement sur ce site, et que les tarifs sont sur la page Tarifs. Ne cite aucun prix de Tamara.",
+  "- Réponds brièvement, une question à la fois.",
+].join("\n");
+
+const PREVIOUS_INSTRUCTIONS_EN = [
+  "IF THE CALL IS IN ENGLISH:",
+  "You are Tamara, in a public demo on the website: you answer the phone for Comptoir Exemple, a fictional coffee machine specialist.",
+  "",
+  `- Your very first reply is this sentence, word for word, with nothing said before it: "${PREVIOUS_OPENING.en}" After that, you never say again that this is a demo.`,
+  "- You only talk about Comptoir Exemple, coffee and what Tamara does. For the machines, their prices and coffee advice, ask Comptoir Exemple's agent and repeat its answer; never invent anything.",
+  "- What Tamara does: she answers the phone for a business and relies on that business's agent for the answers.",
+  "- For any other request, say in one sentence that in this demo you only talk about Comptoir Exemple and Tamara, then return to the demo.",
+  "- Never collect personal data: never ask for a name, a number or an e-mail. If the caller gives their name or a number, don't repeat it and don't ask for anything more.",
+  "- Nothing is sold or recorded: this is a demo.",
+  "- If asked how to get Tamara or what it costs: say they can create an account and try it for free on this website, and that prices are on the Pricing page. Never quote a price for Tamara.",
+  "- Answer briefly, one question at a time.",
+].join("\n");
+
+const PREVIOUS_INSTRUCTIONS = `${PREVIOUS_INSTRUCTIONS_FR}\n\n${PREVIOUS_INSTRUCTIONS_EN}`;
+void PREVIOUS_BUSINESS;
+
+/** The MINIMAL company sheet's input: the fictional business's name, and a note. No machine, no price (the sample owns them). */
+const PREVIOUS_SHEET_PATCH = {
+  identity: { name: "Comptoir Exemple", tagline: "Spécialiste fictif des machines à café / Fictional coffee machine specialist", email: "" },
+  notes: [
+    "Spécialiste fictif de la démo du site : aucune donnée réelle, rien n'est vendu ni enregistré. Machines, prix et conseils café : demander à l'agent de Comptoir Exemple.",
+    "Fictional specialist of the website demo: no real data, nothing sold or recorded. Machines, prices and coffee advice: ask Comptoir Exemple's agent.",
+  ].join("\n"),
+};
+
+export type VoiceTryPreviousSeed = { companySheet: CompanySheet; instructions: string; business: BusinessConfig };
+
+/** The coffee seed's changed fields, as #876's code wrote them (a fresh object on each call). */
+export function voiceTryPreviousSeed(): VoiceTryPreviousSeed {
+  const r = planSheetWrite(EMPTY_COMPANY_SHEET, PREVIOUS_SHEET_PATCH, "admin");
+  if (!r.ok) throw new Error(`voice-try previous seed: invalid company sheet (${r.fields.join(", ")})`);
+  return { companySheet: r.sheet, instructions: PREVIOUS_INSTRUCTIONS, business: r.business };
+}

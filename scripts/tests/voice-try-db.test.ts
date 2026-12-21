@@ -27,7 +27,8 @@
 //      voice_try_account_drift { tables: ["try_rows_old_mode"] }; an admin
 //      per-plan greeting template SET is never served to the try (a
 //      customer on the same setup gets it).
-// Provoked DB states (declared): the try account's rows edited then restored
+// Provoked DB states (declared): the try rows put back on the PREVIOUS (coffee)
+// seed, then edited (the rollback upgrade), the try account's rows edited then restored
 // (drift, trialing / paid-period variants to prove each predicate is what
 // excludes it), the try rows put back in the OLD shape then restored, the
 // per-plan greeting template setting set then deleted, a
@@ -341,6 +342,73 @@ async function main() {
     assert.deepEqual(await ensureTryAccount(), { ok: true });
     await clearLedgers();
     assert.equal((await post("198.51.100.23")).status, 200, "presence: restored rows mint again");
+  });
+
+  await test("SEED ROLLBACK (#876 reverted: the coffee specialist → the salon): rows EXACTLY on the previous seed → upgraded in place (same ids), ONE voice_try_seed_upgraded event; already on today's seed → untouched (xmin); a previous row edited → drift, never overwritten; two concurrent first calls → ONE upgrade, ONE event", async () => {
+    const { voiceTryPreviousSeed, sameJson } = await import("../../lib/voice-try/seed");
+    const prev = voiceTryPreviousSeed();
+    const seed = voiceTrySeed();
+    // PROVOKED DB STATE (declared): the try rows put back on the previous (coffee) seed, then edited.
+    const putPrevious = async () => {
+      await db.execute(sql`UPDATE users SET company_sheet = ${JSON.stringify(prev.companySheet)}::jsonb WHERE id = ${TRY_ACCOUNT_ID}`);
+      await db.execute(sql`UPDATE agent_configs SET instructions = ${prev.instructions}, business = ${JSON.stringify(prev.business)}::jsonb WHERE id = ${TRY_AGENT_CONFIG_ID}`);
+    };
+    const state = async () => {
+      const u = await one(sql`SELECT company_sheet FROM users WHERE id = ${TRY_ACCOUNT_ID}`);
+      const c = await rows(sql`SELECT id, instructions, business FROM agent_configs WHERE user_id = ${TRY_ACCOUNT_ID}`);
+      const k = await rows(sql`SELECT id FROM connectors WHERE user_id = ${TRY_ACCOUNT_ID}`);
+      return { u, c, k };
+    };
+    const onSeed = (st: Awaited<ReturnType<typeof state>>, x: { companySheet: unknown; instructions: string; business: unknown }) =>
+      sameJson(st.u.company_sheet, x.companySheet) && st.c.length === 1 && st.c[0].instructions === x.instructions && sameJson(st.c[0].business, x.business);
+    const today = { companySheet: seed.companySheet, instructions: seed.agentConfig.instructions, business: seed.agentConfig.business };
+    const events = async () => rows(sql`SELECT user_id, level, metadata FROM events WHERE event = 'voice_try_seed_upgraded'`);
+    await db.execute(sql`DELETE FROM events WHERE event = 'voice_try_seed_upgraded'`);
+    assert.ok(!sameJson(prev.companySheet, seed.companySheet) && prev.instructions !== seed.agentConfig.instructions, "the two seeds differ (else this test proves nothing)");
+
+    // 1. On the previous seed → upgraded, same ids, one event.
+    await putPrevious();
+    assert.ok(onSeed(await state(), prev), "presence: the rows ARE on the previous seed before the call");
+    assert.deepEqual(await ensureTryAccount(), { ok: true });
+    const after = await state();
+    assert.ok(onSeed(after, today), "upgraded to today's seed");
+    assert.deepEqual([after.c[0].id, after.k.map((r) => r.id)], [TRY_AGENT_CONFIG_ID, [TRY_CONNECTOR_ID]], "in place: the same fixed ids, no new row");
+    let ev = await events();
+    assert.equal(ev.length, 1, "ONE upgrade event");
+    assert.deepEqual([ev[0].user_id, ev[0].level, ev[0].metadata], [null, "info", { tables: ["users", "agent_configs"] }], "admin event: table names only");
+    await clearLedgers();
+    assert.equal((await post("198.51.100.24")).status, 200, "the try mints right after the upgrade: no downtime");
+
+    // 2. Already on today's seed → nothing written, no event.
+    const before = await xmins();
+    assert.deepEqual(await ensureTryAccount(), { ok: true });
+    assert.deepEqual(await xmins(), before, "untouched (xmin unchanged)");
+    assert.equal((await events()).length, 1, "no second event");
+
+    // 3. A previous row edited (equal to NEITHER seed) → drift, never overwritten, no event.
+    await putPrevious();
+    await db.execute(sql`UPDATE agent_configs SET instructions = ${prev.instructions + "\n- edited by a human"} WHERE id = ${TRY_AGENT_CONFIG_ID}`);
+    assert.deepEqual(await ensureTryAccount(), { ok: false, drift: ["users", "agent_configs"] });
+    let st = await state();
+    assert.ok(sameJson(st.u.company_sheet, prev.companySheet), "the users row is NOT upgraded alone (never half)");
+    assert.equal(st.c[0].instructions, prev.instructions + "\n- edited by a human", "the edited row is never overwritten");
+    assert.equal((await events()).length, 1, "no event for a drift");
+    // …and the other way round: the users row edited, the config on the previous seed.
+    await putPrevious();
+    await db.execute(sql`UPDATE users SET company_sheet = ${JSON.stringify({ ...(prev.companySheet as object), notes: "edited by a human" })}::jsonb WHERE id = ${TRY_ACCOUNT_ID}`);
+    assert.deepEqual(await ensureTryAccount(), { ok: false, drift: ["users", "agent_configs"] });
+    st = await state();
+    assert.equal(st.c[0].instructions, prev.instructions, "the config is NOT upgraded alone");
+
+    // 4. Two concurrent first calls on the previous seed → both ok, ONE upgrade, ONE event.
+    await putPrevious();
+    await db.execute(sql`DELETE FROM events WHERE event = 'voice_try_seed_upgraded'`);
+    const both = await Promise.all([ensureTryAccount(), ensureTryAccount()]);
+    assert.deepEqual(both, [{ ok: true }, { ok: true }]);
+    assert.ok(onSeed(await state(), today), "upgraded");
+    ev = await events();
+    assert.equal(ev.length, 1, "ONE event for two concurrent calls");
+    assert.deepEqual(await ensureTryAccount(), { ok: true }, "restored: on today's seed");
   });
 
   // ── 2. The caps on the real limiter ─────────────────────────────────────
