@@ -92,7 +92,7 @@ async function main() {
   type ViewProps = Parameters<typeof AgentTesterView>[0];
   type TesterState = ViewProps["state"];
   const { SAMPLE_AGENT_URL, SAMPLE_QUESTIONS, TRY_QUESTION_IDS } = await import("../../components/vox/sample-agent");
-  const { SAMPLE_SCRIPT, SAMPLE_QUESTION_IDS, sampleAnswer } = await import("../../lib/sample-agent");
+  const { SAMPLE_QUESTION_IDS, sampleAnswer } = await import("../../lib/sample-agent");
   const { runPublicAgentTest, publicAgentTestBody } = await import("../../components/vox/public-agent-test");
   const T = await import("../../components/vox/test-result");
   const { signUpPath } = await import("../../lib/auth/sign-in-path");
@@ -115,18 +115,18 @@ async function main() {
 
   // ── 1. The chips ───────────────────────────────────────────────────────────
   console.log("1. the chips");
-  check("three chips (hours / prices / booking), never address; the ids are the API's", () => {
-    assert.deepEqual([...TRY_QUESTION_IDS], ["hours", "prices", "booking"]);
+  check("three chips (budget / milk drinks / a good espresso); the ids are exactly the API's", () => {
+    assert.deepEqual([...TRY_QUESTION_IDS], ["budget", "milk", "espresso"]);
     for (const q of TRY_QUESTION_IDS) assert.ok((SAMPLE_QUESTION_IDS as readonly string[]).includes(q), `${q} is an API id`);
-    assert.ok(!(TRY_QUESTION_IDS as readonly string[]).includes("address"), "address stays API-only");
+    assert.deepEqual([...SAMPLE_QUESTION_IDS], [...TRY_QUESTION_IDS], "every API id is a chip (no API-only id left)");
   });
   for (const l of VOX_LOCALES) {
     check(`${l}: chips only with the sample chosen; their words = SAMPLE_QUESTIONS; real buttons, the kit's secondary sm`, () => {
       const on = view(l, { sampleAgent: true, choice: "sample" });
       const chips = chipsOf(on);
-      assert.deepEqual(chips.map((c) => c.id), ["hours", "prices", "booking"], `${l}: the three chips in order`);
+      assert.deepEqual(chips.map((c) => c.id), ["budget", "milk", "espresso"], `${l}: the three chips in order`);
       for (const c of chips) {
-        assert.equal(c.text, SAMPLE_QUESTIONS[l][c.id as "hours"], `${l} ${c.id}: the words come from SAMPLE_QUESTIONS`);
+        assert.equal(c.text, SAMPLE_QUESTIONS[l][c.id as "budget"], `${l} ${c.id}: the words come from SAMPLE_QUESTIONS`);
         assert.match(c.attrs, /type="button"/, `${l} ${c.id}: a real button that never submits the form`);
         assert.match(c.attrs, /class="vx-btn vx-btn--secondary vx-btn--sm"/, `${l} ${c.id}: the kit's secondary sm`);
         assert.match(c.attrs, /aria-pressed="false"/, `${l} ${c.id}: not pressed before any chip`);
@@ -158,13 +158,13 @@ async function main() {
         assert.ok(!textOf(own).includes(V.sampleStatus), `${l} own: never the sample's idle line`);
       }
       // in flight: every chip aria-disabled (never `disabled`: focus stays on the pressed chip); settled: none
-      const busy = chipsOf(view(l, { sampleAgent: true, choice: "sample", state: "running", question: "prices" }));
+      const busy = chipsOf(view(l, { sampleAgent: true, choice: "sample", state: "running", question: "milk" }));
       assert.equal(busy.length, 3);
       for (const c of busy) {
         assert.match(c.attrs, /aria-disabled="true"/, `${l} ${c.id}: aria-disabled while in flight`);
         assert.doesNotMatch(c.attrs, /\sdisabled[=\s>]|\sdisabled$/, `${l} ${c.id}: not the disabled attribute (it would drop focus)`);
       }
-      for (const c of chipsOf(view(l, { sampleAgent: true, choice: "sample", state: answered(l, "prices"), question: "prices" }))) assert.doesNotMatch(c.attrs, /aria-disabled/, `${l} ${c.id}: enabled once settled`);
+      for (const c of chipsOf(view(l, { sampleAgent: true, choice: "sample", state: answered(l, "milk"), question: "milk" }))) assert.doesNotMatch(c.attrs, /aria-disabled/, `${l} ${c.id}: enabled once settled`);
       // aria-pressed follows the chosen chip
       for (const q of TRY_QUESTION_IDS) {
         const pressed = chipsOf(view(l, { sampleAgent: true, choice: "sample", question: q, state: answered(l, q) })).filter((c) => c.pressed).map((c) => c.id);
@@ -173,7 +173,7 @@ async function main() {
     });
   }
   // mutant: a chip typed by hand (not SAMPLE_QUESTIONS) is caught
-  assert.notEqual("Vos horaires ?", SAMPLE_QUESTIONS.fr.hours, "mutant caught: a typed chip text");
+  assert.notEqual("Vos horaires ?", SAMPLE_QUESTIONS.fr.budget, "mutant caught: a typed chip text");
 
   // ── 2. Driven: what each control sends, what the card shows ───────────────
   console.log("2. driven (mock fetch)");
@@ -205,8 +205,8 @@ async function main() {
     return sent;
   };
   const sampleReply = (l: VoxLocale, answer?: string) => (b: Sent) => {
-    const q = (b.question as (typeof TRY_QUESTION_IDS)[number] | undefined) ?? "hours";
-    return { status: 200, body: { ok: true, ms: 0, fitsVoice: true, sample: { question: SAMPLE_QUESTIONS[l][q], answer: answer ?? SAMPLE_SCRIPT[l][q] } } };
+    const q = (b.question as (typeof TRY_QUESTION_IDS)[number] | undefined) ?? "budget";
+    return { status: 200, body: { ok: true, ms: 0, fitsVoice: true, sample: { question: SAMPLE_QUESTIONS[l][q], answer: answer ?? sampleAnswer(SAMPLE_QUESTIONS[l][q], l) } } };
   };
   for (const l of VOX_LOCALES) {
     for (const q of TRY_QUESTION_IDS) {
@@ -219,19 +219,19 @@ async function main() {
       const b = bubblesOf(after);
       assert.deepEqual(b.map((x) => x.who), ["you", "agent"], `${l} ${q}: two bubbles, the question then the answer`);
       assert.ok(textOf(b[0].inner).includes(SAMPLE_QUESTIONS[l][q]), `${l} ${q}: the caller's bubble = the question`);
-      assert.ok(textOf(b[1].inner).includes(SAMPLE_SCRIPT[l][q]), `${l} ${q}: the agent's bubble = the mock answer`);
+      assert.ok(textOf(b[1].inner).includes(sampleAnswer(SAMPLE_QUESTIONS[l][q], l)), `${l} ${q}: the agent's bubble = the mock answer`);
       assert.deepEqual(chipsOf(after).filter((c) => c.pressed).map((c) => c.id), [q], `${l} ${q}: that chip pressed`);
       assert.doesNotMatch(after, FIGURE, `${l} ${q}: no time line`);
     }
     // one gesture: the chip click alone sends (no button step), and a double click sends once
     let busy = "";
     const sentTwice = await drive(l, sampleReply(l), async (p, render) => {
-      const first = p().onQuestion!("hours");
+      const first = p().onQuestion!("budget");
       busy = render();
-      const second = p().onQuestion!("prices");
+      const second = p().onQuestion!("milk");
       await Promise.all([first, second]);
     });
-    assert.deepEqual(sentTwice, [{ url: SAMPLE_AGENT_URL, language: l, question: "hours" }], `${l}: a second click while in flight sends nothing`);
+    assert.deepEqual(sentTwice, [{ url: SAMPLE_AGENT_URL, language: l, question: "budget" }], `${l}: a second click while in flight sends nothing`);
     assert.equal(chipsOf(busy).filter((c) => /aria-disabled="true"/.test(c.attrs)).length, 3, `${l}: the chips are aria-disabled while in flight`);
     assert.doesNotMatch(busy, /type="submit"/, `${l}: still no button in flight`);
     // the own-URL button: exactly { url, language }, no question, never bubbles
@@ -254,12 +254,12 @@ async function main() {
       render();
       p().onUrl("https://agent.example.test/v");
       render();
-      await p().onQuestion!("prices");
+      await p().onQuestion!("milk");
     });
     assert.deepEqual(sentOwn, [{ url: "https://agent.example.test/v", language: l }], `${l}: own address → never a question`);
     // switching choice clears the pressed chip
     await drive(l, sampleReply(l), async (p, render) => {
-      await p().onQuestion!("booking");
+      await p().onQuestion!("espresso");
       render();
       p().onChoice!("own");
       render();
@@ -269,14 +269,14 @@ async function main() {
   }
   // the body: a question only when given
   assert.equal(publicAgentTestBody("u", "fr"), '{"url":"u","language":"fr"}');
-  assert.equal(publicAgentTestBody("u", "fr", "prices"), '{"url":"u","language":"fr","question":"prices"}');
+  assert.equal(publicAgentTestBody("u", "fr", "milk"), '{"url":"u","language":"fr","question":"milk"}');
   console.log("  ✓ fr/en: each chip click sends its id at once; in flight a second click sends nothing; own button = exactly { url, language }; own address never sends a question; two bubbles with the mock answer");
 
   // ── 3. Bubbles: text, hero classes, static; no time line ──────────────────
   console.log("3. the bubbles");
   for (const l of VOX_LOCALES) {
     check(`${l}: the answer renders as TEXT; the hero's bubble classes; static; no time, no answered sentence`, () => {
-      const html = view(l, { sampleAgent: true, choice: "sample", state: answered(l, "prices", PLANTED) });
+      const html = view(l, { sampleAgent: true, choice: "sample", state: answered(l, "milk", PLANTED) });
       assert.ok(html.includes("&lt;b&gt;x&lt;/b&gt;"), `${l}: the planted answer shows literally`);
       assert.equal(answerRendersHtml(html), false, `${l}: no HTML from the answer`);
       assert.doesNotMatch(html, /<b>/, `${l}: no <b> anywhere`);
@@ -347,9 +347,9 @@ async function main() {
     check(`${l}: the instruction above the chips in every sample state (idle, in flight, answered, limited), never a live region`, () => {
       const states: [string, Partial<ViewProps>][] = [
         ["idle", { state: null }],
-        ["in flight", { state: "running", question: "prices" }],
-        ["answered", { state: answered(l, "prices"), question: "prices" }],
-        ["limited", { state: limitedState, question: "hours", locked: true }],
+        ["in flight", { state: "running", question: "milk" }],
+        ["answered", { state: answered(l, "milk"), question: "milk" }],
+        ["limited", { state: limitedState, question: "budget", locked: true }],
         ["failed", { state: { kind: "failed", reason: "timeout" } }],
       ];
       for (const [name, p] of states) {
@@ -366,13 +366,13 @@ async function main() {
       assert.doesNotMatch(view(l, { sampleAgent: true, choice: "own" }), /data-vx-try-instruction/, `${l} own: no instruction`);
     });
     check(`${l}: the pressed chip = aria-pressed on that chip only (the CSS selected state keys on it); none in the limit`, () => {
-      const html = view(l, { sampleAgent: true, choice: "sample", state: answered(l, "booking"), question: "booking" });
+      const html = view(l, { sampleAgent: true, choice: "sample", state: answered(l, "espresso"), question: "espresso" });
       const chips = chipsOf(html);
-      assert.deepEqual(chips.map((c) => [c.id, c.pressed]), [["hours", false], ["prices", false], ["booking", true]]);
+      assert.deepEqual(chips.map((c) => [c.id, c.pressed]), [["budget", false], ["milk", false], ["espresso", true]]);
       for (const c of chips) assert.match(c.attrs, /class="vx-btn vx-btn--secondary vx-btn--sm"/, `${l} ${c.id}: the same kit class (the selected look is aria-pressed's rule)`);
     });
     check(`${l}: the limit → the link inside the sentence, no « hear » line, no chip pressed, chips aria-disabled while locked`, () => {
-      const html = view(l, { sampleAgent: true, choice: "sample", state: limitedState, question: "hours", locked: true, voiceWay: { signupHref: signUpPath("vox", l), micLabel: "m" } });
+      const html = view(l, { sampleAgent: true, choice: "sample", state: limitedState, question: "budget", locked: true, voiceWay: { signupHref: signUpPath("vox", l), micLabel: "m" } });
       const res = html.match(/role="status">([\s\S]*?)<\/p>/)![1];
       assert.match(res, new RegExp(`^[^<]+<a href="/${l}/inscription">${VP_LINK[l]}</a>[^<]+$`), `${l}: <a href="/${l}/inscription"> inside the sentence`);
       assert.doesNotMatch(html, /data-vx-try-hear/, `${l}: the invitation line is not rendered`);
@@ -381,10 +381,10 @@ async function main() {
       assert.deepEqual(chips.filter((c) => c.pressed), [], `${l}: no chip pressed`);
       for (const c of chips) assert.match(c.attrs, /aria-disabled="true"/, `${l} ${c.id}: aria-disabled while locked`);
       // unlocked (Retry-After passed): the sentence stays, the chips are enabled again, still none pressed
-      const after = chipsOf(view(l, { sampleAgent: true, choice: "sample", state: limitedState, question: "hours", locked: false }));
+      const after = chipsOf(view(l, { sampleAgent: true, choice: "sample", state: limitedState, question: "budget", locked: false }));
       for (const c of after) assert.doesNotMatch(c.attrs, /aria-disabled/, `${l} ${c.id}: enabled after the lock`);
       // presence: the sensors see a hear line and a pressed chip outside the limit
-      const answeredHtml = view(l, { sampleAgent: true, choice: "sample", state: answered(l, "hours"), question: "hours", voiceWay: { signupHref: signUpPath("vox", l), micLabel: "m" } });
+      const answeredHtml = view(l, { sampleAgent: true, choice: "sample", state: answered(l, "budget"), question: "budget", voiceWay: { signupHref: signUpPath("vox", l), micLabel: "m" } });
       assert.match(answeredHtml, /data-vx-try-hear/, `${l}: control: the hear line shows when answered`);
       assert.equal(chipsOf(answeredHtml).filter((c) => c.pressed).length, 1, `${l}: control: a pressed chip when answered`);
     });
@@ -421,12 +421,12 @@ async function main() {
         const p = () => (el as unknown as ReactElement).props as ViewProps;
         try {
           render();
-          await p().onQuestion!("hours");
+          await p().onQuestion!("budget");
           let html = render();
           assert.equal(p().locked, true, `${l} ${hdr}: locked after the 429`);
           assert.equal(chipsOf(html).filter((c) => /aria-disabled="true"/.test(c.attrs)).length, 3, `${l} ${hdr}: the chips aria-disabled`);
           assert.deepEqual(chipsOf(html).filter((c) => c.pressed), [], `${l} ${hdr}: no chip pressed`);
-          await p().onQuestion!("prices");
+          await p().onQuestion!("milk");
           assert.equal(sent.length, 1, `${l} ${hdr}: a click while locked sends nothing`);
           mock.timers.tick(seconds * 1000 - 1);
           render();
@@ -435,7 +435,7 @@ async function main() {
           html = render();
           assert.equal(p().locked, false, `${l} ${hdr}: unlocked after ${seconds} s`);
           assert.equal(chipsOf(html).filter((c) => /aria-disabled/.test(c.attrs)).length, 0, `${l} ${hdr}: the chips enabled again`);
-          await p().onQuestion!("prices");
+          await p().onQuestion!("milk");
           assert.equal(sent.length, 2, `${l} ${hdr}: a click after the lock sends`);
         } finally {
           driver.store = null;
@@ -461,7 +461,7 @@ async function main() {
         renderPublic("fr", h(Probe));
         const cleanups = driver.effects.map((e) => e()).filter((c): c is () => void => typeof c === "function");
         assert.ok(cleanups.length >= 1, "the card registers an unmount cleanup");
-        await ((el as unknown as ReactElement).props as ViewProps).onQuestion!("hours");
+        await ((el as unknown as ReactElement).props as ViewProps).onQuestion!("budget");
         renderPublic("fr", h(Probe));
         assert.equal(((el as unknown as ReactElement).props as ViewProps).locked, true, "locked before");
         if (unmount) for (const c of cleanups) c();
@@ -510,16 +510,16 @@ async function main() {
         assert.match(base, FIGURE, `${l}: the time is shown`);
         assert.doesNotMatch(base, /vx-try__ask|vx-try__convo|vx-bubble|vx-try__res--sample/);
         // the new props (a pressed chip, a sample payload) leave the own card byte-identical
-        const leak = view(l, { sampleAgent, choice: "own", state: { ...own, sample: { question: "q", answer: PLANTED } }, question: "prices", onQuestion() {} });
+        const leak = view(l, { sampleAgent, choice: "own", state: { ...own, sample: { question: "q", answer: PLANTED } }, question: "milk", onQuestion() {} });
         assert.equal(leak, base, `${l}: own card identical whatever the new props hold`);
         for (const s of [null, "empty", "running", { kind: "failed", reason: "timeout" }, { kind: "refused", refused: "rate_limited" }] as TesterState[]) {
-          assert.equal(view(l, { sampleAgent, choice: "own", state: s, question: "hours" }), view(l, { sampleAgent, choice: "own", state: s }), `${l}: ${JSON.stringify(s)} unchanged`);
+          assert.equal(view(l, { sampleAgent, choice: "own", state: s, question: "budget" }), view(l, { sampleAgent, choice: "own", state: s }), `${l}: ${JSON.stringify(s)} unchanged`);
         }
       }
     });
   }
   // mutant: an own card that showed the payload would differ
-  assert.notEqual(view("fr", { sampleAgent: true, choice: "sample", state: answered("fr", "hours") }), view("fr", { sampleAgent: true, choice: "sample", state: { kind: "ok", ms: 0, fitsVoice: true } }), "mutant baseline: the payload changes the sample card");
+  assert.notEqual(view("fr", { sampleAgent: true, choice: "sample", state: answered("fr", "budget") }), view("fr", { sampleAgent: true, choice: "sample", state: { kind: "ok", ms: 0, fitsVoice: true } }), "mutant baseline: the payload changes the sample card");
 
   // ── 6. The new copy ───────────────────────────────────────────────────────
   check("fr/en: the VP sentence verbatim; no figure, no « appel » / call, no supplier in the new copy or the chips", () => {
@@ -527,7 +527,13 @@ async function main() {
       const V = VOX_MESSAGES[l].Vox.tryAgent;
       assert.equal(V.sampleLimited.replace(/<\/?link>/g, ""), VP_429[l], `${l}: verbatim`);
       assert.ok(V.sampleLimited.includes(`<link>${VP_LINK[l]}</link>`), `${l}: the link chunk`);
-      const copy = [V.ask, V.sampleStatus, V.sampleLimited, ...Object.values(V.convo), ...TRY_QUESTION_IDS.map((q) => SAMPLE_QUESTIONS[l][q])];
+      // ONE exemption (VP's chip wording, 21/12): the fictional shop's budget in the budget chip (« 400 euros »), the
+      // example caller's words, not a figure about our product. Only that amount, only in that chip.
+      const BUDGET_CHIP = /\b400 euros\b/;
+      const chips = TRY_QUESTION_IDS.map((q) => (q === "budget" ? SAMPLE_QUESTIONS[l][q].replace(BUDGET_CHIP, "") : SAMPLE_QUESTIONS[l][q]));
+      assert.ok(BUDGET_CHIP.test(SAMPLE_QUESTIONS[l].budget), `${l}: presence: the exemption matches the budget chip`);
+      assert.deepEqual(copyFigureOffenders(l, [SAMPLE_QUESTIONS[l].budget.replace(BUDGET_CHIP, "500 euros")]).length, 1, `${l}: presence: another amount in the chip IS a figure`);
+      const copy = [V.ask, V.sampleStatus, V.sampleLimited, ...Object.values(V.convo), ...chips];
       assert.deepEqual(copyFigureOffenders(l, copy), [], `${l}: no figure`);
       for (const s of copy) {
         assert.doesNotMatch(s, CALL_WORD, `${l}: "${s}" says no « appel » / call`);
@@ -584,12 +590,12 @@ async function main() {
         assert.deepEqual(click(l, q, false), { focus: 1, sent: [q] }, `${l}: a click on the ${q} chip focuses it and sends it`);
       }
       // in flight (aria-disabled): the press still focuses the chip (keyboard order), sends nothing
-      assert.deepEqual(click(l, "prices", true), { focus: 1, sent: [] }, `${l}: in flight, the click focuses the chip and sends nothing`);
+      assert.deepEqual(click(l, "milk", true), { focus: 1, sent: [] }, `${l}: in flight, the click focuses the chip and sends nothing`);
       // the answer: announced by the card's ONE status line, and focus goes nowhere near it (no tabindex / autofocus)
-      const html = view(l, { sampleAgent: true, choice: "sample", state: answered(l, "prices"), question: "prices" });
+      const html = view(l, { sampleAgent: true, choice: "sample", state: answered(l, "milk"), question: "milk" });
       const regions = html.match(/role="status"|aria-live=/g) ?? [];
       const res = html.match(/<p class="vx-try__res[^"]*" id="[^"]+" role="status">([\s\S]*?)<\/p>/);
-      assert.ok(res && textOf(res[1]).includes(sampleAnswer(SAMPLE_QUESTIONS[l].prices, l)), `${l}: the status line holds the answer`);
+      assert.ok(res && textOf(res[1]).includes(sampleAnswer(SAMPLE_QUESTIONS[l].milk, l)), `${l}: the status line holds the answer`);
       assert.ok(regions.length >= 1 && !/tabindex|autofocus/i.test(res![0]), `${l}: the answer's region takes no focus (${regions.length} region(s))`);
     }
     // The sensor's presence: the same press without the focus() is RED.

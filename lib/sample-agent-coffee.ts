@@ -132,9 +132,9 @@ export const MACHINES: readonly Machine[] = [
     alias: /\bautomatique lait\b|\bmilk automatic\b|האוטומטית לחלב/,
   },
   {
-    id: "barista-duo",
+    id: "expresso-moulin",
     price: 1100,
-    name: { fr: "la Barista Duo", en: "the Barista Duo", he: "בריסטה דואו" },
+    name: { fr: "l'Expresso Moulin", en: "the Grinder Espresso", he: "אספרסו המטחנה" },
     kind: { fr: "une machine expresso avec moulin intégré", en: "an espresso machine with a built-in grinder", he: "מכונת אספרסו עם מטחנה מובנית" },
     suits: { fr: "elle convient à qui veut faire comme au café, à la maison", en: "it suits anyone who wants café-style espresso at home", he: "היא מתאימה למי שרוצה אספרסו כמו בבית קפה, בבית" },
     facts: [
@@ -143,12 +143,12 @@ export const MACHINES: readonly Machine[] = [
       { fr: "un manomètre montre la pression pendant l'extraction", en: "a gauge shows the pressure during extraction", he: "מד לחץ מראה את הלחץ בזמן החליטה" },
     ],
     needs: ["espresso", "milk", "beans"],
-    alias: /\bbarista duo\b|\bduo\b|בריסטה דואו|דואו/,
+    alias: /\bexpresso moulin\b|\bespresso moulin\b|\bgrinder espresso\b|אספרסו המטחנה/,
   },
   {
-    id: "barista-pro",
+    id: "double-chaudiere",
     price: 2200,
-    name: { fr: "la Barista Pro", en: "the Barista Pro", he: "בריסטה פרו" },
+    name: { fr: "la Double Chaudière", en: "the Dual Boiler", he: "הדוד הכפול" },
     kind: { fr: "une machine expresso à double chaudière", en: "a dual-boiler espresso machine", he: "מכונת אספרסו עם שני דודים" },
     suits: { fr: "elle convient aux passionnés exigeants", en: "it suits demanding enthusiasts", he: "היא מתאימה לחובבים תובעניים" },
     facts: [
@@ -157,7 +157,7 @@ export const MACHINES: readonly Machine[] = [
       { fr: "la température de l'eau se règle au degré près", en: "the water temperature is set to the degree", he: "טמפרטורת המים מתכווננת ברמת המעלה" },
     ],
     needs: ["espresso", "milk"],
-    alias: /\bbarista pro\b|בריסטה פרו/,
+    alias: /\bdouble chaudiere\b|\bdual boiler\b|הדוד הכפול/,
   },
   {
     id: "pro-deux-groupes",
@@ -358,7 +358,7 @@ const NEED_MATCH: Record<Need, RegExp> = {
   capsules: /capsules?|dosettes?|pods?|קפסולות|קפסולה/,
   small: /petite cuisine|peu de place|petit espace|compact|small kitchen|little space|small space|מטבח קטן|מקום קטן|קומפקטי/,
   office: /bureau|equipe|collegues|office|team|colleagues|משרד|צוות|עובדים/,
-  pro: /restaurant|\bcafe\b (pro|professionnel)|professionnel|commerce|bar\b|coffee shop|cafe owner|professional|business|בית קפה|מסעדה|מקצועי|עסק/,
+  pro: /restaurant|\bpro\b|professionnel|commerce|ouvr\w* un cafe|ouvrir un cafe|notre cafe|mon cafe\b|\bbar\b|coffee shop|open(ing)? a cafe|our cafe|cafe owner|professional|business|בית קפה|מסעדה|מקצועי|עסק/,
   filter: /filtre|cafe long|cafe americain|filter|drip|americano|פילטר|קפה ארוך/,
 };
 
@@ -401,7 +401,7 @@ export function spokenPrice(euros: number, l: CoffeeLanguage): string {
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function sheet(m: Machine, l: CoffeeLanguage): string {
-  // « La Barista Pro, à 2200 euros, est une machine expresso à double chaudière : une chaudière pour le café… »
+  // « La Double Chaudière, à 2200 euros, est une machine expresso à double chaudière : une chaudière pour le café… »
   const at = l === "fr" ? `${cap(m.name.fr)}, à ${spokenPrice(m.price, l)}, est ${m.kind.fr}.` : l === "en" ? `${cap(m.name.en)}, at ${spokenPrice(m.price, l)}, is ${m.kind.en}.` : `${m.name.he}, ב-${spokenPrice(m.price, l)}, היא ${m.kind.he}.`;
   const facts = l === "fr" ? `${cap(m.facts[0].fr)}, et ${m.facts[1].fr}.` : l === "en" ? `${cap(m.facts[0].en)}, and ${m.facts[1].en}.` : `${m.facts[0].he}, ו${m.facts[1].he}.`;
   return `${at} ${facts}`;
