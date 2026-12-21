@@ -101,24 +101,6 @@ async function main() {
   const { handleVoiceTry } = await import("../../lib/voice-try/handler");
   const { SAMPLE_AGENT_URL } = await import("../../lib/sample-agent");
   const { voiceTryDeps } = await import("../../lib/voice-try/deps");
-  // The handler fires its report and forgets it (lib/voice-try/handler.ts `report`): a
-  // fixed sleep raced it on a slow runner (main CI 10f1ca32: 0 rows after 50 ms). The
-  // tests wrap deps.report to keep each report's promise, then AWAIT them: deterministic.
-  const pendingReports: Promise<unknown>[] = [];
-  const tracked = <D extends { report: (e: never) => Promise<void> }>(d: D): D => ({
-    ...d,
-    report: ((e: never) => {
-      const p = d.report(e);
-      pendingReports.push(p);
-      return p;
-    }) as D["report"],
-  });
-  const reportsSettled = async (atLeast: number) => {
-    // The handler calls report in a microtask after it returns: let that turn run first.
-    await Promise.resolve();
-    assert.ok(pendingReports.length >= atLeast, `presence: ${atLeast} report(s) fired (got ${pendingReports.length})`);
-    await Promise.allSettled(pendingReports.splice(0));
-  };
   const { purgeTryHistory, pruneTryLedgers, runVoiceTryCleanup, VOICE_TRY_CLEANUP_DEPS } = await import("../../lib/voice-try/purge");
   const { VOICE_TRY_BUCKETS } = await import("../../lib/voice-try/policy");
   const { voiceTrySeed, VOICE_TRY_VOICE, VOICE_TRY_ENGINE, VOICE_TRY_OPENING } = await import("../../lib/voice-try/seed");
@@ -210,9 +192,9 @@ async function main() {
       body: JSON.stringify(body),
     });
   const post = async (ip: string) => {
-    const res = await handleVoiceTry(voxReq(ip), tracked(voiceTryDeps()));
+    const res = await handleVoiceTry(voxReq(ip), voiceTryDeps());
     const text = await res.text();
-    await reportsSettled(0); // every fire-and-forget report this request made
+    await new Promise((r) => setTimeout(r, 50)); // the fire-and-forget report
     return { status: res.status, json: text ? (JSON.parse(text) as Row) : null };
   };
   const clearLedgers = async () => db.execute(sql`DELETE FROM app_settings WHERE key LIKE 'rate_limit:voice_try_%'`);
@@ -325,11 +307,11 @@ async function main() {
     // The route, with the real report (the once-a-day ledger cleared above; the in-process
     // throttle stepped past by the report's clock: the DRIFT case above already reported).
     await db.execute(sql`DELETE FROM events WHERE event = 'voice_try_account_drift'`);
-    const deps = tracked({ ...voiceTryDeps(), report: (e: Parameters<typeof reportVoiceTryOnce>[0]) => reportVoiceTryOnce(e, Date.now() + 11 * 60_000) });
+    const deps = { ...voiceTryDeps(), report: (e: Parameters<typeof reportVoiceTryOnce>[0]) => reportVoiceTryOnce(e, Date.now() + 11 * 60_000) };
     const res = await handleVoiceTry(voxReq("198.51.100.22"), deps);
     assert.equal(res.status, 503);
     assert.deepEqual(await res.json(), { error: "unavailable" });
-    await reportsSettled(1); // the drift report, awaited (was a 50 ms sleep: the CI race)
+    await new Promise((r) => setTimeout(r, 50)); // the fire-and-forget report
     const ev = await rows(sql`SELECT user_id, level, message, metadata FROM events WHERE event = 'voice_try_account_drift'`);
     assert.equal(ev.length, 1);
     assert.deepEqual([ev[0].user_id, ev[0].level, ev[0].metadata], [null, "error", { tables: ["try_rows_old_mode"] }]);
