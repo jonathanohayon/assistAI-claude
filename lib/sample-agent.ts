@@ -14,6 +14,8 @@
 // it reads nothing. It is not an example of how to verify a request.
 
 /** Where the sample is served (the main site: vox.* goes through the relay). */
+import { coffeeAnswer, GREETING } from "@/lib/sample-agent-coffee";
+
 export const SAMPLE_AGENT_URL = "https://aitamara.com/api/public/sample-agent";
 
 export const SAMPLE_AGENT_LANGUAGES = ["fr", "en", "he"] as const;
@@ -44,67 +46,22 @@ export const SAMPLE_AGENT_CONNECTOR_HEADER = "x-tamara-connector-id";
  */
 export const SAMPLE_AGENT_SECRET_HEADER = "x-tamara-sample-secret";
 
-export type SampleTopic = "greeting" | "hours" | "prices" | "address" | "booking" | "unknown";
-
-type Script = Record<SampleTopic, string>;
-
 /**
- * The fictional business: an obviously generic hair salon (« Salon Exemple »,
- * "Example Salon", מספרת דוגמה), at an obviously fictional address
- * (« 1 rue de l'Exemple »). No real name, no real place, no phone number.
+ * The fictional business (Jonathan 21/12): a warm COFFEE-MACHINE SPECIALIST of
+ * « Comptoir Exemple », a fictional shop. Still scripted (no model): a pure
+ * advisor over a catalogue of 10 fictional machines + 12 barista topics
+ * (lib/sample-agent-coffee.ts). Nothing is sold or recorded.
  */
-export const SAMPLE_SCRIPT: Record<SampleAgentLanguage, Script> = {
-  fr: {
-    greeting: "Salon Exemple, salon de coiffure. Le salon est ouvert du mardi au samedi.",
-    hours: "Le salon est ouvert du mardi au samedi, de 9 h à 19 h. Il est fermé le dimanche et le lundi.",
-    prices: "Une coupe coûte 35 euros, une coupe avec brushing 50 euros, et une couleur à partir de 70 euros.",
-    address: "Le salon se trouve au 1 rue de l'Exemple.",
-    booking: "Il reste de la place jeudi à 10 h et vendredi à 15 h. Ceci est un agent d'exemple : aucun rendez-vous n'est enregistré.",
-    unknown: "Je n'ai pas cette information. Je connais les horaires, les prix, l'adresse et les créneaux disponibles.",
-  },
-  en: {
-    greeting: "Example Salon, hair salon. The salon is open Tuesday to Saturday.",
-    hours: "The salon is open Tuesday to Saturday, from 9 am to 7 pm. It is closed on Sunday and Monday.",
-    prices: "A haircut is 35 euros, a cut and blow-dry 50 euros, and colour starts at 70 euros.",
-    address: "The salon is at 1 Example Street.",
-    booking: "There is space on Thursday at 10 am and Friday at 3 pm. This is a sample agent: no appointment is recorded.",
-    unknown: "I don't have that information. I know the opening hours, the prices, the address and the free slots.",
-  },
-  he: {
-    greeting: "מספרת דוגמה. המספרה פתוחה משלישי עד שבת.",
-    hours: "המספרה פתוחה משלישי עד שבת, מ-9:00 עד 19:00. סגור בימי ראשון ושני.",
-    prices: "תספורת עולה 35 אירו, תספורת עם פן 50 אירו, וצבע החל מ-70 אירו.",
-    address: "המספרה נמצאת ברחוב הדוגמה 1.",
-    booking: "יש מקום ביום חמישי ב-10:00 וביום שישי ב-15:00. זהו סוכן לדוגמה: שום תור לא נרשם.",
-    unknown: "אין לי את המידע הזה. אני יודע את שעות הפתיחה, המחירים, הכתובת והמועדים הפנויים.",
-  },
-};
-
-// Keywords per topic, all languages together (a caller may mix them). Checked
-// in this order: the first topic with a match wins.
-const KEYWORDS: Array<[Exclude<SampleTopic, "greeting" | "unknown">, RegExp]> = [
-  ["booking", /rendez|r[ée]serv|cr[ée]neau|dispo|appointment|book|slot|available|free|תור|לקבוע|פנוי/i],
-  ["prices", /prix|tarif|co[uû]t|combien|price|cost|how much|מחיר|עולה|כמה/i],
-  ["hours", /heure|horaire|ouvert|ferm|hours|open|close|when|שעות|פתוח|סגור|מתי/i],
-  ["address", /adresse|o[uù] (se trouve|êtes|etes)|situ[ée]|address|where|located|כתובת|איפה|נמצא/i],
-];
-
-/** The topic of a question (empty → the opening greeting). */
-export function sampleTopic(question: string): SampleTopic {
-  const q = question.trim();
-  if (!q) return "greeting";
-  for (const [topic, re] of KEYWORDS) if (re.test(q)) return topic;
-  return "unknown";
-}
+export const SAMPLE_GREETING = GREETING;
 
 /** fr / en / he as asked, anything else → fr (the contract's own default). */
 export function sampleLanguage(value: unknown): SampleAgentLanguage {
   return value === "en" || value === "he" ? value : "fr";
 }
 
-/** The fixed answer for a turn. Pure. */
+/** The answer to a turn (1–3 spoken sentences + a next-step question). Pure. */
 export function sampleAnswer(question: string, language: SampleAgentLanguage): string {
-  return SAMPLE_SCRIPT[language][sampleTopic(question)];
+  return coffeeAnswer(question, language);
 }
 
 export type SampleAgentRequest = { question: string; language: SampleAgentLanguage };
@@ -122,28 +79,27 @@ export function parseSampleAgentBody(body: unknown): SampleAgentRequest | null {
 
 /**
  * The public test's preset questions for the SAMPLE (the vox page's chips):
- * an id per topic, its text per language. Only for the sample's exact URL; a
- * visitor's own agent always gets the fixed test question.
+ * an id per chip, its text per language (VP's fr wording). Only for the
+ * sample's exact URL; a visitor's own agent always gets the fixed test question.
  */
-export const SAMPLE_QUESTION_IDS = ["hours", "prices", "address", "booking"] as const;
+export const SAMPLE_QUESTION_IDS = ["budget", "milk", "espresso"] as const;
 export type SampleQuestionId = (typeof SAMPLE_QUESTION_IDS)[number];
+/** The salon's chip ids, still accepted (a tab opened before the deploy): each → today's nearest chip. */
+export const LEGACY_SAMPLE_QUESTION_IDS: Readonly<Record<string, SampleQuestionId>> = { hours: "budget", prices: "budget", address: "budget", booking: "milk" };
 export const SAMPLE_QUESTIONS: Record<SampleAgentLanguage, Record<SampleQuestionId, string>> = {
   fr: {
-    hours: "Quels sont vos horaires d'ouverture ?",
-    prices: "Combien coûte une coupe ?",
-    address: "Quelle est votre adresse ?",
-    booking: "Je voudrais prendre rendez-vous.",
+    budget: "J'ai 400 euros, que me conseillez-vous ?",
+    milk: "Je veux faire des cappuccinos.",
+    espresso: "Comment réussir un bon espresso ?",
   },
   en: {
-    hours: "What are your opening hours?",
-    prices: "How much is a haircut?",
-    address: "Where are you located?",
-    booking: "I'd like to book an appointment.",
+    budget: "I have 400 euros, what do you recommend?",
+    milk: "I want to make cappuccinos.",
+    espresso: "How do I make a good espresso?",
   },
   he: {
-    hours: "מה שעות הפתיחה שלכם?",
-    prices: "כמה עולה תספורת?",
-    address: "איפה אתם נמצאים?",
-    booking: "אפשר לקבוע תור?",
+    budget: "יש לי 400 אירו, מה אתם ממליצים?",
+    milk: "אני רוצה להכין קפוצ'ינו.",
+    espresso: "איך מכינים אספרסו טוב?",
   },
 };

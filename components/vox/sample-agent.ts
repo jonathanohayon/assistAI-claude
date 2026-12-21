@@ -14,11 +14,11 @@ export const VOX_SAMPLE_AGENT_LIVE: boolean = true;
 export { SAMPLE_AGENT_URL, SAMPLE_QUESTIONS, type SampleQuestionId };
 
 /**
- * Task F: the try card's preset question chips, in order (« horaires, prix,
- * un créneau »). "address" stays API-only (VP). Their words are
- * SAMPLE_QUESTIONS[language][id], never typed here.
+ * The try card's preset question chips, in order (VP 21/12: a budget, milk
+ * drinks, a good espresso). Their words are SAMPLE_QUESTIONS[language][id],
+ * never typed here.
  */
-export const TRY_QUESTION_IDS = ["hours", "prices", "booking"] as const satisfies readonly SampleQuestionId[];
+export const TRY_QUESTION_IDS = ["budget", "milk", "espresso"] as const satisfies readonly SampleQuestionId[];
 
 /**
  * The wizard's « Utiliser l'agent d'exemple »: fills the address through the
