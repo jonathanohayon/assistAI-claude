@@ -458,8 +458,18 @@ function advise(budget: number | null, needs: Need[], extreme: "cheapest" | "bes
   return [s1, s2, NEXT[nextFor(needs, budget)][l]].filter(Boolean).join(" ");
 }
 
+/** French typography: a narrow no-break space before « ? ! : ; » (never a « ? » alone on a line in a bubble). */
+export function frenchSpacing(s: string): string {
+  return s.replace(/ ([?!:;])/g, "\u202f$1");
+}
+
 /** The answer to one turn, in 1–3 short spoken sentences ending with a next-step question. Pure. */
 export function coffeeAnswer(question: string, l: CoffeeLanguage): string {
+  const a = answerOf(question, l);
+  return l === "fr" ? frenchSpacing(a) : a;
+}
+
+function answerOf(question: string, l: CoffeeLanguage): string {
   const intent = parseIntent(question);
   const buying = PURCHASE.test(normalize(question));
   const withExample = (s: string) => (buying ? `${EXAMPLE_LINE[l]} ${s}` : s);

@@ -15,6 +15,7 @@ import assert from "node:assert/strict";
 import {
   BARISTA,
   coffeeAnswer,
+  frenchSpacing,
   GREETING,
   MACHINES,
   parseBudget,
@@ -122,7 +123,7 @@ console.log("ok: 2. budgets — every amount form; cups / grams / people / secon
   assert.ok(cmp.includes(byId("auto-lait").name.fr.replace(/^l'/, "")) && cmp.includes(byId("double-chaudiere").name.fr.replace(/^la /, "")), `a comparison names both: ${cmp}`);
   assert.equal(parseIntent("compare the Moka and the Dual Boiler").kind, "compare");
   for (const [q, l] of [["Je veux acheter la Moka", "fr"], ["Can I order the Moka?", "en"], ["אפשר להזמין את המוקה?", "he"]] as const) {
-    assert.ok(/agent d'exemple : rien n'est vendu ni enregistré|sample agent: nothing is sold or recorded|סוכנת לדוגמה: שום דבר לא נמכר ולא נרשם/.test(ask(q, l)), `${l}: a purchase → the honest example line`);
+    assert.ok(/agent d'exemple\s:\srien n'est vendu ni enregistré|sample agent: nothing is sold or recorded|סוכנת לדוגמה: שום דבר לא נמכר ולא נרשם/.test(ask(q, l)), `${l}: a purchase → the honest example line`);
   }
   assert.doesNotMatch(ask("J'ai 400 euros", "fr"), /rien n'est vendu/, "presence: no example line without a purchase");
   const he = ask("יש לי 400 ש״ח", "he");
@@ -149,7 +150,7 @@ const TOPIC_QUESTIONS: Record<BaristaTopic, Record<CoffeeLanguage, string>> = {
 assert.deepEqual(Object.keys(TOPIC_QUESTIONS).sort(), Object.keys(BARISTA).sort(), "every topic has its questions (12)");
 assert.equal(Object.keys(BARISTA).length, 12);
 for (const [topic, qs] of Object.entries(TOPIC_QUESTIONS) as Array<[BaristaTopic, Record<CoffeeLanguage, string>]>) {
-  for (const l of LANGS) assert.equal(ask(qs[l], l), BARISTA[topic].answer[l], `${topic} ${l}: « ${qs[l]} »`);
+  for (const l of LANGS) assert.equal(ask(qs[l], l), l === "fr" ? frenchSpacing(BARISTA[topic].answer[l]) : BARISTA[topic].answer[l], `${topic} ${l}: « ${qs[l]} »`);
 }
 // The standard figures, where they are stated (VP: only standard barista figures).
 assert.match(BARISTA.dose.answer.fr, /18 grammes.*36 grammes/);
@@ -168,8 +169,12 @@ for (const l of LANGS) {
   assert.equal(coffeeAnswer("", l), GREETING[l], `${l}: empty → the greeting`);
 }
 assert.equal(GREETING.fr, "Bonjour, je suis spécialiste de machines à café. Je peux vous aider à trouver le meilleur modèle pour vos besoins et votre budget.");
-const EXAMPLE = /agent d'exemple : rien n'est vendu|sample agent: nothing is sold|סוכנת לדוגמה/;
+const EXAMPLE = /agent d'exemple\s:\srien n'est vendu|sample agent: nothing is sold|סוכנת לדוגמה/;
 const sentences = (a: string) => a.split(/(?<=[.?!])\s+/).filter((x) => x.trim()).length;
+for (const a of said.filter((x, i) => said.indexOf(x) === i && /[àéèçù]/.test(x))) {
+  assert.doesNotMatch(a, / [?!:;]/, `fr: a narrow no-break space before « ? ! : ; », never a plain one: ${a}`);
+}
+assert.equal(frenchSpacing("Bonjour ? Oui : non"), "Bonjour\u202f? Oui\u202f: non", "presence: the rule rewrites");
 for (const a of new Set(said)) {
   assert.doesNotMatch(a, /[~€₪$]/, `spoken: no symbol the voice spells out: ${a}`);
   assert.doesNotMatch(a, /\d[ .,  ]\d{3}\b/, `spoken: no thousands separator: ${a}`);

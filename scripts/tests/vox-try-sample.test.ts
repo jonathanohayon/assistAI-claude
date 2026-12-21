@@ -46,6 +46,8 @@ const h = createElement as unknown as (type: unknown, props?: object | null, ...
 const ROUTER = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} };
 const dec = (s: string) => s.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ");
 const textOf = (html: string) => dec(html.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ");
+/** The same whitespace folding for an expected text (the French « ? » takes a narrow no-break space). */
+const ws = (t: string) => t.replace(/\s+/g, " ");
 /** A time figure ("1,8 s", "0.0 s", with or without a no-break space). */
 const FIGURE = /\d+[,.]\d(?:\s| |&nbsp;)?s\b/;
 const CALL_WORD = /\bappel|\bcall/i;
@@ -218,8 +220,8 @@ async function main() {
       assert.deepEqual(sent, [{ url: SAMPLE_AGENT_URL, language: l, question: q }], `${l}: the ${q} chip sends its id as question`);
       const b = bubblesOf(after);
       assert.deepEqual(b.map((x) => x.who), ["you", "agent"], `${l} ${q}: two bubbles, the question then the answer`);
-      assert.ok(textOf(b[0].inner).includes(SAMPLE_QUESTIONS[l][q]), `${l} ${q}: the caller's bubble = the question`);
-      assert.ok(textOf(b[1].inner).includes(sampleAnswer(SAMPLE_QUESTIONS[l][q], l)), `${l} ${q}: the agent's bubble = the mock answer`);
+      assert.ok(textOf(b[0].inner).includes(ws(SAMPLE_QUESTIONS[l][q])), `${l} ${q}: the caller's bubble = the question`);
+      assert.ok(textOf(b[1].inner).includes(ws(sampleAnswer(SAMPLE_QUESTIONS[l][q], l))), `${l} ${q}: the agent's bubble = the mock answer`);
       assert.deepEqual(chipsOf(after).filter((c) => c.pressed).map((c) => c.id), [q], `${l} ${q}: that chip pressed`);
       assert.doesNotMatch(after, FIGURE, `${l} ${q}: no time line`);
     }
@@ -595,7 +597,7 @@ async function main() {
       const html = view(l, { sampleAgent: true, choice: "sample", state: answered(l, "milk"), question: "milk" });
       const regions = html.match(/role="status"|aria-live=/g) ?? [];
       const res = html.match(/<p class="vx-try__res[^"]*" id="[^"]+" role="status">([\s\S]*?)<\/p>/);
-      assert.ok(res && textOf(res[1]).includes(sampleAnswer(SAMPLE_QUESTIONS[l].milk, l)), `${l}: the status line holds the answer`);
+      assert.ok(res && textOf(res[1]).includes(ws(sampleAnswer(SAMPLE_QUESTIONS[l].milk, l))), `${l}: the status line holds the answer`);
       assert.ok(regions.length >= 1 && !/tabindex|autofocus/i.test(res![0]), `${l}: the answer's region takes no focus (${regions.length} region(s))`);
     }
     // The sensor's presence: the same press without the focus() is RED.

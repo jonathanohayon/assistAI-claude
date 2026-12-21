@@ -88,9 +88,9 @@ export type SampleQuestionId = (typeof SAMPLE_QUESTION_IDS)[number];
 export const LEGACY_SAMPLE_QUESTION_IDS: Readonly<Record<string, SampleQuestionId>> = { hours: "budget", prices: "budget", address: "budget", booking: "milk" };
 export const SAMPLE_QUESTIONS: Record<SampleAgentLanguage, Record<SampleQuestionId, string>> = {
   fr: {
-    budget: "J'ai 400 euros, que me conseillez-vous ?",
+    budget: "J'ai 400 euros, que me conseillez-vous\u202f?",
     milk: "Je veux faire des cappuccinos.",
-    espresso: "Comment réussir un bon espresso ?",
+    espresso: "Comment réussir un bon espresso\u202f?",
   },
   en: {
     budget: "I have 400 euros, what do you recommend?",
