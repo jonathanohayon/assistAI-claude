@@ -59,10 +59,10 @@ export const VOICE_TRY_OLD_CONNECTOR_MODE = "voice" as const;
 /** The fictional business, as the sample agent plays it (lib/sample-agent-coffee.ts SHOP): one name in both languages. */
 export const VOICE_TRY_BUSINESS = { fr: "Comptoir Exemple", en: "Comptoir Exemple" } as const;
 
-/** The opening line, per language: the business named, the demo + AI voice said once. */
+/** The opening line, per language (Jonathan's words 21/12): the AI voice disclosed, the demo + the role said once. */
 export const VOICE_TRY_OPENING = {
-  fr: "Bonjour, ici Comptoir Exemple, un spécialiste fictif des machines à café. Ceci est une démo : je suis Tamara, une voix d'intelligence artificielle. Vous cherchez une machine à café ?",
-  en: "Hello, this is Comptoir Exemple, a fictional coffee machine specialist. This is a demo: I'm Tamara, an AI voice. Are you looking for a coffee machine?",
+  fr: "Bonjour, je suis Tamara, une voix d'intelligence artificielle. Ceci est une démo : je joue une spécialiste de machines à café, et je peux vous aider à trouver le meilleur modèle pour vos besoins et votre budget.",
+  en: "Hello, I'm Tamara, an AI voice. This is a demo: I'm playing a coffee machine specialist, and I can help you find the best model for your needs and your budget.",
 } as const;
 
 const INSTRUCTIONS_FR = [

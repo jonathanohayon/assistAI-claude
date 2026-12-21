@@ -206,7 +206,7 @@ async function main() {
     const { SHOP } = await import("../../lib/sample-agent-coffee");
     for (const lang of VOICE_TRY_LOCALES) {
       assert.equal(VOICE_TRY_BUSINESS[lang], SHOP[lang], `sample ${lang}`);
-      assert.ok(VOICE_TRY_OPENING[lang].includes(VOICE_TRY_BUSINESS[lang]), `opening ${lang} names the business`);
+      assert.match(VOICE_TRY_OPENING[lang], lang === "fr" ? /^Bonjour, je suis Tamara, une voix d'intelligence artificielle\. Ceci est une démo/ : /^Hello, I'm Tamara, an AI voice\. This is a demo/, `opening ${lang}: the AI voice disclosed first, then the demo (Jonathan's words)`);
     }
   });
 

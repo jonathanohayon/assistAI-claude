@@ -18,12 +18,16 @@ import {
   frenchSpacing,
   GREETING,
   MACHINES,
+  NEXT,
+  parseAmounts,
   parseBudget,
   parseIntent,
+  ALL_OPENERS,
   spokenPrice,
   type BaristaTopic,
   type CoffeeLanguage,
   type Machine,
+  type NextKey,
 } from "../../lib/sample-agent-coffee";
 
 const LANGS: CoffeeLanguage[] = ["fr", "en", "he"];
@@ -76,10 +80,16 @@ for (const [q, want] of [
   ["€350", 350],
   ["I have 2,000 euros", 2000],
   ["about one thousand", 1000],
-  ["יש לי 400 ש״ח", 400],
-  ["יש לי 400 ש\"ח", 400],
-  ["₪900", 900],
   ["אלף אירו", 1000],
+  ["mille cinq cents euros", 1500],
+  ["deux mille cinq cents euros", 2500],
+  ["cinq cents euros", 500],
+  ["one thousand five hundred euros", 1500],
+  ["two thousand", 2000],
+  ["אלף וחמש מאות אירו", 1500],
+  ["אלפיים אירו", 2000],
+  ["חמש מאות אירו", 500],
+  ["j'ai 3 collègues et 600 euros", 600],
   ["10 euros", 10],
 ] as const) assert.equal(parseBudget(q), want, `« ${q} » → ${want}`);
 for (const q of [
@@ -95,16 +105,40 @@ for (const q of [
   "2 כוסות ביום",
   "18 גרם",
   "Je veux faire des cappuccinos.",
+  // Vlad 21/12: a year, an hour, a small count with no currency are never a budget.
+  "je l'ai achetée en 2019",
+  "on l'utilise depuis 2015",
+  "since 2020",
+  "à 18h",
+  "vers 18 h 30",
+  "at 18:30",
+  "on est 3 au bureau",
+  "j'ai 3 collègues",
+  "יש לי 3 ילדים",
 ]) assert.equal(parseBudget(q), null, `« ${q} » is NOT a budget`);
+// SHEKELS (Vlad 21/12): never matched against euro prices; the answer asks the budget in euros, no conversion.
+for (const q of ["יש לי 400 ש״ח", "יש לי 400 ש\"ח", "₪900", "1500 שקלים", "אלף שקל", "J'ai 1500 shekels", "I have 2000 NIS"]) {
+  const a = parseAmounts(q);
+  assert.deepEqual([a.budget, a.shekel], [null, true], `« ${q} »: a shekel amount, no budget`);
+}
+for (const [q, l] of [["יש לי 400 ש״ח", "he"], ["יש לי 1500 שקלים ואני אוהב קפוצ'ינו", "he"], ["J'ai 1500 shekels", "fr"], ["I have 2000 shekels", "en"]] as const) {
+  const a = ask(q, l);
+  assert.ok(MACHINES.every((m) => !a.includes(m.name[l])), `${l} « ${q} »: no machine advised on a shekel amount: ${a}`);
+  assert.ok(/באירו\?$|en euros\s?\?$|in euros\?$/.test(a), `${l}: asks the budget in euros: ${a}`);
+  assert.doesNotMatch(a, /\d/, `${l}: no number, no exchange rate invented: ${a}`);
+}
+assert.deepEqual([parseAmounts("יש לי 400 אירו").budget, parseAmounts("יש לי 400 אירו").shekel], [400, false], "presence: euros in Hebrew ARE a budget");
+// CUPS a day (Vlad 21/12): parsed, and never asked again.
+for (const [q, n] of [["600 euros, avec du lait, 4 tasses par jour", 4], ["3 cups a day", 3], ["deux cafés par jour", 2], ["5 כוסות ביום", 5]] as const) assert.equal(parseAmounts(q).cups, n, `« ${q} » → ${n} cups`);
 // Boundaries.
 {
-  const duo = byId("expresso-moulin");
+  const duo = byId("espresso-moulin");
   const lait = byId("auto-lait");
   const under = ask(`${duo.price - 1} euros`, "fr");
   assert.ok(under.includes(lait.name.fr) && under.includes(duo.name.fr), `one euro under the Expresso Moulin → the Automatique Lait + the step up: ${under}`);
   assert.ok(under.indexOf(lait.name.fr) < under.indexOf(duo.name.fr), "the pick first, then the step up");
   const low = ask("J'ai 20 euros", "fr");
-  assert.ok(/rien qui convienne/.test(low) && low.includes(byId("moka").name.fr), `below the cheapest → says so + the cheapest: ${low}`);
+  assert.ok(/un peu juste/.test(low) && low.includes(byId("moka").name.fr), `below the cheapest → says so warmly + the cheapest: ${low}`);
   const high = ask("J'ai 10 000 euros", "fr");
   assert.ok(high.includes(byId("double-chaudiere").name.fr) && !/monter un peu/.test(high), `above every home machine → the best home one, no step up: ${high}`);
   assert.ok(!high.includes(byId("pro-deux-groupes").name.fr), "a home buyer never gets the café machine");
@@ -126,11 +160,41 @@ console.log("ok: 2. budgets — every amount form; cups / grams / people / secon
     assert.ok(/agent d'exemple\s:\srien n'est vendu ni enregistré|sample agent: nothing is sold or recorded|סוכנת לדוגמה: שום דבר לא נמכר ולא נרשם/.test(ask(q, l)), `${l}: a purchase → the honest example line`);
   }
   assert.doesNotMatch(ask("J'ai 400 euros", "fr"), /rien n'est vendu/, "presence: no example line without a purchase");
-  const he = ask("יש לי 400 ש״ח", "he");
-  assert.ok(/המחירים אצלנו באירו/.test(he) && /400/.test(he) && he.includes("אירו"), `he + shekels: says prices are in euros, the number untouched: ${he}`);
-  assert.doesNotMatch(ask("יש לי 400 אירו", "he"), /המחירים אצלנו באירו/, "presence: euros asked → no shekel note");
+  // VP 21/12 point 2: a need + a budget says WHY for that need (cappuccinos → the milk fact), not the generic line.
+  const why = ask("J'ai 1 100 € et j'aime les cappuccinos", "fr");
+  assert.ok(why.includes(frenchSpacing(byId("espresso-moulin").why.milk!.fr)), `need + budget → the need's reason: ${why}`);
+  assert.ok(!ask("J'ai 1 100 €", "fr").includes(byId("espresso-moulin").why.milk!.fr), "presence: without the need, no milk reason");
+  // Point 3: a real comparison, VP's own example (each model in a word + the trade-off + a choice question).
+  assert.ok(cmp.includes(frenchSpacing("L'Automatique Lait, à 750 euros, fait tout en un bouton : idéale pour la simplicité. La Double Chaudière, à 2200 euros, est une machine de passionné : vous faites tout à la main, comme au café. Vous préférez la simplicité, ou mettre la main à la pâte ?")), `VP's comparison: ${cmp}`);
+  for (const m of MACHINES) for (const l of LANGS) assert.ok(m.inWord[l].trim() && m.prefer[l].trim(), `${m.id} ${l}: in a word + its choice`);
+  // Point 8: a named model's sheet = price, what it is, who it's for, and THREE facts.
+  for (const m of MACHINES) {
+    const sh = coffeeAnswer(m.name.fr, "fr").toLowerCase();
+    for (const f of m.facts) assert.ok(sh.includes(frenchSpacing(f.fr).toLowerCase()), `${m.id}: the sheet says « ${f.fr} »`);
+    assert.ok(sh.includes(frenchSpacing(m.suits.fr).toLowerCase()) && sh.includes(m.kind.fr.toLowerCase()), `${m.id}: what it is + who it's for`);
+  }
 }
-console.log("ok: 3. budget + need combine; cheapest / best; a comparison; a purchase → the example line; he shekels → euros, not converted");
+// Point 4: FOLLOW-UPS fit: never ask for what the caller just gave or the answer made moot.
+{
+  const has = (a: string, k: NextKey, l: CoffeeLanguage) => a.includes(l === "fr" ? frenchSpacing(NEXT[k].fr) : NEXT[k][l]);
+  const cases: Array<[string, CoffeeLanguage, NextKey[], NextKey | null]> = [
+    ["la moins chère", "fr", [], "drinkOften"],
+    ["On ouvre un café, il nous faut une machine pro", "fr", ["budget"], "servings"],
+    ["600 euros, avec du lait, 4 tasses par jour", "fr", ["budget", "drink", "cups"], "more"],
+    ["J'ai 400 euros", "fr", ["budget"], "drink"],
+    ["Je veux faire des cappuccinos.", "fr", ["drink", "drinkOften"], "budget"],
+    ["J'ai 500 euros pour des cappuccinos", "fr", ["budget", "drink"], "cups"],
+    ["I have 500 euros and drink 3 cups a day", "en", ["budget", "cups"], "drink"],
+    ["on ouvre un café, 300 cafés par jour", "fr", ["servings", "cups"], "budget"],
+    ["יש לי 600 אירו, עם חלב, 4 כוסות ביום", "he", ["budget", "drink", "cups"], "more"],
+  ];
+  for (const [q, l, never, want] of cases) {
+    const a = ask(q, l);
+    for (const k of never) assert.ok(!has(a, k, l), `« ${q} »: never asks ${k} (given or moot): ${a}`);
+    if (want) assert.ok(has(a, want, l), `« ${q} »: asks ${want}: ${a}`);
+  }
+}
+console.log("ok: 3. budget + need (with the need's reason); cheapest / best; VP's comparison; 3-fact sheets; a purchase → the example line; shekels → asks euros; follow-ups never ask what was given");
 
 // ── 4. Barista knowledge ─────────────────────────────────────────────────────────────────────────────────
 const TOPIC_QUESTIONS: Record<BaristaTopic, Record<CoffeeLanguage, string>> = {
@@ -150,7 +214,11 @@ const TOPIC_QUESTIONS: Record<BaristaTopic, Record<CoffeeLanguage, string>> = {
 assert.deepEqual(Object.keys(TOPIC_QUESTIONS).sort(), Object.keys(BARISTA).sort(), "every topic has its questions (12)");
 assert.equal(Object.keys(BARISTA).length, 12);
 for (const [topic, qs] of Object.entries(TOPIC_QUESTIONS) as Array<[BaristaTopic, Record<CoffeeLanguage, string>]>) {
-  for (const l of LANGS) assert.equal(ask(qs[l], l), l === "fr" ? frenchSpacing(BARISTA[topic].answer[l]) : BARISTA[topic].answer[l], `${topic} ${l}: « ${qs[l]} »`);
+  for (const l of LANGS) {
+    const want = l === "fr" ? frenchSpacing(BARISTA[topic].answer[l]) : BARISTA[topic].answer[l];
+    const got = ask(qs[l], l);
+    assert.ok(got === want || (got.endsWith(" " + want) && got.length - want.length < 30), `${topic} ${l}: « ${qs[l]} » → its answer (after at most a short touch): ${got}`);
+  }
 }
 // The standard figures, where they are stated (VP: only standard barista figures).
 assert.match(BARISTA.dose.answer.fr, /18 grammes.*36 grammes/);
@@ -175,16 +243,35 @@ for (const a of said.filter((x, i) => said.indexOf(x) === i && /[àéèçù]/.te
   assert.doesNotMatch(a, / [?!:;]/, `fr: a narrow no-break space before « ? ! : ; », never a plain one: ${a}`);
 }
 assert.equal(frenchSpacing("Bonjour ? Oui : non"), "Bonjour\u202f? Oui\u202f: non", "presence: the rule rewrites");
+// The openers (VP 21/12): at most ONE, at the start, varied across answers, and NOT on every line.
+const openerOf = (a: string): string | null => {
+  for (const o of ALL_OPENERS) for (const l of LANGS) { const w = l === "fr" ? frenchSpacing(o.fr) : o[l]; if (w && a.startsWith(w + " ")) return w; }
+  return null;
+};
+const used = new Map<string, number>();
+let without = 0;
 for (const a of new Set(said)) {
+  const o = openerOf(a);
+  if (o) used.set(o, (used.get(o) ?? 0) + 1);
+  else without++;
+  const body = o ? a.slice(o.length + 1) : a;
+  assert.equal(openerOf(body), null, `at most ONE human touch: ${a}`);
   assert.doesNotMatch(a, /[~€₪$]/, `spoken: no symbol the voice spells out: ${a}`);
-  assert.doesNotMatch(a, /\d[ .,  ]\d{3}\b/, `spoken: no thousands separator: ${a}`);
+  assert.doesNotMatch(a, /\d[ .,\u00a0\u202f]\d{3}\b/, `spoken: no thousands separator: ${a}`);
   assert.ok(a.trim().endsWith("?"), `ends with a next-step question: ${a}`);
-  assert.ok(sentences(a) <= (EXAMPLE.test(a) ? 4 : 3), `1–3 sentences (+ the example line on a purchase): ${a}`);
+  assert.ok(sentences(body) <= (EXAMPLE.test(a) ? 4 : 3), `1–3 sentences after the touch (+ the example line on a purchase): ${a}`);
+  // VP 21/12 points 1, 5, 6, 9: no stiff formula, one spelling, plain words, the right freshness.
+  assert.doesNotMatch(a, /elle convient|it suits|היא מתאימה ל/i, `no stiff « convient » formula: ${a}`);
+  assert.doesNotMatch(a, /expresso|microfoam|מיקרופום/i, `« espresso » only, no « microfoam »: ${a}`);
+  assert.doesNotMatch(a, /dans le mois qui suit|within about a month/, `beans: « les semaines qui suivent »: ${a}`);
 }
-const fields = (m: Machine) => [m.name, m.kind, m.suits, ...m.facts];
+assert.ok(used.size >= 4, `the touches vary (${[...used.keys()].join(" / ")})`);
+assert.ok(without >= new Set(said).size / 4, `not on every line (${without} of ${new Set(said).size} without)`);
+assert.match(coffeeAnswer("Comment conserver mon café ?", "fr"), /dans les semaines qui suivent la torréfaction/);
+const fields = (m: Machine) => [m.name, m.kind, m.suits, ...m.facts, m.inWord, m.prefer, ...Object.values(m.why)];
 for (const m of MACHINES) for (const f of fields(m)) for (const l of LANGS) assert.ok(f[l]?.trim(), `${m.id}: complete in ${l}`);
 for (const t of Object.values(BARISTA)) for (const l of LANGS) assert.ok(t.answer[l].trim(), `barista complete in ${l}`);
-console.log(`ok: 5. spoken — ${new Set(said).size} distinct answers, each 1–3 sentences ending with a question, no « ~ » / « € » / separator; fr / en / he complete`);
+console.log(`ok: 5. spoken — ${new Set(said).size} distinct answers, at most one varied human touch (${used.size} kinds, ${without} without), each 1–3 sentences ending with a question, no « ~ » / « € » / separator; fr / en / he complete`);
 
 // ── 6. No real brand / model ─────────────────────────────────────────────────────────────────────────────
 // Real coffee-machine brands and model names (case-sensitive where the word is also a common one).
