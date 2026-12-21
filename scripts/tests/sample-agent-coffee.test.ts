@@ -256,6 +256,7 @@ for (const a of new Set(said)) {
   else without++;
   const body = o ? a.slice(o.length + 1) : a;
   assert.equal(openerOf(body), null, `at most ONE human touch: ${a}`);
+  if (o) assert.notEqual(o.split(/[\s,!.?:\u202f]/)[0].toLowerCase(), body.split(/[\s,!.?:\u202f]/)[0].toLowerCase(), `a touch never repeats the answer's first word: ${a}`);
   assert.doesNotMatch(a, /[~€₪$]/, `spoken: no symbol the voice spells out: ${a}`);
   assert.doesNotMatch(a, /\d[ .,\u00a0\u202f]\d{3}\b/, `spoken: no thousands separator: ${a}`);
   assert.ok(a.trim().endsWith("?"), `ends with a next-step question: ${a}`);

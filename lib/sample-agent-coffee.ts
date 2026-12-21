@@ -682,7 +682,12 @@ function answerOf(question: string, l: CoffeeLanguage): string {
     const list = OPENERS[kind];
     return list[hash(q) % list.length][l];
   };
-  const say = (touch: string, body: string) => [buying ? EXAMPLE_LINE[l] : touch, body].filter(Boolean).join(" ");
+  const firstWord = (t: string) => normalize(t).split(/[\s,!.?:]/)[0];
+  const say = (touch: string, body: string) => {
+    // A touch that starts like the answer (« Avec plaisir ! Avec 600 euros… ») is dropped, never doubled.
+    const t = buying ? EXAMPLE_LINE[l] : touch && firstWord(touch) === firstWord(body) ? "" : touch;
+    return [t, body].filter(Boolean).join(" ");
+  };
   switch (intent.kind) {
     case "greeting":
       return GREETING[l];
