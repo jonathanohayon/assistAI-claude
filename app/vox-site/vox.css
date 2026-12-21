@@ -4088,6 +4088,13 @@
     .vx-try {
       padding-inline: var(--vx-space-3);
     }
+    /* a chip is the sample caller's own sentence (VP's words: « J'ai 400 euros, que me
+       conseillez-vous ? »): with Linux fonts at 390 it missed the 24 px headroom by 9 px.
+       It stays ONE line (a control never wraps): the chips take a tighter inline padding
+       below this breakpoint (24 → 12 px), the desktop chips are unchanged. */
+    .vx-try__chips .vx-btn {
+      padding-inline: var(--vx-space-3);
+    }
     .vx-try__choice select {
       padding-inline-start: var(--vx-space-2);
       padding-inline-end: var(--vx-space-7);
@@ -4178,16 +4185,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--vx-space-2);
-  }
-  /* a chip is the sample caller's own sentence (VP's words, e.g. « J'ai 400 euros, que me
-     conseillez-vous ? »): at 390 with Linux fonts it is wider than the card, so it WRAPS inside
-     its row (the kit's .vx-btn is nowrap) instead of overflowing the page; one-line chips are
-     unchanged. */
-  .vx-try__chips .vx-btn {
-    white-space: normal;
-    max-inline-size: 100%;
-    min-inline-size: 0;
-    text-align: start;
   }
   /* the chosen chip: the kit's SELECTED state, as the choice rows
      (.vx-voices__row:has(input:checked)): a yellow fill, ink text, an ink
