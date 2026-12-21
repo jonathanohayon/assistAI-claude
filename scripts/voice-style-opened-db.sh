@@ -8,8 +8,7 @@
 # request sees a flip without a restart, the last flip per box, closing never
 # touches a stored voice, the unreadable state stored in app_settings and
 # surviving a restart, and a TENANT's events route never returns the flip
-# events nor the admin's e-mail; the vox agent page's first render (the REAL
-# defaultVoxAccountDeps().loadVoiceView) follows the switch. No migration (the setting and the state are
+# events nor the admin's e-mail. No migration (the setting and the state are
 # app_settings rows). Never uses DATABASE_URL from your shell; clean env (no
 # provider key). Mock data only.
 set -euo pipefail

@@ -1,7 +1,6 @@
 // The « Voix et style » READ of one connector: what the screen shows and what
-// a later GET / PATCH 200 serves. SERVER-ONLY (the vox agent page's first
-// render, app/vox-site/[locale]/compte/account-source.ts, and the save's
-// re-read, lib/voice/connector-voice-deps.ts). Returns
+// a later GET / PATCH 200 serves. SERVER-ONLY, UNMOUNTED (no page or route
+// uses it yet). Returns
 //   { profile, engine, model, ifMatch, display: { controls, languages } }
 // and, for the browser, toBrowserView (no engine / model: an opaque engineTag).
 // or null when `connectorId` is not a LIVE connector of `userId` (the
@@ -23,9 +22,7 @@
 //     connectors.voice_config); NULL → the hash of "null". Only the voice
 //     column is hashed, so a name / number edit never changes it.
 //   - display.controls: ui-core styleControls(engine, viewer, opened), each
-//     with its own `inTest` flag and scaleState(stored, key). `opened`: the
-//     caller passes getStyleOpened() (the page and the save: one source);
-//     the default is nothing opened.
+//     with its own `inTest` flag and scaleState(stored, key).
 //   - display.languages: ui-core callLanguages(engine, the voice the calls
 //     speak there, catalogue, account language): the engine's catalogue
 //     voices (tamara-voice) each speak every call language, so the engine /
@@ -204,12 +201,8 @@ export type ConnectorVoiceViewDeps = {
   engineLanguages: () => Promise<EngineLanguages>;
   /**
    * The style settings opened to tenants per engine (the rollout gate, a
-   * SERVER switch). Default: nothing opened (fail-closed). A page or route
-   * that renders for an owner MUST pass the switch read (getStyleOpened,
-   * lib/voice/style-opened.ts), as app/vox-site/[locale]/compte/account-source.ts
-   * and the save (lib/voice/connector-voice-deps.ts) do. This module stays
-   * free of that server-only import (static or dynamic) because client
-   * modules import its types (scripts/tests/voice-style-opened-graph.test.ts).
+   * SERVER switch). Default: nothing opened. The real reader is wired when
+   * that switch lands.
    */
   opened: () => Promise<OpenedStyles> | OpenedStyles;
   /**
@@ -238,7 +231,6 @@ export const connectorVoiceViewDeps: ConnectorVoiceViewDeps = {
   account: (userId) => accountConfig(userId),
   connector: (userId, connectorId) => liveConnectorVoiceConfig(userId, connectorId),
   engineLanguages: () => choiceEngineDeps.languages(),
-  // Fail-closed; every caller passes getStyleOpened() (see ConnectorVoiceViewDeps.opened).
   opened: () => ({}),
   voiceLanguages: (engine) => Object.fromEntries(ENGINE_CATALOGUE_VOICES[engine].map((id) => [id, [...CALL_LANGUAGES]])),
 };
