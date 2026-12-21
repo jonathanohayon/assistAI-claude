@@ -51,8 +51,8 @@ export const MACHINES: readonly Machine[] = [
       { fr: "elle prépare trois à six tasses d'un coup", en: "it makes three to six cups at a time", he: "היא מכינה שלוש עד שש כוסות בבת אחת" },
     ],
     why: {
-      small: { fr: "elle se range dans un placard et fonctionne sans électricité", en: "it fits in a cupboard and needs no electricity", he: "מקום בארון, ובלי צורך בחשמל" },
-      beginner: { fr: "on la remplit, on la pose sur le feu, et c'est prêt", en: "you fill it, put it on the stove, and it's ready", he: "ממלאים, מניחים על האש, וזה מוכן" },
+      small: { fr: "elle se range dans un placard et fonctionne sans électricité", en: "it fits in a cupboard and needs no electricity", he: "היא נכנסת לארון ולא צריכה חשמל" },
+      beginner: { fr: "on la remplit, on la pose sur le feu, et c'est prêt", en: "you fill it, put it on the stove, and it's ready", he: "ממלאים אותה, מניחים על האש, וזה מוכן" },
     },
     inWord: { fr: "fait un café corsé sur le feu, sans électricité : idéale pour un tout petit budget", en: "makes a strong coffee on the stove, with no electricity: ideal on a very small budget", he: "מכונה שמכינה קפה חזק על הכיריים, בלי חשמל, אידיאלית לתקציב קטן מאוד" },
     prefer: { fr: "la simplicité à petit prix", en: "simplicity at a small price", he: "פשטות במחיר קטן" },
@@ -73,7 +73,7 @@ export const MACHINES: readonly Machine[] = [
     why: {
       capsules: { fr: "une capsule, un bouton, et votre café est prêt en moins d'une minute", en: "one capsule, one button, and your coffee is ready in under a minute", he: "קפסולה אחת, כפתור אחד, והקפה מוכן בפחות מדקה" },
       beginner: { fr: "une capsule, un bouton : impossible de se tromper", en: "one capsule, one button: you can't get it wrong", he: "קפסולה אחת, כפתור אחד: אי אפשר לטעות" },
-      small: { fr: "elle tient sur un coin de plan de travail", en: "it fits on a corner of the counter", he: "מקום בפינה של משטח העבודה" },
+      small: { fr: "elle tient sur un coin de plan de travail", en: "it fits on a corner of the counter", he: "היא נכנסת לפינה של משטח העבודה" },
     },
     inWord: { fr: "fait un café en un geste, avec des capsules : idéale pour la rapidité", en: "makes coffee at one touch, with capsules: ideal for speed", he: "מכונה שמכינה קפה בלחיצה אחת, עם קפסולות, אידיאלית למהירות" },
     prefer: { fr: "la rapidité", en: "speed", he: "מהירות" },
@@ -92,9 +92,9 @@ export const MACHINES: readonly Machine[] = [
       { fr: "elle demande une mouture moyenne", en: "it wants a medium grind", he: "היא צריכה טחינה בינונית" },
     ],
     why: {
-      filter: { fr: "elle fait un café long et doux, comme on l'aime au petit-déjeuner", en: "it makes a long, gentle coffee, just right for breakfast", he: "קפה ארוך ועדין, בדיוק כמו שאוהבים בבוקר" },
-      office: { fr: "elle fait jusqu'à dix tasses d'un coup et les garde au chaud", en: "it makes up to ten cups at once and keeps them warm", he: "עד עשר כוסות בבת אחת, שנשארות חמות" },
-      beginner: { fr: "on met le café et l'eau, et elle s'occupe du reste", en: "you add coffee and water, and it does the rest", he: "שמים קפה ומים, והמכונה עושה את השאר" },
+      filter: { fr: "elle fait un café long et doux, comme on l'aime au petit-déjeuner", en: "it makes a long, gentle coffee, just right for breakfast", he: "היא מכינה קפה ארוך ועדין, בדיוק כמו שאוהבים בבוקר" },
+      office: { fr: "elle fait jusqu'à dix tasses d'un coup et les garde au chaud", en: "it makes up to ten cups at once and keeps them warm", he: "היא מכינה עד עשר כוסות בבת אחת ושומרת אותן חמות" },
+      beginner: { fr: "on met le café et l'eau, et elle s'occupe du reste", en: "you add coffee and water, and it does the rest", he: "שמים קפה ומים, והיא עושה את השאר" },
     },
     inWord: { fr: "fait beaucoup de café long d'un coup : idéale pour partager", en: "makes plenty of long coffee at once: ideal for sharing", he: "מכונה שמכינה הרבה קפה ארוך בבת אחת, אידיאלית לשיתוף" },
     prefer: { fr: "le café long à partager", en: "long coffee to share", he: "קפה ארוך לשיתוף" },
@@ -114,7 +114,7 @@ export const MACHINES: readonly Machine[] = [
     ],
     why: {
       espresso: { fr: "avec sa pompe de 15 bars, vous faites un vrai espresso avec de la crema", en: "with its 15-bar pump, you pull a real espresso with crema", he: "עם המשאבה של 15 בר מכינים אספרסו אמיתי עם קרמה" },
-      beginner: { fr: "elle chauffe vite et pardonne les premiers essais", en: "it heats quickly and forgives your first tries", he: "חימום מהיר, וסלחנות לניסיונות הראשונים" },
+      beginner: { fr: "elle chauffe vite et pardonne les premiers essais", en: "it heats quickly and forgives your first tries", he: "היא מתחממת מהר וסולחת על הניסיונות הראשונים" },
     },
     inWord: { fr: "fait un vrai espresso pour un petit prix : idéale pour débuter", en: "makes a real espresso for a small price: ideal to start", he: "מכונה שמכינה אספרסו אמיתי במחיר קטן, אידיאלית להתחלה" },
     prefer: { fr: "débuter en douceur", en: "starting gently", he: "להתחיל בעדינות" },
@@ -133,7 +133,7 @@ export const MACHINES: readonly Machine[] = [
       { fr: "elle prépare deux espressos à la fois", en: "it makes two espressos at once", he: "היא מכינה שני אספרסו בבת אחת" },
     ],
     why: {
-      milk: { fr: "sa buse vapeur fait une mousse de lait fine et onctueuse", en: "its steam wand makes a fine, silky milk foam", he: "מקציף קיטור שיוצר קצף חלב דק וקטיפתי" },
+      milk: { fr: "sa buse vapeur fait une mousse de lait fine et onctueuse", en: "its steam wand makes a fine, silky milk foam", he: "המקציף שלה יוצר קצף חלב דק וקטיפתי" },
       espresso: { fr: "son porte-filtre de type pro donne un espresso bien corsé", en: "its pro-style portafilter gives a full-bodied espresso", he: "הפורטפילטר בסגנון המקצועי נותן אספרסו עשיר" },
     },
     inWord: { fr: "vous apprend l'espresso et le lait à la main : idéale pour progresser", en: "teaches you espresso and milk by hand: ideal to learn", he: "מכונה שמלמדת אתכם אספרסו וחלב בעבודת יד, אידיאלית ללמוד" },
@@ -153,9 +153,9 @@ export const MACHINES: readonly Machine[] = [
       { fr: "elle a une buse vapeur simple pour le lait", en: "it has a simple steam wand for milk", he: "יש לה מקציף קיטור פשוט לחלב" },
     ],
     why: {
-      beans: { fr: "elle moud vos grains juste avant chaque tasse, pour garder tout l'arôme", en: "it grinds your beans just before each cup, to keep all the aroma", he: "טחינה של הפולים רגע לפני כל כוס, כדי לשמור על כל הארומה" },
-      beginner: { fr: "un bouton suffit, elle s'occupe de tout", en: "one button is enough, it does everything", he: "כפתור אחד, והמכונה עושה הכול" },
-      espresso: { fr: "elle fait un espresso de grain frais en un bouton", en: "it makes a fresh-bean espresso at one touch", he: "אספרסו מפולים טריים בלחיצה אחת" },
+      beans: { fr: "elle moud vos grains juste avant chaque tasse, pour garder tout l'arôme", en: "it grinds your beans just before each cup, to keep all the aroma", he: "היא טוחנת את הפולים רגע לפני כל כוס, כדי לשמור על כל הארומה" },
+      beginner: { fr: "un bouton suffit, elle s'occupe de tout", en: "one button is enough, it does everything", he: "כפתור אחד מספיק, היא עושה הכול" },
+      espresso: { fr: "elle fait un espresso de grain frais en un bouton", en: "it makes a fresh-bean espresso at one touch", he: "היא מכינה אספרסו מפולים טריים בלחיצה אחת" },
     },
     inWord: { fr: "fait un café de grain frais en un bouton : idéale pour le goût sans effort", en: "makes fresh-bean coffee at one touch: ideal for flavour without effort", he: "מכונה שמכינה קפה מפולים טריים בלחיצה אחת, אידיאלית לטעם בלי מאמץ" },
     prefer: { fr: "le grain frais sans effort", en: "fresh beans without effort", he: "פולים טריים בלי מאמץ" },
@@ -174,8 +174,8 @@ export const MACHINES: readonly Machine[] = [
       { fr: "son circuit de lait se rince tout seul après usage", en: "its milk circuit rinses itself after use", he: "מערכת החלב שלה נשטפת לבד אחרי שימוש" },
     ],
     why: {
-      milk: { fr: "elle fait votre cappuccino ou votre latte en un seul bouton", en: "it makes your cappuccino or latte at a single touch", he: "קפוצ'ינו או לאטה בלחיצה אחת" },
-      beans: { fr: "elle moud les grains à chaque tasse", en: "it grinds the beans for every cup", he: "טחינה של פולים טריים לכל כוס" },
+      milk: { fr: "elle fait votre cappuccino ou votre latte en un seul bouton", en: "it makes your cappuccino or latte at a single touch", he: "היא מכינה קפוצ'ינו או לאטה בלחיצה אחת" },
+      beans: { fr: "elle moud les grains à chaque tasse", en: "it grinds the beans for every cup", he: "היא טוחנת פולים לכל כוס" },
       beginner: { fr: "tout se fait en un bouton, même le lait", en: "everything is one touch, even the milk", he: "הכול בלחיצה אחת, אפילו החלב" },
       office: { fr: "chacun choisit sa boisson en un bouton, et le lait se rince tout seul", en: "everyone picks their drink at one touch, and the milk rinses itself", he: "כל אחד בוחר משקה בלחיצה אחת, והחלב נשטף לבד" },
     },
@@ -196,7 +196,7 @@ export const MACHINES: readonly Machine[] = [
       { fr: "un manomètre montre la pression pendant l'extraction", en: "a gauge shows the pressure during extraction", he: "מד לחץ מראה את הלחץ בזמן החליטה" },
     ],
     why: {
-      milk: { fr: "sa buse vapeur est assez puissante pour le latte art", en: "its steam wand is powerful enough for latte art", he: "מקציף קיטור חזק מספיק לציורי חלב" },
+      milk: { fr: "sa buse vapeur est assez puissante pour le latte art", en: "its steam wand is powerful enough for latte art", he: "המקציף שלה חזק מספיק לציורי חלב" },
       espresso: { fr: "son moulin intégré règle la mouture au plus juste pour votre espresso", en: "its built-in grinder dials in the grind for your espresso", he: "המטחנה המובנית מכוונת את הטחינה בדיוק לאספרסו שלכם" },
       beans: { fr: "son moulin intégré moud vos grains au plus juste", en: "its built-in grinder grinds your beans just right", he: "המטחנה המובנית טוחנת את הפולים בדיוק כמו שצריך" },
     },
@@ -237,9 +237,9 @@ export const MACHINES: readonly Machine[] = [
       { fr: "elle se branche sur une arrivée d'eau", en: "it connects to a water line", he: "היא מתחברת לקו מים" },
     ],
     why: {
-      pro: { fr: "elle sert des centaines de tasses par jour, avec deux baristas en même temps", en: "it serves hundreds of cups a day, with two baristas at once", he: "מאות כוסות ביום, עם שני בריסטות בו זמנית" },
-      espresso: { fr: "ses deux groupes tiennent le rush du matin", en: "its two groups keep up with the morning rush", he: "שני ראשי חליטה שעומדים בעומס של הבוקר" },
-      milk: { fr: "sa vapeur puissante enchaîne les cappuccinos", en: "its powerful steam keeps the cappuccinos coming", he: "קיטור חזק שמכין קפוצ'ינו אחרי קפוצ'ינו" },
+      pro: { fr: "elle sert des centaines de tasses par jour, avec deux baristas en même temps", en: "it serves hundreds of cups a day, with two baristas at once", he: "היא מגישה מאות כוסות ביום, עם שני בריסטות בו זמנית" },
+      espresso: { fr: "ses deux groupes tiennent le rush du matin", en: "its two groups keep up with the morning rush", he: "שני הראשים שלה עומדים בעומס של הבוקר" },
+      milk: { fr: "sa vapeur puissante enchaîne les cappuccinos", en: "its powerful steam keeps the cappuccinos coming", he: "הקיטור החזק שלה מכין קפוצ'ינו אחרי קפוצ'ינו" },
     },
     inWord: { fr: "est faite pour le service : idéale pour un café ou un restaurant", en: "is built for service: ideal for a café or a restaurant", he: "מכונה שבנויה לשירות, אידיאלית לבית קפה או למסעדה" },
     prefer: { fr: "le service en continu", en: "nonstop service", he: "שירות רציף" },
@@ -629,7 +629,7 @@ function advise(budget: number | null, needs: Need[], cups: number | null, extre
   };
   if (extreme === "cheapest" && budget === null) {
     const m = pool[0];
-    const s1 = l === "fr" ? `La moins chère, c'est ${pick(m, l)} : ${reason(m, needs, l)}.` : l === "en" ? `The cheapest is ${pick(m, l)}: ${reason(m, needs, l)}.` : `המכונה הכי זולה היא ${pick(m, l)}: ${reason(m, needs, l)}.`;
+    const s1 = l === "fr" ? `La moins chère, c'est ${pick(m, l)} : ${reason(m, needs, l)}.` : l === "en" ? `The cheapest is ${pick(m, l)}: ${reason(m, needs, l)}.` : `הכי זולה היא ${pick(m, l)}: ${reason(m, needs, l)}.`;
     return `${s1} ${ask([m], ["drinkOften", "cups"])}`;
   }
   if (extreme === "best" && budget === null) {
@@ -649,7 +649,7 @@ function advise(budget: number | null, needs: Need[], cups: number | null, extre
   const lead = l === "fr" ? `Avec ${spokenPrice(budget, l)},` : l === "en" ? `With ${spokenPrice(budget, l)},` : `עם ${spokenPrice(budget, l)},`;
   if (!under.length) {
     const m = pool[0];
-    const s1 = l === "fr" ? `${lead} c'est un peu juste pour une machine ; la plus abordable qui vous irait est ${pick(m, l)}.` : l === "en" ? `${lead} that's a little tight for a machine; the most affordable one that would suit you is ${pick(m, l)}.` : `${lead} זה קצת צמוד בשביל מכונה; המכונה הכי משתלמת שתתאים לכם היא ${pick(m, l)}.`;
+    const s1 = l === "fr" ? `${lead} c'est un peu juste pour une machine ; la plus abordable qui vous irait est ${pick(m, l)}.` : l === "en" ? `${lead} that's a little tight for a machine; the most affordable one that would suit you is ${pick(m, l)}.` : `${lead} זה קצת צמוד בשביל מכונה; הכי משתלמת שתתאים לכם היא ${pick(m, l)}.`;
     return `${s1} ${ask([m])}`;
   }
   const best = under[under.length - 1];
