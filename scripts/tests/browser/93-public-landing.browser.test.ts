@@ -156,7 +156,7 @@ import { VOX_ANCHORS } from "../../../components/vox/anchors";
 import { VOX_PATHS } from "../../../components/vox/routes";
 import { PUBLIC_AGENT_TEST_PATH } from "../../../components/vox/public-agent-test";
 import { TRY_QUESTION_IDS } from "../../../components/vox/sample-agent";
-import { SAMPLE_AGENT_URL, SAMPLE_QUESTIONS, SAMPLE_SCRIPT } from "../../../lib/sample-agent";
+import { SAMPLE_AGENT_URL, SAMPLE_QUESTIONS, sampleAnswer } from "../../../lib/sample-agent";
 import { NUMBERS_DRY_BANNER, NUMBERS_DRY_ENV } from "../../lib/numbers-dry.mjs";
 
 import { catalogueIdFor } from "../../../lib/voice/catalogue";
@@ -1074,7 +1074,7 @@ void runSuite(async () => {
       ok(`vox /fr 390: try card borderless, radius ${at390.tryRadius} = --vx-radius-card; feature grid 1 column, photo card ${photo390} px; no animation, 3 bubbles shown`);
       // VP 14/12: the select spans the card and the sample's words fit at 390 (not cut)
       const fit = await selectFit(page);
-      assert.equal(fit.label, "Exemple : un salon de coiffure", "390: the sample option is the default choice");
+      assert.equal(fit.label, "Exemple : machines à café", "390: the sample option is the default choice");
       assert.ok(Math.abs(fit.selectW - fit.cardInnerW) <= 1, `390: the select takes the card's full width (${fit.selectW} px vs ${fit.cardInnerW} px)`);
       // Headroom for font differences (15/12: Linux Chromium measured the old label 303 px in 296 px where
       // macOS measured 284 px; Linux fonts are closer to Android's): the words fit with SELECT_FIT_HEADROOM px to spare.
@@ -1203,7 +1203,7 @@ void runSuite(async () => {
         await page.route(`**${PUBLIC_AGENT_TEST_PATH}`, async (route) => {
           const b = route.request().postDataJSON() as Record<string, unknown>;
           bodies.push(b);
-          const q = (b.question as (typeof TRY_QUESTION_IDS)[number] | undefined) ?? "hours";
+          const q = (b.question as (typeof TRY_QUESTION_IDS)[number] | undefined) ?? "budget";
           await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, ms: 0, fitsVoice: true, sample: { question: SAMPLE_QUESTIONS.fr[q], answer: MOCK_ANSWER } }) });
         });
         const W = tryWords("fr");
@@ -1249,22 +1249,22 @@ void runSuite(async () => {
           await held;
           await route.fallback();
         });
-        await card.locator('[data-vx-try-question="prices"]').click();
+        await card.locator('[data-vx-try-question="milk"]').click();
         await waitUntil("vox /fr: the chip click sends at once", () => card.locator('[data-vx-state="live"]').count().then((n) => n === 1));
         const busy = await card.evaluate((e) => [...e.querySelectorAll<HTMLButtonElement>("[data-vx-try-question]")].map((b) => ({ aria: b.getAttribute("aria-disabled"), disabled: b.disabled })));
         assert.deepEqual(busy, TRY_QUESTION_IDS.map(() => ({ aria: "true", disabled: false })), "vox /fr: in flight, every chip aria-disabled (not disabled: focus stays)");
         await insAt("in flight");
         // a second click while in flight sends nothing (dispatched: the chip is aria-disabled)
-        await card.locator('[data-vx-try-question="hours"]').evaluate((b: HTMLButtonElement) => b.click());
+        await card.locator('[data-vx-try-question="budget"]').evaluate((b: HTMLButtonElement) => b.click());
         release();
         await waitUntil("vox /fr: the sample's two bubbles", () => card.locator(".vx-try__convo .vx-bubble").count().then((n) => n === 2));
         await page.unroute(`**${PUBLIC_AGENT_TEST_PATH}`);
-        assert.deepEqual(bodies, [{ url: SAMPLE_AGENT_URL, language: "fr", question: "prices" }], "vox /fr: the chip's id is sent as question, once (the in-flight click sent nothing)");
+        assert.deepEqual(bodies, [{ url: SAMPLE_AGENT_URL, language: "fr", question: "milk" }], "vox /fr: the chip's id is sent as question, once (the in-flight click sent nothing)");
         const focused = await page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.vxTryQuestion ?? document.activeElement?.tagName ?? null);
         // VP 15/12 (5a): a press focuses the pressed chip in every engine (Safari never focuses a clicked
         // button), sending or not. The last press above is the in-flight « hours » (it sent nothing), so focus
         // is on it: keyboard order continues from the last chip the visitor pressed; never moved to the answer.
-        assert.equal(focused, "hours", "vox /fr: focus is on the last pressed chip after the answer (not moved to the answer)");
+        assert.equal(focused, "budget", "vox /fr: focus is on the last pressed chip after the answer (not moved to the answer)");
         assert.equal(await card.locator('[data-vx-try-question][aria-disabled="true"]').count(), 0, "vox /fr: the chips are enabled again once answered");
         /** The card after a sample answer: the bubbles, whether the answer bubble holds an ELEMENT (HTML rendered), the pressed chip, a time figure. */
         const answeredCard = () =>
@@ -1281,12 +1281,12 @@ void runSuite(async () => {
           });
         const got = await answeredCard();
         assert.deepEqual(got.who, ["you", "agent"], "vox /fr: two bubbles, the question then the answer");
-        assert.ok(got.texts[0].includes(SAMPLE_QUESTIONS.fr.prices), `vox /fr: the caller's bubble holds the question (got « ${got.texts[0]} »)`);
+        assert.ok(got.texts[0].includes(SAMPLE_QUESTIONS.fr.milk), `vox /fr: the caller's bubble holds the question (got « ${got.texts[0]} »)`);
         assert.ok(got.texts[1].includes(MOCK_ANSWER), `vox /fr: the agent's bubble holds the mock answer as TEXT (got « ${got.texts[1]} »)`);
         assert.equal(got.answerHtml, false, "vox /fr: the answer is never rendered as HTML");
-        assert.deepEqual(got.pressed, ["prices"], "vox /fr: the chosen chip is aria-pressed");
+        assert.deepEqual(got.pressed, ["milk"], "vox /fr: the chosen chip is aria-pressed");
         assert.equal(got.figure, false, "vox /fr: no time line for the sample");
-        ok(`vox /fr: chip « prices » → question "prices" sent; two bubbles, the answer as text (« ${MOCK_ANSWER} » literal); aria-pressed; no time`);
+        ok(`vox /fr: chip « prices » → question "milk" sent; two bubbles, the answer as text (« ${MOCK_ANSWER} » literal); aria-pressed; no time`);
         await insAt("answered");
         // VP 14/12: the pressed chip = the kit's SELECTED state (yellow fill, ink text, ink edge); the others unchanged
         await page.mouse.move(0, 0);
@@ -1305,18 +1305,18 @@ void runSuite(async () => {
             return { id: b.dataset.vxTryQuestion, fill: rgb(cs.backgroundColor), text: rgb(cs.color), edge: edge ? rgb(edge) : [], transform: cs.transform };
           };
           const chips = [...e.querySelectorAll<HTMLElement>("[data-vx-try-question]")].map(look);
-          const pressed = chips.find((c) => c.id === "prices")!;
+          const pressed = chips.find((c) => c.id === "milk")!;
           const cardBg = rgb(getComputedStyle(e).backgroundColor);
           return { chips, signal: tok("--vx-signal"), ink: tok("--vx-on-signal"), raised: tok("--vx-surface-raised"), cardBg, textRatio: ratio(pressed.text, pressed.fill), edgeRatio: ratio(pressed.edge, cardBg) };
         });
-        const pressedLook = chipLook.chips.find((c) => c.id === "prices")!;
+        const pressedLook = chipLook.chips.find((c) => c.id === "milk")!;
         assert.deepEqual(pressedLook.fill, chipLook.signal, "vox /fr: the pressed chip's fill = --vx-signal (yellow)");
         assert.deepEqual(pressedLook.text, chipLook.ink, "vox /fr: its text = --vx-on-signal (ink)");
         assert.deepEqual(pressedLook.edge, chipLook.ink, "vox /fr: its edge = --vx-on-signal (ink)");
         assert.ok(pressedLook.transform === "none", `vox /fr: no lift on the pressed chip (transform ${pressedLook.transform})`);
         assert.ok(chipLook.textRatio >= 4.5, `vox /fr: ink on yellow ${chipLook.textRatio.toFixed(2)}:1 >= 4.5`);
         assert.ok(chipLook.edgeRatio >= 3, `vox /fr: the ink edge on the card ${chipLook.edgeRatio.toFixed(2)}:1 >= 3`);
-        for (const c of chipLook.chips.filter((x) => x.id !== "prices")) {
+        for (const c of chipLook.chips.filter((x) => x.id !== "milk")) {
           assert.deepEqual(c.fill, chipLook.raised, `vox /fr: ${c.id} (not pressed) keeps the white fill`);
           assert.notDeepEqual(c.text, chipLook.ink, `vox /fr: ${c.id} (not pressed) keeps its accent text`);
         }
@@ -1335,7 +1335,7 @@ void runSuite(async () => {
           return route.fulfill({ status: 429, contentType: "application/json", headers: { "Retry-After": "2" }, body: JSON.stringify({ error: "sample_rate_limited" }) });
         });
         // the keyboard: Space on a real button sends
-        await card.locator('[data-vx-try-question="booking"]').focus();
+        await card.locator('[data-vx-try-question="espresso"]').focus();
         await page.keyboard.press("Space");
         const VP_429 = "Vous avez beaucoup testé l'agent d'exemple : réessayez dans quelques minutes, ou créez un compte pour l'entendre.";
         await waitUntil("vox /fr: the sample's 429 sentence", () => card.locator('[role="status"]').textContent().then((t) => (t ?? "").trim() === VP_429));
@@ -1360,7 +1360,7 @@ void runSuite(async () => {
         const limitChips = () => card.evaluate((e) => [...e.querySelectorAll<HTMLElement>("[data-vx-try-question]")].map((b) => ({ pressed: b.getAttribute("aria-pressed"), aria: b.getAttribute("aria-disabled") })));
         assert.equal(await hearCount(), 0, "vox /fr: the invitation line is not rendered in the limit");
         assert.deepEqual(await limitChips(), TRY_QUESTION_IDS.map(() => ({ pressed: "false", aria: "true" })), "vox /fr: no chip pressed, every chip aria-disabled while Retry-After runs");
-        await card.locator('[data-vx-try-question="prices"]').evaluate((b: HTMLButtonElement) => b.click());
+        await card.locator('[data-vx-try-question="milk"]').evaluate((b: HTMLButtonElement) => b.click());
         await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
         assert.equal(limitBodies.length, 1, "vox /fr: a click while locked sends nothing");
         // presence: a planted copy of the invitation line → RED on the same sensor, visible AND hidden by a stylesheet display:none
@@ -1392,13 +1392,13 @@ void runSuite(async () => {
         const enterBodies: Record<string, unknown>[] = [];
         await page.route(`**${PUBLIC_AGENT_TEST_PATH}`, async (route) => {
           enterBodies.push(route.request().postDataJSON() as Record<string, unknown>);
-          await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, ms: 0, fitsVoice: true, sample: { question: SAMPLE_QUESTIONS.fr.hours, answer: "Mock answer." } }) });
+          await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, ms: 0, fitsVoice: true, sample: { question: SAMPLE_QUESTIONS.fr.budget, answer: "Mock answer." } }) });
         });
-        await card.locator('[data-vx-try-question="hours"]').focus();
+        await card.locator('[data-vx-try-question="budget"]').focus();
         await page.keyboard.press("Enter");
         await waitUntil("vox /fr: Enter on a chip sends", () => enterBodies.length === 1);
         await waitUntil("vox /fr: Enter's answer", () => card.locator(".vx-try__convo .vx-bubble").count().then((n) => n === 2));
-        assert.deepEqual(enterBodies, [{ url: SAMPLE_AGENT_URL, language: "fr", question: "hours" }], "vox /fr: Enter on the hours chip sends hours");
+        assert.deepEqual(enterBodies, [{ url: SAMPLE_AGENT_URL, language: "fr", question: "budget" }], "vox /fr: Enter on the hours chip sends hours");
         // the own URL: the button back, no chips, her idle line, the body exactly { url, language }
         await card.locator(".vx-try__choice select").selectOption("own");
         const ownIdle = await card.evaluate((e) => ({ submit: e.querySelectorAll('button[type="submit"]').length, chips: e.querySelectorAll("[data-vx-try-question]").length, text: e.textContent ?? "" }));
@@ -2383,7 +2383,7 @@ void runSuite(async () => {
         assert.ok(firstAgent, `captures ${l} ${w}: the seeded vox account lists its mock agent (fixtures/seed.sql browser-29)`);
         await load(ed.page, `${VOX}${firstAgent}`, `vox editor ${l} ${w}`);
         await captureForReview(ed.page, `vp${w}-${l}-vox-editor`);
-        // Task C: the editor's « Agent d'exemple : un salon de coiffure » marker (the agent now points at the sample).
+        // Task C: the editor's « Agent d'exemple : un spécialiste des machines à café » marker (the agent now points at the sample).
         await ed.page.evaluate(() => document.querySelector("[data-sample-agent-marker]")?.scrollIntoView({ block: "center", behavior: "instant" }));
         assert.equal(await ed.page.locator("[data-sample-agent-marker]").count(), 1, `captures ${l} ${w}: the editor's sample-agent marker (browser-29's agent pointed at SAMPLE_AGENT_URL)`);
         await captureForReview(ed.page, `vp${w}-${l}-vox-editor-sample-marker`);
@@ -2888,17 +2888,17 @@ void runSuite(async () => {
         await shoot("sample-idle");
         // 2. a chip pressed: the two bubbles (the chip keeps focus)
         await page.route(`**${PUBLIC_AGENT_TEST_PATH}`, (route) =>
-          route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, ms: 0, fitsVoice: true, sample: { question: SAMPLE_QUESTIONS[l].prices, answer: SAMPLE_SCRIPT[l].prices } }) }), // the sample's REAL scripted answer, for VP's eye
+          route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, ms: 0, fitsVoice: true, sample: { question: SAMPLE_QUESTIONS[l].milk, answer: sampleAnswer(SAMPLE_QUESTIONS[l].milk, l) } }) }), // the sample's REAL scripted answer, for VP's eye
         );
-        await card.locator('[data-vx-try-question="prices"]').click();
-        await waitUntil(`captures ${l} ${w}: the sample answered`, () => card.locator(".vx-try__convo .vx-bubble--agent").textContent().then((t) => (t ?? "").includes(SAMPLE_SCRIPT[l].prices)));
+        await card.locator('[data-vx-try-question="milk"]').click();
+        await waitUntil(`captures ${l} ${w}: the sample answered`, () => card.locator(".vx-try__convo .vx-bubble--agent").textContent().then((t) => (t ?? "").includes(sampleAnswer(SAMPLE_QUESTIONS[l].milk, l))));
         await page.unroute(`**${PUBLIC_AGENT_TEST_PATH}`);
         await shoot("sample-pressed");
         // 3. the sample's limit sentence (sample_rate_limited, the 21st click)
         await page.route(`**${PUBLIC_AGENT_TEST_PATH}`, (route) =>
           route.fulfill({ status: 429, contentType: "application/json", headers: { "Retry-After": "60" }, body: JSON.stringify({ error: "sample_rate_limited" }) }),
         );
-        await card.locator('[data-vx-try-question="hours"]').click();
+        await card.locator('[data-vx-try-question="budget"]').click();
         await waitUntil(`captures ${l} ${w}: the sample's limit`, () => card.locator('[role="status"] a').count().then((n) => n === 1));
         await page.unroute(`**${PUBLIC_AGENT_TEST_PATH}`);
         assert.equal(await card.locator("[data-vx-try-hear]").count(), 0, `captures ${l} ${w}: no invitation line in the limit`);

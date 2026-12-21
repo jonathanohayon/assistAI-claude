@@ -5,7 +5,7 @@
 //      SAMPLE_AGENT_URL (the store's own setter), the address passes step 1's
 //      checks, and the wizard draws the button (secondary pill, sm) only when
 //      `sampleAgent` is on and the field is empty; AgentWizard wires the click to the store's setUrl;
-//   2. the editor's marker « Agent d'exemple : un salon de coiffure » + its
+//   2. the editor's marker « Agent d'exemple : un spécialiste des machines à café » + its
 //      « Remplacer par votre adresse » action show ONLY when the stored address
 //      IS SAMPLE_AGENT_URL (another address, a near miss, none → nothing); the
 //      action needs a writable panel; it focuses + selects, never clears;
@@ -28,7 +28,7 @@ import { createElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { voxAgentOf } from "../../components/vox/agents";
-import { SAMPLE_SCRIPT } from "../../lib/sample-agent";
+import { SAMPLE_GREETING } from "../../lib/sample-agent";
 import { AgentEditor } from "../../components/vox/AgentEditor";
 import { AgentWizard } from "../../components/vox/AgentWizard";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
@@ -152,8 +152,8 @@ function main() {
   // ── 4. The copy ──────────────────────────────────────────────────────────
   {
     const WORDS = {
-      fr: { marker: "Agent d'exemple : un salon de coiffure", replace: "Remplacer par votre adresse" },
-      en: { marker: "Sample agent: a hair salon", replace: "Replace with your address" },
+      fr: { marker: "Agent d'exemple : un spécialiste des machines à café", replace: "Remplacer par votre adresse" },
+      en: { marker: "Sample agent: a coffee machine specialist", replace: "Replace with your address" },
     } as const;
     for (const l of VOX_LOCALES) {
       const V = VOX_MESSAGES[l].Vox.account;
@@ -187,22 +187,23 @@ function main() {
 }
 
 
-// VP 14/12: ONE business type for the sample agent everywhere vox speaks of it: a hair salon. The guide's
+// VP 14/12: ONE business type for the sample agent everywhere vox speaks of it (since 21/12: a coffee-machine
+// specialist, was a hair salon). The guide's
 // note, the editor's marker and the sample's own greeting name it the same way (fr + en); the tip's line
 // names no business at all; and NO vox copy calls the sample agent a shop / boutique.
 {
   const read = (l: "fr" | "en") => JSON.parse(readFileSync(path.join(process.cwd(), `messages/vox/${l}.json`), "utf8")) as Record<string, unknown>;
   const flat = (o: unknown, pre = ""): [string, string][] =>
     typeof o === "string" ? [[pre, o]] : o && typeof o === "object" ? Object.entries(o as Record<string, unknown>).flatMap(([k, v]) => flat(v, pre ? `${pre}.${k}` : k)) : [];
-  const TYPE = { fr: /salon de coiffure/i, en: /hair salon/i } as const;
+  const TYPE = { fr: /spécialiste (fictif )?(des|de) machines à café/i, en: /coffee machine specialist/i } as const;
   for (const l of ["fr", "en"] as const) {
     const all = flat(read(l));
     const byEnd = (suffix: string) => all.find(([k]) => k.endsWith(suffix))?.[1] ?? "";
     const note = all.find(([k, v]) => /path1\.note$/.test(k) && v.length > 0)?.[1] ?? "";
     const marker = byEnd("account.agent.sampleAgent");
-    const greeting = SAMPLE_SCRIPT[l].greeting;
+    const greeting = SAMPLE_GREETING[l];
     for (const [what, text] of [["the guide's note", note], ["the editor marker", marker], ["the sample's greeting", greeting]] as const) {
-      assert.match(text, TYPE[l], `${l}: ${what} names the hair salon: « ${text} »`);
+      assert.match(text, TYPE[l], `${l}: ${what} names the coffee-machine specialist: « ${text} »`);
     }
     // Every vox string that speaks of the sample agent: never a shop / boutique.
     const SAMPLE = l === "fr" ? /agent d'exemple/i : /sample agent/i;
@@ -212,7 +213,7 @@ function main() {
     // The scan sees a planted one (presence).
     assert.ok([["x", l === "fr" ? "L'agent d'exemple joue une boutique." : "The sample agent plays a shop."]].some(([, v]) => SAMPLE.test(v) && WRONG.test(v)), `${l}: the scan catches a planted shop`);
   }
-  console.log("  ✓ one business type: the guide's note, the editor marker and the greeting name the hair salon (fr + en); no « boutique » / shop about the sample agent");
+  console.log("  ✓ one business type: the guide's note, the editor marker and the greeting name the coffee-machine specialist (fr + en); no « boutique » / shop about the sample agent");
 }
 
 main();
