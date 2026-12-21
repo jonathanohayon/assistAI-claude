@@ -36,8 +36,8 @@ void realConnect;
 
 // VP's wording, verbatim (not read back from the catalogue: a changed catalogue is RED here).
 const VP_DEMO = {
-  fr: "Démo : vous parlez à Tamara, une voix d'intelligence artificielle, qui répond au téléphone pour un spécialiste fictif des machines à café.",
-  en: "Demo: you're talking to Tamara, an AI voice answering the phone for a fictional coffee machine specialist.",
+  fr: "Démo : vous parlez à Tamara, une voix d'intelligence artificielle, qui répond au téléphone d'un salon de coiffure fictif.",
+  en: "Demo: you're talking to Tamara, an AI voice answering the phone of a fictional hair salon.",
 } as const;
 type L = keyof typeof VP_DEMO;
 

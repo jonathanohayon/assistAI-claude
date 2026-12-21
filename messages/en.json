@@ -2809,10 +2809,10 @@
       "copiedDone": "I've copied it",
       "saveFirstToTest": "Save first to test.",
       "howToGet": "How do I get this address?",
-      "sampleOffer": "To try it out: the sample agent (a coffee machine specialist) —",
+      "sampleOffer": "To try it out: the sample agent (a hair salon) —",
       "sampleUse": "Use",
       "sampleNote": "Sample agent: for trying out only. While it is connected, Tamara may put your callers' questions to it; replace it with your agent's address before you open your calls.",
-      "sampleMarker": "Sample agent: a coffee machine specialist"
+      "sampleMarker": "Sample agent: a hair salon"
     }
   },
   "AgentUrl": {

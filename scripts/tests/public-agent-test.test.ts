@@ -21,7 +21,7 @@ import {
   type ConsumeArgs,
   type PublicAgentTestDeps,
 } from "../../lib/public-agent-test/handler";
-import { SAMPLE_AGENT_URL, SAMPLE_QUESTION_IDS, SAMPLE_QUESTIONS, sampleAnswer } from "../../lib/sample-agent";
+import { SAMPLE_AGENT_URL, SAMPLE_QUESTION_IDS, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, sampleAnswer } from "../../lib/sample-agent";
 import { decideRateLimit, type RateLimitLedger } from "../../lib/rate-limit-db-core";
 import { CLIENT_AGENT_TEST_QUESTIONS, CLIENT_AGENT_USER_AGENT, clientAgentTestBody } from "../../lib/tools/client-agent-test";
 
@@ -456,7 +456,7 @@ async function main() {
   await run("F presence: the sample's exact URL → its preset question + the script's answer, in-process (nothing fetched)", async () => {
     const { r, sent } = await sampleRun({ url: SAMPLE_AGENT_URL });
     assert.equal(r.status, 200);
-    assert.deepEqual(r.json, { ok: true, ms: 0, fitsVoice: true, sample: { question: SAMPLE_QUESTIONS.fr.budget, answer: sampleAnswer(SAMPLE_QUESTIONS.fr.budget, "fr") } });
+    assert.deepEqual(r.json, { ok: true, ms: 0, fitsVoice: true, sample: { question: SAMPLE_QUESTIONS.fr.hours, answer: SAMPLE_SCRIPT.fr.hours } });
     assert.equal(sent.length, 0, "no HTTP hop: the sample route (and its per-IP limit) is never reached by a demo test");
     for (const l of ["fr", "en"] as const) {
       for (const id of SAMPLE_QUESTION_IDS) {
@@ -464,12 +464,7 @@ async function main() {
         const sample = x.r.json!.sample as { question: string; answer: string };
         assert.equal(sample.question, SAMPLE_QUESTIONS[l][id], `${l} ${id}: the chip's text`);
         assert.equal(sample.answer, sampleAnswer(SAMPLE_QUESTIONS[l][id], l), `${l} ${id}: the script's answer to it`);
-      }
-      // The salon's old chip ids (a tab opened before the deploy) are still answered, as today's nearest chip.
-      for (const [old, now] of [["hours", "budget"], ["prices", "budget"], ["address", "budget"], ["booking", "milk"]] as const) {
-        const x = await sampleRun({ url: SAMPLE_AGENT_URL, language: l, question: old as never });
-        assert.equal(x.r.status, 200, `${l} legacy ${old}: answered`);
-        assert.equal((x.r.json!.sample as { question: string }).question, SAMPLE_QUESTIONS[l][now], `${l} legacy ${old} → ${now}`);
+        assert.equal(sample.answer, SAMPLE_SCRIPT[l][id], `${l} ${id}: the matching topic`);
       }
     }
     // Case-normalised host = the same URL.
@@ -488,7 +483,7 @@ async function main() {
       AGENT,
     ]) {
       assert.equal(isSampleAgentUrl(new URL(url)), false, `${url}: not the exact URL`);
-      const { r, question, sent } = await sampleRun({ url, question: "milk" });
+      const { r, question, sent } = await sampleRun({ url, question: "prices" });
       assert.equal(r.status, 200, url);
       assert.deepEqual(Object.keys(r.json!).sort(), ["fitsVoice", "ms", "ok"], `${url}: no sample field`);
       assert.doesNotMatch(r.text, /Page content|Salon|Example/, `${url}: nothing echoed`);

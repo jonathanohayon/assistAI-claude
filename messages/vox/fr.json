@@ -257,7 +257,7 @@
       "label": "Collez l'adresse de votre agent",
       "placeholder": "https://agent.exemple.fr/voix",
       "title": "Essayez tout de suite, sans compte",
-      "sample": "Exemple : machines à café",
+      "sample": "Exemple : un salon de coiffure",
       "own": "Votre agent (collez son adresse)",
       "start": "Tester l'agent",
       "status": "Une question écrite part vers l'agent ; vous lisez ici s'il répond, et en combien de temps.",
@@ -287,7 +287,7 @@
         "or": "ou",
         "start": "Essayer la voix de Tamara",
         "limit": "Un essai à la voix de {seconds} s au plus, avec le microphone de votre navigateur.",
-        "demo": "Démo : vous parlez à Tamara, une voix d'intelligence artificielle, qui répond au téléphone pour un spécialiste fictif des machines à café.",
+        "demo": "Démo : vous parlez à Tamara, une voix d'intelligence artificielle, qui répond au téléphone d'un salon de coiffure fictif.",
         "tip": {
           "title": "Pendant l'essai",
           "button": "Aide : l'essai à la voix",
@@ -933,7 +933,7 @@
         "url": "Adresse de l'agent",
         "urlPlaceholder": "https://",
         "urlKept": "Enregistrée",
-        "sampleAgent": "Agent d'exemple : un spécialiste des machines à café",
+        "sampleAgent": "Agent d'exemple : un salon de coiffure",
         "sampleAgentReplace": "Remplacer par votre adresse",
         "sampleAgentUse": "Utiliser l'agent d'exemple",
         "secret": "Secret de signature",
@@ -1532,7 +1532,7 @@
           "s1": "Créez un agent. Dans « {urlLabel} », cliquez « {sampleLabel} ».",
           "s2": "Cliquez « {testLabel} ». L'agent d'exemple répond tout de suite.",
           "s3": "Choisissez une voix, puis « {micLabel} » : parlez-lui.",
-          "note": "L'agent d'exemple est un spécialiste fictif des machines à café. Il ne vérifie pas la signature ; le vôtre doit le faire. Vous le remplacerez par votre adresse quand vous voudrez, sans recréer l'agent."
+          "note": "L'agent d'exemple joue un salon de coiffure fictif. Il ne vérifie pas la signature ; le vôtre doit le faire. Vous le remplacerez par votre adresse quand vous voudrez, sans recréer l'agent."
         },
         "path2": {
           "label": "Second chemin",

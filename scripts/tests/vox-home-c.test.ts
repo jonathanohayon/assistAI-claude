@@ -211,15 +211,15 @@ async function main() {
   // ── 1. The try card ─────────────────────────────────────────────────────────
   {
     const WORDS = {
-      fr: { sample: "Exemple : machines à café", own: "Votre agent (collez son adresse)", start: "Tester l'agent", title: "Essayez tout de suite, sans compte" },
-      en: { sample: "Sample: coffee machines", own: "Your agent (paste its address)", start: "Test the agent", title: "Try it now, no account needed" },
+      fr: { sample: "Exemple : un salon de coiffure", own: "Votre agent (collez son adresse)", start: "Tester l'agent", title: "Essayez tout de suite, sans compte" },
+      en: { sample: "Sample: a hair salon", own: "Your agent (paste its address)", start: "Test the agent", title: "Try it now, no account needed" },
     } as const;
     const view = (l: VoxLocale, sampleAgent: boolean, choice: "sample" | "own") =>
       renderPublic(l, h(AgentTesterView, { locale: l, url: "", state: null, onUrl() {}, onSubmit() {}, sampleAgent, choice, onChoice() {} }));
     for (const l of VOX_LOCALES) {
       const W = WORDS[l];
       const V = VOX_MESSAGES[l].Vox.tryAgent;
-      assert.deepEqual({ sample: V.sample, own: V.own, start: V.start, title: V.title }, W, `${l}: the board's words (21/12: coffee machines)`);
+      assert.deepEqual({ sample: V.sample, own: V.own, start: V.start, title: V.title }, W, `${l}: the board's words (corrected 14/12: a hair salon)`);
       // flag ON: the select, the sample chosen by default, no address field
       const on = view(l, true, "sample");
       const opts = [...on.matchAll(/<option value="([a-z]+)"[^>]*>([^<]*)<\/option>/g)].map((m) => [m[1], dec(m[2])]);
@@ -281,10 +281,10 @@ async function main() {
       try {
         renderPublic(l, h(Probe));
         const props = () =>
-          (el as unknown as ReactElement).props as { onSubmit: (e: unknown) => Promise<void>; onChoice: (c: "sample" | "own") => void; onQuestion: (q: "budget") => Promise<void>; choice: string };
+          (el as unknown as ReactElement).props as { onSubmit: (e: unknown) => Promise<void>; onChoice: (c: "sample" | "own") => void; onQuestion: (q: "hours") => Promise<void>; choice: string };
         assert.equal(props().choice, "sample", `${l}: flag on → the sample is the default choice`);
-        await props().onQuestion("budget");
-        assert.deepEqual(sent, [{ url: SAMPLE_AGENT_URL, language: l, question: "budget" }], `${l}: a chip click → the sample's address, once, through the public test`);
+        await props().onQuestion("hours");
+        assert.deepEqual(sent, [{ url: SAMPLE_AGENT_URL, language: l, question: "hours" }], `${l}: a chip click → the sample's address, once, through the public test`);
         // switching to « Votre agent » with no address sends nothing
         props().onChoice("own");
         renderPublic(l, h(Probe));
@@ -349,7 +349,7 @@ async function main() {
     assert.match(ruleOf(rules, ".vx-try__choice select", NARROW), /padding-inline-start: var\(--vx-space-2\);\s*padding-inline-end: var\(--vx-space-7\);/, "390: the select's inline padding from tokens");
     assert.match(ruleOf(rules, ".vx-try__choice::after", NARROW), /inset-inline-end: var\(--vx-space-3\);/, "390: the caret follows");
     for (const r of rules.filter((x) => x.media === NARROW && /vx-try/.test(x.sel))) assert.doesNotMatch(r.body, /\d+px/, `390 ${r.sel}: tokens only`);
-    console.log("  ✓ 1. try card: the kit card; sample option only with the flag (coffee machines), sends SAMPLE_AGENT_URL (imported, never in the HTML); flag off → the address field alone; no room SDK in the home's static graph");
+    console.log("  ✓ 1. try card: the kit card; sample option only with the flag (hair salon, never a shop), sends SAMPLE_AGENT_URL (imported, never in the HTML); flag off → the address field alone; no room SDK in the home's static graph");
   }
 
   // ── 2. The feature grid ─────────────────────────────────────────────────────
@@ -626,7 +626,7 @@ async function main() {
   {
     const { signUpPath } = await import("../../lib/auth/sign-in-path");
     const { PUBLIC_TEST_REASONS, PUBLIC_TEST_REFUSALS } = await import("../../components/vox/test-result");
-    const { SAMPLE_QUESTIONS, sampleAnswer } = await import("../../lib/sample-agent");
+    const { SAMPLE_QUESTIONS, SAMPLE_SCRIPT } = await import("../../lib/sample-agent");
     type TesterState = Parameters<typeof AgentTesterView>[0]["state"];
     const CALL_WORD = /\bappel|\bcall/i;
     const TRUE = {
@@ -655,7 +655,7 @@ async function main() {
         { kind: "failed", reason: "generic" },
         // task F: the sample's own 429, and the sample answered (each chip, the scripted answer) as bubbles
         { kind: "refused", refused: "sample_rate_limited", retryAfterS: 60 },
-        ...(["budget", "milk", "espresso"] as const).map((q) => ({ kind: "ok" as const, ms: 0, fitsVoice: true, sample: { question: SAMPLE_QUESTIONS[l][q], answer: sampleAnswer(SAMPLE_QUESTIONS[l][q], l) } })),
+        ...(["hours", "prices", "booking"] as const).map((q) => ({ kind: "ok" as const, ms: 0, fitsVoice: true, sample: { question: SAMPLE_QUESTIONS[l][q], answer: SAMPLE_SCRIPT[l][q] } })),
       ];
       for (const sampleAgent of [true, false]) {
         for (const choice of ["sample", "own"] as const) {

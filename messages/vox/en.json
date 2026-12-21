@@ -257,7 +257,7 @@
       "label": "Paste your agent's address",
       "placeholder": "https://agent.example.com/voice",
       "title": "Try it now, no account needed",
-      "sample": "Sample: coffee machines",
+      "sample": "Sample: a hair salon",
       "own": "Your agent (paste its address)",
       "start": "Test the agent",
       "status": "A written question goes to the agent; you read here whether it answers, and how fast.",
@@ -287,7 +287,7 @@
         "or": "or",
         "start": "Try Tamara's voice",
         "limit": "A voice try of {seconds} s at most, with your browser's microphone.",
-        "demo": "Demo: you're talking to Tamara, an AI voice answering the phone for a fictional coffee machine specialist.",
+        "demo": "Demo: you're talking to Tamara, an AI voice answering the phone of a fictional hair salon.",
         "tip": {
           "title": "During the try",
           "button": "Help: the voice try",
@@ -933,7 +933,7 @@
         "url": "Agent address",
         "urlPlaceholder": "https://",
         "urlKept": "Saved",
-        "sampleAgent": "Sample agent: a coffee machine specialist",
+        "sampleAgent": "Sample agent: a hair salon",
         "sampleAgentReplace": "Replace with your address",
         "sampleAgentUse": "Use the sample agent",
         "secret": "Signing secret",
@@ -1532,7 +1532,7 @@
           "s1": "Create an agent. In \"{urlLabel}\", click \"{sampleLabel}\".",
           "s2": "Click \"{testLabel}\". The sample agent answers right away.",
           "s3": "Pick a voice, then \"{micLabel}\": talk to it.",
-          "note": "The sample agent is a fictional coffee machine specialist. It doesn't verify the signature; yours must. Replace it with your own address whenever you like, without recreating the agent."
+          "note": "The sample agent plays a fictional hair salon. It doesn't verify the signature; yours must. Replace it with your own address whenever you like, without recreating the agent."
         },
         "path2": {
           "label": "Second path",

@@ -327,7 +327,6 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   voice_test_global_cap: "admin", // web; W2 admin: platform-wide cap
   voice_test_rate_limit_failed: "admin", // web; W2 admin: our rate limiter failing (infra)
   voice_try_account_drift: "admin", // web; NEW admin: #669 the try account's rows differ from the code (table names only, or "try_rows_old_mode")
-  voice_try_seed_upgraded: "admin", // web; NEW admin 21/12: the try account's rows were on the previous seed (the salon) and were upgraded to the coffee shop (table names only)
   voice_try_cap_hit: "admin", // web; NEW admin: #669 a cap refused a vox try (scope only)
   voice_try_off_requested: "admin", // web; NEW admin: #669 a vox try requested while switched off
   voice_try_purge_failed: "admin", // web; NEW admin: #669 the trial-cleanup step pruning the try's ledgers failed (error class only)

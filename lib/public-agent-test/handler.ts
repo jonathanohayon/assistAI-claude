@@ -7,8 +7,7 @@
 // Ships INERT: PUBLIC_AGENT_TEST unset → 404 on every site.
 //
 // Request (JSON, at most 4 KB):  { url: string, language?: "fr" | "en",
-//                                  question?: "budget" | "milk" | "espresso" }
-//   (the salon's old ids hours / prices / address / booking are still accepted, mapped to today's chips)
+//                                  question?: "hours" | "prices" | "address" | "booking" }
 //   (`question`: a preset chip, honoured for the sample agent's exact URL only)
 // Responses (no-store):
 //   200 { ok: true, ms, fitsVoice }          the visitor's agent answered (ms = ITS time) within
@@ -54,7 +53,7 @@ import { createHmac, hkdfSync } from "node:crypto";
 
 import { checkAgentUrlShape, safeFetch, type Resolver, type Transport } from "@/lib/net/safe-url";
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
-import { LEGACY_SAMPLE_QUESTION_IDS, SAMPLE_AGENT_URL, SAMPLE_QUESTION_IDS, SAMPLE_QUESTIONS, sampleAnswer, type SampleQuestionId } from "@/lib/sample-agent";
+import { SAMPLE_AGENT_URL, SAMPLE_QUESTION_IDS, SAMPLE_QUESTIONS, sampleAnswer, type SampleQuestionId } from "@/lib/sample-agent";
 import { isRelayed, relayedClientIp, resolveSite, siteHostMap, type SiteEnv } from "@/lib/site-resolve";
 import { siteOrigin } from "@/lib/sites";
 import { CLIENT_AGENT_BUDGET_MS } from "@/lib/tools/client-agent-budgets";
@@ -165,12 +164,11 @@ async function readBody(req: Request): Promise<{ url: string; language: PublicAg
   if (b.language !== undefined && !PUBLIC_AGENT_TEST_LANGUAGES.includes(b.language as PublicAgentTestLanguage)) return null;
   // Optional: one of the sample's preset question ids (the page's chips). Used
   // ONLY for the sample agent's exact URL; any other value is refused.
-  const question = typeof b.question === "string" ? (SAMPLE_QUESTION_IDS.includes(b.question as SampleQuestionId) ? (b.question as SampleQuestionId) : LEGACY_SAMPLE_QUESTION_IDS[b.question]) : undefined;
-  if (b.question !== undefined && !question) return null;
+  if (b.question !== undefined && !SAMPLE_QUESTION_IDS.includes(b.question as SampleQuestionId)) return null;
   return {
     url: b.url.trim(),
     language: (b.language as PublicAgentTestLanguage | undefined) ?? "fr",
-    question: question ?? null,
+    question: (b.question as SampleQuestionId | undefined) ?? null,
   };
 }
 
@@ -217,7 +215,7 @@ export async function handlePublicAgentTest(req: Request, deps: PublicAgentTestD
     } catch {
       return json({ error: "unavailable" }, 503);
     }
-    const question = SAMPLE_QUESTIONS[body.language][body.question ?? "budget"];
+    const question = SAMPLE_QUESTIONS[body.language][body.question ?? "hours"];
     return json({ ok: true, ms: 0, fitsVoice: true, sample: { question, answer: sampleAnswer(question, body.language) } });
   }
 

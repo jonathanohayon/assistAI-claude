@@ -620,12 +620,12 @@ async function main() {
       const VP_TRY = {
         fr: {
           start: "Essayer la voix de Tamara",
-          demo: "Démo : vous parlez à Tamara, une voix d'intelligence artificielle, qui répond au téléphone pour un spécialiste fictif des machines à café.",
+          demo: "Démo : vous parlez à Tamara, une voix d'intelligence artificielle, qui répond au téléphone d'un salon de coiffure fictif.",
           relay: "Vous parlez, Tamara vous répond. 60 secondes, sans compte.",
         },
         en: {
           start: "Try Tamara's voice",
-          demo: "Demo: you're talking to Tamara, an AI voice answering the phone for a fictional coffee machine specialist.",
+          demo: "Demo: you're talking to Tamara, an AI voice answering the phone of a fictional hair salon.",
           relay: "You talk, Tamara answers. 60 seconds, no account.",
         },
       } as const;

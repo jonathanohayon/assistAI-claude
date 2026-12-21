@@ -56,7 +56,7 @@ async function main() {
   const { mintVoiceTryToken } = await import("../../lib/live-test/mint");
   const { voiceTestVoiceSafely } = await import("../../lib/live-test/voice-test-call");
   const { decideRateLimit, refundRateLimitEntry } = await import("../../lib/rate-limit-db-core");
-  const { SAMPLE_AGENT_URL } = await import("../../lib/sample-agent");
+  const { SAMPLE_AGENT_URL, SAMPLE_SCRIPT } = await import("../../lib/sample-agent");
   const { voiceSchema } = await import("../../lib/voice/contract");
   const { effectiveCallLanguage } = await import("../../lib/voice/engine");
   const { tryAgentConfigMatches, tryConnectorMatches, tryRowsOldMode } = await import("../../lib/voice-try/account");
@@ -70,20 +70,20 @@ async function main() {
   const RULES = {
     fr: {
       opening: VOICE_TRY_OPENING.fr,
-      onlyAbout: "Tu parles uniquement de Comptoir Exemple, du café et de ce que fait Tamara.",
-      declineOne: "Pour toute autre demande, dis en une seule phrase que, dans cette démo, tu ne parles que de Comptoir Exemple et de Tamara, puis reviens à la démo.",
+      onlyAbout: "Tu parles uniquement de Salon Exemple et de ce que fait Tamara.",
+      declineOne: "Pour toute autre demande, dis en une seule phrase que, dans cette démo, tu ne parles que du salon et de Tamara, puis reviens à la démo.",
       noPersonalData: "Ne collecte jamais de données personnelles : ne demande ni nom, ni numéro, ni e-mail. Si la personne donne son nom ou un numéro, ne le répète pas et ne demande rien de plus.",
       demoOnce: "Tu ne redis plus ensuite que c'est une démo.",
-      pricing: "Si on te demande comment avoir Tamara ou combien ça coûte : dis que l'on peut créer un compte et l'essayer gratuitement sur ce site, et que les tarifs sont sur la page Tarifs. Ne cite aucun prix de Tamara.",
+      pricing: "Si on te demande comment avoir Tamara ou combien ça coûte : dis que l'on peut créer un compte et l'essayer gratuitement sur ce site, et que les tarifs sont sur la page Tarifs. Ne cite aucun prix.",
       firstNothingBefore: `Ta toute première réponse est cette phrase, mot pour mot, sans rien dire avant : « ${VOICE_TRY_OPENING.fr} »`,
     },
     en: {
       opening: VOICE_TRY_OPENING.en,
-      onlyAbout: "You only talk about Comptoir Exemple, coffee and what Tamara does.",
-      declineOne: "For any other request, say in one sentence that in this demo you only talk about Comptoir Exemple and Tamara, then return to the demo.",
+      onlyAbout: "You only talk about Example Salon and about what Tamara does.",
+      declineOne: "For any other request, say in one sentence that in this demo you only talk about the salon and Tamara, then return to the demo.",
       noPersonalData: "Never collect personal data: never ask for a name, a number or an e-mail. If the caller gives their name or a number, don't repeat it and don't ask for anything more.",
       demoOnce: "After that, you never say again that this is a demo.",
-      pricing: "If asked how to get Tamara or what it costs: say they can create an account and try it for free on this website, and that prices are on the Pricing page. Never quote a price for Tamara.",
+      pricing: "If asked how to get Tamara or what it costs: say they can create an account and try it for free on this website, and that prices are on the Pricing page. Never quote a price.",
       firstNothingBefore: `Your very first reply is this sentence, word for word, with nothing said before it: "${VOICE_TRY_OPENING.en}"`,
     },
   } as const;
@@ -202,10 +202,9 @@ async function main() {
     assert.equal(s.agentConfig.business.knowledgeBase, s.companySheet.notes);
   });
 
-  await test("the seed agrees with the sample agent: the business it names in fr and en is the sample's own (its SHOP)", async () => {
-    const { SHOP } = await import("../../lib/sample-agent-coffee");
+  await test("the seed agrees with the sample agent: the business it names in fr and en is the sample's own (its scripted greeting)", () => {
     for (const lang of VOICE_TRY_LOCALES) {
-      assert.equal(VOICE_TRY_BUSINESS[lang], SHOP[lang], `sample ${lang}`);
+      assert.ok(SAMPLE_SCRIPT[lang].greeting.includes(VOICE_TRY_BUSINESS[lang]), `sample ${lang}`);
       assert.ok(VOICE_TRY_OPENING[lang].includes(VOICE_TRY_BUSINESS[lang]), `opening ${lang} names the business`);
     }
   });
@@ -217,7 +216,7 @@ async function main() {
       for (const [rule, sentence] of Object.entries(RULES[lang])) assert.ok(text.includes(sentence), `${lang}: ${rule}`);
       assert.ok(/\b(AI|IA)\b|intelligence artificielle/.test(VOICE_TRY_OPENING[lang]), "the opening says it is an AI voice");
       assert.ok(/démo|demo/.test(VOICE_TRY_OPENING[lang]), "the opening says it is a demo");
-      assert.ok(text.includes("Comptoir Exemple"), "the company sheet reaches the prompt (knowledge block)");
+      assert.ok(text.includes("Salon Exemple (Example Salon)"), "the company sheet reaches the prompt (knowledge block)");
       assert.ok(text.includes(`[${lang.toUpperCase()}]`) || text.includes(lang === "fr" ? "SI L'APPEL EST EN FRANÇAIS" : "IF THE CALL IS IN ENGLISH"));
     });
   }

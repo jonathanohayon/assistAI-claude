@@ -1,9 +1,10 @@
 // The vox sample agent (task C): lib/sample-agent.ts (the script) and
 // lib/sample-agent-handler.ts (POST /api/public/sample-agent):
-//   1. the wiring: sampleAnswer IS the coffee advisor (lib/sample-agent-coffee.ts;
-//      its own suite: scripts/tests/sample-agent-coffee.test.ts); an empty
-//      question (the call's opening turn) → the greeting, in fr / en / he;
-//   2. the content rules on the chips' answers: no brand, no phone number;
+//   1. the script: every topic in fr / en / he, matched by keywords in any of
+//      the three languages; an empty question (the call's opening turn) → the
+//      greeting; anything else → the polite « no information » answer;
+//   2. the content rules: no brand name, no phone number, every answer short
+//      and non-empty, the same topics in each language;
 //   3. the contract: `question` (else `caller_said`), `language` fr / en / he
 //      (else fr) → 200 { answer } and nothing else; 400 / 413 / 429 with fixed
 //      codes; the per-IP limit FAILS OPEN (a limiter outage still answers,
@@ -32,38 +33,65 @@ import {
   SAMPLE_AGENT_MAX_BODY_BYTES,
   SAMPLE_AGENT_SECRET_HEADER,
   SAMPLE_AGENT_URL,
-  SAMPLE_GREETING,
-  SAMPLE_QUESTION_IDS,
-  SAMPLE_QUESTIONS,
+  SAMPLE_SCRIPT,
   parseSampleAgentBody,
   sampleAnswer,
   sampleLanguage,
+  sampleTopic,
 } from "../../lib/sample-agent";
-import { coffeeAnswer } from "../../lib/sample-agent-coffee";
 
 const ROOT = path.resolve(__dirname, "../..");
 
-// ── 1. The wiring ─────────────────────────────────────────────────────────
+// ── 1. The script ─────────────────────────────────────────────────────────
+const QUESTIONS: Array<[string, ReturnType<typeof sampleTopic>]> = [
+  ["", "greeting"],
+  ["   ", "greeting"],
+  ["Quels sont vos horaires ?", "hours"],
+  ["Vous êtes ouverts le samedi ?", "hours"],
+  ["What are your opening hours?", "hours"],
+  ["מתי אתם פתוחים?", "hours"],
+  ["Combien coûte une coupe ?", "prices"],
+  ["How much is a haircut?", "prices"],
+  ["כמה עולה תספורת?", "prices"],
+  ["Quelle est votre adresse ?", "address"],
+  ["Where are you located?", "address"],
+  ["איפה המספרה?", "address"],
+  ["Je voudrais prendre rendez-vous", "booking"],
+  ["Can I book an appointment on Thursday?", "booking"],
+  ["אפשר לקבוע תור?", "booking"],
+  ["Vous vendez des voitures ?", "unknown"],
+  ["Do you sell cars?", "unknown"],
+];
+for (const [q, want] of QUESTIONS) assert.equal(sampleTopic(q), want, JSON.stringify(q));
 for (const l of SAMPLE_AGENT_LANGUAGES) {
-  assert.equal(sampleAnswer("", l), SAMPLE_GREETING[l], `${l}: the opening turn gets the greeting`);
-  assert.equal(sampleAnswer("   ", l), SAMPLE_GREETING[l], `${l}: blank → the greeting`);
-  for (const q of ["J'ai 400 euros", "How do I make a good espresso?", "אני רוצה להכין קפוצ'ינו", "Do you sell cars?"]) assert.equal(sampleAnswer(q, l), coffeeAnswer(q, l), `${l} ${q}: the advisor answers`);
+  assert.equal(sampleAnswer("", l), SAMPLE_SCRIPT[l].greeting, `${l}: the opening turn gets the greeting`);
+  assert.equal(sampleAnswer("Do you sell cars?", l), SAMPLE_SCRIPT[l].unknown, `${l}: no match → the « no information » answer`);
+  assert.equal(sampleAnswer("price", l), SAMPLE_SCRIPT[l].prices, `${l}: a keyword in another language still matches`);
 }
-assert.equal(SAMPLE_GREETING.fr, "Bonjour, je suis spécialiste de machines à café. Je peux vous aider à trouver le meilleur modèle pour vos besoins et votre budget.", "Jonathan's greeting, verbatim");
 assert.equal(sampleLanguage("he"), "he");
 assert.equal(sampleLanguage("en"), "en");
 for (const bad of ["fr", "de", "", null, undefined, 1, "HE"]) assert.equal(sampleLanguage(bad), "fr", `${String(bad)} → fr`);
-console.log("ok: the wiring — sampleAnswer is the coffee advisor, the opening greeting in fr / en / he");
+console.log("ok: the script — every topic in fr / en / he, the opening greeting, the « no information » default");
 
-// ── 2. Content rules (the chips' answers + the greeting) ──────────────────
+// ── 2. Content rules ──────────────────────────────────────────────────────
+const topics = Object.keys(SAMPLE_SCRIPT.fr).sort();
 for (const l of SAMPLE_AGENT_LANGUAGES) {
-  for (const text of [SAMPLE_GREETING[l], ...SAMPLE_QUESTION_IDS.map((id) => sampleAnswer(SAMPLE_QUESTIONS[l][id], l))]) {
-    assert.ok(text.trim().length > 0 && text.length <= 400, `${l}: non-empty, short (${text.length})`);
-    assert.doesNotMatch(text, /tamara|תמרה|aitamara/i, `${l}: no brand name (a fictional business)`);
-    assert.doesNotMatch(text, /\+?\d[\d\s-]{7,}\d/, `${l}: no phone-number-like digits`);
+  assert.deepEqual(Object.keys(SAMPLE_SCRIPT[l]).sort(), topics, `${l}: the same topics`);
+  for (const [topic, text] of Object.entries(SAMPLE_SCRIPT[l])) {
+    assert.ok(text.trim().length > 0 && text.length <= 200, `${l}.${topic}: non-empty, short`);
+    assert.doesNotMatch(text, /tamara|תמרה|aitamara/i, `${l}.${topic}: no brand name (a fictional business)`);
+    assert.doesNotMatch(text, /\+?\d[\d\s-]{7,}\d/, `${l}.${topic}: no phone-number-like digits`);
   }
 }
-console.log("ok: content — short, no brand, no phone number");
+assert.match(SAMPLE_SCRIPT.fr.booking, /Ceci est un agent d'exemple : aucun rendez-vous n'est enregistré\./, "the booking answer says nothing is recorded (verbatim)");
+// An obviously generic name and a fictional address, per language (never a real business).
+assert.match(SAMPLE_SCRIPT.fr.greeting, /^Salon Exemple\b/);
+assert.match(SAMPLE_SCRIPT.en.greeting, /^Example Salon\b/);
+assert.match(SAMPLE_SCRIPT.he.greeting, /^מספרת דוגמה/);
+assert.match(SAMPLE_SCRIPT.fr.address, /1 rue de l'Exemple/);
+assert.match(SAMPLE_SCRIPT.en.address, /1 Example Street/);
+assert.match(SAMPLE_SCRIPT.he.address, /רחוב הדוגמה 1/);
+console.log("ok: content — same topics per language, short, no brand, no phone number");
 
 // ── 3. The contract ───────────────────────────────────────────────────────
 type Call = { bucket: string; accountId: string };
@@ -93,24 +121,24 @@ const turn = (o: Record<string, unknown>) =>
 async function main() {
   {
     const { d, calls } = deps();
-    const r = await handleSampleAgent(post(turn({ question: "J'ai 400 euros, que me conseillez-vous ?", language: "fr" }), { "x-tamara-signature": "sha256=mock" }), d);
+    const r = await handleSampleAgent(post(turn({ question: "Quels sont vos horaires ?", language: "fr" }), { "x-tamara-signature": "sha256=mock" }), d);
     assert.equal(r.status, 200);
     const body = (await r.json()) as Record<string, unknown>;
     assert.deepEqual(Object.keys(body), ["answer"], "the body is { answer } only");
-    assert.equal(body.answer, sampleAnswer("J'ai 400 euros, que me conseillez-vous ?", "fr"));
+    assert.equal(body.answer, SAMPLE_SCRIPT.fr.hours);
     assert.deepEqual(calls, [{ bucket: SAMPLE_AGENT_LIMIT.bucket, accountId: "mock-ip-key" }], "one per-IP count, keyed by the hashed IP");
     // The signature header changes nothing (accepted, ignored).
-    const r2 = await handleSampleAgent(post(turn({ question: "J'ai 400 euros, que me conseillez-vous ?", language: "fr" })), d);
+    const r2 = await handleSampleAgent(post(turn({ question: "Quels sont vos horaires ?", language: "fr" })), d);
     assert.deepEqual(await r2.json(), body);
   }
   {
     const { d } = deps();
     for (const [o, want] of [
-      [{ question: "", language: "he" }, SAMPLE_GREETING.he],
-      [{ question: "I want to make cappuccinos.", language: "en" }, sampleAnswer("I want to make cappuccinos.", "en")],
-      [{ caller_said: "איך מכינים אספרסו טוב?", language: "he" }, sampleAnswer("איך מכינים אספרסו טוב?", "he")],
-      [{ question: "Comment réussir un bon espresso ?", language: "de" }, sampleAnswer("Comment réussir un bon espresso ?", "fr")],
-      [{ language: "en" }, SAMPLE_GREETING.en],
+      [{ question: "", language: "he" }, SAMPLE_SCRIPT.he.greeting],
+      [{ question: "How much is a haircut?", language: "en" }, SAMPLE_SCRIPT.en.prices],
+      [{ caller_said: "איפה המספרה?", language: "he" }, SAMPLE_SCRIPT.he.address],
+      [{ question: "Où se trouve le salon ?", language: "de" }, SAMPLE_SCRIPT.fr.address],
+      [{ language: "en" }, SAMPLE_SCRIPT.en.greeting],
     ] as const) {
       const r = await handleSampleAgent(post(turn(o)), d);
       assert.equal(r.status, 200, JSON.stringify(o));
@@ -145,7 +173,7 @@ async function main() {
     const { d, downs } = deps({ consume: async () => { throw new Error("mock limiter down"); } });
     const r = await handleSampleAgent(post(turn({ question: "hours", language: "en" })), d);
     assert.equal(r.status, 200, "the limiter down: still answered (fail-open: a live call's turn)");
-    assert.deepEqual(await r.json(), { answer: sampleAnswer("hours", "en") });
+    assert.deepEqual(await r.json(), { answer: SAMPLE_SCRIPT.en.hours });
     assert.equal(downs(), 1, "one log call");
   }
   assert.equal(parseSampleAgentBody({ question: "q".repeat(900) })!.question.length, 500, "the question is capped");
