@@ -210,6 +210,10 @@ export function ConfigForm({
   // The owner WhatsApp number as last loaded/saved: the WhatsApp test only
   // goes to the saved number, so its Test button compares against this.
   const [ownerWhatsappBase, setOwnerWhatsappBase] = useState(initial.ownerWhatsapp);
+  // The server alone judges the number: the stored one can't receive
+  // messages (as loaded/saved), and a new one it has just refused.
+  const [ownerWhatsappInvalid, setOwnerWhatsappInvalid] = useState(initial.ownerWhatsappInvalid === true);
+  const [ownerWhatsappRefused, setOwnerWhatsappRefused] = useState(false);
   // The transfer number is written by the tools PUT too (switching transfer
   // off clears the served number): the config only sends it when edited.
   const [transferBase, setTransferBase] = useState(initial.transferNumber);
@@ -608,6 +612,7 @@ export function ConfigForm({
 
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setDirty(true);
+    if (key === "ownerWhatsapp") setOwnerWhatsappRefused(false);
     setForm((prev) => {
       const next = { ...prev, [key]: value };
       return next;
@@ -725,11 +730,17 @@ export function ConfigForm({
       const endpoint = asUserId
         ? `/api/admin/configs/${asUserId}`
         : "/api/dashboard/config";
-      const { business: _sheetOwned, companySheet: _sheetCopy, transferNumber, ...rest } = form;
+      const { business: _sheetOwned, companySheet: _sheetCopy, ownerWhatsappInvalid: _servedFact, ownerWhatsapp, transferNumber, ...rest } = form;
       void _sheetOwned;
       void _sheetCopy;
+      void _servedFact;
       // Sent only when edited here: the tools switch also writes it.
-      const agentFields = transferNumber !== transferBase ? { ...rest, transferNumber } : rest;
+      // The owner's number too: an old one the server would refuse never blocks another save.
+      const agentFields = {
+        ...rest,
+        ...(transferNumber !== transferBase ? { transferNumber } : {}),
+        ...(ownerWhatsapp !== ownerWhatsappBase ? { ownerWhatsapp } : {}),
+      };
       const res = await fetch(endpoint, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -749,6 +760,13 @@ export function ConfigForm({
         if (voiceFields && voiceFields.length > 0) {
           setVoiceFieldErrors(voiceFields);
           setActiveTile("voice");
+          return;
+        }
+        if (data?.error === "invalid_owner_whatsapp") {
+          setOwnerWhatsappRefused(true);
+          setActiveTile("notifs");
+          setError(t("ownerWhatsappRefused"));
+          setFocusInvalidTick((n) => n + 1);
           return;
         }
         setError(
@@ -773,10 +791,16 @@ export function ConfigForm({
         voiceConfig?: FormState["voiceConfig"];
         voiceChoice?: ServedVoiceChoice;
         recordedGreeting?: boolean;
+        ownerWhatsapp?: string;
+        ownerWhatsappInvalid?: boolean;
         personaConfig?: Persona;
       } | null;
       setTransferBase(transferNumber);
-      setOwnerWhatsappBase(rest.ownerWhatsapp);
+      // The number as the server keeps it; what was typed since the save stays.
+      const storedWhatsapp = saved?.ownerWhatsapp ?? ownerWhatsapp;
+      setOwnerWhatsappBase(storedWhatsapp);
+      setOwnerWhatsappInvalid(saved?.ownerWhatsappInvalid === true);
+      setForm((prev) => (prev.ownerWhatsapp === ownerWhatsapp ? { ...prev, ownerWhatsapp: storedWhatsapp } : prev));
       // A new transfer number changes the prerequisites: refresh the tools state.
       if (transferNumber !== transferBase) {
         const qs = asUserId ? `?asUserId=${encodeURIComponent(asUserId)}` : "";
@@ -871,7 +895,7 @@ export function ConfigForm({
       id: "notifs",
       label: t("wowTileNotifs"),
       tagline: t("wowTagNotifs"),
-      summary: form.ownerWhatsapp ? t("wowNotifsSummaryActive") : t("wowNotifsSummaryInactive"),
+      summary: ownerWhatsappInvalid ? t("ownerWhatsappSummary") : form.ownerWhatsapp ? t("wowNotifsSummaryActive") : t("wowNotifsSummaryInactive"),
       accent: "from-[#22d3ee] to-[#0e7490]",
       icon: (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
@@ -1182,6 +1206,8 @@ export function ConfigForm({
                     t={t}
                     isAdmin={isAdmin}
                     ownerWhatsappSaved={ownerWhatsappBase}
+                    ownerWhatsappInvalid={ownerWhatsappInvalid}
+                    ownerWhatsappRefused={ownerWhatsappRefused}
                     asUserId={asUserId ?? null}
                     ownerEmail={
                       ownerEmail && ownerEmailBase && ownerEmailCardMode(isAdmin, ownerEmailSenderConfigured) !== "hidden"
