@@ -26,6 +26,10 @@ insert into agent_configs (id,user_id,instructions,greeting_instructions,agent_n
  ('00000000-0000-4000-8000-0000000002a2','00000000-0000-4000-8000-0000000001a2','Tu es Mia, réceptionniste mock.','Bonjour !','Mia','marin','fr',null,'gpt-realtime-mini'),
  ('00000000-0000-4000-8000-0000000002a5','00000000-0000-4000-8000-0000000001a5','את מיה, פקידת קבלה (mock).','שלום!','Mia','cedar','he',null,'gpt-realtime-2.1'),
  ('00000000-0000-4000-8000-0000000002a6','00000000-0000-4000-8000-0000000001a6','You are Mia, a mock receptionist.','Hello!','Mia','marin','en',null,'');
+-- The company sheet names each account as its display name does, so the pinned commit (which read
+-- display_name) and the branch (the sheet, lib/business.ts companyName) serve the same business name.
+update agent_configs c set business = jsonb_build_object('identity', jsonb_build_object('name', u.display_name, 'tagline', '', 'email', ''), 'centres', '[]'::jsonb, 'services', '[]'::jsonb)
+  from users u where u.id = c.user_id and u.email like '%@openai21.example.com';
 insert into phone_numbers (user_id,phone_number) values
  ('00000000-0000-4000-8000-0000000001a1','+15550000101'),
  ('00000000-0000-4000-8000-0000000001a3','+15550000103');

@@ -50,6 +50,10 @@ insert into agent_configs (id,user_id,instructions,greeting_instructions,agent_n
  ('00000000-0000-4000-8000-0000000025aa','00000000-0000-4000-8000-0000000005aa','Tu es Mia, réceptionniste mock.','Bonjour !','Mia','marin','fr',null),
  ('00000000-0000-4000-8000-0000000025ab','00000000-0000-4000-8000-0000000005ab','Tu es Mia, réceptionniste mock.','Bonjour !','Mia','marin','fr',null),
  ('00000000-0000-4000-8000-0000000025ac','00000000-0000-4000-8000-0000000005ac','את מיה, פקידת קבלה (mock).','שלום!','Mia','cedar','he','xai');
+-- The company sheet names each account as its display name does, so the pinned commit (which read
+-- display_name) and the branch (the sheet, lib/business.ts companyName) serve the same business name.
+update agent_configs c set business = jsonb_build_object('identity', jsonb_build_object('name', u.display_name, 'tagline', '', 'email', ''), 'centres', '[]'::jsonb, 'services', '[]'::jsonb)
+  from users u where u.id = c.user_id and u.email like '%@m5.example.com';
 -- The stored voice IN SYNC with the columns above (= fromInboundColumns of the row, what every writer stores).
 update agent_configs set voice_config = '{"version":1,"voiceId":"marin","style":"warm","pace":"normal","patience":3,"bargeIn":true,"keyTerms":[],"pronunciations":[],"noiseReduction":8,"languageLock":false,"engine":"auto","advanced":{"speed":null,"model":"gpt-realtime-2","languageHint":"auto","voiceOverrides":{},"minInterruptionMs":500,"idleHangupSec":30,"maxDurationMin":30,"fillers":true,"speakingStyle":"","openaiTurnMode":"server_vad","openaiEagerness":"auto","openaiNoiseReduction":"off","openaiReasoning":"default","grokReasoning":"high"}}'::jsonb
  where user_id in ('00000000-0000-4000-8000-0000000005a2','00000000-0000-4000-8000-0000000005a3','00000000-0000-4000-8000-0000000005a4','00000000-0000-4000-8000-0000000005a5','00000000-0000-4000-8000-0000000005a6','00000000-0000-4000-8000-0000000005aa','00000000-0000-4000-8000-0000000005ab');

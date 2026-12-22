@@ -1467,10 +1467,31 @@
     height: 40px;
     font-size: var(--vx-text-ui);
   }
+  .vx-avatar--rail {
+    width: 32px;
+    height: 32px;
+    font-size: var(--vx-text-label);
+  }
+  /* the phone's sizes; 64 and 128 px from 900 px up */
+  .vx-avatar--card {
+    width: 56px;
+    height: 56px;
+    font-size: var(--vx-text-lede);
+  }
   .vx-avatar--head {
-    width: 72px;
-    height: 72px;
+    width: 96px;
+    height: 96px;
     font-size: var(--vx-text-h2-compact);
+  }
+  @media (min-width: 56.25rem) {
+    .vx-avatar--card {
+      width: 64px;
+      height: 64px;
+    }
+    .vx-avatar--head {
+      width: 128px;
+      height: 128px;
+    }
   }
   /* on ultramarine the disc is inverted */
   [data-ground="accent"] .vx-avatar {
@@ -5349,6 +5370,30 @@
     margin-block: var(--vx-space-2);
     min-width: 0;
   }
+  /* the picture and its words: ONE button, the picker's */
+  .vx-agent-head__face {
+    flex: none;
+    display: grid;
+    justify-items: center;
+    gap: var(--vx-space-2);
+    padding: 0;
+    border: 0;
+    border-radius: var(--vx-radius-card);
+    background: transparent;
+    color: var(--vx-on-ground);
+    font: inherit;
+    font-size: var(--vx-text-label);
+    text-decoration: underline;
+    text-decoration-thickness: var(--vx-underline-w);
+    text-underline-offset: var(--vx-underline-offset);
+    cursor: pointer;
+  }
+  .vx-agent-head__face:hover {
+    text-decoration-thickness: var(--vx-underline-w-hover);
+  }
+  .vx-agent-head__face:disabled {
+    cursor: default;
+  }
   .vx-agent-head__whotext {
     display: grid;
     justify-items: start;
@@ -5636,11 +5681,27 @@
     white-space: nowrap;
   }
   /* (d) the state dot: one SHAPE per state (the word is in the link's text for screen readers) */
+  /* on the avatar's edge, over a white disc that cuts it out of the picture */
+  .vx-app__face {
+    position: relative;
+    flex: none;
+    display: inline-flex;
+  }
+  .vx-app__badge {
+    position: absolute;
+    inset-block-end: -3px;
+    inset-inline-end: -3px;
+    display: grid;
+    place-items: center;
+    width: 14px;
+    height: 14px;
+    border-radius: var(--vx-radius-dot);
+    background: var(--vx-surface-raised);
+  }
   .vx-app__dot {
     flex: none;
     width: 10px;
     height: 10px;
-    margin-inline: 5px;
     border-radius: var(--vx-radius-dot);
   }
   .vx-app__dot[data-state="online"] {

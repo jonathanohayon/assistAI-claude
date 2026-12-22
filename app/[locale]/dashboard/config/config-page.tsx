@@ -32,6 +32,7 @@ import {
   getSpokenPhoneDirectiveByPlan,
   getSpokenTimeDirectiveByPlan,
 } from "@/lib/settings";
+import { spokenCompanyName } from "@/lib/spoken-company-name";
 import { getTileToggles } from "@/lib/tile-toggles";
 
 import { SetupChecklist } from "@/components/dashboard/SetupChecklist";
@@ -89,6 +90,7 @@ export async function TenantConfigPage({
       subscriptionPlan: users.subscriptionPlan,
       googleRefreshToken: users.googleRefreshToken,
       companySheet: users.companySheet,
+      displayName: users.displayName,
       door: users.door,
     })
     .from(users)
@@ -334,6 +336,7 @@ export async function TenantConfigPage({
         planLabel={planLabel}
         primaryPhone={primaryPhone?.phoneNumber ?? null}
         lastUpdatedLabel={lastUpdated}
+        accountName={(await spokenCompanyName({ id: session.user.id, displayName: me?.displayName ?? null }, null)).name}
         stats={stats}
       />
     </main>

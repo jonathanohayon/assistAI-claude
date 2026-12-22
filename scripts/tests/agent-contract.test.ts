@@ -12,11 +12,11 @@ const cfg = {
   voice: "cedar", model: "gpt-realtime-2", speed: 1.13, realtimeProvider: "xai", voiceProfile: null, noiseReductionLevel: 6,
   agentName: "Tamara", primaryLanguage: "he", greetingInstructions: "שלום!", aiDisclosureEnabled: true, aiDisclosureText: "",
   personaConfig: { version: 1, name: "Tamara", primaryLanguage: "he", greeting: { mode: "custom", text: "שלום!" }, languages: ["en"], aiDisclosure: { enabled: true, text: "" } },
-  instructions: "Mock persona.", business: null, knowledge: null,
+  instructions: "Mock persona.", business: { identity: { name: "Salon Mock", tagline: "", email: "" }, centres: [], services: [] }, knowledge: null,
   ownerWhatsapp: "+972500000000", transferNumber: "+97230000000", reminderEnabled: true, ownerDigestEnabled: false,
   forwardingVerifiedAt: new Date("2026-11-10T10:00:00Z"),
 };
-const user = { id: cfg.userId, displayName: "Salon Mock", subscriptionPlan: "premium", companySheet: null };
+const user = { id: cfg.userId, displayName: "Mock Person", subscriptionPlan: "premium", companySheet: null };
 
 const agent = agentFromReceptionist(cfg);
 assert.equal(agent.recipe, "receptionist");
@@ -36,6 +36,7 @@ assert.deepEqual(
   { ownerWhatsapp: "+972500000000", transferNumber: "+97230000000", reminderEnabled: true, ownerDigestEnabled: false, businessName: "Salon Mock", plan: "premium" },
 );
 assert.equal(acct.forwardingVerifiedAt, "2026-11-10T10:00:00.000Z");
+assert.ok(!JSON.stringify(acct).includes("Mock Person"), "users.display_name (a person's name after a Google sign-up) is never the business name");
 // an account without an agent_configs row (outbound-only paths)
 assert.equal(accountFrom(user, null).transferNumber, "");
 

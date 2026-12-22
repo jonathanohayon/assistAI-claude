@@ -60,6 +60,7 @@ const READERS: Reader[] = [
   { file: "lib/connectors/trial-end-number.ts", kind: "projection", returns: "owner (vox account / billing pages, e-mail): number-released-at-pause boolean" },
   { file: "lib/expired-numbers-deps.ts", kind: "projection", returns: "owner (release warning e-mail): an ended-by-an-admin boolean" },
   { file: "app/api/dashboard/call-me/route.ts", kind: "projection", returns: "owner: a 429 rate limit from the last call_me_started time" },
+  { file: "lib/spoken-company-name.ts", kind: "projection", returns: "owner (settings preview, own greeting): was the account created with Google, a boolean that keeps or drops its own name" },
   // ── admin only ──
   { file: "app/api/admin/internal-recent-events/route.ts", kind: "admin", returns: "INTERNAL_SECRET / admin: raw recent events" },
   { file: "app/api/dashboard/campaigns/[id]/live/route.ts", kind: "admin", returns: "requireAdmin: the live campaign console's events" },
@@ -78,7 +79,7 @@ const READERS: Reader[] = [
   { file: "lib/events/scrub-account.ts", kind: "internal", returns: "the account-deletion scrub" },
   { file: "lib/voice-try/purge.ts", kind: "internal", returns: "the vox try purge" },
   { file: "lib/voice/fallback-event.ts", kind: "internal", returns: "the voice fallback event's dedup" },
-  { file: "lib/old-default-greeting-event.ts", kind: "internal", returns: "the old-default-greeting event's dedup (once per account)" },
+  { file: "lib/once-per-account-event.ts", kind: "internal", returns: "the once-per-account events' dedup (old default greeting, Google name)" },
 ];
 
 // ── Registry: every module that selects from `events` is in the table ──
@@ -430,6 +431,14 @@ async function main() {
     assert.equal(await endedByAdmin(OWNER_ID, new Date(0)), true, "presence: the planted row was read");
     projectionsOk("expired-numbers endedByAdmin");
     tested.add("lib/expired-numbers-deps.ts");
+  }
+  {
+    const { spokenCompanyNameReader } = await import("../../lib/spoken-company-name");
+    asOwner();
+    seed(plantedRows);
+    assert.deepEqual(await spokenCompanyNameReader()({ id: OWNER_ID, displayName: "Mock Person" }, null), { name: "", withheld: "Mock Person" }, "presence: the planted row was read");
+    projectionsOk("spoken-company-name");
+    tested.add("lib/spoken-company-name.ts");
   }
   {
     // call-me dials a real line when it passes: its events read is checked on the source.

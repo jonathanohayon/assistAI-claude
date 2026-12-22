@@ -75,7 +75,10 @@ const rowOf = (html: string) => {
   const i = html.indexOf("data-number-choice=");
   assert.ok(i >= 0, "the number row");
   const start = html.lastIndexOf("<div", i);
-  return html.slice(start, html.indexOf('data-fixed="hold"', i));
+  // The number is its panel's last row.
+  const end = html.indexOf("</dl>", i);
+  assert.ok(end > i, "the panel's end");
+  return html.slice(start, end);
 };
 
 async function main() {
