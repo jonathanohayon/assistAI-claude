@@ -10,6 +10,7 @@
 //   @/lib/campaigns/import   → records the Google Sheet fetch (campaigns import)
 //   @/lib/twilio-numbers     → no Twilio: no number available, nothing bought
 //   @/lib/phone/provision    → records the purchase, never buys
+//   @/lib/greeting-warm      → the REAL warm, its background work recorded
 import { registerHooks } from "node:module";
 
 const here = (f) => new URL(f, import.meta.url).href;
@@ -21,6 +22,7 @@ const MAP = {
   "@/lib/campaigns/import": here("./mock-import.ts"),
   "@/lib/twilio-numbers": here("./mock-twilio-numbers.ts"),
   "@/lib/phone/provision": here("./mock-provision.ts"),
+  "@/lib/greeting-warm": here("./mock-greeting-warm.ts"),
 };
 globalThis.__sitePendingHooks = true;
 registerHooks({
