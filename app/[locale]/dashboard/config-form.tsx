@@ -1336,9 +1336,12 @@ export function ConfigForm({
 
       {/* ── Floating save dock — aligné sur le visuel wow ───────────── */}
       {sectionShowsSaveDock(section) && (
-      <div ref={dockRef} data-save-dock-bar className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center pb-6">
+      <div ref={dockRef} data-save-dock-bar className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-6">
         <div
-          className="pointer-events-auto flex items-center gap-4 rounded-full border border-white/50 bg-white/85 px-2 py-2 pl-5 shadow-[0_12px_40px_-8px_rgba(190,24,93,0.25)] backdrop-blur-xl anim-fade-up"
+          className={`pointer-events-auto flex items-center gap-4 border border-white/50 bg-white/85 px-2 py-2 pl-5 shadow-[0_12px_40px_-8px_rgba(190,24,93,0.25)] backdrop-blur-xl anim-fade-up ${
+            // A refusal can take several lines on a phone: round ends would cut into them.
+            error ? "rounded-3xl" : "rounded-full"
+          }`}
           style={{ animationDelay: "700ms" }}
         >
           <span className="inline-flex items-center gap-2 text-xs font-medium text-[#831843]">
