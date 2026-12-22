@@ -4,9 +4,11 @@ import { agentRouteErrorResponse } from "@/lib/api/safe-error";
 import { AGENT_CALLER_UNAUTHORIZED_BODY, requireAgentCaller, resolveAgentCallerGoogle } from "@/lib/google";
 import { invalidDateError, isRealIsoDate } from "@/lib/iso-date";
 import { callerTimeZone } from "@/lib/booking-hours-load";
+import { clientNumberKey, textHasNumber } from "@/lib/client-number-match";
 import { zonedToUTCISO } from "@/lib/tz";
 
-const normalize = (s: string) => s.replace(/[^\d]/g, "");
+/** Read by the agent, which asks the caller again. */
+const INCOMPLETE = { error: "phone_incomplete", message: "Demande à la personne son numéro de téléphone complet." };
 
 export async function POST(req: NextRequest) {
   // No internal secret and no session → 401 before anything else.
@@ -17,6 +19,9 @@ export async function POST(req: NextRequest) {
   if (!phone) {
     return NextResponse.json({ error: "Téléphone requis" }, { status: 400 });
   }
+  // Whole numbers only.
+  const key = clientNumberKey(phone);
+  if (!key) return NextResponse.json(INCOMPLETE, { status: 400 });
   // A date that does not exist (2026-02-30) would be rolled over to another
   // day by zonedToUTCISO: refuse it before any tenant or Google lookup.
   if (date && !isRealIsoDate(date)) {
@@ -40,7 +45,6 @@ export async function POST(req: NextRequest) {
       { status: 404 },
     );
   }
-  const phoneDigits = normalize(phone);
   // G2: the account's zone (NULL = Asia/Jerusalem): the day's bounds and the
   // offsets Google writes in the returned start / end.
   const tz = callerTimeZone(caller);
@@ -69,7 +73,7 @@ export async function POST(req: NextRequest) {
     });
 
     const events = (res.data.items || [])
-      .filter((e) => normalize(e.description || "").includes(phoneDigits))
+      .filter((e) => textHasNumber(e.description, key))
       .map((e) => ({
         eventId: e.id,
         summary: e.summary,
