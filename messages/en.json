@@ -1531,8 +1531,6 @@
     "testCallError": "Test call failed.",
     "testCallInvalid": "Invalid number (format +972…).",
     "testCallNoCallerId": "No sending number available (add a number to your account).",
-    "testCallTrialEnded": "The campaigns trial has ended: the test call was not placed.",
-    "testCallTrialMinutesUsed": "All the campaigns trial minutes are used: the test call was not placed.",
     "monitorTitle": "Live monitor",
     "monitorInFlight": "Calls in flight",
     "monitorPickup": "Pickup rate",
