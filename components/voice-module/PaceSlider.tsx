@@ -35,6 +35,7 @@ export function PaceSlider({
   onPace,
   onReset,
   error,
+  note,
 }: {
   label: string;
   words: Record<PaceWordKey, string>;
@@ -48,6 +49,8 @@ export function PaceSlider({
   onReset: () => void;
   /** A refused save names the pace (./field-errors.ts). */
   error?: FieldErrorInfo;
+  /** One sentence under the notches (the voice takes the pace as an instruction). */
+  note?: { id: string; text: string };
 }) {
   const index = paceIndex(value);
   const current = custom ? words.custom : words[PACE_WORD_KEYS[index] ?? "normal"];
@@ -103,7 +106,7 @@ export function PaceSlider({
           aria-valuetext={current}
           aria-invalid={ariaInvalid(error)}
           data-vm-invalid={ariaInvalid(error) ? "" : undefined}
-          aria-describedby={describedBy(error?.domId)}
+          aria-describedby={describedBy(note?.id, error?.domId)}
           onChange={(e) => {
             e.currentTarget.dataset[MOVED] = "1";
             onPace(Number(e.currentTarget.value));
@@ -124,6 +127,11 @@ export function PaceSlider({
         <span className="text-center">{words.normal}</span>
         <span className="text-end">{words.very_fast}</span>
       </div>
+      {note ? (
+        <p id={note.id} data-vm-pace-note className={`m-0 mt-2 ${HINT}`}>
+          {note.text}
+        </p>
+      ) : null}
       <FieldErrorLine error={error} />
     </div>
   );
