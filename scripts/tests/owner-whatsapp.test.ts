@@ -41,8 +41,10 @@ async function main() {
     assert.deepEqual(await parse(raw, "unknown"), REFUSED);
     assert.deepEqual(await parse(raw, "unreadable"), REFUSED);
   }
-  assert.deepEqual(await parse("03 000 0123"), saved("+97230000123"));
-  for (const raw of ["05000001234", "05000"]) assert.deepEqual(await parse(raw), REFUSED, "too long, too short");
+  for (const [raw, value] of [["03-000-0123", "+97230000123"], ["02 000 0123", "+97220000123"], ["090000123", "+97290000123"]]) assert.deepEqual(await parse(raw), saved(value));
+  // Could be French (an account that never set its zone counts as Israeli), or no number at all.
+  for (const raw of ["06 00 00 00 12", "07 00 00 00 12", "0770000123", "01 00 00 00 12", "05000001234", "050000012", "05000", "0300001234", "030000123456"])
+    assert.deepEqual(await parse(raw), REFUSED, raw);
 
   // The stored value sent back as it is: kept, even a wrong one. Anything else is judged.
   assert.deepEqual(await parse("+0500000123", "unknown", "+0500000123"), saved("+0500000123"));
