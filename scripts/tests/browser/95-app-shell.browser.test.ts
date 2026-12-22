@@ -567,6 +567,47 @@ async function railFollowsWrites(VOX: string, account: number): Promise<void> {
     assert.ok((await railRows(page)).some((r) => r.id === secondId), "rail: the re-read also brings the psql-written second agent");
     ok(`rail: a rename → the row reads « ${renamed} » (and the re-read lists the second agent), no reload`);
 
+    // The avatar picker, by keyboard, then saved with the page's one save bar.
+    {
+      const pictures: string[] = [];
+      const seen = (r: import("playwright-core").Request) => void (r.url().includes("/vox/avatars/") && pictures.push(r.url()));
+      page.on("request", seen);
+      const opener = page.locator("main [data-avatar-open]");
+      const checked = () => page.evaluate(() => document.querySelector<HTMLInputElement>("dialog[open] [data-avatar-group] input:checked")?.value ?? null);
+      const focused = () => page.evaluate(() => ({ radio: (document.activeElement as HTMLInputElement | null)?.type === "radio", opener: !!document.activeElement?.hasAttribute("data-avatar-open") }));
+      const head = () => page.locator("main [data-agent-head] [data-agent-avatar]").getAttribute("data-agent-avatar");
+      const open = async () => {
+        await opener.focus();
+        await page.keyboard.press("Enter");
+        await waitUntil("avatar: the picker open, the focus on its checked choice", async () => (await focused()).radio, 10_000);
+      };
+      assert.equal(await head(), "none", "avatar: none by default (the initial)");
+      assert.equal(await page.locator("[data-avatar-group]").count(), 0, "avatar: the closed picker holds no picture");
+      await open();
+      assert.equal(await checked(), "", "avatar: « Sans avatar » checked when none is stored");
+      await waitUntil("avatar: the 20 pictures requested once open", async () => new Set(pictures).size === 20, 10_000);
+      // The arrows walk the ONE group (from the last choice, Down wraps to the first).
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowDown");
+      assert.equal(await checked(), "02", "avatar: two Down → avatar 2");
+      await page.keyboard.press("Escape");
+      await waitUntil("avatar: Escape closes, the focus back on the button", async () => (await focused()).opener && (await page.locator("dialog[open]").count()) === 0, 10_000);
+      assert.equal(await head(), "none", "avatar: Escape changes nothing");
+      await open();
+      await page.keyboard.press("ArrowDown");
+      await page.locator("[data-avatar-apply]").click();
+      assert.equal(await head(), "01", "avatar: the choice shows at once");
+      assert.equal(await page.locator("[data-avatar-unsaved]").count(), 1, "avatar: the header says it is not saved yet");
+      const stored = () => psql("select coalesce(avatar, 'none') from connectors where id = :'cid';", { cid: created.id }).trim();
+      assert.equal(stored(), "none", "avatar: not stored before the save");
+      await save.click();
+      await waitUntil("avatar: stored by the page's save", async () => stored() === "01", 20_000);
+      await waitUntil("avatar: the unsaved note gone", async () => (await page.locator("[data-avatar-unsaved]").count()) === 0, 10_000);
+      await noReload("the avatar");
+      page.off("request", seen);
+      ok("avatar: the picker by keyboard (no picture before it opens, arrows, Escape + focus back), « Choisir » + the page's save → stored");
+    }
+
     // Off. The product shows a NUMBERLESS agent as « À terminer » whatever its on / off
     // (components/vox/agents.ts voxAgentOf, the rail AND the « Mes agents » card), so the agent gets
     // a number first (psql: a reserved +33 1 99 00 number, not a mutation: the rail still shows

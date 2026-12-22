@@ -943,6 +943,12 @@
         "switchOn": "On",
         "switchOff": "Off",
         "name": "Name",
+        "avatar": {
+          "choose": "Choose an avatar",
+          "alt": "Avatar {n}",
+          "none": "No avatar",
+          "apply": "Choose"
+        },
         "url": "Agent address",
         "urlPlaceholder": "https://",
         "urlKept": "Saved",

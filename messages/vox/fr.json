@@ -943,6 +943,12 @@
         "switchOn": "Activé",
         "switchOff": "Désactivé",
         "name": "Nom",
+        "avatar": {
+          "choose": "Choisir un avatar",
+          "alt": "Avatar {n}",
+          "none": "Sans avatar",
+          "apply": "Choisir"
+        },
         "url": "Adresse de l'agent",
         "urlPlaceholder": "https://",
         "urlKept": "Enregistrée",

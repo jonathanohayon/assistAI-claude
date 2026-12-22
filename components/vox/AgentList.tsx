@@ -1,7 +1,7 @@
 // V5: "Mes agents" (C2 .app .agents, C3 look). A server component: it only
 // draws the view the server decided (components/vox/agents.ts); the only
 // client pieces are the kit's Pill and the number's copy button.
-//   card   = the name (the card's ONE link, to the agent's settings), the
+//   card   = the round avatar (or the initial), the name (the card's ONE link, to the agent's settings), the
 //            Pill (four states + "À vérifier", never colour alone), the one
 //            setup or unreachable line, the number in mono with "Copier"
 //            beside it, outside the link (NEVER the admin's label), the
@@ -16,6 +16,7 @@ import Link from "next/link";
 
 import { formatConnectorPrice } from "@/lib/connectors/list-view";
 
+import { AgentAvatar } from "./AgentAvatar";
 import type { VoxAddView, VoxAgent, VoxAgentsView } from "./agents";
 import { Button, TextLink } from "./Button";
 import { EmptyState } from "./EmptyState";
@@ -75,11 +76,14 @@ function AgentCard({
   return (
     <li className="vx-agent" data-agent={agent.id} data-pill={paused ? "paused" : agent.pill}>
       <div className="vx-agent__head">
-        <h3>
-          <Link href={voxAgentHref(locale, agent.id)} className="vx-agent__link">
-            {name}
-          </Link>
-        </h3>
+        <div className="vx-agent__who">
+          <AgentAvatar avatar={agent.avatar} name={name} alt={(n) => t("account.agent.avatar.alt", { n })} size="row" />
+          <h3>
+            <Link href={voxAgentHref(locale, agent.id)} className="vx-agent__link">
+              {name}
+            </Link>
+          </h3>
+        </div>
         {paused ? <Pill state="off" label={t("account.agents.paused")} /> : <Pill state={agent.state} />}
       </div>
       {/* M10 (VP 14/12): what the caller gets while the agent is unreachable depends on the role: in "lead"

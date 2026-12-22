@@ -50,7 +50,11 @@ const landing = async (l: (typeof VOX_LOCALES)[number]) => renderToStaticMarkup(
 async function main() {
   // ── 1. The photo files ────────────────────────────────────────────────────
   const dir = path.join(ROOT, "public", "vox");
-  const onDisk = readdirSync(dir).map((f) => `/vox/${f}`).sort();
+  const onDisk = readdirSync(dir)
+    // The agents' avatars have their own list and test (vox-agent-avatars.test.ts).
+    .filter((f) => f !== "avatars")
+    .map((f) => `/vox/${f}`)
+    .sort();
   assert.deepEqual(onDisk, [...voxPhotoFiles()].sort(), "photos.ts = the files in public/vox");
   for (const f of onDisk) assert.ok(PUBLIC_FILES.has(f), `${f} is a declared public file`);
   for (const f of onDisk) {

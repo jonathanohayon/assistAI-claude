@@ -170,8 +170,11 @@ const attr = (html: string, name: string) => new RegExp(`${name}="([^"]*)"`).exe
       assert.doesNotMatch(ro, /data-agent-way/, `${l}: write off → no way line`);
     }
   }
-  // The header's buttons: the mic slot only (one action); none without it.
-  assert.doesNotMatch(head(editor("fr", SEEDS.onlinePassed)), /<button/, "no action in the header without the mic");
+  // The header's buttons: « Choisir un avatar » and the mic slot (none without it).
+  const headButtons = head(editor("fr", SEEDS.onlinePassed)).match(/<button[^>]*>/g) ?? [];
+  assert.equal(headButtons.length, 1, "one button in the header without the mic");
+  assert.match(headButtons[0], /data-avatar-open/, "it is the avatar's");
+  assert.doesNotMatch(head(editor("fr", SEEDS.onlinePassed, { write: false })), /<button/, "write off → none");
   // Mutant: the sensor sees a pulse on a no-signal agent.
   assert.notEqual(attr(head(editor("fr", SEEDS.onlineNoSignal)).replace('data-pulse="off"', 'data-pulse="on"'), "data-pulse"), "off", "mutant: a planted pulse is seen");
   ok("header: state word + dot (pulse only online + success), the name as h1, the number, one way line per state (fr + en), none with write off");
