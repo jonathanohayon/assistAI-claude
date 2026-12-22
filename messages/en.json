@@ -874,6 +874,7 @@
     "whatsappSubtitle": "After every call, a summary is sent via WhatsApp to the caller and the owner.",
     "ownerWhatsappLabel": "Owner's WhatsApp number",
     "ownerWhatsappHint": "International format, e.g., +972500000000. Leave blank to disable.",
+    "ownerWhatsappRefused": "This number was not saved. Write it with the country code, for example +33 6 00 00 00 00 or +972 50 000 0000.",
     "whatsappTestNeedsSaved": "Save a number to send a test.",
     "whatsappTestSaveFirst": "Save the number before testing it.",
     "whatsappTestSent": "Test message sent to {number}.",
