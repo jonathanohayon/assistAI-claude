@@ -10,9 +10,10 @@
 //   POST JSON { call_id, turn_id, language, question, caller_said, history }
 //   history = the last 6 turns ({ role: "user" | "agent", text });
 //   reply { "answer": "…" }; budget 2500 ms; past it (or no answer) Tamara
-//   says she can't check right now and offers to take a message, never
-//   guesses; X-Tamara-Signature = hex HMAC-SHA256 of the raw body, ONLY when
-//   a secret is set.
+//   says she can't check right now (told never to guess) and takes no message
+//   (lib/agent/lead-agent.ts); the request stays in the call log;
+//   X-Tamara-Signature = hex HMAC-SHA256 of the raw body, ONLY when a secret
+//   is set.
 // The "voice only" mode (the agent decides every word, lib/agent-brain.ts)
 // is presented under the same contract (VP review, 2026-11-12).
 
@@ -249,9 +250,9 @@ export function buildConnectContent(l: LandingLocale, _sw: LandingSwitches = LAN
       budget: {
         title: t({ fr: "2 500 ms pour répondre", en: "2,500 ms to answer", he: "2,500 מילישניות לענות" }),
         body: t({
-          fr: "Passé ce délai, ou sans réponse valide, Tamara dit à l'appelant qu'elle ne peut pas vérifier pour l'instant et propose de prendre un message. Elle n'invente jamais la réponse.",
-          en: "Past that, or without a valid answer, Tamara tells the caller she can't check right now and offers to take a message. She never makes the answer up.",
-          he: "אחרי הזמן הזה, או בלי תשובה תקינה, Tamara אומרת למתקשר שהיא לא יכולה לבדוק כרגע ומציעה להשאיר הודעה. היא אף פעם לא ממציאה תשובה.",
+          fr: "Passé ce délai, ou sans réponse valide, Tamara dit à l'appelant qu'elle ne peut pas vérifier pour l'instant. Vous retrouvez la demande dans le journal d'appels. Elle a pour consigne de ne jamais inventer la réponse.",
+          en: "Past that, or without a valid answer, Tamara tells the caller she can't check right now. You find the request in the call log. She is instructed never to invent the answer.",
+          he: "אחרי הזמן הזה, או בלי תשובה תקינה, Tamara אומרת למתקשר שהיא לא יכולה לבדוק כרגע. הבקשה נשמרת ברשימת השיחות. היא קיבלה הנחיה לא להמציא תשובה אף פעם.",
         }),
       },
       signature: {
@@ -332,9 +333,9 @@ export function buildConnectContent(l: LandingLocale, _sw: LandingSwitches = LAN
           id: "slow",
           question: t({ fr: "Et s'il est lent ?", en: "What if it's slow?", he: "ומה אם הוא איטי?" }),
           answer: t({
-            fr: "Votre agent a 2,5 secondes. Au-delà, Tamara dit à l'appelant qu'elle ne peut pas vérifier pour l'instant et propose de prendre un message. Elle n'invente pas la réponse.",
-            en: "Your agent has 2.5 seconds. Past that, Tamara tells the caller she can't check right now and offers to take a message. She does not make the answer up.",
-            he: "לסוכן שלכם יש 2.5 שניות. אחרי זה Tamara אומרת למתקשר שהיא לא יכולה לבדוק כרגע ומציעה להשאיר הודעה. היא לא ממציאה תשובה.",
+            fr: "Votre agent a 2,5 secondes. Au-delà, Tamara dit à l'appelant qu'elle ne peut pas vérifier pour l'instant. Vous retrouvez la demande dans le journal d'appels. Elle a pour consigne de ne jamais inventer la réponse.",
+            en: "Your agent has 2.5 seconds. Past that, Tamara tells the caller she can't check right now. You find the request in the call log. She is instructed never to invent the answer.",
+            he: "לסוכן שלכם יש 2.5 שניות. אחרי זה Tamara אומרת למתקשר שהיא לא יכולה לבדוק כרגע. הבקשה נשמרת ברשימת השיחות. היא קיבלה הנחיה לא להמציא תשובה אף פעם.",
           }),
         },
         {
