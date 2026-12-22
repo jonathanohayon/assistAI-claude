@@ -102,18 +102,6 @@ async function main() {
     const r = (await db.execute(q)) as unknown as unknown[] | { rows: unknown[] };
     return (Array.isArray(r) ? r : r.rows) as Record<string, unknown>[];
   };
-  /** md5 of one table's full content. */
-  const md5 = async (table: string) =>
-    String((await rows(sql.raw(`select coalesce(md5(string_agg(x::text, '|' order by x::text)), '') as h from "${table}" x`)))[0].h);
-  /** md5 of every public table: the whole database, to prove "nothing changed". */
-  const allTables = async () => {
-    const names = (await rows(sql`select tablename from pg_tables where schemaname = 'public' order by 1`)).map((r) => String(r.tablename));
-    const out: Record<string, string> = {};
-    for (const n of names) out[n] = await md5(n);
-    return out;
-  };
-  const changed = (a: Record<string, string>, b: Record<string, string>) => Object.keys({ ...a, ...b }).filter((k) => a[k] !== b[k]);
-
   // What the route schedules after the response (next/server after()): the
   // tasks are recorded, never run, so no LLM is ever called.
   const analysisTasks: Array<() => Promise<unknown>> = [];
@@ -242,9 +230,6 @@ async function main() {
     const [r] = await rows(sql`SELECT status, completed_at IS NOT NULL AS done FROM campaigns WHERE id = ${C}`);
     return { status: String(r.status), done: r.done === true };
   };
-  const doneEvents = async () =>
-    Number((await rows(sql`SELECT count(*)::int AS n FROM events WHERE event = 'campaign_call_done'`))[0].n);
-
   const failures: string[] = [];
   let passed = 0;
   const test = async (name: string, fn: () => Promise<void>) => {
