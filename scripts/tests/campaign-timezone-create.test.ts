@@ -32,8 +32,7 @@ const BAD = [
   "Mars/Phobos",
   "Garbage",
   "Jerusalem",
-  "Asia/Jerusalem ",
-  " Asia/Jerusalem",
+  " Not/AZone ",
   "Asia/Jerusalem/",
   "/Asia/Jerusalem",
   "+02:00",
@@ -50,9 +49,13 @@ const BAD = [
   `Asia/${"x".repeat(80)}`,
 ];
 
+// Spaces around a real zone: not a zone name, but the create drops them.
+const PADDED = ["Asia/Jerusalem ", " Asia/Jerusalem"];
+
 // 1. The rule.
 for (const z of GOOD) assert.equal(isCampaignTimezone(z), true, z);
 for (const z of BAD) assert.equal(isCampaignTimezone(z), false, JSON.stringify(z));
+for (const z of PADDED) assert.equal(isCampaignTimezone(z), false, `${JSON.stringify(z)}: the rule itself is strict`);
 for (const z of [undefined, null, 42, {}, ["Asia/Jerusalem"]]) assert.equal(isCampaignTimezone(z), false, String(z));
 assert.equal(isCampaignTimezone(DEFAULT_CALL_WINDOW.timezone), true, "the default zone passes its own rule");
 // The shape is what keeps these out: JavaScript itself accepts them, and
@@ -70,6 +73,10 @@ for (const z of GOOD) {
   const p = planCallWindow(win(z));
   assert.deepEqual(p, { ok: true, callWindow: { timezone: z, days: [0, 1, 2, 3, 4], startHour: 9, endHour: 18, respectDnc: true } }, z);
 }
+for (const z of PADDED) {
+  const p = planCallWindow(win(z));
+  assert.equal(p.ok && p.callWindow.timezone, "Asia/Jerusalem", JSON.stringify(z));
+}
 // No window, or no timezone in it (absent, empty, not a string): the default zone, as before.
 assert.deepEqual(planCallWindow(undefined), { ok: true, callWindow: { ...DEFAULT_CALL_WINDOW } });
 assert.deepEqual(planCallWindow("x"), { ok: true, callWindow: { ...DEFAULT_CALL_WINDOW } });
@@ -77,7 +84,7 @@ for (const none of [undefined, "", 42, null]) {
   const p = planCallWindow(win(none));
   assert.equal(p.ok && p.callWindow.timezone, DEFAULT_CALL_WINDOW.timezone, String(none));
 }
-console.log("  ok planCallWindow: real zones stored as sent; no timezone → the default zone");
+console.log("  ok planCallWindow: real zones stored as sent, spaces around them dropped; no timezone → the default zone");
 
 // 4. normalizeCallWindow itself keeps the text (it also reads the STORED
 //    value when a PATCH is planned: a bad stored zone must stay different
