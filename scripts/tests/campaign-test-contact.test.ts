@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { PgDialect } from "drizzle-orm/pg-core";
 
 import { isTestContact, notTestContactSql, TEST_CONTACT_VALUE, TEST_CONTACT_VAR, testContactVars } from "../../lib/campaigns/test-contact";
+import { validateContacts } from "../../lib/campaigns/validate";
 
 // The marker is the one already stored in production rows: it must not move.
 assert.equal(TEST_CONTACT_VAR, "__test");
@@ -50,5 +51,15 @@ assert.equal(q.sql, "(vars->>'__test') IS DISTINCT FROM 'true'");
 assert.deepEqual(q.params, []);
 assert.notEqual(notTestContactSql(), notTestContactSql(), "a fresh SQL object each call");
 console.log(`  ok notTestContactSql: ${q.sql}, no parameter`);
+
+// An import can never write the marker: a file column named __test is dropped,
+// the contact and its other columns are kept.
+const imported = validateContacts([
+  { phoneNumber: "+15550109001", contactName: "Mock Contact", vars: { __test: "true", " __test ": "true", city: "Mockville", test: "true" } },
+]);
+assert.deepEqual(imported.rejected, []);
+assert.deepEqual(imported.accepted.map((c) => c.vars), [{ city: "Mockville", test: "true" }]);
+assert.equal(isTestContact(imported.accepted[0].vars), false);
+console.log("  ok an imported __test column is dropped: a real contact is never taken for a test contact");
 
 console.log("ALL CAMPAIGN TEST CONTACT TESTS PASSED");

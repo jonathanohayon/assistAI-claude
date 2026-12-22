@@ -5,11 +5,14 @@
 //   - campaign-result: it never takes the retry branch (isTestContact);
 //   - status start (relaunch): it is left out of the re-queue (notTestContactSql).
 // The marker's writer and both readers use this file, so they cannot drift.
+// An import drops a column of that name (validateContacts, lib/campaigns/validate.ts).
 // Pure (no DB access). Totals, lists and counts do not look at the marker.
 
 import { sql, type SQL } from "drizzle-orm";
 
-export const TEST_CONTACT_VAR = "__test";
+import { TEST_CONTACT_VAR } from "@/lib/campaigns/constants";
+
+export { TEST_CONTACT_VAR };
 export const TEST_CONTACT_VALUE = "true";
 
 /** The vars a test call's contact is written with. A fresh object each call. */
