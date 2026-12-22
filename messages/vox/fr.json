@@ -1127,8 +1127,14 @@
             "soon": "Bientôt",
             "noMatch": "Aucun pays ne correspond.",
             "reasons": {
-              "documents": "Justificatifs demandés par ce pays",
+              "documents": "Justificatifs demandés",
+              "price": "Trop cher pour l'offre actuelle",
               "unavailable": "Pas encore proposé"
+            },
+            "reasonsFull": {
+              "documents": "Bientôt : justificatifs demandés par ce pays",
+              "price": "Bientôt : trop cher pour l'offre actuelle",
+              "unavailable": "Bientôt : pas encore proposé dans ce pays"
             }
           },
           "offer": "Numéros proposés",
@@ -1147,7 +1153,8 @@
           "noneContains": "Aucun numéro disponible ne contient « {digits} ». Essayez d'autres chiffres ou videz le champ.",
           "contains": {
             "label": "Contient",
-            "hint": "Facultatif : des chiffres que le numéro doit contenir ({min} à {max}), sans le zéro initial.",
+            "hint": "Facultatif : des chiffres que le numéro doit contenir ({min} à {max}).",
+            "hintZero": "Facultatif : des chiffres que le numéro doit contenir ({min} à {max}), sans le zéro initial.",
             "search": "Rechercher",
             "invalid": "Entrez de {min} à {max} chiffres, ou videz le champ."
           },

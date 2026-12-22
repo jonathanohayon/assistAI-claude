@@ -129,7 +129,7 @@ async function main() {
     assert.deepEqual([states.list.offerState, states.empty.offerState, states.error.offerState], ["ready", "none", "refused"], "the store's three states");
     const WANT: Record<keyof typeof states, Look> = {
       list: { labelShown: true, statusKey: null, moreKey: "another" },
-      empty: { labelShown: false, statusKey: "none", moreKey: "another" },
+      empty: { labelShown: false, statusKey: "none", moreKey: "retry" },
       error: { labelShown: false, statusKey: "propose.search_failed", moreKey: "retry" },
       limited: { labelShown: false, statusKey: "propose.rate_limited", moreKey: "retry" },
     };

@@ -927,7 +927,7 @@ async function testStepPrimaries(page: Page): Promise<{ run: boolean; next: bool
 /**
  * The number list's EMPTY or ERROR state (VP 14/12), the wizard at step 3 with the propose routed that way:
  * no row and no « Numéros proposés » label, the status sentence BEFORE the button (DOM order and y), and
- * the button's words: « Réessayer » after the failed search, « Voir d'autres numéros » when none is offered.
+ * the button's words: « Réessayer » after a failed search and when none is offered.
  */
 async function emptyErrorChecks(page: Page, kind: "empty" | "error", copy: VoxWizardCopy, what: string): Promise<void> {
   const want = kind === "empty" ? "none" : "search_failed";
@@ -942,7 +942,7 @@ async function emptyErrorChecks(page: Page, kind: "empty" | "error", copy: VoxWi
   }, want);
   assert.ok(order.before && order.stBottom <= order.btnTop + 1, `${what}: the sentence before the button (${JSON.stringify(order)})`);
   assert.equal(order.said, kind === "empty" ? copy.number.none : copy.number.propose.search_failed, `${what}: the ${kind} sentence`);
-  assert.equal(order.button, kind === "empty" ? copy.number.another : copy.number.retry, `${what}: the ${kind} button's words`);
+  assert.equal(order.button, copy.number.retry, `${what}: the ${kind} button's words`);
   ok(`${what} ${kind}: no row, no label; « ${order.said} » above « ${order.button} »`);
 }
 

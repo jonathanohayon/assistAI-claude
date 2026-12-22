@@ -3406,6 +3406,7 @@
     position: relative;
     max-width: 34rem;
   }
+  .vx-wizard__contains + .vx-field__help,
   .vx-country > .vx-field__help {
     margin-block-start: 8px;
   }

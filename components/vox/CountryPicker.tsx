@@ -83,7 +83,12 @@ export function CountryPicker({ id, rows, value, disabled, onChange, initialQuer
       <Flag code={r.code} inList />
       <span className="vx-country__name">{r.name}</span>
       <span className="vx-country__dial">{dialText(r.dialCode)}</span>
-      {r.reason === null ? null : <span className="vx-country__why">{t(`reasons.${r.reason}`)}</span>}
+      {r.reason === null ? null : (
+        <span className="vx-country__why">
+          <span aria-hidden="true">{t(`reasons.${r.reason}`)}</span>
+          <span className="vx-sr">{t(`reasonsFull.${r.reason}`)}</span>
+        </span>
+      )}
     </li>
   );
   /** filterCountries puts the ones that can be chosen first. */

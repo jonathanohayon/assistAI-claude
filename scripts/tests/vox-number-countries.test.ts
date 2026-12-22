@@ -10,10 +10,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { wizardNumberCountries } from "../../app/vox-site/[locale]/compte/wizard-source";
 import { countryRows, dialText, filterCountries } from "../../components/vox/country-search";
+import { numberListLook } from "../../components/vox/NumberList";
 import { CountryPicker } from "../../components/vox/CountryPicker";
 import { FLAG_CODES, flagPath } from "../../lib/connectors/flags";
 import type { FetchLike } from "../../lib/connectors/client/connector-requests";
 import { createWizard } from "../../lib/connectors/client/wizard-store";
+import { dropsLeadingZero } from "../../lib/connectors/number-country-kind";
 import type { NumberCountries, NumberCountry } from "../../lib/connectors/number-country-kind";
 import en from "../../messages/vox/en.json";
 import fr from "../../messages/vox/fr.json";
@@ -118,6 +120,16 @@ void (async () => {
     assert.deepEqual([w.get().number.closed, w.get().number.proposeError], [["US", "PR"], "country_unavailable"]);
     await w.setCountry("US");
     assert.equal(calls.length, 5, "a closed country is not asked for again");
+    // A small country runs out: « Réessayer » asks for every number again, the ones already shown too.
+    void w.setCountry("VI");
+    await calls[5].answer(200, { numbers: [{ e164: "+13405550101" }], offerToken: "vi" });
+    void w.propose();
+    assert.ok(asked(calls[6]).toString().includes("13405550101"), "« Voir d'autres numéros » leaves out the ones shown");
+    await calls[6].answer(200, { numbers: [], offerToken: null });
+    assert.deepEqual([w.get().number.offerState, numberListLook(w.get().number).moreKey], ["none", "retry"]);
+    void w.propose();
+    assert.ok(!asked(calls[7]).toString().includes("13405550101"));
+    assert.deepEqual(["IL", "US", "VI", "ES"].map(dropsLeadingZero), [true, false, false, false]);
     console.log("ok: a change of country drops the old search; a country closed meanwhile, on both calls");
   }
 
@@ -132,7 +144,8 @@ void (async () => {
     assert.ok(!closed.includes("data-country-option"), `${l}: no row before it opens`);
     const france = draw("france");
     assert.match(france, /role="option"[^>]*aria-disabled="true"[^>]*data-country-option="FR"/, `${l}: France is found, and can't be chosen`);
-    assert.ok(france.includes(l === "fr" ? ">Justificatifs demandés par ce pays<" : ">This country asks for documents<") && france.includes("data-country-soon"));
+    assert.ok(france.includes(l === "fr" ? ">Justificatifs demandés<" : ">Documents required<") && france.includes("data-country-soon"));
+    assert.ok(france.includes(l === "fr" ? "Bientôt : justificatifs demandés par ce pays" : "Soon: this country asks for documents"), `${l}: the full sentence, for screen readers`);
     assert.ok(draw("tuni").includes(l === "fr" ? "Pas encore proposé" : "Not offered yet"));
     assert.ok(!draw("").includes("/vox/flags/"), `${l}: opening asks for no flag before its row is seen`);
     assert.match(draw(""), /aria-selected="true"[^>]*data-country-option="IL"/, `${l}: it opens on the chosen country`);

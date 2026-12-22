@@ -67,7 +67,7 @@ export function numberListLook(n: Pick<NumberState, "offers" | "offerState" | "p
   moreKey: "retry" | "another";
 } {
   const statusKey = n.offerState === "loading" ? "loading" : n.offerState === "none" ? (n.searchedContains ? "noneContains" : "none") : n.proposeError ? `propose.${n.proposeError}` : null;
-  return { labelShown: numberRowsShown(n.offers), statusKey, moreKey: n.proposeError ? "retry" : "another" };
+  return { labelShown: numberRowsShown(n.offers), statusKey, moreKey: n.proposeError || n.offerState === "none" ? "retry" : "another" };
 }
 
 export function NumberList({ name, labelledBy, offers, value, disabled, onChoose, canMore, moreBusy, onMore, moreLabel, status }: NumberListProps) {

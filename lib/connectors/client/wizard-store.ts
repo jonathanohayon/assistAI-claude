@@ -302,7 +302,7 @@ export function createWizard(input: WizardInput) {
     if (mine !== search) return;
     const none = { offer: null, offers: [], offerToken: null, searchedContains: filter.digits, shown: base };
     if (!r.ok) return setNumber({ offerState: "refused", proposeError: r.refused, ...none, ...(r.refused === "country_unavailable" ? { closed: [...state.number.closed, state.number.country] } : {}) });
-    if (!r.numbers.length) return setNumber({ offerState: "none", ...none });
+    if (!r.numbers.length) return setNumber({ offerState: "none", ...none, shown: [] }); // « Réessayer »: every number again, the ones already shown too
     const shown = [...base, ...r.numbers.filter((e) => !base.includes(e))];
     setNumber({ offerState: "ready", offers: r.numbers, offer: r.numbers[0], offerToken: r.offerToken, shown, searchedContains: filter.digits });
   };

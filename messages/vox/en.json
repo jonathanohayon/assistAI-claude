@@ -1127,8 +1127,14 @@
             "soon": "Soon",
             "noMatch": "No country matches.",
             "reasons": {
-              "documents": "This country asks for documents",
+              "documents": "Documents required",
+              "price": "Too expensive for the current plan",
               "unavailable": "Not offered yet"
+            },
+            "reasonsFull": {
+              "documents": "Soon: this country asks for documents",
+              "price": "Soon: too expensive for the current plan",
+              "unavailable": "Soon: not offered in this country yet"
             }
           },
           "offer": "Numbers offered",
@@ -1147,7 +1153,8 @@
           "noneContains": "No available number contains “{digits}”. Try other digits or clear the field.",
           "contains": {
             "label": "Contains",
-            "hint": "Optional: digits the number must contain ({min} to {max}), without the leading zero.",
+            "hint": "Optional: digits the number must contain ({min} to {max}).",
+            "hintZero": "Optional: digits the number must contain ({min} to {max}), without the leading zero.",
             "search": "Search",
             "invalid": "Enter {min} to {max} digits, or clear the field."
           },

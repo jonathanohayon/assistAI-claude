@@ -47,6 +47,8 @@ import { DrawnCheck } from "./DrawnCheck";
 import { InfoTip, type VoxAgentTips } from "./InfoTip";
 import { Input, Select } from "./Field";
 import type { VoxLocale } from "./locales";
+import { dropsLeadingZero } from "@/lib/connectors/number-country-kind";
+
 import type { CountryRows } from "./country-search";
 import { CountryPicker } from "./CountryPicker";
 import { NumberCopy } from "./NumberCopy";
@@ -469,7 +471,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
                       </Button>
                     </form>
                     <p className="vx-field__help" id={`${ids}-contains-help`}>
-                      {t("account.wizard.number.contains.hint", { min: CONTAINS_MIN, max: CONTAINS_MAX })}
+                      {t(`account.wizard.number.contains.${dropsLeadingZero(n.country) ? "hintZero" : "hint"}`, { min: CONTAINS_MIN, max: CONTAINS_MAX })}
                     </p>
                     {n.containsInvalid ? (
                       <p className="vx-field__error" id={`${ids}-contains-err`}>
