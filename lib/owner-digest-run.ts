@@ -3,8 +3,9 @@
 // (an `owner_digest_sent` event with metadata.day is the ledger), so a
 // re-run or a double cron tick never sends twice.
 
-import { and, eq, gte, lt, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gte, lt, ne, sql } from "drizzle-orm";
 
+import { accountTimeZone } from "@/lib/account-timezone";
 import { db } from "@/lib/db";
 import { realCallOnly } from "@/lib/calls/is-test";
 import { agentConfigs, calls, events, users } from "@/lib/db/schema";
@@ -13,12 +14,14 @@ import { logEvent } from "@/lib/logger";
 import {
   formatOwnerDigest,
   shouldSendDigest,
+  windowBefore,
   yesterdayWindow,
   type DigestStats,
 } from "@/lib/owner-digest";
 import { accountHomePath } from "@/lib/site-paths";
 import { accountSite, siteAppUrl } from "@/lib/site-url";
 import { failureOf, sendWhatsApp, type WhatsAppOptions, type WhatsAppResult } from "@/lib/whatsapp";
+import { JERUSALEM_TZ } from "@/lib/tz";
 import { notTryAccount } from "@/lib/voice-try/predicate";
 
 export interface OwnerDigestRunResult {
@@ -86,6 +89,17 @@ async function alreadySent(userId: string, day: string): Promise<boolean> {
   return Boolean(row);
 }
 
+/** The zone the account's last digest was written in, or null (none yet). Absent on the event = Israel. */
+async function lastDigestZone(userId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ zone: sql<string | null>`${events.metadata}->>'timeZone'` })
+    .from(events)
+    .where(and(eq(events.userId, userId), eq(events.event, "owner_digest_sent")))
+    .orderBy(desc(events.createdAt))
+    .limit(1);
+  return row ? (row.zone ?? JERUSALEM_TZ) : null;
+}
+
 /** The digest's send + its event; injected so tests drive it without a provider or a DB. */
 export const ownerDigestDeliveryDeps = {
   send: sendWhatsApp as (opts: WhatsAppOptions) => Promise<WhatsAppResult>,
@@ -94,7 +108,7 @@ export const ownerDigestDeliveryDeps = {
 
 /** Sends one tenant's digest and logs owner_digest_sent / owner_digest_failed. True = sent. */
 export async function deliverOwnerDigest(
-  input: { userId: string; to: string; body: string; templateSid: string | undefined; day: string; stats: DigestStats },
+  input: { userId: string; to: string; body: string; templateSid: string | undefined; day: string; stats: DigestStats; timeZone?: string },
   deps = ownerDigestDeliveryDeps,
 ): Promise<boolean> {
   const { userId, body, templateSid, day, stats } = input;
@@ -111,7 +125,8 @@ export async function deliverOwnerDigest(
       event: "owner_digest_sent",
       message: `Daily digest sent to the owner (${stats.calls} calls on ${day})`,
       userId,
-      metadata: { day, ...stats, sid: r.sid },
+      // The zone only when it is not Israel: the events of today keep their exact shape.
+      metadata: { day, ...stats, sid: r.sid, ...(input.timeZone && input.timeZone !== JERUSALEM_TZ ? { timeZone: input.timeZone } : {}) },
     });
     return true;
   }
@@ -127,8 +142,47 @@ export async function deliverOwnerDigest(
   return false;
 }
 
+type DigestTenant = { userId: string; businessName: string | null; ownerWhatsapp: string; language: string | null; site: string | null };
+
+/** One account's digest of one local day, counted in `result`. */
+async function sendDay(t: DigestTenant, w: { day: string; start: Date; end: Date }, timeZone: string, result: OwnerDigestRunResult): Promise<void> {
+  const { day } = w;
+  const stats = await statsFor(t.userId, w.start, w.end);
+  if (!shouldSendDigest(stats)) {
+    result.skippedNoCalls++;
+    return;
+  }
+  if (await alreadySent(t.userId, day)) {
+    result.skippedAlreadySent++;
+    return;
+  }
+  const language = t.language ?? "fr";
+  // SITE4: the link points at the tenant's own site (APP_URL, unchanged, with SITE_HOSTS unset).
+  const site = accountSite(t.site);
+  const appUrl = siteAppUrl(site)?.replace(/\/$/, "");
+  const body = formatOwnerDigest(language, day, stats, {
+    businessName: t.businessName ?? "",
+    dashboardUrl: appUrl ? `${appUrl}${accountHomePath(site, language)}` : undefined,
+  });
+  // Same delivery as the per-call owner recap: per-language owner
+  // template (bypasses the 24 h window), free-form otherwise.
+  const template =
+    process.env[`WHATSAPP_OWNER_TEMPLATE_SID_${language.toUpperCase()}`] ||
+    process.env.WHATSAPP_OWNER_TEMPLATE_SID;
+  const delivered = await deliverOwnerDigest({
+    userId: t.userId,
+    to: t.ownerWhatsapp,
+    body,
+    templateSid: template || undefined,
+    day,
+    stats,
+    timeZone,
+  });
+  if (delivered) result.sent++;
+  else result.failed++;
+}
+
 export async function runOwnerDigests(now = new Date()): Promise<OwnerDigestRunResult> {
-  const { day, start, end } = yesterdayWindow(now);
   const tenants = await db
     .select({
       userId: users.id,
@@ -136,6 +190,7 @@ export async function runOwnerDigests(now = new Date()): Promise<OwnerDigestRunR
       ownerWhatsapp: agentConfigs.ownerWhatsapp,
       language: agentConfigs.primaryLanguage,
       site: users.site,
+      timeZone: users.timeZone,
     })
     .from(agentConfigs)
     .innerJoin(users, eq(users.id, agentConfigs.userId))
@@ -143,7 +198,7 @@ export async function runOwnerDigests(now = new Date()): Promise<OwnerDigestRunR
     .where(and(eq(agentConfigs.ownerDigestEnabled, true), ne(agentConfigs.ownerWhatsapp, ""), notTryAccount(users.id)));
 
   const result: OwnerDigestRunResult = {
-    day,
+    day: yesterdayWindow(now).day,
     tenants: tenants.length,
     sent: 0,
     skippedNoCalls: 0,
@@ -153,38 +208,14 @@ export async function runOwnerDigests(now = new Date()): Promise<OwnerDigestRunR
 
   for (const t of tenants) {
     try {
-      const stats = await statsFor(t.userId, start, end);
-      if (!shouldSendDigest(stats)) {
-        result.skippedNoCalls++;
-        continue;
-      }
-      if (await alreadySent(t.userId, day)) {
-        result.skippedAlreadySent++;
-        continue;
-      }
-      const language = t.language ?? "fr";
-      // SITE4: the link points at the tenant's own site (APP_URL, unchanged, with SITE_HOSTS unset).
-      const site = accountSite(t.site);
-      const appUrl = siteAppUrl(site)?.replace(/\/$/, "");
-      const body = formatOwnerDigest(language, day, stats, {
-        businessName: t.businessName ?? "",
-        dashboardUrl: appUrl ? `${appUrl}${accountHomePath(site, language)}` : undefined,
-      });
-      // Same delivery as the per-call owner recap: per-language owner
-      // template (bypasses the 24 h window), free-form otherwise.
-      const template =
-        process.env[`WHATSAPP_OWNER_TEMPLATE_SID_${language.toUpperCase()}`] ||
-        process.env.WHATSAPP_OWNER_TEMPLATE_SID;
-      const delivered = await deliverOwnerDigest({
-        userId: t.userId,
-        to: t.ownerWhatsapp,
-        body,
-        templateSid: template || undefined,
-        day,
-        stats,
-      });
-      if (delivered) result.sent++;
-      else result.failed++;
+      const timeZone = accountTimeZone({ id: t.userId, timeZone: t.timeZone });
+      const windows = [yesterdayWindow(now, timeZone)];
+      // The account changed zone since its last digest: going east, a whole
+      // local day may have passed between two runs. The ledger keeps a day
+      // already sent from going out twice.
+      const last = await lastDigestZone(t.userId);
+      if (last !== null && last !== timeZone) windows.unshift(windowBefore(windows[0], timeZone));
+      for (const w of windows) await sendDay(t, w, timeZone, result);
     } catch (e) {
       result.failed++;
       console.error("[owner-digest]", t.userId, e);
