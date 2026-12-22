@@ -13,8 +13,6 @@ import type { VoxAgent } from "./agents";
 import type { VoxLocale } from "./locales";
 import type { VoxPricing } from "./pricing";
 
-export { formatPaymentAmount } from "./payment-amount";
-
 /** The account row as the server stores it (users), ISO dates. */
 export type VoxBillingAccount = {
   subscriptionStatus: string;
@@ -120,6 +118,23 @@ export function voxAgentPrices(agents: readonly VoxAgent[], pricing: VoxPricing,
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+const NUMBER_LOCALE: Record<VoxLocale, string> = { fr: "fr-FR", en: "en-IE" };
+
+/** An payment amount in its own stored currency (an order may be in ILS). */
+export function formatPaymentAmount(amount: number, currency: string, locale: VoxLocale): string {
+  const whole = Number.isInteger(amount);
+  try {
+    return new Intl.NumberFormat(NUMBER_LOCALE[locale], {
+      style: "currency",
+      currency,
+      minimumFractionDigits: whole ? 0 : 2,
+      maximumFractionDigits: whole ? 0 : 2,
+    }).format(amount);
+  } catch {
+    return `${amount} ${currency}`;
+  }
+}
 
 /**
  * A calendar date (no time) in the ACCOUNT's display zone (F4: the server's
