@@ -1,7 +1,7 @@
 // The owner's WhatsApp number (agent_configs.owner_whatsapp): what a save
 // accepts, and whether the stored one can receive messages. PURE.
 
-import type { LocalNumberRule } from "@/lib/local-number-rule";
+import { isIsraeliLocal, type LocalNumberRule } from "@/lib/local-number-rule";
 import { normalizePhoneStrict } from "@/lib/phone-utils";
 
 export type OwnerWhatsappParse = { ok: true; value: string } | { ok: false; error: "invalid_owner_whatsapp" };
@@ -10,7 +10,6 @@ const REFUSED = { ok: false, error: "invalid_owner_whatsapp" } as const;
 
 /** The 0 of the local form, kept after the country code: no such number. */
 const ZERO_AFTER_CODE = /^\+(?:972|33)0/;
-const ISRAELI_LOCAL = /^0[1-9]\d{7,8}$/;
 
 /** A full international number in E.164, or null. */
 function international(raw: string): string | null {
@@ -21,9 +20,9 @@ function international(raw: string): string | null {
 
 /**
  * A number to save. "" clears it. The stored value sent back unchanged is
- * kept as it is: the form sends it on every save. "0…" is completed on an
- * Israeli account only (lib/local-number-rule.ts); the rule is read only then,
- * and a rule that can't be read completes nothing.
+ * kept as it is: the form sends it on every save. A number that is surely
+ * Israeli (isIsraeliLocal) is completed on an Israeli account only. The rule is
+ * read only then, and a rule that can't be read completes nothing.
  */
 export async function parseOwnerWhatsapp(
   raw: unknown,
@@ -38,7 +37,7 @@ export async function parseOwnerWhatsapp(
   const full = international(typed);
   if (full) return { ok: true, value: full };
   const local = typed.replace(/[\s\-.()/]/g, "");
-  if (!ISRAELI_LOCAL.test(local)) return REFUSED;
+  if (!isIsraeliLocal(local)) return REFUSED;
   const israeli = (await rule().catch(() => "unknown" as const)) === "israeli";
   return israeli ? { ok: true, value: `+972${local.slice(1)}` } : REFUSED;
 }
