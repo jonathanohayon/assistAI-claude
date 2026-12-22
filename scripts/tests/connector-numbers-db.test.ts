@@ -883,6 +883,28 @@ async function main() {
     assert.equal(line.message, "Open: IL CA US | documents: FR | price: BB | unavailable: DE | of which not readable: DE | no dialling code: XK");
     assert.ok(!/[+@]|\$|1\.15/.test(JSON.stringify(line)), "country codes and reasons only");
 
+    const closedBy = { address: ["FR local"], regulation: [], price: ["BB local"], no_number: [], no_price: [], unread: ["DE"] };
+    assert.deepEqual((line.metadata as Json).closedBy, closedBy, "the test that closed each country");
+    const shown = async () => (await C.numberCountriesForAdmin())!;
+    assert.deepEqual((await shown()).closed.map((c) => [c.code, c.reason, c.test, c.type]), [["FR", "documents", "address", "local"], ["BB", "price", "price", "local"], ["DE", "unavailable", "unread", undefined]]);
+    assert.deepEqual([(await shown()).inUse, (await shown()).at], [true, clock]);
+
+    // A list stored under the older rule: served as it is, read again at once,
+    // and kept when that read fails (Israel's price with it).
+    const [{ value }] = await db.select().from(appSettings).where(sql`${appSettings.key} = ${C.NUMBER_COUNTRIES_KEY}`);
+    const { v: _v, ...old } = JSON.parse(value) as Json;
+    void _v;
+    old.closed = (old.closed as Json[]).map(({ code, reason }) => ({ code, reason }));
+    await db.update(appSettings).set({ value: JSON.stringify(old) }).where(sql`${appSettings.key} = ${C.NUMBER_COUNTRIES_KEY}`);
+    const supplier = fake.countries;
+    fake.countries = undefined;
+    assert.equal(await C.refreshNumberCountries(), "failed", "an older rule's list is read again");
+    assert.equal((await C.numberTerms("IL", "vox"))?.monthlyUsd, 5.5, "and kept when that fails");
+    assert.deepEqual((await shown()).closed.map((c) => c.test), [undefined, undefined, undefined]);
+    fake.countries = supplier;
+    assert.equal(await C.refreshNumberCountries(), "read");
+    assert.equal(await C.refreshNumberCountries(), "fresh");
+
     // The switch in the code is off: the list is read and nothing else changes.
     as(WORLD);
     const wa = draftId(await createDraft(0x50));
@@ -970,11 +992,13 @@ async function main() {
     assert.equal(await C.refreshNumberCountries(), "failed", "too many countries unread = a failed read");
     clock += 4 * 3600_000;
     assert.deepEqual(await C.loadNumberCountries(WORLD), only, "older than a day → Israel alone");
+    assert.equal((await shown()).inUse, false, "the admin still sees it, marked as too old");
     assert.deepEqual(await proposeNum("US", { connectorId: wa }), CLOSED);
     fake.countries = all;
     assert.equal(await C.refreshNumberCountries(), "read");
     await db.update(appSettings).set({ value: "not json" }).where(sql`${appSettings.key} = ${C.NUMBER_COUNTRIES_KEY}`);
     assert.deepEqual(await C.loadNumberCountries(WORLD), only, "an unreadable row → Israel alone");
+    assert.equal(await C.numberCountriesForAdmin(), null);
     setEnv("CONNECTOR_NUMBERS", "dry");
     assert.equal(await C.refreshNumberCountries(), "dry", "dry: the supplier is not asked");
     setEnv("CONNECTOR_NUMBERS", "on");
