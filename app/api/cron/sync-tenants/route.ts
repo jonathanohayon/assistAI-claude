@@ -29,29 +29,49 @@ export async function GET(req: NextRequest) {
 
   const startedAt = Date.now();
   const allTenants = await db
-    .select({ id: users.id })
+    .select({ id: users.id, email: users.email })
     .from(users)
     // Never the vox try account (#669).
     .where(and(isNotNull(users.googleRefreshToken), notTryAccount(users.id)));
 
-  // Counts only: the caller prints this answer in its own logs. Which account
-  // failed, and why, is in the events below.
-  const counts = { totalScanned: 0, totalInserted: 0, totalUpdated: 0, totalSkipped: 0, totalErrors: 0 };
-  /** Accounts not copied: Google not connected any more, no sheet, anything else. */
-  const notSynced = { noGoogle: 0, noSheet: 0, failed: 0 };
-  const loyalty = { synced: 0, noGoogle: 0, failed: 0, upserted: 0, cancelled: 0 };
+  const results: Array<{
+    userId: string;
+    email: string;
+    scanned: number;
+    inserted: number;
+    updated: number;
+    skipped: number;
+    errors: number;
+    ok: boolean;
+    reason?: string;
+    durationMs: number;
+  }> = [];
 
+  let totalInserted = 0;
+  let totalUpdated = 0;
+  let totalErrors = 0;
+
+  const loyalty: Array<Record<string, unknown>> = [];
   for (const t of allTenants) {
     const t0 = Date.now();
     try {
       const r = await syncTenantCalendarToSheet(t.id);
       const elapsedMs = Date.now() - t0;
-      counts.totalScanned += r.scanned;
-      counts.totalInserted += r.inserted;
-      counts.totalUpdated += r.updated;
-      counts.totalSkipped += r.skipped;
-      counts.totalErrors += r.errors.length;
-      if (!r.ok) notSynced[r.reason === "no_google_credentials" ? "noGoogle" : r.reason === "no_sheet_id" ? "noSheet" : "failed"]++;
+      results.push({
+        userId: t.id,
+        email: t.email,
+        scanned: r.scanned,
+        inserted: r.inserted,
+        updated: r.updated,
+        skipped: r.skipped,
+        errors: r.errors.length,
+        ok: r.ok,
+        reason: r.reason,
+        durationMs: elapsedMs,
+      });
+      totalInserted += r.inserted;
+      totalUpdated += r.updated;
+      totalErrors += r.errors.length;
       if (r.ok && (r.inserted > 0 || r.updated > 0)) {
         await logEvent({
           source: "sync",
@@ -74,8 +94,19 @@ export async function GET(req: NextRequest) {
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : "sync failed";
-      notSynced.failed++;
-      counts.totalErrors++;
+      results.push({
+        userId: t.id,
+        email: t.email,
+        scanned: 0,
+        inserted: 0,
+        updated: 0,
+        skipped: 0,
+        errors: 1,
+        ok: false,
+        reason: "exception",
+        durationMs: Date.now() - t0,
+      });
+      totalErrors++;
       await logEvent({
         source: "sync",
         event: "tenant_sync_failed",
@@ -91,11 +122,7 @@ export async function GET(req: NextRequest) {
     // without a sheet still gets visit counts). Never breaks the loop.
     try {
       const v = await syncClientVisits(t.id);
-      if (v.ok) loyalty.synced++;
-      else if (v.reason === "no_google_credentials") loyalty.noGoogle++;
-      else loyalty.failed++;
-      loyalty.upserted += v.upserted;
-      loyalty.cancelled += v.cancelled;
+      loyalty.push({ userId: t.id, ...v });
       if (v.mode === "backfill" && v.ok) {
         await logEvent({
           source: "sync",
@@ -115,26 +142,19 @@ export async function GET(req: NextRequest) {
         });
       }
     } catch (e) {
-      loyalty.failed++;
-      const reason = e instanceof Error ? e.name : "exception"; // the class only, never the text
-      await logEvent({
-        source: "sync",
-        event: "loyalty_sync_failed",
-        message: `Loyalty sync ${t.id}: ${reason}`,
-        level: "warn",
-        userId: t.id,
-        metadata: { ok: false, reason },
-      });
+      loyalty.push({ userId: t.id, ok: false, reason: e instanceof Error ? e.message : "exception" });
     }
   }
 
   const elapsedMs = Date.now() - startedAt;
   return NextResponse.json({
     ok: true,
-    tenantsTotal: allTenants.length,
-    ...counts,
-    notSynced,
     loyalty,
+    tenantsTotal: allTenants.length,
+    totalInserted,
+    totalUpdated,
+    totalErrors,
     elapsedMs,
+    results,
   });
 }

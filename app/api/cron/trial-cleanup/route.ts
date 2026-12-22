@@ -129,8 +129,7 @@ export async function GET(req: NextRequest) {
       ),
     );
 
-  let warnedCount = 0; // e-mails tried, the failed ones included
-  let warningsFailedCount = 0;
+  const warned: Array<{ email: string; ok: boolean; reason?: string }> = [];
   for (const u of toWarn) {
     const warningDays = u.trialEndsAt ? trialWarningDays(u.trialEndsAt, now) : null;
     if (warningDays === null) continue; // ended meanwhile: the paused e-mail covers it
@@ -164,7 +163,7 @@ export async function GET(req: NextRequest) {
         .update(users)
         .set({ trialWarningSentAt: now })
         .where(eq(users.id, u.id));
-      warnedCount++;
+      warned.push({ email: u.email, ok: true });
       await logEvent({
         source: "auth",
         event: "trial_warning_sent",
@@ -173,8 +172,7 @@ export async function GET(req: NextRequest) {
         metadata: { minutesLeft, warningDays, tenantLine: pn?.phoneNumber ?? null, emailId: res.id },
       });
     } else {
-      warnedCount++;
-      warningsFailedCount++;
+      warned.push({ email: u.email, ok: false, reason: res.error });
       await logEvent({
         source: "auth",
         event: "trial_warning_failed",
@@ -203,7 +201,7 @@ export async function GET(req: NextRequest) {
         or(isNull(users.deletionLockedUntil), lte(users.deletionLockedUntil, now)),
       ),
     );
-  let pausedCount = 0;
+  const paused: string[] = [];
   const pausedEmailed: string[] = [];
   // Phase 2b's counters: an account paused by THIS run (switch on) has its
   // connector number released right after the flip, BEFORE its paused e-mail
@@ -225,7 +223,7 @@ export async function GET(req: NextRequest) {
         .update(users)
         .set({ subscriptionStatus: TRIAL_PAUSED_STATUS })
         .where(and(eq(users.id, u.id), eq(users.subscriptionStatus, "trialing")));
-      pausedCount++;
+      paused.push(u.email);
       await logEvent({
         source: "auth",
         event: "trial_paused",
@@ -238,7 +236,7 @@ export async function GET(req: NextRequest) {
     }
     const flipped = await claimTrialPause(u.id, {});
     if (!flipped) continue; // another run paused it (and owns its e-mail)
-    pausedCount++;
+    paused.push(u.email);
     await logEvent({
       source: "auth",
       event: "trial_paused",
@@ -279,7 +277,7 @@ export async function GET(req: NextRequest) {
       // page's "paused since" and Phase 3's 30 days count from here.
       const flipped = await claimTrialPause(u.id, { trialEndsAt: now });
       if (!flipped) continue;
-      pausedCount++;
+      paused.push(u.email);
       pausedForMinutesCount++;
       await logEvent({
         source: "auth",
@@ -342,7 +340,7 @@ export async function GET(req: NextRequest) {
         or(isNull(users.deletionLockedUntil), lte(users.deletionLockedUntil, now)),
       ),
     );
-  let numbersReleasedCount = 0; // accounts
+  const released: Array<{ email: string; released: number; failed: number }> = [];
   const legacyDueIds: string[] = [];
   for (const u of toRelease) {
     if (!isTrialNumberReleaseDue({ ...u, now })) continue;
@@ -358,7 +356,7 @@ export async function GET(req: NextRequest) {
       if (r.failedCount === 0) {
         await db.delete(phoneNumbers).where(eq(phoneNumbers.userId, u.id));
       }
-      numbersReleasedCount++;
+      released.push({ email: u.email, released: r.releasedCount, failed: r.failedCount });
       await logEvent({
         source: "auth",
         event: "trial_number_released",
@@ -410,11 +408,9 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     ok: true,
-    // Counts only: the caller prints this answer in its own logs.
-    warnedCount,
-    warningsFailedCount,
-    pausedCount,
-    numbersReleasedCount,
+    warnedCount: warned.length,
+    pausedCount: paused.length,
+    numbersReleasedCount: released.length,
     // #689: the try's two steps, ALWAYS (0 when none; "skipped" outside the history hour; "failed" on a failure).
     ...voiceTrySummary(voiceTryRun),
     // #708: ALWAYS, one string (counts only): "orphan events: skipped" when it does not run (count-only outside its hour).
@@ -422,6 +418,9 @@ export async function GET(req: NextRequest) {
     // VP 17/12: ALWAYS, the numbers still unreleased after a failure (counts only), or "failed".
     unresolvedNumberReleases,
     elapsedMs: Date.now() - startedAt,
+    warned,
+    paused,
+    released,
     // Only when a connector number was due (Phase 2b), so the response is otherwise the previous one.
     ...(connectorNumbersReleased + connectorNumbersReleaseFailed > 0 ? { connectorNumbersReleased, connectorNumbersReleaseFailed } : {}),
     // Only with the switch on, so the off response is the previous one.

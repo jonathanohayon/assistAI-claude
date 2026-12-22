@@ -59,7 +59,7 @@ async function main() {
     return { shape, failures };
   };
   // The answer with nothing else to do (every trial phase finds no row), plus the given try fields.
-  const base = { ok: true, warnedCount: 0, warningsFailedCount: 0, pausedCount: 0, numbersReleasedCount: 0, orphanEvents: "orphan events: skipped", unresolvedNumberReleases: { claims: 0, legacy: 0 } };
+  const base = { ok: true, warnedCount: 0, pausedCount: 0, numbersReleasedCount: 0, warned: [], paused: [], released: [], orphanEvents: "orphan events: skipped", unresolvedNumberReleases: { claims: 0, legacy: 0 } };
   const expected = (extra: Record<string, unknown>) => ({ ...base, ...extra });
   const hourOf = (h: number) => `2026-12-15T${String(h).padStart(2, "0")}:10:00.000Z`;
   const AT_HISTORY = hourOf(purge.VOICE_TRY_HISTORY_HOUR_UTC);
