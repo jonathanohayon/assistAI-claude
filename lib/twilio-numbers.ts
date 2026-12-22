@@ -42,6 +42,12 @@ const requireCreds = (): TwilioCreds => {
 const authHeader = (creds: TwilioCreds): string =>
   `Basic ${Buffer.from(`${creds.accountSid}:${creds.authToken}`).toString("base64")}`;
 
+/** For the read-only module lib/twilio-number-countries.ts. */
+export function twilioAuth(): { accountSid: string; header: string } {
+  const creds = requireCreds();
+  return { accountSid: creds.accountSid, header: authHeader(creds) };
+}
+
 export interface AvailableNumber {
   phoneNumber: string;
   friendlyName: string;

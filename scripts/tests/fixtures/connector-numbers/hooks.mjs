@@ -14,6 +14,7 @@ const here = (f) => new URL(f, import.meta.url).href;
 const MAP = {
   "@/auth": new URL("../campaigns-plan-gate/mock-auth.ts", import.meta.url).href,
   "@/lib/twilio-numbers": here("./fake-twilio-numbers.ts"),
+  "@/lib/twilio-number-countries": here("./fake-twilio-number-countries.ts"),
   "@/lib/livekit-sip": here("./fake-livekit-sip.ts"),
   "@/lib/tools/client-agent-test": new URL("../connectors-write/mock-client-agent-test.ts", import.meta.url).href,
 };

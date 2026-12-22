@@ -158,6 +158,50 @@ async function main() {
   assert.equal(alerts.length, 0);
   console.log("ok: 1. zero rows + account agent ON = today's payload (= routing bypassed), on A, B and web");
 
+  // ── 1b. A phone call with no time zone stored is counted, once per account ─
+  {
+    const { LIVE_INBOUND_EFFECTS } = await import("../../lib/agent/session-config/inbound");
+    const { NO_TIME_ZONE_EVENT } = await import("../../lib/no-time-zone-event");
+    const { EVENT_CLASSES } = await import("../../lib/event-classes");
+    assert.equal(EVENT_CLASSES[NO_TIME_ZONE_EVENT], "admin");
+    assert.equal(DRY_INBOUND_EFFECTS.noteCallWithoutTimeZone, undefined, "the dry run counts nothing");
+    const written = async () =>
+      (await db.execute(sql`SELECT message, metadata FROM events WHERE user_id = ${ACC} AND event = ${NO_TIME_ZONE_EVENT}`)) as unknown as Array<{ message: string; metadata: unknown }>;
+    const pending: Promise<void>[] = [];
+    const counted = fx({
+      noteCallWithoutTimeZone: (id, site) => {
+        const p = LIVE_INBOUND_EFFECTS.noteCallWithoutTimeZone!(id, site);
+        pending.push(p);
+        return p;
+      },
+    });
+    const callCounted = async (q: Record<string, string>) => {
+      const text = await call(q, counted);
+      await Promise.all(pending);
+      return text;
+    };
+    await callCounted(web);
+    assert.equal(pending.length, 0, "a dashboard test is not a call");
+    await db.execute(sql`UPDATE users SET time_zone = 'Europe/Paris' WHERE id = ${ACC}`);
+    await callCounted(onA);
+    assert.equal(pending.length, 0, "a stored zone is not counted");
+    await db.execute(sql`UPDATE users SET time_zone = NULL WHERE id = ${ACC}`);
+    assert.equal(await callCounted(onA), zeroA, "the payload does not change");
+    await callCounted(onB);
+    await callCounted(onA);
+    const rows = await written();
+    assert.equal(rows.length, 1, "three calls, one event");
+    assert.deepEqual(rows[0].metadata, { site: "reception" });
+    await db.execute(sql`DELETE FROM events WHERE user_id = ${ACC} AND event = ${NO_TIME_ZONE_EVENT}`);
+    await db.execute(sql`UPDATE users SET site = 'vox' WHERE id = ${ACC}`);
+    await callCounted(onA);
+    assert.deepEqual((await written()).map((r) => r.metadata), [{ site: "vox" }]);
+    await db.execute(sql`UPDATE users SET site = 'reception' WHERE id = ${ACC}`);
+    const boom = fx({ noteCallWithoutTimeZone: async () => { throw new Error("mock failure"); } });
+    assert.equal(await call(onA, boom), zeroA, "a failing count changes nothing on the call");
+    console.log("ok: 1b. a phone call with no zone stored: one admin event per account, with its site; tests and stored zones not counted");
+  }
+
   // ── 2. One enabled connector on B ──────────────────────────────────────
   const sealed = sealSecret(CONNECTOR_SECRET);
   assert.ok(sealed !== CONNECTOR_SECRET && !sealed.includes(CONNECTOR_SECRET), "the stored secret is sealed");
@@ -212,6 +256,36 @@ async function main() {
     assert.ok(!("connectorRoute" in parse(noKey)), "no SECRETS_KEY: no token");
     assert.equal(noKey, without(connB, "connectorRoute"), "no SECRETS_KEY: the connector payload minus the token");
     console.log("ok: 2b. B3 token: served on the connector route only, verifies (account + connector), absent without SECRETS_KEY");
+  }
+
+  // ── 2d. The SAMPLE agent's address: its machine names join the key terms ─
+  // PROVOKED DB STATE (restored below): the connector's address, then its voice.
+  {
+    const { SAMPLE_AGENT_URL, sampleMachineNames } = await import("../../lib/sample-agent");
+    const terms = (t: string) => (parse(t).voiceProfile as { keyTerms: string[] }).keyTerms;
+    const stored = async () => JSON.stringify(await db.execute(sql`SELECT voice_config FROM connectors WHERE id = ${K}`));
+    assert.deepEqual(terms(connB), [], "presence: no key term on the customer's own address");
+    const storedBefore = await stored();
+    await setRow(sql`url = ${SAMPLE_AGENT_URL}`);
+    const sample = await call(onB);
+    assert.deepEqual(terms(sample), sampleMachineNames("en"), "the sample's address: the names in the call's language");
+    const o = parse(sample);
+    const b = parse(connB);
+    (o.voiceProfile as { keyTerms: string[] }).keyTerms = [];
+    assert.equal(JSON.stringify({ ...o, clientAgent: 0 }), JSON.stringify({ ...b, clientAgent: 0 }), "nothing else changes");
+    assert.equal(await stored(), storedBefore, "nothing is stored");
+    await setRow(sql`voice_config = ${JSON.stringify({ ...DEFAULT_VOICE, keyTerms: ["Acme", "moka"] })}::jsonb`);
+    assert.deepEqual(terms(await call(onB)), ["Acme", "moka", ...sampleMachineNames("en").filter((n) => n !== "Moka")], "the customer's own first, no duplicate");
+    for (const near of [`${SAMPLE_AGENT_URL}/`, `${SAMPLE_AGENT_URL}?x=1`]) {
+      await setRow(sql`url = ${near}`);
+      assert.deepEqual(terms(await call(onB)), ["Acme", "moka"], `not the sample's exact address: ${near}`);
+    }
+    // The sample's connector switched off: its agent isn't served, so neither are its names.
+    await setRow(sql`url = ${SAMPLE_AGENT_URL}, voice_config = NULL, enabled = false`);
+    assert.equal(await call(onB), recA, "switched off: the reception payload, byte for byte");
+    await setRow(sql`url = ${BOT_HOOK}, enabled = true`);
+    assert.equal(await call(onB), connB, "back on the customer's own address: today's bytes, nothing left behind");
+    console.log("ok: 2d. the sample's exact address: its machine names as key terms, nothing stored, any other address unchanged");
   }
 
   // ── 2c. "lead": the agent's own script, never the receptionist's ───────

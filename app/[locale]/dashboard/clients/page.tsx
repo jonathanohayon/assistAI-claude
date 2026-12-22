@@ -8,7 +8,7 @@ import { users } from "@/lib/db/schema";
 import { getTenantGoogleClients } from "@/lib/google";
 import { featuresForPlan } from "@/lib/plan-features";
 import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
-import { JERUSALEM_TZ } from "@/lib/tz";
+import { accountTimeZone, DEFAULT_TIME_ZONE } from "@/lib/account-timezone";
 
 import { CrmClient } from "../crm/crm-client";
 
@@ -39,6 +39,8 @@ interface CrmData {
   contacts: Contact[];
   selectedCalendarId: string;
   customersSheetId: string | null;
+  /** The account's zone: every hour of the calendar is shown and edited in it. */
+  timeZone: string;
 }
 
 // Récupère en un seul passage la connexion Google + les événements agenda
@@ -55,9 +57,11 @@ async function fetchCrmData(userId: string): Promise<CrmData> {
       contacts: [],
       selectedCalendarId: "primary",
       customersSheetId: null,
+      timeZone: DEFAULT_TIME_ZONE,
     };
   }
 
+  const timeZone = accountTimeZone({ id: userId, timeZone: clients.timeZone });
   let events: CalendarEvent[] = [];
   let contacts: Contact[] = [];
   let tokenExpired = false;
@@ -74,7 +78,7 @@ async function fetchCrmData(userId: string): Promise<CrmData> {
       timeMax,
       singleEvents: true,
       orderBy: "startTime",
-      timeZone: JERUSALEM_TZ,
+      timeZone,
       maxResults: 100,
     });
     events = (res.data.items ?? []).map((e) => ({
@@ -124,6 +128,7 @@ async function fetchCrmData(userId: string): Promise<CrmData> {
     contacts,
     selectedCalendarId: clients.calendarId,
     customersSheetId: clients.sheetId,
+    timeZone,
   };
 }
 
@@ -168,6 +173,7 @@ export default async function CrmPage(props: {
       <section className="mx-auto w-full max-w-5xl px-6 py-8 pb-20">
         <CrmClient
           events={data.events}
+          timeZone={data.timeZone}
           contacts={data.contacts}
           googleConnected={data.googleConnected}
           tokenExpired={data.tokenExpired}
