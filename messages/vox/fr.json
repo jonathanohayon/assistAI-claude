@@ -1294,7 +1294,6 @@
             "total": "Total",
             "changed": "Le prix ou les conditions ont changé depuis votre dernier paiement.",
             "updated": "Le montant vient de changer. Vérifiez-le avant de payer.",
-            "updatedTerms": "Ce que comprend l'offre vient de changer. Vérifiez-le avant de payer.",
             "secure": "Le paiement se fait par carte, sur la page sécurisée de notre prestataire.",
             "oneOff": "Vous payez un seul mois. Rien ne sera prélevé ensuite sans votre accord.",
             "cancel": "Annuler",
