@@ -124,7 +124,7 @@ async function main() {
       }
     }
   }
-  const heroOf = (html: string) => html.slice(html.indexOf('data-vx-scene="hero"'), html.indexOf('class="vx-models"'));
+  const heroOf = (html: string) => html.slice(html.indexOf('data-vx-scene="hero"'), html.indexOf('id="inclus"')); // the hero + the try band under it (22/12)
   const blocks = (html: string) => ({
     tester: /data-vx-try=""/.test(html),
     listen: /data-vx-listen=""/.test(html),
@@ -205,9 +205,9 @@ async function main() {
       assert.ok(t.includes(V.tryAgent.title) && t.includes(V.tryAgent.label) && t.includes(V.tryAgent.start) && t.includes(V.tryAgent.status), `${l}: title, label, button, the status line`);
       assert.match(heroOf(tester), /<input[^>]*type="url"/, `${l}: a URL field`);
     }
-    // the tester sits in the text column, after the two actions (direction C: the try card closes the column)
+    // 22/12: the tester sits in its own full-width band, right under the hero (photo → band)
     const hero = heroOf(tester);
-    assert.ok(hero.indexOf("data-vx-try") > hero.indexOf("vx-hero__lede") && hero.indexOf("data-vx-try") > hero.indexOf("vx-acts") && hero.indexOf("data-vx-try") < hero.indexOf('class="vx-media"'), `${l}: lede → actions → try card, before the photo`);
+    assert.ok(hero.indexOf('class="vx-media"') > 0 && hero.indexOf('id="essai"') > hero.indexOf('class="vx-media"') && hero.indexOf("data-vx-try") > hero.indexOf('id="essai"'), `${l}: photo → band → try card`);
     const listenUnserved = await landing(l, { VOX_LISTEN_SAMPLE_URL: SAMPLE });
     assert.deepEqual(blocks(listenUnserved), { tester: false, listen: false, demo: false, side: false }, `${l}: listen set but the file is absent → nothing`);
     const listen = await landing(l, { VOX_LISTEN_SAMPLE_URL: SAMPLE }, true);

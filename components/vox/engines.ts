@@ -1,31 +1,31 @@
-// The realtime voice engines the landing NAMES (J1, F4's engine line): the
-// ONE source of that list. Only what Tamara RUNS ON today: the catalogue's
-// providers (lib/realtime-provider.ts REALTIME_PROVIDERS, in its order) whose
-// providerStatus() is "default" or "available"; an experimental engine
-// (today Gemini Live) is never named. Names only: no logo, no ranking, no
-// version number. The Record keys follow the catalogue (a new provider fails
-// tsc until it is named here).
-import { ADMIN_ENGINE_OPTIONS, providerStatus, REALTIME_PROVIDERS, type RealtimeProvider } from "@/lib/realtime-provider";
+// The realtime voice engines the landing NAMES: the ONE source of that line.
+// It follows what vox really offers (lib/voice/engine-choice.ts
+// offeredEnginePairs: the tamara-voice catalogue, plus GPT-Live only while the
+// site switch GPT_LIVE_SERVED is on), each engine once, in that order. Names
+// only: no logo, no ranking, no version number. The Record's keys follow the
+// catalogue (a new engine fails tsc until it is named here).
+// SERVER ONLY: the page resolves the sentence's list and passes a string down,
+// so neither the switch nor the engine data reaches the client bundle.
+import type { StoredRealtimeProvider } from "@/lib/realtime-provider";
+import { offeredEnginePairs } from "@/lib/voice/engine-choice";
 
 import type { VoxLocale } from "./locales";
 
-const ENGINE_NAMES: Record<RealtimeProvider, string> = {
+const ENGINE_NAMES: Record<StoredRealtimeProvider, string> = {
   openai: "OpenAI Realtime",
+  openai_live: "OpenAI GPT-Live",
   gemini: "Gemini Live",
   xai: "Grok Voice",
 };
 
-type Options = Parameters<typeof providerStatus>[1];
+type Env = Record<string, string | undefined>;
 
-/** The served engines' names, in catalogue order. `options` is injectable for tests. */
-export function voxEngineNames(options: Options = ADMIN_ENGINE_OPTIONS): string[] {
-  return REALTIME_PROVIDERS.filter((p) => {
-    const s = providerStatus(p, options);
-    return s === "default" || s === "available";
-  }).map((p) => ENGINE_NAMES[p]);
+/** The offered engines' names, each once. `env` is injectable for tests. */
+export function voxEngineNames(env: Env = process.env): string[] {
+  return [...new Set(offeredEnginePairs(env).map((p) => ENGINE_NAMES[p.engine]))];
 }
 
 /** "A et B" / "A, B et C" (fr), "A and B" (en): the locale's list format over voxEngineNames(). */
-export function voxEngineList(locale: VoxLocale, options?: Options): string {
-  return new Intl.ListFormat(locale, { style: "long", type: "conjunction" }).format(voxEngineNames(options));
+export function voxEngineList(locale: VoxLocale, env?: Env): string {
+  return new Intl.ListFormat(locale, { style: "long", type: "conjunction" }).format(voxEngineNames(env));
 }

@@ -29,10 +29,12 @@ import { VOX_LOCALES } from "../../components/vox/locales";
 import { MOCK_NUMBERS } from "../../components/vox/mock";
 import { PHONE_CONTACTS, PhoneScene } from "../../components/vox/PhoneScene";
 import { VOX_PHOTOS, voxPhotoFiles, type VoxPhotoName } from "../../components/vox/photos";
+import { Hero as LandingHero } from "../../components/vox/HomeHero";
 import { Hero } from "../../components/vox/PromiseHero";
-import { HowSection, MeetingSection } from "../../components/vox/sections";
+import { HowSection, MeetingSection, TechSection } from "../../components/vox/sections";
 import { PUBLIC_FILES } from "../../lib/public-files";
-import { ADMIN_ENGINE_OPTIONS, providerStatus, REALTIME_PROVIDERS } from "../../lib/realtime-provider";
+import { offeredEnginePairs } from "../../lib/voice/engine-choice";
+import { providerStatus, REALTIME_PROVIDERS } from "../../lib/realtime-provider";
 import { SITE_HEADER } from "../../lib/site-from-headers";
 import { setRequestHeaders } from "./lib/site-render-harness";
 
@@ -41,6 +43,9 @@ const ROOT = path.resolve(__dirname, "..", "..");
 const params = (locale: string) => Promise.resolve({ locale });
 const dec = (s: string) => s.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
 const attr = (tag: string, name: string) => tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1];
+
+const textOf = (html: string) => dec(html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " "));
+const landing = async (l: (typeof VOX_LOCALES)[number]) => renderToStaticMarkup((await VoxRootLayout({ children: (await HomePage({ params: params(l) })) as ReactElement, params: params(l) })) as ReactElement);
 
 async function main() {
   // ── 1. The photo files ────────────────────────────────────────────────────
@@ -70,7 +75,7 @@ async function main() {
     process.env.VOX_MIC_TEST = "on";
     let html: string;
     try {
-      html = renderToStaticMarkup((await VoxRootLayout({ children: (await HomePage({ params: params(l) })) as ReactElement, params: params(l) })) as ReactElement);
+      html = await landing(l);
     } finally {
       if (savedMic === undefined) delete process.env.VOX_MIC_TEST;
       else process.env.VOX_MIC_TEST = savedMic;
@@ -121,12 +126,12 @@ async function main() {
       `${l}: "${V.how.test.result}" sits with "${V.how.test.example}"`,
     );
     assert.equal(V.how.test.example, l === "fr" ? "exemple" : "example");
-    // the hero (direction C): the text column first (badge, h1, lede, actions), then the photo frame
-    const heroB = main.slice(main.indexOf('class="vx-hero-c"'), main.indexOf('class="vx-models"'));
+    // the hero (direction C): the text column first (h1, lede, three points, actions; no badge, 22/12), then the photo frame
+    const heroB = main.slice(main.indexOf('class="vx-hero-c"'), main.indexOf('id="inclus"'));
     const at = (s: string) => heroB.indexOf(s);
     assert.ok(
-      at("vx-hero-c__badge") > 0 && at("vx-hero-c__badge") < at('id="vx-hero-title"') && at('id="vx-hero-title"') < at("vx-hero__lede") && at("vx-hero__lede") < at('class="vx-acts"') && at('class="vx-acts"') < at('class="vx-media"'),
-      `${l}: hero order badge → h1 → lede → actions → photo frame`,
+      at("vx-hero-c__badge") < 0 && at('id="vx-hero-title"') > 0 && at('id="vx-hero-title"') < at("vx-hero__lede") && at("vx-hero__lede") < at("vx-hero-c__points") && at("vx-hero-c__points") < at('class="vx-acts"') && at('class="vx-acts"') < at('class="vx-media"'),
+      `${l}: hero order h1 → lede → points → actions → photo frame, no badge`,
     );
 
     // the meeting
@@ -137,12 +142,8 @@ async function main() {
     assert.ok(dec(meet).includes(`(${V.meeting.speaking})`), `${l}: the speaker is said, not only coloured`);
 
     // the engines line: what Tamara runs on = the SERVED engines only (VP's sentence)
-    const sentence = l === "fr"
-      ? "Tamara s'appuie sur des modèles vocaux temps réel de dernière génération : OpenAI Realtime et Grok Voice."
-      : "Tamara runs on the latest generation of real-time voice models: OpenAI Realtime and Grok Voice.";
-    assert.ok(text.includes(sentence), `${l}: the VP's engine sentence`);
-    assert.ok(text.includes(dec(V.promise.models.replace("{engines}", voxEngineList(l)))), `${l}: built from voxEngineList`);
-    assert.doesNotMatch(text, /Gemini/, `${l}: an experimental engine is never named`);
+    const tech = textOf(main.slice(main.indexOf('id="technologie"'), main.indexOf('id="contrat"')));
+    assert.ok(tech.includes(dec(V.promise.models.replace("{engines}", voxEngineList(l)))), `${l}: built from voxEngineList, in the tech section`);
     for (const n of voxEngineNames()) assert.equal(text.split(n).length - 1, 1, `${l}: ${n} named once`);
     assert.doesNotMatch(V.promise.models.replace("{engines}", ""), /\d/, `${l}: no version number in the sentence`);
 
@@ -168,21 +169,45 @@ async function main() {
   );
   assert.equal(providerStatus("gemini", [{ realtimeProvider: "gemini", status: "experimental" }, { realtimeProvider: "gemini", status: "available" }]), "available", "the best status wins");
   assert.equal(providerStatus("xai", []), undefined, "no option → no status");
-  assert.deepEqual(voxEngineNames(), ["OpenAI Realtime", "Grok Voice"]);
-  // Mutation: Gemini available → named (catalogue order, "A, B et C"); forced experimental → gone.
-  const withGemini = ADMIN_ENGINE_OPTIONS.map((o) => (o.realtimeProvider === "gemini" ? { ...o, status: "available" as const } : o));
-  assert.equal(voxEngineList("fr", withGemini), "OpenAI Realtime, Gemini Live et Grok Voice");
-  assert.equal(voxEngineList("en", withGemini), "OpenAI Realtime, Gemini Live, and Grok Voice");
-  const forced = withGemini.map((o) => (o.realtimeProvider === "gemini" ? { ...o, status: "experimental" as const } : o));
-  assert.equal(voxEngineList("fr", forced), "OpenAI Realtime et Grok Voice");
-  const heroToday = renderToStaticMarkup(h(Hero, { locale: "fr", pricing: null }));
-  assert.doesNotMatch(heroToday, /Gemini/, "the real statuses: Gemini absent");
+  // The line follows the OFFERED engines (engine-choice.ts), GPT-Live only while GPT_LIVE_SERVED is on.
+  const OFF = {};
+  const ON = { GPT_LIVE_SERVED: "on" };
+  for (const env of [OFF, ON, { GPT_LIVE_SERVED: "true" }]) {
+    assert.equal(voxEngineNames(env).length, new Set(offeredEnginePairs(env).map((p) => p.engine)).size, "one name per offered engine");
+  }
+  assert.deepEqual(voxEngineNames(OFF), ["OpenAI Realtime", "Gemini Live", "Grok Voice"]);
+  assert.deepEqual(voxEngineNames({ GPT_LIVE_SERVED: "true" }), voxEngineNames(OFF), "only « on » is on");
+  assert.deepEqual(voxEngineNames(ON), ["OpenAI Realtime", "Gemini Live", "Grok Voice", "OpenAI GPT-Live"]);
+  assert.equal(voxEngineList("fr", OFF), "OpenAI Realtime, Gemini Live et Grok Voice");
+  assert.equal(voxEngineList("fr", ON), "OpenAI Realtime, Gemini Live, Grok Voice et OpenAI GPT-Live");
+  assert.equal(voxEngineList("en", ON), "OpenAI Realtime, Gemini Live, Grok Voice, and OpenAI GPT-Live");
+  // The rendered page, both switch states; the hero names no engine.
+  const savedLive = process.env.GPT_LIVE_SERVED;
+  try {
+    for (const [value, live] of [[undefined, false], ["on", true]] as const) {
+      if (value === undefined) delete process.env.GPT_LIVE_SERVED;
+      else process.env.GPT_LIVE_SERVED = value;
+      for (const l of VOX_LOCALES) {
+        const page = textOf(await landing(l));
+        assert.equal(page.includes("OpenAI GPT-Live"), live, `${l}: GPT-Live on the page only while served (${value})`);
+        assert.ok(page.includes("Gemini Live"), `${l}: presence control`);
+        const hero = renderToStaticMarkup(h(LandingHero, { locale: l, pricing: null }));
+        for (const n of voxEngineNames()) assert.ok(!hero.includes(n), `${l}: ${n} is not in the hero`);
+      }
+    }
+  } finally {
+    if (savedLive === undefined) delete process.env.GPT_LIVE_SERVED;
+    else process.env.GPT_LIVE_SERVED = savedLive;
+  }
+  // Server only: the page alone reads the list; the sections receive a string.
+  for (const f of ["components/vox/sections.tsx", "components/vox/HomeHero.tsx", "components/vox/skin/index.ts"]) assert.doesNotMatch(readFileSync(path.join(ROOT, f), "utf8"), /from "[^"]*(\/engines|engine-choice)"/, `${f}: no engine source`);
+  assert.match(readFileSync(path.join(ROOT, "app/vox-site/[locale]/page.tsx"), "utf8"), /from "@\/components\/vox\/engines"/, "presence control: the page reads it");
   // What Tamara RUNS ON, never a choice: no choice words in or around the sentence.
   const CHOICE = /au choix|choisissez|choisir|selon votre choix|choose|your choice|of your choosing|pick/i;
   for (const l of VOX_LOCALES) {
     const s = VOX_MESSAGES[l].Vox.promise.models;
     assert.doesNotMatch(s, CHOICE, `${l}: the engine sentence offers no choice`);
-    const models = renderToStaticMarkup(h(Hero, { locale: l, pricing: null })).match(/<p class="vx-models">([^<]*)<\/p>/)?.[1] ?? "";
+    const models = renderToStaticMarkup(h(TechSection, { locale: l, n: 3, fig: 1, engines: voxEngineList(l) })).match(/<p class="vx-hosting vx-engines">([^<]*)<\/p>/)?.[1] ?? "";
     assert.ok(models.length > 20, `${l}: the line is rendered`);
     assert.doesNotMatch(dec(models), CHOICE, `${l}: rendered without a choice word`);
   }

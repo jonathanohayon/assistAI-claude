@@ -110,7 +110,7 @@ const wrap = (locale: VoxLocale, node: ReactNode) =>
 /** Every href of a vox page: a vox path of a vox locale, or an in-page anchor. Nothing absolute, nothing of reception. */
 export function foreignHrefs(html: string): string[] {
   const hrefs = [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
-  return hrefs.filter((href) => !(/^\/(fr|en)(\/|$)/.test(href) || href.startsWith("#")) || /\/(login|dashboard|signup|admin|connect|sales)(\/|$|\?)/.test(href));
+  return hrefs.filter((href) => !(/^\/(fr|en)(\/|#|$)/.test(href) || href.startsWith("#")) || /\/(login|dashboard|signup|admin|connect|sales)(\/|$|\?)/.test(href));
 }
 function assertVoxShell(html: string, locale: VoxLocale, what: string) {
   assert.match(html, /<html lang="(fr|en)"[^>]*data-site="vox"/, `${what}: the vox root html`);

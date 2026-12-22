@@ -1,7 +1,7 @@
 "use client";
 
 // #669: the try card's VOICE ROW (VP 14/12, the approved sketch
-// 669-card-states): under the written chips, « ou », ONE button « Parler à
+// 669-card-states; 22/12: FIRST, before « ou » and the written chips): ONE button « Parler à
 // l'agent d'exemple » (VP 15/12: the kit's light-ground PRIMARY, ultramarine,
 // with a mic glyph; the chips stay secondary), the sample agent only, for a
 // signed-out visitor. Rendered by AgentTester ONLY when the page's server read every
@@ -242,9 +242,6 @@ export function VoiceTryView({
   const on = live ? Math.round(face.level * VOICE_TRY_METER_BARS) : 0;
   return (
     <div className="vx-try-voice" data-vx-try-voice={face.face} ref={root}>
-      <p className="vx-try-voice__or">
-        <span>{t("or")}</span>
-      </p>
       {off ? null : (
         <>
           <div className="vx-try-voice__row">
