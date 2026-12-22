@@ -70,20 +70,15 @@ export function setCapAfterCountForTests(fn: (() => Promise<void>) | null): void
   afterCount = fn ?? noPause;
 }
 
-/** The purchases of the last 24 h (all accounts), no lock: what a page shows (./number-availability.ts). */
-export async function countRecentPurchases(r0: Pick<typeof db, "execute">): Promise<number> {
+/** Inside the claim's transaction: takes the cap lock, then counts the purchases of the last 24 h (all accounts). */
+export async function lockAndCountRecentPurchases(tx: Tx): Promise<number> {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(${CAP_LOCK_KEY})`);
   const C = connectorNumberClaims;
-  const r = (await r0.execute(sql`SELECT count(*)::int AS n FROM ${C}
+  const r = (await tx.execute(sql`SELECT count(*)::int AS n FROM ${C}
     WHERE ${C.createdAt} > now() - make_interval(hours => ${CAP_WINDOW_HOURS}::int)
       AND ${purchaseReachedSql()}`)) as unknown;
   const rows = (Array.isArray(r) ? r : ((r as { rows?: unknown[] }).rows ?? [])) as Array<{ n: number }>;
-  return Number(rows[0]?.n ?? 0);
-}
-
-/** Inside the claim's transaction: takes the cap lock, then counts (countRecentPurchases). */
-export async function lockAndCountRecentPurchases(tx: Tx): Promise<number> {
-  await tx.execute(sql`SELECT pg_advisory_xact_lock(${CAP_LOCK_KEY})`);
-  const n = await countRecentPurchases(tx);
+  const n = Number(rows[0]?.n ?? 0);
   await afterCount();
   return n;
 }

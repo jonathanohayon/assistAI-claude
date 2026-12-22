@@ -8,10 +8,6 @@
 //   - an ADMIN-role account: today's behaviour, no entitlement check (its
 //     slots stay canAddConnector's, it is counted by the daily cap but never
 //     blocked by it): the internal purchase test;
-//   - a FREE UNLIMITED vox account (`freeUnlimitedMax`, lib/free-unlimited.ts,
-//     set by the caller): the numbers it HOLDS stay below that maximum (the
-//     paid agent limit), whatever its plan record says, else 409
-//     number_entitlement_plan_full;
 //   - (a) an ACTIVE PAID CONNECT PLAN (paidConnectPlan): subscription_status
 //     "active" AND users.products' BASE is "connect". It includes
 //     CONNECT_PLAN_INCLUDED_NUMBERS number(s); the numbers it HOLDS now
@@ -68,8 +64,6 @@ export type NumberEntitlementAccount = {
   role: string | null;
   trialEndsAt: Date | null;
   products: unknown;
-  /** Set only for a free unlimited vox account: the numbers it may hold. */
-  freeUnlimitedMax?: number;
 };
 
 /** SQL: this claim row reached a purchase (the daily cap; the trial lifetime is trialLifetimeSql). */
@@ -116,7 +110,6 @@ export function numberEntitlementRefusal(
   now: Date = new Date(),
 ): NumberEntitlementRefusal | null {
   if (a.role === "admin") return null;
-  if (a.freeUnlimitedMax !== undefined) return counts.held >= a.freeUnlimitedMax ? "number_entitlement_plan_full" : null;
   if (paidConnectPlan(a)) return counts.held >= CONNECT_PLAN_INCLUDED_NUMBERS ? "number_entitlement_plan_full" : null;
   if (a.subscriptionStatus === "trialing") {
     if (!runningTrial(a, now)) return "account_inactive";

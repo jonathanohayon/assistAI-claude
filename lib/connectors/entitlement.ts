@@ -12,8 +12,6 @@
 //   product (count >= 1) while multi-line orders are closed for it
 //   (PRODUCT_ORDERS, lib/product-orders-switch.ts) → "orders_closed"
 //   (the page shows "Bientôt"); a paid extra cannot be bought yet;
-//   (NOT a FREE UNLIMITED vox account, lib/free-unlimited.ts: no order, up to
-//   limits.paid);
 //   SITE11: a reception non-admin account once vox is live → "wrong_site"
 //   (first: no new connector there whatever the count);
 //   else ok.
@@ -30,8 +28,6 @@ export type ConnectorAccount = {
   role: string | null;
   /** SITE11: users.site (omitted = not asked: today's rule). */
   site?: string | null;
-  /** voxFreeUnlimited(the account's row), lib/free-unlimited.ts (omitted = not granted). */
-  freeUnlimited?: boolean;
 };
 
 export function connectorsInTrial(account: ConnectorAccount): boolean {
@@ -62,7 +58,7 @@ export function canAddConnector(
   }
   const inTrial = connectorsInTrial(account);
   if (count >= maxConnectors(account, limits)) return { ok: false, reason: inTrial ? "trial_limit" : "max_reached" };
-  if (!inTrial && !account.freeUnlimited && count >= 1 && !productOrdersAllowed(productOrdersMode(env), account.role === "admin")) {
+  if (!inTrial && count >= 1 && !productOrdersAllowed(productOrdersMode(env), account.role === "admin")) {
     return { ok: false, reason: "orders_closed" };
   }
   return { ok: true };
