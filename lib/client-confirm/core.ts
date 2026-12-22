@@ -182,19 +182,19 @@ const PLACE_LINE_RE = /^(?:Lieu|Centre) : (.+)$/m;
 
 /**
  * The appointment of a calendar event about to be cancelled, for the
- * cancel_success metadata: date + time (Asia/Jerusalem wall clock, the zone
- * the booking route writes in) and the place when known. Never the title or
+ * cancel_success metadata: date + time (wall clock in `timeZone`, the account's: the
+ * zone the booking route writes in) and the place when known. Never the title or
  * the rest of the description (they carry the caller's name and number).
  * null when the event has no timed start (all-day, missing, unparsable).
  */
-export function cancelledAppointmentMeta(e: CalendarEventLike | null | undefined): { date: string; time: string; location?: string } | null {
+export function cancelledAppointmentMeta(e: CalendarEventLike | null | undefined, timeZone: string): { date: string; time: string; location?: string } | null {
   const iso = e?.start?.dateTime;
   if (!iso) return null;
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return null;
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-CA", {
-      timeZone: JERUSALEM_TZ,
+      timeZone,
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
