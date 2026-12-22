@@ -154,10 +154,6 @@ export function CampaignLaunch({
       if (res.ok) setTestMsg({ ok: true, text: t("testCallSent") });
       else if (data.error === "no_caller_id")
         setTestMsg({ ok: false, text: t("testCallNoCallerId") });
-      else if (data.error === "sales_trial_ended")
-        setTestMsg({ ok: false, text: t("testCallTrialEnded") });
-      else if (data.error === "sales_trial_minutes_used")
-        setTestMsg({ ok: false, text: t("testCallTrialMinutesUsed") });
       else setTestMsg({ ok: false, text: t("testCallError") });
     } catch {
       setTestMsg({ ok: false, text: t("testCallError") });

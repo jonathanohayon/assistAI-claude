@@ -1532,8 +1532,6 @@
     "testCallError": "שיחת הבדיקה נכשלה.",
     "testCallInvalid": "מספר לא תקין (פורמט ‎+972…).",
     "testCallNoCallerId": "אין מספר שולח זמין (הוסף מספר לחשבון).",
-    "testCallTrialEnded": "תקופת הניסיון של הקמפיינים הסתיימה: שיחת הבדיקה לא בוצעה.",
-    "testCallTrialMinutesUsed": "כל דקות הניסיון של הקמפיינים נוצלו: שיחת הבדיקה לא בוצעה.",
     "monitorTitle": "ניטור בזמן אמת",
     "monitorInFlight": "שיחות בתהליך",
     "monitorPickup": "שיעור מענה",
