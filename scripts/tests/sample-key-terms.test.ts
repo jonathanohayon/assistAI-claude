@@ -3,13 +3,13 @@
 import assert from "node:assert/strict";
 
 import { isSampleAgentUrl as buttonsRule, fillSampleAgent } from "../../components/vox/sample-agent";
-import { withSampleKeyTerms } from "../../lib/agent/sample-key-terms";
+import { sampleKeyTermsField } from "../../lib/agent/sample-key-terms";
 import { isSampleAgentUrl, SAMPLE_AGENT_URL, sampleMachineNames } from "../../lib/sample-agent";
 import { MACHINES } from "../../lib/sample-agent-coffee";
 import { voiceProfileSchema } from "../../lib/voice-profile";
 
-const engine = (keyTerms: string[]) => ({ model: "m", voiceProfile: { keyTerms, bargeIn: true } });
-const terms = (own: string[], language: unknown = "fr") => withSampleKeyTerms(engine(own), SAMPLE_AGENT_URL, language).voiceProfile.keyTerms;
+const profile = (keyTerms: string[]) => ({ keyTerms, bargeIn: true });
+const terms = (own: string[], language: unknown = "fr") => sampleKeyTermsField(profile(own), SAMPLE_AGENT_URL, language).voiceProfile!.keyTerms;
 
 // 1. One rule and one address: the button's.
 let filled = "";
@@ -17,10 +17,9 @@ fillSampleAgent((u) => (filled = u));
 assert.equal(filled, SAMPLE_AGENT_URL);
 assert.equal(buttonsRule, isSampleAgentUrl, "the pages and the calls use the same function");
 
-// 2. Any other address: the same object, untouched.
+// 2. Any other address: no field, the served profile stays as it is.
 for (const url of [null, undefined, "", "https://bot.example.com/hook", `${SAMPLE_AGENT_URL}/`, `${SAMPLE_AGENT_URL}?a=1`, SAMPLE_AGENT_URL.toUpperCase()]) {
-  const e = engine(["Acme"]);
-  assert.equal(withSampleKeyTerms(e, url, "fr"), e, `untouched: ${url}`);
+  assert.deepEqual(sampleKeyTermsField(profile(["Acme"]), url, "fr"), {}, `no field: ${url}`);
 }
 
 // 3. One name per machine of the sample's own list, no article, and valid key terms.
@@ -36,12 +35,12 @@ for (const l of ["fr", "en", "he"] as const) {
 assert.ok(sampleMachineNames("fr").includes("Moka") && sampleMachineNames("fr").includes("Espresso Vapeur"));
 
 // 4. The customer's own first, no duplicate, 50 at most, the input not changed.
-const own = engine(["Acme", " MOKA "]);
-const got = withSampleKeyTerms(own, SAMPLE_AGENT_URL, "fr");
-assert.deepEqual(got.voiceProfile.keyTerms.slice(0, 2), ["Acme", " MOKA "]);
-assert.equal(got.voiceProfile.keyTerms.length, 2 + MACHINES.length - 1);
-assert.deepEqual(own, engine(["Acme", " MOKA "]));
-assert.deepEqual({ ...got, voiceProfile: { ...got.voiceProfile, keyTerms: 0 } }, { model: "m", voiceProfile: { keyTerms: 0, bargeIn: true } });
+const own = profile(["Acme", " MOKA "]);
+const got = sampleKeyTermsField(own, SAMPLE_AGENT_URL, "fr").voiceProfile!;
+assert.deepEqual(got.keyTerms.slice(0, 2), ["Acme", " MOKA "]);
+assert.equal(got.keyTerms.length, 2 + MACHINES.length - 1);
+assert.deepEqual(own, profile(["Acme", " MOKA "]));
+assert.deepEqual({ ...got, keyTerms: 0 }, { keyTerms: 0, bargeIn: true }, "the rest of the profile is kept");
 for (const n of [45, 50]) {
   const many = Array.from({ length: n }, (_, i) => `Term ${i}`);
   const t = terms(many);

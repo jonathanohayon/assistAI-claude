@@ -15,7 +15,7 @@ import { resolveInboundTenantWith } from "@/lib/tenant-resolution";
 import { workerRuntimeConfig } from "@/lib/agent/worker-runtime-config";
 import { inboundSessionInstructions, type InboundInstructionsInput } from "@/lib/agent/session-instructions";
 import { isLeadAgentCall, LEAD_AGENT_PER_CALL_CONTEXT, leadAgentGreeting, leadAgentInstructions } from "@/lib/agent/lead-agent";
-import { withSampleKeyTerms } from "@/lib/agent/sample-key-terms";
+import { sampleKeyTermsField } from "@/lib/agent/sample-key-terms";
 import { storedVoiceRow } from "@/lib/voice/read";
 import type { DecideDeps } from "@/lib/engine-override-load";
 import { inboundCallLanguages, inboundServedEngine, inboundServedVoice } from "@/lib/agent/inbound-served-engine";
@@ -674,8 +674,9 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     // when the marker's profile was applied; every other payload: absent.
     ...(testVoice ? { voiceTestVoice: testVoice.v2 } : {}),
     // The language of the agent wins over an admin languageHint (withCallLanguageHint).
-    // The sample agent answers this call: its machine names as key terms too (else servedEngine itself).
-    ...withSampleKeyTerms(servedEngine, "clientAgent" in clientAgentField ? clientAgentField.clientAgent?.url : null, callLanguage.language),
+    ...servedEngine,
+    // The SAMPLE agent answers this call: the same voiceProfile with its machine names as key terms; else nothing.
+    ...sampleKeyTermsField(servedEngine.voiceProfile, "clientAgent" in clientAgentField ? clientAgentField.clientAgent?.url : null, callLanguage.language),
     // Call transfer target ('' = none): the worker registers transfer_call only if set.
     transferNumber: tenant.config.transferNumber ?? "",
     // Greeting the worker speaks verbatim, AI disclosure included — the SAME

@@ -8,16 +8,16 @@ import { isSampleAgentUrl, sampleMachineNames } from "@/lib/sample-agent";
 import { KEY_TERMS_MAX } from "@/lib/voice-profile";
 
 /**
- * `engine` with the sample's machine names after the customer's own key terms
- * (no duplicate, KEY_TERMS_MAX in all), ONLY when `url` is the
- * sample's exact address; any other address: the same object, untouched.
+ * `{ voiceProfile }` with the sample's machine names after the customer's own
+ * key terms (no duplicate, KEY_TERMS_MAX in all), ONLY when `url` is the
+ * sample's exact address; any other address: no field at all.
  */
-export function withSampleKeyTerms<E extends { voiceProfile: { keyTerms: string[] } }>(engine: E, url: string | null | undefined, language: unknown): E {
-  if (!isSampleAgentUrl(url)) return engine;
-  const own = engine.voiceProfile.keyTerms;
+export function sampleKeyTermsField<P extends { keyTerms: string[] }>(profile: P, url: string | null | undefined, language: unknown): { voiceProfile?: P } {
+  if (!isSampleAgentUrl(url)) return {};
+  const own = profile.keyTerms;
   const key = (t: string) => t.trim().toLowerCase();
   const seen = new Set(own.map(key));
   const added = sampleMachineNames(language).filter((t) => !seen.has(key(t)));
   const room = Math.max(0, KEY_TERMS_MAX - own.length);
-  return { ...engine, voiceProfile: { ...engine.voiceProfile, keyTerms: [...own, ...added.slice(0, room)] } };
+  return { voiceProfile: { ...profile, keyTerms: [...own, ...added.slice(0, room)] } };
 }
