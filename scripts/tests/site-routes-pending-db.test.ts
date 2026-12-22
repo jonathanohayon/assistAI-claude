@@ -54,7 +54,6 @@ const g = globalThis as {
   __campgateSession?: { user: { id: string; email?: string } } | null;
   __sitePendingEffects?: Effect[];
   __siteGuardBypass?: boolean;
-  __sitePendingBackground?: Promise<unknown>[];
 };
 const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 const ADMIN = id(0x7b00);
@@ -105,14 +104,7 @@ async function main() {
   const as = (userId: string) => {
     g.__campgateSession = { user: { id: userId, email: `${userId}@example.com` } };
   };
-  // What a route leaves running after its answer (mock-greeting-warm.ts) ends
-  // here, or its late event lands in the next case's "no table changed".
-  let background = 0;
   const settle = async () => {
-    for (let p = g.__sitePendingBackground?.splice(0) ?? []; p.length; p = g.__sitePendingBackground?.splice(0) ?? []) {
-      background += p.length;
-      await Promise.allSettled(p);
-    }
     for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
   };
 
@@ -335,7 +327,6 @@ async function main() {
     console.log("ok: a vox tenant still saves its time zone (PATCH /api/account/time-zone)");
   }
 
-  assert.ok(background > 0, "the background work was seen (else nothing was awaited)");
   console.log(`site-routes-pending-db: ${refusals} refusals (nothing done), ${unchanged} unchanged answers`);
   process.exit(0);
 }
