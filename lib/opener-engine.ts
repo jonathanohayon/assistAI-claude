@@ -24,6 +24,8 @@
 // reminder, one « OK again », whichever reader threw); the route read here
 // alerts nothing (the call itself does).
 
+import { inboundCallLanguages } from "@/lib/agent/inbound-served-engine";
+import { isLeadAgentCall, leadAgentGreeting } from "@/lib/agent/lead-agent";
 import { resolveCallRouteSafely, type ResolvedCallRoute } from "@/lib/connectors/route-load";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
 import { renderOpenerAudio, type RenderOptions, type RenderResult } from "@/lib/greeting-render";
@@ -54,6 +56,40 @@ function errorClass(e: unknown): string {
   return typeof e;
 }
 
+/** The route of the dialed number, read as the call reads it; no number = the account's receptionist. */
+async function openerRoute(args: { config: OpenerAccountConfig; accountIsAdmin: boolean; phone: string | null }): Promise<ResolvedCallRoute> {
+  if (!args.phone) return { kind: "legacy" };
+  return openerDeps.route({
+    accountId: args.config.userId,
+    phone: args.phone,
+    switchOn: clientAgentEnabled(clientAgentMode(), args.accountIsAdmin),
+    toolsConfig: args.config.toolsConfig,
+  });
+}
+
+/**
+ * The greeting and language of a call answered for a customer's agent in
+ * "lead" mode, the ones its session is served (lib/agent/lead-agent.ts).
+ * "account" = any other call: the account's own greeting. null = the route
+ * could not be read: no opener, the model greets.
+ */
+export async function openerLeadGreeting(args: {
+  config: OpenerAccountConfig & Parameters<typeof inboundCallLanguages>[0];
+  accountIsAdmin: boolean;
+  phone: string;
+}): Promise<{ text: string; language: string } | "account" | null> {
+  try {
+    const route = await openerRoute(args);
+    if (!isLeadAgentCall(args.config.userId, route)) return "account";
+    const voiceV2 = route.kind === "connector" && route.serving.voice ? (route.serving.voiceV2 ?? null) : null;
+    const { language } = inboundCallLanguages(args.config, voiceV2).callLanguage;
+    return { text: leadAgentGreeting(language), language };
+  } catch (e) {
+    console.warn(`[opener] route read failed (${errorClass(e)}); no opener`);
+    return null;
+  }
+}
+
 /**
  * The voice the call is served (its engine included), through the call
  * path's pipeline. `phone` = the dialed number (its connector's voice when it
@@ -67,14 +103,7 @@ export async function openerServedVoice(args: {
 }): Promise<Voice | null> {
   const { config } = args;
   try {
-    const route: ResolvedCallRoute = args.phone
-      ? await openerDeps.route({
-          accountId: config.userId,
-          phone: args.phone,
-          switchOn: clientAgentEnabled(clientAgentMode(), args.accountIsAdmin),
-          toolsConfig: config.toolsConfig,
-        })
-      : { kind: "legacy" };
+    const route = await openerRoute(args);
     const connector = route.kind === "connector" && route.serving.voice ? route.serving : null;
     // null = the decision threw (callVoiceForChoice's fail-open + its alert).
     return await callVoiceForChoice(config, connector?.voice ?? null, connector?.voiceV2 ?? null, "opener");

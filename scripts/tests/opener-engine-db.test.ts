@@ -250,6 +250,30 @@ async function main() {
       console.log(`ok: 7. served voice: connector's own sage → 204; voice_config sage vs column marin → payload serves ${v.voice} → ${vStatus}`);
     }
 
+    // ── 7b. A lead agent's number: ITS greeting, never the account's ──────
+    // PROVOKED: conn's connector without a voice of its own (the account's
+    // voice: the opener is playable), then restored.
+    {
+      const voiceOf = JSON.stringify({ ...DEFAULT_VOICE, voiceId: "sage" });
+      const setConn = (patch: ReturnType<typeof sql>) => db.execute(sql`UPDATE connectors SET ${patch} WHERE user_id = ${ACC.conn.id}`);
+      await setConn(sql`voice_config = NULL`);
+      renders.length = 0;
+      assert.equal((await get(ACC.conn)).status, 204, "the account's cached opener is NOT played on the agent's number");
+      await settle();
+      const greeting = (await (await buildInboundConfig(new URLSearchParams({ phone: ACC.conn.phone }), DRY_INBOUND_EFFECTS)).json()).greetingInstructions;
+      assert.deepEqual(renders.map((r) => r.text), [greeting], "rendered: exactly the greeting the session is served");
+      assert.equal((await get(ACC.conn)).status, 200, "the next call plays it");
+      // Presence control: the same connector in "voice" mode keeps the account's opener (unchanged).
+      await setConn(sql`mode = 'voice'`);
+      const [{ config: row }] = await db.select({ config: agentConfigs }).from(agentConfigs).where(sql`${agentConfigs.userId} = ${ACC.conn.id}`);
+      assert.notEqual(effectiveGreeting(row, "Mock Studio"), greeting, "presence: the two greetings differ");
+      assert.equal((await get(ACC.conn)).status, 200, "voice mode: the account's cached opener, as before");
+      await settle();
+      assert.equal(renders.length, 1, "voice mode: no new render");
+      await setConn(sql`mode = 'lead', voice_config = ${voiceOf}::jsonb`);
+      console.log("ok: 7b. a lead agent's number plays its own greeting; voice mode keeps the account's");
+    }
+
     // ── 8. Equivalence: route verdict = the payload's engine AND voice ────
     {
       for (const a of all) await putGreetingAudio(await keyOf(a), PCM, 24000);
