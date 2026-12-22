@@ -70,7 +70,8 @@ export async function POST(req: NextRequest) {
   const [contact] = await db
     .select()
     .from(campaignContacts)
-    .where(eq(campaignContacts.id, contactId))
+    // The pair must match: another campaign's contact is not found here.
+    .where(and(eq(campaignContacts.id, contactId), eq(campaignContacts.campaignId, campaignId)))
     .limit(1);
   if (!contact) {
     return NextResponse.json({ error: "contact_not_found" }, { status: 404 });
