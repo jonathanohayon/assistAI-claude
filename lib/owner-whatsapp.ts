@@ -15,7 +15,7 @@ const ISRAELI_LOCAL = /^0[1-9]\d{7,8}$/;
 /** A full international number in E.164, or null. */
 function international(raw: string): string | null {
   if (/\(\s*0\s*\)/.test(raw)) return null; // "+33 (0)6…": dropping the brackets alone would store another number
-  const e164 = normalizePhoneStrict(raw);
+  const e164 = normalizePhoneStrict(raw.replace(/^whatsapp:/i, ""));
   return e164 && !ZERO_AFTER_CODE.test(e164) ? e164 : null;
 }
 

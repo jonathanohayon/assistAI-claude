@@ -3,10 +3,14 @@
 // routes, on real rows: scripts/tests/owner-whatsapp-db.test.ts.
 import assert from "node:assert/strict";
 
-import type { LocalNumberRule } from "../../lib/local-number-rule";
+import { localNumberRule, type LocalNumberRule } from "../../lib/local-number-rule";
 import { ownerWhatsappInvalid, parseOwnerWhatsapp } from "../../lib/owner-whatsapp";
 
 const REFUSED = { ok: false, error: "invalid_owner_whatsapp" };
+
+// The account's rule: a WhatsApp number of its own counts like any other.
+assert.equal(localNumberRule("Asia/Jerusalem", ["whatsapp:+33100000012"]), "unknown");
+assert.equal(localNumberRule("Asia/Jerusalem", ["whatsapp:+972500000000", "whatsapp:+15550100123"]), "israeli");
 
 async function main() {
   let reads = 0;
@@ -20,7 +24,7 @@ async function main() {
 
   // International: the same on every account, and the account is not read.
   for (const rule of ["israeli", "unknown"] as const) {
-    for (const raw of ["+972500000123", " +972 50-000-0123 ", "00972500000123", "+972.50.000.0123", "\u2066+972500000123\u2069"])
+    for (const raw of ["+972500000123", " +972 50-000-0123 ", "00972500000123", "+972.50.000.0123", "whatsapp:+972500000123", "\u2066+972500000123\u2069"])
       assert.deepEqual(await parse(raw, rule), saved("+972500000123"), JSON.stringify(raw));
     assert.deepEqual(await parse("+33 6 00 00 00 12", rule), saved("+33600000012"));
     assert.deepEqual(await parse("+1 (555) 010-0123", rule), saved("+15550100123"));

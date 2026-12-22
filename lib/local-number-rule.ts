@@ -20,6 +20,7 @@ export type LocalNumberRule =
 export function localNumberRule(timeZone: string, ownNumbers: readonly string[]): LocalNumberRule {
   if (canonicalTimeZone(timeZone) !== JERUSALEM_TZ) return "unknown";
   // phone_numbers.phone_number is E.164; its country_code is empty on a number an admin attached.
-  const abroad = ownNumbers.some((n) => /^\+(?!972|1)\d/.test(n.replace(/[\s()\-.]/g, "").replace(/^00/, "+")));
+  // A WhatsApp one is stored with a "whatsapp:" prefix (lib/tenant.ts).
+  const abroad = ownNumbers.some((n) => /^\+(?!972|1)\d/.test(n.replace(/^\s*whatsapp:/i, "").replace(/[\s()\-.]/g, "").replace(/^00/, "+")));
   return abroad ? "unknown" : "israeli";
 }
