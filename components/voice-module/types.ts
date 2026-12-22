@@ -277,6 +277,11 @@ export interface VoiceModuleProps {
    */
   /** Under the engine row (only when it shows): today's vox EngineSelect lines. */
   engineStatus?: VoiceEngineStatus;
+  /**
+   * Under the engine row: the engine on screen may misreport the customer's agent's answer. Given (true or false) = a
+   * polite live region is held there, so the line is read out when it appears; absent (reception) = nothing at all.
+   */
+  engineInTest?: boolean;
   /** Under the language row: an engine change cleared the language (« Choisissez une langue pour ce moteur. »). */
   languageNote?: "chooseLanguage";
   /**
@@ -386,6 +391,11 @@ export type VoiceSpeedKind = "exact" | "steps" | "asked";
 export interface VoiceModuleProps {
   devFields?: VoiceModuleDevData;
   speedKind?: VoiceSpeedKind;
+  /**
+   * With speedKind "asked": the pace hardly moves this voice, said instead of « the pace is an instruction ». Given
+   * (true or false) = the note sits in a polite live region; absent (reception) = the note as it was.
+   */
+  paceBarely?: boolean;
 }
 
 // ── « Réglages développeur »: the DESCRIBED admin fields (VP 16/12, « described admin fields ») ─────────────────

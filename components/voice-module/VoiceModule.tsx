@@ -29,7 +29,7 @@ import "./voice-module.css";
 import { forceFocusRing, isNewRefusal, NO_FIELD_ERRORS, planFieldErrors, visibleEngines, type FieldErrorMap } from "./field-errors";
 import { ariaInvalid, describedBy, FieldErrorLine } from "./FieldErrorLine";
 import { vmText } from "./messages";
-import { EngineStatusLines, NoteLine, TestEngineLine, voiceNoteKey } from "./notes";
+import { EngineInTestLine, EngineStatusLines, NoteLine, TestEngineLine, voiceNoteKey } from "./notes";
 import { StyleSection } from "./StyleSection";
 import { TestCard } from "./TestCard";
 import type { VoiceModuleProps } from "./types";
@@ -56,6 +56,7 @@ function Row({ label, children, testId }: { label: ReactNode; children: ReactNod
 export function VoiceModule(props: VoiceModuleProps) {
   const { locale, capabilities, value, onChange, disabled, startTest } = props;
   const engineId = useId();
+  const engineNoteId = useId();
   const languageId = useId();
   const styleId = useId();
 
@@ -124,7 +125,7 @@ export function VoiceModule(props: VoiceModuleProps) {
             data-voice-engine
             aria-invalid={ariaInvalid(errors.engine)}
             data-vm-invalid={ariaInvalid(errors.engine) ? "" : undefined}
-            aria-describedby={describedBy(errors.engine?.domId)}
+            aria-describedby={describedBy(props.engineInTest ? engineNoteId : undefined, errors.engine?.domId)}
             onChange={(e) => {
               const id = e.target.value;
               if (id && id !== value.engineId) onChange({ ...value, engineId: id }, { kind: "engine" });
@@ -141,6 +142,7 @@ export function VoiceModule(props: VoiceModuleProps) {
       )}
       {engines.length > 0 && <FieldErrorLine error={errors.engine} />}
       {engines.length > 0 && props.engineStatus ? <EngineStatusLines locale={locale} status={props.engineStatus} /> : null}
+      {engines.length > 0 && props.engineInTest !== undefined ? <EngineInTestLine locale={locale} id={engineNoteId} shown={props.engineInTest} /> : null}
 
       {languages.length >= 2 && (
         <Row
@@ -220,6 +222,7 @@ export function VoiceModule(props: VoiceModuleProps) {
         presetsAdminOnly={capabilities.admin && capabilities.presetsAdminOnly === true}
         devFields={props.devFields}
         speedKind={props.speedKind}
+        paceBarely={props.paceBarely}
         loadAdminFields={props.loadAdminFields}
         adminFields={props.adminFields}
         errors={errors}
