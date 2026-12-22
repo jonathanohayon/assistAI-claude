@@ -24,7 +24,7 @@ import { claimForConnectorWhere } from "./claim-connector";
 import { canAddConnector, connectorsInTrial, maxConnectors } from "./entitlement";
 import type { ConnectorLimits } from "./limits";
 import { unattachedClaimCount } from "./number-claims";
-import { entitlementCounts, numberEntitlementRefusal, type NumberEntitlementRefusal } from "./number-entitlement";
+import { CONNECT_PLAN_INCLUDED_NUMBERS, entitlementCounts, numberEntitlementRefusal, numbersHeld, paidConnectPlan, type NumberEntitlementRefusal } from "./number-entitlement";
 import { PAID_EXTRA_NUMBER_BUILT } from "./paid-extra-number";
 import type { CanAddConnectorReason } from "./types";
 import { claimTarget, connectorSlotsUsed, type Reader } from "./write";
@@ -105,13 +105,17 @@ export async function oneMoreRefusal(r: Reader, account: NumberRuleAccount, user
   // The target connector already holds its slot (B4's create counted it):
   // count the OTHERS, as B5 counts the slots used before a new number.
   const others = (await connectorSlotsUsed(r, userId)) - 1 + (await unattachedClaimCount(r, userId));
+  // The number a paid connect plan includes is counted on the numbers HELD,
+  // not on the agents: two agents and no number (the trial's was given back,
+  // or an expired account's after 30 days) = one number, on either agent.
+  const includedDue = others >= 1 && paidConnectPlan(account) && (await numbersHeld(r, userId)) < CONNECT_PLAN_INCLUDED_NUMBERS;
   const can = canAddConnector(slots, others, limits);
-  if (!can.ok) return can.reason!;
+  if (!can.ok && !(includedDue && can.reason === "orders_closed")) return can.reason!;
   // Paid extras (a 2nd number on a paid account) are B6: never bought here.
   // An ADMIN account is internal (the real purchase test): past the first
   // only where canAddConnector already let it (PRODUCT_ORDERS admin / on,
   // and the paid limit). A free unlimited vox account orders nothing.
-  if (!PAID_EXTRA_NUMBER_BUILT && !connectorsInTrial(account) && others >= 1 && account.role !== "admin" && !freeUnlimited) return "extra_number_unavailable";
+  if (!PAID_EXTRA_NUMBER_BUILT && !connectorsInTrial(account) && others >= 1 && !includedDue && account.role !== "admin" && !freeUnlimited) return "extra_number_unavailable";
   // THE NUMBER ENTITLEMENT (./number-entitlement.ts): a paid connect plan
   // with room, a running trial that never reached a purchase, or a free
   // unlimited vox account below the paid limit.
