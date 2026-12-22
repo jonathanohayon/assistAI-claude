@@ -48,6 +48,20 @@ export function EngineStatusLines({ locale, status }: { locale: VoiceModuleLocal
   );
 }
 
+/**
+ * On the test card: the mic test runs on another engine than the selected one. The same wrapper attribute as the
+ * status lines above: an engine's name renders only inside it (the bundle guard's cut).
+ */
+export function TestEngineLine({ locale, name }: { locale: VoiceModuleLocale; name: string | null }) {
+  return (
+    <div data-voice-engine-status>
+      <p className="m-0 rounded-2xl border border-[var(--vm-border)] px-3 py-2 text-start text-xs leading-snug text-[var(--vm-text)]" data-vm-test-engine>
+        {name ? withEngineName(vmText(locale, "testEngine", { name })) : vmText(locale, "testEngineUnnamed")}
+      </p>
+    </div>
+  );
+}
+
 /** The voice note's message key: the « Écoutez-la » form only when the SELECTED card has a sample. */
 export function voiceNoteKey(note: NonNullable<VoiceModuleProps["voiceNote"]>, selected: VoiceOption | undefined): keyof VoiceModuleMessages {
   if (note === "chooseVoice") return "chooseVoice";

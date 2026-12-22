@@ -7,7 +7,7 @@
 //              translations, not copies)
 // A transport's or a browser's own text never reaches the screen: the card shows a sentence for a REASON KEY.
 
-import type { VoiceModuleLocale } from "./types";
+import type { VoiceModuleLocale, VoiceTestAccountAction } from "./types";
 
 /** Why a test could not start or stopped early. The site's adapter maps its own failures to one of these. */
 export const VOICE_TEST_REASONS = [
@@ -26,8 +26,25 @@ export const VOICE_TEST_REASONS = [
   "not_testable",
   "invalid_voice_config",
   "admin_only",
+  // The ACCOUNT's calls are refused (the server's account gate): retrying can never work.
+  "trial_ended",
+  "trial_not_started",
+  "subscription_expired",
 ] as const;
 export type VoiceTestReason = (typeof VOICE_TEST_REASONS)[number];
+
+/** The reasons that are the account's, not the test's: each has its fact + its next step (TestCardMessages.account). */
+export const ACCOUNT_REFUSAL_REASONS = ["trial_ended", "trial_not_started", "subscription_expired"] as const;
+export type AccountRefusalReason = (typeof ACCOUNT_REFUSAL_REASONS)[number];
+export function isAccountRefusal(r: unknown): r is AccountRefusalReason {
+  return typeof r === "string" && (ACCOUNT_REFUSAL_REASONS as readonly string[]).includes(r);
+}
+
+/** The action a reason really offers: a trial that has not started is ours to start, a plan link would not help. */
+export function accountRefusalAction(reason: AccountRefusalReason, action?: VoiceTestAccountAction | null): VoiceTestAccountAction | null {
+  if (!action || !action.href) return null;
+  return reason === "trial_not_started" && action.kind === "billing" ? null : action;
+}
 
 export function isVoiceTestReason(v: unknown): v is VoiceTestReason {
   return typeof v === "string" && (VOICE_TEST_REASONS as readonly string[]).includes(v);
@@ -97,7 +114,9 @@ export interface TestCardMessages {
   remaining: string;
   /** The conversation box's accessible name. */
   transcript: string;
-  errors: Record<Exclude<VoiceTestReason, "rate_limited">, string> & { rateLimited: string; rateLimitedNoTime: string; connectionLostMetered: string };
+  /** The account's reasons: the fact, then the next step for the action the site offers ("" = none). */
+  account: Record<AccountRefusalReason, { fact: string; billing: string; contact: string }> & { links: { billing: string; contact: string } };
+  errors: Record<Exclude<VoiceTestReason, "rate_limited" | AccountRefusalReason>, string> & { rateLimited: string; rateLimitedNoTime: string; connectionLostMetered: string };
 }
 
 export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
@@ -144,6 +163,13 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
     emptyIdle: "Cliquez sur le micro pour démarrer un test.", // LiveTest.emptyIdle
     remaining: "Temps restant", // NEW (no current key)
     transcript: "Conversation", // LiveTest.conversation (the box had a hard-coded English "Transcript")
+    // NEW (22/12, the trial's true cause; VP wording for trial_ended + billing)
+    account: {
+      trial_ended: { fact: "Votre essai gratuit est terminé.", billing: "Choisissez une offre pour continuer à tester.", contact: "Écrivez-nous pour continuer à tester." },
+      trial_not_started: { fact: "Votre essai n'a pas encore pu démarrer. Notre équipe s'en occupe.", billing: "", contact: "" },
+      subscription_expired: { fact: "Votre abonnement a expiré.", billing: "Renouvelez-le pour continuer à tester.", contact: "Écrivez-nous pour le renouveler." },
+      links: { billing: "Voir les offres", contact: "Nous écrire" },
+    },
     errors: {
       not_configured: "Le test en direct n'est pas disponible pour le moment.", // LiveTest.errors.notConfigured
       rateLimited: "Trop de tests d'affilée. Réessayez dans {minutes} min.", // LiveTest.errors.rateLimited
@@ -209,6 +235,13 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
     emptyIdle: "Click the mic to start a test.", // LiveTest.emptyIdle
     remaining: "Time left", // NEW
     transcript: "Conversation", // LiveTest.conversation
+    // NEW (22/12, see fr)
+    account: {
+      trial_ended: { fact: "Your free trial has ended.", billing: "Choose a plan to keep testing.", contact: "Write to us to keep testing." },
+      trial_not_started: { fact: "Your trial couldn't start yet. Our team is on it.", billing: "", contact: "" },
+      subscription_expired: { fact: "Your subscription has expired.", billing: "Renew it to keep testing.", contact: "Write to us to renew it." },
+      links: { billing: "See the plans", contact: "Write to us" },
+    },
     errors: {
       not_configured: "Live testing isn't available right now.", // LiveTest.errors.notConfigured
       rateLimited: "Too many tests in a row. Try again in {minutes} min.", // LiveTest.errors.rateLimited
@@ -271,6 +304,13 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
     emptyIdle: "לחצו על המיקרופון כדי להתחיל בדיקה.", // LiveTest.emptyIdle
     remaining: "הזמן שנותר", // NEW
     transcript: "שיחה", // LiveTest.conversation
+    // NEW he (22/12, VP to read)
+    account: {
+      trial_ended: { fact: "תקופת הניסיון החינמית שלכם הסתיימה.", billing: "בחרו תוכנית כדי להמשיך לבדוק.", contact: "כתבו לנו כדי להמשיך לבדוק." },
+      trial_not_started: { fact: "תקופת הניסיון שלכם עדיין לא התחילה. הצוות שלנו מטפל בזה.", billing: "", contact: "" },
+      subscription_expired: { fact: "תוקף המינוי שלכם פג.", billing: "חדשו אותו כדי להמשיך לבדוק.", contact: "כתבו לנו כדי לחדש אותו." },
+      links: { billing: "לתוכניות", contact: "כתבו לנו" },
+    },
     errors: {
       not_configured: "הבדיקה החיה אינה זמינה כרגע.", // LiveTest.errors.notConfigured
       rateLimited: "יותר מדי בדיקות ברצף. נסו שוב בעוד {minutes} דק׳.", // LiveTest.errors.rateLimited
@@ -293,7 +333,12 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
 };
 
 /** The sentence for a failure, in the card's locale. */
-export function voiceTestErrorMessage(locale: VoiceModuleLocale, reason: VoiceTestReason, minutes: number | null, metered = false): string {
+export function voiceTestErrorMessage(locale: VoiceModuleLocale, reason: VoiceTestReason, minutes: number | null, metered = false, action: VoiceTestAccountAction | null = null): string {
+  if (isAccountRefusal(reason)) {
+    const a = TEST_CARD_MESSAGES[locale].account[reason];
+    const shown = accountRefusalAction(reason, action);
+    return shown && a[shown.kind] ? `${a.fact} ${a[shown.kind]}` : a.fact;
+  }
   const e = TEST_CARD_MESSAGES[locale].errors;
   if (reason === "connection_lost") return metered ? e.connectionLostMetered : e.connection_lost;
   if (reason === "rate_limited") {

@@ -9,6 +9,10 @@
 //   403 { error: "Forbidden" }               ?asUserId by a non-admin
 //   403 { error: "plan_feature_required", feature: "outbound_campaigns" }
 //                                            agentId without the call-centre plan
+//   403 { error: "trial_ended" | "trial_not_started" | "subscription_expired" }
+//                                            the tenant's calls are refused (THE
+//                                            calls' own gate, lib/live-test/
+//                                            account-gate.ts): nothing counted or signed
 //   429 { error: "rate_limited", scope: "account" | "global" } + Retry-After
 //   500 { error: "not_configured" }          signer not configured
 //   503 { error: "unavailable" }             limiter unavailable (fails closed)
@@ -30,7 +34,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { liveTestMaxSeconds } from "@/lib/live-test/max-seconds";
-import { draftRefusal, VOICE_TEST_JOIN_MARGIN_SEC, type LiveTestError } from "@/lib/live-test/policy";
+import { draftRefusal, VOICE_TEST_JOIN_MARGIN_SEC, type LiveTestError, type TestAccountError } from "@/lib/live-test/policy";
 import { planReceptionDraft, receptionDraftActor } from "@/lib/live-test/reception-draft";
 import type { InboundColumns } from "@/lib/voice/reception-v2-write";
 import type { RateLimitResult, RateLimitScope } from "@/lib/rate-limit-db-core";
@@ -56,6 +60,11 @@ export interface LiveTestDeps {
    * outboundCampaignsGate): the 403 to send, or null when allowed.
    */
   outboundGate(): Promise<NextResponse | null>;
+  /**
+   * The gate this test's session config applies to the tenant the token is
+   * FOR (lib/live-test/account-gate.ts); null = served.
+   */
+  accountRefusal(userId: string, kind: "inbound" | "outbound"): Promise<TestAccountError | null>;
   /** Counts the attempt for this account (consumeRateLimit, bucket "live_test"). */
   claim(userId: string): Promise<RateLimitResult>;
   /** The outbound agent's id if it belongs to `userId`, else null. */
@@ -81,7 +90,7 @@ export interface LiveTestDeps {
 /** The draft test's refusals: a listed neutral code + schema paths only (policy.ts draftRefusal). */
 const failDraft = (status: number, body: unknown) => NextResponse.json(draftRefusal(body), { status });
 
-const fail = (error: LiveTestError, status: number, scope?: RateLimitScope, retryAfterSec?: number) =>
+const fail = (error: LiveTestError | TestAccountError, status: number, scope?: RateLimitScope, retryAfterSec?: number) =>
   NextResponse.json(scope ? { error, scope } : { error }, {
     status,
     headers: retryAfterSec ? { "Retry-After": String(retryAfterSec) } : undefined,
@@ -106,6 +115,10 @@ export async function handleLiveTestToken(req: NextRequest, deps: LiveTestDeps):
     const planGate = await deps.outboundGate();
     if (planGate) return planGate;
   }
+  // The account's own state, before anything is counted or signed: with the
+  // trial over, the session's config is refused and the test can never start.
+  const refused = await deps.accountRefusal(userId, wantsAgent ? "outbound" : "inbound");
+  if (refused) return fail(refused, 403);
   // The reception DRAFT test: validated before the signer config and before
   // anything is counted (a refused draft costs nothing). No profile → today.
   const wantsDraft = !!body && typeof body === "object" && "profile" in body;

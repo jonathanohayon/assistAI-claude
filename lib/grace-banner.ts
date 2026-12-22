@@ -24,3 +24,9 @@ export function graceAction(canPayOnline: boolean, billingHref: string, supportU
   if (canPayOnline) return { kind: "renew", href: billingHref };
   return supportUrl ? { kind: "contact", href: supportUrl } : null;
 }
+
+/** The same decision for a browser test refused for the account's state (the voice module's testAccountAction). */
+export function testAccountAction(canPayOnline: boolean, billingHref: string, supportUrl: string | null): { kind: "billing" | "contact"; href: string } | null {
+  const a = graceAction(canPayOnline, billingHref, supportUrl);
+  return a && { kind: a.kind === "renew" ? "billing" : "contact", href: a.href };
+}
