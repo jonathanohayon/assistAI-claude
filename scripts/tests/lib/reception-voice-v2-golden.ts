@@ -268,6 +268,7 @@ export function resolveReceptionCall(row: ReceptionRow): Record<string, unknown>
   const live = gptLiveServeDecision({
     stored: config.realtimeProvider,
     route: "account",
+    micTest: false,
     servedEngine: engine.realtimeProvider,
     language: callLanguage.language,
   });

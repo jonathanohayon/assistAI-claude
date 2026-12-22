@@ -185,7 +185,7 @@ export interface VoxModuleProps {
   capabilities: VoiceModuleCapabilities;
   // The module's own lines, as DATA (VoiceModuleProps; the module words them, fr / en / he).
   engineStatus?: VoiceEngineStatus;
-  /** The mic test runs on another engine than the selected option (the server's engineChoice.storedMismatch). */
+  /** The mic test runs on another engine than the selected option (the server's engineChoice.micTestRuns). */
   testEngine?: { name: string | null };
   languageNote?: "chooseLanguage";
   voiceNote?: "closestLanguage" | "closestEngine" | "chooseVoice";
@@ -330,12 +330,15 @@ export function voxModuleProps(state: VoiceStyleState, voiceChoice: VoxVoiceChoi
     // EngineSelect's options: « Comme le compte » first, then every option the server listed (adminOnly flagged).
     out.engines = [{ id: "auto", label: viewer.labels.autoEngine }, ...choice.options.map((o) => ({ id: o.key, label: optionText(o), ...(o.adminOnly ? { adminOnly: true } : {}) }))];
   }
+  // The mic test does not run on every option (the server says which, and on what it runs instead).
+  const runs = capabilities.engineRow && viewer.micTest && state.engine ? choice?.micTestRuns?.[state.engine.option] : undefined;
+  if (runs !== undefined) {
+    const o = choice!.options.find((x) => x.key === runs);
+    out.testEngine = { name: o ? optionText(o) : null };
+  }
   if (capabilities.languageRow) out.languages = view.display.languages.map((l) => ({ id: l.code, label: viewer.labels.language(l.code) }));
   // Today's lines (the block's and EngineSelect's), as data.
   const x = voxExtras(state, voiceChoice, samples, viewer.micTest);
-  // The saved language is not spoken by the selected engine (Hebrew on an fr / en engine): the test, like the calls,
-  // runs on the engine the server serves instead.
-  if (viewer.micTest && x.engine?.mismatch) out.testEngine = { name: optionText(x.engine.mismatch.served) };
   if (x.engine && (x.engine.autoMeans || x.engine.mismatch || x.engine.adminPin)) {
     out.engineStatus = {
       ...(x.engine.autoMeans ? { autoMeans: optionText(x.engine.autoMeans) } : {}),

@@ -2,7 +2,7 @@
 // Lines and the last state that arrive BEFORE the card subscribes (between the room's connect and the card's
 // onLine / onState) are replayed to it, so nothing is lost in that gap.
 
-import type { VoiceTestOtherEngine, VoiceTestSession, VoiceTestSpeaker, VoiceTestState } from "../voice-module/types";
+import type { VoiceTestSession, VoiceTestSpeaker, VoiceTestState } from "../voice-module/types";
 
 export type TestLine = { who: "agent" | "caller"; text: string };
 
@@ -20,8 +20,6 @@ export function createSessionHub(stopTransport: () => void, opts: { metered?: bo
   const stateListeners = new Set<(s: VoiceTestState, d?: { reason?: string }) => void>();
   const speakerListeners = new Set<(who: VoiceTestSpeaker) => void>();
   let speaker: VoiceTestSpeaker = null;
-  const engineListeners = new Set<(n: VoiceTestOtherEngine) => void>();
-  let otherEngine: VoiceTestOtherEngine | null = null;
   let stopped = false;
   let limitMs: number | null = null;
 
@@ -44,11 +42,6 @@ export function createSessionHub(stopTransport: () => void, opts: { metered?: bo
       if (speaker !== null) listener(speaker);
       speakerListeners.add(listener);
       return () => void speakerListeners.delete(listener);
-    },
-    onOtherEngine(listener) {
-      if (otherEngine) listener(otherEngine);
-      engineListeners.add(listener);
-      return () => void engineListeners.delete(listener);
     },
     stop() {
       if (stopped) return;
@@ -75,12 +68,6 @@ export function createSessionHub(stopTransport: () => void, opts: { metered?: bo
       if (stopped || who === speaker) return;
       speaker = who;
       for (const fn of [...speakerListeners]) fn(who);
-    },
-    /** The test runs on another engine than the one asked for (display names). */
-    otherEngine(names: VoiceTestOtherEngine) {
-      if (stopped) return;
-      otherEngine = names;
-      for (const fn of [...engineListeners]) fn(names);
     },
     state(state: VoiceTestState, detail?: { reason?: string }) {
       // After a stop() the card has moved on: a late "ended" from the transport is not news.

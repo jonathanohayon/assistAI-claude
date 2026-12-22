@@ -11,7 +11,6 @@ import { testEditDbDeps } from "@/lib/live-test/voice-test-edit-deps";
 import type { VoiceTestDeps } from "@/lib/live-test/voice-test";
 import { logEvent } from "@/lib/logger";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
-import { testEngineNames } from "@/lib/voice/test-engine-names";
 
 const creds = () => {
   const url = process.env.LIVEKIT_URL;
@@ -42,7 +41,6 @@ export function voiceTestDeps(): VoiceTestDeps {
     accountRefusal: (userId) => testAccountRefusal(userId, "inbound"),
     edit: testEditDbDeps,
     configured: () => creds() !== null,
-    engineNames: () => testEngineNames(),
     consume: (args) => consumeRateLimit(args),
     mint: async (input) => {
       const c = creds();

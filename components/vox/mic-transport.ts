@@ -37,9 +37,6 @@ export class MicTransportError extends Error {
 /** One turn of the test conversation, as the worker publishes it. */
 export type MicTranscriptLine = { role: "user" | "assistant"; text: string };
 
-/** Which engine speaks in the test, as the worker's codes: `requested` = the one the server chose for it. */
-export type MicEngineCodes = { requested: string; engine: string };
-
 export type MicListeners = {
   /** The microphone's input level while live (any number; the state machine clamps it to 0..1). */
   level: (value: number) => void;
@@ -47,8 +44,6 @@ export type MicListeners = {
   dropped: () => void;
   /** A conversation turn the worker sent (receive only: the browser publishes nothing). Optional. */
   transcript?: (line: MicTranscriptLine) => void;
-  /** The engine the test runs on, sent once when the agent first speaks (received only). Optional. */
-  engine?: (codes: MicEngineCodes) => void;
   /** Q1: who speaks now, from the room's active speakers (received only): a remote participant = the agent. Optional. */
   speaking?: (who: "agent" | "caller" | null) => void;
 };

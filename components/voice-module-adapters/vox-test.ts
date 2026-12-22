@@ -16,8 +16,6 @@
 //   - phases (Q1): onPhase("mic") right before the browser's microphone prompt, onPhase("connecting") right before
 //     the token / room; a drop at the limit is "ended" { reason: "limit" };
 //   - who speaks (Q1): the room's active speakers (mic-room-core, received only) → session.onSpeaking;
-//   - another engine: the worker's codes (mic-room-core parseMicEngine) → the names of the route's own `engineNames`;
-//     the same engine, no message, no names or an unknown code → nothing shown;
 //   - failures: MicTransportError kinds → the module's reason keys. The 429 carries no minutes figure (vox's
 //     one-sentence rule, VP 07/12).
 
@@ -36,24 +34,15 @@ export type VoxTestOptions<P extends object> = {
   now?: () => number;
 };
 
-/** The 200's `engineNames` (code → display name): the non-blank strings only; anything else → none. */
-export function engineNamesFromBody(body: unknown): ReadonlyMap<string, string> {
-  const v = body && typeof body === "object" ? (body as Record<string, unknown>).engineNames : null;
-  if (!v || typeof v !== "object" || Array.isArray(v)) return new Map();
-  return new Map(Object.entries(v).filter((e): e is [string, string] => typeof e[1] === "string" && e[1].trim() !== ""));
-}
-
 /** The pass-through: the transport's own fetch, plus a read of its 200's maxSeconds (the body sent is untouched). */
-export function withLimitRead(base: LiveMicDeps, onLimit: (limitMs: number | null) => void, onBody?: (body: unknown) => void): LiveMicDeps {
+export function withLimitRead(base: LiveMicDeps, onLimit: (limitMs: number | null) => void): LiveMicDeps {
   return {
     ...base,
     fetch: async (input, init) => {
       const res = await base.fetch(input, init);
       if (res.ok) {
         try {
-          const body: unknown = await res.clone().json();
-          onLimit(limitMsFromBody(body));
-          onBody?.(body);
+          onLimit(limitMsFromBody(await res.clone().json()));
         } catch {
           onLimit(null);
         }
@@ -73,18 +62,11 @@ export function createVoxStartTest<P extends object>(
   return withTestFake("vox", async (draft, options) => {
     const profile = typeof opts.profile === "function" ? opts.profile(draft) : opts.profile;
     let limitMs: number | null = null;
-    let names: ReadonlyMap<string, string> = new Map();
     const transport = createLiveMicTransport<P>(
       opts.connectorId,
-      withLimitRead(
-        deps,
-        (v) => {
-          limitMs = v;
-        },
-        (body) => {
-          names = engineNamesFromBody(body);
-        },
-      ),
+      withLimitRead(deps, (v) => {
+        limitMs = v;
+      }),
     );
     options?.onPhase?.("mic");
     try {
@@ -102,11 +84,6 @@ export function createVoxStartTest<P extends object>(
         level: () => {},
         transcript: (line) => hub.line({ who: line.role === "user" ? "caller" : "agent", text: line.text }),
         speaking: (who) => hub.speaking(who),
-        engine: (codes) => {
-          const requested = names.get(codes.requested);
-          const used = names.get(codes.engine);
-          if (codes.requested !== codes.engine && requested && used) hub.otherEngine({ requested, used });
-        },
         dropped: () => {
           const limit = hub.session.limitMs;
           if (limit !== null && now() - startedAt >= limit - tolerance) hub.state("ended", { reason: "limit" });
@@ -132,7 +109,6 @@ export function createVoxStartTest<P extends object>(
       onLine: hub.session.onLine,
       onState: hub.session.onState,
       onSpeaking: hub.session.onSpeaking,
-      onOtherEngine: hub.session.onOtherEngine,
       stop: hub.session.stop,
       setMuted: (muted: boolean) => {
         if (!hub.stopped) opened.setMuted?.(muted);

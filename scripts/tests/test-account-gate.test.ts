@@ -254,24 +254,26 @@ async function main() {
   const mock = await import("./fixtures/engine-choice-mock");
   const labels = { autoEngine: "AUTO", language: (c: string) => c };
   const base = mock.MOCK_ENGINE_CHOICE;
-  const [A, B] = base.options;
-  const shown = (current: string, mismatch: boolean, micTest = true) => {
+  const [A, B] = base.options.map((o) => o.key);
+  const shown = (current: string, runs: Record<string, string> | undefined, micTest = true) => {
     const view: BrowserVoiceView = {
       profile: null,
       engineTag: "mock-tag",
       ifMatch: "0000000000000001",
       display: { controls: [], languages: [{ code: "fr", isDefault: true }] },
-      engineChoice: { ...base, current, storedMismatch: mismatch ? { language: "he", served: B } : null },
+      engineChoice: { ...base, current, ...(runs ? { micTestRuns: runs } : {}) },
       byOption: mock.MOCK_BY_OPTION,
-      byLanguage: mock.MOCK_BY_OPTION[A.key].byLanguage as BrowserVoiceView["byLanguage"],
+      byLanguage: mock.MOCK_BY_OPTION[A].byLanguage as BrowserVoiceView["byLanguage"],
     };
     return voxModuleProps(stateForView(view, "liat", true), null, {}, { admin: false, micTest, labels }).testEngine;
   };
-  assert.ok(shown(A.key, true)?.name?.includes(B.name), "the saved language is not the engine's: the served engine named");
-  assert.equal(shown(A.key, false), undefined, "CONTROL the engine speaks it: no line");
-  assert.equal(shown("auto", false), undefined, "CONTROL as the account: no line");
-  assert.equal(shown(A.key, true, false), undefined, "CONTROL no mic card: no line");
-  console.log("✓ 4. the engine line: only when the selected engine does not speak the saved language");
+  assert.ok(shown(A, { [A]: B })?.name, "the selected option is not the test's: named");
+  assert.deepEqual(shown(A, { [A]: "o-unlisted" }), { name: null }, "an unlisted engine: the nameless line, never a wrong name");
+  assert.equal(shown(B, { [A]: B }), undefined, "CONTROL another option: no line");
+  assert.equal(shown("auto", { [A]: B }), undefined, "CONTROL as the account: no line");
+  assert.equal(shown(A, undefined), undefined, "CONTROL the server names no exception: no line");
+  assert.equal(shown(A, { [A]: B }, false), undefined, "CONTROL no mic card: no line");
+  console.log("✓ 4. the engine line: only for an option the mic test does not run on");
 
   assert.deepEqual(attempts, [], "no network attempt");
   console.log("ALL TEST-ACCOUNT-GATE TESTS PASSED (0 network attempts)");

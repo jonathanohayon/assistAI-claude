@@ -10,8 +10,6 @@
 //   ended-stopped  the user's stop on that live card → « Vous avez arrêté le test. »;
 //   ended-limit / ended-remote  the session's end → its sentence (the limit names the session's 2 min);
 //   ended-lost   « connection lost », METERED wording (the minutes sentence; presence: ≠ the unmetered one);
-//   other-engine  (vox) live, the line « {engine} did not start: this test uses {other} », inside the card's width;
-//                absent on the other live states;
 //   mic-blocked  « Micro bloqué » + the help naming the browser: the run's Chromium, with headed Chrome's UA
 //                (« HeadlessChrome » → « Chrome »), gets the Chrome sentence (data-vm-mic-help="desktopIcon").
 // Absence: no request to the real transports' routes (/api/vox/mic-session, /api/live-test/token) on the fake
@@ -25,9 +23,8 @@ import path from "node:path";
 
 import type { Page } from "playwright-core";
 
-import { FAKE_ENGINES_KEY, FAKE_LIMIT_MS, FAKE_LINES, FAKE_MARKER } from "../../../components/voice-module-adapters/test-fake-transport";
+import { FAKE_LIMIT_MS, FAKE_LINES, FAKE_MARKER } from "../../../components/voice-module-adapters/test-fake-transport";
 import { detectMicHelpTarget, MIC_HELP, micHelpKey, micHelpSentence, type MicHelpKey } from "../../../components/voice-module/mic-help";
-import { vmText } from "../../../components/voice-module/messages";
 import { TEST_CARD_MESSAGES, voiceTestEndMessage, voiceTestErrorMessage } from "../../../components/voice-module/test-messages";
 import { VOICE_FAKE_ENV } from "../../lib/voice-fake-app.mjs";
 import { assert, newSession, ok, until, type Locale, type Width } from "./helpers";
@@ -41,7 +38,7 @@ export const voiceFakeSkipLine = (suite: string) =>
 /** The real transports' routes: the fake app must never be asked for them. */
 export const REAL_TEST_ROUTES = ["/api/vox/mic-session", "/api/live-test/token"];
 
-export const LIVE_STATES = ["asking", "speaking", "ended-stopped", "ended-limit", "ended-remote", "ended-lost", "other-engine", "mic-blocked"] as const;
+export const LIVE_STATES = ["asking", "speaking", "ended-stopped", "ended-limit", "ended-remote", "ended-lost", "mic-blocked"] as const;
 
 /** Headed Chrome's UA for this Chromium: its own UA with « HeadlessChrome » → « Chrome ». */
 export async function headedChromeUa(): Promise<string> {
@@ -152,23 +149,6 @@ export async function liveStates(c: LiveCombo): Promise<void> {
     assert.equal(await text(`${card} [data-vm-test-error]`), metered, `${tag} ended-lost: the metered sentence`);
     ok(`${tag} ended-lost: « ${metered} » (metered)`);
     await shot(page, card, name("ended-lost"));
-
-    // other-engine: the engine the test should run on did not start (vox: the site whose route names the engines).
-    if (c.site === "vox") {
-      const swapLine = `${card} [data-vm-test-engine-swap]`;
-      assert.equal(await page.locator(swapLine).count(), 0, `${tag}: no line on a test that ran on its own engine`);
-      const names = { requested: "OpenAI · GPT-Live", used: "OpenAI · GPT Realtime" };
-      await page.evaluate(([k, v]) => localStorage.setItem(k, v), [FAKE_ENGINES_KEY, JSON.stringify(names)] as const);
-      await start("other_engine", swapLine);
-      const want = vmText(c.l, "testEngineSwap", { requested: names.requested, name: names.used }).replace(/<\/?engine>/g, "").replace(/\s+/g, " ");
-      assert.equal(await text(swapLine), want, `${tag} other-engine: the sentence`);
-      const over = await page.locator(swapLine).evaluate((el) => el.scrollWidth - el.clientWidth);
-      assert.ok(over <= 0, `${tag} other-engine: the line fits its box (${over} px over)`);
-      ok(`${tag} other-engine: « ${want} »`);
-      await shot(page, card, name("other-engine"));
-      await page.locator(button).click();
-      await until(`${tag}: other-engine stopped`, page.locator(`${card} [data-vm-test-end="stopped"]`).waitFor());
-    }
 
     // mic-blocked: « Micro bloqué » + the help naming the browser (Chrome, desktop).
     await start("mic_refused", `${card} [data-vm-test-error="mic_refused"]`);

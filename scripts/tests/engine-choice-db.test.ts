@@ -505,35 +505,6 @@ async function main() {
     const auto = await session({ connectorId: K.o2, profile: { language: { preferred: "fr" }, engineOption: "auto" } });
     assert.deepEqual(auto, today, "draft auto = today's session config");
     assert.equal(workerSpeaks(auto).engine, "openai");
-    // GPT-Live as the DRAFT of an agent saved on "auto": the token, then the session, run on it (fr / en), never in
-    // Hebrew, never with the switch off. The real token route and the real session config.
-    {
-      const { GPT_LIVE_PAIR } = await import("../../lib/voice/engine-choice");
-      const GL = optionKeyFor(GPT_LIVE_PAIR.engine, GPT_LIVE_PAIR.model);
-      const prev = process.env.GPT_LIVE_SERVED;
-      try {
-        process.env.GPT_LIVE_SERVED = "on";
-        const glPick = (await view(O, K.o2)).byOption![GL].byLanguage.fr.equivalentOf[storedId] ?? storedId;
-        for (const lang of ["fr", "en"]) {
-          const tok = await handleVoiceTestSession(micReq({ voiceId: glPick, language: { preferred: lang }, engineOption: GL }), micDeps as never);
-          assert.equal(tok.status, 200, `GPT-Live draft ${lang}: a token (${await tok.clone().text()})`);
-          assert.equal(((await tok.json()) as { maxSeconds: number }).maxSeconds, 120, "the same 120 s cap");
-          const s = await session({ connectorId: K.o2, profile: minted.pop() });
-          assert.equal(s.realtimeProvider, "openai_live", `GPT-Live draft ${lang}: the test runs on GPT-Live`);
-          assert.match(String((s as { model?: string }).model), /^gpt-realtime/, "…with an OpenAI model for the worker's fallback");
-        }
-        const heTok = await handleVoiceTestSession(micReq({ voiceId: glPick, language: { preferred: "he" }, engineOption: GL }), micDeps as never);
-        assert.equal(heTok.status, 400, "GPT-Live + a Hebrew draft: refused, as the save refuses it");
-        delete process.env.GPT_LIVE_SERVED;
-        const offTok = await handleVoiceTestSession(micReq({ voiceId: glPick, language: { preferred: "fr" }, engineOption: GL }), micDeps as never);
-        assert.deepEqual([offTok.status, minted.length], [409, 0], `switch off: the option does not exist, no token (${await offTok.clone().text()})`);
-        const offS = await session({ connectorId: K.o2, profile: { voiceId: idOf(glPick), language: { preferred: "fr" }, engineOption: GL } });
-        assert.equal(offS.realtimeProvider ?? "openai", "openai", "switched off between the token and the session → OpenAI");
-      } finally {
-        if (prev === undefined) delete process.env.GPT_LIVE_SERVED;
-        else process.env.GPT_LIVE_SERVED = prev;
-      }
-    }
     // Decision 6 in the mic: xai + he → 400 invalid_profile, no token.
     const refused = await handleVoiceTestSession(micReq({ voiceId: pick, language: { preferred: "he" }, engineOption: XAI_KEY }), micDeps as never);
     assert.equal(refused.status, 400);
@@ -674,24 +645,6 @@ async function main() {
         const pl = (await payload(phone.o1)) as WorkerPayload & { model?: string };
         assert.equal(pl.realtimeProvider, "openai_live", "on: the call is served GPT-Live");
         assert.ok(pl.model && /^gpt-realtime/.test(pl.model), `on: the payload model is an OpenAI realtime one (the failover's), never ${GPT_LIVE_PAIR.model} (${pl.model})`);
-      }
-      {
-        // A Hebrew agent saved on GPT-Live (provoked by SQL: the save refuses it): its calls AND its test run on OpenAI,
-        // and the view says so (storedMismatch: the test card's line).
-        const { VOICE_TEST_PARAM } = await import("../../lib/live-test/voice-test-profile");
-        const test = async () => {
-          const marker = Buffer.from(JSON.stringify({ connectorId: K.o1, profile: {} }), "utf8").toString("base64url");
-          return JSON.parse(await (await buildInboundConfig(new URLSearchParams({ userId: O, [VOICE_TEST_PARAM]: marker }), fx)).text()) as WorkerPayload & { voiceTestVoice?: unknown };
-        };
-        const frTest = await test();
-        assert.ok(frTest.voiceTestVoice && frTest.realtimeProvider === "openai_live", "presence: fr, nothing edited → the test runs on GPT-Live");
-        await db.execute(sql`UPDATE connectors SET voice_config = jsonb_set(voice_config, '{language,preferred}', '"he"') WHERE id = ${K.o1}`);
-        const mm = (await view(O, K.o1)).engineChoice!.storedMismatch;
-        assert.ok(mm && mm.language === "he" && /realtime/i.test(mm.served.name), `he: the view names the engine served instead (${JSON.stringify(mm)})`);
-        assert.equal((await payload(phone.o1)).realtimeProvider ?? "openai", "openai", "he: the call on OpenAI");
-        const heTest = await test();
-        assert.ok(heTest.voiceTestVoice && (heTest.realtimeProvider ?? "openai") === "openai", "he: the test on OpenAI too");
-        await db.execute(sql`UPDATE connectors SET voice_config = jsonb_set(voice_config, '{language,preferred}', '"fr"') WHERE id = ${K.o1}`);
       }
       // OFF again (VP rolls the switch back) with the agent STORED on GPT-Live: its calls are served OpenAI, so the view
       // shows THAT pair as current (honest), never GPT-Live as an option and never an « admin » flag; it renders; a

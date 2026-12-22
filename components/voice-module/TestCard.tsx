@@ -19,7 +19,6 @@ import type { TestCarry, TestCoverage } from "./test-coverage";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { AccountRefusalText } from "./account-refusal";
-import { TestEngineSwapLine } from "./notes";
 import { browserMicHelpTarget, micHelpKey, micHelpSentence, type MicHelpTarget } from "./mic-help";
 import {
   formatClock,
@@ -43,7 +42,6 @@ import type {
   VoiceTestPhase,
   VoiceTestSession,
   VoiceTestSpeaker,
-  VoiceTestOtherEngine,
   VoiceTestStartOptions,
   VoiceTestState,
 } from "./types";
@@ -95,8 +93,6 @@ export interface TestCardModel {
   end: VoiceTestEnd | null;
   /** Who speaks now (live only; the session's onSpeaking). */
   speaking: VoiceTestSpeaker;
-  /** The running (or last) test uses another engine than it should (the session's onOtherEngine); null → no line. */
-  otherEngine: VoiceTestOtherEngine | null;
   /** The server's limit for the running (or last) session; null → no countdown. */
   limitMs: number | null;
   /** ms left on the server's limit while live; null when the limit is unknown or not live. */
@@ -117,7 +113,6 @@ export function useTestCard(props: TestCardProps, clock: TestCardClock = BROWSER
   const [failure, setFailure] = useState<TestCardModel["failure"]>(null);
   const [end, setEnd] = useState<VoiceTestEnd | null>(null);
   const [speaking, setSpeaking] = useState<VoiceTestSpeaker>(null);
-  const [otherEngine, setOtherEngine] = useState<VoiceTestOtherEngine | null>(null);
   const [limitMs, setLimitMs] = useState<number | null>(null);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [now, setNow] = useState<number>(0);
@@ -175,7 +170,6 @@ export function useTestCard(props: TestCardProps, clock: TestCardClock = BROWSER
     setFailure(null);
     setEnd(null);
     setSpeaking(null);
-    setOtherEngine(null);
     setLimitMs(null);
     limitRef.current = null;
     meteredRef.current = false;
@@ -231,13 +225,6 @@ export function useTestCard(props: TestCardProps, clock: TestCardClock = BROWSER
             // "connecting" / "live": the card is already live once startTest() resolved.
           }),
         );
-        if (typeof session.onOtherEngine === "function") {
-          unsubsRef.current.push(
-            session.onOtherEngine((names) => {
-              if (alive()) setOtherEngine(names);
-            }),
-          );
-        }
         if (typeof session.onSpeaking === "function") {
           unsubsRef.current.push(
             session.onSpeaking((who) => {
@@ -294,7 +281,7 @@ export function useTestCard(props: TestCardProps, clock: TestCardClock = BROWSER
     setMuted(next);
   };
 
-  return { phase, lines, failure, end, speaking, otherEngine, limitMs, remainingMs, start, stop, canMute, muted, toggleMute };
+  return { phase, lines, failure, end, speaking, limitMs, remainingMs, start, stop, canMute, muted, toggleMute };
 }
 
 export function TestCard(props: TestCardProps) {
@@ -368,7 +355,7 @@ export function TestCardView({
   testCarried?: readonly TestCarry[];
   dirty?: boolean;
   model: Pick<TestCardModel, "phase" | "lines" | "failure" | "remainingMs" | "start" | "stop" | "canMute" | "muted" | "toggleMute"> &
-    Partial<Pick<TestCardModel, "end" | "speaking" | "limitMs" | "otherEngine">>;
+    Partial<Pick<TestCardModel, "end" | "speaking" | "limitMs">>;
   /** The viewer's browser for the « micro bloqué » help; absent → read from navigator (client only). */
   micHelp?: MicHelpTarget;
   accountAction?: VoiceTestAccountAction | null;
@@ -525,11 +512,6 @@ export function TestCardView({
         )
       ) : null}
       {note ? <div className="mb-4">{note}</div> : null}
-      {model.otherEngine ? (
-        <div className="mb-4">
-          <TestEngineSwapLine locale={locale} names={model.otherEngine} />
-        </div>
-      ) : null}
 
       <div className="flex flex-col gap-5">
         <div className="flex flex-col items-center gap-3">

@@ -93,6 +93,7 @@ async function callRule(config: AccountConfig, d: DecideDeps) {
     callLanguage,
     callSpoken,
     route: "account",
+    micTest: false,
     stored: { stored: null },
     table: languages,
   });
@@ -109,7 +110,7 @@ async function pickerOracle(config: AccountConfig, d: DecideDeps, table: EngineL
   const g = inboundCallVoice({ config, connectorVoice: null, decision, languages: table });
   const primary = config.primaryLanguage ?? "fr";
   const engine = voiceEngineOf(g.voice);
-  const live = gptLiveServeDecision({ stored: config.realtimeProvider, route: "account", servedEngine: engine, language: primary });
+  const live = gptLiveServeDecision({ stored: config.realtimeProvider, route: "account", micTest: false, servedEngine: engine, language: primary });
   return servedLanguageRule({ primary, spoken: [], engine: live.live ? GPT_LIVE : engine, model: g.voice.advanced.model ?? null, table, lock: false });
 }
 

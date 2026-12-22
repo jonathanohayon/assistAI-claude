@@ -316,7 +316,7 @@ async function main() {
     const served = async (config: AccountConfig) => {
       const { callLanguage, callSpoken } = inboundCallLanguages(config, null);
       const { voice, languages } = await inboundServedVoice({ userId: USER, config, voiceRow: config, connectorVoice: null, agentVoiceV2: null, alert: async () => true, deps });
-      return inboundServedEngine(voice, { config, callLanguage, callSpoken, route: "account", stored: { stored: null }, table: languages }).servedEngine;
+      return inboundServedEngine(voice, { config, callLanguage, callSpoken, route: "account", micTest: false, stored: { stored: null }, table: languages }).servedEngine;
     };
     // What the reception save stores while ON: the v2 voice + the #671 column.
     const live = account(LIVE, storedV2);
