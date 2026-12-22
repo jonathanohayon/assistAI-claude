@@ -21,7 +21,6 @@ import { effectiveRealtimeProvider, parseRealtimeProvider } from "@/lib/realtime
 import { parseTransferNumber } from "@/lib/transfer-number";
 import { legacyTransferWriteUpdates } from "@/lib/tools/legacy-sync";
 import { withoutToolsStore } from "@/lib/tools/store";
-import { playsRecordedGreeting } from "@/lib/opener-engine";
 import { voiceChoiceFor } from "@/lib/voice/choice-load";
 import { connectorVoicesAfterEngineSwitch } from "@/lib/connectors/voice-engine-switch";
 import { mergeVoiceProfile } from "@/lib/voice-profile";
@@ -231,7 +230,6 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
     voiceConfig: currentInboundVoice(updated.voiceConfig, updated),
     // V8c: recomputed after the write — which of OUR ids is now selected.
     voiceChoice: await voiceChoiceFor(updated, true),
-    recordedGreeting: await playsRecordedGreeting(updated),
     personaConfig: shownInboundPersona(updated.personaConfig, updated),
   });
 }
