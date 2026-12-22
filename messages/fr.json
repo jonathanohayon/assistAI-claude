@@ -2569,7 +2569,6 @@
     "previewTitle": "Les appelants entendront",
     "previewTitleOutbound": "La personne appelée entendra (exemple)",
     "previewAuto": "Votre agent ouvre l'appel selon le contexte.",
-    "addBusinessName": "<link>Ajoutez le nom de votre entreprise</link> pour que les appelants l'entendent.",
     "disclosureLabel": "Annoncer que c'est une IA",
     "disclosureOn": "Votre agent annonce dans son accueil qu'il est une intelligence artificielle.",
     "disclosureOff": "Les appelants entendront votre accueil tel quel, sans mention d'IA.",

@@ -22,7 +22,6 @@ import { getClientProfile } from "@/lib/loyalty-profile";
 import { effectiveGreeting } from "@/lib/ai-disclosure";
 import { noteOldDefaultGreeting } from "@/lib/old-default-greeting-event";
 import { isOldDefaultGreeting } from "@/lib/old-default-greetings";
-import { companyName } from "@/lib/business";
 import { markForwardingTestCall } from "@/lib/forwarding-test-db";
 import { getTileToggles } from "@/lib/tile-toggles";
 import { clientAgentCallField, receptionistCallFields } from "@/lib/tools/adapters";
@@ -679,7 +678,7 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     transferNumber: tenant.config.transferNumber ?? "",
     // Greeting the worker speaks verbatim, AI disclosure included — the SAME
     // text as the pre-rendered opener (lib/ai-disclosure.ts effectiveGreeting).
-    greetingInstructions: leadAgent ? leadAgent.greeting : effectiveGreeting(tenant.config, companyName(tenant.config.business)),
+    greetingInstructions: leadAgent ? leadAgent.greeting : effectiveGreeting(tenant.config, tenant.user.displayName ?? ""),
     // Caller's visit history with this tenant (null = unknown / first call).
     // The caller's past visits are the receptionist's knowledge: never told to an agent's voice.
     clientProfile: leadAgent ? null : await clientProfilePromise,

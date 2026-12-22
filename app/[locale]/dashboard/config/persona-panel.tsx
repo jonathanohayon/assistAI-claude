@@ -17,15 +17,12 @@ export function PersonaPanel({
   form,
   persona,
   onPersonaChange,
-  onAddBusinessName,
   isAdmin,
   asUserId,
 }: {
   form: FormState;
   persona: Persona;
   onPersonaChange: (next: Persona) => void;
-  /** Opens the company sheet on its name. */
-  onAddBusinessName: () => void;
   isAdmin: boolean;
   asUserId?: string;
 }) {
@@ -37,7 +34,6 @@ export function PersonaPanel({
         onChange={onPersonaChange}
         kind="inbound"
         businessName={form.business?.identity?.name ?? ""}
-        onAddBusinessName={onAddBusinessName}
         isAdmin={isAdmin}
         asUserId={asUserId ?? null}
       />

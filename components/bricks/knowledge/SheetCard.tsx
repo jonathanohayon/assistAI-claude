@@ -358,22 +358,19 @@ export function SheetCard({
   sheet,
   onChange,
   note,
-  openOnName = false,
   emailInvalid = false,
 }: {
   sheet: CompanySheet;
   onChange: (next: CompanySheet) => void;
   /** Outbound while the agent doesn't read the sheet yet. */
   note?: string;
-  /** Starts with the company row open (its first field is the name). */
-  openOnName?: boolean;
   /** A save was stopped on the contact address: mark it (cleared by the next edit). */
   emailInvalid?: boolean;
 }) {
   const t = useTranslations("KnowledgeBrick");
   const tc = useTranslations("DashboardConfig");
   const locale = useLocale();
-  const [editing, setEditing] = useState<Editing>(openOnName ? { kind: "identity" } : null);
+  const [editing, setEditing] = useState<Editing>(null);
   const [allServices, setAllServices] = useState(false);
   // A save stopped on the contact address opens the company row in the same
   // render (state adjusted on the prop change), so the marked field is there

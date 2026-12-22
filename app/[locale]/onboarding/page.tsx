@@ -7,7 +7,6 @@ import { auth } from "@/auth";
 import { EmailUnverifiedGuard } from "@/components/EmailUnverifiedGuard";
 import { GoogleConnectNoticeFromUrl } from "@/components/GoogleConnectNotice";
 import { isVoxLocale } from "@/components/vox/locales";
-import { companyName } from "@/lib/business";
 import { db } from "@/lib/db";
 import { agentConfigs, phoneNumbers, users } from "@/lib/db/schema";
 import { getAccountDoor } from "@/lib/door";
@@ -70,9 +69,15 @@ export default async function OnboardingPage(props: {
     redirect(google === "error" ? "/dashboard?google=error" : "/dashboard");
   }
 
-  // Prefill: the company name and the agent's main language.
+  // Préremplissage : nom affiché (entreprise) + langue principale de l'agent.
+  const [me] = await db
+    .select({ displayName: users.displayName })
+    .from(users)
+    .where(eq(users.id, session.user.id))
+    .limit(1);
+
   const [config] = await db
-    .select({ primaryLanguage: agentConfigs.primaryLanguage, business: agentConfigs.business })
+    .select({ primaryLanguage: agentConfigs.primaryLanguage })
     .from(agentConfigs)
     .where(eq(agentConfigs.userId, session.user.id))
     .limit(1);
@@ -90,10 +95,7 @@ export default async function OnboardingPage(props: {
       ? locale
       : "fr";
 
-  // Only a name the owner already gave (the company sheet), never
-  // users.display_name: a Google sign-up puts the person's own name there, and
-  // left untouched it would be said to callers as the company's.
-  const initialCompanyName = companyName(config?.business);
+  const initialCompanyName = me?.displayName ?? "";
 
   const t = await getTranslations({ locale, namespace: "Onboarding" });
 

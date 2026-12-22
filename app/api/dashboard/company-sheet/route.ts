@@ -5,7 +5,6 @@ import { resolveTargetUserId, sessionIsAdmin } from "@/lib/api/auth-guards";
 import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { db } from "@/lib/db";
 import { agentConfigs, users } from "@/lib/db/schema";
-import { warmGreetingAudioForUser } from "@/lib/greeting-warm";
 import { currentCompanySheet } from "@/lib/knowledge/store";
 import { planCappedSheetWrite } from "@/lib/locations-cap";
 import { outboundSheetEnabled } from "@/lib/knowledge/outbound-sheet";
@@ -85,7 +84,5 @@ export async function PUT(req: NextRequest) {
       .where(eq(users.id, s.userId));
   });
   await logEvent({ source: "web", event: "company_sheet_updated", message: "Company sheet updated", userId: s.userId });
-  // The automatic greeting says the sheet's name: record the new sentence now.
-  void warmGreetingAudioForUser(s.userId);
   return NextResponse.json({ companySheet: plan.sheet, outboundUsesCompanySheet: outboundSheetEnabled(s.userId) });
 }

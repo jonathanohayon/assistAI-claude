@@ -36,7 +36,6 @@ import {
 } from "@/lib/persona/contract";
 
 import {
-  automaticSaysBusinessName,
   badBraces,
   heardGreeting,
   insertVariable,
@@ -64,13 +63,11 @@ export interface PersonaBrickProps {
   kind: PersonaKind;
   /** Inbound: the business name the default disclosure sentence uses. */
   businessName?: string;
-  /** Inbound: opens the company-name field. Absent = no such field here, so no line about a missing name. */
-  onAddBusinessName?: () => void;
   isAdmin?: boolean;
   asUserId?: string | null;
 }
 
-export function PersonaBrick({ value, onChange, kind, businessName = "", onAddBusinessName, isAdmin = false, asUserId }: PersonaBrickProps) {
+export function PersonaBrick({ value, onChange, kind, businessName = "", isAdmin = false, asUserId }: PersonaBrickProps) {
   const t = useTranslations("PersonaBrick");
   const dev = useDeveloperMode(asUserId);
   const nameId = useId();
@@ -88,7 +85,6 @@ export function PersonaBrick({ value, onChange, kind, businessName = "", onAddBu
   const showLanguages = isAdmin || LANGUAGES_TENANT_EDITABLE;
   const showDisclosure = kind === "inbound" || isAdmin || OUTBOUND_DISCLOSURE_TENANT_EDITABLE;
   const heard = heardGreeting(value, kind, { businessName, exampleContact: EXAMPLE_CONTACT });
-  const nameMissing = kind === "inbound" && !!onAddBusinessName && automaticSaysBusinessName(value) && !businessName.trim();
   // No section on a side with no variable (the receptionist has none).
   const showVariables = variables.length > 0 && (isAdmin || dev.on);
 
@@ -180,21 +176,6 @@ export function PersonaBrick({ value, onChange, kind, businessName = "", onAddBu
             </p>
           )}
         </div>
-        {nameMissing && (
-          <p className="mt-2 text-sm text-[#475569]">
-            {t.rich("addBusinessName", {
-              link: (chunks) => (
-                <button
-                  type="button"
-                  onClick={onAddBusinessName}
-                  className={`cursor-pointer rounded text-start font-semibold text-[#0e7490] underline underline-offset-2 ${FOCUS}`}
-                >
-                  {chunks}
-                </button>
-              ),
-            })}
-          </p>
-        )}
       </div>
 
       {/* ── Level 2 ─────────────────────────────────────────── */}

@@ -4,7 +4,6 @@
 
 import type { AccountSettings, AgentDefinition } from "@/lib/agent/contract";
 import { AGENT_CONTRACT_VERSION } from "@/lib/agent/contract";
-import { companyName } from "@/lib/business";
 import { knowledgeFromInbound, knowledgeFromOutbound } from "@/lib/knowledge/adapters";
 import { currentCompanySheet } from "@/lib/knowledge/store";
 import { personaFromInbound, personaFromOutbound } from "@/lib/persona/adapters";
@@ -67,7 +66,7 @@ export function accountFrom(user: User, cfg: Cfg | null): AccountSettings {
     // paths, which never read it): empty settings.
     return {
       accountId: user.id,
-      businessName: "",
+      businessName: user.displayName ?? "",
       plan: user.subscriptionPlan ?? "",
       ownerWhatsapp: "",
       transferNumber: "",
@@ -81,7 +80,7 @@ export function accountFrom(user: User, cfg: Cfg | null): AccountSettings {
   const k = knowledgeFromInbound(cfg);
   return {
     accountId: user.id,
-    businessName: companyName(cfg.business),
+    businessName: user.displayName ?? "",
     plan: user.subscriptionPlan ?? "",
     ownerWhatsapp: cfg.ownerWhatsapp ?? "",
     transferNumber: cfg.transferNumber ?? "",

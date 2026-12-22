@@ -2,7 +2,7 @@
 // Returns two variants: one for the client (warm, branded) and one for the
 // owner (factual, action-oriented).
 
-import { companyName } from "@/lib/business";
+import { sanitizeBusinessConfig } from "@/lib/business";
 import { parseOwnerMessage, type OwnerMessage } from "@/lib/owner-message";
 
 const OPENAI_CHAT_URL = "https://api.openai.com/v1/chat/completions";
@@ -47,7 +47,7 @@ Règles :
  * '' when it has none. One line, no newline.
  */
 export function summarySignature(business: unknown): string {
-  return companyName(business);
+  return sanitizeBusinessConfig(business).identity.name.replace(/\s+/g, " ").trim();
 }
 
 /** The client recap + its signature line ('' name = no signature at all). */

@@ -71,12 +71,6 @@ export function heardGreeting(
   return text.trim() ? text : null;
 }
 
-/** Inbound: does the heard sentence name the company when it has a name? (« Automatique », no own announcement) */
-export function automaticSaysBusinessName(p: Persona): boolean {
-  const probe = "\u0001";
-  return (heardGreeting(p, "inbound", { businessName: probe }) ?? "").includes(probe);
-}
-
 /** Insert a variable at the end of the sentence, with a space if needed. */
 export function insertVariable(text: string, variable: string): string {
   if (!text) return variable;

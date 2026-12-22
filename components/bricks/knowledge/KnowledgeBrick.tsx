@@ -19,7 +19,7 @@
  */
 
 import { useLocale, useTranslations } from "next-intl";
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useId, useRef, useState, type ReactNode } from "react";
 
 import { WebsiteScanWizard } from "@/app/[locale]/dashboard/website-scan-wizard";
 import { FOCUS, HINT, LABEL } from "@/components/bricks/controls";
@@ -45,8 +45,6 @@ export interface AgentLearned {
 export interface KnowledgeBrickProps {
   kind: "inbound" | "outbound";
   sheet: CompanySheet;
-  /** Mounted to fill in the company's name: its row open, in view and focused. */
-  openOnName?: boolean;
   onSheetChange: (next: CompanySheet) => void;
   /** From the last refused sheet save (400 fields), shown under the sheet. */
   issues?: SheetIssue[];
@@ -70,7 +68,6 @@ const RULES_MAX = 4000;
 export function KnowledgeBrick({
   kind,
   sheet,
-  openOnName = false,
   onSheetChange,
   issues = [],
   instructions,
@@ -101,13 +98,8 @@ export function KnowledgeBrick({
     locationsTruncated: boolean;
     locationsDropped: number;
   } | null>(null);
-  const [manual, setManual] = useState(openOnName);
+  const [manual, setManual] = useState(false);
   const sheetRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!openOnName) return;
-    sheetRef.current?.scrollIntoView({ block: "start" });
-    sheetRef.current?.querySelector<HTMLInputElement>('input[autocomplete="organization"]')?.focus({ preventScroll: true });
-  }, [openOnName]);
   // The scan's "fill in by hand" link: show the sheet and bring it into view.
   const openManualEntry = useCallback(() => {
     setManual(true);
@@ -159,7 +151,7 @@ export function KnowledgeBrick({
       {(!empty || manual) && (
         // scroll-mt clears the sticky site header (the link scrolls the sheet into view).
         <div ref={sheetRef} data-company-sheet className="scroll-mt-24">
-          <SheetCard sheet={sheet} openOnName={openOnName} onChange={onSheetChange} note={note} emailInvalid={issues.some((i) => i.key === "invalidEmail")} />
+          <SheetCard sheet={sheet} onChange={onSheetChange} note={note} emailInvalid={issues.some((i) => i.key === "invalidEmail")} />
         </div>
       )}
       {issues.length > 0 && (

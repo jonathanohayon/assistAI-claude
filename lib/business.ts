@@ -232,16 +232,6 @@ export function sanitizeBusinessConfig(raw: unknown): BusinessConfig {
   return { identity, centres, services, centresRules, knowledgeBase };
 }
 
-/**
- * The company's name as its owner gave it (the company sheet: typed, or
- * scanned from their site and shown before saving), on one line; '' = none.
- * The ONLY name said to callers. Never users.display_name: a Google sign-up
- * stores the PERSON's name there.
- */
-export function companyName(business: unknown): string {
-  return sanitizeBusinessConfig(business).identity.name.replace(/\s+/g, " ").trim();
-}
-
 /** Rendu markdown pour le prompt system block envoyé à OpenAI. */
 export function renderBusinessPromptBlock(b: BusinessConfig): string {
   const hasIdentity =

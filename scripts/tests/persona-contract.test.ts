@@ -19,7 +19,7 @@ import { personaToInbound, personaToOutbound } from "../../lib/persona/engine";
 
 // ── Inbound: what /api/agent/config sends today ─────────────────────────
 // agentName and primaryLanguage come from the row spread; the greeting is
-// effectiveGreeting(config, business name) — the single source, unchanged.
+// effectiveGreeting(config, displayName) — the single source, unchanged.
 type InRow = {
   agentName: string; primaryLanguage: string; greetingInstructions: string;
   aiDisclosureEnabled: boolean; aiDisclosureText: string;

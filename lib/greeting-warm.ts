@@ -8,7 +8,6 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { agentConfigs, users } from "@/lib/db/schema";
 import { effectiveGreeting } from "@/lib/ai-disclosure";
-import { companyName } from "@/lib/business";
 import { resolveOpenerAudio } from "@/lib/greeting-opener";
 import { buildOpenerText } from "@/lib/opener";
 import { openerPlayable } from "@/lib/opener-engine";
@@ -25,6 +24,7 @@ export async function warmGreetingAudioForUser(userId: string): Promise<void> {
         agentName: agentConfigs.agentName,
         aiDisclosureEnabled: agentConfigs.aiDisclosureEnabled,
         aiDisclosureText: agentConfigs.aiDisclosureText,
+        businessName: users.displayName,
         role: users.role,
       })
       .from(agentConfigs)
@@ -43,7 +43,7 @@ export async function warmGreetingAudioForUser(userId: string): Promise<void> {
           aiDisclosureEnabled: cfg.aiDisclosureEnabled,
           aiDisclosureText: cfg.aiDisclosureText,
         },
-        companyName(cfg.config.business),
+        cfg.businessName ?? "",
       ),
       language,
     );

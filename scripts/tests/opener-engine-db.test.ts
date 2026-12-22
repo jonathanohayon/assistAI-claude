@@ -76,7 +76,6 @@ async function main() {
   const { putGreetingAudio } = await import("../../lib/greeting-audio-storage");
   const { buildOpenerText, openerHash } = await import("../../lib/opener");
   const { effectiveGreeting } = await import("../../lib/ai-disclosure");
-  const { companyName } = await import("../../lib/business");
   const { buildInboundConfig, DRY_INBOUND_EFFECTS } = await import("../../lib/agent/session-config/inbound");
   const { effectiveRealtimeProvider } = await import("../../lib/realtime-provider");
   const { SETTING_KEYS, setSetting } = await import("../../lib/settings");
@@ -131,7 +130,7 @@ async function main() {
       .from(agentConfigs)
       .innerJoin(users, sql`${users.id} = ${agentConfigs.userId}`)
       .where(sql`${agentConfigs.userId} = ${a.id}`);
-    const text = buildOpenerText(effectiveGreeting(r.config, companyName(r.config.business)), a.lang);
+    const text = buildOpenerText(effectiveGreeting(r.config, r.user.displayName ?? ""), a.lang);
     assert.ok(text, `${a.key}: a non-empty opener`);
     return { userId: a.id, textHash: openerHash(text), voice: r.config.voice, language: a.lang };
   };
