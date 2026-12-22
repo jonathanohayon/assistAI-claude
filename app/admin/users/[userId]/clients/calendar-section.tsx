@@ -80,11 +80,13 @@ export async function AdminTenantCalendarSection({ userId }: { userId: string })
 
   let events: CalendarEvent[] | null = [];
   let selectedCalendarId = "primary";
+  let timeZone: string = DEFAULT_TIME_ZONE;
   let error: string | null = null;
   try {
     const r = await fetchEvents(target.id);
     events = r.events;
     selectedCalendarId = r.selectedCalendarId;
+    timeZone = r.timeZone;
   } catch (e) {
     error = e instanceof Error ? e.message : t("errFallback");
   }

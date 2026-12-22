@@ -128,6 +128,7 @@ async function fetchCrmData(userId: string): Promise<CrmData> {
     contacts,
     selectedCalendarId: clients.calendarId,
     customersSheetId: clients.sheetId,
+    timeZone,
   };
 }
 
@@ -172,6 +173,7 @@ export default async function CrmPage(props: {
       <section className="mx-auto w-full max-w-5xl px-6 py-8 pb-20">
         <CrmClient
           events={data.events}
+          timeZone={data.timeZone}
           contacts={data.contacts}
           googleConnected={data.googleConnected}
           tokenExpired={data.tokenExpired}
