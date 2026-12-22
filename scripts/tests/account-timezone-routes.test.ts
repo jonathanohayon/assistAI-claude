@@ -9,9 +9,10 @@
 //   3. Asia/Tokyo: a slot already past in Tokyo is refused (future in Jerusalem);
 //   4. Pacific/Honolulu: list-dates' "tomorrow" is Honolulu's;
 //   5. BOOKING_HOURS on, a place in Paris: its hours are Paris wall clock;
-//   6. the site changes nothing: a VOX account with Asia/Tokyo stored gets the
-//      bytes and Google calls of a reception one on every route and mode, a
-//      vox NULL account the NULL case's (its zone was display-only until 22/12).
+//   6. F4 (VP: a VOX account's zone is display-only for now): a vox account
+//      with America/New_York or Asia/Tokyo stored gets the NULL account's
+//      bytes and Google calls on every route and mode; a reception account
+//      with Europe/Paris (the site read) gets exactly u-paris's (G2 unchanged).
 //
 // The handlers run for real, outside Next, as the worker (internal secret +
 // tenant phone). Google is an in-memory fake that records every call; the
@@ -341,13 +342,13 @@ async function main() {
     assert.deepEqual(r.json.next_dates, ["2026-12-07", "2026-12-08", "2026-12-09"]);
   });
 
-  // ── 6. a vox account's stored zone is its calendar's, as on reception ──
-  console.log("6. vox: the stored zone is used, as on reception; NULL unchanged");
+  // ── 6. F4: a vox account's zone is display-only on the call path ───────
+  console.log("6. vox: the stored zone has no calendar effect; reception unchanged");
   for (const mode of ["off", "on"] as Mode[]) {
     for (const [route, body] of CASES) {
-      await test(`${mode} ${route} ${JSON.stringify(body)}: vox Tokyo = u-tokyo; vox NULL = u-null; reception Paris = u-paris`, async () => {
-        for (const [u, same] of [["u-vox-tokyo", "u-tokyo"], ["u-vox-null", "u-null"]]) {
-          const base = await post(route, same, body, mode);
+      await test(`${mode} ${route} ${JSON.stringify(body)}: vox NY / Tokyo = NULL; reception Paris = u-paris`, async () => {
+        const base = await post(route, "u-null", body, mode);
+        for (const u of ["u-vox-ny", "u-vox-tokyo", "u-vox-null"]) {
           const o = await post(route, u, body, mode);
           assert.equal(o.status, base.status, u);
           assert.equal(o.text, base.text, u);
@@ -359,11 +360,11 @@ async function main() {
       });
     }
   }
-  await test("vox America/New_York: the slots and the Google read window are New York's", async () => {
+  await test("vox America/New_York: the slots and the Google read window are the NULL case's (Asia/Jerusalem)", async () => {
     const o = await post("availability", "u-vox-ny", { date: "2026-12-01", duration: 30, location: null });
     const n = await post("availability", "u-null", { date: "2026-12-01", duration: 30, location: null });
-    assert.notDeepEqual(o.json.available_slots, n.json.available_slots);
-    assert.deepEqual(listArgs(o).map((a) => a.timeZone), ["America/New_York"]);
+    assert.deepEqual(o.json.available_slots, n.json.available_slots);
+    assert.deepEqual(listArgs(o).map((a) => a.timeZone), ["Asia/Jerusalem"]);
   });
 
   console.log(`\n${passed} tests passed`);
