@@ -134,9 +134,6 @@ const callsDeps = (): VoxCallsDeps => ({
 
 const PAID: VoxBillingAccount = { subscriptionStatus: "active", trialEndsAt: null, paidUntil: "2027-01-02T10:00:00.000Z", role: "user", site: "vox" };
 const billingDeps = (): VoxBillingDeps => ({
-  // Main's digest predates « Bientôt » on the extra agent (B1): rendered as the day it can be bought, the page is
-  // still main's. The tag itself: vox-billing.test.ts.
-  extraOrderable: true,
   userId: async () => "user-mock",
   isAdmin: async () => false,
   loadPage: async () => PAGE(),
