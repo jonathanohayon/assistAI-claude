@@ -1700,6 +1700,7 @@
     "titlePlaceholder": "Titre",
     "startLabel": "Début",
     "endLabel": "Fin",
+    "editZone": "Heures dans le fuseau du compte : {zone}",
     "notesPlaceholder": "Notes / téléphone / e-mail",
     "savingButton": "Sauvegarde…",
     "saveButton": "Sauvegarder",
