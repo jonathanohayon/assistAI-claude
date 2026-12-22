@@ -756,6 +756,8 @@ void runSuite(async () => {
           await networkQuiet(page, `gemini ${w}`, 300, 10_000);
           await page.locator(MODULE).scrollIntoViewIfNeeded();
           await captureForReview(page, `vp-gemini-lead-${w}`);
+          await inTest.evaluate((el) => el.scrollIntoView({ block: "center" }));
+          await captureForReview(page, `gemini-in-test-${w}`);
           await openSections();
           await page.locator(`${MODULE} [data-vm-pace-note]`).scrollIntoViewIfNeeded();
           await captureForReview(page, `gemini-pace-note-${w}`);
