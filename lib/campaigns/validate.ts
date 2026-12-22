@@ -13,6 +13,7 @@ import {
   EXTRACTION_FIELD_TYPES,
   GOAL_PRESETS,
   MAX_CONCURRENCY,
+  TEST_CONTACT_VAR,
   type CallWindow,
   type CampaignStatus,
   type ContactStatus,
@@ -73,6 +74,8 @@ export function validateContacts(raw: RawContact[]): {
     const vars: Record<string, string> = {};
     if (c.vars) {
       for (const [k, v] of Object.entries(c.vars)) {
+        // Reserved: it would make a real contact a test contact, never retried.
+        if (k.trim() === TEST_CONTACT_VAR) continue;
         if (typeof v === "string" && v.trim()) vars[k] = v.trim();
       }
     }

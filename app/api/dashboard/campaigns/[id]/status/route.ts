@@ -12,6 +12,7 @@ import { dispatchDueJobs } from "@/lib/campaigns/dispatch";
 import type { DispatchMode } from "@/lib/campaigns/dispatch-mode";
 import type { CampaignStatus } from "@/lib/campaigns/constants";
 import { siteOnlyRefusal } from "@/lib/api/site-guard";
+import { notTestContactSql } from "@/lib/campaigns/test-contact";
 import { EVENT_FAMILIES, familyEvent } from "@/lib/event-classes";
 
 // The actions are the campaign_<action> event family (lib/event-classes.ts): one list.
@@ -92,6 +93,8 @@ export async function POST(req: NextRequest, ctx: Ctx) {
         and(
           eq(campaignContacts.campaignId, id),
           sql`status in ('failed','no_answer','voicemail','busy','skipped')`,
+          // A test call's contact is never dialled by the campaign (lib/campaigns/test-contact.ts).
+          notTestContactSql(),
         ),
       );
   }
