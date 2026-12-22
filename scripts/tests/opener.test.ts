@@ -2,10 +2,10 @@
 // Run : npx tsx scripts/tests/opener.test.ts
 import assert from "node:assert/strict";
 
-import { DEFAULT_OPENING_QUESTION } from "../../lib/opening-question";
 import {
   buildOpenerText,
   openerHash,
+  DEFAULT_OPENING_QUESTION,
 } from "../../lib/opener";
 
 let passed = 0;
