@@ -9,7 +9,8 @@
 //   - a healthy campaign outside its call hours is still not claimed;
 //   - recognised zones keep their meaning: the hours are read in the
 //     campaign's zone, names in any letter case and abbreviations included.
-// Only the claim runs: no dispatcher, no dialer; every fetch and DNS lookup
+//   - the dry run (dispatchDueJobs in "dry") has the same protection.
+// Only the claim and the dry run run: nothing is dialled; every fetch and DNS lookup
 // is refused. Every case runs even after a failure, so one run shows them all.
 // Run with:  bash scripts/campaign-timezone-db.sh
 // Skipped in a plain `npm test`. Mock data only (example.test, +1555010 numbers).
@@ -55,6 +56,7 @@ async function main() {
   const { sql } = await import("drizzle-orm");
   const { db } = await import("../../lib/db");
   const { claimCampaignJobs } = await import("../../lib/campaigns/claim");
+  const { dispatchDueJobs } = await import("../../lib/campaigns/dispatch");
 
   const rows = async (q: ReturnType<typeof sql>) => {
     const r = (await db.execute(q)) as unknown as unknown[] | { rows: unknown[] };
@@ -250,7 +252,29 @@ async function main() {
     assert.deepEqual(await state(BAD), QUEUED2);
   });
 
-  // 8. Cost, printed only (no threshold): one claim over 40 running campaigns
+  // 8. The DRY run counts by the claim's own rule: it evaluates the same call
+  //    hours in its own statement, so a bad timezone must not stop it either.
+  //    The bad campaign's contacts count as held by the call hours.
+  for (const [label, badWindow] of UNUSABLE) {
+    await check(`dry run, ${label}: no throw, the healthy campaign is counted, the bad one is held by hours`, async () => {
+      await seedTrio(badWindow);
+      const dry = async () => {
+        const r = await dispatchDueJobs(10, "cron", {
+          env: { CAMPAIGN_DISPATCH: "dry" },
+          claim: async () => { throw new Error("test: dry must not claim"); },
+          dial: async () => { throw new Error("test: dry must not dial"); },
+        });
+        return "wouldDial" in r ? r.wouldDial : undefined;
+      };
+      assert.deepEqual(await dry(), { campaignsDue: 1, contactsDue: 2, skippedCallHours: 3, skippedConcurrency: 0 });
+      // Presence control: only the timezone changes.
+      await db.execute(sql`UPDATE campaigns SET call_window = jsonb_set(call_window, '{timezone}', '"UTC"'::jsonb) WHERE id = ${BAD}`);
+      assert.deepEqual(await dry(), { campaignsDue: 2, contactsDue: 4, skippedCallHours: 1, skippedConcurrency: 0 });
+      assert.deepEqual([await state(GOOD), await state(BAD)], [QUEUED2, QUEUED2], "dry claims nothing");
+    });
+  }
+
+  // 9. Cost, printed only (no threshold): one claim over 40 running campaigns
   //    beside one full read of pg_timezone_names. The claim must stay in the
   //    order of ONE read of that view, not one per campaign.
   await check("cost: 40 running campaigns claimed in one statement (timings printed)", async () => {
