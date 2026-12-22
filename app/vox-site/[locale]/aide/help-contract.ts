@@ -7,6 +7,7 @@
 // SERVER-ONLY by import (lib/tools/client-agent-test.ts uses node:crypto).
 import { CALLER_HEBREW_LANGUAGE, VOX_CONTRACT, VOX_HOLD_LINES, VOX_HOLD_MODES, VOX_HOLD_MS } from "@/components/vox/contract-facts";
 import type { VoxLocale } from "@/components/vox/locales";
+import { AGENT_REACH_LIMIT } from "@/lib/connectors/agent-reach-policy";
 import { ALLOWED_PORTS } from "@/lib/net/safe-url";
 import { EXAMPLE_AGENT_URL, exampleRequestBody, exampleRequestText, type ExampleWords } from "@/lib/tools/client-agent-help";
 import { CLIENT_AGENT_BUDGET_MS } from "@/lib/tools/client-agent-budgets";
@@ -43,10 +44,9 @@ export const GREETING_TURN_ID = (JSON.parse(clientAgentTestBody("fr")) as { turn
 
 /**
  * The "Tester" route's rate limit (app/api/dashboard/connectors/[id]/test/
- * route.ts, its inline createRateLimiter, not exported): pinned by the test
- * against that line.
+ * route.ts): read from the constant that route consumes, never typed here.
  */
-export const TEST_RATE_LIMIT = { count: 5, minutes: 10 };
+export const TEST_RATE_LIMIT: { count: number; minutes: number } = { count: AGENT_REACH_LIMIT.perAccount, minutes: AGENT_REACH_LIMIT.windowMs / 60_000 };
 
 /**
  * The request's HTTP method: the first word of the help's own request sample

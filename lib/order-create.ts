@@ -5,7 +5,8 @@
 //
 // The server computes EVERYTHING: the lines from the catalogue, the overage
 // lines from the account's own calls, the sum. Any amount or line sent by the
-// client is ignored (only `products`, `period` and `locale` are read).
+// client is ignored (only `products`, `period` and `locale` are read; `expected`
+// is compared, never used).
 //
 // Overage and concurrency: overage lines are computed against PAID orders
 // only. A pending order reserves nothing: two checkouts opened side by side
@@ -26,6 +27,16 @@
 // pending period's currency and the overage total in it; no message, the
 // copy is the payment page's). Preview included. Nothing written, HYP
 // never called.
+//
+// What the customer agreed to (lib/order-expected.ts): « Payer » sends
+// `expected` = the total, its currency and the plan's minutes, as shown. The
+// server compares them with what it has just computed, in whole cents, BEFORE
+// it creates anything: a difference → 409 { error: "amount_changed" } + the
+// preview's fields (the new quote), no order, no event, no lock, no HYP call.
+// Required on vox (400 expected_required), optional elsewhere. Never a source
+// of the amount. The checks' order: session and switch (the route), the
+// account and its products, then `expected`; an "order already pending"
+// refusal belongs BEFORE it (a waiting payment matters more than a new price).
 
 import { and, eq, gte, isNotNull, lt } from "drizzle-orm";
 
@@ -44,7 +55,10 @@ import {
   overageCurrencyConflict,
   orderInfo,
   orderTotal,
+  FREE_UNLIMITED_ORDER,
   LEADS_SALES_PLAN_KEY,
+  VOX_CONNECT_PLAN_KEY,
+  parseVoxOrderSelection,
   parseLeadsOrderSelection,
   parseOrderLines,
   parseOrderSelection,
@@ -56,6 +70,8 @@ import {
   type PaidCoverage,
   type PendingOverage,
 } from "@/lib/order-lines";
+import { orderDifference, parseOrderExpected } from "@/lib/order-expected";
+import { voxFreeUnlimited } from "@/lib/free-unlimited";
 import { parseProductsRecord } from "@/lib/product-entitlement";
 import type { Product } from "@/lib/product-values";
 import { productTitle } from "@/lib/product-titles";
@@ -64,7 +80,7 @@ import { getProductCatalogue } from "@/lib/products";
 import { siteAllowsProducts, WRONG_SITE } from "@/lib/site-offers";
 import { linesTerms, previousPaidOrder, termsChanges, type QuotedTerms, type TermsChange } from "@/lib/order-terms";
 
-export type ProductsOrderBody = { products?: unknown; period?: unknown; locale?: unknown; preview?: unknown };
+export type ProductsOrderBody = { products?: unknown; period?: unknown; locale?: unknown; preview?: unknown; expected?: unknown };
 
 /** What the payment page shows: P4's fields, plus the terms and the changes. */
 export type ProductsOrderQuote = {
@@ -81,6 +97,7 @@ export type ProductsOrderQuote = {
 export type ProductsOrderResult =
   | { status: 200; body: ProductsOrderQuote & { url: string } }
   | { status: 200; body: ProductsOrderQuote & { preview: true } }
+  | { status: 409; body: ProductsOrderQuote & { error: "amount_changed" } }
   | { status: 409; body: { error: "overage_currency_pending"; currency: CatalogueCurrency; amount: number } }
   | { status: 400 | 404 | 409 | 503; body: { error: string } };
 
@@ -209,7 +226,7 @@ export async function createProductsOrder(
   if (!parsed.ok && parsed.status !== 409) return { status: parsed.status, body: { error: parsed.error } };
 
   const [user] = await db
-    .select({ locale: users.locale, email: users.email, displayName: users.displayName, products: users.products, site: users.site })
+    .select({ locale: users.locale, email: users.email, displayName: users.displayName, products: users.products, site: users.site, subscriptionStatus: users.subscriptionStatus, paidUntil: users.paidUntil })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
@@ -228,9 +245,15 @@ export async function createProductsOrder(
   // SITE10: a leads account buys the sales BASE, and only while campaigns
   // can dial (CAMPAIGN_DISPATCH=on); off / dry → 409 sales_not_open, nothing
   // written, HYP never called. Every other site: today's selection.
-  const isLeads = accountSite(user.site) === "leads";
-  const sel = isLeads ? parseLeadsOrderSelection(body.products, env) : parsed;
+  // B1: a vox account buys the connect BASE, only while the client agent is
+  // on for every account; else 409 product_unavailable.
+  const site = accountSite(user.site);
+  const sel =
+    site === "leads" ? parseLeadsOrderSelection(body.products, env) : site === "vox" ? parseVoxOrderSelection(body.products, env) : parsed;
   if (!sel.ok) return { status: sel.status, body: { error: sel.error } };
+  // A free unlimited vox account has nothing to pay: its period ends in 2099,
+  // and a payment would only add a month to that. Refused, preview included.
+  if (voxFreeUnlimited({ ...user, site })) return { status: 409, body: { error: FREE_UNLIMITED_ORDER } };
 
   // Name and locale: the same rules as the legacy branch (kept in step).
   const fullName = (user.displayName ?? "").trim();
@@ -267,11 +290,19 @@ export async function createProductsOrder(
   const amount = orderTotal(lines);
   if (!(amount > 0) || amount > MAX_ORDER_AMOUNT) return { status: 409, body: { error: "amount_out_of_range" } };
   // Never null here: parseOrderSelection refuses a base without a plan key.
-  const planKey = isLeads ? LEADS_SALES_PLAN_KEY : planKeyForBase(sel.selection.base);
+  const planKey = site === "leads" ? LEADS_SALES_PLAN_KEY : site === "vox" ? VOX_CONNECT_PLAN_KEY : planKeyForBase(sel.selection.base);
   if (!planKey) return { status: 409, body: { error: "product_unavailable" } };
   const quote = orderQuote({ lines, amount, currency, paid, catalogue });
   // Preview: the same computation, nothing created or sent.
   if (preview) return { status: 200, body: { ...quote, preview: true } };
+
+  // What the customer agreed to, compared before anything is created.
+  if (body.expected !== undefined || site === "vox") {
+    const expected = parseOrderExpected(body.expected);
+    if (!expected) return { status: 400, body: { error: "expected_required" } };
+    const minutes = quote.terms.find((x) => x.kind === "base")?.includedMinutes ?? null;
+    if (orderDifference(expected, { amount, currency, minutes })) return { status: 409, body: { error: "amount_changed", ...quote } };
+  }
 
   // No usable public base → refused BEFORE anything is written or sent to HYP.
   // SITE4: on the PAYER's site, so a vox payer comes back to vox.

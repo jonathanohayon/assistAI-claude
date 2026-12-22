@@ -136,7 +136,7 @@ export function SpeedField({
   const draft = editing ?? (value === null ? "" : String(value));
   const commit = () => {
     setEditing(null);
-    const s = commitSpeed(draft, value, range);
+    const s = commitSpeed(editing, value, range);
     if (s !== undefined) onCommit(s);
   };
   return (

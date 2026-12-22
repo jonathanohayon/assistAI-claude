@@ -34,6 +34,7 @@ import { connectorsInTrial, maxConnectors } from "@/lib/connectors/entitlement";
 import { firstConnectorId, type FirstConnectorRow } from "@/lib/connectors/first-connector";
 import { defaultConnectorLimits, type ConnectorLimits } from "@/lib/connectors/limits";
 import { expiredGraceState, expiredGraceView, type ExpiredGraceView } from "@/lib/expired-grace";
+import { voxOrderOffer, type VoxOrderOffer } from "@/lib/order-lines";
 import type { CatalogueRow } from "@/lib/product-catalogue-row";
 import type { TrialDeferred } from "@/lib/trial-history";
 import { TRIAL_DURATION_MS, TRIAL_MINUTES_INCLUDED } from "@/lib/trial";
@@ -42,7 +43,7 @@ import { supportWhatsappUrl } from "@/lib/support-contact";
 import { voxSupportEmail } from "@/lib/vox-support-email";
 import { redirect } from "next/navigation";
 
-import { voxOrdersOn } from "../pricing-source";
+import { extraAgentOrderable, voxOrdersOn } from "../pricing-source";
 import { defaultVoxAccountDeps, loadVoxAccount, type VoxAccountData, type VoxAccountDeps } from "./account-source";
 
 export type VoxBillingDeps = VoxAccountDeps & {
@@ -68,6 +69,10 @@ export type VoxBillingDeps = VoxAccountDeps & {
    * e-mail's own predicate). Omitted = false.
    */
   loadNumberReleasedAtPause?: (userId: string) => Promise<boolean>;
+  /** B1: the account's newest order still waiting for its payment (pending, not expired at `now`). Omitted = none. */
+  loadPendingOrder?: (userId: string, now: Date) => Promise<{ createdAt: string } | null>;
+  /** Can an extra agent be bought? Omitted = extraAgentOrderable(deps.env); tests inject the day it can. */
+  extraOrderable?: boolean;
   now: () => Date;
 };
 
@@ -84,7 +89,7 @@ export function voxTrialTerms(): VoxTrialTerms {
 
 /** The real dependencies, loaded on first use (tests inject their own). */
 export async function defaultVoxBillingDeps(): Promise<VoxBillingDeps> {
-  const [account, { db }, { users, paymentOrders, connectors }, { and, desc, eq }, { signupTrialSecondsUsedById }, { getCatalogueRow }, { numberReleasedAtPause }] = await Promise.all([
+  const [account, { db }, { users, paymentOrders, connectors }, { and, desc, eq, gt }, { signupTrialSecondsUsedById }, { getCatalogueRow }, { numberReleasedAtPause }] = await Promise.all([
     defaultVoxAccountDeps(),
     import("@/lib/db"),
     import("@/lib/db/schema"),
@@ -132,6 +137,15 @@ export async function defaultVoxBillingDeps(): Promise<VoxBillingDeps> {
         .orderBy(desc(paymentOrders.paidAt))
         .limit(50);
       return rows.map((r) => ({ ...r, paidAt: r.paidAt ? r.paidAt.toISOString() : null, createdAt: r.createdAt.toISOString() }));
+    },
+    loadPendingOrder: async (userId, now) => {
+      const [o] = await db
+        .select({ createdAt: paymentOrders.createdAt })
+        .from(paymentOrders)
+        .where(and(eq(paymentOrders.userId, userId), eq(paymentOrders.status, "pending"), gt(paymentOrders.expiresAt, now)))
+        .orderBy(desc(paymentOrders.createdAt))
+        .limit(1);
+      return o ? { createdAt: o.createdAt.toISOString() } : null;
     },
     // The rows the delete lock reads, in ITS order (ORDER BY created_at, id: the database
     // decides, at microsecond precision); soft-deleted included, firstConnectorId skips them.
@@ -248,6 +262,15 @@ export type VoxBillingData = {
   plan: VoxPlanState;
   pricing: VoxPricing | null;
   ordersOn: boolean;
+  /** B1: what the page may offer this account (lib/order-lines.ts voxOrderOffer, the order route's own rules). */
+  orderOffer: VoxOrderOffer;
+  /**
+   * B1: an order of this account is waiting for its payment (created after the last paid one, not expired): the
+   * customer may already have been charged, so the page offers no second payment. Read only while orders are open.
+   */
+  orderPending: boolean;
+  /** Can an extra agent be bought (../pricing-source extraAgentOrderable, the public pages' « Bientôt » condition)? */
+  extraOrderable: boolean;
   payments: VoxPayment[];
   /** The included agent: the server's first connector (firstConnectorId), null with no connector row. */
   firstConnectorId: string | null;
@@ -314,11 +337,21 @@ export async function loadVoxBilling(locale: VoxLocale, deps: VoxBillingDeps): P
   const account = { ...shared, numberReleasedAtPause };
   // The server's connector decision for THIS account (status, role AND site).
   const who = { subscriptionStatus: row.subscriptionStatus, role: row.role, site: row.site };
+  const orderOffer = voxOrderOffer(
+    voxOrdersOn(deps.env),
+    { subscriptionStatus: row.subscriptionStatus, paidUntil: row.paidUntil ? new Date(row.paidUntil) : null },
+    deps.env,
+  );
+  const pending = orderOffer === "open" && deps.loadPendingOrder ? await deps.loadPendingOrder(shared.userId, deps.now()) : null;
+  const lastPaid = payments[0]?.paidAt ?? null;
   return {
     account,
     plan: voxPlanState(row, seconds, deps.now()),
     pricing,
     ordersOn: voxOrdersOn(deps.env),
+    orderOffer,
+    orderPending: pending !== null && (lastPaid === null || pending.createdAt > lastPaid),
+    extraOrderable: deps.extraOrderable ?? extraAgentOrderable(deps.env),
     payments,
     firstConnectorId: firstConnectorId(rows),
     agentLimit: limits ? maxConnectors(who, limits) : null,

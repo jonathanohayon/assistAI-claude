@@ -13,12 +13,15 @@ import { logEvent } from "@/lib/logger";
 import { reportTenantFallback } from "@/lib/tenant-fallback";
 import { resolveInboundTenantWith } from "@/lib/tenant-resolution";
 import { workerRuntimeConfig } from "@/lib/agent/worker-runtime-config";
-import { inboundSessionInstructions } from "@/lib/agent/session-instructions";
+import { inboundSessionInstructions, type InboundInstructionsInput } from "@/lib/agent/session-instructions";
+import { isLeadAgentCall, LEAD_AGENT_PER_CALL_CONTEXT, leadAgentGreeting, leadAgentInstructions } from "@/lib/agent/lead-agent";
 import { storedVoiceRow } from "@/lib/voice/read";
 import type { DecideDeps } from "@/lib/engine-override-load";
 import { inboundCallLanguages, inboundServedEngine, inboundServedVoice } from "@/lib/agent/inbound-served-engine";
 import { getClientProfile } from "@/lib/loyalty-profile";
 import { effectiveGreeting } from "@/lib/ai-disclosure";
+import { noteOldDefaultGreeting } from "@/lib/old-default-greeting-event";
+import { isOldDefaultGreeting } from "@/lib/old-default-greetings";
 import { markForwardingTestCall } from "@/lib/forwarding-test-db";
 import { getTileToggles } from "@/lib/tile-toggles";
 import { clientAgentCallField, receptionistCallFields } from "@/lib/tools/adapters";
@@ -114,6 +117,8 @@ export interface InboundEffects {
    * for a session carrying a test marker (inboundTestVoice).
    */
   voiceTest?: VoiceTestResolution;
+  /** Counts an account still holding one of our old default greetings (once per account); unset = not counted (dry run). */
+  noteOldDefaultGreeting?: (userId: string) => Promise<void>;
 }
 
 /** The real effects: what the worker's call gets. */
@@ -125,6 +130,7 @@ export const LIVE_INBOUND_EFFECTS: InboundEffects = {
   getClientProfile,
   reportUnreadable: reportUnreadableSecret,
   urlCheck: { dnsTimeoutMs: SERVE_DNS_TIMEOUT_MS },
+  noteOldDefaultGreeting,
 };
 
 /** Dry run: no lookup at all; the url checks see a DNS failure (the safe outcome). */
@@ -612,7 +618,7 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   // spoken list, the plan, the directives, the tools) are all read above and
   // never written in between, so the text is the same as when it was built
   // before the voice steps (its builders contain no throw).
-  const mergedInstructions = inboundSessionInstructions({
+  const instructionsInput: InboundInstructionsInput = {
     config,
     callLanguage: {
       primary: callLanguage.language,
@@ -631,12 +637,32 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
       capabilitiesByPlan,
     },
     capabilities: { calendar: features.calendar, crm: features.crm, orders: ordersEnabled },
-  });
+  };
+  // A vox customer's agent in "lead" mode answers this call: not the account's
+  // receptionist script, nor its booking / contact / order / company-sheet
+  // tools (the worker registers them from the fields below). Its own short
+  // instructions and greeting instead (lib/agent/lead-agent.ts). Every other
+  // call: null, the payload below is today's, byte for byte.
+  const leadAgent = isLeadAgentCall(tenant.user, route)
+    ? {
+        instructions: leadAgentInstructions(instructionsInput, {
+          served: "clientAgent" in clientAgentField,
+          canTransfer: Boolean(tenant.config.transferNumber),
+        }),
+        greeting: leadAgentGreeting(callLanguage.language),
+      }
+    : null;
+
+  // Not awaited: the call's answer never waits for the count, nor fails with it.
+  if (fx.noteOldDefaultGreeting && isOldDefaultGreeting(tenant.config.greetingInstructions)) {
+    void fireSafely(() => fx.noteOldDefaultGreeting?.(tenant.user.id));
+  }
 
   return NextResponse.json({
     ...runtime,
+    ...(leadAgent ? { business: null, knowledge: null } : {}),
     ...(agentWebhook ? { agentWebhook } : {}),
-    instructions: mergedInstructions,
+    instructions: leadAgent ? leadAgent.instructions : inboundSessionInstructions(instructionsInput),
     // Engine (admin-only setting, "openai" when unset) and the full voice
     // profile (defaults = today) now come from `...engine` below.
     // Voice contract (V2), served as `voiceConfig` (`voice` is the legacy
@@ -652,11 +678,12 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     transferNumber: tenant.config.transferNumber ?? "",
     // Greeting the worker speaks verbatim, AI disclosure included — the SAME
     // text as the pre-rendered opener (lib/ai-disclosure.ts effectiveGreeting).
-    greetingInstructions: effectiveGreeting(tenant.config, tenant.user.displayName ?? ""),
+    greetingInstructions: leadAgent ? leadAgent.greeting : effectiveGreeting(tenant.config, tenant.user.displayName ?? ""),
     // Caller's visit history with this tenant (null = unknown / first call).
-    clientProfile: await clientProfilePromise,
-    features,
-    ordersEnabled,
+    // The caller's past visits are the receptionist's knowledge: never told to an agent's voice.
+    clientProfile: leadAgent ? null : await clientProfilePromise,
+    features: leadAgent ? { ...features, calendar: false, crm: false } : features,
+    ordersEnabled: leadAgent ? false : ordersEnabled,
     // The owner gets the end-of-call recap (WhatsApp or email): the worker
     // then lets the agent offer to take a message; false = it says the plain
     // truth (noted in the call log). Fail-open: any error → false.
@@ -683,12 +710,14 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
       : {}),
     // G1c: the account's places for the booking tools (id, name, hours),
     // ONLY when BOOKING_HOURS applies to it and it has a place; else absent.
-    ...calendarPlacesField({
-      userId: tenant.user.id,
-      role: tenant.user.role,
-      business: tenant.config.business,
-      alert: fx.alertAdmins,
-    }),
+    ...(leadAgent
+      ? {}
+      : calendarPlacesField({
+          userId: tenant.user.id,
+          role: tenant.user.role,
+          business: tenant.config.business,
+          alert: fx.alertAdmins,
+        })),
     // G2: the account's time zone (IANA) for the worker's per-call context,
     // ONLY when the account has one stored; absent when NULL (= Asia/Jerusalem,
     // the payload byte-identical). An invalid stored value → Asia/Jerusalem +
@@ -700,7 +729,7 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     // Template per-call avec placeholders {date_fr}, {iso_date}, {time},
     // {timeZone}, {caller_hint_block} substitués côté worker à chaque appel
     // ({timeZone} needs worker #73; older stored text keeps the literal zone).
-    perCallContextTemplate,
+    perCallContextTemplate: leadAgent ? LEAD_AGENT_PER_CALL_CONTEXT : perCallContextTemplate,
     greetingFallbackTemplate,
   });
 }

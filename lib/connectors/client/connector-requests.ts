@@ -79,7 +79,8 @@ export type TestReason = "no_agent_url" | "blocked_address" | "timeout" | "http_
 export type TestOutcome =
   | { kind: "ok"; ms: number | null }
   | { kind: "failed"; reason: TestReason | "generic" }
-  | { kind: "refused"; refused: ConnectorRefusal };
+  /** `retryMinutes`: a rate limit's wait (the route's Retry-After, rounded up); absent when the server gave none. */
+  | { kind: "refused"; refused: ConnectorRefusal; retryMinutes?: number };
 
 /**
  * What a screen holds for its test: nothing yet, a test running, its outcome,
@@ -107,8 +108,12 @@ export const TEST_REASONS: readonly TestReason[] = ["no_agent_url", "blocked_add
  * { ok: false, reason, ms?, mode, budgetMs, lastTestAt }). A failure's `ms`
  * is never kept.
  */
-export function testOutcome(status: number, body: unknown): TestOutcome {
-  if (status !== 200) return { kind: "refused", refused: connectorRefusal(status, body) };
+export function testOutcome(status: number, body: unknown, retryAfter: string | null = null): TestOutcome {
+  if (status !== 200) {
+    const refused = connectorRefusal(status, body);
+    const sec = refused === "rate_limited" && retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) : 0;
+    return { kind: "refused", refused, ...(Number.isSafeInteger(sec) && sec > 0 ? { retryMinutes: Math.ceil(sec / 60) } : {}) };
+  }
   const b = (body && typeof body === "object" ? body : {}) as { ok?: unknown; reason?: unknown; ms?: unknown };
   if (b.ok === true) return { kind: "ok", ms: msOf(b.ms) };
   const reason = TEST_REASONS.find((r) => r === b.reason);
@@ -149,7 +154,7 @@ export function connectorRequests(fetchImpl: FetchLike) {
         body: JSON.stringify(language ? { language } : {}),
       });
       const body = await read(res);
-      return { outcome: testOutcome(res.status, body), stored: storedTestOf(res.status, body) };
+      return { outcome: testOutcome(res.status, body, res.headers.get("Retry-After")), stored: storedTestOf(res.status, body) };
     } catch {
       return { outcome: { kind: "failed", reason: "generic" }, stored: null };
     }
