@@ -107,7 +107,8 @@ export function MeetingSection({ locale, n }: Props) {
 const STAGES = ["caller", "network", "noise", "engine", "agent", "voice"] as const;
 
 /** `label`: the rail's words (J1 landing: "Pour les développeurs", the hero's link target). */
-export function TechSection({ locale, n, fig, label }: Props & { fig: number; label?: string }) {
+// `engines`: what Tamara RUNS ON, never a choice; the list the page resolved on the server (engines.ts).
+export function TechSection({ locale, n, fig, label, engines }: Props & { fig: number; label?: string; engines: string }) {
   const t = voxT(locale);
   return (
     <Section id={VOX_ANCHORS.tech} n={n} label={label ?? t("tech.rail")} title={t("tech.title")} ground="accent">
@@ -121,6 +122,7 @@ export function TechSection({ locale, n, fig, label }: Props & { fig: number; la
         />
         <FigureCaption label={t("labels.fig", { n: fig })}>{t("tech.caption")}</FigureCaption>
       </figure>
+      <p className="vx-hosting vx-engines">{t("promise.models", { engines })}</p>
       <p className="vx-hosting">{t("tech.hosting")}</p>
     </Section>
   );

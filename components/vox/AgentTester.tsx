@@ -42,8 +42,8 @@
 // sign-up link, the « Pour l'entendre » line hides (the same invitation twice),
 // no chip shows pressed, and the chips stay aria-disabled until its
 // Retry-After has passed (a timer, cleared on unmount; clicks ignored).
-// #669 (VP 14/12): the VOICE ROW (./VoiceTry.tsx), under the chips with
-// « ou », only with the sample chosen and only when the page passes
+// #669 (VP 14/12; order 22/12): the VOICE ROW (./VoiceTry.tsx) FIRST, then
+// « ou » and the written chips, only with the sample chosen and only when the page passes
 // `voiceTry` (its server read PUBLIC_AGENT_TEST + the sample + VOICE_TRY all
 // on). Absent, the card is exactly as before. One thing at a time: while a
 // voice try holds the card the chips are aria-disabled, and while a chip is in
@@ -250,117 +250,127 @@ export function AgentTesterView({
   const agentName = t("tryAgent.convo.agent");
   return (
     <form className="vx-try" onSubmit={onSubmit} noValidate data-vx-try="">
-      {sampleAgent ? (
-        <>
-          <label className="vx-try__title" htmlFor={`${id}-choice`}>
-            {t("tryAgent.title")}
-          </label>
-          <Select
-            id={`${id}-choice`}
-            className="vx-try__choice"
-            value={choice}
-            onChange={(e) => onChoice(e.target.value === "sample" ? "sample" : "own")}
-            options={[
-              { value: "sample", label: t("tryAgent.sample") },
-              { value: "own", label: t("tryAgent.own") },
-            ]}
-          />
-        </>
-      ) : (
-        <p className="vx-try__title">{t("tryAgent.title")}</p>
-      )}
-      {sample ? null : (
-        <>
-          <label className="vx-try__label" htmlFor={id}>
-            {t("tryAgent.label")}
-          </label>
-          <Input
-            mono
-            id={id}
-            type="url"
-            inputMode="url"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder={t("tryAgent.placeholder")}
-            value={url}
-            onChange={(e) => onUrl(e.target.value)}
-            aria-describedby={`${id}-res`}
-          />
-        </>
-      )}
-      {sample ? (
-        <div className="vx-try__ask" role="group" aria-label={t("tryAgent.ask")} aria-describedby={`${id}-ask`} data-vx-try-ask="">
-          {/* the chips' instruction, in every sample state (never a live region: results are announced below) */}
-          <p className="vx-try__ask-hint" id={`${id}-ask`} data-vx-try-instruction="">
-            {t("tryAgent.sampleStatus")}
-          </p>
-          <div className="vx-try__chips">
-            {TRY_QUESTION_IDS.map((q) => (
-              <Button
-                key={q}
-                variant="secondary"
-                size="sm"
-                aria-pressed={!limited && question === q}
-                aria-disabled={chipsOff || undefined}
-                onClick={(e) => pressTryChip(e.currentTarget, !!chipsOff, () => onQuestion(q))}
-                data-vx-try-question={q}
-              >
-                {SAMPLE_QUESTIONS[locale][q]}
-              </Button>
-            ))}
-          </div>
-        </div>
-      ) : null}
-      {voice ? (
-        voiceFace ? (
-          <VoiceTryView face={voiceFace.face} remaining={voiceFace.remaining} writtenRunning={running} linkTaken={limited} signupHref={voice.signupHref} onStart={() => undefined} onStop={() => undefined} />
+      {/* 22/12, the full-width band: voice first, writing second (two columns from 900 px, this order under it) */}
+      <div className="vx-try__main">
+        {sampleAgent ? (
+          <>
+            <label className="vx-try__title" htmlFor={`${id}-choice`}>
+              {t("tryAgent.title")}
+            </label>
+            <Select
+              id={`${id}-choice`}
+              className="vx-try__choice"
+              value={choice}
+              onChange={(e) => onChoice(e.target.value === "sample" ? "sample" : "own")}
+              options={[
+                { value: "sample", label: t("tryAgent.sample") },
+                { value: "own", label: t("tryAgent.own") },
+              ]}
+            />
+          </>
         ) : (
-          <VoiceTry locale={locale} signupHref={voice.signupHref} writtenRunning={running} linkTaken={limited} onState={onVoiceState} />
-        )
-      ) : null}
-      {sample ? null : (
-        <div className="vx-try__row">
-          <Button type="submit" aria-busy={running || undefined}>
-            {t("tryAgent.start")}
-          </Button>
-        </div>
-      )}
-      <div className="vx-try__status" data-vx-state={running ? "live" : "idle"}>
-        {running ? <VoiceBars ref={bars} n={TRY_BARS} className="vx-try__bars" driven /> : null}
-        <p className={exchange ? "vx-try__res vx-try__res--sample" : settled && state.kind === "ok" ? "vx-try__res vx-try__res--ok" : "vx-try__res"} id={`${id}-res`} role="status">
-          {exchange ? (
-            // the live region announces the answer; the bubbles below show it (no time line for the sample)
-            <span className="vx-sr">
-              {t("tryAgent.convo.speaker", { who: agentName })}
-              {exchange.answer}
-            </span>
-          ) : line?.signupLink ? (
-            // #669 (VP 15/12): with the voice try on offer, the sample's limit never says « pour l'entendre »
-            t.rich(voice && line.key === "tryAgent.sampleLimited" ? "tryAgent.voice.sampleLimited" : line.key, { link: (chunks) => <a href={signupHref}>{chunks}</a> })
-          ) : line ? (
-            t(line.key, line.values)
-          ) : null}
-        </p>
+          <p className="vx-try__title">{t("tryAgent.title")}</p>
+        )}
+        {sample ? null : (
+          <>
+            <label className="vx-try__label" htmlFor={id}>
+              {t("tryAgent.label")}
+            </label>
+            <Input
+              mono
+              id={id}
+              type="url"
+              inputMode="url"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={t("tryAgent.placeholder")}
+              value={url}
+              onChange={(e) => onUrl(e.target.value)}
+              aria-describedby={`${id}-res`}
+            />
+          </>
+        )}
+        {voice ? (
+          voiceFace ? (
+            <VoiceTryView face={voiceFace.face} remaining={voiceFace.remaining} writtenRunning={running} linkTaken={limited} signupHref={voice.signupHref} onStart={() => undefined} onStop={() => undefined} />
+          ) : (
+            <VoiceTry locale={locale} signupHref={voice.signupHref} writtenRunning={running} linkTaken={limited} onState={onVoiceState} />
+          )
+        ) : null}
+        {sample ? null : (
+          <div className="vx-try__row">
+            <Button type="submit" aria-busy={running || undefined}>
+              {t("tryAgent.start")}
+            </Button>
+          </div>
+        )}
       </div>
-      {exchange ? (
-        // the hero's bubbles (.vx-bubble), static: no motion here; question and answer are TEXT nodes
-        <ol className="vx-try__convo" aria-label={t("tryAgent.convo.label")} data-vx-try-convo="">
-          <li className="vx-bubble vx-bubble--you" data-vx-try-bubble="you">
-            <span className="vx-sr">{t("tryAgent.convo.speaker", { who: t("tryAgent.convo.you") })}</span>
-            {exchange.question}
-          </li>
-          <li className="vx-bubble vx-bubble--agent" data-vx-try-bubble="agent">
-            <span className="vx-sr">{t("tryAgent.convo.speaker", { who: agentName })}</span>
-            {exchange.answer}
-          </li>
-        </ol>
-      ) : null}
-      {state === null && !sample ? <p className="vx-try__hint">{t("tryAgent.status")}</p> : null}
-      {voiceWay && !limited && !rowLink ? (
-        <p className="vx-try__hear" data-vx-try-hear="">
-          {t.rich(voice ? "tryAgent.voice.hear" : "tryAgent.hear", { micLabel: voiceWay.micLabel, link: (chunks) => <a href={voiceWay.signupHref}>{chunks}</a> })}
-        </p>
-      ) : null}
+      <div className="vx-try__written">
+        {voice ? (
+          <p className="vx-try-voice__or">
+            <span>{t("tryAgent.voice.or")}</span>
+          </p>
+        ) : null}
+        {sample ? (
+          <div className="vx-try__ask" role="group" aria-label={t("tryAgent.ask")} aria-describedby={`${id}-ask`} data-vx-try-ask="">
+            {/* the chips' instruction, in every sample state (never a live region: results are announced below) */}
+            <p className="vx-try__ask-hint" id={`${id}-ask`} data-vx-try-instruction="">
+              {t("tryAgent.sampleStatus")}
+            </p>
+            <div className="vx-try__chips">
+              {TRY_QUESTION_IDS.map((q) => (
+                <Button
+                  key={q}
+                  variant="secondary"
+                  size="sm"
+                  aria-pressed={!limited && question === q}
+                  aria-disabled={chipsOff || undefined}
+                  onClick={(e) => pressTryChip(e.currentTarget, !!chipsOff, () => onQuestion(q))}
+                  data-vx-try-question={q}
+                >
+                  {SAMPLE_QUESTIONS[locale][q]}
+                </Button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+        <div className="vx-try__status" data-vx-state={running ? "live" : "idle"}>
+          {running ? <VoiceBars ref={bars} n={TRY_BARS} className="vx-try__bars" driven /> : null}
+          <p className={exchange ? "vx-try__res vx-try__res--sample" : settled && state.kind === "ok" ? "vx-try__res vx-try__res--ok" : "vx-try__res"} id={`${id}-res`} role="status">
+            {exchange ? (
+              // the live region announces the answer; the bubbles below show it (no time line for the sample)
+              <span className="vx-sr">
+                {t("tryAgent.convo.speaker", { who: agentName })}
+                {exchange.answer}
+              </span>
+            ) : line?.signupLink ? (
+              // #669 (VP 15/12): with the voice try on offer, the sample's limit never says « pour l'entendre »
+              t.rich(voice && line.key === "tryAgent.sampleLimited" ? "tryAgent.voice.sampleLimited" : line.key, { link: (chunks) => <a href={signupHref}>{chunks}</a> })
+            ) : line ? (
+              t(line.key, line.values)
+            ) : null}
+          </p>
+        </div>
+        {exchange ? (
+          // the hero's bubbles (.vx-bubble), static: no motion here; question and answer are TEXT nodes
+          <ol className="vx-try__convo" aria-label={t("tryAgent.convo.label")} data-vx-try-convo="">
+            <li className="vx-bubble vx-bubble--you" data-vx-try-bubble="you">
+              <span className="vx-sr">{t("tryAgent.convo.speaker", { who: t("tryAgent.convo.you") })}</span>
+              {exchange.question}
+            </li>
+            <li className="vx-bubble vx-bubble--agent" data-vx-try-bubble="agent">
+              <span className="vx-sr">{t("tryAgent.convo.speaker", { who: agentName })}</span>
+              {exchange.answer}
+            </li>
+          </ol>
+        ) : null}
+        {state === null && !sample ? <p className="vx-try__hint">{t("tryAgent.status")}</p> : null}
+        {voiceWay && !limited && !rowLink ? (
+          <p className="vx-try__hear" data-vx-try-hear="">
+            {t.rich(voice ? "tryAgent.voice.hear" : "tryAgent.hear", { micLabel: voiceWay.micLabel, link: (chunks) => <a href={voiceWay.signupHref}>{chunks}</a> })}
+          </p>
+        ) : null}
+      </div>
     </form>
   );
 }
