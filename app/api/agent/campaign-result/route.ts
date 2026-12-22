@@ -8,6 +8,7 @@ import { campaignCalls, campaignContacts, campaigns } from "@/lib/db/schema";
 import { CALL_OUTCOMES, type CallOutcome } from "@/lib/campaigns/constants";
 import { campaignCallRow } from "@/lib/campaigns/campaign-call-row";
 import { captureMode } from "@/lib/campaigns/capture-mode";
+import { completeFinishedCampaigns } from "@/lib/campaigns/release";
 import { scheduleCampaignCapture } from "@/lib/campaigns/capture-runtime";
 import { shouldAnalyze } from "@/lib/campaigns/analysis";
 import { scheduleCampaignAnalysis } from "@/lib/campaigns/analysis-runtime";
@@ -16,7 +17,7 @@ import { logEvent } from "@/lib/logger";
 // POST /api/agent/campaign-result  (x-internal-secret)
 // Body: { campaignId, contactId, outcome, transcript?, durationSeconds? }
 // Enregistre l'appel, fait transitionner le contact (retry ou statut terminal),
-// et complète la campagne quand il ne reste plus de contacts en vol.
+// et complète la campagne quand elle est finie (règle de lib/campaigns/release.ts).
 // The same call posted again (same contact, same x-call-id) is answered
 // { ok: true, duplicate: true } and changes nothing.
 
@@ -194,22 +195,12 @@ export async function POST(req: NextRequest) {
     scheduleCampaignAnalysis(inserted.id);
   }
 
-  // Auto-complétion de la campagne si plus rien en vol.
-  const [remaining] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(campaignContacts)
-    .where(
-      and(
-        eq(campaignContacts.campaignId, campaignId),
-        sql`status IN ('queued','claimed','calling')`,
-      ),
-    );
-  if ((remaining?.n ?? 0) === 0 && campaign.status === "running") {
-    await db
-      .update(campaigns)
-      .set({ status: "completed", completedAt: sql`now()`, updatedAt: sql`now()` })
-      .where(eq(campaigns.id, campaignId));
-  }
+  // Completion: the release pass's own rule and statement
+  // (lib/campaigns/release.ts finishedCampaignSql, one fragment for both): a
+  // running campaign with at least one contact that is not a test call and no
+  // contact at all queued, claimed or calling. A campaign holding only test
+  // calls stays open; a completed campaign is never re-opened.
+  await completeFinishedCampaigns(db, { campaignId });
 
   await logEvent({
     source: "agent",
