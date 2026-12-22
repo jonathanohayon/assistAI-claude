@@ -1293,6 +1293,7 @@
             "total": "Total",
             "changed": "The price or the terms have changed since your last payment.",
             "updated": "The amount has just changed. Check it before you pay.",
+            "updatedTerms": "What the plan includes has just changed. Check it before you pay.",
             "secure": "You pay by card, on our provider's secure page.",
             "oneOff": "You pay for one month only. Nothing is charged later without your agreement.",
             "cancel": "Cancel",

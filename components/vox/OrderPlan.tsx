@@ -83,7 +83,7 @@ export function OrderPlan({ locale, renew, oneOff, contact }: { locale: VoxLocal
             </Panel>
             <div className="vx-billing__order-notes">
               <p className="vx-note" role="status" data-order-updated={updated ? "" : undefined}>
-                {updated ? t("dialog.updated") : quote.changed ? t("dialog.changed") : null}
+                {updated ? t(updated === "amount" ? "dialog.updated" : "dialog.updatedTerms") : quote.changed ? t("dialog.changed") : null}
               </p>
               <p className="vx-note">
                 {t("dialog.secure")}
