@@ -68,7 +68,7 @@ async function openerRoute(args: { config: OpenerAccountConfig; accountIsAdmin: 
 }
 
 /**
- * The greeting and language of a call answered for a customer's agent in
+ * The greeting and language of a call answered for a vox customer's agent in
  * "lead" mode, the ones its session is served (lib/agent/lead-agent.ts).
  * "account" = any other call: the account's own greeting. null = the route
  * could not be read: no opener, the model greets.
@@ -76,11 +76,15 @@ async function openerRoute(args: { config: OpenerAccountConfig; accountIsAdmin: 
 export async function openerLeadGreeting(args: {
   config: OpenerAccountConfig & Parameters<typeof inboundCallLanguages>[0];
   accountIsAdmin: boolean;
+  /** users.site of the account. */
+  accountSite: string;
   phone: string;
 }): Promise<{ text: string; language: string } | "account" | null> {
+  // Only a vox account has such a call: any other site reads no route here, as before.
+  if (args.accountSite !== "vox") return "account";
   try {
     const route = await openerRoute(args);
-    if (!isLeadAgentCall(args.config.userId, route)) return "account";
+    if (!isLeadAgentCall({ id: args.config.userId, site: args.accountSite }, route)) return "account";
     const voiceV2 = route.kind === "connector" && route.serving.voice ? (route.serving.voiceV2 ?? null) : null;
     const { language } = inboundCallLanguages(args.config, voiceV2).callLanguage;
     return { text: leadAgentGreeting(language), language };

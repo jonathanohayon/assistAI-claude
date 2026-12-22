@@ -33,9 +33,9 @@ export async function GET(req: NextRequest) {
   if (!tenant) return new NextResponse(null, { status: 204 });
 
   const { user, config } = tenant;
-  // A number answered for a customer's agent ("lead"): that call's own greeting
+  // A number answered for a vox customer's agent ("lead"): that call's own greeting
   // and language, never the account's receptionist greeting.
-  const lead = await openerLeadGreeting({ config, accountIsAdmin: user.role === "admin", phone });
+  const lead = await openerLeadGreeting({ config, accountIsAdmin: user.role === "admin", accountSite: user.site, phone });
   if (!lead) return new NextResponse(null, { status: 204 });
   const language = lead === "account" ? (config.primaryLanguage ?? "fr") : lead.language;
   // The greeting the caller hears, AI disclosure included (same function as

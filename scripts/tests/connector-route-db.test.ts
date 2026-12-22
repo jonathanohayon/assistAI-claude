@@ -222,6 +222,17 @@ async function main() {
     const [before] = (await db.execute(sql`SELECT tools_config, transfer_number, business, greeting_instructions FROM agent_configs WHERE user_id = ${ACC}`)) as unknown as Array<Record<string, unknown>>;
     await db.execute(sql`UPDATE agent_configs SET transfer_number = '+15550000199', business = ${JSON.stringify({ centres: [{ id: "c1", name: "Mock Centre" }] })}::jsonb,
       instructions = 'SCRIPT-RECEPTION', greeting_instructions = 'Greet the caller briefly.' WHERE user_id = ${ACC}`);
+    // A RECEPTION account keeps its receptionist in "lead" mode: only the agent's own field tells the modes apart.
+    {
+      const asVoice = parse(await call(onB));
+      await setRow(sql`mode = 'lead'`);
+      const asLead = parse(await call(onB));
+      assert.deepEqual(asLead.clientAgent, { url: BOT_HOOK, secret: CONNECTOR_SECRET, mode: "lead" }, "presence: lead is served");
+      assert.ok((asLead.instructions as string).includes("SCRIPT-RECEPTION"));
+      assert.equal(JSON.stringify({ ...asLead, clientAgent: 0 }), JSON.stringify({ ...asVoice, clientAgent: 0 }), "reception account: the receptionist's payload, byte for byte");
+      await setRow(sql`mode = 'voice'`);
+    }
+    await db.execute(sql`UPDATE users SET site = 'vox' WHERE id = ${ACC}`);
     const voiceMode = parse(await call(onB));
     const reception = parse(await call(onA));
     await setRow(sql`mode = 'lead'`);
@@ -258,6 +269,7 @@ async function main() {
     assert.equal((alone.features as Record<string, boolean>).calendar, false);
     assert.equal(alone.greetingInstructions, leadAgentGreeting("en"));
     await setRow(sql`secret = ${sealed}, mode = 'voice'`);
+    await db.execute(sql`UPDATE users SET site = 'reception' WHERE id = ${ACC}`);
     await db.execute(sql`UPDATE agent_configs SET transfer_number = ${before.transfer_number as string}, business = ${before.business === null ? null : JSON.stringify(before.business)}::jsonb,
       instructions = 'Mock instructions.', greeting_instructions = ${before.greeting_instructions as string} WHERE user_id = ${ACC}`);
     assert.equal(await call(onB), connB, "2c restored: voice mode is section 2's payload again, byte for byte");

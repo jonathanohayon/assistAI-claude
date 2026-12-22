@@ -16,10 +16,12 @@ const route = (mode: "lead" | "voice"): ResolvedCallRoute => ({
   connectorId: "k",
   serving: { clientAgent: { enabled: true, url: "https://bot.example.com/hook", mode, secret: "x" }, voice: null },
 });
-assert.equal(isLeadAgentCall("u", route("lead")), true);
-assert.equal(isLeadAgentCall("u", route("voice")), false, "voice mode: today's payload");
-assert.equal(isLeadAgentCall(TRY_ACCOUNT_ID, route("lead")), false, "the public try keeps its own script");
-for (const r of [{ kind: "legacy" }, { kind: "reception" }, { kind: "reception", failed: true }] as ResolvedCallRoute[]) assert.equal(isLeadAgentCall("u", r), false);
+const vox = { id: "u", site: "vox" };
+assert.equal(isLeadAgentCall(vox, route("lead")), true);
+for (const site of ["reception", "leads", ""]) assert.equal(isLeadAgentCall({ id: "u", site }, route("lead")), false, `${site}: Tamara stays the receptionist`);
+assert.equal(isLeadAgentCall(vox, route("voice")), false, "voice mode: today's payload");
+assert.equal(isLeadAgentCall({ id: TRY_ACCOUNT_ID, site: "vox" }, route("lead")), false, "the public try keeps its own script");
+for (const r of [{ kind: "legacy" }, { kind: "reception" }, { kind: "reception", failed: true }] as ResolvedCallRoute[]) assert.equal(isLeadAgentCall(vox, r), false);
 
 for (const lang of ["fr", "en", "he", "es"]) {
   const g = leadAgentGreeting(lang);

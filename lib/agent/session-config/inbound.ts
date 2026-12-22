@@ -633,12 +633,12 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     },
     capabilities: { calendar: features.calendar, crm: features.crm, orders: ordersEnabled },
   };
-  // A customer's agent in "lead" mode answers this call: not the account's
+  // A vox customer's agent in "lead" mode answers this call: not the account's
   // receptionist script, nor its booking / contact / order / company-sheet
   // tools (the worker registers them from the fields below). Its own short
   // instructions and greeting instead (lib/agent/lead-agent.ts). Every other
   // call: null, the payload below is today's, byte for byte.
-  const leadAgent = isLeadAgentCall(tenant.user.id, route)
+  const leadAgent = isLeadAgentCall(tenant.user, route)
     ? {
         instructions: leadAgentInstructions(instructionsInput, {
           served: "clientAgent" in clientAgentField,

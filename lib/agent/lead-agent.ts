@@ -16,11 +16,14 @@ import type { ResolvedCallRoute } from "@/lib/connectors/route-load";
 import { isTryAccount } from "@/lib/voice-try/ids";
 
 /**
- * A connector route in "lead" mode. The vox home's public try keeps its own
+ * A connector route in "lead" mode, on a VOX account. On the reception site
+ * the same mode means something else: Tamara stays the receptionist (bookings,
+ * contacts, company sheet, the owner's greeting) and asks the agent when she
+ * needs it, so that call is unchanged. The vox home's public try keeps its own
  * instructions and opening line (lib/voice-try/seed.ts): it already asks its agent.
  */
-export function isLeadAgentCall(userId: string, route: ResolvedCallRoute): boolean {
-  return route.kind === "connector" && route.serving.clientAgent.mode === "lead" && !isTryAccount(userId);
+export function isLeadAgentCall(account: { id: string; site: string }, route: ResolvedCallRoute): boolean {
+  return account.site === "vox" && route.kind === "connector" && route.serving.clientAgent.mode === "lead" && !isTryAccount(account.id);
 }
 
 /**

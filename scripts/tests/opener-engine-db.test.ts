@@ -258,9 +258,17 @@ async function main() {
       const setConn = (patch: ReturnType<typeof sql>) => db.execute(sql`UPDATE connectors SET ${patch} WHERE user_id = ${ACC.conn.id}`);
       await setConn(sql`voice_config = NULL`);
       renders.length = 0;
+      // A RECEPTION account: its own greeting's opener, as before.
+      const account = await get(ACC.conn);
+      assert.equal(account.status, 200, "reception account in lead mode: the account's cached opener");
+      assert.ok(account.body.equals(PCM));
+      const servedGreeting = async () => (await (await buildInboundConfig(new URLSearchParams({ phone: ACC.conn.phone }), DRY_INBOUND_EFFECTS)).json()).greetingInstructions as string;
+      const accountGreeting = await servedGreeting();
+      await db.execute(sql`UPDATE users SET site = 'vox' WHERE id = ${ACC.conn.id}`);
       assert.equal((await get(ACC.conn)).status, 204, "the account's cached opener is NOT played on the agent's number");
       await settle();
-      const greeting = (await (await buildInboundConfig(new URLSearchParams({ phone: ACC.conn.phone }), DRY_INBOUND_EFFECTS)).json()).greetingInstructions;
+      const greeting = await servedGreeting();
+      assert.notEqual(accountGreeting, greeting, "presence: the reception account was served its own greeting");
       assert.deepEqual(renders.map((r) => r.text), [greeting], "rendered: exactly the greeting the session is served");
       assert.equal((await get(ACC.conn)).status, 200, "the next call plays it");
       // Presence control: the same connector in "voice" mode keeps the account's opener (unchanged).
@@ -270,6 +278,7 @@ async function main() {
       assert.equal((await get(ACC.conn)).status, 200, "voice mode: the account's cached opener, as before");
       await settle();
       assert.equal(renders.length, 1, "voice mode: no new render");
+      await db.execute(sql`UPDATE users SET site = 'reception' WHERE id = ${ACC.conn.id}`);
       await setConn(sql`mode = 'lead', voice_config = ${voiceOf}::jsonb`);
       console.log("ok: 7b. a lead agent's number plays its own greeting; voice mode keeps the account's");
     }
