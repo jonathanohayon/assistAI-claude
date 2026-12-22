@@ -489,30 +489,6 @@ export const renewalReminders = pgTable(
   (t) => [unique("renewal_reminders_once").on(t.userId, t.periodEnd)],
 );
 
-// 0082: the numbers of an expired paid account (lib/expired-numbers.ts). One
-// row per account and ended period (period_end = the paid_until). warned_at =
-// when the e-mail provider ACCEPTED the warning, release_at = the date it
-// promised (both NULL until then: no warning, no release).
-export const expiredNumberReleases = pgTable(
-  "expired_number_releases",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    periodEnd: timestamp("period_end", { withTimezone: true }).notNull(),
-    firstTriedAt: timestamp("first_tried_at", { withTimezone: true }).notNull(),
-    lastTriedAt: timestamp("last_tried_at", { withTimezone: true }).notNull(),
-    warnedAt: timestamp("warned_at", { withTimezone: true }),
-    releaseAt: timestamp("release_at", { withTimezone: true }),
-    releasedAt: timestamp("released_at", { withTimezone: true }),
-  },
-  (t) => [
-    unique("expired_number_releases_once").on(t.userId, t.periodEnd),
-    check("expired_number_releases_warned_check", sql`(${t.warnedAt} IS NULL) = (${t.releaseAt} IS NULL)`),
-  ],
-);
-
 // Admin "reset persona to neutral" (POST /api/admin/users/[userId]/reset-persona):
 // one row per reset, holding the EXACT values it replaced so an admin can undo
 // it (…/reset-persona/undo). `previous` / `applied` =

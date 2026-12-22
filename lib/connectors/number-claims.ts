@@ -446,9 +446,8 @@ export async function unattachedClaimCount(r: Reader, userId: string): Promise<n
  * THE OTHER HALF of the number gate (VP 04/12): every number this account
  * holds through a claim is released, through the SAME path as a connector
  * delete. Used when its trial ends unpaid (the trial-cleanup cron, at the
- * pause), when the account is deleted (lib/release-user.ts, BEFORE its
- * rows go) and 30 days after an unpaid subscription ended, once its owner was
- * warned (lib/expired-numbers-deps.ts). In ONE transaction under the account lock: each ACTIVE claim →
+ * pause) and when the account is deleted (lib/release-user.ts, BEFORE its
+ * rows go). In ONE transaction under the account lock: each ACTIVE claim →
  * "releasing" and the account's connectors holding its number are detached
  * (phone_number_id NULL; the connector itself stays). After the commit:
  * releaseClaim each (provider release + LiveKit removal + the phone_numbers
@@ -460,7 +459,7 @@ export async function unattachedClaimCount(r: Reader, userId: string): Promise<n
  */
 export async function releaseAccountClaims(
   userId: string,
-  why: "trial_ended" | "account_deleted" | "subscription_expired",
+  why: "trial_ended" | "account_deleted",
   stillDue: (tx: Tx) => Promise<boolean> = async () => true,
 ): Promise<{ released: number; failed: number; releasedIds: string[] }> {
   const ids = await db.transaction(async (tx) => {

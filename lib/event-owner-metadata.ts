@@ -72,7 +72,6 @@ export const OWNER_AUDIT_KEY_VALUES: Readonly<Record<string, OwnerValue>> = {
   trialEndsAt: isoDateValue,
   paidUntil: isoDateValue,
   effectiveAt: isoDateValue,
-  releaseAt: isoDateValue,
 };
 
 /** Audit event → the keys its OWNER sentence uses (each in OWNER_AUDIT_KEY_VALUES). */
@@ -80,7 +79,6 @@ export const OWNER_AUDIT_SENTENCE_KEYS: Readonly<Record<string, readonly string[
   subscription_checkout_started: ["plan", "period", "amount", "currency"],
   subscription_paid: ["plan", "period", "amount", "currency"],
   renewal_reminder_sent: ["periodEnd"],
-  expired_number_warning_sent: ["releaseAt"],
   trial_override_granted: ["trialEndsAt"],
   subscription_cancelled: ["paidUntil"],
   subscription_expired: ["paidUntil"],

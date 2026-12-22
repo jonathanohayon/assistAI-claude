@@ -34,7 +34,6 @@ import { errorClassName } from "@/lib/connectors/release-failure";
 import { greetingName } from "@/lib/email-greeting";
 import type { OrderLine } from "@/lib/order-lines";
 import { renderOrderConfirmationEmail, type OrderEmailKey } from "@/lib/order-email";
-import { renderExpiredNumberEmail, type ExpiredNumberInput } from "@/lib/expired-number-email";
 import { renderRenewalReminderEmail, type ReminderInput, type ReminderKey } from "@/lib/renewal-reminder";
 import { brandValues, senderForSite, siteBrand } from "@/lib/site-email";
 import { accountBillingPath, accountHomePath } from "@/lib/site-paths";
@@ -1161,29 +1160,6 @@ export async function sendRenewalReminderEmail(to: string, input: ReminderInput)
   const client = getResend();
   if (!client) {
     console.warn(`[email] renewal reminder not sent (no email key configured), subject: ${subject}`);
-    return { ok: true, fallback: "console_log" };
-  }
-  try {
-    const res = await client.emails.send({ from, to: [to], subject, text, html });
-    if (res.error) return { ok: false, error: `${res.error.name}: ${res.error.message}` };
-    return { ok: true, id: res.data?.id };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "send error" };
-  }
-}
-
-// ──────────────────────────────────────────────────────────────────────
-//   Expired numbers (lib/expired-numbers.ts): the release warning
-// ──────────────────────────────────────────────────────────────────────
-export async function sendExpiredNumberEmail(to: string, site: Site, input: ExpiredNumberInput): Promise<SendResult> {
-  const t = await emailT(input.locale, "Email.expiredNumber", site);
-  const { subject, text, html } = renderExpiredNumberEmail(input, (key, vars) => t(key, vars));
-  const from = await senderForSite(site, () => process.env.EMAIL_FROM ?? FROM_DEFAULT, "expired_number");
-  if (!from) return SITE_SENDER_REFUSED;
-  const client = getResend();
-  if (!client) {
-    // The subject carries the customer's number: not in the log.
-    console.warn("[email] expired-number warning not sent (no email key configured)");
     return { ok: true, fallback: "console_log" };
   }
   try {

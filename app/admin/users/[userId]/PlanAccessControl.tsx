@@ -12,18 +12,14 @@ export function PlanAccessControl({
   userId,
   initialPlan,
   initialUnlimited,
-  removalNotice = null,
 }: {
   userId: string;
   initialPlan: string;
   initialUnlimited: boolean;
-  /** What happens to the account's numbers if its free access is removed: shown before, with a confirmation. */
-  removalNotice?: string | null;
 }) {
   const [plan, setPlan] = useState(initialPlan);
   const [unlimited, setUnlimited] = useState(initialUnlimited);
   const [busy, setBusy] = useState(false);
-  const [confirming, setConfirming] = useState(false);
 
   const patch = async (body: { plan?: string; freeUnlimited?: boolean }) => {
     setBusy(true);
@@ -45,20 +41,13 @@ export function PlanAccessControl({
     if (!(await patch({ plan: next }))) setPlan(prev);
   };
 
-  const setAccess = async (next: boolean) => {
-    if (await patch({ freeUnlimited: next })) {
-      setUnlimited(next);
-      setConfirming(false);
-    }
-  };
-  // Removing the access of an account that holds numbers: the notice first.
-  const onToggleUnlimited = () => {
-    if (unlimited && removalNotice) setConfirming(true);
-    else void setAccess(!unlimited);
+  const onToggleUnlimited = async () => {
+    const next = !unlimited;
+    if (await patch({ freeUnlimited: next })) setUnlimited(next);
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex items-center gap-2">
       <select
         value={plan}
         onChange={(e) => onPlan(e.target.value)}
@@ -86,27 +75,6 @@ export function PlanAccessControl({
         <span>{unlimited ? "∞✓" : "∞"}</span>
         {unlimited ? "Illimité gratuit" : "Accès illimité gratuit"}
       </button>
-      {confirming ? (
-        <div role="alertdialog" aria-label="Retirer l'accès gratuit" data-free-access-removal className="flex basis-full flex-wrap items-center gap-2">
-          <p className="m-0 min-w-0 flex-1">{removalNotice}</p>
-          <button
-            type="button"
-            onClick={() => void setAccess(false)}
-            disabled={busy}
-            className="rounded-full border border-[#92400e] bg-[#92400e] px-3 py-1 text-xs font-semibold text-white disabled:opacity-50"
-          >
-            Retirer l&apos;accès
-          </button>
-          <button
-            type="button"
-            onClick={() => setConfirming(false)}
-            disabled={busy}
-            className="rounded-full border border-[var(--color-border)] bg-white px-3 py-1 text-xs font-semibold text-[var(--color-foreground)] disabled:opacity-50"
-          >
-            Garder
-          </button>
-        </div>
-      ) : null}
     </div>
   );
 }

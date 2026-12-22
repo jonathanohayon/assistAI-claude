@@ -77,7 +77,7 @@ function registryProblems(names: readonly string[], classes: Record<string, Even
 }
 const CATS = { fr: catalogue("fr"), en: catalogue("en"), he: catalogue("he") };
 {
-  assert.equal(AUDIT_EVENT_NAMES.length, 35, "the audit spec's 35 names are read");
+  assert.equal(AUDIT_EVENT_NAMES.length, 34, "the audit spec's 34 names are read");
   assert.deepEqual(registryProblems(AUDIT_EVENT_NAMES, EVENT_CLASSES, AUDIT_LABELS, CATS), [], "every audit name is labelled or admin-class");
   // Presence: a planted unlabelled tenant-class name, and an admin name with a label → RED.
   const planted = { ...EVENT_CLASSES, audit_mock_new: "tenant" as const };
@@ -151,7 +151,6 @@ const PARAMS = {
   trialEndsAt: "2026-12-31T21:30:00.000Z",
   paidUntil: "2026-12-31T21:30:00.000Z",
   effectiveAt: "2026-12-31T21:30:00.000Z",
-  releaseAt: "2026-12-31T21:30:00.000Z",
 };
 /** The sentence's slots (the money line's three parts, amount = amount + currency). */
 const SLOTS: Record<string, string[][]> = {

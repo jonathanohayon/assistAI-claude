@@ -89,7 +89,6 @@ async function main() {
     subscription_payment_rejected: { orderId: ORDER, reason: "amount_mismatch" },
     subscription_payment_duplicate: { orderId: ORDER, txnId: "123456789" },
     renewal_reminder_sent: { periodEnd: ISO },
-    expired_number_warning_sent: { periodEnd: ISO, releaseAt: ISO },
     signup_verified: {},
     signup_google: { plan: "global" },
     trial_reused: { site: "vox" },

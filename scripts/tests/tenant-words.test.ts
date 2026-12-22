@@ -96,7 +96,6 @@ const EMAIL_NAMESPACES = [
   "ownerRecap",
   "trialWarning",
   "renewalReminder",
-  "expiredNumber",
   "trialDeleted",
   "welcome",
   "usageWarning",

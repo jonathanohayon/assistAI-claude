@@ -71,7 +71,6 @@ export const AUDIT_LABELS = {
   subscription_payment_failed: { kind: "plain" },
   subscription_payment_rejected: { kind: "plain" },
   renewal_reminder_sent: { kind: "date", date: "periodEnd" },
-  expired_number_warning_sent: { kind: "date", date: "releaseAt" },
   signup_verified: { kind: "plain" },
   signup_google: { kind: "plain" },
   trial_paused: { kind: "plain" },
