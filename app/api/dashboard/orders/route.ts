@@ -6,7 +6,7 @@ import { getTenantGoogleClients } from "@/lib/google";
 import { parseEventContact } from "@/lib/reminders";
 import { ensureSheet } from "@/lib/sheets-helpers";
 import { getOrdersSheetId } from "@/lib/tenant-sheets";
-import { accountTimeZone } from "@/lib/account-timezone";
+import { JERUSALEM_TZ } from "@/lib/tz";
 import { receptionOnlyRefusal } from "@/lib/api/site-guard";
 
 export const dynamic = "force-dynamic";
@@ -37,18 +37,18 @@ interface Order {
   description: string;
   center: string;
   start: string; // ISO
-  date: string; // YYYY-MM-DD (the account's zone)
+  date: string; // YYYY-MM-DD (Asia/Jerusalem)
 }
 
-const dateFmt = (timeZone: string) => new Intl.DateTimeFormat("en-CA", {
-  timeZone,
+const dateFmt = new Intl.DateTimeFormat("en-CA", {
+  timeZone: JERUSALEM_TZ,
   year: "numeric",
   month: "2-digit",
   day: "2-digit",
 });
 
-const timeFmt = (timeZone: string) => new Intl.DateTimeFormat("fr-FR", {
-  timeZone,
+const timeFmt = new Intl.DateTimeFormat("fr-FR", {
+  timeZone: JERUSALEM_TZ,
   hour: "2-digit",
   minute: "2-digit",
   hour12: false,
@@ -98,7 +98,7 @@ async function readOrdersSheet(
 }
 
 // Construit la fenêtre de lecture et lit les events du calendrier du tenant.
-async function fetchOrdersFromCalendar(g: GoogleClients, timeZone: string): Promise<Order[]> {
+async function fetchOrdersFromCalendar(g: GoogleClients): Promise<Order[]> {
   const timeMin = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   const timeMax = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString();
 
@@ -108,11 +108,10 @@ async function fetchOrdersFromCalendar(g: GoogleClients, timeZone: string): Prom
     timeMax,
     singleEvents: true,
     orderBy: "startTime",
-    timeZone,
+    timeZone: JERUSALEM_TZ,
     maxResults: 250,
   });
 
-  const day = dateFmt(timeZone);
   const orders: Order[] = (res.data.items ?? [])
     .filter((e) => e.id && e.start?.dateTime)
     .map((e) => {
@@ -130,7 +129,7 @@ async function fetchOrdersFromCalendar(g: GoogleClients, timeZone: string): Prom
         description,
         center,
         start,
-        date: start ? day.format(new Date(start)) : "",
+        date: start ? dateFmt.format(new Date(start)) : "",
       };
     });
 
@@ -154,7 +153,7 @@ async function fetchOrders(
       /* Sheet inaccessible (droits/suppression) → fallback agenda. */
     }
   }
-  return { orders: await fetchOrdersFromCalendar(g, accountTimeZone({ id: userId, timeZone: g.timeZone })), source: "calendar" };
+  return { orders: await fetchOrdersFromCalendar(g), source: "calendar" };
 }
 
 export async function GET(req: NextRequest) {
@@ -203,8 +202,7 @@ export async function POST(req: NextRequest) {
 
   // Export = snapshot des réservations de l'AGENDA vers le Sheet (et non une
   // relecture du Sheet, ce que ferait fetchOrders quand un Sheet est lié).
-  const timeZone = accountTimeZone({ id: r.userId, timeZone: g.timeZone });
-  const orders = await fetchOrdersFromCalendar(g, timeZone);
+  const orders = await fetchOrdersFromCalendar(g);
 
   // Stratégie simple et déterministe : on (ré)écrit tout l'onglet. ensureSheet
   // garantit l'existence du tab + des en-têtes, puis on remplace les lignes de
@@ -224,10 +222,9 @@ export async function POST(req: NextRequest) {
   });
 
   if (orders.length > 0) {
-    const time = timeFmt(timeZone);
     const values = orders.map((o) => [
       o.date,
-      o.start ? time.format(new Date(o.start)) : "",
+      o.start ? timeFmt.format(new Date(o.start)) : "",
       o.name,
       o.phone,
       o.description,

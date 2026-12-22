@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { accountTimeZone } from "@/lib/account-timezone";
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { AGENT_CALLER_UNAUTHORIZED_BODY, resolveAgentCallerGoogle } from "@/lib/google";
 import { classifyGoogleFailure } from "@/lib/google-failure";
@@ -71,15 +70,14 @@ export async function POST(req: NextRequest) {
 
   // Format date/heure en France pour lisibilité par le proprio.
   const now = new Date();
-  const timeZone = accountTimeZone({ id: caller.userId, timeZone: caller.timeZone });
   const date = now.toLocaleDateString("fr-FR", {
-    timeZone,
+    timeZone: "Asia/Jerusalem",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
   });
   const heure = now.toLocaleTimeString("fr-FR", {
-    timeZone,
+    timeZone: "Asia/Jerusalem",
     hour: "2-digit",
     minute: "2-digit",
   });

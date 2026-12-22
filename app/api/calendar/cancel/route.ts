@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { accountTimeZone } from "@/lib/account-timezone";
 import { agentRouteErrorResponse } from "@/lib/api/safe-error";
 import { AGENT_CALLER_UNAUTHORIZED_BODY, requireAgentCaller, resolveAgentCallerGoogle } from "@/lib/google";
 import { classifyGoogleFailure } from "@/lib/google-failure";
@@ -43,7 +42,7 @@ export async function POST(req: NextRequest) {
   let appointment: ReturnType<typeof cancelledAppointmentMeta> = null;
   try {
     const existing = await caller.calendar.events.get({ calendarId: caller.calendarId, eventId });
-    appointment = cancelledAppointmentMeta(existing.data, accountTimeZone({ id: caller.userId, timeZone: caller.timeZone }));
+    appointment = cancelledAppointmentMeta(existing.data);
   } catch {
     appointment = null;
   }

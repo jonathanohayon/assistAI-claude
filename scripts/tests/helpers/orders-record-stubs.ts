@@ -10,10 +10,7 @@ export type StubEvent = { event: string; message: string; level?: string; userId
 export const ordersStub: {
   sheetFailure: (() => Error) | null;
   events: StubEvent[];
-  /** users.time_zone of the account. */
-  timeZone: string | null;
-  rows: unknown[][];
-} = { sheetFailure: null, events: [], timeZone: null, rows: [] };
+} = { sheetFailure: null, events: [] };
 
 const TENANT = { user: { id: "00000000-0000-4000-8000-0000000c0de1" }, config: {} };
 
@@ -32,7 +29,7 @@ export async function getTileToggles() {
 
 // "@/lib/google"
 export async function getTenantGoogleClients() {
-  return { sheets: {}, timeZone: ordersStub.timeZone };
+  return { sheets: {} };
 }
 
 // "@/lib/tenant-sheets"
@@ -46,9 +43,7 @@ export async function ensureSheet(): Promise<number> {
   if (ordersStub.sheetFailure) throw ordersStub.sheetFailure();
   return 1;
 }
-export async function prependRow(args: { newRow: unknown[] }): Promise<void> {
-  ordersStub.rows.push(args.newRow);
-}
+export async function prependRow(): Promise<void> {}
 
 // "@/lib/logger"
 export async function logEvent(ev: StubEvent): Promise<void> {

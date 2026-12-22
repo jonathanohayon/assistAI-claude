@@ -17,7 +17,6 @@
 // V1 = Calendar → Clients uniquement. Sheet → Calendar = V2 (manual RDV
 // entry depuis dashboard form, avec datetime explicite).
 
-import { accountTimeZone } from "@/lib/account-timezone";
 import {
   ensureSheet,
   forceTextPhone,
@@ -128,10 +127,9 @@ export async function syncTenantCalendarToSheet(
     return result;
   }
   const spreadsheetId = google.sheetId;
-  const timeZone = accountTimeZone({ id: userId, timeZone: google.timeZone });
 
   // Window : J-7 → J+30 pour capter les créations passées récentes ET les
-  // futurs RDV. Zone-agnostic (UTC dates).
+  // futurs RDV. Asia/Jerusalem-agnostic (UTC dates).
   const now = new Date();
   const timeMin = new Date(now.getTime() - 7 * 24 * 3600 * 1000).toISOString();
   const timeMax = new Date(now.getTime() + 30 * 24 * 3600 * 1000).toISOString();
@@ -145,7 +143,7 @@ export async function syncTenantCalendarToSheet(
       singleEvents: true,
       maxResults: 250,
       orderBy: "startTime",
-      timeZone,
+      timeZone: "Asia/Jerusalem",
     });
     events = res.data.items ?? [];
   } catch (e) {
@@ -168,7 +166,7 @@ export async function syncTenantCalendarToSheet(
   }
 
   result.scanned = events.length;
-  const stamp = now.toLocaleString("fr-FR", { timeZone });
+  const stamp = now.toLocaleString("fr-FR", { timeZone: "Asia/Jerusalem" });
 
   for (const event of events) {
     const parsed = parseEvent(event);
