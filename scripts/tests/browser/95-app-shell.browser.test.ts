@@ -459,6 +459,11 @@ function saveLabel(l: Locale): string {
   return (JSON.parse(readFileSync(path.join(__dirname, "..", "..", "..", "messages", "vox", `${l}.json`), "utf8")) as { Vox: { account: { agent: { save: string } } } }).Vox.account.agent.save;
 }
 
+/** The number step's « Prendre ce numéro », read from the vox messages. */
+function takeLabel(l: Locale): string {
+  return (JSON.parse(readFileSync(path.join(__dirname, "..", "..", "..", "messages", "vox", `${l}.json`), "utf8")) as { Vox: { account: { wizard: { number: { take: string } } } } }).Vox.account.wizard.number.take;
+}
+
 /** The rail's agent rows: id, name, the dot's state. */
 function railRows(page: Page): Promise<{ id: string; name: string; state: string }[]> {
   return page.evaluate(() =>
@@ -652,6 +657,35 @@ async function railFollowsWrites(VOX: string, account: number): Promise<void> {
     assert.ok((await railRows(page)).some((r) => r.id === created.id), "rail: the other agent stays");
     await noReload("the delete");
     ok("rail: the delete (the second agent, from its page) → its row gone from the rail, the first stays, no reload");
+
+    // « Choisir un numéro »: the agent put back without a number, the search and the purchase MOCKED
+    // (never the provider): a refusal says its reason, then a claim comes back to the agent page.
+    psql("update connectors set phone_number_id = null where id = :'cid';", { cid: created.id });
+    psql("delete from phone_numbers where phone_number = :'e164';", { e164: RAIL_E164 });
+    const json = (status: number, body: unknown) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+    let claims = 0;
+    await page.route("**/api/dashboard/connectors/numbers/propose**", (route) => route.fulfill(json(200, { numbers: [{ e164: RAIL_E164 }], offerToken: "mock" })));
+    await page.route("**/api/dashboard/connectors/numbers/claim", (route) => {
+      claims++;
+      if (claims === 1) return route.fulfill(json(409, { error: "daily_purchase_cap" }));
+      const id = psql("insert into phone_numbers (user_id, phone_number, country_code) select id, :'e164', 'FR' from users where email = :'email' returning id;", { email, e164: RAIL_E164 }).trim();
+      psql("update connectors set phone_number_id = :'pid' where id = :'cid';", { pid: id, cid: created.id });
+      return route.fulfill(json(201, { e164: RAIL_E164 }));
+    });
+    const agentPath = `/fr${VOX_PATHS.agents}/${encodeURIComponent(created.id)}`;
+    const toNumberStep = async () => {
+      await loadShellPage(page, `${VOX}${agentPath}`, "number: the agent page");
+      await page.locator("main [data-choose-number]").click();
+      await waitUntil("number: the number step of this agent", () => page.evaluate((id) => location.search === `?agent=${id}` && !!document.querySelector('.vx-wizard[data-step="number"]'), created.id), 20_000);
+      await page.locator(`main button:has-text("${takeLabel("fr")}")`).click();
+    };
+    await toNumberStep();
+    await waitUntil("number: the refusal said", () => page.locator('main [data-claim-error="daily_purchase_cap"]').count().then((n) => n === 1), 20_000);
+    await toNumberStep();
+    await waitUntil("number: back on the agent page, with its number", () => page.evaluate((p) => location.pathname === p && !!document.querySelector('main [data-agent-number=""]'), agentPath), 20_000);
+    assert.equal(await page.locator("main [data-choose-number]").count(), 0, "number: the button is gone");
+    assert.equal(claims, 2, "number: one claim per try");
+    ok("number: « Choisir un numéro » → this agent's number step; a refusal says its reason; a claim (mocked) → back on the agent page with its number");
   } finally {
     await context.close();
     psql("delete from connectors where url = :'url' and user_id = (select id from users where email = :'email');", { email, url: RAIL_AGENT_URL });

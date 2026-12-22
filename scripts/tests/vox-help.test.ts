@@ -930,7 +930,7 @@ async function main() {
   const VARIANT_KEYS = VOX_WRITE_TO_US_KEYS.flatMap((k) => VOX_WRITE_TO_US_VARIANTS.map((v) => ({ key: `${k}${v.suffix}`, mail: v.mail, wa: v.wa })));
   const writeOffenders = (flatL: Record<string, string>, pending: readonly string[] = []): string[] => {
     const out: string[] = [];
-    const allowed = new Set<string>([...VARIANT_KEYS.map((v) => v.key), "activate.write", "account.billing.plan.numberReleasedWrite", ...pending]);
+    const allowed = new Set<string>([...VARIANT_KEYS.map((v) => v.key), "activate.write", "account.billing.plan.numberReleasedWrite", "account.agent.numberChoice.contact", ...pending]);
     for (const [k, v] of Object.entries(flatL)) if (WRITE.test(v) && !allowed.has(k)) out.push(`${k}: « écrivez-nous » without a link`);
     for (const v of VARIANT_KEYS) {
       const msg = flatL[v.key];
@@ -949,7 +949,9 @@ async function main() {
     // both; null while neither is set), and activate.write, the LINK text of
     // ActivationLine (rendered only inside its mailto), and
     // account.billing.plan.numberReleasedWrite, the LINK text of
-    // NumberReleasedNotice (VP 07/12, only inside its WhatsApp link).
+    // NumberReleasedNotice (VP 07/12, only inside its WhatsApp link), and
+    // account.agent.numberChoice.contact, the LINK text of NumberChoice (only
+    // inside its support link: vox-number-choice.test.ts).
     // PENDING: lines that still say it without a link. EMPTY; it may only
     // shrink, never grow.
     const PENDING: string[] = [];

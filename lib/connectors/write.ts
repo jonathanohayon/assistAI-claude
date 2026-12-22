@@ -33,6 +33,7 @@ import { connectorEngineLanguageRefusal } from "@/lib/engine-language-save";
 import { checkAgentUrl, SAFE_URL_MESSAGE, type CheckOptions } from "@/lib/net/safe-url";
 import { activeTrialProducts } from "@/lib/product-trials";
 import { ownsConnect } from "@/lib/connect-ownership";
+import { voxFreeUnlimited } from "@/lib/free-unlimited";
 import { ACCOUNT_PRODUCTS_PICK, entitlementOf, getCatalogueRow, loadProductTrials } from "@/lib/products";
 import { generateClientAgentSecret } from "@/lib/tools/client-agent-secret";
 import { clientAgentEnabled, clientAgentMode } from "@/lib/tools/client-agent-switch";
@@ -105,6 +106,11 @@ const CREATED_NOW = sql`clock_timestamp()` as unknown as Date;
 /** The account's LIVE connectors: a soft-deleted row is never read, counted, edited or tested. */
 const anyRow = (userId: string) => eq(connectors.userId, userId);
 const live = (userId: string) => and(anyRow(userId), isNull(connectors.deletedAt));
+
+/** The ids of the account's live connectors (./number-availability.ts answers for each). */
+export async function liveConnectorIds(r: Reader, userId: string): Promise<string[]> {
+  return (await r.select({ id: connectors.id }).from(connectors).where(live(userId))).map((c) => c.id);
+}
 
 /** Rows EVER (soft-deleted included): > 0 = the legacy agent never converts nor answers again. */
 async function everCount(tx: Reader, userId: string): Promise<number> {
@@ -390,7 +396,7 @@ async function planCreate(
   input: ConnectorCreate,
   limits: ReturnType<typeof defaultConnectorLimits>,
 ): Promise<CreatePlan> {
-  const accountQuery = r.select({ ...ACCOUNT_PRODUCTS_PICK, role: users.role, site: users.site }).from(users).where(eq(users.id, a.userId));
+  const accountQuery = r.select({ ...ACCOUNT_PRODUCTS_PICK, role: users.role, site: users.site, paidUntil: users.paidUntil }).from(users).where(eq(users.id, a.userId));
   const [account] = opts.lock ? await accountQuery.for("update") : await accountQuery;
   if (!account) refuse(404, { error: "not_found" });
   if (!(await ownsConnectNow(r, a.userId, account!))) refuse(409, { ...CONNECT_NOT_OWNED });
@@ -421,7 +427,7 @@ async function planCreate(
   // Limits: the legacy card counts as one (it is about to become a row). A
   // numberless connector counts like any other: abandoned drafts can't
   // exceed the limits.
-  const can = canAddConnector({ subscriptionStatus: account!.subscriptionStatus, role: account!.role }, rows + (legacy ? 1 : 0), limits);
+  const can = canAddConnector({ subscriptionStatus: account!.subscriptionStatus, role: account!.role, freeUnlimited: voxFreeUnlimited(account!) }, rows + (legacy ? 1 : 0), limits);
   if (!can.ok) refuse(409, { error: can.reason! });
   return { rows, legacy, num };
 }

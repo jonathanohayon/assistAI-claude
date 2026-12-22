@@ -950,6 +950,22 @@
           "none": "Sans avatar",
           "apply": "Choisir"
         },
+        "numberChoice": {
+          "choose": "Choisir un numéro",
+          "taken": "Votre agent a son numéro : {number}.",
+          "contact": "Nous écrire",
+          "why": {
+            "has_number": "Cet agent a déjà son numéro. Rechargez la page pour le voir.",
+            "trial_number_used": "Votre essai inclut un seul numéro, et il est déjà utilisé.",
+            "paid_extra_unavailable": "Un numéro pour un agent supplémentaire n'est pas encore proposé.",
+            "numbers_closed": "Les numéros ouvrent bientôt.",
+            "daily_cap": "Les nouveaux numéros sont en pause pour aujourd'hui. Réessayez demain.",
+            "limit_reached": "Votre compte a atteint sa limite.",
+            "claim_in_progress": "Un numéro est en cours d'attribution pour cet agent. Rechargez la page dans un instant.",
+            "account_inactive": "Votre compte n'a pas d'offre active : un numéro s'ajoute avec l'offre.",
+            "not_included": "Votre offre n'inclut pas de numéro."
+          }
+        },
         "url": "Adresse de l'agent",
         "urlPlaceholder": "https://",
         "urlKept": "Enregistrée",

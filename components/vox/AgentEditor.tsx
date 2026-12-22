@@ -28,6 +28,7 @@
 // agent with a success (connectorSuccessSeen: a passed test or a reached call);
 // online with no signal yet, it stays still and says « Pas encore testé ».
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 
@@ -53,7 +54,7 @@ import { Card, LabelTip, Panel, PanelRow } from "./Panel";
 import { NumberCopy } from "./NumberCopy";
 import { pillLook, type PillLook } from "./Pill";
 import { useVoxRailRefresh } from "./rail-refresh";
-import { voxAgentHref, voxHref } from "./routes";
+import { voxAgentHref, voxHref, voxResumeHref } from "./routes";
 import { SecretField } from "./SecretField";
 import { Switch } from "./Switch";
 import { testStateMessage } from "./test-result";
@@ -95,6 +96,11 @@ export type AgentEditorProps = {
   docLinks?: readonly { href: string; text: string }[];
   /** CONNECTOR_NUMBERS open for this session (the calls card's no-number line). */
   numbersOpen?: boolean;
+  /**
+   * An agent without a number: the « Numéro » row's content (NumberChoice, server-rendered) and whether a
+   * number can be taken now. Absent (writes closed, a failed read) = « Pas encore de numéro » alone.
+   */
+  numberChoice?: { ok: boolean; row: ReactNode };
   /** VOX_SAMPLE_AGENT_LIVE (read by the page): « Utiliser l'agent d'exemple » under the editable address field; absent = none. */
   sampleAgent?: boolean;
 };
@@ -146,7 +152,7 @@ function statusKey(s: EditorStatus): string | null {
   return s.kind === "saved" ? "saved" : `refused.${s.refused}`;
 }
 
-export function AgentEditor({ locale, timeZone, agent, write, lastCallText, lastTestText, savedUrl, voiceChoice, voiceStyle, engineInVoiceStyle = false, tips, micOn = false, docLinks = [], numbersOpen = false, sampleAgent = false }: AgentEditorProps) {
+export function AgentEditor({ locale, timeZone, agent, write, lastCallText, lastTestText, savedUrl, voiceChoice, voiceStyle, engineInVoiceStyle = false, tips, micOn = false, docLinks = [], numbersOpen = false, numberChoice, sampleAgent = false }: AgentEditorProps) {
   const t = useTranslations("Vox");
   const router = useRouter();
   const toast = useToast();
@@ -201,7 +207,9 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
   const success = connectorSuccessSeen({ lastTestOk: c.lastTestOk, lastCallReached: agent.lastCallReached });
   const pulse = look === "online" && success;
   // The way forward is an instruction: only where the page can act on it (write off → the state's word alone).
-  const line = canWrite ? headLine(look, { setupLine: agent.setupLine, setupIssue: c.setupIssue, lastTestAt: c.lastTestAt, success }) : null;
+  // « Attribuez un numéro… » is no way forward when none can be taken: the row says why.
+  const noNumberToTake = agent.setupLine === "no_number" && numberChoice?.ok === false && look === "setup_incomplete";
+  const line = canWrite && !noNumberToTake ? headLine(look, { setupLine: agent.setupLine, setupIssue: c.setupIssue, lastTestAt: c.lastTestAt, success }) : null;
   const dot = useRef<HTMLElement>(null);
   useEffect(() => (pulse && dot.current ? dotPulse(window, dot.current) : undefined), [pulse]);
   // « Voix et style » reports its unsaved state and its save(): the ONE bar below saves the agent AND the voice.
@@ -282,6 +290,14 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
         {line?.kind === "way" ? (
           <p className="vx-agent-head__line" data-agent-way={look}>
             {t(line.key)}
+            {agent.setupLine === "no_number" && numberChoice?.ok ? (
+              <>
+                {" "}
+                <Link className="vx-lnk vx-agent-head__run" href={voxResumeHref(locale, agent.id)}>
+                  {t("account.agent.numberChoice.choose")}
+                </Link>
+              </>
+            ) : null}
             {/* VP 14/12: unreachable ends « puis relancez le test. », then the same jump as untested, to the test card. */}
             {look === "unreachable" ? (
               <>
@@ -430,7 +446,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
                 {t("account.agent.mainNumber")}
               </span>
             ) : (
-              <span className="vx-editor__value">{t("account.agents.noNumber")}</span>
+              (numberChoice?.row ?? <span className="vx-editor__value">{t("account.agents.noNumber")}</span>)
             )}
           </PanelRow>
           {voices.length ? (

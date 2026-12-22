@@ -35,7 +35,9 @@
 //      stays ONE (number_entitlement_trial_used for the 2nd agent). Paid: the FIRST is included; beyond it,
 //      canAddConnector's codes (max_reached / orders_closed), and with orders
 //      open 409 extra_number_unavailable (paid extras are B6), except on an
-//      ADMIN account (internal tests). The number not already in phone_numbers
+//      ADMIN account (internal tests) and a FREE UNLIMITED vox account (lib/
+//      free-unlimited.ts: one number per agent up to the paid limit). All of
+//      it is ./number-rule.ts, which the agent's page reads too. The number not already in phone_numbers
 //      (409 number_taken). Then THE GLOBAL DAILY CAP (lib/connectors/
 //      number-cap.ts): under a fixed advisory lock, the purchases of the last
 //      24 h across ALL accounts; at CONNECTOR_NUMBER_DAILY_CAP (default 5) →
@@ -93,11 +95,10 @@ import { connectorNumberLookupFailedEvent, connectorNumberPurchaseUnknownEvent, 
 import { consumeRateLimit } from "@/lib/rate-limit-db";
 import { notTryAccount } from "@/lib/voice-try/predicate";
 
-import { claimConnectorId, claimForConnectorWhere, claimKeyWhere } from "./claim-connector";
+import { claimConnectorId, claimKeyWhere } from "./claim-connector";
 import { e164Contains, parseContains } from "./number-contains";
-import { canAddConnector, connectorsInTrial } from "./entitlement";
-import { PAID_EXTRA_NUMBER_BUILT } from "./paid-extra-number";
-import { entitlementCounts, numberEntitlementRefusal } from "./number-entitlement";
+import { connectorsInTrial } from "./entitlement";
+import { attachRefusal, capRefuses, NUMBER_RULE_ACCOUNT_PICK, numberRuleRefusal, type NumberRuleRefusal } from "./number-rule";
 import { capHitAlert, connectorNumberDailyCap, israelHour, lockAndCountRecentPurchases, maskE164, purchaseAlert } from "./number-cap";
 import { defaultConnectorLimits } from "./limits";
 import { loadConnectorsPage } from "./page";
@@ -110,13 +111,12 @@ import {
   PENDING_STALE_AFTER_MS,
   releaseClaim,
   retryFailedRelease,
-  unattachedClaimCount,
   UNATTACHED_RELEASE_AFTER_MS,
 } from "./number-claims";
 import { COUNTRY_E164_PREFIX, connectorNumberCountry } from "./numbers-switch";
 import { isConnectorUuid } from "./validate";
 import { issueOffer, OFFER_MAX_NUMBERS, offerKey, offerTokenDeps, verifyOffer } from "./offer-token";
-import { attachClaimedNumber, claimTarget, connectorSlotsUsed, type ConnectorActor, type WriteOutcome } from "./write";
+import { attachClaimedNumber, claimTarget, type ConnectorActor, type WriteOutcome } from "./write";
 
 /** The attach step, swappable by the tests (production never reassigns it). */
 export const claimAttachDeps = { attach: attachClaimedNumber };
@@ -131,6 +131,9 @@ export const claimTimeouts = { trunkAddMs: TRUNK_ADD_TIMEOUT_MS, trunkRemoveMs: 
 type Refused = Extract<WriteOutcome, { ok: false }>;
 const no = (status: Refused["status"] | 502, body: Refused["body"]) => ({ ok: false as const, status, body });
 export type NumbersOutcome = { ok: true; status: 200 | 201; body: Record<string, unknown> } | ReturnType<typeof no>;
+
+/** A refusal of the number rule → 404 not_found, else 409 + its code. */
+const refused = (error: NumberRuleRefusal) => no(error === "not_found" ? 404 : 409, { error });
 
 const E164_RE = /^\+[1-9]\d{7,14}$/;
 const MAX_EXCLUDE = 50;
@@ -262,23 +265,10 @@ export function parseClaim(body: unknown): { ok: true; value: ClaimInput } | { o
   };
 }
 
-/**
- * Whether this connector may receive the claimed number, in order: missing,
- * another user's, or soft-deleted → 404 not_found (never an oracle on
- * another account's ids); its site ≠ the claimer's → 409 number_wrong_site
- * (a vox number never serves a reception account, or the reverse; a
- * connector's site is its owner's users.site, so this is defence in depth
- * behind the ownership check); already numbered → 409 connector_has_number.
- * Pure.
- */
-export function attachTargetRefusal(
-  c: { userId: string; ownerSite: string; deletedAt: Date | null; phoneNumberId: string | null } | null,
-  claimer: { userId: string; site: string },
-): NumbersOutcome | null {
-  if (!c || c.userId !== claimer.userId || c.deletedAt !== null) return no(404, { error: "not_found" });
-  if (c.ownerSite !== claimer.site) return no(409, { error: "number_wrong_site" });
-  if (c.phoneNumberId !== null) return no(409, { error: "connector_has_number" });
-  return null;
+/** attachRefusal (./number-rule.ts) as the claim's HTTP outcome. */
+export function attachTargetRefusal(...args: Parameters<typeof attachRefusal>): NumbersOutcome | null {
+  const refusal = attachRefusal(...args);
+  return refusal && refused(refusal);
 }
 
 const claimed = async (userId: string, c: { phoneNumberId: string | null; e164: string; connectorId: string }): Promise<NumbersOutcome> => {
@@ -348,7 +338,7 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
   try {
     await db.transaction(async (tx) => {
       const [account] = await tx
-        .select({ subscriptionStatus: users.subscriptionStatus, role: users.role, site: users.site, trialEndsAt: users.trialEndsAt, products: users.products, trialRestartedAt: users.trialRestartedAt })
+        .select(NUMBER_RULE_ACCOUNT_PICK)
         .from(users)
         // The vox try account (#669) never gets a number: read as absent.
         .where(and(eq(users.id, a.userId), notTryAccount(users.id)))
@@ -358,43 +348,18 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
       if (numberRouteRefused(account.site)) throw new Stop(no(409, { error: "wrong_site" }));
       [again] = await findKey(tx, a.userId, input.idempotencyKey);
       if (again) return;
-      if (account.role !== "admin" && !["active", "trialing"].includes(account.subscriptionStatus)) {
-        throw new Stop(no(409, { error: "account_inactive" }));
-      }
-      const target = await claimTarget(tx, input.connectorId);
-      const refusal = attachTargetRefusal(target, { userId: a.userId, site: account.site });
-      if (refusal) throw new Stop(refusal);
-      const [inFlight] = await tx
-        .select({ id: connectorNumberClaims.id })
-        .from(connectorNumberClaims)
-        .where(and(eq(connectorNumberClaims.userId, a.userId), inArray(connectorNumberClaims.status, ["pending", "unknown"]), claimForConnectorWhere(input.connectorId)))
-        .limit(1);
-      if (inFlight) throw new Stop(no(409, { error: "claim_in_progress" }));
-      // The target connector already holds its slot (B4's create counted it):
-      // count the OTHERS, as B5 counts the slots used before a new number.
-      const others = (await connectorSlotsUsed(tx, a.userId)) - 1 + (await unattachedClaimCount(tx, a.userId));
-      const can = canAddConnector(account, others, limits);
-      if (!can.ok) throw new Stop(no(409, { error: can.reason! }));
-      // Paid extras (a 2nd number on a paid account) are B6: never bought here.
-      // An ADMIN account is internal (the real purchase test): past the first
-      // only where canAddConnector already let it (PRODUCT_ORDERS admin / on,
-      // and the paid limit).
-      if (!PAID_EXTRA_NUMBER_BUILT && !connectorsInTrial(account) && others >= 1 && account.role !== "admin") {
-        throw new Stop(no(409, { error: "extra_number_unavailable" }));
-      }
-      // THE NUMBER ENTITLEMENT (lib/connectors/number-entitlement.ts), still
-      // under the account lock: a paid connect plan with room, or a running
-      // trial that never reached a purchase. A twin claim of this account
-      // waits on the lock, then counts this one's "pending" row.
-      const entitlement = numberEntitlementRefusal(account, await entitlementCounts(tx, a.userId, account.trialRestartedAt));
-      if (entitlement) throw new Stop(no(409, { error: entitlement }));
+      // THE RULE (./number-rule.ts), decided here under the account lock: a
+      // twin claim of this account waits on it, then sees this one's
+      // "pending" row. The agent's page asks the same rule, unlocked.
+      const refusal = await numberRuleRefusal(tx, account, { userId: a.userId, connectorId: input.connectorId }, limits);
+      if (refusal) throw new Stop(refused(refusal));
       const [taken] = await tx.select({ id: phoneNumbers.id }).from(phoneNumbers).where(eq(phoneNumbers.phoneNumber, input.e164)).limit(1);
       if (taken) throw new Stop(no(409, { error: "number_taken" }));
       // The global daily cap, LAST before the pending row (every other refusal
       // keeps its own reason). The advisory lock is held until this
       // transaction commits the pending row: a racing claim counts it.
       const recent = await lockAndCountRecentPurchases(tx);
-      if (recent >= cap && account.role !== "admin") {
+      if (capRefuses(recent, cap, account.role)) {
         capHit = { count: recent, site: account.site };
         throw new Stop(no(409, { error: "daily_purchase_cap" }));
       }

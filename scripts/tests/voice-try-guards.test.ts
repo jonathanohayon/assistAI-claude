@@ -54,9 +54,15 @@ test("app/admin/page.tsx: EVERY users read (the list, its tiles, the site counts
 test("lib/connectors/numbers.ts: the CLAIM's locked account read and the propose read carry notTryAccount(users.id)", () => {
   const src = read("lib/connectors/numbers.ts");
   assert.match(src, PREDICATE_IMPORT);
-  const claim = statementsAt(src, /trialRestartedAt: users\.trialRestartedAt \}\)/);
+  const claim = statementsAt(src, /\.select\(NUMBER_RULE_ACCOUNT_PICK\)/);
   assert.equal(claim.length, 1, "the claim's account read (FOR UPDATE)");
   assert.ok(guarded(claim[0]) && /\.for\("update"\)/.test(claim[0]), claim[0]);
+  // The page's read of the same rule (never the try account either).
+  const availability = read("lib/connectors/number-availability.ts");
+  assert.match(availability, PREDICATE_IMPORT);
+  const reads = statementsAt(availability, /\.select\(NUMBER_RULE_ACCOUNT_PICK\)/);
+  assert.equal(reads.length, 1, "the availability's account read");
+  assert.ok(guarded(reads[0]), reads[0]);
   const propose = statementsAt(src, /const \[account\] = await db\.select\(\{ id: users\.id \}\)\.from\(users\)/);
   assert.equal(propose.length, 1, "the propose read");
   assert.ok(guarded(propose[0]), propose[0]);

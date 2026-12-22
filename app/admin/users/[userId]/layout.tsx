@@ -15,6 +15,7 @@ import { navBlocks } from "@/lib/dashboard-nav";
 import { db } from "@/lib/db";
 import { resolveDoor } from "@/lib/door";
 import { users } from "@/lib/db/schema";
+import { isFreeUnlimited } from "@/lib/free-unlimited";
 import { featuresForPlan } from "@/lib/plan-features";
 import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
 import { accountProductNav } from "@/lib/product-gates";
@@ -90,11 +91,7 @@ export default async function AdminTenantLayout({
   const door = resolveDoor(target.door);
   const nav = await accountProductNav(target.id, target.role, featuresForPlan(await getPlanFeatureMatrix(), target.subscriptionPlan), target.site);
   const menuBlocks = navBlocks(door, nav.menu, target.id, nav.trials, target.site, nav.moved);
-  // "Illimité gratuit" = actif avec paidUntil très lointain (>= 2090).
-  const isUnlimited =
-    target.subscriptionStatus === "active" &&
-    !!target.paidUntil &&
-    target.paidUntil.getFullYear() >= 2090;
+  const isUnlimited = isFreeUnlimited(target);
 
   // SITE8: the account's site, shown on every /admin/users/[userId]/* page;
   // every action here follows THIS site, never the admin's host.
