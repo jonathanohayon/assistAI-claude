@@ -214,6 +214,36 @@ async function main() {
     console.log("ok: 2b. B3 token: served on the connector route only, verifies (account + connector), absent without SECRETS_KEY");
   }
 
+  // ── 2d. The SAMPLE agent's address: its machine names join the key terms ─
+  // PROVOKED DB STATE (restored below): the connector's address, then its voice.
+  {
+    const { SAMPLE_AGENT_URL, sampleMachineNames } = await import("../../lib/sample-agent");
+    const terms = (t: string) => (parse(t).voiceProfile as { keyTerms: string[] }).keyTerms;
+    const stored = async () => JSON.stringify(await db.execute(sql`SELECT voice_config FROM connectors WHERE id = ${K}`));
+    assert.deepEqual(terms(connB), [], "presence: no key term on the customer's own address");
+    const storedBefore = await stored();
+    await setRow(sql`url = ${SAMPLE_AGENT_URL}`);
+    const sample = await call(onB);
+    assert.deepEqual(terms(sample), sampleMachineNames("en"), "the sample's address: the names in the call's language");
+    const o = parse(sample);
+    const b = parse(connB);
+    (o.voiceProfile as { keyTerms: string[] }).keyTerms = [];
+    assert.equal(JSON.stringify({ ...o, clientAgent: 0 }), JSON.stringify({ ...b, clientAgent: 0 }), "nothing else changes");
+    assert.equal(await stored(), storedBefore, "nothing is stored");
+    await setRow(sql`voice_config = ${JSON.stringify({ ...DEFAULT_VOICE, keyTerms: ["Acme", "moka"] })}::jsonb`);
+    assert.deepEqual(terms(await call(onB)), ["Acme", "moka", ...sampleMachineNames("en").filter((n) => n !== "Moka")], "the customer's own first, no duplicate");
+    for (const near of [`${SAMPLE_AGENT_URL}/`, `${SAMPLE_AGENT_URL}?x=1`]) {
+      await setRow(sql`url = ${near}`);
+      assert.deepEqual(terms(await call(onB)), ["Acme", "moka"], `not the sample's exact address: ${near}`);
+    }
+    // The sample's connector switched off: its agent isn't served, so neither are its names.
+    await setRow(sql`url = ${SAMPLE_AGENT_URL}, voice_config = NULL, enabled = false`);
+    assert.equal(await call(onB), recA, "switched off: the reception payload, byte for byte");
+    await setRow(sql`url = ${BOT_HOOK}, enabled = true`);
+    assert.equal(await call(onB), connB, "back on the customer's own address: today's bytes, nothing left behind");
+    console.log("ok: 2d. the sample's exact address: its machine names as key terms, nothing stored, any other address unchanged");
+  }
+
   // ── 2c. "lead": the agent's own script, never the receptionist's ───────
   // PROVOKED DB STATE (restored below): the connector in "lead" mode, a
   // company sheet, orders on and a transfer number on the account.
