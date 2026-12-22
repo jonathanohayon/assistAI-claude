@@ -199,8 +199,10 @@ function site5Redirect(request: NextRequest, resolved: ResolvedSite): NextRespon
   return null;
 }
 
+// no-store: without a Cache-Control, the CDN in front of vox keeps the 404 of a picture and tells browsers to keep it
+// for hours, so a file asked for just before its deploy stayed « missing » after it.
 function notFound() {
-  return applySecurityHeaders(new NextResponse(null, { status: 404 }));
+  return applySecurityHeaders(new NextResponse(null, { status: 404, headers: { "Cache-Control": "no-store" } }));
 }
 
 // The admin lives at /admin (no locale), on reception only. A locale-prefixed

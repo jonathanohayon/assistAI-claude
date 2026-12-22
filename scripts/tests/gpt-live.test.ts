@@ -36,7 +36,7 @@ const ok = (m: string) => {
 };
 
 // ── 1. The serve decision ────────────────────────────────────────────────
-const base = { stored: GPT_LIVE, route: "account" as const, micTest: false, servedEngine: "openai", language: "fr" };
+const base = { stored: GPT_LIVE, route: "account" as const, servedEngine: "openai", language: "fr" };
 assert.deepEqual(gptLiveServeDecision(base), { live: true });
 assert.deepEqual(gptLiveServeDecision({ ...base, language: "en" }), { live: true });
 assert.deepEqual(gptLiveServeDecision({ ...base, language: " EN " }), { live: true });
@@ -44,7 +44,6 @@ assert.deepEqual(gptLiveServeDecision({ ...base, stored: null }), { live: false,
 assert.deepEqual(gptLiveServeDecision({ ...base, stored: "openai" }), { live: false, reason: "not_set" });
 assert.deepEqual(gptLiveServeDecision({ ...base, stored: "OPENAI_LIVE" }), { live: false, reason: "not_set" }, "exact stored value only");
 assert.deepEqual(gptLiveServeDecision({ ...base, route: "connector" }), { live: false, reason: "connector" });
-assert.deepEqual(gptLiveServeDecision({ ...base, micTest: true }), { live: false, reason: "connector" });
 assert.deepEqual(gptLiveServeDecision({ ...base, servedEngine: "xai" }), { live: false, reason: "engine_moved" });
 assert.deepEqual(gptLiveServeDecision({ ...base, servedEngine: "gemini" }), { live: false, reason: "engine_moved" });
 for (const l of ["he", "es", "", null, undefined]) assert.deepEqual(gptLiveServeDecision({ ...base, language: l }), { live: false, reason: "language" }, String(l));

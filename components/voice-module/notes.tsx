@@ -4,21 +4,22 @@
 import type { ReactNode } from "react";
 
 import { vmText, type VoiceModuleMessages } from "./messages";
-import type { VoiceEngineStatus, VoiceModuleLocale, VoiceModuleProps, VoiceOption } from "./types";
+import type { VoiceEngineStatus, VoiceModuleLocale, VoiceModuleProps, VoiceOption, VoiceTestOtherEngine } from "./types";
 
 const NOTE = "m-0 text-xs text-[var(--vm-muted)]";
 
-/** A template with one <engine>…</engine> span: the engine's name never breaks inside itself. */
+/** A template with <engine>…</engine> spans: an engine's name never breaks inside itself. */
 export function withEngineName(template: string): ReactNode[] {
-  const m = /^([\s\S]*?)<engine>([\s\S]*?)<\/engine>([\s\S]*)$/.exec(template);
-  if (!m) return [template];
-  return [
-    m[1],
-    <span key="engine" className="whitespace-nowrap" data-voice-engine-name>
-      {m[2]}
-    </span>,
-    m[3],
-  ];
+  // split() with one capture group: text, name, text, name, …, text.
+  return template.split(/<engine>([\s\S]*?)<\/engine>/).map((part, i) =>
+    i % 2 === 0 ? (
+      part
+    ) : (
+      <span key={i} className="whitespace-nowrap" data-voice-engine-name>
+        {part}
+      </span>
+    ),
+  );
 }
 
 /**
@@ -57,6 +58,17 @@ export function TestEngineLine({ locale, name }: { locale: VoiceModuleLocale; na
     <div data-voice-engine-status>
       <p className="m-0 rounded-2xl border border-[var(--vm-border)] px-3 py-2 text-start text-xs leading-snug text-[var(--vm-text)]" data-vm-test-engine>
         {name ? withEngineName(vmText(locale, "testEngine", { name })) : vmText(locale, "testEngineUnnamed")}
+      </p>
+    </div>
+  );
+}
+
+/** On the test card, during a test: the engine it should run on did not start (data from the running session). */
+export function TestEngineSwapLine({ locale, names }: { locale: VoiceModuleLocale; names: VoiceTestOtherEngine }) {
+  return (
+    <div data-voice-engine-status>
+      <p role="status" className="m-0 rounded-2xl border border-[var(--vm-border)] px-3 py-2 text-start text-xs leading-snug text-[var(--vm-text)]" data-vm-test-engine-swap>
+        {withEngineName(vmText(locale, "testEngineSwap", { requested: names.requested, name: names.used }))}
       </p>
     </div>
   );

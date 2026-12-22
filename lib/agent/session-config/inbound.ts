@@ -596,7 +596,6 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     callLanguage,
     callSpoken,
     route: route.kind === "connector" ? "connector" : "account",
-    micTest: !!testVoice,
     // M4: a microphone test's edited v2 voice (its style / language) in place of the saved one.
     stored: {
       stored: route.kind === "connector" && connectorVoice ? (testVoice?.v2 ?? route.serving.voiceV2 ?? null) : null,
