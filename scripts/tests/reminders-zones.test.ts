@@ -119,7 +119,7 @@ async function main() {
   }
   // The job hands the account's zone to both: remindTenant alone would fall back to Israel's hours.
   const route = readFileSync(new URL("../../app/api/cron/appointment-reminders/route.ts", import.meta.url), "utf8");
-  assert.match(route, /reminderDay\(new Date\(startedAt\), timeZone\)/);
+  assert.match(route, /reminderDay\(now, timeZone\)/);
   assert.match(route, /remindTenant\(t, tomorrow, \{[\s\S]*?\n      \}, timeZone\);/);
   console.log("reminders-zones: ok");
 }

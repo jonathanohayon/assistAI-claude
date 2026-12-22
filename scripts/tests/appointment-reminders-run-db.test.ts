@@ -1,0 +1,138 @@
+// The reminders job through its REAL route on a THROWAWAY local Postgres: one
+// run at a time, its state stored only when it finishes, nobody reminded twice.
+// Google and WhatsApp are doubles. Plain `npm test` skips it.
+// Run with:  bash scripts/appointment-reminders-cap-db.sh
+
+import assert from "node:assert/strict";
+import * as nodeModule from "node:module";
+
+import { NextRequest } from "next/server";
+
+import type { RunState } from "./fixtures/reminders-run/doubles";
+
+// registerHooks (Node >= 22.15) is missing from the repo's @types/node.
+type Resolve = (spec: string, ctx: { parentURL?: string }, next: (spec: string, ctx: unknown) => unknown) => unknown;
+const { registerHooks } = nodeModule as unknown as { registerHooks: (hooks: { resolve: Resolve }) => void };
+
+const PARIS = "00000000-0000-4000-8000-0000000000a1";
+const ISRAEL = "00000000-0000-4000-8000-0000000000a2";
+
+async function main(url: string) {
+  const host = new URL(url).hostname;
+  if (host !== "127.0.0.1" && host !== "localhost") throw new Error(`refusing non-local database host ${host}`);
+  process.env.DATABASE_URL = url;
+  process.env.INTERNAL_SECRET = "mock-secret";
+  for (const k of Object.keys(process.env)) if (k.startsWith("TWILIO") || k.startsWith("WHATSAPP")) delete process.env[k];
+
+  const doubles = new URL("./fixtures/reminders-run/doubles.ts", import.meta.url).href;
+  registerHooks({ resolve: (spec, ctx, next) => (spec === "@/lib/google" || (spec === "@/lib/whatsapp" && ctx.parentURL?.includes("/cron/appointment-reminders/")) ? { url: doubles, shortCircuit: true } as never : next(spec, ctx)) });
+
+  const RealDate = Date;
+  let clock = 0;
+  globalThis.Date = class extends RealDate {
+    constructor(...a: unknown[]) {
+      super(...((a.length ? a : [clock]) as [number]));
+    }
+    static now() {
+      return clock;
+    }
+  } as DateConstructor;
+
+  const { sql, eq } = await import("drizzle-orm");
+  const { db } = await import("../../lib/db");
+  const { agentConfigs, appointmentReminders, appSettings, users } = await import("../../lib/db/schema");
+  const { REMINDERS_STATE_KEY } = await import("../../lib/appointment-reminders-state");
+  const { GET } = await import("../../app/api/cron/appointment-reminders/route");
+  await db.execute(sql`DELETE FROM app_settings WHERE key LIKE 'rate_limit:%' OR key = ${REMINDERS_STATE_KEY}`);
+  for (const [id, timeZone] of [[PARIS, "Europe/Paris"], [ISRAEL, null]] as const) {
+    await db.insert(users).values({ id, email: `${id}@example.com`, passwordHash: "", timeZone, googleRefreshToken: "mock" });
+    await db.insert(agentConfigs).values({ userId: id, reminderEnabled: true, primaryLanguage: "en", instructions: "", greetingInstructions: "" });
+  }
+  const state: RunState = { calendars: { [PARIS]: [{ id: "p1", phone: "+33600000001" }], [ISRAEL]: [{ id: "i1", phone: "0500000001" }] }, sent: [], onSend: async () => ({ ok: true }) };
+  (globalThis as unknown as { __remindersRun: RunState }).__remindersRun = state;
+  type Body = { busy?: boolean; notDue?: number; totalSent?: number };
+  const run = async (iso: string) => {
+    clock = RealDate.parse(iso);
+    state.sent = [];
+    const res = await GET(new NextRequest("http://test.local/api/cron/appointment-reminders", { headers: { authorization: "Bearer mock-secret", "x-internal-secret": "mock-secret" } }));
+    assert.equal(res.status, 200);
+    return (await res.json()) as Body;
+  };
+  const stored = async () => {
+    const [row] = await db.select().from(appSettings).where(eq(appSettings.key, REMINDERS_STATE_KEY));
+    return row ? (JSON.parse(row.value) as { lastRun: number; done: Record<string, string> }) : null;
+  };
+
+  // The first call after the deploy, still daily: both reminded, as today.
+  assert.equal((await run("2026-12-20T15:00:00Z")).totalSent, 2);
+  assert.deepEqual(state.sent.sort(), ["+33600000001", "+972500000001"]);
+  assert.deepEqual(await stored(), { lastRun: Date.parse("2026-12-20T15:00:00Z"), done: { [PARIS]: "2026-12-21", [ISRAEL]: "2026-12-21" } });
+  // Then hourly: nothing more for that day, even for an appointment added since; nothing at night.
+  state.calendars[PARIS] = [{ id: "p1", phone: "+33600000001" }, { id: "p2", phone: "+33600000002" }];
+  for (const h of [16, 17, 18, 19, 20, 21, 22, 23]) assert.equal((await run(`2026-12-20T${h}:00:00Z`)).totalSent, 0, `${h}:00`);
+
+  // Hourly, the next evening: Israel at 17:00 (15:00 UTC), Paris an hour later.
+  state.calendars = { [PARIS]: [{ id: "p3", phone: "+33600000003" }], [ISRAEL]: "down" };
+  for (let h = 0; h < 15; h++) assert.equal((await run(`2026-12-21T${String(h).padStart(2, "0")}:00:00Z`)).totalSent, 0, `${h}:00`);
+  await run("2026-12-21T15:00:00Z");
+  assert.deepEqual(state.sent, []);
+  assert.equal((await stored())!.done[ISRAEL], "2026-12-21", "still the day before: a calendar that can't be read is not done");
+  state.calendars[ISRAEL] = [{ id: "i2", phone: "0500000002" }];
+
+  // Two calls at once: one runs, the other does nothing.
+  clock = Date.parse("2026-12-21T16:00:00Z");
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  let started = () => {};
+  const sending = new Promise<void>((r) => (started = r));
+  state.onSend = async () => (started(), await held, { ok: true });
+  const first = run("2026-12-21T16:00:00Z");
+  await sending;
+  assert.deepEqual(await GET(new NextRequest("http://test.local/", { headers: { authorization: "Bearer mock-secret", "x-internal-secret": "mock-secret" } })).then((r) => r.json()), { ok: true, busy: true });
+  release();
+  assert.equal((await first).totalSent, 2);
+  assert.deepEqual(state.sent.sort(), ["+33600000003", "+972500000002"]);
+  state.onSend = async () => ({ ok: true });
+
+  // A run that dies after its first send: nothing stored; the next one reminds the others only.
+  const before = await stored();
+  state.calendars = { [PARIS]: [{ id: "p4", phone: "+33600000004" }], [ISRAEL]: [{ id: "i4", phone: "0500000004" }] };
+  const { withRemindersRun } = await import("../../lib/appointment-reminders-state");
+  const now = new Date("2026-12-22T16:00:00Z");
+  await assert.rejects(
+    withRemindersRun(now, async () => {
+      await db.insert(appointmentReminders).values({ userId: PARIS, eventId: "p4", status: "sent", clientPhone: "+33600000004" });
+      throw new Error("mock: the process died");
+    }),
+  );
+  assert.deepEqual(await stored(), before, "an unfinished run stores nothing");
+  assert.equal((await run("2026-12-22T17:00:00Z")).totalSent, 1);
+  assert.deepEqual(state.sent, ["+972500000004"]);
+
+  // A send that fails is recorded and not tried again (as before this change).
+  state.calendars = { [PARIS]: [{ id: "p5", phone: "+33600000005" }], [ISRAEL]: [] };
+  state.onSend = async () => ({ ok: false });
+  await run("2026-12-23T16:00:00Z");
+  assert.equal(state.sent.length, 1);
+  await run("2026-12-23T17:00:00Z");
+  assert.equal(state.sent.length, 0);
+  console.log("appointment-reminders-run-db: ok");
+}
+
+const url = process.env.REMINDERS_CAP_DB_TEST_URL;
+if (!url) {
+  console.log("SKIPPED appointment-reminders-run-db (set REMINDERS_CAP_DB_TEST_URL — see scripts/appointment-reminders-cap-db.sh)");
+  process.exit(0);
+}
+// Without the lock the second call would wait for the first for ever.
+setTimeout(() => {
+  console.error("appointment-reminders-run-db: still running after 60 s");
+  process.exit(1);
+}, 60_000);
+main(url).then(
+  () => process.exit(0),
+  (e) => {
+    console.error(e);
+    process.exit(1);
+  },
+);

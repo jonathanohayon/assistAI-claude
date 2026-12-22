@@ -19,6 +19,8 @@ import {
   reminderDay,
   remindTenant,
 } from "@/lib/appointment-reminders-run";
+import { type RemindersState, remindersDue } from "@/lib/appointment-reminders-schedule";
+import { withRemindersRun } from "@/lib/appointment-reminders-state";
 import { sendWhatsApp } from "@/lib/whatsapp";
 import { notTryAccount } from "@/lib/voice-try/predicate";
 
@@ -32,13 +34,26 @@ export const maxDuration = 300;
 //
 // Capped per tenant and globally per day (lib/appointment-reminders-run.ts).
 //
-// Auth : INTERNAL_SECRET. À hooker sur un cron Railway quotidien (~18h Israël,
-// soit 15h/16h UTC selon DST).
+// When: lib/appointment-reminders-schedule.ts. Right for a daily call (15:00
+// UTC) and for an hourly one: 17:00-20:59 where the account is, never at night.
+// Two calls at once: the second one does nothing.
+//
+// Auth : INTERNAL_SECRET.
 
 export async function GET(req: NextRequest) {
   const auth = requireInternalSecret(req);
   if (!auth.ok) return auth.response;
 
+  const now = new Date();
+  const body = await withRemindersRun(now, async (state) => {
+    const done: Record<string, string> = {};
+    return { result: await run(now, state, done), done };
+  });
+  return NextResponse.json(body === "busy" ? { ok: true, busy: true } : body);
+}
+
+/** One run over every account that is due; `done` receives the day reminded, per account. */
+async function run(now: Date, state: RemindersState, done: Record<string, string>) {
   const startedAt = Date.now();
 
   // Tenants ayant activé le rappel ET connecté Google.
@@ -63,6 +78,7 @@ export async function GET(req: NextRequest) {
   let totalSent = 0;
   let totalFailed = 0;
   let totalSkipped = 0;
+  let notDue = 0;
   const results: Array<{
     userId: string;
     email: string;
@@ -76,6 +92,11 @@ export async function GET(req: NextRequest) {
   }> = [];
 
   for (const t of tenants) {
+    const timeZone = accountTimeZone({ id: t.id, timeZone: t.timeZone });
+    if (!remindersDue({ now, timeZone, lastRun: state.lastRun, done: state.done[t.id] })) {
+      notDue++;
+      continue;
+    }
     let events = 0;
     let sent = 0;
     let failed = 0;
@@ -90,8 +111,7 @@ export async function GET(req: NextRequest) {
         continue;
       }
 
-      const timeZone = accountTimeZone({ id: t.id, timeZone: t.timeZone });
-      const { tomorrow, timeMin, timeMax } = reminderDay(new Date(startedAt), timeZone);
+      const { tomorrow, timeMin, timeMax } = reminderDay(now, timeZone);
       date = tomorrow;
       const counts = await remindTenant(t, tomorrow, {
         listEvents: async () =>
@@ -144,6 +164,8 @@ export async function GET(req: NextRequest) {
       failed = counts.failed;
       skipped = counts.skipped;
       capped = counts.capped;
+      // Not reached when the calendar can't be read: the next run tries again.
+      done[t.id] = tomorrow;
     } catch (e) {
       reason = e instanceof Error ? e.message.slice(0, 200) : "exception";
       await logEvent({
@@ -174,13 +196,14 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  return NextResponse.json({
+  return {
     ok: true,
     tenants: tenants.length,
+    notDue,
     totalSent,
     totalFailed,
     totalSkipped,
     elapsedMs: Date.now() - startedAt,
     results,
-  });
+  };
 }
