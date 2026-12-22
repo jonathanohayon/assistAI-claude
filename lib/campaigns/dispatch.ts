@@ -221,6 +221,14 @@ export async function dispatchDueJobs(
       // result ever comes, from the release of stuck calls,
       // lib/campaigns/release.ts), and nothing here writes the row after a
       // placed call, so a fast result is never overwritten.
+      // KNOWN CASE, safe direction, not handled: the mark COMMITS but its
+      // reply is lost (the connection drops after the UPDATE). The mark then
+      // throws, `marked` is still false, and requeue(…, false) writes nothing
+      // because the row is no longer 'claimed'. No call was placed; the
+      // contact stays 'calling' / 'dialing' and holds its line until the
+      // release of stuck calls ends it as 'failed' 90 minutes later. It is
+      // never dialled twice. Not covered by a test: the mark has no seam to
+      // make it throw after its commit.
       const markedRows = await db
         .update(campaignContacts)
         .set({ status: "calling", callState: "dialing", callStateAt: sql`now()` })

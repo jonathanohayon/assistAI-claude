@@ -13,7 +13,7 @@
 // result (e.g. 'failed' after three failed dials) stayed 'running' for ever,
 // because only the result route completed a campaign.
 
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
@@ -60,7 +60,14 @@ export interface ReleasedContact {
 export interface ReleaseSummary {
   released: number;
   completed: number;
-  /** The pass released RELEASE_BATCH_LIMIT contacts: more may remain for the next one. */
+  /**
+   * True ONLY when the pass released a full batch (RELEASE_BATCH_LIMIT
+   * contacts): more may remain for the next one. It is not "more remain": a
+   * pass that skipped rows another transaction holds (FOR UPDATE SKIP LOCKED:
+   * a result being written, a second pass) can release fewer than a batch,
+   * so this is false, while those rows are still stuck. The next tick takes
+   * them.
+   */
   limitReached: boolean;
 }
 
@@ -105,11 +112,29 @@ export async function releaseStuckCalls(executor: ReleaseExecutor): Promise<Rele
 }
 
 /**
- * ONE statement: every running campaign (or only `campaignId`) that has at
- * least one contact and none left to call becomes 'completed'. "Left" =
- * queued (a retry due later counts), claimed or calling. A campaign with no
- * contact at all stays running. Silent, like the result route's own
- * completion: no event. Returns the completed campaign ids.
+ * LOCAL to the release: the contact `alias` is a TEST CALL's contact. The
+ * test-call route (app/api/dashboard/campaigns/[id]/test-call) inserts its
+ * row with vars {"__test": "true"}. Written once, here; when the shared
+ * lib/campaigns/test-contact.ts lands, this fragment is the one to replace
+ * with it.
+ */
+export function releaseTestContactSql(alias: string): SQL {
+  return sql`(${sql.raw(alias)}.vars->>'__test') IS NOT DISTINCT FROM 'true'`;
+}
+
+/**
+ * ONE statement: a running campaign (or only `campaignId`) becomes
+ * 'completed' when BOTH hold:
+ *   (i)  it has something to finish: at least one contact that is NOT a test
+ *        call. A campaign with no contact at all, or holding only test-call
+ *        contacts (someone tried the agent before importing leads), stays
+ *        running: completing it would leave the leads imported next queued
+ *        in a completed campaign;
+ *   (ii) nothing is left: NO contact AT ALL, test calls included, is queued
+ *        (a retry due later counts), claimed or calling. A test call still
+ *        in progress keeps the campaign open.
+ * Silent, like the result route's own completion: no event. Returns the
+ * completed campaign ids.
  */
 export async function completeFinishedCampaigns(executor: ReleaseExecutor, opts: { campaignId?: string } = {}): Promise<string[]> {
   const only = opts.campaignId ? sql`AND c.id = ${opts.campaignId}::uuid` : sql``;
@@ -117,7 +142,7 @@ export async function completeFinishedCampaigns(executor: ReleaseExecutor, opts:
     UPDATE campaigns c
     SET status = 'completed', completed_at = now(), updated_at = now()
     WHERE c.status = 'running' ${only}
-      AND EXISTS (SELECT 1 FROM campaign_contacts x WHERE x.campaign_id = c.id)
+      AND EXISTS (SELECT 1 FROM campaign_contacts x WHERE x.campaign_id = c.id AND NOT ${releaseTestContactSql("x")})
       AND NOT EXISTS (SELECT 1 FROM campaign_contacts x
         WHERE x.campaign_id = c.id AND x.status IN ('queued', 'claimed', 'calling'))
     RETURNING c.id
@@ -127,7 +152,10 @@ export async function completeFinishedCampaigns(executor: ReleaseExecutor, opts:
 
 /**
  * Pure: the ONE server log line of a pass, or null when nothing happened.
- * Counts only: no contact id, campaign id, number or name.
+ * THIS LINE is counts only: no contact id, campaign id, number or name. The
+ * pass's event is another matter: `campaign_contact_released` lists contact
+ * and campaign ids, and logEvent mirrors that event to the server log too
+ * (lib/logger.ts). Neither ever carries a phone number or a name.
  */
 export function releaseLogLine(s: ReleaseSummary): string | null {
   if (s.released === 0 && s.completed === 0) return null;
@@ -146,31 +174,48 @@ export interface ReleaseDeps {
   executor: ReleaseExecutor;
   log: (line: string) => void;
   logError: (...args: unknown[]) => void;
+  /** Writes the pass's event (logEvent). */
+  writeEvent: typeof logEvent;
 }
 
 /**
  * One pass, as the cron tick runs it: release, ONE admin-only
  * `campaign_contact_released` event when at least one contact was released
- * (ids and counts only, no account), then the completion sweep, then the log
- * line. NEVER rejects: each step is caught on its own, so a failing
- * release still lets the sweep run and the dispatch that follows is untouched.
+ * (contact and campaign ids, codes and counts; no account, no number, no
+ * name), then the completion sweep, then the counts-only log line. NEVER
+ * rejects: each step is caught on its own and says which one failed (the
+ * release, the event write, the completion), so a failing step still lets
+ * the next ones run and the dispatch that follows is untouched.
  */
 export async function runCampaignRelease(deps: Partial<ReleaseDeps> = {}): Promise<ReleaseSummary> {
-  const d: ReleaseDeps = { executor: db, log: (line) => console.log(line), logError: (...args) => console.error(...args), ...deps };
+  const d: ReleaseDeps = {
+    executor: db,
+    log: (line) => console.log(line),
+    logError: (...args) => console.error(...args),
+    writeEvent: logEvent,
+    ...deps,
+  };
   const summary: ReleaseSummary = { released: 0, completed: 0, limitReached: false };
+  let released: ReleasedContact[] = [];
   try {
-    const released = await releaseStuckCalls(d.executor);
+    released = await releaseStuckCalls(d.executor);
     summary.released = released.length;
     summary.limitReached = released.length >= RELEASE_BATCH_LIMIT;
-    if (released.length > 0) {
+  } catch (e) {
+    d.logError("[campaign-release] release failed", errorClass(e));
+  }
+  if (released.length > 0) {
+    // Its own step: the contacts ARE released at this point, so a failure
+    // here must not read as a failed release.
+    try {
       // ONE admin-only event for the pass (lib/event-classes.ts), with no
       // account: a pass covers several tenants, and the customer is told
       // nothing but the truth on the campaign itself (the contact 'failed').
       // Every released contact is listed: at most RELEASE_BATCH_LIMIT entries
       // of two ids, a short code and a count (about 30 kB of jsonb; the
       // column has no size limit and logEvent none either), so nothing is
-      // truncated. logEvent never throws on a failed insert (lib/logger.ts).
-      await logEvent({
+      // truncated.
+      await d.writeEvent({
         source: "web",
         event: "campaign_contact_released",
         message: "Campaign contacts released: no result received",
@@ -185,9 +230,9 @@ export async function runCampaignRelease(deps: Partial<ReleaseDeps> = {}): Promi
           })),
         },
       });
+    } catch (e) {
+      d.logError("[campaign-release] event not written", errorClass(e));
     }
-  } catch (e) {
-    d.logError("[campaign-release] release failed", errorClass(e));
   }
   try {
     summary.completed = (await completeFinishedCampaigns(d.executor)).length;

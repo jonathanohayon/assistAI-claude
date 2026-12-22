@@ -27,10 +27,13 @@ import { runCampaignRelease } from "@/lib/campaigns/release";
 // CAMPAIGN_DISPATCH mode (off, dry and on). It WRITES: contacts stuck in a
 // call with no result become 'failed' (so the dispatch that follows can use
 // the line they held), and running campaigns with nothing left become
-// 'completed'. It never claims, never dials, never rejects. One counts-only
-// server log line when something happened, and one admin-only
-// `campaign_contact_released` event when a contact was released; the response
-// bytes are unchanged.
+// 'completed' (a campaign holding only test-call contacts is not finished).
+// It never claims, never dials, never rejects. When something happened it
+// prints one server log line that is counts only; when a contact was released
+// it also writes one admin-only `campaign_contact_released` event, which
+// lists contact and campaign ids (and which logEvent mirrors to the server
+// log). No phone number and no name in either. The response bytes are
+// unchanged.
 
 export async function GET(req: NextRequest) {
   const auth = requireInternalSecret(req);
