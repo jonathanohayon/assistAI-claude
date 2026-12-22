@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 
 import { createTranslator } from "next-intl";
 
-import { clocksDiffer, dismissKey, loadBookings, loadZone, searchZones, within, zoneName, zoneOptions, zoneToPropose } from "../../components/bricks/knowledge/time-zone-ui";
+import { clocksDiffer, dismissKey, loadBookings, loadZone, searchZones, within, zoneCity, zoneOptions, zoneText, zoneToPropose } from "../../components/bricks/knowledge/time-zone-ui";
 
 const NOW = Date.UTC(2026, 11, 22, 12);
 const answer = (status: number, body: unknown) => async () => new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
@@ -40,14 +40,19 @@ async function main() {
   assert.equal(zoneToPropose("Europe/Brussels", "Europe/Paris", false, NOW), null);
   assert.notEqual(dismissKey("Europe/Paris", "Asia/Jerusalem"), dismissKey("Europe/London", "Asia/Jerusalem"));
 
-  assert.match(zoneName("Asia/Jerusalem", "fr"), /Israël/);
-  assert.equal(zoneName("Europe/London", "fr"), "heure (Royaume-Uni)");
+  assert.match(zoneText("Europe/Paris", "fr"), /^Paris, heure d.Europe centrale$/);
+  assert.match(zoneText("Asia/Jerusalem", "he"), /^ירושלים, שעון ישראל$/);
+  assert.equal(zoneText("Europe/London", "fr"), "Londres, Royaume-Uni");
+  assert.equal(zoneText("America/New_York", "en"), "New York, Eastern Time");
+  for (const zone of Intl.supportedValuesOf("timeZone")) for (const l of ["fr", "en", "he"]) assert.doesNotMatch(zoneCity(zone, l), /[/_]/, zone);
   const options = zoneOptions(["Asia/Jerusalem", "Europe/London", "Europe/Paris", "America/New_York"], "fr");
   const found = (q: string) => searchZones(options, q).map((o) => o.zone);
   assert.deepEqual(found("paris"), ["Europe/Paris"]);
   assert.deepEqual(found("heure d'israel"), ["Asia/Jerusalem"]);
   assert.deepEqual(found("royaume-uni"), ["Europe/London"]);
   assert.deepEqual(found("new york"), ["America/New_York"]);
+  assert.deepEqual(found("America/New_York"), ["America/New_York"]);
+  assert.deepEqual(found("londres"), ["Europe/London"]);
   assert.equal(found("").length, 4);
   assert.deepEqual(found("zzz"), []);
 

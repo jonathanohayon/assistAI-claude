@@ -12,7 +12,7 @@ import { saveTimeZone, supportedTimeZones, type TimeZoneError } from "@/componen
 import { useSearchList } from "@/components/vox/use-search-list";
 
 import { BUTTON, GHOST, INPUT } from "./styles";
-import { clocksDiffer, dismissKey, loadBookings, loadZone, searchZones, within, zoneName, zoneOptions, zoneToPropose } from "./time-zone-ui";
+import { clocksDiffer, dismissKey, loadBookings, loadZone, searchZones, within, zoneOptions, zoneText, zoneToPropose } from "./time-zone-ui";
 
 /** The list shows at most this many matches; typing narrows it. */
 const LIST_MAX = 60;
@@ -66,7 +66,7 @@ export function TimeZoneRow() {
   const shown = useMemo(() => searchZones(options, choice ? "" : query).slice(0, LIST_MAX), [options, query, choice]);
   const pick = (i: number) => {
     setChoice(shown[i].zone);
-    setQuery(`${shown[i].zone} · ${shown[i].name}`);
+    setQuery(`${shown[i].city}, ${shown[i].name}`);
     setError(null);
   };
   const listId = `${base}-list`;
@@ -123,7 +123,7 @@ export function TimeZoneRow() {
     setProposed(null);
   };
 
-  const name = zoneName(zone, locale);
+  const name = zoneText(zone, locale);
   const time = new Intl.DateTimeFormat(locale, { timeZone: zone, hour: "2-digit", minute: "2-digit" }).format(now);
   const inputId = `${base}-input`;
   const errorId = `${base}-error`;
@@ -166,7 +166,7 @@ export function TimeZoneRow() {
 
       {proposed && !open && !warning && (
         <div data-time-zone-proposal className="mt-2 rounded-xl bg-[#ecfeff] px-3 py-2.5 text-sm text-[#18181b]">
-          <p>{t("differs", { device: zoneName(proposed, locale), account: name })}</p>
+          <p>{t("differs", { device: zoneText(proposed, locale), account: name })}</p>
           <div className="mt-2 flex flex-wrap gap-2">
             <button type="button" className={ghost} disabled={pending} onClick={() => void ask(proposed)}>
               {pending ? t("pending") : t("useDevice")}
@@ -232,10 +232,12 @@ export function TimeZoneRow() {
                 }}
                 className={`flex min-h-11 cursor-pointer flex-col justify-center px-3 py-1 text-sm hover:bg-[#f1f5f9] ${i === active ? "bg-[#f1f5f9]" : ""}`}
               >
-                <bdi dir="ltr" className="self-start font-semibold text-[#18181b]">
-                  {o.zone.replaceAll("_", " ")}
-                </bdi>
-                <span className="text-xs text-[#475569]">{o.name}</span>
+                <span className="font-semibold text-[#18181b]">
+                  <bdi>{o.city}</bdi>
+                </span>
+                <span className="text-xs text-[#475569]">
+                  <bdi>{o.name}</bdi>
+                </span>
               </li>
             ))}
           {listOpen && shown.length === 0 && (
