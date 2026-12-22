@@ -107,6 +107,11 @@ const CREATED_NOW = sql`clock_timestamp()` as unknown as Date;
 const anyRow = (userId: string) => eq(connectors.userId, userId);
 const live = (userId: string) => and(anyRow(userId), isNull(connectors.deletedAt));
 
+/** The ids of the account's live connectors (./number-availability.ts answers for each). */
+export async function liveConnectorIds(r: Reader, userId: string): Promise<string[]> {
+  return (await r.select({ id: connectors.id }).from(connectors).where(live(userId))).map((c) => c.id);
+}
+
 /** Rows EVER (soft-deleted included): > 0 = the legacy agent never converts nor answers again. */
 async function everCount(tx: Reader, userId: string): Promise<number> {
   const [r] = await tx.select({ n: count() }).from(connectors).where(anyRow(userId));

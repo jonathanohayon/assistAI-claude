@@ -4,10 +4,10 @@
 // claimNumber decides again under its locks (the state may change in between).
 // A database error THROWS (the page decides what to show then).
 
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 import { db } from "@/lib/db";
-import { connectors, users } from "@/lib/db/schema";
+import { users } from "@/lib/db/schema";
 import { getCatalogueRow } from "@/lib/products";
 import { notTryAccount } from "@/lib/voice-try/predicate";
 
@@ -18,6 +18,7 @@ import { accountRefusal, agentRefusal, capRefuses, NUMBER_RULE_ACCOUNT_PICK, one
 import { connectorNumbersOpen } from "./numbers-switch";
 import { offerKey } from "./offer-token";
 import { isConnectorUuid } from "./validate";
+import { liveConnectorIds } from "./write";
 import { connectorsWriteAllowed, connectorsWriteMode } from "./write-switch";
 
 export type { NumberAvailability, NumberUnavailableReason };
@@ -84,8 +85,7 @@ export async function numberAvailability(viewer: NumberViewer, connectorId: stri
 
 /** Every live agent of the account (the list): connector id → its answer, the account's part read once. */
 export async function numberAvailabilities(viewer: NumberViewer): Promise<Record<string, NumberAvailability>> {
-  const rows = await db.select({ id: connectors.id }).from(connectors).where(and(eq(connectors.userId, viewer.userId), isNull(connectors.deletedAt)));
-  const ids = rows.map((r) => r.id);
+  const ids = await liveConnectorIds(db, viewer.userId);
   const answers = await availabilityOf(viewer, ids);
   return Object.fromEntries(ids.map((id, i) => [id, answers[i]]));
 }
