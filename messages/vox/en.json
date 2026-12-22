@@ -953,7 +953,7 @@
             "paid_extra_unavailable": "A number for an extra agent is not available yet.",
             "numbers_closed": "Numbers open soon.",
             "daily_cap": "New numbers are paused for today. Try again tomorrow.",
-            "limit_reached": "Your account has reached its maximum of numbers.",
+            "limit_reached": "Your account has reached its limit.",
             "claim_in_progress": "A number is being set up for this agent. Reload the page in a moment.",
             "account_inactive": "Your account has no active plan: a number comes with the plan.",
             "not_included": "Your plan does not include a number."

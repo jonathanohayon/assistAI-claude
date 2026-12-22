@@ -108,6 +108,7 @@ async function main() {
     // Online payment closed: the support contact, where there is one.
     const wa = rowOf(await page(l, { ok: false, reason: "trial_number_used" }, { ...WRITE, VOX_SUPPORT_EMAIL: "aide@example.test" }));
     assert.ok(wa.includes('href="mailto:aide@example.test') && text(wa).includes(C.contact), `${l}: the support contact while payment is closed`);
+    assert.ok(!text(rowOf(await page(l, { ok: false, reason: "trial_number_used" }))).includes(C.contact), `${l}: no contact set → never « écrivez-nous » without its link`);
 
     // ── 3. the read ──
     const plain = VOX_MESSAGES[l].Vox.account.agents.noNumber;

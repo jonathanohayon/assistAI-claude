@@ -201,6 +201,8 @@ for (const stream of [process.stdout, process.stderr]) {
 // --auth-secret-file in --base-url mode (absent: "", and the session-renewal
 // suite fails naming the option). Never printed.
 let authSecret = "";
+/** A mock key per run: without SECRETS_KEY no number offer can be signed (every agent reads « numbers_closed »). */
+const secretsKey = randomBytes(32).toString("base64");
 const secs = (ms) => `${(ms / 1000).toFixed(1)}s`;
 
 // ── Arguments ────────────────────────────────────────────────────────────
@@ -558,6 +560,8 @@ function appEnv(base, databaseUrl) {
     // pages (http://vox.localhost:<port>/fr…; https:// on the WebKit run). localhost itself is not
     // listed: it stays reception, as without SITE_HOSTS.
     SITE_HOSTS: VOX_LOCAL_SITE_HOSTS,
+    SECRETS_KEY: secretsKey,
+    SECRETS_KEY_ID: "browser-run",
   };
 }
 /** `next start` on opts.port with that env, waited for until it answers. */
