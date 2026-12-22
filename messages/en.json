@@ -2572,6 +2572,7 @@
     "previewTitleOutbound": "The person called will hear (example)",
     "previewAuto": "Your agent opens the call based on the context.",
     "addBusinessName": "<link>Add your company name</link> so callers hear it.",
+    "addedQuestion": "Your sentence doesn't end with a question, so we add this one at the end.",
     "disclosureLabel": "Say that it's an AI",
     "disclosureOn": "Your agent says in its greeting that it is an artificial intelligence.",
     "disclosureOff": "Callers hear your greeting as written, with no AI mention.",
