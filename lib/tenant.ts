@@ -31,7 +31,7 @@ export async function resolveTenantByPhone(
   if (row) return row;
 
   // Back-compat for WhatsApp channel rows: WhatsApp phone_numbers are stored
-  // with a literal `whatsapp:` prefix (e.g. `whatsapp:+972237647000`), but the
+  // with a literal `whatsapp:` prefix (e.g. `whatsapp:+972500000000`), but the
   // worker always strips the prefix before calling us. The exact-match lookup
   // above therefore misses those rows, so retry once against the prefixed
   // stored value. PSTN rows (plain E.164) are unaffected — they already match

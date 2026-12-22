@@ -1,6 +1,6 @@
 // Post-deploy smoke test for production. See docs/runbook-smoke-test.md.
 //
-//   BASE_URL=https://aitamara.com INTERNAL_SECRET=… OPENAI_API_KEY=… \
+//   BASE_URL=https://aitamara.com KNOWN_PHONE=+972… INTERNAL_SECRET=… OPENAI_API_KEY=… \
 //     npx tsx scripts/smoke-prod.ts [--rate-limit]
 //
 // Read-only by design: no booking, no cancellation, no config change. Two
@@ -14,7 +14,7 @@ type Check = { name: string; run: () => Promise<string | null> };
 const BASE = (process.env.BASE_URL ?? "https://aitamara.com").replace(/\/$/, "");
 const SECRET = process.env.INTERNAL_SECRET ?? "";
 const OPENAI_KEY = process.env.OPENAI_API_KEY ?? "";
-const KNOWN_PHONE = process.env.KNOWN_PHONE ?? "+97223764700";
+const KNOWN_PHONE = (process.env.KNOWN_PHONE ?? "").trim();
 // A number that is certainly not ours (reserved fictional range).
 const UNKNOWN_PHONE = process.env.UNKNOWN_PHONE ?? "+15555550100";
 const withRateLimit = process.argv.includes("--rate-limit");
@@ -112,6 +112,10 @@ if (withRateLimit) {
 }
 
 async function main() {
+  if (!KNOWN_PHONE) {
+    console.error("KNOWN_PHONE is not set: give a phone number that belongs to a tenant (E.164, +972…). No check was run.");
+    process.exit(1);
+  }
   console.log(`Smoke test → ${BASE}\n`);
   let failed = 0;
   for (const c of checks) {
