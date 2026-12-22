@@ -114,7 +114,7 @@ function rowsFor(value: unknown) {
 {
   const breach = [
     row("connector_number_released", { claimId: "c1", accountId: "a1", connectorId: "k1", provider: "twilio" }),
-    row("connector_number_claimed", { provider: "twilio", recheckMs: 1840 }),
+    row("connector_number_claimed", { provider: "twilio" }),
     row("connector_number_purchase_failed", { provider: "dry" }),
     row("provision_success", { twilioSid: "PN00000000000000000000000000000000", number: "+33199000001" }),
   ];
