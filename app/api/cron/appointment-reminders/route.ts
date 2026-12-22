@@ -16,6 +16,7 @@ import {
   REMINDERS_GLOBAL_PER_DAY,
   REMINDERS_PER_TENANT_PER_DAY,
   REMINDERS_RATE_BUCKET,
+  ReminderPlaceLost,
   reminderDay,
   remindTenant,
 } from "@/lib/appointment-reminders-run";
@@ -53,10 +54,10 @@ export async function GET(req: NextRequest) {
   // have left by then: the run goes on without it.
   let body: Awaited<ReturnType<typeof run>> | "busy";
   try {
-    body = await withRemindersRun(now, async (state) => {
+    body = await withRemindersRun(now, async (state, holdsPlace) => {
       console.log(`${LOG} start`);
       const days = { done: {}, told: {} };
-      return { result: await run(now, state, days), ...days };
+      return { result: await run(now, state, days, holdsPlace), ...days };
     });
   } catch (e) {
     // The kind only: a database error's text holds the query's values.
@@ -75,7 +76,7 @@ export async function GET(req: NextRequest) {
 }
 
 /** One run over every account that is due; `days` receives, per account, the day it is done with / its owner was told about. */
-async function run(now: Date, state: RemindersState, days: Pick<RemindersState, "done" | "told">) {
+async function run(now: Date, state: RemindersState, days: Pick<RemindersState, "done" | "told">, holdsPlace: () => Promise<boolean>) {
   const startedAt = Date.now();
 
   // Tenants ayant activé le rappel ET connecté Google.
@@ -176,6 +177,7 @@ async function run(now: Date, state: RemindersState, days: Pick<RemindersState, 
             ),
         callNumber: () => tenantCallNumber(t.id),
         localNumbers: () => loadLocalNumberRule(t.id, timeZone),
+        holdsPlace,
         consume: () =>
           consumeRateLimit({
             bucket: REMINDERS_RATE_BUCKET,
@@ -209,6 +211,7 @@ async function run(now: Date, state: RemindersState, days: Pick<RemindersState, 
       // A number without its country: open until 20:59, for the owner's correction.
       if (counts.noCountry === 0) days.done[t.id] = tomorrow;
     } catch (e) {
+      if (e instanceof ReminderPlaceLost) throw e; // the whole run stops
       unfinished++;
       reason = e instanceof Error ? e.message.slice(0, 200) : "exception";
       await logEvent({

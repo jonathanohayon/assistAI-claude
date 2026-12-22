@@ -137,7 +137,7 @@ async function main(url: string) {
   // A hung run that ends after another one took over: stores nothing.
   let end = () => {};
   const hung = withRemindersRun(new Date("2026-12-22T18:01:00Z"), async () => (await new Promise<void>((r) => (end = r)), { result: "late", done: { [PARIS]: "2030-01-01" }, told: {} }));
-  const late = assert.rejects(hung, /reminders_lease_lost/);
+  const late = assert.rejects(hung, /ReminderPlaceLost/);
   while ((await stored() as { runningUntil?: number }).runningUntil === undefined) await new Promise((r) => setTimeout(r, 20));
   assert.equal(await at("2026-12-22T19:00:00Z"), "ran");
   end();
@@ -154,6 +154,45 @@ async function main(url: string) {
   assert.match(lines.at(-2)!, /\] start$/);
   assert.match(lines.at(-1)!, /\] failed error=\w+ ms=\d+$/);
   assert.deepEqual(await stored(), kept);
+
+  // A run that hangs in the middle of a send and wakes up after the next run
+  // took over: the send that went out is recorded, and nothing more is sent.
+  const call = () => GET(new NextRequest("http://test.local/", { headers: { authorization: "Bearer mock-secret", "x-internal-secret": "mock-secret" } }));
+  const recorded = async () => (await db.select().from(appointmentReminders)).filter((r) => /^(p2|i2)[01]$/.test(r.eventId)).map((r) => `${r.eventId} ${r.status}`).sort();
+  state.calendars = { [PARIS]: [{ id: "p20", phone: "+33600000020" }, { id: "p21", phone: "+33600000021" }], [ISRAEL]: [{ id: "i20", phone: "0500000020" }] };
+  state.sent = [];
+  let wake = () => {};
+  let hanging = () => {};
+  const isHanging = new Promise<void>((r) => (hanging = r));
+  state.onSend = async () => (hanging(), await new Promise<void>((r) => (wake = r)), { ok: true });
+  clock = Date.parse("2026-12-24T16:00:00Z");
+  const sleeper = call();
+  await isHanging;
+  const [firstSent] = state.sent;
+  clock = Date.parse("2026-12-24T17:00:00Z"); // its place is over; the next run hangs too, in its own first send
+  let wakeNext = () => {};
+  let nextHanging = () => {};
+  const isNextHanging = new Promise<void>((r) => (nextHanging = r));
+  state.calendars[firstSent.startsWith("+33") ? PARIS : ISRAEL] = "down"; // its message is still in flight: see the PR's limits
+  state.onSend = async () => (nextHanging(), await new Promise<void>((r) => (wakeNext = r)), { ok: true });
+  const next = call();
+  await isNextHanging;
+  assert.equal(state.sent.length, 2);
+  wake();
+  assert.equal((await sleeper).status, 500);
+  assert.match(line(), /\] failed error=ReminderPlaceLost/);
+  assert.equal(state.sent.length, 2, "the late run sends nothing beside the next one");
+  assert.equal((await recorded()).length, 1, "what it had sent is recorded");
+  assert.ok((await stored() as { runningUntil?: number }).runningUntil, "the next run keeps its place");
+  state.onSend = async () => ({ ok: true });
+  wakeNext();
+  assert.equal((await next).status, 200);
+  state.calendars = { [PARIS]: [{ id: "p20", phone: "+33600000020" }, { id: "p21", phone: "+33600000021" }], [ISRAEL]: [{ id: "i20", phone: "0500000020" }] };
+  clock = Date.parse("2026-12-24T18:00:00Z");
+  assert.equal((await call()).status, 200);
+  assert.deepEqual(await recorded(), ["i20 sent", "p20 sent", "p21 sent"]);
+  assert.equal(new Set(state.sent).size, 3);
+  assert.equal(state.sent.length, 3, "each client once");
 
   // No time left: the accounts not started yet are for the next run.
   state.calendars = { [PARIS]: [{ id: "p10", phone: "+33600000010" }], [ISRAEL]: [{ id: "i10", phone: "0500000010" }] };
