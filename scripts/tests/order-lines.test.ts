@@ -17,9 +17,11 @@ import en from "../../messages/en.json";
 import fr from "../../messages/fr.json";
 import he from "../../messages/he.json";
 import { DEFAULT_PRODUCT_CATALOGUE } from "../../lib/product-catalogue";
+import { TRIAL_PLAN_KEY } from "../../lib/plans";
 import { PRODUCTS, type Product } from "../../lib/product-values";
 import {
   MAX_ORDER_AMOUNT,
+  VOX_CONNECT_PLAN_KEY,
   billedOverageKeys,
   billingPeriodsOf,
   catalogueLines,
@@ -29,9 +31,11 @@ import {
   orderTotal,
   parseOrderLines,
   parseOrderSelection,
+  parseVoxOrderSelection,
   planKeyForBase,
   productPurchasable,
   selectionOf,
+  voxOrderOffer,
   type OrderLine,
   type OverageInput,
   type PaidCoverage,
@@ -94,11 +98,41 @@ const ALL_ON = { CAMPAIGN_DISPATCH: "on", CLIENT_AGENT: "all" };
   // Unpurchasable add-ons (flags off), allowed once on.
   no({ base: "reception", addons: ["sales"] }, 409, "product_unavailable");
   no({ base: "reception", addons: ["connect"] }, 409, "product_unavailable", { CAMPAIGN_DISPATCH: "on", CLIENT_AGENT: "admin" });
-  // A sales / connect BASE: ALWAYS refused, whatever the flags.
+  // A sales / connect BASE: ALWAYS refused by the common rule, whatever the flags.
   for (const env of [OFF, ALL_ON]) {
     no({ base: "sales", addons: [] }, 409, "product_unavailable", env);
     no({ base: "connect", addons: [] }, 409, "product_unavailable", env);
     no({ base: "sales", addons: ["reception"] }, 409, "product_unavailable", env);
+  }
+  // B1: a VOX account's own rule (parseVoxOrderSelection): the connect base
+  // alone, only with CLIENT_AGENT=all. Its plan key is the sign-up one, so
+  // paying never changes users.subscription_plan.
+  assert.equal(VOX_CONNECT_PLAN_KEY, TRIAL_PLAN_KEY);
+  assert.equal(planKeyForBase("connect"), null, "connect stays no base for the other sites");
+  assert.deepEqual(parseVoxOrderSelection({ base: "connect", addons: [] }, { CLIENT_AGENT: "all" }), { ok: true, selection: { base: "connect", addons: [] } });
+  for (const [raw, env] of [
+    [{ base: "connect", addons: [] }, OFF],
+    [{ base: "connect", addons: [] }, { CLIENT_AGENT: "admin" }],
+    [{ base: "connect", addons: ["sales"] }, ALL_ON],
+    [{ base: "reception", addons: [] }, ALL_ON],
+    [{ base: "sales", addons: [] }, ALL_ON],
+  ] as const) {
+    assert.deepEqual(parseVoxOrderSelection(raw, env), { ok: false, status: 409, error: "product_unavailable" }, JSON.stringify([raw, env]));
+  }
+  // What the vox billing page may offer: the same decision, plus the free unlimited account.
+  const paying = { subscriptionStatus: "active", paidUntil: new Date("2027-01-10T00:00:00Z") };
+  const free = { subscriptionStatus: "active", paidUntil: new Date("2099-12-31T00:00:00Z") };
+  for (const [on, account, env, want] of [
+    [true, paying, ALL_ON, "open"],
+    [true, { subscriptionStatus: "expired", paidUntil: null }, ALL_ON, "open"],
+    [true, free, ALL_ON, "free_unlimited"],
+    [true, { ...free, subscriptionStatus: "expired" }, ALL_ON, "open"],
+    [false, paying, ALL_ON, "closed"],
+    [false, free, ALL_ON, "closed"],
+    [true, paying, OFF, "closed"],
+    [true, free, { CLIENT_AGENT: "admin" }, "closed"],
+  ] as const) {
+    assert.equal(voxOrderOffer(on, account, env), want, JSON.stringify([on, account, env]));
   }
 }
 

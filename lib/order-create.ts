@@ -44,7 +44,10 @@ import {
   overageCurrencyConflict,
   orderInfo,
   orderTotal,
+  FREE_UNLIMITED_ORDER,
   LEADS_SALES_PLAN_KEY,
+  VOX_CONNECT_PLAN_KEY,
+  parseVoxOrderSelection,
   parseLeadsOrderSelection,
   parseOrderLines,
   parseOrderSelection,
@@ -56,6 +59,7 @@ import {
   type PaidCoverage,
   type PendingOverage,
 } from "@/lib/order-lines";
+import { voxFreeUnlimited } from "@/lib/free-unlimited";
 import { parseProductsRecord } from "@/lib/product-entitlement";
 import type { Product } from "@/lib/product-values";
 import { productTitle } from "@/lib/product-titles";
@@ -209,7 +213,7 @@ export async function createProductsOrder(
   if (!parsed.ok && parsed.status !== 409) return { status: parsed.status, body: { error: parsed.error } };
 
   const [user] = await db
-    .select({ locale: users.locale, email: users.email, displayName: users.displayName, products: users.products, site: users.site })
+    .select({ locale: users.locale, email: users.email, displayName: users.displayName, products: users.products, site: users.site, subscriptionStatus: users.subscriptionStatus, paidUntil: users.paidUntil })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
@@ -228,9 +232,15 @@ export async function createProductsOrder(
   // SITE10: a leads account buys the sales BASE, and only while campaigns
   // can dial (CAMPAIGN_DISPATCH=on); off / dry → 409 sales_not_open, nothing
   // written, HYP never called. Every other site: today's selection.
-  const isLeads = accountSite(user.site) === "leads";
-  const sel = isLeads ? parseLeadsOrderSelection(body.products, env) : parsed;
+  // B1: a vox account buys the connect BASE, only while the client agent is
+  // on for every account; else 409 product_unavailable.
+  const site = accountSite(user.site);
+  const sel =
+    site === "leads" ? parseLeadsOrderSelection(body.products, env) : site === "vox" ? parseVoxOrderSelection(body.products, env) : parsed;
   if (!sel.ok) return { status: sel.status, body: { error: sel.error } };
+  // A free unlimited vox account has nothing to pay: its period ends in 2099,
+  // and a payment would only add a month to that. Refused, preview included.
+  if (voxFreeUnlimited({ ...user, site })) return { status: 409, body: { error: FREE_UNLIMITED_ORDER } };
 
   // Name and locale: the same rules as the legacy branch (kept in step).
   const fullName = (user.displayName ?? "").trim();
@@ -267,7 +277,7 @@ export async function createProductsOrder(
   const amount = orderTotal(lines);
   if (!(amount > 0) || amount > MAX_ORDER_AMOUNT) return { status: 409, body: { error: "amount_out_of_range" } };
   // Never null here: parseOrderSelection refuses a base without a plan key.
-  const planKey = isLeads ? LEADS_SALES_PLAN_KEY : planKeyForBase(sel.selection.base);
+  const planKey = site === "leads" ? LEADS_SALES_PLAN_KEY : site === "vox" ? VOX_CONNECT_PLAN_KEY : planKeyForBase(sel.selection.base);
   if (!planKey) return { status: 409, body: { error: "product_unavailable" } };
   const quote = orderQuote({ lines, amount, currency, paid, catalogue });
   // Preview: the same computation, nothing created or sent.
