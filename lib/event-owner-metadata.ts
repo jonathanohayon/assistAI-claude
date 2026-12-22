@@ -55,8 +55,6 @@ export const OWNER_PLAN_KEYS = ["whatsapp", "global", "premium"] as const;
 export const OWNER_PERIODS = ["monthly", "annual"] as const;
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 
-/** A count of at least one. */
-export const countValue: OwnerValue = (v) => (typeof v === "number" && Number.isInteger(v) && v > 0 && v < 1e6 ? v : undefined);
 export const planKeyValue: OwnerValue = (v) => (typeof v === "string" && (OWNER_PLAN_KEYS as readonly string[]).includes(v) ? v : undefined);
 export const periodValue: OwnerValue = (v) => (typeof v === "string" && (OWNER_PERIODS as readonly string[]).includes(v) ? v : undefined);
 export const amountValue: OwnerValue = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v < 1e9 ? v : undefined);
@@ -134,8 +132,6 @@ export const OWNER_EVENT_METADATA: Readonly<Record<string, { readonly [key: stri
   owner_digest_failed: { failure: whatsappFailureValue },
   whatsapp_undelivered_owner: { failure: whatsappFailureValue },
   whatsapp_undelivered_client: { failure: whatsappFailureValue },
-  // How many reminders were not sent, never to whom.
-  reminders_no_country_code: { count: countValue },
   // The audit events with a parameterised owner sentence (derived, see auditOwnerSpec).
   ...Object.fromEntries(Object.keys(OWNER_AUDIT_SENTENCE_KEYS).map((e) => [e, auditOwnerSpec(e)])),
 };

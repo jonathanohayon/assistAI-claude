@@ -14,8 +14,7 @@ export interface ClientVisits {
 /**
  * Normalises a Sheet phone to E.164 for the join. Israeli local numbers
  * ("050-000-0000") get +972 without the trunk 0; "00…" and "972…" are
- * international. Compared only, never dialled, so "0…" stays Israeli on every
- * account (lib/local-number-rule.ts is for what we send). Returns "" when it can't tell (no match, never a guess).
+ * international. Returns "" when it can't tell (no match, never a guess).
  */
 export function sheetPhoneToE164(raw: string): string {
   const c = (raw ?? "").replace(/[\s().-]/g, "");
