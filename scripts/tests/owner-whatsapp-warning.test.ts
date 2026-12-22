@@ -54,4 +54,8 @@ assert.match(form, /ownerWhatsappInvalid: _servedFact, ownerWhatsapp, transferNu
 assert.match(form, /\.\.\.\(ownerWhatsapp !== ownerWhatsappBase \? \{ ownerWhatsapp \} : \{\}\)/);
 assert.match(form, /data\?\.error === "invalid_owner_whatsapp"\) \{\s*setOwnerWhatsappRefused\(true\);\s*setActiveTile\("notifs"\);/);
 
+// The first display and the checklist use the server's own check, for the owner and for an admin.
+for (const f of ["app/[locale]/dashboard/config/config-page.tsx", "app/admin/users/[userId]/admin-config-page.tsx"]) assert.match(readFileSync(f, "utf8"), /ownerWhatsappInvalid: ownerWhatsappInvalid\(config\.ownerWhatsapp\)/, f);
+assert.match(readFileSync("app/[locale]/dashboard/config/config-page.tsx", "utf8"), /whatsappSet = Boolean\(config\?\.ownerWhatsapp\?\.trim\(\)\.length\) && !ownerWhatsappInvalid\(config\?\.ownerWhatsapp\)/);
+
 console.log("owner-whatsapp-warning: OK");

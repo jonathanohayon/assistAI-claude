@@ -874,7 +874,6 @@
     "whatsappSubtitle": "Après chaque appel, un récap est envoyé par WhatsApp à la cliente et au propriétaire.",
     "ownerWhatsappLabel": "Numéro WhatsApp du propriétaire",
     "ownerWhatsappInvalid": "Ce numéro ne peut pas recevoir de messages WhatsApp. Corrigez-le avec l'indicatif du pays, par exemple +33 6 00 00 00 00 ou +972 50 000 0000.",
-    "ownerWhatsappRefused": "Ce numéro n'a pas été enregistré. Écrivez-le avec l'indicatif du pays, par exemple +33 6 00 00 00 00 ou +972 50 000 0000.",
     "ownerWhatsappFix": "Corriger le numéro",
     "ownerWhatsappSummary": "Numéro WhatsApp à corriger",
     "ownerWhatsappHint": "Format international, ex: +972500000000. Laissez vide pour désactiver.",

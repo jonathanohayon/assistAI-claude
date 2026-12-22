@@ -38,6 +38,7 @@ import {
 } from "@/lib/settings";
 import { spokenCompanyName } from "@/lib/spoken-company-name";
 import { getTileToggles } from "@/lib/tile-toggles";
+import { ownerWhatsappInvalid } from "@/lib/owner-whatsapp";
 
 // Admin tenant view = même ConfigForm que le dashboard utilisateur, mais
 // scopé sur le tenant cible via asUserId. Header / menu / bandeau contexte
@@ -179,6 +180,7 @@ export async function AdminTenantConfigPage({
           greetingInstructions: config.greetingInstructions,
           maxResponseTokens: config.maxResponseTokens,
           ownerWhatsapp: config.ownerWhatsapp,
+          ownerWhatsappInvalid: ownerWhatsappInvalid(config.ownerWhatsapp),
           transferNumber: config.transferNumber ?? "",
           primaryLanguage: config.primaryLanguage ?? "fr",
           reminderEnabled: config.reminderEnabled ?? false,
