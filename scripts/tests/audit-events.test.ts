@@ -110,7 +110,7 @@ async function main() {
     twilio_number_release_failed: { sid: "PNmock0000000000000000000000000001" },
     livekit_trunk_remove_failed: { sid: "PNmock0000000000000000000000000001" },
     trial_number_released: { released: 1, failed: 0 },
-    connector_number_claimed: { claimId: CLAIM, connectorId: CONNECTOR, provider: "twilio" },
+    connector_number_claimed: { claimId: CLAIM, connectorId: CONNECTOR, provider: "twilio", recheckMs: 1840 },
     connector_number_purchase_failed: { claimId: CLAIM, connectorId: CONNECTOR, provider: "twilio" },
     connector_number_rollback: { claimId: CLAIM, connectorId: CONNECTOR, provider: "twilio", released: true },
     connector_number_released: { claimId: CLAIM, accountId: ACCOUNT, connectorId: CONNECTOR, provider: "twilio", after: "failed" },
