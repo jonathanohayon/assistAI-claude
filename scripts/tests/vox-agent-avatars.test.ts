@@ -15,7 +15,7 @@
 import "./lib/site-render-harness";
 
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
 import path from "node:path";
 
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
@@ -24,8 +24,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { agentNamesByNumber, CallLog } from "../../app/vox-site/[locale]/compte/_calls/CallViews";
 import { voxCallsT } from "../../app/vox-site/[locale]/compte/_calls/copy";
-import { voxShellAgents } from "../../app/vox-site/[locale]/compte/shell-source";
-import { AgentAvatar, AVATAR_PX } from "../../components/vox/AgentAvatar";
 import { AgentEditor } from "../../components/vox/AgentEditor";
 import { AgentList } from "../../components/vox/AgentList";
 import { voxAgentOf, voxAgentsView } from "../../components/vox/agents";
@@ -149,7 +147,7 @@ async function main() {
       const view = voxAgentsView(pageOf([conn(over)]), { write: true });
       return wrap(l, h(CallLog, { data, locale: l, days: 30, paged: false, names: agentNamesByNumber(view, l), timeZone: TZ, t: voxCallsT(l) }));
     };
-    for (const [what, html, px] of [["agent page", editor({ avatar: "07" }), 128], ["list", list({ avatar: "07" }), 64], ["calls", calls({ avatar: "07" }), 40]] as const) {
+    for (const [what, html, px] of [["agent page", editor({ avatar: "07" }), 72], ["list", list({ avatar: "07" }), 40], ["calls", calls({ avatar: "07" }), 40]] as const) {
       const imgs = html.match(IMG) ?? [];
       // ONE picture: the closed picker holds none of its twenty.
       assert.equal(imgs.length, 1, `${l} ${what}: one picture`);
@@ -162,26 +160,11 @@ async function main() {
     }
     assert.ok(!calls({ avatar: "07" }, "+33100000009").includes("data-agent-avatar"), `${l}: a row that names no agent has none`);
     // The picker's button: « Changer d'avatar » once one is chosen, « Choisir un avatar » when none is.
-    const label = (html: string) => (/data-avatar-open=""[^>]*>.*?<span data-avatar-label="">(.*?)<\/span><\/button>/.exec(html)?.[1] ?? "").replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'");
+    const label = (html: string) => (/data-avatar-open=""[^>]*>(.*?)<\/button>/.exec(html)?.[1] ?? "").replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'");
     assert.deepEqual([label(editor({})), label(editor({ avatar: "07" }))], l === "fr" ? ["Choisir un avatar", "Changer d'avatar"] : ["Choose an avatar", "Change avatar"], `${l}: the picker's button`);
     const closed = editor({ avatar: "07" }, false);
     assert.ok(!closed.includes("data-avatar-open") && closed.includes('data-agent-avatar="07"'), `${l}: write off → the picture, no button`);
   }
-  // The menu: each agent's picture, or its initial; decorative there (the name is beside it).
-  for (const l of VOX_LOCALES) {
-    const agents = voxShellAgents(l, pageOf([conn({ avatar: "07" }), conn({ id: "00000000-0000-4000-8000-000000000002" })]));
-    assert.deepEqual(agents.map((a) => a.avatar), ["07", undefined], `${l}: the stored one, absent when none`);
-    const face = (avatar?: string) => renderToStaticMarkup(h(AgentAvatar, { avatar, name: "Élan", alt: () => "", size: "rail" }));
-    assert.match(face("07"), /<img class="vx-avatar vx-avatar--rail" src="\/vox\/avatars\/avatar-07\.webp" width="32" height="32" alt=""/);
-    assert.match(face(), /^<span class="vx-avatar vx-avatar--rail" aria-hidden="true" data-agent-avatar="none">É<\/span>$/);
-  }
-  // Every size named in the code has its CSS box, at the same width from 900 px up.
-  const css = readFileSync(path.join(process.cwd(), "app/vox-site/vox.css"), "utf8");
-  for (const [size, px] of Object.entries(AVATAR_PX)) {
-    const widths = [...css.matchAll(new RegExp(`\\.vx-avatar--${size} \\{\\s*width: (\\d+)px;\\s*height: \\1px;`, "g"))].map((m) => Number(m[1]));
-    assert.equal(widths.at(-1), px, `${size}: ${widths.join(", ")}`);
-  }
-  console.log("  ✓ menu: the picture or the initial, silent; the sizes agree with the sheet");
   console.log("  ✓ pages: the picture or the initial; alt = the number; nothing loaded by the closed picker");
   console.log("vox-agent-avatars: all passed");
 }

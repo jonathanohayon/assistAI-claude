@@ -7,9 +7,8 @@
 //   - wide (the kit's ONE breakpoint, 56.25rem / 900 px): a white sticky rail =
 //     the mark, ONE <nav> landmark (aria-label) with the destinations
 //     (aria-current="page" on the current one: an ultramarine bar + bold, never
-//     colour alone), the account's agents under « Mes agents » (each one's
-//     avatar, or its initial, with a mark on its edge whose SHAPE differs per
-//     state + the state's word for screen readers; ALL of
+//     colour alone), the account's agents under « Mes agents » (a dot whose
+//     SHAPE differs per state + the state's word for screen readers; ALL of
 //     them, in a sub-list of bounded height that scrolls inside itself, so
 //     « Appels » stays in sight whatever the count), « Nouvel agent » (a quiet
 //     link, outside the scrolling part), « Documentation » apart at the rail's
@@ -17,8 +16,7 @@
 //     viewer in localStorage; a failed read = expanded): every icon control
 //     keeps its label in the accessibility tree, and that label is its tooltip
 //     (shown on hover AND on keyboard focus, vox.css); the current bar stays;
-//     the agents sub-list has NO collapsed form (it is not rendered: its box
-//     scrolls, so it would clip the tooltips that name each avatar);
+//     the agents sub-list has NO collapsed form (it is not rendered);
 //   - narrow: a top bar (mark + « Menu ») opening the SAME body in a native
 //     <dialog> (showModal() + lib/use-modal-dialog.ts);
 //   - the content area is THE <main id={VOX_MAIN_ID}>: the root layout's skip
@@ -38,7 +36,6 @@ import { useSelectedLayoutSegments } from "next/navigation";
 import { useModalDialog } from "@/lib/use-modal-dialog";
 
 import type { AccountSection } from "./AccountNav";
-import { AgentAvatar } from "./AgentAvatar";
 import { LanguageSwitch } from "./LanguageSwitch";
 import type { VoxLocale } from "./locales";
 import { VoxRailRefreshContext, voxRailRefresher, type VoxShellRail } from "./rail-refresh";
@@ -51,8 +48,8 @@ export const VOX_RAIL_STATES = ["online", "off", "unreachable", "setup_incomplet
 export type VoxRailState = (typeof VOX_RAIL_STATES)[number];
 
 export type VoxShellDestination = { section: AccountSection; href: string; label: string };
-/** One agent of the account in the rail: its name, its avatar (the id only; absent = the initial), its state's look and its state's word. */
-export type VoxShellAgent = { id: string; name: string; href: string; avatar?: string; state: VoxRailState; stateLabel: string };
+/** One agent of the account in the rail: its name, its state's look and its state's word. */
+export type VoxShellAgent = { id: string; name: string; href: string; state: VoxRailState; stateLabel: string };
 export type VoxShellLabels = {
   /** The nav landmark's accessible name. */
   nav: string;
@@ -230,14 +227,8 @@ export function VoxRailBody({
                         {p.agents.map((a) => (
                           <li key={a.id} data-agent={a.id}>
                             <Link href={a.href} className="vx-app__agent" aria-current={a.id === agentId ? "page" : undefined} title={a.name} onClick={onNavigate}>
-                              {/* The picture (decorative: the name is beside it), and (d) on its edge the state's mark: a
-                                  SHAPE per state (vox.css); its word for screen readers right after the name. */}
-                              <span className="vx-app__face">
-                                <AgentAvatar avatar={a.avatar} name={a.name} alt={() => ""} size="rail" />
-                                <span className="vx-app__badge" aria-hidden="true">
-                                  <span className="vx-app__dot" data-state={a.state} aria-hidden="true" />
-                                </span>
-                              </span>
+                              {/* (d) the mark's SHAPE per state (vox.css); its word for screen readers right after the name. */}
+                              <span className="vx-app__dot" data-state={a.state} aria-hidden="true" />
                               <span className="vx-app__name">{a.name}</span>
                               <span className="vx-sr" data-agent-state={a.state}>
                                 {`, ${labels.statePrefix} ${a.stateLabel}`}

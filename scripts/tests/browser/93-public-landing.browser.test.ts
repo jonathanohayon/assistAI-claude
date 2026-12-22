@@ -2545,7 +2545,9 @@ void runSuite(async () => {
         await load(page, `${VOX}${href}`, `vox agent page ${l} ${w}`);
         await page.mouse.move(0, 0);
         await captureForReview(page, `vp${w}-${l}-vox-agent-page`, { fullPage: true });
-        assert.equal(await page.locator("[data-fixed-tag]").count(), 0, `captures ${l} ${w}: no « fixe » row on the agent page`);
+        assert.ok((await page.locator("[data-fixed-tag]").count()) >= 1, `captures ${l} ${w}: the « fixe » tag`);
+        await page.evaluate(() => document.querySelector('[data-fixed="hold"]')?.scrollIntoView({ block: "center", behavior: "instant" }));
+        await captureForReview(page, `vp${w}-${l}-vox-agent-fixed-tag`);
         if ((await page.locator("[data-readonly]").count()) > 0) {
           await page.evaluate(() => document.querySelector("[data-readonly]")?.scrollIntoView({ block: "center", behavior: "instant" }));
           await captureForReview(page, `vp${w}-${l}-vox-agent-readonly-note`);
