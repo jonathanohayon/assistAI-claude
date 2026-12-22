@@ -61,6 +61,8 @@ async function main(url: string) {
   const lines: string[] = [];
   const log = console.log;
   console.log = (...a: unknown[]) => (String(a[0]).startsWith("[cron:appointment-reminders]") ? lines.push(a.join(" ")) : log(...a));
+  const error = console.error;
+  console.error = (...a: unknown[]) => (String(a[0]).startsWith("[cron:appointment-reminders]") ? lines.push(a.join(" ")) : error(...a));
   const line = () => lines.at(-1)!.replace(/ ms=\d+$/, "");
   const stored = async () => {
     const [row] = await db.select().from(appSettings).where(eq(appSettings.key, REMINDERS_STATE_KEY));
@@ -71,7 +73,8 @@ async function main(url: string) {
   assert.equal((await run("2026-12-20T15:00:00Z")).totalSent, 2);
   assert.deepEqual(state.sent.sort(), ["+33600000001", "+972500000001"]);
   assert.deepEqual(await stored(), { lastRun: Date.parse("2026-12-20T15:00:00Z"), done: { [PARIS]: "2026-12-21", [ISRAEL]: "2026-12-21" }, told: {} });
-  assert.equal(line(), "[cron:appointment-reminders] done accounts=2 due=2 sent=2 failed=0 skipped=0 capped=0 noCountry=0 notRead=0");
+  assert.equal(line(), "[cron:appointment-reminders] done accounts=2 due=2 sent=2 failed=0 skipped=0 capped=0 noCountry=0 unfinished=0");
+  assert.match(lines[0], /\] start$/);
   // Then hourly: nothing more for that day, even for an appointment added since; nothing at night.
   state.calendars[PARIS] = [{ id: "p1", phone: "+33600000001" }, { id: "p2", phone: "+33600000002" }];
   for (const h of [16, 17, 18, 19, 20, 21, 22, 23]) assert.equal((await run(`2026-12-20T${h}:00:00Z`)).totalSent, 0, `${h}:00`);
@@ -81,7 +84,7 @@ async function main(url: string) {
   for (let h = 0; h < 15; h++) assert.equal((await run(`2026-12-21T${String(h).padStart(2, "0")}:00:00Z`)).totalSent, 0, `${h}:00`);
   await run("2026-12-21T15:00:00Z");
   assert.deepEqual(state.sent, []);
-  assert.match(line(), / due=1 sent=0 .* notRead=1$/);
+  assert.match(line(), / due=1 sent=0 .* unfinished=1$/);
   assert.equal((await stored())!.done[ISRAEL], "2026-12-21", "still the day before: a calendar that can't be read is not done");
   state.calendars[ISRAEL] = [{ id: "i2", phone: "0500000002" }];
 
@@ -115,6 +118,17 @@ async function main(url: string) {
   assert.deepEqual(await stored(), before, "an unfinished run stores nothing");
   assert.equal((await run("2026-12-22T17:00:00Z")).totalSent, 1);
   assert.deepEqual(state.sent, ["+972500000004"]);
+
+  // A run that fails as a whole says so, without the error's text, and stores nothing.
+  const kept = await stored();
+  clock = Date.parse("2026-12-22T18:00:00Z");
+  await db.execute(sql`ALTER TABLE agent_configs RENAME TO agent_configs_away`);
+  const failed = await GET(new NextRequest("http://test.local/", { headers: { authorization: "Bearer mock-secret", "x-internal-secret": "mock-secret" } }));
+  await db.execute(sql`ALTER TABLE agent_configs_away RENAME TO agent_configs`);
+  assert.equal(failed.status, 500);
+  assert.match(lines.at(-2)!, /\] start$/);
+  assert.match(lines.at(-1)!, /\] failed error=\w+ ms=\d+$/);
+  assert.deepEqual(await stored(), kept);
 
   // A send that fails is recorded and not tried again (as before this change).
   state.calendars = { [PARIS]: [{ id: "p5", phone: "+33600000005" }], [ISRAEL]: [] };

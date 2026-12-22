@@ -40,24 +40,36 @@ export const maxDuration = 300;
 //
 // Auth : INTERNAL_SECRET.
 
+const LOG = "[cron:appointment-reminders]";
+
 export async function GET(req: NextRequest) {
   const auth = requireInternalSecret(req);
   if (!auth.ok) return auth.response;
 
   const now = new Date();
-  const body = await withRemindersRun(now, async (state) => {
-    const days = { done: {}, told: {} };
-    return { result: await run(now, state, days), ...days };
-  });
-  // One line per call in the web service's logs: counts only, nothing about a
-  // person. The counts mean the run finished and its state is stored.
+  // In the web service's logs, "start" then one of "done" / "failed"; "start"
+  // alone = the process stopped half way. Counts only, nothing about a person.
+  // "done" is written once the state is stored. The caller (curl, 120 s) may
+  // have left by then: the run goes on without it.
+  let body: Awaited<ReturnType<typeof run>> | "busy";
+  try {
+    body = await withRemindersRun(now, async (state) => {
+      console.log(`${LOG} start`);
+      const days = { done: {}, told: {} };
+      return { result: await run(now, state, days), ...days };
+    });
+  } catch (e) {
+    // The kind only: a database error's text holds the query's values.
+    console.error(`${LOG} failed error=${e instanceof Error ? e.name : "unknown"} ms=${Date.now() - now.getTime()}`);
+    return NextResponse.json({ ok: false, error: "run_failed" }, { status: 500 });
+  }
   if (body === "busy") {
-    console.log("[cron:appointment-reminders] busy: another run is still going");
+    console.log(`${LOG} busy: another run is still going`);
     return NextResponse.json({ ok: true, busy: true });
   }
-  const { tenants, notDue, totalSent, totalFailed, totalSkipped, totalCapped, totalNoCountry, notRead, elapsedMs } = body;
+  const { tenants, notDue, totalSent, totalFailed, totalSkipped, totalCapped, totalNoCountry, unfinished, elapsedMs } = body;
   console.log(
-    `[cron:appointment-reminders] done accounts=${tenants} due=${tenants - notDue} sent=${totalSent} failed=${totalFailed} skipped=${totalSkipped} capped=${totalCapped} noCountry=${totalNoCountry} notRead=${notRead} ms=${elapsedMs}`,
+    `${LOG} done accounts=${tenants} due=${tenants - notDue} sent=${totalSent} failed=${totalFailed} skipped=${totalSkipped} capped=${totalCapped} noCountry=${totalNoCountry} unfinished=${unfinished} ms=${elapsedMs}`,
   );
   return NextResponse.json(body);
 }
@@ -90,7 +102,7 @@ async function run(now: Date, state: RemindersState, days: Pick<RemindersState, 
   let totalSkipped = 0;
   let totalCapped = 0;
   let totalNoCountry = 0;
-  let notRead = 0; // no Google access, or the calendar can't be read
+  let unfinished = 0; // accounts: no Google access, or an error (calendar, send, database)
   let notDue = 0;
   const results: Array<{
     userId: string;
@@ -120,7 +132,7 @@ async function run(now: Date, state: RemindersState, days: Pick<RemindersState, 
     try {
       const g = await getTenantGoogleClients(t.id);
       if (!g) {
-        notRead++;
+        unfinished++;
         results.push({ userId: t.id, email: t.email, events: 0, sent: 0, failed: 0, skipped: 0, reason: "no_google" });
         continue;
       }
@@ -130,15 +142,19 @@ async function run(now: Date, state: RemindersState, days: Pick<RemindersState, 
       const counts = await remindTenant(t, tomorrow, {
         listEvents: async () =>
           (
-            await g.calendar.events.list({
-              calendarId: g.calendarId,
-              timeMin,
-              timeMax,
-              singleEvents: true,
-              orderBy: "startTime",
-              maxResults: 250,
-              timeZone,
-            })
+            await g.calendar.events.list(
+              {
+                calendarId: g.calendarId,
+                timeMin,
+                timeMax,
+                singleEvents: true,
+                orderBy: "startTime",
+                maxResults: 250,
+                timeZone,
+              },
+              // A calendar that never answers must not hold every other account.
+              { timeout: 30_000 },
+            )
           ).data.items ?? [],
         alreadyReminded: (ids) =>
           db
@@ -189,7 +205,7 @@ async function run(now: Date, state: RemindersState, days: Pick<RemindersState, 
       // A number without its country: open until 20:59, for the owner's correction.
       if (counts.noCountry === 0) days.done[t.id] = tomorrow;
     } catch (e) {
-      notRead++;
+      unfinished++;
       reason = e instanceof Error ? e.message.slice(0, 200) : "exception";
       await logEvent({
         source: "calendar",
@@ -229,7 +245,7 @@ async function run(now: Date, state: RemindersState, days: Pick<RemindersState, 
     totalSkipped,
     totalCapped,
     totalNoCountry,
-    notRead,
+    unfinished,
     elapsedMs: Date.now() - startedAt,
     results,
   };
