@@ -101,6 +101,13 @@ for (const spaced of [" Asia/Jerusalem", "Asia/Jerusalem ", "\tAsia/Jerusalem\n"
   const fix = planCappedCampaignPatch(campaignWith(win(spaced), "running"), draftBody(win(spaced)));
   assert.equal(fix.ok && (fix.changes.callWindow as { timezone: string } | undefined)?.timezone, "Asia/Jerusalem", JSON.stringify(spaced));
 }
+// ... but a finished campaign cannot be edited: its stored spaces must not turn
+// a rename (whole draft re-sent) into a refused change.
+for (const status of ["completed", "archived"])
+  assert.deepEqual(planCappedCampaignPatch(campaignWith(win("Asia/Jerusalem "), status), draftBody(win("Asia/Jerusalem "))), { ok: true, changes: {} }, status);
+// A JSON body that is not an object changes nothing, as before.
+for (const odd of [5, "x", true])
+  assert.deepEqual(planCappedCampaignPatch(campaignWith(win("Asia/Jerusalem")), odd as never), { ok: true, changes: {} }, String(odd));
 console.log("  ok spaces around a real zone: dropped at create and at edit, a stored one is repaired");
 
 // 3. No timezone in the body (absent, empty, not a string): the default zone, as before.

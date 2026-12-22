@@ -128,7 +128,11 @@ export function planCappedCampaignPatch(
   campaign: { status: string } & Partial<Record<StructuralField, unknown>>,
   body: Record<string, unknown>,
 ): PatchPlan | { ok: false; status: 400; body: ExtractionSchemaCapRefusal } | CallWindowRefusal {
-  const sent = "callWindow" in body ? { ...body, callWindow: trimSentTimezone(body.callWindow) } : body;
+  // Not on a finished campaign: nothing there is editable, so a zone stored
+  // with spaces must stay "unchanged" or a mere rename would be refused.
+  const editable = ["draft", "paused", "running"].includes(campaign.status);
+  const sent =
+    editable && body.callWindow !== undefined ? { ...body, callWindow: trimSentTimezone(body.callWindow) } : body;
   const plan = planCampaignPatch(campaign, sent);
   if (!plan.ok) return plan;
   if ("extractionSchema" in plan.changes) {
