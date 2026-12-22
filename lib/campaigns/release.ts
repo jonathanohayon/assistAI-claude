@@ -19,21 +19,25 @@ import { db } from "@/lib/db";
 import { logEvent } from "@/lib/logger";
 
 /**
- * A contact 'calling' whose worker has NOT reported 'ended' is released after
- * 90 minutes. The worker caps a call at 60 minutes, then posts its result for
- * at most about 95 seconds (3 tries); and progress posts are fire-and-forget,
- * so a call that is really live can sit at 'dialing' (or with no call state at
- * all) for its whole length. 90 minutes is past any call that can still exist.
+ * ONE delay for every contact stuck in 'calling', whatever its call state:
+ * 90 minutes since its last call state (or since its creation when it has
+ * none, e.g. a test call). The worker caps a call at 60 minutes, then posts
+ * its result for at most about 95 seconds (3 tries); and progress posts are
+ * fire-and-forget, so a call that is really live can sit at 'dialing' (or
+ * with no call state at all) for its whole length. 90 minutes is past any
+ * call that can still exist.
+ *
+ * NO shorter delay for a contact the worker reported 'ended', on purpose:
+ * the progress route (/api/agent/campaign-progress) applies a call state by
+ * contact id only, so a late 'ended' post from an EARLIER try can land on a
+ * contact whose newer call is live. A short delay on 'ended' would then
+ * release a live call's contact and free its line (a second call on that
+ * line); a line that stays blocked only delays a campaign.
+ * The cost: when the worker's result is lost after the call really ended,
+ * the line stays held for up to 90 minutes; in a campaign with few lines, a
+ * few lost results can hold the whole campaign that long.
  */
 export const STUCK_CALL_RELEASE_MINUTES = 90;
-
-/**
- * A contact 'calling' whose worker already reported 'ended' is released after
- * 10 minutes: the call is over, the result's retries are done within about 95
- * seconds, so a result still missing then is not coming. Same delay as the
- * reaper of stale 'claimed' contacts (lib/campaigns/claim.ts).
- */
-export const ENDED_CALL_RELEASE_MINUTES = 10;
 
 /**
  * At most this many contacts are released per pass, oldest first, so one pass
@@ -76,7 +80,7 @@ function rowsOf(result: unknown): Array<Record<string, unknown>> {
 }
 
 /**
- * ONE statement: every contact stuck in 'calling' past its delay becomes
+ * ONE statement: every contact 'calling' for more than the delay becomes
  * 'failed', in every campaign whatever its status, test calls included. It
  * NEVER writes 'queued' (the phone may have rung: calling again is not this
  * rule's decision) and writes no campaign_calls row (there is no call record).
@@ -88,9 +92,7 @@ export async function releaseStuckCalls(executor: ReleaseExecutor): Promise<Rele
       SELECT id, call_state, coalesce(call_state_at, created_at) AS since
       FROM campaign_contacts
       WHERE status = 'calling'
-        AND coalesce(call_state_at, created_at) < now() - CASE WHEN call_state = 'ended'
-          THEN make_interval(mins => ${ENDED_CALL_RELEASE_MINUTES}::int)
-          ELSE make_interval(mins => ${STUCK_CALL_RELEASE_MINUTES}::int) END
+        AND coalesce(call_state_at, created_at) < now() - make_interval(mins => ${STUCK_CALL_RELEASE_MINUTES}::int)
       ORDER BY since
       LIMIT ${RELEASE_BATCH_LIMIT}::int
       FOR UPDATE SKIP LOCKED
