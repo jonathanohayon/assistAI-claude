@@ -16,6 +16,7 @@ async function main() {
   const { db } = await import("../lib/db");
   const { agentConfigs, phoneNumbers, users } = await import("../lib/db/schema");
   const { effectiveGreeting } = await import("../lib/ai-disclosure");
+  const { companyName } = await import("../lib/business");
   const { buildOpenerText, openerHash } = await import("../lib/opener");
   const { putGreetingAudio } = await import("../lib/greeting-audio-storage");
   const { openerCacheHash } = await import("../lib/greeting-opener");
@@ -29,7 +30,7 @@ async function main() {
   let styled = 0;
   for (const { config, user } of rows) {
     const language = config.primaryLanguage ?? "fr";
-    const text = buildOpenerText(effectiveGreeting(config, user.displayName ?? ""), language);
+    const text = buildOpenerText(effectiveGreeting(config, companyName(config.business)), language);
     if (!text) continue;
     for (const voice of ["marin", "cedar"]) {
       await putGreetingAudio({ userId: user.id, textHash: openerHash(text), voice, language }, Buffer.from(`neutral:${user.email}:${voice}`), 24000);

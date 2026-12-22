@@ -42,7 +42,7 @@ import { ModifiedMark, ResetControl } from "./ResetControl";
 import { changedControls, modifiedSections, resetToSaved, type ResettableKey } from "./saved-diff";
 import { editPace, editPreset, editScale, hasExactSpeed, resetPace } from "./style-edits";
 import { engineHiddenSentence, STYLE_MESSAGES, dirOf } from "./style-messages";
-import type { AdminFieldSet, EngineHiddenControl, FineScaleKey, VoiceModuleCapabilities, VoiceModuleDevData, VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale } from "./types";
+import type { AdminFieldSet, EngineHiddenControl, FineScaleKey, VoiceModuleCapabilities, VoiceModuleDevData, VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale, VoiceSpeedKind } from "./types";
 
 const FINE_SCALE_KEYS: readonly FineScaleKey[] = ["warmth", "emotion"];
 
@@ -61,6 +61,10 @@ export interface StyleSectionProps {
   scaleTags?: Partial<Record<FineScaleKey, string>>;
   /** The developer fields' validation data (types.ts VoiceModuleDevData), from the site. */
   devFields?: VoiceModuleDevData;
+  /** How the voice takes the speed (VoiceModuleProps.speedKind). */
+  speedKind?: VoiceSpeedKind;
+  /** The pace hardly moves this voice (VoiceModuleProps.paceBarely). */
+  paceBarely?: boolean;
   /** The described admin fields (types.ts VoiceModuleProps.loadAdminFields / adminFields). */
   loadAdminFields?: () => Promise<AdminFieldSet>;
   adminFields?: AdminFieldSet;
@@ -93,6 +97,8 @@ export function StyleSection({
   presetsAdminOnly = false,
   scaleTags,
   devFields,
+  speedKind,
+  paceBarely,
   loadAdminFields,
   adminFields,
   errors = NO_FIELD_ERRORS,
@@ -211,6 +217,8 @@ export function StyleSection({
           onPace={(notch) => emit(editPace(value, notch))}
           onReset={() => emit(resetPace(value))}
           error={errors.pace}
+          {...(speedKind === "asked" ? { note: { id: `${idBase}-pace-note`, text: paceBarely ? m.paceBarely : m.paceAsked } } : {})}
+          noteLive={paceBarely !== undefined}
         />
       ))}
 
@@ -226,7 +234,7 @@ export function StyleSection({
         <Disclosure name="developer" title={m.developerSettings} reveal={revealFor(reveal, errors, (k) => /^(dev|admin|described)\./.test(k))} mark={mark("developer")}>
           {(opened: boolean) => (
             <>
-              <DevFields locale={locale} capabilities={cap} value={value} onChange={onChange} data={devFields} disabled={disabled} loadAdminFields={loadAdminFields} adminFields={adminFields} errors={errors} adminOpened={opened} />
+              <DevFields locale={locale} capabilities={cap} value={value} onChange={onChange} data={devFields} speedKind={speedKind} disabled={disabled} loadAdminFields={loadAdminFields} adminFields={adminFields} errors={errors} adminOpened={opened} />
               {developerSlot}
             </>
           )}

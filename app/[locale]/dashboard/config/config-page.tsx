@@ -32,6 +32,7 @@ import {
   getSpokenPhoneDirectiveByPlan,
   getSpokenTimeDirectiveByPlan,
 } from "@/lib/settings";
+import { spokenCompanyName } from "@/lib/spoken-company-name";
 import { getTileToggles } from "@/lib/tile-toggles";
 
 import { SetupChecklist } from "@/components/dashboard/SetupChecklist";
@@ -42,7 +43,7 @@ import { voiceChoiceFor } from "@/lib/voice/choice-load";
 import { currentInboundVoice, voiceForViewer } from "@/lib/voice/store";
 import { browserVoice } from "@/lib/voice/voice-slugs";
 import { currentCompanySheet } from "@/lib/knowledge/store";
-import { currentInboundPersona } from "@/lib/persona/store";
+import { shownInboundPersona } from "@/lib/persona/store";
 import { ConfigForm, DEFAULT_BUSINESS } from "../config-form";
 import { sectionShowsHero, type ConfigSection } from "./sections";
 
@@ -89,6 +90,7 @@ export async function TenantConfigPage({
       subscriptionPlan: users.subscriptionPlan,
       googleRefreshToken: users.googleRefreshToken,
       companySheet: users.companySheet,
+      displayName: users.displayName,
       door: users.door,
     })
     .from(users)
@@ -291,7 +293,7 @@ export async function TenantConfigPage({
           // Served as the API serves it (tenants: supplier fields removed);
           // the form fills in defaults in the browser.
           // Persona as stored (P3), else derived from the legacy columns.
-          personaConfig: currentInboundPersona(config.personaConfig, config),
+          personaConfig: shownInboundPersona(config.personaConfig, config),
           // The account's company sheet (S4), else built from the business JSON.
           companySheet: currentCompanySheet(me?.companySheet, config.business),
           // #666: the voice by its slug (the save maps it back, lib/voice/route-writes.ts).
@@ -334,6 +336,7 @@ export async function TenantConfigPage({
         planLabel={planLabel}
         primaryPhone={primaryPhone?.phoneNumber ?? null}
         lastUpdatedLabel={lastUpdated}
+        accountName={(await spokenCompanyName({ id: session.user.id, displayName: me?.displayName ?? null }, null)).name}
         stats={stats}
       />
     </main>

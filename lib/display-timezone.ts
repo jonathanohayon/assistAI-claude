@@ -8,8 +8,9 @@
 //     a valid stored zone → its canonical name;
 //     NULL / empty / invalid / an offset ("+01:00") → the SITE default.
 //
-// It does NOT change accountTimeZone (lib/account-timezone.ts): the calendar
-// and the session config keep NULL = Asia/Jerusalem whatever the site.
+// A stored zone is also the one the account's calls and calendar use
+// (lib/account-timezone.ts accountTimeZone). With NONE stored they keep
+// Asia/Jerusalem whatever the site, while a vox page shows Europe/Paris.
 //
 // Who writes users.time_zone on a VOX account:
 //   - the sign-up's password step (POST /api/auth/set-password { timeZone }),

@@ -11,6 +11,7 @@ import { effectiveGreeting } from "@/lib/ai-disclosure";
 import { resolveOpenerAudio } from "@/lib/greeting-opener";
 import { buildOpenerText } from "@/lib/opener";
 import { openerPlayable } from "@/lib/opener-engine";
+import { spokenCompanyName } from "@/lib/spoken-company-name";
 
 export async function warmGreetingAudioForUser(userId: string): Promise<void> {
   try {
@@ -24,7 +25,7 @@ export async function warmGreetingAudioForUser(userId: string): Promise<void> {
         agentName: agentConfigs.agentName,
         aiDisclosureEnabled: agentConfigs.aiDisclosureEnabled,
         aiDisclosureText: agentConfigs.aiDisclosureText,
-        businessName: users.displayName,
+        displayName: users.displayName,
         role: users.role,
       })
       .from(agentConfigs)
@@ -43,7 +44,7 @@ export async function warmGreetingAudioForUser(userId: string): Promise<void> {
           aiDisclosureEnabled: cfg.aiDisclosureEnabled,
           aiDisclosureText: cfg.aiDisclosureText,
         },
-        cfg.businessName ?? "",
+        (await spokenCompanyName({ id: userId, displayName: cfg.displayName }, cfg.config.business)).name,
       ),
       language,
     );

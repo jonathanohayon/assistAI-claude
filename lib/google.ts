@@ -75,12 +75,7 @@ export interface TenantGoogleClients {
    * Optional so a client built without it (the route tests' fakes) means NULL.
    */
   timeZone?: string | null;
-  /**
-   * F4: the account's users.site, read with timeZone so the resolver can
-   * apply the vox display-only rule (lib/account-timezone.ts
-   * callPathStoredTimeZone). REQUIRED: every client carries the column, so
-   * no path can skip the rule.
-   */
+  /** The account's users.site (null = none), read with timeZone. */
   site: string | null;
 }
 

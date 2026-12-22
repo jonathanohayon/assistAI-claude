@@ -4,6 +4,7 @@
 // (knowledge block of the instructions), which the customer fills in.
 // Existing accounts are never touched by this file.
 
+import { spokenStoredGreeting } from "@/lib/old-default-greetings";
 import type { PlanKey } from "@/lib/plans";
 
 /** The default agent name of a NEW account and of an admin persona reset ("Tamara", as the product and the welcome email say). Names already stored are never rewritten. The worker-side "Sarah" fallbacks for an empty name (lib/agent/**) are separate and unchanged. */
@@ -15,7 +16,7 @@ export function seedLanguage(locale: string | null | undefined): SeedLanguage {
   return locale === "he" || locale === "en" ? locale : "fr";
 }
 
-const TEXT: Record<SeedLanguage, { instructions: (n: string) => string; greeting: (n: string) => string }> = {
+const TEXT: Record<SeedLanguage, { instructions: (n: string) => string }> = {
   fr: {
     instructions: (n) =>
       [
@@ -25,7 +26,6 @@ const TEXT: Record<SeedLanguage, { instructions: (n: string) => string; greeting
         "- Réponds brièvement et chaleureusement, une question à la fois.",
         "- Si tu ne connais pas la réponse, ou si la personne veut parler à quelqu'un, propose de prendre un message : demande son prénom et la raison de son appel, puis confirme que le message sera transmis.",
       ].join("\n"),
-    greeting: (n) => `Salue l'appelant brièvement, présente-toi comme ${n}, l'assistante de l'entreprise, et demande comment tu peux l'aider.`,
   },
   he: {
     instructions: (n) =>
@@ -36,7 +36,6 @@ const TEXT: Record<SeedLanguage, { instructions: (n: string) => string; greeting
         "- עני בקצרה ובחום, שאלה אחת בכל פעם.",
         "- אם את לא יודעת את התשובה, או שהאדם רוצה לדבר עם מישהו, הציעי להשאיר הודעה: שאלי את שמו ואת סיבת הפנייה, ואשרי שההודעה תועבר.",
       ].join("\n"),
-    greeting: (n) => `ברכי את המתקשר בקצרה, הציגי את עצמך כ${n}, העוזרת של העסק, ושאלי איך אפשר לעזור.`,
   },
   en: {
     instructions: (n) =>
@@ -47,22 +46,29 @@ const TEXT: Record<SeedLanguage, { instructions: (n: string) => string; greeting
         "- Answer briefly and warmly, one question at a time.",
         "- If you don't know the answer, or the caller wants to speak to someone, offer to take a message: ask for their first name and the reason for the call, then confirm the message will be passed on.",
       ].join("\n"),
-    greeting: (n) => `Greet the caller briefly, introduce yourself as ${n}, the business's assistant, and ask how you can help.`,
   },
 };
+
+/**
+ * No stored greeting = « Automatique »: the caller hears the default sentence
+ * in the agent's language (lib/ai-disclosure.ts). Never an instruction here:
+ * the stored greeting is read out loud word for word.
+ */
+export const NEUTRAL_GREETING = "";
 
 export function neutralSeed(locale: string | null | undefined): { instructions: string; greeting: string; primaryLanguage: SeedLanguage } {
   const lang = seedLanguage(locale);
   return {
     instructions: TEXT[lang].instructions(DEFAULT_AGENT_NAME),
-    greeting: TEXT[lang].greeting(DEFAULT_AGENT_NAME),
+    greeting: NEUTRAL_GREETING,
     primaryLanguage: lang,
   };
 }
 
 /**
  * What a new account is seeded with: the admin's per-plan template and
- * greeting still WIN (as before); otherwise the neutral persona.
+ * greeting still WIN (as before); otherwise the neutral persona. A per-plan
+ * greeting that is one of our old default instructions counts as empty.
  */
 export function seedForNewAccount(
   plan: PlanKey,
@@ -73,7 +79,7 @@ export function seedForNewAccount(
   const neutral = neutralSeed(locale);
   return {
     instructions: templatesByPlan[plan]?.trim() || neutral.instructions,
-    greeting: greetingsByPlan[plan]?.trim() || neutral.greeting,
+    greeting: spokenStoredGreeting(greetingsByPlan[plan]) || neutral.greeting,
     primaryLanguage: neutral.primaryLanguage,
   };
 }

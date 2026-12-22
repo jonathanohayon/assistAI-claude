@@ -5,7 +5,7 @@ import { safeErrorResponse } from "@/lib/api/safe-error";
 import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { getTenantGoogleClients } from "@/lib/google";
-import { JERUSALEM_TZ } from "@/lib/tz";
+import { accountTimeZone } from "@/lib/account-timezone";
 import { receptionOnlyRefusal } from "@/lib/api/site-guard";
 
 interface CalendarEvent {
@@ -53,7 +53,7 @@ export async function GET(req: NextRequest) {
     timeMax,
     singleEvents: true,
     orderBy: "startTime",
-    timeZone: JERUSALEM_TZ,
+    timeZone: accountTimeZone({ id: r.userId, timeZone: clients.timeZone }),
     maxResults: 100,
   });
 
@@ -70,7 +70,8 @@ export async function GET(req: NextRequest) {
 }
 
 // PUT /api/dashboard/calendar — body { eventId, summary?, description?,
-//   start?, end? } (start/end as YYYY-MM-DD HH:mm in Jerusalem)
+//   start?, end? } (start/end as YYYY-MM-DD HH:mm in the account's
+//   zone; absent = the appointment keeps its moment)
 export async function PUT(req: NextRequest) {
   const r = await resolveTargetUserId(req);
   if ("unauthorized" in r) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -104,19 +105,20 @@ export async function PUT(req: NextRequest) {
     );
   }
 
+  const timeZone = accountTimeZone({ id: r.userId, timeZone: clients.timeZone });
   const patch: Record<string, unknown> = {};
   if (body.summary != null) patch.summary = body.summary;
   if (body.description != null) patch.description = body.description;
   if (body.startDate && body.startTime) {
     patch.start = {
       dateTime: `${body.startDate}T${body.startTime}:00`,
-      timeZone: JERUSALEM_TZ,
+      timeZone,
     };
   }
   if (body.endDate && body.endTime) {
     patch.end = {
       dateTime: `${body.endDate}T${body.endTime}:00`,
-      timeZone: JERUSALEM_TZ,
+      timeZone,
     };
   }
 

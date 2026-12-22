@@ -396,11 +396,15 @@ async function main() {
     assert.ok(g && g.methods.includes(r.method), `${r.method} ${r.route} is a GATED route`);
     assert.ok(r.surface in personaSurfaces || r.surface in sheetSurfaces, `${r.route}: surface exists`);
   }
+  // The welcome step fills an empty sheet's name through planSheetWrite; a refusal is only
+  // skipped (the sheet stays without a name). Pinned: the plan's error never reaches a response.
+  const NO_REFUSAL_ROUTE = "/api/onboarding/profile";
+  assert.doesNotMatch(readFileSync(path.join(ROOT, "app/api/onboarding/profile/route.ts"), "utf8"), /plan\??\.(error|fields|status)|fields:/, `${NO_REFUSAL_ROUTE} never answers with a planner refusal`);
   const CONTRACT_CALLERS = /inboundPersonaUpdates|outboundPersonaUpdates|planOutboundAgentPatch|planCappedSheetWrite|planSheetWrite/;
   const contractRouteFiles = walk(path.join(ROOT, "app", "api")).filter((f) => !f.includes(`${path.sep}admin${path.sep}`) && CONTRACT_CALLERS.test(readFileSync(f, "utf8")));
   for (const f of contractRouteFiles) {
     const url = urlOf(f).replace(/^\/app/, "").replace(/\/\[locale\]/, "");
-    assert.ok(CONTRACT_ROUTES.some((r) => r.route === url), `route ${url} calls a persona / sheet planner and is not in CONTRACT_ROUTES`);
+    assert.ok(url === NO_REFUSAL_ROUTE || CONTRACT_ROUTES.some((r) => r.route === url), `route ${url} calls a persona / sheet planner and is not in CONTRACT_ROUTES`);
   }
   assert.ok(contractRouteFiles.length >= CONTRACT_ROUTES.length, `the walker sees the contract routes (${contractRouteFiles.length})`);
   // The sheet route passes an audience (a tenant gets the neutral ids).
