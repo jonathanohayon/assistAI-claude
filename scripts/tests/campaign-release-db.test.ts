@@ -13,7 +13,9 @@
 // The rules:
 //   - 'calling' for more than 90 minutes (10 when the worker already reported
 //     'ended') → 'failed', whatever the campaign's status, NEVER 'queued';
-//     one campaign_call_done event (released: true), no campaign_calls row;
+//     nothing for the customer but the contact's own status: no
+//     campaign_call_done, no campaign_calls row; ONE admin-only
+//     campaign_contact_released event per pass, with no account;
 //   - a running campaign with at least one contact and none queued, claimed
 //     or calling → 'completed' (a contact queued for later counts as left);
 //   - both run on every cron tick, in CAMPAIGN_DISPATCH off, dry and on;
@@ -51,7 +53,10 @@ globalThis.fetch = (async (input: string | URL | Request) => {
   throw new Error(`test: no network (${u})`);
 }) as typeof fetch;
 
-type G = { __campgateDials?: Array<Record<string, unknown>> };
+type G = {
+  __campgateDials?: Array<Record<string, unknown>>;
+  __campgateSession?: { user: { id: string; email?: string } } | null;
+};
 const g = globalThis as G;
 
 // The module under test, loaded by a non-literal path: before the fix the
@@ -124,6 +129,7 @@ async function main() {
       (${TENANT}, 'tenant@example.test', 'x', 'user', 'global', true),
       (${OTHER}, 'other@example.test', 'x', 'user', 'global', true)`);
     g.__campgateDials = [];
+    g.__campgateSession = null;
   };
   const campaign = async (n: number, status: string, o: { concurrency?: number; retryRules?: unknown; userId?: string } = {}) => {
     const retry = JSON.stringify(o.retryRules ?? { maxAttempts: 1, retryOn: [], backoffMinutes: 30 });
@@ -185,6 +191,17 @@ async function main() {
   const doneEvents = (contactId?: string) =>
     rows(sql`SELECT source, user_id, message, metadata FROM events WHERE event = 'campaign_call_done'
       ${contactId ? sql`AND metadata->>'contactId' = ${contactId}` : sql``} ORDER BY created_at`);
+  /** The admin-only event of a release pass, oldest first. */
+  const releasedEvents = async () =>
+    (await rows(sql`SELECT source, level, user_id, message, metadata FROM events WHERE event = 'campaign_contact_released' ORDER BY created_at`)).map((e) => ({
+      source: String(e.source),
+      level: String(e.level),
+      userId: e.user_id,
+      message: String(e.message),
+      metadata: e.metadata as { released: number; limitReached: boolean; contacts: Array<{ contactId: string; campaignId: string; lastState: string; stuckMinutes: number }> },
+    }));
+  const eventNames = async () => (await rows(sql`SELECT event FROM events ORDER BY created_at`)).map((e) => String(e.event));
+  const RELEASED_MESSAGE = "Campaign contacts released: no result received";
   const callRows = async () => Number((await rows(sql`SELECT count(*)::int AS n FROM campaign_calls`))[0].n);
   /** md5 of every contact row: "untouched" means byte for byte. */
   const fingerprint = async (contactId: string) =>
@@ -268,7 +285,7 @@ async function main() {
     );
   });
 
-  await test("1 'calling' / 'dialing' for 91 minutes: 'failed', one campaign_call_done (released), no phone or name", async () => {
+  await test("1 'calling' / 'dialing' for 91 minutes: 'failed', no campaign_call_done, one admin-only campaign_contact_released, no phone or name", async () => {
     const c = await campaign(1, "running");
     const stuck = await calling(1, c, "dialing", 91, { claimedAgoMin: 91, nextInMin: 5 });
     await contact(2, c); // still queued: the campaign has something left
@@ -276,15 +293,15 @@ async function main() {
     assert.deepEqual(summary, { released: 1, completed: 0, limitReached: false });
     assert.deepEqual(lines, ["[campaign-release] released 1, completed 0"], "one log line, counts only");
     await assertReleased(stuck, "91 min");
-    const events = await doneEvents();
-    assert.equal(events.length, 1, "exactly one campaign_call_done");
-    const [ev] = events;
-    assert.deepEqual([ev.source, ev.user_id], ["web", TENANT], "source web, the contact's account");
-    const meta = ev.metadata as Record<string, unknown>;
-    assert.ok(meta.stuckMinutes === 91 || meta.stuckMinutes === 92, `stuckMinutes about 91 (got ${String(meta.stuckMinutes)})`);
+    assert.equal((await doneEvents()).length, 0, "a release writes NO campaign_call_done (nothing in the customer's console)");
+    assert.deepEqual(await eventNames(), ["campaign_contact_released"], "exactly one event, the admin-only one");
+    const [ev] = await releasedEvents();
+    assert.deepEqual([ev.source, ev.level, ev.userId, ev.message], ["web", "info", null, RELEASED_MESSAGE], "source web, level info, NO account, the fixed message");
+    const [entry] = ev.metadata.contacts;
+    assert.ok(entry.stuckMinutes === 91 || entry.stuckMinutes === 92, `stuckMinutes about 91 (got ${String(entry.stuckMinutes)})`);
     assert.deepEqual(
-      { ...meta, stuckMinutes: 91 },
-      { campaignId: c, contactId: stuck, outcome: "failed", durationSeconds: 0, retry: null, released: true, lastState: "dialing", stuckMinutes: 91 },
+      { ...ev.metadata, contacts: [{ ...entry, stuckMinutes: 91 }] },
+      { released: 1, limitReached: false, contacts: [{ contactId: stuck, campaignId: c, lastState: "dialing", stuckMinutes: 91 }] },
       "ids and counts only",
     );
     const stored = JSON.stringify([ev.message, ev.metadata]);
@@ -303,7 +320,7 @@ async function main() {
     assert.deepEqual(summary, { released: 0, completed: 0, limitReached: false });
     assert.deepEqual(lines, [], "nothing happened: no log line");
     assert.deepEqual([await fingerprint(young), await fingerprint(inCall)], before, "both rows byte for byte");
-    assert.equal((await doneEvents()).length, 0, "no event");
+    assert.deepEqual(await eventNames(), [], "no event at all");
   });
 
   await test("3 'ended' for 11 minutes: 'failed'; 'ended' for 9 minutes: untouched", async () => {
@@ -315,9 +332,9 @@ async function main() {
     assert.equal(summary.released, 1);
     await assertReleased(old, "ended 11 min");
     assert.equal(await fingerprint(recent), before, "ended 9 min: byte for byte");
-    const [ev] = await doneEvents(old);
-    assert.equal((ev.metadata as Record<string, unknown>).lastState, "ended");
-    assert.equal((await doneEvents(recent)).length, 0);
+    const [ev] = await releasedEvents();
+    assert.deepEqual(ev.metadata.contacts.map((k) => [k.contactId, k.lastState]), [[old, "ended"]], "only the old one, last state 'ended'");
+    assert.equal((await doneEvents()).length, 0);
   });
 
   await test("4 test call (no call_state, no call_state_at): created 91 minutes ago 'failed'; created 5 minutes ago untouched", async () => {
@@ -330,8 +347,9 @@ async function main() {
     assert.equal(summary.released, 1);
     await assertReleased(old, "test call 91 min");
     assert.equal(await fingerprint(recent), before, "test call 5 min: byte for byte");
-    assert.equal((await doneEvents(old)).length, 1);
-    assert.equal(((await doneEvents(old))[0].metadata as Record<string, unknown>).lastState, "");
+    const [ev] = await releasedEvents();
+    assert.deepEqual(ev.metadata.contacts.map((k) => [k.contactId, k.lastState]), [[old, ""]], "only the old one, no last state");
+    assert.equal((await doneEvents()).length, 0);
   });
 
   await test("5 never queued again: retry rule on 'failed' with attempts left, three further ticks dial it 0 times", async () => {
@@ -366,11 +384,11 @@ async function main() {
     assert.deepEqual(await Promise.all(ids.map(fingerprint)), before, "every row byte for byte");
   });
 
-  await test("7 a stuck contact of a paused and of a draft campaign is released; those campaigns keep their status", async () => {
+  await test("7 a stuck contact of a paused and of a draft campaign (two accounts) is released in one event; those campaigns keep their status", async () => {
     const paused = await campaign(1, "paused");
-    const draft = await campaign(2, "draft");
+    const draft = await campaign(2, "draft", { userId: OTHER }); // a second account: one pass, one event, two tenants
     const a = await calling(1, paused, "ringing", 120);
-    const b = await calling(2, draft, "", null, { createdAgoMin: 120 });
+    const b = await calling(2, draft, "", null, { createdAgoMin: 110, userId: OTHER });
     const { summary, lines } = await runRelease();
     assert.deepEqual(summary, { released: 2, completed: 0, limitReached: false });
     assert.deepEqual(lines, ["[campaign-release] released 2, completed 0"]);
@@ -378,6 +396,15 @@ async function main() {
     await assertReleased(b, "draft campaign");
     assert.deepEqual([(await campaignRow(paused)).status, (await campaignRow(draft)).status], ["paused", "draft"]);
     assert.deepEqual([(await campaignRow(paused)).completedAt, (await campaignRow(draft)).completedAt], [null, null]);
+    const events = await releasedEvents();
+    assert.equal(events.length, 1, "ONE event for the pass, whatever the number of accounts");
+    assert.deepEqual([events[0].userId, events[0].metadata.released, events[0].metadata.limitReached], [null, 2, false]);
+    assert.deepEqual(
+      events[0].metadata.contacts.map((k) => [k.contactId, k.campaignId, k.lastState]),
+      [[a, paused, "ringing"], [b, draft, ""]],
+      "both contacts, oldest first",
+    );
+    assert.equal((await doneEvents()).length, 0);
   });
 
   await test("8 a second run releases nothing and writes no second event; no campaign_calls row", async () => {
@@ -390,7 +417,7 @@ async function main() {
     assert.deepEqual(second.lines, [], "second run: no log line");
     assert.deepEqual(await release().releaseStuckCalls(db as never), [], "the statement itself: 0 rows");
     assert.equal(await fingerprint(stuck), after, "second run: the row is not written again");
-    assert.equal((await doneEvents(stuck)).length, 1, "still exactly one event");
+    assert.deepEqual(await eventNames(), ["campaign_contact_released"], "still exactly one event: a pass with nothing to release writes none");
     assert.equal(await callRows(), 0, "no campaign_calls row");
   });
 
@@ -422,8 +449,7 @@ async function main() {
     assert.deepEqual(await campaignRow(empty), { status: "running", completedAt: null }, "zero contacts: stays running");
     assert.deepEqual(await campaignRow(paused), { status: "paused", completedAt: null }, "paused with nothing left: stays paused");
     assert.deepEqual(await campaignRow(claimedLeft), { status: "running", completedAt: null }, "a claimed contact counts as left");
-    const events = await rows(sql`SELECT event FROM events WHERE event <> 'campaign_call_done'`);
-    assert.deepEqual(events.map((e) => String(e.event)), [], "the completion is silent: no event of its own");
+    assert.deepEqual(await eventNames(), ["campaign_contact_released"], "the completion is silent: no event of its own");
   });
 
   await test("9b completion scoped to one campaign leaves the other finished campaign alone", async () => {
@@ -480,7 +506,8 @@ async function main() {
       );
       assert.deepEqual([r.body.mode, r.body.claimed, r.body.dialed], [mode ?? "off", 0, 0]);
       await assertReleased(s.stuck, "the stuck contact");
-      assert.equal((await doneEvents(s.stuck)).length, 1);
+      assert.equal((await doneEvents()).length, 0, "no campaign_call_done");
+      assert.deepEqual((await releasedEvents()).map((e) => e.metadata.contacts.map((k) => k.contactId)), [[s.stuck]], "one admin-only event for the tick");
       assert.equal((await campaignRow(s.finished)).status, "completed", "the finished campaign is completed");
       assert.equal((await campaignRow(s.busy)).status, "running");
       const waiting = await read(s.waiting);
@@ -501,6 +528,8 @@ async function main() {
     assert.deepEqual(Object.keys(r.body).sort(), ["claimed", "dialed", "failed", "ok"], "the response keeps its fields (no new one)");
     assert.deepEqual([r.body.claimed, r.body.dialed, r.body.failed], [1, 1, 0]);
     await assertReleased(s.stuck, "the stuck contact");
+    assert.equal((await doneEvents()).length, 0, "no campaign_call_done");
+    assert.equal((await releasedEvents()).length, 1, "one admin-only event for the tick");
     const waiting = await read(s.waiting);
     assert.deepEqual([waiting.status, waiting.attempts, waiting.callState], ["calling", 1, "dialing"], "the waiting contact took the freed line");
     assert.deepEqual(g.__campgateDials!.map((d) => d.contactId), [s.waiting], "one dial (test double), for the waiting contact");
@@ -636,7 +665,7 @@ async function main() {
     assert.deepEqual(await d.tick(), { claimed: 0, dialed: 0, failed: 0 }, "a completed campaign is never claimed from");
     assert.equal((await post("connected")).status, 200);
     assert.equal((await read(k)).status, "completed", "today: a late 'connected' result ends the contact as 'completed'");
-    assert.equal((await doneEvents(k)).length, 3, "the release's event plus one per late result");
+    assert.equal((await doneEvents(k)).length, 2, "one campaign_call_done per late result (the release wrote none)");
   });
 
   await test("14 the limit: 201 stuck contacts → 200 released oldest first, the line says so; the next pass takes the last one", async () => {
@@ -650,12 +679,21 @@ async function main() {
     assert.deepEqual(first.summary, { released: 200, completed: 0, limitReached: true });
     assert.deepEqual(first.lines, ["[campaign-release] released 200, completed 0 (limit of 200 reached, more may remain)"]);
     assert.equal((await read(newest)).status, "calling", "oldest first: the newest stuck contact waits for the next pass");
-    assert.equal((await doneEvents()).length, 200, "one event per released contact");
+    let passes = await releasedEvents();
+    assert.equal(passes.length, 1, "ONE event for the pass, not one per contact");
+    assert.deepEqual([passes[0].metadata.released, passes[0].metadata.limitReached, passes[0].metadata.contacts.length], [200, true, 200], "all 200 listed, nothing truncated");
+    assert.ok(!("truncated" in passes[0].metadata), "no truncation: every released contact is in the event");
+    assert.ok(!passes[0].metadata.contacts.some((k) => k.contactId === newest), "the newest is not in the first pass");
+    for (let i = 1; i < 200; i++) assert.ok(passes[0].metadata.contacts[i - 1].stuckMinutes >= passes[0].metadata.contacts[i].stuckMinutes, "oldest first");
     const second = await runRelease();
     assert.deepEqual(second.summary, { released: 1, completed: 0, limitReached: false });
     assert.deepEqual(second.lines, ["[campaign-release] released 1, completed 0"]);
     await assertReleased(newest, "second pass");
-    assert.equal((await doneEvents()).length, 201);
+    passes = await releasedEvents();
+    assert.equal(passes.length, 2, "one event per pass");
+    assert.deepEqual([passes[1].metadata.released, passes[1].metadata.limitReached], [1, false]);
+    assert.deepEqual(passes[1].metadata.contacts.map((k) => k.contactId), [newest]);
+    assert.equal((await doneEvents()).length, 0);
     assert.equal(await callRows(), 0);
   });
 
@@ -676,6 +714,53 @@ async function main() {
     assert.equal(errors.length, 2, "one error line for the release, one for the completion");
     const printed = JSON.stringify(errors.map((a) => a.map(String)));
     assert.ok(!printed.includes(NUMBER(1)) && !/Mock Contact/.test(printed), `no personal data in the error lines: ${printed}`);
+  });
+
+  // The release must not reach the customer. Three levels:
+  //   - pure: the name is classified "admin" (lib/event-classes.ts), so the
+  //     tenant view of any event list drops it (lib/engine-visibility.ts);
+  //   - the tenant's REAL events route (GET /api/dashboard/events), signed in
+  //     as each of the two tenants whose contacts were released: nothing;
+  //   - the campaign live console's REAL query (campaignEventsWhere): the row
+  //     is not one of the campaign's events (no top-level campaignId).
+  await test("16 the release event never reaches the tenant: admin class, no account, absent from the tenant's events and from the campaign console query", async () => {
+    const { eventClass } = await import("../../lib/event-classes");
+    const { eventsForViewer, isAdminOnlyEvent } = await import("../../lib/engine-visibility");
+    const { campaignEventsWhere } = await import("../../lib/campaigns/live-events");
+    const { GET: EVENTS } = await import("../../app/api/dashboard/events/route");
+    assert.equal(eventClass("campaign_contact_released"), "admin", "classified admin");
+    assert.equal(isAdminOnlyEvent("campaign_contact_released"), true);
+
+    const mine = await campaign(1, "running");
+    const stuck = await calling(1, mine, "dialing", 91);
+    await contact(2, mine); // the campaign keeps running
+    const theirs = await campaign(2, "paused", { userId: OTHER });
+    await calling(3, theirs, "dialing", 95, { userId: OTHER });
+    // Presence control for both readers: an ordinary tenant event of that campaign.
+    await db.execute(sql`INSERT INTO events (level, source, event, message, user_id, metadata) VALUES
+      ('info', 'web', 'campaign_dial', 'Mock dial', ${TENANT}, ${JSON.stringify({ campaignId: mine, contactId: stuck, attempt: 1 })}::jsonb)`);
+    assert.equal((await runRelease()).summary.released, 2);
+    const [ev] = await releasedEvents();
+    assert.ok(ev, "the admin event exists");
+    assert.equal(ev.userId, null, "no account on the row");
+
+    assert.deepEqual(eventsForViewer([{ event: "campaign_contact_released", level: ev.level, message: ev.message, metadata: ev.metadata }], false), [], "pure: dropped from a tenant's list");
+    assert.equal(eventsForViewer([{ event: "campaign_contact_released", level: ev.level, message: ev.message, metadata: ev.metadata }], true).length, 1, "pure: an admin keeps it");
+
+    for (const [who, uid, sees] of [["the first tenant", TENANT, ["campaign_dial"]], ["the second tenant", OTHER, []]] as const) {
+      g.__campgateSession = { user: { id: uid } };
+      const res = await EVENTS(new NextRequest("http://localhost/api/dashboard/events?limit=500"));
+      assert.equal(res.status, 200, `${who}: the events route answers`);
+      const body = (await res.json()) as { events: Array<{ event: string }> };
+      assert.deepEqual(body.events.map((e) => e.event), sees, `${who}: no release event (presence: its own campaign_dial is there)`);
+      assert.ok(!JSON.stringify(body).includes("campaign_contact_released"), `${who}: the name is nowhere in the response`);
+    }
+    g.__campgateSession = null;
+
+    const consoleRows = await rows(sql`SELECT event FROM events WHERE ${campaignEventsWhere(mine)}`);
+    assert.deepEqual(consoleRows.map((e) => String(e.event)), ["campaign_dial"], "the campaign console's query returns the campaign's own events only");
+    const [byUser] = await rows(sql`SELECT count(*)::int AS n FROM events WHERE event = 'campaign_contact_released' AND user_id IS NOT NULL`);
+    assert.equal(Number(byUser.n), 0, "no release event carries an account");
   });
 
   assert.deepEqual(network, [], "no network attempt");
