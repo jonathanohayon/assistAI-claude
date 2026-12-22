@@ -37,12 +37,6 @@ export async function claimCampaignJobs(
   // the campaign). Before, it was checked once per batch against the calls
   // already in flight, so one tick could claim up to `limit` for a campaign.
   // FOR UPDATE can't sit with a window function: rank first, lock after.
-  // `ranked` filters on the statement's snapshot, but the lock and the UPDATE
-  // act on each row's LATEST version: a dispatcher that committed its claim
-  // meanwhile leaves the row unlocked (nothing to skip) and already 'claimed'.
-  // Postgres then re-evaluates only the locking query's own conditions, so
-  // `picked` and `updated` re-check status = 'queued' themselves; without it
-  // the contact is claimed (and called) a second time.
   const rows = await db.execute(sql`
     WITH reaped AS (
       UPDATE campaign_contacts
@@ -74,7 +68,6 @@ export async function claimCampaignJobs(
       SELECT cc.id
       FROM campaign_contacts cc
       WHERE cc.id IN (SELECT id FROM ranked WHERE rn <= free_slots)
-        AND cc.status = 'queued'
       ORDER BY cc.created_at
       LIMIT ${n}
       FOR UPDATE OF cc SKIP LOCKED
@@ -83,7 +76,6 @@ export async function claimCampaignJobs(
       UPDATE campaign_contacts cc
       SET status = 'claimed', claimed_at = now(), attempts = attempts + 1
       WHERE cc.id IN (SELECT id FROM picked)
-        AND cc.status = 'queued'
       RETURNING cc.id, cc.campaign_id, cc.user_id, cc.phone_number,
                 cc.contact_name, cc.vars, cc.attempts
     )
