@@ -2,7 +2,7 @@
 // Lines and the last state that arrive BEFORE the card subscribes (between the room's connect and the card's
 // onLine / onState) are replayed to it, so nothing is lost in that gap.
 
-import type { VoiceTestAgentCount, VoiceTestOtherEngine, VoiceTestSession, VoiceTestSpeaker, VoiceTestState } from "../voice-module/types";
+import type { VoiceTestOtherEngine, VoiceTestSession, VoiceTestSpeaker, VoiceTestState } from "../voice-module/types";
 
 export type TestLine = { who: "agent" | "caller"; text: string };
 
@@ -22,8 +22,6 @@ export function createSessionHub(stopTransport: () => void, opts: { metered?: bo
   let speaker: VoiceTestSpeaker = null;
   const engineListeners = new Set<(n: VoiceTestOtherEngine) => void>();
   let otherEngine: VoiceTestOtherEngine | null = null;
-  const countListeners = new Set<(c: VoiceTestAgentCount) => void>();
-  let agentCount: VoiceTestAgentCount | null = null;
   let stopped = false;
   let limitMs: number | null = null;
 
@@ -51,11 +49,6 @@ export function createSessionHub(stopTransport: () => void, opts: { metered?: bo
       if (otherEngine) listener(otherEngine);
       engineListeners.add(listener);
       return () => void engineListeners.delete(listener);
-    },
-    onAgentCount(listener) {
-      if (agentCount) listener(agentCount);
-      countListeners.add(listener);
-      return () => void countListeners.delete(listener);
     },
     stop() {
       if (stopped) return;
@@ -88,12 +81,6 @@ export function createSessionHub(stopTransport: () => void, opts: { metered?: bo
       if (stopped) return;
       otherEngine = names;
       for (const fn of [...engineListeners]) fn(names);
-    },
-    /** The customer's agent's running totals (the last message wins). */
-    agentCount(count: VoiceTestAgentCount) {
-      if (stopped) return;
-      agentCount = count;
-      for (const fn of [...countListeners]) fn(count);
     },
     state(state: VoiceTestState, detail?: { reason?: string }) {
       // After a stop() the card has moved on: a late "ended" from the transport is not news.

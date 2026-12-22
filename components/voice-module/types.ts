@@ -188,15 +188,7 @@ export interface VoiceTestSession {
    * site's server. Called only when they differ. Optional: absent / never called → no line.
    */
   onOtherEngine?(listener: (names: VoiceTestOtherEngine) => void): () => void;
-  /**
-   * How many questions the customer's own agent answered, or failed to answer, since the start (running totals from
-   * the voice service). 0 / 0 = it was never asked. Optional: absent / never called → no line (never a guess).
-   */
-  onAgentCount?(listener: (count: VoiceTestAgentCount) => void): () => void;
 }
-
-/** Finished questions to the customer's agent: whole numbers, never words. */
-export type VoiceTestAgentCount = { answered: number; failed: number };
 
 /** The engine that did not start, and the one the test uses instead (display names). */
 export type VoiceTestOtherEngine = { requested: string; used: string };

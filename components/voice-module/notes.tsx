@@ -4,7 +4,7 @@
 import type { ReactNode } from "react";
 
 import { vmText, type VoiceModuleMessages } from "./messages";
-import type { VoiceEngineStatus, VoiceModuleLocale, VoiceModuleProps, VoiceOption, VoiceTestAgentCount, VoiceTestOtherEngine } from "./types";
+import type { VoiceEngineStatus, VoiceModuleLocale, VoiceModuleProps, VoiceOption, VoiceTestOtherEngine } from "./types";
 
 const NOTE = "m-0 text-xs text-[var(--vm-muted)]";
 
@@ -71,31 +71,6 @@ export function TestEngineSwapLine({ locale, names }: { locale: VoiceModuleLocal
         {withEngineName(vmText(locale, "testEngineSwap", { requested: names.requested, name: names.used }))}
       </p>
     </div>
-  );
-}
-
-/** The sentence for the customer's agent's totals. null = nothing to say yet (« not asked » waits for the test's end). */
-export function testAgentText(locale: VoiceModuleLocale, count: VoiceTestAgentCount, over: boolean): string | null {
-  const n = count.answered;
-  const total = n + count.failed;
-  if (total === 0) return over ? vmText(locale, "testAgentNotAsked") : null;
-  if (n === 0) return vmText(locale, "testAgentNoAnswer");
-  if (n === total) return vmText(locale, n === 1 ? "testAgentAnsweredOne" : "testAgentAnswered", { n });
-  return vmText(locale, n === 1 ? "testAgentSomeOne" : "testAgentSome", { n, total });
-}
-
-/** On the test card, during and after a test: what happened with the customer's agent (counts only). */
-export function TestAgentLine({ locale, count, over }: { locale: VoiceModuleLocale; count: VoiceTestAgentCount; over: boolean }) {
-  const text = testAgentText(locale, count, over);
-  if (!text) return null;
-  return (
-    <p
-      role="status"
-      data-vm-test-agent
-      className="m-0 rounded-2xl border border-[var(--vm-border)] px-3 py-2 text-center text-sm font-semibold leading-snug text-[var(--vm-text)]"
-    >
-      {text}
-    </p>
   );
 }
 
