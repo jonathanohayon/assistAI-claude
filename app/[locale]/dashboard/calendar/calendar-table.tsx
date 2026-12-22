@@ -6,8 +6,6 @@ import { useState, useTransition } from "react";
 import { safeErrorKey } from "@/lib/safe-error-codes";
 import { JERUSALEM_TZ } from "@/lib/tz";
 
-import { editBody, type EditState, openEdit, readsOtherHours, zoneLabel } from "./appointment-edit";
-
 interface CalendarEvent {
   id: string;
   summary: string;
@@ -16,6 +14,26 @@ interface CalendarEvent {
   description: string;
   link: string;
 }
+
+interface EditState {
+  summary: string;
+  startDate: string;
+  startTime: string;
+  endDate: string;
+  endTime: string;
+  description: string;
+}
+
+// Split an ISO datetime into local date + time strings (YYYY-MM-DD, HH:MM).
+const splitIso = (iso: string): { date: string; time: string } => {
+  if (!iso) return { date: "", time: "" };
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return { date: "", time: "" };
+  const tzOffset = d.getTimezoneOffset() * 60_000;
+  const local = new Date(d.getTime() - tzOffset);
+  const [date, timeWithMs] = local.toISOString().split("T");
+  return { date, time: timeWithMs.slice(0, 5) };
+};
 
 const ALL_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -26,7 +44,7 @@ export function CalendarTable({
   timeZone = JERUSALEM_TZ,
 }: {
   initialEvents: CalendarEvent[];
-  /** The account's zone: every hour is shown, edited and saved in it (server and client alike). */
+  /** Tenant timezone used for every displayed date (server and client alike). */
   timeZone?: string;
   /** Admin agissant sur un tenant cible — propagé aux APIs /api/dashboard/calendar. */
   asUserId?: string;
@@ -92,8 +110,17 @@ export function CalendarTable({
   const [isPending, startTransition] = useTransition();
 
   const startEdit = (e: CalendarEvent) => {
+    const s = splitIso(e.start);
+    const en = splitIso(e.end);
     setEditingId(e.id);
-    setEdit(openEdit(e, timeZone));
+    setEdit({
+      summary: e.summary,
+      startDate: s.date,
+      startTime: s.time,
+      endDate: en.date,
+      endTime: en.time,
+      description: e.description,
+    });
     setError(null);
   };
 
@@ -102,31 +129,28 @@ export function CalendarTable({
     setEdit(null);
   };
 
-  const saveEdit = (event: CalendarEvent) => {
+  const saveEdit = (eventId: string) => {
     if (!edit) return;
-    const eventId = event.id;
     setError(null);
     startTransition(async () => {
       const res = await fetch(`/api/dashboard/calendar${qs}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ eventId, ...editBody(edit, event, timeZone) }),
+        body: JSON.stringify({ eventId, ...edit }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         setError(tErr(safeErrorKey(data, "calendar_unavailable")));
         return;
       }
-      // The appointment's moments as the calendar now holds them, with their offset.
-      const saved = ((await res.json().catch(() => null)) as { event?: { start?: string; end?: string } } | null)?.event;
       setEvents((prev) =>
         prev.map((e) =>
           e.id === eventId
             ? {
                 ...e,
                 summary: edit.summary,
-                start: saved?.start ?? e.start,
-                end: saved?.end ?? e.end,
+                start: `${edit.startDate}T${edit.startTime}:00`,
+                end: `${edit.endDate}T${edit.endTime}:00`,
                 description: edit.description,
               }
             : e,
@@ -188,7 +212,7 @@ export function CalendarTable({
                   placeholder={t("titlePlaceholder")}
                   className="rounded-lg border border-[var(--color-border)] bg-white px-3 py-2 text-sm"
                 />
-                <div className="grid gap-2 sm:grid-cols-2">
+                <div className="grid grid-cols-2 gap-2">
                   <label className="flex flex-col gap-1 text-xs text-[var(--color-muted-foreground)]">
                     {t("startLabel")}
                     <div className="flex gap-1">
@@ -232,9 +256,6 @@ export function CalendarTable({
                     </div>
                   </label>
                 </div>
-                {readsOtherHours(e, timeZone) && (
-                  <p className="text-xs text-[var(--color-muted-foreground)]">{t("editZone", { zone: zoneLabel(timeZone, dateLocale) })}</p>
-                )}
                 <textarea
                   value={edit.description}
                   onChange={(ev) =>
@@ -246,7 +267,7 @@ export function CalendarTable({
                 />
                 <div className="flex gap-2">
                   <button
-                    onClick={() => saveEdit(e)}
+                    onClick={() => saveEdit(e.id)}
                     disabled={isPending}
                     className="rounded-full bg-gradient-to-br from-[var(--color-primary)] to-[#be185d] px-4 py-1.5 text-xs font-medium text-white shadow-sm disabled:opacity-50"
                   >

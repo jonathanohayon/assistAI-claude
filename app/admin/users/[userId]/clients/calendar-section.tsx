@@ -8,7 +8,7 @@ import { SyncNowButton } from "@/app/[locale]/dashboard/calendar/sync-button";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { getTenantGoogleClients } from "@/lib/google";
-import { accountTimeZone, DEFAULT_TIME_ZONE } from "@/lib/account-timezone";
+import { JERUSALEM_TZ } from "@/lib/tz";
 import { requireAdminPage } from "@/lib/auth/require-admin-page";
 
 interface CalendarEvent {
@@ -28,11 +28,9 @@ interface CalendarEvent {
 async function fetchEvents(userId: string): Promise<{
   events: CalendarEvent[] | null;
   selectedCalendarId: string;
-  timeZone: string;
 }> {
   const clients = await getTenantGoogleClients(userId);
-  if (!clients) return { events: null, selectedCalendarId: "primary", timeZone: DEFAULT_TIME_ZONE };
-  const timeZone = accountTimeZone({ id: userId, timeZone: clients.timeZone });
+  if (!clients) return { events: null, selectedCalendarId: "primary" };
 
   const timeMin = new Date().toISOString();
   const timeMax = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
@@ -43,7 +41,7 @@ async function fetchEvents(userId: string): Promise<{
     timeMax,
     singleEvents: true,
     orderBy: "startTime",
-    timeZone,
+    timeZone: JERUSALEM_TZ,
     maxResults: 100,
   });
 
@@ -57,7 +55,6 @@ async function fetchEvents(userId: string): Promise<{
       link: e.htmlLink ?? "",
     })),
     selectedCalendarId: clients.calendarId,
-    timeZone,
   };
 }
 
@@ -80,13 +77,11 @@ export async function AdminTenantCalendarSection({ userId }: { userId: string })
 
   let events: CalendarEvent[] | null = [];
   let selectedCalendarId = "primary";
-  let timeZone: string = DEFAULT_TIME_ZONE;
   let error: string | null = null;
   try {
     const r = await fetchEvents(target.id);
     events = r.events;
     selectedCalendarId = r.selectedCalendarId;
-    timeZone = r.timeZone;
   } catch (e) {
     error = e instanceof Error ? e.message : t("errFallback");
   }
@@ -143,7 +138,7 @@ export async function AdminTenantCalendarSection({ userId }: { userId: string })
               initialSelectedId={selectedCalendarId}
               asUserId={target.id}
             />
-            <CalendarTable initialEvents={list} asUserId={target.id} timeZone={timeZone} />
+            <CalendarTable initialEvents={list} asUserId={target.id} />
           </>
         )}
       </section>
