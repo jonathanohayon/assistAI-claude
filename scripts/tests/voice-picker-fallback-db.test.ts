@@ -84,7 +84,7 @@ async function main() {
   const { REALTIME_PROVIDER_MODEL, effectiveRealtimeProvider } = await import("../../lib/realtime-provider");
   const { noEngineOverrides } = await import("../../lib/engine-override");
   const { decideInboundEngine, NO_ENGINE_ALERT } = await import("../../lib/engine-override-load");
-  const { choiceEngineDeps, receptionistListenRate, voiceChoiceFor, voiceChoiceOn, voiceChoiceEngineFailedAlertKey } = await import("../../lib/voice/choice-load");
+  const { choiceEngineDeps, receptionistListenRate, receptionistSpeedKind, voiceChoiceFor, voiceChoiceOn, voiceChoiceEngineFailedAlertKey } = await import("../../lib/voice/choice-load");
   const { currentInboundVoice } = await import("../../lib/voice/store");
   const { getSetting } = await import("../../lib/settings");
   const { parseVoiceV2, voiceV1ToV2 } = await import("tamara-voice");
@@ -262,9 +262,10 @@ async function main() {
             const voice = currentInboundVoice(cfg.voiceConfig, cfg);
             const accountEngine = effectiveRealtimeProvider(cfg.realtimeProvider);
             const today = await voiceChoiceOn(voice, accountEngine, cfg.primaryLanguage, false);
-            // The receptionist's « Écouter » rate is the one addition (OpenAI-served only; absent elsewhere).
-            const { listenRate, ...rest } = choice as typeof choice & { listenRate?: unknown };
-            assert.equal(JSON.stringify(rest), JSON.stringify(today), `${label}: today's choice, byte-identical (but its « Écouter » rate)`);
+            // Two additions only: the receptionist's « Écouter » rate (OpenAI-served only; absent elsewhere) and how its calls take the speed.
+            const { listenRate, speedKind, ...rest } = choice as typeof choice & { listenRate?: unknown; speedKind?: unknown };
+            assert.equal(JSON.stringify(rest), JSON.stringify(today), `${label}: today's choice, byte-identical (but its « Écouter » rate and the speed's word)`);
+            assert.equal(speedKind, receptionistSpeedKind(cfg, accountEngine), `${label}: how the calls take the speed`);
             assert.deepEqual(listenRate ?? null, receptionistListenRate(cfg, voice, accountEngine, false), `${label}: the « Écouter » rate = receptionistListenRate`);
           }
         }
