@@ -597,6 +597,7 @@ async function railFollowsWrites(VOX: string, account: number): Promise<void> {
       await page.keyboard.press("ArrowDown");
       await page.locator("[data-avatar-apply]").click();
       assert.equal(await head(), "01", "avatar: the choice shows at once");
+      assert.equal((await opener.innerText()).trim(), "Changer d'avatar", "avatar: the button's words follow the choice");
       assert.equal(await page.locator("[data-avatar-unsaved]").count(), 1, "avatar: the header says it is not saved yet");
       const stored = () => psql("select coalesce(avatar, 'none') from connectors where id = :'cid';", { cid: created.id }).trim();
       assert.equal(stored(), "none", "avatar: not stored before the save");

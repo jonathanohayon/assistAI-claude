@@ -945,6 +945,7 @@
         "name": "Nom",
         "avatar": {
           "choose": "Choisir un avatar",
+          "change": "Changer d'avatar",
           "alt": "Avatar {n}",
           "none": "Sans avatar",
           "apply": "Choisir"

@@ -261,7 +261,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
             <h1 className="vx-agent-head__name">{name}</h1>
             {canWrite ? (
               <Button variant="secondary" size="sm" onClick={() => setPickingAvatar(true)} disabled={busy} data-avatar-open="">
-                {t("account.agent.avatar.choose")}
+                {t(e.draft.avatar ? "account.agent.avatar.change" : "account.agent.avatar.choose")}
               </Button>
             ) : null}
           </div>

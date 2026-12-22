@@ -159,7 +159,9 @@ async function main() {
       assert.match(html, /<span class="vx-avatar[^"]*" aria-hidden="true" data-agent-avatar="none">É<\/span>/, `${l} ${what}: the initial`);
     }
     assert.ok(!calls({ avatar: "07" }, "+33100000009").includes("data-agent-avatar"), `${l}: a row that names no agent has none`);
-    assert.ok(editor({}).includes("data-avatar-open"), `${l}: the picker's button`);
+    // The picker's button: « Changer d'avatar » once one is chosen, « Choisir un avatar » when none is.
+    const label = (html: string) => (/data-avatar-open=""[^>]*>(.*?)<\/button>/.exec(html)?.[1] ?? "").replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'");
+    assert.deepEqual([label(editor({})), label(editor({ avatar: "07" }))], l === "fr" ? ["Choisir un avatar", "Changer d'avatar"] : ["Choose an avatar", "Change avatar"], `${l}: the picker's button`);
     const closed = editor({ avatar: "07" }, false);
     assert.ok(!closed.includes("data-avatar-open") && closed.includes('data-agent-avatar="07"'), `${l}: write off → the picture, no button`);
   }
