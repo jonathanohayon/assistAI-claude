@@ -14,13 +14,7 @@
 // their times (lib/reminders.ts reminderTextMany), every one of those events
 // is recorded, and the cap counts that one send. A number already reminded
 // on an earlier run is skipped for its other events (deduped, not recorded).
-//
-// A number with no country code on an account that isn't Israeli
-// (lib/local-number-rule.ts): no reminder, not recorded, so a corrected
-// appointment is reminded by a later run. One counts-only
-// `reminders_no_country_code` event per run tells the owner.
 
-import type { LocalNumberRule } from "@/lib/local-number-rule";
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
 import {
   type ReminderLang,
@@ -73,8 +67,6 @@ export interface ReminderDeps {
   /** appointment_reminders rows already stored for these event ids. */
   alreadyReminded(eventIds: string[]): Promise<Array<{ eventId: string; clientPhone: string; status: string }>>;
   callNumber(): Promise<string | null>;
-  /** How this account's "0…" client numbers are read. */
-  localNumbers(): Promise<LocalNumberRule>;
   /** One attempt against the shared limiter; ok = counted. */
   consume(): Promise<RateLimitResult>;
   send(opts: {
@@ -97,10 +89,9 @@ export interface TenantReminderCounts {
   events: number;
   sent: number;
   failed: number;
-  skipped: number; // includes `capped`, `deduped` and `noCountry`
+  skipped: number; // includes `capped` and `deduped`
   capped: number; // events (of capped numbers) not sent
   deduped: number; // events of a number already reminded on an earlier run
-  noCountry: number; // events whose number has no country code
   merged: number; // events folded into the same number's reminder (not skipped)
 }
 
@@ -134,7 +125,7 @@ export async function remindTenant(
 ): Promise<TenantReminderCounts> {
   const timeFormat = new Intl.DateTimeFormat("fr-FR", { timeZone, hour: "2-digit", minute: "2-digit", hour12: false });
   const formatTime = (iso: string) => timeFormat.format(new Date(iso));
-  const counts: TenantReminderCounts = { events: 0, sent: 0, failed: 0, skipped: 0, capped: 0, deduped: 0, noCountry: 0, merged: 0 };
+  const counts: TenantReminderCounts = { events: 0, sent: 0, failed: 0, skipped: 0, capped: 0, deduped: 0, merged: 0 };
 
   const items = (await deps.listEvents())
     .filter((e) => e.id && e.start?.dateTime) // ignore all-day / no id
@@ -155,10 +146,6 @@ export async function remindTenant(
   // Tenant's aitamara number for the "call us" line (none → no line).
   const callNumber = await deps.callNumber();
 
-  const localNumbers = await deps.localNumbers();
-  /** Numbers not reminded for want of a country code: one reminder each. */
-  const noCountry = new Set<string>();
-
   let cappedScope: "account" | "global" | null = null;
 
   // Group tomorrow's not-yet-reminded events by destination number, earliest
@@ -170,14 +157,10 @@ export async function remindTenant(
       counts.skipped++;
       continue;
     }
-    const contact = parseEventContact({ summary: ev.summary, description: ev.description }, localNumbers);
-    const { name, phone, center } = contact;
-    if (contact.noCountry) {
-      counts.skipped++;
-      counts.noCountry++;
-      noCountry.add(contact.written.replace(/\D/g, ""));
-      continue;
-    }
+    const { name, phone, center } = parseEventContact({
+      summary: ev.summary,
+      description: ev.description,
+    });
     if (!phone) {
       counts.skipped++;
       continue; // no usable phone → cannot remind
@@ -262,18 +245,6 @@ export async function remindTenant(
         metadata: { eventId: first.eventId, phone, failure: failureOf(r), ...extraMeta },
       });
     }
-  }
-
-  if (noCountry.size > 0) {
-    // The count only: no number, name, event id or event text.
-    await deps.log({
-      source: "whatsapp",
-      event: "reminders_no_country_code",
-      message: "reminders_no_country_code",
-      level: "warn",
-      userId: tenant.id,
-      metadata: { count: noCountry.size },
-    });
   }
 
   if (cappedScope !== null) {

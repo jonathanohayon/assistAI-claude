@@ -1,4 +1,3 @@
-import type { LocalNumberRule } from "@/lib/local-number-rule";
 import { JERUSALEM_TZ } from "@/lib/tz";
 
 // Rappel de RDV J-1 — utilitaires partagés par le cron
@@ -8,18 +7,10 @@ import { JERUSALEM_TZ } from "@/lib/tz";
 
 export type ReminderLang = "fr" | "he" | "en";
 
-const compact = (raw: string) => raw.trim().replace(/[\s()\-.]/g, "");
-/** Written the local way: "0…" with no country code ("00…" is international). */
-const isLocal = (s: string) => /^0(?!0)/.test(s);
-
-/**
- * A client number in E.164, or null. `local` says how "0…" is read
- * (lib/local-number-rule.ts): every caller states it.
- */
-export function normalizeClientPhone(raw: string, local: LocalNumberRule): string | null {
+/** Normalise un numéro client en E.164 (heuristique Israël pour les locaux). */
+export function normalizeClientPhone(raw: string): string | null {
   if (!raw) return null;
-  let s = compact(raw);
-  if (isLocal(s) && local === "unknown") return null;
+  let s = raw.trim().replace(/[\s()\-.]/g, "");
   if (s.startsWith("+")) return /^\+\d{8,15}$/.test(s) ? s : null;
   if (s.startsWith("00")) s = `+${s.slice(2)}`;
   else if (s.startsWith("0")) s = `+972${s.slice(1)}`; // local IL → +972
@@ -30,13 +21,12 @@ export function normalizeClientPhone(raw: string, local: LocalNumberRule): strin
 /**
  * Extrait nom / téléphone / centre d'un événement Google Calendar produit par
  * /api/calendar/book. Summary = "RDV <centre> — <nom>", description contient
- * "Centre : ..." et "Tel : ...". `written` = the number as it is in the event;
- * `noCountry` = it is a local one that `local` refuses to read.
+ * "Centre : ..." et "Tel : ...".
  */
-export function parseEventContact(
-  ev: { summary?: string | null; description?: string | null },
-  local: LocalNumberRule,
-): { name: string; phone: string | null; center: string; written: string; noCountry: boolean } {
+export function parseEventContact(ev: {
+  summary?: string | null;
+  description?: string | null;
+}): { name: string; phone: string | null; center: string } {
   const summary = ev.summary ?? "";
   const description = ev.description ?? "";
 
@@ -47,15 +37,12 @@ export function parseEventContact(
   const phoneMatch = description.match(
     /(?:tel|t[ée]l[ée]phone|phone)\s*[:：]\s*([+\d\s()\-.]+)/i,
   );
-  const phone = phoneMatch ? normalizeClientPhone(phoneMatch[1], local) : null;
-  const written = phoneMatch?.[1].trim().split("\n")[0].trim() ?? "";
-  // A real number only ("0" alone is nothing to correct).
-  const noCountry = local === "unknown" && !!phoneMatch && isLocal(compact(phoneMatch[1])) && normalizeClientPhone(phoneMatch[1], "israeli") !== null;
+  const phone = phoneMatch ? normalizeClientPhone(phoneMatch[1]) : null;
 
   const centerMatch = description.match(/(?:centre|center)\s*[:：]\s*(.+)/i);
   const center = centerMatch ? centerMatch[1].trim() : "";
 
-  return { name, phone, center, written, noCountry };
+  return { name, phone, center };
 }
 
 /** Date "YYYY-MM-DD" → libellé localisé court (ex. "jeudi 12 juin"). */

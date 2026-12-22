@@ -3,8 +3,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { resolveTargetUserId } from "@/lib/api/auth-guards";
 import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { getTenantGoogleClients } from "@/lib/google";
-import { loadLocalNumberRule } from "@/lib/local-number-rule-load";
-import type { LocalNumberRule } from "@/lib/local-number-rule";
 import { parseEventContact } from "@/lib/reminders";
 import { ensureSheet } from "@/lib/sheets-helpers";
 import { getOrdersSheetId } from "@/lib/tenant-sheets";
@@ -17,8 +15,7 @@ export const dynamic = "force-dynamic";
 // Calendar : chaque RDV pris par l'agent est un event créé par
 // /api/calendar/book (summary "RDV <centre> — <nom>", description "Centre : …"
 // + "Tel : …"). On réutilise parseEventContact (lib/reminders) — exactement la
-// même extraction que le cron J-1 — pour reconstruire la fiche commande. A number
-// it can't read is shown as written, never blank.
+// même extraction que le cron J-1 — pour reconstruire la fiche commande.
 //
 // GET  → liste des réservations (fenêtre J-30 → J+90, triée par date).
 // POST → synchronise ces réservations dans le Google Sheet "Commandes".
@@ -101,7 +98,7 @@ async function readOrdersSheet(
 }
 
 // Construit la fenêtre de lecture et lit les events du calendrier du tenant.
-async function fetchOrdersFromCalendar(g: GoogleClients, timeZone: string, localNumbers: LocalNumberRule): Promise<Order[]> {
+async function fetchOrdersFromCalendar(g: GoogleClients, timeZone: string): Promise<Order[]> {
   const timeMin = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   const timeMax = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString();
 
@@ -120,16 +117,16 @@ async function fetchOrdersFromCalendar(g: GoogleClients, timeZone: string, local
     .filter((e) => e.id && e.start?.dateTime)
     .map((e) => {
       const start = e.start?.dateTime ?? "";
-      const { name, phone, center, written } = parseEventContact(
-        { summary: e.summary, description: e.description },
-        localNumbers,
-      );
+      const { name, phone, center } = parseEventContact({
+        summary: e.summary,
+        description: e.description,
+      });
       // 1re ligne de la description = prestation/description libre.
       const description = (e.description ?? "").split("\n")[0]?.trim() ?? "";
       return {
         id: e.id as string,
         name,
-        phone: phone ?? written,
+        phone: phone ?? "",
         description,
         center,
         start,
@@ -157,8 +154,7 @@ async function fetchOrders(
       /* Sheet inaccessible (droits/suppression) → fallback agenda. */
     }
   }
-  const timeZone = accountTimeZone({ id: userId, timeZone: g.timeZone });
-  return { orders: await fetchOrdersFromCalendar(g, timeZone, await loadLocalNumberRule(userId, timeZone)), source: "calendar" };
+  return { orders: await fetchOrdersFromCalendar(g, accountTimeZone({ id: userId, timeZone: g.timeZone })), source: "calendar" };
 }
 
 export async function GET(req: NextRequest) {
@@ -208,7 +204,7 @@ export async function POST(req: NextRequest) {
   // Export = snapshot des réservations de l'AGENDA vers le Sheet (et non une
   // relecture du Sheet, ce que ferait fetchOrders quand un Sheet est lié).
   const timeZone = accountTimeZone({ id: r.userId, timeZone: g.timeZone });
-  const orders = await fetchOrdersFromCalendar(g, timeZone, await loadLocalNumberRule(r.userId, timeZone));
+  const orders = await fetchOrdersFromCalendar(g, timeZone);
 
   // Stratégie simple et déterministe : on (ré)écrit tout l'onglet. ensureSheet
   // garantit l'existence du tab + des en-têtes, puis on remplace les lignes de
@@ -233,8 +229,7 @@ export async function POST(req: NextRequest) {
       o.date,
       o.start ? time.format(new Date(o.start)) : "",
       o.name,
-      // As text when it isn't E.164: Sheets would drop the 0 of "06…".
-      o.phone && !/^\+\d+$/.test(o.phone) ? `'${o.phone}` : o.phone,
+      o.phone,
       o.description,
       o.center,
     ]);

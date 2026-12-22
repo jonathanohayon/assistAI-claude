@@ -249,7 +249,6 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   recap_email_code_sent: "tenant", // web
   recap_email_confirmed: "tenant", // web
   reminders_capped: "tenant", // web
-  reminders_no_country_code: "tenant", // web
   expired_number_warning_failed: "admin", // web; our e-mail supplier failing
   expired_number_warning_sent: "tenant", // web
   renewal_reminder_failed: "admin", // web; W2 admin: our e-mail supplier failing

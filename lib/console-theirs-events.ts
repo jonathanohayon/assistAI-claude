@@ -90,7 +90,6 @@ export const CONSOLE_EVENTS_FR = {
   generic: "Un événement a été enregistré.",
   appointment_reminder_sent: "Rappel de rendez-vous envoyé au client.",
   appointment_reminder_failed: "Le rappel de rendez-vous n'a pas pu être envoyé au client{reason}.",
-  reminders_no_country_code: "Rappels non envoyés : {count}. Le numéro du client n'a pas d'indicatif de pays. Ajoutez-le dans le rendez-vous (ex. +33).",
   whatsapp_failed_owner: "Le résumé d'appel n'a pas pu vous être envoyé sur WhatsApp{reason}.",
   notify_failed: "La notification n'a pas pu vous être envoyée sur WhatsApp{reason}.",
   whatsapp_failed_client: "Le message WhatsApp au client n'a pas pu être envoyé{reason}.",
@@ -143,10 +142,10 @@ export const CONSOLE_EVENTS_FR = {
   connector_deleted: "Agent supprimé.",
 } as const;
 export type ConsoleEventKey = keyof typeof CONSOLE_EVENTS_FR;
-export type ConsoleTextValues = { name?: string; reason?: string; date?: string; plan?: string; details?: string; count?: string };
+export type ConsoleTextValues = { name?: string; reason?: string; date?: string; plan?: string; details?: string };
 export type ConsoleText = (key: ConsoleEventKey, values?: ConsoleTextValues) => string;
 export const consoleTextFr: ConsoleText = (key, values) =>
-  (CONSOLE_EVENTS_FR[key] as string).replace(/\{(name|reason|date|plan|details|count)\}/g, (_m, k: keyof ConsoleTextValues) => values?.[k] ?? "");
+  (CONSOLE_EVENTS_FR[key] as string).replace(/\{(name|reason|date|plan|details)\}/g, (_m, k: keyof ConsoleTextValues) => values?.[k] ?? "");
 
 /**
  * call_metrics (W2, VP 09/12): the worker's per-call measures. The tenant
