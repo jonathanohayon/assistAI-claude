@@ -4,6 +4,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
+import { runExpiredNumbers } from "@/lib/expired-numbers";
+import { expiredNumbersDeps } from "@/lib/expired-numbers-deps";
 import { runHealthChecks } from "@/lib/health-checks";
 import { logEvent } from "@/lib/logger";
 import { runMinutesAdminAlerts } from "@/lib/minutes-admin-alerts";
@@ -52,6 +54,11 @@ import { notTryAccount } from "@/lib/voice-try/predicate";
 //      same period / usage as the customer warnings, and nothing a call waits
 //      on. FAIL-OPEN: wrapped, it never changes 1-4 or the cron's status; the
 //      response is unchanged (nothing added).
+//
+//   6) Numbers of expired accounts (lib/expired-numbers.ts): a warning, then
+//      the release 30 days after the paid period. EXPIRED_NUMBERS_RELEASE
+//      unset = DRY: reads, counts, one log line; no e-mail, no write, no
+//      release. FAIL-OPEN, last, the response is unchanged.
 
 export async function GET(req: NextRequest) {
   const auth = requireInternalSecret(req);
@@ -165,6 +172,9 @@ export async function GET(req: NextRequest) {
   } catch (e) {
     console.error("[cron/billing] minutes admin alerts failed:", (e as Error)?.name ?? "Error");
   }
+
+  // ─── Phase 6 : numbers of expired accounts (never throws) ───────────────
+  await runExpiredNumbers(expiredNumbersDeps);
 
   return NextResponse.json({
     ok: true,

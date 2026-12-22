@@ -37,6 +37,7 @@ export const AUDIT_EVENTS = {
   subscription_payment_rejected: { reason: "a payment we refused to activate (closed reason code): refund evidence", keep: ["orderId", "reason"] },
   subscription_payment_duplicate: { reason: "an HYP transaction replayed on another order, refused", keep: ["orderId", "txnId"] },
   renewal_reminder_sent: { reason: "the customer was told before the period ended (consumer notice)", keep: ["periodEnd"] },
+  expired_number_warning_sent: { reason: "the customer was told their numbers will be released, and when (consumer notice)", keep: ["periodEnd", "releaseAt"] },
   // ── account lifecycle ──────────────────────────────────────────────────
   signup_verified: { reason: "account created and verified (e-mail sign-up): the trial starts", keep: [] },
   signup_google: { reason: "account created (Google sign-up): the trial starts", keep: ["plan"] },
@@ -64,7 +65,7 @@ export const AUDIT_EVENTS = {
   connector_number_rollback: { reason: "a connector number bought then released at once (rolled back)", keep: ["claimId", "connectorId", "provider", "released", "accountId"] },
   connector_number_released: { reason: "a connector number released", keep: ["claimId", "connectorId", "provider", "after", "accountId"] },
   connector_number_released_trial_end: { reason: "a connector number released at the trial's end", keep: ["claimId"] },
-  connector_number_release_queued: { reason: "a connector number queued for release (trial end / deletion)", keep: ["claimId", "reason"] },
+  connector_number_release_queued: { reason: "a connector number queued for release (trial end / deletion / 30 days after an unpaid subscription)", keep: ["claimId", "reason"] },
   connector_number_release_failed: { reason: "a connector number NOT released yet (retried by the cleanup)", keep: ["claimId", "connectorId", "accountId", "outcome"] },
   connector_deleted: { reason: "a connector removed and what happened to its number", keep: ["connectorId", "claimId", "release"] },
 } as const satisfies Record<string, AuditSpec>;
