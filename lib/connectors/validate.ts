@@ -7,11 +7,13 @@
 //   created and tested first, its number attached later by the claim
 //   (POST …/numbers/claim { connectorId }: "nobody takes a number before
 //   their agent has answered a test").
-// PATCH  { name?, url?, mode?, voiceConfig?, enabled?, rotateSecret?, acknowledgeLegacyConversion? }
+// PATCH  { name?, avatar?, url?, mode?, voiceConfig?, enabled?, rotateSecret?, acknowledgeLegacyConversion? }
+//   avatar: an id of lib/connectors/avatars.ts, or null = none.
 //   omitted = the stored value is kept. The number can't be changed in B4
 //   (phoneNumberId in a PATCH → 400 number_not_editable). A secret is never
 //   accepted from the client: it is generated server-side (an unknown key).
 
+import { isConnectorAvatar, type ConnectorAvatar } from "./avatars";
 import type { ConnectorMode } from "./types";
 
 export const CONNECTOR_NAME_MAX = 80;
@@ -34,6 +36,8 @@ export type ConnectorCreate = {
 
 export type ConnectorPatch = {
   name?: string;
+  /** null = « Sans avatar ». */
+  avatar?: ConnectorAvatar | null;
   url?: string;
   mode?: ConnectorMode;
   voiceConfig?: Record<string, unknown> | null;
@@ -48,7 +52,7 @@ const isPlainObject = (x: unknown): x is Record<string, unknown> =>
   typeof x === "object" && x !== null && !Array.isArray(x);
 
 const CREATE_KEYS = ["name", "url", "mode", "phoneNumberId", "voiceConfig", "enabled", "acknowledgeLegacyConversion"];
-const PATCH_KEYS = ["name", "url", "mode", "voiceConfig", "enabled", "rotateSecret", "acknowledgeLegacyConversion"];
+const PATCH_KEYS = ["name", "avatar", "url", "mode", "voiceConfig", "enabled", "rotateSecret", "acknowledgeLegacyConversion"];
 
 function nameOk(v: unknown): v is string {
   return typeof v === "string" && v.trim().length > 0 && v.trim().length <= CONNECTOR_NAME_MAX;
@@ -94,6 +98,7 @@ export function parseConnectorPatch(body: unknown): { ok: true; value: Connector
   if ("name" in body && !nameOk(body.name)) bad.push("name");
   if ("url" in body && !urlOk(body.url)) bad.push("url");
   if ("mode" in body && !modeOk(body.mode)) bad.push("mode");
+  if ("avatar" in body && body.avatar !== null && !isConnectorAvatar(body.avatar)) bad.push("avatar");
   if ("rotateSecret" in body && typeof body.rotateSecret !== "boolean") bad.push("rotateSecret");
   common(body, bad);
   if (bad.length) return { ok: false, error: "invalid_body", fields: bad };
@@ -102,6 +107,7 @@ export function parseConnectorPatch(body: unknown): { ok: true; value: Connector
     acknowledgeLegacyConversion: body.acknowledgeLegacyConversion === true,
   };
   if ("name" in body) v.name = (body.name as string).trim();
+  if ("avatar" in body) v.avatar = body.avatar as ConnectorAvatar | null;
   if ("url" in body) v.url = (body.url as string).trim();
   if ("mode" in body) v.mode = body.mode as ConnectorMode;
   if ("voiceConfig" in body) v.voiceConfig = body.voiceConfig as Record<string, unknown> | null;

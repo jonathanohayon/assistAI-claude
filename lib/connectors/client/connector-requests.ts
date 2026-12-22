@@ -3,7 +3,7 @@
 // what is sent. Every route is an EXISTING one; nothing here is new on the
 // server, and every one of them sits behind CONNECTORS_WRITE (the server
 // answers 404 connectors_write_off when it is closed for the session):
-//   patch  → PATCH  /api/dashboard/connectors/[id]   { name?, url?, mode?, enabled?, rotateSecret?, acknowledgeLegacyConversion? }
+//   patch  → PATCH  /api/dashboard/connectors/[id]   { name?, avatar?, url?, mode?, enabled?, rotateSecret?, acknowledgeLegacyConversion? }
 //   remove → DELETE /api/dashboard/connectors/[id]   (B4's soft delete)
 //   test   → POST   /api/dashboard/connectors/[id]/test
 // Nothing the server (or the customer's agent) sent is ever turned into
@@ -45,6 +45,8 @@ export function connectorRefusal(status: number, body: unknown): ConnectorRefusa
 
 export type ConnectorPatchBody = {
   name?: string;
+  /** null = « Sans avatar ». */
+  avatar?: string | null;
   url?: string;
   mode?: ConnectorMode;
   enabled?: boolean;

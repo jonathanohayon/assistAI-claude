@@ -852,6 +852,9 @@ export const connectors = pgTable("connectors", {
   secret: text("secret"),
   voiceConfig: jsonb("voice_config"),
   enabled: boolean("enabled").notNull().default(true),
+  // 0081: the picture its owner chose, an id of lib/connectors/avatars.ts;
+  // NULL = none. Purely visual: never on the call path.
+  avatar: text("avatar"),
   phoneNumberId: uuid("phone_number_id")
     .unique("connectors_phone_number_id_unique")
     .references(() => phoneNumbers.id, { onDelete: "set null" }),
