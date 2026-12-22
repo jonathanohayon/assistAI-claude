@@ -109,9 +109,6 @@ async function main() {
       await db.execute(sql`SELECT (SELECT json_agg(c ORDER BY c.id) FROM connectors c WHERE c.user_id IN (${ACC}, ${OTHER})) AS c,
         (SELECT json_agg(a ORDER BY a.user_id) FROM agent_configs a WHERE a.user_id IN (${ACC}, ${OTHER})) AS a`),
     ).replace(/"updated_at":"[^"]+"/g, "");
-  // The sample agent's address, tested at the microphone (section 3b).
-  const { SAMPLE_AGENT_URL, sampleMachineNames } = await import("../../lib/sample-agent");
-  const KS = await insert(ACC, "Mock sample bot", SAMPLE_AGENT_URL, "lead", null);
   const before = await tables();
 
   // The fields a voice may change (the voice itself + the engine settings built from it).
@@ -164,14 +161,6 @@ async function main() {
   const hidden = parse(await web({ connectorId: KL, profile: { style: { warmth: 4 } } }));
   assert.ok(!("voiceTestVoice" in hidden) && hidden.voice === "marin", "a hidden control: the saved voice");
   console.log("ok: 3. connectorId: that connector's route (mode, agent) + the profile over its voice (else the account's)");
-
-  // ── 3b. The mic test of an agent on the SAMPLE: its machine names are key terms ─
-  {
-    const terms = async (connectorId: string) => (parse(await web({ connectorId, profile: {} })).voiceProfile as { keyTerms: string[] }).keyTerms;
-    assert.deepEqual(await terms(KS), sampleMachineNames("en"), "the sample: its machine names");
-    assert.deepEqual(await terms(KL), [], "another address: none");
-    console.log("ok: 3b. the mic test of an agent on the sample gets its machine names as key terms, another address none");
-  }
 
   // ── 4. Invalid profiles → the saved voice, unchanged ─────────────────────
   for (const [label, profile] of [

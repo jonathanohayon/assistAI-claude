@@ -33,8 +33,6 @@ const LIMITS = {
   speakingStyle: 300,
   voiceName: 40,
 } as const;
-/** The most key terms a voice profile holds. */
-export const KEY_TERMS_MAX = LIMITS.terms.maxItems;
 
 export const voiceProfileSchema = z
   .object({
