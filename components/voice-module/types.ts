@@ -377,8 +377,15 @@ export interface VoiceModuleDevData {
   speedRange: { min: number; max: number };
 }
 
+/**
+ * How the voice on screen takes the speed: "exact" = a number is honoured; "steps" = the five notches only;
+ * "asked" = the notches are an instruction to the voice (the result varies). A site's data; absent = unknown.
+ */
+export type VoiceSpeedKind = "exact" | "steps" | "asked";
+
 export interface VoiceModuleProps {
   devFields?: VoiceModuleDevData;
+  speedKind?: VoiceSpeedKind;
 }
 
 // ── « Réglages développeur »: the DESCRIBED admin fields (VP 16/12, « described admin fields ») ─────────────────

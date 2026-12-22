@@ -2,12 +2,13 @@
 // chaque appel. Appelée par le cron (/api/cron/campaign-dispatch) et au
 // démarrage d'une campagne (route status). Idempotent et borné par `limit`.
 
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { appSettings, campaignContacts } from "@/lib/db/schema";
 import { claimCampaignJobs } from "@/lib/campaigns/claim";
 import { dialContact } from "@/lib/campaigns/dial";
+import { isDialOutcomeUnknown } from "@/lib/campaigns/dial-outcome";
 import { dialCallerId } from "@/lib/campaigns/from-number";
 import { dispatchMode, type DryRunCounts } from "@/lib/campaigns/dispatch-mode";
 import type { SalesTrialRefusal } from "@/lib/campaigns/sales-trial-cap";
@@ -149,6 +150,18 @@ export async function dispatchDueJobs(
     // the unchecked number (lib/campaigns/from-number.ts).
     const callerId = await dialCallerId({ userId: job.campaignUserId, campaignId: job.campaignId, fromNumber: job.fromNumber });
     try {
+      // The durable mark comes BEFORE the call: once a call is placed, nothing
+      // below may put the contact back in the queue (it would be dialled
+      // twice). Only a row still 'claimed' is marked: a row another writer
+      // changed since the claim is left alone and not dialled. The terminal
+      // status comes later from /api/agent/campaign-result, and nothing here
+      // writes the row after the dial, so a fast result is never overwritten.
+      const marked = await db
+        .update(campaignContacts)
+        .set({ status: "calling", callState: "dialing", callStateAt: sql`now()` })
+        .where(and(eq(campaignContacts.id, job.contactId), eq(campaignContacts.status, "claimed")))
+        .returning({ id: campaignContacts.id });
+      if (marked.length === 0) continue;
       await d.dial({
         phoneNumber: job.phoneNumber,
         fromNumber: callerId,
@@ -157,23 +170,30 @@ export async function dispatchDueJobs(
         contactId: job.contactId,
         userId: job.userId,
       });
-      // Marque "calling" — repassera en terminal via /api/agent/campaign-result.
-      await db
-        .update(campaignContacts)
-        .set({ status: "calling", callState: "dialing", callStateAt: sql`now()` })
-        .where(eq(campaignContacts.id, job.contactId));
-      dialed++;
-      bump(job.campaignId, "dialed");
-      await logEvent({
-        source: "web",
-        event: "campaign_dial",
-        message: `Dialling contact ${job.contactId} (attempt ${job.attempts})`,
-        userId: job.userId,
-        metadata: { campaignId: job.campaignId, contactId: job.contactId, attempt: job.attempts },
-      });
     } catch (e) {
       failed++;
       bump(job.campaignId, "failed");
+      if (isDialOutcomeUnknown(e)) {
+        // The request that places the call was sent and no clear refusal came
+        // back (timeout, lost connection, server error): the phone may be
+        // ringing. The contact is NOT put back in the queue, it would be
+        // called twice. It stays 'calling'; a result from the worker ends it
+        // if the call exists.
+        await logEvent({
+          source: "web",
+          event: "campaign_dial_failed",
+          level: "error",
+          message: `Dial outcome unknown (contact ${job.contactId}), not queued again: ${
+            e instanceof Error ? e.message : "unknown"
+          }`,
+          userId: job.userId,
+          metadata: { campaignId: job.campaignId, contactId: job.contactId, outcome: "unknown" },
+        });
+        continue;
+      }
+      // NO call was placed (the mark threw, the dial failed before its
+      // request, or the request was clearly refused): the one case that puts
+      // the contact back in the queue.
       await requeue(job.contactId);
       await logEvent({
         source: "web",
@@ -185,6 +205,23 @@ export async function dispatchDueJobs(
         userId: job.userId,
         metadata: { campaignId: job.campaignId, contactId: job.contactId },
       });
+      continue;
+    }
+    // The call is placed. Nothing from here on reaches the catch above.
+    dialed++;
+    bump(job.campaignId, "dialed");
+    try {
+      await logEvent({
+        source: "web",
+        event: "campaign_dial",
+        message: `Dialling contact ${job.contactId} (attempt ${job.attempts})`,
+        userId: job.userId,
+        metadata: { campaignId: job.campaignId, contactId: job.contactId, attempt: job.attempts },
+      });
+    } catch (e) {
+      // logEvent swallows its own insert failures (lib/logger.ts); this covers
+      // the rest, so a log problem never undoes or hides a placed call.
+      console.error("[dispatch] campaign_dial logging failed", e instanceof Error ? e.name : "unknown");
     }
   }
 
