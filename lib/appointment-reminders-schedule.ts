@@ -22,7 +22,7 @@ type Days = Record<string, string>;
 /**
  * What the job remembers: its last finished run, and per account the last day
  * ("YYYY-MM-DD") it is done with (`done`) and whose missing country codes its
- * owner was told about (`told`).
+ * owner was told about (`told`; "<account>:failed" = a run that failed for it).
  */
 export type RemindersState = { lastRun: number | null; done: Days; told: Days };
 
