@@ -79,7 +79,7 @@ function AgentCard({
     <li className="vx-agent" data-agent={agent.id} data-pill={paused ? "paused" : agent.pill}>
       <div className="vx-agent__head">
         <div className="vx-agent__who">
-          <AgentAvatar avatar={agent.avatar} name={name} alt={(n) => t("account.agent.avatar.alt", { n })} size="row" />
+          <AgentAvatar avatar={agent.avatar} name={name} alt={(n) => t("account.agent.avatar.alt", { n })} size="card" />
           <h3>
             <Link href={voxAgentHref(locale, agent.id)} className="vx-agent__link">
               {name}

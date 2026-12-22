@@ -23,7 +23,7 @@ interface Ctx {
 //   — NEVER the remote body; writes last_test_at / last_test_ok ("legacy":
 //   read-only, lastTestAt null).
 //   429 { error: "rate_limited" } + Retry-After: the account's ONE budget for
-//   reaching its own agent (lib/connectors/agent-reach-policy.ts, 5 per
+//   reaching its own agent (lib/connectors/agent-reach-policy.ts, 10 per
 //   account per 10 min, the shared DB limiter), SHARED with the microphone
 //   test of a "voice" connector (POST /api/vox/mic-session). Counted only
 //   when the agent is about to be called (a refused test is not counted).

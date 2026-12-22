@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { auth } from "@/auth";
@@ -7,8 +7,13 @@ import { safeErrorResponse } from "@/lib/api/safe-error";
 import { db } from "@/lib/db";
 import { inboundContractRefresh } from "@/lib/agent-config-contracts";
 import { agentConfigs, users } from "@/lib/db/schema";
+import { companyName } from "@/lib/business";
+import { currentCompanySheet, planSheetWrite } from "@/lib/knowledge/store";
 import { engineLanguageSaveRefusal } from "@/lib/engine-language-save";
 import { siteOnlyRefusal } from "@/lib/api/site-guard";
+
+/** The sheet's own cap on the name (lib/knowledge/contract.ts). */
+const COMPANY_NAME_MAX = 120;
 
 interface ProfileBody {
   displayName?: string;
@@ -37,10 +42,32 @@ export async function POST(req: NextRequest) {
   try {
     const displayName = body.displayName?.trim();
     if (displayName) {
-      await db
-        .update(users)
-        .set({ displayName })
-        .where(eq(users.id, session.user.id));
+      const userId = session.user.id;
+      await db.transaction(async (tx) => {
+        // The company sheet's name is the one callers hear (lib/business.ts
+        // companyName): filled here only when the sheet has none, never
+        // replaced. Rows locked so a sheet save at the same time isn't lost.
+        const [row] = await tx
+          .select({ companySheet: users.companySheet, business: agentConfigs.business })
+          .from(users)
+          .innerJoin(agentConfigs, eq(agentConfigs.userId, users.id))
+          .where(eq(users.id, userId))
+          .for("update");
+        const plan =
+          row && !companyName(row.business)
+            ? planSheetWrite(currentCompanySheet(row.companySheet, row.business), { identity: { name: displayName.slice(0, COMPANY_NAME_MAX) } })
+            : null;
+        await tx
+          .update(users)
+          .set({ displayName, ...(plan?.ok ? { companySheet: sql`${JSON.stringify(plan.sheet)}::jsonb` } : {}) } as never)
+          .where(eq(users.id, userId));
+        if (plan?.ok) {
+          await tx
+            .update(agentConfigs)
+            .set({ business: sql`${JSON.stringify(plan.business)}::jsonb`, updatedAt: new Date() } as never)
+            .where(eq(agentConfigs.userId, userId));
+        }
+      });
     }
 
     if (

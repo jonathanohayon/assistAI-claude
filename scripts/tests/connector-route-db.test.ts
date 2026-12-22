@@ -158,6 +158,50 @@ async function main() {
   assert.equal(alerts.length, 0);
   console.log("ok: 1. zero rows + account agent ON = today's payload (= routing bypassed), on A, B and web");
 
+  // ── 1b. A phone call with no time zone stored is counted, once per account ─
+  {
+    const { LIVE_INBOUND_EFFECTS } = await import("../../lib/agent/session-config/inbound");
+    const { NO_TIME_ZONE_EVENT } = await import("../../lib/no-time-zone-event");
+    const { EVENT_CLASSES } = await import("../../lib/event-classes");
+    assert.equal(EVENT_CLASSES[NO_TIME_ZONE_EVENT], "admin");
+    assert.equal(DRY_INBOUND_EFFECTS.noteCallWithoutTimeZone, undefined, "the dry run counts nothing");
+    const written = async () =>
+      (await db.execute(sql`SELECT message, metadata FROM events WHERE user_id = ${ACC} AND event = ${NO_TIME_ZONE_EVENT}`)) as unknown as Array<{ message: string; metadata: unknown }>;
+    const pending: Promise<void>[] = [];
+    const counted = fx({
+      noteCallWithoutTimeZone: (id, site) => {
+        const p = LIVE_INBOUND_EFFECTS.noteCallWithoutTimeZone!(id, site);
+        pending.push(p);
+        return p;
+      },
+    });
+    const callCounted = async (q: Record<string, string>) => {
+      const text = await call(q, counted);
+      await Promise.all(pending);
+      return text;
+    };
+    await callCounted(web);
+    assert.equal(pending.length, 0, "a dashboard test is not a call");
+    await db.execute(sql`UPDATE users SET time_zone = 'Europe/Paris' WHERE id = ${ACC}`);
+    await callCounted(onA);
+    assert.equal(pending.length, 0, "a stored zone is not counted");
+    await db.execute(sql`UPDATE users SET time_zone = NULL WHERE id = ${ACC}`);
+    assert.equal(await callCounted(onA), zeroA, "the payload does not change");
+    await callCounted(onB);
+    await callCounted(onA);
+    const rows = await written();
+    assert.equal(rows.length, 1, "three calls, one event");
+    assert.deepEqual(rows[0].metadata, { site: "reception" });
+    await db.execute(sql`DELETE FROM events WHERE user_id = ${ACC} AND event = ${NO_TIME_ZONE_EVENT}`);
+    await db.execute(sql`UPDATE users SET site = 'vox' WHERE id = ${ACC}`);
+    await callCounted(onA);
+    assert.deepEqual((await written()).map((r) => r.metadata), [{ site: "vox" }]);
+    await db.execute(sql`UPDATE users SET site = 'reception' WHERE id = ${ACC}`);
+    const boom = fx({ noteCallWithoutTimeZone: async () => { throw new Error("mock failure"); } });
+    assert.equal(await call(onA, boom), zeroA, "a failing count changes nothing on the call");
+    console.log("ok: 1b. a phone call with no zone stored: one admin event per account, with its site; tests and stored zones not counted");
+  }
+
   // ── 2. One enabled connector on B ──────────────────────────────────────
   const sealed = sealSecret(CONNECTOR_SECRET);
   assert.ok(sealed !== CONNECTOR_SECRET && !sealed.includes(CONNECTOR_SECRET), "the stored secret is sealed");
@@ -212,6 +256,108 @@ async function main() {
     assert.ok(!("connectorRoute" in parse(noKey)), "no SECRETS_KEY: no token");
     assert.equal(noKey, without(connB, "connectorRoute"), "no SECRETS_KEY: the connector payload minus the token");
     console.log("ok: 2b. B3 token: served on the connector route only, verifies (account + connector), absent without SECRETS_KEY");
+  }
+
+  // ── 2d. The SAMPLE agent's address: its machine names join the key terms ─
+  // PROVOKED DB STATE (restored below): the connector's address, then its voice.
+  {
+    const { SAMPLE_AGENT_URL, sampleMachineNames } = await import("../../lib/sample-agent");
+    const terms = (t: string) => (parse(t).voiceProfile as { keyTerms: string[] }).keyTerms;
+    const stored = async () => JSON.stringify(await db.execute(sql`SELECT voice_config FROM connectors WHERE id = ${K}`));
+    assert.deepEqual(terms(connB), [], "presence: no key term on the customer's own address");
+    const storedBefore = await stored();
+    await setRow(sql`url = ${SAMPLE_AGENT_URL}`);
+    const sample = await call(onB);
+    assert.deepEqual(terms(sample), sampleMachineNames("en"), "the sample's address: the names in the call's language");
+    const o = parse(sample);
+    const b = parse(connB);
+    (o.voiceProfile as { keyTerms: string[] }).keyTerms = [];
+    assert.equal(JSON.stringify({ ...o, clientAgent: 0 }), JSON.stringify({ ...b, clientAgent: 0 }), "nothing else changes");
+    assert.equal(await stored(), storedBefore, "nothing is stored");
+    await setRow(sql`voice_config = ${JSON.stringify({ ...DEFAULT_VOICE, keyTerms: ["Acme", "moka"] })}::jsonb`);
+    assert.deepEqual(terms(await call(onB)), ["Acme", "moka", ...sampleMachineNames("en").filter((n) => n !== "Moka")], "the customer's own first, no duplicate");
+    for (const near of [`${SAMPLE_AGENT_URL}/`, `${SAMPLE_AGENT_URL}?x=1`]) {
+      await setRow(sql`url = ${near}`);
+      assert.deepEqual(terms(await call(onB)), ["Acme", "moka"], `not the sample's exact address: ${near}`);
+    }
+    // The sample's connector switched off: its agent isn't served, so neither are its names.
+    await setRow(sql`url = ${SAMPLE_AGENT_URL}, voice_config = NULL, enabled = false`);
+    assert.equal(await call(onB), recA, "switched off: the reception payload, byte for byte");
+    await setRow(sql`url = ${BOT_HOOK}, enabled = true`);
+    assert.equal(await call(onB), connB, "back on the customer's own address: today's bytes, nothing left behind");
+    console.log("ok: 2d. the sample's exact address: its machine names as key terms, nothing stored, any other address unchanged");
+  }
+
+  // ── 2c. "lead": the agent's own script, never the receptionist's ───────
+  // PROVOKED DB STATE (restored below): the connector in "lead" mode, a
+  // company sheet, orders on and a transfer number on the account.
+  {
+    const { leadAgentGreeting } = await import("../../lib/agent/lead-agent");
+    const [before] = (await db.execute(sql`SELECT tools_config, transfer_number, business, greeting_instructions FROM agent_configs WHERE user_id = ${ACC}`)) as unknown as Array<Record<string, unknown>>;
+    await db.execute(sql`UPDATE agent_configs SET transfer_number = '+15550000199', business = ${JSON.stringify({ centres: [{ id: "c1", name: "Mock Centre" }] })}::jsonb,
+      instructions = 'SCRIPT-RECEPTION', greeting_instructions = 'Greet the caller briefly.' WHERE user_id = ${ACC}`);
+    // A RECEPTION account keeps its receptionist in "lead" mode: only the agent's own field tells the modes apart.
+    {
+      const asVoice = parse(await call(onB));
+      await setRow(sql`mode = 'lead'`);
+      const asLead = parse(await call(onB));
+      assert.deepEqual(asLead.clientAgent, { url: BOT_HOOK, secret: CONNECTOR_SECRET, mode: "lead" }, "presence: lead is served");
+      assert.ok((asLead.instructions as string).includes("SCRIPT-RECEPTION"));
+      assert.equal(JSON.stringify({ ...asLead, clientAgent: 0 }), JSON.stringify({ ...asVoice, clientAgent: 0 }), "reception account: the receptionist's payload, byte for byte");
+      await setRow(sql`mode = 'voice'`);
+    }
+    await db.execute(sql`UPDATE users SET site = 'vox' WHERE id = ${ACC}`);
+    const voiceMode = parse(await call(onB));
+    const reception = parse(await call(onA));
+    await setRow(sql`mode = 'lead'`);
+    const lead = parse(await call(onB));
+    const text = lead.instructions as string;
+    // Presence controls: the receptionist's script and tools ARE there on the other routes.
+    for (const p of [voiceMode, reception]) {
+      assert.ok((p.instructions as string).includes("SCRIPT-RECEPTION"));
+      assert.equal((p.features as Record<string, boolean>).calendar, true);
+      assert.ok(p.business, "the sheet's tools");
+      assert.match(p.greetingInstructions as string, /^Greet the caller briefly/);
+    }
+    assert.deepEqual(lead.clientAgent, { url: BOT_HOOK, secret: CONNECTOR_SECRET, mode: "lead" });
+    assert.match(text, /appelle d'abord `ask_client_agent`/);
+    assert.match(text, /transfer_call/);
+    assert.ok(!text.includes("SCRIPT-RECEPTION") && !/CAPACITÉS ACTIVÉES/.test(text), "nothing of the receptionist's script");
+    assert.ok(!text.includes(CONNECTOR_NAME), "the internal name is never said");
+    assert.deepEqual(languageStatements(text).slice(0, 1), ["en"], "the call's language block is kept");
+    const f = lead.features as Record<string, boolean>;
+    assert.deepEqual([f.calendar, f.crm, lead.ordersEnabled, lead.business, lead.knowledge], [false, false, false, null, null], "no booking, contact, order or sheet tool");
+    assert.ok(!("calendarPlaces" in lead));
+    assert.equal(lead.transferNumber, "+15550000199", "transfer kept");
+    assert.equal(lead.greetingInstructions, leadAgentGreeting("en"), "a spoken greeting, not the account's directive");
+    assert.ok(!/book_appointment|caller_hint/.test(lead.perCallContextTemplate as string));
+    const MINE = ["instructions", "greetingInstructions", "features", "ordersEnabled", "business", "knowledge", "perCallContextTemplate", "calendarPlaces", "clientAgent"];
+    for (const k of new Set([...Object.keys(lead), ...Object.keys(voiceMode)]))
+      if (!MINE.includes(k)) assert.deepEqual(lead[k], voiceMode[k], `${k}: unchanged by the mode`);
+    // A caller with past visits: known to the receptionist, never to the agent's voice (it knows nothing about the business).
+    {
+      const visits = { visits: 3, lastVisitAt: "2026-01-05T10:00:00.000Z", nextVisitAt: null, regular: false, name: "Mocka" };
+      const known = { ...fx(), getClientProfile: async () => visits } as unknown as Effects;
+      assert.equal(parse(await call(onB, known)).clientProfile, null, "lead: no visit history");
+      await setRow(sql`mode = 'voice'`);
+      assert.deepEqual(parse(await call(onB, known)).clientProfile, visits, "presence: voice mode is still served it");
+      await setRow(sql`mode = 'lead'`);
+    }
+    // The agent can't be asked (no secret): no promise to ask it, and still not the receptionist's script.
+    await setRow(sql`secret = NULL`);
+    const alone = parse(await call(onB));
+    assert.ok(!("clientAgent" in alone));
+    assert.ok(!/ask_client_agent|SCRIPT-RECEPTION/.test(alone.instructions as string));
+    assert.match(alone.instructions as string, /N'invente aucun fait/);
+    assert.equal((alone.features as Record<string, boolean>).calendar, false);
+    assert.equal(alone.greetingInstructions, leadAgentGreeting("en"));
+    await setRow(sql`secret = ${sealed}, mode = 'voice'`);
+    await db.execute(sql`UPDATE users SET site = 'reception' WHERE id = ${ACC}`);
+    await db.execute(sql`UPDATE agent_configs SET transfer_number = ${before.transfer_number as string}, business = ${before.business === null ? null : JSON.stringify(before.business)}::jsonb,
+      instructions = 'Mock instructions.', greeting_instructions = ${before.greeting_instructions as string} WHERE user_id = ${ACC}`);
+    assert.equal(await call(onB), connB, "2c restored: voice mode is section 2's payload again, byte for byte");
+    reset();
+    console.log("ok: 2c. lead: its own instructions / greeting, no reception tool, transfer kept; agent not served → no promise, no script");
   }
 
   // ── 3. The connector OFF ───────────────────────────────────────────────

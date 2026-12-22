@@ -1,4 +1,4 @@
-import { SAMPLE_AGENT_URL, SAMPLE_QUESTIONS, type SampleQuestionId } from "@/lib/sample-agent";
+import { isSampleAgentUrl, SAMPLE_AGENT_URL, SAMPLE_QUESTIONS, type SampleQuestionId } from "@/lib/sample-agent";
 
 // Task C (the default sample agent): whether it is LIVE. A CODE constant, not
 // an env switch (Jonathan: nothing UI-facing is switched off in prod by env).
@@ -11,7 +11,7 @@ import { SAMPLE_AGENT_URL, SAMPLE_QUESTIONS, type SampleQuestionId } from "@/lib
 export const VOX_SAMPLE_AGENT_LIVE: boolean = true;
 
 /** The sample agent's address (served by our main site), for the FE. */
-export { SAMPLE_AGENT_URL, SAMPLE_QUESTIONS, type SampleQuestionId };
+export { isSampleAgentUrl, SAMPLE_AGENT_URL, SAMPLE_QUESTIONS, type SampleQuestionId };
 
 /**
  * The try card's preset question chips, in order (VP 21/12: a budget, milk
@@ -26,9 +26,4 @@ export const TRY_QUESTION_IDS = ["budget", "milk", "espresso"] as const satisfie
  */
 export function fillSampleAgent(setUrl: (url: string) => void): void {
   setUrl(SAMPLE_AGENT_URL);
-}
-
-/** The editor's marker: this agent's stored address IS the sample's (exact match). */
-export function isSampleAgentUrl(url: string | null | undefined): boolean {
-  return url === SAMPLE_AGENT_URL;
 }

@@ -156,6 +156,13 @@ console.log("ok: 2. budgets — every amount form; cups / grams / people / secon
   const cmp = ask("Quelle différence entre l'Automatique Lait et la Double Chaudière ?", "fr");
   assert.ok(cmp.includes(byId("auto-lait").name.fr.replace(/^l'/, "")) && cmp.includes(byId("double-chaudiere").name.fr.replace(/^la /, "")), `a comparison names both: ${cmp}`);
   assert.equal(parseIntent("compare the Moka and the Dual Boiler").kind, "compare");
+  // Speech recognition writes « la mocha » for « la Moka » (several engines, voice run of 22/12): the same machine.
+  for (const [q, l] of [["Combien coûte la mocha ?", "fr"], ["Combien coûte la moca ?", "fr"], ["How much is the mocha?", "en"]] as const) {
+    assert.match(ask(q, l), /\bMoka\b.*35 euros/i, q);
+  }
+  assert.match(ask("Entre la mocha et l'espresso vapeur, laquelle choisir ?", "fr"), /Moka.*Espresso Vapeur/, "both compared");
+  // A mocha to DRINK is not that machine.
+  assert.doesNotMatch(ask("I want to make a mocha at home", "en"), /the Moka, at 35 euros, is a stovetop/i);
   for (const [q, l] of [["Je veux acheter la Moka", "fr"], ["Can I order the Moka?", "en"], ["אפשר להזמין את המוקה?", "he"]] as const) {
     assert.ok(/agent d'exemple\s:\srien n'est vendu ni enregistré|sample agent: nothing is sold or recorded|סוכנת לדוגמה: שום דבר לא נמכר ולא נרשם/.test(ask(q, l)), `${l}: a purchase → the honest example line`);
   }

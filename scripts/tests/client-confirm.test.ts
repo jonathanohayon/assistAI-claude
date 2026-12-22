@@ -176,21 +176,23 @@ async function main() {
       description: `Rendez-vous\nLieu : Demo Salon Centre\nTel : ${CALLER}\nEmail : dana@example.com`,
       start: { dateTime: "2026-11-19T10:30:00+02:00", timeZone: "Asia/Jerusalem" },
     };
-    const meta = cancelledAppointmentMeta(gEvent);
+    const meta = cancelledAppointmentMeta(gEvent, "Asia/Jerusalem");
     assert.deepEqual(meta, { date: "2026-11-19", time: "10:30", location: "Demo Salon Centre" });
     assert.doesNotMatch(JSON.stringify(meta), /5555550|Dana|example\.com/, "no caller name, number or email");
-    // The instant is read in Asia/Jerusalem whatever offset Google returns it in.
-    assert.deepEqual(cancelledAppointmentMeta({ start: { dateTime: "2026-11-19T08:30:00Z" } }), { date: "2026-11-19", time: "10:30" });
-    assert.deepEqual(cancelledAppointmentMeta({ start: { dateTime: "2026-07-01T23:30:00Z" } }), { date: "2026-07-02", time: "02:30" }, "summer time, day boundary");
+    // The instant is read in the account's zone whatever offset Google returns it in.
+    assert.deepEqual(cancelledAppointmentMeta({ start: { dateTime: "2026-11-19T08:30:00Z" } }, "Asia/Jerusalem"), { date: "2026-11-19", time: "10:30" });
+    assert.deepEqual(cancelledAppointmentMeta({ start: { dateTime: "2026-07-01T23:30:00Z" } }, "Asia/Jerusalem"), { date: "2026-07-02", time: "02:30" }, "summer time, day boundary");
+    // An account with its own zone: the same instant, in ITS day and hour.
+    assert.deepEqual(cancelledAppointmentMeta({ start: { dateTime: "2026-11-19T02:30:00Z" } }, "America/New_York"), { date: "2026-11-18", time: "21:30" });
     // Google's own location field wins over the description line; legacy "Centre :" line.
-    assert.equal(cancelledAppointmentMeta({ ...gEvent, location: "Demo Salon Annexe" })!.location, "Demo Salon Annexe");
-    assert.equal(cancelledAppointmentMeta({ ...gEvent, description: "Rendez-vous\nCentre : Ashdod\nTel : x" })!.location, "Ashdod");
-    assert.equal("location" in cancelledAppointmentMeta({ ...gEvent, description: `Tel : ${CALLER}` })!, false, "no place line → no place");
+    assert.equal(cancelledAppointmentMeta({ ...gEvent, location: "Demo Salon Annexe" }, "Asia/Jerusalem")!.location, "Demo Salon Annexe");
+    assert.equal(cancelledAppointmentMeta({ ...gEvent, description: "Rendez-vous\nCentre : Ashdod\nTel : x" }, "Asia/Jerusalem")!.location, "Ashdod");
+    assert.equal("location" in cancelledAppointmentMeta({ ...gEvent, description: `Tel : ${CALLER}` }, "Asia/Jerusalem")!, false, "no place line → no place");
     // No timed start → nothing stored (the old fallback applies).
-    assert.equal(cancelledAppointmentMeta({ start: { date: "2026-11-19" } }), null, "all-day event");
-    assert.equal(cancelledAppointmentMeta({ start: { dateTime: "nope" } }), null);
-    assert.equal(cancelledAppointmentMeta({}), null);
-    assert.equal(cancelledAppointmentMeta(null), null);
+    assert.equal(cancelledAppointmentMeta({ start: { date: "2026-11-19" } }, "Asia/Jerusalem"), null, "all-day event");
+    assert.equal(cancelledAppointmentMeta({ start: { dateTime: "nope" } }, "Asia/Jerusalem"), null);
+    assert.equal(cancelledAppointmentMeta({}, "Asia/Jerusalem"), null);
+    assert.equal(cancelledAppointmentMeta(null, "Asia/Jerusalem"), null);
 
     // The confirm uses the cancel event's own date FIRST (no lookup at all).
     const DATED_CANCEL = ev("cancel_success", { eventId: "gcal-1", ...meta }, -10);

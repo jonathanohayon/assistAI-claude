@@ -129,6 +129,7 @@ const CLEAN2 = id(0x5d); // active: cleanup, attached (kept)
 const OLDF = id(0x5e); // active vox: replay of old-form rows (0070)
 const OLDP = id(0x5f); // active vox: old-form pending in flight, unattachedClaimCount (0070)
 const OFA = id(0x60); // active vox: the offer token (section 11)
+const WORLD = id(0x62); // active vox: numbers outside Israel (section 12)
 const OFB = id(0x61); // active vox: the offer token, another user (section 11)
 
 type Json = Record<string, unknown> & { error?: string };
@@ -284,6 +285,7 @@ async function main() {
     [OLDP, "user", "active", "vox"],
     [OFA, "user", "active", "vox"],
     [OFB, "user", "active", "vox"],
+    [WORLD, "user", "active", "vox"],
   ] as const) {
     await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, subscription_status, subscription_period, paid_until, email_verified, locale, site)
       VALUES (${uid}, ${`${uid.slice(-4)}@connector-numbers.example.test`}, 'x', ${role}, 'premium', ${status}, 'monthly', ${paidUntil}, true, 'fr', ${site})`);
@@ -766,6 +768,7 @@ async function main() {
   // account, which no route creates: the "another connector" case).
   setEnv("CONNECTOR_NUMBERS", "on");
   fake.available = Array.from({ length: 20 }, (_, k) => IL(60 + k));
+  const IL_TERMS = { country: "IL", type: "local" } as const;
   const T0 = Date.parse("2026-12-01T10:00:00.000Z");
   offerTok.offerTokenDeps.now = () => T0;
   as(OFA);
@@ -808,12 +811,12 @@ async function main() {
   // Signed with the RAW SECRETS_KEY (no derivation label): refused; the same claims under the derived key pass below.
   const raw = currentKeyForDerivation()!;
   const exp1 = claims1.exp as number;
-  const rawTok = offerTok.signOffer({ userId: OFA, connectorId: xa, e164s: n1, exp: exp1 }, raw);
+  const rawTok = offerTok.signOffer({ userId: OFA, connectorId: xa, e164s: n1, terms: IL_TERMS, exp: exp1 }, raw);
   assert.deepEqual(await offerClaim(xa, n1[0], 0xd4, rawTok), INVALID, "a token signed with the raw secret → offer_invalid");
-  assert.equal(offerTok.signOffer({ userId: OFA, connectorId: xa, e164s: n1, exp: exp1 }, offerTok.offerKey()!), tok1, "the derived key re-signs the same token");
+  assert.equal(offerTok.signOffer({ userId: OFA, connectorId: xa, e164s: n1, terms: IL_TERMS, exp: exp1 }, offerTok.offerKey()!), tok1, "the derived key re-signs the same token");
   // Another connector of the SAME account: refused with A/X's token; its own token passes the offer (then 404: deleted).
   assert.deepEqual(await offerClaim(ya, n1[0], 0xd5, tok1), INVALID, "A/X's token for connector Y → offer_invalid");
-  const tokY = offerTok.signOffer({ userId: OFA, connectorId: ya, e164s: n1, exp: exp1 }, offerTok.offerKey()!);
+  const tokY = offerTok.signOffer({ userId: OFA, connectorId: ya, e164s: n1, terms: IL_TERMS, exp: exp1 }, offerTok.offerKey()!);
   assert.deepEqual(await offerClaim(ya, n1[0], 0xd5, tokY), { status: 404, body: { error: "not_found" } }, "PRESENCE: Y's own token passes the offer check (404 = the connector check after it)");
   // Another account: A/X's token refused for B, on A's connector and on B's own.
   as(OFB);
@@ -850,6 +853,132 @@ async function main() {
   assert.deepEqual(await proposeNum("IL", { connectorId: xa }), { status: 502, body: { error: "search_failed" } }, "a search timeout → 502 search_failed");
   fake.fail.searchTimeout = false;
   console.log("ok: 11. offer: ≤ 5 numbers + a token; unproposed / tampered / raw-secret / other user / other connector → offer_invalid; expired → offer_expired; fresh token on see-others; search timeout → 502");
+
+  // ── 12. Numbers outside Israel ─────────────────────────────────────────
+  {
+    const C = await import("../../lib/connectors/number-countries");
+    const { appSettings } = await import("../../lib/db/schema");
+    const US = (i: number) => `+1212555${String(1000 + i)}`;
+    const PR = "+17875551000";
+    const num = (e164: string, country: string, needsAddress = false) => ({ e164, country, voice: true, needsAddress });
+    fake.countries = {
+      IL: { prices: { local: 5.5 }, numbers: [] },
+      US: { prices: { local: 1.15 }, numbers: [num(PR, "PR"), ...[1, 2, 3].map((i) => num(US(i), "US"))] },
+      FR: { prices: { local: 1.35, national: 1.35 }, rules: 2, numbers: [num("+33155501000", "FR", true)] },
+      BB: { prices: { local: 27 }, numbers: [num("+12465551000", "BB")] },
+      DE: { prices: {}, numbers: [], unreadable: true },
+      CA: { prices: { local: 1.15 }, numbers: [num("+14165551000", "CA")] },
+      XK: { prices: { local: 1 }, numbers: [] },
+    };
+    const saved = { ...C.numberCountryDeps };
+    let clock = Date.now();
+    C.numberCountryDeps.now = () => new Date(clock);
+    const lines = async () => (await db.execute(sql`SELECT event, message, metadata FROM events WHERE event = 'number_countries_read' ORDER BY created_at`)) as unknown as Json[];
+
+    // The read: one line, stored, not read again while fresh.
+    assert.equal(await C.refreshNumberCountries(), "read");
+    assert.equal(await C.refreshNumberCountries(), "fresh");
+    const [line, ...more] = await lines();
+    assert.equal(more.length, 0, "one line");
+    assert.equal(line.message, "Open: IL CA US | documents: FR | price: BB | unavailable: DE | of which not readable: DE | no dialling code: XK");
+    assert.ok(!/[+@]|\$|1\.15/.test(JSON.stringify(line)), "country codes and reasons only");
+
+    // The switch in the code is off: the list is read and nothing else changes.
+    as(WORLD);
+    const wa = draftId(await createDraft(0x50));
+    const only = { countries: [{ code: "IL", dialCode: "972", available: true }], defaultCountry: "IL" };
+    assert.deepEqual(await C.loadNumberCountries(WORLD), only, "switch off: Israel alone");
+    const CLOSED = { status: 400, body: { error: "country_unavailable" } };
+    assert.deepEqual(await proposeNum("US", { connectorId: wa }), CLOSED, "switch off: US closed");
+    const good = offerTok.issueOffer({ userId: WORLD, connectorId: wa, e164s: [US(1)], terms: { country: "US", type: "local" } })!;
+    const before = purchases();
+    assert.deepEqual(await claim({ e164: US(1), country: "US", idempotencyKey: key(0xe0), connectorId: wa, offerToken: good }), CLOSED, "switch off: a valid offer buys nothing either");
+    assert.equal(purchases(), before);
+
+    C.numberCountryDeps.worldOpen = () => true;
+    await db.execute(sql`UPDATE users SET time_zone = 'America/New_York' WHERE id = ${WORLD}`);
+    assert.deepEqual(await C.loadNumberCountries(WORLD), {
+      countries: [
+        { code: "BB", dialCode: "1", available: false, reason: "price" },
+        { code: "CA", dialCode: "1", available: true },
+        { code: "DE", dialCode: "49", available: false, reason: "unavailable" },
+        { code: "FR", dialCode: "33", available: false, reason: "documents" },
+        { code: "IL", dialCode: "972", available: true },
+        { code: "US", dialCode: "1", available: true },
+      ],
+      defaultCountry: "US",
+    });
+    await db.execute(sql`UPDATE users SET time_zone = 'Europe/Paris' WHERE id = ${WORLD}`);
+    assert.equal((await C.loadNumberCountries(WORLD)).defaultCountry, "IL", "a closed country is never the default");
+    await db.execute(sql`UPDATE users SET site = 'reception' WHERE id = ${WORLD}`);
+    assert.deepEqual(await C.loadNumberCountries(WORLD), only, "a reception account: Israel alone");
+    assert.deepEqual(await proposeNum("US", { connectorId: wa }), CLOSED);
+    await db.execute(sql`UPDATE users SET site = 'vox' WHERE id = ${WORLD}`);
+
+    assert.deepEqual(await proposeNum("FR", { connectorId: wa }), CLOSED, "FR asks for documents");
+    const us = await proposeNum("US", { connectorId: wa });
+    assert.deepEqual((us.body.numbers as Json[]).map((x) => x.e164), [US(1), US(2), US(3)], "never the Puerto Rico number, though it is +1 too");
+    const token = us.body.offerToken as string;
+    const readable = JSON.stringify(us.body) + Buffer.from(token.split(".")[0], "base64url").toString("utf8");
+    assert.ok(!/1\.15|usd|price/i.test(readable), "our price is neither in the answer nor in the decoded offer");
+    const take = (k: number, e164 = US(1), country = "US", offerToken = token) => claim({ e164, country, idempotencyKey: key(k), connectorId: wa, offerToken });
+    const bought = purchases();
+    assert.deepEqual(await take(0xe1, US(1), "CA"), INVALID, "the US offer does not buy as Canada");
+
+    // Asked again at purchase: each change refuses, and buys nothing.
+    fake.countries.US.rules = 1;
+    assert.deepEqual(await take(0xe2), CLOSED, "documents asked since");
+    fake.countries.US.rules = 0;
+    fake.countries.US.prices.local = 2;
+    assert.deepEqual(await take(0xe3), { status: 400, body: { error: "offer_expired" } }, "dearer than our list");
+    fake.countries.US.prices.local = 7;
+    assert.deepEqual(await take(0xe4), CLOSED, "over the ceiling");
+    fake.countries.US.prices.local = 1.15;
+    fake.countries.US.numbers[1].needsAddress = true;
+    assert.deepEqual(await take(0xe5), { status: 409, body: { error: "number_taken" } }, "this number now needs an address");
+    fake.countries.US.numbers[1].needsAddress = false;
+    fake.countries.US.unreadable = true;
+    assert.deepEqual(await take(0xe6), { status: 502, body: { error: "purchase_failed" } }, "not readable → nothing bought");
+    fake.countries.US.unreadable = false;
+    assert.equal(purchases(), bought, "nothing bought by any of them");
+
+    // The supplier refuses the purchase itself: one alert, a clear refusal.
+    fake.fail.purchase = true;
+    assert.deepEqual(await take(0xe7), { status: 502, body: { error: "purchase_failed" } });
+    fake.fail.purchase = false;
+    assert.ok(alerts.some((x) => x.key === "number_purchase_refused:US"), "an alert to us");
+
+    const got = await take(0xe8);
+    assert.equal(got.status, 201, JSON.stringify(got.body));
+    const [row] = (await db.execute(sql`SELECT country_code FROM phone_numbers WHERE phone_number = ${US(1)}`)) as unknown as Array<{ country_code: string }>;
+    assert.equal(row.country_code, "US");
+    const told = alerts[alerts.length - 1];
+    assert.ok(told.body.includes("Country: US") && told.body.includes("Price: $1.15 a month"), told.body);
+    fake.countries.US.rules = 1;
+    assert.equal((await take(0xe8)).status, 201, "the same key again: the same answer, whatever the country became");
+    fake.countries.US.rules = 0;
+
+    // Stale or failed: the list is kept for a day, then Israel alone.
+    const all = fake.countries;
+    clock += 21 * 3600_000;
+    fake.countries = undefined;
+    assert.equal(await C.refreshNumberCountries(), "failed");
+    assert.equal((await C.loadNumberCountries(WORLD)).countries.length, 6, "a failed read keeps the list until it expires");
+    fake.countries = Object.fromEntries(Object.entries(all).map(([k, v]) => [k, { ...v, unreadable: true }]));
+    assert.equal(await C.refreshNumberCountries(), "failed", "too many countries unread = a failed read");
+    clock += 4 * 3600_000;
+    assert.deepEqual(await C.loadNumberCountries(WORLD), only, "older than a day → Israel alone");
+    assert.deepEqual(await proposeNum("US", { connectorId: wa }), CLOSED);
+    fake.countries = all;
+    assert.equal(await C.refreshNumberCountries(), "read");
+    await db.update(appSettings).set({ value: "not json" }).where(sql`${appSettings.key} = ${C.NUMBER_COUNTRIES_KEY}`);
+    assert.deepEqual(await C.loadNumberCountries(WORLD), only, "an unreadable row → Israel alone");
+    setEnv("CONNECTOR_NUMBERS", "dry");
+    assert.equal(await C.refreshNumberCountries(), "dry", "dry: the supplier is not asked");
+    setEnv("CONNECTOR_NUMBERS", "on");
+    Object.assign(C.numberCountryDeps, saved);
+    console.log("ok: 12. outside Israel: read once a day (one line), asked again at purchase, country bound to the offer, Israel alone when not read");
+  }
 
   assert.deepEqual(network, [], "no network at all");
   console.log("connector-numbers-db: ok");

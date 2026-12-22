@@ -11,12 +11,14 @@ export interface DigestStats {
   transfers: number;
 }
 
-const TZ = "Asia/Jerusalem";
+import { JERUSALEM_TZ } from "@/lib/tz";
 
-/** Offset (ms) of Asia/Jerusalem from UTC at instant `d`. */
-function tzOffsetMs(d: Date): number {
+const DAY_MS = 24 * 3600_000;
+
+/** Offset (ms) of `timeZone` from UTC at instant `d`. */
+function tzOffsetMs(d: Date, timeZone: string): number {
   const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: TZ,
+    timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -30,23 +32,29 @@ function tzOffsetMs(d: Date): number {
   return asUtc - Math.floor(d.getTime() / 1000) * 1000;
 }
 
-/** Local midnight (Asia/Jerusalem) of the calendar day `YYYY-MM-DD`, as a UTC instant. */
-function jerusalemMidnight(day: string): Date {
+/** Midnight in `timeZone` of the calendar day `YYYY-MM-DD`, as a UTC instant. */
+function localMidnight(day: string, timeZone: string): Date {
   const [y, m, dd] = day.split("-").map(Number);
   const guess = new Date(Date.UTC(y, m - 1, dd));
   // Two passes handle the DST switch days.
-  let t = guess.getTime() - tzOffsetMs(guess);
-  t = guess.getTime() - tzOffsetMs(new Date(t));
+  let t = guess.getTime() - tzOffsetMs(guess, timeZone);
+  t = guess.getTime() - tzOffsetMs(new Date(t), timeZone);
   return new Date(t);
 }
 
-/** Yesterday in Asia/Jerusalem: `day` (YYYY-MM-DD) and its [start, end) UTC window. */
-export function yesterdayWindow(now: Date): { day: string; start: Date; end: Date } {
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(now); // YYYY-MM-DD
+/** Yesterday in the account's zone: `day` (YYYY-MM-DD) and its [start, end) UTC window. */
+export function yesterdayWindow(now: Date, timeZone: string = JERUSALEM_TZ): { day: string; start: Date; end: Date } {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone }).format(now); // YYYY-MM-DD
   const [y, m, d] = today.split("-").map(Number);
   const yd = new Date(Date.UTC(y, m - 1, d - 1));
   const day = yd.toISOString().slice(0, 10);
-  return { day, start: jerusalemMidnight(day), end: jerusalemMidnight(today) };
+  return { day, start: localMidnight(day, timeZone), end: localMidnight(today, timeZone) };
+}
+
+/** The day before `w`, in the same zone: the one a move of the account to an eastern zone can jump over. */
+export function windowBefore(w: { start: Date }, timeZone: string): { day: string; start: Date; end: Date } {
+  // Noon of `w`'s own day: a clock change never makes "yesterday" of it another day.
+  return yesterdayWindow(new Date(w.start.getTime() + DAY_MS / 2), timeZone);
 }
 
 export function shouldSendDigest(stats: DigestStats): boolean {
@@ -56,7 +64,7 @@ export function shouldSendDigest(stats: DigestStats): boolean {
 function dayLabel(day: string, lang: DigestLang): string {
   const [y, m, d] = day.split("-").map(Number);
   return new Intl.DateTimeFormat(lang === "he" ? "he-IL" : lang === "en" ? "en-GB" : "fr-FR", {
-    timeZone: TZ,
+    timeZone: JERUSALEM_TZ, // `day` is a date, read at noon UTC: the same day in this zone
     weekday: "long",
     day: "numeric",
     month: "long",

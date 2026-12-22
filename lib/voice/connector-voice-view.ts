@@ -61,6 +61,7 @@ import { getStoredPerMinuteUsd } from "@/lib/finance/rates-storage";
 import { getMeasuredPerMinute } from "@/lib/finance/measured-per-minute-storage";
 import type { MeasuredPerMinute } from "@/lib/finance/measured-per-minute";
 import { readStoredVoice, storedVoiceRow } from "@/lib/voice/read";
+import { speedKindOf, type SpeedKind } from "@/lib/voice/speed-kind";
 import { currentInboundVoice } from "@/lib/voice/store";
 import { byDisplayOrder, slugForVoice, slugOption } from "@/lib/voice/voice-slugs";
 
@@ -98,6 +99,8 @@ export type VoiceViewControl = {
   stop: number;
   isDefault: boolean;
   fromPreset: boolean;
+  /** The speed control only: how the engine takes it (lib/voice/speed-kind.ts), a neutral word, never the engine. */
+  speedKind?: SpeedKind;
 };
 
 export type VoiceViewLanguage = { code: CallLanguage; isDefault: boolean };
@@ -130,6 +133,14 @@ export type VoiceLanguageEntry = {
    * byOption's entries; the top-level byLanguage never carries it.
    */
   served?: ServedDisplay;
+  /**
+   * What the vox screen says about the engine a call in that language is served on, as neutral words (never the
+   * engine). Only in byOption's entries, like `served`: reception's payload never carries them.
+   *   answerAtRisk  it may misreport the customer's agent's answer (Gemini);
+   *   paceBarely    the pace hardly moves it (GPT-Live).
+   */
+  answerAtRisk?: true;
+  paceBarely?: true;
 };
 
 /** M3: one engine option the developer can pick (vox only; supplier / name / version / raw from the catalogue). */
@@ -396,6 +407,15 @@ function viewModel(engine: RealtimeProvider, cfg: ChoiceAccountRow, voice: Voice
   return live ? GPT_LIVE_MODEL : engineModel(engine, cfg, voice);
 }
 
+/** byOption's extra fields for the engine a call is served on: its public name + the neutral notes (vox only). */
+export function servedNotes(engine: RealtimeProvider, model: string, runs: string = model): Pick<VoiceLanguageEntry, "served" | "answerAtRisk" | "paceBarely"> {
+  return {
+    served: servedDisplay(model),
+    ...(engine === "gemini" ? { answerAtRisk: true as const } : {}),
+    ...(runs === GPT_LIVE_MODEL ? { paceBarely: true as const } : {}),
+  };
+}
+
 export async function loadConnectorVoiceView(
   userId: string,
   connectorId: string,
@@ -428,15 +448,15 @@ export async function loadConnectorVoiceView(
   if (!resolved || !engine || !model || !cfg || !stored || !profile) return { profile, engine, model, ifMatch, display: { controls: [], languages: [] } };
 
   const opened = await deps.opened();
-  const controlsOn = (e: RealtimeProvider): VoiceViewControl[] => {
+  const controlsOn = (e: RealtimeProvider, m: string): VoiceViewControl[] => {
     const out: VoiceViewControl[] = [];
     for (const c of styleControls(e, viewer, opened)) {
       const s = scaleState(stored, c.key);
-      if (s) out.push({ key: c.key, inTest: c.inTest, stop: s.stop, isDefault: s.isDefault, fromPreset: s.fromPreset });
+      if (s) out.push({ key: c.key, inTest: c.inTest, stop: s.stop, isDefault: s.isDefault, fromPreset: s.fromPreset, ...(c.key === "speed" ? { speedKind: speedKindOf(e, m === GPT_LIVE_MODEL) } : {}) });
     }
     return out;
   };
-  const controls = controlsOn(engine);
+  const controls = controlsOn(engine, model);
 
   const table = await deps.engineLanguages();
   /** The call languages `voice` speaks on `e` (ui-core callLanguages over our engine × language table). */
@@ -461,9 +481,10 @@ export async function loadConnectorVoiceView(
    * offered and their byLanguage entries. `only` = an EXPLICIT engine option:
    * no language fallback in the view (only the languages that engine / model
    * speaks itself); absent = today's fallback-widened list. `withServed` adds
-   * each entry's `served` display (M3, switch on).
+   * each entry's `served` display (M3, switch on). `gptLive` = the GPT-Live option: the voice layer sees OpenAI there
+   * (pairVoiceEngine), so how it takes the pace is said from GPT-Live itself, before the save as after it.
    */
-  const buildLanguages = async (b: unknown, only: ((l: CallLanguage) => boolean) | null, withServed: boolean) => {
+  const buildLanguages = async (b: unknown, only: ((l: CallLanguage) => boolean) | null, withServed: boolean, gptLive = false) => {
     const served: Partial<Record<CallLanguage | "auto", Served>> = {};
     for (const key of [...CALL_START_LANGUAGES, "auto"] as const) {
       try {
@@ -500,8 +521,9 @@ export async function loadConnectorVoiceView(
         const eq = equivalentVoice(k, s.engine);
         equivalentOf[k] = eq && live.has(eq.id) ? eq.id : null;
       }
-      const entry: VoiceLanguageEntry = { engineTag: engineTagFor(s.engine, s.model), voices, controls: controlsOn(s.engine), equivalentOf };
-      if (withServed) entry.served = servedDisplay(s.model);
+      const runs = gptLive && s.engine === "openai" ? GPT_LIVE_MODEL : s.model;
+      const entry: VoiceLanguageEntry = { engineTag: engineTagFor(s.engine, s.model), voices, controls: controlsOn(s.engine, runs), equivalentOf };
+      if (withServed) Object.assign(entry, servedNotes(s.engine, s.model, runs));
       byLanguage[l] = entry;
     }
     return { served, offered, byLanguage };
@@ -559,7 +581,7 @@ export async function loadConnectorVoiceView(
   // For an "auto" agent it IS today's list (the same entries + `served`); an explicit agent's is rebuilt as "auto".
   const autoBuild = currentPair
     ? await buildLanguages(asAuto(base), null, true)
-    : { served, byLanguage: Object.fromEntries(Object.entries(byLanguage).map(([l, e]) => [l, { ...e!, served: servedDisplay(served[l as CallLanguage]!.model) }])) as Partial<Record<CallLanguage, VoiceLanguageEntry>> };
+    : { served, byLanguage: Object.fromEntries(Object.entries(byLanguage).map(([l, e]) => [l, { ...e!, ...servedNotes(served[l as CallLanguage]!.engine, served[l as CallLanguage]!.model) }])) as Partial<Record<CallLanguage, VoiceLanguageEntry>> };
   byOption.auto = { byLanguage: autoBuild.byLanguage };
   servedByOption.auto = servedOut(autoBuild.served);
   const options: EngineOptionView[] = [];
@@ -571,7 +593,7 @@ export async function loadConnectorVoiceView(
   for (const p of pairs) {
     const speaks = (l: string) => speaksPair(p, l, table);
     // GPT-Live speaks with OpenAI's voices and controls (engine-choice.ts voiceEngineOf): the voice layer never sees « openai_live ».
-    const b = await buildLanguages(withEngine(base, pairVoiceEngine(p.engine), p.model), speaks, true);
+    const b = await buildLanguages(withEngine(base, pairVoiceEngine(p.engine), p.model), speaks, true, p.engine === GPT_LIVE_STORED);
     const key = optionKeyFor(p.engine, p.model);
     options.push({
       key,

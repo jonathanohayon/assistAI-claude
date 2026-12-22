@@ -28,6 +28,7 @@ import { AgentEditor } from "../../components/vox/AgentEditor";
 import type { VoxAgent } from "../../components/vox/agents";
 import { voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
+import { SettingsSection } from "../../components/vox/sections";
 import { ToastProvider } from "../../components/vox/Toast";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import { contrast, tokenBlock } from "./lib/vox-source-rules";
@@ -111,7 +112,8 @@ function tipOffenders(html: string): string[] {
 {
   for (const l of VOX_LOCALES) {
     const word = voxMessages(l).Vox.settings!.fixed as string;
-    const html = editor(l, true);
+    assert.doesNotMatch(editor(l, true), /data-fixed/, `${l}: the agent page has no fixed row (they are on « Fonctionnement »)`);
+    const html = wrap(l, h(SettingsSection, { locale: l, n: "01", tabl: 1 }));
     const tags = html.match(/<span class="vx-tag" data-fixed-tag="">[^<]*<\/span>/g) ?? [];
     assert.equal(tags.length, 2, `${l}: the holding line and the response limit carry the tag`);
     for (const t of tags) assert.ok(t.endsWith(`>${word}</span>`), `${l}: the tag reads « ${word} »`);

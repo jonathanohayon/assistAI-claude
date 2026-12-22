@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
+import { accountTimeZone } from "@/lib/account-timezone";
 import { callTypeForCall } from "@/lib/call-type-db";
 import { callIdFromRequest } from "@/lib/call-id";
 import { markForwardingTestCall } from "@/lib/forwarding-test-db";
@@ -390,14 +391,15 @@ export async function POST(req: NextRequest) {
     const google = await getTenantGoogleClients(user.id);
     if (google?.sheetId) {
       const now = new Date();
+      const timeZone = accountTimeZone({ id: user.id, timeZone: google.timeZone });
       const date = now.toLocaleDateString("fr-FR", {
-        timeZone: "Asia/Jerusalem",
+        timeZone,
         day: "2-digit",
         month: "2-digit",
         year: "numeric",
       });
       const heure = now.toLocaleTimeString("fr-FR", {
-        timeZone: "Asia/Jerusalem",
+        timeZone,
         hour: "2-digit",
         minute: "2-digit",
       });

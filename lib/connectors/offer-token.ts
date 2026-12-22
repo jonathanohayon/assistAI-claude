@@ -5,11 +5,12 @@
 // for THIS connector, less than OFFER_TTL_MS ago. So nobody buys a number the
 // product never offered them (an arbitrary +972 sent to the claim route).
 //
-// Format: base64url(JSON { v: 1, u: userId, c: connectorId, n: [e164…], exp })
+// Format: base64url(JSON { v: 2, u: userId, c: connectorId, n: [e164…],
+//         g: country, t: number type, exp })
 //         + "." + base64url(HMAC-SHA256(offerKey, <the first part>)).
 //   exp = milliseconds since the epoch (issued at + OFFER_TTL_MS).
-// SIGNED, not encrypted: it carries ids and the numbers already shown to the
-// same account, never a secret.
+// SIGNED, not encrypted: anyone can read it in the browser. It carries ids and
+// the numbers already shown to the same account; never a secret, never our price.
 //
 // Key: the current SECRETS_KEY (E1's master key, parsed and validated by
 // lib/crypto/secret-box.ts currentKeyForDerivation: the repo's one master
@@ -29,11 +30,13 @@ import { currentKeyForDerivation } from "@/lib/crypto/secret-box";
 // Installs E1's misconfigured-key reporter, as lib/crypto/derived-keys.ts does.
 import "@/lib/crypto/unreadable-secret";
 
+import type { NumberTerms } from "./number-countries";
+
 type Env = Record<string, string | undefined>;
 
 /** The derivation label: the ONE place it is written. */
 export const OFFER_KEY_LABEL = "connector-number-offer-v1";
-export const OFFER_TOKEN_VERSION = 1;
+export const OFFER_TOKEN_VERSION = 2;
 /** An offer is valid for 10 minutes. */
 export const OFFER_TTL_MS = 10 * 60_000;
 /** The most numbers one proposal shows (and one token names): ./offer-limits.ts, client-safe, shared with the wizard. */
@@ -55,13 +58,24 @@ const b64u = (b: Buffer) => b.toString("base64url");
 const mac = (key: Buffer, body: string) => createHmac("sha256", key).update(body, "utf8").digest();
 const norm = (id: string) => id.toLowerCase();
 
-export type OfferClaims = { userId: string; connectorId: string; e164s: readonly string[]; exp: number };
+/** What the token says of the offer. The price stays on the server (numberTerms at claim). */
+export type OfferedTerms = Pick<NumberTerms, "country" | "type">;
+
+export type OfferClaims = { userId: string; connectorId: string; e164s: readonly string[]; terms: OfferedTerms; exp: number };
 
 /** Signs an offer with `key` (offerKey(); the tests pass others to prove they are refused). */
 export function signOffer(claims: OfferClaims, key: Buffer): string {
   const body = b64u(
     Buffer.from(
-      JSON.stringify({ v: OFFER_TOKEN_VERSION, u: norm(claims.userId), c: norm(claims.connectorId), n: [...claims.e164s], exp: claims.exp }),
+      JSON.stringify({
+        v: OFFER_TOKEN_VERSION,
+        u: norm(claims.userId),
+        c: norm(claims.connectorId),
+        n: [...claims.e164s],
+        g: claims.terms.country,
+        t: claims.terms.type,
+        exp: claims.exp,
+      }),
       "utf8",
     ),
   );
@@ -69,7 +83,7 @@ export function signOffer(claims: OfferClaims, key: Buffer): string {
 }
 
 /** A fresh token for these numbers (exp = now + OFFER_TTL_MS), or null without a key. */
-export function issueOffer(args: { userId: string; connectorId: string; e164s: readonly string[] }, env: Env = process.env): string | null {
+export function issueOffer(args: Omit<OfferClaims, "exp">, env: Env = process.env): string | null {
   const key = offerKey(env);
   if (!key) return null;
   return signOffer({ ...args, exp: offerTokenDeps.now() + OFFER_TTL_MS }, key);
@@ -80,13 +94,13 @@ export type OfferRefusal = "offer_invalid" | "offer_expired";
 /**
  * Whether `token` lets THIS account claim THIS number for THIS connector.
  * In order: a key exists; the shape; the signature (timing-safe) BEFORE
- * anything in the body is trusted; v = 1; not expired (offer_expired); the
- * account, the connector, the number in the list (offer_invalid). Any
+ * anything in the body is trusted; v = 2; not expired (offer_expired); the
+ * account, the connector, the country, the number in the list (offer_invalid). Any
  * other failure → offer_invalid. Pure given the key and `nowMs`; never throws.
  */
 export function verifyOffer(
   token: unknown,
-  expect: { userId: string; connectorId: string; e164: string },
+  expect: { userId: string; connectorId: string; e164: string; country: string },
   key: Buffer | null,
   nowMs: number,
 ): OfferRefusal | null {
@@ -112,6 +126,13 @@ export function verifyOffer(
   }
   if (nowMs >= c.exp) return "offer_expired";
   if (c.u !== norm(expect.userId) || c.c !== norm(expect.connectorId)) return "offer_invalid";
-  if (!c.n.includes(expect.e164)) return "offer_invalid";
+  // +1 is several countries: the one shown is the one bought.
+  if (c.g !== expect.country || !c.n.includes(expect.e164)) return "offer_invalid";
   return null;
+}
+
+/** The terms inside a token that verifyOffer ACCEPTED (never call it on another one). */
+export function offerTerms(token: string): OfferedTerms {
+  const c = JSON.parse(Buffer.from(token.split(".")[0], "base64url").toString("utf8")) as { g: string; t: NumberTerms["type"] };
+  return { country: c.g, type: c.t };
 }

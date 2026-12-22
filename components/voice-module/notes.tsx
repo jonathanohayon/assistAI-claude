@@ -4,7 +4,7 @@
 import type { ReactNode } from "react";
 
 import { vmText, type VoiceModuleMessages } from "./messages";
-import type { VoiceEngineStatus, VoiceModuleLocale, VoiceModuleProps, VoiceOption, VoiceTestOtherEngine } from "./types";
+import type { VoiceEngineStatus, VoiceModuleLocale, VoiceModuleProps, VoiceOption, VoiceTestAgentCount, VoiceTestOtherEngine } from "./types";
 
 const NOTE = "m-0 text-xs text-[var(--vm-muted)]";
 
@@ -50,6 +50,19 @@ export function EngineStatusLines({ locale, status }: { locale: VoiceModuleLocal
 }
 
 /**
+ * The engine on screen is in testing (its answers may be misreported): a plain sentence, never a colour alone. The
+ * region is mounted BEFORE the line, so a screen reader reads it when the choice brings it up. No engine name in it.
+ */
+export function EngineInTestLine({ locale, id, shown }: { locale: VoiceModuleLocale; id: string; shown: boolean }) {
+  return (
+    // Empty, it takes back the panel's gap (gap-5): held in the page, never a hole in it.
+    <div role="status" className={shown ? "-mt-3" : "-mt-5"} data-voice-engine-in-test={shown ? "on" : "off"}>
+      {shown ? <p id={id} className="m-0 text-sm font-semibold text-[var(--vm-text)]">{vmText(locale, "engineInTest")}</p> : null}
+    </div>
+  );
+}
+
+/**
  * On the test card: the mic test runs on another engine than the selected one. The same wrapper attribute as the
  * status lines above: an engine's name renders only inside it (the bundle guard's cut).
  */
@@ -71,6 +84,31 @@ export function TestEngineSwapLine({ locale, names }: { locale: VoiceModuleLocal
         {withEngineName(vmText(locale, "testEngineSwap", { requested: names.requested, name: names.used }))}
       </p>
     </div>
+  );
+}
+
+/** The sentence for the customer's agent's totals. null = nothing to say yet (« not asked » waits for the test's end). */
+export function testAgentText(locale: VoiceModuleLocale, count: VoiceTestAgentCount, over: boolean): string | null {
+  const n = count.answered;
+  const total = n + count.failed;
+  if (total === 0) return over ? vmText(locale, "testAgentNotAsked") : null;
+  if (n === 0) return vmText(locale, "testAgentNoAnswer");
+  if (n === total) return vmText(locale, n === 1 ? "testAgentAnsweredOne" : "testAgentAnswered", { n });
+  return vmText(locale, n === 1 ? "testAgentSomeOne" : "testAgentSome", { n, total });
+}
+
+/** On the test card, during and after a test: what happened with the customer's agent (counts only). */
+export function TestAgentLine({ locale, count, over }: { locale: VoiceModuleLocale; count: VoiceTestAgentCount; over: boolean }) {
+  const text = testAgentText(locale, count, over);
+  if (!text) return null;
+  return (
+    <p
+      role="status"
+      data-vm-test-agent
+      className="m-0 rounded-2xl border border-[var(--vm-border)] px-3 py-2 text-center text-sm font-semibold leading-snug text-[var(--vm-text)]"
+    >
+      {text}
+    </p>
   );
 }
 
