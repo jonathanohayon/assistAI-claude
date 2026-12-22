@@ -5,7 +5,8 @@
 // tick write is seen as the dispatcher's own "tick logging failed" line.
 // DB proof of the lock itself: bash scripts/campaign-claim-concurrency-db.sh
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 
 delete process.env.DATABASE_URL;
 
@@ -69,15 +70,36 @@ async function main() {
 
   // ── Source guards on the claim ──────────────────────────────────────────
   const src = readFileSync("lib/campaigns/claim.ts", "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
-  const tx = src.indexOf("db.transaction(");
-  const lock = src.indexOf("pg_try_advisory_xact_lock(");
-  const lockEnd = src.indexOf("`);", lock);
-  const claim = src.indexOf("WITH reaped AS (");
-  assert.ok(tx > 0 && lock > tx && lockEnd > lock && claim > lockEnd, "one transaction: the try-lock is a statement of its own, BEFORE the claim statement");
+  // claimCampaignJobs: one transaction, the try-lock as a statement of its
+  // own, THEN the claim statement on the same transaction.
+  const fnAt = src.indexOf("export async function claimCampaignJobs(");
+  const fnEnd = src.indexOf("\n}\n", fnAt);
+  const fn = src.slice(fnAt, fnEnd);
+  const tx = fn.indexOf("db.transaction(");
+  const lock = fn.indexOf("pg_try_advisory_xact_lock(");
+  const lockEnd = fn.indexOf("`);", lock);
+  const claim = fn.indexOf("claimStatementUnlocked(tx, limit, opts)");
+  assert.ok(fnAt > 0 && fnEnd > fnAt && tx > 0 && lock > tx && lockEnd > lock && claim > lockEnd, "one transaction: the try-lock is a statement of its own, BEFORE the claim statement");
+  assert.equal(src.split("WITH reaped AS (").length - 1, 1, "one claim statement");
+  assert.ok(src.indexOf("WITH reaped AS (") > src.indexOf("export async function claimStatementUnlocked("), "the claim statement lives in claimStatementUnlocked");
   assert.doesNotMatch(src, /pg_advisory_xact_lock\(|pg_advisory_lock\(/, "never a waiting lock, never a session lock");
   assert.match(src, /isolationLevel: "read committed"/, "the claim's snapshot is taken after the lock");
-  assert.doesNotMatch(src.slice(tx), /\bdb\.execute\(/, "every statement of the claim runs on the transaction's connection");
+  assert.doesNotMatch(src, /\bdb\.execute\(/, "every statement of the claim runs on the transaction's connection");
   assert.equal((src.match(/AND cc\.status = 'queued'/g) ?? []).length, 2, "the two status re-checks are still there");
+
+  // Nothing in production can bypass the lock: the unlocked statement is
+  // referenced in lib/ and app/ only inside claim.ts (comments included: a
+  // mention elsewhere is one edit away from a call).
+  const SELF = "lib/campaigns/claim.ts";
+  const sources = ["lib", "app"].flatMap((dir) =>
+    readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((e) => e.isFile() && /\.(ts|tsx|js|jsx|mjs|cjs)$/.test(e.name))
+      .map((e) => path.join(e.parentPath ?? e.path, e.name).split(path.sep).join("/")),
+  );
+  assert.ok(sources.includes(SELF) && sources.length > 100, `the guard walks lib/ and app/ (${sources.length} files)`);
+  const bypass = sources.filter((f) => f !== SELF && readFileSync(f, "utf8").includes("claimStatementUnlocked"));
+  assert.deepEqual(bypass, [], `claimStatementUnlocked is referenced outside ${SELF}: production must claim through claimCampaignJobs (the lock)`);
+  assert.equal(src.split("claimStatementUnlocked(").length - 1, 2, "in claim.ts: its definition and ONE call, inside claimCampaignJobs");
 
   console.log("ok: a yielded turn dials nothing, records no tick and says so; the lock is tried before the claim, in one transaction");
 }

@@ -11,7 +11,7 @@
 // that overlap would each fill them. A dispatcher that finds the lock taken
 // yields its turn (claimSkipped), it never waits.
 
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 
@@ -62,21 +62,7 @@ export async function claimCampaignJobs(
   /** Only this campaign (a campaign start); omitted = every running campaign (the cron). */
   opts: { campaignId?: string } = {},
 ): Promise<CampaignJob[]> {
-  const n = Math.min(Math.max(Math.trunc(limit) || 1, 1), 50);
-  const only = opts.campaignId ? sql`AND c.id = ${opts.campaignId}::uuid` : sql``;
-  // Concurrency is enforced PER CONTACT: a campaign gets at most
-  // (concurrency − in flight) contacts per batch (row_number by age within
-  // the campaign). Before, it was checked once per batch against the calls
-  // already in flight, so one tick could claim up to `limit` for a campaign.
-  // FOR UPDATE can't sit with a window function: rank first, lock after.
-  // `ranked` filters on the statement's snapshot, but the lock and the UPDATE
-  // act on each row's LATEST version: a dispatcher that committed its claim
-  // meanwhile leaves the row unlocked (nothing to skip) and already 'claimed'.
-  // Postgres then re-evaluates only the locking query's own conditions, so
-  // `picked` and `updated` re-check status = 'queued' themselves; without it
-  // the contact is claimed (and called) a second time.
-  //
-  // One dispatcher at a time. The row locks above only stop two dispatchers
+  // One dispatcher at a time. The statement's row locks only stop two dispatchers
   // that rank the SAME contacts. Both count a campaign's free slots on their
   // own snapshot: when they rank different contacts (the queued set changed
   // between the two snapshots, or the contacts share one created_at, as a
@@ -95,12 +81,52 @@ export async function claimCampaignJobs(
   // Never held while dialling: the lock ends with this transaction, which
   // commits before claimCampaignJobs returns. Lock taken by someone else →
   // nothing is read or written, the turn is yielded (no wait).
-  const rows = await db.transaction(
+  const jobs = await db.transaction(
     async (tx) => {
       const lock = await tx.execute(sql`SELECT pg_try_advisory_xact_lock(${CLAIM_LOCK_KEY}::bigint) AS locked`);
       const got = (Array.isArray(lock) ? lock : (lock as { rows?: unknown[] }).rows ?? []) as Array<Record<string, unknown>>;
       if (got[0]?.locked !== true) return null;
-      return tx.execute(sql`
+      return claimStatementUnlocked(tx, limit, opts);
+    },
+    { isolationLevel: "read committed" },
+  );
+  return jobs ?? skippedClaim();
+}
+
+/** What runs the claim statement: `db` (one pooled connection per statement) or a transaction. */
+type ClaimExecutor = { execute: (query: SQL) => PromiseLike<unknown> };
+
+/**
+ * The claim STATEMENT alone, WITHOUT the one-dispatcher lock. Production never
+ * calls it directly: claimCampaignJobs is the only caller, on its transaction,
+ * after the try-lock (a guard in scripts/tests/campaign-dispatch-skip.test.ts
+ * fails on any other reference in lib/ or app/). Exported for ONE reason: the
+ * race suite (scripts/tests/campaign-claim-race-db.test.ts) runs it on several
+ * connections at once to prove the statement's own `status = 'queued'`
+ * re-checks, which stay as defence in depth now that the lock keeps two
+ * claims from overlapping. Called without the lock it can exceed a campaign's
+ * concurrency and the per-tick limit.
+ */
+export async function claimStatementUnlocked(
+  executor: ClaimExecutor,
+  limit: number,
+  /** Only this campaign (a campaign start); omitted = every running campaign (the cron). */
+  opts: { campaignId?: string } = {},
+): Promise<CampaignJob[]> {
+  const n = Math.min(Math.max(Math.trunc(limit) || 1, 1), 50);
+  const only = opts.campaignId ? sql`AND c.id = ${opts.campaignId}::uuid` : sql``;
+  // Concurrency is enforced PER CONTACT: a campaign gets at most
+  // (concurrency − in flight) contacts per batch (row_number by age within
+  // the campaign). Before, it was checked once per batch against the calls
+  // already in flight, so one tick could claim up to `limit` for a campaign.
+  // FOR UPDATE can't sit with a window function: rank first, lock after.
+  // `ranked` filters on the statement's snapshot, but the lock and the UPDATE
+  // act on each row's LATEST version: a dispatcher that committed its claim
+  // meanwhile leaves the row unlocked (nothing to skip) and already 'claimed'.
+  // Postgres then re-evaluates only the locking query's own conditions, so
+  // `picked` and `updated` re-check status = 'queued' themselves; without it
+  // the contact is claimed (and called) a second time.
+  const rows = await executor.execute(sql`
     WITH reaped AS (
       UPDATE campaign_contacts
       SET status = 'queued', claimed_at = NULL
@@ -150,10 +176,6 @@ export async function claimCampaignJobs(
     FROM updated u
     JOIN campaigns c ON c.id = u.campaign_id
   `);
-    },
-    { isolationLevel: "read committed" },
-  );
-  if (rows === null) return skippedClaim();
 
   const list = (Array.isArray(rows) ? rows : (rows as { rows?: unknown[] }).rows ?? []) as Array<
     Record<string, unknown>
