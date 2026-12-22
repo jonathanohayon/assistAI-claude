@@ -11,6 +11,7 @@ import { safeErrorResponse } from "@/lib/api/safe-error";
 import { resolveTargetUserId } from "@/lib/campaigns/scope";
 import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { outboundCampaignsGate } from "@/lib/campaigns/plan-gate";
+import { isDialOutcomeUnknown } from "@/lib/campaigns/dial-outcome";
 import { salesTrialGate } from "@/lib/campaigns/sales-trial-gate";
 import { logEvent } from "@/lib/logger";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
@@ -126,10 +127,15 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     // Guarded: only while the contact is still in the state this route left
     // it in ('calling', as inserted above). A dial can throw after the call
     // really went out; a result recorded (or a release) in between is kept.
-    await db
-      .update(campaignContacts)
-      .set({ status: "failed" })
-      .where(and(eq(campaignContacts.id, contact.id), eq(campaignContacts.status, "calling")));
+    // Outcome unknown (timeout, lost connection: the phone may be ringing):
+    // left 'calling', as the dispatcher does, so the real result still
+    // applies; if none comes, the release pass ends it.
+    if (!isDialOutcomeUnknown(e)) {
+      await db
+        .update(campaignContacts)
+        .set({ status: "failed" })
+        .where(and(eq(campaignContacts.id, contact.id), eq(campaignContacts.status, "calling")));
+    }
     // W2: the code only (campaign-launch.tsx shows testCallError); the
     // dial detail (LiveKit / SIP text) to the log + the admin-only event.
     return safeErrorResponse({ code: "dial_failed", route: "campaigns/test-call", error: e, userId: r.userId, status: 502 });

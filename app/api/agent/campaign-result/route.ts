@@ -96,8 +96,9 @@ export async function POST(req: NextRequest) {
   // transaction: lock the contact row (two POSTs for one contact wait for
   // each other here), look for this contact's row with this call id, and only
   // when there is none write the row AND the contact's transition together.
-  // A repeat (null) answers success and changes nothing; a POST that fails
-  // half-way leaves nothing behind, so its retry is a first POST again.
+  // A repeat (null) answers success and moves no contact; it only re-runs the
+  // completion check. A POST that fails before the commit leaves nothing
+  // behind, so its retry is a first POST again.
   // No x-call-id (absent or malformed): no identity, every POST is recorded.
   //
   // THE LATE RESULT. A first delivery always writes its call row with the
@@ -170,6 +171,9 @@ export async function POST(req: NextRequest) {
     return { row, late: false, retry };
   });
   if (taken === null) {
+    // The first POST may have committed, then failed on the completion below
+    // (its 5xx is why the worker repeats). Idempotent: a no-op otherwise.
+    await completeFinishedCampaigns(db, { campaignId });
     return NextResponse.json({ ok: true, duplicate: true });
   }
   const inserted = taken.row;
