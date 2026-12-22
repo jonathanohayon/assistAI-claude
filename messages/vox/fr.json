@@ -943,13 +943,6 @@
         "switchOn": "Activé",
         "switchOff": "Désactivé",
         "name": "Nom",
-        "avatar": {
-          "choose": "Choisir un avatar",
-          "change": "Changer d'avatar",
-          "alt": "Avatar {n}",
-          "none": "Sans avatar",
-          "apply": "Choisir"
-        },
         "numberChoice": {
           "choose": "Choisir un numéro",
           "taken": "Votre agent a son numéro : {number}.",

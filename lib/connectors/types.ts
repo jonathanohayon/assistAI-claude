@@ -21,8 +21,6 @@ export type ConnectorView = {
   /** The row's uuid, or "legacy" for the derived card. */
   id: string | "legacy";
   name: string;
-  /** The picture its owner chose (an id of ./avatars.ts); absent = none: the page shows the initial. */
-  avatar?: string;
   /** The connector's number in E.164, or null when it has none yet. */
   numberE164: string | null;
   /**

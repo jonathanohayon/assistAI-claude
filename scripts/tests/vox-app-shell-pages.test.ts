@@ -192,17 +192,17 @@ const digest = (s: string) => createHash("sha256").update(s).digest("hex").slice
  * deliberate structure change of that page only; every other page's digest is main's.
  */
 const OFF_SNAPSHOT: Record<string, string> = {
-  "fr:agents": "d2b82e41428d7621",
-  "fr:agent": "68cd22527d93f06d",
+  "fr:agents": "de39202e0f0ccb40",
+  "fr:agent": "ab5402abe144ffb9",
   "fr:wizard": "c893aa4214123c21",
-  "fr:calls": "f75707d13ab3894a",
+  "fr:calls": "bd98b12a0214f7a4",
   "fr:call": "5ed548135ade6dfe",
   "fr:billing": "b04c6d2bf461e6fb",
   "fr:settings": "a4126a8f482b5cf1",
-  "en:agents": "d2b82e41428d7621",
-  "en:agent": "68cd22527d93f06d",
+  "en:agents": "de39202e0f0ccb40",
+  "en:agent": "ab5402abe144ffb9",
   "en:wizard": "c893aa4214123c21",
-  "en:calls": "f75707d13ab3894a",
+  "en:calls": "bd98b12a0214f7a4",
   "en:call": "5ed548135ade6dfe",
   "en:billing": "b04c6d2bf461e6fb",
   "en:settings": "88df6458acdfe918",

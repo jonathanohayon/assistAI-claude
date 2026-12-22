@@ -1448,99 +1448,6 @@
     gap: 12px;
     padding: 22px 18px 18px;
   }
-  /* ── an agent's round picture, or its initial (AgentAvatar) ── */
-  .vx-avatar {
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--vx-radius-dot);
-    object-fit: cover;
-    /* the pictures have a white background: a thin ring keeps the disc on a white card */
-    border: var(--vx-border-hair);
-    background: var(--vx-accent);
-    color: var(--vx-on-accent);
-    font-weight: var(--vx-weight-bold);
-  }
-  .vx-avatar--row {
-    width: 40px;
-    height: 40px;
-    font-size: var(--vx-text-ui);
-  }
-  .vx-avatar--head {
-    width: 72px;
-    height: 72px;
-    font-size: var(--vx-text-h2-compact);
-  }
-  /* on ultramarine the disc is inverted */
-  [data-ground="accent"] .vx-avatar {
-    background: var(--vx-on-accent);
-    color: var(--vx-accent);
-  }
-  /* the picker's grid: at most 5 per row, fewer (4 on a 390 px phone) once a
-     picture would go under 3.5rem; no breakpoint */
-  .vx-avatars {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(max(3.5rem, calc((100% - 4 * var(--vx-space-3)) / 5)), 1fr));
-    gap: var(--vx-space-3);
-  }
-  .vx-avatars__item {
-    position: relative;
-    display: block;
-    cursor: pointer;
-  }
-  .vx-avatars__item input {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    opacity: 0;
-    cursor: pointer;
-  }
-  .vx-avatars__item img {
-    display: block;
-    width: 100%;
-    height: auto;
-    border: var(--vx-border-hair);
-    border-radius: var(--vx-radius-dot);
-  }
-  /* chosen = a thick ring with a gap AND a tick, never colour alone */
-  .vx-avatars__item input:checked + img {
-    outline: var(--vx-border-heavy-w) solid var(--vx-accent);
-    outline-offset: var(--vx-focus-offset);
-  }
-  .vx-avatars__item:has(input:checked)::after {
-    content: "✓";
-    position: absolute;
-    inset-block-end: 0;
-    inset-inline-end: 0;
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    border-radius: var(--vx-radius-dot);
-    background: var(--vx-accent);
-    color: var(--vx-on-accent);
-    font-size: var(--vx-text-label);
-    font-weight: var(--vx-weight-bold);
-    pointer-events: none;
-  }
-  .vx-avatars__item input:focus-visible + img {
-    /* the kit's focus pair: the yellow ring fills the gap inside the ink outline */
-    outline: var(--vx-focus-w) solid var(--vx-focus-outline);
-    outline-offset: var(--vx-focus-offset);
-    box-shadow: 0 0 0 var(--vx-focus-w) var(--vx-focus-ring);
-  }
-  .vx-avatars__none {
-    display: flex;
-    align-items: center;
-    gap: var(--vx-space-3);
-    min-height: var(--vx-hit);
-    margin-block-start: var(--vx-space-4);
-    accent-color: var(--vx-accent);
-    cursor: pointer;
-  }
   .vx-close {
     flex: none;
     display: inline-flex;
@@ -3053,16 +2960,6 @@
     align-items: center;
     justify-content: space-between;
     gap: 6px 12px;
-  }
-  .vx-agent__who,
-  .vx-calls__agent {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--vx-space-3);
-    min-width: 0;
-  }
-  .vx-log .vx-calls__agent {
-    margin-block: var(--vx-space-1);
   }
   .vx-agent__head h3 {
     margin: 0;
@@ -5333,19 +5230,6 @@
     background: transparent;
     border: var(--vx-border-mark) dashed var(--vx-on-accent-muted);
   }
-  .vx-agent-head__who {
-    display: flex;
-    align-items: center;
-    gap: var(--vx-space-4);
-    margin-block: var(--vx-space-2);
-    min-width: 0;
-  }
-  .vx-agent-head__whotext {
-    display: grid;
-    justify-items: start;
-    gap: var(--vx-space-2);
-    min-width: 0;
-  }
   .vx-agent-head__name {
     margin: 0;
     font-family: var(--vx-font-display);
@@ -5387,7 +5271,7 @@
     align-content: start;
     min-width: 0;
   }
-  /* a chosen avatar not saved yet: a yellow note, ink text (as the pill: 12.01) */
+  /* unsaved voice changes: a yellow note, ink text (as the pill: 12.01) */
   .vx-agent-head__unsaved {
     margin: 0;
     padding: var(--vx-space-2) var(--vx-space-3);

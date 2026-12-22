@@ -42,8 +42,6 @@ import { formatPhone } from "@/lib/format-phone";
 import { voxDeleteNumberKept, voxSetupLineOf, type VoxAgent } from "./agents";
 import { useLeaveWarning } from "./leave-warning";
 import { Button, TextLink } from "./Button";
-import { AgentAvatar } from "./AgentAvatar";
-import { AvatarPicker } from "./AvatarPicker";
 import { Dialog } from "./Dialog";
 import { DrawnCheck } from "./DrawnCheck";
 import { Input, Select } from "./Field";
@@ -215,7 +213,6 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
   // « Voix et style » reports its unsaved state and its save(): the ONE bar below saves the agent AND the voice.
   const [voice, setVoice] = useState<VoiceSaveHandle | null>(null);
   const voiceDirty = canWrite && !!voice?.dirty;
-  const [pickingAvatar, setPickingAvatar] = useState(false);
   const busy = e.busy || !!voice?.busy;
   const unsaved = e.dirty || voiceDirty;
   const canSave = (e.dirty || (canWrite && !!voice?.canSave)) && !busy;
@@ -262,24 +259,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
           <i ref={dot} className="vx-agent-head__dot" data-look={look} aria-hidden="true" />
           <span>{t(`kit.pill.${look}`)}</span>
         </p>
-        <div className="vx-agent-head__who">
-          {/* The DRAFT's picture (a choice shows at once), saved with the page's one save bar. */}
-          <AgentAvatar avatar={e.draft.avatar} name={name} alt={(n) => t("account.agent.avatar.alt", { n })} size="head" />
-          <div className="vx-agent-head__whotext">
-            <h1 className="vx-agent-head__name">{name}</h1>
-            {canWrite ? (
-              <Button variant="secondary" size="sm" onClick={() => setPickingAvatar(true)} disabled={busy} data-avatar-open="">
-                {t(e.draft.avatar ? "account.agent.avatar.change" : "account.agent.avatar.choose")}
-              </Button>
-            ) : null}
-          </div>
-        </div>
-        {/* The save bar is far below: the picture shown here is not saved yet. */}
-        {canWrite && e.draft.avatar !== e.base.avatar ? (
-          <p className="vx-agent-head__unsaved" role="status" data-avatar-unsaved="">
-            {t("account.agent.unsaved")}
-          </p>
-        ) : null}
+        <h1 className="vx-agent-head__name">{name}</h1>
         {number ? (
           <p className="vx-agent-head__number" dir="ltr" data-agent-number="">
             {formatPhone(number)}
@@ -581,7 +561,6 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
 
         {canWrite ? (
           <>
-            <AvatarPicker open={pickingAvatar} name={name} value={e.draft.avatar} onChoose={e.setAvatar} onClose={() => setPickingAvatar(false)} />
             <Dialog
               open={e.confirmingRegenerate}
               onClose={e.cancelRegenerate}

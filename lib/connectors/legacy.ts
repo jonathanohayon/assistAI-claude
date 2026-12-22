@@ -17,7 +17,6 @@
 
 import { newResourceRefused } from "../sites-live";
 import { parseTools } from "../tools/store";
-import { isConnectorAvatar } from "./avatars";
 import type { ConnectorCard } from "./deletable";
 import { clientAgentSetupIssue, type ConnectorSetupIssue } from "./serving-checks";
 import { connectorState, lastTestOutcome, type ConnectorOutcome } from "./state";
@@ -105,8 +104,6 @@ export function legacyConnectorView(input: LegacyInput, env: Env = process.env):
 export type ConnectorRowPick = {
   id: string;
   name: string;
-  /** connectors.avatar as stored; absent (older fixtures) = none. */
-  avatar?: string | null;
   mode: string;
   enabled: boolean;
   secretSet: boolean;
@@ -133,8 +130,6 @@ export function connectorRowView(row: ConnectorRowPick, calls: ConnectorCallSumm
   return {
     id: row.id,
     name: row.name,
-    // Only a known one (absent otherwise: payloads without an avatar unchanged).
-    ...(isConnectorAvatar(row.avatar) ? { avatar: row.avatar } : {}),
     numberE164: row.phoneNumber,
     ...(row.phoneLabel ? { numberLabel: row.phoneLabel } : {}),
     // The CHECK constraint holds mode to lead | voice.

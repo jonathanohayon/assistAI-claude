@@ -126,11 +126,6 @@ async function main() {
     assert.equal(deferredRows, 0, "0080: no row written (no data step)");
     const [{ n: checks }] = await sql<{ n: number }[]>`select count(*)::int as n from pg_constraint where conname = 'users_trial_deferred_cause_check'`;
     assert.equal(checks, 1, "0080: the cause CHECK exists");
-    // 0081 (the agent's avatar): one nullable text column, no default.
-    const avatar = await sql<{ is_nullable: string; data_type: string; column_default: string | null }[]>`
-      select is_nullable, data_type, column_default from information_schema.columns
-      where table_schema = 'public' and table_name = 'connectors' and column_name = 'avatar'`;
-    assert.deepEqual(avatar.map((c) => [c.is_nullable, c.data_type, c.column_default]), [["YES", "text", null]], "0081: connectors.avatar, nullable, no default");
     await sql.end();
     console.log("migrate-startup: A fresh DB ok");
   }

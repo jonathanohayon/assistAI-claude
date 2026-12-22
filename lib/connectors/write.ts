@@ -595,7 +595,6 @@ export async function patchConnector(a: ConnectorActor, id: string, patch: Conne
       if (!row) refuse(404, { error: "not_found" });
       const set: Partial<typeof connectors.$inferInsert> = {};
       if (patch.name !== undefined) set.name = patch.name;
-      if (patch.avatar !== undefined) set.avatar = patch.avatar;
       if (patch.url !== undefined) set.url = patch.url;
       if (patch.mode !== undefined) set.mode = patch.mode;
       // A NEW mode has a new time budget (voice 2 s, lead 2.5 s): the last

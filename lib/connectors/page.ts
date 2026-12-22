@@ -77,7 +77,6 @@ export async function loadConnectorRows(userId: string, env: Env = process.env):
     .select({
       id: connectors.id,
       name: connectors.name,
-      avatar: connectors.avatar,
       url: connectors.url,
       secret: connectors.secret,
       mode: connectors.mode,
