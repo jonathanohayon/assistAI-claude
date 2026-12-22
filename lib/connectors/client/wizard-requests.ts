@@ -11,7 +11,7 @@
 //   update  → PATCH /api/dashboard/connectors/[id] (back to step 1 after the
 //             create: the same connector is edited, never a second create).
 //   test    → connector-requests.ts (the existing route, no duration kept).
-//   propose → GET  /api/dashboard/connectors/numbers/propose?country=IL&connectorId=…[&exclude=…][&contains=…]
+//   propose → GET  /api/dashboard/connectors/numbers/propose?country=<code>&connectorId=…[&exclude=…][&contains=…]
 //             → 200 { numbers: [{ e164 }…≤ 5], number, offerToken } (search
 //             only, never buys; an older answer with `number` alone reads as
 //             a list of one).
@@ -24,7 +24,7 @@
 import type { ConnectorMode, ConnectorView } from "../types";
 import { connectorRefusal, type ConnectorRefusal, type FetchLike } from "./connector-requests";
 
-/** The one country a number is offered in at launch (B5: lib/connectors/numbers-switch.ts). */
+/** The country asked for when the page gives none (the list could not be read): the one offered at launch. */
 export const WIZARD_COUNTRY = "IL";
 
 /** Why a create / update was refused, as a kind. */
@@ -206,8 +206,8 @@ export function wizardRequests(fetchImpl: FetchLike) {
       }
     },
     /** `contains`: the « contient » digits, already checked (parseContains); null / absent = no filter. */
-    async propose(connectorId: string, exclude: readonly string[], contains?: string | null): Promise<ProposeResult> {
-      const q = new URLSearchParams({ country: WIZARD_COUNTRY, connectorId });
+    async propose(connectorId: string, exclude: readonly string[], contains?: string | null, country: string = WIZARD_COUNTRY): Promise<ProposeResult> {
+      const q = new URLSearchParams({ country, connectorId });
       if (exclude.length) q.set("exclude", exclude.slice(-50).join(","));
       if (contains) q.set("contains", contains);
       try {

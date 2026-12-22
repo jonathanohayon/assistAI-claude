@@ -27,7 +27,7 @@ import assert from "node:assert/strict";
 import { DEFAULT_ENGINE_LANGUAGES } from "../../lib/engine-languages";
 import { decideInboundEngine, NO_ENGINE_ALERT } from "../../lib/engine-override-load";
 import { noEngineOverrides, type EngineForCall } from "../../lib/engine-override";
-import { openerDeps, openerPlayable, openerServedEngine, type OpenerAccountConfig } from "../../lib/opener-engine";
+import { openerDeps, openerPlayable, openerServedEngine, playsRecordedGreeting, type OpenerAccountConfig } from "../../lib/opener-engine";
 import { callVoiceForChoice, choiceEngineDeps, voiceChoiceAlertsSettled, voiceChoiceEngineFailedAlertKey } from "../../lib/voice/choice-load";
 import type { RealtimeProvider } from "../../lib/realtime-provider";
 import { DEFAULT_VOICE } from "../../lib/voice/contract";
@@ -127,6 +127,33 @@ async function main() {
   overrides.reception_multi = null as never;
   assert.equal(await openerPlayable(call(account("openai", "fr"))), true, "the override removed: playable again");
   console.log("ok: 4. product override to Grok on an OpenAI account → not playable (fr); ignored in Hebrew → playable");
+
+  // ── 4b. The settings' answer: does this account's own call play the recording? ──
+  reset();
+  const plays = (engine: string | null, lang: string) =>
+    playsRecordedGreeting({ ...account("openai", lang), realtimeProvider: engine, primaryLanguage: lang, personaConfig: null });
+  const switchWas = process.env.GPT_LIVE_SERVED;
+  for (const [sw, engine, lang, expected] of [
+    ["on", null, "fr", true],
+    ["on", "xai", "fr", false],
+    ["on", "gemini", "en", false],
+    ["on", "xai", "he", true], // the language fallback serves OpenAI
+    ["on", "openai_live", "fr", false], // the worker greets live
+    ["on", "openai_live", "en", false],
+    ["on", "openai_live", "he", true], // GPT-Live speaks no Hebrew: OpenAI
+    ["off", "openai_live", "fr", true], // never served while the switch is off
+  ] as const) {
+    process.env.GPT_LIVE_SERVED = sw;
+    assert.equal(await plays(engine, lang), expected, `${sw} ${engine} ${lang}`);
+  }
+  if (switchWas === undefined) delete process.env.GPT_LIVE_SERVED;
+  else process.env.GPT_LIVE_SERVED = switchWas;
+  choiceEngineDeps.decide = async () => {
+    throw new Error("mock: decision down");
+  };
+  assert.equal(await plays(null, "fr"), false, "not decided = no");
+  await voiceChoiceAlertsSettled();
+  console.log("ok: 4b. the settings' answer: the call path's decision, no on GPT-Live, no in doubt");
 
   // ── 5. A connector pinned to Grok on the dialed number ────────────────
   reset();

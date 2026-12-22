@@ -49,6 +49,7 @@ import {
   storedCaptureKeys,
   unlabeledCaptureRows,
 } from "@/lib/campaigns/capture-editor";
+import { isInvalidTimezone } from "@/lib/campaigns/validate";
 import { presetOnAgentPick, presetRefusal } from "@/components/bricks/mission/mission-ui";
 import type { ToolsResponse } from "@/components/bricks/tools/tools-ui";
 import type { EffectiveCapabilities } from "@/lib/tools/contract";
@@ -386,6 +387,11 @@ export function CampaignsWorkspace({
           setSaveError(tMission(refusal === "admin_only" ? "presetAdminOnly" : "presetNeedsBooking"));
           return false;
         }
+      }
+      if (res.status === 400 && isInvalidTimezone(400, await res.clone().json().catch(() => null))) {
+        setJustSaved(false);
+        setSaveError(t("windowTimezoneInvalid"));
+        return false;
       }
       if (res.status === 400 && isTooManyCaptureFields(400, await res.json().catch(() => null))) {
         // #325 cap: our sentence, never the server's text.

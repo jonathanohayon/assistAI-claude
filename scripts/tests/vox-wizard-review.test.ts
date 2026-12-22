@@ -29,7 +29,7 @@ import { createElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { wizardNumberStanding } from "../../app/vox-site/[locale]/compte/wizard-source";
-import { AgentWizard, testStepVariants, type AgentWizardProps } from "../../components/vox/AgentWizard";
+import { AgentWizard, testStepVariants } from "../../components/vox/AgentWizard";
 import { buttonClass } from "../../components/vox/Button";
 import { voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
@@ -40,7 +40,6 @@ import { createWizard, wizardTestSucceeded, type NumberState, type WizardInput }
 import { numberClaimGate, numberCostKind, numberStanding } from "../../lib/connectors/number-cost";
 import { NUMBER_COST_KINDS, NUMBER_GATE_REFUSALS, type NumberCostKind, type NumberGateRefusal, type NumberStanding } from "../../lib/connectors/number-cost-kind";
 import { CONNECT_PLAN_INCLUDED_NUMBERS, numberEntitlementRefusal, type NumberEntitlementAccount } from "../../lib/connectors/number-entitlement";
-import { COUNTRY_E164_PREFIX } from "../../lib/connectors/numbers-switch";
 import { ALLOWED_PORTS } from "../../lib/net/safe-url";
 
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
@@ -130,7 +129,7 @@ async function main() {
     assert.deepEqual([states.list.offerState, states.empty.offerState, states.error.offerState], ["ready", "none", "refused"], "the store's three states");
     const WANT: Record<keyof typeof states, Look> = {
       list: { labelShown: true, statusKey: null, moreKey: "another" },
-      empty: { labelShown: false, statusKey: "none", moreKey: "another" },
+      empty: { labelShown: false, statusKey: "none", moreKey: "retry" },
       error: { labelShown: false, statusKey: "propose.search_failed", moreKey: "retry" },
       limited: { labelShown: false, statusKey: "propose.rate_limited", moreKey: "retry" },
     };
@@ -172,32 +171,6 @@ async function main() {
     assert.match(ruleAt(css, ".vx-wizard .vx-panel__row[data-unlabelled]")?.body ?? "", /grid-template-columns: minmax\(0, 1fr\);/);
     assert.match(ruleAt(css, ".vx-wizard .vx-panel__row[data-unlabelled] > dt")?.body ?? "", /display: none;/);
     ok("A: empty / error → no label, the sentence before the button; error → « Réessayer » / « Try again », empty → « Voir d'autres numéros »; mutants caught");
-  }
-
-  // ── B. the country sentence ───────────────────────────────────────────────
-  {
-    const WANT: Record<VoxLocale, string> = {
-      fr: `Choisissez un numéro israélien (${COUNTRY_E164_PREFIX.IL}) parmi ceux proposés.`,
-      en: `Pick an Israeli number (${COUNTRY_E164_PREFIX.IL}) from the ones offered.`,
-    } as Record<VoxLocale, string>;
-    assert.equal(COUNTRY_E164_PREFIX.IL, "+972", "the configured prefix");
-    for (const l of VOX_LOCALES) {
-      // The prefix stays a placeholder: never typed in the copy.
-      assert.match(W(l).number.country, /\{prefix\}/, `${l}: {prefix} placeholder`);
-      assert.ok(!W(l).number.country.includes("972"), `${l}: no typed prefix`);
-      const props = (numbersOpen: boolean): AgentWizardProps => ({ locale: l, numbersOpen, allowedPorts: ALLOWED_PORTS, resume: CONNECTOR, supportEmail: null, supportUrl: null, voiceChoice: null });
-      const open = decode(wrap(l, h(AgentWizard, props(true))));
-      assert.ok(open.includes(`data-number-country="true">${WANT[l]}</p>`), `${l}: « ${WANT[l]} » where the list is shown`);
-      const closed = decode(wrap(l, h(AgentWizard, props(false))));
-      assert.ok(!closed.includes(WANT[l]) && !closed.includes("data-number-country"), `${l}: closed → no country sentence`);
-      // The closed path's own sentence, unchanged.
-      const OFF = l === "fr" ? "Les numéros ouvrent bientôt. Votre agent est enregistré : vous lui attribuerez son numéro depuis Mes agents." : "Numbers open soon. Your agent is saved: you will give it its number from My agents.";
-      assert.equal(W(l).number.off, OFF, `${l}: the closed sentence unchanged`);
-      assert.ok(closed.includes(OFF), `${l}: the closed sentence drawn`);
-      // Presence: the old sentence is not the new one.
-      assert.notEqual(WANT[l], l === "fr" ? "Un numéro israélien (+972) vous sera attribué." : "An Israeli number (+972) will be assigned to you.");
-    }
-    ok("B: « Choisissez un numéro israélien (+972) parmi ceux proposés. » / « Pick an Israeli number (+972) from the ones offered. » only with the list; {prefix} stays a placeholder; the closed sentence unchanged");
   }
 
   // ── C. step 2's hierarchy ────────────────────────────────────────────────
@@ -430,7 +403,7 @@ async function main() {
       if (html.includes("data-number-refusal-intro")) out.push("the intro note on step 3");
       if (!html.includes("data-see-plan")) out.push("the way on (« Voir votre offre »)");
       if (/data-another|data-number-list|data-number-row|data-claim=|data-number-summary|data-number-cost/.test(html)) out.push("a list / « Voir d'autres » / « Prendre ce numéro » / a cost line");
-      if (html.includes("data-number-country")) out.push("the « Choisissez… » sentence");
+      if (html.includes("data-country=")) out.push("the country field");
       return out;
     };
     for (const l of VOX_LOCALES) {

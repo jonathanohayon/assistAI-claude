@@ -83,7 +83,7 @@ export async function POST(req: NextRequest) {
   if (hours.kind === "refuse") return NextResponse.json(hours.body, { status: hours.status });
   const placed = withPlaceLabel(hours, requested);
 
-  // Tomorrow in the account's zone (= jerusalemDateOffset(1) for Asia/Jerusalem).
+  // Tomorrow in the account's zone.
   const first = afterDate ?? addDaysIso(zonedToday(tz, Date.now()), 1);
   const days = Array.from({ length: LIST_DATES_HORIZON_DAYS }, (_, i) => addDaysIso(first, i));
   try {

@@ -16,6 +16,7 @@ import { salesTrialGate } from "@/lib/campaigns/sales-trial-gate";
 import { logEvent } from "@/lib/logger";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
 import { testCallLimitOpts, testCallRateLimited } from "@/lib/campaigns/test-call-limit";
+import { testContactVars } from "@/lib/campaigns/test-contact";
 import { siteOnlyRefusal } from "@/lib/api/site-guard";
 import { expiredGraceRefused, SUBSCRIPTION_EXPIRED } from "@/lib/expired-grace-gate";
 
@@ -101,7 +102,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       userId: r.userId,
       phoneNumber,
       contactName: "Test",
-      vars: { __test: "true" },
+      vars: testContactVars(),
       status: "calling",
       attempts: 1,
     })

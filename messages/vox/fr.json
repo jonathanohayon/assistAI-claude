@@ -217,7 +217,7 @@
       "media": {
         "label": "Exemple d'appel avec deux agents, bientôt disponible",
         "title": "Conférence avec vos agents",
-          "mode": "mains libres",
+        "mode": "mains libres",
         "you": "Vous",
         "speaker": "{who} : ",
         "agents": {
@@ -1121,8 +1121,22 @@
         },
         "number": {
           "intro": "Votre agent reçoit son propre numéro. Vos appelants le composent pour lui parler.",
-          "country": "Choisissez {phrase} ({prefix}) parmi ceux proposés.",
-          "countries": "{count, plural, one {Votre numéro sera pris dans ce pays : {list}.} other {Votre numéro sera pris dans l'un de ces pays : {list}.}}",
+          "countryPick": {
+            "label": "Pays",
+            "help": "Cherchez par nom, par code du pays ou par indicatif.",
+            "soon": "Bientôt",
+            "noMatch": "Aucun pays ne correspond.",
+            "reasons": {
+              "documents": "Justificatifs demandés",
+              "price": "Trop cher pour l'offre actuelle",
+              "unavailable": "Pas encore proposé"
+            },
+            "reasonsFull": {
+              "documents": "Bientôt : justificatifs demandés par ce pays",
+              "price": "Bientôt : trop cher pour l'offre actuelle",
+              "unavailable": "Bientôt : pas encore proposé dans ce pays"
+            }
+          },
           "offer": "Numéros proposés",
           "picked": "Numéro choisi",
           "another": "Voir d'autres numéros",
@@ -1135,10 +1149,12 @@
           "taking": "Attribution du numéro…",
           "loading": "Recherche d'un numéro…",
           "none": "Aucun numéro n'est disponible pour l'instant. Réessayez plus tard.",
+          "noneCountry": "Aucun numéro n'est disponible dans ce pays pour l'instant. Choisissez un autre pays ou réessayez plus tard.",
           "noneContains": "Aucun numéro disponible ne contient « {digits} ». Essayez d'autres chiffres ou videz le champ.",
           "contains": {
             "label": "Contient",
-            "hint": "Facultatif : des chiffres que le numéro doit contenir ({min} à {max}), sans le zéro initial.",
+            "hint": "Facultatif : des chiffres que le numéro doit contenir ({min} à {max}).",
+            "hintZero": "Facultatif : des chiffres que le numéro doit contenir ({min} à {max}), sans le zéro initial.",
             "search": "Rechercher",
             "invalid": "Entrez de {min} à {max} chiffres, ou videz le champ."
           },
@@ -1174,7 +1190,7 @@
             "orders_closed": "L'ajout de numéros ouvre bientôt.",
             "max_reached": "Votre compte a atteint son nombre de numéros.",
             "extra_number_unavailable": "Un numéro de plus n'est pas encore proposé sur votre compte.",
-            "number_taken": "Ce numéro vient d'être pris. Voyez-en un autre.",
+            "number_taken": "Ce numéro n'est plus disponible. Voyez-en un autre.",
             "account_inactive": "Votre compte n'a pas d'offre active : un numéro s'ajoute avec l'offre.",
             "claim_in_progress": "Votre numéro est en cours d'attribution. Réessayez dans un instant.",
             "claim_released": "Ce numéro a été libéré. Voyez-en un autre.",

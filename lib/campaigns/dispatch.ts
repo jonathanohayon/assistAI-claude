@@ -7,6 +7,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { appSettings, campaignContacts } from "@/lib/db/schema";
 import { claimCampaignJobs, claimSkipped } from "@/lib/campaigns/claim";
+import { inCallHoursSql, unusableTimezoneSql } from "@/lib/campaigns/call-hours";
 import { dialContact } from "@/lib/campaigns/dial";
 import { isDialOutcomeUnknown } from "@/lib/campaigns/dial-outcome";
 import { dialCallerId } from "@/lib/campaigns/from-number";
@@ -155,6 +156,7 @@ export async function dispatchDueJobs(
   if (mode === "off") {
     return { claimed: 0, dialed: 0, failed: 0, mode, reason: "CAMPAIGN_DISPATCH is off" };
   }
+  await logHeldByTimezone(scope.campaignId);
   if (mode === "dry") {
     const counted = await dryRunCounts(limit, scope.campaignId);
     // byCampaign (every tenant's campaign ids) goes to the stored tick only;
@@ -327,6 +329,28 @@ export async function dispatchDueJobs(
 }
 
 /**
+ * Running campaigns never dialled because their timezone is unusable: one
+ * server log line, on every tick, with the reason and the campaign ids. No
+ * name, number or zone text. Read-only; never breaks the dispatch.
+ */
+async function logHeldByTimezone(campaignId?: string): Promise<void> {
+  try {
+    const rows = await db.execute(sql`
+      SELECT c.id FROM campaigns c
+      WHERE c.status = 'running' AND ${unusableTimezoneSql()}
+        ${campaignId ? sql`AND c.id = ${campaignId}::uuid` : sql``}
+      ORDER BY c.created_at
+      LIMIT 50
+    `);
+    const list = (Array.isArray(rows) ? rows : (rows as { rows?: unknown[] }).rows ?? []) as Array<{ id: string }>;
+    if (list.length === 0) return;
+    console.warn(`[dispatch] campaigns held back: ${JSON.stringify({ reason: "invalid_timezone", campaigns: list.map((r) => r.id) })}`);
+  } catch (e) {
+    console.error("[dispatch] timezone check failed", e instanceof Error ? e.name : "unknown");
+  }
+}
+
+/**
  * Dry run: what claimCampaignJobs WOULD pick now — the same conditions
  * (running campaign, queued, backoff due, call hours in the campaign's
  * timezone, per-campaign concurrency, `limit`), READ-ONLY (no FOR UPDATE, no
@@ -338,11 +362,7 @@ async function dryRunCounts(limit: number, campaignId?: string): Promise<DryRunC
     SELECT c.id,
       GREATEST(c.concurrency - (SELECT count(*) FROM campaign_contacts x
         WHERE x.campaign_id = c.id AND x.status IN ('claimed', 'calling')), 0)::int AS free_slots,
-      (EXTRACT(DOW FROM (now() AT TIME ZONE (c.call_window->>'timezone')))::int
-          IN (SELECT jsonb_array_elements_text(c.call_window->'days')::int)
-        AND EXTRACT(HOUR FROM (now() AT TIME ZONE (c.call_window->>'timezone')))::int >= (c.call_window->>'startHour')::int
-        AND EXTRACT(HOUR FROM (now() AT TIME ZONE (c.call_window->>'timezone')))::int < (c.call_window->>'endHour')::int
-      ) AS in_hours,
+      (${inCallHoursSql()}) AS in_hours,
       (SELECT count(*) FROM campaign_contacts cc
         WHERE cc.campaign_id = c.id AND cc.status = 'queued'
           AND (cc.next_attempt_at IS NULL OR cc.next_attempt_at <= now()))::int AS due

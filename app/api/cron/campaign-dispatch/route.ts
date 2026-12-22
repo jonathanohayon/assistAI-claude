@@ -39,7 +39,9 @@ import { runCampaignRelease } from "@/lib/campaigns/release";
 //   - off and dry: it ONLY COUNTS and writes NOTHING (no contact, no
 //     campaign, no event). One server log line on every tick, zeros included:
 //     how many stuck contacts it would release and how many campaigns it
-//     would complete. Two totals, no id.
+//     would complete; with at least one stuck contact, also how many of them
+//     are test calls and the age in days of the newest and the oldest.
+//     Counts only, no id.
 
 export async function GET(req: NextRequest) {
   const auth = requireInternalSecret(req);

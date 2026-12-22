@@ -12,6 +12,7 @@ import { completeFinishedCampaigns } from "@/lib/campaigns/release";
 import { scheduleCampaignCapture } from "@/lib/campaigns/capture-runtime";
 import { shouldAnalyze } from "@/lib/campaigns/analysis";
 import { scheduleCampaignAnalysis } from "@/lib/campaigns/analysis-runtime";
+import { isTestContact } from "@/lib/campaigns/test-contact";
 import { logEvent } from "@/lib/logger";
 
 // POST /api/agent/campaign-result  (x-internal-secret)
@@ -143,7 +144,9 @@ export async function POST(req: NextRequest) {
     if (!locked || locked.status !== "calling") return { row, late: true, retry: false };
 
     // Retry si l'issue est dans retryOn et qu'il reste des tentatives.
+    // A test call's contact is never retried (lib/campaigns/test-contact.ts).
     const retry =
+      !isTestContact(contact.vars) &&
       !!rules.retryOn?.includes(outcome as "no_answer" | "busy" | "voicemail" | "failed") &&
       locked.attempts < (rules.maxAttempts ?? 1);
     if (retry) {

@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 
 import type { ServedVoice } from "@/components/bricks/voice/voice-ui";
+import { playsRecordedGreeting } from "@/lib/opener-engine";
 import { voiceChoiceFor } from "@/lib/voice/choice-load";
 import { currentInboundVoice, voiceForViewer } from "@/lib/voice/store";
 import { browserVoice } from "@/lib/voice/voice-slugs";
@@ -173,6 +174,7 @@ export async function AdminTenantConfigPage({
           companySheet: currentCompanySheet(target.companySheet, config.business),
           voiceConfig: browserVoice(voiceForViewer(currentInboundVoice(config.voiceConfig, config), true)) as ServedVoice,
           voiceChoice: await voiceChoiceFor(config, true),
+          recordedGreeting: await playsRecordedGreeting(config),
           instructions: config.instructions,
           greetingInstructions: config.greetingInstructions,
           maxResponseTokens: config.maxResponseTokens,

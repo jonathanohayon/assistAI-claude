@@ -123,3 +123,10 @@ export const EXTRACTION_SCHEMA_MAX_FIELDS = 20;
 
 // Garde-fou import / saisie.
 export const MAX_CONTACTS_PER_IMPORT = 5000;
+
+/**
+ * The key of campaign_contacts.vars that marks a test call's contact
+ * (lib/campaigns/test-contact.ts). Here because the import, client-safe, must
+ * refuse it as a column name.
+ */
+export const TEST_CONTACT_VAR = "__test";
