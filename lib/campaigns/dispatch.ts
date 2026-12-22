@@ -6,7 +6,7 @@ import { and, eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { appSettings, campaignContacts } from "@/lib/db/schema";
-import { claimCampaignJobs } from "@/lib/campaigns/claim";
+import { claimCampaignJobs, claimSkipped } from "@/lib/campaigns/claim";
 import { dialContact } from "@/lib/campaigns/dial";
 import { isDialOutcomeUnknown } from "@/lib/campaigns/dial-outcome";
 import { dialCallerId } from "@/lib/campaigns/from-number";
@@ -28,6 +28,12 @@ export interface DispatchResult {
   claimed: number;
   dialed: number;
   failed: number;
+  /**
+   * Present only on a turn yielded to another dispatcher that was claiming at
+   * the same instant (lib/campaigns/claim.ts): nothing claimed, nothing
+   * dialled, no tick recorded. The contacts wait for the next turn.
+   */
+  skipped?: "claim_busy";
 }
 
 /** Off / dry results (on returns exactly the DispatchResult as before). */
@@ -144,6 +150,15 @@ export async function dispatchDueJobs(
     return { claimed: 0, dialed: 0, failed: 0, mode, reason: "CAMPAIGN_DISPATCH is dry: nothing claimed or dialled", wouldDial };
   }
   const jobs = await d.claim(limit, scope);
+  // Another dispatcher holds the claim (one at a time): this turn is yielded.
+  // Nothing was read or changed, so nothing is dialled and NO tick is
+  // recorded: the dispatcher that holds the claim records this instant's
+  // tick, and a "claimed 0" written here could land over it. A campaign
+  // start that yields leaves its first calls to the next cron tick.
+  if (claimSkipped(jobs)) {
+    console.log(`[dispatch] turn yielded (${source}): another dispatcher is claiming`);
+    return { claimed: 0, dialed: 0, failed: 0, skipped: "claim_busy" };
+  }
   let dialed = 0;
   let failed = 0;
   const perCampaign = new Map<string, DispatchResult>();
