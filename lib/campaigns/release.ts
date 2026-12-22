@@ -3,8 +3,9 @@
 // (/api/cron/campaign-dispatch) BEFORE the dispatch. It never claims and
 // never dials. It WRITES only when CAMPAIGN_DISPATCH is "on"; in "off" and
 // "dry" it only COUNTS what it would release and complete (no row changes, no
-// event, one log line with the two totals): dry must not change a customer's
-// campaign. The count and the write read the SAME two SQL fragments
+// event, one log line: the two totals and, when a contact would be released,
+// how many are test calls and the newest and oldest age in days): dry must
+// not change a customer's campaign. The count and the write read the SAME two SQL fragments
 // (stuckContactSql, finishedCampaignSql), so they cannot drift apart.
 //
 // Why: a contact in status 'calling' is normally ended by the worker's result

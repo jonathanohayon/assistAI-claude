@@ -109,7 +109,7 @@ interface ReleaseModule {
   releaseLogLine: (s: ReleaseSummary) => string | null;
   releaseCountLine: (
     mode: "off" | "dry",
-    counts: { wouldRelease: number; wouldComplete: number; testCalls?: number; newestDays?: number | null; oldestDays?: number | null },
+    counts: { wouldRelease: number; wouldComplete: number; testCalls: number; newestDays: number | null; oldestDays: number | null },
   ) => string;
   runCampaignRelease: (deps: {
     mode: "off" | "dry" | "on";
@@ -320,7 +320,7 @@ async function main() {
       "[campaign-release] released 200, completed 1 (limit of 200 reached, more may remain)",
     );
     // Off and dry: always a line, zeros included (silence must never read as zero).
-    assert.equal(R.releaseCountLine("dry", { wouldRelease: 0, wouldComplete: 0 }), "[campaign-release] dry: would release 0, would complete 0");
+    assert.equal(R.releaseCountLine("dry", { wouldRelease: 0, wouldComplete: 0, testCalls: 0, newestDays: null, oldestDays: null }), "[campaign-release] dry: would release 0, would complete 0");
     // With something to release, the line says what it is: how many are test
     // calls, and the age in whole days of the most recent and of the oldest.
     assert.equal(
@@ -337,6 +337,24 @@ async function main() {
       "[campaign-release] dry: would release 0, would complete 4",
       "nothing to release: no parenthesis",
     );
+    assert.equal(
+      R.releaseCountLine("dry", { wouldRelease: 2, wouldComplete: 0, testCalls: 1, newestDays: null, oldestDays: null }),
+      "[campaign-release] dry: would release 2 (1 test call), would complete 0",
+      "an age that was not read is left out, never printed as 0",
+    );
+    // The WRITING statement, rendered without a database: it orders and
+    // reports on the stuck rule's own clock, the text it had before the clock
+    // became a shared fragment.
+    const { PgDialect } = await import("drizzle-orm/pg-core");
+    let written = "";
+    await R.releaseStuckCalls({
+      execute: async (q) => {
+        written = new PgDialect().sqlToQuery(q as never).sql;
+        return [];
+      },
+    });
+    assert.match(written, /SELECT s\.id, s\.call_state, coalesce\(s\.call_state_at, s\.created_at\) AS since\s+FROM campaign_contacts s/);
+    assert.match(written, /s\.status = 'calling'\s+AND coalesce\(s\.call_state_at, s\.created_at\) < now\(\) - make_interval/);
   });
 
   await test("1 'calling' / 'dialing' for 91 minutes: 'failed', no campaign_call_done, one admin-only campaign_contact_released, no phone or name", async () => {
@@ -1107,6 +1125,26 @@ async function main() {
     assert.deepEqual((await countPass("dry")).result, { mode: "dry", wouldRelease: 0, wouldComplete: 0 }, "nothing left to count");
   });
 
+  await test("22 a failing count never rejects: one error line with the error class, no totals line (a failure is not a zero)", async () => {
+    for (const mode of ["off", "dry"] as const) {
+      const errors: unknown[][] = [];
+      const lines: string[] = [];
+      const result = await release().runCampaignRelease({
+        mode,
+        executor: {
+          execute: async () => {
+            throw new RangeError(`mock database down while reading ${NUMBER(1)} of Mock Contact 1`);
+          },
+        },
+        log: (l) => lines.push(l),
+        logError: (...a) => errors.push(a),
+      });
+      assert.deepEqual(result, { mode, wouldRelease: null, wouldComplete: null }, `${mode}: no number invented`);
+      assert.deepEqual(errors, [["[campaign-release] count failed", "RangeError"]], `${mode}: one error line, error class only`);
+      assert.deepEqual(lines, [], `${mode}: no totals line`);
+    }
+  });
+
   // What the releasable contacts ARE, in the off / dry line, as counts only:
   // how many are test calls, and the age in WHOLE days (floor) of the most
   // recent and of the oldest. The age is read on the stuck rule's own clock:
@@ -1134,7 +1172,7 @@ async function main() {
   };
 
   for (const mode of ["off", "dry"] as const) {
-    await test(`23 ${mode}: the line says what the stuck contacts are: test calls, newest and oldest age in whole days; nothing is written`, async () => {
+    await test(`23a ${mode}: the line says what the stuck contacts are: test calls, newest and oldest age in whole days; nothing is written`, async () => {
       await seedDetailFixture();
       const before = await allTables();
       const { result, lines } = await countPass(mode);
@@ -1147,15 +1185,16 @@ async function main() {
     });
   }
 
-  await test("23 whole days are floored: 23 h 59 min is 0 d, 1 day and 1 minute is 1 d; one test call is singular", async () => {
+  // 23 hours, not 23 h 59 min: a machine stalled for a minute must not flip the day.
+  await test("23b whole days are floored: 23 hours is 0 d, 1 day and 1 minute is 1 d; one test call is singular", async () => {
     const p = await campaign(1, "paused");
-    await calling(1, p, "dialing", DAY - 1);
+    await calling(1, p, "dialing", DAY - 60);
     assert.deepEqual((await countPass("dry")).lines, ["[campaign-release] dry: would release 1 (0 test calls; newest 0 d, oldest 0 d), would complete 0"]);
     await contact(2, p, { status: "calling", attempts: 1, callState: "", stateAgoMin: null, createdAgoMin: DAY + 1, vars: { __test: "true" } });
     assert.deepEqual((await countPass("dry")).lines, ["[campaign-release] dry: would release 2 (1 test call; newest 0 d, oldest 1 d), would complete 0"]);
   });
 
-  await test("23 'on' is unchanged: the same fixture gives today's line and today's event, with no test-call or age detail", async () => {
+  await test("23c 'on' is unchanged: the same fixture gives today's line and today's event, with no test-call or age detail", async () => {
     await seedDetailFixture();
     const { summary, lines } = await runRelease();
     assert.deepEqual(summary, { released: 4, completed: 0, limitReached: false });
@@ -1168,26 +1207,6 @@ async function main() {
       [1, 2, 3, 4].map(() => ["campaignId", "contactId", "lastState", "stuckMinutes"]),
       "each listed contact keeps its four fields",
     );
-  });
-
-  await test("22 a failing count never rejects: one error line with the error class, no totals line (a failure is not a zero)", async () => {
-    for (const mode of ["off", "dry"] as const) {
-      const errors: unknown[][] = [];
-      const lines: string[] = [];
-      const result = await release().runCampaignRelease({
-        mode,
-        executor: {
-          execute: async () => {
-            throw new RangeError(`mock database down while reading ${NUMBER(1)} of Mock Contact 1`);
-          },
-        },
-        log: (l) => lines.push(l),
-        logError: (...a) => errors.push(a),
-      });
-      assert.deepEqual(result, { mode, wouldRelease: null, wouldComplete: null }, `${mode}: no number invented`);
-      assert.deepEqual(errors, [["[campaign-release] count failed", "RangeError"]], `${mode}: one error line, error class only`);
-      assert.deepEqual(lines, [], `${mode}: no totals line`);
-    }
   });
 
   assert.deepEqual(network, [], "no network attempt");
