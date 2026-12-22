@@ -8,8 +8,10 @@
 // Run with:  npx tsx scripts/tests/campaign-timezone-save.test.ts
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import { planCappedCampaignPatch } from "../../lib/campaigns/patch-plan";
+import { isInvalidTimezone, planCallWindow } from "../../lib/campaigns/validate";
 
 const REFUSAL = { ok: false, status: 400, body: { error: "invalid_timezone", field: "callWindow" } };
 
@@ -48,8 +50,8 @@ for (const bad of [
   "Mars/Phobos",
   "Garbage", // a plain word
   "Jerusalem", // a city without its area
-  "Asia/Jerusalem ", // trailing space
-  " Asia/Jerusalem",
+  " Not/AZone ", // spaces around a value that is still not a zone
+  "Asia/ Jerusalem", // a space inside
   "+02:00", // a numeric offset (JavaScript accepts it)
   "UTC+2", // POSIX-style spec (Postgres accepts it, two hours WEST)
   "EST", // abbreviations and one-word legacy names (JavaScript accepts them)
@@ -87,6 +89,19 @@ for (const good of [
   assert.equal(p.ok && (p.changes.callWindow as { timezone: string }).timezone, good, `${good} stored as sent`);
 }
 console.log("  ok real IANA zones (2 or 3 parts, Etc/…, UTC, any letter case): accepted, stored as sent");
+
+// 2b. Spaces around a real zone are dropped (create and edit).
+for (const spaced of [" Asia/Jerusalem", "Asia/Jerusalem ", "\tAsia/Jerusalem\n"]) {
+  const p = planCappedCampaignPatch(campaignWith(win("Pacific/Auckland")), draftBody(win(spaced)));
+  assert.equal(p.ok && (p.changes.callWindow as { timezone: string }).timezone, "Asia/Jerusalem", JSON.stringify(spaced));
+  const c = planCallWindow(win(spaced));
+  assert.equal(c.ok && c.callWindow.timezone, "Asia/Jerusalem", JSON.stringify(spaced));
+  // Stored with its spaces from before this check: the same draft re-sent
+  // repairs it (never read as "no change"), a running campaign included.
+  const fix = planCappedCampaignPatch(campaignWith(win(spaced), "running"), draftBody(win(spaced)));
+  assert.equal(fix.ok && (fix.changes.callWindow as { timezone: string } | undefined)?.timezone, "Asia/Jerusalem", JSON.stringify(spaced));
+}
+console.log("  ok spaces around a real zone: dropped at create and at edit, a stored one is repaired");
 
 // 3. No timezone in the body (absent, empty, not a string): the default zone, as before.
 for (const none of [undefined, "", 42, null]) {
@@ -126,5 +141,19 @@ assert.deepEqual(
   { ok: false, error: "pause_to_edit", fields: ["concurrency"] },
 );
 console.log("  ok status rules first: pause_to_edit unchanged");
+
+// 6. The screen says what to enter, in every language it has.
+{
+  assert.equal(isInvalidTimezone(400, REFUSAL.body), true);
+  for (const [status, body] of [[409, REFUSAL.body], [400, { error: "too_many_fields", field: "extractionSchema" }], [400, null], [400, "invalid_timezone"]] as const)
+    assert.equal(isInvalidTimezone(status, body), false);
+  for (const lang of ["en", "fr", "he"]) {
+    const m = JSON.parse(readFileSync(`messages/${lang}.json`, "utf8")).DashboardCampaigns.windowTimezoneInvalid;
+    assert.match(m, /Europe\/Paris/, `${lang}: an example`);
+  }
+  const ws = readFileSync("app/[locale]/dashboard/campaigns/campaigns-workspace.tsx", "utf8");
+  assert.match(ws, /isInvalidTimezone\(400, [^\n]*\n[^\n]*\n\s*setSaveError\(t\("windowTimezoneInvalid"\)\)/, "shown in the save error line");
+}
+console.log("  ok the refusal is shown in our words, with an example, in en, fr and he");
 
 console.log("ALL CAMPAIGN TIMEZONE SAVE TESTS PASSED");

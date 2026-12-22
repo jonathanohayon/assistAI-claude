@@ -1458,6 +1458,7 @@
     "retry_failed": "נכשל",
     "windowTitle": "חלון זמן לשיחות",
     "windowTimezone": "אזור זמן",
+    "windowTimezoneInvalid": "אזור הזמן לא מוכר. יש להזין את השם המלא, לדוגמה Europe/Paris או Asia/Jerusalem.",
     "windowDays": "ימים",
     "windowStart": "מ-",
     "windowEnd": "עד",

@@ -1458,6 +1458,7 @@
     "retry_failed": "Failed",
     "windowTitle": "Call window",
     "windowTimezone": "Timezone",
+    "windowTimezoneInvalid": "Timezone not recognised. Enter its full name, for example Europe/Paris or Asia/Jerusalem.",
     "windowDays": "Days",
     "windowStart": "From",
     "windowEnd": "To",

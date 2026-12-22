@@ -200,12 +200,31 @@ export function isCampaignTimezone(v: unknown): v is string {
   }
 }
 
+/**
+ * A call window SENT by a client: spaces around a real zone name are dropped.
+ * Anything else is returned as sent (normalizeCallWindow and the refusal then
+ * see the original). Never used on the STORED value: a zone stored with
+ * spaces must keep differing from its correction.
+ */
+export function trimSentTimezone(raw: unknown): unknown {
+  if (!raw || typeof raw !== "object") return raw;
+  const { timezone } = raw as Record<string, unknown>;
+  if (typeof timezone !== "string") return raw;
+  const trimmed = timezone.trim();
+  return trimmed !== timezone && isCampaignTimezone(trimmed) ? { ...raw, timezone: trimmed } : raw;
+}
+
 export interface CallWindowTimezoneRefusal {
   error: "invalid_timezone";
   field: "callWindow";
 }
 
 export type CallWindowRefusal = { ok: false; status: 400; body: CallWindowTimezoneRefusal };
+
+/** The save's answer is this refusal: the screen shows its own sentence (what to enter, with an example). */
+export function isInvalidTimezone(status: number, body: unknown): boolean {
+  return status === 400 && !!body && typeof body === "object" && (body as { error?: unknown }).error === "invalid_timezone";
+}
 
 /** A normalized call window about to be written → ok, or the 400. Never a silent replacement by another zone. */
 export function checkCallWindowTimezone(w: CallWindow): { ok: true } | CallWindowRefusal {
@@ -220,7 +239,7 @@ export function checkCallWindowTimezone(w: CallWindow): { ok: true } | CallWindo
  * timezone in the body → the default zone, as before.
  */
 export function planCallWindow(raw: unknown): { ok: true; callWindow: CallWindow } | CallWindowRefusal {
-  const callWindow = normalizeCallWindow(raw);
+  const callWindow = normalizeCallWindow(trimSentTimezone(raw));
   const check = checkCallWindowTimezone(callWindow);
   return check.ok ? { ok: true, callWindow } : check;
 }

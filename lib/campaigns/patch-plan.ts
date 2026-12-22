@@ -22,6 +22,7 @@ import {
   normalizeExtractionSchema,
   normalizeGoalPreset,
   normalizeRetryRules,
+  trimSentTimezone,
   type CallWindowRefusal,
 } from "@/lib/campaigns/validate";
 import type { CallWindow } from "@/lib/campaigns/constants";
@@ -127,7 +128,8 @@ export function planCappedCampaignPatch(
   campaign: { status: string } & Partial<Record<StructuralField, unknown>>,
   body: Record<string, unknown>,
 ): PatchPlan | { ok: false; status: 400; body: ExtractionSchemaCapRefusal } | CallWindowRefusal {
-  const plan = planCampaignPatch(campaign, body);
+  const sent = "callWindow" in body ? { ...body, callWindow: trimSentTimezone(body.callWindow) } : body;
+  const plan = planCampaignPatch(campaign, sent);
   if (!plan.ok) return plan;
   if ("extractionSchema" in plan.changes) {
     const next = (plan.changes.extractionSchema as unknown[]).length;

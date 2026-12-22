@@ -1458,6 +1458,7 @@
     "retry_failed": "Échec",
     "windowTitle": "Plage horaire d'appel",
     "windowTimezone": "Fuseau horaire",
+    "windowTimezoneInvalid": "Fuseau horaire non reconnu. Saisissez son nom complet, par exemple Europe/Paris ou Asia/Jerusalem.",
     "windowDays": "Jours",
     "windowStart": "De",
     "windowEnd": "À",
