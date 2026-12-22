@@ -30,18 +30,20 @@ import {
 /** What the editor needs of a connector (never its secret, never the admin's number label). */
 export type EditableConnector = Pick<
   ConnectorView,
-  "id" | "name" | "mode" | "enabled" | "derived" | "secretSet" | "state" | "setupIssue" | "lastTestAt" | "lastTestOk"
+  "id" | "name" | "avatar" | "mode" | "enabled" | "derived" | "secretSet" | "state" | "setupIssue" | "lastTestAt" | "lastTestOk"
 >;
 
-export type ConnectorDraft = { name: string; url: string; mode: ConnectorMode; voiceId: string };
+/** `avatar`: null = none (the initial shows). */
+export type ConnectorDraft = { name: string; avatar: string | null; url: string; mode: ConnectorMode; voiceId: string };
 
 /**
  * V6: `saved` = what the server read back (B7's GET [id]: the customer's own
  * saved address; #483's voiceChoice.current). Absent → "" (an empty address
  * field keeps the stored one; no voice picked).
  */
-export const draftOf = (c: Pick<EditableConnector, "name" | "mode">, saved: { url?: string; voiceId?: string } = {}): ConnectorDraft => ({
+export const draftOf = (c: Pick<EditableConnector, "name" | "avatar" | "mode">, saved: { url?: string; voiceId?: string } = {}): ConnectorDraft => ({
   name: c.name,
+  avatar: c.avatar ?? null,
   url: saved.url ?? "",
   mode: c.mode,
   voiceId: saved.voiceId ?? "",
@@ -61,6 +63,7 @@ export function draftProblem(d: ConnectorDraft, derived: boolean): DraftProblem 
 export function patchBodyOf(base: ConnectorDraft, d: ConnectorDraft, derived: boolean): ConnectorPatchBody | null {
   const body: ConnectorPatchBody = {};
   if (d.name.trim() !== base.name.trim() && d.name.trim() !== "") body.name = d.name.trim();
+  if (d.avatar !== base.avatar) body.avatar = d.avatar;
   if (d.url.trim() !== "" && d.url.trim() !== base.url.trim()) body.url = d.url.trim();
   if (d.mode !== base.mode) body.mode = d.mode;
   // The voice: the picked option's id (#483), only when it changed.
@@ -129,6 +132,7 @@ export function createConnectorEditor({ connector, writable, fetchImpl, saved, .
     const next = { ...state, ...patch };
     next.dirty =
       next.draft.name !== next.base.name ||
+      next.draft.avatar !== next.base.avatar ||
       (next.draft.url.trim() !== "" && next.draft.url.trim() !== next.base.url.trim()) ||
       next.draft.mode !== next.base.mode ||
       (next.draft.voiceId !== "" && next.draft.voiceId !== next.base.voiceId);
@@ -171,6 +175,7 @@ export function createConnectorEditor({ connector, writable, fetchImpl, saved, .
       };
     },
     setName: (name: string) => change({ name }),
+    setAvatar: (avatar: string | null) => change({ avatar }),
     setUrl: (url: string) => change({ url }),
     setMode: (mode: ConnectorMode) => change({ mode }),
     setVoice: (voiceId: string) => change({ voiceId }),
