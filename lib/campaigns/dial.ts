@@ -11,6 +11,8 @@
 
 import { AgentDispatchClient, SipClient } from "livekit-server-sdk";
 
+import { DialOutcomeUnknownError, isClearDialRefusal } from "@/lib/campaigns/dial-outcome";
+
 // Doit matcher l'agentName d'enregistrement du worker (config.ts AGENT_NAME)
 // ET le dispatch explicite, sinon aucun agent ne rejoint la room.
 export const CAMPAIGN_AGENT_NAME = "appointment-agent";
@@ -84,18 +86,28 @@ export async function dialContact(opts: {
   });
 
   // 2) Compose le numéro via le trunk sortant → l'appelé rejoint la room.
-  const participant = await sipClient().createSipParticipant(
-    trunkSid,
-    opts.phoneNumber,
-    opts.roomName,
-    {
-      participantIdentity: `callee-${opts.contactId}`,
-      participantName: opts.phoneNumber,
-      participantMetadata: metadata,
-      ...(opts.fromNumber ? { fromNumber: opts.fromNumber } : {}),
-      waitUntilAnswered: false,
-    },
-  );
+  // From here the call may exist. An error that is not a clear refusal is
+  // re-thrown as "outcome unknown" (lib/campaigns/dial-outcome.ts): the
+  // dispatcher must not queue that contact again, the phone may be ringing.
+  // Everything thrown ABOVE this line happened before the call was requested.
+  let participant;
+  try {
+    participant = await sipClient().createSipParticipant(
+      trunkSid,
+      opts.phoneNumber,
+      opts.roomName,
+      {
+        participantIdentity: `callee-${opts.contactId}`,
+        participantName: opts.phoneNumber,
+        participantMetadata: metadata,
+        ...(opts.fromNumber ? { fromNumber: opts.fromNumber } : {}),
+        waitUntilAnswered: false,
+      },
+    );
+  } catch (e) {
+    if (isClearDialRefusal(e)) throw e;
+    throw new DialOutcomeUnknownError(e);
+  }
 
   return {
     roomName: opts.roomName,

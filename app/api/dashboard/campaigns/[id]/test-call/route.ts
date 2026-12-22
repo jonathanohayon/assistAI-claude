@@ -11,6 +11,7 @@ import { safeErrorResponse } from "@/lib/api/safe-error";
 import { resolveTargetUserId } from "@/lib/campaigns/scope";
 import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { outboundCampaignsGate } from "@/lib/campaigns/plan-gate";
+import { salesTrialGate } from "@/lib/campaigns/sales-trial-gate";
 import { logEvent } from "@/lib/logger";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
 import { testCallLimitOpts, testCallRateLimited } from "@/lib/campaigns/test-call-limit";
@@ -46,6 +47,15 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   // An expired subscription past its grace (lib/expired-grace.ts) places
   // nothing, like the dispatcher: 403, no test contact written, no dial.
   if (await expiredGraceRefused(r.userId)) return NextResponse.json({ error: SUBSCRIPTION_EXPIRED }, { status: 403 });
+  // The sales trial (over, or its minutes used): the dispatcher's own gate.
+  // Whatever CAMPAIGN_DISPATCH says: this call is always real. A gate that
+  // can't be read places nothing.
+  try {
+    const trialRefusal = await salesTrialGate(r.userId);
+    if (trialRefusal) return NextResponse.json({ error: trialRefusal }, { status: 403 });
+  } catch (e) {
+    return safeErrorResponse({ code: "dial_failed", route: "campaigns/test-call", error: e, userId: r.userId, status: 503 });
+  }
 
   const { id } = await ctx.params;
   const parsed = await parseJsonBody<{ phoneNumber?: string }>(req);

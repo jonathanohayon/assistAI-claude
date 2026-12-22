@@ -40,6 +40,9 @@ export type MicTranscriptLine = { role: "user" | "assistant"; text: string };
 /** Which engine speaks in the test, as the worker's codes: `requested` = the one the server chose for it. */
 export type MicEngineCodes = { requested: string; engine: string };
 
+/** How many questions the customer's agent answered, or failed to answer, so far (the worker's running totals). */
+export type MicAgentCount = { answered: number; failed: number };
+
 export type MicListeners = {
   /** The microphone's input level while live (any number; the state machine clamps it to 0..1). */
   level: (value: number) => void;
@@ -49,6 +52,8 @@ export type MicListeners = {
   transcript?: (line: MicTranscriptLine) => void;
   /** The engine the test runs on, sent once when the agent first speaks (received only). Optional. */
   engine?: (codes: MicEngineCodes) => void;
+  /** The customer's agent's totals: sent when the agent first speaks, then after each finished question. Optional. */
+  agentCount?: (count: MicAgentCount) => void;
   /** Q1: who speaks now, from the room's active speakers (received only): a remote participant = the agent. Optional. */
   speaking?: (who: "agent" | "caller" | null) => void;
 };
