@@ -19,6 +19,8 @@ import type { DecideDeps } from "@/lib/engine-override-load";
 import { inboundCallLanguages, inboundServedEngine, inboundServedVoice } from "@/lib/agent/inbound-served-engine";
 import { getClientProfile } from "@/lib/loyalty-profile";
 import { effectiveGreeting } from "@/lib/ai-disclosure";
+import { noteOldDefaultGreeting } from "@/lib/old-default-greeting-event";
+import { isOldDefaultGreeting } from "@/lib/old-default-greetings";
 import { markForwardingTestCall } from "@/lib/forwarding-test-db";
 import { getTileToggles } from "@/lib/tile-toggles";
 import { clientAgentCallField, receptionistCallFields } from "@/lib/tools/adapters";
@@ -114,6 +116,8 @@ export interface InboundEffects {
    * for a session carrying a test marker (inboundTestVoice).
    */
   voiceTest?: VoiceTestResolution;
+  /** Counts an account still holding one of our old default greetings (once per account); unset = not counted (dry run). */
+  noteOldDefaultGreeting?: (userId: string) => Promise<void>;
 }
 
 /** The real effects: what the worker's call gets. */
@@ -125,6 +129,7 @@ export const LIVE_INBOUND_EFFECTS: InboundEffects = {
   getClientProfile,
   reportUnreadable: reportUnreadableSecret,
   urlCheck: { dnsTimeoutMs: SERVE_DNS_TIMEOUT_MS },
+  noteOldDefaultGreeting,
 };
 
 /** Dry run: no lookup at all; the url checks see a DNS failure (the safe outcome). */
@@ -632,6 +637,11 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     },
     capabilities: { calendar: features.calendar, crm: features.crm, orders: ordersEnabled },
   });
+
+  // Not awaited: the call's answer never waits for the count, nor fails with it.
+  if (fx.noteOldDefaultGreeting && isOldDefaultGreeting(tenant.config.greetingInstructions)) {
+    void fireSafely(() => fx.noteOldDefaultGreeting?.(tenant.user.id));
+  }
 
   return NextResponse.json({
     ...runtime,
