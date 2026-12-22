@@ -72,6 +72,7 @@ async function main() {
   const { db } = await import("../../lib/db");
   const { hashCallId } = await import("../../lib/calls/core");
   const { setAnalysisRuntimeForTests } = await import("../../lib/campaigns/analysis-runtime");
+  const { DialOutcomeUnknownError } = await import("../../lib/campaigns/dial-outcome");
   const testCall = await import("../../app/api/dashboard/campaigns/[id]/test-call/route");
   const result = await import("../../app/api/agent/campaign-result/route");
 
@@ -196,13 +197,27 @@ async function main() {
     assert.deepEqual(await contacts(), [{ status: "no_answer", attempts: 1, test: "true" }]);
   });
 
-  await test("5 no network attempt during the suite (sensor proven)", async () => {
+  await test("5 the dial's outcome is unknown (timeout, the phone may be ringing): the contact stays 'calling', then takes its real result", async () => {
+    await seed();
+    let dialled: DialOpts | undefined;
+    g.__campgateDialHook = async (o) => {
+      dialled = o;
+      throw new DialOutcomeUnknownError(new Error("mock timeout"));
+    };
+    const r = await placeTestCall();
+    assert.deepEqual(r, { status: 502, text: DIAL_FAILED }, "the response is unchanged");
+    assert.deepEqual(await contacts(), [{ status: "calling", attempts: 1, test: "true" }], "not marked 'failed': the call may exist");
+    await postResult(dialled!, "connected");
+    assert.deepEqual(await contacts(), [{ status: "completed", attempts: 1, test: "true" }], "the real result is applied");
+  });
+
+  await test("6 no network attempt during the suite (sensor proven)", async () => {
     assert.deepEqual(network, [], "no network attempt during the suite");
     await assert.rejects(() => fetch("http://127.0.0.1:9/mock-presence-control"), /no network/);
     assert.deepEqual(network, ["http://127.0.0.1:9/mock-presence-control"]);
   });
 
-  console.log(`campaign-test-call-guard-db: ${passed} passed, ${failures.length} failed (of 5 cases)`);
+  console.log(`campaign-test-call-guard-db: ${passed} passed, ${failures.length} failed (of 6 cases)`);
   if (failures.length) {
     console.log(`RED: ${failures.map((f) => f.split(" ")[0]).join(", ")}`);
     process.exit(1);

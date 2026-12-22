@@ -279,15 +279,34 @@ async function main() {
     assert.deepEqual(await campaign(), { status: "paused", done: false });
   });
 
-  // ── 5. Nothing left the process ──────────────────────────────────────────
-  await test("5 no network attempt during the suite (sensor proven), the dial module never reached", async () => {
+  // ── 5. The completion was lost after the result was committed ────────────
+  await test("5 the result was recorded but its completion failed: the worker's repeat completes the campaign, and only when nothing is left", async () => {
+    await seed(1);
+    const { callId } = await dialOne(K(1));
+    const DUPLICATE = '{"ok":true,"duplicate":true}';
+    assert.deepEqual(await post(K(1), { callId, seconds: 21 }), { status: 200, text: OK_BODY });
+    // The state such a failure leaves: result and contact committed, campaign still running.
+    const reopen = () => db.execute(sql`UPDATE campaigns SET status = 'running', completed_at = NULL WHERE id = ${C}`);
+    await reopen();
+    assert.deepEqual(await post(K(1), { callId, seconds: 21 }), { status: 200, text: DUPLICATE });
+    assert.deepEqual(await campaign(), { status: "completed", done: true }, "the repeat repairs the completion");
+    // Control: a contact is still queued, the repeat completes nothing.
+    await reopen();
+    await db.execute(sql`INSERT INTO campaign_contacts (id, campaign_id, user_id, phone_number, contact_name) VALUES
+      (${K(2)}, ${C}, ${TENANT}, '+15550109002', 'Mock Contact 2')`);
+    assert.deepEqual(await post(K(1), { callId, seconds: 21 }), { status: 200, text: DUPLICATE });
+    assert.deepEqual(await campaign(), { status: "running", done: false }, "a queued contact keeps it open");
+  });
+
+  // ── 6. Nothing left the process ──────────────────────────────────────────
+  await test("6 no network attempt during the suite (sensor proven), the dial module never reached", async () => {
     assert.deepEqual(network, [], "no network attempt during the suite");
     await assert.rejects(() => fetch("http://127.0.0.1:9/mock-presence-control"), /no network/, "presence: the network sensor refuses a request");
     assert.deepEqual(network, ["http://127.0.0.1:9/mock-presence-control"], "presence: the network sensor records a request");
     assert.equal(g.__campgateDials!.length, 0, "the dial module was never reached");
   });
 
-  console.log(`campaign-result-completion-db: ${passed} passed, ${failures.length} failed (of 5 cases)`);
+  console.log(`campaign-result-completion-db: ${passed} passed, ${failures.length} failed (of 6 cases)`);
   if (failures.length) {
     console.log(`RED: ${failures.map((f) => f.split(" ")[0]).join(", ")}`);
     process.exit(1);
