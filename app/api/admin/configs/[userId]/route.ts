@@ -16,7 +16,7 @@ import { sanitizePersonality } from "@/lib/personality";
 import { voicesFor } from "@/lib/realtime";
 import { inboundLegacyVoiceUpdates, inboundVoiceConfigUpdates } from "@/lib/voice/route-writes";
 import { currentInboundVoice } from "@/lib/voice/store";
-import { shownInboundPersona, inboundPersonaAfterLegacy, inboundPersonaUpdates } from "@/lib/persona/store";
+import { currentInboundPersona, inboundPersonaAfterLegacy, inboundPersonaUpdates } from "@/lib/persona/store";
 import { effectiveRealtimeProvider, parseRealtimeProvider } from "@/lib/realtime-provider";
 import { parseTransferNumber } from "@/lib/transfer-number";
 import { legacyTransferWriteUpdates } from "@/lib/tools/legacy-sync";
@@ -230,6 +230,6 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
     voiceConfig: currentInboundVoice(updated.voiceConfig, updated),
     // V8c: recomputed after the write — which of OUR ids is now selected.
     voiceChoice: await voiceChoiceFor(updated, true),
-    personaConfig: shownInboundPersona(updated.personaConfig, updated),
+    personaConfig: currentInboundPersona(updated.personaConfig, updated),
   });
 }

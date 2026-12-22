@@ -89,7 +89,7 @@ export async function POST(req: NextRequest) {
     .set({
       instructions: defaults.instructions,
       greetingInstructions: defaults.greeting,
-      ...inboundContractRefresh(before, { greetingInstructions: defaults.greeting }, true),
+      ...inboundContractRefresh(before, { greetingInstructions: defaults.greeting }),
       updatedAt: new Date(),
     })
     .where(eq(agentConfigs.userId, userId))

@@ -9,7 +9,7 @@ import { warmGreetingAudioForUser } from "@/lib/greeting-warm";
 import { inboundLegacyVoiceUpdates, inboundVoiceConfigUpdates } from "@/lib/voice/route-writes";
 import { currentInboundVoice, voiceForViewer } from "@/lib/voice/store";
 import { browserVoice } from "@/lib/voice/voice-slugs";
-import { shownInboundPersona, inboundPersonaAfterLegacy, inboundPersonaUpdates } from "@/lib/persona/store";
+import { currentInboundPersona, inboundPersonaAfterLegacy, inboundPersonaUpdates } from "@/lib/persona/store";
 import { sheetAfterBusinessWrite } from "@/lib/knowledge/store";
 import { planConfigBusinessWrite } from "@/lib/locations-cap";
 import { inheritAdminGlobalsWrite } from "@/lib/admin-gates";
@@ -60,7 +60,7 @@ export async function GET(req: Request) {
     // account's, or the language fallback's; no engine name, no engine voice
     // name) — what the picker sends back as voiceId.
     voiceChoice: await voiceChoiceFor(row.config, row.role === "admin"),
-    personaConfig: shownInboundPersona(row.config.personaConfig, row.config),
+    personaConfig: currentInboundPersona(row.config.personaConfig, row.config),
   });
 }
 
@@ -349,6 +349,6 @@ export async function PUT(req: NextRequest) {
     voiceConfig: browserVoice(voiceForViewer(currentInboundVoice(updated.voiceConfig, updated), isAdmin)),
     // V8c: recomputed after the write — which of OUR ids is now selected.
     voiceChoice: await voiceChoiceFor(updated, isAdmin),
-    personaConfig: shownInboundPersona(updated.personaConfig, updated),
+    personaConfig: currentInboundPersona(updated.personaConfig, updated),
   });
 }

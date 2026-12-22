@@ -50,4 +50,4 @@ Outils à ta disposition :
 `.trim();
 
 export const INITIAL_GREETING =
-  "Bonjour, vous êtes bien au Demo Salon, je suis Alex. Comment puis-je vous aider ?";
+  "Salue chaleureusement l'appelant : 'Bonjour, c'est Alex du Demo Salon, je suis ravie de vous entendre, comment puis-je vous aider aujourd'hui ?' Si l'appelant répond en anglais, bascule en anglais pour la suite.";

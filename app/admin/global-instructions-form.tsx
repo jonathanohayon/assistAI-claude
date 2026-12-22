@@ -2,7 +2,6 @@
 
 import { useState, useTransition } from "react";
 
-import { looksLikeInstruction } from "@/lib/old-default-greetings";
 import { PLANS, type PlanKey } from "@/lib/plans";
 
 const PLACEHOLDER_GLOBAL = `# Règles transverses appliquées à chaque appel pour ce plan
@@ -41,9 +40,9 @@ Règles :
 
 Laisse vide pour utiliser le prompt par défaut.`;
 
-const PLACEHOLDER_GREETING = `Bonjour, comment puis-je vous aider ?
+const PLACEHOLDER_GREETING = `Salue chaleureusement l'appelant en quelques mots et demande-lui comment tu peux l'aider. Reste sur 1 ou 2 phrases maximum, ton naturel et amical.
 
-Laisse vide pour utiliser l'accueil automatique, dans la langue du compte.`;
+Laisse vide pour utiliser l'accueil neutre, dans la langue du compte.`;
 
 export type GlobalInstructionsSection = "global" | "template" | "summary";
 
@@ -250,19 +249,20 @@ export function GlobalInstructionsForm({
           className="w-full rounded-xl border border-[var(--color-border)] bg-white px-3 py-2.5 font-mono text-xs leading-relaxed text-[var(--color-foreground)] shadow-xs transition-colors hover:border-[var(--color-primary)]/40 focus:border-[var(--color-primary)] focus:outline-none focus:ring-4 focus:ring-[var(--color-primary)]/15"
         />
 
-        {/* New accounts' greeting: a sentence read to callers word for word.
-            Empty ⇒ « Automatique » (lib/neutral-seed.ts). */}
+        {/* Greeting d'inscription — consigne d'accueil seedée avec la persona.
+            Même cascade : vide ⇒ greeting neutre (lib/neutral-seed.ts). */}
         <div className="mt-5">
           <p className="text-xs font-medium uppercase tracking-wider text-[var(--color-primary)]">
-            2b · Phrase d&apos;accueil des nouveaux tenants
+            2b · Consigne d&apos;accueil des nouveaux tenants
           </p>
           <p className="mb-3 mt-1 text-xs leading-relaxed text-[var(--color-muted-foreground)]">
-            La phrase <strong>lue mot pour mot</strong> à chaque appelant,
-            enregistrée à l&apos;inscription dans « Première phrase » (plan{" "}
+            La <strong>phrase d&apos;entrée</strong> seedée avec la persona à
+            l&apos;inscription (champ « phrase d&apos;accueil » du dashboard
+            tenant, plan{" "}
             <strong>{PLANS.find((p) => p.key === activePlan)?.name}</strong>).
-            Écris ce que l&apos;agent doit dire, pas une consigne. Vide :
-            l&apos;accueil automatique, avec le nom de l&apos;entreprise et la
-            mention d&apos;IA. N&apos;affecte pas les comptes existants.
+            Consigne ouverte plutôt que texte littéral : le modèle Realtime
+            compose mieux un accueil fluide qu&apos;il ne récite un texte
+            imposé. N&apos;affecte pas les tenants existants.
           </p>
           <textarea
             value={greetingByPlan[activePlan] ?? ""}
@@ -274,16 +274,9 @@ export function GlobalInstructionsForm({
               setDirty(true);
             }}
             rows={5}
-            aria-describedby={looksLikeInstruction(greetingByPlan[activePlan] ?? "") ? "greeting-2b-warning" : undefined}
             placeholder={PLACEHOLDER_GREETING}
             className="w-full rounded-xl border border-[var(--color-border)] bg-white px-3 py-2.5 font-mono text-xs leading-relaxed text-[var(--color-foreground)] shadow-xs transition-colors hover:border-[var(--color-primary)]/40 focus:border-[var(--color-primary)] focus:outline-none focus:ring-4 focus:ring-[var(--color-primary)]/15"
           />
-          {/* A warning only: it still saves. */}
-          <p id="greeting-2b-warning" role="status" className="mt-2 text-xs leading-relaxed text-[#92400e]">
-            {looksLikeInstruction(greetingByPlan[activePlan] ?? "")
-              ? "Ce texte ressemble à une consigne. Les appelants l'entendront tel quel : écris plutôt la phrase à dire, par exemple « Bonjour, comment puis-je vous aider ? »."
-              : ""}
-          </p>
         </div>
       </div>
 

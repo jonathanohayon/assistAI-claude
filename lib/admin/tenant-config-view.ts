@@ -13,7 +13,7 @@
 import { withoutContactConfirmations } from "@/lib/contact-confirmation";
 import type { agentConfigs, users } from "@/lib/db/schema";
 import { resolveDoor } from "@/lib/door";
-import { shownInboundPersona } from "@/lib/persona/store";
+import { currentInboundPersona } from "@/lib/persona/store";
 import { withoutToolsStore } from "@/lib/tools/store";
 import { currentInboundVoice } from "@/lib/voice/store";
 
@@ -81,7 +81,7 @@ export async function handleAdminConfigGet(
             // Voice contract (V5): stored voice or derived from the columns (admin: full).
             voiceConfig: currentInboundVoice(cfg.voiceConfig, cfg),
             voiceChoice: await deps.voiceChoice(cfg),
-            personaConfig: shownInboundPersona(cfg.personaConfig, cfg),
+            personaConfig: currentInboundPersona(cfg.personaConfig, cfg),
           }
         : null,
     },
