@@ -54,3 +54,13 @@ export function editBody(edit: EditState, e: Appointment, timeZone: string): Par
 export function readsOtherHours(e: Pick<Appointment, "start" | "end">, timeZone: string): boolean {
   return [e.start, e.end].some((iso) => JSON.stringify(wallTime(iso, undefined)) !== JSON.stringify(wallTime(iso, timeZone)));
 }
+
+/** The zone in the reader's words (« heure d’Israël »), else its technical name. */
+export function zoneLabel(timeZone: string, locale: string): string {
+  try {
+    const parts = new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: "longGeneric" }).formatToParts(new Date());
+    return parts.find((p) => p.type === "timeZoneName")?.value || timeZone;
+  } catch {
+    return timeZone;
+  }
+}

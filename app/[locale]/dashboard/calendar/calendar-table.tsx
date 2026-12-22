@@ -6,7 +6,7 @@ import { useState, useTransition } from "react";
 import { safeErrorKey } from "@/lib/safe-error-codes";
 import { JERUSALEM_TZ } from "@/lib/tz";
 
-import { editBody, type EditState, openEdit, readsOtherHours } from "./appointment-edit";
+import { editBody, type EditState, openEdit, readsOtherHours, zoneLabel } from "./appointment-edit";
 
 interface CalendarEvent {
   id: string;
@@ -188,7 +188,7 @@ export function CalendarTable({
                   placeholder={t("titlePlaceholder")}
                   className="rounded-lg border border-[var(--color-border)] bg-white px-3 py-2 text-sm"
                 />
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid gap-2 sm:grid-cols-2">
                   <label className="flex flex-col gap-1 text-xs text-[var(--color-muted-foreground)]">
                     {t("startLabel")}
                     <div className="flex gap-1">
@@ -233,7 +233,7 @@ export function CalendarTable({
                   </label>
                 </div>
                 {readsOtherHours(e, timeZone) && (
-                  <p className="text-xs text-[var(--color-muted-foreground)]">{t("editZone", { zone: timeZone.replaceAll("_", " ") })}</p>
+                  <p className="text-xs text-[var(--color-muted-foreground)]">{t("editZone", { zone: zoneLabel(timeZone, dateLocale) })}</p>
                 )}
                 <textarea
                   value={edit.description}

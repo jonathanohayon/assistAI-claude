@@ -16,7 +16,7 @@ import path from "node:path";
 
 import { NextRequest } from "next/server";
 
-import { editBody, openEdit, readsOtherHours, wallTime } from "../../app/[locale]/dashboard/calendar/appointment-edit";
+import { editBody, openEdit, readsOtherHours, wallTime, zoneLabel } from "../../app/[locale]/dashboard/calendar/appointment-edit";
 import { zonedToUTCISO } from "../../lib/tz";
 
 assert.equal(new Intl.DateTimeFormat().resolvedOptions().timeZone, "Europe/Paris", "this process stands for a browser in Paris");
@@ -112,6 +112,10 @@ async function main() {
   assert.equal(readsOtherHours(noon, "Asia/Jerusalem"), true);
   assert.equal(readsOtherHours(noon, "Europe/Paris"), false);
   assert.equal(readsOtherHours(noon, "Europe/Brussels"), false, "another name, the same hours: no line");
+
+  // Its words come from the runtime's own names: only their presence is pinned, and the fallback.
+  assert.match(zoneLabel("Asia/Jerusalem", "fr-FR"), /Israël/);
+  assert.equal(zoneLabel("Not/AZone", "fr-FR"), "Not/AZone");
 
   console.log("calendar-edit-zone: ok");
 }
