@@ -1531,6 +1531,8 @@
     "testCallError": "Échec de l'appel test.",
     "testCallInvalid": "Numéro invalide (format +972…).",
     "testCallNoCallerId": "Aucun numéro émetteur disponible (ajoutez un numéro à votre compte).",
+    "testCallTrialEnded": "L'essai des campagnes est terminé : l'appel test n'a pas été lancé.",
+    "testCallTrialMinutesUsed": "Les minutes d'essai des campagnes sont toutes utilisées : l'appel test n'a pas été lancé.",
     "monitorTitle": "Moniteur en direct",
     "monitorInFlight": "Appels en cours",
     "monitorPickup": "Taux de décrochage",
