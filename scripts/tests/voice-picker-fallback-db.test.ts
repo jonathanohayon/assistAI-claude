@@ -369,7 +369,7 @@ async function main() {
     try {
       const cfg = (await cfgOf(F))!;
       const today = await voiceChoiceOn(currentInboundVoice(cfg.voiceConfig, cfg), "xai", "he", false);
-      for (let i = 0; i < 3; i++) assert.deepEqual(await dashChoice(F), today, "the decision throws → today's choice (the account's engine)");
+      for (let i = 0; i < 3; i++) assert.deepEqual(await dashChoice(F), { ...today, speedKind: "steps" }, "the decision throws → today's choice (the account's engine, xai: its speed's word)");
       assert.equal(engineOfChoice(today, "fail-open"), "xai");
     } finally {
       choiceEngineDeps.decide = savedDecide;
