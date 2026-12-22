@@ -3,9 +3,10 @@
 //   "dry": computes what it WOULD dial — counts only; claims nothing, places
 //          no call. The dispatch itself then writes only its last tick (mode
 //          + counts). The cron route's release pass (lib/campaigns/release.ts)
-//          runs in every mode, dry and off included, and DOES write: contacts
-//          stuck in a call are released ('failed') and finished campaigns are
-//          completed.
+//          only COUNTS in dry, and in off too: how many stuck contacts it
+//          would release and how many finished campaigns it would complete,
+//          in one log line. It writes nothing: no contact, no campaign, no
+//          event. It releases and completes only when the mode is "on".
 //   "on":  today's behaviour.
 // Gates dispatchDueJobs itself, so the cron AND a campaign start/resume obey
 // it. The owner's single test call and call-me (CALL_ME) are not dispatch.

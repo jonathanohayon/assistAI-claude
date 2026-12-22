@@ -146,11 +146,11 @@ export async function dispatchDueJobs(
   // CAMPAIGN_DISPATCH (lib/campaigns/dispatch-mode.ts): in off and dry THIS
   // FUNCTION claims, reaps, changes and dials NOTHING. Off: it writes nothing
   // at all; dry: it writes only the global last tick (mode "dry" + counts), so
-  // the console sees it ran. The cron route is a separate matter: before
-  // calling this function it runs the release pass (lib/campaigns/release.ts)
-  // in every mode, and that pass does write (contacts stuck in a call become
-  // 'failed', finished campaigns become 'completed'). A campaign start calls
-  // this function alone: no release there.
+  // the console sees it ran. The cron route's release pass
+  // (lib/campaigns/release.ts), which runs before this function, writes
+  // nothing in off and dry either (it only counts, in one log line); it
+  // releases stuck contacts and completes finished campaigns only when the
+  // mode is "on". A campaign start calls this function alone: no release there.
   const mode = dispatchMode(d.env);
   if (mode === "off") {
     return { claimed: 0, dialed: 0, failed: 0, mode, reason: "CAMPAIGN_DISPATCH is off" };
@@ -452,10 +452,10 @@ async function recordTick(
 /**
  * Dry run's tick: the same global key, mode "dry", nothing claimed or dialled,
  * and the would-dial COUNTS (no number, name or campaign title; campaign ids
- * only as byCampaign keys). No per-campaign event: the dry DISPATCH writes
- * nothing but this one setting (the cron route's release pass, which runs
- * before it in every mode, does write: lib/campaigns/release.ts). The row
- * covers EVERY tenant: readers scope it (tickForViewer).
+ * only as byCampaign keys). No per-campaign event: dry writes nothing but
+ * this one setting (the cron route's release pass, which runs before the
+ * dispatch, only counts in dry: lib/campaigns/release.ts). The row covers
+ * EVERY tenant: readers scope it (tickForViewer).
  * A start scoped to one campaign MERGES its entry into the stored tick
  * (mergeDryStartTick) instead of overwriting the other campaigns' entries.
  */

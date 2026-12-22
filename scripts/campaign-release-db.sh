@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Runs scripts/tests/campaign-release-db.test.ts against a THROWAWAY Postgres
 # (127.0.0.1:<free port>, data in the git-ignored .tmp/ folder), then stops it.
-# Proves the release of contacts stuck in 'calling' (no result ever came), the
-# completion of running campaigns with nothing left, both through the cron
-# route in every CAMPAIGN_DISPATCH mode, and the dispatcher's guarded requeue
-# and unclaim (a row something else changed is left alone).
+# Proves the release of contacts stuck in 'calling' (no result ever came) and
+# the completion of running campaigns with nothing left, through the cron
+# route: written only when CAMPAIGN_DISPATCH is on, counted only (no row
+# changes) in off and dry; and the dispatcher's guarded requeue and unclaim (a
+# row something else changed is left alone).
 # Session and dial are test doubles (module hooks + an injected dialer):
 # nothing is dialled. Never uses DATABASE_URL from your shell; clean env (no
 # LiveKit/Twilio key).

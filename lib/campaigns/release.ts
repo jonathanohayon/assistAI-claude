@@ -1,7 +1,11 @@
 // Release of contacts stuck in a call, and completion of campaigns with
 // nothing left. SERVER-ONLY. Run by the cron tick
-// (/api/cron/campaign-dispatch) BEFORE the dispatch, whatever
-// CAMPAIGN_DISPATCH says (off, dry and on): neither statement claims or dials.
+// (/api/cron/campaign-dispatch) BEFORE the dispatch. It never claims and
+// never dials. It WRITES only when CAMPAIGN_DISPATCH is "on"; in "off" and
+// "dry" it only COUNTS what it would release and complete (no row changes, no
+// event, one log line with the two totals): dry must not change a customer's
+// campaign. The count and the write read the SAME two SQL fragments
+// (stuckContactSql, finishedCampaignSql), so they cannot drift apart.
 //
 // Why: a contact in status 'calling' is normally ended by the worker's result
 // (/api/agent/campaign-result). When that result never comes (the web process
@@ -16,6 +20,7 @@
 import { sql, type SQL } from "drizzle-orm";
 
 import { db } from "@/lib/db";
+import type { DispatchMode } from "@/lib/campaigns/dispatch-mode";
 import { logEvent } from "@/lib/logger";
 
 /**
@@ -80,6 +85,17 @@ function rowsOf(result: unknown): Array<Record<string, unknown>> {
 }
 
 /**
+ * THE stuck predicate, written once: the contact `alias` is 'calling' and its
+ * last call state (or its creation, when it has none) is older than the
+ * delay. Read by the release (the write) and by the count (off / dry).
+ */
+export function stuckContactSql(alias: string): SQL {
+  const a = sql.raw(alias);
+  return sql`(${a}.status = 'calling'
+    AND coalesce(${a}.call_state_at, ${a}.created_at) < now() - make_interval(mins => ${STUCK_CALL_RELEASE_MINUTES}::int))`;
+}
+
+/**
  * ONE statement: every contact 'calling' for more than the delay becomes
  * 'failed', in every campaign whatever its status, test calls included. It
  * NEVER writes 'queued' (the phone may have rung: calling again is not this
@@ -89,10 +105,9 @@ function rowsOf(result: unknown): Array<Record<string, unknown>> {
 export async function releaseStuckCalls(executor: ReleaseExecutor): Promise<ReleasedContact[]> {
   const result = await executor.execute(sql`
     WITH stuck AS (
-      SELECT id, call_state, coalesce(call_state_at, created_at) AS since
-      FROM campaign_contacts
-      WHERE status = 'calling'
-        AND coalesce(call_state_at, created_at) < now() - make_interval(mins => ${STUCK_CALL_RELEASE_MINUTES}::int)
+      SELECT s.id, s.call_state, coalesce(s.call_state_at, s.created_at) AS since
+      FROM campaign_contacts s
+      WHERE ${stuckContactSql("s")}
       ORDER BY since
       LIMIT ${RELEASE_BATCH_LIMIT}::int
       FOR UPDATE SKIP LOCKED
@@ -126,8 +141,8 @@ export function releaseTestContactSql(alias: string): SQL {
 }
 
 /**
- * ONE statement: a running campaign (or only `campaignId`) becomes
- * 'completed' when BOTH hold:
+ * THE completion predicate, written once: the campaign `alias` is running and
+ * BOTH hold:
  *   (i)  it has something to finish: at least one contact that is NOT a test
  *        call. A campaign with no contact at all, or holding only test-call
  *        contacts (someone tried the agent before importing leads), stays
@@ -136,25 +151,82 @@ export function releaseTestContactSql(alias: string): SQL {
  *   (ii) nothing is left: NO contact AT ALL, test calls included, is queued
  *        (a retry due later counts), claimed or calling. A test call still
  *        in progress keeps the campaign open.
- * Silent, like the result route's own completion: no event. Returns the
- * completed campaign ids.
+ * `stuckCountAsReleased` is the ONE difference between the write and the
+ * count: false (the write) reads the rows as they are; true (the count, off /
+ * dry) does not count a STUCK contact as left, because "on" would have
+ * released it first. So the count includes a campaign that is finished only
+ * once its stuck contacts are released.
+ */
+export function finishedCampaignSql(alias: string, opts: { stuckCountAsReleased: boolean }): SQL {
+  const c = sql.raw(alias);
+  const exceptStuck = opts.stuckCountAsReleased ? sql`AND NOT ${stuckContactSql("x")}` : sql``;
+  return sql`(${c}.status = 'running'
+    AND EXISTS (SELECT 1 FROM campaign_contacts x WHERE x.campaign_id = ${c}.id AND NOT ${releaseTestContactSql("x")})
+    AND NOT EXISTS (SELECT 1 FROM campaign_contacts x
+      WHERE x.campaign_id = ${c}.id AND x.status IN ('queued', 'claimed', 'calling') ${exceptStuck}))`;
+}
+
+/**
+ * ONE statement: every campaign (or only `campaignId`) that
+ * finishedCampaignSql calls finished, on the rows as they are, becomes
+ * 'completed'. Silent, like the result route's own completion: no event.
+ * Returns the completed campaign ids.
  */
 export async function completeFinishedCampaigns(executor: ReleaseExecutor, opts: { campaignId?: string } = {}): Promise<string[]> {
   const only = opts.campaignId ? sql`AND c.id = ${opts.campaignId}::uuid` : sql``;
   const result = await executor.execute(sql`
     UPDATE campaigns c
     SET status = 'completed', completed_at = now(), updated_at = now()
-    WHERE c.status = 'running' ${only}
-      AND EXISTS (SELECT 1 FROM campaign_contacts x WHERE x.campaign_id = c.id AND NOT ${releaseTestContactSql("x")})
-      AND NOT EXISTS (SELECT 1 FROM campaign_contacts x
-        WHERE x.campaign_id = c.id AND x.status IN ('queued', 'claimed', 'calling'))
+    WHERE ${finishedCampaignSql("c", { stuckCountAsReleased: false })} ${only}
     RETURNING c.id
   `);
   return rowsOf(result).map((r) => String(r.id));
 }
 
+/** What a pass WOULD do, as two totals. No id. */
+export interface ReleaseCounts {
+  /** Every stuck contact, in every campaign: the FULL total, not cut at RELEASE_BATCH_LIMIT. */
+  wouldRelease: number;
+  /**
+   * Running campaigns that "on" would end up completing: finished now, or
+   * finished once their stuck contacts are released (see finishedCampaignSql).
+   */
+  wouldComplete: number;
+}
+
 /**
- * Pure: the ONE server log line of a pass, or null when nothing happened.
+ * ONE read-only statement (one snapshot for both totals): what "on" would
+ * release and complete, through the SAME fragments the writes use. It locks
+ * nothing and changes nothing.
+ *
+ * Exact for the rows as they are at that instant: enough "on" passes on an
+ * unchanged database release `wouldRelease` contacts and complete
+ * `wouldComplete` campaigns (the DB suite proves it on one fixture). It is a
+ * count at one instant, not a promise: by the time "on" runs, a result may
+ * have ended a stuck contact, more contacts may have passed the delay, and
+ * one "on" pass takes at most RELEASE_BATCH_LIMIT of them.
+ */
+export async function countReleasable(executor: ReleaseExecutor): Promise<ReleaseCounts> {
+  const result = await executor.execute(sql`
+    SELECT
+      (SELECT count(*) FROM campaign_contacts s WHERE ${stuckContactSql("s")})::int AS would_release,
+      (SELECT count(*) FROM campaigns c WHERE ${finishedCampaignSql("c", { stuckCountAsReleased: true })})::int AS would_complete
+  `);
+  const [row] = rowsOf(result);
+  return { wouldRelease: Number(row?.would_release ?? 0), wouldComplete: Number(row?.would_complete ?? 0) };
+}
+
+/**
+ * Pure: the ONE server log line of a pass that only counted (off / dry). Two
+ * totals, nothing else: no id, number or name. ALWAYS a line, 0 and 0
+ * included: silence must never be read as zero.
+ */
+export function releaseCountLine(mode: Exclude<DispatchMode, "on">, counts: ReleaseCounts): string {
+  return `[campaign-release] ${mode}: would release ${counts.wouldRelease}, would complete ${counts.wouldComplete}`;
+}
+
+/**
+ * Pure: the ONE server log line of a WRITING pass ("on"), or null when nothing happened.
  * THIS LINE is counts only: no contact id, campaign id, number or name. The
  * pass's event is another matter: `campaign_contact_released` lists contact
  * and campaign ids, and logEvent mirrors that event to the server log too
@@ -173,6 +245,13 @@ function errorClass(e: unknown): string {
   return typeof code === "string" && /^[0-9A-Z]{5}$/.test(code) ? `${name} ${code}` : name;
 }
 
+/** What a pass returns in off and dry: the two totals (null = the count failed: no number is invented). */
+export interface ReleaseCountResult {
+  mode: Exclude<DispatchMode, "on">;
+  wouldRelease: number | null;
+  wouldComplete: number | null;
+}
+
 export interface ReleaseDeps {
   executor: ReleaseExecutor;
   log: (line: string) => void;
@@ -182,22 +261,55 @@ export interface ReleaseDeps {
 }
 
 /**
- * One pass, as the cron tick runs it: release, ONE admin-only
- * `campaign_contact_released` event when at least one contact was released
- * (contact and campaign ids, codes and counts; no account, no number, no
- * name), then the completion sweep, then the counts-only log line. NEVER
- * rejects: each step is caught on its own and says which one failed (the
- * release, the event write, the completion), so a failing step still lets
- * the next ones run and the dispatch that follows is untouched.
+ * One pass, as the cron tick runs it. `mode` is the dispatch mode, REQUIRED
+ * (no default: a pass never writes by omission); the route passes
+ * dispatchMode() (lib/campaigns/dispatch-mode.ts), the function the
+ * dispatcher itself reads.
+ *
+ * "off" / "dry": ONLY COUNTS. No UPDATE (no contact, no campaign), no event,
+ * no id anywhere: one read-only statement, then one log line with the two
+ * totals, printed even when both are 0. A failing count never rejects: one
+ * error line with the error class, and no totals line (a failure is not a
+ * zero).
+ *
+ * "on": release, ONE admin-only `campaign_contact_released` event when at
+ * least one contact was released (contact and campaign ids, codes and
+ * counts; no account, no number, no name), then the completion sweep, then
+ * the counts-only log line.
+ *
+ * NEVER rejects, in any mode: each step is caught on its own and says which
+ * one failed (the count, the release, the event write, the completion), so a
+ * failing step still lets the next ones run and the dispatch that follows is
+ * untouched.
  */
-export async function runCampaignRelease(deps: Partial<ReleaseDeps> = {}): Promise<ReleaseSummary> {
+export async function runCampaignRelease(
+  deps: Partial<ReleaseDeps> & { mode: DispatchMode },
+): Promise<ReleaseSummary | ReleaseCountResult> {
+  const { mode, ...given } = deps;
   const d: ReleaseDeps = {
     executor: db,
     log: (line) => console.log(line),
     logError: (...args) => console.error(...args),
     writeEvent: logEvent,
-    ...deps,
+    ...given,
   };
+  if (mode !== "on") {
+    // Anything that is not exactly "on" only counts.
+    const counted: ReleaseCountResult = { mode, wouldRelease: null, wouldComplete: null };
+    try {
+      const counts = await countReleasable(d.executor);
+      counted.wouldRelease = counts.wouldRelease;
+      counted.wouldComplete = counts.wouldComplete;
+      d.log(releaseCountLine(mode, counts));
+    } catch (e) {
+      try {
+        d.logError("[campaign-release] count failed", errorClass(e));
+      } catch {
+        // A logger that throws must not reject the pass.
+      }
+    }
+    return counted;
+  }
   const summary: ReleaseSummary = { released: 0, completed: 0, limitReached: false };
   let released: ReleasedContact[] = [];
   try {
