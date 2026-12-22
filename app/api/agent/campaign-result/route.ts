@@ -17,6 +17,8 @@ import { logEvent } from "@/lib/logger";
 // Body: { campaignId, contactId, outcome, transcript?, durationSeconds? }
 // Enregistre l'appel, fait transitionner le contact (retry ou statut terminal),
 // et complète la campagne quand il ne reste plus de contacts en vol.
+// The same call posted again (same contact, same x-call-id) is answered
+// { ok: true, duplicate: true } and changes nothing.
 
 const OUTCOME_TO_STATUS: Record<CallOutcome, string> = {
   connected: "completed",
@@ -72,23 +74,86 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "contact_not_found" }, { status: 404 });
   }
 
-  const [inserted] = await db
-    .insert(campaignCalls)
-    .values(
-      campaignCallRow(
-        {
-          campaignId,
-          contactId,
-          userId: campaign.userId,
-          phoneNumber: contact.phoneNumber,
-          outcome,
-          transcript,
-          durationSeconds,
-        },
-        req,
-      ),
-    )
-    .returning({ id: campaignCalls.id });
+  // Retry si l'issue est dans retryOn et qu'il reste des tentatives.
+  const rules = campaign.retryRules ?? { maxAttempts: 1, retryOn: [], backoffMinutes: 30 };
+  const shouldRetry =
+    rules.retryOn?.includes(outcome as "no_answer" | "busy" | "voicemail" | "failed") &&
+    contact.attempts < (rules.maxAttempts ?? 1);
+
+  const callRow = campaignCallRow(
+    {
+      campaignId,
+      contactId,
+      userId: campaign.userId,
+      phoneNumber: contact.phoneNumber,
+      outcome,
+      transcript,
+      durationSeconds,
+    },
+    req,
+  );
+
+  // The result of one call is taken ONCE. The worker posts it again after a
+  // timeout or a 5xx (same body, same x-call-id: the hash of the call's room,
+  // one room per attempt), and campaign_calls has no unique index. So, in one
+  // transaction: lock the contact row (two POSTs of the same call wait for
+  // each other here), look for this contact's row with this call id, and only
+  // when there is none write the row AND the contact's transition together.
+  // A repeat (null) answers success and changes nothing; a POST that fails
+  // half-way leaves nothing behind, so its retry is a first POST again.
+  // No x-call-id (absent or malformed): no identity, recorded as before.
+  const inserted = await db.transaction(async (tx) => {
+    if (callRow.workerCallId) {
+      await tx
+        .select({ id: campaignContacts.id })
+        .from(campaignContacts)
+        .where(eq(campaignContacts.id, contactId))
+        .for("update");
+      const [repeat] = await tx
+        .select({ id: campaignCalls.id })
+        .from(campaignCalls)
+        .where(
+          and(
+            eq(campaignCalls.contactId, contactId),
+            eq(campaignCalls.workerCallId, callRow.workerCallId),
+          ),
+        )
+        .limit(1);
+      if (repeat) return null;
+    }
+
+    const [row] = await tx
+      .insert(campaignCalls)
+      .values(callRow)
+      .returning({ id: campaignCalls.id });
+
+    if (shouldRetry) {
+      await tx
+        .update(campaignContacts)
+        .set({
+          status: "queued",
+          claimedAt: null,
+          nextAttemptAt: sql`now() + (${rules.backoffMinutes ?? 30} || ' minutes')::interval`,
+          callState: "ended",
+          callStateAt: sql`now()`,
+        })
+        .where(eq(campaignContacts.id, contactId));
+    } else {
+      await tx
+        .update(campaignContacts)
+        .set({
+          status: OUTCOME_TO_STATUS[outcome],
+          claimedAt: null,
+          callState: "ended",
+          callStateAt: sql`now()`,
+        })
+        .where(eq(campaignContacts.id, contactId));
+    }
+    return row;
+  });
+  if (inserted === null) {
+    return NextResponse.json({ ok: true, duplicate: true });
+  }
 
   // M3a: campaign field capture, after the response (CAMPAIGN_CAPTURE, off by
   // default: nothing is scheduled, nothing runs).
@@ -108,35 +173,6 @@ export async function POST(req: NextRequest) {
   // up a call after() missed. No switch: it used to run on the results GET.
   if (inserted && shouldAnalyze(outcome, transcript)) {
     scheduleCampaignAnalysis(inserted.id);
-  }
-
-  // Retry si l'issue est dans retryOn et qu'il reste des tentatives.
-  const rules = campaign.retryRules ?? { maxAttempts: 1, retryOn: [], backoffMinutes: 30 };
-  const shouldRetry =
-    rules.retryOn?.includes(outcome as "no_answer" | "busy" | "voicemail" | "failed") &&
-    contact.attempts < (rules.maxAttempts ?? 1);
-
-  if (shouldRetry) {
-    await db
-      .update(campaignContacts)
-      .set({
-        status: "queued",
-        claimedAt: null,
-        nextAttemptAt: sql`now() + (${rules.backoffMinutes ?? 30} || ' minutes')::interval`,
-        callState: "ended",
-        callStateAt: sql`now()`,
-      })
-      .where(eq(campaignContacts.id, contactId));
-  } else {
-    await db
-      .update(campaignContacts)
-      .set({
-        status: OUTCOME_TO_STATUS[outcome],
-        claimedAt: null,
-        callState: "ended",
-        callStateAt: sql`now()`,
-      })
-      .where(eq(campaignContacts.id, contactId));
   }
 
   // Auto-complétion de la campagne si plus rien en vol.
