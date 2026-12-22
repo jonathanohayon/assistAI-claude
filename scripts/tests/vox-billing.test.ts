@@ -140,6 +140,8 @@ type O = {
   supportEmail?: string | null;
   supportUrl?: string | null;
   trialTerms?: VoxTrialTerms;
+  /** Default true: these cases price every agent, as the day an extra agent can be bought. null = the server's own condition. */
+  extraOrderable?: boolean | null;
 };
 function deps(o: O = {}): VoxBillingDeps {
   const account = o.account === undefined ? PAID : o.account;
@@ -160,6 +162,7 @@ function deps(o: O = {}): VoxBillingDeps {
     loadUsage: async () => (o.usage === undefined ? USAGE : o.usage),
     supportEmail: o.supportEmail === undefined ? null : o.supportEmail,
     supportUrl: o.supportUrl === undefined ? null : o.supportUrl,
+    ...(o.extraOrderable === null ? {} : { extraOrderable: o.extraOrderable ?? true }),
     ...(o.trialTerms ? { trialTerms: o.trialTerms } : {}),
     now: () => NOW,
   };
@@ -291,6 +294,19 @@ async function main() {
     assert.ok(tp.includes(money(d.base)) && tp.includes(money(d.extra)), `${l}: base and extra prices shown`);
     const total3 = d.base + 2 * d.extra;
     assert.ok(tp.includes(`${B.agents.total} ${money(total3)}`), `${l}: total for 3 agents = base + 2 × extra`);
+    // Today an extra agent cannot be bought (extraAgentOrderable, the public pages' condition), whatever PRODUCT_ORDERS says:
+    // an existing agent says « Sans supplément pour le moment », no tag, no total; the offer's own row keeps price + tag.
+    for (const env of [PROD, { ...PROD, PRODUCT_ORDERS: "on" }]) {
+      const now3 = await page(l, deps({ extraOrderable: null, env }));
+      const prices = now3.slice(now3.indexOf('data-agent-prices="list"'), now3.indexOf("data-payments="));
+      assert.equal(text(prices).split(B.agents.noExtraYet).length - 1, 2, `${l}: the two extra agents: no extra charge for now`);
+      assert.ok(!prices.includes("data-vx-soon"), `${l}: no « Bientôt » under an existing agent`);
+      assert.ok(!text(prices).includes(B.agents.total) && !text(prices).includes(money(d.extra)), `${l}: no total, no price against an existing agent`);
+      const offer = now3.slice(now3.indexOf('data-pricing="catalogue"'), now3.indexOf("data-usage="));
+      assert.ok(text(offer).includes(money(d.extra)) && offer.includes("data-vx-soon"), `${l}: the offer's extra agent: its price, tagged`);
+      assert.ok(text(await page(l, deps({ extraOrderable: null, env, connectors: [conn()] }))).includes(`${B.agents.total} ${money(d.base)}`), `${l}: one agent: the total is what is due, it stays`);
+    }
+    assert.ok(!paid.includes("data-vx-soon") && !text(paid).includes(B.agents.noExtraYet), `${l}: once it can be bought: its price, no tag`);
     const annual = defaultProductCatalogue().connect.EUR.annual;
     if (annual != null) assert.ok(!tp.includes(money(annual)), `${l}: no yearly amount`);
     const allowed = new Set([d.base, d.extra, total3, ...PAYMENTS.map((i) => i.amount)].map(money));

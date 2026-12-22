@@ -18,10 +18,10 @@ export function OrderPlan({ locale, renew, oneOff, contact }: { locale: VoxLocal
   const [state, setState] = useState<VoxOrderState | null>(null);
   const [flow] = useState(() => createOrderFlow({ locale, fetchImpl: (...a) => fetch(...a), leave: (url) => window.location.assign(url), onChange: setState }));
   const { quote, open, busy, updated, error } = state ?? flow.get();
-  // Back from the payment page through the browser's cache: the button works again.
+  // Back from the payment page through the browser's cache: an order is waiting now, so the page is read again.
   useEffect(() => {
     const shown = (e: PageTransitionEvent) => {
-      if (e.persisted) flow.reset();
+      if (e.persisted && flow.get().busy) window.location.reload();
     };
     window.addEventListener("pageshow", shown);
     return () => window.removeEventListener("pageshow", shown);

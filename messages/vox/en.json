@@ -1303,15 +1303,22 @@
             "closed": "Online payment is not available at the moment.",
             "signed_out": "Your session has expired. Sign in again to continue.",
             "general": "The payment could not start. Try again in a moment.",
-            "overage_currency": "Extra minutes are still due in another currency ({amount}). They must be paid before a new order."
+            "overage_currency": "Extra minutes are still due in another currency ({amount}). They must be paid before a new order.",
+            "pending": "A payment is already waiting for its confirmation. Reload the page in a few minutes."
           },
           "back": {
             "title": "Your payment",
             "received": "Last payment received on {date}: {amount}.",
             "activeUntil": "Your plan is active until {date}.",
-            "checking": "We have not received the confirmation of your payment yet. Reload the page in a moment.",
             "failed": "The payment did not go through. Your plan has not changed.",
-            "cancelled": "You cancelled the payment. Your plan has not changed."
+            "cancelled": "You cancelled the payment. Your plan has not changed.",
+            "none": "We have not received any confirmed payment for this account. If your card was charged, do not pay a second time."
+          },
+          "moreAgents": "The plan includes one agent and its number. Your other agents stay on your account, at no extra charge for now, but cannot have their own number yet.",
+          "lasting": "If your card was charged or if this lasts, contact us:",
+          "pending": {
+            "title": "Payment pending",
+            "text": "A payment was started and is not confirmed yet. Reload the page in a few minutes. If your bank shows this payment, do not pay a second time. If it does not, you can start again a little later."
           }
         },
         "plan": {
@@ -1371,6 +1378,7 @@
             "trial": "During the trial"
           },
           "included": "Included in the subscription",
+          "noExtraYet": "No extra charge for now",
           "includedTrial": "Included in the trial",
           "total": "Total per month",
           "emptyTitle": "No agent connected",

@@ -1303,15 +1303,22 @@
             "closed": "Le paiement en ligne n'est pas disponible pour le moment.",
             "signed_out": "Votre session a expiré. Reconnectez-vous pour continuer.",
             "general": "Le paiement n'a pas pu démarrer. Réessayez dans un instant.",
-            "overage_currency": "Des minutes supplémentaires restent à régler dans une autre devise ({amount}). Elles doivent l'être avant une nouvelle commande."
+            "overage_currency": "Des minutes supplémentaires restent à régler dans une autre devise ({amount}). Elles doivent l'être avant une nouvelle commande.",
+            "pending": "Un paiement est déjà en attente de confirmation. Rechargez la page dans quelques minutes."
           },
           "back": {
             "title": "Votre paiement",
             "received": "Dernier paiement reçu le {date} : {amount}.",
             "activeUntil": "Votre offre est active jusqu'au {date}.",
-            "checking": "Nous n'avons pas encore reçu la confirmation de votre paiement. Rechargez la page dans un instant.",
             "failed": "Le paiement n'a pas abouti. Votre offre n'a pas changé.",
-            "cancelled": "Vous avez annulé le paiement. Votre offre n'a pas changé."
+            "cancelled": "Vous avez annulé le paiement. Votre offre n'a pas changé.",
+            "none": "Nous n'avons reçu aucun paiement confirmé pour ce compte. Si votre carte a été débitée, ne payez pas une seconde fois."
+          },
+          "moreAgents": "L'offre comprend un agent et son numéro. Vos autres agents restent sur votre compte, sans supplément pour le moment, mais ne peuvent pas encore avoir leur propre numéro.",
+          "lasting": "Si votre carte a été débitée ou si cela dure, contactez-nous :",
+          "pending": {
+            "title": "Paiement en attente",
+            "text": "Un paiement a été commencé et n'est pas encore confirmé. Rechargez la page dans quelques minutes. Si votre banque affiche ce paiement, ne payez pas une seconde fois. Sinon, vous pourrez recommencer un peu plus tard."
           }
         },
         "plan": {
@@ -1371,6 +1378,7 @@
             "trial": "Pendant l'essai"
           },
           "included": "Inclus dans l'abonnement",
+          "noExtraYet": "Sans supplément pour le moment",
           "includedTrial": "Inclus dans l'essai",
           "total": "Total par mois",
           "emptyTitle": "Aucun agent connecté",

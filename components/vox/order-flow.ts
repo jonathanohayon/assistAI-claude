@@ -60,7 +60,5 @@ export function createOrderFlow({ locale, fetchImpl, leave, onChange }: { locale
     start: () => ask(true),
     pay: () => (state.open ? ask(false) : Promise.resolve()),
     close: () => set({ open: false }),
-    /** Back from the payment page through the browser's cache. */
-    reset: () => set(IDLE),
   };
 }

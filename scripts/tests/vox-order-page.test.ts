@@ -4,6 +4,7 @@
 //   2. open: the button per plan state (order / renew), never beside « Le
 //      paiement en ligne ouvre bientôt »; a deferred trial has none;
 //   3. a free unlimited account: one sentence, no button;
+//      an order waiting on the server: no button, whatever the address says;
 //   4. the return: « paid » in the address is never believed, only the server's
 //      paid order; failed / cancelled;
 //   5. the steps (order-flow.ts) with a fake fetch: a preview first, the page's
@@ -56,12 +57,13 @@ const PAID_ORDER: VoxPayment = { id: "00000000-0000-4000-8000-000000000001", pai
 
 const CLOSED = { CLIENT_AGENT: "all", CONNECTORS_WRITE: "on" };
 const OPEN = { ...CLOSED, PRODUCT_ORDERS: "on" };
-type O = { account?: VoxBillingAccount; env?: Record<string, string>; payments?: VoxPayment[]; query?: VoxBillingQuery; supportUrl?: string | null; deferred?: boolean };
+const agent = (i: number) => ({ id: `00000000-0000-4000-8000-00000000010${i}`, name: `agent-${i}`, numberE164: null, mode: "lead", enabled: true, derived: false, state: "online", lastCallAt: null, lastTestAt: null, lastTestOk: null, secretSet: true, deletable: true });
+type O = { account?: VoxBillingAccount; env?: Record<string, string>; payments?: VoxPayment[]; query?: VoxBillingQuery; supportUrl?: string | null; deferred?: boolean; pendingAt?: string; agents?: number };
 function deps(o: O): VoxBillingDeps {
   return {
     userId: async () => "user-mock",
     isAdmin: async () => false,
-    loadPage: async () => ({ connectors: [], limits: { max: 5, used: 0, inTrial: false }, canAdd: { ok: false, reason: "orders_closed" }, legacyConversion: { willConvert: false, numberE164: null } }),
+    loadPage: async () => ({ connectors: Array.from({ length: o.agents ?? 0 }, (_, i) => agent(i)), limits: { max: 5, used: 0, inTrial: false }, canAdd: { ok: false, reason: "orders_closed" }, legacyConversion: { willConvert: false, numberE164: null } }),
     env: o.env ?? OPEN,
     loadAccount: async () => o.account ?? acc({}),
     trialSecondsUsed: async () => 0,
@@ -70,6 +72,7 @@ function deps(o: O): VoxBillingDeps {
     loadPricing: async () => voxPricing({ catalogue: defaultProductCatalogue() })!,
     loadConnectorLimits: async () => defaultConnectorLimits(),
     loadUsage: async () => null,
+    loadPendingOrder: async () => (o.pendingAt ? { createdAt: o.pendingAt } : null),
     supportEmail: null,
     supportUrl: o.supportUrl ?? null,
     now: () => NOW,
@@ -155,6 +158,25 @@ async function main() {
       assert.match(text(await page(l, { account: acc({}) })), /€/, "presence: a paying account sees its prices");
     }
 
+    // ── 3b. an order waits on the server: never a second payment ──
+    const at = "2026-12-22T09:55:00.000Z";
+    for (const query of [{}, ...QUERIES]) {
+      const html = await page(l, { account: TRIAL, pendingAt: at, query });
+      assert.ok(html.includes("data-order-pending") && text(html).includes(K.pending.text), `${l} ${JSON.stringify(query)}: the waiting order is said`);
+      assert.doesNotMatch(html, /data-order-open|data-order-offer/, `${l} ${JSON.stringify(query)}: no order button`);
+      assert.equal(html.includes("data-payment-return"), query.payment === "failed", `${l} ${JSON.stringify(query)}: the address adds nothing but a failed other order`);
+    }
+    assert.ok((await page(l, { account: acc({}), payments: [PAID_ORDER], pendingAt: "2026-12-22T09:59:00.000Z" })).includes("data-order-pending"), `${l}: a renewal waits too`);
+    const older = await page(l, { account: acc({}), payments: [PAID_ORDER], pendingAt: "2026-12-22T09:40:00.000Z" });
+    assert.ok(!older.includes("data-order-pending") && older.includes("data-order-open"), `${l}: an order left before the last payment holds nothing back`);
+    assert.doesNotMatch(await page(l, { account: TRIAL, env: CLOSED, pendingAt: at }), /data-order/, `${l}: closed: nothing`);
+    // ── 3c. more agents than the plan includes: said before the payment ──
+    for (const [agents, says] of [[0, false], [1, false], [2, true]] as const) {
+      const html = await page(l, { account: TRIAL, agents });
+      assert.equal(html.includes("data-order-agents"), says, `${l}: ${agents} agent(s)`);
+      if (says) assert.ok(html.indexOf("data-order-agents") < html.indexOf("data-order-open"), `${l}: before the button`);
+    }
+
     // ── 4. the return ──
     const back = async (o: O) => {
       const html = await page(l, o);
@@ -162,7 +184,7 @@ async function main() {
       return m ? { kind: m[1], said: text(m[2]).trim() } : null;
     };
     const lie = await back({ account: TRIAL, query: { paid: "1" } });
-    assert.deepEqual(lie, { kind: "checking", said: K.back.checking }, `${l}: « paid » with no paid order on the server is not believed`);
+    assert.deepEqual(lie, { kind: "none", said: K.back.none }, `${l}: « paid » with no paid order on the server is not believed`);
     const got = await back({ payments: [PAID_ORDER], query: { paid: "1" } });
     const date = l === "fr" ? "22 décembre 2026" : "22 December 2026";
     const until = l === "fr" ? "3 janvier 2027" : "3 January 2027";
@@ -213,6 +235,7 @@ async function main() {
   const REFUSALS: [Reply, string][] = [
     [{ status: 409, body: { error: "free_unlimited" } }, "free_unlimited"],
     [{ status: 409, body: { error: "overage_currency_pending", currency: "ILS", amount: 12.5 } }, "overage_currency"],
+    [{ status: 409, body: { error: "order_pending" } }, "pending"],
     [{ status: 409, body: { error: "product_unavailable" } }, "closed"],
     [{ status: 400, body: { error: "product_orders_disabled" } }, "closed"],
     [{ status: 401, body: { error: "unauthorized" } }, "signed_out"],

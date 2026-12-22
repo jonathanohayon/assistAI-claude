@@ -10,22 +10,25 @@ export type VoxBillingQuery = Record<string, string | string[] | undefined>;
 export type VoxPaymentReturn =
   /** The server holds a paid order: its own date and amount (never the address's word). */
   | { kind: "received"; payment: VoxPayment; activeUntil: string | null }
-  /** The address says « paid », the server has no paid order: said as such. */
-  | { kind: "checking" }
+  /** The address says « paid », the server has neither a paid order nor one waiting: said as such. */
+  | { kind: "none" }
   | { kind: "failed" }
   | { kind: "cancelled" };
 
 /**
  * The message after the payment page. `?paid=1` is only a question: the answer
  * is the account's last PAID order (`payments`, newest first) and its plan
- * state, both read on the server. Any other query → null.
+ * state, both read on the server. An order still waiting speaks for itself
+ * (the page's pending card): only « failed », another order's, is said beside it.
+ * Any other query → null.
  */
-export function voxPaymentReturn(query: VoxBillingQuery, payments: readonly VoxPayment[], plan: VoxPlanState): VoxPaymentReturn | null {
+export function voxPaymentReturn(query: VoxBillingQuery, payments: readonly VoxPayment[], plan: VoxPlanState, orderPending: boolean): VoxPaymentReturn | null {
   if (query.payment === "failed") return { kind: "failed" };
+  if (orderPending) return null;
   if (query.payment === "cancelled") return { kind: "cancelled" };
   if (query.paid !== "1") return null;
   const last = payments[0];
-  return last ? { kind: "received", payment: last, activeUntil: plan.kind === "active" ? plan.until : null } : { kind: "checking" };
+  return last ? { kind: "received", payment: last, activeUntil: plan.kind === "active" ? plan.until : null } : { kind: "none" };
 }
 
 /** What the dialog shows before payment. */
@@ -60,7 +63,7 @@ export function voxOrderQuote(body: unknown): VoxOrderQuote | null {
 }
 
 export type VoxOrderError =
-  | { kind: "free_unlimited" | "closed" | "signed_out" | "general" }
+  | { kind: "free_unlimited" | "closed" | "pending" | "signed_out" | "general" }
   | { kind: "overage_currency"; amount: number; currency: string };
 
 /** A refusal → its sentence (account.billing.order.error.<kind>). */
@@ -68,6 +71,7 @@ export function voxOrderError(status: number, body: unknown): VoxOrderError {
   if (status === 401) return { kind: "signed_out" };
   const b = isRecord(body) ? body : {};
   if (b.error === "free_unlimited") return { kind: "free_unlimited" };
+  if (b.error === "order_pending") return { kind: "pending" };
   if (b.error === "product_unavailable" || b.error === "product_orders_disabled") return { kind: "closed" };
   if (b.error === "overage_currency_pending" && isNum(b.amount) && typeof b.currency === "string") return { kind: "overage_currency", amount: b.amount, currency: b.currency };
   return { kind: "general" };

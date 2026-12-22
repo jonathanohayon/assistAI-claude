@@ -26,6 +26,7 @@ import { OrderPlan } from "@/components/vox/OrderPlan";
 import { Card, Panel, PanelRow } from "@/components/vox/Panel";
 import { formatVoxMoney } from "@/components/vox/pricing";
 import { voxHref } from "@/components/vox/routes";
+import { SoonTag } from "@/components/vox/SoonTag";
 import { voxSupportHref } from "@/components/vox/support";
 import { PHASE_D_RENEWAL_JOB } from "@/lib/billing/auto-renew";
 import { graceAction, graceEndsLabel } from "@/lib/grace-banner";
@@ -65,12 +66,45 @@ function OrderPanel({ data, locale, t }: { data: VoxBillingData; locale: VoxLoca
     );
   }
   const { plan } = data;
+  if (data.orderPending) return null; // PendingOrderCard, at the top of the page
   const renew = plan.kind === "active" || plan.kind === "expired";
   return (
     <Card title={t(`${O}.${renew ? "titleRenew" : "titleNew"}`)} data-order-offer="open">
       <p className="vx-billing__order-text">{t(`${O}.${plan.kind === "active" && plan.until ? "more" : plan.kind === "trial" ? "newTrial" : "new"}`)}</p>
+      {/* Said BEFORE the payment: what this order covers when the account has more agents than the plan includes. */}
+      {!data.extraOrderable && data.account.view.agents.length > (data.pricing?.included ?? 1) ? (
+        <p className="vx-billing__order-text" data-order-agents="">
+          {t(`${O}.moreAgents`)}
+        </p>
+      ) : null}
       <OrderPlan locale={locale} renew={renew} oneOff={!PHASE_D_RENEWAL_JOB} contact={supportContact(data, t)} />
     </Card>
+  );
+}
+
+/** An order waits for its payment (server's row): no second payment meanwhile, whatever the address says. */
+function PendingOrderCard({ contact, t }: { contact: { href: string; label: string } | null; t: T }) {
+  const K = "account.billing.order.pending";
+  return (
+    <div role="status" data-order-pending="">
+      <Card title={t(`${K}.title`)}>
+        <p>{t(`${K}.text`)}</p>
+        <LastingContact contact={contact} t={t} />
+      </Card>
+    </div>
+  );
+}
+
+/** « Si cela dure, contactez-nous » and its link; nothing without a link. */
+function LastingContact({ contact, t }: { contact: { href: string; label: string } | null; t: T }) {
+  if (!contact) return null;
+  return (
+    <p>
+      {t("account.billing.order.lasting")}{" "}
+      <a className="vx-lnk" href={contact.href} target="_blank" rel="noopener noreferrer">
+        {contact.label}
+      </a>
+    </p>
   );
 }
 
@@ -92,15 +126,8 @@ function PaymentReturnLine({ back, contact, locale, timeZone, t }: { back: VoxPa
           ) : (
             t(`${K}.${back.kind}`)
           )}
-          {contact && (back.kind === "failed" || back.kind === "checking") ? (
-            <>
-              {" "}
-              <a className="vx-lnk" href={contact.href} target="_blank" rel="noopener noreferrer">
-                {contact.label}
-              </a>
-            </>
-          ) : null}
         </p>
+        {back.kind === "failed" || back.kind === "none" ? <LastingContact contact={contact} t={t} /> : null}
       </Card>
     </div>
   );
@@ -210,6 +237,7 @@ function IncludedPanel({ data, locale, t }: { data: VoxBillingData; locale: VoxL
       <PanelRow label={t(data.trialGate ? `${B}.minutesPlan` : "pricing.minutes")}>{t("pricing.minutesValue", { minutes: p.minutes })}</PanelRow>
       <PanelRow label={t(`${B}.extra`)} hint={t(`${B}.extraHint`)}>
         {t(`${B}.perMonth`, { price: money(p.extra) })}
+        {data.extraOrderable ? null : <> <SoonTag locale={locale} /></>}
       </PanelRow>
     </>
   ) : null;
@@ -340,9 +368,11 @@ function AgentPrices({ data, locale, t }: { data: VoxBillingData; locale: VoxLoc
   const prices = voxAgentPrices(agents, p, data.firstConnectorId);
   const rows = prices.rows.map((r) => ({
     key: agentName(r.agent, t),
-    value: r.included ? t(`${B}.included`) : money(r.monthly),
+    // An extra agent cannot be bought yet: nothing is due for it, so no price and no total. « Bientôt » is on the OFFER's
+    // row only (IncludedPanel): under an existing agent's name it reads as if the agent itself were coming soon.
+    value: r.included ? t(`${B}.included`) : data.extraOrderable ? money(r.monthly) : t(`${B}.noExtraYet`),
   }));
-  if (prices.total !== null) rows.push({ key: t(`${B}.total`), value: money(prices.total) });
+  if (prices.total !== null && (data.extraOrderable || prices.rows.every((r) => r.included))) rows.push({ key: t(`${B}.total`), value: money(prices.total) });
   return (
     <div className="vx-account" data-agent-prices="list">
       {bar}
@@ -396,6 +426,7 @@ function ReusedOfferPanel({ data, locale, t }: { data: VoxBillingData; locale: V
         <PanelRow label={t(`${B}.minutesPlan`)}>{t("pricing.minutesValue", { minutes: p.minutes })}</PanelRow>
         <PanelRow label={t(`${B}.extra`)} hint={t(`${B}.extraHint`)}>
           {t(`${B}.perMonth`, { price: money(p.extra) })}
+          {data.extraOrderable ? null : <> <SoonTag locale={locale} /></>}
         </PanelRow>
         <PanelRow label={t("account.trialReused.totalToday")}>
           <span data-total-today>{money(0)}</span>
@@ -411,7 +442,7 @@ export async function renderBillingPage(locale: string, deps: VoxBillingDeps, sh
   const t = voxT(l);
   const data = await loadVoxBilling(l, deps);
   // Orders closed: the query is not read, the page is exactly the read-only one.
-  const back = data.orderOffer === "closed" ? null : voxPaymentReturn(query, data.payments, data.plan);
+  const back = data.orderOffer === "closed" ? null : voxPaymentReturn(query, data.payments, data.plan, data.orderPending);
   // #562: a returning e-mail's account in its ended-trial state has NO trial part and
   // NO active offer: the offer it can take (ReusedOfferPanel), nothing billed, no usage.
   const inTrial = data.plan.kind === "trial" || data.plan.kind === "trial_over";
@@ -427,6 +458,7 @@ export async function renderBillingPage(locale: string, deps: VoxBillingDeps, sh
       <AccountNav locale={l} current="billing" shell={shell} />
       <div className="vx-wrap vx-account__wrap">
         <div className="vx-billing" data-billing>
+          {data.orderPending ? <PendingOrderCard contact={supportContact(data, t)} t={t} /> : null}
           {back ? <PaymentReturnLine back={back} contact={supportContact(data, t)} locale={l} timeZone={data.account.timeZone} t={t} /> : null}
           <VoxGraceBanner grace={data.expiredGrace} timeZone={data.account.timeZone} ordersOn={data.ordersOn} supportUrl={data.supportUrl} onBilling locale={l} t={t} />
           <PlanPanel plan={plan} numberReleased={data.numberReleasedAtPause} locale={l} timeZone={data.account.timeZone} t={t} reused={reused} deferred={deferred} supportUrl={data.supportUrl} />
