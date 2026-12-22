@@ -1,13 +1,13 @@
 // What a reception account reads (calendar, orders, sheets, digest) is in ITS
 // zone: none of these files names Israel's on its own, each asks
-// accountTimeZone. The customer reminders' hours: reminders-zones.test.ts.
+// accountTimeZone. lib/reminders.ts and the reminders' job are not listed:
+// they still say Israel's time until the night rule PR.
 // Run with:  npx tsx scripts/tests/reception-zone-readers.test.ts
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const FILES = [
-  "app/api/cron/appointment-reminders/route.ts",
   "app/api/calendar/cancel/route.ts",
   "app/api/calls/end/route.ts",
   "app/api/dashboard/calendar/route.ts",

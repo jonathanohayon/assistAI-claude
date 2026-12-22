@@ -2,7 +2,6 @@ import { tenantCallNumber } from "@/lib/tenant-call-number";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
-import { accountTimeZone } from "@/lib/account-timezone";
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { db } from "@/lib/db";
 import { agentConfigs, appointmentReminders, users } from "@/lib/db/schema";
@@ -15,9 +14,9 @@ import {
   REMINDERS_GLOBAL_PER_DAY,
   REMINDERS_PER_TENANT_PER_DAY,
   REMINDERS_RATE_BUCKET,
-  reminderDay,
   remindTenant,
 } from "@/lib/appointment-reminders-run";
+import { JERUSALEM_TZ, jerusalemDateOffset, jerusalemToUTCISO } from "@/lib/tz";
 import { sendWhatsApp } from "@/lib/whatsapp";
 import { notTryAccount } from "@/lib/voice-try/predicate";
 
@@ -25,7 +24,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 // Cron J-1 : pour chaque tenant qui a activé le rappel ET connecté Google,
-// lit les RDV de DEMAIN (fuseau du compte) dans son agenda et envoie un rappel
+// lit les RDV de DEMAIN (Asia/Jerusalem) dans son agenda et envoie un rappel
 // WhatsApp au client. Idempotent via la table appointment_reminders
 // (un seul rappel par (tenant, eventId)). Best-effort par tenant/RDV.
 //
@@ -39,13 +38,15 @@ export async function GET(req: NextRequest) {
   if (!auth.ok) return auth.response;
 
   const startedAt = Date.now();
+  const tomorrow = jerusalemDateOffset(1);
+  const timeMin = jerusalemToUTCISO(tomorrow, "00:00:00");
+  const timeMax = jerusalemToUTCISO(tomorrow, "23:59:59");
 
   // Tenants ayant activé le rappel ET connecté Google.
   const tenants = await db
     .select({
       id: users.id,
       email: users.email,
-      timeZone: users.timeZone,
       primaryLanguage: agentConfigs.primaryLanguage,
     })
     .from(agentConfigs)
@@ -65,7 +66,6 @@ export async function GET(req: NextRequest) {
   const results: Array<{
     userId: string;
     email: string;
-    date?: string;
     events: number;
     sent: number;
     failed: number;
@@ -81,7 +81,6 @@ export async function GET(req: NextRequest) {
     let skipped = 0;
     let capped = 0;
     let reason: string | undefined;
-    let date: string | undefined;
     try {
       const g = await getTenantGoogleClients(t.id);
       if (!g) {
@@ -89,9 +88,6 @@ export async function GET(req: NextRequest) {
         continue;
       }
 
-      const timeZone = accountTimeZone({ id: t.id, timeZone: t.timeZone });
-      const { tomorrow, timeMin, timeMax } = reminderDay(new Date(startedAt), timeZone);
-      date = tomorrow;
       const counts = await remindTenant(t, tomorrow, {
         listEvents: async () =>
           (
@@ -102,7 +98,7 @@ export async function GET(req: NextRequest) {
               singleEvents: true,
               orderBy: "startTime",
               maxResults: 250,
-              timeZone,
+              timeZone: JERUSALEM_TZ,
             })
           ).data.items ?? [],
         alreadyReminded: (ids) =>
@@ -136,7 +132,7 @@ export async function GET(req: NextRequest) {
             .onConflictDoNothing();
         },
         log: (ev) => logEvent(ev),
-      }, timeZone);
+      });
       events = counts.events;
       sent = counts.sent;
       failed = counts.failed;
@@ -162,7 +158,6 @@ export async function GET(req: NextRequest) {
     results.push({
       userId: t.id,
       email: t.email,
-      date,
       events,
       sent,
       failed,
@@ -174,6 +169,7 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     ok: true,
+    date: tomorrow,
     tenants: tenants.length,
     totalSent,
     totalFailed,
