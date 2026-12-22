@@ -161,6 +161,18 @@ function sellable(kind: ProviderKind, country: string, e164: string): boolean {
   return kind === "dry" ? isDryNumber(e164) : e164.startsWith(`+${DIAL_CODES[country]}`);
 }
 
+/** The supplier could not be asked (the search, or the recheck before a purchase). */
+async function logSearchFailed(a: ConnectorActor, country: string, kind: ProviderKind, e: unknown): Promise<void> {
+  await logEvent({
+    source: source(a),
+    event: "connector_number_search_failed",
+    level: "error",
+    userId: a.userId,
+    // A closed outcome, never the provider's text (lib/provider-failure-events.ts).
+    ...connectorNumberSearchFailedEvent({ country, provider: kind }, e),
+  });
+}
+
 async function rateLimited(bucket: string, accountId: string, rule: typeof CLAIM_RATE): Promise<NumbersOutcome | null> {
   const rl = await consumeRateLimit({ bucket, accountId, ...rule });
   return rl.ok ? null : no(429, { error: "rate_limited", scope: rl.scope, retryAfterSec: rl.retryAfterSec });
@@ -219,14 +231,7 @@ export async function proposeNumber(
     const provider = await numberClaimDeps.provider(kind);
     found = await provider.search({ countryCode: country, limit: SEARCH_SIZE, ...(digits ? { contains: digits } : {}), ...(country === ALWAYS_OPEN_COUNTRY ? {} : { numberType: terms.type }) });
   } catch (e) {
-    await logEvent({
-      source: source(a),
-      event: "connector_number_search_failed",
-      level: "error",
-      userId: a.userId,
-      // A closed outcome, never the provider's text (lib/provider-failure-events.ts).
-      ...connectorNumberSearchFailedEvent({ country, provider: kind }, e),
-    });
+    await logSearchFailed(a, country, kind, e);
     return no(502, { error: "search_failed" });
   }
   const prefix = kind === "dry" ? DRY_PREFIX : `+${DIAL_CODES[country]}`;
@@ -348,13 +353,7 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
     const refusal = await recheckOffer(kind, terms, input.e164);
     if (refusal) return no(refusal === "number_taken" ? 409 : 400, { error: refusal });
   } catch (e) {
-    await logEvent({
-      source: source(a),
-      event: "connector_number_search_failed",
-      level: "error",
-      userId: a.userId,
-      ...connectorNumberSearchFailedEvent({ country: input.country, provider: kind }, e),
-    });
+    await logSearchFailed(a, input.country, kind, e);
     // Nothing was bought.
     return no(502, { error: "purchase_failed" });
   }
