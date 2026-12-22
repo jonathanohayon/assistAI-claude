@@ -24,7 +24,7 @@ import {
   reminderTextMany,
   resolveReminderTemplateSid,
 } from "@/lib/reminders";
-import { JERUSALEM_TZ } from "@/lib/tz";
+import { JERUSALEM_TZ, zonedToday, zonedToUTCISO } from "@/lib/tz";
 import { failureOf, type WhatsAppFailure } from "@/lib/whatsapp";
 import { withCallUsLine } from "@/lib/whatsapp-call-line";
 
@@ -95,13 +95,21 @@ export interface TenantReminderCounts {
   merged: number; // events folded into the same number's reminder (not skipped)
 }
 
-const TIME_FMT = new Intl.DateTimeFormat("fr-FR", {
-  timeZone: JERUSALEM_TZ,
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-});
-const formatTime = (iso: string) => TIME_FMT.format(new Date(iso));
+/**
+ * The day a run at `now` reminds: tomorrow in the account's zone, and its
+ * bounds in UTC. At 15:00 UTC every zone west of UTC+9 is on the same date, so
+ * an account that changes zone there skips no day. From UTC+9 eastward the
+ * local date is already the next one: moving there skips one day.
+ */
+export function reminderDay(now: Date, timeZone: string): { tomorrow: string; timeMin: string; timeMax: string } {
+  const [y, m, d] = zonedToday(timeZone, now.getTime()).split("-").map(Number);
+  const tomorrow = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+  return {
+    tomorrow,
+    timeMin: zonedToUTCISO(tomorrow, "00:00:00", timeZone),
+    timeMax: zonedToUTCISO(tomorrow, "23:59:59", timeZone),
+  };
+}
 
 const startMs = (e: ReminderCalendarEvent) => {
   const t = Date.parse(e.start?.dateTime ?? "");
@@ -112,7 +120,11 @@ export async function remindTenant(
   tenant: { id: string; primaryLanguage: string },
   tomorrow: string,
   deps: ReminderDeps,
+  /** The account's zone (accountTimeZone): the hours the customer reads. */
+  timeZone: string = JERUSALEM_TZ,
 ): Promise<TenantReminderCounts> {
+  const timeFormat = new Intl.DateTimeFormat("fr-FR", { timeZone, hour: "2-digit", minute: "2-digit", hour12: false });
+  const formatTime = (iso: string) => timeFormat.format(new Date(iso));
   const counts: TenantReminderCounts = { events: 0, sent: 0, failed: 0, skipped: 0, capped: 0, deduped: 0, merged: 0 };
 
   const items = (await deps.listEvents())
