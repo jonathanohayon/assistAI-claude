@@ -14,8 +14,6 @@
 
 import type { sheets_v4 } from "@googleapis/sheets";
 
-import { normalizePhoneForDedup } from "@/lib/phone-utils";
-
 /**
  * Préfixe avec une apostrophe pour forcer Sheets à traiter comme texte.
  * Sans ça, "0500000123" devient 500000123 (le 0 initial tombe).
@@ -26,12 +24,6 @@ export const forceTextPhone = (phone: string): string => {
   if (!trimmed) return "";
   return trimmed.startsWith("'") ? trimmed : `'${trimmed}`;
 };
-
-/**
- * Normalise un numéro pour la dedupe (digits only). Re-export rétro-compatible :
- * l'implémentation vit désormais dans lib/phone-utils.ts (normalizePhoneForDedup).
- */
-export { normalizePhoneForDedup as normalizePhone };
 
 /**
  * Normalise un nom : trim, lowercase, espaces multiples → 1.
