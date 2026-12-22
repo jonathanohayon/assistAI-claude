@@ -61,7 +61,13 @@ async function main() {
   // ── Reading a number ───────────────────────────────────────────────────
   assert.equal(normalizeClientPhone("050-000-0000", "israeli"), "+972500000000");
   assert.equal(normalizeClientPhone("06 00 00 00 00", "unknown"), null);
-  for (const rule of ["israeli", "unknown"] as const) {
+  // To send on an Israeli account: only a surely Israeli number is completed.
+  assert.equal(normalizeClientPhone("03-000-0000", "israeli"), "+97230000000");
+  for (const raw of ["06 00 00 00 00", "07 00 00 00 00", "077-000-0000", "01 00 00 00 00", "050 000 000"]) {
+    assert.equal(normalizeClientPhone(raw, "israeli"), null, raw);
+    assert.equal(normalizeClientPhone(raw, "compared"), `+972${raw.replace(/\D/g, "").slice(1)}`, `${raw}: a comparison still finds it`);
+  }
+  for (const rule of ["israeli", "unknown", "compared"] as const) {
     assert.equal(normalizeClientPhone("+33 6 00 00 00 00", rule), "+33600000000");
     assert.equal(normalizeClientPhone("0033600000000", rule), "+33600000000", "00… has its country");
   }
@@ -76,6 +82,12 @@ async function main() {
   assert.deepEqual(abroad.told.map((l) => [l.userId, l.level, l.message, l.metadata]), [["t", "warn", "reminders_no_country_code", { count: 2 }]], "one event, one per number, no number in it");
   const israeli = await run([booked("a", "050-000-0000")], "israeli");
   assert.deepEqual([israeli.sentTo, israeli.told.length], [["+972500000000"], 0], "Israel: as today");
+  // An Israeli account (or one that never set its zone): a number that may be French is not sent to, its owner is told.
+  const mixed = await run([booked("a", "050-000-0000"), booked("b", "06 00 00 00 01"), booked("c", "07 00 00 00 02"), booked("d", "+972770000003"), booked("e", "0")], "israeli");
+  assert.deepEqual(mixed.sentTo, ["+972500000000", "+972770000003"]);
+  assert.deepEqual(mixed.recorded, ["a", "d"], "the others are reminded once their number is corrected");
+  assert.equal(mixed.counts.noCountry, 2);
+  assert.deepEqual(mixed.told.map((l) => l.metadata), [{ count: 2 }]);
   assert.equal((await run([booked("d", "+33600000003")], "unknown")).told.length, 0, "nothing missed: no event");
   assert.equal((await run([booked("z", "0")], "unknown")).told.length, 0, "not a number: nothing to correct");
 
