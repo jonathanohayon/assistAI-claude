@@ -20,7 +20,9 @@
 //   - a running campaign with at least one contact that is NOT a test call
 //     and no contact at all queued, claimed or calling → 'completed' (a
 //     contact queued for later counts as left; a test call in progress too);
-//   - both run on every cron tick, in CAMPAIGN_DISPATCH off, dry and on;
+//   - both WRITE only when CAMPAIGN_DISPATCH is on. In off and dry the cron
+//     tick only COUNTS (what it would release, what it would complete):
+//     no row changes, no event, one log line with the two totals;
 //   - the dispatcher's requeue and unclaim leave a row alone when something
 //     else changed it since the claim / the mark.
 //
@@ -105,12 +107,20 @@ interface ReleaseModule {
   releaseStuckCalls: (executor: Executor) => Promise<ReleasedContact[]>;
   completeFinishedCampaigns: (executor: Executor, opts?: { campaignId?: string }) => Promise<string[]>;
   releaseLogLine: (s: ReleaseSummary) => string | null;
-  runCampaignRelease: (deps?: {
+  releaseCountLine: (mode: "off" | "dry", counts: { wouldRelease: number; wouldComplete: number }) => string;
+  runCampaignRelease: (deps: {
+    mode: "off" | "dry" | "on";
     executor?: Executor;
     log?: (line: string) => void;
     logError?: (...args: unknown[]) => void;
     writeEvent?: (ev: { source: string; event: string; message: string; metadata?: Record<string, unknown> }) => Promise<void>;
-  }) => Promise<ReleaseSummary>;
+  }) => Promise<ReleaseSummary | ReleaseCount>;
+}
+/** What a pass returns in off and dry: totals only (null = the count failed). */
+interface ReleaseCount {
+  mode: "off" | "dry";
+  wouldRelease: number | null;
+  wouldComplete: number | null;
 }
 const RELEASE_MODULE = ["..", "..", "lib", "campaigns", "release"].join("/");
 
@@ -229,11 +239,11 @@ async function main() {
   const fingerprint = async (contactId: string) =>
     String((await rows(sql`SELECT md5(x::text) AS h FROM campaign_contacts x WHERE id = ${contactId}`))[0].h);
 
-  /** One release pass as the cron runs it, with its log lines collected. */
+  /** One release pass as the cron runs it with CAMPAIGN_DISPATCH on, with its log lines collected. */
   const runRelease = async () => {
     const lines: string[] = [];
     const errors: unknown[][] = [];
-    const summary = await release().runCampaignRelease({ log: (l) => lines.push(l), logError: (...a) => errors.push(a) });
+    const summary = (await release().runCampaignRelease({ mode: "on", log: (l) => lines.push(l), logError: (...a) => errors.push(a) })) as ReleaseSummary;
     assert.deepEqual(errors, [], "the release logged no error");
     return { summary, lines };
   };
@@ -306,6 +316,9 @@ async function main() {
       R.releaseLogLine({ released: 200, completed: 1, limitReached: true }),
       "[campaign-release] released 200, completed 1 (limit of 200 reached, more may remain)",
     );
+    // Off and dry: always a line, zeros included (silence must never read as zero).
+    assert.equal(R.releaseCountLine("dry", { wouldRelease: 0, wouldComplete: 0 }), "[campaign-release] dry: would release 0, would complete 0");
+    assert.equal(R.releaseCountLine("off", { wouldRelease: 233, wouldComplete: 2 }), "[campaign-release] off: would release 233, would complete 2");
   });
 
   await test("1 'calling' / 'dialing' for 91 minutes: 'failed', no campaign_call_done, one admin-only campaign_contact_released, no phone or name", async () => {
@@ -517,10 +530,24 @@ async function main() {
     return { busy, stuck, waiting, finished };
   };
 
+  /** md5 of every row of one table. */
+  const tableMd5 = async (table: string) =>
+    String((await rows(sql.raw(`select coalesce(md5(string_agg(x::text, '|' order by x::text)), '') as h from "${table}" x`)))[0].h);
+  /** Every public table → md5 of its content. */
+  const allTables = async () => {
+    const names = (await rows(sql`select tablename from pg_tables where schemaname = 'public' order by 1`)).map((r) => String(r.tablename));
+    const out: Record<string, string> = {};
+    for (const n of names) out[n] = await tableMd5(n);
+    return out;
+  };
+  const changedTables = (x: Record<string, string>, y: Record<string, string>) => Object.keys({ ...x, ...y }).filter((k) => x[k] !== y[k]);
+
   for (const mode of [undefined, "dry"] as const) {
-    await test(`10 cron route, CAMPAIGN_DISPATCH ${mode ?? "unset (off)"}: released and completed, nothing claimed or dialled`, async () => {
+    await test(`10 cron route, CAMPAIGN_DISPATCH ${mode ?? "unset (off)"}: counts only, NOTHING released, completed, claimed or dialled`, async () => {
       const s = await seedCron();
+      const before = await allTables();
       const r = await cronTick(mode);
+      const after = await allTables();
       assert.equal(r.status, 200);
       assert.deepEqual(
         Object.keys(r.body).sort(),
@@ -528,18 +555,16 @@ async function main() {
         "the response keeps its fields (no new one)",
       );
       assert.deepEqual([r.body.mode, r.body.claimed, r.body.dialed], [mode ?? "off", 0, 0]);
-      await assertReleased(s.stuck, "the stuck contact");
-      assert.equal((await doneEvents()).length, 0, "no campaign_call_done");
-      assert.deepEqual((await releasedEvents()).map((e) => e.metadata.contacts.map((k) => k.contactId)), [[s.stuck]], "one admin-only event for the tick");
-      assert.equal((await campaignRow(s.finished)).status, "completed", "the finished campaign is completed");
-      assert.equal((await campaignRow(s.busy)).status, "running");
-      const waiting = await read(s.waiting);
-      assert.deepEqual([waiting.status, waiting.attempts], ["queued", 0], "the waiting contact is not claimed");
+      // Off writes nothing at all; dry writes only the dispatcher's own last tick, as before.
+      assert.deepEqual(changedTables(before, after), mode === "dry" ? ["app_settings"] : [], "no contact, no campaign, no event row changes");
+      assert.equal((await read(s.stuck)).status, "calling", "the stuck contact is NOT released");
+      assert.equal((await campaignRow(s.finished)).status, "running", "the finished campaign is NOT completed");
+      assert.deepEqual(await eventNames(), [], "no event");
       assert.equal(g.__campgateDials!.length, 0, "nothing dialled");
-      assert.deepEqual(r.lines, ["[campaign-release] released 1, completed 1"], "one log line for the tick");
+      assert.deepEqual(r.lines, [`[campaign-release] ${mode ?? "off"}: would release 1, would complete 1`], "one log line for the tick: the two totals");
       if (mode === "dry") {
-        // The release ran BEFORE the dry count: the freed line is counted.
-        assert.equal((r.body.wouldDial as { contactsDue: number }).contactsDue, 1, "dry counts the contact the freed line would take");
+        // Nothing was released: the line is still held, the dry dispatch counts nothing to dial.
+        assert.equal((r.body.wouldDial as { contactsDue: number }).contactsDue, 0, "dry: the stuck call still holds the line");
       }
     });
   }
@@ -749,6 +774,7 @@ async function main() {
     const errors: unknown[][] = [];
     const lines: string[] = [];
     const summary = await release().runCampaignRelease({
+      mode: "on",
       executor: {
         execute: async () => {
           throw new Error(`mock database down while reading ${NUMBER(1)} of Mock Contact 1`);
@@ -855,6 +881,7 @@ async function main() {
     const lines: string[] = [];
     const errors: unknown[][] = [];
     const summary = await release().runCampaignRelease({
+      mode: "on",
       log: (l) => lines.push(l),
       logError: (...a) => errors.push(a),
       writeEvent: async () => {
@@ -895,15 +922,15 @@ async function main() {
     };
 
     await seed(300);
-    const noLog = { log: () => {}, logError: (...a: unknown[]) => assert.fail(`unexpected error line: ${a.map(String).join(" ")}`) };
+    const noLog = { mode: "on" as const, log: () => {}, logError: (...a: unknown[]) => assert.fail(`unexpected error line: ${a.map(String).join(" ")}`) };
     let seenBeforeB = -1;
     let failedSeenAfterB = -1;
     let a: ReleaseSummary | null = null;
     let b: ReleaseSummary | null = null;
     await db.transaction(async (tx) => {
-      a = await release().runCampaignRelease({ executor: tx as never, ...noLog });
+      a = (await release().runCampaignRelease({ executor: tx as never, ...noLog })) as ReleaseSummary;
       seenBeforeB = await countStatus("calling"); // another connection: A is not committed
-      b = await within("pass B, against pass A's locks", release().runCampaignRelease(noLog));
+      b = (await within("pass B, against pass A's locks", release().runCampaignRelease(noLog))) as ReleaseSummary;
       failedSeenAfterB = await countStatus("failed");
     });
     assert.deepEqual(a, { released: 200, completed: 0, limitReached: true }, "pass A: the 200 oldest");
@@ -919,7 +946,7 @@ async function main() {
     await db.execute(sql`DELETE FROM events`);
     await db.execute(sql`DELETE FROM campaign_contacts WHERE campaign_id = ${c}`);
     await seed(300);
-    const together = await within("four passes started together", Promise.all([1, 2, 3, 4].map(() => release().runCampaignRelease(noLog))));
+    const together = await within("four passes started together", Promise.all([1, 2, 3, 4].map(async () => (await release().runCampaignRelease(noLog)) as ReleaseSummary)));
     assert.equal(together.reduce((n, r) => n + r.released, 0), 300, "started together: 300 released in all");
     const sizes = await assertDisjointCover("started together");
     assert.equal(sizes.length, together.filter((r) => r.released > 0).length, "one event per pass that released something");
@@ -950,6 +977,127 @@ async function main() {
     assert.deepEqual((await releasedEvents()).map((e) => e.metadata.contacts.map((k) => k.contactId)), [[other]], "the contact with a result is not listed");
     assert.deepEqual((await runRelease()).summary, { released: 0, completed: 0, limitReached: false }, "the next pass leaves it alone");
     assert.equal((await read(withResult)).status, "completed");
+  });
+
+  // OFF and DRY only COUNT. One fixture with every kind of row; the totals are
+  // FULL (233 stuck contacts: more than one batch of 200), and "would complete"
+  // counts what "on" ends up completing once the stuck contacts are released.
+  //   paused P    : 230 stuck contacts                        → 230 released, never completed (paused)
+  //   running R1  : 1 stuck + 1 final                         → 1 released, completed ONLY after that release
+  //   running R2  : 2 final                                   → completed now
+  //   running R3  : 1 failed test call only                   → never completed (nothing real to finish)
+  //   running R4  : 1 'calling' for 89 minutes + 1 final      → not stuck, not completed
+  //   running R5  : 1 stuck + 1 queued for later              → 1 released, not completed (one left)
+  //   running R6  : 1 stuck test call only                    → 1 released, never completed
+  //   running R7  : no contact                                → never completed
+  const WOULD_RELEASE = 233;
+  const WOULD_COMPLETE = 2;
+  const seedCountFixture = async () => {
+    const p = await campaign(1, "paused");
+    await db.execute(sql`INSERT INTO campaign_contacts (campaign_id, user_id, phone_number, contact_name, status, attempts, call_state, call_state_at, created_at)
+      SELECT ${p}, ${TENANT}, '+1555010' || (1000 + n)::text, 'Mock Bulk ' || n, 'calling', 1, 'dialing',
+        now() - make_interval(mins => 100 + n), now() - interval '9 hours'
+      FROM generate_series(1, 230) AS n`);
+    const r1 = await campaign(2, "running");
+    await calling(21, r1, "dialing", 95);
+    await contact(22, r1, { status: "no_answer", attempts: 1, createdAgoMin: 300 });
+    const r2 = await campaign(3, "running");
+    await contact(31, r2, { status: "failed", attempts: 3, createdAgoMin: 300 });
+    await contact(32, r2, { status: "completed", attempts: 1, createdAgoMin: 300 });
+    const r3 = await campaign(4, "running");
+    await contact(41, r3, { status: "failed", attempts: 1, createdAgoMin: 30, vars: { __test: "true" } });
+    const r4 = await campaign(5, "running");
+    await calling(51, r4, "in_call", 89);
+    await contact(52, r4, { status: "failed", attempts: 3, createdAgoMin: 300 });
+    const r5 = await campaign(6, "running", { userId: OTHER });
+    await calling(61, r5, "ringing", 120, { userId: OTHER });
+    await contact(62, r5, { status: "queued", attempts: 1, createdAgoMin: 300, nextInMin: 600, userId: OTHER });
+    const r6 = await campaign(7, "running");
+    await contact(71, r6, { status: "calling", attempts: 1, callState: "", stateAgoMin: null, createdAgoMin: 200, vars: { __test: "true" } });
+    await campaign(8, "running");
+    return { r1, r2 };
+  };
+  const countPass = async (mode: "off" | "dry") => {
+    const lines: string[] = [];
+    const errors: unknown[][] = [];
+    const result = await release().runCampaignRelease({
+      mode,
+      log: (l) => lines.push(l),
+      logError: (...a) => errors.push(a),
+      writeEvent: async () => assert.fail("off / dry must never write an event"),
+    });
+    assert.deepEqual(errors, [], "the count logged no error");
+    return { result, lines };
+  };
+
+  for (const mode of ["off", "dry"] as const) {
+    await test(`21 ${mode}: counts only: no row of any table changes, no event, the line gives the FULL totals (233 > one batch of 200)`, async () => {
+      await seedCountFixture();
+      const before = await allTables();
+      const { result, lines } = await countPass(mode);
+      const after = await allTables();
+      assert.deepEqual(changedTables(before, after), [], "every table byte for byte (contacts, campaigns, events and the rest)");
+      assert.deepEqual(await eventNames(), [], "no event row");
+      assert.deepEqual(result, { mode, wouldRelease: WOULD_RELEASE, wouldComplete: WOULD_COMPLETE }, "totals only, no id");
+      assert.deepEqual(lines, [`[campaign-release] ${mode}: would release ${WOULD_RELEASE}, would complete ${WOULD_COMPLETE}`], "ONE line, two numbers");
+      // A second count gives the same answer: counting changed nothing.
+      assert.deepEqual((await countPass(mode)).result, result);
+    });
+
+    await test(`21 ${mode}: nothing to release or complete: the line is still printed, with 0 and 0`, async () => {
+      const c = await campaign(1, "running");
+      await contact(1, c);
+      await calling(2, c, "dialing", 89);
+      const { result, lines } = await countPass(mode);
+      assert.deepEqual(result, { mode, wouldRelease: 0, wouldComplete: 0 });
+      assert.deepEqual(lines, [`[campaign-release] ${mode}: would release 0, would complete 0`], "silence is never read as zero");
+      await reset(); // no row at all
+      assert.deepEqual((await countPass(mode)).lines, [`[campaign-release] ${mode}: would release 0, would complete 0`], "empty database: 0 and 0");
+    });
+  }
+
+  await test("21 presence: the same fixture in 'on' DOES change rows, and after enough passes it released and completed exactly what dry counted", async () => {
+    const { r1, r2 } = await seedCountFixture();
+    const dry = (await countPass("dry")).result as ReleaseCount;
+    const before = await allTables();
+    let released = 0;
+    let completed = 0;
+    let passes = 0;
+    for (; passes < 10; passes++) {
+      const { summary } = await runRelease();
+      released += summary.released;
+      completed += summary.completed;
+      if (summary.released === 0 && summary.completed === 0) break;
+    }
+    const after = await allTables();
+    assert.deepEqual(changedTables(before, after), ["campaign_contacts", "campaigns", "events"], "'on' changes contacts, campaigns and writes its events");
+    assert.equal(passes, 2, "two working passes (200, then 33), then an idle one");
+    assert.deepEqual([released, completed], [dry.wouldRelease, dry.wouldComplete], "'on' ended with exactly the two numbers dry gave");
+    assert.deepEqual([released, completed], [WOULD_RELEASE, WOULD_COMPLETE]);
+    assert.deepEqual([(await campaignRow(r1)).status, (await campaignRow(r2)).status], ["completed", "completed"]);
+    const running = await rows(sql`SELECT count(*)::int AS n FROM campaigns WHERE status = 'running'`);
+    assert.equal(Number(running[0].n), 5, "the five other running campaigns stay running");
+    assert.deepEqual((await countPass("dry")).result, { mode: "dry", wouldRelease: 0, wouldComplete: 0 }, "nothing left to count");
+  });
+
+  await test("22 a failing count never rejects: one error line with the error class, no totals line (a failure is not a zero)", async () => {
+    for (const mode of ["off", "dry"] as const) {
+      const errors: unknown[][] = [];
+      const lines: string[] = [];
+      const result = await release().runCampaignRelease({
+        mode,
+        executor: {
+          execute: async () => {
+            throw new RangeError(`mock database down while reading ${NUMBER(1)} of Mock Contact 1`);
+          },
+        },
+        log: (l) => lines.push(l),
+        logError: (...a) => errors.push(a),
+      });
+      assert.deepEqual(result, { mode, wouldRelease: null, wouldComplete: null }, `${mode}: no number invented`);
+      assert.deepEqual(errors, [["[campaign-release] count failed", "RangeError"]], `${mode}: one error line, error class only`);
+      assert.deepEqual(lines, [], `${mode}: no totals line`);
+    }
   });
 
   assert.deepEqual(network, [], "no network attempt");
