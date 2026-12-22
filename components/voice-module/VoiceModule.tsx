@@ -219,7 +219,6 @@ export function VoiceModule(props: VoiceModuleProps) {
         disabled={disabled}
         presetsAdminOnly={capabilities.admin && capabilities.presetsAdminOnly === true}
         devFields={props.devFields}
-        speedKind={props.speedKind}
         loadAdminFields={props.loadAdminFields}
         adminFields={props.adminFields}
         errors={errors}

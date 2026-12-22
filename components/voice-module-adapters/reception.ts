@@ -18,7 +18,7 @@
 //     (apply() → mergeClientVoice, voice-client.ts), so the form's voicePatch (voice-ui.ts) and the PUT body stay
 //     byte-identical. Pace notch 0..4 ↔ VOICE_PACES; the module's preset ids ARE reception's style values
 //     (VOICE_STYLES = warm / professional / dynamic / calm = STYLE_PRESET_IDS, pinned by the unit).
-import type { StylePresetId, VoiceModuleCapabilities, VoiceModuleDevData, VoiceModuleDevDraft, VoiceModuleDraft, VoiceModuleEdit, VoiceOption, VoiceSampleLanguage, VoiceSpeedKind } from "@/components/voice-module/types";
+import type { StylePresetId, VoiceModuleCapabilities, VoiceModuleDevData, VoiceModuleDevDraft, VoiceModuleDraft, VoiceModuleEdit, VoiceOption, VoiceSampleLanguage } from "@/components/voice-module/types";
 import { LANGUAGE_HINT_IDS, STYLE_PRESET_IDS } from "@/components/voice-module/types";
 import { catalogueIdOfSlug, voiceName, voiceSlug } from "@/lib/voice/voice-label";
 import { neutralFieldIds } from "./field-ids";
@@ -38,7 +38,7 @@ import {
   screenToPatience,
   selectedChoice,
   showLevel3,
-  speedRangeFor,
+  SPEED_LIMITS,
   type ServedVoiceChoice,
 } from "@/components/bricks/voice/voice-ui";
 
@@ -96,8 +96,6 @@ export interface ReceptionModuleProps {
   previewRate: number;
   /** The developer fields' validation data: VoiceBrick's own ADVANCED_LIMITS / SPEED_LIMITS. */
   devFields: VoiceModuleDevData;
-  /** How the engine takes the speed (the server's word); absent = unknown. */
-  speedKind?: VoiceSpeedKind;
   /** The samples' one language (data, VoiceModuleProps.sampleLanguage). */
   sampleLanguage?: VoiceSampleLanguage;
 }
@@ -214,8 +212,7 @@ export function receptionModuleProps(input: ReceptionModuleInput): ReceptionModu
     value: receptionDraft(value, choice),
     capabilities: receptionCapabilities(input),
     previewRate: listenPlaybackRate(choice, value),
-    devFields: { limitRanges: ADVANCED_LIMITS, speedRange: speedRangeFor(choice?.speedKind) },
-    ...(choice?.speedKind ? { speedKind: choice.speedKind } : {}),
+    devFields: { limitRanges: ADVANCED_LIMITS, speedRange: SPEED_LIMITS },
     ...(input.sampleLanguage ? { sampleLanguage: input.sampleLanguage } : {}),
   };
 }

@@ -8,10 +8,6 @@ export interface DevMessages {
   hintOf: Record<DevLimitKey | "speed", string>;
   unit: Record<"ms" | "s" | "min", string>;
   speedFollowsPace: string;
-  /** The exact speed where the voice honours it: its real limits. */
-  speedLimits: string;
-  /** The exact speed where the voice ignores it (the field is shown, disabled). */
-  speedNone: string;
   /** Q3 (VP item 9): MOVED here from ./admin-messages.ts (same words): the admin block's title and its loading line
    *  are drawn while the admin chunk loads on the developer disclosure's first open, so they travel with the module. */
   adminTitle: string;
@@ -41,8 +37,6 @@ export const DEV_MESSAGES: Record<VoiceModuleLocale, DevMessages> = {
       min: "min",
     },
     speedFollowsPace: "Suit le rythme",
-    speedLimits: "Entre {min} et {max} : au-delà, la voix reste dans ces limites.",
-    speedNone: "Cette voix n'a pas de vitesse exacte : elle suit le rythme choisi.",
     adminTitle: "Profil vocal",
     adminLoading: "Chargement…",
   },
@@ -69,8 +63,6 @@ export const DEV_MESSAGES: Record<VoiceModuleLocale, DevMessages> = {
       min: "min",
     },
     speedFollowsPace: "Follows the pace",
-    speedLimits: "Between {min} and {max}: beyond that, the voice stays within these limits.",
-    speedNone: "This voice has no exact speed: it follows the chosen pace.",
     adminTitle: "Voice profile",
     adminLoading: "Loading…",
   },
@@ -95,8 +87,6 @@ export const DEV_MESSAGES: Record<VoiceModuleLocale, DevMessages> = {
       min: "דק׳",
     },
     speedFollowsPace: "לפי הקצב",
-    speedLimits: "בין {min} ל־{max}: מעבר לכך, הקול נשאר בגבולות האלה.",
-    speedNone: "לקול הזה אין מהירות מדויקת: הוא פועל לפי הקצב שנבחר.",
     adminTitle: "פרופיל קולי",
     adminLoading: "טוען…",
   },
