@@ -255,27 +255,23 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
     return m === null ? null : t(m.key, m.values);
   };
 
-  // The DRAFT's picture (a choice shows at once), saved with the page's one save bar.
-  const face = <AgentAvatar avatar={e.draft.avatar} name={name} alt={(n) => t("account.agent.avatar.alt", { n })} size="head" />;
   const head = (
     <div className="vx-agent-head" data-ground="accent" data-agent-head="" data-state={look} data-pulse={pulse ? "on" : "off"}>
       <div className="vx-agent-head__id">
+        <p className="vx-agent-head__status" data-agent-status={look}>
+          <i ref={dot} className="vx-agent-head__dot" data-look={look} aria-hidden="true" />
+          <span>{t(`kit.pill.${look}`)}</span>
+        </p>
         <div className="vx-agent-head__who">
-          {/* The picture first: with its words, it is ONE button that opens the picker. */}
-          {canWrite ? (
-            <button type="button" className="vx-agent-head__face" onClick={() => setPickingAvatar(true)} disabled={busy} data-avatar-open="">
-              {face}
-              <span data-avatar-label="">{t(e.draft.avatar ? "account.agent.avatar.change" : "account.agent.avatar.choose")}</span>
-            </button>
-          ) : (
-            face
-          )}
+          {/* The DRAFT's picture (a choice shows at once), saved with the page's one save bar. */}
+          <AgentAvatar avatar={e.draft.avatar} name={name} alt={(n) => t("account.agent.avatar.alt", { n })} size="head" />
           <div className="vx-agent-head__whotext">
             <h1 className="vx-agent-head__name">{name}</h1>
-            <p className="vx-agent-head__status" data-agent-status={look}>
-              <i ref={dot} className="vx-agent-head__dot" data-look={look} aria-hidden="true" />
-              <span>{t(`kit.pill.${look}`)}</span>
-            </p>
+            {canWrite ? (
+              <Button variant="secondary" size="sm" onClick={() => setPickingAvatar(true)} disabled={busy} data-avatar-open="">
+                {t(e.draft.avatar ? "account.agent.avatar.change" : "account.agent.avatar.choose")}
+              </Button>
+            ) : null}
           </div>
         </div>
         {/* The save bar is far below: the picture shown here is not saved yet. */}
@@ -490,6 +486,17 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
               </span>
             </PanelRow>
           )}
+          <PanelRow label={t("settings.hold")} hint={t("settings.holdNote")}>
+            <span className="vx-editor__value" data-fixed="hold">
+              {t("settings.holdValue")} <span className="vx-tag" data-fixed-tag="">{t("settings.fixed")}</span>
+            </span>
+          </PanelRow>
+          <PanelRow label={t("settings.limit")}>
+            <span className="vx-editor__value" data-fixed="limit">
+              {t("limits.leadValue")} {t("settings.limitLead")} {t("limits.voiceValue")} {t("settings.limitVoice")}{" "}
+              <span className="vx-tag" data-fixed-tag="">{t("settings.fixed")}</span>
+            </span>
+          </PanelRow>
         </Panel>
 
         {/* The role select's draft: « Voix et style » follows it live (lend-voice hides the voice controls). */}

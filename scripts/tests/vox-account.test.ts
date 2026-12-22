@@ -52,7 +52,7 @@ import type { ConnectorsPageView, ConnectorView } from "../../lib/connectors/typ
 import { formatPhone } from "../../lib/format-phone";
 import { SITE_HEADER } from "../../lib/site-from-headers";
 import { setRequestHeaders } from "./lib/site-render-harness";
-import { copyFigureOffenders, perAgentEngineClaim, withoutEngineChoiceOnKeys } from "./lib/vox-source-rules";
+import { copyFigureOffenders, EDITABLE_HOLD, perAgentEngineClaim, withoutEngineChoiceOnKeys } from "./lib/vox-source-rules";
 
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -445,8 +445,10 @@ async function main() {
       const t = text(html);
       assert.ok(!perAgentEngineClaim(t), `${l}: no per-agent engine claim on the page`);
       assert.doesNotMatch(t, /\d\s?ms\b|\bp50\b|\bp95\b|médiane|median/i, `${l}: no latency figure`);
-      // The holding line and the response limit are not the owner's to set: they live on « Fonctionnement » (vox-pages.test.ts).
-      assert.ok(!html.includes("data-fixed") && !t.includes(VOX_MESSAGES[l].Vox.settings.holdValue) && !t.includes(VOX_MESSAGES[l].Vox.settings.limit), `${l}: neither fixed row on the agent page`);
+      const hold = html.match(/<div class="vx-panel__row"><dt>[^<]*<small>[^<]*<\/small><\/dt><dd><span class="vx-editor__value" data-fixed="hold">[\s\S]*?<\/dd><\/div>/)?.[0] ?? "";
+      assert.ok(hold.includes(esc(VOX_MESSAGES[l].Vox.settings.holdValue)) && hold.includes(`>${VOX_MESSAGES[l].Vox.settings.fixed}</span>`), `${l}: the holding line reads fixed`);
+      assert.doesNotMatch(hold, /<(?:input|textarea|select|button)\b/, `${l}: no field for the holding line`);
+      assert.doesNotMatch(text(hold), EDITABLE_HOLD, `${l}: the holding line is not presented as editable`);
       assert.ok(html.includes('data-account-fact="engine"') && !/engine[^>]*<select|<select[^>]*engine/i.test(html), `${l}: engine read-only, account fact`);
     }
   }

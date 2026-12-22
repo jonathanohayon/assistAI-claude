@@ -252,7 +252,7 @@ async function main() {
     for (const switchOn of [false, true]) {
       const html = wrap("fr", await renderAgentPage("fr", connector.id, deps(switchOn, fullView(switchOn))));
       const roots = [...html.matchAll(/<div class="vx-panel__row"[^>]*>/g)].map((m) => m[0]);
-      assert.ok(roots.length >= 4, `rows found (the voice rows are the module's now) (${roots.length})`);
+      assert.ok(roots.length >= 6, `rows found (the voice rows are the module's now) (${roots.length})`);
       const other = roots.filter((r) => r !== '<div class="vx-panel__row">');
       // The engine row is the module's now (no PanelRow): every vox row is today's, switch on or off.
       assert.deepEqual(other, [], `switch ${switchOn ? "on" : "off"}: no row differs`);
