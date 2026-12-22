@@ -10,7 +10,7 @@ import { assertScanRead, scanSources } from "./helpers/source-scan";
 // A realistic Israeli mobile of the 058 range (the support line's range), in
 // international or local form. Mock examples are +97250…, never 58.
 const REALISTIC_058 = /(?:\+?972|\b0)58\d{7}\b/;
-const SENTINEL = "app/api/dashboard/config/route.ts";
+const SENTINEL = "lib/db/schema.ts";
 
 const scan = scanSources(["app/api", "lib"], { ext: /\.(ts|tsx|js|mjs|json)$/ });
 
