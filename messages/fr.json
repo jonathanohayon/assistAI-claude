@@ -2615,6 +2615,7 @@
       "pending": "Un instant…",
       "saved": "Fuseau horaire enregistré.",
       "booked": "{n, plural, one {# rendez-vous pris par votre agent s'affichera à une autre heure, et son rappel aussi. Votre client a reçu l'ancienne heure : vérifiez-le après l'enregistrement.} other {# rendez-vous pris par votre agent s'afficheront à une autre heure, et les rappels aussi. Vos clients ont reçu l'ancienne heure : vérifiez-les après l'enregistrement.}}",
+      "newZone": "Nouveau fuseau : {zone}.",
       "bookedUnknown": "Les rendez-vous déjà pris par votre agent s'afficheront à une autre heure, et les rappels aussi. Vos clients ont reçu l'ancienne heure : vérifiez-les après l'enregistrement.",
       "errors": {
         "pick": "Choisissez un fuseau dans la liste.",

@@ -226,12 +226,14 @@ export function TimeZoneRow() {
                 role="option"
                 aria-selected={i === active}
                 data-zone-option={o.zone}
+                // One highlight: the mouse moves the keyboard's own.
+                onMouseMove={() => i !== active && show(i)}
                 // mousedown: the input's blur must not close the list first.
                 onMouseDown={(e) => {
                   e.preventDefault();
                   choose(i);
                 }}
-                className={`flex min-h-11 cursor-pointer flex-col justify-center px-3 py-1 text-sm hover:bg-[#f1f5f9] ${i === active ? "bg-[#f1f5f9]" : ""}`}
+                className={`flex min-h-11 cursor-pointer flex-col justify-center px-3 py-1 text-sm ${i === active ? "bg-[#f1f5f9]" : ""}`}
               >
                 <span className="font-semibold text-[#18181b]">
                   <bdi>{o.city}</bdi>
@@ -263,6 +265,7 @@ export function TimeZoneRow() {
 
       {warning && (
         <div role="alert" data-time-zone-warning className="mt-2 rounded-xl border border-[#fde68a] bg-[#fffbeb] px-3 py-2.5 text-sm text-[#78350f]">
+          <p className="font-semibold">{t("newZone", { zone: zoneText(warning.zone, locale) })}</p>
           <p>{warning.count === null ? t("bookedUnknown") : t("booked", { n: warning.count })}</p>
           <div className="mt-2 flex flex-wrap gap-2">
             <button type="button" className={primary} disabled={pending} onClick={() => void save(warning.zone)}>
