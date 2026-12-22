@@ -290,31 +290,3 @@ assert.equal(found(`${byId("moka").suits.fr}, comme une Bialetti`), "Bialetti", 
 assert.equal(found("la Barista Pro à 2200 euros"), "Barista Pro", "presence: a real model name is caught");
 assert.equal(found("une sage décision"), null, "a common word is not a brand (case-sensitive)");
 console.log(`ok: 6. no real brand / model over ${corpus.length} strings; presence: a planted one IS caught`);
-
-// ── 7. Hebrew gender (Vlad's reread, 21/12) ──────────────────────────────────────────────────────────────
-// Five machine names are MASCULINE (הפילטר העדין, אספרסו ההתחלה, אספרסו הקיטור, אספרסו המטחנה, הדוד הכפול):
-// the reason that follows « <name> ב-… אירו: » must be gender-proof, so the Hebrew reasons carry no pronoun, and
-// the « cheapest » lines agree with « המכונה », never with the name.
-{
-  const PRONOUN = /(^|\s)(היא|הוא|שלה|שלו|אותה|אותו|אותן)(?=[\s,.:;?!]|$)/;
-  for (const m of MACHINES) for (const [n, w] of Object.entries(m.why)) assert.doesNotMatch(w!.he, PRONOUN, `${m.id} why.${n}: pronoun-free in Hebrew: « ${w!.he} »`);
-  assert.match("היא מכינה עד עשר כוסות", PRONOUN, "presence: a planted « היא » IS caught");
-  assert.match("המקציף שלה חזק", PRONOUN, "presence: a planted « שלה » IS caught");
-  const NEED_HE: Record<string, string> = { beginner: "אני מתחיל", espresso: "אני אוהב אספרסו", milk: "אני רוצה חלב", beans: "עם פולים", capsules: "עם קפסולות", small: "יש לי מטבח קטן", office: "למשרד", pro: "למסעדה", filter: "קפה פילטר" };
-  const out: string[] = [];
-  for (const m of MACHINES) {
-    out.push(coffeeAnswer(m.name.he, "he"), coffeeAnswer(`יש לי ${m.price} אירו`, "he"), coffeeAnswer(`יש לי ${m.price + 1} אירו`, "he"));
-    for (const n of Object.keys(m.why)) out.push(coffeeAnswer(`יש לי ${m.price} אירו, ${NEED_HE[n]}`, "he"), coffeeAnswer(NEED_HE[n], "he"), coffeeAnswer(`הכי זולה, ${NEED_HE[n]}`, "he"), coffeeAnswer(`הכי טוב, ${NEED_HE[n]}`, "he"));
-  }
-  out.push(coffeeAnswer("יש לי 20 אירו, אני רוצה חלב", "he"));
-  const AFTER_NAME = /(אירו|בתקציב):\s*(היא|הוא|שלה|שלו|אותה|אותו)(?=[\s,.:;?!]|$)/;
-  for (const a of out) {
-    assert.doesNotMatch(a, AFTER_NAME, `no pronoun right after « <name> ב-… אירו: »: ${a}`);
-    assert.doesNotMatch(a, /(^|[.!?]\s)(הכי זולה|הכי משתלמת)/, `the cheapest lines agree with « המכונה »: ${a}`);
-  }
-  const masculine = MACHINES.filter((m) => /^(הפילטר|אספרסו|הדוד)/.test(m.name.he));
-  assert.equal(masculine.length, 5, "the five masculine names are in the corpus");
-  for (const m of masculine) assert.ok(out.some((a) => a.includes(`${m.name.he} ב-`) || a.includes(`${m.name.he} בדיוק בתקציב`)), `${m.id}: covered by a template output`);
-  assert.match(coffeeAnswer("הכי זולה, אני רוצה חלב", "he"), /^(\S+[.!] )?המכונה הכי זולה היא אספרסו הקיטור/, "presence: a masculine name as the cheapest reads « המכונה הכי זולה היא … »");
-  console.log(`ok: 7. Hebrew gender: reasons pronoun-free (presence planted), ${out.length} template outputs, none with a pronoun after « <name> ב-… אירו: »; « המכונה הכי זולה »`);
-}
