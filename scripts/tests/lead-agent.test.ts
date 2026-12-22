@@ -52,5 +52,6 @@ assert.ok(!served.includes("transfer_call"));
 assert.ok(leadAgentInstructions(input, { served: true, canTransfer: true }).includes("transfer_call"));
 const alone = leadAgentInstructions(input, { served: false, canTransfer: false });
 assert.ok(!alone.includes("ask_client_agent"), "agent not served: never told to ask it");
+assert.match(alone, /Ne promets jamais qu'on la rappellera/, "agent not served: no call-back promise");
 
 console.log("lead-agent.test: ok");
