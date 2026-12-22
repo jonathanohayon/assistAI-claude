@@ -121,7 +121,8 @@ export async function releaseStuckCalls(executor: ReleaseExecutor): Promise<Rele
  * with it.
  */
 export function releaseTestContactSql(alias: string): SQL {
-  return sql`(${sql.raw(alias)}.vars->>'__test') IS NOT DISTINCT FROM 'true'`;
+  // Outer parentheses: safe under a NOT, an AND or an OR wherever it moves.
+  return sql`((${sql.raw(alias)}.vars->>'__test') IS NOT DISTINCT FROM 'true')`;
 }
 
 /**
@@ -209,6 +210,16 @@ export async function runCampaignRelease(deps: Partial<ReleaseDeps> = {}): Promi
   if (released.length > 0) {
     // Its own step: the contacts ARE released at this point, so a failure
     // here must not read as a failed release.
+    // What this catch covers, exactly: a THROW from the writer, i.e. with
+    // logEvent (lib/logger.ts) something that fails BEFORE its insert. A
+    // DATABASE failure of the insert itself never reaches it: logEvent
+    // catches that, prints its own "[logger] failed: <error message>" line,
+    // counts it for the log-failure monitor and returns normally, so the
+    // "event not written" line below is NOT printed then. That logger line
+    // prints the driver's message, which for a failed insert quotes the
+    // statement and its parameters (drizzle's "Failed query: … params: …"),
+    // this event's metadata included: contact and campaign ids can appear
+    // in it. Never a phone number or a name: the metadata holds none.
     try {
       // ONE admin-only event for the pass (lib/event-classes.ts), with no
       // account: a pass covers several tenants, and the customer is told

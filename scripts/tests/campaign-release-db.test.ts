@@ -55,6 +55,26 @@ globalThis.fetch = (async (input: string | URL | Request) => {
   throw new Error(`test: no network (${u})`);
 }) as typeof fetch;
 
+// A release that waits on a row lock (it must skip locked rows instead) would
+// hang its case for ever: every case that runs a pass against a held lock
+// races it against LOCK_WAIT_MS, and the whole suite ends after SUITE_MAX_MS
+// whatever happens.
+const LOCK_WAIT_MS = 20_000;
+const SUITE_MAX_MS = 10 * 60_000;
+setTimeout(() => {
+  console.error(`campaign-release-db: not finished after ${SUITE_MAX_MS / 60_000} minutes, giving up`);
+  process.exit(1);
+}, SUITE_MAX_MS).unref();
+function within<T>(what: string, p: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${what}: still waiting after ${LOCK_WAIT_MS / 1000} s (a release must skip locked rows, never wait on them)`)), LOCK_WAIT_MS);
+  });
+  // The pass that lost the race may still reject later (its transaction is rolled back): not an unhandled rejection.
+  p.catch(() => {});
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
+}
+
 type G = {
   __campgateDials?: Array<Record<string, unknown>>;
   __campgateSession?: { user: { id: string; email?: string } } | null;
@@ -883,10 +903,7 @@ async function main() {
     await db.transaction(async (tx) => {
       a = await release().runCampaignRelease({ executor: tx as never, ...noLog });
       seenBeforeB = await countStatus("calling"); // another connection: A is not committed
-      b = await Promise.race([
-        release().runCampaignRelease(noLog),
-        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("pass B waited on pass A's locks (it must skip them)")), 20_000)),
-      ]);
+      b = await within("pass B, against pass A's locks", release().runCampaignRelease(noLog));
       failedSeenAfterB = await countStatus("failed");
     });
     assert.deepEqual(a, { released: 200, completed: 0, limitReached: true }, "pass A: the 200 oldest");
@@ -902,7 +919,7 @@ async function main() {
     await db.execute(sql`DELETE FROM events`);
     await db.execute(sql`DELETE FROM campaign_contacts WHERE campaign_id = ${c}`);
     await seed(300);
-    const together = await Promise.all([1, 2, 3, 4].map(() => release().runCampaignRelease(noLog)));
+    const together = await within("four passes started together", Promise.all([1, 2, 3, 4].map(() => release().runCampaignRelease(noLog))));
     assert.equal(together.reduce((n, r) => n + r.released, 0), 300, "started together: 300 released in all");
     const sizes = await assertDisjointCover("started together");
     assert.equal(sizes.length, together.filter((r) => r.released > 0).length, "one event per pass that released something");
@@ -923,7 +940,7 @@ async function main() {
     let during: ReleaseSummary | null = null;
     await db.transaction(async (tx) => {
       await tx.execute(sql`UPDATE campaign_contacts SET status = 'completed', claimed_at = NULL, call_state = 'ended', call_state_at = now() WHERE id = ${withResult}`);
-      during = (await runRelease()).summary;
+      during = (await within("the release, against the result's row lock", runRelease())).summary;
       duringStatus = (await read(withResult)).status; // another connection: the result is not committed
     });
     assert.deepEqual(during, { released: 1, completed: 0, limitReached: false }, "presence: the release ran during the result's transaction and took the other contact");
