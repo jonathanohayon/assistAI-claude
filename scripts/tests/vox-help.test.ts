@@ -39,7 +39,7 @@ import {
 } from "../../app/vox-site/[locale]/aide/help-contract";
 import { VOX_APOLOGY_LINES, VOX_CONTRACT, VOX_HOLD_LINES, VOX_HOLD_MS, VOX_LIMITS } from "../../components/vox/contract-facts";
 import { EXAMPLE_TEST_MS, TEST_OUTCOMES, formatTestSeconds, testOutcomeId, testResultMessage } from "../../components/vox/test-result";
-import { TEST_REASONS, testOutcome } from "../../lib/connectors/client/connector-requests";
+import { TEST_REASONS, connectorRequests, testOutcome } from "../../lib/connectors/client/connector-requests";
 import { SafeUrlError } from "../../lib/net/safe-url";
 import { VOX_MESSAGES, voxMessages, voxT } from "../../components/vox/i18n";
 import { StartAskUs, VOX_WRITE_TO_US_KEYS, VOX_WRITE_TO_US_VARIANTS } from "../../components/vox/SupportSentence";
@@ -257,6 +257,7 @@ async function main() {
     const src = read("app/api/dashboard/connectors/[id]/test/route.ts");
     assert.match(src, /verdict = await consumeRateLimit\(\{ \.\.\.AGENT_REACH_LIMIT, accountId: gate\.actor\.userId \}\)/, "the route's limiter line");
     assert.deepEqual({ count: AGENT_REACH_LIMIT.perAccount, minutes: AGENT_REACH_LIMIT.windowMs / 60_000 }, TEST_RATE_LIMIT);
+    assert.deepEqual(TEST_RATE_LIMIT, { count: 10, minutes: 10 });
     // The test signs with the agent's secret (lib/connectors/write.ts testConnector).
     assert.match(read("lib/connectors/write.ts"), /runClientAgentTest\(\{ url, secret: openStoredSecret\("client_agent", stored\), language: lang, mode \}\)/);
   });
@@ -482,6 +483,20 @@ async function main() {
     assert.deepEqual([...seen].sort(), ["ok", ...TEST_REASONS].sort(), "the provoked set = the reasons the help lists");
     for (const r of TEST_REASONS) assert.deepEqual(testOutcome(200, { ok: false, reason: r }), { kind: "failed", reason: r });
     assert.deepEqual(testOutcome(429, { error: "rate_limited" }), { kind: "refused", refused: "rate_limited" });
+    // The route's Retry-After becomes the wait in the sentence (rounded up); unreadable = the sentence without a time.
+    const limited = (h: string | null) => testResultMessage(testOutcome(429, { error: "rate_limited" }, h), "fr");
+    assert.deepEqual(limited("241"), { key: "account.agent.testWait", values: { minutes: "5" } });
+    assert.deepEqual(limited("1"), { key: "account.agent.testWait", values: { minutes: "1" } });
+    const waitCopy = (l: "fr" | "en") => (VOX_MESSAGES[l].Vox as unknown as { account: { agent: { testWait: string } } }).account.agent.testWait;
+    assert.equal(waitCopy("fr").replace("{minutes}", "5"), "Vous avez fait beaucoup de tests en quelques minutes. Réessayez dans 5 min.");
+    assert.equal(waitCopy("en").replace("{minutes}", "5"), "You have run many tests in a few minutes. Try again in 5 min.");
+    // Through the real request the two screens (agent page, wizard) share.
+    const viaRoute = async (headers: Record<string, string>) =>
+      (await connectorRequests(async () => new Response(JSON.stringify({ error: "rate_limited" }), { status: 429, headers })).testRecorded("c-mock")).outcome;
+    assert.deepEqual(await viaRoute({ "Retry-After": "241" }), { kind: "refused", refused: "rate_limited", retryMinutes: 5 });
+    assert.deepEqual(await viaRoute({}), { kind: "refused", refused: "rate_limited" });
+    for (const h of [null, "", "0", "soon", "-5"]) assert.deepEqual(limited(h), { key: "account.agent.refused.rate_limited" }, String(h));
+    assert.deepEqual(testOutcome(404, {}, "60"), { kind: "refused", refused: "not_found" }, "a wait belongs to the rate limit only");
     assert.deepEqual(testOutcome(200, { ok: false, reason: "mutant" }), { kind: "failed", reason: "generic" });
     assert.deepEqual(TEST_OUTCOMES.map(testOutcomeId), ["ok", ...TEST_REASONS, "generic", "rate_limited"]);
   });
@@ -796,7 +811,7 @@ async function main() {
     assert.notDeepEqual(Object.keys(help("fr").request.fields), [...CLIENT_AGENT_REQUEST_FIELDS, "extra"]);
   });
   await test("mutants: retyped constants and unknown code words are caught", () => {
-    for (const v of ["Signez avec X-Tamara-Signature", "sous 2,5 s", "under 2.5 s", "après 1500", "64 Ko", "port 8443", "les 6 derniers", "16 caractères", "5 tests", "Tamara-Voice/1.0"]) {
+    for (const v of ["Signez avec X-Tamara-Signature", "sous 2,5 s", "under 2.5 s", "après 1500", "64 Ko", "port 8443", "les 6 derniers", "16 caractères", `${TEST_RATE_LIMIT.count} tests`, "Tamara-Voice/1.0"]) {
       assert.equal(retypeOffenders([["x", v]], voxHelpFacts).length > 0, true, `retype mutant "${v}"`);
     }
     assert.deepEqual(retypeOffenders([["example.answer", "Livraison 4812 sous 6 jours"]], voxHelpFacts), [], "the mock conversation is free text");

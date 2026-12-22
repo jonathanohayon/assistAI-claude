@@ -20,7 +20,8 @@ export type TestResultKey =
   | "testResult.ok"
   | "testResult.okTimed"
   | `testResult.${FailedReason}`
-  | `account.agent.refused.${ConnectorRefusal}`;
+  | `account.agent.refused.${ConnectorRefusal}`
+  | "account.agent.testWait";
 
 export function testResultKey(o: TestOutcome): TestResultKey {
   if (o.kind === "ok") return o.ms === null ? "testResult.ok" : "testResult.okTimed";
@@ -41,10 +42,10 @@ export function formatTestSeconds(ms: unknown, locale: VoxLocale): string | null
   return `${(tenths - (tenths % 10)) / 10}${locale === "fr" ? "," : "."}${tenths % 10}\u00a0s`;
 }
 
-/** A message key and its values (only a timed pass has one: `seconds`). */
+/** A message key and its values: a timed pass's `seconds`, a rate limit's `minutes`. */
 export type TestMessage = {
   key: TestResultKey | "testResult.testing" | "testResult.modeChanged" | PublicTestKey;
-  values?: { seconds: string };
+  values?: Record<string, string>;
   /** The sentence holds a <link> chunk: the sign-up page (the sample's own rate limit only). */
   signupLink?: true;
 };
@@ -53,6 +54,7 @@ export function testResultMessage(o: TestOutcome, locale: VoxLocale): TestMessag
   const seconds = o.kind === "ok" ? formatTestSeconds(o.ms, locale) : null;
   if (o.kind === "ok" && seconds !== null) return { key: "testResult.okTimed", values: { seconds } };
   if (o.kind === "ok") return { key: "testResult.ok" };
+  if (o.kind === "refused" && o.retryMinutes !== undefined) return { key: "account.agent.testWait", values: { minutes: String(o.retryMinutes) } };
   return { key: testResultKey(o) };
 }
 
