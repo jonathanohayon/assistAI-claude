@@ -84,9 +84,10 @@ export function productPurchasable(product: Product, env: Record<string, string 
 /**
  * The legacy plan key written to payment_orders.plan_key and
  * users.subscription_plan for a BASE product. The ONE place of this mapping.
- * Only the two reception products can be a base in P4: sales / connect get
- * their own plan keys in a later step (never global / premium), so a sales
- * or connect base is refused whatever the flags.
+ * Only the two reception products are a base for every site. A sales base is
+ * a leads account's own order (LEADS_SALES_PLAN_KEY), a connect base a vox
+ * account's (VOX_CONNECT_PLAN_KEY); anywhere else both are refused whatever
+ * the flags.
  */
 export const BASE_PLAN_KEY: Readonly<Partial<Record<Product, PlanKey>>> = {
   reception: "global",
@@ -132,6 +133,40 @@ export function parseLeadsOrderSelection(
   }
   if (!productPurchasable("sales", env)) return { ok: false, status: 409, error: SALES_NOT_OPEN };
   return { ok: true, selection: { base: "sales", addons: [] } };
+}
+
+// ── B1: the vox site's own order (the connect base) ────────────────────
+
+/**
+ * The plan key a vox account's CONNECT base order is written with: the one
+ * every vox account already holds from sign-up (TRIAL_PLAN_KEY, "premium"),
+ * so paying never changes its users.subscription_plan. Same rule as
+ * LEADS_SALES_PLAN_KEY: what the account may use is its users.products record
+ * (connect), never this key. Only ever used for a vox account
+ * (lib/order-create.ts): reception's connect stays an add-on only.
+ */
+export const VOX_CONNECT_PLAN_KEY: PlanKey = "premium";
+
+/** The refusal of an order by a FREE UNLIMITED vox account (lib/free-unlimited.ts): it has nothing to pay. */
+export const FREE_UNLIMITED_ORDER = "free_unlimited" as const;
+
+/**
+ * The selection of a VOX account (its site sells Connect only, lib/site-offers.ts;
+ * the caller has already refused any other product with 409 wrong_site):
+ * `{ base: "connect", addons: [] }`, purchasable only while the client agent
+ * is on for every account (CLIENT_AGENT=all, productPurchasable); otherwise
+ * 409 product_unavailable. The 400s are parseOrderSelection's, asked first.
+ */
+export function parseVoxOrderSelection(
+  raw: unknown,
+  env: Record<string, string | undefined>,
+): { ok: true; selection: OrderSelection } | SelectionError {
+  const base = (raw as { base?: unknown } | null)?.base;
+  const addons = (raw as { addons?: unknown } | null)?.addons;
+  if (base !== "connect" || !Array.isArray(addons) || addons.length !== 0 || !productPurchasable("connect", env)) {
+    return { ok: false, status: 409, error: "product_unavailable" };
+  }
+  return { ok: true, selection: { base: "connect", addons: [] } };
 }
 
 const isProduct = (x: unknown): x is Product => typeof x === "string" && (PRODUCTS as readonly string[]).includes(x);
