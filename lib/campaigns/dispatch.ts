@@ -55,51 +55,10 @@ const DEFAULT_DEPS: DispatchDeps = {
 /** Why a claimed contact is not dialled: the sales trial cap, or an expired subscription past its grace. */
 export type DialRefusal = SalesTrialRefusal | typeof SUBSCRIPTION_EXPIRED;
 
-/**
- * A dial that fails ON OUR SIDE (the dialer throws: the trunk refuses the
- * number, LiveKit is down...). The contact is tried at most
- * DIAL_FAILURE_MAX_ATTEMPTS times in all, waiting longer after each failure
- * (5 minutes, then 10), then it stops as 'failed'. Without this it was queued
- * again with no delay and no limit: dialled at every cron tick, for ever.
- *
- * Independent of the campaign's own retry rules (retryRules, applied in
- * /api/agent/campaign-result): those are about the CALLED PERSON (no answer,
- * busy, voicemail) and only run for a call that produced a result. Both count
- * on the same `attempts` column, which the claim increments.
- */
-export const DIAL_FAILURE_MAX_ATTEMPTS = 3;
-export const DIAL_FAILURE_BACKOFF_STEP_MINUTES = 5;
-
-/**
- * Pure: minutes to wait before the next try after a failed dial, given the
- * contact's attempts so far (the failed one included); null = no next try,
- * the contact becomes 'failed'. requeue() applies the same rule in SQL.
- */
-export function dialFailureBackoffMinutes(attempts: number): number | null {
-  const n = Math.max(Math.trunc(attempts) || 0, 1);
-  return n < DIAL_FAILURE_MAX_ATTEMPTS ? DIAL_FAILURE_BACKOFF_STEP_MINUTES * n : null;
-}
-
 async function requeue(contactId: string): Promise<void> {
-  // Reached ONLY when no call was placed for certain. A dial whose outcome is
-  // unknown (lib/campaigns/dial-outcome.ts) never comes here: the loop leaves
-  // that contact 'calling', it is neither queued again nor ended by this rule.
-  // ONE statement, decided on the row's own attempts (already incremented by
-  // the claim): no read-then-write. Below the maximum → queued, due after the
-  // backoff; at the maximum → 'failed', a final status that a relaunch of the
-  // campaign knows how to queue again (the status route).
-  const retry = sql`${campaignContacts.attempts} < ${DIAL_FAILURE_MAX_ATTEMPTS}::int`;
   await db
     .update(campaignContacts)
-    .set({
-      status: sql`CASE WHEN ${retry} THEN 'queued' ELSE 'failed' END`,
-      claimedAt: null,
-      nextAttemptAt: sql`CASE WHEN ${retry}
-        THEN now() + (${DIAL_FAILURE_BACKOFF_STEP_MINUTES}::int * greatest(${campaignContacts.attempts}, 1)) * interval '1 minute'
-        ELSE NULL END`,
-      callState: "",
-      callStateAt: null,
-    })
+    .set({ status: "queued", claimedAt: null, callState: "", callStateAt: null })
     .where(eq(campaignContacts.id, contactId));
 }
 
