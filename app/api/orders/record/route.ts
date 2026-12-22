@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { accountTimeZone } from "@/lib/account-timezone";
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { safeErrorResponse } from "@/lib/api/safe-error";
@@ -93,10 +92,10 @@ export async function POST(req: NextRequest) {
   const name = (b.name ?? "").trim() || "Client";
   const phone = (b.phone ?? phoneHeader ?? "").trim();
 
-  const nowLocal = new Date().toLocaleString("fr-FR", {
-    timeZone: accountTimeZone({ id: userId, timeZone: clients.timeZone }),
+  const nowJer = new Date().toLocaleString("fr-FR", {
+    timeZone: "Asia/Jerusalem",
   });
-  const [datePart, timePart] = nowLocal.split(" ");
+  const [datePart, timePart] = nowJer.split(" ");
   const date = (b.date ?? "").trim() || datePart || "";
   const time = (b.time ?? "").trim() || (timePart ?? "").slice(0, 5);
 
