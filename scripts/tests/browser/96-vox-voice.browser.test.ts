@@ -1039,7 +1039,7 @@ void runSuite(async () => {
         await signInVox(p14, "fr", owner, VOX);
         const answers: number[] = [];
         p14.on("response", (r) => new URL(r.url()).pathname === MIC_PATH && answers.push(r.status()));
-        const refusedText = async (l: "fr" | "he", w: 1280 | 390, tag: string) => {
+        const refusedText = async (l: "fr" | "en", w: 1280 | 390, tag: string) => {
           await setViewport(p14, w);
           await until(`${tag}: the agent page`, p14.goto(`${VOX}/${l}${VOX_PATHS.agents}/${encodeURIComponent(agentId)}`, { waitUntil: "load" }));
           const button = p14.locator(`${MODULE} [data-vm-test-button]`);
@@ -1059,7 +1059,7 @@ void runSuite(async () => {
           ["subscription_expired", "update users set subscription_status = 'expired', paid_until = now() - interval '30 days' where email = :'e';"],
         ] as const) {
           psql(sql, { e: email });
-          for (const [l, w] of [["fr", 1280], ["fr", 390], ["he", 390]] as const) {
+          for (const [l, w] of [["fr", 1280], ["fr", 390], ["en", 390]] as const) {
             const tag = `mic-${reason}-vox-${l}-${w}`;
             answers.length = 0;
             const r = await refusedText(l, w, tag);
@@ -1074,7 +1074,7 @@ void runSuite(async () => {
         const outage = await refusedText("fr", 1280, "mic outage control");
         assert.match(outage.text, /Réessayez/, "control: an outage stays generic");
         assert.deepEqual(outage.links, [], "control: an outage has no link");
-        ok("a mic test refused for the account's state: trial ended / subscription expired say so (fr, he, 1280, 390; the real route, 403); an outage stays generic");
+        ok("a mic test refused for the account's state: trial ended / subscription expired say so (fr, en, 1280, 390; the real route, 403); an outage stays generic");
       } finally {
         await s14.context.close();
         psql("update users set subscription_status = :'s', trial_ends_at = nullif(:'t', :'n')::timestamptz, paid_until = nullif(:'p', :'n')::timestamptz where email = :'e';", { e: email, s: status0, t: ends0, p: paid0, n: NULL_MARK });
