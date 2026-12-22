@@ -35,6 +35,7 @@ async function run(events: ReturnType<typeof booked>[], rule: LocalNumberRule) {
     alreadyReminded: async () => [],
     callNumber: async () => null,
     localNumbers: async () => rule,
+    holdsPlace: async () => true,
     consume: async () => ({ ok: true }) as Awaited<ReturnType<ReminderDeps["consume"]>>,
     send: async (o) => (sentTo.push(o.to), { ok: true, sid: "SM" }),
     record: async (r) => void recorded.push(r.eventId),
