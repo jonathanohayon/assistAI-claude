@@ -7,6 +7,8 @@
 
 import { createHash } from "node:crypto";
 
+import { withoutNotFoundNoStore } from "./site10-proxy-probe";
+
 export const PROBE_HOSTS = "reception=aitamara.example.com,www.aitamara.example.com;leads=leads.aitamara.example.com;vox=vox.aitamara.example.com";
 export const PROBE_SECRET = "relay421-mock-proxy-secret";
 const VOX = "vox.aitamara.example.com";
@@ -52,7 +54,7 @@ export async function probe(proxy: Proxy): Promise<Fingerprint[]> {
           const res = await proxy(
             new NextRequest(`http://localhost:8080${path}`, { headers: { host, "accept-language": "en", ...RELAY_VARIANTS[variant] } }),
           );
-          const headers = [...res.headers.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+          const headers = withoutNotFoundNoStore(res.status, [...res.headers.entries()]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
           out.push({
             key: `${JSON.stringify(env)} ${variant} ${host} ${path}`,
             status: res.status,
