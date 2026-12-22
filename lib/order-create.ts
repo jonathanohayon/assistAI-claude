@@ -5,7 +5,8 @@
 //
 // The server computes EVERYTHING: the lines from the catalogue, the overage
 // lines from the account's own calls, the sum. Any amount or line sent by the
-// client is ignored (only `products`, `period` and `locale` are read).
+// client is ignored (only `products`, `period` and `locale` are read; `expected`
+// is compared, never used).
 //
 // Overage and concurrency: overage lines are computed against PAID orders
 // only. A pending order reserves nothing: two checkouts opened side by side
@@ -26,6 +27,16 @@
 // pending period's currency and the overage total in it; no message, the
 // copy is the payment page's). Preview included. Nothing written, HYP
 // never called.
+//
+// What the customer agreed to (lib/order-expected.ts): « Payer » sends
+// `expected` = the total, its currency and the plan's minutes, as shown. The
+// server compares them with what it has just computed, in whole cents, BEFORE
+// it creates anything: a difference → 409 { error: "amount_changed" } + the
+// preview's fields (the new quote), no order, no event, no lock, no HYP call.
+// Required on vox (400 expected_required), optional elsewhere. Never a source
+// of the amount. The checks' order: session and switch (the route), the
+// account and its products, then `expected`; an "order already pending"
+// refusal belongs BEFORE it (a waiting payment matters more than a new price).
 
 import { and, eq, gte, isNotNull, lt } from "drizzle-orm";
 
@@ -59,6 +70,7 @@ import {
   type PaidCoverage,
   type PendingOverage,
 } from "@/lib/order-lines";
+import { orderDifference, parseOrderExpected } from "@/lib/order-expected";
 import { voxFreeUnlimited } from "@/lib/free-unlimited";
 import { parseProductsRecord } from "@/lib/product-entitlement";
 import type { Product } from "@/lib/product-values";
@@ -68,7 +80,7 @@ import { getProductCatalogue } from "@/lib/products";
 import { siteAllowsProducts, WRONG_SITE } from "@/lib/site-offers";
 import { linesTerms, previousPaidOrder, termsChanges, type QuotedTerms, type TermsChange } from "@/lib/order-terms";
 
-export type ProductsOrderBody = { products?: unknown; period?: unknown; locale?: unknown; preview?: unknown };
+export type ProductsOrderBody = { products?: unknown; period?: unknown; locale?: unknown; preview?: unknown; expected?: unknown };
 
 /** What the payment page shows: P4's fields, plus the terms and the changes. */
 export type ProductsOrderQuote = {
@@ -85,6 +97,7 @@ export type ProductsOrderQuote = {
 export type ProductsOrderResult =
   | { status: 200; body: ProductsOrderQuote & { url: string } }
   | { status: 200; body: ProductsOrderQuote & { preview: true } }
+  | { status: 409; body: ProductsOrderQuote & { error: "amount_changed" } }
   | { status: 409; body: { error: "overage_currency_pending"; currency: CatalogueCurrency; amount: number } }
   | { status: 400 | 404 | 409 | 503; body: { error: string } };
 
@@ -282,6 +295,14 @@ export async function createProductsOrder(
   const quote = orderQuote({ lines, amount, currency, paid, catalogue });
   // Preview: the same computation, nothing created or sent.
   if (preview) return { status: 200, body: { ...quote, preview: true } };
+
+  // What the customer agreed to, compared before anything is created.
+  if (body.expected !== undefined || site === "vox") {
+    const expected = parseOrderExpected(body.expected);
+    if (!expected) return { status: 400, body: { error: "expected_required" } };
+    const minutes = quote.terms.find((x) => x.kind === "base")?.includedMinutes ?? null;
+    if (orderDifference(expected, { amount, currency, minutes })) return { status: 409, body: { error: "amount_changed", ...quote } };
+  }
 
   // No usable public base → refused BEFORE anything is written or sent to HYP.
   // SITE4: on the PAYER's site, so a vox payer comes back to vox.

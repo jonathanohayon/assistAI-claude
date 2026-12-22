@@ -66,6 +66,9 @@ export type VoxOrderError =
   | { kind: "free_unlimited" | "closed" | "pending" | "signed_out" | "general" }
   | { kind: "overage_currency"; amount: number; currency: string };
 
+/** The route's refusal « what you agreed to has changed »: its body carries the new quote. */
+export const voxOrderChanged = (status: number, body: unknown): boolean => status === 409 && isRecord(body) && body.error === "amount_changed";
+
 /** A refusal → its sentence (account.billing.order.error.<kind>). */
 export function voxOrderError(status: number, body: unknown): VoxOrderError {
   if (status === 401) return { kind: "signed_out" };
