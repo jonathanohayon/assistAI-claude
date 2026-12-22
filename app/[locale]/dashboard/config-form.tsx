@@ -1338,9 +1338,11 @@ export function ConfigForm({
       {sectionShowsSaveDock(section) && (
       <div ref={dockRef} data-save-dock-bar className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-6">
         <div
-          className={`pointer-events-auto flex items-center gap-4 border border-white/50 bg-white/85 py-2 pe-2 ps-5 shadow-[0_12px_40px_-8px_rgba(190,24,93,0.25)] backdrop-blur-xl anim-fade-up ${
-            // A refusal can take several lines on a phone: round ends would cut into them.
-            error ? "rounded-3xl" : "rounded-full"
+          className={`pointer-events-auto flex items-center border border-white/50 bg-white/85 shadow-[0_12px_40px_-8px_rgba(190,24,93,0.25)] backdrop-blur-xl anim-fade-up ${
+            // A refusal can take several lines: no round ends, and on a phone the button goes under it.
+            error
+              ? "flex-col gap-3 rounded-3xl p-4 sm:flex-row sm:gap-4 sm:py-2 sm:pe-2 sm:ps-5"
+              : "gap-4 rounded-full py-2 pe-2 ps-5"
           }`}
           style={{ animationDelay: "700ms" }}
         >
@@ -1368,14 +1370,14 @@ export function ConfigForm({
               (anim-save-hop sur translateY) — séparé du bouton pour ne pas
               entrer en conflit avec son hover:scale. */}
           <span
-            className={`inline-block ${
+            className={`${error ? "w-full sm:w-auto" : ""} inline-block ${
               dirty && !isPending ? "anim-save-hop" : ""
             }`}
           >
             <button
               type="submit"
               disabled={isPending}
-              className="group rounded-full bg-gradient-to-br from-[#be185d] to-[#db2777] px-5 py-2 text-sm font-semibold text-white shadow-md transition-all hover:scale-[1.03] hover:shadow-lg active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
+              className="group w-full rounded-full bg-gradient-to-br from-[#be185d] to-[#db2777] px-5 py-2 text-sm font-semibold text-white shadow-md transition-all hover:scale-[1.03] hover:shadow-lg active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <span className="inline-flex items-center gap-1.5">
                 {isPending ? t("saving") : t("saveButton")}
