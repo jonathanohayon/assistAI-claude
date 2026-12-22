@@ -7,6 +7,7 @@
 //             (messages/vox: pricing « sans carte »), and its number is
 //             released when the trial ends unpaid (./trial-end-number.ts):
 //             « Inclus dans votre essai : rien n'est facturé. »
+//   ("plan" is also a FREE UNLIMITED vox account's line, lib/free-unlimited.ts.)
 //   "plan"  = an ACTIVE PAID CONNECT PLAN still below
 //             CONNECT_PLAN_INCLUDED_NUMBERS (the gate's (a)): « Inclus dans
 //             votre offre. » (no account matches it today, see the gate).
@@ -22,6 +23,10 @@
 // non-admin account neither active nor trialing → account_inactive; then
 // numberEntitlementRefusal. The wizard starts step 3 blocked with it (no
 // proposal, no list). A courtesy: the claim's 409 stays the authority.
+import { voxFreeUnlimited } from "@/lib/free-unlimited";
+
+import { maxConnectors } from "./entitlement";
+import { defaultConnectorLimits } from "./limits";
 import type { NumberCostKind, NumberGateRefusal, NumberStanding } from "./number-cost-kind";
 import { numberEntitlementRefusal, paidConnectPlan, runningTrial, type NumberEntitlementAccount } from "./number-entitlement";
 
@@ -38,7 +43,7 @@ export function numberClaimGate(a: NumberEntitlementAccount, counts: { lifetime:
 export function numberCostKind(a: NumberEntitlementAccount, counts: { lifetime: number; held: number }, now: Date = new Date()): NumberCostKind | null {
   if (a.role === "admin") return null;
   if (numberEntitlementRefusal(a, counts, now) !== null) return null;
-  if (paidConnectPlan(a)) return "plan";
+  if (a.freeUnlimitedMax !== undefined || paidConnectPlan(a)) return "plan";
   if (runningTrial(a, now)) return "trial";
   return null;
 }
@@ -76,12 +81,13 @@ export type NumberStandingFacts = {
  * stays importable without one. A vanished account → null.
  */
 async function readNumberStandingFacts(userId: string, now: Date): Promise<NumberStandingFacts | null> {
-  const [{ db }, { users }, { eq }, { entitlementCounts }, { trialDeferredFrom }] = await Promise.all([
+  const [{ db }, { users }, { eq }, { entitlementCounts }, { trialDeferredFrom }, { getCatalogueRow }] = await Promise.all([
     import("@/lib/db"),
     import("@/lib/db/schema"),
     import("drizzle-orm"),
     import("./number-entitlement"),
     import("@/lib/trial-history"),
+    import("@/lib/products"),
   ]);
   const [account] = await db
     .select({
@@ -89,6 +95,7 @@ async function readNumberStandingFacts(userId: string, now: Date): Promise<Numbe
       role: users.role,
       trialEndsAt: users.trialEndsAt,
       products: users.products,
+      paidUntil: users.paidUntil,
       trialRestartedAt: users.trialRestartedAt,
       site: users.site,
       trialDeferredAt: users.trialDeferredAt,
@@ -99,6 +106,9 @@ async function readNumberStandingFacts(userId: string, now: Date): Promise<Numbe
     .limit(1);
   if (!account) return null;
   const counts = await entitlementCounts(db, userId, account.trialRestartedAt);
+  // As the claim's rule (./number-rule.ts): a free unlimited vox account may hold up to the paid agent limit.
+  const freeUnlimited = voxFreeUnlimited(account);
+  const max = freeUnlimited ? { freeUnlimitedMax: maxConnectors({ ...account, freeUnlimited }, (await getCatalogueRow()).connectorLimits ?? defaultConnectorLimits()) } : {};
   return {
     role: account.role,
     subscriptionStatus: account.subscriptionStatus,
@@ -107,7 +117,7 @@ async function readNumberStandingFacts(userId: string, now: Date): Promise<Numbe
     trialRestartedAt: account.trialRestartedAt,
     trialDeferred: trialDeferredFrom(account),
     counts,
-    standing: numberStanding(account, counts, now),
+    standing: numberStanding({ ...account, ...max }, counts, now),
   };
 }
 

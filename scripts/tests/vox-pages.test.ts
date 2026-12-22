@@ -507,7 +507,7 @@ async function main() {
     }
   }
   assert.equal(PAID_EXTRA_NUMBER_BUILT, false, "not built yet: flip it only with the paid purchase itself");
-  assert.match(readFileSync(path.join(ROOT, "lib/connectors/numbers.ts"), "utf8"), /if \(!PAID_EXTRA_NUMBER_BUILT && [^\n]*\n\s*throw new Stop\(no\(409, \{ error: "extra_number_unavailable" \}\)\);/, "the refusal reads the same constant");
+  assert.match(readFileSync(path.join(ROOT, "lib/connectors/number-rule.ts"), "utf8"), /if \(!PAID_EXTRA_NUMBER_BUILT && [^\n]*\) return "extra_number_unavailable";/, "the refusal reads the same constant");
   const tarifsSrc = readFileSync(path.join(ROOT, "app/vox-site/[locale]/tarifs/page.tsx"), "utf8") + readFileSync(path.join(ROOT, "components/vox/sections.tsx"), "utf8");
   assert.doesNotMatch(tarifsSrc, /PRODUCT_ORDERS/, "the env name stays server-side in pricing-source");
 
