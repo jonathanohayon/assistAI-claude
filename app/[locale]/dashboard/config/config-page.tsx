@@ -39,6 +39,7 @@ import { SetupChecklist } from "@/components/dashboard/SetupChecklist";
 import { connectStepView, productStepView } from "@/components/dashboard/setup-checklist-ui";
 
 import type { ServedVoice } from "@/components/bricks/voice/voice-ui";
+import { playsRecordedGreeting } from "@/lib/opener-engine";
 import { voiceChoiceFor } from "@/lib/voice/choice-load";
 import { currentInboundVoice, voiceForViewer } from "@/lib/voice/store";
 import { browserVoice } from "@/lib/voice/voice-slugs";
@@ -300,6 +301,7 @@ export async function TenantConfigPage({
           voiceConfig: browserVoice(voiceForViewer(currentInboundVoice(config.voiceConfig, config), isAdmin)) as ServedVoice,
           // V8c: our ids only (tenant-safe), same as GET /api/dashboard/config.
           voiceChoice: await voiceChoiceFor(config, isAdmin),
+          recordedGreeting: await playsRecordedGreeting(config),
           instructions: config.instructions,
           greetingInstructions: config.greetingInstructions,
           maxResponseTokens: config.maxResponseTokens,

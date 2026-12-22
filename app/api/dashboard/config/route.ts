@@ -24,6 +24,7 @@ import { adminOnlyProviderUpdate, effectiveRealtimeProvider, withoutAdminOnlyFie
 import { parseTransferNumber } from "@/lib/transfer-number";
 import { legacyTransferWriteUpdates } from "@/lib/tools/legacy-sync";
 import { withoutToolsStore } from "@/lib/tools/store";
+import { playsRecordedGreeting } from "@/lib/opener-engine";
 import { voiceChoiceFor } from "@/lib/voice/choice-load";
 import { connectorVoicesAfterEngineSwitch } from "@/lib/connectors/voice-engine-switch";
 import { mergeVoiceProfile } from "@/lib/voice-profile";
@@ -60,6 +61,8 @@ export async function GET(req: Request) {
     // account's, or the language fallback's; no engine name, no engine voice
     // name) — what the picker sends back as voiceId.
     voiceChoice: await voiceChoiceFor(row.config, row.role === "admin"),
+    // Do its calls play the recorded greeting? (no engine name)
+    recordedGreeting: await playsRecordedGreeting(row.config),
     personaConfig: shownInboundPersona(row.config.personaConfig, row.config),
   });
 }
@@ -349,6 +352,7 @@ export async function PUT(req: NextRequest) {
     voiceConfig: browserVoice(voiceForViewer(currentInboundVoice(updated.voiceConfig, updated), isAdmin)),
     // V8c: recomputed after the write — which of OUR ids is now selected.
     voiceChoice: await voiceChoiceFor(updated, isAdmin),
+    recordedGreeting: await playsRecordedGreeting(updated),
     personaConfig: shownInboundPersona(updated.personaConfig, updated),
   });
 }
