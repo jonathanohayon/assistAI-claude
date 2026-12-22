@@ -158,6 +158,50 @@ async function main() {
   assert.equal(alerts.length, 0);
   console.log("ok: 1. zero rows + account agent ON = today's payload (= routing bypassed), on A, B and web");
 
+  // ── 1b. A phone call with no time zone stored is counted, once per account ─
+  {
+    const { LIVE_INBOUND_EFFECTS } = await import("../../lib/agent/session-config/inbound");
+    const { NO_TIME_ZONE_EVENT } = await import("../../lib/no-time-zone-event");
+    const { EVENT_CLASSES } = await import("../../lib/event-classes");
+    assert.equal(EVENT_CLASSES[NO_TIME_ZONE_EVENT], "admin");
+    assert.equal(DRY_INBOUND_EFFECTS.noteCallWithoutTimeZone, undefined, "the dry run counts nothing");
+    const written = async () =>
+      (await db.execute(sql`SELECT message, metadata FROM events WHERE user_id = ${ACC} AND event = ${NO_TIME_ZONE_EVENT}`)) as unknown as Array<{ message: string; metadata: unknown }>;
+    const pending: Promise<void>[] = [];
+    const counted = fx({
+      noteCallWithoutTimeZone: (id, site) => {
+        const p = LIVE_INBOUND_EFFECTS.noteCallWithoutTimeZone!(id, site);
+        pending.push(p);
+        return p;
+      },
+    });
+    const callCounted = async (q: Record<string, string>) => {
+      const text = await call(q, counted);
+      await Promise.all(pending);
+      return text;
+    };
+    await callCounted(web);
+    assert.equal(pending.length, 0, "a dashboard test is not a call");
+    await db.execute(sql`UPDATE users SET time_zone = 'Europe/Paris' WHERE id = ${ACC}`);
+    await callCounted(onA);
+    assert.equal(pending.length, 0, "a stored zone is not counted");
+    await db.execute(sql`UPDATE users SET time_zone = NULL WHERE id = ${ACC}`);
+    assert.equal(await callCounted(onA), zeroA, "the payload does not change");
+    await callCounted(onB);
+    await callCounted(onA);
+    const rows = await written();
+    assert.equal(rows.length, 1, "three calls, one event");
+    assert.deepEqual(rows[0].metadata, { site: "reception" });
+    await db.execute(sql`DELETE FROM events WHERE user_id = ${ACC} AND event = ${NO_TIME_ZONE_EVENT}`);
+    await db.execute(sql`UPDATE users SET site = 'vox' WHERE id = ${ACC}`);
+    await callCounted(onA);
+    assert.deepEqual((await written()).map((r) => r.metadata), [{ site: "vox" }]);
+    await db.execute(sql`UPDATE users SET site = 'reception' WHERE id = ${ACC}`);
+    const boom = fx({ noteCallWithoutTimeZone: async () => { throw new Error("mock failure"); } });
+    assert.equal(await call(onA, boom), zeroA, "a failing count changes nothing on the call");
+    console.log("ok: 1b. a phone call with no zone stored: one admin event per account, with its site; tests and stored zones not counted");
+  }
+
   // ── 2. One enabled connector on B ──────────────────────────────────────
   const sealed = sealSecret(CONNECTOR_SECRET);
   assert.ok(sealed !== CONNECTOR_SECRET && !sealed.includes(CONNECTOR_SECRET), "the stored secret is sealed");

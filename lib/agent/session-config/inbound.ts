@@ -24,6 +24,7 @@ import { effectiveGreeting } from "@/lib/ai-disclosure";
 import { noteOldDefaultGreeting } from "@/lib/old-default-greeting-event";
 import { isOldDefaultGreeting } from "@/lib/old-default-greetings";
 import { noteGoogleNameNotSaid } from "@/lib/google-name-event";
+import { noteCallWithoutTimeZone } from "@/lib/no-time-zone-event";
 import { spokenCompanyName } from "@/lib/spoken-company-name";
 import { markForwardingTestCall } from "@/lib/forwarding-test-db";
 import { getTileToggles } from "@/lib/tile-toggles";
@@ -124,6 +125,8 @@ export interface InboundEffects {
   noteOldDefaultGreeting?: (userId: string) => Promise<void>;
   /** Counts a Google account whose name the greeting no longer says (once per account); unset = not counted (dry run). */
   noteGoogleNameNotSaid?: (userId: string) => Promise<void>;
+  /** Counts an account called with no time zone stored (once per account); unset = not counted (dry run). */
+  noteCallWithoutTimeZone?: (userId: string, site: string | null) => Promise<void>;
 }
 
 /** The real effects: what the worker's call gets. */
@@ -137,6 +140,7 @@ export const LIVE_INBOUND_EFFECTS: InboundEffects = {
   urlCheck: { dnsTimeoutMs: SERVE_DNS_TIMEOUT_MS },
   noteOldDefaultGreeting,
   noteGoogleNameNotSaid,
+  noteCallWithoutTimeZone,
 };
 
 /** Dry run: no lookup at all; the url checks see a DNS failure (the safe outcome). */
@@ -670,6 +674,10 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   const greeting = leadAgent ? leadAgent.greeting : effectiveGreeting(tenant.config, spokenName.name);
   if (fx.noteGoogleNameNotSaid && !leadAgent && spokenName.withheld && effectiveGreeting(tenant.config, spokenName.withheld) !== greeting) {
     void fireSafely(() => fx.noteGoogleNameNotSaid?.(tenant.user.id));
+  }
+  // A real phone call only: the dashboard's tests come with a userId.
+  if (fx.noteCallWithoutTimeZone && phone && !userId && !tenant.user.timeZone) {
+    void fireSafely(() => fx.noteCallWithoutTimeZone?.(tenant.user.id, tenant.user.site));
   }
 
   return NextResponse.json({
