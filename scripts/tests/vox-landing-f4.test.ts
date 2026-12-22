@@ -51,8 +51,8 @@ async function main() {
   // ── 1. The photo files ────────────────────────────────────────────────────
   const dir = path.join(ROOT, "public", "vox");
   const onDisk = readdirSync(dir)
-    // The agents' avatars have their own list and test (vox-agent-avatars.test.ts).
-    .filter((f) => f !== "avatars")
+    // The avatars and the flags have their own lists and tests (vox-agent-avatars, vox-number-countries).
+    .filter((f) => f !== "avatars" && f !== "flags")
     .map((f) => `/vox/${f}`)
     .sort();
   assert.deepEqual(onDisk, [...voxPhotoFiles()].sort(), "photos.ts = the files in public/vox");

@@ -92,6 +92,7 @@ async function run() {
     loadUser: async (id) => (calls.push(`user:${id}`), USER_ROW as never),
     loadConfig: async (id) => (calls.push(`config:${id}`), CONFIG_ROW as never),
     voiceChoice: async () => ({ selected: "mock-voice" }),
+    recordedGreeting: async () => true,
   });
   assert.equal(res.status, 200);
   assert.deepEqual(calls, ["user:user-mock-1", "config:user-mock-1"]);
@@ -113,7 +114,7 @@ async function run() {
     if (SECRETS.includes(prop) || prop === "transferNumberParked") continue;
     assert.ok(prop in body.config, `config.${prop} is still served`);
   }
-  assert.ok("voiceConfig" in body.config && "personaConfig" in body.config && "voiceChoice" in body.config);
+  assert.ok("voiceConfig" in body.config && "personaConfig" in body.config && "voiceChoice" in body.config && body.config.recordedGreeting === true);
   assert.equal(body.config.maxResponseTokens, 7, "maxResponseTokens (a setting) is still served");
 
   // ── Not found / no config ────────────────────────────────────────────
@@ -121,12 +122,14 @@ async function run() {
     loadUser: async () => null,
     loadConfig: async () => assert.fail("no config read for a missing user"),
     voiceChoice: async () => null,
+    recordedGreeting: async () => false,
   });
   assert.deepEqual(missing, { status: 404, body: { error: "not found" } });
   const noCfg = await handleAdminConfigGet("user-mock-1", {
     loadUser: async () => USER_ROW as never,
     loadConfig: async () => null,
     voiceChoice: async () => null,
+    recordedGreeting: async () => false,
   });
   assert.equal((noCfg.body as { config: unknown }).config, null);
   assert.ok(!JSON.stringify(noCfg.body).includes("SENTINEL-SECRET-"));
