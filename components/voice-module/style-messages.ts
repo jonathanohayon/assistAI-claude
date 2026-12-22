@@ -19,8 +19,6 @@ export interface StyleMessages {
   paceLabel: string;
   pace: Record<PaceWordKey, string>;
   paceReset: string;
-  /** Under the notches, where the voice has no speed setting (VoiceModuleProps.speedKind "asked"). */
-  paceAsked: string;
   moreSettings: string;
   developerSettings: string;
   scale: Record<FineScaleKey, { label: string; low: string; high: string }>;
@@ -53,7 +51,6 @@ export const STYLE_MESSAGES: Record<VoiceModuleLocale, StyleMessages> = {
     paceLabel: "Rythme de parole",
     pace: { very_slow: "Très lent", slow: "Lent", normal: "Normal", fast: "Rapide", very_fast: "Très rapide", custom: "Personnalisé" },
     paceReset: "Réinitialiser",
-    paceAsked: "Avec cette voix, le rythme est une consigne : le résultat peut varier.",
     moreSettings: "Plus de réglages",
     developerSettings: "Réglages développeur",
     scale: {
@@ -88,7 +85,6 @@ export const STYLE_MESSAGES: Record<VoiceModuleLocale, StyleMessages> = {
     paceLabel: "Speaking pace",
     pace: { very_slow: "Very slow", slow: "Slow", normal: "Normal", fast: "Fast", very_fast: "Very fast", custom: "Custom" },
     paceReset: "Reset",
-    paceAsked: "With this voice, the pace is an instruction: the result can vary.",
     moreSettings: "More settings",
     developerSettings: "Developer settings",
     scale: {
@@ -125,7 +121,6 @@ export const STYLE_MESSAGES: Record<VoiceModuleLocale, StyleMessages> = {
     paceLabel: "קצב דיבור",
     pace: { very_slow: "איטי מאוד", slow: "איטי", normal: "רגיל", fast: "מהיר", very_fast: "מהיר מאוד", custom: "מותאם אישית" },
     paceReset: "איפוס",
-    paceAsked: "עם הקול הזה הקצב הוא הנחיה, והתוצאה יכולה להשתנות.",
     moreSettings: "הגדרות נוספות",
     developerSettings: "הגדרות מפתח",
     scale: {

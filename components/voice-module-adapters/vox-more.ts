@@ -12,8 +12,8 @@
 // patience 1..5 as stored, bargeIn, noiseReduction, languageLock, keyTerms, pronunciations, advanced { minInterruptionMs,
 // idleHangupSec, maxDurationMin, speed }). Until the view carries them, `voxMoreFromProfile` returns null and the
 // sections stay off: nothing half-works. A save sends ONLY the keys whose control was edited (v2's rule).
-import { ADVANCED_LIMITS, patienceToScreen, screenToPatience, speedRangeFor } from "@/components/bricks/voice/voice-ui";
-import type { DevLimitKey, VoicePronunciation, VoiceSpeedKind, VoiceModuleCapabilities, VoiceModuleDevData, VoiceModuleDraft, VoiceModuleEdit } from "@/components/voice-module/types";
+import { ADVANCED_LIMITS, patienceToScreen, screenToPatience, SPEED_LIMITS } from "@/components/bricks/voice/voice-ui";
+import type { DevLimitKey, VoicePronunciation, VoiceModuleCapabilities, VoiceModuleDevData, VoiceModuleDraft, VoiceModuleEdit } from "@/components/voice-module/types";
 
 import type { ConnectorMode } from "@/lib/connectors/types";
 
@@ -35,7 +35,7 @@ export type VoxMoreValues = {
 export const VOX_TEST_CARRIES = ["voice", "language", "engine", "pace", "style"] as const;
 
 /** The developer fields' validation data: the SAME ranges reception uses. */
-export const voxDevFields = (kind: VoiceSpeedKind | undefined): VoiceModuleDevData => ({ limitRanges: ADVANCED_LIMITS, speedRange: speedRangeFor(kind) });
+export const VOX_DEV_FIELDS: VoiceModuleDevData = { limitRanges: ADVANCED_LIMITS, speedRange: SPEED_LIMITS };
 
 const LIMIT_KEYS: readonly DevLimitKey[] = ["minInterruptionMs", "idleHangupSec", "maxDurationMin"];
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);

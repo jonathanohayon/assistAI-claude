@@ -710,13 +710,6 @@ void runSuite(async () => {
       await until("gemini: the engine row", engine.waitFor());
       const options = await engine.locator("option").evaluateAll((os) => os.map((o) => ({ value: (o as HTMLOptionElement).value, text: o.textContent?.trim() ?? "" })));
       const gemini = options.find((o) => /Gemini/.test(o.text));
-      const speedState = () =>
-        page.evaluate((m) => {
-          const field = document.querySelector<HTMLInputElement>(`${m} [data-vm-dev="speed"] input`);
-          return { shown: !!field, disabled: field?.disabled ?? null, note: !!document.querySelector(`${m} [data-vm-pace-note]`) };
-        }, MODULE);
-      await openSections();
-      assert.deepEqual(await speedState(), { shown: true, disabled: false, note: false }, "presence: before the change (OpenAI) the exact speed is enabled, no pace sentence");
       assert.ok(gemini, `gemini: the engine select offers Gemini (${JSON.stringify(options.map((o) => o.text))})`);
       assert.ok(options.some((o) => /Grok/.test(o.text)) && options.some((o) => /GPT Realtime/.test(o.text)), "presence: Grok and GPT Realtime are offered too");
       await engine.selectOption(gemini!.value);
@@ -727,9 +720,6 @@ void runSuite(async () => {
         const first = await lang.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).filter(Boolean)[0]);
         if (first) await lang.selectOption(first);
       }
-      // Gemini has no speed setting: the exact speed is SHOWN but disabled, and the pace is said to be an instruction.
-      await openSections();
-      assert.deepEqual(await speedState(), { shown: true, disabled: true, note: true }, "gemini: exact speed shown and disabled, the pace's sentence under the notches");
       const languages = (await lang.count()) ? await lang.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).filter(Boolean)) : [];
       assert.ok(languages.length > 0, `gemini: its call languages are listed (${JSON.stringify(languages)})`);
       if (!(await save.isEnabled())) await page.locator(`${RADIOS}[aria-checked="false"]`).first().click();
@@ -751,11 +741,6 @@ void runSuite(async () => {
           await networkQuiet(page, `gemini ${w}`, 300, 10_000);
           await page.locator(MODULE).scrollIntoViewIfNeeded();
           await captureForReview(page, `vp-gemini-lead-${w}`);
-          await openSections();
-          await page.locator(`${MODULE} [data-vm-pace-note]`).scrollIntoViewIfNeeded();
-          await captureForReview(page, `gemini-pace-note-${w}`);
-          await page.locator(`${MODULE} [data-vm-dev="speed"]`).scrollIntoViewIfNeeded();
-          await captureForReview(page, `gemini-exact-speed-${w}`);
           await role.selectOption("voice");
           await until(`gemini ${w}: the lend line`, page.locator(`${MODULE} [data-voice-choice-note="lendVoice"]`).waitFor());
           await captureForReview(page, `vp-gemini-lend-${w}`);

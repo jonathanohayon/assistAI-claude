@@ -28,13 +28,13 @@
 // role change; back in "lead" the controls show again with the draft as it was.
 import type { ConnectorMode } from "@/lib/connectors/types";
 import { fieldErrorPlacement, type FieldErrorScreen } from "@/components/voice-module/field-errors";
-import type { EngineHiddenControl, FineScaleKey, ModuleOption, VoiceEngineStatus, VoiceModuleCapabilities, VoiceModuleDraft, VoiceModuleEdit, VoiceOption, VoiceSpeedKind } from "@/components/voice-module/types";
+import type { EngineHiddenControl, FineScaleKey, ModuleOption, VoiceEngineStatus, VoiceModuleCapabilities, VoiceModuleDraft, VoiceModuleEdit, VoiceOption } from "@/components/voice-module/types";
 import type { BrowserVoiceView } from "@/lib/voice/connector-voice-view";
 import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
 
 import { changeEngine, engineSaveBody, initialEngineState, viewForOption, type EngineSaveBody } from "@/components/vox/engine-change";
 import { optionText, servedNow, type EngineName } from "@/components/vox/engine-choice";
-import { controlsFor, engineTagFor } from "@/components/vox/voice-style-draft";
+import { engineTagFor } from "@/components/vox/voice-style-draft";
 import { runVoiceSave, type VoiceSaveOutcome, type VoiceStyleIO, type VoiceStyleSentence } from "@/components/vox/voice-style-client";
 import {
   changeLanguage,
@@ -196,8 +196,6 @@ export interface VoxModuleProps {
   voiceChoiceNote?: "lendVoice";
   /** Q3 (VP item 5c): the draft as last saved (voxSavedDraft): « Modifié » + the fine scales' « Réinitialiser ». */
   saved?: VoiceModuleDraft;
-  /** How the engine the calls run on takes the speed (the server's word); absent = unknown (no language yet). */
-  speedKind?: VoiceSpeedKind;
   /** Q3 (VP items 5d/e): with the engine row, the style controls another engine sets and this one does not ([] = none, the slots still held). */
   engineHidden?: EngineHiddenControl[];
 }
@@ -327,8 +325,6 @@ export function voxModuleProps(state: VoiceStyleState, voiceChoice: VoxVoiceChoi
   });
   const out: VoxModuleProps = { voices, value: voxDraft(state), capabilities, saved: voxSavedDraft(state) };
   if (capabilities.engineRow) out.engineHidden = voxEngineHidden(state);
-  const speedKind = awaitingLanguage ? undefined : controlsFor(view, draft.language).find((c) => c.key === "speed")?.speedKind;
-  if (speedKind) out.speedKind = speedKind;
   const choice = state.view.engineChoice;
   if (capabilities.engineRow && choice) {
     // EngineSelect's options: « Comme le compte » first, then every option the server listed (adminOnly flagged).

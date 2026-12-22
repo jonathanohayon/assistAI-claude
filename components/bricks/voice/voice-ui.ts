@@ -58,8 +58,6 @@ export interface ServedVoiceChoice {
    * as saved, `pace` = once a pace is picked on screen. Absent = 1.
    */
   listenRate?: { stored: number; pace: Partial<Record<string, number>> };
-  /** How the engine the calls run on takes the speed (lib/voice/speed-kind.ts). Absent = unknown. */
-  speedKind?: "exact" | "steps" | "asked";
 }
 
 /**
@@ -122,12 +120,6 @@ export function paceNotch(v: Pick<ClientVoice, "pace" | "advanced">): { index: n
 
 /** The exact speed in developer settings (contract bounds). */
 export const SPEED_LIMITS = { min: 0.25, max: 4 } as const;
-
-/** What a call can really speak where the exact speed is taken (tamara-voice OPENAI_SPEED_BAND, pinned by a unit). */
-export const EXACT_SPEED_LIMITS = { min: 0.9, max: 1.1 } as const;
-
-/** The exact speed field's range: the call's own where the engine takes it, else the contract's (unknown engine). */
-export const speedRangeFor = (kind: "exact" | "steps" | "asked" | undefined): { min: number; max: number } => (kind === "exact" ? EXACT_SPEED_LIMITS : SPEED_LIMITS);
 
 /**
  * The filled part of the pace track: from the centre (Normal) to the notch,

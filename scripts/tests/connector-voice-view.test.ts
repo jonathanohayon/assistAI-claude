@@ -142,9 +142,6 @@ async function main() {
       assert.ok(v, `${e}/${id}: a view`);
       assert.equal(v.engine, e, `${e}/${id}: an "auto" account under the ${e} default runs on ${e}`);
       assert.deepEqual(keys(v), expectTenant[e], `${e}/${id}: the tenant controls of ${e}`);
-      const kind = { openai: "exact", xai: "steps", gemini: "asked" }[e];
-      assert.equal(v.display.controls[0].speedKind, kind, `${e}/${id}: how it takes the speed`);
-      for (const entry of Object.values(v.byLanguage ?? {})) assert.ok(entry.controls.find((c) => c.key === "speed")?.speedKind, `${e}/${id}: each language's entry says it`);
     }
   }
   // A Grok account (its own setting) shows the speed row to a tenant (voice v2: Grok's native speed), nothing else.
@@ -156,18 +153,6 @@ async function main() {
   assert.deepEqual(keys(v), ["speed"], "tenant on Grok: the speed row only");
   // The engine is never "auto".
   assert.notEqual(v?.engine, "auto");
-
-  // A connector on GPT-Live: an instruction where GPT-Live is served, OpenAI's real speed where it is not.
-  const liveSwitch = process.env.GPT_LIVE_SERVED;
-  for (const [lang, on, kind] of [["fr", "on", "asked"], ["he", "on", "exact"], ["fr", "off", "exact"]] as const) {
-    reset(voice({ engine: "openai_live" as Voice["engine"] }));
-    cfg = account(null, lang);
-    process.env.GPT_LIVE_SERVED = on;
-    v = await view(C_OWN);
-    assert.equal(v?.display.controls[0]?.speedKind, kind, `GPT-Live connector, ${lang}, switch ${on}`);
-  }
-  if (liveSwitch === undefined) delete process.env.GPT_LIVE_SERVED;
-  else process.env.GPT_LIVE_SERVED = liveSwitch;
 
   // A connector whose own voice names an engine → that engine (on an OpenAI account).
   for (const e of ["gemini", "xai", "openai"] as const) {
@@ -290,13 +275,13 @@ async function main() {
   reset({ ...base, presetSpeed: "dynamic", presetTone: "calm" });
   v = await view(C_OWN, "admin");
   const byKey = Object.fromEntries(v!.display.controls.map((c) => [c.key, c]));
-  assert.deepEqual(byKey.speed, { key: "speed", inTest: false, stop: STYLE_PRESET_STOPS.dynamic.speed, isDefault: false, fromPreset: true, speedKind: "exact" });
+  assert.deepEqual(byKey.speed, { key: "speed", inTest: false, stop: STYLE_PRESET_STOPS.dynamic.speed, isDefault: false, fromPreset: true });
   assert.deepEqual(byKey.warmth, { key: "warmth", inTest: true, stop: STYLE_PRESET_STOPS.calm.warmth, isDefault: false, fromPreset: true });
   assert.deepEqual(byKey.emotion, { key: "emotion", inTest: true, stop: STYLE_PRESET_STOPS.calm.emotion, isDefault: false, fromPreset: true });
   // The default voice: middle stops, « par défaut ».
   reset();
   v = await view(C_OWN);
-  assert.deepEqual(v?.display.controls, [{ key: "speed", inTest: false, stop: 2, isDefault: true, fromPreset: false, speedKind: "exact" }]);
+  assert.deepEqual(v?.display.controls, [{ key: "speed", inTest: false, stop: 2, isDefault: true, fromPreset: false }]);
   console.log("ok: 5. presets + kept markers show the preset's stops, fromPreset");
 
   // ── 6. Admin viewer: « en test » carried through; the opened gate ────

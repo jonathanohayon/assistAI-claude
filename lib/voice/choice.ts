@@ -12,7 +12,6 @@
 // checked on the tenant's own patch, before this runs).
 // A save that doesn't choose a voice changes nothing here (byte-identical).
 
-import type { SpeedKind } from "@/lib/voice/speed-kind";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
 import { catalogueIdFor, catalogueVoice, engineVoices, equivalentVoice, voiceSpeakableLive } from "@/lib/voice/catalogue";
 import { voiceSettingsEngine, type Voice } from "@/lib/voice/contract";
@@ -97,8 +96,6 @@ export interface TenantVoiceChoice {
    * pace is picked on screen (the custom speed cleared). Absent = 1.
    */
   listenRate?: ListenRate;
-  /** How the engine the calls run on takes the speed (lib/voice/speed-kind.ts). The receptionist's choice only. */
-  speedKind?: SpeedKind;
 }
 
 export interface ListenRate {

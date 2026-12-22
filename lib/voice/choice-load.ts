@@ -23,9 +23,6 @@ import type { EngineForCall } from "@/lib/engine-override";
 import type { EngineLanguages } from "@/lib/engine-languages";
 import { getEngineLanguages } from "@/lib/engine-languages-storage";
 import { effectiveRealtimeProvider, type RealtimeProvider } from "@/lib/realtime-provider";
-import { gptLiveServeDecision } from "@/lib/gpt-live";
-import { gptLiveServed } from "@/lib/gpt-live-switch";
-import { speedKindOf, type SpeedKind } from "@/lib/voice/speed-kind";
 import { tenantVoiceChoice, voiceEngineOf, type ListenRate, type TenantVoiceChoice } from "@/lib/voice/choice";
 import type { Voice } from "@/lib/voice/contract";
 import { inboundCallVoice, inboundTodayModel, type InboundCallConfig } from "@/lib/voice/inbound-call-voice";
@@ -155,13 +152,7 @@ export async function voiceChoiceFor(row: ChoiceAccountRow, isAdmin: boolean): P
   const { voice, engine } = await receptionistServedChoice(row);
   const choice = await voiceChoiceOn(voice, engine, row.primaryLanguage, isAdmin);
   const listenRate = receptionistListenRate(row, voice, engine, isAdmin);
-  return { ...choice, ...(listenRate ? { listenRate } : {}), speedKind: receptionistSpeedKind(row, engine) };
-}
-
-/** How the receptionist's calls take the speed on `engine` (GPT-Live by the calls' own decision). PURE. */
-export function receptionistSpeedKind(row: Pick<ChoiceAccountRow, "realtimeProvider" | "primaryLanguage">, engine: RealtimeProvider): SpeedKind {
-  const live = gptLiveServed() && gptLiveServeDecision({ stored: row.realtimeProvider, connectorEngine: null, route: "account", servedEngine: engine, language: row.primaryLanguage }).live;
-  return speedKindOf(engine, live);
+  return listenRate ? { ...choice, listenRate } : choice;
 }
 
 /** The account's choice exactly as before the « Écouter » rate (no listenRate): the connector views. */
