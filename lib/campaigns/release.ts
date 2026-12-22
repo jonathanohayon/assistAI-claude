@@ -85,6 +85,17 @@ function rowsOf(result: unknown): Array<Record<string, unknown>> {
 }
 
 /**
+ * THE clock of the stuck rule, written once: since when the contact `alias`
+ * is where it is. Its last call state, or its creation when it has none (a
+ * test call). Read by the stuck predicate, by the release (order and
+ * stuckMinutes) and by the count's ages.
+ */
+export function stuckSinceSql(alias: string): SQL {
+  const a = sql.raw(alias);
+  return sql`coalesce(${a}.call_state_at, ${a}.created_at)`;
+}
+
+/**
  * THE stuck predicate, written once: the contact `alias` is 'calling' and its
  * last call state (or its creation, when it has none) is older than the
  * delay. Read by the release (the write) and by the count (off / dry).
@@ -92,7 +103,7 @@ function rowsOf(result: unknown): Array<Record<string, unknown>> {
 export function stuckContactSql(alias: string): SQL {
   const a = sql.raw(alias);
   return sql`(${a}.status = 'calling'
-    AND coalesce(${a}.call_state_at, ${a}.created_at) < now() - make_interval(mins => ${STUCK_CALL_RELEASE_MINUTES}::int))`;
+    AND ${stuckSinceSql(alias)} < now() - make_interval(mins => ${STUCK_CALL_RELEASE_MINUTES}::int))`;
 }
 
 /**
@@ -105,7 +116,7 @@ export function stuckContactSql(alias: string): SQL {
 export async function releaseStuckCalls(executor: ReleaseExecutor): Promise<ReleasedContact[]> {
   const result = await executor.execute(sql`
     WITH stuck AS (
-      SELECT s.id, s.call_state, coalesce(s.call_state_at, s.created_at) AS since
+      SELECT s.id, s.call_state, ${stuckSinceSql("s")} AS since
       FROM campaign_contacts s
       WHERE ${stuckContactSql("s")}
       ORDER BY since
@@ -183,10 +194,20 @@ export async function completeFinishedCampaigns(executor: ReleaseExecutor, opts:
   return rowsOf(result).map((r) => String(r.id));
 }
 
-/** What a pass WOULD do, as two totals. No id. */
+/** What a pass WOULD do, as counts. No id. */
 export interface ReleaseCounts {
   /** Every stuck contact, in every campaign: the FULL total, not cut at RELEASE_BATCH_LIMIT. */
   wouldRelease: number;
+  /** How many of those are test calls' contacts (releaseTestContactSql). */
+  testCalls: number;
+  /**
+   * Whole days (floor) since the stuck rule's clock (stuckSinceSql), on the
+   * database's now(), for the MOST RECENT of the stuck contacts. null when
+   * there is none.
+   */
+  newestDays: number | null;
+  /** The same for the OLDEST of them. null when there is none. */
+  oldestDays: number | null;
   /**
    * Running campaigns that "on" would end up completing: finished now, or
    * finished once their stuck contacts are released (see finishedCampaignSql).
@@ -195,9 +216,12 @@ export interface ReleaseCounts {
 }
 
 /**
- * ONE read-only statement (one snapshot for both totals): what "on" would
- * release and complete, through the SAME fragments the writes use. It locks
- * nothing and changes nothing.
+ * ONE read-only statement (one snapshot for every number): what "on" would
+ * release and complete, through the SAME fragments the writes use, and what
+ * the releasable contacts are (how many test calls, the newest and the
+ * oldest in whole days). The detail is aggregated over the very rows
+ * `would_release` counts (one scan, one WHERE), so it cannot describe another
+ * set. It locks nothing and changes nothing.
  *
  * Exact for the rows as they are at that instant: enough "on" passes on an
  * unchanged database release `wouldRelease` contacts and complete
@@ -208,21 +232,49 @@ export interface ReleaseCounts {
  */
 export async function countReleasable(executor: ReleaseExecutor): Promise<ReleaseCounts> {
   const result = await executor.execute(sql`
-    SELECT
-      (SELECT count(*) FROM campaign_contacts s WHERE ${stuckContactSql("s")})::int AS would_release,
+    SELECT t.would_release, t.test_calls, t.newest_days, t.oldest_days,
       (SELECT count(*) FROM campaigns c WHERE ${finishedCampaignSql("c", { stuckCountAsReleased: true })})::int AS would_complete
+    FROM (
+      SELECT count(*)::int AS would_release,
+        (count(*) FILTER (WHERE ${releaseTestContactSql("s")}))::int AS test_calls,
+        floor(extract(epoch FROM (now() - max(${stuckSinceSql("s")}))) / 86400)::int AS newest_days,
+        floor(extract(epoch FROM (now() - min(${stuckSinceSql("s")}))) / 86400)::int AS oldest_days
+      FROM campaign_contacts s
+      WHERE ${stuckContactSql("s")}
+    ) t
   `);
   const [row] = rowsOf(result);
-  return { wouldRelease: Number(row?.would_release ?? 0), wouldComplete: Number(row?.would_complete ?? 0) };
+  // No stuck contact: max / min are NULL, kept as null (no age is invented).
+  const days = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
+  return {
+    wouldRelease: Number(row?.would_release ?? 0),
+    testCalls: Number(row?.test_calls ?? 0),
+    newestDays: days(row?.newest_days),
+    oldestDays: days(row?.oldest_days),
+    wouldComplete: Number(row?.would_complete ?? 0),
+  };
 }
 
 /**
- * Pure: the ONE server log line of a pass that only counted (off / dry). Two
- * totals, nothing else: no id, number or name. ALWAYS a line, 0 and 0
+ * Pure: the ONE server log line of a pass that only counted (off / dry).
+ * Counts only: no id, number, name or campaign. ALWAYS a line, 0 and 0
  * included: silence must never be read as zero.
+ *
+ * With at least one contact to release, a parenthesis says what they are, so
+ * nobody has to read the database: how many are test calls, and the age in
+ * whole days of the most recent and of the oldest, e.g.
+ *   [campaign-release] dry: would release 4 (2 test calls; newest 3 d, oldest 41 d), would complete 0
+ * With none, the line is the two totals alone.
  */
 export function releaseCountLine(mode: Exclude<DispatchMode, "on">, counts: ReleaseCounts): string {
-  return `[campaign-release] ${mode}: would release ${counts.wouldRelease}, would complete ${counts.wouldComplete}`;
+  let detail = "";
+  if (counts.wouldRelease > 0) {
+    const tests = `${counts.testCalls} test ${counts.testCalls === 1 ? "call" : "calls"}`;
+    // An age is printed only when it was read (never a made-up 0).
+    const ages = counts.newestDays === null || counts.oldestDays === null ? "" : `; newest ${counts.newestDays} d, oldest ${counts.oldestDays} d`;
+    detail = ` (${tests}${ages})`;
+  }
+  return `[campaign-release] ${mode}: would release ${counts.wouldRelease}${detail}, would complete ${counts.wouldComplete}`;
 }
 
 /**
@@ -268,7 +320,8 @@ export interface ReleaseDeps {
  *
  * "off" / "dry": ONLY COUNTS. No UPDATE (no contact, no campaign), no event,
  * no id anywhere: one read-only statement, then one log line with the two
- * totals, printed even when both are 0. A failing count never rejects: one
+ * totals (and, when a contact would be released, how many are test calls and
+ * the newest and oldest age in days), printed even when both are 0. A failing count never rejects: one
  * error line with the error class, and no totals line (a failure is not a
  * zero).
  *
