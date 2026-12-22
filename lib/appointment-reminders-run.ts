@@ -75,8 +75,6 @@ export interface ReminderDeps {
   callNumber(): Promise<string | null>;
   /** How this account's "0…" client numbers are read. */
   localNumbers(): Promise<LocalNumberRule>;
-  /** Read just before each send: false = another run may be working, send nothing more. */
-  holdsPlace(): Promise<boolean>;
   /** One attempt against the shared limiter; ok = counted. */
   consume(): Promise<RateLimitResult>;
   send(opts: {
@@ -126,11 +124,6 @@ const startMs = (e: ReminderCalendarEvent) => {
   const t = Date.parse(e.start?.dateTime ?? "");
   return Number.isFinite(t) ? t : Number.POSITIVE_INFINITY;
 };
-
-/** This run lost its place (lib/appointment-reminders-state.ts): the whole run stops. */
-export class ReminderPlaceLost extends Error {
-  name = "ReminderPlaceLost";
-}
 
 export async function remindTenant(
   tenant: { id: string; primaryLanguage: string },
@@ -226,8 +219,6 @@ export async function remindTenant(
       callNumber,
     );
 
-    // A run that hung and wakes up late must not send beside the next one.
-    if (!(await deps.holdsPlace())) throw new ReminderPlaceLost();
     const r = await deps.send({
       to: phone,
       body: text,

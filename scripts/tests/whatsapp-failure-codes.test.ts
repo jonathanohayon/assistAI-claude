@@ -217,7 +217,6 @@ async function main() {
         alreadyReminded: async () => [],
         callNumber: async () => "+15550001000",
         localNumbers: async () => "israeli",
-        holdsPlace: async () => true,
         consume: async () => ({ ok: true }) as unknown as RL,
         send: realSend,
         record: async (row) => {
