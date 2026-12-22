@@ -225,6 +225,7 @@ async function main() {
       configured: () => true,
       resolveScope: async (me) => ({ userId: me }),
       outboundGate: async () => null,
+      accountRefusal: async () => null,
       claim: async () => {
         log.push("claim");
         return { ok: true };

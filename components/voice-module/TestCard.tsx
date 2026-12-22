@@ -18,11 +18,13 @@
 import type { TestCarry, TestCoverage } from "./test-coverage";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
+import { AccountRefusalText } from "./account-refusal";
 import { browserMicHelpTarget, micHelpKey, micHelpSentence, type MicHelpTarget } from "./mic-help";
 import {
   formatClock,
   carryList,
   TEST_CARD_MESSAGES,
+  isAccountRefusal,
   toVoiceTestFailure,
   voiceTestEndMessage,
   voiceTestErrorMessage,
@@ -36,6 +38,7 @@ import { FOCUS } from "./style-classes";
 import type {
   VoiceModuleDraft,
   VoiceModuleLocale,
+  VoiceTestAccountAction,
   VoiceTestPhase,
   VoiceTestSession,
   VoiceTestSpeaker,
@@ -56,6 +59,8 @@ export interface TestCardProps {
   dirty?: boolean;
   disabled?: boolean;
   note?: ReactNode;
+  /** The link of an account refusal (VoiceModuleProps.testAccountAction). */
+  accountAction?: VoiceTestAccountAction | null;
 }
 
 export type TestCardLine = { who: "agent" | "caller"; text: string };
@@ -282,7 +287,7 @@ export function useTestCard(props: TestCardProps, clock: TestCardClock = BROWSER
 export function TestCard(props: TestCardProps) {
   const model = useTestCard(props);
   return (
-    <TestCardView locale={props.locale} disabled={props.disabled} note={props.note} testUsesDraft={props.testUsesDraft} testCoverage={props.testCoverage} testCarried={props.testCarried} dirty={props.dirty} model={model} />
+    <TestCardView locale={props.locale} disabled={props.disabled} note={props.note} testUsesDraft={props.testUsesDraft} testCoverage={props.testCoverage} testCarried={props.testCarried} dirty={props.dirty} accountAction={props.accountAction} model={model} />
   );
 }
 
@@ -340,6 +345,7 @@ export function TestCardView({
   dirty,
   model,
   micHelp,
+  accountAction,
 }: {
   locale: VoiceModuleLocale;
   disabled?: boolean;
@@ -352,6 +358,7 @@ export function TestCardView({
     Partial<Pick<TestCardModel, "end" | "speaking" | "limitMs">>;
   /** The viewer's browser for the « micro bloqué » help; absent → read from navigator (client only). */
   micHelp?: MicHelpTarget;
+  accountAction?: VoiceTestAccountAction | null;
 }) {
   const m = TEST_CARD_MESSAGES[locale];
   const ids = useId();
@@ -414,7 +421,11 @@ export function TestCardView({
           data-vm-test-error={failure.reason}
           className="m-0 rounded-2xl border border-[var(--vm-danger)] border-s-4 px-3 py-2 text-start text-sm leading-snug text-[var(--vm-danger-text)]"
         >
-          {voiceTestErrorMessage(locale, failure.reason, failure.minutes, failure.metered === true)}
+          {isAccountRefusal(failure.reason) ? (
+            <AccountRefusalText locale={locale} reason={failure.reason} action={accountAction} />
+          ) : (
+            voiceTestErrorMessage(locale, failure.reason, failure.minutes, failure.metered === true)
+          )}
         </p>
       );
     }

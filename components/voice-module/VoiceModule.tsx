@@ -29,7 +29,7 @@ import "./voice-module.css";
 import { forceFocusRing, isNewRefusal, NO_FIELD_ERRORS, planFieldErrors, visibleEngines, type FieldErrorMap } from "./field-errors";
 import { ariaInvalid, describedBy, FieldErrorLine } from "./FieldErrorLine";
 import { vmText } from "./messages";
-import { EngineStatusLines, NoteLine, voiceNoteKey } from "./notes";
+import { EngineStatusLines, NoteLine, TestEngineLine, voiceNoteKey } from "./notes";
 import { StyleSection } from "./StyleSection";
 import { TestCard } from "./TestCard";
 import type { VoiceModuleProps } from "./types";
@@ -262,6 +262,8 @@ export function VoiceModule(props: VoiceModuleProps) {
                 }
               : {})}
             {...(props.dirty !== undefined ? { dirty: props.dirty } : {})}
+            {...(props.testAccountAction ? { accountAction: props.testAccountAction } : {})}
+            {...(engines.length > 0 && props.testEngine ? { note: <TestEngineLine locale={locale} name={props.testEngine.name} /> } : {})}
           />
         </div>
       )}

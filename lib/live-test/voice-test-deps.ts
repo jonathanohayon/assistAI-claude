@@ -5,6 +5,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { connectors, users } from "@/lib/db/schema";
+import { testAccountRefusal } from "@/lib/live-test/account-gate";
 import { mintVoiceTestToken } from "@/lib/live-test/mint";
 import { testEditDbDeps } from "@/lib/live-test/voice-test-edit-deps";
 import type { VoiceTestDeps } from "@/lib/live-test/voice-test";
@@ -37,6 +38,7 @@ export function voiceTestDeps(): VoiceTestDeps {
         .limit(1);
       return c ?? null;
     },
+    accountRefusal: (userId) => testAccountRefusal(userId, "inbound"),
     edit: testEditDbDeps,
     configured: () => creds() !== null,
     consume: (args) => consumeRateLimit(args),
