@@ -597,6 +597,9 @@ async function railFollowsWrites(VOX: string, account: number): Promise<void> {
       assert.equal(await checked(), "02", "avatar: two Down → avatar 2");
       await page.keyboard.press("Escape");
       await waitUntil("avatar: Escape closes, the focus back on the button", async () => (await focused()).opener && (await page.locator("dialog[open]").count()) === 0, 10_000);
+      // The browser hides the dialog first and fires its "close" event after: an Enter in between is
+      // lost (the page still holds the picker open, then closes it). The pictures go when the page knows.
+      await waitUntil("avatar: the page knows the picker is closed", async () => (await page.locator("[data-avatar-group]").count()) === 0, 10_000);
       assert.equal(await head(), "none", "avatar: Escape changes nothing");
       await open();
       await page.keyboard.press("ArrowDown");
@@ -609,6 +612,8 @@ async function railFollowsWrites(VOX: string, account: number): Promise<void> {
       await save.click();
       await waitUntil("avatar: stored by the page's save", async () => stored() === "01", 20_000);
       await waitUntil("avatar: the unsaved note gone", async () => (await page.locator("[data-avatar-unsaved]").count()) === 0, 10_000);
+      const railAvatar = page.locator(`.vx-app__rail li[data-agent="${created.id}"] [data-agent-avatar]`);
+      await waitUntil("avatar: the menu shows it after the save", async () => (await railAvatar.getAttribute("data-agent-avatar")) === "01", 10_000);
       await noReload("the avatar");
       page.off("request", seen);
       ok("avatar: the picker by keyboard (no picture before it opens, arrows, Escape + focus back), « Choisir » + the page's save → stored");

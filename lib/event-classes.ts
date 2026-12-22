@@ -164,6 +164,7 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   google_events_list_error: "admin", // web; W2 admin: Google API internals (raw error)
   google_events_list_latency: "admin", // web; W2 admin: Google API latency telemetry
   google_link_cleared_password: "tenant", // web
+  google_name_not_said: "admin", // web; NEW admin: once per account, at a call whose automatic greeting no longer says the name of an account created with Google (no name, no metadata): a count for us
   google_oauth_connected: "tenant", // web
   google_oauth_denied: "tenant", // web
   google_oauth_failed: "tenant", // web

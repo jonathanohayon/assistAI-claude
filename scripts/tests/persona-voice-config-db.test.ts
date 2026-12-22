@@ -49,7 +49,10 @@
 //      agent_configs row and the users row are untouched, the transaction
 //      rolled back; the phone_numbers row written before the transaction is
 //      DELETED in the same failure path (no orphan row), and a RETRY of the
-//      same sign-up step succeeds (200, its row written).
+//      same sign-up step succeeds (200, its row written);
+//   N. the WELCOME STEP's company name (onboarding/profile): fills the company
+//      sheet's name when it is empty (business + company_sheet, the rest of
+//      the sheet kept), never replaces one, and an empty field writes nothing.
 // No data step: rows already out of step are not rewritten by this change.
 // PROVOKED DB STATES (written by SQL, never by the app): the stored v1 voice
 // of A (style "calm"), the stored v2 voice of D, the stored persona of F and
@@ -546,6 +549,34 @@ async function main() {
       assert.equal(((await bad.json()) as { error: string }).error, "invalid_voice_config");
       assert.deepEqual(await raw(a), before, `M ${label}: nothing written`);
     }
+  }
+
+  // ── N. the welcome step fills the sheet's name, only when it is empty ────
+  {
+    const { companyName } = await import("../../lib/business");
+    const { currentCompanySheet } = await import("../../lib/knowledge/store");
+    const send = async (uid: string, displayName: string) => { as(uid); try { return await profile.POST(post("/api/onboarding/profile", { displayName })); } finally { g.__campgateSession = null; } };
+    const stored = async (uid: string) => {
+      const [u] = await rows<{ display_name: string; company_sheet: unknown }>(sql`SELECT display_name, company_sheet FROM users WHERE id = ${uid}`);
+      const business = (await cfgOf(uid)).business;
+      return { displayName: u.display_name, inSheet: u.company_sheet === null ? null : currentCompanySheet(u.company_sheet, null).identity.name, said: companyName(business), business };
+    };
+    const uid = await seed();
+    await db.execute(sql`UPDATE users SET display_name = 'Mock Person' WHERE id = ${uid}`);
+    await db.execute(sql`UPDATE agent_configs SET business = '{"identity":{"name":"","tagline":"Mock tagline","email":""},"centres":[],"services":[]}'::jsonb WHERE user_id = ${uid}`);
+    const before = await stored(uid);
+    await ok(await send(uid, "   "), "N empty field");
+    assert.deepEqual(await stored(uid), before, "N: an empty field writes nothing: the Google name never reaches the sheet");
+    await ok(await send(uid, " Demo Salon "), "N first name");
+    const filled = await stored(uid);
+    assert.deepEqual([filled.displayName, filled.inSheet, filled.said], ["Demo Salon", "Demo Salon", "Demo Salon"], "N: the sheet and the calls' source");
+    assert.equal((filled.business as { identity: { tagline: string } }).identity.tagline, "Mock tagline", "N: the rest of the sheet kept");
+    await ok(await send(uid, "Other Name"), "N second name");
+    const again = await stored(uid);
+    assert.deepEqual([again.displayName, again.inSheet, again.said], ["Other Name", "Demo Salon", "Demo Salon"], "N: a name already in the sheet is never replaced");
+    const long = await seed();
+    await ok(await send(long, "x".repeat(300)), "N long name");
+    assert.equal((await stored(long)).said.length, 120, "N: cut to the sheet's cap, not refused");
   }
 
   console.log("persona voice_config DB test: OK");

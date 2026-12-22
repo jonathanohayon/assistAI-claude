@@ -582,7 +582,7 @@ async function main() {
     const html = shellHtml(l, fiveProps, { section: "calls", agentId: null, icons: false });
     for (const a of five) {
       assert.ok(
-        html.includes(`<span class="vx-app__dot" data-state="${a.state}" aria-hidden="true"></span><span class="vx-app__name">${esc(a.name)}</span><span class="vx-sr" data-agent-state="${a.state}">, ${esc(t.account.shell.statePrefix)} ${esc(a.stateLabel)}</span>`),
+        html.includes(`<span class="vx-app__dot" data-state="${a.state}" aria-hidden="true"></span></span></span><span class="vx-app__name">${esc(a.name)}</span><span class="vx-sr" data-agent-state="${a.state}">, ${esc(t.account.shell.statePrefix)} ${esc(a.stateLabel)}</span>`),
         `${l}: ${a.state}: a hidden shape + the word for screen readers`,
       );
     }
