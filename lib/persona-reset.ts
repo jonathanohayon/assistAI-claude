@@ -15,7 +15,7 @@ import { and, desc, eq, isNull } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { agentConfigs, personaResets, users } from "@/lib/db/schema";
-import { inboundPersonaAfterLegacy } from "@/lib/persona/store";
+import { inboundPersonaAfterLegacy, withoutKeptSentence } from "@/lib/persona/store";
 import { editedSinceReset, neutralPersona, parseSnapshot, type PersonaSnapshot } from "@/lib/persona-reset-rules";
 
 const PERSONA = eq(personaResets.kind, "persona");
@@ -46,7 +46,7 @@ export async function resetPersonaToNeutral(userId: string, adminId: string): Pr
       personaConfig: row.personaConfig ?? null,
     };
     const neutral = neutralPersona(row.primaryLanguage, u.locale);
-    const personaConfig = inboundPersonaAfterLegacy(row, neutral);
+    const personaConfig = withoutKeptSentence(inboundPersonaAfterLegacy(row, neutral));
     const applied: PersonaSnapshot = { ...neutral, personaConfig };
     const [reset] = await tx
       .insert(personaResets)

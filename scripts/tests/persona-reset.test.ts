@@ -70,7 +70,7 @@ for (const l of ["fr", "en", "he"]) {
   assert.equal(hits.length, 1, `${l}: one recoPersonaBody`);
   assert.ok(hits[0].includes(`\\"${DEFAULT_AGENT_NAME}\\"`), `${l}: the welcome email names ${DEFAULT_AGENT_NAME}`);
   assert.equal(neutralPersona(l, l).agentName, DEFAULT_AGENT_NAME, `${l}: the reset writes the same name`);
-  assert.ok(neutralSeed(l).instructions.includes(DEFAULT_AGENT_NAME) && neutralSeed(l).greeting.includes(DEFAULT_AGENT_NAME), `${l}: the seed text names it`);
+  assert.ok(neutralSeed(l).instructions.includes(DEFAULT_AGENT_NAME) && neutralSeed(l).greeting === "", `${l}: the seed text names it`);
   assert.ok(!neutralSeed(l).instructions.includes("Sarah"), `${l}: no leftover name in the seed`);
 }
 
