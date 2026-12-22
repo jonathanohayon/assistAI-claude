@@ -127,8 +127,6 @@ async function main() {
         consume: async (a) => (log.push(`count ${a.bucket}`), { ok: true }) as never,
         mint: async () => (log.push("mint"), TOKEN),
         logLimiterError: async () => {},
-        refund: async () => true,
-        logLimitReached: async () => {},
         logGlobalCap: async () => {},
       },
     );

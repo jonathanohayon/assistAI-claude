@@ -10,7 +10,7 @@ import { mintVoiceTestToken } from "@/lib/live-test/mint";
 import { testEditDbDeps } from "@/lib/live-test/voice-test-edit-deps";
 import type { VoiceTestDeps } from "@/lib/live-test/voice-test";
 import { logEvent } from "@/lib/logger";
-import { consumeRateLimit, refundRateLimit } from "@/lib/rate-limit-db";
+import { consumeRateLimit } from "@/lib/rate-limit-db";
 import { testEngineNames } from "@/lib/voice/test-engine-names";
 
 const creds = () => {
@@ -43,8 +43,7 @@ export function voiceTestDeps(): VoiceTestDeps {
     edit: testEditDbDeps,
     configured: () => creds() !== null,
     engineNames: () => testEngineNames(),
-    consume: (args) => consumeRateLimit({ ...args, withAt: true }),
-    refund: (args) => refundRateLimit(args),
+    consume: (args) => consumeRateLimit(args),
     mint: async (input) => {
       const c = creds();
       if (!c) throw new Error("voice-test signer not configured");
@@ -59,15 +58,6 @@ export function voiceTestDeps(): VoiceTestDeps {
         userId,
         metadata: { error: e instanceof Error ? e.message.slice(0, 200) : "unknown" },
       }),
-    logLimitReached: (userId, limit) =>
-      logEvent({
-        source: "web",
-        level: "info",
-        event: "voice_test_limit_reached",
-        message: "Microphone test: a limit of the account refused a session",
-        userId,
-        metadata: { limit },
-      }),
     // The VP's rule: a global cap hit is an EVENT, never an alert e-mail.
     logGlobalCap: (userId, bucket) =>
       logEvent({
@@ -76,7 +66,7 @@ export function voiceTestDeps(): VoiceTestDeps {
         event: "voice_test_global_cap",
         message: "Microphone test: a global cap refused a session",
         userId,
-        metadata: { bucket, limit: "global" },
+        metadata: { bucket },
       }),
   };
 }

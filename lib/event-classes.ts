@@ -324,7 +324,6 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   voice_contract_precedence_failed: "admin", // web
   voice_contract_reception_stored_failed: "admin", // web (M5: lib/voice/reception-stored-voice.ts)
   voice_contract_unknown_model: "admin", // web
-  voice_test_limit_reached: "admin", // web; which limit of the account refused a microphone test (hour / day / agent)
   voice_test_global_cap: "admin", // web; W2 admin: platform-wide cap
   voice_test_rate_limit_failed: "admin", // web; W2 admin: our rate limiter failing (infra)
   voice_try_account_drift: "admin", // web; NEW admin: #669 the try account's rows differ from the code (table names only, or "try_rows_old_mode")

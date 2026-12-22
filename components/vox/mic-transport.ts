@@ -26,14 +26,11 @@ export type MicTransportFailure = MicAccountFailure | "refused" | "no_microphone
 export class MicTransportError extends Error {
   readonly kind: MicTransportFailure;
   readonly retryAfterMinutes: number | null;
-  /** "limited" only: the route's `limit` code as received, and its Retry-After in seconds. */
-  readonly limited: { limit: unknown; retryAfterSec: number | null } | null;
-  constructor(kind: MicTransportFailure, retryAfterMinutes: number | null = null, limited: MicTransportError["limited"] = null) {
+  constructor(kind: MicTransportFailure, retryAfterMinutes: number | null = null) {
     super(kind);
     this.name = "MicTransportError";
     this.kind = kind;
     this.retryAfterMinutes = retryAfterMinutes;
-    this.limited = limited;
   }
 }
 
@@ -93,14 +90,12 @@ export type MicSessionToken = { url: string; token: string; roomName: string; id
 export const MIC_SESSION_PATH = "/api/vox/mic-session";
 
 /** A non-200 answer of POST /api/vox/mic-session → the failure shown. Only the
- *  status, the `error` and `limit` codes and Retry-After are read; no server text is kept. */
+ *  status, the `error` code and Retry-After are read; no server text is kept. */
 export function micSessionFailure(status: number, body: unknown, retryAfter: string | null): MicTransportError {
   const code = body && typeof body === "object" && "error" in body ? (body as { error: unknown }).error : null;
   if (status === 429) {
     const sec = Number(retryAfter);
-    const known = Number.isFinite(sec) && sec > 0;
-    const limit = body && typeof body === "object" && "limit" in body ? (body as { limit: unknown }).limit : null;
-    return new MicTransportError("limited", known ? Math.ceil(sec / 60) : null, { limit, retryAfterSec: known ? sec : null });
+    return new MicTransportError("limited", Number.isFinite(sec) && sec > 0 ? Math.ceil(sec / 60) : null);
   }
   if (status === 409 && code === "connector_off") return new MicTransportError("connector_off");
   if (status === 403 && isMicAccountFailure(code)) return new MicTransportError(code);

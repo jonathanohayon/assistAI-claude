@@ -39,15 +39,13 @@
 //                                        settings, an own voice the reader can't
 //                                        read) or the calls' engine unresolved
 //   500 { error: "not_configured" }      signer not configured
-//   429 { error: "rate_limited", scope: "account" | "global", limit: "hour" | "day" | "global" } + Retry-After
+//   429 { error: "rate_limited", scope: "account" | "global" } + Retry-After
 //                                        the microphone test's own limits
-//   429 { error: "rate_limited", scope: "agent", limit: "agent" | "global" } + Retry-After
+//   429 { error: "rate_limited", scope: "agent" } + Retry-After
 //                                        the account's ONE budget for anything
 //                                        that CAN reach its own agent (a session
 //                                        of a "voice" OR "lead" connector),
 //                                        shared with the connector "Tester"
-//                                        Several limits reached: the one that frees up LAST. A refused
-//                                        test costs nothing: what the other limits counted is given back.
 //   503 { error: "unavailable" }         limiter down (fails closed)
 //
 // SECURITY (the design): the profile is validated by tamara-voice's
@@ -68,7 +66,6 @@ import {
   VOICE_TEST_WINDOW_MS,
   type TestAccountError,
   type VoiceTestError,
-  type VoiceTestLimitName,
 } from "@/lib/live-test/policy";
 import { testMarkerProfile, testVoiceEdit, type TestEditDeps } from "@/lib/live-test/voice-test-profile";
 import { AGENT_REACH_LIMIT } from "@/lib/connectors/agent-reach-policy";
@@ -118,15 +115,11 @@ export interface VoiceTestDeps {
   configured(): boolean;
   /** The engines' public names by code; null / absent = none sent (lib/voice/test-engine-names.ts). */
   engineNames?(): Record<string, string> | null;
-  /** consumeRateLimit (lib/rate-limit-db.ts), its ok result carrying `at` (withAt), the key of a refund. */
+  /** consumeRateLimit (lib/rate-limit-db.ts). */
   consume(args: VoiceTestConsumeArgs): Promise<RateLimitResult>;
-  /** refundRateLimit (lib/rate-limit-db.ts): gives one accepted attempt back. */
-  refund(args: { bucket: string; accountId: string; at: number }): Promise<unknown>;
   /** Signs the room token (lib/live-test/mint.ts mintVoiceTestToken). */
   mint(input: { userId: string; email: string | null; connectorId: string; profile: Record<string, unknown> }): Promise<LiveTestTokenResponse>;
   logLimiterError(userId: string, e: unknown): Promise<void>;
-  /** An EVENT when one of the ACCOUNT's limits refuses a session: which one, nothing else. */
-  logLimitReached(userId: string, limit: Exclude<VoiceTestLimitName, "global">): Promise<void>;
   /** An EVENT (no alert e-mail) when a GLOBAL cap refuses a session (the VP's rule). */
   logGlobalCap(userId: string, bucket: string): Promise<void>;
 }
@@ -193,31 +186,23 @@ export async function handleVoiceTestSession(req: Request, deps: VoiceTestDeps):
 
   // Counted BEFORE signing, atomically. Every connector's session CAN reach
   // the customer's agent ("voice": every turn; "lead": as Tamara's tool), so
-  // it also takes from the ONE agent budget (the VP's rule). Every limit is
-  // asked, so the time given is the LAST one to free up; a refused test gives
-  // back what the others counted (clicking again must not use up the day).
-  const taken: Array<{ bucket: string; at: number }> = [];
-  const giveBack = () => Promise.allSettled(taken.map((t) => deps.refund({ ...t, accountId: userId })));
-  let refusal: { name: "hour" | "day" | "agent"; bucket: string; verdict: Extract<RateLimitResult, { ok: false }> } | null = null;
+  // it also takes from the ONE agent budget (the VP's rule).
+  const steps: Array<{ limit: Omit<VoiceTestConsumeArgs, "accountId">; agent: boolean }> = [
+    { limit: VOICE_TEST_LIMITS.hour, agent: false },
+    { limit: VOICE_TEST_LIMITS.day, agent: false },
+    { limit: VOICE_TEST_LIMITS.agent, agent: true },
+  ];
   try {
-    for (const name of ["hour", "day", "agent"] as const) {
-      const limit = VOICE_TEST_LIMITS[name];
+    for (const { limit, agent } of steps) {
       const verdict = await deps.consume({ ...limit, accountId: userId });
-      if (verdict.ok) {
-        if (verdict.at !== undefined) taken.push({ bucket: limit.bucket, at: verdict.at });
-      } else if (!refusal || verdict.retryAfterSec > refusal.verdict.retryAfterSec) refusal = { name, bucket: limit.bucket, verdict };
+      if (!verdict.ok) {
+        if (verdict.scope === "global") await deps.logGlobalCap(userId, limit.bucket).catch(() => {});
+        return fail("rate_limited", 429, { scope: agent ? "agent" : verdict.scope }, verdict.retryAfterSec);
+      }
     }
   } catch (e) {
-    await giveBack();
     await deps.logLimiterError(userId, e).catch(() => {});
     return fail("unavailable", 503);
-  }
-  if (refusal) {
-    const { name, bucket, verdict } = refusal;
-    await giveBack();
-    const global = verdict.scope === "global";
-    await (global ? deps.logGlobalCap(userId, bucket) : deps.logLimitReached(userId, name)).catch(() => {});
-    return fail("rate_limited", 429, { scope: name === "agent" ? "agent" : verdict.scope, limit: global ? "global" : name }, verdict.retryAfterSec);
   }
 
   // M3: the marker carries the draft engine option (never engine / model); no option → today's tenant keys.

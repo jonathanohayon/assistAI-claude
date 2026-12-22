@@ -32,7 +32,6 @@ import {
   isVoiceTestReason,
   type VoiceTestEnd,
   type VoiceTestReason,
-  type VoiceTestWait,
 } from "./test-messages";
 // The mic button's focus sign: the app's ring + band (FOCUS), the band widened to 6px so the ring is drawn
 // OUTSIDE the button's 4px halo (ring-4 at 40%), on the card's surface (suite 90: on the halo it was < 3:1).
@@ -92,7 +91,7 @@ export const TEST_CARD_ANNOUNCE_MS = 30_000;
 export interface TestCardModel {
   phase: TestCardPhase;
   lines: readonly TestCardLine[];
-  failure: { reason: VoiceTestReason; minutes: number | null; wait?: VoiceTestWait; metered?: boolean } | null;
+  failure: { reason: VoiceTestReason; minutes: number | null; metered?: boolean } | null;
   /** Why the last session ended normally (phase "ended"). */
   end: VoiceTestEnd | null;
   /** Who speaks now (live only; the session's onSpeaking). */
@@ -158,7 +157,7 @@ export function useTestCard(props: TestCardProps, clock: TestCardClock = BROWSER
     setEnd(e);
     go("ended");
   };
-  const fail = (f: { reason: VoiceTestReason; minutes: number | null; wait?: VoiceTestWait }) => {
+  const fail = (f: { reason: VoiceTestReason; minutes: number | null }) => {
     setFailure({ ...f, metered: meteredRef.current });
     go("error");
   };
@@ -450,7 +449,7 @@ export function TestCardView({
           {isAccountRefusal(failure.reason) ? (
             <AccountRefusalText locale={locale} reason={failure.reason} action={accountAction} />
           ) : (
-            voiceTestErrorMessage(locale, failure.reason, failure.minutes, failure.metered === true, null, failure.wait ?? null)
+            voiceTestErrorMessage(locale, failure.reason, failure.minutes, failure.metered === true)
           )}
         </p>
       );

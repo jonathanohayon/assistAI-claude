@@ -61,9 +61,6 @@ const REASON: Record<LiveTestErrorCode, VoiceTestReason> = {
 };
 
 export function receptionTestFailure(e: unknown): VoiceTestError {
-  // Reception's route has one account limit, per hour, and one for all accounts (lib/live-test/policy.ts LIVE_TEST_*).
-  if (e instanceof LiveTestError && e.code === "rate_limited" && e.scope && e.minutes !== null)
-    return new VoiceTestError("rate_limited", e.minutes, { limit: e.scope === "global" ? "busy" : "hour" });
   if (e instanceof LiveTestError) return new VoiceTestError(REASON[e.code] ?? "failed", e.code === "rate_limited" ? e.minutes : null);
   return new VoiceTestError("failed");
 }

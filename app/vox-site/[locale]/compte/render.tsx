@@ -286,7 +286,7 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
           {...(engineRow ? { engineInVoiceStyle: true } : {})}
           tips={voxAgentTips(l, { sampleAgent: VOX_SAMPLE_AGENT_LIVE })}
           sampleAgent={VOX_SAMPLE_AGENT_LIVE}
-          voiceStyle={blockProps ? <VoxVoiceSection {...blockProps} {...(mic ? { micTest: true, timeZone, testAccountAction: testAction } : {})} /> : undefined}
+          voiceStyle={blockProps ? <VoxVoiceSection {...blockProps} {...(mic ? { micTest: true, testAccountAction: testAction } : {})} /> : undefined}
           {...(mic ? { micOn: true } : {})}
           docLinks={voxAgentDocLinks(l)}
           numbersOpen={numbersOpen}

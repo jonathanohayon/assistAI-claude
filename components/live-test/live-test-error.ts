@@ -27,16 +27,12 @@ export class LiveTestError extends Error {
   /** Minutes to wait (rate_limited only), null when the server gave none. */
   readonly minutes: number | null;
 
-  /** rate_limited only: whose limit (the route's `scope`); null when not said. */
-  readonly scope: "account" | "global" | null;
-
-  constructor(code: LiveTestErrorCode, minutes: number | null = null, scope: "account" | "global" | null = null) {
+  constructor(code: LiveTestErrorCode, minutes: number | null = null) {
     // The message is the code only: it is never shown to anyone.
     super(code);
     this.name = "LiveTestError";
     this.code = code;
     this.minutes = minutes;
-    this.scope = scope;
   }
 }
 
@@ -85,8 +81,7 @@ export function liveTestErrorFromResponse(
     return new LiveTestError("not_configured");
   }
   if (status === 429 || error === "rate_limited") {
-    const scope = /"scope"\s*:\s*"(account|global)"/.exec(bodyText ?? "")?.[1] as "account" | "global" | undefined;
-    return new LiveTestError("rate_limited", retryAfterMinutes(retryAfter), scope ?? null);
+    return new LiveTestError("rate_limited", retryAfterMinutes(retryAfter));
   }
   if (status === 503 || error === "unavailable") return new LiveTestError("unavailable");
   if (error === "plan_feature_required") return new LiveTestError("plan_required");
