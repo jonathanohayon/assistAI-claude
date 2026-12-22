@@ -45,7 +45,7 @@ assert.equal(insertDisclosure("Bienvenue chez Mock.", "X."), "Bienvenue chez Moc
 // no tenant greeting → one-sentence default per language
 assert.equal(
   effectiveGreeting(cfg({ greetingInstructions: "" }), "Salon Mock"),
-  "Bonjour, vous êtes chez Salon Mock, je suis Tamara, une intelligence artificielle.",
+  "Bonjour, vous êtes chez Salon Mock, je suis Tamara, une intelligence artificielle. Comment puis-je vous aider ?",
 );
 assert.equal(
   defaultDisclosureGreeting("he", "תמרה", "סלון מוק"),
