@@ -18,14 +18,14 @@ const RUN_LOCK_KEY = 0x72656d696e64;
  * the next one starts over (each appointment is still reminded once:
  * appointment_reminders).
  */
-export async function withRemindersRun<T>(now: Date, job: (state: RemindersState) => Promise<{ result: T; done: Record<string, string> }>): Promise<T | "busy"> {
+export async function withRemindersRun<T>(now: Date, job: (state: RemindersState) => Promise<{ result: T; done: Record<string, string>; told: Record<string, string> }>): Promise<T | "busy"> {
   return db.transaction(async (tx) => {
     const rows = (await tx.execute(sql`SELECT pg_try_advisory_xact_lock(${RUN_LOCK_KEY}::bigint) AS locked`)) as unknown as { locked: boolean }[];
     if (!rows[0]?.locked) return "busy";
     const [row] = await tx.select({ value: appSettings.value }).from(appSettings).where(eq(appSettings.key, REMINDERS_STATE_KEY)).limit(1);
     const before = parseRemindersState(row?.value);
-    const { result, done } = await job(before);
-    const value = JSON.stringify(nextRemindersState(before, now, done));
+    const { result, ...days } = await job(before);
+    const value = JSON.stringify(nextRemindersState(before, now, days));
     await tx.insert(appSettings).values({ key: REMINDERS_STATE_KEY, value, updatedAt: now }).onConflictDoUpdate({ target: appSettings.key, set: { value, updatedAt: now } });
     return result;
   });

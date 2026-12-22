@@ -14,7 +14,7 @@ const every = (from: string, hours: number, days: number) => Array.from({ length
 
 /** The job at each of these times: what each zone's account was sent (local hour, day reminded). */
 function simulate(runs: number[], opts: { unreadable?: (at: number, zone: string) => boolean; state?: RemindersState } = {}) {
-  let state = opts.state ?? { lastRun: null, done: {} };
+  let state = opts.state ?? { lastRun: null, done: {}, told: {} };
   const sent = Object.fromEntries(ZONES.map((z) => [z, [] as { at: number; hour: number; day: string }[]]));
   for (const at of runs) {
     const now = new Date(at);
@@ -26,7 +26,7 @@ function simulate(runs: number[], opts: { unreadable?: (at: number, zone: string
       sent[zone].push({ at, hour: localHour(at, zone), day });
       done[zone] = day;
     }
-    state = nextRemindersState(state, now, done);
+    state = nextRemindersState(state, now, { done, told: {} });
   }
   return sent;
 }
@@ -36,7 +36,7 @@ const noNight = (sent: Sent) => {
 };
 const onceADay = (l: { day: string }[]) => new Set(l.map((s) => s.day)).size === l.length;
 /** The hourly schedule already running since the hour before `from`. */
-const running = (from: string): RemindersState => ({ lastRun: Date.parse(from) - HOUR, done: {} });
+const running = (from: string): RemindersState => ({ lastRun: Date.parse(from) - HOUR, done: {}, told: {} });
 
 // Winter, summer, and the weeks the clocks change.
 for (const start of ["2026-12-20", "2026-07-10", "2026-03-26", "2026-10-23"]) {
@@ -104,11 +104,11 @@ for (const start of ["2026-12-20", "2026-07-10", "2026-03-26", "2026-10-23"]) {
 }
 
 // ── The stored state ───────────────────────────────────────────────────────
-for (const bad of [undefined, "", "not json", "[]", "null", '{"done":[]}', '{"lastRun":"x","done":3}']) assert.deepEqual(parseRemindersState(bad), { lastRun: null, done: {} }, String(bad));
+for (const bad of [undefined, "", "not json", "[]", "null", '{"done":[]}', '{"lastRun":"x","done":3}']) assert.deepEqual(parseRemindersState(bad), { lastRun: null, done: {}, told: {} }, String(bad));
 {
   const now = new Date("2026-12-22T15:00:00Z");
-  const next = nextRemindersState({ lastRun: 1, done: { old: "2026-12-20", a: "2026-12-22", b: "2026-12-23" } }, now, { a: "2026-12-23" });
-  assert.deepEqual(next, { lastRun: now.getTime(), done: { a: "2026-12-23", b: "2026-12-23" } });
+  const next = nextRemindersState({ lastRun: 1, done: { old: "2026-12-20", a: "2026-12-22", b: "2026-12-23" }, told: { old: "2026-12-20", a: "2026-12-22" } }, now, { done: { a: "2026-12-23" }, told: { b: "2026-12-23" } });
+  assert.deepEqual(next, { lastRun: now.getTime(), done: { a: "2026-12-23", b: "2026-12-23" }, told: { a: "2026-12-22", b: "2026-12-23" } });
   assert.deepEqual(parseRemindersState(JSON.stringify(next)), next);
 }
 console.log("reminders-schedule: ok");

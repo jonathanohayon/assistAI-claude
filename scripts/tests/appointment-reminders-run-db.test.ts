@@ -66,7 +66,7 @@ async function main(url: string) {
   // The first call after the deploy, still daily: both reminded, as today.
   assert.equal((await run("2026-12-20T15:00:00Z")).totalSent, 2);
   assert.deepEqual(state.sent.sort(), ["+33600000001", "+972500000001"]);
-  assert.deepEqual(await stored(), { lastRun: Date.parse("2026-12-20T15:00:00Z"), done: { [PARIS]: "2026-12-21", [ISRAEL]: "2026-12-21" } });
+  assert.deepEqual(await stored(), { lastRun: Date.parse("2026-12-20T15:00:00Z"), done: { [PARIS]: "2026-12-21", [ISRAEL]: "2026-12-21" }, told: {} });
   // Then hourly: nothing more for that day, even for an appointment added since; nothing at night.
   state.calendars[PARIS] = [{ id: "p1", phone: "+33600000001" }, { id: "p2", phone: "+33600000002" }];
   for (const h of [16, 17, 18, 19, 20, 21, 22, 23]) assert.equal((await run(`2026-12-20T${h}:00:00Z`)).totalSent, 0, `${h}:00`);
@@ -116,6 +116,26 @@ async function main(url: string) {
   assert.equal(state.sent.length, 1);
   await run("2026-12-23T17:00:00Z");
   assert.equal(state.sent.length, 0);
+
+  // A number without its country (Paris): the owner is told once, the others are
+  // reminded once, and a number corrected by 20:59 is reminded that evening.
+  state.onSend = async () => ({ ok: true });
+  const told = async () => (await db.execute(sql`SELECT metadata FROM events WHERE event = 'reminders_no_country_code' AND user_id = ${PARIS}`)) as unknown as { metadata: { count: number } }[];
+  state.calendars[PARIS] = [{ id: "p6", phone: "0600000006" }, { id: "p7", phone: "+33600000007" }, { id: "p8", phone: "0600000008" }];
+  await run("2026-12-24T16:00:00Z"); // 17:00 in Paris
+  assert.deepEqual(state.sent, ["+33600000007"]);
+  await run("2026-12-24T17:00:00Z");
+  assert.deepEqual(state.sent, []);
+  assert.deepEqual((await told()).map((e) => e.metadata.count), [2], "once a day, not once an hour");
+  state.calendars[PARIS][0].phone = "+33600000006";
+  await run("2026-12-24T19:00:00Z"); // 20:00
+  assert.deepEqual(state.sent, ["+33600000006"], "corrected in time");
+  state.calendars[PARIS][2].phone = "+33600000008";
+  await run("2026-12-24T20:00:00Z"); // 21:00
+  assert.deepEqual(state.sent, [], "too late: never at night");
+  state.calendars[PARIS] = [{ id: "p9", phone: "0600000009" }];
+  await run("2026-12-25T16:00:00Z");
+  assert.equal((await told()).length, 2, "told again for the next day");
   console.log("appointment-reminders-run-db: ok");
 }
 

@@ -46,14 +46,14 @@ export async function GET(req: NextRequest) {
 
   const now = new Date();
   const body = await withRemindersRun(now, async (state) => {
-    const done: Record<string, string> = {};
-    return { result: await run(now, state, done), done };
+    const days = { done: {}, told: {} };
+    return { result: await run(now, state, days), ...days };
   });
   return NextResponse.json(body === "busy" ? { ok: true, busy: true } : body);
 }
 
-/** One run over every account that is due; `done` receives the day reminded, per account. */
-async function run(now: Date, state: RemindersState, done: Record<string, string>) {
+/** One run over every account that is due; `days` receives, per account, the day it is done with / its owner was told about. */
+async function run(now: Date, state: RemindersState, days: Pick<RemindersState, "done" | "told">) {
   const startedAt = Date.now();
 
   // Tenants ayant activé le rappel ET connecté Google.
@@ -157,7 +157,13 @@ async function run(now: Date, state: RemindersState, done: Record<string, string
             .values({ userId: t.id, channel: "whatsapp", ...row })
             .onConflictDoNothing();
         },
-        log: (ev) => logEvent(ev),
+        log: async (ev) => {
+          if (ev.event === "reminders_no_country_code") {
+            if (state.told[t.id] === tomorrow) return; // once per day, not at each hourly run
+            days.told[t.id] = tomorrow;
+          }
+          await logEvent(ev);
+        },
       }, timeZone);
       events = counts.events;
       sent = counts.sent;
@@ -165,7 +171,8 @@ async function run(now: Date, state: RemindersState, done: Record<string, string
       skipped = counts.skipped;
       capped = counts.capped;
       // Not reached when the calendar can't be read: the next run tries again.
-      done[t.id] = tomorrow;
+      // A number without its country: open until 20:59, for the owner's correction.
+      if (counts.noCountry === 0) days.done[t.id] = tomorrow;
     } catch (e) {
       reason = e instanceof Error ? e.message.slice(0, 200) : "exception";
       await logEvent({
