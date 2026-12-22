@@ -59,8 +59,6 @@ export interface AdminConfigGetDeps {
   loadConfig(userId: string): Promise<ConfigRow | null>;
   /** lib/voice/choice-load.ts voiceChoiceFor(cfg, true) in production. */
   voiceChoice(cfg: ConfigRow): Promise<unknown>;
-  /** lib/opener-engine.ts playsRecordedGreeting in production. */
-  recordedGreeting(cfg: ConfigRow): Promise<boolean>;
 }
 
 /** GET /api/admin/configs/[userId] after the admin guard. */
@@ -83,7 +81,6 @@ export async function handleAdminConfigGet(
             // Voice contract (V5): stored voice or derived from the columns (admin: full).
             voiceConfig: currentInboundVoice(cfg.voiceConfig, cfg),
             voiceChoice: await deps.voiceChoice(cfg),
-            recordedGreeting: await deps.recordedGreeting(cfg),
             personaConfig: shownInboundPersona(cfg.personaConfig, cfg),
           }
         : null,

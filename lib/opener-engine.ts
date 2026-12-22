@@ -27,8 +27,6 @@
 import { inboundCallLanguages } from "@/lib/agent/inbound-served-engine";
 import { isLeadAgentCall, leadAgentGreeting } from "@/lib/agent/lead-agent";
 import { resolveCallRouteSafely, type ResolvedCallRoute } from "@/lib/connectors/route-load";
-import { gptLiveServeDecision } from "@/lib/gpt-live";
-import { gptLiveServed } from "@/lib/gpt-live-switch";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
 import { renderOpenerAudio, type RenderOptions, type RenderResult } from "@/lib/greeting-render";
 import { clientAgentEnabled, clientAgentMode } from "@/lib/tools/client-agent-switch";
@@ -139,25 +137,4 @@ export async function openerServedEngine(args: Parameters<typeof openerServedVoi
 export async function openerPlayable(args: Parameters<typeof openerServedVoice>[0]): Promise<boolean> {
   const served = await openerServedVoice(args);
   return !!served && voiceEngineOf(served) === "openai" && served.voiceId === receptionistOpenerVoiceId(args.config);
-}
-
-/**
- * For the settings: do this account's own calls play the recorded greeting
- * (so end on its question, lib/opening-question.ts)? openerPlayable, minus
- * GPT-Live: that call is an OpenAI one to the voice layer, but the worker
- * plays the recording on OpenAI alone (its src/opener-gate.ts). Not in
- * openerPlayable: a GPT-Live call that falls back to OpenAI does play it.
- * No engine name leaves here. Any doubt → false. A call before the recording
- * is ready (just after a save) is still greeted live. Never throws.
- */
-export async function playsRecordedGreeting(config: OpenerAccountConfig & Parameters<typeof inboundCallLanguages>[0]): Promise<boolean> {
-  try {
-    const { language } = inboundCallLanguages(config, null).callLanguage;
-    const live = gptLiveServed() && gptLiveServeDecision({ stored: config.realtimeProvider, connectorEngine: null, route: "account", servedEngine: "openai", language }).live;
-    // accountIsAdmin only matters for a dialed number's route.
-    return !live && (await openerPlayable({ config, accountIsAdmin: false, phone: null }));
-  } catch (e) {
-    console.warn(`[opener] recorded greeting not decided (${errorClass(e)}); shown as live`);
-    return false;
-  }
 }

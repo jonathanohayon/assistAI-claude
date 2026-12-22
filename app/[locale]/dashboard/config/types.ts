@@ -36,8 +36,6 @@ export type FormState = {
   voiceConfig: ServedVoice;
   /** The voice choice as our ids for the account's engine (V8c, tenant-safe). */
   voiceChoice?: ServedVoiceChoice | null;
-  /** The calls play the recorded greeting, which ends on a question (lib/opening-question.ts). Read-only; absent = false. */
-  recordedGreeting?: boolean;
   /** Persona brick settings as served (P3); absent → derived from the
    *  legacy fields below, which this screen never sends. */
   personaConfig?: Persona;
