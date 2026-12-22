@@ -576,7 +576,7 @@ async function main() {
     });
   }
   // VP / tamaraVlad (#526): a vox owner gets no recap (no owner channel), so a
-  // lead-mode timeout only says she can't check right now (GPT-Live says nothing more); the request is in the call log; vox never offers to take a message.
+  // lead-mode timeout always "notes the request"; vox never offers to take a message.
   const TAKE_MESSAGE = /prendre un message|prend un message|take a message|takes a message/i;
   const offersMessage = (tree: unknown): string[] => {
     const out: string[] = [];
@@ -629,12 +629,11 @@ async function main() {
     fr: "toujours la même dans une langue donnée, jamais deux tours de suite",
     en: "always the same in a given language, never on two turns in a row",
   };
-  // The FIXED holding line plays only when Tamara lends her voice (worker src/holding-line.ts). In
-  // "lead" the voice may say a few words of her own while she asks (GPT-Live does on most turns:
-  // worker src/gpt-live.ts LIVE_HAND_OVER_BLOCK), so no « none ». The SAME sentence on both pages.
+  // VP 14/12 (M1/M2): the holding line plays only when Tamara lends her voice; in "lead" there is
+  // none (worker src/holding-line.ts:39-43 → "skip"). The lead sentence, the SAME on both pages.
   const LEAD_NO_HOLD: Record<VoxLocale, string> = {
-    fr: "Quand Tamara mène, elle peut dire un mot d'attente pendant qu'elle interroge votre agent.",
-    en: "When Tamara leads, she may say a few words while she asks your agent.",
+    fr: "Quand Tamara mène, pas de phrase d'attente : l'appelant entend un court silence, puis la réponse.",
+    en: "When Tamara leads, there is no holding line: the caller hears a short silence, then the answer.",
   };
   const MUST: Record<VoxLocale, Record<string, string>> = {
     fr: {
@@ -713,7 +712,7 @@ async function main() {
     try {
       const mutants: [string, (h: string) => string][] = [
         ["account language", (h) => h.replace("dans la langue de la page d'où vous lancez le test", "dans la langue du compte")],
-        ["a holding line in lead", (h) => h.replace("Quand Tamara mène, elle peut dire un mot d'attente", "Quand Tamara mène, elle dit la même phrase d'attente")],
+        ["a holding line in lead", (h) => h.replace("Quand Tamara mène, pas de phrase d'attente", "Quand Tamara mène, la même phrase d'attente")],
         ["the holding line for every role", (h) => h.replace("Quand Tamara prête sa voix et que votre agent n'a pas répondu après", "Si votre agent n'a pas répondu après")],
         ["verbatim always", (h) => h.replace("mot pour mot quand un moteur de voix est configuré", "mot pour mot")],
         ["idempotency line lost", (h) => h.replace(/data-fact="idempotent"/, 'data-fact="x"')],
