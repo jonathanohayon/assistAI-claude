@@ -8,8 +8,8 @@
 //   - anything else stored           → "Asia/Jerusalem" + ONE admin alert per
 //                                      account per day (never a failed call).
 //
-// F4: on a VOX account the stored zone is display-only for now: the
-// resolvers below see NULL there (callPathStoredTimeZone).
+// VOX accounts too, since 22/12: their call used to say Israel's date and time
+// whatever the account's zone (F4 kept the stored zone display-only).
 //
 // Who uses it: the calendar routes (slots, the past check, the Google reads
 // and writes, the closed_day / outside_hours dates) and the inbound session
@@ -45,23 +45,6 @@ export function isValidTimeZone(name: unknown): name is string {
   return canonicalTimeZone(name) !== null;
 }
 
-/**
- * F4 (VP decision, 04/12): on a VOX account users.time_zone is DISPLAY-ONLY
- * for now (lib/display-timezone.ts). The call path (the calendar tools and
- * the worker session config) behaves as if the stored value were NULL,
- * exactly today's behaviour; one later worker release makes the call path
- * consistent. THE one place this rule lives: accountTimeZone and
- * timeZoneField read the stored zone only through here, and their loaders
- * hand them the account's `site` (lib/tenant.ts: the whole users row;
- * lib/google.ts getTenantGoogleClients: site read with time_zone).
- * `site` is REQUIRED in every input type (the users.site column, even when
- * null): tsc makes each caller read it, so none skips this rule silently.
- * Reception / leads: the stored value, unchanged (G2).
- */
-export function callPathStoredTimeZone(user: { timeZone?: string | null; site: string | null }): string | null | undefined {
-  return user.site === "vox" ? null : user.timeZone;
-}
-
 /** Dedup key: one "unreadable time zone" alert per account per day. */
 export const timeZoneInvalidAlertKey = (userId: string) => `time_zone_invalid:${userId}`;
 
@@ -80,10 +63,10 @@ export type TimeZoneAlert = (args: {
  * Never throws.
  */
 export function accountTimeZone(
-  user: { id: string; timeZone?: string | null; site: string | null },
+  user: { id: string; timeZone?: string | null; site?: string | null },
   alert?: TimeZoneAlert,
 ): string {
-  const stored = callPathStoredTimeZone(user);
+  const stored = user.timeZone;
   if (stored === null || stored === undefined || stored === "") return DEFAULT_TIME_ZONE;
   if (isValidTimeZone(stored)) return stored;
   if (alert) {
@@ -104,15 +87,17 @@ export function accountTimeZone(
  * The session-config field: `{ timeZone }` only when the stored value is set
  * (the resolved zone: an invalid stored value serves Asia/Jerusalem + the
  * alert); `{}` when NULL, so the payload of every existing account is
- * byte-identical. Never throws.
+ * byte-identical. On a VOX account Asia/Jerusalem is `{}` too: it is the
+ * worker's own default, so an account in Israel keeps its exact payload.
+ * `site` is REQUIRED (users.site, even when null). Never throws.
  */
 export function timeZoneField(
   user: { id: string; timeZone?: string | null; site: string | null },
   alert?: TimeZoneAlert,
 ): { timeZone?: string } {
-  const stored = callPathStoredTimeZone(user);
-  if (stored === null || stored === undefined || stored === "") return {};
-  return { timeZone: accountTimeZone(user, alert) };
+  if (user.timeZone === null || user.timeZone === undefined || user.timeZone === "") return {};
+  const timeZone = accountTimeZone(user, alert);
+  return user.site === "vox" && timeZone === DEFAULT_TIME_ZONE ? {} : { timeZone };
 }
 
 export type TimeZoneWrite =
