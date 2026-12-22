@@ -590,19 +590,19 @@ async function main() {
     assert.deepEqual(w.limitEvents, ["day"]);
   });
 
-  await test("'voice' AND 'lead' sessions share the ONE agent budget with the Tester: the 6th within 10 min → 429", async () => {
+  await test("'voice' AND 'lead' sessions share the ONE agent budget with the Tester: the 10th passes, the 11th within 10 min → 429", async () => {
     // The Tester route consumes this same bucket (its source, below); here the
-    // shared ledger already holds 3 Tester runs of this account.
+    // shared ledger already holds 8 Tester clicks of this account.
     const ledgers: Ledgers = {};
     const now = 1_800_000_000_000;
-    ledgers[AGENT_REACH_LIMIT.bucket] = { [TENANT]: [now - 3000, now - 2000, now - 1000] };
+    ledgers[AGENT_REACH_LIMIT.bucket] = { [TENANT]: Array.from({ length: 8 }, (_, i) => now - (8 - i) * 1000) };
     const w = makeWorld({ ledgers });
-    assert.equal((await w.post({ connectorId: LEAD_CONN, profile: {} })).status, 200, "4th: a lead session");
-    assert.equal((await w.post({ connectorId: VOICE_CONN, profile: VALID })).status, 200, "5th: a voice session");
-    assert.equal(w.ledgers[AGENT_REACH_LIMIT.bucket][TENANT].length, 5, "both consumed the shared bucket");
+    assert.equal((await w.post({ connectorId: LEAD_CONN, profile: {} })).status, 200, "9th: a lead session");
+    assert.equal((await w.post({ connectorId: VOICE_CONN, profile: VALID })).status, 200, "10th: a voice session");
+    assert.equal(w.ledgers[AGENT_REACH_LIMIT.bucket][TENANT].length, 10, "both consumed the shared bucket");
     for (const connectorId of [LEAD_CONN, VOICE_CONN]) {
       const r = await w.post({ connectorId, profile: {} });
-      assert.equal(r.status, 429, `6th (${connectorId === LEAD_CONN ? "lead" : "voice"})`);
+      assert.equal(r.status, 429, `11th (${connectorId === LEAD_CONN ? "lead" : "voice"})`);
       assert.deepEqual(r.json, { error: "rate_limited", scope: "agent", limit: "agent" });
       assert.ok(Number(r.headers.get("Retry-After")) > 0);
     }
@@ -617,7 +617,7 @@ async function main() {
     assert.match(tester, /return \{ ok: false, status: 429, body: \{ error: "rate_limited" \} \};/);
     assert.match(tester, /headers: \{ "Retry-After": String\(retryAfterSec\) \}/);
     assert.equal(VOICE_TEST_LIMITS.agent, AGENT_REACH_LIMIT);
-    assert.deepEqual({ perAccount: AGENT_REACH_LIMIT.perAccount, minutes: AGENT_REACH_LIMIT.windowMs / 60_000 }, { perAccount: 5, minutes: 10 });
+    assert.deepEqual({ perAccount: AGENT_REACH_LIMIT.perAccount, minutes: AGENT_REACH_LIMIT.windowMs / 60_000 }, { perAccount: 10, minutes: 10 });
   });
 
   await test("neutral responses only: no supplier name in any body or error code", async () => {
