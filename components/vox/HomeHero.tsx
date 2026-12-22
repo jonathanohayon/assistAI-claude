@@ -23,7 +23,6 @@ import { voxT } from "./i18n";
 import type { VoxLocale } from "./locales";
 import { Photo } from "./Photo";
 import type { VoxPricing } from "./pricing";
-import { SoonTag } from "./SoonTag";
 import { VoiceBars } from "./VoiceBars";
 
 export type HeroExtras = {
@@ -128,6 +127,11 @@ export function Hero({ locale, pricing, extras = {} }: { locale: VoxLocale; pric
       ) : null}
     </>
   );
+}
+
+/** The small « Bientôt » tag, the feature grid's own (one look, one string). */
+function SoonTag({ locale }: { locale: VoxLocale }) {
+  return <span className="vx-feat__badge">{voxT(locale)("home.features.meeting.badge")}</span>;
 }
 
 /** The photo frame: the hands-free photo, the sample call with two agents, the conference's bar (tagged « Bientôt »). */

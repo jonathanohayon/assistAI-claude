@@ -8,8 +8,6 @@
 // LAUNCH GATE 5: no latency figure, no measured claim. The only durations
 // are the contract's limits (contract-facts.ts), labelled as limits.
 // Prices come from components/vox/pricing.ts only (formatted here).
-import { Fragment } from "react";
-
 import { SIGN_IN_PATH, signUpPath } from "@/lib/auth/sign-in-path";
 
 import { ActivationLine } from "./ActivationLine";
@@ -28,7 +26,6 @@ import { formatVoxAmount, formatVoxMoney, type VoxPricing } from "./pricing";
 import { voxHref } from "./routes";
 import { Script } from "./Script";
 import { Section } from "./Section";
-import { SoonTag } from "./SoonTag";
 import type { LimitMark } from "./LimitRule";
 import { LimitRule, SignalPath } from "./skin";
 import { Photo } from "./Photo";
@@ -404,31 +401,15 @@ export function TimingSection({ locale, n, tabl, flush = true }: Props & { tabl:
 }
 
 // ── § Tarifs, short (landing) ───────────────────────────────────────────────
-// `extraOrderable`, here and in PricingSection: the page's one read (pricing-source.ts
-// extraAgentOrderable). False = an extra agent cannot be ordered: its price carries « Bientôt ».
-export function PricingShortSection({ locale, n, pricing, extraOrderable, flush = true }: Props & { pricing: VoxPricing | null; extraOrderable: boolean }) {
+export function PricingShortSection({ locale, n, pricing, flush = true }: Props & { pricing: VoxPricing | null }) {
   const t = voxT(locale);
   const money = (x: number) => formatVoxMoney(x, locale);
-  const soon = extraOrderable ? null : <SoonTag locale={locale} />;
-  const priced = pricing ? t("pricing.title", { base: money(pricing.base), extra: money(pricing.extra) }) : t("pricing.titleNone");
-  // The tag stays on the line of the title's last word: alone on its own line it would read as the first agent's too.
-  const cut = priced.lastIndexOf(" ") + 1;
-  const title =
-    pricing && soon ? (
-      <>
-        {priced.slice(0, cut)}
-        <span className="vx-nowrap">
-          {priced.slice(cut)} {soon}
-        </span>
-      </>
-    ) : (
-      priced
-    );
+  const title = pricing ? t("pricing.title", { base: money(pricing.base), extra: money(pricing.extra) }) : t("pricing.titleNone");
   return (
     <Section id={VOX_ANCHORS.pricing} n={n} label={t("pricing.rail")} title={title} flush={flush}>
       <div className="vx-grid">
         <div className="vx-short">
-          <p>{pricing ? t.rich("pricingShort.text", { soon: () => (soon ? <Fragment key="soon"> {soon}</Fragment> : null) }) : t("pricing.unavailable")}</p>
+          <p>{pricing ? t("pricingShort.text") : t("pricing.unavailable")}</p>
           <div className="vx-acts">
             <Button href={signUpPath("vox", locale)}>{t("pricing.cta")}</Button>
             <TextLink href={voxHref(locale, "pricing")}>{t("pricingShort.link")}</TextLink>
@@ -450,7 +431,6 @@ export function PricingSection({
   tabl,
   pricing,
   ordersOn,
-  extraOrderable,
   supportEmail,
   supportUrl,
 }: {
@@ -458,7 +438,6 @@ export function PricingSection({
   tabl: number;
   pricing: VoxPricing | null;
   ordersOn: boolean;
-  extraOrderable: boolean;
   /** The support address (the page reads VOX_SUPPORT_EMAIL: lib/vox-support-email.ts); null = none yet. */
   supportEmail: string | null;
   /** The support WhatsApp link (built by the page: lib/support-contact.ts); null = none. */
@@ -511,7 +490,6 @@ export function PricingSection({
               />
               <FigureCaption as="p" label={t("labels.tabl", { n: tabl })}>
                 {t("pricing.tableCaption", { base: money(pricing.base), extra: money(pricing.extra) })}. {t("pricing.ladderCaption", { extra: money(pricing.extra) })}
-                {extraOrderable ? null : <> <SoonTag locale={locale} /></>}
               </FigureCaption>
               <p className="vx-note vx-pricing__overage">
                 {t("pricing.minutesShared", { minutes: pricing.minutes })}{" "}

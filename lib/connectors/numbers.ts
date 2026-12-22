@@ -96,7 +96,6 @@ import { notTryAccount } from "@/lib/voice-try/predicate";
 import { claimConnectorId, claimForConnectorWhere, claimKeyWhere } from "./claim-connector";
 import { e164Contains, parseContains } from "./number-contains";
 import { canAddConnector, connectorsInTrial } from "./entitlement";
-import { PAID_EXTRA_NUMBER_BUILT } from "./paid-extra-number";
 import { entitlementCounts, numberEntitlementRefusal } from "./number-entitlement";
 import { capHitAlert, connectorNumberDailyCap, israelHour, lockAndCountRecentPurchases, maskE164, purchaseAlert } from "./number-cap";
 import { defaultConnectorLimits } from "./limits";
@@ -379,7 +378,7 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
       // An ADMIN account is internal (the real purchase test): past the first
       // only where canAddConnector already let it (PRODUCT_ORDERS admin / on,
       // and the paid limit).
-      if (!PAID_EXTRA_NUMBER_BUILT && !connectorsInTrial(account) && others >= 1 && account.role !== "admin") {
+      if (!connectorsInTrial(account) && others >= 1 && account.role !== "admin") {
         throw new Stop(no(409, { error: "extra_number_unavailable" }));
       }
       // THE NUMBER ENTITLEMENT (lib/connectors/number-entitlement.ts), still

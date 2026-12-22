@@ -29,8 +29,7 @@ import HowPage, { generateMetadata as howMeta } from "../../app/vox-site/[locale
 import VoxRootLayout from "../../app/vox-site/[locale]/layout";
 import { LegalContent, legalPage } from "../../app/vox-site/[locale]/legal-page";
 import HomePage, { generateMetadata as homeMeta } from "../../app/vox-site/[locale]/page";
-import { PAID_EXTRA_NUMBER_BUILT } from "../../lib/connectors/paid-extra-number";
-import { extraAgentOrderable, loadVoxPricing, pricingDescriptionKey, voxOrdersOn } from "../../app/vox-site/[locale]/pricing-source";
+import { loadVoxPricing, voxOrdersOn } from "../../app/vox-site/[locale]/pricing-source";
 import PricingPage, { generateMetadata as pricingMeta } from "../../app/vox-site/[locale]/tarifs/page";
 import { VOX_CONTRACT, voxEnginePerAgent, VOX_HOLD_MS, VOX_LIMITS } from "../../components/vox/contract-facts";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
@@ -247,8 +246,8 @@ async function main() {
 
   // Mutation: the page follows the source.
   for (const locale of VOX_LOCALES) {
-    const before = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false, extraOrderable: false, supportEmail: null, supportUrl: null }));
-    const after = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: m, ordersOn: true, extraOrderable: false, supportEmail: null, supportUrl: null }));
+    const before = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false, supportEmail: null, supportUrl: null }));
+    const after = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: m, ordersOn: true, supportEmail: null, supportUrl: null }));
     assert.ok(before.includes(formatVoxMoney(d.base, locale)) && before.includes(formatVoxMoney(d.extra, locale)), `${locale}: default prices shown`);
     assert.ok(after.includes(formatVoxMoney(57, locale)) && after.includes(formatVoxMoney(23, locale)) && after.includes(formatVoxMoney(0.45, locale)), `${locale}: changed source → changed page`);
     assert.ok(!after.includes(formatVoxMoney(d.base, locale)), `${locale}: the old base is gone`);
@@ -259,7 +258,7 @@ async function main() {
     assert.equal((after.match(/<tr>/g) ?? []).length, 1 + 3, `${locale}: ladder rows = header + max agents`);
     // Overage: stated as a charge ONLY when product orders are on; never "automatic".
     const overOn = textOf(after);
-    const overOff = textOf(inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: m, ordersOn: false, extraOrderable: false, supportEmail: null, supportUrl: null })));
+    const overOff = textOf(inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: m, ordersOn: false, supportEmail: null, supportUrl: null })));
     const priceTxt = textOf(formatVoxMoney(0.45, locale));
     assert.ok(overOn.includes(P.overage.replace("{price}", priceTxt)), `${locale}: orders on → per-minute price, billed next period`);
     assert.ok(!overOn.includes(P.overageClosed), `${locale}: orders on → no closed line`);
@@ -269,7 +268,7 @@ async function main() {
     // The table caption carries the "base / extra" line; the section has no heading of its own.
     assert.ok(overOn.includes(textOf(P.tableCaption.replace("{base}", formatVoxMoney(57, locale)).replace("{extra}", formatVoxMoney(23, locale)))), `${locale}: price line in the table caption`);
     assert.doesNotMatch(after, /<h[1-6][\s>]/, `${locale}: no heading in the full pricing section`);
-    const none = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: null, ordersOn: false, extraOrderable: false, supportEmail: null, supportUrl: null }));
+    const none = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: null, ordersOn: false, supportEmail: null, supportUrl: null }));
     assert.ok(none.includes(VOX_MESSAGES[locale].Vox.pricing.unavailable), `${locale}: placeholder`);
     assert.doesNotMatch(textOf(none), /\d+(?:[.,]\d+)?\s?€|€\s?\d/, `${locale}: no amount when the read failed`);
     // J1 (F4): the three steps (address, test, number) beside the hands-free photo; mock values only.
@@ -423,8 +422,8 @@ async function main() {
     }
     assert.ok(!st.includes("data-ask-us"), `${locale}: the account / service clause is absent while unset`);
     const withPrice = (node: ReactNode) => blocks(`<main>${inIntl(locale, node)}</main>`);
-    const landingPriced = withPrice([h(Hero, { key: 1, locale, pricing: d }), h(PricingShortSection, { key: 2, locale, n: 4, pricing: d, extraOrderable: false })]);
-    const tarifsPriced = withPrice(h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false, extraOrderable: false, supportEmail: null, supportUrl: null }));
+    const landingPriced = withPrice([h(Hero, { key: 1, locale, pricing: d }), h(PricingShortSection, { key: 2, locale, n: 4, pricing: d })]);
+    const tarifsPriced = withPrice(h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false, supportEmail: null, supportUrl: null }));
     assert.deepEqual(shared(landingPriced, tarifsPriced), [], `${locale}: priced landing and /tarifs share no block`);
   }
   // The checker itself catches a duplicated block.
@@ -487,27 +486,6 @@ async function main() {
   assert.ok(!perAgentEngine("La voix se choisit agent par agent.") && !perAgentEngine("moteur vocal temps réel, de voix à voix"), "the true wording passes");
   // The product-orders decision → the boolean (env name never reaches the page).
   assert.deepEqual(["on", "ON ", "off", "admin", "", undefined, "yes"].map((v) => voxOrdersOn({ PRODUCT_ORDERS: v })), [true, true, false, false, false, false, false]);
-  // An extra agent WITH its number: orders open AND the paid extra number built (one condition, tag + description).
-  for (const [orders, built, want] of [["on", false, false], ["on", true, true], [undefined, false, false], [undefined, true, false], ["admin", true, false]] as const) {
-    const can = extraAgentOrderable({ PRODUCT_ORDERS: orders }, built);
-    assert.equal(can, want, `orders ${orders}, built ${built} → orderable ${want}`);
-    for (const locale of VOX_LOCALES) {
-      const V = VOX_MESSAGES[locale].Vox;
-      const tag = `<span class="vx-feat__badge vx-soon" data-vx-soon="">${V.home.features.meeting.badge}</span>`;
-      const home = inIntl(locale, h(PricingShortSection, { locale, n: 4, pricing: d, extraOrderable: can }));
-      const tarifs = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: orders === "on", extraOrderable: can, supportEmail: null, supportUrl: null }));
-      const title = home.match(/<h2[\s\S]*?<\/h2>/)![0];
-      const what = `${locale}, orders ${orders}, built ${built}`;
-      assert.equal(/<span class="vx-nowrap">[^\s<]+ <span class="vx-feat__badge[^>]*>[^<]+<\/span><\/span><\/h2>$/.test(title), !want, `${what}: the home title's tag, on the line of the title's last word`);
-      assert.equal(home.split(tag).length - 1, want ? 0 : 2, `${what}: home = the title + the extra-agent sentence`);
-      assert.equal(tarifs.split(tag).length - 1, want ? 0 : 1, `${what}: /tarifs = the ladder's sentence`);
-      assert.ok(!textOf(home).includes("soon>") && textOf(home).includes(formatVoxMoney(d.extra, locale).replace(/\s/g, " ")) , `${what}: presence control: the 19 € is there`);
-      const desc = (pricingDescriptionKey(can) === "pages.pricing.description" ? V.pages.pricing.description : V.pages.pricing.descriptionClosed) as string;
-      assert.equal(/suppl[ée]mentaire|additional/i.test(desc), want, `${what}: the description names an extra agent only when it can be ordered`);
-    }
-  }
-  assert.equal(PAID_EXTRA_NUMBER_BUILT, false, "not built yet: flip it only with the paid purchase itself");
-  assert.match(readFileSync(path.join(ROOT, "lib/connectors/numbers.ts"), "utf8"), /if \(!PAID_EXTRA_NUMBER_BUILT && [^\n]*\n\s*throw new Stop\(no\(409, \{ error: "extra_number_unavailable" \}\)\);/, "the refusal reads the same constant");
   const tarifsSrc = readFileSync(path.join(ROOT, "app/vox-site/[locale]/tarifs/page.tsx"), "utf8") + readFileSync(path.join(ROOT, "components/vox/sections.tsx"), "utf8");
   assert.doesNotMatch(tarifsSrc, /PRODUCT_ORDERS/, "the env name stays server-side in pricing-source");
 
@@ -517,7 +495,7 @@ async function main() {
     // Trial figures come from lib/trial.ts (via TRIAL_COPY_VALUES) and the catalogue's trial connector limit.
     assert.deepEqual(d.trial, { days: Math.round(TRIAL_DURATION_MS / 86_400_000), minutes: TRIAL_MINUTES_INCLUDED, agents: DEFAULT_CONNECTOR_LIMITS.trial });
     const heroOf = (p: typeof d) => textOf(inIntl(locale, h(Hero, { locale, pricing: p })));
-    const tarifsOf = (p: typeof d) => textOf(inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: p, ordersOn: false, extraOrderable: false, supportEmail: null, supportUrl: null })));
+    const tarifsOf = (p: typeof d) => textOf(inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: p, ordersOn: false, supportEmail: null, supportUrl: null })));
     // Jonathan 16/12: the trial includes 2 agents (the default limit) and ONE number (never « each with its number »).
     const word =
       locale === "fr"
@@ -557,23 +535,23 @@ async function main() {
     assert.equal(V.activate.email, locale === "fr" ? "Nous écrire par e-mail" : "Email us");
     assert.doesNotMatch(V.activate.greeting + V.activate.text, OTHER_SITES);
     assert.match(V.activate.greeting, /Vox Tamara/, `${locale}: the greeting names Vox Tamara`);
-    const full = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false, extraOrderable: false, supportEmail: null, supportUrl: null }));
+    const full = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false, supportEmail: null, supportUrl: null }));
     const actOf = (html: string) => textOf(html.slice(html.indexOf("data-activate")));
     assert.ok(full.includes(esc2(V.activate.text)) && !full.includes("data-support") && !full.includes("mailto:"), `${locale}: the sentence, no link while no address`);
     assert.doesNotMatch(actOf(full), /[ée]crivez|write to us/i, `${locale}: no "écrivez-nous" while no address`);
     assert.ok(!textOf(full).includes(textOf(reception)), `${locale}: the pricing page no longer shows checkoutClosed`);
-    const mailed = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false, extraOrderable: false, supportEmail: "help@example.test", supportUrl: null }));
+    const mailed = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false, supportEmail: "help@example.test", supportUrl: null }));
     assert.ok(mailed.includes(`href="${esc2(`mailto:help@example.test?subject=${encodeURIComponent(V.activate.greeting)}`)}"`), `${locale}: an address set → the mailto`);
     assert.ok(actOf(mailed).includes(`${today} ${V.activate.ask} ${V.activate.write}`), `${locale}: an address set → « ${today} ${V.activate.ask} ${V.activate.write} »`);
     assert.ok(!mailed.includes("wa.me"), `${locale}: no WhatsApp link without a number`);
     // WhatsApp only / both (mock number): the link with the vox greeting, the sentence around it true.
     const WA = "15550000000";
     const waHref = `https://wa.me/${WA}?text=${encodeURIComponent(V.activate.waGreeting)}`;
-    const waOnly = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false, extraOrderable: false, supportEmail: null, supportUrl: waHref }));
+    const waOnly = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false, supportEmail: null, supportUrl: waHref }));
     assert.ok(waOnly.includes(`href="${esc2(waHref)}"`) && waOnly.includes('target="_blank"'), `${locale}: a number set → the WhatsApp link`);
     assert.ok(!waOnly.includes("mailto:"), `${locale}: WhatsApp only → no mailto`);
     assert.ok(actOf(waOnly).includes(`${today} ${V.activate.ask} ${V.activate.whatsapp}`), `${locale}: « ${today} ${V.activate.ask} ${V.activate.whatsapp} »`);
-    const both = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false, extraOrderable: false, supportEmail: "help@example.test", supportUrl: waHref }));
+    const both = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false, supportEmail: "help@example.test", supportUrl: waHref }));
     assert.ok(both.includes(`href="${esc2(waHref)}"`) && both.includes("mailto:help@example.test"), `${locale}: both links`);
     assert.ok(actOf(both).includes(`${today} ${V.activate.ask} ${V.activate.whatsapp} · ${V.activate.email}`), `${locale}: « ${V.activate.whatsapp} · ${V.activate.email} »`);
     assert.match(V.activate.waGreeting, /Vox Tamara/, `${locale}: the WhatsApp greeting names Vox Tamara`);
@@ -584,7 +562,7 @@ async function main() {
     assert.equal(all.split(/Europe/).length - 1, 1, `${locale}: Europe is named once, in the hosting sentence`);
     assert.doesNotMatch(all, /rest(?:e|ent) en Europe|stays? in Europe|remain[s]? in Europe|données vocales|voice data|audio data|appels? (?:sont )?hébergés|calls? (?:are )?hosted|en Europe de bout en bout|end-to-end in Europe/i, `${locale}: no stronger hosting claim`);
     // Monthly only: no yearly price while online payment is closed.
-    for (const text of [tarifsOf(d), heroOf(d), textOf(inIntl(locale, h(PricingShortSection, { locale, n: 4, pricing: d, extraOrderable: false })))]) {
+    for (const text of [tarifsOf(d), heroOf(d), textOf(inIntl(locale, h(PricingShortSection, { locale, n: 4, pricing: d })))]) {
       assert.doesNotMatch(text, /par an\b|annuel|\/an\b|per year|yearly|annual|\/yr/i, `${locale}: monthly only`);
       assert.ok(!text.includes(formatVoxMoney(DEFAULT_PRODUCT_CATALOGUE.connect.EUR.annual, locale)), `${locale}: no yearly amount`);
     }

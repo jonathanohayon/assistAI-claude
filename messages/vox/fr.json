@@ -182,7 +182,6 @@
       "pricing": {
         "title": "Tarifs · Vox Tamara",
         "description": "Le prix d'un abonnement Vox Tamara : le premier agent et son numéro, puis chaque agent supplémentaire.",
-        "descriptionClosed": "Le prix d'un abonnement Vox Tamara : le premier agent et son numéro, minutes d'appel incluses.",
         "rail": "Tarifs",
         "h1": "Un abonnement, un prix par agent supplémentaire",
         "lede": "Chaque agent a son propre numéro. Le premier agent est compris dans l'abonnement."
@@ -671,7 +670,7 @@
       "known": "2,5 s, c'est court pour un agent qui enchaîne plusieurs appels d'outils. Mesurez son temps de réponse avant de lui brancher un numéro. Ce délai ne se règle pas."
     },
     "pricingShort": {
-      "text": "Le premier agent et son numéro sont compris dans l'abonnement mensuel. Chaque agent supplémentaire, numéro compris, s'ajoute au même prix<soon></soon> ; les minutes incluses sont partagées entre vos agents.",
+      "text": "Le premier agent et son numéro sont compris dans l'abonnement mensuel. Chaque agent supplémentaire, numéro compris, s'ajoute au même prix ; les minutes incluses sont partagées entre vos agents.",
       "link": "Voir le détail des tarifs"
     },
     "activate": {

@@ -841,7 +841,7 @@ async function main() {
     const untagged = (hero: string, soon: string): string[] => {
       const point = hero.match(/<li data-vx-point="conference">([\s\S]*?)<\/li>/)?.[1] ?? "";
       const media = hero.match(/<figure class="vx-media"[\s\S]*?<\/figure>/)?.[0] ?? "";
-      const tag = new RegExp(`<span class="vx-feat__badge[^"]*"[^>]*>${soon}</span>`);
+      const tag = new RegExp(`<span class="vx-feat__badge[^"]*">${soon}</span>`);
       return [...(tag.test(point) ? [] : ["point"]), ...(tag.test(media) ? [] : ["call"])];
     };
     const saved = process.env.VOICE_TRY;
@@ -882,7 +882,7 @@ async function main() {
           assert.equal(photo.split("vx-feat__badge").length - 1, 1, `${what}: one tag on the photo, the bar's`);
           assert.doesNotMatch(textOf(photo), /\+33/, `${what}: no number on the photo`);
           assert.deepEqual(untagged(hero, W.soon), [], `${what}: every conference mention is tagged`);
-          assert.deepEqual(untagged(hero.replace(/<span class="vx-feat__badge[^"]*"[^>]*>[^<]*<\/span>/g, ""), W.soon), ["point", "call"], `${what}: mutant caught: the tags removed`);
+          assert.deepEqual(untagged(hero.replace(/<span class="vx-feat__badge[^"]*">[^<]*<\/span>/g, ""), W.soon), ["point", "call"], `${what}: mutant caught: the tags removed`);
           // « Pour les développeurs »: out of the hero; its section and the footer's link stay
           assert.ok(!textOf(hero).includes(W.dev), `${what}: not in the hero`);
           assert.ok(main.includes(`id="${VOX_ANCHORS.tech}"`), `${what}: its section`);

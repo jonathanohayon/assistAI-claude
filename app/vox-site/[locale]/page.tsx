@@ -20,7 +20,7 @@ import { VoxIntlProvider } from "@/components/vox/VoxIntlProvider";
 
 import { requireVox } from "./guard";
 import { voxHeroFlags } from "./hero-flags";
-import { extraAgentOrderable, loadVoxPricing } from "./pricing-source";
+import { loadVoxPricing } from "./pricing-source";
 import { withVoxAlternates } from "./indexed-metadata";
 import { voxPublicPageMetadata } from "./page-metadata";
 
@@ -98,7 +98,7 @@ export default async function VoxHome({ params }: { params: Promise<{ locale: st
       <HowStepsSection locale={locale} n={2} />
       <TechSection locale={locale} n={3} fig={1} label={t("promise.developers")} engines={voxEngineList(locale)} />
       <ContractShortSection locale={locale} n={4} flush={false} />
-      <PricingShortSection locale={locale} n={5} pricing={pricing} extraOrderable={extraAgentOrderable()} />
+      <PricingShortSection locale={locale} n={5} pricing={pricing} />
       <EndBand locale={locale} />
       {/* J2: the motion layer (renders nothing on the server; reduced motion = this static page). */}
       <VoxMotion />
