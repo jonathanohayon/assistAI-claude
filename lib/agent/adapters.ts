@@ -60,8 +60,12 @@ export function agentFromReceptionist(cfg: Cfg): AgentDefinition {
   };
 }
 
-/** The account settings, from users + the account's agent_configs row. */
-export function accountFrom(user: User, cfg: Cfg | null): AccountSettings {
+/**
+ * The account settings, from users + the account's agent_configs row.
+ * `businessName`: what a receptionist call says (lib/spoken-company-name.ts);
+ * the outbound origins never read it (default: the sheet's name).
+ */
+export function accountFrom(user: User, cfg: Cfg | null, businessName = companyName(cfg?.business)): AccountSettings {
   if (!cfg) {
     // An account without an agent_configs row (only reachable on outbound
     // paths, which never read it): empty settings.
@@ -81,7 +85,7 @@ export function accountFrom(user: User, cfg: Cfg | null): AccountSettings {
   const k = knowledgeFromInbound(cfg);
   return {
     accountId: user.id,
-    businessName: companyName(cfg.business),
+    businessName,
     plan: user.subscriptionPlan ?? "",
     ownerWhatsapp: cfg.ownerWhatsapp ?? "",
     transferNumber: cfg.transferNumber ?? "",

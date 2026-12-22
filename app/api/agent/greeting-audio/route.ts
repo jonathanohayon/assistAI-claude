@@ -3,9 +3,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { buildOpenerText } from "@/lib/opener";
 import { effectiveGreeting } from "@/lib/ai-disclosure";
-import { companyName } from "@/lib/business";
 import { resolveOpenerAudio } from "@/lib/greeting-opener";
 import { openerLeadGreeting, openerPlayable } from "@/lib/opener-engine";
+import { spokenCompanyName } from "@/lib/spoken-company-name";
 import { resolveTenantByPhone } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
@@ -42,7 +42,7 @@ export async function GET(req: NextRequest) {
   // The greeting the caller hears, AI disclosure included (same function as
   // /api/agent/config). Empty (no greeting, disclosure off) → 204, the model
   // handles it (admin per-plan fallback included).
-  const text = buildOpenerText(lead === "account" ? effectiveGreeting(config, companyName(config.business)) : lead.text, language);
+  const text = buildOpenerText(lead === "account" ? effectiveGreeting(config, (await spokenCompanyName(user, config.business)).name) : lead.text, language);
   if (!text) return new NextResponse(null, { status: 204 });
 
   // The opener is OpenAI audio: played (and rendered) ONLY when this call is

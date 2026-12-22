@@ -123,6 +123,7 @@ export function ConfigForm({
   planLabel = "",
   primaryPhone = null,
   lastUpdatedLabel = "",
+  accountName = "",
   stats,
   asUserId,
   promptBlocks,
@@ -158,6 +159,8 @@ export function ConfigForm({
   planLabel?: string;
   primaryPhone?: string | null;
   lastUpdatedLabel?: string;
+  /** The name callers hear while the company sheet has none (lib/spoken-company-name.ts); empty = none. */
+  accountName?: string;
   stats?: DashboardStats;
   /** Si fourni : mode "admin agissant sur un tenant cible".
    *  - PUT /api/admin/configs/{asUserId} (au lieu de /api/dashboard/config)
@@ -1150,6 +1153,7 @@ export function ConfigForm({
                 {activeTile === "persona" && (
                   <PersonaPanel
                     form={form}
+                    accountName={accountName}
                     persona={persona}
                     onPersonaChange={(next) => {
                       setPersona(next);

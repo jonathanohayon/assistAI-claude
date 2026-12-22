@@ -15,6 +15,7 @@ import type { Persona } from "@/lib/persona/contract";
 
 export function PersonaPanel({
   form,
+  accountName = "",
   persona,
   onPersonaChange,
   onAddBusinessName,
@@ -22,6 +23,8 @@ export function PersonaPanel({
   asUserId,
 }: {
   form: FormState;
+  /** Said while the company sheet has no name. */
+  accountName?: string;
   persona: Persona;
   onPersonaChange: (next: Persona) => void;
   /** Opens the company sheet on its name. */
@@ -36,7 +39,7 @@ export function PersonaPanel({
         value={persona}
         onChange={onPersonaChange}
         kind="inbound"
-        businessName={form.business?.identity?.name ?? ""}
+        businessName={form.business?.identity?.name?.trim() || accountName}
         onAddBusinessName={onAddBusinessName}
         isAdmin={isAdmin}
         asUserId={asUserId ?? null}
