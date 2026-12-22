@@ -183,7 +183,15 @@ export interface VoiceTestSession {
    * Optional: absent → the card's pill only ever says « Tamara vous écoute » (a speaking state is never guessed).
    */
   onSpeaking?(listener: (who: VoiceTestSpeaker) => void): () => void;
+  /**
+   * The test runs on ANOTHER engine than the one it should run on (that one did not start). Display names, from the
+   * site's server. Called only when they differ. Optional: absent / never called → no line.
+   */
+  onOtherEngine?(listener: (names: VoiceTestOtherEngine) => void): () => void;
 }
+
+/** The engine that did not start, and the one the test uses instead (display names). */
+export type VoiceTestOtherEngine = { requested: string; used: string };
 
 /** Where an account whose tests are refused can go: its plans (online payment open) or the support contact. */
 export type VoiceTestAccountAction = { kind: "billing" | "contact"; href: string };
