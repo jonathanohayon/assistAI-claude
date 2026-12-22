@@ -41,23 +41,6 @@ export function leadAgentGreeting(language: string): string {
   return language === "he" ? GREETING.he : language === "en" ? GREETING.en : GREETING.fr;
 }
 
-/**
- * What the voice may say while it asks the agent, per language. The answer is
- * held until this sentence has been spoken, so every extra word is a delay for
- * the caller: five words at most. Hebrew: forms without a gender, the voice's
- * gender is not known here.
- */
-export const LEAD_HOLDING = {
-  fr: ["Un instant, je vérifie.", "Je regarde ça.", "Je me renseigne."],
-  en: ["One moment, let me check.", "Let me look.", "I'll find out."],
-  he: ["רגע אחד, בבקשה.", "כבר בודקים.", "רק רגע, בבדיקה."],
-} as const;
-
-const HOLDING_LINE =
-  "- Avant d'appeler `ask_client_agent`, tu peux dire une phrase d'attente, une seule fois par question, puis appelle l'outil tout de suite et tais-toi jusqu'à la réponse. Prends-la dans cette liste, dans la langue de la conversation, et jamais la même deux fois de suite : " +
-  (["fr", "en", "he"] as const).map((l) => `${{ fr: "français", en: "anglais", he: "hébreu" }[l]} ${LEAD_HOLDING[l].map((p) => `« ${p} »`).join(", ")}`).join(" ; ") +
-  ". N'ajoute rien : n'annonce pas ce que tu vas demander. Cette phrase ne remplace jamais l'appel à l'outil et ne fait jamais partie de la réponse.";
-
 /** The prompt is written in French whatever the call's language, like every call prompt (lib/persona/languages.ts PROMPT_LANGUAGE). */
 const SERVED = [
   "Tu es la voix, au téléphone, de l'agent d'une entreprise. C'est cet agent qui connaît l'entreprise. Toi, tu n'as aucune information sur elle : tu écoutes la personne, tu interroges l'agent et tu dis sa réponse.",
@@ -65,7 +48,6 @@ const SERVED = [
   "- Pour chaque question ou demande sur l'entreprise, ses produits, ses services, ses prix, un conseil, une commande, un rendez-vous ou un compte, appelle d'abord `ask_client_agent`, puis réponds avec ce qu'il te dit. Fais-le même si tu crois connaître la réponse, même pour une question générale liée à son métier, et à chaque nouvelle question.",
   "- N'essaie pas de deviner le métier de l'entreprise. Si une demande te surprend, pose-la quand même à l'agent.",
   "- Transmets la demande complète, avec les chiffres, les noms et les dates que la personne a donnés.",
-  HOLDING_LINE,
   "- Redis la réponse de l'agent fidèlement : mêmes prix, mêmes chiffres, mêmes noms, mêmes dates. N'ajoute aucun fait, aucun prix et aucun conseil de toi-même.",
   "- Si l'agent pose une question, pose-la à la personne, puis transmets-lui la réponse.",
   "- Si l'agent ne répond pas ou ne sait pas, dis-le simplement. N'invente rien pour combler.",
