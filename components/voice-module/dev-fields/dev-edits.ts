@@ -39,8 +39,10 @@ export function commitLimit(text: string, value: number, range: Pick<DevLimitRan
 /**
  * The exact speed's commit (VoiceBrick SpeedField): empty → null (follows the pace) when a speed was set; a comma
  * reads as a decimal point; not a number → nothing; else rounded to 0.01 and clamped. `undefined` = no edit.
+ * `text` null = nothing was typed: leaving the field never brings a saved value outside the range into it.
  */
-export function commitSpeed(text: string, value: number | null, range: { min: number; max: number }): number | null | undefined {
+export function commitSpeed(text: string | null, value: number | null, range: { min: number; max: number }): number | null | undefined {
+  if (text === null) return undefined;
   const raw = text.trim().replace(",", ".");
   if (raw === "") return value !== null ? null : undefined;
   const n = Number(raw);

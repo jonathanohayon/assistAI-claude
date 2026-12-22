@@ -50,21 +50,32 @@ export function isVoiceTestReason(v: unknown): v is VoiceTestReason {
   return typeof v === "string" && (VOICE_TEST_REASONS as readonly string[]).includes(v);
 }
 
-/** What startTest() rejects with: a reason key (+ the minutes to wait, rate_limited only). Never shown as text. */
+/**
+ * rate_limited: which limit was reached. hour / day = the account's own; recent = several tests in a few minutes;
+ * busy = the limit of ALL accounts (never the customer's doing). `clock` (day): when a new test can start.
+ */
+export interface VoiceTestWait {
+  limit: "hour" | "day" | "recent" | "busy";
+  clock?: { day: "today" | "tomorrow"; time: string };
+}
+
+/** What startTest() rejects with: a reason key (+ rate_limited only: the minutes to wait, the limit). Never shown as text. */
 export class VoiceTestError extends Error {
   readonly reason: VoiceTestReason;
   readonly minutes: number | null;
-  constructor(reason: VoiceTestReason, minutes: number | null = null) {
+  readonly wait: VoiceTestWait | null;
+  constructor(reason: VoiceTestReason, minutes: number | null = null, wait: VoiceTestWait | null = null) {
     super(reason);
     this.name = "VoiceTestError";
     this.reason = reason;
     this.minutes = minutes;
+    this.wait = wait;
   }
 }
 
-/** Any rejection → { reason, minutes }: a VoiceTestError, a bare reason key, else "failed". */
-export function toVoiceTestFailure(e: unknown): { reason: VoiceTestReason; minutes: number | null } {
-  if (e instanceof VoiceTestError) return { reason: e.reason, minutes: e.minutes };
+/** Any rejection → { reason, minutes } (+ wait when known): a VoiceTestError, a bare reason key, else "failed". */
+export function toVoiceTestFailure(e: unknown): { reason: VoiceTestReason; minutes: number | null; wait?: VoiceTestWait } {
+  if (e instanceof VoiceTestError) return { reason: e.reason, minutes: e.minutes, ...(e.wait ? { wait: e.wait } : {}) };
   if (isVoiceTestReason(e)) return { reason: e, minutes: null };
   return { reason: "failed", minutes: null };
 }
@@ -116,7 +127,7 @@ export interface TestCardMessages {
   transcript: string;
   /** The account's reasons: the fact, then the next step for the action the site offers ("" = none). */
   account: Record<AccountRefusalReason, { fact: string; billing: string; contact: string }> & { links: { billing: string; contact: string } };
-  errors: Record<Exclude<VoiceTestReason, "rate_limited" | AccountRefusalReason>, string> & { rateLimited: string; rateLimitedNoTime: string; connectionLostMetered: string };
+  errors: Record<Exclude<VoiceTestReason, "rate_limited" | AccountRefusalReason>, string> & { rateLimited: string; rateLimitedNoTime: string; limitHour: string; limitRecent: string; limitDayToday: string; limitDayTomorrow: string; limitBusy: string; connectionLostMetered: string };
 }
 
 export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
@@ -174,6 +185,11 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
       not_configured: "Le test en direct n'est pas disponible pour le moment.", // LiveTest.errors.notConfigured
       rateLimited: "Trop de tests d'affilée. Réessayez dans {minutes} min.", // LiveTest.errors.rateLimited
       rateLimitedNoTime: "Trop de tests d'affilée. Réessayez un peu plus tard.", // LiveTest.errors.rateLimitedNoTime
+      limitHour: "Vous avez fait beaucoup de tests en une heure. Réessayez dans {minutes} min.", // NEW
+      limitRecent: "Vous avez fait beaucoup de tests en quelques minutes. Réessayez dans {minutes} min.", // NEW
+      limitDayToday: "Vous avez atteint le nombre de tests de la journée. Réessayez aujourd'hui à {time}.", // NEW
+      limitDayTomorrow: "Vous avez atteint le nombre de tests de la journée. Réessayez demain à {time}.", // NEW
+      limitBusy: "Beaucoup de tests sont en cours en ce moment. Réessayez dans {minutes} min.", // NEW
       unavailable: "Le test en direct est momentanément indisponible. Réessayez dans un instant.", // LiveTest.errors.unavailable
       plan_required: "Le test en direct de cet agent n'est pas inclus dans votre forfait.", // LiveTest.errors.planRequired
       unauthorized: "Votre session a expiré. Reconnectez-vous.", // LiveTest.errors.unauthorized
@@ -246,6 +262,11 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
       not_configured: "Live testing isn't available right now.", // LiveTest.errors.notConfigured
       rateLimited: "Too many tests in a row. Try again in {minutes} min.", // LiveTest.errors.rateLimited
       rateLimitedNoTime: "Too many tests in a row. Try again a little later.", // LiveTest.errors.rateLimitedNoTime
+      limitHour: "You have run many tests in an hour. Try again in {minutes} min.", // NEW
+      limitRecent: "You have run many tests in a few minutes. Try again in {minutes} min.", // NEW
+      limitDayToday: "You have reached the number of tests for the day. Try again today at {time}.", // NEW
+      limitDayTomorrow: "You have reached the number of tests for the day. Try again tomorrow at {time}.", // NEW
+      limitBusy: "Many tests are running right now. Try again in {minutes} min.", // NEW
       unavailable: "Live testing is temporarily unavailable. Try again in a moment.", // LiveTest.errors.unavailable
       plan_required: "Live testing this agent isn't included in your plan.", // LiveTest.errors.planRequired
       unauthorized: "Your session has expired. Please sign in again.", // LiveTest.errors.unauthorized
@@ -315,6 +336,11 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
       not_configured: "הבדיקה החיה אינה זמינה כרגע.", // LiveTest.errors.notConfigured
       rateLimited: "יותר מדי בדיקות ברצף. נסו שוב בעוד {minutes} דק׳.", // LiveTest.errors.rateLimited
       rateLimitedNoTime: "יותר מדי בדיקות ברצף. נסו שוב מעט מאוחר יותר.", // LiveTest.errors.rateLimitedNoTime
+      limitHour: "ביצעתם הרבה בדיקות בשעה אחת. נסו שוב בעוד {minutes} דק׳.", // NEW
+      limitRecent: "ביצעתם הרבה בדיקות בכמה דקות. נסו שוב בעוד {minutes} דק׳.", // NEW
+      limitDayToday: "הגעתם למספר הבדיקות היומי. נסו שוב היום בשעה {time}.", // NEW
+      limitDayTomorrow: "הגעתם למספר הבדיקות היומי. נסו שוב מחר בשעה {time}.", // NEW
+      limitBusy: "הרבה בדיקות מתבצעות כרגע. נסו שוב בעוד {minutes} דק׳.", // NEW
       unavailable: "הבדיקה החיה אינה זמינה זמנית. נסו שוב בעוד רגע.", // LiveTest.errors.unavailable
       plan_required: "בדיקה חיה של הסוכן הזה אינה כלולה בחבילה שלכם.", // LiveTest.errors.planRequired
       unauthorized: "פג תוקף החיבור שלכם. התחברו מחדש.", // LiveTest.errors.unauthorized
@@ -333,7 +359,7 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
 };
 
 /** The sentence for a failure, in the card's locale. */
-export function voiceTestErrorMessage(locale: VoiceModuleLocale, reason: VoiceTestReason, minutes: number | null, metered = false, action: VoiceTestAccountAction | null = null): string {
+export function voiceTestErrorMessage(locale: VoiceModuleLocale, reason: VoiceTestReason, minutes: number | null, metered = false, action: VoiceTestAccountAction | null = null, wait: VoiceTestWait | null = null): string {
   if (isAccountRefusal(reason)) {
     const a = TEST_CARD_MESSAGES[locale].account[reason];
     const shown = accountRefusalAction(reason, action);
@@ -342,6 +368,10 @@ export function voiceTestErrorMessage(locale: VoiceModuleLocale, reason: VoiceTe
   const e = TEST_CARD_MESSAGES[locale].errors;
   if (reason === "connection_lost") return metered ? e.connectionLostMetered : e.connection_lost;
   if (reason === "rate_limited") {
+    if (wait?.clock) return (wait.clock.day === "today" ? e.limitDayToday : e.limitDayTomorrow).replace("{time}", wait.clock.time);
+    if (wait && wait.limit !== "day" && minutes != null && minutes > 0) {
+      return { hour: e.limitHour, recent: e.limitRecent, busy: e.limitBusy }[wait.limit].replace("{minutes}", String(minutes));
+    }
     return minutes != null && minutes > 0 ? e.rateLimited.replace("{minutes}", String(minutes)) : e.rateLimitedNoTime;
   }
   return e[reason];

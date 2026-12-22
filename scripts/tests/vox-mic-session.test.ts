@@ -39,7 +39,7 @@ import {
   type VoiceTestConsumeArgs,
   type VoiceTestDeps,
 } from "../../lib/live-test/voice-test";
-import { decideRateLimit, type RateLimitLedger } from "../../lib/rate-limit-db-core";
+import { decideRateLimit, refundRateLimitEntry, type RateLimitLedger } from "../../lib/rate-limit-db-core";
 import { PATTERN } from "../tenant-bundle-match.mjs";
 
 for (const k of Object.keys(process.env)) assert.ok(!k.startsWith("LIVEKIT"), "run without any signer env");
@@ -95,6 +95,7 @@ function spyCore() {
 }
 
 type Ledgers = Record<string, RateLimitLedger>;
+const TWO_MIN = 2 * 60_000;
 
 function makeWorld(
   opts: {
@@ -113,12 +114,13 @@ function makeWorld(
   const consumed: string[] = [];
   const minted: Parameters<VoiceTestDeps["mint"]>[0][] = [];
   const capEvents: string[] = [];
+  const limitEvents: string[] = [];
   let session: string | null = TENANT;
   const core = spyCore();
   // Same decision as lib/rate-limit-db.ts, in memory, one ledger per bucket.
   const consume = async (a: VoiceTestConsumeArgs) => {
     consumed.push(a.bucket);
-    const d = decideRateLimit(ledgers[a.bucket] ?? {}, a.accountId, (clock += 1000), a);
+    const d = decideRateLimit(ledgers[a.bucket] ?? {}, a.accountId, (clock += 1000), a, { withAt: true });
     ledgers[a.bucket] = d.next;
     return d.result;
   };
@@ -143,6 +145,14 @@ function makeWorld(
       return mintVoiceTestToken(DUMMY, input);
     },
     logLimiterError: async () => {},
+    refund: async ({ bucket, accountId, at }) => {
+      const r = refundRateLimitEntry(ledgers[bucket] ?? {}, accountId, at);
+      ledgers[bucket] = r.next;
+      return r.refunded;
+    },
+    logLimitReached: async (_u, limit) => {
+      limitEvents.push(limit);
+    },
     logGlobalCap: async (_u, bucket) => {
       capEvents.push(bucket);
     },
@@ -157,7 +167,7 @@ function makeWorld(
     const text = await res.text();
     return { status: res.status, headers: res.headers, text, json: JSON.parse(text) as Record<string, unknown> };
   };
-  return { post, minted, consumed, capEvents, ledgers, core, as: (id: string | null) => (session = id), advance: (ms: number) => (clock += ms) };
+  return { post, minted, consumed, capEvents, limitEvents, ledgers, core, as: (id: string | null) => (session = id), advance: (ms: number) => (clock += ms) };
 }
 
 let passed = 0;
@@ -516,16 +526,27 @@ async function main() {
     assert.equal(down.minted.length, 0);
   });
 
-  await test("the microphone test's own limit: the 6th in an hour → 429 + Retry-After, scope account", async () => {
+  await test("the microphone test's own limit: 15 pass, the 16th in an hour → 429 + Retry-After, scope account", async () => {
     const w = makeWorld();
-    for (let i = 0; i < VOICE_TEST_LIMITS.hour.perAccount; i++) {
+    // Two minutes apart: the agent budget (5 in 10 minutes) is another limit.
+    for (let i = 0; i < 15; i++, w.advance(TWO_MIN)) {
       assert.equal((await w.post({ connectorId: LEAD_CONN, profile: {} })).status, 200, `session ${i + 1}`);
     }
     const r = await w.post({ connectorId: LEAD_CONN, profile: {} });
     assert.equal(r.status, 429);
-    assert.deepEqual(r.json, { error: "rate_limited", scope: "account" });
-    assert.ok(Number(r.headers.get("Retry-After")) > 0);
-    assert.deepEqual(w.capEvents, [], "an account limit writes no cap event");
+    assert.deepEqual(r.json, { error: "rate_limited", scope: "account", limit: "hour" });
+    const wait = Number(r.headers.get("Retry-After"));
+    assert.ok(wait > 0 && wait <= 1800, `the oldest leaves the hour: ${wait} s`);
+    assert.deepEqual([w.limitEvents, w.capEvents], [["hour"], []], "one event with the limit, no cap event");
+    // A refused click costs nothing: ten more change neither the counts nor the time.
+    const counts = () => ["hour", "day", "agent"].map((k) => (w.ledgers[VOICE_TEST_LIMITS[k as "hour"].bucket]?.[TENANT] ?? []).length);
+    const before = counts();
+    for (let i = 0; i < 10; i++) assert.equal((await w.post({ connectorId: LEAD_CONN, profile: {} })).status, 429);
+    assert.deepEqual(counts(), before);
+    assert.deepEqual(before.slice(0, 2), [15, 15]);
+    // At the time given, it works.
+    w.advance(wait * 1000);
+    assert.equal((await w.post({ connectorId: LEAD_CONN, profile: {} })).status, 200);
   });
 
   await test("the global cap (100 per hour) → 429 scope global + ONE event, no alert", async () => {
@@ -535,49 +556,54 @@ async function main() {
     const w = makeWorld({ ledgers: { [VOICE_TEST_LIMITS.hour.bucket]: full } });
     const r = await w.post({ connectorId: LEAD_CONN, profile: {} });
     assert.equal(r.status, 429);
-    assert.deepEqual(r.json, { error: "rate_limited", scope: "global" });
+    assert.deepEqual(r.json, { error: "rate_limited", scope: "global", limit: "global" });
+    assert.deepEqual(w.limitEvents, [], "never written as the account's limit");
     assert.deepEqual(w.capEvents, ["voice_test"]);
     assert.equal(w.minted.length, 0);
     // The real wiring: an event (logEvent), never alertAdmins / an e-mail.
     const wiring = read("lib/live-test/voice-test-deps.ts");
     assert.match(wiring, /logGlobalCap: \(userId, bucket\) =>\n\s+logEvent\(\{/);
+    assert.match(wiring, /event: "voice_test_limit_reached",[^}]*metadata: \{ limit \},/, "the limit, nothing else");
+    assert.match(wiring, /consume: \(args\) => consumeRateLimit\(\{ \.\.\.args, withAt: true \}\)/, "a refund needs the entry's key");
     assert.doesNotMatch(wiring, /alertAdmins|sendEmail|send-email/);
   });
 
   await test("the VP's numbers are constants of one policy module (no env)", () => {
     assert.deepEqual(
       [VOICE_TEST_LIMITS.hour.perAccount, VOICE_TEST_LIMITS.day.perAccount, VOICE_TEST_LIMITS.hour.global],
-      [5, 10, 100],
+      [15, 40, 100],
     );
     assert.doesNotMatch(read("lib/live-test/policy.ts"), /process\.env/);
   });
 
-  await test("the daily ceiling: 10 per account per day across hours", async () => {
+  await test("the daily ceiling: 40 pass across hours, the 41st → 429; with both limits reached, the later time", async () => {
     const w = makeWorld();
-    for (let i = 0; i < 10; i++) {
-      if (i && i % 5 === 0) w.advance(VOICE_TEST_LIMITS.hour.windowMs);
+    for (let i = 0; i < 40; i++, w.advance(TWO_MIN)) {
+      // 10, then 15, then 15: the 41st finds the hour full too.
+      if (i === 10 || i === 25) w.advance(VOICE_TEST_LIMITS.hour.windowMs);
       assert.equal((await w.post({ connectorId: LEAD_CONN, profile: {} })).status, 200, `session ${i + 1}`);
     }
-    w.advance(VOICE_TEST_LIMITS.hour.windowMs);
     const r = await w.post({ connectorId: LEAD_CONN, profile: {} });
     assert.equal(r.status, 429);
-    assert.ok(Number(r.headers.get("Retry-After")) > 3600, "frees up the next day");
+    assert.deepEqual(r.json, { error: "rate_limited", scope: "account", limit: "day" });
+    assert.ok(Number(r.headers.get("Retry-After")) > 3600, "the day's time, not the hour's");
+    assert.deepEqual(w.limitEvents, ["day"]);
   });
 
-  await test("'voice' AND 'lead' sessions share the ONE agent budget with the Tester: the 6th within 10 min → 429", async () => {
+  await test("'voice' AND 'lead' sessions share the ONE agent budget with the Tester: the 10th passes, the 11th within 10 min → 429", async () => {
     // The Tester route consumes this same bucket (its source, below); here the
-    // shared ledger already holds 3 Tester runs of this account.
+    // shared ledger already holds 8 Tester clicks of this account.
     const ledgers: Ledgers = {};
     const now = 1_800_000_000_000;
-    ledgers[AGENT_REACH_LIMIT.bucket] = { [TENANT]: [now - 3000, now - 2000, now - 1000] };
+    ledgers[AGENT_REACH_LIMIT.bucket] = { [TENANT]: Array.from({ length: 8 }, (_, i) => now - (8 - i) * 1000) };
     const w = makeWorld({ ledgers });
-    assert.equal((await w.post({ connectorId: LEAD_CONN, profile: {} })).status, 200, "4th: a lead session");
-    assert.equal((await w.post({ connectorId: VOICE_CONN, profile: VALID })).status, 200, "5th: a voice session");
-    assert.equal(w.ledgers[AGENT_REACH_LIMIT.bucket][TENANT].length, 5, "both consumed the shared bucket");
+    assert.equal((await w.post({ connectorId: LEAD_CONN, profile: {} })).status, 200, "9th: a lead session");
+    assert.equal((await w.post({ connectorId: VOICE_CONN, profile: VALID })).status, 200, "10th: a voice session");
+    assert.equal(w.ledgers[AGENT_REACH_LIMIT.bucket][TENANT].length, 10, "both consumed the shared bucket");
     for (const connectorId of [LEAD_CONN, VOICE_CONN]) {
       const r = await w.post({ connectorId, profile: {} });
-      assert.equal(r.status, 429, `6th (${connectorId === LEAD_CONN ? "lead" : "voice"})`);
-      assert.deepEqual(r.json, { error: "rate_limited", scope: "agent" });
+      assert.equal(r.status, 429, `11th (${connectorId === LEAD_CONN ? "lead" : "voice"})`);
+      assert.deepEqual(r.json, { error: "rate_limited", scope: "agent", limit: "agent" });
       assert.ok(Number(r.headers.get("Retry-After")) > 0);
     }
     assert.equal(w.minted.length, 2);
@@ -591,7 +617,7 @@ async function main() {
     assert.match(tester, /return \{ ok: false, status: 429, body: \{ error: "rate_limited" \} \};/);
     assert.match(tester, /headers: \{ "Retry-After": String\(retryAfterSec\) \}/);
     assert.equal(VOICE_TEST_LIMITS.agent, AGENT_REACH_LIMIT);
-    assert.deepEqual({ perAccount: AGENT_REACH_LIMIT.perAccount, minutes: AGENT_REACH_LIMIT.windowMs / 60_000 }, { perAccount: 5, minutes: 10 });
+    assert.deepEqual({ perAccount: AGENT_REACH_LIMIT.perAccount, minutes: AGENT_REACH_LIMIT.windowMs / 60_000 }, { perAccount: 10, minutes: 10 });
   });
 
   await test("neutral responses only: no supplier name in any body or error code", async () => {

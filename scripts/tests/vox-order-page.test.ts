@@ -208,18 +208,35 @@ async function main() {
     assert.deepEqual([flow.get().open, flow.get().busy, flow.get().quote?.amount, left.length], [true, false, 49, 0], `${l}: the amount shown, nobody has left`);
     await Promise.all([flow.pay(), flow.pay()]);
     assert.equal(sent.length, 2, `${l}: a double click → one order`);
-    assert.deepEqual(sent[1].body, { products: { base: "connect", addons: [] }, period: "monthly", locale: l }, `${l}: the real order, no preview`);
+    assert.deepEqual(sent[1].body, { products: { base: "connect", addons: [] }, period: "monthly", locale: l, expected: { amount: 49, currency: "EUR", minutes: 500 } }, `${l}: the real order, with what the dialog shows`);
     assert.deepEqual([left, flow.get().busy], [[PAY], true], `${l}: leaving, the button stays held`);
   }
   {
-    // The amount moved between the two: shown, not paid; the next click pays the new one.
+    // The amount moved between the two: refused by the route with the new quote, or (an older route) found by the page.
+    // Shown, not paid; the next click sends and pays the new one.
     const next = quote({ amount: 53, lines: [...quote().lines, { kind: "overage", entry: "connect", periodStart: "2026-11-02T00:00:00.000Z", periodEnd: "2026-12-02T00:00:00.000Z", minutes: 20, amount: 4 }] });
-    const { flow, left } = flowOf([{ status: 200, body: quote() }, { status: 200, body: { ...next, url: PAY } }, { status: 200, body: { ...next, url: PAY } }]);
-    await flow.start();
-    await flow.pay();
-    assert.deepEqual([left, flow.get().open, flow.get().updated, flow.get().quote?.amount, flow.get().quote?.overage], [[], true, true, 53, [{ minutes: 20, amount: 4 }]]);
-    await flow.pay();
-    assert.deepEqual(left, [PAY]);
+    for (const answer of [{ status: 409, body: { error: "amount_changed", ...next } }, { status: 200, body: { ...next, url: PAY } }]) {
+      const { flow, left, sent } = flowOf([{ status: 200, body: quote() }, answer, { status: 200, body: { ...next, url: PAY } }]);
+      await flow.start();
+      await flow.pay();
+      assert.deepEqual([left, flow.get().open, flow.get().busy, flow.get().error, flow.get().updated, flow.get().quote?.amount, flow.get().quote?.overage], [[], true, false, null, "amount", 53, [{ minutes: 20, amount: 4 }]], `${answer.status}`);
+      await flow.pay();
+      assert.deepEqual([left, sent[2].body.expected], [[PAY], { amount: 53, currency: "EUR", minutes: 500 }], `${answer.status}: the second click agrees to the new amount`);
+    }
+    // Same total, fewer minutes: shown too, with its own sentence.
+    const fewer = quote({ terms: [{ ...quote().terms[0], includedMinutes: 400 }] });
+    const t = flowOf([{ status: 200, body: quote() }, { status: 409, body: { error: "amount_changed", ...fewer } }]);
+    await t.flow.start();
+    await t.flow.pay();
+    assert.deepEqual([t.left, t.flow.get().open, t.flow.get().updated, t.flow.get().quote?.plan], [[], true, "terms", { amount: 49, minutes: 400 }]);
+    for (const l of VOX_LOCALES) assert.notEqual(VOX_MESSAGES[l].Vox.account.billing.order.dialog.updated, VOX_MESSAGES[l].Vox.account.billing.order.dialog.updatedTerms);
+    // Closed while the route answers: the dialog does not come back by itself.
+    const c = flowOf([{ status: 200, body: quote() }, { status: 409, body: { error: "amount_changed", ...next } }]);
+    await c.flow.start();
+    const paying = c.flow.pay();
+    c.flow.close();
+    await paying;
+    assert.deepEqual([c.left, c.flow.get().open, c.flow.get().busy], [[], false, false]);
   }
   {
     // Closed while the order is being created: the owner stays.
@@ -240,6 +257,9 @@ async function main() {
     [{ status: 400, body: { error: "product_orders_disabled" } }, "closed"],
     [{ status: 401, body: { error: "unauthorized" } }, "signed_out"],
     [{ status: 409, body: { error: "wrong_site" } }, "general"],
+    // What a page opened before this change gets (it sends no `expected`), and a quote that can't be read.
+    [{ status: 400, body: { error: "expected_required" } }, "general"],
+    [{ status: 409, body: { error: "amount_changed", amount: 53 } }, "general"],
     [{ status: 409, body: { error: "amount_out_of_range" } }, "general"],
     [{ status: 503, body: { error: "x" } }, "general"],
     [{ status: 500, body: null }, "general"],

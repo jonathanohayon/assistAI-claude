@@ -163,6 +163,7 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   google_events_list_error: "admin", // web; W2 admin: Google API internals (raw error)
   google_events_list_latency: "admin", // web; W2 admin: Google API latency telemetry
   google_link_cleared_password: "tenant", // web
+  google_name_not_said: "admin", // web; NEW admin: once per account, at a call whose automatic greeting no longer says the name of an account created with Google (no name, no metadata): a count for us
   google_oauth_connected: "tenant", // web
   google_oauth_denied: "tenant", // web
   google_oauth_failed: "tenant", // web
@@ -186,6 +187,7 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   minutes_over_alert_sent: "admin", // web; W2 admin: the admins' minutes alert (platform)
   notify_failed: "tenant", // web
   notify_sent: "tenant", // web
+  old_default_greeting_replaced: "admin", // web; NEW admin: once per account, at a call whose stored greeting is one of our old defaults (no text, no metadata): a count for us
   openai_usage: "admin", // web
   opener_render_failed: "admin", // web; NEW admin: the pre-rendered opener audio failed to render (metadata { reason } only), platform health
   order_failed: "tenant", // web
@@ -243,6 +245,8 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   recap_email_code_sent: "tenant", // web
   recap_email_confirmed: "tenant", // web
   reminders_capped: "tenant", // web
+  expired_number_warning_failed: "admin", // web; our e-mail supplier failing
+  expired_number_warning_sent: "tenant", // web
   renewal_reminder_failed: "admin", // web; W2 admin: our e-mail supplier failing
   renewal_reminder_phase_failed: "admin", // web; W2 admin: billing cron internals
   renewal_reminder_sent: "tenant", // web
@@ -324,6 +328,7 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   voice_contract_precedence_failed: "admin", // web
   voice_contract_reception_stored_failed: "admin", // web (M5: lib/voice/reception-stored-voice.ts)
   voice_contract_unknown_model: "admin", // web
+  voice_test_limit_reached: "admin", // web; which limit of the account refused a microphone test (hour / day / agent)
   voice_test_global_cap: "admin", // web; W2 admin: platform-wide cap
   voice_test_rate_limit_failed: "admin", // web; W2 admin: our rate limiter failing (infra)
   voice_try_account_drift: "admin", // web; NEW admin: #669 the try account's rows differ from the code (table names only, or "try_rows_old_mode")

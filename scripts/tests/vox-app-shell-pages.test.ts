@@ -195,15 +195,15 @@ const digest = (s: string) => createHash("sha256").update(s).digest("hex").slice
  * deliberate structure change of that page only; every other page's digest is main's.
  */
 const OFF_SNAPSHOT: Record<string, string> = {
-  "fr:agents": "d2b82e41428d7621",
-  "fr:agent": "68cd22527d93f06d",
+  "fr:agents": "fce6b57c72e5deb8",
+  "fr:agent": "43765ed55436ddbe",
   "fr:wizard": "c893aa4214123c21",
   "fr:calls": "f75707d13ab3894a",
   "fr:call": "5ed548135ade6dfe",
   "fr:billing": "b04c6d2bf461e6fb",
   "fr:settings": "a4126a8f482b5cf1",
-  "en:agents": "d2b82e41428d7621",
-  "en:agent": "68cd22527d93f06d",
+  "en:agents": "fce6b57c72e5deb8",
+  "en:agent": "43765ed55436ddbe",
   "en:wizard": "c893aa4214123c21",
   "en:calls": "f75707d13ab3894a",
   "en:call": "5ed548135ade6dfe",
@@ -277,7 +277,7 @@ async function main() {
   assert.equal(VOX_APP_SHELL_SERVED, true, "the switch is served ON (PR 2 of #725); the OFF renders below pass shell=false explicitly");
 
   if (process.env.VOX_PAGES_PRINT === "1") {
-    for (const l of VOX_LOCALES) for (const [name, render] of Object.entries(PAGES)) console.log(`  "${l}:${name}": "${digest(structure(wrap(l, await render(l))))}",`);
+    for (const l of VOX_LOCALES) for (const [name, render] of Object.entries(PAGES)) console.log(`  "${l}:${name}": "${digest(structure(wrap(l, await render(l, false))))}",`);
     return;
   }
   // The full off markup, byte for byte, into a directory (a before / after diff outside the repo).

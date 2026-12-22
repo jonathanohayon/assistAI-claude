@@ -113,6 +113,8 @@ export const CONSOLE_EVENTS_FR = {
   subscription_payment_rejected: "Le paiement n'a pas été accepté et n'a pas activé d'abonnement.",
   renewal_reminder_sent: "Rappel de renouvellement envoyé : votre période se termine le {date}.",
   renewal_reminder_sent_bare: "Rappel de renouvellement envoyé.",
+  expired_number_warning_sent: "E-mail envoyé : sans paiement, vos numéros seront libérés le {date}.",
+  expired_number_warning_sent_bare: "E-mail envoyé : sans paiement, vos numéros seront libérés.",
   signup_verified: "Adresse e-mail confirmée.",
   signup_google: "Compte créé avec Google.",
   trial_paused: "Votre essai a pris fin.",
