@@ -19,6 +19,7 @@ import {
   type InboundPersonaColumns,
   type OutboundPersonaColumns,
 } from "@/lib/persona/adapters";
+import { isOldDefaultGreeting } from "@/lib/old-default-greetings";
 import { personaWireId, refusalFields } from "@/lib/api/refusal";
 import { personaToInboundColumns, personaToOutboundColumns } from "@/lib/persona/columns";
 import {
@@ -43,6 +44,22 @@ export type PersonaWriteError = { status: 400 | 403; body: { error: string; fiel
 export function currentInboundPersona(stored: unknown, row: InboundPersonaColumns): Persona {
   const s = parsePersona(stored);
   return s.ok ? s.value : personaFromInbound(row);
+}
+
+/** For a RESET to « Automatique »: the account's previous sentence is not kept behind it (the reset's own record holds it). */
+export function withoutKeptSentence(p: Persona): Persona {
+  return p.greeting.mode === "auto" ? { ...p, greeting: { mode: "auto", text: "" } } : p;
+}
+
+/**
+ * The persona as the settings SHOW it: an old default instruction
+ * (lib/old-default-greetings.ts) is « Automatique » with an empty box, which is
+ * what the caller hears. Display only: the merge base of a save stays
+ * currentInboundPersona, so saving another setting leaves the stored text.
+ */
+export function shownInboundPersona(stored: unknown, row: InboundPersonaColumns): Persona {
+  const p = currentInboundPersona(stored, row);
+  return isOldDefaultGreeting(p.greeting.text) ? { ...p, greeting: { mode: "auto", text: "" } } : p;
 }
 
 export function currentOutboundPersona(stored: unknown, row: OutboundPersonaColumns): Persona {
