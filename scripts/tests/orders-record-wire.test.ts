@@ -10,7 +10,8 @@
 //      with planted text → 500 { "error": "internal" }: no planted word;
 //   2. the detail reaches the admin-only safe_error_detail event, scrubbed
 //      (the planted token is not there in clear);
-//   3. the success path is unchanged: 200 { success: true }.
+//   3. the success path is unchanged: 200 { success: true };
+//   4. the date and time written are the account's, Israel's when it has none.
 //
 // No database, no network: the test re-runs itself under a test tsconfig
 // mapping the route's I/O modules to scripts/tests/helpers/orders-record-stubs.ts,
@@ -134,6 +135,33 @@ async function child() {
   assert.equal(ok.status, 200);
   assert.equal(await ok.text(), '{"success":true}');
   console.log("ok: 3. success path unchanged: 200 {\"success\":true}");
+
+  // ── 4. The date and time written are the account's ───────────────────
+  const RealDate = Date;
+  const at = RealDate.parse("2026-11-11T22:30:00Z");
+  globalThis.Date = class extends RealDate {
+    constructor(...a: unknown[]) {
+      super(...((a.length ? a : [at]) as [number]));
+    }
+    static now = () => at;
+  } as DateConstructor;
+  try {
+    for (const [zone, day, time] of [
+      [null, "12/11/2026", "00:30"],
+      ["Asia/Jerusalem", "12/11/2026", "00:30"],
+      ["America/New_York", "11/11/2026", "17:30"],
+      ["Asia/Tokyo", "12/11/2026", "07:30"],
+    ] as const) {
+      ordersStub.timeZone = zone;
+      ordersStub.rows.length = 0;
+      assert.equal((await call()).status, 200);
+      assert.deepEqual(ordersStub.rows[0].slice(0, 2), [day, time], String(zone));
+    }
+  } finally {
+    globalThis.Date = RealDate;
+    ordersStub.timeZone = null;
+  }
+  console.log("ok: 4. the order's date and time in the account's zone, Israel when none");
   console.log("orders-record-wire: all passed");
 }
 

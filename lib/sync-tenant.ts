@@ -17,6 +17,7 @@
 // V1 = Calendar → Clients uniquement. Sheet → Calendar = V2 (manual RDV
 // entry depuis dashboard form, avec datetime explicite).
 
+import { accountTimeZone } from "@/lib/account-timezone";
 import {
   ensureSheet,
   forceTextPhone,

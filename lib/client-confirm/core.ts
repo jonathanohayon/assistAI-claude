@@ -15,7 +15,6 @@ import { createHash } from "node:crypto";
 
 import type { JoinEvent } from "@/lib/calls/core";
 import { formatDateLabel, type ReminderLang } from "@/lib/reminders";
-import { JERUSALEM_TZ } from "@/lib/tz";
 import { signClientMessage } from "@/lib/summarize";
 import { withCallUsLine } from "@/lib/whatsapp-call-line";
 
