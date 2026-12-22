@@ -2168,6 +2168,14 @@
       "subject": "Your service stops on {date}",
       "body": "Your {brand} service stops on {date}. Renew here: {link}"
     },
+    "expiredNumber": {
+      "subject": "Your number {numbers} will be released on {date}",
+      "subjectMany": "Your numbers will be released on {date}",
+      "endedPaid": "Your subscription ended on {end}.",
+      "endedFree": "Your free access ended on {end}.",
+      "body": "Hello,\n\n{ended} We are keeping your number {numbers} until {date}.\n\nTo keep it, pay for your subscription before that date: {link}\n\nAfter {date}, the number will be released and cannot be recovered. Your agent and its settings stay in your account.",
+      "bodyMany": "Hello,\n\n{ended} We are keeping your numbers {numbers} until {date}.\n\nTo keep them, pay for your subscription before that date: {link}\n\nAfter {date}, the numbers will be released and cannot be recovered. Your agents and their settings stay in your account."
+    },
     "signupAttempt": {
       "subject": "A sign-up attempt on {brand} with your address",
       "heading": "You already have a {brand} account",
@@ -3160,6 +3168,8 @@
     "subscription_payment_rejected": "The payment wasn't accepted and didn't activate a subscription.",
     "renewal_reminder_sent": "Renewal reminder sent: your period ends on {date}.",
     "renewal_reminder_sent_bare": "Renewal reminder sent.",
+    "expired_number_warning_sent": "E-mail sent: without a payment, your numbers will be released on {date}.",
+    "expired_number_warning_sent_bare": "E-mail sent: without a payment, your numbers will be released.",
     "signup_verified": "E-mail address confirmed.",
     "signup_google": "Account created with Google.",
     "trial_paused": "Your trial ended.",

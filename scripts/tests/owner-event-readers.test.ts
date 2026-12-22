@@ -58,6 +58,7 @@ const READERS: Reader[] = [
   { file: "lib/owner-digest-run.ts", kind: "projection", returns: "owner (daily digest): booking / transfer counts; an already-sent boolean" },
   { file: "lib/owner-recap-email-send.ts", kind: "projection", returns: "owner (recap e-mail): a recently-sent boolean" },
   { file: "lib/connectors/trial-end-number.ts", kind: "projection", returns: "owner (vox account / billing pages, e-mail): number-released-at-pause boolean" },
+  { file: "lib/expired-numbers-deps.ts", kind: "projection", returns: "owner (release warning e-mail): an ended-by-an-admin boolean" },
   { file: "app/api/dashboard/call-me/route.ts", kind: "projection", returns: "owner: a 429 rate limit from the last call_me_started time" },
   // ── admin only ──
   { file: "app/api/admin/internal-recent-events/route.ts", kind: "admin", returns: "INTERNAL_SECRET / admin: raw recent events" },
@@ -421,6 +422,14 @@ async function main() {
     assert.equal(await numberReleasedAtPause(OWNER_ID), true, "presence: the planted row was read");
     projectionsOk("trial-end-number");
     tested.add("lib/connectors/trial-end-number.ts");
+  }
+  {
+    const { endedByAdmin } = await import("../../lib/expired-numbers-deps");
+    asOwner();
+    seed(plantedRows);
+    assert.equal(await endedByAdmin(OWNER_ID, new Date(0)), true, "presence: the planted row was read");
+    projectionsOk("expired-numbers endedByAdmin");
+    tested.add("lib/expired-numbers-deps.ts");
   }
   {
     // call-me dials a real line when it passes: its events read is checked on the source.

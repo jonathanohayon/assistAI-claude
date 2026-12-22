@@ -3,7 +3,7 @@
 //
 // SHARED WITH THE CLIENT: the dashboard imports this module for inline
 // validation and the "Callers will hear" preview. No DB, env, node: or
-// server-only modules here: its one import is pure and imports nothing.
+// server-only modules here: its imports are pure and import nothing.
 //
 // One function, `effectiveGreeting`, gives the greeting the caller hears.
 // It feeds BOTH the pre-rendered opener (greeting-audio, warm-up) and the
@@ -14,6 +14,7 @@
 // artificielle", "בינה מלאכותית", "an AI assistant").
 
 import { spokenStoredGreeting } from "@/lib/old-default-greetings";
+import { withOpeningQuestion } from "@/lib/opening-question";
 
 export type DisclosureLang = "fr" | "he" | "en";
 
@@ -115,7 +116,9 @@ export function effectiveGreeting(cfg: DisclosureConfig, businessName: string): 
   const agentName = cfg.agentName ?? "";
   const language = cfg.primaryLanguage ?? "fr";
 
-  if (!greeting) return custom || defaultDisclosureGreeting(language, agentName, businessName);
+  // « Automatique »: the sentence ends by handing the turn to the caller, the
+  // same text live, recorded and in the settings.
+  if (!greeting) return withOpeningQuestion(custom || defaultDisclosureGreeting(language, agentName, businessName), language);
   if (mentionsAi(greeting)) return greeting;
   return insertDisclosure(greeting, custom || disclosureSentence(language, agentName));
 }
