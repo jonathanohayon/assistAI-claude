@@ -670,7 +670,8 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     // text as the pre-rendered opener (lib/ai-disclosure.ts effectiveGreeting).
     greetingInstructions: leadAgent ? leadAgent.greeting : effectiveGreeting(tenant.config, tenant.user.displayName ?? ""),
     // Caller's visit history with this tenant (null = unknown / first call).
-    clientProfile: await clientProfilePromise,
+    // The caller's past visits are the receptionist's knowledge: never told to an agent's voice.
+    clientProfile: leadAgent ? null : await clientProfilePromise,
     features: leadAgent ? { ...features, calendar: false, crm: false } : features,
     ordersEnabled: leadAgent ? false : ordersEnabled,
     // The owner gets the end-of-call recap (WhatsApp or email): the worker
