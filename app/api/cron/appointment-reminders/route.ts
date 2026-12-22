@@ -20,7 +20,7 @@ import {
   remindTenant,
 } from "@/lib/appointment-reminders-run";
 import { type RemindersState, remindersDue } from "@/lib/appointment-reminders-schedule";
-import { withRemindersRun } from "@/lib/appointment-reminders-state";
+import { RUN_BUDGET_MS, withRemindersRun } from "@/lib/appointment-reminders-state";
 import { sendWhatsApp } from "@/lib/whatsapp";
 import { notTryAccount } from "@/lib/voice-try/predicate";
 
@@ -102,7 +102,7 @@ async function run(now: Date, state: RemindersState, days: Pick<RemindersState, 
   let totalSkipped = 0;
   let totalCapped = 0;
   let totalNoCountry = 0;
-  let unfinished = 0; // accounts: no Google access, or an error (calendar, send, database)
+  let unfinished = 0; // accounts: no Google access, an error (calendar, send, database), or no time left
   let notDue = 0;
   const results: Array<{
     userId: string;
@@ -120,6 +120,10 @@ async function run(now: Date, state: RemindersState, days: Pick<RemindersState, 
     const timeZone = accountTimeZone({ id: t.id, timeZone: t.timeZone });
     if (!remindersDue({ now, timeZone, lastRun: state.lastRun, done: state.done[t.id] })) {
       notDue++;
+      continue;
+    }
+    if (Date.now() - startedAt > RUN_BUDGET_MS) {
+      unfinished++; // left to the next run
       continue;
     }
     let events = 0;

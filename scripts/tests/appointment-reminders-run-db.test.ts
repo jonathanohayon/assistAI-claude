@@ -4,6 +4,7 @@
 // Run with:  bash scripts/appointment-reminders-cap-db.sh
 
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import * as nodeModule from "node:module";
 
 import { NextRequest } from "next/server";
@@ -119,6 +120,30 @@ async function main(url: string) {
   assert.equal((await run("2026-12-22T17:00:00Z")).totalSent, 1);
   assert.deepEqual(state.sent, ["+972500000004"]);
 
+  // A process killed in the middle of a run: "busy" until its 50 minutes are
+  // over, then the next hourly run takes over by itself, nothing to clean.
+  const { RUN_LEASE_MS } = await import("../../lib/appointment-reminders-state");
+  assert.ok(RUN_LEASE_MS < 55 * 60_000, "over before the next hourly run");
+  const at = (iso: string) => withRemindersRun(new Date(iso), async () => ({ result: "ran" as const, done: {}, told: {} }));
+  const beforeKill = await stored();
+  const child = spawn(process.execPath, ["--import", "tsx", "scripts/tests/fixtures/reminders-run/hold.ts", "2026-12-22T17:05:00Z"], { env: { ...process.env, DATABASE_URL: url }, stdio: ["ignore", "pipe", "inherit"] });
+  await new Promise<void>((r) => child.stdout.once("data", () => r()));
+  const gone = new Promise<void>((r) => child.once("exit", () => r()));
+  child.kill("SIGKILL");
+  await gone;
+  assert.equal(await at("2026-12-22T17:54:00Z"), "busy");
+  assert.deepEqual({ ...(await stored()), runningUntil: undefined }, { ...beforeKill, runningUntil: undefined }, "the killed run changed nothing");
+  assert.equal(await at("2026-12-22T18:00:00Z"), "ran", "the next hourly run");
+  // A hung run that ends after another one took over: stores nothing.
+  let end = () => {};
+  const hung = withRemindersRun(new Date("2026-12-22T18:01:00Z"), async () => (await new Promise<void>((r) => (end = r)), { result: "late", done: { [PARIS]: "2030-01-01" }, told: {} }));
+  const late = assert.rejects(hung, /reminders_lease_lost/);
+  while ((await stored() as { runningUntil?: number }).runningUntil === undefined) await new Promise((r) => setTimeout(r, 20));
+  assert.equal(await at("2026-12-22T19:00:00Z"), "ran");
+  end();
+  await late;
+  assert.equal((await stored())!.done[PARIS], beforeKill!.done[PARIS]);
+
   // A run that fails as a whole says so, without the error's text, and stores nothing.
   const kept = await stored();
   clock = Date.parse("2026-12-22T18:00:00Z");
@@ -130,12 +155,23 @@ async function main(url: string) {
   assert.match(lines.at(-1)!, /\] failed error=\w+ ms=\d+$/);
   assert.deepEqual(await stored(), kept);
 
+  // No time left: the accounts not started yet are for the next run.
+  state.calendars = { [PARIS]: [{ id: "p10", phone: "+33600000010" }], [ISRAEL]: [{ id: "i10", phone: "0500000010" }] };
+  state.onSend = async () => ((clock += 41 * 60_000), { ok: true });
+  assert.equal((await run("2026-12-22T20:00:00Z")).totalSent, 0, "nobody is due any more that evening");
+  await run("2026-12-26T16:00:00Z");
+  assert.equal(state.sent.length, 1);
+  assert.match(line(), / sent=1 .* unfinished=1$/);
+  state.onSend = async () => ({ ok: true });
+  await run("2026-12-26T17:00:00Z");
+  assert.equal(state.sent.length, 1, "the other account, once");
+
   // A send that fails is recorded and not tried again (as before this change).
   state.calendars = { [PARIS]: [{ id: "p5", phone: "+33600000005" }], [ISRAEL]: [] };
   state.onSend = async () => ({ ok: false });
-  await run("2026-12-23T16:00:00Z");
+  await run("2026-12-27T16:00:00Z");
   assert.equal(state.sent.length, 1);
-  await run("2026-12-23T17:00:00Z");
+  await run("2026-12-27T17:00:00Z");
   assert.equal(state.sent.length, 0);
 
   // A number without its country (Paris): the owner is told once, the others are
@@ -143,20 +179,20 @@ async function main(url: string) {
   state.onSend = async () => ({ ok: true });
   const told = async () => (await db.execute(sql`SELECT metadata FROM events WHERE event = 'reminders_no_country_code' AND user_id = ${PARIS}`)) as unknown as { metadata: { count: number } }[];
   state.calendars[PARIS] = [{ id: "p6", phone: "0600000006" }, { id: "p7", phone: "+33600000007" }, { id: "p8", phone: "0600000008" }];
-  await run("2026-12-24T16:00:00Z"); // 17:00 in Paris
+  await run("2026-12-28T16:00:00Z"); // 17:00 in Paris
   assert.deepEqual(state.sent, ["+33600000007"]);
   assert.match(line(), / sent=1 .* noCountry=2 /);
-  await run("2026-12-24T17:00:00Z");
+  await run("2026-12-28T17:00:00Z");
   assert.deepEqual(state.sent, []);
   assert.deepEqual((await told()).map((e) => e.metadata.count), [2], "once a day, not once an hour");
   state.calendars[PARIS][0].phone = "+33600000006";
-  await run("2026-12-24T19:00:00Z"); // 20:00
+  await run("2026-12-28T19:00:00Z"); // 20:00
   assert.deepEqual(state.sent, ["+33600000006"], "corrected in time");
   state.calendars[PARIS][2].phone = "+33600000008";
-  await run("2026-12-24T20:00:00Z"); // 21:00
+  await run("2026-12-28T20:00:00Z"); // 21:00
   assert.deepEqual(state.sent, [], "too late: never at night");
   state.calendars[PARIS] = [{ id: "p9", phone: "0600000009" }];
-  await run("2026-12-25T16:00:00Z");
+  await run("2026-12-29T16:00:00Z");
   assert.equal((await told()).length, 2, "told again for the next day");
   assert.ok(lines.every((l) => !/@|\+\d|0000-/.test(l)), "no email, number or account id in the logs");
   console.log("appointment-reminders-run-db: ok");
@@ -167,7 +203,7 @@ if (!url) {
   console.log("SKIPPED appointment-reminders-run-db (set REMINDERS_CAP_DB_TEST_URL — see scripts/appointment-reminders-cap-db.sh)");
   process.exit(0);
 }
-// Without the lock the second call would wait for the first for ever.
+// Two runs at once would wait for each other for ever.
 setTimeout(() => {
   console.error("appointment-reminders-run-db: still running after 60 s");
   process.exit(1);

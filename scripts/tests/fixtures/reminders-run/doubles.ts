@@ -15,7 +15,9 @@ export const getTenantGoogleClients = async (userId: string) => ({
   calendarId: "primary",
   calendar: {
     events: {
-      list: async (o: { timeMin: string }) => {
+      list: async (o: { timeMin: string }, opts?: { timeout?: number }) => {
+        // The limit the route asks for; the real client keeps it (reminders-calendar-limit.test.ts).
+        if (opts?.timeout !== 30_000) throw new Error("mock: a calendar read without its limit");
         const c = s().calendars[userId];
         if (!c || c === "down") throw Object.assign(new Error("mock: calendar down"), { status: 503 });
         const start = new Date(Date.parse(o.timeMin) + 10 * 3600_000).toISOString();
