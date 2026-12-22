@@ -91,7 +91,7 @@ async function paymentInProgress(r: Reader, userId: string, lockedUntil: Date | 
 }
 
 /** This period ended because an admin removed the free access (its audit event, written right after paid_until). */
-async function endedByAdmin(userId: string, paidUntil: Date): Promise<boolean> {
+export async function endedByAdmin(userId: string, paidUntil: Date): Promise<boolean> {
   const [e] = await db
     .select({ id: events.id })
     .from(events)
