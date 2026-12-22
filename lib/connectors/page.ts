@@ -12,6 +12,7 @@ import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { realCallOnly } from "@/lib/calls/is-test";
 import { agentConfigs, calls, connectors, phoneNumbers, users } from "@/lib/db/schema";
+import { voxFreeUnlimited } from "@/lib/free-unlimited";
 import { oldestTenantNumberWithLabel } from "@/lib/phone/oldest-number";
 import { currencyForLocale } from "@/lib/hyp";
 import { activeTrialProducts } from "@/lib/product-trials";
@@ -54,7 +55,8 @@ export function connectorsPageView(args: {
   const used = args.connectors.length;
   const inTrial = connectorsInTrial(args.account);
   const canAdd = canAddConnector(args.account, used, args.limits, args.env ?? process.env);
-  const price = nextConnectorPrice({ inTrial, used, currency: args.currency, prices: args.prices ?? DEFAULT_CONNECTOR_EXTRA_MONTHLY });
+  // A free unlimited account orders nothing: no extra price for it.
+  const price = args.account.freeUnlimited ? null : nextConnectorPrice({ inTrial, used, currency: args.currency, prices: args.prices ?? DEFAULT_CONNECTOR_EXTRA_MONTHLY });
   return {
     connectors: withDeletable(args.connectors, args.productActive),
     limits: { max: maxConnectors(args.account, args.limits), used, inTrial },
@@ -154,7 +156,7 @@ export type ConnectorsPageOptions = {
 export async function loadConnectorsPage(userId: string, opts: ConnectorsPageOptions = {}): Promise<ConnectorsPageView | null> {
   const env = opts.env ?? process.env;
   const [account] = await db
-    .select({ ...ACCOUNT_PRODUCTS_PICK, role: users.role, locale: users.locale, site: users.site })
+    .select({ ...ACCOUNT_PRODUCTS_PICK, role: users.role, locale: users.locale, site: users.site, paidUntil: users.paidUntil })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
@@ -194,7 +196,7 @@ export async function loadConnectorsPage(userId: string, opts: ConnectorsPageOpt
   }
   return connectorsPageView({
     connectors: forViewer(views, opts.adminViewer === true),
-    account,
+    account: { ...account, freeUnlimited: voxFreeUnlimited(account) },
     limits,
     productActive,
     // The account's billing currency, as billing-stats / orders resolve it (he → ILS, else EUR).

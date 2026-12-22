@@ -6,15 +6,16 @@ import { requireAdmin } from "@/lib/api/auth-guards";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
+import { FREE_UNLIMITED_PAID_UNTIL } from "@/lib/free-unlimited";
 import { logEvent } from "@/lib/logger";
 import { isValidPlanKey } from "@/lib/plans";
 import { fullyDeleteUser } from "@/lib/release-user";
 import { offerOfPlan, siteAllows, WRONG_SITE } from "@/lib/site-offers";
 import { accountSite } from "@/lib/site-url";
 
-// Date très lointaine = "accès illimité" : le compte reste 'active' et n'est
-// jamais expiré par le cron billing (qui ne flippe que les paidUntil < now).
-const UNLIMITED_PAID_UNTIL = new Date("2099-12-31T00:00:00.000Z");
+// Free unlimited access: a far paidUntil (lib/free-unlimited.ts, the one
+// predicate every reader asks). The account stays 'active': the billing cron
+// only expires a paidUntil in the past.
 
 // PATCH /api/admin/users/[userId]
 // Body { plan?, freeUnlimited?: boolean, timeZone?: string | null }
@@ -68,7 +69,7 @@ export async function PATCH(
 
   if (body.freeUnlimited === true) {
     updates.subscriptionStatus = "active";
-    updates.paidUntil = UNLIMITED_PAID_UNTIL;
+    updates.paidUntil = FREE_UNLIMITED_PAID_UNTIL;
     updates.subscriptionPeriod = "annual";
     updates.autoRenew = false; // gratuit → aucune tentative de facturation
     updates.cancelledAt = null;
