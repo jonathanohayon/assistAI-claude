@@ -43,6 +43,8 @@ export const normalizeE164 = (number: string): string => {
 // France and Israel: the "(0)" people write after the country code is not
 // dialled ("+33 (0)6…" is +336…). Only the bracketed form is removed: a bare
 // extra 0 makes the length wrong, so the number is refused, never repaired.
+// After any other country code "(0)" is refused: some countries drop that 0
+// (the UK), others keep it (Italy).
 const BRACKETED_ZERO_RE = /^\(?(\+|00)(33|972)\)?\(0\)/;
 
 // What may follow these two country codes. Any other country is only checked
@@ -60,10 +62,9 @@ const NATIONAL_RE: ReadonlyArray<readonly [prefix: string, national: RegExp]> = 
  */
 export function normalizePhoneStrict(raw: string): string | null {
   if (!raw) return null;
-  let s = raw
-    .replace(/[\s\-./]/g, "")
-    .replace(BRACKETED_ZERO_RE, "$1$2")
-    .replace(/[()]/g, "");
+  let s = raw.replace(/[\s\-./]/g, "").replace(BRACKETED_ZERO_RE, "$1$2");
+  if (s.includes("(0)")) return null;
+  s = s.replace(/[()]/g, "");
   if (s.startsWith("00")) s = "+" + s.slice(2);
   // Pas de "+" mais que des chiffres → on ne devine pas l'indicatif pays.
   if (!s.startsWith("+")) {
