@@ -251,37 +251,6 @@ async function main() {
     console.log("ok: 6. refusals: 400 / 404 / 401, nothing written, nothing consumed");
   }
 
-  // ── 7. The avatar: set, kept, cleared, refused ────────────────────────
-  {
-    const avatarOf = async (cid: string) => (await rows<{ avatar: string | null }>(sql`SELECT avatar FROM connectors WHERE id = ${cid}`))[0].avatar;
-    await resetRow(K.a1);
-    assert.equal(await avatarOf(K.a1), null, "none by default: nothing ever picks one");
-    const set = await save(K.a1, { agent: { avatar: "07" } });
-    assert.equal(set.status, 200);
-    assert.equal((set.body!.connector as Json).avatar, "07", "read back");
-    assert.equal(await avatarOf(K.a1), "07");
-    assert.equal(await avatarOf(K.a2), null, "the account's other agent untouched");
-    assert.equal((await save(K.a1, { agent: { name: "Kept" } })).status, 200);
-    assert.equal(await avatarOf(K.a1), "07", "saving another field keeps it");
-    assert.equal((await save(K.a1, { agent: {}, voice: await fromScreen(K.a1, { style: { speed: 3 } }) })).status, 200);
-    assert.equal(await avatarOf(K.a1), "07", "a voice save keeps it");
-    const snap = await snapshot();
-    for (const bad of ["21", "", 7, "https://example.com/a.webp"]) {
-      assert.deepEqual(await save(K.a1, { agent: { name: "Half", avatar: bad } }), { status: 400, body: { error: "invalid_body", fields: ["avatar"] } }, `${bad} refused`);
-    }
-    as(B);
-    assert.equal((await save(K.a1, { agent: { avatar: "08" } })).status, 404, "another account can't set it");
-    assert.equal((await todayConnector(K.a1, { avatar: "08" })).status, 404, "nor by the dashboard route");
-    as(A);
-    assert.equal(await snapshot(), snap, "nothing written by any refusal");
-    assert.equal(await avatarOf(K.a1), "07");
-    const cleared = await save(K.a1, { agent: { avatar: null } });
-    assert.equal(cleared.status, 200);
-    assert.ok(!("avatar" in (cleared.body!.connector as Json)), "« Sans avatar »: absent from the read");
-    assert.equal(await avatarOf(K.a1), null, "« Sans avatar » clears it");
-    console.log("ok: 7. avatar: set / kept by other saves / cleared; an unknown id and another account refused, nothing written");
-  }
-
   console.log("vox-agent-save-db: all passed");
   process.exit(0);
 }

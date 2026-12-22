@@ -9,7 +9,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { AgentAvatar } from "@/components/vox/AgentAvatar";
 import { agentName, voxDate } from "@/components/vox/AgentList";
 import type { VoxAgentsView } from "@/components/vox/agents";
 import { TextLink } from "@/components/vox/Button";
@@ -28,16 +27,13 @@ import type { VoxCallsT } from "./copy";
 import { CALL_METHODS, detailFigures, formatDuration, listFigures, type CallNote, type FigurePair } from "./figures";
 import { PERIOD_DAYS, type PeriodDays } from "./source";
 
-/** E.164 → the agent's name and avatar. */
-export type CallAgents = Map<string, { name: string; avatar?: string }>;
-
-/** E.164 → the agent, from the account's agents (own number, or the main number for the derived card). */
-export function agentNamesByNumber(view: VoxAgentsView, locale: VoxLocale): CallAgents {
+/** E.164 → the agent's name, from the account's agents (own number, or the main number for the derived card). */
+export function agentNamesByNumber(view: VoxAgentsView, locale: VoxLocale): Map<string, string> {
   const t = voxT(locale);
-  const out: CallAgents = new Map();
+  const out = new Map<string, string>();
   for (const a of view.agents) {
     const n = a.number ?? a.mainNumber;
-    if (n && !out.has(n)) out.set(n, { name: agentName(a, t), avatar: a.avatar });
+    if (n && !out.has(n)) out.set(n, agentName(a, t));
   }
   return out;
 }
@@ -144,22 +140,10 @@ function callerOf(line: CallLine, t: VoxCallsT): ReactNode {
   );
 }
 
-function agentOf(line: CallLine, names: CallAgents, t: VoxCallsT): ReactNode {
-  const agent = line.toNumber ? names.get(line.toNumber) : undefined;
-  if (agent) return agent.name;
+function agentOf(line: CallLine, names: Map<string, string>, t: VoxCallsT): ReactNode {
+  const name = line.toNumber ? names.get(line.toNumber) : undefined;
+  if (name) return name;
   return line.toNumber ? <Mono>{formatPhone(line.toNumber)}</Mono> : t("list.unknownAgent");
-}
-
-/** The list's cell: the avatar beside the name, only where the row names the agent. */
-function AgentCell({ line, locale, names, t }: { line: CallLine; locale: VoxLocale; names: CallAgents; t: VoxCallsT }) {
-  const agent = line.toNumber ? names.get(line.toNumber) : undefined;
-  if (!agent) return agentOf(line, names, t);
-  return (
-    <span className="vx-calls__agent">
-      <AgentAvatar avatar={agent.avatar} name={agent.name} alt={(n) => voxT(locale)("account.agent.avatar.alt", { n })} size="row" />
-      <span>{agent.name}</span>
-    </span>
-  );
 }
 
 function durationOf(line: CallLine, t: VoxCallsT): ReactNode {
@@ -167,7 +151,7 @@ function durationOf(line: CallLine, t: VoxCallsT): ReactNode {
   return d ? <Mono>{d}</Mono> : t("detail.durationUnknown");
 }
 
-function Row({ item, locale, names, timeZone, t }: { item: CallListItem; locale: VoxLocale; names: CallAgents; timeZone: string; t: VoxCallsT }) {
+function Row({ item, locale, names, timeZone, t }: { item: CallListItem; locale: VoxLocale; names: Map<string, string>; timeZone: string; t: VoxCallsT }) {
   const f = listFigures(item.responseSummary, locale);
   const notice = lineNotice(item);
   return (
@@ -178,9 +162,7 @@ function Row({ item, locale, names, timeZone, t }: { item: CallListItem; locale:
         </Link>
       </th>
       <td data-label={t("list.caller")}>{callerOf(item, t)}</td>
-      <td data-label={t("list.agent")}>
-        <AgentCell line={item} locale={locale} names={names} t={t} />
-      </td>
+      <td data-label={t("list.agent")}>{agentOf(item, names, t)}</td>
       <td data-label={t("list.duration")}>{durationOf(item, t)}</td>
       <td data-label={t("list.reply")} className="vx-log__reply">
         {notice ? (
@@ -216,7 +198,7 @@ export function CallLog({
   days: PeriodDays;
   /** This page came from a cursor (not the newest page). */
   paged: boolean;
-  names: CallAgents;
+  names: Map<string, string>;
   /** F4: the account's display zone (the server's). */
   timeZone: string;
   t: VoxCallsT;
@@ -337,7 +319,7 @@ export function CallDetail({
 }: {
   call: CallDetailResponse;
   locale: VoxLocale;
-  names: CallAgents;
+  names: Map<string, string>;
   /** F4: the account's display zone (the server's). */
   timeZone: string;
   t: VoxCallsT;

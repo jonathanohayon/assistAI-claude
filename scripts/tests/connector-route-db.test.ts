@@ -460,18 +460,6 @@ async function main() {
   }
   console.log("ok: 7. never served: connector name / id / number id / test results / sealed value");
 
-  // ── 7b. The avatar is purely visual: the payload is byte-identical ─────
-  {
-    const before = await call(onB);
-    await setRow(sql`avatar = '07'`);
-    const [{ avatar }] = (await db.execute(sql`SELECT avatar FROM connectors WHERE id = ${K}`)) as unknown as Array<{ avatar: string | null }>;
-    assert.equal(avatar, "07", "presence: the avatar is stored");
-    assert.ok("clientAgent" in parse(before), "presence: the connector is served");
-    assert.equal(await call(onB), before, "the same payload with an avatar, byte for byte");
-    await setRow(sql`avatar = NULL`);
-    console.log("ok: 7b. an avatar changes no byte of the call payload");
-  }
-
   // ── 8. A soft-deleted connector never routes ───────────────────────────
   // Worst case: deleted_at set but the number NOT cleared (the DELETE route
   // clears it too): the deleted_at filter alone keeps it off the call path.

@@ -5,7 +5,7 @@
 //
 // Request body: { agent, voice? }
 //   agent  REQUIRED: today's connector PATCH body, unchanged
-//          (PATCH /api/dashboard/connectors/[id]: { name?, avatar?, url?, mode?,
+//          (PATCH /api/dashboard/connectors/[id]: { name?, url?, mode?,
 //          voiceConfig?, enabled?, rotateSecret?, acknowledgeLegacyConversion? });
 //          {} = no change to the agent.
 //   voice  OPTIONAL: today's voice PATCH body, unchanged
@@ -29,7 +29,6 @@ import type { ConnectorMode, ConnectorsPageView, ConnectorView } from "./types";
 /** The connector PATCH body (today's PATCH /api/dashboard/connectors/[id]). */
 export type AgentPatchBody = {
   name?: string;
-  avatar?: string | null;
   url?: string;
   mode?: ConnectorMode;
   voiceConfig?: Record<string, unknown> | null;

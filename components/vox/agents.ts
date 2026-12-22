@@ -28,8 +28,6 @@ export type VoxAgent = {
   id: string;
   /** "" = the localized default name (the derived legacy card). */
   name: string;
-  /** The picture its owner chose (lib/connectors/avatars.ts); absent = the initial. */
-  avatar?: string;
   derived: boolean;
   /** E.164 of the agent's own number; null for the derived card (main number) or no number yet. */
   number: string | null;
@@ -68,7 +66,6 @@ export function voxAgentOf(c: ConnectorView): VoxAgent {
   return {
     id: c.id,
     name: c.name,
-    ...(c.avatar ? { avatar: c.avatar } : {}),
     derived: c.derived,
     number: numberLine === "own" ? c.numberE164 : null,
     numberLine,

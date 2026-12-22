@@ -943,13 +943,6 @@
         "switchOn": "On",
         "switchOff": "Off",
         "name": "Name",
-        "avatar": {
-          "choose": "Choose an avatar",
-          "change": "Change avatar",
-          "alt": "Avatar {n}",
-          "none": "No avatar",
-          "apply": "Choose"
-        },
         "numberChoice": {
           "choose": "Choose a number",
           "taken": "Your agent has its number: {number}.",
