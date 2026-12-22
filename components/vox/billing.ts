@@ -121,8 +121,6 @@ export function voxAgentPrices(agents: readonly VoxAgent[], pricing: VoxPricing,
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-
-
 /**
  * A calendar date (no time) in the ACCOUNT's display zone (F4: the server's
  * loadDisplayTimeZone, passed down). Display only: the billing period

@@ -3,7 +3,7 @@ import type { VoxLocale } from "./locales";
 
 const NUMBER_LOCALE: Record<VoxLocale, string> = { fr: "fr-FR", en: "en-IE" };
 
-/** An payment amount in its own stored currency (an order may be in ILS). */
+/** A payment amount in its own stored currency (an order may be in ILS). */
 export function formatPaymentAmount(amount: number, currency: string, locale: VoxLocale): string {
   const whole = Number.isInteger(amount);
   try {
