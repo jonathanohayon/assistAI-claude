@@ -14,9 +14,14 @@
 // it reads nothing. It is not an example of how to verify a request.
 
 /** Where the sample is served (the main site: vox.* goes through the relay). */
-import { coffeeAnswer, GREETING } from "@/lib/sample-agent-coffee";
+import { coffeeAnswer, GREETING, MACHINES } from "@/lib/sample-agent-coffee";
 
 export const SAMPLE_AGENT_URL = "https://aitamara.com/api/public/sample-agent";
+
+/** This stored address IS the sample's (exact match). */
+export function isSampleAgentUrl(url: string | null | undefined): boolean {
+  return url === SAMPLE_AGENT_URL;
+}
 
 export const SAMPLE_AGENT_LANGUAGES = ["fr", "en", "he"] as const;
 export type SampleAgentLanguage = (typeof SAMPLE_AGENT_LANGUAGES)[number];
@@ -62,6 +67,12 @@ export function sampleLanguage(value: unknown): SampleAgentLanguage {
 /** The answer to a turn (1–3 spoken sentences + a next-step question). Pure. */
 export function sampleAnswer(question: string, language: SampleAgentLanguage): string {
   return coffeeAnswer(question, language);
+}
+
+/** The names of the sample's machines in the call's language, without their article (« la Moka » → « Moka »). */
+export function sampleMachineNames(language: unknown): string[] {
+  const l = sampleLanguage(language);
+  return MACHINES.map((m) => m.name[l].replace(/^(?:la |le |l'|the )/i, ""));
 }
 
 export type SampleAgentRequest = { question: string; language: SampleAgentLanguage };

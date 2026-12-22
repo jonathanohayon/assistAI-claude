@@ -76,7 +76,7 @@ assert.match(body, /catch \(e\) \{\s*if \(isClearDialRefusal\(e\)\) throw e;\s*t
 // dispatch.ts: the unknown branch leaves the loop turn before the requeue.
 const dispatch = readFileSync("lib/campaigns/dispatch.ts", "utf8");
 const unknownAt = dispatch.indexOf("if (isDialOutcomeUnknown(e)) {");
-const requeueAt = dispatch.indexOf("await requeue(job.contactId);");
+const requeueAt = dispatch.indexOf("await requeue(job.contactId, marked);");
 assert.ok(unknownAt > 0 && requeueAt > unknownAt, "the unknown branch comes before the requeue");
 assert.match(dispatch.slice(unknownAt, requeueAt), /continue;\s*\}/, "and leaves the turn without queuing");
 

@@ -3,6 +3,7 @@
 // The names come from the SERVER (countryRows, called by the page's render):
 // Intl.DisplayNames knows every country in both languages there, and one
 // source means the page and the browser can never disagree on a name.
+import { WIZARD_COUNTRY } from "@/lib/connectors/client/wizard-requests";
 import { NUMBER_COUNTRY_REASONS, type NumberCountries, type NumberCountryReason } from "@/lib/connectors/number-country-kind";
 
 import type { VoxLocale } from "./locales";
@@ -31,7 +32,9 @@ export function countryRows({ countries, defaultCountry }: NumberCountries, loca
   if (!open.length) return null;
   const order = new Intl.Collator(locale);
   rows.sort((a, b) => order.compare(a.name, b.name));
-  return { rows, defaultCountry: open.some((r) => r.code === defaultCountry) ? defaultCountry : open[0].code };
+  // A default that can't be chosen → the launch country, wherever it sits.
+  const first = [defaultCountry, WIZARD_COUNTRY].find((code) => open.some((r) => r.code === code));
+  return { rows, defaultCountry: first ?? open[0].code };
 }
 
 /** « +972 », and « +1 340 »: a country inside the +1 plan has its area code apart. */

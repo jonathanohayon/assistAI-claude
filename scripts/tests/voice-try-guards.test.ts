@@ -63,7 +63,7 @@ test("lib/connectors/numbers.ts: the CLAIM's locked account read and the propose
   const reads = statementsAt(availability, /\.select\(NUMBER_RULE_ACCOUNT_PICK\)/);
   assert.equal(reads.length, 1, "the availability's account read");
   assert.ok(guarded(reads[0]), reads[0]);
-  const propose = statementsAt(src, /const \[account\] = await db\.select\(\{ id: users\.id \}\)\.from\(users\)/);
+  const propose = statementsAt(src, /const \[account\] = await db\.select\(\{ site: users\.site \}\)\.from\(users\)/);
   assert.equal(propose.length, 1, "the propose read");
   assert.ok(guarded(propose[0]), propose[0]);
   const mutant = src.replace(/and\(eq\(users\.id, a\.userId\), notTryAccount\(users\.id\)\)\)\n\s*\.for\("update"\)/, 'eq(users.id, a.userId))\n        .for("update")');

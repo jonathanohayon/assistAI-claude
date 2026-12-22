@@ -135,6 +135,7 @@ export async function defaultVoxAccountDeps(): Promise<VoxAccountDeps> {
     loadNumberReleasedAtPause: numberReleasedAtPause,
     loadTimeZone: (userId) => loadVoxDisplayZone(userId),
     loadNumberStanding: async (userId) => (await import("@/lib/connectors/number-cost")).loadNumberStanding(userId),
+    loadNumberCountries: async (userId) => (await import("@/lib/connectors/number-countries")).loadNumberCountries(userId),
     loadNumberAvailability: async (viewer, connectorId) => (await import("@/lib/connectors/number-availability")).numberAvailability(viewer, connectorId),
     loadNumberAvailabilities: async (viewer) => (await import("@/lib/connectors/number-availability")).numberAvailabilities(viewer),
     env: process.env,

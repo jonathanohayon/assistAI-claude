@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { accountTimeZone } from "@/lib/account-timezone";
 import { agentRouteErrorResponse } from "@/lib/api/safe-error";
 import { AGENT_CALLER_UNAUTHORIZED_BODY, requireAgentCaller, resolveAgentCallerGoogle } from "@/lib/google";
 import { classifyGoogleFailure } from "@/lib/google-failure";
@@ -74,7 +75,7 @@ export async function POST(req: NextRequest) {
   }
   const spreadsheetId = caller.sheetId;
   const now = new Date().toLocaleString("fr-FR", {
-    timeZone: "Asia/Jerusalem",
+    timeZone: accountTimeZone({ id: caller.userId, timeZone: caller.timeZone }),
   });
 
   try {

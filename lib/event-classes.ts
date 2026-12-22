@@ -80,6 +80,7 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   call_skipped_empty: "tenant", // web
   call_started: "tenant", // worker
   call_transfer: "tenant", // worker
+  call_without_time_zone: "admin", // web; NEW admin: once per account, at a real phone call served with no time zone stored (metadata { site } only): a count for us
   calls_end_forbidden: "admin", // web; W2 admin: internal auth refusal on the worker's post-call hook
   campaign_analysis_auth_failed: "admin", // web (lib/campaigns/analysis.ts deps.log); W2 admin: our AI analysis key / auth failing
   campaign_analysis_catchup: "admin", // web; W2 admin: cron catch-up bookkeeping
@@ -93,6 +94,7 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   campaign_capture_done: "tenant", // web (lib/campaigns/capture.ts deps.log)
   campaign_capture_failed: "admin", // web (lib/campaigns/capture.ts deps.log); W2 admin: our capture step failing (internal detail)
   campaign_complete: "tenant", // web family
+  campaign_contact_released: "admin", // web; NEW admin: one per cron release pass (lib/campaigns/release.ts), every tenant's stuck contacts in one row with no account; the customer sees only the contact's 'failed' status
   campaign_contacts_added: "tenant", // web
   campaign_created: "tenant", // web
   campaign_deleted: "tenant", // web
@@ -187,6 +189,8 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   minutes_over_alert_sent: "admin", // web; W2 admin: the admins' minutes alert (platform)
   notify_failed: "tenant", // web
   notify_sent: "tenant", // web
+  number_countries_failed: "admin", // web; NEW admin: the supplier's list of countries could not be read (metadata { kept, status })
+  number_countries_read: "admin", // web; NEW admin: which countries sell us a number, once a day (country codes and reasons only)
   old_default_greeting_replaced: "admin", // web; NEW admin: once per account, at a call whose stored greeting is one of our old defaults (no text, no metadata): a count for us
   openai_usage: "admin", // web
   opener_render_failed: "admin", // web; NEW admin: the pre-rendered opener audio failed to render (metadata { reason } only), platform health

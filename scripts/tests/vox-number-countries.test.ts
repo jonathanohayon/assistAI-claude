@@ -8,6 +8,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { defaultVoxAccountDeps } from "../../app/vox-site/[locale]/compte/account-source";
 import { wizardNumberCountries } from "../../app/vox-site/[locale]/compte/wizard-source";
 import { countryRows, dialText, filterCountries } from "../../components/vox/country-search";
 import { numberListLook } from "../../components/vox/NumberList";
@@ -50,7 +51,9 @@ void (async () => {
     assert.equal(find("+").length, LIST.countries.length, "a lone + is not a search yet");
     assert.deepEqual(find("zzz"), []);
     // The default is always one that can be chosen; an unknown reason reads "unavailable".
-    assert.notEqual(countryRows({ ...LIST, defaultCountry: "FR" }, "fr")!.defaultCountry, "FR");
+    // The account's zone gives the default (the server's answer) when that country is open; else Israel, wherever it sits in the list.
+    assert.equal(countryRows({ ...LIST, defaultCountry: "US" }, "fr")!.defaultCountry, "US");
+    assert.equal(countryRows({ ...LIST, defaultCountry: "FR" }, "fr")!.defaultCountry, "IL", "closed: Israel, not the first open one");
     assert.equal(countryRows({ defaultCountry: "IL", countries: [shut("FR", "33")] }, "fr"), null);
     const odd = { code: "FR", dialCode: "33", available: false, reason: "new_code" } as unknown as NumberCountry;
     assert.equal(countryRows({ ...LIST, countries: [open("IL", "972"), odd] }, "fr")!.rows.find((r) => r.code === "FR")!.reason, "unavailable");
@@ -140,9 +143,9 @@ void (async () => {
 
   // ── the field ─────────────────────────────────────────────────────────────
   for (const [l, messages] of [["fr", fr], ["en", en]] as const) {
-    const draw = (initialQuery: string | null) =>
+    const draw = (initialQuery: string | null, list = LIST) =>
       renderToStaticMarkup(
-        h(NextIntlClientProvider, { locale: l, messages: messages as never, timeZone: "UTC" } as never, h(CountryPicker, { id: "c", rows: countryRows(LIST, l)!.rows, value: "IL", disabled: false, onChange: () => {}, initialQuery })),
+        h(NextIntlClientProvider, { locale: l, messages: messages as never, timeZone: "UTC" } as never, h(CountryPicker, { id: "c", rows: countryRows(list, l)!.rows, value: "IL", disabled: false, onChange: () => {}, initialQuery })),
       );
     const closed = draw(null);
     assert.ok(closed.includes(`value="${l === "fr" ? "Israël" : "Israel"} (+972)"`) && closed.includes("/vox/flags/IL.svg"), `${l}: the chosen country, with its flag`);
@@ -155,6 +158,9 @@ void (async () => {
     assert.ok(!draw("").includes("/vox/flags/"), `${l}: opening asks for no flag before its row is seen`);
     assert.match(draw(""), /aria-selected="true"[^>]*data-country-option="IL"/, `${l}: it opens on the chosen country`);
     assert.ok(draw("zzz").includes("data-country-none"));
+    // Israel alone (the list not read, or the switch off): one row, no empty « Bientôt ».
+    const alone = draw("", { defaultCountry: "IL", countries: [open("IL", "972")] });
+    assert.ok(alone.includes('data-country-option="IL"') && !alone.includes("data-country-soon"), `${l}: Israel alone, no « Bientôt » heading`);
   }
   console.log("ok: the field, fr and en");
 
@@ -164,6 +170,8 @@ void (async () => {
     assert.equal(await codes(async () => LIST, false), null, "numbers closed: no field");
     assert.equal((await codes(async () => LIST))!.length, LIST.countries.length);
     for (const load of [undefined, () => Promise.reject(new Error("down")), async () => ({ defaultCountry: "FR", countries: [shut("FR", "33")] })]) assert.deepEqual(await codes(load), ["IL972"], "not read, or none to choose: Israel alone");
+    // The page's real dependencies carry the server's reader, not only the tests' own.
+    assert.equal(typeof (await defaultVoxAccountDeps()).loadNumberCountries, "function", "wired to lib/connectors/number-countries.ts");
     console.log("ok: Israel alone when the list can't be read");
   }
 })().catch((e) => {
