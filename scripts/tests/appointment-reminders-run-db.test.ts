@@ -58,6 +58,10 @@ async function main(url: string) {
     assert.equal(res.status, 200);
     return (await res.json()) as Body;
   };
+  const lines: string[] = [];
+  const log = console.log;
+  console.log = (...a: unknown[]) => (String(a[0]).startsWith("[cron:appointment-reminders]") ? lines.push(a.join(" ")) : log(...a));
+  const line = () => lines.at(-1)!.replace(/ ms=\d+$/, "");
   const stored = async () => {
     const [row] = await db.select().from(appSettings).where(eq(appSettings.key, REMINDERS_STATE_KEY));
     return row ? (JSON.parse(row.value) as { lastRun: number; done: Record<string, string> }) : null;
@@ -67,6 +71,7 @@ async function main(url: string) {
   assert.equal((await run("2026-12-20T15:00:00Z")).totalSent, 2);
   assert.deepEqual(state.sent.sort(), ["+33600000001", "+972500000001"]);
   assert.deepEqual(await stored(), { lastRun: Date.parse("2026-12-20T15:00:00Z"), done: { [PARIS]: "2026-12-21", [ISRAEL]: "2026-12-21" }, told: {} });
+  assert.equal(line(), "[cron:appointment-reminders] done accounts=2 due=2 sent=2 failed=0 skipped=0 capped=0 noCountry=0 notRead=0");
   // Then hourly: nothing more for that day, even for an appointment added since; nothing at night.
   state.calendars[PARIS] = [{ id: "p1", phone: "+33600000001" }, { id: "p2", phone: "+33600000002" }];
   for (const h of [16, 17, 18, 19, 20, 21, 22, 23]) assert.equal((await run(`2026-12-20T${h}:00:00Z`)).totalSent, 0, `${h}:00`);
@@ -76,6 +81,7 @@ async function main(url: string) {
   for (let h = 0; h < 15; h++) assert.equal((await run(`2026-12-21T${String(h).padStart(2, "0")}:00:00Z`)).totalSent, 0, `${h}:00`);
   await run("2026-12-21T15:00:00Z");
   assert.deepEqual(state.sent, []);
+  assert.match(line(), / due=1 sent=0 .* notRead=1$/);
   assert.equal((await stored())!.done[ISRAEL], "2026-12-21", "still the day before: a calendar that can't be read is not done");
   state.calendars[ISRAEL] = [{ id: "i2", phone: "0500000002" }];
 
@@ -89,6 +95,7 @@ async function main(url: string) {
   const first = run("2026-12-21T16:00:00Z");
   await sending;
   assert.deepEqual(await GET(new NextRequest("http://test.local/", { headers: { authorization: "Bearer mock-secret", "x-internal-secret": "mock-secret" } })).then((r) => r.json()), { ok: true, busy: true });
+  assert.match(line(), /busy/);
   release();
   assert.equal((await first).totalSent, 2);
   assert.deepEqual(state.sent.sort(), ["+33600000003", "+972500000002"]);
@@ -124,6 +131,7 @@ async function main(url: string) {
   state.calendars[PARIS] = [{ id: "p6", phone: "0600000006" }, { id: "p7", phone: "+33600000007" }, { id: "p8", phone: "0600000008" }];
   await run("2026-12-24T16:00:00Z"); // 17:00 in Paris
   assert.deepEqual(state.sent, ["+33600000007"]);
+  assert.match(line(), / sent=1 .* noCountry=2 /);
   await run("2026-12-24T17:00:00Z");
   assert.deepEqual(state.sent, []);
   assert.deepEqual((await told()).map((e) => e.metadata.count), [2], "once a day, not once an hour");
@@ -136,6 +144,7 @@ async function main(url: string) {
   state.calendars[PARIS] = [{ id: "p9", phone: "0600000009" }];
   await run("2026-12-25T16:00:00Z");
   assert.equal((await told()).length, 2, "told again for the next day");
+  assert.ok(lines.every((l) => !/@|\+\d|0000-/.test(l)), "no email, number or account id in the logs");
   console.log("appointment-reminders-run-db: ok");
 }
 

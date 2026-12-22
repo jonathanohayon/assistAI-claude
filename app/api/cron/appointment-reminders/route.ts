@@ -49,7 +49,17 @@ export async function GET(req: NextRequest) {
     const days = { done: {}, told: {} };
     return { result: await run(now, state, days), ...days };
   });
-  return NextResponse.json(body === "busy" ? { ok: true, busy: true } : body);
+  // One line per call in the web service's logs: counts only, nothing about a
+  // person. The counts mean the run finished and its state is stored.
+  if (body === "busy") {
+    console.log("[cron:appointment-reminders] busy: another run is still going");
+    return NextResponse.json({ ok: true, busy: true });
+  }
+  const { tenants, notDue, totalSent, totalFailed, totalSkipped, totalCapped, totalNoCountry, notRead, elapsedMs } = body;
+  console.log(
+    `[cron:appointment-reminders] done accounts=${tenants} due=${tenants - notDue} sent=${totalSent} failed=${totalFailed} skipped=${totalSkipped} capped=${totalCapped} noCountry=${totalNoCountry} notRead=${notRead} ms=${elapsedMs}`,
+  );
+  return NextResponse.json(body);
 }
 
 /** One run over every account that is due; `days` receives, per account, the day it is done with / its owner was told about. */
@@ -78,6 +88,9 @@ async function run(now: Date, state: RemindersState, days: Pick<RemindersState, 
   let totalSent = 0;
   let totalFailed = 0;
   let totalSkipped = 0;
+  let totalCapped = 0;
+  let totalNoCountry = 0;
+  let notRead = 0; // no Google access, or the calendar can't be read
   let notDue = 0;
   const results: Array<{
     userId: string;
@@ -107,6 +120,7 @@ async function run(now: Date, state: RemindersState, days: Pick<RemindersState, 
     try {
       const g = await getTenantGoogleClients(t.id);
       if (!g) {
+        notRead++;
         results.push({ userId: t.id, email: t.email, events: 0, sent: 0, failed: 0, skipped: 0, reason: "no_google" });
         continue;
       }
@@ -170,10 +184,12 @@ async function run(now: Date, state: RemindersState, days: Pick<RemindersState, 
       failed = counts.failed;
       skipped = counts.skipped;
       capped = counts.capped;
+      totalNoCountry += counts.noCountry;
       // Not reached when the calendar can't be read: the next run tries again.
       // A number without its country: open until 20:59, for the owner's correction.
       if (counts.noCountry === 0) days.done[t.id] = tomorrow;
     } catch (e) {
+      notRead++;
       reason = e instanceof Error ? e.message.slice(0, 200) : "exception";
       await logEvent({
         source: "calendar",
@@ -190,6 +206,7 @@ async function run(now: Date, state: RemindersState, days: Pick<RemindersState, 
     totalSent += sent;
     totalFailed += failed;
     totalSkipped += skipped;
+    totalCapped += capped;
     results.push({
       userId: t.id,
       email: t.email,
@@ -210,6 +227,9 @@ async function run(now: Date, state: RemindersState, days: Pick<RemindersState, 
     totalSent,
     totalFailed,
     totalSkipped,
+    totalCapped,
+    totalNoCountry,
+    notRead,
     elapsedMs: Date.now() - startedAt,
     results,
   };
