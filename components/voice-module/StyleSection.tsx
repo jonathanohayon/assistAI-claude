@@ -63,8 +63,6 @@ export interface StyleSectionProps {
   devFields?: VoiceModuleDevData;
   /** How the voice takes the speed (VoiceModuleProps.speedKind). */
   speedKind?: VoiceSpeedKind;
-  /** The pace hardly moves this voice (VoiceModuleProps.paceBarely). */
-  paceBarely?: boolean;
   /** The described admin fields (types.ts VoiceModuleProps.loadAdminFields / adminFields). */
   loadAdminFields?: () => Promise<AdminFieldSet>;
   adminFields?: AdminFieldSet;
@@ -98,7 +96,6 @@ export function StyleSection({
   scaleTags,
   devFields,
   speedKind,
-  paceBarely,
   loadAdminFields,
   adminFields,
   errors = NO_FIELD_ERRORS,
@@ -217,8 +214,7 @@ export function StyleSection({
           onPace={(notch) => emit(editPace(value, notch))}
           onReset={() => emit(resetPace(value))}
           error={errors.pace}
-          {...(speedKind === "asked" ? { note: { id: `${idBase}-pace-note`, text: paceBarely ? m.paceBarely : m.paceAsked } } : {})}
-          noteLive={paceBarely !== undefined}
+          {...(speedKind === "asked" ? { note: { id: `${idBase}-pace-note`, text: m.paceAsked } } : {})}
         />
       ))}
 

@@ -92,7 +92,7 @@ const HOOK = "https://bot.example.com/hook";
 
 type Display = { supplier: string; name: string; version: string; known: boolean; raw: string };
 // #666: the browser's view names every voice by its SLUG (voices, equivalentOf keys / values, profile.voiceId).
-type Entry = { engineTag: string; voices: Array<{ slug: string; label: string }>; equivalentOf: Record<string, string | null>; served?: Display; controls: Array<{ key: string; speedKind?: string }>; paceBarely?: true; answerAtRisk?: true };
+type Entry = { engineTag: string; voices: Array<{ slug: string; label: string }>; equivalentOf: Record<string, string | null>; served?: Display };
 type View = {
   profile: { voiceId: string; language?: { preferred: string } } | null;
   engineTag: string | null;
@@ -663,10 +663,6 @@ async function main() {
       // Presence: the account's OpenAI option DOES list Hebrew, so the « never he » above is GPT-Live's own rule.
       assert.ok(Object.keys(gv.byOption![OPENAI_KEY].byLanguage).includes("he"), "presence: OpenAI's option lists he");
       const glFr = gv.byOption![GL_KEY].byLanguage.fr;
-      // Said BEFORE the save: no speed setting, and the pace barely moves this voice; OpenAI's own option says neither.
-      const paceOf = (e: typeof glFr) => [e.controls.find((c) => c.key === "speed")?.speedKind, e.paceBarely ?? false, e.answerAtRisk ?? false];
-      assert.deepEqual(paceOf(glFr), ["asked", true, false], "on: GPT-Live's option says how it takes the pace");
-      assert.deepEqual(paceOf(gv.byOption![OPENAI_KEY].byLanguage.fr), ["exact", false, false], "presence: OpenAI's option does not");
       const pick = glFr.equivalentOf[storedId] ?? storedId;
       gr = await patch(O, K.o1, { profile: { voiceId: pick, language: { preferred: "fr" } }, engineTag: glFr.engineTag, ifMatch: gv.ifMatch, engineOption: GL_KEY });
       assert.equal(gr.status, 200, `on: GPT-Live saved (${JSON.stringify(gr.body)})`);
