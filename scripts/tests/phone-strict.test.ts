@@ -62,7 +62,10 @@ assert.ok(compared > 10_000, "presence control");
   assert.deepEqual(rejected.map((r) => [r.row, r.reason]), [[2, "duplicate"], [3, "invalid_phone"]]);
 
   const staff = { caller: "+33639980013", ownerWhatsapp: "+33 (0)6 39 98 00 13", env: {} };
-  assert.equal(callerIsAccountStaff(staff), true, "an owner number saved with (0) is recognised");
+  assert.equal(callerIsAccountStaff(staff), true, "compared in the clean form");
+  // The settings routes strip the brackets themselves before saving, so the
+  // stored value may already be the wrong number: not repaired here.
+  assert.equal(callerIsAccountStaff({ ...staff, ownerWhatsapp: "+330639980013" }), false);
   assert.deepEqual([...parseAdminPhoneNumbers("+33 (0)6 39 98 00 13,+972 (0)55 555 0100").numbers], ["+33639980013", "+972555550100"]);
 }
 
