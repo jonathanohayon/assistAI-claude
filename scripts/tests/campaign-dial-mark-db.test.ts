@@ -10,7 +10,10 @@
 //       written, dialled at a later tick (presence control of the requeue);
 //   (c) the row left 'claimed' between the claim and the dial → not dialled;
 //   (d) a result landing right after the dial is never overwritten;
-//   (e) a normal tick: 'calling' / 'dialing', dialed 1, event campaign_dial.
+//   (e) a normal tick: 'calling' / 'dialing', dialed 1, event campaign_dial;
+//   (f) the dial's outcome is UNKNOWN (the request was sent, then a timeout
+//       or a lost connection: the phone may be ringing) → never queued again
+//       by itself: it stays 'calling', and no later tick dials it.
 // Run with:  bash scripts/campaign-dial-mark-db.sh
 // Skipped in a plain `npm test`. Mock data only (example.test, +1555 numbers).
 
@@ -254,6 +257,35 @@ async function main() {
   assert.deepEqual(dialEvents[0].metadata, { campaignId: CAMPAIGN, contactId: ALICE, attempt: 1 }, "(e) the event's metadata, unchanged");
   assert.equal((await eventsOf("campaign_dial_failed")).length, 0);
   console.log("  ok (e) normal tick: 'calling' / 'dialing' before the dial, dialed 1, campaign_dial written");
+
+  // ── (f) Unknown outcome: the request left, no answer came back ───────────
+  // The dialer marks its error the way lib/campaigns/dial.ts does once the
+  // request that places the call has been sent and no clear refusal came
+  // back. The call may be ringing: queuing the contact again would call the
+  // same person twice.
+  await seed([[ALICE, "+15550109001", "Mock Alice"]]);
+  const lostAnswer = async () => {
+    throw Object.assign(new Error("mock: the request timed out"), { dialOutcome: "unknown" });
+  };
+  const unknown = await dispatchDueJobs(10, "cron", deps(lostAnswer));
+  assert.deepEqual(unknown, { claimed: 1, dialed: 0, failed: 1 }, "(f) counted as failed: we cannot say it was placed");
+  const kept = await contact(ALICE);
+  assert.equal(kept.status, "calling", "(f) an unknown outcome is NOT put back in the queue");
+  assert.equal(kept.call_state, "dialing", "(f) the mark is kept as it was");
+  const unknownEvents = await eventsOf("campaign_dial_failed");
+  assert.equal(unknownEvents.length, 1, "(f) one campaign_dial_failed event");
+  assert.deepEqual(
+    unknownEvents[0].metadata,
+    { campaignId: CAMPAIGN, contactId: ALICE, outcome: "unknown" },
+    "(f) the event says the outcome is unknown",
+  );
+  assert.equal((await eventsOf("campaign_dial")).length, 0, "(f) not reported as a placed call either");
+  await db.execute(sql`UPDATE campaign_contacts SET next_attempt_at = NULL WHERE id = ${ALICE}`);
+  await dispatchDueJobs(10, "cron", deps());
+  await dispatchDueJobs(10, "cron", deps());
+  assert.equal(dialsOf(ALICE).length, 1, "(f) later ticks never dial that contact again");
+  assert.equal((await contact(ALICE)).status, "calling");
+  console.log("  ok (f) unknown dial outcome: stays 'calling', failed 1, never dialled again over 3 ticks");
 
   assert.equal(g.__campgateDials!.length, 0, "the dial module was never reached");
   assert.deepEqual(networkAttempts, [], "no network attempt");
