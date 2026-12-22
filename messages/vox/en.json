@@ -943,22 +943,6 @@
         "switchOn": "On",
         "switchOff": "Off",
         "name": "Name",
-        "numberChoice": {
-          "choose": "Choose a number",
-          "taken": "Your agent has its number: {number}.",
-          "contact": "Write to us",
-          "why": {
-            "has_number": "This agent already has its number. Reload the page to see it.",
-            "trial_number_used": "Your trial includes one number, and it is already used.",
-            "paid_extra_unavailable": "A number for an extra agent is not available yet.",
-            "numbers_closed": "Numbers open soon.",
-            "daily_cap": "New numbers are paused for today. Try again tomorrow.",
-            "limit_reached": "Your account has reached its limit.",
-            "claim_in_progress": "A number is being set up for this agent. Reload the page in a moment.",
-            "account_inactive": "Your account has no active plan: a number comes with the plan.",
-            "not_included": "Your plan does not include a number."
-          }
-        },
         "url": "Agent address",
         "urlPlaceholder": "https://",
         "urlKept": "Saved",

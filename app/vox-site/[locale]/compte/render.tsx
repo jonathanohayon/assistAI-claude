@@ -10,7 +10,6 @@ import { AddLine, AgentList, voxDate } from "@/components/vox/AgentList";
 import { AgentWizard } from "@/components/vox/AgentWizard";
 import { Button, TextLink } from "@/components/vox/Button";
 import { voxT } from "@/components/vox/i18n";
-import { NumberChoice } from "@/components/vox/NumberChoice";
 import { voxHref } from "@/components/vox/routes";
 import { voxSupportHref } from "@/components/vox/support";
 import { voxTrialReused } from "@/components/vox/trial-reused";
@@ -27,7 +26,7 @@ import { VOX_APP_SHELL_SERVED } from "@/lib/vox-app-shell-switch";
 import { PageHead } from "@/components/vox/Section";
 import { ZoneLine } from "@/components/vox/ZoneLine";
 import { connectorNumbersOpen } from "@/lib/connectors/numbers-switch";
-import { graceAction, testAccountAction } from "@/lib/grace-banner";
+import { testAccountAction } from "@/lib/grace-banner";
 import { voxMicTestEnabled } from "@/lib/live-test/voice-test";
 import { voxEngineChoiceEnabled } from "@/lib/voice/engine-choice-switch";
 import { supportWhatsappUrl } from "@/lib/support-contact";
@@ -44,13 +43,7 @@ export async function renderAgentsPage(locale: string, deps: VoxAccountDeps, she
   const l = await requireVox(locale);
   const t = voxT(l);
   const account = await loadVoxAccount(l, deps);
-  const { view, userId, isAdmin, timeZone, numberReleasedAtPause, trialPaused, expiredGrace } = account;
-  // One read for the whole list, only when a card offers its number step; a failed read keeps « Reprendre ».
-  const availabilities =
-    deps.loadNumberAvailabilities && view.agents.some((a) => a.resume)
-      ? await Promise.resolve(deps.loadNumberAvailabilities({ userId, sessionIsAdmin: isAdmin })).catch(() => null)
-      : null;
-  const canTakeNumber = view.agents.filter((a) => availabilities?.[a.id]?.ok === true).map((a) => a.id);
+  const { view, isAdmin, timeZone, numberReleasedAtPause, trialPaused, expiredGrace } = account;
   // Task G: CONNECTOR_NUMBERS read HERE with the wizard's own rule
   // (wizard-source.ts); the empty state gets the boolean only.
   const numbersOpen = connectorNumbersOpen(isAdmin, deps.env);
@@ -79,7 +72,6 @@ export async function renderAgentsPage(locale: string, deps: VoxAccountDeps, she
           paused={trialPaused === true}
           trialReused={voxTrialReused(account)}
           trialDeferred={voxTrialDeferred(account)}
-          canTakeNumber={canTakeNumber}
           supportUrl={supportWhatsappUrl("vox", l, deps.env)}
         />
       </div>
@@ -208,28 +200,11 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
   // B7 + #483, read on the server: the saved address and this agent's voice choice.
   // « Voix et style »: the connector's voice view (a real connector only; a legacy card has none).
   const viewer = isAdmin ? "admin" : "tenant";
-  const [detail, choice, voiceView, availability] = await Promise.all([
+  const [detail, choice, voiceView] = await Promise.all([
     deps.loadDetail ? deps.loadDetail(userId, agent.id) : null,
     deps.loadVoiceChoice ? deps.loadVoiceChoice(userId, agent.derived ? null : agent.id) : null,
     deps.loadVoiceView && !agent.derived ? deps.loadVoiceView(userId, agent.id, viewer).catch(() => null) : null,
-    // Only an agent without a number, where the page can act on it; a failed read never breaks the page.
-    agent.numberLine === "none" && access.write && deps.loadNumberAvailability
-      ? Promise.resolve(deps.loadNumberAvailability({ userId, sessionIsAdmin: isAdmin }, agent.id)).catch(() => null)
-      : null,
   ]);
-  const numberChoice = availability
-    ? {
-        ok: availability.ok,
-        row: (
-          <NumberChoice
-            locale={l}
-            agentId={agent.id}
-            availability={availability}
-            planAction={graceAction(voxOrdersOn(deps.env), voxHref(l, "billing"), supportWhatsappUrl("vox", l, deps.env) ?? voxSupportHref(t("activate.greeting"), voxSupportEmail(deps.env)))}
-          />
-        ),
-      }
-    : undefined;
   const voiceChoice = voxVoiceChoiceView(choice);
   // The block owns the voice when it shows (one voice picker per page); otherwise the editor keeps its row.
   const block = voiceView && voiceView.profile ? voiceView : null;
@@ -290,7 +265,6 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
           {...(mic ? { micOn: true } : {})}
           docLinks={voxAgentDocLinks(l)}
           numbersOpen={numbersOpen}
-          {...(numberChoice ? { numberChoice } : {})}
         />
         {/* F4: the zone of the last call / last test, named once. */}
         {agent.lastCallAt || agent.lastTestAt ? <ZoneLine zone={timeZone} t={t} /> : null}
