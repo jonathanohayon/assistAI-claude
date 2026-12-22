@@ -217,7 +217,7 @@
       "media": {
         "label": "Exemple d'appel avec deux agents, bientôt disponible",
         "title": "Conférence avec vos agents",
-          "mode": "mains libres",
+        "mode": "mains libres",
         "you": "Vous",
         "speaker": "{who} : ",
         "agents": {
@@ -1121,8 +1121,16 @@
         },
         "number": {
           "intro": "Votre agent reçoit son propre numéro. Vos appelants le composent pour lui parler.",
-          "country": "Choisissez {phrase} ({prefix}) parmi ceux proposés.",
-          "countries": "{count, plural, one {Votre numéro sera pris dans ce pays : {list}.} other {Votre numéro sera pris dans l'un de ces pays : {list}.}}",
+          "countryPick": {
+            "label": "Pays",
+            "help": "Cherchez par nom, par code du pays ou par indicatif.",
+            "soon": "Bientôt",
+            "noMatch": "Aucun pays ne correspond.",
+            "reasons": {
+              "documents": "Bientôt : justificatifs demandés par ce pays",
+              "unavailable": "Pas encore proposé"
+            }
+          },
           "offer": "Numéros proposés",
           "picked": "Numéro choisi",
           "another": "Voir d'autres numéros",
@@ -1135,6 +1143,7 @@
           "taking": "Attribution du numéro…",
           "loading": "Recherche d'un numéro…",
           "none": "Aucun numéro n'est disponible pour l'instant. Réessayez plus tard.",
+          "noneCountry": "Aucun numéro n'est disponible dans ce pays pour l'instant. Choisissez un autre pays ou réessayez plus tard.",
           "noneContains": "Aucun numéro disponible ne contient « {digits} ». Essayez d'autres chiffres ou videz le champ.",
           "contains": {
             "label": "Contient",

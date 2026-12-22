@@ -217,7 +217,7 @@
       "media": {
         "label": "Sample call with two agents, coming soon",
         "title": "Conference with your agents",
-          "mode": "hands-free",
+        "mode": "hands-free",
         "you": "You",
         "speaker": "{who}: ",
         "agents": {
@@ -1121,8 +1121,16 @@
         },
         "number": {
           "intro": "Your agent gets its own number. Your callers dial it to talk to it.",
-          "country": "Pick {phrase} ({prefix}) from the ones offered.",
-          "countries": "{count, plural, one {Your number will be taken in this country: {list}.} other {Your number will be taken in one of these countries: {list}.}}",
+          "countryPick": {
+            "label": "Country",
+            "help": "Search by name, country code or dialling code.",
+            "soon": "Soon",
+            "noMatch": "No country matches.",
+            "reasons": {
+              "documents": "Soon: this country asks for documents",
+              "unavailable": "Not offered yet"
+            }
+          },
           "offer": "Numbers offered",
           "picked": "Number picked",
           "another": "See other numbers",
@@ -1135,6 +1143,7 @@
           "taking": "Assigning the number…",
           "loading": "Looking for a number…",
           "none": "No number is available right now. Try again later.",
+          "noneCountry": "No number is available in this country right now. Pick another country or try again later.",
           "noneContains": "No available number contains “{digits}”. Try other digits or clear the field.",
           "contains": {
             "label": "Contains",

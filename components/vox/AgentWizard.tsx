@@ -47,7 +47,8 @@ import { DrawnCheck } from "./DrawnCheck";
 import { InfoTip, type VoxAgentTips } from "./InfoTip";
 import { Input, Select } from "./Field";
 import type { VoxLocale } from "./locales";
-import { numberCountryLine } from "./number-country";
+import type { CountryRows } from "./country-search";
+import { CountryPicker } from "./CountryPicker";
 import { NumberCopy } from "./NumberCopy";
 import { fillSampleAgent, isSampleAgentUrl } from "./sample-agent";
 import { SampleAddressRow, sampleAddressOffered } from "./SampleAddressRow";
@@ -105,6 +106,11 @@ export type AgentWizardProps = {
    */
   numberRefusal?: NumberGateRefusal | null;
   /**
+   * The countries a number can be chosen in, named by the server
+   * (country-search.ts countryRows). null / absent = numbers are closed: no field.
+   */
+  numberCountries?: CountryRows | null;
+  /**
    * The agents this account may have (the server's page.limits.max, read
    * from the connector limits in force): the create's trial_limit sentence
    * names it. Absent = the default trial limit (trial_limit only happens in
@@ -128,14 +134,14 @@ function problemKey(p: DetailsProblem | null, field: DetailsProblem["field"]): s
   return p && p.field === field ? `account.wizard.details.problem.${p.field}.${p.reason}` : null;
 }
 
-export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, supportEmail, supportUrl, voiceChoice, engineChoice = false, tips, sampleAgent, contract, numberCost = null, numberRefusal = null, agentMax = DEFAULT_CONNECTOR_LIMITS.trial }: AgentWizardProps) {
+export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, supportEmail, supportUrl, voiceChoice, engineChoice = false, tips, sampleAgent, contract, numberCost = null, numberRefusal = null, numberCountries = null, agentMax = DEFAULT_CONNECTOR_LIMITS.trial }: AgentWizardProps) {
   const t = useTranslations("Vox");
   const ids = useId();
   // The voices offered: the server's voiceChoice, through ONE function (components/vox/voices.ts).
   const voiceIds = voxPickableVoices(voiceChoice).map((v) => v.slug);
   // The app shell's rail re-reads after each successful write: the create, a step-1 change, a stored test, a claim (a no-op outside the shell).
   const refreshRail = useVoxRailRefresh();
-  const w = useWizard({ writable: true, numbersOpen, allowedPorts, voiceIds, initialVoiceId: voiceChoice?.current ?? null, resume: resume ?? undefined, numberRefusal, onChanged: refreshRail });
+  const w = useWizard({ writable: true, numbersOpen, allowedPorts, voiceIds, initialVoiceId: voiceChoice?.current ?? null, resume: resume ?? undefined, numberRefusal, country: numberCountries?.defaultCountry, onChanged: refreshRail });
   const heading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
   // A resumed agent: the first proposal on arrival.
@@ -407,9 +413,10 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
     // the status sentence BEFORE the button; after a failed search the button says « Réessayer », the
     // empty state keeps « Voir d'autres numéros » (numberListLook).
     const look = numberListLook(n);
-    const proposeLine = look.statusKey ? t(`account.wizard.number.${look.statusKey}`, { digits: n.searchedContains ?? "", min: CONTAINS_MIN, max: CONTAINS_MAX }) : "";
+    // Several countries to choose from: an empty one says to try another.
+    const elsewhere = look.statusKey === "none" && (numberCountries?.rows.filter((r) => r.reason === null).length ?? 0) > 1;
+    const proposeLine = look.statusKey ? t(`account.wizard.number.${elsewhere ? "noneCountry" : look.statusKey}`, { digits: n.searchedContains ?? "", min: CONTAINS_MIN, max: CONTAINS_MAX }) : "";
     const canClaim = numbersOpen && !n.blocked && n.offerState === "ready" && !!n.offer;
-    const countryLine = numberCountryLine(locale);
     const canPropose = numbersOpen && !n.blocked && n.proposeError !== "numbers_off" && n.proposeError !== "write_off";
     const proposeStatus = (
       <p className="vx-editor__status" role="status" data-propose={n.proposeError ?? n.offerState}>
@@ -420,12 +427,6 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
       <>
         {resume ? <p className="vx-note vx-account__readonly">{t("account.wizard.number.resumed")}</p> : null}
         <p className="vx-wizard__intro">{t("account.wizard.number.intro")}</p>
-        {numbersOpen && countryLine && !n.blocked ? (
-          // Where the number comes from, said BEFORE the purchase (the configured countries).
-          <p className="vx-wizard__intro" data-number-country>
-            {t(countryLine.key, countryLine.values)}
-          </p>
-        ) : null}
         {!numbersOpen ? (
           <p className="vx-note vx-account__readonly" data-numbers="off">
             {t("account.wizard.number.off")}
@@ -434,6 +435,11 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
           <div className="vx-wizard__split" data-wizard-split="number">
             <div className="vx-wizard__main">
               <Panel title={stepTitle("number")}>
+                {canPropose && numberCountries ? (
+                  <PanelRow label={<label htmlFor={`${ids}-country`}>{t("account.wizard.number.countryPick.label")}</label>}>
+                    <CountryPicker id={`${ids}-country`} rows={numberCountries.rows.map((r) => (r.reason === null && n.closed.includes(r.code) ? { ...r, reason: "unavailable" as const } : r))} value={n.country} disabled={n.claiming} onChange={(code) => void w.setCountry(code)} />
+                  </PanelRow>
+                ) : null}
                 {canPropose ? (
                   // « Contient » (#722): digits the number must carry; checked by the store before sending, then by the server.
                   <PanelRow label={<label htmlFor={`${ids}-contains`}>{t("account.wizard.number.contains.label")}</label>}>
