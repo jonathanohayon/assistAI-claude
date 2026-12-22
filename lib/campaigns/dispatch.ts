@@ -81,6 +81,9 @@ export function dialFailureBackoffMinutes(attempts: number): number | null {
 }
 
 async function requeue(contactId: string): Promise<void> {
+  // Reached ONLY when no call was placed for certain. A dial whose outcome is
+  // unknown (lib/campaigns/dial-outcome.ts) never comes here: the loop leaves
+  // that contact 'calling', it is neither queued again nor ended by this rule.
   // ONE statement, decided on the row's own attempts (already incremented by
   // the claim): no read-then-write. Below the maximum → queued, due after the
   // backoff; at the maximum → 'failed', a final status that a relaunch of the

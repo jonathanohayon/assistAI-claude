@@ -13,6 +13,10 @@
 // Before the fix the contact was queued again with NO next_attempt_at and
 // with no limit on attempts: claimed and dialled at every cron tick, for ever.
 //
+// The rule applies ONLY to a dial that certainly placed no call. A dial whose
+// outcome is unknown (lib/campaigns/dial-outcome.ts: the request left, then a
+// timeout or a lost connection) never goes through it: case (e).
+//
 // Run with:  bash scripts/campaign-dial-failure-db.sh
 // Skipped in a plain `npm test`. Mock data only (example.test, +1555 numbers).
 
@@ -55,6 +59,8 @@ const BLOCKED_NUMBER = "+15550109001";
 const FINE_NUMBER = "+15550109002";
 const FINE_LATE_NUMBER = "+15550109003";
 const GATED_NUMBER = "+15550109004";
+const UNKNOWN = id(0xd5); // added last: its dial fails with an UNKNOWN outcome (the phone may be ringing)
+const UNKNOWN_NUMBER = "+15550109005";
 
 async function main() {
   const { sql } = await import("drizzle-orm");
@@ -125,6 +131,7 @@ async function main() {
     dial: (async (o: { roomName: string; contactId: string; phoneNumber: string }) => {
       dialTries[o.contactId] = (dialTries[o.contactId] ?? 0) + 1;
       if (o.phoneNumber === BLOCKED_NUMBER) throw new Error("mock trunk refusal");
+      if (o.phoneNumber === UNKNOWN_NUMBER) throw Object.assign(new Error("mock: the request timed out"), { dialOutcome: "unknown" });
       return { roomName: o.roomName, participantId: "PA_mock" };
     }) as never,
     salesTrialGate: async (userId: string) => (userId === TRIAL_USER ? ("sales_trial_ended" as const) : null),
@@ -261,6 +268,33 @@ async function main() {
   await tick();
   assert.equal(tries(BLOCKED), 4, "after the relaunch's failure: never dialled again");
   console.log("  ok (d) relaunch: the 'failed' contact is queued again with attempts 3 (not reset); one more try, then straight to 'failed'");
+
+  // (e) An UNKNOWN outcome never goes through the backoff-and-stop rule: the
+  //     call may exist, so the contact is neither queued again (no
+  //     next_attempt_at) nor ended as 'failed'. It stays 'calling' and no
+  //     later tick dials it.
+  await db.execute(sql`INSERT INTO campaign_contacts (id, campaign_id, user_id, phone_number, contact_name) VALUES
+    (${UNKNOWN}, ${CAMPAIGN}, ${TENANT}, ${UNKNOWN_NUMBER}, 'Mock Unknown')`);
+  const unknownTick = await tick();
+  assert.ok(lastClaimed.includes(UNKNOWN), "(e) the new contact is claimed");
+  assert.equal(unknownTick.failed, 1, "(e) counted as failed: we cannot say the call was placed");
+  assert.equal(tries(UNKNOWN), 1, "(e) one dial try");
+  const assertKept = async (what: string) => {
+    const c = await contact(UNKNOWN);
+    assert.deepEqual(
+      [c.status, c.attempts, c.callState, c.nextAttemptAt],
+      ["calling", 1, "dialing", null],
+      `${what}: still 'calling' / 'dialing', 1 attempt, no next_attempt_at (not queued, not 'failed')`,
+    );
+  };
+  await assertKept("(e) after the unknown outcome");
+  for (let i = 0; i < 3; i++) {
+    await tick();
+    assert.ok(!lastClaimed.includes(UNKNOWN), "(e) a later tick does not claim it");
+  }
+  assert.equal(tries(UNKNOWN), 1, "(e) never dialled again");
+  await assertKept("(e) three ticks later");
+  console.log("  ok (e) unknown outcome: outside the rule: stays 'calling', no next_attempt_at, not 'failed', 1 try after 4 ticks");
 
   assert.equal(g.__campgateDials!.length, 0, "the dial module was never reached");
   assert.deepEqual(network, [], "no network attempt");
