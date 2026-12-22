@@ -950,6 +950,8 @@ async function main() {
 
     const got = await take(0xe8);
     assert.equal(got.status, 201, JSON.stringify(got.body));
+    const [{ metadata: took }] = (await db.execute(sql`SELECT metadata FROM events WHERE event = 'connector_number_claimed' AND user_id = ${WORLD} ORDER BY created_at DESC LIMIT 1`)) as unknown as Array<{ metadata: { recheckMs?: unknown } }>;
+    assert.ok(Number.isInteger(took.recheckMs), "the time of the second check, for the admin");
     const [row] = (await db.execute(sql`SELECT country_code FROM phone_numbers WHERE phone_number = ${US(1)}`)) as unknown as Array<{ country_code: string }>;
     assert.equal(row.country_code, "US");
     const told = alerts[alerts.length - 1];
