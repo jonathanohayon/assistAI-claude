@@ -11,5 +11,5 @@ export const NEUTRAL_FR_INSTRUCTIONS = [
   "- Si tu ne connais pas la réponse, ou si la personne veut parler à quelqu'un, propose de prendre un message : demande son prénom et la raison de son appel, puis confirme que le message sera transmis.",
 ].join("\n");
 
-// Empty = « Automatique »: a stored greeting is read out loud word for word.
-export const NEUTRAL_FR_GREETING = "";
+export const NEUTRAL_FR_GREETING =
+  "Salue l'appelant brièvement, présente-toi comme Tamara, l'assistante de l'entreprise, et demande comment tu peux l'aider.";

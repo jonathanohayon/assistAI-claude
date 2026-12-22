@@ -2,8 +2,8 @@
 // Israeli privacy rules). Pure: no I/O.
 //
 // SHARED WITH THE CLIENT: the dashboard imports this module for inline
-// validation and the "Callers will hear" preview. No DB, env, node: or
-// server-only modules here: its one import is pure and imports nothing.
+// validation and the "Callers will hear" preview. Keep it import-free —
+// no DB, env, node: or server-only modules here.
 //
 // One function, `effectiveGreeting`, gives the greeting the caller hears.
 // It feeds BOTH the pre-rendered opener (greeting-audio, warm-up) and the
@@ -12,8 +12,6 @@
 //
 // Wording is gender-neutral for the agent AND the caller ("une intelligence
 // artificielle", "בינה מלאכותית", "an AI assistant").
-
-import { spokenStoredGreeting } from "@/lib/old-default-greetings";
 
 export type DisclosureLang = "fr" | "he" | "en";
 
@@ -104,11 +102,9 @@ export interface DisclosureConfig {
  * The greeting the caller hears. Disclosure OFF → tenant greeting unchanged
  * (may be ''). ON → tenant greeting + disclosure (unless it already says
  * it's an AI), or a one-sentence default greeting when the tenant has none.
- * One of our old defaults (an instruction, lib/old-default-greetings.ts)
- * counts as none: it must never be read to a caller.
  */
 export function effectiveGreeting(cfg: DisclosureConfig, businessName: string): string {
-  const greeting = spokenStoredGreeting(cfg.greetingInstructions);
+  const greeting = (cfg.greetingInstructions ?? "").trim();
   if (cfg.aiDisclosureEnabled === false) return greeting;
 
   const custom = (cfg.aiDisclosureText ?? "").trim().slice(0, AI_DISCLOSURE_MAX_LENGTH);

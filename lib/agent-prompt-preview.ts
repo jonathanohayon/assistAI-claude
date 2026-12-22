@@ -9,7 +9,6 @@
 // pas de drift code-vs-affichage à craindre — on lit les MÊMES strings
 // que celles injectées dans /api/agent/config.
 
-import { spokenStoredGreeting } from "@/lib/old-default-greetings";
 import type { BlockId } from "@/lib/agent-prompt-defaults";
 import type { AgentConfig } from "@/lib/db/schema";
 
@@ -246,7 +245,7 @@ export function buildAgentPromptPreview(opts: {
       // inline directe — sinon on sauvegarderait la version wrappée dans
       // greeting_instructions et on la double-wrapperait au prochain appel.
       // Même pattern que le bloc admin_global ci-dessus.
-      content: spokenStoredGreeting(config.greetingInstructions) || "(vide)",
+      content: config.greetingInstructions?.trim() || "(vide)",
       editable: { scope: "tenant", field: "greetingInstructions" },
     },
     ...orderedBlocks,

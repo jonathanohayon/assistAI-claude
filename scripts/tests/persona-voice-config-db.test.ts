@@ -312,9 +312,7 @@ async function main() {
     const after = await cfgOf(uid);
     moved(after);
     const voice = inboundLegacyVoiceUpdates({ ...after, voiceConfig: before.voiceConfig }, {}).voiceConfig;
-    const refreshed = inboundPersonaAfterLegacy({ ...after, personaConfig: before.personaConfig }, {});
-    // A reset keeps no previous sentence behind « Automatique »; every other writer does.
-    const personaCfg = label.includes("internal-apply-default-prompt") ? { ...refreshed, greeting: { mode: "auto", text: "" } } : refreshed;
+    const personaCfg = inboundPersonaAfterLegacy({ ...after, personaConfig: before.personaConfig }, {});
     assert.deepEqual(after.voiceConfig, voice, `${label}: voice_config = the helper's output on the columns`);
     assert.deepEqual(after.personaConfig, personaCfg, `${label}: persona_config = the helper's output on the columns`);
     assert.equal((after.voiceConfig as { voiceId: string }).voiceId, after.voice, `${label}: voiceId follows the column`);

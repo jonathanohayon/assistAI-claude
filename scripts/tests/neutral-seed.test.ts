@@ -14,9 +14,8 @@ for (const l of LANGS) {
   const s = neutralSeed(l);
   for (const t of [s.instructions, s.greeting]) {
     assert.doesNotMatch(t, FACTS, `${l}: ${t.slice(0, 80)}`);
+    assert.ok(t.includes(DEFAULT_AGENT_NAME), `${l}: names the agent`);
   }
-  assert.ok(s.instructions.includes(DEFAULT_AGENT_NAME), `${l}: names the agent`);
-  assert.equal(s.greeting, "", `${l}: no stored greeting (« Automatique »), it would be read word for word`);
   assert.equal(s.primaryLanguage, l);
   assert.ok(s.instructions.length < 900, `${l}: short`);
 }

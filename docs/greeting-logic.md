@@ -53,11 +53,6 @@ TenantAgent.onEnter()
 this.session.generateReply({ instructions?: greetInstructions })
 ```
 
-> **The stored greeting is read word for word.** It must be a sentence for the
-> caller, never an instruction to the agent. New accounts store an empty one
-> (« Automatique »). Our old defaults were instructions: the web app treats them
-> as empty (`lib/old-default-greetings.ts`), so the worker never receives them.
-
 ### 2. Construction de `greetInstructions` (agent.ts ~ligne 860)
 
 ```ts
