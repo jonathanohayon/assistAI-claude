@@ -52,6 +52,7 @@ function AgentCard({
   t,
   numberReleased,
   trialReused = false,
+  canTakeNumber = false,
 }: {
   agent: VoxAgent;
   locale: VoxLocale;
@@ -59,6 +60,7 @@ function AgentCard({
   t: T;
   numberReleased: boolean;
   trialReused?: boolean;
+  canTakeNumber?: boolean;
 }) {
   const name = agentName(agent, t);
   // VP 04/12: the paused trial released this card's number (detached first, so
@@ -103,7 +105,7 @@ function AgentCard({
         </p>
       ) : agent.resume && !reusedIdle ? (
         <p className="vx-agent__open" data-resume>
-          <TextLink href={voxResumeHref(locale, agent.id)}>{t("account.agents.resume")}</TextLink>
+          <TextLink href={voxResumeHref(locale, agent.id)}>{t(canTakeNumber ? "account.agent.numberChoice.choose" : "account.agents.resume")}</TextLink>
         </p>
       ) : null}
     </li>
@@ -202,6 +204,7 @@ export function AgentList({
   trialReused = false,
   trialDeferred = false,
   supportUrl = null,
+  canTakeNumber = [],
 }: {
   view: VoxAgentsView;
   locale: VoxLocale;
@@ -218,6 +221,8 @@ export function AgentList({
   trialDeferred?: boolean;
   /** The support WhatsApp link (lib/support-contact.ts via the page's server, null while unset): the released notice's and the deferred line's link. */
   supportUrl?: string | null;
+  /** The agents that can take a number now (the server's number-availability): « Choisir un numéro » in place of « Reprendre », same target. */
+  canTakeNumber?: readonly string[];
 }) {
   const t = voxT(locale);
   // A deferred account is never « reused » (the loader forces it; kept here too: one line only).
@@ -258,7 +263,7 @@ export function AgentList({
       ) : (
         <ul className="vx-agents" aria-label={t("account.agents.listLabel")}>
           {view.agents.map((a) => (
-            <AgentCard key={a.id} agent={a} locale={locale} timeZone={timeZone} t={t} numberReleased={numberReleased} trialReused={reused || trialDeferred} />
+            <AgentCard key={a.id} agent={a} locale={locale} timeZone={timeZone} t={t} numberReleased={numberReleased} trialReused={reused || trialDeferred} canTakeNumber={canTakeNumber.includes(a.id)} />
           ))}
         </ul>
       )}

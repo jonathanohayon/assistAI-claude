@@ -27,6 +27,7 @@
 //   (.vx-panel).
 // Every refusal is one sentence from the copy, by kind: never a raw code.
 import { useEffect, useId, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 
 import { createSeesPlan } from "@/lib/connectors/client/claim-see-plan";
@@ -56,6 +57,7 @@ import { useVoxRailRefresh } from "./rail-refresh";
 import { voxAgentHref, voxHref } from "./routes";
 import { SecretField } from "./SecretField";
 import { testStateMessage } from "./test-result";
+import { useToast } from "./Toast";
 import { VoicePicker } from "./VoicePicker";
 import { voxPickableVoices, type VoxVoiceChoice } from "./voices";
 
@@ -141,6 +143,17 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
   useEffect(() => {
     if (resume && numbersOpen) void propose();
   }, [resume, numbersOpen, propose]);
+  // An existing agent that just took its number: back to its page, which shows it (replace: « back » never returns here).
+  const router = useRouter();
+  const toast = useToast();
+  const claimed = w.number.claimed;
+  useEffect(() => {
+    if (!resume || !claimed) return;
+    toast("success", t("account.agent.numberChoice.taken", { number: formatPhone(claimed) }));
+    router.replace(voxAgentHref(locale, resume.id));
+    // Once per claim: the other values never change for a mounted wizard.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [claimed]);
   // Focus follows the step (not on the first render).
   useEffect(() => {
     if (first.current) {
