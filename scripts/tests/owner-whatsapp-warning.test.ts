@@ -52,7 +52,7 @@ for (const l of ["fr", "en", "he"]) {
 const form = readFileSync("app/[locale]/dashboard/config-form.tsx", "utf8");
 assert.match(form, /ownerWhatsappInvalid: _servedFact, ownerWhatsapp, transferNumber, \.\.\.rest \} = form;/);
 assert.match(form, /\.\.\.\(ownerWhatsapp !== ownerWhatsappBase \? \{ ownerWhatsapp \} : \{\}\)/);
-assert.match(form, /data\?\.error === "invalid_owner_whatsapp"\) \{\s*setOwnerWhatsappRefused\(true\);\s*setActiveTile\("notifs"\);/);
+assert.match(form, /data\?\.error === "invalid_owner_whatsapp"\) \{\s*setOwnerWhatsappRefused\(true\);\s*setActiveTile\("notifs"\);[^}]*setError\(t\("saveStoppedOwnerWhatsapp"\)\);/);
 
 // The first display and the checklist use the server's own check, for the owner and for an admin.
 for (const f of ["app/[locale]/dashboard/config/config-page.tsx", "app/admin/users/[userId]/admin-config-page.tsx"]) assert.match(readFileSync(f, "utf8"), /ownerWhatsappInvalid: ownerWhatsappInvalid\(config\.ownerWhatsapp\)/, f);

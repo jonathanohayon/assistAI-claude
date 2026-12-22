@@ -612,7 +612,10 @@ export function ConfigForm({
 
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setDirty(true);
-    if (key === "ownerWhatsapp") setOwnerWhatsappRefused(false);
+    if (key === "ownerWhatsapp" && ownerWhatsappRefused) {
+      setOwnerWhatsappRefused(false);
+      setError(null);
+    }
     setForm((prev) => {
       const next = { ...prev, [key]: value };
       return next;
@@ -765,7 +768,8 @@ export function ConfigForm({
         if (data?.error === "invalid_owner_whatsapp") {
           setOwnerWhatsappRefused(true);
           setActiveTile("notifs");
-          setError(t("ownerWhatsappRefused"));
+          // The field says what is wrong; the dock, that other edits still wait.
+          setError(t("saveStoppedOwnerWhatsapp"));
           setFocusInvalidTick((n) => n + 1);
           return;
         }
