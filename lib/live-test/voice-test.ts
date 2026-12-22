@@ -27,6 +27,10 @@
 //                                        free text, a voice the picker doesn't
 //                                        offer, a wrong type, a style control
 //                                        not shown on the engine): NO token, nothing counted
+//   403 { error: "trial_ended" | "trial_not_started" | "subscription_expired" }
+//                                        the account's calls are refused (THE
+//                                        calls' own gate, lib/live-test/
+//                                        account-gate.ts): no token, nothing counted
 //   409 { error: "connector_off" }       the connector is switched off (a call
 //                                        would not reach it): no token, nothing counted
 //   409 { error: "not_testable" }        no saved voice to apply over (no agent
@@ -58,6 +62,7 @@ import {
   VOICE_TEST_MAX_SECONDS,
   VOICE_TEST_PER_ACCOUNT_LIMIT,
   VOICE_TEST_WINDOW_MS,
+  type TestAccountError,
   type VoiceTestError,
 } from "@/lib/live-test/policy";
 import { testMarkerProfile, testVoiceEdit, type TestEditDeps } from "@/lib/live-test/voice-test-profile";
@@ -101,6 +106,8 @@ export interface VoiceTestDeps {
   accountSite(userId: string): Promise<string | null>;
   /** A LIVE connector of `userId` (deleted_at null), else null. */
   findConnector(connectorId: string, userId: string): Promise<{ id: string; mode: string; enabled: boolean; voiceConfig: unknown } | null>;
+  /** The calls' own account gate (lib/live-test/account-gate.ts); null = the account's calls are served. */
+  accountRefusal(userId: string): Promise<TestAccountError | null>;
   /** The voice edit's inputs (the save's: engine, account voice, opened styles; the shared core). */
   edit: TestEditDeps;
   configured(): boolean;
@@ -157,7 +164,11 @@ export async function handleVoiceTestSession(req: Request, deps: VoiceTestDeps):
   // The tenant's OWN live connector: another account's id reads as absent.
   const connector = await deps.findConnector(body.connectorId, userId);
   if (!connector) return fail("not_found", 404);
-  // The FIRST guard (the call config ignores the override for it too): a
+  // The account first: with the trial over, nothing done to the agent would
+  // make the test start (the session's config is refused, the worker hangs up).
+  const refused = await deps.accountRefusal(userId);
+  if (refused) return fail(refused, 403);
+  // Then the agent's guard (the call config ignores the override for it too): a
   // switched-off connector is never tested.
   if (!connector.enabled) return fail("connector_off", 409);
 

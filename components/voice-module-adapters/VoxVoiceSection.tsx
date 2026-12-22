@@ -8,7 +8,7 @@
 import { useCallback, useContext, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 
-import type { VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale, VoiceTestSession } from "@/components/voice-module/types";
+import type { VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale, VoiceTestAccountAction, VoiceTestSession } from "@/components/voice-module/types";
 import { stopVoicePreview, VoiceModule } from "@/components/voice-module/VoiceModule";
 import { remainingFieldErrors } from "@/components/voice-module/field-errors";
 // Vox's CSS for the module, in this order after the module: its utilities (vox's own Tailwind build is prefix(vx)
@@ -44,13 +44,15 @@ export type VoxVoiceSectionProps = {
   io?: VoiceStyleIO;
   /** The page's mic rule (VOX_MIC_TEST=on, the tenant's own session that may write): the module's mic card. */
   micTest?: boolean;
+  /** The link of a mic test refused for the account's state (the page's server decides: plans or support). */
+  testAccountAction?: VoiceTestAccountAction | null;
   /** The mic test's transport (tests inject one); default: the mic adapter's (./vox-test.ts, the live vox transport). */
   startTest?: (draft: VoiceModuleDraft) => Promise<VoiceTestSession>;
   /** M3: VOX_ENGINE_CHOICE=on and the view carries the engine choice: the engine row. Absent = none. */
   engineChoiceOn?: true;
 };
 
-export function VoxVoiceSection({ locale, connectorId, target, view: initialView, voiceChoice, samples, write, io, micTest = false, startTest: injectedStart, engineChoiceOn }: VoxVoiceSectionProps) {
+export function VoxVoiceSection({ locale, connectorId, target, view: initialView, voiceChoice, samples, write, io, micTest = false, testAccountAction, startTest: injectedStart, engineChoiceOn }: VoxVoiceSectionProps) {
   const t = useTranslations("Vox");
   const targetKey = target.viewer === "admin" ? `admin:${target.userId}` : "tenant";
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the target is keyed by its value
@@ -119,7 +121,7 @@ export function VoxVoiceSection({ locale, connectorId, target, view: initialView
         value={data.value}
         onChange={onChange}
         {...(data.capabilities.devLimits || data.capabilities.devSpeed ? { devFields: VOX_DEV_FIELDS } : {})}
-        {...(data.capabilities.micTest && startTest ? { startTest, testUsesDraft: true, testCarries: VOX_TEST_CARRIES, dirty } : {})}
+        {...(data.capabilities.micTest && startTest ? { startTest, testUsesDraft: true, testCarries: VOX_TEST_CARRIES, dirty, ...(testAccountAction ? { testAccountAction } : {}), ...(data.testEngine ? { testEngine: data.testEngine } : {}) } : {})}
         disabled={!write || busy}
         {...(data.engineStatus ? { engineStatus: data.engineStatus } : {})}
         {...(data.languageNote ? { languageNote: data.languageNote } : {})}
