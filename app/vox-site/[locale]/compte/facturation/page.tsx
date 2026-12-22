@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import type { VoxBillingQuery } from "@/components/vox/billing-order";
 import { voxT } from "@/components/vox/i18n";
 
 import { requireVox } from "../../guard";
@@ -18,6 +19,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   return voxPageMetadata(t("account.meta.billingTitle"), t("account.meta.billingDescription"));
 }
 
-export default async function VoxBillingPage({ params }: { params: Promise<{ locale: string }> }) {
-  return renderBillingPage((await params).locale, await defaultVoxBillingDeps());
+export default async function VoxBillingPage({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<VoxBillingQuery> }) {
+  // The query: the return from the payment page (?paid=1, ?payment=failed | cancelled), a question the server answers.
+  return renderBillingPage((await params).locale, await defaultVoxBillingDeps(), undefined, await searchParams);
 }
