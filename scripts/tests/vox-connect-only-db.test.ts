@@ -359,9 +359,6 @@ async function main() {
       if (mode === undefined) delete process.env.PRODUCT_ORDERS;
       else process.env.PRODUCT_ORDERS = mode;
       await nothing(`PRODUCT_ORDERS=${mode}`, [400, "product_orders_disabled"], () => create());
-      // Closed answers first, whatever `expected` holds.
-      for (const expected of [null, "x", { amount: 1, currency: "EUR", minutes: 1 }, { amount: price.monthly, currency: "EUR", minutes: price.minutes }])
-        await nothing(`PRODUCT_ORDERS=${mode} + expected ${JSON.stringify(expected)}`, [400, "product_orders_disabled"], () => create({ expected }));
     }
     process.env.PRODUCT_ORDERS = "on";
     process.env.CLIENT_AGENT = "admin";
@@ -382,7 +379,7 @@ async function main() {
       const pre = await create({ period, preview: true });
       assert.equal(pre.status, 200, JSON.stringify(await pre.clone().json()));
       assert.equal(((await pre.json()) as { amount: number }).amount, amount, "the preview: the catalogue's price");
-      const r = await create({ period, expected: { amount, currency: "EUR", minutes: price.minutes } });
+      const r = await create({ period });
       assert.equal(r.status, 200, JSON.stringify(await r.clone().json()));
       const [row] = (await exec(sql`SELECT id, plan_key, expected_amount, currency, products FROM payment_orders WHERE user_id = ${u} AND status = 'pending' ORDER BY created_at DESC LIMIT 1`)) as unknown as [
         { id: string; plan_key: string; expected_amount: number; currency: string; products: Array<{ kind: string; product: string }> },
@@ -437,42 +434,6 @@ async function main() {
       assert.match(await (await back()).text(), /payment=failed/);
       assert.deepEqual(await user(VOX_ENDED), before, "the account is unchanged");
       assert.equal(await count(sql`SELECT count(*)::int AS n FROM payment_orders WHERE id = ${orderId} AND status = 'failed'`), 1);
-    }
-    // 9f. « Payer » agrees to what was shown: any difference is refused BEFORE an order exists.
-    {
-      as(VOX_ENDED);
-      const right = { amount: price.monthly, currency: "EUR", minutes: price.minutes };
-      for (const expected of [undefined, null, "49", {}, { ...right, amount: String(right.amount) }, { amount: right.amount, currency: "EUR" }])
-        await nothing(`expected ${JSON.stringify(expected)}`, [400, "expected_required"], () => create({ expected }));
-      const preview = (await (await create({ preview: true })).json()) as Record<string, unknown>;
-      const { preview: flag, ...quoted } = preview;
-      assert.equal(flag, true);
-      for (const [label, expected] of [
-        ["one cent more", { ...right, amount: right.amount + 0.01 }],
-        ["one cent less", { ...right, amount: right.amount - 0.01 }],
-        ["another currency", { ...right, currency: "ILS" }],
-        ["more minutes shown", { ...right, minutes: right.minutes + 1 }],
-      ] as const) {
-        const before = await snapshot();
-        const r = await create({ expected });
-        // Exactly the price step's fields: nothing internal beside them.
-        assert.deepEqual([r.status, await r.json()], [409, { error: "amount_changed", ...quoted }], label);
-        assert.deepEqual(await snapshot(), before, `${label}: nothing written, HYP not called, no e-mail`);
-      }
-      // The account's own refusals come before the amount, session first of all.
-      g.__campgateSession = null;
-      const beforeOut = await snapshot();
-      assert.equal((await create({ expected: { ...right, amount: 1 } })).status, 401, "signed out before anything else");
-      assert.deepEqual(await snapshot(), beforeOut);
-      as(VOX_FREE);
-      await nothing("free unlimited before the amount", [409, "free_unlimited"], () => create({ expected: { ...right, amount: 1 } }));
-      as(VOX_ENDED);
-      // Presence: the same request with the right figures is an order, charged at the server's amount.
-      const orders = () => count(sql`SELECT count(*)::int AS n FROM payment_orders WHERE user_id = ${VOX_ENDED}`);
-      const n = await orders();
-      const ok = await create({ expected: { ...right, more: "ignored" } });
-      assert.deepEqual([ok.status, await orders()], [200, n + 1]);
-      assert.equal(mock.hypRequests.at(-1)!.params.Amount, price.monthly.toFixed(2));
     }
     console.log("ok: 9. B1: vox orders and renews connect (trial, early renewal, expired); refused card, closed switches and free unlimited change nothing");
   }
