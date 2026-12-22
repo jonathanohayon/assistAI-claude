@@ -7,6 +7,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { appSettings, campaignContacts } from "@/lib/db/schema";
 import { claimCampaignJobs, claimSkipped } from "@/lib/campaigns/claim";
+import { inCallHoursSql } from "@/lib/campaigns/call-hours";
 import { dialContact } from "@/lib/campaigns/dial";
 import { isDialOutcomeUnknown } from "@/lib/campaigns/dial-outcome";
 import { dialCallerId } from "@/lib/campaigns/from-number";
@@ -338,11 +339,7 @@ async function dryRunCounts(limit: number, campaignId?: string): Promise<DryRunC
     SELECT c.id,
       GREATEST(c.concurrency - (SELECT count(*) FROM campaign_contacts x
         WHERE x.campaign_id = c.id AND x.status IN ('claimed', 'calling')), 0)::int AS free_slots,
-      (EXTRACT(DOW FROM (now() AT TIME ZONE (c.call_window->>'timezone')))::int
-          IN (SELECT jsonb_array_elements_text(c.call_window->'days')::int)
-        AND EXTRACT(HOUR FROM (now() AT TIME ZONE (c.call_window->>'timezone')))::int >= (c.call_window->>'startHour')::int
-        AND EXTRACT(HOUR FROM (now() AT TIME ZONE (c.call_window->>'timezone')))::int < (c.call_window->>'endHour')::int
-      ) AS in_hours,
+      (${inCallHoursSql()}) AS in_hours,
       (SELECT count(*) FROM campaign_contacts cc
         WHERE cc.campaign_id = c.id AND cc.status = 'queued'
           AND (cc.next_attempt_at IS NULL OR cc.next_attempt_at <= now()))::int AS due

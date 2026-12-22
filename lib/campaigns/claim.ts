@@ -13,6 +13,7 @@
 
 import { sql, type SQL } from "drizzle-orm";
 
+import { inCallHoursSql } from "@/lib/campaigns/call-hours";
 import { db } from "@/lib/db";
 
 export interface CampaignJob {
@@ -121,16 +122,8 @@ export async function claimStatementUnlocked(
   // already in flight, so one tick could claim up to `limit` for a campaign.
   // FOR UPDATE can't sit with a window function: rank first, lock after.
   //
-  // The call hours are only evaluated for a timezone Postgres knows by name
-  // or abbreviation (any letter case, as AT TIME ZONE reads it). AT TIME ZONE
-  // raises on any other text, and that error used to fail the whole
-  // statement: one bad campaign stopped the claim of every campaign of every
-  // account. Such a campaign is now simply not claimed (never dialled at
-  // guessed hours, same as isInCallWindow in live.ts). CASE, not AND: only
-  // CASE guarantees the hours are not evaluated when the test fails. The
-  // zone list is an uncorrelated sub-select, read at most once per statement
-  // (pg_timezone_names is a slow view: never join it per row). A POSIX-style
-  // spec ("UTC+2") is in neither list: not claimed.
+  // The call hours: lib/campaigns/call-hours.ts (a timezone Postgres does not
+  // know is outside its hours, it never fails the statement).
   //
   // `ranked` filters on the statement's snapshot, but the lock and the UPDATE
   // act on each row's LATEST version: a dispatcher that committed its claim
@@ -158,17 +151,7 @@ export async function claimStatementUnlocked(
         AND c.status = 'running'
         ${only}
         AND (cc.next_attempt_at IS NULL OR cc.next_attempt_at <= now())
-        AND CASE WHEN lower(c.call_window->>'timezone') IN (
-              SELECT lower(name) FROM pg_catalog.pg_timezone_names
-              UNION ALL SELECT lower(abbrev) FROM pg_catalog.pg_timezone_abbrevs
-            ) THEN
-            EXTRACT(DOW FROM (now() AT TIME ZONE (c.call_window->>'timezone')))::int
-            IN (SELECT jsonb_array_elements_text(c.call_window->'days')::int)
-        AND EXTRACT(HOUR FROM (now() AT TIME ZONE (c.call_window->>'timezone')))::int
-            >= (c.call_window->>'startHour')::int
-        AND EXTRACT(HOUR FROM (now() AT TIME ZONE (c.call_window->>'timezone')))::int
-            < (c.call_window->>'endHour')::int
-            ELSE false END
+        AND ${inCallHoursSql()}
     ),
     picked AS (
       SELECT cc.id
