@@ -78,10 +78,10 @@ const HOLD_KEYS = ["Vox.limits.hold", "Vox.timing.hold", "Vox.settings.holdValue
 const holdRoleOffenders = (tree: unknown): string[] => HOLD_KEYS.filter((k) => !VOICE.test(at(tree, k) ?? ""));
 /** VP's lead wording: the full sentence where the lead case is told, the short form in the tables. */
 const LEAD_FULL: Record<VoxLocale, string> = {
-  fr: "Quand Tamara mène, elle peut dire un mot d'attente pendant qu'elle interroge votre agent.",
-  en: "When Tamara leads, she may say a few words while she asks your agent.",
+  fr: "Quand Tamara mène, pas de phrase d'attente : l'appelant entend un court silence, puis la réponse.",
+  en: "When Tamara leads, there is no holding line: the caller hears a short silence, then the answer.",
 };
-const LEAD_SHORT: Record<VoxLocale, string> = { fr: "quand Tamara mène, elle peut dire un mot d'attente pendant qu'elle interroge votre agent", en: "when Tamara leads, she may say a few words while she asks your agent" };
+const LEAD_SHORT: Record<VoxLocale, string> = { fr: "quand Tamara mène, pas de phrase d'attente", en: "when Tamara leads, no holding line" };
 const leadWordingOffenders = (tree: unknown, l: VoxLocale): string[] => {
   const out: string[] = [];
   for (const k of ["Vox.help.limits.body", "Vox.start.caller.hold"]) if (!(at(tree, k) ?? "").includes(LEAD_FULL[l])) out.push(`${k}: no full lead sentence`);

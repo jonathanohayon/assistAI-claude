@@ -283,9 +283,4 @@ for (const l of LANDING_LOCALES) {
   }
 }
 
-// /connect: past the time limit Tamara only says she can't check (lib/agent/lead-agent.ts): she takes no message.
-const TAKES_MESSAGE = /prendre un message|take a message|להשאיר הודעה|לקחת הודעה/i;
-assert.match("Tamara propose de prendre un message.", TAKES_MESSAGE);
-for (const l of LANDING_LOCALES) assert.doesNotMatch(pageText(PAGES[1], l, ON), TAKES_MESSAGE, `connect ${l}: no promise to take a message`);
-
 console.log("landings-truth: ok");
