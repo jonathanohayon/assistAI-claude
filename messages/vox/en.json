@@ -1127,7 +1127,7 @@
             "soon": "Soon",
             "noMatch": "No country matches.",
             "reasons": {
-              "documents": "Soon: this country asks for documents",
+              "documents": "This country asks for documents",
               "unavailable": "Not offered yet"
             }
           },

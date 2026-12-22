@@ -9,7 +9,7 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { wizardNumberCountries } from "../../app/vox-site/[locale]/compte/wizard-source";
-import { countryRows, filterCountries } from "../../components/vox/country-search";
+import { countryRows, dialText, filterCountries } from "../../components/vox/country-search";
 import { CountryPicker } from "../../components/vox/CountryPicker";
 import { FLAG_CODES, flagPath } from "../../lib/connectors/flags";
 import type { FetchLike } from "../../lib/connectors/client/connector-requests";
@@ -43,7 +43,8 @@ void (async () => {
     assert.deepEqual(find("germany"), ["DE"], "the English name, on the French page");
     assert.deepEqual(find("uk"), ["GB"]);
     for (const q of ["1", "+1"]) assert.deepEqual(new Set(find(q)), new Set(["CA", "US", "PR", "VI", "DO"]), `« ${q} »: every country sharing it`);
-    assert.deepEqual(find("+1 340"), ["VI"]);
+    for (const q of ["1340", "1 340", "+1 340", "+1340"]) assert.deepEqual(find(q), ["VI"], `« ${q} »`);
+    assert.deepEqual(["1", "1340", "972", "33"].map(dialText), ["+1", "+1 340", "+972", "+33"]);
     assert.equal(find("+").length, LIST.countries.length, "a lone + is not a search yet");
     assert.deepEqual(find("zzz"), []);
     // The default is always one that can be chosen; an unknown reason reads "unavailable".
@@ -91,7 +92,11 @@ void (async () => {
     w.setContains("55");
     // Two changes in a row: the first one's late answer never lands in the second's list.
     void w.setCountry("CA");
-    assert.deepEqual([w.get().number.contains, w.get().number.offers, w.get().number.offerToken], ["", [], null], "the digits and the old numbers go at once");
+    {
+      const n = w.get().number;
+      // offer null = no « Numéro choisi » card, so nothing of the old country can be taken while the new numbers load.
+      assert.deepEqual([n.offerState, n.contains, n.offers, n.offer, n.offerToken], ["loading", "", [], null, null], "the digits, the old numbers and the chosen one go at once");
+    }
     void w.setCountry("US");
     await calls[2].answer(200, { numbers: [{ e164: "+12025550101" }], offerToken: "us" });
     await calls[1].answer(200, { numbers: [{ e164: "+14165550101" }], offerToken: "ca" });
@@ -127,7 +132,7 @@ void (async () => {
     assert.ok(!closed.includes("data-country-option"), `${l}: no row before it opens`);
     const france = draw("france");
     assert.match(france, /role="option"[^>]*aria-disabled="true"[^>]*data-country-option="FR"/, `${l}: France is found, and can't be chosen`);
-    assert.ok(france.includes(l === "fr" ? "Bientôt : justificatifs demandés par ce pays" : "Soon: this country asks for documents") && france.includes("data-country-soon"));
+    assert.ok(france.includes(l === "fr" ? ">Justificatifs demandés par ce pays<" : ">This country asks for documents<") && france.includes("data-country-soon"));
     assert.ok(draw("tuni").includes(l === "fr" ? "Pas encore proposé" : "Not offered yet"));
     assert.ok(!draw("").includes("/vox/flags/"), `${l}: opening asks for no flag before its row is seen`);
     assert.match(draw(""), /aria-selected="true"[^>]*data-country-option="IL"/, `${l}: it opens on the chosen country`);

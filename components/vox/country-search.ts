@@ -34,6 +34,9 @@ export function countryRows({ countries, defaultCountry }: NumberCountries, loca
   return { rows, defaultCountry: open.some((r) => r.code === defaultCountry) ? defaultCountry : open[0].code };
 }
 
+/** « +972 », and « +1 340 »: a country inside the +1 plan has its area code apart. */
+export const dialText = (dialCode: string): string => `+${dialCode.replace(/^1(?=\d)/, "1 ")}`;
+
 /** Lower case, no accents, every mark a space: « Côte d’Ivoire » → "cote d ivoire". */
 const words = (s: string) =>
   s

@@ -90,7 +90,7 @@ export function NumberList({ name, labelledBy, offers, value, disabled, onChoose
       ) : null}
       {status}
       {canMore ? (
-        <div className="vx-editor__line">
+        <div className="vx-editor__line vx-numbers__more">
           <Button variant="secondary" size="sm" onClick={onMore} disabled={moreBusy} data-another>
             {moreLabel}
           </Button>

@@ -3544,6 +3544,9 @@
     font-weight: var(--vx-weight-semibold);
     unicode-bidi: isolate;
   }
+  .vx-numbers__more {
+    margin-block-start: var(--vx-space-3);
+  }
   /* the number step's row with no number drawn (empty / error): no « Numéros
      proposés » label, so no key column either (VP 14/12) */
   .vx-wizard .vx-panel__row[data-unlabelled] {

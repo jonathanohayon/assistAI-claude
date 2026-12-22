@@ -10,7 +10,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { flagPath } from "@/lib/connectors/flags";
 
-import { filterCountries, type CountryRow } from "./country-search";
+import { dialText, filterCountries, type CountryRow } from "./country-search";
 import { useSearchList } from "./use-search-list";
 
 /** Decorative (the name is beside it). `inList`: asked for once in sight; loading="lazy" would ask for ~45 rows ahead. */
@@ -31,7 +31,7 @@ function Flag({ code, inList = false }: { code: string; inList?: boolean }) {
   );
 }
 
-const label = (r: CountryRow) => `${r.name} (+${r.dialCode})`;
+const label = (r: CountryRow) => `${r.name} (${dialText(r.dialCode)})`;
 
 export function CountryPicker({ id, rows, value, disabled, onChange, initialQuery = null }: {
   /** The field's id (its label is the caller's). */
@@ -82,7 +82,7 @@ export function CountryPicker({ id, rows, value, disabled, onChange, initialQuer
     >
       <Flag code={r.code} inList />
       <span className="vx-country__name">{r.name}</span>
-      <span className="vx-country__dial">+{r.dialCode}</span>
+      <span className="vx-country__dial">{dialText(r.dialCode)}</span>
       {r.reason === null ? null : <span className="vx-country__why">{t(`reasons.${r.reason}`)}</span>}
     </li>
   );

@@ -1127,7 +1127,7 @@
             "soon": "Bientôt",
             "noMatch": "Aucun pays ne correspond.",
             "reasons": {
-              "documents": "Bientôt : justificatifs demandés par ce pays",
+              "documents": "Justificatifs demandés par ce pays",
               "unavailable": "Pas encore proposé"
             }
           },
