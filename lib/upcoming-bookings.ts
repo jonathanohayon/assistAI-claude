@@ -21,6 +21,16 @@ const AHEAD_MS = 365 * 24 * 60 * 60_000;
 /** Google's largest page. More events than that in a year: null, never a partial count. */
 const PAGE = 2500;
 
+/** How many of these calendar ids the agent booked for this account: one number, nothing else of the events. */
+export async function countAgentBookings(userId: string, ids: string[]): Promise<number | null> {
+  if (!ids.length) return 0;
+  const [row] = await db
+    .select({ n: sql<number>`count(DISTINCT ${events.metadata}->>'eventId')::int` })
+    .from(events)
+    .where(and(eq(events.userId, userId), eq(events.event, "book_success"), inArray(sql`${events.metadata}->>'eventId'`, ids)));
+  return row?.n ?? null;
+}
+
 async function read(userId: string, now: number, limitMs: number): Promise<number | null> {
   const g = await getTenantGoogleClients(userId);
   if (!g) return null;
@@ -37,13 +47,7 @@ async function read(userId: string, now: number, limitMs: number): Promise<numbe
   );
   if (data.nextPageToken) return null;
   // timeMin is on the END: one going on now is not upcoming. All-day events have no hour.
-  const ids = (data.items ?? []).filter((e) => e.id && Date.parse(e.start?.dateTime ?? "") > now).map((e) => e.id as string);
-  if (!ids.length) return 0;
-  const [row] = await db
-    .select({ n: sql<number>`count(DISTINCT ${events.metadata}->>'eventId')::int` })
-    .from(events)
-    .where(and(eq(events.userId, userId), eq(events.event, "book_success"), inArray(sql`${events.metadata}->>'eventId'`, ids)));
-  return row?.n ?? null;
+  return countAgentBookings(userId, (data.items ?? []).filter((e) => e.id && Date.parse(e.start?.dateTime ?? "") > now).map((e) => e.id as string));
 }
 
 /** The number, or null when it can't be known in time. Never throws. */

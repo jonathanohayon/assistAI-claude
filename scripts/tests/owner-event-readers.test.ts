@@ -61,6 +61,7 @@ const READERS: Reader[] = [
   { file: "lib/expired-numbers-deps.ts", kind: "projection", returns: "owner (release warning e-mail): an ended-by-an-admin boolean" },
   { file: "app/api/dashboard/call-me/route.ts", kind: "projection", returns: "owner: a 429 rate limit from the last call_me_started time" },
   { file: "lib/spoken-company-name.ts", kind: "projection", returns: "owner (settings preview, own greeting): was the account created with Google, a boolean that keeps or drops its own name" },
+  { file: "lib/upcoming-bookings.ts", kind: "projection", returns: "owner (settings, before a time zone change): how many of its upcoming appointments the agent booked, one number (scripts/tests/display-timezone-db.test.ts)" },
   // ── admin only ──
   { file: "app/api/admin/internal-recent-events/route.ts", kind: "admin", returns: "INTERNAL_SECRET / admin: raw recent events" },
   { file: "app/api/dashboard/campaigns/[id]/live/route.ts", kind: "admin", returns: "requireAdmin: the live campaign console's events" },
@@ -439,6 +440,15 @@ async function main() {
     assert.deepEqual(await spokenCompanyNameReader()({ id: OWNER_ID, displayName: "Mock Person" }, null), { name: "", withheld: "Mock Person" }, "presence: the planted row was read");
     projectionsOk("spoken-company-name");
     tested.add("lib/spoken-company-name.ts");
+  }
+  {
+    const { countAgentBookings } = await import("../../lib/upcoming-bookings");
+    asOwner();
+    seed(plantedRows);
+    const out = await countAgentBookings(OWNER_ID, ["mock-event-id"]);
+    projectionsOk("upcoming-bookings");
+    assert.deepEqual(supplierHits(JSON.stringify(out) ?? ""), []);
+    tested.add("lib/upcoming-bookings.ts");
   }
   {
     // call-me dials a real line when it passes: its events read is checked on the source.
