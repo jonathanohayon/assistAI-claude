@@ -11,6 +11,8 @@ export type ReminderLang = "fr" | "he" | "en";
 const compact = (raw: string) => raw.trim().replace(/[\s()\-.]/g, "");
 /** Written the local way: "0…" with no country code ("00…" is international). */
 const isLocal = (s: string) => /^0(?!0)/.test(s);
+/** No "+", no "00", no leading 0, and too short to hold a country code: "501234567". */
+const isShort = (s: string) => /^[1-9]\d{0,8}$/.test(s);
 
 /** How "0…" is read. "compared": as Israeli, whatever it is; for a comparison only, never to send. */
 export type LocalReading = LocalNumberRule | "compared";
@@ -24,6 +26,7 @@ export function normalizeClientPhone(raw: string, local: LocalReading): string |
   if (!raw) return null;
   let s = compact(raw);
   if (isLocal(s) && local !== "compared" && !(local === "israeli" && isIsraeliLocal(s))) return null;
+  if (isShort(s) && local !== "compared") return null;
   if (s.startsWith("+")) return /^\+\d{8,15}$/.test(s) ? s : null;
   if (s.startsWith("00")) s = `+${s.slice(2)}`;
   else if (s.startsWith("0")) s = `+972${s.slice(1)}`; // local IL → +972
@@ -54,7 +57,7 @@ export function parseEventContact(
   const phone = phoneMatch ? normalizeClientPhone(phoneMatch[1], local) : null;
   const written = phoneMatch?.[1].trim().split("\n")[0].trim() ?? "";
   // A real number only ("0" alone is nothing to correct).
-  const noCountry = !phone && !!phoneMatch && isLocal(compact(phoneMatch[1])) && normalizeClientPhone(phoneMatch[1], "compared") !== null;
+  const noCountry = !phone && !!phoneMatch && (isLocal(compact(phoneMatch[1])) || isShort(compact(phoneMatch[1]))) && normalizeClientPhone(phoneMatch[1], "compared") !== null;
 
   const centerMatch = description.match(/(?:centre|center)\s*[:：]\s*(.+)/i);
   const center = centerMatch ? centerMatch[1].trim() : "";
