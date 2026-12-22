@@ -44,7 +44,13 @@ export async function renderAgentsPage(locale: string, deps: VoxAccountDeps, she
   const l = await requireVox(locale);
   const t = voxT(l);
   const account = await loadVoxAccount(l, deps);
-  const { view, isAdmin, timeZone, numberReleasedAtPause, trialPaused, expiredGrace } = account;
+  const { view, userId, isAdmin, timeZone, numberReleasedAtPause, trialPaused, expiredGrace } = account;
+  // One read for the whole list, only when a card offers its number step; a failed read keeps « Reprendre ».
+  const availabilities =
+    deps.loadNumberAvailabilities && view.agents.some((a) => a.resume)
+      ? await Promise.resolve(deps.loadNumberAvailabilities({ userId, sessionIsAdmin: isAdmin })).catch(() => null)
+      : null;
+  const canTakeNumber = view.agents.filter((a) => availabilities?.[a.id]?.ok === true).map((a) => a.id);
   // Task G: CONNECTOR_NUMBERS read HERE with the wizard's own rule
   // (wizard-source.ts); the empty state gets the boolean only.
   const numbersOpen = connectorNumbersOpen(isAdmin, deps.env);
@@ -73,6 +79,7 @@ export async function renderAgentsPage(locale: string, deps: VoxAccountDeps, she
           paused={trialPaused === true}
           trialReused={voxTrialReused(account)}
           trialDeferred={voxTrialDeferred(account)}
+          canTakeNumber={canTakeNumber}
           supportUrl={supportWhatsappUrl("vox", l, deps.env)}
         />
       </div>

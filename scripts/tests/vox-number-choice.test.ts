@@ -8,7 +8,8 @@
 //   3. the read: asked only for an agent without a number, with writes open; a
 //      failed read → « Pas encore de numéro » alone and the page still renders;
 //   4. the button was shown, the claim refuses: step 3 says the true reason;
-//   5. the list: a card without a number always has a way on.
+//   5. the list: « Choisir un numéro » when the agent can take one, else
+//      « Reprendre », same target; one read for all the cards.
 // The return to the agent page after a claim: browser suite 95. Mock data only,
 // no DB, no network, no purchase.
 // Run with:  npx tsx scripts/tests/vox-number-choice.test.ts
@@ -124,11 +125,35 @@ async function main() {
     assert.ok(!closed.includes("data-number-choice") && text(closed).includes(plain), `${l}: writes closed: no button`);
     assert.deepEqual(asked, [], `${l}: neither asks`);
 
-    // ── 5. the list ──
-    const list = wrap(l, await renderAgentsPage(l, deps({ ok: true }, WRITE, [])));
-    assert.ok(list.includes('data-number-line="none"') && list.includes("data-resume") && list.includes(to), `${l}: a card without a number has « Reprendre »`);
+    // ── 5. the list: one read for every card; the same target, only the words change ──
+    const RESUME = VOX_MESSAGES[l].Vox.account.agents.resume;
+    const ID2 = ID.replace(/1$/, "2");
+    const ID3 = ID.replace(/1$/, "3");
+    const three = [conn(), conn({ id: ID2, name: "b" }), conn({ id: ID3, name: "c", numberE164: "+33100000000", secretSet: false, setupIssue: "no_secret" })];
+    const listOf = async (map: Record<string, NumberAvailability> | "throw", env: Record<string, string> = WRITE) => {
+      let reads = 0;
+      const d: VoxAccountDeps = {
+        ...deps({ ok: true }, env, []),
+        loadPage: async () => ({ ...pageOf(three[0]), connectors: three }),
+        loadNumberAvailabilities: async (viewer) => {
+          reads++;
+          assert.deepEqual(viewer, { userId: "user-mock", sessionIsAdmin: false });
+          if (map === "throw") throw new Error("mock read error");
+          return map;
+        },
+      };
+      const html = wrap(l, await renderAgentsPage(l, d));
+      const link = (id: string) => new RegExp(`<a[^>]*href="${voxResumeHref(l, id).replace(/[?]/g, "\\?")}"[^>]*>([^<]*)</a>`).exec(html)?.[1] ?? null;
+      return { reads, links: [link(ID), link(ID2), link(ID3)], cards: html.split("<li class=\"vx-agent\" data-agent=").length - 1 };
+    };
+    const yes: NumberAvailability = { ok: true };
+    const used: NumberAvailability = { ok: false, reason: "trial_number_used" };
+    // The third has its number and lacks its secret: no wizard link, as before, even if a read said ok.
+    assert.deepEqual(await listOf({ [ID]: yes, [ID2]: used, [ID3]: yes }), { reads: 1, links: [C.choose, RESUME, null], cards: 3 }, `${l}: can take → « Choisir un numéro »; cannot → « Reprendre »; another step → as before; one read`);
+    assert.deepEqual(await listOf("throw"), { reads: 1, links: [RESUME, RESUME, null], cards: 3 }, `${l}: the read throws → « Reprendre », the page renders`);
+    assert.deepEqual(await listOf({ [ID]: yes }, { CLIENT_AGENT: "all" }), { reads: 0, links: [null, null, null], cards: 3 }, `${l}: writes closed: no link, no read`);
   }
-  console.log("  ✓ a sentence per reason; the button or the true reason; the read fails open; the list card's way on");
+  console.log("  ✓ a sentence per reason; the button or the true reason; the read fails open; the list cards");
 
   // ── 4. the button was shown, then the claim refuses ──
   for (const [status, error, sentence] of [[409, "number_entitlement_trial_used", "number_entitlement_trial_used"], [409, "daily_purchase_cap", "daily_purchase_cap"], [409, "extra_number_unavailable", "extra_number_unavailable"]] as const) {

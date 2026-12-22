@@ -5,3 +5,7 @@ import type { NumberAvailability } from "./number-availability-kind";
 export async function numberAvailability(_viewer: { userId: string; sessionIsAdmin: boolean }, _connectorId: string): Promise<NumberAvailability> {
   throw new Error("number availability: not built yet");
 }
+
+export async function numberAvailabilities(_viewer: { userId: string; sessionIsAdmin: boolean }): Promise<Record<string, NumberAvailability>> {
+  throw new Error("number availability: not built yet");
+}

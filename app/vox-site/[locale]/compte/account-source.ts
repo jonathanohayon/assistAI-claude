@@ -87,6 +87,8 @@ export type VoxAccountDeps = {
   loadNumberStanding?: (userId: string) => Promise<NumberStanding>;
   /** Can this agent without a number take one now, or why not (lib/connectors/number-availability.ts). Absent or an error → neither button nor reason. */
   loadNumberAvailability?: (viewer: { userId: string; sessionIsAdmin: boolean }, connectorId: string) => Promise<NumberAvailability>;
+  /** The same answer for every agent of the account, in ONE read (the list). Absent or an error → « Reprendre » as before. */
+  loadNumberAvailabilities?: (viewer: { userId: string; sessionIsAdmin: boolean }) => Promise<Record<string, NumberAvailability>>;
   env: Env;
 };
 
@@ -131,6 +133,7 @@ export async function defaultVoxAccountDeps(): Promise<VoxAccountDeps> {
     loadTimeZone: (userId) => loadVoxDisplayZone(userId),
     loadNumberStanding: async (userId) => (await import("@/lib/connectors/number-cost")).loadNumberStanding(userId),
     loadNumberAvailability: async (viewer, connectorId) => (await import("@/lib/connectors/number-availability")).numberAvailability(viewer, connectorId),
+    loadNumberAvailabilities: async (viewer) => (await import("@/lib/connectors/number-availability")).numberAvailabilities(viewer),
     env: process.env,
   };
 }
