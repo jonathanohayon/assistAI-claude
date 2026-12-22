@@ -51,7 +51,7 @@
 import { and, eq, gt, sql, type SQL } from "drizzle-orm";
 
 import type { db } from "@/lib/db";
-import { connectorNumberClaims, phoneNumbers } from "@/lib/db/schema";
+import { connectorNumberClaims } from "@/lib/db/schema";
 import { parseProductsRecord } from "@/lib/product-entitlement";
 
 /** The numbers an active paid connect plan includes. */
@@ -147,23 +147,4 @@ export async function entitlementCounts(
     .from(C)
     .where(and(eq(C.userId, userId)));
   return { lifetime: Number(row?.lifetime ?? 0), held: Number(row?.held ?? 0) };
-}
-
-/**
- * Every number the account holds now: its held claims, plus its phone_numbers
- * rows no held claim stands for (a number an admin attached).
- */
-export async function numbersHeld(r: Pick<typeof db, "select">, userId: string): Promise<number> {
-  const C = connectorNumberClaims;
-  const { held } = await entitlementCounts(r, userId);
-  const [row] = await r
-    .select({ n: sql<number>`count(*)` })
-    .from(phoneNumbers)
-    .where(
-      and(
-        eq(phoneNumbers.userId, userId),
-        sql`NOT EXISTS (SELECT 1 FROM ${C} WHERE ${C.userId} = ${phoneNumbers.userId} AND ${heldNumberSql()} AND (${C.phoneNumberId} = ${phoneNumbers.id} OR ${C.e164} = ${phoneNumbers.phoneNumber}))`,
-      ),
-    );
-  return held + Number(row?.n ?? 0);
 }
