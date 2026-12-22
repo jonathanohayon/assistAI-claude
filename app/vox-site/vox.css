@@ -4935,6 +4935,16 @@
     font-size: var(--vx-text-label);
     font-weight: var(--vx-weight-bold);
   }
+  /* the same tag inside a sentence or a heading (SoonTag): one unbroken pill in the text face */
+  .vx-soon {
+    display: inline-block;
+    vertical-align: middle;
+    white-space: nowrap;
+    font-family: var(--vx-font-text);
+    line-height: var(--vx-lh-body);
+    font-stretch: normal;
+    letter-spacing: normal;
+  }
   .vx-feat__langs {
     display: flex;
     flex-wrap: wrap;

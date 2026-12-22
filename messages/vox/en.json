@@ -182,6 +182,7 @@
       "pricing": {
         "title": "Pricing · Vox Tamara",
         "description": "What a Vox Tamara subscription costs: the first agent and its number, then each additional agent.",
+        "descriptionClosed": "What a Vox Tamara subscription costs: the first agent and its number, call minutes included.",
         "rail": "Pricing",
         "h1": "One subscription, one price per additional agent",
         "lede": "Each agent has its own number. The first agent is included in the subscription."
@@ -670,7 +671,7 @@
       "known": "2.5 s is short for an agent that chains several tool calls. Measure its response time before you give it a number. This limit cannot be changed."
     },
     "pricingShort": {
-      "text": "The first agent and its number are included in the monthly subscription. Each additional agent, number included, is added at the same price; the included minutes are shared across your agents.",
+      "text": "The first agent and its number are included in the monthly subscription. Each additional agent, number included, is added at the same price<soon></soon>; the included minutes are shared across your agents.",
       "link": "See the pricing in detail"
     },
     "activate": {
