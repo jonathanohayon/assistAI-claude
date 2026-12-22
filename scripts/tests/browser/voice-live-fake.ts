@@ -12,6 +12,8 @@
 //   ended-lost   « connection lost », METERED wording (the minutes sentence; presence: ≠ the unmetered one);
 //   other-engine  (vox) live, the line « {engine} did not start: this test uses {other} », inside the card's width;
 //                absent on the other live states;
+//   agent-*       (vox) ended, what happened with the customer's agent (not asked / answered / answered some);
+//                absent when the voice service said nothing;
 //   mic-blocked  « Micro bloqué » + the help naming the browser: the run's Chromium, with headed Chrome's UA
 //                (« HeadlessChrome » → « Chrome »), gets the Chrome sentence (data-vm-mic-help="desktopIcon").
 // Absence: no request to the real transports' routes (/api/vox/mic-session, /api/live-test/token) on the fake
@@ -25,9 +27,10 @@ import path from "node:path";
 
 import type { Page } from "playwright-core";
 
-import { FAKE_ENGINES_KEY, FAKE_LIMIT_MS, FAKE_LINES, FAKE_MARKER } from "../../../components/voice-module-adapters/test-fake-transport";
+import { FAKE_AGENT_COUNTS, FAKE_ENGINES_KEY, FAKE_LIMIT_MS, FAKE_LINES, FAKE_MARKER } from "../../../components/voice-module-adapters/test-fake-transport";
 import { detectMicHelpTarget, MIC_HELP, micHelpKey, micHelpSentence, type MicHelpKey } from "../../../components/voice-module/mic-help";
 import { vmText } from "../../../components/voice-module/messages";
+import { testAgentText } from "../../../components/voice-module/notes";
 import { TEST_CARD_MESSAGES, voiceTestEndMessage, voiceTestErrorMessage } from "../../../components/voice-module/test-messages";
 import { VOICE_FAKE_ENV } from "../../lib/voice-fake-app.mjs";
 import { assert, newSession, ok, until, type Locale, type Width } from "./helpers";
@@ -41,7 +44,7 @@ export const voiceFakeSkipLine = (suite: string) =>
 /** The real transports' routes: the fake app must never be asked for them. */
 export const REAL_TEST_ROUTES = ["/api/vox/mic-session", "/api/live-test/token"];
 
-export const LIVE_STATES = ["asking", "speaking", "ended-stopped", "ended-limit", "ended-remote", "ended-lost", "other-engine", "mic-blocked"] as const;
+export const LIVE_STATES = ["asking", "speaking", "ended-stopped", "ended-limit", "ended-remote", "ended-lost", "other-engine", "agent-not-asked", "agent-answered", "agent-partial", "mic-blocked"] as const;
 
 /** Headed Chrome's UA for this Chromium: its own UA with « HeadlessChrome » → « Chrome ». */
 export async function headedChromeUa(): Promise<string> {
@@ -168,6 +171,21 @@ export async function liveStates(c: LiveCombo): Promise<void> {
       await shot(page, card, name("other-engine"));
       await page.locator(button).click();
       await until(`${tag}: other-engine stopped`, page.locator(`${card} [data-vm-test-end="stopped"]`).waitFor());
+    }
+
+    // The customer's own agent (vox): what happened with it, kept once the test has ended.
+    if (c.site === "vox") {
+      const agentLine = `${card} [data-vm-test-agent]`;
+      assert.equal(await page.locator(agentLine).count(), 0, `${tag}: no agent line when the voice service said nothing`);
+      for (const scenario of ["agent_not_asked", "agent_answered", "agent_partial"] as const) {
+        await start(scenario, `${card} [data-vm-test-end="remote"]`);
+        const want = testAgentText(c.l, FAKE_AGENT_COUNTS[scenario]!, true)!;
+        assert.equal(await text(agentLine), want, `${tag} ${scenario}: the sentence`);
+        const over = await page.locator(agentLine).evaluate((el) => el.scrollWidth - el.clientWidth);
+        assert.ok(over <= 0, `${tag} ${scenario}: the line fits its box (${over} px over)`);
+        ok(`${tag} ${scenario}: « ${want} »`);
+        await shot(page, card, name(scenario.replaceAll("_", "-")));
+      }
     }
 
     // mic-blocked: « Micro bloqué » + the help naming the browser (Chrome, desktop).

@@ -49,19 +49,32 @@ async function main() {
       assert.equal(res.status, 404, `${label} ${p}: 404`);
       assert.ok(!isRewrite(res), `${label} ${p}: no rewrite`);
       assert.equal(res.headers.get("location"), null, `${label} ${p}: no redirect`);
+      assert.equal(res.headers.get("cache-control"), "no-store", `${label} ${p}: a missing file is never kept by a cache`);
     }
     for (const p of [...PUBLIC_FILES]) {
-      assert.ok(passesThrough(await call(p, host, extra)), `${label} ${p}: a real file is served as before`);
+      const res = await call(p, host, extra);
+      assert.ok(passesThrough(res), `${label} ${p}: a real file is served as before`);
+      assert.equal(res.headers.get("cache-control"), null, `${label} ${p}: its caching is untouched`);
     }
     // A page path still goes to the vox tree.
     const page = await call("/fr/tarifs", host, extra);
     assert.ok(isRewrite(page), `${label}: /fr/tarifs rewritten to the vox tree`);
+    assert.equal(page.headers.get("cache-control"), null, `${label}: a page's caching is untouched`);
+    // The proxy's other refusals are the same 404: the admin on vox, the internal tree.
+    for (const p of ["/admin", "/fr/admin", "/vox-site/fr"]) {
+      const res = await call(p, host, extra);
+      assert.deepEqual([res.status, res.headers.get("cache-control")], [404, "no-store"], `${label} ${p}: 404, no-store`);
+    }
   }
+  // A closed site (leads is not live here).
+  const closed = await call("/", "leads.aitamara.example.com");
+  assert.deepEqual([closed.status, closed.headers.get("cache-control")], [404, "no-store"], "a closed site: 404, no-store");
   console.log("ok: vox file-looking paths → plain 404; real public files unchanged");
 
   // Reception is unchanged: a file path passes through to Next.
   for (const p of ["/fr/x.png", "/robots.txt", "/icon.svg"]) {
-    assert.ok(passesThrough(await call(p, "aitamara.example.com")), `reception ${p}: unchanged`);
+    const res = await call(p, "aitamara.example.com");
+    assert.ok(passesThrough(res) && res.headers.get("cache-control") === null, `reception ${p}: unchanged`);
   }
   delete process.env.SITE_HOSTS;
   assert.ok(passesThrough(await call("/fr/x.png", "vox.aitamara.example.com")), "SITE_HOSTS unset: unchanged");
