@@ -35,6 +35,7 @@ import {
   getSpokenPhoneDirectiveByPlan,
   getSpokenTimeDirectiveByPlan,
 } from "@/lib/settings";
+import { spokenCompanyName } from "@/lib/spoken-company-name";
 import { getTileToggles } from "@/lib/tile-toggles";
 
 // Admin tenant view = même ConfigForm que le dashboard utilisateur, mais
@@ -203,6 +204,7 @@ export async function AdminTenantConfigPage({
         planLabel={planLabel}
         primaryPhone={primaryPhone?.phoneNumber ?? null}
         lastUpdatedLabel={lastUpdated}
+        accountName={(await spokenCompanyName(target, null)).name}
         stats={stats}
         asUserId={target.id}
         door={resolveDoor(target.door)}

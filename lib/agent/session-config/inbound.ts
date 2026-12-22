@@ -22,6 +22,8 @@ import { getClientProfile } from "@/lib/loyalty-profile";
 import { effectiveGreeting } from "@/lib/ai-disclosure";
 import { noteOldDefaultGreeting } from "@/lib/old-default-greeting-event";
 import { isOldDefaultGreeting } from "@/lib/old-default-greetings";
+import { noteGoogleNameNotSaid } from "@/lib/google-name-event";
+import { spokenCompanyName } from "@/lib/spoken-company-name";
 import { markForwardingTestCall } from "@/lib/forwarding-test-db";
 import { getTileToggles } from "@/lib/tile-toggles";
 import { clientAgentCallField, receptionistCallFields } from "@/lib/tools/adapters";
@@ -119,6 +121,8 @@ export interface InboundEffects {
   voiceTest?: VoiceTestResolution;
   /** Counts an account still holding one of our old default greetings (once per account); unset = not counted (dry run). */
   noteOldDefaultGreeting?: (userId: string) => Promise<void>;
+  /** Counts a Google account whose name the greeting no longer says (once per account); unset = not counted (dry run). */
+  noteGoogleNameNotSaid?: (userId: string) => Promise<void>;
 }
 
 /** The real effects: what the worker's call gets. */
@@ -131,6 +135,7 @@ export const LIVE_INBOUND_EFFECTS: InboundEffects = {
   reportUnreadable: reportUnreadableSecret,
   urlCheck: { dnsTimeoutMs: SERVE_DNS_TIMEOUT_MS },
   noteOldDefaultGreeting,
+  noteGoogleNameNotSaid,
 };
 
 /** Dry run: no lookup at all; the url checks see a DNS failure (the safe outcome). */
@@ -417,6 +422,8 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     tenant.user.id,
     params.get("caller"),
   );
+  // The name the greeting says: at most one indexed read, capped, never rejects.
+  const spokenNamePromise = spokenCompanyName(tenant.user, tenant.config.business);
   // Forwarding setup check: an inbound PHONE call (?phone=, not the web
   // LiveTest) during the tenant's test window verifies forwarding.
   // Fire-and-forget, never delays the config.
@@ -658,6 +665,12 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     void fireSafely(() => fx.noteOldDefaultGreeting?.(tenant.user.id));
   }
 
+  const spokenName = await spokenNamePromise;
+  const greeting = leadAgent ? leadAgent.greeting : effectiveGreeting(tenant.config, spokenName.name);
+  if (fx.noteGoogleNameNotSaid && !leadAgent && spokenName.withheld && effectiveGreeting(tenant.config, spokenName.withheld) !== greeting) {
+    void fireSafely(() => fx.noteGoogleNameNotSaid?.(tenant.user.id));
+  }
+
   return NextResponse.json({
     ...runtime,
     ...(leadAgent ? { business: null, knowledge: null } : {}),
@@ -678,7 +691,7 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     transferNumber: tenant.config.transferNumber ?? "",
     // Greeting the worker speaks verbatim, AI disclosure included — the SAME
     // text as the pre-rendered opener (lib/ai-disclosure.ts effectiveGreeting).
-    greetingInstructions: leadAgent ? leadAgent.greeting : effectiveGreeting(tenant.config, tenant.user.displayName ?? ""),
+    greetingInstructions: greeting,
     // Caller's visit history with this tenant (null = unknown / first call).
     // The caller's past visits are the receptionist's knowledge: never told to an agent's voice.
     clientProfile: leadAgent ? null : await clientProfilePromise,

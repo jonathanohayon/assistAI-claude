@@ -100,6 +100,7 @@ async function main() {
   const { setVoiceContractFallbackSink } = await import("../../lib/voice/read");
   const { buildOpenerText, openerHash } = await import("../../lib/opener");
   const { effectiveGreeting } = await import("../../lib/ai-disclosure");
+  const { companyName } = await import("../../lib/business");
   const { getGreetingAudio, putGreetingAudio } = await import("../../lib/greeting-audio-storage");
   const { openerDeps, openerCacheHash, openerNeutralHash } = await import("../../lib/greeting-opener");
   const { receptionistOpenerVoice } = await import("../../lib/voice/reception-stored-voice");
@@ -213,9 +214,9 @@ async function main() {
     // Declared provoked state: greeting_audio cache rows for BOTH candidate voices
     // (marin, cedar) of every account, distinct bytes, so the route always HITS.
     for (const [name, userId] of Object.entries(ACCOUNTS)) {
-      const { config, user } = await configRow(userId);
+      const { config } = await configRow(userId);
       const language = config.primaryLanguage ?? "fr";
-      const text = buildOpenerText(effectiveGreeting(config, user.displayName ?? ""), language);
+      const text = buildOpenerText(effectiveGreeting(config, companyName(config.business)), language);
       assert.ok(text, `${name}: an opener text`);
       for (const voice of ["marin", "cedar"]) {
         await putGreetingAudio({ userId, textHash: openerHash(text), voice, language }, Buffer.from(`${name}:${voice}`), 24000);
@@ -246,13 +247,13 @@ async function main() {
           // Not played: the call is not on OpenAI, or speaks another voice (the model greets), OR
           // (the fallback rule: an opener is served only if it was rendered at the speed the call
           // will speak) the call's speed is not 1 AND no row exists AT THAT SPEED. Nothing broader.
-          const { config, user } = await configRow(userId);
+          const { config } = await configRow(userId);
           const ov = receptionistOpenerVoice(config);
           const notPlayable = served.engine !== "openai" || served.voice !== ov.voice;
           if (!notPlayable) {
             assert.notEqual(ov.speed, 1, `${label}: a playable call answers 204 only at a non-1 speed`);
             const language = config.primaryLanguage ?? "fr";
-            const text = buildOpenerText(effectiveGreeting(config, user.displayName ?? ""), language);
+            const text = buildOpenerText(effectiveGreeting(config, companyName(config.business)), language);
             const atSpeed = [openerNeutralHash(text, ov.speed), ...(ov.style ? [openerCacheHash(text, ov.style)] : [])];
             for (const textHash of atSpeed) {
               assert.equal(await getGreetingAudio({ userId, textHash, voice: ov.voice, language }), null, `${label}: 204 only when NO row exists at the call's speed ${ov.speed}`);
@@ -428,9 +429,9 @@ async function main() {
   {
     const getOpener = (phone: string) => opener.GET(new NextRequest(`http://localhost/api/agent/greeting-audio?phone=${encodeURIComponent(phone)}`, { headers: H }));
     const keyParts = async (userId: string) => {
-      const { config, user } = await configRow(userId);
+      const { config } = await configRow(userId);
       const language = config.primaryLanguage ?? "fr";
-      const text = buildOpenerText(effectiveGreeting(config, user.displayName ?? ""), language);
+      const text = buildOpenerText(effectiveGreeting(config, companyName(config.business)), language);
       return { config, language, text };
     };
     setSwitch({ stored: true });
@@ -476,9 +477,9 @@ async function main() {
       const res = await opener.GET(new NextRequest(`http://localhost/api/agent/greeting-audio?phone=${encodeURIComponent(phone)}`, { headers: H }));
       return { status: res.status, voice: res.headers.get("x-voice"), body: Buffer.from(await res.arrayBuffer()).toString() };
     };
-    const { config, user } = await configRow(drift);
+    const { config } = await configRow(drift);
     const language = config.primaryLanguage ?? "fr";
-    const text = buildOpenerText(effectiveGreeting(config, user.displayName ?? ""), language);
+    const text = buildOpenerText(effectiveGreeting(config, companyName(config.business)), language);
     // Declared provoked state: the drifted account's cache = ONLY its marin (column) neutral row.
     await db.execute(sql`DELETE FROM greeting_audio WHERE user_id = ${drift}`);
     await putGreetingAudio({ userId: drift, textHash: openerHash(text), voice: "marin", language }, Buffer.from("marin-only"), 24000);
