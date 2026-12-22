@@ -568,6 +568,13 @@
       "when": 1797489774647,
       "tag": "0080_trial_deferred",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1797931904258,
+      "tag": "0081_connectors_avatar",
+      "breakpoints": true
     }
   ]
 }
