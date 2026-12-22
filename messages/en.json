@@ -1700,6 +1700,7 @@
     "titlePlaceholder": "Title",
     "startLabel": "Start",
     "endLabel": "End",
+    "editZone": "Times are in the account's time zone: {zone}",
     "notesPlaceholder": "Notes / phone / email",
     "savingButton": "Saving…",
     "saveButton": "Save",

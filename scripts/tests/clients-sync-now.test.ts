@@ -30,6 +30,7 @@ const render = (locale: string, googleConnected: boolean, tokenExpired = false) 
         { locale, messages: JSON.parse(read(`messages/${locale}.json`)), timeZone: "UTC" },
         createElement(CrmClient, {
           events: [],
+          timeZone: "Asia/Jerusalem",
           contacts: [],
           googleConnected,
           tokenExpired,

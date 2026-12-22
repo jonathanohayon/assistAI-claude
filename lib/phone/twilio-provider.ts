@@ -5,13 +5,19 @@
 // loaded lazily (lib/connectors/numbers-provider.ts) so the dry / off modes
 // never even import it.
 import { addNumberToTrunk, removeNumberFromTrunk } from "@/lib/livekit-sip";
+import { usableNumber } from "@/lib/connectors/number-country-rule";
 import { listIncomingNumbers, purchaseNumber, releaseNumber, searchAvailableNumbers } from "@/lib/twilio-numbers";
 
 import type { NumberProvider } from "./provider";
 
 export const twilioProvider: NumberProvider = {
   kind: "twilio",
-  async search({ countryCode, limit, contains }) {
+  async search({ countryCode, limit, contains, numberType }) {
+    if (numberType) {
+      const { twilioCountryReader } = await import("@/lib/twilio-number-countries");
+      const open = await twilioCountryReader.numbers(countryCode, numberType, { noAddress: true, limit, ...(contains ? { contains } : {}) });
+      return open.filter((n) => usableNumber(n, countryCode)).map((n) => ({ e164: n.e164, ...(n.label ? { label: n.label } : {}) }));
+    }
     const found = await searchAvailableNumbers({ countryCode, limit, voiceEnabled: true, ...(contains ? { contains } : {}) });
     return found.map((n) => ({ e164: n.phoneNumber, ...(n.locality || n.region ? { label: n.locality || n.region } : {}) }));
   },

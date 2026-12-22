@@ -1700,6 +1700,7 @@
     "titlePlaceholder": "כותרת",
     "startLabel": "התחלה",
     "endLabel": "סיום",
+    "editZone": "השעות לפי אזור הזמן של החשבון: {zone}",
     "notesPlaceholder": "הערות / טלפון / מייל",
     "savingButton": "שומר…",
     "saveButton": "שמירה",
