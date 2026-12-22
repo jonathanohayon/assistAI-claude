@@ -1234,7 +1234,7 @@
         "timeZone": {
           "title": "Fuseau horaire",
           "row": "Fuseau actuel",
-          "hint": "Les dates et heures de votre espace s'affichent dans ce fuseau.",
+          "hint": "Les dates et heures de votre espace s'affichent dans ce fuseau. Votre agent donne aussi la date et l'heure dans ce fuseau.",
           "default": "(par défaut)",
           "search": "Choisir un fuseau horaire",
           "searchHelp": "Tapez une ville ou une région, par exemple Paris ou New York.",
