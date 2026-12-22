@@ -207,6 +207,7 @@ const SITE4_SITE_READERS = new Set([
   "lib/voice-try/account.ts", // #669: the vox try account's ensure writes and checks its own site ("vox")
   "lib/connectors/number-rule.ts", // the number rule's account columns, moved out of numbers.ts (leads: no number; free unlimited: vox only)
   "lib/expired-numbers-deps.ts", // the release 30 days after the paid period: vox accounts only, the other sites counted
+  "lib/connectors/number-countries.ts", // numbers outside Israel: vox accounts only, any other site gets Israel alone
   "lib/connectors/number-cost.ts", // #723: the admin number-standing block (fresh trial = the account's site rule, SITE8)
 ]);
 // SITE_HOSTS: lib/site-resolve.ts; SITE11 (VP rule 9) adds the narrowing's
