@@ -609,6 +609,8 @@ async function railFollowsWrites(VOX: string, account: number): Promise<void> {
       await save.click();
       await waitUntil("avatar: stored by the page's save", async () => stored() === "01", 20_000);
       await waitUntil("avatar: the unsaved note gone", async () => (await page.locator("[data-avatar-unsaved]").count()) === 0, 10_000);
+      const railAvatar = page.locator(`.vx-app__rail li[data-agent="${created.id}"] [data-agent-avatar]`);
+      await waitUntil("avatar: the menu shows it after the save", async () => (await railAvatar.getAttribute("data-agent-avatar")) === "01", 10_000);
       await noReload("the avatar");
       page.off("request", seen);
       ok("avatar: the picker by keyboard (no picture before it opens, arrows, Escape + focus back), « Choisir » + the page's save → stored");

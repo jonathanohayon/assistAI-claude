@@ -25,13 +25,13 @@ import type { VoxAccountDeps } from "./account-source";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** The rail's agents from the connectors page « Mes agents » reads: name, the state's look and its word (the Pill's own copy). */
+/** The rail's agents from the connectors page « Mes agents » reads: name, the chosen avatar's id, the state's look and its word (the Pill's own copy). */
 export function voxShellAgents(locale: VoxLocale, page: ConnectorsPageView): VoxShellAgent[] {
   const t = voxT(locale);
   return page.connectors.map((c) => {
     const a = voxAgentOf(c);
     const state: VoxRailState = a.pill === "unknown" ? "check" : a.pill;
-    return { id: a.id, name: agentName(a, t), href: voxAgentHref(locale, a.id), state, stateLabel: t(`kit.pill.${state}`) };
+    return { id: a.id, name: agentName(a, t), href: voxAgentHref(locale, a.id), ...(a.avatar ? { avatar: a.avatar } : {}), state, stateLabel: t(`kit.pill.${state}`) };
   });
 }
 
