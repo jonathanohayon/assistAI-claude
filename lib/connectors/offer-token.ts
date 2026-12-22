@@ -6,11 +6,11 @@
 // product never offered them (an arbitrary +972 sent to the claim route).
 //
 // Format: base64url(JSON { v: 2, u: userId, c: connectorId, n: [e164…],
-//         g: country, t: number type, p: monthly USD or null, exp })
+//         g: country, t: number type, exp })
 //         + "." + base64url(HMAC-SHA256(offerKey, <the first part>)).
 //   exp = milliseconds since the epoch (issued at + OFFER_TTL_MS).
-// SIGNED, not encrypted: it carries ids and the numbers already shown to the
-// same account, never a secret.
+// SIGNED, not encrypted: anyone can read it in the browser. It carries ids and
+// the numbers already shown to the same account; never a secret, never our price.
 //
 // Key: the current SECRETS_KEY (E1's master key, parsed and validated by
 // lib/crypto/secret-box.ts currentKeyForDerivation: the repo's one master
@@ -58,7 +58,10 @@ const b64u = (b: Buffer) => b.toString("base64url");
 const mac = (key: Buffer, body: string) => createHmac("sha256", key).update(body, "utf8").digest();
 const norm = (id: string) => id.toLowerCase();
 
-export type OfferClaims = { userId: string; connectorId: string; e164s: readonly string[]; terms: NumberTerms; exp: number };
+/** What the token says of the offer. The price stays on the server (numberTerms at claim). */
+export type OfferedTerms = Pick<NumberTerms, "country" | "type">;
+
+export type OfferClaims = { userId: string; connectorId: string; e164s: readonly string[]; terms: OfferedTerms; exp: number };
 
 /** Signs an offer with `key` (offerKey(); the tests pass others to prove they are refused). */
 export function signOffer(claims: OfferClaims, key: Buffer): string {
@@ -71,7 +74,6 @@ export function signOffer(claims: OfferClaims, key: Buffer): string {
         n: [...claims.e164s],
         g: claims.terms.country,
         t: claims.terms.type,
-        p: claims.terms.monthlyUsd,
         exp: claims.exp,
       }),
       "utf8",
@@ -130,7 +132,7 @@ export function verifyOffer(
 }
 
 /** The terms inside a token that verifyOffer ACCEPTED (never call it on another one). */
-export function offerTerms(token: string): NumberTerms {
-  const c = JSON.parse(Buffer.from(token.split(".")[0], "base64url").toString("utf8")) as { g: string; t: NumberTerms["type"]; p: number | null };
-  return { country: c.g, type: c.t, monthlyUsd: c.p };
+export function offerTerms(token: string): OfferedTerms {
+  const c = JSON.parse(Buffer.from(token.split(".")[0], "base64url").toString("utf8")) as { g: string; t: NumberTerms["type"] };
+  return { country: c.g, type: c.t };
 }

@@ -768,7 +768,7 @@ async function main() {
   // account, which no route creates: the "another connector" case).
   setEnv("CONNECTOR_NUMBERS", "on");
   fake.available = Array.from({ length: 20 }, (_, k) => IL(60 + k));
-  const IL_TERMS = { country: "IL", type: "local", monthlyUsd: null } as const;
+  const IL_TERMS = { country: "IL", type: "local" } as const;
   const T0 = Date.parse("2026-12-01T10:00:00.000Z");
   offerTok.offerTokenDeps.now = () => T0;
   as(OFA);
@@ -890,7 +890,7 @@ async function main() {
     assert.deepEqual(await C.loadNumberCountries(WORLD), only, "switch off: Israel alone");
     const CLOSED = { status: 400, body: { error: "country_unavailable" } };
     assert.deepEqual(await proposeNum("US", { connectorId: wa }), CLOSED, "switch off: US closed");
-    const good = offerTok.issueOffer({ userId: WORLD, connectorId: wa, e164s: [US(1)], terms: { country: "US", type: "local", monthlyUsd: 1.15 } })!;
+    const good = offerTok.issueOffer({ userId: WORLD, connectorId: wa, e164s: [US(1)], terms: { country: "US", type: "local" } })!;
     const before = purchases();
     assert.deepEqual(await claim({ e164: US(1), country: "US", idempotencyKey: key(0xe0), connectorId: wa, offerToken: good }), CLOSED, "switch off: a valid offer buys nothing either");
     assert.equal(purchases(), before);
@@ -919,6 +919,8 @@ async function main() {
     const us = await proposeNum("US", { connectorId: wa });
     assert.deepEqual((us.body.numbers as Json[]).map((x) => x.e164), [US(1), US(2), US(3)], "never the Puerto Rico number, though it is +1 too");
     const token = us.body.offerToken as string;
+    const readable = JSON.stringify(us.body) + Buffer.from(token.split(".")[0], "base64url").toString("utf8");
+    assert.ok(!/1\.15|usd|price/i.test(readable), "our price is neither in the answer nor in the decoded offer");
     const take = (k: number, e164 = US(1), country = "US", offerToken = token) => claim({ e164, country, idempotencyKey: key(k), connectorId: wa, offerToken });
     const bought = purchases();
     assert.deepEqual(await take(0xe1, US(1), "CA"), INVALID, "the US offer does not buy as Canada");
@@ -928,7 +930,7 @@ async function main() {
     assert.deepEqual(await take(0xe2), CLOSED, "documents asked since");
     fake.countries.US.rules = 0;
     fake.countries.US.prices.local = 2;
-    assert.deepEqual(await take(0xe3), { status: 400, body: { error: "offer_expired" } }, "dearer than offered");
+    assert.deepEqual(await take(0xe3), { status: 400, body: { error: "offer_expired" } }, "dearer than our list");
     fake.countries.US.prices.local = 7;
     assert.deepEqual(await take(0xe4), CLOSED, "over the ceiling");
     fake.countries.US.prices.local = 1.15;

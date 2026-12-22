@@ -48,7 +48,7 @@ assert.equal(keyProblems.length, 1, "…reported as E1's misconfigured key");
 assert.equal(OFFER_TTL_MS, 10 * 60_000);
 assert.equal(OFFER_MAX_NUMBERS, 5);
 
-const IL = { country: "IL", type: "local", monthlyUsd: null } as const;
+const IL = { country: "IL", type: "local" } as const;
 const tok = signOffer({ userId: A, connectorId: X, e164s: N, terms: IL, exp: T0 + OFFER_TTL_MS }, key);
 const check = (t: unknown, who: { userId?: string; connectorId?: string; e164?: string; country?: string } = {}, now = T0, k: Buffer | null = key) =>
   verifyOffer(t, { userId: who.userId ?? A, connectorId: who.connectorId ?? X, e164: who.e164 ?? N[0], country: who.country ?? "IL" }, k, now);
@@ -80,7 +80,10 @@ assert.equal(check(tok, {}, T0, null), "offer_invalid", "no key → every token 
 // Tampering and garbage.
 const [body, mac] = tok.split(".");
 const claims = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as Record<string, unknown>;
-assert.deepEqual(Object.keys(claims), ["v", "u", "c", "n", "g", "t", "p", "exp"]);
+assert.deepEqual(Object.keys(claims), ["v", "u", "c", "n", "g", "t", "exp"]);
+// Anyone can read a token: our price is never in it, whatever the caller passes.
+const dear = signOffer({ userId: A, connectorId: X, e164s: N, exp: T0, terms: { country: "US", type: "local", monthlyUsd: 4.37 } as never }, key);
+assert.ok(!/4\.37|usd|price/i.test(Buffer.from(dear.split(".")[0], "base64url").toString("utf8")), "no price in the decoded token");
 const reencode = (o: Record<string, unknown>) => Buffer.from(JSON.stringify(o), "utf8").toString("base64url");
 assert.equal(check(`${reencode({ ...claims, n: [...N, "+97235550099"] })}.${mac}`, { e164: "+97235550099" }), "offer_invalid", "a number added, the MAC kept");
 assert.equal(check(`${reencode({ ...claims, exp: T0 + 10 * OFFER_TTL_MS })}.${mac}`, {}, T0 + OFFER_TTL_MS), "offer_invalid", "exp pushed, the MAC kept");

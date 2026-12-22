@@ -25,7 +25,7 @@
 //   3. per-account rate limit;
 //   3b. outside Israel, the country rule AGAIN (./number-countries.ts): our
 //      list, then the supplier: closed → 400 country_unavailable, dearer than
-//      offered → 400 offer_expired, this number gone → 409 number_taken, not
+//      our list says → 400 offer_expired, this number gone → 409 number_taken, not
 //      readable → 502 purchase_failed; nothing bought in any of them;
 //   4. under the account lock (users row FOR UPDATE): the key again (a
 //      concurrent replay), the account active (active / trialing, or an
@@ -346,9 +346,11 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
   if (limited) return limited;
   // The offer's terms, asked again: our list, then the supplier itself. After
   // the replay (a claim already made is answered whatever the country became).
-  const terms = offerTerms(input.offerToken);
   const [buyer] = await db.select({ site: users.site }).from(users).where(eq(users.id, a.userId)).limit(1);
-  if (!(await numberTerms(input.country, buyer?.site ?? null))) return no(400, { error: "country_unavailable" });
+  // The price is OUR list's (the offer does not carry it: a browser can read an offer).
+  const terms = await numberTerms(input.country, buyer?.site ?? null);
+  if (!terms) return no(400, { error: "country_unavailable" });
+  if (terms.type !== offerTerms(input.offerToken).type) return no(400, { error: "offer_expired" });
   try {
     const refusal = await recheckOffer(kind, terms, input.e164);
     if (refusal) return no(refusal === "number_taken" ? 409 : 400, { error: refusal });

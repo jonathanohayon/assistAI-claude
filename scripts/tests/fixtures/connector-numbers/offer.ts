@@ -6,7 +6,7 @@
 import { issueOffer } from "../../../../lib/connectors/offer-token";
 
 export function offerFor(userId: string, connectorId: string, e164: string, country = "IL"): string {
-  const token = issueOffer({ userId, connectorId, e164s: [e164], terms: { country, type: "local", monthlyUsd: country === "IL" ? null : 1.15 } });
+  const token = issueOffer({ userId, connectorId, e164s: [e164], terms: { country, type: "local" } });
   if (!token) throw new Error("offerFor: no SECRETS_KEY in this suite (set a mock one before claiming)");
   return token;
 }
