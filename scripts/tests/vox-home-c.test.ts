@@ -321,9 +321,8 @@ async function main() {
       if (VOX_SAMPLE_AGENT_LIVE) assert.match(main, /<option value="sample"/, `${l}: the flag is live → the sample option`);
       else assert.doesNotMatch(main, /<select|value="sample"/, `${l}: the flag is off (until #658) → no sample option`);
       assert.ok(!main.includes(SAMPLE_AGENT_URL), `${l}: the sample's address is not in the server HTML`);
-      // 22/12: the card left the text column: its own band, right under the hero, before the grid
-      const order = ['class="vx-acts"', 'class="vx-media"', 'id="essai"', "data-vx-try", 'id="inclus"'].map((s) => main.indexOf(s));
-      assert.ok(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])), `${l}: actions → photo → band → try card → grid (${order})`);
+      // the card closes the text column, before the photo frame
+      assert.ok(main.indexOf('class="vx-acts"') < main.indexOf("data-vx-try") && main.indexOf("data-vx-try") < main.indexOf('class="vx-media"'), `${l}: actions → try card → photo`);
     }
     // the source never types the address, reads no env, opens no microphone
     const src = strip(read("components/vox/AgentTester.tsx"));
@@ -616,6 +615,7 @@ async function main() {
       assert.doesNotMatch(s, SUPPLIERS, `${l}: "${s}" names no supplier`);
       assert.doesNotMatch(s, SHOP, `${l}: "${s}" is never a shop`);
     }
+    assert.equal(V.home.badge, l === "fr" ? "Essai gratuit, sans carte" : "Free trial, no card");
     // the try card's words ship to the client (the public scope)
     assert.ok(JSON.stringify(voxClientMessages(l, "public")).includes(JSON.stringify(V.tryAgent.sample).slice(1, -1)), `${l}: the try card's words are in the public client messages`);
   }
@@ -704,7 +704,7 @@ async function main() {
           // #692: the copy arrives through the page's nested gate-on provider: every voice string resolved.
           assert.doesNotMatch(on, /Vox\.tryAgent\.voice\./, `${l}: VOICE_TRY on → the row's strings resolved (no raw key)`);
           assert.ok(textOf(on).includes(VOX_MESSAGES[l].Vox.tryAgent.voice.start), `${l}: VOICE_TRY on → the row's start label`);
-          assert.doesNotMatch(textOf(on.slice(on.indexOf("data-vx-try"), on.indexOf('id="inclus"'))), CALL_WORD, `${l}: the landing's card with the voice row says no « appel » / "call"`);
+          assert.doesNotMatch(textOf(on.slice(on.indexOf("data-vx-try"), on.indexOf('class="vx-media"'))), CALL_WORD, `${l}: the landing's card with the voice row says no « appel » / "call"`);
           delete process.env.VOICE_TRY;
           assert.doesNotMatch(await landing(l, true), /data-vx-try-voice/, `${l}: VOICE_TRY unset → no voice row`);
         } finally {
@@ -735,7 +735,7 @@ async function main() {
       // the landing: the page passes the way (the sign-up page + the label)
       const main = (await landing(l, true)).split("<main")[1];
       assert.match(main, new RegExp(`data-vx-try-hear=""[^>]*>[^<]*<a href="/${l}/inscription">`), `${l}: the landing's mic line links the sign-up page`);
-      assert.doesNotMatch(textOf(main.slice(main.indexOf("data-vx-try"), main.indexOf('id="inclus"'))), CALL_WORD, `${l}: the landing's card says no « appel » / "call"`);
+      assert.doesNotMatch(textOf(main.slice(main.indexOf("data-vx-try"), main.indexOf('class="vx-media"'))), CALL_WORD, `${l}: the landing's card says no « appel » / "call"`);
     }
     // presence: the sensors see what they guard
     assert.match("Démarrer l'appel", CALL_WORD, "mutant caught: the old « Démarrer l'appel »");
@@ -826,73 +826,6 @@ async function main() {
     assert.match(ruleOf(rules, ".vx-hsteps", "@media (min-width: 56.25rem)"), /grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/, "three across from 900 px");
     assert.ok(renderToStaticMarkup(h(HowStepsSection, { locale: "fr", n: 2 })).includes('data-vx-cards=""'), "the step cards rise as one group (the engine)");
     console.log("  ✓ 7. order: hero → grid → three steps → signal path → contract → pricing; three kit step cards with round markers; every header nav link lands (« Fonctionnement » → #fonctionnement on the home, /fonctionnement elsewhere); planted dead anchor / route RED");
-  }
-
-  // ── 7b. The simplified hero (Jonathan 22/12, VP's 8 points) ────────────────
-  {
-    const { voiceTryEnabled } = await import("../../lib/voice-try/handler");
-    const { Hero, HERO_POINTS } = await import("../../components/vox/HomeHero");
-    const { VOX_ANCHORS } = await import("../../components/vox/anchors");
-    const WORDS = {
-      fr: { h1: "Un numéro et une voix humaine pour vos agents IA.", lede: "Appelez-les comme des collègues. Et bientôt, réunissez-les dans un même appel.", points: ["Un numéro par agent", "Une voix naturelle", "La conférence avec vos agents"], soon: "Bientôt", cta: "Créer un compte", voice: "Parler à l'agent d'exemple", written: "Essayer l'agent d'exemple", agents: ["Support", "Facturation"], dev: "Pour les développeurs" },
-      en: { h1: "A phone number and a human voice for your AI agents.", lede: "Call them like colleagues. And soon, bring them together on one call.", points: ["One number per agent", "A natural voice", "Conference calls with your agents"], soon: "Coming soon", cta: "Create an account", voice: "Talk to the sample agent", written: "Try the sample agent", agents: ["Support", "Billing"], dev: "For developers" },
-    } as const;
-    /** The conference points and calls shown WITHOUT the « Bientôt » tag (it is not built yet). */
-    const untagged = (hero: string, soon: string): string[] => {
-      const point = hero.match(/<li data-vx-point="conference">([\s\S]*?)<\/li>/)?.[1] ?? "";
-      const media = hero.match(/<figure class="vx-media"[\s\S]*?<\/figure>/)?.[0] ?? "";
-      const tag = new RegExp(`<span class="vx-feat__badge[^"]*">${soon}</span>`);
-      return [...(tag.test(point) ? [] : ["point"]), ...(tag.test(media) ? [] : ["call"])];
-    };
-    const saved = process.env.VOICE_TRY;
-    try {
-      for (const l of VOX_LOCALES) {
-        const W = WORDS[l];
-        for (const voice of [true, false]) {
-          if (voice) process.env.VOICE_TRY = "on";
-          else delete process.env.VOICE_TRY;
-          assert.equal(voiceTryEnabled(), voice);
-          const html = await landing(l, true);
-          const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
-          const hero = main.slice(0, main.indexOf('id="essai"'));
-          const what = `${l} VOICE_TRY ${voice ? "on" : "unset"}`;
-          assert.equal(textOf(hero.match(/<h1[\s\S]*?<\/h1>/)![0]).trim(), W.h1, `${what}: the h1`);
-          assert.equal(textOf(hero.match(/<p class="vx-hero__lede">[\s\S]*?<\/p>/)![0]).trim(), W.lede, `${what}: the lede`);
-          const points = [...hero.matchAll(/<li data-vx-point="([a-z]+)">([\s\S]*?)<\/li>/g)];
-          assert.deepEqual(points.map((m) => m[1]), HERO_POINTS.map((x) => x.key));
-          assert.deepEqual(points.map((m) => textOf(m[2]).trim()), [W.points[0], W.points[1], `${W.points[2]} ${W.soon}`], `${what}: three points, the tag on the third only`);
-          for (const m of points) assert.match(m[2], /<svg [^>]*aria-hidden="true"/, `${what}: ${m[1]} has a decorative icon`);
-          const acts = hero.slice(hero.indexOf('class="vx-acts"'), hero.indexOf('class="vx-media"'));
-          assert.deepEqual([...acts.matchAll(/<a class="[^"]*vx-btn--(\w+)[^"]*" href="([^"]+)">([^<]+)<\/a>/g)].map((m) => [m[1], m[2], dec(m[3])]), [["primary", `/${l}/inscription`, W.cta], ["secondary", `#${VOX_ANCHORS.try}`, voice ? W.voice : W.written]], `${what}: the two actions`);
-          assert.equal(main.split(`id="${VOX_ANCHORS.try}"`).length, 2, `${what}: the second action lands (one #${VOX_ANCHORS.try})`);
-          // the band: voice first when it is on; the written questions either way
-          const band = main.slice(main.indexOf(`id="${VOX_ANCHORS.try}"`), main.indexOf('id="inclus"'));
-          assert.equal(band.includes('data-vx-try-voice="idle"'), voice, `${what}: the voice row`);
-          assert.ok(band.includes("data-vx-try-ask"), `${what}: the written questions`);
-          if (voice) assert.ok(band.indexOf("data-vx-try-voice=") < band.indexOf("data-vx-try-ask"), `${what}: voice first`);
-          // the call: the caller, then TWO different agents; the conference never shown as live
-          const convo = hero.match(/<ol class="vx-media__convo"[\s\S]*?<\/ol>/)![0];
-          assert.deepEqual([...convo.matchAll(/data-vx-speaker="([a-z]+)"/g)].map((m) => m[1]), ["you", "support", "billing"], `${what}: two agents answer`);
-          assert.deepEqual([...convo.matchAll(/<strong class="vx-bubble__who">([^<]+)</g)].map((m) => m[1]), [...W.agents], `${what}: each agent named`);
-          assert.deepEqual(untagged(hero, W.soon), [], `${what}: every conference mention is tagged`);
-          assert.deepEqual(untagged(hero.replace(/<span class="vx-feat__badge[^"]*">[^<]*<\/span>/g, ""), W.soon), ["point", "call"], `${what}: mutant caught: the tags removed`);
-          // « Pour les développeurs »: out of the hero; its section and the footer's link stay
-          assert.ok(!textOf(hero).includes(W.dev), `${what}: not in the hero`);
-          assert.ok(main.includes(`id="${VOX_ANCHORS.tech}"`), `${what}: its section`);
-          assert.match(html.slice(html.indexOf("<footer")), new RegExp(`<a class="vx-foot__dev" href="/${l}#${VOX_ANCHORS.tech}">${W.dev}</a>`), `${what}: the footer's link`);
-        }
-        // no try card → no second action (never a dead link), no band
-        const bare = renderToStaticMarkup(h(Hero, { locale: l, pricing: null }));
-        assert.ok(!bare.includes(`#${VOX_ANCHORS.try}`) && !bare.includes("vx-tryband") && bare.includes(W.cta), `${l}: no try card → the sign-up alone`);
-      }
-    } finally {
-      if (saved === undefined) delete process.env.VOICE_TRY;
-      else process.env.VOICE_TRY = saved;
-    }
-    // the lede: 18 px at least
-    assert.match(ruleOf(rules, ".vx-hero__lede"), /font-size: var\(--vx-text-lede\);/);
-    assert.ok(parseFloat(TOKENS["--vx-text-lede"]) * 16 >= 18, "the lede ≥ 18 px");
-    console.log("  ✓ 7b. simplified hero: the h1 / lede / three points, both VOICE_TRY states (Parler / Essayer → #essai), two agents in the call, « Bientôt » on every conference mention, no dead link without the card, developers in the footer");
   }
 
   // ── 8. True words: the mic and languages cards, the call languages ─────────

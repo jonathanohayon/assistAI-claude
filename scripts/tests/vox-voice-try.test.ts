@@ -432,7 +432,7 @@ async function main() {
         // VP 15/12: the mic glyph, a STOP square while live; both decorative
         assert.match(b![1], new RegExp(`^<svg class="vx-try-voice__glyph"[^>]*aria-hidden="true"[^>]*data-vx-glyph="${name === "live" ? "stop" : "mic"}"`), `${l} ${name}: the ${name === "live" ? "stop" : "mic"} glyph, decorative`);
         assert.ok(textOf(html).includes(fill(v.limit, { seconds: VOICE_TRY_MAX_SECONDS })), `${l} ${name}: the limit said, before and through the try`);
-        assert.doesNotMatch(html, /vx-try-voice__or/, `${l} ${name}: « ${v.or} » is the card's, between the voice and the writing (22/12)`);
+        assert.ok(html.includes(`<span>${v.or}</span>`), `${l} ${name}: « ${v.or} »`);
       }
       // the capped sentences link the sign-up page (visitor + global); « active » does not; no money word
       for (const s of ["cappedVisitor", "cappedGlobal"]) assert.match(viewOf(l, VOICE_TRY_FACES[s].face), new RegExp(`<a href="${SIGNUP(l)}">`));
@@ -657,7 +657,7 @@ async function main() {
   });
 
   // ── 6. The switch off: today's card exactly ───────────────────────────────
-  await check("7. switch off (no `voiceTry`): the card exactly as today; on: the row FIRST, « ou », the chips + « votre propre agent »", () => {
+  await check("7. switch off (no `voiceTry`): the card exactly as today; on: the row under the chips + « votre propre agent »", () => {
     for (const l of VOX_LOCALES) {
       const base = { locale: l, url: "", state: null, onUrl() {}, onSubmit() {}, sampleAgent: true, choice: "sample" as const, onChoice() {} };
       const off = renderPublic(l, h(AgentTesterView, base));
@@ -665,16 +665,8 @@ async function main() {
       assert.doesNotMatch(off, /vx-try-voice/, `${l}: off → no voice row`);
       const row = /<div class="vx-try-voice"[\s\S]*?data-vx-try-voice-warn=""><\/p><\/div>/.exec(on)?.[0];
       assert.ok(row, `${l}: on → the row`);
-      const or = `<p class="vx-try-voice__or"><span>${V(l).or}</span></p>`;
-      assert.equal(on.split(or).length, 2, `${l}: on → « ${V(l).or} », once`);
-      assert.equal(on.replace(row!, "").replace(or, ""), off, `${l}: on minus the row and « ${V(l).or} » = off, byte for byte`);
-      // 22/12 (VP): voice first, written questions second
-      const voiceFirst = (html: string) => html.indexOf('class="vx-try-voice"') > 0 && html.indexOf('class="vx-try-voice"') < html.indexOf(or) && html.indexOf(or) < html.indexOf("data-vx-try-ask");
-      assert.ok(voiceFirst(on), `${l}: voice → « ${V(l).or} » → the chips`);
-      assert.equal(voiceFirst(on.replace(row!, "").replace(or, or + row!)), false, `${l}: mutant caught: the row under « ${V(l).or} »`);
-      // the two halves sit side by side from 900 px: no sentence points « above » / « below »
-      const said = (o: unknown): string[] => (typeof o === "string" ? [o] : Object.values(o as object).flatMap(said));
-      for (const s of said(V(l))) assert.doesNotMatch(s, /ci-dessus|ci-dessous|\babove\b|\bbelow\b/i, `${l}: "${s}" names no direction`);
+      assert.equal(on.replace(row!, ""), off, `${l}: on minus the row = off, byte for byte`);
+      assert.ok(on.indexOf("data-vx-try-ask") < on.indexOf("vx-try-voice"), `${l}: under the chips`);
       // the own-address card never shows the row
       assert.doesNotMatch(renderPublic(l, h(AgentTesterView, { ...base, choice: "own", voiceTry: { signupHref: SIGNUP(l) }, voiceFace: VOICE_TRY_FACES.idle })), /vx-try-voice/, `${l}: « Votre agent » → no row`);
       // « Pour l'entendre »: changes with the voice try on (never contradicts the button)

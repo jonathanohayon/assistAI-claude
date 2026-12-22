@@ -6,7 +6,6 @@ import Link from "next/link";
 
 import { SIGN_IN_PATH, signUpPath } from "@/lib/auth/sign-in-path";
 
-import { VOX_ANCHORS } from "./anchors";
 import { Button } from "./Button";
 import { voxT } from "./i18n";
 import { LanguageSwitch } from "./LanguageSwitch";
@@ -85,10 +84,6 @@ export function VoxFooter({ locale, year }: { locale: VoxLocale; year: number })
     <footer className="vx-foot">
       <div className="vx-wrap vx-foot__in">
         <Wordmark locale={locale} />
-        {/* 22/12: « Pour les développeurs » left the hero; the footer keeps the way to its section */}
-        <Link className="vx-foot__dev" href={`${voxHref(locale, "home")}#${VOX_ANCHORS.tech}`}>
-          {t("shell.footer.developers")}
-        </Link>
         <nav aria-label={t("shell.footer.legalLabel")} className="vx-foot__legal">
           <Link href={voxHref(locale, "legal")}>{t("shell.footer.legal")}</Link>
           <Link href={voxHref(locale, "privacy")}>{t("shell.footer.privacy")}</Link>

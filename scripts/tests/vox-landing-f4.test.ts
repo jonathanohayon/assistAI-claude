@@ -121,12 +121,12 @@ async function main() {
       `${l}: "${V.how.test.result}" sits with "${V.how.test.example}"`,
     );
     assert.equal(V.how.test.example, l === "fr" ? "exemple" : "example");
-    // the hero (direction C): the text column first (h1, lede, three points, actions; no badge, 22/12), then the photo frame
+    // the hero (direction C): the text column first (badge, h1, lede, actions), then the photo frame
     const heroB = main.slice(main.indexOf('class="vx-hero-c"'), main.indexOf('class="vx-models"'));
     const at = (s: string) => heroB.indexOf(s);
     assert.ok(
-      at("vx-hero-c__badge") < 0 && at('id="vx-hero-title"') > 0 && at('id="vx-hero-title"') < at("vx-hero__lede") && at("vx-hero__lede") < at("vx-hero-c__points") && at("vx-hero-c__points") < at('class="vx-acts"') && at('class="vx-acts"') < at('class="vx-media"'),
-      `${l}: hero order h1 → lede → points → actions → photo frame, no badge`,
+      at("vx-hero-c__badge") > 0 && at("vx-hero-c__badge") < at('id="vx-hero-title"') && at('id="vx-hero-title"') < at("vx-hero__lede") && at("vx-hero__lede") < at('class="vx-acts"') && at('class="vx-acts"') < at('class="vx-media"'),
+      `${l}: hero order badge → h1 → lede → actions → photo frame`,
     );
 
     // the meeting

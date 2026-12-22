@@ -19,7 +19,6 @@
       },
       "footer": {
         "legalLabel": "Legal information",
-        "developers": "For developers",
         "legal": "Legal notice",
         "privacy": "Privacy",
         "terms": "Terms of use",
@@ -197,35 +196,25 @@
       "figCaption": "The marks of one request, from the moment the POST is sent. These are the limits set by the contract, not measured times."
     },
     "promise": {
-      "l1": "A phone number",
-      "l2": "and a human voice",
-      "l3": "for your AI agents.",
-      "lede": "Call them like colleagues. And soon, bring them together on one call.",
+      "l1": "Call your AI agents.",
+      "l2": "They answer you",
+      "l3": "out loud.",
+      "lede": "You already have your AI agents. Vox Tamara gives each one a voice and its own phone number: you call, it answers. And soon, you will bring them all together in a single call.",
       "cta": "Create an account",
       "developers": "For developers",
       "models": "Tamara runs on the latest generation of real-time voice models: {engines}."
     },
     "home": {
-      "tryVoice": "Talk to the sample agent",
-      "tryWritten": "Try the sample agent",
-      "points": {
-        "number": "One number per agent",
-        "voice": "A natural voice",
-        "conference": "Conference calls with your agents"
-      },
+      "badge": "Free trial, no card",
       "media": {
-        "label": "Sample call with two agents, coming soon",
+        "label": "Sample conversation with an agent",
         "mode": "hands-free",
         "you": "You",
         "speaker": "{who}: ",
-        "agents": {
-          "support": "Support",
-          "billing": "Billing"
-        },
         "bubbles": {
-          "q1": "The Martin file?",
-          "a1": "One ticket still open.",
-          "a2": "Invoice sent."
+          "q1": "Where is the Martin file at?",
+          "a1": "One ticket is still open, I'll close it today.",
+          "q2": "And the invoice?"
         }
       },
       "features": {
@@ -320,13 +309,13 @@
         },
         "again": "Talk again",
         "remainingOne": "You have one try left.",
-        "lastTry": "That was your last voice try for now. Ask a written question, or <link>create an account</link> to hear your agent.",
+        "lastTry": "That was your last voice try for now. Ask a written question above, or <link>create an account</link> to hear your agent.",
         "capped": {
-          "visitor": "You've used your voice tries for now. Ask a written question, or <link>create an account</link> to hear your agent.",
+          "visitor": "You've used your voice tries for now. Ask a written question above, or <link>create an account</link> to hear your agent.",
           "active": "A try is already in progress. You can talk as soon as it ends.",
-          "global": "Voice tries are full for now. Ask a written question, or <link>create an account</link> to hear your agent."
+          "global": "Voice tries are full for now. Ask a written question above, or <link>create an account</link> to hear your agent."
         },
-        "unavailable": "The voice try is unavailable right now: the written questions are still here.",
+        "unavailable": "The voice try is unavailable right now: the written questions above are still here.",
         "error": {
           "refused": "The microphone is blocked for this site. Allow it in the browser's settings (the icon next to the address), then try again.",
           "noMicrophone": "No microphone was found. Plug one in, then try again.",
