@@ -4,7 +4,7 @@ import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { buildOpenerText } from "@/lib/opener";
 import { effectiveGreeting } from "@/lib/ai-disclosure";
 import { resolveOpenerAudio } from "@/lib/greeting-opener";
-import { openerLeadGreeting, openerPlayable } from "@/lib/opener-engine";
+import { openerPlayable } from "@/lib/opener-engine";
 import { resolveTenantByPhone } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
@@ -33,15 +33,11 @@ export async function GET(req: NextRequest) {
   if (!tenant) return new NextResponse(null, { status: 204 });
 
   const { user, config } = tenant;
-  // A number answered for a customer's agent ("lead"): that call's own greeting
-  // and language, never the account's receptionist greeting.
-  const lead = await openerLeadGreeting({ config, accountIsAdmin: user.role === "admin", phone });
-  if (!lead) return new NextResponse(null, { status: 204 });
-  const language = lead === "account" ? (config.primaryLanguage ?? "fr") : lead.language;
+  const language = config.primaryLanguage ?? "fr";
   // The greeting the caller hears, AI disclosure included (same function as
   // /api/agent/config). Empty (no greeting, disclosure off) → 204, the model
   // handles it (admin per-plan fallback included).
-  const text = buildOpenerText(lead === "account" ? effectiveGreeting(config, user.displayName ?? "") : lead.text, language);
+  const text = buildOpenerText(effectiveGreeting(config, user.displayName ?? ""), language);
   if (!text) return new NextResponse(null, { status: 204 });
 
   // The opener is OpenAI audio: played (and rendered) ONLY when this call is

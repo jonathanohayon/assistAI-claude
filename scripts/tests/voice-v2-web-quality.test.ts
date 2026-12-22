@@ -92,13 +92,7 @@ const ok = (c: unknown, m: string) => {
     });
   };
   // Inbound: the engine settings + GPT-Live run in lib/agent/inbound-served-engine.ts (shared with the prompt preview).
-  // Its input is built once, then read by the receptionist's builder or the lead agent's (lib/agent/lead-agent.ts).
-  {
-    const s = src("lib/agent/session-config/inbound.ts");
-    const input = s.indexOf("const instructionsInput: InboundInstructionsInput = {");
-    ok(["await inboundServedVoice({", "inboundServedEngine(voiceConfig"].every((a) => s.indexOf(a) > 0 && s.indexOf(a) < input), "inbound: built after the engine decision");
-    for (const build of ["inboundSessionInstructions(instructionsInput)", "leadAgentInstructions(instructionsInput,"]) ok(s.split(build).length === 2 && s.indexOf(build) > input, `inbound: one ${build}`);
-  }
+  ok(builtAfter(src("lib/agent/session-config/inbound.ts"), "inboundSessionInstructions", ["await inboundServedVoice({", "inboundServedEngine(voiceConfig"]), "inbound: built after the engine decision");
   ok(/const engine = toEngineSettings\(voice, [\s\S]*gptLiveServeDecision\(\{[\s\S]*servedLanguageRule\(\{/.test(src("lib/agent/inbound-served-engine.ts")), "inbound: the rule after the engine settings and GPT-Live");
   for (const p of ["lib/agent/session-config/campaign.ts", "lib/agent/session-config/outbound-test.ts"]) {
     ok(builtAfter(src(p), "outboundSessionInstructions", ["toEngineSettings(voiceConfig"]), `${p}: built after the engine decision`);
