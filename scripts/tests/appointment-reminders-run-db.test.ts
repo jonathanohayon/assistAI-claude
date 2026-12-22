@@ -196,15 +196,46 @@ async function main(url: string) {
   assert.equal(new Set(state.sent).size, 3);
   assert.equal(state.sent.length, 3, "each client once");
 
+  // The owner changes the account's zone in the evening (PATCH /api/account/time-zone).
+  const zone = (z: string | null) => db.update(users).set({ timeZone: z }).where(eq(users.id, ISRAEL));
+  const tomorrows: [string, string] = ["i30", "i31"];
+  state.onSend = async () => ({ ok: true });
+  // Already reminded, then Israel -> Paris: never a second message.
+  state.calendars = { [PARIS]: [], [ISRAEL]: [{ id: tomorrows[0], phone: "+972500000030" }] };
+  await run("2026-12-25T15:00:00Z"); // 17:00 in Israel
+  assert.equal(state.sent.length, 1);
+  await zone("Europe/Paris");
+  for (const h of [16, 17, 18, 19, 20]) {
+    await run(`2026-12-25T${h}:00:00Z`);
+    assert.deepEqual(state.sent, [], `${h}:00`);
+  }
+  // Not reminded yet: once, from 17:00 in the new zone.
+  await zone(null);
+  state.calendars[ISRAEL] = [{ id: tomorrows[1], phone: "+972500000031" }];
+  for (const h of ["02", "08"]) await run(`2026-12-26T${h}:00:00Z`); // the schedule never stopped (no catch-up by day)
+  await run("2026-12-26T14:00:00Z"); // 16:00 in Israel
+  assert.deepEqual(state.sent, []);
+  await zone("Europe/Paris");
+  await run("2026-12-26T15:00:00Z"); // 16:00 in Paris
+  assert.deepEqual(state.sent, []);
+  await run("2026-12-26T16:00:00Z");
+  assert.deepEqual(state.sent, ["+972500000031"]);
+  // Far east in the afternoon: it is already night, then the next date, there. Skipped.
+  await zone("Asia/Tokyo");
+  state.calendars[ISRAEL] = [{ id: "i32", phone: "+972500000032" }];
+  await run("2026-12-27T14:00:00Z"); // 23:00 in Tokyo
+  assert.deepEqual(state.sent, []);
+  await zone(null);
+
   // No time left: the accounts not started yet are for the next run.
   state.calendars = { [PARIS]: [{ id: "p10", phone: "+33600000010" }], [ISRAEL]: [{ id: "i10", phone: "0500000010" }] };
   state.onSend = async () => ((clock += 41 * 60_000), { ok: true });
   assert.equal((await run("2026-12-22T20:00:00Z")).totalSent, 0, "nobody is due any more that evening");
-  await run("2026-12-26T16:00:00Z");
+  await run("2026-12-28T16:00:00Z");
   assert.equal(state.sent.length, 1);
   assert.match(line(), / sent=1 .* unfinished=1$/);
   state.onSend = async () => ({ ok: true });
-  await run("2026-12-26T17:00:00Z");
+  await run("2026-12-28T17:00:00Z");
   assert.equal(state.sent.length, 1, "the other account, once");
 
   // An account that fails all evening: its owner is told once per day. Google

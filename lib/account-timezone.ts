@@ -16,8 +16,8 @@
 // config (a `timeZone` key, ABSENT when the stored value is NULL so the
 // payload stays byte-identical).
 //
-// Who writes it: an admin only (PATCH /api/admin/users/[userId] { timeZone }).
-// Tenants cannot edit it yet (a later product decision).
+// Who writes it: an admin (PATCH /api/admin/users/[userId] { timeZone }) and the
+// owner of a vox or reception account (PATCH /api/account/time-zone).
 
 import { fireSafely } from "@/lib/agent/fire-safely";
 import { JERUSALEM_TZ } from "@/lib/tz";
