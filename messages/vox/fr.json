@@ -1007,7 +1007,6 @@
           "rate_limited": "Trop de tests d'affilée. Réessayez dans quelques minutes.",
           "generic": "L'enregistrement a échoué. Réessayez."
         },
-        "testWait": "Vous avez fait beaucoup de tests en quelques minutes. Réessayez dans {minutes} min.",
         "legacy": "Au premier enregistrement, votre agent devient un agent à part entière sur le numéro {number}.",
         "legacyNoNumber": "Au premier enregistrement, votre agent devient un agent à part entière.",
         "readOnly": "Ces réglages sont en lecture seule pour l'instant : leur modification s'ouvrira ici.",

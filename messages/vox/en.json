@@ -1007,7 +1007,6 @@
           "rate_limited": "Too many tests in a row. Try again in a few minutes.",
           "generic": "Saving failed. Try again."
         },
-        "testWait": "You have run many tests in a few minutes. Try again in {minutes} min.",
         "legacy": "On the first save, your agent becomes a full agent on the number {number}.",
         "legacyNoNumber": "On the first save, your agent becomes a full agent.",
         "readOnly": "These settings are read-only for now: editing them will open here.",
