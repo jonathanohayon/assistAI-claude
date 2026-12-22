@@ -312,7 +312,7 @@ async function main() {
     [{ products: { base: "reception", addons: [] }, plan: "global", period: "monthly" }, 400, "ambiguous_body"],
     [{ products: { base: "reception", addons: ["sales"] }, period: "monthly" }, 409, "product_unavailable"],
     [{ products: { base: "reception", addons: ["connect"] }, period: "monthly" }, 409, "product_unavailable", { CLIENT_AGENT: "admin" }],
-    // A sales / connect BASE on a reception account: refused even with every flag on.
+    // A sales / connect BASE: refused even with every flag on.
     [{ products: { base: "sales", addons: [] }, period: "monthly" }, 409, "product_unavailable", { CAMPAIGN_DISPATCH: "on", CLIENT_AGENT: "all" }],
     [{ products: { base: "connect", addons: [] }, period: "monthly" }, 409, "product_unavailable", { CAMPAIGN_DISPATCH: "on", CLIENT_AGENT: "all" }],
   ];

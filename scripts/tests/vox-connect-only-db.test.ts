@@ -17,9 +17,6 @@
 //   8. the site-aware early sender check: email-test and the recap code
 //      answer 503 not_configured for a site whose sender is unset (nothing
 //      sent, nothing counted), 200 when it is set.
-//   9. B1: a vox account orders and renews Connect through the mock HYP and
-//      the real callback; closed switches, another product, a free unlimited
-//      account and a refused card change nothing.
 // HYP is a mock (fixtures/hyp-orders/mock-hyp.ts: fetch refuses any other
 // host); the session (@/auth) and the e-mail SDK (resend) are module doubles.
 // Plain `npm test` skips it. Run it with:  bash scripts/vox-connect-only-db.sh
@@ -325,118 +322,6 @@ async function main() {
     );
   }
   console.log("ok: 8. site-aware early check: sender unset → 503 not_configured (nothing sent / counted), set → 200 from the site's sender");
-
-  // ── 9. B1: a vox account orders and renews Connect ───────────────────
-  {
-    const { DEFAULT_PRODUCT_CATALOGUE } = await import("../../lib/product-catalogue");
-    const { addPeriod } = await import("../../lib/billing-activation");
-    const { FREE_UNLIMITED_PAID_UNTIL } = await import("../../lib/free-unlimited");
-    const callback = await import("../../app/api/dashboard/hyp/callback/route");
-    const price = DEFAULT_PRODUCT_CATALOGUE.connect.EUR;
-    type U = { subscription_status: string; subscription_plan: string; paid_until: string | Date | null; products: unknown; trial_ends_at: unknown };
-    const user = async (u: string) => ((await exec(sql`SELECT subscription_status, subscription_plan, paid_until, products, trial_ends_at FROM users WHERE id = ${u}`)) as unknown as [U])[0];
-    const until = (u: U) => new Date(u.paid_until as string).getTime();
-    const create = (body: Record<string, unknown> = {}) =>
-      createPayment.POST(req("/api/dashboard/hyp/create-payment", { body: { products: { base: "connect", addons: [] }, period: "monthly", locale: "fr", ...body } }));
-    const nothing = async (label: string, want: [number, string], call: () => Promise<Response>) => {
-      const before = await snapshot();
-      const r = await call();
-      assert.deepEqual([r.status, await r.json()], [want[0], { error: want[1] }], label);
-      assert.deepEqual(await snapshot(), before, `${label}: nothing written, HYP not called, no e-mail`);
-    };
-    const VOX_TRIAL = id(0xb1); // test data: trial running
-    const VOX_ENDED = id(0xb2); // test data: subscription expired 10 days ago
-    const VOX_FREE = id(0xb3); // test data: free unlimited
-    const day = (n: number) => new Date(Date.now() + n * 24 * 3600_000).toISOString();
-    await exec(sql`INSERT INTO users (id, email, password_hash, role, site, display_name, subscription_status, subscription_plan, subscription_period, paid_until, trial_ends_at, products, email_verified) VALUES
-      (${VOX_TRIAL}, 'vox-trial@example.com', 'x', 'user', 'vox', 'Trial vox', 'trialing', 'premium', 'monthly', NULL, ${day(5)}, '{"base":"connect","addons":[]}', true),
-      (${VOX_ENDED}, 'vox-ended@example.com', 'x', 'user', 'vox', 'Ended vox', 'expired', 'premium', 'monthly', ${day(-10)}, NULL, '{"base":"connect","addons":[]}', true),
-      (${VOX_FREE}, 'vox-free@example.com', 'x', 'user', 'vox', 'Free vox', 'active', 'premium', 'monthly', ${FREE_UNLIMITED_PAID_UNTIL.toISOString()}, NULL, '{"base":"connect","addons":[]}', true)`);
-
-    // 9a. Refusals: nothing written, HYP never called.
-    as(VOX_TRIAL);
-    for (const mode of [undefined, "admin"]) {
-      if (mode === undefined) delete process.env.PRODUCT_ORDERS;
-      else process.env.PRODUCT_ORDERS = mode;
-      await nothing(`PRODUCT_ORDERS=${mode}`, [400, "product_orders_disabled"], () => create());
-    }
-    process.env.PRODUCT_ORDERS = "on";
-    process.env.CLIENT_AGENT = "admin";
-    await nothing("client agent not open to all", [409, "product_unavailable"], () => create());
-    process.env.CLIENT_AGENT = "all";
-    await nothing("an add-on of another site", [409, "wrong_site"], () => create({ products: { base: "connect", addons: ["sales"] } }));
-    as(VOX_FREE);
-    await nothing("free unlimited", [409, "free_unlimited"], () => create());
-    await nothing("free unlimited, preview", [409, "free_unlimited"], () => create({ preview: true }));
-    as(RECEPTION);
-    await nothing("a reception account: connect is still no base", [409, "product_unavailable"], () => create());
-
-    // Orders through the real route, pays through the mock HYP and the real callback.
-    let txn = 0;
-    const pay = async (u: string, period: "monthly" | "annual", ccode = "0") => {
-      as(u);
-      const amount = period === "annual" ? price.annual : price.monthly;
-      const pre = await create({ period, preview: true });
-      assert.equal(pre.status, 200, JSON.stringify(await pre.clone().json()));
-      assert.equal(((await pre.json()) as { amount: number }).amount, amount, "the preview: the catalogue's price");
-      const r = await create({ period });
-      assert.equal(r.status, 200, JSON.stringify(await r.clone().json()));
-      const [row] = (await exec(sql`SELECT id, plan_key, expected_amount, currency, products FROM payment_orders WHERE user_id = ${u} AND status = 'pending' ORDER BY created_at DESC LIMIT 1`)) as unknown as [
-        { id: string; plan_key: string; expected_amount: number; currency: string; products: Array<{ kind: string; product: string }> },
-      ];
-      assert.deepEqual([row.plan_key, Number(row.expected_amount), row.currency], ["premium", amount, "EUR"]);
-      assert.deepEqual(row.products.map((l) => [l.kind, l.product]), [["base", "connect"]], "one line: connect");
-      const signed = mock.hypRequests.at(-1)!.params;
-      assert.deepEqual([signed.What, signed.Order, signed.Amount, signed.Coin], ["SIGN", row.id, amount.toFixed(2), "3"], "what HYP is asked to charge");
-      mock.verifyAnswers[row.id] = { CCode: ccode, Id: `mock-txn-b1-${++txn}`, Order: row.id, Amount: amount.toFixed(2), Coin: "3" };
-      const back = () => callback.GET(req(`/api/dashboard/hyp/callback?locale=fr&Order=${row.id}&Id=mock&CCode=${ccode}&Amount=${amount.toFixed(2)}&Sign=mock`, { method: "GET" }));
-      return { back, orderId: row.id };
-    };
-
-    // 9b. From the trial: active for one month, the trial cleared, the record and the plan key unchanged.
-    {
-      g.__sentEmails = [];
-      const t0 = Date.now();
-      const { back, orderId } = await pay(VOX_TRIAL, "monthly");
-      assert.match(await (await back()).text(), /paid=1/);
-      const t1 = Date.now();
-      const u = await user(VOX_TRIAL);
-      assert.deepEqual([u.subscription_status, u.subscription_plan, u.products, u.trial_ends_at], ["active", "premium", { base: "connect", addons: [] }, null]);
-      assert.ok(until(u) >= addPeriod(new Date(t0), "monthly").getTime() && until(u) <= addPeriod(new Date(t1), "monthly").getTime(), "one month from the payment");
-      assert.deepEqual((g.__sentEmails ?? []).map((m) => m.from), [process.env.EMAIL_FROM_VOX], "one confirmation, from the vox sender");
-      // The same return twice: nothing more.
-      const before = await snapshot();
-      assert.match(await (await back()).text(), /paid=1/);
-      // HYP is asked to verify again (hyp + 1); nothing is written or sent.
-      assert.deepEqual(await snapshot(), { ...before, hyp: before.hyp + 1 }, "a second return changes nothing");
-      assert.equal(await count(sql`SELECT count(*)::int AS n FROM payment_orders WHERE id = ${orderId} AND status = 'paid'`), 1);
-    }
-    // 9c. An early renewal starts where the paid period ends: no day lost.
-    {
-      const before = await user(VOX_TRIAL);
-      const { back } = await pay(VOX_TRIAL, "annual");
-      assert.match(await (await back()).text(), /paid=1/);
-      assert.equal(until(await user(VOX_TRIAL)), addPeriod(new Date(until(before)), "annual").getTime(), "one year after the period already paid");
-    }
-    // 9d. An expired account pays: active again, from today.
-    {
-      const t0 = Date.now();
-      const { back } = await pay(VOX_ENDED, "monthly");
-      assert.match(await (await back()).text(), /paid=1/);
-      const u = await user(VOX_ENDED);
-      assert.equal(u.subscription_status, "active");
-      assert.ok(until(u) >= addPeriod(new Date(t0), "monthly").getTime(), "a full month from the payment");
-    }
-    // 9e. A refused card changes nothing on the account.
-    {
-      const before = await user(VOX_ENDED);
-      const { back, orderId } = await pay(VOX_ENDED, "monthly", "33");
-      assert.match(await (await back()).text(), /payment=failed/);
-      assert.deepEqual(await user(VOX_ENDED), before, "the account is unchanged");
-      assert.equal(await count(sql`SELECT count(*)::int AS n FROM payment_orders WHERE id = ${orderId} AND status = 'failed'`), 1);
-    }
-    console.log("ok: 9. B1: vox orders and renews connect (trial, early renewal, expired); refused card, closed switches and free unlimited change nothing");
-  }
 }
 
 main()

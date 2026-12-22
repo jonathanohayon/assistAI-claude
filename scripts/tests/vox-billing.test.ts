@@ -568,15 +568,6 @@ async function main() {
   assert.equal(await released(PAUSED, async () => Promise.reject(new Error("mock read error"))), false, "a read error → false (fail-open)");
   assert.equal(await released(PAUSED), false, "no loader → false");
   // ONE read per billing page: the shared account data carries the page's own value.
-  // B1: what the page may offer (orderOffer), from the account row and the switches.
-  {
-    const ORDERS = { ...PROD, PRODUCT_ORDERS: "on", CLIENT_AGENT: "all" };
-    const FREE = { ...PAID, paidUntil: "2099-12-31T00:00:00.000Z" };
-    const offer = async (account: VoxBillingAccount, env: Record<string, string | undefined>) => (await loadVoxBilling("fr", deps({ account, env }))).orderOffer;
-    assert.deepEqual([await offer(PAID, PROD), await offer(FREE, PROD)], ["closed", "closed"], "prod's switches: nothing can be ordered");
-    assert.deepEqual([await offer(PAID, ORDERS), await offer(TRIAL, ORDERS), await offer(FREE, ORDERS)], ["open", "open", "free_unlimited"]);
-    assert.equal(await offer(PAID, { ...ORDERS, PRODUCT_ORDERS: "admin" }), "closed", "admin counts as off, as voxOrdersOn");
-  }
   const both = await loadVoxBilling("fr", { ...deps({ account: PAUSED }), loadNumberReleasedAtPause: async () => true });
   assert.deepEqual([both.numberReleasedAtPause, both.account.numberReleasedAtPause], [true, true], "the account data agrees with the page");
   console.log("  ✓ numberReleasedAtPause: paused + released only; fail-open");

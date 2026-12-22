@@ -34,7 +34,6 @@ import { connectorsInTrial, maxConnectors } from "@/lib/connectors/entitlement";
 import { firstConnectorId, type FirstConnectorRow } from "@/lib/connectors/first-connector";
 import { defaultConnectorLimits, type ConnectorLimits } from "@/lib/connectors/limits";
 import { expiredGraceState, expiredGraceView, type ExpiredGraceView } from "@/lib/expired-grace";
-import { voxOrderOffer, type VoxOrderOffer } from "@/lib/order-lines";
 import type { CatalogueRow } from "@/lib/product-catalogue-row";
 import type { TrialDeferred } from "@/lib/trial-history";
 import { TRIAL_DURATION_MS, TRIAL_MINUTES_INCLUDED } from "@/lib/trial";
@@ -249,8 +248,6 @@ export type VoxBillingData = {
   plan: VoxPlanState;
   pricing: VoxPricing | null;
   ordersOn: boolean;
-  /** B1: what the page may offer this account (lib/order-lines.ts voxOrderOffer, the order route's own rules). */
-  orderOffer: VoxOrderOffer;
   payments: VoxPayment[];
   /** The included agent: the server's first connector (firstConnectorId), null with no connector row. */
   firstConnectorId: string | null;
@@ -322,11 +319,6 @@ export async function loadVoxBilling(locale: VoxLocale, deps: VoxBillingDeps): P
     plan: voxPlanState(row, seconds, deps.now()),
     pricing,
     ordersOn: voxOrdersOn(deps.env),
-    orderOffer: voxOrderOffer(
-      voxOrdersOn(deps.env),
-      { subscriptionStatus: row.subscriptionStatus, paidUntil: row.paidUntil ? new Date(row.paidUntil) : null },
-      deps.env,
-    ),
     payments,
     firstConnectorId: firstConnectorId(rows),
     agentLimit: limits ? maxConnectors(who, limits) : null,
