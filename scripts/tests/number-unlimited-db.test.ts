@@ -238,7 +238,8 @@ async function main() {
     // Expired for 30 days, the number given back, paid again (orders open: that is how it was paid).
     await db.execute(sql`UPDATE users SET subscription_status = 'expired', paid_until = now() - interval '31 days' WHERE id = ${T}`);
     await agree("expired: none", T, t1, "account_inactive");
-    assert.deepEqual(await releaseAccountClaims(T, "account_deleted", async () => true), { released: 1, failed: 0 }, "the number given back");
+    const back = await releaseAccountClaims(T, "account_deleted", async () => true);
+    assert.deepEqual([back.released, back.failed], [1, 0], "the number given back");
     await db.execute(sql`UPDATE users SET ${PAID_NOW} WHERE id = ${T}`);
     await agree("paid again after 30 days, two agents: one number again", T, t1, "ok");
     await agree("…and only one", T, t2, "extra_number_unavailable");
