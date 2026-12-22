@@ -11,6 +11,7 @@ import { captureMode } from "@/lib/campaigns/capture-mode";
 import { scheduleCampaignCapture } from "@/lib/campaigns/capture-runtime";
 import { shouldAnalyze } from "@/lib/campaigns/analysis";
 import { scheduleCampaignAnalysis } from "@/lib/campaigns/analysis-runtime";
+import { isTestContact } from "@/lib/campaigns/test-contact";
 import { logEvent } from "@/lib/logger";
 
 // POST /api/agent/campaign-result  (x-internal-secret)
@@ -112,7 +113,9 @@ export async function POST(req: NextRequest) {
 
   // Retry si l'issue est dans retryOn et qu'il reste des tentatives.
   const rules = campaign.retryRules ?? { maxAttempts: 1, retryOn: [], backoffMinutes: 30 };
+  // A test call's contact is never retried (lib/campaigns/test-contact.ts).
   const shouldRetry =
+    !isTestContact(contact.vars) &&
     rules.retryOn?.includes(outcome as "no_answer" | "busy" | "voicemail" | "failed") &&
     contact.attempts < (rules.maxAttempts ?? 1);
 
