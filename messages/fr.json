@@ -2168,6 +2168,14 @@
       "subject": "Votre service s'arrête le {date}",
       "body": "Votre service {brand} s'arrête le {date}. Renouvelez ici : {link}"
     },
+    "expiredNumber": {
+      "subject": "Votre numéro {numbers} sera libéré le {date}",
+      "subjectMany": "Vos numéros seront libérés le {date}",
+      "endedPaid": "Votre abonnement a pris fin le {end}.",
+      "endedFree": "Votre accès gratuit a pris fin le {end}.",
+      "body": "Bonjour,\n\n{ended} Nous gardons votre numéro {numbers} jusqu'au {date}.\n\nPour le conserver, payez votre abonnement avant cette date : {link}\n\nAprès le {date}, le numéro sera libéré et ne pourra pas être récupéré. Votre agent et ses réglages restent dans votre compte.",
+      "bodyMany": "Bonjour,\n\n{ended} Nous gardons vos numéros {numbers} jusqu'au {date}.\n\nPour les conserver, payez votre abonnement avant cette date : {link}\n\nAprès le {date}, les numéros seront libérés et ne pourront pas être récupérés. Vos agents et leurs réglages restent dans votre compte."
+    },
     "signupAttempt": {
       "subject": "Tentative d'inscription sur {brand} avec votre adresse",
       "heading": "Vous avez déjà un compte {brand}",
@@ -3160,6 +3168,8 @@
     "subscription_payment_rejected": "Le paiement n'a pas été accepté et n'a pas activé d'abonnement.",
     "renewal_reminder_sent": "Rappel de renouvellement envoyé : votre période se termine le {date}.",
     "renewal_reminder_sent_bare": "Rappel de renouvellement envoyé.",
+    "expired_number_warning_sent": "E-mail envoyé : sans paiement, vos numéros seront libérés le {date}.",
+    "expired_number_warning_sent_bare": "E-mail envoyé : sans paiement, vos numéros seront libérés.",
     "signup_verified": "Adresse e-mail confirmée.",
     "signup_google": "Compte créé avec Google.",
     "trial_paused": "Votre essai a pris fin.",
