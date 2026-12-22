@@ -18,8 +18,8 @@ const cfg = (greetingInstructions: string | null, primaryLanguage = "fr", over: 
   agentName: "Mocka", aiDisclosureEnabled: true, aiDisclosureText: "", ...over, greetingInstructions, primaryLanguage,
 });
 const HEARD = {
-  fr: "Bonjour, vous êtes chez Demo Salon, je suis Mocka, une intelligence artificielle.",
-  en: "Hello, you've reached Demo Salon, I'm Mocka, an AI assistant.",
+  fr: "Bonjour, vous êtes chez Demo Salon, je suis Mocka, une intelligence artificielle. Comment puis-je vous aider ?",
+  en: "Hello, you've reached Demo Salon, I'm Mocka, an AI assistant. How can I help you?",
   he: effectiveGreeting(cfg("", "he"), "Demo Salon"),
 };
 

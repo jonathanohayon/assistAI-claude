@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 
 import { mentionsAi } from "../../lib/ai-disclosure";
-import { isLeadAgentCall, leadAgentGreeting, leadAgentInstructions } from "../../lib/agent/lead-agent";
+import { isLeadAgentCall, LEAD_HOLDING, leadAgentGreeting, leadAgentInstructions } from "../../lib/agent/lead-agent";
 import type { InboundInstructionsInput } from "../../lib/agent/session-instructions";
 import type { ResolvedCallRoute } from "../../lib/connectors/route-load";
 import { buildOpenerText } from "../../lib/opener";
@@ -52,8 +52,20 @@ for (const kept of ["TIME", "PHONE", "HANGUP", "LANGUE PAR DÉFAUT DU TENANT : f
 for (const gone of ["PERSONA", "GLOBAL", "CONFIG", "CAPS"]) assert.ok(!served.includes(gone), `not served: ${gone}`);
 assert.ok(!served.includes("transfer_call"));
 assert.ok(leadAgentInstructions(input, { served: true, canTransfer: true }).includes("transfer_call"));
+// The holding sentence: the answer waits until it has been spoken, so it is short, and optional.
+for (const [lang, phrases] of Object.entries(LEAD_HOLDING)) {
+  assert.ok(phrases.length >= 3 && new Set(phrases).size === phrases.length, `${lang}: three different sentences at least`);
+  for (const p of phrases) {
+    assert.ok(p.split(/\s+/).length <= 5, `${lang}: five words at most: ${p}`);
+    assert.ok(served.includes(`« ${p} »`), `${lang}: given to the voice: ${p}`);
+  }
+}
+assert.match(served, /une seule fois par question/);
+assert.match(served, /jamais la même deux fois de suite/);
+assert.match(served, /ne remplace jamais l'appel/);
 const alone = leadAgentInstructions(input, { served: false, canTransfer: false });
 assert.ok(!alone.includes("ask_client_agent"), "agent not served: never told to ask it");
+for (const p of Object.values(LEAD_HOLDING).flat()) assert.ok(!alone.includes(p), "agent not served: nothing to wait for");
 assert.match(alone, /Ne promets jamais qu'on la rappellera/, "agent not served: no call-back promise");
 
 console.log("lead-agent.test: ok");

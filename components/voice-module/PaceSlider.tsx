@@ -36,6 +36,7 @@ export function PaceSlider({
   onReset,
   error,
   note,
+  noteLive = false,
 }: {
   label: string;
   words: Record<PaceWordKey, string>;
@@ -51,6 +52,8 @@ export function PaceSlider({
   error?: FieldErrorInfo;
   /** One sentence under the notches (the voice takes the pace as an instruction). */
   note?: { id: string; text: string };
+  /** Hold a polite live region for the note, mounted before it: read out when an engine choice brings it up. */
+  noteLive?: boolean;
 }) {
   const index = paceIndex(value);
   const current = custom ? words.custom : words[PACE_WORD_KEYS[index] ?? "normal"];
@@ -67,6 +70,11 @@ export function PaceSlider({
   const keyTouch = (e: KeyboardEvent<HTMLInputElement>) => {
     if (paceTouchKey(e.key)) touch(e);
   };
+  const noteLine = note ? (
+    <p id={note.id} data-vm-pace-note className={`m-0 mt-2 ${HINT}`}>
+      {note.text}
+    </p>
+  ) : null;
   return (
     <div data-vm-pace data-vm-pace-custom={custom ? "" : undefined}>
       <div className="flex items-baseline justify-between gap-3">
@@ -127,11 +135,7 @@ export function PaceSlider({
         <span className="text-center">{words.normal}</span>
         <span className="text-end">{words.very_fast}</span>
       </div>
-      {note ? (
-        <p id={note.id} data-vm-pace-note className={`m-0 mt-2 ${HINT}`}>
-          {note.text}
-        </p>
-      ) : null}
+      {noteLive ? <div role="status">{noteLine}</div> : noteLine}
       <FieldErrorLine error={error} />
     </div>
   );
