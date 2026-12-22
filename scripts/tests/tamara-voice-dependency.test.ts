@@ -125,6 +125,7 @@ const ALLOWED_IMPORTERS: Record<string, string[]> = {
   "lib/voice/reception-v2-write.ts": ["tamara-voice"],
   "lib/voice/route-writes.ts": ["tamara-voice"],
   // #584 (the style switch): type-only.
+  "lib/voice/speed-kind.ts": ["tamara-voice/engine"],
   "lib/voice/style-opened-policy.ts": ["tamara-voice/ui-core/voice-style"],
   // #583 the « Voix et style » read: the v2 reader, the engines' voice lists, ui-core.
   "lib/voice/connector-voice-view.ts": ["tamara-voice", "tamara-voice/catalogue", "tamara-voice/ui-core/voice-style"],

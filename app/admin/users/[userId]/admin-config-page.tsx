@@ -6,7 +6,7 @@ import { voiceChoiceFor } from "@/lib/voice/choice-load";
 import { currentInboundVoice, voiceForViewer } from "@/lib/voice/store";
 import { browserVoice } from "@/lib/voice/voice-slugs";
 import { currentCompanySheet } from "@/lib/knowledge/store";
-import { currentInboundPersona } from "@/lib/persona/store";
+import { shownInboundPersona } from "@/lib/persona/store";
 import { ConfigForm, DEFAULT_BUSINESS } from "@/app/[locale]/dashboard/config-form";
 import { sectionShowsHero, type ConfigSection } from "@/app/[locale]/dashboard/config/sections";
 import {
@@ -167,7 +167,7 @@ export async function AdminTenantConfigPage({
           // Served as the API serves it (tenants: supplier fields removed);
           // the form fills in defaults in the browser.
           // Persona as stored (P3), else derived from the legacy columns.
-          personaConfig: currentInboundPersona(config.personaConfig, config),
+          personaConfig: shownInboundPersona(config.personaConfig, config),
           // The account's company sheet (S4), else built from the business JSON.
           companySheet: currentCompanySheet(target.companySheet, config.business),
           voiceConfig: browserVoice(voiceForViewer(currentInboundVoice(config.voiceConfig, config), true)) as ServedVoice,

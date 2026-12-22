@@ -103,7 +103,7 @@ async function main() {
 
   setRequestHeaders({ [SITE_HEADER]: "vox" });
   const tr = (l: VoxLocale) => createTranslator({ locale: l, messages: VOX_MESSAGES[l], namespace: "Vox" });
-  const say = (l: VoxLocale, m: { key: string; values?: { seconds: string } } | null) => (m ? nb((tr(l) as unknown as (k: string, v?: object) => string)(m.key, m.values)) : null);
+  const say = (l: VoxLocale, m: { key: string; values?: Record<string, string> } | null) => (m ? nb((tr(l) as unknown as (k: string, v?: object) => string)(m.key, m.values)) : null);
   const renderPublic = (l: VoxLocale, node: ReactNode) =>
     renderToStaticMarkup(h(AppRouterContext.Provider, { value: ROUTER }, h(VoxIntlProvider, { locale: l, messages: voxClientMessages(l, "public") }, node)));
   const served = PUBLIC_FILES as Set<string>;

@@ -155,11 +155,11 @@ async function main() {
       // Inside them, lend-voice still hides pronunciations and the exact speed. A server render can't open a
       // disclosure, so DisclosurePrimed mounts their content (closed) for these checks.
       const { DisclosurePrimed } = await import("../../components/voice-module/Disclosure");
-      const { VOX_DEV_FIELDS } = await import("../../components/voice-module-adapters/vox-more");
+      const { voxDevFields } = await import("../../components/voice-module-adapters/vox-more");
       const primedRole = (x: VoiceStyleState, role: ConnectorMode) => {
         const p = voxModuleProps(x, CHOICE, SAMPLES, { admin: true, micTest: true, labels: LABELS }, role);
         return renderToStaticMarkup(
-          createElement(DisclosurePrimed.Provider, { value: true }, createElement(VoiceModule, { locale: "fr", onChange: () => {}, startTest: async () => fakeSession, ...p, devFields: VOX_DEV_FIELDS })),
+          createElement(DisclosurePrimed.Provider, { value: true }, createElement(VoiceModule, { locale: "fr", onChange: () => {}, startTest: async () => fakeSession, ...p, devFields: voxDevFields(p.speedKind) })),
         );
       };
       const withMore = states.find((x) => !!x.more)!;

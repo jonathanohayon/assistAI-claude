@@ -250,6 +250,39 @@ async function main() {
       console.log(`ok: 7. served voice: connector's own sage → 204; voice_config sage vs column marin → payload serves ${v.voice} → ${vStatus}`);
     }
 
+    // ── 7b. A lead agent's number: ITS greeting, never the account's ──────
+    // PROVOKED: conn's connector without a voice of its own (the account's
+    // voice: the opener is playable), then restored.
+    {
+      const voiceOf = JSON.stringify({ ...DEFAULT_VOICE, voiceId: "sage" });
+      const setConn = (patch: ReturnType<typeof sql>) => db.execute(sql`UPDATE connectors SET ${patch} WHERE user_id = ${ACC.conn.id}`);
+      await setConn(sql`voice_config = NULL`);
+      renders.length = 0;
+      // A RECEPTION account: its own greeting's opener, as before.
+      const account = await get(ACC.conn);
+      assert.equal(account.status, 200, "reception account in lead mode: the account's cached opener");
+      assert.ok(account.body.equals(PCM));
+      const servedGreeting = async () => (await (await buildInboundConfig(new URLSearchParams({ phone: ACC.conn.phone }), DRY_INBOUND_EFFECTS)).json()).greetingInstructions as string;
+      const accountGreeting = await servedGreeting();
+      await db.execute(sql`UPDATE users SET site = 'vox' WHERE id = ${ACC.conn.id}`);
+      assert.equal((await get(ACC.conn)).status, 204, "the account's cached opener is NOT played on the agent's number");
+      await settle();
+      const greeting = await servedGreeting();
+      assert.notEqual(accountGreeting, greeting, "presence: the reception account was served its own greeting");
+      assert.deepEqual(renders.map((r) => r.text), [greeting], "rendered: exactly the greeting the session is served");
+      assert.equal((await get(ACC.conn)).status, 200, "the next call plays it");
+      // Presence control: the same connector in "voice" mode keeps the account's opener (unchanged).
+      await setConn(sql`mode = 'voice'`);
+      const [{ config: row }] = await db.select({ config: agentConfigs }).from(agentConfigs).where(sql`${agentConfigs.userId} = ${ACC.conn.id}`);
+      assert.notEqual(effectiveGreeting(row, "Mock Studio"), greeting, "presence: the two greetings differ");
+      assert.equal((await get(ACC.conn)).status, 200, "voice mode: the account's cached opener, as before");
+      await settle();
+      assert.equal(renders.length, 1, "voice mode: no new render");
+      await db.execute(sql`UPDATE users SET site = 'reception' WHERE id = ${ACC.conn.id}`);
+      await setConn(sql`mode = 'lead', voice_config = ${voiceOf}::jsonb`);
+      console.log("ok: 7b. a lead agent's number plays its own greeting; voice mode keeps the account's");
+    }
+
     // ── 8. Equivalence: route verdict = the payload's engine AND voice ────
     {
       for (const a of all) await putGreetingAudio(await keyOf(a), PCM, 24000);
@@ -267,6 +300,79 @@ async function main() {
       await setOverride(noEngineOverrides());
       assert.ok(lines.some((l) => l.endsWith("200")) && lines.some((l) => l.endsWith("204")), "both verdicts seen");
       console.log(`ok: 8. equivalence (${lines.length} states): ${lines.join(" ")}`);
+    }
+
+    // ── 9. One admin event per account whose stored greeting is an old default ──
+    {
+      const { LIVE_INBOUND_EFFECTS } = await import("../../lib/agent/session-config/inbound");
+      const { OLD_DEFAULT_GREETING_EVENT, oldDefaultGreetingNoter } = await import("../../lib/old-default-greeting-event");
+      const { OLD_DEFAULT_GREETINGS } = await import("../../lib/old-default-greetings");
+      const { EVENT_CLASSES } = await import("../../lib/event-classes");
+      const { logEvent } = await import("../../lib/logger");
+      const { events } = await import("../../lib/db/schema");
+      assert.equal(EVENT_CLASSES[OLD_DEFAULT_GREETING_EVENT], "admin");
+      const old = ACC.openai;
+      const own = ACC.vcfg;
+      await db.update(agentConfigs).set({ greetingInstructions: OLD_DEFAULT_GREETINGS[0] }).where(sql`${agentConfigs.userId} = ${old.id}`);
+      const written = async () => db.select().from(events).where(sql`${events.event} = ${OLD_DEFAULT_GREETING_EVENT}`);
+      type Note = (userId: string) => Promise<void>;
+      const call = async (a: Acc, note: Note | undefined) => {
+        const pending: Promise<void>[] = [];
+        const spy = note && ((id: string) => { const p = note(id); pending.push(p); return p; });
+        const res = await buildInboundConfig(new URLSearchParams({ phone: a.phone }), { ...DRY_INBOUND_EFFECTS, noteOldDefaultGreeting: spy });
+        assert.equal(res.status, 200, `${a.key}: the call is answered`);
+        const body = await res.text();
+        return { body, done: () => Promise.all(pending) };
+      };
+
+      // The settings' dry run and the recording count nothing.
+      assert.equal(DRY_INBOUND_EFFECTS.noteOldDefaultGreeting, undefined);
+      const plain = await call(old, undefined);
+      await get(old);
+      await settle();
+      assert.equal((await written()).length, 0, "dry run + recording: no event");
+
+      // A failing event (the check, then the write) or one that never ends: the same answer.
+      const boom = async () => { throw new Error("mock failure"); };
+      const realError = console.error;
+      const errors: string[] = [];
+      console.error = (...a: unknown[]) => void errors.push(a.join(" "));
+      try {
+        for (const note of [
+          oldDefaultGreetingNoter({ alreadyWritten: boom, logEvent }),
+          oldDefaultGreetingNoter({ alreadyWritten: async () => false, logEvent: boom }),
+          boom,
+          () => { throw new Error("mock failure (sync)"); },
+        ] as Note[]) {
+          const r = await call(old, note);
+          assert.equal(r.body, plain.body, "a failing event: the call answered as without it");
+          await r.done().catch(() => {});
+        }
+      } finally {
+        console.error = realError;
+      }
+      assert.equal(errors.length, 2, "the noter says its failure, without text or account");
+      assert.ok(errors.every((e) => !e.includes("mock failure") && !e.includes(old.id)));
+      assert.equal((await call(old, () => new Promise(() => {}))).body, plain.body, "an event that never ends: the call does not wait");
+      assert.equal((await written()).length, 0);
+
+      // The real one: an own greeting → none; two first calls at once → one; later calls, or another web process → none.
+      const live = LIVE_INBOUND_EFFECTS.noteOldDefaultGreeting!;
+      await (await call(own, live)).done();
+      assert.equal((await written()).length, 0, "own greeting: no event");
+      const both = await Promise.all([call(old, live), call(old, live)]);
+      for (const c of both) await c.done();
+      const [row, ...more] = await written();
+      assert.ok(row && more.length === 0, "first calls: one event");
+      assert.equal(row.userId, old.id);
+      assert.deepEqual(row.metadata, {}, "no detail");
+      assert.ok(!row.message.includes(OLD_DEFAULT_GREETINGS[0]) && !row.message.includes("Mock Studio"));
+      await (await call(old, live)).done();
+      await (await call(old, live)).done();
+      await (await call(old, oldDefaultGreetingNoter())).done();
+      assert.equal((await written()).length, 1, "once per account");
+      await db.delete(events).where(sql`${events.event} = ${OLD_DEFAULT_GREETING_EVENT}`);
+      console.log("ok: 9. old default greeting: one admin event per account, only from a call; a failure or a stall changes nothing on the call");
     }
 
     console.log("opener-engine-db: all passed");

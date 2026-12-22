@@ -61,7 +61,8 @@ async function main() {
   const collection = await import("../../app/api/dashboard/connectors/route");
   const adminUser = await import("../../app/api/admin/users/[userId]/route");
   const { withOffer } = await import("./fixtures/connector-numbers/offer");
-  const { numberClaimDeps } = await import("../../lib/connectors/number-claims");
+  const { numberClaimDeps, releaseAccountClaims } = await import("../../lib/connectors/number-claims");
+  const { releaseTrialEndedNumbers } = await import("../../lib/connectors/trial-end-number");
   const { claimNumber, runConnectorNumberCleanup } = await import("../../lib/connectors/numbers");
   const { offerFor } = await import("./fixtures/connector-numbers/offer");
   const { numberAvailability, numberAvailabilities, REASON_OF_REFUSAL } = await import("../../lib/connectors/number-availability");
@@ -191,7 +192,7 @@ async function main() {
   await agree("paid connect plan, 2nd, orders open", paid, paid2, "extra_number_unavailable");
   delete process.env.PRODUCT_ORDERS;
   const longPaid = await account({ paidUntil: new Date(Date.now() + 5 * 366 * DAY) });
-  await agent(longPaid);
+  await agree("paid five years ahead, 1st", longPaid, await agent(longPaid), "ok");
   await agree("paid five years ahead is not a grant", longPaid, await agent(longPaid), "orders_closed");
   const noPlan = await account({ products: null });
   await agree("active vox account without a connect plan", noPlan, await agent(noPlan), "number_entitlement_none");
@@ -217,6 +218,60 @@ async function main() {
   await db.execute(sql`INSERT INTO connector_number_claims (user_id, site, idempotency_key, connector_id, e164, country_code, provider, status) VALUES (${flight}, 'vox', 'mock-flight', ${flying}, '+15559729999', 'IL', 'dry', 'pending')`);
   await agree("a purchase under way", flight, flying, "claim_in_progress");
   console.log("ok: 2. paid, trial, no plan, reception, leads: refused as before; the read and the claim agree everywhere");
+
+  // ── 2b. The number the paid plan includes: counted on the numbers held, not on the agents ──
+  const PAID_NOW = sql`subscription_status = 'active', paid_until = now() + interval '30 days', products = '{"base":"connect","addons":[]}'::jsonb`;
+  {
+    // Two agents in trial, one number; the trial ends (the number is given back); the plan is paid.
+    const T = await account({ status: "trialing", products: null, paidUntil: null, trialEndsAt: new Date(Date.now() + 5 * DAY) });
+    const [t1, t2] = [await agent(T), await agent(T)];
+    await agree("back from a trial: the trial's number", T, t1, "ok");
+    await db.execute(sql`UPDATE users SET subscription_status = 'trial_paused' WHERE id = ${T}`);
+    assert.deepEqual(await releaseTrialEndedNumbers(T), { released: 1, failed: 0 });
+    assert.equal(await numbered(T), 0, "presence: no agent has a number any more");
+    await db.execute(sql`UPDATE users SET ${PAID_NOW} WHERE id = ${T}`);
+    await agree("trial over, then paid, two agents: the included number, on either agent", T, t2, "ok");
+    await agree("…and only one: orders closed", T, t1, "orders_closed");
+    process.env.PRODUCT_ORDERS = "on";
+    await agree("…and only one: orders open", T, t1, "extra_number_unavailable");
+
+    // Expired for 30 days, the number given back, paid again (orders open: that is how it was paid).
+    await db.execute(sql`UPDATE users SET subscription_status = 'expired', paid_until = now() - interval '31 days' WHERE id = ${T}`);
+    await agree("expired: none", T, t1, "account_inactive");
+    const back = await releaseAccountClaims(T, "account_deleted", async () => true);
+    assert.deepEqual([back.released, back.failed], [1, 0], "the number given back");
+    await db.execute(sql`UPDATE users SET ${PAID_NOW} WHERE id = ${T}`);
+    await agree("paid again after 30 days, two agents: one number again", T, t1, "ok");
+    await agree("…and only one", T, t2, "extra_number_unavailable");
+    delete process.env.PRODUCT_ORDERS;
+
+    // Still being given back at the supplier = still held.
+    await db.execute(sql`UPDATE connector_number_claims SET status = 'releasing' WHERE user_id = ${T} AND status = 'active'`);
+    await db.execute(sql`UPDATE connectors SET phone_number_id = NULL WHERE user_id = ${T}`);
+    await agree("a number still being given back", T, t2, "orders_closed");
+
+    // A number an admin attached (no claim) is a number held.
+    const A = await account();
+    const [a1, a2] = [await agent(A), await agent(A)];
+    const [num] = await rows<{ id: string }>(sql`INSERT INTO phone_numbers (user_id, phone_number) VALUES (${A}, '+15559728888') RETURNING id`);
+    await db.execute(sql`UPDATE connectors SET phone_number_id = ${num.id} WHERE id = ${a1}`);
+    await agree("a number attached by an admin counts", A, a2, "orders_closed");
+
+    // Both agents at the same moment: one number.
+    const P = await account();
+    const two = [await agent(P), await agent(P)];
+    const had = bought.length;
+    const both = await Promise.all(two.map((connectorId) => {
+      const k = next();
+      return claimNumber({ userId: P } as never, "dry", { e164: MOCK(k), country: "IL", idempotencyKey: `00000000-0000-4000-a000-${k.toString(16).padStart(12, "0")}`, connectorId, offerToken: offerFor(P, connectorId, MOCK(k)) });
+    }));
+    assert.deepEqual([both.filter((x) => x.ok).length, bought.length - had, await numbered(P)], [1, 1, 1], "two claims at once → one number");
+    // No connect plan, two agents: nothing is included.
+    const none = await account({ products: null });
+    await agent(none);
+    await agree("two agents, no connect plan", none, await agent(none), "orders_closed");
+  }
+  console.log("ok: 2b. a paid plan's number is counted on the numbers held: back from a trial, back after 30 days, one only, races");
 
   // ── 3. Races ───────────────────────────────────────────────────────────
   const R = await account();

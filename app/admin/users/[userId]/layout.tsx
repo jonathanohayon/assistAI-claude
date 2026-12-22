@@ -29,6 +29,7 @@ import { CompanySheetResetControl } from "./CompanySheetResetControl";
 import { DemoAccountToggle } from "./DemoAccountToggle";
 import { EngineOverrideLine } from "./EngineOverrideLine";
 import { PersonaResetControl } from "./PersonaResetControl";
+import { freeAccessRemovalNoticeFor } from "@/lib/expired-numbers-deps";
 import { PlanAccessControl } from "./PlanAccessControl";
 import { requireAdminPage } from "@/lib/auth/require-admin-page";
 
@@ -97,6 +98,7 @@ export default async function AdminTenantLayout({
   // every action here follows THIS site, never the admin's host.
   const site = accountSite(target.site);
   const siteName = siteLabel(site, "fr");
+  const removalNotice = isUnlimited ? await freeAccessRemovalNoticeFor(target.id, site) : null;
 
   // The products' names: their one key each (DashboardNav.<entry>), in French.
   const names = await productNames("fr");
@@ -156,6 +158,7 @@ export default async function AdminTenantLayout({
                 userId={target.id}
                 initialPlan={planKey}
                 initialUnlimited={isUnlimited}
+                removalNotice={removalNotice}
               />
               <DemoAccountToggle userId={target.id} initialIsDemo={isDemo} />
               <PersonaResetControl userId={target.id} />

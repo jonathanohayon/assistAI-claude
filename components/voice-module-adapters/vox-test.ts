@@ -19,14 +19,15 @@
 //   - another engine: the worker's codes (mic-room-core parseMicEngine) → the names of the route's own `engineNames`;
 //     the same engine, no message, no names or an unknown code → nothing shown;
 //   - the customer's agent: the worker's totals (mic-room-core parseMicAgentCount) → session.onAgentCount;
-//   - failures: MicTransportError kinds → the module's reason keys. The 429 carries no minutes figure (vox's
-//     one-sentence rule, VP 07/12).
+//   - failures: MicTransportError kinds → the module's reason keys. The 429 says which limit was reached
+//     and when a new test can start (./test-wait.ts), a day's limit in the ACCOUNT's zone (opts.timeZone).
 
-import { browserDeps, createLiveMicTransport, isMicAccountFailure, micFailureKind, type LiveMicDeps, type MicSession } from "../vox/mic-transport";
+import { browserDeps, createLiveMicTransport, isMicAccountFailure, micFailureKind, MicTransportError, type LiveMicDeps, type MicSession } from "../vox/mic-transport";
 import { VoiceTestError } from "../voice-module/test-messages";
 import type { VoiceModuleDraft, VoiceTestSession, VoiceTestStartOptions } from "../voice-module/types";
 import { createSessionHub, limitMsFromBody } from "./session-hub";
 import { withTestFake } from "./test-fake-gate";
+import { testWait } from "./test-wait";
 
 export type VoxTestOptions<P extends object> = {
   connectorId: string;
@@ -34,6 +35,8 @@ export type VoxTestOptions<P extends object> = {
   profile: P | ((draft: VoiceModuleDraft | undefined) => P);
   /** A drop this close to the limit (ms) is the normal end. Default 0. */
   endToleranceMs?: number;
+  /** The account's display zone (IANA): the clock time of a day's limit. Absent = the browser's. */
+  timeZone?: string;
   now?: () => number;
 };
 
@@ -117,7 +120,10 @@ export function createVoxStartTest<P extends object>(
       });
     } catch (e) {
       const f = micFailureKind(e, "connect");
-      if (f.kind === "limited") throw new VoiceTestError("rate_limited", null);
+      if (f.kind === "limited") {
+        const l = e instanceof MicTransportError ? e.limited : null;
+        throw new VoiceTestError("rate_limited", f.retryAfterMinutes, l ? testWait(l.limit, l.retryAfterSec, now(), opts.timeZone) : null);
+      }
       if (f.kind === "connector_off") throw new VoiceTestError("connector_off");
       if (isMicAccountFailure(f.kind)) throw new VoiceTestError(f.kind);
       throw new VoiceTestError("failed");

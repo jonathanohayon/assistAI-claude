@@ -28,13 +28,13 @@
 // role change; back in "lead" the controls show again with the draft as it was.
 import type { ConnectorMode } from "@/lib/connectors/types";
 import { fieldErrorPlacement, type FieldErrorScreen } from "@/components/voice-module/field-errors";
-import type { EngineHiddenControl, FineScaleKey, ModuleOption, VoiceEngineStatus, VoiceModuleCapabilities, VoiceModuleDraft, VoiceModuleEdit, VoiceOption } from "@/components/voice-module/types";
+import type { EngineHiddenControl, FineScaleKey, ModuleOption, VoiceEngineStatus, VoiceModuleCapabilities, VoiceModuleDraft, VoiceModuleEdit, VoiceOption, VoiceSpeedKind } from "@/components/voice-module/types";
 import type { BrowserVoiceView } from "@/lib/voice/connector-voice-view";
 import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
 
 import { changeEngine, engineSaveBody, initialEngineState, viewForOption, type EngineSaveBody } from "@/components/vox/engine-change";
 import { optionText, servedNow, type EngineName } from "@/components/vox/engine-choice";
-import { engineTagFor } from "@/components/vox/voice-style-draft";
+import { controlsFor, engineTagFor } from "@/components/vox/voice-style-draft";
 import { runVoiceSave, type VoiceSaveOutcome, type VoiceStyleIO, type VoiceStyleSentence } from "@/components/vox/voice-style-client";
 import {
   changeLanguage,
@@ -185,6 +185,9 @@ export interface VoxModuleProps {
   capabilities: VoiceModuleCapabilities;
   // The module's own lines, as DATA (VoiceModuleProps; the module words them, fr / en / he).
   engineStatus?: VoiceEngineStatus;
+  /** With the engine row: the option on screen may misreport the agent's answer / hardly follows the pace (engineNotes). */
+  engineInTest?: boolean;
+  paceBarely?: boolean;
   /** The mic test runs on another engine than the selected option (the server's engineChoice.storedMismatch). */
   testEngine?: { name: string | null };
   languageNote?: "chooseLanguage";
@@ -196,6 +199,8 @@ export interface VoxModuleProps {
   voiceChoiceNote?: "lendVoice";
   /** Q3 (VP item 5c): the draft as last saved (voxSavedDraft): « Modifié » + the fine scales' « Réinitialiser ». */
   saved?: VoiceModuleDraft;
+  /** How the engine the calls run on takes the speed (the server's word); absent = unknown (no language yet). */
+  speedKind?: VoiceSpeedKind;
   /** Q3 (VP items 5d/e): with the engine row, the style controls another engine sets and this one does not ([] = none, the slots still held). */
   engineHidden?: EngineHiddenControl[];
 }
@@ -325,6 +330,8 @@ export function voxModuleProps(state: VoiceStyleState, voiceChoice: VoxVoiceChoi
   });
   const out: VoxModuleProps = { voices, value: voxDraft(state), capabilities, saved: voxSavedDraft(state) };
   if (capabilities.engineRow) out.engineHidden = voxEngineHidden(state);
+  const speedKind = awaitingLanguage ? undefined : controlsFor(view, draft.language).find((c) => c.key === "speed")?.speedKind;
+  if (speedKind) out.speedKind = speedKind;
   const choice = state.view.engineChoice;
   if (capabilities.engineRow && choice) {
     // EngineSelect's options: « Comme le compte » first, then every option the server listed (adminOnly flagged).
@@ -343,6 +350,7 @@ export function voxModuleProps(state: VoiceStyleState, voiceChoice: VoxVoiceChoi
       ...(x.engine.adminPin ? { adminPinned: true } : {}),
     };
   }
+  if (capabilities.engineRow) Object.assign(out, engineNotes(state));
   if (draft.languageNote === "choose") out.languageNote = "chooseLanguage";
   if (draft.voiceNote) out.voiceNote = draft.voiceNote === "choose" ? "chooseVoice" : draft.voiceNote === "closestEngine" ? "closestEngine" : "closestLanguage";
   if (x.outside) {
@@ -352,6 +360,18 @@ export function voxModuleProps(state: VoiceStyleState, voiceChoice: VoxVoiceChoi
   out.listenHint = true;
   if (x.inTest.length) out.testingScales = x.inTest;
   return out;
+}
+
+/**
+ * What the module says about the option ON SCREEN, before any save: the server's neutral words for the draft
+ * language's entry (« Comme le compte » included: what it really gives). An explicit option whose language was cleared
+ * still says it: every language of that option runs on the same engine.
+ */
+export function engineNotes(state: VoiceStyleState): { engineInTest: boolean; paceBarely: boolean } {
+  const { engine, draft, view } = state;
+  const entries = (engine && view.byOption?.[engine.option]?.byLanguage) || {};
+  const entry = draft.language ? entries[draft.language] : engine?.option === "auto" ? undefined : Object.values(entries)[0];
+  return { engineInTest: entry?.answerAtRisk === true, paceBarely: entry?.paceBarely === true };
 }
 
 /**

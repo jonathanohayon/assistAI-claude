@@ -50,6 +50,19 @@ export function EngineStatusLines({ locale, status }: { locale: VoiceModuleLocal
 }
 
 /**
+ * The engine on screen is in testing (its answers may be misreported): a plain sentence, never a colour alone. The
+ * region is mounted BEFORE the line, so a screen reader reads it when the choice brings it up. No engine name in it.
+ */
+export function EngineInTestLine({ locale, id, shown }: { locale: VoiceModuleLocale; id: string; shown: boolean }) {
+  return (
+    // Empty, it takes back the panel's gap (gap-5): held in the page, never a hole in it.
+    <div role="status" className={shown ? "-mt-3" : "-mt-5"} data-voice-engine-in-test={shown ? "on" : "off"}>
+      {shown ? <p id={id} className="m-0 text-sm font-semibold text-[var(--vm-text)]">{vmText(locale, "engineInTest")}</p> : null}
+    </div>
+  );
+}
+
+/**
  * On the test card: the mic test runs on another engine than the selected one. The same wrapper attribute as the
  * status lines above: an engine's name renders only inside it (the bundle guard's cut).
  */

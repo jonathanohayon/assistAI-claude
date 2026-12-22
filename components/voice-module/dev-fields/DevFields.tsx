@@ -13,7 +13,7 @@ import { lazy, Suspense, type ReactNode } from "react";
 
 import { NO_FIELD_ERRORS, type FieldErrorMap } from "../field-errors";
 import { HINT } from "../style-classes";
-import type { AdminFieldSet, DevLimitKey, VoiceModuleCapabilities, VoiceModuleDevData, VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale } from "../types";
+import type { AdminFieldSet, DevLimitKey, VoiceModuleCapabilities, VoiceModuleDevData, VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale, VoiceSpeedKind } from "../types";
 import { DEV_LIMIT_KEYS } from "../types";
 import { editLimit, editSpeed } from "./dev-edits";
 import { DEV_MESSAGES } from "./dev-messages";
@@ -29,6 +29,8 @@ export interface DevFieldsProps {
   value: VoiceModuleDraft;
   onChange(next: VoiceModuleDraft, edit: VoiceModuleEdit): void;
   data?: VoiceModuleDevData;
+  /** How the voice takes the speed (VoiceModuleProps.speedKind): « Vitesse exacte » is disabled where it is ignored. */
+  speedKind?: VoiceSpeedKind;
   disabled?: boolean;
   /** The described admin fields (capabilities.adminEngine): the site's loader / current descriptors. */
   loadAdminFields?: () => Promise<AdminFieldSet>;
@@ -53,7 +55,7 @@ export function adminFieldsShown(cap: VoiceModuleCapabilities, value: VoiceModul
   };
 }
 
-export function DevFields({ locale, capabilities: cap, value, onChange, data, disabled, loadAdminFields, adminFields, errors = NO_FIELD_ERRORS, adminOpened = false }: DevFieldsProps) {
+export function DevFields({ locale, capabilities: cap, value, onChange, data, speedKind, disabled, loadAdminFields, adminFields, errors = NO_FIELD_ERRORS, adminOpened = false }: DevFieldsProps) {
   const m = DEV_MESSAGES[locale];
   const dev = value.dev;
   const shown = adminFieldsShown(cap, value);
@@ -62,6 +64,15 @@ export function DevFields({ locale, capabilities: cap, value, onChange, data, di
   const limits = cap.devLimits === true && dev?.limits !== undefined && data !== undefined ? dev.limits : null;
   const speed = cap.devSpeed === true && dev?.speed !== undefined && data !== undefined;
   if (!anyAdmin && !limits && !speed) return null;
+
+  // The exact speed where the voice ignores it: shown (Jonathan 22/12: nothing hidden), disabled, with the reason.
+  const speedIgnored = speedKind === "steps" || speedKind === "asked";
+  const figure = (n: number) => String(n).replace(".", locale === "fr" ? "," : ".");
+  const speedHint = speedIgnored
+    ? m.speedNone
+    : speedKind === "exact" && data
+      ? `${m.hintOf.speed} ${m.speedLimits.replace("{min}", figure(data.speedRange.min)).replace("{max}", figure(data.speedRange.max))}`
+      : m.hintOf.speed;
 
   const emit = ([next, edit]: readonly [VoiceModuleDraft, VoiceModuleEdit]) => onChange(next, edit);
   const numbers: ReactNode[] = limits
@@ -95,11 +106,11 @@ export function DevFields({ locale, capabilities: cap, value, onChange, data, di
           {speed && (
             <SpeedField
               label={m.label.speed}
-              hint={m.hintOf.speed}
+              hint={speedHint}
               placeholder={m.speedFollowsPace}
               range={data!.speedRange}
               value={dev!.speed as number | null}
-              disabled={disabled}
+              disabled={disabled || speedIgnored}
               onCommit={(s) => emit(editSpeed(value, s))}
               error={errors["dev.speed"]}
             />

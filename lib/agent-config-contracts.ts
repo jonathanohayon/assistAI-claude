@@ -11,17 +11,21 @@
 // this pair (guard: scripts/tests/agent-config-contract-writes.test.ts).
 
 import type { InboundPersonaColumns } from "@/lib/persona/adapters";
-import { inboundPersonaAfterLegacy } from "@/lib/persona/store";
+import { inboundPersonaAfterLegacy, withoutKeptSentence } from "@/lib/persona/store";
 import type { InboundVoiceColumns } from "@/lib/voice/adapters";
 import { inboundLegacyVoiceUpdates } from "@/lib/voice/route-writes";
 
 export type ContractRow = InboundVoiceColumns & InboundPersonaColumns & { voiceConfig: unknown; personaConfig: unknown; model: string };
 export type ContractColumnUpdates = Partial<InboundVoiceColumns & InboundPersonaColumns>;
 
-/** The voice_config / persona_config (and, on an engine switch, voice columns) to write with `updates`. */
-export function inboundContractRefresh(row: ContractRow, updates: ContractColumnUpdates): Record<string, unknown> {
+/**
+ * The voice_config / persona_config (and, on an engine switch, voice columns) to write with `updates`.
+ * `reset`: a reset to the defaults, so no previous sentence stays kept behind « Automatique ».
+ */
+export function inboundContractRefresh(row: ContractRow, updates: ContractColumnUpdates, reset = false): Record<string, unknown> {
+  const persona = inboundPersonaAfterLegacy(row, updates);
   return {
     ...inboundLegacyVoiceUpdates(row, updates),
-    personaConfig: inboundPersonaAfterLegacy(row, updates),
+    personaConfig: reset ? withoutKeptSentence(persona) : persona,
   };
 }

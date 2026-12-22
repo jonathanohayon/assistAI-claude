@@ -2,8 +2,8 @@
 // Israeli privacy rules). Pure: no I/O.
 //
 // SHARED WITH THE CLIENT: the dashboard imports this module for inline
-// validation and the "Callers will hear" preview. Keep it import-free —
-// no DB, env, node: or server-only modules here.
+// validation and the "Callers will hear" preview. No DB, env, node: or
+// server-only modules here: its imports are pure and import nothing.
 //
 // One function, `effectiveGreeting`, gives the greeting the caller hears.
 // It feeds BOTH the pre-rendered opener (greeting-audio, warm-up) and the
@@ -12,6 +12,9 @@
 //
 // Wording is gender-neutral for the agent AND the caller ("une intelligence
 // artificielle", "בינה מלאכותית", "an AI assistant").
+
+import { spokenStoredGreeting } from "@/lib/old-default-greetings";
+import { withOpeningQuestion } from "@/lib/opening-question";
 
 export type DisclosureLang = "fr" | "he" | "en";
 
@@ -102,16 +105,20 @@ export interface DisclosureConfig {
  * The greeting the caller hears. Disclosure OFF → tenant greeting unchanged
  * (may be ''). ON → tenant greeting + disclosure (unless it already says
  * it's an AI), or a one-sentence default greeting when the tenant has none.
+ * One of our old defaults (an instruction, lib/old-default-greetings.ts)
+ * counts as none: it must never be read to a caller.
  */
 export function effectiveGreeting(cfg: DisclosureConfig, businessName: string): string {
-  const greeting = (cfg.greetingInstructions ?? "").trim();
+  const greeting = spokenStoredGreeting(cfg.greetingInstructions);
   if (cfg.aiDisclosureEnabled === false) return greeting;
 
   const custom = (cfg.aiDisclosureText ?? "").trim().slice(0, AI_DISCLOSURE_MAX_LENGTH);
   const agentName = cfg.agentName ?? "";
   const language = cfg.primaryLanguage ?? "fr";
 
-  if (!greeting) return custom || defaultDisclosureGreeting(language, agentName, businessName);
+  // « Automatique »: the sentence ends by handing the turn to the caller, the
+  // same text live, recorded and in the settings.
+  if (!greeting) return withOpeningQuestion(custom || defaultDisclosureGreeting(language, agentName, businessName), language);
   if (mentionsAi(greeting)) return greeting;
   return insertDisclosure(greeting, custom || disclosureSentence(language, agentName));
 }
