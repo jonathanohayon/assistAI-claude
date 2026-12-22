@@ -24,14 +24,14 @@ import { withVoxAlternates } from "./indexed-metadata";
 import { voxPublicPageMetadata } from "./page-metadata";
 
 // The vox landing, direction C (Jonathan 13/12, board « Accueil C »): the
-// hero (try card + the hands-free photo with its conversation), the feature
-// grid (a number per agent, the POST / JSON pair, the microphone, the meeting
+// hero (the promise + the hands-free photo with its sample call), the try band
+// right under it (22/12), the feature grid (a number per agent, the POST / JSON pair, the microphone, the meeting
 // « Bientôt », three languages); the three steps (VP 14/12: the only place
 // the home explains how it works; the header's « Fonctionnement » lands on
 // its anchor, home-nav.ts), in direction C; then the developer material
 // LOWER, "Pour les développeurs" (J1's meeting section left the landing:
 // the grid's meeting card carries it now). ORDER (VP 14/12, pinned by
-// HOME_SECTION_ORDER): hero → feature grid → three steps → signal path →
+// HOME_SECTION_ORDER): hero (+ try band) → feature grid → three steps → signal path →
 // contract → pricing teaser:
 // V2's sections, each in its SHORT version with a link (the full contract
 // and time limits live on /fonctionnement, the full pricing on /tarifs: no
@@ -85,6 +85,8 @@ export default async function VoxHome({ params }: { params: Promise<{ locale: st
         tester
       )
     ) : undefined,
+    // The hero's second pill follows the same one value: « Parler » with the voice, « Essayer » without.
+    tryVoice: voiceTry,
     listen: flags.listen ? <ListenPlayer src={flags.listen} /> : undefined,
     demo: flags.demo ? <DemoCall locale={locale} e164={flags.demo} /> : undefined,
   };

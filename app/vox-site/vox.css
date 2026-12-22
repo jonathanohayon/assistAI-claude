@@ -83,6 +83,9 @@
   --vx-text-h1: clamp(2.1rem, 6vw, 5rem);
   --vx-text-h2: clamp(1.9rem, 4.3vw, 3.5rem);
   --vx-text-display-number: clamp(1.75rem, 6vw, 2.75rem);
+  /* the landing's h1 (22/12): its longest line (19 characters) fits its column, so the h1 is THREE lines from 320 up */
+  --vx-text-hero: clamp(1.5rem, 7.4vw, 3.25rem);
+  --vx-text-hero-wide: clamp(2rem, 4vw, 3.25rem);
   --vx-text-h2-compact: 1.75rem;
   --vx-text-numeral-wide: 4.2rem;
   --vx-text-numeral: 2.6rem;
@@ -4066,6 +4069,25 @@
     border-radius: var(--vx-radius-card);
     box-shadow: var(--vx-shadow-card);
   }
+  /* 22/12: the card's two halves: the choice + the voice (or the visitor's own address), then the writing */
+  .vx-try__main,
+  .vx-try__written {
+    display: grid;
+    gap: 10px;
+    align-content: start;
+    min-width: 0;
+  }
+  @media (min-width: 56.25rem) {
+    .vx-try {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: var(--vx-space-10);
+      padding: var(--vx-space-7);
+    }
+    /* side by side, the two halves need no « ou » line */
+    .vx-try__written .vx-try-voice__or {
+      display: none;
+    }
+  }
   .vx-try__title {
     margin: 0;
     font-size: var(--vx-text-ui);
@@ -4219,7 +4241,7 @@
   }
 
   /* #669 (VP 14/12): the try card's VOICE ROW (components/vox/VoiceTry.tsx),
-     under the chips with « ou ». ONE button: the kit's light-ground PRIMARY
+     first, then « ou » and the chips (22/12). ONE button: the kit's light-ground PRIMARY
      (.vx-btn--primary, VP 15/12) with a mic glyph; the kit's aria-disabled
      look wins (.vx-btn[aria-disabled]).
      The live meter (its bars follow the level, also under reduced motion:
@@ -4500,41 +4522,56 @@
   .vx-hero-c__txt > * {
     margin: 0;
   }
+  .vx-hero.vx-hero--c {
+    padding-block-end: var(--vx-space-9);
+  }
   .vx-hero--c .vx-hero__h1 {
-    font-size: var(--vx-text-h2);
+    font-size: var(--vx-text-hero);
     line-height: var(--vx-lh-h1);
     max-width: none;
+    text-wrap: balance;
+  }
+  .vx-hero--c .vx-hero__lede {
     text-wrap: balance;
   }
   .vx-hero-c__accent {
     color: var(--vx-accent);
   }
-  .vx-hero--c .vx-acts,
-  .vx-hero--c .vx-try {
+  .vx-hero--c .vx-acts {
     margin-block-start: 0;
   }
-  .vx-hero--c .vx-try {
-    justify-self: stretch;
+  /* the try band, full width right under the hero (22/12) */
+  .vx-tryband {
+    background: var(--vx-surface-inset);
+    padding-block: var(--vx-space-9);
   }
-  .vx-hero-c__badge {
-    display: inline-flex;
+  .vx-tryband .vx-wrap {
+    display: grid;
+    gap: var(--vx-gap);
+  }
+  .vx-tryband .vx-try {
+    margin-block-start: 0;
+    max-width: none;
+  }
+  /* the three points: one line each, an icon, the « Bientôt » tag on the third */
+  .vx-hero-c__points {
+    display: grid;
+    gap: var(--vx-space-2);
+    padding: 0;
+    list-style: none;
+    font-weight: var(--vx-weight-medium);
+  }
+  .vx-hero-c__points li {
+    display: flex;
     align-items: center;
-    gap: 10px;
-    min-height: 32px;
-    padding-inline: 14px;
-    border-radius: var(--vx-radius-pill);
-    background: var(--vx-surface-raised);
-    box-shadow: var(--vx-shadow-rest);
-    font-size: var(--vx-text-label);
-    font-weight: var(--vx-weight-bold);
-    color: var(--vx-on-surface);
+    gap: var(--vx-space-3);
   }
-  .vx-hero-c__badge i {
-    width: 8px;
-    height: 8px;
-    border-radius: var(--vx-radius-dot);
-    background: var(--vx-signal);
-    box-shadow: var(--vx-halo-hair) var(--vx-on-surface);
+  .vx-hero-c__ic {
+    flex: none;
+    color: var(--vx-accent);
+  }
+  .vx-hero-c__points .vx-feat__badge {
+    flex: none;
   }
 
   /* the photo frame: radius 28, the card shadow; the photo fills it */
@@ -4566,10 +4603,16 @@
     background: var(--vx-media-shade);
     pointer-events: none;
   }
+  .vx-media__soon {
+    position: absolute;
+    inset-inline-start: 20px;
+    inset-block-start: 20px;
+    z-index: 1;
+  }
   .vx-media__convo {
     position: absolute;
     inset-inline: 20px;
-    inset-block-start: 22%;
+    inset-block-end: 104px;
     z-index: 1;
     display: grid;
     gap: 12px;
@@ -4593,6 +4636,10 @@
     justify-self: start;
     background: var(--vx-bubble-agent);
     color: var(--vx-on-accent);
+  }
+  .vx-bubble__who {
+    display: block;
+    font-size: var(--vx-text-data);
   }
   .vx-media__bar {
     position: absolute;
@@ -4756,8 +4803,11 @@
   }
   @media (min-width: 56.25rem) {
     .vx-hero-c {
-      grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+      grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
       gap: 48px;
+    }
+    .vx-hero--c .vx-hero__h1 {
+      font-size: var(--vx-text-hero-wide);
     }
     .vx-media {
       min-height: 35rem;

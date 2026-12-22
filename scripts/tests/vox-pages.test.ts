@@ -360,10 +360,10 @@ async function main() {
   assert.deepEqual(ids, ["inclus", "fonctionnement", "technologie", "contrat", "tarifs"], "landing sections");
   assert.match(
     home,
-    /<h1 id="vx-hero-title" class="vx-hero__h1"><span class="vx-line" data-vx-line="0">Appelez vos agents IA\.<\/span> <span class="vx-line" data-vx-line="1">Ils vous répondent<\/span> <span class="vx-line vx-hero-c__accent" data-vx-line="2">de vive voix\.<\/span><\/h1>/,
+    /<h1 id="vx-hero-title" class="vx-hero__h1"><span class="vx-line" data-vx-line="0">Un numéro<\/span> <span class="vx-line" data-vx-line="1">et une voix humaine<\/span> <span class="vx-line vx-hero-c__accent" data-vx-line="2">pour vos agents IA\.<\/span><\/h1>/,
   );
   assert.match(home, /<p class="vx-sec__n"><b>§ 3<\/b>Pour les développeurs<\/p>/, "the developer material sits under « Pour les développeurs »");
-  assert.ok(home.includes('href="#technologie"'), "the hero links down to the developer material");
+  assert.ok(!home.includes('href="#technologie"'), "22/12: « Pour les développeurs » left the hero");
   assert.ok(home.indexOf("vx-hero") < home.indexOf('id="technologie"') && home.indexOf('id="tarifs"') < home.indexOf("vx-end"), "hero first, end band last");
   assert.ok(home.includes('href="/fr/fonctionnement#contrat"') && home.includes('href="/fr/tarifs"') && home.includes('href="/fr/fonctionnement"'), "landing links to the full sections");
   // The feature grid's POST / JSON card is a two-line picture, not the sample:
