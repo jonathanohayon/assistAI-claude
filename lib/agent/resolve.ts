@@ -15,6 +15,7 @@ import { accountFrom, agentFromOutbound, agentFromReceptionist } from "@/lib/age
 import type { CallOrigin, Resolution } from "@/lib/agent/contract";
 import { db } from "@/lib/db";
 import { agentConfigs, campaignContacts, campaigns, outboundAgents, users } from "@/lib/db/schema";
+import { spokenCompanyName } from "@/lib/spoken-company-name";
 import { resolveTenantByPhone, resolveTenantByUserId } from "@/lib/tenant";
 import { reportTenantFallback } from "@/lib/tenant-fallback";
 import { resolveInboundTenantWith } from "@/lib/tenant-resolution";
@@ -61,7 +62,7 @@ export async function resolveCall(
         ok: true,
         resolved: {
           agent: agentFromReceptionist(tenant.config),
-          account: accountFrom(tenant.user, tenant.config),
+          account: accountFrom(tenant.user, tenant.config, (await spokenCompanyName(tenant.user, tenant.config.business)).name),
           call: { origin, contact: null, campaign: null },
         },
       };

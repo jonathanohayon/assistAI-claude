@@ -76,6 +76,7 @@ async function main() {
   const { putGreetingAudio } = await import("../../lib/greeting-audio-storage");
   const { buildOpenerText, openerHash } = await import("../../lib/opener");
   const { effectiveGreeting } = await import("../../lib/ai-disclosure");
+  const { companyName } = await import("../../lib/business");
   const { buildInboundConfig, DRY_INBOUND_EFFECTS } = await import("../../lib/agent/session-config/inbound");
   const { effectiveRealtimeProvider } = await import("../../lib/realtime-provider");
   const { SETTING_KEYS, setSetting } = await import("../../lib/settings");
@@ -130,7 +131,7 @@ async function main() {
       .from(agentConfigs)
       .innerJoin(users, sql`${users.id} = ${agentConfigs.userId}`)
       .where(sql`${agentConfigs.userId} = ${a.id}`);
-    const text = buildOpenerText(effectiveGreeting(r.config, r.user.displayName ?? ""), a.lang);
+    const text = buildOpenerText(effectiveGreeting(r.config, companyName(r.config.business)), a.lang);
     assert.ok(text, `${a.key}: a non-empty opener`);
     return { userId: a.id, textHash: openerHash(text), voice: r.config.voice, language: a.lang };
   };
@@ -373,6 +374,83 @@ async function main() {
       assert.equal((await written()).length, 1, "once per account");
       await db.delete(events).where(sql`${events.event} = ${OLD_DEFAULT_GREETING_EVENT}`);
       console.log("ok: 9. old default greeting: one admin event per account, only from a call; a failure or a stall changes nothing on the call");
+    }
+
+    // ── 10. The name said: the live greeting, the recorded one and the settings agree ──
+    {
+      const { LIVE_INBOUND_EFFECTS } = await import("../../lib/agent/session-config/inbound");
+      const { loadInboundInstructionsInput } = await import("../../lib/agent/session-instructions-load");
+      const { resolveCall } = await import("../../lib/agent/resolve");
+      const { resolveTenantByUserId } = await import("../../lib/tenant");
+      const { spokenCompanyName } = await import("../../lib/spoken-company-name");
+      const { GOOGLE_NAME_EVENT } = await import("../../lib/google-name-event");
+      const { EVENT_CLASSES } = await import("../../lib/event-classes");
+      const { logEvent } = await import("../../lib/logger");
+      const { events } = await import("../../lib/db/schema");
+      assert.equal(EVENT_CLASSES[GOOGLE_NAME_EVENT], "admin");
+      const a = ACC.openai;
+      const OWN = "Mock Studio"; // users.display_name of every account here
+      const written = async () => db.select().from(events).where(sql`${events.event} = ${GOOGLE_NAME_EVENT}`);
+      const set = (v: Record<string, unknown>) => db.update(agentConfigs).set(v as never).where(sql`${agentConfigs.userId} = ${a.id}`);
+      const sheet = (name: string) => ({ identity: { name, tagline: "", email: "" }, centres: [], services: [] });
+
+      /** The sentence of each surface; `counted`: with the live call's own event. */
+      const said = async (counted = false) => {
+        const pending: Promise<void>[] = [];
+        const note = LIVE_INBOUND_EFFECTS.noteGoogleNameNotSaid!;
+        const fx = counted ? { ...DRY_INBOUND_EFFECTS, noteGoogleNameNotSaid: (id: string) => { const p = note(id); pending.push(p); return p; } } : DRY_INBOUND_EFFECTS;
+        const live = ((await (await buildInboundConfig(new URLSearchParams({ phone: a.phone }), fx)).json()) as { greetingInstructions: string }).greetingInstructions;
+        await Promise.all(pending);
+        const recorded: string[] = [];
+        for (const record of [() => get(a), () => warmGreetingAudioForUser(a.id)]) {
+          await db.delete(greetingAudio).where(sql`${greetingAudio.userId} = ${a.id}`);
+          renders.length = 0;
+          await record();
+          await settle();
+          assert.equal(renders.length, 1, "one recording");
+          recorded.push(renders[0].text);
+        }
+        const preview = (await loadInboundInstructionsInput((await resolveTenantByUserId(a.id))!))!.greeting;
+        for (const r of recorded) assert.equal(r, buildOpenerText(live, a.lang), "recorded = live");
+        assert.equal(preview, live, "instructions preview = live");
+        const [u] = await db.select().from(users).where(sql`${users.id} = ${a.id}`);
+        const [c] = await db.select().from(agentConfigs).where(sql`${agentConfigs.userId} = ${a.id}`);
+        // The settings page: the sheet's name, else the account name it is given.
+        const shown = companyName(c.business) || (await spokenCompanyName(u, null)).name;
+        assert.equal(effectiveGreeting(c, shown), live, "settings = live");
+        const r = await resolveCall({ kind: "phone", calledNumber: a.phone } as never, { reportFallback: false });
+        assert.ok(r.ok && r.resolved.account.businessName === shown, "account contract = live");
+        return live;
+      };
+
+      assert.equal(DRY_INBOUND_EFFECTS.noteGoogleNameNotSaid, undefined, "the dry run counts nothing");
+      await set({ greetingInstructions: "", business: sheet("") });
+      assert.ok((await said(true)).includes(OWN), "1. never signed up with Google: the account's name, as before");
+      for (const event of ["google_link_cleared_password", "login_success", "signup_verified"]) await logEvent({ source: "auth", event, message: event, userId: a.id });
+      assert.ok((await said(true)).includes(OWN), "1. a password account that linked Google later: the same");
+      assert.equal((await written()).length, 0, "1. no event");
+
+      await logEvent({ source: "auth", event: "signup_google", message: "signup_google", userId: a.id, metadata: { plan: "essential" } });
+      const none = await said();
+      assert.ok(none && !none.includes(OWN) && !none.includes("Mock"), "2. Google sign-up: no name");
+      assert.equal((await written()).length, 0, "2. nothing counted outside a call");
+      await set({ greetingInstructions: "Bonjour, ici le studio." });
+      await said(true);
+      await set({ greetingInstructions: "", business: sheet("Demo Salon") });
+      assert.ok((await said(true)).includes("Demo Salon"), "a name in the sheet is said, Google or not");
+      assert.equal((await written()).length, 0, "the callers hear the same: no event");
+      await set({ business: sheet("") });
+      assert.equal(await said(true), none);
+      await said(true);
+      const [row, ...more] = await written();
+      assert.ok(row && more.length === 0, "2. one event per account");
+      assert.equal(row.userId, a.id);
+      assert.deepEqual(row.metadata, {}, "no detail");
+      assert.ok(!row.message.includes("Mock") && !row.message.includes("@"));
+      const boom = { ...DRY_INBOUND_EFFECTS, noteGoogleNameNotSaid: async () => { throw new Error("mock failure"); } };
+      assert.equal((await buildInboundConfig(new URLSearchParams({ phone: a.phone }), boom)).status, 200, "a failing event changes nothing on the call");
+      await db.delete(events).where(sql`${events.userId} = ${a.id}`);
+      console.log("ok: 10. the name said: live = recorded = settings, for a password, a linked and a Google account; one admin event");
     }
 
     console.log("opener-engine-db: all passed");
