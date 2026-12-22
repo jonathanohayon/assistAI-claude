@@ -29,7 +29,7 @@ export function forwardingStatus(s: ForwardingState, now: Date): ForwardingStatu
 
 /** Phone typed in the wizard (local 05…/02… or E.164) → E.164, or null. */
 export function parsePhone(raw: unknown): string | null {
-  return typeof raw === "string" ? normalizeClientPhone(raw, "compared") : null;
+  return typeof raw === "string" ? normalizeClientPhone(raw, "israeli") : null; // compared only: "0…" stays Israeli
 }
 
 /**
@@ -40,7 +40,7 @@ export function verificationMethod(
   forwardedFromRaw: string | null | undefined,
   businessPhone: string,
 ): ForwardingMethod {
-  const fwd = forwardedFromRaw ? normalizeClientPhone(forwardedFromRaw.replace(/^(sip:|tel:)/, "").split("@")[0], "compared") : null;
+  const fwd = forwardedFromRaw ? normalizeClientPhone(forwardedFromRaw.replace(/^(sip:|tel:)/, "").split("@")[0], "israeli") : null;
   if (!fwd) return "window";
   return !businessPhone || fwd === businessPhone ? "diversion" : "window";
 }

@@ -31,7 +31,7 @@ export function visitChangeFromEvent(ev: CalendarEventLike): VisitChange | null 
   const startRaw = ev.start?.dateTime ?? ev.start?.date ?? "";
   const startsAt = new Date(startRaw);
   if (!startRaw || Number.isNaN(startsAt.getTime())) return null;
-  const { name, phone } = parseEventContact(ev, "compared");
+  const { name, phone } = parseEventContact(ev, "israeli"); // compared only, never dialled: "0…" stays Israeli
   if (!phone) return null;
   return { kind: "upsert", eventId, clientPhone: phone, clientName: name, startsAt };
 }
@@ -67,5 +67,5 @@ export function buildClientProfile(rows: VisitRowLike[], now: Date): ClientProfi
 
 /** Caller number from the worker → E.164 key used in client_visits. */
 export function clientPhoneKey(raw: string | null | undefined): string | null {
-  return raw ? normalizeClientPhone(raw, "compared") : null; // the same reading as visitChangeFromEvent
+  return raw ? normalizeClientPhone(raw, "israeli") : null; // the same reading as visitChangeFromEvent
 }
