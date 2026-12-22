@@ -36,7 +36,6 @@ import {
 } from "@/lib/persona/contract";
 
 import {
-  addedQuestion,
   automaticSaysBusinessName,
   badBraces,
   heardGreeting,
@@ -67,13 +66,11 @@ export interface PersonaBrickProps {
   businessName?: string;
   /** Inbound: opens the company-name field. Absent = no such field here, so no line about a missing name. */
   onAddBusinessName?: () => void;
-  /** Inbound: the server says this account's calls play the recorded greeting, which adds a question to a sentence without one. Not true = nothing said. */
-  recordedGreeting?: boolean;
   isAdmin?: boolean;
   asUserId?: string | null;
 }
 
-export function PersonaBrick({ value, onChange, kind, businessName = "", onAddBusinessName, recordedGreeting, isAdmin = false, asUserId }: PersonaBrickProps) {
+export function PersonaBrick({ value, onChange, kind, businessName = "", onAddBusinessName, isAdmin = false, asUserId }: PersonaBrickProps) {
   const t = useTranslations("PersonaBrick");
   const dev = useDeveloperMode(asUserId);
   const nameId = useId();
@@ -91,7 +88,6 @@ export function PersonaBrick({ value, onChange, kind, businessName = "", onAddBu
   const showLanguages = isAdmin || LANGUAGES_TENANT_EDITABLE;
   const showDisclosure = kind === "inbound" || isAdmin || OUTBOUND_DISCLOSURE_TENANT_EDITABLE;
   const heard = heardGreeting(value, kind, { businessName, exampleContact: EXAMPLE_CONTACT });
-  const question = kind === "inbound" && recordedGreeting === true ? addedQuestion(heard, value.primaryLanguage) : null;
   const nameMissing = kind === "inbound" && !!onAddBusinessName && automaticSaysBusinessName(value) && !businessName.trim();
   // No section on a side with no variable (the receptionist has none).
   const showVariables = variables.length > 0 && (isAdmin || dev.on);
@@ -182,16 +178,6 @@ export function PersonaBrick({ value, onChange, kind, businessName = "", onAddBu
             <p className="mt-1 text-sm text-[#475569]">
               {kind === "outbound" && value.aiDisclosure.enabled ? t("previewAutoWithDisclosure") : t("previewAuto")}
             </p>
-          )}
-          {/* Ours, not the owner's: under its own line, never inside their quotes. */}
-          {question && (
-            <div data-added-question="" className="mt-2 border-t border-[#e2e8f0] pt-2">
-              <p dir={textDirection(question)} className="text-sm text-[#18181b]">
-                <span aria-hidden>+ </span>
-                {question}
-              </p>
-              <p className="mt-0.5 text-xs text-[#475569]">{t("addedQuestion")}</p>
-            </div>
           )}
         </div>
         {nameMissing && (

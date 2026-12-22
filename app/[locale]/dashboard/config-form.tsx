@@ -194,8 +194,6 @@ export function ConfigForm({
   const [voiceBase, setVoiceBase] = useState<ClientVoice>(() => hydrateVoice(initial.voiceConfig));
   // V8c: the server's voice choice (our ids); refreshed by every save.
   const [voiceChoice, setVoiceChoice] = useState<ServedVoiceChoice | null>(initial.voiceChoice ?? null);
-  // As saved, like the calls: a voice change counts once it is saved.
-  const [recordedGreeting, setRecordedGreeting] = useState(initial.recordedGreeting === true);
   // Knowledge brick: the ACCOUNT's company sheet, saved through its own
   // endpoint (sheetPatch vs the last loaded/saved). `form.business` mirrors
   // it for the rest of the screen and is no longer sent with the config.
@@ -772,7 +770,6 @@ export function ConfigForm({
       const saved = (await res.json().catch(() => null)) as {
         voiceConfig?: FormState["voiceConfig"];
         voiceChoice?: ServedVoiceChoice;
-        recordedGreeting?: boolean;
         personaConfig?: Persona;
       } | null;
       setTransferBase(transferNumber);
@@ -796,7 +793,6 @@ export function ConfigForm({
       setVoice(savedVoice);
       setVoiceBase(savedVoice);
       if (saved?.voiceChoice) setVoiceChoice(saved.voiceChoice);
-      setRecordedGreeting(saved?.recordedGreeting === true);
       // Re-render le server component parent (dashboard) pour que la checklist
       // de setup reflète l'état fraîchement sauvegardé (ex: numéro WhatsApp
       // renseigné → étape "Recap WhatsApp" passe au vert sans reload manuel).
@@ -1170,7 +1166,6 @@ export function ConfigForm({
                       setOnCompanyName(true);
                       setActiveTile("business");
                     }}
-                    recordedGreeting={recordedGreeting}
                     isAdmin={isAdmin}
                     asUserId={asUserId}
                   />

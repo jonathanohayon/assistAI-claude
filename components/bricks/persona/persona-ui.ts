@@ -11,7 +11,6 @@
 
 import { effectiveGreeting } from "@/lib/ai-disclosure";
 import { buildCampaignGreeting } from "@/lib/campaigns/prompt";
-import { withOpeningQuestion } from "@/lib/opening-question";
 import { outboundGreetingWithDisclosure } from "@/lib/persona/outbound-disclosure";
 import type { Persona } from "@/lib/persona/contract";
 
@@ -70,15 +69,6 @@ export function heardGreeting(
           { language: p.primaryLanguage, agentName: p.name },
         );
   return text.trim() ? text : null;
-}
-
-/**
- * The question the recorded greeting adds after `heard` (lib/opener.ts, by the
- * same withOpeningQuestion), or null: it ends with one already, or is empty.
- */
-export function addedQuestion(heard: string | null, language: string): string | null {
-  const sentence = (heard ?? "").trim();
-  return withOpeningQuestion(sentence, language).slice(sentence.length).trim() || null;
 }
 
 /** Inbound: does the heard sentence name the company when it has a name? (« Automatique », no own announcement) */

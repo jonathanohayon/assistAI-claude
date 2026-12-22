@@ -19,7 +19,6 @@ export function PersonaPanel({
   persona,
   onPersonaChange,
   onAddBusinessName,
-  recordedGreeting,
   isAdmin,
   asUserId,
 }: {
@@ -30,8 +29,6 @@ export function PersonaPanel({
   onPersonaChange: (next: Persona) => void;
   /** Opens the company sheet on its name. */
   onAddBusinessName: () => void;
-  /** The server: this account's calls play the recorded greeting. */
-  recordedGreeting?: boolean;
   isAdmin: boolean;
   asUserId?: string;
 }) {
@@ -44,7 +41,6 @@ export function PersonaPanel({
         kind="inbound"
         businessName={form.business?.identity?.name?.trim() || accountName}
         onAddBusinessName={onAddBusinessName}
-        recordedGreeting={recordedGreeting}
         isAdmin={isAdmin}
         asUserId={asUserId ?? null}
       />
