@@ -86,14 +86,20 @@ export function dialFailureBackoffMinutes(attempts: number): number | null {
   return n < DIAL_FAILURE_MAX_ATTEMPTS ? DIAL_FAILURE_BACKOFF_STEP_MINUTES * n : null;
 }
 
-async function requeue(contactId: string): Promise<void> {
+async function requeue(contactId: string, marked: boolean): Promise<void> {
   // Reached ONLY when no call was placed for certain. A dial whose outcome is
   // unknown (lib/campaigns/dial-outcome.ts) never comes here: the loop leaves
-  // that contact 'calling', it is neither queued again nor ended by this rule.
+  // that contact 'calling', it is neither queued again nor ended by this rule
+  // (the worker's result ends it, or the release of stuck calls,
+  // lib/campaigns/release.ts, when no result ever comes).
   // ONE statement, decided on the row's own attempts (already incremented by
   // the claim): no read-then-write. Below the maximum → queued, due after the
   // backoff; at the maximum → 'failed', a final status that a relaunch of the
   // campaign knows how to queue again (the status route).
+  // Only the row THIS dispatcher left is written: still 'claimed' when the
+  // mark did not happen (`marked` false), still 'calling' / 'dialing' when it
+  // did. A row something else changed meanwhile (a result arrived, a call
+  // state came in, a relaunch, the release) is left exactly as it is.
   const retry = sql`${campaignContacts.attempts} < ${DIAL_FAILURE_MAX_ATTEMPTS}::int`;
   await db
     .update(campaignContacts)
@@ -106,18 +112,27 @@ async function requeue(contactId: string): Promise<void> {
       callState: "",
       callStateAt: null,
     })
-    .where(eq(campaignContacts.id, contactId));
+    .where(
+      and(
+        eq(campaignContacts.id, contactId),
+        marked
+          ? and(eq(campaignContacts.status, "calling"), eq(campaignContacts.callState, "dialing"))
+          : eq(campaignContacts.status, "claimed"),
+      ),
+    );
 }
 
 /**
  * A dial refused by the sales trial cap: the claim is undone (queued again,
  * the attempt the claim counted given back), so the contact simply waits.
+ * Only a row still 'claimed': one something else changed since the claim is
+ * left as it is, its attempt not given back.
  */
 async function unclaim(contactId: string): Promise<void> {
   await db
     .update(campaignContacts)
     .set({ status: "queued", claimedAt: null, attempts: sql`greatest(${campaignContacts.attempts} - 1, 0)` })
-    .where(eq(campaignContacts.id, contactId));
+    .where(and(eq(campaignContacts.id, contactId), eq(campaignContacts.status, "claimed")));
 }
 
 export async function dispatchDueJobs(
@@ -128,9 +143,14 @@ export async function dispatchDueJobs(
   scope: { campaignId?: string } = {},
 ): Promise<DispatchResult | GatedDispatchResult> {
   const d = { ...DEFAULT_DEPS, ...deps };
-  // CAMPAIGN_DISPATCH (lib/campaigns/dispatch-mode.ts): off and dry claim,
-  // reap, change and dial NOTHING. Off writes nothing at all; dry writes only
-  // the global last tick (mode "dry" + counts), so the console sees it ran.
+  // CAMPAIGN_DISPATCH (lib/campaigns/dispatch-mode.ts): in off and dry THIS
+  // FUNCTION claims, reaps, changes and dials NOTHING. Off: it writes nothing
+  // at all; dry: it writes only the global last tick (mode "dry" + counts), so
+  // the console sees it ran. The cron route's release pass
+  // (lib/campaigns/release.ts), which runs before this function, writes
+  // nothing in off and dry either (it only counts, in one log line); it
+  // releases stuck contacts and completes finished campaigns only when the
+  // mode is "on". A campaign start calls this function alone: no release there.
   const mode = dispatchMode(d.env);
   if (mode === "off") {
     return { claimed: 0, dialed: 0, failed: 0, mode, reason: "CAMPAIGN_DISPATCH is off" };
@@ -205,19 +225,32 @@ export async function dispatchDueJobs(
     // account: not owned or a failing check → the default caller id, never
     // the unchecked number (lib/campaigns/from-number.ts).
     const callerId = await dialCallerId({ userId: job.campaignUserId, campaignId: job.campaignId, fromNumber: job.fromNumber });
+    // true once the mark below returned this contact's row.
+    let marked = false;
     try {
       // The durable mark comes BEFORE the call: once a call is placed, nothing
       // below may put the contact back in the queue (it would be dialled
       // twice). Only a row still 'claimed' is marked: a row another writer
       // changed since the claim is left alone and not dialled. The terminal
-      // status comes later from /api/agent/campaign-result, and nothing here
-      // writes the row after the dial, so a fast result is never overwritten.
-      const marked = await db
+      // status comes later from /api/agent/campaign-result (or, when no
+      // result ever comes, from the release of stuck calls,
+      // lib/campaigns/release.ts), and nothing here writes the row after a
+      // placed call, so a fast result is never overwritten.
+      // KNOWN CASE, safe direction, not handled: the mark COMMITS but its
+      // reply is lost (the connection drops after the UPDATE). The mark then
+      // throws, `marked` is still false, and requeue(…, false) writes nothing
+      // because the row is no longer 'claimed'. No call was placed; the
+      // contact stays 'calling' / 'dialing' and holds its line until the
+      // release of stuck calls ends it as 'failed' 90 minutes later. It is
+      // never dialled twice. Not covered by a test: the mark has no seam to
+      // make it throw after its commit.
+      const markedRows = await db
         .update(campaignContacts)
         .set({ status: "calling", callState: "dialing", callStateAt: sql`now()` })
         .where(and(eq(campaignContacts.id, job.contactId), eq(campaignContacts.status, "claimed")))
         .returning({ id: campaignContacts.id });
-      if (marked.length === 0) continue;
+      if (markedRows.length === 0) continue;
+      marked = true;
       await d.dial({
         phoneNumber: job.phoneNumber,
         fromNumber: callerId,
@@ -234,7 +267,8 @@ export async function dispatchDueJobs(
         // back (timeout, lost connection, server error): the phone may be
         // ringing. The contact is NOT put back in the queue, it would be
         // called twice. It stays 'calling'; a result from the worker ends it
-        // if the call exists.
+        // if the call exists, else the release of stuck calls ends it as
+        // 'failed' (lib/campaigns/release.ts, 90 minutes later).
         await logEvent({
           source: "web",
           event: "campaign_dial_failed",
@@ -249,8 +283,9 @@ export async function dispatchDueJobs(
       }
       // NO call was placed (the mark threw, the dial failed before its
       // request, or the request was clearly refused): the one case that puts
-      // the contact back in the queue.
-      await requeue(job.contactId);
+      // the contact back in the queue, and only while the row is still as
+      // this dispatcher left it (requeue's own guard).
+      await requeue(job.contactId, marked);
       await logEvent({
         source: "web",
         event: "campaign_dial_failed",
@@ -417,8 +452,10 @@ async function recordTick(
 /**
  * Dry run's tick: the same global key, mode "dry", nothing claimed or dialled,
  * and the would-dial COUNTS (no number, name or campaign title; campaign ids
- * only as byCampaign keys). No per-campaign event: dry writes nothing but this
- * one setting. The row covers EVERY tenant: readers scope it (tickForViewer).
+ * only as byCampaign keys). No per-campaign event: dry writes nothing but
+ * this one setting (the cron route's release pass, which runs before the
+ * dispatch, only counts in dry: lib/campaigns/release.ts). The row covers
+ * EVERY tenant: readers scope it (tickForViewer).
  * A start scoped to one campaign MERGES its entry into the stored tick
  * (mergeDryStartTick) instead of overwriting the other campaigns' entries.
  */

@@ -232,8 +232,10 @@ async function main() {
   console.log("  ok (b) failure 3: 'failed', next_attempt_at null; three later ticks never claim or dial it (3 tries in all)");
 
   // Information for the reader, NOT asserted: no call result is ever posted
-  // for a contact that failed at dial time, and only a result post
-  // (app/api/agent/campaign-result) marks a campaign completed.
+  // for a contact that failed at dial time. dispatchDueJobs itself never
+  // completes a campaign: a result post (app/api/agent/campaign-result) does,
+  // and so does the cron tick's sweep (lib/campaigns/release.ts), which this
+  // suite does not run.
   const [campaignNow] = await rows(sql`SELECT status FROM campaigns WHERE id = ${CAMPAIGN}`);
   console.log(`  note: campaign status after the third failure: ${String(campaignNow.status)} (two other contacts are in a call)`);
 
