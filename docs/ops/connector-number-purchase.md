@@ -47,14 +47,10 @@ SAME key (`wizard-store.ts:231-235`).
 
 ## 2. What is bought, and the price
 
-- **Country**: IL for every account, the one written exception to the country
-  rule (`ALWAYS_OPEN_COUNTRY`, `lib/connectors/number-country-rule.ts`). Other
-  countries, vox accounts only, once `WORLD_NUMBERS_OPEN` (`numbers-switch.ts`)
-  is true: open when a voice number exists, needs no address and no document,
-  and costs at most $6 a month. The hourly cron reads the supplier once a day
-  and logs ONE line, `number_countries_read` (open codes, and closed ones by
-  reason: documents, price, unavailable); the purchase asks the supplier again.
-  Closed → 400 `country_unavailable`.
+- **Country**: IL only. `CONNECTOR_NUMBER_COUNTRIES = ["IL"]`
+  (`numbers-switch.ts:37`); anything else → 400 `country_unavailable`; the
+  number must start `+972` (`numbers-switch.ts:40`, `numbers.ts:118-121`). The
+  wizard always sends `IL` (`wizard-requests.ts:25`).
 - **Type**: Twilio **Local** (`…/AvailablePhoneNumbers/IL/Local.json`,
   `twilio-numbers.ts:51`), voice-enabled (`VoiceEnabled=true`). Not mobile, not
   toll-free.
@@ -66,10 +62,11 @@ SAME key (`wizard-store.ts:231-235`).
   it does, the purchase answers an error, the claim fails at the
   `purchase` stage, and nothing is bought (section 3, case A). The onboarding
   route sends exactly the same call (`twilio-provider.ts:18`).
-- **Price**: read once a day with the list of countries. The purchase alert
-  says it ("not known" for Israel until the first list), no screen does; the
-  search and the purchase calls themselves read none. The "price" customers
-  see for an extra connector is OUR
+- **Price**: the code **reads no price at all**. The search maps only
+  `phone_number, friendly_name, locality, region, capabilities`
+  (`twilio-numbers.ts:57-72`); the purchase reads only `sid, phone_number,
+  friendly_name` (`twilio-numbers.ts:120-129`). No screen, event or alert
+  shows Twilio's monthly price. The only "price" in the connector code is OUR
   catalogue price for an extra connector, display only
   (`lib/connectors/price.ts:1-13`). **Check the monthly price in the Twilio
   console (the number's page or Pricing → Phone Numbers → Israel → Local)
@@ -132,7 +129,7 @@ whatever `CONNECTOR_NUMBERS` says (it only ever settles or releases).
 
 | Failure | DB | Twilio | LiveKit trunk | Events / alerts | What to check |
 |---|---|---|---|---|---|
-| **A.** Twilio answers a clear 4xx | claim `failed`, no SID; no `phone_numbers` row | nothing bought | unchanged | `connector_number_purchase_failed` (error); alert `number_purchase_refused:<country>` (warning, at most one an hour, with the supplier's code); API `502 purchase_failed` | the error in the event (often an IL regulatory bundle / address) |
+| **A.** Twilio answers a clear 4xx | claim `failed`, no SID; no `phone_numbers` row | nothing bought | unchanged | `connector_number_purchase_failed` (error); no alert; API `502 purchase_failed` | the error in the event (often an IL regulatory bundle / address) |
 | **A'.** Purchase timeout (20 s), network error, 5xx, unreadable answer | claim `unknown` | MAYBE bought | unchanged until settled | `connector_number_purchase_unknown` (admin); API `409 claim_in_progress`; then the cron (≥ 5 min, next :20): `_unknown_attached` / `_unknown_released` / `_unknown_nothing` + alert `connector_number_reconciled:<claimId>` (critical if bought) | the cron ran; claims still in `unknown` |
 | **A''.** Twilio OK, the trunk add hangs past 15 s | claim `unknown` (only from `pending`); no row | BOUGHT, kept for now | unknown (the late add may land) | `connector_number_trunk_add_timeout` (admin); API `409 claim_in_progress`; then settled as A' (the reconcile re-adds it to the trunk, or removes + releases it) | as A' |
 | **B.** Twilio OK, the trunk add fails | claim `failed` WITH the SID; `released_at` set only if the release worked | released INLINE | not added | `connector_number_rollback` `{released}`; API `502 purchase_failed` | `released` in the event |

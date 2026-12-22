@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-import { capHitAlert, connectorNumberDailyCap, setCapAfterCountForTests, DEFAULT_DAILY_CAP, israelDay, israelHour, maskE164, purchaseAlert, purchaseRefusedAlert } from "../../lib/connectors/number-cap";
+import { capHitAlert, connectorNumberDailyCap, setCapAfterCountForTests, DEFAULT_DAILY_CAP, israelDay, israelHour, maskE164, purchaseAlert } from "../../lib/connectors/number-cap";
 import { shouldDeliver } from "../../lib/monitoring-rules";
 
 // ── CONNECTOR_NUMBER_DAILY_CAP ──────────────────────────────────────────
@@ -38,24 +38,19 @@ console.log("ok: CONNECTOR_NUMBER_DAILY_CAP (unset / empty → 5, '3' → 3, '0'
 assert.equal(maskE164("+15559720001"), "+*********01");
 assert.equal(maskE164("+972355500042"), "+**********42");
 const full = "+15559720001";
-const p = purchaseAlert({ claimId: "claim-1", accountId: "acct-1", site: "vox", plan: "trial", country: "IL", monthlyUsd: 5.5, e164: full, count: 2, cap: 5 });
+const p = purchaseAlert({ claimId: "claim-1", accountId: "acct-1", site: "vox", plan: "trial", country: "IL", e164: full, count: 2, cap: 5 });
 assert.deepEqual([p.key, p.subject, p.severity], ["number_purchased:claim-1", "Connector number purchased", "info"]);
 assert.deepEqual(p.body.split("\n"), [
   "Account: acct-1",
   "Site: vox",
   "Plan: trial",
   "Country: IL",
-  "Price: $5.50 a month",
   "Number: +*********01",
   "Purchases in the last 24 h: 2 / 5",
   "Claim: claim-1",
 ]);
 assert.ok(!p.body.includes(full) && !p.body.includes(full.slice(1, 10)), "never the full number");
 assert.ok(!p.body.includes("@"), "no e-mail");
-const refused = purchaseRefusedAlert({ claimId: "claim-1", country: "IL", accountId: "acct-1", text: `Twilio purchase 400: {"code": 21631, "message": "mock text about ${full}"}` });
-assert.deepEqual([refused.key, refused.severity, refused.dedupMs], ["number_purchase_refused:IL", "warning", 3600_000]);
-assert.ok(refused.body.includes("Supplier code: 21631") && !refused.body.includes("mock text") && !refused.body.includes(full), "the code, never the supplier's text");
-assert.ok(purchaseRefusedAlert({ claimId: "c", country: "IL", accountId: "a", text: "no json" }).body.includes("Supplier code: none"));
 const c = capHitAlert({ hour: "2026-12-03T14", count: 5, cap: 5, accountId: "acct-2", site: "reception" });
 assert.deepEqual([c.key, c.severity, c.dedupMs], ["number_cap_hit:2026-12-03T14", "critical", 3600_000], "the cap-hit alert: per hour, deduped 1 h");
 assert.ok(c.body.includes("5 / 5") && !c.body.includes("@"));

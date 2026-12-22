@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { connectorNumbersMode, connectorNumbersProvider, CONNECTOR_NUMBER_COUNTRIES } from "../../lib/connectors/numbers-switch";
+import { connectorNumberCountry, connectorNumbersMode, connectorNumbersProvider, CONNECTOR_NUMBER_COUNTRIES } from "../../lib/connectors/numbers-switch";
 import { dryNumber, dryProvider, isDryNumber } from "../../lib/phone/dry-provider";
 import type { NumberProvider } from "../../lib/phone/provider";
 import { provisionNumber } from "../../lib/phone/provision";
@@ -43,7 +43,11 @@ async function main() {
 
   // ── The countries ──────────────────────────────────────────────────────
   assert.deepEqual([...CONNECTOR_NUMBER_COUNTRIES], ["IL"], "IL only at launch");
-  console.log("ok: countries (IL; the others: number-countries.test.ts)");
+  assert.equal(connectorNumberCountry("il"), "IL");
+  assert.equal(connectorNumberCountry("FR"), null, "FR stays off until G2");
+  assert.equal(connectorNumberCountry("US"), null);
+  assert.equal(connectorNumberCountry(undefined), null);
+  console.log("ok: countries (IL; FR refused)");
 
   // ── The dry provider ───────────────────────────────────────────────────
   assert.equal(dryNumber("IL", 1), "+15559720001");
@@ -199,7 +203,7 @@ async function main() {
   {
     // Imported lazily: numbers.ts loads the DB module (no connection is opened by an import).
     process.env.DATABASE_URL ??= "postgres://mock@127.0.0.1:1/none";
-    const { attachTargetRefusal, knownCountry, parseClaim } = await import("../../lib/connectors/numbers");
+    const { attachTargetRefusal, parseClaim } = await import("../../lib/connectors/numbers");
     const { claimConnectorId, oldLinkedKey } = await import("../../lib/connectors/claim-connector");
     const key = "00000000-0000-4000-8000-000000000001";
     const conn = "00000000-0000-4000-8000-0000000000c1";
@@ -207,8 +211,7 @@ async function main() {
       const r = parseClaim(b);
       return r.ok ? null : [r.outcome.status, r.outcome.body];
     };
-    assert.deepEqual(["il", "US", "XX", "toString", undefined].map(knownCountry), ["IL", "US", null, null, null]);
-    assert.deepEqual(bad({ e164: "+33612345678", country: "XX", idempotencyKey: key, connectorId: conn }), [400, { error: "country_unavailable" }], "an unknown country → 400 country_unavailable");
+    assert.deepEqual(bad({ e164: "+33612345678", country: "FR", idempotencyKey: key, connectorId: conn }), [400, { error: "country_unavailable" }], "FR → 400 country_unavailable");
     assert.deepEqual(bad({}), [400, { error: "invalid_body", fields: ["country", "e164", "idempotencyKey", "connectorId"] }]);
     assert.deepEqual(bad({ e164: "0501234567", country: "IL", idempotencyKey: "nope", connectorId: conn }), [400, { error: "invalid_body", fields: ["e164", "idempotencyKey"] }]);
     assert.deepEqual(bad({ e164: "+972355500001", country: "IL", idempotencyKey: key }), [400, { error: "invalid_body", fields: ["connectorId"] }], "connectorId is required");

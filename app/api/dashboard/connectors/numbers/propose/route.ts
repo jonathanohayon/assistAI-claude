@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 //   account (429).
 // `contains` (#722): 2–8 digits the number must carry (lib/connectors/
 // number-contains.ts); absent / blank = no filter.
-// 400 country_unavailable (closed: lib/connectors/number-countries.ts), 400 invalid_query (connectorId,
+// 400 country_unavailable (anything but IL), 400 invalid_query (connectorId,
 // or contains),
 // 404 not_found (not the caller's connector), 503 offer_unavailable (no
 // signing key), 502 search_failed (incl. the search timeout).

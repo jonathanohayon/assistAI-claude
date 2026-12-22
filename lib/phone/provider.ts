@@ -2,8 +2,7 @@
 // a number needs, as one object, so the same flow (lib/phone/provision.ts)
 // runs on the real Twilio + LiveKit (lib/phone/twilio-provider.ts) or on the
 // fake used by CONNECTOR_NUMBERS=dry (lib/phone/dry-provider.ts).
-// Types only: importing this file never loads a client.
-import type { NumberType } from "@/lib/connectors/number-country-rule";
+// Types only, zero imports: importing this file never loads a client.
 
 export type ProviderKind = "twilio" | "dry";
 
@@ -32,10 +31,9 @@ export interface NumberProvider {
   kind: ProviderKind;
   /**
    * Search only: never buys. `contains`: validated digits (lib/connectors/
-   * number-contains.ts) the number must carry after its country prefix; absent = no filter. `numberType`: only
-   * numbers of THAT country and type that need no address; absent = any local number.
+   * number-contains.ts) the number must carry after its country prefix; absent = no filter.
    */
-  search(opts: { countryCode: string; limit: number; contains?: string; numberType?: NumberType }): Promise<AvailableNumberView[]>;
+  search(opts: { countryCode: string; limit: number; contains?: string }): Promise<AvailableNumberView[]>;
   /**
    * Buys the number (and attaches it to the Twilio SIP trunk). Throws a
    * PurchaseUnknownError (lib/phone/purchase-unknown.ts) when the outcome is

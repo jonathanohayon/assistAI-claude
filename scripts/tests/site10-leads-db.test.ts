@@ -328,13 +328,13 @@ async function main() {
   {
     const before = await snapshot();
     // A valid offer token (the claim checks it first), under a mock SECRETS_KEY set for this call only: the refusal
-    // must be the site's, not the offer's nor the country's (IL: the one always open). The rest of this suite runs without SECRETS_KEY, as before.
+    // must be the site's, not the offer's. The rest of this suite runs without SECRETS_KEY, as before.
     const keyBefore = [process.env.SECRETS_KEY, process.env.SECRETS_KEY_ID] as const;
     process.env.SECRETS_KEY = Buffer.alloc(32, 7).toString("base64");
     process.env.SECRETS_KEY_ID = "mocktest";
     const { offerFor } = await import("./fixtures/connector-numbers/offer");
     const r = await claimNumber({ userId: LEADS } as never, "dry", {
-      country: "IL",
+      country: "US",
       e164: "+15550102002",
       idempotencyKey: "00000000-0000-4000-8000-00000000c1a1",
       connectorId: "00000000-0000-4000-8000-00000000c0c0",

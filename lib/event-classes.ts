@@ -189,8 +189,6 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   minutes_over_alert_sent: "admin", // web; W2 admin: the admins' minutes alert (platform)
   notify_failed: "tenant", // web
   notify_sent: "tenant", // web
-  number_countries_failed: "admin", // web; NEW admin: the supplier's list of countries could not be read (metadata { kept, status })
-  number_countries_read: "admin", // web; NEW admin: which countries sell us a number, once a day (country codes and reasons only)
   old_default_greeting_replaced: "admin", // web; NEW admin: once per account, at a call whose stored greeting is one of our old defaults (no text, no metadata): a count for us
   openai_usage: "admin", // web
   opener_render_failed: "admin", // web; NEW admin: the pre-rendered opener audio failed to render (metadata { reason } only), platform health

@@ -39,14 +39,17 @@ export function connectorNumbersOpen(sessionIsAdmin: boolean, env: Record<string
 export const CONNECTOR_NUMBERS_OFF = { status: 404, body: { error: "connector_numbers_off" } } as const;
 
 /**
- * Whether vox accounts can take numbers outside Israel (./number-countries.ts).
- * false: the list is read and logged, and nothing else changes. The country
- * picker's PR turns it on, once the logged list has been checked.
+ * The countries a connector number can be bought in. IL at launch; FR stays
+ * out until the per-tenant time zone work (G2) lands. Anything else → 400
+ * country_unavailable.
  */
-export const WORLD_NUMBERS_OPEN: boolean = false;
-
-/** The country every account can take a number in; the others: ./number-countries.ts. */
 export const CONNECTOR_NUMBER_COUNTRIES: readonly string[] = ["IL"];
 
 /** The E.164 prefix a REAL number of each allowed country must carry. */
 export const COUNTRY_E164_PREFIX: Readonly<Record<string, string>> = { IL: "+972" };
+
+export function connectorNumberCountry(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const c = raw.trim().toUpperCase();
+  return CONNECTOR_NUMBER_COUNTRIES.includes(c) ? c : null;
+}
