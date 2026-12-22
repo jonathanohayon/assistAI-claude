@@ -18,8 +18,9 @@
 //   4b a late repeat of attempt 1 while attempt 2 is in flight changes
 //      nothing, and attempt 2's own result is still recorded
 //   5  no x-call-id: no identity, every POST is recorded (as before)
-//   6  a first result is not gated on the contact's status, and a call id is
-//      scoped to its contact
+//   6  a first result is always RECORDED whatever the contact's status (it
+//      moves the contact only while it is 'calling': the late-result rule,
+//      campaign-result-late-db), and a call id is scoped to its contact
 //   7  a repeat arriving after the campaign was relaunched changes nothing
 //   8  capture on: a repeat schedules no second capture and no second analysis
 //   9  a first POST that fails half-way leaves nothing behind; its retry is
@@ -378,23 +379,24 @@ async function main() {
     assert.equal((await calls(K(1))).length, 3);
   });
 
-  // ── 6. A first result is never gated on the contact's status ─────────────
-  await test("6 a first result is recorded whatever the contact's status; a call id is scoped to its contact", async () => {
+  // ── 6. A first result is always recorded ─────────────────────────────────
+  await test("6 a first result is recorded whatever the contact's status (and moves only a 'calling' contact); a call id is scoped to its contact", async () => {
     await seed(3);
     const rooms = await dispatch();
     const callId = hashCallId(rooms.get(K(1))!);
-    // K1 was re-queued while its call was in flight (an operator's relaunch):
-    // its first result is still recorded and applied, as before.
+    // K1 is put back in the queue while its call is in flight (provoked: the
+    // real relaunch never re-queues a 'calling' contact): its first result is
+    // still recorded, but the contact is no longer 'calling', so it is not moved.
     await db.execute(sql`UPDATE campaign_contacts SET status = 'queued', claimed_at = NULL WHERE id = ${K(1)}`);
     assert.deepEqual(await post(K(1), { callId, outcome: "connected", seconds: 20 }), { status: 200, text: OK_BODY });
     assert.equal((await calls(K(1))).length, 1);
-    assert.equal((await contact(K(1))).status, "completed");
+    assert.equal((await contact(K(1))).status, "queued");
     // The SAME call id on two other contacts: each is that contact's first result.
     assert.deepEqual(await post(K(2), { callId, outcome: "no_answer", seconds: 0 }), { status: 200, text: OK_BODY });
     assert.deepEqual(await post(K(3), { callId, outcome: "busy", seconds: 0 }), { status: 200, text: OK_BODY });
     assert.deepEqual([(await calls(K(2))).length, (await calls(K(3))).length], [1, 1]);
     assert.deepEqual([(await contact(K(2))).status, (await contact(K(3))).status], ["no_answer", "busy"]);
-    assert.deepEqual(await campaign(), { status: "completed", done: true });
+    assert.deepEqual(await campaign(), { status: "running", done: false }, "K1 is still queued");
     assert.equal(await doneEvents(), 3);
   });
 

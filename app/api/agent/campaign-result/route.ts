@@ -74,11 +74,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "contact_not_found" }, { status: 404 });
   }
 
-  // Retry si l'issue est dans retryOn et qu'il reste des tentatives.
   const rules = campaign.retryRules ?? { maxAttempts: 1, retryOn: [], backoffMinutes: 30 };
-  const shouldRetry =
-    rules.retryOn?.includes(outcome as "no_answer" | "busy" | "voicemail" | "failed") &&
-    contact.attempts < (rules.maxAttempts ?? 1);
 
   const callRow = campaignCallRow(
     {
@@ -96,19 +92,34 @@ export async function POST(req: NextRequest) {
   // The result of one call is taken ONCE. The worker posts it again after a
   // timeout or a 5xx (same body, same x-call-id: the hash of the call's room,
   // one room per attempt), and campaign_calls has no unique index. So, in one
-  // transaction: lock the contact row (two POSTs of the same call wait for
+  // transaction: lock the contact row (two POSTs for one contact wait for
   // each other here), look for this contact's row with this call id, and only
   // when there is none write the row AND the contact's transition together.
   // A repeat (null) answers success and changes nothing; a POST that fails
   // half-way leaves nothing behind, so its retry is a first POST again.
-  // No x-call-id (absent or malformed): no identity, recorded as before.
-  const inserted = await db.transaction(async (tx) => {
+  // No x-call-id (absent or malformed): no identity, every POST is recorded.
+  //
+  // THE LATE RESULT. A first delivery always writes its call row with the
+  // true outcome (nothing is lost: it is captured, analysed and logged like
+  // any result). The CONTACT is moved (retry or final status) only if, read
+  // under that lock, it is still 'calling': the state the dial left it in.
+  // If it is not (ended 'failed' by the release pass, lib/campaigns/release.ts;
+  // already final from another result; back in the queue after a relaunch),
+  // the contact row is not written at all: never re-queued, never moved
+  // backwards. The retry count is read under the lock too.
+  // KNOWN LIMIT: the status cannot tell WHICH try a result belongs to. A
+  // contact released, relaunched and re-dialled is 'calling' again; if try
+  // N's first result arrives during try N+1 it is applied to that dial (and
+  // try N+1's own result is then the late one). Needs a result later than the
+  // release delay plus a relaunch. Closed when the worker's message says which
+  // try it belongs to (pinned as case 8 of campaign-result-late-db).
+  const taken = await db.transaction(async (tx) => {
+    const [locked] = await tx
+      .select({ status: campaignContacts.status, attempts: campaignContacts.attempts })
+      .from(campaignContacts)
+      .where(eq(campaignContacts.id, contactId))
+      .for("update");
     if (callRow.workerCallId) {
-      await tx
-        .select({ id: campaignContacts.id })
-        .from(campaignContacts)
-        .where(eq(campaignContacts.id, contactId))
-        .for("update");
       const [repeat] = await tx
         .select({ id: campaignCalls.id })
         .from(campaignCalls)
@@ -127,7 +138,13 @@ export async function POST(req: NextRequest) {
       .values(callRow)
       .returning({ id: campaignCalls.id });
 
-    if (shouldRetry) {
+    if (!locked || locked.status !== "calling") return { row, late: true, retry: false };
+
+    // Retry si l'issue est dans retryOn et qu'il reste des tentatives.
+    const retry =
+      !!rules.retryOn?.includes(outcome as "no_answer" | "busy" | "voicemail" | "failed") &&
+      locked.attempts < (rules.maxAttempts ?? 1);
+    if (retry) {
       await tx
         .update(campaignContacts)
         .set({
@@ -149,11 +166,13 @@ export async function POST(req: NextRequest) {
         })
         .where(eq(campaignContacts.id, contactId));
     }
-    return row;
+    return { row, late: false, retry };
   });
-  if (inserted === null) {
+  if (taken === null) {
     return NextResponse.json({ ok: true, duplicate: true });
   }
+  const inserted = taken.row;
+  const shouldRetry = taken.retry;
 
   // M3a: campaign field capture, after the response (CAMPAIGN_CAPTURE, off by
   // default: nothing is scheduled, nothing runs).
@@ -203,6 +222,8 @@ export async function POST(req: NextRequest) {
       outcome,
       durationSeconds,
       retry: shouldRetry ? { inMinutes: rules.backoffMinutes ?? 30 } : null,
+      // Only on a late result (the contact was not moved): a boolean, nothing else.
+      ...(taken.late ? { late: true } : {}),
     },
   });
 
