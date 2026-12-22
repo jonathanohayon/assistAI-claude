@@ -761,8 +761,6 @@ export function ConfigForm({
               ? t("aiDisclosureTooLong", { max: 200 })
               : data?.error === "invalid_transfer_number"
                 ? t("transferInvalid")
-              : data?.error === "invalid_owner_whatsapp"
-                ? t("ownerWhatsappRefused")
                 : (data?.error ?? t("errSaveFailed")),
         );
         return;
