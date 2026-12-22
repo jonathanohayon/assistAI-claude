@@ -874,6 +874,7 @@
     "whatsappSubtitle": "Après chaque appel, un récap est envoyé par WhatsApp à la cliente et au propriétaire.",
     "ownerWhatsappLabel": "Numéro WhatsApp du propriétaire",
     "ownerWhatsappHint": "Format international, ex: +972500000000. Laissez vide pour désactiver.",
+    "ownerWhatsappRefused": "Ce numéro n'a pas été enregistré. Écrivez-le avec l'indicatif du pays, par exemple +33 6 00 00 00 00 ou +972 50 000 0000.",
     "whatsappTestNeedsSaved": "Enregistrez un numéro pour envoyer un test.",
     "whatsappTestSaveFirst": "Enregistrez le numéro avant de le tester.",
     "whatsappTestSent": "Message de test envoyé au {number}.",

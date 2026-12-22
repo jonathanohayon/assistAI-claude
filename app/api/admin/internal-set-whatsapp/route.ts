@@ -6,6 +6,7 @@ import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { db } from "@/lib/db";
 import { agentConfigs, users } from "@/lib/db/schema";
+import { ownerWhatsappToSave } from "@/lib/owner-whatsapp-load";
 
 // Internal-only setter so an admin (or me, with INTERNAL_SECRET) can update
 // any tenant's owner_whatsapp without going through the dashboard. Gated by
@@ -55,12 +56,12 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const cleaned = body.ownerWhatsapp.replace(/[\s()-]/g, "");
-  const e164 = cleaned.startsWith("+") ? cleaned : `+${cleaned}`;
+  const wa = await ownerWhatsappToSave(userId, body.ownerWhatsapp);
+  if (!wa.ok) return NextResponse.json({ error: wa.error }, { status: 400 });
 
   const [updated] = await db
     .update(agentConfigs)
-    .set({ ownerWhatsapp: e164, updatedAt: new Date() })
+    .set({ ownerWhatsapp: wa.value, updatedAt: new Date() })
     .where(eq(agentConfigs.userId, userId))
     .returning();
 

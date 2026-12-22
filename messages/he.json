@@ -874,6 +874,7 @@
     "whatsappSubtitle": "אחרי כל שיחה, נשלח סיכום ב-WhatsApp ללקוחה ולבעלת העסק.",
     "ownerWhatsappLabel": "מספר WhatsApp של בעלת העסק",
     "ownerWhatsappHint": "פורמט בינלאומי, למשל: ⁦+972500000000⁩. השאירי ריק כדי לכבות.",
+    "ownerWhatsappRefused": "המספר הזה לא נשמר. כתבו אותו עם קידומת המדינה, למשל ⁦+33 6 00 00 00 00⁩ או ⁦+972 50 000 0000⁩.",
     "whatsappTestNeedsSaved": "שמרו מספר כדי לשלוח בדיקה.",
     "whatsappTestSaveFirst": "שמרו את המספר לפני שבודקים אותו.",
     "whatsappTestSent": "הודעת בדיקה נשלחה אל ⁦{number}⁩.",

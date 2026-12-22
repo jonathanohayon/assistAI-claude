@@ -13,6 +13,7 @@
 import { withoutContactConfirmations } from "@/lib/contact-confirmation";
 import type { agentConfigs, users } from "@/lib/db/schema";
 import { resolveDoor } from "@/lib/door";
+import { ownerWhatsappInvalid } from "@/lib/owner-whatsapp";
 import { shownInboundPersona } from "@/lib/persona/store";
 import { withoutToolsStore } from "@/lib/tools/store";
 import { currentInboundVoice } from "@/lib/voice/store";
@@ -84,6 +85,7 @@ export async function handleAdminConfigGet(
             voiceConfig: currentInboundVoice(cfg.voiceConfig, cfg),
             voiceChoice: await deps.voiceChoice(cfg),
             recordedGreeting: await deps.recordedGreeting(cfg),
+            ownerWhatsappInvalid: ownerWhatsappInvalid(cfg.ownerWhatsapp),
             personaConfig: shownInboundPersona(cfg.personaConfig, cfg),
           }
         : null,
