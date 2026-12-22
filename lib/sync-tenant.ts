@@ -18,25 +18,10 @@
 // entry depuis dashboard form, avec datetime explicite).
 
 import { accountTimeZone } from "@/lib/account-timezone";
-import {
-  ensureSheet,
-  forceTextPhone,
-  normalizeName,
-  normalizePhone,
-  upsertByKey,
-} from "@/lib/sheets-helpers";
+import { accountRule, CLIENTS_HEADERS, CLIENTS_SHEET_TITLE, newRowNumber, upsertClient } from "@/lib/clients-sheet";
+import { ensureSheet } from "@/lib/sheets-helpers";
 import { getTenantGoogleClients } from "@/lib/google";
 import { classifyGoogleFailure, type GoogleOutcome, type GoogleResource } from "@/lib/google-failure";
-
-const CLIENTS_SHEET_TITLE = "Clients";
-const CLIENTS_HEADERS = [
-  "Nom",
-  "Téléphone",
-  "Email",
-  "Notes",
-  "Premier contact",
-  "Dernière mise à jour",
-];
 
 export interface SyncTenantResult {
   ok: boolean;
@@ -169,6 +154,7 @@ export async function syncTenantCalendarToSheet(
 
   result.scanned = events.length;
   const stamp = now.toLocaleString("fr-FR", { timeZone });
+  const rule = accountRule(userId, timeZone);
 
   for (const event of events) {
     const parsed = parseEvent(event);
@@ -177,38 +163,13 @@ export async function syncTenantCalendarToSheet(
       continue;
     }
     try {
-      const upsert = await upsertByKey({
+      const upsert = await upsertClient({
         sheets: google.sheets,
         spreadsheetId,
-        sheetTitle: CLIENTS_SHEET_TITLE,
-        keyColumnIndexes: [0, 1],
-        normalize: (col, value) =>
-          col === 0 ? normalizeName(value) : normalizePhone(value),
-        newRow: [
-          parsed.name,
-          forceTextPhone(parsed.phone),
-          parsed.email,
-          // Notes : signe l'origine pour qu'on voie d'où vient cette ligne
-          // si jamais il y a un doute.
-          `Sync depuis Calendar`,
-          stamp,
-          stamp,
-        ],
-        mergeFn: (existing, next) => {
-          const existingNotes = existing[3] ?? "";
-          const newNotes = next[3] ?? "";
-          const mergedNotes = existingNotes.includes(newNotes)
-            ? existingNotes
-            : `${existingNotes} | ${newNotes}`;
-          return [
-            existing[0] ?? next[0],
-            next[1],
-            next[2] || existing[2] || "",
-            mergedNotes,
-            existing[4] ?? next[4],
-            next[5],
-          ];
-        },
+        // The note says where the row comes from.
+        client: { ...parsed, phone: await newRowNumber(parsed.phone, rule), notes: `Sync depuis Calendar` },
+        stamp,
+        mergeNotes: (existing, next) => (existing.includes(next) ? existing : `${existing} | ${next}`),
       });
       if (upsert.action === "inserted") result.inserted++;
       else result.updated++;

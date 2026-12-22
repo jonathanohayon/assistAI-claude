@@ -45,3 +45,6 @@ export function textHasNumber(text: unknown, key: string): boolean {
   const runs = (lines.length ? lines.join("\n") : plain).match(/(?:\+|\d|\(\d)[\d ().-]*\d/g) ?? [];
   return runs.some((run) => clientNumberKey(run) === key);
 }
+
+/** The key of a "Clients" row's number: the whole number, else its digits as they are. */
+export const clientRowKey = (raw: string): string => clientNumberKey(raw) ?? (raw ?? "").replace(/\D/g, "");
