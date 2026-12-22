@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import { appSettings, campaignContacts } from "@/lib/db/schema";
 import { claimCampaignJobs } from "@/lib/campaigns/claim";
 import { dialContact } from "@/lib/campaigns/dial";
+import { isDialOutcomeUnknown } from "@/lib/campaigns/dial-outcome";
 import { dialCallerId } from "@/lib/campaigns/from-number";
 import { dispatchMode, type DryRunCounts } from "@/lib/campaigns/dispatch-mode";
 import type { SalesTrialRefusal } from "@/lib/campaigns/sales-trial-cap";
@@ -170,10 +171,29 @@ export async function dispatchDueJobs(
         userId: job.userId,
       });
     } catch (e) {
-      // Reached only when NO call was placed (the mark or the dial threw):
-      // the one case that puts the contact back in the queue.
       failed++;
       bump(job.campaignId, "failed");
+      if (isDialOutcomeUnknown(e)) {
+        // The request that places the call was sent and no clear refusal came
+        // back (timeout, lost connection, server error): the phone may be
+        // ringing. The contact is NOT put back in the queue, it would be
+        // called twice. It stays 'calling'; a result from the worker ends it
+        // if the call exists.
+        await logEvent({
+          source: "web",
+          event: "campaign_dial_failed",
+          level: "error",
+          message: `Dial outcome unknown (contact ${job.contactId}), not queued again: ${
+            e instanceof Error ? e.message : "unknown"
+          }`,
+          userId: job.userId,
+          metadata: { campaignId: job.campaignId, contactId: job.contactId, outcome: "unknown" },
+        });
+        continue;
+      }
+      // NO call was placed (the mark threw, the dial failed before its
+      // request, or the request was clearly refused): the one case that puts
+      // the contact back in the queue.
       await requeue(job.contactId);
       await logEvent({
         source: "web",
