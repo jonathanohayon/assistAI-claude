@@ -11,8 +11,9 @@
 // Nothing ever reaches a provider.
 //
 // The rules:
-//   - 'calling' for more than 90 minutes (10 when the worker already reported
-//     'ended') → 'failed', whatever the campaign's status, NEVER 'queued';
+//   - 'calling' for more than 90 minutes, WHATEVER its call state ('ended'
+//     included: no shorter delay) → 'failed', whatever the campaign's status,
+//     NEVER 'queued';
 //     nothing for the customer but the contact's own status: no
 //     campaign_call_done, no campaign_calls row; ONE admin-only
 //     campaign_contact_released event per pass, with no account;
@@ -80,7 +81,6 @@ interface Executor {
 }
 interface ReleaseModule {
   STUCK_CALL_RELEASE_MINUTES: number;
-  ENDED_CALL_RELEASE_MINUTES: number;
   RELEASE_BATCH_LIMIT: number;
   releaseStuckCalls: (executor: Executor) => Promise<ReleasedContact[]>;
   completeFinishedCampaigns: (executor: Executor, opts?: { campaignId?: string }) => Promise<string[]>;
@@ -275,9 +275,10 @@ async function main() {
     }
   };
 
-  await test("0 constants and the log line: 90 / 10 minutes, 200 per pass, counts only", async () => {
+  await test("0 constants and the log line: ONE delay of 90 minutes, 200 per pass, counts only", async () => {
     const R = release();
-    assert.deepEqual([R.STUCK_CALL_RELEASE_MINUTES, R.ENDED_CALL_RELEASE_MINUTES, R.RELEASE_BATCH_LIMIT], [90, 10, 200]);
+    assert.deepEqual([R.STUCK_CALL_RELEASE_MINUTES, R.RELEASE_BATCH_LIMIT], [90, 200]);
+    assert.ok(!("ENDED_CALL_RELEASE_MINUTES" in R), "no shorter delay for a contact reported 'ended'");
     assert.equal(R.releaseLogLine({ released: 0, completed: 0, limitReached: false }), null, "nothing happened: no line");
     assert.equal(R.releaseLogLine({ released: 3, completed: 0, limitReached: false }), "[campaign-release] released 3, completed 0");
     assert.equal(R.releaseLogLine({ released: 0, completed: 2, limitReached: false }), "[campaign-release] released 0, completed 2");
@@ -325,17 +326,17 @@ async function main() {
     assert.deepEqual(await eventNames(), [], "no event at all");
   });
 
-  await test("3 'ended' for 11 minutes: 'failed'; 'ended' for 9 minutes: untouched", async () => {
+  await test("3 one delay whatever the call state: 'ended' for 11 minutes is UNTOUCHED; 'ended' for 91 minutes is 'failed'", async () => {
     const c = await campaign(1, "running");
-    const old = await calling(1, c, "ended", 11);
-    const recent = await calling(2, c, "ended", 9);
+    const recent = await calling(1, c, "ended", 11);
+    const old = await calling(2, c, "ended", 91);
     const before = await fingerprint(recent);
     const { summary } = await runRelease();
     assert.equal(summary.released, 1);
-    await assertReleased(old, "ended 11 min");
-    assert.equal(await fingerprint(recent), before, "ended 9 min: byte for byte");
+    await assertReleased(old, "ended 91 min");
+    assert.equal(await fingerprint(recent), before, "ended 11 min: byte for byte");
     const [ev] = await releasedEvents();
-    assert.deepEqual(ev.metadata.contacts.map((k) => [k.contactId, k.lastState]), [[old, "ended"]], "only the old one, last state 'ended'");
+    assert.deepEqual(ev.metadata.contacts.map((k) => [k.contactId, k.lastState]), [[old, "ended"]], "only the old one; 'ended' is kept as information");
     assert.equal((await doneEvents()).length, 0);
   });
 
@@ -552,6 +553,31 @@ async function main() {
     assert.deepEqual(r.lines, [], "nothing released or completed: no log line");
   });
 
+  // The scenario behind the single delay: the progress route applies a call
+  // state by contact id only, so a late 'ended' post from an EARLIER try can
+  // land on a contact whose newer call is live. A short delay on 'ended'
+  // would release that live call's contact and free its line.
+  await test("3b a contact 'calling' with call_state 'ended' written 15 minutes ago is not released and its campaign is not completed", async () => {
+    const c = await campaign(1, "running", { concurrency: 1 });
+    const live = await calling(1, c, "ended", 15, { attempts: 2 });
+    const waiting = await contact(2, c, { createdAgoMin: 10 });
+    const alone = await campaign(2, "running");
+    const liveAlone = await calling(3, alone, "ended", 15, { attempts: 2 });
+    const before = [await fingerprint(live), await fingerprint(liveAlone)];
+    const { summary, lines } = await runRelease();
+    assert.deepEqual(summary, { released: 0, completed: 0, limitReached: false });
+    assert.deepEqual(lines, []);
+    assert.deepEqual([await fingerprint(live), await fingerprint(liveAlone)], before, "both rows byte for byte");
+    assert.deepEqual(await campaignRow(alone), { status: "running", completedAt: null }, "its campaign is not completed");
+    assert.deepEqual(await eventNames(), [], "no event");
+    // Its line stays held: an 'on' tick through the cron route claims nothing.
+    const r = await cronTick("on");
+    assert.deepEqual([r.body.claimed, r.body.dialed], [0, 0], "the line is not freed");
+    assert.equal((await read(waiting)).status, "queued");
+    assert.equal((await read(live)).status, "calling");
+    assert.equal(g.__campgateDials!.length, 0);
+  });
+
   await test("11a guarded requeue: the contact became 'completed' during the dial, then a clear refusal: stays 'completed'", async () => {
     const c = await campaign(1, "running");
     const k = await contact(1, c);
@@ -645,7 +671,7 @@ async function main() {
   await test("13 pinned, today's behaviour: a late result for a released contact overwrites it (retry rule: back to 'queued' in a completed campaign)", async () => {
     const { POST } = await import("../../app/api/agent/campaign-result/route");
     const c = await campaign(1, "running", { retryRules: { maxAttempts: 3, retryOn: ["no_answer"], backoffMinutes: 30 } });
-    const k = await calling(1, c, "ended", 11);
+    const k = await calling(1, c, "ended", 91);
     assert.deepEqual((await runRelease()).summary, { released: 1, completed: 1, limitReached: false });
     assert.equal((await read(k)).status, "failed");
     const post = (outcome: string) =>
