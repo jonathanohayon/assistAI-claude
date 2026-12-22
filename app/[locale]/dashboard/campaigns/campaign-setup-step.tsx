@@ -255,7 +255,7 @@ export function CampaignSetupStep({
         </div>
       </Section>
 
-      {/* Call window + the refusal list (not available yet) */}
+      {/* Fenêtre d'appel + DNC */}
       <Section
         title={t("windowTitle")}
         icon={
@@ -310,16 +310,20 @@ export function CampaignSetupStep({
             ))}
           </div>
         </div>
-        {/* No refusal list exists yet: nothing reads callWindow.respectDnc, so no control promises it (VP 22/12). */}
-        <div data-dnc-soon="" className="mt-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[12px] font-semibold text-[#334155]">{t("dncLabel")}</span>
-            <span className="rounded-full bg-[#fdf2f8] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#9d174d] ring-1 ring-inset ring-[#fbcfe8]">
-              {t("dncSoonTag")}
+        <label className="mt-3 flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2.5">
+          <input
+            type="checkbox"
+            checked={draft.callWindow.respectDnc}
+            onChange={(e) => setWindow({ respectDnc: e.target.checked })}
+            className="mt-0.5 h-4 w-4 accent-[#f97316]"
+          />
+          <span>
+            <span className="block text-[12px] font-semibold text-[#334155]">
+              {t("dncLabel")}
             </span>
-          </div>
-          <p className="mt-0.5 text-[11px] text-[#64748b]">{t("dncHint")}</p>
-        </div>
+            <span className="block text-[11px] text-[#94a3b8]">{t("dncHint")}</span>
+          </span>
+        </label>
       </Section>
 
       {/* Fields to capture: hidden for tenants while capture is off. */}
