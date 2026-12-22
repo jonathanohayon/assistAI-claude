@@ -67,13 +67,16 @@ async function main() {
     assert.equal(normalizeClientPhone(raw, "israeli"), null, raw);
     assert.equal(normalizeClientPhone(raw, "compared"), `+972${raw.replace(/\D/g, "").slice(1)}`, `${raw}: a comparison still finds it`);
   }
-  // No "+" and fewer than 10 digits: no country in it, on any account. From 10 digits on, as before.
+  // No "+" and under 11 digits (a US number is written with 10): no country in it, on any account. From 11 on, as before.
   for (const rule of ["israeli", "unknown"] as const) {
     assert.equal(normalizeClientPhone("50-000-0123", rule), null);
+    assert.equal(normalizeClientPhone("(555) 010-0123", rule), null, "US, without its 1");
+    assert.equal(normalizeClientPhone("1 555 010 0123", rule), "+15550100123");
+    assert.equal(normalizeClientPhone("97230000000", rule), "+97230000000");
     assert.equal(normalizeClientPhone("33600000000", rule), "+33600000000");
     assert.equal(normalizeClientPhone("+45 00 00 00 00", rule), "+4500000000", "with its \"+\": as given");
-    const short = await run([booked("a", "500000123"), booked("b", "33600000003"), booked("c", "12345")], rule);
-    assert.deepEqual([short.sentTo, short.counts.noCountry, short.told.map((l) => l.metadata)], [["+33600000003"], 1, [{ count: 1 }]], "its owner is told");
+    const short = await run([booked("a", "500000123"), booked("b", "33600000003"), booked("c", "12345"), booked("d", "555 010 0123")], rule);
+    assert.deepEqual([short.sentTo, short.counts.noCountry, short.told.map((l) => l.metadata)], [["+33600000003"], 2, [{ count: 2 }]], "their owner is told");
   }
   assert.equal(normalizeClientPhone("500000123", "compared"), "+500000123", "comparisons: as before");
   for (const rule of ["israeli", "unknown", "compared"] as const) {

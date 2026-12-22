@@ -11,8 +11,8 @@ export type ReminderLang = "fr" | "he" | "en";
 const compact = (raw: string) => raw.trim().replace(/[\s()\-.]/g, "");
 /** Written the local way: "0…" with no country code ("00…" is international). */
 const isLocal = (s: string) => /^0(?!0)/.test(s);
-/** No "+", no "00", no leading 0, and too short to hold a country code: "501234567". */
-const isShort = (s: string) => /^[1-9]\d{0,8}$/.test(s);
+/** No "+", no "00", no leading 0, under 11 digits: "501234567", or a US "555 010 0123". Its country isn't written. */
+const isShort = (s: string) => /^[1-9]\d{0,9}$/.test(s);
 
 /** How "0…" is read. "compared": as Israeli, whatever it is; for a comparison only, never to send. */
 export type LocalReading = LocalNumberRule | "compared";
