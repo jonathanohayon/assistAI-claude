@@ -1273,6 +1273,47 @@
         "h1": "Facturation",
         "lede": "Votre offre, ce qu'elle comprend et le prix de vos agents.",
         "ledeTrial": "Votre essai, ce qu'il comprend et l'offre qui suit.",
+        "order": {
+          "freeLede": "Votre offre et vos paiements.",
+          "titleNew": "Passer à l'offre",
+          "titleRenew": "Renouveler l'offre",
+          "new": "Votre offre commence dès que le paiement est confirmé.",
+          "newTrial": "Votre offre commence dès que le paiement est confirmé et remplace l'essai.",
+          "more": "Un mois de plus, à la suite de votre période en cours.",
+          "subscribe": "Souscrire",
+          "renew": "Renouveler",
+          "free": "Votre accès est gratuit et illimité : vous n'avez rien à payer.",
+          "dialog": {
+            "title": "Votre commande",
+            "lines": "À payer aujourd'hui",
+            "plan": "Offre, un mois",
+            "minutes": "{n, plural, one {# minute incluse} other {# minutes incluses}}",
+            "overage": "Minutes supplémentaires d'une période passée",
+            "overageMinutes": "{n, plural, one {# minute} other {# minutes}}",
+            "total": "Total",
+            "changed": "Le prix ou les conditions ont changé depuis votre dernier paiement.",
+            "updated": "Le montant vient de changer. Vérifiez-le avant de payer.",
+            "secure": "Le paiement se fait par carte, sur la page sécurisée de notre prestataire.",
+            "oneOff": "Vous payez un seul mois. Rien ne sera prélevé ensuite sans votre accord.",
+            "cancel": "Annuler",
+            "pay": "Payer {amount}"
+          },
+          "error": {
+            "free_unlimited": "Votre accès est gratuit et illimité : vous n'avez rien à payer.",
+            "closed": "Le paiement en ligne n'est pas disponible pour le moment.",
+            "signed_out": "Votre session a expiré. Reconnectez-vous pour continuer.",
+            "general": "Le paiement n'a pas pu démarrer. Réessayez dans un instant.",
+            "overage_currency": "Des minutes supplémentaires restent à régler dans une autre devise ({amount}). Elles doivent l'être avant une nouvelle commande."
+          },
+          "back": {
+            "title": "Votre paiement",
+            "received": "Dernier paiement reçu le {date} : {amount}.",
+            "activeUntil": "Votre offre est active jusqu'au {date}.",
+            "checking": "Nous n'avons pas encore reçu la confirmation de votre paiement. Rechargez la page dans un instant.",
+            "failed": "Le paiement n'a pas abouti. Votre offre n'a pas changé.",
+            "cancelled": "Vous avez annulé le paiement. Votre offre n'a pas changé."
+          }
+        },
         "plan": {
           "title": "Votre offre",
           "state": "État",

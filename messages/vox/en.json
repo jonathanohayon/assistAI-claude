@@ -1273,6 +1273,47 @@
         "h1": "Billing",
         "lede": "Your plan, what it includes and the price of your agents.",
         "ledeTrial": "Your trial, what it includes and the plan that follows.",
+        "order": {
+          "freeLede": "Your plan and your payments.",
+          "titleNew": "Get the plan",
+          "titleRenew": "Renew the plan",
+          "new": "Your plan starts as soon as the payment is confirmed.",
+          "newTrial": "Your plan starts as soon as the payment is confirmed and replaces the trial.",
+          "more": "One more month, added after your current period.",
+          "subscribe": "Subscribe",
+          "renew": "Renew",
+          "free": "Your access is free and unlimited: you have nothing to pay.",
+          "dialog": {
+            "title": "Your order",
+            "lines": "To pay today",
+            "plan": "Plan, one month",
+            "minutes": "{n, plural, one {# minute included} other {# minutes included}}",
+            "overage": "Extra minutes from a past period",
+            "overageMinutes": "{n, plural, one {# minute} other {# minutes}}",
+            "total": "Total",
+            "changed": "The price or the terms have changed since your last payment.",
+            "updated": "The amount has just changed. Check it before you pay.",
+            "secure": "You pay by card, on our provider's secure page.",
+            "oneOff": "You pay for one month only. Nothing is charged later without your agreement.",
+            "cancel": "Cancel",
+            "pay": "Pay {amount}"
+          },
+          "error": {
+            "free_unlimited": "Your access is free and unlimited: you have nothing to pay.",
+            "closed": "Online payment is not available at the moment.",
+            "signed_out": "Your session has expired. Sign in again to continue.",
+            "general": "The payment could not start. Try again in a moment.",
+            "overage_currency": "Extra minutes are still due in another currency ({amount}). They must be paid before a new order."
+          },
+          "back": {
+            "title": "Your payment",
+            "received": "Last payment received on {date}: {amount}.",
+            "activeUntil": "Your plan is active until {date}.",
+            "checking": "We have not received the confirmation of your payment yet. Reload the page in a moment.",
+            "failed": "The payment did not go through. Your plan has not changed.",
+            "cancelled": "You cancelled the payment. Your plan has not changed."
+          }
+        },
         "plan": {
           "title": "Your plan",
           "state": "Status",
