@@ -1314,7 +1314,7 @@
             "cancelled": "Vous avez annulé le paiement. Votre offre n'a pas changé.",
             "none": "Nous n'avons reçu aucun paiement confirmé pour ce compte. Si votre carte a été débitée, ne payez pas une seconde fois."
           },
-          "moreAgents": "L'offre comprend un agent et son numéro. Vos autres agents restent sur votre compte, sans supplément pour le moment, mais ne peuvent pas encore avoir leur propre numéro.",
+          "moreAgents": "Vos agents restent sur votre compte, sans supplément pour le moment. L'offre comprend un seul numéro, pour un seul agent.",
           "lasting": "Si votre carte a été débitée ou si cela dure, contactez-nous :",
           "pending": {
             "title": "Paiement en attente",

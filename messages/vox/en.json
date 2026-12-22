@@ -1314,7 +1314,7 @@
             "cancelled": "You cancelled the payment. Your plan has not changed.",
             "none": "We have not received any confirmed payment for this account. If your card was charged, do not pay a second time."
           },
-          "moreAgents": "The plan includes one agent and its number. Your other agents stay on your account, at no extra charge for now, but cannot have their own number yet.",
+          "moreAgents": "Your agents stay on your account, at no extra charge for now. The plan includes one number, for one agent.",
           "lasting": "If your card was charged or if this lasts, contact us:",
           "pending": {
             "title": "Payment pending",
