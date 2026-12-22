@@ -77,11 +77,6 @@ async function main() {
   }
   const CASES: [string, number, unknown, Record<string, string>, { kind: string; retry: number | null }][] = [
     ["409 connector_off", 409, { error: "connector_off" }, {}, { kind: "connector_off", retry: null }],
-    ["403 trial_ended", 403, { error: "trial_ended" }, {}, { kind: "trial_ended", retry: null }],
-    ["403 trial_not_started", 403, { error: "trial_not_started" }, {}, { kind: "trial_not_started", retry: null }],
-    ["403 subscription_expired", 403, { error: "subscription_expired" }, {}, { kind: "subscription_expired", retry: null }],
-    ["403 another code", 403, { error: "email_unverified" }, {}, { kind: "start_failed", retry: null }],
-    ["500 naming an account code (the status must agree)", 500, { error: "trial_ended" }, {}, { kind: "start_failed", retry: null }],
     ["409 not_testable", 409, { error: "not_testable" }, {}, { kind: "start_failed", retry: null }],
     ["429 agent + Retry-After 1200 s", 429, { error: "rate_limited", scope: "agent" }, { "Retry-After": "1200" }, { kind: "limited", retry: 20 }],
     ["429 account, no Retry-After", 429, { error: "rate_limited", scope: "account" }, {}, { kind: "limited", retry: null }],

@@ -56,7 +56,7 @@ async function withFrozenDate<T>(at: number, fn: () => Promise<T>): Promise<T> {
   }
 }
 
-function makeWorld(opts:{ configured?: boolean; claim?: LiveTestDeps["claim"]; planAllows?: boolean; refusal?: LiveTestDeps["accountRefusal"] } = {}) {
+function makeWorld(opts:{ configured?: boolean; claim?: LiveTestDeps["claim"]; planAllows?: boolean } = {}) {
   let ledger: RateLimitLedger = {};
   let clock = 1_800_000_000_000;
   const minted: { userId: string; testAgentId: string | null }[] = [];
@@ -72,7 +72,6 @@ function makeWorld(opts:{ configured?: boolean; claim?: LiveTestDeps["claim"]; p
       opts.planAllows === false
         ? NextResponse.json({ error: "plan_feature_required", feature: "outbound_campaigns" }, { status: 403 })
         : null,
-    accountRefusal: opts.refusal ?? (async () => null),
     claim:
       opts.claim ??
       // Same decision as lib/rate-limit-db.ts, in memory, on the test clock.

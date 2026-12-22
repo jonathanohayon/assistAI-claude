@@ -29,8 +29,6 @@ import { useDeveloperMode } from "@/components/bricks/use-developer-mode";
 import { useVoiceName } from "@/lib/use-voice-label";
 import { voiceSlug } from "@/lib/voice/voice-label";
 
-import { useTestAccountAction } from "@/components/live-test/test-account-action";
-
 import { OwnVoiceAgentsNote, showOwnVoiceAgentsNote } from "./OwnVoiceAgentsNote";
 import { useVoiceSample } from "./use-voice-samples";
 import type { ReceptionAdminKit } from "./reception-admin-fields";
@@ -160,7 +158,6 @@ export function ReceptionVoiceModule({
   const t = useTranslations("VoiceBrick");
   const locale = moduleLocale(useLocale());
   const dev = useDeveloperMode(asUserId);
-  const testAccountAction = useTestAccountAction();
   const sampleLanguage: VoiceSampleLanguage = primaryLanguage === "he" || primaryLanguage === "en" ? primaryLanguage : "fr";
   const sampleFor = useVoiceSample(sampleLanguage);
   const nameOf = useVoiceName();
@@ -269,7 +266,7 @@ export function ReceptionVoiceModule({
         // editor is dirty; it replaces the site's former « save first » paragraph (no site JSX around the module).
         {...(surface.micTest
           ? // VP 18/12: reception's test draft carries the voice + the pace (voiceId + speed), nothing else.
-            { startTest, dirty: agentId ? dirty : voiceDirty, testUsesDraft: !agentId, testCarries: RECEPTION_TEST_CARRIES, testAccountAction }
+            { startTest, dirty: agentId ? dirty : voiceDirty, testUsesDraft: !agentId, testCarries: RECEPTION_TEST_CARRIES }
           : {})}
       />
       <OwnVoiceAgentsNote show={showOwnVoiceAgentsNote({ isAdmin, asUserId, hasOwnVoiceAgents })} />

@@ -104,7 +104,6 @@ function makeWorld(
     ledgers?: Ledgers;
     engine?: RealtimeProvider;
     opened?: OpenedStyles;
-    refusal?: VoiceTestDeps["accountRefusal"];
   } = {},
 ) {
   const ledgers: Ledgers = opts.ledgers ?? {};
@@ -126,7 +125,6 @@ function makeWorld(
     session: async () => (session ? { userId: session, email: `${session}@example.com` } : null),
     accountSite: async (u) => SITES[u] ?? null,
     findConnector: async (id, u) => CONNECTORS.find((c) => c.id === id && c.userId === u && !c.deleted) ?? null,
-    accountRefusal: opts.refusal ?? (async () => null),
     edit: {
       // The engine the connector's calls run on (the save's view resolves it).
       view: async () => ({ engine: opts.engine ?? "openai", model: "mock-model" }),

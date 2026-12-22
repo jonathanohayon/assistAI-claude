@@ -18,8 +18,7 @@ import { db } from "@/lib/db";
 import { displayTimeZone } from "@/lib/display-timezone";
 import { resolveDoor } from "@/lib/door";
 import { expiredGraceState, expiredGraceView } from "@/lib/expired-grace";
-import { TestAccountActionProvider } from "@/components/live-test/test-account-action";
-import { graceAction, graceEndsLabel, testAccountAction, type GraceLocale } from "@/lib/grace-banner";
+import { graceAction, graceEndsLabel, type GraceLocale } from "@/lib/grace-banner";
 import { isSite } from "@/lib/sites";
 import { users } from "@/lib/db/schema";
 import { featuresForPlan } from "@/lib/plan-features";
@@ -378,9 +377,7 @@ async function DashboardShell({
 
       {/* Wrapper relative z-10 → le contenu passe au-dessus du mesh aurora
        *  (qui est en `fixed z-0`). Sans ça, le content static serait derrière. */}
-      <div className="relative z-10">
-        <TestAccountActionProvider action={testAccountAction(planCheckoutOpen, `/${locale}/dashboard/billing`, supportUrl)}>{children}</TestAccountActionProvider>
-      </div>
+      <div className="relative z-10">{children}</div>
         </div>
       </div>
     </div>

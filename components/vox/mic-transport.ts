@@ -6,8 +6,7 @@
 //      "no_microphone".
 //   2. connect(profile, listeners): the session token + the room. Resolves to
 //      a session (stop() disconnects at once); rejects with "connector_off",
-//      "limited" (the rate limit), the account's own state ("trial_ended",
-//      "trial_not_started", "subscription_expired": the route's 403) or "start_failed" (anything else).
+//      "limited" (the rate limit) or "start_failed" (anything else).
 // While live, the transport reports the input level (0..1) and a dropped
 // session through the listeners.
 // The mock (./mic-transport-mock.ts) drives every state in tests. The live
@@ -16,12 +15,7 @@
 // with a dynamic import() at the click: the room SDK (and its vendor's
 // names) never sits in the page's chunks.
 
-/** The route's 403 codes for the account's state (lib/live-test/policy.ts TEST_ACCOUNT_ERRORS), as is. */
-export const MIC_ACCOUNT_FAILURES = ["trial_ended", "trial_not_started", "subscription_expired"] as const;
-export type MicAccountFailure = (typeof MIC_ACCOUNT_FAILURES)[number];
-export const isMicAccountFailure = (v: unknown): v is MicAccountFailure => (MIC_ACCOUNT_FAILURES as readonly unknown[]).includes(v);
-
-export type MicTransportFailure = MicAccountFailure | "refused" | "no_microphone" | "connector_off" | "limited" | "start_failed";
+export type MicTransportFailure = "refused" | "no_microphone" | "connector_off" | "limited" | "start_failed";
 
 export class MicTransportError extends Error {
   readonly kind: MicTransportFailure;
@@ -88,7 +82,6 @@ export function micSessionFailure(status: number, body: unknown, retryAfter: str
     return new MicTransportError("limited", Number.isFinite(sec) && sec > 0 ? Math.ceil(sec / 60) : null);
   }
   if (status === 409 && code === "connector_off") return new MicTransportError("connector_off");
-  if (status === 403 && isMicAccountFailure(code)) return new MicTransportError(code);
   return new MicTransportError("start_failed");
 }
 

@@ -137,7 +137,6 @@ import { RECOMMENDED_VOICE_IDS } from "../../../lib/voice/stored-defaults";
 import { VOICE_SAMPLE_VERSION } from "../../../lib/voice/samples";
 import { VOICE_FIELD_SENTENCES } from "../../../components/voice-module/field-sentences";
 import { VOICE_MODULE_MESSAGES } from "../../../components/voice-module/messages";
-import { TEST_CARD_MESSAGES } from "../../../components/voice-module/test-messages";
 import path from "node:path";
 
 import type { BrowserContext, Locator, Page } from "playwright-core";
@@ -2664,36 +2663,6 @@ async function q2ReceptionCaptures(): Promise<void> {
         await reviewCapture(page, name);
         ok(`${name}: PUT intercepted (400 voice.patience) → slider aria-invalid + data-vm-invalid (its field outlined ${read.border} = --vm-danger), described by « ${VOICE_FIELD_SENTENCES.patience.fr} », focused with the forced ring, its disclosure open, no generic`);
         await page.unroute("**/api/dashboard/config");
-      });
-    } finally {
-      await context.close();
-    }
-  }
-
-  // ── The live test refused for the account's state (22/12): the token route answered IN THE TEST ONLY ──
-  for (const w of WIDTHS) {
-    const name = `mic-trial_ended-reception-${w}`;
-    const { context, page } = await open(w);
-    try {
-      await step(page, `${name}: the true cause on the module's card, then on the page's own panel`, async () => {
-        await page.route("**/api/live-test/token", (route) => route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: "trial_ended" }) }));
-        const fact = TEST_CARD_MESSAGES.fr.account.trial_ended.fact;
-        await page.locator(`${VOICE_MODULE} [data-vm-test-button]`).click();
-        const line = page.locator(`${VOICE_MODULE} [data-vm-test] [role="alert"]`);
-        await until(`${name}: the callout`, line.waitFor());
-        assert.ok(((await line.textContent()) ?? "").trim().startsWith(fact), "the module says the trial is over");
-        await line.evaluate((el) => el.scrollIntoView({ block: "center" }));
-        await reviewCapture(page, name);
-        await page.goto(`${BASE()}/fr/dashboard/my-agent`);
-        await until(`${name}: the page's panel`, page.locator("#live-test button").first().waitFor());
-        await networkQuiet(page, `${name}: panel`);
-        await page.locator("#live-test button").first().click();
-        const panel = page.locator('#live-test [role="alert"]');
-        await until(`${name}: the panel's line`, panel.waitFor());
-        assert.ok(((await panel.textContent()) ?? "").trim().startsWith(fact), "the panel says the same");
-        await panel.evaluate((el) => el.scrollIntoView({ block: "center" }));
-        await reviewCapture(page, `${name}-panel`);
-        ok(`${name}: the module and the page's panel say « ${fact} »`);
       });
     } finally {
       await context.close();

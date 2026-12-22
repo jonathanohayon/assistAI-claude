@@ -154,13 +154,6 @@ export type EngineChoiceView = {
   options: EngineOptionView[];
   /** An explicit engine whose stored language it can't speak: that language + what its calls run on (the fallback). */
   storedMismatch: null | { language: CallLanguage; served: ServedDisplay };
-  /**
-   * Option key → the option key the MICROPHONE TEST runs on instead, only for
-   * an option the test does not run on: GPT-Live (lib/gpt-live.ts
-   * gptLiveServeDecision refuses a mic test; it runs on the OpenAI model the
-   * payload carries, the account's). Absent = the test runs on every option.
-   */
-  micTestRuns?: Record<string, string>;
 };
 
 /** The (engine, model) a call is served on with a given saved language. SERVER-ONLY (never sent). */
@@ -613,9 +606,6 @@ export async function loadConnectorVoiceView(
     autoMeans: autoNow ? optionKeyFor(autoNow.engine, autoNow.model) : optionKeyFor(engine, model),
     options,
     storedMismatch,
-    ...(pairs.some((p) => p.engine === GPT_LIVE_STORED)
-      ? { micTestRuns: { [optionKeyFor(GPT_LIVE_STORED, GPT_LIVE_PAIR.model)]: optionKeyFor("openai", servedModelOn("openai", inboundTodayModel(cfg))) } }
-      : {}),
   };
   return { ...view, engineChoice, byOption, servedByOption, optionPairs };
 }

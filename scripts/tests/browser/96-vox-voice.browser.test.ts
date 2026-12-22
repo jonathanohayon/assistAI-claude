@@ -80,7 +80,6 @@ import { engineHiddenSentence } from "../../../components/voice-module/style-mes
 import { recommendedVoices } from "../../../lib/voice/catalogue";
 import { VOICE_SAMPLE_VERSION } from "../../../lib/voice/samples";
 import { FIT_HEADROOM, fitCheck, fitLine } from "./width-fit";
-import { TEST_CARD_MESSAGES } from "../../../components/voice-module/test-messages";
 import { headedChromeUa, liveStates, micBlockedUnderUa, SAFARI_UA, voiceFakeBase, voiceFakeSkipLine } from "./voice-live-fake";
 import { ACCOUNTS, BASE, TAB_KEY, accountEmail, assert, captureForReview, networkQuiet, newSession, ok, psql, runSuite, setViewport, signInVox, until, waitUntil } from "./helpers";
 
@@ -784,8 +783,6 @@ void runSuite(async () => {
         await save.click();
         assert.equal((await patched).status(), 200, "gpt-live: the save answered 200");
         await networkQuiet(page, "gpt-live: after the save", 300, 10_000);
-        // The mic test does not run on GPT-Live: the card says on what it runs.
-        assert.match((await page.locator(`${MODULE} [data-vm-test-engine]`).textContent()) ?? "", /GPT Realtime/, "gpt-live: the test card names the engine the mic test uses");
         ok(`gpt-live: switch on → offered « ${live!.text} », fr / en only, saved (200)`);
         if (process.env.BROWSER_CAPTURES_DIR) {
           for (const w of [1280, 390] as const) {
@@ -795,8 +792,6 @@ void runSuite(async () => {
             await networkQuiet(page, `gpt-live ${w}`, 300, 10_000);
             await page.locator(MODULE).scrollIntoViewIfNeeded();
             await captureForReview(page, `vp-gpt-live-lead-${w}`);
-            await page.locator(`${MODULE} [data-vm-test-engine]`).evaluate((el) => el.scrollIntoView({ block: "center" }));
-            await captureForReview(page, `mic-gpt-live-line-vox-${w}`);
             await role.selectOption("voice");
             await until(`gpt-live ${w}: the lend line`, page.locator(`${MODULE} [data-voice-choice-note="lendVoice"]`).waitFor());
             await captureForReview(page, `vp-gpt-live-lend-${w}`);
@@ -1023,64 +1018,6 @@ void runSuite(async () => {
       await role.selectOption("lead");
       timing("9. Q2 captures", t);
     }
-
-    // ── 14. A mic test refused for the ACCOUNT's state (22/12): the true cause, through the REAL route ──
-    // The mock account's trial is over, then its subscription expired (put back in the finally): « Tester au micro »
-    // asks the real route, which answers 403 BEFORE any count or token (no room, no call, no model). The microphone is
-    // an empty stream (init script). Control: an outage (503, answered in-page) keeps the generic sentence, no link.
-    t = Date.now();
-    {
-      const [status0, ends0, paid0] = psql("select subscription_status || E'\\t' || coalesce(trial_ends_at::text, :'n') || E'\\t' || coalesce(paid_until::text, :'n') from users where email = :'e';", { e: email, n: NULL_MARK }).split("\t");
-      const open = String((PROD_SWITCHES as Record<string, string>).PRODUCT_ORDERS ?? "").trim().toLowerCase() === "on";
-      const s14 = await newSession("fr", 1280);
-      try {
-        await s14.context.addInitScript(`navigator.mediaDevices && (navigator.mediaDevices.getUserMedia = async () => new MediaStream());`);
-        const p14 = s14.page;
-        await signInVox(p14, "fr", owner, VOX);
-        const answers: number[] = [];
-        p14.on("response", (r) => new URL(r.url()).pathname === MIC_PATH && answers.push(r.status()));
-        const refusedText = async (l: "fr" | "en", w: 1280 | 390, tag: string) => {
-          await setViewport(p14, w);
-          await until(`${tag}: the agent page`, p14.goto(`${VOX}/${l}${VOX_PATHS.agents}/${encodeURIComponent(agentId)}`, { waitUntil: "load" }));
-          const button = p14.locator(`${MODULE} [data-vm-test-button]`);
-          await until(`${tag}: the mic card`, button.waitFor());
-          await networkQuiet(p14, tag, 300, 20_000);
-          await button.click();
-          const line = p14.locator(`${MODULE} [data-vm-test] [role="alert"]`);
-          await until(`${tag}: the callout`, line.waitFor());
-          const links = await line.locator("a").evaluateAll((as) => as.map((x) => x.getAttribute("href") ?? ""));
-          const fits = await p14.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
-          assert.ok(fits, `${tag}: no sideways scroll`);
-          await line.evaluate((el) => el.scrollIntoView({ block: "center" }));
-          return { text: ((await line.textContent()) ?? "").trim(), links };
-        };
-        for (const [reason, sql] of [
-          ["trial_ended", "update users set subscription_status = 'trial_paused', trial_ends_at = now() - interval '2 days' where email = :'e';"],
-          ["subscription_expired", "update users set subscription_status = 'expired', paid_until = now() - interval '30 days' where email = :'e';"],
-        ] as const) {
-          psql(sql, { e: email });
-          for (const [l, w] of [["fr", 1280], ["fr", 390], ["en", 390]] as const) {
-            const tag = `mic-${reason}-vox-${l}-${w}`;
-            answers.length = 0;
-            const r = await refusedText(l, w, tag);
-            assert.deepEqual(answers, [403], `${tag}: the real route refused`);
-            assert.ok(r.text.startsWith(TEST_CARD_MESSAGES[l].account[reason].fact), `${tag}: the true cause (« ${r.text} »)`);
-            if (open) assert.ok(r.links.length === 1 && r.links[0].startsWith("/"), `${tag}: checkout open → the plans (${r.links})`);
-            else assert.ok(r.links.every((h) => /^(https:\/\/wa\.me\/|mailto:)/.test(h)), `${tag}: checkout closed → the support contact or nothing, never the plans (${r.links})`);
-            await captureForReview(p14, `${tag}${open ? "-open" : ""}`);
-          }
-        }
-        await p14.route(`**${MIC_PATH}`, (route) => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "unavailable" }) }));
-        const outage = await refusedText("fr", 1280, "mic outage control");
-        assert.match(outage.text, /Réessayez/, "control: an outage stays generic");
-        assert.deepEqual(outage.links, [], "control: an outage has no link");
-        ok("a mic test refused for the account's state: trial ended / subscription expired say so (fr, en, 1280, 390; the real route, 403); an outage stays generic");
-      } finally {
-        await s14.context.close();
-        psql("update users set subscription_status = :'s', trial_ends_at = nullif(:'t', :'n')::timestamptz, paid_until = nullif(:'p', :'n')::timestamptz where email = :'e';", { e: email, s: status0, t: ends0, p: paid0, n: NULL_MARK });
-      }
-    }
-    timing("14. the account's true cause", t);
 
     const mic = sent.filter((s) => s.path === MIC_PATH);
     assert.deepEqual(mic, [], `no mic session was asked (« Tester » never clicked): ${JSON.stringify(mic)}`);

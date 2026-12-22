@@ -27,7 +27,6 @@ function post(opts: { stored?: unknown; throws?: boolean; noDep?: boolean }, bod
     configured: () => true,
     resolveScope: async (me) => ({ userId: me }),
     outboundGate: async () => null,
-      accountRefusal: async () => null,
     claim: async () => ({ ok: true }) as never,
     findOutboundAgent: async (a, u) => (a === AGENT && u === TENANT ? AGENT : null),
     mint: (input) => mintLiveTestToken(DUMMY, input),

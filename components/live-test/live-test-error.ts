@@ -15,12 +15,7 @@ export type LiveTestErrorCode =
   // #765: a reception DRAFT test's refusals (only when a `profile` was sent; the panel never sends one).
   | "not_testable"
   | "invalid_voice_config"
-  | "admin_only"
-  // The account's calls are refused (lib/live-test/account-gate.ts): its true cause, never « try again ».
-  | LiveTestAccountCode;
-
-export type LiveTestAccountCode = "trial_ended" | "trial_not_started" | "subscription_expired";
-const ACCOUNT_CODES: readonly string[] = ["trial_ended", "trial_not_started", "subscription_expired"] satisfies LiveTestAccountCode[];
+  | "admin_only";
 
 export class LiveTestError extends Error {
   readonly code: LiveTestErrorCode;
@@ -85,7 +80,6 @@ export function liveTestErrorFromResponse(
   }
   if (status === 503 || error === "unavailable") return new LiveTestError("unavailable");
   if (error === "plan_feature_required") return new LiveTestError("plan_required");
-  if (status === 403 && ACCOUNT_CODES.includes(error)) return new LiveTestError(error as LiveTestAccountCode);
   if (status === 401) return new LiveTestError("unauthorized");
   if (status === 403) return new LiveTestError("forbidden");
   return new LiveTestError("failed");

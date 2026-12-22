@@ -9,14 +9,11 @@
 // Worker publie les transcripts sur le data channel reliable → bulles
 // utilisateur/agent en temps réel à droite.
 
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 // Types only: the room SDK itself is loaded on demand in startSession.
 import type { TestRoom } from "./live-test/connect-test-room";
-import { useTestAccountAction } from "./live-test/test-account-action";
-import { AccountRefusalText } from "./voice-module/account-refusal";
-import { isAccountRefusal } from "./voice-module/test-messages";
 import {
   type LiveTestError,
   liveTestErrorMessage,
@@ -42,8 +39,6 @@ interface Props {
 
 export function LiveTestPanelLK({ dirty, asUserId, agentId }: Props) {
   const tl = useTranslations("LiveTest");
-  const locale = useLocale();
-  const accountAction = useTestAccountAction();
   const [status, setStatus] = useState<Status>("idle");
   const [transcript, setTranscript] = useState<TranscriptEntry[]>([]);
   // A code only: the line shown is ours (LiveTest.errors.*), never the
@@ -115,11 +110,8 @@ export function LiveTestPanelLK({ dirty, asUserId, agentId }: Props) {
   // Cleanup on unmount
   useEffect(() => () => void teardown(), [teardown]);
 
-  // The account's own state (the trial over…): the voice module's sentence and link, one source.
   const errorLine = error
-    ? isAccountRefusal(error.code)
-      ? <AccountRefusalText locale={locale === "en" || locale === "he" ? locale : "fr"} reason={error.code} action={accountAction} />
-      : (() => {
+    ? (() => {
         const m = liveTestErrorMessage(error);
         return tl(m.key, m.values);
       })()

@@ -42,13 +42,6 @@ export function draftRefusal(body: unknown): { error: LiveTestDraftError; fields
 }
 export type LiveTestError = (typeof LIVE_TEST_ERRORS)[number];
 
-/**
- * Both browser tests' 403 when the account's calls are refused
- * (lib/live-test/account-gate.ts): fixed codes, nothing counted or signed.
- */
-export const TEST_ACCOUNT_ERRORS = ["trial_ended", "trial_not_started", "subscription_expired"] as const;
-export type TestAccountError = (typeof TEST_ACCOUNT_ERRORS)[number];
-
 // ── The vox microphone test (POST /api/vox/mic-session, voice module M4) ──
 // One session = up to 2 minutes of a real call on the account's model
 // minutes. Same shared DB limiter (rolling windows), its own buckets. The
@@ -96,6 +89,5 @@ export const VOICE_TEST_ERRORS = [
   "not_configured",
   "rate_limited",
   "unavailable",
-  ...TEST_ACCOUNT_ERRORS,
 ] as const;
 export type VoiceTestError = (typeof VOICE_TEST_ERRORS)[number];
