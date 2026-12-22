@@ -2,6 +2,8 @@
 // claimCampaignJobs (lib/campaigns/claim.ts) called from several connections
 // at once against a THROWAWAY Postgres. Nothing is dialled (the dispatcher and
 // the dialer are never imported), and the network is blocked.
+// TARGET since the one-dispatcher lock: the concurrent claims call the claim STATEMENT without it (claimStatementUnlocked);
+// through claimCampaignJobs they can no longer overlap, and this suite proves the statement's own status re-checks.
 //
 // The race this test forces (READ COMMITTED):
 //   - "slow" dispatchers: cron-style claims (no campaignId). A filler campaign
@@ -72,7 +74,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function main() {
   const { sql } = await import("drizzle-orm");
   const { db } = await import("../../lib/db");
-  const { claimCampaignJobs } = await import("../../lib/campaigns/claim");
+  const { claimCampaignJobs, claimStatementUnlocked } = await import("../../lib/campaigns/claim");
   type Job = Awaited<ReturnType<typeof claimCampaignJobs>>[number];
 
   const rows = async (q: ReturnType<typeof sql>) => {
@@ -173,11 +175,11 @@ async function main() {
     assert.equal(targetIds.size, TARGETS);
 
     // Slow dispatchers first; the fast one once they are seen running.
-    const slow = Array.from({ length: SLOW_DISPATCHERS }, () => track(claimCampaignJobs(50)));
+    const slow = Array.from({ length: SLOW_DISPATCHERS }, () => track(claimStatementUnlocked(db, 50)));
     const pids = await waitForActiveClaims(SLOW_DISPATCHERS, 5000);
     maxSimultaneousBackends = Math.max(maxSimultaneousBackends, pids.length);
     await sleep(HEAD_START_MS);
-    const fastJobs = await claimCampaignJobs(50, { campaignId: TARGET });
+    const fastJobs = await claimStatementUnlocked(db, 50, { campaignId: TARGET });
     const fastEndedAt = performance.now(); // the fast claim is committed (one autocommit statement)
     const slowJobs = await Promise.all(slow.map((s) => s.jobs));
     const tails = slow.map((s) => s.endedAt - fastEndedAt);
