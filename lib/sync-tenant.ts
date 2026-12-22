@@ -23,6 +23,9 @@ import { ensureSheet } from "@/lib/sheets-helpers";
 import { getTenantGoogleClients } from "@/lib/google";
 import { classifyGoogleFailure, type GoogleOutcome, type GoogleResource } from "@/lib/google-failure";
 
+/** Replaceable in tests. */
+export const syncTenantDeps = { getTenantGoogleClients };
+
 export interface SyncTenantResult {
   ok: boolean;
   reason?: string;
@@ -103,7 +106,7 @@ export async function syncTenantCalendarToSheet(
     errors: [],
   };
 
-  const google = await getTenantGoogleClients(userId);
+  const google = await syncTenantDeps.getTenantGoogleClients(userId);
   if (!google) {
     result.reason = "no_google_credentials";
     return result;

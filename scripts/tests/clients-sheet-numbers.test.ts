@@ -1,6 +1,6 @@
 // The "Clients" tab: one client = one row, however their number is written.
-// The real contact route on an in-memory sheet. The calendar copy
-// (lib/sync-tenant.ts) uses the same upsertClient; it isn't run here.
+// The real contact route and the real calendar copy (lib/sync-tenant.ts), on
+// an in-memory sheet and calendar.
 // Made-up names and numbers only; any outbound request is blocked.
 // Run with:  npx tsx scripts/tests/clients-sheet-numbers.test.ts
 
@@ -111,6 +111,48 @@ async function main() {
   assert.equal(ruleReads, 1);
   assert.equal(await sheet.accountRule(null, "Asia/Jerusalem")(), "unknown");
   assert.equal(ruleReads, 1);
+  // ── The calendar copy, which runs by itself on every account ──
+  const { syncTenantCalendarToSheet, syncTenantDeps } = await import("../../lib/sync-tenant");
+  let events: { summary: string; description?: string }[] = [];
+  const calendar = { events: { list: async () => ({ data: { items: events } }) } };
+  syncTenantDeps.getTenantGoogleClients = (async () => ({ calendar, sheets, calendarId: "cal", sheetId: "sheet", timeZone: "Asia/Jerusalem" })) as never;
+  const sync = async () => {
+    const r = await syncTenantCalendarToSheet("user-mock");
+    assert.deepEqual([r.ok, r.errors], [true, []]);
+    return [r.scanned, r.inserted, r.updated, r.skipped];
+  };
+  const booking = (name: string, tel: string) => ({ summary: `RDV Paris — ${name}`, description: `Soin\nTel : ${tel}\nEmail : client@example.test` });
+  /** All but the last column, the time of the last update. */
+  const kept = () => rows.map((r) => r.slice(0, 5));
+  const NOTE = "Sync depuis Calendar";
+
+  setRule("israeli");
+  for (const [there, inEvent] of [["0500000123", "+972500000123"], ["+972500000123", "0500000123"]]) {
+    start(row("Mock Client", there));
+    events = [booking("Mock Client", inEvent)];
+    assert.deepEqual(await sync(), [1, 0, 1, 0]);
+    assert.deepEqual(kept().slice(1), [["Mock Client", there, "client@example.test", `first | ${NOTE}`, "01/01/2030"]]);
+    const once = kept();
+    assert.deepEqual(await sync(), [1, 0, 1, 0]);
+    assert.deepEqual(kept(), once, "a second run adds nothing, its note included");
+  }
+
+  // From an empty sheet: two bookings of one client, another client of the same name, one event with no number.
+  start();
+  events = [booking("Mock Client", "+972500000123"), booking("Mock Client", "0500000123"), booking("Mock Client", "0500000124"), { summary: "Lunch" }];
+  assert.deepEqual(await sync(), [4, 2, 1, 1]);
+  assert.deepEqual(numbers(), ["0500000123", "0500000124"]);
+  assert.deepEqual(rows.slice(1).map((r) => r[3]), [NOTE, NOTE]);
+  const once = kept();
+  assert.deepEqual(await sync(), [4, 0, 3, 1]);
+  assert.deepEqual(kept(), once);
+
+  // Not an Israeli account: every number as given.
+  setRule("unknown");
+  start();
+  events = [booking("Mock Client", "+972500000123"), booking("Other Client", "0600000012")];
+  assert.deepEqual(await sync(), [2, 2, 0, 0]);
+  assert.deepEqual(numbers(), ["+972500000123", "0600000012"]);
   console.log("clients-sheet-numbers: ok");
 }
 main().then(
