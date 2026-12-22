@@ -844,6 +844,20 @@ async function child() {
       fakeFetch = ff;
       const res = await withEnv({ INTERNAL_SECRET: "mock-internal-secret" }, () => cron(req("/api/cron/sync-tenants", { headers: { "x-internal-secret": "mock-internal-secret" } })));
       assert.equal(res.status, 200, `cron sync-tenants (${label})`);
+      // Its caller prints the answer in its own logs: counts only, no account, no Google text.
+      const { elapsedMs, ...answered } = (await res.json()) as Record<string, unknown>;
+      assert.equal(typeof elapsedMs, "number");
+      assert.deepEqual(answered, {
+        ok: true,
+        tenantsTotal: 1,
+        totalScanned: 0,
+        totalInserted: 0,
+        totalUpdated: 0,
+        totalSkipped: 0,
+        totalErrors: 1,
+        notSynced: { noGoogle: 0, noSheet: 0, failed: 1 },
+        loyalty: { synced: 0, noGoogle: 0, failed: 1, upserted: 0, cancelled: 0 },
+      });
       const stored = fakeDb
         .fakeDbOps()
         .filter((o) => o.kind === "insert" && o.table === "events")

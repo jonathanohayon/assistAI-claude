@@ -196,9 +196,9 @@ async function main() {
     assert.equal(warnings.length, 0, `switch ${JSON.stringify(sw)}: nobody is in the warning window`);
     // The response shape, key for key (#689 added the voice-try steps' two summary counts, always present;
     // #708 added the orphan-events step's summary line, always present).
-    assert.deepEqual(Object.keys(body), ["ok", "warnedCount", "pausedCount", "numbersReleasedCount", "tryRowsPurged", "ledgerPruned", "orphanEvents", "unresolvedNumberReleases", "warned", "paused", "released"]);
+    assert.deepEqual(Object.keys(body), ["ok", "warnedCount", "warningsFailedCount", "pausedCount", "numbersReleasedCount", "tryRowsPurged", "ledgerPruned", "orphanEvents", "unresolvedNumberReleases"]);
     assert.equal(typeof body.orphanEvents, "string", "the orphan-events summary is a line");
-    assert.deepEqual(sorted(body.paused as string[]), [emailOf(1), emailOf(2), emailOf(8)], "off: only the expired trials are paused");
+    assert.equal(body.pausedCount, 3, "off: only the expired trials are paused");
     assert.equal((await user(1)).subscription_status, "trial_paused");
     assert.equal((await user(2)).subscription_status, "trial_paused");
     assert.equal((await user(8)).subscription_status, "trial_paused");
@@ -218,11 +218,8 @@ async function main() {
     for (const e of ev) assert.deepEqual(Object.keys(e.metadata), ["trialEndsAt"], "off: the previous event metadata");
     offResults.push({ body, snap });
   }
-  // The selection has no ORDER BY (as before), so the list order is the
-  // heap's: compared as sets.
-  const normal = (b: Record<string, unknown>) => ({ ...b, paused: sorted(b.paused as string[]) });
   for (const r of offResults.slice(1)) {
-    assert.deepEqual(normal(r.body), normal(offResults[0].body), "every off value: the same response");
+    assert.deepEqual(r.body, offResults[0].body, "every off value: the same response");
     assert.deepEqual(r.snap, offResults[0].snap, "every off value: the same rows");
   }
   console.log("ok 1 switch off: same response and rows for unset/off/garbage; no minutes pause, no e-mail");
@@ -234,7 +231,7 @@ async function main() {
   const runStart = Date.now();
   const on1 = await run("on");
   const runEnd = Date.now();
-  assert.deepEqual(sorted(on1.paused as string[]), sorted([emailOf(1), emailOf(2), emailOf(8), emailOf(3), emailOf(10)]));
+  assert.equal(on1.pausedCount, 5);
   assert.equal(on1.pausedForMinutesCount, 2);
   assert.equal(on1.pausedEmailedCount, 5);
   assert.deepEqual(sorted(pausedMails.map((m) => m.to)), sorted([emailOf(1), emailOf(2), emailOf(3), emailOf(8), emailOf(10)]), "exactly one paused e-mail per paused account");
@@ -259,7 +256,7 @@ async function main() {
   }
   // A re-run: nothing more.
   const on2 = await run("on");
-  assert.deepEqual(on2.paused, []);
+  assert.equal(on2.pausedCount, 0);
   assert.equal(on2.pausedEmailedCount, 0);
   assert.equal(pausedMails.length, 5, "a re-run sends no second e-mail");
   console.log("ok 2 switch on: expired + minutes used up paused, one e-mail each, none on a re-run");
@@ -269,9 +266,8 @@ async function main() {
   for (let n = 20; n < 26; n++) await mkUser(n, { endsInMs: -H * (n - 19), warned: true });
   for (let n = 26; n < 32; n++) await mkUser(n, { endsInMs: 4 * DAY, seconds: 6000 + n });
   const runs = await Promise.all([run("on"), run("on"), run("on"), run("on")]);
-  const allPaused = runs.flatMap((r) => r.paused as string[]);
-  assert.equal(allPaused.length, 12, "each account paused by exactly one run");
-  assert.equal(new Set(allPaused).size, 12);
+  assert.equal(runs.reduce((n, r) => n + (r.pausedCount as number), 0), 12, "each account paused by exactly one run");
+  for (let n = 20; n < 32; n++) assert.equal((await user(n)).subscription_status, "trial_paused", `account ${n} paused`);
   assert.equal(pausedMails.length, 12, "exactly one e-mail per account across concurrent runs");
   assert.equal(new Set(pausedMails.map((m) => m.to)).size, 12);
   console.log("ok 3 four concurrent runs: exactly one e-mail per account");
