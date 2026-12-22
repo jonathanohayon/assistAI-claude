@@ -274,7 +274,33 @@ async function main() {
     });
   }
 
-  // 9. Cost, printed only (no threshold): one claim over 40 running campaigns
+  // 9. A campaign held back for its timezone is never silent: one server log
+  //    line names the reason and the campaign ids (no name, number or zone text).
+  for (const mode of ["dry", "on"]) {
+    await check(`${mode}: a held campaign is logged with its reason; no line once corrected`, async () => {
+      await seedTrio(win("UTC+2"));
+      const lines: string[] = [];
+      const warn = console.warn;
+      const tick = async (campaignId?: string) => {
+        lines.length = 0;
+        console.warn = (...a: unknown[]) => void lines.push(a.map(String).join(" "));
+        try {
+          await dispatchDueJobs(10, "cron", { env: { CAMPAIGN_DISPATCH: mode }, claim: async () => [] }, { campaignId });
+        } finally {
+          console.warn = warn;
+        }
+        return lines.filter((l) => l.includes("invalid_timezone"));
+      };
+      const line = `[dispatch] campaigns held back: ${JSON.stringify({ reason: "invalid_timezone", campaigns: [BAD] })}`;
+      assert.deepEqual(await tick(), [line]);
+      assert.deepEqual(await tick(BAD), [line], "a start of that campaign says it too");
+      assert.deepEqual(await tick(GOOD), [], "a start of another campaign does not");
+      await db.execute(sql`UPDATE campaigns SET call_window = jsonb_set(call_window, '{timezone}', '"UTC"'::jsonb) WHERE id = ${BAD}`);
+      assert.deepEqual(await tick(), [], "corrected: no line (the out-of-hours campaign is not one)");
+    });
+  }
+
+  // 10. Cost, printed only (no threshold): one claim over 40 running campaigns
   //    beside one full read of pg_timezone_names. The claim must stay in the
   //    order of ONE read of that view, not one per campaign.
   await check("cost: 40 running campaigns claimed in one statement (timings printed)", async () => {
