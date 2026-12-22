@@ -16,9 +16,12 @@ import {
   REMINDERS_GLOBAL_PER_DAY,
   REMINDERS_PER_TENANT_PER_DAY,
   REMINDERS_RATE_BUCKET,
+  ReminderPlaceLost,
   reminderDay,
   remindTenant,
 } from "@/lib/appointment-reminders-run";
+import { type RemindersState, remindersDue } from "@/lib/appointment-reminders-schedule";
+import { RUN_BUDGET_MS, withRemindersRun } from "@/lib/appointment-reminders-state";
 import { sendWhatsApp } from "@/lib/whatsapp";
 import { notTryAccount } from "@/lib/voice-try/predicate";
 
@@ -32,20 +35,55 @@ export const maxDuration = 300;
 //
 // Capped per tenant and globally per day (lib/appointment-reminders-run.ts).
 //
-// Auth : INTERNAL_SECRET. À hooker sur un cron Railway quotidien (~18h Israël,
-// soit 15h/16h UTC selon DST).
+// When: lib/appointment-reminders-schedule.ts. Right for a daily call (15:00
+// UTC) and for an hourly one: 17:00-20:59 where the account is, never at night.
+// Two calls at once: the second one does nothing.
+//
+// Auth : INTERNAL_SECRET.
+
+const LOG = "[cron:appointment-reminders]";
 
 export async function GET(req: NextRequest) {
   const auth = requireInternalSecret(req);
   if (!auth.ok) return auth.response;
 
+  const now = new Date();
+  // In the web service's logs, "start" then one of "done" / "failed"; "start"
+  // alone = the process stopped half way. Counts only, nothing about a person.
+  // "done" is written once the state is stored. The caller (curl, 120 s) may
+  // have left by then: the run goes on without it.
+  let body: Awaited<ReturnType<typeof run>> | "busy";
+  try {
+    body = await withRemindersRun(now, async (state, holdsPlace) => {
+      console.log(`${LOG} start`);
+      const days = { done: {}, told: {} };
+      return { result: await run(now, state, days, holdsPlace), ...days };
+    });
+  } catch (e) {
+    // The kind only: a database error's text holds the query's values.
+    console.error(`${LOG} failed error=${e instanceof Error ? e.name : "unknown"} ms=${Date.now() - now.getTime()}`);
+    return NextResponse.json({ ok: false, error: "run_failed" }, { status: 500 });
+  }
+  if (body === "busy") {
+    console.log(`${LOG} busy: another run is still going`);
+    return NextResponse.json({ ok: true, busy: true });
+  }
+  const { tenants, notDue, totalSent, totalFailed, totalSkipped, totalCapped, totalNoCountry, noGoogle, unfinished, elapsedMs } = body;
+  console.log(
+    `${LOG} done accounts=${tenants} due=${tenants - notDue} sent=${totalSent} failed=${totalFailed} skipped=${totalSkipped} capped=${totalCapped} noCountry=${totalNoCountry} noGoogle=${noGoogle} unfinished=${unfinished} ms=${elapsedMs}`,
+  );
+  // Counts only here too: the caller prints this answer in its own logs.
+  return NextResponse.json(body);
+}
+
+/** One run over every account that is due; `days` receives, per account, the day it is done with / its owner was told about. */
+async function run(now: Date, state: RemindersState, days: Pick<RemindersState, "done" | "told">, holdsPlace: () => Promise<boolean>) {
   const startedAt = Date.now();
 
   // Tenants ayant activé le rappel ET connecté Google.
   const tenants = await db
     .select({
       id: users.id,
-      email: users.email,
       timeZone: users.timeZone,
       primaryLanguage: agentConfigs.primaryLanguage,
     })
@@ -63,48 +101,46 @@ export async function GET(req: NextRequest) {
   let totalSent = 0;
   let totalFailed = 0;
   let totalSkipped = 0;
-  const results: Array<{
-    userId: string;
-    email: string;
-    date?: string;
-    events: number;
-    sent: number;
-    failed: number;
-    skipped: number;
-    capped?: number;
-    reason?: string;
-  }> = [];
+  let totalCapped = 0;
+  let totalNoCountry = 0;
+  let noGoogle = 0; // accounts whose Google access is gone: their owner connects it again
+  let unfinished = 0; // accounts to look at: an error (calendar, send, database), or no time left
+  let notDue = 0;
 
   for (const t of tenants) {
-    let events = 0;
-    let sent = 0;
-    let failed = 0;
-    let skipped = 0;
-    let capped = 0;
-    let reason: string | undefined;
-    let date: string | undefined;
+    const timeZone = accountTimeZone({ id: t.id, timeZone: t.timeZone });
+    if (!remindersDue({ now, timeZone, lastRun: state.lastRun, done: state.done[t.id] })) {
+      notDue++;
+      continue;
+    }
+    if (Date.now() - startedAt > RUN_BUDGET_MS) {
+      unfinished++; // left to the next run
+      continue;
+    }
+    const { tomorrow, timeMin, timeMax } = reminderDay(now, timeZone);
     try {
       const g = await getTenantGoogleClients(t.id);
       if (!g) {
-        results.push({ userId: t.id, email: t.email, events: 0, sent: 0, failed: 0, skipped: 0, reason: "no_google" });
+        noGoogle++;
         continue;
       }
 
-      const timeZone = accountTimeZone({ id: t.id, timeZone: t.timeZone });
-      const { tomorrow, timeMin, timeMax } = reminderDay(new Date(startedAt), timeZone);
-      date = tomorrow;
       const counts = await remindTenant(t, tomorrow, {
         listEvents: async () =>
           (
-            await g.calendar.events.list({
-              calendarId: g.calendarId,
-              timeMin,
-              timeMax,
-              singleEvents: true,
-              orderBy: "startTime",
-              maxResults: 250,
-              timeZone,
-            })
+            await g.calendar.events.list(
+              {
+                calendarId: g.calendarId,
+                timeMin,
+                timeMax,
+                singleEvents: true,
+                orderBy: "startTime",
+                maxResults: 250,
+                timeZone,
+              },
+              // A calendar that never answers must not hold every other account.
+              { timeout: 30_000 },
+            )
           ).data.items ?? [],
         alreadyReminded: (ids) =>
           db
@@ -122,6 +158,7 @@ export async function GET(req: NextRequest) {
             ),
         callNumber: () => tenantCallNumber(t.id),
         localNumbers: () => loadLocalNumberRule(t.id, timeZone),
+        holdsPlace,
         consume: () =>
           consumeRateLimit({
             bucket: REMINDERS_RATE_BUCKET,
@@ -137,50 +174,56 @@ export async function GET(req: NextRequest) {
             .values({ userId: t.id, channel: "whatsapp", ...row })
             .onConflictDoNothing();
         },
-        log: (ev) => logEvent(ev),
+        log: async (ev) => {
+          if (ev.event === "reminders_no_country_code") {
+            if (state.told[t.id] === tomorrow) return; // once per day, not at each hourly run
+            days.told[t.id] = tomorrow;
+          }
+          await logEvent(ev);
+        },
       }, timeZone);
-      events = counts.events;
-      sent = counts.sent;
-      failed = counts.failed;
-      skipped = counts.skipped;
-      capped = counts.capped;
+      totalSent += counts.sent;
+      totalFailed += counts.failed;
+      totalSkipped += counts.skipped;
+      totalCapped += counts.capped;
+      totalNoCountry += counts.noCountry;
+      // Not reached when the calendar can't be read: the next run tries again.
+      // A number without its country: open until 20:59, for the owner's correction.
+      if (counts.noCountry === 0) days.done[t.id] = tomorrow;
     } catch (e) {
-      reason = e instanceof Error ? e.message.slice(0, 200) : "exception";
+      if (e instanceof ReminderPlaceLost) throw e; // the whole run stops
+      // outcome (W2): classified from the status / reason code of the error (the
+      // calendar read of the tenant), never its text.
+      const outcome = classifyGoogleFailure(e, "calendar");
+      if (outcome === "token") noGoogle++; // the owner has to connect Google again
+      else unfinished++;
+      // The owner reads this event: once per day, not at each hourly run.
+      const toldKey = `${t.id}:failed`;
+      if (state.told[toldKey] === tomorrow) continue;
+      days.told[toldKey] = tomorrow;
+      const reason = e instanceof Error ? e.message.slice(0, 200) : "exception";
       await logEvent({
         source: "calendar",
         event: "appointment_reminders_tenant_failed",
         message: `Rappels J-1 crash pour ${t.id} : ${reason}`,
         level: "error",
         userId: t.id,
-        // outcome (W2): classified from the status / reason code of the error (the
-        // calendar read of the tenant), never its text.
-        metadata: { error: reason, outcome: classifyGoogleFailure(e, "calendar") },
+        metadata: { error: reason, outcome },
       });
     }
-
-    totalSent += sent;
-    totalFailed += failed;
-    totalSkipped += skipped;
-    results.push({
-      userId: t.id,
-      email: t.email,
-      date,
-      events,
-      sent,
-      failed,
-      skipped,
-      ...(capped ? { capped } : {}),
-      reason,
-    });
   }
 
-  return NextResponse.json({
+  return {
     ok: true,
     tenants: tenants.length,
+    notDue,
     totalSent,
     totalFailed,
     totalSkipped,
+    totalCapped,
+    totalNoCountry,
+    noGoogle,
+    unfinished,
     elapsedMs: Date.now() - startedAt,
-    results,
-  });
+  };
 }
