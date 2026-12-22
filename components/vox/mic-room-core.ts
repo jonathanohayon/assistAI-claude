@@ -8,7 +8,8 @@
 //   - room.on(DataReceived) (Q1, VP): RECEIVES the worker's transcript turns
 //     ({"type":"transcript","role":"user"|"assistant","text"}), parsed
 //     defensively (parseMicTranscript), and the engine the test runs on
-//     (parseMicEngine); anything else is ignored silently;
+//     (parseMicEngine), and how many questions the customer's agent answered
+//     (parseMicAgentCount); anything else is ignored silently;
 //   - room.on(ActiveSpeakersChanged) (Q1, VP): RECEIVES the room's active speakers → listeners.speaking
 //     (a remote participant speaking = the agent; only the local one = the caller; none = null);
 //   - setMuted(m): localParticipant.setMicrophoneEnabled(!m) on the microphone
@@ -18,7 +19,7 @@
 // It publishes no data of any kind (no data sent on the channel, no text
 // stream, no RPC, no metadata / attributes, no track beyond the microphone).
 
-import type { MicEngineCodes, MicListeners, MicSession, MicSessionToken, MicTranscriptLine } from "./mic-transport";
+import type { MicAgentCount, MicEngineCodes, MicListeners, MicSession, MicSessionToken, MicTranscriptLine } from "./mic-transport";
 
 /** The subset of a remote track the step touches. */
 export type MicRemoteTrack = { kind: string; attach: () => HTMLMediaElement; detach: () => unknown };
@@ -93,6 +94,26 @@ export function parseMicEngine(payload: unknown): MicEngineCodes | null {
   return ENGINE_CODE.test(m.requested) && ENGINE_CODE.test(m.engine) ? { requested: m.requested, engine: m.engine } : null;
 }
 
+const isCount = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+
+/**
+ * One data payload → the customer's agent's totals, or null. ONLY {"type":"test_agent","answered":n,"failed":n} with
+ * two whole numbers; any other key is dropped here, so nothing but the two numbers can reach the screen.
+ */
+export function parseMicAgentCount(payload: unknown): MicAgentCount | null {
+  if (!(payload instanceof Uint8Array) || payload.byteLength > MIC_TRANSCRIPT_MAX_BYTES) return null;
+  let msg: unknown;
+  try {
+    msg = JSON.parse(new TextDecoder().decode(payload));
+  } catch {
+    return null;
+  }
+  if (!msg || typeof msg !== "object") return null;
+  const m = msg as { type?: unknown; answered?: unknown; failed?: unknown };
+  if (m.type !== "test_agent" || !isCount(m.answered) || !isCount(m.failed)) return null;
+  return { answered: m.answered, failed: m.failed };
+}
+
 /** The active speakers (the SDK's Participant[]) → who speaks: a remote one = the agent; only the local = the caller. */
 export function micSpeaker(speakers: unknown): "agent" | "caller" | null {
   if (!Array.isArray(speakers) || speakers.length === 0) return null;
@@ -161,13 +182,15 @@ export async function joinMicRoom(sdk: MicRoomSdk, token: MicSessionToken, liste
     played.push(track);
     void el.play?.().catch(() => {});
   }) as (...args: never[]) => void);
-  if (sdk.RoomEvent.DataReceived && (listeners.transcript || listeners.engine)) {
+  if (sdk.RoomEvent.DataReceived && (listeners.transcript || listeners.engine || listeners.agentCount)) {
     room.on(sdk.RoomEvent.DataReceived, ((payload: unknown) => {
       if (closing) return;
       const line = parseMicTranscript(payload);
       if (line) return listeners.transcript?.(line);
       const codes = listeners.engine ? parseMicEngine(payload) : null;
-      if (codes) listeners.engine?.(codes);
+      if (codes) return listeners.engine?.(codes);
+      const count = listeners.agentCount ? parseMicAgentCount(payload) : null;
+      if (count) listeners.agentCount?.(count);
     }) as (...args: never[]) => void);
   }
   if (sdk.RoomEvent.ActiveSpeakersChanged && listeners.speaking) {

@@ -18,6 +18,7 @@
 //   - who speaks (Q1): the room's active speakers (mic-room-core, received only) → session.onSpeaking;
 //   - another engine: the worker's codes (mic-room-core parseMicEngine) → the names of the route's own `engineNames`;
 //     the same engine, no message, no names or an unknown code → nothing shown;
+//   - the customer's agent: the worker's totals (mic-room-core parseMicAgentCount) → session.onAgentCount;
 //   - failures: MicTransportError kinds → the module's reason keys. The 429 carries no minutes figure (vox's
 //     one-sentence rule, VP 07/12).
 
@@ -107,6 +108,7 @@ export function createVoxStartTest<P extends object>(
           const used = names.get(codes.engine);
           if (codes.requested !== codes.engine && requested && used) hub.otherEngine({ requested, used });
         },
+        agentCount: (count) => hub.agentCount(count),
         dropped: () => {
           const limit = hub.session.limitMs;
           if (limit !== null && now() - startedAt >= limit - tolerance) hub.state("ended", { reason: "limit" });
@@ -133,6 +135,7 @@ export function createVoxStartTest<P extends object>(
       onState: hub.session.onState,
       onSpeaking: hub.session.onSpeaking,
       onOtherEngine: hub.session.onOtherEngine,
+      onAgentCount: hub.session.onAgentCount,
       stop: hub.session.stop,
       setMuted: (muted: boolean) => {
         if (!hub.stopped) opened.setMuted?.(muted);
