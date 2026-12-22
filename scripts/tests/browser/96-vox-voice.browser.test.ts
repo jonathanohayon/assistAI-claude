@@ -784,8 +784,9 @@ void runSuite(async () => {
         await save.click();
         assert.equal((await patched).status(), 200, "gpt-live: the save answered 200");
         await networkQuiet(page, "gpt-live: after the save", 300, 10_000);
-        // The mic test does not run on GPT-Live: the card says on what it runs.
-        assert.match((await page.locator(`${MODULE} [data-vm-test-engine]`).textContent()) ?? "", /GPT Realtime/, "gpt-live: the test card names the engine the mic test uses");
+        // The mic test runs on GPT-Live too (fr / en): no « another engine » line on the test card.
+        assert.equal(await page.locator(`${MODULE} [data-vm-test-engine]`).count(), 0, "gpt-live: no other-engine line on the test card");
+        assert.equal(await page.locator(`${MODULE} [data-vm-test]`).count(), 1, "presence: the test card is there");
         ok(`gpt-live: switch on → offered « ${live!.text} », fr / en only, saved (200)`);
         if (process.env.BROWSER_CAPTURES_DIR) {
           for (const w of [1280, 390] as const) {

@@ -22,11 +22,13 @@
 //     route, the CONNECTOR's own voice engine (connectors.voice_config,
 //     tamara-voice v0.7.0 VOICE_ENGINES) as the pipeline served it, never
 //     the account's (a connector in « auto » on a GPT-Live account → OpenAI);
-//   - not a microphone test;
 //   - the engine the pipeline served is OpenAI (no product override or
 //     language fallback moved it elsewhere);
 //   - the call's language is one GPT-Live speaks (fr / en: the package's
 //     table; never Hebrew). Otherwise: OpenAI, as served, and the reason.
+// A MICROPHONE TEST follows the same rule on its DRAFT engine and language: it
+// runs on the engine the agent's calls will run on (the worker stops it at 120 s
+// on every engine).
 // Until the worker pins tamara-voice v0.5.0, it reads "openai_live" as
 // unknown → OpenAI: the call runs on OpenAI, never silent.
 
@@ -66,8 +68,6 @@ export type GptLiveServeInput = {
   connectorEngine?: string | null;
   /** The inbound route: the account's own reception, or a connector's. */
   route: "account" | "connector";
-  /** A microphone test's voice was applied to this call. */
-  micTest: boolean;
   /** The engine the pipeline served (after the override and the language guard). */
   servedEngine: string;
   /** The call's language. */
@@ -85,7 +85,6 @@ export function gptLiveServeDecision(i: GptLiveServeInput): GptLiveServeDecision
     // A connector that did not choose GPT-Live: never the account's GPT-Live.
     return { live: false, reason: isGptLiveStored(i.stored) ? "connector" : "not_set" };
   }
-  if (i.micTest) return { live: false, reason: "connector" };
   if (i.servedEngine !== "openai") return { live: false, reason: "engine_moved" };
   if (!gptLiveSpeaks(i.language)) return { live: false, reason: "language" };
   return { live: true };

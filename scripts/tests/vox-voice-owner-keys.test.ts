@@ -143,7 +143,6 @@ async function main() {
       callLanguage,
       callSpoken,
       route: c ? "connector" : "account",
-      micTest: false,
       stored: {
         stored: c && connectorVoice ? (serving!.voiceV2 ?? null) : null,
         ...(c ? { storedRow: storedVoiceRow("connector", null, { id: c, userId: UID }) } : {}),

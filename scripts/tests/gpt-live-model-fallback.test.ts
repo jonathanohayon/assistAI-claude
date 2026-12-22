@@ -3,8 +3,8 @@
 //   A. the call path (the connector route's steps from the stored row, as
 //      lib/agent/session-config/inbound.ts runs them): a vox connector stored
 //      {engine "openai_live", advanced.model "gpt-live-1.1"} (v1 and v2);
-//      every case GPT-Live is NOT served (switch off, Hebrew, a microphone
-//      test, the engine moved by an override) → the OpenAI model, byte for
+//      every case GPT-Live is NOT served (switch off, Hebrew, the
+//      engine moved by an override; a microphone test alike) → the OpenAI model, byte for
 //      byte what an "openai" connector with no model gets; served (switch on,
 //      fr / en) → "openai_live" with that same OpenAI model as the worker's
 //      failover (the worker runs its own GPT-Live model: GPT_LIVE_MODEL /
@@ -99,7 +99,6 @@ async function main() {
       callLanguage,
       callSpoken,
       route: "connector",
-      micTest: !!testVoice,
       stored: { stored: connectorVoice ? (testVoice?.v2 ?? serving.voiceV2 ?? null) : null, storedRow: { kind: "connector", id: CONNECTOR, userId: USER } },
       table: languages,
     });
@@ -108,7 +107,7 @@ async function main() {
   const accountCall = async (config: AccountConfig) => {
     const { callLanguage, callSpoken } = inboundCallLanguages(config, null);
     const { voice, languages } = await inboundServedVoice({ userId: USER, config, voiceRow: config, connectorVoice: null, agentVoiceV2: null, alert: async () => true, deps: depsWith() });
-    const { servedEngine, rule } = inboundServedEngine(voice, { config, callLanguage, callSpoken, route: "account", micTest: false, stored: { stored: null }, table: languages });
+    const { servedEngine, rule } = inboundServedEngine(voice, { config, callLanguage, callSpoken, route: "account", stored: { stored: null }, table: languages });
     return { servedEngine, rule };
   };
   const bytes = (o: unknown) => JSON.stringify(o);
@@ -132,8 +131,8 @@ async function main() {
     ["switch unset, he", undefined, "he", {}],
     ["switch off, fr", "off", "fr", {}],
     ["switch on, he", "on", "he", {}],
-    ["switch on, mic test, fr", "on", "fr", { mic: true }],
-    ["switch on, mic test, en", "on", "en", { mic: true }],
+    ["switch unset, mic test, fr", undefined, "fr", { mic: true }],
+    ["switch on, mic test, he", "on", "he", { mic: true }],
     ["switch on, engine moved to Grok by the override, fr", "on", "fr", { deps: depsWith({ reception: { engine: "xai", model: null } }) }],
     ["switch unset, engine moved to Grok by the override, en", undefined, "en", { deps: depsWith({ reception: { engine: "xai", model: null } }) }],
   ];
@@ -159,6 +158,8 @@ async function main() {
       // The same as the connector stored WITHOUT a model (the #870 proof's voice).
       const noModel = await withSwitch("on", () => connectorCall(account(null, lang), stored("openai_live", null)));
       assert.equal(bytes(on), bytes(noModel), `${form} ${lang} ON: = an openai_live connector with no model`);
+      const mic = seen(`${form} mic test ${lang}`, await withSwitch("on", () => connectorCall(account(null, lang), stored("openai_live", GPT_LIVE_MODEL), { mic: true })));
+      assert.equal(bytes(mic), bytes(on), `${form} ${lang} ON: a microphone test = the call`);
     }
   }
   ok("A. served (switch on, fr / en, v1 / v2): openai_live + the OpenAI failover model; = the openai_live connector with no model");
@@ -184,7 +185,7 @@ async function main() {
   ok("B. account route: a GPT-Live id in the model column is never sent (= no model), GPT-Live account or not; the account's GPT-Live unchanged");
 
   // ── C. The guard over every payload ──────────────────────────────────
-  assert.equal(payloads.length, 36, "every case of A and B recorded (18 not served + 4 served + 12 account + 2 account GPT-Live)");
+  assert.equal(payloads.length, 40, "every case of A and B recorded (18 not served + 4 served + 4 mic tests served + 12 account + 2 account GPT-Live)");
   for (const p of payloads) assert.ok(!isGptLiveModel(p.model), `${p.name}: ${p.provider} + ${p.model}`);
   ok(`C. guard: ${payloads.length} payloads, none pairs a provider with a GPT-Live model id`);
 
