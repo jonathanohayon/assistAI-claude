@@ -16,6 +16,7 @@
 //
 // A legacy order (payment_orders.products NULL) never goes through this file.
 
+import { isFreeUnlimited, type FreeUnlimitedInput } from "./free-unlimited";
 import { dispatchMode } from "./campaigns/dispatch-mode";
 import { monthlySubPeriods } from "./monthly-periods";
 import type { CatalogueCurrency, ProductCatalogue } from "./product-catalogue";
@@ -167,6 +168,19 @@ export function parseVoxOrderSelection(
     return { ok: false, status: 409, error: "product_unavailable" };
   }
   return { ok: true, selection: { base: "connect", addons: [] } };
+}
+
+/**
+ * What the vox billing page may offer THIS account, by the order route's own
+ * rules: "closed" = no order can be created (no button, today's page);
+ * "free_unlimited" = nothing to pay (a sentence, no button); "open" = the
+ * order / renew button. The route decides again at the click.
+ */
+export type VoxOrderOffer = "closed" | typeof FREE_UNLIMITED_ORDER | "open";
+
+export function voxOrderOffer(ordersOn: boolean, account: FreeUnlimitedInput, env: Record<string, string | undefined>): VoxOrderOffer {
+  if (!ordersOn || !parseVoxOrderSelection({ base: "connect", addons: [] }, env).ok) return "closed";
+  return isFreeUnlimited(account) ? FREE_UNLIMITED_ORDER : "open";
 }
 
 const isProduct = (x: unknown): x is Product => typeof x === "string" && (PRODUCTS as readonly string[]).includes(x);

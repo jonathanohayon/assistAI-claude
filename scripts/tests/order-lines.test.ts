@@ -35,6 +35,7 @@ import {
   planKeyForBase,
   productPurchasable,
   selectionOf,
+  voxOrderOffer,
   type OrderLine,
   type OverageInput,
   type PaidCoverage,
@@ -117,6 +118,21 @@ const ALL_ON = { CAMPAIGN_DISPATCH: "on", CLIENT_AGENT: "all" };
     [{ base: "sales", addons: [] }, ALL_ON],
   ] as const) {
     assert.deepEqual(parseVoxOrderSelection(raw, env), { ok: false, status: 409, error: "product_unavailable" }, JSON.stringify([raw, env]));
+  }
+  // What the vox billing page may offer: the same decision, plus the free unlimited account.
+  const paying = { subscriptionStatus: "active", paidUntil: new Date("2027-01-10T00:00:00Z") };
+  const free = { subscriptionStatus: "active", paidUntil: new Date("2099-12-31T00:00:00Z") };
+  for (const [on, account, env, want] of [
+    [true, paying, ALL_ON, "open"],
+    [true, { subscriptionStatus: "expired", paidUntil: null }, ALL_ON, "open"],
+    [true, free, ALL_ON, "free_unlimited"],
+    [true, { ...free, subscriptionStatus: "expired" }, ALL_ON, "open"],
+    [false, paying, ALL_ON, "closed"],
+    [false, free, ALL_ON, "closed"],
+    [true, paying, OFF, "closed"],
+    [true, free, { CLIENT_AGENT: "admin" }, "closed"],
+  ] as const) {
+    assert.equal(voxOrderOffer(on, account, env), want, JSON.stringify([on, account, env]));
   }
 }
 
