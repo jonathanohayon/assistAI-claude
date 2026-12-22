@@ -788,6 +788,30 @@ void runSuite(async () => {
         assert.equal(await page.locator(`${MODULE} [data-vm-test-engine]`).count(), 0, "gpt-live: no other-engine line on the test card");
         assert.equal(await page.locator(`${MODULE} [data-vm-test]`).count(), 1, "presence: the test card is there");
         ok(`gpt-live: switch on → offered « ${live!.text} », fr / en only, saved (200)`);
+        // Saved language Hebrew (by SQL: the save refuses it): the test runs on the engine served instead, and the card says so.
+        const setLanguage = (l: string) =>
+          assert.equal(
+            psql("update connectors set voice_config = voice_config || jsonb_build_object('language', jsonb_build_object('preferred', :'l'::text)) where id::text = :'id' returning voice_config->>'engine' || ' ' || (voice_config->'language'->>'preferred');", { l, id: agentId }).trim().split("\n")[0],
+            `openai_live ${l}`,
+            "the provoked agent: GPT-Live + that language",
+          );
+        setLanguage("he");
+        for (const w of [1280, 390] as const) {
+          await setViewport(page, w);
+          await until(`gpt-live he ${w}: reload`, page.reload({ waitUntil: "load" }));
+          const note = page.locator(`${MODULE} [data-vm-test-engine]`);
+          await until(`gpt-live he ${w}: the line`, note.waitFor());
+          assert.match((await note.textContent()) ?? "", /GPT Realtime.*ne parle pas la langue enregistrée/, `gpt-live he ${w}: the card names the engine and why`);
+          await networkQuiet(page, `gpt-live he ${w}`, 300, 10_000);
+          await note.evaluate((el) => el.scrollIntoView({ block: "center" }));
+          await captureForReview(page, `mic-gpt-live-he-vox-${w}`);
+        }
+        setLanguage("fr");
+        await setViewport(page, 1280);
+        await until("gpt-live: back to fr", page.reload({ waitUntil: "load" }));
+        await until("gpt-live: back to fr, the module", page.locator(MODULE).waitFor());
+        await networkQuiet(page, "gpt-live: back to fr", 300, 10_000);
+        ok("gpt-live: a Hebrew agent → the test card says which engine the test uses, and why (1280 + 390)");
         if (process.env.BROWSER_CAPTURES_DIR) {
           for (const w of [1280, 390] as const) {
             await setViewport(page, w);
@@ -796,8 +820,8 @@ void runSuite(async () => {
             await networkQuiet(page, `gpt-live ${w}`, 300, 10_000);
             await page.locator(MODULE).scrollIntoViewIfNeeded();
             await captureForReview(page, `vp-gpt-live-lead-${w}`);
-            await page.locator(`${MODULE} [data-vm-test-engine]`).evaluate((el) => el.scrollIntoView({ block: "center" }));
-            await captureForReview(page, `mic-gpt-live-line-vox-${w}`);
+            await page.locator(`${MODULE} [data-vm-test]`).evaluate((el) => el.scrollIntoView({ block: "center" }));
+            await captureForReview(page, `mic-gpt-live-card-vox-${w}`);
             await role.selectOption("voice");
             await until(`gpt-live ${w}: the lend line`, page.locator(`${MODULE} [data-voice-choice-note="lendVoice"]`).waitFor());
             await captureForReview(page, `vp-gpt-live-lend-${w}`);
