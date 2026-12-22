@@ -128,7 +128,15 @@ export function normalizeRetryRules(v: unknown): RetryRules {
   return { maxAttempts, retryOn, backoffMinutes };
 }
 
-/** Fenêtre d'appel : days ∈ [0, 6] dédupliqués, heures ∈ [0, 23], timezone ≤ 64 chars — défauts DEFAULT_CALL_WINDOW. */
+/**
+ * Fenêtre d'appel : days ∈ [0, 6] dédupliqués, heures ∈ [0, 23], timezone ≤ 64 chars — défauts DEFAULT_CALL_WINDOW.
+ *
+ * The timezone text is kept AS IS (never replaced by another zone here): this
+ * function also normalizes the STORED value in planCampaignPatch, and a bad
+ * stored zone must keep differing from its correction. The write paths refuse
+ * a timezone that is not an IANA zone: planCallWindow (create) and
+ * planCappedCampaignPatch (edit), both through isCampaignTimezone.
+ */
 export function normalizeCallWindow(v: unknown): CallWindow {
   if (!v || typeof v !== "object") return { ...DEFAULT_CALL_WINDOW };
   const w = v as Record<string, unknown>;
@@ -155,6 +163,66 @@ export function normalizeCallWindow(v: unknown): CallWindow {
     endHour: hour(w.endHour, DEFAULT_CALL_WINDOW.endHour),
     respectDnc: w.respectDnc !== false,
   };
+}
+
+// Area/Location or Area/Region/Location, the only spellings a campaign may
+// store (plus "UTC").
+const IANA_ZONE_SHAPE = /^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+){1,2}$/;
+
+/**
+ * True when `v` is a real IANA zone name a campaign may store: "UTC", or an
+ * Area/Location name ("Asia/Jerusalem", "America/Argentina/Buenos_Aires",
+ * "Etc/GMT+2") that this runtime's Intl knows, in any letter case.
+ *
+ * Two checks, because the claim reads the zone in Postgres (AT TIME ZONE) and
+ * JavaScript and Postgres do not accept the same texts:
+ *   - the shape leaves out what Intl accepts but Postgres refuses or reads
+ *     differently: numeric offsets ("+02:00"), abbreviations and one-word
+ *     legacy names ("EST", "CET": a fixed offset in Postgres, a zone with
+ *     summer time in Intl), and it leaves out POSIX-style specs ("UTC+2");
+ *   - Intl then says whether the name exists (no zone list is shipped).
+ * A name Intl knows and an older Postgres tz database does not is still
+ * possible: the claim guards that case itself (lib/campaigns/claim.ts).
+ *
+ * Not canonicalTimeZone (lib/account-timezone.ts, the account's zone): that
+ * rule takes one-word names ("CET"), fine for Intl and Google Calendar but
+ * not for the claim's SQL, and its module is server-side while this file is
+ * client-safe.
+ */
+export function isCampaignTimezone(v: unknown): v is string {
+  if (typeof v !== "string" || v.length > 64) return false;
+  if (v.toUpperCase() !== "UTC" && !IANA_ZONE_SHAPE.test(v)) return false;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: v });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export interface CallWindowTimezoneRefusal {
+  error: "invalid_timezone";
+  field: "callWindow";
+}
+
+export type CallWindowRefusal = { ok: false; status: 400; body: CallWindowTimezoneRefusal };
+
+/** A normalized call window about to be written → ok, or the 400. Never a silent replacement by another zone. */
+export function checkCallWindowTimezone(w: CallWindow): { ok: true } | CallWindowRefusal {
+  return isCampaignTimezone(w.timezone)
+    ? { ok: true }
+    : { ok: false, status: 400, body: { error: "invalid_timezone", field: "callWindow" } };
+}
+
+/**
+ * POST /api/dashboard/campaigns: the raw body's `callWindow` → the normalized
+ * window to store, or the 400 (a timezone that is not an IANA zone). No
+ * timezone in the body → the default zone, as before.
+ */
+export function planCallWindow(raw: unknown): { ok: true; callWindow: CallWindow } | CallWindowRefusal {
+  const callWindow = normalizeCallWindow(raw);
+  const check = checkCallWindowTimezone(callWindow);
+  return check.ok ? { ok: true, callWindow } : check;
 }
 
 /**

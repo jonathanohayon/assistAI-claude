@@ -16,12 +16,15 @@
 //   - name is always editable.
 
 import {
+  checkCallWindowTimezone,
   normalizeCallWindow,
   normalizeConcurrency,
   normalizeExtractionSchema,
   normalizeGoalPreset,
   normalizeRetryRules,
+  type CallWindowRefusal,
 } from "@/lib/campaigns/validate";
+import type { CallWindow } from "@/lib/campaigns/constants";
 import { checkExtractionSchemaCount, type ExtractionSchemaCapRefusal } from "@/lib/campaigns/extraction-cap";
 
 export const STRUCTURAL_FIELDS = [
@@ -110,19 +113,31 @@ export function planCampaignPatch(
 }
 
 /**
- * The PATCH route's plan: planCampaignPatch, then the extraction schema cap
- * (lib/campaigns/extraction-cap.ts) on a CHANGED schema only. An unchanged
- * re-send is never in `changes`, so a list stored above the cap passes and
- * stays as stored; a changed list may not grow past the cap.
+ * The PATCH route's plan: planCampaignPatch, then two checks on CHANGED
+ * values only (a refused change applies nothing):
+ *   - the extraction schema cap (lib/campaigns/extraction-cap.ts). An
+ *     unchanged re-send is never in `changes`, so a list stored above the cap
+ *     passes and stays as stored; a changed list may not grow past the cap;
+ *   - the call window's timezone must be an IANA zone (isCampaignTimezone).
+ *     A bad zone stored from before this check and re-sent unchanged does
+ *     not block the other fields (the claim skips such a campaign); any
+ *     change to the window must carry a real zone.
  */
 export function planCappedCampaignPatch(
   campaign: { status: string } & Partial<Record<StructuralField, unknown>>,
   body: Record<string, unknown>,
-): PatchPlan | { ok: false; status: 400; body: ExtractionSchemaCapRefusal } {
+): PatchPlan | { ok: false; status: 400; body: ExtractionSchemaCapRefusal } | CallWindowRefusal {
   const plan = planCampaignPatch(campaign, body);
-  if (!plan.ok || !("extractionSchema" in plan.changes)) return plan;
-  const next = (plan.changes.extractionSchema as unknown[]).length;
-  const stored = normalizeExtractionSchema(campaign.extractionSchema).length;
-  const check = checkExtractionSchemaCount(next, stored);
-  return check.ok ? plan : check;
+  if (!plan.ok) return plan;
+  if ("extractionSchema" in plan.changes) {
+    const next = (plan.changes.extractionSchema as unknown[]).length;
+    const stored = normalizeExtractionSchema(campaign.extractionSchema).length;
+    const check = checkExtractionSchemaCount(next, stored);
+    if (!check.ok) return check;
+  }
+  if ("callWindow" in plan.changes) {
+    const check = checkCallWindowTimezone(plan.changes.callWindow as CallWindow);
+    if (!check.ok) return check;
+  }
+  return plan;
 }
