@@ -215,7 +215,8 @@
       },
       "media": {
         "label": "Sample call with two agents, coming soon",
-        "mode": "hands-free",
+        "title": "Conference with your agents",
+          "mode": "hands-free",
         "you": "You",
         "speaker": "{who}: ",
         "agents": {

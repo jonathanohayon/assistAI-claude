@@ -10,6 +10,7 @@ import { voxClientMessages } from "@/components/vox/client-messages";
 import { DemoCall } from "@/components/vox/DemoCall";
 import { voxT } from "@/components/vox/i18n";
 import { ListenPlayer } from "@/components/vox/ListenPlayer";
+import { voxEngineList } from "@/components/vox/engines";
 import { FeatureGrid } from "@/components/vox/FeatureGrid";
 import { VOX_SAMPLE_AGENT_LIVE } from "@/components/vox/sample-agent";
 import { ContractShortSection, EndBand, HowStepsSection, PricingShortSection, TechSection } from "@/components/vox/sections";
@@ -95,7 +96,7 @@ export default async function VoxHome({ params }: { params: Promise<{ locale: st
       <Hero locale={locale} pricing={pricing} extras={extras} />
       <FeatureGrid locale={locale} n={1} micTest={micTest} />
       <HowStepsSection locale={locale} n={2} />
-      <TechSection locale={locale} n={3} fig={1} label={t("promise.developers")} />
+      <TechSection locale={locale} n={3} fig={1} label={t("promise.developers")} engines={voxEngineList(locale)} />
       <ContractShortSection locale={locale} n={4} flush={false} />
       <PricingShortSection locale={locale} n={5} pricing={pricing} />
       <EndBand locale={locale} />

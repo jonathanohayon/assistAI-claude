@@ -3,27 +3,24 @@
 // three one-line points (the conference tagged « Bientôt »: it is not built
 // yet), two pills (sign up / the sample agent, down to the try band) and ONE
 // trial line when the price source is read. Right: the hands-free photo in a
-// rounded frame, a sample call over it where TWO agents answer (tagged
-// « Bientôt » too; the motion layer loops the bubbles, never the tag; the
-// static render shows all) and a bottom bar (the agent's name, a mock number,
-// a live dot). Right under the hero, full width: the flagged TRY card (J3
+// rounded frame, a sample call over it where TWO agents answer (the motion
+// layer loops the bubbles; the static render shows all) and a bottom bar that
+// says what it is: the conference, its « Bientôt » tag, who is in it. Right under the hero, full width: the flagged TRY card (J3
 // seam, `extras.tryField`, #essai) and the other flagged blocks. No tryField
 // = no band and no second pill (never a dead link). The developer material
 // is reached from its section and the footer.
 // No « Recevoir un appel » button: placing a call is a separate decision (VP).
 // Server component, complete without JS: one h1 #vx-hero-title with three
-// data-vx-line spans, the sign-up CTA, the engines line. An absent extra
+// data-vx-line spans, the sign-up CTA. An absent extra
 // renders NOTHING.
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import { signUpPath } from "@/lib/auth/sign-in-path";
 
 import { VOX_ANCHORS } from "./anchors";
 import { Button } from "./Button";
-import { voxEngineList } from "./engines";
 import { voxT } from "./i18n";
 import type { VoxLocale } from "./locales";
-import { MOCK_NUMBERS } from "./mock";
 import { Photo } from "./Photo";
 import type { VoxPricing } from "./pricing";
 import { VoiceBars } from "./VoiceBars";
@@ -81,7 +78,15 @@ export function Hero({ locale, pricing, extras = {} }: { locale: VoxLocale; pric
                   {t("promise.l3")}
                 </span>
               </h1>
-              <p className="vx-hero__lede">{t("promise.lede")}</p>
+              {/* One line when it fits; else it breaks between the two sentences. */}
+              <p className="vx-hero__lede">
+                {t("promise.lede").split(/(?<=\.) /).map((s, i) => (
+                  <Fragment key={i}>
+                    {i ? " " : null}
+                    <span className="vx-hero-c__s">{s}</span>
+                  </Fragment>
+                ))}
+              </p>
               <ul className="vx-hero-c__points">
                 {HERO_POINTS.map((p) => (
                   <li key={p.key} data-vx-point={p.key}>
@@ -105,8 +110,6 @@ export function Hero({ locale, pricing, extras = {} }: { locale: VoxLocale; pric
             </div>
             <HeroMedia locale={locale} />
           </div>
-          {/* What Tamara RUNS ON (the served engines only, engines.ts), never a choice. */}
-          <p className="vx-models">{t("promise.models", { engines: voxEngineList(locale) })}</p>
         </div>
       </section>
       {extras.tryField || side ? (
@@ -127,18 +130,16 @@ export function Hero({ locale, pricing, extras = {} }: { locale: VoxLocale; pric
 }
 
 /** The small « Bientôt » tag, the feature grid's own (one look, one string). */
-function SoonTag({ locale, className }: { locale: VoxLocale; className?: string }) {
-  return <span className={["vx-feat__badge", className ?? ""].filter(Boolean).join(" ")}>{voxT(locale)("home.features.meeting.badge")}</span>;
+function SoonTag({ locale }: { locale: VoxLocale }) {
+  return <span className="vx-feat__badge">{voxT(locale)("home.features.meeting.badge")}</span>;
 }
 
-/** The photo frame: the hands-free photo, the sample call with two agents (tagged « Bientôt »), the agent's bar. */
+/** The photo frame: the hands-free photo, the sample call with two agents, the conference's bar (tagged « Bientôt »). */
 export function HeroMedia({ locale }: { locale: VoxLocale }) {
   const t = voxT(locale);
-  const agent = t("phone.agents.support");
   return (
     <figure className="vx-media" data-vx-scene="handsfree">
       <Photo name="handsfree" alt={t("photos.handsfree")} sizes="(min-width: 56.25rem) 44rem, 100vw" priority />
-      <SoonTag locale={locale} className="vx-media__soon" />
       {/* The motion layer loops the bubbles (in one by one, hold, fade); reduced motion = all three shown. */}
       <ol className="vx-media__convo" aria-label={t("home.media.label")} data-vx-convo="">
         {HERO_BUBBLES.map((b) => (
@@ -160,9 +161,11 @@ export function HeroMedia({ locale }: { locale: VoxLocale }) {
           <VoiceBars n={4} className="vx-media__bars" />
         </span>
         <span className="vx-media__who">
-          <strong>{agent}</strong>
+          <span className="vx-media__title">
+            <strong>{t("home.media.title")}</strong> <SoonTag locale={locale} />
+          </span>
           <span className="vx-media__num">
-            <span dir="ltr">{MOCK_NUMBERS[1]}</span> · {t("home.media.mode")}
+            {t("home.media.agents.support")}, {t("home.media.agents.billing")} · <span className="vx-nowrap">{t("home.media.mode")}</span>
           </span>
         </span>
         <i className="vx-dot" data-vx-dot="" aria-hidden="true" />

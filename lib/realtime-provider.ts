@@ -99,8 +99,8 @@ export function adminOnlyProviderUpdate(
  * anti-goal (VP 2026-12-08). "openai-2.1" PINS gpt-realtime-2.1. `model:
  * undefined` = leave the tenant's OpenAI model untouched (it is unused while
  * another engine is selected, and comes back if the admin switches back).
- * `status`: default / available / experimental (public copy names only the
- * first two, components/vox/engines.ts).
+ * `status`: default / available / experimental (the admin picker's wording;
+ * the public engine line follows the offered pairs: components/vox/engines.ts).
  */
 export const ADMIN_ENGINE_OPTIONS = [
   { id: "openai-default", label: "OpenAI (latest model, default)", realtimeProvider: null, model: null, status: "default" },

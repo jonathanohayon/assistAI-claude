@@ -2285,6 +2285,10 @@
     color: var(--vx-on-accent-muted);
     max-width: 40em;
   }
+  /* the pair reads as one block */
+  .vx-engines + .vx-hosting {
+    margin-block-start: var(--vx-space-2);
+  }
   .vx-nowrap {
     white-space: nowrap;
   }
@@ -4532,13 +4536,19 @@
     text-wrap: balance;
   }
   .vx-hero--c .vx-hero__lede {
-    text-wrap: balance;
+    max-width: none;
+  }
+  /* pretty, not balance: a balanced break falls inside « réunissez-les » at 390 */
+  .vx-hero-c__s {
+    display: inline-block;
+    text-wrap: pretty;
   }
   .vx-hero-c__accent {
     color: var(--vx-accent);
   }
+  /* on top of the column's gap: the buttons stand apart from the points at least as the points do from the lede */
   .vx-hero--c .vx-acts {
-    margin-block-start: 0;
+    margin-block-start: var(--vx-space-3);
   }
   /* the try band, full width right under the hero (22/12) */
   .vx-tryband {
@@ -4575,9 +4585,15 @@
   }
 
   /* the photo frame: radius 28, the card shadow; the photo fills it */
+  /* the call, then the bar, stacked at the bottom: a bar that wraps pushes the bubbles up, never under them */
   .vx-media {
     position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: var(--vx-space-6);
     margin: 0;
+    padding: var(--vx-space-5);
     min-height: 26rem;
     overflow: hidden;
     border-radius: var(--vx-radius-media);
@@ -4603,16 +4619,15 @@
     background: var(--vx-media-shade);
     pointer-events: none;
   }
-  .vx-media__soon {
-    position: absolute;
-    inset-inline-start: 20px;
-    inset-block-start: 20px;
-    z-index: 1;
+  /* the conference and its tag: side by side, the tag under the title when they do not fit */
+  .vx-media__title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--vx-space-1) var(--vx-space-2);
   }
   .vx-media__convo {
-    position: absolute;
-    inset-inline: 20px;
-    inset-block-end: 104px;
+    position: relative;
     z-index: 1;
     display: grid;
     gap: 12px;
@@ -4642,9 +4657,7 @@
     font-size: var(--vx-text-data);
   }
   .vx-media__bar {
-    position: absolute;
-    inset-inline: 20px;
-    inset-block-end: 20px;
+    position: relative;
     z-index: 1;
     display: flex;
     align-items: center;
@@ -4665,6 +4678,7 @@
   }
   .vx-media__who {
     display: grid;
+    gap: var(--vx-space-1);
     flex: 1;
     min-width: 0;
   }
@@ -4803,7 +4817,7 @@
   }
   @media (min-width: 56.25rem) {
     .vx-hero-c {
-      grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+      grid-template-columns: minmax(0, 9fr) minmax(0, 7fr);
       gap: 48px;
     }
     .vx-hero--c .vx-hero__h1 {

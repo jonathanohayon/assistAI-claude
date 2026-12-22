@@ -215,7 +215,8 @@
       },
       "media": {
         "label": "Exemple d'appel avec deux agents, bientôt disponible",
-        "mode": "mains libres",
+        "title": "Conférence avec vos agents",
+          "mode": "mains libres",
         "you": "Vous",
         "speaker": "{who} : ",
         "agents": {

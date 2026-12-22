@@ -834,8 +834,8 @@ async function main() {
     const { Hero, HERO_POINTS } = await import("../../components/vox/HomeHero");
     const { VOX_ANCHORS } = await import("../../components/vox/anchors");
     const WORDS = {
-      fr: { h1: "Un numéro et une voix humaine pour vos agents IA.", lede: "Appelez-les comme des collègues. Et bientôt, réunissez-les dans un même appel.", points: ["Un numéro par agent", "Une voix naturelle", "La conférence avec vos agents"], soon: "Bientôt", cta: "Créer un compte", voice: "Parler à l'agent d'exemple", written: "Essayer l'agent d'exemple", agents: ["Support", "Facturation"], dev: "Pour les développeurs" },
-      en: { h1: "A phone number and a human voice for your AI agents.", lede: "Call them like colleagues. And soon, bring them together on one call.", points: ["One number per agent", "A natural voice", "Conference calls with your agents"], soon: "Coming soon", cta: "Create an account", voice: "Talk to the sample agent", written: "Try the sample agent", agents: ["Support", "Billing"], dev: "For developers" },
+      fr: { h1: "Un numéro et une voix humaine pour vos agents IA.", lede: "Appelez-les comme des collègues. Et bientôt, réunissez-les dans un même appel.", points: ["Un numéro par agent", "Une voix naturelle", "La conférence avec vos agents"], soon: "Bientôt", cta: "Créer un compte", voice: "Parler à l'agent d'exemple", written: "Essayer l'agent d'exemple", agents: ["Support", "Facturation"], bar: ["Conférence avec vos agents", "mains libres"], dev: "Pour les développeurs" },
+      en: { h1: "A phone number and a human voice for your AI agents.", lede: "Call them like colleagues. And soon, bring them together on one call.", points: ["One number per agent", "A natural voice", "Conference calls with your agents"], soon: "Coming soon", cta: "Create an account", voice: "Talk to the sample agent", written: "Try the sample agent", agents: ["Support", "Billing"], bar: ["Conference with your agents", "hands-free"], dev: "For developers" },
     } as const;
     /** The conference points and calls shown WITHOUT the « Bientôt » tag (it is not built yet). */
     const untagged = (hero: string, soon: string): string[] => {
@@ -874,6 +874,13 @@ async function main() {
           const convo = hero.match(/<ol class="vx-media__convo"[\s\S]*?<\/ol>/)![0];
           assert.deepEqual([...convo.matchAll(/data-vx-speaker="([a-z]+)"/g)].map((m) => m[1]), ["you", "support", "billing"], `${what}: two agents answer`);
           assert.deepEqual([...convo.matchAll(/<strong class="vx-bubble__who">([^<]+)</g)].map((m) => m[1]), [...W.agents], `${what}: each agent named`);
+          // the bar IS the conference: title + tag, then who is in it; no lone tag on the photo, no number
+          const bar = hero.match(/<figcaption class="vx-media__bar">[\s\S]*?<\/figcaption>/)![0];
+          assert.equal(textOf(bar).replace(/\s+/g, " ").trim(), `${W.bar[0]} ${W.soon} ${W.agents.join(", ")} · ${W.bar[1]}`, `${what}: the conference's bar`);
+          assert.ok(bar.includes(`<span class="vx-nowrap">${W.bar[1]}</span>`), `${what}: « ${W.bar[1]} » never breaks`);
+          const photo = hero.match(/<figure class="vx-media"[\s\S]*?<\/figure>/)![0];
+          assert.equal(photo.split("vx-feat__badge").length - 1, 1, `${what}: one tag on the photo, the bar's`);
+          assert.doesNotMatch(textOf(photo), /\+33/, `${what}: no number on the photo`);
           assert.deepEqual(untagged(hero, W.soon), [], `${what}: every conference mention is tagged`);
           assert.deepEqual(untagged(hero.replace(/<span class="vx-feat__badge[^"]*">[^<]*<\/span>/g, ""), W.soon), ["point", "call"], `${what}: mutant caught: the tags removed`);
           // « Pour les développeurs »: out of the hero; its section and the footer's link stay

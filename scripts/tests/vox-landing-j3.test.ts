@@ -205,9 +205,9 @@ async function main() {
       assert.ok(t.includes(V.tryAgent.title) && t.includes(V.tryAgent.label) && t.includes(V.tryAgent.start) && t.includes(V.tryAgent.status), `${l}: title, label, button, the status line`);
       assert.match(heroOf(tester), /<input[^>]*type="url"/, `${l}: a URL field`);
     }
-    // 22/12: the tester sits in its own full-width band, right under the hero (photo → engines line → band)
+    // 22/12: the tester sits in its own full-width band, right under the hero (photo → band)
     const hero = heroOf(tester);
-    assert.ok(hero.indexOf('class="vx-media"') > 0 && hero.indexOf('class="vx-models"') > hero.indexOf('class="vx-media"') && hero.indexOf('id="essai"') > hero.indexOf('class="vx-models"') && hero.indexOf("data-vx-try") > hero.indexOf('id="essai"'), `${l}: photo → engines line → band → try card`);
+    assert.ok(hero.indexOf('class="vx-media"') > 0 && hero.indexOf('id="essai"') > hero.indexOf('class="vx-media"') && hero.indexOf("data-vx-try") > hero.indexOf('id="essai"'), `${l}: photo → band → try card`);
     const listenUnserved = await landing(l, { VOX_LISTEN_SAMPLE_URL: SAMPLE });
     assert.deepEqual(blocks(listenUnserved), { tester: false, listen: false, demo: false, side: false }, `${l}: listen set but the file is absent → nothing`);
     const listen = await landing(l, { VOX_LISTEN_SAMPLE_URL: SAMPLE }, true);
