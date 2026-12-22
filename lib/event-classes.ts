@@ -186,6 +186,7 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   minutes_over_alert_sent: "admin", // web; W2 admin: the admins' minutes alert (platform)
   notify_failed: "tenant", // web
   notify_sent: "tenant", // web
+  old_default_greeting_replaced: "admin", // web; NEW admin: once per account, at a call whose stored greeting is one of our old defaults (no text, no metadata): a count for us
   openai_usage: "admin", // web
   opener_render_failed: "admin", // web; NEW admin: the pre-rendered opener audio failed to render (metadata { reason } only), platform health
   order_failed: "tenant", // web

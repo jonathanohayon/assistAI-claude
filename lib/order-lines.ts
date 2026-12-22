@@ -16,6 +16,7 @@
 //
 // A legacy order (payment_orders.products NULL) never goes through this file.
 
+import { amountCents } from "./order-expected";
 import { isFreeUnlimited, type FreeUnlimitedInput } from "./free-unlimited";
 import { dispatchMode } from "./campaigns/dispatch-mode";
 import { monthlySubPeriods } from "./monthly-periods";
@@ -250,7 +251,7 @@ export function catalogueLines(
   return lines;
 }
 
-const toCents = (n: number) => Math.round(n * 100);
+const toCents = amountCents;
 
 /** The sum of the lines, computed in integer cents (no float drift). */
 export function orderTotal(lines: readonly OrderLine[]): number {

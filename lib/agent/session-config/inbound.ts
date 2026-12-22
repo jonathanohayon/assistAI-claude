@@ -20,6 +20,8 @@ import type { DecideDeps } from "@/lib/engine-override-load";
 import { inboundCallLanguages, inboundServedEngine, inboundServedVoice } from "@/lib/agent/inbound-served-engine";
 import { getClientProfile } from "@/lib/loyalty-profile";
 import { effectiveGreeting } from "@/lib/ai-disclosure";
+import { noteOldDefaultGreeting } from "@/lib/old-default-greeting-event";
+import { isOldDefaultGreeting } from "@/lib/old-default-greetings";
 import { markForwardingTestCall } from "@/lib/forwarding-test-db";
 import { getTileToggles } from "@/lib/tile-toggles";
 import { clientAgentCallField, receptionistCallFields } from "@/lib/tools/adapters";
@@ -115,6 +117,8 @@ export interface InboundEffects {
    * for a session carrying a test marker (inboundTestVoice).
    */
   voiceTest?: VoiceTestResolution;
+  /** Counts an account still holding one of our old default greetings (once per account); unset = not counted (dry run). */
+  noteOldDefaultGreeting?: (userId: string) => Promise<void>;
 }
 
 /** The real effects: what the worker's call gets. */
@@ -126,6 +130,7 @@ export const LIVE_INBOUND_EFFECTS: InboundEffects = {
   getClientProfile,
   reportUnreadable: reportUnreadableSecret,
   urlCheck: { dnsTimeoutMs: SERVE_DNS_TIMEOUT_MS },
+  noteOldDefaultGreeting,
 };
 
 /** Dry run: no lookup at all; the url checks see a DNS failure (the safe outcome). */
@@ -648,6 +653,11 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
       }
     : null;
 
+  // Not awaited: the call's answer never waits for the count, nor fails with it.
+  if (fx.noteOldDefaultGreeting && isOldDefaultGreeting(tenant.config.greetingInstructions)) {
+    void fireSafely(() => fx.noteOldDefaultGreeting?.(tenant.user.id));
+  }
+
   return NextResponse.json({
     ...runtime,
     ...(leadAgent ? { business: null, knowledge: null } : {}),
@@ -670,7 +680,8 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     // text as the pre-rendered opener (lib/ai-disclosure.ts effectiveGreeting).
     greetingInstructions: leadAgent ? leadAgent.greeting : effectiveGreeting(tenant.config, tenant.user.displayName ?? ""),
     // Caller's visit history with this tenant (null = unknown / first call).
-    clientProfile: await clientProfilePromise,
+    // The caller's past visits are the receptionist's knowledge: never told to an agent's voice.
+    clientProfile: leadAgent ? null : await clientProfilePromise,
     features: leadAgent ? { ...features, calendar: false, crm: false } : features,
     ordersEnabled: leadAgent ? false : ordersEnabled,
     // The owner gets the end-of-call recap (WhatsApp or email): the worker

@@ -78,6 +78,7 @@ const READERS: Reader[] = [
   { file: "lib/events/scrub-account.ts", kind: "internal", returns: "the account-deletion scrub" },
   { file: "lib/voice-try/purge.ts", kind: "internal", returns: "the vox try purge" },
   { file: "lib/voice/fallback-event.ts", kind: "internal", returns: "the voice fallback event's dedup" },
+  { file: "lib/old-default-greeting-event.ts", kind: "internal", returns: "the old-default-greeting event's dedup (once per account)" },
 ];
 
 // ── Registry: every module that selects from `events` is in the table ──
