@@ -127,8 +127,6 @@ export function VoxVoiceSection({ locale, connectorId, target, view: initialView
         {...(data.capabilities.micTest && startTest ? { startTest, testUsesDraft: true, testCarries: VOX_TEST_CARRIES, dirty, ...(testAccountAction ? { testAccountAction } : {}), ...(data.testEngine ? { testEngine: data.testEngine } : {}) } : {})}
         disabled={!write || busy}
         {...(data.engineStatus ? { engineStatus: data.engineStatus } : {})}
-        {...(data.engineInTest !== undefined ? { engineInTest: data.engineInTest } : {})}
-        {...(data.paceBarely !== undefined ? { paceBarely: data.paceBarely } : {})}
         {...(data.languageNote ? { languageNote: data.languageNote } : {})}
         {...(data.voiceNote ? { voiceNote: data.voiceNote } : {})}
         {...(data.currentVoiceOutsideList ? { currentVoiceOutsideList: data.currentVoiceOutsideList } : {})}

@@ -719,11 +719,7 @@ void runSuite(async () => {
       assert.deepEqual(await speedState(), { shown: true, disabled: false, note: false }, "presence: before the change (OpenAI) the exact speed is enabled, no pace sentence");
       assert.ok(gemini, `gemini: the engine select offers Gemini (${JSON.stringify(options.map((o) => o.text))})`);
       assert.ok(options.some((o) => /Grok/.test(o.text)) && options.some((o) => /GPT Realtime/.test(o.text)), "presence: Grok and GPT Realtime are offered too");
-      // The « in testing » line (tamaraVP 22/12): absent before, said as soon as Gemini is picked, still nothing saved.
-      const inTest = page.locator(`${MODULE} [data-voice-engine-in-test]`);
-      assert.equal(await inTest.textContent(), "", "presence: the line's region is there, empty, on another engine");
       await engine.selectOption(gemini!.value);
-      await waitUntil("gemini: the in-testing line, before the save", async () => (await inTest.textContent()) === "En test : cette voix peut mal rapporter la réponse de votre agent.");
       await networkQuiet(page, "gemini: after the choice", 300, 10_000);
       // A language for Gemini if the change cleared it (the module's « choose a language » rule).
       const lang = page.locator(`${MODULE} select[data-voice-language]`);
@@ -734,7 +730,6 @@ void runSuite(async () => {
       // Gemini has no speed setting: the exact speed is SHOWN but disabled, and the pace is said to be an instruction.
       await openSections();
       assert.deepEqual(await speedState(), { shown: true, disabled: true, note: true }, "gemini: exact speed shown and disabled, the pace's sentence under the notches");
-      assert.match((await page.locator(`${MODULE} [data-vm-pace-note]`).textContent()) ?? "", /le rythme est une consigne/, "gemini: its pace sentence is unchanged");
       const languages = (await lang.count()) ? await lang.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).filter(Boolean)) : [];
       assert.ok(languages.length > 0, `gemini: its call languages are listed (${JSON.stringify(languages)})`);
       if (!(await save.isEnabled())) await page.locator(`${RADIOS}[aria-checked="false"]`).first().click();
@@ -756,8 +751,6 @@ void runSuite(async () => {
           await networkQuiet(page, `gemini ${w}`, 300, 10_000);
           await page.locator(MODULE).scrollIntoViewIfNeeded();
           await captureForReview(page, `vp-gemini-lead-${w}`);
-          await inTest.evaluate((el) => el.scrollIntoView({ block: "center" }));
-          await captureForReview(page, `gemini-in-test-${w}`);
           await openSections();
           await page.locator(`${MODULE} [data-vm-pace-note]`).scrollIntoViewIfNeeded();
           await captureForReview(page, `gemini-pace-note-${w}`);
@@ -800,8 +793,6 @@ void runSuite(async () => {
         const langs = (await lang.count()) ? await lang.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).filter(Boolean)) : [];
         assert.deepEqual([...langs].sort(), ["en", "fr"], `gpt-live: fr / en only (${JSON.stringify(langs)})`);
         if (!(await lang.inputValue())) await lang.selectOption("fr");
-        await waitUntil("gpt-live: its pace line, before the save", async () => (await page.locator(`${MODULE} [data-vm-pace-note]`).textContent()) === "Avec cette voix, le rythme ne change presque pas.");
-        assert.equal(await page.locator(`${MODULE} [data-voice-engine-in-test]`).textContent(), "", "gpt-live: no in-testing line");
         if (!(await save.isEnabled())) await page.locator(`${RADIOS}[aria-checked="false"]`).first().click();
         await waitUntil("gpt-live: « Enregistrer » enabled", () => save.isEnabled());
         const patched = page.waitForResponse((r) => new URL(r.url()).pathname === VOICE_PATH && r.request().method() === "PATCH");
@@ -844,8 +835,6 @@ void runSuite(async () => {
             await networkQuiet(page, `gpt-live ${w}`, 300, 10_000);
             await page.locator(MODULE).scrollIntoViewIfNeeded();
             await captureForReview(page, `vp-gpt-live-lead-${w}`);
-            await page.locator(`${MODULE} [data-vm-pace-note]`).evaluate((el) => el.scrollIntoView({ block: "center" }));
-            await captureForReview(page, `gpt-live-pace-note-${w}`);
             await page.locator(`${MODULE} [data-vm-test]`).evaluate((el) => el.scrollIntoView({ block: "center" }));
             await captureForReview(page, `mic-gpt-live-card-vox-${w}`);
             await role.selectOption("voice");

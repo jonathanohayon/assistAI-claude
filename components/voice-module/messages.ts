@@ -41,8 +41,6 @@ export interface VoiceModuleMessages {
   langHe: string;
   // ── Engine status (data: VoiceModuleProps.engineStatus) ── <engine>…</engine> = the engine's name, no-wrap.
   autoMeans: string;
-  /** Under the engine row (VoiceModuleProps.engineInTest, vox only; VP wording 22/12): said before the save. */
-  engineInTest: string;
   storedMismatch: string;
   /** On the test card (data: VoiceModuleProps.testEngine): the mic test runs on another engine than the selected one. */
   testEngine: string;
@@ -96,7 +94,6 @@ const fr: VoiceModuleMessages = {
   langEn: "anglais", // NEW (Q2)
   langHe: "hébreu", // NEW (Q2)
   autoMeans: "Avec cette langue, les appels utilisent actuellement <engine>{name}</engine>.", // Vox.account.engineSelect.autoMeans
-  engineInTest: "En test : cette voix peut mal rapporter la réponse de votre agent.",
   storedMismatch: "La langue enregistrée ({language}) n'est pas parlée par ce moteur\u202f: les appels utilisent actuellement <engine>{name}</engine>. Choisissez une langue, ou «\u202fComme le compte\u202f».", // Vox.account.engineSelect.storedMismatch
   testEngine: "Le test au micro utilise <engine>{name}</engine>\u202f: le moteur choisi ne parle pas la langue enregistrée.", // NEW (22/12)
   testEngineUnnamed: "Le test au micro utilise un autre moteur\u202f: le moteur choisi ne parle pas la langue enregistrée.", // NEW (22/12)
@@ -144,7 +141,6 @@ const en: VoiceModuleMessages = {
   langEn: "English", // NEW (Q2)
   langHe: "Hebrew", // NEW (Q2)
   autoMeans: "With this language, calls currently use <engine>{name}</engine>.", // Vox.account.engineSelect.autoMeans
-  engineInTest: "In testing: this voice may misreport your agent's answer.",
   storedMismatch: "The saved language ({language}) is not spoken by this engine: calls currently use <engine>{name}</engine>. Choose a language, or “As the account”.", // Vox.account.engineSelect.storedMismatch
   testEngine: "The mic test uses <engine>{name}</engine>: the engine you chose does not speak the saved language.", // NEW (22/12)
   testEngineUnnamed: "The mic test uses another engine: the engine you chose does not speak the saved language.", // NEW (22/12)
@@ -194,7 +190,6 @@ const he: VoiceModuleMessages = {
   langHe: "עברית", // NEW (Q2)
   // NEW (vox has no Hebrew catalogue): every line below is a new Hebrew translation of the vox key cited in fr.
   autoMeans: "בשפה זו, השיחות משתמשות כרגע ב-<engine>{name}</engine>.", // NEW
-  engineInTest: "בבדיקה: הקול הזה עלול למסור לא נכון את תשובת הסוכן שלכם.", // never shown today (vox is fr / en)
   storedMismatch: "השפה השמורה ({language}) אינה נתמכת במנוע זה: השיחות משתמשות כרגע ב-<engine>{name}</engine>. בחרו שפה, או «כמו בחשבון».", // NEW
   testEngine: "הבדיקה במיקרופון פועלת על <engine>{name}</engine>: המנוע שבחרתם אינו תומך בשפה השמורה.", // NEW (22/12, VP to read)
   testEngineUnnamed: "הבדיקה במיקרופון פועלת על מנוע אחר: המנוע שבחרתם אינו תומך בשפה השמורה.", // NEW (22/12, VP to read)
