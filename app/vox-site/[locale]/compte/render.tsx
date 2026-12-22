@@ -27,7 +27,7 @@ import { VOX_APP_SHELL_SERVED } from "@/lib/vox-app-shell-switch";
 import { PageHead } from "@/components/vox/Section";
 import { ZoneLine } from "@/components/vox/ZoneLine";
 import { connectorNumbersOpen } from "@/lib/connectors/numbers-switch";
-import { graceAction } from "@/lib/grace-banner";
+import { graceAction, testAccountAction } from "@/lib/grace-banner";
 import { voxMicTestEnabled } from "@/lib/live-test/voice-test";
 import { voxEngineChoiceEnabled } from "@/lib/voice/engine-choice-switch";
 import { supportWhatsappUrl } from "@/lib/support-contact";
@@ -243,6 +243,13 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
   // connectors; an admin viewing a tenant has no mic route). VP 16/12: the mic card lives INSIDE the voice module
   // (its capability micTest; the transport is the mic adapter's). Switch unset → no mic anywhere on the page.
   const mic = block && voxMicTestEnabled(deps.env) && !isAdmin && canWrite;
+  // A mic test refused for the account's state (trial over, subscription expired): the plans when online payment is
+  // open, else the support contact (WhatsApp, else e-mail), else no link.
+  const testAction = testAccountAction(
+    voxOrdersOn(deps.env),
+    voxHref(l, "billing"),
+    supportWhatsappUrl("vox", l, deps.env) ?? voxSupportHref(t("activate.greeting"), voxSupportEmail(deps.env)),
+  );
   // M3: the « Moteur vocal » row mounts as the FIRST row of « Voix et style » ONLY with VOX_ENGINE_CHOICE=on (the ONE
   // reader) AND a view carrying the engine choice; off, the props are exactly today's (no engineChoiceOn key).
   const browserView = block ? toBrowserView(block, "vox") : null;
@@ -279,7 +286,7 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
           {...(engineRow ? { engineInVoiceStyle: true } : {})}
           tips={voxAgentTips(l, { sampleAgent: VOX_SAMPLE_AGENT_LIVE })}
           sampleAgent={VOX_SAMPLE_AGENT_LIVE}
-          voiceStyle={blockProps ? <VoxVoiceSection {...blockProps} {...(mic ? { micTest: true } : {})} /> : undefined}
+          voiceStyle={blockProps ? <VoxVoiceSection {...blockProps} {...(mic ? { micTest: true, testAccountAction: testAction } : {})} /> : undefined}
           {...(mic ? { micOn: true } : {})}
           docLinks={voxAgentDocLinks(l)}
           numbersOpen={numbersOpen}

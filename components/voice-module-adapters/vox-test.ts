@@ -19,7 +19,7 @@
 //   - failures: MicTransportError kinds → the module's reason keys. The 429 carries no minutes figure (vox's
 //     one-sentence rule, VP 07/12).
 
-import { browserDeps, createLiveMicTransport, micFailureKind, type LiveMicDeps, type MicSession } from "../vox/mic-transport";
+import { browserDeps, createLiveMicTransport, isMicAccountFailure, micFailureKind, type LiveMicDeps, type MicSession } from "../vox/mic-transport";
 import { VoiceTestError } from "../voice-module/test-messages";
 import type { VoiceModuleDraft, VoiceTestSession, VoiceTestStartOptions } from "../voice-module/types";
 import { createSessionHub, limitMsFromBody } from "./session-hub";
@@ -94,6 +94,7 @@ export function createVoxStartTest<P extends object>(
       const f = micFailureKind(e, "connect");
       if (f.kind === "limited") throw new VoiceTestError("rate_limited", null);
       if (f.kind === "connector_off") throw new VoiceTestError("connector_off");
+      if (isMicAccountFailure(f.kind)) throw new VoiceTestError(f.kind);
       throw new VoiceTestError("failed");
     }
     hub.setLimitMs(limitMs);

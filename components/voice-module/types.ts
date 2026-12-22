@@ -185,6 +185,9 @@ export interface VoiceTestSession {
   onSpeaking?(listener: (who: VoiceTestSpeaker) => void): () => void;
 }
 
+/** Where an account whose tests are refused can go: its plans (online payment open) or the support contact. */
+export type VoiceTestAccountAction = { kind: "billing" | "contact"; href: string };
+
 export type VoiceTestSpeaker = "agent" | "caller" | null;
 
 /**
@@ -239,6 +242,16 @@ export interface VoiceModuleProps {
   testCarries?: readonly ("voice" | "language" | "engine" | "pace" | "style")[];
   /** The site has unsaved changes (the honest line shows only then). */
   dirty?: boolean;
+  /**
+   * The link under a test refused for the ACCOUNT's state (trial over, subscription expired), decided by the site's
+   * server. Absent / null = none: the card says the fact alone.
+   */
+  testAccountAction?: VoiceTestAccountAction | null;
+  /**
+   * The mic test runs on ANOTHER engine than the one selected on the engine row: the card says so. `name` = the
+   * engine it runs on (null = not nameable here). Absent = the test runs on the selected engine.
+   */
+  testEngine?: { name: string | null };
   /** Disables every control (a save in flight). */
   disabled?: boolean;
   /** Site-only fields rendered INSIDE the module's collapsibles (reception's patience, barge-in…; admin fields). */
