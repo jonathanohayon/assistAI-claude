@@ -6,6 +6,7 @@
 import { eq } from "drizzle-orm";
 
 import { effectiveGreeting } from "@/lib/ai-disclosure";
+import { companyName } from "@/lib/business";
 import type { InboundInstructionsInput, OutboundInstructionsInput } from "@/lib/agent/session-instructions";
 import { buildCampaignGreeting, substituteVars } from "@/lib/campaigns/prompt";
 import { db } from "@/lib/db";
@@ -76,7 +77,7 @@ export async function loadInboundInstructionsInput(
         orders: Boolean(planFeatures.crm) && tileToggles.orders,
       },
     },
-    greeting: effectiveGreeting(tenant.config, tenant.user.displayName ?? ""),
+    greeting: effectiveGreeting(tenant.config, companyName(tenant.config.business)),
   };
 }
 

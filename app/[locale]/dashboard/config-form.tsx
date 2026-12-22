@@ -287,7 +287,11 @@ export function ConfigForm({
   const [revealRequest, setRevealRequest] = useState<{ seq: number; tile: string; link: boolean } | null>(null);
   const lastRevealedSeq = useRef(0);
   const revealAnim = useRef<(() => void) | null>(null);
+  // The persona tile's « Ajoutez le nom de votre entreprise » opens the
+  // knowledge tile on that field, which brings itself into view (no reveal).
+  const [onCompanyName, setOnCompanyName] = useState(false);
   const openTile = useCallback((id: string, link = false) => {
+    setOnCompanyName(false);
     setActiveTile(id);
     setRevealRequest((r) => ({ seq: (r?.seq ?? 0) + 1, tile: id, link }));
   }, []);
@@ -1154,6 +1158,10 @@ export function ConfigForm({
                       setForm((prev) => ({ ...prev, ...personaToInboundColumns(next) }));
                       setDirty(true);
                     }}
+                    onAddBusinessName={() => {
+                      setOnCompanyName(true);
+                      setActiveTile("business");
+                    }}
                     isAdmin={isAdmin}
                     asUserId={asUserId}
                   />
@@ -1222,6 +1230,7 @@ export function ConfigForm({
                   <div className="pb-28 [&_input]:scroll-mb-32 [&_textarea]:scroll-mb-32">
                     <KnowledgeBrick
                       kind="inbound"
+                      openOnName={onCompanyName}
                       sheet={sheet}
                       onSheetChange={(next) => {
                         setSheet(next);

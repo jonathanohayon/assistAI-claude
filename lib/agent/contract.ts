@@ -38,7 +38,7 @@ export interface AgentDefinition {
 /** Settings of the BUSINESS, not of an agent. */
 export interface AccountSettings {
   accountId: string;
-  /** users.displayName: the business name (default AI-disclosure sentence). */
+  /** The company sheet's name (lib/business.ts companyName), said by the automatic greeting; '' = none. */
   businessName: string;
   plan: string;
   ownerWhatsapp: string;
