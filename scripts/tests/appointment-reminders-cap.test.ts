@@ -67,7 +67,6 @@ function fakeDeps(
     alreadyReminded: async (ids) => (opts.stored ?? []).filter((r) => ids.includes(r.eventId)),
     callNumber: async () => CALL_NUMBER,
     localNumbers: async () => "israeli",
-    holdsPlace: async () => true,
     consume: () => limiter(tenantId),
     send: async (o) => {
       const { to, body } = o;

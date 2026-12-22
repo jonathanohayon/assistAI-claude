@@ -31,7 +31,6 @@ async function job(now: Date, zone: string, calendar: Booked[], rows: Row[]) {
     alreadyReminded: async (ids) => rows.filter((r) => ids.includes(r.eventId)),
     callNumber: async () => null,
     localNumbers: async () => "israeli",
-    holdsPlace: async () => true,
     consume: async () => ({ ok: true }) as Awaited<ReturnType<ReminderDeps["consume"]>>,
     send: async (o) => (sends.push(o.body), { ok: true, sid: "SM" }),
     record: async (r) => void rows.push({ eventId: r.eventId, clientPhone: r.clientPhone, status: r.status }),
@@ -120,7 +119,7 @@ async function main() {
   }
   // The job hands the account's zone to both: remindTenant alone would fall back to Israel's hours.
   const route = readFileSync(new URL("../../app/api/cron/appointment-reminders/route.ts", import.meta.url), "utf8");
-  assert.match(route, /reminderDay\(now, timeZone\)/);
+  assert.match(route, /reminderDay\(new Date\(startedAt\), timeZone\)/);
   assert.match(route, /remindTenant\(t, tomorrow, \{[\s\S]*?\n      \}, timeZone\);/);
   console.log("reminders-zones: ok");
 }
