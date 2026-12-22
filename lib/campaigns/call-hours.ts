@@ -4,6 +4,23 @@
 
 import { sql, type SQL } from "drizzle-orm";
 
+/** Condition: the campaign's (alias `c`) timezone is a name or abbreviation Postgres knows. NULL when it has none. */
+function knownTimezoneSql(): SQL {
+  return sql`lower(c.call_window->>'timezone') IN (
+          SELECT lower(name) FROM pg_catalog.pg_timezone_names
+          UNION ALL SELECT lower(abbrev) FROM pg_catalog.pg_timezone_abbrevs
+        )`;
+}
+
+/**
+ * Condition on a `campaigns` row aliased `c`: its timezone is unusable (or
+ * missing), so inCallHoursSql never holds and it is not dialled. The
+ * dispatcher logs these with the reason "invalid_timezone".
+ */
+export function unusableTimezoneSql(): SQL {
+  return sql`(${knownTimezoneSql()}) IS NOT TRUE`;
+}
+
 /**
  * Condition on a `campaigns` row aliased `c`: true inside its call hours,
  * read in the campaign's own timezone; not true otherwise.
@@ -20,10 +37,7 @@ import { sql, type SQL } from "drizzle-orm";
  * spec ("UTC+2") is in neither list: outside its hours.
  */
 export function inCallHoursSql(): SQL {
-  return sql`CASE WHEN lower(c.call_window->>'timezone') IN (
-          SELECT lower(name) FROM pg_catalog.pg_timezone_names
-          UNION ALL SELECT lower(abbrev) FROM pg_catalog.pg_timezone_abbrevs
-        ) THEN
+  return sql`CASE WHEN ${knownTimezoneSql()} THEN
           EXTRACT(DOW FROM (now() AT TIME ZONE (c.call_window->>'timezone')))::int
             IN (SELECT jsonb_array_elements_text(c.call_window->'days')::int)
           AND EXTRACT(HOUR FROM (now() AT TIME ZONE (c.call_window->>'timezone')))::int

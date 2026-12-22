@@ -7,7 +7,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { appSettings, campaignContacts } from "@/lib/db/schema";
 import { claimCampaignJobs, claimSkipped } from "@/lib/campaigns/claim";
-import { inCallHoursSql } from "@/lib/campaigns/call-hours";
+import { inCallHoursSql, unusableTimezoneSql } from "@/lib/campaigns/call-hours";
 import { dialContact } from "@/lib/campaigns/dial";
 import { isDialOutcomeUnknown } from "@/lib/campaigns/dial-outcome";
 import { dialCallerId } from "@/lib/campaigns/from-number";
@@ -156,6 +156,7 @@ export async function dispatchDueJobs(
   if (mode === "off") {
     return { claimed: 0, dialed: 0, failed: 0, mode, reason: "CAMPAIGN_DISPATCH is off" };
   }
+  await logHeldByTimezone(scope.campaignId);
   if (mode === "dry") {
     const counted = await dryRunCounts(limit, scope.campaignId);
     // byCampaign (every tenant's campaign ids) goes to the stored tick only;
@@ -325,6 +326,28 @@ export async function dispatchDueJobs(
   }
 
   return { claimed: jobs.length, dialed, failed };
+}
+
+/**
+ * Running campaigns never dialled because their timezone is unusable: one
+ * server log line, on every tick, with the reason and the campaign ids. No
+ * name, number or zone text. Read-only; never breaks the dispatch.
+ */
+async function logHeldByTimezone(campaignId?: string): Promise<void> {
+  try {
+    const rows = await db.execute(sql`
+      SELECT c.id FROM campaigns c
+      WHERE c.status = 'running' AND ${unusableTimezoneSql()}
+        ${campaignId ? sql`AND c.id = ${campaignId}::uuid` : sql``}
+      ORDER BY c.created_at
+      LIMIT 50
+    `);
+    const list = (Array.isArray(rows) ? rows : (rows as { rows?: unknown[] }).rows ?? []) as Array<{ id: string }>;
+    if (list.length === 0) return;
+    console.warn(`[dispatch] campaigns held back: ${JSON.stringify({ reason: "invalid_timezone", campaigns: list.map((r) => r.id) })}`);
+  } catch (e) {
+    console.error("[dispatch] timezone check failed", e instanceof Error ? e.name : "unknown");
+  }
 }
 
 /**
