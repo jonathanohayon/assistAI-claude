@@ -30,9 +30,7 @@ import type { BusinessConfig } from "@/lib/business";
 import type { CompanySheet } from "@/lib/knowledge/contract";
 
 import { learnedDate, planScan, withSource, type ScanChange, type SheetIssue } from "./knowledge-ui";
-import { LearnFromSite, LearnReview, SheetCard } from "./SheetCard";
-import { BUTTON, GHOST, INPUT } from "./styles";
-import { TimeZoneRow } from "./TimeZoneRow";
+import { BUTTON, GHOST, INPUT, LearnFromSite, LearnReview, SheetCard } from "./SheetCard";
 
 const PLANS_LINK = `cursor-pointer font-semibold text-[#0e7490] underline underline-offset-2 rounded ${FOCUS}`;
 
@@ -161,15 +159,7 @@ export function KnowledgeBrick({
       {(!empty || manual) && (
         // scroll-mt clears the sticky site header (the link scrolls the sheet into view).
         <div ref={sheetRef} data-company-sheet className="scroll-mt-24">
-          <SheetCard
-            sheet={sheet}
-            openOnName={openOnName}
-            onChange={onSheetChange}
-            note={note}
-            emailInvalid={issues.some((i) => i.key === "invalidEmail")}
-            // The route answers for the signed-in account: never for an admin viewing a customer.
-            accountRow={kind === "inbound" && !asUserId ? <TimeZoneRow /> : undefined}
-          />
+          <SheetCard sheet={sheet} openOnName={openOnName} onChange={onSheetChange} note={note} emailInvalid={issues.some((i) => i.key === "invalidEmail")} />
         </div>
       )}
       {issues.length > 0 && (

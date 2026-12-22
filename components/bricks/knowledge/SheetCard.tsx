@@ -21,9 +21,12 @@ import { Link } from "@/i18n/navigation";
 import type { CompanySheet, SheetLocation, SheetService } from "@/lib/knowledge/contract";
 import { parseRootUrl } from "@/lib/website-scan/root-url";
 
-import { BUTTON, GHOST, INPUT } from "./styles";
 import { hoursSummary, learnedDate, scanCounts, widened, type ScanChange } from "./knowledge-ui";
 
+export const INPUT =
+  "w-full rounded-xl border border-[#e2e8f0] bg-white px-3 text-sm text-[#18181b] placeholder:text-[#64748b] focus:border-[#0e7490] focus-visible:focus-ring";
+export const BUTTON = `inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-gradient-to-br from-[#be185d] to-[#db2777] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS}`;
+export const GHOST = `inline-flex min-h-11 cursor-pointer items-center justify-center rounded-xl border border-[#e2e8f0] bg-white px-4 text-sm font-semibold text-[#18181b] hover:border-[#be185d]/40 ${FOCUS}`;
 const LINK = `inline-flex min-h-11 cursor-pointer items-center text-sm font-semibold text-[#0e7490] underline-offset-2 hover:underline ${FOCUS} rounded-lg`;
 const MUTED = "text-[#64748b]";
 
@@ -357,7 +360,6 @@ export function SheetCard({
   note,
   openOnName = false,
   emailInvalid = false,
-  accountRow,
 }: {
   sheet: CompanySheet;
   onChange: (next: CompanySheet) => void;
@@ -367,8 +369,6 @@ export function SheetCard({
   openOnName?: boolean;
   /** A save was stopped on the contact address: mark it (cleared by the next edit). */
   emailInvalid?: boolean;
-  /** One row for the whole account, under the locations (its time zone). */
-  accountRow?: React.ReactNode;
 }) {
   const t = useTranslations("KnowledgeBrick");
   const tc = useTranslations("DashboardConfig");
@@ -471,7 +471,6 @@ export function SheetCard({
             </Row>
           );
         })}
-        {accountRow}
       </Group>
 
       {/* Services */}
