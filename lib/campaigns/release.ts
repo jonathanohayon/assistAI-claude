@@ -37,7 +37,7 @@ export const ENDED_CALL_RELEASE_MINUTES = 10;
 
 /**
  * At most this many contacts are released per pass, oldest first, so one pass
- * stays a short statement plus a bounded number of events. The production
+ * stays a short statement and its one event a bounded size. The production
  * cron calls the route about every 5 minutes: 200 per pass drains 2,400 stuck
  * contacts an hour, and a backlog of N takes N / 200 passes (rounded up)
  * × 5 minutes.
@@ -149,9 +149,10 @@ export interface ReleaseDeps {
 }
 
 /**
- * One pass, as the cron tick runs it: release, one `campaign_call_done` event
- * per released contact (ids and counts only), then the completion sweep, then
- * the log line. NEVER rejects: each step is caught on its own, so a failing
+ * One pass, as the cron tick runs it: release, ONE admin-only
+ * `campaign_contact_released` event when at least one contact was released
+ * (ids and counts only, no account), then the completion sweep, then the log
+ * line. NEVER rejects: each step is caught on its own, so a failing
  * release still lets the sweep run and the dispatch that follows is untouched.
  */
 export async function runCampaignRelease(deps: Partial<ReleaseDeps> = {}): Promise<ReleaseSummary> {
@@ -161,23 +162,27 @@ export async function runCampaignRelease(deps: Partial<ReleaseDeps> = {}): Promi
     const released = await releaseStuckCalls(d.executor);
     summary.released = released.length;
     summary.limitReached = released.length >= RELEASE_BATCH_LIMIT;
-    for (const r of released) {
-      // logEvent never throws on a failed insert (lib/logger.ts).
+    if (released.length > 0) {
+      // ONE admin-only event for the pass (lib/event-classes.ts), with no
+      // account: a pass covers several tenants, and the customer is told
+      // nothing but the truth on the campaign itself (the contact 'failed').
+      // Every released contact is listed: at most RELEASE_BATCH_LIMIT entries
+      // of two ids, a short code and a count (about 30 kB of jsonb; the
+      // column has no size limit and logEvent none either), so nothing is
+      // truncated. logEvent never throws on a failed insert (lib/logger.ts).
       await logEvent({
         source: "web",
-        event: "campaign_call_done",
-        level: "warn",
-        message: "Campaign call released: no result received",
-        userId: r.userId,
+        event: "campaign_contact_released",
+        message: "Campaign contacts released: no result received",
         metadata: {
-          campaignId: r.campaignId,
-          contactId: r.contactId,
-          outcome: "failed",
-          durationSeconds: 0,
-          retry: null,
-          released: true,
-          lastState: r.lastState,
-          stuckMinutes: r.stuckMinutes,
+          released: released.length,
+          limitReached: summary.limitReached,
+          contacts: released.map((r) => ({
+            contactId: r.contactId,
+            campaignId: r.campaignId,
+            lastState: r.lastState,
+            stuckMinutes: r.stuckMinutes,
+          })),
         },
       });
     }

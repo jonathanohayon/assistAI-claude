@@ -28,7 +28,9 @@ import { runCampaignRelease } from "@/lib/campaigns/release";
 // call with no result become 'failed' (so the dispatch that follows can use
 // the line they held), and running campaigns with nothing left become
 // 'completed'. It never claims, never dials, never rejects. One counts-only
-// server log line when something happened; the response bytes are unchanged.
+// server log line when something happened, and one admin-only
+// `campaign_contact_released` event when a contact was released; the response
+// bytes are unchanged.
 
 export async function GET(req: NextRequest) {
   const auth = requireInternalSecret(req);
