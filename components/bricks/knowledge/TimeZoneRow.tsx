@@ -131,30 +131,30 @@ export function TimeZoneRow() {
   const ghost = `${GHOST} max-sm:w-full disabled:cursor-not-allowed disabled:opacity-60`;
 
   const current = (
-    <>
-      <span className="font-semibold text-[#18181b]">{t("title")}</span>
-      <span className="text-[#475569]" data-time-zone={zone}>
-        <bdi>{name}</bdi>
+    <span className="block min-w-0 flex-1" data-time-zone={zone}>
+      <span className="block text-[#475569]">
+        <span className="font-semibold text-[#18181b]">{t("title")}</span>
         <span className="text-[#94a3b8]"> · </span>
         {t("now", { time })}
       </span>
-    </>
+      <bdi className="block text-[#475569]">{name}</bdi>
+    </span>
   );
 
   return (
     <li data-time-zone-row className="border-t border-[#f1f5f9] px-4 py-2">
       {open ? (
-        <p className="flex min-h-11 flex-wrap items-center gap-x-2 text-sm">{current}</p>
+        <p className="flex min-h-11 items-center text-sm">{current}</p>
       ) : (
         <button
           ref={row}
           type="button"
           onClick={edit}
           disabled={pending}
-          className="flex min-h-11 w-full cursor-pointer flex-wrap items-center gap-x-2 rounded-lg text-start text-sm hover:bg-[#f8fafc] focus-visible:focus-ring"
+          className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg text-start text-sm hover:bg-[#f8fafc] focus-visible:focus-ring"
         >
           {current}
-          <span className="ms-auto font-semibold text-[#0e7490]">{t("change")}</span>
+          <span className="shrink-0 font-semibold text-[#0e7490]">{t("change")}</span>
         </button>
       )}
 
@@ -166,7 +166,8 @@ export function TimeZoneRow() {
 
       {proposed && !open && !warning && (
         <div data-time-zone-proposal className="mt-2 rounded-xl bg-[#ecfeff] px-3 py-2.5 text-sm text-[#18181b]">
-          <p>{t("differs", { device: zoneText(proposed, locale), account: name })}</p>
+          <p>{t("deviceZone", { zone: zoneText(proposed, locale) })}</p>
+          <p>{t("accountZone", { zone: name })}</p>
           <div className="mt-2 flex flex-wrap gap-2">
             <button type="button" className={ghost} disabled={pending} onClick={() => void ask(proposed)}>
               {pending ? t("pending") : t("useDevice")}
