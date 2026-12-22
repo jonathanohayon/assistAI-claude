@@ -5,6 +5,7 @@ import { captureMode } from "@/lib/campaigns/capture-mode";
 import { runCampaignCaptureCatchUp } from "@/lib/campaigns/capture-runtime";
 import { runCampaignAnalysisCatchUp } from "@/lib/campaigns/analysis-runtime";
 import { dispatchDueJobs } from "@/lib/campaigns/dispatch";
+import { runCampaignRelease } from "@/lib/campaigns/release";
 
 // GET /api/cron/campaign-dispatch?limit=N  (x-internal-secret)
 // Tourne périodiquement (Railway cron) : réclame les contacts dus et compose
@@ -20,6 +21,14 @@ import { dispatchDueJobs } from "@/lib/campaigns/dispatch";
 // pass (lib/campaigns/analysis.ts: calls after() missed), independent of
 // CAMPAIGN_DISPATCH and CAMPAIGN_CAPTURE, never dials. Its counts go to the
 // `campaign_analysis_catchup` event only: the response bytes are unchanged.
+//
+// Every tick (no switch) FIRST runs the release pass
+// (lib/campaigns/release.ts), awaited before the dispatch, in every
+// CAMPAIGN_DISPATCH mode (off, dry and on). It WRITES: contacts stuck in a
+// call with no result become 'failed' (so the dispatch that follows can use
+// the line they held), and running campaigns with nothing left become
+// 'completed'. It never claims, never dials, never rejects. One counts-only
+// server log line when something happened; the response bytes are unchanged.
 
 export async function GET(req: NextRequest) {
   const auth = requireInternalSecret(req);
@@ -31,6 +40,8 @@ export async function GET(req: NextRequest) {
   // Started first, awaited before the response (or before a dispatch error
   // surfaces); it never rejects.
   const analysis = runCampaignAnalysisCatchUp();
+  // Before the dispatch, so a line freed here is used in this same tick.
+  await runCampaignRelease();
   try {
     if (captureMode() !== "on") {
       const result = await dispatchDueJobs(limit);

@@ -423,7 +423,7 @@ async function main() {
     assert.deepEqual(await campaignRow(paused), { status: "paused", completedAt: null }, "paused with nothing left: stays paused");
     assert.deepEqual(await campaignRow(claimedLeft), { status: "running", completedAt: null }, "a claimed contact counts as left");
     const events = await rows(sql`SELECT event FROM events WHERE event <> 'campaign_call_done'`);
-    assert.deepEqual(events, [], "the completion is silent: no event of its own");
+    assert.deepEqual(events.map((e) => String(e.event)), [], "the completion is silent: no event of its own");
   });
 
   await test("9b completion scoped to one campaign leaves the other finished campaign alone", async () => {

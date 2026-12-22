@@ -6,8 +6,10 @@
 //
 // Safety under these values (the standalone env carries NO provider
 // credential: cleanEnv passes PATH, HOME, LANG and the keys listed in the
-// runner only): CAMPAIGN_DISPATCH=dry claims, changes and dials nothing
-// (lib/campaigns/dispatch-mode.ts), and no cron runs in a browser run;
+// runner only): CAMPAIGN_DISPATCH=dry claims nothing and places no call
+// (lib/campaigns/dispatch-mode.ts); the cron route's release pass, which does
+// write in dry (stuck calls released, finished campaigns completed), does not
+// run here: no cron runs in a browser run;
 // CALL_ME / CONNECTOR_NUMBERS / VOX_MIC_TEST / PUBLIC_AGENT_TEST and the
 // e-mail switches need provider keys the server does not have. The browser's
 // request block is unchanged (no exemption). CONNECTOR_NUMBERS=on opens the
