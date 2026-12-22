@@ -45,6 +45,7 @@ import { currentInboundVoice, voiceForViewer } from "@/lib/voice/store";
 import { browserVoice } from "@/lib/voice/voice-slugs";
 import { currentCompanySheet } from "@/lib/knowledge/store";
 import { shownInboundPersona } from "@/lib/persona/store";
+import { ownerWhatsappInvalid } from "@/lib/owner-whatsapp";
 import { ConfigForm, DEFAULT_BUSINESS } from "../config-form";
 import { sectionShowsHero, type ConfigSection } from "./sections";
 
@@ -233,7 +234,8 @@ export async function TenantConfigPage({
       (biz?.centres?.length ?? 0) > 0 ||
       biz?.knowledgeBase?.trim().length,
   );
-  const whatsappSet = Boolean(config?.ownerWhatsapp?.trim().length);
+  // A number that can't receive messages is still to do.
+  const whatsappSet = Boolean(config?.ownerWhatsapp?.trim().length) && !ownerWhatsappInvalid(config?.ownerWhatsapp);
 
   // The door's own first steps, decided by the MENU (owned / soon / try),
   // the sidebar's rule, never a plan feature:
@@ -306,6 +308,7 @@ export async function TenantConfigPage({
           greetingInstructions: config.greetingInstructions,
           maxResponseTokens: config.maxResponseTokens,
           ownerWhatsapp: config.ownerWhatsapp,
+          ownerWhatsappInvalid: ownerWhatsappInvalid(config.ownerWhatsapp),
           transferNumber: config.transferNumber ?? "",
           primaryLanguage: config.primaryLanguage ?? "fr",
           reminderEnabled: config.reminderEnabled ?? false,

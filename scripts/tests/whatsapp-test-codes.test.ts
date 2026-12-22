@@ -222,7 +222,7 @@ await test("?asUserId on the test URL for the admin tenant view", () => {
   assert.match(panel, /test=\{\{ saved: ownerWhatsappSaved, asUserId \}\}/, "the panel passes asUserId to the card");
   const form = read("app/[locale]/dashboard/config-form.tsx");
   assert.match(form, /<NotifsPanel[^>]*ownerWhatsappSaved=\{ownerWhatsappBase\}[^>]*asUserId=\{asUserId \?\? null\}/, "config-form passes the saved number and asUserId");
-  assert.match(form, /setOwnerWhatsappBase\(rest\.ownerWhatsapp\)/, "the saved number follows a successful save");
+  assert.match(form, /const storedWhatsapp = saved\?\.ownerWhatsapp \?\? ownerWhatsapp;\s*setOwnerWhatsappBase\(storedWhatsapp\)/, "the saved number follows a successful save");
 });
 
 // ─── 5. Campaign agent editor ────────────────────────────────────────────

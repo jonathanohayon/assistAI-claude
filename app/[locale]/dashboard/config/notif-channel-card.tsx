@@ -34,6 +34,8 @@ export function NotifChannelCard({
   placeholder,
   inputType,
   hint,
+  warning,
+  error,
   test,
 }: {
   label: string;
@@ -48,6 +50,10 @@ export function NotifChannelCard({
    *  settings form is noValidate and this field has no check of its own. */
   inputType: "tel" | "text";
   hint?: string;
+  /** The saved contact can't be reached; `action` puts the cursor in the field. */
+  warning?: { text: string; action: string };
+  /** The server refused the contact typed: marked, and found by the form's focus. */
+  error?: string;
   /** The Test button: `saved` is the number last loaded/saved (the only
    *  recipient the route accepts); `asUserId` scopes it to the tenant an
    *  admin is viewing. Without it, no Test button is rendered. */
@@ -56,6 +62,8 @@ export function NotifChannelCard({
   const t = useTranslations("DashboardConfig");
   const id = useId();
   const testNoteId = `${id}-test`;
+  const problemId = `${id}-problem`;
+  const input = useRef<HTMLInputElement>(null);
   const [testStatus, setTestStatus] = useState<"idle" | "sending">("idle");
   const [testResult, setTestResult] = useState<WhatsappTestResult | null>(null);
   const testBlock = test ? whatsappTestBlock(test.saved, value) : null;
@@ -141,6 +149,7 @@ export function NotifChannelCard({
 
       <div className="flex gap-2">
         <input
+          ref={input}
           type={inputType}
           value={value}
           onChange={(e) => onChangeValue(e.target.value)}
@@ -148,14 +157,18 @@ export function NotifChannelCard({
           disabled={!on}
           dir="ltr"
           aria-label={label}
-          aria-describedby={test ? testNoteId : undefined}
-          className="min-h-11 min-w-0 flex-1 rounded-xl border border-[#e2e8f0] bg-white/80 px-3 py-2 text-left font-mono text-xs text-[#18181b] transition-all focus:border-[#0e7490] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0e7490]/15 disabled:cursor-not-allowed disabled:opacity-40"
+          // Only a refusal marks it: a refused save focuses the first marked field.
+          aria-invalid={error ? true : undefined}
+          aria-describedby={[warning || error ? problemId : "", test ? testNoteId : ""].filter(Boolean).join(" ") || undefined}
+          className={`min-h-11 min-w-0 flex-1 rounded-xl border bg-white/80 px-3 py-2 text-left font-mono text-xs text-[#18181b] transition-all focus:bg-white focus:outline-none focus:ring-4 disabled:cursor-not-allowed disabled:opacity-40 ${
+            error ? "border-[#dc2626] focus:border-[#dc2626] focus:ring-[#dc2626]/15" : "border-[#e2e8f0] focus:border-[#0e7490] focus:ring-[#0e7490]/15"
+          }`}
         />
         {test && (
           <button
             type="button"
             onClick={handleTest}
-            disabled={testBlock !== null || testStatus !== "idle"}
+            disabled={testBlock !== null || !!warning || testStatus !== "idle"}
             aria-label={t("wowTestAria", { label })}
             aria-describedby={testNoteId}
             data-test-block={testBlock ?? undefined}
@@ -177,6 +190,23 @@ export function NotifChannelCard({
         )}
       </div>
 
+      {error ? (
+        <p id={problemId} role="alert" data-channel-error className="text-sm text-[#b91c1c]">
+          {error}
+        </p>
+      ) : warning ? (
+        <div data-channel-warning className="rounded-xl border border-[#fde68a] bg-[#fffbeb] px-3 py-2.5 text-sm text-[#78350f]">
+          <p id={problemId}>{warning.text}</p>
+          <button
+            type="button"
+            onClick={() => input.current?.focus()}
+            className="mt-1 inline-flex min-h-11 cursor-pointer items-center rounded-lg font-semibold underline underline-offset-2 focus-visible:focus-ring"
+          >
+            {warning.action}
+          </button>
+        </div>
+      ) : null}
+
       {test && (
         <p id={testNoteId} aria-live="polite" className="text-[11px] leading-relaxed text-[#475569] empty:hidden">
           {testResult ? (
@@ -191,7 +221,7 @@ export function NotifChannelCard({
           ) : null}
         </p>
       )}
-      {hint && !testResult && (
+      {hint && !testResult && !warning && !error && (
         <p className="text-[11px] text-[#475569]">{hint}</p>
       )}
     </div>
