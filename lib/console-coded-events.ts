@@ -46,7 +46,11 @@ export const FAILURE_KEYS: Readonly<Record<OwnerWhatsAppFailure, ConsoleEventKey
   provider_error: "failure_provider_error",
 };
 
-export const isCodedEvent = (event: string): event is CodedEvent => (CODED_EVENTS as readonly string[]).includes(event);
+const isFailureEvent = (event: string): event is CodedEvent => (CODED_EVENTS as readonly string[]).includes(event);
+export const isCodedEvent = (event: string): boolean => isFailureEvent(event) || event === NO_COUNTRY_EVENT;
+
+/** Its sentence carries a count, not a failure. */
+export const NO_COUNTRY_EVENT = "reminders_no_country_code" satisfies ConsoleEventKey;
 
 /** The owner's sentence for a coded event and a failure (unknown / absent → no reason). */
 export function codedSentence(event: CodedEvent, failure: unknown, text: ConsoleText = consoleTextFr): string {
@@ -166,7 +170,12 @@ export function codedView(
   text: ConsoleText = consoleTextFr,
   format: OwnerFormat = DEFAULT_OWNER_FORMAT,
 ): { message: string; metadata: Record<string, unknown> } | null {
-  if (isCodedEvent(r.event)) {
+  if (r.event === NO_COUNTRY_EVENT) {
+    const metadata = ownerEventMetadata(r.event, r.metadata);
+    // No count stored: the generic line, never "0" or a blank.
+    return { message: metadata.count ? text(NO_COUNTRY_EVENT, { count: String(metadata.count) }) : text("generic"), metadata };
+  }
+  if (isFailureEvent(r.event)) {
     const metadata = ownerEventMetadata(r.event, r.metadata);
     return { message: codedSentence(r.event, metadata.failure, text), metadata };
   }

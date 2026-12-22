@@ -66,6 +66,7 @@ function fakeDeps(
     listEvents: async () => events,
     alreadyReminded: async (ids) => (opts.stored ?? []).filter((r) => ids.includes(r.eventId)),
     callNumber: async () => CALL_NUMBER,
+    localNumbers: async () => "israeli",
     consume: () => limiter(tenantId),
     send: async (o) => {
       const { to, body } = o;
@@ -99,7 +100,7 @@ function mainLogicSends(lang: "fr" | "he" | "en", events: ReminderCalendarEvent[
   const out: Sent[] = [];
   for (const ev of events.filter((e) => e.id && e.start?.dateTime)) {
     if (already.has(ev.id as string)) continue;
-    const { name, phone, center } = parseEventContact({ summary: ev.summary, description: ev.description });
+    const { name, phone, center } = parseEventContact({ summary: ev.summary, description: ev.description }, "israeli");
     if (!phone) continue;
     const startISO = ev.start?.dateTime ?? null;
     const time = startISO
@@ -128,7 +129,7 @@ async function part1() {
     const c = await remindTenant(TENANT_A, TOMORROW, f.deps);
     assert.deepEqual(f.sends, mainLogicSends("en", events, new Set(["evt-0005"])));
     assert.equal(f.sends.length, 29);
-    assert.deepEqual(c, { events: 31, sent: 29, failed: 0, skipped: 2, capped: 0, deduped: 0, merged: 0 });
+    assert.deepEqual(c, { events: 31, sent: 29, failed: 0, skipped: 2, capped: 0, deduped: 0, noCountry: 0, merged: 0 });
     assert.equal(capped(f.logs).length, 0, "no capped event under the cap");
   }
 
@@ -165,10 +166,10 @@ async function part1() {
   // Failed sends count against the cap too (the attempt is consumed first).
   {
     const events = Array.from({ length: 3 }, (_, i) => mockEvent(i));
-    const failTo = new Set([parseEventContact(events[1]).phone as string]);
+    const failTo = new Set([parseEventContact(events[1], "israeli").phone as string]);
     const f = fakeDeps(TENANT_A.id, events, memoryLimiter({ windowMs: 1000, perAccount: 2, global: 100 }), { failTo });
     const c = await remindTenant(TENANT_A, TOMORROW, f.deps);
-    assert.deepEqual(c, { events: 3, sent: 1, failed: 1, skipped: 1, capped: 1, deduped: 0, merged: 0 });
+    assert.deepEqual(c, { events: 3, sent: 1, failed: 1, skipped: 1, capped: 1, deduped: 0, noCountry: 0, merged: 0 });
     assert.deepEqual(capped(f.logs)[0].metadata, { sent: 2, skipped: 1, scope: "account" });
   }
 
@@ -204,7 +205,7 @@ async function part1() {
     });
     const c = await remindTenant(TENANT_A, TOMORROW, f.deps);
     assert.deepEqual(f.recorded, ["evt-0002", "evt-0007", "evt-0009", "evt-0004"]);
-    assert.deepEqual(c, { events: 4, sent: 2, failed: 0, skipped: 0, capped: 0, deduped: 0, merged: 2 });
+    assert.deepEqual(c, { events: 4, sent: 2, failed: 0, skipped: 0, capped: 0, deduped: 0, noCountry: 0, merged: 2 });
     assert.equal(consumed, 2);
     assert.equal(f.sends.length, 2);
     assert.match(f.sends[0].body, /at 08:02, 08:07, and 08:09 \(Test centre\)\./);
@@ -215,8 +216,8 @@ async function part1() {
   // row does not block the number's other event.
   {
     const events = [mockEvent(1, 50), mockEvent(2, 50), mockEvent(3, 51), mockEvent(4, 51)];
-    const phone50 = parseEventContact(events[0]).phone as string;
-    const phone51 = parseEventContact(events[2]).phone as string;
+    const phone50 = parseEventContact(events[0], "israeli").phone as string;
+    const phone51 = parseEventContact(events[2], "israeli").phone as string;
     const stored = [
       { eventId: "evt-0001", clientPhone: phone50, status: "sent" },
       { eventId: "evt-0003", clientPhone: phone51, status: "failed" },
@@ -250,7 +251,7 @@ function mainLogicFull(tenantId: string, lang: "fr" | "he" | "en", events: Remin
   const rows: Recorded[] = [];
   const logs: ReminderLogEvent[] = [];
   for (const ev of events) {
-    const { name, phone, center } = parseEventContact(ev);
+    const { name, phone, center } = parseEventContact(ev, "israeli");
     const startISO = ev.start?.dateTime ?? null;
     const time = startISO
       ? new Intl.DateTimeFormat("fr-FR", { timeZone: JERUSALEM_TZ, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(startISO))
@@ -311,7 +312,7 @@ async function sameNumberSeveralAppointments() {
         ["a", "sent", "+1555000007", "2030-01-15T08:00:00.000Z"],
         ["b", "sent", "+1555000007", "2030-01-15T13:30:00.000Z"],
       ]);
-      assert.deepEqual(r.counts, { events: 2, sent: 1, failed: 0, skipped: 0, capped: 0, deduped: 0, merged: 1 });
+      assert.deepEqual(r.counts, { events: 2, sent: 1, failed: 0, skipped: 0, capped: 0, deduped: 0, noCountry: 0, merged: 1 });
       assert.deepEqual(r.logs[0].metadata, { eventId: "a", phone: "+1555000007", sid: "SM1", eventIds: ["a", "b"] });
 
       // Rerun: both events are stored → nothing is sent again.
@@ -394,7 +395,7 @@ async function sameNumberSeveralAppointments() {
       const c = await remindTenant(TENANT_A, TOMORROW, f.deps);
       assert.equal(f.sends.length, 1);
       assert.deepEqual(f.recorded, ["c1", "c2"]);
-      assert.deepEqual(c, { events: 4, sent: 1, failed: 0, skipped: 2, capped: 2, deduped: 0, merged: 1 });
+      assert.deepEqual(c, { events: 4, sent: 1, failed: 0, skipped: 2, capped: 2, deduped: 0, noCountry: 0, merged: 1 });
       assert.deepEqual(capped(f.logs)[0].metadata, { sent: 1, skipped: 2, scope: "account" });
     }
   } finally {
@@ -409,6 +410,18 @@ async function part2(url: string) {
   const { sql } = await import("drizzle-orm");
   const { db } = await import("../../lib/db");
   const { consumeRateLimit } = await import("../../lib/rate-limit-db");
+
+  // How "0…" is read: the account's own rows of phone_numbers, no one else's.
+  const { loadLocalNumberRule } = await import("../../lib/local-number-rule-load");
+  const { phoneNumbers, users } = await import("../../lib/db/schema");
+  await db.insert(users).values([TENANT_A, TENANT_B].map((t) => ({ id: t.id, email: `${t.id}@example.com`, passwordHash: "" })));
+  assert.equal(await loadLocalNumberRule(TENANT_A.id, JERUSALEM_TZ), "israeli", "no number yet");
+  await db.insert(phoneNumbers).values([
+    { userId: TENANT_A.id, phoneNumber: "+97230000000" },
+    { userId: TENANT_B.id, phoneNumber: "+33100000000" }, // attached by an admin: no country_code
+  ]);
+  assert.equal(await loadLocalNumberRule(TENANT_A.id, JERUSALEM_TZ), "israeli", "another account's French number changes nothing");
+  assert.equal(await loadLocalNumberRule(TENANT_B.id, JERUSALEM_TZ), "unknown");
   await db.execute(sql`DELETE FROM app_settings WHERE key LIKE 'rate_limit:%'`);
   const real = (accountId: string) =>
     consumeRateLimit({

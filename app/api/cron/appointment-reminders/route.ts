@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import { agentConfigs, appointmentReminders, users } from "@/lib/db/schema";
 import { getTenantGoogleClients } from "@/lib/google";
 import { classifyGoogleFailure } from "@/lib/google-failure";
+import { loadLocalNumberRule } from "@/lib/local-number-rule-load";
 import { logEvent } from "@/lib/logger";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
 import {
@@ -120,6 +121,7 @@ export async function GET(req: NextRequest) {
               ),
             ),
         callNumber: () => tenantCallNumber(t.id),
+        localNumbers: () => loadLocalNumberRule(t.id, timeZone),
         consume: () =>
           consumeRateLimit({
             bucket: REMINDERS_RATE_BUCKET,
