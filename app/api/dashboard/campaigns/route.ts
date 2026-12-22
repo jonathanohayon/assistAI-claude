@@ -18,9 +18,9 @@ import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { createGoalPreset, presetGateRefusal } from "@/lib/campaigns/preset-gate";
 import { outboundBookingActive } from "@/lib/campaigns/preset-gate-load";
 import {
-  normalizeCallWindow,
   normalizeConcurrency,
   normalizeRetryRules,
+  planCallWindow,
 } from "@/lib/campaigns/validate";
 import { planCreateExtractionSchema } from "@/lib/campaigns/extraction-cap";
 import { siteOnlyRefusal } from "@/lib/api/site-guard";
@@ -130,6 +130,11 @@ export async function POST(req: NextRequest) {
   const extraction = planCreateExtractionSchema(body.extractionSchema);
   if (!extraction.ok) return NextResponse.json(extraction.body, { status: extraction.status });
 
+  // A call-window timezone that is not an IANA zone → 400, nothing written
+  // (never replaced by another zone: the campaign would call at wrong hours).
+  const callWindow = planCallWindow(body.callWindow);
+  if (!callWindow.ok) return NextResponse.json(callWindow.body, { status: callWindow.status });
+
   // The caller id must be one of the account's OWN numbers (for an admin via
   // ?asUserId: the target's): lib/campaigns/from-number.ts, the same rule as
   // the edit and the dial. Not owned → 400, nothing written. "" = default.
@@ -168,7 +173,7 @@ export async function POST(req: NextRequest) {
       extractionSchema: extraction.schema,
       concurrency: normalizeConcurrency(body.concurrency),
       retryRules: normalizeRetryRules(body.retryRules),
-      callWindow: normalizeCallWindow(body.callWindow),
+      callWindow: callWindow.callWindow,
     })
     .returning();
 

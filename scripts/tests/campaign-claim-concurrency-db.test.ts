@@ -137,13 +137,18 @@ async function main() {
   // Its cost is (queued fillers) × (in-flight fillers): grow the second
   // factor until one claim takes MIN_SLOW_MS. Nothing is claimable yet (the
   // TARGET and WIDE campaigns have no contact, the filler has no free line).
+  // Each step keeps the FASTER of two claims, as in campaign-claim-race-db:
+  // the very first one also pays for a cold read of Postgres' timezone files.
   let soloMs = 0;
   for (let step = 0; step < 10; step++) {
     if (step === 0) await addInFlight(300);
-    const t0 = performance.now();
-    const got = await claimCampaignJobs(50);
-    soloMs = performance.now() - t0;
-    assert.equal(got.length, 0, "calibration: nothing is claimable (the filler campaign has no free line)");
+    soloMs = Infinity;
+    for (let i = 0; i < 2; i++) {
+      const t0 = performance.now();
+      const got = await claimCampaignJobs(50);
+      soloMs = Math.min(soloMs, performance.now() - t0);
+      assert.equal(got.length, 0, "calibration: nothing is claimable (the filler campaign has no free line)");
+    }
     if (soloMs >= MIN_SLOW_MS) break;
     if (fillerInFlight >= 400_000) break;
     const factor = Math.min(8, Math.max(1.5, (MIN_SLOW_MS * 1.3) / Math.max(soloMs, 1)));
