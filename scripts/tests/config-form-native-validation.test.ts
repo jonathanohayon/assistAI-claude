@@ -161,6 +161,12 @@ const REVIEWED: { file: string; count: number; reason: string; holds: (src: stri
       "review-step numbers: every keystroke goes through wholeNumber() (a whole number >= 0), the state never holds what the number check refused; and since #622 the whole dialog is portalled into document.body, out of the <form>",
     holds: (src) => (src.match(/wholeNumber\(e\.target\.value\)/g) ?? []).length === 2 && /createPortal\(/.test(src) && /document\.body/.test(src),
   },
+  {
+    file: "app/[locale]/dashboard/config/notif-channel-card.tsx",
+    count: 1,
+    reason: 'type={inputType}: the prop is typed "tel" | "text", neither of which the browser checks on submit',
+    holds: (src) => /inputType: "tel" \| "text";/.test(src),
+  },
 
   // (Q2 part B: the voice module's developer limit field, components/voice-module/dev-fields/fields.tsx LimitField, is
   // no longer listed here: it now carries aria-invalid (a refused save's field error, ON the control), so the

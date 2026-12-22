@@ -31,8 +31,6 @@ export function NotifsPanel({
   update,
   t,
   ownerWhatsappSaved = "",
-  ownerWhatsappInvalid = false,
-  ownerWhatsappRefused = false,
   asUserId = null,
   isAdmin = false,
   ownerEmail,
@@ -43,10 +41,6 @@ export function NotifsPanel({
   /** The owner number as last loaded/saved: the WhatsApp test only goes
    *  there (PR #301), so Test waits until the typed number is saved. */
   ownerWhatsappSaved?: string;
-  /** The server: the saved number can't receive messages. */
-  ownerWhatsappInvalid?: boolean;
-  /** The server refused the number typed (cleared by the next edit). */
-  ownerWhatsappRefused?: boolean;
   /** Admin on a tenant page: the test targets that tenant (?asUserId). */
   asUserId?: string | null;
   /** Admins also see the ops hint (AdminNotifs, an admin-only namespace). */
@@ -97,9 +91,6 @@ export function NotifsPanel({
         inputType="tel"
         test={{ saved: ownerWhatsappSaved, asUserId }}
         hint={t("ownerWhatsappHint")}
-        // About the saved number only: gone as soon as another one is typed.
-        warning={ownerWhatsappInvalid && form.ownerWhatsapp === ownerWhatsappSaved ? { text: t("ownerWhatsappInvalid"), action: t("ownerWhatsappFix") } : undefined}
-        error={ownerWhatsappRefused ? t("ownerWhatsappRefused") : undefined}
       />
       {ownerEmail && <OwnerEmailCard {...ownerEmail} t={t} />}
       <TransferNumberField form={form} update={update} t={t} />

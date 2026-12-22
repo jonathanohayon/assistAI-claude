@@ -47,8 +47,6 @@ export type FormState = {
   greetingInstructions: string;
   maxResponseTokens: number;
   ownerWhatsapp: string;
-  /** The server: the STORED owner number can't receive messages. Read-only; absent = false. */
-  ownerWhatsappInvalid?: boolean;
   /** Call-transfer number, E.164; '' = no transfer (lib/transfer-number). */
   transferNumber: string;
   primaryLanguage: string;

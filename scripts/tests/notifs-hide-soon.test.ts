@@ -92,7 +92,7 @@ for (const locale of ["fr", "en", "he"]) {
 
 // The summary is computed from WhatsApp only, never counts SMS.
 const configForm = read("app/[locale]/dashboard/config-form.tsx");
-assert.match(configForm, /summary: ownerWhatsappInvalid \? t\("ownerWhatsappSummary"\) : form\.ownerWhatsapp \? t\("wowNotifsSummaryActive"\) : t\("wowNotifsSummaryInactive"\)/);
+assert.match(configForm, /summary: form\.ownerWhatsapp \? t\("wowNotifsSummaryActive"\) : t\("wowNotifsSummaryInactive"\)/);
 // The panel source keeps no email state or endpoint behind the scenes.
 {
   const leftover = read("app/[locale]/dashboard/config/notifs-panel.tsx").match(/emailOn|emailValue|email-test|label="Email"/);
