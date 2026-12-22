@@ -93,7 +93,6 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   campaign_capture_done: "tenant", // web (lib/campaigns/capture.ts deps.log)
   campaign_capture_failed: "admin", // web (lib/campaigns/capture.ts deps.log); W2 admin: our capture step failing (internal detail)
   campaign_complete: "tenant", // web family
-  campaign_contact_released: "admin", // web; NEW admin: one per cron release pass (lib/campaigns/release.ts), every tenant's stuck contacts in one row with no account; the customer sees only the contact's 'failed' status
   campaign_contacts_added: "tenant", // web
   campaign_created: "tenant", // web
   campaign_deleted: "tenant", // web

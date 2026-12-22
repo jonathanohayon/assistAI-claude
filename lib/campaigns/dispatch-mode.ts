@@ -1,12 +1,6 @@
 // Server-side switch for campaign auto-dispatch (env CAMPAIGN_DISPATCH):
 //   unset / anything else = "off": claims nothing, dials nothing.
-//   "dry": computes what it WOULD dial — counts only; claims nothing, places
-//          no call. The dispatch itself then writes only its last tick (mode
-//          + counts). The cron route's release pass (lib/campaigns/release.ts)
-//          only COUNTS in dry, and in off too: how many stuck contacts it
-//          would release and how many finished campaigns it would complete,
-//          in one log line. It writes nothing: no contact, no campaign, no
-//          event. It releases and completes only when the mode is "on".
+//   "dry": computes what it WOULD dial — counts only, nothing written.
 //   "on":  today's behaviour.
 // Gates dispatchDueJobs itself, so the cron AND a campaign start/resume obey
 // it. The owner's single test call and call-me (CALL_ME) are not dispatch.
