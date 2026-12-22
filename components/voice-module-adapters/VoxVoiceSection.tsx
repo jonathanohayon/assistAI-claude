@@ -24,7 +24,7 @@ import { sentenceKey, voiceStyleIO, type VoiceRouteTarget, type VoiceStyleIO } f
 import type { VoxVoiceChoice } from "@/components/vox/voices";
 
 import { createVoxStartTest } from "./vox-test";
-import { VOX_DEV_FIELDS, VOX_TEST_CARRIES } from "./vox-more";
+import { voxDevFields, VOX_TEST_CARRIES } from "./vox-more";
 import { initialPick, lendsVoice, micProfileFor, saveVoxVoice, stateDirty, stateForView, voxAcceptsEdit, voxApply, voxModuleProps, voxSaveBody, voxStatusLine, type VoiceStyleState } from "./vox";
 
 export type VoxVoiceSectionProps = {
@@ -44,6 +44,8 @@ export type VoxVoiceSectionProps = {
   io?: VoiceStyleIO;
   /** The page's mic rule (VOX_MIC_TEST=on, the tenant's own session that may write): the module's mic card. */
   micTest?: boolean;
+  /** The account's display zone: when a new mic test can start, after a day's limit. */
+  timeZone?: string;
   /** The link of a mic test refused for the account's state (the page's server decides: plans or support). */
   testAccountAction?: VoiceTestAccountAction | null;
   /** The mic test's transport (tests inject one); default: the mic adapter's (./vox-test.ts, the live vox transport). */
@@ -52,7 +54,7 @@ export type VoxVoiceSectionProps = {
   engineChoiceOn?: true;
 };
 
-export function VoxVoiceSection({ locale, connectorId, target, view: initialView, voiceChoice, samples, write, io, micTest = false, testAccountAction, startTest: injectedStart, engineChoiceOn }: VoxVoiceSectionProps) {
+export function VoxVoiceSection({ locale, connectorId, target, view: initialView, voiceChoice, samples, write, io, micTest = false, timeZone, testAccountAction, startTest: injectedStart, engineChoiceOn }: VoxVoiceSectionProps) {
   const t = useTranslations("Vox");
   const targetKey = target.viewer === "admin" ? `admin:${target.userId}` : "tenant";
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the target is keyed by its value
@@ -63,8 +65,8 @@ export function VoxVoiceSection({ locale, connectorId, target, view: initialView
   // (voxDraft), so startTest follows it (a new handle per state; the card reads its latest props at the click).
   // The mic: only with the page's rule (never opened wider); the transport is the mic adapter's.
   const startTest = useMemo(
-    () => (micTest ? (injectedStart ?? createVoxStartTest({ connectorId, profile: micProfileFor(state) })) : undefined),
-    [micTest, injectedStart, connectorId, state],
+    () => (micTest ? (injectedStart ?? createVoxStartTest({ connectorId, profile: micProfileFor(state), timeZone })) : undefined),
+    [micTest, injectedStart, connectorId, state, timeZone],
   );
   // The controls edited since the last saved (or reset) view: the body keeps only theirs (v2 rule).
   const [edits, setEdits] = useState<VoiceModuleEdit[]>([]);
@@ -120,7 +122,8 @@ export function VoxVoiceSection({ locale, connectorId, target, view: initialView
         {...(data.languages ? { languages: data.languages } : {})}
         value={data.value}
         onChange={onChange}
-        {...(data.capabilities.devLimits || data.capabilities.devSpeed ? { devFields: VOX_DEV_FIELDS } : {})}
+        {...(data.capabilities.devLimits || data.capabilities.devSpeed ? { devFields: voxDevFields(data.speedKind) } : {})}
+        {...(data.speedKind ? { speedKind: data.speedKind } : {})}
         {...(data.capabilities.micTest && startTest ? { startTest, testUsesDraft: true, testCarries: VOX_TEST_CARRIES, dirty, ...(testAccountAction ? { testAccountAction } : {}), ...(data.testEngine ? { testEngine: data.testEngine } : {}) } : {})}
         disabled={!write || busy}
         {...(data.engineStatus ? { engineStatus: data.engineStatus } : {})}

@@ -2969,6 +2969,15 @@
   .vx-billing__activate {
     margin-block-start: 0;
   }
+  .vx-billing__order-text {
+    margin-block-end: var(--vx-space-4);
+  }
+  .vx-billing__order-notes {
+    margin-block-start: var(--vx-space-4);
+  }
+  .vx-billing__order-error {
+    margin-block-start: var(--vx-space-3);
+  }
   .vx-account__wrap {
     padding-block-end: 72px;
   }

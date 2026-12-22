@@ -61,6 +61,7 @@ import { getStoredPerMinuteUsd } from "@/lib/finance/rates-storage";
 import { getMeasuredPerMinute } from "@/lib/finance/measured-per-minute-storage";
 import type { MeasuredPerMinute } from "@/lib/finance/measured-per-minute";
 import { readStoredVoice, storedVoiceRow } from "@/lib/voice/read";
+import { speedKindOf, type SpeedKind } from "@/lib/voice/speed-kind";
 import { currentInboundVoice } from "@/lib/voice/store";
 import { byDisplayOrder, slugForVoice, slugOption } from "@/lib/voice/voice-slugs";
 
@@ -98,6 +99,8 @@ export type VoiceViewControl = {
   stop: number;
   isDefault: boolean;
   fromPreset: boolean;
+  /** The speed control only: how the engine takes it (lib/voice/speed-kind.ts), a neutral word, never the engine. */
+  speedKind?: SpeedKind;
 };
 
 export type VoiceViewLanguage = { code: CallLanguage; isDefault: boolean };
@@ -428,15 +431,15 @@ export async function loadConnectorVoiceView(
   if (!resolved || !engine || !model || !cfg || !stored || !profile) return { profile, engine, model, ifMatch, display: { controls: [], languages: [] } };
 
   const opened = await deps.opened();
-  const controlsOn = (e: RealtimeProvider): VoiceViewControl[] => {
+  const controlsOn = (e: RealtimeProvider, m: string): VoiceViewControl[] => {
     const out: VoiceViewControl[] = [];
     for (const c of styleControls(e, viewer, opened)) {
       const s = scaleState(stored, c.key);
-      if (s) out.push({ key: c.key, inTest: c.inTest, stop: s.stop, isDefault: s.isDefault, fromPreset: s.fromPreset });
+      if (s) out.push({ key: c.key, inTest: c.inTest, stop: s.stop, isDefault: s.isDefault, fromPreset: s.fromPreset, ...(c.key === "speed" ? { speedKind: speedKindOf(e, m === GPT_LIVE_MODEL) } : {}) });
     }
     return out;
   };
-  const controls = controlsOn(engine);
+  const controls = controlsOn(engine, model);
 
   const table = await deps.engineLanguages();
   /** The call languages `voice` speaks on `e` (ui-core callLanguages over our engine × language table). */
@@ -500,7 +503,7 @@ export async function loadConnectorVoiceView(
         const eq = equivalentVoice(k, s.engine);
         equivalentOf[k] = eq && live.has(eq.id) ? eq.id : null;
       }
-      const entry: VoiceLanguageEntry = { engineTag: engineTagFor(s.engine, s.model), voices, controls: controlsOn(s.engine), equivalentOf };
+      const entry: VoiceLanguageEntry = { engineTag: engineTagFor(s.engine, s.model), voices, controls: controlsOn(s.engine, s.model), equivalentOf };
       if (withServed) entry.served = servedDisplay(s.model);
       byLanguage[l] = entry;
     }

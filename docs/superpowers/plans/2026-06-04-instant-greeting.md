@@ -441,7 +441,7 @@ Expected: build OK, route `/api/agent/greeting-audio` listée.
 
 ```bash
 # en prod : 1er appel = 204 (miss + génération lancée) ; après quelques s, re-appel = 200 + binaire
-curl -s -o /tmp/g.pcm -D - "https://aitamara.com/api/agent/greeting-audio?phone=+97223764700" \
+curl -s -o /tmp/g.pcm -D - "https://aitamara.com/api/agent/greeting-audio?phone=+972500000000" \
   -H "x-internal-secret: $INTERNAL_SECRET" | head
 ```
 Expected : 1er = `204` ; après ~10 s, 2e = `200` + `x-voice` + corps binaire non vide.
