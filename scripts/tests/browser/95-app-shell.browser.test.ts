@@ -597,6 +597,9 @@ async function railFollowsWrites(VOX: string, account: number): Promise<void> {
       assert.equal(await checked(), "02", "avatar: two Down → avatar 2");
       await page.keyboard.press("Escape");
       await waitUntil("avatar: Escape closes, the focus back on the button", async () => (await focused()).opener && (await page.locator("dialog[open]").count()) === 0, 10_000);
+      // The browser hides the dialog first and fires its "close" event after: an Enter in between is
+      // lost (the page still holds the picker open, then closes it). The pictures go when the page knows.
+      await waitUntil("avatar: the page knows the picker is closed", async () => (await page.locator("[data-avatar-group]").count()) === 0, 10_000);
       assert.equal(await head(), "none", "avatar: Escape changes nothing");
       await open();
       await page.keyboard.press("ArrowDown");
