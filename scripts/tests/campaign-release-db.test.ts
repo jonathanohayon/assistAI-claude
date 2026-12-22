@@ -706,14 +706,13 @@ async function main() {
     assert.equal(d.tries(k), 0, "never dialled");
   });
 
-  // TODAY's behaviour of a result that arrives AFTER the release, pinned as it
-  // is (the result route is not changed here; the late-result rule is a
-  // separate piece of work): the route has no status guard, so it writes the
-  // campaign_calls row and overwrites the released contact. With a retry rule
-  // on that outcome and attempts left it even puts the contact back to
-  // 'queued', in a campaign the sweep already completed, where no tick ever
-  // claims it (the claim only reads running campaigns).
-  await test("13 pinned, today's behaviour: a late result for a released contact overwrites it (retry rule: back to 'queued' in a completed campaign)", async () => {
+  // A result that arrives AFTER the release (the late-result rule of
+  // app/api/agent/campaign-result/route.ts, proven in campaign-result-late-db):
+  // the route writes its campaign_calls row, but the contact is no longer
+  // 'calling', so it is not written at all. Even with a retry rule on that
+  // outcome and attempts left, the released contact is never queued again and
+  // the campaign the sweep completed stays completed.
+  await test("13 a late result for a released contact is recorded but never moves it (retry rule: not queued again, the campaign stays completed)", async () => {
     const { POST } = await import("../../app/api/agent/campaign-result/route");
     const c = await campaign(1, "running", { retryRules: { maxAttempts: 3, retryOn: ["no_answer"], backoffMinutes: 30 } });
     const k = await calling(1, c, "ended", 91);
@@ -727,18 +726,20 @@ async function main() {
           body: JSON.stringify({ campaignId: c, contactId: k, outcome, transcript: [], durationSeconds: 0 }),
         }),
       );
+    const released = await fingerprint(k);
     assert.equal((await post("no_answer")).status, 200);
     assert.equal(await callRows(), 1, "the late result writes its campaign_calls row");
-    const requeued = await read(k);
-    assert.equal(requeued.status, "queued", "today: the late result queues the released contact again");
-    assert.notEqual(requeued.nextAttemptAt, null);
-    assert.equal((await campaignRow(c)).status, "completed", "today: the campaign stays completed (the queued contact is never claimed)");
+    assert.equal(await fingerprint(k), released, "the released contact is not written at all (not queued again)");
+    assert.equal((await read(k)).status, "failed");
+    assert.equal((await campaignRow(c)).status, "completed", "the campaign stays completed");
     const d = dispatcher();
-    await makeDue(k);
-    assert.deepEqual(await d.tick(), { claimed: 0, dialed: 0, failed: 0 }, "a completed campaign is never claimed from");
+    assert.deepEqual(await d.tick(), { claimed: 0, dialed: 0, failed: 0 }, "nothing is dialled again");
     assert.equal((await post("connected")).status, 200);
-    assert.equal((await read(k)).status, "completed", "today: a late 'connected' result ends the contact as 'completed'");
-    assert.equal((await doneEvents(k)).length, 2, "one campaign_call_done per late result (the release wrote none)");
+    assert.equal(await callRows(), 2, "a late 'connected' result is recorded too");
+    assert.equal(await fingerprint(k), released, "and does not move the contact either");
+    const done = await doneEvents(k);
+    assert.equal(done.length, 2, "one campaign_call_done per late result (the release wrote none)");
+    assert.ok(done.every((e) => ((typeof e.metadata === "string" ? JSON.parse(e.metadata) : e.metadata) as { late?: unknown }).late === true), "both are marked late");
   });
 
   await test("14 the limit: 201 stuck contacts → 200 released oldest first, the line says so; the next pass takes the last one", async () => {
