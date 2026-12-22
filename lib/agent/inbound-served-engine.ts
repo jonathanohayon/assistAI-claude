@@ -101,7 +101,6 @@ export type InboundServedEngineInput = {
   callSpoken: readonly string[];
   /** "connector" = a connector's number; anything else is the account's own call. */
   route: "account" | "connector";
-  micTest: boolean;
   /** A connector's stored v2 voice and its row (toEngineSettings); absent = the account's voice. */
   stored?: Pick<EngineContext, "stored" | "storedRow">;
   /** The engine × language table the guard read (absent → the defaults). */
@@ -123,7 +122,7 @@ export function inboundServedEngine(voice: Voice, i: InboundServedEngineInput) {
   // #671 GPT-Live (the account's own reception, or a vox connector whose own
   // voice engine is "openai_live"): the payload above is an OpenAI one; only
   // `realtimeProvider` becomes "openai_live", when lib/gpt-live.ts says so
-  // (stored, no mic test, OpenAI served, fr / en). Otherwise `engine` as is.
+  // (stored, OpenAI served, fr / en; a microphone test: its draft's). Otherwise `engine` as is.
   // The site switch GPT_LIVE_SERVED (lib/gpt-live-switch.ts) first: off (the
   // default) → never "openai_live", the OpenAI payload as built.
   const liveDecision: GptLiveServeDecision = gptLiveServed()
@@ -132,7 +131,6 @@ export function inboundServedEngine(voice: Voice, i: InboundServedEngineInput) {
         // A vox connector's own GPT-Live choice (the served voice's engine; the account's voice never carries it).
         connectorEngine: i.route === "connector" ? voice.engine : null,
         route: i.route,
-        micTest: i.micTest,
         servedEngine: engine.realtimeProvider,
         language: i.callLanguage.language,
       })
@@ -169,6 +167,6 @@ export async function accountCallLanguageRule(userId: string, config: AccountCon
     alert: NO_ENGINE_ALERT,
     deps,
   });
-  const { rule } = inboundServedEngine(voice, { config, callLanguage, callSpoken, route: "account", micTest: false, table: languages });
+  const { rule } = inboundServedEngine(voice, { config, callLanguage, callSpoken, route: "account", table: languages });
   return { primary: callLanguage.language, spoken: callSpoken, rule };
 }

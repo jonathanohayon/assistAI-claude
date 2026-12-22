@@ -11,8 +11,8 @@
 //      difference from OFF is exactly realtimeProvider + the rule's language
 //      list (GPT-Live speaks fr / en: « hébreu » leaves the list);
 //      Hebrew → OpenAI (the existing fallback);
-//   4. every other call (an OpenAI / Grok account, a connector's route, a
-//      microphone test): identical with the switch ON and OFF.
+//   4. every other call (an OpenAI / Grok account, a connector's route):
+//      identical with the switch ON and OFF.
 // The network is blocked BEFORE any import: a fetch or socket attempt fails
 // the test. Mock data only, no DB, no provider.
 // Run with:  npx tsx scripts/tests/gpt-live-switch.test.ts
@@ -89,10 +89,10 @@ async function main() {
     languages: async () => DEFAULT_ENGINE_LANGUAGES,
     clientSalesOverride: async () => null,
   };
-  const served = async (config: AccountConfig, route: "account" | "connector" = "account", micTest = false) => {
+  const served = async (config: AccountConfig, route: "account" | "connector" = "account") => {
     const { callLanguage, callSpoken } = inboundCallLanguages(config, null);
     const { voice, languages } = await inboundServedVoice({ userId: USER, config, voiceRow: config, connectorVoice: null, agentVoiceV2: null, alert: async () => true, deps });
-    const { servedEngine, rule } = inboundServedEngine(voice, { config, callLanguage, callSpoken, route, micTest, stored: { stored: null }, table: languages });
+    const { servedEngine, rule } = inboundServedEngine(voice, { config, callLanguage, callSpoken, route, stored: { stored: null }, table: languages });
     const block = inboundLanguageDirective(callLanguage.language, callSpoken as PersonaLanguage[], rule);
     return { servedEngine, rule, block };
   };
@@ -139,7 +139,6 @@ async function main() {
     ["OpenAI account (fr)", () => served(account(null, "fr"))],
     ["Grok account (fr)", () => served(account("xai", "fr"))],
     ["GPT-Live account, a connector's route (fr)", () => served(account(GPT_LIVE, "fr"), "connector")],
-    ["GPT-Live account, a microphone test (fr)", () => served(account(GPT_LIVE, "fr"), "account", true)],
   ];
   for (const [name, f] of others) {
     const off = await withSwitch(undefined, f);
@@ -147,7 +146,7 @@ async function main() {
     assert.equal(bytes(on), bytes(off), `${name}: ON == OFF`);
     assert.notEqual((off as { servedEngine: { realtimeProvider: string } }).servedEngine.realtimeProvider, GPT_LIVE, `${name}: never GPT-Live`);
   }
-  ok("OpenAI / Grok accounts, a connector's route, a microphone test: identical ON and OFF, never GPT-Live");
+  ok("OpenAI / Grok accounts, a connector's route: identical ON and OFF, never GPT-Live");
 
   if (saved === undefined) delete process.env.GPT_LIVE_SERVED;
   else process.env.GPT_LIVE_SERVED = saved;

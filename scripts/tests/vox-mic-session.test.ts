@@ -105,6 +105,7 @@ function makeWorld(
     engine?: RealtimeProvider;
     opened?: OpenedStyles;
     refusal?: VoiceTestDeps["accountRefusal"];
+    engineNames?: VoiceTestDeps["engineNames"];
   } = {},
 ) {
   const ledgers: Ledgers = opts.ledgers ?? {};
@@ -135,6 +136,7 @@ function makeWorld(
       edit: core.edit,
     },
     configured: () => opts.configured ?? true,
+    ...(opts.engineNames ? { engineNames: opts.engineNames } : {}),
     consume: opts.consume ?? consume,
     mint: async (input) => {
       minted.push(input);
@@ -177,6 +179,15 @@ async function main() {
     assert.equal(r.status, 200, r.text);
     assert.deepEqual(Object.keys(r.json).sort(), ["identity", "maxSeconds", "roomName", "token", "url"]);
     assert.equal(r.json.maxSeconds, VOICE_TEST_MAX_SECONDS);
+    // The engines' names: only when the server has some (the engine choice on), never on a refusal, never in the token.
+    const names = { a: "Mock A", b: "Mock B" };
+    const named = await makeWorld({ engineNames: () => names }).post({ connectorId: VOICE_CONN, profile: VALID });
+    assert.deepEqual(named.json.engineNames, names);
+    assert.ok(!String((await verify(String(named.json.token))).metadata).includes("Mock A"), "not in the token");
+    const none = await makeWorld({ engineNames: () => null }).post({ connectorId: VOICE_CONN, profile: VALID });
+    assert.deepEqual(Object.keys(none.json).sort(), Object.keys(r.json).sort(), "no names: today's keys");
+    const refused = await makeWorld({ engineNames: () => names, configured: false }).post({ connectorId: VOICE_CONN, profile: VALID });
+    assert.deepEqual([refused.status, refused.json], [500, { error: "not_configured" }]);
     assert.match(String(r.json.roomName), new RegExp(`^voicetest-${TENANT}-[0-9a-z]+$`));
     const claims = await verify(String(r.json.token));
     const meta = JSON.parse(String(claims.metadata));

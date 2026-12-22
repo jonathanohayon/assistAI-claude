@@ -1,8 +1,8 @@
 // GPT-Live for a vox CONNECTOR (#671 + tamara-voice v0.7.0 « openai_live » in
 // VOICE_ENGINES): a connector whose OWN stored voice engine is "openai_live"
 // is served realtimeProvider "openai_live" when ALL hold: the site switch
-// GPT_LIVE_SERVED is on, OpenAI is served, the call's language is fr / en,
-// not a microphone test. ONE decision (lib/gpt-live.ts gptLiveServeDecision,
+// GPT_LIVE_SERVED is on, OpenAI is served, the call's language is fr / en.
+// ONE decision (lib/gpt-live.ts gptLiveServeDecision,
 // the connector's engine as an input). Through the call path's own steps, as
 // lib/agent/session-config/inbound.ts runs them for a connector's route: the
 // row read (lib/connectors/route.ts connectorServing, v1 and v2 stored
@@ -13,7 +13,8 @@
 //   (b) ON fr / en: "openai_live"; vs OFF only realtimeProvider + the rule's
 //       language list; the same GPT-Live fields as the account's GPT-Live
 //       payload (realtimeProvider, model, the rule);
-//   (c) ON he → OpenAI (bytes of OFF);  (d) ON + a microphone test → OpenAI;
+//   (c) ON he → OpenAI (bytes of OFF);  (d) ON + a microphone test → the DRAFT's engine,
+//       the bytes of a call of an agent saved as that draft;
 //   (e) ON, a connector on gemini / openai / auto (on a GPT-Live account)
 //       → unchanged;  (f) the account's own GPT-Live: unchanged ON and OFF.
 // The network is blocked BEFORE any import (a fetch / socket attempt fails
@@ -101,7 +102,6 @@ async function main() {
       callLanguage,
       callSpoken,
       route: "connector",
-      micTest: !!testVoice,
       stored: { stored: connectorVoice ? (testVoice?.v2 ?? serving.voiceV2 ?? null) : null, storedRow: { kind: "connector", id: CONNECTOR, userId: USER } },
       table: languages,
     });
@@ -111,7 +111,7 @@ async function main() {
   const accountCall = async (config: AccountConfig) => {
     const { callLanguage, callSpoken } = inboundCallLanguages(config, null);
     const { voice, languages } = await inboundServedVoice({ userId: USER, config, voiceRow: config, connectorVoice: null, agentVoiceV2: null, alert: async () => true, deps });
-    const { servedEngine, rule } = inboundServedEngine(voice, { config, callLanguage, callSpoken, route: "account", micTest: false, stored: { stored: null }, table: languages });
+    const { servedEngine, rule } = inboundServedEngine(voice, { config, callLanguage, callSpoken, route: "account", stored: { stored: null }, table: languages });
     return { servedEngine, rule, block: inboundLanguageDirective(callLanguage.language, callSpoken as PersonaLanguage[], rule) };
   };
   const bytes = (o: unknown) => JSON.stringify(o);
@@ -162,20 +162,27 @@ async function main() {
   }
   ok("(b) switch ON, v1 + v2, fr / en: openai_live; vs OFF only realtimeProvider + the rule's list; = the account's GPT-Live (provider, model, rule, block, fields)");
 
-  // ── (c) ON he → OpenAI; (d) ON + a microphone test → OpenAI ──
+  // ── (c) ON he → OpenAI; (d) a microphone test runs as the calls of its draft ──
   for (const [form, stored] of forms) {
     const offHe = await withSwitch(undefined, () => connectorCall(account(null, "he"), stored("openai_live")));
     const onHe = await withSwitch("on", () => connectorCall(account(null, "he"), stored("openai_live")));
     assert.equal(onHe.servedEngine.realtimeProvider, "openai", `${form} he ON: OpenAI`);
     assert.equal(bytes(onHe), bytes(offHe), `${form} he ON: the OFF bytes`);
     for (const lang of ["fr", "en"]) {
-      const offMic = await withSwitch(undefined, () => connectorCall(account(null, lang), stored("openai_live"), stored("openai_live")));
-      const onMic = await withSwitch("on", () => connectorCall(account(null, lang), stored("openai_live"), stored("openai_live")));
-      assert.equal(onMic.servedEngine.realtimeProvider, "openai", `${form} ${lang} mic test ON: OpenAI`);
-      assert.equal(bytes(onMic), bytes(offMic), `${form} ${lang} mic test ON: the OFF bytes`);
+      const mic = (sw: string | undefined, saved: Voice["engine"], draft: Voice["engine"]) => withSwitch(sw, () => connectorCall(account(null, lang), stored(saved), stored(draft)));
+      const call = (sw: string | undefined, engine: Voice["engine"]) => withSwitch(sw, () => connectorCall(account(null, lang), stored(engine)));
+      const live = await mic("on", "openai", "openai_live");
+      assert.equal(live.servedEngine.realtimeProvider, GPT_LIVE, `${form} ${lang}: a GPT-Live draft over an openai agent → tested on GPT-Live`);
+      assert.equal(bytes(live), bytes(await call("on", "openai_live")), `${form} ${lang}: the bytes of the calls once saved`);
+      assert.equal(bytes(await mic("on", "openai_live", "openai")), bytes(await call("on", "openai")), `${form} ${lang}: an openai draft over a GPT-Live agent → OpenAI`);
+      const off = await mic(undefined, "openai_live", "openai_live");
+      assert.equal(off.servedEngine.realtimeProvider, "openai", `${form} ${lang}: switch off → OpenAI`);
+      assert.equal(bytes(off), bytes(await call(undefined, "openai_live")), `${form} ${lang}: switch off = the calls`);
     }
+    const heMic = await withSwitch("on", () => connectorCall(account(null, "he"), stored("openai"), stored("openai_live")));
+    assert.equal(heMic.servedEngine.realtimeProvider, "openai", `${form} he: a GPT-Live draft is tested on OpenAI`);
   }
-  ok("(c) ON + Hebrew → OpenAI (OFF bytes); (d) ON + a microphone test → OpenAI (OFF bytes)");
+  ok("(c) ON + Hebrew → OpenAI (OFF bytes); (d) a microphone test = the calls of its draft: GPT-Live fr / en, OpenAI in Hebrew or with the switch off");
 
   // ── (e) ON, a connector on another engine → unchanged ──
   for (const [form, stored] of forms) {

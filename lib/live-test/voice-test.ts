@@ -17,7 +17,9 @@
 //   Validated by THE shared tenant voice edit (lib/voice/voice-edit.ts, via
 //   lib/live-test/voice-test-profile.ts): what you test is what you save.
 // Responses (neutral strings only: no supplier name, no raw error):
-//   200 { url, token, roomName, identity, maxSeconds }
+//   200 { url, token, roomName, identity, maxSeconds, engineNames? }
+//                                        engineNames: the engines' public names by the worker's code, only while
+//                                        the engine choice is on (lib/voice/test-engine-names.ts)
 //   401 { error: "Unauthorized" }        no session
 //   404 { error: "not_found" }           switch off, not a vox account, no
 //                                        such live connector OF THIS ACCOUNT
@@ -111,6 +113,8 @@ export interface VoiceTestDeps {
   /** The voice edit's inputs (the save's: engine, account voice, opened styles; the shared core). */
   edit: TestEditDeps;
   configured(): boolean;
+  /** The engines' public names by code; null / absent = none sent (lib/voice/test-engine-names.ts). */
+  engineNames?(): Record<string, string> | null;
   /** consumeRateLimit (lib/rate-limit-db.ts). */
   consume(args: VoiceTestConsumeArgs): Promise<RateLimitResult>;
   /** Signs the room token (lib/live-test/mint.ts mintVoiceTestToken). */
@@ -203,5 +207,6 @@ export async function handleVoiceTestSession(req: Request, deps: VoiceTestDeps):
 
   // M3: the marker carries the draft engine option (never engine / model); no option → today's tenant keys.
   const minted = await deps.mint({ userId, email: session.email, connectorId: connector.id, profile: testMarkerProfile(applied) });
-  return Response.json({ ...minted, maxSeconds: VOICE_TEST_MAX_SECONDS }, { headers: { "cache-control": "no-store" } });
+  const engineNames = deps.engineNames?.() ?? null;
+  return Response.json({ ...minted, maxSeconds: VOICE_TEST_MAX_SECONDS, ...(engineNames ? { engineNames } : {}) }, { headers: { "cache-control": "no-store" } });
 }
