@@ -4,7 +4,7 @@
 # .tmp/ folder), then stops it:
 #   1. scripts/tests/display-timezone-db.test.ts: the sign-up's password step
 #      stores the zone on a vox account only (invalid → NULL, never a
-#      refusal); GET / PATCH /api/account/time-zone (vox only; reception /
+#      refusal); GET / PATCH /api/account/time-zone (vox and reception;
 #      leads → 403 time_zone_not_editable, nothing written; only that column
 #      moves; another account untouched); the fourth case (a save omitting it
 #      keeps it);

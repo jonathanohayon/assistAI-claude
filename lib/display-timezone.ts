@@ -15,10 +15,12 @@
 // Who writes users.time_zone on a VOX account:
 //   - the sign-up's password step (POST /api/auth/set-password { timeZone }),
 //     signupTimeZoneValue() below;
-//   - the tenant settings route (PATCH /api/account/time-zone), vox only;
+//   - the tenant settings route (PATCH /api/account/time-zone), vox and reception;
 //   - the admin (PATCH /api/admin/users/[userId] { timeZone }), unchanged.
-// On a RECEPTION or LEADS account the column drives the BOOKING zone (G2) and
-// stays admin-only: no tenant path writes it (VP decision, F4).
+// On a RECEPTION account the column also drives the BOOKING zone (G2). F4 kept it
+// admin-only; since 22/12 its owner sets it through the same settings route
+// (decided by tamaraAlbert, PM). The sign-up still stores nothing there.
+// On a LEADS account it stays admin-only: no tenant path writes it.
 
 import { canonicalTimeZone } from "@/lib/account-timezone";
 import type { Site } from "@/lib/sites";

@@ -10,8 +10,9 @@
 //        vox: GET { timeZone, effective }; PATCH valid → stored (canonical),
 //             null → NULL (effective Europe/Paris); invalid / a body WITHOUT
 //             timeZone → 400, row identical;
-//        reception / leads: GET and PATCH → 403 time_zone_not_editable, row
-//             md5 identical;
+//        reception: the same (NULL → Asia/Jerusalem), and ?bookings=1 counts
+//             the agent's own upcoming bookings (null when unknown);
+//        leads: GET and PATCH → 403 time_zone_not_editable, row md5 identical;
 //        signed out → 401; unverified PATCH → 403 email_unverified;
 //        only that column moves (md5 of the row minus time_zone), and another
 //        account's row is byte-identical;
@@ -25,6 +26,8 @@
 
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+
+import type { CalendarDouble } from "./fixtures/display-timezone/google";
 
 const url = process.env.DISPLAY_TZ_DB_TEST_URL;
 if (!url) {
@@ -216,7 +219,7 @@ async function main() {
   assert.equal(await md5Row(VOX_OTHER), otherBefore);
   ok("another vox account's row byte-identical through all of it");
 
-  for (const [site, uid, stored] of [["reception", REC, "Europe/Paris"], ["leads", LEADS, null]] as const) {
+  for (const [site, uid, stored] of [["leads", LEADS, null]] as const) {
     as(uid);
     const b = await md5Row(uid);
     assert.deepEqual(await get(), { status: 403, body: { error: "time_zone_not_editable" } }, `${site} GET`);
@@ -226,7 +229,69 @@ async function main() {
     assert.equal(await md5Row(uid), b, `${site}: row md5 identical`);
     assert.equal(await tzOf(uid), stored);
   }
-  ok("reception / leads tenant: GET and PATCH → 403 time_zone_not_editable, row md5 identical (the booking zone stays admin-only)");
+  ok("leads tenant: GET and PATCH → 403 time_zone_not_editable, row md5 identical");
+
+  // ── 2b. Reception: its owner sets the zone ─────────────────────────────
+  as(REC);
+  assert.deepEqual(await get(), { status: 200, body: { timeZone: "Europe/Paris", effective: "Europe/Paris" } }, "no Google read, no extra key");
+  const recRest = await md5RowButTz(REC);
+  assert.deepEqual(await patch({ timeZone: "america/new_york" }), { status: 200, body: { timeZone: "America/New_York", effective: "America/New_York" } });
+  assert.deepEqual(await patch({ timeZone: "Mars/Base" }), { status: 400, body: { error: "invalid_time_zone" } });
+  assert.deepEqual(await patch({}), { status: 400, body: { error: "invalid_time_zone" } });
+  assert.equal(await tzOf(REC), "America/New_York", "a refused save keeps the stored zone");
+  assert.deepEqual(await patch({ timeZone: null }), { status: 200, body: { timeZone: null, effective: "Asia/Jerusalem" } }, "reception's own default, never vox's");
+  assert.equal(await md5RowButTz(REC), recRest, "only time_zone moved");
+  ok("reception PATCH valid → stored; invalid / no key → 400; null → Asia/Jerusalem; only time_zone moved");
+
+  const { upcomingAgentBookings, BOOKINGS_READ_MS } = await import("../../lib/upcoming-bookings");
+  const cal: CalendarDouble = { answer: async () => ({ items: [] }), calls: [], connected: true };
+  (globalThis as unknown as { __tzCalendar: CalendarDouble }).__tzCalendar = cal;
+  const count = async () => {
+    const res = await tzRoute.GET(new NextRequest(`http://${HOST}/api/account/time-zone?bookings=1`, { headers: { host: HOST } }));
+    assert.equal(res.status, 200);
+    return (await res.json()) as Record<string, unknown>;
+  };
+  const inDays = (d: number) => ({ dateTime: new Date(Date.now() + d * 86_400_000).toISOString() });
+  assert.deepEqual(await count(), { timeZone: null, effective: "Asia/Jerusalem", upcomingBookings: 0 });
+  assert.equal(cal.calls.length, 0, "no Google connection: nothing read");
+  await db.execute(sql`UPDATE users SET google_refresh_token = 'mock' WHERE id = ${REC}`);
+  const booked = (uid: string, eventId: string, event = "book_success") => db.execute(sql`INSERT INTO events (user_id, source, event, message, metadata) VALUES (${uid}, 'calendar', ${event}, 'mock', ${JSON.stringify({ eventId })}::jsonb)`);
+  for (const e of ["b1", "b2", "b2", "past", "gone"]) await booked(REC, e); // b2 twice; "gone" was cancelled
+  await booked(VOX_OTHER, "theirs");
+  await booked(REC, "moved", "reschedule_success");
+  cal.answer = async () => ({
+    items: [
+      { id: "b1", start: inDays(1) },
+      { id: "b2", start: inDays(300) },
+      { id: "past", start: inDays(-0.01) }, // going on now
+      { id: "owner", start: inDays(2) }, // typed by the owner
+      { id: "theirs", start: inDays(2) }, // another account's booking id
+      { id: "moved", start: inDays(2) }, // the owner's event, moved by the agent
+      { id: "allday", start: { date: "2030-01-01" } },
+    ],
+  });
+  assert.equal((await count()).upcomingBookings, 2);
+  assert.equal(cal.calls[0].timeout, BOOKINGS_READ_MS);
+  assert.equal(cal.calls[0].query.singleEvents, true);
+  cal.answer = async () => ({ items: [{ id: "b1", start: inDays(1) }], nextPageToken: "more" });
+  assert.equal((await count()).upcomingBookings, null, "a partial list is not a count");
+  cal.answer = async () => Promise.reject(new Error("mock: calendar down"));
+  assert.equal((await count()).upcomingBookings, null);
+  cal.connected = false;
+  assert.equal((await count()).upcomingBookings, null, "a stored access that can't be used: unknown, not 0");
+  cal.connected = true;
+  cal.answer = () => new Promise(() => {});
+  const t0 = Date.now();
+  assert.equal(await upcomingAgentBookings(REC, Date.now(), 200), null);
+  assert.ok(Date.now() - t0 < 2000, "never waits past its limit");
+  const calls = cal.calls.length;
+  as(VOX);
+  assert.ok(!("upcomingBookings" in (await count())), "absent for vox");
+  assert.equal(cal.calls.length, calls, "vox: nothing read");
+  as(LEADS);
+  assert.equal((await tzRoute.GET(new NextRequest(`http://${HOST}/api/account/time-zone?bookings=1`))).status, 403);
+  await db.execute(sql`DELETE FROM events WHERE user_id IN (${REC}, ${VOX_OTHER})`);
+  ok("reception ?bookings=1 → only the agent's own upcoming bookings; null when partial / down / unusable / late; 0 when not connected; absent for vox");
 
   as(null);
   assert.equal((await get()).status, 401);
