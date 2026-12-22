@@ -47,7 +47,7 @@ import { DrawnCheck } from "./DrawnCheck";
 import { InfoTip, type VoxAgentTips } from "./InfoTip";
 import { Input, Select } from "./Field";
 import type { VoxLocale } from "./locales";
-import { dropsLeadingZero } from "@/lib/connectors/number-country-kind";
+import { dropsLeadingZero } from "@/lib/connectors/leading-zero";
 
 import type { CountryRows } from "./country-search";
 import { CountryPicker } from "./CountryPicker";

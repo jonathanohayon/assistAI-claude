@@ -15,7 +15,7 @@ import { CountryPicker } from "../../components/vox/CountryPicker";
 import { FLAG_CODES, flagPath } from "../../lib/connectors/flags";
 import type { FetchLike } from "../../lib/connectors/client/connector-requests";
 import { createWizard } from "../../lib/connectors/client/wizard-store";
-import { dropsLeadingZero } from "../../lib/connectors/number-country-kind";
+import { dropsLeadingZero } from "../../lib/connectors/leading-zero";
 import type { NumberCountries, NumberCountry } from "../../lib/connectors/number-country-kind";
 import en from "../../messages/vox/en.json";
 import fr from "../../messages/vox/fr.json";
@@ -111,6 +111,11 @@ void (async () => {
     assert.deepEqual([calls[3].body!.country, calls[3].body!.offerToken], ["US", "us"]);
     void w.setCountry("CA");
     assert.equal(w.get().number.country, "US", "no change while a number is being taken");
+    // The supplier is asked again: a slow answer keeps « Attribution du numéro… », and a second click sends nothing.
+    await new Promise((r) => setTimeout(r, 60));
+    void w.claim();
+    await settle();
+    assert.deepEqual([w.get().number.claiming, w.get().number.claimError, calls.length], [true, null, 4], "still taking, once");
     await calls[3].answer(400, { error: "country_unavailable" });
     const n = w.get().number;
     assert.deepEqual([n.offers, n.offer, n.proposeError, n.claimError, n.claiming, n.closed], [[], null, "country_unavailable", null, false, ["US"]]);

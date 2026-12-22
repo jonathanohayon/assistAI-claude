@@ -1190,7 +1190,7 @@
             "orders_closed": "Adding numbers opens soon.",
             "max_reached": "Your account has reached its number of numbers.",
             "extra_number_unavailable": "One more number is not offered on your account yet.",
-            "number_taken": "This number was just taken. See another one.",
+            "number_taken": "This number is no longer available. See another one.",
             "account_inactive": "Your account has no active plan: a number comes with the plan.",
             "claim_in_progress": "Your number is being assigned. Try again in a moment.",
             "claim_released": "This number was released. See another one.",
