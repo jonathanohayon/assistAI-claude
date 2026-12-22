@@ -11,10 +11,11 @@
 // The site default arrives from the server as a prop: no zone is named here.
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useId, useMemo, useState, type KeyboardEvent } from "react";
+import { useId, useMemo, useState } from "react";
 
 import { AuthNotice } from "./AuthPanel";
 import { Button } from "./Button";
+import { useSearchList } from "./use-search-list";
 import { filterTimeZones, saveTimeZone, supportedTimeZones, type TimeZoneError } from "./time-zone-client";
 
 /** The list shows at most this many matches; typing narrows it (the help line says so). */
@@ -50,8 +51,6 @@ export function TimeZonePicker({
 
   const [saved, setSaved] = useState<{ stored: string | null; effective: string }>({ stored, effective });
   const [query, setQuery] = useState(initialQuery);
-  const [open, setOpen] = useState(initialQuery !== "");
-  const [active, setActive] = useState(0);
   const [choice, setChoice] = useState<Option | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<TimeZoneError | null>(null);
@@ -67,33 +66,13 @@ export function TimeZonePicker({
     // defaultOption is derived from siteDefault + the copy, both stable here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [all, query, siteDefault]);
-  const optionId = (i: number) => `${listId}-${i}`;
-
   const pick = (o: Option) => {
     setChoice(o);
     setQuery(o.label);
-    setOpen(false);
     setError(null);
     setDone(false);
   };
-
-  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      if (!open) setOpen(true);
-      else setActive((i) => Math.min(options.length - 1, i + 1));
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setActive((i) => Math.max(0, i - 1));
-    } else if (e.key === "Enter") {
-      if (open && options[active]) {
-        e.preventDefault();
-        pick(options[active]);
-      }
-    } else if (e.key === "Escape") {
-      setOpen(false);
-    }
-  };
+  const { open, active, show, choose, listRef, optionId, inputProps } = useSearchList({ listId, count: options.length, pick: (i) => pick(options[i]), initialOpen: initialQuery !== "" });
 
   const onSave = async () => {
     setDone(false);
@@ -133,25 +112,16 @@ export function TimeZonePicker({
           className="vx-input vx-input--mono"
           dir="ltr"
           type="text"
-          role="combobox"
-          autoComplete="off"
-          spellCheck={false}
-          aria-autocomplete="list"
-          aria-expanded={open}
-          aria-controls={listId}
-          aria-activedescendant={open && options[active] ? optionId(active) : undefined}
+          {...inputProps}
           aria-describedby={error ? `${helpId} ${errorId}` : helpId}
           aria-invalid={error ? true : undefined}
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
             setChoice(null);
-            setActive(0);
-            setOpen(true);
+            show();
           }}
-          onFocus={() => setOpen(true)}
-          onBlur={() => setOpen(false)}
-          onKeyDown={onKeyDown}
+          onFocus={() => show(active)}
         />
         <p className="vx-field__help" id={helpId}>
           {t("searchHelp")}
@@ -161,7 +131,7 @@ export function TimeZonePicker({
             {t(`errors.${error}`)}
           </p>
         ) : null}
-        <ul id={listId} role="listbox" aria-label={t("search")} className="vx-tz__list" hidden={!open}>
+        <ul ref={listRef} id={listId} role="listbox" aria-label={t("search")} className="vx-tz__list" hidden={!open}>
           {open
             ? options.map((o, i) => (
                 <li
@@ -174,7 +144,7 @@ export function TimeZonePicker({
                   // mousedown, not click: the input's blur must not close the list first.
                   onMouseDown={(e) => {
                     e.preventDefault();
-                    pick(o);
+                    choose(i);
                   }}
                 >
                   <bdi dir="ltr">{o.label}</bdi>
