@@ -5,8 +5,8 @@
 // fail closed with 400 offer_invalid, hiding what the suite tests).
 import { issueOffer } from "../../../../lib/connectors/offer-token";
 
-export function offerFor(userId: string, connectorId: string, e164: string): string {
-  const token = issueOffer({ userId, connectorId, e164s: [e164] });
+export function offerFor(userId: string, connectorId: string, e164: string, country = "IL"): string {
+  const token = issueOffer({ userId, connectorId, e164s: [e164], terms: { country, type: "local", monthlyUsd: country === "IL" ? null : 1.15 } });
   if (!token) throw new Error("offerFor: no SECRETS_KEY in this suite (set a mock one before claiming)");
   return token;
 }
@@ -20,5 +20,5 @@ export function withOffer(userId: string, body: unknown): unknown {
   if (!body || typeof body !== "object" || Array.isArray(body)) return body;
   const b = body as Record<string, unknown>;
   if ("offerToken" in b || typeof b.connectorId !== "string" || typeof b.e164 !== "string") return body;
-  return { ...b, offerToken: offerFor(userId, b.connectorId, b.e164) };
+  return { ...b, offerToken: offerFor(userId, b.connectorId, b.e164, typeof b.country === "string" ? b.country : "IL") };
 }

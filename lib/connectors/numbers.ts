@@ -9,8 +9,8 @@
 //
 // Claim, in order (the claim ATTACHES the number to an existing connector:
 // the agent is created numberless and tested first, then gets its number):
-//   1. the body: country in CONNECTOR_NUMBER_COUNTRIES (else 400
-//      country_unavailable), an E.164 the provider could sell for it (real:
+//   1. the body: a country we know (else 400 country_unavailable; closed ones
+//      are refused at 3b), an E.164 the provider could sell for it (real:
 //      the country's prefix; dry: a +1555 mock), a UUID idempotencyKey, a
 //      UUID connectorId (REQUIRED); then THE OFFER (lib/connectors/
 //      offer-token.ts): a valid offerToken issued by propose to this account
@@ -23,6 +23,10 @@
 //      claim_released); the key used for ANOTHER connector → 409
 //      idempotency_conflict;
 //   3. per-account rate limit;
+//   3b. outside Israel, the country rule AGAIN (./number-countries.ts): our
+//      list, then the supplier: closed → 400 country_unavailable, dearer than
+//      offered → 400 offer_expired, this number gone → 409 number_taken, not
+//      readable → 502 purchase_failed; nothing bought in any of them;
 //   4. under the account lock (users row FOR UPDATE): the key again (a
 //      concurrent replay), the account active (active / trialing, or an
 //      admin), the connector (attachTargetRefusal: the caller's own and live,
@@ -99,7 +103,9 @@ import { claimConnectorId, claimKeyWhere } from "./claim-connector";
 import { e164Contains, parseContains } from "./number-contains";
 import { connectorsInTrial } from "./entitlement";
 import { attachRefusal, capRefuses, NUMBER_RULE_ACCOUNT_PICK, numberRuleRefusal, type NumberRuleRefusal } from "./number-rule";
-import { capHitAlert, connectorNumberDailyCap, israelHour, lockAndCountRecentPurchases, maskE164, purchaseAlert } from "./number-cap";
+import { capHitAlert, connectorNumberDailyCap, israelHour, lockAndCountRecentPurchases, maskE164, purchaseAlert, purchaseRefusedAlert } from "./number-cap";
+import { numberCountryDeps, numberTerms, recheckOffer } from "./number-countries";
+import { ALWAYS_OPEN_COUNTRY, DIAL_CODES } from "./number-country-rule";
 import { defaultConnectorLimits } from "./limits";
 import { loadConnectorsPage } from "./page";
 import {
@@ -113,9 +119,8 @@ import {
   retryFailedRelease,
   UNATTACHED_RELEASE_AFTER_MS,
 } from "./number-claims";
-import { COUNTRY_E164_PREFIX, connectorNumberCountry } from "./numbers-switch";
 import { isConnectorUuid } from "./validate";
-import { issueOffer, OFFER_MAX_NUMBERS, offerKey, offerTokenDeps, verifyOffer } from "./offer-token";
+import { issueOffer, OFFER_MAX_NUMBERS, offerKey, offerTerms, offerTokenDeps, verifyOffer } from "./offer-token";
 import { attachClaimedNumber, claimTarget, type ConnectorActor, type WriteOutcome } from "./write";
 
 /** The attach step, swappable by the tests (production never reassigns it). */
@@ -144,10 +149,16 @@ export const CLAIM_RATE = { windowMs: 60 * 60_000, perAccount: 10, global: 200 }
 
 const source = (a: ConnectorActor) => (a.viaAsUserId ? ("admin" as const) : ("web" as const));
 
+/** A country code we can name a number for, or null. It may still be closed: numberTerms decides. */
+export function knownCountry(raw: unknown): string | null {
+  const c = typeof raw === "string" ? raw.trim().toUpperCase() : "";
+  return Object.hasOwn(DIAL_CODES, c) ? c : null;
+}
+
 /** Whether `kind` could sell this E.164 in this country. */
 function sellable(kind: ProviderKind, country: string, e164: string): boolean {
   if (!E164_RE.test(e164)) return false;
-  return kind === "dry" ? isDryNumber(e164) : e164.startsWith(COUNTRY_E164_PREFIX[country] ?? "\u0000");
+  return kind === "dry" ? isDryNumber(e164) : e164.startsWith(`+${DIAL_CODES[country]}`);
 }
 
 async function rateLimited(bucket: string, accountId: string, rule: typeof CLAIM_RATE): Promise<NumbersOutcome | null> {
@@ -178,8 +189,8 @@ export async function proposeNumber(
   kind: ProviderKind,
   q: { country: string | null; exclude: string | null; connectorId?: string | null; contains?: string | null },
 ): Promise<NumbersOutcome> {
-  const country = connectorNumberCountry(q.country);
-  if (!country) return no(400, { error: "country_unavailable" });
+  const country = knownCountry(q.country);
+  if (!country || (country !== ALWAYS_OPEN_COUNTRY && !numberCountryDeps.worldOpen())) return no(400, { error: "country_unavailable" });
   if (!isConnectorUuid(q.connectorId)) return no(400, { error: "invalid_query", fields: ["connectorId"] });
   const connectorId = (q.connectorId as string).toLowerCase();
   const contains = parseContains(q.contains);
@@ -193,10 +204,12 @@ export async function proposeNumber(
       .slice(0, MAX_EXCLUDE),
   );
   // The vox try account (#669) never gets a number: read as absent.
-  const [account] = await db.select({ id: users.id }).from(users).where(and(eq(users.id, a.userId), notTryAccount(users.id))).limit(1);
+  const [account] = await db.select({ site: users.site }).from(users).where(and(eq(users.id, a.userId), notTryAccount(users.id))).limit(1);
   if (!account) return no(404, { error: "not_found" });
   const target = await claimTarget(db, connectorId);
   if (!target || target.userId !== a.userId || target.deletedAt !== null) return no(404, { error: "not_found" });
+  const terms = await numberTerms(country, account.site);
+  if (!terms) return no(400, { error: "country_unavailable" });
   // No key → no claim could ever pass: refuse before searching (fail closed).
   if (!offerKey()) return no(503, { error: "offer_unavailable" });
   const limited = await rateLimited("connector_number_propose", a.userId, PROPOSE_RATE);
@@ -204,7 +217,7 @@ export async function proposeNumber(
   let found;
   try {
     const provider = await numberClaimDeps.provider(kind);
-    found = await provider.search({ countryCode: country, limit: SEARCH_SIZE, ...(digits ? { contains: digits } : {}) });
+    found = await provider.search({ countryCode: country, limit: SEARCH_SIZE, ...(digits ? { contains: digits } : {}), ...(country === ALWAYS_OPEN_COUNTRY ? {} : { numberType: terms.type }) });
   } catch (e) {
     await logEvent({
       source: source(a),
@@ -216,7 +229,7 @@ export async function proposeNumber(
     });
     return no(502, { error: "search_failed" });
   }
-  const prefix = kind === "dry" ? DRY_PREFIX : (COUNTRY_E164_PREFIX[country] ?? "\u0000");
+  const prefix = kind === "dry" ? DRY_PREFIX : `+${DIAL_CODES[country]}`;
   const candidates = found.filter((n) => sellable(kind, country, n.e164) && !exclude.has(n.e164) && e164Contains(n.e164, digits, prefix));
   const taken = candidates.length
     ? new Set(
@@ -233,7 +246,7 @@ export async function proposeNumber(
     .filter((n) => !taken.has(n.e164) && !seen.has(n.e164) && seen.add(n.e164))
     .slice(0, OFFER_MAX_NUMBERS)
     .map((n) => ({ e164: n.e164, ...(n.label ? { label: n.label } : {}) }));
-  const offerToken = numbers.length ? issueOffer({ userId: a.userId, connectorId, e164s: numbers.map((n) => n.e164) }) : null;
+  const offerToken = numbers.length ? issueOffer({ userId: a.userId, connectorId, e164s: numbers.map((n) => n.e164), terms }) : null;
   return { ok: true, status: 200, body: { numbers, number: numbers[0] ?? null, offerToken } };
 }
 
@@ -242,10 +255,10 @@ export async function proposeNumber(
 /** offerToken: propose's token ("" when the body had none: refused as offer_invalid by the claim). */
 export type ClaimInput = { e164: string; country: string; idempotencyKey: string; connectorId: string; offerToken: string };
 
-/** The body → the input, or a 400 (country_unavailable first: FR is refused as such). */
+/** The body → the input, or a 400 (country_unavailable first). */
 export function parseClaim(body: unknown): { ok: true; value: ClaimInput } | { ok: false; outcome: NumbersOutcome } {
   const b = (typeof body === "object" && body !== null && !Array.isArray(body) ? body : {}) as Record<string, unknown>;
-  const country = connectorNumberCountry(b.country);
+  const country = knownCountry(b.country);
   if (typeof b.country === "string" && !country) return { ok: false, outcome: no(400, { error: "country_unavailable" }) };
   const bad: string[] = [];
   if (!country) bad.push("country");
@@ -316,15 +329,35 @@ async function safeAlert(args: Parameters<typeof numberClaimDeps.alert>[0]): Pro
 }
 
 export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: ClaimInput): Promise<NumbersOutcome> {
+  if (input.country !== ALWAYS_OPEN_COUNTRY && !numberCountryDeps.worldOpen()) return no(400, { error: "country_unavailable" });
   if (!sellable(kind, input.country, input.e164)) return no(400, { error: "invalid_body", fields: ["e164"] });
   // THE OFFER: only a number propose offered THIS account for THIS connector,
   // in the last OFFER_TTL_MS. Before the replay, the rate limit and any write.
-  const offer = verifyOffer(input.offerToken, { userId: a.userId, connectorId: input.connectorId, e164: input.e164 }, offerKey(), offerTokenDeps.now());
+  const offer = verifyOffer(input.offerToken, { userId: a.userId, connectorId: input.connectorId, e164: input.e164, country: input.country }, offerKey(), offerTokenDeps.now());
   if (offer) return no(400, { error: offer });
   const [prior] = await findKey(db, a.userId, input.idempotencyKey);
   if (prior) return replay(prior, input.connectorId);
   const limited = await rateLimited("connector_number_claim", a.userId, CLAIM_RATE);
   if (limited) return limited;
+  // The offer's terms, asked again: our list, then the supplier itself. After
+  // the replay (a claim already made is answered whatever the country became).
+  const terms = offerTerms(input.offerToken);
+  const [buyer] = await db.select({ site: users.site }).from(users).where(eq(users.id, a.userId)).limit(1);
+  if (!(await numberTerms(input.country, buyer?.site ?? null))) return no(400, { error: "country_unavailable" });
+  try {
+    const refusal = await recheckOffer(kind, terms, input.e164);
+    if (refusal) return no(refusal === "number_taken" ? 409 : 400, { error: refusal });
+  } catch (e) {
+    await logEvent({
+      source: source(a),
+      event: "connector_number_search_failed",
+      level: "error",
+      userId: a.userId,
+      ...connectorNumberSearchFailedEvent({ country: input.country, provider: kind }, e),
+    });
+    // Nothing was bought.
+    return no(502, { error: "purchase_failed" });
+  }
   const catalogue = await getCatalogueRow();
   const limits = catalogue.connectorLimits ?? defaultConnectorLimits();
 
@@ -474,6 +507,7 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
   }
   if (!result.ok) {
     await reportClaimPurchaseFailure(a, kind, claimId, input.connectorId, result);
+    if (result.stage === "purchase") await safeAlert(purchaseRefusedAlert({ claimId, country: input.country, accountId: a.userId, text: result.error }));
     return no(502, { error: "purchase_failed" });
   }
   await logEvent({
@@ -486,7 +520,7 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
   });
   if (watched) {
     await safeAlert(
-      purchaseAlert({ claimId, accountId: a.userId, site: watched.site, plan: watched.plan, country: input.country, e164: result.purchased.phoneNumber, count: watched.count, cap }),
+      purchaseAlert({ claimId, accountId: a.userId, site: watched.site, plan: watched.plan, country: input.country, monthlyUsd: terms.monthlyUsd, e164: result.purchased.phoneNumber, count: watched.count, cap }),
     );
   }
   return claimed(a.userId, { phoneNumberId: result.value, e164: result.purchased.phoneNumber, connectorId: input.connectorId });

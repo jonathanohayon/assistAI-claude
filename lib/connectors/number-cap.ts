@@ -106,12 +106,14 @@ export type PurchaseAlertInput = {
   site: string;
   plan: "trial" | "paid" | "admin";
   country: string;
+  /** null = not known. */
+  monthlyUsd: number | null;
   e164: string;
   count: number;
   cap: number;
 };
 
-/** The per-purchase alert: account id, site, trial / paid, country, the masked number, count / cap. */
+/** The per-purchase alert: account id, site, trial / paid, country, monthly price, the masked number, count / cap. */
 export function purchaseAlert(p: PurchaseAlertInput) {
   return {
     key: `number_purchased:${p.claimId}`,
@@ -123,9 +125,32 @@ export function purchaseAlert(p: PurchaseAlertInput) {
       `Site: ${p.site}`,
       `Plan: ${p.plan}`,
       `Country: ${p.country}`,
+      `Price: ${p.monthlyUsd === null ? "not known" : `$${p.monthlyUsd.toFixed(2)} a month`}`,
       `Number: ${maskE164(p.e164)}`,
       `Purchases in the last 24 h: ${p.count} / ${p.cap}`,
       `Claim: ${p.claimId}`,
+    ].join("\n"),
+  };
+}
+
+/**
+ * The supplier REFUSED a purchase (nothing bought), at most once an hour per
+ * country: it may now ask for an address where it did not. `text`: its answer,
+ * of which only the numeric code is kept.
+ */
+export function purchaseRefusedAlert(p: { claimId: string; country: string; accountId: string; text: string }) {
+  const code = /"code"\s*:\s*(\d{3,6})/.exec(p.text)?.[1];
+  return {
+    key: `number_purchase_refused:${p.country}`,
+    subject: "Connector number purchase refused by the supplier",
+    severity: "warning" as const,
+    dedupMs: 3600_000,
+    body: [
+      `Country: ${p.country}`,
+      `Supplier code: ${code ?? "none"}`,
+      `Account: ${p.accountId}`,
+      `Claim: ${p.claimId}`,
+      "Nothing was bought. If it repeats, the country may now need an address or documents.",
     ].join("\n"),
   };
 }
