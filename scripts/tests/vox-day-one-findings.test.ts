@@ -32,8 +32,10 @@ import type { VoxAccountDeps } from "../../app/vox-site/[locale]/compte/account-
 import { renderWizardPage } from "../../app/vox-site/[locale]/compte/render";
 import { lastTestRowText } from "../../components/vox/AgentEditor";
 import { voxAgentOf } from "../../components/vox/agents";
+import { AgentWizard } from "../../components/vox/AgentWizard";
 import { VOX_MESSAGES, voxMessages, voxT } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
+import { numberCountryLine } from "../../components/vox/number-country";
 import { formatVoxMoney, voxPricing } from "../../components/vox/pricing";
 import { ToastProvider } from "../../components/vox/Toast";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
@@ -386,9 +388,38 @@ async function main() {
   }
   console.log("  ✓ F5: « Dernier test » follows a pass / a failure at once, in the account's zone (F4); a refusal leaves it");
 
-  // ── F6: the country, chosen before the purchase (the field: vox-number-countries.test.ts) ────
+  // ── F6: the country, said before the purchase, from the configuration ────
   {
-    assert.ok(CONNECTOR_NUMBER_COUNTRIES.includes(WIZARD_COUNTRY), "the wizard's fallback country is a configured one");
+    assert.deepEqual([...CONNECTOR_NUMBER_COUNTRIES], ["IL"], "the configured countries (update the expectations below with them)");
+    assert.ok(CONNECTOR_NUMBER_COUNTRIES.includes(WIZARD_COUNTRY), "the wizard's country is a configured one");
+    const fr = voxT("fr");
+    const en = voxT("en");
+    const say = (l: VoxLocale, countries?: string[], prefixes?: Record<string, string>) => {
+      const line = numberCountryLine(l, countries, prefixes);
+      return line ? (l === "fr" ? fr : en)(line.key, line.values) : null;
+    };
+    // VP 14/12: the sentence invites a pick from the list (said only where the list is shown, numbers open).
+    assert.equal(say("fr"), "Choisissez un numéro israélien (+972) parmi ceux proposés.");
+    assert.equal(say("en"), "Pick an Israeli number (+972) from the ones offered.");
+    // Several countries: all of them, named per locale.
+    assert.equal(say("fr", ["IL", "FR"], { IL: "+972", FR: "+33" }), "Votre numéro sera pris dans l'un de ces pays : Israël (+972) ou France (+33).");
+    assert.equal(say("en", ["IL", "FR"], { IL: "+972", FR: "+33" }), "Your number will be taken in one of these countries: Israel (+972) or France (+33).");
+    // One country with no phrase yet: its name from Intl, never a blank or another country.
+    assert.equal(say("fr", ["FR"], { FR: "+33" }), "Votre numéro sera pris dans ce pays : France (+33).");
+    assert.equal(say("fr", []), null);
+    // The page: the sentence on the number step BEFORE the offer / the claim; none when numbers are closed.
+    for (const l of VOX_LOCALES) {
+      const props = { locale: l, allowedPorts: ALLOWED_PORTS, resume: { id: uuid(), name: "agent-commandes", mode: "lead" as const }, supportHref: null, voiceChoice: null };
+      const open = wrap(l, h(AgentWizard, { ...props, numbersOpen: true }));
+      const sentence = say(l)!;
+      const at = text(open).indexOf(sentence);
+      assert.ok(at >= 0 && open.includes("data-number-country"), `${l}: « ${sentence} » on the number step`);
+      // No number proposed yet in this static render: the list's label is hidden (VP 14/12), so the order is read against the list panel.
+      const split = open.indexOf('data-wizard-split="number"');
+      assert.ok(split > 0 && open.indexOf("data-number-country") < split, `${l}: said before the offer (the list panel)`);
+      const closed = wrap(l, h(AgentWizard, { ...props, numbersOpen: false }));
+      assert.ok(!closed.includes("data-number-country"), `${l}: numbers closed → no country sentence`);
+    }
     // Never typed in the component.
     const src = readFileSync(path.join(ROOT, "components/vox/AgentWizard.tsx"), "utf8");
     for (const literal of ["+972", "972", "israélien", "Israeli", "Israël", "Israel", '"IL"']) assert.ok(!src.includes(literal), `AgentWizard.tsx never types ${literal}`);

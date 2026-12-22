@@ -217,7 +217,7 @@
       "media": {
         "label": "Sample call with two agents, coming soon",
         "title": "Conference with your agents",
-        "mode": "hands-free",
+          "mode": "hands-free",
         "you": "You",
         "speaker": "{who}: ",
         "agents": {
@@ -1121,22 +1121,8 @@
         },
         "number": {
           "intro": "Your agent gets its own number. Your callers dial it to talk to it.",
-          "countryPick": {
-            "label": "Country",
-            "help": "Search by name, country code or dialling code.",
-            "soon": "Soon",
-            "noMatch": "No country matches.",
-            "reasons": {
-              "documents": "Documents required",
-              "price": "Too expensive for the current plan",
-              "unavailable": "Not offered yet"
-            },
-            "reasonsFull": {
-              "documents": "Soon: this country asks for documents",
-              "price": "Soon: too expensive for the current plan",
-              "unavailable": "Soon: not offered in this country yet"
-            }
-          },
+          "country": "Pick {phrase} ({prefix}) from the ones offered.",
+          "countries": "{count, plural, one {Your number will be taken in this country: {list}.} other {Your number will be taken in one of these countries: {list}.}}",
           "offer": "Numbers offered",
           "picked": "Number picked",
           "another": "See other numbers",
@@ -1149,12 +1135,10 @@
           "taking": "Assigning the number…",
           "loading": "Looking for a number…",
           "none": "No number is available right now. Try again later.",
-          "noneCountry": "No number is available in this country right now. Pick another country or try again later.",
           "noneContains": "No available number contains “{digits}”. Try other digits or clear the field.",
           "contains": {
             "label": "Contains",
-            "hint": "Optional: digits the number must contain ({min} to {max}).",
-            "hintZero": "Optional: digits the number must contain ({min} to {max}), without the leading zero.",
+            "hint": "Optional: digits the number must contain ({min} to {max}), without the leading zero.",
             "search": "Search",
             "invalid": "Enter {min} to {max} digits, or clear the field."
           },
@@ -1250,7 +1234,7 @@
         "timeZone": {
           "title": "Time zone",
           "row": "Current time zone",
-          "hint": "Dates and times in your space are shown in this zone.",
+          "hint": "Dates and times in your space are shown in this zone. Your agent also gives the date and time in this time zone.",
           "default": "(default)",
           "search": "Choose a time zone",
           "searchHelp": "Type a city or a region, for example Paris or New York.",

@@ -3401,125 +3401,6 @@
     min-width: 0;
     max-inline-size: 16ch;
   }
-  /* « Pays »: the field with the chosen flag, and the list over the page (the numbers below don't jump). */
-  .vx-country__field {
-    position: relative;
-    max-width: 34rem;
-  }
-  .vx-wizard__contains + .vx-field__help,
-  .vx-country > .vx-field__help {
-    margin-block-start: 8px;
-  }
-  .vx-country__flag {
-    flex: none;
-    width: 24px;
-    height: 16px;
-    overflow: hidden;
-    background: var(--vx-surface-inset);
-    box-shadow: var(--vx-ring-hair) var(--vx-line);
-  }
-  .vx-country__flag img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-  .vx-country__field > .vx-country__flag {
-    position: absolute;
-    inset-inline-start: 14px;
-    inset-block-start: calc((var(--vx-hit) - 16px) / 2);
-    pointer-events: none;
-  }
-  .vx-country__field > .vx-input {
-    padding-inline: 50px 36px;
-  }
-  .vx-country__field > .vx-input[data-typing] {
-    padding-inline-start: 12px;
-  }
-  .vx-country__field::after {
-    content: "";
-    position: absolute;
-    inset-inline-end: 14px;
-    inset-block-start: calc(var(--vx-hit) / 2 - 2px);
-    border: var(--vx-caret) solid transparent;
-    border-block-start-color: var(--vx-on-surface);
-    border-block-end-width: 0;
-    pointer-events: none;
-  }
-  .vx-country__pop {
-    position: absolute;
-    z-index: 5;
-    inset-inline: 0;
-    inset-block-start: calc(100% + 4px);
-    overflow: hidden;
-    background: var(--vx-surface-raised);
-    border: var(--vx-border-field);
-    border-radius: var(--vx-radius-field);
-    box-shadow: var(--vx-shadow-card);
-  }
-  .vx-country__pop[hidden] {
-    display: none;
-  }
-  .vx-country__list {
-    max-height: 20rem;
-    overflow-y: auto;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .vx-country__opt {
-    display: grid;
-    grid-template-columns: 24px minmax(0, 1fr) auto;
-    align-items: center;
-    column-gap: 12px;
-    min-height: var(--vx-hit);
-    padding: 6px 14px;
-    font-size: var(--vx-text-body-sm);
-    color: var(--vx-on-surface);
-    cursor: pointer;
-  }
-  .vx-country__opt[data-chosen] .vx-country__name {
-    font-weight: var(--vx-weight-bold);
-  }
-  .vx-country__opt[aria-selected="true"] {
-    background: var(--vx-surface);
-    box-shadow: var(--vx-ring-mark) var(--vx-accent);
-  }
-  .vx-country__opt[aria-disabled] {
-    color: var(--vx-on-surface-muted);
-    cursor: default;
-  }
-  .vx-country__dial {
-    font-family: var(--vx-font-mono);
-    font-variant-numeric: tabular-nums;
-  }
-  .vx-country__why {
-    grid-column: 2 / -1;
-    padding-block-end: 4px;
-    font-size: var(--vx-text-label);
-  }
-  .vx-country__list ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .vx-country__head {
-    margin: 0;
-    padding: 12px 14px 6px;
-    border-block-start: var(--vx-border-hair);
-    font-family: var(--vx-font-mono);
-    font-size: var(--vx-text-label);
-    font-weight: var(--vx-weight-bold);
-    color: var(--vx-on-surface);
-  }
-  .vx-country__list > [role="group"]:first-child .vx-country__head {
-    border-block-start: 0;
-  }
-  .vx-country__none {
-    margin: 0;
-    padding: 12px 14px;
-    color: var(--vx-on-surface-muted);
-  }
   .vx-wizard__main {
     display: grid;
     gap: 16px;
@@ -3544,9 +3425,6 @@
     font-size: var(--vx-text-data);
     font-weight: var(--vx-weight-semibold);
     unicode-bidi: isolate;
-  }
-  .vx-numbers__more {
-    margin-block-start: var(--vx-space-3);
   }
   /* the number step's row with no number drawn (empty / error): no « Numéros
      proposés » label, so no key column either (VP 14/12) */

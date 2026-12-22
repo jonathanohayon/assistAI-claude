@@ -75,10 +75,6 @@ export type DetailsProblem =
   | { field: "form"; reason: CreateRefusal };
 
 export type NumberState = {
-  /** The country searched and claimed in (setCountry). */
-  country: string;
-  /** Countries the server refused since the page loaded: shown as not offered, never asked for again. */
-  closed: readonly string[];
   /** The offered number (E.164, as the API gave it): the one a claim takes (offers[0] unless chooseOffer picked another), or null. */
   offer: string | null;
   /** The current proposal's numbers still claimable (failed / taken ones dropped), the API's order. */
@@ -172,8 +168,6 @@ export type WizardInput = {
    * null / absent = not known to be refused.
    */
   numberRefusal?: ClaimRefusal | null;
-  /** The country chosen at first (the server's default); absent = WIZARD_COUNTRY. */
-  country?: string;
   /**
    * After EVERY successful write: the create (« Continuer »), a step-1 change (PATCH), a test the
    * server stored, a number claimed: the app shell's rail re-reads (components/vox/rail-refresh.ts).
@@ -184,9 +178,7 @@ export type WizardInput = {
 
 export type WizardResume = { id: string; name: string; mode: ConnectorMode; url?: string; lastTestAt?: string | null; lastTestOk?: boolean | null };
 
-const freshNumber = (country: string, closed: readonly string[] = []): NumberState => ({
-  country,
-  closed,
+const freshNumber = (): NumberState => ({
   offer: null,
   offers: [],
   offerToken: null,
@@ -257,7 +249,6 @@ export function createWizard(input: WizardInput) {
   const newKey = input.newKey ?? (() => crypto.randomUUID());
   const retryDelayMs = input.retryDelayMs ?? 1500;
   const resume = input.resume;
-  const country = input.country ?? WIZARD_COUNTRY;
   // A resumed agent: the server hands its own voiceChoice (initialVoiceId =
   // its current voice); only a CHANGE is sent.
   let saved: CreateBody | null = resume ? { name: resume.name, url: resume.url ?? "", mode: resume.mode } : null;
@@ -271,7 +262,7 @@ export function createWizard(input: WizardInput) {
     urlKept: !!resume && !resume.url,
     test: null,
     lastTest: { lastTestAt: resume?.lastTestAt ?? null, lastTestOk: resume?.lastTestOk ?? null },
-    number: input.numberRefusal ? { ...freshNumber(country), blocked: true, claimError: input.numberRefusal } : freshNumber(country),
+    number: input.numberRefusal ? { ...freshNumber(), blocked: true, claimError: input.numberRefusal } : freshNumber(),
   };
   const listeners = new Set<() => void>();
   const set = (patch: Partial<WizardState>) => {
@@ -284,8 +275,6 @@ export function createWizard(input: WizardInput) {
   const goTo = (step: WizardStep) => set({ step, secret: step === "details" ? state.secret : null, problem: null });
 
   let claimInFlight: Promise<void> | null = null;
-  /** The latest search: an older one's answer (the country changed meanwhile) is dropped. */
-  let search = 0;
 
   /** keepClaimError: the automatic re-proposal after a stale offer keeps its line. */
   const proposeNow = async (keepClaimError = false) => {
@@ -297,12 +286,10 @@ export function createWizard(input: WizardInput) {
     // A CHANGED filter starts a fresh exclude list: the numbers shown under the
     // previous filter must not hide new matches (a false « none matches »).
     const base = filter.digits === state.number.searchedContains ? state.number.shown : [];
-    const mine = ++search;
-    const r = await req.propose(state.connector.id, base, filter.digits, state.number.country);
-    if (mine !== search) return;
+    const r = await req.propose(state.connector.id, base, filter.digits);
     const none = { offer: null, offers: [], offerToken: null, searchedContains: filter.digits, shown: base };
-    if (!r.ok) return setNumber({ offerState: "refused", proposeError: r.refused, ...none, ...(r.refused === "country_unavailable" ? { closed: [...state.number.closed, state.number.country] } : {}) });
-    if (!r.numbers.length) return setNumber({ offerState: "none", ...none, shown: [] }); // « Réessayer »: every number again, the ones already shown too
+    if (!r.ok) return setNumber({ offerState: "refused", proposeError: r.refused, ...none });
+    if (!r.numbers.length) return setNumber({ offerState: "none", ...none });
     const shown = [...base, ...r.numbers.filter((e) => !base.includes(e))];
     setNumber({ offerState: "ready", offers: r.numbers, offer: r.numbers[0], offerToken: r.offerToken, shown, searchedContains: filter.digits });
   };
@@ -322,8 +309,7 @@ export function createWizard(input: WizardInput) {
     const attempt = a && a.connectorId === connector.id && a.e164 === offer ? a : { key: newKey(), connectorId: connector.id, e164: offer };
     setNumber({ attempt, claiming: true, claimError: null });
     const offerToken = state.number.offerToken ?? "";
-    const attemptCountry = state.number.country;
-    const send = () => req.claim({ connectorId: attempt.connectorId, e164: attempt.e164, country: attemptCountry, idempotencyKey: attempt.key, offerToken });
+    const send = () => req.claim({ connectorId: attempt.connectorId, e164: attempt.e164, country: WIZARD_COUNTRY, idempotencyKey: attempt.key, offerToken });
     // A twin request still buying: a few short automatic retries with the SAME
     // key (the server then answers the twin's result), then the sentence.
     let r = await send();
@@ -336,10 +322,6 @@ export function createWizard(input: WizardInput) {
       // The number is bought AND attached: the agent's state changes, the rail's mark follows.
       input.onChanged?.();
       return;
-    }
-    // The country closed since its numbers were proposed: none of them can be taken, the proposal's own sentence says so.
-    if (r.refused === "country_unavailable") {
-      return setNumber({ claiming: false, attempt: null, offers: [], offer: null, offerToken: null, offerState: "refused", proposeError: r.refused, closed: [...state.number.closed, attemptCountry] });
     }
     const keep = CLAIM_RETRY_SAME_KEY.includes(r.refused);
     const blocked = CLAIM_BLOCKING.includes(r.refused);
@@ -427,14 +409,6 @@ export function createWizard(input: WizardInput) {
     },
     /** "En voir un autre" (or the first proposal on a resumed agent): every shown number excluded, a fresh token. The « contient » field applies. */
     propose,
-    /** Another country: the digits filter and everything shown so far are dropped, then its numbers are searched. */
-    async setCountry(code: string) {
-      const n = state.number;
-      if (code === n.country || n.closed.includes(code) || n.claiming || n.claimed || n.blocked) return;
-      search++;
-      setNumber(freshNumber(code, n.closed));
-      await propose();
-    },
     /** The « contient » field (#722): typed text only; nothing is sent until the next proposal. */
     setContains(text: string) {
       if (state.number.claiming) return;

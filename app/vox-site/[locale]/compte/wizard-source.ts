@@ -30,12 +30,10 @@ import { notFound, redirect } from "next/navigation";
 
 import type { VoxAddView, VoxAgentsView } from "@/components/vox/agents";
 import type { VoxLocale } from "@/components/vox/locales";
-import { countryRows, type CountryRows } from "@/components/vox/country-search";
 import { voxAgentHref, voxResumeHref } from "@/components/vox/routes";
 import { voxVoiceChoiceView, type VoxVoiceChoice } from "@/components/vox/voices";
 import { NUMBER_COST_KINDS, NUMBER_GATE_REFUSALS, type NumberStanding } from "@/lib/connectors/number-cost-kind";
-import { COUNTRY_E164_PREFIX, connectorNumbersOpen } from "@/lib/connectors/numbers-switch";
-import { WIZARD_COUNTRY } from "@/lib/connectors/client/wizard-requests";
+import { connectorNumbersOpen } from "@/lib/connectors/numbers-switch";
 import type { WizardResume } from "@/lib/connectors/client/wizard-store";
 import { ALLOWED_PORTS } from "@/lib/net/safe-url";
 import type { TrialDeferred } from "@/lib/trial-history";
@@ -63,8 +61,6 @@ export type VoxWizardView =
       numberCost: NumberStanding["cost"];
       /** The claim gate's refusal at page load (VP 14/12); null = not refused (or unknown). */
       numberRefusal: NumberStanding["refusal"];
-      /** The country field's rows, named here; null = numbers closed, no field. */
-      numberCountries: CountryRows | null;
       /** The agents this account may have (page.limits.max, the limits in force): the create's trial_limit sentence names it. */
       agentMax: number;
     };
@@ -108,7 +104,6 @@ export function voxWizardView(
     voiceChoice: null,
     numberCost: null,
     numberRefusal: null,
-    numberCountries: null,
     agentMax: view.max,
   };
 }
@@ -122,27 +117,14 @@ export async function loadVoxWizard(locale: VoxLocale, deps: VoxAccountDeps, res
   if (w.kind !== "wizard") return { ...w, trialReused, trialDeferred };
   // The voice choice is read on the server (the same reader as GET
   // …/connectors/voice-choice, or the resumed agent's own as GET [id]).
-  const [choice, detail, standing, numberCountries] = await Promise.all([
+  const [choice, detail, standing] = await Promise.all([
     deps.loadVoiceChoice ? deps.loadVoiceChoice(userId, w.resume?.id ?? null) : null,
     // B7: a resumed agent's saved address, shown in its field.
     w.resume && deps.loadDetail ? deps.loadDetail(userId, w.resume.id) : null,
     wizardNumberStanding(userId, w.numbersOpen, deps),
-    wizardNumberCountries(userId, w.numbersOpen, locale, deps),
   ]);
   const resume = w.resume && detail?.url ? { ...w.resume, url: detail.url } : w.resume;
-  return { ...w, resume, voiceChoice: voxVoiceChoiceView(choice), trialReused, numberCost: standing.cost, numberRefusal: standing.refusal, numberCountries, trialDeferred };
-}
-
-/** The country field's rows, only when numbers are open. Not read, or none to choose → the launch country alone, no error. */
-export async function wizardNumberCountries(userId: string, numbersOpen: boolean, locale: VoxLocale, deps: Pick<VoxAccountDeps, "loadNumberCountries">): Promise<CountryRows | null> {
-  if (!numbersOpen) return null;
-  const alone = () => countryRows({ countries: [{ code: WIZARD_COUNTRY, dialCode: COUNTRY_E164_PREFIX[WIZARD_COUNTRY].slice(1), available: true }], defaultCountry: WIZARD_COUNTRY }, locale);
-  if (!deps.loadNumberCountries) return alone();
-  try {
-    return countryRows(await deps.loadNumberCountries(userId), locale) ?? alone();
-  } catch {
-    return alone();
-  }
+  return { ...w, resume, voiceChoice: voxVoiceChoiceView(choice), trialReused, numberCost: standing.cost, numberRefusal: standing.refusal, trialDeferred };
 }
 
 const NO_STANDING: NumberStanding = { cost: null, refusal: null };
