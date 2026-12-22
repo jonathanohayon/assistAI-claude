@@ -105,6 +105,7 @@ const CRM_ANIM_CSS = `
 
 export function CrmClient({
   events,
+  timeZone,
   contacts,
   googleConnected,
   tokenExpired,
@@ -114,6 +115,8 @@ export function CrmClient({
   isAdmin,
 }: {
   events: CalendarEvent[];
+  /** The account's zone, for the calendar's hours. */
+  timeZone: string;
   contacts: Contact[];
   googleConnected: boolean;
   tokenExpired: boolean;
@@ -356,7 +359,7 @@ export function CrmClient({
               ) : (
                 <>
                   <CalendarSettings initialSelectedId={selectedCalendarId} />
-                  <CalendarTable initialEvents={events} />
+                  <CalendarTable initialEvents={events} timeZone={timeZone} />
                 </>
               )}
               </>
