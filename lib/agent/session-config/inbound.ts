@@ -734,9 +734,8 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     // G2: the account's time zone (IANA) for the worker's per-call context,
     // ONLY when the account has one stored; absent when NULL (= Asia/Jerusalem,
     // the payload byte-identical). An invalid stored value → Asia/Jerusalem +
-    // one admin alert per account per day. F4: a VOX account's zone is
-    // display-only for now (absent here, as if NULL; tenant.user.site carries
-    // the rule, lib/account-timezone.ts callPathStoredTimeZone).
+    // one admin alert per account per day. A VOX account too (its stored
+    // Asia/Jerusalem is absent: the worker's own default).
     ...timeZoneField(tenant.user, fx.alertAdmins),
     updatedAt,
     // Template per-call avec placeholders {date_fr}, {iso_date}, {time},
