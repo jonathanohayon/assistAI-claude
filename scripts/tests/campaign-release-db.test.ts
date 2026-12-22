@@ -16,8 +16,9 @@
 //     nothing for the customer but the contact's own status: no
 //     campaign_call_done, no campaign_calls row; ONE admin-only
 //     campaign_contact_released event per pass, with no account;
-//   - a running campaign with at least one contact and none queued, claimed
-//     or calling → 'completed' (a contact queued for later counts as left);
+//   - a running campaign with at least one contact that is NOT a test call
+//     and no contact at all queued, claimed or calling → 'completed' (a
+//     contact queued for later counts as left; a test call in progress too);
 //   - both run on every cron tick, in CAMPAIGN_DISPATCH off, dry and on;
 //   - the dispatcher's requeue and unclaim leave a row alone when something
 //     else changed it since the claim / the mark.
@@ -88,6 +89,7 @@ interface ReleaseModule {
     executor?: Executor;
     log?: (line: string) => void;
     logError?: (...args: unknown[]) => void;
+    writeEvent?: (ev: { source: string; event: string; message: string; metadata?: Record<string, unknown> }) => Promise<void>;
   }) => Promise<ReleaseSummary>;
 }
 const RELEASE_MODULE = ["..", "..", "lib", "campaigns", "release"].join("/");
@@ -761,6 +763,150 @@ async function main() {
     assert.deepEqual(consoleRows.map((e) => String(e.event)), ["campaign_dial"], "the campaign console's query returns the campaign's own events only");
     const [byUser] = await rows(sql`SELECT count(*)::int AS n FROM events WHERE event = 'campaign_contact_released' AND user_id IS NOT NULL`);
     assert.equal(Number(byUser.n), 0, "no release event carries an account");
+  });
+
+  // A test call's contact (the test-call route writes vars {"__test":"true"})
+  // is not a contact the campaign has to finish: alone, it must never complete
+  // the campaign (leads imported a minute later would sit queued in a
+  // completed campaign). While it is in a call it still keeps the campaign open.
+  const TEST_CALL = { vars: { __test: "true" } };
+  await test("17a completion ignores test calls: a running campaign with only a failed test contact stays running", async () => {
+    const c = await campaign(1, "running");
+    await contact(1, c, { status: "failed", attempts: 1, createdAgoMin: 30, ...TEST_CALL });
+    await contact(2, c, { status: "completed", attempts: 1, callState: "ended", stateAgoMin: 20, createdAgoMin: 30, ...TEST_CALL });
+    assert.deepEqual((await runRelease()).summary, { released: 0, completed: 0, limitReached: false });
+    assert.deepEqual(await campaignRow(c), { status: "running", completedAt: null });
+    assert.deepEqual(await release().completeFinishedCampaigns(db as never, { campaignId: c }), [], "scoped sweep: not completed either");
+  });
+
+  await test("17b completion ignores test calls: a failed test contact plus final real contacts completes", async () => {
+    const c = await campaign(1, "running");
+    await contact(1, c, { status: "failed", attempts: 1, createdAgoMin: 30, ...TEST_CALL });
+    await contact(2, c, { status: "no_answer", attempts: 1, createdAgoMin: 300 });
+    await contact(3, c, { status: "completed", attempts: 1, createdAgoMin: 300 });
+    assert.deepEqual((await runRelease()).summary, { released: 0, completed: 1, limitReached: false });
+    const row = await campaignRow(c);
+    assert.equal(row.status, "completed");
+    assert.notEqual(row.completedAt, null);
+  });
+
+  await test("17c a test call still in progress keeps the campaign open: test contact 'calling', real contacts final: stays running", async () => {
+    const c = await campaign(1, "running");
+    const inTest = await contact(1, c, { status: "calling", attempts: 1, callState: "", stateAgoMin: null, createdAgoMin: 5, ...TEST_CALL });
+    await contact(2, c, { status: "failed", attempts: 3, createdAgoMin: 300 });
+    assert.deepEqual((await runRelease()).summary, { released: 0, completed: 0, limitReached: false });
+    assert.deepEqual(await campaignRow(c), { status: "running", completedAt: null });
+    assert.equal((await read(inTest)).status, "calling");
+    // Once that test call is over (released here, 91 minutes old) the real contacts decide.
+    await db.execute(sql`UPDATE campaign_contacts SET created_at = now() - interval '91 minutes' WHERE id = ${inTest}`);
+    assert.deepEqual((await runRelease()).summary, { released: 1, completed: 1, limitReached: false });
+    assert.equal((await campaignRow(c)).status, "completed");
+  });
+
+  await test("18 an event that cannot be written is reported as such: the release counts stay right, the sweep still runs", async () => {
+    const stuckCampaign = await campaign(1, "running");
+    const stuck = await calling(1, stuckCampaign, "dialing", 91);
+    const lines: string[] = [];
+    const errors: unknown[][] = [];
+    const summary = await release().runCampaignRelease({
+      log: (l) => lines.push(l),
+      logError: (...a) => errors.push(a),
+      writeEvent: async () => {
+        throw new TypeError(`mock event failure for ${NUMBER(1)} of Mock Contact 1`);
+      },
+    });
+    assert.deepEqual(summary, { released: 1, completed: 1, limitReached: false }, "released and completed are counted");
+    assert.deepEqual(errors, [["[campaign-release] event not written", "TypeError"]], "ONE error line, about the event, error class only");
+    assert.deepEqual(lines, ["[campaign-release] released 1, completed 1"], "the counts line is still printed");
+    await assertReleased(stuck, "the contact");
+    assert.equal((await campaignRow(stuckCampaign)).status, "completed", "the sweep ran after the failed event write");
+    assert.deepEqual(await eventNames(), [], "no event row");
+  });
+
+  // Two passes at once. The overlap is FORCED, not hoped for: pass A runs
+  // inside a transaction that is kept open, so its 200 rows are updated and
+  // locked but NOT committed while pass B runs to its end on another
+  // connection. PRESENCE CONTROL: during that time a third reader still sees
+  // all 300 contacts 'calling' before B, and only B's 100 as 'failed' after B
+  // (A's 200 are still invisible): B really ran against A's uncommitted
+  // locks. B neither waits (FOR UPDATE SKIP LOCKED) nor takes A's rows.
+  await test("19 two passes at the same instant: no contact released twice, one event per pass, disjoint lists, total = the stuck set", async () => {
+    const c = await campaign(1, "paused");
+    const seed = (n: number) =>
+      db.execute(sql`INSERT INTO campaign_contacts (campaign_id, user_id, phone_number, contact_name, status, attempts, call_state, call_state_at, created_at)
+        SELECT ${c}, ${TENANT}, '+1555010' || (1000 + g)::text, 'Mock Bulk ' || g, 'calling', 1, 'dialing',
+          now() - make_interval(mins => 100 + g), now() - interval '9 hours'
+        FROM generate_series(1, ${n}::int) AS g`);
+    const countStatus = async (status: string) =>
+      Number((await rows(sql`SELECT count(*)::int AS n FROM campaign_contacts WHERE campaign_id = ${c} AND status = ${status}`))[0].n);
+    const allIds = async () => (await rows(sql`SELECT id FROM campaign_contacts WHERE campaign_id = ${c}`)).map((r) => String(r.id)).sort();
+    const assertDisjointCover = async (what: string) => {
+      const lists = (await releasedEvents()).map((e) => e.metadata.contacts.map((k) => k.contactId));
+      const flat = lists.flat();
+      assert.equal(new Set(flat).size, flat.length, `${what}: no contact listed twice`);
+      assert.deepEqual([...flat].sort(), await allIds(), `${what}: the events list exactly the stuck set`);
+      return lists.map((l) => l.length);
+    };
+
+    await seed(300);
+    const noLog = { log: () => {}, logError: (...a: unknown[]) => assert.fail(`unexpected error line: ${a.map(String).join(" ")}`) };
+    let seenBeforeB = -1;
+    let failedSeenAfterB = -1;
+    let a: ReleaseSummary | null = null;
+    let b: ReleaseSummary | null = null;
+    await db.transaction(async (tx) => {
+      a = await release().runCampaignRelease({ executor: tx as never, ...noLog });
+      seenBeforeB = await countStatus("calling"); // another connection: A is not committed
+      b = await Promise.race([
+        release().runCampaignRelease(noLog),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("pass B waited on pass A's locks (it must skip them)")), 20_000)),
+      ]);
+      failedSeenAfterB = await countStatus("failed");
+    });
+    assert.deepEqual(a, { released: 200, completed: 0, limitReached: true }, "pass A: the 200 oldest");
+    assert.deepEqual(b, { released: 100, completed: 0, limitReached: false }, "pass B: the 100 pass A had not locked");
+    assert.equal(seenBeforeB, 300, "presence: before B, A's 200 were updated but not committed (300 still 'calling' from outside)");
+    assert.equal(failedSeenAfterB, 100, "presence: B finished while A was still open (only B's 100 visible as 'failed')");
+    assert.equal(await countStatus("failed"), 300, "after A commits: every contact released");
+    assert.deepEqual(await assertDisjointCover("forced overlap"), [200, 100], "one event per pass");
+    assert.deepEqual((await runRelease()).summary, { released: 0, completed: 0, limitReached: false }, "a third pass: nothing left");
+
+    // The same from four connections started together (no forced overlap
+    // here: whatever the interleaving, the lists must be disjoint and cover).
+    await db.execute(sql`DELETE FROM events`);
+    await db.execute(sql`DELETE FROM campaign_contacts WHERE campaign_id = ${c}`);
+    await seed(300);
+    const together = await Promise.all([1, 2, 3, 4].map(() => release().runCampaignRelease(noLog)));
+    assert.equal(together.reduce((n, r) => n + r.released, 0), 300, "started together: 300 released in all");
+    const sizes = await assertDisjointCover("started together");
+    assert.equal(sizes.length, together.filter((r) => r.released > 0).length, "one event per pass that released something");
+    assert.equal(await countStatus("failed"), 300);
+  });
+
+  // A result landing DURING the release, as the result route writes it: its
+  // UPDATE holds the contact's row (not committed yet) when the release
+  // statement runs. The release skips the locked row instead of waiting, so
+  // the result wins. PRESENCE CONTROL: the other stuck contact IS released by
+  // that same statement while the result's transaction is still open, and
+  // from outside the contact is still 'calling' at that moment.
+  await test("20 a result landing during the release wins: the contact ends 'completed', not 'failed', and is not in the event", async () => {
+    const c = await campaign(1, "paused");
+    const withResult = await calling(1, c, "ended", 100);
+    const other = await calling(2, c, "dialing", 95);
+    let duringStatus = "";
+    let during: ReleaseSummary | null = null;
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`UPDATE campaign_contacts SET status = 'completed', claimed_at = NULL, call_state = 'ended', call_state_at = now() WHERE id = ${withResult}`);
+      during = (await runRelease()).summary;
+      duringStatus = (await read(withResult)).status; // another connection: the result is not committed
+    });
+    assert.deepEqual(during, { released: 1, completed: 0, limitReached: false }, "presence: the release ran during the result's transaction and took the other contact");
+    assert.equal(duringStatus, "calling", "presence: the result was not committed yet when the release returned");
+    await assertReleased(other, "the other stuck contact");
+    assert.equal((await read(withResult)).status, "completed", "the result wins");
+    assert.deepEqual((await releasedEvents()).map((e) => e.metadata.contacts.map((k) => k.contactId)), [[other]], "the contact with a result is not listed");
+    assert.deepEqual((await runRelease()).summary, { released: 0, completed: 0, limitReached: false }, "the next pass leaves it alone");
+    assert.equal((await read(withResult)).status, "completed");
   });
 
   assert.deepEqual(network, [], "no network attempt");
