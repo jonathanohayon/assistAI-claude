@@ -22,16 +22,19 @@ type NumberSubState =
   | "error";
 type UseCase = "reception" | "support" | "sales" | "permanence";
 type Language = "fr" | "he" | "en";
-type Country = "FR" | "IL";
+/**
+ * The countries whose numbers can be bought here. France is shown, never
+ * selectable: its numbers need documents. No other code can reach the search or
+ * the purchase from this screen (the routes refuse it too).
+ */
+type Country = "IL";
 
 export function OnboardingWizard({
   initialLanguage,
   initialCompanyName,
-  defaultCountry,
 }: {
   initialLanguage: Language;
   initialCompanyName: string;
-  defaultCountry: Country;
 }) {
   const t = useTranslations("Onboarding");
   // Failed calls show OUR sentence for the response's code, never its text.
@@ -50,7 +53,7 @@ export function OnboardingWizard({
 
   // --- Étape "number" ---
   const [numberState, setNumberState] = useState<NumberSubState>("pick");
-  const [country, setCountry] = useState<Country>(defaultCountry);
+  const [country, setCountry] = useState<Country>("IL");
   const [numbers, setNumbers] = useState<AvailableNumber[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -71,7 +74,6 @@ export function OnboardingWizard({
   ];
 
   const COUNTRIES: { code: Country; label: string }[] = [
-    { code: "FR", label: t("countryFrance") },
     { code: "IL", label: t("countryIsrael") },
   ];
 
@@ -463,9 +465,10 @@ export function OnboardingWizard({
             <select
               value={country}
               onChange={(e) => {
-                const c = e.target.value as Country;
-                setCountry(c);
-                search(c);
+                const c = COUNTRIES.find((o) => o.code === e.target.value);
+                if (!c) return;
+                setCountry(c.code);
+                search(c.code);
               }}
               disabled={isPending}
               className="rounded-lg border border-[var(--color-border)] bg-white px-3 py-2 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
@@ -475,6 +478,10 @@ export function OnboardingWizard({
                   {c.label}
                 </option>
               ))}
+              {/* No value of a country: even forced, it is not one the search knows. */}
+              <option value="" disabled>
+                {`${t("countryFrance")} · ${t("countryNeedsDocuments")}`}
+              </option>
             </select>
           </label>
           <button
@@ -486,6 +493,10 @@ export function OnboardingWizard({
             {numberState === "loading" ? t("searching") : t("searchButton")}
           </button>
         </div>
+
+        <p className="text-xs text-[var(--color-muted-foreground)]">
+          {t("noFrenchNumbersYet")}
+        </p>
 
         {error && (
           <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
