@@ -458,7 +458,8 @@ export function OnboardingWizard({
 
         {/* Country picker + recherche de secours */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <label className="flex flex-1 flex-col gap-1 text-sm">
+          {/* min-w-0: France's long line must not widen the list and squeeze the button. */}
+          <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
             <span className="font-medium text-[var(--color-foreground)]">
               {t("countryLabel")}
             </span>
