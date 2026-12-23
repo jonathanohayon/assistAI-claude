@@ -13,7 +13,6 @@ import { accountBillingPathLocalized, SIGNED_OUT_PAYMENT, signedOutPaymentPath }
 import { resolveSite } from "@/lib/site-resolve";
 import { accountSite } from "@/lib/site-url";
 import { activateProductsOrder } from "@/lib/order-activation";
-import { alertRefusedPayment, alertSecondPayment, markOrderFailed } from "@/lib/payment-return";
 import { isUuid } from "@/lib/uuid";
 import { HYP_CCODE_SUCCESS, reportPaymentForDeletedAccount } from "@/lib/payment-deleted-account";
 
@@ -105,10 +104,11 @@ export async function GET(req: NextRequest) {
   const verify = await verifyPayment(params);
   const now = new Date();
 
-  // Not confirmed by HYP (a declined card, or a return we can't trust): the
-  // order keeps its state, so a payment confirmed later still counts.
   if (!verify.ok) {
-    if (order.status === "paid") return billing("?paid=1");
+    await db
+      .update(paymentOrders)
+      .set({ status: "failed", rawResponse: verify.raw })
+      .where(eq(paymentOrders.id, orderId));
     await logEvent({
       source: "auth",
       event: "subscription_payment_failed",
@@ -124,8 +124,11 @@ export async function GET(req: NextRequest) {
   // S'il diffère de celui qu'on a chargé (depuis le param de query), on
   // refuse — la signature HYP lie déjà l'Order, ceci est une ceinture+bretelles
   // contre un éventuel rejeu inter-commandes.
-  // The answer is about another order: this one keeps its state.
   if (verify.raw.Order && verify.raw.Order !== orderId) {
+    await db
+      .update(paymentOrders)
+      .set({ status: "failed", rawResponse: verify.raw })
+      .where(eq(paymentOrders.id, orderId));
     await logEvent({
       source: "auth",
       event: "subscription_payment_rejected",
@@ -150,15 +153,15 @@ export async function GET(req: NextRequest) {
   );
 
   if (check.reason === "already_paid") {
-    // Idempotent : la commande est déjà payée, rien à refaire. Une AUTRE
-    // transaction sur la même commande = un second paiement : alerte.
-    await alertSecondPayment(order, verify.raw);
+    // Idempotent : la commande est déjà payée, rien à refaire.
     return billing("?paid=1");
   }
 
   if (!check.ok) {
-    const reason = auditCode((check.reason ?? "unknown").split(":")[0]);
-    await markOrderFailed(orderId, verify.raw);
+    await db
+      .update(paymentOrders)
+      .set({ status: "failed", rawResponse: verify.raw })
+      .where(eq(paymentOrders.id, orderId));
     await logEvent({
       source: "auth",
       event: "subscription_payment_rejected",
@@ -167,9 +170,8 @@ export async function GET(req: NextRequest) {
       userId: order.userId,
       // Audit row: the closed prefix of validateHypReturn's reason (amount_mismatch, coin_mismatch,
       // bad_status, expired, missing_amount), never the amounts / coin HYP returned.
-      metadata: { orderId, reason },
+      metadata: { orderId, reason: auditCode((check.reason ?? "unknown").split(":")[0]) },
     });
-    await alertRefusedPayment(order, verify.raw, reason ?? "unknown");
     return billing("?payment=failed");
   }
 
@@ -241,7 +243,6 @@ export async function GET(req: NextRequest) {
     });
 
     if (result.already) {
-      await alertSecondPayment(order, verify.raw);
       return billing("?paid=1");
     }
   } catch (err) {
