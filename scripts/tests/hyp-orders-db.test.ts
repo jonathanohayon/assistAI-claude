@@ -37,6 +37,11 @@
 //      EUR, amount }, nothing written, HYP never called; PRODUCT_ORDERS off
 //      still refuses first; the same currency carries the overage at the
 //      pinned rate; no pending overage → a currency switch is allowed.
+//   8. order states, for a products order and a plan order: a return HYP does
+//      not confirm changes no order, and the payment confirmed later counts;
+//      a paid order never changes; a confirmed payment that activates nothing
+//      (late, wrong amount, a second transaction) raises ONE admin alert with
+//      the order id and amounts only.
 // Plain `npm test` skips it. Run it with:  bash scripts/hyp-orders-db.sh
 // ORDERS_RECORD=<file> writes the legacy capture instead (used once to
 // record the fixture from the tree before P4, see the PR).
@@ -663,6 +668,110 @@ async function main() {
     assert.deepEqual(sw2.body.lines, [{ kind: "base", product: "reception", period: "monthly", amount: 349 }]);
     await db.execute(sql`DELETE FROM app_settings WHERE key = 'product_catalogue_v1'`);
     console.log("  ✓ currency lock: EUR overage pending → ILS order and preview 409 { overage_currency_pending, EUR, 19.5 } (no order/event/user write, HYP never called), PRODUCT_ORDERS refuses first, EUR order carries it at the pinned rate, no pending overage → switch allowed");
+  }
+
+  // ── 8. Order states and refund alerts ───────────────────────────────
+  {
+    type Row = Record<string, unknown> & { id: string; status: string };
+    const one = async (oid: string) => (await rows<Row>(sql`SELECT o.*, o.xmin::text AS xmin FROM payment_orders o WHERE id = ${oid}`))[0];
+    const events = async (oid: string) =>
+      rows<{ event: string; metadata: Record<string, unknown> }>(sql`SELECT event, metadata FROM events WHERE metadata->>'orderId' = ${oid} AND event <> 'subscription_checkout_started' ORDER BY created_at, id`);
+    const alertsFor = (oid: string) => sent().filter((m) => m.to.includes("alerts@example.test") && m.text.includes(oid));
+    // One return, as HYP answers it (`answer` null: not confirmed, the mock's 902).
+    const back = async (oid: string, answer: Record<string, string> | null) => {
+      if (answer) mock.verifyAnswers[oid] = { Order: oid, Coin: "3", L4digit: "4242", ClientName: "Exemple Payeur", ...answer };
+      else delete mock.verifyAnswers[oid];
+      const res = await callback.GET(new NextRequest(`http://localhost/api/dashboard/hyp/callback?locale=fr&Order=${oid}&Id=mock&CCode=0&Sign=mock`));
+      const body = await res.text();
+      assert.equal(res.status, 200);
+      return body.includes("paid=1") ? "paid" : body.includes("payment=failed") ? "failed" : body;
+    };
+    process.env.PRODUCT_ORDERS = "on";
+    process.env.PLAN_CHECKOUT = "on";
+    for (const [kind, uid, payload] of [
+      ["products", id(0xda), { products: { base: "reception", addons: [] }, period: "monthly", locale: "fr" }],
+      ["plan", id(0xdb), { plan: "global", period: "monthly", locale: "fr" }],
+    ] as const) {
+      await db.execute(sql`INSERT INTO users (id, email, password_hash, display_name, locale, subscription_status, subscription_plan, trial_ends_at, products, email_verified)
+        VALUES (${uid}, ${`${uid.slice(-4)}@example.test`}, 'x', 'Exemple Test', 'fr', 'trialing', 'essential', now() + interval '1 day', '{"base":"reception","addons":[]}'::jsonb, true)`);
+      as(uid);
+      const open = async () => {
+        const c = await post(payload);
+        assert.equal(c.status, 200, JSON.stringify(c.body));
+        const o = (await orders(uid)).at(-1)!;
+        assert.equal(o.status, "pending");
+        return { id: o.id, amount: o.expected_amount.toFixed(2) };
+      };
+
+      // Not confirmed, a declined card, an answer about another order: the waiting order is untouched.
+      const a = await open();
+      const waiting = await one(a.id);
+      const xUser = (await userRow(uid)).xmin;
+      assert.equal(await back(a.id, null), "failed");
+      assert.equal(await back(a.id, { CCode: "33", Id: "mock-declined", Amount: a.amount }), "failed");
+      assert.equal(await back(a.id, { CCode: "0", Id: "mock-other", Order: id(0xee), Amount: a.amount }), "failed");
+      assert.deepEqual(await one(a.id), waiting, `${kind}: a waiting order changed`);
+      assert.equal((await userRow(uid)).xmin, xUser, `${kind}: the account changed`);
+      assert.deepEqual(
+        (await events(a.id)).map((e) => [e.event, e.metadata]),
+        [
+          ["subscription_payment_failed", { orderId: a.id, ccode: "902" }],
+          ["subscription_payment_failed", { orderId: a.id, ccode: "33" }],
+          ["subscription_payment_rejected", { orderId: a.id, reason: "order_mismatch" }],
+        ],
+        `${kind}: closed codes only`,
+      );
+      assert.equal(alertsFor(a.id).length, 0, `${kind}: nothing was paid, nobody is alerted`);
+
+      // The payment confirmed after them counts.
+      const txn = `mock-first-${kind}`;
+      assert.equal(await back(a.id, { CCode: "0", Id: txn, Amount: a.amount }), "paid");
+      const paid = await one(a.id);
+      assert.deepEqual([paid.status, paid.hyp_transaction_id], ["paid", txn]);
+      const xPaid = (await userRow(uid)).xmin;
+      const evPaid = (await events(a.id)).length;
+
+      // Paid: nothing changes it, whatever comes back.
+      assert.equal(await back(a.id, null), "paid");
+      assert.equal(await back(a.id, { CCode: "33", Id: "mock-declined", Amount: a.amount }), "paid");
+      assert.equal(await back(a.id, { CCode: "0", Id: "mock-other", Order: id(0xee), Amount: a.amount }), "failed");
+      assert.equal(await back(a.id, { CCode: "0", Id: txn, Amount: a.amount }), "paid");
+      assert.equal(alertsFor(a.id).length, 0, `${kind}: the same transaction again is no second payment`);
+      // Another transaction on it: one alert, however many returns.
+      assert.equal(await back(a.id, { CCode: "0", Id: "mock-second", Amount: a.amount }), "paid");
+      assert.equal(await back(a.id, { CCode: "0", Id: "mock-second", Amount: a.amount }), "paid");
+      assert.deepEqual(await one(a.id), paid, `${kind}: a paid order changed`);
+      assert.equal((await userRow(uid)).xmin, xPaid, `${kind}: a second payment touched the account`);
+      assert.equal((await events(a.id)).length, evPaid + 1, `${kind}: only the order mismatch is logged`);
+      const second = alertsFor(a.id);
+      assert.deepEqual(second.map((m) => /paid twice/.test(m.subject)), [true], kind);
+
+      // Confirmed after the order's 30 minutes: refused as before, and one alert.
+      const late = await open();
+      await db.execute(sql`UPDATE payment_orders SET expires_at = now() - interval '1 minute' WHERE id = ${late.id}`);
+      assert.equal(await back(late.id, { CCode: "0", Id: `mock-late-${kind}`, Amount: late.amount }), "failed");
+      assert.equal(await back(late.id, { CCode: "0", Id: `mock-late-${kind}`, Amount: late.amount }), "failed");
+      assert.equal((await one(late.id)).status, "failed");
+      // A wrong amount: the same.
+      const wrong = await open();
+      assert.equal(await back(wrong.id, { CCode: "0", Id: `mock-wrong-${kind}`, Amount: "1.00" }), "failed");
+      assert.equal((await one(wrong.id)).status, "failed");
+      for (const [o, reason, confirmed] of [
+        [late, "expired", late.amount],
+        [wrong, "amount_mismatch", "1.00"],
+      ] as const) {
+        const got = alertsFor(o.id);
+        assert.equal(got.length, 1, `${kind}: one alert for ${reason}`);
+        assert.ok(got[0].text.includes(`(${reason})`) && got[0].text.includes(`Order amount: ${o.amount} EUR. Confirmed amount: ${confirmed}.`), got[0].text);
+      }
+      // The order id and amounts only.
+      for (const m of [...second, ...alertsFor(late.id), ...alertsFor(wrong.id)]) {
+        for (const personal of ["4242", "Exemple", `${uid.slice(-4)}@example.test`, uid, "mock-"]) {
+          assert.ok(!`${m.subject}\n${m.text}\n${m.html}`.includes(personal), `${kind}: an alert carries ${personal}`);
+        }
+      }
+    }
+    console.log("  ✓ order states (products + plan): an unconfirmed return changes nothing and the later payment counts, a paid order never changes, a late / wrong / second payment = one alert each, order id and amounts only");
   }
 
   // Nothing ever left the process for HYP but the mock host.

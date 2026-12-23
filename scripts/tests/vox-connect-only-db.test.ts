@@ -430,13 +430,13 @@ async function main() {
       assert.equal(u.subscription_status, "active");
       assert.ok(until(u) >= addPeriod(new Date(t0), "monthly").getTime(), "a full month from the payment");
     }
-    // 9e. A refused card changes nothing on the account.
+    // 9e. A refused card changes nothing: neither the account nor the order.
     {
       const before = await user(VOX_ENDED);
       const { back, orderId } = await pay(VOX_ENDED, "monthly", "33");
       assert.match(await (await back()).text(), /payment=failed/);
       assert.deepEqual(await user(VOX_ENDED), before, "the account is unchanged");
-      assert.equal(await count(sql`SELECT count(*)::int AS n FROM payment_orders WHERE id = ${orderId} AND status = 'failed'`), 1);
+      assert.equal(await count(sql`SELECT count(*)::int AS n FROM payment_orders WHERE id = ${orderId} AND status = 'pending'`), 1);
     }
     // 9f. « Payer » agrees to what was shown: any difference is refused BEFORE an order exists.
     {
