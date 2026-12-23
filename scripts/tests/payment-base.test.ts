@@ -60,11 +60,13 @@ for (const file of ["app/api/dashboard/hyp/create-payment/route.ts", "lib/order-
   assert.doesNotMatch(s, /process\.env\.APP_URL/, `${file}: no raw APP_URL`);
   assert.doesNotMatch(s, /base \+ "\/api\//, `${file}: no string concatenation on the base`);
   const check = s.indexOf("paymentReturnBase(");
-  const insert = s.indexOf(".insert(paymentOrders)", check === -1 ? 0 : 0);
+  // The products path writes its order through lib/order-pending.ts.
+  const write = file === "lib/order-create.ts" ? "await openOrder(" : ".insert(paymentOrders)";
+  const insert = s.indexOf(write);
   const hyp = s.indexOf("createPaymentUrl(");
   assert.ok(check !== -1, `${file}: calls paymentReturnBase`);
   // The products path inserts once; the legacy route inserts once.
-  const lastInsert = s.lastIndexOf(".insert(paymentOrders)");
+  const lastInsert = s.lastIndexOf(write);
   assert.ok(check < lastInsert && check < hyp, `${file}: the base check precedes the insert and the HYP call`);
   assert.ok(insert !== -1, `${file}: still inserts the order`);
   assert.match(s, /alertAdmins\(PAYMENT_BASE_ALERT\)/, `${file}: alerts the admins`);

@@ -242,7 +242,7 @@ async function main() {
     // SITE11: with the env and the products the account already holds (a held moved product re-orders).
     const g = fn.search(/siteAllowsProducts\(user\.site, \[raw\.base, \.\.\.raw\.addons\], env, held \? \[held\.base, \.\.\.held\.addons\] : \[\]\)/);
     assert.ok(g >= 0, "createProductsOrder asks the rule on every line");
-    for (const e of [/pendingOverageFor\(/, /if \(preview\)/, /\.insert\(paymentOrders\)/, /createPaymentUrl\(/, /logEvent\(/]) {
+    for (const e of [/pendingOverageFor\(/, /if \(preview\)/, /await openOrder\(/, /createPaymentUrl\(/, /logEvent\(/]) {
       assert.ok(g < fn.search(e), `createProductsOrder: the rule runs before ${e}`);
     }
   }

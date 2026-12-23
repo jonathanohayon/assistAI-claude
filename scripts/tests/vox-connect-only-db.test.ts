@@ -165,6 +165,8 @@ async function main() {
   await refused("order leads reception + connect", () => order({ base: "reception", addons: ["connect"] }));
   as(RECEPTION);
   {
+    // Section 1's order no longer waits.
+    await db.execute(sql`UPDATE payment_orders SET expires_at = now() - interval '1 second' WHERE user_id = ${RECEPTION}`);
     // SITE11: pinned, a reception account may still be given Connect (and sales).
     const r = await order({ base: "reception", addons: ["connect", "sales"] });
     assert.equal(r.status, 200, `reception order with connect + sales as today (${JSON.stringify(await r.clone().json())})`);
@@ -376,9 +378,12 @@ async function main() {
 
     // Orders through the real route, pays through the mock HYP and the real callback.
     let txn = 0;
+    /** Ends the waiting orders' 30 minutes (one payment at a time per account). */
+    const noneWaiting = (u: string) => exec(sql`UPDATE payment_orders SET expires_at = now() - interval '1 second' WHERE user_id = ${u} AND status = 'pending'`);
     const pay = async (u: string, period: "monthly" | "annual", ccode = "0") => {
       as(u);
       const amount = period === "annual" ? price.annual : price.monthly;
+      await noneWaiting(u);
       const pre = await create({ period, preview: true });
       assert.equal(pre.status, 200, JSON.stringify(await pre.clone().json()));
       assert.equal(((await pre.json()) as { amount: number }).amount, amount, "the preview: the catalogue's price");
@@ -461,6 +466,13 @@ async function main() {
     }
     // 9f. « Payer » agrees to what was shown: any difference is refused BEFORE an order exists.
     {
+      // The order left waiting by 9e2: said first, whatever the body.
+      as(VOX_ENDED);
+      for (const more of [{ preview: true }, {}]) {
+        const r = await create(more);
+        assert.deepEqual([r.status, ((await r.json()) as { error: string }).error], [409, "order_pending"]);
+      }
+      await noneWaiting(VOX_ENDED);
       as(VOX_ENDED);
       const right = { amount: price.monthly, currency: "EUR", minutes: price.minutes };
       for (const expected of [undefined, null, "49", {}, { ...right, amount: String(right.amount) }, { amount: right.amount, currency: "EUR" }])

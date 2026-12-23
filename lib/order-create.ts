@@ -9,8 +9,8 @@
 // is compared, never used).
 //
 // Overage and concurrency: overage lines are computed against PAID orders
-// only. A pending order reserves nothing: two checkouts opened side by side
-// can both carry the same overage line; the callback re-checks under a lock
+// only. A pending order reserves nothing: two orders can carry the same
+// overage line (one at a time since lib/order-pending.ts); the callback re-checks under a lock
 // on the user row and refuses to record the same (entry, periodStart) twice
 // (lib/order-activation.ts). An order created after a payment recomputes,
 // so it no longer carries what that payment billed.
@@ -35,8 +35,10 @@
 // preview's fields (the new quote), no order, no event, no lock, no HYP call.
 // Required on vox (400 expected_required), optional elsewhere. Never a source
 // of the amount. The checks' order: session and switch (the route), the
-// account and its products, then `expected`; an "order already pending"
-// refusal belongs BEFORE it (a waiting payment matters more than a new price).
+// account and its products, then a payment already waiting, then `expected`.
+//
+// One payment at a time (lib/order-pending.ts): 409 { error: "order_pending",
+// until } while a payment page given out can still be paid, preview included.
 
 import { and, eq, gte, isNotNull, lt } from "drizzle-orm";
 
@@ -70,6 +72,7 @@ import {
   type PaidCoverage,
   type PendingOverage,
 } from "@/lib/order-lines";
+import { type OrderPending, closeUnopenedOrder, openOrder, orderPending } from "@/lib/order-pending";
 import { orderDifference, parseOrderExpected } from "@/lib/order-expected";
 import { voxFreeUnlimited } from "@/lib/free-unlimited";
 import { parseProductsRecord } from "@/lib/product-entitlement";
@@ -99,6 +102,7 @@ export type ProductsOrderResult =
   | { status: 200; body: ProductsOrderQuote & { preview: true } }
   | { status: 409; body: ProductsOrderQuote & { error: "amount_changed" } }
   | { status: 409; body: { error: "overage_currency_pending"; currency: CatalogueCurrency; amount: number } }
+  | { status: 409; body: OrderPending }
   | { status: 400 | 404 | 409 | 503; body: { error: string } };
 
 /** A PAID multi-line order of an account: its lines, row currency and paid time. */
@@ -272,6 +276,9 @@ export async function createProductsOrder(
   const currency = currencyForLocale(locale);
   const coin = CURRENCY_COIN[currency];
   const now = new Date();
+  // Before any price: a waiting payment matters more than a new one.
+  const waiting = await orderPending(userId, now);
+  if (waiting) return { status: 409, body: waiting };
   const p: OrderPeriod = period;
   // One catalogue read: the lines, their terms and the changes agree.
   const catalogue = await getProductCatalogue();
@@ -312,11 +319,8 @@ export async function createProductsOrder(
     return { status: 503, body: { error: PAYMENT_BASE_UNAVAILABLE } };
   }
 
-  const expiresAt = new Date(now.getTime() + 30 * 60 * 1000);
-  const [order] = await db
-    .insert(paymentOrders)
-    .values({ userId, planKey, period: p, currency, coin, expectedAmount: amount, status: "pending", expiresAt, products: lines })
-    .returning({ id: paymentOrders.id });
+  const order = await openOrder(userId, { planKey, period: p, currency, coin, expectedAmount: amount, products: lines }, now);
+  if ("error" in order) return { status: 409, body: order };
 
   await logEvent({
     source: "web",
@@ -352,6 +356,9 @@ export async function createProductsOrder(
     clientName,
     clientLName,
     issueToken: process.env.HYP_TOKENS_ENABLED === "1",
+  }).catch(async (e: unknown) => {
+    await closeUnopenedOrder(order.id);
+    throw e;
   });
   return { status: 200, body: { url, ...quote } };
 }

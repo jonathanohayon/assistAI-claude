@@ -159,11 +159,21 @@ async function main() {
   const as = (uid: string | null) => {
     g.__campgateSession = uid ? { user: { id: uid } } : null;
   };
-  const post = async (body: unknown) => {
+  const postAsIs = async (body: unknown) => {
     const res = await create.POST(
       new NextRequest("http://localhost/api/dashboard/hyp/create-payment", { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } }),
     );
     return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  };
+  // One payment at a time per account (section 9). The other sections open
+  // orders in a row: the waiting ones are set aside during the request.
+  const post = async (body: unknown) => {
+    const aside = await rows<{ id: string }>(sql`UPDATE payment_orders SET expires_at = expires_at - interval '1 day' WHERE status = 'pending' AND expires_at > now() RETURNING id`);
+    try {
+      return await postAsIs(body);
+    } finally {
+      for (const o of aside) await db.execute(sql`UPDATE payment_orders SET expires_at = expires_at + interval '1 day' WHERE id = ${o.id}`);
+    }
   };
   const orders = (uid: string) =>
     rows<{ id: string; plan_key: string; period: string; expected_amount: number; coin: string; currency: string; status: string; products: unknown; paid_at: string | null }>(
@@ -440,8 +450,9 @@ async function main() {
     ${JSON.stringify([baseLine, { kind: "overage", entry: "reception", periodStart: T0.toISOString(), periodEnd: T1.toISOString(), minutes: 50, amount: 19.5 }])}::jsonb)`);
   as(RACE);
   const body = { products: { base: "reception", addons: [] }, period: "monthly", locale: "fr" };
-  // Two checkouts side by side: pending orders reserve nothing, both carry it.
-  const [c1, c2] = await Promise.all([post(body), post(body)]);
+  // Two unpaid orders: a pending order reserves nothing, both carry it.
+  const c1 = await post(body);
+  const c2 = await post(body);
   const overage = { kind: "overage", entry: "reception", periodStart: T0.toISOString(), periodEnd: T1.toISOString(), minutes: 50, amount: 19.5 };
   for (const c of [c1, c2]) {
     assert.equal(c.status, 200);
@@ -775,6 +786,72 @@ async function main() {
       }
     }
     console.log("  ✓ order states (products + plan): an unconfirmed return changes nothing and the later payment counts, a paid order never changes, a late / wrong / second payment = one alert each, order id and amounts only");
+  }
+
+  // ── 9. One payment at a time per account (lib/order-pending.ts) ────────
+  {
+    process.env.PRODUCT_ORDERS = "on";
+    const [one, other] = [id(0xdc), id(0xdd)];
+    for (const uid of [one, other])
+      await db.execute(sql`INSERT INTO users (id, email, password_hash, display_name, locale, subscription_status, subscription_plan, trial_ends_at, products, email_verified)
+        VALUES (${uid}, ${`${uid.slice(-4)}@example.test`}, 'x', 'Exemple Test', 'fr', 'trialing', 'essential', now() + interval '1 day', '{"base":"reception","addons":[]}'::jsonb, true)`);
+    const body = { products: { base: "reception", addons: [] }, period: "monthly", locale: "fr" };
+    const signs = () => mock.hypRequests.filter((r) => r.what === "SIGN").length;
+    const started = async (uid: string) => (await rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM events WHERE user_id = ${uid} AND event = 'subscription_checkout_started'`))[0].n;
+    const deadline = async (oid: string) => new Date((await rows<{ e: string }>(sql`SELECT expires_at::text AS e FROM payment_orders WHERE id = ${oid}`))[0].e).toISOString();
+
+    // Ten requests at once: one order, one payment page, nine refusals.
+    as(one);
+    const s0 = signs();
+    const t0 = Date.now();
+    const all = await Promise.all(Array.from({ length: 10 }, () => postAsIs(body)));
+    const [first, ...none] = await orders(one);
+    assert.equal(none.length, 0, "one order");
+    assert.deepEqual(all.map((r) => r.status).sort(), [200, ...Array(9).fill(409)]);
+    assert.equal(signs() - s0, 1, "one payment page");
+    assert.equal(await started(one), 1);
+    const until = await deadline(first.id);
+    assert.ok(Date.parse(until) >= t0 + 30 * 60_000 && Date.parse(until) <= Date.now() + 30 * 60_000, "30 minutes");
+    const refusal = { status: 409, body: { error: "order_pending", until } };
+    for (const r of all.filter((x) => x.status === 409)) assert.deepEqual(r, refusal);
+
+    // Preview, and a price that changed: the waiting payment is said first. Nothing written or sent.
+    const before = await userRow(one);
+    assert.deepEqual(await postAsIs({ ...body, preview: true }), refusal);
+    assert.deepEqual(await postAsIs({ ...body, expected: { amount: 1, currency: "EUR", minutes: 1 } }), refusal);
+    // "Cancelled" is no proof that the page can't be paid any more.
+    await callback.GET(new NextRequest("http://localhost/api/dashboard/hyp/callback?locale=fr&cancelled=1"));
+    assert.deepEqual(await postAsIs(body), refusal);
+    assert.deepEqual([(await orders(one)).length, signs() - s0, await userRow(one)], [1, 1, before]);
+    // Another account is not concerned.
+    as(other);
+    assert.equal((await postAsIs({ ...body, preview: true })).status, 200);
+
+    // After the 30 minutes: a new one opens, the old row stays.
+    as(one);
+    await db.execute(sql`UPDATE payment_orders SET expires_at = now() - interval '1 second' WHERE id = ${first.id}`);
+    assert.equal((await postAsIs(body)).status, 200);
+    const two = await orders(one);
+    assert.deepEqual(two.map((o) => o.status), ["pending", "pending"]);
+    // The old page paid late activates nothing (section 8: one alert); the new one still can.
+    assert.ok((await pay(two[0].id, "89.00", "3")).body.includes("payment=failed"));
+    assert.ok((await pay(two[1].id, "89.00", "3")).body.includes("paid=1"));
+    assert.deepEqual((await orders(one)).map((o) => o.status), ["failed", "paid"]);
+    // Paid: nothing waits any more.
+    assert.equal((await postAsIs({ ...body, preview: true })).status, 200);
+
+    // HYP gives no page (an answer without a signature, then no answer): released at once.
+    as(other);
+    const mocked = globalThis.fetch;
+    for (const broken of [async () => new Response("CCode=902", { status: 200 }), async () => Promise.reject(new Error("mock: no answer"))]) {
+      globalThis.fetch = broken as typeof fetch;
+      const r = await postAsIs(body);
+      globalThis.fetch = mocked;
+      assert.deepEqual(r, { status: 500, body: { error: "internal" } });
+    }
+    assert.deepEqual((await orders(other)).map((o) => o.status), ["failed", "failed"]);
+    assert.equal((await postAsIs(body)).status, 200, "the next try opens");
+    console.log("  ✓ one payment at a time: 10 requests at once = 1 order and 1 page; 409 order_pending with its end, preview included; cancel keeps waiting; released after 30 minutes or at once without a page");
   }
 
   // Nothing ever left the process for HYP but the mock host.
