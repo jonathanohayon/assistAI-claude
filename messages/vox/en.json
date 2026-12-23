@@ -931,12 +931,10 @@
         "resume": "Resume",
         "copyNumberLabel": "Copy the number {number}"
       },
-      "agentChoice": {
-        "title": "Which agent should Tamara ask?",
-        "demo": "Try with the demo agent",
-        "demoHelp": "A fictional business that answers right away. Nothing to install; add your own agent whenever you like.",
-        "own": "Connect my agent",
-        "ownHelp": "You have its address: it starts with https://"
+      "sampleAddress": {
+        "label": "Sample address:",
+        "use": "Use",
+        "placeholder": "https://…"
       },
       "agent": {
         "back": "My agents",
@@ -971,10 +969,9 @@
         "url": "Agent address",
         "urlPlaceholder": "https://",
         "urlKept": "Saved",
-        "sampleAgent": "This agent is still connected to the demo agent. Add your own agent's address before you open your calls.",
+        "sampleAgent": "Sample agent: a coffee machine specialist",
         "sampleAgentReplace": "Replace with your address",
-        "sampleAgentUse": "Use the demo agent",
-        "demoSecret": "For your own agent: click “Regenerate”, then copy the new secret into your agent.",
+        "sampleAgentUse": "Use the sample agent",
         "secret": "Signing secret",
         "noSecret": "No secret",
         "generate": "Generate a secret",
@@ -1041,7 +1038,7 @@
           "description": "Connect your agent: its address, a test, then its number."
         },
         "h1": "Connect an agent",
-        "lede": "Three steps: choosing the agent, a test, then its number. Nothing is bought before the last one.",
+        "lede": "Three steps: your agent's address, a test, then its number. Nothing is bought before the last one.",
         "back": "My agents",
         "stepsLabel": "Steps",
         "stepOf": "Step {n} of {total}",
@@ -1049,7 +1046,7 @@
         "stepDone": "done",
         "stepNotDone": "not done yet",
         "steps": {
-          "details": "Your agent",
+          "details": "Give the address",
           "test": "Test it",
           "number": "Its number"
         },
@@ -1635,7 +1632,7 @@
         "path1": {
           "label": "First path",
           "title": "I don't have a server yet",
-          "s1": "Create an agent and keep the choice \"{sampleLabel}\".",
+          "s1": "Create an agent. In \"{urlLabel}\", click \"{sampleLabel}\".",
           "s2": "Click \"{testLabel}\". The sample agent answers right away.",
           "s3": "Pick a voice, then \"{micLabel}\": talk to it.",
           "note": "The sample agent is a fictional coffee machine specialist. It doesn't verify the signature; yours must. Replace it with your own address whenever you like, without recreating the agent."

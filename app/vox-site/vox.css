@@ -2691,6 +2691,7 @@
     min-height: var(--vx-hit);
   }
   /* The sample address row (« Adresse d'exemple : … Utiliser ») under an empty address field (wizard + editor); the sample marker. */
+  .vx-wizard__sample-agent,
   .vx-editor__sample {
     display: flex;
     flex-wrap: wrap;
@@ -3351,20 +3352,6 @@
   }
   .vx-voices__row .vx-btn {
     margin-block: 4px;
-  }
-  /* « Quel agent ? »: a choice with its sentence; the whole row is the label. */
-  .vx-choice {
-    align-items: flex-start;
-    inline-size: 100%;
-    padding-block: 12px;
-  }
-  .vx-choice input {
-    flex: none;
-  }
-  .vx-choice__text {
-    display: grid;
-    gap: 4px;
-    line-height: var(--vx-lh-snug);
   }
   .vx-wizard__intro {
     margin: 0;

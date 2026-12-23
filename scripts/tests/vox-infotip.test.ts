@@ -577,7 +577,7 @@ async function main() {
     const css = readFileSync(path.join(ROOT, "app/vox-site/vox.css"), "utf8");
     const block = (sel: string) => css.slice(css.indexOf(`${sel} {`), css.indexOf("}", css.indexOf(`${sel} {`)));
     assert.ok(block(".vx-infotip__note").includes("position: fixed"), "the note is fixed (never clipped by the panel)");
-    const tipCss = css.slice(css.indexOf(".vx-infotip {"), css.indexOf(".vx-editor__sample"));
+    const tipCss = css.slice(css.indexOf(".vx-infotip {"), css.indexOf(".vx-wizard__sample-agent"));
     assert.doesNotMatch(tipCss, /transform|transition|animation/, "no CSS motion: the open motion is WAAPI (info-tip-motion.ts), none under reduce");
     assert.doesNotMatch(tipCss, /outline|:focus/, "the focus sign is the base :focus-visible (nothing overridden)");
     // The touch close button: a real button inside the note, first (top corner), named by the kit's word.
@@ -705,9 +705,9 @@ async function main() {
       assert.ok(wizard.includes('data-infotip-button="address"') && wizard.includes('data-infotip-button="role"'), `${l}: step 1 carries the address + role « i »`);
       const help = wizard.match(/<p class="vx-wizard__intro" data-wizard-help="true">[\s\S]*?<\/p>/)?.[0] ?? "";
       assert.ok(help.includes(esc(W.helpQuestion)) && help.includes(`href="${voxHref(l, "start")}"`) && help.includes(esc(W.helpLink)), `${l}: « Besoin d'aide » + the start link under the intro`);
-      assert.ok(!wizard.includes("data-agent-choice"), `${l}: no sampleAgent prop → no question, the address alone`);
+      assert.ok(!wizard.includes("data-sample-agent-slot"), `${l}: no sampleAgent prop → no sample-agent control`);
       const withSlot = wrap(l, h(AgentWizard, { locale: l, numbersOpen: false, allowedPorts: voxHelpFacts.ports, resume: null, supportEmail: null, supportUrl: null, voiceChoice: null, tips, sampleAgent: VOX_SAMPLE_AGENT_LIVE }));
-      assert.ok(withSlot.includes('data-agent-choice="demo"') && !withSlot.includes('data-infotip-button="address"') && withSlot.includes('data-infotip-button="role"'), `${l}: the live flag → the question, the demo chosen: no address field, so no address « i »`);
+      assert.ok(withSlot.includes('data-sample-agent-slot="true"') && withSlot.includes(`>${esc(VOX_MESSAGES[l].Vox.account.sampleAddress.use)}</button>`), `${l}: the live flag → the sample address row's « Utiliser »`);
       const without = wrap(l, h(AgentWizard, { locale: l, numbersOpen: false, allowedPorts: voxHelpFacts.ports, resume: null, supportEmail: null, supportUrl: null, voiceChoice: null }));
       assert.ok(!without.includes("data-infotip"), `${l}: no tips prop → no « i » (control)`);
 
@@ -827,7 +827,8 @@ async function main() {
       const ui = startUiLabels(l);
       const V = VOX_MESSAGES[l].Vox;
       assert.deepEqual(ui, {
-        sampleLabel: V.account.agentChoice.demo,
+        urlLabel: V.account.wizard.details.url,
+        sampleLabel: V.account.sampleAddress.use,
         testLabel: V.account.wizard.test.run,
         micLabel: V.account.voiceStyle.mic.idle,
         okLabel: V.testResult.ok.replace(/\.$/, ""),

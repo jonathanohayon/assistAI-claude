@@ -194,20 +194,18 @@ const digest = (s: string) => createHash("sha256").update(s).digest("hex").slice
  * for the ONE voice module (« Voix et style » = VoxVoiceSection, one save bar under it, no header mic): a
  * deliberate structure change of that page only; every other page's digest is main's.
  * 23/12: that page again, « Enregistrer » carries aria-disabled instead of disabled (it keeps the focus).
- * 23/12: the wizard, once: the question « Quel agent Tamara doit-elle interroger ? » (the demo chosen) replaces
- * the address field and its sample row: a deliberate structure change of that page only.
  */
 const OFF_SNAPSHOT: Record<string, string> = {
   "fr:agents": "fce6b57c72e5deb8",
   "fr:agent": "bbf74eb5593ccfe6",
-  "fr:wizard": "6188e6f7fe933caf",
+  "fr:wizard": "c893aa4214123c21",
   "fr:calls": "f75707d13ab3894a",
   "fr:call": "5ed548135ade6dfe",
   "fr:billing": "b04c6d2bf461e6fb",
   "fr:settings": "a4126a8f482b5cf1",
   "en:agents": "fce6b57c72e5deb8",
   "en:agent": "bbf74eb5593ccfe6",
-  "en:wizard": "6188e6f7fe933caf",
+  "en:wizard": "c893aa4214123c21",
   "en:calls": "f75707d13ab3894a",
   "en:call": "5ed548135ade6dfe",
   "en:billing": "b04c6d2bf461e6fb",

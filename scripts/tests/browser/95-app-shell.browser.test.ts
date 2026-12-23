@@ -503,7 +503,6 @@ async function railFollowsWrites(VOX: string, account: number): Promise<void> {
 
     // The create, through the real wizard.
     await page.locator('input[id$="-name"]').fill(RAIL_AGENT_NAME);
-    await page.locator('[data-agent-choice] input[value="own"]').check(); // a new agent starts on the demo
     await page.locator('input[type="url"][id$="-url"]').fill(RAIL_AGENT_URL);
     await page.locator('[data-next="details"]').click();
     // What the wizard shows (step, the status line's problem key and text, the fields; never the secret):

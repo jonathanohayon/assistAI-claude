@@ -4,7 +4,7 @@
 //
 // THE CREATION PLAN (VP, 30/11: "nobody takes a number before their agent
 // has answered a test"), in C3's order:
-//   1 "details" Votre agent: name, https address, Tamara's role, the
+//   1 "details" Donnez l'adresse: name, https address, Tamara's role, the
 //               voice. "Continuer" CREATES the connector without a number
 //               (POST, ./wizard-requests.ts create); its secret comes back
 //               ONCE and is shown on this step, before moving on. Back to
@@ -154,10 +154,6 @@ export type WizardInput = {
   voiceIds: readonly string[];
   /** The voice the account's calls use now (the server's voiceChoice.current); null = none in the list. */
   initialVoiceId?: string | null;
-  /** A NEW agent's address on arrival (the demo agent's, chosen in advance); a resumed agent keeps its own. Absent = empty. */
-  initialUrl?: string;
-  /** The demo agent's address: an agent created on it goes straight to the test, its secret is not shown. */
-  demoUrl?: string;
   fetchImpl: FetchLike;
   /** A new idempotency key (default: crypto.randomUUID). */
   newKey?: () => string;
@@ -265,11 +261,9 @@ export function createWizard(input: WizardInput) {
   // A resumed agent: the server hands its own voiceChoice (initialVoiceId =
   // its current voice); only a CHANGE is sent.
   let saved: CreateBody | null = resume ? { name: resume.name, url: resume.url ?? "", mode: resume.mode } : null;
-  /** The secret of an agent created on the demo, not shown (see submitDetails). */
-  let demoSecret: string | null = null;
   let state: WizardState = {
     step: resume ? "number" : "details",
-    draft: { name: resume?.name ?? "", url: resume ? (resume.url ?? "") : (input.initialUrl ?? ""), mode: resume?.mode ?? "lead", voiceId: preselected },
+    draft: { name: resume?.name ?? "", url: resume?.url ?? "", mode: resume?.mode ?? "lead", voiceId: preselected },
     problem: null,
     busy: false,
     connector: resume ? { id: resume.id } : null,
@@ -393,14 +387,10 @@ export function createWizard(input: WizardInput) {
         if (!r.ok) return set({ busy: false, problem: formProblem(r.refused, r.fields) });
         if (!r.connector) return set({ busy: false, problem: { field: "form", reason: "generic" } });
         saved = body;
-        // On the demo the secret is of no use to the customer: not shown, straight to the test. It is held (memory
-        // only) in case they come back and put their own agent instead; later, « Régénérer » on its page gives one.
-        const onDemo = body.url === input.demoUrl;
-        demoSecret = onDemo ? r.generatedSecret : null;
-        set({ busy: false, connector: { id: r.connector.id }, secret: onDemo ? null : r.generatedSecret });
+        set({ busy: false, connector: { id: r.connector.id }, secret: r.generatedSecret });
         input.onChanged?.();
         // With no secret to show, nothing holds the customer on this step.
-        if (!state.secret) goTo("test");
+        if (!r.generatedSecret) goTo("test");
         return;
       }
       const body = saved ? updateBodyOf(saved, state.draft, initialVoiceId) : null;
@@ -417,12 +407,6 @@ export function createWizard(input: WizardInput) {
             ? { busy: false, test: testAfterModeChange(state.test), lastTest: { lastTestAt: null, lastTestOk: null } }
             : { busy: false },
         );
-        if (demoSecret && saved.url !== input.demoUrl) {
-          // Their own agent replaces the demo: its secret now, once, as after a create.
-          set({ secret: demoSecret, problem: null });
-          demoSecret = null;
-          return;
-        }
       }
       goTo("test");
     },

@@ -931,12 +931,10 @@
         "resume": "Reprendre",
         "copyNumberLabel": "Copier le numéro {number}"
       },
-      "agentChoice": {
-        "title": "Quel agent Tamara doit-elle interroger ?",
-        "demo": "Essayer avec l'agent de démo",
-        "demoHelp": "Une entreprise fictive qui répond tout de suite. Rien à installer ; vous mettrez votre agent quand vous voudrez.",
-        "own": "Connecter mon agent",
-        "ownHelp": "Vous avez son adresse : elle commence par https://"
+      "sampleAddress": {
+        "label": "Adresse d'exemple :",
+        "use": "Utiliser",
+        "placeholder": "https://…"
       },
       "agent": {
         "back": "Mes agents",
@@ -971,10 +969,9 @@
         "url": "Adresse de l'agent",
         "urlPlaceholder": "https://",
         "urlKept": "Enregistrée",
-        "sampleAgent": "Cet agent est encore connecté à l'agent de démo. Mettez l'adresse du vôtre avant d'ouvrir vos appels.",
+        "sampleAgent": "Agent d'exemple : un spécialiste des machines à café",
         "sampleAgentReplace": "Remplacer par votre adresse",
-        "sampleAgentUse": "Utiliser l'agent de démo",
-        "demoSecret": "Pour votre propre agent : cliquez sur « Régénérer », puis copiez le nouveau secret dans votre agent.",
+        "sampleAgentUse": "Utiliser l'agent d'exemple",
         "secret": "Secret de signature",
         "noSecret": "Aucun secret",
         "generate": "Générer un secret",
@@ -1041,7 +1038,7 @@
           "description": "Connectez votre agent : son adresse, un test, puis son numéro."
         },
         "h1": "Connecter un agent",
-        "lede": "Trois étapes : le choix de l'agent, un test, puis son numéro. Rien n'est acheté avant la dernière.",
+        "lede": "Trois étapes : l'adresse de votre agent, un test, puis son numéro. Rien n'est acheté avant la dernière.",
         "back": "Mes agents",
         "stepsLabel": "Étapes",
         "stepOf": "Étape {n} sur {total}",
@@ -1049,7 +1046,7 @@
         "stepDone": "faite",
         "stepNotDone": "pas encore fait",
         "steps": {
-          "details": "Votre agent",
+          "details": "Donnez l'adresse",
           "test": "Testez",
           "number": "Son numéro"
         },
@@ -1635,7 +1632,7 @@
         "path1": {
           "label": "Premier chemin",
           "title": "Je n'ai pas encore de serveur",
-          "s1": "Créez un agent et gardez le choix « {sampleLabel} ».",
+          "s1": "Créez un agent. Dans « {urlLabel} », cliquez « {sampleLabel} ».",
           "s2": "Cliquez « {testLabel} ». L'agent d'exemple répond tout de suite.",
           "s3": "Choisissez une voix, puis « {micLabel} » : parlez-lui.",
           "note": "L'agent d'exemple est un spécialiste fictif des machines à café. Il ne vérifie pas la signature ; le vôtre doit le faire. Vous le remplacerez par votre adresse quand vous voudrez, sans recréer l'agent."

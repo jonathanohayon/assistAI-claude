@@ -106,8 +106,7 @@ const REMOVED: Array<[namespace: string, key: string]> = [
 // mic card, VP 16/12), is deleted; the module words those errors itself (components/voice-module/test-messages.ts).
 // account.wizard.details.{sampleAgentQuestion,sampleAgentUse}: VP 15/12 replaced the wizard's « Pas encore
 // d'agent ? Utiliser l'agent d'exemple » with ONE offer, the sample address row (account.sampleAddress.*).
-// account.sampleAddress.*: Jonathan 23/12, the row became the question « Quel agent Tamara doit-elle interroger ? » (account.agentChoice.*).
-const VOX_REMOVED = ["account.sampleAddress.label", "account.sampleAddress.use", "account.sampleAddress.placeholder", "account.wizard.details.sampleAgentQuestion", "account.wizard.details.sampleAgentUse", "tryAgent.note", "tryAgent.noteSample", "account.agents.unreachable", "account.voiceStyle.mic.title", "account.voiceStyle.mic.rowLabel", "account.voiceStyle.mic.lede", "account.voiceStyle.mic.lines.autoStop", "account.voiceStyle.mic.lines.counted", "account.voiceStyle.mic.lines.notRecorded", "account.voiceStyle.mic.error"];
+const VOX_REMOVED = ["account.wizard.details.sampleAgentQuestion", "account.wizard.details.sampleAgentUse", "tryAgent.note", "tryAgent.noteSample", "account.agents.unreachable", "account.voiceStyle.mic.title", "account.voiceStyle.mic.rowLabel", "account.voiceStyle.mic.lede", "account.voiceStyle.mic.lines.autoStop", "account.voiceStyle.mic.lines.counted", "account.voiceStyle.mic.lines.notRecorded", "account.voiceStyle.mic.error"];
 // Whole namespaces removed: no translator may be bound to them.
 const REMOVED_NAMESPACES = ["HowItWorks", "AgentBrain"];
 const at = (m: Record<string, unknown>, path: string) =>

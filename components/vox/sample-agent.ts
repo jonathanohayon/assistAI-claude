@@ -21,7 +21,7 @@ export { isSampleAgentUrl, SAMPLE_AGENT_URL, SAMPLE_QUESTIONS, type SampleQuesti
 export const TRY_QUESTION_IDS = ["budget", "milk", "espresso"] as const satisfies readonly SampleQuestionId[];
 
 /**
- * The editor's « Utiliser l'agent de démo »: fills the address through the
+ * The wizard's « Utiliser l'agent d'exemple »: fills the address through the
  * store's own setter, so the form state is exactly the one typing it gives.
  */
 export function fillSampleAgent(setUrl: (url: string) => void): void {

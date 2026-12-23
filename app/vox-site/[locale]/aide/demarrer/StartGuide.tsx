@@ -50,7 +50,8 @@ import { START_FAILURES, START_SAMPLES_ID, helpOutcomeAnchor } from "../start-an
 export function startUiLabels(locale: VoxLocale) {
   const t = voxT(locale);
   return {
-    sampleLabel: t("account.agentChoice.demo"),
+    urlLabel: t("account.wizard.details.url"),
+    sampleLabel: t("account.sampleAddress.use"),
     testLabel: t("account.wizard.test.run"),
     micLabel: t("account.voiceStyle.mic.idle"),
     // The test's pass sentence, without its final period (quoted inside a sentence).
@@ -136,7 +137,7 @@ export function StartGuide({
         <Section id="sans-serveur" n={n++} label={t("start.guide.path1.label")} title={t("start.guide.path1.title")} flush>
           <div className="vx-grid" data-start-path="1">
             <ol className={LIST}>
-              <li className={ITEM}>{t("start.guide.path1.s1", { sampleLabel: ui.sampleLabel })}</li>
+              <li className={ITEM}>{t("start.guide.path1.s1", { urlLabel: ui.urlLabel, sampleLabel: ui.sampleLabel })}</li>
               <li className={ITEM}>{t("start.guide.path1.s2", { testLabel: ui.testLabel })}</li>
               {micTest ? <li className={ITEM}>{t("start.guide.path1.s3", { micLabel: ui.micLabel })}</li> : null}
               <li className={ITEM} data-numbers={numbersOpen ? "open" : "closed"}>
