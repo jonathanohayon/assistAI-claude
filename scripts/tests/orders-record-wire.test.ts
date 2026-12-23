@@ -83,12 +83,12 @@ async function child() {
     });
 
   const { POST } = await import("../../app/api/orders/record/route");
-  const call = () =>
+  const call = (order: Record<string, unknown> = { item: "Mock item", quantity: 2 }) =>
     POST(
       new NextRequest("http://localhost/api/orders/record", {
         method: "POST",
         headers: { "x-internal-secret": SECRET, "x-tenant-phone": "+15550001001", "content-type": "application/json" },
-        body: JSON.stringify({ item: "Mock item", quantity: 2, name: "Mock Client", phone: "+15550002002" }),
+        body: JSON.stringify({ ...order, name: "Mock Client", phone: "+15550002002" }),
       }),
     );
 
@@ -162,6 +162,24 @@ async function child() {
     ordersStub.timeZone = null;
   }
   console.log("ok: 4. the order's date and time in the account's zone, Israel when none");
+  // ── 5. The text cell: quantity and product always, then the details ──
+  for (const [order, cell] of [
+    [{ item: "Mock item", quantity: 2, description: "without onions" }, "2× Mock item · without onions"],
+    [{ item: "Mock item", description: "without onions" }, "Mock item · without onions"],
+    [{ item: "Mock item", quantity: 2 }, "2× Mock item"],
+    [{ item: "Mock item", quantity: 2, description: "  " }, "2× Mock item"],
+    [{ item: "Mock item", quantity: 2, description: "Mock item" }, "2× Mock item"],
+    [{ item: "Mock item", quantity: 2, description: "2× Mock item" }, "2× Mock item"],
+    [{ description: "without onions" }, "without onions"],
+    [{}, "Commande"],
+  ] as const) {
+    ordersStub.rows.length = 0;
+    ordersStub.events.length = 0;
+    assert.equal((await call(order)).status, 200);
+    assert.equal(ordersStub.rows[0][4], cell, JSON.stringify(order));
+    assert.equal(ordersStub.events.at(-1)?.metadata?.description, cell, "the event carries the same text");
+  }
+  console.log("ok: 5. the text cell: quantity and product always, then the details");
   console.log("orders-record-wire: all passed");
 }
 
