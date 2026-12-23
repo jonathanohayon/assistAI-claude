@@ -1998,6 +1998,7 @@ void runSuite(async () => {
         const tp = touch.page;
         await signInVox(tp, "fr", ACCOUNTS.vox[0], VOX);
         await load(tp, `${VOX}/fr/compte/agents/nouveau`, "vox wizard 390 (touch)");
+        await tp.locator('[data-agent-choice] input[value="own"]').check(); // the address and its « i » belong to one's own agent
         await tp.locator(BTN).tap();
         const tapped = await tipState(tp, BTN);
         assert.ok(tapped.expanded && tapped.noteShown, `touch: a tap on the « i » opens the note (expanded ${tapped.expanded}, shown ${tapped.noteShown})`);
@@ -2185,6 +2186,7 @@ void runSuite(async () => {
     await networkQuiet(page, "vox 1280 « Mes agents »", 500, 20_000);
     const seen = await routeWizard(page);
     await load(page, `${VOX}/fr/compte/agents/nouveau`, "vox wizard 1280");
+    await page.locator('[data-agent-choice] input[value="own"]').check(); // the address and its « i » belong to one's own agent
     // 1. label + « i » on one line.
     for (const topic of ["address", "role"]) {
       const row = await labelTipRow(page, topic);
