@@ -2200,7 +2200,7 @@
       "todo_http_error": "Look at the latest errors on its server, or tell the person who looks after it.",
       "todo_bad_format": "Compare its answer with the example on our help page, or tell the person who looks after it.",
       "todo_unknown": "Check that its server is on, then test your agent from its page.",
-      "meanwhile_lead": "In the meantime, Tamara answers your calls on her own.",
+      "meanwhile_lead": "In the meantime, Tamara answers your calls, but without your agent's information.",
       "meanwhile_voice": "In the meantime, Tamara apologises to the people who call.",
       "open": "Open your agent's page",
       "frequency": "We write to you at most once a day while the problem lasts, then once when your agent answers again.",

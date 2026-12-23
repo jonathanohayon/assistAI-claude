@@ -2200,7 +2200,7 @@
       "todo_http_error": "Regardez les dernières erreurs de son serveur, ou prévenez la personne qui s'en occupe.",
       "todo_bad_format": "Comparez sa réponse à l'exemple de notre page d'aide, ou prévenez la personne qui s'en occupe.",
       "todo_unknown": "Vérifiez que son serveur est allumé, puis testez votre agent depuis sa page.",
-      "meanwhile_lead": "En attendant, Tamara répond seule à vos appels.",
+      "meanwhile_lead": "En attendant, Tamara répond à vos appels, mais sans les informations de votre agent.",
       "meanwhile_voice": "En attendant, Tamara s'excuse auprès des personnes qui appellent.",
       "open": "Ouvrir la page de votre agent",
       "frequency": "Nous vous écrivons au plus une fois par jour tant que le problème dure, puis une fois quand votre agent répond de nouveau.",
