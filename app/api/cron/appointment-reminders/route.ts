@@ -68,11 +68,10 @@ export async function GET(req: NextRequest) {
     console.log(`${LOG} busy: another run is still going`);
     return NextResponse.json({ ok: true, busy: true });
   }
-  const { tenants, notDue, totalSent, totalFailed, totalSkipped, totalCapped, totalNoCountry, noGoogle, unfinished, elapsedMs } = body;
+  const { tenants, notDue, totalSent, totalFailed, totalSkipped, totalCapped, totalNoCountry, unfinished, elapsedMs } = body;
   console.log(
-    `${LOG} done accounts=${tenants} due=${tenants - notDue} sent=${totalSent} failed=${totalFailed} skipped=${totalSkipped} capped=${totalCapped} noCountry=${totalNoCountry} noGoogle=${noGoogle} unfinished=${unfinished} ms=${elapsedMs}`,
+    `${LOG} done accounts=${tenants} due=${tenants - notDue} sent=${totalSent} failed=${totalFailed} skipped=${totalSkipped} capped=${totalCapped} noCountry=${totalNoCountry} unfinished=${unfinished} ms=${elapsedMs}`,
   );
-  // Counts only here too: the caller prints this answer in its own logs.
   return NextResponse.json(body);
 }
 
@@ -84,6 +83,7 @@ async function run(now: Date, state: RemindersState, days: Pick<RemindersState, 
   const tenants = await db
     .select({
       id: users.id,
+      email: users.email,
       timeZone: users.timeZone,
       primaryLanguage: agentConfigs.primaryLanguage,
     })
@@ -103,9 +103,19 @@ async function run(now: Date, state: RemindersState, days: Pick<RemindersState, 
   let totalSkipped = 0;
   let totalCapped = 0;
   let totalNoCountry = 0;
-  let noGoogle = 0; // accounts whose Google access is gone: their owner connects it again
-  let unfinished = 0; // accounts to look at: an error (calendar, send, database), or no time left
+  let unfinished = 0; // accounts: no Google access, an error (calendar, send, database), or no time left
   let notDue = 0;
+  const results: Array<{
+    userId: string;
+    email: string;
+    date?: string;
+    events: number;
+    sent: number;
+    failed: number;
+    skipped: number;
+    capped?: number;
+    reason?: string;
+  }> = [];
 
   for (const t of tenants) {
     const timeZone = accountTimeZone({ id: t.id, timeZone: t.timeZone });
@@ -117,14 +127,23 @@ async function run(now: Date, state: RemindersState, days: Pick<RemindersState, 
       unfinished++; // left to the next run
       continue;
     }
-    const { tomorrow, timeMin, timeMax } = reminderDay(now, timeZone);
+    let events = 0;
+    let sent = 0;
+    let failed = 0;
+    let skipped = 0;
+    let capped = 0;
+    let reason: string | undefined;
+    let date: string | undefined;
     try {
       const g = await getTenantGoogleClients(t.id);
       if (!g) {
-        noGoogle++;
+        unfinished++;
+        results.push({ userId: t.id, email: t.email, events: 0, sent: 0, failed: 0, skipped: 0, reason: "no_google" });
         continue;
       }
 
+      const { tomorrow, timeMin, timeMax } = reminderDay(now, timeZone);
+      date = tomorrow;
       const counts = await remindTenant(t, tomorrow, {
         listEvents: async () =>
           (
@@ -182,35 +201,46 @@ async function run(now: Date, state: RemindersState, days: Pick<RemindersState, 
           await logEvent(ev);
         },
       }, timeZone);
-      totalSent += counts.sent;
-      totalFailed += counts.failed;
-      totalSkipped += counts.skipped;
-      totalCapped += counts.capped;
+      events = counts.events;
+      sent = counts.sent;
+      failed = counts.failed;
+      skipped = counts.skipped;
+      capped = counts.capped;
       totalNoCountry += counts.noCountry;
       // Not reached when the calendar can't be read: the next run tries again.
       // A number without its country: open until 20:59, for the owner's correction.
       if (counts.noCountry === 0) days.done[t.id] = tomorrow;
     } catch (e) {
       if (e instanceof ReminderPlaceLost) throw e; // the whole run stops
-      // outcome (W2): classified from the status / reason code of the error (the
-      // calendar read of the tenant), never its text.
-      const outcome = classifyGoogleFailure(e, "calendar");
-      if (outcome === "token") noGoogle++; // the owner has to connect Google again
-      else unfinished++;
-      // The owner reads this event: once per day, not at each hourly run.
-      const toldKey = `${t.id}:failed`;
-      if (state.told[toldKey] === tomorrow) continue;
-      days.told[toldKey] = tomorrow;
-      const reason = e instanceof Error ? e.message.slice(0, 200) : "exception";
+      unfinished++;
+      reason = e instanceof Error ? e.message.slice(0, 200) : "exception";
       await logEvent({
         source: "calendar",
         event: "appointment_reminders_tenant_failed",
         message: `Rappels J-1 crash pour ${t.id} : ${reason}`,
         level: "error",
         userId: t.id,
-        metadata: { error: reason, outcome },
+        // outcome (W2): classified from the status / reason code of the error (the
+        // calendar read of the tenant), never its text.
+        metadata: { error: reason, outcome: classifyGoogleFailure(e, "calendar") },
       });
     }
+
+    totalSent += sent;
+    totalFailed += failed;
+    totalSkipped += skipped;
+    totalCapped += capped;
+    results.push({
+      userId: t.id,
+      email: t.email,
+      date,
+      events,
+      sent,
+      failed,
+      skipped,
+      ...(capped ? { capped } : {}),
+      reason,
+    });
   }
 
   return {
@@ -222,8 +252,8 @@ async function run(now: Date, state: RemindersState, days: Pick<RemindersState, 
     totalSkipped,
     totalCapped,
     totalNoCountry,
-    noGoogle,
     unfinished,
     elapsedMs: Date.now() - startedAt,
+    results,
   };
 }

@@ -86,7 +86,7 @@ as the business number). The salon's usual line must forward to
 
 | Check | Where to look | Pass / fail |
 |---|---|---|
-| Cron ran | Railway web logs, search `[cron:appointment-reminders]` | **Pass:** `start` then `done accounts=… due=… sent=…`, with `failed=0` and `unfinished=0` (`noGoogle` = accounts whose owner has to connect Google again). `failed error=…`, or `start` alone, means the run did not finish. |
+| Cron ran | Railway web logs, search `[cron:appointment-reminders]` | **Pass:** `start` then `done accounts=… due=… sent=…`, with `failed=0` and `unfinished=0`. `failed error=…`, or `start` alone, means the run did not finish. |
 | Sent | `SELECT status, channel, error, appointment_start FROM appointment_reminders ORDER BY sent_at DESC LIMIT 3;` + events `appointment_reminder_sent` / `appointment_reminder_failed` | **Pass:** a `sent` row for the call-1 booking. |
 | Received | The phone that booked | **Pass:** one WhatsApp reminder with tomorrow's date and time. |
 | "Call us" line (#180) | Same WhatsApp, last line | **Pass:** "📞 … : +972…" with the tenant's aitamara number, and tapping it opens the dialer (check once with the tenant in Hebrew: the number must stay "+972…" and tappable). |
