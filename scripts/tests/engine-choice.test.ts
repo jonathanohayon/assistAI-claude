@@ -22,7 +22,7 @@ import { DEFAULT_GROK_VOICE_MODEL, MODEL_DISPLAY, OFFERED_MODELS, offeredModels 
 import { ADMIN_ENGINE_OPTIONS, REALTIME_PROVIDER_MODEL } from "../../lib/realtime-provider";
 import { engineOptionEdit, readVoiceSaveBody, type VoiceSaveBody } from "../../lib/voice/connector-voice-save";
 import { engineTagFor, toBrowserView, type ConnectorVoiceView } from "../../lib/voice/connector-voice-view";
-import { adminEnginePairs, editModels, groupKeyFor, isOfferedPair, offeredEnginePairs, optionKeyFor, servedDisplay, setUnknownModelSink } from "../../lib/voice/engine-choice";
+import { adminEnginePairs, editModels, GPT_LIVE_PAIR, groupKeyFor, isOfferedPair, isOfferedPairIn, offeredEnginePairs, optionKeyFor, PAUSED_ENGINES, servedDisplay, setUnknownModelSink } from "../../lib/voice/engine-choice";
 import { agentChoiceDecision, precedenceHooks, setPrecedenceFailureSink } from "../../lib/voice/agent-choice-precedence";
 import { testMarkerProfile, testVoiceEdit, type TestEditDeps } from "../../lib/live-test/voice-test-profile";
 import type { Voice } from "../../lib/voice/contract";
@@ -68,8 +68,19 @@ async function main() {
 
   // ── 2. Opaque keys ─────────────────────────────────────────────────────
   const pairs = offeredEnginePairs();
-  // DECLARED (Jonathan 20/12, tamara-voice 0.6.1): Gemini 4 Live is offered; openai_live waits for its own release.
+  // DECLARED (Jonathan 20/12, tamara-voice 0.6.1): Gemini 4 Live is offered.
   assert.deepEqual(pairs.map((p) => p.engine), ["openai", "gemini", "xai"], "OFFERED_MODELS: openai, gemini, xai");
+  // GPT-Live is withdrawn from new choices (PAUSED_ENGINES), the switch on included; the agent that stores it keeps it.
+  const LIVE_ON = { GPT_LIVE_SERVED: "on" };
+  assert.deepEqual(PAUSED_ENGINES, ["openai_live"], "the withdrawn engines, pinned");
+  assert.deepEqual(offeredEnginePairs(LIVE_ON), offeredEnginePairs({}), "switch on: GPT-Live is not a new choice");
+  assert.equal(isOfferedPairIn(GPT_LIVE_PAIR, LIVE_ON), true, "switch on: an agent that stores it is never flagged « admin setting »");
+  assert.deepEqual(adminEnginePairs(LIVE_ON), [...adminEnginePairs({}), GPT_LIVE_PAIR], "switch on: an admin keeps it, last");
+  assert.ok(!adminEnginePairs({}).some((p) => p.engine === "openai_live"), "switch off: not even for an admin");
+  for (const viewer of ["tenant", "admin"]) {
+    assert.deepEqual(editModels(viewer, LIVE_ON).openai_live, [GPT_LIVE_PAIR.model], `${viewer}: the edit knows its model while the switch is on`);
+    assert.equal(editModels(viewer, {}).openai_live?.length ?? 0, 0, `${viewer}: not while off`);
+  }
   const keys = pairs.map((p) => optionKeyFor(p.engine, p.model));
   for (const k of keys) {
     assert.match(k, /^o[0-9a-f]{12}$/);

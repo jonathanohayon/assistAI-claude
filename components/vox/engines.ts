@@ -1,7 +1,7 @@
 // The realtime voice engines the landing NAMES: the ONE source of that line.
 // It follows what vox really offers (lib/voice/engine-choice.ts
 // offeredEnginePairs: the tamara-voice catalogue, plus GPT-Live only while the
-// site switch GPT_LIVE_SERVED is on), each engine once, in that order. Names
+// site switch GPT_LIVE_SERVED is on, minus PAUSED_ENGINES), each engine once, in that order. Names
 // only: no logo, no ranking, no version number. The Record's keys follow the
 // catalogue (a new engine fails tsc until it is named here).
 // SERVER ONLY: the page resolves the sentence's list and passes a string down,
