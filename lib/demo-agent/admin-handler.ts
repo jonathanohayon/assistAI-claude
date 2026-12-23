@@ -6,6 +6,7 @@
 //   POST /publish { preparedId }     → { published: { at } }    exactly what that prepare returned
 //   POST /back    { rev }            → { published: { at } | null }  the previous version, its text back in the draft;
 //                                                               null = the original coffee shop is back
+//   POST /original {}                → { published: null }      the original coffee shop; the draft is not touched
 // Errors: { error } and nothing else, but not_enough's `missing`:
 //   400 text_empty | text_too_long (the text, or the question) | invalid_body (not the shape above)
 //   409 draft_changed (a stale rev, or nothing to go back to: read again) | prepare_expired
@@ -17,7 +18,7 @@ import { askText } from "@/lib/demo-agent/answer";
 import { cleanText, DEMO_QUESTION_MAX, DEMO_TEXT_MAX, type DemoAdminState, type DemoErrorCode } from "@/lib/demo-agent/contract";
 import type { MeteredCall } from "@/lib/demo-agent/model";
 import { prepareText } from "@/lib/demo-agent/prepare";
-import type { goBack, publish, readDraft, readState, saveDraft, savePending } from "@/lib/demo-agent/store";
+import type { goBack, goOriginal, publish, readDraft, readState, saveDraft, savePending } from "@/lib/demo-agent/store";
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
 import type { SampleAgentLanguage } from "@/lib/sample-agent";
 
@@ -32,7 +33,7 @@ const MAX_BODY_BYTES = 256 * 1024;
 
 export interface DemoAdminDeps {
   call: MeteredCall;
-  store: { readState: typeof readState; readDraft: typeof readDraft; saveDraft: typeof saveDraft; savePending: typeof savePending; publish: typeof publish; goBack: typeof goBack };
+  store: { readState: typeof readState; readDraft: typeof readDraft; saveDraft: typeof saveDraft; savePending: typeof savePending; publish: typeof publish; goBack: typeof goBack; goOriginal: typeof goOriginal };
   spend: () => Promise<{ todayUsd: number; capUsd: number }>;
   consume: (args: { bucket: string; accountId: string; windowMs: number; perAccount: number; global: number }) => Promise<RateLimitResult>;
   onPublished: (adminId: string) => Promise<void>;
@@ -160,3 +161,6 @@ export const handleDemoBack = (req: Request, adminId: string, deps: DemoAdminDep
     const r = await deps.store.goBack(b.rev);
     return r.ok ? published(r.at, adminId, deps) : refuse(r.error);
   });
+
+export const handleDemoOriginal = (adminId: string, deps: DemoAdminDeps): Promise<Response> =>
+  safely(async () => ((await deps.store.goOriginal()).changed ? published(null, adminId, deps) : json({ published: null })));

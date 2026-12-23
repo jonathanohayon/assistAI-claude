@@ -166,3 +166,13 @@ export function goBack(rev: number, now = new Date()): Promise<{ ok: true; at: s
     return { ok: true, at: original ? null : at };
   });
 }
+
+/** The original coffee shop online again, whatever was published since. The draft stays; « back » returns to the version left. */
+export function goOriginal(now = new Date()): Promise<{ changed: boolean }> {
+  return change(async (tx) => {
+    const current = await readPublished(tx);
+    if (!current) return { changed: false };
+    await putOnline(tx, current, { original: true, at: now.toISOString() });
+    return { changed: true };
+  });
+}

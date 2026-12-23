@@ -123,6 +123,7 @@ export const ALLOW_LISTED: readonly AllowListedRoute[] = [
   { path: "/api/admin/cost-rates", methods: ["PUT"], reason: ADMIN_ROLE },
   { path: "/api/admin/demo-agent/ask", methods: ["POST"], reason: ADMIN_ROLE },
   { path: "/api/admin/demo-agent/back", methods: ["POST"], reason: ADMIN_ROLE },
+  { path: "/api/admin/demo-agent/original", methods: ["POST"], reason: ADMIN_ROLE },
   { path: "/api/admin/demo-agent/draft", methods: ["PUT"], reason: ADMIN_ROLE },
   { path: "/api/admin/demo-agent/prepare", methods: ["POST"], reason: ADMIN_ROLE },
   { path: "/api/admin/demo-agent/publish", methods: ["POST"], reason: ADMIN_ROLE },

@@ -76,6 +76,7 @@ async function main() {
     prepare: (await import("../../app/api/admin/demo-agent/prepare/route")).POST,
     publish: (await import("../../app/api/admin/demo-agent/publish/route")).POST,
     back: (await import("../../app/api/admin/demo-agent/back/route")).POST,
+    original: (await import("../../app/api/admin/demo-agent/original/route")).POST,
   };
   const publicRead = (await import("../../app/api/public/demo-agent/route")).GET;
   const sample = (await import("../../app/api/public/sample-agent/route")).POST;
@@ -132,8 +133,8 @@ async function main() {
   }
 
   // ── 1 ─────────────────────────────────────────────────────────────────────────────────────────────────────
-  await test("gates: signed out 401, a tenant 403 on the six admin routes; nothing written, no model request", async () => {
-    const bodies = { draft: { text: "x", rev: 0 }, ask: { question: "x", text: "x" }, prepare: { rev: 0 }, publish: { preparedId: "x" }, back: { rev: 0 } };
+  await test("gates: signed out 401, a tenant 403 on the seven admin routes; nothing written, no model request", async () => {
+    const bodies = { draft: { text: "x", rev: 0 }, ask: { question: "x", text: "x" }, prepare: { rev: 0 }, publish: { preparedId: "x" }, back: { rev: 0 }, original: {} };
     for (const [session, status] of [[null, 401], [{ user: { id: TENANT } }, 403]] as const) {
       g.__campgateSession = session;
       assert.equal((await routes.state()).status, status);
@@ -295,6 +296,25 @@ async function main() {
     assert.equal((await state()).draft.text, `${TEXT}\nVersion deux.`);
     assert.deepEqual(await ensureTryAccount(), { ok: true });
     assert.ok(await onSeed(voiceTrySeed(other)));
+  });
+
+  await test("the original, after several versions (twice at once = once): the coffee shop everywhere, the draft untouched; back: the version left", async () => {
+    await call("draft", { text: `${TEXT}\nEn cours.`, rev: (await state()).draft.rev });
+    const before = await state();
+    assert.ok((await readHistory()).length >= 3, "presence: several versions were published");
+    assert.deepEqual(await Promise.all([call("original", {}), call("original", {})]), [[200, { published: null }], [200, { published: null }]]);
+    let st = await state();
+    assert.deepEqual([st.published, st.draft, st.changed], [null, before.draft, true]);
+    assert.equal(st.previous.at, before.published.at);
+    for (const q of ["", "J'ai 400 euros"]) assert.equal(await ask(q), sampleAnswer(q, "fr"));
+    assert.deepEqual(await ensureTryAccount(), { ok: true });
+    assert.deepEqual(await served(), payloadBefore);
+    assert.deepEqual(await call("original", {}), [200, { published: null }]);
+    assert.equal((await state()).previous.at, before.published.at, "already on the original: nothing done");
+    assert.equal((await call("back", { rev: st.draft.rev }))[0], 200);
+    st = await state();
+    assert.deepEqual([st.draft.text, st.previous], [`${TEXT}\nVersion deux.`, { original: true }]);
+    assert.deepEqual(await ensureTryAccount(), { ok: true });
   });
 
   await test("a row edited by hand stays a drift, never overwritten; a version older than the last 10 is still recognised as ours", async () => {

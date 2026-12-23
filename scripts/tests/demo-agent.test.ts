@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 
 import { sampleKeyTermsField } from "../../lib/agent/sample-key-terms";
-import { DEMO_ADMIN_LIMITS, handleDemoAsk, handleDemoBack, handleDemoDraft, handleDemoPrepare, handleDemoPublish, handleDemoState, questionLanguage, type DemoAdminDeps } from "../../lib/demo-agent/admin-handler";
+import { DEMO_ADMIN_LIMITS, handleDemoAsk, handleDemoBack, handleDemoDraft, handleDemoOriginal, handleDemoPrepare, handleDemoPublish, handleDemoState, questionLanguage, type DemoAdminDeps } from "../../lib/demo-agent/admin-handler";
 import { answerDemo, AnswerCache, answerRequest, askText, preparedAnswer, spoken } from "../../lib/demo-agent/answer";
 import { coffeeText } from "../../lib/demo-agent/coffee-text";
 import {
@@ -310,6 +310,7 @@ async function main() {
       savePending: async () => ({ ok: true as const, id: "pid" }),
       publish: async (id: string) => (id === "pid" ? { ok: true as const, at: "t" } : { ok: false as const, error: "prepare_expired" as const }),
       goBack: async () => ({ ok: false as const, error: "draft_changed" as const }),
+      goOriginal: async () => ({ changed: true }),
     };
     const deps: DemoAdminDeps = {
       call: (r, d) => outcome.call(r, d),
@@ -354,6 +355,7 @@ async function main() {
     assert.equal(events, 1);
     assert.deepEqual(await got(handleDemoPublish(req({ preparedId: "old" }), "adm", deps)), [409, { error: "prepare_expired" }]);
     assert.deepEqual(await got(handleDemoBack(req({ rev: 4 }), "adm", deps)), [409, { error: "draft_changed" }]);
+    assert.deepEqual(await got(handleDemoOriginal("adm", deps)), [200, { published: null }]);
     const broken = { ...deps, store: { ...store, readState: async () => { throw new Error("SECRET DETAIL"); } } as never };
     assert.deepEqual(await got(handleDemoState(broken)), [503, { error: "unavailable" }]);
     assert.deepEqual([DEMO_ADMIN_LIMITS.ask.perAccount, DEMO_ADMIN_LIMITS.prepare.perAccount], [20, 10]);

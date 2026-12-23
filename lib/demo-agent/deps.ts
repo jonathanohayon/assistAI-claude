@@ -4,7 +4,7 @@ import type { DemoAdminDeps } from "@/lib/demo-agent/admin-handler";
 import { meteredCall, openaiDemoModel } from "@/lib/demo-agent/model";
 import { publishedDemo } from "@/lib/demo-agent/published";
 import { dailyCapUsd, dbSpendGate, todaySpendUsd } from "@/lib/demo-agent/spend";
-import { goBack, publish, readDraft, readState, saveDraft, savePending } from "@/lib/demo-agent/store";
+import { goBack, goOriginal, publish, readDraft, readState, saveDraft, savePending } from "@/lib/demo-agent/store";
 import { logEvent } from "@/lib/logger";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
 import type { SampleAgentDeps } from "@/lib/sample-agent-handler";
@@ -21,7 +21,7 @@ export const sampleAgentDemo: NonNullable<SampleAgentDeps["demo"]> = {
 /** The admin routes' side (app/api/admin/demo-agent/**). */
 export const demoAdminDeps = (): DemoAdminDeps => ({
   call,
-  store: { readState, readDraft, saveDraft, savePending, publish, goBack },
+  store: { readState, readDraft, saveDraft, savePending, publish, goBack, goOriginal },
   spend: async () => ({ todayUsd: await todaySpendUsd(), capUsd: dailyCapUsd() }),
   consume: (args) => consumeRateLimit(args),
   onPublished: async (adminId) => {
