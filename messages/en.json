@@ -826,7 +826,6 @@
     "tokenExpired": "Your Google connection has expired. Reconnect to continue.",
     "sheetOpen": "Open",
     "ordersNoSheet": "No orders spreadsheet connected. Pick one above.",
-    "ordersSheetNotEmpty": "Your sheet already holds orders: nothing was changed.",
     "ordersSyncError": "Export failed. Please try again.",
     "introLead": "Three spaces to run your business:",
     "introCalendar": "your appointments",
