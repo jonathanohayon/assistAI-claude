@@ -40,6 +40,19 @@ export const normalizeE164 = (number: string): string => {
   return stripped.startsWith("+") ? stripped : `+${stripped}`;
 };
 
+// France and Israel: the "(0)" people write after the country code is not
+// dialled ("+33 (0)6…" is +336…). Only the bracketed form is removed: a bare
+// extra 0 makes the length wrong, so the number is refused, never repaired.
+const BRACKETED_ZERO_RE = /^\(?(\+|00)(33|972)\)?\(0\)/;
+
+// What may follow these two country codes. Any other country is only checked
+// as E.164 (Italy, for one, keeps its 0).
+const NATIONAL_RE: ReadonlyArray<readonly [prefix: string, national: RegExp]> = [
+  ["+33", /^[1-9]\d{8}$/],
+  // 8 or 9 digits, or a 10-digit service number (1-800, 1-700).
+  ["+972", /^(?:[2-9]\d{7,8}|1\d{9})$/],
+];
+
 /**
  * Normalise une saisie utilisateur en E.164 si possible. Renvoie null si
  * irrécupérable. Gère : espaces, tirets, points, parenthèses, "00" → "+".
@@ -47,7 +60,10 @@ export const normalizeE164 = (number: string): string => {
  */
 export function normalizePhoneStrict(raw: string): string | null {
   if (!raw) return null;
-  let s = raw.trim().replace(/[\s\-.()/]/g, "");
+  let s = raw
+    .replace(/[\s\-./]/g, "")
+    .replace(BRACKETED_ZERO_RE, "$1$2")
+    .replace(/[()]/g, "");
   if (s.startsWith("00")) s = "+" + s.slice(2);
   // Pas de "+" mais que des chiffres → on ne devine pas l'indicatif pays.
   if (!s.startsWith("+")) {
@@ -55,6 +71,9 @@ export function normalizePhoneStrict(raw: string): string | null {
     return null;
   }
   if (!E164_RE.test(s)) return null;
+  for (const [prefix, national] of NATIONAL_RE) {
+    if (s.startsWith(prefix)) return national.test(s.slice(prefix.length)) ? s : null;
+  }
   return s;
 }
 
