@@ -4372,8 +4372,7 @@
     /* a chip is the sample caller's own sentence (VP's words: « J'ai 400 euros, que me
        conseillez-vous ? »): with Linux fonts at 390 it missed the 24 px headroom by 9 px.
        It stays ONE line (a control never wraps): the chips take a tighter inline padding
-       below this breakpoint (24 → 12 px), the desktop chips are unchanged. One exception,
-       up to 375 px (beside .vx-try__chips): the sentence is wider than the card there. */
+       below this breakpoint (24 → 12 px), the desktop chips are unchanged. */
     .vx-try__chips .vx-btn {
       padding-inline: var(--vx-space-3);
     }
@@ -4467,14 +4466,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--vx-space-2);
-  }
-  /* Up to 375 px (included) a chip's sentence is wider than the card: it wraps instead of leaving the
-     screen. The second exception to the one breakpoint, for this element only (vox-kit.test.ts). */
-  @media (max-width: 23.499rem) {
-    .vx-try__chips .vx-btn {
-      white-space: normal;
-      text-align: center;
-    }
   }
   /* the chosen chip: the kit's SELECTED state, as the choice rows
      (.vx-voices__row:has(input:checked)): a yellow fill, ink text, an ink

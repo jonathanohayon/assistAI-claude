@@ -110,28 +110,20 @@ assert.deepEqual(roleHex, {
 });
 // The colour names of v1 are gone: every use is by role.
 assert.doesNotMatch(css, /--vx-(ultramarine|ink|ink-2|paper|white|red|lilac|rule|font-archivo|font-plex-mono)\s*[:)]/, "no colour-named token left");
-// One breakpoint: 900 px (56.25rem), nothing else. TWO exceptions. The first (V9): the
+// One breakpoint: 900 px (56.25rem), nothing else. ONE exception (V9): the
 // 4-tab account menu becomes a 2×2 grid under 28rem (a 390 px phone wrapped a
-// tab); that query may hold the .vx-accnav rule and nothing else. The second (23/12): the
-// home page's example questions wrap up to 375 px included (23.499rem), where they left the
-// screen; that query may hold the .vx-try__chips .vx-btn rule and nothing else.
+// tab); that query may hold the .vx-accnav rule and nothing else.
 const media = [...css.matchAll(/@media\s*\(([^)]*width[^)]*)\)/g)].map((m) => m[1].replace(/\s+/g, ""));
 assert.ok(media.length > 0);
-for (const m of media) assert.match(m, /^(min-width:56\.25rem|max-width:56\.249rem|max-width:27\.999rem|max-width:23\.499rem)$/, `breakpoint ${m}`);
-/** The selectors inside every query of one narrow width. */
-const narrowSelectors = (s: string, rem = "27.999") =>
-  [...s.matchAll(new RegExp(`@media\\s*\\(max-width:\\s*${rem.replace(".", "\\.")}rem\\)\\s*\\{([\\s\\S]*?)\\n  \\}`, "g"))].flatMap((m) => [...m[1].matchAll(/([^{}]+)\{/g)].map((x) => x[1].trim()));
+for (const m of media) assert.match(m, /^(min-width:56\.25rem|max-width:56\.249rem|max-width:27\.999rem)$/, `breakpoint ${m}`);
+/** The selectors inside every "max-width: 27.999rem" query. */
+const narrowSelectors = (s: string) =>
+  [...s.matchAll(/@media\s*\(max-width:\s*27\.999rem\)\s*\{([\s\S]*?)\n  \}/g)].flatMap((m) => [...m[1].matchAll(/([^{}]+)\{/g)].map((x) => x[1].trim()));
 assert.deepEqual(narrowSelectors(css), [".vx-accnav ul"], "the 28rem query holds the account menu only");
 assert.notDeepEqual(
   narrowSelectors(css.replace(".vx-accnav ul {\n      display: grid;", ".vx-accnav ul {\n      display: grid;\n    }\n    .vx-card {\n      padding: 0;")),
   [".vx-accnav ul"],
   "mutant: another rule under 28rem is caught",
-);
-assert.deepEqual(narrowSelectors(css, "23.499"), [".vx-try__chips .vx-btn"], "the 375 px query holds the example questions only");
-assert.deepEqual(
-  narrowSelectors(css.replace("white-space: normal;\n      text-align: center;\n    }", "white-space: normal;\n    }\n    .vx-card {\n      padding: 0;\n    }"), "23.499"),
-  [".vx-try__chips .vx-btn", ".vx-card"],
-  "mutant: another rule up to 375 px is caught",
 );
 assert.match(css, /--breakpoint-wide: 56\.25rem;/);
 // Not a Tailwind default name (sm/md/lg/xl/2xl): today's build scans this repo and
