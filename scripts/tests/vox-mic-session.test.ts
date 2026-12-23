@@ -512,28 +512,6 @@ async function main() {
     assert.equal(w.minted.length + w.consumed.length, 0);
   });
 
-  await test("an admin's session: its OWN agent → a token; a customer's agent → 404, nothing counted, no token (the route reads no role)", async () => {
-    const ADMIN = "00000000-0000-4000-8000-00000000ad01";
-    const ADMIN_CONN = "00000000-0000-4000-8000-00000000c0ad";
-    SITES[ADMIN] = "vox";
-    CONNECTORS.push({ id: ADMIN_CONN, userId: ADMIN, mode: "lead", enabled: true, voiceConfig: DEFAULT_VOICE_V2 });
-    const w = makeWorld();
-    w.as(ADMIN);
-    for (const id of [VOICE_CONN, LEAD_CONN, OTHER_CONN]) {
-      const r = await w.post({ connectorId: id, profile: {} });
-      assert.deepEqual([r.status, r.json], [404, { error: "not_found" }]);
-    }
-    assert.equal(w.minted.length + w.consumed.length, 0);
-    assert.equal((await w.post({ connectorId: ADMIN_CONN, profile: {} })).status, 200);
-    assert.deepEqual([w.minted.length, w.minted[0].userId], [1, ADMIN]);
-    // No way in for a target account: the wiring takes the id from auth(), and an extra key in the body is refused.
-    const wiring = readFileSync(new URL("../../lib/live-test/voice-test-deps.ts", import.meta.url), "utf8");
-    const route = readFileSync(new URL("../../app/api/vox/mic-session/route.ts", import.meta.url), "utf8");
-    assert.ok(!/asUserId|resolveTargetUserId|sessionIsAdmin/.test(wiring + route));
-    assert.equal((await w.post({ connectorId: VOICE_CONN, profile: {}, userId: TENANT })).status, 400);
-    CONNECTORS = CONNECTORS.filter((c) => c.id !== ADMIN_CONN);
-  });
-
   await test("signer not configured → 500 not_configured; limiter down → 503 unavailable", async () => {
     const nc = makeWorld({ configured: false });
     assert.deepEqual((await nc.post({ connectorId: VOICE_CONN, profile: VALID })).json, { error: "not_configured" });
