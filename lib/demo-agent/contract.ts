@@ -144,7 +144,8 @@ export type DemoAdminState = {
   changed: boolean;
   /** What « back » puts online; { original: true } = the coffee shop as it was before the first publication. */
   previous: { at: string; summary: DemoSummary } | { original: true } | null;
-  limits: { textMax: number; questionMax: number };
+  /** `answerMsMax`: a caller doesn't wait longer; a try whose `ms` reaches it would have been « I don't have that information ». */
+  limits: { textMax: number; questionMax: number; answerMsMax: number };
   spend: { todayUsd: number; capUsd: number };
   /** false = publish and back answer 409 publish_closed. */
   publishOpen: boolean;
