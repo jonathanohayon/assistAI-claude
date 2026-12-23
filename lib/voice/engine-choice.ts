@@ -55,7 +55,7 @@ export function groupKeyFor(engine: StoredRealtimeProvider): string {
  * refused (engine_changed: not in the view's optionPairs). An admin keeps it (adminEnginePairs). Remove an engine from
  * the list to offer it again.
  */
-export const PAUSED_ENGINES: readonly StoredRealtimeProvider[] = ["openai_live"];
+export const PAUSED_ENGINES: readonly StoredRealtimeProvider[] = ["gemini", "openai_live"];
 
 /**
  * The offered pairs, in REALTIME_PROVIDERS order (openai, gemini, xai), each engine's models in catalogue order; then

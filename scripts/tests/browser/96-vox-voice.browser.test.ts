@@ -697,9 +697,9 @@ void runSuite(async () => {
     }
     timing("11. vox « Plus de réglages » + developer per role", t);
 
-    // ── 12. Jonathan 20/12 (tamara-voice 0.6.1): Gemini 4 Live offered to vox developers ──────────
-    // Every run: the engine select offers Gemini next to the others (presence: Grok + GPT Realtime offered too);
-    // choosing it and saving answers 200 and reads back as Gemini, with its call languages listed. --captures:
+    // ── 12. Gemini 4 Live: withdrawn from new choices, kept by the agent that stores it ──────────
+    // Every run: the engine select does not offer Gemini (presence: Grok + GPT Realtime offered); an agent that stores
+    // it (set by SQL) shows it as current, with its call languages, saves (200) and reads back as Gemini. --captures:
     // VP's shots with Gemini selected, lead + lend-voice × 1280 + 390 (the stored engine, lend shows its languages).
     t = Date.now();
     {
@@ -708,8 +708,8 @@ void runSuite(async () => {
       await until("gemini: the module", page.locator(MODULE).waitFor());
       const engine = page.locator(`${MODULE} select[data-voice-engine]`);
       await until("gemini: the engine row", engine.waitFor());
-      const options = await engine.locator("option").evaluateAll((os) => os.map((o) => ({ value: (o as HTMLOptionElement).value, text: o.textContent?.trim() ?? "" })));
-      const gemini = options.find((o) => /Gemini/.test(o.text));
+      const optionTexts = () => engine.locator("option").evaluateAll((os) => os.map((o) => o.textContent?.trim() ?? ""));
+      const options = await optionTexts();
       const speedState = () =>
         page.evaluate((m) => {
           const field = document.querySelector<HTMLInputElement>(`${m} [data-vm-dev="speed"] input`);
@@ -717,14 +717,17 @@ void runSuite(async () => {
         }, MODULE);
       await openSections();
       assert.deepEqual(await speedState(), { shown: true, disabled: false, note: false }, "presence: before the change (OpenAI) the exact speed is enabled, no pace sentence");
-      assert.ok(gemini, `gemini: the engine select offers Gemini (${JSON.stringify(options.map((o) => o.text))})`);
-      assert.ok(options.some((o) => /Grok/.test(o.text)) && options.some((o) => /GPT Realtime/.test(o.text)), "presence: Grok and GPT Realtime are offered too");
-      // The « in testing » line (tamaraVP 22/12): absent before, said as soon as Gemini is picked, still nothing saved.
+      assert.ok(!options.some((o) => /Gemini/.test(o)), `gemini: not offered as a new choice (${JSON.stringify(options)})`);
+      assert.ok(options.some((o) => /Grok/.test(o)) && options.some((o) => /GPT Realtime/.test(o)), "presence: Grok and GPT Realtime are offered");
+      // The « in testing » line (tamaraVP 22/12): absent on another engine, said for an agent that stores Gemini.
       const inTest = page.locator(`${MODULE} [data-voice-engine-in-test]`);
       assert.equal(await inTest.textContent(), "", "presence: the line's region is there, empty, on another engine");
-      await engine.selectOption(gemini!.value);
-      await waitUntil("gemini: the in-testing line, before the save", async () => (await inTest.textContent()) === "En test : cette voix peut mal rapporter la réponse de votre agent.");
-      await networkQuiet(page, "gemini: after the choice", 300, 10_000);
+      psql("update connectors set voice_config = jsonb_set(voice_config || '{\"engine\":\"gemini\"}'::jsonb, '{advanced,model}', 'null'::jsonb) where id::text = :'id';", { id: agentId });
+      await until("gemini: reload on the stored engine", page.reload({ waitUntil: "load" }));
+      await until("gemini: the engine row, stored", engine.waitFor());
+      assert.ok((await optionTexts()).some((o) => /Gemini/.test(o)), "gemini: listed for the agent that stores it");
+      await waitUntil("gemini: the in-testing line", async () => (await inTest.textContent()) === "En test : cette voix peut mal rapporter la réponse de votre agent.");
+      await networkQuiet(page, "gemini: on the stored engine", 300, 10_000);
       // A language for Gemini if the change cleared it (the module's « choose a language » rule).
       const lang = page.locator(`${MODULE} select[data-voice-language]`);
       if ((await lang.count()) && !(await lang.inputValue())) {
@@ -747,7 +750,7 @@ void runSuite(async () => {
       await until("gemini: the engine row again", engine.waitFor());
       const savedText = await engine.evaluate((e) => (e as HTMLSelectElement).selectedOptions[0]?.textContent?.trim() ?? "");
       assert.match(savedText, /Gemini/, `gemini: the saved engine reads back as Gemini (« ${savedText} »)`);
-      ok(`gemini: offered (${options.length} options), chosen, saved (200), read back « ${savedText} », languages ${languages.join(" / ")}`);
+      ok(`gemini: not a new choice (${options.length} options); kept by the agent that stores it, saved (200), read back « ${savedText} », languages ${languages.join(" / ")}`);
       if (process.env.BROWSER_CAPTURES_DIR) {
         for (const w of [1280, 390] as const) {
           await setViewport(page, w);
@@ -770,7 +773,7 @@ void runSuite(async () => {
         }
       }
     }
-    timing("12. Gemini offered and saved", t);
+    timing("12. Gemini kept, not offered", t);
 
     // ── 13. GPT-Live (tamara-voice « openai_live », Jonathan 20/12): withdrawn from new choices, kept by the agent that stores it ──
     // Every run (the harness mirrors prod: the switch OFF): GPT-Live is NOT in the vox engine select. With the switch on

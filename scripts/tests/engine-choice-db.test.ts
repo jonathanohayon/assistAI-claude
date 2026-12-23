@@ -270,7 +270,7 @@ async function main() {
   const sorted = (a: string[]) => [...a].sort();
   const OPENAI_KEY = optionKeyFor("openai", OAI);
   const XAI_KEY = optionKeyFor("xai", DEFAULT_GROK_VOICE_MODEL);
-  // DECLARED (Jonathan 20/12, tamara-voice 0.6.1): Gemini 4 Live is OFFERED (was admin-only).
+  // Gemini is in the catalogue but withdrawn from NEW choices (engine-choice.ts PAUSED_ENGINES): section K2.
   const { offeredModels: offeredOf } = await import("tamara-voice/catalogue");
   const GEMINI_KEY = optionKeyFor("gemini", offeredOf("gemini")[0]);
   const ALL = [["o1", O, K.o1], ["o2", O, K.o2], ["g1", G, K.g1], ["h", H, K.h], ["m", M, K.m]] as const;
@@ -313,11 +313,11 @@ async function main() {
   }
   const g = on.g1;
   const ec = g.engineChoice!;
-  assert.deepEqual(ec.options.map((o) => o.key), [OPENAI_KEY, GEMINI_KEY, XAI_KEY], "options: OFFERED_MODELS, openai, gemini, xai");
-  assert.deepEqual(Object.keys(g.byOption!), ["auto", OPENAI_KEY, GEMINI_KEY, XAI_KEY], "byOption: auto first");
+  assert.deepEqual(ec.options.map((o) => o.key), [OPENAI_KEY, XAI_KEY], "options: openai, xai (gemini withdrawn from new choices)");
+  assert.deepEqual(Object.keys(g.byOption!), ["auto", OPENAI_KEY, XAI_KEY], "byOption: auto first");
   assert.deepEqual(
     ec.options.map(({ supplier, name, version, known, raw }) => ({ supplier, name, version, known, raw })),
-    [shown(OAI), shown(offeredOf("gemini")[0]), shown(DEFAULT_GROK_VOICE_MODEL)],
+    [shown(OAI), shown(DEFAULT_GROK_VOICE_MODEL)],
     "labels from the catalogue",
   );
   assert.equal(new Set(ec.options.map((o) => o.group)).size, ec.options.length, "one group per engine");
@@ -583,14 +583,14 @@ async function main() {
     const K21 = optionKeyFor("openai", PIN);
     const KGEM = optionKeyFor("gemini", REALTIME_PROVIDER_MODEL.gemini);
     const expected = [
-      ...[[OPENAI_KEY, false], [GEMINI_KEY, false], [XAI_KEY, false]],
+      ...[[OPENAI_KEY, false], [XAI_KEY, false], [GEMINI_KEY, false]],
       ...adminEnginePairs().filter((p) => !isOfferedPair(p)).map((p) => [optionKeyFor(p.engine, p.model), true]),
     ];
     assert.deepEqual(av.engineChoice!.options.map((o) => [o.key, (o as { adminOnly?: boolean }).adminOnly ?? false]), expected, "admin: the offered pairs + the admin picker's, adminOnly");
-    assert.ok(expected.some(([k]) => k === KGEM), "Gemini listed (offered now, not adminOnly)");
+    assert.ok(expected.some(([k]) => k === KGEM), "admin: Gemini still listed, not adminOnly");
     if (adminOpenaiPin) assert.ok(expected.some(([k]) => k === K21));
     else assert.ok(!expected.some(([k]) => k === K21), "no admin-only OpenAI pair in the admin picker (VP 2026-12-08)");
-    assert.deepEqual(tv.engineChoice!.options.map((o) => o.key), [OPENAI_KEY, GEMINI_KEY, XAI_KEY], "tenant: the offered pairs only");
+    assert.deepEqual(tv.engineChoice!.options.map((o) => o.key), [OPENAI_KEY, XAI_KEY], "tenant: the offered pairs only");
     let r: Awaited<ReturnType<typeof aPatch>>;
     if (adminOpenaiPin) {
       const e21 = av.byOption![K21].byLanguage.fr;
@@ -644,6 +644,31 @@ async function main() {
     assert.equal(await snapshot(), before, "refusals: nothing written");
   }
   console.log("ok: K. admin twin: admin pairs adminOnly; a non-offered OpenAI pin (admin-pinned, else provoked by SQL) on a v2 agent and served; tenant sees it adminOnly, keeps it, can't pick another admin pair; decision 6");
+
+  // ── K2. Gemini, withdrawn from NEW choices: refused for another agent, kept by the agent that stores it ──
+  {
+    await unlimit();
+    const [{ voice_config: raw }] = (await db.execute(sql`SELECT voice_config FROM connectors WHERE id = ${K.o2}`)) as unknown as { voice_config: unknown }[];
+    let v = await view(O, K.o2);
+    assert.ok(!v.engineChoice!.options.some((o) => o.key === GEMINI_KEY), "another engine stored: Gemini is not listed");
+    const b0 = await snapshot();
+    let r = await patch(O, K.o2, { profile: { voiceId: storedId, language: { preferred: "fr" } }, engineTag: v.engineTag, ifMatch: v.ifMatch, engineOption: GEMINI_KEY });
+    assert.deepEqual([r.status, r.body?.error], [409, "engine_changed"], "a page opened before: the save naming Gemini is refused");
+    assert.equal(await snapshot(), b0, "refused: nothing written");
+    const cur = (await stored(K.o2))!;
+    await db.execute(sql`UPDATE connectors SET voice_config = ${JSON.stringify({ ...cur, engine: "gemini", language: { preferred: "fr" }, advanced: { ...cur.advanced, model: null } })}::jsonb WHERE id = ${K.o2}`);
+    v = await view(O, K.o2);
+    const own = v.engineChoice!.options.find((o) => o.key === GEMINI_KEY) as { adminOnly?: boolean } | undefined;
+    assert.equal(v.engineChoice!.current, GEMINI_KEY, "an agent already on Gemini: shown as current");
+    assert.ok(own && own.adminOnly === undefined, "listed, without the admin flag");
+    assert.equal(((await payload(phone.o2)) as WorkerPayload).realtimeProvider, "gemini", "its calls are unchanged");
+    r = await patch(O, K.o2, { profile: { language: { preferred: "en" } }, engineTag: v.byOption![GEMINI_KEY].byLanguage.en.engineTag, ifMatch: v.ifMatch });
+    assert.equal(r.status, 200, `it still saves its other settings (${r.body?.error})`);
+    assert.equal((await stored(K.o2))!.engine, "gemini", "and stays on Gemini");
+    await db.execute(sql`UPDATE connectors SET voice_config = ${JSON.stringify(raw)}::jsonb WHERE id = ${K.o2}`);
+    await unlimit();
+  }
+  console.log("ok: K2. Gemini: refused as a new choice, kept by the agent that stores it (same calls, saves accepted)");
 
   // ── L. GPT-Live (tamara-voice « openai_live »): exists ONLY while GPT_LIVE_SERVED is on, and is then withdrawn from
   // NEW choices (engine-choice.ts PAUSED_ENGINES): refused for another agent, kept by the agent that stores it, pickable by an admin ──

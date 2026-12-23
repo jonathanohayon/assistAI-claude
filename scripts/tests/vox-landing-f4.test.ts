@@ -179,11 +179,11 @@ async function main() {
   for (const env of [OFF, ON, { GPT_LIVE_SERVED: "true" }]) {
     assert.equal(voxEngineNames(env).length, new Set(offeredEnginePairs(env).map((p) => p.engine)).size, "one name per offered engine");
   }
-  assert.deepEqual(voxEngineNames(OFF), ["OpenAI Realtime", "Gemini Live", "Grok Voice"]);
+  assert.deepEqual(voxEngineNames(OFF), ["OpenAI Realtime", "Grok Voice"]);
   assert.deepEqual(voxEngineNames(ON), voxEngineNames(OFF), "switch on: GPT-Live is not named");
-  assert.equal(voxEngineList("fr", OFF), "OpenAI Realtime, Gemini Live et Grok Voice");
-  assert.equal(voxEngineList("fr", ON), "OpenAI Realtime, Gemini Live et Grok Voice");
-  assert.equal(voxEngineList("en", ON), "OpenAI Realtime, Gemini Live, and Grok Voice");
+  assert.equal(voxEngineList("fr", OFF), "OpenAI Realtime et Grok Voice");
+  assert.equal(voxEngineList("fr", ON), "OpenAI Realtime et Grok Voice");
+  assert.equal(voxEngineList("en", ON), "OpenAI Realtime and Grok Voice");
   // The rendered page, both switch states; the hero names no engine.
   const savedLive = process.env.GPT_LIVE_SERVED;
   try {
@@ -194,6 +194,7 @@ async function main() {
         const page = textOf(await landing(l));
         assert.ok(!page.includes("GPT-Live"), `${l}: an engine withdrawn from new choices is not named (switch ${value})`);
         assert.ok(page.includes("Grok Voice"), `${l}: presence control`);
+        assert.ok(!page.includes("Gemini"), `${l}: an engine withdrawn from new choices is not named`);
         const hero = renderToStaticMarkup(h(LandingHero, { locale: l, pricing: null }));
         for (const n of voxEngineNames()) assert.ok(!hero.includes(n), `${l}: ${n} is not in the hero`);
       }

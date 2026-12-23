@@ -68,11 +68,14 @@ async function main() {
 
   // ── 2. Opaque keys ─────────────────────────────────────────────────────
   const pairs = offeredEnginePairs();
-  // DECLARED (Jonathan 20/12, tamara-voice 0.6.1): Gemini 4 Live is offered.
-  assert.deepEqual(pairs.map((p) => p.engine), ["openai", "gemini", "xai"], "OFFERED_MODELS: openai, gemini, xai");
+  // Gemini stays in the catalogue (tamara-voice OFFERED_MODELS) but is withdrawn from new choices (PAUSED_ENGINES).
+  assert.ok(offeredModels("gemini").length > 0, "presence: the catalogue still offers gemini");
+  assert.deepEqual(PAUSED_ENGINES, ["gemini", "openai_live"], "the withdrawn engines, pinned");
+  assert.deepEqual(pairs.map((p) => p.engine), ["openai", "xai"], "new choices: openai, xai");
+  assert.ok(!offeredEnginePairs({ GPT_LIVE_SERVED: "on" }).some((p) => p.engine === "gemini"), "withdrawn whatever the GPT-Live switch");
+  assert.equal(isOfferedPair({ engine: "gemini", model: REALTIME_PROVIDER_MODEL.gemini }), true, "an agent that stores it is never flagged « admin setting »");
   // GPT-Live is withdrawn from new choices (PAUSED_ENGINES), the switch on included; the agent that stores it keeps it.
   const LIVE_ON = { GPT_LIVE_SERVED: "on" };
-  assert.deepEqual(PAUSED_ENGINES, ["openai_live"], "the withdrawn engines, pinned");
   assert.deepEqual(offeredEnginePairs(LIVE_ON), offeredEnginePairs({}), "switch on: GPT-Live is not a new choice");
   assert.equal(isOfferedPairIn(GPT_LIVE_PAIR, LIVE_ON), true, "switch on: an agent that stores it is never flagged « admin setting »");
   assert.deepEqual(adminEnginePairs(LIVE_ON), [...adminEnginePairs({}), GPT_LIVE_PAIR], "switch on: an admin keeps it, last");
