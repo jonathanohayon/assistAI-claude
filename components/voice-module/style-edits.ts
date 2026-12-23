@@ -1,6 +1,6 @@
 // Pure helpers of the style section: the next draft + the exact edit kind for each control, and the small
 // slider / keyboard helpers copied in (the module is standalone and imports nothing from the sites).
-import type { FineScaleKey, StylePresetId, VoiceModuleDraft, VoiceModuleEdit } from "./types";
+import type { FineScaleKey, StylePresetId, ToneValue, VoiceModuleDraft, VoiceModuleEdit } from "./types";
 
 export type StyleEditResult = readonly [VoiceModuleDraft, VoiceModuleEdit];
 
@@ -12,6 +12,9 @@ export const SCALE_STOPS = [0, 1, 2, 3, 4] as const;
 export const SCALE_DEFAULT = 2;
 
 export const editPreset = (value: VoiceModuleDraft, preset: StylePresetId): StyleEditResult => [{ ...value, preset }, { kind: "preset" }];
+
+/** « Ton ». Never the pace (types.ts ToneValue). */
+export const editTone = (value: VoiceModuleDraft, tone: ToneValue): StyleEditResult => [{ ...value, tone }, { kind: "tone" }];
 
 /** An exact speed is set (the developer field « Vitesse exacte », dev.speed): the slider reads « Custom »
  *  (cf. components/bricks/voice/voice-ui.ts paceNotch `custom` / voice-client.ts isCustomPace). */
