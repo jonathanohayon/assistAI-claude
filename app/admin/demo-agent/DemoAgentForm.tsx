@@ -182,7 +182,7 @@ export function DemoAgentView({ s, act }: { s: DemoAgentState; act: DemoAgentAct
     <div className="space-y-4" data-demo-agent>
       <div className={CARD}>
         <p>
-          <strong>{s.published ? `Le site montre la version publiée le ${when(s.published.at)}.` : "Le site montre la démo d'origine (le café)."}</strong>{" "}
+          <strong>{s.published ? `Le site montre la version publiée le ${when(s.published.at)}.` : "Le site montre la démo d'origine (les machines à café)."}</strong>{" "}
           {s.changed ? <span className={HELP}>{s.published ? "Votre texte a changé depuis : personne ne le voit encore." : "Votre texte n'est pas publié : personne ne le voit encore."}</span> : null}
         </p>
       </div>

@@ -223,7 +223,7 @@ async function main() {
     const { store } = open(srv);
     await store.load();
     const line = () => renderToStaticMarkup(createElement(DemoAgentView, { s: store.get(), act: store as unknown as DemoAgentActions })).replace(/&#x27;/g, "'");
-    assert.ok(line().includes("Le site montre la démo d'origine (le café).") && !line().includes("version précédente"), "never published: nothing to go back to");
+    assert.ok(line().includes("Le site montre la démo d'origine (les machines à café).") && !line().includes("version précédente"), "never published: nothing to go back to");
     store.setText("Tea shop");
     await store.prepare();
     await store.publish();
@@ -235,7 +235,7 @@ async function main() {
     assert.equal(srv.db.live, "Tea shop", "nothing before the confirmation");
     await store.original();
     assert.deepEqual([store.get().text, srv.db.text, store.get().published, store.get().done, srv.db.live], ["Tea shop, more", "Tea shop, more", null, "original", "Coffee\nEspresso"], "the coffee demo online, my text kept");
-    assert.ok(line().includes("Le site montre la démo d'origine (le café).") && line().includes("Votre texte n'est pas publié") && !line().includes("Revenir à la démo d'origine"));
+    assert.ok(line().includes("Le site montre la démo d'origine (les machines à café).") && line().includes("Votre texte n'est pas publié") && !line().includes("Revenir à la démo d'origine"));
     store.askBack();
     assert.ok(store.get().confirm?.kind === "back" && (store.get().confirm as { loses: boolean }).loses, "back replaces my unpublished text: said");
     store.closeConfirm();
