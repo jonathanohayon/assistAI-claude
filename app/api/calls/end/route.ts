@@ -10,6 +10,7 @@ import { runOwnerRecap, type OwnerRecapRunInput } from "@/lib/owner-recap/run";
 import { fireCallEndDelivered } from "@/lib/agent/call-end-alert";
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { callInsertValues, parseCallEndBody, testCallInsertValues } from "@/lib/call-end-body";
+import { fireAgentCallEnd } from "@/lib/connectors/agent-alert-deps";
 import { attributionFromToken } from "@/lib/connectors/call-attribution";
 import { db } from "@/lib/db";
 import { calls } from "@/lib/db/schema";
@@ -153,6 +154,13 @@ export async function POST(req: NextRequest) {
   // The record is stored: the recovery of an announced « call-end not
   // delivered » incident (lib/agent/call-end-alert.ts), fired and forgotten.
   void fireCallEndDelivered(user.id);
+  // Whether the customer's own agent answered: its owner's « it stopped » /
+  // « it works again » e-mails (lib/connectors/agent-alert.ts). Real calls
+  // only (a test returned above). Fired and forgotten: never delays nor
+  // changes this answer.
+  if (attribution.connectorId) {
+    void fireAgentCallEnd({ userId: user.id, connectorId: attribution.connectorId, callId, at: callRow.createdAt, call: parsed });
+  }
 
   // The worker's turn-metrics summary differed from the one recomputed from
   // its turns: the recomputed one is stored; numbers only in the log.
