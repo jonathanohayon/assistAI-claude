@@ -21,7 +21,8 @@ export const dynamic = "force-dynamic";
 // it can't read is shown as written, never blank.
 //
 // GET  → liste des réservations (fenêtre J-30 → J+90, triée par date).
-// POST → synchronise ces réservations dans le Google Sheet "Commandes".
+// POST → copies these bookings into an EMPTY "Commandes" tab. It never replaces
+//        existing rows: 409 sheet_not_empty; a tab that can't be read → 502.
 
 const ORDERS_TAB = "Commandes";
 const ORDERS_HEADERS = [
@@ -205,27 +206,28 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "no_orders_sheet" }, { status: 400 });
   }
 
+  // The tab is also where record_order writes: its rows exist nowhere else.
+  try {
+    await ensureSheet({
+      sheets: g.sheets,
+      spreadsheetId: sheetId,
+      title: ORDERS_TAB,
+      headers: ORDERS_HEADERS,
+    });
+    const present = await g.sheets.spreadsheets.values.get({
+      spreadsheetId: sheetId,
+      range: `${ORDERS_TAB}!A2:F`,
+    });
+    if ((present.data.values ?? []).some((row) => row.some((c) => String(c ?? "").trim())))
+      return NextResponse.json({ error: "sheet_not_empty" }, { status: 409 });
+  } catch {
+    return NextResponse.json({ error: "sheet_unreadable" }, { status: 502 });
+  }
+
   // Export = snapshot des réservations de l'AGENDA vers le Sheet (et non une
   // relecture du Sheet, ce que ferait fetchOrders quand un Sheet est lié).
   const timeZone = accountTimeZone({ id: r.userId, timeZone: g.timeZone });
   const orders = await fetchOrdersFromCalendar(g, timeZone, await loadLocalNumberRule(r.userId, timeZone));
-
-  // Stratégie simple et déterministe : on (ré)écrit tout l'onglet. ensureSheet
-  // garantit l'existence du tab + des en-têtes, puis on remplace les lignes de
-  // données par un snapshot frais du calendrier. Évite la dérive d'un upsert
-  // partiel quand un RDV est annulé/modifié côté agenda.
-  await ensureSheet({
-    sheets: g.sheets,
-    spreadsheetId: sheetId,
-    title: ORDERS_TAB,
-    headers: ORDERS_HEADERS,
-  });
-
-  // Vide les anciennes données (on garde la ligne d'en-têtes).
-  await g.sheets.spreadsheets.values.clear({
-    spreadsheetId: sheetId,
-    range: `${ORDERS_TAB}!A2:F`,
-  });
 
   if (orders.length > 0) {
     const time = timeFmt(timeZone);
@@ -238,10 +240,12 @@ export async function POST(req: NextRequest) {
       o.description,
       o.center,
     ]);
-    await g.sheets.spreadsheets.values.update({
+    // Appended on new rows: an order written since the check above stays.
+    await g.sheets.spreadsheets.values.append({
       spreadsheetId: sheetId,
-      range: `${ORDERS_TAB}!A2:F${orders.length + 1}`,
+      range: `${ORDERS_TAB}!A1:F1`,
       valueInputOption: "USER_ENTERED",
+      insertDataOption: "INSERT_ROWS",
       requestBody: { values },
     });
   }
