@@ -27,10 +27,11 @@
 //   8  KNOWN LIMIT (pinned, to flip with the worker change "the message says
 //      which try it belongs to"): released, relaunched and re-dialled, try
 //      1's first result arriving during try 2 is applied to try 2's dial
-//   9  no network attempt during the suite, the dial module never reached
+//   9  a contact of another campaign: 404, nothing written on either side
+//  10  no network attempt during the suite, the dial module never reached
 // Before the rule: 2, 3, 4, 5, 6 and 7 are RED, and 8 at its last line only
-// (try 2's own result, then late, used to overwrite the contact); 1 and 9 are
-// GREEN.
+// (try 2's own result, then late, used to overwrite the contact); 1 and 10
+// are GREEN. 9 is RED without the campaign in the contact's read.
 //
 // Run with:  bash scripts/campaign-result-late-db.sh
 // Skipped in a plain `npm test`. Mock data only (example.test, +1555 numbers).
@@ -407,15 +408,45 @@ async function main() {
     assert.equal((await contact(K(1))).status, "no_answer", "KNOWN LIMIT: try 2's true result does not reach the contact");
   });
 
-  // ── 9. Nothing left the process ──────────────────────────────────────────
-  await test("9 no network attempt during the suite (sensor proven), the dial module never reached", async () => {
+  // ── 9. A contact of another campaign ─────────────────────────────────────
+  await test("9 a result naming a contact of another campaign is refused: nothing written on either side; the right pair still applies", async () => {
+    await seed(1);
+    // Another customer's running campaign, which would retry this outcome.
+    await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, email_verified) VALUES
+      (${id(0xb3)}, 'other@example.test', 'x', 'user', 'global', true)`);
+    await db.execute(sql`INSERT INTO campaigns (id, user_id, name, status, concurrency, retry_rules) VALUES
+      (${id(0xc3)}, ${id(0xb3)}, 'Mock Other Campaign', 'running', 1, ${JSON.stringify({ maxAttempts: 3, retryOn: ["no_answer"], backoffMinutes: 5 })}::jsonb)`);
+    const { callId } = await dialOne(K(1));
+    const before = await contact(K(1));
+    assert.equal(before.status, "calling", "presence: the contact is in a call");
+    const send = (campaignId: string) =>
+      POST(new NextRequest(`${B}/api/agent/campaign-result`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-internal-secret": SECRET, "x-call-id": callId },
+        body: JSON.stringify({ campaignId, contactId: K(1), outcome: "no_answer", transcript: TRANSCRIPT, durationSeconds: 0 }),
+      }));
+
+    const wrong = await send(id(0xc3));
+    assert.equal(wrong.status, 404);
+    assert.deepEqual(await wrong.json(), { error: "contact_not_found" });
+    assert.deepEqual(await contact(K(1)), before, "the contact is not moved");
+    assert.equal((await rows(sql`SELECT id FROM campaign_calls`)).length, 0, "no call row, so no number in the other customer's campaign");
+    assert.equal(analysisTasks.length, 0, "nothing scheduled");
+    assert.deepEqual((await rows(sql`SELECT status FROM campaigns ORDER BY id`)).map((c) => c.status), ["running", "running"]);
+
+    assert.equal((await send(C)).status, 200);
+    assert.equal((await contact(K(1))).status, "no_answer", "presence: the right pair applies");
+  });
+
+  // ── 10. Nothing left the process ─────────────────────────────────────────
+  await test("10 no network attempt during the suite (sensor proven), the dial module never reached", async () => {
     assert.deepEqual(network, [], "no network attempt during the suite");
     await assert.rejects(() => fetch("http://127.0.0.1:9/mock-presence-control"), /no network/, "presence: the network sensor refuses a request");
     assert.deepEqual(network, ["http://127.0.0.1:9/mock-presence-control"], "presence: the network sensor records a request");
     assert.equal(g.__campgateDials!.length, 0, "the dial module was never reached");
   });
 
-  console.log(`campaign-result-late-db: ${passed} passed, ${failures.length} failed (of 9 cases)`);
+  console.log(`campaign-result-late-db: ${passed} passed, ${failures.length} failed (of 10 cases)`);
   if (failures.length) {
     console.log(`RED: ${failures.map((f) => f.split(" ")[0]).join(", ")}`);
     process.exit(1);
