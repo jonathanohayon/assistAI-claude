@@ -63,8 +63,7 @@ export type ConnectorAgentTestResult =
   | { ok: true; ms: number; mode: ClientAgentBudgetMode; budgetMs: number }
   | { ok: false; reason: ClientAgentTestReason; ms?: number; mode: ClientAgentBudgetMode; budgetMs: number };
 
-/** `status` = the HTTP status of an "http_status" failure (absent on a redirect): server side only, see diagnoseClientAgent. */
-type ProbeResult = { ok: true; ms: number } | { ok: false; reason: ClientAgentTestReason; ms?: number; status?: number };
+type ProbeResult = { ok: true; ms: number } | { ok: false; reason: ClientAgentTestReason; ms?: number };
 
 export type TestFetch = (url: string, init: SafeFetchInit, opts: SafeFetchOptions) => Promise<SafeResponse>;
 
@@ -137,23 +136,6 @@ export async function runClientAgentTest(
   args: { url: string; secret: string | null; language: string; mode?: string | null },
   deps: { fetch?: TestFetch; now?: () => number } = {},
 ): Promise<ConnectorAgentTestResult> {
-  const r = await diagnoseClientAgent(args, deps);
-  if (r.ok) return r;
-  // Its shape is unchanged: the screen never gets the status.
-  const { status: _status, ...rest } = r;
-  void _status;
-  return rest;
-}
-
-/**
- * The same signed test, for the SERVER only (lib/connectors/agent-alert-deps.ts):
- * a refusal also carries the HTTP status, which tells « access refused » from
- * « an error on their side ».
- */
-export async function diagnoseClientAgent(
-  args: { url: string; secret: string | null; language: string; mode?: string | null },
-  deps: { fetch?: TestFetch; now?: () => number } = {},
-): Promise<ConnectorAgentTestResult & { status?: number }> {
   const mode = clientAgentBudgetMode(args.mode);
   const budgetMs = clientAgentBudgetMs(mode);
   if (!args.url) return { ok: false, reason: "no_agent_url", mode, budgetMs };
@@ -203,7 +185,7 @@ async function probeAgent(
     return { ok: false, reason: code, ms };
   }
   const ms = elapsed(now, startedAt);
-  if (res.status < 200 || res.status >= 300) return { ok: false, reason: "http_status", ms, status: res.status };
+  if (res.status < 200 || res.status >= 300) return { ok: false, reason: "http_status", ms };
   if (!hasAnswer(res.body)) return { ok: false, reason: "bad_shape", ms };
   return { ok: true, ms };
 }

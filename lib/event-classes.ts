@@ -43,8 +43,6 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   admin_engine_languages_updated: "admin", // web; NEW admin: written on the admin's own row (PM)
   admin_settings_updated: "admin", // web; NEW admin: written on the admin's own row (PM)
   admin_subscription_set: "admin", // web; NEW admin: written on the admin's own row (PM)
-  agent_alert_email_failed: "admin", // web (lib/connectors/agent-alert-deps.ts); our e-mail supplier failing
-  agent_alert_email_sent: "admin", // web (lib/connectors/agent-alert-deps.ts); the owner was e-mailed that their own agent stopped / works again
   agent_brain_external: "admin", // web; W2 admin: per-call config telemetry; its message names the brain URL / our env override
   agent_brain_refused: "tenant", // web
   agent_brain_updated: "tenant", // web

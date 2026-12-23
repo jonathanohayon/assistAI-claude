@@ -3,7 +3,6 @@
 
 import { parseCallId } from "./call-id";
 import { productForCall } from "./call-product";
-import { parseAgentFailure, type AgentFailureCode } from "./connectors/agent-alert";
 import { parseUnconfirmedWrites, type UnconfirmedWrite } from "./owner-recap/unconfirmed-lines";
 import { parseTurnMetrics, type StoredTurnMetrics, type TurnMetricsMismatch } from "./calls/turn-metrics";
 
@@ -31,12 +30,6 @@ export interface CallEndInput {
    * other type: never an error).
    */
   clientAgentReached: boolean | null;
-  /**
-   * Optional (no worker sends it yet): why the client's agent failed in this
-   * call, `clientAgentFailure: { code }` (lib/connectors/agent-alert.ts
-   * AGENT_FAILURE_CODES). Strict; absent / anything else = null.
-   */
-  clientAgentFailure: AgentFailureCode | null;
   /**
    * B3, optional: the signed connector route token session-config served,
    * echoed back as received (verified later, lib/connectors/call-attribution.ts).
@@ -90,7 +83,6 @@ export function parseCallEndBody(raw: unknown): CallEndInput {
     realtimeModel: str(b.realtimeModel).slice(0, 80) || null,
     callId: parseCallId(b.callId),
     clientAgentReached: typeof b.clientAgentReached === "boolean" ? b.clientAgentReached : null,
-    clientAgentFailure: parseAgentFailure(b.clientAgentFailure),
     connectorRoute: b.connectorRoute,
     ...turnMetricsOf(b),
     isTest: b.isTest === true,

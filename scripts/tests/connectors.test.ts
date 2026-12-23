@@ -412,10 +412,7 @@ const allowed = new Set([
   "lib/live-test/voice-test-deps.ts",
   // #669: the vox try account's idempotent ensure writes and checks its ONE connector (never served from here).
   "lib/voice-try/account.ts",
-  // The owner's « your agent stopped answering » e-mail: a read after the call, never served nor written.
-  "lib/connectors/agent-alert-deps.ts",
 ]);
-assert.doesNotMatch(src("lib/connectors/agent-alert-deps.ts"), /\.select\(\)|(insert|update|delete)\(connectors\)|connectors\.voiceConfig/, "the agent alert: explicit picks, read only");
 assert.doesNotMatch(src("lib/live-test/voice-test-deps.ts"), /connectors\.(secret|url|name|phoneNumberId)\b|\.select\(\)/, "the microphone test: id, mode, enabled and voice only");
 assert.doesNotMatch(src("lib/connectors/pinned-engines.ts"), /connectors\.(secret|url|name|mode|phoneNumberId)\b|\.select\(\)/, "the pinned engines: id and voice only");
 assert.doesNotMatch(src("lib/connectors/alert-name.ts"), /connectors\.(secret|url|voiceConfig|mode|phoneNumberId)\b|\.select\(\)/, "the alert label: the name only");
