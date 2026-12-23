@@ -11,8 +11,6 @@
  * On réutilise le compte marchand HYP de shabespresso (mêmes env vars).
  */
 
-import { readHypReturn } from "@/lib/hyp-return";
-
 export const HYP_BASE_URL = process.env.HYP_API_URL || "https://icom.yaad.net/p/";
 
 // Template `tmp` HYP. Le "3" (vérifié empiriquement sur le masof) :
@@ -165,24 +163,32 @@ export async function createPaymentUrl(input: CreatePaymentInput): Promise<strin
 }
 
 /**
- * Checks a HYP return (`search`: the address's query, as received).
- * VERIFY's CCode 0 says the return is AUTHENTIC; the card's own result is the
- * return's CCode. ok = both are 0. `raw`: the signed return's fields, under
- * whatever VERIFY answers itself. The caller binds Order/Amount/Coin to the DB.
+ * Vérifie le retour HYP via APISign&What=VERIFY. HYP re-valide sa propre
+ * signature → un retour forgé ne peut pas falsifier le résultat. `CCode === "0"`
+ * = succès. Le binding Order/Amount/Coin vs la DB se fait côté appelant.
  */
 export async function verifyPayment(
-  search: string,
+  redirectParams: Record<string, string>,
 ): Promise<{ ok: boolean; ccode: string | null; raw: Record<string, string> }> {
   const { Masof, PassP, KEY } = creds();
-  const back = readHypReturn(search);
-  if (!back) return { ok: false, ccode: null, raw: {} };
 
-  const ours = new URLSearchParams({ action: "APISign", What: "VERIFY", KEY, PassP, Masof });
-  const res = await fetch(`${HYP_BASE_URL}?${ours.toString()}&${back.forwarded}`);
-  const answer = Object.fromEntries(new URLSearchParams((await res.text()).trim()));
+  const params = new URLSearchParams({
+    action: "APISign",
+    What: "VERIFY",
+    KEY,
+    PassP,
+    Masof,
+    ...redirectParams,
+  });
 
-  const authentic = res.ok && answer.CCode === "0";
-  if (!authentic) return { ok: false, ccode: answer.CCode ?? null, raw: answer };
-  const ccode = back.fields.CCode;
-  return { ok: ccode === "0", ccode, raw: { ...back.fields, ...answer, CCode: ccode } };
+  const res = await fetch(`${HYP_BASE_URL}?${params.toString()}`);
+  const body = (await res.text()).trim();
+  const parsed: Record<string, string> = {};
+  for (const [k, v] of new URLSearchParams(body)) parsed[k] = v;
+
+  return {
+    ok: parsed["CCode"] === "0",
+    ccode: parsed["CCode"] ?? null,
+    raw: parsed,
+  };
 }

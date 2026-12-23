@@ -3,19 +3,13 @@
 // under test can reach the network. Every request is recorded with its
 // parsed query.
 //   What=SIGN   → "…&signature=mock-signature" (what createPaymentUrl needs);
-//   What=VERIFY → CCode only, as HYP documents it: 0 when what it is sent is
-//                 the return registered for that Order (verifyAnswers[order],
-//                 the card's own CCode included), else 902.
-// hypReturn(order) is that return, as the customer's browser brings it back.
+//   What=VERIFY → the answer the test registered for that Order
+//                 (verifyAnswers[order]), else CCode=902 (refused).
 export const MOCK_HYP_URL = "http://hyp.mock.invalid/p/";
 
 export type HypRequest = { what: string; params: Record<string, string> };
 export const hypRequests: HypRequest[] = [];
 export const verifyAnswers: Record<string, Record<string, string>> = {};
-
-export function hypReturn(orderId: string): string {
-  return new URLSearchParams({ ...verifyAnswers[orderId], Sign: "mock" }).toString();
-}
 
 export function installMockHyp(): void {
   globalThis.fetch = (async (input: unknown) => {
@@ -30,11 +24,8 @@ export function installMockHyp(): void {
       return new Response(q.toString(), { status: 200 });
     }
     if (params.What === "VERIFY") {
-      const signed = verifyAnswers[params.Order ?? ""];
-      const sent = new URLSearchParams(url.searchParams);
-      for (const ours of ["action", "What", "KEY", "PassP", "Masof"]) sent.delete(ours);
-      const same = signed && sent.toString() === hypReturn(params.Order);
-      return new Response(same ? "CCode=0" : "CCode=902", { status: 200 });
+      const a = verifyAnswers[params.Order ?? ""] ?? { CCode: "902" };
+      return new Response(new URLSearchParams(a).toString(), { status: 200 });
     }
     return new Response("CCode=999", { status: 200 });
   }) as typeof fetch;

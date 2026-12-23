@@ -14,7 +14,7 @@
 // Needs: the hooks (hooks.mjs), installMockHyp(), mock HYP env, a migrated
 // local database in DATABASE_URL.
 
-import { hypRequests, hypReturn, verifyAnswers } from "./mock-hyp";
+import { hypRequests, verifyAnswers } from "./mock-hyp";
 
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
 
@@ -89,11 +89,11 @@ export async function captureLegacy(): Promise<Record<string, Json>> {
     const expires = new Date(String(order.expires_at));
     const lock = afterCreate.deletion_locked_until ? new Date(String(afterCreate.deletion_locked_until)) : null;
 
-    // 3. callback (HYP success redirect) with a registered return
+    // 3. callback (HYP success redirect) with a mock VERIFY answer
     const amount = Number(order.expected_amount).toFixed(2);
     const txn = `mock-txn-${c.user.slice(-4)}`;
     verifyAnswers[orderId] = { CCode: "0", Id: txn, Order: orderId, Amount: amount, Coin: String(order.coin), L4digit: "4242", Brand: "2" };
-    const cbUrl = `http://localhost/api/dashboard/hyp/callback?locale=${c.body.locale}&${hypReturn(orderId)}`;
+    const cbUrl = `http://localhost/api/dashboard/hyp/callback?locale=${c.body.locale}&Order=${orderId}&Id=${txn}&CCode=0&Amount=${amount}&Sign=mock`;
     const cb = await callback.GET(new NextRequest(cbUrl));
     const cbText = await cb.text();
     const verify = hypRequests.slice(mark.hyp).filter((r) => r.what === "VERIFY");

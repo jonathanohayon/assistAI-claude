@@ -102,7 +102,7 @@ export async function GET(req: NextRequest) {
   }
   const period: Period = order.period;
 
-  const verify = await verifyPayment(url.search);
+  const verify = await verifyPayment(params);
   const now = new Date();
 
   // Not confirmed by HYP (a declined card, or a return we can't trust): the
