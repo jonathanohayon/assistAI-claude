@@ -57,8 +57,7 @@ export const MACHINES: readonly Machine[] = [
     inWord: { fr: "fait un café corsé sur le feu, sans électricité : idéale pour un tout petit budget", en: "makes a strong coffee on the stove, with no electricity: ideal on a very small budget", he: "מכונה שמכינה קפה חזק על הכיריים, בלי חשמל, אידיאלית לתקציב קטן מאוד" },
     prefer: { fr: "la simplicité à petit prix", en: "simplicity at a small price", he: "פשטות במחיר קטן" },
     needs: ["beginner", "small"],
-    // « la mocha » is how speech recognition often writes « la Moka »; with an article only: « a mocha » is a drink.
-    alias: /\bmoka\b|\b(?:la|le|the) moc?h?a\b|מוקה/,
+    alias: /\bmoka\b|מוקה/,
   },
   {
     id: "capsule",
