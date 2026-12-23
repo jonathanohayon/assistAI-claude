@@ -22,7 +22,7 @@ import { defaultOpenaiModel } from "@/lib/openai-latest-model";
 import { gptLiveServed } from "@/lib/gpt-live-switch";
 import { ADMIN_ENGINE_OPTIONS, GPT_LIVE_STORED, REALTIME_PROVIDER_MODEL, REALTIME_PROVIDERS, type RealtimeProvider, type StoredRealtimeProvider } from "@/lib/realtime-provider";
 
-/** An (engine, model) pair. `engine` may be « openai_live » (GPT-Live), which exists only while GPT_LIVE_SERVED is on. */
+/** An offered (engine, model) pair. `engine` may be « openai_live » (GPT-Live), offered only while GPT_LIVE_SERVED is on. */
 export type EnginePair = { engine: StoredRealtimeProvider; model: string };
 
 /**
@@ -50,22 +50,14 @@ export function groupKeyFor(engine: StoredRealtimeProvider): string {
 }
 
 /**
- * Engines withdrawn from NEW choices on vox. An agent that already stores one keeps it: connector-voice-view.ts lists
- * its current pair, with no « admin » flag (isOfferedPair doesn't read this list). A save naming it for another agent is
- * refused (engine_changed: not in the view's optionPairs). An admin keeps it (adminEnginePairs). Remove an engine from
- * the list to offer it again.
- */
-export const PAUSED_ENGINES: readonly StoredRealtimeProvider[] = ["gemini", "openai_live"];
-
-/**
  * The offered pairs, in REALTIME_PROVIDERS order (openai, gemini, xai), each engine's models in catalogue order; then
- * GPT-Live ONLY while the site switch GPT_LIVE_SERVED is on (read per call, server-side: lib/gpt-live-switch.ts); all
- * minus PAUSED_ENGINES. A pair that is not here is not in the view, so a save naming its key is refused (engine_changed).
+ * GPT-Live ONLY while the site switch GPT_LIVE_SERVED is on (read per call, server-side: lib/gpt-live-switch.ts). Off,
+ * it is not an option at all: not in the view, so a save naming its key is refused (engine_changed).
  */
 export function offeredEnginePairs(env: Record<string, string | undefined> = process.env): EnginePair[] {
   const pairs: EnginePair[] = REALTIME_PROVIDERS.flatMap((engine) => offeredModels(engine).map((model) => ({ engine, model })));
   if (gptLiveServed(env)) pairs.push(GPT_LIVE_PAIR);
-  return pairs.filter((p) => !PAUSED_ENGINES.includes(p.engine));
+  return pairs;
 }
 
 /**
@@ -76,21 +68,18 @@ export function offeredEnginePairs(env: Record<string, string | undefined> = pro
  * (model null) is the model the call sends: the latest offered
  * (lib/openai-latest-model.ts), never the legacy id; a pair equal to an
  * earlier one (the default = a pinned 2.1 when 2.1 is the latest) is listed once.
- * GPT-Live last, only while GPT_LIVE_SERVED is on (it has no ADMIN_ENGINE_OPTIONS entry).
  */
-export function adminEnginePairs(env: Record<string, string | undefined> = process.env): EnginePair[] {
+export function adminEnginePairs(): EnginePair[] {
   const out: EnginePair[] = [];
   for (const o of ADMIN_ENGINE_OPTIONS) {
     const engine = o.realtimeProvider ?? "openai";
     const model = o.model ?? (engine === "openai" ? defaultOpenaiModel() : REALTIME_PROVIDER_MODEL[engine]);
     if (!out.some((p) => p.engine === engine && p.model === model)) out.push({ engine, model });
   }
-  if (gptLiveServed(env)) out.push(GPT_LIVE_PAIR);
   return out;
 }
 
-/** Is this pair one of OFFERED_MODELS (never an « admin setting »)? GPT-Live: only while GPT_LIVE_SERVED is on.
- *  PAUSED_ENGINES is not read here: an agent that stores a withdrawn engine shows it without the admin flag.
+/** Is this pair one of OFFERED_MODELS (what a tenant may pick)? GPT-Live: only while GPT_LIVE_SERVED is on.
  *  ONE argument on purpose: callers pass it to .map / .filter (an index must never land in an env parameter). */
 export function isOfferedPair(p: EnginePair): boolean {
   return isOfferedPairIn(p, process.env);
@@ -113,7 +102,7 @@ export function editModels(viewer: string, env: Record<string, string | undefine
   if (viewer !== "admin") return { ...OFFERED_MODELS, ...live };
   const out: Partial<Record<StoredRealtimeProvider, string[]>> = {};
   for (const e of REALTIME_PROVIDERS) out[e] = [...OFFERED_MODELS[e]];
-  for (const p of adminEnginePairs({})) if (!out[p.engine]!.includes(p.model)) out[p.engine]!.push(p.model); // {}: GPT-Live comes from `live`
+  for (const p of adminEnginePairs()) if (!out[p.engine]!.includes(p.model)) out[p.engine]!.push(p.model);
   return { ...out, ...live };
 }
 

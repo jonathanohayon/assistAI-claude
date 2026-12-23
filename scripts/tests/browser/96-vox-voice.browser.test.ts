@@ -697,9 +697,9 @@ void runSuite(async () => {
     }
     timing("11. vox « Plus de réglages » + developer per role", t);
 
-    // ── 12. Gemini 4 Live: withdrawn from new choices, kept by the agent that stores it ──────────
-    // Every run: the engine select does not offer Gemini (presence: Grok + GPT Realtime offered); an agent that stores
-    // it (set by SQL) shows it as current, with its call languages, saves (200) and reads back as Gemini. --captures:
+    // ── 12. Jonathan 20/12 (tamara-voice 0.6.1): Gemini 4 Live offered to vox developers ──────────
+    // Every run: the engine select offers Gemini next to the others (presence: Grok + GPT Realtime offered too);
+    // choosing it and saving answers 200 and reads back as Gemini, with its call languages listed. --captures:
     // VP's shots with Gemini selected, lead + lend-voice × 1280 + 390 (the stored engine, lend shows its languages).
     t = Date.now();
     {
@@ -708,8 +708,8 @@ void runSuite(async () => {
       await until("gemini: the module", page.locator(MODULE).waitFor());
       const engine = page.locator(`${MODULE} select[data-voice-engine]`);
       await until("gemini: the engine row", engine.waitFor());
-      const optionTexts = () => engine.locator("option").evaluateAll((os) => os.map((o) => o.textContent?.trim() ?? ""));
-      const options = await optionTexts();
+      const options = await engine.locator("option").evaluateAll((os) => os.map((o) => ({ value: (o as HTMLOptionElement).value, text: o.textContent?.trim() ?? "" })));
+      const gemini = options.find((o) => /Gemini/.test(o.text));
       const speedState = () =>
         page.evaluate((m) => {
           const field = document.querySelector<HTMLInputElement>(`${m} [data-vm-dev="speed"] input`);
@@ -717,17 +717,14 @@ void runSuite(async () => {
         }, MODULE);
       await openSections();
       assert.deepEqual(await speedState(), { shown: true, disabled: false, note: false }, "presence: before the change (OpenAI) the exact speed is enabled, no pace sentence");
-      assert.ok(!options.some((o) => /Gemini/.test(o)), `gemini: not offered as a new choice (${JSON.stringify(options)})`);
-      assert.ok(options.some((o) => /Grok/.test(o)) && options.some((o) => /GPT Realtime/.test(o)), "presence: Grok and GPT Realtime are offered");
-      // The « in testing » line (tamaraVP 22/12): absent on another engine, said for an agent that stores Gemini.
+      assert.ok(gemini, `gemini: the engine select offers Gemini (${JSON.stringify(options.map((o) => o.text))})`);
+      assert.ok(options.some((o) => /Grok/.test(o.text)) && options.some((o) => /GPT Realtime/.test(o.text)), "presence: Grok and GPT Realtime are offered too");
+      // The « in testing » line (tamaraVP 22/12): absent before, said as soon as Gemini is picked, still nothing saved.
       const inTest = page.locator(`${MODULE} [data-voice-engine-in-test]`);
       assert.equal(await inTest.textContent(), "", "presence: the line's region is there, empty, on another engine");
-      psql("update connectors set voice_config = jsonb_set(voice_config || '{\"engine\":\"gemini\"}'::jsonb, '{advanced,model}', 'null'::jsonb) where id::text = :'id';", { id: agentId });
-      await until("gemini: reload on the stored engine", page.reload({ waitUntil: "load" }));
-      await until("gemini: the engine row, stored", engine.waitFor());
-      assert.ok((await optionTexts()).some((o) => /Gemini/.test(o)), "gemini: listed for the agent that stores it");
-      await waitUntil("gemini: the in-testing line", async () => (await inTest.textContent()) === "En test : cette voix peut mal rapporter la réponse de votre agent.");
-      await networkQuiet(page, "gemini: on the stored engine", 300, 10_000);
+      await engine.selectOption(gemini!.value);
+      await waitUntil("gemini: the in-testing line, before the save", async () => (await inTest.textContent()) === "En test : cette voix peut mal rapporter la réponse de votre agent.");
+      await networkQuiet(page, "gemini: after the choice", 300, 10_000);
       // A language for Gemini if the change cleared it (the module's « choose a language » rule).
       const lang = page.locator(`${MODULE} select[data-voice-language]`);
       if ((await lang.count()) && !(await lang.inputValue())) {
@@ -750,7 +747,7 @@ void runSuite(async () => {
       await until("gemini: the engine row again", engine.waitFor());
       const savedText = await engine.evaluate((e) => (e as HTMLSelectElement).selectedOptions[0]?.textContent?.trim() ?? "");
       assert.match(savedText, /Gemini/, `gemini: the saved engine reads back as Gemini (« ${savedText} »)`);
-      ok(`gemini: not a new choice (${options.length} options); kept by the agent that stores it, saved (200), read back « ${savedText} », languages ${languages.join(" / ")}`);
+      ok(`gemini: offered (${options.length} options), chosen, saved (200), read back « ${savedText} », languages ${languages.join(" / ")}`);
       if (process.env.BROWSER_CAPTURES_DIR) {
         for (const w of [1280, 390] as const) {
           await setViewport(page, w);
@@ -773,12 +770,11 @@ void runSuite(async () => {
         }
       }
     }
-    timing("12. Gemini kept, not offered", t);
+    timing("12. Gemini offered and saved", t);
 
-    // ── 13. GPT-Live (tamara-voice « openai_live », Jonathan 20/12): withdrawn from new choices, kept by the agent that stores it ──
+    // ── 13. GPT-Live (tamara-voice « openai_live », Jonathan 20/12): an engine option ONLY while GPT_LIVE_SERVED is on ──
     // Every run (the harness mirrors prod: the switch OFF): GPT-Live is NOT in the vox engine select. With the switch on
-    // in scripts/lib/prod-switches.mjs (a LOCAL capture run): still not offered; an agent that stores it (set by SQL)
-    // shows it as current, fr / en only, saves (200);
+    // in scripts/lib/prod-switches.mjs (a LOCAL capture run; prod's value stays off): offered, fr / en only, saved;
     // --captures: VP's shots, lead + lend-voice × 1280 + 390. (Both states are ALSO proven through the real save route
     // in scripts/tests/engine-choice-db.test.ts section L.)
     t = Date.now();
@@ -790,17 +786,16 @@ void runSuite(async () => {
       await until("gpt-live: the module", page.locator(MODULE).waitFor());
       const engine = page.locator(`${MODULE} select[data-voice-engine]`);
       await until("gpt-live: the engine row", engine.waitFor());
-      const options = await engine.locator("option").evaluateAll((os) => os.map((o) => o.textContent?.trim() ?? ""));
-      assert.ok(options.some((o) => /GPT Realtime/.test(o)), "presence: the engine select is read (GPT Realtime listed)");
-      assert.ok(!options.some((o) => /GPT-Live/.test(o)), `gpt-live: not offered as a new choice, switch ${liveOn ? "on" : "off"} (${JSON.stringify(options)})`);
-      ok(`gpt-live: switch ${liveOn ? "on" : "off (prod's)"} → GPT-Live is not a new choice in the vox engine select`);
-      if (liveOn) {
-        psql("update connectors set voice_config = jsonb_set(voice_config || '{\"engine\":\"openai_live\",\"language\":{\"preferred\":\"fr\"}}'::jsonb, '{advanced,model}', 'null'::jsonb) where id::text = :'id';", { id: agentId });
-        await until("gpt-live: reload on the stored engine", page.reload({ waitUntil: "load" }));
-        await until("gpt-live: the engine row, stored", engine.waitFor());
-        const current = await engine.evaluate((e) => (e as HTMLSelectElement).selectedOptions[0]?.textContent?.trim() ?? "");
-        assert.match(current, /GPT-Live/, `gpt-live: current for the agent that stores it (« ${current} »)`);
-        await networkQuiet(page, "gpt-live: on the stored engine", 300, 10_000);
+      const options = await engine.locator("option").evaluateAll((os) => os.map((o) => ({ value: (o as HTMLOptionElement).value, text: o.textContent?.trim() ?? "" })));
+      const live = options.find((o) => /GPT-Live/.test(o.text));
+      assert.ok(options.some((o) => /GPT Realtime/.test(o.text)), "presence: the engine select is read (GPT Realtime listed)");
+      if (!liveOn) {
+        assert.equal(live, undefined, `gpt-live: switch OFF (prod) → not offered (${JSON.stringify(options.map((o) => o.text))})`);
+        ok("gpt-live: switch off (prod's) → GPT-Live is not in the vox engine select");
+      } else {
+        assert.ok(live, `gpt-live: switch ON → offered (${JSON.stringify(options.map((o) => o.text))})`);
+        await engine.selectOption(live!.value);
+        await networkQuiet(page, "gpt-live: after the choice", 300, 10_000);
         const lang = page.locator(`${MODULE} select[data-voice-language]`);
         const langs = (await lang.count()) ? await lang.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).filter(Boolean)) : [];
         assert.deepEqual([...langs].sort(), ["en", "fr"], `gpt-live: fr / en only (${JSON.stringify(langs)})`);
@@ -816,7 +811,7 @@ void runSuite(async () => {
         // The mic test runs on GPT-Live too (fr / en): no « another engine » line on the test card.
         assert.equal(await page.locator(`${MODULE} [data-vm-test-engine]`).count(), 0, "gpt-live: no other-engine line on the test card");
         assert.equal(await page.locator(`${MODULE} [data-vm-test]`).count(), 1, "presence: the test card is there");
-        ok(`gpt-live: kept by the agent that stores it « ${current} », fr / en only, saved (200)`);
+        ok(`gpt-live: switch on → offered « ${live!.text} », fr / en only, saved (200)`);
         // Saved language Hebrew (by SQL: the save refuses it): the test runs on the engine served instead, and the card says so.
         const setLanguage = (l: string) =>
           assert.equal(
@@ -861,7 +856,7 @@ void runSuite(async () => {
         }
       }
     }
-    timing("13. GPT-Live kept, not offered (switch off by default)", t);
+    timing("13. GPT-Live offer (switch off by default)", t);
 
     // ── 10. Q3 (post-#809 rework): an engine change collapses a control the engine does not set to its sentence ──
     t = Date.now();

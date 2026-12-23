@@ -173,28 +173,28 @@ async function main() {
   );
   assert.equal(providerStatus("gemini", [{ realtimeProvider: "gemini", status: "experimental" }, { realtimeProvider: "gemini", status: "available" }]), "available", "the best status wins");
   assert.equal(providerStatus("xai", []), undefined, "no option → no status");
-  // The line follows the OFFERED engines (engine-choice.ts): GPT-Live, withdrawn from new choices, is named in neither switch state.
+  // The line follows the OFFERED engines (engine-choice.ts), GPT-Live only while GPT_LIVE_SERVED is on.
   const OFF = {};
   const ON = { GPT_LIVE_SERVED: "on" };
   for (const env of [OFF, ON, { GPT_LIVE_SERVED: "true" }]) {
     assert.equal(voxEngineNames(env).length, new Set(offeredEnginePairs(env).map((p) => p.engine)).size, "one name per offered engine");
   }
-  assert.deepEqual(voxEngineNames(OFF), ["OpenAI Realtime", "Grok Voice"]);
-  assert.deepEqual(voxEngineNames(ON), voxEngineNames(OFF), "switch on: GPT-Live is not named");
-  assert.equal(voxEngineList("fr", OFF), "OpenAI Realtime et Grok Voice");
-  assert.equal(voxEngineList("fr", ON), "OpenAI Realtime et Grok Voice");
-  assert.equal(voxEngineList("en", ON), "OpenAI Realtime and Grok Voice");
+  assert.deepEqual(voxEngineNames(OFF), ["OpenAI Realtime", "Gemini Live", "Grok Voice"]);
+  assert.deepEqual(voxEngineNames({ GPT_LIVE_SERVED: "true" }), voxEngineNames(OFF), "only « on » is on");
+  assert.deepEqual(voxEngineNames(ON), ["OpenAI Realtime", "Gemini Live", "Grok Voice", "OpenAI GPT-Live"]);
+  assert.equal(voxEngineList("fr", OFF), "OpenAI Realtime, Gemini Live et Grok Voice");
+  assert.equal(voxEngineList("fr", ON), "OpenAI Realtime, Gemini Live, Grok Voice et OpenAI GPT-Live");
+  assert.equal(voxEngineList("en", ON), "OpenAI Realtime, Gemini Live, Grok Voice, and OpenAI GPT-Live");
   // The rendered page, both switch states; the hero names no engine.
   const savedLive = process.env.GPT_LIVE_SERVED;
   try {
-    for (const value of [undefined, "on"]) {
+    for (const [value, live] of [[undefined, false], ["on", true]] as const) {
       if (value === undefined) delete process.env.GPT_LIVE_SERVED;
       else process.env.GPT_LIVE_SERVED = value;
       for (const l of VOX_LOCALES) {
         const page = textOf(await landing(l));
-        assert.ok(!page.includes("GPT-Live"), `${l}: an engine withdrawn from new choices is not named (switch ${value})`);
-        assert.ok(page.includes("Grok Voice"), `${l}: presence control`);
-        assert.ok(!page.includes("Gemini"), `${l}: an engine withdrawn from new choices is not named`);
+        assert.equal(page.includes("OpenAI GPT-Live"), live, `${l}: GPT-Live on the page only while served (${value})`);
+        assert.ok(page.includes("Gemini Live"), `${l}: presence control`);
         const hero = renderToStaticMarkup(h(LandingHero, { locale: l, pricing: null }));
         for (const n of voxEngineNames()) assert.ok(!hero.includes(n), `${l}: ${n} is not in the hero`);
       }
