@@ -1,6 +1,5 @@
 // Production wiring of the public agent test (lib/public-agent-test/handler.ts).
 // SERVER-ONLY. Tests never import this file: they inject fakes.
-import { publishedDemo } from "@/lib/demo-agent/published";
 import { PUBLIC_AGENT_TEST_ALERT, type PublicAgentTestDeps } from "@/lib/public-agent-test/handler";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
 
@@ -12,7 +11,6 @@ let lastAttempt = -Infinity;
 export const publicAgentTestDeps = (): PublicAgentTestDeps => ({
   env: process.env,
   consume: (args) => consumeRateLimit(args),
-  publishedDemo: () => publishedDemo.get(),
   alertGlobalCeiling: async () => {
     const now = Date.now();
     if (now - lastAttempt < THROTTLE_MS) return;

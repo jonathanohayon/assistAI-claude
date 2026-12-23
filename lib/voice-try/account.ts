@@ -15,14 +15,13 @@
 // DO NOTHING on fixed ids). Rows that exist but differ from what this file
 // expects (someone edited them) are NEVER overwritten: the result is a drift,
 // and the route refuses to mint (fails closed) until a human fixes it.
-// ONE exception, the business change: today's seed is the PUBLISHED demo
-// text's business (lib/demo-agent), or the coffee shop when nothing is
-// published. Rows EXACTLY equal to a seed of ours (the salon before 21/12, the
-// coffee shop, any version we published: lib/voice-try/seed-record.ts) are
-// upgraded to today's seed in place, same ids, by conditional updates (WHERE
-// each changed field = the value read), so concurrent first calls upgrade
-// once; the call that upgraded logs ONE admin event, voice_try_seed_upgraded
-// (table names only). A row equal to none of them stays a drift.
+// ONE exception, the business change (VP 21/12, the salon → the coffee shop):
+// rows equal to the PREVIOUS seed EXACTLY (lib/voice-try/seed.ts
+// voiceTryPreviousSeed, frozen) are upgraded to today's seed in place, same
+// ids, by conditional updates (WHERE each changed field = its previous value),
+// so concurrent first calls upgrade once; the call that upgraded logs ONE
+// admin event, voice_try_seed_upgraded (table names only). A row equal to
+// neither seed stays a drift.
 // Rows still in the OLD shape (the connector in « voice » mode: the seed
 // before the try moved to the Realtime engine) are their own drift kind,
 // "try_rows_old_mode", so the admin event says exactly that; they are never
@@ -37,9 +36,6 @@
 import { and, eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
-import type { DemoPublished } from "@/lib/demo-agent/contract";
-import { publishedDemo } from "@/lib/demo-agent/published";
-import { readPublished } from "@/lib/demo-agent/store";
 import { agentConfigs, connectors, users } from "@/lib/db/schema";
 import { sealForStorage } from "@/lib/crypto/secret-box";
 import { DEFAULT_AGENT_NAME } from "@/lib/neutral-seed";
@@ -49,8 +45,7 @@ import { generateClientAgentSecret } from "@/lib/tools/client-agent-secret";
 
 import { isTryAccount, TRY_ACCOUNT_ID, TRY_AGENT_CONFIG_ID, TRY_CONNECTOR_ID } from "@/lib/voice-try/ids";
 import { notTryAccount } from "@/lib/voice-try/predicate";
-import { sameJson, VOICE_TRY_OLD_CONNECTOR_MODE, voiceTrySeed, type VoiceTrySeed } from "@/lib/voice-try/seed";
-import { contentOf, isOurSeed, recordSeed } from "@/lib/voice-try/seed-record";
+import { sameJson, VOICE_TRY_OLD_CONNECTOR_MODE, voiceTryPreviousSeed, voiceTrySeed, type VoiceTrySeed } from "@/lib/voice-try/seed";
 
 export { isTryAccount, notTryAccount, TRY_ACCOUNT_ID, TRY_AGENT_CONFIG_ID, TRY_CONNECTOR_ID };
 
@@ -181,18 +176,7 @@ export function tryAgentConfigMatches(c: AgentConfigRow | undefined, seed: Voice
  * error (the route answers 503); a drift is a result, never a write.
  */
 export async function ensureTryAccount(): Promise<EnsureTryAccountResult> {
-  // Not from memory: these rows are written. Unreadable → what the site itself is answering from.
-  const read = () => readPublished().catch(() => publishedDemo.get());
-  const demo = await read();
-  const result = await ensureSeed(demo);
-  if (result.ok) return result;
-  // Another version was published while this ran: another call may already have written it. Once more, with it.
-  const now = await read();
-  return now?.version === demo?.version ? result : ensureSeed(now);
-}
-
-async function ensureSeed(demo: DemoPublished | null): Promise<EnsureTryAccountResult> {
-  const seed = voiceTrySeed(demo?.prepared ?? null);
+  const seed = voiceTrySeed();
   let upgraded = false;
   const result = await db.transaction(async (tx): Promise<EnsureTryAccountResult> => {
     // No conflict target: ANY conflict (the fixed id, or another row already
@@ -238,7 +222,7 @@ async function ensureSeed(demo: DemoPublished | null): Promise<EnsureTryAccountR
     // Without its own users row nothing else can be written (foreign keys).
     if (!tryUserMatches(u)) return { ok: false, drift: ["users"] };
 
-    const seeded = await tx
+    await tx
       .insert(agentConfigs)
       .values({
         id: TRY_AGENT_CONFIG_ID,
@@ -255,9 +239,7 @@ async function ensureSeed(demo: DemoPublished | null): Promise<EnsureTryAccountR
         inheritAdminGlobals: seed.agentConfig.inheritAdminGlobals,
         business: seed.agentConfig.business,
       })
-      .onConflictDoNothing({ target: agentConfigs.id })
-      .returning({ id: agentConfigs.id });
-    if (demo && seeded.length) await recordSeed(tx, contentOf(seed));
+      .onConflictDoNothing({ target: agentConfigs.id });
     await tx
       .insert(connectors)
       .values({
@@ -295,11 +277,8 @@ async function ensureSeed(demo: DemoPublished | null): Promise<EnsureTryAccountR
     // insert conflicted), nothing is written here.
     if (tryRowsOldMode(conns)) return { ok: false, drift: ["try_rows_old_mode"] };
 
-    // An earlier seed of ours → today's, in place, only when BOTH rows equal it exactly (each seeded field).
-    if (await upgradeEarlierSeed(tx, seed)) {
-      upgraded = true;
-      if (demo) await recordSeed(tx, contentOf(seed));
-    }
+    // The PREVIOUS seed (the salon) → today's, in place, only when BOTH rows equal it exactly (each seeded field).
+    if (await upgradePreviousSeed(tx, seed)) upgraded = true;
     const [now] = await tx.select({ companySheet: users.companySheet }).from(users).where(eq(users.id, TRY_ACCOUNT_ID)).limit(1);
 
     const drift: TryAccountDrift[] = [];
@@ -331,7 +310,7 @@ async function ensureSeed(demo: DemoPublished | null): Promise<EnsureTryAccountR
         source: "web",
         level: "info",
         event: "voice_try_seed_upgraded",
-        message: "Voice try: the try account's rows were on an earlier seed; upgraded to today's",
+        message: "Voice try: the try account's rows were on the previous seed; upgraded to today's",
         metadata: { tables: ["users", "agent_configs"] },
       });
     } catch {
@@ -344,14 +323,16 @@ async function ensureSeed(demo: DemoPublished | null): Promise<EnsureTryAccountR
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /**
- * Rows exactly on an EARLIER seed of ours → today's (company sheet, instructions, business: the only fields that change;
- * the connector is the same in all). Checked in code first (both rows, every seeded field), then written by
+ * Rows exactly on the PREVIOUS seed → today's (company sheet, instructions, business: the only fields that changed;
+ * the connector is the same in both). Checked in code first (both rows, every seeded field), then written by
  * conditional updates, so a concurrent call that lost the race updates nothing (its WHERE no longer matches). The
  * users row first: it is the lock both callers queue on. True only for the call that wrote.
  */
-async function upgradeEarlierSeed(tx: Tx, seed: VoiceTrySeed): Promise<boolean> {
+async function upgradePreviousSeed(tx: Tx, seed: VoiceTrySeed): Promise<boolean> {
+  const prev = voiceTryPreviousSeed();
+  const prevSeed: VoiceTrySeed = { ...seed, companySheet: prev.companySheet, agentConfig: { ...seed.agentConfig, instructions: prev.instructions, business: prev.business } };
   const [u] = await tx.select({ companySheet: users.companySheet }).from(users).where(eq(users.id, TRY_ACCOUNT_ID)).limit(1);
-  if (!u) return false;
+  if (!u || !sameJson(u.companySheet, prev.companySheet)) return false;
   const configs = await tx
     .select({
       id: agentConfigs.id,
@@ -366,13 +347,7 @@ async function upgradeEarlierSeed(tx: Tx, seed: VoiceTrySeed): Promise<boolean> 
     })
     .from(agentConfigs)
     .where(eq(agentConfigs.userId, TRY_ACCOUNT_ID));
-  if (configs.length !== 1) return false;
-  const prev = { companySheet: u.companySheet, instructions: configs[0].instructions, business: configs[0].business };
-  const today = contentOf(seed);
-  if (sameJson(prev, today)) return false; // already on today's: nothing to write
-  // Every OTHER seeded field is as we wrote it, and these three together are one seed of ours.
-  const asRead: VoiceTrySeed = { ...seed, agentConfig: { ...seed.agentConfig, instructions: prev.instructions, business: prev.business as VoiceTrySeed["agentConfig"]["business"] } };
-  if (!tryAgentConfigMatches(configs[0], asRead) || !(await isOurSeed(tx, prev))) return false;
+  if (configs.length !== 1 || !tryAgentConfigMatches(configs[0], prevSeed)) return false;
 
   const wroteUser = await tx
     .update(users)

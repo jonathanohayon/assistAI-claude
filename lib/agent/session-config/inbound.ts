@@ -16,9 +16,6 @@ import { workerRuntimeConfig } from "@/lib/agent/worker-runtime-config";
 import { inboundSessionInstructions, type InboundInstructionsInput } from "@/lib/agent/session-instructions";
 import { isLeadAgentCall, LEAD_AGENT_PER_CALL_CONTEXT, leadAgentGreeting, leadAgentInstructions } from "@/lib/agent/lead-agent";
 import { sampleKeyTermsField } from "@/lib/agent/sample-key-terms";
-import { publishedDemo } from "@/lib/demo-agent/published";
-import { isSampleAgentUrl } from "@/lib/sample-agent";
-import { signSampleUrl } from "@/lib/sample-agent-token";
 import { storedVoiceRow } from "@/lib/voice/read";
 import type { DecideDeps } from "@/lib/engine-override-load";
 import { inboundCallLanguages, inboundServedEngine, inboundServedVoice } from "@/lib/agent/inbound-served-engine";
@@ -552,10 +549,6 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     }
   }
 
-  // The sample agent answers this call: the demo text an admin published (lib/demo-agent), null = the coffee shop
-  // (the payload is then the same as before it existed). Any other agent: nothing is read. Never throws.
-  const sampleDemo = "clientAgent" in clientAgentField && isSampleAgentUrl(clientAgentField.clientAgent?.url) ? await publishedDemo.get() : null;
-
   // Old own-agent mechanism ON + the new client agent set: the worker still
   // applies the old webhook, so the new brick is silently ignored → one admin
   // alert per account per day. Fire-and-forget and fail-open: never awaited,
@@ -704,7 +697,7 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     // The language of the agent wins over an admin languageHint (withCallLanguageHint).
     ...servedEngine,
     // The SAMPLE agent answers this call: the same voiceProfile with its machine names as key terms; else nothing.
-    ...sampleKeyTermsField(servedEngine.voiceProfile, "clientAgent" in clientAgentField ? clientAgentField.clientAgent?.url : null, callLanguage.language, sampleDemo?.prepared.names),
+    ...sampleKeyTermsField(servedEngine.voiceProfile, "clientAgent" in clientAgentField ? clientAgentField.clientAgent?.url : null, callLanguage.language),
     // Call transfer target ('' = none): the worker registers transfer_call only if set.
     transferNumber: tenant.config.transferNumber ?? "",
     // Greeting the worker speaks verbatim, AI disclosure included — the SAME
@@ -732,10 +725,7 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
       caller: params.get("caller"),
       ownerWhatsapp: tenant.config.ownerWhatsapp,
     }),
-    // With a published demo text, the sample's address carries this connector's signature (its own request count).
-    ...(sampleDemo && route.kind === "connector" && clientAgentField.clientAgent
-      ? { clientAgent: { ...clientAgentField.clientAgent, url: signSampleUrl(clientAgentField.clientAgent.url, route.connectorId) } }
-      : clientAgentField),
+    ...clientAgentField,
     // B3: the signed route token, ONLY on a connector route whose client
     // agent is served (and only when SECRETS_KEY is set); the worker echoes
     // it back to /api/calls/end. Every other payload: absent (unchanged).

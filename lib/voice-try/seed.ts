@@ -65,76 +65,39 @@ export const VOICE_TRY_OPENING = {
   en: "Hello, I'm Tamara, an AI voice. This is a demo: I'm playing a coffee machine specialist, and I can help you find the best model for your needs and your budget.",
 } as const;
 
-/** What changes with the business played. Every other line below is FIXED: an AI, a demo, no personal data, nothing sold, no price for Tamara. */
-type Played = { name: string; opening: string; who: string; topics: string };
-
-const instructionsFr = (b: Played): string => [
+const INSTRUCTIONS_FR = [
   "SI L'APPEL EST EN FRANÇAIS :",
-  `Tu es Tamara, dans une démo publique du site : tu réponds au téléphone pour ${b.who}.`,
+  "Tu es Tamara, dans une démo publique du site : tu réponds au téléphone pour Comptoir Exemple, un spécialiste fictif des machines à café.",
   "",
-  `- Ta toute première réponse est cette phrase, mot pour mot, sans rien dire avant : « ${b.opening} » Tu ne redis plus ensuite que c'est une démo.`,
-  `- Tu parles uniquement de ${b.topics}, pose la question à l'agent de ${b.name} et redis sa réponse ; n'invente rien.`,
+  `- Ta toute première réponse est cette phrase, mot pour mot, sans rien dire avant : « ${VOICE_TRY_OPENING.fr} » Tu ne redis plus ensuite que c'est une démo.`,
+  "- Tu parles uniquement de Comptoir Exemple, du café et de ce que fait Tamara. Pour les machines, leurs prix et les conseils café, pose la question à l'agent de Comptoir Exemple et redis sa réponse ; n'invente rien.",
   "- Ce que fait Tamara : elle répond au téléphone pour une entreprise et s'appuie sur l'agent de cette entreprise pour les réponses.",
-  `- Pour toute autre demande, dis en une seule phrase que, dans cette démo, tu ne parles que de ${b.name} et de Tamara, puis reviens à la démo.`,
+  "- Pour toute autre demande, dis en une seule phrase que, dans cette démo, tu ne parles que de Comptoir Exemple et de Tamara, puis reviens à la démo.",
   "- Ne collecte jamais de données personnelles : ne demande ni nom, ni numéro, ni e-mail. Si la personne donne son nom ou un numéro, ne le répète pas et ne demande rien de plus.",
   "- Rien n'est vendu ni enregistré : c'est une démo.",
   "- Si on te demande comment avoir Tamara ou combien ça coûte : dis que l'on peut créer un compte et l'essayer gratuitement sur ce site, et que les tarifs sont sur la page Tarifs. Ne cite aucun prix de Tamara.",
   "- Réponds brièvement, une question à la fois.",
 ].join("\n");
 
-const instructionsEn = (b: Played): string => [
+const INSTRUCTIONS_EN = [
   "IF THE CALL IS IN ENGLISH:",
-  `You are Tamara, in a public demo on the website: you answer the phone for ${b.who}.`,
+  "You are Tamara, in a public demo on the website: you answer the phone for Comptoir Exemple, a fictional coffee machine specialist.",
   "",
-  `- Your very first reply is this sentence, word for word, with nothing said before it: "${b.opening}" After that, you never say again that this is a demo.`,
-  `- You only talk about ${b.topics}, ask ${b.name}'s agent and repeat its answer; never invent anything.`,
+  `- Your very first reply is this sentence, word for word, with nothing said before it: "${VOICE_TRY_OPENING.en}" After that, you never say again that this is a demo.`,
+  "- You only talk about Comptoir Exemple, coffee and what Tamara does. For the machines, their prices and coffee advice, ask Comptoir Exemple's agent and repeat its answer; never invent anything.",
   "- What Tamara does: she answers the phone for a business and relies on that business's agent for the answers.",
-  `- For any other request, say in one sentence that in this demo you only talk about ${b.name} and Tamara, then return to the demo.`,
+  "- For any other request, say in one sentence that in this demo you only talk about Comptoir Exemple and Tamara, then return to the demo.",
   "- Never collect personal data: never ask for a name, a number or an e-mail. If the caller gives their name or a number, don't repeat it and don't ask for anything more.",
   "- Nothing is sold or recorded: this is a demo.",
   "- If asked how to get Tamara or what it costs: say they can create an account and try it for free on this website, and that prices are on the Pricing page. Never quote a price for Tamara.",
   "- Answer briefly, one question at a time.",
 ].join("\n");
 
-const instructionsOf = (fr: Played, en: Played): string => `${instructionsFr(fr)}\n\n${instructionsEn(en)}`;
-
 /** The try's instructions (agent_configs.instructions): the French part, then the English part. */
-export const VOICE_TRY_INSTRUCTIONS = instructionsOf(
-  {
-    name: "Comptoir Exemple",
-    opening: VOICE_TRY_OPENING.fr,
-    who: "Comptoir Exemple, un spécialiste fictif des machines à café",
-    topics: "Comptoir Exemple, du café et de ce que fait Tamara. Pour les machines, leurs prix et les conseils café",
-  },
-  {
-    name: "Comptoir Exemple",
-    opening: VOICE_TRY_OPENING.en,
-    who: "Comptoir Exemple, a fictional coffee machine specialist",
-    topics: "Comptoir Exemple, coffee and what Tamara does. For the machines, their prices and coffee advice",
-  },
-);
-
-/** The same, for the business of a PUBLISHED demo text (lib/demo-agent): its name and its opening line, nothing else of the text. */
-function publishedInstructions(p: VoiceTryDemo): string {
-  return instructionsOf(
-    { name: p.name, opening: p.greeting.fr, who: p.name, topics: `${p.name} et de ce que fait Tamara. Pour toute question sur ${p.name}` },
-    { name: p.name, opening: p.greeting.en, who: p.name, topics: `${p.name} and what Tamara does. For any question about ${p.name}` },
-  );
-}
+export const VOICE_TRY_INSTRUCTIONS = `${INSTRUCTIONS_FR}\n\n${INSTRUCTIONS_EN}`;
 
 /** The stored greeting: EMPTY on purpose (see the top of this file). */
 export const VOICE_TRY_GREETING = "";
-
-/** What the try takes from a published demo (lib/demo-agent/contract.ts DemoPrepared). */
-export type VoiceTryDemo = { name: string; greeting: { fr: string; en: string } };
-
-const publishedSheetPatch = (p: VoiceTryDemo) => ({
-  identity: { name: p.name, tagline: "Démo du site / Website demo", email: "" },
-  notes: [
-    `Démo du site : rien n'est vendu ni enregistré. Toute information sur ${p.name} : demander à l'agent de ${p.name}.`,
-    `Website demo: nothing sold or recorded. Any information about ${p.name}: ask ${p.name}'s agent.`,
-  ].join("\n"),
-});
 
 /** The MINIMAL company sheet's input: the fictional business's name, and a note. No machine, no price (the sample owns them). */
 const SHEET_PATCH = {
@@ -152,8 +115,8 @@ const SHEET_PATCH = {
  * other. Throws only if this file's own sheet were invalid (the unit suite
  * proves it is not).
  */
-function plannedSheet(patch: typeof SHEET_PATCH): { sheet: CompanySheet; business: BusinessConfig } {
-  const r = planSheetWrite(EMPTY_COMPANY_SHEET, patch, "admin");
+function plannedSheet(): { sheet: CompanySheet; business: BusinessConfig } {
+  const r = planSheetWrite(EMPTY_COMPANY_SHEET, SHEET_PATCH, "admin");
   if (!r.ok) throw new Error(`voice-try seed: invalid company sheet (${r.fields.join(", ")})`);
   return { sheet: r.sheet, business: r.business };
 }
@@ -178,16 +141,13 @@ export type VoiceTrySeed = {
   connector: { mode: typeof VOICE_TRY_CONNECTOR_MODE; voiceConfig: Voice };
 };
 
-/**
- * Everything the seed writes beyond the fixed identity fields (a fresh object on each call). `demo` = the published
- * demo text's business; none (nothing published) = the coffee shop.
- */
-export function voiceTrySeed(demo: VoiceTryDemo | null = null): VoiceTrySeed {
-  const { sheet, business } = plannedSheet(demo ? publishedSheetPatch(demo) : SHEET_PATCH);
+/** Everything the seed writes beyond the fixed identity fields (a fresh object on each call). */
+export function voiceTrySeed(): VoiceTrySeed {
+  const { sheet, business } = plannedSheet();
   return {
     companySheet: sheet,
     agentConfig: {
-      instructions: demo ? publishedInstructions(demo) : VOICE_TRY_INSTRUCTIONS,
+      instructions: VOICE_TRY_INSTRUCTIONS,
       greetingInstructions: VOICE_TRY_GREETING,
       // The ACCOUNT's language (the call's comes from the visitor's locale).
       primaryLanguage: "fr",
@@ -200,8 +160,8 @@ export function voiceTrySeed(demo: VoiceTryDemo | null = null): VoiceTrySeed {
   };
 }
 
-/** One JSON text per value, whatever the key order (jsonb comes back with its own). */
-export function canonicalJson(a: unknown): string {
+/** JSON equality, key order ignored (jsonb comes back with its own key order). */
+export function sameJson(a: unknown, b: unknown): boolean {
   const canon = (v: unknown): unknown =>
     Array.isArray(v)
       ? v.map(canon)
@@ -212,12 +172,7 @@ export function canonicalJson(a: unknown): string {
               .map((k) => [k, canon((v as Record<string, unknown>)[k])]),
           )
         : v;
-  return JSON.stringify(canon(a));
-}
-
-/** JSON equality, key order ignored. */
-export function sameJson(a: unknown, b: unknown): boolean {
-  return canonicalJson(a) === canonicalJson(b);
+  return JSON.stringify(canon(a)) === JSON.stringify(canon(b));
 }
 
 // ── The PREVIOUS seed (« Salon Exemple », until 21/12), FROZEN: never edit these texts. ──────────────────────────
