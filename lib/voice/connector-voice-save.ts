@@ -151,7 +151,7 @@ export interface ConnectorVoiceDeps {
   /** M3's switch (default: voxEngineChoiceEnabled, read at request time). */
   engineChoiceOn?: () => boolean;
   /** The tones opened to this account (default: voxOpenedTones, read at request time). */
-  tones?: (userId: string) => readonly VoiceTone[];
+  tones?: (userId: string) => Promise<readonly VoiceTone[]>;
 }
 
 const NO_STORE = { "cache-control": "no-store" };
@@ -383,7 +383,7 @@ export async function prepareConnectorVoiceSave(
     // The owner keys (lib/voice/owner-voice-edit.ts) leave the profile here: the
     // shared tenant edit runs on the tenant keys exactly as before, then the
     // edited owner keys (only those) are merged over its result.
-    const toned = takeTone(body.profile, t.site === "vox" ? (deps.tones ?? voxOpenedTones)(t.userId) : []);
+    const toned = takeTone(body.profile, t.site === "vox" && "tone" in body.profile ? await (deps.tones ?? voxOpenedTones)(t.userId) : []);
     if (!toned.ok) return no(json(voiceRefusal("invalid_profile", ["voice.style"], t.viewer), 400));
     const split = splitOwnerKeys(toned.profile);
     if (!split.ok) return no(json(voiceRefusal("invalid_profile", split.fields, t.viewer), 400));

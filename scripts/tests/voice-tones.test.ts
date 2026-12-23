@@ -7,10 +7,14 @@
 //   4. a save that names neither tone nor scale keeps both; a scale edit ends the tone;
 //   5. refusals: status and body; closed = an unknown key, as before the tones;
 //   6. the microphone test: draft and saved tone, the signed marker;
-//   7. another site never sees nor saves a tone.
+//   7. another site never sees nor saves a tone;
+//   8. "admins": the OWNING account's role decides (never the viewer) for the
+//      view, the save and the microphone test up to the call config; the role is
+//      read for that value only; a failed read = closed, the call served.
 // No DB, no network. Mock data only.
 // Run with:  npx tsx scripts/tests/voice-tones.test.ts
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import { parseVoiceV2, voiceV1ToV2, type VoiceV2 } from "tamara-voice";
 import type { OpenedStyles } from "tamara-voice/ui-core/voice-style";
@@ -24,7 +28,7 @@ import { saveConnectorVoice, getConnectorVoice, type ConnectorVoiceDeps } from "
 import { connectorVoiceViewDeps, loadConnectorVoiceView, type BrowserVoiceView } from "../../lib/voice/connector-voice-view";
 import { toEngineSettings } from "../../lib/voice/engine";
 import { toneOf } from "../../lib/voice/tones";
-import { voxOpenedTones } from "../../lib/voice/tones-switch";
+import { tonesSwitchDeps, voxOpenedTones } from "../../lib/voice/tones-switch";
 import { voiceModule } from "../../lib/voice/read";
 
 globalThis.fetch = (async () => {
@@ -73,7 +77,17 @@ const deps: ConnectorVoiceDeps = {
     throw e;
   },
 };
-const target = (site = "vox") => ({ userId: USER, connectorId: CID, viewer: "tenant" as const, site });
+let viewer: "tenant" | "admin" = "tenant";
+const target = (site = "vox") => ({ userId: USER, connectorId: CID, viewer, site });
+/** The owning account's role as the database would give it; every read counted. */
+let ownerRole: string | Error = new Error("test: no role read expected");
+let roleReads = 0;
+tonesSwitchDeps.accountRole = async (userId) => {
+  assert.equal(userId, USER, "the owning account's role");
+  roleReads++;
+  if (ownerRole instanceof Error) throw ownerRole;
+  return ownerRole;
+};
 const get = async (site?: string) => (await (await getConnectorVoice(target(site), deps)).json()) as BrowserVoiceView;
 const save = async (profile: unknown, site?: string) => {
   const v = await get(site);
@@ -85,8 +99,8 @@ const now = () => stored as VoiceV2;
 async function main() {
   // 1. The switch.
   for (const [env, on] of [[undefined, false], ["", false], ["off", false], ["true", false], ["on", true], [" ON ", true], [USER, true], [`x, ${USER.toUpperCase()}`, true], [CID, false]] as const)
-    assert.deepEqual(voxOpenedTones(USER, { VOX_VOICE_TONES: env }), on ? OPENED : [], `VOX_VOICE_TONES=${env}`);
-  assert.deepEqual(voxOpenedTones("", { VOX_VOICE_TONES: "," }), [], "no id matches nothing");
+    assert.deepEqual(await voxOpenedTones(USER, undefined, { VOX_VOICE_TONES: env }), on ? OPENED : [], `VOX_VOICE_TONES=${env}`);
+  assert.deepEqual(await voxOpenedTones("", undefined, { VOX_VOICE_TONES: "," }), [], "no id matches nothing");
 
   // 2. Older stored forms: the tone read is the text really sent; the speed is untouched by reading.
   const OLDER: [string, VoiceV2, string, string, string][] = [
@@ -172,7 +186,9 @@ async function main() {
   assert.equal(JSON.stringify(stored), JSON.stringify(scales), "nothing written");
 
   // 6. The microphone test.
-  const mic: VoiceTestCallDeps = { connector, accountVoice: deps.accountVoice, opened: deps.opened, view: (u, c, o) => deps.view(u, c, "tenant", o) };
+  const mic: VoiceTestCallDeps = { connector, accountVoice: deps.accountVoice, opened: deps.opened, // As production's (lib/live-test/voice-test-edit-deps.ts): a view that asks for no tone.
+    view: (u, c, o) => loadConnectorVoiceView(u, c, "tenant", { ...connectorVoiceViewDeps, account: async () => account, connector, engineLanguages: async () => defaultEngineLanguages(), opened: () => o, tones: async () => [] }),
+  };
   assert.deepEqual(await testVoiceEdit(USER, CID, scales, { tone: "calm" }, mic), { ok: false, reason: "invalid_profile" }, "closed");
   process.env.VOX_VOICE_TONES = "on";
   for (const [profile, text] of [[{ tone: "dynamic", style: { warmth: null } }, DYN], [{ tone: "default" }, ""], [{}, sent(scales).style]] as const) {
@@ -191,7 +207,59 @@ async function main() {
   const other = await get("reception");
   assert.ok(!("tones" in other) && !("tone" in other.profile!));
   assert.equal((await save({ tone: "calm" }, "reception")).status, 400);
-  console.log("ok: tones, 7 groups");
+  assert.equal(roleReads, 0, "no role read for unset / on / a list of ids");
+
+  // 8. "admins".
+  const wiring = readFileSync(new URL("../../lib/live-test/voice-test-edit-deps.ts", import.meta.url), "utf8");
+  assert.match(wiring, /tones: async \(\) => \[\]/, "the microphone test's view asks for no tone in production either");
+  const warned: string[] = [];
+  const warn = console.warn;
+  console.warn = (m: string) => void warned.push(m);
+  const isOpen = async () => {
+    const v = await get();
+    return "tones" in v && "tone" in v.profile!;
+  };
+  const testCall = async (profile: Record<string, unknown>, role?: string | null) => {
+    const marker = parseVoiceTestParam(Buffer.from(JSON.stringify({ connectorId: CID, profile })).toString("base64url"));
+    const call = await voiceTestVoiceSafely({ marker: marker!, userId: USER, routedConnectorId: CID, ownerRole: role, deps: mic });
+    return call && sent(call.v2).style;
+  };
+  for (const value of ["admins", " Admins ", `${CID},admins`]) {
+    process.env.VOX_VOICE_TONES = value;
+    for (const who of ["tenant", "admin"] as const) {
+      viewer = who;
+      // The owner is an admin: open. An ordinary account: closed, an admin's session on it included.
+      for (const [role, on] of [["admin", true], ["user", false], [new Error("mock role read failure"), false]] as const) {
+        ownerRole = role;
+        stored = scales;
+        const label = `${value} | owner ${role} | viewer ${who}`;
+        assert.equal(await isOpen(), on, label);
+        const r = await save({ tone: "dynamic" });
+        assert.deepEqual([r.status, r.body.fields], on ? [200, undefined] : [400, who === "tenant" ? [] : undefined], label);
+        assert.equal(JSON.stringify(stored) !== JSON.stringify(scales), on, `${label}: written`);
+        stored = scales;
+        const draft = await testVoiceEdit(USER, CID, scales, { tone: "dynamic" }, mic);
+        assert.equal(draft.ok, on, `${label}: the microphone test`);
+        // The call config: the draft tone, or null = the saved voice (the call goes on).
+        assert.equal(await testCall({ tone: "dynamic" }), on ? DYN : null, `${label}: the call`);
+      }
+    }
+  }
+  viewer = "tenant";
+  console.warn = warn;
+  assert.ok(warned.length > 0 && warned.every((m) => m === "[tones] account role read failed (Error): closed"), "a failed read is logged, without its text");
+  // The call config's own role: nothing read again. No draft tone: nothing read at all.
+  roleReads = 0;
+  ownerRole = new Error("test: no role read expected");
+  process.env.VOX_VOICE_TONES = "admins";
+  stored = scales;
+  assert.equal(await testCall({ tone: "dynamic" }, "admin"), DYN);
+  assert.equal(await testCall({ tone: "dynamic" }, "user"), null);
+  assert.equal(await testCall({}), sent(scales).style);
+  assert.deepEqual(await voxOpenedTones(USER, null, { VOX_VOICE_TONES: `admins,${USER}` }), OPENED, "listed by id: no read");
+  assert.equal(roleReads, 0);
+  assert.deepEqual(await voxOpenedTones("not-an-id", "admin"), []);
+  console.log("ok: tones, 8 groups");
 }
 main().catch((e) => {
   console.error(e);

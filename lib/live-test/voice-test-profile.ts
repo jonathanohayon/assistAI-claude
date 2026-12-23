@@ -111,7 +111,7 @@ export interface TestEditDeps {
   /** getStyleOpened (fail-closed, never throws). */
   opened(): Promise<OpenedStyles>;
   /** The tones opened to this account (default: voxOpenedTones, read at request time). */
-  tones?: (userId: string) => readonly VoiceTone[];
+  tones?: (userId: string) => Promise<readonly VoiceTone[]>;
   /** THE shared core (applyConnectorVoiceEdit); injectable only so a test can spy on it. */
   edit?: typeof applyConnectorVoiceEdit;
 }
@@ -140,7 +140,7 @@ export async function testVoiceEdit(
     profile = rest;
   }
   // The draft tone (the save's own rule).
-  const toned = takeTone(profile as Record<string, unknown>, (deps.tones ?? voxOpenedTones)(userId));
+  const toned = takeTone(profile as Record<string, unknown>, "tone" in (profile as object) ? await (deps.tones ?? voxOpenedTones)(userId) : []);
   if (!toned.ok) return { ok: false, reason: "invalid_profile" };
   profile = toned.profile;
   // The engine and the model never come from the browser (the save's body rule).

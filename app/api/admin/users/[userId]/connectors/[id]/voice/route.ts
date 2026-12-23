@@ -16,7 +16,7 @@ interface Ctx {
 }
 
 /** The account's site (the engine choice and the tones are vox only); read only with one of them on (off = today's route, no read). */
-const siteOf = async (userId: string) => (voxEngineChoiceEnabled() || voxOpenedTones(userId).length ? voiceAccountSite(userId.toLowerCase()).catch(() => null) : null);
+const siteOf = async (userId: string) => (voxEngineChoiceEnabled() || (await voxOpenedTones(userId)).length ? voiceAccountSite(userId.toLowerCase()).catch(() => null) : null);
 
 export async function GET(_req: Request, ctx: Ctx) {
   const guard = await requireAdmin();

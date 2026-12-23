@@ -86,12 +86,16 @@ async function main() {
     return;
   }
   const before = JSON.parse(readFileSync(FIXTURE, "utf8")) as Record<string, string>;
-  for (const v of [undefined, "off", "on", USER]) {
+  // "admins", for an ordinary account.
+  const { tonesSwitchDeps } = await import("../../lib/voice/tones-switch");
+  tonesSwitchDeps.accountRole = async () => "user";
+  const VALUES = [undefined, "off", "on", USER, "admins"];
+  for (const v of VALUES) {
     if (v === undefined) delete process.env.VOX_VOICE_TONES;
     else process.env.VOX_VOICE_TONES = v;
     assert.deepEqual(await compute(), before, `VOX_VOICE_TONES=${v}`);
   }
-  console.log(`ok: ${Object.keys(before).length} cases x 4 switch values = the bytes before the tones`);
+  console.log(`ok: ${Object.keys(before).length} cases x ${VALUES.length} switch values = the bytes before the tones`);
 }
 main().catch((e) => {
   console.error(e);

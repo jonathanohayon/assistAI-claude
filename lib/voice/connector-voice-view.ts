@@ -238,7 +238,7 @@ export type ConnectorVoiceViewDeps = {
   /** M3's switch (default: voxEngineChoiceEnabled, read at request time). */
   engineChoiceOn?: () => boolean;
   /** The tones opened to this account (default: voxOpenedTones, read at request time). */
-  tones?: (userId: string) => readonly VoiceTone[];
+  tones?: (userId: string) => Promise<readonly VoiceTone[]>;
   /** The rate card's perMinuteUsd AS STORED, for the admin viewer's option costs (default: getStoredPerMinuteUsd). */
   storedPerMinute?: () => Promise<PerMinuteUsd | null>;
   /** The measured figures of our own calls, for the admin viewer's option costs (#675; default: getMeasuredPerMinute). */
@@ -553,7 +553,7 @@ export async function loadConnectorVoiceView(
     return out;
   };
 
-  const tones = (deps.tones ?? voxOpenedTones)(userId);
+  const tones = await (deps.tones ?? voxOpenedTones)(userId);
   const view: ConnectorVoiceView = {
     profile, engine, model, ifMatch, display: { controls, languages }, byLanguage, served: servedOut(served),
     ...(chosenVoice ? { profileVoice: chosenVoice } : {}),

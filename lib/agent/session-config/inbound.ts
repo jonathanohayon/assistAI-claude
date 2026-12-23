@@ -387,7 +387,7 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   // (its engine, the fallback included, as the save would serve it: #598).
   const testVoice = await inboundTestVoice(
     voiceTest,
-    { userId: tenant.user.id, routedConnectorId: route.kind === "connector" ? route.connectorId : null },
+    { userId: tenant.user.id, routedConnectorId: route.kind === "connector" ? route.connectorId : null, ownerRole: tenant.user.role },
     fx.voiceTest,
   );
   // The stored voice of the routed connector read as v2 (null: no connector /
