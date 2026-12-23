@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 
 import { mentionsAi } from "../../lib/ai-disclosure";
-import { isLeadAgentCall, LEAD_HOLDING, leadAgentGreeting, leadAgentInstructions } from "../../lib/agent/lead-agent";
+import { isLeadAgentCall, LEAD_HOLDING, LEAD_NO_ANSWER, leadAgentGreeting, leadAgentInstructions } from "../../lib/agent/lead-agent";
 import type { InboundInstructionsInput } from "../../lib/agent/session-instructions";
 import type { ResolvedCallRoute } from "../../lib/connectors/route-load";
 import { buildOpenerText } from "../../lib/opener";
@@ -63,6 +63,14 @@ for (const [lang, phrases] of Object.entries(LEAD_HOLDING)) {
 assert.match(served, /une seule fois par question/);
 assert.match(served, /jamais la même deux fois de suite/);
 assert.match(served, /ne remplace jamais l'appel/);
+// No information in the agent's answer: said first, in the call's language, then the agent's own question; the caller
+// never hears about an agent, nor an offer to ask again.
+for (const p of Object.values(LEAD_NO_ANSWER)) assert.ok(served.includes(`« ${p} »`), `given to the voice: ${p}`);
+assert.match(served, /même si elle parle d'autre chose/, "an answer about something else counts as no information");
+assert.match(served, /pose-la ensuite telle quelle/);
+assert.match(served, /ne propose pas de vérifier ou de demander à nouveau/);
+assert.match(served, /ne parle jamais d'un agent, d'un outil ou d'un système/);
+assert.match(served, /n'invente rien pour combler/);
 const alone = leadAgentInstructions(input, { served: false, canTransfer: false });
 assert.ok(!alone.includes("ask_client_agent"), "agent not served: never told to ask it");
 for (const p of Object.values(LEAD_HOLDING).flat()) assert.ok(!alone.includes(p), "agent not served: nothing to wait for");
