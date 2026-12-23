@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import NextLink from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { Link } from "@/i18n/navigation";
@@ -9,6 +10,8 @@ interface UserMenuProps {
   email: string;
   /** Initiales affichées dans l'avatar — fallback de displayName ou email */
   initials: string;
+  /** The admin link, on phones only: from sm up it is in the top bar. */
+  isAdmin?: boolean;
   /** Server action passée en prop pour le logout (signature form action) */
   logoutAction: () => Promise<void>;
 }
@@ -20,7 +23,7 @@ interface UserMenuProps {
  *
  * Logout reste un form action server-side (NextAuth signOut + redirect).
  */
-export function UserMenu({ email, initials, logoutAction }: UserMenuProps) {
+export function UserMenu({ email, initials, isAdmin = false, logoutAction }: UserMenuProps) {
   const t = useTranslations("Dashboard");
   const [open, setOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
@@ -89,6 +92,7 @@ export function UserMenu({ email, initials, logoutAction }: UserMenuProps) {
               </svg>
               {t("settingsLink")}
             </Link>
+            {isAdmin ? <UserMenuAdminLink label={t("admin")} onPick={() => setOpen(false)} /> : null}
           </div>
 
           <div className="border-t border-[var(--color-border)]/60 py-1">
@@ -114,5 +118,22 @@ export function UserMenu({ email, initials, logoutAction }: UserMenuProps) {
         </div>
       )}
     </div>
+  );
+}
+
+/** « Admin » in the menu, on phones only. The raw NextLink: /admin has no localized version. */
+export function UserMenuAdminLink({ label, onPick }: { label: string; onPick: () => void }) {
+  return (
+    <NextLink
+      href="/admin"
+      role="menuitem"
+      onClick={onPick}
+      className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-[var(--color-foreground)] hover:bg-[var(--color-muted)] sm:hidden"
+    >
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className="h-4 w-4 text-[var(--color-muted-foreground)]">
+        <path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6l-7-3Z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+      </svg>
+      {label}
+    </NextLink>
   );
 }
