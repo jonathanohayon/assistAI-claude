@@ -11,6 +11,7 @@ import { sendWelcomeEmail } from "@/lib/email";
 import { logEvent } from "@/lib/logger";
 import { welcomeEmailCrashedEvent, welcomeEmailFailedEvent } from "@/lib/provider-failure-events";
 import { leadsOnboardingBody, onboardingProvisionFor } from "@/lib/onboarding-site";
+import { countryOpen, numberIsFrom, requestedCountry } from "@/lib/phone/number-country";
 import { provisionNumber } from "@/lib/phone/provision";
 import { twilioProvider } from "@/lib/phone/twilio-provider";
 import { accountSite } from "@/lib/site-url";
@@ -22,9 +23,10 @@ import { searchAvailableNumbers } from "@/lib/twilio-numbers";
 import { siteOnlyRefusal } from "@/lib/api/site-guard";
 
 interface ProvisionBody {
+  /** Required: ISO 3166-1 alpha-2. */
   countryCode?: string;
   areaCode?: string;
-  /** If set, skip search and try to purchase this exact number. */
+  /** If set, skip search and try to purchase this exact number, of countryCode. */
   phoneNumber?: string;
   label?: string;
   /** Default greeting language for this tenant's agent: 'fr' | 'he' | 'en'. */
@@ -70,10 +72,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "wrong_site" }, { status: 409 });
   }
 
-  // body optionnel : tous les champs ont des défauts (countryCode US,
-  // recherche auto d'un numéro si phoneNumber absent).
-  const body = (await req.json().catch(() => ({}))) as ProvisionBody;
-  const countryCode = (body.countryCode ?? "US").toUpperCase();
+  // The country is required (never guessed); without phoneNumber, a number of
+  // that country is searched.
+  const body = ((await req.json().catch(() => null)) ?? {}) as ProvisionBody;
+  const countryCode = requestedCountry(body.countryCode);
+  if (!countryCode) return NextResponse.json({ error: "country_required" }, { status: 400 });
+  if (!countryOpen(countryCode)) return NextResponse.json({ error: "country_not_open" }, { status: 409 });
+  if (body.phoneNumber && !numberIsFrom(countryCode, body.phoneNumber)) {
+    return NextResponse.json({ error: "number_country_mismatch" }, { status: 400 });
+  }
   const areaCode = body.areaCode?.trim();
 
   // Refuse to provision a 2nd number for the same tenant — keep onboarding
