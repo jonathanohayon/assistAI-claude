@@ -3156,7 +3156,7 @@
     "generic": "An event was recorded.",
     "appointment_reminder_sent": "Appointment reminder sent to the client.",
     "appointment_reminder_failed": "The appointment reminder couldn't be sent to the client{reason}.",
-    "reminders_no_country_code": "Reminders not sent: {count}. The customer's number has no country code or isn't written correctly. Correct it in the appointment (e.g. +33 6…, without the 0).",
+    "reminders_no_country_code": "Reminders not sent: {count}. The customer's number has no country code. Add it in the appointment (e.g. +33).",
     "whatsapp_failed_owner": "The call summary couldn't be sent to you on WhatsApp{reason}.",
     "notify_failed": "The notification couldn't be sent to you on WhatsApp{reason}.",
     "whatsapp_failed_client": "The WhatsApp message to the client couldn't be sent{reason}.",

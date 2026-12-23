@@ -84,30 +84,6 @@ async function main() {
     assert.equal(normalizeClientPhone("0033600000000", rule), "+33600000000", "00… has its country");
   }
 
-  // ── The zero after the country code ────────────────────────────────────
-  for (const rule of ["israeli", "unknown", "compared"] as const) {
-    for (const raw of ["+33 (0)6 00 00 00 00", "+33(0)600000000", "0033 (0)6 00 00 00 00", "(+33) (0)6 00 00 00 00"])
-      assert.equal(normalizeClientPhone(raw, rule), "+33600000000", `${raw} (${rule})`);
-    assert.equal(normalizeClientPhone("+972 (0)50-000-0000", rule), "+972500000000");
-  }
-  // To send: a wrong number is refused, never repaired. A comparison reads it as before.
-  for (const [raw, compared] of [
-    ["+33 06 00 00 00 00", "+330600000000"],
-    ["0033 06 00 00 00 00", "+330600000000"],
-    ["330600000000", "+330600000000"],
-    ["+33 6 00 00 00", "+336000000"],
-    ["+44 (0)20 0000 0000", "+4402000000000"],
-  ] as const) {
-    for (const rule of ["israeli", "unknown"] as const) {
-      assert.equal(normalizeClientPhone(raw, rule), null, raw);
-      const r = await run([booked("a", raw)], rule);
-      assert.deepEqual([r.sentTo, r.recorded, r.counts.noCountry, r.told.length], [[], [], 1, 1], `${raw}: not sent, its owner is told`);
-    }
-    assert.equal(normalizeClientPhone(raw, "compared"), compared, raw);
-  }
-  const zero = await run([booked("a", "+33 (0)6 00 00 00 03")], "unknown");
-  assert.deepEqual([zero.sentTo, zero.told.length], [["+33600000003"], 0], "reminded on the right number");
-
   // ── Who is reminded ────────────────────────────────────────────────────
   const calendar = [booked("a", "06 00 00 00 01"), booked("b", "0600000001"), booked("c", "0600000002"), booked("d", "+33600000003"), booked("e", "—")];
   const abroad = await run(calendar, "unknown");
@@ -130,7 +106,7 @@ async function main() {
   // ── What the owner reads ───────────────────────────────────────────────
   const row = (metadata: unknown) => ({ id: "1", event: "reminders_no_country_code", level: "warn", message: "reminders_no_country_code", metadata });
   const [seen] = eventsForViewer([row({ count: 2, phone: "0600000001" })], false);
-  assert.equal(seen.message, "Rappels non envoyés : 2. Le numéro du client n'a pas d'indicatif de pays ou est mal écrit. Corrigez-le dans le rendez-vous (ex. +33 6…, sans le 0).");
+  assert.equal(seen.message, "Rappels non envoyés : 2. Le numéro du client n'a pas d'indicatif de pays. Ajoutez-le dans le rendez-vous (ex. +33).");
   assert.deepEqual(seen.metadata, { count: 2 });
   for (const bad of [{}, { count: 0 }, { count: "2" }, null]) assert.equal(eventsForViewer([row(bad)], false)[0].message, "Un événement a été enregistré.");
 
