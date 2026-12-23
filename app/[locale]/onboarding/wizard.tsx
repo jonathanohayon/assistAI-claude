@@ -1,6 +1,6 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 
@@ -37,6 +37,7 @@ export function OnboardingWizard({
   // Failed calls show OUR sentence for the response's code, never its text.
   const tErr = useTranslations("SafeErrors");
   const router = useRouter();
+  const locale = useLocale();
 
   const [stage, setStage] = useState<Stage>("activity");
 
@@ -200,6 +201,9 @@ export function OnboardingWizard({
   const search = useCallback(
     (c: Country) => {
       setError(null);
+      // The numbers of the country before must not stay on offer (a failed search would leave them there).
+      setNumbers([]);
+      setSelected(null);
       setNumberState("loading");
       startTransition(async () => {
         const params = new URLSearchParams({ country: c, limit: "5" });
@@ -217,11 +221,13 @@ export function OnboardingWizard({
           return;
         }
         setNumbers(data.numbers);
-        setSelected(data.numbers[0]?.phoneNumber ?? null);
+        // Hebrew: the first one is ready to confirm. Otherwise the owner picks: a number of the
+        // country shown first may not be the one they want, and confirming buys it.
+        setSelected(locale === "he" ? (data.numbers[0]?.phoneNumber ?? null) : null);
         setNumberState("review");
       });
     },
-    [t, tErr],
+    [locale, t, tErr],
   );
 
   // Lance la recherche automatiquement dès l'entrée dans l'étape "number".
