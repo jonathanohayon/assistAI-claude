@@ -6,11 +6,25 @@ import { AGENT_CALLER_UNAUTHORIZED_BODY, requireAgentCaller, resolveAgentCallerG
 import { classifyGoogleFailure } from "@/lib/google-failure";
 import { logEvent } from "@/lib/logger";
 import { emailFields, phoneFields } from "@/lib/event-pii";
-import { accountRule, CLIENTS_HEADERS, CLIENTS_SHEET_TITLE, newRowNumber, upsertClient } from "@/lib/clients-sheet";
-import { ensureSheet } from "@/lib/sheets-helpers";
+import {
+  ensureSheet,
+  forceTextPhone,
+  normalizeName,
+  normalizePhone,
+  upsertByKey,
+} from "@/lib/sheets-helpers";
 
-// Upsert dans la sheet "Clients" : dedupe par (nom + tel) normalisés
-//   (lib/clients-sheet.ts : 0X… = +972X…, le numéro déjà écrit est gardé).
+const CLIENTS_SHEET_TITLE = "Clients";
+const CLIENTS_HEADERS = [
+  "Nom",
+  "Téléphone",
+  "Email",
+  "Notes",
+  "Premier contact",
+  "Dernière mise à jour",
+];
+
+// Upsert dans la sheet "Clients" : dedupe par (nom + tel) normalisés.
 // - Si la combinaison existe : merge les notes (append séparé par " | "),
 //   met à jour la "Dernière mise à jour", garde le "Premier contact" original.
 // - Sinon : nouvelle ligne avec les 2 dates = now.
@@ -60,8 +74,9 @@ export async function POST(req: NextRequest) {
     );
   }
   const spreadsheetId = caller.sheetId;
-  const timeZone = accountTimeZone({ id: caller.userId, timeZone: caller.timeZone });
-  const now = new Date().toLocaleString("fr-FR", { timeZone });
+  const now = new Date().toLocaleString("fr-FR", {
+    timeZone: accountTimeZone({ id: caller.userId, timeZone: caller.timeZone }),
+  });
 
   try {
     await ensureSheet({
@@ -71,12 +86,41 @@ export async function POST(req: NextRequest) {
       headers: CLIENTS_HEADERS,
     });
 
-    const result = await upsertClient({
+    const newRow = [
+      name,
+      forceTextPhone(phone),
+      email,
+      notes,
+      now, // Premier contact (sera préservé via mergeFn si la row existe)
+      now, // Dernière mise à jour
+    ];
+
+    const result = await upsertByKey({
       sheets: caller.sheets,
       spreadsheetId,
-      client: { name, phone: await newRowNumber(String(phone), accountRule(caller.userId ?? null, timeZone)), email, notes },
-      stamp: now,
-      mergeNotes: (existing, next) => (next && existing && !existing.includes(next) ? `${existing} | ${next}` : next || existing),
+      sheetTitle: CLIENTS_SHEET_TITLE,
+      keyColumnIndexes: [0, 1], // nom + téléphone
+      normalize: (col, value) =>
+        col === 0 ? normalizeName(value) : normalizePhone(value),
+      newRow,
+      // Préserve "Premier contact" original ; append les nouvelles notes
+      // si différentes ; met à jour "Dernière mise à jour".
+      mergeFn: (existing, next) => {
+        const existingNotes = existing[3] ?? "";
+        const newNotes = next[3] ?? "";
+        const mergedNotes =
+          newNotes && existingNotes && !existingNotes.includes(newNotes)
+            ? `${existingNotes} | ${newNotes}`
+            : newNotes || existingNotes;
+        return [
+          existing[0] ?? next[0], // garde le nom existant (typo cliente possible)
+          next[1], // tel à jour
+          next[2] || existing[2] || "", // garde email si vide en input
+          mergedNotes,
+          existing[4] ?? next[4], // PRÉSERVE Premier contact
+          next[5], // updated to now
+        ];
+      },
     });
 
     await logEvent({
