@@ -724,7 +724,32 @@ async function main() {
         ],
         `${kind}: closed codes only`,
       );
-      assert.equal(alertsFor(a.id).length, 0, `${kind}: nothing was paid, nobody is alerted`);
+      // Two of them announced a success that was not confirmed: one alert for the order, none for the declined card.
+      const unconfirmed = alertsFor(a.id);
+      assert.deepEqual(unconfirmed.map((m) => m.subject.includes("could not be confirmed")), [true], kind);
+      // A declined card alone: nobody is alerted. HYP not answering, an unreadable return: one alert, nothing changed.
+      const quiet = await open();
+      assert.equal(await back(quiet.id, { CCode: "33", Id: "mock-declined", Amount: quiet.amount }), "failed");
+      assert.equal(alertsFor(quiet.id).length, 0, `${kind}: a declined card raises no alert`);
+      const lost = await open();
+      const mocked = globalThis.fetch;
+      globalThis.fetch = (async (u: unknown) => {
+        if (String(u).startsWith(mock.MOCK_HYP_URL)) throw new Error("mock: no answer");
+        return mocked(u as string);
+      }) as typeof fetch;
+      assert.equal(await back(lost.id, { CCode: "0", Id: "mock-lost", Amount: lost.amount }), "failed");
+      globalThis.fetch = mocked;
+      const odd = await open();
+      for (let i = 0; i < 2; i++) {
+        const res = await callback.GET(new NextRequest(`http://localhost/api/dashboard/hyp/callback?locale=fr&Order=${odd.id}&Id=mock-odd&CCode=0&Amount=${odd.amount}&odd%20name=mock-odd-value&Sign=mock`));
+        assert.match(await res.text(), /payment=failed/);
+      }
+      for (const o of [lost, odd]) {
+        assert.equal((await one(o.id)).status, "pending", kind);
+        const got = alertsFor(o.id);
+        assert.deepEqual(got.map((m) => m.subject.includes("could not be confirmed")), [true], `${kind}: one alert, however many returns`);
+        unconfirmed.push(...got);
+      }
 
       // The payment confirmed after them counts.
       const txn = `mock-first-${kind}`;
@@ -739,14 +764,14 @@ async function main() {
       assert.equal(await back(a.id, { CCode: "33", Id: "mock-declined", Amount: a.amount }), "paid");
       assert.equal(await back(a.id, { CCode: "0", Id: "mock-other", Order: id(0xee), Amount: a.amount }), "paid");
       assert.equal(await back(a.id, { CCode: "0", Id: txn, Amount: a.amount }), "paid");
-      assert.equal(alertsFor(a.id).length, 0, `${kind}: the same transaction again is no second payment`);
+      assert.equal(alertsFor(a.id).length, 1, `${kind}: the same transaction again is no second payment`);
       // Another transaction on it: one alert, however many returns.
       assert.equal(await back(a.id, { CCode: "0", Id: "mock-second", Amount: a.amount }), "paid");
       assert.equal(await back(a.id, { CCode: "0", Id: "mock-second", Amount: a.amount }), "paid");
       assert.deepEqual(await one(a.id), paid, `${kind}: a paid order changed`);
       assert.equal((await userRow(uid)).xmin, xPaid, `${kind}: a second payment touched the account`);
       assert.equal((await events(a.id)).length, evPaid, `${kind}: a return that changes nothing is logged`);
-      const second = alertsFor(a.id);
+      const second = alertsFor(a.id).slice(1);
       assert.deepEqual(second.map((m) => /paid twice/.test(m.subject)), [true], kind);
 
       // Confirmed after the order's 30 minutes: refused as before, and one alert.
@@ -768,7 +793,7 @@ async function main() {
         assert.ok(got[0].text.includes(`(${reason})`) && got[0].text.includes(`Order amount: ${o.amount} EUR. Confirmed amount: ${confirmed}.`), got[0].text);
       }
       // The order id and amounts only.
-      for (const m of [...second, ...alertsFor(late.id), ...alertsFor(wrong.id)]) {
+      for (const m of [...unconfirmed, ...second, ...alertsFor(late.id), ...alertsFor(wrong.id)]) {
         for (const personal of ["4242", "Exemple", `${uid.slice(-4)}@example.test`, uid, "mock-"]) {
           assert.ok(!`${m.subject}\n${m.text}\n${m.html}`.includes(personal), `${kind}: an alert carries ${personal}`);
         }

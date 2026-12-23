@@ -13,7 +13,7 @@ import { accountBillingPathLocalized, SIGNED_OUT_PAYMENT, signedOutPaymentPath }
 import { resolveSite } from "@/lib/site-resolve";
 import { accountSite } from "@/lib/site-url";
 import { activateProductsOrder } from "@/lib/order-activation";
-import { alertRefusedPayment, alertSecondPayment, markOrderFailed } from "@/lib/payment-return";
+import { alertRefusedPayment, alertSecondPayment, alertUnconfirmedReturn, markOrderFailed } from "@/lib/payment-return";
 import { isUuid } from "@/lib/uuid";
 import { HYP_CCODE_SUCCESS, reportPaymentForDeletedAccount } from "@/lib/payment-deleted-account";
 
@@ -117,6 +117,9 @@ export async function GET(req: NextRequest) {
       userId: order.userId,
       metadata: { orderId, ccode: auditCode(verify.ccode) },
     });
+    // `ccode` is the card's own result once HYP confirms the return: then the
+    // card was refused. Otherwise a return announcing a success needs a look.
+    if (!verify.confirmed && url.searchParams.getAll("CCode").includes(HYP_CCODE_SUCCESS)) await alertUnconfirmedReturn(order);
     return billing("?payment=failed");
   }
 

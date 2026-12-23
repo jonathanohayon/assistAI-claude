@@ -167,22 +167,28 @@ export async function createPaymentUrl(input: CreatePaymentInput): Promise<strin
 /**
  * Checks a HYP return (`search`: the address's query, as received).
  * VERIFY's CCode 0 says the return is AUTHENTIC; the card's own result is the
- * return's CCode. ok = both are 0. `raw`: the signed return's fields, under
- * whatever VERIFY answers itself. The caller binds Order/Amount/Coin to the DB.
+ * return's CCode. confirmed = the first is 0, ok = both are.
+ * `raw`: the signed return's fields, under whatever VERIFY answers itself. The caller binds Order/Amount/Coin to the DB.
+ * No answer from HYP = not confirmed (the error can carry our keys: dropped).
  */
 export async function verifyPayment(
   search: string,
-): Promise<{ ok: boolean; ccode: string | null; raw: Record<string, string> }> {
+): Promise<{ ok: boolean; confirmed: boolean; ccode: string | null; raw: Record<string, string> }> {
   const { Masof, PassP, KEY } = creds();
   const back = readHypReturn(search);
-  if (!back) return { ok: false, ccode: null, raw: {} };
+  if (!back) return { ok: false, confirmed: false, ccode: null, raw: {} };
 
   const ours = new URLSearchParams({ action: "APISign", What: "VERIFY", KEY, PassP, Masof });
-  const res = await fetch(`${HYP_BASE_URL}?${ours.toString()}&${back.forwarded}`);
-  const answer = Object.fromEntries(new URLSearchParams((await res.text()).trim()));
-
-  const authentic = res.ok && answer.CCode === "0";
-  if (!authentic) return { ok: false, ccode: answer.CCode ?? null, raw: answer };
+  let answer: Record<string, string> = {};
+  let authentic = false;
+  try {
+    const res = await fetch(`${HYP_BASE_URL}?${ours.toString()}&${back.forwarded}`);
+    answer = Object.fromEntries(new URLSearchParams((await res.text()).trim()));
+    authentic = res.ok && answer.CCode === "0";
+  } catch {
+    console.error("[hyp] VERIFY: no answer");
+  }
+  if (!authentic) return { ok: false, confirmed: false, ccode: answer.CCode ?? null, raw: answer };
   const ccode = back.fields.CCode;
-  return { ok: ccode === "0", ccode, raw: { ...back.fields, ...answer, CCode: ccode } };
+  return { ok: ccode === "0", confirmed: true, ccode, raw: { ...back.fields, ...answer, CCode: ccode } };
 }

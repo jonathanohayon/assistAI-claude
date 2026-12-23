@@ -7,6 +7,8 @@
 //   - a confirmed payment that activates nothing raises one admin alert: the
 //     order was refused (late, wrong amount or currency, already refused), or
 //     it was already paid by ANOTHER transaction.
+//   - a return that announces a payment we could not confirm raises one too:
+//     the customer may have paid.
 // The alerts carry the order id and amounts only: never the provider's
 // payload, the card or the customer.
 
@@ -41,6 +43,16 @@ export async function alertRefusedPayment(order: Order, raw: Raw, reason: string
     key: `payment_needs_review:${order.id}`,
     subject: "A confirmed payment did not activate its order",
     body: `Order ${order.id} (${reason}). ${amounts(order, raw)} Nothing was activated: check it at HYP, then refund it or activate it by hand.`,
+    dedupMs: DEDUP_MS,
+  });
+}
+
+/** The return says "paid", but it was unreadable or HYP did not confirm it. Nothing of its content is said. */
+export async function alertUnconfirmedReturn(order: Order): Promise<void> {
+  await alertAdmins({
+    key: `payment_unconfirmed:${order.id}`,
+    subject: "A payment return could not be confirmed",
+    body: `Order ${order.id}. The return announced a payment, but it could not be read or HYP did not confirm it. Order amount: ${order.expectedAmount.toFixed(2)} ${order.currency}. Nothing was activated: look for this order at HYP.`,
     dedupMs: DEDUP_MS,
   });
 }

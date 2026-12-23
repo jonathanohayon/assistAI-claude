@@ -48,7 +48,7 @@ async function main() {
   // 3. Authentic is not paid: the card's own code decides.
   for (const code of ["4", "6", "700", "800"]) {
     const r = await verifyPayment(`?${GOOD.replace("CCode=0", `CCode=${code}`)}`);
-    assert.deepEqual([r.ok, r.ccode], [false, code]);
+    assert.deepEqual([r.ok, r.confirmed, r.ccode], [false, true, code]);
   }
 
   // 4. Not authentic, or HYP in error: never paid.
@@ -58,6 +58,17 @@ async function main() {
   status = 500;
   assert.equal((await verifyPayment(`?${GOOD}`)).ok, false);
   status = 200;
+
+  // 4b. No answer at all: the same, and the error (it can carry our keys) goes nowhere.
+  const answering = globalThis.fetch;
+  const said: string[] = [];
+  const consoleError = console.error;
+  console.error = (...a: unknown[]) => void said.push(a.map(String).join(" "));
+  globalThis.fetch = (async (u: unknown) => Promise.reject(new Error(`failed: ${String(u)}`))) as typeof fetch;
+  assert.deepEqual(await verifyPayment(`?${GOOD}`), { ok: false, confirmed: false, ccode: null, raw: {} });
+  globalThis.fetch = answering;
+  console.error = consoleError;
+  assert.deepEqual(said, ["[hyp] VERIFY: no answer"]);
 
   // 5. Unsigned, incomplete or repeated: HYP is not even asked.
   const before = asked.length;
