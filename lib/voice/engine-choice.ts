@@ -50,12 +50,20 @@ export function groupKeyFor(engine: StoredRealtimeProvider): string {
 }
 
 /**
- * The offered pairs, in REALTIME_PROVIDERS order (openai, gemini, xai), each engine's models in catalogue order; then
+ * Engines withdrawn from NEW choices on vox while their call quality is being checked. An agent that already stores one
+ * keeps it: connector-voice-view.ts lists its current pair, with no « admin » flag (isOfferedPair still reads the
+ * catalogue). A save naming it for another agent is refused (engine_changed: not in the view's optionPairs). An admin
+ * keeps it (adminEnginePairs). Empty the list to offer it again.
+ */
+export const PAUSED_ENGINES: readonly RealtimeProvider[] = ["gemini"];
+
+/**
+ * The offered pairs, in REALTIME_PROVIDERS order (openai, gemini, xai) minus PAUSED_ENGINES, each engine's models in catalogue order; then
  * GPT-Live ONLY while the site switch GPT_LIVE_SERVED is on (read per call, server-side: lib/gpt-live-switch.ts). Off,
  * it is not an option at all: not in the view, so a save naming its key is refused (engine_changed).
  */
 export function offeredEnginePairs(env: Record<string, string | undefined> = process.env): EnginePair[] {
-  const pairs: EnginePair[] = REALTIME_PROVIDERS.flatMap((engine) => offeredModels(engine).map((model) => ({ engine, model })));
+  const pairs: EnginePair[] = REALTIME_PROVIDERS.filter((engine) => !PAUSED_ENGINES.includes(engine)).flatMap((engine) => offeredModels(engine).map((model) => ({ engine, model })));
   if (gptLiveServed(env)) pairs.push(GPT_LIVE_PAIR);
   return pairs;
 }
