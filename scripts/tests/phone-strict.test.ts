@@ -32,7 +32,9 @@ assert.equal(normalizePhoneStrict("+972 1-800-000-12"), null);
 // The bracketed 0 is dropped only right after the country code.
 assert.equal(normalizePhoneStrict("+33 6 (0) 39 98 00 13"), null);
 
-// ── Every other country stays byte-identical to the rule before ───────
+// ── Every other country: "(0)" right after the code is refused, because
+// some drop that 0 (the UK) and some keep it (Italy). The rest is
+// byte-identical to the rule before.
 const before = (raw: string): string | null => {
   let s = raw.trim().replace(/[\s\-.()/]/g, "");
   if (s.startsWith("00")) s = "+" + s.slice(2);
@@ -44,12 +46,17 @@ for (let code = 1; code <= 999; code++) {
   for (const sign of ["+", "00"]) {
     for (const rest of ["6 5550 0100", "06 5550 0100", "(0)6 5550 0100", "(0)20-7946-0958", "12", "123456789012345"]) {
       const typed = `${sign}${code} ${rest}`;
-      assert.equal(normalizePhoneStrict(typed), before(typed), typed);
+      assert.equal(normalizePhoneStrict(typed), rest.startsWith("(0)") ? null : before(typed), typed);
       compared++;
     }
   }
 }
 assert.ok(compared > 10_000, "presence control");
+
+for (const typed of ["(+44) (0)20 7946 0958", "+44 ( 0 ) 20 7946 0958", "0044(0)2079460958", "+1-268 (0) 464 1234"]) assert.equal(normalizePhoneStrict(typed), null, typed);
+// Brackets around an area code are not a "(0)".
+assert.equal(normalizePhoneStrict("+39 (06) 5550 0100"), "+390655500100");
+assert.equal(normalizePhoneStrict("+1 (555) 000-0001"), "+15550000001");
 
 // ── The three users of the rule ───────────────────────────────────────
 {
