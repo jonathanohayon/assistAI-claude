@@ -15,6 +15,8 @@ import { TONE_MESSAGES, TONE_ORDER } from "../../components/voice-module/tone-me
 import { planFieldErrors } from "../../components/voice-module/field-errors";
 import type { VoiceModuleDraft, VoiceModuleEdit } from "../../components/voice-module/types";
 import { micProfileFor, saveVoxVoice, stateDirty, stateForView, voxApply, voxModuleProps, voxSaveBody, type VoiceStyleState } from "../../components/voice-module-adapters/vox";
+import { editedControls, testCoverage } from "../../components/voice-module/test-coverage";
+import { VOX_TEST_CARRIES } from "../../components/voice-module-adapters/vox-more";
 import { TONE_IN_TEST } from "../../components/voice-module-adapters/vox-tone";
 import type { VoiceStyleIO } from "../../components/vox/voice-style-client";
 import type { BrowserVoiceView } from "../../lib/voice/connector-voice-view";
@@ -80,7 +82,11 @@ async function main() {
   assert.equal(stateDirty(back), false);
   assert.equal(voxSaveBody(back, back.draft, [TONE, TONE]), null, "back to the saved tone: nothing to save");
   assert.equal(voxSaveBody(calm, calm.draft, [TONE], "voice"), null, "lend-voice: never sent");
-  assert.equal("tone" in micProfileFor(calm), TONE_IN_TEST, "the live test takes the unsaved tone only once the server does");
+  assert.equal(TONE_IN_TEST, true);
+  assert.deepEqual(micProfileFor(calm), { tone: "calm", style: { warmth: null, emotion: null } }, "the live test plays the tone on screen, not saved yet");
+  assert.deepEqual(micProfileFor(s), {}, "nothing chosen: the test mentions no tone");
+  const c = props(calm);
+  assert.equal(testCoverage(editedControls(c.value, c.saved, c.capabilities), [...VOX_TEST_CARRIES, "tone"]), "all", "so the card has nothing to ask to save first");
   console.log("  ✓ saving: the tone with both scales emptied, the speed untouched, nothing else mentioned");
 
   // An older setting.
@@ -93,6 +99,11 @@ async function main() {
   assert.deepEqual(voxSaveBody(cleared, cleared.draft, [TONE])!.profile, { tone: "default", style: { warmth: null, emotion: null } }, "« Par défaut » chosen clears the scales");
   assert.match(html(open({ tones: FOUR, tone: "no-such-tone" })), />Ton : Par défaut</);
   console.log("  ✓ an older setting is kept and named until a tone is chosen");
+
+  // The scales' own stops can show a tone's (or an old preset's) positions: only what is STORED makes it « personnalisé ».
+  const shown = viewOf({ tones: FOUR, tone: "default" });
+  for (const c of shown.display.controls) Object.assign(c, { stop: 3, isDefault: false, fromPreset: true });
+  assert.match(html(stateForView(shown, "liat", false)), />Ton : Par défaut</);
 
   // Refusals.
   const io = { saveVoice: async () => ({ status: 400, body: { error: "invalid_profile", fields: ["voice.style"] } }) } as unknown as VoiceStyleIO;

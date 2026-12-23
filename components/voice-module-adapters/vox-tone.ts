@@ -19,7 +19,7 @@ const WIRE: Record<ToneId, string> = {
 };
 
 /** The live test plays the tone on screen before it is saved. false = the test card says to save first. */
-export const TONE_IN_TEST = false;
+export const TONE_IN_TEST = true;
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
