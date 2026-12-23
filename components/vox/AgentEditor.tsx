@@ -220,6 +220,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
   const unsaved = e.dirty || voiceDirty;
   const canSave = (e.dirty || (canWrite && !!voice?.canSave)) && !busy;
   const saveAll = async () => {
+    if (!canSave) return;
     // The agent first (its own PATCH), then the voice (its own PATCH, ifMatch): two resources, one click.
     if (e.dirty) await e.save();
     if (voice?.canSave) await voice.save();
@@ -498,7 +499,8 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
         {/* The ONE save bar (VP 16/12): the agent's settings AND « Voix et style ». */}
         {canWrite ? (
           <div className="vx-editor__actions" data-save-bar="">
-            <Button onClick={() => void saveAll()} disabled={!canSave} data-save-all="">
+            {/* aria-disabled, not disabled: a disabled button drops the keyboard's focus while it saves. */}
+            <Button onClick={() => void saveAll()} aria-disabled={!canSave || undefined} data-save-all="">
               {busy ? t("account.agent.saving") : t("account.agent.save")}
             </Button>
             {unsaved && !busy ? (

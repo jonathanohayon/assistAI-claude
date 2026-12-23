@@ -791,6 +791,12 @@
     text-decoration: none;
     cursor: not-allowed;
   }
+  /* an aria-disabled button keeps the focus: its ring must stay visible */
+  .vx-btn[aria-disabled="true"]:focus-visible {
+    box-shadow:
+      var(--vx-ring-mark) var(--vx-on-surface-disabled),
+      0 0 0 var(--vx-focus-w) var(--vx-focus-ring);
+  }
 
   /* text link (C3 .lnk) */
   .vx-lnk {
@@ -4371,10 +4377,13 @@
     }
     /* a chip is the sample caller's own sentence (VP's words: « J'ai 400 euros, que me
        conseillez-vous ? »): with Linux fonts at 390 it missed the 24 px headroom by 9 px.
-       It stays ONE line (a control never wraps): the chips take a tighter inline padding
-       below this breakpoint (24 → 12 px), the desktop chips are unchanged. */
+       The chips take a tighter inline padding below this breakpoint (24 → 12 px), the
+       desktop chips are unchanged. One line wherever it fits; on a 320 px screen a chip
+       wider than the card wraps its text instead of leaving the screen. */
     .vx-try__chips .vx-btn {
       padding-inline: var(--vx-space-3);
+      white-space: normal;
+      text-align: center;
     }
     .vx-try__choice select {
       padding-inline-start: var(--vx-space-2);
