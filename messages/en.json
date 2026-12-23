@@ -2604,6 +2604,33 @@
     "previewAutoWithDisclosure": "Your agent opens the call based on the context and says it is an artificial intelligence."
   },
   "KnowledgeBrick": {
+    "timeZone": {
+      "title": "Time zone",
+      "now": "it is {time}",
+      "change": "Change",
+      "cancel": "Cancel",
+      "hint": "Your hours, your appointments, your reminders and what your agent says follow this time zone.",
+      "deviceZone": "Your device: {zone}.",
+      "accountZone": "Your account: {zone}.",
+      "useDevice": "Use my device's time",
+      "keep": "Keep",
+      "search": "Choose a time zone",
+      "searchHelp": "Type a city or a region, for example Paris or New York.",
+      "noMatch": "No time zone matches.",
+      "save": "Save the time zone",
+      "pending": "One moment…",
+      "saved": "Time zone saved.",
+      "booked": "{n, plural, one {# appointment booked by your agent will show at a different time, and so will its reminder. Your client was given the old time: check it after saving.} other {# appointments booked by your agent will show at a different time, and so will their reminders. Your clients were given the old time: check them after saving.}}",
+      "newZone": "New time zone: {zone}.",
+      "bookedUnknown": "Appointments already booked by your agent will show at a different time, and so will their reminders. Your clients were given the old time: check them after saving.",
+      "errors": {
+        "pick": "Choose a zone from the list.",
+        "invalid": "This time zone is not recognised. Choose one from the list.",
+        "signed_out": "Your session has expired. Sign in again, then retry.",
+        "forbidden": "The time zone cannot be changed for this account.",
+        "generic": "The change did not go through. Try again in a moment."
+      }
+    },
     "learnTitle": "Learn from my site",
     "learnHint": "We read your site and fill in the sheet. You review it before anything changes.",
     "learnPlaceholder": "https://your-site.com",

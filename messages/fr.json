@@ -2604,6 +2604,33 @@
     "previewAutoWithDisclosure": "Votre agent ouvre l'appel selon le contexte et annonce qu'il est une intelligence artificielle."
   },
   "KnowledgeBrick": {
+    "timeZone": {
+      "title": "Fuseau horaire",
+      "now": "il est {time}",
+      "change": "Modifier",
+      "cancel": "Annuler",
+      "hint": "Vos horaires, vos rendez-vous, vos rappels et ce que dit votre agent suivent ce fuseau.",
+      "deviceZone": "Votre appareil : {zone}.",
+      "accountZone": "Votre compte : {zone}.",
+      "useDevice": "Utiliser l'heure de mon appareil",
+      "keep": "Garder",
+      "search": "Choisir un fuseau horaire",
+      "searchHelp": "Tapez une ville ou une région, par exemple Paris ou New York.",
+      "noMatch": "Aucun fuseau horaire ne correspond.",
+      "save": "Enregistrer le fuseau",
+      "pending": "Un instant…",
+      "saved": "Fuseau horaire enregistré.",
+      "booked": "{n, plural, one {# rendez-vous pris par votre agent s'affichera à une autre heure, et son rappel aussi. Votre client a reçu l'ancienne heure : vérifiez-le après l'enregistrement.} other {# rendez-vous pris par votre agent s'afficheront à une autre heure, et les rappels aussi. Vos clients ont reçu l'ancienne heure : vérifiez-les après l'enregistrement.}}",
+      "newZone": "Nouveau fuseau : {zone}.",
+      "bookedUnknown": "Les rendez-vous déjà pris par votre agent s'afficheront à une autre heure, et les rappels aussi. Vos clients ont reçu l'ancienne heure : vérifiez-les après l'enregistrement.",
+      "errors": {
+        "pick": "Choisissez un fuseau dans la liste.",
+        "invalid": "Ce fuseau horaire n'est pas reconnu. Choisissez-en un dans la liste.",
+        "signed_out": "Votre session a expiré. Reconnectez-vous, puis réessayez.",
+        "forbidden": "Le fuseau horaire ne peut pas être modifié pour ce compte.",
+        "generic": "Le changement n'a pas abouti. Réessayez dans un instant."
+      }
+    },
     "learnTitle": "Apprendre depuis mon site",
     "learnHint": "Nous lisons votre site et remplissons la fiche. Vous relisez avant que rien ne change.",
     "learnPlaceholder": "https://votre-site.fr",
