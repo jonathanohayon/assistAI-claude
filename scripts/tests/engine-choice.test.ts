@@ -22,7 +22,7 @@ import { DEFAULT_GROK_VOICE_MODEL, MODEL_DISPLAY, OFFERED_MODELS, offeredModels 
 import { ADMIN_ENGINE_OPTIONS, REALTIME_PROVIDER_MODEL } from "../../lib/realtime-provider";
 import { engineOptionEdit, readVoiceSaveBody, type VoiceSaveBody } from "../../lib/voice/connector-voice-save";
 import { engineTagFor, toBrowserView, type ConnectorVoiceView } from "../../lib/voice/connector-voice-view";
-import { adminEnginePairs, editModels, groupKeyFor, isOfferedPair, offeredEnginePairs, optionKeyFor, PAUSED_ENGINES, servedDisplay, setUnknownModelSink } from "../../lib/voice/engine-choice";
+import { adminEnginePairs, editModels, groupKeyFor, isOfferedPair, offeredEnginePairs, optionKeyFor, servedDisplay, setUnknownModelSink } from "../../lib/voice/engine-choice";
 import { agentChoiceDecision, precedenceHooks, setPrecedenceFailureSink } from "../../lib/voice/agent-choice-precedence";
 import { testMarkerProfile, testVoiceEdit, type TestEditDeps } from "../../lib/live-test/voice-test-profile";
 import type { Voice } from "../../lib/voice/contract";
@@ -68,12 +68,8 @@ async function main() {
 
   // ── 2. Opaque keys ─────────────────────────────────────────────────────
   const pairs = offeredEnginePairs();
-  // Gemini stays in the catalogue (tamara-voice OFFERED_MODELS) but is withdrawn from new choices (PAUSED_ENGINES).
-  assert.ok(offeredModels("gemini").length > 0, "presence: the catalogue still offers gemini");
-  assert.deepEqual(PAUSED_ENGINES, ["gemini"], "the withdrawn engines, pinned");
-  assert.deepEqual(pairs.map((p) => p.engine), ["openai", "xai"], "new choices: openai, xai");
-  assert.ok(!offeredEnginePairs({ GPT_LIVE_SERVED: "on" }).some((p) => p.engine === "gemini"), "withdrawn whatever the GPT-Live switch");
-  assert.equal(isOfferedPair({ engine: "gemini", model: REALTIME_PROVIDER_MODEL.gemini }), true, "an agent that stores it is never flagged « admin setting »");
+  // DECLARED (Jonathan 20/12, tamara-voice 0.6.1): Gemini 4 Live is offered; openai_live waits for its own release.
+  assert.deepEqual(pairs.map((p) => p.engine), ["openai", "gemini", "xai"], "OFFERED_MODELS: openai, gemini, xai");
   const keys = pairs.map((p) => optionKeyFor(p.engine, p.model));
   for (const k of keys) {
     assert.match(k, /^o[0-9a-f]{12}$/);
