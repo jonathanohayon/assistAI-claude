@@ -10,6 +10,8 @@
 //                                  question?: "budget" | "milk" | "espresso" }
 //   (the salon's old ids hours / prices / address / booking are still accepted, mapped to today's chips)
 //   (`question`: a preset chip, honoured for the sample agent's exact URL only)
+//   With a published demo text (lib/demo-agent) the chips are ITS three questions (GET /api/public/demo-agent:
+//   their ids and words); without `question`, the first one. Nothing published: everything below is unchanged.
 // Responses (no-store):
 //   200 { ok: true, ms, fitsVoice }          the visitor's agent answered (ms = ITS time) within
 //                                            the LEAD budget (2.5 s); fitsVoice = ms <= the voice
@@ -20,6 +22,8 @@
 //                                            run IN-PROCESS (no fetch); any other URL never
 //                                            gets text back
 //   400 { error: "invalid_body" }
+//   409 { error: "question_changed", questions }   a chip that is no longer one of the published questions (a tab
+//                                            opened before a publish); `questions` = today's, as the GET gives them
 //   403 (empty body)                         Origin missing or not the vox site's own
 //   404 (empty body)                         switch off, not vox, not via the relay
 //   429 { error: "rate_limited" } + Retry-After
@@ -52,6 +56,9 @@
 
 import { createHmac, hkdfSync } from "node:crypto";
 
+import { preparedAnswer } from "@/lib/demo-agent/answer";
+import { DEMO_UNKNOWN, type DemoPublished } from "@/lib/demo-agent/contract";
+import { DEMO_QUESTION_ID_RE, publicDemoQuestions } from "@/lib/demo-agent/public";
 import { checkAgentUrlShape, safeFetch, type Resolver, type Transport } from "@/lib/net/safe-url";
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
 import { LEGACY_SAMPLE_QUESTION_IDS, SAMPLE_AGENT_URL, SAMPLE_QUESTION_IDS, SAMPLE_QUESTIONS, sampleAnswer, type SampleQuestionId } from "@/lib/sample-agent";
@@ -112,6 +119,8 @@ export interface PublicAgentTestDeps {
   consume(args: ConsumeArgs): Promise<RateLimitResult>;
   /** The global-ceiling alert (fire and forget; never throws into the response). */
   alertGlobalCeiling(): Promise<unknown>;
+  /** The published demo text (lib/demo-agent/published.ts); absent or null = the coffee shop's script. Never throws. */
+  publishedDemo?(): Promise<DemoPublished | null>;
   /** Tests only: the DNS resolver and the HTTPS transport given to safeFetch. */
   resolver?: Resolver;
   transport?: Transport;
@@ -143,7 +152,8 @@ const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =
 const rateLimited = (retryAfterSec: number) =>
   json({ error: "rate_limited" }, 429, { "Retry-After": String(Math.max(1, retryAfterSec)) });
 
-async function readBody(req: Request): Promise<{ url: string; language: PublicAgentTestLanguage; question: SampleQuestionId | null } | null> {
+/** `chip`: the question id as sent, when it could be one of a published demo text's (`question` is null then unless it is also one of ours). */
+async function readBody(req: Request): Promise<{ url: string; language: PublicAgentTestLanguage; question: SampleQuestionId | null; chip: string | null } | null> {
   const declared = Number(req.headers.get("content-length") ?? "0");
   if (Number.isFinite(declared) && declared > PUBLIC_AGENT_TEST_MAX_BODY_BYTES) return null;
   let text: string;
@@ -166,11 +176,13 @@ async function readBody(req: Request): Promise<{ url: string; language: PublicAg
   // Optional: one of the sample's preset question ids (the page's chips). Used
   // ONLY for the sample agent's exact URL; any other value is refused.
   const question = typeof b.question === "string" ? (SAMPLE_QUESTION_IDS.includes(b.question as SampleQuestionId) ? (b.question as SampleQuestionId) : LEGACY_SAMPLE_QUESTION_IDS[b.question]) : undefined;
-  if (b.question !== undefined && !question) return null;
+  const publishedId = typeof b.question === "string" && DEMO_QUESTION_ID_RE.test(b.question);
+  if (b.question !== undefined && !question && !publishedId) return null;
   return {
     url: b.url.trim(),
     language: (b.language as PublicAgentTestLanguage | undefined) ?? "fr",
     question: question ?? null,
+    chip: typeof b.question === "string" ? b.question : null,
   };
 }
 
@@ -199,6 +211,12 @@ export async function handlePublicAgentTest(req: Request, deps: PublicAgentTestD
 
   const body = await readBody(req);
   if (!body) return json({ error: "invalid_body" }, 400);
+  const shape = checkAgentUrlShape(body.url);
+  const isSample = shape.ok && isSampleAgentUrl(shape.url);
+  // A published text's chip means nothing (400, as before) while none is published.
+  const unknownChip = body.chip !== null && body.question === null;
+  const demo = isSample || unknownChip ? ((await deps.publishedDemo?.().catch(() => null)) ?? null) : null;
+  if (unknownChip && !demo) return json({ error: "invalid_body" }, 400);
 
   const consume = async (limit: (typeof PUBLIC_AGENT_TEST_LIMITS)[keyof typeof PUBLIC_AGENT_TEST_LIMITS], accountId: string) =>
     deps.consume({ bucket: limit.bucket, accountId, windowMs: limit.windowMs, perAccount: limit.perAccount, global: limit.global });
@@ -208,14 +226,21 @@ export async function handlePublicAgentTest(req: Request, deps: PublicAgentTestD
   // serves, with NO HTTP hop. So a demo test never reaches that route, never
   // shares its per-IP limit with a real call's turns (the worker's egress IP),
   // and fetches nothing from anyone. Its own per-IP bucket; no host / global.
-  const shape = checkAgentUrlShape(body.url);
-  if (shape.ok && isSampleAgentUrl(shape.url)) {
+  if (isSample) {
     try {
       const perIp = await consume(PUBLIC_AGENT_TEST_LIMITS.sampleIp, limiterKey(key, "ip", ip));
       // Its own code: the card shows a plain sentence for it, not an error.
       if (!perIp.ok) return json({ error: "sample_rate_limited" }, 429, { "Retry-After": String(Math.max(1, perIp.retryAfterSec)) });
     } catch {
       return json({ error: "unavailable" }, 503);
+    }
+    if (demo) {
+      const questions = publicDemoQuestions(demo);
+      const list = questions[body.language];
+      const chosen = body.chip === null ? list[0] : list.find((q) => q.id === body.chip);
+      if (!chosen) return json({ error: "question_changed", questions }, 409);
+      const answer = preparedAnswer(demo, chosen.text, body.language)?.answer ?? DEMO_UNKNOWN[body.language];
+      return json({ ok: true, ms: 0, fitsVoice: true, sample: { question: chosen.text, answer } });
     }
     const question = SAMPLE_QUESTIONS[body.language][body.question ?? "budget"];
     return json({ ok: true, ms: 0, fitsVoice: true, sample: { question, answer: sampleAnswer(question, body.language) } });

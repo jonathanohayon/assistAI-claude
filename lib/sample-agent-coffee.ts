@@ -353,7 +353,7 @@ export const BARISTA: Record<BaristaTopic, { answer: L10n; match: RegExp }> = {
 };
 
 // « How to make a good espresso » → the recipe (dose + time together), the chip's own question.
-const RECIPE: L10n = {
+export const RECIPE: L10n = {
   fr: "Pour un bon espresso : 18 grammes de café fraîchement moulu, 36 grammes dans la tasse, en 25 à 30 secondes, avec une eau entre 90 et 96 degrés. Ajustez la mouture si ça coule trop vite ou trop lentement. Vous avez déjà une machine à espresso ?",
   en: "For a good espresso: 18 grams of freshly ground coffee, 36 grams in the cup, in 25 to 30 seconds, with water between 90 and 96 degrees Celsius. Adjust the grind if it runs too fast or too slow. Do you already have an espresso machine?",
   he: "לאספרסו טוב: 18 גרם קפה טחון טרי, 36 גרם בכוס, תוך 25 עד 30 שניות, עם מים בין 90 ל-96 מעלות. מכווננים את הטחינה אם הקפה זורם מהר או לאט מדי. יש לכם כבר מכונת אספרסו?",
