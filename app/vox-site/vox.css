@@ -791,6 +791,12 @@
     text-decoration: none;
     cursor: not-allowed;
   }
+  /* an aria-disabled button keeps the focus: its ring must stay visible */
+  .vx-btn[aria-disabled="true"]:focus-visible {
+    box-shadow:
+      var(--vx-ring-mark) var(--vx-on-surface-disabled),
+      0 0 0 var(--vx-focus-w) var(--vx-focus-ring);
+  }
 
   /* text link (C3 .lnk) */
   .vx-lnk {

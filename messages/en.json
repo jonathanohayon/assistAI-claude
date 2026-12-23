@@ -2330,9 +2330,9 @@
       },
       "keyTerms": {
         "label": "Key terms",
-        "what": "Names, brands or rare words Tamara must recognise and spell correctly (treatments, streets, products). A recognition hint; it doesn't change what she says.",
+        "what": "Names, brands or rare words Tamara must recognise and spell correctly. A recognition hint; it doesn't change what she says.",
         "tip": "Add the words Tamara mishears in transcripts, one per entry.",
-        "placeholder": "e.g. keratin"
+        "placeholder": "e.g. a product name"
       },
       "languageHint": {
         "label": "Language hint",
