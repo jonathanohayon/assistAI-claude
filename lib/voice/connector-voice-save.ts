@@ -29,10 +29,6 @@
 //              advanced.{minInterruptionMs, idleHangupSec, maxDurationMin, speed}
 //              (voiceProfileSchema's limits); any other advanced key (the engine
 //              settings: admin-only) → 400 invalid_profile, its neutral id
-//              With VOX_VOICE_TONES open to the account, on a vox account (else an
-//              unknown key, refused as before): tone, one of view.tones. It clears
-//              warmth and emotion (null beside it is accepted, another value is
-//              400 invalid_profile, « voice.style ») and leaves the speed.
 //   engineTag  the view's `engineTag` (the engine + model the screen showed)
 //   ifMatch    the view's `ifMatch` (NULL_VOICE_CONFIG_IF_MATCH: no own voice yet)
 // M3, ONLY with VOX_ENGINE_CHOICE=on (lib/voice/engine-choice-switch.ts) on a
@@ -96,10 +92,8 @@ import {
 import { isStoredV2, readStoredVoice, storedVersion, storedVoiceRow } from "@/lib/voice/read";
 import { voxEngineChoiceEnabled } from "@/lib/voice/engine-choice-switch";
 import { ownerRefusal } from "@/lib/api/refusal";
-import { applyConnectorVoiceEdit, applyOwnerVoiceKeys, applyTone, engineForEdit } from "@/lib/voice/voice-edit";
+import { applyConnectorVoiceEdit, applyOwnerVoiceKeys, engineForEdit } from "@/lib/voice/voice-edit";
 import { splitOwnerKeys } from "@/lib/voice/owner-voice-edit";
-import { takeTone, type VoiceTone } from "@/lib/voice/tones";
-import { voxOpenedTones } from "@/lib/voice/tones-switch";
 import { withWireVoiceId } from "@/lib/voice/voice-slugs";
 
 export const CONNECTOR_VOICE_MAX_BODY_BYTES = 4096;
@@ -150,8 +144,6 @@ export interface ConnectorVoiceDeps {
   logError(userId: string, e: unknown): Promise<void>;
   /** M3's switch (default: voxEngineChoiceEnabled, read at request time). */
   engineChoiceOn?: () => boolean;
-  /** The tones opened to this account (default: voxOpenedTones, read at request time). */
-  tones?: (userId: string) => Promise<readonly VoiceTone[]>;
 }
 
 const NO_STORE = { "cache-control": "no-store" };
@@ -383,16 +375,12 @@ export async function prepareConnectorVoiceSave(
     // The owner keys (lib/voice/owner-voice-edit.ts) leave the profile here: the
     // shared tenant edit runs on the tenant keys exactly as before, then the
     // edited owner keys (only those) are merged over its result.
-    const toned = takeTone(body.profile, t.site === "vox" && "tone" in body.profile ? await (deps.tones ?? voxOpenedTones)(t.userId) : []);
-    if (!toned.ok) return no(json(voiceRefusal("invalid_profile", ["voice.style"], t.viewer), 400));
-    const split = splitOwnerKeys(toned.profile);
+    const split = splitOwnerKeys(body.profile);
     if (!split.ok) return no(json(voiceRefusal("invalid_profile", split.fields, t.viewer), 400));
     const profile = choice?.ok ? { ...split.tenant, ...choice.keys } : split.tenant;
     const edit = await applyConnectorVoiceEdit(saved, profile, post.engine, t.viewer, opened);
     if (!edit.ok) return no(json(voiceRefusal("invalid_profile", edit.fields, t.viewer), 400));
-    const spoken = toned.tone ? await applyTone(edit.value, toned.tone) : edit.value;
-    if (!spoken) return no(json(voiceRefusal("invalid_profile", ["voice.style"], t.viewer), 400));
-    const next = split.owner ? await applyOwnerVoiceKeys(spoken.v2, split.owner) : spoken.v2;
+    const next = split.owner ? await applyOwnerVoiceKeys(edit.value.v2, split.owner) : edit.value.v2;
     if (!next) return no(json(voiceRefusal("invalid_profile", [], t.viewer), 400));
 
     const plan: ConnectorVoiceSavePlan = {

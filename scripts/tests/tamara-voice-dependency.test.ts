@@ -127,8 +127,6 @@ const ALLOWED_IMPORTERS: Record<string, string[]> = {
   // #584 (the style switch): type-only.
   "lib/voice/speed-kind.ts": ["tamara-voice/engine"],
   "lib/voice/style-opened-policy.ts": ["tamara-voice/ui-core/voice-style"],
-  // The tones of a vox agent: the stored preset tone, read and written by the package's own parser.
-  "lib/voice/tones.ts": ["tamara-voice"],
   // #583 the « Voix et style » read: the v2 reader, the engines' voice lists, ui-core.
   "lib/voice/connector-voice-view.ts": ["tamara-voice", "tamara-voice/catalogue", "tamara-voice/ui-core/voice-style"],
   // The « Voix et style » save: the shared tenant edit (dynamic imports) and the save's types.
