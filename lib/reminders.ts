@@ -1,3 +1,4 @@
+import { normalizePhoneStrict } from "@/lib/phone-utils";
 import { isIsraeliLocal, type LocalNumberRule } from "@/lib/local-number-rule";
 import { JERUSALEM_TZ } from "@/lib/tz";
 
@@ -20,13 +21,22 @@ export type LocalReading = LocalNumberRule | "compared";
 /**
  * A client number in E.164, or null. `local` says how "0…" is read: every
  * caller states it. To send, only a surely Israeli number is completed
- * (lib/local-number-rule.ts isIsraeliLocal), on an Israeli account.
+ * (lib/local-number-rule.ts isIsraeliLocal), on an Israeli account, and a
+ * number with its country must be a valid one (lib/phone-utils.ts
+ * normalizePhoneStrict: "+33 (0)6…" is +336…, "+33 06…" is refused).
  */
 export function normalizeClientPhone(raw: string, local: LocalReading): string | null {
   if (!raw) return null;
   let s = compact(raw);
   if (isLocal(s) && local !== "compared" && !(local === "israeli" && isIsraeliLocal(s))) return null;
   if (isShort(s) && local !== "compared") return null;
+  // "0…" is a surely Israeli number here (above): completed below.
+  if (local !== "compared" && !isLocal(s)) return normalizePhoneStrict(/^\(?(\+|00)/.test(raw.trim()) ? raw : `+${raw}`);
+  // A comparison reads the bracketed zero the same way, and stays lenient on the rest.
+  if (/\(\s*0\s*\)/.test(raw)) {
+    const strict = normalizePhoneStrict(raw);
+    if (strict) return strict;
+  }
   if (s.startsWith("+")) return /^\+\d{8,15}$/.test(s) ? s : null;
   if (s.startsWith("00")) s = `+${s.slice(2)}`;
   else if (s.startsWith("0")) s = `+972${s.slice(1)}`; // local IL → +972
@@ -38,7 +48,8 @@ export function normalizeClientPhone(raw: string, local: LocalReading): string |
  * Extrait nom / téléphone / centre d'un événement Google Calendar produit par
  * /api/calendar/book. Summary = "RDV <centre> — <nom>", description contient
  * "Centre : ..." et "Tel : ...". `written` = the number as it is in the event;
- * `noCountry` = it is a local one that `local` refuses to read.
+ * `noCountry` = there is a number, but it can't be sent to: no country code,
+ * or not written correctly.
  */
 export function parseEventContact(
   ev: { summary?: string | null; description?: string | null },
@@ -57,7 +68,7 @@ export function parseEventContact(
   const phone = phoneMatch ? normalizeClientPhone(phoneMatch[1], local) : null;
   const written = phoneMatch?.[1].trim().split("\n")[0].trim() ?? "";
   // A real number only ("0" alone is nothing to correct).
-  const noCountry = !phone && !!phoneMatch && (isLocal(compact(phoneMatch[1])) || isShort(compact(phoneMatch[1]))) && normalizeClientPhone(phoneMatch[1], "compared") !== null;
+  const noCountry = !phone && !!phoneMatch && normalizeClientPhone(phoneMatch[1], "compared") !== null;
 
   const centerMatch = description.match(/(?:centre|center)\s*[:：]\s*(.+)/i);
   const center = centerMatch ? centerMatch[1].trim() : "";

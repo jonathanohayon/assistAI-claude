@@ -90,7 +90,7 @@ export const CONSOLE_EVENTS_FR = {
   generic: "Un événement a été enregistré.",
   appointment_reminder_sent: "Rappel de rendez-vous envoyé au client.",
   appointment_reminder_failed: "Le rappel de rendez-vous n'a pas pu être envoyé au client{reason}.",
-  reminders_no_country_code: "Rappels non envoyés : {count}. Le numéro du client n'a pas d'indicatif de pays. Ajoutez-le dans le rendez-vous (ex. +33).",
+  reminders_no_country_code: "Rappels non envoyés : {count}. Le numéro du client n'a pas d'indicatif de pays ou est mal écrit. Corrigez-le dans le rendez-vous (ex. +33 6…, sans le 0).",
   whatsapp_failed_owner: "Le résumé d'appel n'a pas pu vous être envoyé sur WhatsApp{reason}.",
   notify_failed: "La notification n'a pas pu vous être envoyée sur WhatsApp{reason}.",
   whatsapp_failed_client: "Le message WhatsApp au client n'a pas pu être envoyé{reason}.",
