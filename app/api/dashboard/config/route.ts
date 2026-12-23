@@ -21,8 +21,6 @@ import { clamp } from "@/lib/numbers";
 import { sanitizePersonality } from "@/lib/personality";
 import { voicesFor } from "@/lib/realtime";
 import { adminOnlyProviderUpdate, effectiveRealtimeProvider, withoutAdminOnlyFields } from "@/lib/realtime-provider";
-import { ownerWhatsappInvalid } from "@/lib/owner-whatsapp";
-import { ownerWhatsappToSave } from "@/lib/owner-whatsapp-load";
 import { parseTransferNumber } from "@/lib/transfer-number";
 import { legacyTransferWriteUpdates } from "@/lib/tools/legacy-sync";
 import { withoutToolsStore } from "@/lib/tools/store";
@@ -65,8 +63,6 @@ export async function GET(req: Request) {
     voiceChoice: await voiceChoiceFor(row.config, row.role === "admin"),
     // Do its calls play the recorded greeting? (no engine name)
     recordedGreeting: await playsRecordedGreeting(row.config),
-    // The stored number can't receive messages (lib/owner-whatsapp.ts).
-    ownerWhatsappInvalid: ownerWhatsappInvalid(row.config.ownerWhatsapp),
     personaConfig: shownInboundPersona(row.config.personaConfig, row.config),
   });
 }
@@ -178,9 +174,15 @@ export async function PUT(req: NextRequest) {
       clamp(body.maxResponseTokens, 50, 4000),
     );
   if (body.ownerWhatsapp != null) {
-    const wa = await ownerWhatsappToSave(guard.userId, body.ownerWhatsapp);
-    if (!wa.ok) return NextResponse.json({ error: wa.error }, { status: 400 });
-    updates.ownerWhatsapp = wa.value;
+    // Light normalization: strip spaces / dashes; accept E.164 or empty.
+    const cleaned = body.ownerWhatsapp.replace(/[\s()-]/g, "");
+    if (cleaned && !/^\+?\d{6,15}$/.test(cleaned)) {
+      return NextResponse.json(
+        { error: "WhatsApp invalide (format E.164 attendu, ex: +972500000000)" },
+        { status: 400 },
+      );
+    }
+    updates.ownerWhatsapp = cleaned ? (cleaned.startsWith("+") ? cleaned : `+${cleaned}`) : "";
   }
   if (body.primaryLanguage != null) {
     if (!["fr", "he", "en"].includes(body.primaryLanguage)) {
@@ -351,7 +353,6 @@ export async function PUT(req: NextRequest) {
     // V8c: recomputed after the write — which of OUR ids is now selected.
     voiceChoice: await voiceChoiceFor(updated, isAdmin),
     recordedGreeting: await playsRecordedGreeting(updated),
-    ownerWhatsappInvalid: ownerWhatsappInvalid(updated.ownerWhatsapp),
     personaConfig: shownInboundPersona(updated.personaConfig, updated),
   });
 }

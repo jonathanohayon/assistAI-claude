@@ -18,8 +18,6 @@ import { inboundLegacyVoiceUpdates, inboundVoiceConfigUpdates } from "@/lib/voic
 import { currentInboundVoice } from "@/lib/voice/store";
 import { shownInboundPersona, inboundPersonaAfterLegacy, inboundPersonaUpdates } from "@/lib/persona/store";
 import { effectiveRealtimeProvider, parseRealtimeProvider } from "@/lib/realtime-provider";
-import { ownerWhatsappInvalid } from "@/lib/owner-whatsapp";
-import { ownerWhatsappToSave } from "@/lib/owner-whatsapp-load";
 import { parseTransferNumber } from "@/lib/transfer-number";
 import { legacyTransferWriteUpdates } from "@/lib/tools/legacy-sync";
 import { withoutToolsStore } from "@/lib/tools/store";
@@ -103,9 +101,18 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
       clamp(body.maxResponseTokens, 50, 4000),
     );
   if (body.ownerWhatsapp != null) {
-    const wa = await ownerWhatsappToSave(userId, body.ownerWhatsapp);
-    if (!wa.ok) return NextResponse.json({ error: wa.error }, { status: 400 });
-    updates.ownerWhatsapp = wa.value;
+    const cleaned = body.ownerWhatsapp.replace(/[\s()-]/g, "");
+    if (cleaned && !/^\+?\d{6,15}$/.test(cleaned)) {
+      return NextResponse.json(
+        { error: "WhatsApp invalide (format E.164 attendu, ex: +972500000000)" },
+        { status: 400 },
+      );
+    }
+    updates.ownerWhatsapp = cleaned
+      ? cleaned.startsWith("+")
+        ? cleaned
+        : `+${cleaned}`
+      : "";
   }
   if (body.primaryLanguage != null) {
     if (!["fr", "he", "en"].includes(body.primaryLanguage)) {
@@ -225,7 +232,6 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
     // V8c: recomputed after the write — which of OUR ids is now selected.
     voiceChoice: await voiceChoiceFor(updated, true),
     recordedGreeting: await playsRecordedGreeting(updated),
-    ownerWhatsappInvalid: ownerWhatsappInvalid(updated.ownerWhatsapp),
     personaConfig: shownInboundPersona(updated.personaConfig, updated),
   });
 }
