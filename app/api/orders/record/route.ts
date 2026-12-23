@@ -83,12 +83,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "no_orders_sheet" }, { status: 400 });
   }
 
-  // Description = détails de la commande composés à partir des champs fournis.
+  // The row's one text cell: quantity and product ALWAYS, then the details.
   const qty =
     b.quantity != null && `${b.quantity}`.trim() ? `${b.quantity}× ` : "";
+  const product = `${qty}${(b.item ?? "").trim()}`.trim();
+  const details = (b.description ?? "").trim();
   const description =
-    (b.description ?? "").trim() ||
-    `${qty}${(b.item ?? "").trim()}`.trim() ||
+    [product, details === product || details === (b.item ?? "").trim() ? "" : details].filter(Boolean).join(" · ") ||
     "Commande";
   const name = (b.name ?? "").trim() || "Client";
   const phone = (b.phone ?? phoneHeader ?? "").trim();
