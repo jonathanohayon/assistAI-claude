@@ -419,7 +419,7 @@ async function main() {
   assert.equal(row.status, "pending");
   const orderId = row.id as string;
   mock.verifyAnswers[orderId] = { CCode: "0", Id: "mock-txn-site10", Order: orderId, Amount: "149.00", Coin: "3", L4digit: "4242", Brand: "2" };
-  const cb = await R.callback.GET(new NextRequest(`http://localhost/api/dashboard/hyp/callback?locale=fr&Order=${orderId}&Id=mock&CCode=0&Amount=149.00&Sign=mock`));
+  const cb = await R.callback.GET(new NextRequest(`http://localhost/api/dashboard/hyp/callback?locale=fr&${mock.hypReturn(orderId)}`));
   assert.ok(cb.status < 400, `callback ${cb.status}`);
   {
     const u = await one(sql`SELECT subscription_status, subscription_plan, products FROM users WHERE id = ${LEADS}`);
