@@ -778,7 +778,7 @@ void runSuite(async () => {
     // ── 13. GPT-Live (tamara-voice « openai_live », Jonathan 20/12): withdrawn from new choices, kept by the agent that stores it ──
     // Every run (the harness mirrors prod: the switch OFF): GPT-Live is NOT in the vox engine select. With the switch on
     // in scripts/lib/prod-switches.mjs (a LOCAL capture run): still not offered; an agent that stores it (set by SQL)
-    // shows it as current, fr / en only, saves (200);
+    // shows it as current, saves (200);
     // --captures: VP's shots, lead + lend-voice × 1280 + 390. (Both states are ALSO proven through the real save route
     // in scripts/tests/engine-choice-db.test.ts section L.)
     t = Date.now();
@@ -803,7 +803,8 @@ void runSuite(async () => {
         await networkQuiet(page, "gpt-live: on the stored engine", 300, 10_000);
         const lang = page.locator(`${MODULE} select[data-voice-language]`);
         const langs = (await lang.count()) ? await lang.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).filter(Boolean)) : [];
-        assert.deepEqual([...langs].sort(), ["en", "fr"], `gpt-live: fr / en only (${JSON.stringify(langs)})`);
+        // A saved engine keeps the account's fallback languages in the list (engine-change.ts viewForOption), so he is there too.
+        assert.deepEqual([...langs].sort(), ["en", "fr", "he"], `gpt-live, saved: the call languages, the account's fallback included (${JSON.stringify(langs)})`);
         if (!(await lang.inputValue())) await lang.selectOption("fr");
         await waitUntil("gpt-live: its pace line, before the save", async () => (await page.locator(`${MODULE} [data-vm-pace-note]`).textContent()) === "Avec cette voix, le rythme ne change presque pas.");
         assert.equal(await page.locator(`${MODULE} [data-voice-engine-in-test]`).textContent(), "", "gpt-live: no in-testing line");
@@ -816,7 +817,7 @@ void runSuite(async () => {
         // The mic test runs on GPT-Live too (fr / en): no « another engine » line on the test card.
         assert.equal(await page.locator(`${MODULE} [data-vm-test-engine]`).count(), 0, "gpt-live: no other-engine line on the test card");
         assert.equal(await page.locator(`${MODULE} [data-vm-test]`).count(), 1, "presence: the test card is there");
-        ok(`gpt-live: kept by the agent that stores it « ${current} », fr / en only, saved (200)`);
+        ok(`gpt-live: kept by the agent that stores it « ${current} », languages ${langs.join(" / ")}, saved (200)`);
         // Saved language Hebrew (by SQL: the save refuses it): the test runs on the engine served instead, and the card says so.
         const setLanguage = (l: string) =>
           assert.equal(
