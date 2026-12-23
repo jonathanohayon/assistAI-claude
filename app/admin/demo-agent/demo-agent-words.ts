@@ -1,8 +1,12 @@
 // The « Agent de démo » screen's sentences for a refusal (admin, French only).
 import type { Refusal } from "./demo-agent-store";
 
+/** An action without a clear answer, and the state can't be read again. */
+export const SITE_UNKNOWN = "Nous ne savons pas si le site a changé. Rechargez la page.";
+
 const LINES: Record<string, string> = {
   network: "Pas de connexion. Vérifiez votre réseau, puis réessayez.",
+  site_unknown: SITE_UNKNOWN,
   text_empty: "Le texte est vide : écrivez ce que Tamara doit savoir.",
   text_too_long: "Le texte est trop long : raccourcissez-le.",
   daily_limit: "Limite du jour atteinte : jusqu'à demain, la démo ne répond qu'aux 3 questions préparées.",

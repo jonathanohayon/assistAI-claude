@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { DemoAgentView, SummaryView, saveLine, type DemoAgentActions } from "../../app/admin/demo-agent/DemoAgentForm";
 import { DEMO_AGENT_ADMIN_OPEN } from "../../app/admin/demo-agent/open";
-import { createDemoAgent, tooSlow, type DemoSummary } from "../../app/admin/demo-agent/demo-agent-store";
+import { createDemoAgent, newDrawer, tooSlow, warnIfKept, type DemoSummary } from "../../app/admin/demo-agent/demo-agent-store";
 import { refusalLine } from "../../app/admin/demo-agent/demo-agent-words";
 import { REPO_ROOT, assertScanRead, scanSources } from "./helpers/source-scan";
 
@@ -21,13 +21,31 @@ function fakeServer(first = "Mock shop\nOpen on Mondays") {
   const db = { text: first, rev: 1, live: first as string, prior: null as string | null, original: null as string | null, prepared: new Map<string, { text: string; rev: number }>(), at: 0 };
   const stamp = () => new Date(Date.UTC(2026, 11, 23, 12, db.at++)).toISOString();
   let publishedAt = stamp();
-  const o = { fail: null as null | { status: number; body: unknown } | "network", hold: null as null | Promise<void> };
+  const o = {
+    fail: null as null | { status: number; body: unknown } | "network",
+    hold: null as null | Promise<void>,
+    /** Only the reads (GET): held, or failing for as long as it is true. */
+    holdRead: null as null | Promise<void>,
+    failRead: false,
+    /** The next publish / back / original is DONE, and its answer is lost on the way. */
+    lose: null as null | "network" | "failed",
+  };
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
   const fetchImpl = (async (u: string, init: RequestInit) => {
+    const res = await answer(u, init);
+    if (!o.lose || !/\/(publish|back|original)$/.test(String(u)) || !res.ok) return res;
+    const how = o.lose;
+    o.lose = null;
+    if (how === "network") throw new TypeError("cut");
+    return new Response("<html>", { status: 502 });
+  }) as unknown as typeof fetch;
+  const answer = async (u: string, init: RequestInit) => {
     const path = String(u).replace("/api/admin/demo-agent", "");
     const body = init.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
     calls.push({ method: init.method!, path, body });
     if (o.hold) await o.hold;
+    if (path === "" && o.holdRead) await o.holdRead;
+    if (path === "" && o.failRead) throw new TypeError("offline");
     if (o.fail) {
       const f = o.fail;
       o.fail = null;
@@ -66,19 +84,27 @@ function fakeServer(first = "Mock shop\nOpen on Mondays") {
     db.rev++;
     publishedAt = stamp();
     return json(200, { published: db.live === db.original ? null : { at: publishedAt } });
-  }) as unknown as typeof fetch;
+  };
   return { calls, db, o, fetchImpl, paths: () => calls.map((c) => `${c.method} ${c.path}`) };
 }
 
 /** A store on that server; `tick()` = the pause after typing has passed. */
-function open(srv: ReturnType<typeof fakeServer>) {
+function open(srv: ReturnType<typeof fakeServer>, drawer = newDrawer()) {
   let pending: (() => void) | null = null;
-  const store = createDemoAgent({ fetchImpl: srv.fetchImpl, setTimer: (f) => (pending = f), clearTimer: () => (pending = null) });
+  const store = createDemoAgent({ drawer, fetchImpl: srv.fetchImpl, setTimer: (f) => (pending = f), clearTimer: () => (pending = null) });
   const settle = () => new Promise((r) => setTimeout(r, 0));
   return { store, waiting: () => pending !== null, async tick() { const f = pending; pending = null; f?.(); await settle(); await settle(); } };
 }
 
 async function main() {
+  const failed: string[] = [];
+  const part = async (name: string, f: () => Promise<void>) => {
+    try {
+      await f();
+    } catch (e) {
+      failed.push(`${name}: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+    }
+  };
   // ── 1. The draft saves by itself, once per pause, with the last text ──
   {
     const srv = fakeServer();
@@ -270,6 +296,214 @@ async function main() {
     assert.equal(store.get().confirm, null);
   }
   console.log("  ✓ publish and back: a confirmation first, exactly what was shown; a refusal says what to do");
+
+  const line = (store: ReturnType<typeof open>["store"]) => renderToStaticMarkup(createElement(DemoAgentView, { s: store.get(), act: store as unknown as DemoAgentActions })).replace(/&#x27;/g, "'");
+  const WAYS = ["publish", "back", "original"] as const;
+  /** A page where version 2 is online, version 1 before it, and « way » is one click from done. */
+  const ready = async (way: (typeof WAYS)[number]) => {
+    const srv = fakeServer("Version 0");
+    srv.db.original = "Version 0";
+    const { store, tick } = open(srv);
+    await store.load();
+    for (const v of ["Version 1", "Version 2"]) {
+      store.setText(v);
+      await store.prepare();
+      await store.publish();
+    }
+    if (way === "publish") {
+      store.setText("Version 3");
+      await store.prepare();
+    } else if (way === "back") store.askBack();
+    else store.askOriginal();
+    assert.equal(store.get().confirm?.kind, way);
+    return { srv, store, tick };
+  };
+
+  // ── 5b. Nothing can be typed between the action and the state read again: it would be erased ──
+  for (const way of WAYS)
+    await part(`typed right after ${way}`, async () => {
+      const { srv, store } = await ready(way);
+      let go = () => {};
+      srv.o.holdRead = new Promise((r) => (go = r));
+      const reads = () => srv.paths().filter((x) => x === "GET ").length;
+      const n = reads();
+      const running = store[way]();
+      while (reads() === n) await new Promise((r) => setTimeout(r, 0));
+      store.setText("typed too early");
+      const accepted = store.get().text === "typed too early";
+      const busy = store.get().busy;
+      srv.o.holdRead = null;
+      go();
+      await running;
+      assert.ok(!accepted || store.get().text === "typed too early", `${way}: a text accepted on screen was erased, « ${saveLine(store.get())} »`);
+      assert.equal(busy, way, `${way}: busy until the state is read again`);
+      assert.deepEqual([store.get().busy, store.get().confirm], [null, null]);
+      store.setText("typed after");
+      assert.equal(store.get().text, "typed after", `${way}: then typing works`);
+    });
+  await part("the other text", async () => {
+    const srv = fakeServer();
+    const { store, tick } = open(srv);
+    await store.load();
+    srv.db.text = "from another tab";
+    srv.db.rev = 9;
+    store.setText("typed here");
+    await tick();
+    store.askOther();
+    let go = () => {};
+    srv.o.holdRead = new Promise((r) => (go = r));
+    const running = store.takeOther();
+    store.setText("typed too early");
+    const accepted = store.get().text === "typed too early";
+    srv.o.holdRead = null;
+    go();
+    await running;
+    assert.ok(!accepted, "nothing can be typed while the other text arrives");
+    assert.deepEqual([store.get().text, store.get().save, store.get().busy, store.get().confirm], ["from another tab", "saved", null, null]);
+  });
+
+  // ── 5c. An unclear answer: the site's state is read again before anything is said ──
+  for (const way of WAYS)
+    for (const answer of ["network", "failed"] as const) {
+      await part(`${way}, ${answer}, but done`, async () => {
+        const { srv, store } = await ready(way);
+        const shown = store.get().text;
+        const before = store.get().published;
+        srv.o.lose = answer;
+        await store[way]();
+        const st = store.get();
+        assert.deepEqual([srv.db.live, st.refusal, st.busy, st.confirm], [{ publish: "Version 3", back: "Version 1", original: "Version 0" }[way], null, null, null]);
+        assert.equal(st.done, { publish: "published", back: "back", original: "original" }[way], "it went through: said as done, not « réessayez »");
+        assert.notDeepEqual(st.published, before, "the line follows the site");
+        assert.equal(line(store).includes("Le site montre la démo d'origine"), way === "original");
+        assert.equal(st.text, shown, "the text on screen is kept");
+        await store.save();
+        assert.deepEqual([store.get().save, srv.db.text], ["saved", shown]);
+      });
+      await part(`${way}, ${answer}, not done`, async () => {
+        const { srv, store } = await ready(way);
+        const { published, text } = store.get();
+        srv.o.fail = answer === "network" ? "network" : { status: 502, body: null };
+        await store[way]();
+        assert.deepEqual([store.get().published, store.get().text, store.get().done, store.get().refusal?.code, srv.paths().at(-1)], [published, text, null, answer, "GET "]);
+      });
+      await part(`${way}, ${answer}, and no way to know`, async () => {
+        const { srv, store } = await ready(way);
+        const { text } = store.get();
+        srv.o.lose = answer;
+        srv.o.failRead = true;
+        await store[way]();
+        const html = line(store);
+        assert.ok(html.includes("Nous ne savons pas si le site a changé. Rechargez la page."), "said");
+        assert.ok(!html.includes("Le site montre"), "and nothing claimed about the site");
+        assert.deepEqual([store.get().text, store.get().done, store.get().busy], [text, null, null]);
+        const n = srv.calls.length;
+        await store.prepare();
+        store.askBack();
+        store.askOriginal();
+        assert.deepEqual([srv.calls.length, store.get().confirm], [n, null], "no other change of the site before a reload");
+        srv.o.failRead = false;
+        await store.load();
+        assert.ok(line(store).includes("Le site montre"), "read again: known again");
+      });
+    }
+  await part("done, but the state can't be read again", async () => {
+    for (const way of WAYS) {
+      const { srv, store } = await ready(way);
+      srv.o.failRead = true;
+      await store[way]();
+      assert.deepEqual([store.get().busy, store.get().refusal, store.get().done], [null, null, { publish: "published", back: "back", original: "original" }[way]], way);
+      assert.ok(line(store).includes(way === "original" ? "la démo d'origine (les machines" : "la version publiée le"), way);
+      assert.ok(!line(store).includes("Revenir à la version précédente"), `${way}: the earlier version isn't known any more, so it isn't offered`);
+    }
+  });
+  await part("unclear answer, and the draft changed elsewhere", async () => {
+    const { srv, store } = await ready("publish");
+    srv.o.fail = "network";
+    srv.db.text = "from another tab";
+    srv.db.rev = 50;
+    await store.publish();
+    assert.deepEqual([store.get().save, store.get().text, srv.db.text], ["conflict", "Version 3", "from another tab"], "the choice is the person's");
+  });
+
+  // ── 5d. Closing the section never drops what is typed ──
+  const reopen = async (srv: ReturnType<typeof fakeServer>, drawer: ReturnType<typeof newDrawer>) => {
+    const next = open(srv, drawer);
+    await next.store.load();
+    return next;
+  };
+  await part("closed after a refused save, saved on the way out", async () => {
+    const srv = fakeServer();
+    const drawer = newDrawer();
+    const { store, tick } = open(srv, drawer);
+    await store.load();
+    srv.o.fail = "network";
+    store.setText("typed");
+    await tick();
+    assert.equal(store.get().save, "refused");
+    await store.leave();
+    assert.deepEqual([srv.db.text, drawer.kept], ["typed", null]);
+  });
+  await part("closed while nothing can be saved", async () => {
+    const srv = fakeServer();
+    const drawer = newDrawer();
+    const { store, tick } = open(srv, drawer);
+    await store.load();
+    store.setText("typed");
+    srv.o.fail = "network";
+    await tick();
+    srv.o.fail = "network";
+    await store.leave();
+    assert.equal(srv.db.text, "Mock shop\nOpen on Mondays");
+    let asked = 0;
+    warnIfKept({ preventDefault: () => asked++ }, drawer);
+    assert.equal(asked, 1, "closing the tab now asks first");
+    const next = await reopen(srv, drawer);
+    assert.equal(next.store.get().text, "typed", "back on screen at the next opening");
+    await next.tick();
+    assert.deepEqual([srv.db.text, next.store.get().save, drawer.kept], ["typed", "saved", null]);
+  });
+  await part("closed on a conflict", async () => {
+    const srv = fakeServer();
+    const drawer = newDrawer();
+    const { store, tick } = open(srv, drawer);
+    await store.load();
+    srv.db.text = "from another tab";
+    srv.db.rev = 9;
+    store.setText("typed");
+    await tick();
+    await store.leave();
+    const next = await reopen(srv, drawer);
+    assert.deepEqual([next.store.get().text, next.store.get().save, srv.db.text], ["typed", "conflict", "from another tab"], "my text, and the same choice");
+    await next.store.keepMine();
+    assert.equal(srv.db.text, "typed");
+  });
+  await part("closed and reopened during the last save", async () => {
+    const srv = fakeServer();
+    const drawer = newDrawer();
+    const { store } = open(srv, drawer);
+    await store.load();
+    store.setText("typed");
+    let go = () => {};
+    srv.o.hold = new Promise((r) => (go = r));
+    void store.leave();
+    const again = reopen(srv, drawer);
+    srv.o.hold = null;
+    go();
+    const next = await again;
+    assert.deepEqual([next.store.get().text, next.store.get().save, srv.db.text], ["typed", "saved", "typed"]);
+  });
+  await part("closed with nothing to keep, or before the page loaded", async () => {
+    const srv = fakeServer();
+    const drawer = newDrawer();
+    const { store } = open(srv, drawer);
+    await store.leave();
+    await store.load();
+    await store.leave();
+    assert.equal(drawer.kept, null);
+  });
+  assert.deepEqual(failed, [], "parts that failed");
+  console.log("  ✓ after an action: nothing typed is erased, nothing is claimed that isn't known; closing keeps the text");
 
   // ── 6. The render ──
   {

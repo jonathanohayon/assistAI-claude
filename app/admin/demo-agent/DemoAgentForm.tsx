@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 import { useModalDialog } from "@/lib/use-modal-dialog";
 
 import { createDemoAgent, type DemoAgentState, type DemoSummary, type Language } from "./demo-agent-store";
-import { refusalLine } from "./demo-agent-words";
+import { SITE_UNKNOWN, refusalLine } from "./demo-agent-words";
 
 const RING = "focus-visible:focus-ring";
 const PRIMARY = `min-h-11 rounded-full bg-[var(--color-primary)] px-5 text-sm font-semibold text-white hover:opacity-90 aria-disabled:opacity-50 ${RING}`;
@@ -105,7 +105,7 @@ function Confirm({ s, onCancel, onGo }: { s: DemoAgentState; onCancel: () => voi
             go: busy ? "Retour en cours…" : "Revenir à la démo d'origine",
           }
       : c.kind === "other"
-        ? { title: "Prendre l'autre texte ?", line: "L'autre texte remplacera celui de cette page.", lost: "Ce que vous avez écrit ici sera perdu.", cancel: "Annuler", go: "Prendre l'autre texte" }
+        ? { title: "Prendre l'autre texte ?", line: "L'autre texte remplacera celui de cette page.", lost: "Ce que vous avez écrit ici sera perdu.", cancel: "Annuler", go: busy ? "Chargement…" : "Prendre l'autre texte" }
         : { title: "Voici ce que Tamara a compris", line: "Le site changera dès que vous publiez.", lost: null, cancel: "Modifier le texte", go: busy ? "Publication…" : "Publier" };
   const summary = c.kind === "publish" || c.kind === "back" ? c.summary : null;
   return createPortal(
@@ -177,13 +177,13 @@ export function DemoAgentView({ s, act }: { s: DemoAgentState; act: DemoAgentAct
   const conflict = s.save === "conflict";
   const tooLong = s.text.length > s.limits.textMax;
   const nf = new Intl.NumberFormat("fr-FR");
-  const stop = s.busy !== null || conflict;
+  const stop = s.busy !== null || conflict || s.siteUnknown;
   return (
     <div className="space-y-4" data-demo-agent>
       <div className={CARD}>
         <p>
-          <strong>{s.published ? `Le site montre la version publiée le ${when(s.published.at)}.` : "Le site montre la démo d'origine (les machines à café)."}</strong>{" "}
-          {s.changed ? <span className={HELP}>{s.published ? "Votre texte a changé depuis : personne ne le voit encore." : "Votre texte n'est pas publié : personne ne le voit encore."}</span> : null}
+          <strong>{s.siteUnknown ? SITE_UNKNOWN : s.published ? `Le site montre la version publiée le ${when(s.published.at)}.` : "Le site montre la démo d'origine (les machines à café)."}</strong>{" "}
+          {s.changed && !s.siteUnknown ? <span className={HELP}>{s.published ? "Votre texte a changé depuis : personne ne le voit encore." : "Votre texte n'est pas publié : personne ne le voit encore."}</span> : null}
         </p>
       </div>
 

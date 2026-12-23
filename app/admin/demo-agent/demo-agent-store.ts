@@ -9,7 +9,9 @@
 //   POST back      { rev } → { published }                 409 draft_changed; the text comes back too;
 //                                                          published null = the demo of origin is online again
 //   POST original  → { published: null }                    the demo of origin online again; the draft is not touched
-// The typed text is never lost: a refused save keeps it on screen and says so.
+// The typed text is never lost: a refused save keeps it on screen and says so; closing the section puts it in the
+// drawer until the next opening; nothing can be typed while the text on screen is about to be replaced.
+// What the site shows is never guessed: after publish / back / original the state is read again before anything is said.
 
 export const DEMO_AGENT_API = "/api/admin/demo-agent";
 export const SAVE_AFTER_MS = 1000;
@@ -40,6 +42,8 @@ export type DemoAgentState = {
   savedAt: string | null;
   saveRefusal: Refusal | null;
   published: { at: string } | null;
+  /** An action got no clear answer and the state couldn't be read again: nothing is claimed about the site until a reload. */
+  siteUnknown: boolean;
   previous: DemoAgentRead["previous"];
   /** The text on screen differs from what the site shows. */
   changed: boolean;
@@ -48,20 +52,31 @@ export type DemoAgentState = {
   question: string;
   tried: TryState;
   /** What runs: one action at a time (the save apart). */
-  busy: null | "prepare" | "publish" | "back" | "original";
+  busy: null | "prepare" | "publish" | "back" | "original" | "other";
   confirm: null | { kind: "publish"; preparedId: string; summary: DemoSummary } | { kind: "back"; at: string; summary: DemoSummary; loses: boolean } | { kind: "original" } | { kind: "other" };
   refusal: Refusal | null;
   done: null | "published" | "back" | "original";
 };
+
+/** What was typed and not saved when the section closed, and the save still running then. One per page (a test makes its own). */
+export type Drawer = { kept: null | { text: string; rev: number | string }; leaving: Promise<unknown> };
+export const newDrawer = (): Drawer => ({ kept: null, leaving: Promise.resolve() });
+export const demoAgentDrawer = newDrawer();
+/** Closing the tab with a text still in the drawer (the section closed): the browser asks first. */
+export const warnIfKept = (e: { preventDefault(): void }, drawer: Drawer = demoAgentDrawer) => {
+  if (drawer.kept) e.preventDefault();
+};
+if (typeof window !== "undefined") window.addEventListener("beforeunload", (e) => warnIfKept(e));
 
 type Reply<T> = { ok: true; data: T } | { ok: false; refusal: Refusal };
 
 /** On a call, an answer this slow is not waited for. Either figure missing → nothing is said. */
 export const tooSlow = (ms: number | undefined, max: number | undefined): boolean => typeof ms === "number" && typeof max === "number" && ms >= max;
 
-export function createDemoAgent(input: { fetchImpl: typeof fetch; setTimer?: (f: () => void, ms: number) => unknown; clearTimer?: (t: unknown) => void }) {
+export function createDemoAgent(input: { drawer?: Drawer; fetchImpl: typeof fetch; setTimer?: (f: () => void, ms: number) => unknown; clearTimer?: (t: unknown) => void }) {
   const setTimer = input.setTimer ?? ((f, ms) => setTimeout(f, ms));
   const clearTimer = input.clearTimer ?? ((t) => clearTimeout(t as ReturnType<typeof setTimeout>));
+  const drawer = input.drawer ?? demoAgentDrawer;
   let state: DemoAgentState = {
     phase: "loading",
     text: "",
@@ -69,6 +84,7 @@ export function createDemoAgent(input: { fetchImpl: typeof fetch; setTimer?: (f:
     savedAt: null,
     saveRefusal: null,
     published: null,
+    siteUnknown: false,
     previous: null,
     changed: false,
     limits: { textMax: 20000, questionMax: 300 },
@@ -121,6 +137,11 @@ export function createDemoAgent(input: { fetchImpl: typeof fetch; setTimer?: (f:
     timer = null;
   };
 
+  const saveSoon = () => {
+    stopTimer();
+    timer = setTimer(() => void save(), SAVE_AFTER_MS);
+  };
+
   const take = (r: DemoAgentRead, keepText: boolean) => {
     rev = r.draft.rev;
     stored = r.draft.text;
@@ -133,6 +154,7 @@ export function createDemoAgent(input: { fetchImpl: typeof fetch; setTimer?: (f:
       savedAt: r.draft.savedAt,
       saveRefusal: null,
       published: r.published,
+      siteUnknown: false,
       previous: r.previous,
       changed: differs(text),
       limits: r.limits,
@@ -141,14 +163,61 @@ export function createDemoAgent(input: { fetchImpl: typeof fetch; setTimer?: (f:
   };
 
   async function load(keepText = false): Promise<boolean> {
+    const opening = state.phase !== "ready";
+    if (opening) await drawer.leaving;
     const r = await send<DemoAgentRead>("GET", "");
     if (!r.ok) {
-      if (state.phase !== "ready") set({ phase: "failed" });
+      if (opening) set({ phase: "failed" });
       else set({ refusal: r.refusal });
       return false;
     }
     take(r.data, keepText);
+    if (state.refusal?.code === "site_unknown") set({ refusal: null });
+    const kept = opening ? drawer.kept : null;
+    if (opening) drawer.kept = null;
+    // What was typed before the section closed: back on screen; saved, unless the server's text changed meanwhile.
+    if (kept && kept.text !== stored) {
+      const same = kept.rev === rev;
+      set({ text: kept.text, changed: differs(kept.text), save: same ? "waiting" : "conflict" });
+      if (same) saveSoon();
+    }
     return true;
+  }
+
+  /**
+   * The end of publish / back / original. The state is read again BEFORE the page is free: what is typed
+   * meanwhile would be erased, and an answer lost on the way says nothing about what the server did.
+   */
+  async function settle(kind: "publish" | "back" | "original", r: Reply<{ published: { at: string } | null }>) {
+    const unclear = !r.ok && (r.refusal.code === "network" || r.refusal.code === "failed");
+    if (!r.ok && !unclear) return refuse(r.refusal);
+    const free = { busy: null, confirm: null } as const;
+    const done = kind === "publish" ? "published" : kind;
+    const [shown, sent, before] = [live, stored, state.published?.at];
+    const read = await send<DemoAgentRead>("GET", "");
+    if (r.ok) {
+      prior = shown;
+      if (read.ok) take(read.data, kind === "original");
+      else {
+        // Done, and that is all we know: the earlier version is no longer offered.
+        live = kind === "publish" ? state.text : null;
+        set({ published: r.data.published, previous: null, changed: differs(state.text) });
+      }
+      return set({ ...free, done, refusal: null });
+    }
+    if (!read.ok) return set({ ...free, siteUnknown: true, refusal: { code: "site_unknown", missing: [] } });
+    const now = read.data;
+    const moved = now.published?.at !== before;
+    const went = kind === "original" ? now.published === null : moved && !now.changed && (kind === "back" || now.draft.text.trim() === sent.trim());
+    if (went) prior = shown;
+    take(now, true);
+    // The text on screen stays. The server's own draft is only replaced when nothing is lost: it is ours, or the site shows it.
+    if (state.text.trim() !== now.draft.text.trim()) {
+      const ours = now.draft.text === sent || !now.changed;
+      set({ save: ours ? "waiting" : "conflict" });
+      if (ours) saveSoon();
+    }
+    set({ ...free, ...(went ? { done, refusal: null } : { refusal: r.refusal }) });
   }
 
   /** Writes what is on screen, once at a time, until the server holds it. true = it does. */
@@ -197,8 +266,8 @@ export function createDemoAgent(input: { fetchImpl: typeof fetch; setTimer?: (f:
     setText(text: string) {
       if (state.phase !== "ready" || state.busy) return;
       set({ text, changed: differs(text), done: null, refusal: null, ...(state.save === "conflict" ? {} : { save: "waiting" as const }) });
-      stopTimer();
-      if (state.save !== "conflict") timer = setTimer(() => void save(), SAVE_AFTER_MS);
+      if (state.save === "conflict") stopTimer();
+      else saveSoon();
     },
     setQuestion: (question: string) => set({ question }),
     /** One question, one answer, from the text on screen. An older answer never replaces a newer one. */
@@ -213,7 +282,7 @@ export function createDemoAgent(input: { fetchImpl: typeof fetch; setTimer?: (f:
     },
     /** « Publier »: the text saved, then read by Tamara; the confirmation shows what she understood. Nothing is online yet. */
     async prepare() {
-      if (state.phase !== "ready" || state.busy || state.save === "conflict") return;
+      if (state.phase !== "ready" || state.busy || state.siteUnknown || state.save === "conflict") return;
       set({ busy: "prepare", refusal: null, done: null });
       if (!(await save())) return set({ busy: null });
       const r = await send<{ preparedId: string; summary: DemoSummary }>("POST", "/prepare", { rev });
@@ -224,15 +293,11 @@ export function createDemoAgent(input: { fetchImpl: typeof fetch; setTimer?: (f:
       if (state.busy || state.confirm?.kind !== "publish") return;
       set({ busy: "publish" });
       const r = await send<{ published: { at: string } }>("POST", "/publish", { preparedId: state.confirm.preparedId });
-      if (!r.ok) return refuse(r.refusal);
-      prior = live;
-      live = state.text;
-      set({ busy: null, confirm: null, published: r.data.published, changed: false, done: "published" });
-      await load();
+      await settle("publish", r);
     },
     askBack() {
       // To the demo of origin, the way is askOriginal: it keeps the text.
-      if (state.phase !== "ready" || state.busy || !state.previous || "original" in state.previous || state.save === "conflict") return;
+      if (state.phase !== "ready" || state.busy || state.siteUnknown || !state.previous || "original" in state.previous || state.save === "conflict") return;
       set({ confirm: { kind: "back", ...state.previous, loses: state.changed && state.text.trim() !== prior?.trim() }, refusal: null, done: null });
     },
     async back() {
@@ -240,13 +305,10 @@ export function createDemoAgent(input: { fetchImpl: typeof fetch; setTimer?: (f:
       set({ busy: "back" });
       if (!(await save())) return set({ busy: null, confirm: null });
       const r = await send<{ published: { at: string } | null }>("POST", "/back", { rev });
-      if (!r.ok) return refuse(r.refusal);
-      prior = live;
-      set({ busy: null, confirm: null, published: r.data.published, done: "back" });
-      await load();
+      await settle("back", r);
     },
     askOriginal() {
-      if (state.phase !== "ready" || state.busy || !state.published || state.save === "conflict") return;
+      if (state.phase !== "ready" || state.busy || state.siteUnknown || !state.published || state.save === "conflict") return;
       set({ confirm: { kind: "original" }, refusal: null, done: null });
     },
     /** The demo of origin online again. The text on screen stays, saved, one click from being published again. */
@@ -255,11 +317,7 @@ export function createDemoAgent(input: { fetchImpl: typeof fetch; setTimer?: (f:
       set({ busy: "original" });
       if (!(await save())) return set({ busy: null, confirm: null });
       const r = await send<{ published: null }>("POST", "/original", {});
-      if (!r.ok) return refuse(r.refusal);
-      prior = live;
-      live = null;
-      set({ busy: null, confirm: null, published: null, changed: true, done: "original" });
-      await load(true);
+      await settle("original", r);
     },
     closeConfirm() {
       if (!state.busy) set({ confirm: null });
@@ -274,11 +332,20 @@ export function createDemoAgent(input: { fetchImpl: typeof fetch; setTimer?: (f:
       if (state.save === "conflict") set({ confirm: { kind: "other" } });
     },
     async takeOther() {
-      if (state.save !== "conflict" || state.confirm?.kind !== "other") return;
-      set({ confirm: null });
+      if (state.busy || state.save !== "conflict" || state.confirm?.kind !== "other") return;
+      set({ busy: "other" });
       await load();
+      set({ busy: null, confirm: null });
     },
-    /** The screen closes: what is typed is saved now. */
-    leave: () => (state.save === "waiting" ? save() : Promise.resolve(true)),
+    /** The screen closes: what is typed is saved now; what can't be saved waits in the drawer for the next opening. */
+    leave(): Promise<unknown> {
+      if (state.phase !== "ready" || (state.save === "saved" && state.text === stored)) return Promise.resolve();
+      const mine = { text: state.text, rev };
+      drawer.kept = mine;
+      drawer.leaving = save().then((ok) => {
+        if (drawer.kept === mine) drawer.kept = ok ? null : { text: state.text, rev };
+      });
+      return drawer.leaving;
+    },
   };
 }
