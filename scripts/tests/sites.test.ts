@@ -199,6 +199,7 @@ const SITE4_SITE_READERS = new Set([
   "app/api/dashboard/tools/route.ts", // the account-level agent is not offered on reception once vox is live
   "app/api/dashboard/tools/client-agent/test/route.ts", // likewise its test
   "lib/minutes-admin-alerts-deps.ts", // #534: the minutes admin alert covers vox accounts only (users.site = 'vox')
+  "lib/connectors/agent-alert-deps.ts", // the « your agent stopped answering » e-mail: vox accounts only, its sender and link
   "lib/google.ts", // F4: the calendar caller reads the site with time_zone (a vox zone is display-only on the call path)
   "app/api/account/time-zone/route.ts", // the time zone is editable on a vox or reception account (leads: admin-only); upcomingBookings on reception only
   "lib/api/site-guard.ts", // the five reception-only routes refuse a vox / leads account (404)

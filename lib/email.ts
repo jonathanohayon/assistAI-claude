@@ -35,6 +35,7 @@ import { greetingName } from "@/lib/email-greeting";
 import type { OrderLine } from "@/lib/order-lines";
 import { renderOrderConfirmationEmail, type OrderEmailKey } from "@/lib/order-email";
 import { renderExpiredNumberEmail, type ExpiredNumberInput } from "@/lib/expired-number-email";
+import { renderAgentAlertEmail, type AgentAlertEmailInput } from "@/lib/agent-alert-email";
 import { renderRenewalReminderEmail, type ReminderInput, type ReminderKey } from "@/lib/renewal-reminder";
 import { brandValues, senderForSite, siteBrand } from "@/lib/site-email";
 import { accountBillingPath, accountHomePath } from "@/lib/site-paths";
@@ -1184,6 +1185,30 @@ export async function sendExpiredNumberEmail(to: string, site: Site, input: Expi
   if (!client) {
     // The subject carries the customer's number: not in the log.
     console.warn("[email] expired-number warning not sent (no email key configured)");
+    return { ok: true, fallback: "console_log" };
+  }
+  try {
+    const res = await client.emails.send({ from, to: [to], subject, text, html });
+    if (res.error) return { ok: false, error: `${res.error.name}: ${res.error.message}` };
+    return { ok: true, id: res.data?.id };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "send error" };
+  }
+}
+
+// ──────────────────────────────────────────────────────────────────────
+//   The customer's own agent stopped answering / works again (vox,
+//   lib/connectors/agent-alert.ts). The account's own address.
+// ──────────────────────────────────────────────────────────────────────
+export async function sendAgentAlertEmail(to: string, site: Site, input: AgentAlertEmailInput): Promise<SendResult> {
+  const t = await emailT(input.locale, "Email.agentAlert", site);
+  const { subject, text, html } = renderAgentAlertEmail(input, (key, vars) => t(key, vars));
+  const from = await senderForSite(site, () => process.env.EMAIL_FROM ?? FROM_DEFAULT, "agent_alert");
+  if (!from) return SITE_SENDER_REFUSED;
+  const client = getResend();
+  if (!client) {
+    // The subject carries the agent's name: not in the log.
+    console.warn("[email] agent alert not sent (no email key configured)");
     return { ok: true, fallback: "console_log" };
   }
   try {
