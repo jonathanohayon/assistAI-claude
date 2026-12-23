@@ -27,6 +27,8 @@ import type { Site } from "@/lib/sites";
 import { AdminTable } from "./admin-table";
 import { ApiTranscriptsExplorer } from "./api-transcripts-explorer";
 import { BlockOrderForm } from "./block-order-form";
+import { DemoAgentForm } from "./demo-agent/DemoAgentForm";
+import { DEMO_AGENT_ADMIN_OPEN } from "./demo-agent/open";
 import FinanceDashboard from "./finance/FinanceDashboard";
 import { GlobalInstructionsForm } from "./global-instructions-form";
 import { PlanFeaturesForm } from "./plan-features-form";
@@ -50,7 +52,8 @@ type TileId =
   | "product-catalogue"
   | "users"
   | "finance"
-  | "api-transcripts";
+  | "api-transcripts"
+  | "demo-agent";
 
 interface TileDef {
   id: TileId;
@@ -340,7 +343,24 @@ export function AdminShell(props: AdminShellProps) {
         </svg>
       ),
     },
-  ] as const;
+    ...(DEMO_AGENT_ADMIN_OPEN
+      ? [
+          {
+            id: "demo-agent" as const,
+            label: "Agent de démo",
+            tagline: "Ce que Tamara sait dans la démo du site.",
+            summary: "Un texte, un essai, Publier",
+            accent: "from-[#be185d] to-[#7c3aed]",
+            icon: (
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
+                <path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5Z" />
+                <path d="M9 11h8M9 14h5" />
+              </svg>
+            ),
+          },
+        ]
+      : []),
+  ];
 
   // Ordre custom des tiles (drag & drop persistant en localStorage).
   // Défaut = ordre déclaré ci-dessus. Si le user a déjà rearrangé, on
@@ -534,6 +554,7 @@ export function AdminShell(props: AdminShellProps) {
                 currentUserId={props.currentUserId}
               />
             )}
+            {active === "demo-agent" && <DemoAgentForm />}
             {active === "finance" && <FinanceDashboard />}
             {active === "api-transcripts" && (
               <ApiTranscriptsExplorer
