@@ -826,6 +826,7 @@
     "tokenExpired": "Votre connexion Google a expiré. Reconnectez-vous pour continuer.",
     "sheetOpen": "Ouvrir",
     "ordersNoSheet": "Aucun tableau Google de commandes connecté. Choisissez-en un ci-dessus.",
+    "ordersSheetNotEmpty": "Votre tableau contient déjà des commandes : rien n'a été modifié.",
     "ordersSyncError": "Échec de l'export. Réessayez.",
     "introLead": "Trois espaces pour piloter votre activité :",
     "introCalendar": "vos rendez-vous",

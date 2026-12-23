@@ -3,6 +3,8 @@
 import { useTranslations, useLocale } from "next-intl";
 import { useEffect, useState, useTransition } from "react";
 
+import { exportOffered, exportOutcome, type ExportOutcome, type OrdersSource } from "./orders-export";
+
 interface Order {
   id: string;
   name: string;
@@ -13,18 +15,19 @@ interface Order {
   start: string;
 }
 
-type SyncState = "idle" | "syncing" | "synced" | "noSheet" | "error";
+type SyncState = "idle" | "syncing" | ExportOutcome;
 
 /**
  * Table des commandes (RDV/demandes captées par l'agent), autonome :
  * fetch GET /api/dashboard/orders au montage. Bouton « Exporter vers le
- * Sheet » → POST /api/dashboard/orders. Style aligné sur contacts-table.
+ * Sheet » → POST /api/dashboard/orders, absent when the orders already come
+ * from that sheet (./orders-export.ts). Style aligné sur contacts-table.
  */
 export function OrdersTable() {
   const t = useTranslations("DashboardCrm");
   const locale = useLocale();
   const [orders, setOrders] = useState<Order[]>([]);
-  const [source, setSource] = useState<"sheet" | "calendar" | null>(null);
+  const [source, setSource] = useState<OrdersSource>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [sync, setSync] = useState<SyncState>("idle");
@@ -64,17 +67,10 @@ export function OrdersTable() {
     startTransition(async () => {
       try {
         const res = await fetch("/api/dashboard/orders", { method: "POST" });
-        if (res.ok) {
-          setSync("synced");
-          await load(); // recharge depuis le Sheet pour voir les lignes exportées
-          return;
-        }
-        const data = await res.json().catch(() => ({}));
-        if (res.status === 400 && data?.error === "no_orders_sheet") {
-          setSync("noSheet");
-          return;
-        }
-        setSync("error");
+        const data = res.ok ? null : await res.json().catch(() => null);
+        const outcome = exportOutcome(res.status, data?.error);
+        setSync(outcome);
+        if (outcome === "synced") await load(); // recharge depuis le Sheet pour voir les lignes exportées
       } catch {
         setSync("error");
       }
@@ -114,7 +110,7 @@ export function OrdersTable() {
         </p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-h-[20px] text-xs">
+        <div role="status" className="min-h-[20px] text-xs">
           {sync === "synced" && (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200">
               <svg
@@ -137,6 +133,11 @@ export function OrdersTable() {
               {t("ordersNoSheet")}
             </span>
           )}
+          {sync === "sheetNotEmpty" && (
+            <span className="inline-flex items-center gap-1.5 rounded-2xl bg-amber-50 px-3 py-1 font-medium text-amber-700 ring-1 ring-inset ring-amber-200">
+              {t("ordersSheetNotEmpty")}
+            </span>
+          )}
           {sync === "error" && (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1 font-medium text-red-700 ring-1 ring-inset ring-red-200">
               {t("ordersSyncError")}
@@ -144,34 +145,36 @@ export function OrdersTable() {
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={exportToSheet}
-          disabled={isPending || sync === "syncing" || orders.length === 0}
-          className="inline-flex min-h-[40px] items-center gap-2 rounded-2xl bg-gradient-to-br from-[var(--color-primary)] to-[#be185d] px-4 py-2 text-sm font-semibold text-white shadow-md transition-all hover:scale-[1.02] hover:shadow-lg active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2 disabled:opacity-50 disabled:hover:scale-100"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className={`h-4 w-4 ${sync === "syncing" ? "motion-safe:animate-spin" : ""}`}
-            aria-hidden
+        {exportOffered(source) && (
+          <button
+            type="button"
+            onClick={exportToSheet}
+            disabled={isPending || sync === "syncing" || orders.length === 0}
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-2xl bg-gradient-to-br from-[var(--color-primary)] to-[#be185d] px-4 py-2 text-sm font-semibold text-white shadow-md transition-all hover:scale-[1.02] hover:shadow-lg active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2 disabled:opacity-50 disabled:hover:scale-100"
           >
-            {sync === "syncing" ? (
-              <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-            ) : (
-              <>
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <path d="M17 8l-5-5-5 5" />
-                <path d="M12 3v12" />
-              </>
-            )}
-          </svg>
-          {sync === "syncing" ? t("ordersSyncing") : t("ordersSync")}
-        </button>
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className={`h-4 w-4 ${sync === "syncing" ? "motion-safe:animate-spin" : ""}`}
+              aria-hidden
+            >
+              {sync === "syncing" ? (
+                <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+              ) : (
+                <>
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <path d="M17 8l-5-5-5 5" />
+                  <path d="M12 3v12" />
+                </>
+              )}
+            </svg>
+            {sync === "syncing" ? t("ordersSyncing") : t("ordersSync")}
+          </button>
+        )}
       </div>
 
       {orders.length === 0 ? (

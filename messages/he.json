@@ -826,6 +826,7 @@
     "tokenExpired": "החיבור ל-Google פג. התחבר מחדש כדי להמשיך.",
     "sheetOpen": "פתח",
     "ordersNoSheet": "לא מחובר גיליון Google להזמנות. בחר אחד למעלה.",
+    "ordersSheetNotEmpty": "בגיליון שלך כבר יש הזמנות: שום דבר לא השתנה.",
     "ordersSyncError": "הייצוא נכשל. נסה שוב.",
     "introLead": "שלושה מרחבים לניהול העסק שלך:",
     "introCalendar": "הפגישות שלך",
