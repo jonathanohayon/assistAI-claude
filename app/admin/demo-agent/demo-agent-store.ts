@@ -13,22 +13,16 @@
 // drawer until the next opening; nothing can be typed while the text on screen is about to be replaced.
 // What the site shows is never guessed: after publish / back / original the state is read again before anything is said.
 
+import type { DemoAdminState, DemoPresetLanguage, DemoSummary } from "@/lib/demo-agent/contract";
+
 export const DEMO_AGENT_API = "/api/admin/demo-agent";
 export const SAVE_AFTER_MS = 1000;
 
-export type Language = "fr" | "en";
-export type Exchange = { question: string; answer: string };
-export type DemoSummary = { name: string; names?: string[]; greeting: Record<Language, string>; questions: Record<Language, Exchange[]> };
-export type DemoAgentRead = {
-  draft: { text: string; savedAt: string | null; rev: number | string };
-  published: { at: string } | null;
-  changed: boolean;
-  /** { original: true } = the demo of origin (the coffee shop): no date, no summary. null = nothing was ever published. */
-  previous: { at: string; summary: DemoSummary } | { original: true } | null;
-  /** answerMsMax: a call waits no longer than this for an answer. Absent = the server doesn't say yet. */
-  limits: { textMax: number; questionMax: number; answerMsMax?: number };
-  spend?: { todayUsd: number; capUsd: number };
-};
+export type Language = DemoPresetLanguage;
+export type Exchange = DemoSummary["questions"][Language][number];
+export type { DemoSummary };
+/** The server's own shape. answerMsMax: a call waits no longer than this for an answer; the server doesn't say it yet. */
+export type DemoAgentRead = Omit<DemoAdminState, "limits"> & { limits: DemoAdminState["limits"] & { answerMsMax?: number } };
 
 /** A refusal: the server's code, or ours ("network"; "failed" = an answer we don't know). */
 export type Refusal = { code: string; missing: string[] };
@@ -59,7 +53,7 @@ export type DemoAgentState = {
 };
 
 /** What was typed and not saved when the section closed, and the save still running then. One per page (a test makes its own). */
-export type Drawer = { kept: null | { text: string; rev: number | string }; leaving: Promise<unknown> };
+export type Drawer = { kept: null | { text: string; rev: number }; leaving: Promise<unknown> };
 export const newDrawer = (): Drawer => ({ kept: null, leaving: Promise.resolve() });
 export const demoAgentDrawer = newDrawer();
 /** Closing the tab with a text still in the drawer (the section closed): the browser asks first. */
@@ -96,7 +90,7 @@ export function createDemoAgent(input: { drawer?: Drawer; fetchImpl: typeof fetc
     refusal: null,
     done: null,
   };
-  let rev: number | string = 0;
+  let rev: number = 0;
   /** The text the server holds, and the text the site shows (null = not known: it differs). */
   let stored = "";
   let live: string | null = null;
@@ -111,6 +105,11 @@ export function createDemoAgent(input: { drawer?: Drawer; fetchImpl: typeof fetc
 
   const listeners = new Set<() => void>();
   const set = (patch: Partial<DemoAgentState>) => {
+    // Another text, whoever changes it: the answer on screen, or on its way, was about the older one.
+    if (patch.text !== undefined && patch.text !== state.text) {
+      asked++;
+      patch = { ...patch, tried: { state: "idle" } };
+    }
     state = { ...state, ...patch };
     listeners.forEach((l) => l());
   };
@@ -235,7 +234,7 @@ export function createDemoAgent(input: { drawer?: Drawer; fetchImpl: typeof fetc
     const text = state.text;
     set({ save: "saving", saveRefusal: null });
     saving = (async () => {
-      const r = await send<{ savedAt: string; rev: number | string }>("PUT", "/draft", { text, rev });
+      const r = await send<{ savedAt: string; rev: number }>("PUT", "/draft", { text, rev });
       if (!r.ok) {
         set(r.refusal.code === "draft_changed" ? { save: "conflict" } : { save: "refused", saveRefusal: r.refusal });
         return false;

@@ -199,6 +199,36 @@ async function main() {
     assert.ok(r.state === "refused" && /Limite du jour atteinte/.test(refusalLine(r.refusal)));
     assert.equal(srv.db.live, "Mock shop\nOpen on Mondays", "a try never changes the site");
   }
+  // The text changes → the answer goes (it was about the older text), the question stays; one that arrives late never shows.
+  {
+    const srv = fakeServer();
+    const late: (() => void)[] = [];
+    let hold = false;
+    const held = (async (u: string, i: RequestInit) => {
+      if (hold && String(u).endsWith("/ask")) await new Promise<void>((r) => late.push(r));
+      return srv.fetchImpl(u, i);
+    }) as unknown as typeof fetch;
+    const { store } = open({ ...srv, fetchImpl: held });
+    await store.load();
+    store.setQuestion("q");
+    await store.ask();
+    assert.equal(store.get().tried.state, "answered");
+    store.setText(store.get().text);
+    assert.equal(store.get().tried.state, "answered", "the same text: the answer stays");
+    store.setText("Mock shop\nClosed on Mondays");
+    assert.deepEqual([store.get().tried, store.get().question], [{ state: "idle" }, "q"]);
+    hold = true;
+    const first = store.ask();
+    store.setText("Mock shop\nOpen on Tuesdays");
+    assert.equal(store.get().tried.state, "idle", "the question can be asked again at once");
+    late.shift()!();
+    await first;
+    assert.deepEqual(store.get().tried, { state: "idle" }, "an answer about the older text never shows");
+    hold = false;
+    await store.ask();
+    assert.equal(store.get().tried.state, "answered");
+    assert.deepEqual(srv.calls.filter((c) => (c.body as { question?: string } | undefined)?.question).at(-1)!.body, { question: "q", text: "Mock shop\nOpen on Tuesdays" });
+  }
   // Too slow for a call: from the server's own two figures, and silent when either is missing.
   assert.deepEqual([tooSlow(1799, 1800), tooSlow(1800, 1800), tooSlow(5000, undefined), tooSlow(undefined, 1800)], [false, true, false, false]);
   for (const [ms, max, known, said] of [[2500, 2000, true, true], [1500, 2000, true, false], [2500, undefined, true, false], [undefined, 2000, true, false], [2500, 2000, false, false]] as const) {
@@ -536,24 +566,26 @@ async function main() {
   }
   console.log("  ✓ render: one text box; both languages in the confirmation; a failed load says so");
 
-  // ── 7. Admin only, and closed until the server is live ──
+  // ── 7. Admin only, open, on the real routes ──
   {
     const shell = readFileSync(`${REPO_ROOT}/app/admin/admin-shell.tsx`, "utf8");
     assert.match(shell, /\.\.\.\(DEMO_AGENT_ADMIN_OPEN\s*\?/, "the tile follows the constant");
-    const served = (() => {
-      try {
-        return readFileSync(`${REPO_ROOT}/app/api/admin/demo-agent/route.ts`, "utf8").length > 0;
-      } catch {
-        return false;
-      }
-    })();
-    assert.ok(!DEMO_AGENT_ADMIN_OPEN || served, "the tile opens only once /api/admin/demo-agent exists");
+    assert.equal(DEMO_AGENT_ADMIN_OPEN, true, "the tile is open");
+    // Every route the page calls exists, with its method, and is an admin's only.
+    const ROUTES = { "": "GET", "/draft": "PUT", "/ask": "POST", "/prepare": "POST", "/publish": "POST", "/back": "POST", "/original": "POST" };
+    const store = readFileSync(`${REPO_ROOT}/app/admin/demo-agent/demo-agent-store.ts`, "utf8");
+    const called = new Set([...store.matchAll(/send<[\s\S]*?>\("(\w+)", "([^"]*)"/g)].map((m) => `${m[1]} ${m[2]}`));
+    assert.deepEqual([...called].sort(), Object.entries(ROUTES).map(([path, method]) => `${method} ${path}`).sort(), "the calls of the page");
+    for (const [path, method] of Object.entries(ROUTES)) {
+      const route = readFileSync(`${REPO_ROOT}/app/api/admin/demo-agent${path}/route.ts`, "utf8");
+      assert.match(route, new RegExp(`export async function ${method}\\([^)]*\\) \\{\\s*const guard = await requireAdmin\\(\\);\\s*if \\(!guard\\.ok\\) return guard\\.response;`), `${method} ${path}: admins only`);
+    }
     const scan = scanSources(["app", "components", "lib"], { ext: /\.tsx?$/ });
     assertScanRead(scan, "demo-agent importers", { minFiles: 200, sentinels: ["app/admin/admin-shell.tsx"] });
     const importers = scan.files.filter((f) => /from "[^"]*demo-agent\/(DemoAgentForm|open)"/.test(scan.text.get(f)!));
     assert.deepEqual(importers, ["app/admin/admin-shell.tsx"], "only the admin shell imports it");
   }
-  console.log("  ✓ wiring: the admin shell only, closed until the server is live");
+  console.log("  ✓ wiring: the admin shell only, open, on routes that exist and are admins only");
 }
 
 main().then(
