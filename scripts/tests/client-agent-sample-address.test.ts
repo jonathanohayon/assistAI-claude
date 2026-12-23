@@ -176,10 +176,9 @@ try {
       assert.ok(replacing.includes("data-sample-agent-marker"), `${l}: the marker follows the saved address`);
       assert.ok(!replacing.includes("data-sample-agent-note"), `${l}: the draft is another address → no note`);
     }
-    // Same words as vox's editor marker (fr / en).
-    const vox = (l: string) => JSON.parse(read(`messages/vox/${l}.json`)).Vox.account.agent.sampleAgent;
-    assert.equal(messages("fr").ToolsBrick.agent.sampleMarker, vox("fr"));
-    assert.equal(messages("en").ToolsBrick.agent.sampleMarker, vox("en"));
+    // Its own words (Jonathan 23/12: vox's marker no longer names the business; the reception's still does).
+    assert.equal(messages("fr").ToolsBrick.agent.sampleMarker, "Agent d'exemple : un spécialiste des machines à café");
+    assert.equal(messages("en").ToolsBrick.agent.sampleMarker, "Sample agent: a coffee machine specialist");
     console.log("  ✓ saved on the sample: the marker");
   }
 

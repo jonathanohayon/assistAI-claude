@@ -61,8 +61,8 @@
 //     the wizard is writable under prod's switches (CONNECTORS_WRITE=on +
 //     CLIENT_AGENT=all, scripts/lib/prod-switches.mjs); an app started without
 //     them fails (f) with a sentence.
-//     Task C: « Utiliser l'agent d'exemple » (one click) fills the address with
-//     SAMPLE_AGENT_URL; presence: a planted button filling another field is RED.
+//     A new agent starts on the demo (no address field); « Connecter mon agent » shows
+//     the empty address field.
 //     LIMIT: vox server actions run with mirrorProdPortlessOrigin (helpers.ts:
 //     the Origin's port dropped, like prod's port-less origin), so this suite does
 //     NOT prove the action-origin check; (f)'s negative case proves it is still
@@ -732,6 +732,7 @@ async function routeWizard(page: Page, propose: "list" | "empty" | "error" = "li
 /** Step 1 filled → the create (routed) → the secret → step 2 → step 3. */
 async function wizardTo(page: Page, step: "test" | "number", what: string): Promise<void> {
   await page.locator('input[id$="-name"]').fill("agent-mock");
+  await page.locator('[data-agent-choice] input[value="own"]').check(); // a new agent starts on the demo
   await page.locator('input[type="url"][id$="-url"]').fill("https://agent.example.com/vox");
   await page.locator('[data-next="details"]').click();
   await waitUntil(`${what}: the routed create shows the secret`, () => page.locator("[data-created]").count().then((n) => n === 1));
@@ -1667,6 +1668,13 @@ void runSuite(async () => {
 
     await load(page, `${VOX}/fr/compte/agents/nouveau`, "vox wizard 390");
     await fitReport.page(page, "fr 390 vox wizard (step 1)");
+    // A new agent starts on the demo (Jonathan 23/12): no address field; « Connecter mon agent » shows it, empty.
+    assert.equal(await page.locator("[data-agent-choice]").getAttribute("data-agent-choice"), "demo", "vox wizard: the demo is chosen in advance");
+    assert.equal(await page.locator('input[type="url"]').count(), 0, "vox wizard: the demo → no address field");
+    await page.locator('[data-agent-choice] input[value="own"]').check();
+    assert.equal(await page.locator('input[type="url"]').inputValue(), "", "vox wizard: my own agent → an empty address field");
+    await fitReport.page(page, "fr 390 vox wizard (step 1, my own agent)");
+    ok("vox wizard 390: the demo chosen in advance; « Connecter mon agent » → an empty address field");
     const BTN = '[data-infotip-button="address"]';
     const kind = await page.evaluate(() => document.querySelector("[data-wizard]")?.getAttribute("data-wizard") ?? null);
     assert.equal(
@@ -1677,50 +1685,6 @@ void runSuite(async () => {
     const help = page.locator("[data-wizard-help] a");
     assert.equal(await help.getAttribute("href"), "/fr/aide/demarrer", "« Besoin d'aide » → /fr/aide/demarrer");
     ok("vox wizard 390: « Besoin d'aide pour créer l'adresse ? » → /fr/aide/demarrer");
-
-    // The sample address row (VP 15/12): « Utiliser » fills the address with SAMPLE_AGENT_URL (one click, no load).
-    // Sensor: clear the address in-page (the native setter + an input event, as typing does: the row shows
-    // under the empty field), click, read the field; the row hides once the field has a value.
-    // Presence: a planted button that fills ANOTHER field (the name) is RED.
-    {
-      const URL_FIELD = 'input[type="url"][id$="-url"]'; // the wizard's address field (the page's only URL input)
-      const fillsSampleUrl = async (sel: string) => {
-        await page.evaluate((f) => {
-          const el = document.querySelector<HTMLInputElement>(f)!;
-          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, "");
-          el.dispatchEvent(new Event("input", { bubbles: true }));
-        }, URL_FIELD);
-        await page.locator(sel).click();
-        return page.locator(URL_FIELD).inputValue();
-      };
-      const urlFields = await page.evaluate(() => ({
-        anywhere: [...document.querySelectorAll('input[type="url"]')].map((e) => e.id),
-      }));
-      assert.equal(await page.locator(URL_FIELD).count(), 1, `vox wizard: one address field (${JSON.stringify(urlFields)})`);
-      const real = await fillsSampleUrl("[data-sample-agent-use]");
-      assert.equal(real, SAMPLE_AGENT_URL, `« Utiliser » (the sample address row) must fill the address with SAMPLE_AGENT_URL, got « ${real} »`);
-      assert.equal(await page.locator("[data-sample-agent-slot]").count(), 0, "the field has a value → the sample address row hides");
-      ok("vox wizard 390: « Utiliser » fills the address with SAMPLE_AGENT_URL; the row hides");
-      await page.evaluate(({ u, urlField }) => {
-        // The row is gone (the field holds the sample): plant beside the address field, in its row.
-        // The same selectors as the sensor (the wizard has no [data-wizard] wrapper).
-        const slot = document.querySelector(urlField)!.parentElement!;
-        const b = document.createElement("button");
-        b.type = "button";
-        b.textContent = "planted";
-        b.setAttribute("data-sample-agent-use", "planted-other-field");
-        b.addEventListener("click", () => {
-          const name = document.querySelector<HTMLInputElement>('input[id$="-name"]')!;
-          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, u);
-          name.dispatchEvent(new Event("input", { bubbles: true }));
-        });
-        slot.appendChild(b);
-      }, { u: SAMPLE_AGENT_URL, urlField: URL_FIELD });
-      const planted = await fillsSampleUrl('[data-sample-agent-use="planted-other-field"]');
-      assert.notEqual(planted, SAMPLE_AGENT_URL, "presence: a planted button filling another field must FAIL the sensor");
-      ok(`presence: a planted button that fills another field → RED (address « ${planted} »)`);
-      await page.evaluate(() => document.querySelector('[data-sample-agent-use="planted-other-field"]')?.remove());
-    }
 
     // Focus by real Tab presses opens it; Escape closes it and focus is back on the « i ».
     // A log of what happens around the open and the Escape (focus moves, aria-expanded flips, the Escape
@@ -2354,10 +2318,8 @@ void runSuite(async () => {
         await signInVox(page, l, ACCOUNTS.vox[0], VOX);
         await networkQuiet(page, `vox ${l} ${w} « Mes agents »`, 500, 20_000);
         await load(page, `${VOX}/${l}/compte/agents/nouveau`, `vox wizard ${l} ${w}`);
-        // The wizard's sample address row (« Adresse d'exemple : … Utiliser », empty field), in view, no note open.
-        await page.evaluate(() => document.querySelector("[data-sample-agent-slot]")?.scrollIntoView({ block: "center", behavior: "instant" }));
-        assert.equal(await page.locator("[data-sample-agent-use]").count(), 1, `captures ${l} ${w}: the wizard's sample-agent button`);
-        await captureForReview(page, `vp${w}-${l}-vox-wizard-sample-button`);
+        await captureForReview(page, `vp${w}-${l}-vox-wizard-demo-choice`);
+        await page.locator('[data-agent-choice] input[value="own"]').check();
         await page.locator('[data-infotip-button="address"]').click();
         await captureForReview(page, `vp${w}-${l}-vox-wizard-address-note`);
         // VP: the focus ring over the NEW pill shadows. Keyboard focus (Shift+Tab, Tab) so :focus-visible holds.
@@ -2389,7 +2351,7 @@ void runSuite(async () => {
         await captureForReview(ed.page, `vp${w}-${l}-vox-editor-sample-marker`);
         await focusByKeyboard(ed.page, ed.page.getByRole("button", { name: /^(Générer un secret|Generate a secret)$/ }).first(), `vox editor ${l} ${w}: « Générer un secret »`);
         await captureForReview(ed.page, `vp${w}-${l}-vox-focus-secondary-pill`);
-        // B (Jonathan 15/12): an agent with the customer's OWN address still offers « Utiliser l'agent d'exemple »
+        // B (Jonathan 15/12): an agent with the customer's OWN address still offers « Utiliser l'agent de démo »
         // under the field, always visible (it fills the field only; nothing saved until Save).
         setSeededAgentUrl("https://agent.example.com/vox");
         await load(ed.page, `${VOX}${firstAgent}`, `vox editor ${l} ${w} (own address)`);

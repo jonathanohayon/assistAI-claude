@@ -101,7 +101,7 @@ export type AgentEditorProps = {
    * number can be taken now. Absent (writes closed, a failed read) = « Pas encore de numéro » alone.
    */
   numberChoice?: { ok: boolean; row: ReactNode };
-  /** VOX_SAMPLE_AGENT_LIVE (read by the page): « Utiliser l'agent d'exemple » under the editable address field; absent = none. */
+  /** VOX_SAMPLE_AGENT_LIVE (read by the page): « Utiliser l'agent de démo » under the editable address field; absent = none. */
   sampleAgent?: boolean;
 };
 
@@ -185,8 +185,11 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
   // The browser's own leave warning while THIS panel has unsaved changes (the voice section registers its own).
   useLeaveWarning(canWrite && e.dirty);
   const st = statusKey(e.status);
-  // Task C: the marker follows the STORED address (the page's savedUrl), never the draft.
-  const sample = isSampleAgentUrl(savedUrl);
+  // Task C: the marker follows the STORED address (the page's savedUrl, then each save's), never the draft.
+  const sample = isSampleAgentUrl(e.base.url);
+  // Still true once their own address is saved over the demo's: that is when the secret is needed.
+  const [fromDemo, setFromDemo] = useState(sample);
+  if (sample && !fromDemo) setFromDemo(true);
   // VP 15/12 (Jonathan): an agent always has an address, so the editor's offer is ALWAYS visible under the
   // editable field; it replaces the address IN THE FIELD only (the store's setter), Save stays the customer's.
   // Hidden only when the field already holds the sample (nothing to replace).
@@ -427,6 +430,12 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
             label={<LabelTip label={t("account.agent.secret")} tip={tip ? <InfoTip content={tip.secret} topic="secret" /> : null} />}
           >
             {secretRow()}
+            {fromDemo && canWrite && c.secretSet && !e.revealed ? (
+              // The demo's secret was never shown: « Défini » alone would suggest the customer holds it.
+              <p className="vx-editor__sample" data-demo-secret>
+                {t("account.agent.demoSecret")}
+              </p>
+            ) : null}
           </PanelRow>
           <PanelRow
             label={<LabelTip label={canWrite ? <label htmlFor={`${ids}-mode`}>{t("account.agent.role")}</label> : t("account.agent.role")} tip={tip ? <InfoTip content={tip.role} topic="role" /> : null} />}

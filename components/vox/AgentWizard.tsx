@@ -6,7 +6,7 @@
 // only rendered when the server opened writes for this session and the
 // account may add an agent (or resumes one left before its number): the
 // read-only and can't-add pages carry no control at all (../render).
-//   1 Donnez l'adresse: name, https address (the server's ports, handed
+//   1 Votre agent: name, https address (the server's ports, handed
 //     over), Tamara's role, the agent's voice ("Voix N", never a supplier
 //     name; the engine stays the account's). Continuer creates the agent
 //     WITHOUT a number and shows its secret ONCE (SecretField "revealed").
@@ -26,7 +26,7 @@
 //   agent answers) when the line is wide enough; every panel is the kit card
 //   (.vx-panel).
 // Every refusal is one sentence from the copy, by kind: never a raw code.
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 
@@ -52,8 +52,8 @@ import { dropsLeadingZero } from "@/lib/connectors/leading-zero";
 import type { CountryRows } from "./country-search";
 import { CountryPicker } from "./CountryPicker";
 import { NumberCopy } from "./NumberCopy";
-import { fillSampleAgent, isSampleAgentUrl } from "./sample-agent";
-import { SampleAddressRow, sampleAddressOffered } from "./SampleAddressRow";
+import { AgentChoice, initialAgentChoice, type AgentChoiceValue } from "./AgentChoice";
+import { SAMPLE_AGENT_URL } from "./sample-agent";
 import { NumberList, NumberSummary, numberListLook } from "./NumberList";
 import { Card, LabelTip, Panel, PanelRow } from "./Panel";
 import { useVoxRailRefresh } from "./rail-refresh";
@@ -84,11 +84,10 @@ export type AgentWizardProps = {
   /** The « i » notes (address, role, secret), built on the server from the contract facts (compte/agent-tips.ts); absent = none. */
   tips?: VoxAgentTips;
   /**
-   * The sample address row (SampleAddressRow), under the EMPTY address field
-   * (VOX_SAMPLE_AGENT_LIVE, read by the page). « Utiliser » fills the address
-   * with SAMPLE_AGENT_URL through the store's setter (never prefilled, never
-   * saved by itself); a draft on the sample names « Agent d'exemple ».
-   * false / absent = nothing drawn, the plain placeholder.
+   * The question « Quel agent Tamara doit-elle interroger ? » (AgentChoice;
+   * VOX_SAMPLE_AGENT_LIVE, read by the page): the demo agent, chosen in
+   * advance for a new agent, or the customer's own address.
+   * false / absent = no question, the address field alone.
    */
   sampleAgent?: boolean;
   /** Step 1's code blocks beside the form (what Tamara sends, what the agent answers), built on the server from the contract facts (compte/agent-tips.ts voxWizardContract); absent = the form alone. */
@@ -143,7 +142,17 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
   const voiceIds = voxPickableVoices(voiceChoice).map((v) => v.slug);
   // The app shell's rail re-reads after each successful write: the create, a step-1 change, a stored test, a claim (a no-op outside the shell).
   const refreshRail = useVoxRailRefresh();
-  const w = useWizard({ writable: true, numbersOpen, allowedPorts, voiceIds, initialVoiceId: voiceChoice?.current ?? null, resume: resume ?? undefined, numberRefusal, country: numberCountries?.defaultCountry, onChanged: refreshRail });
+  // Demo or own (AgentChoice). The own address typed so far is kept while the demo is chosen.
+  const [choice, setChoice] = useState<AgentChoiceValue | null>(() => initialAgentChoice({ sampleAgent, resume }));
+  const [ownUrl, setOwnUrl] = useState("");
+  const demo = choice === "demo";
+  const w = useWizard({ writable: true, numbersOpen, allowedPorts, voiceIds, initialVoiceId: voiceChoice?.current ?? null, resume: resume ?? undefined, initialUrl: demo ? SAMPLE_AGENT_URL : undefined, demoUrl: SAMPLE_AGENT_URL, numberRefusal, country: numberCountries?.defaultCountry, onChanged: refreshRail });
+  const choose = (next: AgentChoiceValue) => {
+    if (next === choice) return;
+    if (next === "demo") setOwnUrl(w.draft.url);
+    setChoice(next);
+    w.setUrl(next === "demo" ? SAMPLE_AGENT_URL : ownUrl);
+  };
   const heading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
   // A resumed agent: the first proposal on arrival.
@@ -193,17 +202,17 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
     const urlErr = err("url");
     const voiceErr = err("voice");
     const formErr = err("form");
-    // The sample address: offered under the EMPTY field only (never prefilled, never saved by itself).
-    const offerSample = sampleAddressOffered({ sampleAgent, value: w.draft.url, urlKept: w.urlKept });
     const locked = w.busy;
     return (
       <>
-        <p className="vx-wizard__intro">{t("account.wizard.details.intro")}</p>
-        {/* Discoverability: the no-code start page, right under the intro. */}
-        <p className="vx-wizard__intro" data-wizard-help>
-          {t("account.wizard.details.helpQuestion")}{" "}
-          <TextLink href={voxHref(locale, "start")}>{t("account.wizard.details.helpLink")}</TextLink>
-        </p>
+        {demo ? null : <p className="vx-wizard__intro">{t("account.wizard.details.intro")}</p>}
+        {/* Discoverability: the no-code start page, right under the intro. The demo needs no address, so no help to create one. */}
+        {demo ? null : (
+          <p className="vx-wizard__intro" data-wizard-help>
+            {t("account.wizard.details.helpQuestion")}{" "}
+            <TextLink href={voxHref(locale, "start")}>{t("account.wizard.details.helpLink")}</TextLink>
+          </p>
+        )}
         <div className={contract ? "vx-wizard__split" : undefined} data-wizard-split={contract ? "details" : undefined}>
         <div className="vx-wizard__main">
         <Panel title={stepTitle("details")}>
@@ -227,6 +236,13 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
               </p>
             ) : null}
           </PanelRow>
+          {choice ? (
+            <PanelRow label={<span id={`${ids}-choice-label`}>{t("account.agentChoice.title")}</span>}>
+              <AgentChoice value={choice} onChange={choose} disabled={locked} labelledBy={`${ids}-choice-label`} />
+              {demo && urlErr ? <p className="vx-field__error">{urlErr}</p> : null}
+            </PanelRow>
+          ) : null}
+          {demo ? null : (
           <PanelRow
             label={
               <LabelTip label={<label htmlFor={`${ids}-url`}>{t("account.wizard.details.url")}</label>} tip={tips ? <InfoTip content={tips.address} topic="address" /> : null} />
@@ -241,18 +257,11 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
               spellCheck={false}
               disabled={locked}
               value={w.draft.url}
-              placeholder={t(offerSample ? "account.sampleAddress.placeholder" : "account.wizard.details.urlPlaceholder")}
+              placeholder={t("account.wizard.details.urlPlaceholder")}
               aria-describedby={`${ids}-url-help${urlErr ? ` ${ids}-url-err` : ""}`}
               aria-invalid={urlErr ? true : undefined}
               onChange={(ev) => w.setUrl(ev.target.value)}
             />
-            {offerSample ? <SampleAddressRow disabled={locked} onUse={() => fillSampleAgent(w.setUrl)} /> : null}
-            {sampleAgent && isSampleAgentUrl(w.draft.url) ? (
-              // The confirmation before Continue creates the agent: it names the sample (the editor's marker words).
-              <p className="vx-editor__sample" data-sample-agent-marker>
-                <span>{t("account.agent.sampleAgent")}</span>
-              </p>
-            ) : null}
             <p className="vx-field__help" id={`${ids}-url-help`}>
               {w.urlKept ? t("account.wizard.details.urlKept") : t("account.wizard.details.urlHelp", { ports })}
             </p>
@@ -262,6 +271,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
               </p>
             ) : null}
           </PanelRow>
+          )}
           <PanelRow
             label={
               <LabelTip label={<label htmlFor={`${ids}-mode`}>{t("account.wizard.details.role")}</label>} tip={tips ? <InfoTip content={tips.role} topic="role" /> : null} />

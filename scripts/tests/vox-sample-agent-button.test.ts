@@ -4,7 +4,7 @@
 //      store state after the fill is EXACTLY the state after typing
 //      SAMPLE_AGENT_URL (the store's own setter), the address passes step 1's
 //      checks, and the wizard draws the button (secondary pill, sm) only when
-//      `sampleAgent` is on and the field is empty; AgentWizard wires the click to the store's setUrl;
+//      `sampleAgent` is on: the question « Quel agent… », the demo chosen in advance;
 //   2. the editor's marker « Agent d'exemple : un spécialiste des machines à café » + its
 //      « Remplacer par votre adresse » action show ONLY when the stored address
 //      IS SAMPLE_AGENT_URL (another address, a near miss, none → nothing); the
@@ -92,22 +92,18 @@ function main() {
     assert.notEqual(wrong.get().draft.url, SAMPLE_AGENT_URL, "control: a fill through another setter leaves the address empty");
 
     for (const l of VOX_LOCALES) {
-      const S = VOX_MESSAGES[l].Vox.account.sampleAddress;
+      const C = VOX_MESSAGES[l].Vox.account.agentChoice;
       const props = { locale: l, numbersOpen: false, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, supportUrl: null, voiceChoice: null };
       const on = wrap(l, h(AgentWizard, { ...props, sampleAgent: true }));
-      const slot = on.match(/<p class="vx-wizard__sample-agent" data-sample-agent-slot="true">([\s\S]*?)<\/p>/)?.[1] ?? "";
-      assert.ok(slot.includes(esc(S.label)) && slot.includes(SAMPLE_AGENT_URL), `${l}: « ${S.label} » + the sample's address in the row`);
-      assert.match(slot, new RegExp(`<button type="button" class="vx-btn vx-btn--secondary vx-btn--sm" data-sample-agent-use="true">${esc(S.use).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</button>`), `${l}: the kit's secondary sm pill, labelled « ${S.use} »`);
-      // The slot sits under the address field (after the url input, before the role select).
-      assert.ok(on.indexOf('type="url"') < on.indexOf("data-sample-agent-slot") && on.indexOf("data-sample-agent-slot") < on.indexOf("<select"), `${l}: under the address field`);
+      for (const words of Object.values(C)) assert.ok(on.includes(esc(words)), `${l}: « ${words} »`);
+      assert.match(on, /<input type="radio"[^>]*checked=""[^>]*value="demo"|<input type="radio"[^>]*value="demo"[^>]*checked=""/, `${l}: the demo is chosen in advance`);
+      assert.ok(!on.includes('type="url"'), `${l}: the demo chosen → no address field`);
       for (const off of [wrap(l, h(AgentWizard, { ...props, sampleAgent: false })), wrap(l, h(AgentWizard, props))]) {
-        assert.ok(!off.includes("data-sample-agent-slot") && !off.includes("data-sample-agent-use"), `${l}: off / absent → no button`);
+        assert.ok(!off.includes("data-agent-choice") && off.includes('type="url"'), `${l}: off / absent → no question, the address field`);
       }
     }
-    const wizard = read("components/vox/AgentWizard.tsx");
-    assert.match(wizard, /onUse=\{\(\) => fillSampleAgent\(w\.setUrl\)\}/, "the click fills through the store's own setUrl");
   }
-  console.log("  ✓ wizard: the button fills the address = typing it (store), secondary sm pill under the address, only when on");
+  console.log("  ✓ wizard: the question, the demo chosen in advance, only when on");
 
   // ── 2. The editor's marker ───────────────────────────────────────────────
   {
@@ -129,12 +125,21 @@ function main() {
         const html = editor(other);
         assert.ok(!html.includes("data-sample-agent-marker") && !html.includes(esc(A.sampleAgent)) && !html.includes(esc(A.sampleAgentReplace)), `${l}: no marker for ${String(other)}`);
       }
+      // On the demo, no secret was ever shown (the wizard goes straight to the test): « Défini » alone would suggest
+      // the customer holds it. The line says how to get one; its words are the button's own.
+      const R = VOX_MESSAGES[l].Vox.kit.regenerate;
+      const row = sample.slice(sample.indexOf(esc(A.secret)));
+      assert.ok(A.demoSecret.includes(R) && row.includes(esc(A.demoSecret)) && row.includes("data-demo-secret"), `${l}: « ${A.demoSecret} »`);
+      const with_ = (over: object, write = true) => wrap(l, h(AgentEditor, { locale: l, timeZone: "UTC", agent: voxAgentOf(conn(over)), write, lastCallText: null, lastTestText: null, savedUrl: SAMPLE_AGENT_URL, voiceChoice: null }));
+      assert.ok(!with_({ secretSet: false }).includes("data-demo-secret"), `${l}: no secret at all → « ${A.generate} » says it already`);
+      assert.ok(!with_({}, false).includes("data-demo-secret"), `${l}: write off → no button to point at`);
+      assert.ok(!editor("https://agent.example.test/tamara").includes("data-demo-secret"), `${l}: their own agent → the row as before`);
       // Read-only panel (write off): the marker still says what the agent is; no action (no field to focus).
       const ro = editor(SAMPLE_AGENT_URL, false);
       assert.ok(ro.includes("data-sample-agent-marker") && !ro.includes("data-sample-agent-replace"), `${l}: write off → marker, no action`);
     }
     const src = read("components/vox/AgentEditor.tsx");
-    assert.match(src, /const sample = isSampleAgentUrl\(savedUrl\);/, "the marker follows the STORED address, not the draft");
+    assert.match(src, /const sample = isSampleAgentUrl\(e\.base\.url\);/, "the marker follows the STORED address, not the draft");
     const fn = src.slice(src.indexOf("const replaceSampleUrl"), src.indexOf("};", src.indexOf("const replaceSampleUrl")));
     assert.ok(fn.includes("field.focus();") && fn.includes("field.select();"), "the action focuses + selects the field");
     assert.ok(!/setUrl|\.value\s*=/.test(fn), "the action never clears or rewrites the address");
@@ -152,8 +157,8 @@ function main() {
   // ── 4. The copy ──────────────────────────────────────────────────────────
   {
     const WORDS = {
-      fr: { marker: "Agent d'exemple : un spécialiste des machines à café", replace: "Remplacer par votre adresse" },
-      en: { marker: "Sample agent: a coffee machine specialist", replace: "Replace with your address" },
+      fr: { marker: "Cet agent est encore connecté à l'agent de démo. Mettez l'adresse du vôtre avant d'ouvrir vos appels.", replace: "Remplacer par votre adresse" },
+      en: { marker: "This agent is still connected to the demo agent. Add your own agent's address before you open your calls.", replace: "Replace with your address" },
     } as const;
     for (const l of VOX_LOCALES) {
       const V = VOX_MESSAGES[l].Vox.account;
@@ -189,7 +194,8 @@ function main() {
 
 // VP 14/12: ONE business type for the sample agent everywhere vox speaks of it (since 21/12: a coffee-machine
 // specialist, was a hair salon). The guide's
-// note, the editor's marker and the sample's own greeting name it the same way (fr + en); the tip's line
+// note and the sample's own greeting name it the same way (fr + en); the tip's line, the wizard's question
+// and the editor's marker (Jonathan 23/12: the demo's business can change)
 // names no business at all; and NO vox copy calls the sample agent a shop / boutique.
 {
   const read = (l: "fr" | "en") => JSON.parse(readFileSync(path.join(process.cwd(), `messages/vox/${l}.json`), "utf8")) as Record<string, unknown>;
@@ -200,9 +206,8 @@ function main() {
     const all = flat(read(l));
     const byEnd = (suffix: string) => all.find(([k]) => k.endsWith(suffix))?.[1] ?? "";
     const note = all.find(([k, v]) => /path1\.note$/.test(k) && v.length > 0)?.[1] ?? "";
-    const marker = byEnd("account.agent.sampleAgent");
     const greeting = SAMPLE_GREETING[l];
-    for (const [what, text] of [["the guide's note", note], ["the editor marker", marker], ["the sample's greeting", greeting]] as const) {
+    for (const [what, text] of [["the guide's note", note], ["the sample's greeting", greeting]] as const) {
       assert.match(text, TYPE[l], `${l}: ${what} names the coffee-machine specialist: « ${text} »`);
     }
     // Every vox string that speaks of the sample agent: never a shop / boutique.
