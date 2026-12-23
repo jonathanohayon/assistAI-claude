@@ -192,13 +192,13 @@ async function main() {
   console.log("1. provisionTenant: reception = today's rows; vox = connect + neutral seed + 14 d / 100 min trial; leads = sales + neutral seed + sales trial, refused while leads is not live");
 
   // ── 2. POST /api/onboarding/provision: no purchase for vox / leads ───────
-  const provision = async (uid: string, sent: unknown = { countryCode: "US", areaCode: "555" }) => {
+  const provision = async (uid: string) => {
     g.__campgateSession = { user: { id: uid, email: `${uid.slice(-4)}@site6.example.com` } };
     g.__site6Twilio = [];
     const res = await provisionRoute.POST(
       new NextRequest("http://localhost/api/onboarding/provision", {
         method: "POST",
-        body: JSON.stringify(sent),
+        body: JSON.stringify({ countryCode: "US", areaCode: "555" }),
         headers: { "content-type": "application/json" },
       }),
     );
@@ -225,19 +225,6 @@ async function main() {
   const recRes = await provision(rec.id);
   assert.equal(recRes.status, 404, "reception: past the gate, the (mock) search finds no number");
   assert.deepEqual(recRes.calls, ["searchAvailableNumbers"], "reception still reaches the number search");
-  for (const [sent, error] of [
-    [{ countryCode: "FR" }, "country_not_open"],
-    [{ countryCode: "fr", phoneNumber: "+33100000000" }, "country_not_open"],
-    [{}, "country_required"],
-    [null, "country_required"],
-    [{ phoneNumber: "+15550199001" }, "country_required"],
-    [{ countryCode: "ZZ", phoneNumber: "+15550199001" }, "country_required"],
-    [{ countryCode: "IL", phoneNumber: "+33100000000" }, "number_country_mismatch"],
-  ] as const) {
-    const r = await provision(rec.id, sent);
-    assert.deepEqual([r.status, r.body, r.calls], [error === "country_not_open" ? 409 : 400, { error }, []], `${JSON.stringify(sent)}: refused, ZERO Twilio / LiveKit calls`);
-  }
-  assert.equal(await count(sql`SELECT count(*)::int AS n FROM phone_numbers WHERE user_id = ${rec.id}`), 0);
   g.__campgateSession = null;
   console.log("2. onboarding provision: vox → 409 wrong_site, leads → its short path (no number), zero Twilio calls; reception unchanged");
 

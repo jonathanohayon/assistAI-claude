@@ -446,7 +446,7 @@ async function child() {
       as(TENANT);
       installFakeDb();
       const { GET } = await import("../../app/api/onboarding/search/route");
-      const res = await GET(req("/api/onboarding/search?country=IL&limit=5"));
+      const res = await GET(req("/api/onboarding/search?country=FR&limit=5"));
       const c = await capture("onboarding/search GET", res);
       assert.equal(res.status, 500);
       assert.equal(c.bytes.trim(), '{"error":"number_search_failed"}', "code only");
@@ -461,9 +461,9 @@ async function child() {
       installFakeDb();
       const { POST } = await import("../../app/api/onboarding/provision/route");
       const caps: Capture[] = [];
-      const a = await POST(req("/api/onboarding/provision", { method: "POST", body: { countryCode: "IL" } }));
+      const a = await POST(req("/api/onboarding/provision", { method: "POST", body: { countryCode: "FR" } }));
       caps.push(await capture("provision: search", a));
-      const b = await POST(req("/api/onboarding/provision", { method: "POST", body: { countryCode: "IL", phoneNumber: "+972500000001" } }));
+      const b = await POST(req("/api/onboarding/provision", { method: "POST", body: { countryCode: "FR", phoneNumber: "+33100000000" } }));
       caps.push(await capture("provision: purchase", b));
       for (const c of caps) {
         assert.equal(c.status, 500, `${c.label}: the error path`);
@@ -476,13 +476,13 @@ async function child() {
       fakeFetch = (url, init) => {
         if (url.startsWith("https://api.twilio.com/")) {
           twilioCalls.push(`${init?.method ?? "GET"} ${url.replace(/Accounts\/[^/]+/, "Accounts/…")}`);
-          if ((init?.method ?? "GET") === "POST") return Response.json({ sid: "PNmock0000", phone_number: "+972500000001", friendly_name: "mock" }, { status: 201 });
+          if ((init?.method ?? "GET") === "POST") return Response.json({ sid: "PNmock0000", phone_number: "+33100000000", friendly_name: "mock" }, { status: 201 });
           return new Response(null, { status: 204 });
         }
         throw new Error(`outbound fetch blocked in the wire harness: ${url}`);
       };
       const c = await withEnv({ TWILIO_ACCOUNT_SID: "ACmock0000", TWILIO_AUTH_TOKEN: "mock-token", TWILIO_TRUNK_SID: "TKmock0000" }, () =>
-        POST(req("/api/onboarding/provision", { method: "POST", body: { countryCode: "IL", phoneNumber: "+972500000001" } })),
+        POST(req("/api/onboarding/provision", { method: "POST", body: { countryCode: "FR", phoneNumber: "+33100000000" } })),
       );
       const rbCap = await capture("provision: rollback", c);
       assert.equal(rbCap.status, 500, "provision: rollback, the error path");
