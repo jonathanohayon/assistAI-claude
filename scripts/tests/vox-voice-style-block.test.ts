@@ -749,7 +749,7 @@ async function main() {
     assert.ok(!wrap("fr", await renderAgentPage("fr", c.id, failing)).includes("data-voice-style"));
   });
 
-  await test("the agent page: the mic only behind VOX_MIC_TEST=on, for the tenant's own session (vox-mic-test-mount)", async () => {
+  await test("the agent page: the mic only behind VOX_MIC_TEST=on, on the session's own agent, an admin's too, never a customer's (vox-mic-test-mount)", async () => {
     const page = async (env: Record<string, string>, over: { admin?: boolean; mode?: "lead" | "voice" } = {}) => {
       const admin = over.admin ?? false;
       const c = connector({ mode: over.mode ?? "voice" });
@@ -769,11 +769,22 @@ async function main() {
     const on = await page({ VOX_MIC_TEST: "on" });
     assert.ok(on.json.includes('"micTest":true') && on.json.includes('"micOn":true'), "on: the mic rule reaches the section and the editor");
     assert.ok(!hasMicMarkup(on.html), "no header mic any more (the card is the module's)");
-    // An admin viewing a tenant, switch ON or not: no mic rule (VP 08/12: the mic is tenant-only).
+    // An admin on their OWN account's agent: the same rule (the page only ever loads the session's account).
     for (const env of [{ VOX_MIC_TEST: "on" }, {}] as Record<string, string>[]) {
       const admin = await page(env, { admin: true });
+      const shown = env.VOX_MIC_TEST === "on";
       assert.ok(admin.html.includes("data-voice-style"), `admin ${JSON.stringify(env)}: the section`);
-      assert.ok(!admin.json.includes('"micTest":true') && !admin.json.includes('"micOn":true'), `admin ${JSON.stringify(env)}: no mic rule`);
+      assert.equal(admin.json.includes('"micTest":true') && admin.json.includes('"micOn":true'), shown, `admin ${JSON.stringify(env)}`);
+    }
+    // An admin on a CUSTOMER's agent: every read is asked for the admin's own id, the agent is not in it → 404, no mic.
+    {
+      const customers = connector({ id: "00000000-0000-4000-8000-0000000000c9" });
+      const asked: string[] = [];
+      const deps = pageDeps(connector(), true, [], fullViewOf(OPENAI_STORED, "openai", "admin"));
+      const loadPage: VoxAccountDeps["loadPage"] = async (userId) => (asked.push(userId), pageOf(userId === "customer-mock" ? customers : connector()));
+      const open = renderAgentPage("fr", customers.id, { ...deps, loadPage, env: { ...deps.env, VOX_MIC_TEST: "on" } });
+      await assert.rejects(open, /NEXT_HTTP_ERROR_FALLBACK;404|NEXT_NOT_FOUND/, "a customer's agent is not found");
+      assert.deepEqual(asked, ["user-mock"], "only the session's own account is read");
     }
     assert.deepEqual([...on.html.matchAll(INTERNAL_WORDS)].map((m) => m[0]), [], "no supplier / model word with the mic on");
   });

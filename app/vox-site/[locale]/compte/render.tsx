@@ -239,10 +239,10 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
   const samples = block && deps.loadVoiceSamples ? await voiceSamplesForView(block, choice, isAdmin, deps.loadVoiceSamples) : {};
   const canWrite = access.write && !(agent.derived && !agent.enabled);
   // « Tester au micro » (the mic route, POST /api/vox/mic-session): ONLY behind the server switch
-  // VOX_MIC_TEST=on (the route's own reader: ONE source), for the tenant's own session that may write (the route serves the session's own
-  // connectors; an admin viewing a tenant has no mic route). VP 16/12: the mic card lives INSIDE the voice module
+  // VOX_MIC_TEST=on (the route's own reader: ONE source), for a session that may write. This page and the route both serve the
+  // SESSION's own account only (loadVoxAccount: no asUserId), an admin's too: a customer's agent is a 404 on both. VP 16/12: the mic card lives INSIDE the voice module
   // (its capability micTest; the transport is the mic adapter's). Switch unset → no mic anywhere on the page.
-  const mic = block && voxMicTestEnabled(deps.env) && !isAdmin && canWrite;
+  const mic = block && voxMicTestEnabled(deps.env) && canWrite;
   // A mic test refused for the account's state (trial over, subscription expired): the plans when online payment is
   // open, else the support contact (WhatsApp, else e-mail), else no link.
   const testAction = testAccountAction(
