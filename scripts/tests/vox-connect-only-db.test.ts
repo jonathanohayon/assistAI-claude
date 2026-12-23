@@ -392,8 +392,8 @@ async function main() {
       const signed = mock.hypRequests.at(-1)!.params;
       assert.deepEqual([signed.What, signed.Order, signed.Amount, signed.Coin], ["SIGN", row.id, amount.toFixed(2), "3"], "what HYP is asked to charge");
       mock.verifyAnswers[row.id] = { CCode: ccode, Id: `mock-txn-b1-${++txn}`, Order: row.id, Amount: amount.toFixed(2), Coin: "3" };
-      const back = () => callback.GET(req(`/api/dashboard/hyp/callback?locale=fr&Order=${row.id}&Id=mock&CCode=${ccode}&Amount=${amount.toFixed(2)}&Sign=mock`, { method: "GET" }));
-      return { back, orderId: row.id };
+      const back = () => callback.GET(req(`/api/dashboard/hyp/callback?locale=fr&${mock.hypReturn(row.id)}`, { method: "GET" }));
+      return { back, orderId: row.id, amount };
     };
 
     // 9b. From the trial: active for one month, the trial cleared, the record and the plan key unchanged.
@@ -435,6 +435,27 @@ async function main() {
       const before = await user(VOX_ENDED);
       const { back, orderId } = await pay(VOX_ENDED, "monthly", "33");
       assert.match(await (await back()).text(), /payment=failed/);
+      assert.deepEqual(await user(VOX_ENDED), before, "the account is unchanged");
+      assert.equal(await count(sql`SELECT count(*)::int AS n FROM payment_orders WHERE id = ${orderId} AND status = 'pending'`), 1);
+    }
+    // 9e2. The payment's return with its amount changed, or without its signature: nothing activated.
+    {
+      const before = await user(VOX_ENDED);
+      const { orderId, amount } = await pay(VOX_ENDED, "monthly");
+      const good = mock.hypReturn(orderId);
+      const asked = mock.hypRequests.length;
+      for (const [query, verified] of [
+        [good.replace(`Amount=${amount.toFixed(2)}`, "Amount=1.00"), 1],
+        [good.replace("Sign=mock", "Sign="), 0],
+        [good.replace("&Sign=mock", ""), 0],
+      ] as const) {
+        assert.notEqual(query, good);
+        const n = mock.hypRequests.length;
+        const res = await callback.GET(req(`/api/dashboard/hyp/callback?locale=fr&${query}`, { method: "GET" }));
+        assert.match(await res.text(), /payment=failed/);
+        assert.equal(mock.hypRequests.length - n, verified, "unsigned: HYP is not asked");
+      }
+      assert.equal(mock.hypRequests.length, asked + 1);
       assert.deepEqual(await user(VOX_ENDED), before, "the account is unchanged");
       assert.equal(await count(sql`SELECT count(*)::int AS n FROM payment_orders WHERE id = ${orderId} AND status = 'pending'`), 1);
     }
