@@ -16,8 +16,6 @@ export const SAFE_ERROR_CODES = [
   "number_unavailable",
   // Sign-up wizard, number search: the list of numbers could not load (search).
   "number_search_failed",
-  // Sign-up wizard, search and provision: no number can be bought in this country yet (409).
-  "country_not_open",
   // Dashboard calendar table: Google Calendar did not answer (PUT / DELETE).
   "calendar_unavailable",
 ] as const;

@@ -54,7 +54,7 @@ const text = (html: string) =>
 
 // ── 1. Reception: the card is the pre-door markup ─────────────────────────
 // The page's JSX before doors (origin/main f74f6a5d), verbatim.
-function MainCard(p: { sectionHeader: string; title: string; subtitle: string; initialLanguage: "fr" | "he" | "en"; initialCompanyName: string }) {
+function MainCard(p: { sectionHeader: string; title: string; subtitle: string; initialLanguage: "fr" | "he" | "en"; initialCompanyName: string; defaultCountry: "FR" | "IL" }) {
   return createElement(
     "div",
     { className: "rounded-3xl border border-[var(--color-border)] bg-white/85 p-7 shadow-lg backdrop-blur sm:p-10" },
@@ -64,13 +64,13 @@ function MainCard(p: { sectionHeader: string; title: string; subtitle: string; i
     createElement(
       "div",
       { className: "mt-8" },
-      createElement(OnboardingWizard, { initialLanguage: p.initialLanguage, initialCompanyName: p.initialCompanyName }),
+      createElement(OnboardingWizard, { initialLanguage: p.initialLanguage, initialCompanyName: p.initialCompanyName, defaultCountry: p.defaultCountry }),
     ),
   );
 }
 for (const l of LOCALES) {
   const o = messages(l).Onboarding;
-  const props = { sectionHeader: o.sectionHeader, title: o.title, subtitle: o.subtitle, initialLanguage: l, initialCompanyName: "Salon Mock" } as const;
+  const props = { sectionHeader: o.sectionHeader, title: o.title, subtitle: o.subtitle, initialLanguage: l, initialCompanyName: "Salon Mock", defaultCountry: l === "he" ? "IL" : "FR" } as const;
   const now = render(l, createElement(WizardCard, props));
   assert.equal(now, render(l, createElement(MainCard, props)), `${l}: the reception card is byte-identical to main`);
   assert.ok(text(now).includes(o.useCaseTitle), `${l}: the wizard's first step (use-case grid) is there`);
@@ -100,11 +100,7 @@ function MainHeader(p: { email: string; trialLabel: string }) {
 const withEmailWrap = (html: string) =>
   html
     .replace('class="flex items-center gap-2 text-xs', 'class="flex min-w-0 items-center gap-2 text-xs')
-    .replace('<span class="truncate">', '<span class="min-w-0 [overflow-wrap:anywhere]">')
-    // … and its rows wrap: on a phone the trial pill goes under the logo (the dot between them goes).
-    .replace('class="mb-8 flex items-center justify-between gap-4"', 'class="mb-8 flex flex-wrap items-center justify-between gap-x-4 gap-y-2"')
-    .replace('class="flex min-w-0 items-center', 'class="flex min-w-0 flex-wrap items-center')
-    .replace('class="h-1 w-1 shrink-0 ', 'class="h-1 w-1 shrink-0 max-sm:hidden ');
+    .replace('<span class="truncate">', '<span class="min-w-0 [overflow-wrap:anywhere]">');
 for (const l of LOCALES) {
   const hp = { email: "reception@example.test", trialLabel: "Essai gratuit — mock" };
   assert.equal(render(l, createElement(OnboardingHeader, hp)), withEmailWrap(render(l, createElement(MainHeader, hp))), `${l}: the reception header (with its trial pill) is main's, plus the email wrap`);
@@ -122,6 +118,7 @@ const welcome = (l: string, p: Partial<WProps> & Pick<WProps, "door">) =>
         notifyRecorded: true,
         initialCompanyName: "Salon Mock",
         initialLanguage: l as "fr",
+        defaultCountry: "FR",
         email: `${p.door}@example.test`,
         trialLabel: "TRIAL-PILL-MOCK",
         ...p,
@@ -344,7 +341,7 @@ const FORBIDDEN = /\/api\/onboarding\/(search|provision)/;
   // The wizard's first render (no number): never the ending.
   for (const l of LOCALES) {
     const o = messages(l).Onboarding;
-    const h = text(render(l, createElement(OnboardingWizard, { initialLanguage: l, initialCompanyName: "" })));
+    const h = text(render(l, createElement(OnboardingWizard, { initialLanguage: l, initialCompanyName: "", defaultCountry: "FR" })));
     for (const k of ["doneTitle", "doneDesc", "callButton"]) assert.ok(!h.includes(o[k]), `${l}: no ${k} without a number`);
   }
   console.log('ok: "en ligne" only after a successful provision');

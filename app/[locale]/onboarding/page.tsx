@@ -77,6 +77,9 @@ export default async function OnboardingPage(props: {
     .where(eq(agentConfigs.userId, session.user.id))
     .limit(1);
 
+  // defaultCountry : hébreu → Israël, sinon France.
+  const defaultCountry: "FR" | "IL" = locale === "he" ? "IL" : "FR";
+
   // initialLanguage : préférence agent si définie, sinon mappée sur la locale,
   // sinon fr.
   const isLang = (v: string | null | undefined): v is Language =>
@@ -109,6 +112,7 @@ export default async function OnboardingPage(props: {
         notifyRecorded={notifyRequested.includes(door)}
         initialCompanyName={initialCompanyName}
         initialLanguage={isLang(locale) ? locale : "fr"}
+        defaultCountry={defaultCountry}
         email={session.user.email}
         trialLabel={t("trialLabel", TRIAL_COPY_VALUES)}
         voxHref={siteOrigin("vox", siteHostMap())}
@@ -142,6 +146,7 @@ export default async function OnboardingPage(props: {
               subtitle={t("subtitle")}
               initialLanguage={initialLanguage}
               initialCompanyName={initialCompanyName}
+              defaultCountry={defaultCountry}
             />
           </>
         )}

@@ -87,6 +87,7 @@ for (const l of LOCALES) {
           notifyRecorded: true,
           initialCompanyName: "Salon Mock",
           initialLanguage: l,
+          defaultCountry: "FR",
           email: LONG_EMAIL,
           trialLabel: "TRIAL-PILL-MOCK",
         }),
