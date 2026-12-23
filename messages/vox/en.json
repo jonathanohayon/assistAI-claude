@@ -1250,7 +1250,7 @@
         "timeZone": {
           "title": "Time zone",
           "row": "Current time zone",
-          "hint": "Dates and times in your space are shown in this zone. Your agent also gives the date and time in this time zone.",
+          "hint": "Dates and times in your space are shown in this zone.",
           "default": "(default)",
           "search": "Choose a time zone",
           "searchHelp": "Type a city or a region, for example Paris or New York.",
