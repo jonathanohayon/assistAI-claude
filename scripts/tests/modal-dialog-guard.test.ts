@@ -158,8 +158,6 @@ export const MIGRATED = [
   "components/connectors/ConnectorsList.tsx",
   // #723 (admin fresh trial): built on the hook from the start.
   "app/admin/users/[userId]/FreshTrialControl.tsx",
-  // The demo agent page's confirmations: built on the hook from the start.
-  "app/admin/demo-agent/DemoAgentForm.tsx",
 ];
 for (const f of MIGRATED) assert.ok(modalHookCalls(read(f)) === 1 && modalClaims(read(f)) === 1, `${f} is a modal that uses useModalDialog`);
 assert.deepEqual([...claimed].sort(), [...MIGRATED].sort(), "the modals of the tree are exactly the migrated ones (a new one joins this list with its hook)");
