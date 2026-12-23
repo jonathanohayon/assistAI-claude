@@ -62,8 +62,12 @@ export const publishedSchema = z.strictObject({
   preparedId: z.uuid().optional(),
 });
 export type DemoPublished = z.infer<typeof publishedSchema>;
-/** The last published versions, newest first, the current one included. */
-export const historySchema = z.array(publishedSchema).max(DEMO_HISTORY_MAX);
+/** The scripted coffee shop as a version of the history: online = no published row. */
+const originalSchema = z.strictObject({ original: z.literal(true), at: instant, version: z.int().min(0) });
+export type DemoOriginal = z.infer<typeof originalSchema>;
+/** The last versions put online, newest first, the current one included. */
+export const historySchema = z.array(z.union([publishedSchema, originalSchema])).max(DEMO_HISTORY_MAX);
+export type DemoVersion = z.infer<typeof historySchema>[number];
 
 export const pendingSchema = z.array(
   z.strictObject({ id: z.uuid(), rev: z.int().min(0), textHash: z.string().regex(/^[0-9a-f]{64}$/), prepared: preparedSchema, at: instant }),
@@ -131,7 +135,8 @@ export type DemoAdminState = {
   draft: { text: string; savedAt: string | null; rev: number };
   published: { at: string } | null;
   changed: boolean;
-  previous: { at: string; summary: DemoSummary } | null;
+  /** What « back » puts online; { original: true } = the coffee shop as it was before the first publication. */
+  previous: { at: string; summary: DemoSummary } | { original: true } | null;
   limits: { textMax: number; questionMax: number };
   spend: { todayUsd: number; capUsd: number };
 };

@@ -210,7 +210,7 @@ async function main() {
     assert.deepEqual([v?.text, v?.prepared, v?.at, v?.version], [TEXT, p.summary, firstAt, 1]);
     assert.equal((await readHistory()).length, 1);
     const st = await state();
-    assert.deepEqual([st.published, st.changed, st.previous], [{ at: firstAt }, false, null]);
+    assert.deepEqual([st.published, st.changed, st.previous], [{ at: firstAt }, false, { original: true }]);
     const ev = await rows(sql`SELECT metadata FROM events WHERE event = 'admin_settings_updated'`);
     assert.ok(ev.length >= 1);
     for (const e of ev) assert.deepEqual(e.metadata, { keys: ["demo_agent"] });
@@ -248,6 +248,31 @@ async function main() {
     }
     const [k] = await rows(sql`SELECT url FROM connectors WHERE id = ${TRY_CONNECTOR_ID}`);
     assert.equal(k.url, SAMPLE_AGENT_URL, "the stored address is never signed");
+  });
+
+  await test("back after the first publication: the scripted coffee shop again, everywhere, its text in the draft; back again: the published version", async () => {
+    let st = await state();
+    assert.deepEqual(await call("back", { rev: st.draft.rev }), [200, { published: null }]);
+    st = await state();
+    assert.deepEqual([st.published, st.changed, st.draft.text], [null, false, coffeeText()]);
+    assert.deepEqual([st.previous.at, st.previous.summary], [firstAt, PREPARED]);
+    assert.equal(await readPublished(), null);
+    const n = model.requests;
+    for (const q of ["", "J'ai 400 euros", "Vendez-vous des voitures ?"]) assert.equal(await ask(q), sampleAnswer(q, "fr"));
+    assert.deepEqual(await (await publicRead()).json(), publicDemo(null));
+    assert.equal(model.requests, n, "the scripted sample asks no model");
+    assert.deepEqual(await ensureTryAccount(), { ok: true });
+    assert.ok(await onSeed(voiceTrySeed(null)));
+    assert.deepEqual(await served(), payloadBefore, "the call's payload is the one of before the first publication");
+
+    const [status, body] = await call("back", { rev: st.draft.rev });
+    assert.equal(status, 200);
+    firstAt = body.published.at;
+    st = await state();
+    assert.deepEqual([st.draft.text, st.published, st.previous], [TEXT, { at: firstAt }, { original: true }]);
+    assert.deepEqual((await readPublished())?.prepared, PREPARED);
+    assert.deepEqual(await ensureTryAccount(), { ok: true });
+    assert.ok(await onSeed(voiceTrySeed(PREPARED)));
   });
 
   await test("a second version, then back (its text in the draft too), then back again; a stale rev → 409; the voice try follows each time", async () => {

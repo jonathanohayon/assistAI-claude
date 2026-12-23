@@ -4,7 +4,8 @@
 //   POST /ask     { question, text } → { answer, known }        from the text sent, saved or not; counts in the ceiling
 //   POST /prepare { rev }            → { preparedId, summary }  one model request; the site does not change
 //   POST /publish { preparedId }     → { published: { at } }    exactly what that prepare returned
-//   POST /back    { rev }            → { published: { at } }    the previous version, its text back in the draft
+//   POST /back    { rev }            → { published: { at } | null }  the previous version, its text back in the draft;
+//                                                               null = the original coffee shop is back
 // Errors: { error } and nothing else, but not_enough's `missing`:
 //   400 text_empty | text_too_long (the text, or the question) | invalid_body (not the shape above)
 //   409 draft_changed (a stale rev, or nothing to go back to: read again) | prepare_expired
@@ -94,7 +95,7 @@ export const handleDemoState = (deps: DemoAdminDeps): Promise<Response> =>
       draft: s.draft,
       published: s.published ? { at: s.published.at } : null,
       changed: s.changed,
-      previous: s.previous ? { at: s.previous.at, summary: s.previous.prepared } : null,
+      previous: !s.previous ? null : "original" in s.previous ? { original: true } : { at: s.previous.at, summary: s.previous.prepared },
       limits: { textMax: DEMO_TEXT_MAX, questionMax: DEMO_QUESTION_MAX },
       spend,
     } satisfies DemoAdminState);
@@ -139,9 +140,9 @@ export const handleDemoPrepare = (req: Request, adminId: string, deps: DemoAdmin
   });
 
 /** The change is committed: a failure of what follows (the log line) must not say otherwise. */
-async function published(at: string, adminId: string, deps: DemoAdminDeps): Promise<Response> {
+async function published(at: string | null, adminId: string, deps: DemoAdminDeps): Promise<Response> {
   await deps.onPublished(adminId).catch(() => console.error("[demo-agent] published, but the event was not logged"));
-  return json({ published: { at } });
+  return json({ published: at === null ? null : { at } });
 }
 
 export const handleDemoPublish = (req: Request, adminId: string, deps: DemoAdminDeps): Promise<Response> =>
