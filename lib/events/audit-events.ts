@@ -60,7 +60,7 @@ export const AUDIT_EVENTS = {
   twilio_number_release_failed: { reason: "a legacy number NOT released (SID): still billed until resolved", keep: ["sid"] },
   livekit_trunk_remove_failed: { reason: "a released legacy number left on the LiveKit trunk (SID)", keep: ["sid"] },
   trial_number_released: { reason: "a paused trial's legacy numbers released (counts)", keep: ["released", "failed"] },
-  connector_number_claimed: { reason: "a connector number bought", keep: ["claimId", "connectorId", "provider", "accountId", "recheckMs"] },
+  connector_number_claimed: { reason: "a connector number bought", keep: ["claimId", "connectorId", "provider", "accountId"] },
   connector_number_purchase_failed: { reason: "a connector number purchase failed (no number kept)", keep: ["claimId", "connectorId", "provider", "released", "accountId"] },
   connector_number_rollback: { reason: "a connector number bought then released at once (rolled back)", keep: ["claimId", "connectorId", "provider", "released", "accountId"] },
   connector_number_released: { reason: "a connector number released", keep: ["claimId", "connectorId", "provider", "after", "accountId"] },

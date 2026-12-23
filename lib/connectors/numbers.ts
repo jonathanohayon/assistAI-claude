@@ -351,7 +351,6 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
   const terms = await numberTerms(input.country, buyer?.site ?? null);
   if (!terms) return no(400, { error: "country_unavailable" });
   if (terms.type !== offerTerms(input.offerToken).type) return no(400, { error: "offer_expired" });
-  const recheckStart = performance.now();
   try {
     const refusal = await recheckOffer(kind, terms, input.e164);
     if (refusal) return no(refusal === "number_taken" ? 409 : 400, { error: refusal });
@@ -360,7 +359,6 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
     // Nothing was bought.
     return no(502, { error: "purchase_failed" });
   }
-  const recheckMs = Math.round(performance.now() - recheckStart);
   const catalogue = await getCatalogueRow();
   const limits = catalogue.connectorLimits ?? defaultConnectorLimits();
 
@@ -519,8 +517,7 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
     message: "connector_number_claimed",
     userId: a.userId,
     // Audit row (lib/events/audit-events.ts): the number bought, by its claim (the number itself is on the claim row).
-    // recheckMs: what the second look at the supplier cost the customer in waiting; never shown to them.
-    metadata: { claimId, connectorId: input.connectorId, provider: kind, recheckMs },
+    metadata: { claimId, connectorId: input.connectorId, provider: kind },
   });
   if (watched) {
     await safeAlert(
