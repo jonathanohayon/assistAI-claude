@@ -292,7 +292,7 @@ const INSTRUMENT = `(() => {
   globalThis.__wheelSeen = 0;
   add.call(window, "wheel", () => { globalThis.__wheelSeen++; }, { capture: true, passive: true });
   const shifts = (globalThis.__shifts = []);
-  const name = (el) => !el ? "?" : el.tagName ? el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (el.getAttribute && el.getAttribute("data-tile-panel") ? "[panel " + el.getAttribute("data-tile-panel") + "]" : "") + (el.className && typeof el.className === "string" ? "." + el.className.split(/\s+/).slice(0, 2).join(".").replaceAll("@", "(at)") : "") : "#text";
+  const name = (el) => !el ? "?" : el.tagName ? el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (el.getAttribute && el.getAttribute("data-tile-panel") ? "[panel " + el.getAttribute("data-tile-panel") + "]" : "") + (el.className && typeof el.className === "string" ? "." + el.className.split(/\s+/).slice(0, 2).join(".") : "") : "#text";
   try {
     new PerformanceObserver((list) => {
       for (const e of list.getEntries()) shifts.push({ t: Math.round(e.startTime), value: Math.round(e.value * 10000) / 10000, y: Math.round(scrollY), sources: (e.sources || []).slice(0, 3).map((s) => name(s.node) + " " + Math.round(s.previousRect.top) + "→" + Math.round(s.currentRect.top) + " h" + Math.round(s.previousRect.height) + "→" + Math.round(s.currentRect.height)) });
@@ -380,7 +380,7 @@ const LATE_SHRINK = `(() => {
 const HOLD_DIAG = `(() => {
   if (!/[?&]tile=/.test(location.search)) return;
   globalThis.__holdDiag = [];
-  const label = (el) => el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\\s+/).slice(0, 3).join(".").replaceAll("@", "(at)") : ""); // a class with an at sign, joined by dots, reads as an e-mail to the public-log scan
+  const label = (el) => el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\\s+/).slice(0, 3).join(".") : "");
   const depth = (el) => { let d = 0; for (let n = el; n; n = n.parentElement) d++; return d; };
   const take = () => {
     const heading = document.querySelector("[data-tile-panel] [data-tile-heading]");
