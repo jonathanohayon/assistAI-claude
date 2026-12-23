@@ -46,7 +46,7 @@ const APPROVED: Record<(typeof LOCALES)[number], Record<string, string>> = {
     internal: "Un problème est survenu de notre côté. Réessayez dans quelques minutes.",
     number_unavailable: "Nous n'avons pas pu réserver ce numéro. Réessayez, ou choisissez-en un autre.",
     number_search_failed: "La recherche de numéros n'a pas abouti. Réessayez dans un instant.",
-    country_not_open: "Pas encore de numéro français. En attendant, vous pouvez configurer et tester votre agent : choisissez « Configurer mon numéro plus tard ».",
+    country_not_open: "Pas encore de numéro français. En attendant, vous pouvez configurer et tester votre agent : choisissez « Configurer mon numéro plus tard ».",
     calendar_unavailable: "L'agenda n'a pas répondu. Réessayez dans un instant.",
     console_internal: "Erreur interne (détail réservé à l'administration)",
     google_connect_failed: "La connexion à Google n'a pas abouti. Réessayez.",
