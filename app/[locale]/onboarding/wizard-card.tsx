@@ -16,14 +16,12 @@ export function WizardCard({
   subtitle,
   initialLanguage,
   initialCompanyName,
-  defaultCountry,
 }: {
   sectionHeader: string;
   title: string;
   subtitle: string;
   initialLanguage: Language;
   initialCompanyName: string;
-  defaultCountry: "FR" | "IL";
 }) {
   return (
     <div className={ONBOARDING_CARD_CLASS}>
@@ -41,7 +39,6 @@ export function WizardCard({
         <OnboardingWizard
           initialLanguage={initialLanguage}
           initialCompanyName={initialCompanyName}
-          defaultCountry={defaultCountry}
         />
       </div>
     </div>

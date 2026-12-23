@@ -26,7 +26,6 @@ export function DoorWelcome({
   notifyRecorded,
   initialCompanyName,
   initialLanguage,
-  defaultCountry,
   email,
   trialLabel,
   voxHref = null,
@@ -40,7 +39,6 @@ export function DoorWelcome({
   notifyRecorded: boolean;
   initialCompanyName: string;
   initialLanguage: WelcomeLanguage | null;
-  defaultCountry: "FR" | "IL";
   email: string | null | undefined;
   /** The Réception trial pill: shown only once the account opens the wizard. */
   trialLabel: string;
@@ -78,7 +76,6 @@ export function DoorWelcome({
           subtitle={t("subtitle")}
           initialLanguage={language ?? "fr"}
           initialCompanyName={companyName}
-          defaultCountry={defaultCountry}
         />
       </>
     );
