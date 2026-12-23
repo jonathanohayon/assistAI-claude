@@ -6,7 +6,6 @@ import { signOut } from "@/auth";
 import { IdleWatcher } from "@/components/IdleWatcher";
 import { Logo } from "@/components/ui/Logo";
 import { adminUsersFiltered, adminUsersWhere, parseAdminUsersQuery } from "@/lib/admin/users-list";
-import { numberCountriesForAdmin } from "@/lib/connectors/number-countries";
 import { db } from "@/lib/db";
 import { phoneNumbers, users } from "@/lib/db/schema";
 import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
@@ -33,7 +32,6 @@ import {
 } from "@/lib/settings";
 
 import { AdminShell } from "./admin-shell";
-import { NumberCountriesPanel } from "./number-countries-panel";
 import { requireAdminPage } from "@/lib/auth/require-admin-page";
 import { notTryAccount } from "@/lib/voice-try/predicate";
 
@@ -200,7 +198,6 @@ export default async function AdminPage({
           currentUserId={me.id}
           productNames={await productNames("fr")}
         />
-        <NumberCountriesPanel list={await numberCountriesForAdmin()} />
       </section>
     </main>
   );

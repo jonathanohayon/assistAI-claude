@@ -29,6 +29,6 @@ export const twilioCountryReader: NumberCountryReader = {
     return of(country).numbers.filter((n) => (!noAddress || !n.needsAddress) && (!contains || n.e164.includes(contains))).slice(0, limit);
   },
   async documentRules(country) {
-    return { asking: of(country).rules ?? 0, free: 0, unclear: 0 };
+    return of(country).rules ?? 0;
   },
 };

@@ -4,7 +4,7 @@
 // Run with:  npx tsx scripts/tests/number-countries.test.ts
 import assert from "node:assert/strict";
 
-import { checkCountry, DIAL_CODES, type Closing, type DocumentRules, type NumberCountryReader, type SupplierNumber } from "../../lib/connectors/number-country-rule";
+import { checkCountry, DIAL_CODES, type NumberCountryReader, type SupplierNumber } from "../../lib/connectors/number-country-rule";
 import { WORLD_NUMBERS_OPEN } from "../../lib/connectors/numbers-switch";
 import { twilioCountryReader } from "../../lib/twilio-number-countries";
 
@@ -13,7 +13,7 @@ process.env.TWILIO_AUTH_TOKEN = "mock-token";
 process.env.DATABASE_URL ??= "postgres://mock@127.0.0.1:1/none";
 
 const n = (over: Partial<SupplierNumber> = {}): SupplierNumber => ({ e164: "+12125551000", country: "US", voice: true, needsAddress: false, ...over });
-type Facts = { prices: Awaited<ReturnType<NumberCountryReader["prices"]>>; numbers?: SupplierNumber[]; rules?: Record<string, Partial<DocumentRules>> };
+type Facts = { prices: Awaited<ReturnType<NumberCountryReader["prices"]>>; numbers?: SupplierNumber[]; rules?: Record<string, number> };
 const asked: string[] = [];
 const reader = (f: Facts): NumberCountryReader => ({
   countries: async () => ["US"],
@@ -22,35 +22,30 @@ const reader = (f: Facts): NumberCountryReader => ({
     asked.push(type);
     return (f.numbers ?? [n()]).filter((x) => !noAddress || !x.needsAddress);
   },
-  documentRules: async (_c, type) => ({ asking: 0, free: 0, unclear: 0, ...f.rules?.[type] }),
+  documentRules: async (_c, type) => f.rules?.[type] ?? 0,
 });
 const verdict = (f: Facts) => checkCountry(reader(f), "US");
-const documents = (why: Closing) => ({ open: false, reason: "documents", ...why });
-const address = documents({ test: "address", type: "local" });
-const papers = (type: "local" | "national", rules: Partial<DocumentRules>) => documents({ test: "regulation", type, rules: { asking: 0, free: 0, unclear: 0, ...rules } });
-const noNumber = { open: false, reason: "unavailable", test: "no_number", type: "local" };
+const documents = { open: false, reason: "documents" };
+const unavailable = { open: false, reason: "unavailable" };
 
 async function main() {
   assert.equal(WORLD_NUMBERS_OPEN, false, "opened by the picker's PR, once the logged list has been checked");
 
   assert.deepEqual(await verdict({ prices: { local: 1.15 } }), { open: true, type: "local", monthlyUsd: 1.15 });
   assert.deepEqual(await verdict({ prices: { local: 6 } }), { open: true, type: "local", monthlyUsd: 6 }, "$6 passes");
-  assert.deepEqual(await verdict({ prices: { local: 6.01 } }), { open: false, reason: "price", test: "price", type: "local" }, "over $6");
-  assert.deepEqual(await verdict({ prices: { local: 27 }, numbers: [n({ needsAddress: true })] }), address, "dear AND an address: documents");
-  assert.deepEqual(await verdict({ prices: { local: 27 }, rules: { local: { asking: 1 } } }), papers("local", { asking: 1 }), "dear AND papers: documents");
-  assert.deepEqual(await verdict({ prices: {} }), { open: false, reason: "unavailable", test: "no_price" }, "nothing for sale");
-  assert.deepEqual(await verdict({ prices: { local: 1 }, numbers: [n({ needsAddress: true })] }), address, "an address asked for");
-  assert.deepEqual(await verdict({ prices: { local: 1 }, numbers: [n({ voice: false })] }), noNumber, "no voice");
-  assert.deepEqual(await verdict({ prices: { local: 1 }, numbers: [n({ country: "PR" })] }), noNumber, "another country's +1 numbers do not count");
-  assert.deepEqual(await verdict({ prices: { local: 1 }, rules: { local: { asking: 1, free: 1 } } }), papers("local", { asking: 1, free: 1 }), "one that asks is enough");
-  assert.deepEqual(await verdict({ prices: { local: 1 }, rules: { local: { unclear: 1 } } }), papers("local", { unclear: 1 }), "unclear: closed");
-  assert.deepEqual(await verdict({ prices: { local: 1 }, rules: { local: { free: 2 } } }), { open: true, type: "local", monthlyUsd: 1 }, "rules that ask for nothing");
-  assert.deepEqual(await verdict({ prices: { local: 1 }, numbers: [n({ needsAddress: true })], rules: { local: { free: 1 } } }), address, "an address still closes it");
-  assert.deepEqual(await verdict({ prices: { local: 1, national: 2 }, rules: { national: { asking: 1 } } }), papers("national", { asking: 1 }), "national numbers come in the local list: both must pass");
+  assert.deepEqual(await verdict({ prices: { local: 6.01 } }), { open: false, reason: "price" }, "over $6");
+  assert.deepEqual(await verdict({ prices: { local: 27 }, numbers: [n({ needsAddress: true })] }), documents, "dear AND an address: documents");
+  assert.deepEqual(await verdict({ prices: { local: 27 }, rules: { local: 1 } }), documents, "dear AND papers: documents");
+  assert.deepEqual(await verdict({ prices: {} }), unavailable, "nothing for sale");
+  assert.deepEqual(await verdict({ prices: { local: 1 }, numbers: [n({ needsAddress: true })] }), documents, "an address asked for");
+  assert.deepEqual(await verdict({ prices: { local: 1 }, numbers: [n({ voice: false })] }), unavailable, "no voice");
+  assert.deepEqual(await verdict({ prices: { local: 1 }, numbers: [n({ country: "PR" })] }), unavailable, "another country's +1 numbers do not count");
+  assert.deepEqual(await verdict({ prices: { local: 1 }, rules: { local: 1 } }), documents);
+  assert.deepEqual(await verdict({ prices: { local: 1, national: 2 }, rules: { national: 1 } }), documents, "national numbers come in the local list: both must pass");
   assert.deepEqual(await verdict({ prices: { local: 1, national: 2 } }), { open: true, type: "local", monthlyUsd: 2 }, "the dearer of the two");
   assert.deepEqual(await verdict({ prices: { mobile: 2.5 } }), { open: true, type: "mobile", monthlyUsd: 2.5 }, "mobile when there is no local");
   asked.length = 0;
-  assert.deepEqual(await verdict({ prices: { local: 1, mobile: 2.5 }, rules: { local: { asking: 1 } } }), papers("local", { asking: 1 }), "local numbers exist: mobile is not a way around their documents");
+  assert.deepEqual(await verdict({ prices: { local: 1, mobile: 2.5 }, rules: { local: 1 } }), documents, "local numbers exist: mobile is not a way around their documents");
   assert.ok(!asked.includes("mobile"));
   for (const [code, dial] of Object.entries(DIAL_CODES)) assert.match(`${code} ${dial}`, /^[A-Z]{2} [1-9]\d{0,3}$/);
   console.log("ok: the rule (price, voice, address, documents, local first, the supplier's own country)");
@@ -87,30 +82,8 @@ async function main() {
   assert.deepEqual([u.searchParams.get("VoiceEnabled"), u.searchParams.get("ExcludeAllAddressRequired"), u.searchParams.get("Contains")], ["true", "true", "%55%"]);
   await R.numbers("GB", "mobile", { noAddress: false, limit: 1 });
   assert.ok(new URL(urls[1]).pathname.endsWith("/GB/Mobile.json"));
-  // The documentation's example, then what it doesn't describe: closed unless plainly empty.
-  const endUser = [{ type: "individual", fields: ["first_name"] }];
-  const paper = [[{ name: "Address", type: "document" }]];
-  const rule = (requirements?: unknown) => ({ sid: "RNmock", ...(requirements === undefined ? {} : { requirements }) });
-  for (const [requirements, kind] of [
-    [{ end_user: endUser, supporting_document: paper }, "asking"],
-    [{ end_user: endUser, supporting_document: [] }, "asking"],
-    [{ end_user: [], supporting_document: paper }, "asking"],
-    [{ supporting_document: paper }, "asking"],
-    [{ end_user: [], supporting_document: [] }, "free"],
-    [{ end_user: [], supporting_document: [[]] }, "unclear"],
-    [{ end_user: [] }, "unclear"],
-    [{}, "unclear"],
-    [null, "unclear"],
-    ["RQmock", "unclear"],
-    [undefined, "unclear"],
-  ] as const) {
-    answer = { results: [rule(requirements)], meta: { next_page_url: null } };
-    assert.deepEqual(await R.documentRules("FR", "local"), { asking: 0, free: 0, unclear: 0, [kind]: 1 }, JSON.stringify(requirements));
-  }
-  answer = { results: [] };
-  assert.deepEqual(await R.documentRules("FR", "local"), { asking: 0, free: 0, unclear: 0 });
-  answer = { results: [], meta: { next_page_url: "https://mock.invalid/2" } };
-  await assert.rejects(R.documentRules("FR", "local"), "a second page = not all read");
+  answer = { results: [{ sid: "RNmock" }] };
+  assert.equal(await R.documentRules("FR", "local"), 1);
   answer = {};
   await assert.rejects(R.documentRules("FR", "local"), "no list = not read, never \"no documents\"");
   answer = { message: "mock supplier text" };

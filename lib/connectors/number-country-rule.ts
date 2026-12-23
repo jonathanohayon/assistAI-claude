@@ -26,22 +26,13 @@ export interface NumberCountryReader {
   prices(country: string): Promise<Partial<Record<NumberType, number>>>;
   /** Numbers that take calls. `noAddress`: only those that need no address. `contains`: only those with these digits. */
   numbers(country: string, type: NumberType, opts: { noAddress: boolean; limit: number; contains?: string }): Promise<SupplierNumber[]>;
-  /** The supplier's rules for this type, by what they ask of the buyer. */
-  documentRules(country: string, type: NumberType): Promise<DocumentRules>;
+  /** How many document rules the supplier has for this type (any = papers to send). */
+  documentRules(country: string, type: NumberType): Promise<number>;
 }
 
-/** `free` = the rule says it asks for nothing; `unclear` = we can't tell. Only `free` ones let a country open. */
-export type DocumentRules = { asking: number; free: number; unclear: number };
+export type CountryVerdict = { open: true; type: NumberType; monthlyUsd: number } | { open: false; reason: NumberCountryReason };
 
-/** Which test closed a country (admin only; the customer reads NumberCountryReason). "unread" = the supplier didn't answer. */
-export const CLOSING_TESTS = ["address", "regulation", "price", "no_number", "no_price", "unread"] as const;
-export type ClosingTest = (typeof CLOSING_TESTS)[number];
-/** The number type it was closed on, and the rules found when they closed it. */
-export type Closing = { test: ClosingTest; type?: NumberType; rules?: DocumentRules };
-
-export type CountryVerdict = { open: true; type: NumberType; monthlyUsd: number } | ({ open: false; reason: NumberCountryReason } & Closing);
-
-const closed = (reason: NumberCountryReason, why: Closing): CountryVerdict => ({ open: false, reason, ...why });
+const closed = (reason: NumberCountryReason): CountryVerdict => ({ open: false, reason });
 
 /** Whether this number can be sold as one of `country`: +1 is shared, so the supplier's own country decides. */
 export const usableNumber = (n: SupplierNumber, country: string): boolean => n.country === country && n.voice && !n.needsAddress;
@@ -49,22 +40,17 @@ export const usableNumber = (n: SupplierNumber, country: string): boolean => n.c
 export async function checkCountry(reader: NumberCountryReader, country: string): Promise<CountryVerdict> {
   const prices = await reader.prices(country);
   const type = NUMBER_TYPES.find((t) => prices[t] !== undefined);
-  if (!type) return closed("unavailable", { test: "no_price" });
+  if (!type) return closed("unavailable");
   // The supplier lists national numbers among the local ones: both must pass.
   const kinds: NumberType[] = type === "local" && prices.national !== undefined ? ["local", "national"] : [type];
   const free = await reader.numbers(country, type, { noAddress: true, limit: 20 });
   if (!free.some((n) => usableNumber(n, country))) {
     const any = await reader.numbers(country, type, { noAddress: false, limit: 20 });
-    return any.some((n) => n.country === country && n.voice)
-      ? closed("documents", { test: "address", type })
-      : closed("unavailable", { test: "no_number", type });
+    return closed(any.some((n) => n.country === country && n.voice) ? "documents" : "unavailable");
   }
-  for (const k of kinds) {
-    const rules = await reader.documentRules(country, k);
-    if (rules.asking + rules.unclear > 0) return closed("documents", { test: "regulation", type: k, rules });
-  }
+  for (const k of kinds) if ((await reader.documentRules(country, k)) > 0) return closed("documents");
   const monthlyUsd = Math.max(...kinds.map((k) => prices[k]!));
-  if (monthlyUsd > MAX_MONTHLY_USD) return closed("price", { test: "price", type });
+  if (monthlyUsd > MAX_MONTHLY_USD) return closed("price");
   return { open: true, type, monthlyUsd };
 }
 
