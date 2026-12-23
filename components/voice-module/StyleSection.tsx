@@ -38,9 +38,13 @@ import { MORE_FIELDS_MESSAGES } from "./more-fields/messages";
 import { anyMoreField, MoreFields } from "./more-fields/MoreFields";
 import { PaceSlider } from "./PaceSlider";
 import { PresetChips } from "./PresetChips";
+import { HINT, LABEL } from "./style-classes";
 import { ModifiedMark, ResetControl } from "./ResetControl";
 import { changedControls, modifiedSections, resetToSaved, type ResettableKey } from "./saved-diff";
-import { editPace, editPreset, editScale, hasExactSpeed, resetPace } from "./style-edits";
+import { ToneCards } from "./ToneCards";
+import { TEST_CARD_MESSAGES } from "./test-messages";
+import { TONE_MESSAGES, toneSummary } from "./tone-messages";
+import { editPace, editPreset, editScale, editTone, hasExactSpeed, resetPace } from "./style-edits";
 import { engineHiddenSentence, STYLE_MESSAGES, dirOf } from "./style-messages";
 import type { AdminFieldSet, EngineHiddenControl, FineScaleKey, VoiceModuleCapabilities, VoiceModuleDevData, VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale, VoiceSpeedKind } from "./types";
 
@@ -76,11 +80,13 @@ export interface StyleSectionProps {
   saved?: VoiceModuleDraft;
   /** Q3: the controls the engine does not set (VoiceModuleProps.engineHidden). Given (even []) = collapsing slots. */
   engineHidden?: readonly EngineHiddenControl[];
+  /** The live test card is on screen (« Ton » leads to it). */
+  testShown?: boolean;
   /** A unique prefix for the ids the section draws (the preset chips' name / line). */
   idBase?: string;
 }
 
-const MORE_KEYS = ["scale.warmth", "scale.emotion", "patience", "bargeIn", "languageLock", "noise", "keyTerms", "pronunciations"];
+const MORE_KEYS = ["tone", "scale.warmth", "scale.emotion", "patience", "bargeIn", "languageLock", "noise", "keyTerms", "pronunciations"];
 /** A disclosure opens on a new refusal when one of its controls is in error. */
 const revealFor = (reveal: number, errors: FieldErrorMap, inside: (key: string) => boolean): number =>
   reveal > 0 && Object.keys(errors).some(inside) ? reveal : 0;
@@ -105,6 +111,7 @@ export function StyleSection({
   reveal = 0,
   saved,
   engineHidden,
+  testShown = false,
   idBase = "vm-style",
 }: StyleSectionProps) {
   const m = STYLE_MESSAGES[locale];
@@ -178,6 +185,28 @@ export function StyleSection({
       </CollapseSlot>
     ) : null;
   }
+  // « Ton »: the cards, or the one sentence saying why there is no choice.
+  const tone = cap.tone;
+  const mt = TONE_MESSAGES[locale];
+  const toneBlock = !tone ? null : "closed" in tone ? (
+    <div data-vm-tone-closed={tone.closed}>
+      <p className={LABEL}>{mt.label}</p>
+      <p role="note" className={`m-0 mt-0.5 ${HINT}`}>{mt.closed[tone.closed]}</p>
+    </div>
+  ) : (
+    <ToneCards
+      m={mt}
+      {...(testShown ? { testTitle: TEST_CARD_MESSAGES[locale].title } : {})}
+      offered={tone.offered}
+      value={value.tone ?? "default"}
+      idBase={`${idBase}-tone`}
+      rtl={rtl}
+      disabled={disabled}
+      reset={reset("tone", mt.label)}
+      error={errors.tone}
+      onPick={(id) => emit(editTone(value, id))}
+    />
+  );
   const m2 = MORE_FIELDS_MESSAGES[locale];
   const moreResets = {
     patience: reset("patience", m2.patienceLabel),
@@ -222,8 +251,9 @@ export function StyleSection({
         />
       ))}
 
-      {(cap.moreSettings || anyMoreField(cap) || hiddenFine.length > 0) && (
-        <Disclosure name="more" title={m.moreSettings} reveal={revealFor(reveal, errors, (k) => MORE_KEYS.includes(k))} mark={mark("more")}>
+      {(tone || cap.moreSettings || anyMoreField(cap) || hiddenFine.length > 0) && (
+        <Disclosure name="more" title={m.moreSettings} reveal={revealFor(reveal, errors, (k) => MORE_KEYS.includes(k))} mark={mark("more")} {...(tone && "offered" in tone ? { aside: toneSummary(locale, value.tone ?? "default") } : {})}>
+          {toneBlock}
           {(cap.moreSettings || hiddenFine.length > 0) && fine}
           {anyMoreField(cap) && <MoreFields locale={locale} capabilities={cap} value={value} onChange={onChange} disabled={disabled} errors={errors} resets={moreResets} />}
           {cap.moreSettings && moreSettingsSlot}

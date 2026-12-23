@@ -28,7 +28,7 @@
 // role change; back in "lead" the controls show again with the draft as it was.
 import type { ConnectorMode } from "@/lib/connectors/types";
 import { fieldErrorPlacement, type FieldErrorScreen } from "@/components/voice-module/field-errors";
-import type { EngineHiddenControl, FineScaleKey, ModuleOption, VoiceEngineStatus, VoiceModuleCapabilities, VoiceModuleDraft, VoiceModuleEdit, VoiceOption, VoiceSpeedKind } from "@/components/voice-module/types";
+import type { EngineHiddenControl, FineScaleKey, ModuleOption, ToneId, VoiceEngineStatus, VoiceModuleCapabilities, VoiceModuleDraft, VoiceModuleEdit, VoiceOption, VoiceSpeedKind } from "@/components/voice-module/types";
 import type { BrowserVoiceView } from "@/lib/voice/connector-voice-view";
 import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
 
@@ -44,6 +44,7 @@ import {
   editedProfile,
   effectiveLanguage,
   languageEntry,
+  needsVoice,
   pickVoice,
   saveBody,
   type StyleStop,
@@ -54,6 +55,7 @@ import {
 import { voxCurrentOutsideList, voxPickableVoices, type VoxVoiceChoice, type VoxVoiceOption } from "@/components/vox/voices";
 
 import { neutralFieldIds } from "./field-ids";
+import { offeredTones, storedTone, TONE_IN_TEST, tonePatch } from "./vox-tone";
 import { VOX_MORE_EDITS, voxMoreAccepts, voxMoreApply, voxMoreCapabilities, voxMoreDirty, voxMoreDraft, voxMoreFromProfile, voxMoreProfile, type VoxMoreValues } from "./vox-more";
 
 // ── The state (moved unchanged from VoiceStyleBlock.tsx) ─────────────────────
@@ -72,6 +74,8 @@ export type VoiceStyleState = {
   engine?: { option: string; savedOption: string };
   /** « Plus de réglages » + « Réglages développeur » (vox-more.ts); null / absent = the view carries none (sections off). */
   more?: VoxMoreValues | null;
+  /** « Ton » as chosen on screen (vox-tone.ts); absent = not touched since the saved view. */
+  tone?: ToneId;
 };
 
 /** A fresh state for a view (render, a 200, a 409's view); M3 when `engineOn` and the view carries the choice (the legacy state included). */
@@ -97,16 +101,32 @@ export function bodyFor(state: VoiceStyleState): VoiceSaveBody | EngineSaveBody 
   return saveBody(view, draft);
 }
 
+/** The tone chosen by hand and not saved yet, when the view offers it; else null. */
+export function editedTone(state: Pick<VoiceStyleState, "view" | "tone">): ToneId | null {
+  const { tone, view } = state;
+  return tone && tone !== storedTone(view.profile) && offeredTones(view)?.includes(tone) ? tone : null;
+}
+
 /** The mic's profile: the edited keys of the view on screen; under M3 the DRAFT engineOption (only when it differs from the saved one). */
 export function micProfileFor(state: VoiceStyleState): MicProfile {
-  const profile = editedProfile(shownView(state), state.draft) ?? {};
+  const tone = TONE_IN_TEST ? editedTone(state) : null;
+  const profile = withTone(editedProfile(shownView(state), state.draft) ?? {}, tone);
   const e = state.engine;
   return e && e.option !== e.savedOption ? { ...profile, engineOption: e.option } : profile;
+}
+
+/** The profile + the chosen tone (both scales emptied with it; the speed as it was). */
+function withTone(profile: VoiceEditProfile, tone: ToneId | null): VoiceEditProfile {
+  if (!tone) return profile;
+  const patch = tonePatch(tone);
+  // The wire takes an emptied scale; the browser view's own type only knows a stop.
+  return { ...profile, ...patch, style: { ...profile.style, ...patch.style } } as unknown as VoiceEditProfile;
 }
 
 /** Unsaved changes on screen (the editor's marker, the leave warning). */
 export function stateDirty(state: VoiceStyleState): boolean {
   if (voxMoreDirty(state.more ?? null, voxMoreFromProfile(state.view.profile))) return true;
+  if (editedTone(state)) return true;
   if (!state.engine) return draftDirty(state.view, state.draft);
   return bodyFor(state) !== null || state.engine.option !== state.engine.savedOption || draftDirty(shownView(state), state.draft);
 }
@@ -235,11 +255,14 @@ const LEND_VOICE_OFF = { voiceChoice: false, engineRow: false, presets: false, p
 
 export function voxCapabilities(state: VoiceStyleState, viewer: Pick<VoxViewer, "admin" | "micTest">, role: ConnectorMode = "lead"): VoiceModuleCapabilities {
   if (!lendsVoice(role)) return voxLeadCapabilities(state, viewer);
-  return { ...voxLeadCapabilities(lendState(state), viewer), ...LEND_VOICE_OFF, fineScales: [], ...voxMoreCapabilities(state.more ?? null, role) };
+  const { tone, ...lead } = voxLeadCapabilities(lendState(state), viewer);
+  return { ...lead, ...LEND_VOICE_OFF, fineScales: [], ...voxMoreCapabilities(state.more ?? null, role), ...(tone ? { tone: { closed: "role" as const } } : {}) };
 }
 
 function voxLeadCapabilities(state: VoiceStyleState, viewer: Pick<VoxViewer, "admin" | "micTest">): VoiceModuleCapabilities {
-  const fineScales = voxFineScales(state);
+  // The tone open: it takes the place of the two scales, for everyone on this page.
+  const tones = offeredTones(state.view);
+  const fineScales = tones ? [] : voxFineScales(state);
   return {
     engineRow: !!(state.engine && state.view.engineChoice && state.view.byOption),
     languageRow: shownView(state).display.languages.length > 0,
@@ -266,6 +289,7 @@ function voxLeadCapabilities(state: VoiceStyleState, viewer: Pick<VoxViewer, "ad
     adminEngine: false,
     // VP 18/12: « Plus de réglages » + « Réglages développeur » for every vox owner when the view carries their values.
     ...voxMoreCapabilities(state.more ?? null, "lead"),
+    ...(tones ? { tone: tones.length ? { offered: tones } : { closed: "engine" as const } } : {}),
   };
 }
 
@@ -293,7 +317,9 @@ export function voxEngineHidden(state: VoiceStyleState): EngineHiddenControl[] {
   const entries = [view.byLanguage, ...Object.values(view.byOption).map((o) => o.byLanguage)];
   for (const byLanguage of entries) for (const e of Object.values(byLanguage)) for (const c of e?.controls ?? []) offered.add(c.key);
   const shown = new Set<string>(draft.scales.map((sc) => sc.key));
-  return HIDEABLE.filter(([key]) => offered.has(key) && !shown.has(key)).map(([, control]) => control);
+  // The tone open: the two scales are not on this page any more, whatever the engine.
+  const toned = offeredTones(state.view) !== null;
+  return HIDEABLE.filter(([key]) => !(toned && key !== "speed") && offered.has(key) && !shown.has(key)).map(([, control]) => control);
 }
 
 /** The module's draft for a state: the engine option, the call language, the pick, the speed stop, the fine stops. */
@@ -305,7 +331,8 @@ export function voxDraft(state: VoiceStyleState): VoiceModuleDraft {
     if (s.key === "speed") pace = s.stop;
     else scales[s.key] = s.stop;
   }
-  return { engineId: state.engine ? state.engine.option : null, language: draft.language, voiceId: draft.pick, preset: null, pace, scales, ...voxMoreDraft(state.more ?? null) };
+  const tone = offeredTones(state.view) ? { tone: editedTone(state) ?? storedTone(state.view.profile) } : {};
+  return { ...tone, engineId: state.engine ? state.engine.option : null, language: draft.language, voiceId: draft.pick, preset: null, pace, scales, ...voxMoreDraft(state.more ?? null) };
 }
 
 /** The state → the module's data (the cards, the engine and language rows, the draft, the capabilities). */
@@ -358,7 +385,7 @@ export function voxModuleProps(state: VoiceStyleState, voiceChoice: VoxVoiceChoi
     out.currentVoiceOutsideList = { name: o.voice.label, gender: o.voice.gender === "m" ? "male" : "female", ...(o.sampleUrl ? { sampleUrl: o.sampleUrl } : {}) };
   }
   out.listenHint = true;
-  if (x.inTest.length) out.testingScales = x.inTest;
+  if (x.inTest.length && !capabilities.tone) out.testingScales = x.inTest;
   return out;
 }
 
@@ -456,6 +483,13 @@ export function voxApply(state: VoiceStyleState, next: VoiceModuleDraft, edit: V
     return moved === draft ? state : withDraft({ ...moved, pick: draft.pick, pickAuto: draft.pickAuto, voiceNote: draft.voiceNote });
   }
   switch (edit.kind) {
+    case "tone": {
+      const { tone: _was, ...rest } = state;
+      void _was;
+      // Back to the saved one (« Réinitialiser », "custom" included) = nothing chosen.
+      const picked = next.tone && next.tone !== "custom" && next.tone !== storedTone(state.view.profile) ? next.tone : null;
+      return { ...rest, ...(picked ? { tone: picked } : {}), status: null };
+    }
     case "engine":
       return next.engineId ? withEngine(state, next.engineId) : state;
     case "language":
@@ -508,12 +542,16 @@ export function voxSaveBody(seed: Omit<VoiceStyleState, "draft" | "status">, dra
   const body = lendsVoice(role)
     ? bodyFor({ ...lendState(seed), draft: { ...draft, pick: draft.savedPick, pickAuto: false }, status: null })
     : bodyFor({ ...seed, draft, status: null });
+  const tone = !lendsVoice(role) && edits.some((e) => e.kind === "tone") ? editedTone(seed) : null;
   if (!body) {
+    // An unsavable draft (a language or a voice still to choose) never sends a tone on its own.
+    const waiting = needsVoice(draft) || draft.languageNote === "choose";
     // Nothing of the voice itself to send: the extra keys alone, over the stored engine tag (no engineOption).
-    if (!Object.keys(more).length) return null;
+    const extra = withTone(more, waiting ? null : tone);
+    if (!Object.keys(extra).length) return null;
     const view = shownView(lendsVoice(role) ? lendState(seed as VoiceStyleState) : (seed as VoiceStyleState));
     const engineTag = engineTagFor(view, draft.language) ?? view.engineTag;
-    return engineTag ? ({ profile: more, engineTag, ifMatch: view.ifMatch } as VoiceSaveBody) : null;
+    return engineTag ? ({ profile: extra, engineTag, ifMatch: view.ifMatch } as VoiceSaveBody) : null;
   }
   // Lend-voice: never a voice key (voiceId, style, engineOption), whatever was edited before the role changed.
   const ok = lendsVoice(role) ? { voice: false, language: edits.some((e) => e.kind === "language"), speed: false, scales: new Set<FineScaleKey>(), engine: false } : allowedKeys(edits);
@@ -530,8 +568,9 @@ export function voxSaveBody(seed: Omit<VoiceStyleState, "draft" | "status">, dra
   if (p.language && ok.language) profile.language = p.language;
   Object.assign(profile, more);
   const engineOption = "engineOption" in body && body.engineOption !== undefined && ok.engine ? body.engineOption : undefined;
-  if (!Object.keys(profile).length && engineOption === undefined) return null;
-  return { profile, engineTag: body.engineTag, ifMatch: body.ifMatch, ...(engineOption !== undefined ? { engineOption } : {}) };
+  const sent = withTone(profile, tone);
+  if (!Object.keys(sent).length && engineOption === undefined) return null;
+  return { profile: sent, engineTag: body.engineTag, ifMatch: body.ifMatch, ...(engineOption !== undefined ? { engineOption } : {}) };
 }
 
 /**
@@ -549,5 +588,11 @@ export async function saveVoxVoice(
   if (!body) return null;
   // Lend-voice sent no voice: the answer's state picks the SAVED voice (never a pick made before the role flip).
   const prev = lendsVoice(role) ? { ...state, draft: { ...state.draft, pick: state.draft.savedPick } } : state;
-  return stateAfterSave(prev, await runVoiceSave(deps.io, deps.connectorId, body));
+  const out = stateAfterSave(prev, await runVoiceSave(deps.io, deps.connectorId, body));
+  // « style » is said on the tone cards: only when this save carried a tone; else the general sentence.
+  const refused = out.status?.kind === "error" ? out.status.fields : undefined;
+  if (out.status?.kind === "error" && refused?.includes("style") && !("tone" in body.profile)) {
+    return { ...out, status: { ...out.status, fields: refused.map((f) => (f === "style" ? "style.other" : f)) } };
+  }
+  return out;
 }

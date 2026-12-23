@@ -59,6 +59,13 @@ export type FineScaleKey = "warmth" | "emotion";
 export const STYLE_PRESET_IDS = ["warm", "professional", "dynamic", "calm"] as const;
 export type StylePresetId = (typeof STYLE_PRESET_IDS)[number];
 
+/** « Ton » (./ToneCards.tsx). "default" = the voice as it is. */
+export type ToneId = "default" | StylePresetId;
+/** "custom" = an older warmth / expressiveness setting, kept until a tone is chosen: read, never picked. */
+export type ToneValue = ToneId | "custom";
+/** What the site shows for the tone: the cards, or the one sentence saying why there is no choice. */
+export type ToneCapability = { offered: readonly ToneId[] } | { closed: "role" | "engine" };
+
 /**
  * What THIS site / viewer / engine may see. Computed by the site from its own rules (the hidden-per-engine
  * rule, the admin gating, the plan), never inside the module: a control is shown only when its flag is true,
@@ -73,6 +80,8 @@ export interface VoiceModuleCapabilities {
   presetsAdminOnly?: boolean;
   /** « Rythme de parole ». */
   pace: boolean;
+  /** « Ton », first in « Plus de réglages ». Absent = nothing of it is in the DOM. */
+  tone?: ToneCapability;
   /** The fine scales the engine allows for this viewer; [] → none. */
   fineScales: readonly FineScaleKey[];
   /** « Plus de réglages » is rendered (it holds the fine scales and / or the site's extra-fields slot). It also
@@ -121,6 +130,8 @@ export interface VoiceModuleDraft {
   language: string | null;
   voiceId: string;
   preset: StylePresetId | null;
+  /** « Ton »: present only when the site offers it. */
+  tone?: ToneValue;
   /** 0..4, the slider's notch; 2 = normal. */
   pace: number | null;
   scales: Partial<Record<FineScaleKey, number>>;
@@ -141,6 +152,7 @@ export type VoiceModuleEdit =
   | { kind: "language" }
   | { kind: "voice" }
   | { kind: "preset" }
+  | { kind: "tone" }
   /** `clearsExactSpeed`: the draft had an exact speed (dev.speed, « Vitesse exacte »); this touch cleared it (the
    *  next draft's dev.speed is null), as VoiceBrick's slider did. Absent = there was none. */
   | { kind: "pace"; clearsExactSpeed?: true }
@@ -255,7 +267,7 @@ export interface VoiceModuleProps {
    * With testUsesDraft, the honest line then says « all / some / none » of the edits are in the test
    * (./test-coverage.ts). Absent → today's single sentence.
    */
-  testCarries?: readonly ("voice" | "language" | "engine" | "pace" | "style")[];
+  testCarries?: readonly ("voice" | "language" | "engine" | "pace" | "style" | "tone")[];
   /** The site has unsaved changes (the honest line shows only then). */
   dirty?: boolean;
   /**

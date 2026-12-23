@@ -24,12 +24,15 @@ export function Disclosure({
   children,
   reveal = 0,
   mark,
+  aside,
 }: {
   title: string;
   name: string;
   children: ReactNode | ((opened: boolean) => ReactNode);
   reveal?: number;
   mark?: ReactNode;
+  /** What is set inside, said on the closed line too (« Ton : Chaleureux »). */
+  aside?: string;
 }) {
   const [open, setOpen] = useState(false);
   // Opened at least once (stays true): what a lazy child waits for.
@@ -56,7 +59,16 @@ export function Disclosure({
           onClick={() => setOpen((o) => !o)}
           className={`flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-2xl px-4 py-3 text-start text-sm font-semibold text-[var(--vm-text)] ${FOCUS}`}
         >
-          <span className="min-w-0 flex-1">{title}</span>
+          {aside ? (
+            <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
+              <span>{title}</span>
+              <span data-vm-disclosure-aside className="text-xs font-normal text-[var(--vm-muted)]">
+                {aside}
+              </span>
+            </span>
+          ) : (
+            <span className="min-w-0 flex-1">{title}</span>
+          )}
           {mark}
           <svg
             aria-hidden
