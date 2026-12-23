@@ -7,7 +7,6 @@
 //     generic sentence where it shows it today (fieldErrorPlacement tells it);
 //   - an edit of a control clears that control's ids (remainingFieldErrors), keeping the others.
 // The control keys are internal; nothing here names a supplier.
-import { TONE_MESSAGES } from "./tone-messages";
 import { fieldSentence } from "./field-sentences";
 import type { AdminField, AdminFieldSet, ModuleOption, VoiceModuleCapabilities, VoiceModuleEdit, VoiceModuleLocale, VoiceModuleProps } from "./types";
 
@@ -77,8 +76,6 @@ export function controlOnScreen(key: string, p: FieldErrorScreen): boolean {
       return cap.voiceChoice !== false && p.voices.length > 0;
     case "preset":
       return cap.presets;
-    case "tone":
-      return cap.tone !== undefined && "offered" in cap.tone;
     case "pace":
       return cap.pace;
     case "scale.warmth":
@@ -114,8 +111,6 @@ export function controlFor(id: string, p: FieldErrorScreen): string | null {
   if (fieldSentence("fr", id) === null) return null;
   const own = CONTROL_OF_ID[id];
   if (own && controlOnScreen(own, p)) return own;
-  // The same id names the tone, where the site shows « Ton » and not the preset chips.
-  if (id === "style" && controlOnScreen("tone", p)) return "tone";
   // An admin's described field (reception's engine block) that says it edits this id.
   return controlOnScreen(describedKey(id), p) ? describedKey(id) : null;
 }
@@ -148,7 +143,7 @@ export function planFieldErrors(ids: readonly string[] | undefined, p: FieldErro
   for (const id of unique(ids ?? [])) {
     const key = controlFor(id, p);
     if (!key || out[key]) continue;
-    out[key] = { fieldId: id, text: key === "tone" ? TONE_MESSAGES[locale].refused : fieldSentence(locale, id)!, domId: `${prefix}-field-error-${key.replace(/[^A-Za-z0-9_-]/g, "-")}` };
+    out[key] = { fieldId: id, text: fieldSentence(locale, id)!, domId: `${prefix}-field-error-${key.replace(/[^A-Za-z0-9_-]/g, "-")}` };
   }
   return out;
 }
@@ -163,8 +158,6 @@ function idsOfEdit(edit: VoiceModuleEdit, adminFields: AdminFieldSet | undefined
     case "voice":
       return ["voiceId"];
     case "preset":
-      return ["style"];
-    case "tone":
       return ["style"];
     case "pace":
     case "paceReset":

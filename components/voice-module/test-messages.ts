@@ -113,7 +113,7 @@ export interface TestCardMessages {
   /** VP 18/12: only controls the test doesn't carry were edited. */
   saveThese: string;
   /** The carried categories' nouns, as the « testsUses » list writes them (fr / en: « et » / "and"; he: « ו »). */
-  carryNouns: Record<"voice" | "language" | "engine" | "pace" | "style" | "tone", string>;
+  carryNouns: Record<"voice" | "language" | "engine" | "pace" | "style", string>;
   mute: string;
   muted: string;
   hintLive: string;
@@ -164,7 +164,7 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
     testsUses: "Le test utilise {list} affichés.", // NEW (VP 18/12)
     saveOthers: "Enregistrez pour tester vos autres changements.", // NEW (VP 18/12)
     saveThese: "Enregistrez pour tester ces changements.", // NEW (VP 18/12)
-    carryNouns: { voice: "la voix", language: "la langue", engine: "le moteur", pace: "le rythme", style: "le style", tone: "le ton" }, // NEW
+    carryNouns: { voice: "la voix", language: "la langue", engine: "le moteur", pace: "le rythme", style: "le style" }, // NEW
     mute: "Couper le micro", // LiveTest.mute
     muted: "Micro coupé", // LiveTest.muted
     hintLive: "Parlez, ou cliquez pour arrêter", // LiveTest.hintLive
@@ -241,7 +241,7 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
     testsUses: "The test uses the {list} shown.", // NEW (VP 18/12)
     saveOthers: "Save to test your other changes.", // NEW (VP 18/12)
     saveThese: "Save to test these changes.", // NEW (VP 18/12)
-    carryNouns: { voice: "voice", language: "language", engine: "engine", pace: "pace", style: "style", tone: "tone" }, // NEW
+    carryNouns: { voice: "voice", language: "language", engine: "engine", pace: "pace", style: "style" }, // NEW
     mute: "Mute mic", // LiveTest.mute
     muted: "Mic muted", // LiveTest.muted
     hintLive: "Speak, or click to stop", // LiveTest.hintLive
@@ -315,7 +315,7 @@ export const TEST_CARD_MESSAGES: Record<VoiceModuleLocale, TestCardMessages> = {
     testsUses: "הבדיקה משתמשת {list} המוצגים.", // NEW (VP 18/12)
     saveOthers: "שמרו כדי לבדוק את שאר השינויים.", // NEW (VP 18/12)
     saveThese: "שמרו כדי לבדוק את השינויים האלה.", // NEW (VP 18/12)
-    carryNouns: { voice: "בקול", language: "בשפה", engine: "במנוע", pace: "בקצב", style: "בסגנון", tone: "בטון" }, // NEW
+    carryNouns: { voice: "בקול", language: "בשפה", engine: "במנוע", pace: "בקצב", style: "בסגנון" }, // NEW
     mute: "השתקת המיקרופון", // LiveTest.mute
     muted: "המיקרופון מושתק", // LiveTest.muted
     hintLive: "דברו, או לחצו כדי לעצור", // LiveTest.hintLive

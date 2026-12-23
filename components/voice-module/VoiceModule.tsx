@@ -228,7 +228,6 @@ export function VoiceModule(props: VoiceModuleProps) {
         errors={errors}
         reveal={reveal}
         idBase={styleId}
-        testShown={!!showTest}
         {...(props.saved ? { saved: props.saved } : {})}
         {...(capabilities.engineRow && props.engineHidden ? { engineHidden: props.engineHidden } : {})}
         {...(testing.length ? { moreSettingsSlot: <NoteLine locale={locale} k="testingHint" attr="data-voice-testing-hint" />, scaleTags: Object.fromEntries(testing.map((k) => [k, vmText(locale, "testing")])) } : {})}

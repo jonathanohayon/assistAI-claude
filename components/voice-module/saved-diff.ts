@@ -9,11 +9,11 @@
 //     the exact speed, the admin voice-profile fields). Only a control ON SCREEN counts (its capability on). The
 //     described admin fields are the site's (their values are not in the draft): not compared.
 import { FIELD_FALLBACK } from "./more-fields/limits";
-import { editScale, editTone, paceIndex, SCALE_DEFAULT, type StyleEditResult } from "./style-edits";
+import { editScale, paceIndex, SCALE_DEFAULT, type StyleEditResult } from "./style-edits";
 import { DEV_LIMIT_KEYS, type FineScaleKey, type VoiceModuleCapabilities, type VoiceModuleDraft } from "./types";
 
 /** The controls with their own « Réinitialiser » (to the saved value). */
-export const RESETTABLE = ["preset", "tone", "scale.warmth", "scale.emotion", "patience", "bargeIn", "languageLock", "noise", "keyTerms", "pronunciations"] as const;
+export const RESETTABLE = ["preset", "scale.warmth", "scale.emotion", "patience", "bargeIn", "languageLock", "noise", "keyTerms", "pronunciations"] as const;
 export type ResettableKey = (typeof RESETTABLE)[number];
 
 export type VmSection = "style" | "more" | "developer";
@@ -40,7 +40,6 @@ export function changedControls(value: VoiceModuleDraft, saved: VoiceModuleDraft
   if (!saved) return out;
   const add = (k: string, differs: boolean) => differs && out.add(k);
   if (cap.presets) add("preset", value.preset !== saved.preset);
-  if (cap.tone && "offered" in cap.tone) add("tone", value.tone !== saved.tone);
   if (cap.pace) add("pace", paceIndex(value.pace) !== paceIndex(saved.pace));
   for (const k of cap.fineScales) add(`scale.${k}`, shown.scale(value, k) !== shown.scale(saved, k));
   if (cap.patience) add("patience", shown.patience(value) !== shown.patience(saved));
@@ -82,8 +81,6 @@ export function resetToSaved(value: VoiceModuleDraft, saved: VoiceModuleDraft | 
   switch (key) {
     case "preset":
       return value.preset === saved.preset || saved.preset === null ? null : [{ ...value, preset: saved.preset }, { kind: "preset" }];
-    case "tone":
-      return saved.tone === undefined || value.tone === saved.tone ? null : editTone(value, saved.tone);
     case "scale.warmth":
     case "scale.emotion": {
       const k = key === "scale.warmth" ? "warmth" : "emotion";

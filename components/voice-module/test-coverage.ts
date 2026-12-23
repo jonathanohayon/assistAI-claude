@@ -9,13 +9,13 @@
 import { changedControls } from "./saved-diff";
 import type { VoiceModuleCapabilities, VoiceModuleDraft } from "./types";
 
-export type TestCarry = "voice" | "language" | "engine" | "pace" | "style" | "tone";
-export const TEST_CARRY_ORDER: readonly TestCarry[] = ["voice", "language", "engine", "pace", "style", "tone"];
+export type TestCarry = "voice" | "language" | "engine" | "pace" | "style";
+export const TEST_CARRY_ORDER: readonly TestCarry[] = ["voice", "language", "engine", "pace", "style"];
 export type TestCoverage = "all" | "some" | "none";
 
 /** The carry category of an edited control key (saved-diff keys + voice / language / engine); null = never carried. */
 function categoryOf(key: string): TestCarry | null {
-  if (key === "voice" || key === "language" || key === "engine" || key === "pace" || key === "tone") return key;
+  if (key === "voice" || key === "language" || key === "engine" || key === "pace") return key;
   if (key === "preset" || key.startsWith("scale.")) return "style";
   return null;
 }
@@ -51,7 +51,6 @@ export function shownCarries(carries: readonly TestCarry[], cap: VoiceModuleCapa
     engine: cap.engineRow,
     pace: cap.pace,
     style: cap.presets || cap.fineScales.length > 0,
-    tone: cap.tone !== undefined && "offered" in cap.tone,
   };
   return TEST_CARRY_ORDER.filter((c) => carries.includes(c) && shown[c]);
 }

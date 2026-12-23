@@ -25,7 +25,6 @@ import type { VoxVoiceChoice } from "@/components/vox/voices";
 
 import { createVoxStartTest } from "./vox-test";
 import { voxDevFields, VOX_TEST_CARRIES } from "./vox-more";
-import { TONE_IN_TEST } from "./vox-tone";
 import { initialPick, lendsVoice, micProfileFor, saveVoxVoice, stateDirty, stateForView, voxAcceptsEdit, voxApply, voxModuleProps, voxSaveBody, voxStatusLine, type VoiceStyleState } from "./vox";
 
 export type VoxVoiceSectionProps = {
@@ -125,7 +124,7 @@ export function VoxVoiceSection({ locale, connectorId, target, view: initialView
         onChange={onChange}
         {...(data.capabilities.devLimits || data.capabilities.devSpeed ? { devFields: voxDevFields(data.speedKind) } : {})}
         {...(data.speedKind ? { speedKind: data.speedKind } : {})}
-        {...(data.capabilities.micTest && startTest ? { startTest, testUsesDraft: true, testCarries: TONE_IN_TEST ? [...VOX_TEST_CARRIES, "tone"] : VOX_TEST_CARRIES, dirty, ...(testAccountAction ? { testAccountAction } : {}), ...(data.testEngine ? { testEngine: data.testEngine } : {}) } : {})}
+        {...(data.capabilities.micTest && startTest ? { startTest, testUsesDraft: true, testCarries: VOX_TEST_CARRIES, dirty, ...(testAccountAction ? { testAccountAction } : {}), ...(data.testEngine ? { testEngine: data.testEngine } : {}) } : {})}
         disabled={!write || busy}
         {...(data.engineStatus ? { engineStatus: data.engineStatus } : {})}
         {...(data.engineInTest !== undefined ? { engineInTest: data.engineInTest } : {})}
