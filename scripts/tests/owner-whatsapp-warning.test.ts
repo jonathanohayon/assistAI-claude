@@ -58,4 +58,7 @@ assert.match(form, /data\?\.error === "invalid_owner_whatsapp"\) \{\s*setOwnerWh
 for (const f of ["app/[locale]/dashboard/config/config-page.tsx", "app/admin/users/[userId]/admin-config-page.tsx"]) assert.match(readFileSync(f, "utf8"), /ownerWhatsappInvalid: ownerWhatsappInvalid\(config\.ownerWhatsapp\)/, f);
 assert.match(readFileSync("app/[locale]/dashboard/config/config-page.tsx", "utf8"), /whatsappSet = Boolean\(config\?\.ownerWhatsapp\?\.trim\(\)\.length\) && !ownerWhatsappInvalid\(config\?\.ownerWhatsapp\)/);
 
+// On a phone the save button goes under a refusal, and stays beside the usual short line.
+assert.match(form, /error\s*\? "flex-col [^"]*sm:flex-row[^"]*"\s*: "gap-4 rounded-full/);
+
 console.log("owner-whatsapp-warning: OK");
