@@ -53,6 +53,7 @@ import type { ConnectorVoiceView } from "@/lib/voice/connector-voice-view";
 import { refusalPaths } from "@/lib/voice/refusal-fields";
 import { planVoiceWrite } from "@/lib/voice/store";
 import type { OwnerVoicePatch } from "@/lib/voice/owner-voice-edit";
+import { type VoiceTone, withTone } from "@/lib/voice/tones";
 
 const voiceModule = () => import("tamara-voice");
 const uiCoreModule = () => import("tamara-voice/ui-core/voice-style");
@@ -201,6 +202,18 @@ export async function applyConnectorVoiceEdit(
     return { ok: true, value: { v2: r.value, v1: v1.value, tenantKeys } };
   } catch {
     return { ok: false, fields: [] };
+  }
+}
+
+/** The edited voice with a tone (lib/voice/tones.ts takeTone); null = refused. The save and the microphone test share it. */
+export async function applyTone(edit: ConnectorVoiceEdit, tone: VoiceTone): Promise<ConnectorVoiceEdit | null> {
+  try {
+    const v2 = withTone(edit.v2, tone);
+    if (!v2) return null;
+    const v1 = parseVoice((await voiceModule()).toVoiceV1(v2));
+    return v1.ok ? { ...edit, v2, v1: v1.value } : null;
+  } catch {
+    return null;
   }
 }
 

@@ -6,6 +6,7 @@
 // null = serve the SAVED voice unchanged.
 
 import { testVoiceEdit, type AppliedTestProfile, type TestEditDeps, type VoiceTestMarker } from "@/lib/live-test/voice-test-profile";
+import { voxOpenedTones } from "@/lib/voice/tones-switch";
 import { withWireVoiceId } from "@/lib/voice/voice-slugs";
 
 /** The reads, injected (production: lib/live-test/voice-test-edit-deps.ts). */
@@ -22,6 +23,8 @@ export async function voiceTestVoiceSafely(args: {
   userId: string;
   /** The connector the call was routed to (null: none). */
   routedConnectorId: string | null;
+  /** The account's own role, already loaded by the call config (the tones' switch then reads nothing). */
+  ownerRole?: string | null;
   deps?: VoiceTestCallDeps;
 }): Promise<AppliedTestProfile | null> {
   try {
@@ -37,7 +40,10 @@ export async function voiceTestVoiceSafely(args: {
     // a SLUG arriving here anyway (an old token, a stray path) is MAPPED to our id the same
     // way, never forwarded as is; an unknown value is refused by the shared edit (→ null:
     // the SAVED voice is served, never a silent engine default). Issue #666.
-    const r = await testVoiceEdit(args.userId, marker.connectorId, row.voiceConfig, withWireVoiceId(marker.profile), deps);
+    const r = await testVoiceEdit(args.userId, marker.connectorId, row.voiceConfig, withWireVoiceId(marker.profile), {
+      ...deps,
+      tones: deps.tones ?? ((userId) => voxOpenedTones(userId, args.ownerRole)),
+    });
     return r.ok ? r.value : null;
   } catch {
     return null;

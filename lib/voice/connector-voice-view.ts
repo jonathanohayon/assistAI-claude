@@ -63,6 +63,8 @@ import type { MeasuredPerMinute } from "@/lib/finance/measured-per-minute";
 import { readStoredVoice, storedVoiceRow } from "@/lib/voice/read";
 import { speedKindOf, type SpeedKind } from "@/lib/voice/speed-kind";
 import { currentInboundVoice } from "@/lib/voice/store";
+import { toneOf, type VoiceTone } from "@/lib/voice/tones";
+import { voxOpenedTones } from "@/lib/voice/tones-switch";
 import { byDisplayOrder, slugForVoice, slugOption } from "@/lib/voice/voice-slugs";
 
 /**
@@ -205,6 +207,9 @@ export type ConnectorVoiceView = {
    * browser's slug is built from THIS (toBrowserView), never from that column.
    */
   profileVoice?: string;
+  /** The tone the calls speak with and the tones opened to this account (toBrowserView: vox only); absent = switch closed. */
+  tone?: VoiceTone;
+  tones?: readonly VoiceTone[];
 };
 
 export type ConnectorVoiceViewDeps = {
@@ -232,6 +237,8 @@ export type ConnectorVoiceViewDeps = {
   voiceLanguages: (engine: RealtimeProvider) => VoiceLanguageCatalogue["voices"];
   /** M3's switch (default: voxEngineChoiceEnabled, read at request time). */
   engineChoiceOn?: () => boolean;
+  /** The tones opened to this account (default: voxOpenedTones, read at request time). */
+  tones?: (userId: string) => Promise<readonly VoiceTone[]>;
   /** The rate card's perMinuteUsd AS STORED, for the admin viewer's option costs (default: getStoredPerMinuteUsd). */
   storedPerMinute?: () => Promise<PerMinuteUsd | null>;
   /** The measured figures of our own calls, for the admin viewer's option costs (#675; default: getMeasuredPerMinute). */
@@ -546,7 +553,12 @@ export async function loadConnectorVoiceView(
     return out;
   };
 
-  const view: ConnectorVoiceView = { profile, engine, model, ifMatch, display: { controls, languages }, byLanguage, served: servedOut(served), ...(chosenVoice ? { profileVoice: chosenVoice } : {}) };
+  const tones = await (deps.tones ?? voxOpenedTones)(userId);
+  const view: ConnectorVoiceView = {
+    profile, engine, model, ifMatch, display: { controls, languages }, byLanguage, served: servedOut(served),
+    ...(chosenVoice ? { profileVoice: chosenVoice } : {}),
+    ...(tones.length ? { tone: toneOf(stored), tones } : {}),
+  };
   if (!choiceOn) return view;
 
   // ── M3 (switch on): the engine choice ────────────────────────────────
@@ -653,7 +665,10 @@ export function engineTagFor(engine: RealtimeProvider, model: string): string {
 }
 
 /** The browser's profile: the tenant keys minus the engine and the model, + the owner keys (OwnerVoiceSettings). */
-export type BrowserVoiceProfile = Omit<TenantVoiceProfile, "engine" | "model">;
+export type BrowserVoiceProfile = Omit<TenantVoiceProfile, "engine" | "model"> & {
+  /** The tone the calls speak with (vox, tones opened to the account); absent = closed. */
+  tone?: VoiceTone;
+};
 
 /**
  * A voice as a browser receives it (issue #666): its name SLUG (« liat ») and
@@ -675,6 +690,8 @@ export type BrowserVoiceView = {
   engineTag: string | null;
   ifMatch: string;
   display: ConnectorVoiceView["display"];
+  /** The tones this account may choose, in the order shown; absent = closed. */
+  tones?: readonly VoiceTone[];
   /** Per display.languages code: what the screen shows for that language (slugs and opaque tags only). */
   byLanguage: Partial<Record<CallLanguage, BrowserLanguageEntry>>;
   /** M3, vox only (switch on): the engine choice; absent on reception / leads and when off. */
@@ -730,6 +747,10 @@ export function toBrowserView(view: ConnectorVoiceView, site?: string | null): B
   const vox = site === "vox";
   const byLanguage = slugEntries(vox ? (view.byLanguage ?? {}) : withoutServed(view.byLanguage ?? {}));
   const out: BrowserVoiceView = { profile, engineTag, ifMatch: view.ifMatch, display: view.display, byLanguage };
+  if (vox && profile && view.tone && view.tones) {
+    profile.tone = view.tone;
+    out.tones = view.tones;
+  }
   if (vox && view.engineChoice && view.byOption) {
     out.engineChoice = view.engineChoice;
     out.byOption = Object.fromEntries(Object.entries(view.byOption).map(([k, o]) => [k, { byLanguage: slugEntries(o.byLanguage) }]));

@@ -7,6 +7,7 @@ import { requireAdmin } from "@/lib/api/auth-guards";
 import { connectorVoiceDbDeps, voiceAccountSite } from "@/lib/voice/connector-voice-deps";
 import { getConnectorVoice, saveConnectorVoice } from "@/lib/voice/connector-voice-save";
 import { voxEngineChoiceEnabled } from "@/lib/voice/engine-choice-switch";
+import { voxOpenedTones } from "@/lib/voice/tones-switch";
 
 export const dynamic = "force-dynamic";
 
@@ -14,8 +15,8 @@ interface Ctx {
   params: Promise<{ userId: string; id: string }>;
 }
 
-/** M3: the account's site (the engine choice is vox only); read only with the switch on (off = today's route, no read). */
-const siteOf = async (userId: string) => (voxEngineChoiceEnabled() ? voiceAccountSite(userId.toLowerCase()).catch(() => null) : null);
+/** The account's site (the engine choice and the tones are vox only); read only with one of them on (off = today's route, no read). */
+const siteOf = async (userId: string) => (voxEngineChoiceEnabled() || (await voxOpenedTones(userId)).length ? voiceAccountSite(userId.toLowerCase()).catch(() => null) : null);
 
 export async function GET(_req: Request, ctx: Ctx) {
   const guard = await requireAdmin();
