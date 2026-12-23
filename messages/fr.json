@@ -2330,9 +2330,9 @@
       },
       "keyTerms": {
         "label": "Termes clés",
-        "what": "Noms, marques ou mots rares que Tamara doit reconnaître et écrire correctement. Aide la reconnaissance vocale ; ne change pas ce qu'elle dit.",
+        "what": "Noms, marques ou mots rares que Tamara doit reconnaître et écrire correctement (soins, rues, produits). Aide la reconnaissance vocale ; ne change pas ce qu'elle dit.",
         "tip": "Ajoutez les mots que Tamara comprend mal dans les transcriptions, un par entrée.",
-        "placeholder": "ex. le nom d'un produit"
+        "placeholder": "ex. kératine"
       },
       "languageHint": {
         "label": "Indice de langue",

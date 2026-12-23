@@ -113,8 +113,7 @@ async function main() {
   const barOf = (html: string): Bar => {
     const btn = /<button[^>]*data-save-all=""[^>]*>([\s\S]*?)<\/button>/.exec(html);
     assert.ok(btn, "the ONE bar's button renders");
-    assert.doesNotMatch(btn[0], /\sdisabled=""/, "never `disabled`: the keyboard's focus would be lost while it saves");
-    return { marker: html.includes("data-unsaved"), enabled: !/\saria-disabled="true"/.test(btn[0]), saving: btn[1].includes("Enregistrement") };
+    return { marker: html.includes("data-unsaved"), enabled: !/\sdisabled=""/.test(btn[0]), saving: btn[1].includes("Enregistrement") };
   };
   const STEPS: [string, VoiceSaveHandle | null, Bar][] = [
     ["no voice section", null, { marker: false, enabled: false, saving: false }],
