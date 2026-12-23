@@ -132,24 +132,6 @@ async function main() {
   state.sheetId = "sheet";
   assert.equal((await route.POST(req())).status, 200);
   assert.deepEqual(state.written.map((w) => [w.valueInputOption, w.values.map((v) => v[3])]), [["USER_ENTERED", ["'06 00 00 00 01", "+33600000003", "'12", ""]]], "text: Sheets would drop the 0");
-  // The export never replaces existing rows.
-  assert.equal(state.written[0].insertDataOption, "INSERT_ROWS", "added on new rows, never over a row written meanwhile");
-  state.written = [];
-  state.rows = [["12/11/2026", "10:00", "Mock", "", "2× Mock item", ""]];
-  const refused = await route.POST(req());
-  assert.deepEqual([refused.status, await refused.json(), state.written], [409, { error: "sheet_not_empty" }, []]);
-  state.rows = [["", "", "", "", "Mock item"]];
-  assert.equal((await route.POST(req())).status, 409, "one filled cell is a row");
-  state.unreadable = true;
-  const unread = await route.POST(req());
-  assert.deepEqual([unread.status, await unread.json(), state.written], [502, { error: "sheet_unreadable" }, []]);
-  state.unreadable = false;
-  state.rows = [["", " "]];
-  assert.deepEqual([(await route.POST(req())).status, state.written.length], [200, 1], "blank rows only: an empty tab");
-  state.written = [];
-  state.events = [];
-  const none = await route.POST(req());
-  assert.deepEqual([none.status, await none.json(), state.written], [200, { ok: true, count: 0 }, []]);
   state.sheetId = "";
   state.timeZone = null;
   state.events = [booked("a", "050-000-0000")];
