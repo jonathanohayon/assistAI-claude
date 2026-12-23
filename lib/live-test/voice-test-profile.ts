@@ -21,6 +21,9 @@
 //     (connector-voice-save.ts engineOptionEdit, then engineForEdit): the mic
 //     runs on the engine the save would store. Switch off → that key is
 //     refused like any unknown key (invalid_profile).
+//   - VOX_VOICE_TONES open to the account: the profile may carry the draft `tone`,
+//     by THE save's own functions (lib/voice/tones.ts takeTone, voice-edit.ts
+//     applyTone); closed → refused like any unknown key.
 // The core resolves a catalogue voice id exactly as the connector PATCH and
 // validates the style controls shown on the resolved engine.
 
@@ -31,7 +34,9 @@ import { engineOptionEdit, followingAccount } from "@/lib/voice/connector-voice-
 import { voxEngineChoiceEnabled } from "@/lib/voice/engine-choice-switch";
 import { isStoredV2, readStoredVoice, storedVersion, storedVoiceRow } from "@/lib/voice/read";
 import type { ConnectorVoiceView } from "@/lib/voice/connector-voice-view";
-import { applyConnectorVoiceEdit, engineForEdit, type ConnectorVoiceEdit } from "@/lib/voice/voice-edit";
+import { takeTone, type VoiceTone } from "@/lib/voice/tones";
+import { voxOpenedTones } from "@/lib/voice/tones-switch";
+import { applyConnectorVoiceEdit, applyTone, engineForEdit, type ConnectorVoiceEdit } from "@/lib/voice/voice-edit";
 
 /** The worker's query parameter: base64url(JSON.stringify({ connectorId?, profile, scope? })), at most 2 048 JSON bytes. */
 export const VOICE_TEST_PARAM = "voiceTest";
@@ -76,15 +81,16 @@ export function parseVoiceTestParam(raw: string | null | undefined): VoiceTestMa
   return "scope" in o ? { ...marker, scope: RECEPTION_DRAFT_SCOPE } : marker;
 }
 
-/** The edit, plus the draft engine option it ran on (M3; absent = none). */
-export type AppliedTestProfile = ConnectorVoiceEdit & { engineOption?: string };
+/** The edit, plus the draft engine option (M3) and the draft tone it ran on (absent = none). */
+export type AppliedTestProfile = ConnectorVoiceEdit & { engineOption?: string; tone?: VoiceTone };
 
 /** The marker's profile for the mint: the tenant keys as sent (never engine / model) + the draft engine option. */
 export function testMarkerProfile(applied: AppliedTestProfile): Record<string, unknown> {
   const { engine: _e, model: _m, ...keys } = applied.tenantKeys;
   void _e;
   void _m;
-  return applied.engineOption !== undefined ? { ...keys, engineOption: applied.engineOption } : applied.tenantKeys;
+  const sent = applied.engineOption !== undefined ? { ...keys, engineOption: applied.engineOption } : applied.tenantKeys;
+  return applied.tone !== undefined ? { ...sent, tone: applied.tone } : sent;
 }
 
 /** The inputs of a test edit, injected (production: lib/live-test/voice-test-edit-deps.ts). */
@@ -104,6 +110,8 @@ export interface TestEditDeps {
   accountVoice(userId: string): Promise<unknown | null>;
   /** getStyleOpened (fail-closed, never throws). */
   opened(): Promise<OpenedStyles>;
+  /** The tones opened to this account (default: voxOpenedTones, read at request time). */
+  tones?: (userId: string) => readonly VoiceTone[];
   /** THE shared core (applyConnectorVoiceEdit); injectable only so a test can spy on it. */
   edit?: typeof applyConnectorVoiceEdit;
 }
@@ -131,6 +139,10 @@ export async function testVoiceEdit(
     engineOption = o;
     profile = rest;
   }
+  // The draft tone (the save's own rule).
+  const toned = takeTone(profile as Record<string, unknown>, (deps.tones ?? voxOpenedTones)(userId));
+  if (!toned.ok) return { ok: false, reason: "invalid_profile" };
+  profile = toned.profile;
   // The engine and the model never come from the browser (the save's body rule).
   if ("engine" in (profile as object) || "model" in (profile as object)) return { ok: false, reason: "invalid_profile" };
   const stored = storedVoiceConfig ?? null;
@@ -153,5 +165,7 @@ export async function testVoiceEdit(
   const edited = choice?.ok ? { ...p, ...choice.keys } : profile;
   const edit = await (deps.edit ?? applyConnectorVoiceEdit)(saved, edited, target.engine, "tenant", opened);
   if (!edit.ok) return { ok: false, reason: "invalid_profile" };
-  return { ok: true, value: engineOption !== undefined ? { ...edit.value, engineOption } : edit.value };
+  const spoken = toned.tone ? await applyTone(edit.value, toned.tone) : edit.value;
+  if (!spoken) return { ok: false, reason: "invalid_profile" };
+  return { ok: true, value: { ...spoken, ...(engineOption !== undefined ? { engineOption } : {}), ...(toned.tone ? { tone: toned.tone } : {}) } };
 }
