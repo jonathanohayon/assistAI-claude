@@ -17,7 +17,7 @@ import { coffeeText } from "../../lib/demo-agent/coffee-text";
 import {
   cleanText, DEMO_GREETING_START, DEMO_NAME_TERM_MAX, DEMO_TEXT_MAX, DEMO_UNKNOWN, demoLabel, draftSchema, parseRow, preparedSchema, publishedSchema, type DemoPublished,
 } from "../../lib/demo-agent/contract";
-import { guardRefusal, numbersOfText } from "../../lib/demo-agent/guard";
+import { factsOfText, guardRefusal } from "../../lib/demo-agent/guard";
 import { costMicro, DEMO_DEFAULT_MODEL, DemoModelNotBilled, meteredCall, openaiDemoModel, worstCaseMicro, type DemoModel, type DemoModelRequest, type MeteredCall } from "../../lib/demo-agent/model";
 import { checkPrepared, prepareText } from "../../lib/demo-agent/prepare";
 import { COFFEE_LABEL, demoQuestionId, publicDemo } from "../../lib/demo-agent/public";
@@ -90,7 +90,7 @@ async function main() {
     assert.ok(!t.includes("?") && t.length < DEMO_TEXT_MAX);
     assert.equal(cleanText(t), t);
     // Every scripted answer to a chip holds only numbers of the text, except the caller's own budget.
-    assert.equal(guardRefusal(sampleAnswer(SAMPLE_QUESTIONS.fr.espresso, "fr"), numbersOfText(t), "fr"), null);
+    assert.equal(guardRefusal(sampleAnswer(SAMPLE_QUESTIONS.fr.espresso, "fr"), factsOfText(t), "fr"), null);
   });
 
   await test("strict rows: the exact shape passes; an unknown key, a missing part, another start of the greeting, not JSON → throws without quoting the content", () => {
@@ -148,13 +148,16 @@ async function main() {
     assert.equal(spoken("À 9 h 30. Oui ! Non ? Fin."), "À 9 h 30. Oui ! Non ?");
   });
 
-  await test("unknown, an invented number, a link, an e-mail, a phone number, nothing, another alphabet → the fixed sentence, in the caller's language", async () => {
+  await test("unknown, an invented number, a link, an e-mail or a phone number the text doesn't hold, nothing, another alphabet → the fixed sentence, in the caller's language", async () => {
     for (const [l, answer, known] of [
-      ["fr", "", false], ["fr", "Le cours est à 60 euros.", true], ["fr", "Voyez studio.example.com", true], ["fr", "Écrivez à a@example.com", true], ["fr", "Appelez le 01 23 45 67 89.", true], ["fr", "", true],
+      ["fr", "", false], ["fr", "Le cours est à 60 euros.", true], ["fr", "Voyez https://studio.example.com", true], ["fr", "Voyez example.com", true], ["fr", "Écrivez à a@example.com", true], ["fr", "Appelez le 01 23 45 67 88.", true], ["fr", "", true],
       ["en", "It costs fifty euros.", true], ["he", "It is 45 euros.", true],
     ] as const) assert.deepEqual(await rig(says(known, answer)).ask("Une question ?", l), { answer: DEMO_UNKNOWN[l], known: false }, `${l} ${answer}`);
     assert.deepEqual(await rig(says(true, "השיעור עולה 45 אירו.")).ask("כמה עולה שיעור?", "he"), { answer: "השיעור עולה 45 אירו.", known: true });
-    for (const l of SAMPLE_AGENT_LANGUAGES) assert.equal(guardRefusal(DEMO_UNKNOWN[l], new Set(), l), null, "the fixed sentence passes the guard");
+    const contacts = "Appelez le 01 23 45 67 89, ou voyez studio.example.com.";
+    assert.deepEqual(await rig(says(true, contacts)).ask("Comment vous joindre ?"), { answer: contacts, known: true }, "the text's own contacts are said");
+    assert.equal(spoken("**Écrivez** à _la boutique_ : a_b@example.com."), "Écrivez à la boutique : a_b@example.com.");
+    for (const l of SAMPLE_AGENT_LANGUAGES) assert.equal(guardRefusal(DEMO_UNKNOWN[l], factsOfText(""), l), null, "the fixed sentence passes the guard");
   });
 
   await test("a slow model, a failed one, a refusal, a wrong shape, no key → the fixed sentence, on time, never an exception", async () => {
@@ -279,7 +282,7 @@ async function main() {
     assert.equal(checkPrepared("x", TEXT).ok, false);
   });
   await test("prepare: an unusable end of the greeting → a plain one, still with the fixed start; quotes can't close ours; 60-character names make a legal seed", () => {
-    for (const bad of ["", null, "appelez le 01 23 45 67 89.", "je vends 300 pots.", "x".repeat(500), "un. deux. trois. quatre."]) {
+    for (const bad of ["", null, "appelez le 01 23 45 67 88.", "je vends 300 pots.", "x".repeat(500), "un. deux. trois. quatre."]) {
       const r = check({ greeting_fr: bad });
       assert.equal(r.ok && r.prepared.greeting.fr, `${DEMO_GREETING_START.fr}je réponds aux questions sur Studio Mock.`, String(bad));
     }
@@ -288,6 +291,14 @@ async function main() {
     const q = check({ greeting_en: 'I play "the" « desk »' });
     assert.equal(q.ok && q.prepared.greeting.en, `${DEMO_GREETING_START.en}I play the desk.`);
     assert.equal(voiceTrySeed({ ...PREPARED, name: "N".repeat(60) }).companySheet.identity.name.length, 60);
+  });
+  await test("prepare: the text's own contacts pass in a question, an answer and the greeting; a near miss doesn't", () => {
+    const own = [{ question: "Le 01 23 45 67 89, c'est vous ?", answer: "Oui, c'est le 01 23 45 67 89." }, { question: "Votre site ?", answer: "C'est studio.example.com." }];
+    const near = [{ question: "Le 01 23 45 67 88, c'est vous ?", answer: "Oui." }, { question: "Votre numéro ?", answer: "Le 01 23 45 67 98." }, { question: "Et le site ?", answer: "C'est example.com." }];
+    const r = check({ questions_fr: [...near, ...own, ...reply().questions_fr], greeting_fr: "je réponds pour le 01 23 45 67 89.", names: ["01 23 45 67 89", "Studio Mock"] });
+    assert.deepEqual(r.ok && r.prepared.questions.fr, [...own, PREPARED.questions.fr[0]]);
+    assert.equal(r.ok && r.prepared.greeting.fr, `${DEMO_GREETING_START.fr}je réponds pour le 01 23 45 67 89.`);
+    assert.deepEqual(r.ok && r.prepared.names, ["Studio Mock"], "a phone number is not a name to recognise");
   });
   await test("prepare: one request; a failure or a full ceiling is said, nothing thrown", async () => {
     const r = rig(async () => ({ content: JSON.stringify(reply()), usage: null }));
@@ -312,7 +323,9 @@ async function main() {
       goBack: async () => ({ ok: false as const, error: "draft_changed" as const }),
       goOriginal: async () => ({ changed: true }),
     };
+    let clock = 5000;
     const deps: DemoAdminDeps = {
+      now: () => clock,
       call: (r, d) => outcome.call(r, d),
       store: store as never,
       spend: async () => ({ todayUsd: 0.1, capUsd: 1 }),
@@ -323,7 +336,7 @@ async function main() {
     const req = (b: unknown) => new Request("https://example.test/x", { method: "POST", body: typeof b === "string" ? b : JSON.stringify(b) });
     const got = async (p: Promise<Response>) => { const r = await p; assert.equal(r.headers.get("cache-control"), "no-store"); return [r.status, await r.json()]; };
     assert.deepEqual(await got(handleDemoState(deps)), [200, {
-      draft: { text: TEXT, savedAt: null, rev: 0 }, published: { at: PUBLISHED.at }, changed: false, previous: null, limits: { textMax: 20000, questionMax: 500 }, spend: { todayUsd: 0.1, capUsd: 1 }, publishOpen: true,
+      draft: { text: TEXT, savedAt: null, rev: 0 }, published: { at: PUBLISHED.at }, changed: false, previous: null, limits: { textMax: 20000, questionMax: 500, answerMsMax: 1800 }, spend: { todayUsd: 0.1, capUsd: 1 }, publishOpen: true,
     }]);
     assert.deepEqual(await got(handleDemoDraft(req({ text: "a", rev: 4 }), deps)), [200, { savedAt: "s", rev: 5 }]);
     assert.deepEqual(await got(handleDemoDraft(req({ text: "a", rev: 3 }), deps)), [409, { error: "draft_changed" }]);
@@ -333,7 +346,10 @@ async function main() {
     for (const b of ["{", [], { text: 1, rev: 4 }, { text: "a", rev: "4" }, { text: "a", rev: -1 }]) assert.deepEqual(await got(handleDemoDraft(req(b), deps)), [400, { error: "invalid_body" }]);
 
     const ask = (o: object = {}) => got(handleDemoAsk(req({ question: "Prix ?", text: TEXT, ...o }), "adm", deps));
-    assert.deepEqual(await ask(), [200, { answer: "45 euros.", known: true }]);
+    assert.deepEqual(await ask(), [200, { answer: "45 euros.", known: true, ms: 0 }]);
+    // A slow answer is still shown, with its time: the limiter's and the model's, as on a call.
+    const slow = { ...deps, consume: async () => ((clock += 100), { ok: true as const }), call: (async (r, d) => ((clock += 1900.4), outcome.call(r, d))) as MeteredCall };
+    assert.deepEqual(await got(handleDemoAsk(req({ question: "Prix ?", text: TEXT }), "adm", slow)), [200, { answer: "45 euros.", known: true, ms: 2000 }]);
     assert.deepEqual(await ask({ question: "" }), [400, { error: "text_empty" }]);
     assert.deepEqual(await ask({ question: "x".repeat(501) }), [400, { error: "text_too_long" }]);
     const prepare = (rev = 4) => got(handleDemoPrepare(req({ rev }), "adm", deps));

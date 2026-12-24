@@ -1,5 +1,5 @@
-// The demo agent's rule AFTER the model: an answer that says a number the text doesn't hold, or a link, an e-mail
-// address or a phone number, is never spoken. PURE.
+// The demo agent's rule AFTER the model: an answer that says a number the text doesn't hold, or a phone number, an
+// e-mail address or a web address that isn't EXACTLY in the text, is never spoken. PURE.
 //
 // What it catches: invented figures (prices, times, percentages, quantities), written in digits or in words (fr, en,
 // he). What it can NOT catch: an invention without a number, or a number of the text given to the wrong thing.
@@ -7,6 +7,9 @@
 //
 // Numbers are compared by value: « 1 200 », « 1,200 », « 1.200 » and « 1200 » are one number, « 4,50 » and « 4.5 »
 // too. The digits « 1,200 » are always read as a thousand, on both sides, so a figure copied from the text matches.
+//
+// Contacts: those of the text are taken out of the answer first, then ANY contact left refuses it. So a digit changed,
+// a digit more, a number cut in two, digits said as words, a longer domain: all refused.
 import type { SampleAgentLanguage } from "@/lib/sample-agent";
 
 export type GuardRefusal = "number" | "url" | "email" | "phone";
@@ -20,6 +23,7 @@ function plainDigits(s: string): string {
     .replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x660))
     .replace(/[\u06f0-\u06f9]/g, (c) => String(c.charCodeAt(0) - 0x6f0))
     .replace(/[\u00a0\u2007\u2009\u202f]/g, " ")
+    .replace(/[\u2010-\u2015\u2212]/g, "-")
     // Invisible marks could split a number in two.
     .replace(/[\u200b-\u200f\u2060\ufeff\u202a-\u202e\u2066-\u2069]/g, "");
 }
@@ -170,18 +174,10 @@ function wordNumbers(s: string, l: SampleAgentLanguage): Found[] {
   return out;
 }
 
-const LANGUAGES = ["fr", "en", "he"] as const;
-
-/** Every number the text holds, by value: digits, and words in any of the three languages. */
-export function numbersOfText(text: string): Set<string> {
-  const s = plainDigits(text);
-  return new Set([...digitNumbers(s), ...LANGUAGES.flatMap((l) => wordNumbers(s, l))].map((n) => n.value));
-}
-
 // ── Links, addresses, phone numbers ─────────────────────────────────────────────────────────────────────────
 
 const URL_RE =
-  /https?:|\bwww\b|(?<![\p{L}\p{N}])[\p{L}\p{N}-]+\.(?:com|net|org|info|biz|fr|io|co|ai|app|dev|shop|store|site|online|me|eu|be|ch|ca|uk|us|il|de|es|it)(?![\p{L}\p{N}])|\bdot (?:com|net|org|fr|co|io)\b|\bpoint (?:com|net|org|fr|io)\b|נקודה (?:קום|קו)(?!\p{L})/iu;
+  /https?:|\bwww\b|(?<![\p{L}\p{N}])[\p{L}\p{N}-]+\.(?:com|net|org|info|biz|fr|io|co|ai|app|dev|shop|store|site|online|me|eu|be|ch|ca|uk|us|il|de|es|it|lu|nl|pt|paris|xyz|example|test)(?![\p{L}\p{N}])|\bdot (?:com|net|org|fr|co|io)\b|\bpoint (?:com|net|org|fr|io)\b|נקודה (?:קום|קו)(?!\p{L})|\bslash\b/iu;
 const EMAIL_RE = /@|\b(?:arobase|arobas|at sign)\b|שטרודל|כרוכית/iu;
 
 function hasPhone(s: string, words: Found[]): boolean {
@@ -190,6 +186,8 @@ function hasPhone(s: string, words: Found[]): boolean {
     const digits = raw.replace(/\D/g, "");
     if (raw.startsWith("+") && digits.length >= 7) return true;
     if (/^\d{3}[\s.-]\d{4}$/.test(raw)) return true;
+    // The start of a number, cut short: « 01 23 45 ».
+    if (/^0\d(?: \d\d){2,}$/.test(raw)) return true;
     if (digits.length < 8) continue;
     // A price in the millions, a range of years or a date is not a phone number.
     if (!raw.startsWith("0") && new RegExp(`^${GROUPED}$`).test(raw)) continue;
@@ -206,18 +204,114 @@ function hasPhone(s: string, words: Found[]): boolean {
   return false;
 }
 
-/** A link, an e-mail address or a phone number in `s`; null when there is none. */
-export function contactIn(s: string, language: SampleAgentLanguage): GuardRefusal | null {
-  const plain = plainDigits(s);
+// ── The text's own contacts ─────────────────────────────────────────────────────────────────────────────────
+
+// Each of the three takes the LONGEST writing and refuses to stop in the middle of one: a contact that is a part of a
+// longer one is not that contact.
+const EMAIL_ADDRESS = /(?<![\p{L}\p{N}._%+'/@-])[\p{L}\p{N}._%+'-]+@(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}(?![\p{L}\p{N}_@/-])(?!\s*\.[\p{L}\p{N}])/gu;
+const HOST = String.raw`((?:[\p{L}\p{N}-]+\.)+\p{L}{2,})(?![\p{L}\p{N}_@-])(?!\s*\.[\p{L}\p{N}])`;
+/** In the text, the domain of a whole address; in an answer, a domain alone (no https, no path). */
+const TEXT_DOMAIN = new RegExp(String.raw`(?:https?:\/\/|(?<![\p{L}\p{N}@._/-]))${HOST}`, "giu");
+const ANSWER_DOMAIN = new RegExp(String.raw`(?<![\p{L}\p{N}@._:/-])${HOST}(?![:/]\S)(?!\/)`, "giu");
+/** Digits with at most one space, dot or dash between two of them; « +33 (0)1 » and « (555) 010 » too. */
+const PHONE_RUN = /(?<![\p{L}\p{N}+])(?:\+ ?\d{1,3}[ .-]?\(0\)[ .-]?|\+ ?|\(\+?\d{1,4}\)[ .-]?)?\d(?:[ .-]?\d)*(?![\p{L}\p{N}])/gu;
+const BETWEEN = String.raw`[\s().,/-]*`;
+
+/** The digits, with « + » for an international number: « 0033 1 » and « +33 (0)1 » are « +331 ». */
+function phoneKey(raw: string): string {
+  const s = raw.replace(/(\+ ?\d{1,3}[ .-]?)\(0\)/, "$1");
+  const digits = s.replace(/\D/g, "");
+  return s.includes("+") ? `+${digits}` : digits.replace(/^0033(?=[1-9]\d{8}$)/, "+33");
+}
+
+/**
+ * The phone numbers of the text. « +33 1… » may also be said « 01… » (the same number). NOT the reverse: a national
+ * number doesn't say its country (« 050 123 4567 » exists in several), so « +33 » would be a guess.
+ */
+function textPhones(s: string): string[] {
+  const out: string[] = [];
+  for (const m of s.matchAll(PHONE_RUN)) {
+    if (!hasPhone(m[0], [])) continue;
+    const key = phoneKey(m[0]);
+    // Other digits right beside it (the next line, « 45 67/89 »): kept only when it is long enough to be whole.
+    const cut = new RegExp(`\\d${BETWEEN}$`).test(s.slice(Math.max(0, m.index - 20), m.index)) || new RegExp(`^${BETWEEN}\\d`).test(s.slice(m.index + m[0].length));
+    if (cut && key.replace("+", "").length < (key.startsWith("+33") ? 11 : 10)) continue;
+    out.push(key);
+    if (/^\+33[1-9]\d{8}$/.test(key)) out.push(`0${key.slice(3)}`);
+  }
+  return out;
+}
+
+const NUMBER_WORDS = new Set([...Object.values(WORDS).flatMap((w) => [...Object.keys(w.small), ...Object.keys(w.big)]), "zéro", "zero", "oh", "אפס"]);
+NUMBER_WORDS.delete("une"); // never a digit read out
+const isNumber = (w: string) => /^\d/.test(w) || NUMBER_WORDS.has(w.toLowerCase());
+
+/** More digits heard just before or after a phone number would make it another one. « …89, 7 jours sur 7 » is fine. */
+function runsOn(before: string, after: string): boolean {
+  const b = new RegExp(`(\\d|(?<!\\p{L})\\p{L}+)${BETWEEN}$`, "u").exec(before);
+  if (b && isNumber(b[1])) return true;
+  const a = new RegExp(`^(${BETWEEN})(\\d+|\\p{L}+)(?:[ -]*(\\p{L}+))?`, "u").exec(after);
+  if (!a || !isNumber(a[2])) return false;
+  return !(/[,(]|\.\s/.test(a[1]) && a[3] && !isNumber(a[3]));
+}
+
+/** What the text allows an answer to say. */
+export type TextFacts = {
+  /** Every number, by value: digits, and words in any of the three languages. */
+  numbers: ReadonlySet<string>;
+  /** « tel:0123456789 », « mail:contact@example.com », « web:example.com ». */
+  contacts: ReadonlySet<string>;
+};
+
+const LANGUAGES = ["fr", "en", "he"] as const;
+/** Takes the place of a contact: neither a digit, a letter nor a space, so what surrounds it is never joined. */
+const TAKEN = "\ue000";
+
+export function factsOfText(text: string): TextFacts {
+  let s = plainDigits(text);
+  const contacts = new Set<string>();
+  // The addresses first: the domain of an e-mail address is not a site of the business.
+  s = s.replace(EMAIL_ADDRESS, (m) => (contacts.add(`mail:${m.toLowerCase()}`), TAKEN));
+  for (const m of s.matchAll(TEXT_DOMAIN)) {
+    const host = m[1].toLowerCase();
+    contacts.add(`web:${host}`);
+    contacts.add(`web:${host.replace(/^www\.(?=.+\.)/, "")}`);
+  }
+  for (const p of textPhones(s)) contacts.add(`tel:${p}`);
+  // The digits of an address or of a phone number are not figures: « 01 23 45 67 89 » doesn't make « 45 euros » true.
+  // Only what is surely a phone number: a row of prices stays a row of prices.
+  const figures = s
+    .replace(TEXT_DOMAIN, (m, host: string) => (/\p{L}.*\./u.test(host) && URL_RE.test(m) ? TAKEN : m))
+    .replace(PHONE_RUN, (m) => (/^(?:0\d|\+|\()|^\d{3}[ .-]\d{3}[ .-]\d{4}$/.test(m) && /^\D*(?:\d\D*){9,15}$/.test(m) && hasPhone(m, []) ? TAKEN : m));
+  return { numbers: new Set([...digitNumbers(figures), ...LANGUAGES.flatMap((l) => wordNumbers(figures, l))].map((n) => n.value)), contacts };
+}
+
+/** `s` (plain digits) without the contacts the text holds. */
+function withoutKnown(s: string, contacts: ReadonlySet<string>): string {
+  return s
+    .replace(EMAIL_ADDRESS, (m) => (contacts.has(`mail:${m.toLowerCase()}`) ? TAKEN : m))
+    .replace(ANSWER_DOMAIN, (m) => (contacts.has(`web:${m.toLowerCase()}`) ? TAKEN : m))
+    .replace(PHONE_RUN, (m, at: number, whole: string) =>
+      contacts.has(`tel:${phoneKey(m)}`) && hasPhone(m, []) && !runsOn(whole.slice(0, at), whole.slice(at + m.length)) ? TAKEN : m,
+    );
+}
+
+function anyContact(plain: string, language: SampleAgentLanguage): GuardRefusal | null {
   if (EMAIL_RE.test(plain)) return "email";
   if (URL_RE.test(plain)) return "url";
   return hasPhone(plain, wordNumbers(plain, language)) ? "phone" : null;
 }
 
-/** Why `answer` may not be spoken, given the numbers of the text; null = it may. */
-export function guardRefusal(answer: string, allowed: ReadonlySet<string>, language: SampleAgentLanguage): GuardRefusal | null {
-  const contact = contactIn(answer, language);
+/** A web address, an e-mail address or a phone number in `s` that is not exactly in the text; null when there is none. */
+export function contactIn(s: string, language: SampleAgentLanguage, facts?: TextFacts): GuardRefusal | null {
+  const plain = plainDigits(s);
+  return anyContact(facts ? withoutKnown(plain, facts.contacts) : plain, language);
+}
+
+/** Why `answer` may not be spoken, given what the text holds; null = it may. */
+export function guardRefusal(answer: string, facts: TextFacts, language: SampleAgentLanguage): GuardRefusal | null {
+  const s = withoutKnown(plainDigits(answer), facts.contacts);
+  const contact = anyContact(s, language);
   if (contact) return contact;
-  const s = plainDigits(answer);
-  return [...digitNumbers(s), ...wordNumbers(s, language)].every((n) => allowed.has(n.value)) ? null : "number";
+  return [...digitNumbers(s), ...wordNumbers(s, language)].every((n) => facts.numbers.has(n.value)) ? null : "number";
 }
