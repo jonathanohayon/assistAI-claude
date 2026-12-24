@@ -246,14 +246,15 @@ async function main() {
     assert.ok(on.includes('data-step="details"'), `${l}: open → step 1`);
     for (const s of ["details", "test", "number"] as const) assert.ok(on.includes(esc(A.wizard.steps[s])), `${l}: indicator names ${s}`);
     assert.ok(on.includes('aria-current="step"') && (on.match(/aria-current="step"/g) ?? []).length === 1, `${l}: one current step`);
-    assert.equal((on.match(/<input\b(?![^>]*type="radio")/g) ?? []).length, 2, `${l}: name + address`);
+    assert.equal((on.match(/<input\b(?![^>]*type="radio")/g) ?? []).length, 1, `${l}: the name alone (a new agent starts on the demo: no address to type)`);
     assert.equal((on.match(/<select\b/g) ?? []).length, 1, `${l}: the role`);
-    assert.equal((on.match(/<input type="radio"/g) ?? []).length, 3, `${l}: only the server's recommended voices`);
+    const voiceRadios = [...on.matchAll(/<input type="radio"[^>]*>/g)].map((m) => m[0]).filter((m) => /name="[^"]*-voice"/.test(m));
+    assert.equal(voiceRadios.length, 3, `${l}: only the server's recommended voices`);
     assert.ok(!on.includes('value="8"') && !on.includes('value="9"'), `${l}: a non-recommended voice is never listed`);
-    assert.ok([...on.matchAll(/<input type="radio"[^>]*>/g)].map((m) => m[0].includes('checked=""')).join() === "true,false,false", `${l}: the account's voice isn't listed → the first recommended one is preselected`);
+    assert.ok(voiceRadios.map((m) => m.includes('checked=""')).join() === "true,false,false", `${l}: the account's voice isn't listed → the first recommended one is preselected`);
     assert.ok(on.includes(esc(A.wizard.details.voiceLater)), `${l}: "you can change the voice later"`);
     assert.ok(on.includes(`data-next="details"`) && !on.includes("data-claim") && !on.includes("tel:"), `${l}: nothing to claim on step 1`);
-    assert.ok(on.includes(esc(A.wizard.details.urlHelp.replace("{ports}", A.wizard.details.ports.replace("{first}", "443").replace("{second}", "8443")))), `${l}: the server's ports in the help`);
+    assert.ok(on.includes('data-agent-choice="demo"') && !on.includes(esc(A.wizard.details.urlHelp.split("{")[0])), `${l}: the demo is chosen: no address help (its ports: vox-sample-address.test.ts)`);
     assert.ok(!on.includes(LABEL), `${l}: no numberLabel`);
     // Resume: unknown id → 404; with a number → its settings; numberless → step 3.
     const numberless = conn({ name: "sans-numero", numberE164: null, state: "online" });
@@ -461,6 +462,40 @@ async function main() {
   assert.deepEqual(detailsProblem({ ...base, name: "x".repeat(81) }, opts), { field: "name", reason: "too_long" });
   assert.deepEqual(detailsProblem({ ...base, voiceId: "hugo" }, opts), { field: "voice", reason: "invalid" }, "a voice the picker doesn't list");
   assert.deepEqual(detailsProblem({ ...base, url: "" }, { ...opts, urlKept: true }), null, "a resumed agent keeps its address");
+
+  // 3b-demo. The demo agent has no server of the customer's to verify Tamara with: no secret to copy, straight to the test.
+  {
+    const demoUrl = "https://demo.example.test/sample-agent";
+    const f = fakeServer({ create: () => CREATED(), update: () => ({ status: 200, body: { connector: {} } }) });
+    const w = createWizard({ ...input(f), initialUrl: demoUrl, demoUrl });
+    w.setName("agent-commandes");
+    await Promise.all([w.submitDetails(), w.submitDetails()]);
+    assert.equal(f.of("create").length, 1);
+    assert.deepEqual([w.get().step, w.get().secret], ["test", null], "the demo: one Continuer, no secret shown");
+    assert.ok(!JSON.stringify(w.get()).includes(SECRET), "and none in the state on screen");
+    // Back, then their own agent instead: its secret, once, as when they start with it.
+    w.back();
+    await w.submitDetails();
+    assert.deepEqual([w.get().step, w.get().secret, f.of("update").length], ["test", null, 0], "back and forth on the demo: still none");
+    w.back();
+    w.setUrl("https://agent.example.test/tamara");
+    await w.submitDetails();
+    assert.equal(f.of("update").length, 1);
+    assert.deepEqual([w.get().step, w.get().secret], ["details", SECRET], "their own agent replaces the demo: the secret holds step 1");
+    await w.submitDetails();
+    assert.deepEqual([w.get().step, w.get().secret, f.of("update").length], ["test", null, 1], "then the test");
+    w.back();
+    w.setName("devis-atelier");
+    await w.submitDetails();
+    assert.equal(w.get().secret, null, "shown once");
+    // The customer's own address, on the same wizard: its secret still holds step 1.
+    const g = fakeServer({ create: () => CREATED() });
+    const own = createWizard({ ...input(g), initialUrl: demoUrl, demoUrl });
+    own.setName("agent-commandes");
+    own.setUrl("https://agent.example.test/tamara");
+    await own.submitDetails();
+    assert.deepEqual([own.get().step, own.get().secret], ["details", SECRET], "my own agent: the secret, once");
+  }
 
   // 3b. Step 1: nothing sent on a bad field; the create carries NO number; the secret once.
   {
