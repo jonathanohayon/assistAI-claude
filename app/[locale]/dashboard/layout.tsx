@@ -258,7 +258,8 @@ async function DashboardShell({
         <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-2 px-4 py-3 sm:px-6 sm:py-4">
           <div className="flex items-center gap-4">
             <Link href="/">
-              <Logo />
+              {/* A narrow phone (320): the picture alone, or the bar is wider than the screen. */}
+              <Logo className="max-[360px]:[&_[data-wordmark]]:hidden" />
             </Link>
             <span className="hidden h-4 w-px bg-[var(--color-border)] sm:block" />
             <p className="hidden text-sm text-[var(--color-muted-foreground)] sm:block">
@@ -271,9 +272,10 @@ async function DashboardShell({
               // NextLink raw (pas locale-aware) — /admin n'a pas de version
               // sous [locale] (interface admin volontairement non-i18n).
               // Le Link de @/i18n/navigation préfixerait → /en/admin → 404.
+              // On a phone it lives in the avatar's menu: no room for it here.
               <NextLink
                 href="/admin"
-                className="inline-flex items-center rounded-full bg-[var(--color-primary)]/10 px-3 py-1.5 text-xs font-medium text-[var(--color-primary)] hover:bg-[var(--color-primary)]/20"
+                className="hidden items-center rounded-full bg-[var(--color-primary)]/10 px-3 py-1.5 text-xs font-medium text-[var(--color-primary)] hover:bg-[var(--color-primary)]/20 sm:inline-flex"
               >
                 {t("admin")}
               </NextLink>
@@ -281,6 +283,7 @@ async function DashboardShell({
             <UserMenu
               email={session.user.email ?? ""}
               initials={getInitials(me?.displayName, session.user.email)}
+              isAdmin={me?.role === "admin"}
               logoutAction={handleLogout}
             />
           </div>
