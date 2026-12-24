@@ -45,7 +45,7 @@
 import { parseContains } from "../number-contains";
 import type { ConnectorMode } from "../types";
 import { CONNECTOR_NAME_MAX } from "../validate";
-import { connectorRequests, storedTestPassed, testAfterChange, voidsTest, type FetchLike, type TestState } from "./connector-requests";
+import { connectorRequests, storedTestPassed, testAfterModeChange, type FetchLike, type TestState } from "./connector-requests";
 import {
   CLAIM_BLOCKING,
   CLAIM_RETRY_SAME_KEY,
@@ -292,8 +292,6 @@ export function createWizard(input: WizardInput) {
   let claimInFlight: Promise<void> | null = null;
   /** The latest search: an older one's answer (the country changed meanwhile) is dropped. */
   let search = 0;
-  /** Counts the changes that void a test: a test started before one is dropped when it lands. */
-  let tested = 0;
 
   /** keepClaimError: the automatic re-proposal after a stale offer keeps its line. */
   const proposeNow = async (keepClaimError = false) => {
@@ -412,11 +410,13 @@ export function createWizard(input: WizardInput) {
         if (!r.ok) return set({ busy: false, problem: formProblem(r.refused, r.fields) });
         input.onChanged?.();
         saved = { ...saved!, ...body, url: body.url ?? saved!.url, ...(body.voiceConfig ?? saved!.voiceConfig ? { voiceConfig: body.voiceConfig ?? saved!.voiceConfig } : {}) };
-        // Another address or mode voids the last test, as on the server (last_test_at / last_test_ok): the step follows.
-        if (voidsTest(body)) {
-          tested++;
-          set({ busy: false, test: testAfterChange(state.test, body), lastTest: { lastTestAt: null, lastTestOk: null } });
-        } else set({ busy: false });
+        // A saved mode change voids the last test (its budget was the old mode's).
+        // The server clears last_test_at / last_test_ok on a mode change: the step follows.
+        set(
+          body.mode !== undefined
+            ? { busy: false, test: testAfterModeChange(state.test), lastTest: { lastTestAt: null, lastTestOk: null } }
+            : { busy: false },
+        );
         if (demoSecret && saved.url !== input.demoUrl) {
           // Their own agent replaces the demo: its secret now, once, as after a create.
           set({ secret: demoSecret, problem: null });
@@ -429,10 +429,7 @@ export function createWizard(input: WizardInput) {
     async runTest(language?: string) {
       if (!writable || !state.connector || state.test === "running") return;
       set({ test: "running" });
-      const mine = tested;
       const r = await tests.testRecorded(state.connector.id, language);
-      // The address or the mode changed meanwhile: this answer is about the old one.
-      if (mine !== tested) return;
       // A pass counts for the stepper only once the server stored it (its lastTestAt).
       set({ test: r.outcome, ...(r.stored ? { lastTest: r.stored } : {}) });
       // A stored result can move the agent's state: the rail's mark follows.

@@ -24,8 +24,7 @@ import {
   type FetchLike,
   type PatchResult,
   type TestState,
-  testAfterChange,
-  voidsTest,
+  testAfterModeChange,
 } from "./connector-requests";
 
 /** What the editor needs of a connector (never its secret, never the admin's number label). */
@@ -128,8 +127,6 @@ export function createConnectorEditor({ connector, writable, fetchImpl, saved, .
     test: null,
     deleted: false,
   };
-  /** Counts the changes that void a test: a test started before one is dropped when it lands. */
-  let tested = 0;
   const listeners = new Set<() => void>();
   const set = (patch: Partial<ConnectorEditorState>) => {
     const next = { ...state, ...patch };
@@ -148,11 +145,7 @@ export function createConnectorEditor({ connector, writable, fetchImpl, saved, .
   const send = async (body: ConnectorPatchBody): Promise<PatchResult> => {
     const r = await req.patch(state.connector.id, body);
     if (r.ok) {
-      // Another address, mode or secret voids the last test: the server clears it, the page never shows the old one.
-      const voided = voidsTest(body);
-      if (voided) tested++;
-      const connector = r.connector ?? state.connector;
-      if (r.connector || voided) set({ connector: voided ? { ...connector, lastTestAt: null, lastTestOk: null } : connector, test: testAfterChange(state.test, body) });
+      if (r.connector) set({ connector: r.connector });
       if (r.convertedId) handlers.onConverted?.(r.convertedId);
       handlers.onChanged?.();
     }
@@ -197,7 +190,9 @@ export function createConnectorEditor({ connector, writable, fetchImpl, saved, .
       if (!r.ok) return set({ busy: false, status: { kind: "refused", refused: r.refused } });
       // What was just saved becomes the base (the address stays shown).
       const next: ConnectorDraft = { ...state.draft, url: state.draft.url.trim(), name: r.connector?.name ?? state.draft.name, mode: r.connector?.mode ?? state.draft.mode };
-      set({ busy: false, base: next, draft: next, status: { kind: "saved" } });
+      // A saved mode change voids the last test (its budget was the old mode's).
+      const test = body.mode !== undefined ? testAfterModeChange(state.test) : state.test;
+      set({ busy: false, base: next, draft: next, status: { kind: "saved" }, test });
     },
     async setEnabled(enabled: boolean) {
       if (!writable || state.busy) return;
@@ -234,10 +229,7 @@ export function createConnectorEditor({ connector, writable, fetchImpl, saved, .
     async runTest(language?: string) {
       if (!writable || state.test === "running") return;
       set({ test: "running" });
-      const mine = tested;
       const r = await req.testRecorded(state.connector.id, language);
-      // The address, the mode or the secret changed meanwhile: this answer is about the old one.
-      if (mine !== tested) return;
       // The stored result updates the "Dernier test" row at once (no reload).
       set({ test: r.outcome, ...(r.stored ? { connector: { ...state.connector, ...r.stored } } : {}) });
       // A stored result can move the agent's state (online / unreachable): the rail's mark follows.

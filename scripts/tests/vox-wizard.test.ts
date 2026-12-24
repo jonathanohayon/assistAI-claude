@@ -57,13 +57,11 @@ import {
   type CreateRefusal,
   type ProposeRefusal,
 } from "../../lib/connectors/client/wizard-requests";
-import { SAMPLE_AGENT_URL } from "../../lib/sample-agent";
-import { CLAIM_IN_PROGRESS_TRIES, createWizard, detailsProblem, wizardTestDone, type WizardInput } from "../../lib/connectors/client/wizard-store";
-import { testAfterChange, testAfterModeChange, testOutcome } from "../../lib/connectors/client/connector-requests";
+import { CLAIM_IN_PROGRESS_TRIES, createWizard, detailsProblem, type WizardInput } from "../../lib/connectors/client/wizard-store";
+import { testAfterModeChange, testOutcome } from "../../lib/connectors/client/connector-requests";
 import { testStateMessage } from "../../components/vox/test-result";
 import { voxT } from "../../components/vox/i18n";
 import { wizardUrlProblem } from "../../lib/connectors/client/wizard-url";
-import { NUMBER_GATE_REFUSALS, type NumberStanding } from "../../lib/connectors/number-cost-kind";
 import type { ConnectorsPageView, ConnectorView } from "../../lib/connectors/types";
 import { ALLOWED_PORTS, checkAgentUrlShape } from "../../lib/net/safe-url";
 import { SITE_HEADER } from "../../lib/site-from-headers";
@@ -1031,43 +1029,6 @@ async function main() {
     const off = wrap(l, await renderAgentsPage(l, deps(page, PROD)));
     assert.ok(!off.includes("?agent="), `${l}: write off → no Reprendre`);
   }
-  // A reload after the create (walk-through 25/12): step 1 names the unfinished agent and leads to it, never an empty start that takes the trial's last place.
-  for (const l of VOX_LOCALES) {
-    const D = VOX_MESSAGES[l].Vox.account.wizard;
-    const older = conn({ name: "premier", numberE164: null, state: "online" });
-    const newer = { ...conn({ name: "second", numberE164: null, state: "online" }), id: "33333333-3333-4333-8333-333333333333" };
-    const at = (cs: ConnectorView[], standing: NumberStanding = { cost: "plan", refusal: null }, env: Record<string, string | undefined> = DRY) => wizardPage(l, { ...deps(pageOf(cs), env), loadNumberStanding: async () => standing });
-    const fresh = await at([older, newer]);
-    assert.ok(fresh.includes(esc(D.details.unfinished.replace("{name}", "second"))), `${l}: the newest unfinished agent, by its name`);
-    assert.ok(fresh.includes(`href="/${l}/compte/agents/nouveau?agent=${newer.id}"`), `${l}: the way to it`);
-    assert.ok(!fresh.includes("premier"), `${l}: one offer only`);
-    assert.ok(fresh.includes('data-next="details"'), `${l}: a suggestion only: the form is still there`);
-    assert.ok(!(await at([conn({ name: "avec-numero" })])).includes("data-unfinished"), `${l}: every agent has its number → no offer`);
-    assert.ok((await at([older, conn({ name: "avec-numero" })])).includes(`?agent=${older.id}"`), `${l}: an agent with its number is never the one named`);
-    // Only when going on leads to a number.
-    for (const refusal of NUMBER_GATE_REFUSALS) assert.ok(!(await at([older, newer], { cost: null, refusal })).includes("data-unfinished"), `${l}: ${refusal} → no offer`);
-    assert.ok(!(await at([older, newer], undefined, WRITE_ON)).includes("data-unfinished"), `${l}: numbers closed → no offer`);
-    assert.ok(!(await at([{ ...older, enabled: false }])).includes("data-unfinished"), `${l}: switched off → no offer`);
-    assert.ok((await at([older, { ...newer, enabled: false }])).includes(`?agent=${older.id}"`), `${l}: the newest one that is switched on`);
-    // « Continuer avec cet agent » stays on the same page (?agent= changes): another key, or React keeps the empty step 1.
-    const keyOf = async (agent: string | null) => {
-      const find = (x: unknown): ReactElement | null => {
-        if (Array.isArray(x)) return x.map(find).find(Boolean) ?? null;
-        const e = x as (ReactElement<{ children?: unknown }> & { type: unknown }) | null;
-        if (!e || typeof e !== "object" || !("props" in e)) return null;
-        return e.type === AgentWizard ? e : find(e.props.children);
-      };
-      const found = find(await renderWizardPage(l, deps(pageOf([older, newer]), DRY), agent));
-      assert.ok(found, `${l}: the page holds the wizard`);
-      return found.key;
-    };
-    const keys = [await keyOf(null), await keyOf(older.id), await keyOf(newer.id)];
-    assert.equal(new Set(keys).size, 3, `${l}: a new agent and each resumed one: a wizard of its own`);
-    // On the way back: the secret is said to be shown once (own address only), never shown again.
-    const resume = (url: string) => wrap(l, h(AgentWizard, { locale: l, numbersOpen: false, allowedPorts: ALLOWED_PORTS, resume: { id: newer.id, name: "second", mode: "lead", url }, supportEmail: null, supportUrl: null, voiceChoice: null }));
-    assert.ok(resume("https://agent.example.test").includes(esc(D.number.secretOnce)) && resume("https://agent.example.test").includes(`href="/${l}/compte/agents/${newer.id}"`), `${l}: own agent: the secret's line`);
-    assert.ok(!resume(SAMPLE_AGENT_URL).includes("data-secret-once"), `${l}: the demo agent has no secret to copy`);
-  }
   console.log("  ✓ numberless agent: À terminer + its line + Reprendre (write open), counted");
 
   // ── 8. Copy rules + the voice list ──────────────────────────────────────
@@ -1205,44 +1166,6 @@ async function main() {
       const { w } = await run(false);
       assert.ok(typeof w.get().test === "object" && w.get().test !== null, "a name change keeps the test");
     }
-    // Another ADDRESS (walk-through 25/12): the old agent's « a répondu » and its tick never survive it, a late answer neither.
-    {
-      let release: (() => void) | null = null;
-      const f = fakeServer({ create: () => CREATED(), test: () => PASS, update: () => ({ status: 200, body: { connector: {} } }) });
-      const slow: typeof f.fetchImpl = async (u, i) => {
-        const r = await f.fetchImpl(u, i);
-        if (release === null || !String(u).includes("test")) return r;
-        await new Promise<void>((ok) => (release = ok));
-        return r;
-      };
-      const w = createWizard({ ...input(f), fetchImpl: slow });
-      w.setName("a");
-      w.setUrl("https://agent.example.test");
-      await w.submitDetails();
-      await w.submitDetails();
-      await w.runTest("fr");
-      assert.ok(wizardTestDone(w.get()), "presence: the first address passed");
-      w.back();
-      w.setUrl("https://other.example.test");
-      await w.submitDetails();
-      assert.deepEqual(f.of("update").at(-1)!.body, { url: "https://other.example.test" });
-      assert.equal(w.get().test, null, "a new address: nothing tested yet");
-      assert.equal(wizardTestDone(w.get()), false, "no tick on « Testez »");
-      release = () => {};
-      const late = w.runTest("fr");
-      await new Promise((ok) => setTimeout(ok, 5));
-      w.back();
-      w.setUrl("https://third.example.test");
-      await w.submitDetails();
-      release();
-      await late;
-      assert.equal(w.get().test, null, "a test of the old address that lands late is dropped");
-      assert.equal(wizardTestDone(w.get()), false);
-    }
-    assert.equal(testAfterChange({ kind: "ok", ms: 1 }, { url: "x" }), null);
-    assert.equal(testAfterChange({ kind: "ok", ms: 1 }, { rotateSecret: true }), null);
-    assert.equal(testAfterChange({ kind: "ok", ms: 1 }, { mode: "voice" }), "mode_changed");
-    assert.deepEqual(testAfterChange({ kind: "ok", ms: 1 }, {}), { kind: "ok", ms: 1 }, "anything else keeps it");
     // The pure rule, and its mutant (identity) is caught.
     assert.equal(testAfterModeChange({ kind: "ok", ms: 1 }), "mode_changed");
     assert.equal(testAfterModeChange({ kind: "failed", reason: "timeout" }), "mode_changed");

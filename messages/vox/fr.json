@@ -1111,8 +1111,6 @@
               "generic": "L'enregistrement a échoué. Réessayez."
             }
           },
-          "unfinished": "Vous avez déjà commencé avec « {name} ».",
-          "unfinishedLink": "Continuer avec cet agent",
           "helpQuestion": "Besoin d'aide pour créer l'adresse ?",
           "helpLink": "Démarrer en cinq minutes",
           "sendsTitle": "Ce que Tamara envoie",
@@ -1167,8 +1165,6 @@
           },
           "off": "Les numéros ouvrent bientôt. Votre agent est enregistré : vous lui attribuerez son numéro depuis Mes agents.",
           "resumed": "Cet agent est enregistré sans numéro. Attribuez-lui son numéro pour qu'il réponde.",
-          "secretOnce": "Le secret de cet agent n'est affiché qu'une fois, à sa création. Si vous ne l'avez pas copié, régénérez-le.",
-          "secretOnceLink": "Ouvrir la page de l'agent",
           "claimed": "Le numéro de votre agent",
           "call": "Appelez-le",
           "callLabel": "Appeler le {number}",

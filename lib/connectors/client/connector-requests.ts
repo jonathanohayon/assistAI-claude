@@ -96,25 +96,6 @@ export function testAfterModeChange(test: TestState): TestState {
   return test !== null && typeof test === "object" && (test.kind === "ok" || test.kind === "failed") ? "mode_changed" : test;
 }
 
-/** What a saved write changed, as far as the test goes. */
-export type TestedChange = { mode?: unknown; url?: unknown; rotateSecret?: unknown };
-
-/** The write voids the last test: another address, another secret or another time budget. The server clears its stored test on the same three. */
-export function voidsTest(c: TestedChange): boolean {
-  return c.mode !== undefined || c.url !== undefined || c.rotateSecret !== undefined;
-}
-
-/**
- * The screen's test after a saved write. Another address or secret: nothing was tested yet (null), never the old
- * agent's « a répondu ». Another mode alone: « mode_changed ». A test in flight belongs to what was there before
- * (null; its late answer is dropped by the caller).
- */
-export function testAfterChange(test: TestState, c: TestedChange): TestState {
-  if (!voidsTest(c)) return test;
-  if (c.url !== undefined || c.rotateSecret !== undefined || test === "running") return null;
-  return testAfterModeChange(test);
-}
-
 /** The route's `ms`: a non-negative safe integer, else null (never a guess). */
 const msOf = (v: unknown): number | null => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null);
 
