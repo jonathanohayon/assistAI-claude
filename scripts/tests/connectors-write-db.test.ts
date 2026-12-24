@@ -361,7 +361,7 @@ async function main() {
   assert.equal((await rowsOf(PAID))[0].name, "Renamed", "rotate keeps the other fields");
   const all = (await rows<{ t: string }>(sql`SELECT coalesce(string_agg(message || coalesce(metadata::text, ''), ' '), '') AS t FROM events`))[0].t;
   assert.ok(!all.includes(secret1) && !all.includes(secret2) && !all.includes("bot1.example.com/hook") && !all.includes("mock-query"), "events carry no secret, url path or query");
-  assert.deepEqual((await eventsOf(PAID, "connector_updated")).map((e) => (e.metadata as { fields: string[] }).fields), [["name"], ["secretRotated"]], "updated events name the fields only");
+  assert.deepEqual((await eventsOf(PAID, "connector_updated")).map((e) => (e.metadata as { fields: string[] }).fields), [["name"], ["secretRotated", "testCleared"]], "updated events name the fields only");
   const pBad = await patch(X, { phoneNumberId: num(2) });
   assert.deepEqual([pBad.status, pBad.body.error], [400, "number_not_editable"], "the number can't be changed in B4");
   const pUnsafe = await patch(X, { url: "https://private.example.com/hook" });
