@@ -66,7 +66,7 @@ function check(name: string, fn: () => void) {
 
 /** The chips of a rendered card: [id, pressed, text, the button's attributes]. */
 function chipsOf(html: string) {
-  return [...html.matchAll(/<button([^>]*)data-vx-try-question="([a-z]+)"[^>]*>([^<]*)<\/button>/g)].map((m) => ({
+  return [...html.matchAll(/<button([^>]*)data-vx-try-question="([a-z0-9]+)"[^>]*>([^<]*)<\/button>/g)].map((m) => ({
     id: m[2],
     attrs: m[0].slice(0, m[0].indexOf(">")),
     pressed: /aria-pressed="true"/.test(m[0]),
@@ -181,7 +181,7 @@ async function main() {
   console.log("2. driven (mock fetch)");
   const realFetch = globalThis.fetch;
   type Sent = Record<string, unknown>;
-  const drive = async (l: VoxLocale, reply: (body: Sent) => { status: number; body: unknown }, steps: (p: () => ViewProps, render: () => string) => Promise<void>, sampleAgent = true) => {
+  const drive = async (l: VoxLocale, reply: (body: Sent) => { status: number; body: unknown }, steps: (p: () => ViewProps, render: () => string) => Promise<void>, sampleAgent = true, demo: ViewProps["demo"] = null) => {
     const sent: Sent[] = [];
     globalThis.fetch = (async (_u: string, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body)) as Sent;
@@ -193,7 +193,7 @@ async function main() {
     let el: ReactElement | null = null;
     const Probe = () => {
       driver.cursor = 0;
-      el = AgentTester({ locale: l, sampleAgent }) as ReactElement;
+      el = AgentTester({ locale: l, sampleAgent, demo }) as ReactElement;
       return el;
     };
     const render = () => renderPublic(l, h(Probe));
@@ -273,6 +273,82 @@ async function main() {
   assert.equal(publicAgentTestBody("u", "fr"), '{"url":"u","language":"fr"}');
   assert.equal(publicAgentTestBody("u", "fr", "milk"), '{"url":"u","language":"fr","question":"milk"}');
   console.log("  ✓ fr/en: each chip click sends its id at once; in flight a second click sends nothing; own button = exactly { url, language }; own address never sends a question; two bubbles with the mock answer");
+
+  // ── 2b. A published demo (lib/demo-agent): its name, its questions, and what a tab left open does ──
+  {
+    const { tryDemo, publicDemoQuestions, demoQuestionId } = await import("../../lib/demo-agent/public");
+    const qa = (n: string) => ({ question: `Question ${n} ?`, answer: `Réponse ${n}.` });
+    const published = (name: string, tag: string) =>
+      ({
+        text: "x",
+        at: "2026-12-24T08:00:00.000Z",
+        version: 1,
+        prepared: { name, greeting: { fr: "f", en: "e" }, questions: { fr: ["un", "deux", "trois"].map((n) => qa(`${n} ${tag}`)), en: ["one", "two", "three"].map((n) => qa(`${n} ${tag}`)) }, names: [] },
+      }) as Parameters<typeof tryDemo>[0];
+    const option = (html: string) => dec(html.match(/<option value="sample"[^>]*>([^<]*)<\/option>/)![1]);
+    const status = (html: string) => textOf(html.match(/role="status">([\s\S]*?)<\/p>/)![1]).trim();
+    const A = published("Atelier Exemple", "A");
+    const B = published("Comptoir Exemple", "B");
+    for (const l of VOX_LOCALES) {
+      const V = VOX_MESSAGES[l].Vox.tryAgent;
+      const shows = (html: string) => chipsOf(html).map((c) => [c.id, c.text]);
+      const coffee = TRY_QUESTION_IDS.map((q) => [q, SAMPLE_QUESTIONS[l][q]]);
+      const of = (p: typeof A) => publicDemoQuestions(p)[l].map((q) => [q.id, q.text]);
+      // nothing published: the card exactly as before
+      assert.equal(tryDemo(null, l), null);
+      const plain = view(l, { sampleAgent: true, choice: "sample", demo: null });
+      assert.equal(plain, view(l, { sampleAgent: true, choice: "sample" }));
+      assert.deepEqual([option(plain), shows(plain)], [V.sample, coffee], `${l}: nothing published → the coffee shop`);
+      // published: its name and its own questions, nothing left of the coffee shop
+      const on = view(l, { sampleAgent: true, choice: "sample", demo: tryDemo(A, l) });
+      assert.deepEqual([option(on), shows(on)], [l === "fr" ? "Démo : Atelier Exemple" : "Demo: Atelier Exemple", of(A)], `${l}: the published demo`);
+      assert.doesNotMatch(on, /café|coffee/i, `${l}: no coffee left`);
+      assert.match(on, /data-vx-try-published=""/, `${l}: its questions wrap`);
+      assert.doesNotMatch(plain, /data-vx-try-published/, `${l}: the coffee shop's chips are drawn as before`);
+      // a name: 20 characters shown whole, 21 → « Agent de démo », never cut
+      for (const [n, want] of [[20, `${l === "fr" ? "Démo : " : "Demo: "}${"n".repeat(20)}`], [21, V.convo.agent]] as const)
+        assert.equal(option(view(l, { sampleAgent: true, choice: "sample", demo: tryDemo(published("n".repeat(n), "A"), l) })), want, `${l}: a name of ${n}`);
+      // a published chip sends ITS id
+      const id = demoQuestionId(publicDemoQuestions(A)[l][1].text);
+      let html = "";
+      const ok = await drive(l, () => ({ status: 200, body: { ok: true, ms: 0, fitsVoice: true, sample: { question: "q", answer: "a" } } }), async (p, render) => {
+        await p().onQuestion!(id);
+        html = render();
+      }, true, tryDemo(A, l));
+      assert.deepEqual([ok.map((b) => b.question), bubblesOf(html).length, option(html)], [[id], 2, option(on)], `${l}: the published chip's id is sent`);
+      // the tab was open before: 409 → today's questions, one sentence, no name we don't know; the next chip works
+      const changed = { status: 409, body: { error: "question_changed", questions: publicDemoQuestions(B) } };
+      for (const [from, first] of [[null, "milk"], [A, id]] as const) {
+        const sent = await drive(l, () => changed, async (p, render) => {
+          await p().onQuestion!(first);
+          html = render();
+          assert.deepEqual([option(html), shows(html), status(html)], [V.convo.agent, of(B), V.changed], `${l}: today's questions, from ${from ? "another demo" : "the coffee shop"}`);
+          assert.deepEqual(chipsOf(html).filter((c) => c.pressed || /aria-disabled/.test(c.attrs)), [], `${l}: free, none pressed`);
+          await p().onQuestion!(of(B)[0][0]);
+        }, true, tryDemo(from, l));
+        assert.deepEqual(sent.map((b) => b.question), [first, of(B)[0][0]]);
+      }
+      // taken back to the coffee shop: the server doesn't know the id (400) → the coffee shop's questions, never « this address can't be read »
+      await drive(l, () => ({ status: 400, body: { error: "invalid_body" } }), async (p, render) => {
+        await p().onQuestion!(id);
+        html = render();
+      }, true, tryDemo(A, l));
+      assert.deepEqual([option(html), shows(html), status(html)], [V.sample, coffee, V.changed], `${l}: back to the coffee shop`);
+      // … a 400 to anything else keeps its own sentence; a 409 we can't read is an ordinary failure
+      await drive(l, () => ({ status: 400, body: { error: "invalid_body" } }), async (p, render) => {
+        await p().onQuestion!("milk");
+        assert.equal(status(render()), V.refused.invalid_body);
+      });
+      for (const body of [{ error: "question_changed" }, { error: "question_changed", questions: { [l]: [{ id: 1, text: "x" }] } }, { error: "other", questions: publicDemoQuestions(B) }])
+        await drive(l, () => ({ status: 409, body }), async (p, render) => {
+          await p().onQuestion!("milk");
+          html = render();
+          assert.ok(status(html) && status(html) !== V.changed, `${l}: an unreadable 409 says it failed`);
+          assert.deepEqual(shows(html), coffee);
+        });
+    }
+    console.log("  ✓ fr/en: a published demo shows its name (whole, or « Agent de démo ») and its questions; published or taken back while the tab is open → today's questions and one sentence");
+  }
 
   // ── 3. Bubbles: text, hero classes, static; no time line ──────────────────
   console.log("3. the bubbles");

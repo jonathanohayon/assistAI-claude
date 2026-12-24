@@ -311,8 +311,8 @@ async function main() {
     // #669: + the voice row's prop, only under the server-read `voiceTry` (vox-claims C7 pins how it is read)
     assert.match(
       page,
-      /<AgentTester\s+locale=\{locale\}\s+sampleAgent=\{VOX_SAMPLE_AGENT_LIVE\}\s+voiceWay=\{micTest \? \{ signupHref: signUpPath\("vox", locale\), micLabel: t\("account\.voiceStyle\.mic\.idle"\) \} : undefined\}\s+voiceTry=\{voiceTry \? \{ signupHref: signUpPath\("vox", locale\) \} : undefined\}\s+\/>/,
-      "the page passes the code constant + (mic test on) the sign-up page and the mic button's real label + (voice try on) the voice row",
+      /<AgentTester\s+locale=\{locale\}\s+sampleAgent=\{VOX_SAMPLE_AGENT_LIVE\}\s+demo=\{tryDemo\(published, locale\)\}\s+voiceWay=\{micTest \? \{ signupHref: signUpPath\("vox", locale\), micLabel: t\("account\.voiceStyle\.mic\.idle"\) \} : undefined\}\s+voiceTry=\{voiceTry \? \{ signupHref: signUpPath\("vox", locale\) \} : undefined\}\s+\/>/,
+      "the page passes the code constant + the published demo + (mic test on) the sign-up page and the mic button's real label + (voice try on) the voice row",
     );
     for (const l of VOX_LOCALES) {
       const html = await landing(l, true);

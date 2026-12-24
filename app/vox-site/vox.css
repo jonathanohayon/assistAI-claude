@@ -4495,6 +4495,12 @@
       text-align: center;
     }
   }
+  /* A published demo's questions are an admin's text (160 characters at most): they wrap at every width. */
+  .vx-try__chips[data-vx-try-published] .vx-btn {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: start;
+  }
   /* the chosen chip: the kit's SELECTED state, as the choice rows
      (.vx-voices__row:has(input:checked)): a yellow fill, ink text, an ink
      edge (drawn as the secondary's ring: no layout shift), no lift. Ink on

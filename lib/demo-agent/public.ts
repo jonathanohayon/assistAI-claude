@@ -2,7 +2,7 @@
 // crypto), no I/O. Nothing published → the coffee shop's three questions, under their own ids.
 import { createHash } from "node:crypto";
 
-import { DEMO_PRESET_LANGUAGES, demoLabel, normalizeQuestion, type DemoPresetLanguage, type DemoPublished } from "@/lib/demo-agent/contract";
+import { DEMO_LABEL_MAX, DEMO_PRESET_LANGUAGES, demoLabel, normalizeQuestion, type DemoPresetLanguage, type DemoPublished } from "@/lib/demo-agent/contract";
 import { SAMPLE_QUESTION_IDS, SAMPLE_QUESTIONS } from "@/lib/sample-agent";
 
 export type PublicDemoQuestion = { id: string; text: string };
@@ -22,6 +22,11 @@ export function publicDemoQuestions(p: DemoPublished | null): PublicDemoQuestion
   const of = (l: DemoPresetLanguage): PublicDemoQuestion[] =>
     p ? p.prepared.questions[l].map((q) => ({ id: demoQuestionId(q.question), text: q.question })) : SAMPLE_QUESTION_IDS.map((id) => ({ id, text: SAMPLE_QUESTIONS[l][id] }));
   return { fr: of("fr"), en: of("en") };
+}
+
+/** For the site's own page: null = nothing published (the coffee shop); a name longer than the chip's = no name, never a cut one. */
+export function tryDemo(p: DemoPublished | null, l: DemoPresetLanguage): { label: string | null; questions: PublicDemoQuestion[] } | null {
+  return p && { label: p.prepared.name.length <= DEMO_LABEL_MAX ? p.prepared.name : null, questions: publicDemoQuestions(p)[l] };
 }
 
 export function publicDemo(p: DemoPublished | null): PublicDemo {
