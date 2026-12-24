@@ -328,6 +328,19 @@ async function main() {
         }, true, tryDemo(from, l));
         assert.deepEqual(sent.map((b) => b.question), [first, of(B)[0][0]]);
       }
+      // reading an answer when the demo changes: nothing asks the server until the next pick, so the answer stays; the pick brings the change
+      let picks = 0;
+      const reading = await drive(l, () => (++picks === 1 ? { status: 200, body: { ok: true, ms: 0, fitsVoice: true, sample: { question: "q", answer: "KEPT" } } } : changed), async (p, render) => {
+        await p().onQuestion!(id);
+        html = render();
+        await new Promise((r) => setTimeout(r, 20));
+        assert.equal(render(), html, `${l}: the card doesn't move on its own`);
+        assert.ok(textOf(bubblesOf(html)[1].inner).includes("KEPT") && picks === 1, `${l}: the answer is still there, nothing asked`);
+        assert.deepEqual(shows(html), of(A));
+        await p().onQuestion!(id);
+        html = render();
+      }, true, tryDemo(A, l));
+      assert.deepEqual([reading.length, bubblesOf(html), status(html), shows(html)], [2, [], V.changed, of(B)], `${l}: the change comes with the next pick`);
       // taken back to the coffee shop: the server doesn't know the id (400) → the coffee shop's questions, never « this address can't be read »
       await drive(l, () => ({ status: 400, body: { error: "invalid_body" } }), async (p, render) => {
         await p().onQuestion!(id);
