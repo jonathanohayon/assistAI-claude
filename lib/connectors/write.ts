@@ -588,7 +588,7 @@ export async function patchConnector(a: ConnectorActor, id: string, patch: Conne
         converted = { id: targetId, phoneNumberId: legacy!.row.phoneNumberId };
       }
       const [row] = await tx
-        .select({ id: connectors.id, voiceConfig: connectors.voiceConfig, mode: connectors.mode })
+        .select({ id: connectors.id, voiceConfig: connectors.voiceConfig, mode: connectors.mode, url: connectors.url })
         .from(connectors)
         .where(and(eq(connectors.id, targetId), live(a.userId)))
         .limit(1);
@@ -600,9 +600,10 @@ export async function patchConnector(a: ConnectorActor, id: string, patch: Conne
       if (patch.mode !== undefined) set.mode = patch.mode;
       // A NEW mode has a new time budget (voice 2 s, lead 2.5 s): the last
       // test no longer says whether the agent answers in time, so it is
-      // cleared in this same write and the page asks for a test again. The
-      // same mode written again keeps it.
-      const testCleared = patch.mode !== undefined && patch.mode !== row!.mode;
+      // cleared in this same write and the page asks for a test again. So is
+      // the test of another ADDRESS or of the secret just replaced. The same
+      // mode or address written again keeps it.
+      const testCleared = (patch.mode !== undefined && patch.mode !== row!.mode) || (patch.url !== undefined && patch.url !== row!.url) || secret !== null;
       if (testCleared) {
         set.lastTestAt = null;
         set.lastTestOk = null;
@@ -789,11 +790,14 @@ export async function testConnector(
   let lastTestAt: string | null = null;
   if (id !== LEGACY_CONNECTOR_ID) {
     const at = new Date();
-    await db
+    // Only on the agent that was tested: an address, a mode or a secret changed
+    // while the test ran → nothing stored (lastTestAt null).
+    const kept = await db
       .update(connectors)
       .set({ lastTestAt: at, lastTestOk: result.ok })
-      .where(and(eq(connectors.id, id), live(a.userId)));
-    lastTestAt = at.toISOString();
+      .where(and(eq(connectors.id, id), live(a.userId), eq(connectors.url, url), eq(connectors.mode, mode), stored === null ? isNull(connectors.secret) : eq(connectors.secret, stored)))
+      .returning({ id: connectors.id });
+    if (kept.length) lastTestAt = at.toISOString();
   }
   await logEvent({
     source: source(a),
