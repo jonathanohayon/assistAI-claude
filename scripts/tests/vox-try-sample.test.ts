@@ -305,9 +305,19 @@ async function main() {
       assert.doesNotMatch(on, /café|coffee/i, `${l}: no coffee left`);
       assert.match(on, /data-vx-try-published=""/, `${l}: its questions wrap`);
       assert.doesNotMatch(plain, /data-vx-try-published/, `${l}: the coffee shop's chips are drawn as before`);
-      // a name: 20 characters shown whole, 21 → « Agent de démo », never cut
-      for (const [n, want] of [[20, `${l === "fr" ? "Démo : " : "Demo: "}${"n".repeat(20)}`], [21, V.convo.agent]] as const)
-        assert.equal(option(view(l, { sampleAgent: true, choice: "sample", demo: tryDemo(published("n".repeat(n), "A"), l) })), want, `${l}: a name of ${n}`);
+      // a name: shown whole when it fits the field at 320 px, else « Agent de démo », never cut. Characters are not
+      // enough: « Maison Exemple Lyon2 » (20) is 7 px too wide there, « Atelier des Tilleuls » (20) fits.
+      const named = (n: string) => `${l === "fr" ? "Démo : " : "Demo: "}${n}`;
+      for (const [n, want] of [
+        ["Atelier des Tilleuls", named("Atelier des Tilleuls")],
+        ["Machines à café", named("Machines à café")],
+        ["Maison Dupont", named("Maison Dupont")],
+        ["Café des Tilleuls".normalize("NFD"), named("Café des Tilleuls".normalize("NFD"))],
+        ["Maison Exemple Lyon2", V.convo.agent],
+        ["MAISON EXEMPLE", V.convo.agent],
+        ["i".repeat(21), V.convo.agent],
+      ] as const)
+        assert.equal(option(view(l, { sampleAgent: true, choice: "sample", demo: tryDemo(published(n, "A"), l) })), want, `${l}: ${n}`);
       // a published chip sends ITS id
       const id = demoQuestionId(publicDemoQuestions(A)[l][1].text);
       let html = "";

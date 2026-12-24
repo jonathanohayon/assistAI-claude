@@ -24,9 +24,26 @@ export function publicDemoQuestions(p: DemoPublished | null): PublicDemoQuestion
   return { fr: of("fr"), en: of("en") };
 }
 
-/** For the site's own page: null = nothing published (the coffee shop); a name longer than the chip's = no name, never a cut one. */
+/**
+ * The name's width in the site's font (Archivo regular), in em: each class counts its widest letter, so never too
+ * little. The chip's field holds 226 px at 320 px, its text is 17 px and « Démo : » takes 58: 9.6 em are left.
+ */
+const NAME_MAX_EM = 9.6;
+const NAME_WIDTHS: readonly (readonly [RegExp, number])[] = [
+  [/[ijlI .,:'’îï]/, 0.28],
+  [/[frt-]/, 0.34],
+  [/[a-ln-vx-z0-9àâäçéèêëôöùûüÿñ]/, 0.58],
+  [/[A-LN-VX-ZÀÂÄÇÉÈÊËÎÏÔÖÙÛÜŸÑ]/, 0.8],
+  [/[mwMW&œ]/, 0.94],
+];
+function nameFits(name: string): boolean {
+  const em = [...name.normalize("NFC")].reduce((sum, c) => sum + (NAME_WIDTHS.find(([re]) => re.test(c))?.[1] ?? 1.25), 0);
+  return name.length <= DEMO_LABEL_MAX && em <= NAME_MAX_EM;
+}
+
+/** For the site's own page: null = nothing published (the coffee shop); a name wider than the chip's field on a small phone = no name, never a cut one. */
 export function tryDemo(p: DemoPublished | null, l: DemoPresetLanguage): { label: string | null; questions: PublicDemoQuestion[] } | null {
-  return p && { label: p.prepared.name.length <= DEMO_LABEL_MAX ? p.prepared.name : null, questions: publicDemoQuestions(p)[l] };
+  return p && { label: nameFits(p.prepared.name) ? p.prepared.name : null, questions: publicDemoQuestions(p)[l] };
 }
 
 export function publicDemo(p: DemoPublished | null): PublicDemo {
