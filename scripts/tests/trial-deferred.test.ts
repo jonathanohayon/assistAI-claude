@@ -84,7 +84,7 @@ async function main() {
     const recs: Rec[] = [];
     let lookups = 0;
     const tx = {
-      execute: async () => [{ id: UID, email: EMAIL, locale: "fr", door: null, in_use: false }],
+      execute: async () => [{ id: UID, email: EMAIL, locale: "fr", door: null }],
       transaction: async (cb: (sp: unknown) => Promise<unknown>) => {
         lookups++;
         return cb({

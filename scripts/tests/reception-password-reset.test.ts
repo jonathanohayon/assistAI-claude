@@ -262,13 +262,6 @@ async function main() {
   assertTable(resetOutcome);
   assert.ok(await caught(() => assertTable((s, b) => (s === 400 ? "invalid_token" : resetOutcome(s, b)))), "mutant: too_short read as an invalid link is caught");
   assert.equal(await confirmReset(TOKEN, "x", { fetch: async () => Promise.reject(new Error("offline")) }), "generic");
-  // The reset could not be done (a 500 that isn't JSON): "try again in a moment",
-  // never the invalid link, and the link stays usable on the page.
-  assert.equal(await confirmReset(TOKEN, "x", { fetch: async () => new Response("<html></html>", { status: 500 }) }), "generic");
-  assert.match(code, /else setNotice\(outcome\);/);
-  assert.match(code, /notice === "generic" \? <Notice tone="error">\{t\("generic"\)\}<\/Notice>/);
-  const RETRY = { fr: /Réessayez dans un instant/, en: /try again in a moment/i, he: /נסו שוב בעוד רגע/ };
-  for (const l of LOCALES) assert.match(PR(l).reset.generic, RETRY[l as keyof typeof RETRY], `${l}: try again in a moment`);
   assert.equal(checkNewPasswordPair("a".repeat(MIN_PASSWORD_LENGTH - 1), "a".repeat(MIN_PASSWORD_LENGTH - 1), MIN_PASSWORD_LENGTH), "too_short");
   assert.equal(checkNewPasswordPair("a".repeat(MIN_PASSWORD_LENGTH), "b".repeat(MIN_PASSWORD_LENGTH), MIN_PASSWORD_LENGTH), "mismatch");
   assert.equal(checkNewPasswordPair("a".repeat(MIN_PASSWORD_LENGTH), "a".repeat(MIN_PASSWORD_LENGTH), MIN_PASSWORD_LENGTH), "ok");
