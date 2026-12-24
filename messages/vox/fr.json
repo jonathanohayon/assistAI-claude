@@ -277,7 +277,7 @@
       "start": "Tester l'agent",
       "status": "Une question écrite part vers l'agent ; vous lisez ici s'il répond, et en combien de temps.",
       "sampleStatus": "Choisissez une question : l'agent de démo vous répond ici, par écrit.",
-      "hear": "Pour l'entendre : <link>créez un compte</link>, puis « {micLabel} ».",
+      "hear": "Pour l'entendre : <link>créez un compte</link>, puis « {micLabel} ».",
       "sampleAnswered": {
         "ok": "L'agent de démo a répondu.",
         "fitsBoth": "L'agent de démo a répondu en {seconds} sur cet essai : il convient aux deux modes.",
@@ -338,7 +338,7 @@
           "lost": "La connexion s'est interrompue. Réessayez."
         },
         "retry": "Réessayer",
-        "hear": "Pour entendre votre propre agent : <link>créez un compte</link>, puis « {micLabel} ».",
+        "hear": "Pour entendre votre propre agent : <link>créez un compte</link>, puis « {micLabel} ».",
         "sampleLimited": "Vous avez posé beaucoup de questions écrites à l'agent de démo : réessayez dans quelques minutes, ou <link>créez un compte</link> pour essayer votre propre agent."
       }
     },
@@ -508,7 +508,7 @@
       "engine": "Moteur vocal",
       "engineValue": "moteur vocal temps réel, de voix à voix quand Tamara mène",
       "engineNote": "le même pour tous les agents du compte",
-      "engineNoteChoice": "Le moteur vocal se choisit pour chaque agent, dans « Voix et style ». Par défaut, un agent suit le moteur du compte.",
+      "engineNoteChoice": "Le moteur vocal se choisit pour chaque agent, dans « Voix et style ». Par défaut, un agent suit le moteur du compte.",
       "hold": "Phrase d'attente",
       "holdValue": "dite par Tamara quand elle prête sa voix",
       "holdNote": "si votre agent n'a pas encore répondu après 1,5 s ; quand Tamara mène, elle peut dire un mot d'attente pendant qu'elle interroge votre agent",
@@ -757,7 +757,7 @@
             "desc": "Les {turns} derniers tours au maximum, du plus ancien au plus récent, chacun avec <c>role</c> (<c>user</c> : l'appelant, <c>agent</c> : Tamara) et <c>text</c>. Vide pour un test."
           }
         },
-        "speech": "La question vient de la voix : un nom peut arriver mal orthographié. Rapprochez-le d'une valeur connue plutôt que de répondre « introuvable ».",
+        "speech": "La question vient de la voix : un nom peut arriver mal orthographié. Rapprochez-le d'une valeur connue plutôt que de répondre « introuvable ».",
         "idempotent": "La même requête signée peut arriver deux fois (une nouvelle tentative si la connexion a été coupée) : traitez-la de façon idempotente sur <c>call_id</c> + <c>turn_id</c>.",
         "exampleLink": "Un exemple complet de requête et de réponse, sur Fonctionnement"
       },
@@ -782,14 +782,14 @@
         "body": "L'en-tête <c>{header}</c> porte le HMAC-SHA256 du corps brut, en hexadécimal minuscule, calculé avec le secret de signature de l'agent. Calculez-le sur les octets reçus, avant tout <c>JSON.parse</c> : un corps réencodé ne donne pas la même valeur. Comparez en temps constant et refusez la requête si la valeur diffère.",
         "only": "La signature n'est envoyée que si un secret est défini (c'est toujours le cas pour un agent créé sur Vox Tamara).",
         "secretTitle": "Le secret de signature",
-        "secret": "Chaque agent a son propre secret, créé avec l'agent. Sa valeur n'est affichée qu'une fois, à la création : copiez-la à ce moment-là. Ensuite, la fiche de l'agent indique seulement « Défini ». Si vous l'avez perdue, régénérez-la : un nouveau secret s'affiche une fois, et l'ancien cesse de valoir.",
+        "secret": "Chaque agent a son propre secret, créé avec l'agent. Sa valeur n'est affichée qu'une fois, à la création : copiez-la à ce moment-là. Ensuite, la fiche de l'agent indique seulement « Défini ». Si vous l'avez perdue, régénérez-la : un nouveau secret s'affiche une fois, et l'ancien cesse de valoir.",
         "headerLabel": "Nom de l'en-tête",
         "headerHelp": "Les en-têtes HTTP ne tiennent pas compte de la casse : Node l'expose en minuscules.",
         "workedLabel": "vérifier votre calcul",
         "workedMeta": "HMAC-SHA256",
         "workedCaption": "Un secret fictif et un corps de requête tel qu'il circule, sur une seule ligne. Votre code doit retrouver exactement cette valeur.",
         "verifyTitle": "Vérifier une signature",
-        "verifyBody": "Deux scripts sans dépendance, l'un pour Node, l'autre pour Python. Chacun contient la fonction de vérification à reprendre dans votre serveur, puis l'applique à l'exemple ci-dessus : lancé tel quel, il affiche « ok ».",
+        "verifyBody": "Deux scripts sans dépendance, l'un pour Node, l'autre pour Python. Chacun contient la fonction de vérification à reprendre dans votre serveur, puis l'applique à l'exemple ci-dessus : lancé tel quel, il affiche « ok ».",
         "verify": {
           "runComment": "À lancer tel quel",
           "fnComment": "À reprendre dans votre serveur, sur le corps brut reçu",
@@ -813,8 +813,8 @@
         "voice": "<b>Si Tamara prête seulement sa voix</b>, elle s'excuse et demande à l'appelant de répéter. Si c'est la phrase d'accueil qui échoue, elle dit son accueil habituel."
       },
       "test": {
-        "body": "Dans la fiche de l'agent, « Tester » envoie une requête d'essai à l'adresse enregistrée, signée avec le secret de l'agent, dans le format ci-dessus : <c>turn_id</c> à {greeting}, <c>caller_said</c> et <c>history</c> vides, et la question « <q>{question}</q> » dans la langue de la page d'où vous lancez le test.",
-        "pass": "Le test réussit si une réponse {ok} arrive dans la limite du rôle de l'agent ({voice} quand Tamara prête seulement sa voix, {lead} quand elle mène), avec un champ <c>{field}</c> non vide, en moins de {kb} Ko. Il n'affiche jamais le corps renvoyé par votre agent : seulement le temps de cet essai, par exemple « {example} », ou la raison de l'échec.",
+        "body": "Dans la fiche de l'agent, « Tester » envoie une requête d'essai à l'adresse enregistrée, signée avec le secret de l'agent, dans le format ci-dessus : <c>turn_id</c> à {greeting}, <c>caller_said</c> et <c>history</c> vides, et la question « <q>{question}</q> » dans la langue de la page d'où vous lancez le test.",
+        "pass": "Le test réussit si une réponse {ok} arrive dans la limite du rôle de l'agent ({voice} quand Tamara prête seulement sa voix, {lead} quand elle mène), avec un champ <c>{field}</c> non vide, en moins de {kb} Ko. Il n'affiche jamais le corps renvoyé par votre agent : seulement le temps de cet essai, par exemple « {example} », ou la raison de l'échec.",
         "rate": "{count} tests au maximum par compte toutes les {minutes} minutes.",
         "panelTitle": "fiche de l'agent",
         "panelMeta": "extrait",
@@ -1155,7 +1155,7 @@
           "loading": "Recherche d'un numéro…",
           "none": "Aucun numéro n'est disponible pour l'instant. Réessayez plus tard.",
           "noneCountry": "Aucun numéro n'est disponible dans ce pays pour l'instant. Choisissez un autre pays ou réessayez plus tard.",
-          "noneContains": "Aucun numéro disponible ne contient « {digits} ». Essayez d'autres chiffres ou videz le champ.",
+          "noneContains": "Aucun numéro disponible ne contient « {digits} ». Essayez d'autres chiffres ou videz le champ.",
           "contains": {
             "label": "Contient",
             "hint": "Facultatif : des chiffres que le numéro doit contenir ({min} à {max}).",
@@ -1617,8 +1617,8 @@
         "label": "Au téléphone",
         "title": "Ce qu'entendent vos appelants",
         "voice": "La voix de Tamara, qui dit les réponses de votre agent.",
-        "hold": "Quand Tamara prête sa voix : une courte phrase d'attente (« {holdLine} ») si votre agent tarde plus de {hold}, toujours la même dans une langue donnée, jamais deux tours de suite. Quand Tamara mène, elle peut dire un mot d'attente pendant qu'elle interroge votre agent.",
-        "late": "Si votre agent ne répond pas à temps : quand Tamara mène la conversation, elle dit à l'appelant, en une phrase, qu'elle ne peut pas vérifier pour l'instant ; vous retrouvez sa demande dans le journal d'appels (<calls>Appels</calls>), avec le résumé et la transcription. Quand elle prête seulement sa voix, elle dit : « {apology} »"
+        "hold": "Quand Tamara prête sa voix : une courte phrase d'attente (« {holdLine} ») si votre agent tarde plus de {hold}, toujours la même dans une langue donnée, jamais deux tours de suite. Quand Tamara mène, elle peut dire un mot d'attente pendant qu'elle interroge votre agent.",
+        "late": "Si votre agent ne répond pas à temps : quand Tamara mène la conversation, elle dit à l'appelant, en une phrase, qu'elle ne peut pas vérifier pour l'instant ; vous retrouvez sa demande dans le journal d'appels (<calls>Appels</calls>), avec le résumé et la transcription. Quand elle prête seulement sa voix, elle dit : « {apology} »"
       },
       "ask": {
         "label": "Une question",
@@ -1637,9 +1637,9 @@
         "path1": {
           "label": "Premier chemin",
           "title": "Je n'ai pas encore de serveur",
-          "s1": "Créez un agent et gardez le choix « {sampleLabel} ».",
-          "s2": "Cliquez « {testLabel} ». L'agent de démo répond tout de suite.",
-          "s3": "Choisissez une voix, puis « {micLabel} » : parlez-lui.",
+          "s1": "Créez un agent et gardez le choix « {sampleLabel} ».",
+          "s2": "Cliquez « {testLabel} ». L'agent de démo répond tout de suite.",
+          "s3": "Choisissez une voix, puis « {micLabel} » : parlez-lui.",
           "note": "L'agent de démo sert à essayer. Il ne vérifie pas la signature ; le vôtre doit le faire. Vous le remplacerez par votre adresse quand vous voudrez, sans recréer l'agent."
         },
         "path2": {
@@ -1651,7 +1651,7 @@
           "s3": "Créez l'agent ici : collez l'adresse, choisissez le rôle.",
           "s4": "Copiez le secret affiché sur la page de l'agent. Placez-le dans la variable {secretEnv} de votre serveur, puis redémarrez-le.",
           "s4Note": "Le serveur d'exemple refuse de démarrer sans secret : pour le tout premier lancement, mettez une valeur provisoire, vous la remplacerez à cette étape.",
-          "s5": "Cliquez « {testLabel} ». « {okLabel} » : c'est branché.",
+          "s5": "Cliquez « {testLabel} ». « {okLabel} » : c'est branché.",
           "s6": "Choisissez la voix.",
           "s6Mic": "Choisissez la voix, testez au micro.",
           "samplesLabel": "Les serveurs d'exemple"

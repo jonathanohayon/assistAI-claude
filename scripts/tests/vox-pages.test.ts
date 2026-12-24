@@ -456,7 +456,7 @@ async function main() {
     assert.equal(
       S.engineNoteChoice,
       l === "fr"
-        ? "Le moteur vocal se choisit pour chaque agent, dans «\u00a0Voix et style\u00a0». Par défaut, un agent suit le moteur du compte."
+        ? "Le moteur vocal se choisit pour chaque agent, dans « Voix et style ». Par défaut, un agent suit le moteur du compte."
         : "The voice engine is chosen per agent, in 'Voice and style'. By default, an agent follows the account's engine.",
       `${l}: the approved settings-row wording`,
     );

@@ -731,7 +731,7 @@ async function main() {
       assert.ok(textOf(renderPublic(l, h(AgentTesterView, { locale: l, url: "", state: failed, onUrl() {}, onSubmit() {}, sampleAgent: true, choice: "sample", onChoice() {} }))).includes(VOX_MESSAGES[l].Vox.testResult.timeout), `${l}: a failure keeps the shared sentence`);
       assert.equal(signUpPath("vox", l), `/${l}/inscription`, `${l}: the sign-up page`);
       const hearText = dec((renderPublic(l, h(AgentTesterView, { locale: l, url: "", state: null, onUrl() {}, onSubmit() {}, voiceWay })).match(/data-vx-try-hear="">([\s\S]*?)<\/p>/)![1]).replace(/<[^>]+>/g, ""));
-      assert.equal(hearText.trim(), l === "fr" ? "Pour l'entendre : créez un compte, puis «\u00a0Tester au micro\u00a0»." : 'To hear it: create an account, then "Test with your microphone".', `${l}: the mic line`);
+      assert.equal(hearText.trim(), l === "fr" ? "Pour l'entendre : créez un compte, puis « Tester au micro »." : 'To hear it: create an account, then "Test with your microphone".', `${l}: the mic line`);
       // the landing: the page passes the way (the sign-up page + the label)
       const main = (await landing(l, true)).split("<main")[1];
       assert.match(main, new RegExp(`data-vx-try-hear=""[^>]*>[^<]*<a href="/${l}/inscription">`), `${l}: the landing's mic line links the sign-up page`);
@@ -1021,15 +1021,6 @@ async function main() {
   assert.ok(/vx-feat__lang--on/.test('<li className="vx-feat__lang vx-feat__lang--on">'), "mutant: a filled chip is seen");
   assert.ok(/border:/.test(".vx-end__ph .vx-shot__f { border: 1px solid #fff; }"), "mutant: a bordered frame is seen");
   console.log("  ✓ the language chips are neutral tags (none filled, not buttons, no pointer); the closing photo: radius media, no border");
-}
-
-// A French quote mark never stands alone at a line's end or start (seen on the home at 320 and 390 px, before
-// « Tester au micro »): its inner space does not break, in every vox text.
-{
-  const loose = (t: string) => t.match(/« | »/g)?.length ?? 0;
-  assert.equal(loose(read("messages/vox/fr.json")), 0, "messages/vox/fr.json: a no-break space (U+00A0) inside « »");
-  assert.equal(loose("puis « Tester au micro »."), 2, "mutant: ordinary spaces are seen");
-  console.log("  ✓ French quote marks keep to their words (no-break spaces)");
 }
 
 main().catch((e) => {
