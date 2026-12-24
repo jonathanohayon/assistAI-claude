@@ -24,6 +24,7 @@
 import "./lib/site-render-harness";
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import Module from "node:module";
 import { join } from "node:path";
 
@@ -304,6 +305,8 @@ async function main() {
       assert.deepEqual([option(on), shows(on)], [l === "fr" ? "Démo : Atelier Exemple" : "Demo: Atelier Exemple", of(A)], `${l}: the published demo`);
       assert.doesNotMatch(on, /café|coffee/i, `${l}: no coffee left`);
       assert.match(on, /data-vx-try-published=""/, `${l}: its questions wrap`);
+      // several lines in a full pill = its round corner crosses the first and last words (seen at 320 and 390)
+      assert.match(readFileSync("app/vox-site/vox.css", "utf8"), /\.vx-try__chips\[data-vx-try-published\] \.vx-btn \{[^}]*border-radius: var\(--vx-radius-card\);/, `${l}: a long question stays inside its button's corners`);
       assert.doesNotMatch(plain, /data-vx-try-published/, `${l}: the coffee shop's chips are drawn as before`);
       // a name: shown whole when it fits the field at 320 px, else « Agent de démo », never cut. Characters are not
       // enough: « Maison Exemple Lyon2 » (20) is 7 px too wide there, « Atelier des Tilleuls » (20) fits.

@@ -4495,8 +4495,10 @@
       text-align: center;
     }
   }
-  /* A published demo's questions are an admin's text (160 characters at most): they wrap at every width. */
+  /* A published demo's questions are an admin's text (160 characters at most): they wrap at every width, and
+     on several lines a full pill's corners would cross the words (on one line this radius is still the pill). */
   .vx-try__chips[data-vx-try-published] .vx-btn {
+    border-radius: var(--vx-radius-card);
     white-space: normal;
     overflow-wrap: anywhere;
     text-align: start;
