@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 
 import { signUpPath } from "@/lib/auth/sign-in-path";
+import { tryDemo } from "@/lib/demo-agent/public";
+import { publishedDemo } from "@/lib/demo-agent/published";
 import { voxMicTestEnabled } from "@/lib/live-test/voice-test";
 import { voiceTryEnabled } from "@/lib/voice-try/handler";
 import { VOICE_TRY_LOCALES } from "@/lib/voice-try/policy";
@@ -51,12 +53,13 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
 export default async function VoxHome({ params }: { params: Promise<{ locale: string }> }) {
   // The layout guards already; the page guards too so it never renders alone.
   const locale = await requireVox((await params).locale);
-  const pricing = await loadVoxPricing();
-  const t = voxT(locale);
   // J3: the three flagged hero blocks, each read on the SERVER (hero-flags.ts)
   // and passed through Hero's `extras`; a flag off = the extra is absent =
   // nothing rendered (the Hero renders no wrapper for an absent extra).
   const flags = voxHeroFlags();
+  // The published demo's name and questions (memory, 30 s; never throws): read only when the card is shown.
+  const [pricing, published] = await Promise.all([loadVoxPricing(), VOX_SAMPLE_AGENT_LIVE && flags.tester ? publishedDemo.get() : null]);
+  const t = voxT(locale);
   // C7 (VP 14/12): every mic-test promise on the home follows the mic route's own reader.
   const micTest = voxMicTestEnabled();
   // #669 (VP 14/12): the try card's voice row only when EVERY switch is on, read here on the server:
@@ -69,6 +72,7 @@ export default async function VoxHome({ params }: { params: Promise<{ locale: st
     <AgentTester
       locale={locale}
       sampleAgent={VOX_SAMPLE_AGENT_LIVE}
+      demo={tryDemo(published, locale)}
       voiceWay={micTest ? { signupHref: signUpPath("vox", locale), micLabel: t("account.voiceStyle.mic.idle") } : undefined}
       voiceTry={voiceTry ? { signupHref: signUpPath("vox", locale) } : undefined}
     />
