@@ -5,7 +5,7 @@
 //      SAMPLE_AGENT_URL (the store's own setter), the address passes step 1's
 //      checks, and the wizard draws the button (secondary pill, sm) only when
 //      `sampleAgent` is on: the question « Quel agent… », the demo chosen in advance;
-//   2. the editor's marker « Agent d'exemple : un spécialiste des machines à café » + its
+//   2. the editor's marker « Agent de démo : une entreprise fictive » + its
 //      « Remplacer par votre adresse » action show ONLY when the stored address
 //      IS SAMPLE_AGENT_URL (another address, a near miss, none → nothing); the
 //      action needs a writable panel; it focuses + selects, never clears;
@@ -193,10 +193,8 @@ function main() {
 
 
 // VP 14/12: ONE business type for the sample agent everywhere vox speaks of it (since 21/12: a coffee-machine
-// specialist, was a hair salon). The guide's
-// note and the sample's own greeting name it the same way (fr + en); the tip's line, the wizard's question
-// and the editor's marker (Jonathan 23/12: the demo's business can change)
-// names no business at all; and NO vox copy calls the sample agent a shop / boutique.
+// specialist, was a hair salon), and an admin can change it (Jonathan 23/12): only the script's own greeting
+// names it; NO vox text about the demo agent names a business, nor calls it a shop / boutique.
 {
   const read = (l: "fr" | "en") => JSON.parse(readFileSync(path.join(process.cwd(), `messages/vox/${l}.json`), "utf8")) as Record<string, unknown>;
   const flat = (o: unknown, pre = ""): [string, string][] =>
@@ -204,21 +202,17 @@ function main() {
   const TYPE = { fr: /spécialiste (fictif )?(des|de) machines à café/i, en: /coffee machine specialist/i } as const;
   for (const l of ["fr", "en"] as const) {
     const all = flat(read(l));
-    const byEnd = (suffix: string) => all.find(([k]) => k.endsWith(suffix))?.[1] ?? "";
-    const note = all.find(([k, v]) => /path1\.note$/.test(k) && v.length > 0)?.[1] ?? "";
-    const greeting = SAMPLE_GREETING[l];
-    for (const [what, text] of [["the guide's note", note], ["the sample's greeting", greeting]] as const) {
-      assert.match(text, TYPE[l], `${l}: ${what} names the coffee-machine specialist: « ${text} »`);
-    }
-    // Every vox string that speaks of the sample agent: never a shop / boutique.
-    const SAMPLE = l === "fr" ? /agent d'exemple/i : /sample agent/i;
-    const WRONG = l === "fr" ? /\bboutique\b/i : /\bshop\b/i;
+    assert.match(SAMPLE_GREETING[l], TYPE[l], `${l}: the scripted greeting names its business`);
+    assert.ok(all.some(([k, v]) => /path1\.note$/.test(k) && /entreprise fictive|fictional business/.test(v)), `${l}: the guide says a fictional business`);
+    // Every vox string that speaks of the demo agent: no business named (an admin can change it), never a shop.
+    const SAMPLE = l === "fr" ? /agent de démo/i : /demo agent/i;
+    const WRONG = l === "fr" ? /\bboutique\b|machines à café/i : /\bshop\b|coffee machine/i;
     const offenders = all.filter(([, v]) => SAMPLE.test(v) && WRONG.test(v)).map(([k]) => k);
-    assert.deepEqual(offenders, [], `${l}: a vox string calls the sample agent a shop: ${offenders.join(", ")}`);
+    assert.deepEqual(offenders, [], `${l}: a vox string names the demo agent's business: ${offenders.join(", ")}`);
     // The scan sees a planted one (presence).
-    assert.ok([["x", l === "fr" ? "L'agent d'exemple joue une boutique." : "The sample agent plays a shop."]].some(([, v]) => SAMPLE.test(v) && WRONG.test(v)), `${l}: the scan catches a planted shop`);
+    assert.ok([["x", l === "fr" ? "L'agent de démo joue une boutique." : "The demo agent plays a shop."]].some(([, v]) => SAMPLE.test(v) && WRONG.test(v)), `${l}: the scan catches a planted shop`);
   }
-  console.log("  ✓ one business type: the guide's note, the editor marker and the greeting name the coffee-machine specialist (fr + en); no « boutique » / shop about the sample agent");
+  console.log("  ✓ the demo agent's business is named by its own greeting only: the vox texts say « une entreprise fictive » (fr + en)");
 }
 
 main();

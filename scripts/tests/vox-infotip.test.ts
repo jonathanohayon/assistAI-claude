@@ -672,8 +672,8 @@ async function main() {
         }
       }
     }
-    assert.equal(VOX_MESSAGES.fr.Vox.agentTips.address.sampleAgent, "L'agent d'exemple ne vérifie pas la signature ; le vôtre doit le faire.", "fr: VP's words verbatim");
-    assert.equal(VOX_MESSAGES.en.Vox.agentTips.address.sampleAgent, "The sample agent doesn't verify the signature; yours must.", "en: VP's words verbatim");
+    assert.equal(VOX_MESSAGES.fr.Vox.agentTips.address.sampleAgent, "L'agent de démo ne vérifie pas la signature ; le vôtre doit le faire.", "fr: VP's words verbatim");
+    assert.equal(VOX_MESSAGES.en.Vox.agentTips.address.sampleAgent, "The demo agent doesn't verify the signature; yours must.", "en: VP's words verbatim");
     // Change a fact → the text changes (and the old value is gone).
     const mutated: AgentTipFacts = {
       ...agentTipFacts,
@@ -868,8 +868,8 @@ async function main() {
       // The lede + eyebrows follow the constant (VP 13/12): one path while it is off, two once on.
       const LEDE_ONE = { fr: "Vous avez déjà un agent, ou vous voulez écrire le vôtre : branchez-le en six étapes.", en: "You already have an agent, or want to write your own: connect it in six steps." }[l];
       const LEDE_TWO = {
-        fr: "Deux chemins. Vous voulez d'abord entendre la voix : prenez l'agent d'exemple. Vous avez déjà un agent : branchez-le.",
-        en: "Two paths. To hear the voice first, take the sample agent. If you already have an agent, connect it.",
+        fr: "Deux chemins. Vous voulez d'abord entendre la voix : prenez l'agent de démo. Vous avez déjà un agent : branchez-le.",
+        en: "Two paths. To hear the voice first, take the demo agent. If you already have an agent, connect it.",
       }[l];
       const EYEBROW = { fr: { one: "Le chemin", first: "Premier chemin", second: "Second chemin" }, en: { one: "The path", first: "First path", second: "Second path" } }[l];
       assert.equal(startGuideLede(l, false), LEDE_ONE, `${l}: constant off → the one-path lede`);
