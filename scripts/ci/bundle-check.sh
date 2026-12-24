@@ -5,7 +5,7 @@
 #
 #   bash scripts/ci/bundle-check.sh
 #
-#   1. a fresh database `t` on the job's throwaway Postgres (127.0.0.1, scripts/ci/start-postgres.sh),
+#   1. a fresh database `t` on the job's throwaway Postgres SERVICE (127.0.0.1),
 #      migrated with scripts/migrate.mjs; ONE mock tenant (tenant@example.test,
 #      a random password kept in a mode-600 file, never printed);
 #   2. rm -rf .next, `next build` with NO provider key (env -i) and a probe
@@ -37,7 +37,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-log "tree ${GITHUB_SHA:0:8}; web :$PORT, pg :$PGP"
+log "tree ${GITHUB_SHA:0:8}; web :$PORT, pg :$PGP (service)"
 
 # 1. database + mock tenant (password never printed)
 psql -q -h "$PGH" -p "$PGP" -U postgres -c "DROP DATABASE IF EXISTS t" -c "CREATE DATABASE t" >/dev/null

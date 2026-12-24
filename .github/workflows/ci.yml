@@ -13,9 +13,6 @@
 #     output redacted, raw output kept on the runner) and the last step of
 #     every job scans the raw output (scripts/ci/log-scan.mjs): a key, a real
 #     e-mail or a real phone number FAILS the job, printed in redacted form only.
-#     It is skipped only when the checkout itself did not succeed: every log is
-#     written by a script of the checkout, so there is none to scan then.
-#   - no container image: Postgres is the runner's own (scripts/ci/start-postgres.sh).
 #   - a red is real until shown otherwise: no retry anywhere.
 # Not here (local only): WebKit, the VP's gate, the open-PR overlap guard.
 name: ci
@@ -48,7 +45,6 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        id: checkout
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -67,7 +63,7 @@ jobs:
       - name: Every browser flow is in one CI group
         run: bash scripts/ci/run-logged.sh browser-groups bash scripts/ci/browser-group.sh --check
       - name: Log scan (public logs)
-        if: always() && steps.checkout.outcome == 'success'
+        if: always()
         run: node scripts/ci/log-scan.mjs --scan "$CI_LOG_DIR"
 
   tsc:
@@ -76,14 +72,13 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        id: checkout
         with:
           persist-credentials: false
       - uses: ./.github/actions/ci-setup
       - name: tsc --noEmit
         run: bash scripts/ci/run-logged.sh tsc npx tsc --noEmit -p .
       - name: Log scan (public logs)
-        if: always() && steps.checkout.outcome == 'success'
+        if: always()
         run: node scripts/ci/log-scan.mjs --scan "$CI_LOG_DIR"
 
   eslint:
@@ -92,14 +87,13 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        id: checkout
         with:
           persist-credentials: false
       - uses: ./.github/actions/ci-setup
       - name: eslint . --quiet (errors)
         run: bash scripts/ci/run-logged.sh eslint npx eslint . --quiet
       - name: Log scan (public logs)
-        if: always() && steps.checkout.outcome == 'success'
+        if: always()
         run: node scripts/ci/log-scan.mjs --scan "$CI_LOG_DIR"
 
   unit:
@@ -114,7 +108,6 @@ jobs:
       TZ: ${{ matrix.tz }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        id: checkout
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -122,7 +115,7 @@ jobs:
       - name: npm test
         run: bash scripts/ci/run-logged.sh unit env -u DATABASE_URL npm test
       - name: Log scan (public logs)
-        if: always() && steps.checkout.outcome == 'success'
+        if: always()
         run: node scripts/ci/log-scan.mjs --scan "$CI_LOG_DIR"
 
   db:
@@ -140,7 +133,6 @@ jobs:
       # below): no override here, so CI runs the default every machine uses.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        id: checkout
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -156,22 +148,31 @@ jobs:
       - name: DB suites, each alone
         run: bash scripts/ci/run-logged.sh db-shard-${{ matrix.shard }} env -u DATABASE_URL bash scripts/ci/db-shard.sh ${{ matrix.shard }} 6
       - name: Log scan (public logs)
-        if: always() && steps.checkout.outcome == 'success'
+        if: always()
         run: node scripts/ci/log-scan.mjs --scan "$CI_LOG_DIR"
 
   payloads:
     name: payloads (base vs head)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        id: checkout
         with:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/ci-setup
-      - name: Throwaway Postgres (the runner's own binaries, no image download)
-        run: bash scripts/ci/run-logged.sh start-postgres bash scripts/ci/start-postgres.sh
       - name: Base tree at a pinned SHA (the merge's first parent)
         run: |
           base="$(git rev-parse HEAD^1)"
@@ -180,25 +181,34 @@ jobs:
       - name: Route payloads, base tree vs this tree
         run: bash scripts/ci/run-logged.sh payloads bash scripts/ci/payloads.sh "$RUNNER_TEMP/base-tree"
       - name: Log scan (public logs)
-        if: always() && steps.checkout.outcome == 'success'
+        if: always()
         run: node scripts/ci/log-scan.mjs --scan "$CI_LOG_DIR"
 
   bundle:
     name: bundle check (tenant, public, words, RSC canary)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        id: checkout
         with:
           persist-credentials: false
       - uses: ./.github/actions/ci-setup
-      - name: Throwaway Postgres (the runner's own binaries, no image download)
-        run: bash scripts/ci/run-logged.sh start-postgres bash scripts/ci/start-postgres.sh
       - name: Build + tenant bundle check (verify-bundle wrapper)
         run: bash scripts/ci/run-logged.sh bundle bash scripts/ci/bundle-check.sh
       - name: Log scan (public logs)
-        if: always() && steps.checkout.outcome == 'success'
+        if: always()
         run: node scripts/ci/log-scan.mjs --scan "$CI_LOG_DIR"
 
   browser:
@@ -211,7 +221,6 @@ jobs:
         group: [focus, tile, switches, landing, flows]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        id: checkout
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -237,5 +246,5 @@ jobs:
       - name: Browser suites, 300 s hard limit each
         run: bash scripts/ci/run-logged.sh browser-${{ matrix.group }} bash scripts/ci/browser-group.sh ${{ matrix.group }}
       - name: Log scan (public logs)
-        if: always() && steps.checkout.outcome == 'success'
+        if: always()
         run: node scripts/ci/log-scan.mjs --scan "$CI_LOG_DIR"

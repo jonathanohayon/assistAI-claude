@@ -3,7 +3,7 @@
 # the BASE tree vs the CHECKED-OUT tree, through the repo's own snapshot
 # scripts (scripts/config-bytes-snapshot.ts, scripts/voice-route-snapshot.ts),
 # each against its own fresh database on the job's throwaway Postgres
-# (127.0.0.1, scripts/ci/start-postgres.sh; mock seed scripts/fixtures/mission-m2a-seed.sql).
+# service (127.0.0.1, mock seed scripts/fixtures/mission-m2a-seed.sql).
 #
 #   bash scripts/ci/payloads.sh <base-tree-dir>
 #
