@@ -428,6 +428,22 @@ async function main() {
         await ed2.save();
         assert.deepEqual(r2.calls[1].body, { voiceConfig: { voiceId: "liat" } }, "a pick replaces it");
       }
+      // A new address or a new secret voids the last test (« Dernier test » and the sentence); a new name keeps it.
+      for (const [what, act, voids] of [
+        ["address", async (e: ReturnType<typeof createConnectorEditor>) => (e.setUrl("https://other.example.test/voix"), e.save()), true],
+        ["secret", async (e: ReturnType<typeof createConnectorEditor>) => e.confirmRegenerate(), true],
+        ["name", async (e: ReturnType<typeof createConnectorEditor>) => (e.setName("autre-nom"), e.save()), false],
+      ] as const) {
+        const AT = "2026-12-04T10:00:00.000Z";
+        const tested = { ...first, lastTestAt: AT, lastTestOk: true };
+        const r3 = recorder((c: { url: string }) => (c.url.endsWith("/test") ? { status: 200, body: { ok: true, ms: 900, lastTestAt: AT } } : { status: 200, body: { connector: tested, page: null, generatedSecret: "mock-new-secret" } }));
+        const ed3 = createConnectorEditor({ connector: voxAgentOf(tested), writable: true, fetchImpl: r3.fetchImpl, saved: { url: URL_SAVED, voiceId: "" } });
+        await ed3.runTest("fr");
+        assert.deepEqual(ed3.get().test, { kind: "ok", ms: 900 }, "presence: a pass is shown");
+        await act(ed3);
+        assert.equal(ed3.get().test === null, voids, `${what}: the shown result ${voids ? "is cleared" : "stays"}`);
+        assert.equal(ed3.get().connector.lastTestAt, voids ? null : AT, `${what}: « Dernier test » ${voids ? "is cleared" : "stays"}`);
+      }
       // The OFF legacy card: no switch, no Tester (its writes 404).
       const legacyOff = editor({ id: "legacy", derived: true, enabled: false, state: "off", deletable: false });
       assert.doesNotMatch(legacyOff, /role="switch"/, `${l}: legacy off → no switch`);

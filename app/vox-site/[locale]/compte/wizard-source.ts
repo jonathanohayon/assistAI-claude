@@ -57,6 +57,8 @@ export type VoxWizardView =
       numbersOpen: boolean;
       allowedPorts: number[];
       resume: WizardResume | null;
+      /** A new agent asked for while one was left before its number: step 1 offers to go on with that one. null = none. */
+      unfinished: { id: string; name: string } | null;
       /** The server's voiceChoice (#483), projected: the account's, or the resumed agent's own. null = no picker. */
       voiceChoice: VoxVoiceChoice | null;
       /** The cost line's kind (VP 14/12); null = no line. */
@@ -78,6 +80,12 @@ export function existingAgentHref(view: VoxAgentsView, locale: VoxLocale): strin
   const a = view.agents.find((x) => !x.derived) ?? view.agents[0];
   if (!a) return null;
   return a.resume ? voxResumeHref(locale, a.id) : voxAgentHref(locale, a.id);
+}
+
+/** The newest agent left before its number and switched on (the list is oldest first); null = none, or writes are closed. */
+export function unfinishedAgent(view: VoxAgentsView): { id: string; name: string } | null {
+  const a = view.agents.filter((x) => !x.derived && x.resume && x.enabled).at(-1);
+  return a ? { id: a.id, name: a.name } : null;
 }
 
 /** Pure: the wizard's view from the account's view, the switches and the session's role. */
@@ -105,6 +113,7 @@ export function voxWizardView(
     numbersOpen: connectorNumbersOpen(isAdmin, env),
     allowedPorts: [...ALLOWED_PORTS],
     resume,
+    unfinished: resume ? null : unfinishedAgent(view),
     voiceChoice: null,
     numberCost: null,
     numberRefusal: null,
@@ -130,7 +139,9 @@ export async function loadVoxWizard(locale: VoxLocale, deps: VoxAccountDeps, res
     wizardNumberCountries(userId, w.numbersOpen, locale, deps),
   ]);
   const resume = w.resume && detail?.url ? { ...w.resume, url: detail.url } : w.resume;
-  return { ...w, resume, voiceChoice: voxVoiceChoiceView(choice), trialReused, numberCost: standing.cost, numberRefusal: standing.refusal, numberCountries, trialDeferred };
+  // Offered only when going on leads to a number: numbers open, and the claim gate not refusing this account.
+  const unfinished = w.numbersOpen && !standing.refusal && !trialPaused ? w.unfinished : null;
+  return { ...w, resume, unfinished, voiceChoice: voxVoiceChoiceView(choice), trialReused, numberCost: standing.cost, numberRefusal: standing.refusal, numberCountries, trialDeferred };
 }
 
 /** The country field's rows, only when numbers are open. Not read, or none to choose → the launch country alone, no error. */
