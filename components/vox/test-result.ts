@@ -95,7 +95,6 @@ export function testOutcomeId(o: TestOutcome): string {
 //       (the SAMPLE agent's exact URL only, #660: its preset question and the
 //       scripted answer, plain text, shown as two bubbles, never as HTML)
 //   400 invalid_body · 403 (empty) · 404 (empty: the test is off) · 503
-//   409 { error: "question_changed", questions } (the demo was published or taken back since the page opened)
 //   429 { error: "rate_limited" } | 429 { error: "sample_rate_limited" } (the sample's own bucket)
 // A failed reason goes through testResultKey above (one mapping); a refusal
 // is a calm sentence, never its code; a 404 hides the block.
@@ -118,8 +117,6 @@ export type PublicTestOutcome =
   | { kind: "refused"; refused: PublicTestRefusal }
   /** The sample's own 429: the chips stay aria-disabled for `retryAfterS` seconds (its Retry-After header). */
   | { kind: "refused"; refused: "sample_rate_limited"; retryAfterS: number }
-  /** 409: the pressed chip is no longer one of the demo's questions; `questions` = today's, null = the coffee shop's again. */
-  | { kind: "changed"; questions: { id: string; text: string }[] | null }
   /** 404: the switch is off (or the request did not come through the vox site): hide the block. */
   | { kind: "off" };
 
@@ -128,7 +125,6 @@ export type PublicTestKey =
   | "testResult.fitsLead"
   | "tryAgent.empty"
   | "tryAgent.sampleLimited"
-  | "tryAgent.changed"
   | `tryAgent.refused.${PublicTestRefusal}`
   | `tryAgent.sampleAnswered.${SampleAnsweredKey}`;
 
@@ -143,18 +139,6 @@ function sampleExchange(v: unknown): SampleExchange | null {
   if (!v || typeof v !== "object") return null;
   const s = v as { question?: unknown; answer?: unknown };
   return typeof s.question === "string" && typeof s.answer === "string" ? { question: s.question, answer: s.answer } : null;
-}
-
-/** Today's questions in a 409's body, in the page's language; not the exact shape → none. */
-function changedQuestions(v: unknown, locale: VoxLocale): { id: string; text: string }[] | null {
-  const list = v && typeof v === "object" ? (v as Record<string, unknown>)[locale] : null;
-  if (!Array.isArray(list) || list.length === 0) return null;
-  const out: { id: string; text: string }[] = [];
-  for (const q of list as { id?: unknown; text?: unknown }[]) {
-    if (!q || typeof q !== "object" || typeof q.id !== "string" || !q.id || typeof q.text !== "string" || !q.text) return null;
-    out.push({ id: q.id, text: q.text });
-  }
-  return out;
 }
 
 /** The sample's lock when its 429 sends no readable Retry-After (seconds). */
@@ -185,13 +169,9 @@ export function sampleLimitOf(state: PublicTesterState): { retryAfterS: number }
  * bubbles (rendered as text). A 429's body tells the sample's own limit apart;
  * that one carries its Retry-After (`retryAfter`, the header) as seconds.
  */
-export function publicTestOutcome(status: number, body: unknown, retryAfter: string | null = null, locale: VoxLocale = "fr"): PublicTestOutcome {
+export function publicTestOutcome(status: number, body: unknown, retryAfter: string | null = null): PublicTestOutcome {
   if (status === 404) return { kind: "off" };
-  const b = (body && typeof body === "object" ? body : {}) as { ok?: unknown; ms?: unknown; fitsVoice?: unknown; reason?: unknown; error?: unknown; sample?: unknown; questions?: unknown };
-  if (status === 409) {
-    const questions = b.error === "question_changed" ? changedQuestions(b.questions, locale) : null;
-    return questions ? { kind: "changed", questions } : { kind: "failed", reason: "generic" };
-  }
+  const b = (body && typeof body === "object" ? body : {}) as { ok?: unknown; ms?: unknown; fitsVoice?: unknown; reason?: unknown; error?: unknown; sample?: unknown };
   if (status === 429 && b.error === "sample_rate_limited") return { kind: "refused", refused: "sample_rate_limited", retryAfterS: retryAfterSeconds(retryAfter) };
   if (status !== 200) return Object.hasOwn(PUBLIC_STATUS, status) ? { kind: "refused", refused: PUBLIC_STATUS[status] } : { kind: "failed", reason: "generic" };
   if (b.ok === true) {
@@ -210,7 +190,6 @@ export function publicTestOutcome(status: number, body: unknown, retryAfter: str
  */
 export function publicTestMessage(o: PublicTestOutcome, locale: VoxLocale): TestMessage | null {
   if (o.kind === "off") return null;
-  if (o.kind === "changed") return { key: "tryAgent.changed" };
   if (o.kind === "refused") {
     const r = o.refused;
     return r === "sample_rate_limited" ? { key: "tryAgent.sampleLimited", signupLink: true } : { key: `tryAgent.refused.${r}` };
@@ -240,14 +219,6 @@ export function publicTesterMessage(state: PublicTesterState, locale: VoxLocale,
   const m = publicTestMessage(state, locale);
   if (!m || !sample || !Object.hasOwn(SAMPLE_ANSWERED, m.key)) return m;
   return { ...m, key: `tryAgent.sampleAnswered.${SAMPLE_ANSWERED[m.key as keyof typeof SAMPLE_ANSWERED]}` };
-}
-
-/**
- * A chip's outcome, once the demo may have changed since the page opened. A 400 to a PUBLISHED chip = no
- * demo is published any more: the coffee shop answers again (never « this address can't be read »).
- */
-export function chipOutcome(o: PublicTestOutcome, publishedChip: boolean): PublicTestOutcome {
-  return publishedChip && o.kind === "refused" && o.refused === "invalid_body" ? { kind: "changed", questions: null } : o;
 }
 
 /** The sample's exchange of a tester state (an answered sample test), else null. */

@@ -271,8 +271,6 @@
       "placeholder": "https://agent.example.com/voice",
       "title": "Try it now, no account needed",
       "sample": "Sample: coffee machines",
-      "sampleNamed": "Demo: {name}",
-      "changed": "The questions have changed. Pick one.",
       "own": "Your agent (paste its address)",
       "start": "Test the agent",
       "status": "A written question goes to the agent; you read here whether it answers, and how fast.",
