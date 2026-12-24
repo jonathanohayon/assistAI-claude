@@ -914,6 +914,15 @@
         "noCall": "No calls yet",
         "add": "Connect an agent",
         "addPrice": "Extra agent: {price} per month, number included.",
+        "callsPaused": {
+          "trial": "Your trial is over: your agents no longer take calls.",
+          "minutes": "Your trial's minutes are used up: your agents no longer take calls.",
+          "expired": "Your subscription has expired: your agents no longer take calls."
+        },
+        "number": {
+          "used": "Your trial's number is already used.",
+          "over": "Your trial is over: it no longer includes a number."
+        },
         "addIncluded": "Number included.",
         "trial": "{max, plural, one {# agent} other {# agents}} during the trial. Adding agents is part of the plan.",
         "trialPaused": "Adding agents is part of the plan.",
@@ -926,6 +935,12 @@
           "title": "No agent connected",
           "body": "Connect your agent: it gets a voice and a phone number. The help explains what your agent must accept.",
           "help": "Read the help",
+          "bodyNumberUsed": "Connect your agent: it gets a voice. The help explains what your agent must accept.",
+          "paused": {
+            "trial": "Your trial is over.",
+            "minutes": "Your trial's minutes are used up.",
+            "expired": "Your subscription has expired."
+          },
           "bodyNoNumbers": "Connect your agent now. Numbers open soon: you will give it its number from My agents. The help explains what your agent must accept.",
           "bodyClosed": "Your agent will connect here: it will get a voice and a phone number. The help explains what your agent must accept."
         },
@@ -1028,6 +1043,12 @@
           "off": "This agent is off: turn it back on in its settings so it can answer.",
           "unreachable": "Your agent did not answer the last test or the last call. Check its address and its secret, then run the test again."
         },
+        "callsPaused": {
+          "trial": "Your trial is over: this agent no longer takes calls.",
+          "minutes": "Your trial's minutes are used up: this agent no longer takes calls.",
+          "expired": "Your subscription has expired: this agent no longer takes calls."
+        },
+        "releasedTrial": "Your trial doesn't include another one.",
         "callsEmpty": {
           "withNumber": "Dial the agent's number: the call will show in “<calls>{callsLabel}</calls>”.",
           "later": "Its calls will show in “<calls>{callsLabel}</calls>”.",

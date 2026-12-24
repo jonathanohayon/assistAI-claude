@@ -311,6 +311,8 @@ export type VoxBillingData = {
    * Shown in account.timeZone.
    */
   expiredGrace: ExpiredGraceView;
+  /** This account's incoming calls are refused now (account-source.ts callsPaused); false = taken, or not known. */
+  callsPaused: boolean;
 };
 
 /** Session → account row, trial count, connectors, catalogue, usage, paid orders. A vanished account: back to sign-in. */
@@ -365,6 +367,7 @@ export async function loadVoxBilling(locale: VoxLocale, deps: VoxBillingDeps): P
     numberReleasedAtPause,
     trialReused: account.trialReused,
     trialDeferred: account.trialDeferred,
+    callsPaused: account.callsPaused !== null,
     expiredGrace: expiredGraceView(expiredGraceState(row, deps.now())),
   };
 }

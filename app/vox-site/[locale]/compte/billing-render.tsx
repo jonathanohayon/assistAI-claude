@@ -21,6 +21,7 @@ import { EmptyState } from "@/components/vox/EmptyState";
 import { voxT } from "@/components/vox/i18n";
 import type { VoxLocale } from "@/components/vox/locales";
 import { NumberReleasedNotice } from "@/components/vox/NumberReleasedNotice";
+import { PausedNext } from "@/components/vox/PausedNext";
 import { voxPaymentReturn, type VoxBillingQuery, type VoxPaymentReturn } from "@/components/vox/billing-order";
 import { OrderPlan } from "@/components/vox/OrderPlan";
 import { Card, Panel, PanelRow } from "@/components/vox/Panel";
@@ -29,7 +30,7 @@ import { voxHref } from "@/components/vox/routes";
 import { SoonTag } from "@/components/vox/SoonTag";
 import { voxSupportHref } from "@/components/vox/support";
 import { PHASE_D_RENEWAL_JOB } from "@/lib/billing/auto-renew";
-import { graceAction, graceEndsLabel } from "@/lib/grace-banner";
+import { graceAction, graceEndsLabel, type GraceAction } from "@/lib/grace-banner";
 import { voxAccountHeadLabel } from "@/components/vox/app-shell-switch";
 import { VOX_APP_SHELL_SERVED } from "@/lib/vox-app-shell-switch";
 import { PageHead } from "@/components/vox/Section";
@@ -142,6 +143,7 @@ function PlanPanel({
   reused = false,
   deferred = false,
   supportUrl = null,
+  next = null,
 }: {
   plan: VoxPlanState;
   numberReleased: boolean;
@@ -153,6 +155,8 @@ function PlanPanel({
   deferred?: boolean;
   /** The support WhatsApp link (lib/support-contact.ts, null while unset): the released notice's and the deferred line's link. */
   supportUrl?: string | null;
+  /** Online payment closed and the calls refused: the support contact (« Écrivez-nous pour poursuivre. »); null = no line. */
+  next?: GraceAction;
 }) {
   const B = "account.billing.plan";
   // VP 17/12: a deferred trial never started: its line (with the support link when set), no « Essai terminé », no trial line.
@@ -204,7 +208,16 @@ function PlanPanel({
       ) : null}
       {/* VP 04/12: the paused trial's agent number was released at the pause
           (billing-source numberReleasedAtPause, true only then). */}
-      {numberReleased === true ? <NumberReleasedNotice t={t} waUrl={supportUrl} /> : null}
+      {numberReleased === true ? (
+        <div className="vx-billing__trial">
+          <NumberReleasedNotice t={t} waUrl={supportUrl} />
+        </div>
+      ) : null}
+      {next && !(numberReleased === true && supportUrl) ? (
+        <p className="vx-note vx-billing__trial" data-paused-line>
+          <PausedNext t={t} action={next} />
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -452,6 +465,9 @@ export async function renderBillingPage(locale: string, deps: VoxBillingDeps, sh
   // B1: nothing to pay: no price, no monthly total, no technical end date (2099) beside that sentence.
   const free = data.orderOffer === "free_unlimited";
   const plan: VoxPlanState = free && data.plan.kind === "active" ? { ...data.plan, until: null } : data.plan;
+  // The calls are refused and nothing can be paid online: the plan panel says who to write to.
+  const contact = supportContact(data, t);
+  const pausedNext: GraceAction = data.callsPaused && data.orderOffer === "closed" && contact ? { kind: "contact", href: contact.href } : null;
   return (
     <>
       <PageHead label={voxAccountHeadLabel(t, shell)} title={t("account.billing.h1")} lede={t(free ? "account.billing.order.freeLede" : reused ? "account.trialReused.lede" : data.plan.kind === "trial" || data.plan.kind === "trial_over" ? "account.billing.ledeTrial" : "account.billing.lede")} />
@@ -461,7 +477,7 @@ export async function renderBillingPage(locale: string, deps: VoxBillingDeps, sh
           {data.orderPending ? <PendingOrderCard contact={supportContact(data, t)} t={t} /> : null}
           {back ? <PaymentReturnLine back={back} contact={supportContact(data, t)} locale={l} timeZone={data.account.timeZone} t={t} /> : null}
           <VoxGraceBanner grace={data.expiredGrace} timeZone={data.account.timeZone} ordersOn={data.ordersOn} supportUrl={data.supportUrl} onBilling locale={l} t={t} />
-          <PlanPanel plan={plan} numberReleased={data.numberReleasedAtPause} locale={l} timeZone={data.account.timeZone} t={t} reused={reused} deferred={deferred} supportUrl={data.supportUrl} />
+          <PlanPanel plan={plan} numberReleased={data.numberReleasedAtPause} locale={l} timeZone={data.account.timeZone} t={t} reused={reused} deferred={deferred} supportUrl={data.supportUrl} next={pausedNext} />
           {/* VP 17/12: a deferred trial pushes no plan: no order button either. */}
           {deferred ? null : <OrderPanel data={data} locale={l} t={t} />}
           {free ? null : reused ? (
