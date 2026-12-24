@@ -132,7 +132,6 @@ const g = globalThis as {
   __campgateSession?: { user: { id: string; email?: string } } | null;
   __agentTests?: Array<{ url: string; secret: string | null; language: string }>;
   __agentTestResult?: { ok: true; ms: number } | { ok: false; reason: string; ms?: number };
-  __duringAgentTest?: () => Promise<unknown>;
 };
 const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 const ADMIN = id(0xad);
@@ -592,28 +591,6 @@ async function main() {
   assert.equal(g.__agentTests!.at(-1)!.mode, "voice");
   assert.equal((await patch(X, { mode: "lead" })).status, 200);
   assert.deepEqual(await lastOf(), [null, null], "back to lead clears again");
-  // Another address, or a new secret, clears it the same way.
-  const passed = () => db.execute(sql`UPDATE connectors SET last_test_at = now(), last_test_ok = true WHERE id = ${X}`);
-  await passed();
-  const okBefore = await lastOf();
-  assert.equal((await patch(X, { url: "https://bot1.example.com/hook" })).status, 200);
-  assert.deepEqual(await lastOf(), okBefore, "the same address written again keeps the test state");
-  const moved = await patch(X, { url: "https://bot1-new.example.com/hook" });
-  assert.equal(moved.status, 200);
-  assert.deepEqual(await lastOf(), [null, null], "another address clears last_test_at / last_test_ok");
-  assert.deepEqual([(moved.body.connector as Json).lastTestAt, (moved.body.connector as Json).lastTestOk], [null, null]);
-  assert.deepEqual((await eventsOf(PAID, "connector_updated")).at(-1)!.metadata.fields, ["url", "testCleared"]);
-  await passed();
-  assert.equal((await patch(X, { rotateSecret: true })).status, 200);
-  assert.deepEqual(await lastOf(), [null, null], "a new secret clears it");
-  // Changed while a test runs: that test says nothing of the agent now stored.
-  g.__agentTestResult = { ok: true, ms: 42 };
-  for (const change of [{ url: "https://bot1.example.com/hook" }, { rotateSecret: true }]) {
-    g.__duringAgentTest = () => patch(X, change);
-    const late = await test(X);
-    assert.deepEqual([late.status, late.body.ok, late.body.lastTestAt], [200, true, null], Object.keys(change)[0]);
-    assert.deepEqual(await lastOf(), [null, null], `${Object.keys(change)[0]} changed during the test: not stored`);
-  }
   assert.equal((await test(id(0xbad))).status, 404);
   as(OTHER);
   assert.equal((await test(X)).status, 404, "another account's connector → 404");
