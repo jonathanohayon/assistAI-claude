@@ -207,8 +207,8 @@
       "models": "Tamara runs on the latest generation of real-time voice models: {engines}."
     },
     "home": {
-      "tryVoice": "Talk to the demo agent",
-      "tryWritten": "Try the demo agent",
+      "tryVoice": "Talk to the sample agent",
+      "tryWritten": "Try the sample agent",
       "points": {
         "number": "One number per agent",
         "voice": "A natural voice",
@@ -274,21 +274,21 @@
       "own": "Your agent (paste its address)",
       "start": "Test the agent",
       "status": "A written question goes to the agent; you read here whether it answers, and how fast.",
-      "sampleStatus": "Pick a question: the demo agent answers here, in writing.",
+      "sampleStatus": "Pick a question: the sample agent answers here, in writing.",
       "hear": "To hear it: <link>create an account</link>, then \"{micLabel}\".",
       "sampleAnswered": {
-        "ok": "The demo agent answered.",
-        "fitsBoth": "The demo agent answered in {seconds} on this try: it suits both modes.",
-        "fitsLead": "The demo agent answered in {seconds} on this try: it suits only the mode where Tamara leads the conversation."
+        "ok": "The sample agent answered.",
+        "fitsBoth": "The sample agent answered in {seconds} on this try: it suits both modes.",
+        "fitsLead": "The sample agent answered in {seconds} on this try: it suits only the mode where Tamara leads the conversation."
       },
       "ask": "Pick a question",
       "convo": {
-        "label": "The question and the demo agent's answer",
+        "label": "The question and the sample agent's answer",
         "you": "You",
-        "agent": "Demo agent",
+        "agent": "Sample agent",
         "speaker": "{who}: "
       },
-      "sampleLimited": "You've tried the demo agent a lot: try again in a few minutes, or <link>create an account</link> to hear it.",
+      "sampleLimited": "You've tried the sample agent a lot: try again in a few minutes, or <link>create an account</link> to hear it.",
       "empty": "Paste your agent's address first.",
       "refused": {
         "invalid_body": "This address could not be read. Check it and try again.",
@@ -300,7 +300,7 @@
         "or": "or",
         "start": "Try Tamara's voice",
         "limit": "A voice try of {seconds} s at most, with your browser's microphone.",
-        "demo": "Demo: you're talking to Tamara, an AI voice answering the phone for a fictional business.",
+        "demo": "Demo: you're talking to Tamara, an AI voice answering the phone for a fictional coffee machine specialist.",
         "tip": {
           "title": "During the try",
           "button": "Help: the voice try",
@@ -309,8 +309,8 @@
           "kept": "To apply the try limit, we use a fingerprint of your connection address, which cannot be read back, kept for at most {hours} hours."
         },
         "asking": "Allow the microphone in your browser's prompt.",
-        "connecting": "Connecting to the demo agent…",
-        "live": "Speak: the demo agent is listening.",
+        "connecting": "Connecting to the sample agent…",
+        "live": "Speak: the sample agent is listening.",
         "stop": "End the try",
         "levelLabel": "Microphone level",
         "timerLabel": "Try length",
@@ -337,7 +337,7 @@
         },
         "retry": "Try again",
         "hear": "To hear your own agent: <link>create an account</link>, then \"{micLabel}\".",
-        "sampleLimited": "You've asked the demo agent a lot of written questions: try again in a few minutes, or <link>create an account</link> to try your own agent."
+        "sampleLimited": "You've asked the sample agent a lot of written questions: try again in a few minutes, or <link>create an account</link> to try your own agent."
       }
     },
     "listen": {
@@ -347,7 +347,7 @@
     },
     "demo": {
       "title": "Call the demo",
-      "text": "Dial this number: a demo agent picks up.",
+      "text": "Dial this number: an example agent picks up.",
       "callLabel": "Call the demo at {number}"
     },
     "phone": {
@@ -1630,15 +1630,15 @@
       },
       "guide": {
         "title": "Get started in five minutes",
-        "lede": "Two paths. To hear the voice first, take the demo agent. If you already have an agent, connect it.",
+        "lede": "Two paths. To hear the voice first, take the sample agent. If you already have an agent, connect it.",
         "ledeOne": "You already have an agent, or want to write your own: connect it in six steps.",
         "path1": {
           "label": "First path",
           "title": "I don't have a server yet",
           "s1": "Create an agent and keep the choice \"{sampleLabel}\".",
-          "s2": "Click \"{testLabel}\". The demo agent answers right away.",
+          "s2": "Click \"{testLabel}\". The sample agent answers right away.",
           "s3": "Pick a voice, then \"{micLabel}\": talk to it.",
-          "note": "The demo agent answers for a fictional business. It doesn't verify the signature; yours must. Replace it with your own address whenever you like, without recreating the agent."
+          "note": "The sample agent is a fictional coffee machine specialist. It doesn't verify the signature; yours must. Replace it with your own address whenever you like, without recreating the agent."
         },
         "path2": {
           "label": "Second path",
@@ -1694,7 +1694,7 @@
         "body": "Your HTTPS endpoint: for each question, Tamara sends it a signed {method}; your agent answers {shape}.",
         "ports": "Allowed ports: {ports}.",
         "time": "Response time: {voice} when Tamara lends her voice, {lead} when she leads the conversation.",
-        "sampleAgent": "The demo agent doesn't verify the signature; yours must.",
+        "sampleAgent": "The sample agent doesn't verify the signature; yours must.",
         "start": "Get started in five minutes",
         "contract": "Full contract"
       },

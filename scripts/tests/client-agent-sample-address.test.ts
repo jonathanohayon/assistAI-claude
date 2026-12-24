@@ -2,7 +2,7 @@
 // PROPOSED under an empty address field (one tap, « Utiliser »), never
 // prefilled and never saved by itself; once the field holds the sample (tapped
 // OR typed) a note says it is a try-out agent that the live calls would ask;
-// a saved row on the sample carries the « Agent de démo » marker (vox's
+// a saved row on the sample carries the « Agent d'exemple » marker (vox's
 // editor pattern). Renders the REAL ClientAgentRow and the REAL settings hook
 // to static HTML. Mock data only, no network.
 // Run with:  npx tsx scripts/tests/client-agent-sample-address.test.ts
@@ -164,7 +164,7 @@ try {
     console.log("  ✓ another address: no row, no note, no marker");
   }
 
-  // 5. The saved row on the sample → the marker (vox's « Agent de démo » wording); replaced in the draft → marker stays (the STORED address), note gone.
+  // 5. The saved row on the sample → the marker (vox's « Agent d'exemple » wording); replaced in the draft → marker stays (the STORED address), note gone.
   {
     const saved = stored({ url: SAMPLE_AGENT_URL, enabled: true });
     for (const l of LOCALES) {
@@ -177,8 +177,8 @@ try {
       assert.ok(!replacing.includes("data-sample-agent-note"), `${l}: the draft is another address → no note`);
     }
     // Its own words (Jonathan 23/12: vox's marker no longer names the business; the reception's still does).
-    assert.equal(messages("fr").ToolsBrick.agent.sampleMarker, "Agent de démo : une entreprise fictive");
-    assert.equal(messages("en").ToolsBrick.agent.sampleMarker, "Demo agent: a fictional business");
+    assert.equal(messages("fr").ToolsBrick.agent.sampleMarker, "Agent d'exemple : un spécialiste des machines à café");
+    assert.equal(messages("en").ToolsBrick.agent.sampleMarker, "Sample agent: a coffee machine specialist");
     console.log("  ✓ saved on the sample: the marker");
   }
 
@@ -211,7 +211,7 @@ try {
   {
     assert.equal(
       messages("fr").ToolsBrick.agent.sampleNote,
-      "Agent de démo : pour essayer seulement. Tant qu'il est connecté, Tamara peut lui poser les questions de vos appelants ; remplacez-le par l'adresse de votre agent avant d'ouvrir vos appels.",
+      "Agent d'exemple : pour essayer seulement. Tant qu'il est connecté, Tamara peut lui poser les questions de vos appelants ; remplacez-le par l'adresse de votre agent avant d'ouvrir vos appels.",
     );
     for (const l of LOCALES) {
       const m = messages(l).ToolsBrick.agent;

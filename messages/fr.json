@@ -2855,10 +2855,10 @@
       "copiedDone": "C'est copié",
       "saveFirstToTest": "Enregistrez d'abord pour tester.",
       "howToGet": "Comment obtenir cette adresse ?",
-      "sampleOffer": "Pour essayer : l'agent de démo (une entreprise fictive) —",
+      "sampleOffer": "Pour essayer : l'agent d'exemple (un spécialiste des machines à café) —",
       "sampleUse": "Utiliser",
-      "sampleNote": "Agent de démo : pour essayer seulement. Tant qu'il est connecté, Tamara peut lui poser les questions de vos appelants ; remplacez-le par l'adresse de votre agent avant d'ouvrir vos appels.",
-      "sampleMarker": "Agent de démo : une entreprise fictive"
+      "sampleNote": "Agent d'exemple : pour essayer seulement. Tant qu'il est connecté, Tamara peut lui poser les questions de vos appelants ; remplacez-le par l'adresse de votre agent avant d'ouvrir vos appels.",
+      "sampleMarker": "Agent d'exemple : un spécialiste des machines à café"
     }
   },
   "AgentUrl": {

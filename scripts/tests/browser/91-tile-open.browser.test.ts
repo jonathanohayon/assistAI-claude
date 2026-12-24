@@ -2525,7 +2525,7 @@ async function sampleAddressCaptures(): Promise<void> {
           // (3) saved: the marker.
           setSaved(SAMPLE_AGENT_URL);
           await open("saved sample");
-          const marker = await visible("[data-sample-agent-marker]", "the saved « Agent de démo » marker");
+          const marker = await visible("[data-sample-agent-marker]", "the saved « Agent d'exemple » marker");
           await marker.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
           await page.mouse.move(0, 0);
           await reviewCapture(page, `${pre}-marker`);

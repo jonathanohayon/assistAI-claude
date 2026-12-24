@@ -2855,10 +2855,10 @@
       "copiedDone": "I've copied it",
       "saveFirstToTest": "Save first to test.",
       "howToGet": "How do I get this address?",
-      "sampleOffer": "To try it out: the demo agent (a fictional business) —",
+      "sampleOffer": "To try it out: the sample agent (a coffee machine specialist) —",
       "sampleUse": "Use",
-      "sampleNote": "Demo agent: for trying out only. While it is connected, Tamara may put your callers' questions to it; replace it with your agent's address before you open your calls.",
-      "sampleMarker": "Demo agent: a fictional business"
+      "sampleNote": "Sample agent: for trying out only. While it is connected, Tamara may put your callers' questions to it; replace it with your agent's address before you open your calls.",
+      "sampleMarker": "Sample agent: a coffee machine specialist"
     }
   },
   "AgentUrl": {

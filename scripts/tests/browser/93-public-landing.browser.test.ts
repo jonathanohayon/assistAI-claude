@@ -1338,7 +1338,7 @@ void runSuite(async () => {
         // the keyboard: Space on a real button sends
         await card.locator('[data-vx-try-question="espresso"]').focus();
         await page.keyboard.press("Space");
-        const VP_429 = "Vous avez beaucoup testé l'agent de démo : réessayez dans quelques minutes, ou créez un compte pour l'entendre.";
+        const VP_429 = "Vous avez beaucoup testé l'agent d'exemple : réessayez dans quelques minutes, ou créez un compte pour l'entendre.";
         await waitUntil("vox /fr: the sample's 429 sentence", () => card.locator('[role="status"]').textContent().then((t) => (t ?? "").trim() === VP_429));
         const link = await card.locator('[role="status"] a').evaluate((a) => {
           const cs = getComputedStyle(a);
@@ -2347,7 +2347,7 @@ void runSuite(async () => {
         assert.ok(firstAgent, `captures ${l} ${w}: the seeded vox account lists its mock agent (fixtures/seed.sql browser-29)`);
         await load(ed.page, `${VOX}${firstAgent}`, `vox editor ${l} ${w}`);
         await captureForReview(ed.page, `vp${w}-${l}-vox-editor`);
-        // Task C: the editor's « Agent de démo : une entreprise fictive » marker (the agent now points at the sample).
+        // Task C: the editor's « Agent d'exemple : un spécialiste des machines à café » marker (the agent now points at the sample).
         await ed.page.evaluate(() => document.querySelector("[data-sample-agent-marker]")?.scrollIntoView({ block: "center", behavior: "instant" }));
         assert.equal(await ed.page.locator("[data-sample-agent-marker]").count(), 1, `captures ${l} ${w}: the editor's sample-agent marker (browser-29's agent pointed at SAMPLE_AGENT_URL)`);
         await captureForReview(ed.page, `vp${w}-${l}-vox-editor-sample-marker`);

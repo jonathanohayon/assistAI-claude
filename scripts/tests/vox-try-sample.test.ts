@@ -53,8 +53,8 @@ const FIGURE = /\d+[,.]\d(?:\s| |&nbsp;)?s\b/;
 const CALL_WORD = /\bappel|\bcall/i;
 const SUPPLIERS = /openai|grok|xai\b|twilio|livekit|elevenlabs|deepgram|cartesia|gemini|google|anthropic|claude|whatsapp|aitamara/i;
 const VP_429 = {
-  fr: "Vous avez beaucoup testé l'agent de démo : réessayez dans quelques minutes, ou créez un compte pour l'entendre.",
-  en: "You've tried the demo agent a lot: try again in a few minutes, or create an account to hear it.",
+  fr: "Vous avez beaucoup testé l'agent d'exemple : réessayez dans quelques minutes, ou créez un compte pour l'entendre.",
+  en: "You've tried the sample agent a lot: try again in a few minutes, or create an account to hear it.",
 } as const;
 const VP_LINK = { fr: "créez un compte", en: "create an account" } as const;
 const PLANTED = "<b>x</b>";
@@ -289,7 +289,7 @@ async function main() {
       assert.doesNotMatch(html, /data-vx-convo|data-vx-bubble[=\s>]/, `${l}: static bubbles (no engine hook, nothing under reduce)`);
       // no time line: no figure, no sampleAnswered sentence, the live region holds only the screen-reader answer
       assert.doesNotMatch(html, FIGURE, `${l}: no figure`);
-      assert.ok(!textOf(html).includes(l === "fr" ? "L'agent de démo a répondu" : "The demo agent answered"), `${l}: no answered sentence (the bubbles say it)`);
+      assert.ok(!textOf(html).includes(l === "fr" ? "L'agent d'exemple a répondu" : "The sample agent answered"), `${l}: no answered sentence (the bubbles say it)`);
       const res = html.match(/<p class="([^"]+)" id="[^"]+" role="status">([\s\S]*?)<\/p>/)!;
       assert.equal(res[1], "vx-try__res vx-try__res--sample", `${l}: the sample's live region`);
       assert.match(res[2], /^<span class="vx-sr">[^<]*<\/span>$/, `${l}: only the screen-reader line in the live region`);
@@ -546,8 +546,8 @@ async function main() {
       assert.doesNotMatch(textOf(view(l, { sampleAgent: true, choice: "sample", state: { kind: "refused", refused: "sample_rate_limited", retryAfterS: 60 } })), CALL_WORD);
     }
     assert.match("Démarrer l'appel", CALL_WORD, "mutant caught: a call word");
-    assert.equal(VOX_MESSAGES.fr.Vox.tryAgent.sampleStatus, "Choisissez une question : l'agent de démo vous répond ici, par écrit.", "fr: the VP's idle line verbatim");
-    assert.equal(VOX_MESSAGES.en.Vox.tryAgent.sampleStatus, "Pick a question: the demo agent answers here, in writing.", "en: the VP's idle line verbatim");
+    assert.equal(VOX_MESSAGES.fr.Vox.tryAgent.sampleStatus, "Choisissez une question : l'agent d'exemple vous répond ici, par écrit.", "fr: the VP's idle line verbatim");
+    assert.equal(VOX_MESSAGES.en.Vox.tryAgent.sampleStatus, "Pick a question: the sample agent answers here, in writing.", "en: the VP's idle line verbatim");
   });
 
   // ── 7. A chip press focuses the chip (VP 15/12, Safari) ──────────────────

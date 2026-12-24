@@ -207,8 +207,8 @@
       "models": "Tamara s'appuie sur des modèles vocaux temps réel de dernière génération : {engines}."
     },
     "home": {
-      "tryVoice": "Parler à l'agent de démo",
-      "tryWritten": "Essayer l'agent de démo",
+      "tryVoice": "Parler à l'agent d'exemple",
+      "tryWritten": "Essayer l'agent d'exemple",
       "points": {
         "number": "Un numéro par agent",
         "voice": "Une voix naturelle",
@@ -274,21 +274,21 @@
       "own": "Votre agent (collez son adresse)",
       "start": "Tester l'agent",
       "status": "Une question écrite part vers l'agent ; vous lisez ici s'il répond, et en combien de temps.",
-      "sampleStatus": "Choisissez une question : l'agent de démo vous répond ici, par écrit.",
+      "sampleStatus": "Choisissez une question : l'agent d'exemple vous répond ici, par écrit.",
       "hear": "Pour l'entendre : <link>créez un compte</link>, puis « {micLabel} ».",
       "sampleAnswered": {
-        "ok": "L'agent de démo a répondu.",
-        "fitsBoth": "L'agent de démo a répondu en {seconds} sur cet essai : il convient aux deux modes.",
-        "fitsLead": "L'agent de démo a répondu en {seconds} sur cet essai : il convient seulement quand Tamara mène la conversation."
+        "ok": "L'agent d'exemple a répondu.",
+        "fitsBoth": "L'agent d'exemple a répondu en {seconds} sur cet essai : il convient aux deux modes.",
+        "fitsLead": "L'agent d'exemple a répondu en {seconds} sur cet essai : il convient seulement quand Tamara mène la conversation."
       },
       "ask": "Choisissez une question",
       "convo": {
-        "label": "La question et la réponse de l'agent de démo",
+        "label": "La question et la réponse de l'agent d'exemple",
         "you": "Vous",
-        "agent": "Agent de démo",
+        "agent": "Agent d'exemple",
         "speaker": "{who} : "
       },
-      "sampleLimited": "Vous avez beaucoup testé l'agent de démo : réessayez dans quelques minutes, ou <link>créez un compte</link> pour l'entendre.",
+      "sampleLimited": "Vous avez beaucoup testé l'agent d'exemple : réessayez dans quelques minutes, ou <link>créez un compte</link> pour l'entendre.",
       "empty": "Collez d'abord l'adresse de votre agent.",
       "refused": {
         "invalid_body": "Cette adresse n'a pas pu être lue. Vérifiez-la et réessayez.",
@@ -300,7 +300,7 @@
         "or": "ou",
         "start": "Essayer la voix de Tamara",
         "limit": "Un essai à la voix de {seconds} s au plus, avec le microphone de votre navigateur.",
-        "demo": "Démo : vous parlez à Tamara, une voix d'intelligence artificielle, qui répond au téléphone pour une entreprise fictive.",
+        "demo": "Démo : vous parlez à Tamara, une voix d'intelligence artificielle, qui répond au téléphone pour un spécialiste fictif des machines à café.",
         "tip": {
           "title": "Pendant l'essai",
           "button": "Aide : l'essai à la voix",
@@ -309,8 +309,8 @@
           "kept": "Pour appliquer la limite d'essais, nous utilisons une empreinte de votre adresse de connexion, qui ne permet pas de la relire, conservée au plus {hours} heures."
         },
         "asking": "Autorisez le microphone dans la fenêtre de votre navigateur.",
-        "connecting": "Connexion à l'agent de démo…",
-        "live": "Parlez : l'agent de démo vous écoute.",
+        "connecting": "Connexion à l'agent d'exemple…",
+        "live": "Parlez : l'agent d'exemple vous écoute.",
         "stop": "Terminer l'essai",
         "levelLabel": "Niveau du microphone",
         "timerLabel": "Durée de l'essai",
@@ -337,7 +337,7 @@
         },
         "retry": "Réessayer",
         "hear": "Pour entendre votre propre agent : <link>créez un compte</link>, puis « {micLabel} ».",
-        "sampleLimited": "Vous avez posé beaucoup de questions écrites à l'agent de démo : réessayez dans quelques minutes, ou <link>créez un compte</link> pour essayer votre propre agent."
+        "sampleLimited": "Vous avez posé beaucoup de questions écrites à l'agent d'exemple : réessayez dans quelques minutes, ou <link>créez un compte</link> pour essayer votre propre agent."
       }
     },
     "listen": {
@@ -347,7 +347,7 @@
     },
     "demo": {
       "title": "Appelez la démonstration",
-      "text": "Composez ce numéro : un agent de démo décroche.",
+      "text": "Composez ce numéro : un agent d'exemple décroche.",
       "callLabel": "Appeler la démonstration au {number}"
     },
     "phone": {
@@ -1630,15 +1630,15 @@
       },
       "guide": {
         "title": "Démarrer en cinq minutes",
-        "lede": "Deux chemins. Vous voulez d'abord entendre la voix : prenez l'agent de démo. Vous avez déjà un agent : branchez-le.",
+        "lede": "Deux chemins. Vous voulez d'abord entendre la voix : prenez l'agent d'exemple. Vous avez déjà un agent : branchez-le.",
         "ledeOne": "Vous avez déjà un agent, ou vous voulez écrire le vôtre : branchez-le en six étapes.",
         "path1": {
           "label": "Premier chemin",
           "title": "Je n'ai pas encore de serveur",
           "s1": "Créez un agent et gardez le choix « {sampleLabel} ».",
-          "s2": "Cliquez « {testLabel} ». L'agent de démo répond tout de suite.",
+          "s2": "Cliquez « {testLabel} ». L'agent d'exemple répond tout de suite.",
           "s3": "Choisissez une voix, puis « {micLabel} » : parlez-lui.",
-          "note": "L'agent de démo répond pour une entreprise fictive. Il ne vérifie pas la signature ; le vôtre doit le faire. Vous le remplacerez par votre adresse quand vous voudrez, sans recréer l'agent."
+          "note": "L'agent d'exemple est un spécialiste fictif des machines à café. Il ne vérifie pas la signature ; le vôtre doit le faire. Vous le remplacerez par votre adresse quand vous voudrez, sans recréer l'agent."
         },
         "path2": {
           "label": "Second chemin",
@@ -1694,7 +1694,7 @@
         "body": "Votre point d'accès HTTPS : pour chaque question, Tamara y envoie un {method} signé ; votre agent répond {shape}.",
         "ports": "Ports acceptés : {ports}.",
         "time": "Temps de réponse : {voice} quand Tamara prête sa voix, {lead} quand elle mène.",
-        "sampleAgent": "L'agent de démo ne vérifie pas la signature ; le vôtre doit le faire.",
+        "sampleAgent": "L'agent d'exemple ne vérifie pas la signature ; le vôtre doit le faire.",
         "start": "Démarrer en cinq minutes",
         "contract": "Contrat complet"
       },
