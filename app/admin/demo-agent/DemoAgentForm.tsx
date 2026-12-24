@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 import { useModalDialog } from "@/lib/use-modal-dialog";
 
 import { createDemoAgent, type DemoAgentState, type DemoSummary, type Language } from "./demo-agent-store";
-import { SITE_UNKNOWN, refusalLine } from "./demo-agent-words";
+import { PUBLISH_CLOSED, SITE_UNKNOWN, refusalLine } from "./demo-agent-words";
 
 const RING = "focus-visible:focus-ring";
 const PRIMARY = `min-h-11 rounded-full bg-[var(--color-primary)] px-5 text-sm font-semibold text-white hover:opacity-90 aria-disabled:opacity-50 ${RING}`;
@@ -24,9 +24,9 @@ const when = (at: string) => `${day(at)} à ${hour(at)}`;
 const usd = (n: number) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: "USD" }).format(n);
 
 /** A button that stays focusable while it can't act. */
-function Act({ off, onClick, className, children }: { off?: boolean; onClick: () => void; className: string; children: ReactNode }) {
+function Act({ off, why, onClick, className, children }: { off?: boolean; /** The id of the line that says why it is off. */ why?: string; onClick: () => void; className: string; children: ReactNode }) {
   return (
-    <button type="button" aria-disabled={off || undefined} onClick={() => (off ? undefined : onClick())} className={className}>
+    <button type="button" aria-disabled={off || undefined} aria-describedby={why} onClick={() => (off ? undefined : onClick())} className={className}>
       {children}
     </button>
   );
@@ -178,6 +178,7 @@ export function DemoAgentView({ s, act }: { s: DemoAgentState; act: DemoAgentAct
   const tooLong = s.text.length > s.limits.textMax;
   const nf = new Intl.NumberFormat("fr-FR");
   const stop = s.busy !== null || conflict || s.siteUnknown;
+  const closed = s.publishOpen ? undefined : `${ids}-closed`;
   return (
     <div className="space-y-4" data-demo-agent>
       <div className={CARD}>
@@ -311,6 +312,9 @@ export function DemoAgentView({ s, act }: { s: DemoAgentState; act: DemoAgentAct
                 ? "La version précédente est de nouveau publiée. Le site peut mettre 30 secondes à changer."
                 : ""}
       </p>
+      <p role="status" id={`${ids}-closed`} className="sm:text-right">
+        {closed ? PUBLISH_CLOSED : ""}
+      </p>
       <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
         {s.published ? (
           <Act off={stop} onClick={act.askOriginal} className={SECOND}>
@@ -318,11 +322,11 @@ export function DemoAgentView({ s, act }: { s: DemoAgentState; act: DemoAgentAct
           </Act>
         ) : null}
         {s.previous && !("original" in s.previous) ? (
-          <Act off={stop} onClick={act.askBack} className={SECOND}>
+          <Act off={stop || !!closed} why={closed} onClick={act.askBack} className={SECOND}>
             Revenir à la version précédente
           </Act>
         ) : null}
-        <Act off={stop || tooLong} onClick={() => void act.prepare()} className={PRIMARY}>
+        <Act off={stop || tooLong || !!closed} why={closed} onClick={() => void act.prepare()} className={PRIMARY}>
           Publier
         </Act>
       </div>

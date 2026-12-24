@@ -8,6 +8,7 @@
 //   POST publish   { preparedId } → { published }          409 draft_changed / prepare_expired: exactly what was shown
 //   POST back      { rev } → { published }                 409 draft_changed; the text comes back too;
 //                                                          published null = the demo of origin is online again
+//                  publish and back: 409 publish_closed while GET says publishOpen: false
 //   POST original  → { published: null }                    the demo of origin online again; the draft is not touched
 // The typed text is never lost: a refused save keeps it on screen and says so; closing the section puts it in the
 // drawer until the next opening; nothing can be typed while the text on screen is about to be replaced.
@@ -38,6 +39,8 @@ export type DemoAgentState = {
   published: { at: string } | null;
   /** An action got no clear answer and the state couldn't be read again: nothing is claimed about the site until a reload. */
   siteUnknown: boolean;
+  /** The server lets an admin publish (its own word, at each read; not said = no). */
+  publishOpen: boolean;
   previous: DemoAgentRead["previous"];
   /** The text on screen differs from what the site shows. */
   changed: boolean;
@@ -79,6 +82,7 @@ export function createDemoAgent(input: { drawer?: Drawer; fetchImpl: typeof fetc
     saveRefusal: null,
     published: null,
     siteUnknown: false,
+    publishOpen: false,
     previous: null,
     changed: false,
     limits: { textMax: 20000, questionMax: 300 },
@@ -154,6 +158,7 @@ export function createDemoAgent(input: { drawer?: Drawer; fetchImpl: typeof fetc
       saveRefusal: null,
       published: r.published,
       siteUnknown: false,
+      publishOpen: r.publishOpen === true,
       previous: r.previous,
       changed: differs(text),
       limits: r.limits,
@@ -249,8 +254,9 @@ export function createDemoAgent(input: { drawer?: Drawer; fetchImpl: typeof fetc
     return ok && state.text !== stored ? save() : ok;
   }
 
-  /** After a refusal of publish / back: a draft changed elsewhere is a conflict, anything else is said. */
-  const refuse = (refusal: Refusal) => set(refusal.code === "draft_changed" ? { busy: null, confirm: null, save: "conflict" } : { busy: null, confirm: null, refusal });
+  /** After a refusal of publish / back: a draft changed elsewhere is a conflict, publishing closed is the page's own line, anything else is said. */
+  const refuse = (refusal: Refusal) =>
+    set({ busy: null, confirm: null, ...(refusal.code === "draft_changed" ? { save: "conflict" as const } : refusal.code === "publish_closed" ? { publishOpen: false } : { refusal }) });
 
   return {
     get: () => state,
@@ -281,7 +287,7 @@ export function createDemoAgent(input: { drawer?: Drawer; fetchImpl: typeof fetc
     },
     /** « Publier »: the text saved, then read by Tamara; the confirmation shows what she understood. Nothing is online yet. */
     async prepare() {
-      if (state.phase !== "ready" || state.busy || state.siteUnknown || state.save === "conflict") return;
+      if (state.phase !== "ready" || state.busy || state.siteUnknown || !state.publishOpen || state.save === "conflict") return;
       set({ busy: "prepare", refusal: null, done: null });
       if (!(await save())) return set({ busy: null });
       const r = await send<{ preparedId: string; summary: DemoSummary }>("POST", "/prepare", { rev });
@@ -296,7 +302,7 @@ export function createDemoAgent(input: { drawer?: Drawer; fetchImpl: typeof fetc
     },
     askBack() {
       // To the demo of origin, the way is askOriginal: it keeps the text.
-      if (state.phase !== "ready" || state.busy || state.siteUnknown || !state.previous || "original" in state.previous || state.save === "conflict") return;
+      if (state.phase !== "ready" || state.busy || state.siteUnknown || !state.publishOpen || !state.previous || "original" in state.previous || state.save === "conflict") return;
       set({ confirm: { kind: "back", ...state.previous, loses: state.changed && state.text.trim() !== prior?.trim() }, refusal: null, done: null });
     },
     async back() {

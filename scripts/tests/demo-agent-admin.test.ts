@@ -29,6 +29,8 @@ function fakeServer(first = "Mock shop\nOpen on Mondays") {
     failRead: false,
     /** The next publish / back / original is DONE, and its answer is lost on the way. */
     lose: null as null | "network" | "failed",
+    /** Publishing open on the server. */
+    open: true,
   };
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
   const fetchImpl = (async (u: string, init: RequestInit) => {
@@ -53,7 +55,8 @@ function fakeServer(first = "Mock shop\nOpen on Mondays") {
       return json(f.status, f.body);
     }
     const stale = () => json(409, { error: "draft_changed" });
-    if (path === "") return json(200, { draft: { text: db.text, savedAt: stamp(), rev: db.rev }, published: db.live === db.original ? null : { at: publishedAt }, changed: db.text !== db.live, previous: db.prior === null ? null : db.prior === db.original ? { original: true } : { at: stamp(), summary: summaryOf(db.prior) }, limits: { textMax: 100, questionMax: 50 }, spend: { todayUsd: 0.5, capUsd: 2 } });
+    if (path === "") return json(200, { draft: { text: db.text, savedAt: stamp(), rev: db.rev }, published: db.live === db.original ? null : { at: publishedAt }, changed: db.text !== db.live, previous: db.prior === null ? null : db.prior === db.original ? { original: true } : { at: stamp(), summary: summaryOf(db.prior) }, limits: { textMax: 100, questionMax: 50 }, spend: { todayUsd: 0.5, capUsd: 2 }, publishOpen: o.open });
+    if (!o.open && (path === "/publish" || path === "/back")) return json(409, { error: "publish_closed" });
     if (path === "/draft") {
       if (body.rev !== db.rev) return stale();
       db.text = String(body.text);
@@ -534,6 +537,44 @@ async function main() {
   });
   assert.deepEqual(failed, [], "parts that failed");
   console.log("  ✓ after an action: nothing typed is erased, nothing is claimed that isn't known; closing keeps the text");
+
+  // ── 5b. Publishing closed on the server: said, the two buttons off, nothing sent; writing, trying and the origin work ──
+  {
+    const SAID = "La publication n'est pas encore ouverte. Vous pouvez écrire et essayer votre texte : le site ne change pas.";
+    const line = (store: ReturnType<typeof open>["store"]) => renderToStaticMarkup(createElement(DemoAgentView, { s: store.get(), act: store as unknown as DemoAgentActions })).replace(/&#x27;/g, "'");
+    const off = (html: string, name: string) => new RegExp(`aria-disabled="true"[^>]*>${name}<`).test(html);
+    const srv = fakeServer();
+    srv.db.prior = "Older shop";
+    const { store, tick } = open(srv);
+    await store.load();
+    assert.ok(!line(store).includes(SAID) && !off(line(store), "Publier"), "open: not said, the button works");
+    // Closed while the page is open, the confirmation on screen: the server refuses, the page says why.
+    await store.prepare();
+    srv.o.open = false;
+    await store.publish();
+    assert.equal(line(store).split(SAID).length - 1, 1, "said once");
+    assert.ok(!line(store).includes("Réessayez") && store.get().confirm === null && store.get().done === null);
+    assert.ok(off(line(store), "Publier") && off(line(store), "Revenir à la version précédente") && !off(line(store), "Revenir à la démo d'origine"));
+    const before = srv.calls.length;
+    await store.prepare();
+    store.askBack();
+    assert.deepEqual([srv.calls.length, store.get().confirm], [before, null], "nothing is sent, nothing is asked");
+    store.setText("typed while closed");
+    await tick();
+    assert.equal(srv.db.text, "typed while closed", "the text is saved");
+    store.setQuestion("q");
+    await store.ask();
+    assert.equal(store.get().tried.state, "answered");
+    assert.equal(srv.db.live, "Mock shop\nOpen on Mondays", "the site is unchanged");
+    // Closed from the start; and a server that doesn't say = closed.
+    const again = open(srv).store;
+    await again.load();
+    assert.ok(line(again).includes(SAID) && off(line(again), "Publier"));
+    const silent = open({ ...srv, fetchImpl: (async (u: string, i: RequestInit) => { const b = await (await srv.fetchImpl(u, i)).json(); delete b.publishOpen; return new Response(JSON.stringify(b)); }) as unknown as typeof fetch }).store;
+    await silent.load();
+    assert.ok(off(line(silent), "Publier"));
+  }
+  console.log("  ✓ publishing closed: said, publish and back off, the rest works");
 
   // ── 6. The render ──
   {
