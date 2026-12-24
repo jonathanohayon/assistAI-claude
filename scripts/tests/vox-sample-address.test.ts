@@ -293,14 +293,14 @@ async function main() {
       fr: {
         title: "Quel agent Tamara doit-elle interroger ?",
         demo: "Essayer avec l'agent de démo",
-        demoHelp: "Un agent de démo qui répond tout de suite. Rien à installer ; vous mettrez votre agent quand vous voudrez.",
+        demoHelp: "Une entreprise fictive qui répond tout de suite. Rien à installer ; vous mettrez votre agent quand vous voudrez.",
         own: "Connecter mon agent",
         ownHelp: "Vous avez son adresse : elle commence par https://",
       },
       en: {
         title: "Which agent should Tamara ask?",
         demo: "Try with the demo agent",
-        demoHelp: "A demo agent that answers right away. Nothing to install; add your own agent whenever you like.",
+        demoHelp: "A fictional business that answers right away. Nothing to install; add your own agent whenever you like.",
         own: "Connect my agent",
         ownHelp: "You have its address: it starts with https://",
       },

@@ -300,7 +300,7 @@
         "or": "or",
         "start": "Try Tamara's voice",
         "limit": "A voice try of {seconds} s at most, with your browser's microphone.",
-        "demo": "Demo: you're talking to Tamara, an AI voice answering the phone for a business.",
+        "demo": "Demo: you're talking to Tamara, an AI voice answering the phone for a fictional business.",
         "tip": {
           "title": "During the try",
           "button": "Help: the voice try",
@@ -934,7 +934,7 @@
       "agentChoice": {
         "title": "Which agent should Tamara ask?",
         "demo": "Try with the demo agent",
-        "demoHelp": "A demo agent that answers right away. Nothing to install; add your own agent whenever you like.",
+        "demoHelp": "A fictional business that answers right away. Nothing to install; add your own agent whenever you like.",
         "own": "Connect my agent",
         "ownHelp": "You have its address: it starts with https://"
       },
@@ -1638,7 +1638,7 @@
           "s1": "Create an agent and keep the choice \"{sampleLabel}\".",
           "s2": "Click \"{testLabel}\". The demo agent answers right away.",
           "s3": "Pick a voice, then \"{micLabel}\": talk to it.",
-          "note": "The demo agent is for trying things out. It doesn't verify the signature; yours must. Replace it with your own address whenever you like, without recreating the agent."
+          "note": "The demo agent answers for a fictional business. It doesn't verify the signature; yours must. Replace it with your own address whenever you like, without recreating the agent."
         },
         "path2": {
           "label": "Second path",

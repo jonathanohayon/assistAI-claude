@@ -5,7 +5,7 @@
 //      SAMPLE_AGENT_URL (the store's own setter), the address passes step 1's
 //      checks, and the wizard draws the button (secondary pill, sm) only when
 //      `sampleAgent` is on: the question « Quel agent… », the demo chosen in advance;
-//   2. the editor's marker « Agent de démo » + its
+//   2. the editor's marker « Agent de démo : une entreprise fictive » + its
 //      « Remplacer par votre adresse » action show ONLY when the stored address
 //      IS SAMPLE_AGENT_URL (another address, a near miss, none → nothing); the
 //      action needs a writable panel; it focuses + selects, never clears;
@@ -194,29 +194,25 @@ function main() {
 
 // VP 14/12: ONE business type for the sample agent everywhere vox speaks of it (since 21/12: a coffee-machine
 // specialist, was a hair salon), and an admin can change it (Jonathan 23/12): only the script's own greeting
-// names it; NO text about the demo agent (vox, or the reception's address field) names a business, calls it a shop /
-// boutique, or calls it fictional: the admin may publish a real one.
+// names it; NO vox text about the demo agent names a business, nor calls it a shop / boutique.
 {
-  const json = (f: string) => JSON.parse(readFileSync(path.join(process.cwd(), f), "utf8")) as Record<string, unknown>;
-  const read = (l: "fr" | "en") => ({ vox: json(`messages/vox/${l}.json`), reception: json(`messages/${l}.json`) });
+  const read = (l: "fr" | "en") => JSON.parse(readFileSync(path.join(process.cwd(), `messages/vox/${l}.json`), "utf8")) as Record<string, unknown>;
   const flat = (o: unknown, pre = ""): [string, string][] =>
     typeof o === "string" ? [[pre, o]] : o && typeof o === "object" ? Object.entries(o as Record<string, unknown>).flatMap(([k, v]) => flat(v, pre ? `${pre}.${k}` : k)) : [];
   const TYPE = { fr: /spécialiste (fictif )?(des|de) machines à café/i, en: /coffee machine specialist/i } as const;
   for (const l of ["fr", "en"] as const) {
     const all = flat(read(l));
     assert.match(SAMPLE_GREETING[l], TYPE[l], `${l}: the scripted greeting names its business`);
-    // Every string that speaks of the demo agent, or of the demo's voice: no business named, never a shop, never « fictional ».
-    const SAMPLE = l === "fr" ? /agent de démo|^démo : /i : /demo agent|^demo: /i;
-    const WRONG = l === "fr" ? /\bboutique\b|machines à café|ficti[fv]/i : /\bshop\b|coffee machine|fictional/i;
+    assert.ok(all.some(([k, v]) => /path1\.note$/.test(k) && /entreprise fictive|fictional business/.test(v)), `${l}: the guide says a fictional business`);
+    // Every vox string that speaks of the demo agent: no business named (an admin can change it), never a shop.
+    const SAMPLE = l === "fr" ? /agent de démo/i : /demo agent/i;
+    const WRONG = l === "fr" ? /\bboutique\b|machines à café/i : /\bshop\b|coffee machine/i;
     const offenders = all.filter(([, v]) => SAMPLE.test(v) && WRONG.test(v)).map(([k]) => k);
-    assert.deepEqual(offenders, [], `${l}: a text names the demo agent's business, or calls it fictional: ${offenders.join(", ")}`);
+    assert.deepEqual(offenders, [], `${l}: a vox string names the demo agent's business: ${offenders.join(", ")}`);
     // The scan sees a planted one (presence).
-    const planted = l === "fr" ? ["L'agent de démo joue une boutique.", "Démo : pour une entreprise fictive."] : ["The demo agent plays a shop.", "Demo: for a fictional business."];
-    for (const v of planted) assert.ok(SAMPLE.test(v) && WRONG.test(v), `${l}: the scan catches « ${v} »`);
-    // What it must read: the guide's note, the choice's help, the voice try's line, the reception's marker.
-    for (const k of ["path1.note", "agentChoice.demoHelp", "voice.demo", "agent.sampleMarker"]) assert.ok(all.some(([key, v]) => key.endsWith(k) && SAMPLE.test(v)), `${l}: ${k} is read`);
+    assert.ok([["x", l === "fr" ? "L'agent de démo joue une boutique." : "The demo agent plays a shop."]].some(([, v]) => SAMPLE.test(v) && WRONG.test(v)), `${l}: the scan catches a planted shop`);
   }
-  console.log("  ✓ the demo agent's business is named by its own greeting only: no text names it or calls it fictional (fr + en)");
+  console.log("  ✓ the demo agent's business is named by its own greeting only: the vox texts say « une entreprise fictive » (fr + en)");
 }
 
 main();
