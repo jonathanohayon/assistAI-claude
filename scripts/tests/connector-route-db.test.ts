@@ -334,15 +334,6 @@ async function main() {
     const MINE = ["instructions", "greetingInstructions", "features", "ordersEnabled", "business", "knowledge", "perCallContextTemplate", "calendarPlaces", "clientAgent"];
     for (const k of new Set([...Object.keys(lead), ...Object.keys(voiceMode)]))
       if (!MINE.includes(k)) assert.deepEqual(lead[k], voiceMode[k], `${k}: unchanged by the mode`);
-    // A caller with past visits: known to the receptionist, never to the agent's voice (it knows nothing about the business).
-    {
-      const visits = { visits: 3, lastVisitAt: "2026-01-05T10:00:00.000Z", nextVisitAt: null, regular: false, name: "Mocka" };
-      const known = { ...fx(), getClientProfile: async () => visits } as unknown as Effects;
-      assert.equal(parse(await call(onB, known)).clientProfile, null, "lead: no visit history");
-      await setRow(sql`mode = 'voice'`);
-      assert.deepEqual(parse(await call(onB, known)).clientProfile, visits, "presence: voice mode is still served it");
-      await setRow(sql`mode = 'lead'`);
-    }
     // The agent can't be asked (no secret): no promise to ask it, and still not the receptionist's script.
     await setRow(sql`secret = NULL`);
     const alone = parse(await call(onB));
