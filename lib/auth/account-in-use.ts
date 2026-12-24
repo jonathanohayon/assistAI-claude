@@ -27,7 +27,7 @@ const SIGNUP_TABLES: ReadonlySet<PgTable> = new Set<PgTable>([
 ]);
 
 /** The tables one row of which means "in use". */
-export const IN_USE_TABLES: PgTable[] = Object.values(schema).filter(
+export const IN_USE_TABLES: PgTable[] = (Object.values(schema) as unknown[]).filter(
   (t): t is PgTable => is(t, PgTable) && "userId" in t && !SIGNUP_TABLES.has(t),
 );
 
