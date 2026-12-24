@@ -164,7 +164,7 @@ console.log("ok: 2. budgets — every amount form; cups / grams / people / secon
   // A mocha to DRINK is not that machine.
   assert.doesNotMatch(ask("I want to make a mocha at home", "en"), /the Moka, at 35 euros, is a stovetop/i);
   for (const [q, l] of [["Je veux acheter la Moka", "fr"], ["Can I order the Moka?", "en"], ["אפשר להזמין את המוקה?", "he"]] as const) {
-    assert.ok(/agent d'exemple\s:\srien n'est vendu ni enregistré|sample agent: nothing is sold or recorded|סוכנת לדוגמה: שום דבר לא נמכר ולא נרשם/.test(ask(q, l)), `${l}: a purchase → the honest example line`);
+    assert.ok(/agent de démo\s:\srien n'est vendu ni enregistré|demo agent: nothing is sold or recorded|סוכנת הדגמה: שום דבר לא נמכר ולא נרשם/.test(ask(q, l)), `${l}: a purchase → the honest example line`);
   }
   assert.doesNotMatch(ask("J'ai 400 euros", "fr"), /rien n'est vendu/, "presence: no example line without a purchase");
   // VP 21/12 point 2: a need + a budget says WHY for that need (cappuccinos → the milk fact), not the generic line.
@@ -244,7 +244,7 @@ for (const l of LANGS) {
   assert.equal(coffeeAnswer("", l), GREETING[l], `${l}: empty → the greeting`);
 }
 assert.equal(GREETING.fr, "Bonjour, je suis spécialiste de machines à café. Je peux vous aider à trouver le meilleur modèle pour vos besoins et votre budget.");
-const EXAMPLE = /agent d'exemple\s:\srien n'est vendu|sample agent: nothing is sold|סוכנת לדוגמה/;
+const EXAMPLE = /agent de démo\s:\srien n'est vendu|demo agent: nothing is sold|סוכנת הדגמה/;
 const sentences = (a: string) => a.split(/(?<=[.?!])\s+/).filter((x) => x.trim()).length;
 for (const a of said.filter((x, i) => said.indexOf(x) === i && /[àéèçù]/.test(x))) {
   assert.doesNotMatch(a, / [?!:;]/, `fr: a narrow no-break space before « ? ! : ; », never a plain one: ${a}`);

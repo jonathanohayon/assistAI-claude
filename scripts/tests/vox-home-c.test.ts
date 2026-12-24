@@ -619,7 +619,7 @@ async function main() {
     // the try card's words ship to the client (the public scope)
     assert.ok(JSON.stringify(voxClientMessages(l, "public")).includes(JSON.stringify(V.tryAgent.sample).slice(1, -1)), `${l}: the try card's words are in the public client messages`);
   }
-  assert.ok(SHOP.test("Agent d'exemple : une boutique"), "mutant caught: the superseded shop line");
+  assert.ok(SHOP.test("Agent de démo : une boutique"), "mutant caught: the superseded shop line");
   console.log("  ✓ 5. copy: no figure, no other site, no supplier, never a shop");
 
   // ── 6. The try card, honest (VP 14/12) ──────────────────────────────────────
@@ -712,8 +712,8 @@ async function main() {
           else process.env.VOICE_TRY = saved;
         }
       }
-      // VP 14/12: the sample tested → « L'agent d'exemple a répondu… »; the visitor's own address keeps « Votre agent »
-      const SAYS = { fr: { sample: "L'agent d'exemple a répondu", own: "Votre agent a répondu" }, en: { sample: "The sample agent answered", own: "Your agent answered" } } as const;
+      // VP 14/12: the sample tested → « L'agent de démo a répondu… »; the visitor's own address keeps « Votre agent »
+      const SAYS = { fr: { sample: "L'agent de démo a répondu", own: "Votre agent a répondu" }, en: { sample: "The demo agent answered", own: "Your agent answered" } } as const;
       for (const state of [{ kind: "ok", ms: 840, fitsVoice: true }, { kind: "ok", ms: 3100, fitsVoice: false }, { kind: "ok", ms: null, fitsVoice: false }] as TesterState[]) {
         const res = (sampleAgent: boolean, choice: "sample" | "own") => {
           const html = renderPublic(l, h(AgentTesterView, { locale: l, url: "https://agent.example.test/v", state, onUrl() {}, onSubmit() {}, sampleAgent, choice, onChoice() {} }));
@@ -834,8 +834,8 @@ async function main() {
     const { Hero, HERO_POINTS } = await import("../../components/vox/HomeHero");
     const { VOX_ANCHORS } = await import("../../components/vox/anchors");
     const WORDS = {
-      fr: { h1: "Un numéro et une voix humaine pour vos agents IA.", lede: "Appelez-les comme des collègues. Et bientôt, réunissez-les dans un même appel.", points: ["Un numéro par agent", "Une voix naturelle", "La conférence avec vos agents"], soon: "Bientôt", cta: "Créer un compte", voice: "Parler à l'agent d'exemple", written: "Essayer l'agent d'exemple", agents: ["Support", "Facturation"], bar: ["Conférence avec vos agents", "mains libres"], dev: "Pour les développeurs" },
-      en: { h1: "A phone number and a human voice for your AI agents.", lede: "Call them like colleagues. And soon, bring them together on one call.", points: ["One number per agent", "A natural voice", "Conference calls with your agents"], soon: "Coming soon", cta: "Create an account", voice: "Talk to the sample agent", written: "Try the sample agent", agents: ["Support", "Billing"], bar: ["Conference with your agents", "hands-free"], dev: "For developers" },
+      fr: { h1: "Un numéro et une voix humaine pour vos agents IA.", lede: "Appelez-les comme des collègues. Et bientôt, réunissez-les dans un même appel.", points: ["Un numéro par agent", "Une voix naturelle", "La conférence avec vos agents"], soon: "Bientôt", cta: "Créer un compte", voice: "Parler à l'agent de démo", written: "Essayer l'agent de démo", agents: ["Support", "Facturation"], bar: ["Conférence avec vos agents", "mains libres"], dev: "Pour les développeurs" },
+      en: { h1: "A phone number and a human voice for your AI agents.", lede: "Call them like colleagues. And soon, bring them together on one call.", points: ["One number per agent", "A natural voice", "Conference calls with your agents"], soon: "Coming soon", cta: "Create an account", voice: "Talk to the demo agent", written: "Try the demo agent", agents: ["Support", "Billing"], bar: ["Conference with your agents", "hands-free"], dev: "For developers" },
     } as const;
     /** The conference points and calls shown WITHOUT the « Bientôt » tag (it is not built yet). */
     const untagged = (hero: string, soon: string): string[] => {

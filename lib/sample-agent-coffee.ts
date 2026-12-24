@@ -371,11 +371,11 @@ const UNKNOWN: L10n = {
   en: "I'm here to help you choose a coffee machine: tell me your budget, what you like to drink, or ask me about espresso. What do you drink most often?",
   he: "אני כאן כדי לעזור לכם לבחור מכונת קפה: ספרו לי מה התקציב, מה אתם אוהבים לשתות, או שאלו אותי על אספרסו. מה אתם שותים הכי הרבה?",
 };
-// Wherever a purchase is implied: nothing is sold or recorded (an example agent).
+// Wherever a purchase is implied: nothing is sold or recorded (a demo agent).
 const EXAMPLE_LINE: L10n = {
-  fr: "Je suis un agent d'exemple : rien n'est vendu ni enregistré.",
-  en: "I'm a sample agent: nothing is sold or recorded.",
-  he: "אני סוכנת לדוגמה: שום דבר לא נמכר ולא נרשם.",
+  fr: "Je suis un agent de démo : rien n'est vendu ni enregistré.",
+  en: "I'm a demo agent: nothing is sold or recorded.",
+  he: "אני סוכנת הדגמה: שום דבר לא נמכר ולא נרשם.",
 };
 // The follow-up questions. Which one is asked comes from what is still UNKNOWN (nextQuestion): never one the caller
 // just answered or the answer made moot (VP 21/12).
