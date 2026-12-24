@@ -227,6 +227,7 @@ const VERIFY_FAILURES: Answer[] = [
   { status: 400, body: { ok: false, error: "invalid_code" } },
   { status: 400, body: { ok: false, error: "expired" } },
   { status: 400, body: {} },
+  { status: 429, body: { error: "rate_limited" } },
   { status: 500, body: {} },
   { status: 503, body: { ok: false, error: "signup_unavailable" } },
   { status: 200, body: { ok: false } },
@@ -250,10 +251,6 @@ async function verifyNeutral(verify: typeof verifySignupCode): Promise<string[]>
     else if (JSON.stringify(c.body) !== '{"email":"a@example.test","code":"123456"}') problems.push(`verify body ${JSON.stringify(c.body)}`);
   }
   if (outcomes.size !== 1 || !outcomes.has('{"kind":"invalid_code"}')) problems.push(`failures → ${JSON.stringify([...outcomes])}`);
-  // A 429 is the ONE other answer: the limits run before the account lookup, so it is the same for any address.
-  // It carries nothing else: calling a right code « not valid » would send the visitor for new codes that can't work either.
-  const limited = await verify("a@example.test", "123456", { fetch: fakeFetch({ status: 429, body: { ok: false, error: "rate_limited", detail: "x" } }).fetch });
-  if (JSON.stringify(limited) !== '{"kind":"rate_limited"}') problems.push(`429 → ${JSON.stringify(limited)}`);
   const ok = fakeFetch({ status: 200, body: { ok: true, setup: "mock-setup-1" } });
   const r = await verify("a@example.test", "123456", { fetch: ok.fetch });
   if (JSON.stringify(r) !== '{"kind":"ok","setup":"mock-setup-1"}') problems.push(`success → ${JSON.stringify(r)}`);
@@ -428,8 +425,6 @@ async function passwordStepRules(make: (deps: SignupFlowDeps) => SignupFlow): Pr
     const flow = make({ fetch: f.fetch, navigate: () => {} });
     if ((await flow.submitCode("a@example.test", "000000")) !== "invalid_code") problems.push("a wrong code opened step 2");
     if ((await flow.submitPassword(PW, PW)) !== "setup_expired" || f.calls.length !== 1) problems.push("a password was sent without a token");
-    const limited = make({ fetch: fakeFetch({ status: 429, body: { ok: false, error: "rate_limited" } }).fetch, navigate: () => {} });
-    if ((await limited.submitCode("a@example.test", "123456")) !== "rate_limited") problems.push("a 429 is called a wrong code");
   }
   return problems;
 }
@@ -550,12 +545,8 @@ async function main() {
   const codeField = (html: string, digits: number) => {
     const input = /<input[^>]*name="code"[^>]*>/.exec(html)?.[0] ?? "";
     assert.ok(input, "a code field");
-    // A pasted « 123 456 » must get in whole: no length limit (it cut the last digit), a pattern that lets spaces through.
-    assert.ok(!/maxLength|minLength/i.test(input), `no length limit: ${input}`);
-    const pattern = new RegExp(`^(?:${/pattern="([^"]*)"/.exec(input)?.[1]})$`, "v");
-    const code = "1234567890".slice(0, digits);
-    for (const good of [code, `${code.slice(0, 3)} ${code.slice(3)}`, ` ${code} `, [...code].join("\u00a0")]) assert.ok(pattern.test(good), `accepted: « ${good} »`);
-    for (const bad of [code.slice(1), `${code}1`, `${code.slice(1)}a`, " "]) assert.ok(!pattern.test(bad), `refused: « ${bad} »`);
+    assert.ok(input.includes(`maxLength="${digits}"`) && input.includes(`minLength="${digits}"`), `length ${digits}: ${input}`);
+    assert.ok(input.includes(`pattern="[0-9]{${digits}}"`), `pattern: ${input}`);
     assert.ok(/inputMode="numeric"/i.test(input) && /autoComplete="one-time-code"/i.test(input), `numeric one-time-code: ${input}`);
     assert.ok(input.includes('dir="ltr"'), "a code reads left to right (he too)");
   };
@@ -610,7 +601,7 @@ async function main() {
     for (const l of RECEPTION_LOCALES) assert.equal(messages(l).VerifyEmail[k], undefined, `${l}: VerifyEmail.${k} is gone (one sentence only)`);
   }
   for (const l of VOX_LOCALES) assert.equal((VOX_MESSAGES[l].Vox.auth.verify as Record<string, unknown>).errors, undefined, `vox ${l}: one sentence, no per-reason errors`);
-  console.log("  ✓ 4. code step: every failure (400 / 5xx / bad body / 200 without a token / offline) → invalid_code; a 429 → rate_limited; 200 { ok, setup } → step 2; body exactly { email, code }");
+  console.log("  ✓ 4. code step: every failure (400 / 429 / 5xx / bad body / 200 without a token / offline) → invalid_code; 200 { ok, setup } → step 2; body exactly { email, code }");
 
   // ── 5. The token stays in memory ───────────────────────────────────────────
   assert.deepEqual(await setupStaysInMemory(createSignupFlow), [], "setup: memory only");
@@ -872,10 +863,10 @@ async function main() {
   const leakyVerify: typeof verifySignupCode = async (e, c, d) => {
     const res = await d.fetch(VERIFY_CODE_PATH, { method: "POST", body: JSON.stringify({ email: e, code: c }) }).catch(() => null);
     if (!res) return { kind: "invalid_code" };
-    if (res.status === 503) return { kind: "unavailable" } as unknown as { kind: "invalid_code" };
+    if (res.status === 429) return { kind: "rate_limited" } as unknown as { kind: "invalid_code" };
     return verifySignupCode(e, c, { fetch: async () => res });
   };
-  assert.notDeepEqual(await verifyNeutral(leakyVerify), [], "mutant: a 503-specific verify answer is caught");
+  assert.notDeepEqual(await verifyNeutral(leakyVerify), [], "mutant: a 429-specific verify answer is caught");
   // (d) a verify client that sends the site.
   const siteVerify: typeof verifySignupCode = (e, c, d) =>
     verifySignupCode(e, c, { fetch: (u, i) => d.fetch(u, { ...i, body: JSON.stringify({ email: e, code: c, site: "vox" }) }) });

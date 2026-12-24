@@ -131,7 +131,6 @@
         "rateLimited": "Too many requests from this connection. Please try again later.",
         "expires": "The code is valid for {minutes} minutes. Check your spam folder too.",
         "invalid": "This code is not valid or has expired. Check the address and the code, or ask for a new code.",
-        "codeLimited": "Too many tries for now. Try again later with a new code.",
         "passwordH2": "Choose your password",
         "passwordLede": "You have {minutes} minutes to choose your password.",
         "passwordSubmit": "Create my account",

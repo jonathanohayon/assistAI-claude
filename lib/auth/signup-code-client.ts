@@ -44,28 +44,21 @@ const readJson = async (res: Response): Promise<Record<string, unknown>> => {
   }
 };
 
-/** "ok" carries the step-2 token; "rate_limited": a 429, the same for any address; anything else is ONE neutral answer. */
-export type VerifyCodeOutcome = { kind: "ok"; setup: string } | { kind: "invalid_code" } | { kind: "rate_limited" };
-
-/** The code field's `pattern`: the digits, with spaces anywhere (a pasted « 123 456 »); no maxLength, it would cut the paste. */
-export const codeInputPattern = (digits: number): string => `\\s*(?:[0-9]\\s*){${digits}}`;
+/** "ok" carries the step-2 token; anything else is ONE neutral answer. */
+export type VerifyCodeOutcome = { kind: "ok"; setup: string } | { kind: "invalid_code" };
 
 /** An opaque token as the page accepts it: a non-empty string, bounded. */
 const isSetup = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 512;
 
 /**
  * POST { email, code }. 200 { ok: true, setup } → "ok". EVERY other answer
- * (400 invalid_code, a 5xx, a network failure, a malformed body, a 200
+ * (400 invalid_code, a 429, a 5xx, a network failure, a malformed body, a 200
  * without a setup token) → "invalid_code": the page has one sentence for all
  * of them, so it never says whether the address has an account or why.
- * A 429 → "rate_limited": the limits run BEFORE the account lookup
- * (lib/verification-limits/verify.ts), so it says nothing about the address,
- * and « not valid » would be false for a right code.
  */
 export async function verifySignupCode(email: string, code: string, deps: { fetch: CodeFetch }): Promise<VerifyCodeOutcome> {
   try {
     const res = await post(deps, VERIFY_CODE_PATH, { email, code });
-    if (res.status === 429) return { kind: "rate_limited" };
     if (res.status !== 200) return { kind: "invalid_code" };
     const body = await readJson(res);
     return body.ok === true && isSetup(body.setup) ? { kind: "ok", setup: body.setup } : { kind: "invalid_code" };

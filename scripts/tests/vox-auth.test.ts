@@ -412,7 +412,7 @@ async function main() {
     // from ?email=, the code's length from lib/verify-code.ts CODE_LENGTH.
     const verify = wrap(l, (await PAGES.verify(l)) as ReactElement);
     assert.ok(verify.includes('value="new@example.test"'), `${l}: the code page pre-fills the address`);
-    assert.ok(verify.includes(`[0-9]\\s*){${CODE_LENGTH}}"`) && !/maxLength/i.test(/<input[^>]*name="code"[^>]*>/.exec(verify)?.[0] ?? "maxLength"), `${l}: the code's length from the server, in the pattern only (a pasted space must not cut it)`);
+    assert.ok(verify.includes(`maxLength="${CODE_LENGTH}"`), `${l}: the code's length from the server`);
     // The sign-in notices.
     const noticed = wrap(l, (await renderSignInPage(l, { notice: "reset" }, pageDeps())) as ReactElement);
     assert.ok(noticed.includes(esc(A.signIn.notices.reset)), `${l}: the reset notice`);
