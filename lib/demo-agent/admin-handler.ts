@@ -10,6 +10,7 @@
 // Errors: { error } and nothing else, but not_enough's `missing`:
 //   400 text_empty | text_too_long (the text, or the question) | invalid_body (not the shape above)
 //   409 draft_changed (a stale rev, or nothing to go back to: read again) | prepare_expired
+//       publish_closed (publish and back only, while DEMO_PUBLISH_OPEN is false: refused before anything is read or written)
 //   422 not_enough + missing   429 daily_limit | rate_limited (+ Retry-After)   503 unavailable
 // Every I/O is injected; nothing of the text, a question or an answer is ever logged.
 import { NextResponse } from "next/server";
@@ -37,12 +38,14 @@ export interface DemoAdminDeps {
   spend: () => Promise<{ todayUsd: number; capUsd: number }>;
   consume: (args: { bucket: string; accountId: string; windowMs: number; perAccount: number; global: number }) => Promise<RateLimitResult>;
   onPublished: (adminId: string) => Promise<void>;
+  /** DEMO_PUBLISH_OPEN; a test sets its own. */
+  publishOpen: boolean;
 }
 
 const NO_STORE = { "Cache-Control": "no-store" };
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => NextResponse.json(body, { status, headers: { ...NO_STORE, ...headers } });
 const STATUS: Record<DemoErrorCode | "invalid_body", number> = {
-  invalid_body: 400, text_empty: 400, text_too_long: 400, draft_changed: 409, prepare_expired: 409, not_enough: 422, daily_limit: 429, rate_limited: 429, unavailable: 503,
+  invalid_body: 400, text_empty: 400, text_too_long: 400, draft_changed: 409, prepare_expired: 409, publish_closed: 409, not_enough: 422, daily_limit: 429, rate_limited: 429, unavailable: 503,
 };
 const refuse = (error: DemoErrorCode | "invalid_body", extra: object = {}, headers?: Record<string, string>) => json({ error, ...extra }, STATUS[error], headers);
 
@@ -99,6 +102,7 @@ export const handleDemoState = (deps: DemoAdminDeps): Promise<Response> =>
       previous: !s.previous ? null : "original" in s.previous ? { original: true } : { at: s.previous.at, summary: s.previous.prepared },
       limits: { textMax: DEMO_TEXT_MAX, questionMax: DEMO_QUESTION_MAX },
       spend,
+      publishOpen: deps.publishOpen,
     } satisfies DemoAdminState);
   });
 
@@ -148,6 +152,7 @@ async function published(at: string | null, adminId: string, deps: DemoAdminDeps
 
 export const handleDemoPublish = (req: Request, adminId: string, deps: DemoAdminDeps): Promise<Response> =>
   safely(async () => {
+    if (!deps.publishOpen) return refuse("publish_closed");
     const b = await readBody(req);
     if (!b || typeof b.preparedId !== "string") return refuse("invalid_body");
     const r = await deps.store.publish(b.preparedId);
@@ -156,6 +161,7 @@ export const handleDemoPublish = (req: Request, adminId: string, deps: DemoAdmin
 
 export const handleDemoBack = (req: Request, adminId: string, deps: DemoAdminDeps): Promise<Response> =>
   safely(async () => {
+    if (!deps.publishOpen) return refuse("publish_closed");
     const b = await readBody(req);
     if (!b || !isRev(b.rev)) return refuse("invalid_body");
     const r = await deps.store.goBack(b.rev);

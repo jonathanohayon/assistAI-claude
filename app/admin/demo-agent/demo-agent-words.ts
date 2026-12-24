@@ -4,6 +4,9 @@ import type { Refusal } from "./demo-agent-store";
 /** An action without a clear answer, and the state can't be read again. */
 export const SITE_UNKNOWN = "Nous ne savons pas si le site a changé. Rechargez la page.";
 
+/** The server refuses to publish for now. */
+export const PUBLISH_CLOSED = "La publication n'est pas encore ouverte. Vous pouvez écrire et essayer votre texte : le site ne change pas.";
+
 const LINES: Record<string, string> = {
   network: "Pas de connexion. Vérifiez votre réseau, puis réessayez.",
   site_unknown: SITE_UNKNOWN,
@@ -12,6 +15,7 @@ const LINES: Record<string, string> = {
   daily_limit: "Limite du jour atteinte : jusqu'à demain, la démo ne répond qu'aux 3 questions préparées.",
   rate_limited: "Trop d'essais à la suite : réessayez dans quelques minutes.",
   unavailable: "Tamara ne répond pas pour le moment. Réessayez dans un instant.",
+  publish_closed: PUBLISH_CLOSED,
   prepare_expired: "Cette vérification date de plus d'une heure : cliquez de nouveau sur « Publier ».",
 };
 
