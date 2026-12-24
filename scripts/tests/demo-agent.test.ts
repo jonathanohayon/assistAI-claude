@@ -318,12 +318,11 @@ async function main() {
       spend: async () => ({ todayUsd: 0.1, capUsd: 1 }),
       consume: async () => (limited ? { ok: false, scope: "account", retryAfterSec: 9 } : { ok: true }),
       onPublished: async () => { events++; throw new Error("log down"); },
-      publishOpen: true,
     };
     const req = (b: unknown) => new Request("https://example.test/x", { method: "POST", body: typeof b === "string" ? b : JSON.stringify(b) });
     const got = async (p: Promise<Response>) => { const r = await p; assert.equal(r.headers.get("cache-control"), "no-store"); return [r.status, await r.json()]; };
     assert.deepEqual(await got(handleDemoState(deps)), [200, {
-      draft: { text: TEXT, savedAt: null, rev: 0 }, published: { at: PUBLISHED.at }, changed: false, previous: null, limits: { textMax: 20000, questionMax: 500 }, spend: { todayUsd: 0.1, capUsd: 1 }, publishOpen: true,
+      draft: { text: TEXT, savedAt: null, rev: 0 }, published: { at: PUBLISHED.at }, changed: false, previous: null, limits: { textMax: 20000, questionMax: 500 }, spend: { todayUsd: 0.1, capUsd: 1 },
     }]);
     assert.deepEqual(await got(handleDemoDraft(req({ text: "a", rev: 4 }), deps)), [200, { savedAt: "s", rev: 5 }]);
     assert.deepEqual(await got(handleDemoDraft(req({ text: "a", rev: 3 }), deps)), [409, { error: "draft_changed" }]);
@@ -357,19 +356,6 @@ async function main() {
     assert.deepEqual(await got(handleDemoPublish(req({ preparedId: "old" }), "adm", deps)), [409, { error: "prepare_expired" }]);
     assert.deepEqual(await got(handleDemoBack(req({ rev: 4 }), "adm", deps)), [409, { error: "draft_changed" }]);
     assert.deepEqual(await got(handleDemoOriginal("adm", deps)), [200, { published: null }]);
-    // Publishing closed: publish and back are refused before anything is read or written, whatever is sent; the rest works.
-    {
-      const touched: string[] = [];
-      const watched = Object.fromEntries(Object.entries(store).map(([k, f]) => [k, (...a: never[]) => { touched.push(k); return (f as (...x: never[]) => unknown)(...a); }]));
-      const closed: DemoAdminDeps = { ...deps, store: watched as never, publishOpen: false };
-      const before = events;
-      for (const b of [{ preparedId: "pid" }, { preparedId: "old" }, "{"]) assert.deepEqual(await got(handleDemoPublish(req(b), "adm", closed)), [409, { error: "publish_closed" }]);
-      assert.deepEqual(await got(handleDemoBack(req({ rev: 4 }), "adm", closed)), [409, { error: "publish_closed" }]);
-      assert.deepEqual([touched, events], [[], before], "the storage is not even called");
-      assert.equal((await got(handleDemoState(closed)))[1].publishOpen, false, "the page is told");
-      assert.equal((await got(handleDemoDraft(req({ text: "a", rev: 4 }), closed)))[0], 200);
-      assert.deepEqual(await got(handleDemoOriginal("adm", closed)), [200, { published: null }]);
-    }
     const broken = { ...deps, store: { ...store, readState: async () => { throw new Error("SECRET DETAIL"); } } as never };
     assert.deepEqual(await got(handleDemoState(broken)), [503, { error: "unavailable" }]);
     assert.deepEqual([DEMO_ADMIN_LIMITS.ask.perAccount, DEMO_ADMIN_LIMITS.prepare.perAccount], [20, 10]);

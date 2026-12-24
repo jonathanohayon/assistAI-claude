@@ -1,6 +1,5 @@
 // The admin-editable demo agent against a THROWAWAY Postgres, through the real routes and the real storage:
-//   1. the gates: signed out 401, a tenant 403, on every admin route, nothing written; publishing closed (the real
-//      routes as they ship): publish and back refused, nothing written; the parts after it open publishing;
+//   1. the gates: signed out 401, a tenant 403, on every admin route, nothing written;
 //   2. nothing published: the state, the public questions, the sample's script, the voice try's account and the
 //      call's payload are the coffee shop's;
 //   3. draft → prepare → publish → back: the revs, exactly what prepare returned, the hour, the last 10 versions;
@@ -79,13 +78,6 @@ async function main() {
     back: (await import("../../app/api/admin/demo-agent/back/route")).POST,
     original: (await import("../../app/api/admin/demo-agent/original/route")).POST,
   };
-  const { handleDemoBack, handleDemoPublish } = await import("../../lib/demo-agent/admin-handler");
-  const { demoAdminDeps } = await import("../../lib/demo-agent/deps");
-  /** The routes as they are once publishing is open: same storage, same wiring, the one constant apart. */
-  const openPublishing = () => {
-    routes.publish = (req) => handleDemoPublish(req, ADMIN, { ...demoAdminDeps(), publishOpen: true });
-    routes.back = (req) => handleDemoBack(req, ADMIN, { ...demoAdminDeps(), publishOpen: true });
-  };
   const publicRead = (await import("../../app/api/public/demo-agent/route")).GET;
   const sample = (await import("../../app/api/public/sample-agent/route")).POST;
 
@@ -157,7 +149,7 @@ async function main() {
   let payloadBefore: Json = {};
   await test("nothing published: the coffee shop everywhere, no demo row written, no model request", async () => {
     assert.deepEqual(await state(), {
-      draft: { text: coffeeText(), savedAt: null, rev: 0 }, published: null, changed: false, previous: null, limits: { textMax: 20000, questionMax: 500 }, spend: { todayUsd: 0, capUsd: 1 }, publishOpen: false,
+      draft: { text: coffeeText(), savedAt: null, rev: 0 }, published: null, changed: false, previous: null, limits: { textMax: 20000, questionMax: 500 }, spend: { todayUsd: 0, capUsd: 1 },
     });
     assert.deepEqual(await (await publicRead()).json(), publicDemo(null));
     for (const q of ["", "J'ai 400 euros", "Vendez-vous des voitures ?"]) assert.equal(await ask(q), sampleAnswer(q, "fr"));
@@ -185,8 +177,6 @@ async function main() {
     assert.equal(await ask(""), sampleAnswer("", "fr"));
   });
 
-  const shipped = { publish: routes.publish, back: routes.back };
-  openPublishing();
   await test("ask, prepare: an answer from the text; a summary; a failure changes nothing; a prepare of an old draft or more than an hour old can't be published", async () => {
     assert.deepEqual(await call("ask", { question: "La carte ?", text: TEXT }), [200, { answer: "La carte est à 1 200 euros.", known: true }]);
     assert.deepEqual(await call("prepare", { rev: 2 }), [409, { error: "draft_changed" }]);
@@ -208,24 +198,6 @@ async function main() {
     assert.deepEqual(await call("publish", { preparedId: "unknown" }), [409, { error: "prepare_expired" }]);
     assert.equal(await readPublished(), null);
     assert.deepEqual(await call("back", { rev: 5 }), [409, { error: "draft_changed" }], "nothing to go back to");
-  });
-
-  Object.assign(routes, shipped);
-  await test("publishing closed: an admin with a valid prepared version → 409 publish_closed on publish and back, no row changed, no event, the site unchanged; save, try, original still work", async () => {
-    await clearLimits();
-    const [s, p] = await call("prepare", { rev: 5 });
-    assert.equal(s, 200, "presence: a valid prepared version");
-    const before = await demoRows();
-    const events = async () => (await rows(sql`SELECT 1 FROM events WHERE event = 'admin_settings_updated'`)).length;
-    const said = await events();
-    assert.deepEqual(await call("publish", { preparedId: p.preparedId }), [409, { error: "publish_closed" }]);
-    assert.deepEqual(await call("back", { rev: 5 }), [409, { error: "publish_closed" }]);
-    assert.deepEqual([await demoRows(), await events(), await readPublished()], [before, said, null]);
-    assert.deepEqual(await (await publicRead()).json(), publicDemo(null));
-    assert.equal((await call("draft", { text: TEXT, rev: 5 }))[0], 200);
-    assert.equal((await call("ask", { question: "La carte ?", text: TEXT }))[0], 200);
-    assert.deepEqual(await call("original", {}), [200, { published: null }]);
-    openPublishing();
   });
 
   await test("publish: exactly what prepare returned; twice (at the same time too) = once; the event holds no content", async () => {

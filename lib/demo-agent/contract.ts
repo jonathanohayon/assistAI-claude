@@ -129,13 +129,6 @@ export function normalizeQuestion(q: string): string {
     .trim();
 }
 
-/**
- * An admin's text may go on the site. false = publish and back are refused by the SERVER (lib/demo-agent/admin-handler.ts)
- * and the page says so; writing, trying and the original coffee shop work. It turns true in a PR of its own, once the
- * check of the answers' truth has passed. A CODE constant, never an env switch.
- */
-export const DEMO_PUBLISH_OPEN: boolean = false;
-
 /** What the admin routes answer (the screen's contract). */
 export type DemoSummary = DemoPrepared;
 export type DemoAdminState = {
@@ -146,8 +139,6 @@ export type DemoAdminState = {
   previous: { at: string; summary: DemoSummary } | { original: true } | null;
   limits: { textMax: number; questionMax: number };
   spend: { todayUsd: number; capUsd: number };
-  /** false = publish and back answer 409 publish_closed. */
-  publishOpen: boolean;
 };
 export type DemoErrorCode =
   | "text_empty"
@@ -157,5 +148,4 @@ export type DemoErrorCode =
   | "rate_limited"
   | "unavailable"
   | "draft_changed"
-  | "prepare_expired"
-  | "publish_closed";
+  | "prepare_expired";

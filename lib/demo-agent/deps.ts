@@ -1,7 +1,6 @@
 // Production wiring of the demo agent. SERVER-ONLY. Tests inject fakes, or import this with the model faked.
 import { answerDemo, AnswerCache } from "@/lib/demo-agent/answer";
 import type { DemoAdminDeps } from "@/lib/demo-agent/admin-handler";
-import { DEMO_PUBLISH_OPEN } from "@/lib/demo-agent/contract";
 import { meteredCall, openaiDemoModel } from "@/lib/demo-agent/model";
 import { publishedDemo } from "@/lib/demo-agent/published";
 import { dailyCapUsd, dbSpendGate, todaySpendUsd } from "@/lib/demo-agent/spend";
@@ -25,7 +24,6 @@ export const demoAdminDeps = (): DemoAdminDeps => ({
   store: { readState, readDraft, saveDraft, savePending, publish, goBack, goOriginal },
   spend: async () => ({ todayUsd: await todaySpendUsd(), capUsd: dailyCapUsd() }),
   consume: (args) => consumeRateLimit(args),
-  publishOpen: DEMO_PUBLISH_OPEN,
   onPublished: async (adminId) => {
     publishedDemo.invalidate();
     // The setting's name only, never the text.

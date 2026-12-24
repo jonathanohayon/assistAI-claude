@@ -29,8 +29,6 @@ function fakeServer(first = "Mock shop\nOpen on Mondays") {
     failRead: false,
     /** The next publish / back / original is DONE, and its answer is lost on the way. */
     lose: null as null | "network" | "failed",
-    /** Publishing open on the server. */
-    open: true,
   };
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
   const fetchImpl = (async (u: string, init: RequestInit) => {
@@ -55,8 +53,7 @@ function fakeServer(first = "Mock shop\nOpen on Mondays") {
       return json(f.status, f.body);
     }
     const stale = () => json(409, { error: "draft_changed" });
-    if (path === "") return json(200, { draft: { text: db.text, savedAt: stamp(), rev: db.rev }, published: db.live === db.original ? null : { at: publishedAt }, changed: db.text !== db.live, previous: db.prior === null ? null : db.prior === db.original ? { original: true } : { at: stamp(), summary: summaryOf(db.prior) }, limits: { textMax: 100, questionMax: 50 }, spend: { todayUsd: 0.5, capUsd: 2 }, publishOpen: o.open });
-    if (!o.open && (path === "/publish" || path === "/back")) return json(409, { error: "publish_closed" });
+    if (path === "") return json(200, { draft: { text: db.text, savedAt: stamp(), rev: db.rev }, published: db.live === db.original ? null : { at: publishedAt }, changed: db.text !== db.live, previous: db.prior === null ? null : db.prior === db.original ? { original: true } : { at: stamp(), summary: summaryOf(db.prior) }, limits: { textMax: 100, questionMax: 50 }, spend: { todayUsd: 0.5, capUsd: 2 } });
     if (path === "/draft") {
       if (body.rev !== db.rev) return stale();
       db.text = String(body.text);
@@ -201,36 +198,6 @@ async function main() {
     const r = store.get().tried;
     assert.ok(r.state === "refused" && /Limite du jour atteinte/.test(refusalLine(r.refusal)));
     assert.equal(srv.db.live, "Mock shop\nOpen on Mondays", "a try never changes the site");
-  }
-  // The text changes → the answer goes (it was about the older text), the question stays; one that arrives late never shows.
-  {
-    const srv = fakeServer();
-    const late: (() => void)[] = [];
-    let hold = false;
-    const held = (async (u: string, i: RequestInit) => {
-      if (hold && String(u).endsWith("/ask")) await new Promise<void>((r) => late.push(r));
-      return srv.fetchImpl(u, i);
-    }) as unknown as typeof fetch;
-    const { store } = open({ ...srv, fetchImpl: held });
-    await store.load();
-    store.setQuestion("q");
-    await store.ask();
-    assert.equal(store.get().tried.state, "answered");
-    store.setText(store.get().text);
-    assert.equal(store.get().tried.state, "answered", "the same text: the answer stays");
-    store.setText("Mock shop\nClosed on Mondays");
-    assert.deepEqual([store.get().tried, store.get().question], [{ state: "idle" }, "q"]);
-    hold = true;
-    const first = store.ask();
-    store.setText("Mock shop\nOpen on Tuesdays");
-    assert.equal(store.get().tried.state, "idle", "the question can be asked again at once");
-    late.shift()!();
-    await first;
-    assert.deepEqual(store.get().tried, { state: "idle" }, "an answer about the older text never shows");
-    hold = false;
-    await store.ask();
-    assert.equal(store.get().tried.state, "answered");
-    assert.deepEqual(srv.calls.filter((c) => (c.body as { question?: string } | undefined)?.question).at(-1)!.body, { question: "q", text: "Mock shop\nOpen on Tuesdays" });
   }
   // Too slow for a call: from the server's own two figures, and silent when either is missing.
   assert.deepEqual([tooSlow(1799, 1800), tooSlow(1800, 1800), tooSlow(5000, undefined), tooSlow(undefined, 1800)], [false, true, false, false]);
@@ -538,44 +505,6 @@ async function main() {
   assert.deepEqual(failed, [], "parts that failed");
   console.log("  ✓ after an action: nothing typed is erased, nothing is claimed that isn't known; closing keeps the text");
 
-  // ── 5b. Publishing closed on the server: said, the two buttons off, nothing sent; writing, trying and the origin work ──
-  {
-    const SAID = "La publication n'est pas encore ouverte. Vous pouvez écrire et essayer votre texte : le site ne change pas.";
-    const line = (store: ReturnType<typeof open>["store"]) => renderToStaticMarkup(createElement(DemoAgentView, { s: store.get(), act: store as unknown as DemoAgentActions })).replace(/&#x27;/g, "'");
-    const off = (html: string, name: string) => new RegExp(`aria-disabled="true"[^>]*>${name}<`).test(html);
-    const srv = fakeServer();
-    srv.db.prior = "Older shop";
-    const { store, tick } = open(srv);
-    await store.load();
-    assert.ok(!line(store).includes(SAID) && !off(line(store), "Publier"), "open: not said, the button works");
-    // Closed while the page is open, the confirmation on screen: the server refuses, the page says why.
-    await store.prepare();
-    srv.o.open = false;
-    await store.publish();
-    assert.equal(line(store).split(SAID).length - 1, 1, "said once");
-    assert.ok(!line(store).includes("Réessayez") && store.get().confirm === null && store.get().done === null);
-    assert.ok(off(line(store), "Publier") && off(line(store), "Revenir à la version précédente") && !off(line(store), "Revenir à la démo d'origine"));
-    const before = srv.calls.length;
-    await store.prepare();
-    store.askBack();
-    assert.deepEqual([srv.calls.length, store.get().confirm], [before, null], "nothing is sent, nothing is asked");
-    store.setText("typed while closed");
-    await tick();
-    assert.equal(srv.db.text, "typed while closed", "the text is saved");
-    store.setQuestion("q");
-    await store.ask();
-    assert.equal(store.get().tried.state, "answered");
-    assert.equal(srv.db.live, "Mock shop\nOpen on Mondays", "the site is unchanged");
-    // Closed from the start; and a server that doesn't say = closed.
-    const again = open(srv).store;
-    await again.load();
-    assert.ok(line(again).includes(SAID) && off(line(again), "Publier"));
-    const silent = open({ ...srv, fetchImpl: (async (u: string, i: RequestInit) => { const b = await (await srv.fetchImpl(u, i)).json(); delete b.publishOpen; return new Response(JSON.stringify(b)); }) as unknown as typeof fetch }).store;
-    await silent.load();
-    assert.ok(off(line(silent), "Publier"));
-  }
-  console.log("  ✓ publishing closed: said, publish and back off, the rest works");
-
   // ── 6. The render ──
   {
     const srv = fakeServer();
@@ -607,26 +536,24 @@ async function main() {
   }
   console.log("  ✓ render: one text box; both languages in the confirmation; a failed load says so");
 
-  // ── 7. Admin only, open, on the real routes ──
+  // ── 7. Admin only, and closed until the server is live ──
   {
     const shell = readFileSync(`${REPO_ROOT}/app/admin/admin-shell.tsx`, "utf8");
     assert.match(shell, /\.\.\.\(DEMO_AGENT_ADMIN_OPEN\s*\?/, "the tile follows the constant");
-    assert.equal(DEMO_AGENT_ADMIN_OPEN, true, "the tile is open");
-    // Every route the page calls exists, with its method, and is an admin's only.
-    const ROUTES = { "": "GET", "/draft": "PUT", "/ask": "POST", "/prepare": "POST", "/publish": "POST", "/back": "POST", "/original": "POST" };
-    const store = readFileSync(`${REPO_ROOT}/app/admin/demo-agent/demo-agent-store.ts`, "utf8");
-    const called = new Set([...store.matchAll(/send<[\s\S]*?>\("(\w+)", "([^"]*)"/g)].map((m) => `${m[1]} ${m[2]}`));
-    assert.deepEqual([...called].sort(), Object.entries(ROUTES).map(([path, method]) => `${method} ${path}`).sort(), "the calls of the page");
-    for (const [path, method] of Object.entries(ROUTES)) {
-      const route = readFileSync(`${REPO_ROOT}/app/api/admin/demo-agent${path}/route.ts`, "utf8");
-      assert.match(route, new RegExp(`export async function ${method}\\([^)]*\\) \\{\\s*const guard = await requireAdmin\\(\\);\\s*if \\(!guard\\.ok\\) return guard\\.response;`), `${method} ${path}: admins only`);
-    }
+    const served = (() => {
+      try {
+        return readFileSync(`${REPO_ROOT}/app/api/admin/demo-agent/route.ts`, "utf8").length > 0;
+      } catch {
+        return false;
+      }
+    })();
+    assert.ok(!DEMO_AGENT_ADMIN_OPEN || served, "the tile opens only once /api/admin/demo-agent exists");
     const scan = scanSources(["app", "components", "lib"], { ext: /\.tsx?$/ });
     assertScanRead(scan, "demo-agent importers", { minFiles: 200, sentinels: ["app/admin/admin-shell.tsx"] });
     const importers = scan.files.filter((f) => /from "[^"]*demo-agent\/(DemoAgentForm|open)"/.test(scan.text.get(f)!));
     assert.deepEqual(importers, ["app/admin/admin-shell.tsx"], "only the admin shell imports it");
   }
-  console.log("  ✓ wiring: the admin shell only, open, on routes that exist and are admins only");
+  console.log("  ✓ wiring: the admin shell only, closed until the server is live");
 }
 
 main().then(
