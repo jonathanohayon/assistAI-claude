@@ -203,7 +203,7 @@ assert.deepEqual(
     secret_unreadable: "Régénérez le secret de votre agent : l'ancien n'est plus utilisable.",
     unsafe_url: "Corrigez l'adresse de votre agent : elle ne peut pas être utilisée.",
     no_number: "Attribuez un numéro à cet agent pour qu'il réponde.",
-    generic: "Ouvrez « Modifier » pour finir le réglage.",
+    generic: "Ouvrez «\u00a0Modifier\u00a0» pour finir le réglage.",
   },
 );
 // The generic line names the card's own "Modifier" button, in every locale.
