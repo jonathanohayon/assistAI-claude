@@ -660,7 +660,7 @@ async function main() {
     // 2 + 7: the pass sentence, per mode, with the marked example time.
     const pass = factText(html, "test-pass");
     need("pass: both budgets", pass.includes(`(${voice} ${l === "fr" ? "quand Tamara prête seulement sa voix" : "when Tamara only lends her voice"}, ${lead}`));
-    need("pass: the example, marked", pass.includes(l === "fr" ? `par exemple « Votre agent a répondu en ${example} sur cet essai. »` : `for example "Your agent answered in ${example} on this try."`));
+    need("pass: the example, marked", pass.includes(l === "fr" ? `par exemple «\u00a0Votre agent a répondu en ${example} sur cet essai.\u00a0»` : `for example "Your agent answered in ${example} on this try."`));
     // 3: the page's language.
     need("test body: page language", t.includes(l === "fr" ? "dans la langue de la page d'où vous lancez le test" : "in the language of the page you run the test from"));
     // 4 + 8: the limits.
@@ -719,7 +719,7 @@ async function main() {
         ["idempotency line lost", (h) => h.replace(/data-fact="idempotent"/, 'data-fact="x"')],
         ["signature line lost", (h) => h.replace("n'est envoyée que si un secret est défini", "est toujours envoyée")],
         ["never invents as a fact", (h) => h.replace("a pour consigne de ne jamais inventer", "n'invente jamais")],
-        ["example unmarked", (h) => h.replace("par exemple « ", "« ")],
+        ["example unmarked", (h) => h.replace("par exemple «\u00a0", "«\u00a0")],
         ["one budget only", (h) => h.replace(/(data-outcome="timeout"[\s\S]*?)2\u00a0s/, "$1")],
       ];
       for (const [name, mutate] of mutants) assert.ok(v10Offenders(mutate(real), "fr", voxHelpFacts).length > 0, `mutant "${name}" caught`);
