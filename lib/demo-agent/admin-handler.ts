@@ -1,9 +1,7 @@
 // /api/admin/demo-agent — the demo agent's admin routes, behind requireAdmin (each route.ts). Contract:
 //   GET                              → DemoAdminState (lib/demo-agent/contract.ts)
 //   PUT  /draft   { text, rev }      → { savedAt, rev }
-//   POST /ask     { question, text } → { answer, known, ms }    from the text sent, saved or not; counts in the ceiling.
-//                                                               ms = from the request's arrival to the answer, as a call counts it:
-//                                                               at limits.answerMsMax or more, a caller hears « I don't have that »
+//   POST /ask     { question, text } → { answer, known }        from the text sent, saved or not; counts in the ceiling
 //   POST /prepare { rev }            → { preparedId, summary }  one model request; the site does not change
 //   POST /publish { preparedId }     → { published: { at } }    exactly what that prepare returned
 //   POST /back    { rev }            → { published: { at } | null }  the previous version, its text back in the draft;
@@ -17,7 +15,7 @@
 // Every I/O is injected; nothing of the text, a question or an answer is ever logged.
 import { NextResponse } from "next/server";
 
-import { askText, DEMO_ANSWER_DEADLINE_MS } from "@/lib/demo-agent/answer";
+import { askText } from "@/lib/demo-agent/answer";
 import { cleanText, DEMO_QUESTION_MAX, DEMO_TEXT_MAX, type DemoAdminState, type DemoErrorCode } from "@/lib/demo-agent/contract";
 import type { MeteredCall } from "@/lib/demo-agent/model";
 import { prepareText } from "@/lib/demo-agent/prepare";
@@ -42,8 +40,6 @@ export interface DemoAdminDeps {
   onPublished: (adminId: string) => Promise<void>;
   /** DEMO_PUBLISH_OPEN; a test sets its own. */
   publishOpen: boolean;
-  /** Milliseconds; injected in tests. */
-  now?: () => number;
 }
 
 const NO_STORE = { "Cache-Control": "no-store" };
@@ -104,7 +100,7 @@ export const handleDemoState = (deps: DemoAdminDeps): Promise<Response> =>
       published: s.published ? { at: s.published.at } : null,
       changed: s.changed,
       previous: !s.previous ? null : "original" in s.previous ? { original: true } : { at: s.previous.at, summary: s.previous.prepared },
-      limits: { textMax: DEMO_TEXT_MAX, questionMax: DEMO_QUESTION_MAX, answerMsMax: DEMO_ANSWER_DEADLINE_MS },
+      limits: { textMax: DEMO_TEXT_MAX, questionMax: DEMO_QUESTION_MAX },
       spend,
       publishOpen: deps.publishOpen,
     } satisfies DemoAdminState);
@@ -122,8 +118,6 @@ export const handleDemoDraft = (req: Request, deps: DemoAdminDeps): Promise<Resp
 
 export const handleDemoAsk = (req: Request, adminId: string, deps: DemoAdminDeps): Promise<Response> =>
   safely(async () => {
-    const now = deps.now ?? (() => performance.now());
-    const startedAt = now();
     const b = await readBody(req);
     if (!b || typeof b.text !== "string" || typeof b.question !== "string") return refuse("invalid_body");
     const t = checkText(b.text, DEMO_TEXT_MAX);
@@ -133,7 +127,7 @@ export const handleDemoAsk = (req: Request, adminId: string, deps: DemoAdminDeps
     const stop = await limited(DEMO_ADMIN_LIMITS.ask, adminId, deps);
     if (stop) return stop;
     const { failure, answer, known } = await askText(t.text, q.text, questionLanguage(q.text), deps.call, DEMO_ASK_DEADLINE_MS);
-    return failure ? refuse(failure) : json({ answer, known, ms: Math.max(0, Math.round(now() - startedAt)) });
+    return failure ? refuse(failure) : json({ answer, known });
   });
 
 export const handleDemoPrepare = (req: Request, adminId: string, deps: DemoAdminDeps): Promise<Response> =>
