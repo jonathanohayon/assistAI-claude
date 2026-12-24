@@ -300,7 +300,7 @@
         "or": "ou",
         "start": "Essayer la voix de Tamara",
         "limit": "Un essai à la voix de {seconds} s au plus, avec le microphone de votre navigateur.",
-        "demo": "Démo : vous parlez à Tamara, une voix d'intelligence artificielle, qui répond au téléphone pour une entreprise fictive.",
+        "demo": "Démo : vous parlez à Tamara, une voix d'intelligence artificielle, qui répond au téléphone pour une entreprise.",
         "tip": {
           "title": "Pendant l'essai",
           "button": "Aide : l'essai à la voix",
@@ -934,7 +934,7 @@
       "agentChoice": {
         "title": "Quel agent Tamara doit-elle interroger ?",
         "demo": "Essayer avec l'agent de démo",
-        "demoHelp": "Une entreprise fictive qui répond tout de suite. Rien à installer ; vous mettrez votre agent quand vous voudrez.",
+        "demoHelp": "Un agent de démo qui répond tout de suite. Rien à installer ; vous mettrez votre agent quand vous voudrez.",
         "own": "Connecter mon agent",
         "ownHelp": "Vous avez son adresse : elle commence par https://"
       },
@@ -1638,7 +1638,7 @@
           "s1": "Créez un agent et gardez le choix « {sampleLabel} ».",
           "s2": "Cliquez « {testLabel} ». L'agent de démo répond tout de suite.",
           "s3": "Choisissez une voix, puis « {micLabel} » : parlez-lui.",
-          "note": "L'agent de démo répond pour une entreprise fictive. Il ne vérifie pas la signature ; le vôtre doit le faire. Vous le remplacerez par votre adresse quand vous voudrez, sans recréer l'agent."
+          "note": "L'agent de démo sert à essayer. Il ne vérifie pas la signature ; le vôtre doit le faire. Vous le remplacerez par votre adresse quand vous voudrez, sans recréer l'agent."
         },
         "path2": {
           "label": "Second chemin",

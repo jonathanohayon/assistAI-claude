@@ -176,9 +176,9 @@ try {
       assert.ok(replacing.includes("data-sample-agent-marker"), `${l}: the marker follows the saved address`);
       assert.ok(!replacing.includes("data-sample-agent-note"), `${l}: the draft is another address → no note`);
     }
-    // Its own words (Jonathan 23/12: vox's marker no longer names the business; the reception's still does).
-    assert.equal(messages("fr").ToolsBrick.agent.sampleMarker, "Agent de démo : une entreprise fictive");
-    assert.equal(messages("en").ToolsBrick.agent.sampleMarker, "Demo agent: a fictional business");
+    // Its own words: no business named, nor called fictional (an admin may publish a real one).
+    assert.equal(messages("fr").ToolsBrick.agent.sampleMarker, "Agent de démo");
+    assert.equal(messages("en").ToolsBrick.agent.sampleMarker, "Demo agent");
     console.log("  ✓ saved on the sample: the marker");
   }
 
