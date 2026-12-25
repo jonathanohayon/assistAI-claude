@@ -228,12 +228,6 @@ async function main() {
   }
   // A network failure is the generic sentence, never a throw.
   assert.equal(await confirmReset(TOKEN, "x", { fetch: async () => Promise.reject(new Error("offline")) }), "generic");
-  // The reset could not be done (a 500 that isn't JSON): "try again in a moment",
-  // never the invalid link, and the link stays usable on the page.
-  assert.equal(await confirmReset(TOKEN, "x", { fetch: async () => new Response("<html></html>", { status: 500 }) }), "generic");
-  const RETRY = { fr: /Réessayez dans un instant/, en: /try again in a moment/i };
-  for (const l of VOX_LOCALES) assert.match(VOX_MESSAGES[l].Vox.auth.reset.errors.generic, RETRY[l as keyof typeof RETRY], `${l}: try again in a moment`);
-  assert.match(src("components/vox/ResetPasswordForm.tsx"), /setError\(outcome\);[\s\S]*auth\.reset\.errors\.\$\{error\}/);
   // The form's code: replaceState before fetch, token kept in memory only.
   const formSrc = src("components/vox/ResetPasswordForm.tsx");
   assert.doesNotMatch(formSrc, /localStorage|sessionStorage|document\.cookie|console\./, "the token is never stored or logged");

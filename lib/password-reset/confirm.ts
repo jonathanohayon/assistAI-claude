@@ -8,7 +8,7 @@
 //                                            an account on ANOTHER site than this request's
 //   429 { ok: false, error: "rate_limited" } + Retry-After  20 per hour per IP, 300 per hour in all
 //
-// The write (deps.claimAndSet) is ONE transaction: it marks the token used
+// The write (deps.claimAndSet) is ONE statement: it marks the token used
 // (only if unused, unexpired, and its account is on this site) and sets the
 // account's password_hash from the same claimed row. Two concurrent confirms
 // of one token: the second finds it used, so it is single-use.
@@ -20,8 +20,7 @@
 // A Google-only account (hash "") may set its first password this way: the
 // link proves the inbox. For the same reason a completed reset marks the
 // account VERIFIED (neutral sign-up, VP 04/12): an unverified account whose
-// code was lost gets in through "forgot password", by the same step as at
-// sign-up (lib/auth/signup-setup.ts verifyAccountInTx). On an already verified
+// code was lost gets in through "forgot password". On an already verified
 // account it changes nothing but the password.
 
 import { checkNewPassword } from "@/lib/auth/password-rules";

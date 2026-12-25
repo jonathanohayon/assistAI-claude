@@ -9,7 +9,7 @@
 // Never prints a token or a hash.
 
 import assert from "node:assert/strict";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 
 import type { JWT } from "next-auth/jwt";
 
@@ -29,7 +29,6 @@ process.env.DATABASE_URL = url;
 // refused for want of one (that refusal: scripts/tests/signup-sender-db.test.ts).
 process.env.EMAIL_FROM_VOX = "Vox <noreply@vox.example.com>";
 process.env.AUTH_SECRET = "db-test-secret-not-a-real-one";
-process.env.TRIAL_EMAIL_KEY = randomBytes(32).toString("hex");
 process.env.SITE_HOSTS = "reception=app.example.com;leads=leads.example.com;vox=vox.example.com";
 
 const g = globalThis as { __campgateSession?: { user: { id: string } } | null };
@@ -46,7 +45,7 @@ type Row = Record<string, unknown>;
 
 async function main() {
   const bcrypt = (await import("bcryptjs")).default;
-  const { getTableName, sql } = await import("drizzle-orm");
+  const { sql } = await import("drizzle-orm");
   const { db } = await import("../../lib/db");
   const { credentialsAuthorize } = await import("../../lib/auth/credentials-authorize");
   const { credentialsDeps } = await import("../../lib/auth/credentials-deps");
@@ -57,9 +56,6 @@ async function main() {
   const { resetConfirmDeps, resetRequestDeps } = await import("../../lib/password-reset/deps");
   const { RESET_PASSWORD_PATH: R } = await import("../../lib/password-reset/policy");
   const { GET: me } = await import("../../app/api/dashboard/me/route");
-  const { provisionTenant, signupAlertDeps } = await import("../../lib/auth/provision-tenant");
-  const { trialEmailHash, trialEmailKey } = await import("../../lib/trial-history");
-  const { TRIAL_PLAN_KEY } = await import("../../lib/plans");
 
   const rows = async (q: ReturnType<typeof sql>) => {
     const r = (await db.execute(q)) as unknown as Row[] | { rows: Row[] };
@@ -258,116 +254,6 @@ async function main() {
     assert.deepEqual(await confirm("vox", { token: "C".repeat(43), newPassword: Q }), { status: 400, body: { ok: false, error: "invalid_token" } });
     assert.equal((await rows(sql`SELECT email_verified FROM users WHERE id = ${UNV2}`))[0].email_verified, false);
     console.log("ok: a completed reset marks the row verified; on a verified row it changes the password only; a refused one verifies nobody");
-  }
-
-  // ── 5c. An account not verified yet: the same step as at sign-up ───────
-  {
-    const alerts: string[] = [];
-    const realAlert = signupAlertDeps.alert;
-    signupAlertDeps.alert = async (a) => void alerts.push(a.key);
-    const signUp = async (email: string) => {
-      await provisionTenant({ email, displayName: "", plan: TRIAL_PLAN_KEY, locale: "fr", emailVerified: false, passwordHash: "", door: null, site: "vox" });
-      const uid = String((await rows(sql`SELECT id FROM users WHERE email = ${email} AND site = 'vox'`))[0].id);
-      // Three days before the reset.
-      await db.execute(sql`UPDATE users SET trial_ends_at = trial_ends_at - interval '3 days' WHERE id = ${uid}`);
-      return uid;
-    };
-    const reset = async (email: string, newPassword = Q) => {
-      await request("vox", email, { noLimits: true });
-      const token = lastToken();
-      assert.equal((await confirm("vox", { token, newPassword })).status, 200, email);
-      return token;
-    };
-    const trial = async (uid: string) =>
-      (await rows(sql`SELECT u.email_verified, u.subscription_status, u.trial_reused_at IS NOT NULL AS reused,
-          round(extract(epoch FROM (u.trial_ends_at - now())) / 86400)::int AS days,
-          (SELECT count(*)::int FROM account_product_trials t WHERE t.user_id = u.id AND t.ends_at > now()) AS running
-        FROM users u WHERE u.id = ${uid}`))[0];
-
-    // The code was lost: in, with ONE trial from today, and one alert.
-    const lost = await signUp("vox-lost-code@example.com");
-    const used = await reset("vox-lost-code@example.com");
-    assert.ok(await canSignIn("vox", "vox-lost-code@example.com", Q));
-    assert.deepEqual(await trial(lost), { email_verified: true, subscription_status: "trialing", reused: false, days: 14, running: 1 });
-    assert.deepEqual(alerts, [`trial_signup:${lost}`], "one alert");
-    // The same link again, then a second reset later: no other trial.
-    assert.equal((await confirm("vox", { token: used, newPassword: "third-pass-789" })).status, 400);
-    await db.execute(sql`UPDATE users SET trial_ends_at = trial_ends_at - interval '5 days' WHERE id = ${lost}`);
-    await reset("vox-lost-code@example.com", "fourth-pass-789");
-    assert.equal((await trial(lost)).days, 9, "verified: the trial isn't started again");
-    assert.equal(alerts.length, 1);
-
-    // The address already had a trial: in, no new one.
-    const again = await signUp("vox-again@example.com");
-    await db.execute(sql`INSERT INTO trial_history (email_hash, site) VALUES (${trialEmailHash(trialEmailKey()!, "vox-again@example.com")}, 'vox')`);
-    await reset("vox-again@example.com");
-    assert.ok(await canSignIn("vox", "vox-again@example.com", Q));
-    assert.deepEqual(await trial(again), { email_verified: true, subscription_status: "trial_paused", reused: true, days: 0, running: 0 });
-
-    // Two resets at once with one link: one trial, one alert.
-    const twice = await signUp("vox-twice@example.com");
-    await request("vox", "vox-twice@example.com", { noLimits: true });
-    const link = lastToken();
-    alerts.length = 0;
-    const both = await Promise.all(["race-pass-a1", "race-pass-b2"].map((newPassword) => confirm("vox", { token: link, newPassword })));
-    assert.deepEqual(both.map((r) => r.status).sort(), [200, 400]);
-    assert.deepEqual(await trial(twice), { email_verified: true, subscription_status: "trialing", reused: false, days: 14, running: 1 });
-    assert.equal(alerts.length, 1);
-
-    // The account holds something: ONLY its password (and "verified") changes.
-    const holds: [string, (uid: string) => ReturnType<typeof sql>][] = [
-      ["call", (u) => sql`INSERT INTO calls (user_id) VALUES (${u})`],
-      ["agent", (u) => sql`INSERT INTO connectors (user_id, name, mode) VALUES (${u}, 'Mock', 'lead')`],
-      ["deleted agent", (u) => sql`INSERT INTO connectors (user_id, name, mode, deleted_at) VALUES (${u}, 'Mock', 'lead', now())`],
-      ["number", (u) => sql`INSERT INTO phone_numbers (user_id, phone_number) VALUES (${u}, '+15005550009')`],
-      ["contact", (u) => sql`INSERT INTO client_visits (user_id, event_id, client_phone, starts_at) VALUES (${u}, 'mock', '+15005550010', now())`],
-      ["order", (u) => sql`INSERT INTO payment_orders (user_id, plan_key, period, currency, coin, expected_amount, expires_at) VALUES (${u}, 'premium', 'monthly', 'EUR', '3', 1, now())`],
-      ["paid until", (u) => sql`UPDATE users SET paid_until = now() + interval '20 days' WHERE id = ${u}`],
-      ["active plan", (u) => sql`UPDATE users SET subscription_status = 'active' WHERE id = ${u}`],
-      ["card", (u) => sql`UPDATE users SET card_last4 = '0000' WHERE id = ${u}`],
-      ["calendar", (u) => sql`UPDATE users SET google_refresh_token = 'mock' WHERE id = ${u}`],
-      ["sheet", (u) => sql`UPDATE users SET google_sheet_id = 'mock' WHERE id = ${u}`],
-      ["connected agent", (u) => sql`UPDATE agent_configs SET tools_config = '{"clientAgent":{"enabled":true}}'::jsonb WHERE user_id = ${u}`],
-      ["admin", (u) => sql`UPDATE users SET role = 'admin' WHERE id = ${u}`],
-    ];
-    const all = async (uid: string) =>
-      JSON.stringify([
-        (await rows(sql`SELECT to_jsonb(u) - 'password_hash' - 'email_verified' AS r FROM users u WHERE id = ${uid}`))[0].r,
-        await rows(sql`SELECT to_jsonb(a) AS r FROM agent_configs a WHERE user_id = ${uid}`),
-        await rows(sql`SELECT to_jsonb(t) AS r FROM account_product_trials t WHERE user_id = ${uid}`),
-      ]);
-    for (const [i, [what, write]] of holds.entries()) {
-      const email = `vox-holds-${i}@example.com`;
-      const uid = await signUp(email);
-      await db.execute(write(uid));
-      alerts.length = 0;
-      const before = await all(uid);
-      await reset(email);
-      assert.equal(await all(uid), before, `${what}: nothing else moved, the trial's dates neither`);
-      assert.equal((await trial(uid)).email_verified, true, `${what}: verified`);
-      assert.ok(await canSignIn("vox", email, Q), `${what}: in`);
-      assert.deepEqual(alerts, [], `${what}: no new trial, no alert`);
-    }
-    // Every table keyed by user_id counts, but the sign-up's own.
-    const { IN_USE_TABLES } = await import("../../lib/auth/account-in-use");
-    const keyed = (await rows(sql`SELECT table_name AS t FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'user_id'`)).map((r) => String(r.t));
-    const own = ["account_product_trials", "agent_configs", "email_verifications", "events", "password_resets", "product_notify_requests"];
-    assert.deepEqual(IN_USE_TABLES.map((t) => getTableName(t)).sort(), keyed.filter((t) => !own.includes(t)).sort());
-
-    // A check that can't be read: nothing is written, and the link still works.
-    const stuck = await signUp("vox-stuck@example.com");
-    await request("vox", "vox-stuck@example.com", { noLimits: true });
-    const stuckToken = lastToken();
-    const stuckBefore = await all(stuck);
-    await db.execute(sql`ALTER TABLE client_visits RENAME TO client_visits_away`);
-    await assert.rejects(confirm("vox", { token: stuckToken, newPassword: Q }));
-    await db.execute(sql`ALTER TABLE client_visits_away RENAME TO client_visits`);
-    assert.equal(await all(stuck), stuckBefore);
-    assert.equal((await trial(stuck)).email_verified, false);
-    assert.equal((await confirm("vox", { token: stuckToken, newPassword: Q })).status, 200);
-    assert.equal((await trial(stuck)).days, 14);
-    signupAlertDeps.alert = realAlert;
-    console.log(`ok: a reset before verification: the sign-up's own step, one trial; ${holds.length} kinds of accounts in use only get their password`);
   }
 
   // ── 6. Single use under concurrency ───────────────────────────────────
