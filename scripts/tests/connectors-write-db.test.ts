@@ -19,7 +19,6 @@
 //      zero rows + legacy ON + POST on B → 2 rows (legacy on A, new on B),
 //      the events record it; PATCH "legacy" converts too; tools_config untouched;
 //   8. test → last_test_* written, the stored secret opened, no real URL;
-//      8b. the question and the answer, for the owner's own vox session only;
 //   9. the decommissioned tamaravox number check is GONE: with
 //      TAMARAVOX_URL / TAMARAVOX_EXISTS_SECRET SET to a LOCAL recorder that
 //      answers like the old service (127.0.0.1, free port; 200 for a listed
@@ -132,7 +131,6 @@ for (const k of ["log", "info", "warn", "error"] as const) {
 const g = globalThis as {
   __campgateSession?: { user: { id: string; email?: string } } | null;
   __agentTests?: Array<{ url: string; secret: string | null; language: string }>;
-  __agentTestAnswer?: string;
   __agentTestResult?: { ok: true; ms: number } | { ok: false; reason: string; ms?: number };
   __duringAgentTest?: () => Promise<unknown>;
 };
@@ -622,65 +620,6 @@ async function main() {
   assert.equal((await del(X)).status, 404);
   assert.equal((await patch(X, { name: "hijack" })).status, 404);
   console.log("ok: test (last_test_* written, the stored secret opened, mocked agent)");
-
-  // ── 8b. The question and the answer (lib/connectors/test-exchange.ts) ──
-  {
-    const { SAMPLE_AGENT_URL, SAMPLE_QUESTIONS } = await import("../../lib/sample-agent");
-    const { clientAgentTestQuestion } = await import("../../lib/tools/client-agent-test");
-    const [OWNER, C_OWN, C_REC] = [id(0x4f), id(0x4f1), id(0x4f2)];
-    const MARK = "Marker-7f3a9c";
-    await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, subscription_status, trial_ends_at, email_verified, locale, site, products)
-      VALUES (${OWNER}, 'exchange@connectors-write.example.test', 'x', 'user', 'premium', 'trialing', now() + interval '10 days', true, 'fr', 'vox', '{"base":"reception_multi","addons":["connect"]}'::jsonb)`);
-    await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, primary_language) VALUES (${OWNER}, 'mock', '', 'fr')`);
-    await db.execute(sql`INSERT INTO connectors (id, user_id, name, url, mode, enabled) VALUES (${C_OWN}, ${OWNER}, 'Own', 'https://own.example.com/hook', 'lead', true), (${C_REC}, ${OTHER}, 'Rec', 'https://rec.example.com/hook', 'lead', true)`);
-    g.__agentTestResult = { ok: true, ms: 42 };
-    g.__agentTestAnswer = `${MARK} de 9 h à 18 h`;
-    as(OWNER);
-    for (const mode of ["lead", "voice"]) {
-      await db.execute(sql`UPDATE connectors SET mode = ${mode} WHERE id = ${C_OWN}`);
-      const r = await test(C_OWN);
-      assert.deepEqual(r.body.exchange, { question: clientAgentTestQuestion("fr"), answer: `${MARK} de 9 h à 18 h` }, `${mode}: the owner reads both`);
-    }
-    const raw = await testRoute.POST(new NextRequest(`http://localhost/api/dashboard/connectors/${C_OWN}/test`, { method: "POST", body: "{}" }), { params: Promise.resolve({ id: C_OWN }) });
-    assert.equal(raw.headers.get("cache-control"), "no-store");
-    g.__agentTestAnswer = `<b>${MARK}</b> <a href="https://x.example.com">ici</a>`;
-    assert.equal(((await test(C_OWN)).body.exchange as Json).answer, g.__agentTestAnswer, "markup: the same characters, a plain string");
-    const none = async (what: string, r: Promise<{ status: number; text: string; body: Json }>, ok = true) => {
-      const a = await r;
-      assert.deepEqual([a.status, a.body.ok, "exchange" in a.body, a.text.includes(MARK)], [200, ok, false, false], `${what}: no exchange`);
-    };
-    g.__agentTestAnswer = "\u200b \u202e\n";
-    await none("nothing to read once cleaned", test(C_OWN));
-    g.__agentTestAnswer = MARK;
-    as(ADMIN);
-    await none("an admin's view of the account", test(C_OWN, {}, OWNER));
-    as(OTHER);
-    await none("a reception account", test(C_REC));
-    as(OWNER);
-    g.__agentTestResult = { ok: false, reason: "http_status", ms: 5 };
-    await none("a failed test", test(C_OWN), false);
-    g.__agentTestResult = { ok: true, ms: 42 };
-    g.__duringAgentTest = () => db.execute(sql`UPDATE connectors SET url = 'https://new.example.com/hook' WHERE id = ${C_OWN}`);
-    await none("the address changed while the test ran", test(C_OWN));
-    // More than ten tests in this section: the counter emptied (declared).
-    assert.ok((await rows(sql`DELETE FROM app_settings WHERE key = 'rate_limit:agent_reach' RETURNING key`)).length > 0, "presence: the tests were counted");
-    // The demo's exact address: one of its own questions, in the test's language; near it, the general one.
-    await db.execute(sql`UPDATE connectors SET url = ${SAMPLE_AGENT_URL} WHERE id = ${C_OWN}`);
-    for (const l of ["fr", "en", "he"] as const) {
-      const r = await test(C_OWN, { language: l });
-      assert.equal((r.body.exchange as Json).question, SAMPLE_QUESTIONS[l].budget, `demo, ${l}`);
-      assert.equal((g.__agentTests!.at(-1) as { question?: string }).question, SAMPLE_QUESTIONS[l].budget, "and it is the one sent");
-    }
-    // Never kept: no table and no console line holds the answer.
-    for (const { t } of await rows<{ t: string }>(sql`SELECT tablename AS t FROM pg_tables WHERE schemaname = 'public'`)) {
-      assert.equal(await n(sql`SELECT count(*)::int AS n FROM ${sql.identifier(t)} x WHERE x::text LIKE ${`%${MARK}%`}`), 0, `${t}: the answer is not stored`);
-    }
-    assert.ok(!printed.some((l) => l.includes(MARK)), "no log line holds the answer");
-    assert.ok((await eventsOf(OWNER, "connector_tested")).length >= 8, "presence: the tests' events were written");
-    g.__agentTestAnswer = undefined;
-    await db.execute(sql`DELETE FROM connectors WHERE id IN (${C_OWN}, ${C_REC})`);
-    console.log("ok: test exchange (owner's own vox session only, never stored nor logged, the demo's own question)");
-  }
 
   // ── 9. The decommissioned tamaravox check, vars SET ────────────────
   // TAMARAVOX_URL / TAMARAVOX_EXISTS_SECRET point at the recorder: whatever

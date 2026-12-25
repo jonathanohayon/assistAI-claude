@@ -259,7 +259,7 @@ async function main() {
     assert.deepEqual({ count: AGENT_REACH_LIMIT.perAccount, minutes: AGENT_REACH_LIMIT.windowMs / 60_000 }, TEST_RATE_LIMIT);
     assert.deepEqual(TEST_RATE_LIMIT, { count: 10, minutes: 10 });
     // The test signs with the agent's secret (lib/connectors/write.ts testConnector).
-    assert.match(read("lib/connectors/write.ts"), /runClientAgentTest\(\s*\{ url, secret: openStoredSecret\("client_agent", stored\), language: lang, mode, \.\.\.\(demoQuestion \? \{ question: demoQuestion \} : \{\}\) \},/);
+    assert.match(read("lib/connectors/write.ts"), /runClientAgentTest\(\{ url, secret: openStoredSecret\("client_agent", stored\), language: lang, mode \}\)/);
   });
 
   // ── 2. Copy: parity, no retyped constant, real names only ──────────────────
