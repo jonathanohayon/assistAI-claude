@@ -157,7 +157,7 @@ async function main() {
   let payloadBefore: Json = {};
   await test("nothing published: the coffee shop everywhere, no demo row written, no model request", async () => {
     assert.deepEqual(await state(), {
-      draft: { text: coffeeText(), savedAt: null, rev: 0 }, published: null, changed: false, previous: null, limits: { textMax: 20000, questionMax: 500, answerMsMax: 1800 }, spend: { todayUsd: 0, capUsd: 1 }, publishOpen: false,
+      draft: { text: coffeeText(), savedAt: null, rev: 0 }, published: null, changed: false, previous: null, limits: { textMax: 20000, questionMax: 500 }, spend: { todayUsd: 0, capUsd: 1 }, publishOpen: false,
     });
     assert.deepEqual(await (await publicRead()).json(), publicDemo(null));
     for (const q of ["", "J'ai 400 euros", "Vendez-vous des voitures ?"]) assert.equal(await ask(q), sampleAnswer(q, "fr"));
@@ -188,9 +188,7 @@ async function main() {
   const shipped = { publish: routes.publish, back: routes.back };
   openPublishing();
   await test("ask, prepare: an answer from the text; a summary; a failure changes nothing; a prepare of an old draft or more than an hour old can't be published", async () => {
-    const [status, { ms, ...said }] = await call("ask", { question: "La carte ?", text: TEXT });
-    assert.deepEqual([status, said], [200, { answer: "La carte est à 1 200 euros.", known: true }]);
-    assert.ok(Number.isInteger(ms) && ms >= 0 && ms < 15_000, String(ms));
+    assert.deepEqual(await call("ask", { question: "La carte ?", text: TEXT }), [200, { answer: "La carte est à 1 200 euros.", known: true }]);
     assert.deepEqual(await call("prepare", { rev: 2 }), [409, { error: "draft_changed" }]);
     model.says = () => ({ ...reply(), name: null });
     assert.deepEqual(await call("prepare", { rev: 3 }), [422, { error: "not_enough", missing: ["name"] }]);

@@ -17,7 +17,7 @@ import {
   type DemoPresetLanguage,
 } from "@/lib/demo-agent/contract";
 import { delimited, spoken } from "@/lib/demo-agent/answer";
-import { contactIn, factsOfText, guardRefusal } from "@/lib/demo-agent/guard";
+import { contactIn, guardRefusal, numbersOfText } from "@/lib/demo-agent/guard";
 import { demoModelName, type DemoModelRequest, type MeteredCall } from "@/lib/demo-agent/model";
 
 export const DEMO_PREPARE_DEADLINE_MS = 60_000;
@@ -33,7 +33,7 @@ const SYSTEM = [
   '- "names": up to 20 proper names of the document that speech recognition could miss (products, people, places, brands), exactly as written, 40 characters at most each.',
   "",
   "Write every number, price and time in digits, exactly as in the document (same format, same currency); never convert, add up, round or count.",
-  "A phone number, an e-mail address or a web address: only in an answer whose question asks for it, copied exactly as in the document; of a web address only the domain (example.com). No markdown, no emoji.",
+  "Never write a link, an e-mail address or a phone number. No markdown, no emoji.",
 ].join("\n");
 
 const QA = {
@@ -73,12 +73,12 @@ const flat = (s: string) => ` ${normalizeQuestion(s)} `;
 export function checkPrepared(raw: unknown, text: string): PrepareResult {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: "unavailable" };
   const r = raw as Record<string, unknown>;
-  const facts = factsOfText(text);
+  const allowed = numbersOfText(text);
   const inText = flat(text);
   const written = (s: string) => normalizeQuestion(s) !== "" && inText.includes(flat(s));
 
   const name = line(r.name);
-  const nameOk = name !== "" && name.length <= DEMO_NAME_MAX && written(name) && !contactIn(name, "fr", facts);
+  const nameOk = name !== "" && name.length <= DEMO_NAME_MAX && written(name) && !contactIn(name, "fr");
 
   const questions = (v: unknown, l: DemoPresetLanguage) => {
     const out: { question: string; answer: string }[] = [];
@@ -87,8 +87,8 @@ export function checkPrepared(raw: unknown, text: string): PrepareResult {
       const question = line((x as { question?: unknown } | null)?.question);
       const answer = spoken(line((x as { answer?: unknown } | null)?.answer));
       const key = normalizeQuestion(question);
-      if (!key || seen.has(key) || question.length > DEMO_PRESET_QUESTION_MAX || contactIn(question, l, facts)) continue;
-      if (!answer || answer.length > DEMO_ANSWER_MAX || guardRefusal(answer, facts, l)) continue;
+      if (!key || seen.has(key) || question.length > DEMO_PRESET_QUESTION_MAX || contactIn(question, l)) continue;
+      if (!answer || answer.length > DEMO_ANSWER_MAX || guardRefusal(answer, allowed, l)) continue;
       seen.add(key);
       out.push({ question, answer });
       if (out.length === DEMO_QUESTION_COUNT) break;
@@ -110,7 +110,7 @@ export function checkPrepared(raw: unknown, text: string): PrepareResult {
     if (end.startsWith(DEMO_GREETING_START[l].trim())) end = end.slice(DEMO_GREETING_START[l].trim().length).trim();
     if (end && !/[.!?…]$/.test(end)) end += ".";
     const whole = DEMO_GREETING_START[l] + end;
-    return !end || whole.length > DEMO_GREETING_MAX || spoken(end) !== end || guardRefusal(end, facts, l) ? DEMO_GREETING_START[l] + plain[l] : whole;
+    return !end || whole.length > DEMO_GREETING_MAX || spoken(end) !== end || guardRefusal(end, allowed, l) ? DEMO_GREETING_START[l] + plain[l] : whole;
   };
 
   const names: string[] = [];

@@ -22,8 +22,8 @@ export const SAVE_AFTER_MS = 1000;
 export type Language = DemoPresetLanguage;
 export type Exchange = DemoSummary["questions"][Language][number];
 export type { DemoSummary };
-/** The server's own shape. answerMsMax: a call waits no longer than this for an answer; absent until the server is read. */
-export type DemoAgentRead = Omit<DemoAdminState, "limits"> & { limits: Omit<DemoAdminState["limits"], "answerMsMax"> & { answerMsMax?: number } };
+/** The server's own shape. answerMsMax: a call waits no longer than this for an answer; the server doesn't say it yet. */
+export type DemoAgentRead = Omit<DemoAdminState, "limits"> & { limits: DemoAdminState["limits"] & { answerMsMax?: number } };
 
 /** A refusal: the server's code, or ours ("network"; "failed" = an answer we don't know). */
 export type Refusal = { code: string; missing: string[] };

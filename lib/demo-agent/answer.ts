@@ -7,7 +7,7 @@
 import { createHash } from "node:crypto";
 
 import { DEMO_ANSWER_MAX, demoGreeting, DEMO_UNKNOWN, normalizeQuestion, type DemoPublished } from "@/lib/demo-agent/contract";
-import { factsOfText, guardRefusal } from "@/lib/demo-agent/guard";
+import { guardRefusal, numbersOfText } from "@/lib/demo-agent/guard";
 import { demoModelName, type DemoModelRequest, type MeteredCall } from "@/lib/demo-agent/model";
 import type { SampleAgentLanguage } from "@/lib/sample-agent";
 
@@ -24,7 +24,7 @@ const SYSTEM = [
   '- When the document does not hold the answer, or the question is not about it: "known": false and an empty "answer".',
   "- Otherwise answer in 1 to 3 short spoken sentences, in the language asked for: no list, no markdown, no emoji.",
   "- Write every number, price and time in digits, exactly as in the document (same format, same currency). Never convert, add up, round or count, and don't repeat a figure that is only in the question.",
-  "- A phone number, an e-mail address or a web address: only when the caller asks for it or asks how to get in touch, and only one written in the document. Copy a phone number and an e-mail address exactly as written there, once. Of a web address give only the domain (example.com): no https, nothing after the domain.",
+  "- Never say a link, an e-mail address or a phone number, even if the document holds one.",
   "- Never ask for personal data, never say that something is booked, ordered, sent or recorded.",
 ].join("\n");
 
@@ -61,8 +61,7 @@ export function answerRequest(text: string, question: string, language: SampleAg
 
 /** Three spoken sentences at most, on one line. */
 export function spoken(s: string): string {
-  // An underscore inside a word stays: it may be part of an e-mail address.
-  const line = s.replace(/[*`#]+|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, "").replace(/\s+/g, " ").trim();
+  const line = s.replace(/[*_`#]+/g, "").replace(/\s+/g, " ").trim();
   return (line.match(/.+?(?:[.!?…]+(?=\s|$)|$)/g) ?? []).slice(0, 3).join("").trim();
 }
 
@@ -74,7 +73,7 @@ const unknown = (l: SampleAgentLanguage): DemoAnswer => ({ answer: DEMO_UNKNOWN[
 
 /** The guard, on a stored answer too. */
 function guarded(answer: string, text: string, l: SampleAgentLanguage): DemoAnswer {
-  if (!answer || answer.length > DEMO_ANSWER_MAX || guardRefusal(answer, factsOfText(text), l)) return unknown(l);
+  if (!answer || answer.length > DEMO_ANSWER_MAX || guardRefusal(answer, numbersOfText(text), l)) return unknown(l);
   // Hebrew asked, no Hebrew letter: not the caller's language.
   if (l === "he" && !/[\u05d0-\u05ea]/.test(answer)) return unknown(l);
   return { answer, known: true };
