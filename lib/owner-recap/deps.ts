@@ -8,9 +8,11 @@ import { TOOL_EVENTS } from "@/lib/calls/core";
 import { loadEventsFor } from "@/lib/calls/query";
 import { db } from "@/lib/db";
 import { events } from "@/lib/db/schema";
+import { getTenantGoogleClients } from "@/lib/google";
 import { logEvent } from "@/lib/logger";
 import { ownerRecapEmailDeps, sendOwnerRecapEmailBestEffort } from "@/lib/owner-recap-email-send";
 import { sendOwnerRecapWhatsApp } from "@/lib/owner-recap-whatsapp";
+import { getOrdersSheetId } from "@/lib/tenant-sheets";
 
 import { LINES_SENT_EVENT, type OwnerRecapRunDeps } from "./run";
 
@@ -28,6 +30,8 @@ export const ownerRecapRunDeps: Omit<OwnerRecapRunDeps, "verifyDelivery"> = {
         ),
       ),
   loadToolEvents: async (userId, call) => (await loadEventsFor(userId, [call], TOOL_EVENTS)).get(call.id) ?? [],
+  // The two checks of app/api/orders/record before it writes: what is stored, Google itself is not called.
+  ordersKept: async (userId) => !!(await getTenantGoogleClients(userId)) && !!(await getOrdersSheetId(userId)),
   linesAlreadySent: async (userId, workerCallId) => {
     const rows = await db
       .select({ id: events.id })

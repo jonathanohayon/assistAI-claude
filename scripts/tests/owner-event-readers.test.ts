@@ -194,7 +194,7 @@ const pinAction = (label: string, a: unknown) => {
   assert.ok(typeof kind === "string" && kind in ACTION, `${label}: action kind ${JSON.stringify(kind)} is pinned`);
   pinSchema(`${label} (${kind})`, a, ACTION[kind as string]);
 };
-const LINE_KEYS = ["BOOK_DONE", "BOOK_NOT_KNOWN", "CANCEL_DONE", "CANCEL_NOT_KNOWN", "MOVE_DONE", "MOVE_NOT_KNOWN", "ORDER_DONE", "ORDER_NOT_KNOWN"];
+const LINE_KEYS = ["BOOK_DONE", "BOOK_NOT_KNOWN", "CANCEL_DONE", "CANCEL_NOT_KNOWN", "MOVE_DONE", "MOVE_NOT_KNOWN", "ORDER_DONE", "ORDER_NOT_KNOWN", "ORDER_NOT_RECORDED"];
 const UNCONFIRMED_LINE: Schema = { key: oneOf(...LINE_KEYS), date: opt(DATE), time: opt(TIME) };
 const CALL_TYPES = ["Annulation", "Modification", "Message", "RDV", "Transfert", "Info"];
 const throwsSchema = (fn: () => void) => assert.throws(fn, assert.AssertionError);
