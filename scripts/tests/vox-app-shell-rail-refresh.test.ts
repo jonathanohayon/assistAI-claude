@@ -261,6 +261,12 @@ async function main() {
   };
   assert.deepEqual(callSiteProblems(true), [], "inside the shell, both call sites pass the shell's refresh");
   assert.equal(callSiteProblems(false).length, 2, "sensor: outside the provider (the shell off), neither gets it → RED");
+  // The set-up asks for the other pages (the agents list, on Back) only when it CLOSES: while open, reading its page
+  // again would turn it into « limit reached » (seen on Back in Chromium and WebKit; the browser walk replays it).
+  const wizardSrc = readFileSync(path.join(ROOT, "components/vox/AgentWizard.tsx"), "utf8");
+  assert.equal(wizardSrc.split("refreshRail(true)").length - 1, 1, "one full re-read");
+  assert.match(wizardSrc, /close\.current = \(\) => \{\s*if \(wrote\.current\) refreshRail\(true\);/);
+  assert.match(wizardSrc, /useEffect\(\(\) => \(\) => close\.current\(\), \[\]\);/, "on close only");
   // Outside the shell the context's default does nothing (no request): call it.
   let outside: (() => void) | null = null;
   const Probe = () => {

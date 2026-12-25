@@ -150,11 +150,24 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
   const voiceIds = voxPickableVoices(voiceChoice).map((v) => v.slug);
   // The app shell's rail re-reads after each successful write: the create, a step-1 change, a stored test, a claim (a no-op outside the shell).
   const refreshRail = useVoxRailRefresh();
+  // The other pages (the agents list, on Back) re-read when the set-up CLOSES, if it wrote something: before that, the
+  // re-read would render this page again, which turns into « limit reached » once the trial's agent exists.
+  const close = useRef(() => {});
+  const wrote = useRef(false);
+  useEffect(() => {
+    close.current = () => {
+      if (wrote.current) refreshRail(true);
+    };
+  }, [refreshRail]);
+  useEffect(() => () => close.current(), []);
   // Demo or own (AgentChoice). The own address typed so far is kept while the demo is chosen.
   const [choice, setChoice] = useState<AgentChoiceValue | null>(() => initialAgentChoice({ sampleAgent, resume }));
   const [ownUrl, setOwnUrl] = useState("");
   const demo = choice === "demo";
-  const w = useWizard({ writable: true, numbersOpen, allowedPorts, voiceIds, initialVoiceId: voiceChoice?.current ?? null, resume: resume ?? undefined, initialUrl: demo ? SAMPLE_AGENT_URL : undefined, demoUrl: SAMPLE_AGENT_URL, numberRefusal, country: numberCountries?.defaultCountry, onChanged: refreshRail, accountId });
+  const w = useWizard({ writable: true, numbersOpen, allowedPorts, voiceIds, initialVoiceId: voiceChoice?.current ?? null, resume: resume ?? undefined, initialUrl: demo ? SAMPLE_AGENT_URL : undefined, demoUrl: SAMPLE_AGENT_URL, numberRefusal, country: numberCountries?.defaultCountry, onChanged: () => {
+      wrote.current = true;
+      refreshRail();
+    }, accountId });
   const choose = (next: AgentChoiceValue) => {
     if (next === choice) return;
     if (next === "demo") setOwnUrl(w.draft.url);
