@@ -25,8 +25,10 @@ import { callsPausedOf, type VoxAccountDeps } from "./account-source";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** `callsPaused`: the account's calls are refused: « En pause » for every agent the customer did not switch off, as on « Mes agents ». */
-/** The rail's agents from the connectors page « Mes agents » reads: name, the chosen avatar's id, the state's look and its word (the Pill's own copy). */
+/**
+ * The rail's agents from the connectors page « Mes agents » reads: name, the chosen avatar's id, the state's look and its word (the Pill's own copy).
+ * `callsPaused`: the account's calls are refused: « En pause » for every agent the customer did not switch off, as on « Mes agents ».
+ */
 export function voxShellAgents(locale: VoxLocale, page: ConnectorsPageView, callsPaused = false): VoxShellAgent[] {
   const t = voxT(locale);
   return page.connectors.map((c) => {

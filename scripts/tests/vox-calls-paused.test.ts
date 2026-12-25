@@ -179,6 +179,9 @@ async function main() {
         assert.deepEqual(says(await line(true, null, null, cs)), [A.addIncluded], `${l}: a trial whose number is free`);
         assert.deepEqual(says(await line(true, null, "number_entitlement_trial_used", cs)), [A.number.used], `${l}: the trial's number is used`);
         assert.deepEqual(says(await line(true, "trial", "account_inactive", cs)), cs.length ? [A.number.over] : [], `${l}: the trial is over (the empty list says it in its own words)`);
+        // The minutes used up: the claim's gate does not look at them (refusal null), and « Numéro inclus » under « vos agents ne prennent plus d'appels » would contradict it.
+        assert.deepEqual(says(await line(true, "minutes", null, cs)), [], `${l}: minutes used up → no number line`);
+        assert.deepEqual(says(await line(true, "minutes", "number_entitlement_trial_used", cs)), cs.length ? [A.number.used] : [], `${l}: minutes and number both used (the empty list says its own reason)`);
         assert.deepEqual(says(await line(false, "expired", "account_inactive", cs)), [], `${l}: expired → no number line`);
         assert.deepEqual(says(await line(false, null, "number_entitlement_none", cs)), [A.addIncluded], `${l}: a paid account: as before`);
       }

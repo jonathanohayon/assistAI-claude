@@ -157,7 +157,8 @@ export function voxAgentsView(page: ConnectorsPageView, access: VoxAccess, ready
  * What the add line says of the next agent's number (walk-through 25/12, « Numéro inclus » was false):
  *   over     = the trial is over: it no longer includes a number;
  *   used     = the trial's one number is already used (the claim gate's word);
- *   none     = nothing: a subscription past its grace, or a returning / deferred account (its own line speaks);
+ *   none     = nothing: a subscription past its grace, a returning / deferred account (its own line speaks), or a
+ *              trial whose minutes are used up (the claim gate does not look at them; no call would be taken);
  *   included = anything else, as before (a paid account, a trial whose number is free, or not known).
  */
 export type NumberPromise = "included" | "used" | "over" | "none";
@@ -166,7 +167,8 @@ export function numberPromise(a: { inTrial: boolean; callsPaused: CallsPausedCau
   if (!a.inTrial) return "included";
   if (a.ownLine) return "none";
   if (a.callsPaused === "trial") return "over";
-  return a.refusal === "number_entitlement_trial_used" ? "used" : "included";
+  if (a.refusal === "number_entitlement_trial_used") return "used";
+  return a.callsPaused === "minutes" ? "none" : "included";
 }
 
 /**
