@@ -34,6 +34,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { HELP_CONTRACT_ANCHOR } from "../../app/vox-site/[locale]/aide/start-anchors";
 import { voxAgentDocLinks } from "../../app/vox-site/[locale]/compte/agent-tips";
 import { PageHead } from "../../components/vox/Section";
+import { SAMPLE_AGENT_URL } from "../../lib/sample-agent";
 import { agentItselfFailed } from "../../components/vox/test-result";
 import { AGENT_TEST_ANCHOR, AgentEditor, callsEmptyKey, headLine, type AgentEditorProps } from "../../components/vox/AgentEditor";
 import type { VoxAgent } from "../../components/vox/agents";
@@ -309,6 +310,13 @@ const attr = (html: string, name: string) => new RegExp(`${name}="([^"]*)"`).exe
     assert.deepEqual(says({ deletable: false }, { write: false }), [true, false, false], `${l}: read-only: no switch to point at`);
     assert.deepEqual(says({ deletable: false, ...SEEDS.off }), [true, false, false], `${l}: already off: nothing to turn off`);
     assert.deepEqual(says({ deletable: false, derived: true }), [false, false, false], `${l}: the derived card is no « first agent »`);
+  }
+  for (const l of VOX_LOCALES) {
+    const own = at(M(l), "account.agent.way.unreachable");
+    const demo = at(M(l), "account.agent.way.unreachableDemo");
+    const says = (savedUrl: string) => ((h2) => [h2.includes(own), h2.includes(demo)])(text(head(editor(l, SEEDS.unreachable, { savedUrl }))));
+    assert.deepEqual(says(SAMPLE_AGENT_URL), [false, true], `${l}: the demo unreachable: nothing of the customer's to check`);
+    assert.deepEqual(says("https://agent.example.test/tamara"), [true, false], `${l}: an own agent: its address and secret`);
   }
   // The demo's sentence: its address or its answer only, never a refusal of ours.
   for (const reason of ["blocked_address", "timeout", "http_status", "bad_shape", "too_large", "network"] as const) assert.equal(agentItselfFailed({ kind: "failed", reason }), true, reason);

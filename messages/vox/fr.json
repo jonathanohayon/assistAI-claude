@@ -1054,7 +1054,8 @@
         "runTest": "Lancer le test",
         "way": {
           "off": "Cet agent est désactivé : réactivez-le dans ses réglages pour qu'il réponde.",
-          "unreachable": "Votre agent n'a pas répondu au dernier test ou au dernier appel. Vérifiez son adresse et son secret, puis relancez le test."
+          "unreachable": "Votre agent n'a pas répondu au dernier test ou au dernier appel. Vérifiez son adresse et son secret, puis relancez le test.",
+          "unreachableDemo": "L'agent de démo n'a pas répondu au dernier test ou au dernier appel. Relancez le test."
         },
         "callsPaused": {
           "trial": "Votre essai est terminé : cet agent ne prend plus d'appels.",

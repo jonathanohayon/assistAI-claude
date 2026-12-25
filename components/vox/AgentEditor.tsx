@@ -407,7 +407,8 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
           </p>
         ) : line?.kind === "way" ? (
           <p className="vx-agent-head__line" data-agent-way={look}>
-            {t(line.key)}
+            {/* The demo's address and secret are not the customer's to check. */}
+            {t(look === "unreachable" && sample ? "account.agent.way.unreachableDemo" : line.key)}
             {agent.setupLine === "no_number" && numberChoice?.ok ? (
               <>
                 {" "}
