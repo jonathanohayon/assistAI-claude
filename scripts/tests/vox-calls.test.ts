@@ -8,8 +8,8 @@
 //      1361, 2500, 2501), FR comma / EN dot, seconds only, never "ms";
 //   3. null → "non mesuré" (null summary, null figure, null responseTimes,
 //      a turn without a figure), never 0 or a placeholder;
-//   4. headline = reply: the list shows p50 / max reply + "p50 sur n tours
-//      mesurés / total"; no agent or first-sound figure in the list;
+//   4. headline = reply: the list shows p50 / max reply + "(n tours mesurés
+//      sur total)"; no agent or first-sound figure in the list;
 //   5. counts only when > 0 (failures, unmeasured, without agent, discarded);
 //   6. turnsWithoutAgent by the CALL's mode (voice red, lead / null neutral);
 //   7. callerTurnsDiscarded: detail only, neutral;
@@ -36,7 +36,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { generateMetadata as callMeta } from "../../app/vox-site/[locale]/compte/appels/[id]/page";
 import { generateMetadata as listMeta } from "../../app/vox-site/[locale]/compte/appels/page";
-import { VOX_CALLS_MESSAGES } from "../../app/vox-site/[locale]/compte/_calls/copy";
+import { VOX_CALLS_MESSAGES, voxCallsT } from "../../app/vox-site/[locale]/compte/_calls/copy";
 import {
   CALL_METHODS,
   callNotes,
@@ -249,12 +249,18 @@ const wrap = (locale: VoxLocale, node: ReactNode) =>
 const listPage = async (l: VoxLocale, d: VoxCallsDeps, sp: Record<string, string> = {}) => wrap(l, await renderCallsPage(l, sp, d, undefined, false));
 const callPage = async (l: VoxLocale, id: string, d: VoxCallsDeps) => wrap(l, await renderCallPage(l, id, d, undefined, false));
 
-/** The new rule: every p50 drawn carries its count beside it (same group), and no "p50" label stands alone. */
+/** The words a customer reads for p50 / max (approved 25/12). */
+const DELAY = { fr: { p50: "Délai habituel", max: "Le plus long" }, en: { p50: "Typical delay", max: "Longest" } };
+const P50_LABEL = /class="vx-calls__k">(?:Délai habituel|Typical delay)</g;
+const NO_FIGURE = /data-p50|>(?:Délai habituel|Typical delay|Le plus long|Longest)</;
+
+/** The new rule: every p50 drawn carries its count beside it (same group), its label never stands alone, and « p50 » is never written. */
 function p50WithCount(html: string, where: string) {
   const groups = html.split("data-p50").slice(1).map((g) => g.slice(0, g.indexOf('class="vx-calls__fig"')));
   assert.ok(groups.length > 0, `${where}: some p50`);
   for (const g of groups) assert.match(g, /data-count="(over|firstSoundOver)"/, `${where}: p50 without its count`);
-  assert.equal((html.match(/class="vx-calls__k">p50</g) ?? []).length, groups.length, `${where}: a p50 label outside its group`);
+  assert.equal((html.match(P50_LABEL) ?? []).length, groups.length, `${where}: a p50 label outside its group`);
+  assert.doesNotMatch(text(html), /\bp50\b|\bmax\b|\d \/ \d/, `${where}: no trade word, no count that reads like a score`);
 }
 
 async function thrown(fn: () => Promise<unknown>): Promise<string> {
@@ -358,7 +364,7 @@ async function main() {
     const z = rowOf(html, zeros.id);
     assert.ok(z.includes(`data-figure="${s137}"`) && z.includes(`data-figure="${s251}"`), `${l}: p50 / max reply`);
     const M = CALL_METHODS[l];
-    assert.ok(text(z).includes(`p50 ${s137.replace(NBSP, " ")} ${l === "fr" ? "sur 5 tours mesurés / 7" : "over 5 measured turns / 7"} max ${s251.replace(NBSP, " ")}`), `${l}: p50 with its count beside it`);
+    assert.ok(text(z).includes(`${DELAY[l].p50} ${s137.replace(NBSP, " ")} ${l === "fr" ? "(5 tours mesurés sur 7)" : "(5 of 7 turns measured)"} ${DELAY[l].max} ${s251.replace(NBSP, " ")}`), `${l}: p50 with its count beside it`);
     assert.ok(text(html).includes(M.reply), `${l}: the list shows the reply method, in its language`);
     assert.ok(!text(html).includes(M.agent) && !text(html).includes(M.firstSound), `${l}: no agent / first-sound method in the list`);
     assert.ok(!text(html).includes(CALL_METHODS[l === "fr" ? "en" : "fr"].reply), `${l}: never the other language's method`);
@@ -391,7 +397,7 @@ async function main() {
     assert.ok(text(ns).includes(NM) && !/\d[,.]\d\d\s?s/.test(text(ns).replace(/\d{1,2}:\d{2}/g, "")), `${l}: null summary → ${NM}, no figure`);
     assert.ok(text(ns).includes(t.list.hiddenCaller), `${l}: hidden caller`);
     const nf = rowOf(html, nullFig.id);
-    assert.doesNotMatch(nf, /data-p50|>max</, `${l}: 0 measured turns → no p50 / max`);
+    assert.doesNotMatch(nf, NO_FIGURE, `${l}: 0 measured turns → no p50 / max`);
     assert.ok(text(nf).includes(l === "fr" ? "aucun tour mesuré (7 tours)" : "no measured turn (7 turns)"), `${l}: 0 measured → "aucun tour mesuré (7 tours)"`);
     // ICU: one total turn.
     const one = rowOf(await listPage(l, deps({ list: listOf([{ ...nullFig, responseSummary: summary({ totalTurns: 1, measuredReplyTurns: 0, unmeasuredReplyTurns: 1, p50ReplyMs: null, maxReplyMs: null }) }]) }).d), nullFig.id);
@@ -433,8 +439,11 @@ async function main() {
     assert.doesNotMatch(hh, /data-flag="timedOut"/);
     assert.equal(detailFigures(times([{ agentMs: 100 }], { agentTimedOutTurns: 0 }), l)!.agent.timedOut, null, "0 timeouts → no line");
     assert.doesNotMatch(timesBlock, /data-note="unmeasured"|data-note="withoutAgent/, `${l}: zero counts hidden in the detail`);
+    // One turn, and one measured among several: the right singular.
+    const over = (measured: number, total: number) => voxCallsT(l)("figures.over", { measured, total });
+    assert.deepEqual([over(1, 1), over(1, 7), over(7, 7)], l === "fr" ? ["(1 tour mesuré sur 1)", "(1 tour mesuré sur 7)", "(7 tours mesurés sur 7)"] : ["(1 of 1 turn measured)", "(1 of 7 turns measured)", "(7 of 7 turns measured)"], `${l}: singular and plural`);
     // First sound: call level over its own count, never the headline.
-    assert.ok(text(timesBlock).includes(l === "fr" ? `p50 ${formatSeconds(1500, "fr")!.replace(NBSP, " ")} sur 1 tour avec phrase d'attente` : `p50 ${formatSeconds(1500, "en")!.replace(NBSP, " ")} over 1 turn with a waiting phrase`), `${l}: first-sound count`);
+    assert.ok(text(timesBlock).includes(l === "fr" ? `Délai habituel ${formatSeconds(1500, "fr")!.replace(NBSP, " ")} (1 tour avec phrase d'attente)` : `Typical delay ${formatSeconds(1500, "en")!.replace(NBSP, " ")} (1 turn with a waiting phrase)`), `${l}: first-sound count`);
     assert.ok(timesBlock.indexOf(t.detail.reply.replace(/'/g, "&#x27;")) < timesBlock.indexOf(t.detail.firstSound), `${l}: reply first`);
     // Truncated: 6 of 8 listed.
     assert.ok(dt.includes(l === "fr" ? "6 premiers tours sur 8" : "First 6 turns of 8"), `${l}: truncated line`);
@@ -462,7 +471,7 @@ async function main() {
     const lh = await callPage(l, leadCall.id, deps({ call: leadCall }).d);
     assert.match(lh, /data-note="withoutAgentLead" data-tone="neutral"/, `${l}: detail null mode → neutral`);
     const lt = lh.slice(lh.indexOf('id="vx-calls-times"'), lh.indexOf('id="vx-calls-turns"'));
-    assert.doesNotMatch(lt, /data-p50|>max</, `${l}: 0 measured → no p50 / max in the detail`);
+    assert.doesNotMatch(lt, NO_FIGURE, `${l}: 0 measured → no p50 / max in the detail`);
     assert.equal((text(lt).match(l === "fr" ? /aucun tour mesuré \(1 tour\)/g : /no measured turn \(1 turn\)/g) ?? []).length, 2, `${l}: reply and agent rows say "aucun tour mesuré"`);
 
     // A null call (old call, no client agent): one "non mesuré", no figure, no method claim.
@@ -567,7 +576,7 @@ async function main() {
   // Mutant: a public page importing the figures is caught.
   assert.ok(importsCalls(`import { formatSeconds } from "../compte/_calls/figures";`) && importsCalls(`import fr from "@/messages/vox/calls/fr.json";`));
   // The calls copy is not in VOX_MESSAGES (shipped on every vox page).
-  for (const l of VOX_LOCALES) assert.doesNotMatch(JSON.stringify(VOX_MESSAGES[l]), /VoxCalls|\bp50\b|tours mesurés|measured turn|non mesuré/, `${l}: calls copy not in VOX_MESSAGES`);
+  for (const l of VOX_LOCALES) assert.doesNotMatch(JSON.stringify(VOX_MESSAGES[l]), /VoxCalls|\bp50\b|Délai habituel|Typical delay|tours mesurés|turns? measured|measured turn|non mesuré/, `${l}: calls copy not in VOX_MESSAGES`);
   // The copy: fr/en parity, no figure outside ICU args, no ms / median / p95.
   const flat = (o: unknown, pre = ""): [string, string][] =>
     typeof o === "string" ? [[pre, o]] : Object.entries(o as object).flatMap(([k, v]) => flat(v, pre ? `${pre}.${k}` : k));
@@ -576,8 +585,8 @@ async function main() {
   for (const l of VOX_LOCALES) {
     for (const [k, v] of flat(VOX_CALLS_MESSAGES[l])) {
       const bare = v.replace(/\{[a-zA-Z]+\}/g, "").replace(/\{[a-zA-Z]+, plural,[^]*$/, (m) => m.replace(/=0|#|\{[a-zA-Z]+\}/g, ""));
-      assert.doesNotMatch(bare.replace(/\bp50\b/g, ""), /\d/, `${l} ${k}: no figure typed in the copy`);
-      assert.doesNotMatch(v, /\bms\b|millisec|médiane|median|p95|centile|percentile|%/i, `${l} ${k}: no other measure word`);
+      assert.doesNotMatch(bare, /\d/, `${l} ${k}: no figure typed in the copy`);
+      assert.doesNotMatch(v, /\bms\b|millisec|médiane|median|p50|p95|centile|percentile|%/i, `${l} ${k}: no other measure word`);
       assert.ok(v.trim().length > 0);
     }
   }
