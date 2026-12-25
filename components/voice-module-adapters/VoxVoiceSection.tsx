@@ -18,7 +18,9 @@ import "@/app/vox-site/voice-module-theme.vox.css";
 import type { BrowserVoiceView } from "@/lib/voice/connector-voice-view";
 import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
 
+import { useAnchorFocus } from "@/components/vox/anchor-focus";
 import { useLeaveWarning } from "@/components/vox/leave-warning";
+import { VOX_LIVE_TEST_ANCHOR } from "@/components/vox/routes";
 import { SignInAgain } from "@/components/vox/SignInAgain";
 import { useReportVoiceSave, VoiceAgentRole, VoiceAnswerAtBar, type VoiceAnswer } from "@/components/vox/voice-dirty";
 import { sentenceKey, voiceStyleIO, type VoiceRouteTarget, type VoiceStyleIO } from "@/components/vox/voice-style-client";
@@ -95,6 +97,7 @@ export function VoxVoiceSection({ locale, connectorId, target, view: initialView
   const dirty = write && (lendsVoice(role) ? canSave : stateDirty(state));
 
   useLeaveWarning(dirty);
+  useAnchorFocus(VOX_LIVE_TEST_ANCHOR);
 
   const admin = target.viewer === "admin";
   const testable = micTest && !!startTest;
@@ -153,7 +156,7 @@ export function VoxVoiceSection({ locale, connectorId, target, view: initialView
         onChange={onChange}
         {...(data.capabilities.devLimits || data.capabilities.devSpeed ? { devFields: voxDevFields(data.speedKind) } : {})}
         {...(data.speedKind ? { speedKind: data.speedKind } : {})}
-        {...(data.capabilities.micTest && startTest ? { startTest, testUsesDraft: true, testCarries: TONE_IN_TEST ? [...VOX_TEST_CARRIES, "tone"] : VOX_TEST_CARRIES, dirty, ...(testAccountAction ? { testAccountAction } : {}), ...(data.testEngine ? { testEngine: data.testEngine } : {}) } : {})}
+        {...(data.capabilities.micTest && startTest ? { startTest, testUsesDraft: true, testCarries: TONE_IN_TEST ? [...VOX_TEST_CARRIES, "tone"] : VOX_TEST_CARRIES, dirty, testAnchor: VOX_LIVE_TEST_ANCHOR, ...(testAccountAction ? { testAccountAction } : {}), ...(data.testEngine ? { testEngine: data.testEngine } : {}) } : {})}
         disabled={!write || busy}
         {...(data.engineStatus ? { engineStatus: data.engineStatus } : {})}
         {...(data.engineInTest !== undefined ? { engineInTest: data.engineInTest } : {})}

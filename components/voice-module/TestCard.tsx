@@ -65,6 +65,8 @@ export interface TestCardProps {
   /** Why the test can't start yet (a voice or a language still to choose): said under the button, which waits. */
   hold?: string;
   note?: ReactNode;
+  /** The card's id, for a link that opens the page at it (absent = no id, not focusable). */
+  anchor?: string;
   /** The link of an account refusal (VoiceModuleProps.testAccountAction). */
   accountAction?: VoiceTestAccountAction | null;
 }
@@ -315,7 +317,7 @@ export function useTestCard(props: TestCardProps, clock: TestCardClock = BROWSER
 export function TestCard(props: TestCardProps) {
   const model = useTestCard(props);
   return (
-    <TestCardView locale={props.locale} disabled={props.disabled} hold={props.hold} note={props.note} testUsesDraft={props.testUsesDraft} testCoverage={props.testCoverage} testCarried={props.testCarried} dirty={props.dirty} accountAction={props.accountAction} model={model} />
+    <TestCardView locale={props.locale} disabled={props.disabled} hold={props.hold} note={props.note} anchor={props.anchor} testUsesDraft={props.testUsesDraft} testCoverage={props.testCoverage} testCarried={props.testCarried} dirty={props.dirty} accountAction={props.accountAction} model={model} />
   );
 }
 
@@ -368,6 +370,7 @@ export function TestCardView({
   disabled,
   hold,
   note,
+  anchor,
   testUsesDraft,
   testCoverage = "all",
   testCarried = [],
@@ -380,6 +383,7 @@ export function TestCardView({
   disabled?: boolean;
   hold?: string;
   note?: ReactNode;
+  anchor?: string;
   testUsesDraft?: boolean;
   testCoverage?: TestCoverage;
   testCarried?: readonly TestCarry[];
@@ -500,11 +504,12 @@ export function TestCardView({
 
   return (
     <section
+      {...(anchor ? { id: anchor, tabIndex: -1, "aria-labelledby": `${ids}-title` } : {})}
       data-vm-test={phase}
       className="vm-test relative overflow-hidden rounded-[var(--vm-radius-panel)] border border-[var(--vm-border)] bg-[var(--vm-surface)] p-5 shadow-[var(--vm-test-shadow)] @xs:p-6"
     >
       <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <h3 className="min-w-0 font-display text-xl tracking-tight">{m.title}</h3>
+        <h3 {...(anchor ? { id: `${ids}-title` } : {})} className="min-w-0 font-display text-xl tracking-tight">{m.title}</h3>
         <p
           role="status"
           aria-live="polite"

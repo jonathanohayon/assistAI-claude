@@ -93,6 +93,7 @@ export async function renderAgentsPage(locale: string, deps: VoxAccountDeps, she
           trialNumberUsed={trialNumberUsed}
           callsPaused={callsPaused}
           number={number}
+          sampleAgent={VOX_SAMPLE_AGENT_LIVE}
           pausedNext={graceAction(voxOrdersOn(deps.env), voxHref(l, "billing"), supportWhatsappUrl("vox", l, deps.env) ?? voxSupportHref(t("activate.greeting"), voxSupportEmail(deps.env)))}
           supportUrl={supportWhatsappUrl("vox", l, deps.env)}
         />
@@ -121,7 +122,7 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
       <TextLink href={voxHref(l, "agents")}>{t("account.wizard.back")}</TextLink>
     </div>
   );
-  const head = <PageHead label={voxAccountHeadLabel(t, shell)} title={t("account.wizard.h1")} lede={w.kind === "wizard" && !reused && !deferred ? t("account.wizard.lede") : undefined} />;
+  const head = <PageHead label={voxAccountHeadLabel(t, shell)} title={t("account.wizard.h1")} lede={w.kind === "wizard" && !reused && !deferred ? t(w.numberCost === "trial" && w.callsServed ? "account.wizard.ledeTrial" : "account.wizard.lede") : undefined} />;
   if (w.kind !== "wizard") {
     return (
       <>
