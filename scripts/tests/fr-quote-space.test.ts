@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 
 /** Sent outside a page: never a no-break space inside « ». */
 const SENT = /^Email\./;
+/** No use found in the app: left as they are. */
 
 function* texts(node: unknown, path = ""): Generator<[string, string]> {
   if (typeof node === "string") yield [path, node];
