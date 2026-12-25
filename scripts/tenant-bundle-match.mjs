@@ -178,34 +178,17 @@ export const inBase64Run = (text, index, length) => {
     (run.match(/[0-9]/g) ?? []).length >= 2
   );
 };
-// A React element's random KEY in a serialized RSC tuple `["$",TYPE,"KEY",{…}]`: React / Next generate
-// 20–24-character ids (letters, digits, "-", "_"), and one began with "XAI" (#750's CI, 15/12:
-// …["$","$L11","XAIpIkCe12vaYnh-Fte4iv",{…). Skipped ONLY when the match is inside that exact key slot AND
-// the key looks random: 16–32 token characters, at least 2 upper, 2 lower and 2 digits, and no
-// separator-joined word (so a real key such as "engine-xai" or "xai_agent" is still caught).
-export const inRscElementKey = (text, index, length) => {
-  let s = index, e = index + length;
-  while (s > 0 && /[A-Za-z0-9_-]/.test(text[s - 1])) s--;
-  while (e < text.length && /[A-Za-z0-9_-]/.test(text[e])) e++;
-  const key = text.slice(s, e);
-  if (text[s - 1] !== '"' || text[e] !== '"') return false;
-  // The tuple's shape right before the key: ["$","<type>","
-  const before = text.slice(Math.max(0, s - 80), s);
-  if (!/\["\$","[^"]{1,60}",\s*"$/.test(before)) return false;
-  // …and a props object (or null) right after it.
-  if (!/^"\s*,\s*(?:\{|null)/.test(text.slice(e, e + 8))) return false;
-  return (
-    key.length >= 16 &&
-    key.length <= 32 &&
-    // Lowercase words joined by "-" / "_" (engine-xai, xai_agent) make a real key; a random id's mixed-case
-    // runs around a "-" (…vaYnh-Fte…) do not.
-    !/[a-z]{3,}[_-][a-z]{3,}/.test(key) &&
-    (key.match(/[A-Z]/g) ?? []).length >= 2 &&
-    (key.match(/[a-z]/g) ?? []).length >= 2 &&
-    (key.match(/[0-9]/g) ?? []).length >= 2
-  );
-};
-// The same for base64url tokens (per-request ids, nonces: "-" and "_" instead
+// ── The id Next gives each REQUEST, in the one spot it writes it ───────────
+// A page fetched as RSC ends with its head: Next (app-render.js, getFlightViewportKey / getFlightMetadataKey)
+// writes the request's nanoid (21 characters) as TWO neighbouring element keys, « <id>v » then « <id>m »:
+//   ["$","$Lf","<id>v",{"children":"$L10"}],["$","$L12","<id>m",{"children":…
+// Those letters are random and spelled a supplier twice (15/12, and « Dnsk3LrjdxVHYbvAbXAiyv », 25/12).
+// Only that pair is blanked, and only its 21 characters: the SAME id must sit in both keys, in that shape.
+// No « looks random » judgement: a lone key, two different ids, or the same text anywhere else is matched as is.
+const REQUEST_ID_KEYS = /(\["\$","\$L[0-9a-f]+",")([A-Za-z0-9_-]{21})(v",\{"children":"\$L[0-9a-f]+"\}\],\["\$","\$L[0-9a-f]+",")\2(m",\{"children":)/g;
+/** @type {(text: string) => string} */
+export const stripRequestIds = (text) => text.replace(REQUEST_ID_KEYS, (_, a, id, b, c) => `${a}${"#".repeat(id.length)}${b}${"#".repeat(id.length)}${c}`);
+// The same as inBase64Run for base64url tokens (per-request ids, nonces: "-" and "_" instead
 // of "+" and "/"): "…3xTeA6OxAiOLnwd7L79P0…" flaked on a settings page. A run
 // of 40+ token characters with no separator word in it is random, not copy.
 export const inBase64UrlRun = (text, index, length) => {
@@ -299,7 +282,7 @@ export const stripBuildValues = (text, values = []) => {
 };
 /** @param {string} text @param {{ exempt?: boolean, buildValues?: string[] }} [opts] */
 export const rscHits = (text, { exempt = payloadVoiceNamesExempt(), buildValues = /** @type {string[]} */ ([]) } = {}) =>
-  payloadOnly(baseHits(stripBuildValues(text, buildValues)), "rsc ", exempt);
+  payloadOnly(baseHits(stripRequestIds(stripBuildValues(text, buildValues))), "rsc ", exempt);
 /** hits() of the decoded inline payload of `html`, keys prefixed "payload ". */
 export const inlinePayloadHits = (html, { exempt = payloadVoiceNamesExempt() } = {}) => {
   const decoded = inlinePayload(html);
@@ -346,7 +329,6 @@ const baseHits = (text) => {
   for (const m of text.matchAll(PATTERN)) {
     if (inBase64Run(text, m.index, m[0].length)) continue;
     if (inBase64UrlRun(text, m.index, m[0].length)) continue;
-    if (inRscElementKey(text, m.index, m[0].length)) continue;
     const ctx = text.slice(Math.max(0, m.index - 30), m.index + m[0].length + 30).replace(/\s+/g, " ");
     const key = m[0].toLowerCase();
     if (!out.has(key)) out.set(key, []);

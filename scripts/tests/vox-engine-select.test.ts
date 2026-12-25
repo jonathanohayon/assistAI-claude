@@ -155,7 +155,7 @@ test("decision 7 through the block's OWN rule: the equivalent pre-selected, the 
   assert.deepEqual(view.display.languages.map((l) => l.code), ["fr", "en"]);
   const direct = mapVoiceTo(MOCK_BY_OPTION[OPT_B].byLanguage.fr!, { ...start("fr").draft, engineChanged: true }, false);
   assert.deepEqual([direct.pick, direct.voiceNote], [s.draft.pick, s.draft.voiceNote]);
-  assert.match(readFileSync(path.join(ROOT, "components/vox/engine-change.ts"), "utf8"), /mapVoiceTo\(to\.byLanguage\?\.\[lang\] \?\? null, next, onSaved\)/);
+  assert.match(readFileSync(path.join(ROOT, "components/vox/engine-change.ts"), "utf8"), /mapVoiceTo\(known \?\? null, next, onSaved\)/);
   assert.match(readFileSync(path.join(ROOT, "components/vox/voice-style-draft.ts"), "utf8"), /return mapVoiceTo\(languageEntry\(view, lang\), next, saved\);/);
   assert.deepEqual(engineSaveBody(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, s), { profile: { voiceId: "ella" }, engineTag: "tag-b1", ifMatch: BASE.ifMatch, engineOption: OPT_B });
   const back = changeEngine(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, s, "auto");
@@ -288,6 +288,19 @@ test("a named engine that offers the voice on screen: that voice is sent althoug
   const auto = withEngine(named, "auto");
   if (auto.draft.pick === "liat") assert.deepEqual((voxSaveBody(auto, auto.draft, ENG) as { profile: object }).profile, {}, "« Comme le compte »: no voice added");
   assert.equal((voxSaveBody(auto, auto.draft, ENG) as { engineOption?: string }).engineOption, "auto");
+
+  // Back to the saved option after a pick on another one: that option's own table answers (the base view does not know
+  // the other options' voices).
+  const other = MOCK_BY_OPTION[OPT_B].byLanguage.fr!.voices[1].slug;
+  const known = structuredClone(MOCK_BY_OPTION) as typeof MOCK_BY_OPTION;
+  const home = known.auto.byLanguage.fr as { equivalentOf: Record<string, string | null> };
+  const want = ENGINE_BASE.byLanguage.fr!.voices[1].slug;
+  home.equivalentOf = { ...home.equivalentOf, [other]: want };
+  const baseKnowsNot = structuredClone(ENGINE_BASE) as typeof ENGINE_BASE;
+  delete (baseKnowsNot.byLanguage.fr as { equivalentOf: Record<string, string | null> }).equivalentOf[other];
+  const there = withEngine(stateForView({ ...baseKnowsNot, byOption: known }, "liat", true), OPT_B);
+  const home2 = withEngine({ ...there, draft: { ...there.draft, pick: other, pickAuto: false, voiceNote: null } }, "auto");
+  assert.equal(home2.draft.pick, want, "a voice picked on another engine comes back as its match on the saved one");
 
   // No voice to show on the new engine: the page asks for one, nothing can be saved.
   const none = structuredClone(MOCK_BY_OPTION) as typeof MOCK_BY_OPTION;
