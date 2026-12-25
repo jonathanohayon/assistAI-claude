@@ -74,13 +74,12 @@ export type VoxWizardView =
 /**
  * The account's existing agent (at the trial limit, its first one): the
  * wizard's resume link when it was left before its number ("Reprendre"),
- * else its settings page. The trial's one number used: always its page, the
- * number step could only refuse. No agent → null.
+ * else its settings page. No agent → null.
  */
-export function existingAgentHref(view: VoxAgentsView, locale: VoxLocale, numberUsed = false): string | null {
+export function existingAgentHref(view: VoxAgentsView, locale: VoxLocale): string | null {
   const a = view.agents.find((x) => !x.derived) ?? view.agents[0];
   if (!a) return null;
-  return a.resume && !numberUsed ? voxResumeHref(locale, a.id) : voxAgentHref(locale, a.id);
+  return a.resume ? voxResumeHref(locale, a.id) : voxAgentHref(locale, a.id);
 }
 
 /** The newest agent left before its number and switched on (the list is oldest first); null = none, or writes are closed. */
@@ -130,10 +129,6 @@ export async function loadVoxWizard(locale: VoxLocale, deps: VoxAccountDeps, res
   const { view, userId, trialPaused, callsPaused, trialReused, trialDeferred } = await loadVoxAccount(locale, deps);
   const w = voxWizardView(view, deps.env, await deps.isAdmin(), resumeId, locale, trialPaused);
   const callsServed = !trialPaused && !callsPaused;
-  if (w.kind === "cant_add" && w.add.kind === "trial" && w.existingHref) {
-    const { refusal } = await wizardNumberStanding(userId, connectorNumbersOpen(await deps.isAdmin(), deps.env), deps);
-    if (refusal === "number_entitlement_trial_used") return { ...w, existingHref: existingAgentHref(view, locale, true), userId, trialReused, trialDeferred, callsServed };
-  }
   if (w.kind !== "wizard") return { ...w, userId, trialReused, trialDeferred, callsServed };
   // The voice choice is read on the server (the same reader as GET
   // …/connectors/voice-choice, or the resumed agent's own as GET [id]).

@@ -528,16 +528,14 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
     );
     return (
       <>
-        {/* « Attribuez-lui son numéro » only when one can be taken: a used trial says so, the panel below says why for the others. */}
-        {resume && !numberRefusal ? <p className="vx-note vx-account__readonly">{t("account.wizard.number.resumed")}</p> : null}
-        {resume && numberRefusal === "number_entitlement_trial_used" ? <p className="vx-note vx-account__readonly" data-number-used="">{t("account.agents.number.used")}</p> : null}
+        {resume ? <p className="vx-note vx-account__readonly">{t("account.wizard.number.resumed")}</p> : null}
         {resume && resume.url && resume.url !== SAMPLE_AGENT_URL ? (
           // The secret was shown once, at the create: never again, only a new one from the agent's page.
           <p className="vx-note" data-secret-once>
             {t("account.wizard.number.secretOnce")} <TextLink href={voxAgentHref(locale, resume.id)}>{t("account.wizard.number.secretOnceLink")}</TextLink>
           </p>
         ) : null}
-        {numberRefusal ? null : <p className="vx-wizard__intro">{t("account.wizard.number.intro")}</p>}
+        <p className="vx-wizard__intro">{t("account.wizard.number.intro")}</p>
         {/* Only where both halves are true: the test can be run, and a number can be chosen afterwards. */}
         {micCardTitle && w.connector && numbersOpen && !n.blocked ? (
           <p className="vx-note" data-mic-first="">

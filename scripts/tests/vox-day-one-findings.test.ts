@@ -219,15 +219,6 @@ async function main() {
     const numberless = conn({ numberE164: null });
     const unfinished = wrap(l, await renderWizardPage(l, accountDeps(pageOf([numberless], { ok: false, reason: "trial_limit" }, true)), null));
     assert.ok(unfinished.includes(`href="/${l}/compte/agents/nouveau?agent=${numberless.id}"`), `${l}: unfinished agent → the resume link`);
-    // 25/12: the trial's one number is used (another agent has it): that step could only refuse → the agent's page.
-    const usedDeps = { ...accountDeps(pageOf([numberless, conn()], { ok: false, reason: "trial_limit" }, true)), loadNumberStanding: async () => ({ cost: null, refusal: "number_entitlement_trial_used" as const }) };
-    usedDeps.env = { ...usedDeps.env, CONNECTOR_NUMBERS: "on" };
-    const spent = wrap(l, await renderWizardPage(l, usedDeps, null));
-    assert.ok(spent.includes(`href="/${l}/compte/agents/${numberless.id}"`) && !spent.includes("nouveau?agent="), `${l}: number used → the agent's page, never the number step`);
-    // Opened anyway (an old link): the step says the number is used, and never asks to assign one.
-    const step = text(wrap(l, await renderWizardPage(l, usedDeps, numberless.id)));
-    const N = VOX_MESSAGES[l].Vox.account.wizard.number;
-    assert.ok(step.includes(A.number.used) && !step.includes(N.resumed) && !step.includes(N.intro), `${l}: number used → said, no advice`);
     // The paid maximum: « Voir votre offre » (no resume: several agents, the list is the back link).
     const max = wrap(l, await renderWizardPage(l, accountDeps(pageOf([conn(), conn()], { ok: false, reason: "max_reached" }, false)), null));
     assert.ok(max.includes('data-add="max"') && text(max).includes(A.seePlan) && max.includes(billing), `${l}: max → « ${A.seePlan} »`);

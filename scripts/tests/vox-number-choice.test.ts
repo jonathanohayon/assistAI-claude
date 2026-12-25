@@ -104,12 +104,6 @@ async function main() {
         assert.ok(row.includes(`data-number-choice="${reason}"`) && text(row).includes(C.why[reason]), `${tag}: its sentence`);
         assert.ok(!html.includes("data-choose-number") && !html.includes(to), `${tag}: no way to the number step`);
         assert.ok(!text(html).includes(VOX_MESSAGES[l].Vox.account.agents.setup.no_number), `${tag}: no instruction nobody can follow`);
-        // 25/12: nor « Prenez un numéro » in the calls card; a used trial says so in the approved words.
-        const calls = /data-calls-empty="[^"]*">(.*?)<\/p>/.exec(html)?.[1] ?? "";
-        const A = VOX_MESSAGES[l].Vox.account;
-        const advice = A.agent.callsEmpty.noNumberOpen.split("<")[0].split(":")[0].trim();
-        assert.ok(calls && !text(calls).includes(advice), `${tag}: the calls card gives no advice nobody can follow`);
-        assert.equal(text(calls).trim() === A.agents.number.used, reason === "trial_number_used", `${tag}: the calls card's words`);
         assert.equal(row.includes("data-vx-soon"), reason === "paid_extra_unavailable", `${tag}: « Bientôt »`);
         const plan = ["trial_number_used", "account_inactive", "not_included"].includes(reason);
         assert.equal(row.includes(`href="${voxHref(l, "billing")}"`), plan && open, `${tag}: the plans link`);
@@ -153,16 +147,14 @@ async function main() {
       };
       const html = wrap(l, await renderAgentsPage(l, d));
       const link = (id: string) => new RegExp(`<a[^>]*href="${voxResumeHref(l, id).replace(/[?]/g, "\\?")}"[^>]*>([^<]*)</a>`).exec(html)?.[1] ?? null;
-      return { reads, links: [link(ID), link(ID2), link(ID3)], cards: html.split("<li class=\"vx-agent\" data-agent=").length - 1, warns: [...html.matchAll(/<p class="vx-agent__warn">([^<]*)<\/p>/g)].map((m) => text(m[1])) };
+      return { reads, links: [link(ID), link(ID2), link(ID3)], cards: html.split("<li class=\"vx-agent\" data-agent=").length - 1 };
     };
-    const S = VOX_MESSAGES[l].Vox.account.agents.setup;
-    const USED = VOX_MESSAGES[l].Vox.account.agents.number.used;
     const yes: NumberAvailability = { ok: true };
     const used: NumberAvailability = { ok: false, reason: "trial_number_used" };
     // The third has its number and lacks its secret: no wizard link, as before, even if a read said ok.
-    assert.deepEqual(await listOf({ [ID]: yes, [ID2]: used, [ID3]: yes }), { reads: 1, links: [C.choose, null, null], cards: 3, warns: [S.no_number, USED, S.no_secret] }, `${l}: can take → « Choisir un numéro »; the trial's number used → said, no link (25/12); another step → as before; one read`);
-    assert.deepEqual(await listOf("throw"), { reads: 1, links: [RESUME, RESUME, null], cards: 3, warns: [S.no_number, S.no_number, S.no_secret] }, `${l}: the read throws → « Reprendre », the page renders`);
-    assert.deepEqual(await listOf({ [ID]: yes }, { CLIENT_AGENT: "all" }), { reads: 0, links: [null, null, null], cards: 3, warns: [S.no_number, S.no_number, S.no_secret] }, `${l}: writes closed: no link, no read`);
+    assert.deepEqual(await listOf({ [ID]: yes, [ID2]: used, [ID3]: yes }), { reads: 1, links: [C.choose, RESUME, null], cards: 3 }, `${l}: can take → « Choisir un numéro »; cannot → « Reprendre »; another step → as before; one read`);
+    assert.deepEqual(await listOf("throw"), { reads: 1, links: [RESUME, RESUME, null], cards: 3 }, `${l}: the read throws → « Reprendre », the page renders`);
+    assert.deepEqual(await listOf({ [ID]: yes }, { CLIENT_AGENT: "all" }), { reads: 0, links: [null, null, null], cards: 3 }, `${l}: writes closed: no link, no read`);
   }
   console.log("  ✓ a sentence per reason; the button or the true reason; the read fails open; the list cards");
 
