@@ -92,6 +92,8 @@
   --vx-text-numeral: 2.6rem;
   --vx-text-data-lg: 1.35rem;
   --vx-text-h3: 1.25rem;
+  /* an agent's name in a narrow header: it follows the header's width */
+  --vx-agent-name-size: clamp(var(--vx-text-h3), 8.3cqi, var(--vx-text-h2-compact));
   --vx-text-mark-wide: 1.2rem;
   --vx-text-lede: 1.125rem;
   --vx-text-body: 1.0625rem;
@@ -205,7 +207,6 @@
   --vx-on-accent-alert: #ffd2cc; /* 7.60 on ultramarine */
   /* the header's number: sized to its column (container-relative), so the
      longest +33 / +972 number (16 characters) fits on ONE line from 320 to 1280 */
-  --vx-agent-name-size: clamp(var(--vx-text-h3), 8.3cqi, var(--vx-text-h2-compact));
   --vx-agent-number-size: clamp(var(--vx-text-body), 7.5cqi, var(--vx-text-display-number));
   --vx-media-shade: linear-gradient(to bottom, rgba(12, 15, 92, 0) 45%, rgba(12, 15, 92, 0.72) 100%);
   --vx-feat-shade: linear-gradient(to bottom, rgba(12, 15, 92, 0.2) 0%, rgba(12, 15, 92, 0.86) 100%);
