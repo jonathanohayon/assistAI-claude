@@ -58,7 +58,7 @@ import { SAMPLE_AGENT_URL } from "./sample-agent";
 import { NumberList, NumberSummary, numberListLook } from "./NumberList";
 import { Card, LabelTip, Panel, PanelRow } from "./Panel";
 import { useVoxRailRefresh } from "./rail-refresh";
-import { voxAgentHref, voxLiveTestHref, voxHref, voxResumeHref } from "./routes";
+import { voxAgentHref, voxHref, voxResumeHref } from "./routes";
 import { SecretField } from "./SecretField";
 import { agentItselfFailed, testStateMessage } from "./test-result";
 import { AddressHelp } from "./AddressHelp";
@@ -543,7 +543,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
         {/* Only where both halves are true: the test can be run, and a number can be chosen afterwards. */}
         {micCardTitle && w.connector && numbersOpen && !n.blocked ? (
           <p className="vx-note" data-mic-first="">
-            {t.rich("account.wizard.number.micFirst", { card: micCardTitle, agent: (chunks) => <TextLink href={voxLiveTestHref(locale, w.connector!.id)}>{chunks}</TextLink> })}
+            {t.rich("account.wizard.number.micFirst", { card: micCardTitle, agent: (chunks) => <TextLink href={voxAgentHref(locale, w.connector!.id)}>{chunks}</TextLink> })}
           </p>
         ) : null}
         {!numbersOpen ? (

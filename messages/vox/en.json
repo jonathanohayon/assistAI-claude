@@ -936,7 +936,6 @@
           "title": "No agent connected",
           "body": "Connect your agent: it gets a voice and a phone number. The help explains what your agent must accept.",
           "help": "Read the help",
-          "demo": "No agent yet? <demo>Start with our demo agent.</demo>",
           "bodyNumberUsed": "Connect your agent: it gets a voice. The help explains what your agent must accept.",
           "paused": {
             "trial": "Your trial is over.",
@@ -1089,7 +1088,6 @@
         },
         "h1": "Connect an agent",
         "lede": "Three steps: choosing the agent, a test, then its number. Nothing is bought before the last one.",
-        "ledeTrial": "Three steps: choosing the agent, a test, then its number, included in your trial.",
         "back": "My agents",
         "stepsLabel": "Steps",
         "stepOf": "Step {n} of {total}",

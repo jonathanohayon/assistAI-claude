@@ -45,14 +45,6 @@ export function voxAgentHref(locale: VoxLocale, id: string): string {
   return `${voxHref(locale, "agents")}/${encodeURIComponent(id)}`;
 }
 
-/** The live test card's place on the agent's page (« Tester en direct »): components/vox/anchor-focus.ts moves there. */
-export const VOX_LIVE_TEST_ANCHOR = "vx-live-test";
-
-/** The agent's page, opened at its live test card. */
-export function voxLiveTestHref(locale: VoxLocale, id: string): string {
-  return `${voxAgentHref(locale, id)}#${VOX_LIVE_TEST_ANCHOR}`;
-}
-
 /** V6: the wizard resumed at its number step for an agent left before its number. */
 export function voxResumeHref(locale: VoxLocale, id: string): string {
   return `${voxHref(locale, "newAgent")}?agent=${encodeURIComponent(id)}`;

@@ -275,8 +275,6 @@ export interface VoiceModuleProps {
    * server. Absent / null = none: the card says the fact alone.
    */
   testAccountAction?: VoiceTestAccountAction | null;
-  /** The mic card's id, for a link that opens the page at it. */
-  testAnchor?: string;
   /**
    * The mic test runs on ANOTHER engine than the one selected on the engine row: the card says so. `name` = the
    * engine it runs on (null = not nameable here). Absent = the test runs on the selected engine.

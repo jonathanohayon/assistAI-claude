@@ -234,7 +234,6 @@ export function AgentList({
   callsPaused = null,
   number = "included",
   pausedNext = null,
-  sampleAgent = false,
 }: {
   view: VoxAgentsView;
   locale: VoxLocale;
@@ -261,8 +260,6 @@ export function AgentList({
   number?: NumberPromise;
   /** What an account whose calls are refused can do next, on the empty list (the page's graceAction); null = nothing to offer. */
   pausedNext?: GraceAction;
-  /** The demo agent is offered by the set-up (VOX_SAMPLE_AGENT_LIVE, read by the page). */
-  sampleAgent?: boolean;
 }) {
   const t = voxT(locale);
   // A deferred account is never « reused » (the loader forces it; kept here too: one line only).
@@ -314,12 +311,6 @@ export function AgentList({
                 ) : null}
                 <TextLink href={voxHref(locale, "help")}>{t("account.agents.empty.help")}</TextLink>
               </div>
-              {/* 25/12: a newcomer has nothing to connect yet; the set-up's first choice is the demo agent, ready to answer. */}
-              {sampleAgent && view.add.kind === "add" ? (
-                <p className="vx-note" data-start-demo="">
-                  {t.rich("account.agents.empty.demo", { demo: (words) => <TextLink href={voxHref(locale, "newAgent")}>{words}</TextLink> })}
-                </p>
-              ) : null}
               {showAdd ? <AddLine add={view.add} locale={locale} t={t} button={false} paused={paused} number={number} /> : null}
             </>
           }
