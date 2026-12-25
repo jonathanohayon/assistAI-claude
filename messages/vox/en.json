@@ -1017,8 +1017,6 @@
         "saving": "Saving…",
         "saved": "Settings saved.",
         "refused": {
-          "signed_out": "Your session has expired. Sign in again, then retry.",
-          "account_changed": "Another account is open in this browser. Sign in again with the first one, then retry.",
           "write_off": "Changes are not open on your account yet.",
           "unsafe_url": "This address can't be used. The help lists the accepted addresses.",
           "invalid": "A setting is not valid. Check the fields.",
@@ -1059,14 +1057,7 @@
           "seen": "Its calls are in “<calls>{callsLabel}</calls>”."
         },
         "voiceCurrentNamed": "Current voice: {name}",
-        "rerunTest": "Run the test again",
-        "leave": {
-          "title": "Leave without saving?",
-          "body": "Your changes to this agent will be lost.",
-          "stay": "Stay",
-          "go": "Leave"
-        },
-        "signInAgain": "Sign in"
+        "rerunTest": "Run the test again"
       },
       "wizard": {
         "meta": {
@@ -1126,8 +1117,6 @@
               "invalid": "Pick one of the voices offered."
             },
             "form": {
-              "signed_out": "Your session has expired. Sign in again, then retry.",
-              "account_changed": "Another account is open in this browser. Sign in again with the first one, then retry.",
               "write_off": "Changes are not open on your account yet.",
               "unsafe_url": "This address can't be used. The help lists the accepted addresses.",
               "invalid": "A field is not valid. Check them.",
@@ -1213,8 +1202,6 @@
           "wrongSiteWriteWa": "Write to us <wa>on WhatsApp</wa>.",
           "wrongSiteWriteBoth": "Write to us <wa>on WhatsApp</wa> or at <mail>{email}</mail>.",
           "propose": {
-            "signed_out": "Your session has expired. Sign in again, then retry.",
-            "account_changed": "Another account is open in this browser. Sign in again with the first one, then retry.",
             "numbers_off": "Numbers open soon. Your agent is saved: you will give it its number from My agents.",
             "write_off": "Changes are not open on your account yet.",
             "rate_limited": "Too many searches in a row. Try again in a few minutes.",
@@ -1224,8 +1211,6 @@
             "generic": "The number search could not start. Try again."
           },
           "claim": {
-            "signed_out": "Your session has expired. Sign in again, then retry.",
-            "account_changed": "Another account is open in this browser. Sign in again with the first one, then retry.",
             "numbers_off": "Numbers open soon. Your agent is saved: you will give it its number from My agents.",
             "write_off": "Changes are not open on your account yet.",
             "not_found": "This agent no longer exists. Go back to your agents.",
@@ -1280,7 +1265,6 @@
           "pending": "Saving…",
           "saved": "Your password is changed. Your other devices are signed out.",
           "errors": {
-            "session": "Your session has expired. Sign in again, then retry.",
             "current_missing": "Enter your current password.",
             "current_invalid": "The current password is incorrect.",
             "too_short": "The new password must be at least {min} characters long.",

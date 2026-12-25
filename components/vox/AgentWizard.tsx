@@ -60,7 +60,6 @@ import { useVoxRailRefresh } from "./rail-refresh";
 import { voxAgentHref, voxHref, voxResumeHref } from "./routes";
 import { SecretField } from "./SecretField";
 import { testStateMessage } from "./test-result";
-import { SignInAgain } from "./SignInAgain";
 import { useToast } from "./Toast";
 import { VoicePicker } from "./VoicePicker";
 import { voxPickableVoices, type VoxVoiceChoice } from "./voices";
@@ -121,8 +120,6 @@ export type AgentWizardProps = {
    * a trial).
    */
   agentMax?: number;
-  /** The account this page was rendered for (lib/connectors/expected-account.ts): its writes are refused under another one. */
-  accountId?: string | null;
 };
 
 /** The step-2 buttons' variants: « Tester » leads until a successful test, then « Continuer vers le numéro » does (VP 14/12). */
@@ -140,7 +137,7 @@ function problemKey(p: DetailsProblem | null, field: DetailsProblem["field"]): s
   return p && p.field === field ? `account.wizard.details.problem.${p.field}.${p.reason}` : null;
 }
 
-export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinished = null, supportEmail, supportUrl, voiceChoice, engineChoice = false, tips, sampleAgent, contract, numberCost = null, numberRefusal = null, numberCountries = null, agentMax = DEFAULT_CONNECTOR_LIMITS.trial, accountId = null }: AgentWizardProps) {
+export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinished = null, supportEmail, supportUrl, voiceChoice, engineChoice = false, tips, sampleAgent, contract, numberCost = null, numberRefusal = null, numberCountries = null, agentMax = DEFAULT_CONNECTOR_LIMITS.trial }: AgentWizardProps) {
   const t = useTranslations("Vox");
   const ids = useId();
   // The voices offered: the server's voiceChoice, through ONE function (components/vox/voices.ts).
@@ -151,7 +148,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
   const [choice, setChoice] = useState<AgentChoiceValue | null>(() => initialAgentChoice({ sampleAgent, resume }));
   const [ownUrl, setOwnUrl] = useState("");
   const demo = choice === "demo";
-  const w = useWizard({ writable: true, numbersOpen, allowedPorts, voiceIds, initialVoiceId: voiceChoice?.current ?? null, resume: resume ?? undefined, initialUrl: demo ? SAMPLE_AGENT_URL : undefined, demoUrl: SAMPLE_AGENT_URL, numberRefusal, country: numberCountries?.defaultCountry, onChanged: refreshRail, accountId });
+  const w = useWizard({ writable: true, numbersOpen, allowedPorts, voiceIds, initialVoiceId: voiceChoice?.current ?? null, resume: resume ?? undefined, initialUrl: demo ? SAMPLE_AGENT_URL : undefined, demoUrl: SAMPLE_AGENT_URL, numberRefusal, country: numberCountries?.defaultCountry, onChanged: refreshRail });
   const choose = (next: AgentChoiceValue) => {
     if (next === choice) return;
     if (next === "demo") setOwnUrl(w.draft.url);
@@ -357,7 +354,6 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
         </Panel>
         <p className={formErr ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-problem={w.problem ? `${w.problem.field}.${w.problem.reason}` : ""}>
           {formErr ?? (w.busy ? t(w.connector ? "account.wizard.details.saving" : "account.wizard.details.creating") : "")}
-          <SignInAgain locale={locale} refused={w.problem?.field === "form" ? w.problem.reason : null} />
         </p>
         {createSeesPlan(w.problem) ? (
           // The trial's agents are all used: the offer is the way on (never « Activez »).
@@ -410,7 +406,6 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
               data-test={w.test === null ? "" : typeof w.test === "string" ? w.test : w.test.kind}
             >
               {testLine()}
-              <SignInAgain locale={locale} refused={done?.kind === "refused" ? done.refused : null} />
             </p>
           </PanelRow>
         </Panel>
@@ -463,7 +458,6 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, unfinis
     const proposeStatus = (
       <p className="vx-editor__status" role="status" data-propose={n.proposeError ?? n.offerState}>
         {proposeLine}
-        {look.statusKey?.startsWith("propose.") ? <SignInAgain locale={locale} refused={n.proposeError} /> : null}
       </p>
     );
     return (

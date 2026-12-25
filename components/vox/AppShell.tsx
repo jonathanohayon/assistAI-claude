@@ -96,7 +96,7 @@ export type VoxAppShellProps = {
    * The rail's re-read (compte/shell-actions.ts, bound to the locale): called after every
    * successful agent write (components/vox/rail-refresh.ts); absent = the rail stays as rendered.
    */
-  railAction?: (page?: boolean) => Promise<VoxShellRail | null>;
+  railAction?: () => Promise<VoxShellRail | null>;
   children: ReactNode;
 };
 
@@ -287,7 +287,7 @@ export function VoxRailBody({
         {/* The fr / en switch the public footer holds (the shell has no footer); none in the collapsed rail (expand to switch). */}
         {icons ? null : <LanguageSwitch locale={p.locale} label={labels.language} as="group" className="vx-app__lang" />}
         <form action={p.signOutAction} className="vx-app__out-form">
-          <button type="submit" className="vx-app__out" data-leaves-page="">
+          <button type="submit" className="vx-app__out">
             <Icon name="signOut" />
             <span className="vx-app__label">{labels.signOut}</span>
           </button>
@@ -415,7 +415,7 @@ export function VoxAppShell({ railAction, ...props }: VoxAppShellProps) {
   }
   const refresh = useMemo(() => {
     const run = voxRailRefresher(railAction, setFresh);
-    return (page?: boolean) => void run(page);
+    return () => void run();
   }, [railAction]);
   const shown = voxRailShown(props, fresh);
   return (

@@ -240,8 +240,7 @@ async function main() {
   } as unknown as import("../../components/vox/agents").VoxAgent;
   const editorEl = h(AgentEditor, { locale: "fr", timeZone: "Europe/Paris", agent: AGENT, write: true, lastCallText: null, lastTestText: null, savedUrl: "https://agent.example.test/vox", voiceChoice: null });
   const wizardEl = h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: [443], resume: null, supportEmail: null, supportUrl: null, voiceChoice: null });
-  let calls = 0;
-  const spy = () => void calls++;
+  const spy = () => {};
   /** The call-site problems: each component's store must get the shell's refresh as onChanged. */
   const callSiteProblems = (provided: boolean): string[] => {
     const p: string[] = [];
@@ -252,10 +251,7 @@ async function main() {
       captured[key] = null;
       wrap("fr", provided ? h(VoxRailRefreshContext.Provider, { value: spy }, el) : el);
       const got = captured[key] as { onChanged?: () => void } | null;
-      // The editor's own function also reads the page again (Back): what counts is that the shell's refresh is called, once.
-      calls = 0;
-      got?.onChanged?.();
-      if (calls !== 1) p.push(`${what}: its store's onChanged is not the shell's refresh`);
+      if (got?.onChanged !== spy) p.push(`${what}: its store's onChanged is not the shell's refresh`);
     }
     return p;
   };

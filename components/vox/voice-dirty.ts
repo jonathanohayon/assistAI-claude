@@ -15,8 +15,8 @@ export type VoiceSaveHandle = {
   canSave: boolean;
   /** A voice save is in flight. */
   busy: boolean;
-  /** The voice PATCH (ifMatch, the 409 handling: voice-style-client.ts); true = the server stored it. */
-  save: () => Promise<boolean>;
+  /** The voice PATCH (ifMatch, the 409 handling: voice-style-client.ts). */
+  save: () => Promise<void>;
 };
 
 export const VoiceSaveReport = createContext<((handle: VoiceSaveHandle | null) => void) | null>(null);

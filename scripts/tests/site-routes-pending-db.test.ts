@@ -192,12 +192,12 @@ async function main() {
   const rowOf = (c: Case) => SITE_ROUTES.find((r) => `${r.path} ${r.method}` === keyOf(c))!;
 
   type Answer = { status: number; text: string; headers: Headers };
-  const send = async (c: Case, query = "", extra: Record<string, string> = {}): Promise<Answer> => {
+  const send = async (c: Case, query = ""): Promise<Answer> => {
     const q = [c.query, query].filter(Boolean).join("&");
     const path = c.path.replace(/\[id\]/g, c.params?.id ?? "");
     const req = new NextRequest(`${B}/api/${path}${q ? `?${q}` : ""}`, {
       method: c.method,
-      ...(c.body === undefined ? { headers: extra } : { body: JSON.stringify(c.body), headers: { "content-type": "application/json", "x-real-ip": "203.0.113.11", ...extra } }),
+      ...(c.body === undefined ? {} : { body: JSON.stringify(c.body), headers: { "content-type": "application/json", "x-real-ip": "203.0.113.11" } }),
     });
     const res = await c.handler(req, { params: Promise.resolve(c.params ?? {}) });
     const text = await res.text();
@@ -333,42 +333,6 @@ async function main() {
     assert.deepEqual(await res.json(), { timeZone: "Asia/Jerusalem", effective: "Asia/Jerusalem" });
     assert.equal((await rows(sql`SELECT time_zone FROM users WHERE id = ${VOX}`))[0].time_zone, "Asia/Jerusalem", "written");
     console.log("ok: a vox tenant still saves its time zone (PATCH /api/account/time-zone)");
-  }
-
-  // ── 5. A page opened with another account (x-tamara-account, lib/connectors/expected-account.ts) ──
-  // Every agent write: another account's page → 409, nothing done, no id in the answer; the same account, or no
-  // header at all → the answer of before; signed out → still 401; an admin's ?asUserId sends the VIEWED account's id.
-  {
-    setEnv("CONNECTORS_WRITE", "on");
-    setEnv("CONNECTOR_NUMBERS", "dry");
-    const H = "x-tamara-account";
-    const agentWrites = CASES.filter((c) => /^dashboard\/connectors/.test(c.path));
-    assert.equal(agentWrites.length, 5, "create, change, delete, test, take a number");
-    for (const c of agentWrites) {
-      const nothing = async (what: string, status: number, query: string, extra: Record<string, string>) => {
-        g.__sitePendingEffects = [];
-        const before = await allTables();
-        const a = await send(c, query, extra);
-        assert.equal(a.status, status, `${keyOf(c)}: ${what} → ${status}, got ${a.status} ${a.text.slice(0, 120)}`);
-        assert.deepEqual(effects(), [], `${keyOf(c)}: ${what}: no external effect`);
-        assert.deepEqual(changed(before, await allTables()), [], `${keyOf(c)}: ${what}: no table changed`);
-        return a;
-      };
-      as(REC);
-      for (const other of [ADMIN, ""]) assert.equal((await nothing("another account's page", 409, "", { [H]: other })).text, '{"error":"account_changed"}');
-      const plain = await send(c);
-      const same = await send(c, "", { [H]: REC });
-      assert.deepEqual([same.status, norm(same.text)], [plain.status, norm(plain.text)], `${keyOf(c)}: the same account → the answer of a page without the header`);
-      assert.notEqual(plain.status, 409, `${keyOf(c)}: no header → never this refusal`);
-      as(ADMIN);
-      assert.notEqual((await send(c, `asUserId=${REC}`, { [H]: REC })).text, '{"error":"account_changed"}', `${keyOf(c)}: an admin on the viewed account`);
-      await nothing("an admin's own page, writing to another account", 409, `asUserId=${REC}`, { [H]: ADMIN });
-      g.__campgateSession = null;
-      await nothing("signed out", 401, "", { [H]: REC });
-    }
-    setEnv("CONNECTORS_WRITE", undefined);
-    setEnv("CONNECTOR_NUMBERS", undefined);
-    console.log("ok: an agent write from another account's page → 409, nothing done; same account, no header, admin view: as before");
   }
 
   assert.ok(background > 0, "the background work was seen (else nothing was awaited)");

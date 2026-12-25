@@ -19,10 +19,6 @@ export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
 /** Why a write was refused, as a kind (the caller picks the words). */
 export type ConnectorRefusal =
-  /** 401: the session expired (sign in again; what was typed is still on the page). */
-  | "signed_out"
-  /** 409: another tab signed in to another account; nothing was written there. */
-  | "account_changed"
   | "write_off"
   | "unsafe_url"
   | "invalid"
@@ -36,10 +32,8 @@ export type ConnectorRefusal =
 /** A status + body → the refusal kind. Unknown codes → "generic". */
 export function connectorRefusal(status: number, body: unknown): ConnectorRefusal {
   const error = body && typeof body === "object" ? (body as { error?: unknown }).error : undefined;
-  if (status === 401) return "signed_out";
   if (status === 404 && error === "connectors_write_off") return "write_off";
   if (status === 404) return "not_found";
-  if (status === 409 && error === "account_changed") return "account_changed";
   if (status === 429) return "rate_limited";
   if (status === 400 && error === "unsafe_url") return "unsafe_url";
   if (status === 400) return "invalid";

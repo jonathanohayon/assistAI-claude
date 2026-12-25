@@ -439,7 +439,7 @@ async function main() {
       assert.equal(listeners, 0, "cleaned up");
     }
     for (const f of ["components/vox/AgentEditor.tsx", "components/voice-module-adapters/VoxVoiceSection.tsx"]) {
-      assert.match(readFileSync(path.join(ROOT, f), "utf8"), /useLeaveWarning\((?:canWrite && \(e\.dirty \|\| e\.busy\)|dirty)\)/, `${f}: registers its own warning`);
+      assert.match(readFileSync(path.join(ROOT, f), "utf8"), /useLeaveWarning\((?:canWrite && e\.dirty|dirty)\)/, `${f}: registers its own warning`);
     }
   });
 

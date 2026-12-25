@@ -5,14 +5,13 @@
 // All the rules live in the store.
 import { useState, useSyncExternalStore } from "react";
 
-import { accountFetch } from "../expected-account";
 import type { FetchLike } from "./connector-requests";
 import { createWizard, type WizardInput, type WizardState } from "./wizard-store";
 
-export type UseWizardInput = Omit<WizardInput, "fetchImpl"> & { fetchImpl?: FetchLike; /** The account the page was rendered for (../expected-account.ts). */ accountId?: string | null };
+export type UseWizardInput = Omit<WizardInput, "fetchImpl"> & { fetchImpl?: FetchLike };
 
 export function useWizard(input: UseWizardInput) {
-  const [store] = useState(() => createWizard({ ...input, fetchImpl: accountFetch(input.accountId, input.fetchImpl) }));
+  const [store] = useState(() => createWizard({ ...input, fetchImpl: input.fetchImpl ?? ((u, i) => fetch(u, i)) }));
   const state: WizardState = useSyncExternalStore(store.subscribe, store.get, store.get);
   return { ...state, ...store };
 }

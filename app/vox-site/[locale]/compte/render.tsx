@@ -159,7 +159,7 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
       <div className="vx-wrap vx-account__wrap">
         {deferred ? <TrialDeferredLine t={t} waUrl={supportUrl} /> : reused ? <TrialReusedLine t={t} locale={l} /> : null}
         {/* One wizard per agent: « Continuer avec cet agent » changes ?agent= on the SAME page, and without the key React would keep the empty step 1. */}
-        <AgentWizard key={w.resume?.id ?? "new"} locale={l} numbersOpen={w.numbersOpen} allowedPorts={w.allowedPorts} resume={w.resume} unfinished={w.unfinished} supportEmail={voxSupportEmail(deps.env)} supportUrl={supportWhatsappUrl("vox", l, deps.env)} voiceChoice={w.voiceChoice} engineChoice={voxEngineChoiceEnabled(deps.env)} tips={voxAgentTips(l, { sampleAgent: VOX_SAMPLE_AGENT_LIVE })} sampleAgent={VOX_SAMPLE_AGENT_LIVE} contract={voxWizardContract(l)} numberCost={w.numberCost} numberRefusal={w.numberRefusal} numberCountries={w.numberCountries} agentMax={w.agentMax} accountId={w.userId} />
+        <AgentWizard key={w.resume?.id ?? "new"} locale={l} numbersOpen={w.numbersOpen} allowedPorts={w.allowedPorts} resume={w.resume} unfinished={w.unfinished} supportEmail={voxSupportEmail(deps.env)} supportUrl={supportWhatsappUrl("vox", l, deps.env)} voiceChoice={w.voiceChoice} engineChoice={voxEngineChoiceEnabled(deps.env)} tips={voxAgentTips(l, { sampleAgent: VOX_SAMPLE_AGENT_LIVE })} sampleAgent={VOX_SAMPLE_AGENT_LIVE} contract={voxWizardContract(l)} numberCost={w.numberCost} numberRefusal={w.numberRefusal} numberCountries={w.numberCountries} agentMax={w.agentMax} />
       </div>
     </>
   );
@@ -290,7 +290,6 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
           timeZone={timeZone}
           agent={agent}
           write={access.write}
-          accountId={userId}
           lastCallText={agent.lastCallAt ? voxDate(agent.lastCallAt, l, timeZone) : null}
           lastTestText={agent.lastTestAt ? voxDate(agent.lastTestAt, l, timeZone) : null}
           savedUrl={detail?.url ? detail.url : null}

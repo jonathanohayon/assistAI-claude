@@ -19,7 +19,6 @@ import type { BrowserVoiceView } from "@/lib/voice/connector-voice-view";
 import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
 
 import { useLeaveWarning } from "@/components/vox/leave-warning";
-import { SignInAgain } from "@/components/vox/SignInAgain";
 import { useReportVoiceSave, VoiceAgentRole } from "@/components/vox/voice-dirty";
 import { sentenceKey, voiceStyleIO, type VoiceRouteTarget, type VoiceStyleIO } from "@/components/vox/voice-style-client";
 import type { VoxVoiceChoice } from "@/components/vox/voices";
@@ -85,18 +84,17 @@ export function VoxVoiceSection({ locale, connectorId, target, view: initialView
 
   // The bar calls this state's save (a new handle whenever the state changes: the report follows it).
   const save = useCallback(async () => {
-    if (busy) return false;
+    if (busy) return;
     setBusy(true);
     setState((s) => ({ ...s, status: null }));
     // Playback stops FIRST (every « Écouter » of the module), then the PATCH (saveVoxVoice's order).
     const next = await saveVoxVoice(state, edits, { io: client, connectorId, stopPlayback: stopVoicePreview, role });
     setBusy(false);
-    if (!next) return false;
+    if (!next) return;
     setState(next);
     setFieldErrors(next.status?.kind === "error" && next.status.fields?.length ? [...next.status.fields] : []);
     // A new saved view (200, or a 409's): the draft was rebuilt from it, so no edit is pending any more.
     if (next.view !== state.view) setEdits([]);
-    return next.status?.kind === "saved";
   }, [busy, state, edits, client, connectorId, role]);
   useReportVoiceSave({ dirty, canSave, busy, save });
 
@@ -144,7 +142,6 @@ export function VoxVoiceSection({ locale, connectorId, target, view: initialView
       />
       <p className={status?.kind === "error" ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-voice-status={status ? (status.kind === "saved" ? "saved" : sentenceKey(status.sentence)) : ""}>
         {line === "saved" ? t("account.voiceStyle.saved") : line === "error" && status?.kind === "error" ? t(sentenceKey(status.sentence)) : ""}
-        <SignInAgain locale={locale === "en" ? "en" : "fr"} refused={line === "error" && status?.kind === "error" && status.sentence.kind === "signedOut" ? "signed_out" : null} />
       </p>
     </div>
   );

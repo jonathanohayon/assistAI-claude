@@ -830,14 +830,12 @@ async function main() {
   ];
   for (const [status, error, kind] of CLAIM_CASES) assert.equal(claimRefusal(status, { error }), kind, `claim ${status} ${error}`);
   const ALL_CLAIM: Record<ClaimRefusal, true> = {
-    signed_out: true, account_changed: true,
     numbers_off: true, write_off: true, not_found: true, number_wrong_site: true, connector_has_number: true, key_conflict: true, trial_limit: true,
     orders_closed: true, max_reached: true, extra_number_unavailable: true, number_taken: true, account_inactive: true, claim_in_progress: true,
     claim_released: true, daily_purchase_cap: true, number_entitlement_plan_full: true, number_entitlement_trial_used: true, number_entitlement_none: true, purchase_failed: true, offer_stale: true, country_unavailable: true, invalid: true, rate_limited: true, network: true, generic: true,
   };
-  const ALL_PROPOSE: Record<ProposeRefusal, true> = { signed_out: true, account_changed: true, numbers_off: true, write_off: true, rate_limited: true, country_unavailable: true, contains_invalid: true, search_failed: true, generic: true };
+  const ALL_PROPOSE: Record<ProposeRefusal, true> = { numbers_off: true, write_off: true, rate_limited: true, country_unavailable: true, contains_invalid: true, search_failed: true, generic: true };
   const ALL_CREATE: Record<CreateRefusal, true> = {
-    signed_out: true, account_changed: true,
     write_off: true, unsafe_url: true, invalid: true, legacy_unacknowledged: true, first_connector_active: true, legacy_not_deletable: true, not_found: true,
     rate_limited: true, generic: true, voice: true, trial_limit: true, max_reached: true, orders_closed: true, unavailable: true,
   };
