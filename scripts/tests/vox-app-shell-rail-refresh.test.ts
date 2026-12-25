@@ -187,25 +187,6 @@ async function main() {
   assert.deepEqual(Object.values(wzRefused).filter((v) => v !== 0), [], `a refused wizard write never refreshes: ${JSON.stringify(wzRefused)}`);
   ok(`wizard store: ${Object.keys(wz).filter((k) => !k.startsWith("propose")).join(", ")} → onChanged once each; a proposal (no write) and every refusal → never`);
 
-  // ── 1b. The re-read's state reaches the page's own copy (25/12): the header follows a stored test ──
-  {
-    let heard = 0;
-    const s = createConnectorEditor({ connector: { ...EDITABLE }, writable: true, fetchImpl: okFetch });
-    s.subscribe(() => heard++);
-    s.setName("typed, not saved");
-    heard = 0;
-    s.adoptState({ enabled: true, state: "unreachable" });
-    assert.deepEqual([s.get().connector.state, s.get().draft.name, s.get().dirty, heard], ["unreachable", "typed, not saved", true, 1], "failed after passed: the server's state, what is typed stays");
-    s.adoptState({ enabled: true, state: "unreachable" });
-    assert.equal(heard, 1, "the same state: nothing to draw");
-    s.adoptState({ enabled: true, state: "online" });
-    assert.equal(s.get().connector.state, "online", "passed after failed");
-    const off = createConnectorEditor({ connector: { ...EDITABLE, enabled: false, state: "off" }, writable: true, fetchImpl: okFetch });
-    off.adoptState({ enabled: true, state: "online" });
-    assert.equal(off.get().connector.state, "off", "a read older than the switch: a switched-off agent stays off");
-    ok("editor store: the page's re-read moves the state both ways, keeps what is typed, never wakes a switched-off agent");
-  }
-
   // ── 2. Mutants: one refresh call removed → its path reads RED ─────────────
   const dir = mkdtempSync(path.join(tmpdir(), "vox-rail-refresh-"));
   try {

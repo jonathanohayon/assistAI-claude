@@ -17,8 +17,6 @@ export function useConnectorEditor({ connector, writable, fetchImpl, onConverted
   const [store] = useState(() => createConnectorEditor({ connector, writable, fetchImpl: accountFetch(accountId, fetchImpl), onConverted, onDeleted, onChanged, saved }));
   // The latest callbacks, without remaking the store.
   useEffect(() => store.setHandlers({ onConverted, onDeleted, onChanged }), [store, onConverted, onDeleted, onChanged]);
-  // The page was read again (onChanged → the shell's refresh): a new `connector` from the server, for the same mount.
-  useEffect(() => store.adoptState(connector), [store, connector]);
   const state: ConnectorEditorState = useSyncExternalStore(store.subscribe, store.get, store.get);
   return { ...state, ...store };
 }
