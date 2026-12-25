@@ -153,7 +153,7 @@ export function CheckInbox({
               <p className="text-sm text-[var(--color-muted-foreground)]">{t("lede", { digits })}</p>
             </div>
 
-            <form key="code" onSubmit={submitCode} className="flex flex-col gap-4">
+            <form onSubmit={submitCode} className="flex flex-col gap-4">
               {noticeLine}
 
               <label className="flex flex-col gap-1.5 text-sm">
@@ -210,8 +210,7 @@ export function CheckInbox({
               <p className="text-sm text-[var(--color-muted-foreground)]">{t("passwordLede", { minutes: setupMinutes })}</p>
             </div>
 
-            {/* A key per step: without it React turns the code's input into the password's, the typed code still inside. */}
-            <form key="password" onSubmit={submitPassword} className="flex flex-col gap-4" noValidate>
+            <form onSubmit={submitPassword} className="flex flex-col gap-4" noValidate>
               {noticeLine}
 
               {/* The address, for the password manager (it saves the pair). */}

@@ -144,8 +144,7 @@ export function VerifyEmailForm({
     return page(
       // The step's one heading (the page's h1) and its lede; the kicker stays.
       <PageHead label={t("auth.rail")} title={t("auth.verify.passwordH2")} lede={t("auth.verify.passwordLede", { minutes: setupMinutes })} />,
-      // A key per step: without it React turns the code's input into the password's, the typed code still inside.
-      <form key="password" onSubmit={onSubmitPassword} className="vx-auth__form" noValidate>
+      <form onSubmit={onSubmitPassword} className="vx-auth__form" noValidate>
         {notice}
         {/* The address, for the password manager (it saves the pair). */}
         <input type="email" name="username" autoComplete="username" value={email.trim()} readOnly hidden />
@@ -169,7 +168,7 @@ export function VerifyEmailForm({
 
   return page(
     <PageHead label={t("auth.rail")} title={t("auth.verify.h1")} lede={t("auth.verify.lede", { digits })} />,
-    <form key="code" onSubmit={onSubmitCode} className="vx-auth__form">
+    <form onSubmit={onSubmitCode} className="vx-auth__form">
       {notice}
       <Field id="vx-verify-email" label={t("auth.fields.email")}>
         <Input
