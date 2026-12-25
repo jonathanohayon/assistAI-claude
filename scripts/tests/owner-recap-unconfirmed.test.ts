@@ -69,7 +69,7 @@ const FULL: Record<RecapLocale, Record<UnconfirmedLineKey, string>> = {
     MOVE_DONE: "À vérifier : un rendez-vous a été déplacé au lundi 14 décembre à 14:30 pendant cet appel, mais nous n'avons pas pu le confirmer à la personne. Rappelez-la pour confirmer.",
     MOVE_NOT_KNOWN: "À vérifier : une demande de déplacement de rendez-vous vers le lundi 14 décembre à 14:30 n'a pas pu être confirmée. Vérifiez votre agenda et rappelez la personne.",
     ORDER_DONE: "À vérifier : une commande a été enregistrée pendant cet appel, mais nous n'avons pas pu le confirmer à la personne. Rappelez-la pour confirmer.",
-    ORDER_NOT_KNOWN: "À vérifier : une commande n'a pas pu être confirmée pendant cet appel. Vérifiez votre feuille de commandes et rappelez la personne.",
+    ORDER_NOT_KNOWN: "À vérifier : une commande n'a pas pu être confirmée pendant cet appel. Vérifiez votre tableau de commandes et rappelez la personne.",
     ORDER_NOT_RECORDED: "À vérifier : une commande n'a pas pu être enregistrée pendant cet appel. Rappelez la personne.",
   },
   en: {
@@ -80,7 +80,7 @@ const FULL: Record<RecapLocale, Record<UnconfirmedLineKey, string>> = {
     MOVE_DONE: "To check: an appointment was moved to Monday 14 December at 14:30 during this call, but we couldn't confirm it to the caller. Call them back to confirm.",
     MOVE_NOT_KNOWN: "To check: a request to move an appointment to Monday 14 December at 14:30 could not be confirmed. Check your calendar and call the person back.",
     ORDER_DONE: "To check: an order was recorded during this call, but we couldn't confirm it to the caller. Call them back to confirm.",
-    ORDER_NOT_KNOWN: "To check: an order could not be confirmed during this call. Check your orders sheet and call the person back.",
+    ORDER_NOT_KNOWN: "To check: an order could not be confirmed during this call. Check your orders spreadsheet and call the person back.",
     ORDER_NOT_RECORDED: "To check: an order could not be recorded during this call. Call the person back.",
   },
   he: {
