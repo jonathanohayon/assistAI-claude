@@ -12,8 +12,7 @@
 //      no URL, no cookie, no log), and is POSTed in the request BODY to
 //      /api/auth/password-reset/confirm;
 //   3. 200 → the vox sign-in page (a full load) with a neutral notice (no automatic
-//      sign-in); ONE sentence for every token the server refuses;
-//      no token left in the page (a reload) has its own: open the link again;
+//      sign-in); ONE sentence for every invalid token (a missing one too);
 //      too_short and 429 have their own sentence.
 // The page itself has no script of its own beyond this bundle, and the
 // proxy serves it with no-referrer + a CSP that allows no third party
@@ -35,25 +34,18 @@ import { voxHref } from "./routes";
 // The token, in memory only. Kept across a re-render or a language switch of
 // this page; dropped once the server has used or refused it.
 let heldToken: string | null = null;
-// The server refused this page's link (expired, already used): a language switch must not then say to open it again.
-let linkRefused = false;
 
 /** Reads (and scrubs) the fragment; the held token otherwise. Browser only. */
 function holdToken(): string | null {
   const fresh = takeResetToken(window);
-  if (fresh) {
-    heldToken = fresh;
-    linkRefused = false;
-  }
+  if (fresh) heldToken = fresh;
   return heldToken;
 }
 
 /** `path`: this page's public path (lib/password-reset/policy.ts RESET_PASSWORD_PATH.vox(locale)). */
 export function ResetPasswordForm({ locale, path }: { locale: VoxLocale; path: string }) {
   const t = useTranslations("Vox");
-  // "missing": the page no longer has the link's content (a reload: the token is never kept anywhere), the link itself
-  // may still be good. "refused": the server said it is expired or used.
-  const [link, setLink] = useState<"ok" | "missing" | "refused">("ok");
+  const [linkValid, setLinkValid] = useState(true);
   const [error, setError] = useState<Exclude<ResetOutcome, "ok" | "invalid_token"> | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -67,7 +59,8 @@ export function ResetPasswordForm({ locale, path }: { locale: VoxLocale; path: s
       // now that it is, tell it the clean URL too, so no later router update
       // writes the fragment back. The URL is already clean; no token here.
       if (hadFragment) window.history.replaceState(null, "", path);
-      if (!heldToken) setLink(linkRefused ? "refused" : "missing");
+      // No token (no fragment, or one without a token): the invalid-link state.
+      if (!heldToken) setLinkValid(false);
     }, 0);
     return () => window.clearTimeout(id);
   }, [path]);
@@ -76,7 +69,7 @@ export function ResetPasswordForm({ locale, path }: { locale: VoxLocale; path: s
     e.preventDefault();
     const token = heldToken;
     if (!token) {
-      setLink("missing");
+      setLinkValid(false);
       return;
     }
     const newPassword = String(new FormData(e.currentTarget).get("password") ?? "");
@@ -94,17 +87,16 @@ export function ResetPasswordForm({ locale, path }: { locale: VoxLocale; path: s
     setPending(false);
     if (outcome === "invalid_token") {
       heldToken = null;
-      linkRefused = true;
-      setLink("refused");
+      setLinkValid(false);
       return;
     }
     setError(outcome);
   };
 
-  if (link !== "ok") {
+  if (!linkValid) {
     return (
       <div className="vx-auth__form">
-        <AuthNotice tone="error">{t(link === "missing" ? "auth.reset.errors.no_link" : "auth.reset.errors.invalid_token")}</AuthNotice>
+        <AuthNotice tone="error">{t("auth.reset.errors.invalid_token")}</AuthNotice>
         <p className="vx-auth__line">
           <Link className="vx-lnk" href={voxHref(locale, "forgot")}>
             {t("auth.reset.newLink")}

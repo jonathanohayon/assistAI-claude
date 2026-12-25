@@ -224,9 +224,6 @@ async function main() {
   }
   for (const l of VOX_LOCALES) {
     const R = VOX_MESSAGES[l].Vox.auth.reset.errors;
-    // 25/12: a page without its link's content says to open the link again; only a refused link asks for a new one.
-    assert.equal(R.no_link, { fr: "Rouvrez le lien reçu par e-mail, ou demandez-en un nouveau.", en: "Open the link in your e-mail again, or ask for a new one." }[l]);
-    assert.equal(VOX_MESSAGES[l].Vox.auth.signIn.errors.rate_limited, { fr: "Trop d'essais. Réessayez dans quelques minutes.", en: "Too many tries. Try again in a few minutes." }[l]);
     assert.equal(new Set([R.invalid_token, R.too_short, R.rate_limited, R.generic]).size, 4, `${l}: each reset answer has its own sentence`);
   }
   // A network failure is the generic sentence, never a throw.

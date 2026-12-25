@@ -34,10 +34,6 @@ export type Message =
 
 export const resendMessage = (r: ResendCodeOutcome): Message => ({ tone: "info", key: r === "rate_limited" ? "rateLimited" : "resent" });
 
-// The address typed here, in memory only: the FR / EN switch opens the other page without ?email=, and must neither
-// lose it nor write it in the web address. Set in the browser only (an effect), gone on a full load.
-let heldEmail = "";
-
 type FieldError = { field: "password" | "confirmation"; key: "tooShort" | "mismatch" };
 
 /**
@@ -57,7 +53,7 @@ export function VerifyEmailForm({
   initialStep = "code",
 }: CheckInboxProps & { initialStep?: "code" | "password" }) {
   const t = useTranslations("Vox");
-  const [email, setEmail] = useState(() => initialEmail || heldEmail);
+  const [email, setEmail] = useState(initialEmail);
   const [step, setStep] = useState<"code" | "password">(initialStep);
   const [message, setMessage] = useState<Message | null>(null);
   const [fieldError, setFieldError] = useState<FieldError | null>(null);
@@ -66,10 +62,6 @@ export function VerifyEmailForm({
   const [flow] = useState(() =>
     createSignupFlow({ fetch: (u, i) => fetch(u, i), navigate: (u) => window.location.assign(u) }),
   );
-
-  useEffect(() => {
-    heldEmail = email;
-  }, [email]);
 
   useEffect(() => {
     if (step === "password") document.getElementById("vx-verify-password")?.focus();
