@@ -26,7 +26,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
-import { vmText } from "../../components/voice-module/messages";
 import { VoicePicker } from "../../components/vox/VoicePicker";
 import { voxVoiceChoiceView } from "../../components/vox/voices";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
@@ -159,14 +158,8 @@ const ok = (what: string) => {
   };
   for (const l of VOX_LOCALES) {
     const html = renderToStaticMarkup(h(VoxIntlProvider, { locale: l, messages: voxMessages(l) }, h(VoicePicker, { idPrefix: "p", choice, value: "liat", onChange() {}, labelledBy: "x" })));
-    const labels = [...html.matchAll(/<input type="radio" aria-label="([^"]*)"/g)].map((m) => m[1].replace(/&#x27;/g, "'"));
+    const labels = [...html.matchAll(/<input type="radio"[^>]*\/><span>([^<]*)<\/span>/g)].map((m) => m[1].replace(/&#x27;/g, "'"));
     assert.deepEqual(labels, want[l], `${l}: the labels`);
-    // On screen: the name over the module's own word for the voice (one word on both pages); a voice without a name is that word alone.
-    const [F, Ma] = [vmText(l, "genderFemale"), vmText(l, "genderMale")];
-    const seen = [...html.matchAll(/<span class="vx-vcard__text">([\s\S]*?)<\/label>/g)].map((m) => [...m[1].matchAll(/>([^<]+)</g)].map((x) => x[1]));
-    assert.deepEqual(seen, [["Liat", F], ["Noam", Ma], [want[l][2]]], `${l}: what the cards show`);
-    // « Écouter » is beside the choice, never inside its label (a press on it picks nothing), and only on the voice with a recording.
-    assert.deepEqual([...html.matchAll(/<\/label>(<button type="button" class="vx-vcard__listen")?/g)].map((m) => !!m[1]), [true, false, false], `${l}: the play button's place`);
     assert.match(html, /checked="" value="liat"/, `${l}: the radio's value is the name slug, the id stays in memory`);
     assert.doesNotMatch(html, /voice-10\d|voice-mock/, `${l}: no id in the page`);
     assert.match(html, new RegExp(`aria-label="${l === "fr" ? "Écouter Liat" : "Listen to Liat"}"`), `${l}: « Écouter » names the voice`);

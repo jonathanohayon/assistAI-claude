@@ -21,5 +21,5 @@ listenOne("/dana", () => ({ play: () => Promise.reject(new Error("refused")), pa
 assert.deepEqual([...on], [], "a refused one is silent, and stops the last one too");
 
 const button = readFileSync(path.resolve(__dirname, "../../components/vox/ListenButton.tsx"), "utf8");
-assert.ok(button.split("listenOne(url)").length === 3 && !/new Audio/.test(button), "both buttons (the row's, the card's) go through it");
+assert.ok(/listenOne\(url\)/.test(button) && !/new Audio/.test(button), "the button goes through it");
 console.log("vox-listen-one: ok");

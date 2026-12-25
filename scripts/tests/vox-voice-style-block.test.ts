@@ -736,14 +736,14 @@ async function main() {
       const html = wrap("fr", tree);
       assert.deepEqual(viewers, [admin ? "admin" : "tenant"]);
       assert.ok(html.includes("data-voice-style"), "the section");
-      assert.equal((html.match(/class="vx-vcards"/g) ?? []).length, 0, "the editor's picker is gone: the module owns the voice cards");
+      assert.equal((html.match(/class="vx-voices"/g) ?? []).length, 0, "the editor's picker is gone: the module owns the voice cards");
       assert.ok(propsJson(tree).includes('"voiceChoice":null'), "the editor gets no voice choice");
     }
     // No view → no section, the editor keeps its voice row.
     const c = connector();
     const html = wrap("fr", await renderAgentPage("fr", c.id, pageDeps(c, false, [], null)));
     assert.ok(!html.includes("data-voice-style"));
-    assert.equal((html.match(/class="vx-vcards"/g) ?? []).length, 1, "the editor's picker");
+    assert.equal((html.match(/class="vx-voices"/g) ?? []).length, 1, "the editor's picker");
     // A failing read → no section, the page renders.
     const failing = { ...pageDeps(c, false, [], null), loadVoiceView: async () => Promise.reject(new Error("mock read failure")) };
     assert.ok(!wrap("fr", await renderAgentPage("fr", c.id, failing)).includes("data-voice-style"));
