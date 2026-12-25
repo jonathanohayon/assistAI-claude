@@ -156,7 +156,14 @@ async function main() {
     // The vox account paths (lib/site-paths.ts) map back to reception's:
     // the vox locale is the account's when vox speaks it (fr, en), else fr.
     const locale = (["fr", "he", "en"] as const)[Math.floor(i / 11)];
-    const back = got
+    // The code e-mail (#0) has, on vox in fr and en, one line more (the way back to the code page) and a narrower code
+    // box (25/12). Undone, exactly, here; the Hebrew one is reception's, like every other e-mail.
+    const url = `https://vox.example.com/${locale === "en" ? "en" : "fr"}/verification`;
+    const more = { fr: ["Vous avez fermé la page ?", "Saisissez le code ici"], en: ["Closed the page?", "Enter the code here"], he: ["", ""] }[locale];
+    const ways = i % 11 === 0 && locale !== "he";
+    const added = [`${more.join(" ")}\n${url}\n\n`, `\n      <p style="font-size:14px;line-height:1.6;margin:24px 0 0;color:#555;">${more[0]} <a href="${url}" style="color:#1a1a1a;">${more[1]}</a></p>`].map((x) => JSON.stringify(x).slice(1, -1));
+    if (ways) for (const x of added) assert.equal(got.split(x).length, 2, `vox #${i}: the way back to the code page, once in the text and once in the HTML`);
+    const back = (ways ? added.reduce((s, x) => s.replace(x, ""), got).replace("font-size:38px;letter-spacing:0.3em", "font-size:42px;letter-spacing:0.4em").replace("padding:20px 12px", "padding:20px 24px") : got)
       .replaceAll("\u27e6BRAND\u27e7", "Tamara")
       .replace(/vox\.example\.com\/(fr|en)\/compte\/facturation/g, (_m, l: string) => (i % 11 === 10 ? `aitamara.com/${locale}/dashboard/billing` : (void l, "aitamara.com/dashboard/billing")))
       .replace(/vox\.example\.com\/(fr|en)\/compte\/agents/g, "aitamara.com/dashboard");
