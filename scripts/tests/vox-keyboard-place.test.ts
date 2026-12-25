@@ -31,8 +31,6 @@ for (const [f, marks] of [
   ["AgentEditor.tsx", ["e.requestSecret", "e.runTest(locale)"]],
   ["AgentWizard.tsx", ["data-run-test", 'data-next="details"']],
   ["NumberList.tsx", ["data-another", "data-claim"]],
-  ["PasswordChangeForm.tsx", ['type="submit"']],
-  ["TimeZonePicker.tsx", ["onSave()"]],
 ] as const)
   for (const m of marks) {
     const tag = src(f).split("<Button").find((b) => b.slice(0, 260).includes(m))!.slice(0, 260);

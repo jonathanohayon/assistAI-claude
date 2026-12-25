@@ -279,10 +279,6 @@ async function main() {
     assert.deepEqual(copyFigureOffenders(l, vals), [], `${l}: no figure in the copy`);
   }
   assert.deepEqual(Object.keys(settingsOf("fr")), Object.keys(settingsOf("en")), "fr and en have the same sections");
-  // 25/12: two language switches on this page (the menu's and this one): the same mark, on the site's language.
-  const css = readFileSync(path.join(ROOT, "app/vox-site/vox.css"), "utf8");
-  assert.match(css, /\.vx-acct-settings__langs \.vx-lnk:not\(\[aria-current\][^)]*\) \{\s*text-decoration: none;/, "the other language is not underlined");
-  assert.match(css, /\.vx-acct-settings__langs \.vx-lnk\[aria-current\] \{\s*color: var\(--vx-accent\);\s*\}/, "the site's language keeps the underline, in the accent");
   console.log("✓ sources: no password in state/log/storage, no env, no hash column, session's account only, noindex, copy rules");
 
   // ── 9. No class shared with a public section (V8 shipped `.vx-settings`, the

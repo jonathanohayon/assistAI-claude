@@ -8,8 +8,7 @@
 // kept in state, rendered back or logged; a success clears them.
 //   wrong current password → its sentence on the current field;
 //   new too short / confirmation differs → on their field;
-//   429, 409, anything else → one sentence above the form; an expired
-//   session adds the way back in, in a new tab (./SignInAgain.tsx);
+//   429, 409, anything else → one sentence above the form;
 //   changed but this session could not follow → a FULL load of the sign-in
 //   page with its "password changed" notice.
 import { useTranslations } from "next-intl";
@@ -22,7 +21,6 @@ import { AuthNotice } from "./AuthPanel";
 import { Button } from "./Button";
 import { Field, Input } from "./Field";
 import type { VoxLocale } from "./locales";
-import { SignInAgain } from "./SignInAgain";
 import { changePassword, checkPasswordForm, passwordErrorField, type PasswordFormMessage } from "./settings-client";
 
 export function PasswordChangeForm({ locale }: { locale: VoxLocale }) {
@@ -68,12 +66,7 @@ export function PasswordChangeForm({ locale }: { locale: VoxLocale }) {
   return (
     <form ref={form} onSubmit={onSubmit} className="vx-acct-form" noValidate data-password-form>
       {done ? <AuthNotice tone="info">{t("saved")}</AuthNotice> : null}
-      {general ? (
-        <AuthNotice tone="error">
-          {general}
-          <SignInAgain locale={locale} refused={error === "session" ? "signed_out" : null} />
-        </AuthNotice>
-      ) : null}
+      {general ? <AuthNotice tone="error">{general}</AuthNotice> : null}
       <Field id="vx-pw-current" label={t("current")} error={on("current")}>
         <Input name="current" type="password" autoComplete="current-password" required />
       </Field>
@@ -84,7 +77,7 @@ export function PasswordChangeForm({ locale }: { locale: VoxLocale }) {
         <Input name="confirm" type="password" autoComplete="new-password" required minLength={MIN_PASSWORD_LENGTH} />
       </Field>
       <div>
-        <Button type="submit" waiting={pending} aria-busy={pending || undefined}>
+        <Button type="submit" disabled={pending} aria-busy={pending || undefined}>
           {pending ? t("pending") : t("submit")}
         </Button>
       </div>

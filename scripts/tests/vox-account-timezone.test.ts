@@ -389,13 +389,13 @@ async function main() {
   assert.deepEqual(filterTimeZones(ZONES, "  "), ZONES);
   assert.deepEqual(filterTimeZones(ZONES, "tokyo"), []);
   {
-    const html = wrap("fr", h(TimeZonePicker, { locale: "fr", stored: null, effective: PARIS, siteDefault: SITE_DEFAULT_TIME_ZONE.vox, zones: ZONES, initialQuery: "york" }));
+    const html = wrap("fr", h(TimeZonePicker, { stored: null, effective: PARIS, siteDefault: SITE_DEFAULT_TIME_ZONE.vox, zones: ZONES, initialQuery: "york" }));
     const opts = [...html.matchAll(/data-tz-option="([^"]+)"/g)].map((m) => m[1]);
     assert.deepEqual(opts, ["default", NEW_YORK], "the open list: « Par défaut du site » then the matches");
     assert.ok(text(html).includes(tzCopy("fr").siteDefault.replace("{zone}", PARIS)), "the default option names the site default");
     assert.match(html, /role="listbox"/);
     assert.equal((html.match(/role="option"/g) ?? []).length, 2);
-    const none = wrap("fr", h(TimeZonePicker, { locale: "fr", stored: null, effective: PARIS, siteDefault: PARIS, zones: ZONES, initialQuery: "tokyo" }));
+    const none = wrap("fr", h(TimeZonePicker, { stored: null, effective: PARIS, siteDefault: PARIS, zones: ZONES, initialQuery: "tokyo" }));
     assert.ok(text(none).includes(tzCopy("fr").noMatch), "no match → the sentence");
   }
   // The PATCH: exactly { timeZone }, null for the default.
