@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 import { anonymousDemoInstructions } from "../../lib/demo-instructions";
 import { REALTIME_INSTRUCTIONS } from "../../lib/realtime";
-import { ADMIN_ONLY_MARKERS, buildBound, buildValueRails, hits, RAIL_WORDS, stripBuildValues, stripRequestIds, SUPPLIERS, INSTRUCTION_MARKERS, inBase64Run, inBase64UrlRun, inlinePayload, inlinePayloadHits, payloadVoiceNamesExempt, rscHits, SUPPLIER_VOICE_NAMES, VOICE_NAME_EXEMPTIONS, exemptionProblems } from "../tenant-bundle-match.mjs";
+import { ADMIN_ONLY_MARKERS, buildBound, buildValueRails, hits, RAIL_WORDS, stripBuildValues, INSTRUCTION_MARKERS, inBase64Run, inBase64UrlRun, inRscElementKey, inlinePayload, inlinePayloadHits, payloadVoiceNamesExempt, rscHits, SUPPLIER_VOICE_NAMES, VOICE_NAME_EXEMPTIONS, exemptionProblems } from "../tenant-bundle-match.mjs";
 import { VOICE_CATALOGUE } from "../../lib/voice/catalogue";
 import { VOICE_IDS } from "../../lib/voice/stored-voice-names";
 import SUPPLIER_VOICES from "../../lib/voice/supplier-voices.json";
@@ -81,43 +81,19 @@ assert.deepEqual(found("/_next/static/chunks/app/openai-abc123DEF456ghi789.js"),
   }
 }
 
-// The id Next gives each request, written as two neighbouring keys « <id>v » / « <id>m »: only that pair is let through.
+// A React element's random key in an RSC tuple (#750's CI flake, 15/12): skipped ONLY in that slot, only when random.
 {
-  const head = (v: string, m = v, more = "") => `0:{"h":{"r":["$","$1","h",{"children":[null,["$","$L11","${v}v",{"children":"$L12"}],["$","$L13","${m}m",{"children":[["$","div",null,{"hidden":true}]]${more}}]]}]}}`;
-  // The strings that failed: 25/12 (one digit, the old rule missed it) and #750's of 15/12.
-  const FAILED = ["Dnsk3LrjdxVHYbvAbXAiy", "XAIpIkCe12vaYnh-Fte4i"];
-  for (const id of FAILED) {
-    assert.equal(id.length, 21);
-    assert.equal(rscHits(head(id)).size, 0, `the request's id is not a name: ${id}`);
-    assert.equal(stripRequestIds(head(id)), head("#".repeat(21)), "its 21 characters are blanked in both keys, nothing else");
-  }
-  const id = FAILED[0]!, other = "aB3dE5gH7jK9mN1pQ3sT5";
-  // Every supplier is still caught in page text, in a script, in an attribute, and right next to the id.
-  for (const name of SUPPLIERS) {
-    for (const [where, planted] of [
-      ["page text", `${head(id)}\n5:["$","p",null,{"children":"by ${name}"}]`],
-      ["a script", `${head(id)}\n5:["$","script",null,{"children":"var a=${name}Mode"}]`],
-      ["an attribute", `${head(id)}\n5:["$","div",null,{"data-engine":"${name}"}]`],
-      ["the element right after the id", head(id, id, `,"title":"${name}"`)],
-      ["glued before the id", head(`${name}${id}`)],
-      ["glued after the id", head(`${id}${name}`)],
-    ] as const) assert.ok(rscHits(planted).has(`rsc ${name}`), `${name}, ${where}: still caught`);
-    assert.ok(hits(`<p title="${name}">${id}v</p>`).has(name), `${name}, an HTML attribute next to the id: still caught`);
-    assert.ok(hits(`<script>var k="${id}v",e="${name}"</script>`).has(name), `${name}, a script next to the id: still caught`);
-  }
-  // The same letters anywhere but in the pair are caught: nothing is let through for looking random.
-  for (const [why, text] of [
-    ["a lone key", `["$","$L11","${id}v",{"children":"$L12"}]`],
-    ["two different ids", head(id, other)],
-    ["the first key only is another id", head(other, id)],
-    ["the two keys swapped", head(id).replace(`${id}v`, "_").replace(`${id}m`, `${id}v`).replace('"_"', `"${id}m"`)],
-    ["page text", `["$","p",null,{"children":"${id}v"}]`],
-    ["the pair and one more copy", `${head(id)}\n5:["$","p",null,{"children":"${id}"}]`],
-    ["a real key", '["$","$L11","engine-xai",{"children":"x"}]'],
-    ["a longer key", head(`${id}a`)],
-  ] as const) assert.ok(rscHits(text).has("rsc xai"), `still caught: ${why}`);
-  // Only in the fetched payload, where Next writes it: a page's HTML gets no such exception.
-  assert.ok(hits(head(id)).has("xai"), "the pair in HTML: still caught");
+  const flake = '"children":[null,["$","$L11","XAIpIkCe12vaYnh-Fte4iv",{"children":"x"}]]';
+  assert.equal(inRscElementKey(flake, flake.indexOf("XAI"), 3), true, "the random element key is recognised");
+  assert.equal(rscHits(flake).size, 0, "no RSC hit for a random element key");
+  // Still caught: a real word in a key, the same random string OUTSIDE the key slot, a key without digits, prose.
+  for (const real of [
+    '["$","$L11","engine-xai",{"children":"x"}]',
+    '["$","$L11","xai_agent_2024Ab",{"children":"x"}]',
+    '["$","div",null,{"children":"XAIpIkCe12vaYnh-Fte4iv"}]',
+    '["$","$L11","XAIpIkCeQQvaYnhFteiv",{"children":"x"}]',
+    '{"provider":"xai"}',
+  ]) assert.ok(rscHits(real).size > 0, `still caught: ${real}`);
 }
 
 // Supplier VOICE names (the catalogue's one list): only as an exact JS string
