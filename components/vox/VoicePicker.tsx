@@ -12,7 +12,7 @@ import { useTranslations } from "next-intl";
 import { ListenButton } from "./ListenButton";
 import { ListenToggle, type ListenControl } from "./ListenToggle";
 import { voxVoiceLabel, voxVoiceSlug } from "./voice-label";
-import { voxPickableVoices, type VoxVoiceChoice, type VoxVoiceOption } from "./voices";
+import { voxDrawnVoices, type VoxVoiceChoice, type VoxVoiceOption } from "./voices";
 
 export type VoicePickerProps = {
   idPrefix: string;
@@ -30,7 +30,7 @@ export type VoicePickerProps = {
 
 export function VoicePicker({ idPrefix, choice, value, onChange, disabled, labelledBy, describedBy, invalid, listen }: VoicePickerProps) {
   const t = useTranslations("Vox");
-  const voices = voxPickableVoices(choice);
+  const voices = voxDrawnVoices(choice);
   return (
     <div className="vx-vcards">
     <div role="radiogroup" className="vx-vcards__grid" aria-labelledby={labelledBy} aria-describedby={describedBy} aria-invalid={invalid ? true : undefined}>

@@ -27,6 +27,7 @@ import { useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent
 
 import { vmText, type VoiceModuleMessages } from "./messages";
 import { radioKeyTarget } from "./style-edits";
+import { pairVoices } from "./voice-order";
 import type { PreviewAudio, SamplePlayer } from "./sample-player";
 import type { VoiceGender, VoiceModuleDraft, VoiceModuleEdit, VoiceModuleLocale, VoiceOption, VoiceSampleLanguage } from "./types";
 
@@ -64,14 +65,7 @@ export function cardVoices(
   const anyFeatured = voices.some((v) => v.featured);
   const isFeatured = (v: VoiceOption) => !anyFeatured || v.featured === true;
   const inGender = (v: VoiceOption) => inFilter(v, opts.gender);
-  const featured = voices.filter((v) => isFeatured(v) && inGender(v));
-  const f = featured.filter((v) => v.gender === "female");
-  const m = featured.filter((v) => v.gender === "male");
-  const interleaved: VoiceOption[] = [];
-  for (let i = 0; i < Math.max(f.length, m.length); i++) {
-    if (f[i]) interleaved.push(f[i]);
-    if (m[i]) interleaved.push(m[i]);
-  }
+  const interleaved = pairVoices(voices.filter((v) => isFeatured(v) && inGender(v)), (v) => v.gender === "female");
   const list = opts.showAll ? [...interleaved, ...voices.filter((v) => !isFeatured(v) && inGender(v))] : interleaved;
   const sel = voices.find((v) => v.id === opts.selected);
   if (sel && !list.includes(sel) && inGender(sel)) list.push(sel);

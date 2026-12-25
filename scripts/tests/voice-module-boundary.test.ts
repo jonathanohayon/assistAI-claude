@@ -250,6 +250,7 @@ console.log(`✓ no screen-width breakpoint in ${colourScan.files.length} module
   assert.equal(rule.length, 1, "one rule draws the lists");
   assert.match(rule[0].body, /(^|[;\s])appearance:\s*none/, "drawn here, not by the browser");
   assert.match(rule[0].body, /font-size:\s*1rem/, "16 px text");
+  assert.match(rule[0].body, /background-image:\s*var\(--vm-select-arrow, conic-gradient\([^;]*currentColor/, "a theme that sets no arrow still gets one, in the text's colour");
   const lists = [...colourScan.text].flatMap(([f, src]) => (/<select\s/.test(src) ? [[f, src] as const] : []));
   assert.ok(lists.length >= 3, "presence control: the module has lists");
   for (const [f, src] of lists) assert.ok(src.includes("vm-select"), `${f}: its list has the class`);

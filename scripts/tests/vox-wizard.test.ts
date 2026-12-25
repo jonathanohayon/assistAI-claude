@@ -1197,8 +1197,13 @@ async function main() {
     assert.deepEqual(voxPickableVoices(shuffled).map((v) => v.slug), ["liat", "noam", "shani", "gali", "judith", "adam"], "today's display order");
     const html = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, supportUrl: null, voiceChoice: shuffled }));
     const names = [...html.matchAll(/<span class="vx-vcard__name">([^<]*)</g)].map((m) => m[1]);
-    assert.deepEqual(names, ["Liat", "Noam", "Shani", "Gali", "Judith", "Adam"], "the page draws them in that order, by name");
+    assert.deepEqual(names, ["Liat", "Noam", "Shani", "Adam", "Gali", "Judith"], "the page draws them in the agent page's order (feminine, masculine in turn), by name");
     assert.ok(html.includes('checked="" value="gali"'), "the current voice stays selected where it lands");
+    // No current voice in the list: the FIRST of the server's order is chosen, whatever is drawn first.
+    const maleFirst: VoxVoiceChoice = { current: null, options: [{ slug: "daniel", label: "Daniel", gender: "m", recommended: true }, { slug: "mila", label: "Mila", gender: "f", recommended: true }] };
+    const other = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, supportUrl: null, voiceChoice: maleFirst }));
+    assert.deepEqual([...other.matchAll(/<span class="vx-vcard__name">([^<]*)</g)].map((m) => m[1]), ["Mila", "Daniel"], "drawn feminine first");
+    assert.ok(other.includes('checked="" value="daniel"'), "the drawing never changes which voice is chosen");
     assert.ok(!html.includes("Hugo"), "a non-recommended voice is never listed");
     assert.doesNotMatch(html, /recommand|recommended/i, "no recommendation signal");
   }
