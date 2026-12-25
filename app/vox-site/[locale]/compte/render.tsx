@@ -54,6 +54,10 @@ export async function renderAgentsPage(locale: string, deps: VoxAccountDeps, she
       ? await Promise.resolve(deps.loadNumberAvailabilities({ userId, sessionIsAdmin: isAdmin })).catch(() => null)
       : null;
   const canTakeNumber = view.agents.filter((a) => availabilities?.[a.id]?.ok === true).map((a) => a.id);
+  const trialNumberUsed = view.agents.filter((a) => {
+    const answer = availabilities?.[a.id];
+    return answer?.ok === false && answer.reason === "trial_number_used";
+  }).map((a) => a.id);
   // Task G: CONNECTOR_NUMBERS read HERE with the wizard's own rule
   // (wizard-source.ts); the empty state gets the boolean only.
   const numbersOpen = connectorNumbersOpen(isAdmin, deps.env);
@@ -86,6 +90,7 @@ export async function renderAgentsPage(locale: string, deps: VoxAccountDeps, she
           trialReused={voxTrialReused(account)}
           trialDeferred={voxTrialDeferred(account)}
           canTakeNumber={canTakeNumber}
+          trialNumberUsed={trialNumberUsed}
           callsPaused={callsPaused}
           number={number}
           pausedNext={graceAction(voxOrdersOn(deps.env), voxHref(l, "billing"), supportWhatsappUrl("vox", l, deps.env) ?? voxSupportHref(t("activate.greeting"), voxSupportEmail(deps.env)))}
@@ -235,6 +240,7 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
   const numberChoice = availability
     ? {
         ok: availability.ok,
+        ...(availability.ok ? {} : { reason: availability.reason }),
         row: (
           <NumberChoice
             locale={l}

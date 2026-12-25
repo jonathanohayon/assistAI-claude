@@ -35,6 +35,7 @@ import { useTranslations } from "next-intl";
 import { deleteNumberLine } from "@/lib/connectors/delete-number-line";
 import { useConnectorEditor, type EditorAction, type EditorStatus } from "@/lib/connectors/client/use-connector-editor";
 import { connectorSuccessSeen } from "@/lib/connectors/state";
+import type { NumberUnavailableReason } from "@/lib/connectors/number-availability-kind";
 import type { ConnectorMode } from "@/lib/connectors/types";
 import { CONNECTOR_NAME_MAX } from "@/lib/connectors/validate";
 import { refusedAddress } from "@/lib/connectors/client/wizard-url";
@@ -105,7 +106,7 @@ export type AgentEditorProps = {
    * An agent without a number: the « Numéro » row's content (NumberChoice, server-rendered) and whether a
    * number can be taken now. Absent (writes closed, a failed read) = « Pas encore de numéro » alone.
    */
-  numberChoice?: { ok: boolean; row: ReactNode };
+  numberChoice?: { ok: boolean; reason?: NumberUnavailableReason; row: ReactNode };
   /** VOX_SAMPLE_AGENT_LIVE (read by the page): « Utiliser l'agent de démo » under the editable address field; absent = none. */
   sampleAgent?: boolean;
   /**
@@ -148,8 +149,11 @@ export function headLine(look: PillLook, a: { setupLine: string | null; setupIss
  * setup_incomplete). No « résumé » promise: a reached call can have none
  * (lib/calls/summary-slot.ts: unavailable / missing).
  */
-export function callsEmptyKey(look: PillLook, hasNumber: boolean, numbersOpen: boolean): string {
-  if (!hasNumber) return numbersOpen ? "account.agent.callsEmpty.noNumberOpen" : "account.agent.callsEmpty.noNumberClosed";
+export function callsEmptyKey(look: PillLook, hasNumber: boolean, numbersOpen: boolean, noNumber?: NumberUnavailableReason): string {
+  // « Prenez un numéro » only when one can be taken: the trial's one number used says so, any other refusal promises nothing.
+  if (!hasNumber && numbersOpen && noNumber === "trial_number_used") return "account.agents.number.used";
+  if (!hasNumber && numbersOpen && noNumber && noNumber !== "numbers_closed") return "account.agent.callsEmpty.later";
+  if (!hasNumber) return numbersOpen && !noNumber ? "account.agent.callsEmpty.noNumberOpen" : "account.agent.callsEmpty.noNumberClosed";
   return look === "online" || look === "unreachable" ? "account.agent.callsEmpty.withNumber" : "account.agent.callsEmpty.later";
 }
 
@@ -243,6 +247,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
   // « Attribuez un numéro… » is no way forward when none can be taken: the row says why.
   const noNumberToTake = agent.setupLine === "no_number" && numberChoice?.ok === false && look === "setup_incomplete";
   const line = canWrite && !noNumberToTake && !callsPausedKey ? headLine(look, { setupLine: agent.setupLine, setupIssue: c.setupIssue, lastTestAt: c.lastTestAt, success }) : null;
+  const callsKey = callsEmptyKey(look, !!number, numbersOpen, numberChoice?.reason);
   const dot = useRef<HTMLElement>(null);
   useEffect(() => (pulse && dot.current ? dotPulse(window, dot.current) : undefined), [pulse]);
   // « Voix et style » reports its unsaved state and its save(): the ONE bar below saves the agent AND the voice.
@@ -679,8 +684,8 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
               <p className="vx-editor__value vx-agent-calls__title">{t("account.agents.noCall")}</p>
               {/* Calls refused: no « Composez le numéro », no « Prenez un numéro ». */}
               {callsPausedKey ? null : (
-                <p className="vx-note" data-calls-empty={callsEmptyKey(look, !!number, numbersOpen).split(".").pop()}>
-                  {t.rich(callsEmptyKey(look, !!number, numbersOpen), { callsLabel, calls: callsLink })}
+                <p className="vx-note" data-calls-empty={callsKey.split(".").pop()}>
+                  {t.rich(callsKey, { callsLabel, calls: callsLink })}
                 </p>
               )}
               {!callsPausedKey && !number && micOn && testCardTitle ? <p className="vx-note" data-calls-mic="">{t("account.voiceStyle.mic.callsEmpty", { card: testCardTitle })}</p> : null}
