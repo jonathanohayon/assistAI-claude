@@ -63,8 +63,8 @@ export function FineScale({
         </p>
         {reset}
       </div>
-      {/* Five 44 px stops and two words need 20.25rem on one line; under that, the words sit above the scale. */}
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 @[20.25rem]:flex-nowrap">
+      {/* Five 44 px stops and two words need about 22rem on one line; under 24rem, the words sit above the scale. */}
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 @[24rem]:flex-nowrap">
         <span className={HINT} aria-hidden>
           {low}
         </span>
@@ -75,7 +75,7 @@ export function FineScale({
           data-vm-invalid={ariaInvalid(error) ? "" : undefined}
           aria-describedby={describedBy(error?.domId)}
           onKeyDown={disabled ? undefined : radioKeys(IDS, String(current), rtl, pick)}
-          className="vm-scale relative order-last flex basis-full items-center justify-between @[20.25rem]:order-none @[20.25rem]:flex-1"
+          className="vm-scale relative order-last flex basis-full items-center justify-between @[24rem]:order-none @[24rem]:flex-1"
         >
           <span aria-hidden className="absolute inset-x-5 top-1/2 block h-px -translate-y-1/2 bg-[var(--vm-border)]" />
           {SCALE_STOPS.map((s) => {

@@ -1321,6 +1321,8 @@
     }
     .vx-pricing__r .vx-spec thead tr {
       align-items: end;
+      padding-block-end: 0;
+      border-block-end: 0; /* the headings' own field rule is enough */
     }
     .vx-pricing__r .vx-spec thead th:nth-child(2) {
       position: absolute;

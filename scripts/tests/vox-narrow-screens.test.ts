@@ -40,8 +40,8 @@ assert.doesNotMatch(rule("  .vx-agent-head__name"), /hyphens/);
 // 6. A fine scale: its two words above it when five 44 px stops and the words don't fit on one line.
 const h = createElement as unknown as (type: unknown, props: object) => ReactElement;
 const scale = renderToStaticMarkup(h(FineScale, { scaleKey: "warmth", label: "Chaleur", low: "neutre", high: "chaleureuse", defaultWord: "par défaut", stopDefaultLabel: "Par défaut", stopLabel: (n: number) => `Cran ${n}`, value: 2, rtl: false, onPick() {} }));
-assert.match(scale, /flex flex-wrap items-center justify-between[^"]*@\[20\.25rem\]:flex-nowrap/);
-assert.match(scale, /vm-scale[^"]*order-last[^"]*basis-full[^"]*@\[20\.25rem\]:order-none/);
+assert.match(scale, /flex flex-wrap items-center justify-between[^"]*@\[24rem\]:flex-nowrap/);
+assert.match(scale, /vm-scale[^"]*order-last[^"]*basis-full[^"]*@\[24rem\]:order-none/);
 
 // 7. The role list: short enough for a 320 px phone, and the help page's picture shows the list's own words.
 for (const l of ["fr", "en"] as const) {
