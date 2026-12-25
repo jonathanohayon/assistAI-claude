@@ -134,17 +134,6 @@ function main() {
       assert.ok(!with_({ secretSet: false }).includes("data-demo-secret"), `${l}: no secret at all → « ${A.generate} » says it already`);
       assert.ok(!with_({}, false).includes("data-demo-secret"), `${l}: write off → no button to point at`);
       assert.ok(!editor("https://agent.example.test/tamara").includes("data-demo-secret"), `${l}: their own agent → the row as before`);
-      // 25/12: once their own address is saved, the server's word decides (it outlives a reload), until a test passes there.
-      const OWN = "https://agent.example.test/tamara";
-      const says = (savedUrl: string, secretNeverShown: boolean | undefined, over: object = {}, write = true) =>
-        wrap(l, h(AgentEditor, { locale: l, timeZone: "UTC", agent: voxAgentOf(conn(over)), write, lastCallText: null, lastTestText: null, savedUrl, voiceChoice: null, ...(secretNeverShown === undefined ? {} : { secretNeverShown }) })).includes(esc(A.demoSecret));
-      const failed = { lastTestOk: false };
-      const none = { lastTestAt: null, lastTestOk: null };
-      const passed = { lastTestAt: "2026-12-25T10:00:00.000Z", lastTestOk: true };
-      assert.deepEqual([says(OWN, true, none), says(OWN, true, failed), says(OWN, true, passed)], [true, true, false], `${l}: own address, never shown → said until a test passes`);
-      assert.deepEqual([says(OWN, false, none), says(OWN, undefined, none)], [false, false], `${l}: shown, or not known → nothing`);
-      assert.deepEqual([says(OWN, true, { ...none, secretSet: false }), says(OWN, true, none, false)], [false, false], `${l}: no secret, or write off → nothing`);
-      assert.deepEqual([says(SAMPLE_AGENT_URL, true, passed), says(SAMPLE_AGENT_URL, false, passed)], [true, true], `${l}: on the demo → as before, a passed test there proves nothing`);
       // Read-only panel (write off): the marker still says what the agent is; no action (no field to focus).
       const ro = editor(SAMPLE_AGENT_URL, false);
       assert.ok(ro.includes("data-sample-agent-marker") && !ro.includes("data-sample-agent-replace"), `${l}: write off → marker, no action`);

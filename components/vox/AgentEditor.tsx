@@ -118,8 +118,6 @@ export type AgentEditorProps = {
   trialNumber?: boolean;
   /** The account this page was rendered for (lib/connectors/expected-account.ts): its writes are refused under another one. */
   accountId?: string | null;
-  /** The server's word (lib/connectors/secret-shown.ts): made on the demo, never shown, not regenerated since. Absent = not read. */
-  secretNeverShown?: boolean;
   /** lib/net/safe-url.ts ALLOWED_PORTS (read on the server): a refused address then says why. Absent = the general sentence. */
   allowedPorts?: readonly number[];
   /** The live test card's title (./test-card-title.ts), with `micOn`: « Appels » with no number yet points there. */
@@ -176,7 +174,7 @@ function statusKey(s: EditorStatus): string | null {
   return s.kind === "saved" ? "saved" : `refused.${s.refused}`;
 }
 
-export function AgentEditor({ locale, timeZone, agent, write, lastCallText, lastTestText, savedUrl, voiceChoice, voiceStyle, engineInVoiceStyle = false, tips, micOn = false, docLinks = [], numbersOpen = false, numberChoice, sampleAgent = false, callsPausedKey = null, trialNumber = false, accountId = null, allowedPorts, testCardTitle, secretNeverShown }: AgentEditorProps) {
+export function AgentEditor({ locale, timeZone, agent, write, lastCallText, lastTestText, savedUrl, voiceChoice, voiceStyle, engineInVoiceStyle = false, tips, micOn = false, docLinks = [], numbersOpen = false, numberChoice, sampleAgent = false, callsPausedKey = null, trialNumber = false, accountId = null, allowedPorts, testCardTitle }: AgentEditorProps) {
   const t = useTranslations("Vox");
   const router = useRouter();
   const toast = useToast();
@@ -222,9 +220,6 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
   // Still true once their own address is saved over the demo's: that is when the secret is needed.
   const [fromDemo, setFromDemo] = useState(sample);
   if (sample && !fromDemo) setFromDemo(true);
-  // « Défini » alone would suggest the customer holds the secret. On the demo: said as long as it is on it. On their own
-  // address: until a new one is made, or a test passed there (their agent accepts Tamara as it is).
-  const secretUnseen = canWrite && c.secretSet && !e.revealed && (sample || ((secretNeverShown ?? fromDemo) && c.lastTestOk !== true));
   // VP 15/12 (Jonathan): an agent always has an address, so the editor's offer is ALWAYS visible under the
   // editable field; it replaces the address IN THE FIELD only (the store's setter), Save stays the customer's.
   // Hidden only when the field already holds the sample (nothing to replace).
@@ -561,7 +556,8 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
           >
             {secretRow()}
             {canWrite ? answer("secret") : null}
-            {secretUnseen ? (
+            {fromDemo && canWrite && c.secretSet && !e.revealed ? (
+              // The demo's secret was never shown: « Défini » alone would suggest the customer holds it.
               <p className="vx-editor__sample" data-demo-secret>
                 {t("account.agent.demoSecret")}
               </p>
