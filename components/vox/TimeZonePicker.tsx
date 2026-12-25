@@ -15,6 +15,8 @@ import { useId, useMemo, useState } from "react";
 
 import { AuthNotice } from "./AuthPanel";
 import { Button } from "./Button";
+import type { VoxLocale } from "./locales";
+import { SignInAgain } from "./SignInAgain";
 import { useSearchList } from "./use-search-list";
 import { filterTimeZones, saveTimeZone, supportedTimeZones, type TimeZoneError } from "./time-zone-client";
 
@@ -24,12 +26,14 @@ export const TIME_ZONE_LIST_MAX = 60;
 type Option = { value: string | null; label: string };
 
 export function TimeZonePicker({
+  locale,
   stored,
   effective,
   siteDefault,
   zones,
   initialQuery = "",
 }: {
+  locale: VoxLocale;
   /** users.time_zone as stored (null = none: the site default applies). */
   stored: string | null;
   /** The zone the pages use now (the server's displayTimeZone). */
@@ -127,8 +131,9 @@ export function TimeZonePicker({
           {t("searchHelp")}
         </p>
         {error ? (
-          <p className="vx-field__error" id={errorId} data-tz-error={error}>
+          <p className="vx-field__error" id={errorId} role="alert" data-tz-error={error}>
             {t(`errors.${error}`)}
+            <SignInAgain locale={locale} refused={error} />
           </p>
         ) : null}
         <ul ref={listRef} id={listId} role="listbox" aria-label={t("search")} className="vx-tz__list" hidden={!open}>
@@ -159,7 +164,7 @@ export function TimeZonePicker({
         </ul>
       </div>
       <div>
-        <Button type="button" onClick={() => void onSave()} disabled={pending} aria-busy={pending || undefined}>
+        <Button type="button" onClick={() => void onSave()} waiting={pending} aria-busy={pending || undefined}>
           {pending ? t("pending") : t("save")}
         </Button>
       </div>
