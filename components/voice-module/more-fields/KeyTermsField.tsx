@@ -65,7 +65,8 @@ export function KeyTermsField({
           ))}
         </ul>
       )}
-      <div className="mt-2 flex gap-2">
+      {/* Narrow: « Ajouter » goes under the field, so its example is never cut. */}
+      <div className="mt-2 flex flex-wrap gap-2">
         <input
           id={id}
           value={text}
@@ -82,7 +83,7 @@ export function KeyTermsField({
           data-vm-invalid={ariaInvalid(error) ? "" : undefined}
           aria-describedby={describedBy(error?.domId)}
           disabled={disabled || value.length >= KEY_TERM_MAX.items}
-          className={`flex-1 ${INPUT}`}
+          className={`grow basis-52 ${INPUT}`}
         />
         <button type="button" onClick={add} disabled={disabled || !text.trim()} className={ADD_BUTTON}>
           {m.add}
