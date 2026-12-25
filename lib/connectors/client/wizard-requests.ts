@@ -163,7 +163,8 @@ export const CLAIM_BLOCKING: readonly ClaimRefusal[] = [
 
 /** voiceConfig only when the customer picked a voice other than the account's current one (absent = the account's voice). */
 export type CreateBody = { name: string; url: string; mode: ConnectorMode; voiceConfig?: { voiceId: string } };
-export type UpdateBody = Partial<CreateBody>;
+/** rotateSecret: a new secret in the same write, handed over once (their own address replaces the demo's). */
+export type UpdateBody = Partial<CreateBody> & { rotateSecret?: true };
 
 export type CreateResult =
   | { ok: true; connector: Pick<ConnectorView, "id" | "name" | "mode"> | null; generatedSecret: string | null }
@@ -205,8 +206,9 @@ export function wizardRequests(fetchImpl: FetchLike) {
         });
         const data = (await read(res)) as Record<string, unknown> | null;
         if (!res.ok) return { ok: false, refused: createRefusal(res.status, data), fields: fieldsOf(data) };
-        // A PATCH without rotateSecret never carries a secret: none is kept.
-        return { ok: true, connector: null, generatedSecret: null };
+        // Only a PATCH that asked for a new secret (rotateSecret) may hand one over, ONCE.
+        const secret = body.rotateSecret && typeof data?.generatedSecret === "string" && data.generatedSecret ? data.generatedSecret : null;
+        return { ok: true, connector: null, generatedSecret: secret };
       } catch {
         return { ok: false, refused: "generic", fields: [] };
       }

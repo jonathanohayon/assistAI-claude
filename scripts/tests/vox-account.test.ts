@@ -395,6 +395,12 @@ async function main() {
       assert.equal((on.match(/<input type="radio"/g) ?? []).length, 2, `${l}: the voice picker`);
       assert.ok([...on.matchAll(/<input type="radio"[^>]*>/g)].map((m) => m[0].includes('checked=""')).join() === "false,true", `${l}: the agent's current voice (the 2nd row) checked`);
       assert.equal((on.match(/data-listen=/g) ?? []).length, 1, `${l}: Écouter only where a sample exists`);
+      // 25/12: the server's word on the secret reaches the panel.
+      const untested = { ...pageFour, connectors: pageFour.connectors.map((x) => (x.id === first.id ? { ...x, lastTestAt: null, lastTestOk: null } : x)) };
+      for (const never of [true, false]) {
+        const html = editorHtml(await agentPage(l, first.id, { ...deps(untested, WRITE_ON), loadDetail: async () => ({ ...first, url: URL_SAVED, voiceConfig: null, secretNeverShown: never }) }));
+        assert.equal(html.includes("data-demo-secret"), never, `${l}: secretNeverShown ${never}`);
+      }
       const offPage = editorHtml(await agentPage(l, first.id, { ...deps(pageFour, PROD), loadDetail: async () => ({ ...first, url: URL_SAVED, voiceConfig: null, secretNeverShown: false }), loadVoiceChoice: async () => choice }));
       assert.ok(offPage.includes(`data-saved-url="true">${URL_SAVED}</span>`), `${l}: write off → the saved address as text`);
       assert.ok(offPage.includes("data-voice-current") && !offPage.includes('type="radio"'), `${l}: write off → the voice as text`);

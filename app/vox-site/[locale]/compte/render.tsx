@@ -306,6 +306,7 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
           lastCallText={agent.lastCallAt ? voxDate(agent.lastCallAt, l, timeZone) : null}
           lastTestText={agent.lastTestAt ? voxDate(agent.lastTestAt, l, timeZone) : null}
           savedUrl={detail?.url ? detail.url : null}
+          {...(detail ? { secretNeverShown: detail.secretNeverShown } : {})}
           voiceChoice={block ? null : voiceChoice}
           {...(engineRow ? { engineInVoiceStyle: true } : {})}
           tips={voxAgentTips(l, { sampleAgent: VOX_SAMPLE_AGENT_LIVE })}
