@@ -25,7 +25,8 @@ export function leavingTarget(e: MouseEvent, here: Pick<Location, "origin" | "pa
   return a;
 }
 
-export function LeaveGuard({ active }: { active: boolean }) {
+/** `fresh`: an agent not created yet (the set-up): nothing of it exists, so the window does not speak of changes. */
+export function LeaveGuard({ active, fresh = false }: { active: boolean; fresh?: boolean }) {
   const t = useTranslations("Vox.account.agent.leave");
   const [held, setHeld] = useState<HTMLElement | null>(null);
   const passing = useRef(false);
@@ -85,7 +86,7 @@ export function LeaveGuard({ active }: { active: boolean }) {
           </>
         }
       >
-        <p>{t("body")}</p>
+        <p>{t(fresh ? "bodyNew" : "body")}</p>
       </Dialog>
     </div>
   );

@@ -34,9 +34,10 @@ import { MOCK_BY_OPTION, MOCK_ENGINE_CHOICE, MOCK_LEGACY_CHOICE, OPT_A, OPT_B } 
 import { EngineSelect } from "../../components/vox/EngineSelect";
 import { voxMessages } from "../../components/vox/i18n";
 import type { VoxLocale } from "../../components/vox/locales";
-import { changeLanguage, draftDirty, draftFromView, editDraftScale, mapVoiceTo, type VoiceStyleDraft } from "../../components/vox/voice-style-draft";
+import { changeLanguage, draftDirty, draftFromView, editDraftScale, mapVoiceTo, pickVoice, type VoiceStyleDraft } from "../../components/vox/voice-style-draft";
 import { micProfileFor, stateForView, stateDirty, withEngine, voxApply, voxDraft, voxModuleProps, voxNoteKeys, voxSaveBody, type VoiceStyleState } from "../../components/voice-module-adapters/vox";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
+import { TestCardView } from "../../components/voice-module/TestCard";
 import type { BrowserVoiceView } from "../../lib/voice/connector-voice-view";
 import { engineOptionEdit } from "../../lib/voice/connector-voice-save";
 import { PATTERN as INTERNAL_WORDS } from "../tenant-bundle-match.mjs";
@@ -154,7 +155,7 @@ test("decision 7 through the block's OWN rule: the equivalent pre-selected, the 
   assert.deepEqual(view.display.languages.map((l) => l.code), ["fr", "en"]);
   const direct = mapVoiceTo(MOCK_BY_OPTION[OPT_B].byLanguage.fr!, { ...start("fr").draft, engineChanged: true }, false);
   assert.deepEqual([direct.pick, direct.voiceNote], [s.draft.pick, s.draft.voiceNote]);
-  assert.match(readFileSync(path.join(ROOT, "components/vox/engine-change.ts"), "utf8"), /mapVoiceTo\(to\.byLanguage\?\.\[lang\] \?\? null, next, onSaved\)/);
+  assert.match(readFileSync(path.join(ROOT, "components/vox/engine-change.ts"), "utf8"), /mapVoiceTo\(known \?\? null, next, onSaved\)/);
   assert.match(readFileSync(path.join(ROOT, "components/vox/voice-style-draft.ts"), "utf8"), /return mapVoiceTo\(languageEntry\(view, lang\), next, saved\);/);
   assert.deepEqual(engineSaveBody(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, s), { profile: { voiceId: "ella" }, engineTag: "tag-b1", ifMatch: BASE.ifMatch, engineOption: OPT_B });
   const back = changeEngine(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, s, "auto");
@@ -288,11 +289,76 @@ test("a named engine that offers the voice on screen: that voice is sent althoug
   if (auto.draft.pick === "liat") assert.deepEqual((voxSaveBody(auto, auto.draft, ENG) as { profile: object }).profile, {}, "« Comme le compte »: no voice added");
   assert.equal((voxSaveBody(auto, auto.draft, ENG) as { engineOption?: string }).engineOption, "auto");
 
+  // Back to the saved option after a pick on another one: that option's own table answers (the base view does not know
+  // the other options' voices).
+  const other = MOCK_BY_OPTION[OPT_B].byLanguage.fr!.voices[1].slug;
+  const known = structuredClone(MOCK_BY_OPTION) as typeof MOCK_BY_OPTION;
+  const home = known.auto.byLanguage.fr as { equivalentOf: Record<string, string | null> };
+  const want = ENGINE_BASE.byLanguage.fr!.voices[1].slug;
+  home.equivalentOf = { ...home.equivalentOf, [other]: want };
+  const baseKnowsNot = structuredClone(ENGINE_BASE) as typeof ENGINE_BASE;
+  delete (baseKnowsNot.byLanguage.fr as { equivalentOf: Record<string, string | null> }).equivalentOf[other];
+  const there = withEngine(stateForView({ ...baseKnowsNot, byOption: known }, "liat", true), OPT_B);
+  const home2 = withEngine({ ...there, draft: { ...there.draft, pick: other, pickAuto: false, voiceNote: null } }, "auto");
+  assert.equal(home2.draft.pick, want, "a voice picked on another engine comes back as its match on the saved one");
+
   // No voice to show on the new engine: the page asks for one, nothing can be saved.
   const none = structuredClone(MOCK_BY_OPTION) as typeof MOCK_BY_OPTION;
   (none[OPT_B].byLanguage.fr as { equivalentOf: object }).equivalentOf = {};
   const lost = withEngine(stateForView({ ...ENGINE_BASE, byOption: none }, "liat", true), OPT_B);
-  assert.deepEqual([lost.draft.pick, lost.draft.voiceNote, voxSaveBody(lost, lost.draft, ENG), "voiceId" in micProfileFor(lost)], ["", "choose", null, false]);
+  assert.deepEqual([lost.draft.pick, lost.draft.voiceNote, voxSaveBody(lost, lost.draft, ENG), "voiceId" in micProfileFor(lost)], ["", "chooseEngine", null, false]);
+});
+
+test("several engines in a row without saving: the voice always comes from the customer's own (chosen, else saved), never from the page's last pick", () => {
+  // OPT_B offers « ella » for liat, and nothing for the voice « rose » the page picked on OPT_C on the way.
+  const OPT_C = "o-third";
+  const three = structuredClone(MOCK_BY_OPTION) as unknown as Record<string, { byLanguage: Record<string, { voices: { slug: string }[]; equivalentOf: Record<string, string | null>; engineTag: string }> }>;
+  three[OPT_C] = structuredClone(three[OPT_B]);
+  const voice = (slug: string) => ({ ...three[OPT_B].byLanguage.fr.voices[0], slug });
+  Object.assign(three[OPT_C].byLanguage.fr, { voices: [voice("rose"), voice("basil")], equivalentOf: { liat: "rose", noam: "basil" } });
+  Object.assign(three[OPT_B].byLanguage.fr, { voices: [voice("ella"), voice("arthur")], equivalentOf: { liat: "ella", noam: "arthur" } });
+  const choice = { ...MOCK_ENGINE_CHOICE, current: OPT_A, options: [...MOCK_ENGINE_CHOICE.options, { ...MOCK_ENGINE_CHOICE.options[1], key: OPT_C }] } as EngineChoice;
+  const saved = () => stateForView({ ...BASE, engineChoice: choice, byOption: three as never }, "liat", true);
+  const see = (s: VoiceStyleState) => [s.draft.pick, s.draft.voiceNote];
+
+  const viaC = withEngine(withEngine(saved(), OPT_C), OPT_B);
+  assert.deepEqual(see(viaC), ["ella", "closestEngine"], "saved liat → C (rose) → B: liat's equivalent there");
+  assert.equal(micProfileFor(viaC).voiceId, "ella", "the live test carries it");
+  assert.deepEqual(see(withEngine(viaC, OPT_A)), ["liat", null], "back to the saved engine: the saved voice");
+  assert.equal(stateDirty(withEngine(viaC, OPT_A)), false, "and nothing to save");
+
+  // A voice chosen by hand is the one that counts, all the way, back to its own engine included.
+  const chosen = { ...saved(), draft: pickVoice(saved().draft, "noam") };
+  const c = withEngine(chosen, OPT_C);
+  assert.deepEqual(see(c), ["basil", "closestEngine"]);
+  assert.deepEqual(see(withEngine(c, OPT_B)), ["arthur", "closestEngine"], "noam's equivalent, not basil's nor liat's");
+  assert.deepEqual(see(withEngine(c, OPT_A)), ["noam", null], "back: the voice chosen, not the saved one");
+  // Chosen on the new engine: that one from now on.
+  const onC = withEngine({ ...c, draft: pickVoice(c.draft, "rose") }, OPT_B);
+  assert.deepEqual(see(onC), ["", "chooseEngine"], "rose chosen by hand has no equivalent on B: really none");
+});
+
+test("no voice for the engine: the line names the engine, and the live test waits with the same line", () => {
+  const none = structuredClone(MOCK_BY_OPTION) as typeof MOCK_BY_OPTION;
+  (none[OPT_B].byLanguage.fr as { equivalentOf: object }).equivalentOf = {};
+  const lost = withEngine(stateForView({ ...ENGINE_BASE, byOption: none }, "liat", true), OPT_B);
+  assert.equal(props(lost).voiceNote, "chooseVoiceEngine");
+  for (const [l, line] of [["fr", "Choisissez une voix pour ce moteur."], ["en", "Choose a voice for this engine."]] as const) {
+    assert.equal(msg(l, voxNoteKeys(lost, {}).voice!), line);
+    const model = { phase: "idle" as const, lines: [], failure: null, remainingMs: null, start: async () => {}, stop: () => {}, canMute: false, muted: false, toggleMute: () => {} };
+    const card = (hold?: string, phase: "idle" | "live" = "idle") => renderToStaticMarkup(h(TestCardView, { locale: l, model: { ...model, phase }, ...(hold ? { hold } : {}) }));
+    const button = (html: string) => /<button[^>]*data-vm-test-button[^>]*>/.exec(html)![0];
+    const held = card(line);
+    const id = /aria-describedby="([^"]+)"/.exec(button(held))?.[1];
+    assert.match(button(held), /aria-disabled="true"/, `${l}: the button waits`);
+    assert.ok(id && held.includes(`id="${id}"`) && text(held.slice(held.indexOf(`id="${id}"`))).includes(line), `${l}: with the reason next to it, tied to it`);
+    assert.doesNotMatch(button(card()), /aria-disabled/, `${l}: a voice → it starts`);
+    assert.doesNotMatch(button(card(line, "live")), /aria-disabled/, `${l}: a running test can always be stopped`);
+  }
+  // The module hands the card the line it shows; the click itself is held too.
+  const moduleSrc = readFileSync(path.join(ROOT, "components/voice-module/VoiceModule.tsx"), "utf8");
+  assert.match(moduleSrc, /hold: vmText\(locale, holdKey\)/);
+  assert.match(readFileSync(path.join(ROOT, "components/voice-module/TestCard.tsx"), "utf8"), /propsRef\.current\.disabled \|\| propsRef\.current\.hold\) return;/);
 });
 
 console.log(`vox-engine-select: ${passed} passed`);

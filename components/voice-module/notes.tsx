@@ -114,7 +114,7 @@ export function TestAgentLine({ locale, count, over }: { locale: VoiceModuleLoca
 
 /** The voice note's message key: the « Écoutez-la » form only when the SELECTED card has a sample. */
 export function voiceNoteKey(note: NonNullable<VoiceModuleProps["voiceNote"]>, selected: VoiceOption | undefined): keyof VoiceModuleMessages {
-  if (note === "chooseVoice") return "chooseVoice";
+  if (note === "chooseVoice" || note === "chooseVoiceEngine") return note;
   return selected?.sampleUrl ? note : note === "closestEngine" ? "closestEngineNoSample" : "closestLanguageNoSample";
 }
 

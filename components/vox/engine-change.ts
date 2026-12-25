@@ -81,8 +81,10 @@ export function changeEngine(base: BrowserVoiceView, choice: EngineChoice, byOpt
     if (m && shown.has(k)) next = editDraftScale(to, next, k, m[1] as StyleStop);
   }
   const onSaved = key === state.savedOption && lang === effectiveLanguage(to);
-  if (onSaved && next.pickAuto) next = { ...next, pick: next.savedPick, pickAuto: false, voiceNote: null };
-  next = mapVoiceTo(to.byLanguage?.[lang] ?? null, next, onSaved);
+  // The saved option shows the base view, whose table does not know the other options' voices: its byOption entry does.
+  const entry = to.byLanguage?.[lang];
+  const known = entry && { ...entry, equivalentOf: { ...byOption[key]?.byLanguage?.[lang]?.equivalentOf, ...entry.equivalentOf } };
+  next = mapVoiceTo(known ?? null, next, onSaved);
   return { ...state, option: key, draft: next };
 }
 

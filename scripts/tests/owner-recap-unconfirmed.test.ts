@@ -68,6 +68,8 @@ const FULL: Record<RecapLocale, Record<UnconfirmedLineKey, string>> = {
     CANCEL_NOT_KNOWN: "À vérifier : une demande d'annulation du rendez-vous du lundi 14 décembre à 14:30 n'a pas pu être confirmée. Vérifiez votre agenda et rappelez la personne.",
     MOVE_DONE: "À vérifier : un rendez-vous a été déplacé au lundi 14 décembre à 14:30 pendant cet appel, mais nous n'avons pas pu le confirmer à la personne. Rappelez-la pour confirmer.",
     MOVE_NOT_KNOWN: "À vérifier : une demande de déplacement de rendez-vous vers le lundi 14 décembre à 14:30 n'a pas pu être confirmée. Vérifiez votre agenda et rappelez la personne.",
+    ORDER_DONE: "À vérifier : une commande a été enregistrée pendant cet appel, mais nous n'avons pas pu le confirmer à la personne. Rappelez-la pour confirmer.",
+    ORDER_NOT_KNOWN: "À vérifier : une commande n'a pas pu être confirmée pendant cet appel. Vérifiez votre tableau de commandes et rappelez la personne.",
     ORDER_NOT_RECORDED: "À vérifier : une commande n'a pas pu être enregistrée pendant cet appel. Rappelez la personne.",
   },
   en: {
@@ -77,6 +79,8 @@ const FULL: Record<RecapLocale, Record<UnconfirmedLineKey, string>> = {
     CANCEL_NOT_KNOWN: "To check: a request to cancel the appointment on Monday 14 December at 14:30 could not be confirmed. Check your calendar and call the person back.",
     MOVE_DONE: "To check: an appointment was moved to Monday 14 December at 14:30 during this call, but we couldn't confirm it to the caller. Call them back to confirm.",
     MOVE_NOT_KNOWN: "To check: a request to move an appointment to Monday 14 December at 14:30 could not be confirmed. Check your calendar and call the person back.",
+    ORDER_DONE: "To check: an order was recorded during this call, but we couldn't confirm it to the caller. Call them back to confirm.",
+    ORDER_NOT_KNOWN: "To check: an order could not be confirmed during this call. Check your orders spreadsheet and call the person back.",
     ORDER_NOT_RECORDED: "To check: an order could not be recorded during this call. Call the person back.",
   },
   he: {
@@ -86,6 +90,8 @@ const FULL: Record<RecapLocale, Record<UnconfirmedLineKey, string>> = {
     CANCEL_NOT_KNOWN: "לבדיקה: בקשה לבטל את התור של יום שני, 14 בדצמבר בשעה 14:30 לא אושרה. בדקו את היומן שלכם וחזרו אל הפונה.",
     MOVE_DONE: "לבדיקה: במהלך השיחה הוזז תור ליום שני, 14 בדצמבר בשעה 14:30, אך לא הצלחנו לאשר זאת מול הפונה. חזרו אל הפונה כדי לאשר.",
     MOVE_NOT_KNOWN: "לבדיקה: בקשה להזיז תור ליום שני, 14 בדצמבר בשעה 14:30 לא אושרה. בדקו את היומן שלכם וחזרו אל הפונה.",
+    ORDER_DONE: "לבדיקה: במהלך השיחה נרשמה הזמנה, אך לא הצלחנו לאשר זאת מול הפונה. חזרו אל הפונה כדי לאשר.",
+    ORDER_NOT_KNOWN: "לבדיקה: הזמנה לא אושרה במהלך השיחה. בדקו את גיליון ההזמנות שלכם וחזרו אל הפונה.",
     ORDER_NOT_RECORDED: "לבדיקה: לא הצלחנו לרשום הזמנה במהלך השיחה. חזרו אל הפונה.",
   },
 };
@@ -97,6 +103,8 @@ const SHORT: Record<RecapLocale, Record<UnconfirmedLineKey, string>> = {
     CANCEL_NOT_KNOWN: "À vérifier : une demande d'annulation de rendez-vous n'a pas pu être confirmée. Vérifiez votre agenda et rappelez la personne.",
     MOVE_DONE: "À vérifier : un rendez-vous a été déplacé pendant cet appel, mais nous n'avons pas pu le confirmer à la personne. Rappelez-la pour confirmer.",
     MOVE_NOT_KNOWN: "À vérifier : une demande de déplacement de rendez-vous n'a pas pu être confirmée. Vérifiez votre agenda et rappelez la personne.",
+    ORDER_DONE: FULL.fr.ORDER_DONE,
+    ORDER_NOT_KNOWN: FULL.fr.ORDER_NOT_KNOWN,
     ORDER_NOT_RECORDED: FULL.fr.ORDER_NOT_RECORDED,
   },
   en: {
@@ -106,6 +114,8 @@ const SHORT: Record<RecapLocale, Record<UnconfirmedLineKey, string>> = {
     CANCEL_NOT_KNOWN: "To check: a request to cancel an appointment could not be confirmed. Check your calendar and call the person back.",
     MOVE_DONE: "To check: an appointment was moved during this call, but we couldn't confirm it to the caller. Call them back to confirm.",
     MOVE_NOT_KNOWN: "To check: a request to move an appointment could not be confirmed. Check your calendar and call the person back.",
+    ORDER_DONE: FULL.en.ORDER_DONE,
+    ORDER_NOT_KNOWN: FULL.en.ORDER_NOT_KNOWN,
     ORDER_NOT_RECORDED: FULL.en.ORDER_NOT_RECORDED,
   },
   he: {
@@ -115,6 +125,8 @@ const SHORT: Record<RecapLocale, Record<UnconfirmedLineKey, string>> = {
     CANCEL_NOT_KNOWN: "לבדיקה: בקשה לבטל תור לא אושרה. בדקו את היומן שלכם וחזרו אל הפונה.",
     MOVE_DONE: "לבדיקה: במהלך השיחה הוזז תור, אך לא הצלחנו לאשר זאת מול הפונה. חזרו אל הפונה כדי לאשר.",
     MOVE_NOT_KNOWN: "לבדיקה: בקשה להזיז תור לא אושרה. בדקו את היומן שלכם וחזרו אל הפונה.",
+    ORDER_DONE: FULL.he.ORDER_DONE,
+    ORDER_NOT_KNOWN: FULL.he.ORDER_NOT_KNOWN,
     ORDER_NOT_RECORDED: FULL.he.ORDER_NOT_RECORDED,
   },
 };
@@ -133,8 +145,14 @@ async function main() {
       ok,
       { tool: "cancel", outcome: "not_known", eventId: "gcal-1", extra: "ignored" },
       { tool: "order", outcome: "not_known" },
+      { tool: "order", outcome: "done" },
       { tool: "move", outcome: "not_known", date: DATE },
-      // Dropped: unknown tool, other outcome, impossible date, bad times, bad eventIds, not objects.
+      // Dropped: "done" on anything but an order, unknown tool, other outcome, impossible date, bad times, bad eventIds, not objects.
+      { tool: "book", outcome: "done", date: DATE },
+      { tool: "cancel", outcome: "done", eventId: "gcal-1" },
+      { tool: "move", outcome: "done", date: DATE },
+      { tool: "order" },
+      { tool: "order", outcome: "recorded" },
       { tool: "transfer", outcome: "not_known" },
       { tool: "book", outcome: "failed", date: DATE },
       { tool: "book", outcome: "not_known", date: "2026-02-30" },
@@ -153,6 +171,7 @@ async function main() {
       ok,
       { tool: "cancel", outcome: "not_known", eventId: "gcal-1" },
       { tool: "order", outcome: "not_known" },
+      { tool: "order", outcome: "done" },
       { tool: "move", outcome: "not_known", date: DATE },
     ],
     "strict: malformed entries dropped, unknown extra keys ignored",
@@ -180,7 +199,8 @@ async function main() {
   assert.deepEqual(keysOf([move], [ev("reschedule_success", { eventId: "g4", newDate: "2026-12-20", newTime: "09:00" })]), ["MOVE_DONE"], "move: same event id");
   assert.deepEqual(keysOf([{ ...move, eventId: undefined }], [ev("reschedule_success", { eventId: "g9", newDate: DATE, newTime: TIME })]), ["MOVE_DONE"], "move: same new slot");
   assert.deepEqual(keysOf([move], [ev("book_success", { eventId: "g4", date: DATE, time: TIME })]), ["MOVE_NOT_KNOWN"]);
-  assert.deepEqual(keysOf([{ tool: "order", outcome: "not_known" }], [ev("book_success", {})]), ["ORDER_NOT_RECORDED"]);
+  assert.deepEqual(keysOf([{ tool: "order", outcome: "not_known" }], [ev("book_success", {})]), ["ORDER_NOT_KNOWN"]);
+  assert.deepEqual(keysOf([{ tool: "order", outcome: "done" }], []), ["ORDER_DONE"], "recorded: only when the worker says so");
   // The line's date / time are the write's own, never the event's.
   assert.deepEqual(resolveUnconfirmedLines([{ tool: "cancel", outcome: "not_known", eventId: "g2" }], [ev("cancel_success", { eventId: "g2", date: DATE, time: TIME })]), [{ key: "CANCEL_DONE" }]);
 
@@ -213,7 +233,7 @@ async function main() {
   }
   // Every line ends with an action (the approved consistency fix).
   for (const locale of LOCALES) {
-    for (const key of ["CANCEL_DONE", "MOVE_DONE"] as const) {
+    for (const key of ["CANCEL_DONE", "MOVE_DONE", "ORDER_DONE"] as const) {
       const end = { fr: "Rappelez-la pour confirmer.", en: "Call them back to confirm.", he: "חזרו אל הפונה כדי לאשר." }[locale];
       assert.ok(FULL[locale][key].endsWith(end) && SHORT[locale][key].endsWith(end), `${locale} ${key} ends with the call-back sentence`);
     }
@@ -222,13 +242,13 @@ async function main() {
   const five: UnconfirmedLine[] = [
     { key: "BOOK_NOT_KNOWN", date: DATE, time: TIME },
     { key: "CANCEL_DONE" },
-    { key: "ORDER_NOT_RECORDED" },
+    { key: "ORDER_NOT_KNOWN" },
     { key: "MOVE_NOT_KNOWN" },
     { key: "BOOK_DONE" },
   ];
   assert.equal(renderUnconfirmedBlock([], "fr"), "");
-  assert.equal(renderUnconfirmedBlock(five.slice(0, 3), "fr"), [FULL.fr.BOOK_NOT_KNOWN, SHORT.fr.CANCEL_DONE, SHORT.fr.ORDER_NOT_RECORDED].join("\n"));
-  assert.equal(renderUnconfirmedBlock(five, "fr"), [FULL.fr.BOOK_NOT_KNOWN, SHORT.fr.CANCEL_DONE, SHORT.fr.ORDER_NOT_RECORDED, "et 2 autres"].join("\n"));
+  assert.equal(renderUnconfirmedBlock(five.slice(0, 3), "fr"), [FULL.fr.BOOK_NOT_KNOWN, SHORT.fr.CANCEL_DONE, SHORT.fr.ORDER_NOT_KNOWN].join("\n"));
+  assert.equal(renderUnconfirmedBlock(five, "fr"), [FULL.fr.BOOK_NOT_KNOWN, SHORT.fr.CANCEL_DONE, SHORT.fr.ORDER_NOT_KNOWN, "et 2 autres"].join("\n"));
   assert.ok(renderUnconfirmedBlock(five, "en").endsWith("\nand 2 more"));
   assert.ok(renderUnconfirmedBlock(five, "he").endsWith("\nועוד 2"));
 
@@ -259,6 +279,22 @@ async function main() {
     const at = (s: string) => html.indexOf(s);
     const blockHtml = block.replaceAll("'", "&#39;");
     assert.ok(at(blockHtml) > at(t("heading")) && at(blockHtml) < at("Mock recap"), `${locale} HTML: the block between the heading and the recap`);
+  }
+  // Several lines, the longest of each language among them: WhatsApp and the
+  // e-mail say the same words, one line each, and the template's 1000 keep them.
+  for (const locale of LOCALES) {
+    const t = stringsFor(locale);
+    const longest = [...KEYS].sort((a, b) => FULL[locale][b].length - FULL[locale][a].length).filter((k) => !k.startsWith("ORDER")).slice(0, 1);
+    const several: UnconfirmedLine[] = [...longest.map((key) => ({ key, date: DATE, time: TIME })), { key: "ORDER_DONE" }, { key: "ORDER_NOT_KNOWN" }, { key: "BOOK_DONE" }];
+    const block = renderUnconfirmedBlock(several, locale);
+    assert.equal(block.split("\n").length, 4, `${locale}: three lines, then "and 1 more"`);
+    assert.ok(`${t("heading")}\n\n${block}`.length < 900, `${locale}: ${block.length} characters`);
+    const input = { locale, forOwner: "Mock recap", fromNumber: CALLER, unconfirmedLines: several };
+    const mail = { ...input, businessName: "Demo Salon" };
+    assert.ok(ownerRecapWhatsAppText(input, t).includes(`\n\n${block}\n\n`), `${locale}: WhatsApp`);
+    assert.ok(ownerRecapText(mail, t).includes(`\n\n${block}\n\n`), `${locale}: e-mail text`);
+    const html = renderOwnerRecapEmail(mail, t).html;
+    for (const line of block.split("\n")) assert.ok(html.includes(line.replaceAll("'", "&#39;")), `${locale}: e-mail page`);
   }
   // The cut: a long recap gives way, the lines and the caller stay, ≤ the max.
   {
@@ -419,6 +455,21 @@ async function main() {
   state.toolEventsThrow = true;
   await runOwnerRecap(input({ summary: null }), deps);
   assert.equal(wa[0].body, minimalWa, "events unreadable → never 'done'");
+
+  // (f2) An account with nowhere to record an order has no sheet to check. Asked only for an order not known; unreadable → check.
+  const order: UnconfirmedWrite = { tool: "order", outcome: "not_known" };
+  const orderLine = async (unconfirmed: UnconfirmedWrite[], ordersKept?: () => Promise<boolean>) => {
+    reset();
+    let asked = 0;
+    await runOwnerRecap(input({ summary: null, unconfirmed }), { ...deps, ...(ordersKept ? { ordersKept: () => (asked++, ordersKept()) } : {}) });
+    return [emails[0][1].unconfirmedLines!.map((l) => l.key), asked];
+  };
+  assert.deepEqual(await orderLine([order], async () => false), [["ORDER_NOT_RECORDED"], 1]);
+  assert.equal(wa[0].body, `📞 New call received\n\n${FULL.en.ORDER_NOT_RECORDED}\n\n— ${ltrIsolate(CALLER)}`);
+  assert.deepEqual(await orderLine([order], async () => true), [["ORDER_NOT_KNOWN"], 1]);
+  assert.deepEqual(await orderLine([order]), [["ORDER_NOT_KNOWN"], 0]);
+  assert.deepEqual(await orderLine([order], async () => Promise.reject(new Error("db down"))), [["ORDER_NOT_KNOWN"], 1]);
+  assert.deepEqual(await orderLine([ok, { tool: "order", outcome: "done" }], async () => false), [["BOOK_NOT_KNOWN", "ORDER_DONE"], 0]);
 
   // (g) The recap's language: the account's primary language (he here).
   reset();

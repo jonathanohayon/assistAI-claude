@@ -1071,6 +1071,7 @@
         "leave": {
           "title": "Quitter sans enregistrer ?",
           "body": "Les modifications de cet agent seront perdues.",
+          "bodyNew": "Cet agent n'est pas encore créé. Ce que vous avez saisi sera perdu.",
           "stay": "Rester",
           "go": "Quitter"
         },
@@ -1498,6 +1499,7 @@
         "closestEngineVoice": "Voix équivalente pour ce moteur. Écoutez-la, ou choisissez-en une autre.",
         "closestEngineVoiceNoSample": "Voix équivalente pour ce moteur. Vous pouvez en choisir une autre.",
         "chooseVoice": "Choisissez une voix pour cette langue.",
+        "chooseVoiceEngine": "Choisissez une voix pour ce moteur.",
         "voiceHintMic": "« Écouter » fait entendre la voix seule ; le style s'entend au micro.",
         "listenStop": "Arrêter",
         "speed": "Débit",
