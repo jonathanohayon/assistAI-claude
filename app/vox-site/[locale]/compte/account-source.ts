@@ -271,21 +271,6 @@ export async function voxAccountTimeZone(userId: string, deps: Pick<VoxAccountDe
   }
 }
 
-/**
- * The agent's name for its page's tab title: the signed-in account's own agent only (the page's own read, once per
- * request). Null (no session, someone else's agent, a failed read): the title says « Réglages »; the page itself decides
- * what to show. A title never redirects and never fails a page.
- */
-export async function voxAgentTabName(id: string, deps: Pick<VoxAccountDeps, "userId" | "loadPage">): Promise<string | null> {
-  try {
-    const userId = await deps.userId();
-    const page = userId ? await deps.loadPage(userId) : null;
-    return page?.connectors.find((c) => c.id === id)?.name.trim() || null;
-  } catch {
-    return null;
-  }
-}
-
 /** Session → page → view. A vanished account: back to sign-in. */
 export async function loadVoxAccount(locale: VoxLocale, deps: VoxAccountDeps): Promise<VoxAccountData> {
   const userId = await requireVoxAccount(locale, deps);
