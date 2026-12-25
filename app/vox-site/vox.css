@@ -80,7 +80,8 @@
   /* 2.3 sizes (12 px floor: nothing below .75rem) */
   --vx-text-display-price: clamp(5rem, 13vw, 10.5rem);
   --vx-text-display-xl: clamp(2.45rem, 7.6vw, 6.1rem);
-  --vx-text-h1: clamp(2.1rem, 6vw, 5rem);
+  /* 9.5vw: under 354 px the longest word (« supplémentaire ») still fits its column */
+  --vx-text-h1: min(9.5vw, clamp(2.1rem, 6vw, 5rem));
   --vx-text-h2: clamp(1.9rem, 4.3vw, 3.5rem);
   --vx-text-display-number: clamp(1.75rem, 6vw, 2.75rem);
   /* the landing's h1 (22/12): its longest line (19 characters) fits its column, so the h1 is THREE lines from 320 up */
@@ -1308,6 +1309,28 @@
       grid-column: 1 / -1;
       margin-block-start: 6px;
       padding-block-start: 0;
+    }
+    /* the prices ladder: bare numbers mean nothing alone, so its first and last headings stay */
+    .vx-pricing__r .vx-spec thead {
+      display: block;
+      position: static;
+      clip-path: none;
+      width: auto;
+      height: auto;
+      overflow: visible;
+    }
+    .vx-pricing__r .vx-spec thead tr {
+      align-items: end;
+      padding-block-end: 0;
+      border-block-end: 0; /* the headings' own field rule is enough */
+    }
+    .vx-pricing__r .vx-spec thead th:nth-child(2) {
+      position: absolute;
+      clip-path: inset(50%);
+      width: 1px;
+      height: 1px;
+      margin: 0;
+      overflow: hidden;
     }
   }
 
@@ -2901,6 +2924,7 @@
   .vx-calls__text {
     margin: 0;
     max-width: 62ch;
+    overflow-wrap: anywhere; /* a long web address said or written in a call */
   }
   .vx-calls__transcript {
     display: grid;
@@ -2916,6 +2940,7 @@
   .vx-calls__transcript p {
     margin: 4px 0 0;
     max-width: 62ch;
+    overflow-wrap: anywhere;
   }
   .vx-calls__who {
     display: flex;
@@ -2991,6 +3016,10 @@
   .vx-billing__trial,
   .vx-billing__overage {
     margin-block-start: var(--vx-space-3);
+  }
+  /* « Pendant l'essai », then « Après l'essai »: two cards, not one */
+  .vx-billing [data-after-trial] {
+    margin-block-start: var(--vx-space-4);
   }
   .vx-billing__activate {
     margin-block-start: 0;
@@ -3157,6 +3186,10 @@
   .vx-editor .vx-select {
     width: 100%;
     max-width: 34rem;
+  }
+  /* a help or an error line under its field, as .vx-field spaces them */
+  .vx-editor .vx-panel__row dd > * + :is(.vx-field__help, .vx-field__error) {
+    margin-block-start: 6px;
   }
   .vx-editor__line {
     display: flex;
