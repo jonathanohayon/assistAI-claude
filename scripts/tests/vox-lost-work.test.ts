@@ -198,7 +198,12 @@ async function main() {
     assert.doesNotMatch(editor, /router\.refresh\(/, "router.refresh() reloads the page on a network cut: what is typed would be lost");
     assert.match(editor, /refreshRail\(!converted\.current\)/);
     assert.match(editor, /await v\.save\(\)\)\) refreshRail\(true\)/);
-    assert.match(src("components/vox/AgentWizard.tsx"), /onChanged: refreshRail\b|onChanged: \(\) => refreshRail\(\)/, "the set-up never asks for its page (it would lose its step)");
+    // While the set-up is open a write refreshes the side menu only (its page would lose its step); the page's own re-read
+    // (true) is asked once, as it closes.
+    const wizard = src("components/vox/AgentWizard.tsx");
+    assert.match(wizard, /const onChanged = \(\) => \{\s*wrote\.current = true;\s*refreshRail\(\);\s*\};/, "the set-up never asks for its page while open");
+    assert.match(wizard, /useWizard\(\{[^}]*\bonChanged, /);
+    assert.deepEqual(wizard.match(/refreshRail\([^)]*\)/g), ["refreshRail(true)", "refreshRail()"], "one page re-read (on close), one menu refresh (on a write)");
     assert.match(src("components/vox/AppShell.tsx"), /\(page\?: boolean\) => void run\(page\)/, "the shell passes it on");
     console.log("  ✓ after a save: the page and the menu re-read in one safe request");
   }
