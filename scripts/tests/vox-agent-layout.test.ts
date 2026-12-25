@@ -46,7 +46,6 @@ import { connectorRowView, type ConnectorRowPick } from "../../lib/connectors/le
 import { connectorSuccessSeen } from "../../lib/connectors/state";
 import { fakeWindow, MiniDom } from "./lib/vox-mini-dom";
 import { tokenBlock } from "./lib/vox-source-rules";
-import { voxTestCardTitle } from "../../components/vox/test-card-title";
 
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -204,7 +203,7 @@ const attr = (html: string, name: string) => new RegExp(`${name}="([^"]*)"`).exe
 // ── 3. the mic test: no longer in the header (VP 16/12: inside the voice module, its capability micTest) ────
 {
   for (const l of VOX_LOCALES) {
-    const on = editor(l, SEEDS.onlinePassed, { micOn: true, testCardTitle: voxTestCardTitle(l) });
+    const on = editor(l, SEEDS.onlinePassed, { micOn: true });
     assert.doesNotMatch(head(on), /data-agent-mic|data-vx-mic|data-mic-unsaved/, `${l}: the header holds no mic, even with the mic on`);
     const offPage = editor(l, SEEDS.onlinePassed);
     assert.doesNotMatch(offPage, /data-agent-mic|data-vx-mic|data-calls-mic/, `${l}: mic off → nothing for the mic`);
@@ -277,9 +276,9 @@ const attr = (html: string, name: string) => new RegExp(`${name}="([^"]*)"`).exe
     const noNumber = { ...SEEDS.setup, number: null, numberLine: "none" as const, setupLine: "no_number" as const };
     assert.equal(attr(card(noNumber), "data-calls-empty"), "noNumberOpen", `${l}: no number, numbers open`);
     assert.equal(attr(card(noNumber, { numbersOpen: false }), "data-calls-empty"), "noNumberClosed", `${l}: no number, numbers closed`);
-    assert.ok(text(card(noNumber, { micOn: true, testCardTitle: voxTestCardTitle(l) })).includes(at(m, "account.voiceStyle.mic.callsEmpty").replace("{card}", voxTestCardTitle(l))), `${l}: the mic line with the mic`);
-    assert.ok(!text(card(noNumber)).includes(at(m, "account.voiceStyle.mic.callsEmpty").replace("{card}", voxTestCardTitle(l))), `${l}: never without it`);
-    assert.ok(!text(card(SEEDS.onlineNoSignal, { micOn: true, testCardTitle: voxTestCardTitle(l) })).includes(at(m, "account.voiceStyle.mic.callsEmpty").replace("{card}", voxTestCardTitle(l))), `${l}: not beside a number to dial`);
+    assert.ok(text(card(noNumber, { micOn: true })).includes(at(m, "account.voiceStyle.mic.callsEmpty")), `${l}: the mic line with the mic`);
+    assert.ok(!text(card(noNumber)).includes(at(m, "account.voiceStyle.mic.callsEmpty")), `${l}: never without it`);
+    assert.ok(!text(card(SEEDS.onlineNoSignal, { micOn: true })).includes(at(m, "account.voiceStyle.mic.callsEmpty")), `${l}: not beside a number to dial`);
     // A call made: its date and where it is.
     const seen = card(SEEDS.onlineReachedCall);
     assert.equal(attr(seen, "data-agent-calls"), "some");

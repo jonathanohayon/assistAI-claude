@@ -803,7 +803,7 @@
         "secretComment": "Le secret de signature de l'agent, copié à sa création",
         "logicComment": "La logique de votre agent : répondre à `question` en moins de {voice} ({lead} si Tamara mène)",
         "runComment": "À lancer derrière HTTPS",
-        "provisionalComment": "Premier lancement : mettez une valeur provisoire ; remplacez-la par le secret copié à la création de l'agent, puis redémarrez.",
+        "provisionalComment": "Premier lancement : mettez une valeur provisoire ; remplacez-la par le secret affiché sur la page de l'agent, puis redémarrez.",
         "marker": "← la ligne marquée : remplacez-la par l'appel à votre agent ou à votre modèle",
         "moved": "Les deux serveurs d'exemple, Node et Python, sont sur la page Démarrer, avec les étapes pour les mettre en ligne.",
         "movedLink": "Voir les serveurs d'exemple"
@@ -945,7 +945,6 @@
           "bodyClosed": "Votre agent se connectera ici : il recevra une voix et un numéro de téléphone. L'aide explique ce que votre agent doit accepter."
         },
         "deleted": "{name} est supprimé. Le numéro reste sur votre compte.",
-        "deletedOnly": "{name} est supprimé.",
         "deletedReleased": "{name} est supprimé. Son numéro est libéré.",
         "resume": "Reprendre",
         "copyNumberLabel": "Copier le numéro {number}"
@@ -1109,7 +1108,6 @@
           "created": "Votre agent est enregistré. Voici son secret de signature : votre agent s'en sert pour vérifier que chaque requête vient de Tamara.",
           "secret": "Secret de signature",
           "toTest": "Continuer vers le test",
-          "addressHelp": "Adresses acceptées",
           "ports": "{first} ou {second}",
           "problem": {
             "name": {
@@ -1122,8 +1120,7 @@
               "not_https": "L'adresse doit commencer par https://.",
               "userinfo": "L'adresse ne doit contenir ni identifiant ni mot de passe.",
               "port": "Ce port n'est pas accepté. Utilisez le port {ports}.",
-              "local": "Cette adresse n'est pas accessible depuis internet. Donnez une adresse publique.",
-              "not_found": "Nous ne trouvons pas d'adresse publique à ce nom. Vérifiez-la."
+              "unsafe": "Cette adresse ne peut pas être utilisée. L'aide détaille les adresses acceptées."
             },
             "voice": {
               "invalid": "Choisissez une des voix proposées."
@@ -1528,6 +1525,7 @@
             "record": "Nous gardons la date et la durée du test : il compte dans vos minutes d'appel et n'apparaît pas dans vos appels.",
             "relayLead": "Tamara répond, et interroge votre agent quand il le faut."
           },
+          "idle": "Tester au micro",
           "asking": "Autorisez le micro dans la fenêtre de votre navigateur.",
           "connecting": "Connexion à votre agent…",
           "live": "Parlez : votre agent vous écoute.",
@@ -1545,7 +1543,7 @@
             "timeLimit": "Test terminé : {duration}, comptée dans vos minutes d'appel."
           },
           "unsavedVoice": "Des changements ne sont pas enregistrés : le test utilise la voix enregistrée.",
-          "callsEmpty": "En attendant, parlez-lui dans « {card} », sur cette page.",
+          "callsEmpty": "En attendant, parlez-lui au micro, en haut de la page.",
           "limitCost": "{minutes, plural, one {# minute maximum, décomptée de vos minutes d'appel.} other {# minutes maximum, décomptées de vos minutes d'appel.}}",
           "tip": {
             "title": "Pendant le test",
@@ -1693,7 +1691,7 @@
           "s1": "Copiez le serveur d'exemple (Node ou Python, plus bas). Il reçoit la question et renvoie un JSON avec le champ {field}. Remplacez la ligne marquée par l'appel à votre agent ou à votre modèle.",
           "s2": "Mettez-le en ligne. Il lui faut une adresse publique en HTTPS, sur le port {ports}. Une adresse locale (localhost, .local, une adresse privée) est refusée. Pour un essai depuis votre poste, un tunnel HTTPS public convient.",
           "s3": "Créez l'agent ici : collez l'adresse, choisissez le rôle.",
-          "s4": "Prenez le secret copié à la création de l'agent. Il n'est affiché qu'une fois : si vous ne l'avez plus, régénérez-le sur la page de l'agent. Placez-le dans la variable {secretEnv} de votre serveur, puis redémarrez-le.",
+          "s4": "Copiez le secret affiché sur la page de l'agent. Placez-le dans la variable {secretEnv} de votre serveur, puis redémarrez-le.",
           "s4Note": "Le serveur d'exemple refuse de démarrer sans secret : pour le tout premier lancement, mettez une valeur provisoire, vous la remplacerez à cette étape.",
           "s5": "Cliquez « {testLabel} ». « {okLabel} » : c'est branché.",
           "s6": "Choisissez la voix.",

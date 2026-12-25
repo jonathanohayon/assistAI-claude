@@ -37,7 +37,6 @@ import { useConnectorEditor, type EditorStatus } from "@/lib/connectors/client/u
 import { connectorSuccessSeen } from "@/lib/connectors/state";
 import type { ConnectorMode } from "@/lib/connectors/types";
 import { CONNECTOR_NAME_MAX } from "@/lib/connectors/validate";
-import { refusedAddress } from "@/lib/connectors/client/wizard-url";
 import { formatPhone } from "@/lib/format-phone";
 
 import { voxDeleteNumberKept, voxSetupLineOf, type VoxAgent } from "./agents";
@@ -65,7 +64,6 @@ import { fillSampleAgent, isSampleAgentUrl } from "./sample-agent";
 import { VoicePicker } from "./VoicePicker";
 import { VoiceAgentRole, VoiceSaveReport, type VoiceSaveHandle } from "./voice-dirty";
 import { voxVoiceCurrent, voxVoiceLabel } from "./voice-label";
-import { AddressHelp } from "./AddressHelp";
 import { SignInAgain } from "./SignInAgain";
 import { voxCurrentOutsideList, voxPickableVoices, type VoxVoiceChoice } from "./voices";
 import { useToast } from "./Toast";
@@ -116,10 +114,6 @@ export type AgentEditorProps = {
   trialNumber?: boolean;
   /** The account this page was rendered for (lib/connectors/expected-account.ts): its writes are refused under another one. */
   accountId?: string | null;
-  /** lib/net/safe-url.ts ALLOWED_PORTS (read on the server): a refused address then says why. Absent = the general sentence. */
-  allowedPorts?: readonly number[];
-  /** The live test card's title (./test-card-title.ts), with `micOn`: « Appels » with no number yet points there. */
-  testCardTitle?: string;
 };
 
 /** The anchor of the last-test card (the header's « Lancer le test » points at its « Tester »). */
@@ -169,7 +163,7 @@ function statusKey(s: EditorStatus): string | null {
   return s.kind === "saved" ? "saved" : `refused.${s.refused}`;
 }
 
-export function AgentEditor({ locale, timeZone, agent, write, lastCallText, lastTestText, savedUrl, voiceChoice, voiceStyle, engineInVoiceStyle = false, tips, micOn = false, docLinks = [], numbersOpen = false, numberChoice, sampleAgent = false, callsPausedKey = null, trialNumber = false, accountId = null, allowedPorts, testCardTitle }: AgentEditorProps) {
+export function AgentEditor({ locale, timeZone, agent, write, lastCallText, lastTestText, savedUrl, voiceChoice, voiceStyle, engineInVoiceStyle = false, tips, micOn = false, docLinks = [], numbersOpen = false, numberChoice, sampleAgent = false, callsPausedKey = null, trialNumber = false, accountId = null }: AgentEditorProps) {
   const t = useTranslations("Vox");
   const router = useRouter();
   const toast = useToast();
@@ -197,7 +191,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
       window.history.replaceState(null, "", voxAgentHref(locale, id));
     },
     onDeleted: (kept) => {
-      toast("success", t(kept === false ? "account.agents.deletedReleased" : number ? "account.agents.deleted" : "account.agents.deletedOnly", { name }));
+      toast("success", t(kept === false ? "account.agents.deletedReleased" : "account.agents.deleted", { name }));
       router.push(voxHref(locale, "agents"));
     },
     onChanged: () => {
@@ -255,9 +249,6 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
   const voiceDirty = canWrite && !!voice?.dirty;
   const [pickingAvatar, setPickingAvatar] = useState(false);
   const busy = e.busy || !!voice?.busy;
-  // The server refused the address on screen: why, from what was typed.
-  const addressReason = allowedPorts && e.draft.url.trim() && e.status?.kind === "refused" && e.status.refused === "unsafe_url" ? refusedAddress(e.draft.url, allowedPorts) : null;
-  const ports = allowedPorts ? t("account.wizard.details.ports", { first: String(allowedPorts[0]), second: String(allowedPorts[1] ?? allowedPorts[0]) }) : "";
   const unsaved = e.dirty || voiceDirty;
   const canSave = (e.dirty || (canWrite && !!voice?.canSave)) && !busy;
   const saveAll = async () => {
@@ -566,8 +557,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
           </div>
         ) : null}
         <p className={e.status?.kind === "refused" ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-status={st ?? ""}>
-          {addressReason ? t(`account.wizard.details.problem.url.${addressReason}`, { ports }) : st ? t(`account.agent.${st}`) : ""}
-          <AddressHelp locale={locale} reason={addressReason} />
+          {st ? t(`account.agent.${st}`) : ""}
           <SignInAgain locale={locale} refused={e.status?.kind === "refused" ? e.status.refused : null} />
         </p>
 
@@ -621,7 +611,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
                   {t.rich(callsEmptyKey(look, !!number, numbersOpen), { callsLabel, calls: callsLink })}
                 </p>
               )}
-              {!callsPausedKey && !number && micOn && testCardTitle ? <p className="vx-note" data-calls-mic="">{t("account.voiceStyle.mic.callsEmpty", { card: testCardTitle })}</p> : null}
+              {!callsPausedKey && !number && micOn ? <p className="vx-note" data-calls-mic="">{t("account.voiceStyle.mic.callsEmpty")}</p> : null}
             </>
           )}
         </Card>

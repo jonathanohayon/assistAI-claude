@@ -25,24 +25,3 @@ export function wizardUrlProblem(raw: string, allowedPorts: readonly number[]): 
   if (!url.hostname) return "invalid";
   return null;
 }
-
-/**
- * Why the server refused this address (400 unsafe_url), told from what was TYPED only: a mistake of form, a local
- * address, or else a name with no public address. The server never says whether a name was unknown or led to a private
- * address (lib/net/safe-url.ts), so neither does the page: both read « not_found ».
- */
-export type RefusedAddress = WizardUrlProblem | "local" | "not_found";
-
-export function refusedAddress(raw: string, allowedPorts: readonly number[]): RefusedAddress {
-  const shape = wizardUrlProblem(raw, allowedPorts);
-  if (shape) return shape;
-  const host = new URL(raw.trim()).hostname.toLowerCase().replace(/\.$/, "");
-  // An IP address typed as such and refused is not a public one (the URL parser writes every IPv4 form as a.b.c.d).
-  const ip = host.startsWith("[") || /^\d+(\.\d+){3}$/.test(host);
-  return ip || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ? "local" : "not_found";
-}
-
-/** The refusals the help's « accepted addresses » answers. */
-export function addressHelpWanted(reason: string | null | undefined): boolean {
-  return reason === "not_https" || reason === "local" || reason === "not_found";
-}
