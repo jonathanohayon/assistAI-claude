@@ -89,15 +89,6 @@ export function changeEngine(base: BrowserVoiceView, choice: EngineChoice, byOpt
 /** The PATCH body with the engine: { profile, engineTag, ifMatch, engineOption? } (engineOption omitted = unchanged). */
 export type EngineSaveBody = { profile: VoiceEditProfile; engineTag: string; ifMatch: string; engineOption?: "auto" | OptionKey };
 
-/**
- * What a CHANGE of engine sends for the voice: a named engine always gets the voice on screen, even the saved one kept
- * as it is (the server takes a named engine only with its voice, and never guesses one: engineOptionEdit).
- */
-export function engineChangeProfile(profile: VoiceEditProfile, state: EngineState): VoiceEditProfile {
-  const named = state.option !== state.savedOption && state.option !== "auto";
-  return named && state.draft.pick ? { ...profile, voiceId: state.draft.pick } : profile;
-}
-
 /** null = nothing savable: no language picked (decision 6), no voice picked (decision 7), nothing edited. */
 export function engineSaveBody(base: BrowserVoiceView, choice: EngineChoice, byOption: ByOption, state: EngineState): EngineSaveBody | null {
   const view = viewForOption(base, choice, byOption, state.option, state.savedOption);
@@ -105,7 +96,7 @@ export function engineSaveBody(base: BrowserVoiceView, choice: EngineChoice, byO
   if (!d.language || needsVoice(d)) return null;
   const engineTag = engineTagFor(view, d.language);
   if (!engineTag || !view.profile) return null;
-  const profile = engineChangeProfile(editedProfile(view, d) ?? {}, state);
+  const profile = editedProfile(view, d) ?? {};
   const changed = state.option !== state.savedOption;
   if (!changed && !Object.keys(profile).length) return null;
   return { profile, engineTag, ifMatch: view.ifMatch, ...(changed ? { engineOption: state.option } : {}) };
