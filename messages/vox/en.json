@@ -803,7 +803,7 @@
         "secretComment": "The agent's signing secret, copied when the agent was created",
         "logicComment": "Your agent's logic goes here: answer `question` in under {voice} ({lead} when Tamara leads)",
         "runComment": "Run behind HTTPS",
-        "provisionalComment": "First launch: set a temporary value; replace it with the secret you copied when the agent was created, then restart.",
+        "provisionalComment": "First launch: set a temporary value; replace it with the secret shown on the agent's page, then restart.",
         "marker": "← the marked line: replace it with a call to your agent or your model",
         "moved": "Both sample servers, Node and Python, are on the Get started page, with the steps to put them online.",
         "movedLink": "See the sample servers"
@@ -945,7 +945,6 @@
           "bodyClosed": "Your agent will connect here: it will get a voice and a phone number. The help explains what your agent must accept."
         },
         "deleted": "{name} is deleted. The number stays on your account.",
-        "deletedOnly": "{name} is deleted.",
         "deletedReleased": "{name} is deleted. Its number is released.",
         "resume": "Resume",
         "copyNumberLabel": "Copy the number {number}"
@@ -1109,7 +1108,6 @@
           "created": "Your agent is saved. Here is its signing secret: your agent uses it to check that each request comes from Tamara.",
           "secret": "Signing secret",
           "toTest": "Continue to the test",
-          "addressHelp": "Accepted addresses",
           "ports": "{first} or {second}",
           "problem": {
             "name": {
@@ -1122,8 +1120,7 @@
               "not_https": "The address must start with https://.",
               "userinfo": "The address must not contain a username or a password.",
               "port": "This port is not accepted. Use port {ports}.",
-              "local": "This address can't be reached from the internet. Give a public one.",
-              "not_found": "We can't find a public address under this name. Check it."
+              "unsafe": "This address can't be used. The help lists the accepted addresses."
             },
             "voice": {
               "invalid": "Pick one of the voices offered."
@@ -1528,6 +1525,7 @@
             "record": "We keep the test's date and length: it counts in your call minutes and doesn't appear in your calls.",
             "relayLead": "Tamara answers, and asks your agent when needed."
           },
+          "idle": "Test with your microphone",
           "asking": "Allow the microphone in your browser's prompt.",
           "connecting": "Connecting to your agent…",
           "live": "Speak: your agent is listening.",
@@ -1545,7 +1543,7 @@
             "timeLimit": "Test ended: {duration}, counted in your call minutes."
           },
           "unsavedVoice": "Some changes are not saved: the test uses the saved voice.",
-          "callsEmpty": "Meanwhile, talk to it in \"{card}\", on this page.",
+          "callsEmpty": "Meanwhile, talk to it with your microphone, at the top of the page.",
           "limitCost": "{minutes, plural, one {# minute at most, counted in your call minutes.} other {# minutes at most, counted in your call minutes.}}",
           "tip": {
             "title": "During the test",
@@ -1693,7 +1691,7 @@
           "s1": "Copy the sample server (Node or Python, below). It receives the question and returns JSON with an {field} field. Replace the marked line with a call to your agent or your model.",
           "s2": "Put it online. It needs a public HTTPS address on port {ports}. A local address (localhost, .local, a private address) is refused. To try it from your own machine, a public HTTPS tunnel works.",
           "s3": "Create the agent here: paste the address, pick the role.",
-          "s4": "Use the secret you copied when the agent was created. It is shown only once: if you no longer have it, regenerate it on the agent's page. Put it in your server's {secretEnv} variable, then restart it.",
+          "s4": "Copy the secret shown on the agent's page. Put it in your server's {secretEnv} variable, then restart it.",
           "s4Note": "The sample server won't start without a secret: for the very first launch, set a temporary value; you'll replace it at this step.",
           "s5": "Click \"{testLabel}\". \"{okLabel}\": you're connected.",
           "s6": "Pick the voice.",

@@ -76,7 +76,6 @@ import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import { SITE_HEADER } from "../../lib/site-from-headers";
 import { copyFigureOffenders } from "./lib/vox-source-rules";
 import { setRequestHeaders } from "./lib/site-render-harness";
-import { voxTestCardTitle } from "../../components/vox/test-card-title";
 
 /**
  * Does copy text TYPE a contract fact (instead of reading it from the facts)? A whole token, not a
@@ -816,7 +815,7 @@ async function main() {
       // C7 (VP 14/12): Path 1's mic step only with the mic test on; the <ol> renumbers (3 items, the number last).
       const path1 = (html: string) => /data-start-path="1"[\s\S]*?<\/ol>/.exec(html)?.[0] ?? "";
       const path1Items = (html: string) => (path1(html).match(/<li\b/g) ?? []).length;
-      const micLabel = voxTestCardTitle(l);
+      const micLabel = VOX_MESSAGES[l].Vox.account.voiceStyle.mic.idle;
       const micOff = render({ numbersOpen: false, sampleAgent: true, micTest: false });
       assert.ok(micOff.includes(esc(`${G.path2.s6} ${G.numbers.closed}`)) && !micOff.includes(esc(G.path2.s6Mic)), `${l}: mic off → Path 2 step 6 = the voice sentence alone (no mic clause), then the number sentence`);
       assert.equal(path1Items(on), 4, `${l}: mic on → Path 1 has its four steps`);
@@ -830,7 +829,7 @@ async function main() {
       assert.deepEqual(ui, {
         sampleLabel: V.account.agentChoice.demo,
         testLabel: V.account.wizard.test.run,
-        micLabel: voxTestCardTitle(l),
+        micLabel: V.account.voiceStyle.mic.idle,
         okLabel: V.testResult.ok.replace(/\.$/, ""),
       }, `${l}: the quoted labels are the UI's`);
       for (const v of Object.values(ui)) assert.ok(on.includes(esc(v)), `${l}: « ${v} » quoted`);
