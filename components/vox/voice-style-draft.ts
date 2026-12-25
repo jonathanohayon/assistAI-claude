@@ -49,7 +49,9 @@ export type VoiceStyleDraft = {
   /** The pick was set by a language change (an equivalent, or cleared), not by the customer. */
   pickAuto: boolean;
   /** The line under « Voix » after a language change: the closest voice pre-selected, or choose one. */
-  voiceNote: "closest" | "closestEngine" | "choose" | null;
+  voiceNote: "closest" | "closestEngine" | "choose" | "chooseEngine" | null;
+  /** The last voice the customer chose by hand, kept while the page picks for them (absent = the saved one). */
+  ownPick?: string;
   /** M3: the engine option differs from the saved one in this draft (the equivalent line then names the engine). */
   engineChanged?: boolean;
   /**
@@ -162,27 +164,31 @@ export function changeLanguage(view: BrowserVoiceView, draft: VoiceStyleDraft, l
   }
   next = { ...next, languageNote: null };
   // The voice.
-  const saved = lang === effectiveLanguage(view);
-  if (saved && draft.pickAuto) return { ...next, pick: draft.savedPick, pickAuto: false, voiceNote: null };
+  const saved = lang === effectiveLanguage(view) && !draft.engineChanged;
   return mapVoiceTo(languageEntry(view, lang), next, saved);
 }
 
 /**
  * THE voice rule of a change that offers another voice list (a language, #598,
- * or an engine, M3 decision 7): the picked voice kept when offered there;
- * else its equivalent pre-selected (an unsaved change, « closest »); else
- * cleared (« choose », nothing savable until a pick). `onSaved`: the list is
- * the saved one (the saved voice pre-selected again reads clean).
+ * or an engine, M3 decision 7): the customer's OWN voice (the last one chosen
+ * by hand, else the saved one) kept when offered there; else its equivalent
+ * pre-selected (an unsaved change, « closest »); else what the page had
+ * picked, by the same rule; else cleared (« choose », nothing savable until a
+ * pick). `onSaved`: the list is the saved one (the saved voice reads clean).
  */
 export function mapVoiceTo(entry: { voices: readonly { slug: string }[]; equivalentOf: Record<string, string | null> } | null, draft: VoiceStyleDraft, onSaved: boolean): VoiceStyleDraft {
+  const { ownPick, ...rest } = draft;
+  const own = !draft.pickAuto && draft.pick ? draft.pick : (ownPick ?? draft.savedPick);
+  const base: VoiceStyleDraft = own !== draft.savedPick ? { ...rest, ownPick: own } : rest;
+  if (onSaved && own === draft.savedPick) return { ...base, pick: own, pickAuto: false, voiceNote: null };
   if (!entry) return draft;
   const offered = new Set(entry.voices.map((v) => v.slug));
-  if (draft.pick && offered.has(draft.pick)) return draft;
-  const from = draft.pick || draft.savedPick;
-  const eq = from ? (entry.equivalentOf[from] ?? null) : null;
+  if (own && offered.has(own)) return { ...base, pick: own, pickAuto: false, voiceNote: null };
   // The line follows its cause: an engine change (also when the language changed too) → the engine form.
-  if (eq && offered.has(eq)) return { ...draft, pick: eq, pickAuto: true, voiceNote: onSaved && eq === draft.savedPick ? null : draft.engineChanged ? "closestEngine" : "closest" };
-  return { ...draft, pick: "", pickAuto: true, voiceNote: "choose" };
+  const eqOf = (id: string) => entry.equivalentOf[id] ?? "";
+  const eq = [eqOf(own), draft.pick, eqOf(draft.pick)].find((id) => id && offered.has(id));
+  if (eq) return { ...base, pick: eq, pickAuto: true, voiceNote: onSaved && eq === draft.savedPick ? null : draft.engineChanged ? "closestEngine" : "closest" };
+  return { ...base, pick: "", pickAuto: true, voiceNote: draft.engineChanged ? "chooseEngine" : "choose" };
 }
 
 export function shownScales(_view: BrowserVoiceView, draft: VoiceStyleDraft): ShownScale[] {

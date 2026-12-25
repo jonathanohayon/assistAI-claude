@@ -112,6 +112,8 @@ export type WizardState = {
   busy: boolean;
   /** The created connector (step 1's create, or the resumed one). */
   connector: { id: string } | null;
+  /** Step 1 as last saved (before the create: as the page opened): what differs is unsaved. */
+  base: WizardDraft;
   /** The secret, ONCE, right after the create (step 1 only). */
   secret: string | null;
   /** The address is kept on the server (a resumed agent): an empty field keeps it. */
@@ -128,6 +130,16 @@ export type WizardState = {
 };
 
 export type WizardStoredTest = { lastTestAt: string | null; lastTestOk: boolean | null };
+
+/**
+ * Something typed on step 1 would be lost by leaving. Before the create, the demo's address or an empty one is only the
+ * demo / own choice, not something typed; after it, an empty address means the saved one is kept.
+ */
+export function wizardUnsaved(s: Pick<WizardState, "draft" | "base" | "connector" | "busy">, demoUrl?: string): boolean {
+  const { draft: d, base: b } = s;
+  const url = d.url.trim();
+  return s.busy || d.name.trim() !== b.name.trim() || d.mode !== b.mode || d.voiceId !== b.voiceId || (url !== "" && url !== b.url.trim() && (!!s.connector || url !== demoUrl));
+}
 
 /** The stepper's "Testez" is done ONLY when the server stored a pass for this agent. */
 export function wizardTestDone(s: Pick<WizardState, "lastTest">): boolean {
@@ -267,9 +279,11 @@ export function createWizard(input: WizardInput) {
   let saved: CreateBody | null = resume ? { name: resume.name, url: resume.url ?? "", mode: resume.mode } : null;
   /** The secret of an agent created on the demo, not shown (see submitDetails). */
   let demoSecret: string | null = null;
+  const opened: WizardDraft = { name: resume?.name ?? "", url: resume ? (resume.url ?? "") : (input.initialUrl ?? ""), mode: resume?.mode ?? "lead", voiceId: preselected };
   let state: WizardState = {
     step: resume ? "number" : "details",
-    draft: { name: resume?.name ?? "", url: resume ? (resume.url ?? "") : (input.initialUrl ?? ""), mode: resume?.mode ?? "lead", voiceId: preselected },
+    draft: opened,
+    base: opened,
     problem: null,
     busy: false,
     connector: resume ? { id: resume.id } : null,
@@ -390,7 +404,8 @@ export function createWizard(input: WizardInput) {
       if (problem) return set({ problem });
       if (!state.connector) {
         set({ busy: true, problem: null });
-        const body = bodyOf(state.draft, initialVoiceId);
+        const sent = state.draft;
+        const body = bodyOf(sent, initialVoiceId);
         const r = await req.create(body);
         if (!r.ok) return set({ busy: false, problem: formProblem(r.refused, r.fields, state.draft.url, allowedPorts) });
         if (!r.connector) return set({ busy: false, problem: { field: "form", reason: "generic" } });
@@ -399,7 +414,7 @@ export function createWizard(input: WizardInput) {
         // only) in case they come back and put their own agent instead; later, « Régénérer » on its page gives one.
         const onDemo = body.url === input.demoUrl;
         demoSecret = onDemo ? r.generatedSecret : null;
-        set({ busy: false, connector: { id: r.connector.id }, secret: onDemo ? null : r.generatedSecret });
+        set({ busy: false, base: sent, connector: { id: r.connector.id }, secret: onDemo ? null : r.generatedSecret });
         input.onChanged?.();
         // With no secret to show, nothing holds the customer on this step.
         if (!state.secret) goTo("test");
@@ -407,10 +422,12 @@ export function createWizard(input: WizardInput) {
       }
       const body = saved ? updateBodyOf(saved, state.draft, initialVoiceId) : null;
       if (body) {
+        const sent = state.draft;
         set({ busy: true, problem: null });
         const r = await req.update(state.connector.id, body);
         if (!r.ok) return set({ busy: false, problem: formProblem(r.refused, r.fields, state.draft.url, allowedPorts) });
         input.onChanged?.();
+        set({ base: sent });
         saved = { ...saved!, ...body, url: body.url ?? saved!.url, ...(body.voiceConfig ?? saved!.voiceConfig ? { voiceConfig: body.voiceConfig ?? saved!.voiceConfig } : {}) };
         // Another address or mode voids the last test, as on the server (last_test_at / last_test_ok): the step follows.
         if (voidsTest(body)) {

@@ -198,18 +198,19 @@ const digest = (s: string) => createHash("sha256").update(s).digest("hex").slice
  * the address field and its sample row: a deliberate structure change of that page only.
  * 25/12: the wizard again, one line above the steps: the offer to continue the unfinished agent (data-unfinished).
  * 25/12: the agent's page, its closed « Quitter sans enregistrer ? » window (data-leave-guard).
+ * 25/12: the wizard, the same closed window (data-leave-guard).
  */
 const OFF_SNAPSHOT: Record<string, string> = {
   "fr:agents": "fce6b57c72e5deb8",
   "fr:agent": "99012fd114f55989",
-  "fr:wizard": "3303bf5a3a85a00b",
+  "fr:wizard": "5e59fcf36cf54920",
   "fr:calls": "f75707d13ab3894a",
   "fr:call": "5ed548135ade6dfe",
   "fr:billing": "b04c6d2bf461e6fb",
   "fr:settings": "a4126a8f482b5cf1",
   "en:agents": "fce6b57c72e5deb8",
   "en:agent": "99012fd114f55989",
-  "en:wizard": "3303bf5a3a85a00b",
+  "en:wizard": "5e59fcf36cf54920",
   "en:calls": "f75707d13ab3894a",
   "en:call": "5ed548135ade6dfe",
   "en:billing": "b04c6d2bf461e6fb",

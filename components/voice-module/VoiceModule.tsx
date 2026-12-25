@@ -63,6 +63,8 @@ export function VoiceModule(props: VoiceModuleProps) {
   const engines = capabilities.engineRow ? visibleEngines(props.engines, capabilities, value.engineId) : [];
   const languages = capabilities.languageRow ? (props.languages ?? []) : [];
   const showTest = capabilities.micTest && startTest !== undefined;
+  // A voice (or a language) still to choose: the live test waits, with the same line beside its button.
+  const holdKey = props.voiceNote === "chooseVoice" || props.voiceNote === "chooseVoiceEngine" ? props.voiceNote : props.languageNote;
   // The voice cards and their lines (absent capability = on; vox's lend-voice role turns it off).
   const voiceChoice = capabilities.voiceChoice !== false;
   // « en test »: an admin's view only (as today), and only on a scale the module shows.
@@ -258,6 +260,7 @@ export function VoiceModule(props: VoiceModuleProps) {
             startTest={startTest}
             draft={value}
             disabled={disabled}
+            {...(holdKey ? { hold: vmText(locale, holdKey) } : {})}
             {...(props.testUsesDraft !== undefined ? { testUsesDraft: props.testUsesDraft } : {})}
             {...(props.testUsesDraft && props.testCarries
               ? {
